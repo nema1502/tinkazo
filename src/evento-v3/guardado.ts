@@ -1,11 +1,13 @@
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { randomnessOf } from "../protocol/quicknet";
 import { roundTimeOf } from "../protocol/v3";
-import { VERSION_DEL_EVENTO, type EventoV3 } from "./estado";
+import { VERSION_DEL_EVENTO, elegidasCon, type EventoV3 } from "./estado";
 import { leerAusencias, resolverTanda } from "./personas";
 
 /**
  * El evento guardado en este navegador: en `localStorage`, por red y por cuenta, durante 7 días. Perderlo a mitad de la noche es
- * perder el secreto y los nombres, así que se guarda antes de mandar nada, no se borra nada que no se entienda, y una pestaña
- * vieja no pisa lo que guardó otra.
+ * perder el secreto y los nombres, así que se guarda antes de mandar nada, leer no borra nunca, lo que no se entiende se
+ * entrega aparte y no se pisa, y una pestaña vieja no pisa lo que guardó otra.
  *
  * Cada evento va en su propia clave: así dos pestañas que arman dos eventos no se pisan. Todo es JSON, y un campo que este código
  * no conoce se conserva tal cual, por si lo escribió una versión más nueva.
@@ -16,7 +18,8 @@ export type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key"
 /** Cuánto se guarda, desde lo último que pasó. Es lo que el evento vive en la red después de su último número. */
 export const VIDA_DEL_EVENTO_MS = 7 * 86_400_000;
 
-const prefijo = (red: string, cuenta: string): string => `tinkazo.evento-v3.${red}.${cuenta}.`;
+const PREFIJO = "tinkazo.evento-v3.";
+const prefijo = (red: string, cuenta: string): string => `${PREFIJO}${red}.${cuenta}.`;
 export const claveGuardada = (e: Pick<EventoV3, "red" | "cuenta" | "clave">): string => `${prefijo(e.red, e.cuenta)}${e.clave}`;
 
 /** El almacén de este navegador, o null si no deja usarlo (una ventana privada, por ejemplo). */
@@ -66,7 +69,7 @@ const esPlan = (x: unknown): boolean =>
   esObjeto(x.entran) &&
   esObjeto(x.sello);
 
-const esPedido = (x: unknown, tandas: number): boolean => {
+const esPedido = (x: unknown, tandas: number): x is Objeto => {
   if (!esObjeto(x) || !esEntero(x.tanda) || !esEntero(x.horaLimite)) return false;
   if (!siEsta(x.hash, esTexto) || !siEsta(x.sobre, esTexto) || !siEsta(x.secuencia, esTexto)) return false;
   if (!siEsta(x.desdeBloque, (y) => esEntero(y)) || !siEsta(x.terminaA, (y) => esEntero(y)) || !siEsta(x.ausencias, (y) => sonLineas(y))) return false;
@@ -82,7 +85,7 @@ function esTanda(x: unknown, i: number, nombres: readonly string[], desde: numbe
   if (!sonLineas(x.retiradas, x.cantidad) || !esTransaccion(x.sello) || !siEsta(x.grabacion, esTransaccion)) return false;
   if (!siEsta(x.semilla, esHuella) || !siEsta(x.firma, esTexto) || typeof x.grabada !== "boolean") return false;
   if (!sonLineas(x.mostrados, x.premios.length) || !sonLineas(x.noEstaban) || (x.declaradas !== null && !sonLineas(x.declaradas))) return false;
-  if (x.elegidas === null) return x.noEstaban.length === 0 && x.mostrados.length === 0;
+  if (x.elegidas === null) return x.semilla === undefined && x.firma === undefined && x.noEstaban.length === 0 && x.mostrados.length === 0;
   if (!sonLineas(x.elegidas, x.cantidad) || x.elegidas.length !== x.premios.length + x.suplentes) return false;
   const salio = { premios: x.premios.length, suplentes: x.suplentes, elegidas: x.elegidas };
   const nombreDe = (linea: number): string => nombres[linea] ?? "";
@@ -91,8 +94,37 @@ function esTanda(x: unknown, i: number, nombres: readonly string[], desde: numbe
   return resolverTanda(salio, nombreDe, x.noEstaban) !== null;
 }
 
-/** ¿Es un evento que este código puede seguir? Mira la forma y que sus partes no se contradigan. */
+/** Lo que lleva declarado un pedido sale de la última tanda, y tiene que seguir la regla de las ausencias. */
+function declaraBien(pedido: Objeto, tanda: EventoV3["tandas"][number] | undefined, nombres: readonly string[]): boolean {
+  const ausencias = ((pedido.plan as Objeto | undefined)?.ausencias ?? pedido.ausencias ?? []) as readonly number[];
+  if (ausencias.length === 0) return true;
+  if (!tanda || tanda.elegidas === null) return false;
+  return leerAusencias({ premios: tanda.premios.length, suplentes: tanda.suplentes, elegidas: tanda.elegidas }, (linea) => nombres[linea] ?? "", ausencias) !== null;
+}
+
+/**
+ * Quién salió en cada tanda es lo que da su semilla, y la semilla es la de su firma. Que la firma sea de drand no se mira acá:
+ * es una cuenta cara, y la hacen la red al grabar y la página que comprueba.
+ */
+function salieronDeSuSemilla(e: EventoV3): boolean {
+  return e.tandas.every((t) => {
+    if (t.elegidas === null || t.semilla === undefined) return t.elegidas === null;
+    if (t.firma !== undefined && (!/^[0-9a-f]{96}$/.test(t.firma) || bytesToHex(randomnessOf(t.firma)) !== t.semilla)) return false;
+    return elegidasCon(e, t.tanda, t.semilla).join() === t.elegidas.join();
+  });
+}
+
+/** ¿Es un evento que este código puede seguir? Mira la forma, que sus partes no se contradigan y que las cuentas den. */
 export function esEvento(x: unknown): x is EventoV3 {
+  try {
+    return tieneForma(x) && salieronDeSuSemilla(x);
+  } catch {
+    // Una cuenta que no se puede hacer: más lugares que gente, por ejemplo.
+    return false;
+  }
+}
+
+function tieneForma(x: unknown): x is EventoV3 {
   if (!esObjeto(x) || x.v !== VERSION_DEL_EVENTO || !esEntero(x.revision) || !esEntero(x.creado)) return false;
   if (![x.red, x.cuenta, x.contrato].every(esTexto) || !esHuella(x.clave) || !esHuella(x.secreto)) return false;
   if (!esListaDe(x.aparatos, esTexto) || typeof x.otraVuelta !== "boolean" || !esListaDe(x.llegadas, esTexto)) return false;
@@ -116,45 +148,69 @@ export function esEvento(x: unknown): x is EventoV3 {
     desde = t.cantidad;
   }
   if (desde !== nombres.length) return false;
-  if (x.pedido !== null && !esPedido(x.pedido, x.tandas.length)) return false;
+  if (x.pedido !== null && !(esPedido(x.pedido, x.tandas.length) && declaraBien(x.pedido, x.tandas[x.tandas.length - 1], nombres))) return false;
   if (x.cierre !== null && !esTransaccion(x.cierre)) return false;
   if (x.apertura === null) return x.tandas.length === 0;
   return esTransaccion(x.apertura) && esEntero(x.apertura.terminaA) && siEsta(x.apertura.sala, esDecimal);
 }
 
-function leer(almacen: Almacen, clave: string): EventoV3 | null {
+/** El evento de un texto guardado, o null si no se entiende o es de otra clave. */
+function entender(clave: string, texto: string): EventoV3 | null {
   try {
-    const texto = almacen.getItem(clave);
-    const x: unknown = texto === null ? null : JSON.parse(texto);
+    const x: unknown = JSON.parse(texto);
     return esEvento(x) && claveGuardada(x) === clave ? x : null;
   } catch {
     return null;
   }
 }
 
+function leer(almacen: Almacen, clave: string): EventoV3 | null {
+  const texto = almacen.getItem(clave);
+  return texto === null ? null : entender(clave, texto);
+}
+
 /* ------------------------------------------------------------------- guardar */
 
-/** Cuándo deja de servir, en milisegundos: 7 días después de lo último que pasó. */
+/**
+ * Cuándo deja de servir, en milisegundos: 7 días después de lo último que pasó. Si algo ya entró en la red, manda la hora de la
+ * red: el reloj de este aparato puede haber estado mal al armar el evento. Un pedido que se mandó también cuenta, porque su
+ * hora límite solo vale si está cerca de la hora de la red.
+ */
 export function venceEl(e: EventoV3): number {
   const ronda = e.tandas[e.tandas.length - 1]?.ronda;
-  // La hora de una ronda no depende del reloj de este aparato, que puede haber estado mal al armar el evento.
-  const ultimoNumero = ronda === undefined ? 0 : Number(roundTimeOf(BigInt(ronda))) * 1000;
-  return Math.max(e.creado, ultimoNumero, (e.pedido?.horaLimite ?? 0) * 1000) + VIDA_DEL_EVENTO_MS;
+  const deLaRed = [e.apertura?.hora, ...e.tandas.map((t) => t.sello.hora), e.cierre?.hora, ronda === undefined ? undefined : Number(roundTimeOf(BigInt(ronda)))]
+    .filter((s): s is number => s !== undefined)
+    .map((s) => s * 1000);
+  return Math.max(...(deLaRed.length > 0 ? deLaRed : [e.creado]), (e.pedido?.horaLimite ?? 0) * 1000) + VIDA_DEL_EVENTO_MS;
 }
 
 /**
  * - `sin-lugar`: el navegador no dejó guardar. No se manda nada que dependa de esto.
  * - `otra-pestana`: otra pestaña guardó algo más nuevo de este evento, y viene en `guardado`.
  * - `no-se-entiende`: hay algo con esa clave que este código no sabe leer. No se pisa.
+ * - `incoherente`: lo que se quiso guardar no se podría volver a leer. No se guarda, y queda lo que estaba.
  */
 export type Guardado =
   | { readonly ok: true; readonly evento: EventoV3 }
-  | { readonly ok: false; readonly motivo: "sin-lugar" | "no-se-entiende" }
+  | { readonly ok: false; readonly motivo: "sin-lugar" | "no-se-entiende" | "incoherente" }
   | { readonly ok: false; readonly motivo: "otra-pestana"; readonly guardado: EventoV3 };
 
-/** Guarda el evento y devuelve el mismo con su revisión nueva: es el que hay que seguir usando. */
-export function guardarEvento(e: EventoV3, almacen: Almacen | null = almacenDelNavegador()): Guardado {
+/** El evento con su revisión nueva como se va a escribir, o null si después no se podría leer. */
+function escrito(evento: EventoV3): string | null {
+  try {
+    const texto = JSON.stringify(evento);
+    return esEvento(JSON.parse(texto)) ? texto : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda sin esperar a las otras pestañas. Es para cuando no se puede esperar, como al cerrar la página: si no, `guardarEvento`. */
+export function guardarYa(e: EventoV3, almacen: Almacen | null = almacenDelNavegador()): Guardado {
   if (!almacen) return { ok: false, motivo: "sin-lugar" };
+  const evento = { ...e, revision: e.revision + 1 };
+  const texto = escrito(evento);
+  if (texto === null) return { ok: false, motivo: "incoherente" };
   const clave = claveGuardada(e);
   try {
     if (almacen.getItem(clave) !== null) {
@@ -162,44 +218,120 @@ export function guardarEvento(e: EventoV3, almacen: Almacen | null = almacenDelN
       if (guardado === null) return { ok: false, motivo: "no-se-entiende" };
       if (guardado.revision !== e.revision) return { ok: false, motivo: "otra-pestana", guardado };
     }
-    const evento = { ...e, revision: e.revision + 1 };
-    almacen.setItem(clave, JSON.stringify(evento));
+    almacen.setItem(clave, texto);
     return { ok: true, evento };
   } catch {
     return { ok: false, motivo: "sin-lugar" };
   }
 }
 
-/** Los eventos de una cuenta en una red, del más nuevo al más viejo. Los que ya vencieron se borran acá. `ahora` va en milisegundos. */
-export function eventosGuardados(red: string, cuenta: string, ahora: number, almacen: Almacen | null = almacenDelNavegador()): EventoV3[] {
-  if (!almacen) return [];
+/**
+ * Guarda el evento y devuelve el mismo con su revisión nueva: es el que hay que seguir usando. Mirar la revisión y escribir va
+ * en el turno de esta clave, así dos pestañas que guardan a la vez no se pisan. Un navegador sin turnos guarda igual.
+ */
+export async function guardarEvento(e: EventoV3, almacen: Almacen | null = almacenDelNavegador()): Promise<Guardado> {
+  const turnos = typeof navigator === "undefined" ? undefined : (navigator as { readonly locks?: LockManager }).locks;
+  if (typeof turnos?.request !== "function") return guardarYa(e, almacen);
   try {
-    const claves = Array.from({ length: almacen.length }, (_, i) => almacen.key(i)).filter((k): k is string => k !== null && k.startsWith(prefijo(red, cuenta)));
-    const eventos: EventoV3[] = [];
-    for (const clave of claves) {
-      const e = leer(almacen, clave);
-      if (e === null) continue;
-      if (venceEl(e) < ahora) almacen.removeItem(clave);
-      else eventos.push(e);
-    }
-    return eventos.sort((a, b) => b.creado - a.creado);
+    return await turnos.request(claveGuardada(e), () => guardarYa(e, almacen));
   } catch {
-    return [];
+    // Solo falla el turno: `guardarYa` contesta siempre. El navegador no da turnos acá.
+    return guardarYa(e, almacen);
   }
 }
 
-/** El evento que se está haciendo: el más nuevo que no se cerró. */
-export const eventoVigente = (red: string, cuenta: string, ahora: number, almacen: Almacen | null = almacenDelNavegador()): EventoV3 | null =>
-  eventosGuardados(red, cuenta, ahora, almacen).find((e) => e.cierre === null) ?? null;
+/* ---------------------------------------------------------- lo que hay guardado */
+
+/** Algo guardado que este código no sabe leer: roto, o de una versión más nueva. */
+export interface Ilegible {
+  readonly clave: string;
+  /** El texto tal cual, para poder bajarlo. Puede llevar el secreto del evento: no se manda a ningún lado. */
+  readonly texto: string;
+}
+
+export interface LoGuardado {
+  /** El evento que se está haciendo: el más nuevo de `eventos` que no se cerró. */
+  readonly vigente: EventoV3 | null;
+  /** Los de este contrato que todavía sirven, del más nuevo al más viejo. */
+  readonly eventos: readonly EventoV3[];
+  /** Los de este contrato que ya vencieron, según la hora que se pasó. Siguen guardados. */
+  readonly vencidos: readonly EventoV3[];
+  /** Los de otro contrato: no se siguen con este, y se avisa. */
+  readonly deOtroContrato: readonly EventoV3[];
+  /** Lo que no se entiende. No vence solo: sin entenderlo no se sabe si todavía hace falta. */
+  readonly ilegibles: readonly Ilegible[];
+}
+
+export interface DondeSeGuarda {
+  readonly red: string;
+  readonly cuenta: string;
+}
+
+function clavesDe(almacen: Almacen, { red, cuenta }: DondeSeGuarda): string[] {
+  return Array.from({ length: almacen.length }, (_, i) => almacen.key(i)).filter((k): k is string => k !== null && k.startsWith(prefijo(red, cuenta)));
+}
+
+/**
+ * Todo lo guardado de una cuenta en una red. Leer no borra nada: con el reloj del aparato mal puesto, un evento a medias
+ * parecería vencido. `ahora` va en milisegundos, y es la hora de la red cuando se la conoce.
+ */
+export function loGuardado(donde: DondeSeGuarda & { readonly contrato: string }, ahora: number, almacen: Almacen | null = almacenDelNavegador()): LoGuardado {
+  const eventos: EventoV3[] = [];
+  const vencidos: EventoV3[] = [];
+  const deOtroContrato: EventoV3[] = [];
+  const ilegibles: Ilegible[] = [];
+  try {
+    for (const clave of almacen ? clavesDe(almacen, donde) : []) {
+      const texto = almacen?.getItem(clave) ?? null;
+      // Otra pestaña lo borró recién.
+      if (texto === null) continue;
+      const e = entender(clave, texto);
+      if (e === null) ilegibles.push({ clave, texto });
+      else if (e.contrato !== donde.contrato) deOtroContrato.push(e);
+      else (venceEl(e) < ahora ? vencidos : eventos).push(e);
+    }
+  } catch {
+    /* el navegador dejó de dar lo guardado: queda lo que se alcanzó a leer */
+  }
+  for (const lista of [eventos, vencidos, deOtroContrato]) lista.sort((a, b) => b.creado - a.creado);
+  return { vigente: eventos.find((e) => e.cierre === null) ?? null, eventos, vencidos, deOtroContrato, ilegibles };
+}
+
+/**
+ * Borra los eventos vencidos de una cuenta y devuelve cuántos. Es lo único que borra por tiempo, y va aparte de leer. Un evento
+ * se borra solo si venció para los dos relojes, en milisegundos: la hora de cierre del último bloque de la red y la del aparato. Sin
+ * la hora de la red no se llama.
+ */
+export function limpiarVencidos(donde: DondeSeGuarda, hora: { readonly deLaRed: number; readonly delAparato: number }, almacen: Almacen | null = almacenDelNavegador()): number {
+  const ahora = Math.min(hora.deLaRed, hora.delAparato);
+  let borrados = 0;
+  try {
+    for (const clave of almacen ? clavesDe(almacen, donde) : []) {
+      const e = almacen ? leer(almacen, clave) : null;
+      if (e === null || !(venceEl(e) < ahora)) continue;
+      almacen?.removeItem(clave);
+      borrados++;
+    }
+  } catch {
+    /* sin almacén no hay nada que borrar */
+  }
+  return borrados;
+}
 
 /** Lo que hay guardado de un evento ahora mismo, o null si no está o no se entiende. */
-export const releerEvento = (e: Pick<EventoV3, "red" | "cuenta" | "clave">, almacen: Almacen | null = almacenDelNavegador()): EventoV3 | null =>
-  almacen === null ? null : leer(almacen, claveGuardada(e));
-
-/** Olvida un evento de este navegador. */
-export function borrarEvento(e: Pick<EventoV3, "red" | "cuenta" | "clave">, almacen: Almacen | null = almacenDelNavegador()): void {
+export function releerEvento(e: Pick<EventoV3, "red" | "cuenta" | "clave">, almacen: Almacen | null = almacenDelNavegador()): EventoV3 | null {
   try {
-    almacen?.removeItem(claveGuardada(e));
+    return almacen === null ? null : leer(almacen, claveGuardada(e));
+  } catch {
+    return null;
+  }
+}
+
+/** Olvida algo guardado, por su clave: un evento (`claveGuardada`) o algo que no se entiende. Lo pide la persona. */
+export function borrarGuardado(clave: string, almacen: Almacen | null = almacenDelNavegador()): void {
+  if (!clave.startsWith(PREFIJO)) return;
+  try {
+    almacen?.removeItem(clave);
   } catch {
     /* sin almacén no hay nada que borrar */
   }

@@ -59,6 +59,24 @@ describe("el plan de una tanda", () => {
     expect(plan.entran).toEqual({ lineas: 3, personas: 3 });
   });
 
+  it("quien ganó con su nombre solo no vuelve con participaciones, y se avisa", () => {
+    const e = sortear(conLista(["Bici", "Taza"], ["Ana", "Ana (1/2)", "Beto", "Nora", "Luz"]), { premios: [2] }, (x) => x[0] === 0);
+    const r = leerCuadro(e, ["Ana (1/2)", "Ana (2/2)", "Beto", "Nora", "Luz"].join("\n"));
+    expect(r.yaGanaron).toEqual(["Ana"]);
+    expect(planear(r.evento, { premios: [1] })).toMatchObject({ suman: [], retiran: [{ linea: 1, nombre: "Ana (1/2)", motivo: "gano-con-otra" }], entran: { lineas: 3, personas: 3 } });
+  });
+
+  it("un número que no lo es no llega al sello", () => {
+    const e = conLista(["Bici", "Taza", "Vaso"], personas(9));
+    for (const raro of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const plan = planear(e, { premios: [2, 3], suplentes: raro, margen: raro });
+      expect(plan).toMatchObject({ suplentes: 2, sello: { alternates: 2, when: { now: 30 } } });
+      expect(JSON.parse(JSON.stringify(plan))).toEqual(plan);
+    }
+    expect(planear(e, { premios: [2, 3], suplentes: 1.9, margen: 45 })).toMatchObject({ suplentes: 1, sello: { when: { now: 45 } } });
+    expect(planear(e, { premios: [2, 3], suplentes: -4, margen: 5 })).toMatchObject({ suplentes: 0, sello: { when: { now: 30 } } });
+  });
+
   it("otra vuelta con todos: vuelven quienes ganaron, y no quienes se retiraron", () => {
     let e = sortear(conLista(["Bici", "Taza", "Vaso"], personas(8), true), { premios: [3], suplentes: 0 }, (x) => x[0] === 5);
     e = leerCuadro(e, personas(8).filter((n) => n !== "Persona 1").join("\n")).evento;

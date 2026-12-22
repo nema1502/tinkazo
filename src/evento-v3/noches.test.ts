@@ -21,7 +21,7 @@ import {
   ultimaTanda,
   type EventoV3,
 } from "./estado";
-import { guardarEvento, releerEvento } from "./guardado";
+import { guardarYa, releerEvento } from "./guardado";
 import { posicionDeLinea } from "./lineas";
 import { personaDe } from "./personas";
 import { HORA_LIMITE_S, planDeApertura, planDeLaTanda, planDelCierre, type PedidoDeTanda, type PlanDeLaTanda } from "./plan";
@@ -57,7 +57,7 @@ class Noche {
   /** Cada cambio se guarda, se vuelve a leer y se sigue con lo leído, como después de recargar. */
   poner(e: EventoV3 | null): void {
     if (e === null) throw new Error("ese paso no se podía");
-    const r = guardarEvento(e, this.almacen);
+    const r = guardarYa(e, this.almacen);
     if (!r.ok) throw new Error(r.motivo);
     const leido = releerEvento(e, this.almacen);
     expect(leido).toEqual(r.evento);

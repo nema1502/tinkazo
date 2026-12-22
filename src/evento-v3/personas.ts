@@ -10,7 +10,13 @@ import { groupOf, resolveAbsences } from "../protocol/v3";
  * la misma persona que no estaba, y ese lugar se declara también. Se revisa al salir los nombres y después de cada No está.
  */
 
-/** La persona de una línea: lo que va antes de « (k/m)», leído con la regla del protocolo, o la línea entera. */
+/**
+ * La persona de una línea: lo que va antes de « (k/m)», leído con la regla del protocolo, o la línea entera.
+ *
+ * Es a propósito más estricto que el protocolo, que no agrupa una línea sin sufijo: acá «Ana» y «Ana (1/2)» son la misma
+ * persona. Así, quien ganó como «Ana» no vuelve a entrar cuando se pega la lista otra vez y ahora tiene dos participaciones.
+ * Nunca incumple la regla del protocolo, y el retiro queda con su motivo en el plan y el nombre en `yaGanaron` del cuadro.
+ */
 export const personaDe = (linea: string): string => groupOf(linea) ?? linea;
 
 /** Cuántas personas distintas hay en unas líneas. */

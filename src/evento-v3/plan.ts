@@ -5,6 +5,7 @@ import {
   MAX_OUT,
   MAX_PLACES,
   MIN_MARGIN,
+  marginOk,
   metaFits,
   programHash,
   type CloseArgs,
@@ -101,10 +102,10 @@ export interface PedidoDeTanda {
   /** Los números de los premios del programa. El orden no importa: el lugar 1 es siempre el mayor. */
   readonly premios: readonly number[];
   readonly huellaDeLosQueLlegan: HuellaDeLosQueLlegan;
-  /** Cuántos suplentes. Sin decirlo, los de siempre (`suplentesPara`). */
+  /** Cuántos suplentes. Sin decirlo, o si no es un número, los de siempre (`suplentesPara`). */
   readonly suplentes?: number;
   readonly conTodos?: boolean;
-  /** Segundos entre el sello y su número. */
+  /** Segundos entre el sello y su número. Uno que la red no acepta cuenta como no dicho: va el mínimo. */
   readonly margen?: number;
   /** El texto público de la tanda. El que no entra se corta. */
   readonly texto?: string;
@@ -180,7 +181,9 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   // Cuántos suplentes caben: de los que quedan, de los lugares de una tanda y de lo que admite el evento entero.
   const tope = Math.min(pueden.length, MAX_PLACES, MAX_OUT - fueraEnTotal.size) - premios.length;
   if (tope < 0) return freno("demasiados");
-  const suplentes = Math.max(0, Math.min(Math.floor(pide.suplentes ?? deSiempre), tope));
+  // Un número que no lo es (un campo vacío mal leído) no llega al sello: van los de siempre.
+  const quiere = pide.suplentes !== undefined && Number.isFinite(pide.suplentes) ? Math.floor(pide.suplentes) : deSiempre;
+  const suplentes = Math.max(0, Math.min(quiere, tope));
 
   const lista = huellaDeLaTanda(anterior, suman, pide.huellaDeLosQueLlegan);
   const ausencias = loAnterior?.ausencias.map((a) => a.lugar) ?? [];
@@ -205,7 +208,7 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
       prizes: premios.length,
       alternates: suplentes,
       pool: conTodos ? "everyone" : "remaining",
-      when: { now: pide.margen ?? MIN_MARGIN },
+      when: { now: pide.margen !== undefined && marginOk(pide.margen) ? pide.margen : MIN_MARGIN },
       program: bytesToHex(programHash(etiquetas as string[])),
       meta: textoQueEntra(pide.texto ?? ""),
     },

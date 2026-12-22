@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveAbsences } from "../protocol/v3";
+import { groupOf, resolveAbsences } from "../protocol/v3";
 import { cuantasPersonas, leerAusencias, personaDe, resolverTanda } from "./personas";
 
 /** Ana tiene tres líneas y Beto dos. */
@@ -14,6 +14,14 @@ describe("de quién es cada línea", () => {
     expect(personaDe("Ana Quispe (2/3)")).toBe("Ana Quispe");
     for (const otra of ["Ana Quispe", "Ana Quispe(2/3)", "Ana Quispe (0/3)", "Ana Quispe (1/11)"]) expect(personaDe(otra)).toBe(otra);
     expect(cuantasPersonas(LISTA)).toBe(6);
+  });
+
+  it("un nombre solo y el mismo con participaciones son la misma persona, aunque el protocolo no los agrupe", () => {
+    expect([groupOf("Ana"), groupOf("Ana (1/2)")]).toEqual([null, "Ana"]);
+    expect(cuantasPersonas(["Ana", "Ana (1/2)", "Ana (2/2)"])).toBe(1);
+    const r = resolverTanda(tanda(2, 0, 1, 2), (linea) => ["Ana", "Ana (1/2)", "Nora"][linea] ?? "", []);
+    expect(motivos(r)).toEqual(["1:otro-premio"]);
+    expect(r?.duenos).toEqual([0, 2]);
   });
 });
 

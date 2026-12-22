@@ -446,12 +446,18 @@ export function tandaSellada(e: EventoV3, plan: PlanDeLaTanda, entro: SelloQueEn
   };
 }
 
+/** Las líneas que salen en una tanda sellada con esa semilla: primero los premios, después los suplentes. */
+export function elegidasCon(e: EventoV3, tanda: number, semilla: string): number[] {
+  const t = e.tandas[tanda - 1];
+  if (!t) throw new RangeError("esa tanda no está sellada");
+  return elegir(semilla, { huella: t.huella, cantidad: t.cantidad, afuera: afueraDe(e, tanda), lugares: t.premios.length + t.suplentes });
+}
+
 /** Salió el número de la última tanda: con su semilla se sabe quiénes salieron. Repetirlo no cambia nada. */
 export function salioElNumero(e: EventoV3, tanda: number, semilla: string, firma?: string): EventoV3 {
   const t = e.tandas[tanda - 1];
   if (!t || t.elegidas !== null) return e;
-  const elegidas = elegir(semilla, { huella: t.huella, cantidad: t.cantidad, afuera: afueraDe(e, tanda), lugares: t.premios.length + t.suplentes });
-  return cambiarTanda(e, tanda, { semilla, elegidas, ...(firma === undefined ? {} : { firma }) });
+  return cambiarTanda(e, tanda, { semilla, elegidas: elegidasCon(e, tanda, semilla), ...(firma === undefined ? {} : { firma }) });
 }
 
 /** La sala vio un premio, por su posición en la tanda. */
