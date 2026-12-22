@@ -4,7 +4,7 @@ import vectores from "../../docs/vectors-v3.json";
 import { randomnessOf } from "../protocol/quicknet";
 import { roundTimeOf } from "../protocol/v3";
 import { AHORA, CONTRATO, CUENTA, almacenDeMentira, eventoDePrueba, planear, sellar, sortear } from "./ayuda-de-pruebas";
-import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, type EventoV3 } from "./estado";
+import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, type EventoV3, type PedidoEnCurso } from "./estado";
 import {
   VIDA_DEL_EVENTO_MS,
   almacenDelNavegador,
@@ -33,7 +33,7 @@ const guardar = (e: EventoV3, almacen = almacenDeMentira()): EventoV3 => {
   return r.evento;
 };
 const ACA = { red: "testnet", cuenta: CUENTA, contrato: CONTRATO };
-const NADA: LoGuardado = { vigente: null, eventos: [], vencidos: [], deOtroContrato: [], ilegibles: [] };
+const NADA: LoGuardado = { vigente: null, eventos: [], vencidos: [], deOtroContrato: [], ilegibles: [], completo: true };
 
 describe("guardar y volver a leer", () => {
   it("devuelve lo mismo, con un sello en camino y ausencias marcadas", () => {
@@ -52,14 +52,14 @@ describe("guardar y volver a leer", () => {
     expect(loGuardado(ACA, AHORA, almacen).eventos).toHaveLength(1);
   });
 
-  it("dos eventos no se pisan, y el vigente es el más nuevo sin cerrar", () => {
+  it("dos eventos no se pisan, y el vigente es el más nuevo sin cerrar", async () => {
     const almacen = almacenDeMentira();
     const viejo = guardar(conLista(), almacen);
     const nuevo = guardar({ ...conLista(), creado: AHORA + 5 }, almacen);
     expect(loGuardado(ACA, AHORA, almacen).eventos).toEqual([nuevo, viejo]);
     guardar(seCerro(nuevo, [], { hash: "c" }), almacen);
     expect(loGuardado(ACA, AHORA, almacen).vigente).toEqual(viejo);
-    borrarGuardado(claveGuardada(viejo), almacen);
+    await borrarGuardado(claveGuardada(viejo), almacen);
     expect(loGuardado(ACA, AHORA, almacen).vigente).toBeNull();
   });
 
@@ -81,7 +81,18 @@ describe("guardar y volver a leer", () => {
   it("dice que no pudo si no hay lugar o no hay almacén", () => {
     expect(guardarYa(conLista(), almacenDeMentira(true))).toEqual({ ok: false, motivo: "sin-lugar" });
     expect(guardarYa(conLista(), null)).toEqual({ ok: false, motivo: "sin-lugar" });
-    expect(loGuardado(ACA, AHORA, null)).toEqual(NADA);
+    expect(loGuardado(ACA, AHORA, null)).toEqual({ ...NADA, completo: false });
+  });
+
+  it("una pestaña vieja no trae de vuelta lo que otra borró", async () => {
+    const almacen = almacenDeMentira();
+    const mia = guardar(guardar(conLista(), almacen), almacen);
+    await borrarGuardado(claveGuardada(mia), almacen);
+    expect(guardarYa(mia, almacen)).toEqual({ ok: false, motivo: "borrado" });
+    expect(await guardarEvento(mia, almacen)).toEqual({ ok: false, motivo: "borrado" });
+    expect(almacen.datos.size).toBe(0);
+    // Si la persona lo quiere seguir, se guarda como uno nuevo.
+    expect(guardar({ ...mia, revision: 0 }, almacen)).toEqual({ ...mia, revision: 1 });
   });
 
   it("no escribe lo que después no podría leer, y deja lo que estaba", () => {
@@ -92,6 +103,10 @@ describe("guardar y volver a leer", () => {
       conPedido(e, { tipo: "cerrar", tanda: 1, horaLimite: 0, ausencias: [99] }),
       conPedido(e, { tipo: "sellar", tanda: 2, horaLimite: 0, plan: { ...planear(e, { premios: [1] }), ausencias: [3] } }),
       conPedido(e, { tipo: "sellar", tanda: 2, horaLimite: 0, plan: { ...planear(e, { premios: [1] }), suplentes: Number.NaN } }),
+      // Un plan que no es de esta lista: el sello entraría, y después la tanda no se podría anotar.
+      conPedido(e, { tipo: "sellar", tanda: 2, horaLimite: 0, plan: { ...planear(e, { premios: [1] }), cantidad: 8 } }),
+      // Uno armado antes de tocar No está: no lleva esa ausencia.
+      conPedido(noEsta(e, 0) as EventoV3, { tipo: "sellar", tanda: 2, horaLimite: 0, plan: planear(e, { premios: [1] }) }),
     ];
     for (const malo of malos) expect(guardarYa(malo, almacen)).toEqual({ ok: false, motivo: "incoherente" });
     expect(releerEvento(e, almacen)).toEqual(e);
@@ -99,7 +114,7 @@ describe("guardar y volver a leer", () => {
     expect(guardarYa(conPedido(e, { tipo: "cerrar", tanda: 1, horaLimite: 0, ausencias: [0] }), almacen).ok).toBe(true);
   });
 
-  it("no pisa ni borra lo que no entiende, y lo entrega entero", () => {
+  it("no pisa ni borra lo que no entiende, y lo entrega entero", async () => {
     const almacen = almacenDeMentira();
     const e = conLista();
     const clave = claveGuardada(e);
@@ -107,18 +122,18 @@ describe("guardar y volver a leer", () => {
     for (const texto of ["{", JSON.stringify({ ...e, v: 2 }), "null"]) {
       almacen.setItem(clave, texto);
       expect(loGuardado(ACA, tarde, almacen)).toEqual({ ...NADA, ilegibles: [{ clave, texto }] });
-      expect(limpiarVencidos(ACA, { deLaRed: tarde, delAparato: tarde }, almacen)).toBe(0);
+      expect(await limpiarVencidos(ACA, { deLaRed: tarde, delAparato: tarde }, almacen)).toBe(0);
       expect(guardarYa(e, almacen)).toEqual({ ok: false, motivo: "no-se-entiende" });
       expect(almacen.getItem(clave)).toBe(texto);
     }
-    borrarGuardado(clave, almacen);
+    await borrarGuardado(clave, almacen);
     expect(loGuardado(ACA, tarde, almacen)).toEqual(NADA);
   });
 
-  it("borrar por clave no toca nada que no sea de un evento", () => {
+  it("borrar por clave no toca nada que no sea de un evento", async () => {
     const almacen = almacenDeMentira();
     almacen.setItem("tinkazo.otra-cosa", "x");
-    borrarGuardado("tinkazo.otra-cosa", almacen);
+    await borrarGuardado("tinkazo.otra-cosa", almacen);
     expect(almacen.getItem("tinkazo.otra-cosa")).toBe("x");
   });
 
@@ -137,7 +152,8 @@ describe("guardar y volver a leer", () => {
     vi.unstubAllGlobals();
     const roto: Almacen = { ...almacenDeMentira(), length: 1, key: () => claveGuardada(conLista()), getItem: () => { throw new Error("no deja"); } };
     expect(releerEvento(conLista(), roto)).toBeNull();
-    expect(loGuardado(ACA, AHORA, roto)).toEqual(NADA);
+    // Y avisa que puede haber algo que no se vio.
+    expect(loGuardado(ACA, AHORA, roto)).toEqual({ ...NADA, completo: false });
   });
 });
 
@@ -175,6 +191,36 @@ describe("dos pestañas que guardan a la vez", () => {
     }
   });
 
+  it("borrar y limpiar también esperan su turno, y limpiar vuelve a mirar", async () => {
+    const locks = turnosDeMentira();
+    vi.stubGlobal("navigator", { locks });
+    try {
+      const almacen = almacenDeMentira();
+      const sellado = sellar(conLista(), planear(conLista(), { premios: [2] }));
+      for (const borrar of [
+        (e: EventoV3) => borrarGuardado(claveGuardada(e), almacen),
+        (e: EventoV3) => limpiarVencidos(ACA, { deLaRed: venceEl(e) + 1, delAparato: venceEl(e) + 1 }, almacen),
+      ]) {
+        const e = guardar({ ...sellado, clave: "ab".repeat(32) }, almacen);
+        // La otra pestaña está guardando: tiene el turno y todavía no terminó.
+        let soltar = (): void => undefined;
+        const otra = locks.request(claveGuardada(e), () => new Promise<void>((listo) => (soltar = listo)));
+        const borrado = borrar(e);
+        await new Promise((listo) => setTimeout(listo, 0));
+        expect(releerEvento(e, almacen)).toEqual(e);
+        // Mientras tanto se mandó algo: ya no venció, y limpiar no lo borra.
+        const conAlgo = guardar(conPedido(e, { tipo: "grabar", tanda: 1, horaLimite: venceEl(e) / 1000 }), almacen);
+        soltar();
+        await otra;
+        const cuantos = await borrado;
+        expect(releerEvento(e, almacen)).toEqual(cuantos === undefined ? null : conAlgo);
+        expect(cuantos ?? 0).toBe(0);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("guarda igual si el navegador no tiene turnos o no los da", async () => {
     try {
       for (const navegador of [{}, { locks: { request: () => Promise.reject(new Error("no deja")) } }]) {
@@ -183,6 +229,8 @@ describe("dos pestañas que guardan a la vez", () => {
         const e = conLista();
         expect(await guardarEvento(e, almacen)).toEqual({ ok: true, evento: { ...e, revision: 1 } });
         expect(releerEvento(e, almacen)?.revision).toBe(1);
+        await borrarGuardado(claveGuardada(e), almacen);
+        expect(almacen.datos.size).toBe(0);
       }
     } finally {
       vi.unstubAllGlobals();
@@ -218,16 +266,30 @@ describe("cuánto dura", () => {
     expect(loGuardado(ACA, RONDA_MS, almacen).vigente).toEqual(e);
   });
 
-  it("se limpia aparte, y solo si venció para la red y para el aparato", () => {
+  it("se limpia aparte, y solo si venció para la red y para el aparato", async () => {
     const almacen = almacenDeMentira();
     const e = guardar(sellado(0), almacen);
     const justo = venceEl(e);
-    const limpiar = (deLaRed: number, delAparato: number): number => limpiarVencidos(ACA, { deLaRed, delAparato }, almacen);
-    expect([limpiar(justo, justo), limpiar(justo, justo * 2), limpiar(justo * 2, justo)]).toEqual([0, 0, 0]);
+    const limpiar = (deLaRed: number, delAparato: number): Promise<number> => limpiarVencidos(ACA, { deLaRed, delAparato }, almacen);
+    expect([await limpiar(justo, justo), await limpiar(justo, justo * 2), await limpiar(justo * 2, justo)]).toEqual([0, 0, 0]);
     expect(releerEvento(e, almacen)).toEqual(e);
-    expect(limpiar(justo + 1, justo + 1)).toBe(1);
+    expect(await limpiar(justo + 1, justo + 1)).toBe(1);
     expect(almacen.datos.size).toBe(0);
-    expect(limpiarVencidos(ACA, { deLaRed: justo * 2, delAparato: justo * 2 }, null)).toBe(0);
+    expect(await limpiarVencidos(ACA, { deLaRed: justo * 2, delAparato: justo * 2 }, null)).toBe(0);
+  });
+
+  it("uno que nunca tuvo una hora de la red no se limpia: solo se sabe lo que dijo el reloj del aparato", async () => {
+    const almacen = almacenDeMentira();
+    const armado = conLista();
+    const abriendo = conPedido(conLista(), { tipo: "abrir", tanda: 1, horaLimite: 240, terminaA: 43_200, plan: planear(conLista(), { premios: [1] }) });
+    // Se armaron con el reloj en 1970, y ahora está bien.
+    for (const e of [armado, abriendo]) guardar({ ...e, creado: 0 }, almacen);
+    expect(await limpiarVencidos(ACA, { deLaRed: AHORA, delAparato: AHORA }, almacen)).toBe(0);
+    // Se entregan como vencidos, y los borra la persona.
+    const { vencidos } = loGuardado(ACA, AHORA, almacen);
+    expect(vencidos).toHaveLength(2);
+    for (const e of vencidos) await borrarGuardado(claveGuardada(e), almacen);
+    expect(almacen.datos.size).toBe(0);
   });
 });
 
@@ -259,9 +321,24 @@ describe("lo que no es un evento", () => {
     ["un pedido con una ausencia que no puede ser", (e) => ((e.pedido.plan as Suelto).ausencias = [5])],
     ["un pedido sin plan", (e) => delete e.pedido.plan],
     ["un pedido de otra tanda", (e) => (e.pedido.tanda = 3)],
+    ["un sello de una apertura", (e) => Object.assign(e.pedido, { tipo: "abrir", terminaA: 900 })],
+    ["un pedido con un plazo en cero", (e) => (e.pedido.terminaA = 0)],
+    ["un pedido con el plan de otra lista", (e) => ((e.pedido.plan as Suelto).cantidad = 9)],
+    ["un pedido que suma a quien ya está", (e) => ((e.pedido.plan as Suelto).suman = ["Beto"])],
+    ["un pedido con un sello vacío", (e) => ((e.pedido.plan as Suelto).sello = {})],
+    ["una apertura sin plazo", (e) => ((e.apertura as Suelto).terminaA = 0)],
     ["tandas sin apertura", (e) => (e.apertura = null)],
     ["dos premios con el mismo número", (e) => (e.programa = [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }])],
   ])("%s", (_que, cambio) => expect(esEvento(cambiado(cambio))).toBe(false));
+  it("una apertura lleva su plazo, y sin abrir no se manda otra cosa", () => {
+    const e = conLista();
+    const plan = planear(e, { premios: [1] });
+    const con = (pedido: PedidoEnCurso): boolean => esEvento(conPedido(e, pedido));
+    expect(con({ tipo: "abrir", tanda: 1, horaLimite: 0, terminaA: 900, plan })).toBe(true);
+    expect(con({ tipo: "abrir", tanda: 1, horaLimite: 0, plan })).toBe(false);
+    expect(con({ tipo: "sellar", tanda: 1, horaLimite: 0, plan })).toBe(false);
+    expect(con({ tipo: "cerrar", tanda: 0, horaLimite: 0 })).toBe(false);
+  });
   it("con la firma de verdad de su semilla, sí", () => {
     const { signature, randomness } = vectores.beacons[0] as { signature: string; randomness: string };
     const e = conLista();

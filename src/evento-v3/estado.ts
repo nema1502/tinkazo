@@ -86,7 +86,7 @@ export interface PedidoEnCurso {
   readonly horaLimite: number;
   /** El plan que lleva una apertura o un sello, para mandar otra vez lo mismo y para anotarlo si entró. */
   readonly plan?: PlanDeLaTanda;
-  /** El plazo del evento que lleva una apertura, en segundos. */
+  /** El plazo del evento, en segundos. Una apertura lo lleva siempre: sin él no se guarda. */
   readonly terminaA?: number;
   /** Las ausencias que lleva un cierre. */
   readonly ausencias?: readonly number[];
@@ -264,6 +264,24 @@ export function ganaron(e: EventoV3, hasta = e.tandas.length): number[] {
   return deMenorAMayor(w);
 }
 
+/**
+ * Las personas que ya no vuelven a entrar, con cualquiera de sus líneas, y por qué. A quien se tocó con No está no se le dice que
+ * ganó: salió, pero no se llevó nada. Si ganó en otra tanda, vale que ganó.
+ */
+export function quienesYaSalieron(e: EventoV3): Map<string, "gano" | "no-estaba"> {
+  const personas = new Map<string, "gano" | "no-estaba">();
+  for (const t of e.tandas) {
+    const r = resultadoDe(e, t.tanda);
+    const conPremio = new Set(r?.duenos);
+    for (const x of r?.usadas ?? []) {
+      const persona = personaDe(nombreEn(e)(x));
+      if (conPremio.has(x)) personas.set(persona, "gano");
+      else if (!personas.has(persona)) personas.set(persona, "no-estaba");
+    }
+  }
+  return personas;
+}
+
 /** Las líneas que se retiraron hasta una tanda. */
 export const retiradas = (e: EventoV3, hasta = e.tandas.length): number[] => deMenorAMayor(new Set(e.tandas.slice(0, hasta).flatMap((t) => t.retiradas)));
 
@@ -344,6 +362,8 @@ export interface LecturaDelCuadro {
   readonly evento: EventoV3;
   /** Las personas que ganaron y siguen en el cuadro, con cualquiera de sus líneas: no vuelven a entrar. */
   readonly yaGanaron: readonly string[];
+  /** Las que salieron, no estaban y siguen en el cuadro. Tampoco vuelven a entrar, y no ganaron nada. */
+  readonly noEstaban: readonly string[];
   /** Nombres que se retiraron en un sello anterior y se volvieron a escribir. No entran así: hay que escribirlos distinto. */
   readonly noVuelven: readonly string[];
 }
@@ -357,9 +377,10 @@ export function leerCuadro(e: EventoV3, texto: string): LecturaDelCuadro {
   const nombres = canonicalList(texto);
   const lineaDe = new Map(e.lista.map((l, i) => [l.nombre, i]));
   const gano = new Set(ganaron(e));
-  const personasQueGanaron = new Set([...gano].map((x) => personaDe(nombreEn(e)(x))));
+  const yaSalieron = quienesYaSalieron(e);
   const seRetiraron = new Set(retiradas(e));
   const yaGanaron = new Set<string>();
+  const noEstaban = new Set<string>();
   const noVuelven: string[] = [];
   const llegadas: string[] = [];
   const estan = new Set<number>();
@@ -368,12 +389,13 @@ export function leerCuadro(e: EventoV3, texto: string): LecturaDelCuadro {
     if (linea !== undefined) estan.add(linea);
     // Una línea nueva queda anotada aunque sea de alguien que ganó: si se deshace un No está, puede volver a valer.
     if (linea === undefined) llegadas.push(nombre);
-    if (personasQueGanaron.has(personaDe(nombre))) yaGanaron.add(personaDe(nombre));
+    const porQue = yaSalieron.get(personaDe(nombre));
+    if (porQue !== undefined) (porQue === "gano" ? yaGanaron : noEstaban).add(personaDe(nombre));
     else if (linea !== undefined && seRetiraron.has(linea)) noVuelven.push(nombre);
   }
   const antes = new Set(e.retiros);
   const retiros = e.lista.map((_, i) => i).filter((i) => !estan.has(i) && !seRetiraron.has(i) && (antes.has(i) || !gano.has(i)));
-  return { evento: { ...e, llegadas, retiros }, yaGanaron: [...yaGanaron], noVuelven };
+  return { evento: { ...e, llegadas, retiros }, yaGanaron: [...yaGanaron], noEstaban: [...noEstaban], noVuelven };
 }
 
 /* ------------------------------------------------------------- lo que va pasando */
@@ -406,6 +428,20 @@ const transaccion = (t: Transaccion): Transaccion => ({
 });
 
 /**
+ * Lo mismo, con el pedido firmado que se guardó antes de mandarlo si quien avisa no lo trae: sin él, el recibo no se puede armar.
+ * Solo si es la misma transacción, que se sabe por su hash: la tanda también la pudo mandar otro aparato.
+ */
+const conSuSobre = (e: EventoV3, t: Transaccion): Transaccion =>
+  transaccion(t.sobre === undefined && e.pedido?.sobre !== undefined && e.pedido.hash === t.hash ? { ...t, sobre: e.pedido.sobre } : t);
+
+/** El plazo con que se abrió: el que dice la red, o el que llevaba el pedido. Con otro valor, la noche no dejaría sellar más. */
+function plazoDeLaApertura(e: EventoV3, entro: SelloQueEntro): number {
+  const plazo = [entro.terminaA, e.pedido?.terminaA].find((s): s is number => s !== undefined && Number.isSafeInteger(s) && s > 0);
+  if (plazo === undefined) throw new RangeError("una apertura lleva su plazo");
+  return plazo;
+}
+
+/**
  * El sello entró: la lista crece, lo declarado queda fijo y la tanda espera su número. Anotar dos veces la misma tanda no
  * cambia nada. Quien se sumó con el sello en camino queda para la próxima, y quien se borró mientras tanto, para retirarse.
  */
@@ -416,6 +452,7 @@ export function tandaSellada(e: EventoV3, plan: PlanDeLaTanda, entro: SelloQueEn
   const sumadas = plan.suman.map((nombre) => ({ nombre, tanda: plan.tanda }));
   const seBorraron = plan.suman.flatMap((nombre, i) => (e.llegadas.includes(nombre) ? [] : [e.lista.length + i]));
   const yaRetiradas = new Set(plan.retiran.map((r) => r.linea));
+  const sello = conSuSobre(e, entro);
   const nueva: TandaDelEvento = {
     tanda: plan.tanda,
     premios: [...plan.premios],
@@ -426,7 +463,7 @@ export function tandaSellada(e: EventoV3, plan: PlanDeLaTanda, entro: SelloQueEn
     huella: plan.huella,
     retiradas: plan.retiran.map((r) => r.linea),
     ronda: String(entro.ronda),
-    sello: transaccion(entro),
+    sello,
     elegidas: null,
     noEstaban: [],
     declaradas: null,
@@ -442,7 +479,7 @@ export function tandaSellada(e: EventoV3, plan: PlanDeLaTanda, entro: SelloQueEn
     pedido: null,
     apertura:
       e.apertura ??
-      { ...transaccion(entro), terminaA: entro.terminaA ?? e.pedido?.terminaA ?? 0, ...(entro.sala === undefined ? {} : { sala: String(entro.sala) }) },
+      { ...sello, terminaA: plazoDeLaApertura(e, entro), ...(entro.sala === undefined ? {} : { sala: String(entro.sala) }) },
   };
 }
 
@@ -489,7 +526,7 @@ export function deshacerNoEsta(e: EventoV3): EventoV3 | null {
 /** La red guardó lo que salió en una tanda. */
 export function seGrabo(e: EventoV3, tanda: number, con?: Transaccion): EventoV3 {
   const suelto = e.pedido?.tipo === "grabar" && e.pedido.tanda === tanda ? sinPedido(e) : e;
-  return cambiarTanda(suelto, tanda, { grabada: true, ...(con ? { grabacion: transaccion(con) } : {}) });
+  return cambiarTanda(suelto, tanda, { grabada: true, ...(con ? { grabacion: conSuSobre(e, con) } : {}) });
 }
 
 /** El evento quedó cerrado, con las ausencias que llevó el cierre. */
@@ -497,5 +534,5 @@ export function seCerro(e: EventoV3, ausencias: readonly number[], con: Transacc
   if (e.cierre !== null) return e;
   const t = ultimaTanda(e);
   const anotado = t === null ? e : cambiarTanda(e, t.tanda, { declaradas: [...ausencias] });
-  return { ...anotado, pedido: null, cierre: transaccion(con) };
+  return { ...anotado, pedido: null, cierre: conSuSobre(e, con) };
 }

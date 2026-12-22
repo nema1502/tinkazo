@@ -88,6 +88,22 @@ describe("el cuadro de la lista", () => {
     expect(r.yaGanaron).toEqual(["Ana"]);
     expect(planear(r.evento, { premios: [1] })).toMatchObject({ suman: ["Luz"], entran: { lineas: 3, personas: 3 } });
   });
+
+  it("de quien no estaba no se dice que ganó, y tampoco vuelve", () => {
+    const e = sortear(conLista(["Bici", "Taza"], ["Ana (1/2)", "Ana (2/2)", "Beto", "Nora", "Luz"]), { premios: [2], suplentes: 1 }, (x) => x.join() === "0,2");
+    const falto = noEsta(e, 0) as EventoV3;
+    const lista = cuadro("Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto", "Nora", "Luz");
+    expect(leerCuadro(e, lista)).toMatchObject({ yaGanaron: ["Ana"], noEstaban: [] });
+    expect(leerCuadro(falto, lista)).toMatchObject({ yaGanaron: ["Beto"], noEstaban: ["Ana"], noVuelven: [] });
+    // Si se deshace, ganó.
+    expect(leerCuadro(deshacerNoEsta(falto) as EventoV3, lista)).toMatchObject({ yaGanaron: ["Ana"], noEstaban: [] });
+  });
+
+  it("quien ganó en una tanda y no estaba en otra, ganó", () => {
+    let e = sortear(conLista(["Bici", "Taza"], NOMBRES, true), { premios: [2] }, saleBeto);
+    e = noEsta(sortear(e, { premios: [1], conTodos: true, suplentes: 0 }, saleBeto), 0) as EventoV3;
+    expect(leerCuadro(e, cuadro(...NOMBRES))).toMatchObject({ yaGanaron: ["Beto"], noEstaban: [] });
+  });
 });
 
 describe("mientras un sello está en camino", () => {
@@ -135,6 +151,38 @@ describe("la apertura", () => {
     expect(abierto.tandas[0]).toMatchObject({ ronda: "33000001", sello: { hash: "h", sobre: "xdr", bloque: 7, hora: 100 } });
     const otra = sortear(salioElNumero(abierto, 1, "11".repeat(32)), { premios: [1] });
     expect(otra.apertura).toEqual(abierto.apertura);
+  });
+
+  it("sin un plazo que sirva no se anota: con cero, la noche no dejaría sellar más", () => {
+    const e = conLista(["Bici", "Taza"]);
+    const plan = planear(e, { premios: [2] });
+    const entro = { hash: "h", ronda: 33_000_001n };
+    for (const terminaA of [undefined, 0, Number.NaN]) {
+      expect(() => tandaSellada(e, plan, { ...entro, ...(terminaA === undefined ? {} : { terminaA }) })).toThrow(RangeError);
+    }
+    const pedido = conPedido(e, { tipo: "abrir", tanda: 1, horaLimite: 5, terminaA: 900, plan });
+    expect(tandaSellada(pedido, plan, { ...entro, terminaA: 0 }).apertura?.terminaA).toBe(900);
+  });
+});
+
+describe("el pedido firmado no se pierde al entrar", () => {
+  const e = conLista(["Bici", "Taza"]);
+  const plan = planear(e, { premios: [2] });
+  const abriendo = conPedido(e, { tipo: "abrir", tanda: 1, horaLimite: 5, terminaA: 900, plan, hash: "a", sobre: "xdr-a" });
+  const abierto = tandaSellada(abriendo, plan, { hash: "a", ronda: 33_000_001n });
+
+  it("la apertura, el sello, la grabación y el cierre se quedan con el del pedido", () => {
+    expect(abierto).toMatchObject({ pedido: null, apertura: { hash: "a", sobre: "xdr-a" }, tandas: [{ sello: { hash: "a", sobre: "xdr-a" } }] });
+    const salio = salioElNumero(abierto, 1, "11".repeat(32));
+    const grabada = seGrabo(conPedido(salio, { tipo: "grabar", tanda: 1, horaLimite: 0, hash: "g", sobre: "xdr-g" }), 1, { hash: "g" });
+    expect(grabada.tandas[0]?.grabacion).toEqual({ hash: "g", sobre: "xdr-g" });
+    const cerrado = seCerro(conPedido(grabada, { tipo: "cerrar", tanda: 1, horaLimite: 0, hash: "c", sobre: "xdr-c" }), [], { hash: "c" });
+    expect(cerrado.cierre).toEqual({ hash: "c", sobre: "xdr-c" });
+  });
+
+  it("si entró otra transacción, no se le pone el sobre de esta, y el que trae quien avisa manda", () => {
+    expect(tandaSellada(abriendo, plan, { hash: "otra", ronda: 33_000_001n }).tandas[0]?.sello).toEqual({ hash: "otra" });
+    expect(tandaSellada(abriendo, plan, { hash: "a", sobre: "leido", ronda: 33_000_001n }).tandas[0]?.sello).toEqual({ hash: "a", sobre: "leido" });
   });
 });
 

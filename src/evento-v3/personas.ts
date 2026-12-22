@@ -15,7 +15,7 @@ import { groupOf, resolveAbsences } from "../protocol/v3";
  *
  * Es a propósito más estricto que el protocolo, que no agrupa una línea sin sufijo: acá «Ana» y «Ana (1/2)» son la misma
  * persona. Así, quien ganó como «Ana» no vuelve a entrar cuando se pega la lista otra vez y ahora tiene dos participaciones.
- * Nunca incumple la regla del protocolo, y el retiro queda con su motivo en el plan y el nombre en `yaGanaron` del cuadro.
+ * Nunca incumple la regla del protocolo, y el retiro queda con su motivo en el plan y el nombre en lo que dice `leerCuadro`.
  */
 export const personaDe = (linea: string): string => groupOf(linea) ?? linea;
 

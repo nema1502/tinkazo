@@ -1,4 +1,4 @@
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   FLAG_EVERYONE_ROUNDS,
   MAX_BATCHES,
@@ -17,6 +17,7 @@ import {
   etiquetaDelPremio,
   faltaAnotar,
   ganaron,
+  quienesYaSalieron,
   resultadoDe,
   retiradas,
   seEstaMandando,
@@ -41,8 +42,8 @@ export const PLAZO_DEL_EVENTO_S = 12 * 3600;
 /** Los días que el evento vive en la red después de su último número. */
 export const DIAS_DE_VIDA = 7;
 
-/** Por qué se retira una línea: se borró del cuadro, o esa persona ya ganó con otra de sus líneas. */
-export type MotivoDelRetiro = "se-borro" | "gano-con-otra";
+/** Por qué se retira una línea: se borró del cuadro, esa persona ya ganó con otra de sus líneas, o salió con otra y no estaba. */
+export type MotivoDelRetiro = "se-borro" | "gano-con-otra" | "no-estaba";
 
 export interface RetiroPlaneado {
   readonly linea: number;
@@ -154,16 +155,17 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   const conTodos = pide.conTodos ?? false;
   if (conTodos && !e.otraVuelta) return freno("sin-anunciar");
 
-  // La lista: quien ya ganó no se suma con otra línea, y las que le quedan se retiran.
+  // La lista: quien ya salió no se suma con otra línea, y las que le quedan se retiran.
   const gano = new Set(ganaron(e));
-  const personasQueGanaron = new Set([...gano].map((x) => personaDe(e.lista[x]?.nombre ?? "")));
-  const suman = e.llegadas.filter((n) => !personasQueGanaron.has(personaDe(n)));
+  const yaSalieron = quienesYaSalieron(e);
+  const suman = e.llegadas.filter((n) => !yaSalieron.has(personaDe(n)));
   const nombres = [...e.lista.map((l) => l.nombre), ...suman];
   const seRetiraron = new Set(retiradas(e));
   const seBorraron = new Set(e.retiros);
   const retiran = nombres.flatMap((nombre, linea): RetiroPlaneado[] => {
     if (seRetiraron.has(linea)) return [];
-    if (!gano.has(linea) && personasQueGanaron.has(personaDe(nombre))) return [{ linea, nombre, motivo: "gano-con-otra" }];
+    const porQue = yaSalieron.get(personaDe(nombre));
+    if (!gano.has(linea) && porQue !== undefined) return [{ linea, nombre, motivo: porQue === "gano" ? "gano-con-otra" : porQue }];
     // Retirar a quien ya ganó solo cambia algo si puede haber otra vuelta con todos.
     return seBorraron.has(linea) && (!gano.has(linea) || e.otraVuelta) ? [{ linea, nombre, motivo: "se-borro" }] : [];
   });
@@ -214,6 +216,46 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
     },
   };
   return { ok: true, plan };
+}
+
+const iguales = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * ¿El plan que lleva un pedido es de este evento, y su sello dice lo mismo que el plan? Se mira al guardar, antes de mandarlo:
+ * uno que no cuadra entra igual en la red, y después la tanda no se puede anotar. No mira lo que puede cambiar con el sello en
+ * camino, que es lo escrito en el cuadro y el programa. Un plan sin la forma de un plan puede lanzar un error.
+ */
+export function planDeEsteEvento(e: EventoV3, plan: PlanDeLaTanda): boolean {
+  const { sello } = plan;
+  const anterior = ultimaTanda(e);
+  const loAnterior = anterior === null ? null : resultadoDe(e, anterior.tanda);
+  if (plan.tanda !== e.tandas.length + 1 || (anterior !== null && loAnterior === null)) return false;
+  const nombres = [...e.lista.map((l) => l.nombre), ...plan.suman];
+  if (new Set(nombres).size !== nombres.length) return false;
+  const lineas = plan.retiran.map((r) => r.linea);
+  const seRetiraron = retiradas(e);
+  const fuera = new Set([...seRetiraron, ...lineas]);
+  // Cada retiro es de una línea que está, con su nombre, y se retira una sola vez.
+  if (fuera.size !== seRetiraron.length + lineas.length || plan.retiran.some((r) => nombres[r.linea] !== r.nombre)) return false;
+  if (!plan.conTodos) for (const x of ganaron(e)) fuera.add(x);
+  const lista = huellaDeLaTanda(anterior, plan.suman, () => hexToBytes(sello.addHash));
+  return (
+    iguales(plan.afuera, [...fuera].sort((a, b) => a - b)) &&
+    iguales(plan.ausencias, loAnterior?.ausencias.map((a) => a.lugar) ?? []) &&
+    plan.cantidad === lista.cantidad &&
+    plan.huella === lista.huella &&
+    plan.entran.lineas === plan.cantidad - plan.afuera.length &&
+    plan.premios.length > 0 &&
+    (!plan.conTodos || e.otraVuelta) &&
+    sello.addCount === plan.suman.length &&
+    sello.addHash === lista.sumados &&
+    iguales(sello.retire, lineas) &&
+    iguales(sello.absent, plan.ausencias) &&
+    sello.prizes === plan.premios.length &&
+    sello.alternates === plan.suplentes &&
+    sello.pool === (plan.conTodos ? "everyone" : "remaining") &&
+    sello.program === bytesToHex(programHash([...plan.etiquetas]))
+  );
 }
 
 /** Lo que lleva la apertura, además de la tanda 1 y la hora límite. `ahora` va en segundos. */

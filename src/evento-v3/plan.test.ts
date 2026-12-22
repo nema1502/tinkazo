@@ -4,7 +4,7 @@ import vectores from "../../docs/vectors-v3.json";
 import { EventV3, FLAG_EVERYONE_ROUNDS, participationProblems, programHash, roundTimeOf } from "../protocol/v3";
 import { AHORA, eventoDePrueba, huellaDeMentira, planear, sellar, sortear } from "./ayuda-de-pruebas";
 import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, tandaSellada, type EventoV3 } from "./estado";
-import { dentroDelPlazo, planDeApertura, planDeLaTanda, planDelCierre, suplentesPara, textoQueEntra, type PedidoDeTanda } from "./plan";
+import { dentroDelPlazo, planDeApertura, planDeEsteEvento, planDeLaTanda, planDelCierre, suplentesPara, textoQueEntra, type PedidoDeTanda, type PlanDeLaTanda } from "./plan";
 
 const personas = (n: number, desde = 1): string[] => Array.from({ length: n }, (_, i) => `Persona ${desde + i}`);
 const conLista = (premios: string[], nombres: string[], otraVuelta = false): EventoV3 => leerCuadro(eventoDePrueba(premios, otraVuelta), nombres.join("\n")).evento;
@@ -59,6 +59,13 @@ describe("el plan de una tanda", () => {
     expect(plan.entran).toEqual({ lineas: 3, personas: 3 });
   });
 
+  it("si no estaba, sus otras participaciones se retiran con ese motivo, y no porque ganó", () => {
+    const e = sortear(conLista(["Bici", "Taza"], ["Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto", "Nora", "Luz"]), { premios: [2], suplentes: 1 }, (x) => x.join() === "1,3");
+    const plan = planear(noEsta(e, 0) as EventoV3, { premios: [1] });
+    expect(plan.retiran.map((r) => [r.linea, r.motivo])).toEqual([[0, "no-estaba"], [2, "no-estaba"]]);
+    expect(plan).toMatchObject({ ausencias: [0], entran: { lineas: 2, personas: 2 } });
+  });
+
   it("quien ganó con su nombre solo no vuelve con participaciones, y se avisa", () => {
     const e = sortear(conLista(["Bici", "Taza"], ["Ana", "Ana (1/2)", "Beto", "Nora", "Luz"]), { premios: [2] }, (x) => x[0] === 0);
     const r = leerCuadro(e, ["Ana (1/2)", "Ana (2/2)", "Beto", "Nora", "Luz"].join("\n"));
@@ -110,6 +117,55 @@ describe("el plan de una tanda", () => {
     const antes = structuredClone(e);
     planear(e, { premios: [1] });
     expect(e).toEqual(antes);
+  });
+});
+
+describe("el plan que lleva un pedido es de este evento", () => {
+  let e = noEsta(sortear(conLista(["Bici", "Taza"], personas(10), true), { premios: [2] }, (x) => x.join() === "1,4"), 0) as EventoV3;
+  e = leerCuadro(e, [...personas(10).filter((n) => n !== "Persona 8"), "Zoe"].join("\n")).evento;
+  const plan = planear(e, { premios: [1] });
+  const conSello = (cambio: Partial<PlanDeLaTanda["sello"]>): PlanDeLaTanda => ({ ...plan, sello: { ...plan.sello, ...cambio } });
+
+  it("el que salió de él sí, también si después cambió el cuadro", () => {
+    expect(planDeEsteEvento(e, plan)).toBe(true);
+    expect(planDeEsteEvento(leerCuadro(e, "Hugo").evento, plan)).toBe(true);
+    expect(planDeEsteEvento(e, planear(e, { premios: [1], conTodos: true }))).toBe(true);
+  });
+
+  it.each<[string, PlanDeLaTanda]>([
+    ["otra tanda", { ...plan, tanda: 3 }],
+    ["una cantidad que no es la de la lista", { ...plan, cantidad: 12, entran: { lineas: 9, personas: 9 } }],
+    ["otra huella", { ...plan, huella: "ab".repeat(32) }],
+    ["alguien que ya está en la lista", { ...plan, suman: ["Persona 3"] }],
+    ["otra persona que se suma", { ...plan, suman: ["Zoe", "Hugo"] }],
+    ["un retiro fuera de la lista", { ...plan, retiran: [{ linea: 40, nombre: "Persona 8", motivo: "se-borro" }] }],
+    ["un retiro con otro nombre", { ...plan, retiran: [{ linea: 7, nombre: "Persona 9", motivo: "se-borro" }] }],
+    ["un retiro repetido", { ...plan, retiran: [...plan.retiran, ...plan.retiran], sello: { ...plan.sello, retire: [7, 7] } }],
+    ["quien ya ganó, adentro", { ...plan, afuera: [7], entran: { lineas: 10, personas: 10 } }],
+    ["sin la ausencia que se tocó", { ...plan, ausencias: [], sello: { ...plan.sello, absent: [] } }],
+    ["otra cuenta de quienes entran", { ...plan, entran: { lineas: 9, personas: 8 } }],
+    ["ningún premio", { ...plan, premios: [], etiquetas: [], sello: { ...plan.sello, prizes: 0, program: bytesToHex(programHash([])) } }],
+    ["un sello que suma otra cantidad", conSello({ addCount: 2 })],
+    ["un sello con otra huella", conSello({ addHash: "ab".repeat(32) })],
+    ["un sello sin el retiro", conSello({ retire: [] })],
+    ["un sello sin la ausencia", conSello({ absent: [] })],
+    ["un sello con otros premios", conSello({ prizes: 2 })],
+    ["un sello con otros suplentes", conSello({ alternates: plan.suplentes + 1 })],
+    ["un sello con todos", conSello({ pool: "everyone" })],
+    ["un sello con otro programa", conSello({ program: "ab".repeat(32) })],
+  ])("con %s, no", (_que, otro) => expect(planDeEsteEvento(e, otro)).toBe(false));
+
+  it("ni con todos si no se anunció, ni antes de que salga el número", () => {
+    const todos = planear(e, { premios: [1], conTodos: true });
+    expect(planDeEsteEvento({ ...e, otraVuelta: false }, todos)).toBe(false);
+    const sellado = sellar(e, plan);
+    expect(planDeEsteEvento(sellado, { ...plan, tanda: 3 })).toBe(false);
+  });
+
+  it("si no se suma nadie, el sello no lleva la huella de nadie", () => {
+    const solos = planear({ ...e, llegadas: [] }, { premios: [1] });
+    expect(planDeEsteEvento(e, solos)).toBe(true);
+    expect(planDeEsteEvento(e, { ...solos, sello: { ...solos.sello, addHash: "ab".repeat(32) } })).toBe(false);
   });
 });
 
