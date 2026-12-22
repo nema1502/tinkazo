@@ -1,0 +1,97 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { PAGINAS_DE_HOY, comoDireccion, esDeMarca, esReservada, motivoDe, otras, paraBuscar, proponer, puedeAbrirse } from "./reglas";
+
+describe("lo que alguien escribe, como dirección", () => {
+  it.each([
+    ["DevFest La Paz", "devfest-la-paz"],
+    ["Peña Ñandú", "pena-nandu"],
+    ["  ¡Café del Centro!  ", "cafe-del-centro"],
+    ["cumple--de__Ana", "cumple-de-ana"],
+    ["3M Bolivia", "3m-bolivia"],
+    ["🎉🎉", ""],
+    ["ÁÉÍÓÚ", "aeiou"],
+  ])("%s es %s", (escrito, dir) => expect(comoDireccion(escrito)).toBe(dir));
+
+  it("una larga se acorta por palabra entera, y primero se van las de relleno", () => {
+    expect(proponer("Panadería y Pastelería Santa Rosa del Centro")).toBe("panaderia-pasteleria-santa");
+    expect(proponer("Feria de Ciencias del Colegio San Juan")).toBe("feria-ciencias-colegio-san");
+    expect(proponer("a".repeat(60))).toHaveLength(30);
+    expect(proponer("Feria de ciencias")).toBe("feria-de-ciencias");
+  });
+
+  it("con o sin guion, con cero o con o, es la misma: nadie se queda con una que se lee como la de otro", () => {
+    for (const x of ["dev-fest", "de-v-fest"]) expect(paraBuscar(x)).toBe(paraBuscar("devfest"));
+    expect(paraBuscar("expo-10")).toBe(paraBuscar("expolo"));
+    expect(paraBuscar("feria")).not.toBe(paraBuscar("ferias"));
+  });
+});
+
+describe("las que no se pueden elegir", () => {
+  it("ninguna página de hoy, ni sus carpetas, ni lo que nombra vercel.json: si nace una, esta prueba la pide", () => {
+    const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string }[]; rewrites: { source: string; destination: string }[]; headers: { source: string }[] };
+    const sin = (f: string): string => f.replace(/\.[a-z0-9]+$/i, "");
+    const delSitio = [
+      ...readdirSync(".").filter((f) => f.endsWith(".html")).map(sin),
+      ...readdirSync("public").map((f) => (statSync(`public/${f}`).isDirectory() ? f : sin(f))),
+      ...readdirSync(".").filter((f) => statSync(f).isDirectory() && ["prueba", "en", "blog"].includes(f)),
+      ...vercel.redirects.flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? [r.source.slice(1).replace(/\..*$/, "")]),
+      ...vercel.rewrites.filter((r) => !r.source.startsWith("/:nombre")).map((r) => r.source.split("/")[1] as string),
+      // Las carpetas que nombran las cabeceras: /juegos/(.*) o /(mundos|figuras)/(.*). La regla de todas las páginas no nombra ninguna.
+      ...vercel.headers.flatMap((r) => (/^\/\(?([a-z0-9|-]+)\)?(?:[/.]|$)/.exec(r.source)?.[1] ?? "").split("|")).filter(Boolean),
+      "assets", "banderas", "errores",
+    ];
+    // Las de una o dos letras (`c`, `n`) no llegan al mínimo.
+    const faltan = [...new Set(delSitio)].filter((p) => p.length > 2 && motivoDe(p) === null);
+    expect(faltan, "hay que sumarlas a PAGINAS_DE_HOY en src/nombre/reglas.ts").toEqual([]);
+    for (const p of PAGINAS_DE_HOY) expect(puedeAbrirse(p), p).toBe(false);
+  });
+
+  it("la reescritura de los nombres va última y no toca un archivo, una carpeta ni un enlace corto", () => {
+    const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { rewrites: { source: string; destination: string }[] };
+    expect(vercel.rewrites.at(-1)).toEqual({ source: "/:nombre([^/.]+)", destination: "/n.html" });
+    const re = /^\/([^/.]+)$/;
+    for (const no of ["/precios.html", "/c/Ab3dE6gH", "/blog/luma", "/en/blog", "/assets/a.js", "/", "/favicon.ico"]) expect(re.test(no), no).toBe(false);
+  });
+
+  it("las que se van a usar y las que dan a entender que del otro lado está Tinkazo, también escritas de otra forma", () => {
+    for (const x of ["premio", "cupon", "ganaste", "oficial", "login", "prec-ios", "prem1o", "tinkazo", "t1nkaz0", "tinkazo-premios", "soporte-tinkazo", "tin-kazo"]) expect(motivoDe(x), x).toBe("no");
+    expect(esReservada("devfest")).toBe(false);
+  });
+
+  it("los bancos, las telefónicas, los entes públicos y las marcas grandes no se dan solos", () => {
+    for (const x of ["banco-tal", "bancotal-premios", "b4nco-tal", "bnb", "premios-bnb", "entel", "premios-3ntel", "ministerio-de-salud", "whatsapp-premios", "visa", "v1sa", "mis-whatsapp5", "viva", "google"]) expect(motivoDe(x), x).toBe("marca");
+    // Y las que son una palabra de todos los días dentro de otra cosa, sí.
+    for (const x of ["viva-la-musica", "sol-de-mayo", "union-de-vecinos", "devfest", "bandas-en-vivo-2026", "cafe-del-centro", "abanico"]) expect(motivoDe(x), x).toBeNull();
+    expect(esDeMarca("feria-de-la-union")).toBe(false);
+  });
+
+  it("una mala palabra contesta lo mismo que una ocupada", () => {
+    expect(motivoDe("fiesta-de-mierda")).toBe("no");
+    expect(motivoDe("p-u-t-a")).toBe("no");
+    expect(motivoDe("vergara")).toBeNull();
+  });
+
+  it("de 3 a 30, con una letra al principio o un número que se lee como nombre", () => {
+    expect(motivoDe("ab")).toBe("corta");
+    expect(motivoDe("a-b")).toBe("corta");
+    expect(motivoDe("2026")).toBe("letra");
+    expect(motivoDe("4k7m2q9")).toBe("letra");
+    expect(motivoDe("3m-bolivia")).toBeNull();
+    expect(motivoDe("15-de-abril")).toBeNull();
+  });
+
+  it("al abrir se vuelve a mirar: una guardada a la fuerza no abre", () => {
+    for (const x of ["banco-tal", "precios", "tinkazo-premios", "ab", ""]) expect(puedeAbrirse(x), x).toBe(false);
+    for (const x of ["devfest", "dev-fest", "3mbolivia"]) expect(puedeAbrirse(x), x).toBe(true);
+  });
+});
+
+describe("cuando está ocupada", () => {
+  it("ofrece dos que se arman acá: con el país y una más corta", () => {
+    expect(otras("feria-san-juan", "America/La_Paz", 2026)).toEqual(["feria-san-juan-bolivia", "feria-san"]);
+    expect(otras("devfest", "America/La_Paz", 2026)).toEqual(["devfest-bolivia", "devfest-2026"]);
+    expect(otras("devfest", "Asia/Tokyo", 2026)).toEqual(["devfest-2026", "devfest-en-vivo"]);
+    for (const o of otras("a".repeat(28), "America/La_Paz", 2026)) expect(o.length).toBeLessThanOrEqual(30);
+  });
+});

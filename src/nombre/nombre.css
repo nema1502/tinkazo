@@ -1,0 +1,59 @@
+/* La dirección con nombre (`campo.ts`) y cuántos ya entraron (`cuantos.ts`). La letra de la dirección crece con el lugar que tiene y con
+   lo corta que es: `--letras` lo pone el código. Así una de tres letras y una de treinta entran enteras, también a 320 px. */
+.nom { display: grid; gap: 12px; justify-items: start; width: 100%; max-width: 1100px; min-width: 0; --ico-lado: 22px; }
+.nom[hidden], .nom [hidden] { display: none; }
+.nom button { min-height: 48px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.nom-fila { display: flex; flex-wrap: wrap; gap: 10px; }
+.nom-placa { container-type: inline-size; width: 100%; display: grid; gap: 2px; background: var(--yellow); color: #191919; border: 3px solid var(--ink); border-radius: 18px; padding: clamp(12px, 1.6vw, 26px) clamp(14px, 2vw, 32px); text-align: left; }
+.nom-entra { font-size: clamp(16px, 1.5vw, 30px); font-weight: 800; }
+.nom-dir { font-weight: 900; line-height: 1.12; letter-spacing: -0.01em; font-size: clamp(17px, calc(162cqi / var(--letras, 24)), 96px); overflow-wrap: anywhere; }
+.nom-dir > * { display: inline-block; max-width: 100%; }
+.nom-dir b { font-weight: 900; }
+/* Mientras se elige es un borrador: el amarillo queda para la que ya abre. */
+.nom-placa.borrador { background: var(--card); color: var(--ink); border-style: dashed; }
+.nom label { font-size: 17px; font-weight: 800; }
+.nom input { width: 100%; max-width: 560px; min-height: 52px; padding: 8px 14px; font-family: inherit; font-size: 18px; font-weight: 700; border: 2px solid var(--ink); border-radius: 12px; background: var(--field); color: var(--ink); }
+.nom p.nom-estado { font-size: 17px; font-weight: 800; color: var(--ink); min-height: 1.3em; display: flex; align-items: center; gap: 8px; text-align: left; }
+.nom p.nom-estado[data-como="no"] { color: var(--ink2); }
+.nom p.nom-sabe { font-size: clamp(16px, 1.2vw, 26px); font-weight: 700; color: var(--ink2); }
+.nom p.nom-sabe:empty { display: none; }
+.nom-otra { background: var(--teal); color: #191919; border: 2px solid var(--ink); border-radius: 12px; font-weight: 800; padding: 10px 14px; overflow-wrap: anywhere; white-space: normal; cursor: pointer; }
+.nom-cuantos { font-size: clamp(20px, 2.4vw, 56px); font-weight: 900; color: var(--ink); display: flex; align-items: center; gap: 10px; --ico-lado: 1.1em; }
+.nom-cuantos[hidden] { display: none; }
+.nom-cuantos.sube b { display: inline-block; animation: nom-sube 360ms cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes nom-sube { from { transform: scale(1.5); } to { transform: none; } }
+/* La invitación les pone color y tamaño a todos sus párrafos: la placa, el número y el estado conservan los suyos, en los dos temas. */
+.jv-invitar p.nom-placa { color: #191919; font-size: 18px; }
+.jv-invitar p.nom-placa.borrador, .jv-invitar p.nom-cuantos, .jv-invitar p.nom-estado { color: var(--ink); }
+.jv-invitar p.nom-cuantos { font-size: clamp(20px, 2.4vw, 56px); }
+/* Mientras se elige el nombre hay una sola cosa para hacer: lo de mandar espera, y vuelve con la dirección puesta. */
+.jv-invitar:has(.nom[data-paso="elige"]) :is(.jv-invitar-acc, .jv-invitar-chica, .jv-invitar-fin, .jv-invitar-lado > p:not(.nom-cuantos)) { display: none; }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .jv-invitar .nom { justify-items: stretch; }
+  .jv-invitar :is(.nom-fila, .nom-cuantos, p.nom-estado) { justify-content: center; }
+  .jv-invitar .nom-placa { text-align: center; }
+  .jv-invitar .nom input { max-width: none; }
+  .jv-invitar:has(.nom[data-paso="elige"]) .jv-invitar-qr { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .nom-cuantos.sube b { animation: none; } }
+/* En la invitación, la letra de los avisos es para leer de lejos: la de elegir el nombre no. */
+.jv-invitar .nom p.nom-estado { font-size: 17px; }
+.jv-invitar .nom p.nom-sabe { font-size: 16px; }
+/* En la lista en grande, el recuadro del QR: con la dirección a la vista sobra decir que se escanea, y mientras se elige queda solo eso. */
+.sala-qr { max-height: 100%; overflow-y: auto; }
+.sala-qr .nom { gap: 8px; width: min(100%, 440px); justify-items: stretch; }
+.sala-qr p.nom-placa { display: grid; padding: 8px 14px; font-size: 16px; }
+.sala-qr p.nom-cuantos:not([hidden]) { display: flex; font-size: clamp(18px, 1.8vw, 40px); }
+.sala-qr p.nom-estado { display: flex; font-size: 17px; }
+.sala-qr p.nom-sabe:not(:empty) { display: block; font-size: 16px; }
+.sala-qr .nom-fila { justify-content: center; }
+/* Con el nombre puesto, cambiarlo es el lápiz al lado de la placa: así Mandar al grupo entra también en una pantalla baja. */
+.sala-qr .nom[data-paso="puesto"] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.sala-qr [data-nom-cambiar] { font-size: 0; gap: 0; width: 48px; padding: 0; }
+@media (max-height: 700px) { .sala-qr .nom-entra { display: none; } .sala-qr .nom-dir { font-size: 19px; } }
+.sala-qr:has(.nom[data-paso="puesto"]) > p:not(.nom-cuantos), .sala-qr:has(.nom[data-paso="elige"]) > :not(.nom) { display: none; }
+@media (max-width: 700px), (max-height: 560px) { .sala:has(.nom[data-paso="elige"]) .sala-nombres { display: none; } }
+/* En una pantalla angosta el recuadro no tiene borde ni aire: sin esto, el foco del campo y las sombras se cortan en su orilla. */
+@media (max-width: 700px) { .sala-qr:has(.nom) { padding: 6px; } .sala-qr .nom-fila { gap: 8px; } }
+.cpo-enlace-qr .nom { margin-top: 4px; }
+.cmp-dlg .nom { justify-items: stretch; }

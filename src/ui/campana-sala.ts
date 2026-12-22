@@ -675,7 +675,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   const premioEl = q("cpo-premio");
   const qrBloque = q("cpo-qr");
   const qrImg = q<HTMLImageElement>("cpo-qr-img");
-  const enlaceQr = crearEnlaceDelQr({ tx, esperar: deps.esperar, vigente: enlaceParaMandar, poner: (bloque) => qrImg.after(bloque) });
+  const enlaceQr = crearEnlaceDelQr({ tx, esperar: deps.esperar, vigente: enlaceParaMandar, poner: (bloque) => qrImg.after(bloque), conNombre: true });
   const numeroBloque = q("cpo-numero");
   const numeroEl = q("cpo-n");
   const etiquetaEl = q("cpo-n-etiqueta");
