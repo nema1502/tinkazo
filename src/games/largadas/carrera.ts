@@ -85,6 +85,7 @@ function pista(tema: "claro" | "oscuro", n: number): Geometria3D {
   const medio = ((filas - 1) / 2) * carrilDe(n) + CARRIL * 1.1;
   return {
     w: 1280, h: 720, u: 1, F0: FRENTE, Xs: 0, metaX: 3000, gateX: -900, y0: -medio, y1: medio, carY0: -medio, carY1: medio, carN: filas,
+    bordeCorral: { arriba: -medio - 14, abajo: medio + 8 }, bordeMeta: { arriba: -medio - 14, abajo: medio + 8 },
     zonas: [
       { desde: -1e9, hasta: 0, tipo: "corral", color: luz.terreno.corral, acento: luz.acento.corral },
       { desde: 0, hasta: 1e9, tipo: "recta", color: luz.terreno.recta, acento: luz.acento.recta },

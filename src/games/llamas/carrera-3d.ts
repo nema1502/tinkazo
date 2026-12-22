@@ -635,7 +635,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
 
     // La salida: línea a cuadros y, atrás, el corral con su cerca.
     {
-      const zA = Z(g.y0 - 14 * u), zB = Z(g.y1 + 8 * u);
+      const zA = Z(g.bordeCorral.arriba), zB = Z(g.bordeCorral.abajo);
       const filas = 14;
       const ancho = (zB - zA) / filas;
       for (let i = 0; i < filas; i++) caja(i % 2 ? 0x16161f : 0xffffff, -0.45, 0.45, 0, 0.12, zA + i * ancho, zA + (i + 1) * ancho);
@@ -668,7 +668,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     // La meta: línea a cuadros, dos postes, una viga a cuadros y el cartel.
     {
       const xm = X(g.metaX);
-      const zA = Z(g.y0 - 14 * u), zB = Z(g.y1 + 8 * u);
+      const zA = Z(g.bordeMeta.arriba), zB = Z(g.bordeMeta.abajo);
       const filas = 14;
       const ancho = (zB - zA) / filas;
       for (let i = 0; i < filas; i++) {

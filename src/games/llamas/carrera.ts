@@ -30,6 +30,7 @@ import { CUERPO } from "./carrera-marcha";
 import { ENSANCHE, SALTO_MEDIO } from "./carrera-obstaculos";
 import { crearVistaObstaculos } from "./carrera-obstaculos-vista";
 import { crearTrayectorias, type Posicion } from "./carrera-trayectorias";
+import { bordesDeLaRecta, cercaDelCorral } from "./carrera-subfilas";
 import { finDeLaSiembra, sembrarRocas, type Roca } from "./carrera-rocas";
 import { crucesDe, descartarPiedritas, elegirTropiezo, MARCA_TROPIEZO, PIEDRITA_COLOR, piedritaEn, sembrarPiedritas, victimaDelTropiezo, type Tropiezo } from "./carrera-piedritas";
 import { RECTA, alfabetico, planCarrera, type Datos, type EscenaCarrera } from "./carrera-show";
@@ -1880,6 +1881,7 @@ const MARGEN_LETRERO_Y = 0.5;
     zonas.push({ desde: d.tramos.length ? Xs : 0, hasta: 1e9, tipo: "recta", color: TERRENO_COLOR.recta, acento: TERRENO_ACENTO.recta });
     const corralAncho = d.tandas.length ? -gateX + P.w * 0.7 : forma.profundidad + nombreW + 260 * P.u;
     return {
+      bordeCorral: cercaDelCorral({ grupo: forma, corre: Math.max(trayectorias.delta(), trayectorias.apertura()), tanda: formaArena, carr, Xs, u: P.u }), bordeMeta: bordesDeLaRecta(carr, forma, P.u),
       w: P.w, h: P.h, u: P.u, F0, Xs, metaX, gateX, y0: forma.y0, y1: forma.y1, carY0: carr.y0, carY1: carr.y1, carN: carr.n, zonas,
       pasoPostes: 0.2 * P.w, conPorton: d.tandas.length > 0, conPortonesRecta: d.tiempos.echadas.length > 0,
       tAbre: d.tAbre,
