@@ -6,7 +6,8 @@
  * Antes de guardar nada dice de quién es el premio, con el nombre con que se anotó, y a qué cuenta va: en un celular prestado puede haber
  * entrado otra persona. Un toque para que sí y otro para usar otra cuenta. Si ese nombre no se puede leer no se guarda nada: se avisa, y
  * vuelve a empezar desde la página del sorteo o manda su dirección. Si ya hay otra cuenta guardada dice cuál, con su hora y sus letras,
- * porque pudo dejarla otra persona. La puede cambiar desde acá mismo mientras quien organiza no lo esté mandando, y después se le dice que ya no. Con cada cuenta vienen cuatro letras, las mismas que ve quien organiza: volver a
+ * porque pudo dejarla otra persona. La puede cambiar desde acá mismo mientras quien organiza no lo esté mandando. Si empezó a mandarlo se
+ * le dice que por ahora no: ese envío puede no salir, y entonces la cuenta se puede cambiar otra vez. Si ya salió, que ya no. Con cada cuenta vienen cuatro letras, las mismas que ve quien organiza: volver a
  * abrir Recibir mi premio las muestra de nuevo. Si desde este navegador no se puede (no es el del celular donde se anotó), queda el
  * camino de siempre, mandarle su dirección a quien organiza, en un toque.
  *
@@ -40,12 +41,17 @@ const ES = {
   ok: "Listo. Quien organiza ya tiene tu cuenta para mandarte el premio.",
   ya: "Quien organiza ya la tiene.",
   letras: "Tus letras son {letras}. Si te las pide, decíselas.",
-  sale: "Quien organiza ya mandó o está mandando tu premio a esta cuenta.",
-  "en-camino": "Quien organiza ya mandó o está mandando tu premio a otra cuenta, no a esta, y ya no se puede cambiar. Si esa cuenta no es tuya, avisale y mostrale tu código.",
+  sale: "Quien organiza empezó a mandar tu premio a esta cuenta. Si en unos minutos no te llegó, avisale.",
+  "en-camino": "Quien organiza empezó a mandar tu premio a otra cuenta, no a esta, y por ahora no se puede cambiar. Si esa cuenta no es tuya, avisale y mostrale tu código. En unos minutos volvé a tocar Recibir mi premio en la página del sorteo.",
+  salio: "Quien organiza ya mandó tu premio a esta cuenta.",
+  "salio-a-otra": "Quien organiza ya mandó tu premio a otra cuenta, no a esta, y ya no se puede cambiar. Si esa cuenta no es tuya, avisale y mostrale tu código.",
   anotado: "Quien organiza dice que ya te mandó este premio. Si no te llegó, avisale y mostrale tu código.",
   "no-llega": "Desde este navegador tu cuenta no llega sola. Mandale a quien organiza la dirección de esta cuenta: {cuenta}",
   "sin-nombre": "No pudimos ver de quién es este premio y no guardamos tu cuenta. Volvé a la página del sorteo y tocá de nuevo Recibir mi premio, o mandale a quien organiza la dirección de esta cuenta: {cuenta}",
   red: "No pudimos hablar con el sorteo. Probá de nuevo.",
+  muchas: "Cambiaste de cuenta muchas veces seguidas y esta no quedó guardada. Esperá {minutos} y tocá Probar de nuevo.",
+  minuto: "un minuto",
+  minutos: "{n} minutos",
   ver: "Ver mis dólares digitales",
   mandar: "Mandar mi dirección",
   mensaje: "Mi dirección para recibir el premio en dólares digitales: {cuenta}",
@@ -74,12 +80,17 @@ export const TEXTOS_DEL_COBRO: Record<Lang, Record<Clave, string>> = {
     ok: "Done. The organizer already has your account to send you the prize.",
     ya: "The organizer already has it.",
     letras: "Your letters are {letras}. If they ask for them, say them.",
-    sale: "The organizer already sent your prize or is sending it to this account.",
-    "en-camino": "The organizer already sent your prize or is sending it to another account, not to this one, and it can't be changed anymore. If that account isn't yours, tell them and show them your code.",
+    sale: "The organizer started sending your prize to this account. If it hasn't arrived in a few minutes, tell them.",
+    "en-camino": "The organizer started sending your prize to another account, not to this one, and it can't be changed for now. If that account isn't yours, tell them and show them your code. In a few minutes, tap Get my prize again on the draw page.",
+    salio: "The organizer already sent your prize to this account.",
+    "salio-a-otra": "The organizer already sent your prize to another account, not to this one, and it can't be changed anymore. If that account isn't yours, tell them and show them your code.",
     anotado: "The organizer says this prize was already sent to you. If it didn't arrive, tell them and show them your code.",
     "no-llega": "From this browser your account doesn't get there by itself. Send the organizer the address of this account: {cuenta}",
     "sin-nombre": "We couldn't see whose prize this is and we didn't save your account. Go back to the draw page and tap Get my prize again, or send the organizer the address of this account: {cuenta}",
     red: "We couldn't reach the draw. Try again.",
+    muchas: "You changed the account many times in a row and this one was not saved. Wait {minutos} and tap Try again.",
+    minuto: "one minute",
+    minutos: "{n} minutes",
     ver: "See my digital dollars",
     mandar: "Send my address",
     mensaje: "My address to get the prize in digital dollars: {cuenta}",
@@ -129,6 +140,13 @@ function laQueYaEsta(p: MiPremio, cuenta: string): string {
       ? []
       : [TEXTOS_DEL_COBRO[getLang()].hayOtraDesde.replace("{hora}", horaTexto(dejada, Intl.DateTimeFormat().resolvedOptions().timeZone, getLang())).replace("{letras}", () => letras)];
   return [tx("hayOtra", corta(cuenta)), ...desde, tx("cambiamos")].join(" ");
+}
+
+/** Cambió la cuenta muchas veces seguidas: cuánto tiene que esperar, en minutos y redondeado para arriba. */
+function hayQueEsperar(segundos: number): string {
+  const n = Math.max(1, Math.ceil(segundos / 60));
+  const textos = TEXTOS_DEL_COBRO[getLang()];
+  return textos.muchas.replace("{minutos}", n === 1 ? textos.minuto : textos.minutos.replace("{n}", String(n)));
 }
 
 /** Las cuatro letras de la cuenta que dejó, si la sala las dijo. */
@@ -281,9 +299,9 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   const pedirle = async (nueva: string | null): Promise<MiPremio | "en-camino" | "no-llega" | null> => {
     for (;;) {
       const r = await conEspera(miPremio(servicioDeSala(), sala, llave, nueva));
-      if (r !== null && r !== "red") return r;
-      // Si la sala no contesta no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
-      const sigue = r === null ? null : await ventana([tx("red")], ["probar", "mandar", "ver"], { mandar });
+      if (r !== null && r !== "red" && !(typeof r === "object" && "esperaS" in r)) return r;
+      // Si la sala no contesta, o pide esperar, no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
+      const sigue = r === null ? null : await ventana([r === "red" ? tx("red") : hayQueEsperar(r.esperaS)], ["probar", "mandar", "ver"], { mandar });
       if (sigue === "probar") continue;
       deNuevo();
       if (sigue === "ver") await verMisDolares();
@@ -317,7 +335,8 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   limpiarLaDireccion();
   if (p === "en-camino") return verMisDolares(tx("en-camino"), true);
   if (p.estado === undefined) return verMisDolares([tx("ok"), ...conLetras(p)].join(" "));
-  // Ya no se puede cambiar: a esta cuenta, a otra, o quien organiza dijo que lo mandó sin saber con qué pago.
-  if (p.destino === cuenta) return verMisDolares(tx("sale"));
-  return verMisDolares(tx(p.destino === undefined ? "anotado" : "en-camino"), true);
+  // A esta cuenta, a otra, o quien organiza dijo que lo mandó sin saber con qué pago. Apartado no es mandado: ese pago puede no salir.
+  const salio = p.estado === "mandado";
+  if (p.destino === cuenta) return verMisDolares(tx(salio ? "salio" : "sale"));
+  return verMisDolares(tx(p.destino === undefined ? "anotado" : salio ? "salio-a-otra" : "en-camino"), true);
 }

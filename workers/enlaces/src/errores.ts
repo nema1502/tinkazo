@@ -76,7 +76,7 @@ export const CODIGOS = {
   "PAGO-04": { clase: "pasajero", claves: ["saldoError", "saldoNoSeSabe", "planError"] },
   "PREMIO-01": { clase: "nuestro", plata: true, claves: ["pgDuda", "pgGoogleDuda"] },
   "PREMIO-02": { clase: "grave", plata: true, claves: ["pgGoogleNoCoincide", "saldoMandarNoCoincide"] },
-  "PREMIO-03": { clase: "nuestro", plata: true, claves: ["pgGoogleAhoraNo", "pgGoogleNoSalio", "saldoMandarNoSalio"] },
+  "PREMIO-03": { clase: "nuestro", plata: true, claves: ["pgGoogleAhoraNo", "pgGoogleNoSalio", "saldoMandarNoSalio", "saldoMandarServicio"] },
   "PREMIO-04": { clase: "nuestro", plata: true, claves: ["pgRechazoFirma", "pgRechazoSecuencia", "pgRechazoVencido", "pgRechazoOtro"] },
   "PREMIO-05": { clase: "pasajero", claves: ["pgSinRed", "pgSinConsultaPrevia", "prErrRed", "prErrRaro", "prLineaNoSalio", "prLineaSinRed"] },
   "SALA-01": { clase: "nuestro", claves: ["standSalaErrOtro", "eqErrCrear", "eqErrConfigurar"] },

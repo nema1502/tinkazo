@@ -1,13 +1,16 @@
 /**
  * Los premios en dólares en el panel de una campaña de personas (issue 584): qué dice la fila de cada persona que ganó y si se puede
  * mandar su premio. Todo sale de lo que contesta la sala, que es la única que decide (`workers/sala/src/premios.ts`): acá no se
- * recuerda ni se supone nada. Solo un premio libre lleva Mandar. Uno en camino dice cómo comprobarlo y no se vuelve a ofrecer.
+ * recuerda ni se supone nada. Solo un premio libre lleva Mandar. Uno en camino dice cómo comprobarlo y no se vuelve a ofrecer hasta que
+ * la sala, que mira la red, contesta que ese pago no salió ni puede salir (issue 804). Si la sala tiene la prueba pero le falta una, la
+ * fila ofrece además No le llegó, y quien organiza lo confirma después de fijarse con quien ganó. Con una sala de antes, que no la mira, la mira el
+ * panel, y ahí que no aparezca nunca lo deja libre.
  *
  * Con la bandera del sitio apagada (`soloDecide`) la sala decide igual: un premio que otro aparato apartó o mandó no se paga de nuevo. La
  * fila queda como siempre y solo suma lo que la sala sabe. Con una sala de antes, que no lleva los premios, se manda como siempre.
  */
 import { VIDA_CAMPANA_MS } from "../campana/en-curso";
-import type { Apartado, PagoArmadoDelPremio, PremioEnSala } from "../sala/campana-premios";
+import type { Apartado, Comprobado, PagoArmadoDelPremio, PremioEnSala } from "../sala/campana-premios";
 import type { SalaDeCampana } from "../sala/campana-org";
 
 /** Lo de afuera: la sala y la red. */
@@ -21,7 +24,12 @@ export interface PremiosEnSala {
   mandado: (s: SalaDeCampana, puesto: number, tx: string) => Promise<boolean>;
   soltar: (s: SalaDeCampana, puesto: number, p: { tx: string; quien: string }) => Promise<boolean>;
   fallo: (s: SalaDeCampana, puesto: number, tx: string) => Promise<boolean>;
-  /** Cómo terminó ese pago, y ningún otro, según la red: entró bien, o entró y falló. Que no aparezca es `duda`. */
+  /**
+   * La sala mira en la red ese pago y dice cómo quedó el premio. `confirma`: quien organiza dice que a quien ganó no le llegó. `sin-paso`:
+   * una sala de antes, que no lo hace.
+   */
+  comprobar: (s: SalaDeCampana, puesto: number, tx: string, confirma: boolean) => Promise<Comprobado>;
+  /** Con una sala de antes: cómo terminó ese pago, y ningún otro, según la red. Que no aparezca es `duda`. */
   enLaRed: (tx: string) => Promise<"entro" | "fallo" | "duda">;
   /** El enlace que abre un correo a la casilla de ayuda con ese asunto. */
   ayuda: (asunto: string) => string;
@@ -37,9 +45,9 @@ export interface CuentaDejada {
 export interface PremioParaMandar extends CuentaDejada {
   /**
    * Aparta el premio para el pago `tx`, justo antes de firmarlo. Sin `ok` no se firma. `cuenta` es la que dejó quien ganó según esta
-   * ventana, o `null`: si ya no es esa, contesta `cambio`.
+   * ventana, o `null`: si ya no es esa, contesta `cambio`. `sobre` es el pago armado, sin firmar.
    */
-  apartar: (p: { destino: string; tx: string; cuenta: string | null }) => Promise<Apartado>;
+  apartar: (p: { destino: string; tx: string; cuenta: string | null; sobre: string }) => Promise<Apartado>;
   /** La cuenta que hay ahora, después de un `cambio`. */
   releer: () => Promise<CuentaDejada | "no-libre" | "red">;
   /** Saca esa cuenta: quien ganó puede dejar otra. */
@@ -89,6 +97,10 @@ const SEGUIDO_DURANTE_MS = 30 * 60_000;
 /** Cuánto se la sigue leyendo sola desde que se miró. Después se lee al volver a la pestaña y al tocar Mandar. */
 const COMO_MUCHO_MS = 2 * 60 * 60_000;
 
+/** Si la sala todavía espera lo que contesta la red, cada cuánto y cuántas veces se le pregunta de nuevo. La red tiene 5 segundos. */
+const MIRANDO_CADA_MS = 2_000;
+const MIRANDO_VECES = 3;
+
 /** El valor al azar de una ventana (`quien` en `workers/sala/src/premios.ts`). */
 const ventanaNueva = (): string => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -101,12 +113,20 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
   let sinRuta = false;
   let desde = 0;
   let parar: (() => void) | null = null;
-  /** Los pagos que se comprobaron con un toque y la red todavía no muestra: su fila dice qué hacer. */
-  const sinVer = new Set<string>();
+  /**
+   * Los pagos que se comprobaron con un toque y no se sabe cómo terminaron: su fila dice qué hacer. Lo que dice se pone al día solo cuando
+   * deja de ser cierto. Con la hora (Unix, milisegundos) a la
+   * que conviene volver a probar, `ya` si esa hora pasó, con `sin-ver` si no se puede prometer ninguna, o `red` si no se pudo preguntar.
+   */
+  const sinSaber = new Map<string, number | "ya" | "sin-ver" | "red">();
   /** Los puestos que se están comprobando con un toque. */
   const comprobando = new Set<number>();
-  /** Los puestos cuyo envío entró en la red y falló: con el premio libre de nuevo, su fila lo dice. */
-  const fallaron = new Set<number>();
+  /** Los puestos cuyo envío no movió plata y quedaron libres de nuevo, con el texto que lo dice en su fila. */
+  const fallaron = new Map<number, "cpoPremioFallo" | "cpoPremioNoSalio">();
+  /** Los pagos que según la sala no salieron, y falta que quien organiza lo confirme. */
+  const confirmables = new Set<string>();
+  /** Los puestos donde se está preguntando algo antes de hacerlo: si ya se pagó por otro lado, o si a quien ganó no le llegó. */
+  const confirmando = new Map<number, "pagado" | "no-llego">();
   /** Las lecturas se numeran al pedirlas: una más vieja que contesta después no pisa a la más nueva que ya contestó. */
   let turno = 0;
   let aplicado = 0;
@@ -119,8 +139,10 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     leidos = null;
     fallo = false;
     sinRuta = false;
-    sinVer.clear();
+    sinSaber.clear();
     comprobando.clear();
+    confirmables.clear();
+    confirmando.clear();
     fallaron.clear();
   }
 
@@ -142,24 +164,74 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     return r !== "red";
   }
 
+  /** Con una sala de antes, que no mira la red: la mira el panel. Si el pago no aparece no se sabe nada, y el premio sigue en camino. */
+  async function comprobarDesdeAca(s: SalaDeCampana, puesto: number, tx: string): Promise<Comprobado> {
+    const e = await deps.sala.enLaRed(tx).catch(() => "duda" as const);
+    if (e === "duda") return { como: "en-camino" };
+    const movio = await (e === "entro" ? deps.sala.mandado(s, puesto, tx) : deps.sala.fallo(s, puesto, tx)).catch(() => false);
+    return { como: !movio ? "en-camino" : e === "entro" ? "mandado" : "fallo" };
+  }
+
   /**
-   * Le pregunta a la red por el pago de ese puesto. Si entró, la sala lo anota como mandado. Si entró y falló no movió plata ni puede
-   * volver a entrar: el premio queda libre. `false` si no se movió nada.
+   * Le pide a la sala que mire en la red el pago de ese puesto. Si entró, queda mandado. Si no movió plata ni puede entrar, queda libre y su
+   * fila lo dice. `tocado`: lo pidió una persona, y si no se sabe la fila le dice qué hacer. Si la sala justo está esperando a la red se le
+   * pregunta de nuevo enseguida, para no decir algo que todavía no se miró. `confirma`: esa persona dice además que a quien ganó no le llegó.
+   * `false` si el premio no cambió.
    */
-  async function comprobar(puesto: number): Promise<boolean> {
+  async function comprobar(puesto: number, tocado = false, confirma = false): Promise<boolean> {
     const s = sala;
     const p = leidos?.[puesto];
     if (!s || p?.estado !== "apartado" || p.tx === undefined) return false;
-    const e = await deps.sala.enLaRed(p.tx).catch(() => "duda" as const);
-    if (e === "duda") return false;
-    if (e === "entro") return deps.sala.mandado(s, puesto, p.tx).catch(() => false);
-    const solto = await deps.sala.fallo(s, puesto, p.tx).catch(() => false);
-    if (solto && sala === s) fallaron.add(puesto);
-    return solto;
+    const { tx } = p;
+    let r: Comprobado = "red";
+    for (let vez = 0; vez <= MIRANDO_VECES; vez++) {
+      if (vez > 0) await new Promise<void>((listo) => void deps.esperar(listo, MIRANDO_CADA_MS));
+      if (sala !== s) return false;
+      r = await deps.sala.comprobar(s, puesto, tx, confirma).catch((): Comprobado => "red");
+      if (!tocado || typeof r === "string" || r.como !== "en-camino" || !r.mirando) break;
+    }
+    if (r === "sin-paso") r = await comprobarDesdeAca(s, puesto, tx);
+    if (sala !== s) return false;
+    if (typeof r === "string" || r.como === "en-camino") {
+      // Lo que se puede confirmar cambia con cada mirada que sí llegó a la red, la haya pedido alguien o no.
+      if (typeof r !== "string" && !r.mirando && confirmables.has(tx) !== (r.confirmable === true)) {
+        if (r.confirmable) confirmables.add(tx);
+        else confirmables.delete(tx);
+        if (!tocado) deps.alCambiar();
+      }
+      const antes = sinSaber.get(tx);
+      // Sin un toque no se suma nada. Lo que ya decía cambia solo si dejó de ser cierto: pasó la hora, o volvió la conexión.
+      const viejo = antes === "red" || antes === "ya" || (typeof antes === "number" && antes <= deps.ahora());
+      if (!tocado && (!viejo || (typeof r !== "string" && r.mirando))) return false;
+      const ahora = typeof r === "string" ? "red" : r.en === undefined ? "sin-ver" : deps.ahora() + r.en * 1000;
+      sinSaber.set(tx, ahora);
+      if (!tocado && ahora !== antes) deps.alCambiar();
+      return false;
+    }
+    if (r.como === "fallo") fallaron.set(puesto, "cpoPremioFallo");
+    if (r.como === "no-salio") fallaron.set(puesto, "cpoPremioNoSalio");
+    return true;
   }
 
-  /** Una vuelta: leer, y preguntar por cada premio en camino. */
+  /** Una hora de volver a probar que ya pasó deja de ser una hora: la fila dice que ya se puede. `true` si alguna cambió. */
+  function pasoLaHora(): boolean {
+    let cambio = false;
+    for (const [tx, que] of sinSaber) {
+      if (typeof que !== "number" || que > deps.ahora()) continue;
+      sinSaber.set(tx, "ya");
+      cambio = true;
+    }
+    return cambio;
+  }
+
+  /** Una vuelta: leer, y preguntar por cada premio en camino. Si no se pudo, la fila no queda con una hora que ya pasó. */
   async function vuelta(): Promise<void> {
+    const s = sala;
+    await leerYPreguntar();
+    if (sala === s && pasoLaHora()) deps.alCambiar();
+  }
+
+  async function leerYPreguntar(): Promise<void> {
     if (!(await leer())) return;
     let llego = false;
     for (let i = 0; i < (leidos?.length ?? 0); i++) if (leidos?.[i]?.estado === "apartado" && (await comprobar(i))) llego = true;
@@ -231,29 +303,123 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     return p;
   };
 
-  function enCamino(puesto: number, nombre: string, { tx, destino }: PremioEnSala): HTMLElement[] {
-    const b = deps.boton(deps.tx(comprobando.has(puesto) ? "cpoCargando" : "cpoComprobarPremio"), () => {
-      if (comprobando.has(puesto)) return;
-      comprobando.add(puesto);
-      deps.alCambiar();
-      void comprobar(puesto).then(async (llego) => {
-        if (!llego && tx !== undefined) sinVer.add(tx);
-        await leer();
+  /** Un botón de la fila. `foco` es lo que el panel usa para devolverle el foco al dibujar de nuevo: a él, o al que quedó en su lugar. */
+  function botonDe(clave: string, foco: string, alTocar: () => void): HTMLElement {
+    const b = deps.boton(deps.tx(clave), alTocar);
+    b.dataset.mandarDe = foco;
+    return b;
+  }
+
+  /** Hace algo con el premio de ese puesto, una sola cosa a la vez. Mientras dura, su botón lo dice, y al final se lee la sala de nuevo. */
+  function trabajar(puesto: number, hacer: () => Promise<unknown>): void {
+    if (comprobando.has(puesto)) return;
+    const s = sala;
+    comprobando.add(puesto);
+    deps.alCambiar();
+    void hacer()
+      .then(leer)
+      .finally(() => {
+        // Con otra campaña a la vista, ese puesto ya es de otro premio.
+        if (sala !== s) return;
         comprobando.delete(puesto);
         deps.alCambiar();
+        // Alguien está mirando: se sigue leyendo, también si ya se había dejado. Si no, lo que se acaba de decir envejecería solo.
+        desde = deps.ahora();
+        if (parar === null) seguir();
       });
+  }
+
+  /**
+   * Quien organiza dice que ya lo pagó por otro lado. La sala lo acepta solo si el pago en camino ya venció. Antes se mira ese pago una vez
+   * más: si al final entró, el premio queda mandado con él y no hay nada que anotar.
+   */
+  async function yaLoPague(puesto: number, tx: string | undefined): Promise<void> {
+    const s = sala;
+    if (!s) return;
+    if (await comprobar(puesto)) {
+      fallaron.delete(puesto);
+      if ((await leer()) && leidos?.[puesto]?.estado === "mandado") return;
+    }
+    if (sala !== s) return;
+    const r = await deps.sala.anotar(s, puesto, null).catch((): Apartado => "red");
+    if (sala === s && r === "red" && tx !== undefined) sinSaber.set(tx, "red");
+  }
+
+  /** Lo que se pregunta antes de anotar o soltar un premio en camino: el texto, el botón que confirma y lo que hace. */
+  const PREGUNTAS = {
+    pagado: { texto: "cpoPremioPagadoT", si: "cpoPremioPagadoSi", hacer: (puesto: number, tx: string | undefined) => yaLoPague(puesto, tx) },
+    "no-llego": { texto: "cpoPremioNoLlegoT", si: "cpoPremioNoLlegoSi", hacer: (puesto: number) => comprobar(puesto, true, true) },
+  } as const;
+
+  /** Las líneas de esa pregunta. El foco queda en Volver: con dos toques seguidos no se confirma. */
+  function preguntar(cual: keyof typeof PREGUNTAS, puesto: number, nombre: string, { tx, destino }: PremioEnSala): HTMLElement[] {
+    const { texto, si, hacer } = PREGUNTAS[cual];
+    return [
+      marcaCon("cpoPremioEnCamino", destino),
+      linea(deps.fmt(texto, { nombre })),
+      botonDe(si, `premio-${puesto}`, () => {
+        confirmando.delete(puesto);
+        trabajar(puesto, () => hacer(puesto, tx));
+      }),
+      botonDe("cpoVolver", `${cual}-${puesto}`, () => {
+        confirmando.delete(puesto);
+        deps.alCambiar();
+      }),
+    ];
+  }
+
+  /** El botón que lleva a esa pregunta. */
+  const botonDePregunta = (clave: string, cual: keyof typeof PREGUNTAS, puesto: number): HTMLElement =>
+    botonDe(clave, `${cual}-${puesto}`, () => {
+      confirmando.set(puesto, cual);
+      deps.alCambiar();
     });
-    // `mandarDe` es lo que el panel usa para devolver el foco a este botón al dibujar de nuevo.
-    b.dataset.mandarDe = `premio-${puesto}`;
-    const partes: HTMLElement[] = [marcaCon("cpoPremioEnCamino", destino), b];
-    if (tx === undefined || !sinVer.has(tx)) return partes;
-    const duda = linea(deps.fmt("cpoPremioSinVer", { nombre }));
-    const ayuda = deps.boton(deps.tx("cpoPremioEscribir"), () => {
+
+  function enCamino(puesto: number, nombre: string, p: PremioEnSala): HTMLElement[] {
+    const { tx, destino, vencio } = p;
+    const confirmable = tx !== undefined && vencio === true && confirmables.has(tx);
+    const pregunta = confirmando.get(puesto);
+    if (pregunta !== undefined && (pregunta === "pagado" ? vencio : confirmable)) return preguntar(pregunta, puesto, nombre, p);
+    // Lo que se preguntaba ya no corresponde: no vuelve a salir solo más tarde.
+    confirmando.delete(puesto);
+    const ocupado = comprobando.has(puesto);
+    pasoLaHora();
+    const partes = [marcaCon("cpoPremioEnCamino", destino), botonDe(ocupado ? "cpoCargando" : "cpoComprobarPremio", `premio-${puesto}`, () => trabajar(puesto, () => comprobar(puesto, true)))];
+    const que = tx === undefined ? undefined : sinSaber.get(tx);
+    // Con la prueba de que no salió, lo que hay que hacer no es esperar.
+    if (confirmable && que !== "red") partes.push(linea(deps.fmt("cpoPremioCasi", { nombre })));
+    else if (que !== undefined) partes.push(linea(loQueSigue(que, nombre, vencio === true)));
+    if (vencio && !ocupado) {
+      if (confirmable) partes.push(botonDePregunta("cpoPremioNoLlego", "no-llego", puesto));
+      partes.push(botonDePregunta("cpoPremioPagado", "pagado", puesto));
+    }
+    // Mientras ese pago todavía puede entrar alcanza con esperar. Si pasó su hora y no se llega a saber, se puede pedir ayuda.
+    if (tx !== undefined && !confirmable && (que === "sin-ver" || (que !== undefined && que !== "red" && vencio))) partes.push(pedirAyuda(puesto, tx));
+    return partes;
+  }
+
+  /** Qué hacer con un premio en camino que se comprobó y no se sabe cómo terminó. */
+  function loQueSigue(que: number | "ya" | "sin-ver" | "red", nombre: string, vencio: boolean): string {
+    if (que === "red") return deps.tx("cpoSinConexion");
+    if (que === "sin-ver") return deps.fmt(vencio ? "cpoPremioSinVerYa" : "cpoPremioSinVer", { nombre });
+    if (que === "ya") return deps.tx("cpoPremioProbarYa");
+    // La hora de volver a probar se redondea para arriba: antes todavía no se sabría.
+    return deps.fmt("cpoPremioEsperar", { hora: deps.hora(Math.ceil(que / 60_000) * 60_000) });
+  }
+
+  /** El botón que abre un correo con el lugar, la sala y la huella del pago. */
+  function pedirAyuda(puesto: number, tx: string): HTMLElement {
+    return deps.boton(deps.tx("cpoPremioEscribir"), () => {
       const a = document.createElement("a");
       a.href = deps.sala.ayuda(deps.fmt("cpoPremioAsunto", { n: puesto + 1, sala: sala?.id ?? "", pago: tx }));
       a.click();
     });
-    return [...partes, duda, ayuda];
+  }
+
+  /** La línea de un premio que quedó libre porque su envío no movió plata. */
+  function sinPlata(puesto: number): HTMLElement[] {
+    const clave = fallaron.get(puesto);
+    return clave === undefined ? [] : [linea(deps.tx(clave))];
   }
 
   return {
@@ -269,8 +435,9 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     },
     fila(puesto, nombre) {
       const p = leidos?.[puesto];
+      if (p?.estado !== "apartado") confirmando.delete(puesto);
       // Con la bandera apagada la fila es la de siempre, salvo que la sala sepa algo de este premio.
-      if (deps.sala.soloDecide && p?.estado === undefined && p?.cuenta === undefined) return { partes: fallaron.has(puesto) ? [linea(deps.tx("cpoPremioFallo"))] : [], libre: true };
+      if (deps.sala.soloDecide && p?.estado === undefined && p?.cuenta === undefined) return { partes: sinPlata(puesto), libre: true };
       if (!p) {
         if (!fallo) return { partes: [marca(deps.tx("cpoCargando"))], libre: false };
         return { partes: [marca(deps.tx("cpoPremioSinLeer")), deps.boton(deps.tx("cpoReintentar"), () => void leer())], libre: false };
@@ -280,8 +447,7 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
       const partes = [marcaCon(p.cuenta === undefined ? "cpoCuentaFalta" : "cpoCuentaLista", p.cuenta)];
       const { deDonde } = cuentaDejada(p);
       if (deDonde !== undefined) partes.push(linea(deDonde, false));
-      if (fallaron.has(puesto)) partes.push(linea(deps.tx("cpoPremioFallo")));
-      return { partes, libre: true };
+      return { partes: [...partes, ...sinPlata(puesto)], libre: true };
     },
     async paraMandar(puesto) {
       const s = sala;

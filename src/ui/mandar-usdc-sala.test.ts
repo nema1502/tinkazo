@@ -272,6 +272,28 @@ describe("apartar antes de firmar", () => {
     await vi.waitFor(() => expect(principal().textContent).toBe("Cerrar"));
   });
 
+  it("al apartar le manda a la sala el pago armado, entero y sin firmar: es el mismo que después se firma", async () => {
+    let dado: { sobre: string; tx: string } | undefined;
+    const firmados: string[] = [];
+    const m = mundo({
+      apartar: async (p) => {
+        dado = p;
+        return "ok";
+      },
+      deps: {
+        enviar: async (xdr) => {
+          firmados.push(xdr);
+          return "listo";
+        },
+      },
+    });
+    abrir(m);
+    await listo();
+    principal().click();
+    await vi.waitFor(() => expect(firmados).toEqual([`ARMADO:${SUYA}`]));
+    expect(dado).toMatchObject({ tx: HUELLA, sobre: `ARMADO:${SUYA}` });
+  });
+
   it("sin un sí no firma nada, y lo dice", async () => {
     for (const [r, texto, termina] of [
       ["en-camino", "Se está mandando", true],
@@ -279,6 +301,9 @@ describe("apartar antes de firmar", () => {
       ["red", "no mandamos nada", false],
       ["de-otro", "Ese pago ya es el de otro premio", false],
       ["ocupada", "Hay otro envío en camino", false],
+      ["reloj", "La hora de este aparato está mal", false],
+      // La sala y el sitio no están de acuerdo, por ejemplo en el costo: se dice, y la ventana queda para probar más tarde.
+      ["sobre", "El servicio se está poniendo al día y no mandamos nada", false],
     ] as const) {
       document.body.innerHTML = "";
       const m = mundo({ apartar: async () => r });
