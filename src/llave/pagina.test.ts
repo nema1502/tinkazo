@@ -181,6 +181,8 @@ interface OpcionesDelMundo {
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
   /** El navegador todavía no contestó qué aparato es (`revisarAparato`). */
   aparatoSinMirar?: boolean;
+  /** Lo que el servicio dice de los topes de preparar aparatos. */
+  topes?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
   /** La sesión con la que la persona acaba de entrar, si todavía sirve para crear (#792). */
   sesionReciente?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["sesionReciente"];
 }
@@ -208,7 +210,7 @@ function mundo(o: OpcionesDelMundo = {}) {
   const llaves = new Map<string, LlaveDeEstado>();
   const guion: Partial<Record<string, string[]>> = o.guion ?? {};
   /** Los sorteos oficiales de la persona y sus gratis, que cambian cuando los pide. */
-  const libro = { quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado", renovacion: o.renovacion === true };
+  const libro = { quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado", renovacion: o.renovacion === true, topes: o.topes ?? {} };
   /** El servicio lento: el estado espera a esto antes de contestar. */
   const lento: { estado: Promise<void> | null } = { estado: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
@@ -244,7 +246,7 @@ function mundo(o: OpcionesDelMundo = {}) {
           sorteos: { quedan: libro.quedan, venceProximo: null },
           cupoMes: { sellos: 0, max: 20, liberaEn: T0 },
           regalo: { estado: libro.regalo, ...(libro.renovacion ? { renovacion: true } : {}) },
-          topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null },
+          topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null, ...libro.topes },
         });
       }
       case "regalo":
@@ -313,6 +315,8 @@ function mundo(o: OpcionesDelMundo = {}) {
     return json({ motivo: "no-existe" }, 404);
   }) as typeof fetch;
 
+  /** El autenticador que contesta ahora: el de siempre, o el mismo aparato después de borrarle la llave (otro, vacío). */
+  const enUso = { a: autenticador };
   // El autenticador, con lo que había salido a la red en el instante de cada pedido.
   const enElPedido: Array<{ que: "create" | "get"; red: number }> = [];
   /** El desbloqueo queda abierto (la persona todavía no puso la huella) hasta `soltarColgados`. */
@@ -325,13 +329,13 @@ function mundo(o: OpcionesDelMundo = {}) {
   const credenciales = {
     create: (op: CredentialCreationOptions) => {
       enElPedido.push({ que: "create", red: red2.n });
-      return autenticador.create(op);
+      return enUso.a.create(op);
     },
     get: (op: CredentialRequestOptions) => {
       enElPedido.push({ que: "get", red: red2.n });
-      if (!colgar.get) return autenticador.get(op);
+      if (!colgar.get) return enUso.a.get(op);
       return new Promise((listo, mal) => {
-        colgados.push(() => void autenticador.get(op).then(listo, mal));
+        colgados.push(() => void enUso.a.get(op).then(listo, mal));
       }) as ReturnType<typeof autenticador.get>;
     },
   };
@@ -421,7 +425,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     marca.t = 2_000;
     inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { libro, lento, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
+  return { libro, lento, enUso, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -941,7 +945,9 @@ describe("los fallos al preparar el aparato", () => {
     expect(principal()?.textContent).toBe("Probar de nuevo");
     const otra = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
     expect(otra?.textContent).toBe("Sellar de otra forma");
-    expect(armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.hidden).toBe(false);
+    // Ahora no sigue en su lugar, y es la única salida que solo cierra.
+    expect(armazon()?.querySelector<HTMLButtonElement>(".ll-medio")?.textContent).toBe("Ahora no");
+    expect(armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.hidden).toBe(true);
     otra?.dispatchEvent(clic());
     expect(armazon()).toBeNull();
     // La página abre su ventana, que nombra a dónde va. Ninguna falla es un Ahora no, y la pantalla no se vuelve a abrir sola.
@@ -2752,6 +2758,21 @@ describe("la segunda compu te reconoce (#792)", () => {
     }
   });
 
+  it("si la pestaña no pudo guardar la sesión con que acaba de entrar, pregunta igual con ella: tampoco crea a ciegas", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo();
+      const otra = otraLlave(m, "compu");
+      m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: "c".repeat(64), nombre: "Ana" });
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(m.pestana.getItem("tinkazo.llave.testnet.sesion")).not.toBeNull();
+      expect(creaciones(m)).toEqual([[otra]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sin ninguna otra llave, la pantalla de la primera vez queda como estaba", async () => {
     const m = mundo({ autenticador: { falla: { create: "NotAllowedError" } } });
     conSesion(m);
@@ -2799,5 +2820,149 @@ describe("la segunda compu te reconoce (#792)", () => {
     // Sin la llave acá no se dice que sella, ni hay nada que dejar de usar.
     expect(lugar.querySelector("button")).toBeNull();
     lugar.remove();
+  });
+});
+
+describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
+  const otraVez = (): HTMLButtonElement | null => {
+    const b = armazon()?.querySelector<HTMLButtonElement>(".ll-medio");
+    return b && !b.hidden ? b : null;
+  };
+  const titulo = (): string | null | undefined => armazon()?.querySelector(".cl-titulo")?.textContent;
+  const conSesion = (m: Mundo): void => void guardarSesion("testnet", { sesion: SESION, vence: T0 + 43_200_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+  /** Otro autenticador en el mismo aparato: el de siempre ya no contesta. */
+  const sinLaLlave = (falla?: OpcionesDelAutenticador["falla"]): Autenticador => autenticadorDePrograma({ semilla: "la-nueva", rpId: RP.rpId, origen: RP.origenes[0] as string, ...(falla ? { falla } : {}) });
+
+  /** La cuenta preparada, la llave borrada del aparato y dos desbloqueos seguidos que no salen, con la pantalla del segundo a la vista. */
+  async function dosFallos(o: OpcionesDelMundo = {}) {
+    const m = mundo(o);
+    await hastaP3(m);
+    await calma(100);
+    pantallaAbierta()?.cerrar();
+    conSesion(m);
+    const vieja = m.lp.cuentaDeEsteAparato();
+    if (!vieja) throw new Error("sin cuenta");
+    m.enUso.a = sinLaLlave({ get: "NotAllowedError" });
+    for (const vez of [1, 2]) {
+      const r = await m.lp.tocarSellar(LISTA, () => undefined);
+      expect(await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }))).toEqual({ tipo: "fallo", fallo: "F1" });
+      m.lp.mostrarFallo("F1", m.acciones);
+      // A la primera todavía no: casi siempre fue un dedo que canceló.
+      expect(otraVez() !== null, `la vez ${vez}`).toBe(vez === 2);
+      expect(principal()?.textContent).toBe("Probar de nuevo");
+    }
+    await calma();
+    return { m, vieja };
+  }
+
+  afterEach(() => pantallaAbierta()?.cerrar());
+
+  it("la llave se borró: desde el fallo hasta sellar son 4 toques, y queda una sola cuenta en este aparato", async () => {
+    const { m, vieja } = await dosFallos();
+    m.enUso.a = sinLaLlave();
+    let toques = 0;
+    expect(otraVez()?.textContent).toBe("Preparar este celular otra vez");
+    otraVez()?.dispatchEvent(clic());
+    toques++;
+    // Lo dice desde la primera pintada, sin esperar a nadie.
+    expect(titulo()).toBe("Prepará este celular otra vez");
+    await calma();
+    expect(pantalla()).toBe("P0a");
+    expect(titulo()).toBe("Prepará este celular otra vez");
+    m.entregar();
+    toques++;
+    await calma();
+    expect(pantalla()).toBe("P0");
+    principal()?.dispatchEvent(clic());
+    toques++;
+    await calma(200);
+    // El sistema supo cuál no repetir, y con la llave nueva la lista queda a un toque.
+    const crear = m.enUso.a.pedidos.find((p) => p.que === "create")?.opciones as CredentialCreationOptions;
+    expect((crear.publicKey?.excludeCredentials ?? []).map((c) => aBase64url(new Uint8Array(c.id as ArrayBuffer)))).toEqual([vieja.credentialId]);
+    expect(pantalla()).toBe("P3");
+    expect(principal()?.textContent).toBe("Sellar la lista");
+    let toque: ReturnType<LlaveDeLaPagina["tocarSellar"]> = null;
+    m.sellados.push(() => void (toque = m.lp.tocarSellar(LISTA, () => undefined)));
+    principal()?.dispatchEvent(clic());
+    toques++;
+    expect(toques).toBe(4);
+    const fin = await m.lp.seguirSello((await toque) as never, LISTA, async (i) => (i.hash ? { estado: "entro", raffleId: "42", hash: i.hash } : { estado: "no-se-sabe", error: null }));
+    expect(fin).toMatchObject({ tipo: "sellado", raffleId: 42n });
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
+    // Sella con la nueva. La vieja ya no está en este aparato, y lo que selló sigue siendo suyo en Mis sorteos.
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).not.toBe(vieja.cuenta);
+    expect(JSON.parse(m.almacen.getItem("tinkazo.llave.testnet.cuentas") ?? "[]")).toHaveLength(1);
+    expect(misCuentas("testnet", ANA.direccion, m.almacen).cuentas).toContain(vieja.cuenta);
+  });
+
+  it("la llave estaba: usa la misma, sin crear otra ni pedir otro desbloqueo, también si el servicio no contesta el estado", async () => {
+    for (const caido of [false, true]) {
+      const { m, vieja } = await dosFallos({ semilla: `estaba-${String(caido)}` });
+      if (caido) m.guion.estado = Array.from({ length: 20 }, () => "corte");
+      const antes = m.pedidos.filter((p) => p.ruta === "crear").length;
+      m.enUso.a = sinLaLlave({ create: "InvalidStateError" });
+      otraVez()?.dispatchEvent(clic());
+      await calma();
+      m.entregar();
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla(), String(caido)).toBe("P3");
+      expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(vieja.cuenta);
+      expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(antes);
+      expect(m.enUso.a.pedidos.map((p) => p.que)).toEqual(["create"]);
+      pantallaAbierta()?.cerrar();
+    }
+  });
+
+  it("la llave se borró y el servicio no contesta el estado: igual hace otra, sin dar vueltas", async () => {
+    const { m, vieja } = await dosFallos();
+    m.guion.estado = Array.from({ length: 20 }, () => "corte");
+    m.enUso.a = sinLaLlave();
+    otraVez()?.dispatchEvent(clic());
+    await calma();
+    m.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).not.toBe(vieja.cuenta);
+  });
+
+  it("si por ahora no puede preparar otra, lo dice antes de pedirle nada", async () => {
+    for (const [topes, donde, dice] of [
+      [{ puedeCrear: false, proximaEn: T0 + 20 * 3600_000 }, "F4a", "Vas a poder preparar otro en 20 horas."],
+      [{ puedeCrear: false, activas: 4 }, "F4c", "Usá uno de ellos."],
+    ] as const) {
+      const { m } = await dosFallos({ semilla: `tope-${donde}`, topes });
+      otraVez()?.dispatchEvent(clic());
+      await calma();
+      expect(pantalla()).toBe(donde);
+      expect(armazon()?.textContent).toContain(dice);
+      expect(armazon()?.dataset.sello).toBe("no-sellada");
+      expect(m.enUso.a.pedidos.filter((p) => p.que === "create")).toEqual([]);
+      pantallaAbierta()?.cerrar();
+    }
+  });
+
+  it("si al releer el estado la llave quedó marcada perdida, la pantalla dice eso y ofrece prepararlo", async () => {
+    const { m } = await dosFallos();
+    pantallaAbierta()?.cerrar();
+    for (const [id, l] of m.llaves) m.llaves.set(id, { ...l, estado: "perdida" });
+    m.lp.mostrarFallo("F1", m.acciones);
+    await calma();
+    expect(pantalla()).toBe("F5b-perdida");
+    expect(principal()?.textContent).toBe("Preparar este celular");
+  });
+
+  it("Ahora no ahí solo vuelve a la lista: la llave de este aparato sigue como estaba y no se anota nada", async () => {
+    const { m, vieja } = await dosFallos();
+    otraVez()?.dispatchEvent(clic());
+    await calma();
+    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.otras).toEqual([]);
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(vieja.cuenta);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
   });
 });

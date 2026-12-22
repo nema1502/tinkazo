@@ -337,7 +337,7 @@ describe("el desbloqueo", () => {
     expect(pk?.rpId).toBe("tinkazo.app");
     expect(pk?.userVerification).toBe("required");
     expect(pk?.timeout).toBe(30_000);
-    expect(pk?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL }]);
+    expect(pk?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL, transports: ["internal"] }]);
     expect(new Uint8Array(pk?.challenge as ArrayBuffer)).toEqual(DESAFIO);
   });
 
@@ -397,6 +397,12 @@ describe("el desbloqueo", () => {
     expect(ok.credencial).toEqual(CREDENCIAL);
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: con(respuesta(Uint8Array.of(1))) as never })).rejects.toMatchObject({ codigo: "otra-credencial" });
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [], desafio: DESAFIO, tiempoMs: 1, credenciales: con(null) as never })).rejects.toMatchObject({ codigo: "otra-credencial" });
+    // La llave se busca en este aparato: sin esto, con la llave borrada Windows pide una llave USB en pleno sorteo (#792).
+    let pedido: CredentialRequestOptions | undefined;
+    const mira = { create: () => Promise.reject(new Error("no")), get: (o: CredentialRequestOptions) => ((pedido = o), Promise.resolve(respuesta(CREDENCIAL) as unknown as Credential)) };
+    await pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: mira as never });
+    expect(pedido?.publicKey?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL, transports: ["internal"] }]);
+    expect((pedido?.publicKey as { hints?: string[] } | undefined)?.hints).toEqual(["client-device"]);
     const cancelado = { create: () => Promise.reject(new Error("no")), get: () => Promise.reject(Object.assign(new Error("x"), { name: "NotAllowedError" })) };
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: cancelado as never })).rejects.toMatchObject({ codigo: "cancelada" });
     const lanza = {

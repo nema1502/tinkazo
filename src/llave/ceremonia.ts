@@ -10,7 +10,8 @@
  *   bytes no se manda (el contrato admite 256 de datos del firmante: 65 de la llave y 191 de la credencial).
  * - Desbloquear: `navigator.credentials.get` con el desafío, el RP ID, verificación obligatoria y `allowCredentials` siempre
  *   puesto (la passkey del proveedor comparte el RP ID y nunca aparece). `pedirDesbloqueo` llama a `get` en el momento, sin
- *   ninguna espera antes: así puede ser la primera instrucción del toque. Tiene el mismo tope duro que el registro.
+ *   ninguna espera antes: así puede ser la primera instrucción del toque. Tiene el mismo tope duro que el registro. Dice que la
+ *   llave es de este aparato: sin eso, si la persona la borró, Windows le pide una llave USB en pleno sorteo (#792).
  */
 import { hash } from "@stellar/stellar-sdk/base";
 import { ErrorDeCbor, leerCbor, leerCborEntero } from "./cbor";
@@ -349,16 +350,16 @@ export function pedirDesbloqueo(p: PedidoDeDesbloqueo): Promise<DesbloqueoLeido>
   const plazo = plazoDe(p.tiempoMs + MARGEN_DEL_TOPE_DEL_DESBLOQUEO_MS);
   let pedido: Promise<Credential | null>;
   try {
-    pedido = credenciales.get({
-      publicKey: {
-        challenge: propia(p.desafio),
-        rpId: p.rpId,
-        allowCredentials: p.permitidas.map((id) => ({ type: "public-key" as const, id: propia(id) })),
-        userVerification: "required",
-        timeout: p.tiempoMs,
-      },
-      signal: plazo.signal,
-    });
+    // `hints` todavía no está en los tipos de todos los navegadores: el que no lo conoce, no lo mira.
+    const publicKey: PublicKeyCredentialRequestOptions & { hints: string[] } = {
+      challenge: propia(p.desafio),
+      rpId: p.rpId,
+      allowCredentials: p.permitidas.map((id) => ({ type: "public-key" as const, id: propia(id), transports: ["internal" as const] })),
+      hints: ["client-device"],
+      userVerification: "required",
+      timeout: p.tiempoMs,
+    };
+    pedido = credenciales.get({ publicKey, signal: plazo.signal });
   } catch (e) {
     plazo.soltar();
     return Promise.reject(deErrorDelNavegador(e, false));

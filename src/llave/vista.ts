@@ -23,14 +23,15 @@ export type Pantalla =
   /**
    * P0a: confirmar con Google. `otraVez`: la sesión o el token ya no sirven al tocar (F7). `antes`: dejaron de servir con la pantalla
    * abierta, antes del toque (#656). Las dos son de guardar la llave: la misma pantalla, con su título y la línea de estado. `otra`: la
-   * persona ya tiene su llave en otro aparato, y la pantalla lo dice antes de pedir Google.
+   * persona ya tiene su llave en otro aparato, y la pantalla lo dice antes de pedir Google. `rehacer`: ver P0.
    */
-  | { p: "P0a"; proposito: Proposito; otraVez?: boolean; antes?: true; otra?: OtraLlave }
+  | { p: "P0a"; proposito: Proposito; otraVez?: boolean; antes?: true; otra?: OtraLlave; rehacer?: true }
   /**
    * P0: preparar este aparato. `confirmado`: recién confirmó con Google en esta misma pantalla. `otra`: ya tiene su llave en otro
    * aparato. `espera`: el toque espera a saber qué llaves tiene. `aviso`: el servicio tarda, o ya contestó y hace falta otro toque.
+   * `rehacer`: este aparato ya estaba preparado y su llave no contesta: se prepara otra vez (#792).
    */
-  | { p: "P0"; confirmado?: true; otra?: OtraLlave; espera?: true; aviso?: "tarda" | "ya-esta" }
+  | { p: "P0"; confirmado?: true; otra?: OtraLlave; rehacer?: true; espera?: true; aviso?: "tarda" | "ya-esta" }
   /** P2: preparando. `fase`: corre (girando), probar (pasaron 45 s), casi-listo (falta comprobar) u otra-pestana. */
   | { p: "P2"; fase: "corre" | "probar" | "casi-listo" | "otra-pestana" }
   /** P2b: este aparato ya tiene la llave de la persona. */
@@ -67,6 +68,8 @@ export type Pantalla =
       sinLista?: true;
       /** F1 al preparar: la persona tiene su llave en otro aparato, que sigue sellando. */
       otra?: OtraLlave;
+      /** F1 al sellar: acá se puede preparar este aparato otra vez, desde el segundo seguido. */
+      rehacer?: true;
     }
   /** Llegaron los sorteos gratis: sellar es otro toque. `sorteos`: cuántos le quedan, o null si no se sabe. */
   | { p: "recibido"; sorteos: number | null }
@@ -90,6 +93,7 @@ export type Accion =
   | "seguir-creacion"
   | "volver-a-comprobar"
   | "usar-llave"
+  | "rehacer"
   | "sellar"
   | "recibir"
   | "ya-la-borre"
@@ -115,6 +119,8 @@ export interface Vista {
   /** El botón de Google en el lugar de la principal (P0a), con su propósito. */
   google: Proposito | null;
   principal: Boton | null;
+  /** Otra acción de texto, entre la principal y la de abajo (#792). Casi siempre null. */
+  medio: Boton | null;
   /** Una acción de texto, debajo de la principal. */
   secundario: Boton | null;
   /** La línea de estado del pie (`role=status`). */
@@ -129,6 +135,8 @@ const DE_APARATO: Record<string, { celular: ClaveDeLaLlave; compu: ClaveDeLaLlav
   p0Boton: { celular: "llP0BotonCelular", compu: "llP0BotonCompu" },
   p0OtraTitulo: { celular: "llP0OtraTituloCelular", compu: "llP0OtraTituloCompu" },
   p0OtraLinea: { celular: "llP0OtraLineaCelular", compu: "llP0OtraLineaCompu" },
+  rehacerTitulo: { celular: "llRehacerTituloCelular", compu: "llRehacerTituloCompu" },
+  rehacerBoton: { celular: "llRehacerCelular", compu: "llRehacerCompu" },
   p2Titulo: { celular: "llP2TituloCelular", compu: "llP2TituloCompu" },
   p2bTitulo: { celular: "llP2bTituloCelular", compu: "llP2bTituloCompu" },
   p3Titulo: { celular: "llP3TituloCelular", compu: "llP3TituloCompu" },
@@ -248,14 +256,14 @@ function horaCorta(ms: number | undefined, idioma: Idioma): string | null {
 export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato): Vista {
   const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, idioma);
   const deAparato = (clave: keyof typeof DE_APARATO): string => tx(DE_APARATO[clave]?.[aparato] ?? DE_APARATO[clave]?.celular ?? "llP0TituloCelular");
-  const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, secundario: null, estado: null };
+  const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, medio: null, secundario: null, estado: null };
   /** Cuántos sorteos oficiales tiene, o nada si no se sabe o no le quedan. */
   const lineaDeSorteos = (n: number | null): string[] => (n === null || n < 1 ? [] : [n === 1 ? tx("llP3Sorteos1") : tx("llP3SorteosN").replace("{n}", String(n))]);
   switch (pantalla.p) {
     case "P0a":
       // Pedir Google otra vez al guardar la llave (F7, o antes del toque): la misma pantalla, con el botón de Google.
       // Con la llave en otro aparato, también la primera vez: dice para qué es antes de pedir nada (#792).
-      if (pantalla.otraVez || pantalla.antes || pantalla.otra) return googleOtraVez(pantalla.otraVez ? "F7" : "P0a", pantalla.proposito, pantalla.otraVez ? "llP0aPorSeguridad" : "llP0aPrimero", tx, deAparato, pantalla.otra);
+      if (pantalla.otraVez || pantalla.antes || pantalla.otra || pantalla.rehacer) return googleOtraVez(pantalla.otraVez ? "F7" : "P0a", pantalla.proposito, pantalla.otraVez ? "llP0aPorSeguridad" : "llP0aPrimero", tx, deAparato(tituloDePreparar(pantalla)));
       // El título y la línea de P0a van en la cabeza del armazón (a la izquierda con dos columnas); P0a pinta su nota, su error y
       // el botón de Google. Ahora no, solo en la oferta.
       return { ...base, titulo: tx("llP0aTitulo"), lineas: [tx("llP0aLinea")], google: pantalla.proposito, secundario: pantalla.proposito === "crear" ? { accion: "ahora-no", texto: tx("llAhoraNo") } : null };
@@ -263,8 +271,8 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       const estado = pantalla.aviso ? tx(pantalla.aviso === "tarda" ? "llP0Tarda" : "llP0YaEsta") : pantalla.confirmado ? tx("llP0aConfirmado") : null;
       return {
         ...base,
-        titulo: deAparato(pantalla.otra ? "p0OtraTitulo" : "p0Titulo"),
-        lineas: [deAparato(pantalla.otra ? "p0OtraLinea" : "p0Linea")],
+        titulo: deAparato(tituloDePreparar(pantalla)),
+        lineas: [deAparato(pantalla.otra || pantalla.rehacer ? "p0OtraLinea" : "p0Linea")],
         principal: { accion: "preparar", ...(pantalla.espera ? { texto: tx("llP0aEspera"), ocupado: true, apagado: true } : { texto: deAparato("p0Boton") }) },
         secundario: { accion: "ahora-no", texto: tx("llAhoraNo") },
         estado,
@@ -303,10 +311,12 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
     case "fallo": {
       const sinLista = pantalla.sinLista === true;
       // F7 al guardar la llave: Google otra vez, en la misma pantalla.
-      if (sinLista && pantalla.fallo === "F7") return googleOtraVez("F7", "crear", "llP0aPorSeguridad", tx, deAparato);
+      if (sinLista && pantalla.fallo === "F7") return googleOtraVez("F7", "crear", "llP0aPorSeguridad", tx, deAparato("p0Titulo"));
       const v = vistaDelFallo(pantalla.fallo, pantalla.repetido, pantalla.copiado, pantalla.enlace, tx, deAparato, sinLista);
       // Canceló al preparar y tiene su llave en otro aparato: no perdió nada, y se lo dice.
       if (sinLista && pantalla.fallo === "F1" && pantalla.otra) return { ...v, lineas: [tx(lineaDeLaOtra(pantalla.otra, aparato))] };
+      // El segundo desbloqueo seguido que no sale: puede ser que la llave ya no esté, y el sistema no lo dice.
+      if (!sinLista && pantalla.fallo === "F1" && pantalla.repetido && pantalla.rehacer) return { ...v, medio: { accion: "rehacer", texto: deAparato("rehacerBoton") } };
       // F2a sin otro camino que copiar, o con el navegador que no se abrió: Copiar el enlace es el botón. Lo que pasó al copiar, si se
       // probó, va antes que la línea de que no se abrió.
       if (pantalla.fallo === "F2a" && pantalla.copiar) {
@@ -351,19 +361,23 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
   }
 }
 
+/** El título de preparar este aparato: la primera vez, también (tiene su llave en otro) u otra vez (la de acá no contesta). */
+const tituloDePreparar = (p: { otra?: OtraLlave; rehacer?: true }): keyof typeof DE_APARATO => (p.rehacer ? "rehacerTitulo" : p.otra ? "p0OtraTitulo" : "p0Titulo");
+
 /**
  * Google otra vez al guardar la llave (#656): la misma pantalla de preparar, con su título, el botón de Google en lugar de la principal,
  * Ahora no si es para crear, y la línea de por qué en la línea de estado, que un lector de pantalla oye al cambiar. Nunca habla de una
  * lista: no hubo ningún sello.
  */
-function googleOtraVez(pantalla: string, proposito: Proposito, linea: ClaveDeLaLlave, tx: (c: ClaveDeLaLlave) => string, deAparato: (c: keyof typeof DE_APARATO) => string, otra?: OtraLlave): Vista {
+function googleOtraVez(pantalla: string, proposito: Proposito, linea: ClaveDeLaLlave, tx: (c: ClaveDeLaLlave) => string, titulo: string): Vista {
   return {
     pantalla,
-    titulo: deAparato(otra ? "p0OtraTitulo" : "p0Titulo"),
+    titulo,
     lineas: [],
     lista: null,
     google: proposito,
     principal: null,
+    medio: null,
     secundario: proposito === "crear" ? { accion: "ahora-no", texto: tx("llAhoraNo") } : null,
     estado: tx(linea),
   };
@@ -377,22 +391,20 @@ function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined
   // Lo que se dice de la lista va primero cuando no se selló. Lo que no se sabe y lo que pudo quedar ya lo dice su línea. Al guardar
   // la llave no hubo sello: nada de la lista.
   const lineas = def.lista === "no-sellada" && !sinLista ? [`${tx("llNoSeSello")} ${linea}`.trim()] : [linea];
-  const base: Vista = { pantalla: f, titulo, lineas, lista: sinLista ? null : def.lista, google: null, principal: null, secundario: null, estado: null };
+  const base: Vista = { pantalla: f, titulo, lineas, lista: sinLista ? null : def.lista, google: null, principal: null, medio: null, secundario: null, estado: null };
   const accion = def.principal;
   if (accion === "google") return { ...base, google: "crear" };
   const principal: Boton = { accion, texto: accion === "preparar-aparato" ? deAparato("p0Boton") : tx(TEXTO_DE_LA_ACCION[accion]) };
   // Cancelar el aviso del sistema al guardar la llave no es decir que no (#694): la primera vez, Ahora no solo cierra. A la segunda
-  // aparece la otra forma, para quien no puede guardarla en este aparato (#737), y cerrar queda en Volver. F3-no-entro: Sellar de otra
-  // forma es la principal, y probar de nuevo con la llave queda de texto.
+  // aparece además la otra forma, para quien no puede guardarla en este aparato (#737): va debajo, y Ahora no queda en el mismo lugar que
+  // la vez anterior, así quien lo toca de memoria no abre otra cosa. F3-no-entro: Sellar de otra forma es la principal, y probar de nuevo
+  // con la llave queda de texto.
+  const ahoraNo: Boton | null = sinLista && f === "F1" ? { accion: "cerrar", texto: tx("llAhoraNo") } : null;
   const secundario: Boton | null =
     def.otraForma === "siempre" || (def.otraForma === "al-segundo" && repetido)
       ? { accion: "otra-forma", texto: tx("llOtraForma") }
-      : sinLista && f === "F1"
-        ? { accion: "cerrar", texto: tx("llAhoraNo") }
-        : f === "F3-no-entro"
-          ? { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") }
-          : null;
+      : (ahoraNo ?? (f === "F3-no-entro" ? { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") } : null));
   // F2a: lo que pasó al copiar. Si no se pudo (el portapapeles de la app), el enlace a la vista para copiarlo a mano.
   const estado = f !== "F2a" || copiado === undefined ? null : copiado ? tx("llEnlaceCopiado") : tx("llEnlaceNoCopiado").replace("{enlace}", enlace ?? "");
-  return { ...base, principal, secundario, estado };
+  return { ...base, principal, medio: secundario === ahoraNo ? null : ahoraNo, secundario, estado };
 }

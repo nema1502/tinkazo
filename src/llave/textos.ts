@@ -55,6 +55,11 @@ const ES = {
   llP0OtraTituloCompu: "Prepará también esta compu",
   llP0OtraLineaCelular: "Aceptá el aviso y desbloqueá el celular. Si tu llave ya está acá, usamos esa misma.",
   llP0OtraLineaCompu: "Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma.",
+  // La llave ya no está en este aparato, o no contesta (#792): prepararlo otra vez, desde el segundo desbloqueo seguido que no sale.
+  llRehacerTituloCelular: "Prepará este celular otra vez",
+  llRehacerTituloCompu: "Prepará esta compu otra vez",
+  llRehacerCelular: "Preparar este celular otra vez",
+  llRehacerCompu: "Preparar esta compu otra vez",
   // El toque de Preparar espera un momento a saber qué llaves tiene la persona: si tarda, y si hace falta otro toque.
   llP0Tarda: "Está tardando. Probá de nuevo en un momento.",
   llP0YaEsta: "Ya está. Tocá Preparar otra vez.",
@@ -237,6 +242,10 @@ const EN: Record<keyof typeof ES, string> = {
   llP0OtraTituloCompu: "Set up this computer too",
   llP0OtraLineaCelular: "Accept the prompt and unlock your phone. If your key is already here, we use it.",
   llP0OtraLineaCompu: "Accept the prompt. If your key is already here, we use it.",
+  llRehacerTituloCelular: "Set up this phone again",
+  llRehacerTituloCompu: "Set up this computer again",
+  llRehacerCelular: "Set up this phone again",
+  llRehacerCompu: "Set up this computer again",
   llP0Tarda: "This is taking a while. Try again in a moment.",
   llP0YaEsta: "Ready. Tap the button again.",
   llP2TituloCelular: "Setting up this phone",

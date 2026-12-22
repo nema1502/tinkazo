@@ -85,6 +85,21 @@ describe("la vista de cada pantalla", () => {
     for (const fallo of TODOS) expect(vistaDe({ p: "fallo", fallo, repetido: true }, "es", "celular").principal, fallo).toEqual(vistaDe({ p: "fallo", fallo, repetido: false }, "es", "celular").principal);
   });
 
+  it("al segundo desbloqueo que no sale, se puede preparar este aparato otra vez, de texto y antes que la otra forma (#792)", () => {
+    for (const [l, a, texto] of [["es", "compu", "Preparar esta compu otra vez"], ["es", "celular", "Preparar este celular otra vez"], ["en", "compu", "Set up this computer again"], ["en", "celular", "Set up this phone again"]] as const) {
+      const v = vistaDe({ p: "fallo", fallo: "F1", repetido: true, rehacer: true }, l, a);
+      expect(v.principal?.accion).toBe("probar-de-nuevo");
+      expect(v.medio).toEqual({ accion: "rehacer", texto });
+      expect(v.secundario?.accion).toBe("otra-forma");
+      // A la primera, no: casi siempre fue un dedo que canceló.
+      expect(vistaDe({ p: "fallo", fallo: "F1", repetido: false, rehacer: true }, l, a).medio).toBeNull();
+    }
+    expect(vistaDe({ p: "fallo", fallo: "F1", repetido: true }, "es", "compu").medio).toBeNull();
+    // Las pantallas que siguen lo dicen, también la de Google, y que si la llave estaba se usa esa misma.
+    expect(vistaDe({ p: "P0", rehacer: true }, "es", "compu")).toMatchObject({ titulo: "Prepará esta compu otra vez", lineas: ["Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma."] });
+    expect(vistaDe({ p: "P0a", proposito: "crear", rehacer: true }, "en", "celular")).toMatchObject({ titulo: "Set up this phone again", google: "crear" });
+  });
+
   it("lo que el aparato no pudo hacer una vez se prueba de nuevo primero, al preparar y al sellar, con la otra forma de texto (#792)", () => {
     for (const fallo of ["F2b", "F2c"] as const)
       for (const sinLista of [false, true])
@@ -103,6 +118,9 @@ describe("la vista de cada pantalla", () => {
         for (const v of [primera, segunda]) expect(v.principal?.accion, `${l} ${aparato}`).toBe("probar-de-nuevo");
         expect(primera.secundario, `${l} ${aparato}`).toEqual({ accion: "cerrar", texto: TEXTOS_LLAVE[l].llAhoraNo });
         expect(segunda.secundario, `${l} ${aparato}`).toEqual({ accion: "otra-forma", texto: TEXTOS_LLAVE[l].llOtraForma });
+        // Ahora no queda donde estaba, justo debajo del botón grande: la otra forma aparece más abajo.
+        expect(primera.medio, `${l} ${aparato}`).toBeNull();
+        expect(segunda.medio, `${l} ${aparato}`).toEqual(primera.secundario);
       }
   });
 
