@@ -19,7 +19,7 @@ import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
 import { presentarTeaser } from "./games-teaser";
-import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
+import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml, ponerQrEnLaEspera } from "./espectador-enlace";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { registrarVistasPrevias } from "./vistas-previas";
@@ -179,10 +179,12 @@ function ajustar(capa: HTMLElement): void {
     let noEntra = 1;
     capa.style.setProperty("--ajuste", entra.toFixed(3));
     if (sobra()) return false;
+    // Con un píxel de más ya sale la barra de desplazamiento: se tolera solo si ni al tamaño más chico se va.
+    const justo = capa.scrollHeight <= capa.clientHeight;
     for (let i = 0; i < 7; i++) {
       const medio = (entra + noEntra) / 2;
       capa.style.setProperty("--ajuste", medio.toFixed(3));
-      if (sobra()) noEntra = medio;
+      if (justo ? capa.scrollHeight > capa.clientHeight : sobra()) noEntra = medio;
       else entra = medio;
     }
     capa.style.setProperty("--ajuste", entra.toFixed(3));
@@ -554,6 +556,22 @@ export function opcionesHtml(juegos: OpcionDeJuego[]): string {
     .join("");
 }
 
+/** Lo más que la espera aguarda el enlace de la noche: si el servicio está lento, muestra el de este sorteo. */
+const ESPERAR_LA_NOCHE_MS = 4_000;
+
+/** El QR de la noche en la espera (`juntos/`), o false si acá va el de este sorteo. Nunca lanza. */
+async function qrDeLaNoche(capa: HTMLElement): Promise<boolean> {
+  try {
+    const m = await import("../juntos/sala");
+    let tope = 0;
+    const tarde = new Promise<null>((r) => (tope = window.setTimeout(() => r(null), ESPERAR_LA_NOCHE_MS)));
+    const enlace = await Promise.race([m.pedirElEnlace(), tarde]).finally(() => window.clearTimeout(tope));
+    return enlace !== null && (await ponerQrEnLaEspera(capa, enlace));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Abre la espera en grande. `segundos` es la misma cuenta del botón de sortear.
  * Devuelve si la abrió: con el número ya nacido, o con una abierta, no.
@@ -635,6 +653,19 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
    */
   const armarQr = (): void => {
     if (!conEspectador || !app.frozen || !back.isConnected) return;
+    // El enlace de la noche (`juntos/`): un solo QR para todo el evento. Si no se puede (sin sello todavía, una campaña, el
+    // servicio no contesta), el de este sorteo, como siempre.
+    if (app.frozen.raffleId === undefined || sinSelloAhora(app.frozen)) {
+      armarQrDelSorteo();
+      return;
+    }
+    void qrDeLaNoche(back).then((listo) => {
+      if (listo) ajusta();
+      else if (back.isConnected) armarQrDelSorteo();
+    });
+  };
+  const armarQrDelSorteo = (): void => {
+    if (!app.frozen) return;
     // El sello todavía se está reintentando: si entra, la sala va a esperar lo grabado, y un enlace sin el número del
     // sorteo dejaría al celular adelantarse. Hasta saberlo, no hay QR (`alSello` lo arma cuando entra).
     if (sinSelloAhora(app.frozen)) {
@@ -669,6 +700,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     });
   };
   armarQr();
+  const alMudar = (): void => armarQr();
   /**
    * La presentación de la lista sellada durante la cuenta (issue #78): una
    * tarjeta por persona, con el gancho visual del juego elegido. Sale solo de
@@ -742,6 +774,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     document.removeEventListener("tinkazo:sello", alSello);
     document.removeEventListener("tinkazo:cambio-con-qr", alCambiar);
     document.removeEventListener("tinkazo:ritmo", alCambiar);
+    document.removeEventListener("tinkazo:juntos-enlace", alMudar);
     back.remove();
     if (abierta === yo) abierta = null;
     if (alShow) return;
@@ -829,6 +862,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   };
   document.addEventListener("tinkazo:cambio-con-qr", alCambiar);
   document.addEventListener("tinkazo:ritmo", alCambiar);
+  document.addEventListener("tinkazo:juntos-enlace", alMudar);
 
   /* ------------------------------------------------------------- el azar */
   /** El temporizador de la ruleta, y si está corriendo: un toque más no la arranca de nuevo, y cerrarla la para. */

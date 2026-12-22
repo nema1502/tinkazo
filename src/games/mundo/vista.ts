@@ -1,0 +1,261 @@
+import "./mundo.css";
+import { getLang, t as frase } from "../../i18n";
+import type { Clave } from "../../personajes/clave";
+import { grilla, medidas, nivelPara, type Gesto } from "../../personajes/figuras";
+import { pintarFigura } from "../../personajes/lienzo";
+import { clavesDeLista } from "../../personajes/lista";
+import { TONOS, TONOS_GANA } from "../../personajes/tonos";
+import { esResultadoDeTurnos } from "../../modos/turnos";
+import { enStand } from "../../ensayo-modo";
+import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
+import { hashDe } from "../pixi/kit/azar";
+import { rotuloDelPanel } from "../pixi/rotulo";
+import { acomodar, cuantasEntran, pantallaDelMundo, ROTULO, rotulosDe, type Pantalla, type Rotulos } from "./acomodar";
+import { imagenDelMundo } from "./imagenes";
+import { seVen } from "./ronda";
+
+/**
+ * El mundo del juego sin WebGL: su imagen (sacada del mismo 3D) y las personas de la lista paradas adentro, con su personaje y
+ * su nombre. No es otro juego: es el de siempre, contado con lo que este navegador puede dibujar.
+ *
+ * Todo es DOM y CSS. Solo se animan `transform` y `opacity`, y nada se crea en cada cuadro: `poner` se llama con lo que pasa
+ * ahora y mueve lo que cambió. La capa va escondida para el lector de pantalla, que ya oye al relator.
+ */
+export interface LoQuePasa {
+  siguen: readonly number[];
+  adelante?: number | null;
+  dudan?: readonly number[];
+  sinContador?: boolean;
+}
+
+export interface Mundo {
+  poner(p: LoQuePasa): void;
+  /** La palabra que la sala grita junta, grande en la escena por un momento. */
+  palabra(texto: string): void;
+  coronar(): void;
+  soltar(): void;
+}
+
+export interface OpcionesDelMundo {
+  juego: string;
+  nombres: readonly string[];
+  ganadores: readonly number[];
+  oscuro: boolean;
+  semilla: number;
+}
+
+/** Cuántos nombres de un orden de turnos muestra el cartel. Los demás se cuentan, y la lista entera sale en el resultado. */
+const TURNOS_EN_CARTEL = 5;
+
+const nodo = <K extends keyof HTMLElementTagNameMap>(tag: K, clase: string, texto?: string): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  e.className = clase;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+};
+
+/** El personaje de una persona en un lienzo propio de `lado` píxeles. Se pinta a mano: no depende de que el navegador baje nada. */
+function personaje(quien: Clave | null, lado: number, gana: boolean, oscuro: boolean, gesto?: Gesto): HTMLCanvasElement {
+  const px = Math.max(20, Math.round(lado * Math.min(2, window.devicePixelRatio || 1)));
+  const lienzo = nodo("canvas", "mundo-fig");
+  lienzo.width = lienzo.height = px;
+  const c = lienzo.getContext("2d");
+  if (c) pintarFigura(c, grilla(quien, nivelPara(px, gesto), gesto), 0, 0, px, (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"]);
+  return lienzo;
+}
+
+export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
+  const formas = nombresDelJuego(o.nombres);
+  /** El mismo personaje que esta persona tiene en la lista y en el resultado. */
+  const quienes = clavesDeLista(o.nombres);
+  const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}`);
+  capa.setAttribute("aria-hidden", "true");
+  const fondo = nodo("img", "mundo-fondo");
+  fondo.alt = "";
+  fondo.decoding = "async";
+  // Si la imagen no llega, queda el cielo del CSS: la ronda se entiende igual.
+  fondo.addEventListener("error", () => fondo.remove());
+  fondo.src = imagenDelMundo(o.juego, o.oscuro);
+  const piso = nodo("div", "mundo-piso"), gente = nodo("div", "mundo-gente"), cuenta = nodo("div", "mundo-cuenta");
+  const numero = nodo("b", "");
+  cuenta.append(nodo("span", "", frase("marcadorQuedan")), numero);
+  capa.append(fondo, piso, gente, cuenta);
+  donde.append(capa);
+
+  const personas = new Map<number, { caja: HTMLDivElement; cuerpo: HTMLDivElement; nombre: HTMLElement; talla: string; seFue: number }>();
+  const medidor = document.createElement("canvas").getContext("2d");
+  let antes = "";
+  let ultimo: LoQuePasa = { siguen: o.nombres.map((_, i) => i) };
+  let coronado = false;
+  /** A quiénes se ve, si no entran todos (`seVen`): se vuelve a elegir solo si cambia quiénes siguen o cuántos entran. */
+  let elegidos: { siguen: readonly number[]; caben: number; ven: number[] } | null = null;
+  const losQueSeVen = (siguen: readonly number[], caben: number): number[] => {
+    if (elegidos?.siguen !== siguen || elegidos.caben !== caben) elegidos = { siguen, caben, ven: seVen(siguen, caben, o.semilla) };
+    return elegidos.ven;
+  };
+
+  const pantalla = (): Pantalla => pantallaDelMundo(donde.clientWidth || innerWidth, donde.clientHeight || innerHeight);
+
+  const LETRA_MEDIDA = 20;
+  /** El ancho de un texto con la letra de los nombres, en letras. */
+  const enLetras = (s: string): number => {
+    if (!medidor) return 0;
+    medidor.font = `800 ${LETRA_MEDIDA}px system-ui, sans-serif`;
+    return medidor.measureText(s).width / LETRA_MEDIDA;
+  };
+  /** Lo que piden los nombres de estas personas: con ninguno cortado y ninguno debajo de la fila de adelante. */
+  const rotulos = (quienes: readonly number[]): Rotulos =>
+    medidor ? rotulosDe(quienes.map((i) => formas[i] ?? ""), enLetras, (s, ancho) => envolver(s, ancho, enLetras)) : ROTULO;
+  const deTodos = rotulos(o.nombres.map((_, i) => i));
+
+  function crear(i: number): { caja: HTMLDivElement; cuerpo: HTMLDivElement; nombre: HTMLElement; talla: string; seFue: number } {
+    const caja = nodo("div", "mundo-p mundo-entra"), cuerpo = nodo("div", "mundo-cuerpo"), nombre = nodo("b", "mundo-nombre");
+    // Cada persona respira a su hora: sale de su puesto, no de quién es.
+    cuerpo.style.animationDelay = `${(-3 * hashDe(o.semilla, i)).toFixed(2)}s`;
+    caja.append(nodo("i", "mundo-sombra"), cuerpo, nombre);
+    gente.append(caja);
+    const p = { caja, cuerpo, nombre, talla: "", seFue: 0 };
+    personas.set(i, p);
+    return p;
+  }
+
+  /** El nombre en los renglones que hagan falta. */
+  function rotular(e: HTMLElement, texto: string, ancho: number, letra: number): void {
+    e.style.fontSize = `${letra}px`;
+    if (!medidor) {
+      e.textContent = texto;
+      return;
+    }
+    e.textContent = envolver(texto, ancho / letra - 0.7, enLetras).join("\n");
+  }
+
+  function poner(p: LoQuePasa): void {
+    ultimo = p;
+    if (coronado) return;
+    const s = pantalla();
+    const visibles = losQueSeVen(p.siguen, cuantasEntran(s, deTodos));
+    const llave = `${s.w}x${s.h}|${p.siguen.length}|${visibles.join(",")}|${p.adelante ?? ""}|${(p.dudan ?? []).join(",")}|${p.sinContador ? 1 : 0}`;
+    if (llave === antes) return;
+    antes = llave;
+    numero.textContent = String(p.siguen.length);
+    cuenta.classList.toggle("mundo-callada", p.sinContador === true);
+    const f = acomodar(visibles.length, s, rotulos(visibles));
+    const estan = new Set(visibles), dudan = new Set(p.dudan ?? []);
+    for (const [i, q] of personas) {
+      if (estan.has(i) || q.seFue) continue;
+      q.caja.classList.add("mundo-sale");
+      q.seFue = window.setTimeout(() => {
+        q.caja.remove();
+        personas.delete(i);
+      }, 700);
+    }
+    visibles.forEach((i, k) => {
+      const l = f.lugares[k];
+      if (!l) return;
+      const q = personas.get(i) ?? crear(i);
+      if (q.seFue) {
+        clearTimeout(q.seFue);
+        q.seFue = 0;
+        q.caja.classList.remove("mundo-sale");
+      }
+      const lado = Math.round(l.lado);
+      // El ancho del lugar también cambia los renglones del nombre.
+      const talla = `${lado}|${Math.round(f.ancho)}`;
+      if (q.talla !== talla) {
+        q.talla = talla;
+        q.cuerpo.replaceChildren(personaje(quienes[i] ?? null, lado, false, o.oscuro));
+        q.cuerpo.style.width = q.cuerpo.style.height = `${lado}px`;
+        rotular(q.nombre, formas[i] ?? "", f.ancho, f.letra);
+      }
+      q.caja.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
+      q.caja.style.zIndex = String(Math.round(l.y));
+      q.caja.classList.toggle("mundo-duda", dudan.has(i));
+      q.caja.classList.toggle("mundo-va", p.adelante === i);
+    });
+  }
+
+  let dicha: HTMLElement | null = null;
+  function palabra(texto: string): void {
+    if (coronado) return;
+    dicha?.remove();
+    const p = nodo("b", "mundo-palabra", texto.toLocaleUpperCase(getLang()));
+    p.addEventListener("animationend", () => p.remove());
+    capa.append(p);
+    dicha = p;
+  }
+
+  function coronar(): void {
+    if (coronado) return;
+    coronado = true;
+    dicha?.remove();
+    capa.classList.add("mundo-gano");
+    donde.classList.add("mundo-corona");
+    const s = pantalla();
+    const ganadores = o.ganadores.filter((i) => o.nombres[i]);
+    const ganan = ganadores.map((i) => o.nombres[i] as string);
+    const podio = nodo("div", "mundo-podio"), rayos = nodo("div", "mundo-rayos"), figuras = nodo("div", "mundo-figuras"), cartel = nodo("div", "mundo-cartel");
+    const nombra = esResultadoDeTurnos() ? Math.min(TURNOS_EN_CARTEL, ganan.length) : cuantosSeNombran(ganan.length), aLaVista = ganan.slice(0, nombra);
+    // El festejo levanta los brazos: su cuadro trae aire alrededor, y el cuerpo tiene que medir lo mismo que sin él.
+    const aire = medidas("grande", "gana").alto / medidas("grande").alto;
+    const lado = Math.min(s.h * (nombra > 4 && s.h < 480 ? 0.12 : ganan.length > 1 ? 0.24 : 0.34), (s.w * (ganan.length > 1 ? 0.8 : 0.88)) / Math.max(1, aLaVista.length)) * aire;
+    ganadores.slice(0, nombra).forEach((i) => figuras.append(personaje(quienes[i] ?? null, lado, true, o.oscuro, "gana")));
+    for (const f of figuras.children) {
+      const e = f as HTMLElement;
+      e.style.width = e.style.height = `${Math.round(lado)}px`;
+      // Lo que sobra a los costados se encima con el de al lado, no con su figura.
+      if (aLaVista.length > 1) e.style.margin = `0 ${Math.round((-lado * (1 - 1 / aire)) / 3)}px`;
+    }
+    cartel.append(nodo("span", "mundo-gana", rotuloDelPanel(getLang(), ganan.length, { stand: enStand(), turnos: esResultadoDeTurnos() })));
+    aLaVista.forEach((n, i) => cartel.append(nodo("b", ganan.length > 1 ? "mundo-uno-de-varios" : "mundo-ganador", ganan.length > 1 ? `${i + 1}. ${n}` : n)));
+    if (ganan.length > nombra) cartel.append(nodo("span", "mundo-mas", `+${ganan.length - nombra}`));
+    // Con más de cuatro, acostado, van en dos columnas: la primera entera y después la otra.
+    if (nombra > 4) {
+      cartel.classList.add("mundo-muchos");
+      cartel.style.setProperty("--renglones", String(Math.ceil((nombra - 1) / 2)));
+    }
+    podio.append(figuras, cartel);
+    const papel = nodo("div", "mundo-papel");
+    for (let i = 0; i < 28; i++) {
+      const c = nodo("i", "");
+      c.style.left = `${(hashDe(o.semilla, 900 + i) * 100).toFixed(1)}%`;
+      c.style.animationDelay = `${(-2.6 * hashDe(o.semilla, 950 + i)).toFixed(2)}s`;
+      c.dataset.color = String(i % 5);
+      papel.append(c);
+    }
+    capa.append(rayos, papel, podio);
+    entrarElPodio();
+  }
+
+  /** Quien ganó entra entero en su lugar, con nombres largos y en una pantalla chica también. */
+  function entrarElPodio(): void {
+    const podio = capa.querySelector<HTMLElement>(".mundo-podio");
+    if (!podio) return;
+    const pide = [...podio.children].reduce((alto, e) => alto + (e as HTMLElement).offsetHeight, 0);
+    podio.style.transform = pide > podio.clientHeight && podio.clientHeight > 0 ? `scale(${(podio.clientHeight / pide).toFixed(3)})` : "";
+  }
+
+  const alCambiar = (): void => {
+    antes = "";
+    for (const q of personas.values()) q.talla = "";
+    poner(ultimo);
+    entrarElPodio();
+  };
+  addEventListener("resize", alCambiar);
+  return {
+    poner,
+    palabra,
+    coronar,
+    soltar() {
+      removeEventListener("resize", alCambiar);
+      for (const q of personas.values()) clearTimeout(q.seFue);
+      personas.clear();
+      donde.classList.remove("mundo-corona");
+      capa.remove();
+    },
+  };
+}
+
+/** Baja la imagen del mundo antes de que haga falta. */
+export function precargarImagen(juego: string, oscuro: boolean): void {
+  new Image().src = imagenDelMundo(juego, oscuro);
+}

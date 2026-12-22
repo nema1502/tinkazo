@@ -2,16 +2,18 @@
  * La figura de cada persona: un busto de bloques que sale de su nombre, sin azar y sin red.
  *
  * El nombre elige una pieza de cada grupo (la cabeza, el pelo o el gorro, la cara, la ropa) y con ellas se arma una grilla de
- * celdas. Esa grilla es la figura: el SVG y el lienzo solo la pintan. La piel, la ropa y el pelo comparten los mismos tonos y el
- * cuerpo es el mismo para todos. El nombre solo evita un pelo que confunda (`genero.ts`). No mira quién más está en la lista ni
- * qué salió.
+ * celdas. Esa grilla es la figura: el SVG y el lienzo solo la pintan, cada parte de su color (`paleta.ts`). La piel es una sola
+ * y el cuerpo es el mismo para todos. El nombre solo evita un pelo que confunda (`genero.ts`). No mira quién más está en la lista
+ * ni qué salió.
  */
 
 import type { Clave } from "./clave";
-import { armar, elegir } from "./motor";
-import type { Gesto, Nivel, Pose } from "./piezas";
-import { AIRE, enMarco, enPasos, posar } from "./poses";
-import type { Tonos } from "./tonos";
+import { armarConPartes, elegir, enFilas, soloTonos } from "./motor";
+import { paleta } from "./paleta";
+import { tintaDe } from "./partes";
+import { dibujoDe, type Gesto, type Nivel, type Pose } from "./piezas";
+import { AIRE, enMarco, enPasos, posarConPartes } from "./poses";
+import { HUECO, type Tonos } from "./tonos";
 
 export { armar, elegir, PIEZAS, type Eleccion } from "./motor";
 export type { Gesto, Nivel, Pose } from "./piezas";
@@ -30,10 +32,10 @@ const GANA: Pose = { sube: 1, brillo: true };
 /** La pose de un momento, si mueve los brazos. */
 export const poseDe = (momento?: Momento): Pose | undefined => (momento === "gana" ? GANA : typeof momento === "object" ? momento : undefined);
 
-/** Con qué se guarda un dibujo: lo que se ve igual da el mismo texto. La clave va al final, porque puede traer cualquier carácter. */
+/** Con qué se guarda un dibujo: lo que se ve igual da el mismo texto. */
 export function llaveDe(clave: Clave | null, nivel: Nivel, momento: Momento | undefined, tonos: Tonos): string {
   const pose = poseDe(momento);
-  return [nivel, pose ? [enPasos(nivel, pose.sube), pose.cara, pose.brillo] : momento, JSON.stringify(tonos), clave].join("|");
+  return JSON.stringify([nivel, pose ? [enPasos(nivel, pose.sube), pose.cara, pose.brillo] : momento, tonos, clave]);
 }
 
 /** Las celdas de una figura. Una pose tiene un marco más grande, con el lugar de los brazos y de lo que sostiene. */
@@ -48,30 +50,42 @@ export const altoConBorde = (nivel: Nivel, momento?: Momento): number => medidas
 /** Qué dibujo va en un cuadro de tantos píxeles: el grande recién cuando cada una de sus celdas mide dos píxeles enteros. */
 export const nivelPara = (lado: number, momento?: Momento): Nivel => (lado >= 2 * altoConBorde("grande", momento) ? "grande" : "chico");
 
-/** El hueco neutro: cuántas celdas tiene cada fila a cada lado del medio, en base 36. */
-const HUECO: Readonly<Record<Nivel, string>> = { chico: "002344444322467777", grande: "000000579aabbcccccccccccccbba9766666aehjjkkkllllllllll" };
-
 /**
- * El hueco neutro, para quien no tiene un nombre que mostrar: una cabeza y unos hombros lisos, en el tono del medio, sin pelo ni
+ * El hueco neutro, para quien no tiene un nombre que mostrar: una cabeza y unos hombros lisos, de un solo color, sin pelo ni
  * cara. Es el mismo para todos y no se confunde con la figura de nadie.
  */
-export function hueco(nivel: Nivel): Grilla {
-  return [...HUECO[nivel]].map((fila) => Array.from({ length: MEDIDAS[nivel].ancho }, (_, x) => (Math.abs(x + 0.5 - MEDIDAS[nivel].ancho / 2) < parseInt(fila, 36) ? 3 : 0)));
+export const hueco = (nivel: Nivel): Grilla => enFilas([...dibujoDe("base", "nadie", MEDIDAS[nivel].ancho)].map((v) => 3 * v), MEDIDAS[nivel].ancho);
+
+/** De qué parte es cada celda de una grilla y de qué colores va: lo sabe quien la armó, y quien la pinta no tiene que pedirlo. */
+const PARTES = new WeakMap<Grilla, { readonly celdas: Grilla; readonly paleta: (oro?: boolean) => readonly string[] }>();
+
+/** Con qué se pinta un momento: quien gana va en dorado, y sin eso no hay resplandor. */
+export const tonosDe = (tonos: Tonos, momento?: Momento): Tonos => {
+  const gana = poseDe(momento)?.brillo;
+  return { ...tonos, oro: gana || tonos.oro, brillo: gana ? tonos.brillo : undefined };
+};
+
+/** El color de cada celda, o nada donde está vacía. */
+export function colores(g: Grilla, tonos: Tonos): string[][] {
+  const suyo = PARTES.get(g), van = suyo?.paleta(tonos.oro);
+  return (suyo?.celdas ?? g).map((fila) => fila.map((v) => (v ? (van ? van[tintaDe(v)] as string : HUECO) : "")));
 }
 
 /** La figura de una clave. Sin clave, el hueco neutro, que no tiene brazos pero ocupa el mismo marco. */
 export function grilla(clave: Clave | null, nivel: Nivel, momento?: Momento): Grilla {
   const pose = poseDe(momento);
   if (clave === null) return pose ? enMarco(hueco(nivel), nivel) : hueco(nivel);
-  return pose ? posar(elegir(clave), nivel, pose) : armar(elegir(clave), nivel, momento as Exclude<Gesto, "gana"> | undefined);
+  const p = elegir(clave), celdas = pose ? posarConPartes(p, nivel, pose) : armarConPartes(p, nivel, momento as Exclude<Gesto, "gana"> | undefined), g = soloTonos(celdas);
+  PARTES.set(g, { celdas, paleta: (oro) => paleta(clave, p, oro) });
+  return g;
 }
 
 /** Un rectángulo de celdas: columna, fila, ancho y alto. */
 export type Rectangulo = readonly [x: number, y: number, ancho: number, alto: number];
 
-/** Cubre con pocos rectángulos, sin encimarlos, las celdas que cumplen. El SVG y el lienzo pintan los mismos. */
-export function rectangulos(g: Grilla, cumple: (v: number) => boolean): Rectangulo[] {
-  const salida: Rectangulo[] = [], faltan = g.map((fila) => fila.map(cumple));
+/** Cubre con pocos rectángulos, sin encimarlos, las celdas de un color, o todas las pintadas. El SVG y el lienzo pintan los mismos. */
+export function rectangulos(g: readonly (readonly string[])[], color?: string): Rectangulo[] {
+  const salida: Rectangulo[] = [], faltan = g.map((fila) => fila.map((v) => (color ? v === color : !!v)));
   faltan.forEach((fila, y) => fila.forEach((falta, x) => {
     if (!falta) return;
     let ancho = 1, alto = 0;

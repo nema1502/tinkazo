@@ -1,0 +1,110 @@
+/*
+  Las piezas del sitio nuevo: el mundo de fondo, los títulos, la tecla, los paneles, la gente, los premios y la fiesta. Todo lo que se
+  mueve es transform u opacity. Las clases empiezan con s-, así conviven con la hoja de la herramienta en la portada.
+*/
+:root {
+  --s-noche: #171126; --s-borde-fig: #171126; --s-panel: #ffffff; --s-canto: #dccfb8; --s-boton: #f4ead9; --s-canto-boton: #d6c6a8;
+  --s-titulo: #171126; --s-trazo: #fffaf0; --s-velo: 255, 246, 233; --s-oro: #ffc629; --s-canto-oro: #b98a10; --s-canto-tecla: #9c1f63; --s-canto-chip: #57503f;
+  --s-rebote: cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --s-borde-fig: #8673bd; --s-panel: #221a33; --s-canto: #0f0a1c; --s-boton: #322843; --s-canto-boton: #1a1328; --s-titulo: #fffaf0; --s-trazo: #171126; --s-velo: 23, 17, 38; --s-oro: #ffd24d; --s-canto-oro: #a87b12; --s-canto-tecla: #a52f6e; --s-canto-chip: #8f8672; }
+}
+:root[data-theme="dark"] { --s-borde-fig: #8673bd; --s-panel: #221a33; --s-canto: #0f0a1c; --s-boton: #322843; --s-canto-boton: #1a1328; --s-titulo: #fffaf0; --s-trazo: #171126; --s-velo: 23, 17, 38; --s-oro: #ffd24d; --s-canto-oro: #a87b12; --s-canto-tecla: #a52f6e; --s-canto-chip: #8f8672; }
+
+/* ---------- Las pantallas y los mundos ---------- */
+.s-esc { position: relative; display: grid; min-height: 100vh; min-height: 100svh; overflow: hidden; isolation: isolate; }
+.s-dentro { grid-template-columns: minmax(0, 1fr); position: relative; z-index: 2; width: 100%; max-width: 1320px; margin: 0 auto; padding: 88px 18px 34px; }
+.s-seccion { width: 100%; max-width: 1200px; margin: 0 auto; padding: 78px 18px 0; }
+.s-seccion:last-child { padding-bottom: 78px; }
+.s-fondo { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: var(--s-noche); }
+.s-fondo img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; }
+/* Arriba, para la cabecera. Abajo, el piso que se funde con la página. */
+.s-fondo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(var(--s-velo), .8), rgba(var(--s-velo), 0) 130px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo), .55) 20%, rgba(var(--s-velo), 0) 46%); }
+.s-atras img { inset: -4%; width: 108%; height: 108%; filter: blur(5px); }
+.s-atras::before { content: ""; position: absolute; z-index: 1; inset: 0; background: rgba(var(--s-velo), .42); }
+.s-atras::after { z-index: 2; }
+
+/* ---------- La letra ---------- */
+.s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; color: var(--ink); }
+.s-esc .s-titulo { color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill; }
+.s-bajada { max-width: 27em; font-size: clamp(19px, 5vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }
+.s-esc .s-bajada { display: inline-block; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); color: var(--ink); }
+.s-nota { font-size: 17px; font-weight: 600; color: var(--ink2); }
+
+/* ---------- La tecla y los botones ---------- */
+.s-tecla, a.s-tecla.cta, .sitio a.s-tecla { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 66px; padding: 10px 20px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 8px 0 var(--s-canto-tecla), 0 18px 40px rgba(255, 92, 179, .26); font-size: clamp(20px, 5.6vw, 25px); font-weight: 900; line-height: 1.12; letter-spacing: -.015em; text-align: center; text-decoration: none; text-transform: none; overflow: hidden; cursor: pointer; transition: transform 70ms linear, box-shadow 70ms linear; }
+.s-tecla::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .55) 50%, transparent 62%); transform: translateX(-110%); animation: s-brillo 5.4s ease-in-out .8s infinite; pointer-events: none; }
+@keyframes s-brillo { 0% { transform: translateX(-110%); } 16%, 100% { transform: translateX(110%); } }
+.s-tecla:active, a.s-tecla.cta:active { transform: translateY(7px); box-shadow: 0 1px 0 var(--s-canto-tecla); }
+.s-boton, .sitio a.s-boton, button.s-boton { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; padding: 8px 18px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 18px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; text-transform: none; cursor: pointer; transition: transform 80ms linear, box-shadow 80ms linear; }
+.s-boton:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--s-canto-boton); }
+.s-boton:active { transform: translateY(5px); box-shadow: none; }
+.s-ic { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; }
+
+/* ---------- Los paneles ---------- */
+.s-panel { border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
+details.s-panel { padding: 0 20px; }
+details.s-panel > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 66px; padding: 12px 0; font-size: 20px; font-weight: 900; letter-spacing: -.02em; line-height: 1.2; list-style: none; cursor: pointer; }
+details.s-panel > summary::-webkit-details-marker { display: none; }
+details.s-panel > summary::after { content: ""; flex: none; width: 13px; height: 13px; margin: -6px 5px 0 0; border: solid currentColor; border-width: 0 4px 4px 0; transform: rotate(45deg); transition: transform .2s var(--s-rebote); }
+details.s-panel[open] > summary::after { transform: translateY(6px) rotate(225deg); }
+details.s-panel > :not(summary) { max-width: 46em; }
+details.s-panel > :last-child:not(summary) { margin-bottom: 24px; }
+
+/* ---------- La gente ---------- */
+.s-dibujos { position: absolute; }
+.s-gente { --f: 60px; display: grid; grid-template-columns: minmax(0, 1fr); pointer-events: none; }
+.s-fila { display: flex; justify-content: center; }
+.s-fila + .s-fila { margin-top: calc(var(--f) * -.54); }
+.s-p { display: block; flex: none; width: var(--f); height: var(--f); margin: 0 calc(var(--f) * -.085); transform-origin: 50% 100%; animation: s-respira 1.9s steps(2) calc(var(--n) * -.31s) infinite; }
+@keyframes s-respira { 0%, 100% { transform: none; } 50% { transform: translateY(-2px) scaleY(1.012); } }
+/* Cada uno con sus colores. Las filas de atrás se pierden en la noche del lugar, sin dejar de tener los suyos. */
+.s-fila { --fig-borde: var(--s-borde-fig); --fig-aire: #1b1330; }
+.s-fila[data-fila="1"] { --fig-lejos: .16; }
+.s-fila[data-fila="2"] { --fig-lejos: .34; }
+.s-fila[data-fila="3"] { --fig-lejos: .52; }
+.s-salta .s-p { animation: s-salta 1.5s ease-in-out calc(var(--n) * -.19s) infinite; }
+@keyframes s-salta { 0%, 46%, 100% { transform: none; } 18% { transform: translateY(-14%); } 30% { transform: translateY(0) scaleY(.96); } }
+@media (max-width: 759px) { .s-fila > :nth-child(n + 6) { display: none; } .s-fila:nth-child(2) > :nth-child(6) { display: block; } }
+@media (min-width: 350px) { .s-gente { --f: 74px; } }
+@media (min-width: 480px) { .s-gente { --f: 100px; } }
+@media (min-width: 760px) { .s-gente { --f: 100px; } }
+@media (min-width: 1100px) and (min-height: 800px) { .s-gente { --f: 120px; } }
+@media (min-width: 1800px) and (min-height: 1000px) { .s-gente { --f: 160px; } }
+
+/* Alguien con lo suyo en alto */
+.s-alza { position: relative; aspect-ratio: 1; --fig-borde: #171126; }
+.s-alza > .fig { display: block; width: 100%; height: 100%; overflow: visible; }
+.s-lleva { position: absolute; animation: s-trofeo .95s cubic-bezier(.4, 0, .6, 1) infinite alternate; }
+.s-lleva > * { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+@keyframes s-trofeo { from { transform: rotate(-5deg); } to { transform: translateY(-3%) rotate(5deg); } }
+.s-premio { display: block; width: 76px; aspect-ratio: 1; animation: s-flota 3.2s ease-in-out var(--pv-pausa, 0s) infinite; }
+.s-premio > * { display: block; width: 100%; height: 100%; }
+@keyframes s-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-9px) rotate(2.5deg); } }
+
+/* ---------- La fiesta ---------- */
+.s-rayos { position: absolute; left: 50%; top: 42%; width: 300vmax; height: 300vmax; margin: -150vmax 0 0 -150vmax; animation: s-gira 70s linear infinite; }
+.s-rayos path { fill: #ffd24d; opacity: .16; }
+@keyframes s-gira { to { transform: rotate(360deg); } }
+.s-papelitos, .s-estrellas { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.s-papelitos i { position: absolute; left: var(--x); top: -24px; width: var(--w); height: var(--h); background: var(--c); animation: s-cae var(--s) linear var(--r) infinite; }
+@keyframes s-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(540deg); } }
+.s-estrellas i { position: absolute; width: var(--t); height: var(--t); background: #bfe6ff; opacity: .7; }
+
+/* Lo que entra al bajar. Nace a la vista: el código lo esconde solo si todavía está abajo. */
+.s-asoma { transition: opacity .3s linear, transform .55s var(--s-rebote); transition-delay: calc(var(--i, 0) * 80ms); }
+.s-asoma.s-espera { opacity: 0; transform: translateY(44px) scale(.97); }
+
+@media (min-width: 900px) {
+  .s-titulo { font-size: clamp(58px, 6.2vw, 104px); }
+  .s-dentro { padding: 104px 34px 40px; }
+  .s-seccion { padding: 124px 34px 0; }
+  .s-seccion:last-child { padding-bottom: 124px; }
+  .s-bajada { font-size: 25px; }
+  .s-premio { width: 100px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-ficha svg, .s-tecla::after, .s-p, .s-lleva, .s-premio, .s-rayos, .s-papelitos i { animation: none !important; }
+  .s-papelitos { display: none; }
+}

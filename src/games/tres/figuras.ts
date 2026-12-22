@@ -154,6 +154,8 @@ export function crearPersona(g: Geometrias, m: Materiales, nombre: string): Pers
   const pelo = m.plano(PELOS[(h >>> 3) % PELOS.length] ?? PELOS[0] as number);
   const pantalon = m.plano(0x2d2a52);
   const raiz = new Group();
+  // La fiesta de quien ganó la esconde: ahí cada quien es alguien de la lista (`gente/`).
+  raiz.name = "persona-de-antes";
 
   const piernas: Group[] = [];
   for (const z of [-5, 5]) {

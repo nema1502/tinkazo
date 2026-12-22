@@ -56,9 +56,9 @@ vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => undefined }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, rutaDe: () => "" }));
-// El motor de respaldo: el "juego" solo anota con qué lo llamaron y termina.
-vi.mock("../games/race", () => ({
-  stadiumRace: (names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
+// El show sin WebGL (`games/mundo/`): el "juego" solo anota con qué lo llamaron y termina.
+vi.mock("../games/mundo", () => ({
+  mundoShow: async (_g: string, names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
     h.juego(names, winners, beacon.round);
     fin();
   },
@@ -101,6 +101,28 @@ describe("ver de nuevo con otro juego", () => {
     expect(h.contar).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(document.getElementById("winner-cards")?.textContent).toBe("Carla");
+  });
+
+  it("la pantalla nueva del show sabe que es una repetición: no guarda el lugar de un resultado que no llega", async () => {
+    await prepararEstado();
+    const { app } = await import("../state"), { ponerPantallaDelShow } = await import("./show/enganche"), { verDeNuevo } = await import("./draw");
+    const empieza = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ empieza, termina: () => undefined, tarjeta: () => undefined } as never);
+    try {
+      verDeNuevo();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      expect(empieza).toHaveBeenLastCalledWith(expect.objectContaining({ ganadores: [2], sinResultado: true }));
+      // Con premios distintos, un show por lugar, y todos igual.
+      app.frozen = { ...app.frozen, prize: "1.er premio: Bici, 2.º premio: Termo" } as never;
+      app.drawn = { beacon: BEACON, winners: [2, 0], revelados: 2 } as never;
+      verDeNuevo();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+      expect(empieza.mock.calls.slice(1).map(([s]) => [s.lugar, s.sinResultado])).toEqual([[2, true], [1, true]]);
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
   });
 
   it("apaga el selector mientras corre el show y lo enciende al terminar", async () => {
@@ -198,8 +220,8 @@ describe("ver de nuevo con otro juego", () => {
     await prepararEstado();
     // El primer juego no termina hasta que se lo diga la prueba.
     let terminar: () => void = () => undefined;
-    vi.doMock("../games/race", () => ({
-      stadiumRace: (_n: string[], _w: number[], b: { round: number }, fin: () => void) => {
+    vi.doMock("../games/mundo", () => ({
+      mundoShow: async (_g: string, _n: string[], _w: number[], b: { round: number }, fin: () => void) => {
         h.juego(b.round);
         terminar = fin;
       },
@@ -211,6 +233,6 @@ describe("ver de nuevo con otro juego", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(h.juego).toHaveBeenCalledTimes(1);
     terminar();
-    vi.doUnmock("../games/race");
+    vi.doUnmock("../games/mundo");
   });
 });

@@ -1,18 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clave } from "./clave";
-import { altoConBorde, grilla, LUGAR, medidas, type Grilla, type Momento, type Nivel } from "./figuras";
+import { altoConBorde, colores, grilla, LUGAR, medidas, type Momento, type Nivel } from "./figuras";
 import { LIENZOS, lienzoDeFigura, lugarEnLienzo, pintarFigura } from "./lienzo";
 import { crearMemoria } from "./memoria";
 import { figuraSvg, SVGS } from "./svg";
-import { TONOS, TONOS_GANA } from "./tonos";
+import { HUECO, LINEA, mezclar, TONOS, TONOS_DE_LA_PAGINA_GANA, TONOS_GANA } from "./tonos";
 
 const NOMBRES = ["María Fernanda Gutiérrez Villarroel", "José Luis Mamani Quispe", "Wara", "田中太郎", "🔥🔥🔥", ""];
 const NIVELES: readonly Nivel[] = ["chico", "grande"];
 const MOMENTOS: readonly (Momento | undefined)[] = [undefined, "saluda", "gana", { sube: 0.5, cara: "contenta" }];
 const T = TONOS.oscuro;
-/** El borde y el detalle comparten color. Para separarlos en las pruebas, un borde propio. */
+/** Un borde que no lleva nadie, para reconocerlo. */
 const TONOS_DE_PRUEBA = { ...T, borde: "#00ff00" };
-const VALOR: Record<string, number> = { [T.principal]: 1, [T.detalle]: 2, [T.medio]: 3, [T.sombra]: 4 };
 
 interface Caja { x: number; y: number; w: number; h: number; color: string }
 
@@ -23,38 +22,35 @@ function cuaderno(): { c: CanvasRenderingContext2D; cajas: Caja[] } {
   return { c: c as unknown as CanvasRenderingContext2D, cajas };
 }
 
-/** La grilla que se lee del texto del SVG. */
-function delSvg(svg: string, nivel: Nivel, momento?: Momento): number[][] {
-  const { ancho, alto } = medidas(nivel, momento), g = Array.from({ length: alto }, () => Array<number>(ancho).fill(0));
+/** El color de cada celda, como se lee del texto del SVG. Lo que lleva contorno no cuenta: el contorno pisa también las líneas de adentro, así que cada celda tiene que ir pintada encima. */
+function delSvg(svg: string, nivel: Nivel, momento?: Momento): string[][] {
+  const { ancho, alto } = medidas(nivel, momento), g = Array.from({ length: alto }, () => Array<string>(ancho).fill(""));
   for (const [, d = "", color = ""] of svg.matchAll(/<path d="([^"]*)" fill="(#[^"]+)"\/>/g)) {
     for (const m of d.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)H(\d+)z/g)) {
       const [x, y, w, h, vuelve] = m.slice(1).map(Number) as [number, number, number, number, number];
       expect(vuelve).toBe(x);
-      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) (g[j] as number[])[i] = VALOR[color] as number;
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) (g[j] as string[])[i] = color;
     }
   }
   return g;
 }
 
-/** La grilla que queda pintada en el lienzo, con su celda y el lugar donde empieza. */
-function delLienzo(cajas: readonly Caja[], nivel: Nivel, momento: Momento | undefined, celda: number, x0: number, y0: number): number[][] {
-  const { ancho, alto } = medidas(nivel, momento), g = Array.from({ length: alto }, () => Array<number>(ancho).fill(0));
+/** Los colores que quedan pintada en el lienzo, con su celda y el lugar donde empieza. */
+function delLienzo(cajas: readonly Caja[], nivel: Nivel, momento: Momento | undefined, celda: number, x0: number, y0: number): string[][] {
+  const { ancho, alto } = medidas(nivel, momento), g = Array.from({ length: alto }, () => Array<string>(ancho).fill(""));
   for (const { x, y, w, h, color } of cajas) {
-    const v = VALOR[color];
-    if (v === undefined) continue;
-    for (let j = (y - y0) / celda; j < (y + h - y0) / celda; j++) for (let i = (x - x0) / celda; i < (x + w - x0) / celda; i++) (g[j] as number[])[i] = v;
+    if (color === TONOS_DE_PRUEBA.borde) continue;
+    for (let j = (y - y0) / celda; j < (y + h - y0) / celda; j++) for (let i = (x - x0) / celda; i < (x + w - x0) / celda; i++) (g[j] as string[])[i] = color;
   }
   return g;
 }
 
-const numeros = (g: Grilla): number[][] => g.map((fila) => [...fila]);
-
 describe("el SVG y el lienzo", () => {
-  it("dan la misma grilla que la figura", () => {
+  it("pintan cada celda de la figura del color que le toca a esa persona", () => {
     for (const nombre of NOMBRES) for (const nivel of NIVELES) for (const momento of MOMENTOS) {
-      const k = clave(nombre), g = numeros(grilla(k, nivel, momento)), { c, cajas } = cuaderno(), { ancho, alto } = medidas(nivel, momento);
+      const k = clave(nombre), dibujo = grilla(k, nivel, momento), g = colores(dibujo, { ...TONOS_DE_PRUEBA, oro: momento === "gana" }), { c, cajas } = cuaderno(), { ancho, alto } = medidas(nivel, momento);
       expect(delSvg(figuraSvg(k, nivel, momento, TONOS_DE_PRUEBA), nivel, momento), nombre).toEqual(g);
-      const lado = nivel === "chico" ? 64 : 256, celda = pintarFigura(c, g, 0, 0, lado, TONOS_DE_PRUEBA);
+      const lado = nivel === "chico" ? 64 : 256, celda = pintarFigura(c, dibujo, 0, 0, lado, { ...TONOS_DE_PRUEBA, oro: momento === "gana" });
       expect(delLienzo(cajas, nivel, momento, celda, (lado - ancho * celda) / 2, lado - alto * celda), nombre).toEqual(g);
     }
   });
@@ -71,14 +67,34 @@ describe("el SVG y el lienzo", () => {
     }
   });
 
-  it("sin tonos, el SVG toma los de la página", () => {
-    const svg = figuraSvg(clave("Ana"), "grande");
-    for (const variable of ["--fig,", "--fig-medio,", "--fig-detalle,", "--fig-borde,", "--fig-sombra,"]) expect(svg).toContain(`var(${variable}`);
+  it("sin tonos, el SVG trae los colores de la persona y toma de la página el contorno y el aire", () => {
+    const k = clave("Ana"), svg = figuraSvg(k, "grande"), suyos = new Set(colores(grilla(k, "grande"), T).flat().filter((c) => c && c !== LINEA));
+    for (const variable of ["--fig-borde,", "--fig-aire,", "--fig-lejos,"]) expect(svg).toContain(`var(${variable}`);
+    expect(suyos.size).toBeGreaterThan(7);
+    for (const color of suyos) expect(svg).toContain(`fill="${color}"`);
+    expect(figuraSvg(null, "grande")).toContain(`fill="${HUECO}"`);
+  });
+
+  it("quien está lejos conserva sus colores, más apagados, y su contorno también", () => {
+    const { c, cajas } = cuaderno(), { c: cerca, cajas: deCerca } = cuaderno(), g = grilla(clave("Ana"), "grande");
+    pintarFigura(cerca, g, 0, 0, 256, T);
+    pintarFigura(c, g, 0, 0, 256, { ...T, aire: ["#171126", 0.5] });
+    expect(cajas).toHaveLength(deCerca.length);
+    cajas.forEach((caja, i) => expect(caja.color).toBe(mezclar((deCerca[i] as Caja).color, "#171126", 0.5)));
+    // Con la mitad de la noche encima siguen siendo tantos colores como antes.
+    expect(new Set(cajas.map((a) => a.color)).size).toBe(new Set(deCerca.map((a) => a.color)).size);
+  });
+
+  it("en dorado va solo quien ganó: con su gesto, o si se lo pide quien dibuja", () => {
+    const oro = "#ffcc22";
+    for (const nivel of NIVELES) {
+      expect(figuraSvg(clave("Ana"), nivel, "gana")).toContain(oro);
+      expect(figuraSvg(clave("Ana"), nivel, undefined, TONOS_DE_LA_PAGINA_GANA)).toContain(oro);
+      for (const momento of [undefined, "saluda", "parpadea", { sube: 1 }] as const) expect(figuraSvg(clave("Ana"), nivel, momento)).not.toContain(oro);
+    }
   });
 
   it("el resplandor es solo de quien gana: nadie más lo lleva, ni con los brazos arriba", () => {
-    for (const nivel of NIVELES) for (const momento of [undefined, "saluda", "parpadea", { sube: 1 }, { sube: 0.5 }] as const) expect(figuraSvg(clave("Ana"), nivel, momento)).not.toContain("--fig-brillo");
-    for (const nivel of NIVELES) for (const variable of ["--fig-brillo,none", "--fig-brillo-2,none"]) expect(figuraSvg(clave("Ana"), nivel, "gana")).toContain(variable);
     const usados = (momento?: Momento): Set<string> => {
       const { c, cajas } = cuaderno();
       vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => c }) });
@@ -89,6 +105,10 @@ describe("el SVG y el lienzo", () => {
       return new Set(cajas.map((a) => a.color));
     };
     const [afuera, adentro] = TONOS_GANA.oscuro.brillo ?? [];
+    for (const nivel of NIVELES) for (const color of [afuera, adentro]) {
+      expect(figuraSvg(clave("Ana"), nivel, "gana", TONOS_GANA.oscuro)).toContain(`stroke="${color}"`);
+      for (const momento of [undefined, "saluda", "parpadea", { sube: 1 }, { sube: 0.5 }] as const) expect(figuraSvg(clave("Ana"), nivel, momento, TONOS_GANA.oscuro)).not.toContain(color);
+    }
     expect([...usados("gana")]).toEqual(expect.arrayContaining([afuera, adentro]));
     for (const momento of [undefined, "saluda", { sube: 1 }] as const) for (const color of [afuera, adentro]) expect(usados(momento)).not.toContain(color);
   });
@@ -220,7 +240,7 @@ describe("con dos mil personas", () => {
   it("lo guardado es lo mismo que se dibujaría de nuevo, a cualquier altura", () => {
     for (const nivel of NIVELES) for (const sube of [0, 0.013, 0.249, 0.251, 0.5, 0.749, 0.997, 1]) {
       const pose = { sube }, k = gente[3] ?? null;
-      expect(delSvg(figuraSvg(k, nivel, pose, TONOS_DE_PRUEBA), nivel, pose), `${nivel} ${sube}`).toEqual(numeros(grilla(k, nivel, pose)));
+      expect(delSvg(figuraSvg(k, nivel, pose, TONOS_DE_PRUEBA), nivel, pose), `${nivel} ${sube}`).toEqual(colores(grilla(k, nivel, pose), TONOS_DE_PRUEBA));
     }
     expect(grilla(gente[3] ?? null, "chico", { sube: NaN })).toEqual(grilla(gente[3] ?? null, "chico", { sube: 0 }));
   });

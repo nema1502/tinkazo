@@ -20,13 +20,16 @@ Por eso el 3D hereda la justicia, el ritmo y los auditores sin tocarlos: si en e
 | `enchufe.ts` | `enchufar3D(S, montaje)` y `entradaBase(S, t)`: lo único que el archivo del juego en 2D llama. | Sí, no pesa nada |
 | `etiquetas.ts`, `etiquetas-pixi.ts` | Reparto de las fichas de nombre sobre las figuras (que no se pisen ni tapen una cara) y `Etiquetas3D`, que las pone con `S.chip`. | `etiquetas-pixi` sí |
 | `camara.ts` | De la cámara del director del 2D a una cámara con perspectiva, y `crearMapa`: puntos 2D a 3D y de vuelta. Perfiles de cámara. | Sí, puro |
-| `calidad.ts` | Niveles `alta`, `media`, `baja` por equipo y el gobernador que baja si los cuadros tardan (y avisa si en el nivel bajo sigue lento). | No lo necesitás |
-| `salida-2d.ts` | La salida al 2D en medio del show: el recuerdo de un día en el navegador, la vigilancia del contexto de WebGL y la medida de los cuadros, las dos solo con la pestaña a la vista. | No (lo usa el enchufe) |
+| `calidad.ts` | Niveles `alta`, `media`, `baja` y `minima` por equipo, y el gobernador que baja de nivel si los cuadros tardan. | No lo necesitás |
+| `salida-2d.ts` | La vigilancia del contexto de WebGL y la medida de los cuadros, solo con la pestaña a la vista, y el recuerdo de que el show bajó hasta el mínimo. | No (lo usa el enchufe) |
 | `registro.ts` | Registra solo cada `<juego>-3d.ts` (por `import.meta.glob`). **No se edita.** | Lo usa `pixi/index.ts` |
 | `ids.ts` | `sinAzarDeTres`, `hash`, `hashTexto`. | No |
 | `motor.ts` | Carga three.js (con `import`, solo desde el módulo `-3d`), crea el renderer debajo del lienzo de PixiJS, sigue el tamaño, la calidad, `destruir()`. `definir3D(fabrica)`. | **Nunca** (trae three.js) |
 | `escena.ts` | Cielo por tema (día y atardecer), luces, niebla, suelo, `esparcirPorHash`, `SombrasDeContacto`, `Rafagas` (polvo, chispas) y `PapelPicado`. | Nunca |
 | `figuras.ts` | `pieza`, `Geometrias`, `Materiales`, `Instancias` (200 iguales de una vez), `crearPersona`. | Nunca |
+| [`gente/`](gente/README.md) | La gente de la lista en 3D: `crearGente`, `posar`, `sostener`, y lo que lleva en la mano. Es la única manera de poner una persona en un juego. | Nunca |
+| `fiesta.ts` | El contrato con la fiesta de quien ganó: dónde va la tarima, qué recibe quien gana, qué cae del cielo y qué hace tu mundo desde el golpe. | Nunca |
+| `fiesta/` | La fiesta: los pasos (`pasos.ts`, puro), la escena (`escena.ts`), el premio hecho objeto (`cosas.ts`), y cómo el juego se queda vivo cuando el estadio cierra (`huesped.ts`, `puente.ts`). | No (la usa el enchufe) |
 | `prueba.ts` | `compararPuestos`: la prueba de igualdad de posiciones 2D y 3D. | Solo en pruebas |
 
 La regla de oro del peso: **el archivo de tu juego en 2D no importa `motor.ts`, `escena.ts` ni `figuras.ts`**, ni `three`. Solo `tipos.ts`, `enchufe.ts` y `etiquetas-pixi.ts`. Una prueba (`tres.test.ts`) lo vigila. three.js viaja en un trozo aparte (`three`, unos 124 kB comprimidos) que `vite.config.ts` comparte entre todos los juegos: se baja una vez por sesión y solo con el 3D prendido.
@@ -101,21 +104,9 @@ if (v3) {
 }
 ```
 
-`enchufar3D` crea el motor y la vista, registra el cierre (`S.onCleanup`) y, si el 3D no arranca, vuelve el lienzo a opaco. **Nunca apagues el 2D antes de saber si hay 3D.**
+`enchufar3D` crea el motor y la vista y registra el cierre (`S.onCleanup`). Si el 3D no arranca, el estadio pone el mundo sin WebGL encima. **Nunca apagues el 2D antes de saber si hay 3D.**
 
-Un juego de la lista tiene que saber volver al 2D en medio del show (`salida-2d.ts`): si el 3D no alcanza en ese equipo, el enchufe suelta la vista, vuelve el lienzo a opaco y llama a lo que le pases como tercer argumento. Ahí dejás de usar la vista y volvés a prender lo que apagaste:
-
-```ts
-let v3: Vista3D<EntradaTrompo> | null = null;
-v3 = enchufar3D(S, tres, volverA2D);
-function volverA2D(): void {
-  v3 = null;                      // el próximo cuadro ya es 2D
-  S.bg.visible = true;
-  ruedo.visible = trompos.visible = true;
-}
-```
-
-En un juego del kit, la escena se vuelve a armar como al cambiar de tamaño: poné `v3` en null en `k.escena` y llamá a `k.S.rearmar?.()`. Sin el tercer argumento el 3D sigue como antes, aunque no alcance.
+Un show que arrancó en 3D no vuelve al 2D: si el equipo no alcanza baja la calidad, y si se pierde el contexto de WebGL el enchufe rearma la vista y, si no puede, sigue el mundo sin WebGL (`../mundo/relevo.ts`). No hace falta que el juego haga nada. Algunos juegos todavía pasan un tercer argumento (`volverA2D`): no se llama y se va con el dibujo en dos dimensiones.
 
 Lo que queda en 2D (no lo apagues): el relator, el cartel y la corona del ganador, el foco, el contador, las fichas de nombre, el papel picado del cartel.
 
@@ -236,4 +227,28 @@ Y una prueba de que tu vista usa el mapa de la casa (que `mapa.a3D` es lo que se
 
 ## Cómo se prueba a mano
 
-`pnpm dev` y `http://localhost:5173/?demo=trompo&motor=3d` (o `?pose=trompo&motor=3d&auditar=3d` para la escena fija). Sin `motor=3d`, un juego se ve en 3D solo si está en la lista de `ofrecidos.ts` (los aprobados: ahí es lo que se ve en todo equipo que lo aguante, sin interruptor, y para probar el 2D, `?motor=clasico` o `?motor=2d`); los demás, el 2D. Los equipos medianos no caen al 2D: abren el 3D con la calidad más liviana de `calidad.ts`. Para que tu juego entre a la lista, hace falta que gane la comparación a ciegas y que pase la medida de rendimiento (`scripts/medir-3d.mjs`). El 3D se ignora, sin aviso, si no hay WebGL, sin placa de video, con ahorro de datos, con conexión de 3G o menos mientras el juego todavía no esté bajado en el aparato (`registro.ts`), en los equipos más justos, en el navegador donde el 3D ya no alcanzó en el último día y, con el modo para compartir prendido, en la pestaña donde un show ya cayó al 2D mientras se compartía (`permite3d.ts`, `compartir.ts`). El modo para compartir no lo apaga: recorta partículas y abre como mucho en el nivel medio. Si en esa pestaña un show cae al 2D por lento, o el contexto se corta dos veces, los que siguen abren en 2D mientras el modo siga prendido. Al apagarlo se olvida.
+`pnpm dev` y `http://localhost:5173/?demo=trompo&motor=3d` (o `?pose=trompo&motor=3d&auditar=3d` para la escena fija). Sin `motor=3d`, un juego se ve en 3D solo si está en la lista de `ofrecidos.ts` (los aprobados: ahí es lo que ve todo aparato con WebGL, sin interruptor); los demás, en PixiJS. `?calidad=minima` muestra lo que ve un equipo sin placa de video. Para que tu juego entre a la lista, hace falta que gane la comparación a ciegas y que pase la medida de rendimiento (`scripts/medir-3d.mjs`). El modo para compartir recorta partículas y abre como mucho en el nivel medio.
+
+## La fiesta de quien ganó
+
+Con el golpe, el mundo no se va: el estadio se cierra y la vista queda viva atrás de la placa con el nombre. La cámara viaja a una tarima, quien ganó sube, se pone de oro y ataja su premio, y la gente de la lista festeja. **Un juego que no dice nada ya la tiene.** Para hacerla suya, la vista suma `fiesta`:
+
+```ts
+const vista: Vista3D<Entrada> & ConFiesta = {
+  frame, pantallaDe, destruir,
+  conSuGente: true,
+  fiesta: () => ({
+    lugar: { x: 0, y: 0, z: 9, giro: 0, alto: 2.2 },
+    obsequio: (k) => ({ cosa: coronas[k], donde: "cabeza" }),
+    gente: { donde: lugarDe, sacar: esconder },
+    pintar: (tau) => prenderLaCiudad(tau),
+    cae: (tau) => llover(tau),
+  }),
+};
+```
+
+- **`lugar.giro` elige qué se ve atrás:** la cámara se para enfrente de quien ganó. Buscá lo mejor de tu mundo y dejá lugar libre alrededor.
+- **`fiesta` se llama una sola vez, en el golpe.** Nada de lo que haga falta se arma ahí, y nada de antes dice quién ganó.
+- **`frame` sigue llegando después de que el juego terminó,** con tu última entrada y `t` que avanza. No guardes en la entrada nada que necesite al estadio.
+- **Todo es función de `tau`,** los segundos desde el golpe: la misma hora pinta lo mismo, en la sala, en el celular de quien mira y en el video.
+- En un aparato que ya iba a los saltos, o si se pierde la placa, sigue la escena en cuadritos (`src/ui/show/escena.ts`).
