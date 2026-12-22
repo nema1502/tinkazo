@@ -21,6 +21,14 @@ const servidorMudo = vi.fn(
     }),
 );
 
+/** El mismo servidor en Safari 15.0 a 15.3, donde `abort` ignora el motivo: el pedido termina con un `AbortError` cualquiera. */
+const servidorMudoSinMotivo = vi.fn(
+  (_url: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    new Promise((_, soltar) => {
+      init?.signal?.addEventListener("abort", () => soltar(new DOMException("Fetch is aborted", "AbortError")), { once: true });
+    }),
+);
+
 const original = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
 
 beforeEach(() => {
@@ -63,5 +71,12 @@ describe("sin AbortSignal.timeout, los pedidos salen con su plazo", () => {
     expect(senal?.aborted).toBe(true);
     expect((senal?.reason as DOMException).name).toBe("TimeoutError");
     expect(final).toEqual(termina);
+  });
+
+  it.each(PEDIDOS)("$nombre, y termina igual si el navegador no conserva el motivo del corte", async ({ pedir, plazo, termina }) => {
+    vi.stubGlobal("fetch", servidorMudoSinMotivo);
+    const listo = pedir().catch((e: unknown) => (e instanceof DOMException ? e.name : e));
+    await vi.advanceTimersByTimeAsync(plazo);
+    expect(await listo).toEqual(termina === "TimeoutError" ? "AbortError" : termina);
   });
 });
