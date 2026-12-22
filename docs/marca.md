@@ -119,10 +119,11 @@ Lo único nuevo en la paleta son unos tonos, con su contraste medido:
 | Fondo de tono de los botones y de lo elegido, con tinta encima | `#f4ead9`: 14,75 | `#322843`: 12,08 |
 | Canto de la tecla, decorativo | `#9c1f63` | `#a52f6e` |
 
-**Con la mesa por momentos** (`?ficha=momentos`, #626), dos cosas más, solo detrás de su bandera:
+**Con la mesa por momentos** (`?ficha=momentos`, #626), tres cosas más, solo detrás de su bandera:
 
-- **El canto corto.** Las pestañas del modo y los renglones de los menús llevan un canto de 3 px en un tono más oscuro (`--t-canto-tono`: `#d6c6a8` en claro y `#241c31` en oscuro, decorativo, como el de la tecla) y se hunden 2 px al tocarlos. La tecla sigue siendo la única magenta y la única con el canto alto de 5 px. Lo elegido queda hundido: sin canto y con el borde de tinta por dentro.
+- **El canto corto.** Las pestañas del modo, las fichas Oficial, Logo y Bases y los renglones de los menús llevan un canto de 3 px en un tono más oscuro (`--t-canto-tono`: `#d6c6a8` en claro y `#241c31` en oscuro, decorativo, como el de la tecla) y se hunden 2 px al tocarlos. La tecla sigue siendo la única magenta y la única con el canto alto de 5 px. Lo elegido queda hundido: sin canto y con el borde de tinta por dentro.
 - **El dibujo de cada persona va en tinta en la herramienta.** Es el mismo emblema de siempre (`src/avatar.ts`, `avatarTinta`), en tinta sobre el tono y de 22 px, sin su color: los cinco acentos del emblema incluyen el amarillo, que en la herramienta es solo de quien gana, y el magenta, el turquesa y el naranja también dicen otra cosa ahí. Lo que mira la sala (la lista en grande, la espera, el resultado) sigue con el color. No es una cara: es el dibujo de cada persona hasta que llegue su personaje (#542).
+- **El borde del modo.** La ficha del modo lleva el borde turquesa en Oficial y naranja en Prueba, y es la única marca del modo en la herramienta. El naranja dice además Resultados sin guardar en Con QR. Los números del mapa de Cómo se usa van en tinta: el amarillo es solo de quien gana.
 
 ## Las ventanas
 
@@ -383,6 +384,13 @@ Viven en `public/terceros/`, aparte de `public/marca/`: esa carpeta es el kit de
   - es: «Stellar es una marca de la Stellar Development Foundation. Todos los derechos reservados. Tinkazo es un proyecto independiente: no está afiliado a la Stellar Development Foundation, ni patrocinado ni avalado por ella.»
   - en: «"Stellar" is a trademark of the Stellar Development Foundation. All rights reserved. Tinkazo is an independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.»
 - **El enlace.** Toda la línea lleva a https://stellar.org y abre en otra pestaña, con `rel="noopener"`.
+
+### La moneda del USDC
+
+El premio en USDC se dibuja con una moneda de Tinkazo, no con el ícono del USDC ni con el logo de Stellar (`src/premios-vivos/dibujos.ts`). Las dos políticas de marca, leídas el 21 de diciembre de 2026, lo piden así:
+
+- **Stellar** (https://www.stellar.org/trademark-brand-policy/): el logo se usa sin alterar, sin cambiar el color, las proporciones ni ningún otro aspecto. Redibujarlo en cuadritos es alterarlo. Por eso el reverso lleva una estrella de cuatro puntas y su órbita, dibujadas por nosotros.
+- **Circle**, dueña de la marca USDC (https://www.circle.com/hubfs/CircleBrandUsePolicy.pdf): no se modifican sus logos ni se imitan sus íconos ni sus colores distintivos. Por eso el frente es turquesa, sin los dos arcos del ícono del USDC, y el nombre USDC va escrito al lado como lo que es, el del premio.
 
 ### Dónde se usa
 

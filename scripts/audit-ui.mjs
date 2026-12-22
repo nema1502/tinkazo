@@ -32,7 +32,7 @@
  *
  * Uso:
  *   node scripts/audit-ui.mjs [--base http://localhost:4173] [--out DIR]
- *                             [--pantalla laptop-100|cabecera] [--sin-juegos]
+ *                             [--pantalla laptop-100|cabecera] [--sin-juegos] [--ficha momentos]
  *
  *   CDP_PORT=<puerto> si otra auditoría tiene el Chrome por defecto.
  */
@@ -41,6 +41,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch } from "./lib/browser.mjs";
 import { BOTON_APAGADO_JS } from "./lib/juegos.mjs";
+import { ABRIR_COMO_SE_USA_JS, A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
@@ -67,6 +68,8 @@ import {
 
 
 const args = process.argv.slice(2);
+/** `--ficha momentos`: la mesa por momentos (`?ficha=momentos`), con sus tres tarjetas de Cómo se usa y sin Opciones. */
+const conMomentos = pedirFicha(args);
 const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
@@ -706,10 +709,15 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   const quien = `${etiqueta} ${tema}: "¿Cómo se usa?"`;
   await page.eval("(() => { const d = document.getElementById('mas-opciones'); if (d) d.open = true; return true; })()");
   await sleep(200);
-  const hay = await page.eval("!!document.getElementById('btn-como') && document.getElementById('btn-como').checkVisibility()");
-  check(`${quien} está a la vista al abrir Más opciones`, hay);
-  if (!hay) return;
-  await page.eval("document.getElementById('btn-como').scrollIntoView({ block: 'center' }); document.getElementById('btn-como').click(); true");
+  if (conMomentos) {
+    // Con los momentos no hay Opciones: Cómo se usa está en la cabecera de la compu y, en el celular, primero en Más.
+    await page.eval(ABRIR_COMO_SE_USA_JS);
+  } else {
+    const hay = await page.eval("!!document.getElementById('btn-como') && document.getElementById('btn-como').checkVisibility()");
+    check(`${quien} está a la vista al abrir Más opciones`, hay);
+    if (!hay) return;
+    await page.eval("document.getElementById('btn-como').scrollIntoView({ block: 'center' }); document.getElementById('btn-como').click(); true");
+  }
   await sleep(700);
   const t = JSON.parse(await page.eval(`JSON.stringify((() => {
     const p = document.getElementById('como-panel');
@@ -728,7 +736,7 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   check(`${quien} se abre en el lugar, empujando la página`, t.abierto && t.enElFlujo, JSON.stringify(t));
   check(`${quien}: el foco va a su título`, t.foco === "como-titulo", `foco en ${t.foco}`);
   check(`${quien}: sin ningún botón de color adentro`, t.principales === 0, `${t.principales}`);
-  check(`${quien}: ${movil ? "una tarjeta a la vez" : "las cuatro tarjetas"}`, movil ? t.tarjetas === 1 : t.tarjetas === 4, `${t.tarjetas} a la vista`);
+  check(`${quien}: ${movil ? "una tarjeta a la vez" : conMomentos ? "las tres tarjetas" : "las cuatro tarjetas"}`, movil ? t.tarjetas === 1 : t.tarjetas === (conMomentos ? 3 : 4), `${t.tarjetas} a la vista`);
   check(`${quien}: abre en el paso en que se está ("Estás acá")`, t.aca === "2", `marca el ${t.aca || "ninguno"}`);
   const q = JSON.parse(await page.eval(PROBE));
   check(`${quien}: contraste del texto`, q.texto.length === 0, q.texto.slice(0, 3).map((x) => `"${x.t}" ${x.r}<${x.need}`).join(" | "));
@@ -748,8 +756,8 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   await page.eval("document.getElementById('como-titulo').focus(); true");
   await tecla(page, "Escape");
   await sleep(300);
-  const c = JSON.parse(await page.eval("JSON.stringify({ cerrado: document.getElementById('como-panel').hidden, foco: document.activeElement && document.activeElement.id })"));
-  check(`${quien}: Escape lo cierra y el foco vuelve al botón`, c.cerrado && c.foco === "btn-como", JSON.stringify(c));
+  const c = JSON.parse(await page.eval("JSON.stringify({ cerrado: document.getElementById('como-panel').hidden, foco: document.activeElement && (document.activeElement.id || document.activeElement.className) })"));
+  check(`${quien}: Escape lo cierra y el foco vuelve al botón`, c.cerrado && (conMomentos ? ["momento-como-fila", "mas-btn"] : ["btn-como"]).includes(c.foco), JSON.stringify(c));
 }
 
 /**
@@ -928,6 +936,7 @@ async function run() {
           await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && !!document.getElementById('btn-sample')`, 20000);
           await sinCuenta.eval(`document.getElementById('btn-sample').click(); true`);
           await sleep(900);
+          await sinCuenta.eval(A_LA_MESA_JS);
           const f = JSON.parse(await sinCuenta.eval(SIN_CUENTA));
           check(
             `${etiqueta} ${tema}: sin cuenta, lo que se lee no se apaga`,
@@ -936,7 +945,7 @@ async function run() {
           );
           check(
             `${etiqueta} ${tema}: sin cuenta, "Sellar los N nombres" es la acción principal`,
-            f.ariaSellar === "true" && teclaConNombres().test(f.textoSellar) && f.principalSellar,
+            f.ariaSellar === "true" && (conMomentos ? /^(Entrar para sellar|Sign in to seal)$/ : teclaConNombres()).test(f.textoSellar) && f.principalSellar,
             `aria-disabled ${f.ariaSellar}, "${f.textoSellar}", principal ${f.principalSellar}`,
           );
           const sq = JSON.parse(await sinCuenta.eval(PROBE));
@@ -1271,6 +1280,7 @@ async function run() {
           await z.waitFor("document.readyState === 'complete' && !!document.getElementById('btn-sample')", 20000);
           await z.eval("document.getElementById('btn-sample').click(); true");
           await sleep(900);
+          await z.eval(A_LA_MESA_JS);
           await tutorialEnLaPagina(z, "zoom-200", tema, true);
           check(`zoom-200 ${tema}: sin excepciones`, z.exceptions.length === 0, z.exceptions.slice(0, 2).join(" | "));
         } finally {

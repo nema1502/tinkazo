@@ -1,3 +1,4 @@
+import { conMundo } from "../cara";
 import { LEGIBLE, escalaChipLegible } from "./letra";
 import { Container, Graphics, Sprite } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
@@ -14,7 +15,7 @@ import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas, textoMarcador } from "./kit/marcador";
-import { CHIP_SCALE, medidasContador, CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
+import { CHIP_SCALE, cajaDelContador, letraDelContador, medidasContador, textoDelContador, placaDelShow, CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import type { Caja, Caramelo3D, EntradaPinata, MontajePinata3D, VistaPinata3D } from "../tres/pinata-3d-tipos";
@@ -720,7 +721,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     }
     // La interfaz: la cuenta y la lista de los que quedan adentro.
     counterBox = new Graphics();
-    counter = S.text("", { fontFamily: MONO, fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
+    counter = S.text("", { fontFamily: letraDelContador(), fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
     counter.anchor.set(0.5);
     counterMarcas = new Graphics();
     counterRoot = new Container();
@@ -1041,7 +1042,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const verAdentro = adentro.length > 1 && adentro.length <= listaAd.cap && !brokeDone;
     const phone = lista.phone;
     // En un celular se muestra una de las dos (la de adentro mientras entre); en escritorio, las dos.
-    const verCaidos = !(phone && verAdentro);
+    // Con la cara nueva del show, la de afuera no va nunca: lo que la sala busca es quién sigue adentro, y cada nombre que cae ya se lee al caer.
+    const verCaidos = !(phone && verAdentro) && !conMundo();
     const clave = `${verAdentro ? adentro.join(",") : "-"}|${verCaidos ? len : "-"}|${hl}`;
     if (clave === listaKey) return;
     listaKey = clave;
@@ -1051,7 +1053,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       if (!pl) return;
       // Con aire de sobra: lo que rodea al texto a tres píxeles tiene que ser la placa y no el borde ni el papel picado de atrás.
       const mx = Math.max(8, 8 * G().k), my = Math.max(6, 6 * G().k);
-      pl.clear().roundRect(tx.x - mx, tx.y - tx.height / 2 - my, tx.width + 2 * mx, tx.height + 2 * my, 4).fill(fondo).stroke({ width: 2, color: INK });
+      if (conMundo()) placaDelShow(pl.clear(), tx.x - mx, tx.y - tx.height / 2 - my, tx.width + 2 * mx, tx.height + 2 * my, 8 * G().k, 1.5 * G().k);
+      else pl.clear().roundRect(tx.x - mx, tx.y - tx.height / 2 - my, tx.width + 2 * mx, tx.height + 2 * my, 4).fill(fondo).stroke({ width: 2, color: INK });
       pl.visible = tx.visible;
     };
     const pintar = (rows: Fila[], geo: ListaGeo, ids: number[], resalta: boolean, apagada: boolean): void => {
@@ -1252,10 +1255,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     // «QUEDAN 8 DE 18» y, debajo, una marca por persona: un chico cuenta las encendidas sin leer.
     // Queda 1 hasta el golpe: en 0 el cartel aún no llegó y la cuenta decía "0 de 18" delante de quien gana.
     const adentroAhora = Math.max(1, inside().length);
-    counter.text = textoMarcador(t("marcadorQuedan"), adentroAhora, { de: t("marcadorDe"), cuantos: n });
+    counter.text = textoDelContador(textoMarcador(t("marcadorQuedan"), adentroAhora, { de: t("marcadorDe"), cuantos: n }));
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
-    counterBox.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
+    cajaDelContador(counterBox, bw, bh, k, S.dark ? 0x221a33 : 0xffffff);
     pintarMarcas(counterMarcas, { total: n, quedan: adentroAhora, k, w: g.w });
     // Con el cartel, la cuenta se va, como en el sapo: "ADENTRO 0 / 18" ya no
     // dice nada, y en un celular el cartel la tapaba a medias.

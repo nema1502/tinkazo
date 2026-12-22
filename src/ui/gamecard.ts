@@ -6,6 +6,7 @@ import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { puntosDeEspera } from "./espera-viva/index";
+import { pantallaDelShow } from "./show/enganche";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -247,6 +248,7 @@ export function showGameCard(
   const total = CARD_SECONDS + cuenta;
   el.style.setProperty("--gc-ms", `${total * 1000}ms`);
   const fondo = (g: Game): void => {
+    el.dataset.juego = g;
     if (tieneCaptura(g)) el.style.setProperty("--gc-img", `url("/juegos/${g}.webp")`);
     else el.style.removeProperty("--gc-img");
   };
@@ -261,6 +263,8 @@ export function showGameCard(
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
   document.body.appendChild(el);
+  // Con la pantalla del mundo (`show/`), la misma tarjeta con la cara nueva. Sus tiempos no cambian.
+  pantallaDelShow()?.tarjeta(el, premio);
   // El foco a la tarjeta: con el foco en un botón de atrás, Enter o espacio
   // para saltarla también lo apretaban.
   el.querySelector<HTMLButtonElement>(".gc-saltar")?.focus({ preventScroll: true });
@@ -423,6 +427,7 @@ export function showGameCard(
     motor = motorNuevo;
     const c = el.querySelector(".gc-caja");
     if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena, placa);
+    pantallaDelShow()?.tarjeta(el, premio);
     fondo(g);
   };
   return { ready, hide, update };

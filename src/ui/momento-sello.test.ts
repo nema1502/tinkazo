@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Aparicion, type Guardia, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
+import { type Aparicion, type Guardia, LO_QUE_NO_CUMPLE_CON_LA_MESA, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
 import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
@@ -215,6 +215,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  delete document.body.dataset.ficha;
   for (const [n, d] of almacenesDeVerdad) if (d) Object.defineProperty(window, n, d);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -311,6 +312,47 @@ describe("el toque de Sellar la lista, con la cuenta de Google", () => {
     comprobarElMomento("sellar y el sello pide proteger la cuenta", r.apariciones);
     expect(r.final.tipo).toBe("frenada");
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("el toque de Sellar con la mesa por momentos (?ficha=momentos)", () => {
+  /** La mesa armada: la sección que pone `momentos.ts`, con la tecla de siempre adentro. */
+  const conLaMesa = (): void => {
+    document.body.dataset.ficha = "momentos";
+    const mesa = document.createElement("section");
+    mesa.id = "momento-mesa";
+    $("tecla").before(mesa);
+    mesa.append($("tecla"));
+  };
+
+  it("la primera vez en Oficial, sin poder recordar nada: Este sorteo cuenta no se abre y la lista se sella", async () => {
+    conLaMesa();
+    cuentaDeGoogle({ activacion: "lista", proteccion: "lista" });
+    portero(cupo({ acceso: true }));
+    for (const n of almacenes) {
+      Object.defineProperty(window, n, {
+        configurable: true,
+        get() {
+          throw new DOMException("El navegador no deja guardar nada", "SecurityError");
+        },
+      });
+    }
+    const r = await tocarSellar();
+    comprobarElMomento("sellar en un navegador sin almacenamiento", r.apariciones, LO_QUE_NO_CUMPLE_CON_LA_MESA);
+    expect(r.cerradas).toEqual([]);
+    expect(r.final).toEqual({ tipo: "sellada" });
+  });
+
+  it("sin sorteos, y sin que se supiera: ninguna ventana, una línea junto a la tecla que dice que no se selló", async () => {
+    conLaMesa();
+    cuentaDeGoogle({ activacion: "lista", proteccion: "lista" });
+    portero(cupo({ acceso: true, quedan: 0 }));
+    const r = await tocarSellar();
+    comprobarElMomento("sellar sin sorteos", r.apariciones, LO_QUE_NO_CUMPLE_CON_LA_MESA);
+    expect(r.cerradas).toEqual([]);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect($("mesa-linea").textContent).toBe("No te alcanzan los sorteos. Este todavía no se selló.");
+    expect($("mesa-linea").getAttribute("role")).toBe("status");
   });
 });
 

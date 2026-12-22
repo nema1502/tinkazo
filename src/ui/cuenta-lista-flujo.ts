@@ -312,8 +312,18 @@ const estaLista = (e: EstadoOficial): boolean => e.activacion === "lista" && e.p
 const leSirveAlToque = (e: EstadoOficial): boolean =>
   estaLista(e) || (e.activacion === "lista" && (e.proteccion === "falta" || e.proteccion === "aparato-nuevo" || e.proteccion === "sin-forma"));
 
+/**
+ * Lo que se supo de la cuenta con la página quieta, para la mesa por momentos (`momentos/antes-del-toque.ts`): si le falta un paso
+ * que le toca a la persona, la tecla dice Dejá tu cuenta lista antes del toque. Sin la mesa, nadie lo escucha.
+ */
+export const AVISO_CUENTA_LEIDA = "tinkazo:cuenta-leida";
+function avisarLoLeido(cuenta: string, falta: boolean): void {
+  if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent(AVISO_CUENTA_LEIDA, { detail: { cuenta, falta } }));
+}
+
 /** Lo leído ya no vale: se borra, una lectura en vuelo no se guarda y la próxima se puede pedir enseguida. */
 function olvidarLoLeido(): void {
+  if (leidaConCalma !== null) avisarLoLeido(leidaConCalma.cuenta, false);
   leidaConCalma = null;
   generacion++;
   otraLecturaDesde = 0;
@@ -400,6 +410,7 @@ export function adelantarLoDelSello(): void {
           if (leSirveAlToque(e)) {
             leidaConCalma = { cuenta, estado: e, desde: Date.now() };
             lecturasSinServir = 0;
+            avisarLoLeido(cuenta, !estaLista(e));
           } else {
             // Lo de antes ya no dice lo de ahora: el toque lee como siempre.
             if (leidaConCalma?.cuenta === cuenta) leidaConCalma = null;

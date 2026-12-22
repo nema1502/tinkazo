@@ -38,7 +38,7 @@ function montar(extra: Partial<OpcionesDeLaVitrina> = {}, inicial: Game = "race"
   const elegir = vi.fn((g: Game) => {
     elegido = g;
   });
-  const v = pieza.montarVitrina(caja, { juegos: JUEGOS, elegido: () => elegido, elegir, ...extra });
+  const v = pieza.montarVitrina(caja, { juegos: JUEGOS, elegido: () => elegido, elegir, soloImagen: true, ...extra });
   const de = <E extends HTMLElement = HTMLElement>(sel: string): E => caja.querySelector<E>(sel) as E;
   return {
     caja,
@@ -202,13 +202,83 @@ describe("la vitrina de juegos", () => {
     expect(actual().dataset.dir).toBe("sig");
   });
 
-  it("los puntitos no suman paradas de Tab: con Tab se llega a la vitrina y a sus dos flechas", () => {
-    const { caja } = montar();
-    const puntos = [...caja.querySelectorAll<HTMLButtonElement>(".vit-punto")];
-    expect(puntos).toHaveLength(JUEGOS.length);
-    for (const b of puntos) expect(b.tabIndex, b.dataset.juego).toBe(-1);
-    const conTab = [caja, ...caja.querySelectorAll<HTMLElement>("button, [tabindex]")].filter((el) => el.tabIndex >= 0);
-    expect(conTab).toEqual([caja, caja.querySelector(".vit-ant"), caja.querySelector(".vit-sig")]);
+  it("las miniaturas son una sola parada de Tab, en la del juego elegido", () => {
+    const { caja, de } = montar();
+    const punto = (g: string): Element | null => caja.querySelector(`.vit-punto[data-juego="${g}"]`);
+    const conTab = (): Element[] => [caja, ...caja.querySelectorAll<HTMLElement>("button, [tabindex]")].filter((el) => el.tabIndex >= 0);
+    expect(conTab()).toEqual([caja, de(".vit-ant"), de(".vit-sig"), punto("race")]);
+    de(".vit-sig").click();
+    expect(conTab()).toEqual([caja, de(".vit-ant"), de(".vit-sig"), punto("sapo")]);
+  });
+
+  it("con las flechas del teclado en las miniaturas se llega a cada juego, al motivo del apagado y a Sorprendeme", () => {
+    const { caja, ahora, elegir, anuncio } = montar({ entra: (g) => g !== "sapo", motivo: (g) => (g === "sapo" ? "Hasta 14" : null) });
+    const foco = (): HTMLElement => document.activeElement as HTMLElement;
+    const aviso = caja.querySelector(".vit-aviso") as HTMLElement;
+    (caja.querySelector('.vit-punto[data-juego="race"]') as HTMLElement).focus();
+    // El apagado no se saltea: se llega, dice por qué y no se elige.
+    tecla(foco(), "ArrowRight");
+    expect(foco().dataset.juego).toBe("sapo");
+    expect(foco().tabIndex).toBe(0);
+    expect(foco().getAttribute("aria-label")).toBe("Sapo, 2 de 7. Hasta 14");
+    expect(aviso.textContent).toBe("Sapo. Hasta 14");
+    expect(aviso.classList.contains("se-ve")).toBe(true);
+    expect(elegir).not.toHaveBeenCalled();
+    // Moverse a uno que entra es elegirlo. El lector ya lee la miniatura con el foco: no se anuncia dos veces.
+    tecla(foco(), "ArrowRight");
+    expect(foco().dataset.juego).toBe("trompo");
+    expect(ahora()).toBe("trompo");
+    expect(elegir).toHaveBeenCalledTimes(1);
+    expect(anuncio()).toBe("");
+    expect(aviso.classList.contains("se-ve")).toBe(false);
+    // Hacia atrás desde la primera está la última, Sorprendeme, que se toca con Enter como cualquier botón.
+    for (let i = 0; i < 3; i++) tecla(foco(), "ArrowLeft");
+    expect(foco().classList.contains("vit-sorpresa")).toBe(true);
+    expect(ahora()).toBe("race");
+    expect(caja.querySelectorAll('.vit-puntos [tabindex="0"]')).toHaveLength(1);
+    foco().click();
+    expect(ahora()).not.toBe("race");
+    expect(foco().classList.contains("vit-sorpresa")).toBe(true);
+  });
+
+  it("el foco de las miniaturas le gana a la tinta de la ficha: amarillo y adentro del botón, que no lo corta el borde", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const regla = bloques(css).find((r) => r.cabeza.includes("#sec-participants .vitrina :is(.vit-punto, .vit-sorpresa):focus-visible"));
+    const valores = new Map(declaraciones(regla?.cuerpo ?? ""));
+    expect(valores.get("outline")).toBe("3px solid var(--yellow)");
+    expect(valores.get("outline-offset")).toBe("-3px");
+  });
+
+  it("con la vitrina quieta, las flechas del teclado en las miniaturas no mueven ni eligen nada", () => {
+    let quieta = false;
+    const { caja, elegir } = montar({ bloqueada: () => quieta });
+    const race = caja.querySelector('.vit-punto[data-juego="race"]') as HTMLElement;
+    race.focus();
+    quieta = true;
+    tecla(race, "ArrowRight");
+    expect(document.activeElement).toBe(race);
+    expect(elegir).not.toHaveBeenCalled();
+  });
+
+  it("si con esta lista entra un solo juego, las flechas y Sorprendeme lo dicen en vez de no hacer nada", () => {
+    let quieta = false;
+    const { caja, de, elegir } = montar({ entra: (g) => g === "race", bloqueada: () => quieta });
+    const aviso = de(".vit-aviso");
+    for (const sel of [".vit-sorpresa", ".vit-sig", ".vit-ant"]) {
+      aviso.textContent = "";
+      de(sel).click();
+      expect(aviso.textContent, sel).toBe("Con esta lista solo entra este juego.");
+      expect(aviso.classList.contains("se-ve"), sel).toBe(true);
+    }
+    aviso.textContent = "";
+    tecla(caja, "ArrowRight");
+    expect(aviso.textContent).toBe("Con esta lista solo entra este juego.");
+    // Desde el toque de Sellar no aparece nada nuevo.
+    quieta = true;
+    aviso.textContent = "";
+    de(".vit-sorpresa").click();
+    expect(aviso.textContent).toBe("");
+    expect(elegir).not.toHaveBeenCalled();
   });
 
   it("las flechas del teclado pasan de juego con la vitrina enfocada", () => {
@@ -573,6 +643,7 @@ describe("la vitrina de juegos", () => {
         ".vitrina.vit-quieta .vit-chispas i",
         ".vitrina.vit-pausa .vit-marco img",
         ".vitrina.vit-pausa .vit-chispas i",
+        ".vitrina.vit-viva .vit-marco img",
         "body[data-show] .vitrina .vit-marco img",
         "body[data-show] .vitrina .vit-chispas i",
       ].sort(),
@@ -617,10 +688,24 @@ describe("la vitrina de juegos", () => {
     document.body.innerHTML = "";
   });
 
-  it("con movimiento reducido los puntitos solo cambian de luz, sin crecer ni achicarse con una transición", () => {
+  it("con movimiento reducido, la sombra, la frase y el nombre tampoco se corren de a poco", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const hoja = bloques(css);
+    const media = hoja.find((b) => b.cabeza === "@media (prefers-reduced-motion: reduce)")?.cuerpo ?? "";
+    const selectores = (r: { cabeza: string }): string[] => r.cabeza.split(/,(?![^(]*\))/).map((s) => s.trim());
+    // Cada regla que pone una transición tiene su mismo selector sin transición: con la misma fuerza, gana la que viene después.
+    const conTransicion = hoja
+      .filter((r) => !r.cabeza.startsWith("@") && declaraciones(r.cuerpo).some(([p]) => p === "transition"))
+      .flatMap(selectores);
+    const sin = new Set(bloques(media).filter((r) => declaraciones(r.cuerpo).some(([p, v]) => p === "transition" && v === "none")).flatMap(selectores));
+    expect(conTransicion.length).toBeGreaterThan(5);
+    expect(conTransicion.filter((s) => !sin.has(s))).toEqual([]);
+  });
+
+  it("con movimiento reducido, el 3D y lo que dice la vitrina aparecen sin transición", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const reducido = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reducido).toMatch(/\.vitrina \.vit-punto::after \{ transition: opacity 160ms ease-out; \}/);
+    expect(reducido).toMatch(/\.vitrina \.vit-vivo, \.vitrina \.vit-aviso \{ transition: none; \}/);
   });
 
   it("con movimiento reducido no hay cartas que vuelan: un fundido corto, sin chispas ni seguimiento del dedo", () => {
@@ -801,6 +886,78 @@ describe("la vitrina de juegos", () => {
     expect(caja.getAttribute("aria-hidden")).toBe("true");
     for (const a of ["role", "aria-label", "aria-describedby", "tabindex", "data-i-aria", "data-juego"]) expect(caja.hasAttribute(a), a).toBe(false);
     expect(caja.classList.contains("vitrina")).toBe(false);
+  });
+
+  it("las miniaturas llevan la imagen chica de su juego, con la estrella en los recomendados, y Sorprendeme va al final", () => {
+    const { caja } = montar({ recomendado: (g) => g === "race" || g === "sapo", entra: (g) => g !== "sapo" });
+    const puntos = [...caja.querySelectorAll<HTMLButtonElement>(".vit-punto")];
+    expect(puntos.map((b) => b.dataset.juego)).toEqual(JUEGOS);
+    for (const b of puntos) {
+      expect([...b.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual([`/juegos/portada/${b.dataset.juego}-360.webp`, `/juegos/portada/${b.dataset.juego}-360-light.webp`]);
+      for (const i of b.querySelectorAll("img")) expect(i.alt).toBe("");
+    }
+    // Uno que no entra nunca lleva la estrella, aunque se lo recomiende.
+    expect(puntos.filter((b) => b.classList.contains("recomendado")).map((b) => b.dataset.juego)).toEqual(["race"]);
+    // Y la estrella también se oye: lo dicen el nombre de la miniatura y su ayuda.
+    expect(puntos[0]?.getAttribute("aria-label")).toBe("Carrera de llamas, 1 de 7. Recomendado para esta lista");
+    expect(puntos[0]?.title).toBe("Carrera de llamas. Recomendado para esta lista");
+    for (const b of puntos.slice(1)) expect(`${b.getAttribute("aria-label")} ${b.title}`, b.dataset.juego).not.toContain("Recomendado");
+    const ultimo = caja.querySelector(".vit-puntos")?.lastElementChild;
+    expect(ultimo?.classList.contains("vit-sorpresa")).toBe(true);
+    expect(ultimo?.getAttribute("aria-label")).toBe("Sorprendeme");
+  });
+
+  it("el juego apagado dice por qué en su ayuda, y al tocarlo se lee en la carta sin elegirlo", () => {
+    const { caja, elegir, ahora } = montar({ entra: (g) => g !== "trompo", motivo: (g) => (g === "trompo" ? "Hasta 14" : null) });
+    const trompo = caja.querySelector<HTMLButtonElement>('.vit-punto[data-juego="trompo"]') as HTMLButtonElement;
+    expect(trompo.title).toBe("Trompo. Hasta 14");
+    expect(trompo.getAttribute("aria-label")).toBe("Trompo, 3 de 7. Hasta 14");
+    const aviso = caja.querySelector(".vit-aviso") as HTMLElement;
+    expect(aviso.classList.contains("se-ve")).toBe(false);
+    trompo.click();
+    expect(elegir).not.toHaveBeenCalled();
+    expect(ahora()).toBe("race");
+    expect(aviso.textContent).toBe("Trompo. Hasta 14");
+    expect(aviso.classList.contains("se-ve")).toBe(true);
+    expect(aviso.getAttribute("role")).toBe("status");
+    // Al pasar a otro juego ya no hace falta.
+    (caja.querySelector(".vit-sig") as HTMLButtonElement).click();
+    expect(aviso.classList.contains("se-ve")).toBe(false);
+  });
+
+  it("lo que dice la vitrina se va solo", () => {
+    vi.useFakeTimers();
+    const { v, caja } = montar();
+    v.decir("Con esta lista ya no va Trompo. Queda Piñata.");
+    const aviso = caja.querySelector(".vit-aviso") as HTMLElement;
+    expect(aviso.classList.contains("se-ve")).toBe(true);
+    vi.advanceTimersByTime(pieza.AVISO_MS + 1);
+    expect(aviso.classList.contains("se-ve")).toBe(false);
+  });
+
+  it("Sorprendeme elige uno de los que entran, distinto del que está, sin azar, y no hace nada con la vitrina quieta", () => {
+    const random = vi.spyOn(Math, "random");
+    let quieta = false;
+    const { caja, ahora, elegir } = montar({ entra: (g) => g !== "sapo" && g !== "wheel", bloqueada: () => quieta });
+    const sorpresa = caja.querySelector(".vit-sorpresa") as HTMLButtonElement;
+    const hora = vi.spyOn(performance, "now");
+    const vistos = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      hora.mockReturnValue(1000 + i * 7.3);
+      const antes = ahora();
+      sorpresa.click();
+      expect(ahora()).not.toBe(antes);
+      vistos.add(ahora());
+    }
+    hora.mockRestore();
+    expect([...vistos].sort()).toEqual(["guajojo", "pinata", "race", "toborochi", "trompo"]);
+    quieta = true;
+    elegir.mockClear();
+    sorpresa.click();
+    expect(elegir).not.toHaveBeenCalled();
+    expect(sorpresa.getAttribute("aria-disabled")).toBe("true");
+    expect(random).not.toHaveBeenCalled();
+    random.mockRestore();
   });
 
   it("no usa azar: las chispas salen de su número y son las mismas en cada carta", () => {

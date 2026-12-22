@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { armar, PIEZAS, type Eleccion, type Gesto, type Grilla } from "./figuras";
-import { LLEVA } from "./motor";
+import { armar, PIEZAS, type Eleccion, type Grilla } from "./figuras";
+import { GORRO, LLEVA, type Expresion } from "./motor";
 import { trazos } from "./piezas";
 import { TONOS, TONOS_GANA, type Tonos } from "./tonos";
 
 /** La primera pieza de cada grupo, de frente y mirando hacia el mismo lado. */
 const una = <T>(lista: readonly T[]): T => lista[0] as T;
 const BASE: Eleccion = {
-  cabeza: una(PIEZAS.cabezas), pelo: una(PIEZAS.pelos), tonoPelo: "claro", cara: una(PIEZAS.caras), cuerpo: una(PIEZAS.cuerpos), tonoCuerpo: "claro", detalle: "nada", pose: "quieta", lado: "izquierda",
+  cabeza: una(PIEZAS.cabezas), pelo: una(PIEZAS.pelos), suelto: "nada", tonoPelo: "claro", cara: una(PIEZAS.caras), cuerpo: una(PIEZAS.cuerpos), tonoCuerpo: "claro", detalle: "nada", pose: "quieta", lado: "izquierda",
 };
 /** El ancho de la grande, en celdas. */
 const W = 48;
@@ -43,27 +43,8 @@ function huecosDeFondo(g: Grilla): string[] {
   return encerradas;
 }
 
-/** Las celdas que pinta un gesto y que sin él estaban vacías, de un lado de la figura y arriba de los hombros. */
-function nuevas(con: Grilla, sin: Grilla, lado: (x: number) => boolean): number {
-  let n = 0;
-  con.slice(0, 38).forEach((fila, y) => fila.forEach((v, x) => {
-    if (v && !sin[y]?.[x] && lado(x)) n++;
-  }));
-  return n;
-}
-
 describe("quien gana", () => {
-  it("levanta la mano de un lado y lleva la llamita en el hombro del otro, con cualquier pose", () => {
-    const mal: string[] = [];
-    for (const pose of PIEZAS.poses) for (const cuerpo of PIEZAS.cuerpos) for (const pelo of PIEZAS.pelos) for (const lado of PIEZAS.lados) {
-      const e: Eleccion = { ...BASE, pose, cuerpo, pelo, lado }, quieto = armar(e, "grande"), gana = armar(e, "grande", "gana");
-      const izquierda = nuevas(gana, quieto, (x) => x < 12), derecha = nuevas(gana, quieto, (x) => x >= W - 12);
-      if (izquierda < 20 || derecha < 20) mal.push(`${pose} ${cuerpo} ${pelo} ${lado}: ${izquierda} y ${derecha}`);
-    }
-    expect(mal).toEqual([]);
-  });
-
-  it("se pinta con los tres tonos de siempre, en amarillo, y el detalle se lee igual de bien", () => {
+  it("se pinta con los tonos de siempre, en amarillo, y el detalle se lee igual de bien", () => {
     /** El contraste entre dos colores, como lo mide la guía de accesibilidad. */
     const luz = (hex: string): number => {
       const [r, g, b] = [1, 3, 5].map((i) => {
@@ -73,16 +54,20 @@ describe("quien gana", () => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const contraste = (a: string, b: string): number => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05);
-    const mide = (t: Tonos): number[] => [contraste(t.principal, t.detalle), contraste(t.medio, t.detalle), contraste(t.principal, t.medio)];
+    const mide = (t: Tonos): number[] => [contraste(t.principal, t.detalle), contraste(t.medio, t.detalle), contraste(t.principal, t.medio), contraste(t.sombra, t.detalle)];
     for (const tema of ["oscuro", "claro"] as const) {
       const gana = TONOS_GANA[tema], siempre = TONOS[tema];
       // El contorno y el detalle son los mismos: solo cambian los dos tonos de la figura.
       expect([gana.detalle, gana.borde]).toEqual([siempre.detalle, siempre.borde]);
       expect(gana.principal).not.toBe(siempre.principal);
-      const [principal, medio, entreTonos] = mide(gana) as [number, number, number];
+      const [principal, medio, entreTonos, sombra] = mide(gana) as [number, number, number, number];
       expect(principal, tema).toBeGreaterThanOrEqual(7);
       expect(medio, tema).toBeGreaterThanOrEqual(4.5);
       expect(entreTonos, tema).toBeGreaterThanOrEqual(1.3);
+      expect(sombra, tema).toBeGreaterThanOrEqual(7);
+      // El resplandor es solo de quien ganó.
+      expect(gana.brillo).toHaveLength(2);
+      expect(siempre.brillo).toBeUndefined();
     }
   });
 });
@@ -126,14 +111,15 @@ describe("la ropa", () => {
 });
 
 describe("el fondo", () => {
-  // Un caso por gesto: cada uno recorre todas las mezclas y ninguno tarda mucho, aunque la máquina vaya lenta.
-  const GESTOS: readonly (Gesto | undefined)[] = [undefined, "saluda", "gana"];
-  it.each(GESTOS)("nunca se ve adentro de una figura grande, con ninguna pose ni cosa encima (gesto: %s)", (gesto) => {
+  // Un caso por gesto y por cabeza: cada uno recorre todas las mezclas y ninguno tarda mucho, aunque la máquina vaya lenta.
+  const GESTOS: readonly (Expresion | undefined)[] = [undefined, "saluda"];
+  const CASOS = GESTOS.flatMap((gesto) => PIEZAS.cabezas.map((cabeza) => [gesto, cabeza] as const));
+  it.each(CASOS)("nunca se ve adentro de una figura grande, con ninguna pose ni cosa encima (gesto: %s, cabeza: %s)", (gesto, cabeza) => {
     const mal: string[] = [];
-    for (const cabeza of PIEZAS.cabezas) for (const pelo of PIEZAS.pelos) for (const cuerpo of PIEZAS.cuerpos) for (const pose of PIEZAS.poses) {
-      for (const detalle of LLEVA[cuerpo] ?? ["nada"]) {
-        const h = huecosDeFondo(armar({ ...BASE, cabeza, pelo, cuerpo, pose, detalle }, "grande", gesto));
-        if (h.length > 0) mal.push(`${gesto ?? "quieto"} ${cabeza} ${pelo} ${cuerpo} ${pose} ${detalle}: ${h.slice(0, 3).join(" ")}`);
+    for (const pelo of PIEZAS.pelos) for (const cuerpo of PIEZAS.cuerpos) for (const pose of PIEZAS.poses) {
+      for (const detalle of LLEVA[cuerpo] ?? ["nada"]) for (const suelto of GORRO.test(pelo) || /flequillo|vincha/.test(pelo) ? (["nada", "suelto", "largo"] as const) : (["nada"] as const)) {
+        const h = huecosDeFondo(armar({ ...BASE, cabeza, pelo, suelto, cuerpo, pose, detalle }, "grande", gesto));
+        if (h.length > 0) mal.push(`${gesto ?? "quieto"} ${cabeza} ${pelo} ${suelto} ${cuerpo} ${pose} ${detalle}: ${h.slice(0, 3).join(" ")}`);
       }
     }
     expect(mal.slice(0, 10)).toEqual([]);

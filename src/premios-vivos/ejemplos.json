@@ -1,0 +1,381 @@
+{
+  "polera": [
+    "Polera de Stellar",
+    "2 poleras talla M",
+    "Remera del evento",
+    "Playera oficial",
+    "Camiseta edición limitada",
+    "Franela con el logo",
+    "Polo bordado",
+    "Stellar t-shirt",
+    "1 polera + 2 stickers",
+    "Remeras talle M",
+    "Playera del hackathon",
+    "Camiseta de la selección",
+    "Conference t-shirts (3)"
+  ],
+  "stickers": [
+    "Pack de stickers",
+    "Calcomanías surtidas",
+    "Pegatinas para la laptop",
+    "Sticker pack"
+  ],
+  "taza": [
+    "Taza mágica",
+    "Tazón cerámico",
+    "Jarro enlozado",
+    "Mug de la comunidad",
+    "Coffee mug"
+  ],
+  "termo": [
+    "Termo Stanley",
+    "Botella térmica 500 ml",
+    "Tomatodo",
+    "Vaso térmico",
+    "Termo para mate",
+    "Water bottle",
+    "Vaso reutilizable",
+    "Insulated tumbler"
+  ],
+  "gorra": [
+    "Gorra negra",
+    "Jockey bordado",
+    "Cachucha",
+    "Baseball cap",
+    "Combo merch: gorra y taza"
+  ],
+  "buzo": [
+    "Buzo con capucha",
+    "Hoodie talla L",
+    "Polerón",
+    "Sudadera",
+    "Chompa de alpaca",
+    "Chamarra impermeable",
+    "Hoodie (size L)",
+    "Chaqueta con logo"
+  ],
+  "bolsa": [
+    "Bolsa de tela",
+    "Tote bag",
+    "Canvas bag",
+    "Tote bag full of swag",
+    "Free swag bag"
+  ],
+  "libreta": [
+    "Libreta + lapicera",
+    "Cuaderno de notas",
+    "Agenda 2027",
+    "Notebook and pen"
+  ],
+  "lapicera": [
+    "Lapicera metálica",
+    "Bolígrafo",
+    "Esferos",
+    "Pen set",
+    "Estuche de lápices"
+  ],
+  "medias": [
+    "Par de medias",
+    "Calcetines divertidos",
+    "Pair of socks"
+  ],
+  "llavero": [
+    "Llavero de llama",
+    "Pin metálico",
+    "Enamel pin",
+    "Keychain"
+  ],
+  "mochila": [
+    "Mochila para laptop",
+    "Laptop backpack"
+  ],
+  "lentes": [
+    "Lentes de sol",
+    "Gafas de sol",
+    "Sunglasses"
+  ],
+  "paraguas": [
+    "Paraguas",
+    "Umbrella"
+  ],
+  "usdc": [
+    "20 USDC",
+    "50 usdc en tu billetera",
+    "100 dólares digitales",
+    "25 USDC"
+  ],
+  "vale": [
+    "Vale de 100 Bs",
+    "Vale de consumo",
+    "Gift card Amazon $25",
+    "Tarjeta de regalo",
+    "Cupón de Spotify",
+    "Bono para el supermercado",
+    "$50 Amazon gift card",
+    "Store voucher",
+    "Bono de Bs 150 en Hipermaxi",
+    "$25 Starbucks card",
+    "AWS credits"
+  ],
+  "descuento": [
+    "50% de descuento",
+    "Descuento del 20% en tu próxima compra",
+    "Cupón de descuento",
+    "2x1 en tu compra",
+    "20% off your next order"
+  ],
+  "efectivo": [
+    "Bs. 200 en efectivo",
+    "100 bolivianos",
+    "$500 pesos",
+    "$100 cash",
+    "Bs 50",
+    "Premio de 300 bolivianos"
+  ],
+  "auris": [
+    "Audífonos inalámbricos",
+    "Audífonos JBL",
+    "Auriculares bluetooth",
+    "AirPods Pro",
+    "Cascos inalámbricos",
+    "Wireless earbuds",
+    "Noise cancelling headphones",
+    "Audis bluetooth",
+    "Audifonos gamer"
+  ],
+  "celular": [
+    "Celular Samsung A15",
+    "iPhone 15",
+    "Teléfono Xiaomi"
+  ],
+  "parlante": [
+    "Parlante bluetooth",
+    "Bocina JBL",
+    "Alexa Echo Dot",
+    "Bluetooth speaker"
+  ],
+  "cargador": [
+    "Power bank 10000 mAh",
+    "Cargador portátil",
+    "Batería externa",
+    "Phone charger",
+    "Portable battery"
+  ],
+  "reloj": [
+    "Smartwatch",
+    "Reloj inteligente",
+    "Smart band",
+    "Fitness tracker",
+    "Apple Watch",
+    "Reloj de pared"
+  ],
+  "laptop": [
+    "Laptop Lenovo",
+    "Computadora portátil",
+    "Tablet Samsung",
+    "iPad"
+  ],
+  "tele": [
+    "Smart TV 43 pulgadas",
+    "Televisor de 32\"",
+    "Monitor gamer",
+    "Gaming monitor"
+  ],
+  "consola": [
+    "PlayStation 5",
+    "Nintendo Switch",
+    "Control de Xbox",
+    "Xbox controller"
+  ],
+  "camara": [
+    "Cámara instantánea",
+    "Cámara web",
+    "Instant camera"
+  ],
+  "entrada": [
+    "Entrada doble al concierto",
+    "2 entradas para el partido",
+    "Boletas para el concierto",
+    "Two concert tickets",
+    "Par de entradas a The Strongest vs Bolívar",
+    "Front row seats"
+  ],
+  "cine": [
+    "Entradas para el cine",
+    "Combo de pipocas",
+    "Suscripción a Netflix",
+    "Movie tickets for two"
+  ],
+  "pizza": [
+    "Cena para dos",
+    "Almuerzo para 2 personas",
+    "Pizza familiar",
+    "Hamburguesa doble",
+    "Parrillada para 4",
+    "Dinner for two",
+    "Lunch with the team",
+    "Desayuno sorpresa",
+    "Pollo a la canasta",
+    "Cena romántica en el centro",
+    "Free lunch"
+  ],
+  "viaje": [
+    "Viaje a Uyuni",
+    "Pasaje La Paz - Santa Cruz",
+    "Noche de hotel",
+    "Fin de semana en Samaipata",
+    "Weekend getaway",
+    "Flight to Lima",
+    "Fin de semana en cabaña",
+    "Pasajes en bus a Sucre",
+    "Hot air balloon ride"
+  ],
+  "curso": [
+    "Beca del 100% para el bootcamp",
+    "Curso de inglés",
+    "Taller de fotografía",
+    "Online course",
+    "Full scholarship",
+    "Suscripción anual a Platzi",
+    "Clases de guitarra",
+    "Inscripción gratis al próximo taller"
+  ],
+  "mentoria": [
+    "Mentoría 1 a 1",
+    "Asesoría contable gratis",
+    "1:1 mentoring session",
+    "Consulta nutricional gratis",
+    "1 hora de asesoría legal"
+  ],
+  "credencial": [
+    "Pase VIP",
+    "Entrada VIP al after",
+    "Pase al evento 2027",
+    "VIP pass"
+  ],
+  "foto": [
+    "Foto con el artista",
+    "Meet and greet",
+    "Photo with the speaker",
+    "Sesión de fotos familiar",
+    "Meet & greet con la banda"
+  ],
+  "gimnasio": [
+    "Un mes de gimnasio",
+    "Membresía del gym",
+    "One month gym membership"
+  ],
+  "peluche": [
+    "Peluche gigante",
+    "Osito de peluche",
+    "Juguete sorpresa",
+    "Teddy bear",
+    "Peluches de capibara",
+    "Carrito a control remoto",
+    "Lego set"
+  ],
+  "torta": [
+    "Torta de chocolate",
+    "Queque casero",
+    "Birthday cake",
+    "Torta de cumpleaños",
+    "Panetón"
+  ],
+  "canasta": [
+    "Canasta familiar",
+    "Canastón navideño",
+    "Víveres",
+    "Gift basket",
+    "Canasta navideña"
+  ],
+  "chocolate": [
+    "Caja de chocolates",
+    "Bolsa de dulces",
+    "Box of chocolates"
+  ],
+  "bici": [
+    "Bicicleta aro 26",
+    "Bici",
+    "Mountain bike",
+    "Kids bike"
+  ],
+  "pelota": [
+    "Pelota de fútbol",
+    "Balón Adidas",
+    "Soccer ball",
+    "Balon N 5"
+  ],
+  "zapas": [
+    "Zapatillas Nike",
+    "Tenis deportivos",
+    "Running shoes"
+  ],
+  "libro": [
+    "Libro firmado",
+    "Signed book",
+    "Cuentos infantiles",
+    "Novela autografiada"
+  ],
+  "planta": [
+    "Planta de interior",
+    "Suculenta",
+    "Ramo de flores",
+    "Arreglo floral"
+  ],
+  "perfume": [
+    "Perfume de mujer"
+  ],
+  "licuadora": [
+    "Licuadora Oster"
+  ],
+  "ollas": [
+    "Juego de ollas",
+    "Olla arrocera",
+    "Sartén antiadherente",
+    "Set of pans"
+  ],
+  "manta": [
+    "Manta de aguayo",
+    "Frazada",
+    "Edredón matrimonial",
+    "Weighted blanket"
+  ],
+  "cafe": [
+    "Café de Caranavi",
+    "Bolsa de café",
+    "Kilo de café molido",
+    "Coffee for a month"
+  ],
+  "colores": [
+    "Caja de colores",
+    "Kit de útiles escolares",
+    "Crayones y cuaderno"
+  ],
+  "sorpresa": [
+    "Premio sorpresa",
+    "Air fryer",
+    "Garrafa de gas",
+    "Botella de vino",
+    "Juego de mesa",
+    "Kit de bienvenida",
+    "Un año de Notion gratis",
+    "Licencia de JetBrains",
+    "Teclado mecánico",
+    "Mouse inalámbrico",
+    "Disco duro externo",
+    "USB 64GB",
+    "Raspberry Pi",
+    "Kindle",
+    "Tarde de spa",
+    "Masaje relajante",
+    "Corte de cabello",
+    "Set de cuchillos",
+    "Plancha a vapor",
+    "Raspberry Pi 5",
+    "Mechanical keyboard",
+    "Spa day",
+    "Scented candle",
+    "Board game",
+    "Signed poster"
+  ]
+}

@@ -31,7 +31,8 @@ import type { Baliza, Idioma } from "./tipos";
  * - **voz**: cómo suena una nota en esta página;
  * - **emblemas**: la hoja de dibujos y cómo pasar uno a textura.
  */
-export { CHIP_SCALE, CREAM, INK, YELLOW } from "../stage";
+export { CHIP_SCALE, CREAM, INK, YELLOW, cajaDelContador, letraDelContador, placaDelShow, textoDelContador } from "../stage";
+export { conMundo, resalte } from "../../cara";
 export type Estadio = PixiStage;
 export type Musica = MusicStyle;
 /** Dónde está quien gana en la pantalla, con el arco que le da su sabor. */

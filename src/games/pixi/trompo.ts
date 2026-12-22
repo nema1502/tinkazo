@@ -11,7 +11,7 @@ import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { FORMA_TROMPO, respuestasTrompo, type PlanDelTrompo } from "./trompo-nino";
-import { medidasContador, CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, type PixiStage } from "./stage";
+import { cajaDelContador, letraDelContador, medidasContador, textoDelContador, CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, type PixiStage } from "./stage";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -1119,7 +1119,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     S.hud.addChild(linesG, flashG);
     // El contador.
     counterBox = new Graphics();
-    counter = S.text("", { fontFamily: MONO, fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
+    counter = S.text("", { fontFamily: letraDelContador(), fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
     counter.anchor.set(0.5);
     counterMarcas = new Graphics();
     counterRoot = new Container();
@@ -1639,10 +1639,10 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
 
     // El contador.
     const inRing = phase === "throw" ? Math.min(landed, n) : live.length;
-    counter.text = `${t("marcadorQuedan")}  ${inRing} ${t("marcadorDe")} ${n}`;
+    counter.text = textoDelContador(`${t("marcadorQuedan")}  ${inRing} ${t("marcadorDe")} ${n}`);
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
-    counterBox.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
+    cajaDelContador(counterBox, bw, bh, k, S.dark ? 0x221a33 : 0xffffff);
     pintarMarcas(counterMarcas, { total: n, quedan: inRing, k, w: S.sw() });
     duelText.text = phase === "duel" ? `${t("cTroDuelLbl")} ${Math.min(clashHits, clashes.length)}/${clashes.length}` : "";
     if (phase === "crown") crownUI.at(tAll - T_CROWN);

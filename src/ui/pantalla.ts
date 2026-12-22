@@ -437,7 +437,7 @@ let alComprobante: (e: Event) => void = () => undefined;
  * Lo único que sigue como alerta es que lo guardado no coincida con lo que se ve, y el QR se va: ese resultado no se
  * comparte hasta revisarlo. Sin sorteo grabado (sin sello, la demo) no se ve nada.
  */
-function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
+export function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
   const grab = document.getElementById("grab-estado");
   const linea = back.querySelector<HTMLElement>(".pantalla-grab");
   const enDuda = (): boolean => grab?.dataset.grabacion === "no-coincide";

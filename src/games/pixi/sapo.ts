@@ -4,7 +4,7 @@ import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
-import { CONTADOR, medidasContador, CREAM, INK, MONO, YELLOW, mountPixi, type FocoAt, type PixiStage } from "./stage";
+import { CONTADOR, cajaDelContador, letraDelContador, medidasContador, textoDelContador, CREAM, INK, MONO, YELLOW, mountPixi, type FocoAt, type PixiStage } from "./stage";
 import { tiemposFoco } from "./foco";
 import { colorDeNombre } from "./foco-vista";
 import { cabe, encuadrar, unir, type Caja, type Zona } from "./encuadre";
@@ -339,7 +339,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   S.hud.addChild(chipLayer, strikeG);
   // El contador de la casa, como el de la piñata: arriba a la izquierda.
   const counterBox = new Graphics();
-  const counter = S.text("", { fontFamily: MONO, fontSize: CONTADOR.fuente, fontWeight: "700", fill: CREAM });
+  const counter = S.text("", { fontFamily: letraDelContador(), fontSize: CONTADOR.fuente, fontWeight: "700", fill: CREAM });
   counter.anchor.set(0.5);
   const counterG = new Container();
   const marcasG = new Graphics();
@@ -1539,12 +1539,12 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     // debajo, una marca por persona: un chico cuenta las encendidas sin leer. Con varios premios el texto es el de la cuenta de premios.
     const resueltos = tosses.reduce((a, o) => a + (o.th.kind === "hit" && !o.final && tAll >= o.land + SINK ? 1 : 0), 0);
     const siguen = !started && tAll < T_FLY && all > holes ? quedan : Math.max(1, holes - resueltos);
-    counter.text = started && total > 1
+    counter.text = textoDelContador(started && total > 1
       ? T[getLang()].cSapTally(premioDe(turn), total).toUpperCase()
-      : `${t("marcadorQuedan")}  ${siguen} ${t("marcadorDe")} ${all}`;
+      : `${t("marcadorQuedan")}  ${siguen} ${t("marcadorDe")} ${all}`);
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
-    counterBox.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(0x221a33).stroke({ width: 3 * k, color: INK });
+    cajaDelContador(counterBox, bw, bh, k);
     pintarMarcas(marcasG, { total: all, quedan: siguen, k, w: g.w });
     counterG.position.set(22 * k, S.top() + 10 * k);
     counterG.visible = !crowned && !finalCloseUp();
