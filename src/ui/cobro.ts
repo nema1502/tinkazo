@@ -46,6 +46,9 @@ const ES = {
   "no-llega": "Desde este navegador tu cuenta no llega sola. Mandale a quien organiza la dirección de esta cuenta: {cuenta}",
   "sin-nombre": "No pudimos ver de quién es este premio y no guardamos tu cuenta. Volvé a la página del sorteo y tocá de nuevo Recibir mi premio, o mandale a quien organiza la dirección de esta cuenta: {cuenta}",
   red: "No pudimos hablar con el sorteo. Probá de nuevo.",
+  muchas: "Cambiaste de cuenta muchas veces seguidas y esta no quedó guardada. Esperá {minutos} y tocá Probar de nuevo.",
+  minuto: "un minuto",
+  minutos: "{n} minutos",
   ver: "Ver mis dólares digitales",
   mandar: "Mandar mi dirección",
   mensaje: "Mi dirección para recibir el premio en dólares digitales: {cuenta}",
@@ -80,6 +83,9 @@ export const TEXTOS_DEL_COBRO: Record<Lang, Record<Clave, string>> = {
     "no-llega": "From this browser your account doesn't get there by itself. Send the organizer the address of this account: {cuenta}",
     "sin-nombre": "We couldn't see whose prize this is and we didn't save your account. Go back to the draw page and tap Get my prize again, or send the organizer the address of this account: {cuenta}",
     red: "We couldn't reach the draw. Try again.",
+    muchas: "You changed the account many times in a row and this one was not saved. Wait {minutos} and tap Try again.",
+    minuto: "one minute",
+    minutos: "{n} minutes",
     ver: "See my digital dollars",
     mandar: "Send my address",
     mensaje: "My address to get the prize in digital dollars: {cuenta}",
@@ -129,6 +135,13 @@ function laQueYaEsta(p: MiPremio, cuenta: string): string {
       ? []
       : [TEXTOS_DEL_COBRO[getLang()].hayOtraDesde.replace("{hora}", horaTexto(dejada, Intl.DateTimeFormat().resolvedOptions().timeZone, getLang())).replace("{letras}", () => letras)];
   return [tx("hayOtra", corta(cuenta)), ...desde, tx("cambiamos")].join(" ");
+}
+
+/** Cambió la cuenta muchas veces seguidas: cuánto tiene que esperar, en minutos y redondeado para arriba. */
+function hayQueEsperar(segundos: number): string {
+  const n = Math.max(1, Math.ceil(segundos / 60));
+  const textos = TEXTOS_DEL_COBRO[getLang()];
+  return textos.muchas.replace("{minutos}", n === 1 ? textos.minuto : textos.minutos.replace("{n}", String(n)));
 }
 
 /** Las cuatro letras de la cuenta que dejó, si la sala las dijo. */
@@ -281,9 +294,9 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   const pedirle = async (nueva: string | null): Promise<MiPremio | "en-camino" | "no-llega" | null> => {
     for (;;) {
       const r = await conEspera(miPremio(servicioDeSala(), sala, llave, nueva));
-      if (r !== null && r !== "red") return r;
-      // Si la sala no contesta no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
-      const sigue = r === null ? null : await ventana([tx("red")], ["probar", "mandar", "ver"], { mandar });
+      if (r !== null && r !== "red" && !(typeof r === "object" && "esperaS" in r)) return r;
+      // Si la sala no contesta, o pide esperar, no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
+      const sigue = r === null ? null : await ventana([r === "red" ? tx("red") : hayQueEsperar(r.esperaS)], ["probar", "mandar", "ver"], { mandar });
       if (sigue === "probar") continue;
       deNuevo();
       if (sigue === "ver") await verMisDolares();
