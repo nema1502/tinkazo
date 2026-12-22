@@ -108,7 +108,8 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     `<button type="button" class="cl-texto cl-salida" data-salida="pasar-a-prueba"></button></div>` +
     `<button type="button" class="cl-texto cl-salida" data-salida="cerrar-sesion"></button></div>` +
     `<div class="cl-accion"><p class="cl-estado" role="status" aria-live="polite"></p><div class="ll-lugar-google"></div>` +
-    `<button type="button" class="cl-principal"></button><button type="button" class="cl-texto ll-secundario"></button>` +
+    `<button type="button" class="cl-principal"></button><button type="button" class="cl-texto ll-medio"></button>` +
+    `<button type="button" class="cl-texto ll-secundario"></button>` +
     `<button type="button" class="cl-texto cl-volver"></button></div></div></div>`;
   const $ = <T extends HTMLElement>(sel: string): T => raiz.querySelector(sel) as T;
   const cabeza = $<HTMLDivElement>(".ll-cabeza-propia");
@@ -126,9 +127,10 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   estado.style.overflowWrap = "anywhere";
   const lugarGoogle = $<HTMLDivElement>(".ll-lugar-google");
   const principal = $<HTMLButtonElement>(".cl-principal");
+  const medio = $<HTMLButtonElement>(".ll-medio");
   const secundario = $<HTMLButtonElement>(".ll-secundario");
   // Como Volver: al medio, debajo de la principal (sin tocar la hoja de estilos del sitio).
-  secundario.style.alignSelf = "center";
+  for (const b of [medio, secundario]) b.style.alignSelf = "center";
   const volver = $<HTMLButtonElement>(".cl-volver");
   const accionDelPie = $<HTMLDivElement>(".cl-accion");
 
@@ -220,6 +222,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     }
     lugarGoogle.hidden = !v.google;
     pintarBoton(principal, v.principal);
+    pintarBoton(medio, v.medio);
     pintarBoton(secundario, v.secundario);
     estado.textContent = v.estado ?? "";
     // Los sorteos gratis que no se pudieron dar llevan su código junto a la línea de estado.
@@ -228,7 +231,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     volver.textContent = t("clVolver");
     // Una sola salida: si la principal ya es Volver a la lista, o la de texto es Ahora no que solo cierra, el Volver de texto haría lo
     // mismo y no se muestra.
-    volver.hidden = v.principal?.accion === "volver-a-la-lista" || v.secundario?.accion === "cerrar";
+    volver.hidden = v.principal?.accion === "volver-a-la-lista" || v.secundario?.accion === "cerrar" || v.medio?.accion === "cerrar";
     const conPrueba = !!o.salidas.pasarAPrueba && (o.salidas.puedePasarAPrueba?.() ?? true);
     aPrueba.hidden = !conPrueba;
     aPrueba.textContent = t("modeSwitchToTest");
@@ -248,6 +251,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     if (accion) o.alAccion(accion, ev);
   };
   principal.addEventListener("click", tocar(principal));
+  medio.addEventListener("click", tocar(medio));
   secundario.addEventListener("click", tocar(secundario));
   volver.addEventListener("click", (ev) => {
     if (confiar(ev)) o.alVolver();

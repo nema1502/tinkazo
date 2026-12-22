@@ -25,9 +25,9 @@ describe("Tu cuenta", () => {
     const { abrirTuCuenta } = await import("./cuenta");
     abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined, persona: `tk:${"a".repeat(64)}`, red: "mainnet" });
     const linea = document.getElementById("in-dolares");
-    expect(linea?.textContent).toContain("Tus dólares y tus campañas se manejan desde tu cuenta de Google.");
+    expect(linea?.textContent).toContain("Tus dólares los maneja Pollar, otro servicio. Con esa cuenta también abrís tus campañas.");
     const boton = linea?.querySelector("button");
-    expect(boton?.textContent).toBe("Elegir mi cuenta de Google");
+    expect(boton?.textContent).toBe("Abrir mis dólares con Google");
     boton?.click();
     expect(orden).toEqual(["abrir"]);
     expect(document.querySelector(".in-cuenta")).toBeNull();
@@ -39,7 +39,7 @@ describe("Tu cuenta", () => {
     try {
       const { abrirTuCuenta } = await import("./cuenta");
       abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined });
-      expect(document.getElementById("in-dolares")?.textContent).toContain("Your dollars and your campaigns are handled from your Google account.");
+      expect(document.getElementById("in-dolares")?.textContent).toContain("Pollar, another service, handles your dollars. That account also opens your campaigns.");
     } finally {
       setLang("es");
     }
@@ -99,6 +99,42 @@ describe("Tu cuenta deja preparar este aparato, también después de un Ahora no
     localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", dueno: marcaPara(ANA) }]));
     await abrir();
     expect(preparar()).toBeNull();
+  });
+});
+
+describe("Preparar llega a Tu cuenta aunque la lectura llegue después (#737)", () => {
+  const ANA = `tk:${"a".repeat(64)}`;
+  const preparar = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("#in-preparar button");
+  const abrir = async (): Promise<void> => {
+    const { abrirTuCuenta } = await import("./cuenta");
+    abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined, persona: ANA, red: "mainnet" });
+  };
+
+  it("con Tu cuenta ya abierta, el botón aparece cuando se sabe que falta, una sola vez y sin mover el foco", async () => {
+    const tecla = await import("./tecla");
+    tecla.anotarDelMomento({ aparato: "sirve", tipo: "compu", leida: false, de: ANA });
+    await abrir();
+    expect(preparar()).toBeNull();
+    const foco = document.activeElement;
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    tecla.anotarDelMomento({ quedan: 3 });
+    expect(document.querySelectorAll("#in-preparar")).toHaveLength(1);
+    expect(preparar()?.textContent).toBe("Preparar esta compu");
+    expect(document.activeElement).toBe(foco);
+  });
+
+  it("si la lectura dice que este aparato ya tiene su llave, no aparece, y con Tu cuenta cerrada no pasa nada", async () => {
+    const tecla = await import("./tecla");
+    const { marcaPara } = await import("../llave/dueno");
+    tecla.anotarDelMomento({ aparato: "sirve", tipo: "compu", leida: false, de: ANA });
+    await abrir();
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara(ANA) }]));
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    expect(preparar()).toBeNull();
+    localStorage.clear();
+    document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    expect(document.getElementById("in-preparar")).toBeNull();
   });
 });
 

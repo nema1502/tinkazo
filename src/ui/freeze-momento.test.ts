@@ -186,6 +186,10 @@ async function preparar(lecturas: Parameters<typeof import("../ingreso/tecla").a
       hechas.push("proveedor");
       h.proveedor();
     },
+    // La ventana de la otra forma de sellar, que nombra a dónde va antes de ir (#792).
+    "ofrecer-otra-forma": () => {
+      hechas.push(tecla.enElMomento() ? "otra forma, con el sello en curso" : "otra forma");
+    },
     "recibir-del-mes": () => void hechas.push("recibir"),
     "abrir-sumar": () => void hechas.push("sumar"),
     "abrir-navegador": () => void hechas.push("navegador"),
@@ -255,12 +259,13 @@ describe("con el ingreso propio", () => {
     expect(document.getElementById("llave-espera")?.textContent).toBe("No pudimos preparar tu desbloqueo. Revisá tu conexión y tocá Sellar otra vez.");
   });
 
-  it("Sellar de otra forma desde una pantalla de la llave lleva a la cuenta del proveedor, que es lo que eligió", async () => {
+  it("Sellar de otra forma desde una pantalla de la llave abre su ventana, que dice antes a dónde va, y nunca la cuenta del proveedor sola (#792)", async () => {
     await conLaLlaveEnElAparato();
     h.porLaLlave = false;
-    const { f } = await preparar({ quedan: 4 });
+    const { f, hechas } = await preparar({ quedan: 4 });
     await f.freeze({ sinLlave: true } as Parameters<typeof f.freeze>[0]);
-    expect(h.proveedor).toHaveBeenCalledTimes(1);
+    expect(hechas).toEqual(["otra forma"]);
+    expect(h.proveedor).not.toHaveBeenCalled();
     expect(h.sealOnChain).not.toHaveBeenCalled();
   });
 

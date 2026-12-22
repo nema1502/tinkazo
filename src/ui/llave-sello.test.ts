@@ -1432,6 +1432,18 @@ describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", 
     expect(abiertos).toBe(1);
   });
 
+  it("después de cancelar o fallar al preparar, la oferta con la página quieta descansa unas horas: no vuelve en cada carga (#792)", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    const { anotarDescanso } = await import("../llave/sin-resolver");
+    anotarDescanso("testnet", h.quien, null, localStorage, Date.now());
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(0);
+  });
+
   it("a quien siguió por la cuenta del proveedor desde el ingreso propio no se le ofrece preparar otra llave", async () => {
     localStorage.removeItem("tinkazo.llave.testnet.cuentas");
     localStorage.setItem("tinkazo.ingreso.por-el-proveedor.testnet", "1");

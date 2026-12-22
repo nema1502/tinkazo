@@ -10,7 +10,8 @@
  *   bytes no se manda (el contrato admite 256 de datos del firmante: 65 de la llave y 191 de la credencial).
  * - Desbloquear: `navigator.credentials.get` con el desafío, el RP ID, verificación obligatoria y `allowCredentials` siempre
  *   puesto (la passkey del proveedor comparte el RP ID y nunca aparece). `pedirDesbloqueo` llama a `get` en el momento, sin
- *   ninguna espera antes: así puede ser la primera instrucción del toque. Tiene el mismo tope duro que el registro.
+ *   ninguna espera antes: así puede ser la primera instrucción del toque. Tiene el mismo tope duro que el registro. Dice que la
+ *   llave es de este aparato: sin eso, si la persona la borró, Windows le pide una llave USB en pleno sorteo (#792).
  */
 import { hash } from "@stellar/stellar-sdk/base";
 import { ErrorDeCbor, leerCbor, leerCborEntero } from "./cbor";
@@ -39,7 +40,9 @@ export class ErrorDeCeremonia extends Error {
 
 /**
  * Lo que lanza WebAuthn, por su nombre. Cancelar y que el sistema no deje dan el mismo NotAllowedError, así que los dos son
- * `cancelada`: la pantalla de fallo es la misma (F1) y al segundo seguido ofrece la otra forma.
+ * `cancelada`: la pantalla de fallo es la misma (F1) y al segundo seguido ofrece la otra forma. Lo demás que lanza el navegador puede
+ * ser pasajero (el sistema ocupado, otro pedido a medias, un corte): es `desbloqueo`, que se prueba de nuevo y no dice que el aparato
+ * no sirve (#792). `rp` y `registro` son solo de lo que el aparato entregó y no pasó la revisión.
  */
 export function deErrorDelNavegador(e: unknown, enCrear: boolean): ErrorDeCeremonia {
   if (e instanceof ErrorDeCeremonia) return e;
@@ -47,8 +50,7 @@ export function deErrorDelNavegador(e: unknown, enCrear: boolean): ErrorDeCeremo
   if (enCrear && nombre === "InvalidStateError") return new ErrorDeCeremonia("ya-tiene");
   if (nombre === "NotAllowedError" || nombre === "AbortError") return new ErrorDeCeremonia("cancelada");
   if (nombre === "NotSupportedError") return new ErrorDeCeremonia("no-puede");
-  if (nombre === "SecurityError") return new ErrorDeCeremonia("rp");
-  return new ErrorDeCeremonia(enCrear ? "registro" : "desbloqueo");
+  return new ErrorDeCeremonia("desbloqueo");
 }
 
 /** ES256: ECDSA sobre P-256 con SHA-256, la única curva que verifica la cuenta. */
@@ -348,16 +350,16 @@ export function pedirDesbloqueo(p: PedidoDeDesbloqueo): Promise<DesbloqueoLeido>
   const plazo = plazoDe(p.tiempoMs + MARGEN_DEL_TOPE_DEL_DESBLOQUEO_MS);
   let pedido: Promise<Credential | null>;
   try {
-    pedido = credenciales.get({
-      publicKey: {
-        challenge: propia(p.desafio),
-        rpId: p.rpId,
-        allowCredentials: p.permitidas.map((id) => ({ type: "public-key" as const, id: propia(id) })),
-        userVerification: "required",
-        timeout: p.tiempoMs,
-      },
-      signal: plazo.signal,
-    });
+    // `hints` todavía no está en los tipos de todos los navegadores: el que no lo conoce, no lo mira.
+    const publicKey: PublicKeyCredentialRequestOptions & { hints: string[] } = {
+      challenge: propia(p.desafio),
+      rpId: p.rpId,
+      allowCredentials: p.permitidas.map((id) => ({ type: "public-key" as const, id: propia(id), transports: ["internal" as const] })),
+      hints: ["client-device"],
+      userVerification: "required",
+      timeout: p.tiempoMs,
+    };
+    pedido = credenciales.get({ publicKey, signal: plazo.signal });
   } catch (e) {
     plazo.soltar();
     return Promise.reject(deErrorDelNavegador(e, false));
