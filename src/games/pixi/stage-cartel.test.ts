@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel } from "./stage-cartel";
+import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel, reboteCartel } from "./stage-cartel";
 
 /**
  * La cuenta del cartel del final (`stage-cartel.ts`), probada sin placa de
@@ -80,5 +80,16 @@ describe("el alto del cartel con el conteo nuevo", () => {
   it("el cartel de siempre queda centrado exactamente donde estaba", () => {
     expect(centroCartel(407, 1.5, 1080, false)).toBe(0.26 * 1080);
     expect(centroCartel(246, 0.9286, 844, true)).toBe(0.24 * 844);
+  });
+});
+
+describe("el rebote de entrada del cartel", () => {
+  it("baja más que su borde por lo que crece de más y por la punta girada, como se midió en la pantalla", () => {
+    // En 1440x900, un cartel de 640 por 172: medido en el navegador, entrando baja 28 px más que ya quieto.
+    expect(reboteCartel(640, 172, 1.25)).toBeGreaterThan(24);
+    expect(reboteCartel(640, 172, 1.25)).toBeLessThan(32);
+    // Uno más ancho gira más abajo; y nunca es negativo.
+    expect(reboteCartel(900, 172, 1.25)).toBeGreaterThan(reboteCartel(640, 172, 1.25));
+    expect(reboteCartel(0, 0, 1)).toBeGreaterThanOrEqual(0);
   });
 });

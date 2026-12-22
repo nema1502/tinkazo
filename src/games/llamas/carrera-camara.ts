@@ -308,6 +308,11 @@ export interface EntradaCamara {
    * falta. Sin él no se despeja nada.
    */
   bajoCartel?: number;
+  /**
+   * El borde de abajo de lo que se ve, en píxeles (encima del relator). Con él, desde el golpe la ganadora entra entera entre el cartel y ese borde: en
+   * el celular apaisado la banda es más baja que la llama del festejo y la cámara se aleja lo justo.
+   */
+  pisoCierre?: number;
 }
 
 export interface SalidaCamara {
@@ -550,26 +555,40 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
    * (`bajo`, en píxeles), sube la cámara entera lo que haga falta para que baje en la pantalla. Es un desplazamiento de toda la mira sin girar: el eje y el acercamiento no cambian. Entra de a poco desde el golpe
    * (`RAMPA_CARTEL`) porque el cartel entra desde cero. Función de la hora y de las posiciones, como todo lo demás.
    */
-  function bajoElCartel(m: Mira, puestos: readonly Puesto[], ganadora: number, t: number, golpe: number | null, bajo: number | undefined): Mira {
+  function bajoElCartel(m: Mira, puestos: readonly Puesto[], ganadora: number, t: number, golpe: number | null, bajo: number | undefined, piso: number | undefined): Mira {
     const c = puestos.find((p) => p.persona === ganadora);
     if (bajo === undefined || !c || golpe === null) return m;
     // Subir la mira `dy` en el mundo baja a todo lo que está a la profundidad de la ganadora `dy por foco / prof` píxeles; con la perspectiva (la cabeza no está
     // a la misma profundidad que el centro) no es exacto, así que se corrige con lo que sigue faltando.
-    const sube = (dy: number): { falta: number; escala: number } => {
-      const pose = poseDe({ ...m, m: [m.m[0], m.m[1] + dy, m.m[2]] });
+    const mide = (dy: number, lejos: number): { falta: number; sobra: number; alto: number; escala: number } => {
+      const pose = poseDe({ ...m, lDist: m.lDist + lejos, m: [m.m[0], m.m[1] + dy, m.m[2]] });
       const cab = cajaEnPantalla(pose, W, H, u, c);
-      return { falta: bajo - cab.y, escala: cab.prof > 0 ? (2 * cab.prof * Math.tan(pose.fov / 2)) / H : 0 };
+      const enElPiso = cajaEnPantalla(pose, W, H, u, { ...c, salto: 0 }), pie = enElPiso.y + enElPiso.alto;
+      return { falta: bajo - cab.y, sobra: piso === undefined ? -Infinity : pie - piso, alto: pie - cab.y, escala: cab.prof > 0 ? (2 * cab.prof * Math.tan(pose.fov / 2)) / H : 0 };
     };
-    let dy = 0;
-    for (let i = 0; i < 4; i++) {
-      const r = sube(dy);
-      if (i === 0 && !(r.falta > 0)) return m;
-      if (!(r.escala > 0) || Math.abs(r.falta) < 0.01) break;
-      dy += r.falta * r.escala;
+    // Si no entra entre el cartel y el piso, primero se aleja lo justo.
+    let lejos = 0;
+    if (piso !== undefined && piso > bajo) {
+      for (let i = 0; i < 4; i++) {
+        const { alto } = mide(0, lejos);
+        if (!(alto > (piso - bajo) * (i ? 1.0005 : 1))) break;
+        lejos += Math.log(alto / (piso - bajo));
+      }
     }
-    if (!(dy > 0)) return m;
-    // Entra de a poco desde el golpe: el cartel entra desde cero y la cámara no salta.
-    return { ...m, m: [m.m[0], m.m[1] + dy * suave((t - golpe) / RAMPA_CARTEL), m.m[2]] };
+    // Baja en la pantalla si la cabeza queda detrás del cartel; si no, sube si pisa por debajo de lo que se ve.
+    let dy = 0;
+    const r0 = mide(0, lejos), baja = r0.falta > 0;
+    if (baja || r0.sobra > 0) {
+      for (let i = 0; i < 4; i++) {
+        const r = i ? mide(dy, lejos) : r0, falta = baja ? r.falta : -r.sobra;
+        if (!(r.escala > 0) || Math.abs(falta) < 0.01) break;
+        dy += falta * r.escala;
+      }
+    }
+    if (dy === 0 && lejos === 0) return m;
+    // Entra desde el golpe, sin saltar: arranca rápido y termina despacio, porque el cartel crece desde cero en el centro y la alcanzaba en los primeros cuadros.
+    const x = Math.min(1, Math.max(0, (t - golpe + 1 / PASOS_POR_SEGUNDO) / RAMPA_CARTEL)), k = x * (2 - x);
+    return { ...m, lDist: m.lDist + lejos * k, m: [m.m[0], m.m[1] + dy * k, m.m[2]] };
   }
 
   /** Empieza un cambio de plano suave desde donde está la cámara ahora hasta `hasta`. */
@@ -668,7 +687,7 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
       if (plano === "recta") return salida(mezclar(t, miraRecta(t, en)), "recta", corte);
       if (plano === "llegada") return salida(miraLlegada(t, en), "llegada", corte);
       if (plano === "foto") return salida(miraFoto(t, en), "foto", corte, true);
-      return salida(bajoElCartel(mezclar(t, miraFestejo(puestos, e.ganadora, t)), puestos, e.ganadora, t, golpe, e.bajoCartel), "festejo", corte);
+      return salida(bajoElCartel(mezclar(t, miraFestejo(puestos, e.ganadora, t)), puestos, e.ganadora, t, golpe, e.bajoCartel, e.pisoCierre), "festejo", corte);
     },
   };
 }

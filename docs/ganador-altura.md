@@ -99,8 +99,9 @@ viewport, no teléfonos físicos.
 
 | Opción | Valores |
 | --- | --- |
-| `--vistas` | `1024x521,1024x560,1024x600` y vecinos 520/522/599/601; anchos de celular |
+| `--vistas` | `1024x521,1024x560,1024x600` y vecinos 520/522/599/601; anchos de celular; con `--motor 3d` suma `844x390,896x414`, el celular apaisado |
 | `--nombres` | `largos`, `cortos` |
+| `--personas` | de 2 a 200 (6): cuántas en la lista |
 | `--lang` | `es`, `en`; en inglés va con `--relator natural` |
 | `--relator` | `original`, `natural` |
 | `--movimiento` | `normal`, `reduce` |
@@ -118,6 +119,11 @@ canvas `#tres-canvas` visible. `--fase estadio` siempre usa `motor=pixi` y no
 acepta `--motor 3d`. Los archivos de cada corrida llevan el motor en el nombre
 (`transicion-…-original-2d.json`), así una corrida en 2D y otra en 3D no se
 pisan.
+
+En 3D el nombre de quien gana en la carrera va en la ficha de su llama
+(`fichaGanadora`), que no es un chip del estadio. El auditor la mide mientras
+se lee: entera en la pantalla, sin tapar el cuerpo de la llama y sin tocar el
+cartel ni el relator.
 
 ### Las esperas de 40 s
 
