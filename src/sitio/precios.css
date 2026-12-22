@@ -1,0 +1,50 @@
+/* Precios: tres personas sobre su podio y lo que nunca se cobra. */
+.s-pr .s-dentro { display: grid; align-content: space-between; justify-items: center; gap: 26px; text-align: center; padding-bottom: 46px; }
+.s-pr .s-titulo { grid-row: 1; }
+.s-podios { display: grid; gap: 22px; width: 100%; max-width: 560px; }
+.s-podio { position: relative; display: grid; }
+.s-base { position: relative; z-index: 2; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 22px 20px 24px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); }
+.s-base h2 { font-size: 20px; font-weight: 800; line-height: 1.2; color: var(--ink2); }
+.s-numero { font-size: clamp(48px, 14vw, 66px); font-weight: 900; letter-spacing: -.055em; line-height: .98; text-wrap: balance; }
+.s-linea { max-width: 21em; font-size: 18px; font-weight: 600; line-height: 1.35; color: var(--ink2); }
+.s-base > a { width: 100%; margin-top: 10px; }
+.s-numero + .s-linea { margin-top: 5px; }
+.s-pr .s-bajada { max-width: 46em; padding: 0; background: none; color: var(--ink2); font-size: 18px; font-weight: 600; }
+.s-centro .s-base { background: var(--s-oro); color: #191919; box-shadow: 0 9px 0 var(--s-canto-oro); }
+.s-centro .s-base h2, .s-centro .s-linea { color: #3d3000; }
+.s-encima { justify-self: center; width: 250px; margin-bottom: -14px; }
+.s-podio:hover .s-alza { transform: translateY(-8px); }
+.s-podio .s-alza { transition: transform .3s var(--s-rebote); }
+/* En el celular, las de los costados van con su persona al lado, y las tres se ven sin deslizar. */
+@media (max-width: 899px) {
+  .s-izq, .s-der { grid-template-columns: 118px minmax(0, 1fr); align-items: end; border-radius: 26px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); }
+  .s-izq .s-encima, .s-der .s-encima { width: 152px; margin: 8px 0 0 -8px; }
+  .s-izq .s-base, .s-der .s-base { justify-items: start; padding: 18px 18px 20px 34px; background: none; box-shadow: none; text-align: left; }
+  .s-izq .s-numero, .s-der .s-numero { font-size: 46px; }
+}
+@media (max-width: 359px) { .s-izq, .s-der { grid-template-columns: minmax(0, 1fr); } .s-izq .s-encima, .s-der .s-encima { margin: 10px 0 -20px 18px; } .s-izq .s-base, .s-der .s-base { padding-left: 18px; } }
+@media (min-width: 900px) {
+  .s-podios { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; gap: 24px; max-width: 1240px; }
+  .s-izq { order: -1; }
+  .s-encima { width: min(100%, 28vh, 300px); margin-bottom: -2.4vh; }
+  .s-centro .s-encima { width: min(100%, 34vh, 380px); }
+  .s-base { padding: 22px 22px 26px; }
+  .s-numero { font-size: clamp(44px, min(4.6vw, 8.4vh), 74px); }
+  .s-centro .s-numero { font-size: clamp(48px, min(5vw, 8.6vh), 84px); }
+  .s-pr .s-dentro { gap: 14px; }
+}
+
+.s-nunca { text-align: center; }
+.s-nunca .s-titulo { max-width: 14em; margin: 0 auto; }
+.s-nunca ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 34px 0 26px; padding: 0; list-style: none; }
+.s-nunca li { display: grid; justify-items: center; align-content: start; gap: 14px; padding: 24px 14px; font-size: 19px; font-weight: 800; line-height: 1.22; letter-spacing: -.01em; }
+@media (max-width: 359px) { .s-nunca ul { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 900px) { .s-nunca ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; margin-top: 52px; } .s-nunca li { padding: 34px 20px 30px; font-size: 23px; } }
+
+.s-paneles { display: grid; gap: 18px; }
+.precios-seccion { padding: 26px 22px 28px; }
+.precios-seccion h2 { font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+.precios-texto { margin-top: 10px; color: var(--ink2); }
+.precios-paquetes { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.s-detalle .s-boton { margin-top: 18px; }
+@media (min-width: 900px) { .s-paneles { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; } .precios-seccion { padding: 34px 32px 36px; } .precios-seccion h2 { font-size: 32px; } }

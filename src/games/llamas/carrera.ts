@@ -2,15 +2,18 @@ import { temporadaDe } from "../temporada";
 import { guirnaldas } from "../navidad-pixi";
 import { crearNavidad2D } from "./carrera-navidad-2d";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
-import { auditaCon, paceFactor, params } from "../../state";
+import { auditaCon, motionReduced, paceFactor, params } from "../../state";
 import { conSalidaA2D } from "../permite3d";
 import { pasoIntermedio } from "../en-hora";
+import { contarAlVideo } from "../para-el-video";
 import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
 import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
+import { caraDelShow, conMundo } from "../cara";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
+import { placaDelShow } from "../placas";
 import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
 import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./carrera-cara";
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
@@ -22,6 +25,7 @@ import { LLEGADA_ANTES, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zo
 import { unir } from "../pixi/encuadre";
 import { INTERLINEA, tarjetaApaisada, tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
 import { tiemposFoco } from "../pixi/foco";
+import { FOTO, enLaFoto, estadoFoto, horaDeLaEscena, type EstadoFoto } from "./foto-de-llegada";
 import { ECHADA_DUR, FONDO_CARTEL, arribaDelCartel, carrilesDe, hudDe, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
 import { formaDelGrupo } from "./carrera-filas";
 import { LLEGADA_TARDE, crearCaminata, enTanda, ubicarTandas, type Caminata } from "./carrera-caminata";
@@ -64,6 +68,8 @@ import { BORLA_RADIO, LLAMA_ALTO, LLAMA_COLA, LLAMA_HOCICO, LLAMA_LARGO, PELAJES
 const PESO_MARCADA = 2.5e6;
 /** Dónde va la primera en la pantalla en la carrera nueva, en fracción del ancho (entre 0,62 y 0,82 según corre). */
 const AIRE = 0.72;
+/** Quien ya pasó su tanda, con la cara nueva del show: el amarillo es solo de quien ganó. */
+const PASO = 0x22cdbb;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (v: number): number => {
@@ -361,9 +367,13 @@ const MARGEN_LETRERO_Y = 0.5;
 
   /* ------------------------------------------------------------- etiquetas */
   const aspecto: AspectoFicha = {
-    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: conMundo() ? 0.92 : luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    get sinCaras() {
+      return P.h < 500;
+    },
   };
-  function crearEtiqueta(): Etiqueta {
+  function crearEtiqueta(persona: number): Etiqueta {
+    const suya = S.figura?.(names[persona] ?? "") ?? null;
     const nombre = (): Text => S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20), align: "center" });
     return armarEtiqueta({
       raiz: new Container(),
@@ -373,6 +383,7 @@ const MARGEN_LETRERO_Y = 0.5;
       rotulo: new Container(),
       rotuloTexto: S.text("", { fontSize: 12, fontWeight: "900", fill: YELLOW, stroke: { color: INK, width: 2, join: "round" } }),
       rotuloFondo: new Graphics(),
+      cara: suya ? new Sprite(suya) : null,
     });
   }
   /** La ficha con el nombre `s` y, a mitad de un cambio de forma, el que se va (`sale`, con `mezcla` de 0 a 1): `carrera-etiqueta.ts`. */
@@ -393,7 +404,7 @@ const MARGEN_LETRERO_Y = 0.5;
     const llama = (d.nueva ? crearLlamaAguayo : crearLlama)(S, { navidad, pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) });
     const raiz = new Container();
     raiz.addChild(llama.root);
-    const etiqueta = crearEtiqueta();
+    const etiqueta = crearEtiqueta(persona);
     corredoras.addChild(raiz);
     etiquetas.addChild(etiqueta.raiz);
     c = { persona, llama, raiz, etiqueta, fase: hash(persona, 7) * 6.28, usada: true };
@@ -857,7 +868,7 @@ const MARGEN_LETRERO_Y = 0.5;
         cartelEstados[j] = e;
         const t = cartelTextos[j];
         if (!t) return;
-        t.style.fill = e === 1 ? YELLOW : CREAM;
+        t.style.fill = e === 1 ? (conMundo() ? PASO : YELLOW) : CREAM;
         t.alpha = e === 2 ? 0.4 : 1;
       });
     }
@@ -910,7 +921,8 @@ const MARGEN_LETRERO_Y = 0.5;
     cartelTextos.forEach((t, j) => {
       if (j >= ordenados.length) t.visible = false;
     });
-    cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 18 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
   /** Lo que mide de alto la tarjeta del celular con todos los nombres (sin tandas), para que la cámara deje el corral debajo. */
   let altoTarjetaMemo = { clave: "", alto: 0 };
@@ -980,7 +992,8 @@ const MARGEN_LETRERO_Y = 0.5;
       const c = Math.floor(j / dis.filas);
       t.position.set(x0 + c * (anchoCol + hueco), y0 + (ys[j] as number));
     });
-    cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 20 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
 
   /** El portón de las tandas: abierto mientras pasan, cerrado cuando las demás se echan. */
@@ -1304,7 +1317,20 @@ const MARGEN_LETRERO_Y = 0.5;
     return saltoActualEn(s, P.u);
   }
 
-  function dibujar(t: number): void {
+  /** La hora de juego en que cae el golpe: al terminar la foto de llegada (la carrera nueva no la tiene: a la hora del foco). */
+  const tGolpe = d.tCrown + (d.nueva ? tiemposFoco(d.final.story.arc).golpe : FOTO.golpe) / paceFactor();
+  /** Cuándo cayó de verdad: la hora nominal, salvo que alguien haya saltado el show. `Infinity` si todavía no. */
+  const golpeDe = (t: number): number => {
+    if (!k.coronado) return Infinity;
+    golpeEn ??= t;
+    return Math.abs(golpeEn - tGolpe) < 0.25 ? tGolpe : golpeEn;
+  };
+  /** La foto de llegada en la hora `real`. Antes del golpe nunca pasa de su último instante: quien ganó se enciende con el golpe y no con el reloj. */
+  const fotoEn = (real: number, golpe: number): EstadoFoto | null => estadoFoto(k.coronado ? FOTO.golpe + Math.max(0, real - golpe) * paceFactor() : Math.min((real - d.tCrown) * paceFactor(), FOTO.golpe - 1e-6), motionReduced());
+  /** `real` es la hora del show y `t` la de la escena, que se queda en el cruce mientras dura la foto (`horaDeLaEscena`). */
+  function dibujar(real: number): void {
+    const t = horaDeLaEscena(real, d.tCrown, golpeDe(real));
+    const enFoto = !d.nueva && enLaFoto(real, d.tCrown, golpeDe(real));
     const vz = cam.zoom || 1;
     if (!tres) pintarSuelo(t);
     if (!tres) fiesta?.cuadro(t, cam.x, vz);
@@ -1375,15 +1401,15 @@ const MARGEN_LETRERO_Y = 0.5;
       c.raiz.zIndex = p.y + (reciente ? 1e5 : 0);
       const ph = t * (p.velocidad > 0.5 ? 13 : 5) + c.fase;
       let momento = p.momento;
-      if (corona >= 0 && q === d.campeona) {
-        // Festeja: salta.
+      if (corona > 0 && q === d.campeona) {
+        // Festeja: salta. Recién con el golpe: en la foto está congelada como las demás.
         const s = corona;
         c.raiz.position.y = p.y - saltoEn(s);
         momento = null;
       }
-      post.pose(ph, corona >= 0 && q !== d.campeona ? 0 : p.velocidad, momento);
+      post.pose(ph, corona > 0 && q !== d.campeona ? 0 : p.velocidad, momento);
       if (volcadoSolidos) llamasSolidos.push([q, c.raiz.position.x, p.y, p.y - c.raiz.position.y, p.esc, momento?.kind ?? null]);
-      if (tres) gente3.push({ persona: q, x: p.x, y: p.y, salto: p.y - c.raiz.position.y, esc: p.esc, velocidad: corona >= 0 && q !== d.campeona ? 0 : p.velocidad, momento, fase: ph });
+      if (tres) gente3.push({ persona: q, x: p.x, y: p.y, salto: p.y - c.raiz.position.y, esc: p.esc, velocidad: corona > 0 && q !== d.campeona ? 0 : p.velocidad, momento, fase: ph });
       // La marca de la llama ("!", "?!") se lee desde el fondo: en la pantalla nunca mide menos que un nombre.
       if (post.marca.visible) post.marca.scale.set(Math.max(1, minimoPx("nombre", P.w, P.h) / (26 * p.esc * vz)));
       post.zz.scale.set(Math.max(1, Math.min(3, (0.016 * P.h) / (11 * p.esc * vz))));
@@ -1391,8 +1417,8 @@ const MARGEN_LETRERO_Y = 0.5;
       const et = c.etiqueta;
       // En los últimos 3 s nada marca a quien va adelante (ni la ficha amarilla ni la manta ni el aro): es el cabeza a cabeza.
       const soyLider = q === duenia && !lying && t < d.tCrown - LLEGADA_ANTES;
-      // En el 3D, desde el cruce y nunca antes, la ficha de quien ganó va dorada y por encima de las demás.
-      const finalChip = tres ? finalChipDecision(q, d.campeona, t, d.tCrown, k.coronado) : null;
+      // En el 3D, desde el golpe y nunca antes, la ficha de quien ganó va dorada y por encima de las demás.
+      const finalChip = tres ? finalChipDecision(q, d.campeona, k.coronado) : null;
       const estilo = lying ? "echada" : soyLider || finalChip?.gold ? "lider" : "normal";
       // La forma del nombre sale de la hora: cuando cambia cuántas siguen en carrera, o cuando esta se echa, el nombre viejo se va
       // mientras llega el nuevo (`carrera-nombre-nivel.ts`).
@@ -1407,7 +1433,7 @@ const MARGEN_LETRERO_Y = 0.5;
       const enCarril = t >= d.tAbre && d.lanes.includes(q);
       const arriba = enCarril ? carr.arriba : forma.arriba;
       const esc = p.esc;
-      // Desde el cruce, la ficha de quien gana manda como la amarilla: se ubica primero y queda por encima de las demás.
+      // Desde el golpe, la ficha de quien gana manda como la amarilla: se ubica primero y queda por encima de las demás.
       if (tres) fichas3.push({ et, persona: q, comp, y: p.y, etiquetar: false, sinLugar: false, peso: soyLider || finalChip?.onTop ? 3e6 : marcada ? PESO_MARCADA : reciente ? 2e6 : 1e6 });
       else {
         ubicarFicha(et, p, arriba, comp, vz, soyLider);
@@ -1435,7 +1461,7 @@ const MARGEN_LETRERO_Y = 0.5;
       }
     }
     if (!tres) {
-      resolverFichas(fichas, nombrados, corona >= 0 ? d.campeona : -1);
+      resolverFichas(fichas, nombrados, k.coronado ? d.campeona : -1);
       // Lo que decidió resolverFichas se aplica deslizando (M9): la ficha sigue a su llama y no salta de un cuadro al otro.
       const lim = limites();
       pegadas.clear();
@@ -1462,7 +1488,9 @@ const MARGEN_LETRERO_Y = 0.5;
     }
     if (d.nueva) pintarRaya(t);
     // En el celular el cartel de quien gana cae justo sobre la cinta: ya no hay nada que medir, y debajo del cartel asomaba a medias.
-    cinta.visible = !(d.nueva && P.retrato && k.coronado);
+    // Desde la vista de frente tampoco: la meta ya está ahí. Y en la foto queda la imagen sola, sin un nombre.
+    cinta.visible = !(d.nueva && P.retrato && k.coronado) && !enFoto && !(tres && !d.nueva && t >= d.tCrown - LLEGADA_ANTES);
+    etiquetas.visible = !enFoto;
     // La cinta: el cursor lleva la cara de quien va adelante.
     const c = hudG.cinta;
     // La cara del cursor es la de quien va adelante en la lista (no la que lleva la marca): sin marca no pasa a ser la de una finalista.
@@ -1488,7 +1516,7 @@ const MARGEN_LETRERO_Y = 0.5;
       ponerCartel(d.names.map((_, i) => i), aparece, { lado: !P.retrato && d.gente.length <= 12 ? "izquierda" : "centro" });
     }
     // `ref` es el frente común del grupo en este cuadro (el camino que avanza igual para todas): contra él se mide lo que se mueve cada llama.
-    if (tres) dibujar3D(t, gente3, fichas3, bp, corona);
+    if (tres) dibujar3D(t, gente3, fichas3, bp, corona, real);
     if (volcadoSolidos && cuadroSolidos++ % 2 === 0) {
       const tz = tropiezoDe();
       if (!volcadoSolidos.motor) {
@@ -1513,6 +1541,47 @@ const MARGEN_LETRERO_Y = 0.5;
   }
 
   /**
+   * Los nombres en la vista de frente (los últimos tres segundos): en renglones parejos encima de las cabezas, todos del mismo tamaño y quietos. Bajan
+   * de a un renglón de izquierda a derecha y vuelven a empezar: el orden es el de los carriles y nada dice quién va adelante. Los renglones son los que
+   * hacen falta cuando recién se corta (`carrilPx`), y no cambian. En la foto (`carrilPx` en cero) no hay nombres.
+   */
+  function fichasDeFrente(fichas: readonly { et: Etiqueta; persona: number; comp: number }[], carrilPx: number): void {
+    const vistas = fichas.flatMap((f) => {
+      const pan = d.lanes.includes(f.persona) ? tres?.pantallaDe(f.persona) : null;
+      f.et.raiz.visible = false;
+      fichasMov.delete(f.persona);
+      return pan && pan.x > 0 && pan.x < P.w ? [{ ...f, pan }] : [];
+    }).sort((a, b) => a.pan.x - b.pan.x);
+    if (!vistas.length || carrilPx <= 0) return;
+    const aire = 5 * P.u, borde = 6 * P.u;
+    const techo = Math.min(...vistas.map((f) => f.pan.y)) - 6 * P.u;
+    const anchoMax = Math.max(...vistas.map(({ et, comp }) => (et.w + et.rotuloW) * comp));
+    const renglones = Math.min(vistas.length, Math.max(1, Math.ceil((anchoMax + aire) / carrilPx)));
+    for (let r = 0; r < renglones; r++) {
+      const fila = vistas.filter((_, i) => renglones - 1 - (i % renglones) === r).map(({ et, comp, pan }) => ({ et, comp, x: pan.x, izq: (et.w / 2 + et.rotuloW) * comp, der: (et.w / 2) * comp }));
+      // Adentro de la pantalla y sin pisarse: de izquierda a derecha y, si la última se sale, de vuelta.
+      let hasta = borde - aire;
+      for (const f of fila) {
+        f.x = Math.max(f.x, hasta + aire + f.izq);
+        hasta = f.x + f.der;
+      }
+      let desde = P.w - borde + aire;
+      for (const f of [...fila].reverse()) {
+        f.x = Math.min(f.x, desde - aire - f.der);
+        desde = f.x - f.izq;
+      }
+      for (const { et, comp, x } of fila) {
+        const y = techo - (r + 0.5) * (et.h * comp + aire);
+        et.raiz.scale.set(comp);
+        et.raiz.alpha = 1;
+        et.raiz.visible = y > P.top;
+        et.raiz.position.set(x, y);
+        et.raiz.zIndex = 1e6 - r;
+      }
+    }
+  }
+
+  /**
    * El cuadro del prototipo 3D: le pasa a la vista lo que el 2D ya puso (posiciones, posturas, cámara del director) y,
    * con la cámara de este cuadro, lleva cada ficha de nombre a donde cae la cabeza de su llama en la pantalla.
    */
@@ -1522,6 +1591,7 @@ const MARGEN_LETRERO_Y = 0.5;
     fichas: { et: Etiqueta; persona: number; comp: number; y: number; etiquetar: boolean; sinLugar: boolean; peso: number }[],
     bp: { x: number; esc: number; pie: number; y: number; duenia: number; vuela?: boolean } | null,
     corona: number,
+    real: number,
   ): void {
     if (!tres) return;
     const vz = cam.zoom || 1;
@@ -1531,7 +1601,7 @@ const MARGEN_LETRERO_Y = 0.5;
     const borla3: Borla3D | null = bp && borla.visible ? { x: bp.x, pie: bp.pie, alto: bp.pie - bp.y, radio: BORLA_RADIO * bp.esc, duenia: bp.duenia, manta: d.nueva, vuela: bp.vuela } : null;
     // La cámara: hasta que se abre la recta mira lo que mira el director del 2D; de ahí al festejo la lleva `carrera-camara.ts`, que solo lee
     // dónde pisa cada finalista (de la recta, de la llegada, de la foto y de la ganadora desde el golpe).
-    if (k.coronado && golpeEn === null) golpeEn = t;
+    const golpe = golpeDe(real);
     const escMedia = gente.length ? gente.reduce((a, c) => a + c.esc, 0) / gente.length : 0.5;
     const base = camara3D({ x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, P.w, P.h, P.u, escMedia);
     // La cámara pide además dónde pisan en las horas de la grilla por las que pasa entre dos cuadros: no depende de los cuadros que hubo.
@@ -1539,18 +1609,24 @@ const MARGEN_LETRERO_Y = 0.5;
     // (el salto la subía por detrás del cartel y el auditor de emoción medía 21 % tapado).
     const puestosEn = (tt: number): Puesto[] => d.lanes.map((q) => {
       const p = posicion(q, tt);
-      return { persona: q, x: p.x, y: p.y, esc: p.esc, salto: q === d.campeona ? saltoFestejo(tt - d.tCrown) : 0 };
+      return { persona: q, x: p.x, y: p.y, esc: p.esc, salto: q === d.campeona ? saltoFestejo(tt - golpe) : 0 };
     });
-    const puestos = puestosEn(t);
+    const puestos = puestosEn(real);
     // La hora del golpe es la del kit (`crear.ts`): lo que tarda el foco, en segundos reales, pasa a hora de juego dividido por el ritmo.
     director3D ??= crearCamara3D({
-      marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe: d.tCrown + tiemposFoco(d.final.story.arc).golpe / paceFactor(), metaX,
+      marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX,
       carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc },
     });
-    const dirigida = director3D.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel: S.placaBajo(k.ganadores.length) + 4 * P.u });
+    const dirigida = director3D.cuadro({ t: real, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel: S.placaBajo(k.ganadores.length) + 4 * P.u });
     const pose = dirigida.plano === "base" ? null : dirigida.pose;
     // Con el show a horario, el 3D se dibuja una vez por cuadro, en el último paso (`en-hora.ts`), como en el enchufe de los demás juegos.
-    if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
+    // Con la escena de quien ganó ya encima, no se dibuja.
+    if (!caraDelShow()?.tapaElJuego())
+      if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t), angosta: dirigida.angosta ?? null, foto: d.nueva ? null : fotoEn(real, golpe) });
+    if (dirigida.angosta || dirigida.plano === "foto") {
+      fichasDeFrente(fichas, dirigida.angosta?.carrilPx ?? 0);
+      return;
+    }
     // Los letreros SALIDA y META, mientras se ven, cuentan como cajas ya puestas (como SALIDA en el 2D): las fichas los tapaban.
     const letreros = tres.letreros();
     if (auditarMarcha) letreros3Cuadro = letreros.map((c) => [c.x0, c.y0, c.x1, c.y1]);
@@ -1928,8 +2004,20 @@ const MARGEN_LETRERO_Y = 0.5;
         // Con el show cerrado ya no hay a qué volver (`volverA2D`).
         tres = null;
       });
+      contarAlVideo(() => ({
+        final: tGolpe,
+        hora: () => k.t,
+        figuras: () => [...enUso.keys()].flatMap((persona) => {
+          const pan = tres?.pantallaDe(persona);
+          return pan ? [{ persona, ...pan }] : [];
+        }),
+        // En los últimos tres segundos no va adelante nadie: ningún nombre más grande que otro.
+        adelante: () => (k.t < d.tCrown - LLEGADA_ANTES ? d.lider(k.t) : k.coronado ? d.campeona : null),
+      }));
     } catch (err) {
-      console.warn('[3d] no arrancó, sigue el 2D', err);
+      // Sin su lienzo, el estadio pone el mundo sin WebGL encima (`mundo/relevo.ts`).
+      console.warn("[3d] no arrancó", err);
+      tres?.destruir();
       tres = null;
     }
   }
@@ -1993,7 +2081,7 @@ const MARGEN_LETRERO_Y = 0.5;
       dibujo2D: c ? { visible: c.raiz.visible, bounds: c.llama.root.getBounds() } : null,
       pantalla3D: tres ? tres.pantallaDe(d.campeona) : undefined,
     });
-  }, () => carreraEstadoGanador(k.t, d.tCrown));
+  }, () => carreraEstadoGanador(k.t, tGolpe));
   // Para el auditor del cierre: la ficha de la ganadora como se ve en este cuadro (si está encendida, su transparencia y su caja en la pantalla) y la ficha misma, para apagarla en la prueba.
   const T = (window as unknown as { __tinkazo?: { fichaGanadora?: unknown } }).__tinkazo;
   if (T) {
@@ -2092,7 +2180,10 @@ const MARGEN_LETRERO_Y = 0.5;
 
   const escena: EscenaCarrera & { rebuild(): void; draw(t: number): void; despejar(t: number): void } = {
     rebuild: reconstruir,
-    despejar: despejarGanadora,
+    // En la foto no se acomoda a nadie: diría quién es.
+    despejar: (t) => {
+      if (k.coronado) despejarGanadora(horaDeLaEscena(t, d.tCrown, golpeDe(t)));
+    },
     draw: (t) => {
       dibujar(t);
       anotarEncuadre(t);

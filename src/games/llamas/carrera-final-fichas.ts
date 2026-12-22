@@ -1,8 +1,8 @@
 /**
  * Qué pasa con las fichas de nombre del 3D al final de la carrera, como función de la hora del show.
  *
- * La ganadora ya está decidida en el plan, pero nada de lo que se dibuja puede decirlo antes de que cruce
- * la meta: hasta el cruce su ficha es una más. Cuando el cartel de quien ganó está en pantalla, las fichas
+ * La ganadora ya está decidida en el plan, pero nada de lo que se dibuja puede decirlo antes del golpe, que
+ * cae al final de la foto de llegada (`foto-de-llegada.ts`): hasta ahí su ficha es una más. Cuando el cartel de quien ganó está en pantalla, las fichas
  * de las demás dejan de tener destino visible y se apagan con el fundido de siempre
  * (`carrera-fichas-mov.ts`); solo queda la de quien ganó. Esta cuenta no guarda nada entre cuadros: la
  * misma hora da la misma decisión llegando cuadro por cuadro, saltando o yendo hacia atrás.
@@ -21,12 +21,12 @@ export interface FinalChipDecision {
 }
 
 /**
- * La decisión para la ficha de `persona` en la hora `t`. `winner` es quien gana según el plan, `crossing`
- * la hora en que cruza la meta y `boardOn` si el cartel de quien ganó ya está en pantalla.
+ * La decisión para la ficha de `persona`. `winner` es quien gana según el plan y `boardOn` si ya cayó el golpe
+ * y el cartel de quien ganó está en pantalla.
  */
-export function finalChipDecision(persona: number, winner: number, t: number, crossing: number, boardOn: boolean): FinalChipDecision {
-  const shows = !(boardOn && t >= crossing) || persona === winner;
-  const gold = t >= crossing && persona === winner;
+export function finalChipDecision(persona: number, winner: number, boardOn: boolean): FinalChipDecision {
+  const shows = !boardOn || persona === winner;
+  const gold = boardOn && persona === winner;
   return { shows, gold, onTop: gold };
 }
 

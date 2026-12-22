@@ -1,4 +1,5 @@
 import { auditaCon } from "../../state";
+import { anotarQuienesSiguen } from "../mundo/siguen";
 import type { Forma, Respuestas } from "./kit/respuestas";
 
 /**
@@ -16,7 +17,7 @@ import type { Forma, Respuestas } from "./kit/respuestas";
  * - `sinLetras`: lo prende el auditor para la foto de los cinco años; el
  *   estadio (`stage.ts`) esconde todo texto del motor mientras esté prendido.
  *
- * Sin el parámetro no se expone nada, y el juego no cambia: esto solo lee.
+ * Sin el parámetro no se expone nada en la página, y el juego no cambia: esto solo lee.
  */
 export interface GanchoNino {
   sinLetras: boolean;
@@ -33,6 +34,8 @@ export interface GanchoNino {
 }
 
 export function exponerNino(gancho: Omit<GanchoNino, "sinLetras">): void {
+  // La misma verdad, para el mundo sin WebGL si tiene que seguir el show a la mitad (`mundo/relevo.ts`).
+  anotarQuienesSiguen(() => ({ forma: gancho.forma, quienes: gancho.verdad().adelante.quienes }));
   if (!auditaCon("nino")) return;
   (window as unknown as { __nino: GanchoNino }).__nino = { sinLetras: false, ...gancho };
 }

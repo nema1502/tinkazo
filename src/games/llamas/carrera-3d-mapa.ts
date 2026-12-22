@@ -19,6 +19,7 @@
 
 import { LLAMA_ALTO } from "./carrera-forma";
 import type { Roca } from "./carrera-rocas";
+import type { EstadoFoto } from "./foto-de-llegada";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
 import type { Caja3D } from "../tres/caja";
@@ -166,6 +167,10 @@ export interface Entrada3D {
    * `Geometria3D.rocas`. Sin tropiezo, falta.
    */
   piedrita?: { x: number; y: number; a: number; b: number; alto: number; giro: number } | null;
+  /** La vista de frente del final: cuánto se angosta la pista alrededor de `z` (`carrera-camara.ts`). Las llamas no cambian de tamaño. */
+  angosta?: { z: number; k: number } | null;
+  /** La foto de llegada (`foto-de-llegada.ts`), si la escena está en ella: se ve en blanco y negro, con su raya de luz. */
+  foto?: EstadoFoto | null;
 }
 
 /** El terreno de cada tramo del camino, con sus colores. */
@@ -314,6 +319,8 @@ export interface Pose3D {
   fov: number;
   /** Cuánto gira la cámara sobre su eje, en radianes (la inclinación del director). */
   giro: number;
+  /** Cuánto se corre lo que se ve hacia la derecha, en fracción del ancho, sin mover la cámara: la foto de llegada. Sin decir, nada. */
+  corre?: number;
 }
 
 /**

@@ -2,7 +2,6 @@ import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRule
 import { enStand } from "./ensayo-modo";
 import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
 import { hasWebGL } from "./games/webgl";
-import { olvidarSin3DCompartiendo } from "./games/tres/compartir";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
 /**
@@ -154,6 +153,9 @@ export const LCOLORS = ["--magenta", "--orange", "--teal", "--purple", "--yellow
  */
 export const WHEEL_MAX = 200;
 
+/** Los premios que entran en la recta final de la carrera, uno por carril (`CARRILES_CARRERA`, `ui/recomendar.ts`: una prueba los compara). */
+const CARRERA_PREMIOS = 8;
+
 /**
  * El Sapo tiene doce agujeros: con más nombres juega una clasificatoria hasta
  * doce finalistas (`games/pixi/qualifier.ts`). Solo no puede con más de doce
@@ -164,26 +166,25 @@ import { SAPO_MAX as SAPO_CAP } from "./games/pixi/sapo-plan";
 
 /**
  * El juego que de verdad se cuenta: si el elegido no aguanta tantos nombres,
- * otro que sí. La ruleta pasados WHEEL_MAX no se juega: el selector ya cambió el
- * juego al sellar (el primero que encaja, `ui/recomendar.ts`), y acá queda la
- * red para quien llegue por otro camino. El Sapo con más de SAPO_MAX ganadores,
+ * otro que sí, y siempre uno que se ve en 3D. La ruleta pasados WHEEL_MAX no se
+ * juega: el selector ya cambió el juego al sellar (`juegoPorDefecto`,
+ * `ui/recomendar.ts`), y acá queda la red para quien llegue por otro camino. El Sapo con más de SAPO_MAX ganadores,
  * a la carrera. No altera quién ganó: el juego solo narra.
  *
  * `names` y `winners` son opcionales: el Sapo mira cuántos ganadores hay.
  */
 export function playableGame(game: Game, people: number, _names?: readonly string[], winners?: readonly number[]): Game {
-  // Si la ruleta llega acá con más gente, va a la tómbola, que muestra a todos
-  // con su número: la carrera ponía ocho en pista y dejaba afuera al resto
-  // (revisiones del 16 de octubre de 2026).
-  if (game === "wheel" && people > WHEEL_MAX) return "tombola";
+  // La ruleta con más gente, a la carrera, donde hoy pasan todos por tandas. Con más premios que carriles en su recta final,
+  // a la piñata, que no tiene tope. Hasta el pedido 773 iba a la tómbola, que se dibuja en dos dimensiones.
+  if (game === "wheel" && people > WHEEL_MAX) return (winners?.length ?? 1) > CARRERA_PREMIOS ? "pinata" : "race";
   if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return "race";
   return game;
 }
 
-/** Si dibuja el motor nuevo: hay WebGL y no se pidió el de respaldo (`?motor=clasico`). Lo mismo que `usePixi` de `games/engine.ts`. */
-export const motorNuevo = (): boolean => params.get("motor") !== "clasico" && hasWebGL();
+/** Si se juega el juego elegido: siempre, con WebGL o sin él (`games/mundo/`), salvo que se pida el motor anterior (`?motor=clasico`). */
+export const motorNuevo = (): boolean => params.get("motor") !== "clasico";
 
-/** Lo que de verdad juega el motor de respaldo (sin WebGL o con `?motor=clasico`): el resto lo cuenta como la carrera. */
+/** Lo que de verdad juega el motor anterior (`?motor=clasico`, para los auditores): el resto lo cuenta como la carrera. */
 export function classicPlayable(game: Game, n: number): Game {
   if (game === "wheel") return n <= WHEEL_MAX ? "wheel" : "tombola";
   if (game === "stellar" || game === "ledger" || game === "pasanaku" || game === "teleferico" || game === "tombola" || game === "rockets") return game;
@@ -246,8 +247,6 @@ export function setParaCompartir(on: boolean): void {
   } catch {
     /* sin almacenamiento, el modo dura lo que la página */
   }
-  // Al apagarlo, lo que el 3D anotó mientras se compartía se olvida: si se vuelve a prender, el 3D se prueba de nuevo.
-  if (!on) olvidarSin3DCompartiendo();
 }
 
 if (params.get("compartir") === "1") setParaCompartir(true);

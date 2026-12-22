@@ -16,6 +16,7 @@ import {
 import { sinAzarDeTres } from "./carrera-3d-ids";
 import { crearEfectos3D } from "./carrera-3d-obstaculos";
 import { crearLider3D, modoLider } from "./carrera-3d-lider";
+import { crearFoto3D, type Foto3D } from "./foto-de-llegada-3d";
 import { luzDe } from "./carrera-luz";
 import { PIEDRITA_COLOR } from "./carrera-piedritas";
 import type { Momento } from "./llama";
@@ -355,9 +356,22 @@ interface Colocada {
   vista: boolean;
 }
 
-export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => sinAzarDeTres(() => armarVista3D(o));
+/**
+ * Arma la vista. Si algo falla con el lienzo ya puesto, lo saca y suelta el contexto antes de avisar: el estadio mira ese lienzo
+ * para saber si hay 3D (`stage.ts`), y con uno vacío la carrera corría en dos dimensiones sobre el negro.
+ */
+export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => {
+  const suelta: (() => void)[] = [];
+  try {
+    return sinAzarDeTres(() => armarVista3D(o, suelta));
+  } catch (err) {
+    for (const f of suelta) f();
+    throw err;
+  }
+};
 
-function armarVista3D(o: OpcionesFabrica3D): Vista3D {
+/** `suelta`: lo que hay que deshacer si no termina de armarse. */
+function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // La calidad del equipo, la misma regla que los demás juegos (`tres/calidad.ts`, `arranqueCarrera3D`): un equipo mediano
   // abre la misma carrera con menos resolución y sin suavizado de bordes, en vez de caer al 2D; un celular fuerte, en alta.
   // La escena y el resultado no cambian.
@@ -373,6 +387,11 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     canvas.dataset.calidad = arranque.nivel;
     // Justo debajo del lienzo de PixiJS, que va transparente encima.
     o.lienzoPixi.before(canvas);
+    suelta.push(() => {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    });
     renderer.setPixelRatio(arranque.ajustes.pixelRatio);
   }
   let W = 0, H = 0;
@@ -394,6 +413,10 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   }, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
   // Un tic por cuadro dibujado (la carrera salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
+  suelta.unshift(() => {
+    soltarVigia();
+    medidor.soltar();
+  });
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
@@ -406,7 +429,8 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   // El color del horizonte: donde el cielo y la niebla se juntan.
   const HORIZONTE = new Color(luz.horizonte);
   escena.fog = new Fog(HORIZONTE, 110, 650);
-  escena.add(new HemisphereLight(luz.hemi.cielo, luz.hemi.suelo, luz.hemi.fuerza));
+  const cieloLuz = new HemisphereLight(luz.hemi.cielo, luz.hemi.suelo, luz.hemi.fuerza);
+  escena.add(cieloLuz);
   const sol = new DirectionalLight(luz.luzSol.color, luz.luzSol.fuerza);
   const solDesde = luz.luzSol.desde;
   sol.position.set(...solDesde);
@@ -841,6 +865,8 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
 
   let desvio = 0;
   let tPrevio = 0;
+  /** La foto de llegada: se arma la primera vez que hace falta. */
+  let foto3D: Foto3D | null = null;
 
   function frame(e: Entrada3D): void {
     sinAzarDeTres(() => cuadro(e));
@@ -858,6 +884,11 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     }
     const s = escala3D(e.u);
 
+    if (fijo) {
+      fijo.scale.z = e.angosta?.k ?? 1;
+      fijo.position.z = e.angosta ? e.angosta.z * (1 - e.angosta.k) : 0;
+    }
+
     // Las llamas: se crean cuando aparecen y se tiran cuando se van.
     const vistas = new Set<number>();
     let escSum = 0;
@@ -871,10 +902,15 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
         llamas.set(c.persona, l);
       }
       const p = colocar(c, e.u);
+      if (e.angosta) p.z = e.angosta.z + (p.z - e.angosta.z) * e.angosta.k;
       l.rig.raiz.visible = true;
       l.rig.raiz.position.set(p.x, p.y, p.z);
       l.rig.raiz.scale.setScalar(p.escala);
       poner(l.rig, piezas, c.fase, c.velocidad, c.momento);
+      // De frente el paso no se ve: se ve el vaivén del cuerpo y de la cabeza.
+      l.rig.raiz.rotation.x = e.angosta ? Math.sin(c.fase) * 0.07 : 0;
+      if (e.angosta) l.rig.cuello.rotation.x = Math.sin(c.fase + 0.8) * -0.12;
+      else l.rig.cuello.rotation.x = 0;
       l.pie.set(p.x, p.y, p.z);
       l.cabeza.set(p.x + 6 * p.escala, p.y + l.rig.cabeza * p.escala, p.z);
       escSum += c.esc;
@@ -930,6 +966,8 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     const pose = e.pose ?? camara3D(e.cam, e.w, e.h, e.u, esc);
     camara.fov = (pose.fov * 180) / Math.PI;
     camara.position.set(...pose.pos);
+    if (pose.corre) camara.setViewOffset(W, H, -pose.corre * W, 0, W, H);
+    else if (camara.view?.enabled) camara.clearViewOffset();
     camara.up.set(Math.sin(pose.giro), Math.cos(pose.giro), 0);
     camara.lookAt(pose.mira[0], pose.mira[1], pose.mira[2]);
     camara.updateProjectionMatrix();
@@ -979,7 +1017,13 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
 
     fiesta?.cuadro(e.t, camara);
-    renderer.render(escena, camara);
+    if (e.foto) {
+      foto3D ??= crearFoto3D(renderer, !!renderer.getContextAttributes()?.antialias);
+      foto3D.pintar(escena, camara, e.foto, llamas.get(e.campeona)?.rig.raiz, [cieloLuz, sol]);
+    } else {
+      foto3D?.olvidar();
+      renderer.render(escena, camara);
+    }
     if (noAlcanza) avisar("lento");
 
     if (auditoria) {
@@ -1085,6 +1129,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       }
       llamas.clear();
       lider.destruir();
+      foto3D?.destruir();
       fijoBasura.vaciar();
       basura.vaciar();
       if (caja) {

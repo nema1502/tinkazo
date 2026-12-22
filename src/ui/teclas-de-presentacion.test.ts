@@ -323,6 +323,17 @@ describe("las teclas del control de presentación en el resultado en grande", ()
     expect(toques).toEqual([]);
   });
 
+  it("en la escena de quien ganó, con todos los lugares vistos, pasan a verlos a todos juntos", async () => {
+    reloj.t = 10_000;
+    const ver = document.createElement("button");
+    ver.id = "sg-ver-todos";
+    ver.addEventListener("click", () => toques.push("todos"));
+    abrirLaGrande(false).append(ver);
+    ubicar(ver, 20);
+    await apretarEn(10_000 + QUIETO_MS * 3);
+    expect(toques).toEqual(["todos"]);
+  });
+
   it("con la lista de ganadores desbordada, Avance de página baja la lista y la flecha derecha sigue sirviendo", async () => {
     reloj.t = 10_000;
     const back = abrirLaGrande();

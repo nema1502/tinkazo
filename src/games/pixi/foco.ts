@@ -47,6 +47,21 @@ const TIEMPOS: Record<Arc, TiemposFoco> = {
 export const tiemposFoco = (arco: Arc | undefined): TiemposFoco => TIEMPOS[arco ?? "remontada"] ?? TIEMPOS.remontada;
 
 /**
+ * Los tiempos cuando el juego pone el golpe a su hora (`golpeEn`, en segundos reales desde que corona): la carrera, que entre la meta y el golpe tiene su
+ * foto de llegada. La placa sigue al golpe como siempre. Sin `golpeEn`, los del arco.
+ */
+export function tiemposDelGolpe(arco: Arc | undefined, golpeEn?: number): TiemposFoco {
+  const t = tiemposFoco(arco);
+  return golpeEn === undefined ? t : { golpe: golpeEn, placa: golpeEn + t.placa - t.golpe };
+}
+
+/**
+ * En qué segundo del foco se está. Con `golpeEn`, hasta el golpe no hay foco: la penumbra y el hilo de luz de antes del golpe caen sobre quien gana, y
+ * dirían quién es con la foto todavía en la pantalla.
+ */
+export const horaDelFoco = (arco: Arc | undefined, tr: number, golpeEn?: number): number => (golpeEn === undefined ? tr : tr < golpeEn ? 0 : tr - golpeEn + tiemposFoco(arco).golpe);
+
+/**
  * Los latidos del silencio: unos golpes graves y suaves, en segundos reales
  * desde que corona, que le dan cuerpo a la espera. Con el susto y la tapada,
  * dos ("lub-dub"); con la remontada y el duelo, uno. Son lo único que suena

@@ -13,10 +13,10 @@
 const currentSearch = (): string => (typeof location === "undefined" ? "" : location.search);
 
 /**
- * La bandera de la medición del video del sorteo (`src/video/`): volver a dibujar
- * el show de un juego cuadro a cuadro y codificarlo con MediaRecorder. Apagada
- * por defecto. Se prende con `VITE_VIDEO_DESCARGA=1 pnpm build` o, solo para
- * medir, con `?video=medir` en la dirección.
+ * La bandera del video del sorteo (`src/video/`, #31), que se arma en el aparato
+ * de quien lo pide. Apagada por defecto. Se prende con `VITE_VIDEO_DESCARGA=1 pnpm build`
+ * o, en la página de muestra, con `?video=medir` en la dirección: sin la variable,
+ * el armado del sitio no trae el video y el parámetro no hace nada.
  */
 export function videoDescarga(value: unknown = import.meta.env.VITE_VIDEO_DESCARGA, search: string = currentSearch()): boolean {
   if (value === "1") return true;

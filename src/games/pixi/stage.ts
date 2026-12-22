@@ -10,9 +10,13 @@ import { T, getLang, setPickSeed, t } from "../../i18n";
 import { LCOLORS, anotarGolpe, app as estado, auditaCon, drawAvatar, largoNominal, lugarDelShow, paceFactor, paraCompartir, params, skipMotion, takeShowGate, type Beacon } from "../../state";
 import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
 import { beep, callarEfectos, note } from "../../sound";
+import { Cadencia, darLosPasos, pasosDelCuadro } from "../cuadros-parejos";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
 import { registerSkip, releaseScreen, takeOverScreen, winnerNames } from "../overlay";
+import { AMARILLO, caraDelShow, conMundo, resalte } from "../cara";
+import { FONT, MONO, placaDelShow } from "../placas";
 import { Camera } from "./camera";
 import { Gobernador, ajustesDe, aprender, dibujaPorSoftware, esPorPlaca, nivelInicial, nivelMedido, type Nivel } from "./calidad";
 import { guardiaNombre, meter } from "./encuadre";
@@ -25,7 +29,7 @@ import { CHIP_SCALE, LEGIBLE, dibujadoSeLee, escalaChipLegible, letraMinima, seL
 import { ajusteGanador, ENTRADA_RELATOR, nombreDeLaFicha, sobrepasoRelator } from "./ganador-altura";
 import { acomodarGanador, ajustarEnRenglones, nombresDelJuego, planNombres } from "../nombres";
 import { separarEtiquetas, type Rect as RectNombre } from "./kit/nombres";
-import { estadoFoco, latidosFoco, tiemposFoco } from "./foco";
+import { estadoFoco, horaDelFoco, latidosFoco, tiemposDelGolpe } from "./foco";
 import { FocoVista, type FocoPunto } from "./foco-vista";
 import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirEnDos, tapado, type Caja as CajaPalabra, type LugarDePalabra } from "./palabra-sala";
 import type { Arc } from "../drama";
@@ -75,7 +79,8 @@ export function medidasContador(k: number): { fuente: number; alto: number; aire
 }
 export { LEGIBLE, letraMinima, letraSala } from "./letra";
 export const CREAM = 0xf6efe2;
-export const YELLOW = 0xffc629;
+/** Lo que se resalta en un juego. Con la cara nueva del show (`../cara.ts`) va en claro: el amarillo es solo de quien ganó. */
+export const YELLOW: number = resalte();
 
 /**
  * El contorno de un texto claro que va suelto sobre la escena, donde lo de
@@ -138,8 +143,7 @@ export class PixiInitError extends Error {
   }
 }
 
-export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
-export const MONO = "ui-monospace, Consolas, monospace";
+export { FONT, MONO };
 
 /**
  * El tamaño de los chips con nombre, sobre el de 12 px de letra en una
@@ -208,6 +212,8 @@ export interface PixiStage {
   /** El 3D cayó al 2D en medio del show (`tres/salida-2d.ts`): la corona que todavía no se armó vuelve al foco del 2D. */
   focoDel2D(): void;
   face(name: string): Texture;
+  /** El personaje de una persona para ponerlo al lado de su nombre, con la cara nueva del show. Sin ella, `null`. */
+  figura?(name: string): Texture | null;
   text(s: string, style: TextStyleOptions): Text;
   /**
    * Un chip con la cara y el nombre, anclado por la izquierda al medio.
@@ -298,6 +304,10 @@ export interface PixiStage {
    */
   decisivoEn(reloj: () => number, desde: number): void;
   onResize(fn: () => void): void;
+  /** Quiénes siguen en juego ahora, según el plan: lo usa el mundo sin WebGL si tiene que seguir el show a la mitad (`mundo/relevo.ts`). */
+  siguen?(fn: QuienesSiguen): void;
+  /** El 3D se cayó y no vuelve (`tres/enchufe.ts`): desde este cuadro, el show sigue en el mundo sin WebGL. */
+  sin3D?(): void;
   /**
    * Vuelve a armar la escena como al cambiar el tamaño, sin mover la cámara: lo usa el juego que pasa del 3D al 2D en
    * medio del show (`tres/salida-2d.ts`).
@@ -325,6 +335,8 @@ export interface OpcionesCorona {
   sinLatidos?: boolean;
   /** El cartel entra con el golpe (la luz, el acercamiento y la fanfarria) y no un instante después, con la placa. */
   cartelConGolpe?: boolean;
+  /** A cuántos segundos reales de coronar cae el golpe, si no es a los del arco. Hasta ahí el foco no prende nada (`horaDelFoco`). */
+  golpeEn?: number;
 }
 
 /**
@@ -561,11 +573,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   };
   setPickSeed(rng);
 
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches
+  // Con la cara nueva (`../cara.ts`) el show siempre es de noche, y ninguna persona va de amarillo antes de que alguien gane.
+  const mundo = conMundo();
+  const dark = mundo || (matchMedia("(prefers-color-scheme: dark)").matches
     ? document.documentElement.dataset.theme !== "light"
-    : document.documentElement.dataset.theme === "dark";
+    : document.documentElement.dataset.theme === "dark");
   const cs = getComputedStyle(document.documentElement);
-  const P = LCOLORS.map((v) => hex(cs.getPropertyValue(v)));
+  const P = LCOLORS.filter((v) => !mundo || v !== "--yellow").map((v) => hex(cs.getPropertyValue(v)));
 
   const app = new Application();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -696,7 +710,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     shown = true;
     ov.style.display = "block";
     document.body.style.overflow = "hidden";
-    takeOverScreen(ov);
+    // La escena de quien ganó va por encima del estadio, en la página: si hay que pedir la pantalla completa, es de la página entera.
+    takeOverScreen(mundo ? document.documentElement : ov);
     registerSkip(onSkip);
   };
 
@@ -720,10 +735,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     return (name) => {
       let tx = memo.get(name);
       if (!tx) {
-        const c = document.createElement("canvas");
-        c.width = c.height = lado;
-        const cx = c.getContext("2d");
+        // Con la cara nueva, la persona en vez del emblema.
+        const suyo = caraDelShow()?.retrato(name, lado);
+        const c = suyo ?? document.createElement("canvas");
+        const cx = suyo ? null : c.getContext("2d");
         if (cx) {
+          c.width = c.height = lado;
           cx.fillStyle = avatarColor(name);
           cx.fillRect(0, 0, lado, lado);
           drawAvatar(cx, name, m, m, 7 * celda);
@@ -878,12 +895,25 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     });
   };
 
+  /** El personaje de una persona para su rótulo, sin fondo. Uno por persona. */
+  const rotulosDe = new Map<string, Texture>();
+  const figuraDelRotulo = (name: string): Texture | null => {
+    let tx = rotulosDe.get(name);
+    if (tx) return tx;
+    const c = caraDelShow()?.figura(name, 76);
+    if (!c) return null;
+    tx = new Texture({ source: new CanvasSource({ resource: c, autoGenerateMipmaps: true, scaleMode: "linear" }) });
+    rotulosDe.set(name, tx);
+    texturas.push(tx);
+    return tx;
+  };
+
   const chip = (name: string, scale = 1, faceOf = name, textura: Texture | null = null, conCara = true, completo = false): Container => {
     const k = u() * scale * CHIP_SCALE * (compartir ? 1.2 : 1);
     const c = new Container();
     chipsVivos.add(c);
     dueno.set(c, [name, faceOf]);
-    const label = text(name, { fontSize: 12 * k, fontWeight: "800", fill: INK });
+    const label = text(name, { fontSize: 12 * k, fontWeight: "800", fill: mundo ? CREAM : INK });
     rotulos?.set(label, { rol: completo ? "puente" : "chip", original: faceOf });
     // En los renglones que haga falta, sin cortar el nombre ni achicarlo. El completo (el puente hasta el cartel) tiene todo el
     // ancho; el del juego, lo que mide una ficha de unas veinte letras.
@@ -894,12 +924,18 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     }, 1);
     label.text = a.lineas.join("\n");
     const alto = a.lineas.length > 1 ? Math.max(22 * k, label.height + 7 * k) : 22 * k;
-    const av = new Sprite(textura ?? face(faceOf));
+    const rotulo = mundo && !textura ? figuraDelRotulo(faceOf) : null;
+    const av = new Sprite(textura ?? rotulo ?? face(faceOf));
     av.width = av.height = 16 * k;
     av.position.set(5 * k, 3 * k);
+    // La persona asoma por arriba del rótulo, parada en su borde.
+    if (rotulo) {
+      av.width = av.height = 24 * k;
+      av.position.set(0, alto - 24 * k);
+    }
     label.position.set((conCara ? 25 : 7) * k, 3.5 * k);
     const w = label.width + (conCara ? 32 : 14) * k;
-    const bgc = new Graphics()
+    const bgc = mundo ? placaDelShow(new Graphics(), 0, 0, w, alto, 7 * k, 1.5 * k) : new Graphics()
       .roundRect(3 * k, 3 * k, w, alto, 5 * k)
       .fill(INK)
       .roundRect(0, 0, w, alto, 5 * k)
@@ -925,6 +961,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
 
   let rafId = 0;
   let dead = false;
+  /** El mundo se ve detrás del título (cara nueva) y el juego todavía no larga. */
+  let previo = false;
+  let porDecir: [msg: string, heat: number, grito: boolean] | null = null;
   let loopFn: ((dt: number, now: number) => void) | null = null;
   const resizers: (() => void)[] = [];
   const cleaners: (() => void)[] = [];
@@ -1032,14 +1071,23 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let cartelAlto: { m: number; k: number; ph: number } | null = null;
   /** El foco de la corona va sobre un 3D que arrancó (`focoSobreTres`). Sin el pedido, el foco es el del 2D. */
   let focoTres = false;
+  /** El mundo sin WebGL, para cuando el 3D no arranca o se cae y no vuelve. */
+  const relevo = relevoDelEstadio(ov, dark, beacon.randomness);
   /** Las vistas de foco ya armadas sobre el 3D: si el 3D cae al 2D, pasan al foco del 2D (`focoDel2D`). */
   const focosTres: FocoVista[] = [];
+  /** Dónde está quien gana en la pantalla, según el juego (`ganadorEn`): de ahí sale en la escena de la cara nueva. */
+  let ganadorAhora: (() => { x: number; y: number; w: number; h: number } | null) | null = null;
+  const enSuLugar = (): { x: number; y: number; r: number } | null => {
+    const b = ganadorAhora?.();
+    return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2, r: Math.max(b.w, b.h) / 2 } : null;
+  };
   /** La superficie del cartel en pantalla, el puente con el nombre completo y si el cartel ya lo muestra legible (`despejarGanador`). */
   let fondoGanador: () => { x: number; y: number; w: number; h: number } | null = () => null;
   let nombrePrevio: Container | null = null, textoGanador = "";
   let nombreListo = (): boolean => false;
 
   const crown = (names: string[], winners: readonly number[], conFoco = false, caraPropia?: (persona: number) => Texture | null, opciones: OpcionesCorona = {}): Crown => {
+    relevo.gente(names, winners);
     if (identPedida && !ident) {
       ident = identidadDe(names);
       (window as unknown as { __identidad: Identidad }).__identidad = ident.estado;
@@ -1228,7 +1276,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         .roundRect(-pw / 2 + 10 * k, -ph / 2 + 10 * k, pw, ph, 14 * k)
         .fill(INK)
         .roundRect(-pw / 2, -ph / 2, pw, ph, 14 * k)
-        .fill(YELLOW)
+        .fill(AMARILLO)
         .stroke({ width: 5 * k, color: INK });
       plate.addChild(bgp);
       const x0 = -pw / 2 + (big && !caraArriba ? 112 : 28) * k;
@@ -1343,7 +1391,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         // cartel y `tg` la del golpe, en segundos del juego (los tiempos del
         // foco son reales, y el selector de duración estira los del juego).
         const pace = paceFactor();
-        const T = vista && foco ? tiemposFoco(foco.arco) : null;
+        const T = vista && foco ? tiemposDelGolpe(foco.arco, opciones.golpeEn) : null;
         const tr = tt * pace;
         const tg = T ? tt - T.golpe / pace : tt;
         // Con `cartelConGolpe` el cartel no espera a la placa: su línea de tiempo se adelanta lo que tarda en arrancar el rebote, así
@@ -1357,16 +1405,22 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         lastPlaca = placa;
         lastFoco = foco;
         root.visible = true;
-        plate.visible = placa && (conGolpe ? tg >= 0 : tp >= 0);
+        // Con la cara nueva, en el mismo cuadro en que salía el cartel se abre la escena de quien ganó, desde donde estaba.
+        const saleElCartel = placa && (conGolpe ? tg >= 0 : tp >= 0), cara = caraDelShow();
+        plate.visible = saleElCartel && !cara;
         // La primera vez que se ve el cartel de quien gana: la hora queda anotada y la sala se entera (`en-hora.ts`).
-        if (plate.visible && !coronaVista) {
+        if (saleElCartel && !coronaVista) {
           coronaVista = true;
           mark("corona", String(Date.now()));
           avisarCorona();
+          relevo.coronar();
+          const r = view.getBoundingClientRect(), suyo = foco ?? enSuLugar();
+          cara?.corona({ nombres: all, personas: winners, hace: Math.max(0, conGolpe ? tg : tp) * pace,
+            desde: suyo ? { x: r.left + (suyo.x * r.width) / Math.max(1, sw()), y: r.top + (suyo.y * r.height) / Math.max(1, sh()), r: suyo.r } : null });
         }
         // `?auditar=`: cuándo cae cada parte del golpe (la luz, el cartel), en segundos del reloj de la página: lo lee `scripts/medir-drama-carrera.mjs`.
         if (params.get("auditar")) {
-          if (plate.visible) anotarGolpe("cartel");
+          if (saleElCartel) anotarGolpe("cartel");
           if (foco && T && tr >= T.golpe) anotarGolpe("luz");
         }
         tl.time(Math.max(0, tp));
@@ -1390,7 +1444,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
               vibro = true;
               vibrar(GOLPE_GANADOR);
             }
-            vista.pintar(estadoFoco(foco.arco, tr), foco, sw(), sh(), u());
+            vista.pintar(estadoFoco(foco.arco, horaDelFoco(foco.arco, tr, opciones.golpeEn)), foco, sw(), sh(), u());
             view.dataset.foco = tr.toFixed(2);
           } else vista.esconder();
         }
@@ -1406,7 +1460,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           beep(note(7 - 2 * i), 0.6, "triangle", 0.04);
         });
         // El cartel queda anotado para el auditor exigente, en píxeles del lienzo.
-        if (placa && tp > 0.6) {
+        if (placa && !cara && tp > 0.6) {
           const b = plate.getBounds();
           const res = app.renderer.resolution;
           view.dataset.cartel = [b.x, b.y, b.width, b.height].map((v) => Math.round(v * res)).join(",");
@@ -1416,7 +1470,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         // el ruido se pierde en Zoom).
         const k = u();
         const W = sw(), H = sh();
-        const n = aj.papeles;
+        // Los papelitos de la cara nueva son de su escena, que tapa el juego.
+        const n = cara ? 0 : aj.papeles;
         while (tiras.length < n) {
           const s = new Sprite(Texture.WHITE);
           s.anchor.set(0.5);
@@ -1437,7 +1492,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         });
       },
       enfocar(foco) {
-        if (vista) vista.pintar(estadoFoco(foco.arco, lastT * paceFactor()), foco, sw(), sh(), u());
+        if (vista) vista.pintar(estadoFoco(foco.arco, horaDelFoco(foco.arco, lastT * paceFactor(), opciones.golpeEn)), foco, sw(), sh(), u());
         lastFoco = foco;
       },
       rebuild() {
@@ -1453,7 +1508,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         const sx = plate.scale.x;
         const sy = plate.scale.y;
         plate.scale.set(1);
-        app.renderer.generateTexture(plate).destroy(true);
+        if (!caraDelShow()) app.renderer.generateTexture(plate).destroy(true);
         plate.scale.set(sx, sy);
         // El foco: sus texturas y sus formas, dibujadas una vez en el aire para
         // que el golpe que mira toda la sala no pague el primer cuadro.
@@ -1640,6 +1695,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       commentEl.classList.remove("grito");
       musicCue(calor);
       lectorEl.textContent = texto;
+      relevo.palabra(texto);
     },
     cuadro(t, duras = [], centro, sinContador = false) {
       if (!palabraDicha) return esconderPalabra();
@@ -1761,6 +1817,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       return b ? b.y + b.h : null;
     },
     ganadorEn(fn, cuerpo, estado) {
+      ganadorAhora = fn;
       const T = (window as unknown as { __tinkazo?: { ganador: unknown; cuerpoGanador: unknown; estadoGanador: unknown } }).__tinkazo;
       if (T) {
         T.ganador = fn;
@@ -1774,6 +1831,11 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     color: (k) => P[((k % P.length) + P.length) % P.length] ?? 0xe93d9c,
     say(msg, heat = 0, grito = false) {
+      // Antes de largar, con el título todavía arriba: lo que el juego dice en su primer cuadro espera a que empiece.
+      if (previo) {
+        porDecir = [msg, heat, grito];
+        return;
+      }
       // Fixture explícito de auditoría: nunca se instala en un sorteo normal.
       const fixture = auditaCon("camara")
         ?(window as unknown as { __auditarGanador?: { relator: (msg: string, heat: number) => string } }).__auditarGanador : null;
@@ -1790,12 +1852,15 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     focoSobreTres() {
       focoTres = true;
+      relevo.vigilar();
     },
+    siguen: (fn) => relevo.siguen(fn),
+    sin3D: () => relevo.entrar(),
     focoDel2D() {
       focoTres = false;
       for (const f of focosTres) f.usar2D();
     },
-    face, text, chip, tags, batch, breath, mark, crown, palabra,
+    face, figura: figuraDelRotulo, text, chip, tags, batch, breath, mark, crown, palabra,
     onResize: (fn) => resizers.push(fn),
     rearmar: () => repaint(true),
     onCleanup: (fn) => cleaners.push(fn),
@@ -1804,8 +1869,16 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     run(fn) {
       loopFn = fn;
+      // Lo que de verdad se ve en este show. Si se pidió el 3D y no arrancó, el mundo sin WebGL desde el primer cuadro.
+      if (opts.transparente && !document.getElementById("tres-canvas")) relevo.entrar();
+      else ov.dataset.motor = opts.transparente ? "3d" : "2d";
+      const cadencia = new Cadencia();
+      /** La calidad mínima la dice el lienzo del 3D, así vale para todos los juegos. */
+      const enElMinimo = (): boolean => document.getElementById("tres-canvas")?.dataset.calidad === "minima";
       let prev = 0;
       let start = -1;
+      /** Lo que ya se vio del mundo antes de largar: lo que se mueve solo (las hojas, las luces) sigue y no salta. */
+      let antes = 0;
       let cuadroAuditoria = 0;
       /** Lo que se llevó el código del juego en el cuadro anterior: ver `Gobernador`. */
       let codigo = 0;
@@ -1818,6 +1891,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       let tJuego = 0;
       const mitad = largoNominal() / 2;
       const enElDecisivo = (): boolean => (decisivo ? decisivo.reloj() >= decisivo.desde : mitad > 0 && tJuego >= mitad);
+      /** Cuánto le falta para eso, en segundos de juego. */
+      const faltaParaElDecisivo = (): number => (decisivo ? decisivo.desde - decisivo.reloj() : mitad - tJuego);
       if (reloj) {
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
@@ -1826,8 +1901,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         cleaners.push(() => anotarCierre(null));
       }
       const cuadro = (now: number): void => {
-        const dt = prev ? Math.min(0.05, (now - prev) / 1000) / pace : 0;
-        if (prev) gobernador.cuadro(now - prev, codigo);
+        const pasos = prev ? pasosDelCuadro(now - prev) : [0];
+        if (prev) gobernador.cuadro(now - prev, codigo, enElMinimo());
         const c0 = performance.now();
         prev = now;
         if (start < 0) {
@@ -1841,12 +1916,18 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
             loopFn?.(d, t);
             tJuego += d;
             return !dead;
-          }, enElDecisivo);
+          }, enElDecisivo, faltaParaElDecisivo);
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));
-        } else loopFn?.(dt, (now - start) / 1000);
+        } else {
+          // Un cuadro lento se reparte en varios pasos: el show dura lo mismo en todos los aparatos (`cuadros-parejos.ts`).
+          darLosPasos(pasos, (d) => {
+            if (!dead) loopFn?.(d / pace, (now - start) / 1000 + antes);
+          });
+        }
         if (dead) return;
+        relevo.cuadro();
         // El pico del zoom de emoción, en la hora de la cámara, para el auditor
         // de emoción: si no hubo zoom de emoción, no se anota nada.
         const pico = cam.pico();
@@ -1856,7 +1937,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         }
         guardia();
         if (ninoPedido) letrasNino();
-        app.renderer.render(app.stage);
+        // Con la escena de quien ganó ya encima, el juego sigue contando su tiempo pero no se dibuja.
+        if (!caraDelShow()?.tapaElJuego()) app.renderer.render(app.stage);
         if (auditaCon("camara")) {
           (window as unknown as { __auditarGanador?: { frame: (cuadro: number, timestamp: number) => void } })
             .__auditarGanador?.frame(++cuadroAuditoria, now);
@@ -1870,10 +1952,56 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // Un cuadro que lanza no deja el estadio tapando la pantalla: se cierra y sale el resultado (`cuadro-seguro.ts`).
       const loop = (now: number): void => {
         if (dead) return;
+        // Con la calidad mínima, veinticuatro cuadros parejos.
+        if (enElMinimo() && !cadencia.dibuja(now)) {
+          rafId = requestAnimationFrame(loop);
+          return;
+        }
         if (cuadroOCierre(cuadro, now, () => stage.cleanup()) && !dead) rafId = requestAnimationFrame(loop);
       };
+      /**
+       * La cara nueva: mientras la sala lee el título, el mundo del juego ya se ve detrás, vivo y parado en su primer instante.
+       * El reloj del juego no corre (`dt` en cero), nada suena y nada se dice hasta que larga, así que el show dura lo mismo.
+       */
+      const mostrarElMundo = (): void => {
+        previo = true;
+        // Detrás del título va el mundo solo: ni contador ni listas de un juego que todavía no empezó.
+        hud.renderable = false;
+        ov.classList.add("st-previo");
+        ov.style.display = "block";
+        document.body.style.overflow = "hidden";
+        let desde = -1;
+        const cuadroPrevio = (now: number): void => {
+          if (!previo || dead) return;
+          if (desde < 0) {
+            desde = now;
+            caraDelShow()?.mundoListo();
+          }
+          antes = (now - desde) / 1000;
+          // Callado solo el juego: la cuenta de la tarjeta (3, 2, 1) sí suena.
+          callarEfectos(true);
+          try {
+            loopFn?.(0, antes);
+          } finally {
+            callarEfectos(false);
+          }
+          guardia();
+          app.renderer.render(app.stage);
+          rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup()));
+        };
+        rafId = requestAnimationFrame(cuadroPrevio);
+      };
       const arrancar = (): void => {
+        if (previo) {
+          previo = false;
+          hud.renderable = true;
+          cancelAnimationFrame(rafId);
+          ov.classList.remove("st-previo");
+        }
         show();
+        caraDelShow()?.arranca();
+        if (porDecir) stage.say(...porDecir);
+        porDecir = null;
         rafId = requestAnimationFrame(loop);
       };
       // Con la tarjeta de "cómo se juega" arriba, lo caro se paga mientras la
@@ -1881,12 +2009,16 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // juego corre recién cuando la tarjeta termina.
       warmUp();
       const gate = takeShowGate();
-      if (gate) void gate.then(() => (dead ? undefined : arrancar()));
-      else arrancar();
+      if (gate) {
+        void gate.then(() => (dead ? undefined : arrancar()));
+        if (caraDelShow() && !dead) mostrarElMundo();
+      } else arrancar();
     },
     cleanup() {
       if (dead) return;
       dead = true;
+      relevo.soltar();
+      delete ov.dataset.motor;
       cancelAnimationFrame(rafId);
       removeEventListener("resize", onResize);
       stopWatching();
@@ -1906,6 +2038,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       }, 0);
       base.style.visibility = "";
       commentEl.classList.remove("grito");
+      ov.classList.remove("st-previo");
       releaseScreen();
       ov.style.display = "none";
       document.body.style.overflow = "";

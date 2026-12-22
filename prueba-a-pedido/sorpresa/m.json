@@ -1,0 +1,566 @@
+{
+ "sapo": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ },
+ "trompo": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ },
+ "pinata": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ },
+ "wheel": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ },
+ "guajojo": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ },
+ "toborochi": {
+  "rondas": 0,
+  "filas": [
+   {
+    "antes": 5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 4,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 3,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 2,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 1,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   },
+   {
+    "antes": 0.5,
+    "rondas": 0,
+    "azar": 0,
+    "solas": 0,
+    "tasas": {},
+    "mejor": {
+     "regla": "",
+     "tasa": 0
+    }
+   }
+  ],
+  "sabido": 0
+ }
+}

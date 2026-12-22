@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { leerMp4 } from "../../scripts/lib/mp4-leer.mjs";
+import { caminoDelVideo, conCodificador, FRECUENCIA, type Trabajo } from "./codificar";
+import { MEDIDAS_DEL_VIDEO } from "./tipos";
+
+const M = MEDIDAS_DEL_VIDEO.vertical;
+const parte = (n: number, type: "key" | "delta") => ({ type, byteLength: 4, copyTo: (d: Uint8Array) => d.fill(n % 250) });
+let abiertos = 0, masAbiertos = 0;
+
+/** Un navegador de mentira. Lo que no se nombra, no existe. */
+function navegador(o: { imagen?: boolean; sonido?: boolean; graba?: boolean; rompe?: number }): void {
+  vi.stubGlobal("CanvasRenderingContext2D", class { roundRect(): void {} });
+  vi.stubGlobal("MediaRecorder", o.graba === undefined ? undefined : { isTypeSupported: () => o.graba });
+  vi.stubGlobal("VideoFrame", o.imagen === undefined ? undefined : class {
+    constructor() { masAbiertos = Math.max(masAbiertos, ++abiertos); }
+    close(): void { abiertos--; }
+  });
+  const hacer = (puede: boolean, imagen: boolean) => class {
+    static isConfigSupported = async () => ({ supported: puede });
+    state = "configured";
+    encodeQueueSize = 0;
+    private van = 0;
+    constructor(private readonly o: { output(p: unknown, d?: unknown): void; error(e: Error): void }) {}
+    configure(): void {}
+    encode(x: { numberOfFrames?: number }, k?: { keyFrame: boolean }): void {
+      const datos = { decoderConfig: { description: Uint8Array.of(1, 2, 3, 4) } };
+      if (imagen && this.van === rompe) return this.o.error(new Error("se rompió el codificador"));
+      if (imagen) this.o.output(parte(this.van, k?.keyFrame ? "key" : "delta"), this.van++ ? undefined : datos);
+      else for (let n = x.numberOfFrames ?? 0; n > 0; n -= 1024) this.o.output(parte(this.van, "key"), this.van++ ? undefined : datos);
+    }
+    async flush(): Promise<void> {}
+    close(): void { this.state = "closed"; }
+  };
+  const rompe = o.rompe ?? -1;
+  vi.stubGlobal("VideoEncoder", o.imagen === undefined ? undefined : hacer(o.imagen, true));
+  vi.stubGlobal("AudioEncoder", o.sonido === undefined ? undefined : hacer(o.sonido, false));
+  vi.stubGlobal("AudioData", class { numberOfFrames: number; constructor(d: { numberOfFrames: number }) { this.numberOfFrames = d.numberOfFrames; } close(): void {} });
+  abiertos = masAbiertos = 0;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const trabajo = (mas: Partial<Trabajo> = {}): Trabajo & { avances: number[]; dibujados: number[] } => {
+  const avances: number[] = [], dibujados: number[] = [];
+  return {
+    medida: M, lienzo: {} as HTMLCanvasElement, cuadros: 90, avance: (k) => avances.push(k), dibujar: async (i) => void dibujados.push(i),
+    sonido: async () => ({ length: 3 * FRECUENCIA, numberOfChannels: 2, getChannelData: () => new Float32Array(3 * FRECUENCIA) }) as unknown as AudioBuffer, ...mas, avances, dibujados,
+  };
+};
+
+describe("con qué se arma el video", () => {
+  it("elige el mejor camino que el navegador tenga, y lo dice si no hay ninguno", async () => {
+    const camino = async (o: Parameters<typeof navegador>[0]) => {
+      navegador(o);
+      return caminoDelVideo(M);
+    };
+    expect(await camino({ imagen: true, sonido: true, graba: true })).toBe("codificador");
+    expect(await camino({ imagen: true, graba: true })).toBe("grabador");
+    expect(await camino({ imagen: true, sonido: false, graba: false })).toBe("mudo");
+    expect(await camino({ imagen: false, graba: true })).toBe("grabador");
+    expect(await camino({ graba: false })).toBeNull();
+    expect(await camino({})).toBeNull();
+  });
+
+  it("si preguntarle al navegador falla, no se cae", async () => {
+    navegador({ imagen: true, sonido: true, graba: false });
+    vi.stubGlobal("VideoEncoder", { isConfigSupported: () => { throw new TypeError("no conozco eso"); } });
+    expect(await caminoDelVideo(M)).toBeNull();
+  });
+});
+
+describe("el camino de siempre", () => {
+  it("arma el archivo con todos los cuadros en orden, y suelta cada uno antes del siguiente", async () => {
+    navegador({ imagen: true, sonido: true });
+    const t = trabajo(), v = leerMp4(new Uint8Array(await (await conCodificador(t, true)).arrayBuffer()));
+    expect(t.dibujados).toEqual(Array.from({ length: 90 }, (_, i) => i));
+    expect([abiertos, masAbiertos]).toEqual([0, 1]);
+    expect(t.avances.at(-1)).toBe(1);
+    expect(v.pistas.map((p) => [p.tipo, p.segundos])).toEqual([["vide", 3], ["soun", 3]]);
+  });
+
+  it("sin sonido sale igual, con la imagen sola", async () => {
+    navegador({ imagen: true });
+    const v = leerMp4(new Uint8Array(await (await conCodificador(trabajo({ sonido: () => Promise.reject(new Error("no se tenía que pedir")) }), false)).arrayBuffer()));
+    expect(v.pistas).toHaveLength(1);
+  });
+
+  it("se puede dejar en cualquier momento, y no queda nada abierto", async () => {
+    navegador({ imagen: true, sonido: true });
+    const quien = new AbortController(), dibujados: number[] = [];
+    const t = trabajo({ senal: quien.signal, dibujar: async (i) => { dibujados.push(i); if (i === 20) quien.abort(); } });
+    await expect(conCodificador(t, true)).rejects.toMatchObject({ name: "AbortError" });
+    expect(dibujados.at(-1)).toBe(20);
+    expect(abiertos).toBe(0);
+  });
+
+  it("si el codificador se rompe a la mitad, lo dice en vez de dar un archivo cortado", async () => {
+    navegador({ imagen: true, sonido: true, rompe: 30 });
+    await expect(conCodificador(trabajo(), true)).rejects.toThrow("se rompió el codificador");
+    expect(abiertos).toBe(0);
+  });
+});

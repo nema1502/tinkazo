@@ -45,7 +45,7 @@ describe("la carrera nueva: el plan es puro y cumple la regla del niño", () => 
 
   it("al coronar, ninguna de las dos repite el nombre en el relator ni suena antes del golpe; la nueva además no deja el contador bajo el cartel", () => {
     expect(planCarrera(ctxDe(18, 7), NUEVA).alCoronar).toEqual({ sinAnuncio: true, sinMarcador: true, sinLatidos: true, cartelConGolpe: true });
-    expect(planCarrera(ctxDe(18, 7)).alCoronar).toEqual({ sinAnuncio: true, sinLatidos: true, cartelConGolpe: true });
+    expect(planCarrera(ctxDe(18, 7)).alCoronar).toEqual({ sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, golpeEn: 1.7 });
   });
 
   it("la duración es la de siempre: la recta nueva mide lo mismo (solo la foto del duelo suma unos segundos)", () => {

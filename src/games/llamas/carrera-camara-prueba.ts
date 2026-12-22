@@ -8,7 +8,7 @@
  * de movimiento no cambia estas pruebas mientras `posicion` siga devolviendo dónde pisa cada una.
  */
 
-import { tiemposFoco } from "../pixi/foco";
+import { FOTO } from "./foto-de-llegada";
 import { tamanoLetra } from "../pixi/kit/nombres";
 import { camara3D, type Pose3D } from "./carrera-3d-mapa";
 import { aLaVistaPx, cajaEnPantalla, crearCamara3D, type Plano, type Puesto } from "./carrera-camara";
@@ -80,7 +80,7 @@ export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps
   const carr = carrilesDe(P, d.lanes.length, tamanoLetra("nombre", P.u));
   const Xs = 0;
   const metaX = Xs + RECTA * P.w + LLAMA_HOCICO * carr.esc;
-  const tGolpe = d.tCrown + tiemposFoco(d.final.story.arc).golpe;
+  const tGolpe = d.tCrown + FOTO.golpe;
   const cam = crearCamara3D({ marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX, carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc } });
   const cuadros: Cuadro[] = [];
   let golpeEn: number | null = null;

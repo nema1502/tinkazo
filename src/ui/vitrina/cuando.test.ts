@@ -5,7 +5,7 @@ import { RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrin
 
 /** Cuándo la vitrina muestra el 3D y cuándo queda la imagen (#626). */
 
-const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", compartir: false, reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
+const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
 const JUEGO = { ofrecido: true, conLargada: true };
 const con = (x: Partial<AparatoDeLaVitrina>): ReturnType<typeof porQueLaImagen> => porQueLaImagen({ ...BUENO, ...x }, JUEGO);
 
@@ -20,13 +20,11 @@ describe("cuándo va el 3D en la vitrina", () => {
     ["con ahorro de datos", { ahorroDeDatos: true }, "aparato"],
     ["con 3g", { conexion: "3g" }, "aparato"],
     ["con 2g", { conexion: "2g" }, "aparato"],
-    ["con 3g aunque el juego ya esté bajado", { conexion: "3g", yaBajado: true }, "aparato"],
-    ["sin placa de video", { software: true }, "aparato"],
-    ["si el show ya bajó al 2D en este aparato", { sin3D: true }, "aparato"],
     ["con movimiento reducido", { reducido: true }, "movimiento"],
     ["con poca batería", { bateriaBaja: true }, "bateria"],
     ["en calidad baja", { nivel: "baja" }, "calidad"],
-    ["si los juegos van en 2D", { motor: "clasico" }, "juego"],
+    ["sin placa de video, o si el show ya tropezó en este aparato", { nivel: "minima" }, "calidad"],
+    ["con el motor anterior, para probar", { motor: "clasico" }, "juego"],
   ] as const)("%s queda la imagen", (_, x, porque) => {
     expect(con(x)).toBe(porque);
   });
@@ -37,7 +35,7 @@ describe("cuándo va el 3D en la vitrina", () => {
   });
 
   it("con ?motor=3d va igual sin placa o en calidad baja, pero nunca con movimiento reducido ni sin WebGL", () => {
-    expect(con({ motor: "3d", software: true, sin3D: true, nivel: "baja", bateriaBaja: true })).toBeNull();
+    expect(con({ motor: "3d", nivel: "minima", bateriaBaja: true })).toBeNull();
     expect(con({ motor: "3d", reducido: true })).toBe("movimiento");
     expect(con({ motor: "3d", webgl: false })).toBe("aparato");
   });

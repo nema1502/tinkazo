@@ -396,6 +396,7 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
+  "sitio/prendido.ts": ["VITE_SITIO_NUEVO"],
   // La llave de quien organiza: la bandera con su entorno inyectable, y el control del armado, que lee el entorno de
   // `vite.config.ts` y nombra las tres en sus mensajes. La carga del módulo lee el literal (`carga.ts`).
   "llave/bandera.ts": ["VITE_LLAVE"],
@@ -404,6 +405,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // mensajes.
   "ingreso/bandera.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE"],
   "ingreso/en-el-build.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE", "VITE_GOOGLE_CLIENT_ID"],
+  // Lo lee la configuración de Vite, que recibe el entorno en un objeto: el sitio lee la bandera derecho, en `flags.ts`.
+  "video/en-el-build.ts": ["VITE_VIDEO_DESCARGA"],
 };
 
 describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {
