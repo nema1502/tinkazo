@@ -64,7 +64,7 @@ describe("las líneas de la noche", () => {
 
   it("un sorteo escondido: línea amarilla con su número y su hora", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), [...seis(), sello(9, -300)]), { conEvento: true, hora, t: es });
-    expect(l).toEqual([{ tipo: "falta", texto: "Falta el sorteo #9: lo hizo la misma cuenta a las h-300 y no está en este evento." }]);
+    expect(l).toEqual([{ tipo: "falta", texto: "El sorteo #9 no está en este evento: lo hizo la misma cuenta a las h-300. Puede ser de otro evento." }]);
   });
 
   it("sin el evento en el enlace, los otros sorteos de la noche se cuentan sin amarillo", () => {
@@ -78,7 +78,7 @@ describe("las líneas de la noche", () => {
     const { id: _b, ...dudoso } = sello(8, 60, { drawn: null });
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), [...seis(), escondido, dudoso]), { conEvento: true, hora, t: en });
     expect(l).toEqual([
-      { tipo: "falta", texto: "A draw is missing: the same account ran it at h50 and it isn't in this event." },
+      { tipo: "falta", texto: "A draw the same account ran at h50 isn't in this event. It may belong to another event." },
       { tipo: "neutral", texto: "The same account sealed another list at h60. We couldn't tell whether it was drawn." },
     ]);
   });
@@ -95,7 +95,7 @@ describe("las líneas de la noche", () => {
   it("el estado no va solo en el color: el verde y la falta llevan su signo en negrita, y la falta dice Ojo al lector", () => {
     const html = htmlDeLaNoche(
       [
-        { tipo: "falta", texto: "Falta el sorteo #9" },
+        { tipo: "falta", texto: "El sorteo #9 no está acá" },
         { tipo: "ok", texto: "Todos" },
         { tipo: "neutral", texto: "Otro" },
       ],
@@ -103,7 +103,7 @@ describe("las líneas de la noche", () => {
       es("nocheOjo"),
     );
     // Los signos los pone la hoja de estilos en el <b> de cada línea (.check.ok b::before y .check.falta b::before).
-    expect(html).toContain('<li class="check pending falta"><b><span class="sr-only">Ojo: </span>Falta el sorteo #9</b></li>');
+    expect(html).toContain('<li class="check pending falta"><b><span class="sr-only">Ojo: </span>El sorteo #9 no está acá</b></li>');
     expect(html).toContain('<li class="check ok"><b>Todos</b></li>');
     expect(html).toContain('<li class="check"><span>Otro</span></li>');
   });
@@ -179,6 +179,28 @@ describe("la tanda y quién entró", () => {
   it("dice la tanda de este evento", () => {
     expect(textoDeTanda(2, 6, es)).toBe("Tanda 2 de 6 de este evento");
     expect(textoDeTanda(2, 6, en)).toBe("Draw 2 of 6 of this event");
+  });
+
+  it("en una parte de un evento dice que cuenta las de esta parte, no las del evento entero", () => {
+    expect(textoDeTanda(2, 3, es, true)).toBe("Tanda 2 de 3 de esta parte del evento");
+    expect(textoDeTanda(2, 3, en, true)).toBe("Draw 2 of 3 in this part of the event");
+    expect(textoDeTanda(2, 3, es, false)).toBe(textoDeTanda(2, 3, es));
+  });
+
+  it("un sorteo de otro evento de la misma cuenta no se acusa: el amarillo dice que puede ser de otro evento", () => {
+    for (const t of [es, en]) {
+      expect(t("evDetalleNoche")).toMatch(t === es ? /otro evento de la misma cuenta/ : /another event of the same account/);
+      expect(t("nocheFalta")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
+      expect(t("nocheFaltaSinNumero")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
+      expect(t("evTituloNoche")).not.toMatch(/falta|missing/i);
+    }
+  });
+
+  it("una tanda del enlace que no se encontró entre las de la cuenta se dice como de otra cuenta, no como que no existe", () => {
+    for (const t of [es, en]) {
+      for (const k of ["nocheTandaAjenaUna", "nocheTandaAjenas"]) expect(t(k)).toMatch(t === es ? /otra cuenta/ : /another account/);
+      expect(t("nocheTandaAjenaUna")).not.toMatch(/aparece|show up/);
+    }
   });
 
   it("dice quién entró y quién salió, con un tope de nombres", () => {

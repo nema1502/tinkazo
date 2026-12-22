@@ -5,7 +5,7 @@
  * Sin el parámetro, todo queda como antes de la noche: la página del evento no la busca ni pinta Esa noche, Comprobar no
  * dice qué tanda es ni lee la noche, la herramienta arma los enlaces de siempre (sin `noche` en los comprobantes ni `otras`
  * en las partes de un evento) y los textos que prometen la noche dicen lo de siempre. Un `noche` o un `otras` que llegue en
- * un enlace se lee y se limpia igual (`protocol/noche.ts`), y sin la bandera se ignora.
+ * un enlace se ignora: al leerlo se saca, sin bajar el código que lo limpia (`protocol/noche.ts`, que baja solo con la bandera).
  *
  * Con `?noche=1`, la página hace lo de la noche, y los enlaces de Verificarlo que arma la página del evento llevan la
  * bandera (`conLaNoche`): así quien la mira pasa del evento a cada comprobante sin perderla. Lo que manda a otra persona,

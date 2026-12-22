@@ -288,7 +288,7 @@ async function main(): Promise<void> {
   enlaceVerificado = withMode(location.origin + location.pathname + location.hash, modoDelEnlace);
 
   try {
-    proof = await decodeProof(location.hash);
+    proof = await decodeProof(location.hash, conNoche);
   } catch {
     fail("vNoProof", t("vNoProofDetail"));
     return;
