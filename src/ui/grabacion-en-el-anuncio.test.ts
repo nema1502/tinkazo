@@ -296,7 +296,19 @@ async function arrancarElShow(d: typeof import("./draw")): Promise<void> {
   document.querySelector(".espera")?.remove();
 }
 
+/**
+ * Los relojes largos que deja andando cada prueba. El módulo de una prueba que ya terminó sigue vivo: si el archivo pasaba del
+ * minuto en una máquina lenta, su reintento solo de cada minuto mandaba un sorteo en medio de otra prueba.
+ */
+const relojesLargos = new Set<number>();
+const setTimeoutDeSiempre = globalThis.setTimeout as unknown as (fn: () => void, espera?: number, ...a: unknown[]) => number;
+
 beforeEach(() => {
+  globalThis.setTimeout = ((fn: () => void, espera?: number, ...a: unknown[]) => {
+    const reloj = setTimeoutDeSiempre(fn, espera, ...a);
+    if ((espera ?? 0) >= 30_000) relojesLargos.add(reloj);
+    return reloj;
+  }) as unknown as typeof setTimeout;
   vi.resetModules();
   history.replaceState(null, "", "/");
   sessionStorage.clear();
@@ -335,6 +347,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  for (const reloj of relojesLargos) clearTimeout(reloj);
+  relojesLargos.clear();
+  globalThis.setTimeout = setTimeoutDeSiempre as unknown as typeof setTimeout;
 });
 
 describe("un error de la grabación durante el show y el anuncio", () => {
