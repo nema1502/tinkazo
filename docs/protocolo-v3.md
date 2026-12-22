@@ -821,8 +821,7 @@ Los sobres atan los argumentos con el hash de cada transacción, que se recalcul
 
 | Red | Contrato | sha256 del `.wasm` | Transacción que lo creó | Primera sala | Último bloque |
 |---|---|---|---|---|---|
-
-Todavía no hay ninguno.
+| testnet | `CAYUHUWWY7XWHGFPRL7767YN44DBK2YGQFCMRZZZ3TR3YZMYMA5QFZDW` | `ecc47b4ace4ccba33fdfc103802e8a81110345ec8726186cf144fce103aa1e99` | `f785e8c12e8c01f338ab54596640f00812f83bc4a1b2d8c62d7b00692a402782`, bloque 6.388.353 | 100.001 | ninguno |
 
 **Un contrato oficial se puede retirar, y entonces lleva un último bloque.** El contrato no se apaga y sigue aceptando sellos, así que lo que frena una falla grave es que quien comprueba deje de creerle. Una apertura, un sello o un cierre que entró después de ese bloque da rojo, también en un evento abierto antes. Grabar vale siempre, porque no elige nada. Es la misma regla que en §7.1 de la v2. Si solo queda el estado, una tanda se selló antes del corte si su ronda nace como mucho 30 segundos después de la hora de ese bloque, y las demás se resuelven con su transacción.
 

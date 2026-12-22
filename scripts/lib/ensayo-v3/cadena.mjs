@@ -48,8 +48,8 @@ function erroresDe(diagnosticos) {
   return errores;
 }
 
-export function crearCadena({ S, raiz, passphrase, contrato = null, pedir = (...a) => fetch(...a) }) {
-  const rpcUrl = `${raiz}/rpc`;
+/** `raiz` es una red propia, que tiene todo junto. En una red pública el RPC, el historial y el grifo van cada uno en su dirección. */
+export function crearCadena({ S, raiz, rpcUrl = `${raiz}/rpc`, historial = raiz, grifo = `${raiz}/friendbot`, passphrase, contrato = null, pedir = (...a) => fetch(...a) }) {
   const milis = new Map();
   const cadena = { S, raiz, rpcUrl, passphrase, contrato };
 
@@ -104,7 +104,7 @@ export function crearCadena({ S, raiz, passphrase, contrato = null, pedir = (...
   /** Una transacción como la guarda el historial de la red (Horizon), que va un poco atrás del RPC. */
   cadena.delHistorial = (hash) =>
     hastaQue(`que el historial tuviera la transacción ${hash}`, async () => {
-      const r = await pedir(`${raiz}/transactions/${hash}`, { signal: AbortSignal.timeout(20_000) });
+      const r = await pedir(`${historial}/transactions/${hash}`, { signal: AbortSignal.timeout(20_000) });
       return r.ok ? r.json() : null;
     });
 
@@ -120,7 +120,7 @@ export function crearCadena({ S, raiz, passphrase, contrato = null, pedir = (...
   cadena.delGrifo = async () => {
     const par = Keypair.random();
     await hastaQue("que el grifo diera una cuenta", async () => {
-      const r = await pedir(`${raiz}/friendbot?addr=${par.publicKey()}`, { signal: AbortSignal.timeout(30_000) });
+      const r = await pedir(`${grifo}?addr=${par.publicKey()}`, { signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`el grifo contestó HTTP ${r.status}`);
       return true;
     }, { tope: 90_000, pausa: 1_000 });
@@ -269,6 +269,17 @@ export function crearCadena({ S, raiz, passphrase, contrato = null, pedir = (...
       ],
     };
   }
+
+  /**
+   * Lo que la red guarda de un evento y sus tandas, tal cual: los bytes de cada entrada, el bloque en que cambió y hasta cuándo vive.
+   * Sale de un bloque que no es anterior a `desde`.
+   */
+  cadena.guardadoDe = (id, tandas, desde = 0) =>
+    hastaQue(`que el RPC llegara al bloque ${desde}`, async () => {
+      const r = await rpc("getLedgerEntries", { keys: huellaDelEvento(id, tandas).suyas.map((k) => k.toXdr("base64")) });
+      if (Number(r.latestLedger) < desde) return null;
+      return (r.entries ?? []).map((e) => ({ llave: e.key, valor: e.xdr, cambio: Number(e.lastModifiedLedgerSeq), viveHasta: Number(e.liveUntilLedgerSeq ?? 0) })).sort((a, b) => (a.llave < b.llave ? -1 : 1));
+    });
 
   function restaurando(datos, archivadas) {
     const lugares = datos.resources.footprint.readWrite.flatMap((k, i) => (archivadas.includes(k.toXdr("base64")) ? [i] : []));
