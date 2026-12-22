@@ -58,7 +58,7 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     const zona = archivo === "index.html" ? doc.querySelectorAll(".s-portada [data-i], .s-portada [data-i-html], .s-cab [data-i], .s-pie [data-i]") : doc.querySelectorAll("[data-i], [data-i-html]");
     expect(zona.length).toBeGreaterThan(18);
     const mal: string[] = [];
-    const plano = (v: unknown): string => String(v).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    const plano = (v: unknown): string => (leer(String(v)).body.textContent ?? "").replace(/\s+/g, " ").trim();
     for (const el of zona) {
       const k = el.getAttribute("data-i") ?? el.getAttribute("data-i-html") ?? "";
       if (typeof es[k] !== "string" || typeof en[k] !== "string") mal.push(`${k} no está en los dos idiomas`);
