@@ -105,6 +105,35 @@ describe("la ventana de entrar", () => {
     await vi.waitFor(() => expect(document.querySelector(".in-estado")?.textContent).toBe("No pudimos entrar. Probá de nuevo."));
   });
 
+  it("sin internet lo dice, con qué hacer: si no bajó lo de la llave y si Google no contestó (#793)", async () => {
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const f = llaveFalsa();
+      abrirVentanaDeEntrar({ modo: "entrar", llave: null, otraVezLaLlave: async () => f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
+      const linea = (): string => document.querySelector(".in-estado")?.textContent ?? "";
+      const botones = (): (string | null)[] => [...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent);
+      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá Probar de nuevo.");
+      expect(botones()).toEqual(["Probar de nuevo", "Más formas de entrar"]);
+      document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
+      await vi.waitFor(() => expect(f.opciones()).not.toBeNull());
+      f.opciones().alFallar({ motivo: "google", salida: "reintentar", rearmado: false });
+      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá Probar de nuevo.");
+      expect(botones()).toEqual(["Probar de nuevo", "Más formas de entrar"]);
+      // Si Google ya quedó armado otra vez y no hay Probar de nuevo, nombra el botón que sí está.
+      document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
+      f.opciones().alFallar({ motivo: "google", salida: "reintentar", rearmado: true });
+      expect(botones()).toEqual(["Más formas de entrar"]);
+      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá otra vez Continuar con Google.");
+      // Sin cómo pedir otra vez lo de la llave tampoco nombra un botón que no está.
+      document.body.innerHTML = "";
+      abrirVentanaDeEntrar({ modo: "entrar", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined });
+      expect(botones()).toEqual(["Más formas de entrar"]);
+      expect(linea()).toBe("No pudimos entrar. Probá de nuevo.");
+    } finally {
+      enLinea.mockRestore();
+    }
+  });
+
   it("si la persona cierra la ventana antes de que llegue lo de la llave, no se monta nada", async () => {
     const f = llaveFalsa();
     let llegar: (l: LlaveParaLaVentana | null) => void = () => undefined;

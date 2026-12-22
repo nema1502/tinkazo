@@ -14,6 +14,7 @@ import { aparatoYaMirado, revisarAparato } from "../llave/dispositivo";
 import { puedeOfrecerseElAparato } from "../llave/camino";
 import { activadaAntes, anotarActivada } from "../llave/activada";
 import { ahoraNoVigente, filaDeLaLlave, selladoConLlave } from "../llave/sin-resolver";
+import { conSalida } from "../carga-con-salida";
 
 /** La billetera del proveedor, ya bajada (con Google es la de la sesión), para mirar sin red si la cuenta está activada. */
 let billetera: typeof import("../stellar/wallet-pollar") | null = null;
@@ -30,14 +31,16 @@ export function mirarAntes(red: "mainnet" | "testnet"): void {
   void revisarAparato();
   if (!historia && !pidiendoLaHistoria) {
     pidiendoLaHistoria = true;
-    void import("./history").then(
+    void conSalida(
+      import("./history"),
       (h) => void (historia = h),
       () => void (pidiendoLaHistoria = false),
     );
   }
   if (red !== "mainnet" || billetera || pidiendoLaBilletera) return;
   pidiendoLaBilletera = true;
-  void import("../stellar/wallet-pollar").then(
+  void conSalida(
+    import("../stellar/wallet-pollar"),
     (w) => void (billetera = w),
     () => void (pidiendoLaBilletera = false),
   );

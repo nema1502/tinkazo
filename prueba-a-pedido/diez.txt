@@ -1,0 +1,93 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:72:16). Use `import.meta.dirname` instead
+  - import "./src/stellar/alta-build" without a file extension (vite.config.ts:6:33). Add the file extension
+  - import "./src/stellar/premios-build" without a file extension (vite.config.ts:7:141). Add the file extension
+  - import "./src/stellar/comision-config" without a file extension (vite.config.ts:8:129). Add the file extension
+  - import "./src/stellar/retiro-config" without a file extension (vite.config.ts:9:42). Add the file extension
+  - import "./src/alta-textos-con-cobro" without a file extension (vite.config.ts:28:8). Add the file extension
+  - import "./src/costo-del-retiro-portada" without a file extension (vite.config.ts:29:47). Add the file extension
+  - import "./src/comision-en-textos" without a file extension (vite.config.ts:30:41). Add the file extension
+  - import "./src/cuenta-en-terminos" without a file extension (vite.config.ts:31:58). Add the file extension
+  - import "./src/paginas-con-cobro-build" without a file extension (vite.config.ts:32:104). Add the file extension
+  - import "./src/prueba-llave/en-el-build" without a file extension (vite.config.ts:33:118). Add the file extension
+  - import "./src/llave/en-el-build" without a file extension (vite.config.ts:34:123). Add the file extension
+  - import "./src/llave/fila-principal" without a file extension (vite.config.ts:35:32). Add the file extension
+  - import "./src/ingreso/en-el-build" without a file extension (vite.config.ts:36:76). Add the file extension
+  - import "./src/video/en-el-build" without a file extension (vite.config.ts:37:52). Add the file extension
+  - import "./src/campana/partes-del-celular" without a file extension (vite.config.ts:38:51). Add the file extension
+  - import "./src/noche-textos" without a file extension (vite.config.ts:39:36). Add the file extension
+  - import "./src/blog/en-el-build" without a file extension (vite.config.ts:40:111). Add the file extension
+  - JSON import "../stellar/deployments.json" without import attributes (src/llave/fila-principal.ts:5:25). Add `with { type: 'json' }`
+  - import "../personajes/clave" without a file extension (src/blog/en-el-build.ts:3:23). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/paginas-con-cobro-build.ts:1:85). Add the file extension
+  - import "./idioma" without a file extension (src/noche-textos.ts:1:35). Add the file extension
+  - import "../campana/comision-cuenta" without a file extension (src/stellar/comision-config.ts:1:57). Add the file extension
+  - import "./red-base" without a file extension (src/llave/fila-principal.ts:6:48). Add the file extension
+  - import "./alta-build" without a file extension (src/stellar/premios-build.ts:34:66). Add the file extension
+  - import "./direccion-g" without a file extension (src/stellar/retiro-config.ts:1:30). Add the file extension
+  - import "./modo-valor" without a file extension (src/stellar/alta-build.ts:1:32). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/costo-del-retiro-portada.ts:1:52). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/comision-en-textos.ts:1:32). Add the file extension
+  - import "./stellar/modo-valor" without a file extension (src/alta-textos-con-cobro.ts:1:32). Add the file extension
+  - import "../personajes/piezas" without a file extension (src/blog/en-el-build.ts:4:28). Add the file extension
+  - import "./costo-del-retiro-portada" without a file extension (src/paginas-con-cobro-build.ts:2:32). Add the file extension
+  - import "./retiro-config" without a file extension (src/stellar/comision-config.ts:2:63). Add the file extension
+  - import "./pagos-bandera" without a file extension (src/stellar/premios-build.ts:35:30). Add the file extension
+  - import "./venta-piloto" without a file extension (src/stellar/alta-build.ts:2:74). Add the file extension
+  - import "./campana/comision-cuenta" without a file extension (src/costo-del-retiro-portada.ts:2:51). Add the file extension
+  - import "./costo-del-retiro-portada" without a file extension (src/comision-en-textos.ts:2:43). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/alta-textos-con-cobro.ts:2:70). Add the file extension
+  - import "../personajes/poses" without a file extension (src/blog/en-el-build.ts:5:23). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/paginas-con-cobro-build.ts:3:53). Add the file extension
+  - import "./comision-config" without a file extension (src/stellar/premios-build.ts:36:69). Add the file extension
+  - import "./stellar/comision-config" without a file extension (src/costo-del-retiro-portada.ts:3:34). Add the file extension
+  - import "./stellar/comision-config" without a file extension (src/comision-en-textos.ts:3:34). Add the file extension
+  - import "./confianza-activacion" without a file extension (src/alta-textos-con-cobro.ts:3:38). Add the file extension
+  - import "../personajes/svg" without a file extension (src/blog/en-el-build.ts:6:27). Add the file extension
+  - import "./retiro-config" without a file extension (src/stellar/premios-build.ts:37:78). Add the file extension
+  - import "./stellar/retiro-config" without a file extension (src/costo-del-retiro-portada.ts:4:49). Add the file extension
+  - import "./stellar/retiro-config" without a file extension (src/comision-en-textos.ts:4:32). Add the file extension
+  - import "./errores/fecha" without a file extension (src/alta-textos-con-cobro.ts:4:44). Add the file extension
+  - import "../stellar/retiro-config" without a file extension (src/campana/comision-cuenta.ts:19:41). Add the file extension
+  - import "../premios-vivos/dibujos" without a file extension (src/blog/en-el-build.ts:7:38). Add the file extension
+  - import "./venta-piloto" without a file extension (src/stellar/premios-build.ts:38:33). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/costo-del-retiro-portada.ts:5:53). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/comision-en-textos.ts:5:53). Add the file extension
+  - import "../premios-vivos/svg" without a file extension (src/blog/en-el-build.ts:8:27). Add the file extension
+  - import "../ui/llama-poses" without a file extension (src/blog/en-el-build.ts:9:46). Add the file extension
+  - import "./pixeles" without a file extension (src/blog/en-el-build.ts:10:34). Add the file extension
+  - import "./dibujos" without a file extension (src/premios-vivos/svg.ts:9:44). Add the file extension
+  - import "./motor" without a file extension (src/personajes/poses.ts:9:91). Add the file extension
+  - import "../invisibles" without a file extension (src/personajes/clave.ts:12:35). Add the file extension
+  - import "./clave" without a file extension (src/personajes/svg.ts:8:28). Add the file extension
+  - import "./grilla" without a file extension (src/premios-vivos/svg.ts:10:57). Add the file extension
+  - import "./piezas" without a file extension (src/personajes/poses.ts:10:56). Add the file extension
+  - import "./figuras" without a file extension (src/personajes/svg.ts:9:102). Add the file extension
+  - import "./memoria" without a file extension (src/personajes/svg.ts:10:30). Add the file extension
+  - import "./tonos" without a file extension (src/personajes/svg.ts:11:48). Add the file extension
+  - import "./clave" without a file extension (src/personajes/motor.ts:8:39). Add the file extension
+  - import "./dibujos" without a file extension (src/premios-vivos/grilla.ts:6:60). Add the file extension
+  - import "./clave" without a file extension (src/personajes/figuras.ts:10:28). Add the file extension
+  - import "./dibujos" without a file extension (src/personajes/piezas.ts:3:25). Add the file extension
+  - import "./dibujos" without a file extension (src/personajes/motor.ts:9:23). Add the file extension
+  - import "./motor" without a file extension (src/personajes/figuras.ts:11:31). Add the file extension
+  - import "./genero" without a file extension (src/personajes/motor.ts:10:67). Add the file extension
+  - import "./piezas" without a file extension (src/personajes/figuras.ts:12:41). Add the file extension
+  - import "./piezas" without a file extension (src/personajes/motor.ts:11:69). Add the file extension
+  - import "./poses" without a file extension (src/personajes/figuras.ts:13:47). Add the file extension
+  - import "./semilla" without a file extension (src/personajes/motor.ts:12:25). Add the file extension
+  - import "./tonos" without a file extension (src/personajes/figuras.ts:14:28). Add the file extension
+  - import "./motor" without a file extension (src/personajes/figuras.ts:16:54). Add the file extension
+  - import "./piezas" without a file extension (src/personajes/figuras.ts:17:41). Add the file extension
+  - import "./poses" without a file extension (src/personajes/figuras.ts:18:42). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.3 /home/runner/work/tinkazo/tinkazo
+
+ ✓ src/ui/logo-ventana-guarda.test.ts (8 tests) 411ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  13:55:29
+   Duration  949ms (tests 51%, environment 42%, transform 5%, setup 1%, import 1%, worker 1%)
+

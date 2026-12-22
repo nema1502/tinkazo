@@ -13,6 +13,7 @@ import { enStand } from "../ensayo-modo";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { fijoPorCampana, ganadoresPedidos } from "./ganadores";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * La ficha del sorteo: lo que se abre y se cierra (16 de diciembre de 2026).
@@ -300,7 +301,8 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
     pintarImagenFija(caja, app.game);
     if (cargandoLaVitrina) return;
     cargandoLaVitrina = true;
-    void import("./vitrina/vitrina").then(
+    void conSalida(
+      import("./vitrina/vitrina"),
       (pieza) => {
         piezaDeLaVitrina = pieza;
         pintarEscena();

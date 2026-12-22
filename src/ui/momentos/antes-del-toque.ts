@@ -11,6 +11,7 @@ import { avisarQueNoCargo } from "../aviso-no-cargo";
 import { ponerLoQueDestraba } from "../boton-de-sellar";
 import { laMesaManda, paginaDeLaMesa } from "./en-la-mesa";
 import { sorteosQueQuedan, sorteosQueUsa } from "./lo-que-queda";
+import { conSalida } from "../../carga-con-salida";
 
 /**
  * Lo que la tecla de la mesa dice antes del toque (#626, docs/ux.md, principio 9): si algo que ya se sabe no va a dejar sellar, la
@@ -87,7 +88,8 @@ function hayUnSelloEnDuda(direccion: string): boolean {
     if (!pidiendoElSeguro && !puedeHaberUnSelloEnDuda()) return false;
     if (!pidiendoElSeguro) {
       pidiendoElSeguro = true;
-      void import("../sello-seguro").then(
+      void conSalida(
+        import("../sello-seguro"),
         (m) => {
           selloSeguro = m;
           repintar?.();
@@ -180,7 +182,8 @@ function destrabar(que: QueDestraba): void {
     document.getElementById("cupo-recibir")?.click();
     return;
   }
-  void import("../cuenta-lista-flujo").then(
+  void conSalida(
+    import("../cuenta-lista-flujo"),
     async (flujo) => {
       if (que === "sumar") {
         if (await flujo.abrirSumarSorteos()) sinAlcanzar = null;

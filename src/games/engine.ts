@@ -6,6 +6,7 @@ import { sin3DCompartiendo } from "./tres/compartir";
 import { ofrece3D } from "./tres/ofrecidos";
 import { bajado3D } from "./tres/registro";
 import { hasWebGL } from "./webgl";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * Qué motor dibuja los juegos.
@@ -121,7 +122,8 @@ export function preloadGame(game: Game, people: number): void {
   if (!usePixi()) return;
   if (pedidos.has(g)) return;
   pedidos.add(g);
-  import("./pixi").then(
+  conSalida(
+    import("./pixi"),
     (m) => m.preloadPixi(g),
     () => pedidos.delete(g),
   ).catch(() => pedidos.delete(g));

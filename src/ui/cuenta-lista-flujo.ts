@@ -27,6 +27,7 @@ import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
 import { esDireccionDeMomento } from "./momentos/direccion";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * Cuándo se abre «Dejá tu cuenta lista» (`cuenta-lista.ts`), y las compuertas del sello y del sorteo.
@@ -758,7 +759,8 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar, sabid
   o.alRevisar?.(true);
   let vigente = true;
   // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
-  const bajada = import("./cuenta-lista").then(
+  const bajada = conSalida(
+    import("./cuenta-lista"),
     () => undefined,
     () => undefined,
   );
@@ -812,7 +814,8 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar, sabid
   }
   const a = r;
   if (!a.abrio) return false;
-  void import("./contadores").then(
+  void conSalida(
+    import("./contadores"),
     ({ contarPasoOficial }) => contarPasoOficial("abrio", network.name),
     () => undefined,
   );

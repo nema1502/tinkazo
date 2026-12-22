@@ -96,6 +96,9 @@ const CLAVE_DEL_AVISO: Readonly<Record<FallaDelIngreso, string>> = {
   bloqueada: "llErrBloqueada",
 };
 
+/** Por qué no se pudo entrar, para quien lo lee: sin internet es eso, nombrando el botón que tiene a la vista. Todo lo demás se dice igual. */
+const claveDelFallo = (sinInternet: ClaveDelIngreso): ClaveDelIngreso => (typeof navigator !== "undefined" && navigator.onLine === false ? sinInternet : "inNoSePudo");
+
 /**
  * La línea de los términos, con su enlace como un texto subrayado de la línea (la única línea legal de la ventana). Se abren en otra
  * pestaña: leerlos no saca a la persona de la ventana de entrar.
@@ -258,7 +261,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
    */
   function montarElBoton(llave: LlaveParaLaVentana | null): void {
     if (!llave) {
-      aviso.textContent = tx("inNoSePudo");
+      aviso.textContent = tx(claveDelFallo(o.otraVezLaLlave ? "inSinInternet" : "inNoSePudo"));
       avisarError("SITIO-04", "entrar", undefined, aviso);
       if (o.otraVezLaLlave) {
         const otraVez = o.otraVezLaLlave;
@@ -316,6 +319,15 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
       alCambiar: (fase) => {
         if (fase === "confirmando") aviso.textContent = tx("inEntrando");
       },
+      // La ventana de Google no se abrió: qué hacer, con su botón a la vista para tocarlo otra vez. Con ese toque, la línea se va.
+      alNoAbrir: () => {
+        aviso.textContent = tx("inGoogleNoAbre");
+        // Con poca altura (el zoom al 200 %) la línea cae debajo de lo que se ve: el cuerpo de la ventana se corre lo justo.
+        aviso.scrollIntoView?.({ block: "nearest" });
+      },
+      alTocar: () => {
+        if (aviso.textContent === tx("inGoogleNoAbre")) aviso.textContent = "";
+      },
       alListo: (r: IngresoListo) => {
         if (r.tipo !== "sesion" || !r.sesion.sujeto) {
           aviso.textContent = tx("inNoSePudo");
@@ -341,7 +353,9 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
         o.alEntrar(datos);
       },
       alFallar: (f) => {
-        aviso.textContent = tx(f.motivo === "otra-persona" ? "inOtraCuenta" : "inNoSePudo");
+        // Con el botón de Google ya armado otra vez no hay Probar de nuevo: se nombra el que sí está.
+        const conProbar = !f.rearmado || otra.isConnected;
+        aviso.textContent = tx(f.motivo === "otra-persona" ? "inOtraCuenta" : claveDelFallo(conProbar ? "inSinInternet" : "inSinInternetGoogle"));
         // Con su código si es nuestro, como en el ingreso de la llave. Lo de la persona (otra cuenta, mucho tiempo) no lleva.
         avisarError(CLAVE_DEL_AVISO[f.motivo] ?? "llErrServicio", "entrar", undefined, aviso);
         if (!f.rearmado && !otra.isConnected) dlg.pie.prepend(otra);

@@ -73,6 +73,11 @@ import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } 
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
+import { cerrarAlTocarElFondo } from "./fondo";
+import { conSalida } from "../carga-con-salida";
+import { laSalaMira } from "./tapa-la-sala";
+import { seTocoSellar } from "./logo-a-tiempo";
+import { hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 
 /**
@@ -454,15 +459,14 @@ function retomarElProveedor(fin: () => void): void {
     if (session || conectando) return fin();
     olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
     if (!hayPropiaGuardada()) return fin();
-    void import("../ingreso/entrada")
-      .then(
-        (m) => {
-          ingresoPropio = m;
-          if (!session && !conectando) m.retomar(puenteDelIngreso());
-        },
-        () => undefined,
-      )
-      .finally(fin);
+    void conSalida(
+      import("../ingreso/entrada"),
+      (m) => {
+        ingresoPropio = m;
+        if (!session && !conectando) m.retomar(puenteDelIngreso());
+      },
+      () => undefined,
+    ).finally(fin);
   });
 }
 
@@ -614,7 +618,8 @@ function oirLaSesionDeOtraPestana(): void {
       document.addEventListener(AVISO_QUIETA, alQuedarQuietaParaEntrar);
       return;
     }
-    void import("../ingreso/entrada").then(
+    void conSalida(
+      import("../ingreso/entrada"),
       (m) => {
         ingresoPropio = m;
         if (!session && !conectando) m.retomar(puenteDelIngreso());
@@ -676,24 +681,191 @@ function oirLaSesionDeOtraPestana(): void {
 
 /** Abre la ventana de entrar del ingreso propio. */
 function abrirLaVentanaPropia(): void {
+  if (entrarNoBajo) return void volverAEntrar();
+  // Otro toque mientras baja: una sola ventana, y si el aviso de que tarda se cerró, vuelve.
+  if (esperaDeEntrar) return esperaDeEntrar.otroToque();
   marcarQueVaASortear();
   guardarBorrador();
-  void import("../ingreso/entrada").then(
+  const espera = avisarSiTarda();
+  void conSalida(
+    import("../ingreso/entrada"),
     (m) => {
       ingresoPropio = m;
-      m.abrirLaVentana(puenteDelIngreso());
+      if (espera.termino()) m.abrirLaVentana(puenteDelIngreso());
     },
     (e: unknown) => {
-      // Lo mismo que la ventana de siempre cuando no baja: el aviso, a la vista, con la vuelta que guarda la lista y recarga. El
-      // navegador conserva el import fallido durante esta carga: otro toque en Entrar no lo recupera.
-      notice(t("loginAbrirFallo"), true, () => {
-        guardarBorrador();
-        try { sessionStorage.setItem(MARCA_INGRESAR, "1"); } catch { /* sin almacenamiento, el chip sigue ofreciendo entrar */ }
-        location.reload();
-      });
-      avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
+      espera.termino();
+      entrarNoBajo = true;
+      decirQueNoBajo(e, espera.alTocar);
     },
   );
+}
+
+/**
+ * La ventana de entrar no bajó en esta carga de la página. El navegador recuerda lo que falló, así que pedirlo otra vez no lo recupera
+ * aunque vuelva internet: el próximo toque en Entrar va derecho a la vuelta (`volverAEntrar`).
+ */
+let entrarNoBajo = false;
+
+/**
+ * En qué parte del sorteo está la página: libre, con una lista sellada que espera su sorteo, corriendo (el toque de Sellar o de Sortear),
+ * o en el show. El resultado en grande es parte del show hasta que se cierra, como todo lo que la sala mira a pantalla completa.
+ */
+function momentoDelSorteo(): "libre" | "sellada" | "corre" | "show" {
+  if (document.body.hasAttribute("data-show") || laSalaMira()) return "show";
+  if (seTocoSellar() || hayToqueQueEspera() || sorteoEnMarcha()) return "corre";
+  return app.frozen !== null && app.drawn === null ? "sellada" : "libre";
+}
+type MomentoDelSorteo = ReturnType<typeof momentoDelSorteo>;
+
+/**
+ * Lo que contesta a un toque en Entrar se dice con la página libre, o con la lista sellada que ya esperaba al tocar. Entre el toque de
+ * Sellar o de Sortear y el resultado cerrado no se dice nada, tampoco a quien tocó Entrar en ese rato: queda para el final.
+ */
+const sePuedeDecir = (alTocar: MomentoDelSorteo, ahora = momentoDelSorteo()): boolean => ahora === "libre" || (ahora === "sellada" && alTocar === "sellada");
+
+/**
+ * La ventana de entrar es lo que la persona pidió con su toque: se abre si el sorteo sigue donde estaba al tocar. También mientras se
+ * sella, porque entrar de nuevo es la salida de un sello que frenó porque la sesión venció. En el show, nunca.
+ */
+const sePuedeAbrir = (alTocar: MomentoDelSorteo, ahora = momentoDelSorteo()): boolean => ahora === "libre" || (ahora === alTocar && ahora !== "show");
+
+/** Cuánto se espera la ventana de entrar sin decir nada. Con el wifi conectado y sin salida, el navegador tarda minutos en darse por vencido. */
+const TOPE_SIN_DECIR_NADA_MS = 7_000;
+
+interface EsperaDeEntrar {
+  alTocar: MomentoDelSorteo;
+  otroToque(): void;
+  /** Bajó, o falló: el aviso de que tarda se va. Devuelve si la ventana se puede abrir ahora. Cerrar ese aviso no es dejar de quererla. */
+  termino(): boolean;
+}
+/** La ventana de entrar que está bajando ahora, la de Tinkazo o la de siempre. */
+let esperaDeEntrar: EsperaDeEntrar | null = null;
+
+/** Desde un toque en Entrar: si a los segundos la ventana no bajó, lo dice con qué hacer. Si llega después, el aviso se va solo. */
+function avisarSiTarda(): EsperaDeEntrar {
+  let aviso: HTMLElement | null = null;
+  const decir = (): void => {
+    if (sePuedeDecir(espera.alTocar)) aviso = notice(t("loginLento"), true, () => void volverAEntrar());
+  };
+  const reloj = setTimeout(decir, TOPE_SIN_DECIR_NADA_MS);
+  const espera: EsperaDeEntrar = {
+    alTocar: momentoDelSorteo(),
+    otroToque: () => {
+      if (!aviso || aviso.isConnected) return;
+      espera.alTocar = momentoDelSorteo();
+      decir();
+    },
+    termino: () => {
+      clearTimeout(reloj);
+      if (esperaDeEntrar === espera) esperaDeEntrar = null;
+      aviso?.remove();
+      // Mientras bajaba empezó el sorteo: la ventana no se le abre encima.
+      return sePuedeAbrir(espera.alTocar);
+    },
+  };
+  esperaDeEntrar = espera;
+  return espera;
+}
+
+/** La ventana de entrar no bajó: el aviso, o si hay un sorteo en marcha, cuando termine. */
+function decirQueNoBajo(e: unknown, alTocar: MomentoDelSorteo): void {
+  if (momentoDelSorteo() === "libre") avisarQueEntrarNoBajo(e);
+  else dejarEntrarParaElFinal(sePuedeDecir(alTocar));
+}
+
+/** El aviso, en el primer toque: sin internet dice eso y qué hacer. Lo usan la ventana de Tinkazo y la de siempre. */
+function avisarQueEntrarNoBajo(e?: unknown, sinInternet = navigator.onLine === false): void {
+  notice(t(sinInternet ? "loginSinInternet" : "loginAbrirFallo"), true, () => void volverAEntrar(), true, sinInternet ? t("clProbarDeNuevo") : undefined);
+  // Sin internet no es una falla del sitio: no lleva código.
+  if (!sinInternet) avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
+}
+
+let esperandoElFinal = false;
+
+/**
+ * Con un sorteo en marcha la página no se recarga (`docs/ux.md`, principio 9): se cortaría. El aviso de Entrar, con su botón, sale con el
+ * resultado ya cerrado. `decir`: la persona acaba de tocar, y se le contesta que primero termine este sorteo.
+ */
+function dejarEntrarParaElFinal(decir: boolean): void {
+  const dicho = decir ? notice(t("loginTrasElSorteo"), true, undefined, false) : null;
+  if (dicho) avisoDelFinal = dicho;
+  if (esperandoElFinal) return;
+  esperandoElFinal = true;
+  /** La mirada anterior ya la vio libre: entre el show y el resultado en grande puede haber un instante sin nada encima. */
+  let estabaLibre = false;
+  const mirar = (): void => {
+    const ahora = momentoDelSorteo();
+    // Lo que se le contestó con la lista sellada ya cumplió: no queda encima del show ni de quien gana.
+    if (ahora === "corre" || ahora === "show") avisoDelFinal?.remove();
+    const otro = document.querySelector(".wallet-notice");
+    const quieta = ahora === "libre" && estabaLibre;
+    estabaLibre = ahora === "libre";
+    // No tapa el aviso de otra cosa.
+    if (!quieta || (otro && otro !== avisoDelFinal)) return void setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+    esperandoElFinal = false;
+    avisoDelFinal?.remove();
+    avisoDelFinal = null;
+    if (!session && !conectando) avisarQueEntrarNoBajo();
+  };
+  setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+}
+let avisoDelFinal: HTMLElement | null = null;
+
+/** Cuánto se espera a que la página conteste antes de decir que internet está lento. */
+const TOPE_DE_LA_VUELTA_MS = 8_000;
+let volviendoAEntrar = false;
+
+/** Si la página contesta. Que tarde no es que no haya internet: en un salón lleno es lo normal, y se dice distinto. */
+async function contestaLaPagina(): Promise<"si" | "no" | "tarda"> {
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), TOPE_DE_LA_VUELTA_MS);
+  try {
+    await fetch(location.pathname, { method: "HEAD", cache: "no-store", signal: corte.signal });
+    return "si";
+  } catch {
+    return corte.signal.aborted && navigator.onLine !== false ? "tarda" : "no";
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+/**
+ * La vuelta: guarda la lista, recarga y la página nueva abre la ventana de entrar sola. Antes mira que la página conteste: recargar sin
+ * internet dejaría a la persona en la página de error del navegador. No le cree a `navigator.onLine`, que se equivoca para los dos lados
+ * (el wifi sin salida, un celular que no avisa que volvió). Si no contesta, lo dice otra vez con el foco en su botón. Si tarda, también,
+ * y ese botón recarga sin volver a mirar.
+ */
+async function volverAEntrar(): Promise<void> {
+  if (volviendoAEntrar) return;
+  const alTocar = momentoDelSorteo();
+  if (alTocar !== "libre") return dejarEntrarParaElFinal(sePuedeDecir(alTocar));
+  volviendoAEntrar = true;
+  const mirando = notice(t("loginMirandoInternet"), true, undefined, false);
+  const contesta = await contestaLaPagina();
+  volviendoAEntrar = false;
+  mirando.remove();
+  // Mientras miraba empezó un sorteo: no se corta con una recarga ni se le dice nada en el medio.
+  if (momentoDelSorteo() !== "libre") return dejarEntrarParaElFinal(false);
+  if (contesta === "si") return recargarParaEntrar();
+  if (contesta === "tarda") notice(t("loginLento"), true, recargarParaEntrar);
+  else avisarQueEntrarNoBajo(undefined, true);
+  document.querySelector<HTMLElement>(".wallet-notice.bad button")?.focus({ preventScroll: true });
+}
+
+/** Guarda la lista y recarga, con la ventana de entrar pedida para la página nueva. Con un sorteo en marcha, no. */
+function recargarParaEntrar(): void {
+  const ahora = momentoDelSorteo();
+  if (ahora !== "libre") return dejarEntrarParaElFinal(sePuedeDecir(ahora));
+  guardarBorrador();
+  try {
+    sessionStorage.setItem(MARCA_INGRESAR, "1");
+    // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
+    if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
+  } catch {
+    /* sin almacenamiento, el chip sigue ofreciendo entrar */
+  }
+  location.reload();
 }
 
 /**
@@ -1043,7 +1215,8 @@ export function initWalletUI(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
     // Si la sesión propia no se retoma (no sirve, o su módulo no baja), sigue la retoma de siempre de las otras cuentas.
     const deSiempre = (): void => void Promise.allSettled([restorePollar(fin), restoreSession()]).then(fin);
-    void import("../ingreso/entrada").then(
+    void conSalida(
+      import("../ingreso/entrada"),
       (m) => {
         ingresoPropio = m;
         if (m.retomar(puenteDelIngreso())) fin();
@@ -1084,7 +1257,7 @@ export function initWalletUI(): void {
       void hayFreighter();
       // Y el SDK de Pollar: entrar abre una ventana, y el navegador solo la deja abrir poco después del toque. Con el
       // SDK sin bajar, bajarlo se come ese margen y la ventana se bloquea (wallet-pollar.ts, `precargarSdk`).
-      void import("../stellar/wallet-pollar").then((m) => m.precargarSdk(), () => undefined);
+      void conSalida(import("../stellar/wallet-pollar"), (m) => m.precargarSdk(), () => undefined);
     };
     const luego = (): void => {
       setTimeout(() => {
@@ -2115,21 +2288,16 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
   // Con la sesión propia adentro, lo que pide la ventana de siempre (la sala de equipos, que necesita una cuenta con dirección) es la
   // cuenta del proveedor: se sigue por ella con la sesión propia guardada, sin abrir el selector a quien ya está adentro.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && pedido.otras !== true) return seguirPorElProveedor();
-  if (abriendo || document.querySelector(".modal-card.login")) return;
+  if (document.querySelector(".modal-card.login")) return;
+  if (abriendo) return esperaDeEntrar?.otroToque();
   abriendo = true;
+  const espera = avisarSiTarda();
   try {
     await abrirPicker(pedido);
   } catch (e) {
-    avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
-    // El navegador conserva los import fallidos durante esta carga: repetir el
-    // mismo import no lo recupera aunque vuelva la red. Se usa la vuelta de
-    // ingreso existente, con el borrador guardado y otro gesto para recargar.
-    notice(t("loginAbrirFallo"), true, () => {
-      guardarBorrador();
-      try { sessionStorage.setItem(MARCA_INGRESAR, "1"); } catch { /* sin almacenamiento, el chip sigue ofreciendo entrar */ }
-      location.reload();
-    });
+    decirQueNoBajo(e, espera.alTocar);
   } finally {
+    espera.termino();
     abriendo = false;
   }
 }
@@ -2260,9 +2428,7 @@ function showModal(
 
   card.append(close, body, foot);
   back.appendChild(card);
-  back.addEventListener("click", (e) => {
-    if (e.target === back) shut();
-  });
+  cerrarAlTocarElFondo(back, () => shut());
 
   function head(title: string, lead: (string | Node)[]): void {
     const h = document.createElement("div");

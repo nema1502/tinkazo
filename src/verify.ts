@@ -45,6 +45,7 @@ import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
 import { nocheALaVista } from "./noche-bandera";
+import { conSalida } from "./carga-con-salida";
 
 /**
  * Página de verificación.
@@ -72,7 +73,8 @@ let laNoche: LaNoche | null = null;
  * la página sigue como sin la bandera.
  */
 const cargaDeLaNoche: Promise<LaNoche | null> | null = conNoche
-  ? import("./noche-pagina").then(
+  ? conSalida(
+      import("./noche-pagina"),
       (m) => (laNoche = m),
       () => null,
     )

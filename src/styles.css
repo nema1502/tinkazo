@@ -4091,6 +4091,8 @@
   .cl-estado { margin: 0; font-size: 16px; line-height: 1.4; color: var(--ink2); font-weight: 600; }
   /* Vacía sigue en el árbol (sin alto y sin sumar hueco): los lectores de pantalla oyen lo que se escriba después. */
   .cl-estado:empty { height: 0; overflow: hidden; margin-bottom: -8px; }
+  /* Con el botón de Google a la vista (la ventana de Google no se abrió), la línea va centrada debajo, sin tocarlo. */
+  .ll-google:not(:empty) ~ .cl-estado:not(:empty) { margin-top: 12px; text-align: center; }
   .cl-principal {
     width: 100%; min-height: 56px; padding: 8px 18px; background: var(--magenta); color: var(--on-accent);
     border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); font: inherit; font-size: 22px; font-weight: 900;

@@ -31,6 +31,7 @@ import type { GoogleId } from "../campana/google";
 import { correoDelToken, sujetoDelToken } from "./aparato";
 import { RAZONES_TOKEN, deBase64url, type Proposito, type Salida } from "./contrato-portero";
 import type { AlmacenLocal } from "./estado";
+import { vigilarQueAbraGoogle } from "./google-no-abre";
 import type { ClientePortero, RespuestaDelPortero } from "./portero-llave";
 import type { NombreDeRed } from "./red-base";
 import { cierreDeAhora, guardarSesion, type SesionGuardada } from "./sesion";
@@ -288,6 +289,8 @@ export interface OpcionesDelIngreso {
   alCambiar?: (fase: FaseDelIngreso) => void;
   /** El toque en el botón de Google, antes de que se abra su ventana (si Google lo avisa). */
   alTocar?: () => void;
+  /** Después de ese toque la ventana de Google no se abrió, o se cerró sin elegir (`google-no-abre.ts`). El botón sigue armado. */
+  alNoAbrir?: () => void;
   /** Para probar sin el guion de verdad: la API de Google. */
   google?: () => Promise<GoogleId>;
   /** Para probar: cómo se baja `google.ts` (por defecto, `bajarElBotonDeLasCampanas`). */
@@ -356,6 +359,8 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
   /** Los desafíos que pidió esta pantalla y siguen vivos: un token que llega con uno de ellos es de acá. */
   let emitidos: Desafio[] = [];
   let sacarBoton: (() => void) | null = null;
+  /** Deja de mirar si la ventana de Google se abrió: se va con su botón. */
+  let dejarDeMirar: (() => void) | null = null;
   /** `google.ts`, cuando ya bajó. */
   let campanas: BotonDeLasCampanas | null = null;
   let ultimoToque = Number.NEGATIVE_INFINITY;
@@ -372,6 +377,8 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
   const enPausa = (): boolean => ahora() - ultimoToque < PAUSA_TRAS_EL_TOQUE_MS;
 
   function quitarBoton(): void {
+    dejarDeMirar?.();
+    dejarDeMirar = null;
     const sacar = sacarBoton;
     sacarBoton = null;
     sacar?.();
@@ -442,6 +449,8 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
         // La ventana de Google se abre: una renovación que ya salió no cambia este botón, su respuesta no cuenta.
         pedidoVivo++;
         renovando = false;
+        dejarDeMirar?.();
+        dejarDeMirar = o.alNoAbrir ? vigilarQueAbraGoogle(o.alNoAbrir, doc) : null;
         o.alTocar?.();
       },
     );
