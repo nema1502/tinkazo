@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   drawOnChain: vi.fn(),
   fetchRound: vi.fn(),
   juego: vi.fn(),
+  tope: 0,
   fin: null as null | (() => void),
   ancla: null as null | { llegada: number; retenido: boolean; idaYVuelta: number | null; firma: string | null },
   espera: null as null | Promise<unknown>,
@@ -96,7 +97,8 @@ vi.mock("./pantalla", () => ({ mostrarResultado: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
 vi.mock("../games/engine", () => ({ usePixi: () => true }));
 vi.mock("../games/pixi", () => ({
-  playPixi: async (_g: unknown, _n: unknown, winners: number[], _b: unknown, fin: () => void) => {
+  playPixi: async (_g: unknown, _n: unknown, winners: number[], _b: unknown, fin: () => void, tope: number) => {
+    h.tope = tope;
     h.juego([...winners]);
     h.fin = fin;
     return true;
@@ -160,6 +162,9 @@ describe("la sala lanzada desde la espera, a la hora del ancla", () => {
     // La tarjeta termina a la llegada más 4,4 s (Normal), y el estadio arranca a esa misma hora.
     expect(await h.espera).toEqual({ terminaEn: 50_000 + 4_400 });
     expect(h.horario).toHaveBeenCalledWith({ inicio: 54_400 }, expect.objectContaining({ alCoronar: expect.any(Function) }));
+    // Al 3D se lo espera hasta un segundo después de esa hora, no los ocho segundos contados desde ahora (`topeDel3D`).
+    expect(performance.now() + h.tope).toBeGreaterThan(54_400);
+    expect(performance.now() + h.tope).toBeLessThan(54_400 + 1_500);
     h.fin?.();
     await sorteo;
   });
@@ -184,6 +189,8 @@ describe("la sala lanzada desde la espera, a la hora del ancla", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
     expect(await h.espera).toBeUndefined();
     expect(h.horario).toHaveBeenCalledWith(null, undefined);
+    expect(h.tope).toBeGreaterThan(5_000);
+    expect(h.tope).toBeLessThanOrEqual(8_000);
     h.fin?.();
     await sorteo;
   });

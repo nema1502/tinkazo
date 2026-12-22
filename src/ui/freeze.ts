@@ -192,6 +192,12 @@ function marcarJuego(g: Game): void {
   if (cambia) document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: g } }));
 }
 
+/** Baja el juego que va a mostrar el sorteo sellado, contando sus premios: con muchos, el sapo y la ruleta pasan a otro. */
+function bajarElJuegoSellado(): void {
+  const f = app.frozen;
+  if (f) preloadGame(app.game, f.names.length, f.numWinners ?? premiosElegidos(f.names.length));
+}
+
 export function setGame(g: Game): void {
   if (app.drawn) return;
   marcarJuego(g);
@@ -199,7 +205,7 @@ export function setGame(g: Game): void {
   // desde el 16 de noviembre de 2026 el juego se puede cambiar con el QR a la vista, hasta que la sala lanza.
   avisarCambioConQr(app.frozen, g, currentPace());
   // Si ya está congelada, la cuenta regresiva corre: se baja el juego nuevo.
-  if (app.frozen) preloadGame(g, app.frozen.names.length);
+  bajarElJuegoSellado();
 }
 
 // El borrador de la mesa por momentos (#626) guarda el juego, si se eligió a mano y el del premio de antes (`participants.ts`).
@@ -220,7 +226,7 @@ conectarJuegoDelBorrador({
  */
 export function juegoParaVerDeNuevo(g: Game): void {
   marcarJuego(g);
-  if (app.frozen) preloadGame(g, app.frozen.names.length);
+  bajarElJuegoSellado();
 }
 
 /** El show está corriendo: el selector no se toca (es un show) y dice por qué. */
@@ -312,7 +318,7 @@ function frase(clave: string, args: readonly number[] = []): string {
  * pasar de la lista. Es la misma cuenta del sello (`Math.min(ganadoresPedidos(), names.length)`): con tres personas y cinco
  * pedidos salen tres, y el selector tiene que decidir con esos tres.
  */
-const premiosElegidos = (n: number): number => Math.min(ganadoresPedidos(), Math.max(1, n));
+export const premiosElegidos = (n: number): number => Math.min(ganadoresPedidos(), Math.max(1, n));
 
 /**
  * El juego que pone el sello para una lista de `n` personas si nadie eligió uno a mano: después de Siguiente premio, el que
@@ -940,7 +946,7 @@ function startCountdown(): void {
   // levanta el worker que va a verificar la firma (la portada no lo carga).
   // Anclado, también la curva en la página: el contrato pide la firma
   // descomprimida.
-  if (app.frozen) preloadGame(app.game, app.frozen.names.length);
+  bajarElJuegoSellado();
   // Los dibujos de la espera elegida, por si no llegaron al abrir la herramienta.
   void precargarEsperaViva();
   // El modo stand no pide ni verifica ningún número: nada que preparar ni conexión que abrir.
@@ -3048,13 +3054,12 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
   if (names.length > WHEEL_MAX) {
     // La ruleta es el único juego con tope. Los demás aguantan doscientos. El
     // reemplazo automático es el primer juego del selector que encaja para esa
-    // cantidad (sección 8.1). La tómbola ya no está en el selector, así que no
-    // puede ser el reemplazo: queda solo para más de doscientos, donde ningún
-    // juego encaja y no tiene botón. (Iba a la carrera el 16 de octubre, que
-    // pone ocho en pista.)
+    // cantidad (sección 8.1). Con más de doscientos no encaja ninguno, y va el
+    // que lo cuenta igual en 3D (`playableGame`). Hasta el pedido 773 era la
+    // tómbola, que se dibuja en dos dimensiones y no tiene botón.
     $<HTMLButtonElement>("g-wheel").disabled = true;
     $("wheel-cap").style.display = "block";
-    if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? "tombola");
+    if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? juegoQueSeJuega("wheel", names.length, premiosElegidos(names.length)));
   }
   pintarJuego();
   startCountdown();

@@ -1117,7 +1117,7 @@ export const T: Record<Lang, Dict> = {
     cLedgerFinal: ["¡Estos son los que quedan!", "¡Miren bien, son estos!", "¡Y ahora se sella!"],
     cLedgerNo: "LIBRO",
     cLedgerOk: "CONFIRMADO",
-    wheelCap: "La ruleta llega hasta 200 nombres. De ahí para arriba, el sorteo pasa a la tómbola, que muestra a todos.",
+    wheelCap: "La ruleta llega hasta 200 nombres. Con más gente, el sorteo pasa a otro juego.",
     // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
@@ -4704,7 +4704,7 @@ export const T: Record<Lang, Dict> = {
     cLedgerFinal: ["These are the ones left!", "Look close, it's these!", "And now it gets sealed!"],
     cLedgerNo: "LEDGER",
     cLedgerOk: "CONFIRMED",
-    wheelCap: "The wheel holds up to 200 names. Past that, the draw switches to the ball drum, which shows everyone.",
+    wheelCap: "The wheel holds up to 200 names. With more people, the draw moves to another game.",
     // The selector recommends by headcount (`ui/recomendar.ts`). Notes are
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.

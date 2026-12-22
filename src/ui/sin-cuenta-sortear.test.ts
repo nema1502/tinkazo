@@ -98,7 +98,8 @@ vi.mock("../games/engine", () => ({ usePixi: () => false }));
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 // El show no es de esta prueba: el sorteo ya está decidido cuando empieza, y no termina nunca.
-vi.mock("../games/race", () => ({ stadiumRace: () => undefined }));
+// El show sin WebGL (`games/mundo/`): acá se mira lo de antes, así que no monta nada.
+vi.mock("../games/mundo", () => ({ mundoShow: async () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));

@@ -43,7 +43,8 @@ vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: ()
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
 vi.mock("../games/engine", () => ({ usePixi: () => false }));
-vi.mock("../games/race", () => ({ stadiumRace: () => undefined }));
+// El show sin WebGL (`games/mundo/`): acá se mira lo de antes, así que no monta nada.
+vi.mock("../games/mundo", () => ({ mundoShow: async () => undefined }));
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));

@@ -5,7 +5,7 @@ import { RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrin
 
 /** Cuándo la vitrina muestra el 3D y cuándo queda la imagen (#626). */
 
-const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", compartir: false, reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
+const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
 const JUEGO = { ofrecido: true, conLargada: true };
 const con = (x: Partial<AparatoDeLaVitrina>): ReturnType<typeof porQueLaImagen> => porQueLaImagen({ ...BUENO, ...x }, JUEGO);
 
@@ -20,9 +20,7 @@ describe("cuándo va el 3D en la vitrina", () => {
     ["con ahorro de datos", { ahorroDeDatos: true }, "aparato"],
     ["con 3g", { conexion: "3g" }, "aparato"],
     ["con 2g", { conexion: "2g" }, "aparato"],
-    ["con 3g aunque el juego ya esté bajado", { conexion: "3g", yaBajado: true }, "aparato"],
-    ["sin placa de video", { software: true }, "aparato"],
-    ["si el show ya bajó al 2D en este aparato", { sin3D: true }, "aparato"],
+    ["sin placa de video, o donde el show ya tropezó (la calidad mínima)", { nivel: "minima" }, "aparato"],
     ["con movimiento reducido", { reducido: true }, "movimiento"],
     ["con poca batería", { bateriaBaja: true }, "bateria"],
     ["en calidad baja", { nivel: "baja" }, "calidad"],
@@ -37,7 +35,7 @@ describe("cuándo va el 3D en la vitrina", () => {
   });
 
   it("con ?motor=3d va igual sin placa o en calidad baja, pero nunca con movimiento reducido ni sin WebGL", () => {
-    expect(con({ motor: "3d", software: true, sin3D: true, nivel: "baja", bateriaBaja: true })).toBeNull();
+    expect(con({ motor: "3d", nivel: "minima", bateriaBaja: true })).toBeNull();
     expect(con({ motor: "3d", reducido: true })).toBe("movimiento");
     expect(con({ motor: "3d", webgl: false })).toBe("aparato");
   });
@@ -67,7 +65,7 @@ describe("cuándo va el 3D en la vitrina", () => {
     const de = (carpeta: string): string[] => readdirSync(join(process.cwd(), carpeta)).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(process.cwd(), carpeta, f));
     for (const archivo of [...de("src/ui/vitrina"), ...de("src/games/largadas"), join(process.cwd(), "src/games/tres/caja.ts")]) {
       const codigo = readFileSync(archivo, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-      for (const no of ["localStorage", "CLAVE_SIN_3D", "recordarSin3D", "anotarSalida", "marcarBajado3D", "Math.random", "beacon", "winners"]) expect(codigo.includes(no), `${archivo} ${no}`).toBe(false);
+      for (const no of ["localStorage", "CLAVE_SIN_3D", "recordarTropiezo", "anotarSalida", "Math.random", "beacon", "winners"]) expect(codigo.includes(no), `${archivo} ${no}`).toBe(false);
     }
   });
 });

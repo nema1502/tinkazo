@@ -320,6 +320,19 @@ export function salidasDeLaCarrera(n: number, tandas: readonly Pick<Tanda, "t0" 
   });
 }
 
+/** `Plan.siguen` de la carrera: quiénes no salieron todavía. Con las mismas salidas, siempre la misma lista: se pregunta en cada cuadro. */
+export function siguenEnLaCarrera(n: number, salidas: readonly { desde: number; siguen: number[] }[]): (t: number) => readonly number[] {
+  const todos = Array.from({ length: n }, (_, i) => i);
+  return (t) => {
+    let siguen = todos;
+    for (const s of salidas) {
+      if (s.desde > t) break;
+      siguen = s.siguen;
+    }
+    return siguen;
+  };
+}
+
 export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos> {
   const nueva = !!op.nueva;
   const names = ctx.nombres;
@@ -998,6 +1011,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     // Las ocho corren hasta la meta: el contador no pasa de 8 a 1 de golpe. Se apaga desde T-3, cuando las fichas quedan iguales, y vuelve con el golpe, en 1.
     marcadorApagado: tCrown - CINTA_SIN_SENALAR,
     respuestas,
+    siguen: siguenEnLaCarrera(n, salidasDeLaCarrera(n, tandas, tiempos.echadas)),
     momentos,
     guion,
     // `mitad` es el puesto (1 es la primera) de la ganadora a la mitad de la recta: lo lee `audit-emocion`, nadie más.

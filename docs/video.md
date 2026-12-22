@@ -61,7 +61,7 @@ Medido el 22 de diciembre de 2026 con `scripts/ver-video.mjs`, el video vertical
 
 - **Pesa** de 4,2 a 5,2 MB, en las dos formas, con 1, 2, 3, 4, 8 y 12 ganadores y nombres de 1 a 43 letras.
 - **Sale igual**: sin placa de video, los 429 cuadros son idénticos las dos veces. Con ella, en unos 20 cuadros cambian menos de diez puntos en tonos que no se ven: la placa redondea distinto cada vez.
-- **Falta medirlo en un teléfono de verdad.** El procesador frenado imita a uno de gama media, pero no su placa de video ni su memoria. Por eso el video se fija antes: dibuja diez cuadros del juego y, si cada uno lleva más de 90 milisegundos, va el micro.
+- **Falta medirlo en un teléfono de verdad.** El procesador frenado imita a uno de gama media, pero no su placa de video ni su memoria. Por eso el video se fija antes (`aparato.ts`): donde el show abre en la calidad mínima va el micro, y en los demás dibuja diez cuadros del juego y, si cada uno lleva más de 90 milisegundos, va el micro.
 
 ## Cómo se prueba
 

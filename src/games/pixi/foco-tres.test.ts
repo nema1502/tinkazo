@@ -50,7 +50,7 @@ describe("el foco del 3D, solo en la carrera", () => {
   });
 
   it("la carrera lo pide solo con el 3D ya arrancado: después de crearlo y antes del `catch` que vuelve al 2D", () => {
-    const crea = carrera.indexOf("tres = fabrica3d({");
+    const crea = carrera.indexOf("tres = vista3D();");
     const pide = carrera.indexOf("S.focoSobreTres()");
     const falla = carrera.indexOf("catch (err)", crea);
     expect(crea).toBeGreaterThan(0);
@@ -59,6 +59,12 @@ describe("el foco del 3D, solo en la carrera", () => {
     // Y está adentro del `if (fabrica3d)`: la carrera 2D (`carreraPixi`, sin fábrica) nunca lo pide.
     expect(carrera.lastIndexOf("if (fabrica3d) {", pide)).toBeGreaterThan(0);
     expect(carrera.lastIndexOf("if (fabrica3d) {", pide)).toBeLessThan(crea);
+  });
+
+  it("si la carrera pierde el contexto de WebGL, arma otra vista como los demás juegos, y nadie más mira ese lienzo", () => {
+    expect(carrera).toMatch(/alNoAlcanzar: conSalidaA2D\([^;]+?\) \? volverA2D : perdida3D,\s*veniaDe,/);
+    expect(carrera).toMatch(/const perdida3D = rearmarUnaVez\(\{/);
+    expect(leer("../mundo/relevo.ts")).not.toMatch(/tres-canvas/);
   });
 
   it("el kit arma la corona después de armar la escena: el pedido llega antes de crear el foco", () => {
