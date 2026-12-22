@@ -112,8 +112,10 @@ export function rutaDe(enlace: string): string | null {
   try {
     const u = new URL(enlace, "https://tinkazo.app");
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    const modo = u.pathname === "/verificar.html" ? requestedMode(u.search) : null;
-    const ruta = u.pathname + (modo ? `?modo=${modo}` : "") + u.hash;
+    // La dirección corta de la página también vale: el enlace corto guarda siempre la entera.
+    const pagina = u.pathname === "/verificar" ? "/verificar.html" : u.pathname;
+    const modo = pagina === "/verificar.html" ? requestedMode(u.search) : null;
+    const ruta = pagina + (modo ? `?modo=${modo}` : "") + u.hash;
     return esRuta(ruta) ? ruta : null;
   } catch {
     return null;

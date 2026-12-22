@@ -1,6 +1,6 @@
 /**
- * Un servidor mínimo del sitio armado como lo sirve Vercel: con las cabeceras y las reescrituras de `vercel.json`, la
- * portada en `/` y `404.html` para lo que no existe. Sirve para mirar en un navegador de verdad la política de contenido
+ * Un servidor mínimo del sitio armado como lo sirve Vercel: con las cabeceras, las redirecciones y las reescrituras de
+ * `vercel.json`, la portada en `/` y `404.html` para lo que no existe. Sirve para mirar en un navegador de verdad la política de contenido
  * sin publicar nada (`vite preview` no aplica `vercel.json`). Lo usa `scripts/audit-politica.mjs`.
  *
  * Si dos reglas ponen la misma cabecera, manda las dos: es lo más estricto que podría hacer Vercel, y con la política de
@@ -55,16 +55,42 @@ async function archivoDe(dist, ruta) {
 }
 
 /**
+ * Las redirecciones de `vercel.json`, una por cada ruta que nombran: `{ estado, destino }` por ruta. Como en Vercel, van antes
+ * de buscar el archivo, `permanent: false` contesta 307 y lo que va después del `?` pasa al destino. Se entiende solo lo que
+ * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite. Lo
+ * demás lanza un error, para que nadie confíe en una regla que esta lectura no entiende.
+ */
+export function redireccionesDe(vercel) {
+  const salida = new Map();
+  for (const r of vercel.redirects ?? []) {
+    const m = /^\/:([A-Za-z0-9_]+)\(([a-z0-9-]+(?:\|[a-z0-9-]+)*)\)$/.exec(r.source);
+    if (!m || r.has || r.missing || r.statusCode !== undefined) throw new Error(`vercel.json: esta lectura no entiende la redirección de ${r.source}`);
+    for (const valor of m[2].split("|")) {
+      if (!salida.has(`/${valor}`)) salida.set(`/${valor}`, { estado: r.permanent ? 308 : 307, destino: r.destination.split(`:${m[1]}`).join(valor) });
+    }
+  }
+  return salida;
+}
+
+/**
  * Levanta el servidor. Devuelve `{ base, puerto, pedidos, cerrar }`: `pedidos` anota cada ruta pedida con su estado, para
  * saber qué se llegó a cargar.
  */
 export async function servirComoVercel({ dist, vercel, puerto = 0, host = "127.0.0.1", tls = null }) {
   const raiz = resolve(dist);
   const reescrituras = (vercel.rewrites ?? []).map((r) => ({ re: rutaDeVercel(r.source), destino: r.destination }));
+  const redirecciones = redireccionesDe(vercel);
   const pedidos = [];
   const manejar = async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://sitio");
+      const otra = redirecciones.get(url.pathname);
+      if (otra) {
+        pedidos.push({ ruta: url.pathname, estado: otra.estado });
+        res.writeHead(otra.estado, { location: url.search ? `${otra.destino}?${url.search.slice(1)}` : otra.destino });
+        res.end();
+        return;
+      }
       let ruta = url.pathname;
       try {
         ruta = decodeURIComponent(url.pathname);

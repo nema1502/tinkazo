@@ -60,8 +60,12 @@ type Dict = Record<string, unknown>;
  *
  * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario
  * entero, porque los juegos lo usan con `T[getLang()]` y `t()`.
+ *
+ * Acá se escriben también los números de precios y términos (`src/numeros-en-las-paginas-build.ts`), en el HTML y en estos
+ * textos: lo prendido sale con su número y lo apagado no viaja. Van juntos porque los dos salen del mismo diccionario. Son dos
+ * complementos: el que pone los números en el HTML va antes de que Vite lo procese y el de los textos, después.
  */
-function textosPorPagina(): Plugin {
+function textosPorPagina(): Plugin[] {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
   // Los textos de páginas que todavía no se publican viven aparte del diccionario grande, para no sumarle peso a la herramienta.
@@ -91,6 +95,17 @@ function textosPorPagina(): Plugin {
     return cache.T;
   };
 
+  /**
+   * Lo que escribe los números se carga como el diccionario y no con un `import` de arriba: usa las mismas funciones que el
+   * navegador, que llegan hasta la lista de idiomas y su hoja de estilos, y esta configuración no puede llevar estilos adentro.
+   */
+  let deLosNumeros: Promise<typeof import("./src/numeros-en-las-paginas-build")> | null = null;
+  const conNumeros = () =>
+    (deLosNumeros ??= runnerImport<typeof import("./src/numeros-en-las-paginas-build")>(resolve(raiz, "src/numeros-en-las-paginas-build.ts"), {
+      configFile: false,
+      logLevel: "silent",
+    }).then((r) => r.module));
+
   /** Resuelve un import relativo a un archivo del proyecto, o null si no es código nuestro. */
   const resolver = (desde: string, spec: string): string | null => {
     const base = resolve(dirname(desde), spec);
@@ -117,7 +132,18 @@ function textosPorPagina(): Plugin {
     return [...vistos];
   };
 
-  return {
+  /** Si una página trae algún bloque con números: si no, no hace falta el diccionario. */
+  const llevaNumeros = (html: string): boolean => /\sdata-(?:i-)?con-(?:comision|retiro|evento)\b/.test(html);
+
+  const numeros: Plugin = {
+    name: "tinkazo:numeros-en-las-paginas",
+    transformIndexHtml: {
+      order: "pre",
+      handler: async (html) => (llevaNumeros(html) ? (await conNumeros()).paginaConNumeros(entorno, html, (await diccionario()).es).html : html),
+    },
+  };
+
+  const porPagina: Plugin = {
     name: "tinkazo:textos-por-pagina",
     configResolved(c) {
       const env = loadEnv(c.mode, __dirname, ["VITE_"]);
@@ -137,7 +163,10 @@ function textosPorPagina(): Plugin {
 
         const T = await diccionario();
         const claves = new Set<string>();
-        const delHtml = [...fuente.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-evento|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
+        // Con los bloques que este armado publica: las claves de lo apagado no viajan.
+        const { paginaConNumeros, textosConSusNumeros } = await conNumeros();
+        const pagina = paginaConNumeros(entorno, fuente, T.es);
+        const delHtml = [...pagina.html.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-evento|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
         for (const k of delHtml) {
           if (typeof T.es[k] !== "string" || typeof T.en[k] !== "string") {
             this.warn(`${ctx.path}: la clave "${k}" no es una cadena en los dos idiomas de src/i18n.ts`);
@@ -158,13 +187,14 @@ function textosPorPagina(): Plugin {
         // Los textos de la noche completa a la vista no van en la página: bajan con su código, solo con `?noche=1`
         // (`src/noche-textos.ts`). Sin la bandera, la página no los usa y no tiene que cargarlos.
         for (const k of Object.keys(TEXTOS_DE_LA_NOCHE.es)) claves.delete(k);
-        const elegir = (l: "es" | "en"): Dict => Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]]));
+        const elegir = (l: "es" | "en"): Dict => textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), pagina.claves);
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
         return [{ tag: "script", attrs: { type: "application/json", id: "textos" }, children: json, injectTo: "body" }];
       },
     },
   };
+  return [numeros, porPagina];
 }
 
 /**
@@ -867,7 +897,7 @@ export default defineConfig({
     compraEnLasPaginas(),
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
-    textosPorPagina(),
+    ...textosPorPagina(),
     versionEnLasPaginas(),
     adelantarLectura(),
     vigiaDeCarga(),

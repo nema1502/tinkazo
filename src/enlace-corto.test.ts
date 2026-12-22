@@ -194,6 +194,15 @@ describe("enlace corto: solo lleva a un comprobante o a un evento de este sitio"
     expect(rutaDe("/verificar.html#zAA")).toBe("/verificar.html#zAA");
   });
 
+  it("rutaDe acepta la dirección corta de la página, y guarda la entera", () => {
+    expect(rutaDe("https://tinkazo.app/verificar#zAbC_-9")).toBe("/verificar.html#zAbC_-9");
+    expect(rutaDe("https://tinkazo.app/verificar?modo=turnos&lang=en#rXy")).toBe("/verificar.html?modo=turnos#rXy");
+    expect(rutaDe("https://tinkazo.app/verificar")).toBeNull();
+    expect(rutaDe("https://tinkazo.app/verificarlo#zAA")).toBeNull();
+    // Lo guardado en un enlace corto sigue siendo siempre la dirección entera.
+    expect(esRuta("/verificar#zAA")).toBe(false);
+  });
+
   it("rutaDe conserva solo el modo válido de la verificación", () => {
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=turnos&lang=en#rXy")).toBe("/verificar.html?modo=turnos#rXy");
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=varias#rXy")).toBe("/verificar.html?modo=varias#rXy");

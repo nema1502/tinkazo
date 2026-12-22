@@ -4,6 +4,8 @@ import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/drand";
 import { setLang, T } from "../i18n";
 import type { Entry } from "./history";
+import { ARCHIVOS_DE_LISTA } from "./archivo-de-lista";
+import { libroDeExcel } from "./excel-de-prueba";
 import { abrirRearmado } from "./rebuild";
 
 // El fallo de Rearmar avisa a Tinkazo y pone Ver detalle: el aviso se anota sin red, y el detalle no mira ninguna cuenta.
@@ -42,6 +44,15 @@ function elegirArchivo(texto: string): void {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** Uno de Excel: lo que importa acá es que pasa por el mismo lector que Subir archivo. */
+function elegirExcel(bytes: Uint8Array): void {
+  const input = document.querySelector<HTMLInputElement>("#rearmar-file")!;
+  const archivo = new File(["x"], "lista.xlsx");
+  Object.defineProperty(archivo, "arrayBuffer", { value: async () => bytes.slice().buffer });
+  Object.defineProperty(input, "files", { configurable: true, value: [archivo] });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 /** Un archivo que el navegador no puede leer, como uno que se movió al elegirlo. */
 function elegirArchivoIlegible(): void {
   const input = document.querySelector<HTMLInputElement>("#rearmar-file")!;
@@ -62,6 +73,15 @@ afterEach(() => {
 });
 
 describe("Rearmar en pantalla", () => {
+  it("la lista también se puede traer de Excel, igual que en Subir archivo", async () => {
+    // Como en las demás: sin esto, jsdom no puede armar el comprobante.
+    vi.stubGlobal("CompressionStream", undefined);
+    abrirRearmado(fila());
+    expect(document.querySelector("#rearmar-file")?.getAttribute("accept")).toBe(ARCHIVOS_DE_LISTA);
+    elegirExcel(libroDeExcel(LISTA.split("\n").map((n) => [n])));
+    await vi.waitFor(() => expect(document.querySelector("#rearmar-out a")?.getAttribute("href") ?? "").toContain("/verificar.html#"));
+  });
+
   it("el cuadro tiene su rótulo y el lector de pantalla lo anuncia", () => {
     abrirRearmado(fila());
     const ta = document.querySelector<HTMLTextAreaElement>("#rearmar-ta");

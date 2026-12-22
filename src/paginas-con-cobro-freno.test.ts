@@ -92,9 +92,8 @@ describe("problemasDeLasPaginasConCobro", () => {
     expect(p["terminos.html"]).toContain('id="compras"');
     // Lo del QR del banco, escondido: la compra con QR no está en el build.
     expect(p["terminos.html"]).toContain('data-con-qr hidden data-i="tmCompraPagoQr">');
-    // El título y las descripciones dicen que participar es gratis, no que todo lo es.
-    expect(p["index.html"]).toContain(`<title>${nuevos.titPortada}</title>`);
-    expect(p["index.html"]).toContain(`<meta name="description" content="${nuevos.descPortada}" />`);
+    // Las descripciones dicen que participar es gratis, no que todo lo es. La de la portada lo dice siempre, con compra o sin ella.
+    expect(p["index.html"]).toMatch(/<meta name="description" content="[^"]*Participar es gratis, siempre\." \/>/);
     expect(p["sorteo-para-meetup.html"]).toContain(`<meta name="description" content="${nuevos.descMeetup}" />`);
     expect(p["precios.html"]).toContain(`<meta name="description" content="${nuevos.descPrecios}" />`);
     // Aplicarlo dos veces no cambia nada.
@@ -138,7 +137,9 @@ describe("problemasDeLasPaginasConCobro", () => {
     const p = problemasDeLasPaginasConCobro(PRODUCCION, faq, FECHA);
     expect(p.length).toBeGreaterThan(0);
     expect(p.every((x) => x.startsWith("index.html"))).toBe(true);
-    const og = { ...listas, "precios.html": (listas["precios.html"] as string).replace((ESTATICOS_CON_COBRO["precios.html"] as string[])[1] as string, "Pricing is coming very soon.") };
+    // También si está solo en la vista previa al compartir.
+    const previa = '<meta property="og:description" content="';
+    const og = { ...listas, "precios.html": (listas["precios.html"] as string).replace(previa + (ESTATICOS_CON_COBRO["precios.html"] as string[])[0], `${previa}Los precios salen muy pronto.`) };
     expect(problemasDeLasPaginasConCobro(PRODUCCION, og, FECHA).length).toBeGreaterThan(0);
   });
 

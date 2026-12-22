@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leerVercel } from "./politica-de-guiones.mjs";
-import { servirComoVercel } from "./servidor-vercel.mjs";
+import { redireccionesDe, servirComoVercel } from "./servidor-vercel.mjs";
 
 const vercel = leerVercel(resolve(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"));
 let dist;
@@ -79,5 +79,19 @@ describe("servirComoVercel", () => {
     const r = await pedir("/..%2f..%2fetc%2fpasswd");
     expect(r.estado).toBe(404);
     expect(r.texto).toBe("<p>no existe</p>");
+  });
+});
+
+describe("redireccionesDe", () => {
+  it("da una por cada ruta nombrada, con 307 si es temporal y 308 si no", () => {
+    const con = (permanent) => redireccionesDe({ redirects: [{ source: "/:p(uno|dos-tres)", destination: "/:p.html", permanent }] });
+    expect([...con(false)]).toEqual([["/uno", { estado: 307, destino: "/uno.html" }], ["/dos-tres", { estado: 307, destino: "/dos-tres.html" }]]);
+    expect(con(true).get("/uno")).toEqual({ estado: 308, destino: "/uno.html" });
+    expect([...redireccionesDe({})]).toEqual([]);
+  });
+
+  it("una redirección que esta lectura no entiende lanza un error, en vez de pasar por alto", () => {
+    expect(() => redireccionesDe({ redirects: [{ source: "/viejo/:resto*", destination: "/nuevo/:resto*" }] })).toThrow(/no entiende la redirección/);
+    expect(() => redireccionesDe({ redirects: [{ source: "/:p(uno)", destination: "/:p.html", has: [{ type: "host", value: "x" }] }] })).toThrow(/no entiende/);
   });
 });

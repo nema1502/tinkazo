@@ -84,14 +84,14 @@ Ana recibe el enlace de comprobante. Abre la página de verificación, que lee e
 
 ### 4.1 Carga de participantes
 
-**Descripción:** El Organizador pega nombres o sube un CSV. La app muestra la lista con avatares y la cuenta. Realiza UJ-1 y UJ-3. Se conserva el comportamiento del demo actual.
+**Descripción:** El Organizador pega nombres o sube un archivo CSV o de Excel. La app muestra la lista con avatares y la cuenta. Realiza UJ-1 y UJ-3. Se conserva el comportamiento del demo actual.
 
 #### FR-1: Pegar lista
 El Organizador puede pegar texto con un Participante por línea y ver la Lista canónica resultante.
 - Consecuencias: se recortan espacios, se descartan líneas vacías o de un solo carácter, se descartan duplicados exactos conservando el primero; el contador muestra `count`.
 
 #### FR-2: Subir CSV
-El Organizador puede subir un archivo CSV y la primera columna se toma como nombre.
+El Organizador puede subir un archivo CSV y la primera columna se toma como nombre. También uno de Excel (`.xlsx`), que se lee en el navegador como si fuera su CSV.
 - Consecuencias: mismo resultado que FR-1 tras la normalización; archivos sin nombres válidos dejan el botón de sellar deshabilitado.
 
 #### FR-3: Umbral mínimo

@@ -8,11 +8,11 @@ import { comasPorJuntar } from "../comas";
 import { stripInvisiblesByLine } from "../invisibles";
 import { ajustarAlTope, repartir } from "../participaciones";
 import { avisarError } from "../errores/aviso";
+import { ARCHIVOS_DE_LISTA, textoDelArchivo } from "./archivo-de-lista";
 import {
   type Built,
   type Table,
   buildList,
-  decodeText,
   dropListHeader,
   filterChoices,
   nameKey,
@@ -305,7 +305,7 @@ export function abrirRearmado(entry: Entry): void {
     `<textarea id="rearmar-ta" class="rearmar-ta" rows="7" spellcheck="false"></textarea>` +
     `<button type="button" class="mini rearmar-archivo" id="rearmar-elegir" data-ico="archivo">` +
     `${esc(t("histRebuildFile"))}</button>` +
-    `<input type="file" class="sr-only" id="rearmar-file" accept=".csv,.txt" tabindex="-1" aria-hidden="true">` +
+    `<input type="file" class="sr-only" id="rearmar-file" accept="${ARCHIVOS_DE_LISTA}" tabindex="-1" aria-hidden="true">` +
     `<p class="rearmar-out note" id="rearmar-out" role="status" aria-live="polite" tabindex="-1"></p>` +
     `<div class="row"></div>`;
   const ta = card.querySelector<HTMLTextAreaElement>("#rearmar-ta")!;
@@ -404,7 +404,7 @@ export function abrirRearmado(entry: Entry): void {
       if (!file || trabajando) return;
       let texto: string | null;
       try {
-        texto = decodeText(new Uint8Array(await file.arrayBuffer()));
+        texto = await textoDelArchivo(new Uint8Array(await file.arrayBuffer()));
       } catch {
         // El archivo se movió o no se pudo leer: se avisa y se vuelve a poder elegir otro.
         archivo.value = "";

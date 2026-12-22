@@ -1,6 +1,13 @@
 {
   "framework": "vite",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:pagina(como-funciona|historia|juegos|marca|precios|ruleta-de-nombres|seguridad|sorteo-en-clase|sorteo-para-eventos|sorteo-para-meetup|sorteo-verificable|terminos|verificar)",
+      "destination": "/:pagina.html",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",
