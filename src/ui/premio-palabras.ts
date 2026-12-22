@@ -75,22 +75,24 @@ const palabrasDe = (texto: string): string[] =>
     .toLowerCase()
     .split(/[^\p{L}]+/u)
     .filter((p) => p !== "");
+/** La última palabra, sin `at()`, que los Safari viejos no traen. */
+const ultimaDe = (palabras: string[]): string => palabras[palabras.length - 1] ?? "";
 
 /** Si lo que hay antes o después del único número del premio hace dudar de que ese número sea el monto. */
 export function numeroConDuda(antes: string, despues: string): boolean {
   const previas = palabrasDe(antes);
   if (previas.some((p) => LIMITE_ANTES.has(p) || esOtraCantidad(p)) || pagaCadaTanto(previas) || SIGNO_DE_LIMITE_ANTES.test(antes)) return true;
-  while (MONEDA.has(previas.at(-1) ?? "")) previas.pop();
-  if (JUSTO_ANTES.has(previas.at(-1) ?? "")) return true;
-  const conNexo = NEXOS.has(previas.at(-1) ?? "");
-  while (NEXOS.has(previas.at(-1) ?? "")) previas.pop();
-  const unida = conNexo ? (previas.at(-1) ?? "") : "";
+  while (MONEDA.has(ultimaDe(previas))) previas.pop();
+  if (JUSTO_ANTES.has(ultimaDe(previas))) return true;
+  const conNexo = NEXOS.has(ultimaDe(previas));
+  while (NEXOS.has(ultimaDe(previas))) previas.pop();
+  const unida = conNexo ? ultimaDe(previas) : "";
   // "más de 50 USD" es un piso, y "una polera más 50 USD" no.
   if (JUSTO_ANTES.has(unida) || PARTE.has(unida) || unida === "mas") return true;
 
   const siguen = palabrasDe(despues);
   if (SIGNO_DESPUES.test(despues) || siguen.some((p) => DUDA_DESPUES.has(p) || esOtraCantidad(p)) || pagaCadaTanto(siguen)) return true;
   // "50 USD (o más)": al final del texto es un piso. En el medio puede ser "para el más votado".
-  if (siguen.at(-1) === "mas" || siguen.at(-1) === "more") return true;
+  if (ultimaDe(siguen) === "mas" || ultimaDe(siguen) === "more") return true;
   return ESCALA_CORTA.has(siguen.find((p) => !DE_PASO.has(p)) ?? "");
 }
