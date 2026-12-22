@@ -161,14 +161,14 @@
     <article>
       <div class="paso-media paso-juego" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><rect x="25" y="6" width="14" height="9" fill="var(--yellow)" stroke="var(--ink)" stroke-width="3"/><ellipse cx="32" cy="22" rx="23" ry="7" fill="var(--orange)" stroke="var(--ink)" stroke-width="3"/><path d="M9 22L32 58 55 22" fill="var(--magenta)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/><path d="M17 33h30" stroke="var(--ink)" stroke-width="3"/><circle cx="32" cy="58" r="2" fill="var(--ink)"/></svg></div>
       <div class="paso-txt">
-        <span class="num">03</span><h3 data-i="s3t">Elegí el juego</h3><p data-i="s3b">Siete juegos para el show: todos dan el mismo ganador.</p>
+        <span class="num">03</span><h3 data-i="s3t">Elegí el juego</h3><p data-i="s3b">Ocho juegos para el show: todos dan el mismo ganador.</p>
       </div>
     </article>
   </div>
 
   <section class="portada-sec portada-only" id="juegos">
     <span class="kicker" data-i="pjKicker">El show</span>
-    <h2 class="sec-t" data-i="pjT">Siete juegos. Ninguno decide nada.</h2>
+    <h2 class="sec-t" data-i="pjT">Ocho juegos. Ninguno decide nada.</h2>
     <p class="sec-b" data-i="pjB">Hechos en Bolivia. Tocá uno y miralo sortear con una lista de ejemplo, sin cuenta. Todos muestran el mismo resultado: cambia el show, no quién gana.</p>
     <!-- Cada imagen en dos tamaños, 360 y 640 (issue #267). `sizes` es el ancho al que se ve, medido (styles.css, .portada-juegos), y el
          navegador elige con la densidad de la pantalla: la de 1440 baja la chica y un celular de densidad 3 sigue con la de 640. -->
@@ -180,6 +180,7 @@
       <a href="/?demo=wheel&amp;lead=3"><span class="pj-caja"><img class="pj-img pj-osc" src="/juegos/portada/wheel.webp" srcset="/juegos/portada/wheel-360.webp 360w, /juegos/portada/wheel.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/wheel-light.webp" srcset="/juegos/portada/wheel-360-light.webp 360w, /juegos/portada/wheel-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /></span><span data-i="gameWheel">Ruleta</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
       <a href="/?demo=guajojo&amp;lead=3"><span class="pj-caja"><img class="pj-img pj-osc" src="/juegos/portada/guajojo.webp" srcset="/juegos/portada/guajojo-360.webp 360w, /juegos/portada/guajojo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/guajojo-light.webp" srcset="/juegos/portada/guajojo-360-light.webp 360w, /juegos/portada/guajojo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /></span><span data-i="gameGuajojo">Guajojó</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
       <a href="/?demo=toborochi&amp;lead=3"><span class="pj-caja"><img class="pj-img pj-osc" src="/juegos/portada/toborochi.webp" srcset="/juegos/portada/toborochi-360.webp 360w, /juegos/portada/toborochi.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/toborochi-light.webp" srcset="/juegos/portada/toborochi-360-light.webp 360w, /juegos/portada/toborochi-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /></span><span data-i="gameToborochi">El Toborochi</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=bolillas&amp;lead=3"><span class="pj-caja"><img class="pj-img pj-osc" src="/juegos/portada/bolillas.webp" srcset="/juegos/portada/bolillas-360.webp 360w, /juegos/portada/bolillas.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/bolillas-light.webp" srcset="/juegos/portada/bolillas-360-light.webp 360w, /juegos/portada/bolillas-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /></span><span data-i="gameBolillas">Bolillas</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
     </div>
   </section>
 
@@ -690,6 +691,7 @@
         <button id="g-oruro" hidden><span data-i="gameOruro">La Entrada</span></button>
         <button id="g-guajojo"><img class="sel-img sel-osc" src="/juegos/selector/guajojo.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/guajojo-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameGuajojo">Guajojó</span></button>
         <button id="g-toborochi"><img class="sel-img sel-osc" src="/juegos/selector/toborochi.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/toborochi-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameToborochi">El Toborochi</span></button>
+        <button id="g-bolillas"><img class="sel-img sel-osc" src="/juegos/selector/bolillas.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/bolillas-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameBolillas">Bolillas</span></button>
       </div>
       <p class="note" id="wheel-cap" style="display:none" data-i="wheelCap">La ruleta llega hasta 200 nombres. De ahí para arriba, el sorteo pasa a la tómbola, que muestra a todos.</p>
       <details class="mas" id="mas-ajustes">

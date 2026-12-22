@@ -199,7 +199,7 @@ export function setGame(g: Game): void {
   // desde el 16 de noviembre de 2026 el juego se puede cambiar con el QR a la vista, hasta que la sala lanza.
   avisarCambioConQr(app.frozen, g, currentPace());
   // Si ya está congelada, la cuenta regresiva corre: se baja el juego nuevo.
-  if (app.frozen) preloadGame(g, app.frozen.names.length);
+  if (app.frozen) preloadGame(g, app.frozen.names.length, premiosDeLoSellado(app.frozen));
 }
 
 // El borrador de la mesa por momentos (#626) guarda el juego, si se eligió a mano y el del premio de antes (`participants.ts`).
@@ -220,7 +220,7 @@ conectarJuegoDelBorrador({
  */
 export function juegoParaVerDeNuevo(g: Game): void {
   marcarJuego(g);
-  if (app.frozen) preloadGame(g, app.frozen.names.length);
+  if (app.frozen) preloadGame(g, app.frozen.names.length, premiosDeLoSellado(app.frozen));
 }
 
 /** El show está corriendo: el selector no se toca (es un show) y dice por qué. */
@@ -313,6 +313,9 @@ function frase(clave: string, args: readonly number[] = []): string {
  * pedidos salen tres, y el selector tiene que decidir con esos tres.
  */
 const premiosElegidos = (n: number): number => Math.min(ganadoresPedidos(), Math.max(1, n));
+
+/** Cuántos ganan en la lista sellada: lo que anotó el sello, o lo pedido con el tope de la lista. */
+const premiosDeLoSellado = (f: { names: readonly string[]; numWinners?: number }): number => f.numWinners ?? premiosElegidos(f.names.length);
 
 /**
  * El juego que pone el sello para una lista de `n` personas si nadie eligió uno a mano: después de Siguiente premio, el que
@@ -940,7 +943,7 @@ function startCountdown(): void {
   // levanta el worker que va a verificar la firma (la portada no lo carga).
   // Anclado, también la curva en la página: el contrato pide la firma
   // descomprimida.
-  if (app.frozen) preloadGame(app.game, app.frozen.names.length);
+  if (app.frozen) preloadGame(app.game, app.frozen.names.length, premiosDeLoSellado(app.frozen));
   // Los dibujos de la espera elegida, por si no llegaron al abrir la herramienta.
   void precargarEsperaViva();
   // El modo stand no pide ni verifica ningún número: nada que preparar ni conexión que abrir.

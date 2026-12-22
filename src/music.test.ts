@@ -51,18 +51,18 @@ const INSTRUMENTOS = new Set(["charango", "zampoña", "quena", "bombo", "guitarr
 const IDENTIDADES_EN_ORDEN = Object.values(IDENTIDADES);
 
 describe("la identidad musical de cada juego, en datos", () => {
-  it("los siete juegos del selector de hoy tienen su identidad, con sus ids reales, y van primero y en su orden", () => {
+  it("los ocho juegos del selector de hoy tienen su identidad, con sus ids reales, y van primero y en su orden", () => {
     const selector = juegosDelSelector();
-    expect(selector).toHaveLength(7);
-    expect(selector).toEqual(expect.arrayContaining(["guajojo", "toborochi"]));
+    expect(selector).toHaveLength(8);
+    expect(selector).toEqual(expect.arrayContaining(["guajojo", "toborochi", "bolillas"]));
     for (const juego of selector) expect(IDENTIDADES[juego], juego).toBeTruthy();
     expect(IDENTIDADES_DEL_SELECTOR).toEqual(selector);
-    expect(Object.keys(IDENTIDADES).slice(0, 7)).toEqual(selector);
+    expect(Object.keys(IDENTIDADES).slice(0, 8)).toEqual(selector);
   });
 
   it("cada juego del show tiene su identidad", () => {
     // Los siete del selector y los que salieron de él pero siguen abriendo con ?demo=.
-    expect(IDENTIDADES_EN_ORDEN).toHaveLength(19);
+    expect(IDENTIDADES_EN_ORDEN).toHaveLength(20);
     for (const juego of juegosDelState()) expect(IDENTIDADES[juego], juego).toBeTruthy();
   });
 

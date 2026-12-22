@@ -15,10 +15,10 @@ vi.mock("../games/webgl", () => ({ hasWebGL: () => motor.webgl }));
  * clave de varios premios por convención y no tenía su texto: con dos premios o más la tarjeta la mostraba tal cual.
  */
 
-/** Los siete del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */
-const SIETE: readonly Game[] = ["race", "trompo", "pinata", "wheel", "sapo", "guajojo", "toborochi"];
+/** Los ocho del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */
+const OCHO: readonly Game[] = ["race", "trompo", "pinata", "wheel", "sapo", "guajojo", "toborochi", "bolillas"];
 const FUERA: readonly Game[] = ["chovena", "teleferico", "oruro"];
-const TODOS: readonly Game[] = [...new Set<Game>([...SIETE, ...FUERA, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
+const TODOS: readonly Game[] = [...new Set<Game>([...OCHO, ...FUERA, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
 
 /** Una clave cruda: empieza con gc o jg y no tiene un solo espacio. */
 const esCruda = (texto: string): boolean => /^(gc|jg)\S*$/.test(texto);
@@ -50,8 +50,8 @@ afterEach(() => {
 });
 
 describe("la tarjeta de cómo se juega no muestra una clave cruda", () => {
-  it("los siete del selector están entre los que se recorren, y también los que salieron", () => {
-    for (const juego of SIETE) {
+  it("los ocho del selector están entre los que se recorren, y también los que salieron", () => {
+    for (const juego of OCHO) {
       expect(SELECTOR, juego).toContain(juego);
       expect(TODOS, juego).toContain(juego);
     }

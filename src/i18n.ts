@@ -537,7 +537,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
-    s3b: "Siete juegos para el show: todos dan el mismo ganador.",
+    s3b: "Ocho juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista cerrada", p3: "El sorteo",
@@ -1683,8 +1683,8 @@ export const T: Record<Lang, Dict> = {
     // --- Las páginas de lectura: juegos, historia y seguridad. Viven aparte de
     //     la herramienta: quien entra a sortear no tiene que leer nada antes.
     masTitle: "Para saber más",
-    masJuegosT: "Los siete juegos",
-    masJuegosB: "Carrera de llamas, trompo, piñata, el sapo, la ruleta, el Guajojó y El Toborochi, con la captura de cada uno.",
+    masJuegosT: "Los ocho juegos",
+    masJuegosB: "Carrera de llamas, trompo, piñata, el sapo, la ruleta, el Guajojó, El Toborochi y Bolillas, con la captura de cada uno.",
     masHistoriaT: "De dónde sale el nombre",
     masHistoriaB: "Un tinkazo es una corazonada y un tincazo es un golpecito. El sorteo es las dos cosas.",
     masSeguridadT: "Cómo se puede romper",
@@ -1896,7 +1896,7 @@ export const T: Record<Lang, Dict> = {
     navMas: "Más",
     ctaDemo: "Ver una demo",
     pjKicker: "El show",
-    pjT: "Siete juegos. Ninguno decide nada.",
+    pjT: "Ocho juegos. Ninguno decide nada.",
     pjB: "Hechos en Bolivia. Tocá uno y miralo sortear con una lista de ejemplo, sin cuenta. Todos muestran el mismo resultado: cambia el show, no quién gana.",
     pjVer: "Ver demo",
     confKicker: "Por qué creerle",
@@ -2444,7 +2444,7 @@ export const T: Record<Lang, Dict> = {
     maQrR5: "Probalo con un celular, a la distancia real, antes de imprimir todo.",
     maLetraLogo: "Los archivos del logo, el sello, los stickers, los afiches y las imágenes usan Montserrat, convertida en trazos para que se vea igual en cualquier equipo: Black para el nombre y Bold para la dirección. El sitio sigue con la letra del sistema.",
     navPrecios: "Precios", navCodigo: "Código", navInstagram: "Instagram", navFeedback: "Contanos qué mejorar",
-    jgKicker: "Siete juegos",
+    jgKicker: "Ocho juegos",
     jgTitle: "Juegos para tu sorteo",
     jgLead: "Cuando arranca el juego, el ganador ya está decidido. El juego solo lo cuenta.",
     jgRaceN: "Carrera de llamas",
@@ -2513,6 +2513,8 @@ export const T: Record<Lang, Dict> = {
     gcStandGuajojoMany: "Sale primero quien llega de pie al amanecer, y quien se sienta último también sale.",
     gcStandToborochi: "El viento se lleva las flores de a poco. Sale la flor donde se posa el colibrí.",
     gcStandToborochiMany: "Algunas flores caen elegidas y el colibrí se posa en la de la primera persona.",
+    gcStandBolillas: "Las canicas se sacan unas a otras del círculo de tiza. Sale la última que queda adentro.",
+    gcStandBolillasMany: "Salen todas las canicas que quedan adentro al final.",
     gcSapoMany: "Cada argolla que entra en un agujero es un premio.",
     gcQuienMany: "Una ronda por premio. Gana el último de pie.",
     gcTelefericoMany: "Cada estación baja un grupo. Los que llegan a la cumbre ganan premio.",
@@ -3881,20 +3883,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "La troya: un círculo de tiza en la tierra, las canicas de los que juegan adentro y una pegadora que las saca de a una. La última canica que queda adentro se lleva el premio, y ya lo decidió el sorteo antes de la primera tirada.",
-    gcBolillas: "La pegadora saca canicas del círculo de a una. Se queda adentro la última… y esa ya ganó.",
-    gcBolillasMany: "Con varios premios, las canicas de los premios no salen del círculo: la última golpeada es la del primer premio.",
-    loreBolillasQ: "¿De dónde sale Bolillas?",
-    loreBolillasA: "En Santa Cruz, jugar canicas se dice jugar a las bolillas. Una de las variantes es la troya: se dibuja un círculo en la tierra, se ponen las canicas adentro y se tira para sacarlas.",
+    jgBolillasB: "Un círculo de tiza en la tierra y una canica por persona, con su nombre encima. Por turnos, una canica empuja a otra afuera de la tiza. Gana la última que queda adentro. Con más de doce, primero se tachan nombres hasta que quedan doce. Hasta doscientas.",
+    gcBolillas: "Las canicas se sacan del círculo de tiza. Gana la última que queda adentro.",
+    gcBolillasMany: "Con varios premios, las canicas con premio no salen del círculo: se quedan adentro hasta el final.",
+    loreBolillasQ: "¿Bolillas o canicas?",
+    loreBolillasA: "El Diccionario de americanismos registra bolillas, en plural, en Bolivia y la Argentina, como el juego de niños con bolitas de barro o de vidrio. Y bolilla, en singular, es cada esfera chica, casi siempre de vidrio, con que se juega.",
     // --- /bolillas
-    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas, el recinto del
-    // círculo: la troya se luce cuando cada canica se lee y cada tiro se siente, se achica la tanpa con
-    // pocas, y con muchas las canicas quedan chicas y cruza la tanda previa.
+    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas: el círculo se luce
+    // cuando cada canica se lee y cada tiro se siente, queda vacío con pocas, y con muchas se tachan nombres antes.
     "rec.bolillas.ideal": "El círculo se llena y cada tiro se siente.",
     "rec.bolillas.bajo": "Con pocas canicas, el círculo queda vacío y los tiros se suceden sin pausa.",
-    "rec.bolillas.alto": "Con mucha gente, la tanda previa cruza nombres antes de la troya.",
-    "rec.bolillas.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: el círculo cabe hasta ${max}.`,
-    "rec.bolillas.corto": "Con una sola persona no hay troya.",
+    "rec.bolillas.alto": "Con mucha gente, primero se tachan nombres hasta que quedan doce canicas.",
+    "rec.bolillas.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
+    "rec.bolillas.corto": "Con una sola persona no hay a quién sacar del círculo.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `Con ${premios} premios no entra: en el círculo caben ${tope} premios y una canica más.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `Con ${turnos} turnos no entra: el círculo cuenta hasta ${tope}.`,
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
     jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
@@ -4150,7 +4153,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
-    s3b: "Seven games for the show: they all give the same winner.",
+    s3b: "Eight games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
     p1: "Participants", p2: "List closed", p3: "The draw",
@@ -5223,8 +5226,8 @@ export const T: Record<Lang, Dict> = {
     badSig: "We couldn't confirm the draw's number. Try again.",
     backHome: "Back to the draw",
     masTitle: "More about it",
-    masJuegosT: "The seven reveals",
-    masJuegosB: "Llama race, spinning tops, piñata, Sapo, the wheel, Guajojó and The Toborochi, with a picture of each one.",
+    masJuegosT: "The eight reveals",
+    masJuegosB: "Llama race, spinning tops, piñata, Sapo, the wheel, Guajojó, The Toborochi and Bolillas, with a picture of each one.",
     masHistoriaT: "Where the name comes from",
     masHistoriaB: "A tinkazo is a hunch and a tincazo is a flick. A draw is both.",
     masSeguridadT: "Where it can fail",
@@ -5436,7 +5439,7 @@ export const T: Record<Lang, Dict> = {
     navMas: "More",
     ctaDemo: "Watch a demo",
     pjKicker: "The show",
-    pjT: "Seven reveals. None of them decides anything.",
+    pjT: "Eight reveals. None of them decides anything.",
     pjB: "Made in Bolivia. Tap one and watch it draw a sample list, no account needed. They all show the same result: the show changes, not who wins.",
     pjVer: "Watch demo",
     confKicker: "Why believe it",
@@ -5977,7 +5980,7 @@ export const T: Record<Lang, Dict> = {
     maQrR5: "Test it with a phone, at the real distance, before printing everything.",
     maLetraLogo: "The logo, seal, sticker, poster and image files use Montserrat, converted to outlines so it looks the same on any computer: Black for the name and Bold for the address. The site keeps using the system typeface.",
     navPrecios: "Pricing", navCodigo: "Code", navInstagram: "Instagram", navFeedback: "Tell us what to improve",
-    jgKicker: "Seven reveals",
+    jgKicker: "Eight reveals",
     jgTitle: "Games for your draw",
     jgLead: "When the game starts, the winner is already decided. The game only tells the story.",
     jgRaceN: "Llama race",
@@ -6045,6 +6048,8 @@ export const T: Record<Lang, Dict> = {
     gcStandGuajojoMany: "Whoever reaches dawn standing is picked first, and whoever sits down last is picked too.",
     gcStandToborochi: "The wind blows the flowers away, a few at a time. The flower where the hummingbird lands is picked.",
     gcStandToborochiMany: "Some flowers are picked as they fall, and the hummingbird lands on the first person's flower.",
+    gcStandBolillas: "The marbles knock each other out of the chalk circle. The last one still inside is picked.",
+    gcStandBolillasMany: "All the marbles still inside at the end are picked.",
     gcSapoMany: "Every ring that drops into a hole is a prize.",
     gcQuienMany: "One round per prize. The last one standing wins.",
     gcTelefericoMany: "Each station drops a group. Everyone who reaches the top wins a prize.",
@@ -7379,19 +7384,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "The troya: a chalk circle on the dirt, everyone's marbles inside, and a thrower that knocks them out one by one. The last marble still inside takes the prize, and the draw already decided who that is before the first throw.",
-    gcBolillas: "The thrower knocks marbles out of the circle one by one. The last one inside stays… and that one already won.",
-    gcBolillasMany: "With several prizes, the prize marbles never leave the circle: the last one knocked out is the first prize's.",
-    loreBolillasQ: "Where does Bolillas come from?",
-    loreBolillasA: "In Santa Cruz, playing marbles is called playing bolillas. One variant is the troya: players draw a circle on the dirt, put the marbles inside and throw to knock them out.",
+    jgBolillasB: "A chalk circle on the dirt and one marble per person, with their name on top. Taking turns, one marble pushes another past the chalk line. The last one still inside wins. With more than twelve, names get crossed out first until twelve are left. Up to two hundred.",
+    gcBolillas: "The marbles push each other out of the chalk circle. The last one inside wins.",
+    gcBolillasMany: "With several prizes, the prize marbles never leave the circle: they stay inside until the end.",
+    loreBolillasQ: "Bolillas or marbles?",
+    loreBolillasA: "The Dictionary of Americanisms records bolillas, in the plural, in Bolivia and Argentina, as the children's game played with little balls of clay or glass. And a bolilla, singular, is each small ball, usually glass, that the game is played with.",
     // --- /bolillas
-    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle sings when
-    // every marble reads and every throw lands; with few it looks empty, and with many the heads sit out.
+    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle shines when every
+    // marble reads and every throw lands, looks empty with few, and with many some names get crossed out first.
     "rec.bolillas.ideal": "The circle fills up and every throw counts.",
     "rec.bolillas.bajo": "With few marbles, the circle looks empty and throws run together.",
-    "rec.bolillas.alto": "With a big list, a first round crosses out names before the troya.",
-    "rec.bolillas.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: the circle holds up to ${max}.`,
-    "rec.bolillas.corto": "With one person there is no troya.",
+    "rec.bolillas.alto": "With a big list, names get crossed out first until twelve marbles are left.",
+    "rec.bolillas.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
+    "rec.bolillas.corto": "With one person there is no one to push out of the circle.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `With ${premios} prizes it doesn't fit: the circle holds ${tope} prize marbles and one more.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `With ${turnos} turns it doesn't fit: the circle counts up to ${tope}.`,
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
     jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",

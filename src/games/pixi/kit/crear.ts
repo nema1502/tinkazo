@@ -204,7 +204,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
         const lugar = S.palabra.viva(t) ? def.palabra?.(k, plan, escena as E, t) : undefined;
         S.palabra.cuadro(t, lugar?.duras ?? [], lugar?.centro, t >= (plan.marcadorApagado ?? Infinity) + 0.3);
       }
-      marcadorUI.pintar(coronado ? 1 : Math.max(1, Math.round(plan.marcador(t))));
+      marcadorUI.pintar(coronado ? plan.quedanAlFinal ?? 1 : Math.max(1, Math.round(plan.marcador(t))));
       marcadorUI.ocultar(coronado && !!plan.alCoronar?.sinMarcador && S.portrait());
       // Si el juego lo pide, el contador se apaga en 0,3 s desde `marcadorApagado` y se prende con el golpe, en 1, también en 0,3 s.
       if (plan.marcadorApagado !== undefined) {

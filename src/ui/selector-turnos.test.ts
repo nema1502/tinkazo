@@ -52,9 +52,9 @@ vi.mock("./gamecard", () => ({ claveNombre: (g: string) => `game.${g}` }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 
-const JUEGOS = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "quien", "trueque", "teleferico", "oruro", "guajojo", "toborochi"];
+const JUEGOS = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "quien", "trueque", "teleferico", "oruro", "guajojo", "toborochi", "bolillas"];
 const OFRECIDOS = ["wheel", "guajojo"];
-const APAGADOS = ["sapo", "trompo", "pinata", "toborochi", "race"];
+const APAGADOS = ["sapo", "trompo", "pinata", "toborochi", "race", "bolillas"];
 
 const nombres = (n: number): string[] => Array.from({ length: n }, (_, i) => `Participante ${i + 1}`);
 
@@ -176,7 +176,7 @@ describe("un juego apagado que estaba elegido pasa solo a uno que sirva", () => 
   };
 
   it("el trompo, la piñata o el sapo elegidos antes pasan a la ruleta", async () => {
-    for (const g of ["trompo", "pinata", "sapo", "toborochi", "race"]) {
+    for (const g of ["trompo", "pinata", "sapo", "toborochi", "race", "bolillas"]) {
       vi.resetModules();
       const { app, f } = await con(g);
       f.dejarUnJuegoQueSirva(nombres(18), "Turnos");
@@ -222,7 +222,7 @@ describe("pedir más ganadores que personas", () => {
     armarPagina("Turnos", 5);
     const { pintarRecomendacion } = await import("./freeze");
     pintarRecomendacion(nombres(3));
-    for (const g of ["trompo", "pinata", "sapo", "toborochi"]) expect(boton(g).disabled, g).toBe(true);
+    for (const g of ["trompo", "pinata", "sapo", "toborochi", "bolillas"]) expect(boton(g).disabled, g).toBe(true);
     for (const g of ["wheel", "guajojo"]) expect(boton(g).disabled, g).toBe(false);
   });
 
@@ -266,7 +266,7 @@ describe("un juego que salió del selector no queda elegido", () => {
   });
 
   it("uno que sigue en el selector queda como está", async () => {
-    for (const g of ["sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"]) {
+    for (const g of ["sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"]) {
       vi.resetModules();
       const { app, f } = await con(g);
       f.dejarUnJuegoQueSeOfrezca(nombres(12), "Un premio");

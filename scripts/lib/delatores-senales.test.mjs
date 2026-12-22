@@ -104,6 +104,12 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
     expect(TEXTOS.es.conPremio("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
   });
 
+  it("la de Bolillas coincide con lo que dice el juego, y ninguna otra línea suya la imita", async () => {
+    const { TEXTOS } = await import("../../src/games/pixi/bolillas-textos.ts");
+    expect(TEXTOS.es.ultimo).toMatch(MARCADORES.bolUltimo);
+    for (const [clave, texto] of Object.entries(TEXTOS.es)) if (clave !== "ultimo") expect(texto).not.toMatch(MARCADORES.bolUltimo);
+  });
+
   it("las bajadas del teleférico, de a uno y de a varios, sin confundirse con la puerta ni con un grupo entero", () => {
     for (const s of variantes("cTelOffN", [["Ana Vargas", "Diego Rojas"], 0])) expect(s).toMatch(MARCADORES.cTelOffN);
     for (const s of variantes("cTelOffN", [["Ana Vargas", "Diego Rojas", "Nora Paz"], 4])) expect(s).toMatch(MARCADORES.cTelOffN);

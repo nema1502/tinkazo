@@ -229,9 +229,9 @@ Los textos van en `src/idiomas/pt.ts`, con las mismas claves de `src/i18n.ts`. L
 
 Dentro de los juegos el texto es de relator de partido: mayúsculas, gritos, "¡NO RESPIRA NADIE!". Eso vive solo ahí. No se filtra a la página ni a una presentación.
 
-## Los siete juegos
+## Los ocho juegos
 
-Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Seis salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026, y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026: siguen abriendo con `?demo=`.
+Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Siete salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026, y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026: siguen abriendo con `?demo=`.
 
 | Juego | Color | En una frase |
 |---|---|---|
@@ -242,6 +242,7 @@ Los del selector, en su orden. Cada uno tiene su color dominante, útil si una d
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
 | Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
 | El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
+| Bolillas | Tierra, con el círculo de tiza y canicas de vidrio de doce colores | Las canicas se sacan del círculo de tiza: la última que queda adentro gana |
 
 ## Lo boliviano
 
