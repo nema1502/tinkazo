@@ -71,7 +71,7 @@ import { esSoloMirar, setSoloMirar } from "../solo-mirar";
 import { T, type Lang } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
 import { abrirEspectador, abrirPanelQrEspectador, abrirParticipante, avisarEnlaceRoto, datosDelEnlace, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
-import type { DatosParticipante } from "../sala/participante";
+import { datosDeParticipante, type DatosParticipante } from "../sala/participante";
 import { decodeProof } from "../protocol/proof";
 import { mensajeDeSorteo } from "./compartir";
 import { LARGA_IGUAL_TRAS_MS, MARGEN_DEL_FINAL_PARTE, MARGEN_DE_LA_CADENA_S, RETRASO_TRAS_LO_GRABADO_MS } from "./espectador-regla";
@@ -605,6 +605,18 @@ describe("un enlace roto", () => {
     expect(location.hash).toBe("");
   });
 
+  it("el QR de la sala que llegó roto muestra el mismo aviso, con la acción para seguir (issue 589)", () => {
+    history.replaceState(null, "", "/#participante=roto");
+    expect(abrirParticipante(datosDeParticipante(location.hash), "es")).toBe(false);
+    expect(document.querySelector(".participante")).toBeNull();
+    expect(capa().textContent).toContain(T.es.espEnlaceRoto);
+    const b = capa().querySelector<HTMLButtonElement>(".espera-accion");
+    expect(b?.textContent).toBe(T.es.espIrALaPagina);
+    b?.click();
+    expect(document.querySelector(".espectador")).toBeNull();
+    expect(location.hash).toBe("");
+  });
+
   it("no se nombra En vivo: la capa lleva el motivo, porque ahí no hay nada en vivo", () => {
     history.replaceState(null, "", "/#espectador=roto");
     avisarEnlaceRoto("es");
@@ -770,6 +782,12 @@ describe("la vista del participante", () => {
     expect(h.anotarseEnSala).toHaveBeenCalledWith("AbCd1234", PARTICIPANTE.clave, "Beto", "http://sala.test");
     expect(vista().textContent).toContain(T.es.jiPListo);
     expect([...vista().querySelectorAll("ol li")].map((li) => li.textContent)).toEqual(["Ana", "Beto"]);
+  });
+
+  it("el teléfono ofrece el nombre guardado: el campo lo pide y nada apaga el autocompletado (issue 589)", () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    expect(input().getAttribute("autocomplete")).toBe("name");
+    expect(vista().querySelector("form")?.hasAttribute("autocomplete")).toBe(false);
   });
 
   it("un nombre que la pantalla quitó sale de la lista", async () => {

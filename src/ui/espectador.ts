@@ -1314,9 +1314,15 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
  * token de la sala, solo lee `/vivo` y manda su nombre cifrado. El resultado se calcula con la
  * misma matemática que en la pantalla (`ganadoresDe`): si la lista del celular no es exactamente
  * la que se selló, la vista no afirma nada. Es una ronda de ejemplo: sin comprobante y sin premio
- * que entregar, lo dice abajo, como el modo stand.
+ * que entregar, lo dice abajo, como el modo stand. Sin datos, el QR de la sala llegó roto: en vez de caer callado en la
+ * portada, el mismo aviso que el del espectador, con la acción para seguir (issue 589).
  */
-export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()): boolean {
+export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = getLang()): boolean {
+  if (!datos) {
+    avisarEnlaceRoto(lang);
+    return false;
+  }
+  const d: DatosParticipante = datos;
   if (document.querySelector(".participante")) return false;
   setLang(lang);
   const servicio = servicioDeSala();
@@ -1435,7 +1441,8 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     // de acá abajo, y `maxLength` cuenta unidades de texto. Es solo un freno para un pegado enorme.
     // Con el enlace de una pantalla anterior (sin la marca) esa pantalla borra de la sala lo de más de 40: el campo corta ahí, como siempre.
     input.maxLength = d.largos ? 200 : 40;
-    input.autocomplete = "off";
+    // El teléfono ofrece el nombre guardado arriba del teclado: se anota con un toque, y se puede escribir otro (issue 589).
+    input.autocomplete = "name";
     input.placeholder = t("jiPNombrePh");
     label.append(input);
     const boton = document.createElement("button");
