@@ -14,6 +14,7 @@ import { errorDeRespuesta } from "../stellar/patrocinador";
 const h = vi.hoisted(() => ({
   terminar: vi.fn(),
   red: "testnet" as "testnet" | "mainnet",
+  puede: true,
   who: "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY",
 }));
 
@@ -28,7 +29,7 @@ vi.mock("../stellar/config", async (orig) => {
 });
 vi.mock("./grabar-sorteo", () => ({ terminarDeGrabar: (...a: unknown[]) => h.terminar(...a) }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: h.who }) }));
-vi.mock("./sortear-propio", () => ({ sePuedeSortearPagando: async () => true }));
+vi.mock("./sortear-propio", () => ({ sePuedeSortearPagando: async () => h.puede }));
 
 const WHO = h.who;
 const caro = () => errorDeRespuesta(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
@@ -56,6 +57,7 @@ beforeEach(() => {
   localStorage.clear();
   h.terminar.mockReset();
   h.red = "testnet";
+  h.puede = true;
   document.body.innerHTML = seccionDeMisSorteos();
   vi.stubGlobal("fetch", () => new Promise(() => undefined));
 });
@@ -81,6 +83,24 @@ describe("Guardarlo ahora con la red de prueba llena", () => {
     // Al volver a probar, Guardarlo ahora vuelve a ser el de siempre.
     expect(guardar()?.className).toContain("primary");
     expect(guardar()?.className).not.toContain("ghost");
+  });
+
+  it("si la cuenta tampoco puede pagarlo, la nota dice qué hacer, y Guardarlo ahora sigue siendo la acción", async () => {
+    h.puede = false;
+    h.terminar.mockResolvedValue({ estado: "fallo", error: caro() });
+    await pintar();
+    guardar()?.click();
+    await vi.waitFor(() => expect(nota()).toBe(T.es.grabCaroMasTarde));
+    await vi.waitFor(() => expect(guardar()?.disabled).toBe(false));
+    expect(propio()).toBeNull();
+    expect(guardar()?.className).toContain("primary");
+  });
+
+  it("esa frase está en los dos idiomas, dice cuándo probar y sigue las reglas de escritura", () => {
+    expect(T.es.grabCaroMasTarde).toBe("Hoy guardarlo cuesta más de lo que Tinkazo puede pagar. El ganador no cambia. Probá de nuevo más tarde.");
+    expect(T.en.grabCaroMasTarde).toBe("Saving it costs more today than Tinkazo can cover. The winner stays the same. Try again later.");
+    for (const l of ["es", "en"] as const) expect(String(T[l].grabCaroMasTarde)).not.toMatch(/[;\u00ab\u00bb\u00b7\u2013\u2014\u2192]|--|XLM|testnet/);
+    expect(String(T.en.grabCaroMasTarde)).toMatch(/^[\x20-\x7e]+$/);
   });
 
   it("en Oficial, la nota y los botones de siempre", async () => {

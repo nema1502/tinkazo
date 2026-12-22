@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MARCA_DEL_AVISO_MS, avisoDelAnteriorALaVista, esperarAlAviso, marcarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-vista";
+import { MARCA_DEL_AVISO_MS, avisoDelAnteriorALaVista, esperarAlAviso, marcarQueEntraParaElAviso, olvidarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-vista";
 
 /**
  * Quien entra desde el aviso del sorteo de antes (Cambiar de cuenta) entra para guardar ese sorteo. La línea de recién
@@ -94,6 +94,26 @@ describe("la línea de recién entrado y el aviso del sorteo de antes", () => {
       marcarQueEntraParaElAviso();
       vi.setSystemTime(Date.now() + MARCA_DEL_AVISO_MS + 1);
       expect(esperarAlAviso(vi.fn())).toBe(false);
+    });
+
+    it("la marca se va en el acto: quien entra enseguida por otro lado ve la línea como siempre", () => {
+      conElAviso();
+      marcarQueEntraParaElAviso();
+      olvidarQueEntraParaElAviso();
+      const linea = vi.fn();
+      expect(esperarAlAviso(linea)).toBe(false);
+      seFueElAviso(false);
+      expect(linea).not.toHaveBeenCalled();
+    });
+
+    it("cerrar otra ventana después de entrar no suelta la línea que ya espera al aviso", () => {
+      conElAviso();
+      marcarQueEntraParaElAviso();
+      const linea = vi.fn();
+      expect(esperarAlAviso(linea)).toBe(true);
+      olvidarQueEntraParaElAviso();
+      seFueElAviso(false);
+      expect(linea).toHaveBeenCalledTimes(1);
     });
 
     it("antes de vencer, quien entra todavía entra para el aviso", () => {

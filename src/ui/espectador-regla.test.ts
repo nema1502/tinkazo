@@ -85,13 +85,15 @@ describe("cuándo arranca el show del espectador", () => {
       /while \(comoTermino\.get\(g\.sello\)\?\.estado === "en-el-momento" && \(await cuandoTermineElMomento\(\)\) && sigueElPedidoDelAviso\(g\)\) \{\s*await grabarAparte\(g, null, \{ aPedido: true, desdeElAviso: true \}\);/,
     );
     expect(cuerpoDe(draw, "function sigueElPedidoDelAviso(")).toContain("!grabandoAhora.has(g.sello)");
-    // Y se llama de un solo lugar: el toque del botón del aviso, que con otro sorteo en su momento no hace nada.
-    expect(draw.match(/guardarDesdeElAviso\(/g)?.length).toBe(2);
-    const alTocar = cuerpoDe(draw, "function alTocarElAviso(");
-    expect(alTocar).toContain("guardarDesdeElAviso(");
-    // Lo primero que hace, sin contar los comentarios, es mirar el momento del sorteo.
-    const lineas = alTocar.slice(1).split("\n").map((l) => l.trim());
-    expect(lineas.find((l) => l !== "" && !l.startsWith("//"))).toBe("if (enElMomentoDelSorteo()) return;");
+    // Y se llama desde los dos botones del aviso, y de ningún otro lado: Guardarlo ahora y Guardarlo pagando con mi cuenta (#740).
+    expect(draw.match(/guardarDesdeElAviso\(/g)?.length).toBe(3);
+    for (const toque of ["alTocarElAviso", "pagarloDesdeElAviso"]) {
+      const cuerpo = cuerpoDe(draw, `function ${toque}(`);
+      expect(cuerpo, toque).toContain("guardarDesdeElAviso(");
+      // Lo primero que hace, sin contar los comentarios, es mirar el momento del sorteo: con otro en marcha no hace nada.
+      const lineas = cuerpo.slice(1).split("\n").map((l) => l.trim());
+      expect(lineas.find((l) => l !== "" && !l.startsWith("//")), toque).toBe("if (enElMomentoDelSorteo()) return;");
+    }
     expect(draw).toMatch(/reintentosSolos\.delete\(g\.sello\);\s*void grabarAparte\(g, null, \{ solo: true \}\);/);
     // El minuto que sigue se programa al quedar por guardar y, sin pedir nada, cuando el reintento solo se frenó por el momento
     // de otro sorteo (#690).

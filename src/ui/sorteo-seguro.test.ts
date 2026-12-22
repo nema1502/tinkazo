@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { errorKey } from "../stellar/errores";
-import { ErrorPortero } from "../stellar/patrocinador";
+import { ErrorPortero, errorDeRespuesta } from "../stellar/patrocinador";
 import { ESPERAS_DEL_SORTEO_MS, PRESUPUESTO_DEL_SORTEO_MS, PRESUPUESTO_MINIMO_DEL_SORTEO_MS, SORTEO_REINTENTABLE, avisoDelReintento, sorteoReintentable, sortearConReintentos } from "./sorteo-seguro";
 
 /** Un reloj de mentira: `dormir` lo adelanta en el acto. */
@@ -224,6 +224,26 @@ describe("la puerta del premio y el sorteo", () => {
 
   it("el aviso del reintento es el de siempre para lo que no se sabe", () => {
     expect(avisoDelReintento("premioSinSaber")).toBe("drawTryOtra");
+  });
+});
+
+describe("el portero no cubre lo que cuesta guardarlo (la red de prueba llena)", () => {
+  const caros = () => [errorDeRespuesta(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" }), errorDeRespuesta(400, { motivo: "fee-alta", detalle: "simulacion" })];
+
+  it("no se reintenta: la salida de pagar con la cuenta aparece con el primer no, sin esperas", async () => {
+    for (const error of caros()) {
+      const r = reloj();
+      const intentar = vi.fn().mockRejectedValue(error);
+      const fin = await sortearConReintentos({ intentar, yaEsta: async () => null, reintentable: sorteoReintentable, ...r });
+      expect(fin).toEqual({ ok: false, error });
+      expect(intentar).toHaveBeenCalledTimes(1);
+      expect(r.dormir).not.toHaveBeenCalled();
+    }
+  });
+
+  it("lo que se arregla armando de nuevo se sigue reintentando", () => {
+    expect(sorteoReintentable(errorDeRespuesta(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "inclusion" }))).toBe(true);
+    expect(sorteoReintentable(errorDeRespuesta(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "total" }))).toBe(true);
   });
 });
 

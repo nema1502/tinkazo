@@ -909,12 +909,14 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
     renderHistory((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesion?.address ? sesion.address : fila.organizer);
     return;
   }
-  boton.disabled = false;
-  boton.textContent = t("pendienteGrabarBtn");
   // La puerta del premio (`VITE_RAMPA=premios`): el aviso propio, con lo que se puede hacer, y no el de siempre.
   const clavePremio = await claveDeLaPuertaDelPremio(fin.error);
   const caro = clavePremio ? false : await porteroNoCubre(fin.error);
-  const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t(caro ? "errAnchor.porteroCaro" : "grabNoSePudo"));
+  // Si el servicio no cubre el costo y la cuenta tampoco puede, no hay otra salida que ofrecer: la nota dice cuándo probar.
+  const puedeSiEsCaro = caro && (await puedePagarloConLaCuenta(fin.error));
+  boton.disabled = false;
+  boton.textContent = t("pendienteGrabarBtn");
+  const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t(!caro ? "grabNoSePudo" : puedeSiEsCaro ? "errAnchor.porteroCaro" : "grabCaroMasTarde"));
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveEnLaNota(nota, fila.id, fin.error);
   // La cuenta ya puede guardar dinero y no firma, y pagar con la cuenta propia no existe con Google. La grabación ya le pidió
@@ -924,12 +926,7 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   if (clavePremio === "premioGuardado") return;
   // El servicio que cubre el costo no pudo: si la cuenta tiene con qué pagar la suya, la segunda salida, como en el
   // sorteo. Hasta el 16 de noviembre de 2026 Mis sorteos solo ofrecía volver a probar, para siempre.
-  let puede = false;
-  try {
-    puede = await (await import("./sortear-propio")).sePuedeSortearPagando(fin.error);
-  } catch {
-    puede = false;
-  }
+  const puede = caro ? puedeSiEsCaro : await puedePagarloConLaCuenta(fin.error);
   if (!puede || !nota.isConnected) return;
   const propio = document.createElement("button");
   propio.type = "button";
@@ -940,6 +937,15 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   nota.insertAdjacentElement("afterend", propio);
   // Con la red de prueba llena (#716), volver a probar con el portero no lo arregla: lo destacado es pagar con la cuenta.
   if (caro) boton.classList.replace("primary", "ghost");
+}
+
+/** La cuenta puede pagar ella lo que el servicio no pudo (`sePuedeSortearPagando`). Si no se puede saber, no. */
+async function puedePagarloConLaCuenta(error: unknown): Promise<boolean> {
+  try {
+    return await (await import("./sortear-propio")).sePuedeSortearPagando(error);
+  } catch {
+    return false;
+  }
 }
 
 /** El portero no cubre la grabación porque cuesta más de lo que paga (la red de prueba llena, #716). En Oficial, nunca. */

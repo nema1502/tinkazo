@@ -56,6 +56,8 @@
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .chip.live, .cuadro-op, .solo-ico, .nw-paso, :is(.premio-chips, .momento-sugeridos) button):not(.primary):disabled { color: var(--muted); cursor: default; }
   /* Lo abierto se marca con el tono fuerte y un borde de tinta, como lo elegido: no se vuelve un bloque negro. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .cuadro-op, .chip.live)[aria-expanded="true"] { background: var(--f-tono2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  /* El sorteo de antes que el servicio no puede cubrir hoy: el botón que sí lo guarda se distingue por su borde en tinta. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #grab-anterior .grab-propio:not(.ghost) { box-shadow: inset 0 0 0 2px var(--ink); }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .solo-ico { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; }
   body[data-vista="app"] main #sec-participants :is(button, a, summary, label):focus-visible,
   body[data-vista="app"] main #sec-participants label:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }

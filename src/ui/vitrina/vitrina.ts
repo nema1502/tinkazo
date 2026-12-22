@@ -146,7 +146,10 @@ function seguirElIdioma(f: () => void): () => void {
 let montajes = 0;
 
 /** Corre `f` cuando la página ya cargó y está quieta, nunca durante la primera carga. Devuelve cómo cancelarlo. */
-function cuandoEsteQuieta(f: () => void): () => void {
+export function cuandoEsteQuieta(f: () => void): () => void {
+  // La página ya no existe: el ambiente de una prueba se desarmó y un reloj de la vitrina llegó igual. En el navegador
+  // `document` siempre está: nunca corta.
+  if (typeof document === "undefined") return () => undefined;
   let cancelado = false;
   let reloj = 0;
   let inactivo: number | null = null;

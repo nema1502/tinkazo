@@ -72,7 +72,7 @@ import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-comple
 import { contar, contarPractica, errorContable, refDe } from "../contar";
 import { acreditarEnSegundoPlano } from "../stellar/monedas-eventos";
 import { ponerTextoDelSello } from "./sin-sello-textos";
-import { accionDePagarConMiCuenta, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
+import { accionDePagarConMiCuenta, noCubreElCosto, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
 import { esListaDeEquipos, etiquetaConCuenta, etiquetaDe, hayEtiquetas, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
 
 /**
@@ -1162,6 +1162,11 @@ const avisosVistos = new WeakSet<object>();
 const comprobantesDelAviso = new WeakMap<object, string>();
 /** Por qué no se pudo guardar (`fallo`), con las palabras de la línea del sorteo: lo que se arregla esperando y lo que no. */
 const motivosDelAviso = new WeakMap<object, string>();
+/**
+ * La segunda salida de lo que no se pudo guardar desde el aviso (issue 740): si la cuenta `puede` pagarlo ella, y si es `caro`,
+ * que el servicio no cubre hoy ese costo y volver a probar no lo arregla. La misma del resultado y de Mis sorteos.
+ */
+const segundaSalidaDelAviso = new WeakMap<object, { puede: boolean; caro: boolean }>();
 /** El aviso ya escucha el cambio de idioma, para volver a decir el motivo (`vigilarElMomento`). */
 let escuchaElIdioma = false;
 /** Salir de la página pregunta mientras el aviso tenga un sorteo sin guardar (`cuidarLaSalida`). */
@@ -1387,9 +1392,12 @@ function avisarAntesDeSalirDelAviso(ev: BeforeUnloadEvent): void {
   avisarAntesDeSalir(ev);
 }
 
+/** El botón de siempre del aviso, el que conserva el foco en cada estado: ni Más tarde ni pagarlo con la cuenta. */
+const BOTON_PRINCIPAL_DEL_AVISO = ":scope > button:not(.grab-despues):not(.grab-propio)";
+
 /** El botón del aviso, si está puesto. */
 function botonDelAviso(): HTMLButtonElement | null {
-  return elAviso?.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)") ?? null;
+  return elAviso?.querySelector<HTMLButtonElement>(BOTON_PRINCIPAL_DEL_AVISO) ?? null;
 }
 
 /** Cambió el idioma: el motivo del aviso no tiene una sola frase que repintar, así que se vuelve a armar. */
@@ -1401,13 +1409,32 @@ function alCambiarElIdiomaDelAviso(): void {
   });
 }
 
+/** Mira si lo que no se pudo guardar desde el aviso lo puede pagar la cuenta (`segundaSalidaDelAviso`). Si no se sabe, no. */
+async function mirarLaSegundaSalida(g: PorGrabar): Promise<void> {
+  segundaSalidaDelAviso.delete(g.sello);
+  const fin = comoTermino.get(g.sello);
+  if (fin?.estado !== "fallo") return;
+  try {
+    const [caro, puede] = await Promise.all([noCubreElCosto(fin.error), sePuedeSortearPagando(fin.error)]);
+    segundaSalidaDelAviso.set(g.sello, { puede, caro });
+  } catch {
+    // Sin la segunda salida: queda Guardarlo ahora.
+  }
+}
+
 /**
  * Por qué no se pudo guardar, para el aviso: lo mismo que diría la línea del sorteo (`escribirError`). Sin un motivo
  * propio, la frase de siempre. Lo que no se arregla esperando (sin fondo, sin acceso, sin cuenta) se dice tal cual.
  */
 async function anotarElMotivo(g: PorGrabar): Promise<void> {
   const fin = comoTermino.get(g.sello);
+  const salida = segundaSalidaDelAviso.get(g.sello);
   try {
+    // Ni el servicio ni la cuenta pueden pagarlo hoy: se dice cuándo probar, como en Mis sorteos.
+    if (fin?.estado === "fallo" && salida?.caro && !salida.puede) {
+      motivosDelAviso.set(g.sello, t("grabCaroMasTarde"));
+      return;
+    }
     if (fin?.estado === "fallo") {
       motivosDelAviso.set(g.sello, await anchorErrorText(fin.error, "guardar"));
       return;
@@ -1577,7 +1604,7 @@ function pintarElAviso(g: PorGrabar): HTMLButtonElement | null {
     texto.dataset.i = claveDelTexto;
     texto.textContent = t(claveDelTexto);
   }
-  let boton = aviso.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)");
+  let boton = aviso.querySelector<HTMLButtonElement>(BOTON_PRINCIPAL_DEL_AVISO);
   if (!boton) {
     boton = document.createElement("button");
     boton.type = "button";
@@ -1595,6 +1622,26 @@ function pintarElAviso(g: PorGrabar): HTMLButtonElement | null {
     }
     cuenta.textContent = ` ${cuentaQueSorteo(g)}`;
   } else cuenta?.remove();
+  // El servicio no pudo y la cuenta puede pagarlo ella: la misma segunda salida del resultado y de Mis sorteos. Si el servicio no
+  // cubre hoy ese costo, va primera y es la destacada, porque volver a probar no lo arregla.
+  const salida = estado === "fallo" && !otra ? segundaSalidaDelAviso.get(g.sello) : undefined;
+  const destacada = !!salida?.puede && salida.caro;
+  boton.classList.toggle("ghost", destacada);
+  let propio = aviso.querySelector<HTMLButtonElement>(":scope > button.grab-propio");
+  if (salida?.puede) {
+    if (!propio) {
+      propio = document.createElement("button");
+      propio.type = "button";
+    }
+    // Se pone en su lugar una sola vez: moverlo le sacaría el foco. El de siempre nunca se mueve.
+    if (destacada && propio.nextElementSibling !== boton) boton.before(propio);
+    else if (!destacada && boton.nextElementSibling !== propio) boton.after(propio);
+    propio.className = destacada ? "mini grab-propio" : "ghost mini grab-propio";
+    propio.dataset.i = "grabarPropio";
+    propio.textContent = t("grabarPropio");
+    const principal = boton;
+    propio.onclick = () => pagarloDesdeElAviso(g, principal);
+  } else propio?.remove();
   // Con otro sorteo esperando detrás, el que no se puede resolver ahora no lo tapa: Más tarde lo pasa al final de la cola.
   let despues = aviso.querySelector<HTMLButtonElement>(":scope > button.grab-despues");
   if ((estado === "ofrece" || estado === "fallo" || estado === "pendiente") && colaDelAviso.length > 1) {
@@ -1602,7 +1649,7 @@ function pintarElAviso(g: PorGrabar): HTMLButtonElement | null {
       despues = document.createElement("button");
       despues.type = "button";
       despues.className = "ghost mini grab-despues";
-      boton.after(despues);
+      aviso.append(despues);
     }
     despues.dataset.i = "grabAnteriorDespues";
     despues.textContent = t("grabAnteriorDespues");
@@ -1650,12 +1697,25 @@ function alTocarElAviso(g: PorGrabar, boton: HTMLButtonElement): void {
 }
 
 /**
+ * Guardarlo pagando con mi cuenta, desde el aviso: el mismo camino que Guardarlo ahora, y lo único que cambia es quién paga. Su
+ * botón se va mientras se guarda, así que el foco pasa al que dice Guardando.
+ */
+function pagarloDesdeElAviso(g: PorGrabar, principal: HTMLButtonElement): void {
+  // Como Guardarlo ahora: con otro sorteo en su momento, un toque que llega igual no hace nada (principio 9).
+  if (enElMomentoDelSorteo()) return;
+  if (colaDelAviso[0] !== g || estadosDelAviso.get(g.sello) !== "fallo") return;
+  if (elAviso?.contains(document.activeElement)) principal.focus();
+  void guardarDesdeElAviso(g, true);
+}
+
+/**
  * Guardarlo ahora, desde el aviso: el mismo camino que Guardar el sorteo (`grabarAparte`, que se coordina con Mis sorteos
  * en `grabarElSorteo`). El aviso queda diciendo Guardando hasta que el intento termina, también si ya había otro en
- * curso, y después dice cómo salió, con su botón.
+ * curso, y después dice cómo salió, con su botón. `pagarConMiCuenta` vale para este pedido, como en el resultado (`draw`).
  */
-async function guardarDesdeElAviso(g: PorGrabar): Promise<void> {
+async function guardarDesdeElAviso(g: PorGrabar, pagarConMiCuenta = false): Promise<void> {
   ponerEstado(g, "guardando");
+  g.pagarConMiCuenta = pagarConMiCuenta;
   if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });
   // Se frenó porque arrancó otro sorteo, sin pedir ni abrir nada: espera a que termine ese momento, vuelve a mirar y sigue. Si
   // ya no corresponde (quedó guardado, salió del aviso, o lo está grabando otro intento), el aviso dice lo que sigue.
@@ -1712,7 +1772,10 @@ async function decirComoTermino(g: PorGrabar): Promise<void> {
     return;
   }
   const estado = await loQueSigueEnElAviso(g);
-  if (estado === "fallo") await anotarElMotivo(g);
+  if (estado === "fallo") {
+    await mirarLaSegundaSalida(g);
+    await anotarElMotivo(g);
+  }
   if (colaDelAviso.includes(g)) ponerEstado(g, estado);
 }
 
@@ -1776,7 +1839,7 @@ function cerrarElAviso(g: PorGrabar): void {
   sacarDelAviso(g.sello);
   if (!teniaElFoco) return;
   if (colaDelAviso.length) {
-    const siguiente = avisoALaVista()?.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)");
+    const siguiente = avisoALaVista()?.querySelector<HTMLButtonElement>(BOTON_PRINCIPAL_DEL_AVISO);
     if (siguiente) siguiente.focus();
     else focoAlSiguiente = true;
     return;
@@ -2456,20 +2519,27 @@ async function ponerElComprobante(status: HTMLElement, g: PorGrabar): Promise<vo
   status.append(b);
 }
 
+/** Con qué soltar la vigilancia puesta de cada sorteo (`mirarAlVolver`). */
+const mirandoAlVolver = new WeakMap<object, () => void>();
+
 /**
  * Con Ver este sorteo a la vista, la herramienta vuelve a mirar el sorteo cada vez que se vuelve a la pestaña: el
  * comprobante abre en otra, y si ahí se terminó, esta no puede seguir diciendo para siempre que falta confirmarlo (issue
- * 588). Solo lee, como `loQueYaQuedo`: no manda nada. Se suelta en cuanto la pantalla pasa a otra cosa.
+ * 588). Solo lee, como `loQueYaQuedo`: no manda nada. Se suelta en cuanto la pantalla pasa a otra cosa. Una sola vigilancia por
+ * sorteo: si vuelve a quedar sin confirmar, la nueva reemplaza a la de antes (issue 701).
  */
 function mirarAlVolver(g: PorGrabar): void {
   const raffleId = g.sello.raffleId;
   if (raffleId === undefined) return;
+  mirandoAlVolver.get(g.sello)?.();
   let mirando = false;
   const vigente = (): boolean => recuperacion?.sello === g.sello && sigueEnPantalla(g);
   const soltar = (): void => {
     document.removeEventListener("visibilitychange", mirar);
     window.removeEventListener("pageshow", mirar);
+    if (mirandoAlVolver.get(g.sello) === soltar) mirandoAlVolver.delete(g.sello);
   };
+  mirandoAlVolver.set(g.sello, soltar);
   function mirar(): void {
     if (document.visibilityState === "hidden" || mirando) return;
     if (!vigente()) {
