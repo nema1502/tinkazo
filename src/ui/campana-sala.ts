@@ -86,7 +86,7 @@ import { generarClave } from "../sala/cifra";
 import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
-import { crearEnlaceDelQr } from "./campana-enlace-qr";
+import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
 import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-grande";
 import { type AccionDeComision, type ControlDeComision, type DepsDeComision, crearControlDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
@@ -581,6 +581,8 @@ const PISO_PASE_MS = 5_000;
 const VENTANA_DEL_PASE_MS = 120_000;
 /** Cuánto puede ir adelantada esta compu y seguir contando como en hora: la sala repite el mismo pase hasta que su reloj cruza. */
 const HOLGURA_DEL_RELOJ_MS = 30_000;
+/** La sala acepta un pase en su ventana y en las siete que siguen. */
+const VENTANAS_DE_MAS = 7;
 /** Un pase vale entre 14 y 16 minutos: pasados 12 sin uno nuevo, el QR se saca antes de que la sala lo rechace. */
 const VIGENCIA_DEL_PASE_MS = 12 * 60_000;
 /** Un doble toque en Cerrar no puede confirmar solo: el segundo toque cae sobre el botón de confirmar. */
@@ -665,7 +667,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   const premioEl = q("cpo-premio");
   const qrBloque = q("cpo-qr");
   const qrImg = q<HTMLImageElement>("cpo-qr-img");
-  const enlaceQr = crearEnlaceDelQr(qrImg, deps, enlaceDelQr);
+  const enlaceQr = crearEnlaceDelQr({ tx, esperar: deps.esperar, vigente: enlaceParaMandar, poner: (bloque) => qrImg.after(bloque) });
   const numeroBloque = q("cpo-numero");
   const numeroEl = q("cpo-n");
   const etiquetaEl = q("cpo-n-etiqueta");
@@ -747,6 +749,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   let marcaVista = false;
   let pase: string | null = null;
   let paseDesde = 0;
+  /** Cuándo deja de servir el enlace de ahora: hasta ahí la sala acepta su pase. */
+  let paseVenceMs = 0;
   let paseCaido = false;
   /** La sala dijo que no a este panel (token que no vale): no se arregla reintentando, se deja de pedir y se dice. */
   let paseRechazado = false;
@@ -863,6 +867,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         ? {
             campana,
             enlace: enlaceDelQr(),
+            paraMandar: enlaceParaMandar(),
             qrVigente: qrVigente(),
             rechazado: paseRechazado,
             total: visibles().length,
@@ -1657,6 +1662,17 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     return `${deps.origen()}/participar.html?${p.toString()}#${sala.clave}`;
   }
 
+  /**
+   * El enlace para mandar o copiar, en una campaña de personas y solo con la inscripción abierta. Vence con su pase, o a la
+   * hora de cierre si llega antes: pasada esa hora la sala ya no anota a nadie nuevo.
+   */
+  function enlaceParaMandar(): EnlaceParaMandar | null {
+    const url = enlaceDelQr();
+    if (vista !== "abierta" || campana?.identidad !== "persona" || url === null || pasoLaHora()) return null;
+    const hora = horaTexto(Math.min(paseVenceMs, cierraMs), campana.zona, deps.idioma());
+    return { url, empresa: campana.empresa.nombre, hora };
+  }
+
   /** El QR se dibuja en `pintarBloques`, cuando su recuadro está a la vista: ahí se puede medir el lugar que tiene. */
   function pintarQrs(): void {
     pintar();
@@ -1737,6 +1753,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       estimarDesfase(r.hasta);
       pase = r.p;
       paseDesde = ahoraSala();
+      paseVenceMs = r.hasta + VENTANAS_DE_MAS * VENTANA_DEL_PASE_MS;
       const espera = Math.min(VENTANA_DEL_PASE_MS, Math.max(PISO_PASE_MS, r.hasta - ahoraSala()));
       pararPase = deps.esperar(pedirElPase, espera);
       pararVencimiento?.();
@@ -3869,7 +3886,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     qrBloque.hidden = !enAbierta;
     const enlace = enlaceDelQr();
     qrImg.hidden = enlace === null;
-    enlaceQr.pintar(enAbierta && campana?.identidad === "persona" ? enlace : null);
+    enlaceQr.pintar(enlaceParaMandar());
     qrImg.alt = tx("cpoQrAlt");
     // Solo con el recuadro a la vista: dibujado escondido no se puede medir, y el QR saldría de otro tamaño al mostrarse.
     if (enlace !== null && !qrBloque.hidden && enlace !== ultimoEnlace) {

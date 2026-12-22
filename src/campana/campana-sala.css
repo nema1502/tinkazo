@@ -212,8 +212,10 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 }
 /* Mientras el QR no se dibujó, el recuadro está y la imagen vacía no muestra borde. */
 .cpo-qr img:not([src]) { visibility: hidden; }
+/* El enlace del QR: en un renglón, con Mandar primero y Copiar al lado. En la pantalla grande va en la otra columna. */
 .cpo-enlace-qr {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   width: 100%;
   min-width: 0;
   gap: 8px 12px;
@@ -222,9 +224,14 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
   line-height: 1.35;
   text-align: left;
 }
-.cpo-enlace-qr a { grid-column: 1 / -1; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
-.cpo-enlace-qr button { min-height: 44px; justify-self: start; }
+.cpo-enlace-qr > * { flex: 1 1 100%; min-width: 0; }
+.cpo-enlace-qr a { color: var(--ink); text-decoration: none; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+/* Para copiarlo a mano se ve entero. */
+.cpo-enlace-qr.a-mano a { white-space: normal; overflow-wrap: anywhere; }
+.cpo-enlace-qr button { min-height: 44px; flex: 0 1 auto; padding: 8px 12px; }
+.cpo-enlace-qr .cpo-enlace-mandar { flex-grow: 1; }
 .cpo-enlace-qr span { color: var(--ink2); }
+.cpo-enlace-qr .cpo-enlace-estado { color: var(--ink); font-weight: 800; }
 
 @media (min-width: 900px) {
   .cpo-deposito.cpo-linea:not([hidden]) { min-height: 1.35em; }
@@ -360,8 +367,6 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
     align-items: stretch;
   }
   .cg-qr { justify-content: center; }
-  .cg-qr .cpo-enlace-qr { grid-template-columns: auto minmax(0, 1fr); }
-  .cg-qr:has(.cpo-enlace-qr:not([hidden])) .cg-img { max-width: max(160px, calc(100dvh - 220px)); }
   .campana-grande .cg-img { width: var(--cg-lado) !important; }
   .cg-lado { justify-content: space-between; min-height: 0; gap: 2vh; }
   /* El número manda: se agranda con el alto y llena lo que sobraba entre el cartel y el botón. */
@@ -370,8 +375,9 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
   /* Sin el margen automático el espacio libre se reparte entre los renglones y no queda un bloque vacío encima del botón. */
   .campana-grande .cg-volver { margin-top: 0; }
 }
-/* Si el enlace ocupa más renglones, que se pueda llegar hasta el último. */
+/* Con el enlace a la vista el número le deja su lugar, y si algo no entra se puede llegar hasta el botón. */
 @media (min-width: 900px) and (min-height: 560px) {
+  .cg-lado:has(.cpo-enlace-qr) .cg-numero { font-size: clamp(64px, 18vh, 320px); }
   .campana-grande.sala:not(:has(.cpo-enlace-qr:not([hidden]))) { overflow: hidden; }
 }
 

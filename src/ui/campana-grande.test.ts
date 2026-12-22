@@ -10,8 +10,15 @@ it("permite copiar con el teclado el mismo enlace del QR grande solo mientras es
   const datos = {
     campana: { ...campanaDeEjemplo(ahora), identidad: "persona" as const },
     enlace: "https://ejemplo.invalid/participar.html?p=falso#prueba",
+    paraMandar: { url: "https://ejemplo.invalid/participar.html?p=falso#prueba", empresa: "Acme", hora: "14:16" },
     qrVigente: true, total: 4, cierraMs: ahora + 600_000, cerrada: false,
   };
+  let alos2: (() => void) | null = null;
+  const abiertas: string[] = [];
+  vi.stubGlobal("open", (url: string) => {
+    abiertas.push(url);
+    return { opener: null };
+  });
   const qr = vi.fn(async (_img: HTMLImageElement, _texto: string) => true);
   const writeText = vi.fn(async () => undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -21,23 +28,32 @@ it("permite copiar con el teclado el mismo enlace del QR grande solo mientras es
     datos: () => datos,
     qr,
     ahora: () => ahora,
-    esperar: () => () => undefined,
+    esperar: (f, ms) => {
+      if (ms === 2_000) alos2 = f;
+      return () => undefined;
+    },
     pantallaCompleta: async () => undefined,
     ventana: () => ({ ancho: 1366, alto: 768 }),
   });
   try {
     grande.abrir(null);
-    const bloque = document.querySelector(".cg-qr")!;
-    const copiar = bloque.querySelector("button");
-    expect(copiar).not.toBeNull();
-    expect(bloque.textContent).toContain("expires");
+    const bloque = document.querySelector(".campana-grande")!;
+    // En la otra columna: el QR se queda con todo el alto que tenía.
+    expect(document.querySelector(".cg-qr .cpo-enlace-qr")).toBeNull();
+    const [mandar, copiar] = [...bloque.querySelectorAll<HTMLButtonElement>(".cpo-enlace-qr button")];
+    expect(mandar!.textContent).toBe("Send the link");
+    expect(bloque.textContent).toContain("This link expires at 14:16.");
     expect(bloque.querySelector("a")?.textContent).toBe(qr.mock.calls[0]![1]);
     dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true }));
     expect(document.activeElement).toBe(copiar);
     copiar!.click();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(copiar!.textContent).toBe("Copied ✓"));
     expect(writeText).toHaveBeenCalledWith(qr.mock.calls[0]![1]);
-    expect(copiar!.textContent).toBe("Copied ✓");
+    alos2!();
+    expect(copiar!.textContent).toBe("Copy");
+    mandar!.click();
+    const mensaje = new URL(abiertas[0]!).searchParams.get("text");
+    expect(mensaje).toBe(`Sign up for the Acme draw before 14:16. After that, this link stops working: ${datos.enlace}`);
     datos.cerrada = true;
     grande.pintar();
     expect(bloque.querySelector("a[href]")).toBeNull();
@@ -49,6 +65,50 @@ it("permite copiar con el teclado el mismo enlace del QR grande solo mientras es
   } finally {
     grande.cerrar();
     vi.unstubAllGlobals();
+  }
+});
+
+it("después de abrir WhatsApp, salir de la pantalla completa no cierra la pantalla grande", async () => {
+  const ahora = Date.now();
+  let completa: Element | null = null;
+  Object.defineProperty(document, "fullscreenElement", { get: () => completa, configurable: true });
+  vi.stubGlobal("open", () => ({ opener: null }));
+  const url = "https://ejemplo.invalid/participar.html?p=falso#prueba";
+  const grande = crearPantallaGrande({
+    tx: (clave) => TEXTOS_SALA_CAMPANA.es[clave] ?? String(T.es[clave]),
+    idioma: () => "es",
+    datos: () => ({
+      campana: campanaDeEjemplo(ahora), enlace: url, paraMandar: { url, empresa: "Acme", hora: "14:16" },
+      qrVigente: true, total: 4, cierraMs: ahora + 600_000, cerrada: false,
+    }),
+    qr: async () => true,
+    ahora: () => ahora,
+    esperar: () => () => undefined,
+    pantallaCompleta: async (el) => {
+      completa = el;
+    },
+    ventana: () => ({ ancho: 1366, alto: 768 }),
+  });
+  const salir = (): void => {
+    completa = null;
+    document.dispatchEvent(new Event("fullscreenchange"));
+  };
+  try {
+    grande.abrir(null);
+    document.querySelector<HTMLButtonElement>(".cpo-enlace-mandar")!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    salir();
+    expect(grande.abierta()).toBe(true);
+    // Volver a la pantalla completa y salir a mano sí la cierra, como siempre.
+    completa = document.body;
+    document.dispatchEvent(new Event("fullscreenchange"));
+    salir();
+    expect(grande.abierta()).toBe(false);
+  } finally {
+    grande.cerrar();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, "fullscreenElement");
   }
 });
 

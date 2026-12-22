@@ -1,4 +1,4 @@
-import { crearEnlaceDelQr } from "./campana-enlace-qr";
+import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
 import type { Lang } from "../idioma";
 import { type Campana } from "../campana/modelo";
 import { horaTexto, textoDelPremio } from "../campana/formato";
@@ -17,6 +17,8 @@ export interface DatosDeLaGrande {
   campana: Campana;
   /** El enlace del QR con el pase de ahora, o `null` si todavía no hay pase. */
   enlace: string | null;
+  /** El mismo enlace, para mandarlo o copiarlo. Sin esto, o en `null`, la pantalla muestra solo el QR. */
+  paraMandar?: EnlaceParaMandar | null;
   /** `false` cuando el pase dejó de renovarse hace tanto que el QR ya no sirve: se saca y se avisa. */
   qrVigente: boolean;
   /** La sala no acepta este panel: sin QR nuevo no es un corte de conexión y reconectar no lo arregla. */
@@ -96,10 +98,6 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     "</div>";
   const $ = <T extends HTMLElement>(clase: string): T => capa.querySelector<T>(`.${clase}`) as T;
   const img = $<HTMLImageElement>("cg-img");
-  const enlaceQr = crearEnlaceDelQr(img, deps, () => {
-    const d = deps.datos();
-    return d?.qrVigente && !d.cerrada ? d.enlace : null;
-  });
   const sinQr = $("cg-sinqr");
   const cerro = $("cg-cerro");
   const apps = $("cg-apps");
@@ -118,6 +116,21 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
   let ultimoTotal = -1;
   let ultimoQr = "";
   let estuvoEnPantalla = false;
+
+  // Va en la otra columna y no debajo del QR: el QR no cede ni un píxel, que se escanea desde el fondo de la sala.
+  const enlaceQr = crearEnlaceDelQr({
+    tx: deps.tx,
+    esperar: deps.esperar,
+    vigente: () => delEnlace(deps.datos()),
+    poner: (bloque) => volver.before(bloque),
+    // Abrir otra pestaña saca al navegador de la pantalla completa: la capa sigue abierta para cuando la persona vuelve.
+    alSalir: () => {
+      estuvoEnPantalla = false;
+    },
+  });
+  /** El enlace acompaña al QR: si el QR no está a la vista, no hay nada para mandar. */
+  const delEnlace = (d: DatosDeLaGrande | null): EnlaceParaMandar | null =>
+    d && !d.cerrada && d.qrVigente && d.enlace !== null ? (d.paraMandar ?? null) : null;
 
   function pintar(): void {
     const d = deps.datos();
@@ -145,7 +158,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cartel.hidden = d.cerrada;
     apps.hidden = d.cerrada;
     img.hidden = d.cerrada || d.enlace === null || !d.qrVigente;
-    enlaceQr.pintar(!img.hidden && d.campana.identidad === "persona" ? d.enlace : null);
+    enlaceQr.pintar(delEnlace(d));
     sinQr.hidden = d.cerrada || d.qrVigente;
     sinQr.textContent = tx(d.rechazado ? "cpoPaseRechazado" : "cpoSinConexionQr");
     cierre.hidden = d.cerrada;
@@ -188,6 +201,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     const d = deps.datos();
     if (!abierto || !d) return;
     pintarReloj(d);
+    enlaceQr.pintar(delEnlace(d));
     // Al segundo justo siguiente, así la cuenta no salta de a dos.
     pararTic = deps.esperar(tic, 1000 - (deps.ahora() % 1000));
   }
@@ -197,7 +211,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     // El foco recorre solo los controles visibles de la capa.
     else if (e.key === "Tab") {
       e.preventDefault();
-      const controles = enlaceQr.bloque.hidden ? [volver] : [enlaceQr.enlace, enlaceQr.copiar, volver];
+      const controles = [...enlaceQr.controles(), volver];
       const i = controles.findIndex((el) => el === document.activeElement);
       controles[(i + (e.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
     }
