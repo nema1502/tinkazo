@@ -108,6 +108,12 @@ export interface LineaGuion<K = Kit> {
   prioridad?: number;
   /** El relator la dice entera en mayúsculas. */
   grito?: boolean;
+  /**
+   * Es la palabra de la sala (`palabra-sala.ts`): se ve grande, en mayúsculas y adentro de la escena, y la caja del relator
+   * queda vacía mientras tanto. Va siempre en el mismo momento del juego, con las mismas palabras, para que la sala la
+   * pueda gritar junta. Nombra un hecho del juego: nunca ordena nada ni parece cambiar el resultado.
+   */
+  palabra?: boolean;
   /** Cuántos segundos puede esperar en la cola antes de tirarse (1,5 si no se pide otro). */
   vence?: number;
   /**
@@ -243,4 +249,10 @@ export interface DefJuego<P, E> {
   cuadro(k: Kit, plan: Plan<P>, escena: E, t: number): void;
   /** Optativa: la separación propia del juego, desde la corona y con el cartel ya puesto en este cuadro (`docs/juegos.md`). */
   trasCorona?(k: Kit, plan: Plan<P>, escena: E, t: number): void;
+  /**
+   * Optativa: dónde va la palabra de la sala en este cuadro. `duras`, lo que nunca tapa (quien va adelante), en píxeles
+   * de la pantalla; `centro`, dónde la quiere el juego. Sin decirlo, arriba al medio de la escena sin más cuidado que los
+   * nombres y el contador.
+   */
+  palabra?(k: Kit, plan: Plan<P>, escena: E, t: number): { duras: readonly Caja[]; centro?: { x: number; y: number } };
 }

@@ -76,3 +76,23 @@ export function calendarioDePalos(orden: readonly number[], base: number, remont
   }
   return { palos, fin: tH };
 }
+
+/** La primera palabra sale con más tiempo: la sala la lee sola y ya la está gritando cuando pega el palo. */
+const ANTES_DEL_PRIMERO = 0.6;
+
+/**
+ * Cuándo sale la palabra de la sala de la piñata, «¡DALE, DALE, DALE!», en segundos de juego: con el primer palo, cuando
+ * el chico se arrima a darlo (`ANTES_DEL_PRIMERO`), y otra vez al entrar al último tramo, con el palo que sigue al
+ * antepenúltimo golpe, cuando lo levanta (0,3 s antes, para no cortar la línea de quien cayó recién). Nunca antes de cada
+ * palo: al final los palos van a 0,75 s y la palabra taparía los caramelos que caen. Con menos de tres golpes, o si el
+ * tramo final llega antes de que se vaya la primera, sale una sola vez.
+ */
+export function horasDeLaPalabra(palos: readonly PaloConHora[]): number[] {
+  const primero = palos[0];
+  if (!primero) return [];
+  const t0 = primero.at - ANTES_DEL_PRIMERO;
+  const golpes = palos.map((p, i) => ({ p, i })).filter((x) => !x.p.miss);
+  const ante = golpes.length >= 3 ? (golpes[golpes.length - 3] as { i: number }).i : -1;
+  const tramo = ante >= 0 ? palos[ante + 1] : undefined;
+  return tramo && tramo.at - 0.3 - t0 >= 1.4 ? [t0, tramo.at - 0.3] : [t0];
+}

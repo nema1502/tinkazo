@@ -453,7 +453,7 @@ describe("el resultado y la salida", () => {
       yo: async () => propio("sorteada"),
       resultado: async () => ({ ganadoras: [OTRA_CUENTA], comprobante: null }),
     });
-    expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("Esta vez salió otra persona");
+    expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("Salió otra persona.");
     expect(mundo.raiz.querySelector(".cmp-gano")).toBeNull();
     expect(principalesVisibles(mundo.raiz)).toHaveLength(0);
   });

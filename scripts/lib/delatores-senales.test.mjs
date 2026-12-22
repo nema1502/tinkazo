@@ -222,7 +222,7 @@ describe("quién sigue en juego", () => {
     // que gana, se asoma a los 20,5.
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Afuera María Quispe!"], [12, "¡Se cayeron Diego Rojas y Ana Vargas!"], [20.5, "¡Se agarra Lucía Flores!"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡Cayó el caramelo de María Quispe!"], [12, "¡Se cayeron los caramelos de Diego Rojas y Ana Vargas!"], [20.5, "¿Se queda Lucía Flores?"], [26, "¡SE ROMPIÓ!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect([...afueraPinata(P)]).toEqual([[0, 6], [5, 12], [4, 12]]);
@@ -236,7 +236,7 @@ describe("quién sigue en juego", () => {
   it("en la piñata, cuando el relator dice quiénes quedan, los demás ya cayeron aunque no los haya nombrado", () => {
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Se cayó María Quispe y 3 más!"], [20, "¡Adentro solo Lucía Flores y Pablo Gutiérrez!"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡Cayeron el caramelo de María Quispe y 3 más!"], [20, "¡Adentro solo Lucía Flores y Pablo Gutiérrez!"], [26, "¡SE ROMPIÓ!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect(P.vivos(25)).toEqual([2, 7]);
