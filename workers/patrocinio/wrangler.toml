@@ -47,6 +47,8 @@ BIENVENIDA_POR_IP = ""
 RESERVA_REGALO_CREDITOS = "3000"
 GRATIS_MES = "0"
 GRATIS_MES_TOPE = "100"
+# Los eventos del contrato v3, como en mainnet (más abajo).
+CONTRATO_V3 = "0"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
 # `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
@@ -237,6 +239,11 @@ GRATIS_MES = "1"
 # este tope. Lleno, quien renueva no recibe los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0
 # vuelve a este valor). Solo se lee con GRATIS_MES en "1".
 GRATIS_MES_TOPE = "100"
+# Los eventos del contrato v3: solo "1" los prende, y solo si esta red tiene ese contrato en src/stellar/deployments.json. Prendidos,
+# el portero paga abrir, sellar, grabar y cerrar un evento que abrió él, y el evento entero gasta un sorteo oficial (dos si pasa de 50
+# premios). En "0" no los conoce: contesta y cobra como siempre, y no crea sus tablas. En qué orden se prende y cómo se vuelve atrás:
+# docs/operacion.md, Los eventos del contrato v3.
+CONTRATO_V3 = "0"
 # El acceso automático de quien organiza una campaña (POST /v1/alta/organizadora, que llama la sala con su secreto SALA_SECRETO
 # cuando comprueba que la comisión del evento se pagó): cuántos sorteos recibe por campaña, por cuántos días valen y cuántas
 # cuentas se admiten en 24 horas entre todas. Sin SALA_SECRETO cargado la ruta contesta 503 apagada. Los días son 10 y no 7: una

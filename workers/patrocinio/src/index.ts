@@ -12,6 +12,12 @@
  *        403 {motivo:"cuenta-ajena"|"origen"}   502 {motivo:"red"}
  *   GET  /v1/patrocinio/cupo?cuenta=G…   lo que queda, si está prendido y quién rige (portero o pollar). Con &hash=<64 hex> de un sello que falló, suma `devuelto`
  *
+ * Solo con CONTRATO_V3=1 y un contrato v3 en esa red (`eventos-v3.ts`). Un evento entero cuenta como un sorteo oficial:
+ *   POST /v1/patrocinio            también paga `open`, `seal`, `draw` y `close` de ese contrato. Al abrir puede llevar
+ *                                  {"evento": {"premios", "pase"}}: los premios de toda la noche y la huella de un pase
+ *   POST /v1/patrocinio/evento     {"evento", "premios", "pase"}   suma premios a un evento abierto, con su pase
+ *   GET  /v1/patrocinio/cupo?…&v3=1[&evento=<64 hex>]   suma `v3`: el contrato, los topes y lo que lleva ese evento
+ *
  * Solo en mainnet con ALTAS=1, con la sesión de Pollar (Authorization: Bearer <token>), ver `rutas-altas.ts`:
  *   POST /v1/alta/estado   POST /v1/alta/cupon   POST /v1/alta/abrir   POST /v1/alta/orden   POST /v1/alta/pago
  * y abierta: GET /v1/alta/precios. Los pagos en USDC se leen de Horizon (`cobros.ts`).
@@ -83,6 +89,7 @@ import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, type Config, type Env, leerCo
 import { esCorreo, esEnlaceDeCorreo, mensajeroDeCloudflare } from "./correo-bienvenida";
 import { EnviosDeBienvenida } from "./correo-envios";
 import { Cupos, type Sql } from "./cupos";
+import { type DeclaracionDeEvento, NUMERO_DE_EVENTO, leerAmpliacion, leerDeclaracion } from "./eventos-v3";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
 import type { FormaDePago } from "./pagos-lista";
@@ -1139,16 +1146,21 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (actual === null || actual <= ahora || actual > objetivo) await this.ctx.storage.setAlarm(objetivo);
   }
 
-  async pagar(xdr: string): Promise<Respuesta> {
-    return (await this.obtener()).procesar(xdr);
+  async pagar(xdr: string, declara?: DeclaracionDeEvento): Promise<Respuesta> {
+    return (await this.obtener()).procesar(xdr, declara);
+  }
+
+  /** Suma premios a un evento del contrato v3. */
+  async sumarPremios(evento: string, premios: number, pase: string): Promise<Respuesta> {
+    return (await this.obtener()).sumarPremios(evento, premios, pase);
   }
 
   /**
    * `GET /v1/patrocinio/cupo`: lo de siempre y, con alguna forma de pago prendida, el bloque `pagos`. Ese bloque nunca hace fallar
    * al cupo: si no se puede armar, el cupo sale como antes (y el sitio lo toma como un portero sin pagos).
    */
-  async cupo(cuenta: string, hash?: string): Promise<Respuesta> {
-    const r = await (await this.obtener()).cupoDe(cuenta, hash);
+  async cupo(cuenta: string, hash?: string, eventos?: { evento: string | null }): Promise<Respuesta> {
+    const r = await (await this.obtener()).cupoDe(cuenta, hash, eventos);
     if (r.estado !== 200 || !this.pagos) return r;
     try {
       const pagos = this.pagos.cupoDe(cuenta);
@@ -1563,7 +1575,9 @@ export default {
     if (url.pathname === "/v1/patrocinio/cupo" && request.method === "GET") {
       const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
       if (!cupoPorIp.toca(ip, cupoPorHora(env.RED ?? ""))) return json({ motivo: "cupo-ip" }, 429, cors(origen, true));
-      const r = await objeto.cupo(url.searchParams.get("cuenta") ?? "", url.searchParams.get("hash") ?? undefined);
+      const evento = url.searchParams.get("evento") ?? "";
+      const eventos = url.searchParams.get("v3") === "1" && leerConfig(env).contratoV3 !== null ? { evento: NUMERO_DE_EVENTO.test(evento) ? evento : null } : undefined;
+      const r = await objeto.cupo(url.searchParams.get("cuenta") ?? "", url.searchParams.get("hash") ?? undefined, eventos);
       return json(r.cuerpo, r.estado, cors(origen, true));
     }
 
@@ -1595,6 +1609,23 @@ export default {
       return json(r.cuerpo, r.estado);
     }
 
+    // Sumar premios a un evento del contrato v3. Con los eventos apagados la ruta no existe, y el pedido sigue hasta el 404.
+    if (url.pathname === "/v1/patrocinio/evento" && request.method === "POST" && leerConfig(env).contratoV3 !== null) {
+      const cabeceras = cors(origen, false);
+      if (!origenPermitido(origen)) return json({ motivo: "origen" }, 403, cabeceras);
+      const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
+      if (!pagoPorIp.toca(ip, leerConfig(env).porIpPorHora)) return json({ motivo: "cupo-ip" }, 429, cabeceras);
+      const pedido = leerAmpliacion(await leerCuerpoConTope(request, MAX_CUERPO_AJUSTES));
+      if (pedido === null) return json({ motivo: "cuerpo" }, 400, cabeceras);
+      try {
+        const r = await objeto.sumarPremios(pedido.evento, pedido.premios, pedido.pase);
+        return json(r.cuerpo, r.estado, cabeceras);
+      } catch (e) {
+        registrar("error-interno", { donde: "evento", error: String(e).slice(0, 120) });
+        return json({ motivo: "interno" }, 500, cabeceras);
+      }
+    }
+
     if (url.pathname === "/v1/patrocinio" && request.method === "POST") {
       const cabeceras = cors(origen, false);
       // Un navegador manda su origen; si es de otro sitio, no se paga. (Un script puede mentirlo: la defensa de verdad es la lista blanca y el cupo.)
@@ -1608,18 +1639,21 @@ export default {
       const texto = await leerCuerpoConTope(request, MAX_CUERPO);
       if (texto === null) return json({ motivo: "no-permitida", razon: "tamano" }, 400, cabeceras);
       let xdr = texto.trim();
+      let declara: DeclaracionDeEvento | null | undefined;
       if ((request.headers.get("Content-Type") ?? "").includes("json")) {
         try {
-          const j = JSON.parse(texto) as { xdr?: unknown };
+          const j = JSON.parse(texto) as { xdr?: unknown; evento?: unknown };
           xdr = typeof j.xdr === "string" ? j.xdr : "";
+          if (cfg.contratoV3 !== null && j.evento !== undefined) declara = leerDeclaracion(j.evento);
         } catch {
           return json({ motivo: "no-permitida", razon: "xdr", detalle: "cuerpo" }, 400, cabeceras);
         }
       }
       if (!xdr) return json({ motivo: "no-permitida", razon: "xdr", detalle: "vacio" }, 400, cabeceras);
+      if (declara === null) return json({ motivo: "no-permitida", razon: "evento", detalle: "forma" }, 400, cabeceras);
       // Cualquier excepción que se nos escape sale como 500 con cuerpo y CORS, no como el error pelado de Cloudflare.
       try {
-        const r = await objeto.pagar(xdr);
+        const r = await objeto.pagar(xdr, declara);
         return json(r.cuerpo, r.estado, cabeceras);
       } catch (e) {
         registrar("error-interno", { donde: "fetch", error: String(e).slice(0, 120) });

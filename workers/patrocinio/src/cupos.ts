@@ -9,7 +9,7 @@
  * `altas.ts` (los cupones), `cobros.ts` (las órdenes y los pagos), `compras.ts` (la
  * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros), `altas-premio.ts`
  * (el alta de quien ganó) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
- * `llave/personas.ts` y `llave/relleno-huellas.ts`). Ningún SQL queda afuera de este archivo
+ * `llave/personas.ts` y `llave/relleno-huellas.ts`), y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
  * y de esos, para poder migrar el día que haga falta (ver README.md).
  *
  * Es código síncrono a propósito: un objeto de Cloudflare atiende de a uno mientras
@@ -20,6 +20,8 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { DIA_MS, RESERVA_SORTEO_MS, inicioDelMesQueViene, mesUtc } from "./config";
+import { CuentaDelEvento, EventosV3, type MetodoDeEvento, type NoDelEvento, cuentaDeReserva, esMetodoDeEvento, sorteosPorPremios } from "./eventos-v3";
+import type { LlamadaV3 } from "./lista-blanca-v3";
 
 /** Un texto no vacío de hasta `max` caracteres. */
 export const texto = (s: unknown, max: number): s is string => typeof s === "string" && s.length > 0 && s.length <= max;
@@ -118,9 +120,10 @@ const INDICE_DE_LLAVE: readonly [nombre: string, consulta: string] = ["uso_titul
 export type Estado = "reservado" | "enviado" | "ok" | "fallo" | "devuelto";
 /**
  * Lo que se pagó: un sello o un sorteo (los de siempre, que cuentan en el cupo del mes) y, con la llave, la creación de una
- * cuenta y la extensión de su renta (`reservarGasto`: una fila en `uso` y nada más).
+ * cuenta y la extensión de su renta (`reservarGasto`: una fila en `uso` y nada más). Los `v3-…` son de los eventos del contrato v3
+ * (`reservarV3`), que cuentan por evento.
  */
-export type Metodo = "seal" | "draw" | "crear" | "extender";
+export type Metodo = "seal" | "draw" | "crear" | "extender" | MetodoDeEvento;
 /** Lo que pasa por `reservar`: lo que cuenta en el cupo del mes. */
 export type MetodoDeSorteo = "seal" | "draw";
 /** Lo que pasa por `reservarGasto`: lo de la llave que no es un sello ni un sorteo. */
@@ -204,6 +207,9 @@ export type Reservado =
   | { ok: false; motivo: "fondo" }
   /** No le quedan sorteos oficiales que alcancen. `vencieron`: los que se le vencieron sin usar. */
   | { ok: false; motivo: "sin-sorteos"; vencieron: number };
+
+/** Cómo termina una reserva de un evento del contrato v3. */
+export type ReservadoV3 = { ok: true; yaContado: boolean } | ({ ok: false } & NoDelEvento) | Extract<Reservado, { ok: false }>;
 
 /**
  * De dónde salen unos sorteos oficiales. `gratis` es el regalo de bienvenida: el código de antes lo lee sin romper (un sorteo
@@ -333,6 +339,8 @@ export class Cupos {
    * servicio pagó sin poder anotarlo. Vive en la memoria del objeto y dura hasta que se reinicie.
    */
   private sorteosConocidosDudosos = false;
+  /** Los eventos del contrato v3, con sus dos tablas (`eventos-v3.ts`): hasta que se abre uno, no existen. */
+  readonly eventosV3: EventosV3;
 
   constructor(private readonly sql: Sql) {
     for (const q of [
@@ -363,6 +371,7 @@ export class Cupos {
     this.crearSorteosDevueltos();
     this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
+    this.eventosV3 = new EventosV3(sql);
   }
 
   /**
@@ -579,7 +588,7 @@ export class Cupos {
    * nunca acá: el tope general no lo paga la llave ni al revés.
    */
   gastoDeLaVentana(ahora: number): number {
-    const soloG = this.hayTitular ? " AND titular IS NULL AND metodo IN ('seal','draw')" : "";
+    const soloG = this.hayTitular ? " AND titular IS NULL AND (metodo IN ('seal','draw') OR substr(metodo, 1, 3) = 'v3-')" : "";
     return this.numero(`SELECT COALESCE(SUM(COALESCE(real, estimado)), 0) AS n FROM uso WHERE creado > ? AND estado IN ${ESTADOS_QUE_GASTAN}${soloG}`, ahora - DIA_MS);
   }
 
@@ -760,6 +769,129 @@ export class Cupos {
     return { ok: true, quedan: despues.quedan, quedanSorteos: despues.quedanSorteos, yaContado: false };
   }
 
+  // ---------- los eventos del contrato v3 (`eventos-v3.ts`) ----------
+
+  /** Por qué no se paga esta llamada en un evento, o null. Es de quien la firma: el evento lo abrió el servicio y la cuenta está anotada. */
+  noVaV3(l: LlamadaV3, cuenta: string): NoDelEvento | null {
+    const ev = this.eventosV3.leer(l.evento);
+    if (l.metodo === "open") return ev?.entro ? { motivo: "evento-abierto" } : null;
+    if (!ev?.abierto || (l.metodo === "draw" && !ev.sello(l.tanda))) return { motivo: "evento-ajeno" };
+    if (!ev.puedeSellar(cuenta)) return { motivo: "cuenta-sin-anotar" };
+    return l.metodo === "seal" && l.ronda !== null && l.ronda > ev.termina ? { motivo: "fuera-de-plazo" } : null;
+  }
+
+  /**
+   * Reserva una llamada de un evento, de una vez y sin escribir nada si no va. Abrir gasta un sorteo oficial, o dos si se declaran o
+   * trae más de 50 premios, y cuenta otro tanto en el mes de quien abre. Lo demás no gasta nada, salvo el sello que pasa de 50 premios
+   * sin que nadie lo haya declarado, que toma el segundo. Todo cuenta en el tope del día, como los sellos y los sorteos de la v2.
+   */
+  reservarV3(
+    p: { hash: string; cuenta: string; llamada: LlamadaV3; estimado: number; vence: number; declarados: number; pase: string | null },
+    ahora: number,
+    lim: Limites & { topeTx: number },
+  ): ReservadoV3 {
+    const l = p.llamada;
+    const previa = this.buscar(p.hash);
+    if (previa && previa.estado !== "devuelto") return { ok: true, yaContado: true };
+    const no = this.noVaV3(l, p.cuenta);
+    if (no) return { ok: false, ...no };
+    const ev = this.eventosV3.leer(l.evento) ?? new CuentaDelEvento({ evento: l.evento, cuenta: p.cuenta, mes: mesUtc(ahora), sorteos: 0, pase: p.pase }, []);
+    const { cuenta, sorteos: tenia } = ev.guardado;
+    const sella = l.metodo === "open" || l.metodo === "seal";
+    const sorteos = sella ? Math.max(tenia, sorteosPorPremios(Math.max(ev.premios(l), p.declarados))) : tenia;
+    const tope = ev.entra(l, sorteos, { estimado: p.estimado, grabar: 2 * lim.reservaSorteo, topeTx: lim.topeTx });
+    if (tope) return { ok: false, ...tope };
+    const toma = this.tomarParaElEvento(ev.guardado, sorteos - tenia, ahora, lim);
+    if (!toma.ok) return toma;
+
+    const guardada = l.metodo === "draw" ? this.eventosV3.guardadoPara(l.evento, l.tanda, ahora - RESERVA_SORTEO_MS) : null;
+    const falta = sella ? p.estimado + lim.reservaSorteo : guardada ? Math.max(0, p.estimado - 2 * lim.reservaSorteo) : p.estimado;
+    if (falta > 0 && this.gastoDeLaVentana(ahora) + this.reservadoParaSorteos(ahora) + falta > lim.topeGeneral) return { ok: false, motivo: "fondo" };
+
+    const metodo: MetodoDeEvento = `v3-${l.metodo}`;
+    this.sql.transaccion(() => {
+      this.sql.exec(
+        "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence",
+        p.hash,
+        p.cuenta,
+        metodo,
+        mesUtc(ahora),
+        ahora,
+        p.estimado,
+        p.vence,
+      );
+      this.eventosV3.anotar({ hash: p.hash, llamada: l, guardado: { ...ev.guardado, sorteos } }, ahora);
+      toma.escribir();
+      if (sella) this.sql.exec("INSERT OR REPLACE INTO reserva (hash, cuenta, creado, stroops, usada) VALUES (?, ?, ?, ?, NULL)", p.hash, cuentaDeReserva(l.evento), ahora, lim.reservaSorteo);
+      else if (guardada) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, guardada);
+    });
+    return { ok: true, yaContado: false };
+  }
+
+  /**
+   * Suma premios a un evento abierto, antes de sellarlos: si pasa de 50 toma el segundo sorteo oficial de quien lo abrió. Pide el pase
+   * que se dejó al abrir (`pase` es su huella), porque el número del evento lo ve cualquiera. Con lo que ya tenía, no hace nada.
+   */
+  ampliarV3(p: { evento: string; premios: number; pase: string }, ahora: number, lim: Limites): ReservadoV3 | { ok: false; motivo: "pase" } {
+    const ev = this.eventosV3.leer(p.evento);
+    if (!ev?.abierto) return { ok: false, motivo: "evento-ajeno" };
+    if (ev.guardado.pase === null || ev.guardado.pase !== p.pase) return { ok: false, motivo: "pase" };
+    const sorteos = sorteosPorPremios(p.premios);
+    if (sorteos <= ev.guardado.sorteos) return { ok: true, yaContado: true };
+    if (ahora > ev.termina * 1_000) return { ok: false, motivo: "fuera-de-plazo" };
+    const toma = this.tomarParaElEvento(ev.guardado, sorteos - ev.guardado.sorteos, ahora, lim);
+    if (!toma.ok) return toma;
+    this.sql.transaccion(() => {
+      this.eventosV3.fijarSorteos(p.evento, sorteos);
+      toma.escribir();
+    });
+    return { ok: true, yaContado: false };
+  }
+
+  /**
+   * De dónde salen los sorteos que gasta un evento, sin escribir nada hasta `escribir`. Van en `consumos` con el número del evento y no
+   * con el de una transacción: son del evento entero, y vuelven solo si no entró ninguna.
+   */
+  private tomarParaElEvento(
+    ev: { evento: string; cuenta: string; mes: string },
+    cuantos: number,
+    ahora: number,
+    lim: Limites,
+  ): { ok: true; escribir: () => void } | Extract<Reservado, { ok: false }> {
+    if (cuantos <= 0) return { ok: true, escribir: () => {} };
+    const tomar = lim.porSorteos ? this.elegirDerechos(ev.cuenta, cuantos, ahora) : [];
+    if (!tomar) return { ok: false, motivo: "sin-sorteos", vencieron: this.quedanDeLaCuenta(ev.cuenta, ahora).vencieron };
+    const cupo = this.consultar(ev.cuenta, ahora, lim);
+    if (cupo.sellos + cuantos > cupo.maxSellos) return { ok: false, motivo: "cupo-cuenta", que: "sellos", liberaEn: cupo.liberaEn, max: cupo.maxSellos };
+    const escribir = () => {
+      this.sql.exec("INSERT INTO cuentas (cuenta, mes, sellos, sorteos) VALUES (?, ?, ?, 0) ON CONFLICT(cuenta, mes) DO UPDATE SET sellos = cuentas.sellos + excluded.sellos", ev.cuenta, ev.mes, cuantos);
+      for (const t of tomar) {
+        this.sql.exec("UPDATE derechos SET usados = usados + ? WHERE id = ?", t.cuantos, t.id);
+        this.sql.exec("INSERT INTO consumos (hash, derecho, cuantos) VALUES (?, ?, ?) ON CONFLICT(hash, derecho) DO UPDATE SET cuantos = consumos.cuantos + excluded.cuantos", ev.evento, t.id, t.cuantos);
+      }
+    };
+    return { ok: true, escribir };
+  }
+
+  /**
+   * Una transacción de un evento que nunca entró. Sale de sus topes, y si el evento se queda sin ninguna, porque no se llegó a abrir,
+   * vuelve lo que gastó, con la misma regla de `devolver` para una renovación del mes ya vencida.
+   */
+  private devolverV3(f: FilaUso, ahora?: number): void {
+    this.sql.transaccion(() => {
+      this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", f.hash);
+      const ev = this.eventosV3.soltar(f.hash);
+      if (!ev) return;
+      this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - ?) WHERE cuenta = ? AND mes = ?", ev.sorteos, ev.cuenta, ev.mes);
+      for (const c of this.consumosDe(ev.evento)) {
+        const cuantos = Number(c.cuantos);
+        if (ahora !== undefined && String(c.ref).startsWith("mes:") && Number(c.vence) - ahora < MINIMO_PARA_USAR_MS) this.derechoDevuelto({ ...f, cuenta: ev.cuenta }, c, ev.evento, cuantos, ahora, "gratis");
+        else this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
+      }
+      this.sql.exec("DELETE FROM consumos WHERE hash = ?", ev.evento);
+    });
+  }
+
   /**
    * El gasto de la llave que no es un sello ni un sorteo: la creación de una cuenta (`crear`, de la bolsa de crear) y la
    * extensión de su renta (`extender`, de la bolsa de renta). Escribe una sola fila en `uso`, con su titular si lo hay, y no
@@ -816,6 +948,7 @@ export class Cupos {
       return;
     }
     this.sql.exec("UPDATE uso SET estado = ?, real = ? WHERE hash = ?", estado, real, hash);
+    if (esMetodoDeEvento(f.metodo)) return this.eventosV3.alCerrar(hash, estado);
     if (f.metodo === "seal" && estado === "fallo") {
       this.sql.exec("DELETE FROM reserva WHERE hash = ? AND usada IS NULL", hash);
       // Un sello que falló no creó ningún sorteo: no queda como sello del portero.
@@ -837,6 +970,7 @@ export class Cupos {
   devolver(hash: string, ahora?: number): void {
     const f = this.buscar(hash);
     if (!f || f.estado === "devuelto") return;
+    if (esMetodoDeEvento(f.metodo)) return this.devolverV3(f, ahora);
     // Una creación o una extensión de la llave no tocó el cupo, lo guardado ni los derechos: solo vuelve su fila.
     if (f.metodo === "crear" || f.metodo === "extender") {
       this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", hash);
@@ -1685,6 +1819,7 @@ export class Cupos {
   purgar(ahora: number): void {
     this.sql.exec("DELETE FROM uso WHERE creado < ? AND estado NOT IN ('reservado','enviado')", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM reserva WHERE creado < ?", ahora - PURGA_USO_MS);
+    this.eventosV3.purgar(ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
     if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
@@ -1739,6 +1874,7 @@ export class Cupos {
       reserva: this.filas("SELECT * FROM reserva ORDER BY creado"),
       ajustes: this.filas("SELECT * FROM ajustes ORDER BY clave"),
       cuenta_app: this.filas("SELECT * FROM cuenta_app ORDER BY cuenta"),
+      ...this.eventosV3.exportar(),
       ...(conAltas
         ? {
             cupones: this.filas("SELECT * FROM cupones ORDER BY creado, huella"),

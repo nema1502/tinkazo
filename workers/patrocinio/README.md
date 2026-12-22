@@ -33,6 +33,17 @@ Todo lo que no está acá da `400` (o `403`) sin gastar cupo:
 - ventana de tiempo de 5 minutos o menos, que no haya vencido;
 - las firmas, contra el hash de **esta** red y contra los firmantes y umbrales que la cadena dice de la cuenta de origen: vale si la suma de los pesos de las firmas válidas alcanza el umbral **medio** (el que pide una invocación de contrato). La maestra con su peso sigue valiendo, y una cuenta con dos firmas de dos o con firmantes aparte también. Se verifican a lo sumo **5** firmas por pedido. La cuenta se lee de la cadena en cada pedido, a lo sumo una vez;
 
+### Los eventos del contrato v3 (nacen apagados)
+
+Con `CONTRATO_V3 = "1"` y un contrato v3 oficial en esa red, el portero paga también `open`, `seal`, `draw` y `close` de ese contrato, y cuenta el evento entero como un sorteo oficial. En `"0"` no lo conoce: ni una respuesta, ni una tabla ni un cobro cambian. La regla, los topes, en qué orden se prende y cómo se vuelve están en `docs/operacion.md` (Los eventos del contrato v3).
+
+- **`src/lista-blanca-v3.ts`** lee la llamada con la forma exacta del contrato (las tablas de `src/stellar/v3/forma.ts`, las mismas con que la arma la aplicación) y le pone los topes de una noche a la apertura. El sobre, la ventana, los recursos y la firma los mira `lista-blanca.ts`, con las mismas reglas que la v2.
+- **`src/eventos-v3.ts`** lleva la cuenta de cada evento: `eventos_v3` (su número, la cuenta que lo abrió, el mes, cuántos sorteos gastó y la huella de su pase) y `eventos_v3_tandas` (cada transacción, qué es, su tanda, sus premios y, en la apertura, los aparatos anotados). Las tablas nacen con el primer evento, se limpian a los 35 días y van en el exporte solo si hay algo. Cada transacción tiene además su fila en `uso` (`v3-open`, `v3-seal`, `v3-draw`, `v3-close`): cuenta en el tope del día y la cierra la misma alarma. Lo que gastó va en `consumos` con el número del evento.
+- **`POST /v1/patrocinio`** es la misma ruta. Al abrir puede llevar `evento: {premios, pase}` al lado del `xdr`: cuántos premios se van a sortear en toda la noche (de 1 a 300) y el SHA-256 de un pase que solo guarda la aplicación. Contesta `{hash, status, evento: {tandas, premios, transacciones, sorteos, termina}}`.
+- **`POST /v1/patrocinio/evento`** con `{evento, premios, pase}` suma premios a un evento abierto, y si pasan de 50 toma ahí el segundo sorteo oficial. Pide el pase entero (de 32 a 128 caracteres), porque el número de un evento es público: sin él, cualquiera le gastaría un sorteo a otra persona.
+- **`GET /v1/patrocinio/cupo?cuenta=G…&v3=1`** suma `v3: {contrato, horas, dias, tandas, premios: {porSorteo, max}, evento}`, y con `&evento=<64 hex>`, lo que lleva ese evento. Sin `v3=1` la respuesta es la de siempre.
+- **Los motivos nuevos**: `403 evento-ajeno` (no lo abrió el servicio, o esa tanda no la pagó él), `403 cuenta-sin-anotar`, `403 pase`, `409 evento-abierto`, `409 fuera-de-plazo` y `429 tope-evento` con `que` (`tandas`, `premios`, `transacciones` o `xlm`) y `max`. Los demás son los de siempre.
+
 ### La lista blanca de los pagos (premios y retiros)
 
 El pago de un premio y el retiro, cada uno con su costo, entran por `POST /v1/patrocinio/pago` (más abajo), con su propio lector de pagos (`src/pagos-lista.ts`): `lista-blanca.ts` sigue siendo la puerta del sello y un pago sigue sin entrar por `POST /v1/patrocinio`. Todo lo que no está acá da `400` (o `403`) sin gastar cupo:
@@ -486,6 +497,7 @@ Lo que cubren las pruebas de unidad y no `probar.mjs` (por no gastar sellos de v
 node workers/patrocinio/preparar-testnet.mjs --llave        # una vez (idempotente): las cuentas de la llave en testnet; nada se pierde, lo rehecho va a .prueba.anteriores.json
 node workers/patrocinio/prueba-local/correr.mjs             # la llave: previo, almacén limpio, una creación real, reinicio y salidas
 node workers/patrocinio/prueba-local/correr.mjs --hoy       # probar.mjs de hoy, sin cambios, con la llave apagada
+node workers/patrocinio/prueba-local/correr.mjs --evento    # los eventos del contrato v3, con cuentas creadas en el momento y el azar de verdad: una noche de tres tandas, una de 60 premios y lo que no se paga
 node workers/patrocinio/prueba-local/correr.mjs --servir    # deja el portero arriba; se apaga al cerrar su entrada, con el archivo de parada o con Ctrl+C
 node workers/patrocinio/prueba-local/armado.mjs             # ANTES DE DESPLEGAR: wrangler deploy --dry-run de las dos redes, sin nada de prueba ni secretos
 ```

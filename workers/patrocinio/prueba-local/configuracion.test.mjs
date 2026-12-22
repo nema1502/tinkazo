@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { armarToml, revisarTomlDeCorrida } from "../../../scripts/lib/wrangler-local.mjs";
 import { leerConfig } from "../src/config";
@@ -45,6 +45,15 @@ describe("lo que se toma del wrangler.toml de verdad", () => {
     expect(JSON.stringify(toml)).not.toContain(patrocinadoraPrincipal);
     for (const k of ["ALTAS", "CUENTA_COBROS", "POLLAR_APP_ID", "PRECIOS"]) expect(toml.vars, k).not.toHaveProperty(k);
     expect(toml.vars).not.toHaveProperty("LLAVE_PRUEBA");
+  });
+});
+
+describe("la corrida de los eventos del contrato v3", () => {
+  it("prende solo ese contrato, con la llave apagada, y las demás corridas no", () => {
+    const contrato = StrKey.encodeContract(Buffer.alloc(32, 7));
+    const c = configuracionDeLaCorrida({ toml, prueba, modo: "hoy", cuentaDeFondos, evento: contrato });
+    expect(leerConfig({ ...c.vars, ...c.secretos })).toMatchObject({ red: "testnet", contratoV3: contrato, llave: { activa: false } });
+    for (const x of [hoy, llave]) expect(leerConfig({ ...x.vars, ...x.secretos }).contratoV3).toBeNull();
   });
 });
 

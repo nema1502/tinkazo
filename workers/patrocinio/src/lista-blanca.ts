@@ -83,18 +83,19 @@ export interface TxAceptada {
 
 export type MotivoRechazo = "xdr" | "no-permitida" | "ventana" | "fee-alta" | "restaurar" | "firma";
 
-export type Veredicto = { ok: true; tx: TxAceptada } | { ok: false; estado: 400; motivo: MotivoRechazo; detalle: string };
+export type Rechazo = { ok: false; estado: 400; motivo: MotivoRechazo; detalle: string };
+export type Veredicto = { ok: true; tx: TxAceptada } | Rechazo;
 
-const rechazo = (motivo: MotivoRechazo, detalle: string): Veredicto => ({ ok: false, estado: 400, motivo, detalle });
+export const rechazo = (motivo: MotivoRechazo, detalle: string): Rechazo => ({ ok: false, estado: 400, motivo, detalle });
 
 /** Los bytes de un valor del XDR nuevo, que guarda su contenido en `.value` o es el propio arreglo. */
-function bytesDe(v: unknown): Uint8Array | null {
+export function bytesDe(v: unknown): Uint8Array | null {
   if (v instanceof Uint8Array) return v;
   if (v && typeof v === "object" && "value" in v && (v as { value: unknown }).value instanceof Uint8Array) return (v as { value: Uint8Array }).value;
   return null;
 }
 
-function hex(b: Uint8Array): string {
+export function hex(b: Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
@@ -147,11 +148,18 @@ export async function pesoDeLasFirmas(
   return { peso };
 }
 
-/**
- * Decide si una transacción firmada entra en la lista blanca. No cuenta ni guarda nada.
- * Todo lo que no se pueda leer o no sea exactamente lo esperado se rechaza.
- */
-export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredicto> {
+/** Una transacción común con una sola operación, sin origen propio, que llama a un contrato. */
+export interface LlamadaDelSobre {
+  ok: true;
+  sobre: xdr.TransactionV1Envelope;
+  invocacion: xdr.InvokeHostFunctionOp;
+  llamada: xdr.InvokeContractArgs;
+  /** Los 32 bytes del contrato. */
+  contrato: Uint8Array;
+}
+
+/** Los pasos 1 y 2 de la lista, sin mirar qué contrato es: los mismos para la v2 y para los eventos del contrato v3. */
+export function leerLlamada(xdrBase64: string): LlamadaDelSobre | Rechazo {
   let env: xdr.TransactionEnvelope;
   try {
     env = xdr.TransactionEnvelope.fromXDR(xdrBase64, "base64");
@@ -173,20 +181,41 @@ export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredi
   if (fn.type !== "hostFunctionTypeInvokeContract") return rechazo("no-permitida", "funcion");
   const llamada = fn.value;
   if (llamada.contractAddress.type !== "scAddressTypeContract") return rechazo("no-permitida", "contrato");
-  const direccion = bytesDe(llamada.contractAddress.value);
-  if (!direccion || !iguales(direccion, contratoEnBytes(r.contractId))) return rechazo("no-permitida", "contrato");
+  const contrato = bytesDe(llamada.contractAddress.value);
+  if (!contrato) return rechazo("no-permitida", "contrato");
+  return { ok: true, sobre, invocacion, llamada, contrato };
+}
+
+/** Si la llamada es a ese contrato (C…). */
+export const esDelContrato = (l: LlamadaDelSobre, contractId: string): boolean => iguales(l.contrato, contratoEnBytes(contractId));
+
+/** La cuenta de origen: una G… común. Y sin memo, que no cuesta ni cambia nada, pero la lista es estricta en todos los campos. */
+export function origenDe({ sobre }: LlamadaDelSobre): { ok: true; crudo: Uint8Array; cuenta: string } | Rechazo {
+  const t = sobre.tx;
+  if (t.memo.type !== "memoNone") return rechazo("no-permitida", "memo");
+  // Nunca una cuenta multiplexada.
+  if (t.sourceAccount.type !== "keyTypeEd25519") return rechazo("no-permitida", "origen");
+  const crudo = bytesDe(t.sourceAccount.value);
+  if (!crudo || crudo.length !== 32) return rechazo("no-permitida", "origen");
+  return { ok: true, crudo, cuenta: StrKey.encodeEd25519PublicKey(crudo as never) };
+}
+
+/**
+ * Decide si una transacción firmada entra en la lista blanca. No cuenta ni guarda nada.
+ * Todo lo que no se pueda leer o no sea exactamente lo esperado se rechaza.
+ */
+export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredicto> {
+  const leida = leerLlamada(xdrBase64);
+  if (!leida.ok) return leida;
+  const { llamada } = leida;
+  if (!esDelContrato(leida, r.contractId)) return rechazo("no-permitida", "contrato");
   const nombre = String(llamada.functionName);
   if (nombre !== "seal" && nombre !== "draw") return rechazo("no-permitida", "metodo");
   const metodo: Metodo = nombre;
 
-  // Sin memo: no cuesta ni cambia nada, pero la lista es estricta en todos los campos.
-  if (t.memo.type !== "memoNone") return rechazo("no-permitida", "memo");
-
-  // Cuenta de origen: una G… común, nunca una cuenta multiplexada.
-  if (t.sourceAccount.type !== "keyTypeEd25519") return rechazo("no-permitida", "origen");
-  const origenCrudo = bytesDe(t.sourceAccount.value);
-  if (!origenCrudo || origenCrudo.length !== 32) return rechazo("no-permitida", "origen");
-  const cuenta = StrKey.encodeEd25519PublicKey(origenCrudo as never);
+  const origen = origenDe(leida);
+  if (!origen.ok) return origen;
+  const { cuenta, crudo: origenCrudo } = origen;
 
   // 3. Los argumentos tienen la forma exacta del contrato, y en `seal` el organizador es quien manda la transacción.
   const args = llamada.args;
@@ -214,6 +243,20 @@ export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredi
   } else {
     sorteo = u64EnTexto(args[0]?.value);
   }
+  const c = await comprobarElSobre(xdrBase64, leida, origen, r);
+  if (!c.ok) return c;
+  const { hash, resourceFee, feeDeclarado, venceS } = c;
+  return { ok: true, tx: { hash, cuenta, metodo, resourceFee, feeDeclarado, venceS, ganadores, sello, sorteo } };
+}
+
+/** Los pasos 4 a 6, con las autorizaciones: iguales para cualquier llamada que se pague. */
+export async function comprobarElSobre(
+  xdrBase64: string,
+  { sobre, invocacion }: LlamadaDelSobre,
+  { cuenta, crudo: origenCrudo }: { cuenta: string; crudo: Uint8Array },
+  r: ReglasLista,
+): Promise<{ ok: true; hash: string; resourceFee: number; feeDeclarado: number; venceS: number } | Rechazo> {
+  const t = sobre.tx;
   // Autorizaciones: solo las de la cuenta de origen (que ya firma la transacción). Una dirección ajena, nunca.
   for (const a of invocacion.auth) {
     if (a.credentials.type !== "sorobanCredentialsSourceAccount") return rechazo("no-permitida", "autorizacion");
@@ -249,7 +292,7 @@ export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredi
   if (alcanzado.peso <= 0) return rechazo("firma", "sin-firma-valida");
   if (alcanzado.peso < Math.max(1, autoridad.umbral)) return rechazo("firma", "peso-insuficiente");
 
-  return { ok: true, tx: { hash: hex(hash), cuenta, metodo, resourceFee, feeDeclarado, venceS: maxS, ganadores, sello, sorteo } };
+  return { ok: true, hash: hex(hash), resourceFee, feeDeclarado, venceS: maxS };
 }
 
 /** Un `u64` del XDR en decimal, o null si no se puede leer. */

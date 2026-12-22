@@ -322,6 +322,37 @@ Los cuatro pasos quedan como registro de cómo se prendió: hoy `[env.mainnet.va
 
 Para volver atrás, primero el sitio: se vacían `VITE_GRATIS_MES` y `VITE_GRATIS_MES_SORTEOS` y se publica, en el mismo cambio que devuelve sus filas de la tabla de banderas a `sin definir`, y el sitio vuelve a decir los primeros 3 por 60 días, que el portero sigue dando de más (5 la primera vez). El sitio apagado ya no ofrece los sorteos de un mes siguiente aunque el portero los dé. Después, en un mismo despliegue del portero, `GRATIS_MES = "0"` y `BIENVENIDA_SORTEOS = "3"`, así el regalo vuelve a ser exactamente el que dice el sitio. Al revés no: con el portero apagado primero, el sitio prometería los sorteos de cada mes y el portero diría `ya`. Lo ya dado se respeta hasta su fecha.
 
+### Los eventos del contrato v3
+
+El servicio de comisiones puede pagar un evento entero del contrato v3 ([protocolo-v3.md](protocolo-v3.md)) y contarlo como **un solo sorteo oficial** (issue 763). Lo prende `CONTRATO_V3`, que solo con `"1"` vale. **Hoy va en `"0"` en los dos servicios**, y así el servicio no conoce esos eventos: contesta, cobra y guarda lo mismo que antes, y no crea sus tablas. Lo fija una prueba que compara las respuestas byte por byte (`workers/patrocinio/src/respuestas-v2.test.ts`).
+
+**Qué cambia al prenderlo.** Nada para la v2. Se suman los eventos:
+
+- **Abrir gasta uno** de los sorteos oficiales de quien abre, y cubre hasta 50 premios con sus suplentes. De 51 a 300 gasta dos. La aplicación los declara al abrir o los suma al armar el programa, así el toque de sellar no se frena por eso. Si nadie lo dijo, el sello que pasa de 50 toma el segundo, y sin sorteos no pasa.
+- **Sellar, grabar y cerrar no gastan nada**, y se pagan solo en un evento que abrió el servicio, a la cuenta que lo abrió o a un aparato anotado en esa apertura. Cualquier otra cosa da 403.
+- **Los topes de cada evento**: 12 horas para sellar, 7 días de vida después, 20 tandas, 300 premios, 48 transacciones contando las que fallan, y en XLM lo máximo que podían costar sueltos los sorteos que gastó: 2 por cada uno, con `TOPE_TX_STROOPS` en 1 XLM. Son constantes del código (`workers/patrocinio/src/eventos-v3.ts` y `lista-blanca-v3.ts`). El tope del día y el de sellos por mes son los de siempre, y un evento cuenta en el mes lo mismo que gasta.
+- **Lo que no entra**: una apertura que nunca llegó a la red devuelve lo que gastó, sola. Una que entró y falló no, porque la red la cobró: el evento queda pagado y la aplicación lo abre de nuevo sin gastar otro.
+
+**Lo que tiene que estar antes de prenderlo en la red principal:**
+
+1. El contrato v3 en esa red, escrito en `v3` de `src/stellar/deployments.json`, sin la marca de ensayo. Sin eso, `"1"` no prende nada y `estado` dice `eventosV3: {prendido: false}`.
+2. El sitio que entiende las respuestas nuevas, publicado. El servicio manda lo nuevo solo a quien lo pide (`&v3=1` en `/cupo`) o a quien manda una llamada de ese contrato, así que el sitio de antes no ve ningún campo que no conozca.
+3. La corrida local en verde contra la red de prueba: `node workers/patrocinio/preparar-testnet.mjs` y `node workers/patrocinio/prueba-local/correr.mjs --evento`.
+
+**En qué orden**, sin ningún evento en curso, porque desplegar reinicia el servicio:
+
+1. Desplegar el servicio con este código y `CONTRATO_V3 = "0"`, como está en el archivo. Nada cambia: `estado` no trae `eventosV3`.
+2. Guardar un exporte (`GET /v1/patrocinio/exportar`), poner `CONTRATO_V3 = "1"` y volver a desplegar.
+3. Mirar `estado`: trae `eventosV3: {prendido: true, eventos24h, transacciones24h, fallidas24h}`. Hacer un evento propio y chico, y ver que el exporte sume sus filas en `eventos_v3` y `eventos_v3_tandas`, con un solo sorteo gastado.
+4. Recién ahí se prende en el sitio.
+
+**Qué mirar cada día.** `fallidas24h` en cero o cerca. Muchas quieren decir que alguien manda sellos que la red rechaza, o que la aplicación arma mal un pedido: cada evento se frena solo en sus topes, y `POST /v1/patrocinio/apagar` corta todo lo demás.
+
+**Cómo se vuelve atrás**, primero en el sitio:
+
+- **Con la variable**: `CONTRATO_V3 = "0"` y desplegar. Deja de pagar los eventos en el acto, también los que están en curso: por eso no se hace en medio de uno. Lo ya sellado sigue en la red, y cualquiera lo puede grabar pagando su comisión. La alarma cierra lo que quedó en el aire y devuelve lo que no entró.
+- **Con la versión anterior del servicio**: también sirve, sin tocar los datos. Ese código no lee las dos tablas. Una apertura que haya quedado en el aire y no entre no devuelve su sorteo sola: se mira en el exporte y se da a mano.
+
 ## Si el proveedor de cuentas corta el ingreso: el plan B del ingreso
 
 - **Qué es.** `VITE_INGRESO_PLAN_B` es una bandera del build, apagada por defecto y prendida hoy en el build de producción (ver la tabla de banderas más abajo). Solo se aplica en el modo Prueba, así que en Oficial no se ve. Con `1` y solo en el modo Prueba, cuando entrar con Google o con un correo falla por algo que no es de la persona (Pollar contesta con error, tarda de más o no deja crear la cuenta), el aviso suma el botón Sortear sin cuenta. Lleva al modo libre: la lista se cierra en el navegador, no queda sello en Stellar, el sorteo no aparece en Mis sorteos y el comprobante dice que falta un testigo. En Oficial nunca aparece, y siempre lo elige la persona.

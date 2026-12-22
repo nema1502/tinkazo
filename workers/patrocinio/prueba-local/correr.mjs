@@ -14,6 +14,9 @@
  *                                                             en vivo (`renta-en-vivo.mjs`), lee su vida en la red de prueba,
  *                                                             levanta el portero y deja que su alarma las extienda y restaure
  *                                                             de verdad (`probar-renta.mjs`), y mira el almacén
+ *   node workers/patrocinio/prueba-local/correr.mjs --evento [C…]
+ *                                                             los eventos del contrato v3 (`probar-evento.mjs`), con la llave
+ *                                                             apagada: el contrato que se le diga o el oficial de la red de prueba
  *   --sin-previo   no mira la red de prueba antes de arrancar (la creación de la llave igual la usa: lo que falte se ve
  *                  recién en la prueba)
  *
@@ -75,7 +78,9 @@ import { cuentasPublicas } from "./testnet-llave.mjs";
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PORTERO = resolve(AQUI, "..");
 const args = process.argv.slice(2);
-const hoy = args.includes("--hoy");
+/** El contrato v3 de la corrida, o null si no es la de los eventos. */
+const evento = args.includes("--evento") ? contratoDelEvento(args[args.indexOf("--evento") + 1]) : null;
+const hoy = args.includes("--hoy") || evento !== null;
 const sinPrevio = args.includes("--sin-previo");
 const servir = args.includes("--servir");
 const renta = args.includes("--renta");
@@ -86,6 +91,13 @@ if (renta && (hoy || servir)) {
 const puerto = args.includes("--puerto") ? Number(args[args.indexOf("--puerto") + 1]) : null;
 if (puerto !== null && !(Number.isInteger(puerto) && puerto > 1024 && puerto < 65536)) {
   console.error("--puerto: un número de 1025 a 65535");
+  process.exit(2);
+}
+function contratoDelEvento(dicho) {
+  if (/^C[A-Z2-7]{55}$/.test(dicho ?? "")) return dicho;
+  const { v3 } = JSON.parse(readFileSync(join(RAIZ, "src", "stellar", "deployments.json"), "utf8")).testnet;
+  if (v3?.contractId && !v3.ensayo) return v3.contractId;
+  console.error("--evento: la red de prueba no tiene un contrato v3 oficial en src/stellar/deployments.json; hay que decir cuál (C…)");
   process.exit(2);
 }
 const b64url = (b) => Buffer.from(b).toString("base64url");
@@ -118,7 +130,7 @@ const azar = { sesion: b64url(randomBytes(32)), persona: b64url(randomBytes(32))
 const jwk = hoy ? null : b64url(JSON.stringify(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" })));
 let cfg;
 try {
-  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk });
+  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk, evento });
 } catch (e) {
   console.error(redactor.texto(String(e?.message ?? e)));
   process.exit(2);
@@ -368,6 +380,10 @@ try {
     await revisarSalidas(servidor.base, { conGoogle: false, arranque: servidor.arranque });
   } else if (renta) {
     await correrLaRenta();
+  } else if (evento !== null) {
+    const c = await correrNode(join(AQUI, "probar-evento.mjs"), [servidor.base, evento]);
+    ver("probar-evento.mjs: los eventos del contrato v3, en verde", c === 0, `salió con ${c}`);
+    await revisarSalidas(servidor.base, { conGoogle: false, arranque: servidor.arranque });
   } else if (hoy) {
     console.log("\n# probar.mjs de hoy, sin cambios, contra el portero local\n");
     const c = await correrNode(join(PORTERO, "probar.mjs"), [servidor.base]);
