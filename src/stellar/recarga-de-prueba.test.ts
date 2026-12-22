@@ -58,13 +58,20 @@ describe("recargarCuentaExistente", () => {
     expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
   });
 
-  it("si no se sabe la hora de la red, el pago no vence (un reloj atrasado no lo hace nacer vencido)", async () => {
+  it("si Horizon no dice la hora, el pago vence igual, con la mejor hora que se tenga: no puede llegar fuera de la ventana", async () => {
+    const enLaRed = Date.UTC(2026, 11, 20, 15) / 1000;
+    const vence = async (extra: Partial<OpcionesDeRecarga>): Promise<string | null | undefined> => {
+      const m = mundo();
+      await recargarCuentaExistente(DESTINO, opciones(m.fetchFn, extra));
+      const tx = pagoMandado(m);
+      return "timeBounds" in tx ? tx.timeBounds?.maxTime : null;
+    };
+    // La hora que ya midió la revisión de la red, aunque el reloj del aparato esté corrido.
+    expect(await vence({ ahoraS: () => enLaRed + 0.4 })).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
+    // Y sin ninguna medida, la del aparato.
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2020, 0, 1));
-    const m = mundo();
-    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
-    const tx = pagoMandado(m);
-    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe("0");
+    vi.setSystemTime(enLaRed * 1000);
+    expect(await vence({})).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
   });
 
   it("cada pedido lleva su tope, aunque el navegador no traiga AbortSignal.timeout (Safari anterior al 16)", async () => {

@@ -14,7 +14,7 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const LIBERA = Date.UTC(2026, 11, 1);
 
-const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true }));
+const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false }));
 
 vi.mock("./wallet-ui", () => ({ canAnchor: () => true, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H" }) }));
 vi.mock("./anchor", () => ({ limpiarDetalle: () => undefined }));
@@ -46,7 +46,7 @@ vi.mock("../stellar/chequeo-red", async (orig) => {
     motivo: "x",
     hora: 0,
   };
-  return { ...real, chequearRed: async () => ({ ...verde, hora: Date.now() }) };
+  return { ...real, chequearRed: async () => ({ ...verde, sinChequeo: h.sinChequeo, hora: Date.now() }) };
 });
 vi.mock("../stellar/patrocinador", async (orig) => {
   const real = await orig<typeof import("../stellar/patrocinador")>();
@@ -85,6 +85,7 @@ beforeEach(async () => {
     '<button id="btn-freeze">Sellar la lista</button><aside id="red-estado" style="display:none"></aside><div id="red-fila"></div><button id="btn-red"><span id="btn-red-txt"></span></button><div id="names"></div>';
   h.consultas = 0;
   h.cobro = true;
+  h.sinChequeo = false;
   r = await import("./red");
   sellar.mockClear();
   r.iniciarRed({ sellar });
@@ -111,6 +112,26 @@ describe("el chequeo de fondo con el cobro por uso", () => {
     expect(r.hayAccionDeRed()).toBe(false);
     expect(r.alApretarSellar()).toBe(false);
     expect(boton().textContent).not.toContain("sin sello");
+  });
+
+  it("si la revisión de la red no pudo correr, igual se le pregunta al portero con la página quieta: el toque ya no le pregunta (#576)", async () => {
+    h.sinChequeo = true;
+    h.estado = oficial(5, true, 5);
+    await hayListaYMira();
+    expect(h.consultas).toBe(1);
+    expect(visible()).toBe(false);
+    // En el toque de Sellar no sale ninguna consulta por esto.
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    marcarTocoSellar(true);
+    try {
+      expect(await r.chequearAntesDeSellar()).toBe(true);
+      expect(h.consultas).toBe(1);
+      r.limpiarRed();
+      expect(await r.chequearAntesDeSellar()).toBe(true);
+      expect(h.consultas).toBe(1);
+    } finally {
+      marcarTocoSellar(false);
+    }
   });
 
   it("una cuenta que gastó sus sorteos oficiales tampoco: «Se te acabaron» es de la compuerta del sello", async () => {

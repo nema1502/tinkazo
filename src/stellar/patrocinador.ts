@@ -327,12 +327,12 @@ async function preguntar(url: string, g: string, f: Fetch, porDefecto: boolean):
 
 interface Guardado {
   g: string;
-  /** Cuándo se supo (la respuesta del portero), para quien no quiere usar algo de hace mucho (`ultimoEstado`). */
-  desde: number;
   hasta: number;
   estado: EstadoDelPatrocinio;
 }
 let guardado: Guardado | null = null;
+/** Quién regía en la última respuesta del portero, y para qué cuenta (`ultimoQueRigio`). */
+let rigio: { g: string; rige: EstadoDelPatrocinio["rige"] } | null = null;
 let enCurso: { g: string; p: Promise<EstadoDelPatrocinio> } | null = null;
 
 export interface OpcionesDeEstado {
@@ -381,7 +381,8 @@ export async function estadoDelPatrocinio(g: string | null | undefined, o: Opcio
     .catch((): EstadoDelPatrocinio => ({ rige: "cerrado", motivo: "sin-respuesta" }))
     .then((estado) => {
       // Un "cerrado" por no contestar no se guarda: la próxima pregunta vuelve a intentar.
-      guardado = estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? null : { g: quien, desde: ahora, hasta: ahora + VIGENCIA_MS, estado };
+      guardado = estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? null : { g: quien, hasta: ahora + VIGENCIA_MS, estado };
+      if (guardado) rigio = { g: quien, rige: estado.rige };
       if (enCurso?.p === p) enCurso = null;
       // Con la dirección por defecto, un portero que no contesta no frena a nadie: rige Pollar, sin error a la vista.
       const rige: EstadoDelPatrocinio = config.porDefecto && estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? { rige: "pollar", configurado: false } : estado;
@@ -392,14 +393,18 @@ export async function estadoDelPatrocinio(g: string | null | undefined, o: Opcio
   return p;
 }
 
+/** Lo último que se supo de esta cuenta, sin preguntar nada. */
+export function ultimoEstado(g: string | null | undefined): EstadoDelPatrocinio | null {
+  return guardado && guardado.g === (g || CUENTA_DE_CONSULTA) ? guardado.estado : null;
+}
+
 /**
- * Lo último que se supo de esta cuenta, sin preguntar nada. Con `maxEdadMs`, solo si se supo hace menos que eso: lo de antes es
- * como no saber (el portero pudo pasar a regir, o dejar de regir).
+ * Quién regía para esta cuenta la última vez que el portero contestó, sin preguntar nada, o `null` si no se sabe. A diferencia de
+ * `ultimoEstado`, no se olvida cuando un sello gasta el cupo: eso cambia lo que queda, no quién paga. Sirve para elegir cuánto
+ * margen darle a una ronda, no para decidir quién paga: eso lo vuelve a preguntar `elegirPatrocinador` al mandar.
  */
-export function ultimoEstado(g: string | null | undefined, o: { maxEdadMs?: number; ahora?: () => number } = {}): EstadoDelPatrocinio | null {
-  if (!guardado || guardado.g !== (g || CUENTA_DE_CONSULTA)) return null;
-  if (o.maxEdadMs !== undefined && (o.ahora ?? Date.now)() - guardado.desde > o.maxEdadMs) return null;
-  return guardado.estado;
+export function ultimoQueRigio(g: string): { rige: EstadoDelPatrocinio["rige"] } | null {
+  return rigio && rigio.g === g ? { rige: rigio.rige } : null;
 }
 
 /** La página se entera de que cambió lo que queda (la línea de "Te quedan…"). */

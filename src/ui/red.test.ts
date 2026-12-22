@@ -538,8 +538,44 @@ describe("mainnet: sin grifo, y con Pollar sin pagar con mi cuenta", () => {
     red(principal());
     const { r } = await cargar();
     expect(await r.chequearAntesDeSellar()).toBe(false);
-    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar.");
+    expect(frase()).toBe("A tu cuenta le falta saldo para sellar y guardar el sorteo.");
     expect(boton().textContent).toBe("Seguir sin sello");
+  });
+
+  it("caso 4 con Varial: lo dice antes del toque, contando la reserva, y se va solo cuando la cuenta ya tiene saldo", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "external", address: DIR };
+    // El sello de muestra cuesta 0,0064: con 1 XLM alcanzaba para la vara de antes, y la red no deja gastar la reserva.
+    h.xlmBalance.mockResolvedValue(1);
+    red(principal());
+    const { sellar } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(frase()).toBe("A tu cuenta le falta saldo para sellar y guardar el sorteo."));
+    expect(boton().textContent).toBe("Seguir sin sello");
+    // Le puso saldo desde su billetera: la vigilancia lo ve sola.
+    h.xlmBalance.mockResolvedValue(5);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(boton().textContent).toBe("Sellar la lista");
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("caso 4 con Varial: sin cambios en el saldo, la vigilancia no vuelve a escribir la caja", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "external", address: DIR };
+    h.xlmBalance.mockResolvedValue(1);
+    red(principal());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    const linea = caja().buscar("red-texto");
+    const lecturas = h.xlmBalance.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(h.xlmBalance.mock.calls.length).toBeGreaterThan(lecturas));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(caja().buscar("red-texto")).toBe(linea);
   });
 
   it("el textos de lo que se lee no habla de XLM, fee ni RPC", async () => {
@@ -678,6 +714,20 @@ describe("caso 3: la red está saturada", () => {
     expect(frase()).toBe("La red está saturada: sellar puede tardar un poco más.");
     expect(boton().textContent).toBe("Sellar la lista");
     expect(r.alApretarSellar()).toBe(false);
+  });
+});
+
+describe("sellar con mi cuenta: un error que nadie esperaba", () => {
+  it("queda en el registro que se copia, no se calla", async () => {
+    h.xlmBalance.mockResolvedValue(10_000);
+    red(bien({ simulacion: "caro" }));
+    const { r, sellar } = await cargar();
+    sellar.mockRejectedValue(new Error("algo se rompió"));
+    await r.chequearAntesDeSellar();
+    expect(boton().textContent).toBe("Sellar con saldo de prueba");
+    r.alApretarSellar();
+    const { leerRegistro } = await import("../stellar/registro-red");
+    await esperar(() => expect(leerRegistro()[0]).toMatchObject({ paso: "pagar-propio", final: "error: algo se rompió" }));
   });
 });
 

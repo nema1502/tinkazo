@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CostoAlto,
   type Diagnostico,
   type FuentesDelChequeo,
   type Pagador,
+  RESERVA_BASE_XLM,
   chequearRed,
   costoDeSelloXlm,
   crearChequeo,
@@ -31,6 +32,7 @@ interface Opciones {
   pagador?: Pagador;
   red?: "testnet" | "mainnet";
   saldo?: () => Promise<number>;
+  reserva?: () => Promise<number>;
   saturada?: boolean;
   sinInternet?: boolean;
 }
@@ -48,6 +50,7 @@ function armar(rpcs: Record<string, RpcDeMentira>, o: Opciones = {}) {
     ahora: () => AHORA,
     elegir: (url, motivo) => void elegidos.push({ url, motivo }),
     ...(o.saldo ? { saldo: o.saldo } : {}),
+    ...(o.reserva ? { reserva: o.reserva } : {}),
     ...(o.saturada ? { saturacionReciente: () => true } : {}),
     ...(o.sinInternet ? { sinInternet: () => true } : {}),
   };
@@ -247,6 +250,32 @@ describe("caso 4: la cuenta que paga por sí misma no tiene saldo", () => {
   it("con saldo de sobra: verde", async () => {
     const d = await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => 9_999 }).f);
     expect([d.nivel, d.saldoXlm]).toEqual(["verde", 9_999]);
+  });
+
+  it("en Oficial la vara suma la reserva de la cuenta, que no se puede gastar: falta saldo aunque el número pase el doble del costo", async () => {
+    const costo = costoDeSelloXlm(64_099);
+    const nivel = async (saldoXlm: number, reserva?: () => Promise<number>): Promise<[string, string | null]> => {
+      const d = await chequearRed(armar(dos(bien), { red: "mainnet", pagador: "propio", saldo: async () => saldoXlm, ...(reserva ? { reserva } : {}) }).f);
+      return [d.nivel, d.caso];
+    };
+    // Una cuenta con dos cosas anotadas tiene 2 XLM que no puede gastar.
+    expect(await nivel(2 + costo * 2 - 0.0001, async () => 2)).toEqual(["rojo", "sin-saldo"]);
+    expect(await nivel(2 + costo * 2 + 0.0001, async () => 2)).toEqual(["verde", null]);
+    // Una reserva pagada por otra cuenta no pide nada.
+    expect(await nivel(costo * 2, async () => 0)).toEqual(["verde", null]);
+    // Sin saber la reserva, la de una cuenta común.
+    for (const r of [undefined, async () => -1, async () => Number.NaN, async () => Promise.reject(new Error("Horizon caído"))]) {
+      expect(await nivel(RESERVA_BASE_XLM + costo * 2 - 0.0001, r)).toEqual(["rojo", "sin-saldo"]);
+      expect(await nivel(RESERVA_BASE_XLM + costo * 2 + 0.0001, r)).toEqual(["verde", null]);
+    }
+  });
+
+  it("en Prueba la vara no cambia: ahí la carga de antes del toque ya cuenta la reserva", async () => {
+    const costo = costoDeSelloXlm(64_099);
+    const reserva = vi.fn(async () => 5);
+    const d = await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => costo * 2, reserva }).f);
+    expect(d.nivel).toBe("verde");
+    expect(reserva).not.toHaveBeenCalled();
   });
 
   it("si no se sabe el saldo (-1) o la pregunta falla, no se afirma nada", async () => {

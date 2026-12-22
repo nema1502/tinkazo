@@ -164,6 +164,28 @@ describe("fundWithFriendbot", () => {
     await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
   });
 
+  it("si pasó el tope y la cuenta todavía no existe, el grifo la puede estar creando: no es un fallo, la carga está en camino", async () => {
+    // Los Safari viejos cortan con un AbortError en vez de un TimeoutError.
+    for (const nombre of ["TimeoutError", "AbortError"]) {
+      fetchFalso.mockReset();
+      fetchFalso.mockRejectedValueOnce(new DOMException("The operation timed out.", nombre));
+      fetchFalso.mockResolvedValueOnce({ ok: false, status: 404 });
+      const w = await cargar("");
+      await expect(w.fundWithFriendbot(DIR), nombre).resolves.toBeUndefined();
+      expect(fetchFalso).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("si pasó el tope y la cuenta ya existía, o no se sabe, sigue siendo un fallo: a una cuenta que existe el grifo no le manda nada", async () => {
+    for (const cuenta of [{ ok: true, status: 200 }, { ok: false, status: 503 }]) {
+      fetchFalso.mockReset();
+      fetchFalso.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
+      fetchFalso.mockResolvedValueOnce(cuenta);
+      const w = await cargar("");
+      await expect(w.fundWithFriendbot(DIR), String(cuenta.status)).rejects.toThrow("friendbot-failed");
+    }
+  });
+
   it("un 500 o un corte de red sí lo son", async () => {
     const w = await cargar("");
     fetchFalso.mockResolvedValueOnce({ ok: false, status: 500 });

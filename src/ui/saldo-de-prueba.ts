@@ -1,4 +1,4 @@
-import { type Diagnostico, nivelYCaso } from "../stellar/chequeo-red";
+import { type Diagnostico, RESERVA_BASE_XLM, nivelYCaso } from "../stellar/chequeo-red";
 
 /**
  * Que la cuenta de Prueba tenga con qué sellar y grabar el sorteo, antes del toque (#625).
@@ -13,8 +13,7 @@ import { type Diagnostico, nivelYCaso } from "../stellar/chequeo-red";
  * después del toque. Lo que decide vive acá, sin pantalla ni red: `red.ts` lo conecta.
  */
 
-/** Lo mínimo que una cuenta común no puede gastar: dos reservas base de 0,5 XLM. */
-export const RESERVA_BASE_XLM = 1;
+export { RESERVA_BASE_XLM };
 
 /** Lo que se supone que cuesta un sello cuando la revisión no lo pudo medir, en la red de prueba. */
 export const COSTO_SUPUESTO_XLM = 1;
@@ -98,12 +97,26 @@ export const PAUSA_SIN_SABER_MS = 10_000;
  */
 export const CARGA_EN_CAMINO_MS = 6 * 60_000;
 
+/**
+ * Lo que se frena la carga siguiente si la página se recargó con una saliendo, contado desde que la página nueva lo ve. Una
+ * carga que no llegó a salir se cortó con la página de antes, y un pago que salió justo antes se ve en unos segundos.
+ */
+export const SALIENDO_MS = 30_000;
+
+/**
+ * Lo mínimo que suma una carga entera: lo que manda la cuenta puente (`MONTO_DE_RECARGA_XLM` en `recarga-de-prueba.ts`, que no
+ * se importa porque trae el SDK de Stellar). El grifo, a una cuenta nueva, le pone más.
+ */
+export const MONTO_DE_LA_CARGA_XLM = 5_000;
+
 /** Lo que se guarda de una carga mandada que todavía no se vio. */
 interface CargaEnCamino {
   /** Cuándo salió (o cuándo empezó, si todavía no terminó de salir). */
   desde: number;
-  /** El saldo de antes de mandarla, si se supo: si sube, llegó. */
+  /** El saldo de antes de mandarla, si se supo: contra él se mira si llegó. */
   saldoAntes: number | null;
+  /** Todavía está saliendo: si la página se recarga, no se sabe si salió. */
+  saliendo?: true;
 }
 
 /** Donde se guarda la carga en camino de cada cuenta: la memoria de la pestaña, así recargar la página no la olvida. */
@@ -115,7 +128,7 @@ export type AlmacenDeCargas = Pick<Storage, "getItem" | "setItem" | "removeItem"
  *
  * - Una carga nunca se da por hecha sin ver el saldo. Si después de mandarla no se ve, queda `en-camino`.
  * - Mientras una carga pueda llegar (`CARGA_EN_CAMINO_MS` desde que salió), no se manda otra, ni sola ni con un toque. La
- *   única excepción: una lectura del saldo muestra que subió (llegó) y todavía no alcanza para lo de ahora.
+ *   única excepción: una lectura del saldo muestra que llegó entera y todavía no alcanza para lo de ahora.
  * - De fondo, con una carga en camino, solo se lee el saldo (`mirar`): esa lectura no es una carga en curso.
  */
 export interface Recargador {
@@ -169,12 +182,16 @@ interface EstadoDeLaCuenta {
 
 const CLAVE_DE_LA_CARGA = "tinkazo.recarga.";
 
-/** La carga en camino guardada para `cuenta`, o `null` si no hay o no se entiende. */
-function leerCamino(almacen: AlmacenDeCargas | undefined, cuenta: string): CargaEnCamino | null {
+/**
+ * La carga en camino guardada para `cuenta`, o `null` si no hay o no se entiende. Una que estaba saliendo cuando se recargó la
+ * página puede llegar solo unos segundos más (`SALIENDO_MS` desde `ahora`).
+ */
+function leerCamino(almacen: AlmacenDeCargas | undefined, cuenta: string, ahora: number): CargaEnCamino | null {
   try {
     const v = JSON.parse(almacen?.getItem(CLAVE_DE_LA_CARGA + cuenta) ?? "null") as Partial<CargaEnCamino> | null;
     if (!v || typeof v.desde !== "number" || !Number.isFinite(v.desde)) return null;
-    return { desde: v.desde, saldoAntes: typeof v.saldoAntes === "number" ? v.saldoAntes : null };
+    const desde = v.saliendo ? Math.min(v.desde, ahora + SALIENDO_MS - CARGA_EN_CAMINO_MS) : v.desde;
+    return { desde, saldoAntes: typeof v.saldoAntes === "number" ? v.saldoAntes : null };
   } catch {
     return null;
   }
@@ -187,9 +204,11 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number; alma
   const de = (cuenta: string): EstadoDeLaCuenta => {
     let c = cuentas.get(cuenta);
     if (!c) {
-      const camino = leerCamino(o.almacen, cuenta);
+      const camino = leerCamino(o.almacen, cuenta, ahora());
       c = { enVuelo: null, trabajo: null, ultimo: camino ? "en-camino" : null, terminoEn: 0, saldo: null, camino };
       cuentas.set(cuenta, c);
+      // Con su plazo ya puesto: recargar la página otra vez no lo estira.
+      if (camino) anotarCamino(cuenta, c, camino);
     }
     return c;
   };
@@ -204,13 +223,18 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number; alma
     }
   };
   const puedeLlegar = (c: EstadoDeLaCuenta): boolean => c.camino !== null && ahora() - c.camino.desde < CARGA_EN_CAMINO_MS;
-  /** Una lectura del saldo con una carga en camino. Si subió (o alcanza), llegó y se borra. Nunca lanza. */
+  /**
+   * Una lectura del saldo con una carga en camino. Llegó, y se borra, si el saldo subió lo de una carga entera o si subió y ya
+   * alcanza. Una subida chica es otra cosa (alguien le mandó algo): la carga sigue en camino. Nunca lanza.
+   */
   const leerLaCarga = async (cuenta: string, c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga> => {
     const s = await r.saldo().catch(() => -1);
     if (!Number.isFinite(s) || s < 0) return puedeLlegar(c) ? "en-camino" : "no-se-sabe";
     c.saldo = s;
     const camino = c.camino;
-    const llego = camino !== null && (camino.saldoAntes !== null ? s > camino.saldoAntes : s >= necesario);
+    // Con 1 XLM de margen, por lo que la cuenta pudo gastar mientras tanto.
+    const entera = camino !== null && s - (camino.saldoAntes ?? 0) >= MONTO_DE_LA_CARGA_XLM - 1;
+    const llego = camino !== null && (entera || (s >= necesario && (camino.saldoAntes === null || s > camino.saldoAntes)));
     if (llego) anotarCamino(cuenta, c, null);
     if (llego) return "recargada";
     if (s >= necesario) return "alcanza";
@@ -237,7 +261,7 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number; alma
       },
       // Desde que empieza a salir hasta que se ve, la carga está en camino. Si el grifo dijo que no, no salió nada.
       recargar: async () => {
-        anotarCamino(cuenta, c, { desde: ahora(), saldoAntes });
+        anotarCamino(cuenta, c, { desde: ahora(), saldoAntes, saliendo: true });
         try {
           await r.recargar();
         } catch (e) {
@@ -349,6 +373,25 @@ export function recargaDeLaCuenta(direccion: string, mirarSiExiste: boolean): Re
 
 /** La carga llegó: el saldo ya se ve en la cuenta (`recargada`), o ya alcanzaba. */
 export const quedoCargada = (r: ResultadoDeRecarga): boolean => r === "recargada" || r === "alcanza";
+
+/**
+ * Con cuánto se da por cubierta una cuenta a la que la red ya le dijo que no le alcanza, en el rescate de dentro del sellado
+ * (`conFondos` en `anchor.ts`). No es lo que cuesta un sello, que ahí no se sabe: es bastante más que el más caro que se vio
+ * (69 XLM), y menos que una carga.
+ */
+export const SALDO_DEL_RESCATE_XLM = 1_000;
+
+/**
+ * La carga de dentro del sellado, por el mismo registro que la de antes del toque: si hay una en curso espera esa, y con una
+ * mandada que todavía puede llegar no manda otra. Termina bien si el saldo ya se ve o si la carga está en camino (quien llama
+ * espera el saldo), y lanza si no se pudo. Sin tope propio con una que ya pasó el suyo: lo pone quien llama.
+ */
+export async function cargarEnElRescate(cuenta: string, recargador: Recargador = recargasDePrueba, r: RecargaDePrueba = recargaDeLaCuenta(cuenta, false)): Promise<void> {
+  let resultado = await recargador.cargar(cuenta, SALDO_DEL_RESCATE_XLM, r);
+  const sigue = resultado === "en-camino" ? recargador.final(cuenta) : null;
+  if (sigue) resultado = await sigue;
+  if (!quedoCargada(resultado) && resultado !== "en-camino") throw new Error(`recarga: ${resultado}`);
+}
 
 /**
  * El diagnóstico de una cuenta de Google o de correo en Prueba a la que la recarga no le pudo poner saldo, que todavía

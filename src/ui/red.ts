@@ -8,6 +8,7 @@ import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
+import { reservaDeLaCuenta } from "../stellar/reserva-de-la-cuenta";
 import {
   PAUSA_SIN_SABER_MS,
   quedoCargada,
@@ -119,7 +120,7 @@ async function fuentes(): Promise<FuentesDelChequeo> {
     llamar: (url, metodo) => (metodo === "getLatestLedger" ? leerElLedger(url) : llamarRpc(url, metodo)),
     simular: (url) => simularConLaHora(muestra, { armar, simular: (xdr) => simularConRpc(url, xdr), horaLeida }),
     horaDeLaRed: () => ahoraEnLaRed() * 1000,
-    ...(propio && direccion ? { saldo: () => lite.xlmBalance(direccion) } : {}),
+    ...(propio && direccion ? { saldo: () => lite.xlmBalance(direccion), reserva: () => reservaDeLaCuenta(direccion) } : {}),
     sinInternet: () => typeof navigator !== "undefined" && navigator.onLine === false,
     saturacionReciente: () => saturacionReciente(),
     elegir: (_url, motivo) => void rpc.cambiar(motivo),
@@ -132,8 +133,11 @@ async function fuentes(): Promise<FuentesDelChequeo> {
  * configurado, no se pregunta nada. Cerrado ante la duda: si no contesta, tampoco se paga.
  */
 async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
-  if (d.nivel === "rojo" || d.sinInternet || d.sinChequeo || d.pagador !== "patrocinado") return d;
+  // La revisión no pudo correr y no va a frenar nada, pero el toque elige el margen de la ronda con quién regía (`pagaElPortero`
+  // en `anchor.ts`) y no le pregunta al portero (#576): se le pregunta acá, con la página quieta y sin esperar la respuesta.
   const s = currentSession();
+  if (s && d.sinChequeo && d.pagador === "patrocinado" && !enElMomento()) void estadoDelPatrocinio(s.address);
+  if (d.nivel === "rojo" || d.sinInternet || d.sinChequeo || d.pagador !== "patrocinado") return d;
   if (!s) return d;
   // Con el cobro por uso, lo que se supo hace un momento alcanza: las compuertas del sello y del sorteo preguntan de
   // nuevo antes de la firma, y el portero cuenta las consultas por dirección (un stand sale por una sola wifi).
@@ -610,7 +614,14 @@ const esMotivoDelSello = (): boolean =>
   // El aviso amarillo de la cuenta sin saldo para guardar el sorteo es de la revisión: se vuelve a mirar y se va solo.
   !(vista.p.nivel === "amarillo" && vista.p.frase === "redSinSaldoGrabar") &&
   // El costo por encima del tope del portero también (#716): cambia en minutos, y si baja la caja se va sola.
-  !vista.d.porElTopeDelPortero;
+  !vista.d.porElTopeDelPortero &&
+  !esElSaldoPropioDeOficial(vista.d);
+
+/**
+ * En Oficial, el saldo que le falta a la cuenta que paga por sí misma lo midió la revisión: la persona lo carga desde su
+ * billetera, y la caja se tiene que ir sola cuando ya está.
+ */
+const esElSaldoPropioDeOficial = (d: Diagnostico): boolean => d.red === "mainnet" && d.pagador === "propio" && d.nivel === "rojo" && d.caso === "sin-saldo";
 
 /** Qué se está viendo ahora (después de un `await`, otra parte pudo haberlo cambiado). */
 const tipoDeVista = (): Vista["tipo"] => vista.tipo;
@@ -782,7 +793,12 @@ function hacer(a: AccionRed): void {
           // Solo se apaga si el sello no llegó a entrar: si ya selló, la grabación de ese sorteo la paga la cuenta.
           if (propio && !app.frozen) propio.tomarLaEleccion();
         }
-      })().catch(() => undefined);
+      })().catch((e: unknown) => {
+        // Lo que falla al sellar lo cuenta el sellado. Lo que llega acá no lo esperaba nadie: queda en el registro que se copia, y
+        // la tecla no se queda diciendo que carga.
+        anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a], final: `error: ${e instanceof Error ? e.message.slice(0, 60) : "?"}` });
+        if (tipoDeVista() === "ocupado") volver("");
+      });
       return;
     case "seguir-sin-sello":
       // Pide confirmar: sin sello, ese sorteo no se podrá comprobar. Nunca de un solo toque.
@@ -1113,6 +1129,8 @@ function vigilar(porPedido = true): void {
       const nuevo = conAvisoDeSaldo(medido);
       if (nuevo.nivel !== "verde") {
         verdesSeguidos = 0;
+        // Le sigue faltando saldo: la caja ya lo dice, y un lector de pantalla no lo repite cada minuto.
+        if (vista.tipo === "panel" && esElSaldoPropioDeOficial(vista.d) && esElSaldoPropioDeOficial(nuevo)) return;
         void mostrar(nuevo, "panel");
         return;
       }
