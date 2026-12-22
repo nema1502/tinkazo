@@ -19,7 +19,7 @@ import { guardiaNombre, meter } from "./encuadre";
 import { GOLPE_GANADOR, vibrar } from "../../vibrar";
 import { enStand } from "../../ensayo-modo";
 import { esResultadoDeTurnos } from "../../modos/turnos";
-import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel, premioDelCartel, premioEnRenglones } from "./stage-cartel";
+import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel, premioDelCartel, premioEnRenglones, reboteCartel } from "./stage-cartel";
 import { rotuloDelPanel } from "./rotulo";
 import { CHIP_SCALE, LEGIBLE, dibujadoSeLee, escalaChipLegible, letraMinima, seLee, type NombreDibujado } from "./letra";
 import { ajusteGanador, ENTRADA_RELATOR, nombreDeLaFicha, sobrepasoRelator } from "./ganador-altura";
@@ -261,14 +261,17 @@ export interface PixiStage {
   /**
    * Hasta dónde baja el cartel de la corona con `m` premios, en píxeles de
    * pantalla, con su sombra. Un juego lo usa para que la ganadora quede debajo.
+   * Con `rebote`, lo más abajo que llega mientras entra (`reboteCartel`).
    */
-  placaBajo(m: number): number;
+  placaBajo(m: number, rebote?: boolean): number;
   /**
    * El borde de abajo del cartel de la corona como se dibujó en el último cuadro, en píxeles de pantalla, o null si no
    * se ve. Mientras entra con su rebote pasa de `placaBajo`: la ruleta lo mira para que el cartel no le tape el gajo
    * ganador (issue 507).
    */
   cartelBajo(): number | null;
+  /** Hasta dónde se ve la escena, en píxeles desde arriba: el borde de arriba del relator con el texto que tiene ahora. */
+  piso(): number;
   /**
    * Dónde está quien gana en la pantalla (la caja de su cuerpo o su agujero y, donde lo lleva al lado, su nombre, en
    * píxeles de la pantalla), para el auditor de emoción: con el golpe de la cámara tiene que quedar entero a la vista y
@@ -999,7 +1002,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   };
 
   /** Lo que mide de alto el cartel de la corona armada, para `placaBajo`. */
-  let cartelAlto: { m: number; k: number; ph: number } | null = null;
+  let cartelAlto: { m: number; k: number; ph: number; pw: number } | null = null;
   /** El foco de la corona va sobre un 3D que arrancó (`focoSobreTres`). Sin el pedido, el foco es el del 2D. */
   let focoTres = false;
   /** Las vistas de foco ya armadas sobre el 3D: si el 3D cae al 2D, pasan al foco del 2D (`focoDel2D`). */
@@ -1192,7 +1195,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         build();
         return;
       }
-      cartelAlto = { m: winners.length, k, ph };
+      cartelAlto = { m: winners.length, k, ph, pw };
       const dy = arriba / 2 - 18 * k;
       const bgp = new Graphics()
         .roundRect(-pw / 2 + 10 * k, -ph / 2 + 10 * k, pw, ph, 14 * k)
@@ -1595,7 +1598,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       }
       return a.dy;
     },
-    placaBajo: (m) => {
+    placaBajo: (m, rebote = false) => {
       const k = u();
       // El alto de verdad del cartel, si la corona de `m` premios ya se armó; si no, la estimación con las mismas partes.
       // El conteo de renglones es el del cartel (`stage-cartel.ts`): en un orden de turnos son muchos más que antes, y la
@@ -1603,11 +1606,11 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // era 40k + filas + 16k, de cuando «GANA» era chico: con «GANA» a 48 px en 1080 el cartel bajaba 12 px más de lo que
       // decía, y lo protegido quedaba debajo de él.
       const filas = filasEnCartel(m, esResultadoDeTurnos(), portrait());
-      const ph = cartelAlto && cartelAlto.m === m && cartelAlto.k === k
-        ? cartelAlto.ph
-        : altoCartelDe(filas, k, 1.2 * letra(LEGIBLE.prin));
-      return centroCartel(ph, k, sh(), portrait()) + ph / 2 + 10 * k;
+      const armado = cartelAlto && cartelAlto.m === m && cartelAlto.k === k ? cartelAlto : null;
+      const ph = armado ? armado.ph : altoCartelDe(filas, k, 1.2 * letra(LEGIBLE.prin));
+      return centroCartel(ph, k, sh(), portrait()) + ph / 2 + 10 * k + (rebote ? reboteCartel(armado?.pw ?? 0.8 * sw(), ph, k) : 0);
     },
+    piso,
     cartelBajo: () => {
       const b = fondoGanador();
       return b ? b.y + b.h : null;

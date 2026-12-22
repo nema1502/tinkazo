@@ -9,7 +9,7 @@ import {
   ACERCA_FINAL_2D, ALTO_FESTEJO, DUR_ACERCA_2D, LLEGADA_ANTES, FOTO_DESPUES, GIRO_MAX, GIRO_PICO, RAMPA_CARTEL, VIAJE_MAX, ZOOM_FOTO_MAX, ZOOM_MAX, ZOOM_PICO,
   ampliacionDe, anguloEntre, cajaEnPantalla, cajaFinal2D, crearCamara3D, ejeDe, proyectar, zoomDeCaja, zoomFinal2D, type Plano, type Puesto,
 } from "./carrera-camara";
-import { PANTALLAS, correr, puestosDe, type Corrida, type Cuadro, type Hueco } from "./carrera-camara-prueba";
+import { PANTALLAS, correr, pantallaDe, puestosDe, type Corrida, type Cuadro, type Hueco } from "./carrera-camara-prueba";
 import { TAM3D, ZC, camara3D, escala3D, type Pose3D } from "./carrera-3d-mapa";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TARJETA } from "./carrera-base";
@@ -479,6 +479,37 @@ describe("el golpe y el festejo dejan la cabeza de la ganadora debajo del cartel
         }
       }
       expect(medidos).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe("en el cierre la ganadora entra entera entre el cartel y el piso, parada y acostada la pantalla", () => {
+  // Dónde termina el cartel con su rebote de entrada (y el nombre, cuando va encima de la llama), en fracción del alto, medido en el navegador.
+  for (const [w, h, cartel] of [[320, 568, 0.44], [375, 667, 0.44], [414, 896, 0.42], [844, 390, 0.42], [896, 414, 0.42], [1440, 900, 0.47]] as const) {
+    it(`${w}x${h}: de la cabeza en lo alto del salto a los pies, desde que el cartel está entero`, () => {
+      const P = pantallaDe(w, h), bajo = cartel * h, piso = P.bottom - 4 * P.u, salto = 20 * P.u;
+      let medidos = 0, chica = Infinity, afuera = 0;
+      for (const semilla of [1, 2, 3, 4]) {
+        const sin = correr(18, semilla, P, 4, 60, [], bajo, salto), con = correr(18, semilla, P, 4, 60, [], bajo, salto, piso);
+        const gan = con.d.lanes.indexOf(con.d.campeona), golpe = (con.cuadros.find((f) => f.t >= con.tGolpe) as Cuadro).t;
+        con.cuadros.forEach((f, i) => {
+          if (f.t < golpe) expect(f.pose).toEqual((sin.cuadros[i] as Cuadro).pose);
+          if (f.plano !== "festejo" || f.t - golpe < RAMPA_CARTEL) return;
+          const c = f.puestos[gan] as Puesto, donde = `semilla ${semilla}, ${(f.t - golpe).toFixed(2)} s después del golpe`;
+          const pieDe = (q: Cuadro): number => { const b = cajaEnPantalla(q.pose, P.w, P.h, P.u, { ...c, salto: 0 }); return b.y + b.alto; };
+          expect(cajaEnPantalla(f.pose, P.w, P.h, P.u, c).y, donde).toBeGreaterThanOrEqual(bajo - 0.5);
+          expect(pieDe(f), donde).toBeLessThanOrEqual(piso + 1);
+          if (pieDe(sin.cuadros[i] as Cuadro) > piso + 1) afuera++;
+          chica = Math.min(chica, cajaEnPantalla(f.pose, P.w, P.h, P.u, { ...c, salto: 0 }).alto / (piso - bajo));
+          medidos++;
+        });
+      }
+      expect(medidos).toBeGreaterThan(100);
+      // Acostada, sin el piso los pies quedaban detrás del relator; y con él la llama llena la banda, no queda perdida en el medio.
+      if (h < 500) {
+        expect(afuera).toBeGreaterThan(0);
+        expect(chica).toBeGreaterThan(0.5);
+      }
     });
   }
 });

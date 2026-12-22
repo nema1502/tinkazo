@@ -75,7 +75,7 @@ export function puestosDe(d: Datos, carr: ReturnType<typeof carrilesDe>, P: Pant
  * (las horas de la grilla de 60 pasos por segundo cuando `fps` divide a 60 o es 120) y, si se pide, con cuadros largos en el medio (`huecos`).
  * Con `saltoGanadora`, desde T quien gana lleva ese salto (`Puesto.salto`, en píxeles del mundo 2D).
  */
-export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps = 60, huecos: readonly Hueco[] = [], bajoCartel?: number, saltoGanadora = 0): Corrida {
+export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps = 60, huecos: readonly Hueco[] = [], bajoCartel?: number, saltoGanadora = 0, pisoCierre?: number): Corrida {
   const d = planCarrera(ctxDe(n, semilla)).datos;
   const carr = carrilesDe(P, d.lanes.length, tamanoLetra("nombre", P.u));
   const Xs = 0;
@@ -92,7 +92,7 @@ export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps
     // La cámara del director del 2D en el grupo: mira a la cabeza del grupo, quieta, a zoom 1 (lo que hace `vistaGrupo`).
     const base = camara3D({ x: Xs - 0.2 * P.w, y: P.h / 2, zoom: 1, rot: 0 }, P.w, P.h, P.u, carr.esc);
     if (golpeEn === null && t >= tGolpe) golpeEn = t;
-    const s = cam.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel });
+    const s = cam.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel, pisoCierre });
     const altos = puestos.map((c) => {
       const caja = cajaEnPantalla(s.pose, P.w, P.h, P.u, c);
       return { alto: caja.alto, visible: aLaVistaPx(caja, P.w, P.h) };

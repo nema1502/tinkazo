@@ -103,3 +103,22 @@ export const altoCartelDe = (filas: number, k: number, principal: number): numbe
  */
 export const centroCartel = (ph: number, k: number, sh: number, vertical: boolean): number =>
   Math.max((vertical ? 0.24 : 0.26) * sh, 12 * k + ph / 2);
+
+/** La curva elástica de la entrada del cartel (`elastic.out(1, periodo)` de gsap), de 0 a 1. */
+const elastica = (x: number, periodo: number): number =>
+  x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin(((x - periodo / 4) * 2 * Math.PI) / periodo) + 1;
+
+/**
+ * Cuánto pasa el cartel del borde de abajo que le queda (`placaBajo`) en lo más bajo de su rebote de entrada, en píxeles: crece hasta
+ * más que su tamaño mientras termina de enderezarse, así que una punta baja más que el borde. `pw` y `ph` son su ancho y su alto y `k`
+ * la unidad del dibujo. Sale de las mismas curvas con que entra (`crown`, en `stage.ts`). Lo pide la carrera en 3D, que acomoda la
+ * cámara debajo del cartel en el golpe: con el borde de siempre, el rebote pisaba a la llama que gana.
+ */
+export function reboteCartel(pw: number, ph: number, k: number): number {
+  let bajo = 0;
+  for (let i = 1; i <= 90; i++) {
+    const x = i / 90, e = elastica(x, 0.55), giro = Math.abs(0.12 * (1 - elastica(x, 0.4)));
+    bajo = Math.max(bajo, e * ((pw / 2 + 10 * k) * Math.sin(giro) + (ph / 2 + 10 * k) * Math.cos(giro)));
+  }
+  return Math.max(0, bajo - ph / 2 - 10 * k);
+}

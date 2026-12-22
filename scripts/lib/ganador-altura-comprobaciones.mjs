@@ -22,7 +22,16 @@ export function comprobarMuestra(m) {
     const distancia = m.cuerpo.y - m.cartel.y - m.cartel.h;
     add('cuerpo separado del cartel', !horizontal(m.cuerpo, m.cartel) || distancia >= 4 - eps, { distancia, minimo: 4, coinciden: horizontal(m.cuerpo, m.cartel) });
   }
-  add('nombre presente', m.nombres.length > 0);
+  // La ficha con el nombre de quien gana en el 3D (la carrera): no le tapa el cuerpo, no se mete debajo del cartel y se ve entera.
+  if (m.ficha) {
+    const f = m.ficha.caja, ambos = (a, b) => Math.min(Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    add('ficha medible', medible(f));
+    add('ficha entera en viewport', dentro(f, viewport));
+    if (medible(f) && medible(m.cuerpo)) add('ficha sin tapar el cuerpo', ambos(f, m.cuerpo) <= 1, { tapa: Math.max(0, ambos(f, m.cuerpo)), maximo: 1 });
+    if (medible(f) && m.placaVisible && medible(m.cartel)) add('ficha separada del cartel', ambos(f, m.cartel) <= 1, { tapa: Math.max(0, ambos(f, m.cartel)), maximo: 1 });
+    if (medible(f) && medible(m.relator)) add('ficha separada del relator', ambos(f, m.relator) <= 1, { tapa: Math.max(0, ambos(f, m.relator)), maximo: 1 });
+  }
+  add('nombre presente', m.nombres.length > 0 || !!m.ficha);
   const normal = s => s.replace(/\s+/g, ' ').trim();
   m.nombres.forEach((n, i) => {
     add(`nombre ${i} completo`, !!normal(n.original) && normal(n.texto).includes(normal(n.original)), n.rol ? { rol: n.rol } : {});
