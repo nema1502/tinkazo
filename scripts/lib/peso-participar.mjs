@@ -104,7 +104,7 @@ export const MODULO_DE_DESPUES = "src/campana/despues.ts";
 const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
 
 /**
- * Las figuras de las personas, que no entran en esta página: pesan casi 7 KB y la página está en su tope. Son de todo el sitio,
+ * Las figuras de las personas, que no entran en esta página: pesan casi 11 KB y la página está en su tope. Son de todo el sitio,
  * pero un trozo que las trae cuenta entero como del celular aunque venga mezclado con otra cosa. Sin esto, la página podría
  * pedirlas en un trozo compartido y ninguna suma lo mostraría.
  */
