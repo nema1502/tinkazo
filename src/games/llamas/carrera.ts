@@ -6,6 +6,8 @@ import { auditaCon, paceFactor, params } from "../../state";
 import { conSalidaA2D } from "../permite3d";
 import { pasoIntermedio } from "../en-hora";
 import { contarAlVideo } from "../para-el-video";
+import type { Nivel3D } from "../tres/calidad";
+import { rearmarUnaVez } from "../tres/rearmar";
 import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
@@ -1897,15 +1899,29 @@ const MARGEN_LETRERO_Y = 0.5;
   // El prototipo 3D: si no arranca (sin WebGL, sin memoria), el 2D sigue como siempre y no se entera.
   if (fabrica3d) {
     try {
-      tres = fabrica3d({
+      const vista3D = (veniaDe?: Nivel3D): Vista3D => fabrica3d({
         navidad,
         lienzoPixi: S.view,
         geometria: geometria3D,
         colores: (persona) => ({ pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) }),
         auditar: auditaCon("3d"),
         tema: luz.tema,
-        alNoAlcanzar: conSalidaA2D(params.get("motor")) ? volverA2D : undefined,
+        alNoAlcanzar: conSalidaA2D(params.get("motor")) ? volverA2D : perdida3D,
+        veniaDe,
       });
+      // Como en los demás juegos: si se pierde el contexto y no vuelve, otra vista en un lienzo nuevo, una vez. Después, el mundo sin WebGL.
+      let cerrado = false;
+      const perdida3D = rearmarUnaVez({
+        cerrado: () => cerrado,
+        soltar() {
+          const v = tres;
+          tres = null;
+          v?.destruir();
+        },
+        armar: (veniaDe) => (tres = vista3D(veniaDe)) !== null,
+        sinRemedio: () => S.sin3D?.(),
+      });
+      tres = vista3D();
       // El foco de la corona, el del 3D: solo acá, con el 3D ya arrancado. Si no arrancó, queda el del 2D.
       S.focoSobreTres();
       // El estadio y las llamas del 2D se apagan; las fichas de nombre pasan a la pantalla, sobre el 3D.
@@ -1926,6 +1942,7 @@ const MARGEN_LETRERO_Y = 0.5;
       const raiz = S.app.stage;
       raiz.addChildAt(etiquetas, Math.max(0, raiz.getChildIndex(S.hud)));
       S.onCleanup(() => {
+        cerrado = true;
         etiquetas.parent?.removeChild(etiquetas);
         tres?.destruir();
         // Con el show cerrado ya no hay a qué volver (`volverA2D`).
@@ -1941,7 +1958,9 @@ const MARGEN_LETRERO_Y = 0.5;
         adelante: () => d.lider(k.t),
       }));
     } catch (err) {
-      console.warn('[3d] no arrancó, sigue el 2D', err);
+      // Sin su lienzo, el estadio pone el mundo sin WebGL encima (`mundo/relevo.ts`).
+      console.warn("[3d] no arrancó", err);
+      tres?.destruir();
       tres = null;
     }
   }

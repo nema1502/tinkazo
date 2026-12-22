@@ -45,7 +45,8 @@ vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quit
 // El motor nuevo o el de respaldo, según el caso. El juego nunca termina: la prueba solo lee la tarjeta.
 vi.mock("../games/engine", () => ({ usePixi: () => h.pixi }));
 vi.mock("../games/pixi", () => ({ playPixi: async () => true }));
-vi.mock("../games/race", () => ({ stadiumRace: () => undefined }));
+// El show sin WebGL (`games/mundo/`): acá se mira lo de antes, así que no monta nada.
+vi.mock("../games/mundo", () => ({ mundoShow: async () => undefined }));
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
@@ -115,5 +116,18 @@ describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
     // Sin la nota de que el cartel del final muestra a todos: este show tiene un solo ganador.
     expect(v.extras).toEqual([]);
     expect(v.ya).toBe(T.es.yaGanaron(["Carla"], 0));
+  });
+
+  it("con más premios de los que entran en el sapo, el show de cada lugar es la carrera que anunciaron la espera y la tarjeta", async () => {
+    h.pixi = true;
+    const { app } = await import("../state");
+    const nombres = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
+    app.game = "sapo";
+    app.frozen = { names: nombres, listHash: "00".repeat(32), ts: 1, at: "", prize: "Parlante", round: 777, numWinners: 13 } as never;
+    app.drawn = { beacon: BEACON, winners: Array.from({ length: 13 }, (_, i) => i), revelados: 1 } as never;
+    const { siguientePremio } = await import("./draw");
+    siguientePremio();
+    expect(document.querySelector(".game-card .gc-regla")?.textContent).toBe(T.es.gcRace);
+    expect((app as { drawn: { juego?: string } | null }).drawn?.juego).toBe("race");
   });
 });

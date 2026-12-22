@@ -78,6 +78,13 @@ function acondicionar(v: Window & typeof globalThis, comoConPlaca: boolean): Rel
     poner(v.HTMLCanvasElement.prototype, "getContext", function (this: HTMLCanvasElement, tipo: string, o?: Record<string, unknown>) {
       return deVerdad.call(this, tipo, o ? { ...o, failIfMajorPerformanceCaveat: false } : o);
     });
+    // Ni se le dice al juego con qué se dibuja: el nombre delata que no hay placa (`dibujaPorSoftware`), y abriría en la calidad mínima.
+    for (const gl of [v.WebGL2RenderingContext, v.WebGLRenderingContext]) {
+      const extension = gl.prototype.getExtension as (this: unknown, cual: string) => unknown;
+      poner(gl.prototype, "getExtension", function (this: unknown, cual: string) {
+        return cual === "WEBGL_debug_renderer_info" ? null : extension.call(this, cual);
+      });
+    }
   }
   return reloj;
 }

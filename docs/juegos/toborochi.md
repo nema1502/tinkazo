@@ -92,7 +92,7 @@ La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 
 ## En 3D
 
-Desde el pedido 629 (diciembre de 2026) el 3D es lo de siempre: se ve en todo equipo que lo aguante, sin pedir nada, y el 2D queda solo de respaldo automático. Para probar, `?motor=2d` muestra su 2D. `?motor=clasico` es el motor anterior, que no tiene este juego: ahí sale la carrera de llamas.
+Desde el pedido 629 (diciembre de 2026) el 3D es lo de siempre: se ve en todo aparato con WebGL, sin pedir nada, con la calidad que cada uno aguanta ([motores.md](../motores.md)). Para probar, `?motor=2d` muestra su 2D. `?motor=clasico` es el motor anterior, que no tiene este juego: ahí sale la carrera de llamas.
 
 El 2D sigue decidiendo todo (el plan, el viento, la caída, el colibrí, quién gana) y, con el 3D, el lienzo de PixiJS queda transparente encima y three.js dibuja debajo lo que el 2D ya puso, cuadro a cuadro: [`tres/toborochi-3d.ts`](../../src/games/tres/toborochi-3d.ts) (la escena) y [`tres/toborochi-3d-mapa.ts`](../../src/games/tres/toborochi-3d-mapa.ts) (la cuenta pura, que se prueba en Node). Si three.js no baja o el equipo no puede, sigue el 2D.
 

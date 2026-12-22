@@ -1,7 +1,7 @@
 /**
  * Lo que pesa la página del celular de quien participa (participar.html), comprimido como lo recibe el navegador.
  *
- * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números:
+ * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números, y uno más con la cara nueva:
  *
  *  - `entrada`: el trozo de código de la página (participar-*.js), lo que baja un celular antes de mostrar nada. Trae lo de la
  *    primera pintura (la vista previa, anotarse y la espera) y lo que decide qué pantalla se pinta.
@@ -15,6 +15,9 @@
  *    entrada o en lo que el HTML precarga, esta prueba falla aunque los pesos entren.
  *  - `html`: participar.html con los textos que lleva adentro, en español y en inglés.
  *  - `hoja`: la hoja de estilos de la campaña (la que trae las reglas de `.cmp-hero`), que la página pide aparte.
+ *  - `cara`: solo en el sitio armado con `VITE_ANOTARSE_NUEVO=1`. La gente y los premios dibujados (`src/campana/cara/cara.ts`)
+ *    con todo lo que traen y no estaba ya: su código, sus figuras y sus hojas. Bajan una vez, con la página pintada y el botón ya
+ *    listo. Los otros cinco números tienen el mismo tope con la cara nueva o sin ella.
  *
  * Lo demás que se baja con `import()` (la tarjeta de confirmar el correo, la pantalla encendida) no cuenta: se baja solo
  * cuando hace falta. Sin red ni navegador.
@@ -88,6 +91,10 @@ const KB = 1024;
  * 30,3 KB). La comprobación antes de recargar suma unos 95 bytes a la entrada, y por ella su tope queda en 15,8 KB y no en
  * 15,7. El trozo de después pesa 1.341 bytes y tiene su propio tope, porque lo baja todo celular. Lo que se sume a esas
  * pantallas va en su trozo, y lo que se sume a la entrada se baja a pedido o reemplaza a algo que salga.
+ *
+ * El de la cara nueva (issue 773) son sus 22,0 KB medidos más un margen chico: 23 KB. Casi todo son las figuras y los premios
+ * (17 KB), que ya eran del sitio. Se baja después de pintar y nunca le gana al botón, pero lo baja todo celular con sus datos: lo que
+ * se le sume entra en ese margen o reemplaza a algo que salga.
  */
 export const TOPES = {
   entrada: 15.8 * KB,
@@ -95,10 +102,17 @@ export const TOPES = {
   despues: 1.4 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
+  cara: 23 * KB,
 };
 
 /** El módulo de las pantallas de después del sorteo, que baja en su propio trozo (ver `despues` arriba). */
 export const MODULO_DE_DESPUES = "src/campana/despues.ts";
+
+/** La gente y los premios dibujados de la cara nueva, que bajan con la página ya pintada (ver `cara` arriba). */
+export const MODULO_DE_LA_CARA = "src/campana/cara/cara.ts";
+
+/** Si la página salió con la cara nueva: el armado se lo deja escrito (`src/campana/cara/en-el-build.ts`). */
+export const tieneLaCaraNueva = (html) => /<html\b[^>]*\sdata-cara="1"/u.test(html);
 
 /** Lo que cuenta como código del celular: sus carpetas y el cliente de la sala de campañas. */
 const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
@@ -184,6 +198,30 @@ function trozoDeDespues(dist, delHtml) {
   return { ruta, peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
 }
 
+/** Los archivos que el navegador baja con un import() del trozo `codigo`, como los deja escritos el armado, o null si no está. */
+export function loQueBajaCon(codigo, ruta) {
+  const pedido = codigo.indexOf(`./${ruta.split("/").pop()}`);
+  const lista = /m\.f=(\[[^\]]*\])/u.exec(codigo)?.[1];
+  const cuales = pedido < 0 ? null : /__vite__mapDeps\((\[[\d,]*\])\)/u.exec(codigo.slice(pedido))?.[1];
+  if (!lista || !cuales) return null;
+  const archivos = JSON.parse(lista);
+  return JSON.parse(cuales).map((i) => `/${archivos[i]}`);
+}
+
+/** Lo que suma la cara nueva después de pintar: su trozo y todo lo que baja con él y el HTML no había pedido, hojas incluidas. */
+function loDeLaCara(dist, html, js) {
+  const falla = (problema) => ({ cara: 0, trozosDeLaCara: [], problemas: [problema] });
+  const trozos = trozosQueTraen(dist, MODULO_DE_LA_CARA);
+  if (trozos.length !== 1) return falla(`${MODULO_DE_LA_CARA} tiene que estar en un solo trozo y está en ${trozos.length}.`);
+  const ya = new Set([...js, ...hojasDelHtml(html)]);
+  if (ya.has(trozos[0])) return falla(`participar.html baja ${trozos[0]} al abrir: la gente y los premios tienen que bajar después de pintar, con import().`);
+  const leer = (ruta) => readFileSync(join(dist, ruta.replace(/^\//u, "")));
+  const lista = js.map((ruta) => loQueBajaCon(leer(ruta).toString("utf8"), trozos[0])).find((l) => l !== null);
+  if (!lista) return falla(`No se pudo leer qué baja con ${trozos[0]}: el armado cambió la forma de escribirlo.`);
+  const trozosDeLaCara = [...new Set([trozos[0], ...lista])].filter((ruta) => !ya.has(ruta)).map((ruta) => ({ ruta, comprimido: comprimido(leer(ruta)) }));
+  return { cara: trozosDeLaCara.reduce((suma, t) => suma + t.comprimido, 0), trozosDeLaCara, problemas: [] };
+}
+
 /** El SDK de Stellar en las rutas de un mapa: casi 700 KB sin comprimir, que ninguna página baja al abrir. */
 const ES_DEL_SDK = /node_modules\/@stellar\/stellar-(?:sdk|base)\//u;
 
@@ -204,9 +242,10 @@ function sdkAlAbrir(dist) {
 
 /**
  * Mide `dist/participar.html`. Devuelve los números en bytes, el detalle de cada trozo del celular, el trozo de después y los
- * problemas del armado que no son de peso.
+ * problemas del armado que no son de peso. Con `conLaCara`, que el sitio no haya salido con la cara nueva es un problema: sin eso
+ * se mediría dos veces la de siempre.
  */
-export function medir(dist) {
+export function medir(dist, { conLaCara = false } = {}) {
   const archivo = join(dist, "participar.html");
   if (!existsSync(archivo)) throw new Error(`No hay ${archivo}. Construí el sitio primero (pnpm exec vite build).`);
   const html = readFileSync(archivo);
@@ -230,6 +269,9 @@ export function medir(dist) {
     const contenido = readFileSync(local);
     if (/\.cmp-hero/u.test(contenido.toString("utf8"))) hoja += comprimido(contenido);
   }
+  const conCara = tieneLaCaraNueva(html.toString("utf8"));
+  const laCara = conCara ? loDeLaCara(dist, html.toString("utf8"), js) : { cara: 0, trozosDeLaCara: [], problemas: [] };
+  if (conLaCara && !conCara) laCara.problemas.push("participar.html salió sin la cara nueva: se arma con VITE_ANOTARSE_NUEVO=1.");
   return {
     entrada: propios.find((d) => d.ruta === entrada)?.comprimido ?? 0,
     celular: propios.reduce((suma, d) => suma + d.comprimido, 0),
@@ -238,13 +280,16 @@ export function medir(dist) {
     hoja,
     detalle: propios,
     trozoDeDespues: despues.ruta,
-    problemas: [...despues.problemas, ...sdkAlAbrir(dist)],
+    conCara,
+    cara: laCara.cara,
+    trozosDeLaCara: laCara.trozosDeLaCara,
+    problemas: [...despues.problemas, ...laCara.problemas, ...sdkAlAbrir(dist)],
   };
 }
 
 /** Qué números pasan de su tope. Lista vacía si todo entra. */
 export function excesos(medida, topes = TOPES) {
-  return ["entrada", "celular", "despues", "html", "hoja"]
+  return ["entrada", "celular", "despues", "html", "hoja", "cara"]
     .filter((nombre) => medida[nombre] > topes[nombre])
     .map((nombre) => ({ nombre, medida: medida[nombre], tope: topes[nombre] }));
 }
@@ -259,9 +304,11 @@ export function informe(medida, topes = TOPES) {
     `Pantallas de después del sorteo (${medida.trozoDeDespues ?? "sin trozo"}), que la página pide sola al pintar: ${enKb(medida.despues)} de ${enKb(topes.despues)}`,
     `participar.html con sus textos: ${enKb(medida.html)} de ${enKb(topes.html)}`,
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
+    ...(medida.conCara ? [`La gente y los premios dibujados, que bajan después de pintar: ${enKb(medida.cara)} de ${enKb(topes.cara)}`] : []),
     "",
     "Trozos del celular:",
     ...medida.detalle.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}  (${enKb(d.crudo)} sin comprimir)`),
+    ...(medida.conCara ? ["Después de pintar:", ...medida.trozosDeLaCara.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}`)] : []),
   ];
   for (const e of excesos(medida, topes)) renglones.push("", `PASA EL TOPE: ${e.nombre} pesa ${enKb(e.medida)} y el tope es ${enKb(e.tope)} (${e.medida} bytes contra ${Math.round(e.tope)}).`);
   for (const p of medida.problemas ?? []) renglones.push("", `EL ARMADO CAMBIÓ: ${p}`);

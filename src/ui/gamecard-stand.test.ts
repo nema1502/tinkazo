@@ -12,7 +12,7 @@ import { showGameCard } from "./gamecard";
  * el lector de pantalla (`gc-honesta`) dice que es una ronda de ejemplo.
  */
 
-/** Los diez del selector y la tómbola, a la que pasa la ruleta con más de doscientas personas. */
+/** Los diez del selector y la tómbola. */
 const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "tombola"];
 
 /** Lo que el stand no dice: ganar, premio, sello ni número público. */

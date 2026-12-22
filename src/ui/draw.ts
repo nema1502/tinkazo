@@ -3,13 +3,14 @@ import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
+import { conTope, topeDel3D } from "../games/tope-del-3d";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
@@ -2683,7 +2684,7 @@ interface Previa {
 
 /** El juego que de verdad se juega para esta cantidad: el del motor nuevo, o el del de respaldo. */
 function juegoDe(people: number, prizes: number, names?: string[], winners?: number[]): Game {
-  return usePixi() && winners ? playableGame(app.game, people, names, winners) : juegoQueSeJuega(app.game, people, prizes, usePixi());
+  return motorNuevo() && winners ? playableGame(app.game, people, names, winners) : juegoQueSeJuega(app.game, people, prizes);
 }
 
 /** El sello de esta pantalla es un Amigo secreto: salen todos y el nombre empieza con Amigo secreto o Secret Santa. A diferencia de `esDeAmigo`, también vale antes de que el resultado esté fijado (`sortear`). */
@@ -2742,8 +2743,7 @@ function abrirTarjeta(
 /**
  * `extra.conHora`: el horario del estadio (`en-hora.ts`), para la sala lanzada desde la espera y el celular de quien mira.
  * `extra.espectador`: el show del celular. Cuenta siempre la tarjeta en la duración, como la sala, aunque no la muestre
- * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par. Y sin el motor nuevo no hay show: el de
- * respaldo no sigue horario ni retiene el final, y podría coronar antes que la sala.
+ * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par.
  * `extra.lugar`: el show es de ese lugar solo («Siguiente premio» de a uno), y la tarjeta dice el premio de ese lugar.
  * `extra.anteriores`: quienes ganaron los lugares de antes (issue 424). Con el lugar, el juego lo sabe mientras dura el
  * show (`lugarDelShow` en state.ts): la ruleta gira con el azar de ese lugar y muestra a quienes ya ganaron.
@@ -2777,7 +2777,8 @@ function playGame(
   // Y su nombre va entero en el show: «¡Vamos, Las Wawas!», nunca «Las W.». Sin equipos la lista queda vacía.
   ponerNombresEnteros(hayEtiquetas() ? nombresDeLosEquipos() : []);
   const pixi = usePixi();
-  const game = juegoDe(names.length, winners.length, names, winners);
+  // El show de un solo lugar usa el juego de todos los premios del sorteo: el que anunciaron la espera y la tarjeta.
+  const game = extra.lugar && app.drawn ? juegoDe(names.length, app.drawn.winners.length) : juegoDe(names.length, winners.length, names, winners);
   // La ruleta del motor nuevo es la excepción: quien ya ganó queda en la rueda, apagado y con su medalla, y la rueda nunca
   // amaga ni se traba en su gajo (`wheel-lugares.ts`). Los demás juegos lo cuentan sin quienes ya ganaron.
   const delShow = pixi && game === "wheel" ? { names, winners } : sinAnteriores;
@@ -2821,23 +2822,19 @@ function playGame(
     stopMusic();
     finish();
   };
-  // El de respaldo arranca recién cuando termina la tarjeta: muestra el
-  // estadio apenas monta y su reloj corre desde ahí. Mientras tanto baja el
-  // juego y suena la música, como en el motor nuevo. Si el motor nuevo no
-  // arrancó, la tarjeta pasa a decir lo que de verdad se juega.
-  const respaldo = (): void => {
+  // El motor anterior, solo con `?motor=clasico` (los auditores). Arranca recién cuando termina la tarjeta: muestra el estadio
+  // apenas monta y su reloj corre desde ahí. No sigue el horario de la sala: en el celular de quien mira no hay show.
+  const anterior = (): void => {
     setShowGate(null);
-    // El motor de respaldo no sigue horario: esa pantalla no va a la par.
     pedirHorario(null);
-    // En el celular de quien mira, sin el motor nuevo no hay show: el resultado sale cuando la sala ya lo mostró.
     if (extra.espectador) {
       fin();
       return;
     }
-    // El motor de respaldo no apaga a nadie en su rueda: juega sin quienes ya ganaron, como los demás (issue #630).
+    // No apaga a nadie en su rueda: juega sin quienes ya ganaron, como los demás (issue #630).
     const real = classicPlayable(app.game, sinAnteriores.names.length);
     if (app.drawn) app.drawn.juego = real;
-    // La tarjeta dice lo que juega el motor de antes, también con el mismo juego: su ruleta gira una vez (issue 424).
+    // La tarjeta dice lo que juega ese motor, también con el mismo juego: su ruleta gira una vez (issue 424).
     if (card) card.update(real, false);
     const carga = classicModule(real);
     carga.catch(() => undefined);
@@ -2846,29 +2843,41 @@ function playGame(
       void card.ready.then(() => classicGame(carga, sinAnteriores.names, sinAnteriores.winners, beacon, fin));
     } else classicGame(carga, sinAnteriores.names, sinAnteriores.winners, beacon, fin);
   };
-  // El motor nuevo, PixiJS con el director de cámara (docs/motores.md), se
-  // arma mientras la tarjeta está arriba y espera en la compuerta. Si el
-  // equipo no tiene WebGL, si se pide `?motor=clasico`, si el motor no arranca
-  // o si el wifi no alcanza a bajarlo, el juego sale con el de siempre.
-  if (pixi) {
-    setShowGate(card?.ready ?? null);
-    // El horario del estadio: la sala lanzada desde la espera y el celular de quien mira (`en-hora.ts`). Sin él, como siempre.
-    pedirHorario(conHora?.horario ?? null, conHora?.avisos);
-    void import("../games/pixi")
-      .then(
-        async (m) => {
-          if (!(await m.playPixi(game, delShow.names, delShow.winners, beacon, fin))) respaldo();
-        },
-        respaldo,
-      )
-      // Un error con el juego a medio armar: sin show, pero con ganador.
-      .catch((e: unknown) => {
-        avisarError("SITIO-03", "show", e);
-        fin();
-      });
+  if (!motorNuevo()) {
+    anterior();
     return;
   }
-  respaldo();
+  /** Un error con el juego a medio armar: sin show, pero con ganador. */
+  const sinShow = (e: unknown): void => {
+    avisarError("SITIO-03", "show", e);
+    fin();
+  };
+  // La compuerta (la tarjeta) y el horario del estadio (la sala lanzada desde la espera y el celular de quien mira,
+  // `en-hora.ts`) los toma el que dibuje. Sin horario, como siempre.
+  const preparar = (): void => {
+    setShowGate(card?.ready ?? null);
+    pedirHorario(conHora?.horario ?? null, conHora?.avisos);
+  };
+  // El mundo del juego sin WebGL (`games/mundo/`): donde el navegador no lo da, o si el 3D no llegó a bajar o no arrancó. Sigue
+  // el mismo horario, así también se ve en el celular de quien mira. Quien ya ganó no está, como en los demás juegos.
+  const elMundo = (): void => {
+    preparar();
+    void import("../games/mundo").then((m) => m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin)).catch(sinShow);
+  };
+  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta.
+  if (!pixi) {
+    elMundo();
+    return;
+  }
+  preparar();
+  // Se lo espera un rato, contado una sola vez para el motor y para el juego. Si no llega, el mundo sin WebGL.
+  const tope = topeDel3D(conHora?.horario);
+  const hasta = performance.now() + tope;
+  void conTope(import("../games/pixi"), tope, null)
+    .then(async (m) => {
+      if (!(await m?.playPixi(game, delShow.names, delShow.winners, beacon, fin, Math.max(0, hasta - performance.now())))) elMundo();
+    }, elMundo)
+    .catch(sinShow);
 }
 
 /**
@@ -2889,10 +2898,8 @@ function quienesYaGanaron(names: readonly string[], anteriores: readonly number[
 type Clasico = (names: string[], winners: number[], beacon: Beacon, finish: () => void) => void;
 
 /**
- * El motor de siempre, de respaldo. Se baja recién si hace falta: son unos
- * 90 KB que antes viajaban en la página inicial de todo el mundo y solo se
- * usan sin WebGL o con `?motor=clasico`. Se pide apenas se sabe que hace
- * falta, así baja mientras la sala lee la tarjeta.
+ * El motor anterior. Nadie llega a él sin pedirlo con `?motor=clasico`: queda
+ * para los auditores hasta que se borre, y se baja recién ahí.
  */
 function classicModule(game: Game): Promise<Clasico> {
   switch (game) {

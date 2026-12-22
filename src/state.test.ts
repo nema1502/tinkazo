@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARRILES_CARRERA } from "./ui/recomendar";
 
 /** `state.ts` lee `location.search` al cargarse, y vitest corre en Node. */
 async function load(search = "") {
@@ -77,10 +78,13 @@ describe("playableGame", () => {
   it("keeps the existing caps working", async () => {
     const s = await load();
     expect(s.playableGame("wheel", 24)).toBe("wheel");
-    // La ruleta llega a 200 con gajos que reúnen grupos; pasado eso, la tómbola.
+    // La ruleta llega a 200 con gajos que reúnen grupos; pasado eso, la carrera, y con más premios que carriles, la piñata.
     expect(s.playableGame("wheel", 25)).toBe("wheel");
     expect(s.playableGame("wheel", 200)).toBe("wheel");
-    expect(s.playableGame("wheel", 201)).toBe("tombola");
+    expect(s.playableGame("wheel", 201)).toBe("race");
+    const premios = (k: number): number[] => Array.from({ length: k }, (_, i) => i);
+    expect(s.playableGame("wheel", 201, undefined, premios(CARRILES_CARRERA))).toBe("race");
+    expect(s.playableGame("wheel", 201, undefined, premios(CARRILES_CARRERA + 1))).toBe("pinata");
     // El Sapo juega una clasificatoria con cualquier cantidad: solo no puede con más de 12 ganadores.
     expect(s.playableGame("sapo", 12)).toBe("sapo");
     expect(s.playableGame("sapo", 200)).toBe("sapo");

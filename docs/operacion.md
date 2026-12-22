@@ -494,6 +494,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_ANOTARSE_SIN_BILLETERA` | apagada, solo con `1` | `1` | Las campañas de personas: la página del celular las abre y el armador las ofrece con `?identidad=persona` |
 | `VITE_GOOGLE_CLIENT_ID` | sin identificador | `definida` | El identificador de cliente de Google con que se abre el botón de las campañas de personas. Es público. Con `VITE_LLAVE` prendida es también el del botón de Google de la llave: sin él no se ofrece preparar un aparato |
 | `VITE_CUENTA_DEL_PREMIO` | apagada, solo con `1` | `sin definir` | En una campaña de personas con premio en dólares, la cuenta de quien gana llega sola a su fila y la sala decide si un premio ya salió (#584). Pide la sala desplegada antes |
+| `VITE_ANOTARSE_NUEVO` | apagada, solo con `1` | `sin definir` | La cara nueva de `participar.html` y `lista.html`: cada persona con su personaje, el premio dibujado y sin la hoja de la herramienta. No cambia qué pantalla sale, qué se consulta ni qué se acepta (#773) |
 | `VITE_GUARDAR_PERFIL` | apagada, solo con `1` | `1` | La página del celular de una campaña de personas dice que se guardan el correo, el nombre y la foto de quien se anota con Google, y manda el permiso en el alta. Exige `VITE_ANOTARSE_SIN_BILLETERA` |
 | `VITE_EQUIPOS` | prendida, se apaga con `0` o `false` | `1` | Los equipos con cupón |
 | `VITE_MODOS` | prendida, se apaga con `0` o `false` | `1` | El selector de modos del sorteo |

@@ -1,17 +1,8 @@
 /**
  * Qué motor dibujó una corrida de `scripts/medir-3d.mjs`, sin navegador.
  *
- * El 3D de un juego (`docs/motores.md`) cae al 2D sin avisar cuando no puede arrancar: sin WebGL, con una conexión que
- * el navegador estima de 3G o menos (`permite3d.ts`), o si la placa de video no da un contexto (`[3d] no arrancó` en la
- * consola, que el sitio traga). Para quien mira el show está bien; para quien mide cuadros por segundo es un número
- * equivocado con cara de bueno: el 2D de la carrera anda a más de 60 cuadros por segundo donde el 3D anda a 40. El 6 de
- * noviembre de 2026 la línea de base de la carrera tuvo cuatro filas de "3D" con `en3D: false` y las dio por aprobadas.
- *
- * La causa de ese día (medida el 6 de noviembre de 2026): Chrome estima la conexión de lo que tardan los pedidos y, con la
- * página ocupada, pasa de "4g" a "3g" desde la segunda página del mismo Chrome; `permite3d.ts` pide 4g para el 3D, salvo
- * que el juego ya esté bajado en el navegador (`yaBajado`), y cada página del auditor abre sin nada bajado (`sinRecuerdo3D`
- * borra `tinkazo.bajado3d`). Ahora el Chrome de los auditores tiene la conexión fija en 4G (`lib/browser.mjs`), pero la
- * regla queda por si es otra cosa.
+ * Un número de cuadros por segundo vale solo si es del motor que se quiso medir: el 6 de noviembre de 2026 la línea de base de
+ * la carrera tuvo cuatro filas de "3D" que habían dibujado el 2D, que anda al doble, y las dio por aprobadas.
  *
  * Regla: una fila vale solo si el motor que se pidió es el que dibujó, al abrir el estadio y al terminar de medir. Si no,
  * no es una medida del motor pedido: se descarta, se explica por qué y se repite en un Chrome nuevo.
@@ -39,13 +30,13 @@ export function motorDeLaFila({ motor, inicio3D, fin3D }) {
 }
 
 /**
- * Por qué pudo caerse al 2D, con lo que anotó la página: la conexión que estimó el navegador (más de 3G, el 3D no arranca),
+ * Por qué pudo no verse el 3D, con lo que anotó la página: la conexión que estimó el navegador,
  * los avisos `[3d]` de la consola y los lienzos que había. Es una pista para quien lee, no una causa probada.
  */
 export function diagnosticoDeArranque({ conexiones = [], avisos = [], lienzos = [], webgl = null } = {}) {
   const pistas = [];
   const lenta = conexiones.filter((c) => !/^4g/.test(String(c)));
-  if (lenta.length) pistas.push(`el navegador estimó la conexión en ${[...new Set(lenta.map((c) => String(c).split("/")[0]))].join(", ")} (el 3D pide 4g)`);
+  if (lenta.length) pistas.push(`el navegador estimó la conexión en ${[...new Set(lenta.map((c) => String(c).split("/")[0]))].join(", ")}: el 3D pudo no llegar a bajar`);
   if (webgl === false) pistas.push("sin WebGL");
   for (const a of avisos.slice(0, 2)) pistas.push(`consola: ${String(a).slice(0, 160)}`);
   if (!pistas.length) pistas.push(`sin avisos en la consola; lienzos: ${lienzos.join(", ") || "ninguno"}`);

@@ -153,6 +153,11 @@ export interface Plan<P> {
   /** La prueba del niño: en el segundo `t`, quién va adelante, hacia dónde, cuánto falta y qué acaba de pasar. */
   respuestas(t: number): Respuestas;
   /**
+   * Quiénes siguen en juego en el segundo `t`, en el orden de la lista, si no es lo que contesta `respuestas` (la carrera, que ahí
+   * dice quién va adelante). Lo usa el mundo sin WebGL (`games/mundo/`): quien ya salió no vuelve a aparecer.
+   */
+  siguen?(t: number): readonly number[];
+  /**
    * Cuánto promete "Normal" este juego, en segundos de show, si no es lo de todos los juegos (la carrera dura más
    * cuanta más gente corre). `null` o sin decir: vale el de siempre.
    */
