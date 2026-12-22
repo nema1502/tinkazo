@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang } from "../idioma";
 import { iniciarEmpresasEnMas, ubicarEmpresas } from "./empresas-en-mas";
 
 /**
@@ -48,6 +49,17 @@ describe("Para empresas dentro de Más cuando no se lee entera en la fila", () =
     expect(document.documentElement.hasAttribute(MARCA)).toBe(false);
     document.body.innerHTML = "<header></header>";
     expect(ubicarEmpresas()).toBe(false);
+  });
+
+  it("al cambiar el idioma la mide de nuevo: la palabra es otra", async () => {
+    setLang("es");
+    const a = armar({ ancho: 97, contenido: 97 });
+    iniciarEmpresasEnMas();
+    expect(document.documentElement.hasAttribute(MARCA)).toBe(false);
+    Object.defineProperty(a, "scrollWidth", { configurable: true, get: () => 141 });
+    setLang("en");
+    await vi.waitFor(() => expect(document.documentElement.hasAttribute(MARCA)).toBe(true));
+    setLang("es");
   });
 
   it("al cambiar el tamaño de la pantalla o al cargar las letras, la mide de nuevo", () => {

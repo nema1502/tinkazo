@@ -1,3 +1,5 @@
+import { onLangChange } from "../idioma";
+
 /**
  * Para empresas en la fila del celular, o dentro de Más si la letra no la deja leer entera.
  *
@@ -21,9 +23,13 @@ export function ubicarEmpresas(): boolean {
   return true;
 }
 
-/** Mide al abrir, al cambiar el tamaño de la pantalla y cuando terminan de cargar las letras (cambian el ancho de las palabras). */
+/**
+ * Mide al abrir, al cambiar el tamaño de la pantalla, cuando terminan de cargar las letras (cambian el ancho de las palabras) y al
+ * cambiar el idioma, en el cuadro que sigue: la palabra es otra y para entonces ya está escrita.
+ */
 export function iniciarEmpresasEnMas(): void {
   ubicarEmpresas();
   window.addEventListener("resize", ubicarEmpresas);
   void document.fonts?.ready.then(ubicarEmpresas);
+  onLangChange(() => requestAnimationFrame(() => ubicarEmpresas()));
 }
