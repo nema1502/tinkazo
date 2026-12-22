@@ -115,10 +115,20 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 `;
 }
 
+/**
+ * Las fotos y las figuras con una marca de lo que traen adentro. Su nombre no cambia y el navegador las guarda un día: así, el día que
+ * cambia un dibujo, la página pide el nuevo y no el que ya tenía.
+ */
+export const conVersion = (html: string, de: (ruta: string) => string): string =>
+  html.replace(/"\/((?:mundos|figuras)\/[\w-]+\.(?:webp|svg))"/g, (_, ruta: string) => `"/${ruta}?v=${de(ruta)}"`);
+
 /** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
 const SIN_LA_HOJA = ["escucha.html"];
-/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
-export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
+/**
+ * Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. Las de quien participa con su
+ * cara nueva llegan marcadas con `data-cara` (`src/campana/cara/en-el-build.ts`), traen su propia hoja y no bajan la de la herramienta.
+ */
+export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) || html.includes(' data-cara="1"') ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
 /**
  * Esa hoja, delante de las demás en la página ya armada. Pedida desde el HTML, Vite la deja al final, y así le ganaba a la hoja propia de
  * cada página, que va después y la corrige.

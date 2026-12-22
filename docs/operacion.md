@@ -494,15 +494,17 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_ANOTARSE_SIN_BILLETERA` | apagada, solo con `1` | `1` | Las campañas de personas: la página del celular las abre y el armador las ofrece con `?identidad=persona` |
 | `VITE_GOOGLE_CLIENT_ID` | sin identificador | `definida` | El identificador de cliente de Google con que se abre el botón de las campañas de personas. Es público. Con `VITE_LLAVE` prendida es también el del botón de Google de la llave: sin él no se ofrece preparar un aparato |
 | `VITE_CUENTA_DEL_PREMIO` | apagada, solo con `1` | `sin definir` | En una campaña de personas con premio en dólares, la cuenta de quien gana llega sola a su fila y la sala decide si un premio ya salió (#584). Pide la sala desplegada antes |
-| `VITE_ANOTARSE_NUEVO` | apagada, solo con `1` | `sin definir` | La cara nueva de `participar.html` y `lista.html`: cada persona con su personaje, el premio dibujado y sin la hoja de la herramienta. No cambia qué pantalla sale, qué se consulta ni qué se acepta (#773) |
+| `VITE_ANOTARSE_NUEVO` | apagada, solo con `1` | `sin definir` | La cara nueva de `participar.html` y `lista.html`: cada persona con su personaje, el premio dibujado y sin la hoja de la herramienta. No cambia qué pantalla sale, qué se consulta ni qué se acepta (#773). Un valor que no sea `0` ni `1` frena el armado. Va junto con `VITE_MUNDO` y `VITE_SITIO_NUEVO`: una publicación de producción con una o dos de las tres no sale |
 | `VITE_GUARDAR_PERFIL` | apagada, solo con `1` | `1` | La página del celular de una campaña de personas dice que se guardan el correo, el nombre y la foto de quien se anota con Google, y manda el permiso en el alta. Exige `VITE_ANOTARSE_SIN_BILLETERA` |
 | `VITE_EQUIPOS` | prendida, se apaga con `0` o `false` | `1` | Los equipos con cupón |
 | `VITE_MODOS` | prendida, se apaga con `0` o `false` | `1` | El selector de modos del sorteo |
 | `VITE_FICHA_MOMENTOS` | apagada, solo con `1` | `sin definir` | La herramienta por momentos (#626). Sin la variable se mira en una pestaña con `?ficha=momentos` (`src/ui/momentos/bandera.ts`) |
+| `VITE_MUNDO` | apagada, solo con `1` | `sin definir` | La pantalla del mundo (#773), encima de la mesa por momentos, que prende también. Sin la variable se mira en una pestaña con `?mundo=1` (`src/ui/mundo/bandera.ts`) y no baja nada de su código. Un valor que no sea `0` ni `1` frena el armado. Se prende el mismo día que `VITE_SITIO_NUEVO` y `VITE_ANOTARSE_NUEVO`, para que nadie tenga dos caras según por dónde entró: una publicación de producción con una o dos de las tres no sale. Para volver atrás se sacan las tres y se publica de nuevo: lo sellado, los enlaces y los comprobantes no cambian |
 | `VITE_CONTRATO_V3` | apagada, solo con `1` | `sin definir` | **Todavía no cambia nada: ninguna pantalla la mira.** Va a decidir si un sorteo nuevo abre un evento del contrato v3 (#763), solo en la red de prueba: en la principal contesta siempre que no. Sin la variable se pide en una pestaña con `?contrato=v3` (`src/stellar/v3/bandera.ts`), y ahí `?aparatos=G...,G...` dice qué otras cuentas van a poder sellar |
 | `VITE_V3_RPC` | sin red de repuesto, solo en localhost | `sin definir` | El RPC de una red local para ensayar el contrato v3 cuando la de prueba no se puede usar. Va junto con `VITE_V3_CONTRATO`, y las dos se miran solo con la página y el RPC en localhost (`src/stellar/v3/contrato.ts`) |
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
+| `VITE_NOMBRES` | apagada, solo con `1` | `sin definir` | Un enlace puede llevar el nombre del evento (`tinkazo.app/devfest`) y quien organiza ve cuántos ya entraron (#535, #751). Va después del servicio de enlaces: ver Los nombres de los enlaces |
 | `VITE_VIDEO_DESCARGA` | apagada, solo con `1` | `sin definir` | La descarga del video del sorteo ([video.md](video.md)). Prendida suma al armado el cuarto donde el juego se vuelve a jugar |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
 | `VITE_PAGOS` | apagada, solo con `1` | `1` | Pagar premio y el panel de ganadores |
@@ -533,7 +535,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_COMISION_MINIMO` | no se cobra a las campañas | `definida` | Lo menos que se cobra a una campaña |
 | `VITE_COMISION_CUENTA` | no se cobra a las campañas | `definida` | La cuenta que recibe el cobro a las campañas |
 | `VITE_EVENTO_AL_PAGAR` | apagada, solo con `1` | `sin definir` | El armador cobra y activa la campaña de personas con premio en mano, con su tamaño, y el panel cobra ese borrador |
-| `VITE_SITIO_NUEVO` | apagada, solo con `1` | `sin definir` | Las páginas públicas con la cara nueva, en sus mismas direcciones ([sitio.md](sitio.md)). Otro valor que no sea `0` frena el armado |
+| `VITE_SITIO_NUEVO` | apagada, solo con `1` | `sin definir` | Las páginas públicas con la cara nueva, en sus mismas direcciones ([sitio.md](sitio.md)). Un valor que no sea `0` ni `1` frena el armado. Va junto con `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO`: una publicación de producción con una o dos de las tres no sale |
 | `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |
@@ -556,6 +558,30 @@ Antes de preparar un aparato, quien organiza confirma su cuenta con el botón de
 Cada cuenta de sellar guardada en un navegador es de la persona que la preparó (`src/llave/dueno.ts`): lleva un resumen con sal de la dirección de su sesión, y el sitio usa solo la de quien está adentro. Cada navegador guarda hasta 12. Una cuenta preparada antes de que existiera esa marca (solo pudo pasar en la red de prueba) no la usa nadie: la persona prepara el aparato otra vez, y la vieja se marca desde otro aparato o queda sin uso.
 
 Los sorteos de una cuenta de sellar que no aparecen en Mis sorteos de la persona se buscan con la línea del pie de Mis sorteos, que pide confirmar con Google (`POST /v1/llave/entrar` y `GET /v1/llave/estado`). En el navegador quedan las direcciones de sus cuentas de sellar, que son públicas, con la misma marca.
+
+## Los nombres de los enlaces (`VITE_NOMBRES`, #535 y #751)
+
+Qué guardan, qué no cubren y sus topes: [workers/enlaces/README.md](../workers/enlaces/README.md), Los nombres y Cuántos ya entraron.
+
+### Cómo se despliega
+
+El servicio va primero. El sitio de hoy anda igual con el servicio nuevo, y el sitio nuevo con el de antes: el botón de ponerle un nombre dice que no se pudo revisar y el número no aparece.
+
+1. **Fuera de un evento.** Un despliegue reinicia los objetos: no se pierde nada guardado, pero los cupos en memoria y cuántos entraron vuelven a cero por unos segundos.
+2. Anotar la versión que está: `npx wrangler@4 deployments list`, desde `workers/enlaces`.
+3. `npx wrangler@4 deploy`. No hay migración de clases. Las tablas nuevas (`nombres`, `nombre_de`, `cupos_nombres` y `sal_nombres`) nacen solas en los objetos que las usan, y las que ya estaban no cambian.
+4. `node probar.mjs https://c.tinkazo.app` pasa entero, y un enlace de antes abre. La prueba borra lo que crea, también si algo falla en el medio. Gasta unos pocos de los cupos del día de esa conexión: enlaces, nombres pedidos y preguntas.
+5. **El sitio**: `VITE_NOMBRES=1` en Vercel, publicar, y corregir la fila de la tabla de banderas. Comprobar `tinkazo.app/una-que-no-existe` (la página dice que no hay ningún evento), `tinkazo.app/precios` (sigue siendo la suya) y una noche con su nombre desde otro aparato.
+
+### Cómo se vuelve atrás
+
+- **El sitio:** sacar `VITE_NOMBRES` y publicar. El botón y el número se van, y `tinkazo.app/<nombre>` da el 404 de siempre. Los QR y los enlaces enteros siguen abriendo: conviene avisar a quien haya mandado un nombre.
+- **El servicio:** `npx wrangler@4 rollback <versión anotada>`. Se puede porque no hay clases nuevas. Los nombres quedan guardados y vuelven a andar si se despliega otra vez dentro de sus treinta días.
+- Si solo hay que sacar un nombre, no hace falta nada de esto: Sacar uno a pedido, en el README del servicio.
+
+### Cómo se ensaya
+
+`node scripts/probar-nombres.mjs --mundo` corre una noche entera contra el código del servicio, sin desplegar nada: se elige el nombre, se manda, entran tres celulares escribiéndolo a mano, se ve cuántos son, siguen el sorteo y la dirección dice cuándo terminó.
 
 ## La campaña de una empresa
 

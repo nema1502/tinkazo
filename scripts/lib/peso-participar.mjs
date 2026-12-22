@@ -1,7 +1,7 @@
 /**
  * Lo que pesa la página del celular de quien participa (participar.html), comprimido como lo recibe el navegador.
  *
- * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números, y uno más con la cara nueva:
+ * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números, y dos más con la cara nueva:
  *
  *  - `entrada`: el trozo de código de la página (participar-*.js), lo que baja un celular antes de mostrar nada. Trae lo de la
  *    primera pintura (la vista previa, anotarse y la espera) y lo que decide qué pantalla se pinta.
@@ -15,6 +15,8 @@
  *    entrada o en lo que el HTML precarga, esta prueba falla aunque los pesos entren.
  *  - `html`: participar.html con los textos que lleva adentro, en español y en inglés.
  *  - `hoja`: la hoja de estilos de la campaña (la que trae las reglas de `.cmp-hero`), que la página pide aparte.
+ *  - `comun`: solo con la cara nueva. Las demás hojas que pide el HTML, que son los cimientos de la página
+ *    (`src/campana/cara/base.css`). Esa cara existe para no bajar la hoja de la herramienta, y acá se nota si vuelve.
  *  - `cara`: solo en el sitio armado con `VITE_ANOTARSE_NUEVO=1`. La gente y los premios dibujados (`src/campana/cara/cara.ts`)
  *    con todo lo que traen y no estaba ya: su código, sus figuras y sus hojas. Bajan una vez, con la página pintada y el botón ya
  *    listo. Los otros cinco números tienen el mismo tope con la cara nueva o sin ella.
@@ -94,7 +96,8 @@ const KB = 1024;
  *
  * El de la cara nueva (issue 773) son sus 22,0 KB medidos más un margen chico: 23 KB. Casi todo son las figuras y los premios
  * (17 KB), que ya eran del sitio. Se baja después de pintar y nunca le gana al botón, pero lo baja todo celular con sus datos: lo que
- * se le sume entra en ese margen o reemplaza a algo que salga.
+ * se le sume entra en ese margen o reemplaza a algo que salga. El de las demás hojas de esa cara, 1,9 KB medidos y 2,1 de tope, es para que la de la herramienta, que
+ * pesa más de 30 KB comprimida, no vuelva sin que nadie se entere.
  */
 export const TOPES = {
   entrada: 15.8 * KB,
@@ -102,6 +105,7 @@ export const TOPES = {
   despues: 1.4 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
+  comun: 2.1 * KB,
   cara: 23 * KB,
 };
 
@@ -118,7 +122,7 @@ export const tieneLaCaraNueva = (html) => /<html\b[^>]*\sdata-cara="1"/u.test(ht
 const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
 
 /**
- * Las figuras de las personas, que no entran en esta página: pesan casi 11 KB y la página está en su tope. Son de todo el sitio,
+ * Las figuras de las personas, que no entran en esta página: pesan unos 11 KB y la página está en su tope. Son de todo el sitio,
  * pero un trozo que las trae cuenta entero como del celular aunque venga mezclado con otra cosa. Sin esto, la página podría
  * pedirlas en un trozo compartido y ninguna suma lo mostraría.
  */
@@ -261,15 +265,17 @@ export function medir(dist, { conLaCara = false } = {}) {
   }
   const propios = detalle.filter((d) => d.delCelular);
   const despues = trozoDeDespues(dist, js);
+  const conCara = tieneLaCaraNueva(html.toString("utf8"));
   // La hoja de la campaña es la que trae `.cmp-hero` (el bloque de color de sus pantallas): las demás son de todo el sitio.
-  let hoja = 0;
+  // Con la cara nueva también se miden, porque la página no comparte ninguna con la herramienta.
+  let hoja = 0, comun = 0;
   for (const ruta of hojasDelHtml(html.toString("utf8"))) {
     const local = join(dist, ruta.replace(/^\//u, ""));
     if (!existsSync(local)) continue;
     const contenido = readFileSync(local);
     if (/\.cmp-hero/u.test(contenido.toString("utf8"))) hoja += comprimido(contenido);
+    else if (conCara) comun += comprimido(contenido);
   }
-  const conCara = tieneLaCaraNueva(html.toString("utf8"));
   const laCara = conCara ? loDeLaCara(dist, html.toString("utf8"), js) : { cara: 0, trozosDeLaCara: [], problemas: [] };
   if (conLaCara && !conCara) laCara.problemas.push("participar.html salió sin la cara nueva: se arma con VITE_ANOTARSE_NUEVO=1.");
   return {
@@ -278,6 +284,7 @@ export function medir(dist, { conLaCara = false } = {}) {
     despues: despues.peso,
     html: comprimido(html),
     hoja,
+    comun,
     detalle: propios,
     trozoDeDespues: despues.ruta,
     conCara,
@@ -289,7 +296,7 @@ export function medir(dist, { conLaCara = false } = {}) {
 
 /** Qué números pasan de su tope. Lista vacía si todo entra. */
 export function excesos(medida, topes = TOPES) {
-  return ["entrada", "celular", "despues", "html", "hoja", "cara"]
+  return ["entrada", "celular", "despues", "html", "hoja", "comun", "cara"]
     .filter((nombre) => medida[nombre] > topes[nombre])
     .map((nombre) => ({ nombre, medida: medida[nombre], tope: topes[nombre] }));
 }
@@ -304,6 +311,7 @@ export function informe(medida, topes = TOPES) {
     `Pantallas de después del sorteo (${medida.trozoDeDespues ?? "sin trozo"}), que la página pide sola al pintar: ${enKb(medida.despues)} de ${enKb(topes.despues)}`,
     `participar.html con sus textos: ${enKb(medida.html)} de ${enKb(topes.html)}`,
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
+    ...(medida.conCara ? [`Las demás hojas que pide el HTML: ${enKb(medida.comun)} de ${enKb(topes.comun)}`] : []),
     ...(medida.conCara ? [`La gente y los premios dibujados, que bajan después de pintar: ${enKb(medida.cara)} de ${enKb(topes.cara)}`] : []),
     "",
     "Trozos del celular:",

@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoActivo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO, TOPE_DEL_MUNDO_MS } from "./bandera";
+
+/**
+ * Sin la bandera (`?mundo=1` o `VITE_MUNDO=1`) no pasa nada: la página queda igual y el código del mundo, el de los personajes y el de
+ * los premios dibujados no viajan con la herramienta. Bajan con `import()` y solo con la bandera prendida.
+ */
+const RAIZ = process.cwd();
+
+/** Lo que una entrada baja de una, con sus imports estáticos. */
+function loQueBaja(entrada: string): string[] {
+  const vistos = new Set<string>(), pendientes = [resolve(RAIZ, entrada)];
+  while (pendientes.length) {
+    const f = pendientes.pop() as string;
+    if (vistos.has(f)) continue;
+    vistos.add(f);
+    if (!f.endsWith(".ts")) continue;
+    for (const m of readFileSync(f, "utf8").matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?["'](\.{1,2}\/[^"']+)["']/gm)) {
+      const base = resolve(dirname(f), m[1] as string);
+      const r = [base, `${base}.ts`, resolve(base, "index.ts")].find((x) => existsSync(x) && statSync(x).isFile());
+      if (r) pendientes.push(r);
+    }
+  }
+  return [...vistos].map((f) => relative(RAIZ, f).split("\\").join("/"));
+}
+const DEL_MUNDO = /^src\/(?:ui\/mundo|premios-vivos|personajes)\//;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  document.head.innerHTML = "";
+  document.body.innerHTML = "";
+  for (const k of Object.keys(document.body.dataset)) delete document.body.dataset[k];
+});
+afterEach(() => void vi.useRealTimers());
+
+describe("la bandera del mundo", () => {
+  it("nace apagada, y solo 1 la prende", () => {
+    expect(mundoActivo(undefined, "")).toBe(false);
+    expect(mundoActivo("0", "")).toBe(false);
+    expect(mundoActivo("1", "")).toBe(true);
+    expect(mundoActivo("", "?mundo=no")).toBe(false);
+    expect(mundoActivo("", "?mundo=1")).toBe(true);
+  });
+
+  it("se recuerda en la pestaña, porque entrar con la cuenta es irse y volver, y otro valor la olvida", () => {
+    mundoActivo("", "?mundo=1");
+    expect(mundoActivo("", "")).toBe(true);
+    expect(mundoActivo("", "?mundo=0")).toBe(false);
+    expect(mundoActivo("", "")).toBe(false);
+  });
+
+  it("apagada no toca la página: ni una marca ni una línea de estilos", () => {
+    const antes = document.documentElement.outerHTML;
+    expect(aplicarMundo("", "")).toBe(false);
+    expect(document.documentElement.outerHTML).toBe(antes);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("prendida arma la mesa debajo, y la herramienta espera al mundo con un tope, que corre desde que se abre", async () => {
+    vi.useFakeTimers();
+    document.body.dataset.vista = "portada";
+    expect(aplicarMundo("", "?mundo=1")).toBe(true);
+    expect(document.body.dataset.mundo).toBe("1");
+    expect(document.body.dataset.ficha).toBe("momentos");
+    // Leyendo la portada nadie espera nada.
+    vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS * 5);
+    expect(document.body.dataset.mundoListo).toBeUndefined();
+    document.body.dataset.vista = "app";
+    await Promise.resolve();
+    vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS - 1);
+    expect(document.body.dataset.mundoListo).toBeUndefined();
+    vi.advanceTimersByTime(1);
+    expect(document.body.dataset.mundoListo).toBe("1");
+    delete document.body.dataset.mundoListo;
+    mundoListo();
+    expect(document.body.dataset.mundoListo).toBe("1");
+  });
+
+  it("mientras baja, la cabecera y la cuenta se ven: solo espera la herramienta", async () => {
+    const { SE_ESTA_ARMANDO } = await import("./espera");
+    vi.useFakeTimers();
+    document.body.dataset.vista = "app";
+    aplicarMundo("", "?mundo=1");
+    document.body.innerHTML = "<header></header><main></main>";
+    const seVe = (que: string): string => getComputedStyle(document.querySelector(que) as Element).visibility;
+    expect([seVe("header"), seVe("main")]).toEqual(["visible", "hidden"]);
+    // Y en su lugar algo dice que ya viene, sin parpadear cuando llega enseguida. No cuelga de `main`: sin sus hojas está transparente.
+    // Baja aparte, y no hay que esperar al mundo para verlo.
+    await vi.waitFor(() => expect(document.head.querySelector("style")?.textContent).toContain(SE_ESTA_ARMANDO));
+    expect(document.body.dataset.mundoListo).toBeUndefined();
+    const espera = document.head.querySelector("style")?.textContent ?? "";
+    expect(espera).toMatch(/:not\(\[data-mundo-listo\]\)::before \{[^}]*animation: mundo-viene 1s ease-in-out \.3s infinite backwards;/);
+    expect(espera).toContain("@keyframes mundo-viene");
+    // Con menos movimiento, o con las animaciones apagadas, aparecen una vez y quedan quietos.
+    for (const quieto of [/@media \(prefers-reduced-motion: reduce\) \{ body\[data-mundo="1"\][^{]*::before \{([^}]*)\}/, /html\[data-mov="apagado"\] body\[data-mundo="1"\][^{]*::before \{([^}]*)\}/]) {
+      const pone = quieto.exec(espera)?.[1] ?? "";
+      expect(pone).toContain("opacity: .5;");
+      expect(pone).toContain("animation: mundo-esta 1ms .3s backwards;");
+    }
+    expect(espera).toContain("@keyframes mundo-esta { 0%, 100% { opacity: 0; } }");
+    expect(TOPE_DEL_MUNDO_MS).toBeLessThanOrEqual(2000);
+    vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS);
+    expect(seVe("main")).toBe("visible");
+  });
+
+  it.each([
+    ["de vuelta en la portada, el mundo se arma ya", "portada", "nuevo", true],
+    ["en Mis sorteos, también", "app", "historial", true],
+    ["mirando la mesa no se cambia la página en la mano, aunque no se haya tocado nada", "app", "nuevo", false],
+  ])("si tarda queda la mesa de siempre: %s", async (_, vista, tab, seArma) => {
+    vi.useFakeTimers();
+    document.body.dataset.vista = "app";
+    aplicarMundo("", "?mundo=1");
+    document.body.innerHTML = "<main><button></button></main>";
+    let avisos = 0;
+    const oir = (): void => void avisos++;
+    document.addEventListener(SIN_EL_MUNDO, oir);
+    vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS);
+    expect(document.body.dataset.mundo).toBeUndefined();
+    expect(document.body.dataset.ficha).toBe("momentos");
+    expect(avisos).toBe(1);
+    Object.assign(document.body.dataset, { vista, tab });
+    let armados = 0;
+    cuandoVaElMundo(() => void armados++);
+    expect(armados).toBe(seArma ? 1 : 0);
+    expect(document.body.dataset.mundo).toBe(seArma ? "1" : undefined);
+    // Quien sale de la mesa encuentra el mundo al volver, y se arma una sola vez.
+    for (const t of ["historial", "nuevo", "historial"]) {
+      document.body.dataset.tab = t;
+      await Promise.resolve();
+    }
+    expect(armados).toBe(1);
+    expect(document.body.dataset.mundo).toBe("1");
+    document.removeEventListener(SIN_EL_MUNDO, oir);
+  });
+
+  it("si llega a tiempo se arma aunque ya se haya tocado algo, y si no llega queda la mesa", () => {
+    vi.useFakeTimers();
+    aplicarMundo("", "?mundo=1");
+    document.body.dataset.vista = "app";
+    document.body.innerHTML = "<main><button></button></main>";
+    document.querySelector("button")?.click();
+    const armar = vi.fn();
+    cuandoVaElMundo(armar);
+    expect(armar).toHaveBeenCalledTimes(1);
+    quedaLaMesa();
+    expect(document.body.dataset.mundo).toBeUndefined();
+    expect(document.body.dataset.mundoListo).toBe("1");
+  });
+});
+
+describe("cuándo baja", () => {
+  it("leyendo la portada no baja, y al abrir la herramienta baja una sola vez", async () => {
+    document.body.dataset.vista = "portada";
+    const bajar = vi.fn(async () => "el mundo");
+    const llega = pedirElMundo(bajar, false);
+    document.body.dataset.tab = "nuevo";
+    await Promise.resolve();
+    expect(bajar).not.toHaveBeenCalled();
+    document.body.dataset.vista = "app";
+    expect(await llega).toBe("el mundo");
+    document.body.dataset.vista = "portada";
+    await Promise.resolve();
+    document.body.dataset.vista = "app";
+    await Promise.resolve();
+    adelantarElMundo();
+    expect(bajar).toHaveBeenCalledTimes(1);
+  });
+
+  it("quien entra directo lo pide ya, y quien se acerca al botón de sortear, un momento antes", async () => {
+    const directo = vi.fn(async () => 1);
+    void pedirElMundo(directo, true);
+    expect(directo).toHaveBeenCalledTimes(1);
+    const cerca = vi.fn(async () => 2);
+    const llega = pedirElMundo(cerca, false);
+    adelantarElMundo();
+    expect(cerca).toHaveBeenCalledTimes(1);
+    document.body.dataset.vista = "app";
+    expect(await llega).toBe(2);
+    expect(cerca).toHaveBeenCalledTimes(1);
+  });
+
+  it("si no se pudo bajar, lo dice", async () => {
+    await expect(pedirElMundo(() => Promise.reject(new Error("sin red")), true)).rejects.toThrow("sin red");
+  });
+});
+
+describe("sin la bandera, no baja nada del mundo", () => {
+  it("lo que viaja con la herramienta es la pregunta: lo que se ve mientras baja el mundo va aparte", () => {
+    const bandera = readFileSync(join(RAIZ, "src/ui/mundo/bandera.ts"), "utf8");
+    expect(bandera).not.toMatch(/@keyframes|::before/);
+    expect(bandera.split('import("./espera")')).toHaveLength(2);
+  });
+
+  it.each(["src/main.ts", "src/herramienta-estilos.ts", "src/participar.ts", "src/evento.ts", "src/verify.ts"])("%s no lo importa de una", (entrada) => {
+    // Lo único que viaja con la herramienta es la pregunta: ¿está prendida?
+    expect(loQueBaja(entrada).filter((f) => DEL_MUNDO.test(f))).toEqual(entrada === "src/main.ts" ? ["src/ui/mundo/bandera.ts"] : []);
+  });
+
+  it("la herramienta lo pide aparte, y solo con la bandera", () => {
+    const main = readFileSync(join(RAIZ, "src/main.ts"), "utf8");
+    expect(main.split('import("./ui/mundo/mundo")')).toHaveLength(2);
+    expect(main).toContain('const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;');
+    expect(main).toContain("adelantarLaCarga(undefined, adelantarElMundo)");
+    // Tarde y con la mesa a la vista, espera a que la persona salga de ella.
+    expect(main).toMatch(/cuandoVaElMundo\(\(\) => m\.montarMundo\(/);
+    expect(loQueBaja("src/ui/mundo/bandera.ts")).toEqual(["src/ui/mundo/bandera.ts"]);
+  });
+
+  it("y con la bandera llega entero, con sus dibujos y sus hojas", () => {
+    const baja = loQueBaja("src/ui/mundo/mundo.ts");
+    for (const f of ["src/ui/mundo/mundo.css", "src/ui/mundo/ventanas.css", "src/premios-vivos/premios-vivos.css", "src/premios-vivos/svg.ts", "src/personajes/svg.ts"]) expect(baja, f).toContain(f);
+  });
+});
