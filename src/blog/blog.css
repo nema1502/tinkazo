@@ -71,9 +71,10 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='340' fill='%23fff6e9'%3E%3Cpath d='M37 41h4v4h-4zM112 96h3v3h-3zM168 22h3v3h-3zM231 71h4v4h-4zM291 33h3v3h-3zM352 112h3v3h-3zM418 54h4v4h-4zM66 168h3v3h-3zM196 151h3v3h-3zM306 188h4v4h-4zM441 171h3v3h-3zM21 255h3v3h-3zM138 236h4v4h-4zM249 262h3v3h-3zM389 248h3v3h-3zM94 311h3v3h-3zM333 309h4v4h-4zM143 60h3v3h3v3h-3v3h-3v-3h-3v-3h3zM385 20h3v3h3v3h-3v3h-3v-3h-3v-3h3zM50 116h3v3h3v3h-3v3h-3v-3h-3v-3h3z'/%3E%3C/svg%3E");
 }
 .bl-mundo::before { -webkit-mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); }
-/* La luna. En el celular y en la tableta cuelga del último renglón (abajo): por más largo que sea el texto, no le pasa por detrás. */
+/* La luna. En la compu va en la esquina: cada sistema trae su letra, algunas bastante más anchas, y el título no llega hasta ahí con
+   ninguna. En el celular y en la tableta cuelga del último renglón (abajo): por más largo que sea el texto, no le pasa por detrás. */
 .bl-mundo::after, .bl-mundo > p::after, .bl-mundo.bajo > h1::after {
-  content: none; display: block; position: absolute; z-index: -2; right: 6%; top: 11%; width: clamp(56px, 7vw, 104px); aspect-ratio: 1; border-radius: 50%;
+  content: none; display: block; position: absolute; z-index: -2; right: 1.6%; top: 4%; width: clamp(48px, 5vw, 84px); aspect-ratio: 1; border-radius: 50%;
   background: var(--astro); box-shadow: 0 0 0 14px rgba(255, 246, 233, .16), 0 0 70px 20px rgba(255, 246, 233, .3);
 }
 .bl-mundo::after { content: ""; }
@@ -85,7 +86,7 @@
 .bl-llama { position: relative; }
 /* Lo que lleva la llama va sobre el lomo, sin taparle el cuerpo. */
 .bl-llama .pix { position: absolute; width: 31%; height: auto; left: 23%; top: 17%; transform: rotate(-9deg); }
-@media (max-width: 860px) { .bl-gente { --ancho: 16vw; } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; margin-top: 22px; } }
+@media (max-width: 860px) { .bl-gente { --ancho: 16vw; } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; width: clamp(56px, 7vw, 104px); margin-top: 22px; } }
 @media (max-width: 560px) { .bl-gente { --ancho: 27vw; } .bl-gente > .otra { display: none; } .bl-mundo::before { -webkit-mask: linear-gradient(transparent 54%, #000 62%); mask: linear-gradient(transparent 54%, #000 62%); } }
 
 /* ------------------------------------------------ los pasos */
@@ -152,8 +153,10 @@
   .bl-paso h2 { margin-top: 14px; }
   .bl-paso p { margin-top: 12px; }
   .bl-paso .bl-tecla { width: 100%; }
-  .bl-dudas ul, .bl-tarjeta { grid-template-columns: minmax(0, 1fr); }
+  .bl-dudas ul { grid-template-columns: minmax(0, 1fr); }
 }
+/* Con menos lugar, una letra ancha hace el texto más alto que la imagen y la recorta: van una abajo de la otra. */
+@media (max-width: 1000px) { .bl-tarjeta { grid-template-columns: minmax(0, 1fr); } }
 /* En un televisor, la misma pantalla más grande. */
 @media (min-width: 1700px) and (min-height: 900px) { .blog { max-width: 1500px; } .bl-paso p { font-size: 32px; } .bl-paso p.bl-dato, .bl-dudas p, .bl-fuente p { font-size: 23px; } .bl-dudas h3 { font-size: 27px; } .bl-paso h2 { font-size: 78px; } .bl-gente { --ancho: 164px; } .bl-mundo .bl-tecla { width: 1010px; } }
 
