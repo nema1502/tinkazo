@@ -24,7 +24,7 @@ const escribir = (texto: string): void => {
   $("ta").dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina): Promise<typeof import("../i18n")> {
+async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina, antes?: () => Promise<void>): Promise<typeof import("../i18n")> {
   vi.resetModules();
   sessionStorage.clear();
   localStorage.clear();
@@ -39,6 +39,7 @@ async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina): Promise<ty
   (await import("./luma-ayuda")).initLumaAyuda();
   const ficha = await import("./ficha");
   if (vitrina) ficha.conectarVitrina(vitrina);
+  await antes?.();
   ficha.iniciarFicha();
   p.renderNames();
   return i18n;
@@ -428,7 +429,7 @@ describe("la vitrina de juegos en la escena (#626)", () => {
    * mano no cambia nada, y si no, pone el de siempre para la lista, o el que diga `sello.juego` (el de Siguiente premio).
    */
   const montarConVitrina = async (
-    sello: { juego?: Game; turnos?: boolean; avisa?: boolean; premio?: string } = {},
+    sello: { juego?: Game; turnos?: boolean; avisa?: boolean; premio?: string; antes?: () => Promise<void> } = {},
   ): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
     const elegidos: string[] = [];
     const puestos: string[] = [];
@@ -451,7 +452,10 @@ describe("la vitrina de juegos en la escena (#626)", () => {
         const turnos = sello.turnos ?? false;
         return { turnos, juego: aMano ? null : (sello.juego ?? juegoPorDefecto(n, 1, turnos)), premio: sello.premio ?? "" };
       },
-    });
+      soltar: () => {
+        aMano = false;
+      },
+    }, sello.antes);
     estado.app = (await import("../state")).app;
     return { app: estado.app, elegidos, puestos };
   };
@@ -631,6 +635,188 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     expect(app.game).toBe("sapo");
     expect(puestos).not.toContain("race");
     expect(escena().dataset.juego).toBe("sapo");
+  });
+
+  it("si el elegido a mano deja de servir para la lista, vuelve el que pondría el sello y una línea lo dice", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina();
+    await conVitrina();
+    const T = (await import("../i18n")).T;
+    const aviso = (): HTMLElement => escena().querySelector(".vit-aviso") as HTMLElement;
+    escribir(personas(8));
+    await vi.waitFor(() => expect(escena().querySelector('.vit-punto[data-juego="trompo"]')?.hasAttribute("aria-disabled")).toBe(false));
+    (escena().querySelector('.vit-punto[data-juego="trompo"]') as HTMLButtonElement).click();
+    expect(app.game).toBe("trompo");
+    expect(aviso().classList.contains("se-ve")).toBe(false);
+    // Con 40 el trompo no va: el que pondría el sello, y la línea con los dos nombres.
+    escribir(personas(40));
+    const nuevo = juegoPorDefecto(40, 1, false);
+    await vi.waitFor(() => expect(app.game).toBe(nuevo));
+    expect(escena().dataset.juego).toBe(nuevo);
+    expect(aviso().classList.contains("se-ve")).toBe(true);
+    const { claveNombre } = await import("./gamecard");
+    expect(aviso().textContent).toBe(T.es.vitrinaCambio(String(T.es[claveNombre("trompo")]), String(T.es[claveNombre(nuevo)])));
+    // El apagado dice hasta cuántos llega.
+    expect((escena().querySelector('.vit-punto[data-juego="trompo"]') as HTMLElement).title).toContain("Hasta 14");
+    // Desde ahí manda otra vez el sello: con pocos vuelve el de siempre, y sin decir nada, porque nadie lo eligió.
+    escribir(personas(5));
+    await vi.waitFor(() => expect(app.game).toBe("race"));
+    expect(aviso().classList.contains("se-ve")).toBe(false);
+  });
+
+  it("el juego en vivo se suelta en el toque de Sellar y no vuelve mientras ese toque espera a la llave", async () => {
+    const pedidos: { alSellar?: (fn: (v: boolean) => void) => () => void; bloqueada?: () => boolean } = {};
+    vi.doMock("./vitrina/en-vivo", () => ({
+      montarEnVivo: (_: unknown, o: typeof pedidos) => {
+        pedidos.alSellar = o.alSellar;
+        pedidos.bloqueada = o.bloqueada;
+        return { mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined };
+      },
+    }));
+    try {
+      history.replaceState(null, "", "/?vitrina=1");
+      await montarConVitrina();
+      await conVitrina();
+      const toque = await import("./logo-a-tiempo");
+      const { marcarToqueQueEspera } = await import("./toque-que-espera");
+      const vistos: boolean[] = [];
+      const dejar = pedidos.alSellar?.((v) => vistos.push(v));
+      toque.marcarTocoSellar(true);
+      // Con la lista todavía abierta se entera por el toque y no como una lista cerrada: así no suelta nada en ese mismo gesto.
+      expect(pedidos.bloqueada?.()).toBe(false);
+      // La tecla dice Revisando: `freeze` vuelve y el toque sigue esperando.
+      marcarToqueQueEspera(Date.now() + 10_000);
+      toque.marcarTocoSellar(false);
+      expect(vistos.length).toBeGreaterThan(0);
+      expect(vistos).not.toContain(false);
+      // Llegó la llave y el mismo toque sella.
+      toque.marcarTocoSellar(true);
+      marcarToqueQueEspera(null);
+      expect(vistos).not.toContain(false);
+      toque.marcarTocoSellar(false);
+      expect(vistos.at(-1)).toBe(false);
+      dejar?.();
+      const cuantos = vistos.length;
+      toque.marcarTocoSellar(true);
+      marcarToqueQueEspera(Date.now() + 10_000);
+      marcarToqueQueEspera(null);
+      toque.marcarTocoSellar(false);
+      expect(vistos).toHaveLength(cuantos);
+    } finally {
+      vi.doUnmock("./vitrina/en-vivo");
+    }
+  });
+
+  it("con Sellar tocado el juego ya no se cambia, tampoco mientras la tecla espera a la llave, y si no sella se vuelve a elegir", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    const { marcarToqueQueEspera } = await import("./toque-que-espera");
+    const tocarTodo = (): void => {
+      for (const sel of [".vit-sig", ".vit-ant", ".vit-sorpresa", '.vit-punto[data-juego="trompo"]']) escena().querySelector<HTMLButtonElement>(sel)?.click();
+    };
+    const apagada = (): boolean => escena().querySelector(".vit-sig")?.getAttribute("aria-disabled") === "true";
+    marcarTocoSellar(true);
+    expect(apagada()).toBe(true);
+    tocarTodo();
+    // Revisando: `freeze` ya volvió, la lista sigue abierta y el toque espera para seguir solo.
+    marcarToqueQueEspera(Date.now() + 10_000);
+    marcarTocoSellar(false);
+    expect(apagada()).toBe(true);
+    tocarTodo();
+    expect(elegidos).toEqual([]);
+    expect(app.game).toBe("race");
+    marcarToqueQueEspera(null);
+    expect(apagada()).toBe(false);
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(elegidos).toEqual(["sapo"]);
+  });
+
+  it("si la vitrina se monta con un toque de Sellar ya en curso, el juego en vivo lo sabe desde el principio", async () => {
+    const pedidos: { alSellar?: (fn: (v: boolean) => void) => () => void } = {};
+    vi.doMock("./vitrina/en-vivo", () => ({
+      montarEnVivo: (_: unknown, o: typeof pedidos) => {
+        pedidos.alSellar = o.alSellar;
+        return { mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined };
+      },
+    }));
+    try {
+      history.replaceState(null, "", "/?vitrina=1");
+      await montarConVitrina();
+      await conVitrina();
+      const { marcarTocoSellar } = await import("./logo-a-tiempo");
+      const { marcarToqueQueEspera } = await import("./toque-que-espera");
+      const alMontar = (): boolean[] => {
+        const vistos: boolean[] = [];
+        pedidos.alSellar?.((v) => vistos.push(v))();
+        return vistos;
+      };
+      expect(alMontar()).toEqual([]);
+      marcarTocoSellar(true);
+      expect(alMontar()).toEqual([true]);
+      marcarTocoSellar(false);
+      // El toque que espera a la llave con la tecla en Revisando también cuenta.
+      marcarToqueQueEspera(Date.now() + 10_000);
+      expect(alMontar()).toEqual([true]);
+      marcarToqueQueEspera(null);
+      expect(alMontar()).toEqual([]);
+    } finally {
+      vi.doUnmock("./vitrina/en-vivo");
+    }
+  });
+
+  it("si la vitrina termina de bajar en pleno toque de Sellar no se monta: queda la portada, y aparece si el sello no sigue", async () => {
+    let llegar = (): void => undefined;
+    const bajando = new Promise<void>((r) => (llegar = r));
+    vi.doMock("./vitrina/vitrina", async (orig) => {
+      await bajando;
+      return orig();
+    });
+    try {
+      history.replaceState(null, "", "/?vitrina=1");
+      await montarConVitrina();
+      const { marcarTocoSellar } = await import("./logo-a-tiempo");
+      marcarTocoSellar(true);
+      llegar();
+      await import("./vitrina/vitrina");
+      await Promise.resolve();
+      expect(escena().classList.contains("vitrina")).toBe(false);
+      expect(escena().querySelector("img")?.getAttribute("src")).toBe("/juegos/portada/race.webp");
+      marcarTocoSellar(false);
+      expect(escena().classList.contains("vitrina")).toBe(true);
+    } finally {
+      vi.doUnmock("./vitrina/vitrina");
+    }
+  });
+
+  it("desde el toque de Sellar hasta la lista siguiente, la vitrina que no había bajado no se pide", async () => {
+    const pedida = vi.fn();
+    vi.doMock("./vitrina/vitrina", async (orig) => {
+      pedida();
+      return orig();
+    });
+    try {
+      history.replaceState(null, "", "/?vitrina=1");
+      await montarConVitrina({ antes: async () => (await import("./logo-a-tiempo")).marcarTocoSellar(true) });
+      const { marcarTocoSellar } = await import("./logo-a-tiempo");
+      const { cerrarLista } = await import("./participants");
+      cerrarLista(true);
+      marcarTocoSellar(false);
+      // Algo vuelve a pintar la escena con la lista ya sellada.
+      $("prize").dispatchEvent(new Event("change"));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pedida).not.toHaveBeenCalled();
+      expect(escena().querySelector("img")?.getAttribute("src")).toBe("/juegos/portada/race.webp");
+      // Con la lista abierta otra vez, la vitrina baja y aparece.
+      cerrarLista(false);
+      $("prize").dispatchEvent(new Event("change"));
+      await vi.waitFor(() => expect(pedida).toHaveBeenCalled());
+      await conVitrina();
+    } finally {
+      vi.doUnmock("./vitrina/vitrina");
+    }
   });
 
   it("con la lista sellada la vitrina queda quieta: no elige nada y sigue el juego que cambia el sello o la espera", async () => {
