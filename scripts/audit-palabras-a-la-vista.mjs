@@ -2,7 +2,7 @@
  * El medidor de texto: cuántas palabras se ven en cada pantalla de la herramienta (docs/ux.md, "El presupuesto de texto").
  *
  *   CDP_PORT=9811 node scripts/audit-palabras-a-la-vista.mjs --base http://localhost:4173 \
- *     [--vistas celular,compu] [--idiomas es,en] [--temas claro,oscuro] [--sin-red] [--detalle]
+ *     [--vistas celular,compu] [--idiomas es,en] [--temas claro,oscuro] [--sin-red] [--detalle] [--ficha momentos]
  *
  * Abre cada pantalla en Chrome y cuenta las palabras que de verdad se ven en la ventana, sin los nombres, el premio ni la
  * cabecera. Sale con 1 si alguna pasa su tope: 22 la ficha, vacía o lista, y 25 las demás. En todas avisa además si hay
@@ -15,10 +15,15 @@
  * el celular y en una laptop de 1280 x 720. El pie del sitio cuenta si entra en la primera vista, sin haber bajado la página:
  * en la herramienta queda debajo (ficha.css), y si un día sube, se nota acá.
  *
+ * Con --ficha momentos mira la mesa por momentos: la hoja vacía y con nombres, la mesa sin premio, con uno y con dos renglones,
+ * Turnos, Amigo secreto, y cada ventana (Luma o archivo, Con QR, Traer más, Participaciones, Oficial o Prueba y Bases). La lista cerrada en
+ * adelante no cambia con la ficha: eso lo mira sin el parámetro.
+ *
  * La lista cerrada, la espera y el resultado se miran en el modo libre (sin cuenta y sin sellar en ninguna cadena), con el
  * número público de verdad: hace falta internet. Con --sin-red se miran solo las pantallas de antes de sellar.
  */
 import { launch, sleep } from "./lib/browser.mjs";
+import { A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
 import { TOPES, resumir, sonda } from "./lib/palabras-a-la-vista.mjs";
 
 const args = process.argv.slice(2);
@@ -30,6 +35,8 @@ const BASE = arg("base", "http://localhost:4173").replace(/\/$/, "");
 const idiomas = arg("idiomas", "es,en").split(",");
 const temas = arg("temas", "claro,oscuro").split(",");
 const detalle = args.includes("--detalle");
+/** `--ficha momentos`: la mesa por momentos, con sus pantallas y sus ventanas. Los topes y lo que cuenta son los mismos. */
+const conMomentos = pedirFicha(args);
 const sinRed = args.includes("--sin-red");
 const VISTAS = { celular: [390, 844, true], "celular-chico": [360, 640, true], tablet: [768, 1024, true], compu: [1440, 900, false], laptop: [1280, 720, false] };
 const vistas = arg("vistas", "celular,laptop").split(",");
@@ -58,6 +65,45 @@ async function medir(page, pantalla, tope, quien) {
   for (const m of r.maquina) console.log(`        enlace en letra de máquina: ${m}`);
 }
 
+/** Las pantallas de la mesa por momentos, en el orden en que las ve una persona. */
+async function medirMomentos(page, { quien, escribir, clic }) {
+  const premio = (n, texto) => page.eval(`(() => { const p = document.getElementById('momento-premio-${n}'); p.value = ${JSON.stringify(texto)}; p.dispatchEvent(new Event('input', { bubbles: true })); p.focus(); p.blur(); return true; })()`);
+  const seVe = (sel) => page.eval(`!!document.querySelector(${JSON.stringify(sel)})?.checkVisibility()`);
+  const ventana = async (abrir, nombre, cerrar) => {
+    await clic(page, abrir);
+    await medir(page, nombre, TOPES.demas, quien);
+    await clic(page, cerrar);
+  };
+  const aLaHoja = async () => {
+    if (await seVe("#mesa-plegada-cambiar")) await clic(page, "#mesa-plegada-cambiar");
+  };
+  await medir(page, "la hoja vacía", TOPES.fichaVacia, quien);
+  await ventana("#momento-subir", "ventana Luma o archivo", "#momento-agregar-cerrar");
+  await ventana("#momento-qr", "ventana Con QR", "#momento-qr-menu-cerrar");
+  await escribir(page, NOMBRES.join("\n"));
+  await medir(page, "la hoja con nombres", TOPES.fichaLista, quien);
+  await ventana("#momento-agregar", "ventana Traer más", "#momento-agregar-cerrar");
+  await clic(page, "#momento-agregar");
+  await clic(page, "#momento-agregar-varias");
+  await medir(page, "ventana Participaciones", TOPES.demas, quien);
+  await clic(page, "#btn-varias-listo");
+  await page.eval(A_LA_MESA_JS);
+  await medir(page, "la mesa, sin premio", TOPES.fichaLista, quien);
+  if (await seVe("#mesa-ficha-modo")) await ventana("#mesa-ficha-modo", "ventana Oficial o Prueba", "#mesa-modo-ventana-cerrar");
+  await premio(1, "Un termo");
+  await medir(page, "la mesa, con un premio", TOPES.fichaLista, quien);
+  await ventana("#mesa-ficha-bases", "ventana Bases", "#mesa-bases-cerrar");
+  await clic(page, "#momento-otro-premio");
+  await premio(2, "Una bici");
+  await medir(page, "la mesa, con dos renglones de premios", TOPES.demas, quien);
+  for (const [boton, nombre] of [["#btn-turnos", "la mesa en Turnos"], ["#btn-amigo", "la mesa en Amigo secreto"]]) {
+    await aLaHoja();
+    await clic(page, boton);
+    await page.eval(A_LA_MESA_JS);
+    await medir(page, nombre, TOPES.fichaLista, quien);
+  }
+}
+
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9222), width: 1440, height: 900 });
 try {
   for (const vista of vistas) {
@@ -80,6 +126,11 @@ try {
         const clic = (page, sel) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('falta ${sel}'); e.click(); return true; })()`);
 
         let page = await abrir("/?red=prueba#sortear");
+        if (conMomentos) {
+          await medirMomentos(page, { quien, escribir, clic });
+          await page.send("Page.close").catch(() => {});
+          continue;
+        }
         await medir(page, "ficha vacía", TOPES.fichaVacia, quien);
         await escribir(page, NOMBRES.join("\n"));
         await medir(page, "ficha lista, sin premio", TOPES.fichaLista, quien);

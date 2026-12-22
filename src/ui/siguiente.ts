@@ -15,7 +15,7 @@ import { canonicalList } from "../protocol/canonical";
 import { topeDeGanadores } from "../stellar/config";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { premioDelResumen, premiosEscritos } from "./premios-escritos";
-import { botonDelMomento, momentoActual } from "./momentos/momentos";
+import { botonDelMomento, loQueFaltaEnLaMesa, modoEnLaBarra, momentoActual } from "./momentos/momentos";
 import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto } from "./orden-de-premios";
 import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./tapa-la-sala";
@@ -341,6 +341,9 @@ const linea = (s: Toca, detalle = s.detalle): string => {
   if (enStand()) return conMayuscula(detalle);
   const m = momentoActual();
   if (m === null) return lineaDelPaso(t("sigPaso").replace("{n}", String(s.paso)), detalle);
+  // Con algo que frena en los premios la barra dice qué falta, no solo en qué paso se está (#646).
+  const falta = s.paso === 2 ? loQueFaltaEnLaMesa() : null;
+  if (falta !== null) return falta.texto;
   return s.paso <= 2 ? lineaDelPaso(t("momPaso").replace("{n}", String(numeroDe(m))), t(TITULO_DE[m])) : conMayuscula(detalle);
 };
 
@@ -422,6 +425,20 @@ function pintarBarra(s: Toca, mostrar: boolean): void {
     const ico = s.boton.dataset.ico;
     if (ico && btn.dataset.ico !== ico) btn.dataset.ico = ico;
     else if (!ico && btn.dataset.ico) delete btn.dataset.ico;
+    // Con algo que frena en los premios, lo que falta se lee arriba de la tecla de la barra y no solo en el lector (src/ficha.css).
+    // Si frena, la tecla de la barra se ve apagada. Si lo que faltó fueron sorteos, no: su toque los consigue.
+    const falta = s.paso === 2 ? loQueFaltaEnLaMesa() : null;
+    if (falta !== null) bar.dataset.falta = falta.frena ? "1" : "sorteos";
+    else delete bar.dataset.falta;
+    // Con la mesa por momentos, la barra lleva el modo en que se va a sellar (src/ficha.css): la ficha que lo dice quedó fuera.
+    const modo = s.paso === 2 ? modoEnLaBarra() : null;
+    if (modo) {
+      btn.dataset.modo = modo.texto;
+      btn.dataset.modoEs = modo.oficial ? "oficial" : "prueba";
+    } else if (btn.dataset.modo !== undefined) {
+      delete btn.dataset.modo;
+      delete btn.dataset.modoEs;
+    }
     btn.disabled = s.boton.disabled;
     btn.classList.toggle("lista", s.boton.classList.contains("lista"));
     const p = $("sig-paso");

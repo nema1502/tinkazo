@@ -117,12 +117,13 @@ describe("con la bandera, la hoja y la mesa", () => {
     expect($("momento-mesa").contains($("nw"))).toBe(true);
     expect($("momento-mesa").contains($("mas-opciones"))).toBe(true);
     expect($("momento-mesa").contains($("btn-freeze"))).toBe(true);
-    // Lo único nuevo con id: las secciones, sus títulos, sus botones, la hoja plegada y los lugares de la parte 1b.
+    // Lo único nuevo con id: las secciones, sus títulos, sus botones, la hoja plegada y la vitrina y las fichas.
     const nuevos = [...document.querySelectorAll("[id]")].map((e) => e.id).filter((id) => id.startsWith("momento-") || id.startsWith("mesa-"));
     expect(document.querySelectorAll("[id]").length - total).toBe(nuevos.length);
-    // La mesa deja su lugar a la vitrina y a las fichas Oficial, Logo y Bases, que llegan en la parte 1b.
-    expect($("mesa-vitrina").hidden).toBe(true);
-    expect($("mesa-fichas").contains($("momento-opciones"))).toBe(true);
+    // La vitrina lleva la escena de siempre, y las fichas van en el lugar de Opciones, que queda escondido.
+    expect($("mesa-vitrina").contains($("ficha-escena"))).toBe(true);
+    expect($("mesa-fichas").contains($("mesa-ficha-logo"))).toBe(true);
+    expect($("mas-opciones").hidden).toBe(true);
   });
 
   it("los manejadores de siempre siguen andando: el nodo es el mismo", async () => {
@@ -534,14 +535,14 @@ function comoLaLista(nombres: number): void {
 describe("la hoja, ¿Quiénes participan?", () => {
   const seVe = (id: string): boolean => $(id).closest("[hidden]") === null && $(id).closest("dialog:not([open])") === null;
 
-  it("sin nombres, la principal es Pegar lista, pegada abajo; al lado van Desde Luma o un archivo y Probar con un ejemplo", async () => {
+  it("sin nombres, la principal es Pegar lista, pegada abajo; al lado van Luma o archivo y Probar con un ejemplo", async () => {
     estado = { ...estado, nombres: 0 };
     modulo = await montar();
     expect(seVe("btn-pegar")).toBe(true);
     expect($("btn-pegar").parentElement?.classList.contains("momento-accion")).toBe(true);
     expect(seVe("momento-lista-seguir")).toBe(false);
     expect(seVe("momento-subir")).toBe(true);
-    expect($("momento-subir").textContent).toBe("Desde Luma o un archivo");
+    expect($("momento-subir").textContent).toBe("Luma o archivo");
     expect($("btn-ensayo").textContent).toBe("Probar con un ejemplo");
     expect(seVe("momento-agregar")).toBe(false);
     expect(seVe("btn-mas-formas")).toBe(false);
@@ -549,7 +550,7 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(seVe("lista-cab")).toBe(false);
   });
 
-  it("con la lista vacía, Desde Luma o un archivo abre el menú con Un archivo y Luma, y Un archivo usa el archivo de siempre", async () => {
+  it("con la lista vacía, Luma o archivo abre el menú con Un archivo y Luma, y Un archivo usa el archivo de siempre", async () => {
     estado = { ...estado, nombres: 0, premios: 1 };
     modulo = await montar();
     const pedido = vi.fn((e: Event) => e.preventDefault());
@@ -559,7 +560,7 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(menu.hasAttribute("open")).toBe(true);
     expect($("momento-subir").getAttribute("aria-expanded")).toBe("true");
     // El título es el del botón que lo abrió, y Pegar no está: con la lista vacía, Pegar lista ya es la tecla.
-    expect($("momento-agregar-t").textContent).toBe("Desde Luma o un archivo");
+    expect($("momento-agregar-t").textContent).toBe("Luma o archivo");
     expect($("momento-agregar-pegar").hidden).toBe(true);
     expect(document.activeElement).toBe($("momento-agregar-subir"));
     // Luma y sus pasos, en dos toques desde la lista vacía.
@@ -572,14 +573,15 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(document.activeElement).toBe($("momento-subir"));
   });
 
-  it("con nombres, Traer más nombres y Veces por persona; Pegar lista pasa al menú", async () => {
+  it("con nombres, Traer más; Pegar lista, Con QR y Participaciones pasan al menú", async () => {
     modulo = await montarEnLaHoja();
     expect(seVe("btn-pegar")).toBe(false);
     expect(seVe("momento-subir")).toBe(false);
     expect(seVe("momento-agregar")).toBe(true);
-    expect($("momento-agregar").textContent).toBe("Traer más nombres");
-    expect($("momento-agregar").nextElementSibling).toBe($("btn-varias"));
-    expect($("btn-varias").textContent).toBe("Veces por persona");
+    expect($("momento-agregar").textContent).toBe("Traer más");
+    // Participaciones va en el menú: su botón de siempre queda en el cuadro de Opciones, escondido.
+    expect(seVe("btn-varias")).toBe(false);
+    expect(seVe("momento-qr")).toBe(false);
     // Una sola acción de color a la vista.
     const deColor = [...$("momento-lista").querySelectorAll<HTMLElement>(".primary")].filter((b) => b.closest("[hidden]") === null);
     expect(deColor.map((b) => b.id)).toEqual(["momento-lista-seguir"]);
@@ -589,8 +591,9 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect($("momento-mostrar").dataset.ico).toBe("sala");
   });
 
-  it("Traer más nombres abre un solo menú centrado con Pegar, Un archivo y Luma, cada uno con su título y su línea", async () => {
+  it("Traer más abre un solo menú centrado con Pegar, Un archivo, Luma, Con QR y Participaciones, en 25 palabras", async () => {
     modulo = await montarEnLaHoja();
+    comoLaLista(10);
     const agregar = $("momento-agregar");
     const menu = $("momento-agregar-menu");
     expect(menu.tagName).toBe("DIALOG");
@@ -601,18 +604,14 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(menu.hasAttribute("open")).toBe(true);
     expect(agregar.getAttribute("aria-expanded")).toBe("true");
     expect(menu.getAttribute("aria-labelledby")).toBe("momento-agregar-t");
-    expect($("momento-agregar-t").textContent).toBe("Traer más nombres");
+    expect($("momento-agregar-t").textContent).toBe("Traer más");
     expect(document.activeElement).toBe($("momento-agregar-pegar"));
-    // Equipos está solo con un registro abierto en esta pestaña: acá no hay.
     const formas = [...menu.querySelectorAll<HTMLElement>(".momento-menu-ops > button")].filter((b) => !b.hidden);
-    expect(formas.map((b) => b.querySelector("b")?.textContent)).toEqual(["Pegar", "Un archivo", "Luma", "Rondas de stand", "Jugar en celulares"]);
-    expect(formas.map((b) => b.querySelector("small")?.textContent)).toEqual([
-      "Lo que copiaste de WhatsApp o de una hoja de cálculo",
-      "Un nombre por renglón",
-      "Los inscritos de tu evento",
-      "Para quienes pasan por tu puesto",
-      "Cada persona juega desde su celular",
-    ]);
+    expect(formas.map((b) => b.querySelector("b")?.textContent)).toEqual(["Pegar", "Un archivo", "Luma", "Con QR", "Participaciones"]);
+    // Lo que explica cada una se lee en su línea chica: en el celular no hay ayuda al pasar el mouse.
+    expect(formas.map((b) => b.querySelector("small")?.textContent)).toEqual(["De WhatsApp", "Un nombre por renglón", "Los inscritos", "", "Cuántas veces está cada uno"]);
+    const palabras = palabrasALaVista(menu);
+    expect(palabras.length, palabras.join(" ")).toBeLessThanOrEqual(25);
     expect($("luma-q").querySelector(".momento-op-dato")?.textContent).toBe("2 pasos");
     // Cada forma mide 44 px o más, con su nombre para el lector: lo que se lee.
     expect(leer("src/ficha.css")).toMatch(/\.momento-op \{[^}]*min-height: 56px/);
@@ -687,12 +686,12 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(leer("src/ficha.css")).toMatch(/\.ficha-hoja\[data-momento\] #btn-otro-nombre \{\s*position: static;/);
   });
 
-  it("en la hoja no están el premio, cuántos ganan, el logo, las bases ni la red, y el stand y los celulares van en el menú", async () => {
+  it("en la hoja no están el premio, cuántos ganan, el logo, las bases ni la red, y el stand y los celulares van en Con QR", async () => {
     modulo = await montar();
     const lista = $("momento-lista");
     for (const id of ["prize", "nw", "logo-poner", "btn-rules-pre", "btn-red"]) expect(lista.contains($(id)), id).toBe(false);
     for (const id of ["btn-stand", "btn-interactivos", "btn-mas-formas"]) expect(seVe(id), id).toBe(false);
-    for (const id of ["momento-agregar-stand", "momento-agregar-celulares"]) expect($("momento-agregar-menu").contains($(id)), id).toBe(true);
+    for (const id of ["momento-qr-menu-stand", "momento-qr-menu-celulares"]) expect($("momento-qr-menu").contains($(id)), id).toBe(true);
   });
 
   it("la hoja y la mesa se leen en 22 palabras como mucho, sin nombres y con nombres", async () => {
@@ -714,11 +713,17 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(mesa.length, mesa.join(" ")).toBeLessThanOrEqual(22);
   });
 
-  it("en la compu y al 200 % Escribir otro lleva su palabra a la vista, no solo el más", () => {
-    expect(leer("src/ficha.css")).not.toMatch(/#btn-otro-nombre \{[^}]*font-size: 0/);
+  it("Escribir otro lleva su palabra en el celular, al 200 % y sin mouse; en la compu con mouse aparece al acercarse o al escribir", async () => {
+    const reglas = [...leer("src/ficha.css").matchAll(/^.*#btn-otro-nombre[^{\n]*\{[^}]*font-size: 0.*$/gm)];
+    expect(reglas).toHaveLength(1);
+    expect(reglas[0]?.[0]).toContain(".cuadro:not(:hover, :focus-within) + #btn-otro-nombre:not(:hover, :focus-visible)");
+    expect(consultasDeMomentos((c) => c.trim() === "@media (min-width: 900px) and (hover: hover)").join("\n")).toContain("font-size: 0");
+    modulo = await montar();
+    expect($("btn-otro-nombre").getAttribute("aria-label")).toBe("Escribir otro nombre");
+    expect($("btn-otro-nombre").dataset.ico).toBe("mas");
   });
 
-  it("antes de sellar, la mesa dice el juego y el modo junto a la tecla, y la tecla los lleva en su descripción", async () => {
+  it("antes de sellar, la vitrina dice el juego y la tecla lleva el juego y el modo en su descripción", async () => {
     await preparar();
     $("ficha-escena").dataset.juego = "race";
     $("btn-freeze").dataset.modo = "Modo prueba";
@@ -727,14 +732,18 @@ describe("la hoja, ¿Quiénes participan?", () => {
     const linea = $("mesa-juego-modo");
     expect($("momento-mesa").contains(linea)).toBe(true);
     expect(linea.hidden).toBe(false);
-    expect(linea.textContent).toBe("Juego: Carrera de llamas Modo: Prueba");
+    // A la vista no se repite: el juego lo dice la vitrina y el modo, su ficha.
+    expect(linea.classList.contains("sr-only")).toBe(true);
+    expect(linea.textContent).toBe("Juego: Carrera de llamas. Modo: Prueba.");
+    expect(document.querySelector(".mesa-vitrina-nombre")?.textContent).toBe("Carrera de llamas");
     expect(($("btn-freeze").getAttribute("aria-describedby") ?? "").split(" ")).toContain("mesa-juego-modo");
     const mesa = palabrasALaVista($("momento-mesa"));
     expect(mesa.length, mesa.join(" ")).toBeLessThanOrEqual(22);
     // Cambia el juego: la línea lo sigue.
     $("ficha-escena").dataset.juego = "wheel";
     await Promise.resolve();
-    expect(linea.textContent).toBe("Juego: Ruleta Modo: Prueba");
+    expect(linea.textContent).toBe("Juego: Ruleta. Modo: Prueba.");
+    expect(document.querySelector(".mesa-vitrina-nombre")?.textContent).toBe("Ruleta");
     // En Amigo secreto no se juega nada, y sin modo (el ensayo) no se dice ninguno: no queda nada.
     $("ficha-escena").dataset.juego = "amigo";
     delete $("btn-freeze").dataset.modo;
@@ -783,7 +792,6 @@ describe("la hoja, ¿Quiénes participan?", () => {
       expect(clave in T.es, clave).toBe(false);
       expect(clave in T.en, clave).toBe(false);
     }
-    expect(leer("src/ui/momentos/todo-listo.ts")).not.toMatch(/textoDePersonas|textoDePremios/);
   });
 
   it("con el menú abierto, el stand devuelve todo a su lugar", async () => {
@@ -827,7 +835,7 @@ describe("lo que acompaña a la mesa", () => {
   });
 
   it("los textos nuevos están en los dos idiomas y siguen la forma de escribir de la casa", () => {
-    const claves = ["momMesa", "momSeguirCon", "momEscribirOtro", "momEscribirOtroAria", "momGanaUno", "momGanaN", "momGrupoPremio", "momSacarPremioAria", "momOrdenar", "momOrdenarAyuda", "momSubirAria", "momBajarAria", "momNombrePh", "momProbarEjemplo", "momVeces"];
+    const claves = ["momMesa", "momSeguirCon", "momEscribirOtro", "momEscribirOtroAria", "momGanaUno", "momGanaN", "momGrupoPremio", "momSacarPremioAria", "momOrdenar", "momOrdenarAyuda", "momSubirAria", "momBajarAria", "momNombrePh", "momProbarEjemplo", "momMasPremio", "momOtroPremio", "momConQr", "momConQrT", "momNoSeGuarda", "momAbierto", "momEquiposCupon", "momPartL", "momModoT", "momModoOfL", "momModoPrL", "momTeQuedan", "momQueda1", "momUsa2", "momModoVuelve", "momBasesDe", "momBasesSin", "momVerTodo", "momMandar", "momCopiar", "momTeclaTurnos", "momTeclaEquipos", "momTeclaAmigos", "momTeclaDelMes", "momTeclaOtraRed", "momSinSorteos"];
     for (const l of ["es", "en"] as const) {
       for (const clave of claves) {
         const texto = T[l][clave];
@@ -854,9 +862,9 @@ describe("lo que acompaña a la mesa", () => {
   it("cada dibujo que pone la mesa tiene su dibujo en la familia de íconos", () => {
     const iconos = leer("src/iconos.css") + leer("src/iconos-mesa.css");
     const dibujados = new Set([...iconos.matchAll(/\[data-ico="([\w-]+)"\]/g)].map((m) => m[1]));
-    for (const archivo of ["src/ui/momentos/momentos.ts", "src/ui/momentos/premios-filas.ts", "src/ui/momentos/todo-listo.ts"]) {
+    for (const archivo of ["src/ui/momentos/momentos.ts", "src/ui/momentos/premios-filas.ts", "src/ui/momentos/fichas.ts", "src/ui/momentos/ventana-bases.ts"]) {
       const codigo = leer(archivo);
-      const usados = [...codigo.matchAll(/dataset\.ico = "([a-z]+)"/g), ...codigo.matchAll(/boton\("[^"]*", "[^"]*", "[^"]*", "([a-z]+)"\)/g), ...codigo.matchAll(/\bico: "([a-z]+)"/g)].map((m) => m[1]);
+      const usados = [...codigo.matchAll(/dataset\.ico = "([a-z]+)"/g), ...codigo.matchAll(/boton\("[^"]*", "[^"]*", "[^"]*", "([a-z]+)"\)/g), ...codigo.matchAll(/\bico: "([a-z]+)"/g), ...codigo.matchAll(/boton\("[^"]*", "[^"]*", "[^"]*", "([a-z]+)", "[^"]*"\)/g)].map((m) => m[1]);
       expect(usados.length, archivo).toBeGreaterThan(0);
       for (const u of usados) expect(dibujados.has(u), `${archivo}: ${u}`).toBe(true);
     }
@@ -883,64 +891,59 @@ function consultasDeMomentos(pide: (consulta: string) => boolean): string[] {
 }
 
 describe("Opciones y la cabecera", () => {
-  it("Veces por persona tiene la forma de Traer más nombres en la hoja, y al desmontar vuelve a ser un cuadro de Opciones", async () => {
-    modulo = await montar();
-    const varias = $("btn-varias");
-    expect(varias.classList.contains("cuadro-op")).toBe(false);
-    expect(varias.classList.contains("ghost")).toBe(true);
-    expect(varias.dataset.ico).not.toBe("veces");
-    modulo.desmontarMomentos();
-    modulo = null;
-    expect(varias.classList.contains("cuadro-op")).toBe(true);
-    expect(varias.dataset.ico).toBe("veces");
+  it("Participaciones queda en el cuadro de Opciones con su forma de siempre, y su renglón en Traer más lo toca", async () => {
+    await preparar();
+    const toque = vi.fn();
+    $("btn-varias").addEventListener("click", toque);
+    $("btn-varias").hidden = false;
+    modulo = await import("./momentos");
+    modulo.montarMomentos({ leer: () => estado });
+    modulo.irAlMomento("lista");
+    expect($("btn-varias").classList.contains("cuadro-op")).toBe(true);
+    expect($("btn-varias").dataset.ico).toBe("veces");
+    $("momento-agregar").click();
+    $("momento-agregar-varias").click();
+    expect(toque).toHaveBeenCalledTimes(1);
+    expect($("momento-agregar-menu").hasAttribute("open")).toBe(false);
   });
 
-  it("Opciones es un menú centrado con renglones con palabras: abre, se cierra con Escape y devuelve el foco", async () => {
-    modulo = await montar();
+  it("Opciones no está: el logo y las bases son fichas a la vista, y Bases se abre, se cierra con Escape y devuelve el foco", async () => {
+    await preparar();
+    $("rules-pre-row").style.display = "";
+    modulo = await import("./momentos");
+    modulo.montarMomentos({ leer: () => estado });
     modulo.irAlMomento("mesa");
-    // El cuadro de siempre no está: en su lugar, Opciones con su palabra.
     expect($("mas-opciones").hidden).toBe(true);
-    const abrir = $("momento-opciones");
-    expect(abrir.textContent).toBe("Opciones");
+    expect(document.getElementById("momento-opciones")).toBeNull();
+    expect($("mesa-ficha-logo").textContent).toBe("Logo");
+    const abrir = $("mesa-ficha-bases");
+    expect(abrir.textContent).toBe("Bases");
     expect(abrir.getAttribute("aria-haspopup")).toBe("dialog");
     abrir.focus();
     abrir.click();
-    const menu = $("momento-opciones-menu");
+    const menu = $("mesa-bases");
     expect(menu.hasAttribute("open")).toBe(true);
     expect(abrir.getAttribute("aria-expanded")).toBe("true");
-    expect($("momento-opciones-menu-t").textContent).toBe("Opciones");
-    // El logo dice cómo está ahora. Ayuda no está acá: va en Más, en la cabecera.
-    const logo = $("momento-op-logo");
-    expect(logo.querySelector("b")?.textContent).toBe("Logo");
-    expect(logo.querySelector(".momento-op-dato")?.textContent).toBe("Sin logo");
-    expect(document.activeElement).toBe(logo);
-    expect(menu.textContent).not.toContain("Ayuda");
-    logo.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe($("mesa-bases-mandar"));
+    $("mesa-bases-mandar").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(menu.hasAttribute("open")).toBe(false);
     expect(abrir.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(abrir);
-    // Cerrar con su palabra también cierra.
-    abrir.click();
-    expect($("momento-opciones-menu-cerrar").textContent).toBe("Cerrar");
-    $("momento-opciones-menu-cerrar").click();
-    expect(menu.hasAttribute("open")).toBe(false);
-    expect(document.activeElement).toBe(abrir);
   });
 
-  it("cada renglón de Opciones toca el botón de siempre, con el menú ya cerrado", async () => {
+  it("la ficha Logo toca el cuadro de siempre, y lleva su nombre para el lector", async () => {
     await preparar();
     const logo = vi.fn();
     $("logo-poner").addEventListener("click", logo);
     modulo = await import("./momentos");
     modulo.montarMomentos({ leer: () => estado });
     modulo.irAlMomento("mesa");
-    $("momento-opciones").click();
-    $("momento-op-logo").click();
+    expect($("mesa-ficha-logo").getAttribute("aria-label")).toBe($("logo-poner").getAttribute("aria-label"));
+    $("mesa-ficha-logo").click();
     expect(logo).toHaveBeenCalledTimes(1);
-    expect($("momento-opciones-menu").hasAttribute("open")).toBe(false);
   });
 
-  it("la cabecera: Sortear no está dentro de la herramienta, y Más trae el idioma con palabras antes de Para empresas", async () => {
+  it("la cabecera: en el celular Sortear no está dentro de la herramienta, y Más trae el idioma con palabras antes de Para empresas", async () => {
     modulo = await montar();
     const idioma = $("momento-idioma");
     // Dice a cuál pasa, con el nombre de ese idioma en sí mismo y su `lang`: quien llegó al idioma que no lee lo encuentra.
@@ -974,7 +977,7 @@ describe("parte 7: nada de lo que había se pierde", () => {
     modulo?.irAlMomento("mesa");
   };
 
-  it("Rondas de stand y Jugar en celulares están en el menú para traer nombres, también con la lista vacía, y tocan los de siempre", async () => {
+  it("Rondas de stand y Jugar en celulares están en Con QR, a la vista con la lista vacía y en Traer más con nombres, y tocan los de siempre", async () => {
     estado = { ...estado, nombres: 0, premios: 1 };
     await preparar();
     const stand = vi.fn();
@@ -983,59 +986,60 @@ describe("parte 7: nada de lo que había se pierde", () => {
     $("btn-interactivos").addEventListener("click", celulares);
     modulo = await import("./momentos");
     modulo.montarMomentos({ leer: () => estado });
-    $("momento-subir").click();
-    expect(seVe("momento-agregar-stand")).toBe(true);
-    expect(seVe("momento-agregar-celulares")).toBe(true);
-    expect($("momento-agregar-stand").querySelector("b")?.textContent).toBe("Rondas de stand");
-    expect($("momento-agregar-celulares").querySelector("b")?.textContent).toBe("Jugar en celulares");
-    $("momento-agregar-stand").click();
+    expect(seVe("momento-qr")).toBe(true);
+    $("momento-qr").click();
+    expect($("momento-qr-menu-t").textContent).toBe("¿Cómo se suman?");
+    // Las dos dicen que el resultado no se guarda, y para quién son se lee en su línea, no solo al pasar el mouse.
+    for (const [id, titulo, linea] of [["momento-qr-menu-stand", "Rondas de stand", T.es.momStandL], ["momento-qr-menu-celulares", "Jugar en celulares", T.es.momCelularesL]] as const) {
+      expect(seVe(id)).toBe(true);
+      expect($(id).querySelector("b")?.textContent).toBe(titulo);
+      expect($(id).querySelector(".momento-op-dato")?.textContent).toBe("");
+      expect($($(id).getAttribute("aria-describedby") ?? "").textContent, id).toBe("Resultados sin guardar");
+      expect($(id).querySelector<HTMLElement>("small")?.hidden).toBe(false);
+      expect($(id).querySelector("small")?.textContent).toBe(linea);
+    }
+    $("momento-qr-menu-stand").click();
     expect(stand).toHaveBeenCalledTimes(1);
-    expect($("momento-agregar-menu").hasAttribute("open")).toBe(false);
+    expect($("momento-qr-menu").hasAttribute("open")).toBe(false);
     estado = { ...estado, nombres: 10 };
     modulo.refrescarMomentos();
     $("momento-agregar").click();
-    $("momento-agregar-celulares").click();
+    for (const [id, linea] of [["momento-agregar-pegar", T.es.momOpPegarL], ["momento-agregar-subir", T.es.momOpArchivoL]] as const) {
+      expect($(id).querySelector<HTMLElement>("small")?.hidden, id).toBe(false);
+      expect($(id).querySelector("small")?.textContent, id).toBe(linea);
+    }
+    $("momento-agregar-qr").click();
+    expect($("momento-agregar-menu").hasAttribute("open")).toBe(false);
+    $("momento-qr-menu-celulares").click();
     expect(celulares).toHaveBeenCalledTimes(1);
   });
 
-  it("Opciones de la mesa trae Rondas de stand, Jugar en celulares, Revisar la red, Equipos y Copiar bases, y cada uno toca el de siempre", async () => {
+  it("Bases: Mandar y Copiar tocan los de siempre, y lo que dicen al usarlos queda en la ventana mientras la mesa está armada", async () => {
     await preparar();
     const toques: string[] = [];
-    for (const id of ["btn-stand", "btn-interactivos", "btn-red", "btn-volver-equipos", "btn-rules-pre-copiar"]) $(id).addEventListener("click", () => toques.push(id));
-    // Las bases y la vuelta a los equipos se ven solo cuando corresponde: acá, las dos.
+    for (const id of ["btn-rules-pre", "btn-rules-pre-copiar"]) $(id).addEventListener("click", () => toques.push(id));
     $("rules-pre-row").style.display = "";
-    $("btn-volver-equipos").hidden = false;
     modulo = await import("./momentos");
     modulo.montarMomentos({ leer: () => estado });
     aTodoListo();
-    $("momento-opciones").click();
-    const menu = $("momento-opciones-menu");
-    const renglones = [...menu.querySelectorAll<HTMLButtonElement>(".momento-menu-ops > button")].filter((b) => !b.hidden);
-    expect(renglones.map((b) => b.querySelector("b")?.textContent)).toEqual(["Logo", "Bases", "Copiar bases", "Equipos", "Rondas de stand", "Jugar en celulares", "Revisar la red"]);
-    // Cada uno con su línea chica.
-    for (const b of renglones) expect(b.querySelector("small")?.textContent?.length, b.id).toBeGreaterThan(0);
-    for (const id of ["momento-op-copiar", "momento-op-equipos", "momento-op-stand", "momento-op-celulares", "momento-op-red"]) {
-      $("momento-opciones").click();
-      $(id).click();
-      expect(menu.hasAttribute("open"), id).toBe(false);
-    }
-    expect(toques).toEqual(["btn-rules-pre-copiar", "btn-volver-equipos", "btn-stand", "btn-interactivos", "btn-red"]);
-    // La línea que dice dónde pegar las bases copiadas se ve en la mesa, no en el cuadro escondido de siempre.
-    expect($("momento-mesa").contains($("bases-pegar"))).toBe(true);
-    expect($("bases-pegar").closest("#mas-opciones")).toBeNull();
-    // Sin registro de equipos ni bases, sus renglones no están.
-    $("btn-volver-equipos").hidden = true;
+    $("mesa-ficha-bases").click();
+    expect(document.querySelector(".mesa-bases-linea")?.textContent).toBe("Sorteo entre 10 personas. Gana 1.");
+    $("mesa-bases-mandar").click();
+    $("mesa-bases-copiar").click();
+    expect(toques).toEqual(["btn-rules-pre", "btn-rules-pre-copiar"]);
+    for (const id of ["bases-pegar", "rules-pre-text"]) expect($("mesa-bases").contains($(id)), id).toBe(true);
+    $("mesa-bases-cerrar").click();
+    // Sin bases que mandar, la ficha no está. Revisar la red sigue en la página, para las pruebas.
     $("rules-pre-row").style.display = "none";
-    $("momento-opciones").click();
-    expect($("momento-op-equipos").hidden).toBe(true);
-    expect($("momento-op-copiar").hidden).toBe(true);
-    // Al desmontar, cada cosa vuelve a su lugar de siempre.
+    modulo.refrescarMomentos();
+    expect($("mesa-ficha-bases").hidden).toBe(true);
+    expect($("btn-red").closest("[hidden]")).toBe($("mas-opciones"));
     modulo.desmontarMomentos();
     modulo = null;
     expect($("mas-opciones").contains($("bases-pegar"))).toBe(true);
   });
 
-  it("Equipos, en Opciones, abre el registro a la vista: la ficha es la de siempre y el foco va al título del registro", async () => {
+  it("Equipos con cupón, en Con QR, abre el registro a la vista: la ficha es la de siempre y el foco va al título del registro", async () => {
     await preparar();
     // El registro de siempre (`equipos-sala.ts`), escondido, y la vuelta a él, que lo muestra.
     const panel = document.createElement("section");
@@ -1052,16 +1056,18 @@ describe("parte 7: nada de lo que había se pierde", () => {
     });
     modulo = await import("./momentos");
     modulo.montarMomentos({ leer: () => estado });
-    aTodoListo();
-    $("momento-opciones").click();
-    $("momento-op-equipos").click();
+    modulo.irAlMomento("lista");
+    $("momento-agregar").click();
+    $("momento-agregar-qr").click();
+    expect($("momento-qr-menu-equipos").querySelector(".momento-op-dato")?.textContent).toBe("Abierto");
+    $("momento-qr-menu-equipos").click();
     await esperar();
     expect(document.querySelector("section.momento")).toBeNull();
     expect(panel.closest("[hidden]")).toBeNull();
     expect(document.activeElement).toBe(titulo);
   });
 
-  it("al cerrar el registro de equipos con el foco en Más formas, el foco va a Traer más nombres, que se ve", async () => {
+  it("al cerrar el registro de equipos con el foco en Más formas, el foco va a Traer más, que se ve", async () => {
     modulo = await montarEnLaHoja();
     const panel = document.createElement("section");
     panel.id = "equipos-panel";
@@ -1076,16 +1082,15 @@ describe("parte 7: nada de lo que había se pierde", () => {
     expect(seVe("momento-agregar")).toBe(true);
   });
 
-  it("Prueba u Oficial se dice una vez: con la cuenta adentro, en la cabecera queda en el borde del chip", () => {
+  it("Prueba u Oficial se dice una vez, en su ficha: con la mesa armada la marca no está en la cabecera ni en la tecla, salvo que algo esté mal", () => {
     const css = leer("src/ficha.css");
-    expect(css).toContain('body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge:not(.bad):has(+ .cuenta-chip.dentro) { display: none; }');
-    expect(css).toContain('body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge.main:not(.bad) + .cuenta-chip.dentro { border-left: 7px solid var(--teal); }');
-    expect(css).toContain('body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge:not(.main):not(.bad) + .cuenta-chip.dentro { border-left: 7px solid var(--orange); }');
+    expect(css).toContain('body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"]:has(#sec-participants .ficha-hoja[data-momento]) header .auth > button.netbadge:not(.bad) { display: none; }');
+    expect(css).toContain(".ficha-hoja[data-momento] #btn-freeze[data-modo]::after { content: none !important; }");
   });
 
   it("los textos nuevos están en los dos idiomas y siguen la forma de escribir de la casa", () => {
     for (const l of ["es", "en"] as const) {
-      for (const clave of ["momStandL", "momCelularesL", "momRedL", "momEquiposL", "momCopiarBasesL", "momMostrarAria"]) {
+      for (const clave of ["momStandL", "momCelularesL", "momEquiposL", "momMostrarAria"]) {
         const texto = T[l][clave];
         expect(typeof texto, `${l}.${clave}`).toBe("string");
         expect(texto as string, `${l}.${clave}`).not.toMatch(/[;«»·—–]/);

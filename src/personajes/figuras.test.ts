@@ -2,17 +2,23 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { clave, type Clave } from "./clave";
 import { CARAS } from "./dibujos";
-import { armar, elegir, grilla, hueco, MEDIDAS, nivelPara, PIEZAS, type Eleccion, type Gesto, type Grilla, type Nivel } from "./figuras";
-import { GORRO, NO_VAN } from "./motor";
+import { armar, elegir, grilla, hueco, MEDIDAS, medidas, nivelPara, PIEZAS, posar, type Eleccion, type Grilla, type Momento, type Nivel } from "./figuras";
+import { leerNombre } from "./genero";
+import { GORRO, NO_VAN, SE_LEE, type Expresion } from "./motor";
 import vectores from "./vectores.json";
 
 const NIVELES: readonly Nivel[] = ["chico", "grande"];
-const GESTOS: readonly (Gesto | undefined)[] = [undefined, "saluda", "gana", "parpadea"];
+const GESTOS: readonly (Momento | undefined)[] = [undefined, "saluda", "gana", "parpadea", { sube: 0.4, cara: "sorpresa" }];
+/** Lo que hace la figura sin mover los brazos, o con uno solo. */
+const EXPRESIONES: readonly (Expresion | undefined)[] = [undefined, "saluda", "parpadea", "rie", "sorpresa", "contenta"];
 /** La primera pieza de cada grupo. */
 const una = <T>(lista: readonly T[]): T => lista[0] as T;
 const BASE: Eleccion = {
-  cabeza: una(PIEZAS.cabezas), pelo: una(PIEZAS.pelos), tonoPelo: "claro", cara: una(PIEZAS.caras), cuerpo: una(PIEZAS.cuerpos), tonoCuerpo: "claro", detalle: "nada", pose: una(PIEZAS.poses), lado: una(PIEZAS.lados),
+  cabeza: una(PIEZAS.cabezas), pelo: una(PIEZAS.pelos), suelto: "nada", tonoPelo: "claro", cara: una(PIEZAS.caras), cuerpo: una(PIEZAS.cuerpos), tonoCuerpo: "claro", detalle: "nada", pose: una(PIEZAS.poses), lado: una(PIEZAS.lados),
 };
+
+/** Los nombres con su figura anotada. */
+const NOMBRES = vectores.nombres.map(([nombre = "", chico, grande]) => ({ nombre, chico, grande }));
 
 const texto = (g: Grilla): string => g.map((fila) => fila.join("")).join("\n");
 const huella = (t: string): string => createHash("sha256").update(t).digest("hex").slice(0, 16);
@@ -22,10 +28,12 @@ const de = (nombre: string): Clave => {
   return c;
 };
 
-/** De la primera a la última celda pintada de una fila. */
-function ancho(fila: readonly number[] | undefined): number {
-  const pintadas = (fila ?? []).flatMap((v, x) => (v > 0 ? [x] : []));
-  return pintadas.length === 0 ? 0 : Math.max(...pintadas) - Math.min(...pintadas) + 1;
+/** El tramo seguido que pasa por el medio de una fila. El pelo largo y las trenzas cuelgan al costado, sueltos, y no son cabeza ni cuello. */
+function ancho(fila: readonly number[] = []): number {
+  let desde = fila.length >> 1, hasta = desde;
+  while (fila[desde - 1]) desde--;
+  while (fila[hasta]) hasta++;
+  return hasta - desde;
 }
 
 /** En cuántas piezas sueltas está partida una figura. Dos celdas que se tocan en la punta están juntas. */
@@ -73,12 +81,13 @@ describe("las siluetas", () => {
     }
     expect(mal).toEqual([]);
     expect(miradas).toBe(2 * PIEZAS.cabezas.length * PIEZAS.pelos.length * PIEZAS.cuerpos.length);
-    expect(miradas).toBeGreaterThanOrEqual(576);
+    expect(miradas).toBeGreaterThanOrEqual(1_280);
   });
 
-  it("siguen siendo una sola pieza con cada gesto, cada pose y cada cosa que llevan encima", () => {
+  // Un caso por gesto y por cabeza: cada uno mira miles de mezclas y ninguno tarda mucho, aunque la máquina vaya lenta.
+  it.each(EXPRESIONES)("siguen siendo una sola pieza con cada pose y cada cosa que llevan encima (gesto: %s)", (gesto) => {
     const mal: string[] = [];
-    for (const nivel of NIVELES) for (const gesto of GESTOS) for (const pelo of PIEZAS.pelos) {
+    for (const nivel of NIVELES) for (const pelo of PIEZAS.pelos) {
       for (const pose of PIEZAS.poses) for (const cuerpo of PIEZAS.cuerpos) if (piezasSueltas(armar({ ...BASE, pelo, pose, cuerpo }, nivel, gesto)) !== 1) mal.push([nivel, gesto, pelo, pose, cuerpo].join(" "));
       for (const detalle of PIEZAS.detalles) if (piezasSueltas(armar({ ...BASE, pelo, detalle }, nivel, gesto)) !== 1) mal.push([nivel, gesto, pelo, detalle].join(" "));
     }
@@ -96,7 +105,7 @@ describe("las siluetas", () => {
     }
   });
 
-  it("la boca nunca se pega con los ojos ni con los lentes", () => {
+  it.each(PIEZAS.cabezas)("la boca nunca se pega con los ojos ni con los lentes (cabeza: %s)", (cabeza) => {
     /** Si una mancha oscura que empieza a la altura de los ojos llega hasta la de la boca. */
     const pegada = (g: Grilla, [x0, x1]: readonly [number, number], ojos: number, boca: number, enDiagonal: boolean): boolean => {
       const desde = Math.round(ojos * 0.65), hasta = g.length * 0.58, vistas = new Set<string>(), cola: [number, number][] = [];
@@ -114,10 +123,10 @@ describe("las siluetas", () => {
       return false;
     };
     const mal: string[] = [];
-    for (const cara of PIEZAS.caras) for (const pelo of PIEZAS.pelos) for (const gesto of GESTOS) for (const cabeza of PIEZAS.cabezas) {
+    for (const cara of PIEZAS.caras) for (const pelo of PIEZAS.pelos) for (const gesto of EXPRESIONES) {
       const e: Eleccion = { ...BASE, cara, pelo, cabeza, tonoPelo: "oscuro", tonoCuerpo: "oscuro" };
       if (pegada(armar(e, "chico", gesto), [3, 9], 6, 8, false)) mal.push(["chico", cara, pelo, gesto, cabeza].join(" "));
-      for (const pose of PIEZAS.poses) if (pegada(armar({ ...e, pose }, "grande", gesto), [12, 29], 20, 25, true)) mal.push(["grande", cara, pelo, gesto, cabeza, pose].join(" "));
+      for (const pose of PIEZAS.poses) if (pegada(armar({ ...e, pose }, "grande", gesto), [11, 29], 20, 25, true)) mal.push(["grande", cara, pelo, gesto, cabeza, pose].join(" "));
     }
     expect(mal).toEqual([]);
   });
@@ -140,17 +149,25 @@ describe("la figura de un nombre", () => {
     }
   });
 
-  it("mide siempre lo mismo y solo usa los tres tonos, con cualquier nombre", () => {
+  it("mide siempre lo mismo y solo usa sus cuatro tonos, con cualquier nombre", () => {
     const raros = ["李雷", "Иван Петров", "محمد علي", "🦙🦙", "x".repeat(200), 'Ana "La Profe"', "ana@example.org", `G${"A".repeat(55)}`, "-", "\uD83D"];
     for (const nombre of raros) for (const nivel of NIVELES) for (const gesto of GESTOS) {
       const g = grilla(de(nombre), nivel, gesto);
-      expect(g.length, nombre).toBe(MEDIDAS[nivel].alto);
-      expect(g.every((fila) => fila.length === MEDIDAS[nivel].ancho && fila.every((v) => v === 0 || v === 1 || v === 2 || v === 3)), nombre).toBe(true);
+      const { ancho: W, alto } = medidas(nivel, gesto);
+      expect(g.length, nombre).toBe(alto);
+      expect(g.every((fila) => fila.length === W && fila.every((v) => Number.isInteger(v) && v >= 0 && v <= 4)), nombre).toBe(true);
+      // La piel en sombra es de la grande: en la chica no entra.
+      if (nivel === "chico") expect(g.flat()).not.toContain(4);
     }
   });
 
   it("sin clave es el hueco neutro, con cualquier gesto", () => {
-    for (const nivel of NIVELES) for (const gesto of GESTOS) expect(grilla(null, nivel, gesto)).toEqual(hueco(nivel));
+    for (const nivel of NIVELES) for (const gesto of GESTOS) {
+      const { ancho: W, alto } = medidas(nivel, gesto), margen = (W - MEDIDAS[nivel].ancho) / 2, g = grilla(null, nivel, gesto);
+      expect([g.length, g[0]?.length]).toEqual([alto, W]);
+      expect(g.slice(-MEDIDAS[nivel].alto).map((fila) => fila.slice(margen, W - margen))).toEqual(hueco(nivel));
+      expect(g.flat().filter(Boolean)).toHaveLength(hueco(nivel).flat().filter(Boolean).length);
+    }
   });
 
   it("nunca junta dos piezas que se leen mal", () => {
@@ -162,20 +179,33 @@ describe("la figura de un nombre", () => {
     }
   });
 
+  it("a nadie le toca un pelo que se lee del otro, y si el nombre no es seguro, ninguno de los dos", () => {
+    const pueden = { "": "g", f: "gsbvf", F: "gsbvft", m: "gsbvmc", M: "gsbvmc" } as const;
+    const largo = { "": "suelto", f: "largo", F: "largo", m: "nada", M: "nada" } as const;
+    for (const { nombre } of NOMBRES) {
+      const k = de(nombre), e = elegir(k), lectura = leerNombre(k);
+      expect(pueden[lectura], `${nombre}: ${e.pelo}`).toContain(SE_LEE[PIEZAS.pelos.indexOf(e.pelo)]);
+      expect(e.suelto, nombre).toBe(e.pelo === "trenzas" ? "nada" : largo[lectura]);
+    }
+    expect(SE_LEE).toHaveLength(PIEZAS.pelos.length);
+  });
+
   it("usa todas las piezas y ninguna se lleva a la mitad de la gente", () => {
-    const total = 4_000, cuenta = new Map<string, number>();
-    for (let i = 0; i < total; i++) for (const [que, cual] of Object.entries(elegir(de(`persona ${i}`)))) cuenta.set(`${que} ${cual}`, (cuenta.get(`${que} ${cual}`) ?? 0) + 1);
+    /** Un apellido inventado y distinto para cada número, que no se lee de nada. */
+    const letras = (i: number): string => [...String(i)].map((c) => "bcdfghjlmn"[Number(c)]).join("") + "e";
+    const total = 6_000, cuenta = new Map<string, number>();
+    for (let i = 0; i < total; i++) for (const [que, cual] of Object.entries(elegir(de(`${["Ana", "Carlos", "Alex"][i % 3]} ${letras(i)} Quispe`)))) cuenta.set(`${que} ${cual}`, (cuenta.get(`${que} ${cual}`) ?? 0) + 1);
     const grupos = { cabeza: PIEZAS.cabezas, pelo: PIEZAS.pelos, cara: PIEZAS.caras, cuerpo: PIEZAS.cuerpos, detalle: PIEZAS.detalles, pose: PIEZAS.poses, lado: PIEZAS.lados };
     for (const [que, lista] of Object.entries(grupos)) for (const cual of lista) {
       const parte = (cuenta.get(`${que} ${cual}`) ?? 0) / total;
-      expect(parte, `${que} ${cual}`).toBeGreaterThan(0.02);
+      expect(parte, `${que} ${cual}`).toBeGreaterThan(que === "pelo" ? 0.01 : 0.02);
       if (lista.length > 3) expect(parte, `${que} ${cual}`).toBeLessThan(0.5 + (que === "detalle" ? 0.4 : 0));
     }
   });
 });
 
 describe("cuántas se repiten", () => {
-  const NOMBRES = "Ana Beto Carla Diego Elena Fernando Gabriela Hugo Isabel Jorge Karen Luis María Néstor Olga Pablo Paola Rodrigo Rosa Sergio Tatiana Valeria Walter Yolanda Carlos Juan Mónica Iván Lidia Óscar".split(" ");
+  const PILA = "Ana Beto Carla Diego Elena Fernando Gabriela Hugo Isabel Jorge Karen Luis María Néstor Olga Pablo Paola Rodrigo Rosa Sergio Tatiana Valeria Walter Yolanda Carlos Juan Mónica Iván Lidia Óscar".split(" ");
   const APELLIDOS = "Mamani Quispe Flores Vargas Rojas Condori Choque Gutiérrez Mendoza Apaza Villca Limachi Arce Ticona Huanca Guzmán Peña Cruz Torrez Copa Salazar Rocha Nina Poma Soto".split(" ");
 
   /** Una lista de gente inventada, con dos nombres y dos apellidos. Con la misma semilla sale siempre la misma. */
@@ -186,7 +216,7 @@ describe("cuántas se repiten", () => {
       return lista[(s >>> 8) % lista.length] as string;
     };
     const todos = new Set<string>();
-    while (todos.size < cuantas) todos.add(`${uno(NOMBRES)} ${uno(NOMBRES)} ${uno(APELLIDOS)} ${uno(APELLIDOS)}`);
+    while (todos.size < cuantas) todos.add(`${uno(PILA)} ${uno(PILA)} ${uno(APELLIDOS)} ${uno(APELLIDOS)}`);
     return [...todos];
   }
   const repetidas = (nombres: readonly string[], nivel: Nivel): number => nombres.length - new Set(nombres.map((n) => texto(grilla(de(n), nivel)))).size;
@@ -204,25 +234,36 @@ describe("cuántas se repiten", () => {
 
 describe("los vectores", () => {
   it("cada nombre da la figura que tiene anotada", () => {
-    expect(vectores.nombres).toHaveLength(40);
-    const hoy = vectores.nombres.map(({ nombre }) => ({ nombre, clave: clave(nombre), chico: huella(texto(grilla(clave(nombre), "chico"))), grande: huella(texto(grilla(clave(nombre), "grande"))) }));
-    expect(hoy).toEqual(vectores.nombres);
+    expect(NOMBRES.length).toBeGreaterThanOrEqual(200);
+    const hoy = NOMBRES.map(({ nombre }) => ({ nombre, chico: huella(texto(grilla(clave(nombre), "chico"))), grande: huella(texto(grilla(clave(nombre), "grande"))) }));
+    expect(hoy).toEqual(NOMBRES);
   });
 
-  it("ninguna pieza cambió de dibujo ni de lugar", () => {
-    const de = { cabeza: PIEZAS.cabezas, pelo: PIEZAS.pelos, cara: PIEZAS.caras, cuerpo: PIEZAS.cuerpos, detalle: PIEZAS.detalles, pose: PIEZAS.poses, lado: PIEZAS.lados };
+  const de = { cabeza: PIEZAS.cabezas, pelo: PIEZAS.pelos, suelto: ["nada", "suelto", "largo"], cara: PIEZAS.caras, cuerpo: PIEZAS.cuerpos, detalle: PIEZAS.detalles, pose: PIEZAS.poses, lado: PIEZAS.lados };
+  /** La huella de cada pieza sobre la figura de siempre, dibujada de una manera. */
+  function huellaDeTodas(dibuja: (e: Eleccion, nivel: Nivel) => Grilla[]): string {
     const partes = [JSON.stringify(PIEZAS)];
     for (const nivel of NIVELES) {
       partes.push(texto(hueco(nivel)));
-      for (const [que, lista] of Object.entries(de)) for (const cual of lista) for (const tono of PIEZAS.tonos) for (const gesto of GESTOS) partes.push(texto(armar({ ...BASE, tonoPelo: tono, tonoCuerpo: tono, [que]: cual }, nivel, gesto)));
+      for (const [que, lista] of Object.entries(de)) for (const cual of lista) for (const tono of PIEZAS.tonos) partes.push(...dibuja({ ...BASE, tonoPelo: tono, tonoCuerpo: tono, [que]: cual }, nivel).map(texto));
     }
-    expect(huella(partes.join("\n\n"))).toBe(vectores.piezas);
+    return huella(partes.join("\n\n"));
+  }
+
+  it("ninguna pieza cambió de dibujo ni de lugar", () => {
+    expect(huellaDeTodas((e, nivel) => EXPRESIONES.map((gesto) => armar(e, nivel, gesto)))).toBe(vectores.piezas);
+  });
+
+  it("ninguna pose cambió de dibujo", () => {
+    expect(huellaDeTodas((e, nivel) => [0, 0.5, 1].map((sube) => posar(e, nivel, { sube })))).toBe(vectores.poses);
   });
 });
 
 describe("el tamaño del dibujo", () => {
   it("la grande entra recién cuando cada celda mide dos píxeles enteros", () => {
-    expect([20, 64, 109].map(nivelPara)).toEqual(["chico", "chico", "chico"]);
-    expect([110, 256, 512].map(nivelPara)).toEqual(["grande", "grande", "grande"]);
+    expect([20, 64, 109].map((lado) => nivelPara(lado))).toEqual(["chico", "chico", "chico"]);
+    expect([110, 256, 512].map((lado) => nivelPara(lado))).toEqual(["grande", "grande", "grande"]);
+    // Quien gana necesita más lugar: con los brazos arriba, la celda de dos píxeles llega más tarde.
+    expect([110, 185, 186, 512].map((lado) => nivelPara(lado, "gana"))).toEqual(["chico", "chico", "grande", "grande"]);
   });
 });

@@ -363,14 +363,18 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   // La escena y el resultado no cambian.
   const equipo = entornoDelEquipo3D();
   const arranque = arranqueCarrera3D(equipo);
-  const renderer = new WebGLRenderer({ antialias: arranque.ajustes.antialias, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: !!o.auditar });
+  const caja = o.caja;
+  const renderer = caja ? caja.renderer : new WebGLRenderer({ antialias: arranque.ajustes.antialias, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: !!o.auditar });
   const canvas = renderer.domElement;
-  document.getElementById("tres-canvas")?.remove();
-  canvas.id = "tres-canvas";
-  canvas.dataset.calidad = arranque.nivel;
-  // Justo debajo del lienzo de PixiJS, que va transparente encima.
-  o.lienzoPixi.before(canvas);
-  renderer.setPixelRatio(arranque.ajustes.pixelRatio);
+  // En una caja (`tres/caja.ts`), el lienzo y su resolución los pone quien la arma: `#tres-canvas` es solo del show.
+  if (!caja) {
+    document.getElementById("tres-canvas")?.remove();
+    canvas.id = "tres-canvas";
+    canvas.dataset.calidad = arranque.nivel;
+    // Justo debajo del lienzo de PixiJS, que va transparente encima.
+    o.lienzoPixi.before(canvas);
+    renderer.setPixelRatio(arranque.ajustes.pixelRatio);
+  }
   let W = 0, H = 0;
   // El mismo gobernador que los demás juegos: baja la resolución si los cuadros tardan y, si en el nivel bajo sigue lento
   // o se pierde el contexto de WebGL y no vuelve, avisa que el 3D no alcanza (`tres/salida-2d.ts`): la carrera sigue en 2D.
@@ -387,7 +391,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     canvas.dataset.calidad = n;
     renderer.setPixelRatio(a.pixelRatio);
     if (W && H) renderer.setSize(W, H, false);
-  }, arranque.fijo, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
+  }, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
   // Un tic por cuadro dibujado (la carrera salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
 
@@ -1083,6 +1087,11 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       lider.destruir();
       fijoBasura.vaciar();
       basura.vaciar();
+      if (caja) {
+        // El contexto queda para el juego que sigue en la caja.
+        caja.limpiar(escena);
+        return;
+      }
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

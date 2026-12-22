@@ -1,0 +1,719 @@
+import "../../premios-vivos/premios-vivos.css";
+import "./show.css";
+import { conMundo, ponerCaraDelShow, type AlCoronar, type PuntoDelGolpe } from "../../games/cara";
+import { skipGame } from "../../games/overlay";
+import { paraMostrar } from "../../equipos/etiquetas";
+import { sinGrabar } from "../../ensayo-modo";
+import { acortar, enlaceParaElQr } from "../../enlace-corto";
+import { getLang, onLangChange, t } from "../../i18n";
+import { app, type Game } from "../../state";
+import { clave, type Clave } from "../../personajes/clave";
+import { figuraSvg } from "../../personajes/svg";
+import { cualPremio } from "../../premios-vivos/cual";
+import { premioSvg } from "../../premios-vivos/svg";
+import { boton, dibujar, nodo, nombrar, quieto } from "../mundo/piezas";
+import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
+import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
+import { premioDeLugarEn } from "../lugares-de-meta";
+import { lugarDelProximoShow } from "../orden-de-premios";
+import { pintarQrDelComprobante } from "../qr";
+import { SELECTOR } from "../recomendar";
+import { alTocarAusente, botonAusente } from "../resultado-ganadores";
+import { claveDelSello, sinSelloAhora } from "../sin-sello-textos";
+import { marcarSiguienteEnGrande } from "../siguiente-en-grande";
+import { pasarEnCuadritos } from "./cuadritos";
+import { altoDelLogo, type Medir } from "./disposicion";
+import { ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
+import { armarEscena, LETRA, MOMENTOS, pedazosDeLaEscena, pintarGano, TAPA_S, type DatosDeGano, type Escena } from "./escena";
+import { letraDeLaTabla, tablaDeGanadores, type Ganador } from "./ganaron";
+import { crearGentio, figuraDe, retratoDe, type Gentio } from "./gentio";
+import { avisarMomento } from "./momentos";
+import { ts } from "./textos";
+
+/**
+ * La pantalla del show con la cara nueva (#773): el título del juego sobre su mundo, los personajes en los rótulos y, en el golpe,
+ * la escena de quien ganó, que se queda bailando con lo que sigue debajo. Baja sola con la bandera del mundo y con la página quieta.
+ *
+ * No decide nada: el juego dice cuándo cae el golpe, `draw.ts` cuándo hay resultado, y los botones son los de la página, con sus
+ * ids y lo que ya hacen. Mientras la escena está abierta viven acá, y al cerrarla vuelven a su lugar.
+ */
+
+/** Lo que espera el QR al enlace corto antes de salir con el largo, como en la pantalla de siempre. */
+const ESPERA_CORTO_MS = 2000;
+/** Después de la entrada alcanza con treinta cuadros por segundo: baila igual y el aparato no se calienta. */
+const CALMA_S = 5;
+/** Lo que tiene detrás el logo: el show siempre es de noche. */
+const NOCHE = "#171126";
+
+interface Capa {
+  raiz: HTMLElement;
+  /** Ya se quedó con el resultado: tiene los botones. */
+  conResultado: boolean;
+  soltar: Array<() => void>;
+  /** Vuelve a acomodar todo para el tamaño de ahora. */
+  medir: () => void;
+  /** Todos juntos: vuelve a escribir la tabla con lo que ya se sabe. */
+  llenar?: (ganadores: readonly Ganador[], r: ResultadoParaVer | null) => void;
+  cerrar: (soltarPantalla?: boolean) => void;
+}
+
+let show: ShowQueEmpieza | null = null;
+let gentio: { de: string; g: Gentio } | null = null;
+let capa: Capa | null = null;
+/** El sorteo anterior de este premio, si alguien no estaba: quiénes siguen y a quién se reemplaza. */
+let previos: { ganadores: Ganador[]; falto: string } | null = null;
+let tapaDesde = Infinity;
+
+const gentioDe = (nombres: readonly string[]): Gentio => {
+  const de = nombres.join("\n");
+  if (gentio?.de !== de) gentio = { de, g: crearGentio(nombres) };
+  return gentio.g;
+};
+
+/* ------------------------------------------------------------- lo que se dice */
+const premioDe = (s: Pick<ShowQueEmpieza, "premio">, lugar: number): string => premioDeLugarEn(s.premio, lugar + 1) ?? s.premio;
+
+/** 2 de 3, contando solo los premios iguales y en el orden en que se ven. Con uno solo, nada. */
+export function cualDeLosIguales(s: Pick<ShowQueEmpieza, "premio" | "total" | "vistos">, lugar: number): string {
+  const suyo = premioDe(s, lugar), iguales = Array.from({ length: s.total }, (_, k) => k).filter((k) => premioDe(s, k) === suyo);
+  if (!suyo || iguales.length < 2) return "";
+  const antes = s.vistos.filter((k) => k !== lugar && iguales.includes(k)).length;
+  return ts("cual", { n: antes + 1, total: iguales.length });
+}
+
+/* ------------------------------------------------- lo abierto encima y el teclado */
+/** Una ventana de la página encima de la escena: el teclado es de ella. */
+const VENTANA = "dialog[open], .modal-back, .espectador-qr";
+const hayVentana = (): boolean => document.querySelector(VENTANA) !== null;
+
+/** Escape cierra de a una cosa: primero lo que se abrió sobre la escena. Devuelve si había algo. */
+function recoger(raiz: HTMLElement): boolean {
+  const encima = raiz.querySelector<HTMLButtonElement>(".sg-qr.sg-grande, [data-ausente-no]");
+  if (encima) {
+    encima.click();
+    return true;
+  }
+  const mas = raiz.querySelector<HTMLDetailsElement>("#mas-resultado[open]");
+  if (!mas) return false;
+  mas.open = false;
+  mas.querySelector("summary")?.focus({ preventScroll: true });
+  return true;
+}
+
+const seVe = (el: Element): boolean => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], details:not([open]) > :not(summary)");
+
+/** La escena tapa la página entera: el tabulador da la vuelta adentro y no cae en un botón que nadie ve. */
+function quedarseAdentro(raiz: HTMLElement, e: KeyboardEvent): void {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey || hayVentana()) return;
+  const tocables = [...raiz.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], summary, input, select, textarea")].filter(seVe);
+  const primero = tocables[0] ?? raiz, ultimo = tocables[tocables.length - 1] ?? raiz, activo = document.activeElement;
+  const adentro = activo !== null && activo !== raiz && raiz.contains(activo);
+  if (adentro && activo !== (e.shiftKey ? primero : ultimo)) return;
+  e.preventDefault();
+  (e.shiftKey ? ultimo : primero).focus({ preventScroll: true });
+}
+
+/** Antes de que estén los botones, lo mismo que un toque en la escena: adelantan el final del juego. */
+const ADELANTAN: ReadonlySet<string> = new Set(["Enter", " ", "Escape"]);
+
+/** Las teclas que recorren la lista de quienes ganaron si no entra entera, y cuánto: el foco está en la escena, que no se desplaza. */
+const RECORREN: Readonly<Record<string, number>> = { PageDown: 0.9, PageUp: -0.9, ArrowDown: 0.15, ArrowUp: -0.15 };
+function recorrer(raiz: HTMLElement, e: KeyboardEvent): void {
+  const cuanto = RECORREN[e.key], lista = raiz.querySelector<HTMLElement>(".sg-tabla, #winner-cards");
+  if (cuanto === undefined || !lista || lista.scrollHeight <= lista.clientHeight + 1 || lista.contains(document.activeElement)) return;
+  e.preventDefault();
+  lista.scrollTop += lista.clientHeight * cuanto;
+}
+
+let regla: CanvasRenderingContext2D | null = null;
+const medirTexto: Medir = (texto, px) => {
+  regla ??= document.createElement("canvas").getContext("2d");
+  if (!regla) return texto.length * px * 0.55;
+  regla.font = `900 ${px}px ${LETRA}`;
+  return regla.measureText(texto).width;
+};
+
+/* ----------------------------------------------------------------- la escena */
+function abrirCapa(clase: string): Capa {
+  capa?.cerrar(false);
+  const raiz = nodo("div", `sala pantalla sg ${clase}`);
+  raiz.setAttribute("role", "dialog");
+  raiz.setAttribute("aria-modal", "true");
+  raiz.tabIndex = -1;
+  const suya: Capa = { raiz, conResultado: false, soltar: [], medir: () => undefined, cerrar: () => undefined };
+  let cerrada = false;
+  suya.cerrar = (soltarPantalla = true) => {
+    if (cerrada) return;
+    cerrada = true;
+    for (const f of suya.soltar.reverse()) f();
+    raiz.remove();
+    if (capa === suya) {
+      capa = null;
+      tapaDesde = Infinity;
+    }
+    if (soltarPantalla && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  };
+  // Una ventana que se arrastra avisa decenas de veces por segundo: se acomoda una vez por cuadro.
+  let medida = 0;
+  const alMedir = (): void => {
+    medida ||= requestAnimationFrame(() => {
+      medida = 0;
+      suya.medir();
+    });
+  };
+  const alTeclear = (e: KeyboardEvent): void => {
+    quedarseAdentro(raiz, e);
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented || hayVentana()) return;
+    if (!suya.conResultado && ADELANTAN.has(e.key)) {
+      e.preventDefault();
+      if (!e.repeat) skipGame();
+    } else recorrer(raiz, e);
+  };
+  addEventListener("resize", alMedir);
+  addEventListener("keydown", alTeclear);
+  suya.soltar.push(() => {
+    cancelAnimationFrame(medida);
+    removeEventListener("resize", alMedir);
+    removeEventListener("keydown", alTeclear);
+  });
+  document.body.append(raiz);
+  capa = suya;
+  return suya;
+}
+
+/** Lo que dice la escena de una persona. */
+function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
+  const g = gentioDe(s.nombres), linea = s.nombres[ganador] ?? "", nombre = g.persona(linea), lugar = (s.lugar ?? 1) - 1, premio = s.stand ? "" : premioDe(s, lugar);
+  const dibujo = premio ? cualPremio(premio, getLang()) : null;
+  const faltan = s.lugar !== undefined && s.vistos.filter((k) => k !== lugar).length + 1 < s.total;
+  const seCuenta = !faltan && s.sinResultado !== true;
+  return {
+    nombre, clave: g.clave(linea),
+    premio: dibujo ? { dibujo, nombre: premio } : null,
+    rotulo: ts(s.stand ? "salio" : "gano"),
+    cual: cualDeLosIguales(s, lugar),
+    otros: g.todos.filter((p) => p.nombre !== nombre).map((p) => p.clave),
+    cielo: dibujo === "usdc",
+    conQr: seCuenta && hayQueComprobar(),
+    ejemplo: sinGrabar(),
+    logo: s.sinResultado !== true && logoDelSorteo() !== null,
+    entre: seCuenta && app.frozen ? entreCuantos(app.frozen.names, [linea]) : "",
+  };
+}
+
+/** Mientras el juego corre se dibujan, de a poco, las figuras del final: el golpe no espera a nadie. Nada de esto se ve antes. */
+function prepararElFinal(): void {
+  const s = show, [unico] = s?.ganadores ?? [];
+  if (!s || s.ganadores.length !== 1 || unico === undefined) return;
+  const pedazos = pedazosDeLaEscena(datosDeGano(s, unico), innerWidth, innerHeight, medirTexto);
+  const uno = (): void => {
+    if (show !== s || capa) return;
+    pedazos.shift()?.();
+    if (pedazos.length) setTimeout(uno, 60);
+  };
+  setTimeout(uno, 1500);
+}
+
+/** La escena de una persona. Devuelve la capa, ya pintando. */
+function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolpe | null; hace: number }): Capa {
+  const datos = (): DatosDeGano => datosDeGano(s, ganador), { nombre } = datos();
+  const c = abrirCapa("sg-gano"), lienzo = nodo("canvas", "sg-lienzo"), titulo = nodo("h2", "sr-only pantalla-nombre", nombre), que = nodo("p", "sr-only");
+  lienzo.setAttribute("aria-hidden", "true");
+  // Qué se lleva, cuál de los iguales es y entre cuántos salió: el lector lo dice después del nombre.
+  que.id = "sg-que";
+  c.raiz.setAttribute("aria-describedby", que.id);
+  c.raiz.append(lienzo, titulo, que);
+  const quieta = quieto() || op.hace === Infinity, cuadro = lienzo.getContext("2d", { alpha: true });
+  let e: Escena | null = null, dpr = 1, pedido = 0, ultimo = -Infinity, anotado = false;
+  const nace = performance.now() - (Number.isFinite(op.hace) ? op.hace * 1000 : 0);
+  const pintar = (t: number): void => {
+    if (!cuadro || !e) return;
+    cuadro.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pintarGano(cuadro, e, t, { desde: op.desde, quieta });
+    if (!anotado && (quieta || t >= MOMENTOS.nombre)) {
+      // Dónde quedó el nombre, en píxeles de la pantalla: lo leen los auditores de los juegos, como el cartel de siempre.
+      anotado = true;
+      const { x, y, w, h } = e.donde.placa;
+      for (const donde of [lienzo, $("pixi-canvas")]) if (donde) donde.dataset.cartel = [x, y, w, h].map((v) => Math.round(v * dpr)).join(",");
+    }
+  };
+  const paso = (ahora: number): void => {
+    pedido = requestAnimationFrame(paso);
+    const t = (ahora - nace) / 1000;
+    if (t > CALMA_S && ahora - ultimo < 30) return;
+    ultimo = ahora;
+    pintar(Math.max(0, t));
+  };
+  c.medir = () => {
+    const W = innerWidth, H = innerHeight, d = datos();
+    // En una pantalla enorme no hace falta más que 4K: el dibujo es de cuadritos.
+    dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((3840 * 2160) / Math.max(1, W * H)));
+    const ancho = Math.round(W * dpr), alto = Math.round(H * dpr);
+    // Darle su medida borra el lienzo y pide la memoria de nuevo: solo si cambió.
+    if (lienzo.width !== ancho) lienzo.width = ancho;
+    if (lienzo.height !== alto) lienzo.height = alto;
+    e = armarEscena(d, W, H, medirTexto);
+    c.raiz.setAttribute("aria-label", `${d.rotulo} ${nombre}`);
+    c.raiz.dataset.entre = d.entre;
+    que.textContent = [d.rotulo, d.premio?.nombre, d.cual, d.entre].filter(Boolean).join(", ");
+    ubicar(c.raiz, e, d);
+    pintar(quieta ? 0 : Math.max(0, (performance.now() - nace) / 1000));
+  };
+  c.medir();
+  tapaDesde = quieta ? 0 : nace + TAPA_S * 1000;
+  if (!quieta) pedido = requestAnimationFrame(paso);
+  c.soltar.push(() => {
+    cancelAnimationFrame(pedido);
+    // Un lienzo de 4K por premio: su memoria se devuelve ya.
+    lienzo.width = lienzo.height = 0;
+  });
+  // Antes de que estén los botones, un toque adelanta el final del juego: no hay nada más que esperar.
+  c.raiz.addEventListener("click", () => {
+    if (!c.conResultado) skipGame();
+  });
+  return c;
+}
+
+/** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
+function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano): void {
+  const { qr, botones, placa, padX, renglones, g2, anchoLibre, escala } = e.donde, px = (n: number): string => `${Math.round(n)}px`;
+  const poner = (k: string, v: string): void => raiz.style.setProperty(k, v);
+  poner("--sg-y", px(botones.y));
+  poner("--sg-alto", px(botones.alto));
+  poner("--sg-lado", px(placa.x));
+  poner("--sg-escala", escala.toFixed(3));
+  raiz.classList.toggle("sg-retrato", e.donde.retrato);
+  raiz.classList.toggle("sg-cielo", d.cielo);
+  // El celular pudo estar acostado: parado, el QR no lleva su letra al lado.
+  raiz.classList.remove("sg-con-letra");
+  if (!qr) return;
+  poner("--sg-qx", px(qr.x));
+  poner("--sg-qy", px(qr.y));
+  poner("--sg-ql", px(qr.w));
+  // Comprobalo va al lado del QR si el nombre le deja lugar.
+  const libre = anchoLibre - Math.max(...renglones.map((r) => medirTexto(r, g2)));
+  poner("--sg-qletra", px(Math.max(16, e.H * 0.027)));
+  poner("--sg-qlibre", px(Math.max(0, qr.x - placa.x - padX - (anchoLibre - libre) - 2 * padX)));
+  raiz.classList.toggle("sg-con-letra", libre > e.H * 0.027 * 11);
+}
+
+/* ------------------------------------------------------------ todos juntos */
+function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: ResultadoParaVer | null): Capa {
+  const c = abrirCapa(`sg-todos${s.turnos ? " sg-de-turnos" : ""}`), titulo = nodo("h2", "sg-titulo");
+  titulo.id = "sg-titulo";
+  c.raiz.setAttribute("aria-labelledby", titulo.id);
+  let tabla = nodo("ol");
+  c.raiz.append(titulo, tabla);
+  c.llenar = (quienes, res) => {
+    titulo.textContent = ts(s.turnos ? ("turnsResultTitle" as "ganaron") : s.stand ? "salieron" : "ganaron");
+    // Entre cuántos salió, como en la foto del sorteo. Un orden de turnos no la lleva.
+    if (!s.turnos && app.frozen) titulo.append(nodo("small", "sg-entre", entreCuantos(app.frozen.names, quienes.map((g) => g.nombre))));
+    const noEsta = res?.noEsta && !s.turnos ? (k: number) => (k >= 0 ? botonNoEsta(k, res.noEsta as (k: number) => void) : null) : null;
+    const nueva = tablaDeGanadores(quienes, { turnos: s.turnos, noEsta });
+    // Quienes ya entraron en el golpe no vuelven a entrar.
+    if (tabla.childElementCount) nueva.classList.add("sg-ya");
+    tabla.replaceWith(nueva);
+    tabla = nueva;
+  };
+  c.llenar(ganadores, r);
+  c.medir = () => {
+    c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
+    const letra = letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * 0.026)), (px) => {
+      tabla.style.setProperty("--l", `${px}px`);
+      return tabla.scrollHeight <= tabla.clientHeight + 1;
+    });
+    tabla.style.setProperty("--l", `${letra}px`);
+  };
+  tapaDesde = 0;
+  c.raiz.addEventListener("click", () => {
+    if (!c.conResultado) skipGame();
+  });
+  return c;
+}
+
+/** No está, con su confirmación en el mismo lugar, como en la página. */
+function botonNoEsta(k: number, alConfirmar: (k: number) => void): HTMLElement {
+  const caja = nodo("div", "ausente sg-ausente");
+  caja.dataset.k = String(k);
+  const pintar = (): HTMLButtonElement | null => {
+    dibujar(caja, botonAusente(k, true));
+    const b = caja.querySelector<HTMLButtonElement>("button");
+    if (b) b.dataset.ico = "persona";
+    return b;
+  };
+  pintar();
+  caja.addEventListener("click", (e) => {
+    e.stopPropagation();
+    alTocarAusente(e, (cual) => {
+      capa?.cerrar();
+      alConfirmar(cual);
+    });
+    // Al cancelar vuelve el mismo botón, corto y con su dibujo.
+    if (!caja.querySelector("[data-ausente-si]")) pintar()?.focus({ preventScroll: true });
+  });
+  return caja;
+}
+
+/* ------------------------------------------------------------- el resultado */
+/** Trae piezas de la página a la escena, con su marca para devolverlas. */
+function traer(c: Capa, a: HTMLElement, piezas: ReadonlyArray<Element | null>): void {
+  for (const p of piezas) {
+    if (!p || !p.parentNode) continue;
+    const marca = document.createComment("show");
+    p.before(marca);
+    a.append(p);
+    c.soltar.push(() => (marca.isConnected ? marca.replaceWith(p) : p.remove()));
+  }
+}
+
+const $ = (id: string): HTMLElement | null => document.getElementById(id);
+const seOfrece = (b: HTMLElement | null): b is HTMLElement => b !== null && b.style.display !== "none" && !b.hidden;
+
+function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void) | null; premioQueSigue: string }): void {
+  const abajo = nodo("div", "sg-abajo"), ds = document.body.dataset, de = app.drawn;
+  // Primero en la página: lo que se trae se sigue encontrando por su id.
+  c.raiz.append(abajo);
+  // En el ensayo, en el stand y en la demo, lo que sigue es lo suyo, y se dice que fue un ejemplo.
+  const propia = ds.stand === "1" ? "#stand-fin" : ds.ensayo === "1" ? "#ensayo-fin" : ds.demo === "1" && r.vistos.length >= (de?.winners.length ?? 0) ? ".demo-fin" : null;
+  if (propia) {
+    const suyo = document.querySelector(propia);
+    traer(c, abajo, [...(suyo?.querySelectorAll(":scope > .row, :scope > .hero-ctas, :scope > .hero-terminos, :scope > #stand-salir") ?? [])]);
+    c.raiz.append(nodo("p", "sg-nota", t(ds.stand === "1" ? "standBanda" : ds.ensayo === "1" ? "ensFinT" : "demoBanner")));
+  } else {
+    if (op.ultimo) {
+      // Quedan todos por ver juntos: compartir y lo demás van después, con todos a la vista.
+      const ver = boton("primary", "equipos", "sg-ver-todos");
+      ver.textContent = ts("verTodos");
+      ver.addEventListener("click", op.ultimo);
+      abajo.append(ver);
+    } else {
+      // En un Amigo secreto, Más trae una sola cosa: va a la vista.
+      const fila = $("again-acciones"), mas = c.raiz.classList.contains("sg-amigo") ? null : $("mas-resultado"), dentro = mas?.querySelector<HTMLElement>(".row") ?? null;
+      traer(c, abajo, [fila]);
+      if (r.noEsta && c.raiz.classList.contains("sg-gano")) abajo.append(botonNoEsta(r.recien, r.noEsta));
+      if (!mas) traer(c, abajo, [$("btn-whatsapp")]);
+      if (mas && dentro) {
+        traer(c, abajo, [mas]);
+        traer(c, dentro, [$("btn-otro-juego"), $("btn-whatsapp")]);
+      }
+      const sigue = $("btn-again-sin");
+      if (sigue && op.premioQueSigue && seOfrece(sigue)) {
+        const cosa = nodo("span", "sg-cosa");
+        dibujar(cosa, premioSvg(cualPremio(op.premioQueSigue, getLang())));
+        const cual = nodo("small", "sg-cual", ts("cual", { n: r.vistos.length + 1, total: de?.winners.length ?? 0 }));
+        sigue.prepend(cosa);
+        sigue.append(" ", cual);
+        c.soltar.push(() => {
+          cosa.remove();
+          cual.remove();
+          sigue.normalize();
+          // El espacio que lo separaba.
+          if (sigue.lastChild instanceof Text) sigue.lastChild.data = sigue.lastChild.data.trimEnd();
+        });
+      }
+    }
+  }
+  // Lo que cambia la página de abajo (otro premio, otra lista, otro juego) cierra la escena. Siguiente premio la deja hasta que
+  // la tapan los cuadritos, y la pantalla completa sigue puesta.
+  const antes = (e: Event): void => {
+    const b = (e.target as Element | null)?.closest("button, a");
+    if (!b) return;
+    if (b.id === "btn-again-sin" && r.volverA.id === "btn-again-sin") {
+      avisarMomento("sigue");
+      marcarSiguienteEnGrande();
+      return;
+    }
+    if (["btn-otro-juego", "btn-again-nueva", "btn-again-sin", "btn-pasar-oficial"].includes(b.id)) {
+      c.cerrar();
+      // Volvió a la página con su botón: el teclado sigue desde ahí hasta que lo mueva lo que abre.
+      if (b instanceof HTMLElement) b.focus({ preventScroll: true });
+    } else queueMicrotask(() => {
+      if (app.drawn !== de) c.cerrar();
+    });
+  };
+  abajo.addEventListener("click", antes, true);
+}
+
+/** Cerrar, el logo de quien organiza, la línea de la grabación, el teclado y la pantalla completa: igual en las dos escenas. */
+function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
+  const x = boton("sg-x", "cerrar");
+  nombrar(x, ts("volver"));
+  x.dataset.cerrar = "";
+  const cerrar = (): void => {
+    c.cerrar();
+    avisarMomento("fuera");
+    // A lo que sigue en la página. Si no se ve (el final de un ejemplo trae el suyo), a lo primero que se pueda tocar del resultado.
+    if (r.volverA.isConnected && seVe(r.volverA)) r.volverA.focus();
+    else [...document.querySelectorAll<HTMLElement>("#winner-box button:not([disabled]), #winner-box summary, #sec-draw button:not([disabled])")].find(seVe)?.focus({ preventScroll: true });
+  };
+  x.addEventListener("click", cerrar);
+  const linea = nodo("p", "pantalla-grab sg-grab");
+  linea.hidden = true;
+  c.raiz.append(x, linea);
+  const grabacion = seguirLaGrabacion(c.raiz, () => undefined);
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight), papel: NOCHE });
+  if (logo) {
+    c.soltar.push(() => logo.soltar?.());
+    const sitio = nodo("div", "sg-logo");
+    sitio.append(logo);
+    c.raiz.append(sitio);
+  }
+  const tecla = (e: KeyboardEvent): void => {
+    if (e.key === "Escape" && !hayVentana() && !recoger(c.raiz)) cerrar();
+  };
+  let estuvo = !!document.fullscreenElement;
+  const pantalla = (): void => {
+    if (document.fullscreenElement) estuvo = true;
+    else if (estuvo) {
+      // Escape suelta la pantalla completa sin pasar por el teclado: también cierra de a una cosa.
+      estuvo = false;
+      if (!hayVentana() && !recoger(c.raiz)) cerrar();
+    }
+  };
+  addEventListener("keydown", tecla);
+  document.addEventListener("fullscreenchange", pantalla);
+  c.soltar.push(() => {
+    grabacion.soltar();
+    removeEventListener("keydown", tecla);
+    document.removeEventListener("fullscreenchange", pantalla);
+  });
+  c.conResultado = true;
+  c.raiz.classList.add("sg-lista");
+  c.raiz.focus({ preventScroll: true });
+  return grabacion;
+}
+
+/** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda. */
+function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
+  const b = boton("sg-qr"), img = nodo("img"), letra = nodo("span", "sg-qr-letra"), sinSello = sinSelloAhora(app.frozen);
+  // Sin sello no se puede comprobar, y lo dice con las mismas palabras de siempre.
+  const invita = sinSello ? t(claveDelSello("qrEnGrande", true)) : "", entre = c.raiz.classList.contains("sg-gano") ? c.raiz.dataset.entre : "";
+  if (entre) letra.append(nodo("small", "", entre));
+  letra.append(nodo("b", "", invita || ts("comprobalo")));
+  b.classList.add("pantalla-qr");
+  img.alt = "";
+  // Su nombre es lo que se lee al lado, y después lo que hace: quien maneja con la voz dice lo que ve.
+  const llamarlo = (hace: string): void => b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), hace].filter(Boolean).join(". "));
+  llamarlo(ts("agrandar"));
+  b.setAttribute("aria-expanded", "false");
+  b.append(img, letra);
+  b.hidden = true;
+  c.raiz.append(b);
+  let enlace = "", vuelta = 0;
+  const lado = (): number => (b.classList.contains("sg-grande") ? Math.round(Math.min(innerWidth * 0.78, innerHeight * 0.72)) : Math.round(img.parentElement?.clientHeight || 120));
+  const pintar = async (): Promise<boolean> => {
+    if (!enlace) return false;
+    b.hidden = false;
+    // Con módulos enteros y a su medida: achicado por el navegador no lo lee ningún celular.
+    return pintarQrDelComprobante(img, enlace, Math.max(96, lado()));
+  };
+  const poner = async (link: string): Promise<void> => {
+    const mia = ++vuelta, sigue = (): boolean => mia === vuelta && c.raiz.isConnected && !enDuda();
+    const { ahora, despues } = await enlaceParaElQr(link, link && r.corto ? acortar(link) : null, ESPERA_CORTO_MS);
+    if (!ahora || !sigue()) return;
+    enlace = ahora;
+    if (!(await pintar())) b.hidden = true;
+    const corto = await despues;
+    if (corto && sigue()) {
+      enlace = corto;
+      await pintar();
+    }
+  };
+  b.addEventListener("click", () => {
+    const grande = b.classList.toggle("sg-grande");
+    b.setAttribute("aria-expanded", String(grande));
+    llamarlo(ts(grande ? "achicar" : "agrandar"));
+    void pintar();
+  });
+  const medir = c.medir;
+  c.medir = () => {
+    medir();
+    void pintar();
+  };
+  const nuevo = (e: Event): void => {
+    const link = (e as CustomEvent<string>).detail;
+    if (link) void poner(link);
+  };
+  document.addEventListener("tinkazo:comprobante", nuevo);
+  c.soltar.push(() => document.removeEventListener("tinkazo:comprobante", nuevo));
+  void r.enlace.then(poner, () => undefined);
+}
+
+/** Quiénes ganaron los lugares `lugares`, y quienes ya tenían su premio cuando alguien no estaba. `ganadores`: por lugar. */
+function ganadoresDe(s: ShowQueEmpieza, lugares: readonly number[], ganadores: readonly number[] = app.drawn?.winners ?? []): Ganador[] {
+  const g = gentioDe(s.nombres), antes = s.sinResultado ? null : previos;
+  const deAhora = [...lugares].sort((a, b) => a - b).map((k): Ganador => {
+    const linea = s.nombres[ganadores[k] ?? -1] ?? "";
+    return { nombre: g.persona(linea), clave: g.clave(linea), premio: s.stand ? "" : premioDe(s, k), lugar: k, ...(antes ? { enLugarDe: antes.falto } : {}) };
+  });
+  // Quienes ya habían ganado cuando alguien no estaba: su lugar es del sorteo anterior, y desde acá no se tocan.
+  return [...(antes?.ganadores ?? []).map((p) => ({ ...p, lugar: -1 })), ...deAhora];
+}
+
+/** El personaje de un nombre del show o, para la escena fija de las capturas, el de su nombre a secas. */
+const claveDe = (nombre: string): Clave | null => gentio?.g.clave(nombre) ?? clave(nombre);
+
+/** La escena fija (`?pose=`) no pasa por `draw.ts`: quiénes y cuántos salen de lo que dejó puesto. */
+const deLaEscenaFija = (): ShowQueEmpieza | null =>
+  app.frozen && app.drawn
+    ? { nombres: app.frozen.names, ganadores: app.drawn.winners, premio: app.frozen.prize, vistos: [], total: app.drawn.winners.length, turnos: false, stand: false }
+    : null;
+
+/** Si la escena no se puede abrir (a un navegador viejo le falta algo), no queda a medias: va el cartel y el resultado de siempre. */
+function siAbre(abrir: () => Capa): Capa | null {
+  try {
+    return abrir();
+  } catch (e) {
+    console.warn("[show] queda la pantalla de siempre", e);
+    capa?.cerrar(false);
+    return null;
+  }
+}
+
+let mirando = false;
+
+export function montarElShow(): void {
+  if (!mirando) {
+    mirando = true;
+    onLangChange(() => capa?.medir());
+    // Si el mundo se va (queda la mesa), la escena se queda sin sus colores: se cierra y el resultado está en la página.
+    new MutationObserver(() => {
+      if (!conMundo()) capa?.cerrar(capa.conResultado);
+    }).observe(document.body, { attributes: true, attributeFilter: ["data-mundo"] });
+  }
+  ponerCaraDelShow({
+    figura: (nombre, lado) => figuraDe(claveDe(nombre), lado),
+    retrato: (nombre, lado, en) => retratoDe(claveDe(nombre), lado, en),
+    mundoListo: () => document.querySelector(".game-card")?.classList.add("sg-con-mundo"),
+    arranca() {
+      avisarMomento("corre");
+      prepararElFinal();
+    },
+    corona(a: AlCoronar) {
+      // Sin haber visto empezar este show no se sabe qué lugares faltan: nadie se adelanta, y va el cartel de siempre.
+      const s = show ?? (new URLSearchParams(location.search).has("pose") ? deLaEscenaFija() : null);
+      if (!s) return false;
+      if (enCurso()) return true;
+      avisarMomento("golpe", { nombres: s.ganadores.map((i) => s.nombres[i] ?? ""), ...(s.lugar !== undefined ? { lugar: s.lugar } : {}) });
+      const [unico] = s.ganadores;
+      return siAbre(() => {
+        if (s.ganadores.length === 1 && unico !== undefined) return abrirGano(s, unico, a);
+        const c = abrirTodos(s, ganadoresDe(s, s.ganadores.map((_, k) => k), s.ganadores), null);
+        c.medir();
+        return c;
+      }) !== null;
+    },
+    tapaElJuego: () => performance.now() >= tapaDesde,
+  });
+
+  ponerPantallaDelShow({
+    tarjeta(el, premio) {
+      // Hasta que el mundo en 3D está, sus colores: la misma imagen que tenía de fondo la herramienta, que ya bajó.
+      const juego = el.dataset.juego as Game;
+      if (SELECTOR.includes(juego)) el.style.setProperty("--gc-img", `url("/juegos/portada/${juego}.webp")`);
+      const lugar = el.querySelector(".gc-premio:not(.gc-orden)");
+      if (lugar && premio) {
+        const cosa = nodo("i", "sg-cosa");
+        dibujar(cosa, premioSvg(cualPremio(premio, getLang())));
+        lugar.prepend(cosa);
+      }
+      if (el.classList.contains("sg-entra")) return;
+      el.classList.add("sg-entra");
+      avisarMomento("entra");
+      // La tarjeta ya está y su tiempo corre: se deja ver cuando la pantalla está cerrada.
+      el.style.visibility = "hidden";
+      const vieja = capa;
+      void pasarEnCuadritos(() => {
+        el.style.visibility = "";
+        vieja?.cerrar(false);
+        el.querySelector<HTMLButtonElement>(".gc-saltar")?.focus({ preventScroll: true });
+      });
+    },
+    empieza(s) {
+      show = s;
+      gentioDe(s.nombres);
+    },
+    termina() {
+      show = null;
+      // El resultado se pide en el mismo paso. Si nadie lo pide (una repetición, el celular de quien mira), la escena se va.
+      queueMicrotask(() => {
+        if (capa && !capa.conResultado) capa.cerrar(false);
+      });
+    },
+    resultado(s, r) {
+      const linea = app.drawn?.winners[r.recien];
+      if (linea === undefined) return false;
+      const nombres = s.nombres, este: ShowQueEmpieza = { ...s, vistos: r.vistos };
+      const todos = ganadoresDe(este, r.vistos), faltan = r.vistos.length < s.total;
+      const unoSolo = s.lugar !== undefined || s.total === 1;
+      const verTodos = (): void => {
+        void pasarEnCuadritos(() => {
+          const c = abrirTodos(este, todos, r);
+          const { enDuda } = vestir(c, r);
+          ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });
+          if (hayQueComprobar()) ponerElQr(c, r, enDuda);
+          c.medir();
+          avisarMomento("ganaron", { nombres: todos.map((g) => g.nombre) });
+        });
+      };
+      if (!unoSolo) {
+        // La que abrió el golpe sigue, ahora con No está y con quienes ya tenían su premio.
+        const ya = enCurso(), c = ya?.llenar ? ya : abrirTodos(este, todos, r);
+        if (c === ya) c.llenar?.(todos, r);
+        const { enDuda } = vestir(c, r);
+        ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });
+        if (hayQueComprobar()) ponerElQr(c, r, enDuda);
+        c.medir();
+        avisarMomento("ganaron", { nombres: todos.map((g) => g.nombre) });
+        return true;
+      }
+      const c = enCurso() ?? siAbre(() => abrirGano({ ...este, lugar: r.recien + 1 }, linea, { desde: null, hace: quieto() || sinShow() ? Infinity : 0 }));
+      if (!c) return false;
+      const { enDuda } = vestir(c, r);
+      const sigue = lugarDelProximoShow(s.total, r.vistos.length, s.premio);
+      ponerLosBotones(c, r, { ultimo: !faltan && todos.length > 1 ? verTodos : null, premioQueSigue: sigue === null ? "" : premioDe(s, sigue) });
+      if (!faltan && hayQueComprobar()) ponerElQr(c, r, enDuda);
+      avisarMomento("gano", { nombres: [nombres[linea] ?? ""], lugar: r.recien + 1 });
+      return true;
+    },
+    noEstaba(quien) {
+      if (!quien) {
+        previos = null;
+        return;
+      }
+      const { drawn, frozen } = app;
+      if (!drawn || !frozen) return;
+      const s = { nombres: paraMostrar(frozen.names), ganadores: drawn.winners, premio: frozen.prize, vistos: [], total: drawn.winners.length, turnos: false, stand: false };
+      previos = { falto: quien.nombre, ganadores: ganadoresDe(s, drawn.winners.map((_, k) => k)).filter((g) => g.nombre !== quien.nombre) };
+    },
+    amigo(volverA) {
+      const { frozen } = app, tarjetas = $("winner-cards");
+      if (!frozen || !tarjetas) return false;
+      const nombres = paraMostrar(frozen.names), g = gentioDe(nombres);
+      tarjetas.querySelectorAll(".amigo-lista > li").forEach((li, i) => {
+        const cara = nodo("span", "sg-quien");
+        dibujar(cara, figuraSvg(g.clave(nombres[i] ?? ""), "chico"));
+        li.prepend(cara);
+      });
+      const c = abrirCapa("sg-todos sg-amigo"), titulo = nodo("h2", "sg-titulo", t("amigoResultadoT"));
+      titulo.id = "sg-titulo";
+      c.raiz.setAttribute("aria-labelledby", titulo.id);
+      c.raiz.append(titulo);
+      // La lista es la de la página, con su Mandar en cada persona: dice a quién le falta su enlace y nunca a quién le toca quién.
+      traer(c, c.raiz, [tarjetas, $("amigo-aviso")]);
+      const r: ResultadoParaVer = { enlace: Promise.resolve(""), corto: false, volverA, vistos: [], recien: 0, noEsta: null };
+      vestir(c, r);
+      ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });
+      c.medir = () => c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
+      c.medir();
+      avisarMomento("ganaron");
+      return true;
+    },
+  });
+}
+
+/** La escena que abrió el golpe de este show y todavía no tiene el resultado. */
+const enCurso = (): Capa | null => (capa && !capa.conResultado ? capa : null);
+const sinShow = (): boolean => new URLSearchParams(location.search).has("instant");
+/** Un ejemplo (la demo, el ensayo, el stand) no se graba: no hay nada que comprobar y no lleva QR. */
+const hayQueComprobar = (): boolean => app.frozen !== null && !sinGrabar();

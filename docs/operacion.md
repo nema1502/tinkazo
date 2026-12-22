@@ -498,6 +498,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_MODOS` | prendida, se apaga con `0` o `false` | `1` | El selector de modos del sorteo |
 | `VITE_FOTO_JUEGO` | prendida, se apaga con `0` o `false` | `sin definir` | La foto con el dibujo del juego al compartir |
 | `VITE_FICHA_MOMENTOS` | apagada, solo con `1` | `sin definir` | La herramienta por momentos (#626). Sin la variable se mira en una pestaña con `?ficha=momentos` (`src/ui/momentos/bandera.ts`) |
+| `VITE_MUNDO` | apagada, solo con `1` | `sin definir` | La pantalla del mundo (#773), encima de la mesa por momentos, que prende también. Sin la variable se mira en una pestaña con `?mundo=1` (`src/ui/mundo/bandera.ts`) y no baja nada de su código |
 | `VITE_CONTRATO_V3` | apagada, solo con `1` | `sin definir` | Los sorteos nuevos abren un evento del contrato v3 (#763), solo en la red de prueba: en la principal no prende nada. Sin la variable se mira en una pestaña con `?contrato=v3` (`src/stellar/v3/bandera.ts`), y ahí `?aparatos=G...,G...` anota las otras cuentas que van a poder sellar |
 | `VITE_V3_RPC` | sin red de repuesto, solo en localhost | `sin definir` | El RPC de una red local para ensayar el contrato v3 cuando la de prueba no se puede usar. Va junto con `VITE_V3_CONTRATO`, y las dos se miran solo con la página y el RPC en localhost (`src/stellar/v3/contrato.ts`) |
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |

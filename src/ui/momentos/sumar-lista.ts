@@ -39,6 +39,20 @@ export function sumarALaLista(antes: string, nueva: string): { texto: string; su
 }
 
 /**
+ * Los renglones de `nueva` que son una sola cifra (1 a 9, 0) y que la hoja todavía no tiene. La lista que se sella no los toma
+ * como nombres, así que `sumarALaLista` no los suma: van aparte a la hoja, y el aviso de debajo ofrece ponerles el cero (#646).
+ */
+export function cifrasSueltas(antes: string, nueva: string): string[] {
+  const ya = new Set(antes.split(/\r?\n/).map((r) => r.trim()));
+  const out = new Set<string>();
+  for (const renglon of nueva.split(/\r?\n/)) {
+    const cifra = renglon.trim();
+    if (/^\d$/.test(cifra) && !ya.has(cifra) && !ya.has(`0${cifra}`)) out.add(cifra);
+  }
+  return [...out];
+}
+
+/**
  * A quiénes sumaría `nueva` sobre la lista `antes`: las personas (como las compara la lista que se sella) que todavía no están.
  * Es lo que una carga trae de verdad, para poder cambiarlo si se vuelve a editar su selección.
  */

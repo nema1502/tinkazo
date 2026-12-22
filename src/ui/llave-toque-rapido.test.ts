@@ -252,8 +252,12 @@ describe("un toque antes de que baje el módulo, con la llave de verdad", () => 
     const modulo = await moduloDeVerdad(abiertas);
     const p = paginaQueSella(m);
     // El toque: el módulo todavía no está, y lo espera diciendo qué pasa.
+    const { hayToqueQueEspera } = await import("./toque-que-espera");
+    expect(hayToqueQueEspera()).toBe(false);
     expect(m.sellarConLlave({}, p)).not.toBeNull();
     expect(linea()).toBe(PREPARANDO);
+    // El toque sigue en curso aunque `freeze` ya haya vuelto: la página no pone nada nuevo.
+    expect(hayToqueQueEspera()).toBe(true);
     return { m, p, abiertas, llega: async () => ((h.modulo = modulo), llegar(), await calma()) };
   }
 

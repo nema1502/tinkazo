@@ -1,4 +1,5 @@
 import type { Beacon } from "../../state";
+import type { Caja3D } from "./caja";
 import type { Motor3D } from "./motor";
 import type { MotivoSalida } from "./salida-2d";
 
@@ -68,6 +69,8 @@ export interface OpcionesVista {
   auditar: boolean;
   /** El 3D no alcanza en este equipo (`salida-2d.ts`), y por qué: lo pasa `enchufar3D` cuando el juego sabe volver al 2D. */
   alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  /** Dibujar en una caja de la página y no en la pantalla del show (`caja.ts`). El show nunca la pasa. */
+  caja?: Caja3D;
 }
 
 /** Cómo se arma la vista de un juego. Es lo que usa cada `<juego>-3d.ts`. */
