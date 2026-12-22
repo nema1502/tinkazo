@@ -45,6 +45,13 @@ describe("el arranque abre el modo espectador", () => {
   });
 });
 
+describe("el arranque abre la vista de quien se anota", () => {
+  it("con #participante= en la dirección, la vista recibe lo que diga el enlace, también cuando llegó roto", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+    expect(main).toMatch(/m\.abrirParticipante\(p\.datosDeParticipante\(location\.hash\), initialLang\(\)\)/);
+  });
+});
+
 describe("la demostración acepta la cantidad de personas", () => {
   const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
   const demo = main.slice(main.indexOf("async function autoDemo"), main.indexOf("async function poseScene"));

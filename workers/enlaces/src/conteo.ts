@@ -262,6 +262,9 @@ export function validarRefConfianza(x: unknown): Ref | null {
   return anterior && BigInt(ref.id) <= BigInt(anterior.ultimoId as number) ? ref : null;
 }
 
+/** Lo mismo que `Object.hasOwn`, que los Safari anteriores al 15.4 no traen: este archivo también lo usan las páginas. */
+const tiene = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
 /**
  * Valida un conteo ya leído como JSON: `{ e, p?, ref? }`. Rechaza cualquier
  * campo, evento, propiedad o valor que no esté en la lista cerrada, una
@@ -272,18 +275,18 @@ export function validarConteo(x: unknown, oficiales: Readonly<Record<Red, readon
   if (!esObjeto(x)) return no("cuerpo");
   for (const k of Object.keys(x)) if (k !== "e" && k !== "p" && k !== "ref") return no("campo");
   const e = x.e;
-  if (typeof e !== "string" || !Object.hasOwn(EVENTOS, e)) return no("evento");
+  if (typeof e !== "string" || !tiene(EVENTOS, e)) return no("evento");
   const regla: Regla = EVENTOS[e as Evento];
   const crudo = x.p === undefined ? {} : x.p;
   if (!esObjeto(crudo)) return no("props");
   const p: Record<string, string> = {};
   for (const [k, v] of Object.entries(crudo)) {
-    const valores = Object.hasOwn(regla.p, k) ? regla.p[k] : Object.hasOwn(regla.o, k) ? regla.o[k] : undefined;
+    const valores = tiene(regla.p, k) ? regla.p[k] : tiene(regla.o, k) ? regla.o[k] : undefined;
     if (!valores) return no("prop");
     if (typeof v !== "string" || !valores.includes(v)) return no("valor");
     p[k] = v;
   }
-  for (const k of Object.keys(regla.p)) if (!Object.hasOwn(p, k)) return no("falta");
+  for (const k of Object.keys(regla.p)) if (!tiene(p, k)) return no("falta");
   let ref: Ref | null = null;
   if (x.ref !== undefined) {
     if (regla.ref === "no") return no("ref");

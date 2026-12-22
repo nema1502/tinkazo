@@ -112,6 +112,34 @@ describe("la fila del celular aguanta la letra agrandada", () => {
     expect(css).toMatch(/@media \(min-width: 412px\) and \(max-width: 760px\) \{ \.topnav > a\[data-i="navMis"\] \{ flex-shrink: 0; \} \}/);
   });
 
+  it("de 412 a 520 px, con las campañas abiertas, Mis sorteos puede ocupar dos renglones con letra grande sin achicarse más que su palabra más larga", () => {
+    const bloque = css.match(/@media \(min-width: 412px\) and \(max-width: 520px\) \{([\s\S]*?)\n  \}/)?.[1] ?? "";
+    // Vale con la bandera de las campañas puesta de las dos formas, como el resto de la fila de ese tramo.
+    expect(bloque).toContain('html[data-campanas="1"] header .topnav > a[data-i="navMis"]');
+    expect(bloque).toContain('html[data-campanas="true"] header .topnav > a[data-i="navMis"]');
+    const regla = bloque.match(/a\[data-i="navMis"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(regla).toMatch(/display: inline-flex/);
+    expect(regla).toMatch(/white-space: normal/);
+    expect(regla).toMatch(/min-width: min-content/);
+    expect(regla).toMatch(/max-width: 32%/);
+    // La regla vive solo en ese tramo: con las campañas cerradas o en otros anchos la fila queda como era.
+    expect(css.match(/min-width: min-content/g)?.length).toBe(1);
+  });
+
+  it("de 412 a 760 px, si Empresas no se lee entera en la fila, la marca de la página la pasa a la lista de Más", () => {
+    const bloques = [...css.matchAll(/@media \(min-width: 412px\) and \(max-width: 760px\) \{([\s\S]*?)\n  \}/g)].map((m) => m[1] ?? "");
+    const bloque = bloques.find((b) => b.includes("html[data-empresas-en-mas] .topnav a.nav-empresas-cel")) ?? "";
+    expect(bloque).not.toBe("");
+    expect(bloque.match(/html\[data-empresas-en-mas\] \.topnav a\.nav-empresas-cel \{([^}]*)\}/)?.[1]).toMatch(/display: none/);
+    expect(bloque.match(/html\[data-empresas-en-mas\] \.topnav \.mas-lista a\[data-campana-enlace\] \{([^}]*)\}/)?.[1]).toMatch(/display: inline-flex/);
+    // Con Empresas en la lista, Mis sorteos vuelve a un renglón y solo se parte si no hay lugar.
+    const mis = css.match(/\[data-campanas="true"\]\[data-empresas-en-mas\][^{]*\{([^}]*)\}/)?.[1] ?? "";
+    expect(mis).toMatch(/max-width: none/);
+    expect(mis).toMatch(/flex-shrink: 1/);
+    // Fuera de ese tramo la marca no cambia nada: en escritorio no hay Más.
+    expect(css.split("\n").filter((l) => l.includes("data-empresas-en-mas") && !l.startsWith("    ")).length).toBe(0);
+  });
+
   it("por debajo de 412 px, donde Empresas va dentro de Más, cede Mis sorteos del mismo modo, y Sortear y Más no se achican nunca", () => {
     // Con la letra del sistema al 150 %, a 360 px y en español, Más quedaba un píxel fuera de la pantalla (audit-ui).
     const mis = css.match(/@media \(max-width: 760px\) \{\s*\.topnav > a\[data-i="navMis"\] \{([^}]*)\}\s*\}/)?.[1] ?? "";

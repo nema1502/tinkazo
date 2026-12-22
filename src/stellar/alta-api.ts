@@ -391,7 +391,7 @@ export function minutosDeEspera(reintentarEn: unknown, ahora: number): number {
 /** El texto de un error, con sus datos puestos. `decir` es `t` (o un diccionario en las pruebas). */
 export function textoDelError(e: ErrorDeAlta, decir: (clave: string) => string): string {
   let texto = decir(e.clave);
-  for (const [k, v] of Object.entries(e.vars)) texto = texto.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(e.vars)) texto = texto.split(`{${k}}`).join(v);
   return texto;
 }
 

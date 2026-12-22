@@ -708,8 +708,8 @@ if (location.hash.startsWith("#espectador=")) {
 // aparte: quien entra a sortear no lo descarga.
 if (location.hash.startsWith("#participante=")) {
   void Promise.all([import("./ui/espectador"), import("./sala/participante")]).then(([m, p]) => {
-    const datos = p.datosDeParticipante(location.hash);
-    if (datos) m.abrirParticipante(datos, initialLang());
+    // Un QR que llegó roto muestra el mismo aviso que el del espectador (`abrirParticipante`).
+    m.abrirParticipante(p.datosDeParticipante(location.hash), initialLang());
   });
 }
 // La llave de quien organiza (detrás de VITE_LLAVE, apagada): su módulo se baja con la página quieta, porque el toque de

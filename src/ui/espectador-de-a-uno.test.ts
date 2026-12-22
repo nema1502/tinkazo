@@ -140,6 +140,9 @@ const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLEle
 const lugares = (): string[] => [...capa().querySelectorAll(".espectador-ganadores li")].map((li) => li.textContent ?? "");
 const linea = (): string => capa().querySelector(".espectador-sigue")?.textContent ?? "";
 const verTodos = (): HTMLButtonElement | null => capa().querySelector<HTMLButtonElement>("[data-ver-todos]");
+/** Los botones que están siempre, y el lugar reservado debajo para el que aparece solo (Ver todos o Compartir). */
+const fila = (): Element[] => [...(capa().querySelector(".espectador-acc")?.children ?? [])];
+const reservado = (): Element | null => capa().querySelector(".espectador-acc + .espectador-mas");
 /** Lo que salió, a la vista: los lugares, la línea de debajo y las acciones. */
 const resultado = (): string => capa().querySelector(".espera-sigue")?.textContent ?? "";
 
@@ -176,17 +179,15 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(linea()).toBe(FALTA_1);
     expect(app.drawn?.revelados).toBe(2);
     // Con cada lugar nuevo vuelve a leer seguido: el tercero llega enseguida.
-    const fila = (): Element[] => [...(capa().querySelector(".espectador-acc")?.children ?? [])];
     const antes = fila();
     mostrados = 3;
     await vi.advanceTimersByTimeAsync(7_000);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
     expect(linea()).toBe(t("espFinSiguiente"));
     expect(capa().querySelector("[data-compartir]")).not.toBeNull();
-    // Compartir aparece al final de la fila: los botones que ya estaban no se corren de lugar.
-    const despues = fila();
-    expect(despues.slice(0, antes.length)).toEqual(antes);
-    expect(despues.at(-1)?.hasAttribute("data-compartir")).toBe(true);
+    // Compartir aparece en el lugar reservado debajo de la fila: los botones que ya estaban no se corren.
+    expect(fila()).toEqual(antes);
+    expect(reservado()?.querySelector("[data-compartir]")).not.toBeNull();
     // Con todos a la vista, deja de leer el enlace.
     const leidas = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
@@ -240,15 +241,17 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(verTodos()).toBeNull();
   });
 
-  it("Ver todos va al final de la fila, y si se va solo con el foco en él, el foco pasa a Ver de nuevo", async () => {
+  it("Ver todos va en el lugar reservado debajo de la fila, y si se va solo con el foco en él, el foco pasa a Ver de nuevo", async () => {
     abrir(datos(), { ref, releer: releerSala() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS + 60_000);
     const b = verTodos();
     expect(b).not.toBeNull();
-    // Al aparecer no corre los botones que ya estaban: queda último en la fila.
-    expect(capa().querySelector(".espectador-acc")?.lastElementChild).toBe(b);
+    // Al aparecer no corre los botones que ya estaban: la fila sigue con los dos de siempre y él va en su lugar.
+    expect(fila()).toHaveLength(2);
+    expect(reservado()?.children).toHaveLength(1);
+    expect(reservado()?.firstElementChild).toBe(b);
     // Quien navega con el teclado o el lector de pantalla está parado en él cuando la sala muestra el segundo lugar.
     b?.focus();
     expect(document.activeElement).toBe(b);
@@ -306,6 +309,63 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(releer.mock.calls.length).toBe(leidas);
   });
 
+  it("si ya supo antes del show que el enlace no cambia, no lo promete ni un momento (issue 632)", async () => {
+    cambia = false;
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(linea()).toBe(EN_LA_SALA);
+    expect(verTodos()).not.toBeNull();
+  });
+
+  it("si todavía no leyó el enlace, no promete nada hasta su primera lectura, que sale enseguida (issue 632)", async () => {
+    for (const [dice, texto] of [[false, EN_LA_SALA], [true, FALTAN_2]] as const) {
+      document.querySelector(".espectador")?.remove();
+      cambia = dice;
+      // Quien entra con el show por terminar: las lecturas de antes de la tarjeta ya pasaron.
+      vi.setSystemTime(NACE + 20_000);
+      const releer = releerSala();
+      abrir(datos(), { ref, releer, azar: () => 0.5 });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(releer).not.toHaveBeenCalled();
+      alTerminar?.(true);
+      expect(lugares()).toEqual([nombre(3, 0)]);
+      expect(linea()).toBe("");
+      expect(verTodos()).toBeNull();
+      // Con su azar, para que los celulares de la sala no lean juntos: dos segundos como mucho.
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(releer).toHaveBeenCalledTimes(1);
+      expect(linea()).toBe(texto);
+    }
+  });
+
+  it("si esa primera lectura no contesta, promete como siempre y sigue probando", async () => {
+    vi.setSystemTime(NACE + 20_000);
+    const releer = vi.fn(async () => null);
+    abrir(datos(), { ref, releer });
+    await vi.advanceTimersByTimeAsync(500);
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(linea()).toBe(FALTAN_2);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(releer.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("cuánto lee cada celular los lugares: unas doscientas veces la primera hora como mucho, y después nada (issue 632)", async () => {
+    const releer = releerSala();
+    abrir(datos(), { ref, releer });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    const antes = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    // Los dos primeros minutos, cada cuatro segundos o más. Después, una cada veinte.
+    expect(releer.mock.calls.length - antes).toBeLessThanOrEqual(31);
+    await vi.advanceTimersByTimeAsync(58 * 60_000);
+    const enLaHora = releer.mock.calls.length - antes;
+    expect(enLaHora).toBeGreaterThanOrEqual(190);
+    expect(enLaHora).toBeLessThanOrEqual(210);
+  });
+
   it("con el lector de pantalla, cada lugar nuevo se suma a la lista sin rehacerla, y la línea de cuántos faltan se anuncia", async () => {
     abrir(datos(), { ref, releer: releerSala() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
@@ -314,6 +374,8 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(lista?.getAttribute("aria-live")).toBe("polite");
     expect(lista?.getAttribute("aria-relevant")).toBe("additions");
     expect(capa().querySelector(".espectador-sigue")?.getAttribute("role")).toBe("status");
+    // El alto de la línea se guarda con su texto más largo: al cambiar sola no corre los botones (issue 632).
+    expect(capa().querySelector<HTMLElement>(".espectador-sigue")?.dataset.largo).toBe(FALTAN_2);
     // La letra es la de varios premios desde el primero: el ganador no se achica cuando llega el segundo.
     expect(lista?.classList.contains("varios")).toBe(true);
     const primero = lista?.children[0];

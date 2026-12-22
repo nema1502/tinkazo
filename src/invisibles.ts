@@ -84,11 +84,14 @@ export const withoutInvisibles = (s: string): string => s.replace(IGNORABLE, "")
 /** Un indicador regional: dos de ellos seguidos forman una bandera. */
 const esIndicadorRegional = (punto: number | undefined): boolean => punto !== undefined && punto >= 0x1f1e6 && punto <= 0x1f1ff;
 
-/** Una mitad de un par sustituto que no tiene la otra. Se mira por unidades de UTF-16 a propósito. */
-const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+/**
+ * Un par sustituto entero o, si no hay par, una mitad suelta. Se mira por unidades de UTF-16 a propósito. No mira hacia atrás
+ * con `(?<!`: antes de Safari 16.4 eso es un error de sintaxis, y la página del celular, que trae este archivo, no abría.
+ */
+const PAR_O_MITAD = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
 
 /** El texto sin las mitades sueltas de un par sustituto. */
-export const sinSustitutosSueltos = (texto: string): string => texto.replace(SUSTITUTO_SUELTO, "");
+export const sinSustitutosSueltos = (texto: string): string => texto.replace(PAR_O_MITAD, (m) => (m.length === 2 ? m : ""));
 
 /** Verdadero si el texto trae una mitad de un par sustituto sin la otra. */
 export const tieneSustitutoSuelto = (texto: string): boolean => sinSustitutosSueltos(texto) !== texto;

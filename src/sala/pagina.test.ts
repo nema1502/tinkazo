@@ -63,6 +63,16 @@ function respuesta(status: number, cuerpo: unknown = {}): Response {
   return { status, json: async () => cuerpo } as Response;
 }
 
+describe("el teléfono ofrece el nombre guardado (issue 589)", () => {
+  it("el campo del nombre pide el nombre, y el formulario no apaga el autocompletado", () => {
+    const doc = new DOMParser().parseFromString(paginaCelular(), "text/html");
+    const campo = doc.getElementById("n");
+    expect(campo?.getAttribute("autocomplete")).toBe("name");
+    expect(campo?.getAttribute("autocapitalize")).toBe("words");
+    expect(doc.getElementById("f")?.hasAttribute("autocomplete")).toBe(false);
+  });
+});
+
 function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" = "es", marca = "&t=60"): void {
   // El QR de una pantalla de ahora lleva `t=60`: nombres de hasta 60 letras. Sin esa marca es el de una pantalla anterior.
   window.history.replaceState({}, "", `/${ID}?lang=${idioma}${marca}#${CLAVE}`);
