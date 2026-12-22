@@ -7,6 +7,10 @@
  * código, y nada más. Cómo cobrar llega solo cuando termina el anuncio, en el mismo lugar y sin pintar de nuevo la pantalla.
  * Quien vuelve a abrir su enlace después del sorteo, o a quien ya llamaron del stand, lo ve enseguida.
  *
+ * Con `VITE_CUENTA_DEL_PREMIO=1` (issue 584) nadie pasa una dirección: abajo va una sola acción, Recibir mi premio, que abre la
+ * herramienta con la sala de esta campaña. Ahí entra con Google y su cuenta le llega sola a quien organiza (`ui/cobro.ts`). Para quien
+ * prefiere otra app, debajo queda un plegado que dice qué mandarle.
+ *
  * Se baja con lo de Ganaste (`premio.ts`, que lo vuelve a exportar) mientras la persona espera el sorteo: la entrada de la página
  * no lo carga, y al llegar el resultado ya está. Sus textos van en un diccionario propio (`textos-ganaste-dolares.ts`).
  */
@@ -19,6 +23,15 @@ import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
  * entrada espera un acceso que en una campaña de personas no llega.
  */
 export const destinoDeAbrirTinkazo = (red: "mainnet" | "testnet"): string => (red === "mainnet" ? "/?red=oficial" : "/?red=prueba");
+
+/**
+ * A dónde lleva Recibir mi premio: la entrada de quien ganó, con la sala donde queda su cuenta. En el fragmento va la clave del evento, la
+ * misma que trae el enlace de esta página: con ella la herramienta lee el nombre con que se anotó y dice de quién es el premio.
+ */
+export function destinoDeCobrar(sala: string, enlace: string): string {
+  const clave = /#([A-Za-z0-9_-]{22})$/.exec(enlace)?.[1];
+  return `${destinoDeAbrirTinkazo("mainnet")}&premio=1&cobrar=${encodeURIComponent(sala)}${clave === undefined ? "" : `#cobrar=${clave}`}`;
+}
 
 /**
  * Lo que dura el anuncio en el celular de quien ganó, desde que Ganaste llega con su festejo: el resultado le llega cuando la
@@ -70,6 +83,23 @@ function decidirElAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
   });
 }
 
+/** Un plegado con su línea, que nace como lo dejó quien ganó en el repintado anterior. */
+function crearPlegado(resumen: string, memoria: MemoriaDelPlegado | undefined): HTMLDetailsElement {
+  const plegado = document.createElement("details");
+  if (memoria) {
+    // El evento toggle no burbujea, por eso el oyente va en el propio details. Se dispara también al abrirse por código, con el mismo valor.
+    plegado.open = memoria.abierto === true;
+    plegado.addEventListener("toggle", () => {
+      memoria.abierto = plegado.open;
+    });
+  }
+  const linea = document.createElement("summary");
+  linea.className = "cmp-suave";
+  linea.textContent = resumen;
+  plegado.append(linea);
+  return plegado;
+}
+
 /** Saca el reloj del anuncio, si había uno. */
 function soltarElReloj(memoria: MemoriaDelPlegado): void {
   if (memoria.reloj !== undefined) clearTimeout(memoria.reloj);
@@ -107,7 +137,7 @@ function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
 export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memoria?: MemoriaDelPlegado): void {
   if (!deps.persona || deps.campana.premioEnMano !== undefined) return;
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
-  if (!bloque || bloque.querySelector("[data-cmp-dolares]")) return;
+  if (!bloque || raiz.querySelector("[data-cmp-dolares]")) return;
   if (memoria) {
     // Sin la página (se cerró, o lo bajado llegó cuando ya no estaba) no queda nadie que lo vea: ni reloj ni tarea pendiente.
     if (!raiz.isConnected) {
@@ -121,20 +151,30 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
     if (esperarAlAnuncio(raiz, deps, memoria)) return;
   }
   const tx = (clave: string): string => TEXTOS_GANASTE_DOLARES[deps.idioma()][clave] ?? "";
+  // Solo en la red principal: en la de prueba no se manda ningún premio desde el panel.
+  if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1" && deps.campana.red === "mainnet") {
+    // Una sola acción por pantalla: con Probar de nuevo (el código no llegó) lo de cobrar espera al próximo dibujo.
+    if (raiz.querySelector("#cmp-estado > .cmp-accion")) return;
+    const accion = document.createElement("div");
+    accion.className = "cmp-accion";
+    const linea = parrafo(tx("gdLinea"));
+    linea.dataset.cmpDolares = "";
+    const recibir = document.createElement("a");
+    recibir.className = "primary";
+    recibir.href = destinoDeCobrar(deps.sala, deps.enlace());
+    // En otra pestaña: quien ganó no pierde la pantalla de su código.
+    recibir.target = "_blank";
+    recibir.rel = "noopener noreferrer";
+    recibir.textContent = tx("gdRecibir");
+    const otraApp = crearPlegado(tx("gdOtraApp"), memoria);
+    otraApp.append(parrafo(tx("gdOtraAppPaso")));
+    accion.append(linea, recibir, otraApp);
+    (bloque.closest("#cmp-estado") ?? bloque).append(accion);
+    return;
+  }
   const direccion = parrafo(tx("gdDireccion"));
   direccion.dataset.cmpDolares = "";
-  const plegado = document.createElement("details");
-  const memoriaDelPlegado = memoria;
-  if (memoriaDelPlegado) {
-    // El evento toggle no burbujea, por eso el oyente va en el propio details. Se dispara también al abrirse por código, con el mismo valor.
-    plegado.open = memoriaDelPlegado.abierto === true;
-    plegado.addEventListener("toggle", () => {
-      memoriaDelPlegado.abierto = plegado.open;
-    });
-  }
-  const resumen = document.createElement("summary");
-  resumen.className = "cmp-suave";
-  resumen.textContent = tx("gdSinDonde");
+  const plegado = crearPlegado(tx("gdSinDonde"), memoria);
   const abrir = document.createElement("a");
   abrir.className = "cmp-suave";
   abrir.href = destinoDeAbrirTinkazo(deps.campana.red);
@@ -142,7 +182,7 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
   abrir.target = "_blank";
   abrir.rel = "noopener noreferrer";
   abrir.textContent = tx("gdAbrir");
-  plegado.append(resumen, parrafo(tx("gdPaso1")), parrafo(tx("gdPaso2")), parrafo(tx("gdPaso3")), abrir);
+  plegado.append(parrafo(tx("gdPaso1")), parrafo(tx("gdPaso2")), parrafo(tx("gdPaso3")), abrir);
   const apoyos = bloque.querySelectorAll<HTMLElement>(":scope > p.cmp-apoyo");
   const ancla = bloque.querySelector<HTMLElement>(":scope > .cmp-codigo-linea") ?? apoyos[apoyos.length - 1] ?? bloque.querySelector<HTMLElement>(":scope > .cmp-premio-resultado");
   if (ancla) ancla.after(direccion, plegado);

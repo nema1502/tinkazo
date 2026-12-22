@@ -27,7 +27,7 @@ async function cuentaQueManda(): Promise<string | null> {
 export function mandarPremioReal(): DepsDeMandarPremio {
   return {
     puede: async () => (await cuentaQueManda().catch(() => null)) !== null,
-    abrir: async ({ llega, para }) => {
+    abrir: async ({ llega, para, enSala }) => {
       const [mandar, pollar, { saldoDeLaCuenta }] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-pollar"), import("./pagar-premio")]);
       // Primero la marca: con un envío que todavía puede entrar no se abre nada, ni se lee el saldo.
       const viva = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_RETIRO);
@@ -44,7 +44,7 @@ export function mandarPremioReal(): DepsDeMandarPremio {
       // El saldo se lee ahora y no se supone: la ventana decide con él si el premio se puede mandar o cuánto falta.
       const saldo = await saldoDeLaCuenta(network.name, cuenta);
       if (saldo === null) return "sin-lectura";
-      mandar.abrirMandar({ address: cuenta, saldo, llega, para });
+      mandar.abrirMandar({ address: cuenta, saldo, llega, para, ...(enSala === undefined ? {} : { enSala }) });
       return "abierta";
     },
   };

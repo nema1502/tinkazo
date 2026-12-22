@@ -23,6 +23,9 @@ import type { SubmittingWallet } from "../stellar/wallet-pollar";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { con } from "./monedas-vista";
 import { avisarError } from "../errores/aviso";
+import type { CuentaDejada, PremioParaMandar } from "./campana-premios";
+import type { Apartado } from "../sala/campana-premios";
+import type { LecturaDeMandados, MandadoBuscado } from "../stellar/pagos-mandados";
 
 /**
  * Mandar mis dólares digitales: de la cuenta de la persona a otra cuenta de Stellar (otra suya, o una app que los
@@ -182,6 +185,11 @@ export interface DatosDelEnvio {
    * es la propia cuenta del costo (pagar a Tinkazo no cobra costo).
    */
   costo?: CostoDelRetiro | null;
+  /**
+   * La huella del pago con que la sala apartó este premio (issue 584). Con ella el envío va solo por el retiro de la billetera, que
+   * dice con certeza si no salió, y solo ese pago lo da por mandado.
+   */
+  apartado?: string;
 }
 
 /**
@@ -298,6 +306,8 @@ async function retirarCon(w: BilleteraQueRetira, xdr: string, origen: string, da
   if (!datos || datos.origen !== origen || typeof w.retirar !== "function") return "no-salio";
   const r = await w.retirar(xdr, { destino: datos.destino, sale: datos.monto, nota: datos.nota }).catch((): null => null);
   if (r === null || r.estado === "incierto") return "en-curso";
+  // La billetera puede contestar por otro envío suyo que seguía en camino: ese no dice nada de este premio.
+  if (r.estado === "salio" && datos.apartado !== undefined && r.hash !== datos.apartado) return "en-curso";
   if (r.estado === "salio") return "listo";
   if (r.motivo === "no-coincide" || r.motivo === "no-coincide-tope") return r.motivo;
   return r.motivo === "cancelado" ? "no-aprobado" : "no-salio";
@@ -327,7 +337,14 @@ export interface DepsDeMandar {
    * nada: con otro en camino no se manda. El del sitio mira la marca del retiro que deja la billetera.
    */
   ocupada?(): Promise<boolean>;
+  /** La huella de lo armado, la que tiene el pago en la red, o `null` si no se puede leer: con ella se aparta un premio en la sala. */
+  huella?(xdr: string): Promise<string | null>;
+  /** Si de esta cuenta ya salió, por fuera de la sala, un pago que puede ser el de este premio (`stellar/pagos-mandados.ts`). */
+  yaMandado?(b: Omit<MandadoBuscado, "red">): Promise<LecturaDeMandados>;
 }
+
+/** Lo que hay que preguntarle a quien organiza antes de mandar un premio que quizás ya pagó por fuera de la sala. */
+type PagoPrevio = Exclude<LecturaDeMandados, "ninguno" | "red">;
 
 /**
  * Los envíos que Mandar pidió en esta pestaña y todavía no terminaron. La billetera deja su marca recién al pedir la firma:
@@ -364,6 +381,8 @@ export function depsDelSitio(): DepsDeMandar {
     mirar,
     preparar: (d) => prepararEnvio(d, mirar),
     costo: (origen) => costoQueRige(origen),
+    huella: async (xdr) => (await (await import("../stellar/cofirma-regla")).leerLaArmada(xdr, passphraseDe(network.name)))?.hash ?? null,
+    yaMandado: async (b) => (await import("../stellar/pagos-mandados")).buscarMandado({ red: network.name, ...b }),
     async ocupada() {
       // La marca guarda hasta cuándo puede entrar el último retiro (segundos Unix). Vencida o sin marca, no hay nada en camino.
       const { MARCA_DEL_RETIRO, leerMarcaDeLaCuenta } = await import("../stellar/wallet-pollar");
@@ -397,6 +416,8 @@ export function depsDelSitio(): DepsDeMandar {
         // premios, sin el voto a mano de verdad no se pide nada: la cuenta guarda dinero y su firma sería por hash.
         const aMano = w.votaPorContenido?.() === true;
         if (aMano) return retirarCon(w, xdr, origen, datos);
+        // Un premio que la sala apartó sale solo por ese camino: los demás no saben decir con certeza que un pago no salió.
+        if (datos?.apartado !== undefined) return "no-salio";
         if (modoDeRampa() === "premios") return "no-salio";
         // Un retiro con su costo tampoco: va solo por el servicio de comisiones, nunca por el proveedor (decisión 22). Acá
         // `datos.costo` ya es el que rige por configuración.
@@ -409,6 +430,7 @@ export function depsDelSitio(): DepsDeMandar {
           return e instanceof Error && e.message === "pollar-pending" ? "en-curso" : esDeRed(e) ? "en-curso" : "no-salio";
         }
       }
+      if (datos?.apartado !== undefined) return "no-salio";
       let firmado: string;
       try {
         firmado = (await w.signTransaction(xdr, { networkPassphrase: passphraseDe(network.name), address: origen })).signedTxXdr;
@@ -450,8 +472,21 @@ function textoDeListo(datos: DatosDelEnvio): string {
  *
  * Con `llega` (stroops) la ventana abre con el premio puesto: es lo que tiene que llegar al destino, y el monto ya no se
  * elige. `para` es de quién es ese premio, y solo se dice con `llega`. Sin `llega` la ventana es la de siempre.
+ *
+ * Con `enSala` (issue 584) el premio es de una campaña que lo lleva en su sala. Si quien ganó dejó su cuenta, la ventana abre con ella
+ * puesta y Usar otra dirección queda de apoyo. La sala solo sabe de los pagos que apartó, así que con el pago ya armado se mira en la red
+ * si de esta cuenta ya salió uno que pueda ser el de este premio: si lo hay se pregunta, y si no se puede saber no se manda. Justo antes
+ * de firmar el premio se aparta para ese pago, y sin un sí no se firma. Después se le dice a la sala que salió o, solo cuando se sabe, que no salió. Con cualquier duda no se le dice nada: queda en
+ * camino y no se manda de nuevo.
+ *
+ * Quien ganó puede cambiar su cuenta mientras el premio esté libre. Por eso apartar lleva la cuenta que esta ventana muestra: si ya no
+ * es esa, no se manda nada y la ventana muestra la nueva. Debajo de la cuenta dice de dónde vino y con qué letras compararla, y
+ * Descartar esta cuenta la saca, para que quien ganó deje otra.
  */
-export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint; para?: string }, parcial: Partial<DepsDeMandar> = {}): void {
+export function abrirMandar(
+  o: { address: string; saldo: bigint; llega?: bigint; para?: string; enSala?: PremioParaMandar },
+  parcial: Partial<DepsDeMandar> = {},
+): void {
   if (!mandarPermitido()) return;
   const deps: DepsDeMandar = { ...depsDelSitio(), ...parcial };
   /** El premio puesto: lo que tiene que llegar al destino. `null` es la ventana de siempre, donde el monto se elige. */
@@ -474,7 +509,17 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     costoMirado: deps.costo === undefined,
     /** No se pudo saber si hay costo: no se manda nada y la ventana lo dice. */
     costoFallo: false,
+    /** Quien organiza eligió pegar otra dirección en lugar de la cuenta que dejó quien ganó. */
+    otra: false,
+    /** Un pago hecho por fuera de la sala que puede ser el de este premio: hasta que se conteste no se manda nada. */
+    previo: null as PagoPrevio | null,
+    /** Los pagos que quien organiza dijo que no eran este premio, y si lo dijo sin que se pudieran mirar todos. */
+    noEran: [] as string[],
+    noFueNinguno: false,
   };
+  /** La cuenta que dejó quien ganó según la sala, o `null`, y la línea que dice de dónde vino. */
+  let dejada = o.enSala?.destino ?? null;
+  let deDonde = o.enSala?.deDonde ?? "";
   const d = abrirDialogo({
     titulo: t("saldoMandarBtn"),
     onCerrar: () => {
@@ -591,6 +636,12 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     const total = estado.fin ? "" : `<p class="saldo-total">${esc(con(t("saldoTenes"), { n: formato(o.saldo) }))}</p>`;
     // De quién es el premio, arriba de todo y en cada estado de la ventana: también cuando el saldo no alcanza y ya mandado.
     const paraQuien = deQuien === "" ? "" : `<h3 class="saldo-titulo" data-mandar="para">${esc(con(t("saldoMandarPremioDe"), { nombre: deQuien }))}</h3>`;
+    // Con la pregunta a la vista no hay otra acción: Mandar vuelve cuando se contesta.
+    d.pie.style.display = estado.previo === null ? "" : "none";
+    if (estado.previo !== null) {
+      preguntarPorElPrevio(estado.previo, paraQuien);
+      return;
+    }
     if (premioChico()) {
       // Un premio que con el costo del envío no se puede mandar: no se arma nada y la pantalla dice por qué, antes que cuánto falta.
       d.cuerpo.innerHTML = paraQuien + total;
@@ -618,6 +669,18 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
       decir(textoDeQueNoAlcanza(falta, costoDeAhora.stroops));
       return;
     }
+    // Con la cuenta que dejó quien ganó no hay nada que pegar. Usar otra dirección, de apoyo, trae los botones de siempre.
+    const conLaDejada = dejada !== null && !estado.otra;
+    const cambiar = (cual: "otra" | "dejada" | "mirar" | "descartar", clave: string): string =>
+      `<button type="button" class="mini ghost" data-mandar="${cual}"${quieto}>${esc(t(clave))}</button>`;
+    const botonesDeDireccion = conLaDejada
+      ? (estado.lectura !== null && !puedeRecibir(estado.lectura, deps.red, llegaAhora()) ? cambiar("mirar", "saldoMandarMirarDeNuevo") : "") +
+        cambiar("otra", "saldoMandarOtra") +
+        cambiar("descartar", "saldoMandarDescartar")
+      : `<button type="button" class="mini" data-mandar="pegar-dir"${quieto}>${esc(t("saldoMandarPegar"))}</button>${campo("dir", t("saldoMandarPegar"))}` +
+        (dejada === null ? "" : cambiar("dejada", "saldoMandarLaDejada"));
+    // De dónde vino la cuenta y con qué letras compararla. Con otra dirección puesta, que no es la que dejó quien ganó.
+    const pistaDeLaCuenta = conLaDejada ? deDonde : dejada !== null && estado.destino !== null && estado.destino !== dejada ? t("saldoMandarNoEsLaSuya") : "";
     d.cuerpo.innerHTML =
       paraQuien +
       // El saldo de antes de mandar: después de mandado ya no es el que hay.
@@ -626,15 +689,22 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
       `<dl class="saldo-datos">` +
       `<div class="saldo-dato"><dt>${esc(t("saldoMandarA"))}</dt><dd>` +
       (estado.destino ? `<code class="saldo-dir" data-mandar="dir">${esc(estado.destino)}</code>` : "") +
-      `<button type="button" class="mini" data-mandar="pegar-dir"${quieto}>${esc(t("saldoMandarPegar"))}</button>${campo("dir", t("saldoMandarPegar"))}</dd></div>` +
-      `<div class="saldo-dato"><dt>${esc(t("saldoNota"))}</dt><dd><span data-mandar="nota">${esc(nota)}</span>` +
-      `<button type="button" class="mini" data-mandar="pegar-nota"${quieto}>${esc(t("saldoMandarNota"))}</button>${campo("nota", t("saldoMandarNota"))}</dd>` +
-      `<dd class="saldo-pista">${esc(t("saldoMandarNotaAyuda"))}</dd></div>` +
+      (pistaDeLaCuenta === "" ? "" : `<span class="saldo-pista" data-mandar="de-donde">${esc(pistaDeLaCuenta)}</span>`) +
+      `${botonesDeDireccion}</dd></div>` +
+      (conLaDejada
+        ? ""
+        : `<div class="saldo-dato"><dt>${esc(t("saldoNota"))}</dt><dd><span data-mandar="nota">${esc(nota)}</span>` +
+          `<button type="button" class="mini" data-mandar="pegar-nota"${quieto}>${esc(t("saldoMandarNota"))}</button>${campo("nota", t("saldoMandarNota"))}</dd>` +
+          `<dd class="saldo-pista">${esc(t("saldoMandarNotaAyuda"))}</dd></div>`) +
       filaDeCuanto(quieto) +
       `</dl></section>`;
     const en = (k: string, f: () => void): void => d.cuerpo.querySelector<HTMLElement>(`[data-mandar="${k}"]`)?.addEventListener("click", f);
     en("pegar-dir", () => void pegar("dir"));
     en("pegar-nota", () => void pegar("nota"));
+    en("otra", () => elegir(true));
+    en("dejada", () => elegir(false));
+    en("descartar", () => void descartar());
+    en("mirar", () => void usar("dir", dejada ?? ""));
     en("todo", () => cambiarMonto(o.saldo));
     en("mitad", () => cambiarMonto(mitadDe(o.saldo)));
     en("menos", () => cambiarMonto(otroDolar(-1)));
@@ -649,6 +719,73 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
       linea.classList.remove("ok");
       decir(t("saldoRetiroNoDisponible"), true);
     }
+  }
+
+  /** Pinta la pregunta: ya salió un pago que puede ser el de este premio. El foco va al sí, que no mueve plata, y el lector la dice. */
+  function preguntarPorElPrevio(previo: PagoPrevio, paraQuien: string): void {
+    const fecha = (s: number): string => new Intl.DateTimeFormat(getLang(), { dateStyle: "long", timeStyle: "short" }).format(s * 1000);
+    const pregunta =
+      previo === "muchos"
+        ? t("saldoMandarPrevioMuchos")
+        : con(t("saldoMandarPrevio"), { n: con(t("saldoMonto"), { n: formato(previo.monto) }), corta: corta(previo.a), cuando: fecha(previo.cuando) });
+    d.cuerpo.innerHTML =
+      `${paraQuien}<p id="mandar-previo" data-mandar="previo">${esc(pregunta)}</p>` +
+      `<div class="saldo-montos"><button type="button" class="mini" data-mandar="previo-si" aria-describedby="mandar-previo">${esc(t("saldoMandarPrevioSi"))}</button>` +
+      `<button type="button" class="mini ghost" data-mandar="previo-no" aria-describedby="mandar-previo">${esc(t("saldoMandarPrevioNo"))}</button></div>`;
+    linea.classList.remove("ok");
+    decir("");
+    d.cuerpo.querySelector('[data-mandar="previo-si"]')?.addEventListener("click", () => {
+      // Sin saber cuál fue se anota igual, sin la huella: ese premio no se vuelve a ofrecer.
+      void anotarElPrevio(previo === "muchos" ? null : { destino: previo.a, tx: previo.tx });
+    });
+    d.cuerpo.querySelector('[data-mandar="previo-no"]')?.addEventListener("click", () => {
+      if (previo === "muchos") estado.noFueNinguno = true;
+      else estado.noEran.push(previo.tx);
+      estado.previo = null;
+      // Se vuelve a empezar entero, con la misma búsqueda: puede haber otro pago parecido. El botón tocado se va: el foco queda adentro.
+      void mandar();
+      d.card.focus({ preventScroll: true });
+    });
+    d.cuerpo.querySelector<HTMLElement>('[data-mandar="previo-si"]')?.focus({ preventScroll: true });
+  }
+
+  /** Quien organiza dijo que este premio ya lo pagó, con ese pago o sin saber cuál: la sala lo anota como mandado y no se manda nada. */
+  async function anotarElPrevio(pago: { destino: string; tx: string } | null): Promise<void> {
+    if (!o.enSala || estado.enviando) return;
+    estado.previo = null;
+    estado.enviando = true;
+    pintar();
+    const r = await o.enSala.yaEsta(pago).catch((): "red" => "red");
+    estado.enviando = false;
+    if (!estado.abierta) return;
+    if (r === "ok") {
+      cerrarElEnvio(t("saldoMandarPrevioListo"));
+      linea.classList.add("ok");
+    } else {
+      // Ese pago ya es el de otro premio: al probar de nuevo no se pregunta otra vez por él.
+      if (r === "de-otro" && pago !== null) estado.noEran.push(pago.tx);
+      sinApartar(r);
+    }
+    pintar();
+    // El botón que se tocó ya no está: el foco sigue en la ventana, en lo que queda por hacer.
+    boton.focus({ preventScroll: true });
+  }
+
+  /**
+   * Si se puede seguir con un premio de la sala porque nada indica que ya se haya pagado por fuera. Si no, ya se dijo por qué o quedó la
+   * pregunta puesta.
+   *
+   * Se mira con el pago ya armado, nunca antes. Uno hecho recién desde otro aparato puede no verse todavía, pero gasta la misma
+   * secuencia de la cuenta: si al armar tampoco se veía, de los dos la red acepta uno solo, y si ya se veía, esta mirada lo encuentra.
+   */
+  async function nadaMandadoPorFuera(sala: PremioParaMandar, destino: string, llega: bigint): Promise<boolean> {
+    const b = { origen: o.address, destino, llega, desde: sala.desde, sabidos: [...sala.sabidos(), ...estado.noEran] };
+    const r = await (deps.yaMandado?.(b) ?? Promise.resolve("ninguno" as const)).catch(() => "red" as const);
+    if (!estado.abierta) return false;
+    if (r === "ninguno" || (r === "muchos" && estado.noFueNinguno)) return true;
+    if (r === "red") decir(t("saldoMandarSinSala"), true);
+    else estado.previo = r;
+    return false;
   }
 
   /** Un dólar más o menos de lo que sale de la cuenta, con el piso que corresponde si hay costo. */
@@ -675,6 +812,72 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     const habiaCosto = costoVigente() !== null;
     estado.destino = dir;
     if ((costoVigente() !== null) !== habiaCosto) estado.monto = montoDePartida();
+  }
+
+  /** Pegar otra dirección, o volver a la cuenta que dejó quien ganó. En los dos casos se empieza sin nota. */
+  function elegir(otra: boolean): void {
+    if (estado.fin || estado.enviando || dejada === null) return;
+    estado.otra = otra;
+    estado.nota = { tipo: "ninguna" };
+    estado.lectura = null;
+    fijarDestino(null);
+    linea.classList.remove("ok");
+    decir("");
+    if (otra) pintar();
+    else void usar("dir", dejada);
+    d.cuerpo.querySelector<HTMLElement>(`[data-mandar="${otra ? "pegar-dir" : "otra"}"]`)?.focus();
+  }
+
+  /** Pone la cuenta que hay ahora en la sala y la mira. Sin ninguna queda la ventana de siempre, con Pegar dirección. */
+  async function ponerLaDejada(x: CuentaDejada): Promise<void> {
+    dejada = x.destino ?? null;
+    deDonde = x.deDonde ?? "";
+    estado.otra = false;
+    estado.nota = { tipo: "ninguna" };
+    estado.lectura = null;
+    fijarDestino(null);
+    if (dejada === null) pintar();
+    else await usar("dir", dejada);
+  }
+
+  /** La cuenta de quien ganó cambió con la ventana abierta: no se mandó nada, y se muestra la que hay ahora. */
+  async function mostrarElCambio(): Promise<void> {
+    if (!o.enSala) return;
+    estado.enviando = true;
+    pintar();
+    const x = await o.enSala.releer().catch((): "red" => "red");
+    estado.enviando = false;
+    if (!estado.abierta) return;
+    if (x === "red" || x === "no-libre") {
+      // La que se ve ya no vale: sin la nueva a la vista, Mandar vuelve a preguntarle a la sala, que no aparta con la de antes.
+      sinApartar(x === "red" ? "red" : "en-camino");
+      pintar();
+      return;
+    }
+    await ponerLaDejada(x);
+    if (!estado.abierta) return;
+    // Si la nueva no puede recibir, ya se dijo qué hacer. Si puede, hay que mirarla antes de tocar Mandar.
+    if (!linea.classList.contains("bad")) decir(t("saldoMandarCambio"), true);
+    d.card.focus({ preventScroll: true });
+  }
+
+  /** Saca la cuenta que dejó quien ganó, para que deje otra desde su celular. No mueve plata y solo se puede con el premio libre. */
+  async function descartar(): Promise<void> {
+    if (!o.enSala || estado.fin || estado.enviando || dejada === null) return;
+    estado.enviando = true;
+    pintar();
+    const r = await o.enSala.descartar(dejada).catch((): "red" => "red");
+    estado.enviando = false;
+    if (!estado.abierta) return;
+    if (r === "cambio") return mostrarElCambio();
+    if (r === "ok") {
+      await ponerLaDejada({});
+      decir(t("saldoMandarDescartada"));
+    } else {
+      sinApartar(r);
+      pintar();
+    }
+    (d.cuerpo.querySelector<HTMLElement>('[data-mandar="pegar-dir"], [data-mandar="descartar"]:not(:disabled)') ?? boton).focus({ preventScroll: true });
   }
 
   async function pegar(cual: "dir" | "nota"): Promise<void> {
@@ -710,7 +913,7 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     estado.lectura = null;
     if (dir === null || dir === o.address) {
       fijarDestino(null);
-      decir(t("saldoMandarNoRecibe"), true);
+      decir(t(dir !== null && dir === dejada ? "saldoMandarEsTuya" : "saldoMandarNoRecibe"), true);
       pintar();
       return;
     }
@@ -723,7 +926,7 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     if (l === "sin-red") decir(t("saldoError"), true);
     else if (notaBloqueada()) decir(t("saldoMandarNotaMala"), true);
     else if (puedeRecibir(l, deps.red, llegaAhora())) decir("");
-    else decir(t("saldoMandarNoRecibe"), true);
+    else decir(t(noRecibeEsta()), true);
     pintar(true);
   }
 
@@ -755,38 +958,93 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     pintar();
     const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota };
     const costo = costoVigente();
+    let cambio = false;
     try {
       // Con el premio puesto se mandan varios seguidos. Si el anterior todavía puede entrar, este no se prepara ni se manda:
       // así un premio nunca se da por mandado con el resultado de otro. El botón queda para probar más tarde.
       const otro = premio === null ? false : await otroEnCamino();
-      if (otro === false) await enviarLoElegido(costo === null ? datos : { ...datos, costo });
-      else if (estado.abierta) decir(t(otro === null ? "saldoMandarNoSalio" : "saldoMandarOcupado"), true);
+      if (otro === false) {
+        cambio = (await enviarLoElegido(costo === null ? datos : { ...datos, costo })) === "cambio";
+      } else if (estado.abierta) decir(t(otro === null ? "saldoMandarNoSalio" : "saldoMandarOcupado"), true);
     } finally {
       estado.enviando = false;
     }
+    if (cambio && estado.abierta) return mostrarElCambio();
     pintar();
   }
 
-  async function enviarLoElegido(datos: DatosDelEnvio): Promise<void> {
+  /** Lo que se dice de un destino que no puede recibir: la cuenta que dejó quien ganó la arregla quien ganó. */
+  const noRecibeEsta = (): "saldoMandarPedile" | "saldoMandarNoRecibe" => (dejada !== null && estado.destino === dejada ? "saldoMandarPedile" : "saldoMandarNoRecibe");
+
+  /** Terminó: el botón cierra y no se ofrece mandar de nuevo. */
+  function cerrarElEnvio(texto: string, mala = false): void {
+    estado.fin = true;
+    boton.textContent = t("acctClose");
+    decir(texto, mala);
+  }
+
+  /**
+   * La sala no dejó dar ese paso. Sin conexión, con un pago que ya es el de otro premio o con otro premio saliendo, se puede probar de
+   * nuevo. Si ya se está mandando o ya salió, terminó.
+   */
+  function sinApartar(r: Exclude<Apartado, "ok">): void {
+    if (r === "en-camino" || r === "mandado") cerrarElEnvio(t(r === "mandado" ? "saldoMandarYaSalio" : "saldoMandarEnCurso"), true);
+    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : "saldoMandarSinSala"), true);
+  }
+
+  /**
+   * Manda un premio que lleva la sala. Se aparta para este pago antes de firmar. Sin un sí no se firma y ya se dijo por qué
+   * (`nada`), o la cuenta de quien ganó cambió y hay que mostrar la nueva (`cambio`). Lo que terminó sin saberse, o lanzando un error,
+   * queda en camino: a la sala no se le dice que no salió.
+   */
+  async function enviarElDeLaSala(sala: PremioParaMandar, xdr: string, datos: DatosDelEnvio): Promise<ResultadoDelEnvio | "nada" | "cambio"> {
+    // Un premio sale siempre con su costo: sin él la billetera no lo manda, y lo armado viviría más de lo que la sala espera antes de
+    // apartar otro (`VIDA_DE_UN_PAGO_MS`). No se aparta.
+    if (!datos.costo) return "no-salio";
+    const huella = await (deps.huella?.(xdr) ?? Promise.resolve(null)).catch(() => null);
+    // Lo armado no se puede leer: no es la conexión y repetirlo da lo mismo. No se apartó ni se firmó nada.
+    if (huella === null) return "no-coincide-tope";
+    const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada }).catch((): "red" => "red");
+    if (apartado === "cambio") return "cambio";
+    if (apartado !== "ok") {
+      if (estado.abierta) sinApartar(apartado);
+      return "nada";
+    }
+    // Cerró la ventana mientras se apartaba: no se firma nada.
+    if (!estado.abierta) {
+      await sala.noSalio(huella);
+      return "nada";
+    }
+    const r = await deps.enviar(xdr, o.address, { ...datos, apartado: huella }).catch(() => "en-curso" as const);
+    // Que salió se dice sin esperar: si la sala no lo anota, la fila lo comprueba sola en la red por esta huella.
+    if (r === "listo") void sala.salio(huella);
+    else if (r !== "en-curso") await sala.noSalio(huella);
+    return r;
+  }
+
+  async function enviarLoElegido(datos: DatosDelEnvio): Promise<"cambio" | void> {
     const p = await deps.preparar(datos).catch(() => ({ ok: false, motivo: "sin-red" }) as const);
     if (!estado.abierta) return;
     if (!p.ok) {
       // Si el destino ya no puede recibir, se vuelve a mirar: Mandar queda apagado hasta que pueda.
       if (p.motivo === "no-recibe") estado.lectura = await deps.mirar(datos.destino).catch(() => "sin-red" as const);
       if (!estado.abierta) return;
-      const clave = claveDeQueNoSePudo(p.motivo);
+      const clave = p.motivo === "no-recibe" ? noRecibeEsta() : claveDeQueNoSePudo(p.motivo);
       decir(t(clave), true);
       avisarError(clave, "premio", p, linea);
       return;
     }
+    if (o.enSala && !(await nadaMandadoPorFuera(o.enSala, datos.destino, llegaDe(datos.monto, datos.costo?.stroops ?? 0n)))) return;
     // El envío se cuenta mientras dura, también si la ventana se cierra antes de saber cómo terminó.
-    let r: ResultadoDelEnvio;
+    let r: ResultadoDelEnvio | "nada" | "cambio";
     enviosSinTerminar++;
     try {
-      r = await deps.enviar(p.xdr, o.address, datos).catch(() => "no-salio" as const);
+      r = o.enSala ? await enviarElDeLaSala(o.enSala, p.xdr, datos) : await deps.enviar(p.xdr, o.address, datos).catch(() => "no-salio" as const);
     } finally {
       enviosSinTerminar--;
     }
+    if (r === "nada") return;
+    if (r === "cambio") return r;
     if (!estado.abierta) return;
     if (r === "listo" || r === "en-curso") {
       // Mandado, o en camino: no se ofrece mandar de nuevo.
@@ -812,6 +1070,7 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
   }
 
   pintar();
+  if (dejada !== null) void usar("dir", dejada);
   // El costo del retiro de esta cuenta: hasta saberlo no se manda nada. Sin la función no hay costo. Si no se puede saber,
   // no se manda y se dice, porque mandar sin costo lo que tiene que llevarlo sería otro envío distinto del pedido.
   if (deps.costo !== undefined) {

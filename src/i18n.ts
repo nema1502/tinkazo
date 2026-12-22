@@ -2785,6 +2785,12 @@ export const T: Record<Lang, Dict> = {
       "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo o se cierra antes. " +
       "También queda cuántas personas se quitaron por cada motivo, sin decir quiénes. " +
       "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
+    // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
+    tmCampEnvioB:
+      "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala.",
+    // Solo en un armado con VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): apagada, nadie puede dejar esa cuenta.
+    tmCampCuentaB:
+      "Si ganás un premio en dólares digitales y dejás tu cuenta para recibirlo, la sala la guarda para quien organiza, con la hora en que la dejaste y cuatro letras para comprobar que es la tuya, hasta que se borra la sala.",
     tmCampSella:
       "Quién sella la lista: la cuenta de quien organiza la campaña. El servicio de la sala solo da por buena la lista de las personas anotadas, sin las quitadas, que es la que se ve en la pantalla. Un sello de otra cuenta o de otra lista no cuenta para esta campaña.",
     // Las campañas donde la persona se anota con el botón de Google. Lo que dice que se guarda es lo que guarda la tabla de
@@ -3324,6 +3330,24 @@ export const T: Record<Lang, Dict> = {
     saldoMandarNoRecibe: "La dirección que pegaste no puede recibir dólares digitales. No mandamos nada.",
     saldoMandarListo: "Listo: mandaste {n} dólares digitales.",
     saldoMandarEnCurso: "Se está mandando. No lo mandes de nuevo.",
+    // Un premio que lleva la sala de la campaña (issue 584).
+    saldoMandarOtra: "Usar otra dirección",
+    saldoMandarLaDejada: "Usar la cuenta que dejó",
+    saldoMandarDescartar: "Descartar esta cuenta",
+    saldoMandarDescartada: "Listo, esa cuenta ya no está. Pedile que toque de nuevo Recibir mi premio en su celular.",
+    saldoMandarCambio: "Cambió la cuenta donde recibe su premio y no mandamos nada. Mirala de nuevo antes de mandar.",
+    saldoMandarNoEsLaSuya: "Esta no es la cuenta que dejó desde su celular.",
+    saldoMandarMirarDeNuevo: "Mirar de nuevo",
+    saldoMandarPedile: "Su cuenta todavía no puede recibir. Pedile que en Tus dólares digitales toque Preparar mi cuenta, y después tocá Mirar de nuevo.",
+    saldoMandarEsTuya: "La cuenta que dejó es la tuya, la que manda. Pedile la dirección de otra.",
+    saldoMandarYaSalio: "Este premio ya se mandó. No lo mandes de nuevo.",
+    saldoMandarDeOtro: "Ese pago ya es el de otro premio. De este no mandamos nada. Probá de nuevo.",
+    saldoMandarSinSala: "Se cortó la conexión y no mandamos nada. Probá de nuevo.",
+    saldoMandarPrevio: "Ya mandaste {n} a {corta} el {cuando}. ¿Era este premio?",
+    saldoMandarPrevioMuchos: "Esta cuenta tiene muchos movimientos y no pudimos mirarlos todos. ¿Ya mandaste este premio?",
+    saldoMandarPrevioSi: "Sí, ya lo mandé",
+    saldoMandarPrevioNo: "No, mandar el premio",
+    saldoMandarPrevioListo: "Listo. Este premio quedó como mandado y no salió nada más de tu cuenta.",
     saldoMandarNoSalio: "No se pudo mandar. Tus dólares digitales siguen en tu cuenta.",
     saldoMandarNoCoincide: "No pudimos comprobar el envío, así que no mandamos nada.",
     saldoRetiroSale: "Sale de tu cuenta",
@@ -6335,6 +6359,12 @@ export const T: Record<Lang, Dict> = {
       "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most or is closed earlier. " +
       "There is also a count of how many people were removed, by reason, without saying who. " +
       "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
+    // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
+    tmCampEnvioB:
+      "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted.",
+    // Only in a build with VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): without it nobody can leave that account.
+    tmCampCuentaB:
+      "If you win a prize in digital dollars and leave your account to get it, the room keeps it for whoever runs the campaign, along with the time you left it and four letters to check that it is yours, until the room is deleted.",
     tmCampSella:
       "Who seals the list: the account of whoever runs the campaign. The room's service only accepts the list of signed-up people, without the removed ones, which is the one shown on the screen. A seal from another account or of another list does not count for this campaign.",
     // Campaigns where people sign up with the Google button. What it says is kept is what the room's profile table keeps
@@ -6857,6 +6887,24 @@ export const T: Record<Lang, Dict> = {
     saldoMandarNoRecibe: "The address you pasted can't receive digital dollars. Nothing was sent.",
     saldoMandarListo: "Done: you sent {n} digital dollars.",
     saldoMandarEnCurso: "It's being sent. Don't send it again.",
+    // A prize kept by the campaign's room (issue 584).
+    saldoMandarOtra: "Use another address",
+    saldoMandarLaDejada: "Use the account they left",
+    saldoMandarDescartar: "Discard this account",
+    saldoMandarDescartada: "Done, that account is gone. Ask them to tap Get my prize on their phone again.",
+    saldoMandarCambio: "The account where they get their prize changed and nothing was sent. Check it again before sending.",
+    saldoMandarNoEsLaSuya: "This is not the account they left from their phone.",
+    saldoMandarMirarDeNuevo: "Check again",
+    saldoMandarPedile: "Their account can't receive yet. Ask them to tap Get my account ready in Your digital dollars, and then tap Check again.",
+    saldoMandarEsTuya: "The account they left is yours, the one sending. Ask them for the address of another one.",
+    saldoMandarYaSalio: "This prize was already sent. Don't send it again.",
+    saldoMandarDeOtro: "That payment already belongs to another prize. Nothing was sent for this one. Try again.",
+    saldoMandarSinSala: "The connection dropped and nothing was sent. Try again.",
+    saldoMandarPrevio: "You already sent {n} to {corta} on {cuando}. Was it this prize?",
+    saldoMandarPrevioMuchos: "This account has many movements and we couldn't check them all. Did you already send this prize?",
+    saldoMandarPrevioSi: "Yes, I already sent it",
+    saldoMandarPrevioNo: "No, send the prize",
+    saldoMandarPrevioListo: "Done. This prize is marked as sent, and nothing else left your account.",
     saldoMandarNoSalio: "It couldn't be sent. Your digital dollars are still in your account.",
     saldoMandarNoCoincide: "We couldn't confirm the transfer, so nothing was sent.",
     saldoRetiroSale: "Leaves your account",

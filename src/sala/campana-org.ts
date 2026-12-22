@@ -76,7 +76,7 @@ export interface DependenciasOrg extends Dependencias {
 const senalPorDefecto = (): AbortSignal => senalConPlazo(PLAZO_MS);
 
 /** Hace la llamada con su límite de tiempo. `null` si no hubo respuesta (sin red, cortada o pasado el plazo). */
-async function llamar(dep: DependenciasOrg, url: string, init: RequestInit): Promise<Response | null> {
+export async function llamar(dep: DependenciasOrg, url: string, init: RequestInit): Promise<Response | null> {
   try {
     return await (dep.fetch ?? fetch)(url, { ...init, signal: (dep.senal ?? senalPorDefecto)() });
   } catch {
@@ -84,12 +84,12 @@ async function llamar(dep: DependenciasOrg, url: string, init: RequestInit): Pro
   }
 }
 
-const auth = (s: Sala): Record<string, string> => ({ Authorization: `Bearer ${s.token}` });
-const conCuerpo = (s: Sala): Record<string, string> => ({ ...auth(s), "Content-Type": "application/json" });
-const rutaDe = (s: Sala, resto: string): string => `${s.servicio}/v1/sala/${s.id}${resto}`;
+export const auth = (s: Sala): Record<string, string> => ({ Authorization: `Bearer ${s.token}` });
+export const conCuerpo = (s: Sala): Record<string, string> => ({ ...auth(s), "Content-Type": "application/json" });
+export const rutaDe = (s: Sala, resto: string): string => `${s.servicio}/v1/sala/${s.id}${resto}`;
 
 /** El motivo que dice la sala, no el estado: 403 y 409 se repiten entre motivos distintos. */
-async function motivoDe(r: Response): Promise<string | undefined> {
+export async function motivoDe(r: Response): Promise<string | undefined> {
   const error = ((await r.json().catch(() => ({}))) as { error?: unknown }).error;
   return typeof error === "string" ? error : undefined;
 }

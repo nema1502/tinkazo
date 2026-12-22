@@ -94,6 +94,8 @@ import { type DepsDeDeposito, type EstadoDelDeposito, depsDeDepositoReales, esta
 import { depsDeTusReales } from "./campana-tus-real";
 import { crearFilaViva } from "./fila-viva";
 import { crearCodigosTapados } from "./campana-codigos";
+import { type PremioParaMandar, type PremiosEnSala, crearPremiosDelPanel } from "./campana-premios";
+import { premiosEnSalaReal } from "./campana-premios-real";
 import { crearListaDeQuitadas } from "./campana-quitadas";
 import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
 import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaReal, listaTrabadaReal, reponerEtiquetasReal } from "./campana-pasar-real";
@@ -169,7 +171,12 @@ export interface DepsDeMandarPremio {
    * envío en camino, `sin-lectura` que no se pudo leer el saldo y `sin-cuenta` que esta sesión ya no puede mandar (venció, es de
    * otra cuenta o no entró con Google): en los tres casos no se abrió nada.
    */
-  abrir: (premio: { llega: bigint; para: string }) => Promise<ResultadoDeAbrirMandar>;
+  abrir: (premio: { llega: bigint; para: string; enSala?: PremioParaMandar }) => Promise<ResultadoDeAbrirMandar>;
+  /**
+   * Los premios en la sala (issue 584), que decide si uno ya salió, también con la bandera del sitio apagada. Sin esto, el panel manda como
+   * siempre: con la dirección que se pega.
+   */
+  enSala?: PremiosEnSala;
 }
 
 export interface DepsDelPanelDeCampana {
@@ -388,6 +395,7 @@ export function depsReales(): DepsDelPanelDeCampana {
     mandarPremio: {
       puede: () => import("./campana-mandar-real").then((m) => m.mandarPremioReal().puede()),
       abrir: (premio) => import("./campana-mandar-real").then((m) => m.mandarPremioReal().abrir(premio)),
+      enSala: premiosEnSalaReal(),
     },
   };
 }
@@ -2575,6 +2583,19 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (sala && vista === "abierta") void salidas?.mirar(sala);
   }
 
+  /** Los premios según la sala (issue 584), o `null` si no se le pregunta: ahí se manda como siempre. */
+  const premios = deps.mandarPremio?.enSala
+    ? crearPremiosDelPanel({
+        sala: deps.mandarPremio.enSala,
+        tx,
+        fmt,
+        boton: (texto, alTocar) => boton(texto, "ghost", alTocar),
+        ahora: () => deps.ahora(),
+        hora: (ms) => horaTexto(ms, campana?.zona ?? "UTC", deps.idioma()),
+        esperar: (f, ms) => deps.esperar(f, ms),
+        alCambiar: () => pintar(),
+      })
+    : null;
   const codigos = crearCodigosTapados({ tx, fmt, esperar: (f, ms) => deps.esperar(f, ms), alCambiar: () => pintar() });
   /** Pide no mostrar los códigos en la sala. Se arma recién cuando hay alguno: en las demás campañas el panel es el de siempre. */
   let notaDeCodigosEl: HTMLElement | null = null;
@@ -3414,7 +3435,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // En una campaña de personas con premios en dólares el premio no se entrega en mano: la línea dice que se mande, y mientras
     // falte un código, que se espere.
     const pasoDeAhora = pasoDelPuente();
-    if (vista === "sorteada" && esResultadoEnDolares(pasoDeAhora, campana)) linea = tx(lineaDelResultadoEnDolares(pasoDeAhora));
+    if (vista === "sorteada" && esResultadoEnDolares(pasoDeAhora, campana)) {
+      const clave = lineaDelResultadoEnDolares(pasoDeAhora);
+      linea = tx(clave === "cpoMandaConCodigo" && premios !== null && !deps.mandarPremio?.enSala?.soloDecide ? "cpoMandaConCuenta" : clave);
+    }
     // La pregunta de dejar la campaña desde ese resultado se decide acá, por encima de lo que diga la de siempre: con un aviso
     // pendiente va la línea de los avisos y, con todas avisadas, lo que se pierde al dejarla es a quién le falta su premio.
     if (vista === "olvidar" && vistaAntes === "sorteada" && esResultadoEnDolares(pasoDeAhora, campana)) {
@@ -3532,15 +3556,23 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * último caso no es la conexión: el aviso pide entrar de nuevo con Google y se vuelve a preguntar si se puede mandar, así los
    * botones se van si la respuesta es que no.
    */
-  async function mandarElPremio(llega: bigint, para: string): Promise<void> {
+  async function mandarElPremio(llega: bigint, para: string, puesto: number): Promise<void> {
     const mandar = deps.mandarPremio;
     if (!mandar || abriendoMandar) return;
     const s = sala;
     // La ventana cambia lo que se ve en la pantalla: el código que estaba a la vista se tapa, como con el show.
     codigos.tapar();
     abriendoMandar = true;
+    // Con los premios en la sala, primero se la lee de nuevo: solo un premio libre abre la ventana, con la cuenta de quien ganó.
+    const contesto = premios === null ? "sin-sala" : await premios.paraMandar(puesto).catch((): "red" => "red");
+    const enSala = contesto === "sin-sala" ? undefined : contesto;
+    if (enSala === "no-libre" || enSala === "red") {
+      abriendoMandar = false;
+      if (sala === s && vista === "sorteada") aviso(tx(enSala === "red" ? "cpoSinConexion" : "cpoPremioNoLibre"));
+      return;
+    }
     const r = await Promise.resolve()
-      .then(() => mandar.abrir({ llega, para }))
+      .then(() => mandar.abrir({ llega, para, ...(enSala === undefined ? {} : { enSala }) }))
       .catch((): ResultadoDeAbrirMandar => "sin-lectura");
     abriendoMandar = false;
     // Si mientras tanto se dejó la campaña o cambió la pantalla, ya no hay dónde decirlo.
@@ -3569,10 +3601,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     dicho.className = "cpo-marca";
     dicho.textContent = premiosTexto([monto], idioma, true);
     if (codigo === undefined || !puedeMandar || !deps.mandarPremio) return [dicho];
+    const deLaSala = premios?.fila(puesto, nombre);
+    if (deLaSala?.libre === false) return [dicho, ...deLaSala.partes];
     const para = fmt("cpoMandarPara", { nombre, n: puesto + 1 });
-    const mandar = boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para));
+    const mandar = boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para, puesto));
     mandar.dataset.mandarDe = cuenta;
-    return [dicho, mandar];
+    return [dicho, ...(deLaSala?.partes ?? []), mandar];
   }
 
   /** Cada ganadora con su botón de Avisar a y lo que dijo el servicio del acceso. Solo con el resultado en la sala. */
@@ -3583,6 +3617,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pintarNotaDeCodigos(ver && paso.enMano === true && paso.filas.some((g) => g.codigo !== undefined));
     if (!ver || paso.paso !== "resultado") {
       ganadorasEl.replaceChildren();
+      premios?.detener();
       return codigos.tapar();
     }
     // Quien ganó y todavía no sabe: avisarle es lo que sigue, y es el botón principal del panel, que va arriba de la lista
@@ -3592,6 +3627,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // En una campaña de personas con premios en dólares cada fila dice además cuánto es su premio y, con su código, lleva Mandar.
     const enDolares = esResultadoEnDolares(paso, campana);
     if (enDolares) mirarSiPuedeMandar();
+    if (enDolares && puedeMandar && sala) premios?.mirar(sala);
     const filasDeGanadoras = paso.filas.map((g, i) => {
       const li = document.createElement("li");
       li.className = "cpo-fila";
@@ -4278,6 +4314,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pararTemprano?.();
     pararTemprano = null;
     codigos.detener();
+    premios?.detener();
     dejarElPuente?.();
     dejarLaSesion?.();
     dejarElQr();

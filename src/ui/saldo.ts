@@ -882,6 +882,10 @@ export interface OpcionesDeSaldo {
   falta?: string;
   /** Mirar sola si llegaron dólares mientras la dirección está a la vista, sin esperar a que toquen Ya lo mandé. */
   vigilar?: boolean;
+  /** Lo que acaba de pasar y trajo hasta acá, en una línea arriba de todo (lo usa Recibir mi premio). El lector la dice al abrirse. */
+  dicho?: string;
+  /** Lo que se dice en `dicho` no salió bien: se pinta como aviso y no como algo listo. */
+  dichoMal?: boolean;
 }
 
 /**
@@ -929,6 +933,17 @@ export function abrirSaldo(o: { address: string }, deps: Partial<DepsDeSaldo> = 
   });
   v.d.card.classList.add("dlg-saldo");
   v.d.pie.append(v.estadoLinea, v.boton);
+  if (opciones.dicho) {
+    // Fuera del cuerpo, que se dibuja de nuevo con cada lectura.
+    const p = document.createElement("p");
+    p.id = "saldo-dicho";
+    p.className = opciones.dichoMal ? "dlg-estado bad" : "dlg-estado ok";
+    p.dataset.saldo = "dicho";
+    p.style.margin = "12px 16px 0";
+    p.textContent = opciones.dicho;
+    v.d.cuerpo.before(p);
+    v.d.card.setAttribute("aria-describedby", p.id);
+  }
   v.boton.addEventListener("click", () => {
     if (!v.boton.disabled) v.accion?.();
   });

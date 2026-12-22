@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   red: "mainnet" as "mainnet" | "testnet",
   montar: vi.fn(),
   avisar: vi.fn(),
+  cobrar: vi.fn(),
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -37,6 +38,7 @@ vi.mock("./campana-sala", () => ({ montarPanelDeCampana: () => h.montar() }));
 vi.mock("./campana-pendiente", () => ({ avisarEnPrueba: () => h.avisar() }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false, enPractica: () => false }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion }));
+vi.mock("./cobro", () => ({ cobrarElPremio: async (...a: unknown[]) => h.cobrar(...a) }));
 vi.mock("./saldo", () => ({ abrirSaldo: (...a: unknown[]) => h.abrirSaldo(...a) }));
 vi.mock("./cuenta-lista-flujo", () => ({
   callarPasoEnEstaCarga: () => h.callar(),
@@ -67,7 +69,7 @@ beforeEach(() => {
   h.sala = false;
   h.red = "mainnet";
   localStorage.clear();
-  for (const f of [h.abrirSaldo, h.callar, h.esperarla, h.permitir, h.montar, h.avisar]) f.mockReset();
+  for (const f of [h.abrirSaldo, h.callar, h.esperarla, h.permitir, h.montar, h.avisar, h.cobrar]) f.mockReset();
   h.abrirSaldo.mockResolvedValue(undefined);
   sessionStorage.clear();
   document.body.innerHTML = "";
@@ -403,5 +405,36 @@ describe("el borrador de otra cuenta", () => {
     localStorage.removeItem("tinkazo.campana.borrador.cuenta");
     expect(hayBorrador("cuenta-b")).toBe(true);
     expect(localStorage.getItem("tinkazo.campana.borrador")).toBe(BORRADOR);
+  });
+});
+
+describe("Recibir mi premio de una campaña de personas (?premio=1&cobrar=, issue 584)", () => {
+  it("con la bandera, al entrar deja la cuenta en la sala antes de abrir el saldo, y una recarga lo retoma", async () => {
+    vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1");
+    const clave = "C".repeat(22);
+    history.replaceState(null, "", `/?red=oficial&premio=1&cobrar=AbCd1234#cobrar=${clave}`);
+    await arrancar();
+    expect(h.esperarla).toHaveBeenCalled();
+    expect(h.cobrar).not.toHaveBeenCalled();
+    // Entrar puede cambiar el fragmento: la clave ya se había leído.
+    history.replaceState(null, "", "/?red=oficial&premio=1&cobrar=AbCd1234#portada");
+    enSesion("GANA");
+    await vi.waitFor(() => expect(h.cobrar).toHaveBeenCalledWith("AbCd1234", "GANA", clave));
+    expect(h.abrirSaldo).not.toHaveBeenCalled();
+    expect(location.search).toBe("?red=oficial&premio=1&cobrar=AbCd1234");
+  });
+
+  it("sin la bandera, o con una sala sin su forma, es la entrada del premio de siempre", async () => {
+    for (const [bandera, sala] of [["", "AbCd1234"], ["1", "no-es-una-sala"]] as const) {
+      vi.resetModules();
+      h.abrirSaldo.mockClear();
+      vi.stubEnv("VITE_CUENTA_DEL_PREMIO", bandera);
+      history.replaceState(null, "", `/?red=oficial&premio=1&cobrar=${sala}`);
+      h.sesion = { address: "GANA" };
+      await arrancar();
+      await vi.waitFor(() => expect(h.abrirSaldo).toHaveBeenCalledWith({ address: "GANA" }));
+      expect(h.cobrar).not.toHaveBeenCalled();
+      expect(new URLSearchParams(location.search).get("premio")).toBeNull();
+    }
   });
 });

@@ -392,6 +392,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "stellar/cobro-oficial.ts": ["VITE_ALTA"],
   "campana/persona-bandera.ts": ["VITE_ANOTARSE_SIN_BILLETERA", "VITE_GOOGLE_CLIENT_ID", "VITE_GUARDAR_PERFIL"],
   "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
+  // El párrafo de los Términos sobre la cuenta de quien gana, que se pone o se saca al armar con el entorno de `vite.config.ts`.
+  "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
   // La llave de quien organiza: la bandera con su entorno inyectable, y el control del armado, que lee el entorno de

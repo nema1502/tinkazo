@@ -28,6 +28,7 @@ import {
 } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
+import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "./src/cuenta-en-terminos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
@@ -189,6 +190,7 @@ function textosPorPagina(): Plugin[] {
         // Los textos de la noche completa a la vista no van en la página: bajan con su código, solo con `?noche=1`
         // (`src/noche-textos.ts`). Sin la bandera, la página no los usa y no tiene que cargarlos.
         for (const k of Object.keys(TEXTOS_DE_LA_NOCHE.es)) claves.delete(k);
+        if (!conLaCuentaDelPremio(entorno, fuente).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
         // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
         const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), pagina.claves));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
@@ -461,6 +463,18 @@ function sinLaComisionEnLasPaginas(): Plugin {
         return nuevo;
       },
     },
+  };
+}
+
+/** Los Términos sin el párrafo de la cuenta de quien gana mientras su bandera esté apagada (`src/cuenta-en-terminos.ts`). */
+function cuentaDelPremioEnTerminos(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:cuenta-en-terminos",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: { order: "pre", handler: (html) => conLaCuentaDelPremio(entorno, html) },
   };
 }
 
@@ -960,6 +974,7 @@ export default defineConfig({
     compraEnLasPaginas(),
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
+    cuentaDelPremioEnTerminos(),
     ...textosPorPagina(),
     versionEnLasPaginas(),
     adelantarLectura(),
