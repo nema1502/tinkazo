@@ -12,7 +12,7 @@ export const A_LA_VISTA = 5;
  * ve ni se anuncia), después cierra los plegados y mide, los abre y mide, y al final los deja como estaban. En cada medida
  * cuenta el desborde horizontal, las piezas que se salen por los costados y las que miden menos de 44 px de alto. Cerrado
  * cuentan los enlaces a la vista y el resumen, y abierto, todos. Para empresas escondido (las campañas cerradas) no cuenta:
- * sigue en el pie sin verse. Cualquier otro enlace escondido por error mide 0 y aparece entre los bajos.
+ * sigue en el pie sin verse. Tampoco el blog en el idioma en que no se lee la página (lleva hreflang). Cualquier otro enlace escondido por error mide 0 y aparece entre los bajos.
  *
  * También arma las filas: las piezas a la vista agrupadas por la altura a la que empieza cada una, con su ancho, más el
  * ancho y el hueco del contenedor. Cerrado son los enlaces a la vista con el resumen, y abierto, los de adentro del plegado.
@@ -27,7 +27,7 @@ export const SONDA_PIE_CORTO = `JSON.stringify((() => {
   const plegados = [...nav.querySelectorAll('details')];
   const antes = plegados.map((d) => d.open);
   const actualOculta = [...nav.querySelectorAll('a[aria-current="page"]')].filter((a) => !ve(a)).map(nombre);
-  const cuentan = (a) => !a.hasAttribute('data-campana-enlace') || ve(a);
+  const cuentan = (a) => !(a.hasAttribute('data-campana-enlace') || a.hasAttribute('hreflang')) || ve(a);
   const resumenes = [...nav.querySelectorAll('details > summary')];
   const medir = (enlaces) => {
     const piezas = [...enlaces.filter(cuentan), ...resumenes];

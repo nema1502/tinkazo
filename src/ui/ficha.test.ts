@@ -95,7 +95,10 @@ describe("el markup de la ficha", () => {
     // La única excepción es la palabra términos, en la línea que sale solo a quien no los aceptó al entrar (terminos-al-sellar.ts).
     const terminos = [...ficha().querySelectorAll("#tecla-terminos a")];
     expect(terminos.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([["/terminos.html", "términos"]]);
-    const enlaces = [...ficha().querySelectorAll("a")].filter((a) => !a.closest(".stand-sala") && !terminos.includes(a));
+    // Y la guía de Luma, un botón que se abre aparte y sale con sus pasos: la lista que se está armando no se pierde.
+    const guia = $("luma-guia") as HTMLAnchorElement;
+    expect([guia.getAttribute("href"), guia.target, guia.className, !!guia.closest("#luma-ayuda[hidden]")]).toEqual(["/blog/luma", "_blank", "ghost", true]);
+    const enlaces = [...ficha().querySelectorAll("a")].filter((a) => !a.closest(".stand-sala") && !terminos.includes(a) && a !== guia);
     expect(enlaces.map((a) => a.getAttribute("href")).sort()).toEqual(["/crear-campana.html"]);
     expect([...ficha().querySelectorAll(".enlace")].filter((e) => !e.closest(".stand-sala"))).toEqual([]);
   });
@@ -203,6 +206,27 @@ describe("la lista", () => {
     $("luma-q").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect($("mas-formas").hidden).toBe(true);
     expect(document.activeElement).toBe(boton);
+  });
+
+  it("desde la guía (?traer=archivo) la herramienta abre con Elegir el archivo a la vista y con el foco, y la dirección deja de pedirlo", async () => {
+    history.replaceState(null, "", "/?lang=es&traer=archivo#sortear");
+    await montar();
+    expect($("mas-formas").hidden).toBe(false);
+    expect($("luma-ayuda").hidden).toBe(false);
+    expect($("btn-mas-formas").getAttribute("aria-expanded")).toBe("true");
+    expect(location.search + location.hash).toBe("?lang=es#sortear");
+    await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+    // Se cierra como siempre.
+    $("luma-cerrar").click();
+    expect($("luma-ayuda").hidden).toBe(true);
+  });
+
+  it.each(["", "?traer=otra", "?traer"])("sin pedirlo (%s) los pasos de Luma no se abren solos y la dirección queda como está", async (busca) => {
+    history.replaceState(null, "", `/${busca}#sortear`);
+    await montar();
+    expect($("mas-formas").hidden).toBe(true);
+    expect($("luma-ayuda").hidden).toBe(true);
+    expect(location.search).toBe(busca);
   });
 
   it.each(["csv", "csv-luma"])("al elegir un archivo (%s) el panel se cierra y el foco vuelve a Más formas, no al principio", async (id) => {

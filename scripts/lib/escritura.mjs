@@ -8,7 +8,7 @@
  * repositorio. La única que lee archivos es `revisarRaiz`.
  *
  * Qué mira: el diccionario del sitio y las demás cadenas de `src/**.ts`, el
- * texto visible de las páginas HTML (nodos, atributos que se leen, metas de
+ * texto visible de las páginas HTML y de las entradas del blog (nodos, atributos que se leen, metas de
  * descripción y datos estructurados), el manifiesto y los textos descargables
  * de `public/marca`. Qué no: comentarios de código, pruebas, CSS, docs,
  * scripts, README y los textos de licencias de terceros.
@@ -551,6 +551,8 @@ export function fuentesDe(raiz) {
       fuentes.push({ archivo: nombre, segmentos: textosDeHtml(leer(join(raiz, nombre))), diccionario: true });
     }
   }
+  // Las entradas del blog, en los dos idiomas.
+  for (const p of archivosDe(join(raiz, "blog"))) if (p.endsWith(".html")) fuentes.push({ archivo: rel(p), segmentos: textosDeHtml(leer(p)), diccionario: true });
   for (const p of archivosDe(join(raiz, "public"))) {
     const r = rel(p);
     if (/^public\/[^/]+\.html$/.test(r)) fuentes.push({ archivo: r, segmentos: textosDeHtml(leer(p)), diccionario: true });

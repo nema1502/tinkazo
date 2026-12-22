@@ -1,0 +1,55 @@
+// Los dibujos del blog que dependen del tamaño de la pantalla, para scripts/check-paginas.mjs (issue 652): la luna no pasa por
+// detrás de las letras y la imagen de cada tarjeta se ve de punta a punta, con su gente. Una sonda mide en la página y su par
+// decide sin navegador. Su prueba es scripts/lib/dibujo-del-blog.test.mjs.
+
+/** Las pantallas donde se mira la luna, en los dos idiomas, porque el texto cambia de largo: de los celulares más chicos al televisor. */
+export const PANTALLAS_DE_LA_LUNA = [[320, 568], [360, 640], [390, 844], [560, 800], [600, 900], [820, 1180], [900, 700], [1100, 800], [1366, 768], [1920, 1080]];
+
+/** Los anchos donde se mira la tarjeta: desde que va en dos columnas, que es donde el texto la puede estirar. */
+export const ANCHOS_DE_LA_TARJETA = [820, 861, 900, 1000, 1100, 1200, 1366, 1920];
+
+/** Cuánto del ancho de la imagen se tiene que ver: la gente de las puntas empieza al 4 % de cada lado. */
+export const SE_VE_AL_MENOS = 0.92;
+
+/**
+ * Se evalúa en la página. De cada pantalla con paisaje, la caja de la luna con su aro de 14 px y las de cada renglón escrito.
+ * La luna es el ::after de la pantalla o, en el celular, el de su último renglón: su lugar sale del estilo ya resuelto, que cuenta
+ * desde la esquina de la pantalla y no incluye el margen.
+ */
+export const SONDA_LUNA = `JSON.stringify([...document.querySelectorAll('.bl-mundo')].map((m) => {
+  const caja = m.getBoundingClientRect();
+  const s = [m, ...m.children].map((e) => getComputedStyle(e, '::after')).find((x) => x.content !== 'none' && x.position === 'absolute');
+  if (!s) return { luna: { x: null }, renglones: [] };
+  const [x, arriba, w, h, margen] = [s.left, s.top, s.width, s.height, s.marginTop].map(parseFloat);
+  const y = arriba + margen;
+  const aro = 14;
+  const renglones = [...m.querySelectorAll('h1, h2, p')].flatMap((e) => {
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return [...r.getClientRects()].map((c) => ({ t: e.textContent.trim().slice(0, 30), x: c.left - caja.left, y: c.top - caja.top, w: c.width, h: c.height }));
+  });
+  return { luna: { x: x - aro, y: y - aro, w: w + aro * 2, h: h + aro * 2 }, renglones };
+}))`;
+
+const seTocan = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** @returns {{ ok: boolean, detalle: string }} */
+export function evaluarLuna(mundos) {
+  if (!mundos.length) return { ok: false, detalle: "no hay ninguna pantalla con paisaje" };
+  if (mundos.some((m) => !Object.values(m.luna).every(Number.isFinite) || !m.renglones.length)) return { ok: false, detalle: "no se pudo medir la luna o las letras" };
+  const tapados = [...new Set(mundos.flatMap((m) => m.renglones.filter((r) => seTocan(m.luna, r)).map((r) => r.t)))];
+  return { ok: tapados.length === 0, detalle: tapados.length ? `la luna queda detrás de: ${tapados.join(" | ")}` : `${mundos.length} medidas` };
+}
+
+/** Se evalúa en la página: qué parte del ancho de cada imagen se ve, con object-fit: cover. */
+export const SONDA_TARJETAS = `JSON.stringify([...document.querySelectorAll('.bl-tarjeta img')].map((i) => {
+  const c = i.getBoundingClientRect();
+  return c.width / (i.naturalWidth * Math.max(c.width / i.naturalWidth, c.height / i.naturalHeight));
+}))`;
+
+/** @returns {{ ok: boolean, detalle: string }} */
+export function evaluarTarjetas(partes) {
+  if (!partes.length) return { ok: false, detalle: "no hay ninguna tarjeta" };
+  const menor = Math.min(...partes.map((p) => (Number.isFinite(p) ? p : 0)));
+  return { ok: menor >= SE_VE_AL_MENOS, detalle: `se ve el ${Math.round(menor * 100)} % del ancho` };
+}

@@ -35,6 +35,7 @@ import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
+import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
 
@@ -154,7 +155,8 @@ function textosPorPagina(): Plugin[] {
       order: "post",
       async handler(_html, ctx) {
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
-        const fuente = readFileSync(ctx.filename, "utf8");
+        const delBlog = idiomaDelBlog(raiz, ctx.filename);
+        const fuente = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(ctx.filename, "utf8");
         const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => resolve(raiz, m[1] as string));
         if (entradas.length === 0) return;
         // La herramienta importa el diccionario entero: no necesita el suyo.
@@ -187,7 +189,8 @@ function textosPorPagina(): Plugin[] {
         // Los textos de la noche completa a la vista no van en la página: bajan con su código, solo con `?noche=1`
         // (`src/noche-textos.ts`). Sin la bandera, la página no los usa y no tiene que cargarlos.
         for (const k of Object.keys(TEXTOS_DE_LA_NOCHE.es)) claves.delete(k);
-        const elegir = (l: "es" | "en"): Dict => textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), pagina.claves);
+        // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
+        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), pagina.claves));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
         return [{ tag: "script", attrs: { type: "application/json", id: "textos" }, children: json, injectTo: "body" }];
@@ -497,7 +500,8 @@ function versionEnLasPaginas(): Plugin {
   const version = /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : "local";
   return {
     name: "tinkazo:version-en-las-paginas",
-    transformIndexHtml: (_html, ctx) => [{ tag: "meta", attrs: { name: "version", content: `${version} ${basename(ctx.filename, ".html")}` }, injectTo: "head" }],
+    // Las entradas del blog van como `otra`: el servicio de los avisos conoce las páginas por su nombre, y las entradas se suman solas.
+    transformIndexHtml: (_html, ctx) => [{ tag: "meta", attrs: { name: "version", content: `${version} ${idiomaDelBlog(__dirname, ctx.filename) ? "otra" : basename(ctx.filename, ".html")}` }, injectTo: "head" }],
     generateBundle(_salida, bundle) {
       const guiones = Object.keys(bundle).filter((f) => f.startsWith("assets/") && f.endsWith(".js")).map((f) => f.slice("assets/".length)).sort();
       this.emitFile({ type: "asset", fileName: "errores.json", source: `${JSON.stringify({ v: version, guiones })}\n` });
@@ -816,6 +820,63 @@ function enlacesCortos(): Plugin {
 }
 
 /**
+ * El blog (`src/blog/en-el-build.ts`): cada archivo de `blog/` son dos páginas, una por idioma, sin nombrarlas en ningún lado. Le
+ * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura, y cada dirección
+ * al mapa del sitio. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
+ * `pnpm dev` y `pnpm preview`. Lo demás de `/en` no existe todavía: contesta 404 y no la herramienta.
+ */
+function blog(): Plugin {
+  let textos: Promise<Record<"es" | "en", Dict>> | undefined;
+  /** Los textos del sitio, para la cabecera y el pie en inglés. */
+  const leerTextos = () => (textos ??= runnerImport<{ T: Record<"es" | "en", Dict> }>(resolve(__dirname, "src/i18n.ts"), { configFile: false, logLevel: "silent" }).then(({ module }) => module.T));
+  type Pedido = { url?: string };
+  type Respuesta = { statusCode: number; setHeader: (n: string, v: string) => unknown; end: (t: string) => unknown };
+  const noEsta = (res: Respuesta): void => {
+    res.statusCode = 404;
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    res.end(readFileSync(resolve(__dirname, "public", "404.html"), "utf8"));
+  };
+  const reescribir = (req: Pedido, res: Respuesta, next: () => void): void => {
+    const [ruta = "", ...consulta] = (req.url ?? "").split("?");
+    const m = /^(\/en)?\/blog(?:\/([a-z0-9-]+))?\/?$/.exec(ruta);
+    if (m) req.url = [`${m[1] ?? ""}/blog/${m[2] ?? "index"}.html`, ...consulta].join("?");
+    const enIngles = /^\/en(?:\/|$)/.test(ruta);
+    if (enIngles && !idiomaDelBlog(__dirname, resolve(__dirname, `.${(req.url ?? "").split("?")[0]}`))) noEsta(res);
+    else next();
+  };
+  return {
+    name: "tinkazo:blog",
+    config: () => ({ build: { rollupOptions: { input: entradasDelArmado(__dirname) } } }),
+    // Las páginas en inglés no están en el disco: salen del mismo archivo que la española.
+    resolveId: { order: "pre", handler: (id) => (idiomaDelBlog(__dirname, id) === "en" ? id : null) },
+    load: (id) => (idiomaDelBlog(__dirname, id) === "en" ? "<!doctype html>" : null),
+    configureServer(server) {
+      server.middlewares.use(reescribir);
+      server.middlewares.use((req, res, next) => {
+        const ruta = (req.url ?? "").split("?")[0] ?? "";
+        if (!ruta.endsWith(".html") || idiomaDelBlog(__dirname, resolve(__dirname, `.${ruta}`)) !== "en") return next();
+        server.transformIndexHtml(ruta, "<!doctype html>", req.originalUrl).then((html) => {
+          res.setHeader("content-type", "text/html; charset=utf-8");
+          res.end(html);
+        }, next);
+      });
+    },
+    configurePreviewServer: (server) => void server.middlewares.use(reescribir),
+    transformIndexHtml: {
+      order: "pre",
+      async handler(html, ctx) {
+        const suya = idiomaDelBlog(__dirname, ctx.filename);
+        return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
+      },
+    },
+    generateBundle() {
+      const mapa = readFileSync(resolve(__dirname, "public/sitemap.xml"), "utf8");
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, leerElBlog(__dirname)) });
+    },
+  };
+}
+
+/**
  * El aviso de trozos de más de 500 kB, con una sola excepción con nombre: el SDK
  * de Stellar.
  *
@@ -894,6 +955,8 @@ export default defineConfig({
     validarComision(),
     publicarBanderas(),
     validarPaginasConCobro(),
+    // Antes que los que cambian el HTML: les entrega la página del blog ya entera.
+    blog(),
     compraEnLasPaginas(),
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
