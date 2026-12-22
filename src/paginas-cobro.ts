@@ -52,7 +52,7 @@ function pintar(raiz: ParentNode): void {
   });
 }
 
-const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), texto);
+const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), texto);
 
 /**
  * Lo que dice la fila de la venta por unidad, con los números del servidor tal cual: el título, el precio de un sorteo en
