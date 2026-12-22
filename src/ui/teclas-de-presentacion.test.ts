@@ -15,7 +15,7 @@ let toques: string[] = [];
 
 const PAGINA =
   '<div class="stadium" id="stadium"></div>' +
-  '<section id="sec-draw"><div class="winner-box" id="winner-box" style="display:block"><div id="again-row">' +
+  '<section id="sec-draw"><p id="grab-estado"></p><div class="winner-box" id="winner-box" style="display:block"><div id="again-row">' +
   '<div class="row" id="again-acciones"><button class="primary" id="btn-again-sin" type="button">Siguiente premio</button>' +
   '<button class="ghost" id="btn-proof" type="button" style="display:none">Compartir el resultado</button></div></div></div></section>' +
   '<input id="campo" /><textarea id="texto"></textarea><select id="elegir"><option>a</option></select><div id="editable" contenteditable="true"></div>' +
@@ -287,6 +287,22 @@ describe("las teclas del control de presentación en la página", () => {
   });
 });
 
+describe("las teclas del control de presentación y la línea de la grabación de la página", () => {
+  it("si #grab-estado cambia de texto o de estado, las teclas esperan dos segundos más", async () => {
+    const grab = document.getElementById("grab-estado") as HTMLElement;
+    await new Promise((r) => setTimeout(r, 0));
+    reloj.t = QUIETO_MS;
+    grab.textContent = "Guardando el sorteo";
+    expect((await apretarEn(QUIETO_MS * 2 - 1)).defaultPrevented).toBe(false);
+    reloj.t = QUIETO_MS * 2 - 1;
+    grab.dataset.grabacion = "guardado";
+    expect((await apretarEn(QUIETO_MS * 3 - 2)).defaultPrevented).toBe(false);
+    expect(toques).toEqual([]);
+    expect((await apretarEn(QUIETO_MS * 3 - 1)).defaultPrevented).toBe(true);
+    expect(toques).toEqual(["pagina"]);
+  });
+});
+
 describe("las teclas del control de presentación en el resultado en grande", () => {
   it("tocan Siguiente premio de la pantalla grande, recién a los dos segundos de abierta, y no el de la página", async () => {
     reloj.t = 10_000;
@@ -305,6 +321,61 @@ describe("las teclas del control de presentación en el resultado en grande", ()
     abrirLaGrande(false);
     await apretarEn(10_000 + QUIETO_MS * 3);
     expect(toques).toEqual([]);
+  });
+
+  it("con la lista de ganadores desbordada, Avance de página baja la lista y la flecha derecha sigue sirviendo", async () => {
+    reloj.t = 10_000;
+    const back = abrirLaGrande();
+    const cuerpo = document.createElement("div");
+    cuerpo.className = "pantalla-body";
+    back.append(cuerpo);
+    // La lista de ganadores no entra: lo alto del contenido pasa lo alto de lo que se ve.
+    Object.defineProperty(cuerpo, "scrollHeight", { configurable: true, value: 900 });
+    Object.defineProperty(cuerpo, "clientHeight", { configurable: true, value: 500 });
+    const baja = await apretarEn(10_000 + QUIETO_MS, "PageDown");
+    expect(baja.defaultPrevented).toBe(false);
+    expect(toques).toEqual([]);
+    const sigue = await apretarEn(10_000 + QUIETO_MS + 1, "ArrowRight");
+    expect(sigue.defaultPrevented).toBe(true);
+    expect(toques).toEqual(["grande"]);
+  });
+
+  it("con la pantalla grande desbordada, Avance de página tampoco toca nada", async () => {
+    reloj.t = 10_000;
+    const back = abrirLaGrande();
+    Object.defineProperty(back, "scrollHeight", { configurable: true, value: 1200 });
+    Object.defineProperty(back, "clientHeight", { configurable: true, value: 700 });
+    expect((await apretarEn(10_000 + QUIETO_MS, "PageDown")).defaultPrevented).toBe(false);
+    expect(toques).toEqual([]);
+  });
+
+  it("con la lista que entra, Avance de página sigue pasando al premio siguiente", async () => {
+    reloj.t = 10_000;
+    const back = abrirLaGrande();
+    const cuerpo = document.createElement("div");
+    cuerpo.className = "pantalla-body";
+    back.append(cuerpo);
+    // Un píxel de más por el redondeo no cuenta como desborde.
+    Object.defineProperty(cuerpo, "scrollHeight", { configurable: true, value: 501 });
+    Object.defineProperty(cuerpo, "clientHeight", { configurable: true, value: 500 });
+    expect((await apretarEn(10_000 + QUIETO_MS, "PageDown")).defaultPrevented).toBe(true);
+    expect(toques).toEqual(["grande"]);
+  });
+
+  it("mientras se escribe la línea de la grabación, las teclas esperan a que quede quieta", async () => {
+    reloj.t = 10_000;
+    const back = abrirLaGrande();
+    const linea = document.createElement("p");
+    linea.className = "pantalla-grab";
+    back.append(linea);
+    // La línea aparece y se escribe cuando ya pasó el rato quieto de la pantalla.
+    await new Promise((r) => setTimeout(r, 0));
+    reloj.t = 10_000 + QUIETO_MS;
+    linea.textContent = "Guardando el sorteo";
+    expect((await apretarEn(10_000 + QUIETO_MS + QUIETO_MS - 1)).defaultPrevented).toBe(false);
+    expect(toques).toEqual([]);
+    expect((await apretarEn(10_000 + QUIETO_MS + QUIETO_MS)).defaultPrevented).toBe(true);
+    expect(toques).toEqual(["grande"]);
   });
 
   it("con otra ventana encima del resultado en grande, nada", async () => {

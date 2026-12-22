@@ -102,6 +102,52 @@ describe("el celular reparte sus lecturas de la cadena", () => {
     expect(r.ahora()).toBeGreaterThanOrEqual(LARGA_IGUAL_TRAS_MS);
   });
 
+  it("antes de cada lectura le pregunta a quien llama si puede leer, con lo que lleva mirando (issue 721)", async () => {
+    const r = reloj();
+    const pedidos: number[] = [];
+    let vueltas = 0;
+    const leer = async (): Promise<Registro> => registro(++vueltas >= 3);
+    const antesDeLeer = async (mirado: number): Promise<void> => {
+      pedidos.push(mirado);
+    };
+    expect(await esperarElGrabado(SORTEO, CALCULADO, { leer, ahora: r.ahora, dormir: r.dormir, azar: () => 0, antesDeLeer })).toBe("grabado");
+    expect(pedidos).toEqual([0, 3_000, 6_000]);
+  });
+
+  it("el rato con la pestaña escondida no cuenta para dar la cadena por muda ni el sello por inexistente (issue 721)", async () => {
+    for (const falla of ["muda", "sin sello"] as const) {
+      const r = reloj();
+      let vueltas = 0;
+      let avisos = 0;
+      const leer = async (): Promise<Registro> => {
+        vueltas++;
+        // Las primeras lecturas al volver: el teléfono todavía no tiene señal, o el servicio va un poco atrás.
+        if (vueltas <= 2) {
+          if (falla === "muda") throw new Error("rpc caído");
+          return { wasm: "w", siguiente: 100, sello: null, resultado: null };
+        }
+        return registro(true);
+      };
+      // Escondida una hora antes de la primera lectura y otra antes de la segunda.
+      const antesDeLeer = async (): Promise<void> => {
+        if (vueltas < 2) await r.dormir(60 * 60_000);
+      };
+      const visto = await esperarElGrabado(SORTEO, CALCULADO, { leer, ahora: r.ahora, dormir: r.dormir, azar: () => 0, antesDeLeer, alNoContestar: () => avisos++ });
+      expect(visto).toBe("grabado");
+      expect(avisos).toBe(0);
+    }
+  });
+
+  it("si se corta mientras espera a que la pestaña vuelva, termina sin leer", async () => {
+    const r = reloj();
+    const corte = new AbortController();
+    let lecturas = 0;
+    const leer = async (): Promise<Registro> => registro(++lecturas > 3);
+    const antesDeLeer = async (): Promise<void> => corte.abort();
+    expect(await esperarElGrabado(SORTEO, CALCULADO, { leer, ahora: r.ahora, dormir: r.dormir, azar: () => 0, signal: corte.signal, antesDeLeer })).toBe("sin-confirmar");
+    expect(lecturas).toBe(0);
+  });
+
   it("un RPC caído sin 429 no frena: se pregunta al otro en la vuelta siguiente, a la pausa de siempre", async () => {
     const r = reloj();
     const vistos: string[] = [];

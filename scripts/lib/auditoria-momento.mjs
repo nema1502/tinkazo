@@ -34,13 +34,29 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./browser.mjs";
 import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./entrar.mjs";
-import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, VENTANAS } from "./momento-reglas.mjs";
+import {
+  ESCRIBE_EL_SHOW,
+  OFERTA_BANDERAS,
+  OFERTA_FUENTE,
+  PREGUNTA_FUENTE,
+  SHOW,
+  TEXTO,
+  TOCABLE,
+  VENTANAS,
+  elementosConTexto,
+  esDelRelator,
+  esRotuloDeBoton,
+  raices,
+  seVe,
+  textoPropio,
+  todos,
+} from "./momento-reglas.mjs";
 
 /** La red lenta de un evento: 400 ms de ida y vuelta, 750 kbit/s de bajada y 250 de subida. */
 export const RED_LENTA = { offline: false, latency: 400, downloadThroughput: Math.round((750 * 1024) / 8), uploadThroughput: Math.round((250 * 1024) / 8) };
 
 /** Lo que la guardia de la página mira, de `scripts/lib/momento-reglas.mjs`. Viaja como argumento de `__momento.armar`. */
-export const REGLAS_DEL_MOMENTO = { SHOW, VENTANAS, TOCABLE, TEXTO, OFERTA_FUENTE, OFERTA_BANDERAS, PREGUNTA_FUENTE };
+export const REGLAS_DEL_MOMENTO = { SHOW, ESCRIBE_EL_SHOW, VENTANAS, TOCABLE, TEXTO, OFERTA_FUENTE, OFERTA_BANDERAS, PREGUNTA_FUENTE };
 
 /**
  * Lo que se instala en la página antes que sus scripts. Anota en `window.__momento.eventos` solo mientras está armado
@@ -57,74 +73,86 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
   window.__momento = m;
   const ahora = () => Math.round(performance.now() - m.desde);
   const anotar = (que, detalle) => { if (m.armado) m.eventos.push({ que, detalle: String(detalle).slice(0, 160), ms: ahora() }); };
-  const seVe = (el) => { if (!el.isConnected) return false; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || e.hidden) return false; } return true; };
+  // Lo que mira la guardia de las pruebas, con el mismo código (scripts/lib/momento-reglas.mjs): las raíces abiertas, lo que se ve
+  // y de dónde sale cada texto.
+  ${raices}
+  ${todos}
+  ${seVe}
+  ${textoPropio}
+  ${elementosConTexto}
+  ${esRotuloDeBoton}
+  ${esDelRelator}
+  const seVeMedida = (el) => seVe(el, true);
   const texto = (el) => (el.textContent || '').replace(/\\s+/g, ' ').trim();
-  const textoPropio = (el) => {
-    let s = '';
-    for (const n of el.childNodes) if (n.nodeType === 3) s += n.textContent || '';
-    return s.replace(/\\s+/g, ' ').trim();
-  };
   const nombre = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' "' + texto(el).slice(0, 70) + '"';
   const adentroDeOtra = (el) => { for (let e = el.parentElement; e; e = e.parentElement) if (m.anotadas.has(e)) return true; return false; };
-  // Las raíces abiertas de la página: el documento y los shadow roots abiertos, para ver también los marcos que viven adentro.
-  const raices = () => {
-    const out = [document];
-    for (let i = 0; i < out.length; i++) for (const el of out[i].querySelectorAll('*')) if (el.shadowRoot) out.push(el.shadowRoot);
-    return out;
-  };
-  const todos = (sel) => { const out = []; for (const r of raices()) out.push(...r.querySelectorAll(sel)); return out; };
-  const elementosConTexto = () => {
-    const out = new Set();
-    for (const r of raices()) {
-      const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode(); n; n = w.nextNode()) {
-        if (!(n.textContent || '').trim()) continue;
-        const p = n.parentElement;
-        if (!p || p.matches('script, style, noscript, textarea')) continue;
-        out.add(p);
-      }
-    }
-    return [...out];
-  };
-  const esTextoDelControl = (el, TOCABLE) => {
-    const control = el.closest(TOCABLE);
-    if (!control) return false;
-    return control === el || control.tagName === 'BUTTON';
-  };
-  const esDelShow = (el, SHOW) => !!el.closest(SHOW) || !!el.closest('#commentary, #commentary-sr');
   let observador = null;
   const opcionesDeObservacion = {
     subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['hidden', 'style', 'class', 'open', 'role', 'aria-modal', 'src']
+    attributeFilter: ['hidden', 'style', 'class', 'open', 'role', 'aria-modal', 'aria-hidden', 'src']
   };
-  // Un shadow root nuevo también se observa, para que lo que se agregue adentro despierte a mirar.
-  const observarRaices = () => {
+  // Un shadow root nuevo también se observa, para que lo que se agregue adentro despierte a mirar. Se buscan solo desde lo que
+  // cambió: recorrer la página entera en cada lote la haría lenta.
+  const observarRaices = (desde) => {
     if (!observador) return;
-    for (const r of raices()) if (!m.raicesVistas.has(r)) { m.raicesVistas.add(r); observador.observe(r, opcionesDeObservacion); }
+    for (const r of raices(desde)) {
+      if ((r.nodeType !== 9 && r.nodeType !== 11) || m.raicesVistas.has(r)) continue;
+      m.raicesVistas.add(r);
+      observador.observe(r, opcionesDeObservacion);
+    }
   };
-  const mirar = () => {
+  const estaDentro = (el, conjunto) => {
+    for (let e = el.parentElement || (el.getRootNode && el.getRootNode().host) || null; e; e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null) if (conjunto.has(e)) return true;
+    return false;
+  };
+  const tieneTextoPropio = (el) => { for (const n of el.childNodes) if (n.nodeType === 3 && (n.textContent || '').trim()) return true; return false; };
+  /**
+   * Lo que hay que mirar de un lote de cambios: los subárboles que cambiaron enteros (un elemento que se agregó, o al que le
+   * cambió un atributo, que puede mostrar o esconder lo de adentro) y los elementos a los que solo les cambió su propio texto.
+   * Sin lote (al armar y al desarmar) se mira todo el documento, una vez.
+   */
+  const loQueCambio = (registros) => {
+    if (!registros) return { subarboles: [document], propios: [] };
+    const subarboles = new Set();
+    const propios = new Set();
+    for (const r of registros) {
+      if (r.type === 'attributes') { if (r.target.nodeType === 1) subarboles.add(r.target); continue; }
+      if (r.type === 'characterData') { if (r.target.parentElement) propios.add(r.target.parentElement); continue; }
+      if (r.target.nodeType === 1) propios.add(r.target);
+      for (const n of r.addedNodes) if (n.nodeType === 1) subarboles.add(n);
+    }
+    return {
+      subarboles: [...subarboles].filter((e) => !estaDentro(e, subarboles)),
+      propios: [...propios].filter((e) => !subarboles.has(e) && !estaDentro(e, subarboles))
+    };
+  };
+  const mirar = (registros) => {
     if (!m.armado) return;
-    const { SHOW, VENTANAS, TOCABLE, OFERTA, PREGUNTA } = m.reglas;
-    observarRaices();
-    for (const g of document.querySelectorAll('.pantalla')) {
-      if (!seVe(g)) continue;
-      if (!m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVe(el)); }
+    const { SHOW, VENTANAS, TOCABLE, ESCRIBE_EL_SHOW, OFERTA, PREGUNTA } = m.reglas;
+    const { subarboles, propios } = loQueCambio(Array.isArray(registros) ? registros : null);
+    for (const d of subarboles) observarRaices(d);
+    const enLosSubarboles = (sel) => subarboles.flatMap((d) => todos(sel, d));
+    const pantallas = new Set(enLosSubarboles('.pantalla'));
+    for (const d of [...subarboles, ...propios]) { const p = d.closest && d.closest('.pantalla'); if (p) pantallas.add(p); }
+    for (const g of pantallas) {
+      if (!seVeMedida(g)) continue;
+      if (!m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVeMedida(el)); }
       for (const el of g.querySelectorAll("[role='alert'], " + TOCABLE)) {
-        if (m.anotadas.has(el) || !seVe(el)) continue;
+        if (m.anotadas.has(el) || !seVeMedida(el)) continue;
         if (el.getAttribute('role') !== 'alert' && m.traia.get(el) === true) continue;
         m.anotadas.add(el);
         anotar('aviso-en-grande', nombre(el));
       }
     }
     // Solo el elemento que arma el show queda exento: lo que cuelga adentro cuenta igual.
-    for (const el of document.querySelectorAll(VENTANAS)) {
-      if (m.vistas.has(el) || m.anotadas.has(el) || el.matches(SHOW) || !seVe(el) || adentroDeOtra(el)) continue;
+    for (const el of enLosSubarboles(VENTANAS)) {
+      if (m.vistas.has(el) || m.anotadas.has(el) || el.matches(SHOW) || !seVeMedida(el) || adentroDeOtra(el)) continue;
       m.anotadas.add(el);
       anotar('ventana-de-la-pagina', nombre(el));
     }
     // Un marco nuevo, como el aviso de ingreso de otro sitio, es algo que se carga solo después del toque. Se buscan también
     // dentro de shadow roots abiertos.
-    for (const el of todos('iframe, frame')) {
+    for (const el of enLosSubarboles('iframe, frame')) {
       const src = el.getAttribute('src') || '';
       if (!m.marcos.has(el)) {
         m.marcos.add(el);
@@ -136,19 +164,23 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
         anotar('marco', nombre(el) + (src ? ' ' + src : ''));
       }
     }
-    for (const el of document.querySelectorAll(TOCABLE)) {
-      if (m.botones.has(el) || m.anotadas.has(el) || !seVe(el) || adentroDeOtra(el) || !OFERTA.test(el.textContent || '')) continue;
+    // Un botón o un enlace al que solo le cambió el texto de adentro también cuenta.
+    const tocables = new Set(enLosSubarboles(TOCABLE));
+    for (const p of propios) { const c = p.closest(TOCABLE); if (c) tocables.add(c); }
+    for (const el of tocables) {
+      if (m.botones.has(el) || m.anotadas.has(el) || !seVeMedida(el) || adentroDeOtra(el) || !OFERTA.test(el.textContent || '')) continue;
       m.anotadas.add(el);
       anotar('oferta', nombre(el));
     }
-    for (const el of elementosConTexto()) {
+    const conTexto = new Set(subarboles.flatMap((d) => elementosConTexto(d)));
+    for (const p of propios) if (tieneTextoPropio(p)) conTexto.add(p);
+    for (const el of conTexto) {
       if (m.anotadas.has(el)) continue;
       const t = textoPropio(el);
       if (!t || !PREGUNTA.test(t)) continue;
-      if (esDelShow(el, SHOW) || esTextoDelControl(el, TOCABLE) || !seVe(el) || adentroDeOtra(el)) continue;
+      if (esDelRelator(el, ESCRIBE_EL_SHOW) || esRotuloDeBoton(el) || !seVeMedida(el) || adentroDeOtra(el)) continue;
       const antes = m.textos.get(el);
       if (antes && antes.visible && antes.texto === t) continue;
-      if (antes && !antes.visible && antes.texto !== t) continue;
       m.anotadas.add(el);
       anotar('pregunta', nombre(el));
     }
@@ -156,23 +188,24 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
   m.armar = (r) => {
     if (!r || typeof r.VENTANAS !== 'string' || typeof r.TEXTO !== 'string') throw new Error('__momento.armar: faltan las reglas');
     m.reglas = {
-      SHOW: r.SHOW, VENTANAS: r.VENTANAS, TOCABLE: r.TOCABLE, TEXTO: r.TEXTO,
+      SHOW: r.SHOW, VENTANAS: r.VENTANAS, TOCABLE: r.TOCABLE, TEXTO: r.TEXTO, ESCRIBE_EL_SHOW: r.ESCRIBE_EL_SHOW,
       OFERTA: new RegExp(r.OFERTA_FUENTE, r.OFERTA_BANDERAS), PREGUNTA: new RegExp(r.PREGUNTA_FUENTE, 'u')
     };
     const { VENTANAS, TOCABLE } = m.reglas;
     m.eventos = [];
-    m.vistas = new WeakSet([...document.querySelectorAll(VENTANAS)].filter(seVe));
-    m.botones = new WeakSet([...document.querySelectorAll(TOCABLE)].filter(seVe));
-    m.textos = new WeakMap(elementosConTexto().map((p) => [p, { texto: textoPropio(p), visible: seVe(p) }]));
+    m.vistas = new WeakSet(todos(VENTANAS).filter(seVeMedida));
+    m.botones = new WeakSet(todos(TOCABLE).filter(seVeMedida));
+    m.textos = new WeakMap(elementosConTexto().map((p) => [p, { texto: textoPropio(p), visible: seVeMedida(p) }]));
     m.marcos = new WeakSet(todos('iframe, frame'));
     m.fuentes = new WeakMap(todos('iframe, frame').map((el) => [el, el.getAttribute('src') || '']));
     m.desde = performance.now();
     m.armado = true;
-    observarRaices();
+    observarRaices(document);
   };
   m.desarmar = () => { mirar(); m.armado = false; return m.eventos; };
-  observador = new MutationObserver(mirar);
+  observador = new MutationObserver((registros) => mirar(registros));
   observador.observe(document, opcionesDeObservacion);
+  m.raicesVistas.add(document);
   const envolver = (obj, clave, que) => {
     if (!obj || typeof obj[clave] !== 'function') return;
     const deVerdad = obj[clave].bind(obj);

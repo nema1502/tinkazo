@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import vectors from "../../docs/vectors.json";
 import { T } from "../i18n";
-import { amigoSinComprobante, isSecretSanta, isSecretSantaPrize, noHaySecreto, paraQuien, reparto, secretPrize } from "./amigo";
+import { amigoSinComprobante, isSecretSanta, isSecretSantaPrize, noHaySecreto, paraQuien, reparto, premioDelAmigo } from "./amigo";
 import { decodeAmigo, amigoUrl } from "../protocol/proof";
 import { isTurnOrder, isTurnPrize } from "./turnos";
 
@@ -154,19 +154,19 @@ describe("el reparto del orden sellado", () => {
 
 describe("el nombre que queda en un Amigo secreto", () => {
   it("lo que escribe la persona queda si empieza con Amigo secreto o Secret Santa; si no, la frase va por delante", () => {
-    expect(secretPrize("Amigo secreto de la oficina", "Amigo secreto")).toBe("Amigo secreto de la oficina");
-    expect(secretPrize("secret santa for the lab", "Secret Santa")).toBe("secret santa for the lab");
-    expect(secretPrize("Navidad", "Amigo secreto")).toBe("Amigo secreto: Navidad");
-    expect(secretPrize("", "Amigo secreto")).toBe("Amigo secreto");
-    expect(secretPrize("   ", "Secret Santa")).toBe("Secret Santa");
-    expect(secretPrize("Secret Santas", "Secret Santa")).toBe("Secret Santa: Secret Santas");
-    expect(secretPrize("Turnos de limpieza", "Amigo secreto")).toBe("Amigo secreto: Turnos de limpieza");
+    expect(premioDelAmigo("Amigo secreto de la oficina", "Amigo secreto")).toBe("Amigo secreto de la oficina");
+    expect(premioDelAmigo("secret santa for the lab", "Secret Santa")).toBe("secret santa for the lab");
+    expect(premioDelAmigo("Navidad", "Amigo secreto")).toBe("Amigo secreto: Navidad");
+    expect(premioDelAmigo("", "Amigo secreto")).toBe("Amigo secreto");
+    expect(premioDelAmigo("   ", "Secret Santa")).toBe("Secret Santa");
+    expect(premioDelAmigo("Secret Santas", "Secret Santa")).toBe("Secret Santa: Secret Santas");
+    expect(premioDelAmigo("Turnos de limpieza", "Amigo secreto")).toBe("Amigo secreto: Turnos de limpieza");
   });
 
   it("no pasa del máximo de caracteres, como el nombre de un orden", () => {
     const larga = "Amigo secreto de la oficina con un nombre muchísimo más largo que el campo";
-    expect(Array.from(secretPrize(larga, "Amigo secreto")).length).toBeLessThanOrEqual(60);
-    expect(Array.from(secretPrize("Navidad", "Amigo secreto", 10)).length).toBeLessThanOrEqual(10);
+    expect(Array.from(premioDelAmigo(larga, "Amigo secreto")).length).toBeLessThanOrEqual(60);
+    expect(Array.from(premioDelAmigo("Navidad", "Amigo secreto", 10)).length).toBeLessThanOrEqual(10);
   });
 });
 

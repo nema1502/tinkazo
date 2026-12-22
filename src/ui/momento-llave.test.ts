@@ -236,7 +236,7 @@ async function paginaQuieta(camino: "pedir-aparato" | "llave"): Promise<void> {
 async function tocarSellar(o: { llavePreparada: boolean }): Promise<{ apariciones: Aparicion[]; sellada: boolean }> {
   const { freeze } = await import("./freeze");
   const { app } = await import("../state");
-  const guardia = abrirGuardia({ llavePreparada: o.llavePreparada });
+  const guardia = abrirGuardia({ llavePreparada: o.llavePreparada, teclas: true });
   h.guardia = guardia;
   const estado = (): string => `Sellar dice ${$("btn-freeze").textContent?.trim() ?? ""}${($("btn-freeze") as HTMLButtonElement).disabled ? " (apagado)" : ""}`;
   try {
