@@ -110,6 +110,55 @@ export function deltaSubfila(esc: number, subfila: number = SUBFILA): number {
   return subfila * medioAncho3D(esc);
 }
 
+/**
+ * El aire entre el cuerpo de una llama y el medio de lo que bordea la pista (la cerca del corral, el arco de la meta), en unidades `u`. Un
+ * poste mide 3 de su medio a su cara, y las que entran al corral por el pasillo de afuera bajan hasta 6 más que la última fila.
+ */
+export const AIRE_DEL_BORDE = 14;
+
+/** Por dónde pasa lo que bordea a unas llamas, en y del mundo 2D: `arriba`, el lado de atrás, y `abajo`, el de adelante. */
+export interface Bordes {
+  arriba: number;
+  abajo: number;
+}
+
+/**
+ * Por dónde va la cerca del corral y el arco de la meta para no cruzarse con nadie: afuera del cuerpo de la primera fila y del de la
+ * última, contando lo que se corre cada llama dentro de la suya (`corre`, en píxeles) y un poco de aire. Nunca más adentro que el borde de
+ * siempre. Antes iban a una distancia fija del borde de la pista, y la fila de abajo salía con la cerca atravesada en el cuerpo.
+ */
+export function bordesLibres(f: FilasDeLlamas, u: number, corre: number): Bordes {
+  const m = corre + medioAncho3D(f.esc) + AIRE_DEL_BORDE * u;
+  return { arriba: Math.min(f.y0 - 14 * u, f.yPie(0) - m), abajo: Math.max(f.y1 + 8 * u, f.yPie(f.filas - 1) + m) };
+}
+
+/** Unas llamas en filas: cuántas filas, de qué tamaño, la franja de la pista y dónde pisa cada fila. */
+export interface FilasDeLlamas {
+  filas: number;
+  esc: number;
+  y0: number;
+  y1: number;
+  yPie(fila: number): number;
+}
+
+/** Los bordes de la recta: los postes de la meta. Los carriles no tienen subfilas, y la franja es la de la pista. */
+export const bordesDeLaRecta = (carr: { n: number; esc: number; yPie(carril: number): number }, pista: { y0: number; y1: number }, u: number): Bordes =>
+  bordesLibres({ filas: carr.n, esc: carr.esc, y0: pista.y0, y1: pista.y1, yPie: (k) => carr.yPie(k) }, u, 0);
+
+/**
+ * `corre` es lo más que se aparta una del grupo de la línea de su fila: su subfila o, si es mayor, lo que se abre la que se echa a descansar,
+ * que a veces lo hace apenas arranca, todavía atrás de la salida.
+ *
+ * La cerca del corral: afuera del grupo y, si hay tandas, de la que corre atrás del portón. Con poca gente no hay grupo (`Xs` queda atrás de la
+ * línea de salida): largan derecho a sus carriles y cruzan la salida a ese tamaño, así que la cerca los deja adentro también.
+ */
+export function cercaDelCorral(o: { grupo: FilasDeLlamas; corre: number; tanda: FilasDeLlamas | null; carr: { n: number; esc: number; yPie(carril: number): number }; Xs: number; u: number }): Bordes {
+  const partes = [bordesLibres(o.grupo, o.u, o.corre)];
+  if (o.tanda) partes.push(bordesLibres(o.tanda, o.u, deltaSubfila(o.tanda.esc)));
+  if (o.Xs <= 0) partes.push(bordesDeLaRecta(o.carr, o.grupo, o.u));
+  return { arriba: Math.min(...partes.map((b) => b.arriba)), abajo: Math.max(...partes.map((b) => b.abajo)) };
+}
+
 /** Anchos de pantalla a cuerpos: el cuerpo mide CUERPO × ENSANCHE × RECTA anchos. */
 const ANCHOS_A_CUERPOS = 1 / (CUERPO * ENSANCHE * RECTA);
 

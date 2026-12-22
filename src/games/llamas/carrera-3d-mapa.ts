@@ -204,6 +204,9 @@ export interface Geometria3D {
   tAbre: number;
   /** Cuánto mide el corral hacia atrás de la línea de salida. */
   corral: number;
+  /** Por dónde pasan la cerca del corral y los postes de la meta, en y del mundo 2D (`bordesLibres` de `carrera-subfilas.ts`): afuera de todos los cuerpos. */
+  bordeCorral: { arriba: number; abajo: number };
+  bordeMeta: { arriba: number; abajo: number };
   rotuloMeta: string;
   rotuloSalida: string;
   /** Las vallas del salto, si la carrera las tiene. */
