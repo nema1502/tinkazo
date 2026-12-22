@@ -1,0 +1,117 @@
+/**
+ * El sitio con la cara nueva, al armar (`VITE_SITIO_NUEVO=1`).
+ *
+ * Con la variable, cada página de `PAGINAS` sale con su cuerpo nuevo, en la misma dirección y con todo su texto escrito en el HTML.
+ * La cabeza es la de siempre, la del archivo de la página: el título, la descripción, la canónica, los idiomas y los datos para los
+ * buscadores no se escriben dos veces. Sin la variable, nada de esto se usa y el sitio sale igual que antes.
+ *
+ * Las demás páginas quedan como están. La hoja de siempre, que venía con `src/pagina.ts`, pasa a pedirla cada una de ellas, así las
+ * nuevas no la bajan.
+ */
+import { comisionTexto, conLaComision } from "../comision-texto";
+import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
+import { conElEvento, eventoTexto } from "../evento-texto";
+import { cobroEnElBuild } from "../alta-textos-con-cobro";
+import { ventaAbiertaATodos } from "../stellar/venta-piloto";
+import { cabecera, dibujosDeLaGente, pie, type Aqui, type Textos } from "./piezas";
+export { FIGURAS_APARTE, figuraAparte } from "./piezas";
+import { comprobar } from "./paginas/comprobar";
+import { corto } from "./paginas/corto";
+import { evento } from "./paginas/evento";
+import { LECTURA } from "./paginas/lectura";
+import { portada } from "./paginas/portada";
+import { precios } from "./paginas/precios";
+import type { Entorno } from "./prendido";
+import { sinFlecha } from "./textos";
+
+/** Lo que cada página recibe para escribirse: sus textos y lo que está prendido en este armado, con sus números ya puestos. */
+export interface Contexto {
+  readonly t: Textos;
+  readonly comision: { readonly hay: boolean; readonly poner: (texto: string) => string };
+  readonly retiro: { readonly hay: boolean; readonly poner: (texto: string) => string };
+  readonly evento: { readonly hay: boolean; readonly conDolares: boolean; readonly poner: (texto: string) => string };
+  /** La compra de sorteos, abierta para todos. */
+  readonly conCompra: boolean;
+  /** El cuerpo de hoy, sin tocar. */
+  readonly deHoy: string;
+}
+
+export interface PaginaArmada {
+  readonly aqui: Aqui;
+  readonly clase: string;
+  /** Lo que va adentro de `<main>`. */
+  readonly main: string;
+  /** Los módulos y las hojas de la página, en orden. */
+  readonly guiones: readonly string[];
+  readonly hojas: readonly string[];
+  /** Con un grupo de gente: cuántos dibujos distintos van al principio. */
+  readonly conGente?: number;
+}
+export type Pagina = (c: Contexto) => PaginaArmada;
+
+/** Las páginas que ya tienen su cara nueva, por el nombre de su archivo. */
+export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, ...LECTURA };
+
+/** Si esa página ya tiene su cara nueva. La portada va aparte: comparte su página con la herramienta. */
+export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
+
+export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>, deHoy: string): Contexto {
+  const comision = comisionTexto("es", env), retiro = costoDelRetiroTexto("es", env), evento = eventoTexto("es", env);
+  return {
+    t: (k) => {
+      const v = textos[k];
+      if (typeof v !== "string") throw new Error(`El sitio nuevo pide un texto que no existe: ${k}`);
+      return sinFlecha(v);
+    },
+    comision: { hay: comision !== null, poner: (v) => (comision ? conLaComision(v, comision) : v) },
+    retiro: { hay: retiro !== null, poner: (v) => (retiro ? conElCostoDelRetiro(v, retiro) : v) },
+    evento: { hay: evento !== null, conDolares: evento !== null && evento.x !== null, poner: (v) => (evento ? conElEvento(v, evento) : v) },
+    conCompra: cobroEnElBuild(env) && ventaAbiertaATodos(env),
+    deHoy,
+  };
+}
+
+/** Las hojas de todas las páginas nuevas, antes que la propia. */
+const HOJAS = ["/src/sitio/base.css", "/src/sitio/marco.css", "/src/sitio/piezas.css", "/src/premios-vivos/premios-vivos.css"];
+const hoja = (ruta: string): string => `<link rel="stylesheet" href="${ruta}" />`;
+
+const HOJAS_DE_LA_PORTADA = [...HOJAS.filter((h) => !h.endsWith("/base.css")), "/src/sitio/portada.css"];
+
+/** Sin los comentarios del archivo: explican el código a quien lo lee, y en la portada son 7 KB que nadie más usa. */
+export function sinComentarios(html: string): string {
+  let salida = "", desde = 0;
+  for (let a = html.indexOf("<!--"); a >= 0; a = html.indexOf("<!--", desde)) {
+    const b = html.indexOf("-->", a);
+    if (b < 0) throw new Error("Un comentario de la página no se cierra.");
+    salida += html.slice(desde, a).trimEnd();
+    desde = b + 3;
+  }
+  return salida + html.slice(desde);
+}
+
+/** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
+export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
+  const html = sinComentarios(original);
+  if (archivo === "index.html") {
+    return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n</head>`);
+  }
+  const armar = PAGINAS[archivo];
+  if (!armar) return null;
+  const cuerpo = html.indexOf("<body"), fin = html.lastIndexOf("</body>");
+  if (cuerpo < 0 || fin < 0 || !html.includes("</head>")) throw new Error(`${archivo} no tiene la forma de una página: falta su cuerpo o su cabeza.`);
+  const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
+  const cabeza = html.slice(0, cuerpo).replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n</head>`);
+  return `${cabeza}<body class="sitio ${p.clase}">
+${p.conGente ? dibujosDeLaGente(p.conGente) : ""}
+${cabecera(c.t, p.aqui)}
+<main>${p.main}
+</main>
+${pie(c.t, p.aqui, c.deHoy.includes("data-campana-enlace"))}
+${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
+</body>
+</html>
+`;
+}
+
+/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código. */
+export const paginaDeSiempre = (html: string): string => html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`);

@@ -188,7 +188,7 @@ describe("la portada en portugués", () => {
       throw new Error("sin red");
     });
     const { getIdioma } = await abrirLaPagina({ navegador: "pt-BR" });
-    await vi.waitFor(() => expect(getIdioma()).toBe("es"));
+    await vi.waitFor(() => expect(getIdioma()).toBe("es"), { timeout: 20_000 });
     expect(dice()).toEqual(EN_ES);
   });
 

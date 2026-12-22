@@ -11,7 +11,9 @@ import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
 import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
+import { caraDelShow, conMundo } from "../cara";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
+import { placaDelShow } from "../placas";
 import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
 import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./carrera-cara";
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
@@ -66,6 +68,8 @@ import { BORLA_RADIO, LLAMA_ALTO, LLAMA_COLA, LLAMA_HOCICO, LLAMA_LARGO, PELAJES
 const PESO_MARCADA = 2.5e6;
 /** Dónde va la primera en la pantalla en la carrera nueva, en fracción del ancho (entre 0,62 y 0,82 según corre). */
 const AIRE = 0.72;
+/** Quien ya pasó su tanda, con la cara nueva del show: el amarillo es solo de quien ganó. */
+const PASO = 0x22cdbb;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (v: number): number => {
@@ -363,9 +367,13 @@ const MARGEN_LETRERO_Y = 0.5;
 
   /* ------------------------------------------------------------- etiquetas */
   const aspecto: AspectoFicha = {
-    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: conMundo() ? 0.92 : luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    get sinCaras() {
+      return P.h < 500;
+    },
   };
-  function crearEtiqueta(): Etiqueta {
+  function crearEtiqueta(persona: number): Etiqueta {
+    const suya = S.figura?.(names[persona] ?? "") ?? null;
     const nombre = (): Text => S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20), align: "center" });
     return armarEtiqueta({
       raiz: new Container(),
@@ -375,6 +383,7 @@ const MARGEN_LETRERO_Y = 0.5;
       rotulo: new Container(),
       rotuloTexto: S.text("", { fontSize: 12, fontWeight: "900", fill: YELLOW, stroke: { color: INK, width: 2, join: "round" } }),
       rotuloFondo: new Graphics(),
+      cara: suya ? new Sprite(suya) : null,
     });
   }
   /** La ficha con el nombre `s` y, a mitad de un cambio de forma, el que se va (`sale`, con `mezcla` de 0 a 1): `carrera-etiqueta.ts`. */
@@ -395,7 +404,7 @@ const MARGEN_LETRERO_Y = 0.5;
     const llama = (d.nueva ? crearLlamaAguayo : crearLlama)(S, { navidad, pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) });
     const raiz = new Container();
     raiz.addChild(llama.root);
-    const etiqueta = crearEtiqueta();
+    const etiqueta = crearEtiqueta(persona);
     corredoras.addChild(raiz);
     etiquetas.addChild(etiqueta.raiz);
     c = { persona, llama, raiz, etiqueta, fase: hash(persona, 7) * 6.28, usada: true };
@@ -859,7 +868,7 @@ const MARGEN_LETRERO_Y = 0.5;
         cartelEstados[j] = e;
         const t = cartelTextos[j];
         if (!t) return;
-        t.style.fill = e === 1 ? YELLOW : CREAM;
+        t.style.fill = e === 1 ? (conMundo() ? PASO : YELLOW) : CREAM;
         t.alpha = e === 2 ? 0.4 : 1;
       });
     }
@@ -912,7 +921,8 @@ const MARGEN_LETRERO_Y = 0.5;
     cartelTextos.forEach((t, j) => {
       if (j >= ordenados.length) t.visible = false;
     });
-    cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 18 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
   /** Lo que mide de alto la tarjeta del celular con todos los nombres (sin tandas), para que la cámara deje el corral debajo. */
   let altoTarjetaMemo = { clave: "", alto: 0 };
@@ -982,7 +992,8 @@ const MARGEN_LETRERO_Y = 0.5;
       const c = Math.floor(j / dis.filas);
       t.position.set(x0 + c * (anchoCol + hueco), y0 + (ys[j] as number));
     });
-    cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 20 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
 
   /** El portón de las tandas: abierto mientras pasan, cerrado cuando las demás se echan. */
@@ -1552,7 +1563,9 @@ const MARGEN_LETRERO_Y = 0.5;
     const dirigida = director3D.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel: S.placaBajo(k.ganadores.length) + 4 * P.u });
     const pose = dirigida.plano === "base" ? null : dirigida.pose;
     // Con el show a horario, el 3D se dibuja una vez por cuadro, en el último paso (`en-hora.ts`), como en el enchufe de los demás juegos.
-    if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
+    // Con la escena de quien ganó ya encima, no se dibuja.
+    if (!caraDelShow()?.tapaElJuego())
+      if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
     // Los letreros SALIDA y META, mientras se ven, cuentan como cajas ya puestas (como SALIDA en el 2D): las fichas los tapaban.
     const letreros = tres.letreros();
     if (auditarMarcha) letreros3Cuadro = letreros.map((c) => [c.x0, c.y0, c.x1, c.y1]);
@@ -1941,7 +1954,9 @@ const MARGEN_LETRERO_Y = 0.5;
         adelante: () => d.lider(k.t),
       }));
     } catch (err) {
-      console.warn('[3d] no arrancó, sigue el 2D', err);
+      // Sin su lienzo, el estadio pone el mundo sin WebGL encima (`mundo/relevo.ts`).
+      console.warn("[3d] no arrancó", err);
+      tres?.destruir();
       tres = null;
     }
   }

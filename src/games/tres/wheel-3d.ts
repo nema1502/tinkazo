@@ -6,6 +6,7 @@ import {
 import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { avatarColor, drawAvatar } from "../../avatar";
+import { caraDelShow } from "../cara";
 import { aplicarPose, escala3D, perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
 import { hash } from "./ids";
@@ -932,6 +933,9 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   /** Una cara a la vez, con celdas de un número entero de píxeles, y de acá al disco: en el giro salía despareja. */
   let lienzoCara: HTMLCanvasElement | null = null;
   const caraDe = (nombre: string): HTMLCanvasElement | null => {
+    // Con la cara nueva del show, la persona y no su emblema.
+    const suya = caraDelShow()?.retrato(nombre, 256);
+    if (suya) return suya;
     if (!lienzoCara) {
       lienzoCara = document.createElement("canvas");
       lienzoCara.width = lienzoCara.height = 256;

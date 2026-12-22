@@ -8,7 +8,8 @@
 import { SEPARADOR, type Clave } from "./clave";
 import { CARAS } from "./dibujos";
 import { leerNombre, NOMBRE_PRIMERO, type LecturaConFuente } from "./genero";
-import { nombres, trazos, type Gesto, type Nivel, type Trazo } from "./piezas";
+import { conTinta, conTono, enSombra, parteDe, tonoDe } from "./partes";
+import { dibujoDe, nombres, type Gesto, type Nivel } from "./piezas";
 import { semilla } from "./semilla";
 
 /** Todas las piezas, en el orden que decide a quién le toca cada una. */
@@ -28,10 +29,8 @@ type Tono = (typeof PIEZAS.tonos)[number];
 type Celdas = ReadonlyMap<number, number>;
 
 // 4 es piel: se pinta como 1, y la ropa clara que la toca lleva una línea en el medio. 5 es piel en sombra.
-const TONOS: Readonly<Record<Tono, Readonly<Record<string, number>>>> = {
-  claro: { a: 1, b: 3, 1: 4 },
-  oscuro: { a: 3, b: 1, 1: 4 },
-};
+/** El tono de cada celda de un dibujo (ver `Dibujo`). */
+const TONOS: Readonly<Record<Tono, string>> = { claro: "013432", oscuro: "031432" };
 
 /** Qué puede llevar encima cada ropa, en el orden que decide a quién le toca. La que no está no lleva nada. */
 export const LLEVA: Readonly<Record<string, readonly string[]>> = { campera: ["nada", "camara", "mochila"], buzo: ["nada", "credencial", "camara"], camisa: ["nada", "camara"], tejido: ["nada", "mochila", "camara"] };
@@ -69,7 +68,7 @@ const LETRAS: Readonly<Record<LecturaConFuente, string>> = { "": "g", m: "gsbvmc
 /** Qué piezas le tocan a una clave. Cada grupo se elige aparte, para que dos nombres parecidos no compartan media figura. */
 export function elegir(clave: Clave): Eleccion {
   // Lo que suma una lista (ver `lista.ts`): qué vuelta le tocó y cómo está escrita.
-  const [nombre = "", de, formato] = clave.split(SEPARADOR), vuelta = Number(de ?? 0);
+  const [nombre = "", de, formato] = clave.split(SEPARADOR), vuelta = +(de ?? 0);
   const lectura = leerNombre(nombre, de && (formato ?? NOMBRE_PRIMERO));
   // La vuelta cambia primero el pelo, y más lejos la ropa y la cara.
   const toca = <T>(que: string, lista: readonly T[], v = 0): T => lista[semilla(que + (v ? `${v}.` : "") + nombre) % lista.length] as T;
@@ -78,7 +77,7 @@ export function elegir(clave: Clave): Eleccion {
   const cuerpo = toca("cuerpo ", PIEZAS.cuerpos.filter((c) => !NO_VAN.test(`${pelo} ${c}`)), vuelta >> 2);
   let tonoPelo = toca("tono pelo ", PIEZAS.tonos, vuelta);
   if (cara === "sol" && /lana|chulo|alto/.test(pelo)) cara = "carcajada"; // parecía encapuchado, y con el corte alto, un guardia
-  if ((CARAS[cara]?.[2] || cuerpo === "tejido" || pelo === "trenzas") && !GORRO.test(pelo)) tonoPelo = "oscuro"; // pelo claro con lentes parecía canoso
+  if ((CARAS[cara]?.split(" ")[2] || cuerpo === "tejido" || pelo === "trenzas") && !GORRO.test(pelo)) tonoPelo = "oscuro"; // pelo claro con lentes parecía canoso
   return {
     cabeza: toca("cabeza ", PIEZAS.cabezas), pelo, tonoPelo, cara,
     cuerpo, tonoCuerpo: toca("tono cuerpo ", PIEZAS.tonos, vuelta >> 2), detalle: toca("detalle ", LLEVA[cuerpo] ?? ["nada"], vuelta >> 2),
@@ -87,18 +86,24 @@ export function elegir(clave: Clave): Eleccion {
   };
 }
 
-// Las celdas de un dibujo, con su tono. Cuatro columnas desde costado van en sombra, y más afuera vuelve la luz.
-export function celdas(W: number, ops: readonly Trazo[], tono: Tono = "claro", costado = Infinity): Celdas {
-  const M = new Map<number, number>();
-  for (const [t, x, y, w, h, n, dx, dy] of ops) for (let i = 0; i < n * w * h; i++) {
-    const r = (i / w / h) | 0, X = x + r * dx + (i % w), p = (y + r * dy + (((i / w) | 0) % h)) * W + X;
-    if (X < W) M.set(p, t === "a" && X >= costado && X < costado + 4 ? 3 : TONOS[tono][t] || +t);
-  }
+/**
+ * Las celdas de una pieza, con su tono y de qué parte son. La pieza va por su nombre o por su lugar en `NOMBRES`, y la que no existe no
+ * dibuja nada: así se lee no llevar nada encima. Cuatro columnas desde `costado` van en sombra, y más afuera vuelve la luz.
+ */
+export function celdas(W: number, grupo: string, cual: string | number, tono: Tono = "claro", costado = Infinity): Celdas {
+  const M = new Map<number, number>(), pieza = nombres(grupo)[+cual] ?? `${cual}`, parte = parteDe(GORRO.test(pieza) ? "gorros" : grupo, pieza);
+  dibujoDe(grupo, pieza, W).forEach((que, p) => {
+    if (!que) return;
+    const alCostado = p % W >= costado && p % W < costado + 4, v = conTinta(alCostado && que < 2 ? 3 : +(TONOS[tono][que] as string), parte(que, ((p / W) | 0) / W));
+    M.set(p, alCostado ? enSombra(v) : v);
+  });
   return M;
 }
 
 /** El tono que se ve: la piel se pinta como el principal, y la piel en sombra tiene el suyo. */
-export const color = (v: number | undefined): number => (v ? (v > 4 ? 4 : v % 3 || 3) : 0);
+export const color = (v = 0): number => +("012314"[tonoDe(v)] as string);
+/** Lo mismo, sin perder de qué parte es la celda. */
+const conSuParte = (v: number): number => conTono(v, color(v));
 
 /** Pega unas celdas sobre la figura, con su línea alrededor y con tantas filas de sombra abajo. */
 // linea: 1 separa todo lo que toca, 2 solo donde los tonos se confunden, 3 igual pero en medio
@@ -106,10 +111,13 @@ function pegar(g: number[], W: number, M: Celdas, linea = 0, sombra = 0): void {
   const borde: number[] = [];
   if (linea) for (const [p, v] of M) for (const d of [1, -1, W, -W]) {
     const q = p + d;
-    if (g[q] && !M.has(q) && (linea < 2 || (color(g[q]) === color(v) && v !== 4))) borde.push(q);
+    if (g[q] && !M.has(q) && (linea < 2 || (color(g[q]) === color(v) && tonoDe(v) !== 4))) borde.push(q);
   }
-  for (const q of borde) g[q] = linea > 2 ? 3 : 2;
-  if (sombra) for (const p of M.keys()) for (let q = p + W, n = sombra; n-- && g[q] && !M.has(q); q += W) if (color(g[q]) === 1) g[q] = g[q] === 4 && W > 16 ? 5 : 3;
+  for (const q of borde) g[q] = linea > 2 ? enSombra(conTono(g[q] as number, 0) || 8) + 3 : 2;
+  if (sombra) for (const p of M.keys()) for (let q = p + W, n = sombra; n-- && g[q] && !M.has(q); q += W) {
+    const abajo = enSombra(g[q] as number);
+    g[q] = color(abajo) === 1 ? conTono(abajo, tonoDe(abajo) === 4 && W > 16 ? 5 : 3) : abajo;
+  }
   for (const [p, v] of M) if (p < g.length) g[p] = v;
 }
 
@@ -118,21 +126,28 @@ export type Expresion = Exclude<Gesto, "gana"> | "rie" | "sorpresa" | "contenta"
 
 /** Los ojos, la boca y los lentes de una cara, según lo que hace. Los lentes no se le sacan a nadie. */
 function rasgos(cara: string, expresion?: Expresion): (string | undefined)[] {
-  const [ojos, boca, lentes, amplia, festeja, abre] = CARAS[cara] ?? [];
+  const [ojos, boca, lentes, amplia, festeja, abre] = (CARAS[cara] as string).split(" ");
   if (expresion === "saluda") return [ojos, amplia, lentes];
-  if (expresion === "parpadea") return [ojos && "serenos", boca, lentes];
+  // En los ojos, el 2 son los felices, el 3 los serenos y el 6 los grandes. En la boca, el 2 es la chica.
+  if (expresion === "parpadea") return [ojos && "3", boca, lentes];
   if (expresion === "rie") return [abre || ojos, festeja, lentes];
-  if (expresion === "sorpresa") return [lentes ? ojos : "grandes", "chica", lentes];
-  if (expresion === "contenta") return [lentes ? ojos : "felices", amplia, lentes];
+  if (expresion === "sorpresa") return [lentes ? ojos : "6", "2", lentes];
+  if (expresion === "contenta") return [lentes ? ojos : "2", amplia, lentes];
   return [ojos, boca, lentes];
 }
 
+/** Las celdas de una figura sin de qué parte son: solo su tono. */
+export const soloTonos = (g: readonly (readonly number[])[]): number[][] => g.map((fila) => fila.map(tonoDe));
+
+/** La figura con sus cuatro tonos. */
+export const armar = (p: Eleccion, nivel: Nivel, expresion?: Expresion): number[][] => soloTonos(armarConPartes(p, nivel, expresion));
+
 /** Arma la figura con unas piezas, de atrás para adelante: el cuello, la ropa, la cabeza y, encima de todo, la mano que saluda. */
-export function armar(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[][] {
+export function armarConPartes(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[][] {
   const grande = nivel === "grande", W = grande ? 48 : 16;
   const vacia = (): number[] => Array<number>(W * W * 1.125).fill(0);
   const g = vacia(), k = vacia();
-  const pon = (en: number[], que: string, cual?: string, tono?: Tono, costado?: number, linea?: number, sombra?: number): void => pegar(en, W, celdas(W, trazos(que, cual, nivel), tono, costado), linea, sombra);
+  const pon = (en: number[], grupo: string, cual: string, tono?: Tono, costado?: number, linea?: number, sombra?: number): void => pegar(en, W, celdas(W, grupo, cual, tono, costado), linea, sombra);
   const [ojos, boca, lentes] = rasgos(p.cara, expresion);
   pon(g, "base", "cuello");
   pon(g, "cuerpos", p.cuerpo, p.tonoCuerpo, grande ? 41 : 13, grande ? 2 : 0);
@@ -151,11 +166,11 @@ export function armar(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[
   const anteojos = (): void => { if (lentes) pon(cara, "lentes", lentes); };
   pon(k, "cabezas", p.cabeza);
   pon(cara, "base", "nariz");
-  pon(cara, "ojos", ojos);
+  pon(cara, "ojos", ojos || "nada");
   if (grande) {
     anteojos();
     cara.forEach((v, i) => { if (v && k[i - mira]) k[i - mira] = v; });
-    k.forEach((v, i) => { if (v === 4 && i % W > 29 - mira) k[i] = 5; });
+    k.forEach((v, i) => { if (tonoDe(v) === 4 && i % W > 29 - mira) k[i] = enSombra(v + 1); });
   }
   if (p.suelto !== "nada") pon(k, "base", p.suelto, conGorro ? "oscuro" : p.tonoPelo, grande ? 32 : 10, grande ? 1 : 3, grande ? 2 : 0);
   pon(k, "pelos", p.pelo, p.tonoPelo, grande ? 32 : 10, grande ? 1 : 3, grande ? 2 : 0);
@@ -170,15 +185,15 @@ export function armar(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[
   });
   pegar(g, W, M, 0, grande ? 2 : 1);
   const B = vacia(); // la boca baja entera con la cabeza
-  pon(B, "bocas", boca);
+  pon(B, "bocas", boca as string);
   B.forEach((v, i) => { if (v) g[i + +(giro > 0) * W - mira] = v; });
   if (expresion === "saluda") pon(g, "gestos", expresion, p.cuerpo === "remera" ? "claro" : p.tonoCuerpo, W, 1);
   if (grande) taparHuecos(g, W);
-  return enFilas(g.map(color), W, p);
+  return enFilas(g.map(conSuParte), W, p.lado);
 }
 
-/** Lo que estaba de corrido, fila por fila y mirando hacia el lado de cada uno. */
-export const enFilas = (g: readonly number[], W: number, { lado }: Eleccion): number[][] => Array.from({ length: g.length / W }, (_, y) => {
+/** Lo que estaba de corrido, fila por fila y mirando hacia ese lado. */
+export const enFilas = (g: readonly number[], W: number, lado?: string): number[][] => Array.from({ length: g.length / W }, (_, y) => {
   const fila = g.slice(y * W, y * W + W);
   return lado === "derecha" ? fila.reverse() : fila;
 });
@@ -189,7 +204,7 @@ export const enFilas = (g: readonly number[], W: number, { lado }: Eleccion): nu
  */
 export function taparHuecos(g: number[], W: number, hasta = Infinity): void {
   // El contorno tapa una celda alrededor de todo: el fondo se ve donde no hay nada pintado al lado.
-  const seVe = g.map((_, i) => ![-1, 0, 1].some((a) => (i % W) + a >= 0 && (i % W) + a < W && (g[i + a - W] || g[i + a] || g[i + a + W])));
+  const cerca = [-W, 0, W].flatMap((d) => [d - 1, d, d + 1]), seVe = g.map((_, i) => !cerca.some((d) => g[i + d]));
   let tapo = false;
   seVe.forEach((_, desde) => {
     if (!seVe[desde]) return;
@@ -202,7 +217,7 @@ export function taparHuecos(g: number[], W: number, hasta = Infinity): void {
     const daAfuera = hueco.some((i) => i < W || (i + 1) % W < 2 || i >= g.length - W);
     if (daAfuera || hueco.length > hasta) return;
     tapo = true;
-    for (const i of hueco) for (const a of [-1, 0, 1]) for (const b of [-W, 0, W]) g[i + a + b] ||= 2;
+    for (const i of hueco) for (const d of cerca) g[i + d] ||= 2;
   });
   if (tapo) taparHuecos(g, W, hasta); // tapar uno le puede comer el borde al de al lado y dejarlo chico
   g.forEach((v, i) => { if (!v && g[i - 1] && g[i + 1] && g[i - W] && g[i + W]) g[i] = 2; }); // y las celdas sueltas entre el brazo y la cabeza

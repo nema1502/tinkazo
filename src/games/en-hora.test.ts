@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { PASO_S, finalSoltado, pasoIntermedio, pedirHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario } from "./en-hora";
+import { PASO_S, finalSoltado, pasoIntermedio, pedirHorario, ponerElHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario } from "./en-hora";
 
 /**
  * El reloj del show con horario (`en-hora.ts`): el juego de la sala y el del celular siguen la hora fija que les dio el
@@ -170,6 +170,55 @@ describe("el reloj del show con horario", () => {
     r.cuadro((now += 1000 / 60), j.paso, decisivo);
     // Sigue desde donde quedó: un cuadro más de juego, no los tres segundos que estuvo quieto.
     expect(j.t() - antes).toBeLessThan(0.02);
+  });
+
+  it("con quien le diga que la sala va delante sigue de largo, y se lo pregunta recién en el momento decisivo", () => {
+    for (const va of [true, false]) {
+      pedirHorario(null);
+      const j = juego();
+      const preguntas: number[] = [];
+      let retuvo = 0;
+      const r = relojDelShow({ inicio: 0, retener: true, sigueSolo: () => (preguntas.push(j.t()), va) }, { ritmo: 1, avisos: { alRetener: () => retuvo++ } });
+      let now = 0;
+      for (let i = 0; i < 240; i++) r.cuadro((now += 1000 / 60), j.paso, () => j.t() >= 2, () => 2 - j.t());
+      expect(Math.min(...preguntas)).toBeGreaterThanOrEqual(2);
+      expect(retuvo).toBe(va ? 0 : 1);
+      if (va) expect(j.t()).toBeGreaterThan(3.9);
+      else expect(j.t()).toBeLessThan(2 + PASO_S + 1e-9);
+      expect(finalSoltado()).toBe(va);
+    }
+  });
+
+  it("dice cuánto falta para el momento decisivo, en segundos de reloj", () => {
+    const j = juego();
+    const r = relojDelShow({ inicio: 0 }, { ritmo: 2 });
+    r.cuadro(500, j.paso, () => false, () => 10 - j.t());
+    expect(r.estado.falta).toBeCloseTo((10 - j.t()) * 2);
+  });
+
+  it("si la hora se corrige en marcha, el que iba delante espera quieto y el que iba detrás se pone al día", () => {
+    pedirHorario(null);
+    const j = juego();
+    const r = relojDelShow({ inicio: 0, alcanzar: true }, { ritmo: 1 });
+    let now = 0;
+    const hasta = (ms: number): void => {
+      while (now < ms) r.cuadro((now += 1000 / 60), j.paso, () => false);
+    };
+    hasta(3_000);
+    ponerElHorario(2_000);
+    hasta(4_900);
+    expect(j.t()).toBeCloseTo(3, 1);
+    hasta(6_000);
+    expect(j.t()).toBeCloseTo(4, 1);
+    ponerElHorario(0);
+    hasta(7_000);
+    expect(j.t()).toBeCloseTo(7, 1);
+  });
+
+  it("y si todavía no arrancó, arranca a la corregida", () => {
+    pedirHorario({ inicio: 5, retener: true });
+    ponerElHorario(900);
+    expect(tomarHorario()?.horario).toEqual({ inicio: 900, retener: true });
   });
 
   it("ponerse al día nunca pasa el momento decisivo sin soltar", () => {

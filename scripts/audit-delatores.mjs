@@ -92,7 +92,7 @@ const cual = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith
 const juegos = juegosDe(cual);
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 // `--motor 3d` mira la carrera en 3D (docs/motores.md); por defecto, el motor de todos.
-const motor = opt("--motor", "pixi");
+const motor = opt("--motor", "");
 /** Los juegos que se juzgan a nivel del plan (puro, sin navegador). `--navegador` los mide en la página como a los otros. */
 const DEL_PLAN = new Set(["race"]);
 const delPlan = (juego) => DEL_PLAN.has(juego) && !args.includes("--navegador");
@@ -177,7 +177,7 @@ async function grabar(juego, seed) {
     page = await ventana();
     const grabar = grabarPara(juego);
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: grabador(grabar) });
-    const url = `${base}/?pose=${juego}&semilla=${seed}&n=${gente}&ganador=${seed}&pace=normal&motor=${motor}&lang=es&auditar=marcas${grabar.siguen ? ",nino" : ""}`;
+    const url = `${base}/?pose=${juego}&semilla=${seed}&n=${gente}&ganador=${seed}&pace=normal${motor ? `&motor=${motor}` : ""}&lang=es&auditar=marcas${grabar.siguen ? ",nino" : ""}`;
     await page.send("Page.navigate", { url });
     const ok = await page.waitFor("window.__delator && window.__delator.fin !== null", 120_000);
     const tr = JSON.parse(await page.eval("JSON.stringify({ ...(window.__delator || {}), pose: window.__pose || null })"));
