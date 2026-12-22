@@ -33,6 +33,28 @@ function unidas(g: Grilla): number {
   return vistas.size;
 }
 
+/** El fondo que se ve encerrado adentro de la figura: de cada hueco, en qué columna está cada celda. El contorno tapa una alrededor de todo. */
+function encerrados(g: Grilla): number[][] {
+  const W = g[0]?.length ?? 0, plana = g.flat(), total = plana.length;
+  const seVe = plana.map((_, i) => ![-W, 0, W].some((b) => [-1, 0, 1].some((a) => (i % W) + a >= 0 && (i % W) + a < W && plana[i + a + b])));
+  const huecos: number[][] = [];
+  for (let desde = 0; desde < total; desde++) {
+    if (!seVe[desde]) continue;
+    seVe[desde] = false;
+    const hueco = [desde];
+    let daAfuera = false;
+    for (const i of hueco) {
+      if (i < W || i >= total - W || i % W === 0 || i % W === W - 1) daAfuera = true;
+      for (const j of [i + 1, i - 1, i + W, i - W]) if (seVe[j]) {
+        seVe[j] = false;
+        hueco.push(j);
+      }
+    }
+    if (!daAfuera) huecos.push(hueco.map((i) => i % W));
+  }
+  return huecos;
+}
+
 describe("los brazos", () => {
   it.each(NIVELES)("con las manos arriba, la persona es una sola pieza con cualquier mezcla (%s)", (nivel) => {
     const mal: string[] = [];
@@ -72,7 +94,7 @@ describe("los brazos", () => {
   });
 
   it("la mano tiene cuatro dedos, separados por una línea, y el pulgar para adentro", () => {
-    const g = posar(BASE, "grande", ARRIBA), filas = g.slice(20, 40).map((fila) => fila.slice(0, 38));
+    const g = posar(BASE, "grande", ARRIBA), filas = g.slice(20, 40).map((fila) => fila.slice(0, 40));
     /** Cuántos tramos de piel, separados por la línea o por nada, tiene una fila. */
     const tramos = (fila: readonly number[]): number => fila.filter((v, i) => v === 1 && fila[i - 1] !== 1).length;
     expect(Math.max(...filas.map(tramos))).toBe(4);
@@ -89,13 +111,47 @@ describe("los brazos", () => {
   });
 
   it("los brazos suben de a poco, sin salirse del marco, y con los brazos abajo es la figura quieta", () => {
-    const manos = [0.05, 0.18, 0.45, 0.75, 1].map((sube) => posar(BASE, "grande", { sube }).findIndex((fila) => fila.slice(0, 20).some(Boolean)));
+    const manos = [0.05, 0.18, 0.45, 0.75, 1].map((sube) => posar(BASE, "grande", { sube }).findIndex((fila) => fila.slice(0, 22).some(Boolean)));
     expect([...manos].sort((a, b) => b - a)).toEqual(manos);
     expect(new Set(manos).size).toBe(manos.length);
     const abajo = posar(BASE, "grande", { sube: 0, cara: "sorpresa" }), quieta = armar(BASE, "grande", "sorpresa");
-    expect(abajo.slice(-54).map((fila) => fila.slice(14, -14))).toEqual(quieta);
+    expect(abajo.slice(-54).map((fila) => fila.slice(16, -16))).toEqual(quieta);
     expect(abajo.flat().filter(Boolean)).toHaveLength(quieta.flat().filter(Boolean).length);
     for (const raro of [-3, 7]) expect(texto(posar(BASE, "grande", { sube: raro }))).toBe(texto(posar(BASE, "grande", { sube: raro < 0 ? 0 : 1 })));
+  });
+
+  it("a ninguna altura se corta una mano ni se corre la cara, y el contorno entra entero en el marco", () => {
+    const { ancho } = medidas("grande", ARRIBA), lado = (ancho - 48) / 2, mal: string[] = [];
+    /** La cara, de los ojos al mentón. */
+    const cara = (g: Grilla): string => texto(g.slice(-40, -24).map((fila) => fila.slice(lado + 16, lado + 32)));
+    for (const e of [BASE, { ...BASE, pelo: "sombrero", suelto: "largo", cuerpo: "poncho", tonoCuerpo: "oscuro", lado: "derecha" }] as const) {
+      const quieta = cara(posar(e, "grande", { sube: 0 }));
+      for (let i = 0; i <= 100; i++) {
+        const g = posar(e, "grande", { sube: i / 100 });
+        if (g.some((fila) => fila.length !== ancho)) mal.push(`${i}: una fila mide otra cosa`);
+        // Una mano cortada llegaría al borde: la primera columna y la última quedan libres, para el contorno.
+        if (g.some((fila) => fila[0] || fila[ancho - 1])) mal.push(`${i}: toca el borde`);
+        if (cara(g) !== quieta) mal.push(`${i}: cambió la cara`);
+      }
+    }
+    expect(mal).toEqual([]);
+  });
+
+  it.each(PIEZAS.cabezas)("el fondo que queda entre un brazo y la cabeza se lee como aire: nunca es una mancha chica ni cae sobre la cara (cabeza: %s)", (cabeza) => {
+    const mal: string[] = [];
+    for (const pelo of PIEZAS.pelos) for (const cuerpo of PIEZAS.cuerpos) for (const suelto of ["nada", "suelto", "largo"] as const) for (const sube of [0.75, 0.9, 1]) {
+      const g = posar({ ...BASE, cabeza, pelo, cuerpo, suelto }, "grande", { sube }), medio = (g[0]?.length ?? 0) / 2;
+      for (const hueco of encerrados(g)) if (hueco.length < 10 || hueco.some((x) => Math.abs(x + 0.5 - medio) < 8)) mal.push(`${pelo} ${cuerpo} ${suelto} ${sube}: ${hueco.length} celdas en la columna ${hueco[0]}`);
+    }
+    expect(mal).toEqual([]);
+  });
+
+  it("la mano de la chica tiene tres puntas parejas y una palma, y nunca dos dedos sueltos", () => {
+    for (const sube of [0, 0.5, 1]) {
+      // Las cinco columnas de afuera, donde solo está la mano.
+      const filas = posar(BASE, "chico", { sube }).map((fila) => fila.slice(0, 5).join("")), puntas = filas.findIndex((fila) => /[1-4]/.test(fila));
+      expect(filas.slice(puntas, puntas + 2), `a ${sube}`).toEqual(["10101", "11111"]);
+    }
   });
 
   it("la chica tiene tres alturas de brazos, para la ola", () => {

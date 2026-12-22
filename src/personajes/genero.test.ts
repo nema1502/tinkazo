@@ -15,7 +15,7 @@ describe("qué se lee en un nombre", () => {
   });
 
   it("no contesta si lo pueden llevar los dos o si no lo conoce", () => {
-    como("", ["Rosario Mamani", "Cruz Choque", "Alex Torrez", "Inti Mamani", "Sasha Limachi", "Noah Pérez", "Gaby", "Yoko Quispe", "Luca Rossi"]);
+    como("", ["Rosario Mamani", "Cruz Choque", "Alex Torrez", "Inti Mamani", "Sasha Limachi", "Noah Pérez", "Noa Vargas", "Nicola Rojas", "Gaby", "Yoko Quispe", "Luca Rossi"]);
   });
 
   it("no contesta por una mesa, una cuenta ni una pareja", () => {

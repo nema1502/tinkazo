@@ -1,7 +1,7 @@
 {
   "que": "La figura de cada nombre, chica y grande. La huella son los primeros 16 caracteres del SHA-256 de la grilla, una fila por renglón, con un dígito por celda: 0 nada, 1 principal, 2 detalle, 3 medio, 4 piel en sombra. En las listas va lo que se le suma a la clave de cada uno, con una barra en el lugar del separador.",
   "piezas": "fbda525d38929761",
-  "poses": "6c27c5597fe1b478",
+  "poses": "e923fbfc455848ec",
   "nombres": [
     ["María Elena Gutiérrez Paredes", "91676ffbdd121efb", "320f5730a94bfe06"],
     ["María Fernanda Gutiérrez Villarroel", "f578a10fdcb7bd43", "ef449e5b3f9f3a38"],

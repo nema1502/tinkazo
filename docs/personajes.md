@@ -51,16 +51,16 @@ Con `clave` sola y listas inventadas de dos nombres y dos apellidos, medido el 2
 - **La cara** ríe, se sorprende o está contenta. Los lentes no se le sacan a nadie.
 - **El gesto de ganar** es la pose con las manos arriba, riéndose y con el resplandor. `LUGAR` dice, en celdas del marco, el cuadro libre entre las manos donde quien dibuja pone lo que la persona sostiene, y `lugarEnLienzo` lo da en píxeles.
 
-Una pose usa un marco más grande que la figura quieta, 24 por 35 en chico y 76 por 92 en grande, con el lugar de los brazos y de lo que sostienen. Nada se corta.
+Una pose usa un marco más grande que la figura quieta, 26 por 35 en chico y 80 por 92 en grande, con el lugar de los brazos y de lo que sostienen. Nada se corta: una prueba recorre la subida de a una centésima y mira que la mano entre entera y que la cara no cambie.
 
 Dos reglas para quien las use, porque esto se proyecta frente a una sala:
 
 - **Las manos arriba siempre llevan algo.** Sin nada entre las manos, la misma pose se lee como alguien que se rinde.
 - **Los puntos del medio son de paso.** Sirven para el movimiento, unas centésimas de segundo cada uno, y no para dejar a alguien quieto ahí.
 
-Se miraron las 640 mezclas de cabeza, pelo y ropa con cada pose, en color y en silueta lisa. Quedaron afuera los brazos en V sin nada en las manos (parecía que se rendía), los puños cerrados, las manos a la altura del cuello al empezar a subir y, en la chica, el brazo que terminaba en una punta redonda sin dedos.
+Se miraron las 640 mezclas de cabeza, pelo y ropa con cada pose, en color y en silueta lisa. Quedaron afuera los brazos en V sin nada en las manos (parecía que se rendía), los puños cerrados, las manos a la altura del cuello al empezar a subir y, en la chica, el brazo que terminaba en una punta redonda sin dedos y la mano de dos dedos, que de lejos se leía como un gesto de cuernos. La mano chica tiene tres puntas parejas.
 
-Toda silueta cumple tres reglas, y las pruebas las miran una por una: el cuello mide como mucho 0,6 de la cabeza, los hombros son más anchos que la cabeza y la figura es una sola pieza. Además, la boca nunca se pega con los ojos ni con los lentes, las manos tienen cuatro dedos y el pulgar, los brazos nunca tapan la cara, la ropa clara deja una franja de luz en el borde después de la sombra del costado y, en la grande quieta, el fondo nunca se ve por un agujero adentro de la figura.
+Toda silueta cumple tres reglas, y las pruebas las miran una por una: el cuello mide como mucho 0,6 de la cabeza, los hombros son más anchos que la cabeza y la figura es una sola pieza. Además, la boca nunca se pega con los ojos ni con los lentes, las manos tienen cuatro dedos y el pulgar, los brazos nunca tapan la cara, la ropa clara deja una franja de luz en el borde después de la sombra del costado y, en la grande quieta, el fondo nunca se ve por un agujero adentro de la figura. Con los brazos arriba el fondo sí se ve entre cada brazo y la cabeza, a propósito: es el aire de la pose. Ahí las pruebas piden que ningún hueco quede tan chico que parezca una mancha y que ninguno caiga sobre la cara.
 
 ## Una vez publicada no se cambia
 

@@ -187,6 +187,7 @@ export function armar(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[
 export function taparHuecos(g: number[], W: number, hasta = Infinity): void {
   // El contorno tapa una celda alrededor de todo: el fondo se ve donde no hay nada pintado al lado.
   const seVe = g.map((_, i) => ![-1, 0, 1].some((a) => (i % W) + a >= 0 && (i % W) + a < W && (g[i + a - W] || g[i + a] || g[i + a + W])));
+  let tapo = false;
   seVe.forEach((_, desde) => {
     if (!seVe[desde]) return;
     const hueco = [desde];
@@ -196,7 +197,10 @@ export function taparHuecos(g: number[], W: number, hasta = Infinity): void {
       hueco.push(j);
     }
     const daAfuera = hueco.some((i) => i < W || (i + 1) % W < 2 || i >= g.length - W);
-    if (!daAfuera && hueco.length <= hasta) for (const i of hueco) for (const a of [-1, 0, 1]) for (const b of [-W, 0, W]) g[i + a + b] ||= 2;
+    if (daAfuera || hueco.length > hasta) return;
+    tapo = true;
+    for (const i of hueco) for (const a of [-1, 0, 1]) for (const b of [-W, 0, W]) g[i + a + b] ||= 2;
   });
+  if (tapo) taparHuecos(g, W, hasta); // tapar uno le puede comer el borde al de al lado y dejarlo chico
   g.forEach((v, i) => { if (!v && g[i - 1] && g[i + 1] && g[i - W] && g[i + W]) g[i] = 2; }); // y las celdas sueltas entre el brazo y la cabeza
 }

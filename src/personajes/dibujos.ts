@@ -18,7 +18,7 @@ cuerpos remera u2ND(.)L(,)P-+)R2**TTS**.:))==*).7T9!08^)*6()A/,+P*.B:S3S-2->9S5@
 detalles mochila !n2P.*=(!q3^,*=(!+3,,*=( =25)=,() credencial [DP)b:()S:-3M#)16=)-+=-- .07* camara X7S9L8)7*9)*X=[-D<+/5GW)0<+/57[).=,-!08^)*6(E>,+#=)-:>(+/>() ..5+3,)/5.(+)/))
 base cuello _BF,]9(2 /-2- nariz #<#*,:+,  suelto A-3,UI)/U.Y+KH(.K,1-KJ(/S.[)NM*) <4+*A)^* largo pI9.K,1-KJ(/S.[)NM*)a-R,UI)/U.Y+uH(.K,1-KJ(/S.[)NM*) K)+*F4)*
 gestos saluda rSC*/J+*4K*R!hPX***0+O5/7Q3/>MKT,P+-<P3/>MK*/V+S<O3/ 
-manos sostiene Q1)).0.+9)[2H+(.0*(1++^/*-*2*,)4***0!C+W**.(9(**].[*)3/,)0+)  abajo  !>+1)*))/-()***,(*++())+())* medio  <+1*()-+-()*2*])C+W**+^)/-()***, arriba  <+0*R+W**+^)/-()*)*--*2*2*()-(+)2)])`;
+manos sostiene Q1)).0.+9)[2H+(.0*(1++^/*-*2*,)4***0!C+W**.(9(**].[*)3/,)0+)  abajo  !**1)+*(**)-**),/+)*(**+())+())* medio  !**-)+*(**)-**),9+)*-+,*(***2*^)2)))-()) arriba  !**()+*(**)-*))-H+)*2+/*(*+*2*^)2)))-(*)`;
 
 /**
  * Los ojos, la boca y los lentes de cada cara, y después la boca de saludar, la de festejar y, si los suyos no quedan abiertos, los

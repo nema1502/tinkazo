@@ -10,7 +10,7 @@ import { armar, celdas, color, taparHuecos, type Eleccion, type Expresion } from
 import { trazos, type Nivel, type Pose } from "./piezas";
 
 /** El aire que se le suma a la figura quieta, a cada costado y arriba. */
-export const AIRE: Readonly<Record<Nivel, { readonly lado: number; readonly arriba: number }>> = { chico: { lado: 4, arriba: 17 }, grande: { lado: 14, arriba: 38 } };
+export const AIRE: Readonly<Record<Nivel, { readonly lado: number; readonly arriba: number }>> = { chico: { lado: 5, arriba: 17 }, grande: { lado: 16, arriba: 38 } };
 
 /** La fila del cuello en el marco grande: de ahí para arriba está la cabeza. */
 const CUELLO = AIRE.grande.arriba + 34;
@@ -30,7 +30,7 @@ export interface Lugar {
   readonly lado: number;
 }
 /** Dónde va lo que se sostiene con las manos arriba: apoyado en las palmas, al medio y entero adentro del marco. */
-export const LUGAR: Readonly<Record<Nivel, Lugar>> = { chico: { x: 4, y: 1, lado: 16 }, grande: { x: 22, y: 2, lado: 32 } };
+export const LUGAR: Readonly<Record<Nivel, Lugar>> = { chico: { x: 5, y: 1, lado: 16 }, grande: { x: 24, y: 2, lado: 32 } };
 
 /** Una grilla con el aire de las poses alrededor. */
 export function enMarco(g: readonly (readonly number[])[], nivel: Nivel): number[][] {
