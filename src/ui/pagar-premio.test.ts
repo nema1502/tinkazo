@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { passphraseDe } from "../stellar/oficiales";
 import { txUrl } from "../stellar/config";
@@ -277,6 +277,15 @@ const botonCon = (caja: HTMLElement, texto: string): HTMLButtonElement | undefin
 
 /** Lo que se dice al volver del menú del teléfono: desde acá no se sabe si el mensaje salió. */
 const SIN_AFIRMAR = "Si todavía no se lo mandaste, tocá Avisarle otra vez o copialo de acá:";
+/** Elegir el texto de un campo le da el foco, como en los navegadores de verdad (el de las pruebas no lo hace). */
+const elegirEnfoca = (): void => {
+  const elegir = HTMLTextAreaElement.prototype.select;
+  const espia = vi.spyOn(HTMLTextAreaElement.prototype, "select").mockImplementation(function (this: HTMLTextAreaElement) {
+    this.focus();
+    elegir.call(this);
+  });
+  onTestFinished(() => espia.mockRestore());
+};
 /** El sitio como en producción: con las campañas y la ventana de los dólares digitales, donde se abre la del premio. */
 const ventanaDelPremioPrendida = (): void => {
   vi.stubEnv("VITE_CAMPANAS", "1");
@@ -553,6 +562,65 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(montoPropuestoDelPremio("Una polera + 50 USD")).toBe("50");
   });
 
+  it("mayor, menor, superior o inferior a un monto deja el campo vacío, y el premio mayor no", () => {
+    const dudosos = [
+      "Mayor a 50 USD", "Un premio mayor a USD 50", "Menor a USD 50", "Menores a 50 dólares", "Superior a 50 USD", "Premios superiores a los 50 USD", "Inferior a USD 50",
+      "Mayor que 50 USD", "Mayor o igual a 50 USD", "Igual o superior a USD 50", "Menor o igual que 50 USD", "Por encima de 50 USD", "Por debajo de USD 50", "Arriba de 50 USD",
+      "Bajo los 50 USD", "Bajo USD 50", "Supera los 50 USD", "Excede 50 USD", "Algo así como 50 USD",
+      "Greater than 50 USD", "Greater than or equal to USD 50", "Higher than 50 USD", "Superior to 50 USD", "Lower than USD 50", "Exceeding 50 USD", "Exceeds USD 50",
+      "In excess of 50 USD", "Beyond 50 USD",
+      "50 USD (o mayor)", "50 USD, o superior según lo que se junte", "50 USD (or higher)", "50 USD, or greater if we can",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+    const buenos: [string, string][] = [
+      ["Premio mayor: 50 USD", "50"],
+      ["Mayor puntaje: USD 50", "50"],
+      ["Categoría superior: 50 USD", "50"],
+      ["USD 50 para el mayor puntaje", "50"],
+      ["Una polera más 50 USD", "50"],
+    ];
+    for (const [premio, esperado] of buenos) expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+  });
+
+  it("un premio con cualquier plazo, por cada cosa o en cuotas deja el campo vacío: el número es lo de una vez", () => {
+    const dudosos = [
+      // Plazos menos comunes y los días de la semana.
+      "50 USD por trimestre", "USD 50 al trimestre", "50 USD al bimestre", "50 USD al cuatrimestre", "50 USD al semestre", "50 USD, trimestrales", "Beca semestral de 50 USD",
+      "50 USD, mensualmente", "50 USD, a quarter", "50 USD (quarterly)", "50 USD (per semester)", "50 USD, every fortnight", "50 USD cada lunes", "50 USD, los viernes", "Los sábados, 50 USD",
+      "50 USD, los fines de semana", "50 USD cada finde", "Fridays: 50 USD", "50 USD (every Monday)", "50 USD, on weekends",
+      // "Cada" y "por" de algo que no es quien gana: no hay lista que nombre todo, así que solo pasa quien gana.
+      "50 USD por partido", "USD 50 por noche", "50 USD por gol", "50 USD cada feriado", "50 USD por cada venta", "50 USD c/u por fecha", "Por turno: 50 USD", "Cada clase, 50 USD",
+      "Cada uno de los partidos: 50 USD", "50 USD por una noche", "50 USD (each one of the rounds)", "50 USD (per night)", "50 USD (each round)", "Every game: 50 USD", "Un cupón cada 50 USD", "Un cupón por cada USD 50 de compra",
+      // En partes: cada número es una parte del premio.
+      "Cuota de 50 USD", "50 USD, en cuotas", "Cuotas de USD 50", "Pagos de 50 USD", "Primer pago: 50 USD", "50 USD de adelanto", "Anticipo de 50 USD", "50 USD, en partes", "50 dólares, y pico",
+      "Installments of 50 USD", "50 USD, in installments", "Monthly payments of USD 50", "Partial payment: 50 USD", "50 USD (upfront)",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+    const buenos: [string, string][] = [
+      ["50 USD por persona", "50"],
+      ["USD 50 por ganador", "50"],
+      ["50 USD para cada participante", "50"],
+      ["50 USD (por cada persona)", "50"],
+      ["Cada ganador: 50 USD", "50"],
+      ["Cada uno: 50 USD", "50"],
+      ["50 USD (each)", "50"],
+      ["50 USD (per person)", "50"],
+      ["50 USD por el primer lugar", "50"],
+      ["Vale por 50 USD", "50"],
+      ["50 USD para el ganador del trimestre", "50"],
+      ["50 USD para la ganadora del viernes", "50"],
+      ["50 USD para el ganador del fin de semana", "50"],
+      ["Segundo premio: 50 USD", "50"],
+    ];
+    for (const [premio, esperado] of buenos) expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+  });
+
   it("el premio que Tinkazo pone en el cuadro de una campaña se propone y se paga por su monto exacto", () => {
     const casos: [bigint, string][] = [
       [400_000_000n, "40"],
@@ -738,6 +806,8 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(terminados).toHaveLength(0);
     const avisar = botonCon(caja, "Avisarle") as HTMLButtonElement;
     expect(avisar.hidden).toBe(false);
+    elegirEnfoca();
+    avisar.focus();
     avisar.click();
     // El menú del teléfono se cierra igual si la persona copió o si la app no lo mandó: no se afirma que salió.
     await vi.waitFor(() => expect(mensaje.textContent).toBe(SIN_AFIRMAR));
@@ -747,7 +817,10 @@ describe("el formulario de 'Pagar premio'", () => {
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
     expect(manual.value).toBe(enviado);
-    // Queda elegido entero: para copiarlo no hay que marcarlo a mano.
+    // El foco sigue en Avisarle: nadie pidió pasar al mensaje, y en el celular abriría el teclado.
+    expect(document.activeElement).toBe(avisar);
+    // Un toque en el mensaje lo elige entero: para copiarlo no hay que marcarlo a mano.
+    manual.click();
     expect([manual.selectionStart, manual.selectionEnd]).toEqual([0, enviado.length]);
     expect(manual.getAttribute("aria-label")).toBe("Copiá este mensaje y mandáselo:");
     expect(avisar.hidden).toBe(false);
@@ -845,7 +918,10 @@ describe("el formulario de 'Pagar premio'", () => {
     const { caja, form } = abrir(dep);
     enviar(form);
     await vi.waitFor(() => expect((botonCon(caja, "Avisarle") as HTMLButtonElement).hidden).toBe(false));
-    (botonCon(caja, "Avisarle") as HTMLButtonElement).click();
+    const avisar = botonCon(caja, "Avisarle") as HTMLButtonElement;
+    elegirEnfoca();
+    avisar.focus();
+    avisar.click();
     const dice = "Se abrió WhatsApp con el mensaje. Si hablás por otra app, copialo de acá:";
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe(dice));
     expect(abiertas).toHaveLength(1);
@@ -855,6 +931,8 @@ describe("el formulario de 'Pagar premio'", () => {
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
     expect(manual.value).toContain("50,00 en dólares digitales");
+    expect(document.activeElement).toBe(avisar);
+    manual.click();
     expect([manual.selectionStart, manual.selectionEnd]).toEqual([0, manual.value.length]);
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });

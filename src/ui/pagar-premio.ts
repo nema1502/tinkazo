@@ -1160,6 +1160,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       });
     });
 
+    // Un toque en el mensaje lo elige entero, para copiarlo sin marcarlo a mano.
+    manual.addEventListener("click", () => manual.select());
     let mandando = false;
     avisar.addEventListener("click", () => {
       // Un segundo toque mientras el menú del teléfono está abierto no abre otra cosa encima.
@@ -1174,17 +1176,15 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         .then((mandado) => {
           if (mandado === "native") {
             // El menú del teléfono contesta igual si la persona copió o si la app no lo mandó: no se afirma que salió, y el
-            // mensaje queda a la vista, elegido entero para copiarlo.
+            // mensaje queda a la vista. No se elige solo: elegirlo se lleva el foco de Avisarle y abre el teclado.
             decir("pgAvisoQueda");
             manual.value = texto;
             manual.hidden = false;
-            manual.select();
           } else if (mandado === "whatsapp") {
             // WhatsApp en la compu no sirve a quien habla con esa persona por otra app: el mensaje queda a la vista.
             decir("pgAvisoChat");
             manual.value = texto;
             manual.hidden = false;
-            manual.select();
           } else if (mandado === "cancelado") {
             // La persona cerró el menú del teléfono: no se abre otra cosa encima.
           } else if (mandado === "copy") {
@@ -1320,8 +1320,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         pintarSola();
         pintarAcciones();
         // El formulario se cerró mientras se pagaba: el panel se entera de que el pago terminó, aunque no haya salido.
-        // Solo con el ingreso propio, que es quien suelta la cuenta que paga cuando termina.
-        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && caja.firstElementChild !== form) alCambiar?.();
+        if (caja.firstElementChild !== form) alCambiar?.();
       }
     };
     form.addEventListener("submit", (e) => {
@@ -1348,9 +1347,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     let billetera: Billetera | null;
     try {
       // La billetera con que se armó el pago de esa fila, si la hay: la página pudo volver a otra cuenta mientras tanto.
-      // Solo con el ingreso propio, que es quien cambia la cuenta de la página al terminar un pago: sin él, la activa, como siempre.
-      const suya = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? guardado?.billetera() : null;
-      billetera = suya ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
+      // No depende de cómo se entra: mirar otra cuenta diría que no hay nada en camino, y se podría pagar dos veces.
+      billetera = guardado?.billetera() ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
     } catch {
       return false;
     }
