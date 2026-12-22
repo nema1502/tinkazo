@@ -102,6 +102,42 @@ describe("Tu cuenta deja preparar este aparato, también después de un Ahora no
   });
 });
 
+describe("Preparar llega a Tu cuenta aunque la lectura llegue después (#737)", () => {
+  const ANA = `tk:${"a".repeat(64)}`;
+  const preparar = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("#in-preparar button");
+  const abrir = async (): Promise<void> => {
+    const { abrirTuCuenta } = await import("./cuenta");
+    abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined, persona: ANA, red: "mainnet" });
+  };
+
+  it("con Tu cuenta ya abierta, el botón aparece cuando se sabe que falta, una sola vez y sin mover el foco", async () => {
+    const tecla = await import("./tecla");
+    tecla.anotarDelMomento({ aparato: "sirve", tipo: "compu", leida: false, de: ANA });
+    await abrir();
+    expect(preparar()).toBeNull();
+    const foco = document.activeElement;
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    tecla.anotarDelMomento({ quedan: 3 });
+    expect(document.querySelectorAll("#in-preparar")).toHaveLength(1);
+    expect(preparar()?.textContent).toBe("Preparar esta compu");
+    expect(document.activeElement).toBe(foco);
+  });
+
+  it("si la lectura dice que este aparato ya tiene su llave, no aparece, y con Tu cuenta cerrada no pasa nada", async () => {
+    const tecla = await import("./tecla");
+    const { marcaPara } = await import("../llave/dueno");
+    tecla.anotarDelMomento({ aparato: "sirve", tipo: "compu", leida: false, de: ANA });
+    await abrir();
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara(ANA) }]));
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    expect(preparar()).toBeNull();
+    localStorage.clear();
+    document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+    tecla.anotarDelMomento({ leida: true, de: ANA });
+    expect(document.getElementById("in-preparar")).toBeNull();
+  });
+});
+
 describe("Tu cuenta no ofrece preparar en el momento del sorteo (#694)", () => {
   const ANA = `tk:${"a".repeat(64)}`;
   const abrir = async (): Promise<void> => {

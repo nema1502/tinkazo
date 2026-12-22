@@ -28,13 +28,13 @@ import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
-import { ahoraNoVigente, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
 import { marcarPrimerOficial } from "../ui/modo-ui";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
-import { anotarLeida, olvidarLoDeAntes } from "./las-de-antes";
+import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
 import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./momento";
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
@@ -176,6 +176,11 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
     if (p.persona() !== persona || enElMomento()) return;
     anotarDelMomento({ fallo: persona });
     p.repintar();
+    // Mis sorteos deja de decir que los busca: la próxima lectura los trae.
+    if (buscandoLoDe(persona)) {
+      anotarSinRespuesta(persona);
+      pintarMisSorteos(p, persona);
+    }
     const datos = { red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: hayCuentaGuardada(red, almacen(), persona), ganadores: 1 };
     if (teclaDe(datos) === "reintentar") decirJuntoALaTecla("inNoLeimos", idioma());
   };
@@ -216,19 +221,29 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   // vez, como a quien no tiene llave. Nunca después de la huella, con la sala esperando.
   const perdida = olvidarLasPerdidas(red, persona, r.estado.llaves, almacen());
   // Y desde ahora se sabe qué es suyo: la tecla puede ofrecer preparar, y lo de otras personas deja de contar como suyo.
+  const primera = sinLeerTodavia(persona);
   anotarLeida(persona);
+  // Las cuentas con que selló en sus otros aparatos, ya: Mis sorteos los trae en esta misma visita, también la primera (#792).
+  const antesDeSaber = misCuentas(red, persona, almacen()).cuentas.length;
+  anotarMisCuentas(red, persona, r.estado.llaves.filter((x) => x.estado !== "creando" && x.estado !== "rechazada").map((x) => x.cuenta), almacen());
+  const deOtroAparato = misCuentas(red, persona, almacen()).cuentas.length > antesDeSaber;
   anotarDelMomento({ quedan: r.estado.sorteos.quedan, delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
   // La línea de que la cuenta tardaba (o de que se estaba retomando, o de que no se pudo) ya no dice la verdad.
   sacarLaLinea("inRetomandoTarda");
   sacarLaLinea("inRetomandoLinea");
   sacarLaLinea("inNoLeimos");
-  if (cambio) void import("../ui/history").then((h) => p.persona() === persona && h.renderHistory(persona)).catch(() => undefined);
-  // Las cuentas de sellar de sus otros aparatos, para Mis sorteos.
+  if (cambio || primera || deOtroAparato) pintarMisSorteos(p, persona);
+  // Lo mismo con lo que sabe la llave de la página, si ya bajó.
   void llaveDelSello().then((ls) => ls.laLlave()?.refrescarMisCuentas()).catch(() => undefined);
   p.repintar();
   // Y la línea junto a la tecla dice por qué: este aparato ya no puede sellar. También si la cuenta ya se había olvidado en otra
   // pestaña o antes de recargar: lo dice la marca que deja olvidarla, hasta que el aparato quede preparado otra vez.
   if (perdida || (!perdidaDicha.has(persona) && llavePerdidaEnEsteAparato(red, persona, Date.now(), almacen()))) void decirLaPerdidaAlAbrir(p, red, persona);
+}
+
+/** Vuelve a pintar Mis sorteos de `persona`, que le pregunta a la cadena si se supo de otra cuenta suya. Nunca lanza. */
+function pintarMisSorteos(p: PuenteDelSitio, persona: string): void {
+  void import("../ui/history").then((h) => p.persona() === persona && h.renderHistory(persona)).catch(() => undefined);
 }
 
 /** A quiénes ya se les dijo en esta página que este aparato perdió su llave: se dice una vez, y no en cada lectura. */

@@ -142,6 +142,29 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "P2b" }, "es", "compu")).toMatchObject({ titulo: "Esta compu ya tiene tu llave", principal: { accion: "usar-llave", texto: "Usar esta llave" } });
   });
 
+  it("con una llave en otro aparato, P0 lo dice con las palabras de cada uno, y el botón sigue siendo el mismo (#792)", () => {
+    for (const otra of ["compu", "celular", "varios"] as const) {
+      expect(vistaDe({ p: "P0", otra }, "es", "compu")).toMatchObject({ titulo: "Prepará también esta compu", lineas: ["Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma."], principal: { accion: "preparar", texto: "Preparar esta compu" }, secundario: { texto: "Ahora no" } });
+      expect(vistaDe({ p: "P0", otra }, "en", "compu")).toMatchObject({ titulo: "Set up this computer too", lineas: ["Accept the prompt. If your key is already here, we use it."] });
+      expect(vistaDe({ p: "P0", otra }, "es", "celular").titulo).toBe("Prepará también este celular");
+      expect(vistaDe({ p: "P0", otra }, "en", "celular").titulo).toBe("Set up this phone too");
+      // La pantalla de Google, antes de Preparar, dice para qué es. Al confirmar otra vez, lo mismo.
+      for (const antes of [{}, { antes: true as const }, { otraVez: true }]) expect(vistaDe({ p: "P0a", proposito: "crear", otra, ...antes }, "es", "compu")).toMatchObject({ titulo: "Prepará también esta compu", google: "crear", secundario: { accion: "ahora-no" } });
+    }
+  });
+
+  it("al cancelar con una llave en otro aparato, dice cuál sigue sellando (#792)", () => {
+    const linea = (otra: "compu" | "celular" | "varios", l: "es" | "en", a: "compu" | "celular"): string => vistaDe({ p: "fallo", fallo: "F1", repetido: false, sinLista: true, otra }, l, a).lineas.join(" ");
+    expect(linea("compu", "es", "compu")).toBe("Tu otra compu sigue sellando. Probá de nuevo cuando quieras.");
+    expect(linea("celular", "es", "compu")).toBe("Tu celular sigue sellando. Probá de nuevo cuando quieras.");
+    expect(linea("celular", "es", "celular")).toBe("Tu otro celular sigue sellando. Probá de nuevo cuando quieras.");
+    expect(linea("compu", "es", "celular")).toBe("Tu compu sigue sellando. Probá de nuevo cuando quieras.");
+    expect(linea("varios", "es", "compu")).toBe("Tus otros aparatos siguen sellando. Probá de nuevo cuando quieras.");
+    expect(linea("compu", "en", "compu")).toBe("Your other computer still seals. Try again whenever you want.");
+    // En un sello, la línea sigue siendo la de la lista.
+    expect(vistaDe({ p: "fallo", fallo: "F1", repetido: false, otra: "compu" }, "es", "compu").lineas).toEqual(["La lista no se selló. Probá de nuevo."]);
+  });
+
   it("P0a lleva su título en la cabeza del armazón, ofrece Ahora no solo en la oferta, y F7 dice por qué sin hablar de una lista", () => {
     expect(vistaDe({ p: "P0a", proposito: "crear" }, "es", "celular")).toMatchObject({ pantalla: "P0a", titulo: "Confirmá que sos vos", lineas: ["Elegí tu cuenta de Google."], google: "crear", principal: null, secundario: { accion: "ahora-no" } });
     expect(vistaDe({ p: "P0a", proposito: "perdida" }, "es", "celular").secundario).toBeNull();

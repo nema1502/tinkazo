@@ -22,7 +22,7 @@ import { RAZONES_DEL_SITIO, credencialesQueExcluir, creacionPendiente, prepararA
 import { caminoDeSello, type Camino, type Ingreso } from "./camino";
 import type { LlaveDeEstado } from "./contrato-portero";
 import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaParaSellar, type ResultadoDelEnvio, type ResultadoDelToque, type SelloFirmado } from "./desbloqueo";
-import { revisarAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
+import { revisarAparato, tipoDeAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
 import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
 import { almacenEnUso, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
@@ -44,7 +44,7 @@ import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type Es
 import { ahoraNoVigente, anotarAhoraNo, anotarDescanso, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
-import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
+import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -160,10 +160,10 @@ export interface OpcionesDeLaLlave {
   confiar?: (evento: Event) => boolean;
   /**
    * Para probar: cada cuánto se relee el ledger, cuánto se espera para volver a revisar, cuánto puede quedar el botón en
-   * Revisando, cuánto sigue encendido al volver a la pestaña con la lectura vieja y cuánto espera P3 la unión de la cuenta de
-   * siempre (20 s, 5 s, 8 s, 2 s y 5 s).
+   * Revisando, cuánto sigue encendido al volver a la pestaña con la lectura vieja, cuánto espera P3 la unión de la cuenta de
+   * siempre y cuánto espera Preparar a saber qué llaves tiene la persona (20 s, 5 s, 8 s, 2 s, 5 s y 2 s).
    */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number };
   /**
    * Con el ingreso propio (#656): la sesión que devolvió crear la llave con el Google de crear, con el resumen de esa cuenta de Google
    * (`sujeto`) y cuándo llegó ese Google. La página la guarda como la propia si es la misma persona. Sin esto, no se guarda.
@@ -236,7 +236,8 @@ export interface LlaveDeLaPagina {
   reintentarLaUnion(): Promise<boolean>;
   /**
    * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
-   * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Solo si este aparato sella con la llave.
+   * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Si este aparato no tiene la llave, solo Tus aparatos, con los otros
+   * donde la persona sí la tiene (#792), o nada si no hay ninguno.
    */
   panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void;
 }
@@ -268,6 +269,11 @@ const GRACIA_AL_VOLVER_MS = 2_000;
  * después, queda anotada de fondo.
  */
 const TOPE_DE_LA_UNION_MS = 5_000;
+/**
+ * Lo más que el toque de Preparar espera a que el servicio diga qué llaves tiene la persona (#792), con Un momento en el botón. Sin esa
+ * lista el sistema crearía otra llave en un aparato que ya la tiene. Está muy por debajo de lo que dura el gesto en el navegador.
+ */
+const TOPE_DE_LAS_LLAVES_MS = 2_000;
 /** Lo que el contrato pide de margen antes de la ronda (`MIN_LEAD_SECS`): pasada esa hora, un sello de esa ronda ya no entra. */
 const MARGEN_DEL_CONTRATO_S = 30;
 /** Un ledger de margen, para decir cuánto falta (la red cierra uno cada unos cinco segundos). */
@@ -304,6 +310,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const topeDeRevisandoMs = o.tiempos?.topeDeRevisandoMs ?? TOPE_DE_REVISANDO_MS;
   const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
   const topeDeLaUnionMs = o.tiempos?.topeDeLaUnionMs ?? TOPE_DE_LA_UNION_MS;
+  const topeDeLasLlavesMs = o.tiempos?.topeDeLasLlavesMs ?? TOPE_DE_LAS_LLAVES_MS;
   const red = ctx.fila.nombre;
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
   /** Unir la cuenta de siempre de este navegador con la persona, una vez por sesión del portero, al preparar el aparato (#570). */
@@ -379,7 +386,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   /** Suelta la vigilancia de la línea `Si no se abrió` de F2a (`vigilarQueSePaseAlOtro`), si hay una. */
   let soltarElAvisoDeAbrir: (() => void) | null = null;
 
-  const tipo = (): TipoDeAparato => aparato?.tipo ?? "celular";
+  /** Celular o compu. Mientras el sistema no contestó si puede guardar la llave, lo que dice el navegador: una compu nunca dice celular. */
+  const tipo = (): TipoDeAparato => aparato?.tipo ?? (typeof navigator === "undefined" ? "celular" : tipoDeAparato(navigator.userAgent ?? "", navigator.maxTouchPoints ?? 0));
 
   /** Para quién valen la revisión, la alteración y las fallas de ahora: si entra otra persona, empiezan de cero. */
   let deQuien: string | null = persona();
@@ -1167,14 +1175,89 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
      * sorteos gratis están para pedir (`primero`, los de la primera vez, o `mes`, los de un mes siguiente).
      */
     async function leerEstado(): Promise<{ quedan: number | null; regalo: "primero" | "mes" | null }> {
-      const r = await leerEstadoDeLaPersona();
-      if (r.tipo !== "estado") return { quedan: null, regalo: null };
+      const conSesionGuardada = guardadaDeAhora() !== null;
+      const r = await leerEstadoDeLaPersona().catch((): EstadoConSesion => ({ tipo: "sin-respuesta" }));
+      // Sin sesión no hay a quién preguntarle, y se sigue como siempre. Una que el servicio ya no acepta tampoco sirve para crear.
+      if (r.tipo !== "estado") {
+        if (saben !== "si") saben = r.tipo === "sin-respuesta" ? "no" : conSesionGuardada ? "cortada" : "sin-sesion";
+        return { quedan: null, regalo: null };
+      }
+      saben = "si";
       llaves = r.estado.llaves;
       excluir = [...new Set([...excluir, ...credencialesQueExcluir(r.estado.llaves, ctx.rp.rpId)])];
       return { quedan: r.estado.sorteos.quedan, regalo: regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null };
     }
 
-    const m = abrir((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { p: "P0" } : { p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
+    /**
+     * Si ya se sabe qué llaves tiene la persona (#792): preguntando, sí, el servicio no contestó, no hay con qué preguntar, o la sesión
+     * ya no vale. Sin la lista, en un aparato adonde la llave llegó sola nacería otra igual.
+     */
+    let saben: "preguntando" | "si" | "no" | "sin-sesion" | "cortada" = sesion ? "preguntando" : "sin-sesion";
+    /** La pregunta en curso: una sola a la vez. */
+    let preguntando: Promise<void> | null = null;
+    /** Un toque de Preparar está esperando esa respuesta. */
+    let esperandoLasLlaves = false;
+
+    function preguntarPorLasLlaves(): Promise<void> {
+      if (preguntando) return preguntando;
+      if (saben !== "si") saben = "preguntando";
+      const esta: Promise<void> = leerEstado().then(
+        () => undefined,
+        () => void (saben === "preguntando" && (saben = "no")),
+      );
+      preguntando = esta;
+      void esta.then(() => {
+        preguntando = null;
+        decirLaOtra();
+      });
+      return esta;
+    }
+
+    /** Dónde tiene la persona su otra llave, sin contar las de este navegador. */
+    function laOtra(): OtraLlave | undefined {
+      const deAca = new Set(cuentasDe(red, persona(), almacen()).map((c) => c.credentialId));
+      const otras = llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId && !deAca.has(l.credentialId));
+      return otras.length === 0 ? undefined : otras.length > 1 ? "varios" : (otras[0]?.etiqueta ?? "varios");
+    }
+
+    /** La respuesta llegó con la pantalla abierta: las palabras cambian ahí mismo. Lo que se tardaba, ya no. */
+    function decirLaOtra(): void {
+      const a = m.actual;
+      if (!m.abierta || corriendo || esperandoLasLlaves) return;
+      if (a.p === "P0") m.pintar(a.aviso === "tarda" ? { p: "P0" } : a);
+      else if ((a.p === "P0a" && a.proposito === "crear") || (a.p === "fallo" && a.fallo === "F1")) m.pintar(a);
+    }
+
+    /**
+     * El toque de Preparar antes de que el servicio diga qué llaves tiene la persona: lo espera con Un momento y sigue con ese mismo
+     * toque. Si tarda más del tope no crea nada: lo dice, y al llegar la respuesta alcanza con otro toque. Si no contesta, tampoco.
+     */
+    function esperarLasLlaves(mm: PantallaMontada, ev: MouseEvent): void {
+      if (esperandoLasLlaves) return;
+      esperandoLasLlaves = true;
+      mm.pintar({ p: "P0", espera: true });
+      let reloj: ReturnType<typeof setTimeout> | undefined;
+      const tope = new Promise<"tarda">((listo) => {
+        reloj = setTimeout(() => listo("tarda"), topeDeLasLlavesMs);
+      });
+      void Promise.race([preguntarPorLasLlaves(), tope]).then((r) => {
+        clearTimeout(reloj);
+        esperandoLasLlaves = false;
+        if (!mm.abierta || corriendo || mm.actual.p !== "P0") return;
+        if (r === "tarda") mm.pintar({ p: "P0", aviso: "tarda" });
+        else if (saben === "no") mm.pintar(fallo("F3"));
+        // El navegador ya no toma ese toque como de la persona: pedir la llave ahora daría un error que no es suyo.
+        else if (typeof navigator !== "undefined" && navigator.userActivation?.isActive === false) mm.pintar({ p: "P0", aviso: "ya-esta" });
+        else {
+          mm.pintar({ p: "P0" });
+          alTocar("preparar", ev, mm);
+        }
+      });
+    }
+
+    const m = abrir((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { p: "P0" } : { p: "P0a", proposito: "crear" }, acciones, alTocar);
+
+    function alTocar(a: Accion, ev: MouseEvent, mm: PantallaMontada): void {
       // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente.
       if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), persona(), almacen());
       if (accionDeFallo(a, mm, acciones)) return;
@@ -1201,12 +1284,23 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
             mm.pintar({ p: "P0a", proposito: "crear", otraVez: true });
             return;
           }
+          // La sesión recién hecha se cortó desde otro lado: crear con ella daría una llave sin cuenta. Google otra vez.
+          if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion !== null && token === null && saben === "cortada") {
+            conSesion = null;
+            mm.pintar({ p: "P0a", proposito: "crear", otraVez: true });
+            return;
+          }
           // Con la sesión recién hecha y sin token, el pedido va con la sesión (`prepararAparato`, token vacío).
           const conLaSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion !== null && token === null;
           const jwt = conLaSesion ? "" : tokenParaElToque(token, ev, { ahora, ...(o.confiar ? { confiar: o.confiar } : {}) });
           if (!jwt && !conLaSesion) {
             // Sin un token que sirva (venció, o el toque no es de la persona): Google otra vez.
             mm.pintar({ p: "P0a", proposito: "crear", otraVez: token !== null });
+            return;
+          }
+          // Sin saber todavía qué llaves tiene, el toque lo espera (#792). Una creación a medias sigue con su mismo par: no registra otra.
+          if ((saben === "preguntando" || saben === "no") && !creacion && mm.actual.p !== "huerfana") {
+            esperarLasLlaves(mm, ev);
             return;
           }
           const aviso = mm.actual.p === "huerfana" ? mm.actual.aviso.id : undefined;
@@ -1241,7 +1335,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           acciones.sellar();
           return;
       }
-    });
+    }
 
     alGoogle = (r) => {
       if (!m.abierta) return;
@@ -1253,16 +1347,20 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       }
       if (r.tipo === "sesion") {
         sesion = { sesion: r.sesion.sesion, vence: r.sesion.vence };
-        void leerEstado().catch(() => undefined);
+        void preguntarPorLasLlaves();
         // Entró para seguir una creación a medias.
         if (creacion) correr(m, seguirCreacion(contextoDelAparato, creacion, sesion), { cierre: cierreDeAhora(), persona: persona() });
         else m.pintar({ p: "P0" });
       }
     };
 
-    // Guardar la llave no es un sello: ningún fallo de esta pantalla habla de una lista (#656).
+    // Guardar la llave no es un sello: ningún fallo de esta pantalla habla de una lista (#656). Y donde se ofrece preparar, o se canceló,
+    // va dónde tiene la persona su otra llave, con lo que se sepa en ese momento (#792).
     const pintarLaPantalla = m.pintar;
-    m.pintar = (p) => pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+    m.pintar = (p) => {
+      const otra = p.p === "P0" || (p.p === "P0a" && p.proposito === "crear") || (p.p === "fallo" && p.fallo === "F1") ? laOtra() : undefined;
+      pintarLaPantalla({ ...p, ...(p.p === "fallo" ? { sinLista: true as const } : {}), ...(otra ? { otra } : {}) } as Pantalla);
+    };
 
     /**
      * El reloj de lo que deja crear sin otro Google (#656): el token de crear, o la sesión recién hecha. Cuando deja de servir con
@@ -1294,7 +1392,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
     // Con una sesión guardada en la pestaña, las llaves de la persona se leen mientras mira P0a: así el registro excluye las
     // que ya tiene y el regalo está listo para P3.
-    if (sesion) void leerEstado().catch(() => undefined);
+    if (sesion) void preguntarPorLasLlaves();
     // Una creación a medias de una recarga se retoma con el próximo Preparar (no registra otra passkey).
     creacion = creacionPendiente(contextoDelAparato);
 
@@ -1339,7 +1437,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           return;
         case "ya-tiene":
           // La lista de llaves de la persona hace falta para usar la que tiene: con sesión ya se leyó.
-          if (!llaves.length) await leerEstado().catch(() => undefined);
+          if (!llaves.length) await preguntarPorLasLlaves();
           mm.pintar({ p: "P2b" });
           return;
         case "creando":
@@ -1461,7 +1559,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
   function panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void {
     const cuenta = cuentaDeEsteAparato();
-    if (!cuenta) return;
+    if (!cuenta) return panelSinLaLlave(lugar);
     const doc = lugar.ownerDocument;
     const el = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: string, texto = ""): HTMLElementTagNameMap[K] => {
       const x = doc.createElement(etiqueta);
@@ -1501,7 +1599,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;
         const activas = r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId);
-        const nombres = activas.map((l) => (l.credentialId === cuenta.credentialId ? tx(l.etiqueta === "compu" ? "llPanelEstaCompu" : "llPanelEsteCelular") : tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")));
+        // El de acá se nombra por lo que es, no por dónde se creó la llave: la que viajó de un celular no hace celular a esta compu.
+        const nombres = activas.map((l) => (l.credentialId === cuenta.credentialId ? tx(esCompu ? "llPanelEstaCompu" : "llPanelEsteCelular") : tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")));
         if (nombres.length) {
           aparatos.textContent = `${tx("llPanelAparatos")}: ${nombres.join(", ")}.`;
           aparatos.hidden = false;
@@ -1532,6 +1631,24 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       });
     });
     void leer();
+  }
+
+  /** Tu cuenta en un aparato sin la llave (#792): los otros donde la persona sí la tiene. Sin ninguno, o si no se supo, nada. */
+  function panelSinLaLlave(lugar: HTMLElement): void {
+    void leerEstadoDeLaPersona().then(
+      (r) => {
+        const activas = r.tipo === "estado" ? r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId) : [];
+        if (activas.length === 0 || !lugar.isConnected || cuentaDeEsteAparato()) return;
+        const seccion = lugar.ownerDocument.createElement("section");
+        seccion.className = "acct-sec ll-panel";
+        const linea = lugar.ownerDocument.createElement("p");
+        linea.className = "acct-via ll-panel-aparatos";
+        linea.textContent = `${tx("llPanelAparatos")}: ${activas.map((l) => tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")).join(", ")}.`;
+        seccion.append(linea);
+        lugar.append(seccion);
+      },
+      () => undefined,
+    );
   }
 
   /**

@@ -11,7 +11,7 @@ import { getLang } from "../i18n";
 import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
 import { abrirDialogo } from "../ui/dialogo";
 import { pintarPorUnir } from "./por-unir";
-import { enElMomento, hacerDeLaTecla } from "./tecla";
+import { AVISO_LEIDO, enElMomento, hacerDeLaTecla } from "./tecla";
 import { textoDelIngreso } from "./textos";
 import { prepararAManoPara } from "./vuelta-de-la-llave";
 
@@ -32,7 +32,10 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const dlg = abrirDialogo({
     titulo: textoDelIngreso("inCuentaTitulo", idioma),
     // Si la cerró sin cambiar nada, quien entre después no entra para guardar el sorteo de antes (issue 740).
-    onCerrar: () => (cambia ? undefined : olvidarQueEntraParaElAviso()),
+    onCerrar: () => {
+      document.removeEventListener(AVISO_LEIDO, ponerPreparar);
+      if (!cambia) olvidarQueEntraParaElAviso();
+    },
   });
   const cerrarParaCambiar = (): void => {
     cambia = true;
@@ -62,9 +65,12 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const lugar = document.createElement("div");
   lugar.className = "in-llave";
   dlg.cuerpo.append(lugar);
-  // Sin la llave en este aparato, prepararlo queda a mano acá, también después de un Ahora no (#694). Tu cuenta se cierra antes.
-  const aparato = d.red ? prepararAManoPara(d.red, d.persona ?? null) : null;
-  if (aparato) {
+  // Sin la llave en este aparato, prepararlo queda a mano acá, también después de un Ahora no (#694). Tu cuenta se cierra antes. Si la
+  // lectura de la cuenta todavía no contestó, el botón aparece cuando conteste, con Tu cuenta abierta (#737).
+  function ponerPreparar(): void {
+    const aparato = d.red && !document.getElementById("in-preparar") ? prepararAManoPara(d.red, d.persona ?? null) : null;
+    if (!aparato) return;
+    document.removeEventListener(AVISO_LEIDO, ponerPreparar);
     const fila = document.createElement("p");
     fila.id = "in-preparar";
     const preparar = document.createElement("button");
@@ -82,8 +88,10 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       hacerDeLaTecla("abrir-preparar");
     });
     fila.append(preparar);
-    dlg.cuerpo.append(fila);
+    lugar.after(fila);
   }
+  document.addEventListener(AVISO_LEIDO, ponerPreparar);
+  ponerPreparar();
   // Los dólares y las campañas: una línea con el botón que abre la cuenta del proveedor. Tu cuenta se cierra antes de abrirla.
   const dolares = document.createElement("p");
   dolares.id = "in-dolares";

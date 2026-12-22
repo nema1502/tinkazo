@@ -12,6 +12,7 @@ import { sembrarCuenta, type AlmacenLocal } from "./estado";
 import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
 import { pantallaAbierta } from "./pantalla";
+import { cierreDeAhora, guardarSesion } from "./sesion";
 import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
@@ -163,7 +164,7 @@ interface OpcionesDelMundo {
   /** Lo que le toca es el de un mes siguiente al primero. */
   renovacion?: boolean;
   /** Cada cuánto se relee el ledger y cuánto se espera para revisar otra vez (para no esperar 20 s de verdad). */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number };
   /** Claves que el almacén no deja guardar. */
   noGuarda?: (clave: string) => boolean;
   /** Lo mismo con el almacén de la pestaña (`sessionStorage`). */
@@ -178,6 +179,8 @@ interface OpcionesDelMundo {
   tokenColgado?: boolean;
   /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
+  /** El navegador todavía no contestó qué aparato es (`revisarAparato`). */
+  aparatoSinMirar?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -204,6 +207,8 @@ function mundo(o: OpcionesDelMundo = {}) {
   const guion: Partial<Record<string, string[]>> = o.guion ?? {};
   /** Los sorteos oficiales de la persona y sus gratis, que cambian cuando los pide. */
   const libro = { quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado", renovacion: o.renovacion === true };
+  /** El servicio lento: el estado espera a esto antes de contestar. */
+  const lento: { estado: Promise<void> | null } = { estado: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
   const portero = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     red2.n++;
@@ -230,6 +235,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "colgada") return new Promise<Response>((listo) => void unionColgada.push(() => listo(json({ cuentas: [] }))));
         return json({ cuentas: [] });
       case "estado": {
+        if (lento.estado) await lento.estado;
         const lista = [...llaves.values()];
         return json({
           llaves: lista,
@@ -358,7 +364,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     almacen: a,
     pestana,
     ahora: () => reloj.t,
-    aparato: APARATO,
+    ...(o.aparatoSinMirar ? {} : { aparato: APARATO }),
     idioma: () => "es",
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
@@ -412,7 +418,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     marca.t = 2_000;
     inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { libro, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
+  return { libro, lento, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -2508,4 +2514,200 @@ describe("la pantalla de la llave sin sorpresas (#656)", () => {
     }
   });
 
+});
+
+describe("la segunda compu te reconoce (#792)", () => {
+  /** La persona ya tiene una llave en otro aparato: el servicio la conoce y este navegador no. Devuelve su credencial. */
+  function otraLlave(m: Mundo, etiqueta: "celular" | "compu" | null, semilla = `otra-${String(etiqueta)}`): string {
+    const otra = autenticadorDePrograma({ semilla, rpId: RP.rpId, origen: RP.origenes[0] as string });
+    const n = cuentaNacida(fila, otra.llave, otra.credencial);
+    m.red.cuentas.set(n.cuenta, n);
+    const credentialId = aBase64url(otra.credencial);
+    m.llaves.set(credentialId, { credentialId, cuenta: n.cuenta, publicKey: aBase64url(otra.llave), rpId: RP.rpId, estado: "activa", etiqueta, creada: T0 - 86_400_000, nacimiento: { hash: n.hash, hashInterno: n.hashInterno, ledger: n.ledger, sobre: n.sobre } });
+    return credentialId;
+  }
+  /** La sesión del servicio en la pestaña, como la deja el ingreso propio. */
+  const conSesion = (m: Mundo): void => void expect(guardarSesion("testnet", { sesion: SESION, vence: T0 + 43_200_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion)).toBe(true);
+  const titulo = (): string | null | undefined => armazon()?.querySelector(".cl-titulo")?.textContent;
+  const linea = (): string | null | undefined => armazon()?.querySelector(".cl-bajada")?.textContent;
+  const creaciones = (m: Mundo): string[][] =>
+    m.autenticador.pedidos.filter((p) => p.que === "create").map((p) => ((p.opciones as CredentialCreationOptions).publicKey?.excludeCredentials ?? []).map((c) => aBase64url(new Uint8Array(c.id as ArrayBuffer))));
+  /** Una promesa que se suelta a mano: lo que tarda el servicio. */
+  const trabada = (): { hasta: Promise<void>; soltar: () => void } => {
+    let soltar: () => void = () => undefined;
+    const hasta = new Promise<void>((r) => (soltar = r));
+    return { hasta, soltar };
+  };
+  /** La pantalla de preparar abierta con el Google de crear ya confirmado. */
+  async function preparar(m: Mundo): Promise<void> {
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("P0");
+  }
+
+  afterEach(() => pantallaAbierta()?.cerrar());
+
+  it("con una llave en otra compu lo dice antes de pedir nada, y si cancela, que la otra sigue sellando", async () => {
+    const m = mundo({ autenticador: { falla: { create: "NotAllowedError" } } });
+    const otra = otraLlave(m, "compu");
+    conSesion(m);
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    // Ya en la pantalla de Google, que dice para qué es.
+    expect(pantalla()).toBe("P0a");
+    expect(titulo()).toBe("Prepará también este celular");
+    m.entregar();
+    await calma();
+    expect(titulo()).toBe("Prepará también este celular");
+    expect(linea()).toBe("Aceptá el aviso y desbloqueá el celular. Si tu llave ya está acá, usamos esa misma.");
+    principal()?.dispatchEvent(clic());
+    await calma(100);
+    expect(pantalla()).toBe("F1");
+    expect(linea()).toBe("Tu compu sigue sellando. Probá de nuevo cuando quieras.");
+    expect(creaciones(m)).toEqual([[otra]]);
+  });
+
+  it("la respuesta que llega con la pantalla ya abierta la repinta, sin mover el botón", async () => {
+    const m = mundo();
+    otraLlave(m, "celular");
+    conSesion(m);
+    const t = trabada();
+    m.lento.estado = t.hasta;
+    await preparar(m);
+    expect(titulo()).toBe("Prepará este celular para sellar");
+    t.soltar();
+    await calma();
+    expect(titulo()).toBe("Prepará también este celular");
+    expect(principal()?.textContent).toBe("Preparar este celular");
+    expect(principal()?.disabled).toBe(false);
+  });
+
+  it("un toque apurado espera al servicio con Un momento, y el pedido lleva siempre la llave que ya tiene", async () => {
+    const m = mundo();
+    const otra = otraLlave(m, "compu");
+    conSesion(m);
+    const t = trabada();
+    m.lento.estado = t.hasta;
+    await preparar(m);
+    principal()?.dispatchEvent(clic());
+    expect(principal()?.textContent).toBe("Un momento…");
+    expect(principal()?.disabled).toBe(true);
+    await calma();
+    expect(creaciones(m)).toEqual([]);
+    t.soltar();
+    await calma(200);
+    // El mismo toque sigue solo, y con la lista: el sistema no crea otra si la llave ya está acá.
+    expect(creaciones(m)).toEqual([[otra]]);
+    expect(pantalla()).toBe("P3");
+  });
+
+  it("si el servicio tarda más del tope, no crea nada: lo dice, y al llegar la respuesta el toque siguiente lleva la lista", async () => {
+    const m = mundo({ tiempos: { topeDeLasLlavesMs: 30 } });
+    const otra = otraLlave(m, "compu");
+    conSesion(m);
+    const t = trabada();
+    m.lento.estado = t.hasta;
+    await preparar(m);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => principal()?.disabled === false);
+    expect(creaciones(m)).toEqual([]);
+    expect(pantalla()).toBe("P0");
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Está tardando. Probá de nuevo en un momento.");
+    t.soltar();
+    await calma();
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    expect(titulo()).toBe("Prepará también este celular");
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(creaciones(m)).toEqual([[otra]]);
+  });
+
+  it("si el servicio no contesta, no crea a ciegas: No pudimos conectarnos, y Probar de nuevo vuelve a preguntar", async () => {
+    const m = mundo({ guion: { estado: ["corte", "corte"] } });
+    const otra = otraLlave(m, "compu");
+    conSesion(m);
+    await preparar(m);
+    principal()?.dispatchEvent(clic());
+    await calma(100);
+    expect(pantalla()).toBe("F3");
+    expect(creaciones(m)).toEqual([]);
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(creaciones(m)).toEqual([[otra]]);
+    expect(pantalla()).toBe("P3");
+  });
+
+  it("con el gesto vencido mientras esperaba, no pide la llave: lo dice y alcanza con otro toque", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    Object.defineProperty(nav, "userActivation", { value: { isActive: false, hasBeenActive: true }, configurable: true });
+    try {
+      const m = mundo();
+      const otra = otraLlave(m, "compu");
+      conSesion(m);
+      const t = trabada();
+      m.lento.estado = t.hasta;
+      await preparar(m);
+      principal()?.dispatchEvent(clic());
+      t.soltar();
+      await calma();
+      expect(creaciones(m)).toEqual([]);
+      expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Ya está. Tocá Preparar otra vez.");
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(creaciones(m)).toEqual([[otra]]);
+    } finally {
+      delete nav.userActivation;
+    }
+  });
+
+  it("sin ninguna otra llave, la pantalla de la primera vez queda como estaba", async () => {
+    const m = mundo({ autenticador: { falla: { create: "NotAllowedError" } } });
+    conSesion(m);
+    await preparar(m);
+    expect(titulo()).toBe("Prepará este celular para sellar");
+    principal()?.dispatchEvent(clic());
+    await calma(100);
+    expect(linea()).toBe("Probá de nuevo.");
+  });
+
+  it("una compu nunca dice celular, aunque el navegador todavía no haya contestado qué aparato es", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    Object.defineProperty(nav, "userAgent", { value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36", configurable: true });
+    try {
+      const m = mundo({ aparatoSinMirar: true });
+      otraLlave(m, "compu");
+      conSesion(m);
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      m.entregar();
+      await calma();
+      expect(titulo()).toBe("Prepará también esta compu");
+      expect(linea()).toBe("Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma.");
+      expect(armazon()?.querySelector(".cl-contenido")?.textContent).not.toContain("celular");
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(JSON.parse(m.pedidos.find((p) => p.ruta === "crear")?.cuerpo ?? "{}")).toMatchObject({ etiqueta: "compu" });
+    } finally {
+      delete nav.userAgent;
+    }
+  });
+
+  it("Tu cuenta nombra la otra compu aunque acá falte preparar, y sin otra llave no dice nada", async () => {
+    const m = mundo();
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    conSesion(m);
+    m.lp.panel(lugar, m.acciones);
+    await calma();
+    expect(lugar.textContent).toBe("");
+    otraLlave(m, "compu");
+    m.lp.panel(lugar, m.acciones);
+    await calma();
+    expect(lugar.textContent).toBe("Tus aparatos: Otra compu.");
+    // Sin la llave acá no se dice que sella, ni hay nada que dejar de usar.
+    expect(lugar.querySelector("button")).toBeNull();
+    lugar.remove();
+  });
 });

@@ -510,6 +510,30 @@ describe("al volver de Google, Preparar no espera de más", () => {
   });
 });
 
+describe("Mis sorteos en el segundo aparato (#792)", () => {
+  it("lo que el servicio dice de sus llaves queda anotado y Mis sorteos se vuelve a pintar, sin esperar a otra visita", async () => {
+    h.estado.llaves = [C];
+    const p = puente();
+    await entrar(p);
+    const { misCuentas } = await import("../llave/sin-resolver");
+    expect(misCuentas("mainnet", TK, localStorage).cuentas).toEqual([C]);
+    expect(h.historia).toHaveBeenCalledWith(TK);
+    // Con lo mismo, las lecturas siguientes no la vuelven a pintar: la persona puede estar escribiendo ahí.
+    const veces = h.historia.mock.calls.length;
+    await e.releer(p, true);
+    await calma();
+    expect(h.historia).toHaveBeenCalledTimes(veces);
+  });
+
+  it("si el servicio no contesta, Mis sorteos también se entera: no queda buscando para siempre", async () => {
+    h.sinRespuesta = true;
+    await entrar(puente());
+    expect(h.historia).toHaveBeenCalledWith(TK);
+    const { buscandoLoDe } = await import("./las-de-antes");
+    expect(buscandoLoDe(TK)).toBe(false);
+  });
+});
+
 describe("lo que se lee con la página quieta", () => {
   it("es de quien está adentro, y Salir lo olvida", async () => {
     const p = puente();

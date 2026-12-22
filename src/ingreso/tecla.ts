@@ -48,9 +48,13 @@ export function tipoDelAparato(): TipoDelAparato {
   return typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? "celular" : "compu";
 }
 
+/** El aviso de que se supo algo más de quien está adentro: Tu cuenta, si está abierta, suma lo que faltaba (`cuenta.ts`, #737). */
+export const AVISO_LEIDO = "tinkazo:leido";
+
 /** Anota lo que se supo. Lo de una persona va con `de`. */
 export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
   Object.assign(lecturas, parcial);
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_LEIDO));
 }
 
 /** Los sorteos oficiales que le quedan a esa persona, como se leyeron con la página quieta, o null si no se sabe o son de otra. */
