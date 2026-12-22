@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { pintarQr } = vi.hoisted(() => ({ pintarQr: vi.fn(async (_img: HTMLImageElement, _texto: string, _ancho?: number) => true) }));
+const { pintarQr } = vi.hoisted(() => ({ pintarQr: vi.fn(async (_img: HTMLImageElement, _texto: string, _ancho?: number, _fijo?: boolean, _exigirLegible?: boolean) => true) }));
 vi.mock("./qr", () => ({ pintarQr }));
 
 import { type OrdenDePago, memoIdDe } from "../stellar/alta-api";
@@ -1052,6 +1052,12 @@ describe("el QR del enlace en la compu, de tamaño entero y pedido de nuevo si c
     expect((pintarQr.mock.calls[0] as unknown[])[3]).toBe(true);
   });
 
+  it("pide que el QR se lea: un QR de pago que no entra con módulos legibles no se dibuja", () => {
+    aparato(false);
+    armarPanelDePago(PANEL);
+    expect((pintarQr.mock.calls[0] as unknown[])[4]).toBe(true);
+  });
+
   it("al cambiar la ventana se dibuja de nuevo, y un panel que ya no está a la vista no se vuelve a dibujar", async () => {
     aparato(false);
     const el = armarPanelDePago(PANEL);
@@ -1182,21 +1188,101 @@ describe("la línea de arriba sigue a lo que de verdad se ve para pagar", () => 
     expect(linea(true)).toBe("compraAppLinea");
   });
 
-  it("si la caja se achica a menos de lo que deja leer el QR, el QR se va aunque antes hubiera salido, y los datos quedan a la vista", async () => {
+  const angosto = async (img: HTMLImageElement): Promise<boolean> => {
+    img.dataset.qrAngosto = "1";
+    return false;
+  };
+  const caja = (el: HTMLElement): HTMLElement => el.querySelector(".pago-qr-caja") as HTMLElement;
+
+  it("si la caja se achica a menos de lo que deja leer el QR, el QR se esconde aunque antes hubiera salido, y los datos quedan a la vista", async () => {
     aparato(false);
     const alSinForma = vi.fn();
     const el = armarPanelDePago(PANEL, { alSinForma });
     document.body.append(el);
     await vi.waitFor(() => expect(pintarQr).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 0));
-    pintarQr.mockImplementationOnce(async (img: HTMLImageElement) => {
-      img.dataset.qrAngosto = "1";
-      return false;
-    });
+    pintarQr.mockImplementationOnce(angosto);
     window.dispatchEvent(new Event("resize"));
-    await vi.waitFor(() => expect(el.querySelector("img.pago-qr")).toBeNull());
+    await vi.waitFor(() => expect(caja(el).dataset.sinQr).toBe("1"));
     expect(datos(el)?.open).toBe(true);
     expect(alSinForma).toHaveBeenCalledTimes(1);
     expect(linea(false)).toBe("compraAppLinea");
+    expect(el.querySelector('[data-pago="aviso"]')?.textContent).toBe(t("pagoSinQrAviso"));
+  });
+
+  it("si el QR se había escondido por la caja angosta y la caja vuelve a ensancharse, el QR vuelve y la línea manda a escanearlo", async () => {
+    aparato(false);
+    const alSinForma = vi.fn();
+    pintarQr.mockImplementationOnce(angosto);
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    document.body.append(el);
+    await vi.waitFor(() => expect(caja(el).dataset.sinQr).toBe("1"));
+    expect(linea(false)).toBe("compraAppLinea");
+    expect(datos(el)?.querySelector("summary")?.textContent).toBe(t("pagoDatosCopiar"));
+    // La ventana se ensancha (menos zoom, el aparato girado): el QR se dibuja de nuevo en la misma caja.
+    window.dispatchEvent(new Event("resize"));
+    await vi.waitFor(() => expect(caja(el).dataset.sinQr).toBeUndefined());
+    expect(pintarQr).toHaveBeenCalledTimes(2);
+    expect(linea(false)).toBe("compraAppLineaCompu");
+    expect(alSinForma).toHaveBeenCalledTimes(2);
+    expect(datos(el)?.querySelector("summary")?.textContent).toBe(t("pagoDatosSinQr"));
+    expect(el.querySelector('[data-pago="aviso"]')?.textContent).toBe("");
+  });
+
+  it("mientras la caja sigue angosta, cada cambio de la ventana la mira de nuevo sin repetir el aviso ni repintar", async () => {
+    aparato(false);
+    const alSinForma = vi.fn();
+    pintarQr.mockImplementationOnce(angosto).mockImplementationOnce(angosto).mockImplementationOnce(angosto);
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    document.body.append(el);
+    await vi.waitFor(() => expect(caja(el).dataset.sinQr).toBe("1"));
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    await vi.waitFor(() => expect(pintarQr).toHaveBeenCalledTimes(3));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(caja(el).dataset.sinQr).toBe("1");
+    expect(alSinForma).toHaveBeenCalledTimes(1);
+  });
+
+  it("en el celular, un panel nuevo del mismo enlace con Abrir de principal suelta la marca vieja: la línea vuelve a mandar a abrir la app", async () => {
+    aparato(true);
+    expect(marcarSinForma(PANEL.enlace as string)).toBe(true);
+    expect(linea(true)).toBe("compraAppLinea");
+    const alSinForma = vi.fn();
+    armarPanelDePago(PANEL, { alSinForma });
+    await vi.waitFor(() => expect(alSinForma).toHaveBeenCalledTimes(1));
+    expect(linea(true)).toBe("compraAppLineaCelular");
+  });
+
+  it("pero un panel que se arma de nuevo con Abrir ya tocado (cambió el idioma) conserva la marca: ninguna app lo tomó", async () => {
+    aparato(true);
+    expect(marcarSinForma(PANEL.enlace as string)).toBe(true);
+    const alSinForma = vi.fn();
+    armarPanelDePago(PANEL, { alSinForma, abrio: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(alSinForma).not.toHaveBeenCalled();
+    expect(linea(true)).toBe("compraAppLinea");
+  });
+
+  it("en el celular, si ninguna app tomó el enlace y al tocar Abrir de nuevo sí, la línea vuelve a decir que se abra la app", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const alSinForma = vi.fn();
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    const a = el.querySelector<HTMLAnchorElement>("a[data-pago='app']") as HTMLAnchorElement;
+    a.addEventListener("click", (e) => e.preventDefault());
+    a.click();
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("sin-app");
+    expect(linea(true)).toBe("compraAppLinea");
+    // Otro toque: esta vez la página pasa a segundo plano.
+    a.click();
+    vi.advanceTimersByTime(300);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("abierta");
+    expect(linea(true)).toBe("compraAppLineaCelular");
+    expect(alSinForma).toHaveBeenCalledTimes(2);
   });
 });

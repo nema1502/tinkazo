@@ -4047,6 +4047,9 @@
   .pago-qr-caja { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .pago-qr { flex: none; max-width: 100%; height: auto; aspect-ratio: 1; background: #fff; border: 2px solid var(--ink); image-rendering: pixelated; }
   .pago-qr-ayuda { flex: 1 1 12ch; min-width: 0; line-height: 1.35; }
+  /* El QR que no entra con módulos legibles (zoom alto): la caja se queda para seguir midiéndose, sin alto y sin verse, y el
+     margen negativo le saca el hueco que le dejaría el espacio entre renglones del panel. */
+  .pago-qr-caja[data-sin-qr] { height: 0; margin-top: -10px; overflow: hidden; visibility: hidden; }
   .pago-app { display: flex; align-items: center; justify-content: center; text-decoration: none; }
   .pago-panel > .pago-app { min-height: 48px; }
   /* Abrir en mi app de pagos como la principal del panel (en el celular, hasta que se toca): la forma de la principal. */

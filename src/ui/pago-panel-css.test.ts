@@ -48,6 +48,13 @@ describe("el QR del enlace en la compu", () => {
     expect(r).toContain("aspect-ratio: 1;");
   });
 
+  it("si el QR no entra con módulos legibles, la caja queda sin alto y sin verse, pero sigue ocupando el ancho para medirla", () => {
+    const r = regla(estilos, ".pago-qr-caja[data-sin-qr]");
+    expect(r).toContain("height: 0;");
+    expect(r).toContain("visibility: hidden;");
+    expect(r).not.toContain("display: none");
+  });
+
   it("si al lado del QR no entra su texto, el texto baja debajo del QR en vez de quedar en una columna finita", () => {
     expect(regla(estilos, ".pago-qr-caja")).toContain("flex-wrap: wrap;");
     const ayuda = regla(estilos, ".pago-qr-ayuda");
