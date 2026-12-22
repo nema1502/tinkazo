@@ -69,6 +69,29 @@ describe("la marca de una pestaña ocupada", () => {
     expect(localStorage.getItem(`${m.MARCA_OCUPADA}otra`)).toBeNull();
   });
 
+  it("lleva 15 minutos en reposo solo si nadie usó la cuenta en ese rato: sortear, pagar o sellar otra vez lo empieza de nuevo", () => {
+    let usando = false;
+    let sellada = true;
+    m.mirarSiEstaOcupada(() => usando);
+    m.mirarSiEstaOcupada(() => sellada, true);
+    m.latirLaMarca();
+    vi.advanceTimersByTime(m.TOPE_DEL_REPOSO_MS - 1);
+    expect(m.enReposoHaceMucho()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(m.enReposoHaceMucho()).toBe(true);
+    // Se tocó Sortear: en ese mismo instante ya no, aunque la marca no se haya renovado.
+    usando = true;
+    expect(m.enReposoHaceMucho()).toBe(false);
+    usando = false;
+    vi.advanceTimersByTime(m.TOPE_DEL_REPOSO_MS - 1);
+    m.latirLaMarca();
+    expect(m.enReposoHaceMucho()).toBe(false);
+    // Sin ninguna lista sellada no hay nada en reposo.
+    sellada = false;
+    vi.advanceTimersByTime(m.TOPE_DEL_REPOSO_MS);
+    expect(m.enReposoHaceMucho()).toBe(false);
+  });
+
   it("la marca de otra pestaña vale hasta 90 segundos sin renovar, y después se borra", () => {
     deOtra(m.VENCE_MS - 1);
     expect(m.otraPestanaOcupada()).toBe(true);

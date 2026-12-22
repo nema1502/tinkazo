@@ -1,5 +1,5 @@
 import { LEGACY_POLLAR_INTENT_KEY, pollarIntentKey } from "./pollar-config";
-import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, estaOcupada, otraPestanaOcupada } from "./pollar-ocupada";
+import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, enReposoHaceMucho, estaOcupada, otraPestanaOcupada } from "./pollar-ocupada";
 
 /**
  * Con el ingreso propio prendido, Salir cierra también la cuenta del proveedor de este navegador (#655), sea de quien sea y en las dos
@@ -13,11 +13,15 @@ import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, estaOcup
  *    hay otra ocupada, la pestaña de Salir sale en el acto sin borrar lo guardado, y anota en el navegador qué sesiones hay que cerrar
  *    (`SALIR_PENDIENTE`). Lo cumple la primera pestaña que vea a todas libres: la de Salir, la que estaba ocupada al terminar o
  *    cualquier página que abra después, así se cumple aunque la de Salir se cierre. La de Salir lo dice en una línea. Pasados 15
- *    minutos desde que se anotó, se cumple igual si ninguna pestaña está en medio de un sorteo, un pago o una firma: si una espera con
- *    una lista sellada, lo cumple ella, y suelta su cuenta cuando su pantalla queda quieta. Solo cierra esas sesiones: la
- *    de quien entró después tiene otro número y queda. Mientras espera, ningún cliente nuevo ve esas sesiones
+ *    minutos desde que se anotó, una pestaña con una lista sellada que nadie sortea hace 15 minutos ya no lo frena: suelta su cuenta y
+ *    lo cumple ella, o la última si hay varias. La lista queda sellada y se sortea igual. Para guardar ese sorteo, se entra de nuevo
+ *    después del resultado. Una en medio de un sorteo, un pago o una firma no se corta nunca. Solo cierra esas sesiones: la de quien
+ *    entró después tiene otro número y queda. Mientras espera, ningún cliente nuevo ve esas sesiones
  *    (`almacenSinLoAnotado`) y no se entra con la cuenta del proveedor en este navegador: la entrada nueva pisaría la fila que la otra
- *    pestaña está usando. Una pestaña que tiene abierta una de esas sesiones no lo cumple hasta que la página queda quieta.
+ *    pestaña está usando. Vale también si la otra solo espera con una lista sellada: su sorteo lo firma esa cuenta, y su kit la suelta al
+ *    ver borrada la fila, o toma la de quien entra. Una pestaña que tiene abierta una de esas sesiones no lo cumple hasta que la página
+ *    queda quieta. Las que no están ocupadas sueltan su cuenta mientras tanto, sin tocar lo guardado (`soltarMientrasEspera`): solo la
+ *    ocupada la conserva.
  * 2. En el acto, sin red: se borra lo que el proveedor guardó en el navegador (sus marcas y la sesión del kit, en las dos redes). Lo que
  *    decían queda solo en la memoria de la página, para el aviso al proveedor. Se anota qué sesiones se cerraron
  *    (`SE_CERRO_EL_PROVEEDOR`): esas no se retoman nunca más en este navegador, aunque una página las vuelva a escribir. La billetera de
@@ -283,7 +287,10 @@ export function alMirarLaCuentaAbierta(f: (sesiones: readonly string[]) => boole
   tieneAbierta = f;
 }
 
-/** La herramienta dice si la página está quieta (`wallet-ui.ts`): fuera del momento del sorteo, sin lista sellada y sin entrar. */
+/**
+ * La herramienta dice si la página está quieta (`wallet-ui.ts`): fuera del momento del sorteo, sin lista sellada y sin entrar. Una lista
+ * sellada que nadie sortea hace 15 minutos no cuenta.
+ */
 let quieta: () => boolean = () => true;
 /** Y hace algo cuando la página queda quieta: sin la herramienta, enseguida. */
 let esperarLaPaginaQuieta: (f: () => void) => void = (f) => f();
@@ -311,9 +318,10 @@ const pasoElTope = (ahora = Date.now()): boolean => {
 /**
  * Cumple el Salir anotado si ni esta pestaña ni otra están ocupadas: cierra solo esas sesiones (`cerrarElProveedorDeEsteNavegador`).
  * Si esta página tiene abierta una de esas sesiones, además espera a que quede quieta: soltarla antes dejaría la pantalla con una cuenta
- * que ya no está. Con `forzar`, o pasados 15 minutos desde que se anotó, lo cumple igual si ninguna pestaña está usando la cuenta en ese
- * momento. Si otra espera con una lista sellada, se lo deja a ella. Borra lo guardado en el acto, y si esta página tiene abierta una de
- * esas sesiones sin estar quieta, la suelta cuando quede quieta. Devuelve la cuenta que soltó esta página, con su cierre, o `null`.
+ * que ya no está. Con `forzar`, o pasados 15 minutos desde que se anotó, lo cumple igual en la pestaña con una lista sellada que nadie
+ * sortea hace 15 minutos (`enReposoHaceMucho`): suelta la cuenta ahí mismo. Si otra espera con una lista sellada, se lo deja a ella.
+ * Borra lo guardado en el acto, y si esta página tiene abierta una de esas sesiones y está en medio de otra cosa, como una entrada, la
+ * suelta cuando quede quieta. Devuelve la cuenta que soltó esta página, con su cierre, o `null`.
  */
 export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
   const sesiones = salirPendiente();
@@ -322,9 +330,12 @@ export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
   if (forzar || pasoElTope()) {
     // Ni esta pestaña ni otra en medio de un sorteo, un pago o una firma: borrar la sesión ahí la cortaría en el acto.
     if (estaOcupada(true) || otraPestanaOcupada(Date.now(), true)) return null;
-    // Otra pestaña espera con una lista sellada: lo cumple ella, que suelta su cuenta cuando su pantalla queda quieta. Si lo borrara
-    // otra, su kit soltaría la sesión en el acto y la pantalla seguiría mostrando esa cuenta. Si esa pestaña se cierra, su marca vence.
-    if (!estaOcupada() && otraPestanaOcupada()) return null;
+    // Otra pestaña espera con una lista sellada: lo cumple ella, que suelta su cuenta cuando lleva 15 minutos así. Si lo borrara otra, su
+    // kit soltaría la sesión en el acto, quizás recién sellada, y la pantalla seguiría mostrando esa cuenta. Si esa pestaña se cierra, su
+    // marca vence. Si esta también espera, suelta la suya mientras tanto (`soltarMientrasEspera`) y lo cumple la última.
+    if (otraPestanaOcupada()) return null;
+    // La lista sellada de esta pestaña es reciente: puede estar esperando su número.
+    if (estaOcupada() && !enReposoHaceMucho()) return null;
     conLaPaginaQuieta = !laPaginaPuedeSoltar(sesiones);
   } else {
     if (estaOcupada() || otraPestanaOcupada()) return null;
@@ -359,6 +370,32 @@ let enEspera: Promise<void> | null = null;
 let mirarYa: (() => void) | null = null;
 /** Cuándo se cumple igual, aunque otra pestaña siga ocupada: solo lo pone la pestaña de Salir. */
 let forzarEn = Number.POSITIVE_INFINITY;
+/** Ya se pidió volver a mirar cuando la página quede quieta (`soltarMientrasEspera`). */
+let esperandoQuieta = false;
+
+/**
+ * Mientras un Salir anotado espera a otra pestaña ocupada, esta suelta la cuenta que tenga abierta de esas sesiones, sin red y sin tocar
+ * lo guardado, que la ocupada sigue usando (#718). Si la ocupada es esta, la conserva hasta terminar, o hasta que pasa el tope con una
+ * lista sellada que nadie sortea hace 15 minutos. Si no está quieta, vuelve a mirar cuando lo esté.
+ */
+function soltarMientrasEspera(): void {
+  const sesiones = salirPendiente();
+  if (!laPaginaTieneAbierta(sesiones)) return;
+  if (estaOcupada() && !(pasoElTope() && enReposoHaceMucho())) return;
+  if (!laPaginaPuedeSoltar(sesiones)) {
+    if (esperandoQuieta) return;
+    esperandoQuieta = true;
+    esperarLaPaginaQuieta(() => {
+      mirarYa?.();
+      esperandoQuieta = false;
+    });
+    return;
+  }
+  const soltada = soltarLaCuentaAbierta(sesiones, null, { sinBorrar: true });
+  if (!soltada) return;
+  if ("termina" in soltada) void soltada.termina.then(() => mirarYa?.());
+  else alCumplir?.(soltada);
+}
 
 /**
  * Espera a que todas las pestañas estén libres para cumplir el Salir anotado: mira cuando una marca cambia, cuando esta pestaña queda
@@ -396,6 +433,7 @@ export function cumplirElSalirCuandoSePueda(tope: number | null = null): Promise
         if (soltada) alCumplir?.(soltada);
         return;
       }
+      soltarMientrasEspera();
       const en = cuandoSeAnoto();
       const vence = Math.min(forzarEn, en === null ? Number.POSITIVE_INFINITY : en + TOPE_DE_LA_ESPERA_MS) - Date.now();
       // Pasado el tope, una pestaña que sigue sorteando o pagando frena igual: se vuelve a mirar en el latido, no en el acto.
@@ -417,7 +455,8 @@ let oyendo = false;
 
 /**
  * Una página que puede cumplir un Salir anotado (la herramienta, o la billetera en las páginas sin ella): lo mira al abrir, cuando otra
- * pestaña lo anota y cuando esta deja de estar ocupada. Oye una sola vez por página, y mira cada vez que se llama.
+ * pestaña lo anota, cuando esta deja de estar ocupada y al volver a la pestaña o con Atrás, porque una pestaña congelada no oye nada. Oye
+ * una sola vez por página, y mira cada vez que se llama.
  */
 export function oirElSalirPendiente(): void {
   const mirar = (): void => {
@@ -427,6 +466,11 @@ export function oirElSalirPendiente(): void {
     oyendo = true;
     addEventListener("storage", (ev) => {
       if (ev.key === SALIR_PENDIENTE && ev.newValue !== null) mirar();
+    });
+    addEventListener("pageshow", mirar);
+    // El aviso de la pestaña que vuelve sube del documento a la ventana.
+    addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") mirar();
     });
     alQuedarLibre(mirar);
   }

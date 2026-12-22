@@ -23,8 +23,11 @@ export const LATIDO_MS = 30_000;
 /** Una marca más vieja que esto no vale. */
 export const VENCE_MS = 90_000;
 
-/** Lo más que un Salir anotado espera a otra pestaña ocupada: después la pestaña de Salir lo cumple igual (`pollar-guardado.ts`). */
+/** Lo más que un Salir anotado espera a una pestaña que tiene la cuenta sin usarla (`pollar-guardado.ts`). */
 export const TOPE_DE_LA_ESPERA_MS = 15 * 60_000;
+
+/** Lo más que una lista sellada que nadie sortea conserva la cuenta con un Salir anotado que ya pasó su tope (`enReposoHaceMucho`). */
+export const TOPE_DEL_REPOSO_MS = TOPE_DE_LA_ESPERA_MS;
 
 /** El nombre de esta pestaña, al azar: solo para no mirarse a sí misma. */
 const pestana = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -38,8 +41,8 @@ let reloj: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Una parte de la página dice cómo saber si está ocupada. Avisa con `latirLaMarca` cuando empieza o termina. `reposo`: la pestaña
- * espera con la cuenta pero no la usa ahora, como una lista sellada que todavía no se sorteó. Cuenta igual para la marca, pero un Salir
- * anotado que ya pasó su tope se puede cumplir en esa misma pestaña (`pollar-guardado.ts`).
+ * espera con la cuenta pero no la usa ahora, como una lista sellada que todavía no se sorteó. Cuenta igual para la marca, pero con un
+ * Salir anotado que ya pasó su tope, esa pestaña suelta la cuenta si lleva 15 minutos así (`enReposoHaceMucho`, `pollar-guardado.ts`).
  */
 export function mirarSiEstaOcupada(parte: () => boolean, reposo = false): void {
   partes.add(parte);
@@ -70,6 +73,19 @@ export const estaOcupada = (soloUsandola = false): boolean => {
   return false;
 };
 
+/** Desde cuándo esta pestaña solo espera con la cuenta, sin usarla, o `null`. Cada toque de Sellar o de Sortear lo empieza de nuevo. */
+let reposoDesde: number | null = null;
+
+function mirarElReposo(ahora: number): void {
+  reposoDesde = estaOcupada() && !estaOcupada(true) ? (reposoDesde ?? ahora) : null;
+}
+
+/** ¿Hace 15 minutos o más que esta pestaña solo espera con la cuenta, sin que nadie la use? Mientras sortea, paga o firma, nunca. */
+export function enReposoHaceMucho(ahora = Date.now()): boolean {
+  mirarElReposo(ahora);
+  return reposoDesde !== null && ahora - reposoDesde >= TOPE_DEL_REPOSO_MS;
+}
+
 /**
  * Mira si esta pestaña está ocupada: si lo está, escribe su marca con la hora y vuelve a mirar en 30 segundos. Si no, la borra. Lo
  * llama quien sabe que algo empezó o terminó (el toque de Sellar, un pago, la lista siguiente). Nunca falla.
@@ -80,6 +96,7 @@ export function latirLaMarca(ahora = Date.now()): void {
   const ocupada = estaOcupada();
   const quedoLibre = estaba && !ocupada;
   estaba = ocupada;
+  mirarElReposo(ahora);
   try {
     if (!ocupada) localStorage.removeItem(claveDeEstaPestana);
     // Dice también si la está usando o solo espera con ella: un Salir anotado que pasó su tope no corta a la que la está usando.

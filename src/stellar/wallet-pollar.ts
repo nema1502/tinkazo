@@ -3027,7 +3027,7 @@ class PollarWallet implements SubmittingWallet {
       const sumoEnMedio = confirmacion ? (await conTope(confirmacion, tope).catch(() => undefined)) === true : false;
       // Nadie entró después, ni en esta página ni en otra pestaña: la llave del navegador es la misma para quien entre, y sacarla le
       // sacaría el aparato a esa sesión nueva.
-      const nadieEntro = (): boolean => this.#client === null && !haySesionDelKitGuardada();
+      const nadieEntro = (): boolean => this.nadieEntro();
       const sacarDe = (id: string | null): (() => boolean) | null => (id !== null && (id === sumadaEn || (sumoEnMedio && id === sesion)) ? nadieEntro : null);
       const propia = borradas.find((b) => b.id === sesion) ?? null;
       // La misma clase del kit que ya tenía la página.
@@ -5356,6 +5356,14 @@ class PollarWallet implements SubmittingWallet {
     return this.#pagandoConLaCuenta !== null || this.#intento !== null || this.#activandoUsdc !== null || this.#confirmacion !== null || this.#esperadas.size > 0;
   }
 
+  /**
+   * ¿Nadie entró ni está entrando en este navegador? Ni en esta página, con un cliente armado o armándose o una entrada en curso, ni en
+   * otra pestaña, con su sesión guardada. Lo mira el cierre de Salir antes de borrar la llave o de sacar este navegador (#655).
+   */
+  nadieEntro(): boolean {
+    return this.#client === null && this.#listo === null && this.#entrando === null && !haySesionDelKitGuardada();
+  }
+
   /** Con el ingreso propio, un Salir anotado que espera a otra pestaña frena la entrada con la cuenta del proveedor (#655). */
   #esperaUnSalir(): boolean {
     return (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esperaUnSalir();
@@ -5813,7 +5821,8 @@ async function cerrarConUnClienteAparte(c: SesionBorrada, sacar: (() => boolean)
 export async function cerrarSesionesBorradas(borradas: readonly SesionBorrada[], tope = TOPE_SACAR_NAVEGADOR_MS, clase?: ClaseDelKit): Promise<void> {
   // Si este navegador se sumó en esta pestaña a una de esas sesiones, se lo saca de esa cuenta, y solo entonces se borra la marca.
   const sumadaEn = leerMarca(MARCAS_DE_LA_CUENTA.inscrito);
-  const nadieEntro = (): boolean => !haySesionDelKitGuardada();
+  // Con la misma regla que `soltarLaCuenta`: quien está entrando en esta página todavía no tiene nada guardado (#718).
+  const nadieEntro = (): boolean => pollarWallet.nadieEntro();
   for (const c of borradas) {
     const deLaMarca = c.id === sumadaEn;
     const quedo = await cerrarConUnClienteAparte(c, deLaMarca ? nadieEntro : null, tope, clase, nadieEntro);
