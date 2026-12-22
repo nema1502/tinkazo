@@ -63,6 +63,10 @@ jobs:
     name: Mirar testnet y mainnet
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Lo único que escribe es el issue de aviso (scripts/avisar-red.mjs).
+    permissions:
+      contents: read
+      issues: write
     steps:
       # Solo scripts/: el guion y su línea base. El resto del repo no hace falta.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -107,6 +111,19 @@ jobs:
         with:
           path: .estado-red
           key: vigilar-red-${{ github.run_id }}
+      # El aviso donde le llega a quien mantiene: cuando la vigilancia falla (hay algo nuevo, o no se pudo
+      # mirar), abre UN issue y lo actualiza, y comenta solo si el estado cambió o en el recordatorio diario
+      # (scripts/lib/aviso-red-issue.mjs). Un rojo que sigue igual no suma comentarios. Lo que se pasa va por
+      # `env`, nunca dentro del comando.
+      - name: Avisar en un issue
+        if: ${{ always() && steps.vigilar.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESUMEN: ${{ steps.vigilar.outputs.resumen }}
+          CODIGO: ${{ steps.vigilar.outputs.codigo || '2' }}
+          DIARIO: "${{ (github.event.schedule == '7 12 * * *' || inputs.diario) && '--diario' || '' }}"
+        run: node scripts/avisar-red.mjs
       # El fondo del portero de patrocinio (workers/patrocinio/README.md, «Bitácora y alerta del fondo»).
       # Una vez al día, con el recordatorio de las 12:07 UTC: llama a `/estado` y falla si el saldo de la
       # cuenta patrocinadora está por debajo de la alerta (`alerta: true`) o si el portero no contesta.
