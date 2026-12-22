@@ -45,12 +45,18 @@ export type TipoDelAparato = "celular" | "compu";
  */
 export function tipoDelAparato(): TipoDelAparato {
   if (lecturas.tipo) return lecturas.tipo;
-  return typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? "celular" : "compu";
+  if (typeof navigator === "undefined") return "compu";
+  // Un iPad con iPadOS se presenta como una Mac, pero con pantalla táctil: lo mismo que mira `tipoDeAparato` de `dispositivo.ts`.
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "celular" : "compu";
 }
+
+/** El aviso de que se supo algo más de quien está adentro: Tu cuenta, si está abierta, suma lo que faltaba (`cuenta.ts`, #737). */
+export const AVISO_LEIDO = "tinkazo:leido";
 
 /** Anota lo que se supo. Lo de una persona va con `de`. */
 export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
   Object.assign(lecturas, parcial);
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_LEIDO));
 }
 
 /** Los sorteos oficiales que le quedan a esa persona, como se leyeron con la página quieta, o null si no se sabe o son de otra. */
@@ -183,16 +189,17 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
  * Lo que hacen los toques que no sellan. Las pone el ingreso cuando bajó. `abrir-de-siempre` no es de la tecla: abre la cuenta de siempre
  * de quien ya tenía cuenta con todas sus formas (Google o el correo), desde Mis sorteos y Tu cuenta. `ofrecer-proveedor` es el toque de
  * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
- * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas.
+ * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas. `ofrecer-otra-forma` es
+ * Sellar de otra forma, después de un sello que no salió (#792): la misma ventana, sin preparar lo que ya está preparado.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
   Object.assign(acciones, a);
 }
 
-/** Hace una de esas acciones fuera de la tecla: Sellar de otra forma lleva a la cuenta del proveedor (`abrir-proveedor`). */
+/** Hace una de esas acciones fuera de la tecla. */
 export function hacerDeLaTecla(toque: AccionDeLaPagina): void {
   acciones[toque]?.();
 }

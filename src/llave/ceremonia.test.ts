@@ -188,8 +188,12 @@ describe("el registro: lo que devuelve el autenticador", () => {
     await expect(intentar("NotAllowedError")).rejects.toMatchObject({ codigo: "cancelada" });
     await expect(intentar("AbortError")).rejects.toMatchObject({ codigo: "cancelada" });
     await expect(intentar("NotSupportedError")).rejects.toMatchObject({ codigo: "no-puede" });
+    // La llave no va con la dirección de esta página: probar de nuevo no lo cambia.
     await expect(intentar("SecurityError")).rejects.toMatchObject({ codigo: "rp" });
-    await expect(intentar("TypeError")).rejects.toMatchObject({ codigo: "registro" });
+    // Lo que se pasa solo (el sistema ocupado, un pedido a medias, un corte): probar de nuevo, sin decir que el aparato no sirve (#792).
+    for (const nombre of ["UnknownError", "OperationError", "NetworkError", "TimeoutError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "desbloqueo" });
+    // Lo demás sale igual cada vez: no hubo ningún desbloqueo, y lleva el código que nos dice qué pasó.
+    for (const nombre of ["TypeError", "ConstraintError", "NotReadableError", "DataError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "registro" });
     const nulo = { create: () => Promise.resolve(null), get: () => Promise.resolve(null) };
     await expect(registrarLlave({ rp: RP, nombreVisible: "x", excluir: [], credenciales: nulo as never })).rejects.toMatchObject({ codigo: "cancelada" });
     // Con un autenticador que contesta bien, el desafío y las exclusiones son los pedidos.
@@ -337,7 +341,7 @@ describe("el desbloqueo", () => {
     expect(pk?.rpId).toBe("tinkazo.app");
     expect(pk?.userVerification).toBe("required");
     expect(pk?.timeout).toBe(30_000);
-    expect(pk?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL }]);
+    expect(pk?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL, transports: ["internal"] }]);
     expect(new Uint8Array(pk?.challenge as ArrayBuffer)).toEqual(DESAFIO);
   });
 
@@ -397,6 +401,12 @@ describe("el desbloqueo", () => {
     expect(ok.credencial).toEqual(CREDENCIAL);
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: con(respuesta(Uint8Array.of(1))) as never })).rejects.toMatchObject({ codigo: "otra-credencial" });
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [], desafio: DESAFIO, tiempoMs: 1, credenciales: con(null) as never })).rejects.toMatchObject({ codigo: "otra-credencial" });
+    // La llave se busca en este aparato: sin esto, con la llave borrada Windows pide una llave USB en pleno sorteo (#792).
+    let pedido: CredentialRequestOptions | undefined;
+    const mira = { create: () => Promise.reject(new Error("no")), get: (o: CredentialRequestOptions) => ((pedido = o), Promise.resolve(respuesta(CREDENCIAL) as unknown as Credential)) };
+    await pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: mira as never });
+    expect(pedido?.publicKey?.allowCredentials).toEqual([{ type: "public-key", id: CREDENCIAL, transports: ["internal"] }]);
+    expect((pedido?.publicKey as { hints?: string[] } | undefined)?.hints).toEqual(["client-device"]);
     const cancelado = { create: () => Promise.reject(new Error("no")), get: () => Promise.reject(Object.assign(new Error("x"), { name: "NotAllowedError" })) };
     await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: cancelado as never })).rejects.toMatchObject({ codigo: "cancelada" });
     const lanza = {

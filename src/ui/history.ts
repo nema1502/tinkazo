@@ -7,8 +7,8 @@ import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiqueta
 import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { avisarError } from "../errores/aviso";
-import { filaDeLaLlave } from "../llave/sin-resolver";
-import { loDeAntes } from "../ingreso/las-de-antes";
+import { filaDeLaLlave, misCuentas } from "../llave/sin-resolver";
+import { buscandoLoDe, loDeAntes } from "../ingreso/las-de-antes";
 import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 import { laCuentaDelProveedor } from "../ingreso/por-el-proveedor";
@@ -462,7 +462,11 @@ export async function askChain(organizer: string): Promise<void> {
   // Con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa rama), también los de sus cuentas de sellar.
   const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
   if (asking === organizer) asking = null;
-  if (!got) return;
+  if (!got) {
+    // La cadena no contestó: la cuenta vacía deja de decir que los busca (#792). Una lista a la vista no se toca.
+    if (shown === organizer && $("sec-history").style.display === "none") paint(organizer);
+    return;
+  }
   // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && chain?.who === organizer) return;
   chain = { who: organizer, raffles: got.raffles, truncated: got.truncated };
@@ -472,25 +476,57 @@ export async function askChain(organizer: string): Promise<void> {
 }
 
 /**
+ * Por quién se le pregunta a la cadena con el ingreso propio: las cuentas de antes de la persona y las de sellar de todos sus aparatos.
+ * Si cambia (el servicio contestó después), se pregunta otra vez: en el segundo aparato, la primera pregunta sale antes de saber nada (#792).
+ */
+function porQuienSePregunta(organizer: string): string {
+  let deSellar: string[] = [];
+  try {
+    deSellar = [...misCuentas(network.name, organizer, localStorage).cuentas].sort();
+  } catch {
+    /* sin almacén: las de antes alcanzan */
+  }
+  return [...loDeAntes(organizer).cuentas, ...deSellar].join();
+}
+
+/** Si todavía se están buscando los sorteos de esta cuenta: falta que conteste el servicio (sus otros aparatos) o la cadena. */
+const seEstaBuscando = (organizer: string): boolean =>
+  asking === organizer || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && buscandoLoDe(organizer));
+
+/** La línea de la cuenta vacía: que se están buscando, o que no hay ninguno. Nunca que no hay si todavía no se sabe (#792). */
+function pintarLaVacia(organizer: string): void {
+  const linea = document.getElementById("hist-ninguno");
+  if (!linea) return;
+  linea.dataset.i = seEstaBuscando(organizer) ? "histBuscando" : "histNone";
+  const texto = t(linea.dataset.i);
+  // Es una región viva: escribirla igual la haría sonar de nuevo.
+  if (linea.textContent !== texto) linea.textContent = texto;
+}
+
+/**
  * `askChain` con el ingreso propio (#557). Se pregunta también por las cuentas de antes de la persona, y otra vez si se supieron
  * después de preguntar. Lo que la cadena ya había traído queda a la vista mientras se pregunta otra vez, y si la pregunta nueva no
  * contesta, sigue: Mis sorteos no pierde lo que mostraba. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
  */
 async function preguntarConLasDeAntes(organizer: string, contratos: ReturnType<typeof contratosOficiales>): Promise<void> {
-  const antes = loDeAntes(organizer).cuentas.join();
+  const antes = porQuienSePregunta(organizer);
   if (!contratos.length || (chain?.who === organizer && (chain.antes ?? "") === antes) || asking === organizer) return;
   asking = organizer;
+  if (shown === organizer) pintarLaVacia(organizer);
   const alPreguntar = chain;
   const { sealsOfAccount } = await import("../stellar/seals");
   const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
   if (asking === organizer) asking = null;
-  if (!got) return;
-  // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está.
-  if (chain !== alPreguntar && chain?.who === organizer) return;
+  // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está. O la cadena no contestó.
+  if (!got || (chain !== alPreguntar && chain?.who === organizer)) {
+    // La cuenta vacía deja de decir que los busca. Una lista a la vista no se toca: la persona puede estar escribiendo en ella.
+    if (shown === organizer && $("sec-history").style.display === "none") paint(organizer);
+    return;
+  }
   chain = { who: organizer, raffles: got.raffles, truncated: got.truncated, antes };
   if (shown === organizer) paint(organizer);
-  // Las cuentas de antes llegaron mientras se preguntaba: otra vez, con ellas.
-  if (antes !== loDeAntes(organizer).cuentas.join()) void preguntarConLasDeAntes(organizer, contratos);
+  // Las cuentas de antes, o las de sus otros aparatos, llegaron mientras se preguntaba: otra vez, con ellas.
+  if (antes !== porQuienSePregunta(organizer)) void preguntarConLasDeAntes(organizer, contratos);
 }
 
 /**
@@ -534,12 +570,13 @@ function ofrecerLosDeOtroAparato(organizer: string, vacia: boolean): void {
       m.pintarLaOferta({
         organizer,
         antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-otro-modo"),
-        sigue: () => shown === organizer,
+        // Con la cuenta vacía y la búsqueda en curso, la línea espera: ya dice que se están buscando.
+        sigue: () => shown === organizer && !(vacia && seEstaBuscando(organizer)),
         cuantos: () => historyOf(organizer).length,
         // Con el ingreso propio, las cuentas de antes con que se pregunta quedan anotadas en ese momento: la respuesta las incluye a ellas.
         preguntar: (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")
           ? () => {
-              antesAlPreguntar = loDeAntes(organizer).cuentas.join();
+              antesAlPreguntar = porQuienSePregunta(organizer);
               return sellosTambienDeLaLlave(organizer, contratosOficiales(network.name));
             }
           : () => sellosTambienDeLaLlave(organizer, contratosOficiales(network.name)),
@@ -1477,6 +1514,7 @@ function paint(organizer: string | null): void {
   // "todavía no hay sorteos" sería mentira si los hay, más atrás de lo que se lee.
   if (list.length === 0 && guardados.length === 0 && !chainTruncated(organizer)) {
     box.style.display = "none";
+    pintarLaVacia(organizer);
     // En Oficial la cuenta empieza vacía: quien venía de Prueba tiene que ver dónde quedaron sus sorteos.
     pintarOtroModo(document.getElementById("hist-vacio-otro-modo"));
     if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, true);
