@@ -692,7 +692,7 @@ async function auditar(browser, juego) {
       `con ${gente}: cierra, se mueve, fluye y el cartel se lee`,
       x.cerro && rx.peorQuieto <= 4 && rx.hueco <= 4 && fx.fps >= 30 && !!cx && cx.tinta >= 0.045 && x.excepciones.length + x.errores.length === 0,
       cx
-        ? `quieto ${rx.peorQuieto.toFixed(1)} s · hueco ${rx.hueco.toFixed(1)} s · ${fx.fps.toFixed(0)} cps · tinta ${(cx.tinta * 100).toFixed(1)}%`
+        ? `quieto ${rx.peorQuieto.toFixed(1)} s desde los ${rx.dondeQuieto.toFixed(1)} · hueco ${rx.hueco.toFixed(1)} s · ${fx.fps.toFixed(0)} cps · tinta ${(cx.tinta * 100).toFixed(1)}%`
         : `no se encontró el cartel${x.excepciones[0] ? ` · ${x.excepciones[0].slice(0, 80)}` : ""}`,
     );
   }

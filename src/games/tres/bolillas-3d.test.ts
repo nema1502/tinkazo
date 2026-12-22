@@ -2,22 +2,26 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CANICA_R, CIRCULO_R } from "../pixi/bolillas-plan";
+import { writeStory } from "../drama";
+import { CANICA_R, CIRCULO_R, CONTACTO_MANO, SE_VE, planBolillas } from "../pixi/bolillas-plan";
 import type { Mapeo, Tiro } from "../pixi/bolillas-plan";
 import { trayectoriaDe } from "../pixi/bolillas-plan";
+import { TEXTOS } from "../pixi/bolillas-textos";
+import { azarDe, sembrar } from "../pixi/kit/azar";
+import type { Contexto } from "../pixi/kit/tipos";
 import { crearMapa } from "./camara";
 import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
 import { tiene3D } from "./registro";
-import { CANICA_ESCALA } from "../pixi/bolillas-arte";
 import {
-  ESTALLIDO_ENEMIGO, ESTALLIDO_MANO, ESTRELLA_PUNTAS, LINEAS_N, SACUDIDA_MAX, T_DESVIO, TIRADOR,
-  LLEGADA_TITILA, TEETER_ALTO, TEETER_FRECUENCIA, ZOOM_MAX, camaraBolillas, giroDelCasi, GIRO_ALTO,
+  CONTACTO_MANO_3D, ESTALLIDO_ENEMIGO, ESTALLIDO_MANO, ESTRELLA_PUNTAS, LINEAS_N, MANO_ESCALA, R_DIBUJO, R_MANO_3D, SACUDIDA_MAX,
+  T_DESVIO, TIRADOR, canicaDeMano3D, tiroDeLaMano,
+  LLEGADA_TITILA, TEETER_ALTO, TEETER_FRECUENCIA, 
   DESTELLO_ALFA, DESTELLO_RADIO_TOPE, DESTELLO_VIDA, destelloDe,
-  estallidoDe, estallidosDe, lugarDelMundo, mezclarPose, perfilBolillas, poseDelCerca, poseSacudida,
-  posePersecucion, poseTiro, rodadoDe, rodadoDelTurno, sacudidaDe, teeterDelCasi, titileo, ventanaCadena,
+  estallidoDe, estallidosDe, lugarDelMundo, mezclarPose, perfilBolillas, poseSacudida,
+  contactoDe3D, poseTiro, rodadoDe, rodadoDelTurno, sacudidaDe, teeterDelCasi, titileo, ventanaCadena,
   type EntradaBolillas, type Estallido,
 } from "./bolillas-3d";
-import { cercaDe, dibujoDe, LIMITE_EN_JUEGO, RADIO_DIBUJO } from "../pixi/bolillas-arte";
+import { dibujoDe, RADIO_DIBUJO, RADIO_MANO, RADIO_VIDRIO } from "../pixi/bolillas-arte";
 
 /**
  * Bolillas en 3D no decide nada: dibuja lo que el plan puro (`pixi/bolillas-plan.ts`) ya puso. Estas pruebas cuidan
@@ -75,6 +79,26 @@ describe("el mundo 3D se apoya donde el 2D puso el círculo", () => {
   }
 });
 
+const RONDA = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
+
+/** El contexto de un plan de verdad, el mismo de las pruebas del 2D. */
+function contexto(n: number, ganadores: number[], semilla = 7): Contexto {
+  const rng = sembrar(semilla);
+  return {
+    nombres: Array.from({ length: n }, (_, i) => `Persona ${i + 1}`),
+    ganadores,
+    ronda: RONDA,
+    rng,
+    idioma: "es",
+    txt: (clave, ...args) => {
+      const v = (TEXTOS.es as Record<string, string | ((...a: unknown[]) => string)>)[clave];
+      return typeof v === "function" ? v(...args) : (v ?? clave);
+    },
+    azar: (etiqueta) => azarDe(RONDA, etiqueta),
+    historia: (actores, ganador) => writeStory(rng, actores, ganador),
+  };
+}
+
 /** Un plan mínimo para mirar la cadena del tiro: las canicas donde el fixture las deja y un casi que no se usa acá. */
 const PLAN_CADENA = {
   posiciones: [{ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 0.5, y: -0.2 }, { x: -0.4, y: 0.6 }],
@@ -96,20 +120,22 @@ describe("la cadena del turno en 3D (S23): de la mano a mi canica y a la del ene
     expect(ventanaCadena(TIRO)).toEqual(ventanaCadena(TIRO));
   });
 
-  it("la mano larga de `desde`, pega en mi canica (`choque`) a la hora `tMano` y de ahí deriva a `mano.hasta`", () => {
+  it("la mano larga de `desde`, toca mi canica (pegada, no encima) a la hora `tMano` y de ahí deriva a `mano.hasta`", () => {
     const largada = poseTiro(TIRO, TIRO.tMano - TIRADOR);
     expect(largada?.estado).toBe("ida");
     expect(largada?.x).toBeCloseTo(TIRO.desde.x, 9);
     expect(largada?.y).toBeCloseTo(TIRO.desde.y, 9);
     const medio = poseTiro(TIRO, TIRO.tMano - TIRADOR / 2) as { x: number; y: number; estado: string; f: number };
     expect(medio.f).toBeCloseTo(0.5, 9);
-    expect(medio.x).toBeCloseTo((TIRO.desde.x + TIRO.choque.x) / 2, 9);
-    expect(medio.y).toBeCloseTo((TIRO.desde.y + TIRO.choque.y) / 2, 9);
+    const contacto = contactoDe3D(TIRO);
+    expect(medio.x).toBeCloseTo((TIRO.desde.x + contacto.x) / 2, 9);
+    expect(medio.y).toBeCloseTo((TIRO.desde.y + contacto.y) / 2, 9);
     const toque = poseTiro(TIRO, TIRO.tMano);
     expect(toque?.estado).toBe("ida");
     expect(toque?.f).toBeCloseTo(1, 9);
-    expect(toque?.x).toBeCloseTo(TIRO.choque.x, 9);
-    expect(toque?.y).toBeCloseTo(TIRO.choque.y, 9);
+    expect(toque?.x).toBeCloseTo(contacto.x, 9);
+    expect(toque?.y).toBeCloseTo(contacto.y, 9);
+    expect(Math.hypot((toque?.x ?? 0) - TIRO.choque.x, (toque?.y ?? 0) - TIRO.choque.y)).toBeCloseTo(CONTACTO_MANO_3D, 9);
     // La mano ya no va contra la canica del enemigo: el primer choque es con la mía.
     expect(Math.hypot((toque?.x ?? 0) - TIRO.impacto.x, (toque?.y ?? 0) - TIRO.impacto.y)).toBeGreaterThan(CANICA_R);
     const desvio = poseTiro(TIRO, TIRO.tMano + 0.001);
@@ -123,6 +149,103 @@ describe("la cadena del turno en 3D (S23): de la mano a mi canica y a la del ene
       const t = TIRO.tMano - TIRADOR + (i / 19) * (TIRADOR + T_DESVIO);
       expect(poseTiro(TIRO, t)).toEqual(poseTiro(TIRO, t));
     }
+  });
+
+  it("el 3D dibuja con los radios del plan y la de la mano se frena con los vidrios pegados (13 de diciembre de 2026)", () => {
+    // Las canicas del 3D son la esfera de radio 1 escalada por `R_DIBUJO`, y la de la mano, por `R_MANO_3D`: los mismos
+    // vidrios que dibuja el 2D, que son los que usa el plan. El contacto es el del plan.
+    expect(R_DIBUJO).toBe(RADIO_VIDRIO);
+    expect(R_MANO_3D).toBe(RADIO_MANO);
+    expect(R_MANO_3D).toBeLessThan(R_DIBUJO);
+    expect(CONTACTO_MANO_3D).toBeCloseTo(R_DIBUJO + R_MANO_3D, 12);
+    expect(CONTACTO_MANO_3D).toBeCloseTo(CONTACTO_MANO, 12);
+    // La mano se achica con su canica: se modeló alrededor de una de 0,085.
+    expect(MANO_ESCALA).toBeCloseTo(R_MANO_3D / 0.085, 9);
+    const src = fuente("bolillas-3d.ts");
+    expect(src).toMatch(/brazo\.scale\.setScalar\(R_MANO_3D\)/);
+    expect(src).toMatch(/armarCanica\(coloresCanica\(slot\), R_DIBUJO\)/);
+    expect(src).toMatch(/armarCanica\(coloresCanica\(-1\), R_MANO_3D\)/);
+    // Mientras vuela no se mete en mi canica, que espera quieta en `choque` hasta `tMano`, y al tocarla queda pegada.
+    for (let i = 0; i <= 40; i++) {
+      const p = poseTiro(TIRO, TIRO.tMano - TIRADOR + (i / 40) * TIRADOR) as { x: number; y: number };
+      expect(Math.hypot(p.x - TIRO.choque.x, p.y - TIRO.choque.y)).toBeGreaterThanOrEqual(CONTACTO_MANO_3D - 1e-9);
+    }
+    const toque = contactoDe3D(TIRO);
+    expect(Math.hypot(toque.x - TIRO.choque.x, toque.y - TIRO.choque.y)).toBeCloseTo(CONTACTO_MANO_3D, 12);
+  });
+
+  /** Los premios de una ronda de prueba: `k` puestos sembrados entre los `n`, siempre los mismos para la misma semilla. */
+  const premiosDe = (n: number, k: number, semilla: number): number[] => {
+    const r = sembrar(1000 + semilla);
+    const xs = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [xs[i], xs[j]] = [xs[j] as number, xs[i] as number];
+    }
+    return xs.slice(0, k);
+  };
+
+  /**
+   * Lo más encimados que quedan dos cuerpos que el 3D dibuja, cada 0,04 s de toda la ronda: las canicas donde las pone
+   * `dibujoDe` con su vidrio (`R_DIBUJO`) y la de la mano donde la pone `canicaDeMano3D` (`R_MANO_3D`), las que se ven
+   * (`SE_VE`). En fracción de la suma de los radios, como audit-fisica.
+   */
+  const peorEn3D = (d: ReturnType<typeof planBolillas>["datos"]): { solape: number; t: number; que: string } => {
+    let peor = { solape: 0, t: 0, que: "" };
+    for (let k = 0; k * 0.04 <= d.duracion + 0.5; k++) {
+      const t = k * 0.04;
+      const cuerpos: { x: number; y: number; r: number; que: string }[] = [];
+      d.canicas.forEach((_persona, slot) => {
+        const dib = dibujoDe(d, slot, t);
+        if (dib && dib.velo >= SE_VE) cuerpos.push({ x: dib.p.x, y: dib.p.y, r: R_DIBUJO, que: `canica ${slot}` });
+      });
+      const tiro = tiroDeLaMano(d.tiros, t);
+      const suya = tiro ? canicaDeMano3D(tiro, t) : null;
+      if (suya && suya.velo >= SE_VE) cuerpos.push({ x: suya.x, y: suya.y, r: R_MANO_3D, que: "la de la mano" });
+      for (let i = 0; i < cuerpos.length; i++) {
+        for (let j = i + 1; j < cuerpos.length; j++) {
+          const a = cuerpos[i] as (typeof cuerpos)[number];
+          const b = cuerpos[j] as (typeof cuerpos)[number];
+          const solape = (a.r + b.r - Math.hypot(a.x - b.x, a.y - b.y)) / (a.r + b.r);
+          if (solape > peor.solape) peor = { solape, t, que: `${a.que} con ${b.que}` };
+        }
+      }
+    }
+    return peor;
+  };
+
+  it("en rondas de verdad, cada 0,04 s, nada se encima en el 3D más de lo que permite audit-fisica (12 %)", () => {
+    const casos: [number, number][] = [[2, 1], [3, 2], [5, 3], [8, 1], [8, 3], [12, 2], [12, 11], [13, 1], [13, 11], [18, 5], [60, 3], [200, 1], [200, 11]];
+    for (const [n, k] of casos) {
+      for (let semilla = 1; semilla <= 12; semilla++) {
+        const d = planBolillas(contexto(n, premiosDe(n, k, semilla), semilla)).datos;
+        const p = peorEn3D(d);
+        expect(p.solape, `con ${n} y ${k} premios, semilla ${semilla}: ${p.que} a los ${p.t.toFixed(2)} s`).toBeLessThanOrEqual(0.12);
+      }
+    }
+  });
+
+  it("la canica de la mano: en el agarre hasta el suelte, en la pose del plan después, y se apaga sin volver a la mano", () => {
+    // Antes de soltar va en la mano, afuera de la tiza.
+    const agarre = canicaDeMano3D(TIRO, TIRO.tMano - TIRADOR - 0.2);
+    expect(agarre?.pose).toBeNull();
+    expect(Math.hypot(agarre?.x ?? 0, agarre?.y ?? 0)).toBeGreaterThan(CIRCULO_R);
+    // Volando y en el desvío, la pose del plan.
+    for (const t of [TIRO.tMano - TIRADOR / 2, TIRO.tMano, TIRO.tMano + T_DESVIO / 2]) {
+      const suya = canicaDeMano3D(TIRO, t);
+      const pose = poseTiro(TIRO, t);
+      expect(suya?.x).toBeCloseTo(pose?.x ?? NaN, 12);
+      expect(suya?.y).toBeCloseTo(pose?.y ?? NaN, 12);
+      expect(suya?.velo).toBe(1);
+    }
+    // Se apaga en el último tramo del desvío, como en el 2D, y después no está.
+    expect(canicaDeMano3D(TIRO, TIRO.tMano + T_DESVIO * 0.8)?.velo).toBeCloseTo(0.5, 9);
+    expect(canicaDeMano3D(TIRO, TIRO.tMano + T_DESVIO)?.velo).toBeCloseTo(0, 9);
+    expect(canicaDeMano3D(TIRO, TIRO.tMano + T_DESVIO + 0.1)).toBeNull();
+    // La mano se ve un rato antes de soltar y un rato después del desvío.
+    expect(tiroDeLaMano([TIRO], TIRO.tMano - TIRADOR - 0.45)).toBe(TIRO);
+    expect(tiroDeLaMano([TIRO], TIRO.tMano + T_DESVIO + 0.25)).toBe(TIRO);
+    expect(tiroDeLaMano([TIRO], TIRO.tMano + T_DESVIO + 0.3)).toBeUndefined();
   });
 
   it("mi canica rueda de `choque` a `empuje.hasta` entre tMano y t, y la del enemigo cruza la tiza en su vuelo", () => {
@@ -334,21 +457,6 @@ describe("el titileo en la tiza arranca y termina en cero (la lección del sapo)
 });
 
 describe("la cámara 3D sigue al director y no sabe quién gana", () => {
-  it("hasta el tope es la cámara del director; más allá, el zoom queda en el tope y el centro vuelve sin saltos", () => {
-    const w = 1366, h = 768;
-    const base = { x: w / 2, y: h / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 };
-    for (const z of [0.7, 1, ZOOM_MAX]) expect(camaraBolillas({ ...base, zoom: z, x: 900, y: 200 }, w, h)).toEqual({ ...base, zoom: z, x: 900, y: 200 });
-    const c = camaraBolillas({ ...base, zoom: 1.6, x: 900, y: 200 }, w, h);
-    expect(c.zoom).toBe(ZOOM_MAX);
-    expect(Math.abs(c.x - w / 2)).toBeLessThan(Math.abs(900 - w / 2));
-    expect(Math.abs(c.y - h / 2)).toBeLessThan(Math.abs(200 - h / 2));
-    // Continua: pasar el tope por un pelo no mueve la cámara.
-    const a = camaraBolillas({ ...base, zoom: ZOOM_MAX, x: 900, y: 200 }, w, h);
-    const b = camaraBolillas({ ...base, zoom: ZOOM_MAX + 0.001, x: 900, y: 200 }, w, h);
-    expect(Math.abs(a.x - b.x)).toBeLessThan(3);
-    expect(Math.abs(a.y - b.y)).toBeLessThan(3);
-  });
-
   it("el perfil mira desde arriba (el círculo se lee como círculo) y no menciona a nadie que gane", () => {
     const p = perfilBolillas();
     expect(p.elevacion).toBeGreaterThan(0.8);
@@ -358,75 +466,10 @@ describe("la cámara 3D sigue al director y no sabe quién gana", () => {
     expect(p.azimut).toBe(0);
   });
 
-  it("la cámara depende del reloj y de la pantalla, y de nada más (no recibe quién gana)", () => {
+  it("la toma es la del director: la vista no elige otra ni sigue a quien gana", () => {
     const src = fuente("bolillas-3d.ts");
-    const firma = src.slice(src.indexOf("export function camaraBolillas"), src.indexOf("export const perfilBolillas"));
-    expect(firma).toContain("(cam: Camara2D, w: number, h: number");
-    expect(firma).not.toMatch(/ganador|winner|slot/i);
-  });
-});
-
-describe("el acercamiento a la ganadora: la bolilla gira, la cámara llega (S14)", () => {
-  /** El casi de ejemplo: la canica 1 gana y rueda de (0,5, 0,5) hasta la tiza en (0,5, 0,94). */
-  const CASI_D = {
-    casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-    duracion: 23.4,
-    posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-    tiros: [] as Tiro[],
-  };
-
-  it("el giro sobre la tiza nace y muere en cero exacto (la misma envolvente del titileo)", () => {
-    expect(giroDelCasi(CASI_D, CASI_D.casi.t)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.casi.t + LLEGADA_TITILA)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.duracion)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.duracion + 3)).toBe(0);
-    // En el medio gira de verdad: dos ejes (el vaivén del otro lado + el giro acá), y nunca más alto que su amplitud.
-    const medio = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(giroDelCasi(CASI_D, CASI_D.casi.t + LLEGADA_TITILA + ((i + 1) / 61) * (CASI_D.duracion - CASI_D.casi.t - LLEGADA_TITILA)))));
-    expect(medio).toBeGreaterThan(0.3);
-    expect(medio).toBeLessThanOrEqual(GIRO_ALTO + 1e-9);
-    expect(giroDelCasi(CASI_D, 22.2)).toBe(giroDelCasi(CASI_D, 22.2));
-  });
-
-  it("la pose de cerca mira a la canica por su lugar del plan, y queda a tiro de foto sin atravesarla", () => {
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    for (const t of [20.2, 20.9, 21.6, 22.3, 23.1]) {
-      const pose = poseDelCerca(CASI_D, t, lugar, 1.3);
-      // La mira cae sobre la canica tal como se dibuja (S25): el punto del plan, apretado adentro de la tiza con aire
-      // para su cuerpo doblado cuando el plan la deja sobre el aro.
-      const p = trayectoriaDe(CASI_D, 1, t).p;
-      const dib = dibujoDe(CASI_D, 1, t)?.p ?? p;
-      expect(pose.mira[0]).toBeCloseTo(lugar.px + lugar.K * dib.x, 4);
-      expect(pose.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * dib.y, 4);
-      expect(Math.hypot(dib.x, dib.y) + RADIO_DIBUJO).toBeLessThanOrEqual(CIRCULO_R + 1e-9);
-      // Adentro del aire, el dibujo es el punto del plan: la cámara no se corre de la canica.
-      if (Math.hypot(p.x, p.y) <= LIMITE_EN_JUEGO) expect(dib).toEqual(p);
-      expect(pose.mira[1]).toBeGreaterThan(0);
-      // Cerca, pero nunca adentro del vidrio: a entre media y una canica y media de largo.
-      const lejos = Math.hypot(pose.pos[0] - pose.mira[0], pose.pos[2] - pose.mira[2]) / lugar.K;
-      expect(lejos).toBeGreaterThan(0.2);
-      expect(lejos).toBeLessThan(1.1);
-      expect(pose.fov).toBeGreaterThan(0);
-      expect(pose.mira).toEqual(pose.mira);
-    }
-    // Determinista: la misma hora, la misma pose.
-    expect(poseDelCerca(CASI_D, 21.4, lugar, 1.3)).toEqual(poseDelCerca(CASI_D, 21.4, lugar, 1.3));
-  });
-
-  it("la mezcla de poses es la de la casa: peso 0 devuelve la del director, peso 1 la de cerca, y en el medio no salta", () => {
-    const a = { pos: [0, 0, 10] as [number, number, number], mira: [0, 0, 0] as [number, number, number], fov: 0.5, giro: 0 };
-    const b = { pos: [4, 3, 0] as [number, number, number], mira: [2, 2, 2] as [number, number, number], fov: 0.8, giro: 0.2 };
-    expect(mezclarPose(a, b, 0)).toEqual(a);
-    expect(mezclarPose(a, b, 1)).toEqual(b);
-    const m = mezclarPose(a, b, 0.5);
-    expect(m.pos[0]).toBeCloseTo(2, 9);
-    expect(m.pos[2]).toBeCloseTo(5, 9);
-    expect(m.fov).toBeCloseTo(0.65, 9);
-    // Y el peso del acercamiento es la misma cuenta del 2D: una sola, para las dos escenas.
-    expect(cercaDe(CASI_D, CASI_D.casi.t + 1.3)).toBeGreaterThan(0);
-    expect(cercaDe(CASI_D, CASI_D.casi.t + 1.3)).toBeLessThan(1);
-    expect(cercaDe(CASI_D, CASI_D.duracion)).toBe(1);
+    expect(src).toMatch(/motor\.cuadro\(e, perfilBolillas\(e\.u\)/);
+    expect(src).not.toMatch(/cercaDe|persecucionDe|casi\.slot|d\.ganador/);
   });
 });
 
@@ -443,33 +486,17 @@ describe("S13 en 3D: sombras de contacto y chispas de vidrio", () => {
   });
 });
 
-describe("S17 en 3D: las canicas se dibujan más grandes", () => {
-  it("el vidrio, el rodado, el pivote y la sombra usan el radio dibujado (radio del plan × escala)", () => {
+describe("S17 en 3D: las canicas se dibujan del tamaño del 2D", () => {
+  it("el vidrio, el rodado, el pivote y la sombra usan el radio dibujado, que es el vidrio del 2D (13 de diciembre de 2026)", () => {
     const src = fuente("bolillas-3d.ts");
-    expect(src).toMatch(/CANICA_ESCALA/);
-    // La malla de la canica se arma con el radio dibujado, y el rodado y el pivote también lo usan.
-    expect(src).toMatch(/CANICA_R \* CANICA_ESCALA/);
-    expect(src).toMatch(/R_DIBUJO/);
+    // La malla de la canica se arma con el radio dibujado, y el rodado y el pivote también lo usan. Es el vidrio que
+    // dibuja el 2D (`RADIO_VIDRIO`, la mitad de `RADIO_DIBUJO`, que mide el diámetro): con el doble, todo se encimaba.
+    expect(src).toMatch(/export const R_DIBUJO = RADIO_VIDRIO;/);
+    expect(R_DIBUJO).toBeCloseTo(RADIO_DIBUJO / 2, 12);
+    expect(R_DIBUJO).toBeCloseTo(CANICA_R, 12);
     expect(src).not.toContain("Math.random");
   });
 
-  it("la pose de cerca mira a la canica a la altura del vidrio agrandado, sin meterse en él", () => {
-    const CASI_D = {
-      casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-      duracion: 23.4,
-      posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-      tiros: [] as Tiro[],
-    };
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const pose = poseDelCerca(CASI_D, 21.4, lugar, 1.3);
-    // La mira cae a la altura del centro de la canica agrandada.
-    expect(pose.mira[1]).toBeCloseTo(lugar.K * CANICA_R * CANICA_ESCALA * 0.9, 4);
-    // Y la cámara queda fuera del vidrio: a más de un radio dibujado de la superficie.
-    const lejos = Math.hypot(pose.pos[0] - pose.mira[0], pose.pos[2] - pose.mira[2]) / lugar.K;
-    expect(lejos).toBeGreaterThan(2 * CANICA_R * CANICA_ESCALA);
-  });
 });
 
 describe("S19 en 3D: el anillo del anuncio alrededor de la diana", () => {
@@ -481,50 +508,6 @@ describe("S19 en 3D: el anillo del anuncio alrededor de la diana", () => {
     expect(src).not.toContain("Math.random");
   });
 
-  it("la pose de cerca de la ganadora queda a altura del vidrio doblado (S20 retunea la toma)", () => {
-    const CASI_D = {
-      casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-      duracion: 23.4,
-      posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-      tiros: [] as Tiro[],
-    };
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const pose = poseDelCerca(CASI_D, 21.4, lugar, 1.3);
-    const top = 2 * CANICA_R * CANICA_ESCALA; // lo alto que queda el vidrio doblado, con el ojo de la cámara por encima
-    expect(pose.pos[1] / lugar.K, "ojo por encima del vidrio doblado").toBeGreaterThanOrEqual(top * 1.1);
-  });
-});
-
-describe("el acercamiento a la ganadora con la cadena nueva (S14/S23)", () => {
-  /** La ganadora ya fue empujada: su casi arranca donde la dejó el empuje, no en su siembra. */
-  const CASI_EMPUJADA = {
-    casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.62, y: -0.21 }, dir: { x: 0.36, y: 0.93 }, titila: { x: 0, y: 0.945 } },
-    duracion: 23.4,
-    posiciones: [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.3 }],
-    tiros: [] as Tiro[],
-  };
-
-  it("arranca en `casi.desde` (el `hasta` del empuje, no la siembra) y aterriza en el titileo de la tiza", () => {
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const arranque = poseDelCerca(CASI_EMPUJADA, CASI_EMPUJADA.casi.t, lugar, 1.3);
-    expect(arranque.mira[0]).toBeCloseTo(lugar.px + lugar.K * CASI_EMPUJADA.casi.desde.x, 4);
-    expect(arranque.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * CASI_EMPUJADA.casi.desde.y, 4);
-    const llegada = poseDelCerca(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA, lugar, 1.3);
-    expect(llegada.mira[0]).toBeCloseTo(lugar.px + lugar.K * CASI_EMPUJADA.casi.titila.x, 4);
-    // Llega a la tiza, dibujada adentro con aire para el cuerpo doblado (S25): la cámara mira a la canica que se ve.
-    expect(llegada.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * LIMITE_EN_JUEGO, 4);
-    // El `casi.desde` no es la siembra: la cadena la dejó en otro lado.
-    const siembra = CASI_EMPUJADA.posiciones[1] as { x: number; y: number };
-    expect(Math.hypot(CASI_EMPUJADA.casi.desde.x - siembra.x, CASI_EMPUJADA.casi.desde.y - siembra.y)).toBeGreaterThan(0.1);
-    // Al aterrizar, el titileo ya arrancó en la tiza y la cámara de cerca lo está mirando.
-    expect(teeterDelCasi(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA)).toBe(0);
-    expect(Math.abs(teeterDelCasi(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA + 0.3))).toBeGreaterThan(0);
-    expect(cercaDe(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA)).toBe(1);
-  });
 });
 
 describe("la escena dibuja la cadena y el estallido (S21/S22/S23)", () => {
@@ -583,7 +566,7 @@ describe("el cableado: registrado en el 3D, apagado en el selector (D3)", () => 
 });
 
 describe("S26 en 3D: el estallido de pelea chico y legible", () => {
-  const R = CANICA_R * CANICA_ESCALA;
+  const R = R_DIBUJO;
 
   it("la estrella no pasa de dos canicas de ancho y las líneas no se van del golpe", () => {
     for (const golpe of ["mano", "enemigo"] as const) {
@@ -615,8 +598,8 @@ describe("S26 en 3D: el estallido de pelea chico y legible", () => {
     expect(destelloDe(2).alfa).toBe(0);
     // Pico en la mitad: ni el radio ni el velo se van de su tope.
     const pico = destelloDe(0.5);
-    expect(pico.r).toBeLessThanOrEqual(DESTELLO_RADIO_TOPE * CANICA_R * CANICA_ESCALA);
-    expect(pico.r).toBeGreaterThan(CANICA_R * CANICA_ESCALA);
+    expect(pico.r).toBeLessThanOrEqual(DESTELLO_RADIO_TOPE * R_DIBUJO);
+    expect(pico.r).toBeGreaterThan(R_DIBUJO);
     expect(pico.alto).toBeGreaterThan(0);
     expect(destelloDe(0.5).alfa).toBeLessThan(DESTELLO_ALFA);
     expect(DESTELLO_VIDA).toBeLessThanOrEqual(0.25);
@@ -647,28 +630,6 @@ describe("S25 en 3D: la canica eliminada sale del dibujo como en el 2D", () => {
     // Y la canica que se va se apaga de verdad: el vidrio baja su opacidad con el velo del arte.
     expect(src).toMatch(/dib\.velo/);
     expect(src).not.toContain("Math.random");
-  });
-});
-
-describe("la persecución de la ganadora (S24)", () => {
-  it("la cámara se mete detrás de su canica, baja y mirando por delante del empuje", () => {
-    const lugar = { px: 100, pz: 200, K: 300, Kz: 260 };
-    const pers = { peso: 1, p: { x: 0.2, y: -0.1 }, dir: { x: 0.8, y: -0.6 }, estelas: [] };
-    const pose = posePersecucion(pers, lugar);
-    const dx = (pose.pos[0] - lugar.px) / lugar.K;
-    const dz = (pose.pos[2] - lugar.pz) / lugar.Kz;
-    // Detrás: el punto de la cámara queda del lado contrario al rumbo del empuje.
-    expect((dx - pers.p.x) * pers.dir.x + (dz - pers.p.y) * pers.dir.y).toBeLessThan(0);
-    // Baja y afuera de la canica: el ojo queda por debajo del lomo del vidrio dibujado, no mirando desde arriba.
-    expect(pose.pos[1]).toBeLessThan(lugar.K * CANICA_R * 2 * CANICA_ESCALA);
-    expect(Math.hypot(dx - pers.p.x, dz - pers.p.y)).toBeGreaterThan(CANICA_R);
-    // Mira adelante del empuje: el golpe viene de frente.
-    const mx = (pose.mira[0] - lugar.px) / lugar.K;
-    const mz = (pose.mira[2] - lugar.pz) / lugar.Kz;
-    expect((mx - pers.p.x) * pers.dir.x + (mz - pers.p.y) * pers.dir.y).toBeGreaterThan(0);
-    // Más abierto que la mirada del director, para que la persecución se sienta.
-    expect(pose.fov).toBeGreaterThan(0.9);
-    expect(pose.giro).toBe(0);
   });
 });
 

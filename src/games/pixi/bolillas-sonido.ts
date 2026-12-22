@@ -1,4 +1,4 @@
-import type { Datos } from "./bolillas-plan";
+import { RODADO_CASI, type Datos } from "./bolillas-plan";
 import type { Categoria, Timbre } from "./kit/sonido";
 
 /**
@@ -55,7 +55,7 @@ const TITILA_PASO = 0.3;
 const TITILA_ARRANQUE = 0.15;
 
 /** Cuánto rueda la canica que gana hasta su titileo: lo que fija `trayectoriaDe` en el plan. */
-const RODADO = 2;
+const RODADO = RODADO_CASI;
 
 /**
  * Lo que toca sonar en el segundo `t`, a partir de la lista del plan y del
@@ -79,9 +79,11 @@ export function eventosDe(d: Datos, t: number, suena: boolean): EventoSonoro[] {
     const cae = tiro.t + tiro.salida.vuelo;
     if (t >= cae && t < cae + VENTANA) out.push({ clave: `cae:${i}`, ...CAE });
   });
+  // Los tonos del titileo, cuando la canica que gana ya llegó a la tiza (el casi arranca rodando con el choque), y con
+  // un respiro antes del golpe: el último termina antes de los 0,3 s finales.
   for (let j = 0; ; j++) {
-    const tt = d.casi.t + TITILA_ARRANQUE + j * TITILA_PASO;
-    if (tt >= Math.min(d.duracion, d.casi.t + RODADO)) break;
+    const tt = d.casi.t + RODADO + TITILA_ARRANQUE + j * TITILA_PASO;
+    if (tt >= d.duracion - 0.3) break;
     if (t >= tt && t < tt + TITILA_PASO) out.push({ clave: `titila:${j}`, grado: 8 + j, cat: "evento", timbre: "triangle", vol: 0.045, dur: 0.04 });
   }
   return out;

@@ -1,19 +1,31 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
-import { nombresDelJuego } from "../nombres";
+import { auditaCon } from "../../state";
+import { planNombres, type PlanNombres } from "../nombres";
+import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
-import { INK, crearJuego, type DefJuego, type Kit, type Lanzador } from "./kit";
+import { CHIP_SCALE, CREAM, INK, crearJuego, medidasMarcador, reservaDeMarcas, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
+import { MARCADOR } from "./kit/marcador";
+import { escalaChipLegible } from "./letra";
 import { mountPixi } from "./stage";
+import { ARRIBA, haciaAdentro, ladosDe, lugarDelNombre, type Lado } from "./bolillas-nombres";
+import { anchoDeCasilla, cuantasEntran, hojasDe, repartoDe, type Hoja } from "./bolillas-grilla";
 import {
   CANICA_R,
   CIRCULO_R,
+  RODADO_CASI,
+  RODAR_ENTRA,
+  SE_VE,
+  TIZA_DE,
   aMundo,
-  finalistasDe,
-  fichasDe,
+  cabenEnElCirculo,
+  indicesValidos,
   mapeoDe,
+  nombresDe,
+  nombresQueSalen,
   planBolillas,
   trayectoriaDe,
   type Datos,
@@ -31,12 +43,10 @@ import {
   SEMILLA_FIJA,
   anuncioDeDiana,
   canicaDeManoDe,
-  cercaDe,
   chispasDe,
   coloresCanica,
   dibujarCanica,
   dibujoDe,
-  escalaChipDe,
   flashDe,
   golpesDe,
   manoDe,
@@ -44,6 +54,9 @@ import {
   palpitoDe,
   polvoDe,
   punteadoDe,
+  RADIO_MANO,
+  RADIO_VIDRIO,
+  LEJOS_3D,
   titilazo,
   tizaCirculo,
   type ArteCanica,
@@ -54,11 +67,13 @@ import { eventosDe } from "./bolillas-sonido";
  * Bolillas: la escena.
  *
  * La tierra sembrada de manchas, el círculo de tiza dibujado a mano alzada (el
- * trazo que decide, con su eco de doble línea) y la marca de tiza afuera, donde
- * se para la pegadora según el plan. Las canicas son de vidrio: cada asiento
+ * trazo que decide, con su eco de doble línea). Las canicas son de vidrio: cada asiento
  * lleva su color con la llama remolinando adentro, el brillo arriba y su sombra
- * blanda en la tierra, con el chip de la casa (la cara y el nombre) al lado para
- * la revelación. La pegadora tira con el agarre ñati, el interior del índice y
+ * blanda en la tierra, y el nombre de su persona pegado (del lado donde no tapa a
+ * nadie): cada canica lleva su nombre desde que entra rodando al
+ * círculo hasta que la sacan, y el de la que sale se queda un rato donde cruzó la
+ * tiza. Con más de doce, antes del círculo está la grilla de la tanda previa: todos
+ * los nombres, tachados por oleadas. La pegadora tira con el agarre ñati, el interior del índice y
  * el exterior del pulgar: la mano entra, agarra con la pinza cerrada y suelta
  * con el flick exactamente en la largada del plan.
  *
@@ -82,20 +97,28 @@ import { eventosDe } from "./bolillas-sonido";
  * `bolillas-arte.ts` y el sonido cosmético en `bolillas-sonido.ts`.
  */
 interface Escena {
+  /** La tierra de toda la pantalla, en el fondo que no mira la cámara. */
   fondo: Graphics;
   mundo: Container;
+  /** El suelo pisado y la tiza del círculo: en el mundo, así el cierre se acerca a la tiza
+   * de verdad (en el fondo quieto, la canica crecía con el zoom y el círculo se quedaba del mismo tamaño). */
+  piso: Graphics;
   /** Las sombras de las canicas en la tierra, debajo de todas. */
   sombra: Graphics;
   /** El polvo, el scuff y el destello de los choques, encima de todo. */
   fx: Graphics;
   /** La mano de la pegadora, encima de todo. */
   mano: Graphics;
-  /** Un chip por canica (la figura con cara y nombre), creado cuando se ve por primera vez. */
-  chips: Map<number, Container>;
-  /** Cómo se llama cada uno en su ficha: el nombre y el primer apellido. */
-  cortos: string[];
-  /** La escala de esos chips: la etiqueta más chica que se lee, en proporción al círculo (`escalaChipDe`). */
-  escala: number;
+  /** Cómo se llama cada persona en su canica y en la grilla (`games/nombres.ts`). */
+  nombres: PlanNombres;
+  /** La capa de la pantalla (no la mira la cámara) con la grilla de la tanda previa y los nombres de las que salen. */
+  capa: Container;
+  /** El nombre de cada canica del círculo, por persona. */
+  fichas: Map<number, Container>;
+  /** De qué lado de su canica va cada nombre, turno por turno (`ladosDe`). */
+  lados: Map<number, Map<number, Lado>>;
+  /** La grilla de la tanda previa (con más de doce): una ficha por persona, en su celda, y las tachaduras. */
+  grilla: Grilla | null;
   /** El anuncio de la diana del próximo tiro (el anillo con rayas, S19). */
   anuncio: Graphics;
   /** Los dibujos de las canicas, por su asiento (y la canica de la mano en el -1). */
@@ -108,6 +131,37 @@ interface Escena {
   entrada3: EntradaBolillas | null;
 }
 
+/** La grilla de la tanda previa: todos los nombres a la vista, cada uno en su celda de la pantalla. */
+interface Grilla {
+  hojas: Hoja[];
+  /** Las fichas de todas las hojas, por persona: se arman antes del show y se prenden cuando toca su hoja. */
+  fichas: Map<number, { c: Container; x: number; y: number; ancho: number; s: number; sale?: number }>;
+  tachas: Graphics;
+}
+
+/** Los nombres de la grilla entran de a uno, como quien pasa lista: el primero a este segundo, el último a `+ GRILLA_ENTRA`. */
+const GRILLA_DESDE = 0.15;
+const GRILLA_ENTRA = 1.6;
+
+/** Cuándo se tacha cada nombre de una oleada: la hora de su oleada y un escalonado chico dentro de ella, como en el sapo. */
+const TACHA_ESCALON = 0.45;
+/** Lo que tarda en tacharse y apagarse un nombre de la grilla. */
+const TACHA_DURA = 0.6;
+/** La raya con que se tacha un nombre: el rojo de la casa. */
+const ROJO = 0xc02c21;
+const acotado = (x: number): number => Math.max(0, Math.min(1, x));
+
+/** `?auditar=fisica`: lo encimadas que quedan las canicas que se ven, cuadro a cuadro, para `scripts/audit-fisica.mjs`. */
+interface AuditoriaFisica {
+  juego: string;
+  n: number;
+  maxOverlap: number;
+  maxAt: number;
+  escapes: number;
+  pasos: number;
+  done: boolean;
+}
+
 /** La entrada vacía del 3D, armada acá: importa el tipo, no el módulo de three.js. */
 function entrada3Vacia(): EntradaBolillas {
   return {
@@ -118,25 +172,6 @@ function entrada3Vacia(): EntradaBolillas {
   };
 }
 
-/**
- * `?trazos=<grupos>`: el interruptor de diagnóstico de la sala, sin interfaz y sin ningún efecto cuando el parámetro no
- * está. Existe porque hay dos artefactos que se ven en el teléfono y no en el navegador sin placa (los rayos de color y
- * los contornos blancos sobre dos canicas): con esto la sala apaga un grupo por vez y el reporte dice cuál lo hace.
- * Los grupos: `fondo` (la tierra, la tiza y las marcas de la pegadora), `canica` (el vidrio de las canicas), `mano` (la
- * mano de la ñati y su canica de mano), `sombra`, `anuncio` (el anillo de la diana y sus rayas), `linea` (la punteada
- * negra del anuncio, S28), `fx` (polvo, chispas, estallido y estelas del cierre), `chips` (las fichas con nombre) y
- * `todo` (apaga la escena entera). Se combinan con comas: `?trazos=canica,fx`. Diagnóstico: se saca cuando el artefacto
- * esté identificado.
- */
-const TRAZOS = new Set(
-  (typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("trazos") ?? "")
-    .split(",")
-    .map((g) => g.trim())
-    .filter(Boolean),
-);
-
-/** Si el grupo se dibuja en este arranque: `?trazos=<grupo>` lo apaga, y nada más cambia. */
-const traza = (grupo: string): boolean => !TRAZOS.has("todo") && !TRAZOS.has(grupo);
 
 /** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): la escena se vuelve a armar en 2D, en el mismo show y sin mover la cámara. */
 function volverA2D(k: Kit): void {
@@ -173,41 +208,29 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     // Al cambiar de tamaño se tira lo viejo: el círculo y las canicas se piden de nuevo.
     mundo.removeChildren().forEach((c) => c.destroy({ children: true }));
     const m: Mapeo = mapeoDe(p);
-    // La escala de las fichas del nombre: la etiqueta más chica que se lee, en proporción al círculo y
-    // a la cantidad de gente (S11); antes salían al tamaño de la figura del kit y tapaban el círculo entero.
-    const escala = escalaChipDe(p.k, m.e, plan.datos.n);
     // La tierra sembrada: manchas de tono, siempre las mismas (la semilla del show).
     const tierraOscura = S.dark ? 0x2c2013 : 0xc2a273;
     const tierraClara = S.dark ? 0x49361f : 0xe3c69b;
     // La tierra va lisa: las manchas decorativas se agrandaban con el zoom del cierre y tapaban la escena.
+    // El círculo, en cambio, va en el mundo (`piso`): la cámara se acerca a la tiza y la canica que titila sigue
+    // sobre ella. En el fondo quieto la canica crecía con el zoom y la tiza se quedaba del mismo tamaño.
+    const piso = new Graphics();
+    mundo.addChild(piso);
     // El suelo pisado: adentro de la tiza la tierra queda más lisa (y más clara).
-    fondo.circle(m.cx, m.cy, CIRCULO_R * m.e * 0.995).fill({ color: S.dark ? 0x4a3624 : 0xc9a877, alpha: 0.35 });
+    piso.circle(m.cx, m.cy, CIRCULO_R * m.e * 0.995).fill({ color: S.dark ? 0x4a3624 : 0xc9a877, alpha: 0.35 });
     // La tiza dibujada a mano alzada: un trazo con sus ondas, y el eco de la doble línea.
     const tiza = tizaCirculo(SEMILLA_FIJA);
     for (const eco of [1, 1.014]) {
       tiza.forEach((q, j) => {
         const w = aMundo(m, { x: q.x * eco, y: q.y * eco });
-        if (j === 0) fondo.moveTo(w.x, w.y);
-        else fondo.lineTo(w.x, w.y);
+        if (j === 0) piso.moveTo(w.x, w.y);
+        else piso.lineTo(w.x, w.y);
       });
-      fondo.stroke({
+      piso.stroke({
         width: Math.max(2, (eco === 1 ? 5 : 2.4) * p.k),
         color: 0xf6f2e8,
         alpha: S.dark ? (eco === 1 ? 0.85 : 0.35) : eco === 1 ? 0.95 : 0.4,
       });
-    }
-    // Las marcas de la pegadora: los lugares donde se para a tirar, del plan (sin azar propio).
-    const vistas = new Set<string>();
-    for (const tiro of plan.datos.tiros) {
-      const clave = `${Math.round(tiro.desde.x * 512)},${Math.round(tiro.desde.y * 512)}`;
-      if (vistas.has(clave)) continue;
-      vistas.add(clave);
-      const w = aMundo(m, tiro.desde);
-      fondo.circle(w.x, w.y, 3.6 * p.k).stroke({ width: Math.max(1, 1.6 * p.k), color: 0xf6f2e8, alpha: 0.55 });
-      // La marca del pie, punteada (S19): los puntos de la casa, no una línea de una pieza.
-      for (const [q, r] of punteadoDe({ x: w.x - 2.6 * p.k, y: w.y }, { x: w.x + 2.6 * p.k, y: w.y }, 2.2 * p.k)) {
-        fondo.moveTo(q.x, q.y).lineTo(r.x, r.y).stroke({ width: Math.max(1, 1.4 * p.k), color: 0xf6f2e8, alpha: 0.45 });
-      }
     }
     const sombra = new Graphics();
     const fx = new Graphics();
@@ -215,17 +238,46 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     const anuncio = new Graphics();
     mundo.addChild(sombra, anuncio, fx, mano);
     k.cam.cut(m.cx, m.cy, 1);
+    // Los nombres de la pantalla: la grilla de la tanda previa y los que salen. Se arman de nuevo al cambiar de tamaño.
+    previa?.capa.destroy({ children: true });
+    const capa = new Container();
+    S.hud.addChild(capa);
+    const nombres = previa?.nombres ?? planNombres(k.nombres);
+    const grilla = plan.datos.oleadas.length ? armarGrilla(k, plan.datos, nombres, capa) : null;
+    if (!previa) {
+      // Para el auditor de emoción: dónde queda en la pantalla la canica de quien gana (con el aire de su vidrio).
+      S.ganadorEn(() => {
+        const e = k.escena as Escena | undefined;
+        if (!e) return null;
+        const d = plan.datos;
+        const dib = dibujoDe(d, d.canicas.indexOf(d.ganador), k.t);
+        if (!dib) return null;
+        const en3 = e.v3?.pantallaDe(d.canicas.indexOf(d.ganador));
+        if (en3) return { x: en3.x - en3.alto * 0.65, y: en3.y - en3.alto * 0.15, w: en3.alto * 1.3, h: en3.alto * 1.3 };
+        const pa = k.pantalla();
+        const w = aMundo(e.m, dib.p);
+        const z = Math.max(0.3, k.cam.toScreen(1, 0, pa.w, pa.h).x - k.cam.toScreen(0, 0, pa.w, pa.h).x);
+        const s0 = k.cam.toScreen(w.x, w.y, pa.w, pa.h);
+        const r = RADIO_VIDRIO * e.m.e * z * 1.3;
+        return { x: s0.x - r, y: s0.y - r, w: 2 * r, h: 2 * r };
+      });
+      if (auditaCon("fisica")) {
+        const audit: AuditoriaFisica = { juego: "bolillas", n: k.nombres.length, maxOverlap: 0, maxAt: 0, escapes: 0, pasos: 0, done: false };
+        (window as unknown as { __fisica: AuditoriaFisica }).__fisica = audit;
+      }
+    }
     // El 3D (si está prendido y arrancó): el fondo y la tierra del 2D se apagan, las canicas las dibuja
     // three.js y los nombres siguen siendo chips de PixiJS proyectados sobre el mismo círculo.
     const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
       fondo.visible = false;
+      piso.visible = false;
       S.bg.visible = false;
-    } else if (!traza("fondo")) fondo.visible = false;
+    }
     const entrada3 = v3 ? previa?.entrada3 ?? entrada3Vacia() : null;
     const sacudidas = previa?.sacudidas ?? new Set<string>();
-    return { fondo, mundo, sombra, fx, mano, anuncio, chips: new Map(), cortos: nombresDelJuego(k.nombres), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
+    return { fondo, mundo, piso, sombra, fx, mano, anuncio, nombres, capa, fichas: new Map(), lados: new Map(), grilla, bol: new Map(), sacudidas, m, v3, entrada3 };
   },
 
   cuadro(k, plan, e, t) {
@@ -240,10 +292,9 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     const zoomCam = Math.max(1, k.cam.toScreen(1, 0, pantalla.w, pantalla.h).x - k.cam.toScreen(0, 0, pantalla.w, pantalla.h).x);
     const achica = Math.min(1, 1 / zoomCam);
     const mano = manoDe(d, t);
-    const uTitila = (t - d.casi.t) / Math.max(0.001, d.duracion - d.casi.t);
-    // Los finalistas del segundo (S15) envueltos en la puerta de la intro (S18): las fichas se ven durante el
-    // arranque (quiénes juegan), desaparecen toda la troya y vuelven solo para los últimos tres.
-    const fichas = fichasDe(d, t);
+    // El titileo arranca cuando la canica que gana llega a la tiza: antes, rueda.
+    const llega = d.casi.t + RODADO_CASI;
+    const uTitila = (t - llega) / Math.max(0.001, d.duracion - llega);
     // El anuncio de la diana (S19): el anillo con rayas alrededor de la canica que le va a tocar a la
     // pegadora, con su pulso que muere antes del golpe. La cuenta es la del arte puro; acá solo se dibuja.
     const digo = en3d ? null : anuncioDeDiana(d, t);
@@ -251,7 +302,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     if (digo) {
       const wa = aMundo(e.m, digo.tiro.impacto);
       const rA = digo.anillo * e.m.e * (1 + 0.22 * digo.pulso);
-      if (traza("anuncio")) {
+      {
         e.anuncio
           .circle(wa.x, wa.y, rA)
           .stroke({ width: Math.max(1.5, 0.2 * CANICA_R * e.m.e * CANICA_ESCALA), color: 0xf6f2e8, alpha: (0.4 + 0.55 * digo.pulso) * (S.dark ? 0.9 : 1) });
@@ -267,7 +318,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
       // La línea punteada negra (S28): qué canica va a golpear la que sale. Guiones parejos del arte puro (siempre el
       // mismo largo y el mismo aire, apartados del vidrio de las dos canicas), con el mismo grosor y punta redonda.
       // Un halo claro debajo y el trazo negro encima: sobre la tierra oscura el negro solo no se lee (S30).
-      if (traza("linea")) {
+      {
         for (const [de, hasta] of digo.linea) {
           const wd = aMundo(e.m, de);
           const wh = aMundo(e.m, hasta);
@@ -285,22 +336,14 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
 
     // Las sombras, abajo de todo: alguna canica nueva se agrega encima y las tapa bien.
     if (!en3d) e.sombra.clear();
-    // El interruptor de diagnóstico (`?trazos=`): apaga capas enteras sin tocar lo que se dibuja.
-    e.sombra.visible = traza("sombra");
-    e.fx.visible = traza("fx");
-    e.mano.visible = traza("mano");
-    e.anuncio.visible = traza("anuncio") || traza("linea");
 
     // Las canicas de los que juegan: adentro en su lugar, la golpeada volando hasta la tiza, la ganadora titilando.
-    // Con el 3D enchufado las dibuja three.js; acá quedan los chips con cara y nombre, sobre la misma proyección.
-    d.canicas.forEach((persona, slot) => {
+    // Con el 3D enchufado las dibuja three.js; los nombres van igual, sobre la misma proyección.
+    d.canicas.forEach((_persona, slot) => {
       // El dibujo de la canica (S25): entera mientras juega, adentro de la tiza, con aire para su cuerpo doblado
       // (S20), apagándose apenas cruza, y nada después: ni cuerpo, ni sombra, ni ficha. La cuenta es la misma que
       // usa el 3D (`dibujoDe`).
-      const tray = trayectoriaDe(d, slot, t);
       const dib = dibujoDe(d, slot, t);
-      // La canica que ya salió del dibujo no se ve más: sin cuerpo tampoco hay ficha (S25).
-      const seVe = dib != null;
       // El dibujo de la canica: su radio del plan, agrandado por el multiplicador de la casa (S17).
       const rr = 0.5 * e.m.e * CANICA_R * CANICA_ESCALA;
       const w = dib ? aMundo(e.m, dib.p) : null;
@@ -313,7 +356,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
         }
         // El vidrio se dibuja centrado en sus propias coordenadas (`dibujarCanica`): el nodo va en el punto de la canica
         // y no hay ninguna altura que compensar.
-        g.visible = dib != null && traza("canica");
+        g.visible = dib != null;
         if (dib && w) {
           // El titileo: la canica que gana quiero cruzar y no cruza; empujones cada vez más chicos que mueren en cero.
           g.rotation = dib.estado === "titila" ? titilazo(uTitila) : 0;
@@ -323,40 +366,24 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
           // El velo de la salida: la que cruza la tiza se apaga en un parpadeo y no se vuelve a ver (S25).
           g.alpha = dib.velo;
           // La sombra blanda en la tierra: se va con su canica (S25).
-          if (traza("sombra")) {
-            e.sombra
-              .ellipse(w.x + rr * 0.15, w.y + rr * 0.45, rr * 0.95, rr * 0.5)
-              .fill({ color: 0x000000, alpha: 0.2 * dib.velo });
-          }
+          e.sombra
+            .ellipse(w.x + rr * 0.15, w.y + rr * 0.45, rr * 0.95, rr * 0.5)
+            .fill({ color: 0x000000, alpha: 0.2 * dib.velo });
         }
       }
 
-      let chip = e.chips.get(persona);
-      if (!chip) {
-        chip = k.S.chip(e.cortos[persona] ?? "", e.escala, k.nombres[persona] ?? "");
-        e.chips.set(persona, chip);
-        e.mundo.addChild(chip);
-      }
-      // La coronación: el cartel del kit dice el nombre del ganador, y la ficha se retira, el nombre
-      // aparece una sola vez (S12), no el cartel y la ficha superpuestos. Y las fichas solo muestran a
-      // los finalistas (S15): durante la troya, el círculo queda sin nombres. La eliminada no deja rastro: si ya
-      // salió del dibujo (S25), `seVe` la apaga y su ficha tampoco se ve.
-      chip.visible = fichas.includes(persona) && seVe && tray.estado !== "afuera" && !(k.coronado && persona === d.ganador);
-      chip.scale.set(1);
-      // El interruptor de diagnóstico (`?trazos=chips`): las fichas son un grupo aparte del resto.
-      if (!traza("chips")) chip.visible = false;
-      if (w) chip.position.set(w.x - chip.width / 2, w.y - rr - chip.height * 0.85);
     });
-    for (const [persona, chip] of e.chips) {
-      if (!d.canicas.includes(persona)) chip.visible = false;
+    // La entrada del 3D: el plan y el mapeo de este cuadro, sin crear objetos nuevos. Va antes que los nombres, que se apoyan
+    // donde el 3D dibujó cada canica en este mismo cuadro.
+    if (e.v3 && e.entrada3) {
+      const en = e.entrada3;
+      Object.assign(en, entradaBase(S, t));
+      en.plan = d;
+      en.mapeo = e.m;
+      e.v3.frame(en);
     }
-    // El velo del acercamiento (S14): con la cámara del 3D de cerca de la ganadora, los chips, que el 2D proyecta
-    // con la cámara del director, quedan mirando otra toma: se desvanecen mientras dura y vuelven al volver.
-    if (en3d) {
-      const velo = 1 - cercaDe(d, t);
-      // El ganador no se desvanece: en el plano del cierre la sala tiene que ver a quién está mirando (S14).
-      for (const [persona, chip] of e.chips) chip.alpha = persona === d.ganador ? Math.max(velo, 0.92) : velo;
-    }
+    // Los nombres: el de cada canica pegado encima, y el de la que salió donde cruzó la tiza (`pintarNombres`).
+    pintarNombres(k, d, e, t);
 
     // La canica de la mano (S23): sale de la largada del plan, pega en mi canica a la hora `tMano` (el primer impacto
     // de la cadena) y después deriva hasta `mano.hasta` y se apaga. Su vuelo y su deriva son de `canicaDeManoDe`: la
@@ -369,7 +396,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
         e.bol.set(-1, tirador);
         e.mundo.addChild(tirador);
       }
-      const enMano = traza("mano") ? canicaDeManoDe(d, t) : null;
+      const enMano = canicaDeManoDe(d, t);
       if (enMano) {
         const w = aMundo(e.m, enMano.p);
         tirador.position.set(w.x, w.y);
@@ -377,11 +404,9 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
         tirador.scale.set(1);
         tirador.alpha = enMano.velo;
         tirador.visible = true;
-        if (traza("sombra")) {
-          e.sombra
-            .ellipse(w.x + rr * 0.15, w.y + rr * 0.45, rr * 0.9, rr * 0.5)
-            .fill({ color: 0x000000, alpha: 0.2 * enMano.velo });
-        }
+        e.sombra
+          .ellipse(w.x + rr * 0.15, w.y + rr * 0.45, rr * 0.9, rr * 0.5)
+          .fill({ color: 0x000000, alpha: 0.2 * enMano.velo });
       } else {
         tirador.visible = false;
       }
@@ -485,7 +510,9 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
           };
           const cola = { x: base.x - persigue.dir.x * estela.largo * e.m.e * achica, y: base.y - persigue.dir.y * estela.largo * e.m.e * achica };
           const vivo = 0.5 * persigue.peso * Math.max(0, 1 - estela.atras / 0.6);
-          e.fx.moveTo(base.x, base.y).lineTo(cola.x, cola.y).stroke({ width: Math.max(1, 1.6 * e.m.e), color: 0xfff6dd, alpha: vivo, cap: "round" });
+          // El grosor es una fracción de la canica dibujada y no crece con la cámara: con `1.6 * e.m.e` cada rayita medía
+          // más que el círculo entero y el último tiro quedaba tapado por una nube crema.
+          e.fx.moveTo(base.x, base.y).lineTo(cola.x, cola.y).stroke({ width: Math.max(1, 0.25 * CANICA_R * e.m.e * CANICA_ESCALA * achica), color: 0xfff6dd, alpha: vivo, cap: "round" });
         }
       }
     }
@@ -534,22 +561,34 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
       });
     }
 
-    // La entrada del 3D: el plan y el mapeo de este cuadro, sin crear objetos nuevos.
-    if (e.v3 && e.entrada3) {
-      const en = e.entrada3;
-      Object.assign(en, entradaBase(S, t));
-      en.plan = d;
-      en.mapeo = e.m;
-      e.v3.frame(en);
-    }
+    // `?auditar=fisica`: nada atraviesa nada. Se mide lo que se dibuja, cuadro a cuadro.
+    medirFisica(d, t);
+
   },
 });
 
-export const bolillasPixi = crearJuego<Datos, Escena>(definicion());
+/**
+ * Si los premios no entran en el círculo, el show no arranca y va directo al resultado completo, en los dos motores: con
+ * doce canicas, un ganador de más tendría que verse salir. El sitio ya manda esos sorteos a la ruleta antes de llegar acá
+ * (`playableGame` en `state.ts`), así que esta es la red.
+ */
+function conPremios(jugar: Lanzador): Lanzador {
+  return async (nombres, ganadores, baliza, listo) => {
+    const validos = indicesValidos(nombres.length, ganadores);
+    if (!validos.length || !cabenEnElCirculo(nombres.length, validos.length)) {
+      pedirHorario(null);
+      listo();
+      return;
+    }
+    return jugar(nombres, validos, baliza, listo);
+  };
+}
+
+export const bolillasPixi = conPremios(crearJuego<Datos, Escena>(definicion()));
 
 /** El mismo juego con el 3D debajo: lo lanza `src/games/tres/bolillas-3d.ts`. Se ve por defecto, como los demás juegos de la lista; `?motor=3d` solo lo fuerza donde no está. */
 const anfitrion3D: Anfitrion = { ...anfitrionTinkazo, montar: (baliza, listo, alSaltar, o) => mountPixi(baliza, listo, alSaltar, { music: o.musica, transparente: true }) };
-export const bolillasPixi3D = (tres: Montaje3D<EntradaBolillas>): Lanzador => crearJuego<Datos, Escena>(definicion(tres), anfitrion3D);
+export const bolillasPixi3D = (tres: Montaje3D<EntradaBolillas>): Lanzador => conPremios(crearJuego<Datos, Escena>(definicion(tres), anfitrion3D));
 
 /**
  * Una canica de vidrio, en píxeles de mundo: el cuerpo translúcido, la llama adentro y el brillo arriba. El dibujo entero
@@ -560,4 +599,254 @@ function canica(r: number, arte: ArteCanica, tinta: number): Graphics {
   const g = new Graphics();
   dibujarCanica(g, r, arte, tinta);
   return g;
+}
+
+/**
+ * Los nombres de las canicas, cuadro a cuadro.
+ *
+ * - **Pegados a la canica**: el de cada canica que juega, desde que entra rodando hasta que la sacan (`nombresDe`), del lado
+ *   donde no tapa a nadie (`ladosDe`). El lado se elige una vez por turno, con las canicas quietas, y el nombre va con la
+ *   suya mientras rueda. Es la regla del niño: el nombre pegado al cuerpo. Con la coronación el de quien gana se va: el
+ *   cartel lo dice una sola vez (S12).
+ * - **Donde cruzó**: el de la canica que salió se queda un rato sobre la tiza, en el punto por donde cruzó
+ *   (`nombresQueSalen`), y se apaga.
+ * - **La grilla de la tanda previa**: con más de doce, todos los nombres a la vista y tachados por oleadas.
+ */
+function pintarNombres(k: Kit, d: Datos, e: Escena, t: number): void {
+  const p = k.pantalla();
+  const zoom = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
+  const enPantalla = (q: { x: number; y: number }): { x: number; y: number } => {
+    const w = aMundo(e.m, q);
+    return k.cam.toScreen(w.x, w.y, p.w, p.h);
+  };
+  pintarGrilla(k, e, t);
+  for (const f of e.fichas.values()) f.visible = false;
+  const ficha = (persona: number): Container => {
+    let c = e.fichas.get(persona);
+    if (!c) {
+      // Sin la cara: la canica ya es su figura, y sin ella el nombre tapa un sexto menos. En una pantalla angosta con muchas
+      // canicas va la inicial del apellido, para todos por igual.
+      const nivel = p.w < p.h && d.canicas.length > 6 ? 2 : 3;
+      c = k.S.chip(e.nombres.formas[persona]?.[nivel - 1] ?? "", 1, k.nombres[persona] ?? "", null, false);
+      e.fichas.set(persona, c);
+      e.capa.addChild(c);
+    }
+    return c;
+  };
+  const poner = (persona: number, x: number, y: number, alfa: number): void => {
+    const c = ficha(persona);
+    c.position.set(x - c.width / 2, y);
+    c.alpha = alfa;
+    c.visible = true;
+  };
+  const aire = 5 * p.k;
+
+  // Los de las que salieron, donde cruzaron.
+  for (const sale of nombresQueSalen(d, t)) {
+    const q = e.v3?.pantallaDe(TIZA_DE + sale.slot) ?? enPantalla(sale.donde);
+    poner(sale.persona, q.x, q.y, sale.velo);
+  }
+
+  // Los de las que siguen, pegados a su canica. El lado, según cuántas ya salieron (el turno): con las que quedan, quietas. Al
+  // cambiar de turno, el que cambia de lado va de uno al otro en un tercio de segundo.
+  const turno = d.tiros.filter((x) => t >= cruzaLaTiza(x)).length;
+  const medidas = { ficha: (i: number) => ficha(i), aire };
+  const ahora = ladosDelTurno(k, d, e, turno, medidas);
+  const antes = turno > 0 ? ladosDelTurno(k, d, e, turno - 1, medidas) : ahora;
+  const ultimo = d.tiros[turno - 1];
+  const u = ultimo ? acotado((t - cruzaLaTiza(ultimo)) / 0.35) : 1;
+  const pasa = u * u * (3 - 2 * u);
+  for (const i of nombresDe(d, t)) {
+    if (k.coronado && i === d.ganador) continue;
+    const slot = d.canicas.indexOf(i);
+    const dib = dibujoDe(d, slot, t);
+    if (!dib) continue;
+    const c = ficha(i);
+    const en3 = e.v3?.pantallaDe(slot);
+    const s0 = en3 ? { x: en3.x, y: en3.y + en3.alto / 2 } : enPantalla(dib.p);
+    const canica = { ...s0, r: en3 ? en3.alto / 2 : RADIO_VIDRIO * e.m.e * zoom, w: c.width, h: c.height };
+    const a = lugarDelNombre(canica, antes.get(i) ?? ARRIBA, aire);
+    const b = lugarDelNombre(canica, ahora.get(i) ?? ARRIBA, aire);
+    poner(i, a.x + (b.x - a.x) * pasa, a.y + (b.y - a.y) * pasa, 1);
+  }
+}
+
+const cruzaLaTiza = (x: Datos["tiros"][number]): number => x.t + x.salida.vuelo;
+
+/** El lado de cada nombre en un turno (cuántas ya salieron), con las canicas donde quedan quietas. Se calcula una vez. */
+function ladosDelTurno(k: Kit, d: Datos, e: Escena, turno: number, o: { ficha: (i: number) => Container; aire: number }): Map<number, Lado> {
+  const hecho = e.lados.get(turno);
+  if (hecho) return hecho;
+  const p = k.pantalla();
+  const previo = d.tiros[turno - 1];
+  const cuando = Math.max(d.tTroya, previo ? cruzaLaTiza(previo) : 0);
+  const quedan = nombresDe(d, cuando);
+  const en = (i: number): { x: number; y: number } => dibujoDe(d, d.canicas.indexOf(i), cuando)?.p ?? { x: 0, y: 0 };
+  let lados: Lado[];
+  if (quedan.length === 1) lados = [haciaAdentro(d.casi.titila)];
+  else {
+    const antes = turno > 0 ? ladosDelTurno(k, d, e, turno - 1, o) : null;
+    // En 3D la cámara está un poco más lejos y la canica asoma por encima del piso: la misma cuenta, corrida lo mismo.
+    const s = e.v3 ? 1 / LEJOS_3D : 1;
+    const r = RADIO_VIDRIO * e.m.e * s;
+    lados = ladosDe(
+      quedan.map((i) => {
+        const q = en(i);
+        const c = o.ficha(i);
+        return { x: e.m.cx + q.x * e.m.e * s, y: e.m.cy + q.y * e.m.e * s - (e.v3 ? 0.6 * r : 0), r, w: c.width, h: c.height };
+      }),
+      { x0: 4, y0: p.top, x1: p.w - 4, y1: p.bottom },
+      o.aire,
+      [{ x0: 0, y0: 0, x1: (MARCADOR.x + 235) * p.k, y1: p.top + MARCADOR.y * p.k + medidasMarcador(p.k).alto + reservaDeMarcas(d.n, p.k, p.w).alto }],
+      quedan.map((i) => antes?.get(i)),
+    );
+  }
+  const mapa = new Map(quedan.map((i, j) => [i, lados[j] as Lado]));
+  e.lados.set(turno, mapa);
+  return mapa;
+}
+
+/**
+ * La grilla de la tanda previa, en la pantalla: una ficha por persona, debajo del contador y encima del relator, en el orden
+ * de la lista. Solo con más de doce. La letra nunca baja de la que se lee: si no entran todos con su apellido, van con la
+ * inicial, y si tampoco entran, la grilla pasa hojas (`hojasDe`).
+ *
+ * Las fichas son propias y no las del estadio (`S.chip`): están quietas en su casilla y no se pisan, y la revisión de cada
+ * cuadro del estadio compara cada nombre con todos los demás. Con doscientos eran veinte mil comparaciones por cuadro.
+ */
+function armarGrilla(k: Kit, d: Datos, nombres: PlanNombres, capa: Container): Grilla {
+  const { S } = k;
+  const p = k.pantalla();
+  const x0 = p.w * 0.03;
+  const y0 = p.top + (MARCADOR.y + 8) * p.k + medidasMarcador(p.k).alto + reservaDeMarcas(d.n, p.k, p.w).alto;
+  const w = p.w * 0.94;
+  const h = Math.max(40, p.bottom - 6 * p.k - y0);
+  const u = CHIP_SCALE * p.k;
+  const alto = 22 * u;
+  const aire = { x: 8 * p.k, y: 7 * p.k };
+  const piso = escalaChipLegible(p.k);
+  const textos = Array.from({ length: d.n }, () => S.text("", { fontSize: 12 * u, fontWeight: "800", fill: INK }));
+  const medir = (nivel: 2 | 3): number => {
+    textos.forEach((tx, i) => (tx.text = nombres.formas[i]?.[nivel - 1] ?? ""));
+    return anchoDeCasilla(textos.map((tx) => tx.width)) + 14 * u + aire.x;
+  };
+  let celda = medir(3);
+  if (cuantasEntran(w, h, celda, alto + aire.y, piso) < d.n) celda = medir(2);
+  const hojas = hojasDe(d, Math.max(1, cuantasEntran(w, h, celda, alto + aire.y, piso)));
+  // Todas las hojas con la misma letra: la de la que más gente tiene.
+  const lugar = hojas.reduce((m, hoja) => Math.max(m, hoja.gente.length), 1);
+  const s = repartoDe(lugar, w, h, celda, alto + aire.y, 1.15).s;
+  const fichas: Grilla["fichas"] = new Map();
+  const sale = new Map(d.oleadas.flatMap((o) => o.gente.map((i) => [i, o.t] as const)));
+  for (const hoja of hojas) {
+    const { cols, filas } = repartoDe(hoja.gente.length, w / s, h / s, celda, alto + aire.y, 1);
+    hoja.gente.forEach((i, j) => {
+      const tx = textos[i] as (typeof textos)[number];
+      // El que es más largo que su casilla se achica él solo, sin tocar a los demás.
+      const entra = Math.min(1, (celda - aire.x - 14 * u) / Math.max(1, tx.width));
+      tx.scale.set(entra);
+      const ancho = tx.width + 14 * u;
+      tx.position.set(-tx.width / 2, -tx.height / 2);
+      const c = new Container();
+      c.addChild(
+        new Graphics()
+          .roundRect(-ancho / 2 + 3 * u, -alto / 2 + 3 * u, ancho, alto, 5 * u)
+          .fill(INK)
+          .roundRect(-ancho / 2, -alto / 2, ancho, alto, 5 * u)
+          .fill(S.dark ? CREAM : 0xffffff)
+          .stroke({ width: 2 * u, color: INK }),
+        tx,
+      );
+      c.visible = false;
+      capa.addChild(c);
+      fichas.set(i, {
+        c,
+        x: x0 + w / 2 + ((j % cols) - (cols - 1) / 2) * celda * s,
+        y: y0 + h / 2 + (Math.floor(j / cols) - (filas - 1) / 2) * (alto + aire.y) * s,
+        ancho: ancho * s,
+        s,
+        sale: sale.get(i),
+      });
+    });
+  }
+  const tachas = new Graphics();
+  capa.addChild(tachas);
+  return { hojas, fichas, tachas };
+}
+
+/** La grilla en el segundo `t`: la hoja del momento, que entra de a uno, se tacha por oleadas y se apaga al irse. */
+function pintarGrilla(k: Kit, e: Escena, t: number): void {
+  const g = e.grilla;
+  if (!g) return;
+  g.tachas.clear();
+  const u = k.pantalla().k;
+  g.hojas.forEach((hoja, h) => {
+    const ultima = h === g.hojas.length - 1;
+    // La última se apaga cuando entran las canicas. Las otras se van en un parpadeo justo antes de la hoja que sigue.
+    const apaga = ultima ? acotado((t - hoja.hasta) / 0.5) : acotado((t - hoja.hasta + 0.15) / 0.15);
+    const seVe = t >= hoja.desde && apaga < 1;
+    const dura = hoja.tacha - hoja.desde;
+    const cuantos = Math.max(1, hoja.gente.length - 1);
+    let orden = 0;
+    for (const [j, i] of hoja.gente.entries()) {
+      const f = g.fichas.get(i);
+      if (!f) continue;
+      f.c.visible = false;
+      if (!seVe) continue;
+      // Con una sola hoja cada uno se tacha en su oleada. Si la oleada pasa hojas, cuando le toca a la suya.
+      const tacha = f.sale === undefined ? Infinity : g.hojas.length === 1 ? f.sale : hoja.tacha;
+      const ti = tacha + (f.sale === undefined ? 0 : (orden++ / (cuantos + 1)) * Math.min(TACHA_ESCALON, dura * 0.3));
+      const x = acotado((t - ti) / TACHA_DURA);
+      // Entra de a uno, con un salto chico: la grilla se arma como quien pasa lista, y la pantalla no queda quieta.
+      const entra = acotado((t - (hoja.desde + (h ? 0 : GRILLA_DESDE) + (j / cuantos) * (g.hojas.length > 1 ? 0.35 : GRILLA_ENTRA))) / 0.25);
+      if (entra <= 0) continue;
+      f.c.visible = true;
+      f.c.position.set(f.x, f.y);
+      f.c.scale.set(f.s * (0.82 + 0.18 * entra));
+      f.c.alpha = entra * (1 - 0.75 * x) * (1 - apaga);
+      if (x > 0) {
+        const izq = f.x - f.ancho / 2;
+        g.tachas.moveTo(izq, f.y).lineTo(izq + f.ancho * Math.min(1, x * 1.6), f.y)
+          .stroke({ width: Math.max(2, 2.4 * u), color: ROJO, alpha: (1 - 0.4 * x) * (1 - apaga) });
+      }
+    }
+  });
+}
+
+/**
+ * `?auditar=fisica` (`scripts/audit-fisica.mjs`): lo más encimadas que quedan dos canicas que se ven, cuadro a cuadro,
+ * en fracción de la suma de sus radios dibujados (la canica que salta con el golpe, con su palpito), y si una canica
+ * que juega quedó afuera de la tiza. Las que entran todavía no juegan, y las que salen se miden hasta apagarse: hasta
+ * el 13 de diciembre de 2026 se dejaban de medir a mitad del apagado (0,6), y la mano que pasaba por encima de la del
+ * tiro anterior no contaba. Ahora el umbral es el del plan (`SE_VE`).
+ */
+function medirFisica(d: Datos, t: number): void {
+  const a = (globalThis as unknown as { __fisica?: AuditoriaFisica }).__fisica;
+  if (!a || a.done) return;
+  a.pasos++;
+  const cuerpos: { p: { x: number; y: number }; r: number }[] = [];
+  d.canicas.forEach((_persona, slot) => {
+    const dib = dibujoDe(d, slot, t);
+    if (!dib || dib.velo < SE_VE) return;
+    const r = RADIO_VIDRIO * (1 + 0.22 * palpitoDe(d, slot, t));
+    cuerpos.push({ p: dib.p, r });
+    const en = d.entradas[slot];
+    const entrando = en ? t < en.t + RODAR_ENTRA : false;
+    if (dib.enJuego && !entrando && Math.hypot(dib.p.x, dib.p.y) + r > CIRCULO_R + 1e-6) a.escapes++;
+  });
+  const mano = canicaDeManoDe(d, t);
+  if (mano && mano.velo >= SE_VE) cuerpos.push({ p: mano.p, r: RADIO_MANO });
+  for (let i = 0; i < cuerpos.length; i++) {
+    for (let j = i + 1; j < cuerpos.length; j++) {
+      const ci = cuerpos[i] as (typeof cuerpos)[number];
+      const cj = cuerpos[j] as (typeof cuerpos)[number];
+      const min = ci.r + cj.r;
+      const dist = Math.hypot(ci.p.x - cj.p.x, ci.p.y - cj.p.y);
+      if (dist < min && (min - dist) / min > a.maxOverlap) {
+        a.maxOverlap = (min - dist) / min;
+        a.maxAt = Math.round(t * 100) / 100;
+      }
+    }
+  }
+  if (t >= d.duracion + 0.5) a.done = true;
 }
