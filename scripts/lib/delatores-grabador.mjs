@@ -46,20 +46,25 @@ import { crearReconocedor } from "./delatores-nombres.mjs";
  * - `faroles`: si se graba, en cada cuadro, el brillo del farolito de cada
  *   persona (`window.__faroles()`, que el Guajojó deja con `?auditar=`): si el
  *   más brillante es el de quien gana, la sala la adivina antes del cartel.
+ * - `siguen`: si se graba quiénes siguen en juego, cada vez que cambia
+ *   (`window.__nino.verdad()`, que el kit deja con `?auditar=nino`). Hace falta
+ *   donde el nombre de quien ya salió queda a la vista: en El Toborochi, las
+ *   que cayeron siguen escritas en la alfombra.
  */
 export function grabador(cfg = {}) {
-  const c = { turbo: 20, cada: 4, dibujar: false, numeros: false, marcas: [], trazos: [], escena: false, faroles: false, ...cfg };
+  const c = { turbo: 20, cada: 4, dibujar: false, numeros: false, marcas: [], trazos: [], escena: false, faroles: false, siguen: false, ...cfg };
   return `(() => {
   const CFG = ${JSON.stringify(c)};
   const crearReconocedor = ${crearReconocedor.toString()};
   const RAF = window.requestAnimationFrame.bind(window);
   let virt = 0, id = 0, cuadro = 0;
   const cbs = new Map();
+  let siguenAntes = null;
   window.__v = () => virt;
   window.requestAnimationFrame = (cb) => { cbs.set(++id, cb); return id; };
   window.cancelAnimationFrame = (x) => { cbs.delete(x); };
   performance.now = () => virt;
-  const rec = { t0: null, W: innerWidth, H: innerHeight, frames: [], nums: [], marcas: [], trazos: [], escena: [], faroles: [], subs: [], marks: [], revelado: null, fin: null, fallas: 0, errores: 0, apps: 0 };
+  const rec = { t0: null, W: innerWidth, H: innerHeight, frames: [], nums: [], marcas: [], trazos: [], escena: [], faroles: [], siguen: [], subs: [], marks: [], revelado: null, fin: null, fallas: 0, errores: 0, apps: 0 };
   window.__delator = rec;
   let app = null;
   globalThis.__PIXI_APP_INIT__ = (a) => {
@@ -168,6 +173,13 @@ export function grabador(cfg = {}) {
       if (ultimas[k] !== ds[k]) {
         ultimas[k] = ds[k];
         rec.marks.push([r3(t), k, ds[k]]);
+      }
+    }
+    if (CFG.siguen && window.__nino && typeof window.__nino.verdad === "function") {
+      const q = window.__nino.verdad().adelante.quienes, junto = q.join(",");
+      if (junto !== siguenAntes) {
+        siguenAntes = junto;
+        rec.siguen.push([r3(t), ...q]);
       }
     }
     const podio = app.stage.children[4];

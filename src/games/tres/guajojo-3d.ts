@@ -425,6 +425,10 @@ const fabrica: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     // Con más de 60 personas los discos de luz se pueden amontonar de a decenas y pesan en el celular: ahí solo hay uno, el de quien gana.
     const halos = inst(haloGeo, B.add(new MeshBasicMaterial({ color: FAROL, transparent: true, opacity: 0.42, depthWrite: false, fog: false })), completa ? n : 1);
     halos.malla.renderOrder = 1;
+    // Para el auditor de choques: de qué persona es cada pieza.
+    for (const p of [torsos, cabs, pelos, faroles]) p.malla.userData.figura = "persona";
+    for (const p of [piernas, brazos, manos]) p.malla.userData = { figura: "persona", de: (i: number) => (p.max > n ? i >> 1 : i) };
+    chullos.malla.userData = { figura: "persona", de: (i: number) => chulloDe.indexOf(i) };
     const cascos = [
       casco(piernas, caja(0.185, 0.56, 0.185, 0, -0.265, 0)),
       casco(torsos, caja(0.45, 0.47, 0.31)),

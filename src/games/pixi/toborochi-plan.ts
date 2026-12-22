@@ -4,7 +4,7 @@ import { planoEntero, planoSobre } from "./kit/director";
 import { PRIORIDAD } from "./kit/guion";
 import { nombresDelJuego } from "../nombres";
 import type { Arc, Caja, Contexto, Kit, LineaGuion, Momentos, Plan, Respuestas } from "./kit/tipos";
-import { cajaDeFlor, cajaDelArbol, disposicion, geoDe, puntoDe, type Disposicion, type Geo, type Lugar } from "./toborochi-arbol";
+import { cajaDeFlor, cajaDelArbol, conMarcador, disposicion, geoDe, puntoDe, type Disposicion, type Geo, type Lugar } from "./toborochi-arbol";
 
 /**
  * El Toborochi: el plan, puro.
@@ -53,6 +53,13 @@ export const T_SILENCIO = 0.4;
 /** Dentro de una ráfaga: cuándo termina de nublarse y llega la ola, y cuánto tarda en cruzar la copa. */
 export const OLA_LLEGA = 0.9;
 export const OLA_CRUZA = 1.4;
+/**
+ * El giro del arco pasa en la última ráfaga, antes de que se suelte ninguna: a esta hora de la ráfaga el relator nombra a
+ * la flor, y la ola llega `T_GIRO` más tarde. Así, cuando se la nombra, siguen en el árbol todas las que esa ráfaga se va
+ * a llevar: con la ola ya pasando, muchas veces quedaban solo las dos finalistas y la nombrada era una de ellas.
+ */
+export const GIRO_NOMBRA = 1.5;
+export const T_GIRO = 0.65;
 /** Desde «quedan dos», las dos finalistas quedan por lo menos a esta distancia, de centro a centro, en radios de flor. */
 export const SEPARACION = 3;
 /** Lo que tardan en separarse, en segundos de juego. */
@@ -84,6 +91,8 @@ export interface Ola {
   j: number;
   t0: number;
   t1: number;
+  /** Cuántos segundos después de empezar llega la ola a la copa: `OLA_LLEGA`, o más tarde si antes pasa el giro del arco. */
+  llega: number;
   /** Las que suelta, en el orden en que cruza el frente. */
   cae: number[];
   /** Las flores que tiemblan fuerte: entre todas las que siguen, también las que no caen. */
@@ -313,12 +322,15 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
   for (let j = 0; j < olasN; j++) {
     const lista = caeEn[j] as number[];
     const ultima = j === olasN - 1;
-    const D = T_OLA + Math.min(OLA_EXTRA_MAX, OLA_POR_CAIDA * lista.length);
+    // En el susto y en la remontada, la última ola espera a que el relator nombre a la flor del giro.
+    const espera = ultima && lista.length > 0 && (arco === "susto" || arco === "remontada") ? T_GIRO : 0;
+    const llega = OLA_LLEGA + espera;
+    const D = T_OLA + espera + Math.min(OLA_EXTRA_MAX, OLA_POR_CAIDA * lista.length);
     // El frente cruza la copa de izquierda a derecha: cada flor se suelta cuando le llega.
     const ordenada = [...lista].sort((a, b) => (lugar[a] as Lugar).u - (lugar[b] as Lugar).u || a - b);
     ordenada.forEach((i) => {
       const x01 = ((lugar[i] as Lugar).u + 1) / 2;
-      tCae[i] = t + OLA_LLEGA + OLA_CRUZA * x01 * 0.9 + 0.12 * rt();
+      tCae[i] = t + llega + OLA_CRUZA * x01 * 0.9 + 0.12 * rt();
       causa[i] = "viento";
     });
     ordenada.sort((a, b) => (tCae[a] as number) - (tCae[b] as number) || a - b);
@@ -326,7 +338,7 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     const vivas = Array.from({ length: n }, (_, i) => i).filter((i) => !(tCae[i] as number < t));
     const barajadas = vivas.map((i) => ({ i, h: hashDe(i * 31 + j, Math.floor(azar(`tiembla:${j}`) * 2 ** 30)) })).sort((a, b) => a.h - b.h || a.i - b.i);
     const cuantas = Math.min(vivas.length, 3 + Math.floor(rt() * 3));
-    olas.push({ j, t0: t, t1: t + D, cae: ordenada, tiembla: barajadas.slice(0, cuantas).map((x) => x.i), practica: lista.length === 0, ultima });
+    olas.push({ j, t0: t, t1: t + D, llega, cae: ordenada, tiembla: barajadas.slice(0, cuantas).map((x) => x.i), practica: lista.length === 0, ultima });
     t += D;
     if (!ultima) {
       const ps = premiosPorCalma[j] as number[];
@@ -350,33 +362,35 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
   const ultimaOla = olas[olas.length - 1] as Ola;
   const hilos: Hilo[] = [];
   let engancha: Engancha | null = null;
-  // Quién vive el giro del arco: una flor sorteada entre todas las que siguen cuando empieza la última ráfaga (las dos
-  // finalistas y las que esa ráfaga se lleva), nunca por quién gana: si el giro cayera siempre en una finalista, quien lo
-  // ve sabría que esa flor llega al final (`audit-delatores`). Si le toca a una de las que caen, el giro pasa y después cae.
-  const siguen = [...new Set([...ultimaOla.cae, ganador, rival])].sort((a, b) => a - b);
-  const elegida = siguen[Math.floor(rg() * siguen.length)] as number;
-  const caeDespues = (q: number, t: number): void => {
-    if (!Number.isFinite(tCae[q] as number)) return;
-    tCae[q] = t;
-    ultimaOla.cae.sort((x, y) => (tCae[x] as number) - (tCae[y] as number) || x - y);
+  // A quién nombra el relator en una ráfaga: una flor sorteada entre **todas** las que siguen en el árbol en ese instante,
+  // las finalistas y las que esa misma ráfaga se va a llevar. Elegida entre las que aguantan, la nombrada llegaba a la final
+  // más de lo que le toca y la sala lo aprendía (`audit-delatores`). Si le toca a una que cae, el giro pasa y después cae.
+  const nombrarEntre = (cuando: number): number => {
+    const siguen = Array.from({ length: n }, (_, i) => i).filter((i) => (tCae[i] as number) > cuando);
+    return siguen[Math.floor(rg() * siguen.length)] as number;
   };
+  /** La nombrada no cae antes de `t`. */
+  const caeDespues = (q: number, o: Ola, t: number): void => {
+    if ((tCae[q] as number) >= t) return;
+    tCae[q] = t;
+    o.cae.sort((x, y) => (tCae[x] as number) - (tCae[y] as number) || x - y);
+  };
+  const elegida = nombrarEntre(ultimaOla.t0 + GIRO_NOMBRA);
   if (arco === "susto") {
-    hilos.push({ quien: elegida, t0: ultimaOla.t0 + 1.5, t1: ultimaOla.t0 + 2.6 });
-    caeDespues(elegida, ultimaOla.t0 + 2.7);
+    hilos.push({ quien: elegida, t0: ultimaOla.t0 + GIRO_NOMBRA - 0.1, t1: ultimaOla.t0 + GIRO_NOMBRA + 1 });
+    caeDespues(elegida, ultimaOla, ultimaOla.t0 + GIRO_NOMBRA + 1.1);
   }
   if (arco === "remontada") {
-    engancha = { quien: elegida, t: ultimaOla.t0 + OLA_LLEGA + 0.5, dv: 0.17 };
-    caeDespues(elegida, engancha.t + 0.9);
+    engancha = { quien: elegida, t: ultimaOla.t0 + GIRO_NOMBRA - 0.45, dv: 0.17 };
+    caeDespues(elegida, ultimaOla, engancha.t + 0.9);
   }
-  // Una flor sorteada que cuelga de un hilo en la primera ráfaga: el susto también le pasa a las que no ganan. Se sortea
-  // entre todas las que siguen después de esa ráfaga, también las finalistas.
+  // Una flor que cuelga de un hilo en la primera ráfaga: el susto también le pasa a las que no ganan. Se sortea igual,
+  // entre todas las que siguen cuando se la nombra, también las que esa ráfaga se lleva.
   if (olas.length >= 2 && arco !== "susto" && rg() < 0.5) {
     const o0 = olas[0] as Ola;
-    const candidatas = Array.from({ length: n }, (_, i) => i).filter((i) => (tCae[i] as number) > o0.t0 + 2.7);
-    if (candidatas.length > 0) {
-      const quien = candidatas[Math.floor(rg() * candidatas.length)] as number;
-      hilos.push({ quien, t0: o0.t0 + 1.5, t1: o0.t0 + 2.5 });
-    }
+    const quien = nombrarEntre(o0.t0 + 1.6);
+    hilos.push({ quien, t0: o0.t0 + 1.5, t1: o0.t0 + 2.5 });
+    caeDespues(quien, o0, o0.t0 + 2.6);
   }
 
   /* ------------------------------------------- las dos finalistas, una a cada lado */
@@ -454,7 +468,7 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     guion.push({ t: o.t0 + 0.1, texto: ctx.txt(j === 0 ? "sopla" : "soplaOtra"), calor, prioridad: PRIORIDAD.importante, hacer: (k) => k.sonido.viento(o.t1 - o.t0, 0.4 + 0.6 * (j / Math.max(1, olas.length - 1)), j) });
     if (j === 0) guion.push({ t: o.t0 + 1.0, texto: ctx.txt("aguanta"), calor: 0.35 });
     // En el medio de la ráfaga, otra frase: ninguna dura más de tres segundos sin decir nada.
-    guion.push({ t: o.t0 + (j === 0 ? 2.3 : 2.0), texto: ctx.txt("ahiVa"), calor: calor + 0.05 });
+    guion.push({ t: o.t0 + (j === 0 ? 2.3 : 2.0) + (o.llega - OLA_LLEGA), texto: ctx.txt("ahiVa"), calor: calor + 0.05 });
     // Las que caen suenan a punteo, hasta seis por ráfaga, de agudo a grave.
     const sonoras = o.cae.filter((_, m) => o.cae.length <= 6 || m % Math.ceil(o.cae.length / 6) === 0).slice(0, 6);
     sonoras.forEach((q, m) => guion.push({ t: tCae[q] as number, hacer: (k) => k.sonido.una(`cae:${q}`, () => k.sonido.tono(16 - m, "evento", { dur: 0.09, vol: 0.06 })) }));
@@ -519,7 +533,7 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
   };
 
   /* ----------------------------------------------------------------- la cámara */
-  const geo = (k: Kit) => geoDe(k.pantalla(), n);
+  const geo = (k: Kit) => geoDe(conMarcador(k.pantalla(), n), n);
   const arbol = (k: Kit): Caja => cajaDelArbol(geo(k));
   const momentos: Momentos = {
     // El árbol entero, respirando un 1 %: en celular, la copa arriba y la alfombra abajo.
@@ -535,8 +549,8 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     foco: (k) => {
       const g = geo(k);
       const p = k.pantalla();
-      const c = (lugar[ganador] as Lugar);
-      const q = k.cam.toScreen(g.cx + c.u * (g.copa.ancho / 2) + apartadoEn(datos, g, ganador, Infinity), g.copa.base - c.v * g.copa.alto, p.w, p.h);
+      const c = puntoDe(g, lugar[ganador] as Lugar);
+      const q = k.cam.toScreen(c.x + apartadoEn(datos, g, ganador, Infinity), c.y, p.w, p.h);
       const z = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
       return { x: q.x, y: q.y, r: g.r * 1.7 * z };
     },
@@ -592,7 +606,7 @@ export function vientoEn(d: Datos, t: number): number {
     const u = t - o.t0;
     const D = o.t1 - o.t0;
     const sube = suave(u / OLA_LLEGA) * 0.35;
-    const cresta = u > OLA_LLEGA && u < OLA_LLEGA + OLA_CRUZA + 0.2 ? Math.sin((Math.PI * (u - OLA_LLEGA)) / (OLA_CRUZA + 0.2)) : 0;
+    const cresta = u > o.llega && u < o.llega + OLA_CRUZA + 0.2 ? Math.sin((Math.PI * (u - o.llega)) / (OLA_CRUZA + 0.2)) : 0;
     const apaga = 1 - suave((u - (D - 0.5)) / 0.5);
     return acotar((sube + 0.65 * cresta) * apaga * (o.practica ? 0.6 : 1), 0, 1);
   }
@@ -603,7 +617,7 @@ export function vientoEn(d: Datos, t: number): number {
 export function frenteEn(d: Datos, t: number): number {
   for (const o of d.olas) {
     if (t < o.t0 || t >= o.t1) continue;
-    return acotar((t - o.t0 - OLA_LLEGA) / OLA_CRUZA, -0.2, 1.2);
+    return acotar((t - o.t0 - o.llega) / OLA_CRUZA, -0.2, 1.2);
   }
   return -1;
 }

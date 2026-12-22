@@ -1,6 +1,10 @@
 import { type Game, WHEEL_MAX, app, juegoQueSeJuega, params } from "../state";
-import { SELECTOR, juegoPorDefecto, recomendar } from "./recomendar";
-import { listaBloqueada } from "./participants";
+import { T, getLang, t } from "../i18n";
+import { SELECTOR, juegoPorDefecto, limiteVisible, recomendar } from "./recomendar";
+import { claveNombre } from "./gamecard";
+import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
+import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
+import { listaBloqueada, parseNames } from "./participants";
 import { actualizarPaso } from "./siguiente";
 import { conLaBandera } from "./momentos/en-la-mesa";
 import { vitrinaActiva } from "./vitrina/bandera";
@@ -199,6 +203,8 @@ export interface ElegirDeLaVitrina {
    * un Amigo secreto, que no va de a uno).
    */
   alSellar: (n: number) => { turnos: boolean; juego: Game | null; premio: string };
+  /** El elegido a mano ya no cuenta (`soltarElElegido` de freeze.ts): vuelve a mandar el que pondría el sello. */
+  soltar?: () => void;
 }
 
 /** Cómo elige la vitrina, si está prendida. Lo pasa main.ts con `conectarVitrina`, antes de `iniciarFicha`. */
@@ -210,10 +216,21 @@ let piezaDeLaVitrina: typeof import("./vitrina/vitrina") | null = null;
 let cargandoLaVitrina = false;
 /** Si el juego entra para la lista de ahora: la vitrina lo pregunta cada vez, y la lista cambia. */
 let entraAhora: (g: Game) => boolean = () => true;
+/** Los que se recomiendan para la lista de ahora, y por qué no entra cada uno de los que no. */
+let recomendadoAhora: (g: Game) => boolean = () => false;
+let motivoAhora: (g: Game) => string | null = () => null;
 /** El sorteo que se está armando, para la frase de la carta: la misma regla que dirá la tarjeta del show. */
 let sorteoAhora = { personas: 2, premios: 1, turnos: false, deAUno: false, stand: false };
 /** Poner el juego del sello vuelve a pintar la escena (`tinkazo:juego`): esa segunda vuelta no hace falta. */
 let pintandoLaVitrina = false;
+
+/** Hay un toque de Sellar en curso. Dura también mientras espera a la llave para seguir solo (la tecla en Revisando). */
+const toqueDeSellarEnCurso = (): boolean => seTocoSellar() || hayToqueQueEspera();
+/** Avisa cuando ese toque empieza y cuando termina. Devuelve con qué dejar de oír. */
+function alCambiarElToque(fn: () => void): () => void {
+  const dejar = [alCambiarElToqueDeSellar(fn), alCambiarLaEsperaDelToque(fn)];
+  return () => dejar.forEach((f) => f());
+}
 
 /** Prende la vitrina si la bandera lo pide. Sin la bandera no hace nada y la ficha queda como siempre. */
 export function conectarVitrina(acciones: ElegirDeLaVitrina): void {
@@ -227,6 +244,7 @@ export function conectarVitrina(acciones: ElegirDeLaVitrina): void {
  * se saltean, y si el elegido a mano deja de entrar, queda el que elige el código. Turnos se decide con la regla del sello, no
  * con el botón del modo. Mientras se sella, con la lista sellada o el resultado puesto, la vitrina queda quieta y el juego lo
  * decide el sello. La pieza baja aparte, la primera vez: sin la bandera no se descarga, y mientras baja se ve la portada fija.
+ * Desde el toque de Sellar hasta la lista siguiente no baja ni se monta (docs/ux.md, principio 9): queda la portada.
  */
 function pintarVitrina(caja: HTMLElement, n: number, ganan: number, acciones: ElegirDeLaVitrina): void {
   if (pintandoLaVitrina) return;
@@ -241,7 +259,7 @@ function pintarVitrina(caja: HTMLElement, n: number, ganan: number, acciones: El
 function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: ElegirDeLaVitrina): void {
   const personas = Math.max(n, 2);
   const premios = Math.min(ganan, Math.max(n, 1));
-  const sello = acciones.alSellar(personas);
+  let sello = acciones.alSellar(personas);
   const turnos = sello.turnos;
   // Los premios de a uno: como el sello y el show, cada lugar se juega en su propio show, con la misma regla del sorteo
   // (`premios-de-a-uno.ts`). En una campaña, un Amigo secreto, el ensayo o el stand van todos juntos.
@@ -250,11 +268,31 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   const juegos = recomendar(personas, premios, turnos).games;
   const entra = (g: Game): boolean => juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
   entraAhora = entra;
+  recomendadoAhora = (g) => juegos.some((r) => r.game === g && r.fits === true && !r.apagado);
+  motivoAhora = (g) => {
+    const tope = limiteVisible(g, personas);
+    if (tope) return t(tope.clave).replace("{n}", String(tope.n));
+    const r = juegos.find((x) => x.game === g);
+    const nota = r?.note ? T[getLang()][r.note] : null;
+    return typeof nota === "function" ? (nota as (...a: number[]) => string)(...(r?.args ?? [])) : typeof nota === "string" ? nota : null;
+  };
   // En el stand la frase es la de quién sale, como la tarjeta de la ronda.
   sorteoAhora = { personas, premios, turnos, deAUno, stand: enStand() };
+  let cambio = "";
   if (!listaBloqueada() && !app.drawn) {
+    if (sello.juego === null && acciones.soltar && !entra(app.game)) {
+      // El que se eligió a mano dejó de servir para esta lista: vuelve el que pondría el sello, y una línea lo dice.
+      const antes = app.game;
+      acciones.soltar();
+      sello = acciones.alSellar(personas);
+      if (sello.juego && sello.juego !== antes) cambio = T[getLang()].vitrinaCambio(t(claveNombre(antes)), t(claveNombre(sello.juego)));
+    }
     const g = sello.juego ?? (entra(app.game) ? app.game : juegoPorDefecto(personas, premios, turnos));
     if (g !== app.game) acciones.poner(g);
+  }
+  if (!vitrina && (toqueDeSellarEnCurso() || listaBloqueada())) {
+    pintarImagenFija(caja, app.game);
+    return;
   }
   if (!piezaDeLaVitrina) {
     // Mientras baja la pieza, la portada fija del juego que va: la columna no queda vacía aunque la red tarde, y quien lee
@@ -277,6 +315,7 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   }
   if (vitrina) {
     vitrina.refrescar();
+    if (cambio) vitrina.decir(cambio);
     return;
   }
   vitrina = piezaDeLaVitrina.montarVitrina(caja, {
@@ -286,7 +325,16 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
     entra: (g) => entraAhora(g),
     bloqueada: () => listaBloqueada() || !!app.drawn,
     sorteo: () => sorteoAhora,
+    recomendado: (g) => recomendadoAhora(g),
+    motivo: (g) => motivoAhora(g),
+    nombres: parseNames,
+    alSellar: (fn) => {
+      const dejar = alCambiarElToque(() => fn(toqueDeSellarEnCurso()));
+      if (toqueDeSellarEnCurso()) fn(true);
+      return dejar;
+    },
   });
+  if (cambio) vitrina.decir(cambio);
 }
 
 /** Se llama una vez, con la herramienta armada. */
@@ -300,6 +348,10 @@ export function iniciarFicha(): void {
     document.addEventListener("tinkazo:paso", pintarEscena);
     $id("prize")?.addEventListener("change", pintarEscena);
     if (loQuePoneElSello) $id("prize")?.addEventListener("input", pintarEscena);
+    // Si la vitrina esperaba a que terminara un toque de Sellar que no selló, aparece ahora.
+    if (elegirDeLaVitrina) alCambiarElToque(() => {
+      if (!vitrina && !toqueDeSellarEnCurso()) pintarEscena();
+    });
   }
   const nombres = $id("names");
   if (nombres && typeof MutationObserver !== "undefined") new MutationObserver(pintarEscena).observe(nombres, { childList: true });

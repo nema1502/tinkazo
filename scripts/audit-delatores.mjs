@@ -175,8 +175,9 @@ async function grabar(juego, seed) {
   let page = null;
   try {
     page = await ventana();
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: grabador(grabarPara(juego)) });
-    const url = `${base}/?pose=${juego}&semilla=${seed}&n=${gente}&ganador=${seed}&pace=normal&motor=${motor}&lang=es&auditar=marcas`;
+    const grabar = grabarPara(juego);
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: grabador(grabar) });
+    const url = `${base}/?pose=${juego}&semilla=${seed}&n=${gente}&ganador=${seed}&pace=normal&motor=${motor}&lang=es&auditar=marcas${grabar.siguen ? ",nino" : ""}`;
     await page.send("Page.navigate", { url });
     const ok = await page.waitFor("window.__delator && window.__delator.fin !== null", 120_000);
     const tr = JSON.parse(await page.eval("JSON.stringify({ ...(window.__delator || {}), pose: window.__pose || null })"));
@@ -235,6 +236,8 @@ const CASILLERO = { tanda: "tanda", porton: "lugar", carril: "carril" };
 const casilleroDe = (senal) => CASILLERO[senal] ?? "puesto";
 
 const resumen = [];
+/** Los juegos donde ninguna semilla llegó al ganador: no se midió nada, y eso no es aprobar. */
+const sinMedir = [];
 const soloPlan = juegos.every(delPlan);
 const salida = { umbral: UMBRAL, n: soloPlan ? tamanos : gente, semillas: soloPlan ? rondas : N, juegos: {} };
 let juzgadas = 0;
@@ -460,6 +463,7 @@ try {
         console.log(`  … ${k}/${N} (${seg.toFixed(1)} s por semilla, faltan unos ${Math.ceil((seg * (N - k)) / 60)} min)`);
       }
     }
+    if (!filas.length) sinMedir.push(juego);
     informar({ clave: juego, etiqueta: juego, filas, malas, distintos });
   }
 } finally {
@@ -469,7 +473,7 @@ try {
 
 const min = ((Date.now() - inicio) / 60000).toFixed(1).replace(".", ",");
 console.log(`\nResumen (${min} min):`);
-for (const f of resumen) console.log(`  ${f.juego.padEnd(24)} ${f.delator.length ? `DELATA: ${f.delator.join(", ")}` : "sin delatores"}${f.mirar.length ? ` · a mirar: ${f.mirar.join(", ")}` : ""}`);
+for (const f of resumen) console.log(`  ${f.juego.padEnd(24)} ${f.delator.length ? `DELATA: ${f.delator.join(", ")}` : sinMedir.includes(f.juego) ? "sin medir" : "sin delatores"}${f.mirar.length ? ` · a mirar: ${f.mirar.join(", ")}` : ""}`);
 const esperadas = falsasAlarmas(juzgadas);
 console.log(`  ${juzgadas} señales juzgadas: por pura casualidad se esperan ${esperadas.toFixed(2).replace(".", ",")} falsas alarmas con el umbral de 1 en ${Math.round(1 / UMBRAL.alfa)}.`);
 if (json) {
@@ -477,14 +481,14 @@ if (json) {
   console.log(`  detalle en ${json}`);
 }
 const hay = resumen.some((f) => f.delator.length);
-console.log(`\n${hay ? "RECHAZADO: hay delatores" : "APROBADO: ningún delator"}`);
+console.log(`\n${hay ? "RECHAZADO: hay delatores" : sinMedir.length ? `SIN MEDIR: ninguna semilla llegó al ganador en ${sinMedir.join(", ")}` : "APROBADO: ningún delator"}`);
 emitirJson({
   auditor: "audit-delatores",
   objetivo: cual,
   checks: resumen.map((f) => ({
     name: `${f.juego}: ninguna señal adivina al ganador`,
-    ok: !f.delator.length,
-    detail: f.delator.length ? `delata: ${f.delator.join(", ")}` : f.mirar.length ? `a mirar: ${f.mirar.join(", ")}` : "",
+    ok: !f.delator.length && !sinMedir.includes(f.juego),
+    detail: sinMedir.includes(f.juego) ? "ninguna semilla llegó al ganador" : f.delator.length ? `delata: ${f.delator.join(", ")}` : f.mirar.length ? `a mirar: ${f.mirar.join(", ")}` : "",
   })),
 });
-process.exit(hay ? 1 : 0);
+process.exit(hay || sinMedir.length ? 1 : 0);

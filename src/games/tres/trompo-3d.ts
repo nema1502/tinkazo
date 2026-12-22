@@ -1,10 +1,10 @@
 import {
   BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Fog, Group,
-  IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, PointsMaterial, Quaternion,
+  IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, PointsMaterial, Quaternion,
   RingGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Vector2, Vector3, BufferGeometry, type Material, type MeshLambertMaterialParameters,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { perfil } from "./camara";
+import { aplicarPose, perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, SombrasDeContacto, type Ambiente } from "./escena";
 import { Instancias, Materiales, crearGeometrias, crearPersona, type PersonaRig } from "./figuras";
 import { hash } from "./ids";
@@ -125,6 +125,9 @@ const ALTO_TROMPO = 1.9;
 /** Un trompo de verdad es más alto que ancho: se estira a lo alto. */
 const ESTIRADO = 1.4;
 
+/** Cuánto más arriba está la tierra barrida del ruedo, en radios: ahí apoya la punta. */
+const PISO_BARRIDO = 0.004;
+
 interface PiezasTrompo {
   punta: Instancias;
   cuerpo: Instancias;
@@ -153,7 +156,8 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
   const ondas: Mesh[] = [];
   const estrellas: Sprite[] = [];
   let halo: Mesh | null = null;
-  let chicos: { rig: PersonaRig; ang: number; fase: number }[] = [];
+  let chicos: { rig: PersonaRig; ang: number; fase: number; x: number; z: number; alto: number }[] = [];
+  let sombrasChicos: SombrasDeContacto | null = null;
   let hijosFx: Group | null = null;
   const cabezas = new Map<number, { cabeza: [number, number, number]; pie: [number, number, number] }>();
 
@@ -184,6 +188,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
     const mk = (geo: BufferGeometry, material: Material): Instancias => {
       const inst = new Instancias(geo, material, Math.max(1, n), B);
       inst.malla.castShadow = true;
+      inst.malla.userData.figura = "trompo";
       motor.escena.add(inst.malla);
       return inst;
     };
@@ -213,7 +218,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
     // Adentro del ruedo la tierra está barrida: un poco más clara.
     const barrido = new Mesh(B.add(new CircleGeometry(LIM_RUEDO, 56)), B.add(new MeshLambertMaterial({ color: lighten(tierra, oscuro ? 0.14 : 0.2), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
     barrido.rotation.x = -Math.PI / 2;
-    barrido.position.y = 0.004;
+    barrido.position.y = PISO_BARRIDO;
     barrido.receiveShadow = true;
     G.add(barrido);
     // La tiza: una tira apenas temblada, y la cruz del medio.
@@ -289,9 +294,14 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
       rig.raiz.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
       // Mira al centro: el modelo mira a +x.
       rig.raiz.rotation.y = Math.atan2(Math.sin(ang), -Math.cos(ang));
+      rig.raiz.userData.figura = "publico";
       G.add(rig.raiz);
-      chicos.push({ rig, ang, fase: hash(i, 34) * 6.28 });
+      chicos.push({ rig, ang, fase: hash(i, 34) * 6.28, x: Math.cos(ang) * rad, z: Math.sin(ang) * rad, alto: s * 100 });
     }
+    // Cada uno con su sombra en los pies: sin ella parecían pegados sobre la tierra.
+    sombrasChicos = new SombrasDeContacto(motor, N, 0.3);
+    motor.escena.remove(sombrasChicos.malla);
+    G.add(sombrasChicos.malla);
   };
 
   /** Una onda en el piso, la estrella del golpe y los destellos: piezas que se reciclan. */
@@ -366,6 +376,27 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
     }
   };
 
+  /**
+   * La sombra de cada chico y, en la carta de la vitrina (que va recortada y con la cámara quieta), quién se ve: el que quedaría
+   * cortado por el borde no se dibuja.
+   */
+  const mirada = new PerspectiveCamera();
+  const punto = new Vector3();
+  const ponerChicos = (w: number, h: number, pose: Pose3D, cx: number, cz: number, R3: number): void => {
+    if (!sombrasChicos) return;
+    if (o.caja) aplicarPose(mirada, pose, w / Math.max(1, h));
+    chicos.forEach((c, i) => {
+      const entero = !o.caja || [-0.3, 0.3].every((lado) => [0, 1.08].every((alto) => {
+        punto.set(cx + (c.x + lado * c.alto) * R3, c.alto * alto * R3, cz + c.z * R3).project(mirada);
+        return Math.abs(punto.x) < 0.995 && Math.abs(punto.y) < 0.995;
+      }));
+      c.rig.raiz.visible = entero;
+      sombrasChicos?.poner(i, c.x, c.z, entero ? c.alto * 0.2 : 0, entero ? c.alto * 0.14 : 0, 0.002);
+    });
+    sombrasChicos.usar(chicos.length);
+    sombrasChicos.fin();
+  };
+
   const V = new Vector3(), Q = new Quaternion(), E = new Euler(0, 0, 0, "XZY"), ESC = new Vector3(), POS = new Vector3();
   const M = new Matrix4(), MG = new Matrix4(), MARCAS = new Matrix4();
 
@@ -412,7 +443,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
           const sx = t.sx > 1 ? 1 + (t.sx - 1) * 0.35 : t.sx, sy = t.sy > 1 ? 1 + (t.sy - 1) * 0.35 : t.sy;
           ESC.set(k * sx, k * sy * ESTIRADO, k * sx);
           // Acostado, el cuerpo descansa sobre su costado y no se hunde en la tierra.
-          POS.set(w[0], w[1] + 0.9 * k * acostado, w[2]);
+          POS.set(w[0], w[1] + PISO_BARRIDO * R3 + 0.9 * k * acostado, w[2]);
           M.compose(POS, Q, ESC);
           MARCAS.makeRotationY(t.giro);
           MG.multiplyMatrices(M, MARCAS);
@@ -501,6 +532,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
         }
 
         amb.seguir(pose);
+        ponerChicos(e.w, e.h, pose, cx3, cz3, R3);
       });
     },
     pantallaDe(id) {

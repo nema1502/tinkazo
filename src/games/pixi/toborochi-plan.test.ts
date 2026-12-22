@@ -8,7 +8,7 @@ import { DIRECCIONES, problemasDeRespuestas } from "./kit/respuestas";
 import type { Contexto, Kit } from "./kit/tipos";
 import type { Pant } from "./toborochi-arbol";
 import {
-  OLA_EXTRA_MAX, SEPARACION, T_APARTE, apartadoEn, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planToborochi, repartir, tPosa, vientoEn,
+  OLA_EXTRA_MAX, SEPARACION, T_APARTE, T_GIRO, apartadoEn, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planToborochi, repartir, tPosa, vientoEn,
   type Datos,
 } from "./toborochi-plan";
 import { geoDe, puntoDe, type Lugar } from "./toborochi-arbol";
@@ -279,6 +279,38 @@ describe("El Toborochi: el plan", () => {
     expect(finalistas / esperadas).toBeLessThan(1.25);
   });
 
+  it("a quien nombra el relator en una ráfaga no le dice nada a la sala: vale lo mismo que cualquiera de las que siguen", () => {
+    for (const n of [5, 8, 18, 60]) {
+      const cuenta = { ultima: { veces: 0, final: 0, azarFinal: 0, gana: 0, azarGana: 0 }, primera: { veces: 0, final: 0, azarFinal: 0, gana: 0, azarGana: 0 } };
+      let solas = 0;
+      for (let s = 1; s <= 1500; s++) {
+        const d = plan(n, [Math.floor(sembrar(s * 104729 + 5)() * n)], s).datos;
+        const ultima = d.olas[d.olas.length - 1]!;
+        const nombradas = d.hilos.map((h) => ({ quien: h.quien, t: h.t0 + 0.1 }));
+        if (d.engancha) nombradas.push({ quien: d.engancha.quien, t: d.engancha.t + 0.45 });
+        for (const { quien, t } of nombradas) {
+          // Lo que ve la sala en ese instante: cuántas flores siguen en el árbol.
+          const enArbol = enElArbolEn(d, t).length;
+          const c = cuenta[t > ultima.t0 ? "ultima" : "primera"];
+          c.veces++;
+          c.azarFinal += 2 / enArbol;
+          c.azarGana += 1 / enArbol;
+          if (quien === d.ganador || quien === d.rival) c.final++;
+          if (quien === d.ganador) c.gana++;
+          if (enArbol <= 2) solas++;
+        }
+      }
+      // Nunca quedan solo las dos finalistas cuando se nombra a una: ahí ya no habría a quién más nombrar.
+      expect(solas, `con ${n}`).toBe(0);
+      for (const [cual, c] of Object.entries(cuenta)) {
+        expect(c.veces, `${cual} con ${n}`).toBeGreaterThan(300);
+        const margen = (azar: number): number => 4 * Math.sqrt(azar);
+        expect(Math.abs(c.final - c.azarFinal), `${cual} con ${n}: a la final ${c.final} de ${c.veces}, por azar ${c.azarFinal.toFixed(0)}`).toBeLessThan(margen(c.azarFinal));
+        expect(Math.abs(c.gana - c.azarGana), `${cual} con ${n}: gana ${c.gana} de ${c.veces}, por azar ${c.azarGana.toFixed(0)}`).toBeLessThan(margen(c.azarGana));
+      }
+    }
+  });
+
   it("dura lo que un show: ni un parpadeo ni una eternidad", () => {
     for (const n of LISTAS) {
       const { duracion } = plan(n);
@@ -504,7 +536,7 @@ describe("El Toborochi: lo que le pregunta la escena", () => {
 
   it("la ráfaga más larga no pasa de lo que dice el tope", () => {
     const x = d(200);
-    for (const o of x.olas) expect(o.t1 - o.t0).toBeLessThanOrEqual(2.8 + OLA_EXTRA_MAX + 1e-9);
+    for (const o of x.olas) expect(o.t1 - o.t0).toBeLessThanOrEqual(2.8 + (o.ultima ? T_GIRO : 0) + OLA_EXTRA_MAX + 1e-9);
   });
 });
 
