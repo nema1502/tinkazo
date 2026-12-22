@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { conParametros } from "./ficha.mjs";
+import { MIRA_EL_MOTOR, juegosCon3D, problemaDelMotor } from "./motor-visto.mjs";
 
 const CANDIDATES = [
   process.env.CHROME,
@@ -196,13 +197,16 @@ async function puertoOcupado(port) {
 }
 
 /**
- * Lo que el sitio recuerda cuando un show tuvo que bajar del 3D al 2D (`src/games/tres/salida-2d.ts`, en el navegador y,
- * con el modo para compartir, en la pestaña) y qué juegos ya bajaron su 3D (`src/games/tres/registro.ts`). Se borra al
- * abrir cada página de un auditor que mide el show: un juego que cayó al 2D no deja en 2D, sin avisar, a los que siguen en
- * el mismo Chrome, y con la conexión lenta emulada lo que abre en 3D no depende del orden de la corrida.
+ * Lo que el sitio recuerda cuando un show tuvo que bajar hasta la calidad mínima (`src/games/tres/salida-2d.ts`). Se borra al
+ * abrir cada página de un auditor que mide el show: si no, el juego que sigue en el mismo Chrome abriría ya en el mínimo.
  */
-export const SIN_RECUERDO_3D =
-  "try { localStorage.removeItem('tinkazo.sin3d'); localStorage.removeItem('tinkazo.sin3d.contexto'); localStorage.removeItem('tinkazo.bajado3d'); sessionStorage.removeItem('tinkazo.sin3d.compartir'); } catch (e) {}";
+export const SIN_RECUERDO_3D = "try { localStorage.removeItem('tinkazo.sin3d'); } catch (e) {}";
+
+/** Los shows que no se dibujaron con lo que ve la gente (`motor-visto.mjs`): si hay alguno, el auditor sale con error. */
+const malDibujados = new Set();
+process.once("exit", () => {
+  if (malDibujados.size && !process.exitCode) process.exitCode = 1;
+});
 
 /**
  * `sinRecuerdo3D`: cada página que abre este Chrome empieza sin el recuerdo del 3D (`SIN_RECUERDO_3D`). Lo piden los
@@ -211,8 +215,11 @@ export const SIN_RECUERDO_3D =
  * `extra`: argumentos de más para Chrome. El recorrido de la política de contenido apunta un nombre a esta compu, y el auditor de
  * la llave (`--llave` de audit-flujo.mjs) lo abre sin la política del mismo origen, para contestar él los pedidos a otros
  * servidores sin que el navegador pregunte antes.
+ *
+ * `exige3D`: si un show sin `?motor=` no se dibuja en 3D, se dice y el proceso sale con error (`motor-visto.mjs`). Lo apaga solo
+ * quien prueba a propósito lo que pasa cuando el 3D se cae.
  */
-export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [], sinRecuerdo3D = false } = {}) {
+export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [], sinRecuerdo3D = false, exige3D = true } = {}) {
   limpiarViejos();
   // Con el puerto ya tomado (otra auditoría, o un Chrome que quedó suelto), la
   // espera de abajo se enganchaba a ese Chrome, que no es nuestro: cualquier
@@ -229,16 +236,15 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       // WebGL, y sin placa Chrome lo hace por software, a unos 17 cuadros por
       // segundo. Medir la fluidez así sería medir la computadora del auditor.
       ...(process.env.TINKAZO_GPU === "1" ? ["--enable-gpu", "--ignore-gpu-blocklist"] : ["--disable-gpu"]),
+      // Sin placa, Chrome ya no da WebGL si no se le pide: sin esto el auditor miraría el mundo sin WebGL y no el 3D en su
+      // calidad mínima, que es lo que ve una persona en un equipo sin placa.
+      "--enable-unsafe-swiftshader",
       // Con TINKAZO_SIN_WEBGL=1 el navegador no tiene WebGL, como un equipo
-      // viejo: para comprobar que el sorteo cae solo al motor anterior.
+      // viejo: para mirar el mundo sin WebGL (`src/games/mundo/`).
       ...(process.env.TINKAZO_SIN_WEBGL === "1" ? ["--disable-3d-apis"] : []),
       // La conexión que dice tener el navegador (`navigator.connection.effectiveType`) la estima Chrome de lo que tardan los
-      // pedidos, y con la página ocupada (el reloj en turbo, la CPU frenada) pasa de "4g" a "3g" a partir de la segunda página del
-      // mismo Chrome. El sitio no arranca el 3D con 3g o menos (`permite3d.ts`), salvo que el juego ya esté bajado (`yaBajado`),
-      // y cae al 2D sin avisar. Cada página del auditor abre sin nada bajado (`sinRecuerdo3D` borra `tinkazo.bajado3d`): un auditor que abre
-      // varias páginas medía el 2D creyendo que era el 3D (la línea de base de la carrera del 6 de noviembre de 2026). Por eso
-      // el Chrome de los auditores tiene la conexión fija en 4G. `TINKAZO_CONEXION=3G` (o 2G, Slow-2G) la cambia para probar
-      // lo que pasa con una conexión lenta; vacío la deja como la estime Chrome.
+      // pedidos, y con la página ocupada pasa de "4g" a "3g". Va fija en 4G para que ninguna corrida dependa de eso.
+      // `TINKAZO_CONEXION=3G` (o 2G, Slow-2G) la cambia para probar una conexión lenta; vacío la deja como la estime Chrome.
       ...(CONEXION ? [`--force-effective-connection-type=${CONEXION}`] : []),
       // El idioma de una persona de acá: sin esto el navegador sin interfaz
       // toma el del sistema, y la página elige idioma según el navegador.
@@ -351,6 +357,18 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       const cdp = new CDP(ws);
       await cdp.send("Runtime.enable");
       await cdp.send("Page.enable");
+      if (exige3D) {
+        ws.addEventListener("message", (ev) => {
+          const m = JSON.parse(ev.data);
+          if (m.method !== "Runtime.bindingCalled" || m.params.name !== "__motorDibujo") return;
+          const mal = problemaDelMotor(JSON.parse(m.params.payload), { con3D: juegosCon3D(), sinWebgl: process.env.TINKAZO_SIN_WEBGL === "1" });
+          if (!mal || malDibujados.has(mal)) return;
+          malDibujados.add(mal);
+          console.error(`  ✗ ${mal}`);
+        });
+        await cdp.send("Runtime.addBinding", { name: "__motorDibujo" });
+        await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: MIRA_EL_MOTOR });
+      }
       if (sinRecuerdo3D) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: SIN_RECUERDO_3D });
       await cdp.send("Page.navigate", { url });
       return cdp;

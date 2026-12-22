@@ -8,6 +8,7 @@
 import { videoDescarga } from "../flags";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
+import { elAparatoPuede } from "./aparato";
 import { carasDe } from "./caras";
 import { caminoDelVideo, conCodificador, conGrabador, FRECUENCIA, respirar, type Camino, type Trabajo } from "./codificar";
 import { escenaDeQuienGano } from "./escena-gana";
@@ -64,7 +65,7 @@ async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, caras: Ret
   // Al grabar en vivo no se puede ir más lento que el reloj: el juego entero, con su codificación al lado, no entra en un teléfono.
   if (modo === "nunca" || (enVivo && modo !== "siempre")) return micro();
   try {
-    if (!saleEnElVideo(s.juego) || (modo !== "siempre" && !(await import("../games/engine")).usa3D(s.juego))) return await micro();
+    if (!saleEnElVideo(s.juego) || (modo !== "siempre" && !(await elAparatoPuede(s.juego)))) return await micro();
     const fuente = await abrirElJuego(s, m, { comoConPlaca: modo === "siempre", senal: o.senal, avance: (k) => o.alAvanzar?.(ABRIR * (0.25 + 0.6 * k)) });
     if (modo !== "siempre") {
       // Los primeros cuadros pagan el arranque: se miden repitiendo el mismo, sin mover el juego.

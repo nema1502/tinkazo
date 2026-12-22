@@ -38,6 +38,8 @@ import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
+import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
@@ -87,9 +89,11 @@ function textosPorPagina(): Plugin[] {
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
     const cuando = Math.max(statSync(i18n).mtimeMs, statSync(textosDeCostos).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
-      const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const cargar = () => runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const { module } = await (sitioNuevoEnElArmado(entorno) ? conElEntorno(entorno, process.env, cargar) : cargar());
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
       for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l]);
+      if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -136,6 +140,8 @@ function textosPorPagina(): Plugin[] {
     return [...vistos];
   };
 
+  textosParaLaCaraNueva = async () => (await diccionario()).es;
+
   /** Si una página trae algún bloque con números: si no, no hace falta el diccionario. */
   const llevaNumeros = (html: string): boolean => /\sdata-(?:i-)?con-(?:comision|retiro|evento)\b/.test(html);
 
@@ -159,7 +165,9 @@ function textosPorPagina(): Plugin[] {
       async handler(_html, ctx) {
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
-        const fuente = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(ctx.filename, "utf8");
+        const deHoy = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(ctx.filename, "utf8");
+        // Con el sitio nuevo, las claves y el código salen de la página como quedó escrita. El blog tiene su propio aspecto.
+        const fuente = (!delBlog && sitioNuevoEnElArmado(entorno) ? (await caraDelSitio()).paginaNueva(basename(ctx.filename), deHoy, entorno, (await diccionario()).es) : null) ?? deHoy;
         const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => resolve(raiz, m[1] as string));
         if (entradas.length === 0) return;
         // La herramienta importa el diccionario entero: no necesita el suyo.
@@ -192,9 +200,11 @@ function textosPorPagina(): Plugin[] {
         // Los textos de la noche completa a la vista no van en la página: bajan con su código, solo con `?noche=1`
         // (`src/noche-textos.ts`). Sin la bandera, la página no los usa y no tiene que cargarlos.
         for (const k of Object.keys(TEXTOS_DE_LA_NOCHE.es)) claves.delete(k);
-        if (!conLaCuentaDelPremio(entorno, fuente).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
+        // Una página nueva ya abrió sus bloques: qué textos llevan números lo dice la de siempre.
+        const conNumero = fuente === deHoy ? pagina.claves : new Map([...paginaConNumeros(entorno, deHoy, T.es).claves, ...pagina.claves]);
+        if (!conLaCuentaDelPremio(entorno, deHoy).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
         // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
-        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), pagina.claves));
+        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : comoSeLeen(fuente !== deHoy, textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero)));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
         return [{ tag: "script", attrs: { type: "application/json", id: "textos" }, children: json, injectTo: "body" }];
@@ -202,6 +212,95 @@ function textosPorPagina(): Plugin[] {
     },
   };
   return [numeros, porPagina];
+}
+
+/** El diccionario con que se escriben las páginas nuevas: el mismo de `textosPorPagina`, con lo que haya prendido este armado. */
+let textosParaLaCaraNueva: () => Promise<Dict> = () => Promise.reject(new Error("El diccionario de las páginas todavía no está listo."));
+/** Lo que escribe las páginas nuevas. Se carga una vez y solo si hace falta: así la configuración no arrastra código del navegador. */
+let conCaraNueva: Promise<typeof import("./src/sitio/en-el-build")> | undefined;
+const caraDelSitio = (): Promise<typeof import("./src/sitio/en-el-build")> =>
+  (conCaraNueva ??= runnerImport<typeof import("./src/sitio/en-el-build")>(resolve(__dirname, "src/sitio/en-el-build.ts"), { configFile: false, logLevel: "silent" }).then((r) => r.module));
+
+/**
+ * El sitio con la cara nueva (`src/sitio/en-el-build.ts`), solo con `VITE_SITIO_NUEVO=1`: cada página que ya la tiene sale con su
+ * cuerpo nuevo, y las demás piden la hoja de siempre, que deja de venir con `src/pagina.ts`. Sin la variable no cambia nada, y el
+ * armado se frena si un módulo de `src/sitio/` se cuela en algún trozo.
+ */
+function caraNueva(): Plugin[] {
+  const SIN_HOJA = "\0tinkazo-sin-la-hoja-de-siempre.css", MUNDOS = resolve(__dirname, "src/sitio/mundos");
+  const FOTOS = readdirSync(MUNDOS).filter((f) => f.endsWith(".webp"));
+  let entorno: Record<string, string> = {}, prendido = false;
+  return [{
+    name: "tinkazo:la-hoja-del-blog",
+    // El blog se escribe en su propio paso (`blog`), después del de abajo: recién ahí se le puede dar la hoja que ya no viene con el código.
+    transformIndexHtml: { order: "pre", handler: (html, ctx) => (prendido && idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.paginaDeSiempre(html)) : html) },
+  }, {
+    name: "tinkazo:la-hoja-primero",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, ctx) => (prendido && !/<body class="sitio /.test(html) && basename(ctx.filename) !== "index.html" ? caraDelSitio().then((c) => c.laHojaPrimero(html)) : html),
+    },
+  }, {
+    name: "tinkazo:cara-nueva",
+    enforce: "pre",
+    config(_config, { mode }) {
+      const problemas = problemasDelSitioNuevo(loadEnv(mode, __dirname, ["VITE_"]));
+      if (problemas.length) throw new Error(problemas.join("\n"));
+    },
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+      prendido = sitioNuevoEnElArmado(entorno);
+    },
+    resolveId: {
+      order: "pre",
+      filter: { id: /^\.\/styles\.css$/ },
+      handler: (_fuente, desde) => (prendido && desde && rutaNormal(desde).endsWith("/src/pagina.ts") ? SIN_HOJA : null),
+    },
+    load: { filter: { id: /tinkazo-sin-la-hoja-de-siempre/ }, handler: (id) => (id === SIN_HOJA ? "" : null) },
+    // El portugués de la portada suma sus textos nuevos en el mismo archivo que baja al elegirlo.
+    transform: {
+      filter: { id: /\/src\/idiomas\/pt\.ts$/ },
+      handler: (codigo) => (prendido ? { code: `import { TEXTOS_SITIO_PT } from "../sitio/textos-pt";\n${codigo}\nObject.assign(PT, TEXTOS_SITIO_PT);\n`, map: null } : null),
+    },
+    transformIndexHtml: {
+      order: "pre",
+      async handler(html, ctx) {
+        const archivo = basename(ctx.filename);
+        if (!prendido) return html;
+        // La prueba de la llave vive en su carpeta y no usa nada del sitio.
+        if (relative(__dirname, ctx.filename) !== archivo) return html;
+        const cara = await caraDelSitio();
+        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
+      },
+    },
+    // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.
+    configureServer(servidor) {
+      if (prendido) servidor.middlewares.use("/figuras", (pedido, respuesta, sigue) => {
+        void caraDelSitio().then(({ FIGURAS_APARTE, figuraAparte }) => {
+          const figura = basename((pedido.url ?? "").split("?")[0] ?? "");
+          if (!(figura in FIGURAS_APARTE)) return void sigue();
+          respuesta.setHeader("Content-Type", "image/svg+xml");
+          respuesta.end(figuraAparte(figura));
+        });
+      });
+      if (prendido) servidor.middlewares.use("/mundos", (pedido, respuesta, sigue) => {
+        const foto = FOTOS.find((f) => f === basename((pedido.url ?? "").split("?")[0] ?? ""));
+        if (!foto) return void sigue();
+        respuesta.setHeader("Content-Type", "image/webp");
+        respuesta.end(readFileSync(resolve(MUNDOS, foto)));
+      });
+    },
+    async generateBundle(_salida, bundle) {
+      if (prendido) {
+        const { FIGURAS_APARTE, figuraAparte } = await caraDelSitio();
+        for (const figura of Object.keys(FIGURAS_APARTE)) this.emitFile({ type: "asset", fileName: `figuras/${figura}`, source: figuraAparte(figura) });
+        for (const foto of FOTOS) this.emitFile({ type: "asset", fileName: `mundos/${foto}`, source: readFileSync(resolve(MUNDOS, foto)) });
+        return;
+      }
+      const sueltos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? Object.keys(t.modules) : [])).filter((id) => rutaNormal(id).includes("/src/sitio/"));
+      if (sueltos.length) this.error(`El sitio nuevo viajó en un armado sin VITE_SITIO_NUEVO: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
+    },
+  }];
 }
 
 /**
@@ -882,6 +981,8 @@ function blog(): Plugin {
       order: "pre",
       async handler(html, ctx) {
         const suya = idiomaDelBlog(__dirname, ctx.filename);
+        // Lo que se abre desde un enlace (el comprobante, el evento) no lo lleva, tampoco con la cara nueva, donde su pie es el completo.
+        if (/<body class="sitio s-(?:comprobar|evento)/.test(html)) return html;
         return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
       },
     },
@@ -1019,6 +1120,7 @@ export default defineConfig({
     gratisPorMesEnLasPaginas(),
     cuentaDelPremioEnTerminos(),
     ...textosPorPagina(),
+    ...caraNueva(),
     versionEnLasPaginas(),
     adelantarLectura(),
     vigiaDeCarga(),

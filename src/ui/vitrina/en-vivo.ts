@@ -374,7 +374,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   }
 
   function aparato(baja: boolean): AparatoDeLaVitrina {
-    return { ...entorno3D(false), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: params.get("motor") };
+    return { ...entorno3D(), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: params.get("motor") };
   }
 
   async function montar(mio: number): Promise<void> {

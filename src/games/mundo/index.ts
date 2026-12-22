@@ -1,0 +1,171 @@
+import { $ } from "../../dom";
+import { getLang, setPickSeed, T, t as frase } from "../../i18n";
+import { musicBreath, musicCue, startMusic, stopMusic } from "../../music";
+import { beep, callarEfectos, fanfare, note, sonidoDelJuego } from "../../sound";
+import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
+import { darLosPasos, Repartidor } from "../cuadros-parejos";
+import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
+import { sembrar, semillaDe } from "../pixi/kit/azar";
+import { cuadroOCierre } from "../pixi/cuadro-seguro";
+import { tiemposFoco } from "../pixi/foco";
+import { showDeNoche } from "../tema-del-show";
+import { topeDelPlan } from "../tope-del-3d";
+import { precargarRonda, rondaDelJuego } from "./de-los-juegos";
+import { dudanEn } from "./ronda";
+import { crearMundo, precargarImagen } from "./vista";
+
+/** Baja lo que el mundo de este juego necesita, antes de que haga falta: su imagen y su plan, si lo tiene aparte. */
+export function precargarMundo(juego: Game, oscuro: boolean): void {
+  precargarImagen(juego, oscuro);
+  void precargarRonda(juego);
+}
+
+/**
+ * El show en un navegador sin WebGL, o donde el 3D no llegó a bajar: el mundo del juego en una imagen, con las personas de la
+ * lista adentro, hasta que queda quien ganó (`vista.ts`). Cumple el contrato de `docs/juegos.md` como cualquier juego: recibe a
+ * quien ganó ya elegido, llama a `done` siempre, sale todo de la ronda (nada de `Math.random`), respeta el mudo, el movimiento
+ * reducido, la duración elegida, la tarjeta de cómo se juega y la hora fija de la sala (`en-hora.ts`), así también se ve en el
+ * celular de quien mira.
+ */
+export async function mundoShow(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, done: () => void): Promise<void> {
+  if (skipMotion()) {
+    done();
+    return;
+  }
+  const semilla = semillaDe(beacon.randomness);
+  const rng = sembrar(semilla);
+  setPickSeed(rng);
+  // El horario se toma antes de esperar el plan: lo que se lo espera sale de lo que falta para la hora de la sala.
+  const conHora = tomarHorario();
+  const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(conHora?.horario));
+  const F = tiemposFoco(ronda.arco);
+  setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
+  const ritmo = paceFactor();
+
+  const estadio = $("stadium"), lienzo = $("race-canvas"), relator = $("commentary"), lector = $("commentary-sr");
+  const oscuro = showDeNoche();
+  relator.textContent = lector.textContent = "";
+  relator.classList.remove("grito");
+  $("st-round").textContent = `${frase("seed")} ${beacon.round}`;
+  lienzo.style.visibility = "hidden";
+  for (const k of ["cartel", "mitad", "arranco", "corona", "retenido"]) delete lienzo.dataset[k];
+  estadio.dataset.motor = "mundo";
+  estadio.dataset.juego = game;
+  const mundo = crearMundo(estadio, { juego: game, nombres, ganadores, oscuro, semilla });
+  mundo.poner({ siguen: ronda.siguen(0) });
+  startMusic(parseInt(beacon.randomness.slice(8, 16), 16));
+  sonidoDelJuego(game, false);
+
+  let t = 0, espera = 0, linea = 0, quedaban = ronda.siguen(0).length;
+  let coronado = false, respiro = false, muerto = false, raf = 0;
+  const alCerrar: (() => void)[] = [];
+  const cerrar = (): void => {
+    if (muerto) return;
+    muerto = true;
+    cancelAnimationFrame(raf);
+    for (const f of alCerrar) f();
+    mundo.soltar();
+    lienzo.style.visibility = "";
+    delete estadio.dataset.motor;
+    releaseScreen();
+    estadio.style.display = "none";
+    document.body.style.overflow = "";
+    registerSkip(null);
+    setPickSeed(null);
+    stopMusic();
+    $("sec-draw").scrollIntoView({ behavior: "smooth", block: "start" });
+    done();
+  };
+  const decir = (texto: string, calor: number, palabra = false): void => {
+    relator.textContent = palabra ? "" : texto;
+    if (palabra) {
+      // La palabra de la sala: grande en la escena, y dicha al lector de pantalla, que no ve la escena.
+      mundo.palabra(texto);
+      lector.textContent = texto;
+      musicCue(calor);
+      return;
+    }
+    relator.animate?.([{ transform: "translateX(-50%) scale(0.8)" }, { transform: "translateX(-50%) scale(1)" }], { duration: 240, easing: "ease-out" });
+    musicCue(calor);
+  };
+  const coronar = (): void => {
+    if (coronado) return;
+    coronado = true;
+    decir(T[getLang()].cWin(winnersLabel(nombres, ganadores), ganadores.length > 1), 1);
+    mundo.coronar();
+    fanfare();
+    lienzo.dataset.corona = String(Date.now());
+    avisarCorona();
+  };
+  /** Un paso del juego. Lo que se ve es función de `t`: saltar da lo mismo que llegar mirando. */
+  const paso = (dt: number): void => {
+    if (muerto) return;
+    t += dt;
+    if (!respiro && t >= ronda.duracion - 0.4 / ritmo) {
+      respiro = true;
+      musicBreath();
+    }
+    // Si se acumulan (el show se pone al día), se dice la última.
+    let decirla: (typeof ronda.lineas)[number] | null = null;
+    for (let l = ronda.lineas[linea]; l && l.t <= t; l = ronda.lineas[++linea]) decirla = l;
+    if (t < ronda.duracion) {
+      if (decirla) decir(typeof decirla.texto === "function" ? decirla.texto() : decirla.texto, decirla.calor, decirla.palabra);
+      const quedan = ronda.siguen(t).length;
+      // Salir suena igual para todos: un solo tono suave que baja.
+      if (quedan < quedaban) beep(note(4), 0.16, "sine", 0.05);
+      quedaban = quedan;
+      return;
+    }
+    espera += dt * ritmo;
+    if (espera >= F.golpe) coronar();
+    if (espera >= WINNER_HOLD + F.placa) cerrar();
+  };
+  const saltar = (): void => {
+    if (coronado || muerto) return;
+    t = ronda.duracion;
+    espera = F.golpe;
+    linea = ronda.lineas.length;
+    coronar();
+  };
+
+  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos }) : null;
+  if (reloj) {
+    const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
+    document.addEventListener("visibilitychange", visible);
+    anotarCierre(cerrar);
+    alCerrar.push(() => document.removeEventListener("visibilitychange", visible), () => anotarCierre(null));
+  }
+  let antes = 0;
+  const repartidor = new Repartidor();
+  const cuadro = (now: number): void => {
+    if (reloj) {
+      const primero = !reloj.estado.arranco;
+      reloj.cuadro(now, (d) => {
+        paso(d);
+        return !muerto;
+      }, () => t >= ronda.decisivo);
+      if (primero) lienzo.dataset.arranco = String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego())));
+      if (reloj.estado.retenidoS > 0) lienzo.dataset.retenido = reloj.estado.retenidoS.toFixed(2);
+    } else {
+      if (!antes) lienzo.dataset.arranco = String(Date.now());
+      darLosPasos(antes ? repartidor.pasos(now - antes, document.hidden) : [0], (d) => paso(d / ritmo));
+    }
+    antes = now;
+    if (!muerto && t < ronda.duracion) mundo.poner({ siguen: ronda.siguen(t), adelante: ronda.adelante(t), dudan: dudanEn(ronda, t, semilla), sinContador: t >= (ronda.sinContador ?? Infinity) });
+  };
+  const vuelta = (now: number): void => {
+    if (!muerto && cuadroOCierre(cuadro, now, cerrar) && !muerto) raf = requestAnimationFrame(vuelta);
+  };
+  const arrancar = (): void => {
+    if (muerto) return;
+    estadio.style.display = "block";
+    document.body.style.overflow = "hidden";
+    takeOverScreen(estadio);
+    registerSkip(saltar);
+    raf = requestAnimationFrame(vuelta);
+  };
+  const compuerta = takeShowGate();
+  if (compuerta) void compuerta.then(arrancar);
+  else arrancar();
+}

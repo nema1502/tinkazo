@@ -39,6 +39,7 @@ export function loDeAntes(persona: string | null | undefined): LoDeAntes {
 export function olvidarLoDeAntes(): void {
   deCadaPersona = null;
   leidas = null;
+  calladas = null;
 }
 
 /**
@@ -50,10 +51,25 @@ let leidas: Set<string> | null = null;
 /** El estado de `persona` contestó: lo de antes que es suyo ya se sabe. */
 export function anotarLeida(persona: string): void {
   (leidas ??= new Set()).add(persona);
+  calladas?.delete(persona);
+}
+
+/** Las personas cuya última lectura volvió sin una respuesta firme: ya no se está esperando. */
+let calladas: Set<string> | null = null;
+
+/** El servicio no contestó por `persona`. */
+export function anotarSinRespuesta(persona: string): void {
+  (calladas ??= new Set()).add(persona);
 }
 
 /** Si `persona` es del ingreso propio y su estado todavía no contestó en esta página. */
 export const sinLeerTodavia = (persona: string | null | undefined): boolean => typeof persona === "string" && /^tk:[0-9a-f]{64}$/.test(persona) && !leidas?.has(persona);
+
+/**
+ * Si todavía se espera la primera respuesta del servicio sobre `persona`: hasta entonces no se sabe qué selló en sus otros aparatos, y
+ * Mis sorteos dice que los busca (#792). Si el servicio no contestó, no.
+ */
+export const buscandoLoDe = (persona: string | null | undefined): boolean => sinLeerTodavia(persona) && !calladas?.has(persona as string);
 
 /**
  * Si `marca` es de `persona` por lo de antes: es una de sus marcas adoptadas, o se hizo para una de sus cuentas de antes. `coincide`

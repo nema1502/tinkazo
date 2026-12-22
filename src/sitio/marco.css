@@ -1,0 +1,91 @@
+/*
+  La cabecera y el pie, los mismos en todas las páginas nuevas y en la portada. En la herramienta la cabecera sigue siendo la suya: por
+  eso cada regla se frena con data-vista="app".
+*/
+body:not([data-vista="app"]) .s-cab { position: fixed; z-index: 40; left: 0; right: 0; top: 0; padding: env(safe-area-inset-top, 0px) 0 0; border: 0; background: none; color: var(--s-titulo); transition: background-color .25s linear; }
+body:not([data-vista="app"]) .s-cab.baja { background: rgba(var(--s-velo), .96); }
+body:not([data-vista="app"]) .s-cab .bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; width: 100%; max-width: none; height: 66px; margin: 0; padding: 0 12px 0 14px; }
+.s-cab .wordmark { min-width: 44px; justify-content: center; }
+.s-marca.wordmark { display: inline-flex; align-items: center; gap: 11px; flex: none; min-height: 48px; margin-right: auto; color: inherit; font-size: 20px; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; text-decoration: none; }
+.s-marca .wm-text b { color: var(--magenta-ink); }
+.s-ficha { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid #191919; border-radius: 11px; background: #ffc629; box-shadow: 3px 3px 0 #ff5cb3; transform: rotate(-4deg); }
+.s-ficha svg { width: 22px; height: 26px; fill: #191919; animation: s-llamita 5s steps(1) infinite; }
+@keyframes s-llamita { 0%, 88%, 92%, 100% { transform: none; } 90% { transform: translateY(-3px); } 94% { transform: translateY(-2px); } 96% { transform: none; } }
+
+body:not([data-vista="app"]) .s-cab .topnav { position: relative; flex: none; order: 2; margin: 0; padding: 0; }
+body:not([data-vista="app"]) .s-cab .mas-btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0 13px; border: 0; border-radius: 13px; background: rgba(var(--s-velo), .86); color: inherit; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+body:not([data-vista="app"]) .s-cab .mas-lista { position: absolute; right: 0; top: calc(100% + 8px); display: none; width: min(270px, calc(100vw - 28px)); padding: 8px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: 0 18px 50px rgba(8, 5, 16, .5); }
+body:not([data-vista="app"]) .s-cab .mas.abierto .mas-lista { display: grid; }
+body:not([data-vista="app"]) .s-cab .mas-lista a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 12px; color: inherit; font-size: 18px; font-weight: 800; text-decoration: none; }
+body:not([data-vista="app"]) .s-cab .mas-lista a:hover { background: var(--field); }
+body:not([data-vista="app"]) .s-cab .mas-lista a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) body [data-campana-enlace] { display: none !important; }
+
+body:not([data-vista="app"]) .s-cab .pg-lado, body:not([data-vista="app"]) .s-cab .header-lado { display: contents; }
+/* El idioma: un solo botón, con un globo y el de ahora, que abre la lista (src/ui/idiomas.ts). La flecha entra desde 700 px: en la
+   portada la pone la hoja de la herramienta, y en las demás, la clase del botón. */
+body:not([data-vista="app"]) .s-cab .langs { display: flex; order: 3; flex: none; }
+body:not([data-vista="app"]) .s-cab .langs button { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 46px; padding: 0 9px; border: 0; border-radius: 13px; background: rgba(var(--s-velo), .86); box-shadow: none; color: inherit; font: inherit; font-size: 16px; font-weight: 800; text-transform: uppercase; cursor: pointer; }
+body:not([data-vista="app"]) .s-cab .langs button::before {
+  content: ""; flex: none; width: 15px; height: 15px; margin-right: 5px; background: currentColor;
+  -webkit-mask: var(--globo) center / contain no-repeat; mask: var(--globo) center / contain no-repeat;
+  --globo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4'%3E%3Ccircle cx='12' cy='12' r='9.8'/%3E%3Cpath d='M2.1 12h19.8M12 2.1c2.8 2.8 4.1 6.1 4.1 9.9s-1.3 7.1-4.1 9.9M12 2.1C9.2 4.9 7.9 8.2 7.9 12s1.3 7.1 4.1 9.9'/%3E%3C/svg%3E");
+}
+body:not([data-vista="app"]) .s-cab .langs button:is([aria-expanded="true"], [aria-busy="true"]) { background: var(--yellow); color: #191919; }
+@media (prefers-reduced-motion: no-preference) { .s-cab .langs button[aria-busy="true"]::before { animation: s-globo .8s linear infinite; } }
+@keyframes s-globo { to { transform: rotate(360deg); } }
+@media (forced-colors: active) { body:not([data-vista="app"]) .s-cab .langs button::before { forced-color-adjust: none; background: ButtonText; } }
+@media (min-width: 700px) { .sitio .s-idioma::after { content: ""; flex: none; margin-left: 7px; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; } }
+/* La lista que abre, con la misma forma que los paneles. */
+body:not([data-vista="app"]) .idi-lista { border: 0; border-radius: 20px; box-shadow: 0 18px 50px rgba(8, 5, 16, .5); overflow: hidden; }
+body:not([data-vista="app"]) .idi-lista .idi-globo { border-bottom: 0; }
+body:not([data-vista="app"]) .idi-lista .idi-op:hover { background: var(--field); }
+body:not([data-vista="app"]) .s-cab .cuenta-chip, body:not([data-vista="app"]) .s-cab .auth { order: 4; flex: none; }
+body:not([data-vista="app"]) .s-cab .cuenta-chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--s-titulo); color: var(--s-trazo); box-shadow: 0 4px 0 var(--s-canto-chip); font-size: 16px; font-weight: 800; text-decoration: none; }
+body:not([data-vista="app"]) .s-cab .cuenta-chip:active { transform: translateY(4px); box-shadow: none; }
+body:not([data-vista="app"]) .s-cab .cuenta-chip .cc-ico, body:not([data-vista="app"]) .s-cab .cuenta-chip .cc-ico svg { display: block; width: 20px; height: 20px; }
+.sitio .cuenta-chip .cc-cara { position: relative; display: grid; place-items: center; width: 28px; height: 28px; }
+.sitio .cuenta-chip .hello-face { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--s-trazo); color: var(--s-titulo); }
+.sitio .cuenta-chip .hello-face svg { width: 18px; height: 18px; }
+.sitio .cuenta-chip .cc-ok { position: absolute; right: -5px; bottom: -4px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 5px; background: #17c3b2; color: #191919; }
+.sitio .cuenta-chip .cc-ok svg { width: 11px; height: 11px; }
+.sitio .cuenta-chip .cc-txt { display: none; }
+.s-cab :focus-visible { outline-color: var(--s-titulo); }
+.s-cab .mas-lista :focus-visible { outline-color: var(--ink); outline-offset: -3px; }
+@media (max-width: 459px) { .sitio .cuenta-chip .cc-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 374px) { body:not([data-vista="app"]) .s-cab .wm-text { display: none; } }
+
+/* Lo del menú, el idioma y la cuenta van juntos a la derecha, también con la fila sobrada de lugar. */
+body:not([data-vista="app"]) .s-cab .wordmark { flex: none; margin-right: auto; }
+body:not([data-vista="app"]) .s-cab .mas-btn::after { content: ""; flex: none; margin-left: 7px; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
+/* La cuenta de adentro va con su cara. El nombre entra desde 1500 px: antes empujaba el menú. */
+@media (max-width: 1499px) { body:not([data-vista="app"]) .s-cab .cuenta-chip .cc-txt { display: none; } }
+
+/* El blog lleva sus dos enlaces, uno por idioma, y se ve el del idioma en que se lee. En la fila de la compu no hay lugar: está en el pie. */
+html[lang="en"] :is(.s-cab, .s-pie) a[href="/blog"], html:not([lang="en"]) :is(.s-cab, .s-pie) a[href="/en/blog"] { display: none !important; }
+@media (min-width: 1280px) { body:not([data-vista="app"]) .s-cab .mas-lista a[hreflang] { display: none !important; } }
+
+/* En la compu el menú va entero, en la fila. Recién desde 1280 px: con los siete enlaces, el idioma, el modo y la cuenta, antes no entra. */
+@media (min-width: 1280px) {
+  body:not([data-vista="app"]) .s-cab .bar { height: 78px; padding: 0 34px; gap: 10px; }
+  body:not([data-vista="app"]) .s-cab .topnav { order: 1; margin-right: auto; }
+  body:not([data-vista="app"]) .s-cab .wordmark { margin-right: 8px; }
+  body:not([data-vista="app"]) .s-cab .mas-btn { display: none; }
+  body:not([data-vista="app"]) .s-cab .mas-lista { position: static; display: flex !important; width: auto; padding: 0; background: none; color: inherit; box-shadow: none; }
+  body:not([data-vista="app"]) .s-cab .mas-lista a { min-height: 46px; padding: 0 clamp(7px, 5vw - 57px, 12px); font-size: 17px; white-space: nowrap; text-shadow: 0 0 5px rgba(var(--s-velo), .9), 0 0 2px rgba(var(--s-velo), .9); }
+  body:not([data-vista="app"]) .s-cab .mas-lista a[href="/#como-se-usa"] { display: none; }
+  body:not([data-vista="app"]) .s-cab .mas-lista a:hover { background: rgba(var(--s-velo), .5); }
+  body:not([data-vista="app"]) .s-cab .mas-lista a[aria-current="page"] { background: var(--s-titulo); color: var(--s-trazo); text-shadow: none; }
+  .s-cab .mas-lista :focus-visible { outline-color: var(--s-titulo); }
+}
+
+body:not([data-vista="app"]) .s-pie { margin: 0; padding: 44px 18px calc(48px + env(safe-area-inset-bottom, 0px)); border: 0; background: #171126; color: #cfc6b4; --ink: #f6efe2; }
+body:not([data-vista="app"]) .s-pie .bar { display: grid; justify-items: center; gap: 16px; max-width: 1000px; margin: 0 auto; padding: 0; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: 0; text-align: center; text-transform: none; color: inherit; }
+body:not([data-vista="app"]) .s-pie .pies, .s-pie .pies-lista { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+body:not([data-vista="app"]) .s-pie .pies a, body:not([data-vista="app"]) .s-pie summary { display: inline-flex; align-items: center; min-height: 46px; padding: 0 13px; border-radius: 12px; color: inherit; font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; list-style: none; }
+body:not([data-vista="app"]) .s-pie .pies a:hover, body:not([data-vista="app"]) .s-pie summary:hover { background: #322843; color: #f6efe2; }
+body:not([data-vista="app"]) .s-pie .pies a[aria-current="page"] { background: #322843; color: #f6efe2; }
+.s-pie summary::-webkit-details-marker { display: none; }
+body:not([data-vista="app"]) .s-pie summary { background: #322843; color: #f6efe2; }
+.s-pie .pies-mas { flex-basis: 100%; }
+.s-pie .pies-lista { padding-top: 12px; }

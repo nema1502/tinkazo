@@ -146,6 +146,16 @@ export const estadoDelShow = (): EstadoDelShow | null => actual;
 /** Si el paso que corre ahora no es el último del cuadro: el 3D no se dibuja en él (`tres/enchufe.ts`). */
 export const pasoIntermedio = (): boolean => intermedio;
 
+/** Corre un paso del juego que no es el último de su cuadro: el 3D no se dibuja en él. Lo usa el estadio sin horario. */
+export function enPasoIntermedio(fn: () => void): void {
+  intermedio = true;
+  try {
+    fn();
+  } finally {
+    intermedio = false;
+  }
+}
+
 /** El estadio avisa que se ve el cartel de quien gana. */
 export function avisarCorona(): void {
   if (!actual || actual.coronado) return;

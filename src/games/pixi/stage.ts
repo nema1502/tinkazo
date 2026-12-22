@@ -10,7 +10,9 @@ import { T, getLang, setPickSeed, t } from "../../i18n";
 import { LCOLORS, anotarGolpe, app as estado, auditaCon, drawAvatar, largoNominal, lugarDelShow, paceFactor, paraCompartir, params, skipMotion, takeShowGate, type Beacon } from "../../state";
 import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
 import { beep, callarEfectos, note } from "../../sound";
+import { Cadencia, darLosPasos, Repartidor } from "../cuadros-parejos";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
 import { registerSkip, releaseScreen, takeOverScreen, winnerNames } from "../overlay";
 import { Camera } from "./camera";
@@ -298,6 +300,10 @@ export interface PixiStage {
    */
   decisivoEn(reloj: () => number, desde: number): void;
   onResize(fn: () => void): void;
+  /** Quiénes siguen en juego ahora, según el plan: lo usa el mundo sin WebGL si tiene que seguir el show a la mitad (`mundo/relevo.ts`). */
+  siguen?(fn: QuienesSiguen): void;
+  /** El 3D se cayó y no vuelve (`tres/enchufe.ts`): desde este cuadro, el show sigue en el mundo sin WebGL. */
+  sin3D?(): void;
   /**
    * Vuelve a armar la escena como al cambiar el tamaño, sin mover la cámara: lo usa el juego que pasa del 3D al 2D en
    * medio del show (`tres/salida-2d.ts`).
@@ -1032,6 +1038,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let cartelAlto: { m: number; k: number; ph: number } | null = null;
   /** El foco de la corona va sobre un 3D que arrancó (`focoSobreTres`). Sin el pedido, el foco es el del 2D. */
   let focoTres = false;
+  /** El mundo sin WebGL, para cuando el 3D no arranca o se cae y no vuelve. */
+  const relevo = relevoDelEstadio(ov, dark, beacon.randomness);
   /** Las vistas de foco ya armadas sobre el 3D: si el 3D cae al 2D, pasan al foco del 2D (`focoDel2D`). */
   const focosTres: FocoVista[] = [];
   /** La superficie del cartel en pantalla, el puente con el nombre completo y si el cartel ya lo muestra legible (`despejarGanador`). */
@@ -1040,6 +1048,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let nombreListo = (): boolean => false;
 
   const crown = (names: string[], winners: readonly number[], conFoco = false, caraPropia?: (persona: number) => Texture | null, opciones: OpcionesCorona = {}): Crown => {
+    relevo.gente(names, winners);
     if (identPedida && !ident) {
       ident = identidadDe(names);
       (window as unknown as { __identidad: Identidad }).__identidad = ident.estado;
@@ -1363,6 +1372,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           coronaVista = true;
           mark("corona", String(Date.now()));
           avisarCorona();
+          relevo.coronar();
         }
         // `?auditar=`: cuándo cae cada parte del golpe (la luz, el cartel), en segundos del reloj de la página: lo lee `scripts/medir-drama-carrera.mjs`.
         if (params.get("auditar")) {
@@ -1640,6 +1650,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       commentEl.classList.remove("grito");
       musicCue(calor);
       lectorEl.textContent = texto;
+      relevo.palabra(texto);
     },
     cuadro(t, duras = [], centro, sinContador = false) {
       if (!palabraDicha) return esconderPalabra();
@@ -1791,6 +1802,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     focoSobreTres() {
       focoTres = true;
     },
+    siguen: (fn) => relevo.siguen(fn),
+    sin3D: () => relevo.entrar(),
     focoDel2D() {
       focoTres = false;
       for (const f of focosTres) f.usar2D();
@@ -1804,6 +1817,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     run(fn) {
       loopFn = fn;
+      // Lo que de verdad se ve en este show. Si se pidió el 3D y no arrancó, el mundo sin WebGL desde el primer cuadro.
+      if (opts.transparente && !document.getElementById("tres-canvas")) relevo.entrar();
+      else ov.dataset.motor = opts.transparente ? "3d" : "2d";
+      const cadencia = new Cadencia();
+      const repartidor = new Repartidor();
+      /** La calidad mínima la dice el lienzo del 3D, así vale para todos los juegos. */
+      const enElMinimo = (): boolean => document.getElementById("tres-canvas")?.dataset.calidad === "minima";
       let prev = 0;
       let start = -1;
       let cuadroAuditoria = 0;
@@ -1826,8 +1846,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         cleaners.push(() => anotarCierre(null));
       }
       const cuadro = (now: number): void => {
-        const dt = prev ? Math.min(0.05, (now - prev) / 1000) / pace : 0;
-        if (prev) gobernador.cuadro(now - prev, codigo);
+        const pasos = prev ? repartidor.pasos(now - prev, document.hidden) : [0];
+        if (prev) gobernador.cuadro(now - prev, codigo, enElMinimo());
         const c0 = performance.now();
         prev = now;
         if (start < 0) {
@@ -1845,8 +1865,14 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));
-        } else loopFn?.(dt, (now - start) / 1000);
+        } else {
+          // Un cuadro lento se reparte en varios pasos: el show dura lo mismo en todos los aparatos (`cuadros-parejos.ts`).
+          darLosPasos(pasos, (d) => {
+            if (!dead) loopFn?.(d / pace, (now - start) / 1000);
+          });
+        }
         if (dead) return;
+        relevo.cuadro();
         // El pico del zoom de emoción, en la hora de la cámara, para el auditor
         // de emoción: si no hubo zoom de emoción, no se anota nada.
         const pico = cam.pico();
@@ -1870,6 +1896,11 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // Un cuadro que lanza no deja el estadio tapando la pantalla: se cierra y sale el resultado (`cuadro-seguro.ts`).
       const loop = (now: number): void => {
         if (dead) return;
+        // Con la calidad mínima, veinticuatro cuadros parejos.
+        if (enElMinimo() && !cadencia.dibuja(now)) {
+          rafId = requestAnimationFrame(loop);
+          return;
+        }
         if (cuadroOCierre(cuadro, now, () => stage.cleanup()) && !dead) rafId = requestAnimationFrame(loop);
       };
       const arrancar = (): void => {
@@ -1887,6 +1918,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     cleanup() {
       if (dead) return;
       dead = true;
+      relevo.soltar();
+      delete ov.dataset.motor;
       cancelAnimationFrame(rafId);
       removeEventListener("resize", onResize);
       stopWatching();

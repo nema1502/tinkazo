@@ -18,6 +18,7 @@
  */
 
 import { LLAMA_ALTO } from "./carrera-forma";
+import type { Nivel3D } from "../tres/calidad";
 import type { Roca } from "./carrera-rocas";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
@@ -278,11 +279,12 @@ export interface OpcionesFabrica3D {
   /** El tema de la página: el día en el claro, el atardecer en el oscuro (`carrera-luz.ts`). */
   tema: TemaCarrera;
   /**
-   * El 3D no alcanza en este equipo (`tres/salida-2d.ts`): el gobernador ya está en el nivel bajo y sigue lento, o se
-   * perdió el contexto de WebGL y no volvió (el motivo lo dice). Se llama una sola vez, al terminar el cuadro o fuera de
-   * él. Sin esto, la vista sigue como antes.
+   * Se perdió el contexto de WebGL y no volvió (`vigilarContexto`, `tres/salida-2d.ts`), con el nivel en que iba. Se llama una
+   * sola vez. Sin esto, la vista sigue como antes.
    */
-  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  alNoAlcanzar?: (motivo?: MotivoSalida, nivel?: Nivel3D) => void;
+  /** El nivel en que iba el 3D que se perdió, si este lo reemplaza en el mismo show (`tres/rearmar.ts`): abre uno más abajo. */
+  veniaDe?: Nivel3D;
   /** Dibujar en una caja de la página y no en la pantalla del show (`tres/caja.ts`). El show nunca la pasa. */
   caja?: Caja3D;
 }

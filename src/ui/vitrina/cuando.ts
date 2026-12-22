@@ -1,16 +1,17 @@
-import { permite3D, quiere3D, type Entorno3D } from "../../games/permite3d";
+import type { AparatoYConexion } from "../../games/engine";
+import { permite3D, quiere3D } from "../../games/permite3d";
 import type { Nivel3D } from "../../games/tres/calidad";
 
 /**
  * Cuándo la vitrina muestra el juego en 3D y cuándo se queda con su imagen (#626). Puro, para probarlo.
  *
  * El 3D de la vitrina es un gusto, no hace falta para elegir: ante la duda queda la imagen, que ya está a la vista. Es más
- * exigente que el show (`permite3D`): con la conexión lenta no lo baja ni aunque el juego ya esté en el aparato, y tampoco va
- * con movimiento reducido, con la batería baja ni en los aparatos que abren el show en el nivel bajo.
+ * exigente que el show, que es en 3D en todo aparato con WebGL: con la conexión lenta o con ahorro de datos no lo baja, y
+ * tampoco va con movimiento reducido, con la batería baja ni en los aparatos que abren el show en el nivel bajo o en el mínimo.
  *
  * Solo lee: nunca anota que el 3D no alcanzó (`CLAVE_SIN_3D`). Lo que no alcanza en la vitrina no le saca el 3D al show.
  */
-export interface AparatoDeLaVitrina extends Entorno3D {
+export interface AparatoDeLaVitrina extends AparatoYConexion {
   /** Se pidió menos movimiento. */
   reducido: boolean;
   /** Con qué nivel abriría el show en este aparato (`nivelInicial3D`). */
@@ -35,8 +36,10 @@ export function porQueLaImagen(e: AparatoDeLaVitrina, j: JuegoDeLaVitrina): PorQ
   if (!j.conLargada || !quiere3D({ motor: e.motor, ofrecido: j.ofrecido })) return "juego";
   if (e.reducido) return "movimiento";
   const aPedido = e.motor === "3d";
-  if (!permite3D({ ...e, yaBajado: false, ...(aPedido ? { software: false, sin3D: false } : {}) })) return "aparato";
+  if (!permite3D(e) || e.ahorroDeDatos || (e.conexion !== null && e.conexion !== "4g")) return "aparato";
   if (aPedido) return null;
+  // El mínimo es sin placa de video, con 2 GB o dos núcleos, o donde el show ya tropezó (`tres/calidad.ts`).
+  if (e.nivel === "minima") return "aparato";
   if (e.bateriaBaja) return "bateria";
   return e.nivel === "baja" ? "calidad" : null;
 }

@@ -124,7 +124,7 @@ Con 2 a 5 personas (medición acotada del issue 106, 100 rondas) hay además met
 - **`subfila-sola`.** En el corral, la ganadora va sola de su lado en una fila de tres o más 1,30 veces lo que le toca con 18 personas (649 rondas contra 500 esperadas) y 1,89 veces con 30 (31 contra 16,4), porque la que va sola de su lado es casi siempre finalista. **Corregido el 16 de noviembre de 2026** (más arriba, en Los detalles del cartel, las fichas y las subfilas): con la regla de la subfila nueva, la ganadora sola de su lado queda en 475 contra 500 con 18 personas y 14 contra 14,2 con 30, y la fila sale limpia.
 - **Filas sueltas, sin causa conocida.** `subida-3-al-T3` con 6 personas, al revés (281 de 1.049, 26,8 % contra 31,2 %, p 0,0014), `fila-dibujo-celular` con 7 (puesto 2, 775 contra 737,7 esperadas, 1,05 veces, p 0,0037) y `recta-50` con 100 (puesto 6, 218 contra 187,5 esperadas, 1,16 veces, p 0,0032).
 
-El motor de respaldo, el que corre con `?motor=clasico` o sin WebGL, es `src/games/race.ts`, no `pixi-race.ts`: no pasa por la marcha pareja y sigue con la carrera de antes.
+El motor de respaldo, el que corre con `?motor=clasico`, es `src/games/race.ts`, no `pixi-race.ts`: no pasa por la marcha pareja y sigue con la carrera de antes.
 
 ## Que nada atraviese nada
 

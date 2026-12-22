@@ -71,8 +71,10 @@ const ES = {
   // Tu cuenta.
   inCuentaTitulo: "Tu cuenta",
   inSalir: "Salir",
-  inDolaresEnTuCuenta: "Tus dólares y tus campañas se manejan desde tu cuenta de Google.",
-  // Tu cuenta, el premio y el pago: el botón que abre la cuenta del proveedor, donde está la plata. No es el de la tecla.
+  // Los dólares y las campañas: quién los maneja, con su nombre, antes del botón que abre su ventana (#792).
+  inDolaresEnTuCuenta: "Tus dólares los maneja Pollar, otro servicio. Con esa cuenta también abrís tus campañas.",
+  inAbrirDolares: "Abrir mis dólares con Google",
+  // El premio y el pago: el botón que abre la cuenta del proveedor, donde está la plata. No es el de la tecla.
   inAbrirTuCuenta: "Elegir mi cuenta de Google",
   // Otra forma de sellar: la cuenta del proveedor, con su nombre porque ahí actúa (#694). Si este aparato se puede preparar, el texto lo
   // dice primero. Si no, el texto es `conLaCuentaDelProveedor` de `src/i18n.ts`.
@@ -148,7 +150,8 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inRegaloNoSalio: "We could not get your draws for this month. Check your connection and try again.",
   inCuentaTitulo: "Your account",
   inSalir: "Sign out",
-  inDolaresEnTuCuenta: "Your dollars and your campaigns are handled from your Google account.",
+  inDolaresEnTuCuenta: "Pollar, another service, handles your dollars. That account also opens your campaigns.",
+  inAbrirDolares: "Open my dollars with Google",
   inAbrirTuCuenta: "Choose my Google account",
   inProveedorTitulo: "Another way to seal",
   inProveedorOCelular: "Set up this phone and seal with your fingerprint or PIN. Or continue with your Pollar account, in its own Google window.",

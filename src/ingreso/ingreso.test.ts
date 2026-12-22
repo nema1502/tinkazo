@@ -319,8 +319,8 @@ describe("los toques", () => {
     expect(contar(meta ?? [])).toEqual({ toques: 6, desbloqueos: 0 });
     // Entre Sellar y el show no aparece nada: sella la cuenta del proveedor.
     expect(despuesDeSellar(sinLlave ?? [])).toEqual([]);
-    // Con Ahora no en Preparar, uno más.
-    expect(contar(t.CON_AHORA_NO ?? [])).toEqual({ toques: 8, desbloqueos: 0 });
+    // Con Ahora no en Preparar, que solo cierra, dos más: ese, y el de la tecla que abre la otra forma de sellar (#792).
+    expect(contar(t.CON_AHORA_NO ?? [])).toEqual({ toques: 9, desbloqueos: 0 });
   });
 
   it("con los sorteos del mes por pedir también está contado: un toque más, antes de Sellar, una vez por mes", () => {

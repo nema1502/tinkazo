@@ -533,6 +533,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_COMISION_MINIMO` | no se cobra a las campañas | `definida` | Lo menos que se cobra a una campaña |
 | `VITE_COMISION_CUENTA` | no se cobra a las campañas | `definida` | La cuenta que recibe el cobro a las campañas |
 | `VITE_EVENTO_AL_PAGAR` | apagada, solo con `1` | `sin definir` | El armador cobra y activa la campaña de personas con premio en mano, con su tamaño, y el panel cobra ese borrador |
+| `VITE_SITIO_NUEVO` | apagada, solo con `1` | `sin definir` | Las páginas públicas con la cara nueva, en sus mismas direcciones ([sitio.md](sitio.md)). Otro valor que no sea `0` frena el armado |
 | `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |

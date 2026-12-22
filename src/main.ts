@@ -5,10 +5,10 @@ import { adelantarLaCarga, cargarEstilosDeLaHerramienta } from "./herramienta-ca
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
-import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
+import { SAMPLE, app, cantidadDeLaDemo, currentPace, motorNuevo, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
+import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -30,7 +30,7 @@ import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
 import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
-import { usePixi } from "./games/engine";
+import { precargarConLista, usePixi } from "./games/engine";
 import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
@@ -637,11 +637,12 @@ async function poseScene(): Promise<void> {
   (window as unknown as { __pose?: { names: string[]; winners: number[] } }).__pose = { names: L, winners: W3 };
   const cual = params.get("pose") ?? "1";
   const nada = (): void => {};
-  // La escena fija en el motor nuevo, salvo con `?motor=clasico` o sin WebGL.
-  if (usePixi()) {
+  // La escena fija, con lo mismo que ve la gente. El motor anterior, solo con `?motor=clasico`.
+  if (motorNuevo()) {
     const juego = (cual === "1" ? "race" : cual) as Game;
-    const px = await import("./games/pixi");
-    if (await px.playPixi(juego, L, W3, fakeBeacon, nada)) return;
+    const px = usePixi() ? await import("./games/pixi") : null;
+    if (!(await px?.playPixi(juego, L, W3, fakeBeacon, nada))) await (await import("./games/mundo")).mundoShow(juego, L, W3, fakeBeacon, nada);
+    return;
   }
   if (cual === "wheel") {
     (await import("./games/wheel")).wheelSpin(L, W3, fakeBeacon, nada);
@@ -670,6 +671,16 @@ async function poseScene(): Promise<void> {
   // "rockets" es la carrera con la piel espacial; cualquier otro valor, la andina.
   (await import("./games/race")).stadiumRace(L, W3, fakeBeacon, nada, cual === "rockets" ? "stellar" : "andes");
 }
+
+// Apenas hay lista, el juego que va a poner el sello se baja con la página quieta (docs/motores.md): entre sellar y el show hay
+// cerca de un minuto, y así ni una conexión lenta deja al show sin su 3D. Una vez por juego.
+const bajarElJuego = (): void => {
+  if (app.frozen || app.drawn) return;
+  const n = parseNames().length;
+  if (n >= 2) precargarConLista(queHariaElSello(n).juego ?? app.game, n, premiosElegidos(n));
+};
+new MutationObserver(bajarElJuego).observe($("names"), { childList: true });
+document.addEventListener("tinkazo:juego", bajarElJuego);
 
 renderNames();
 unlockAudioOnGesture();

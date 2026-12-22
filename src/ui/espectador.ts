@@ -346,6 +346,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   fijarVersionDelEnlace(datos.a);
   // Los dibujos de la espera elegida, antes de que empiece la espera del celular.
   void precargarEsperaViva();
+  // El juego que va a mostrar la sala, en 3D también acá: se baja ahora, mientras se espera el número.
+  void import("../games/engine").then((m) => m.precargarConLista(datos.g, datos.n.length, datos.w)).catch(() => undefined);
   const aLaPar = datos.h === 1;
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");
