@@ -1,0 +1,68 @@
+/* La página del evento: su nombre sobre el mundo y cada premio con quien lo ganó. */
+.s-ev { min-height: 0; }
+.s-ev .s-dentro { display: grid; max-width: 1200px; align-content: end; gap: 20px; min-height: min(92vh, 860px); padding-top: 120px; padding-bottom: 0; }
+.s-ev[data-estado="bad"] .s-ev-gente, .s-ev[data-estado="partial"] .s-ev-gente { display: none; }
+.s-ev[data-estado="bad"] .s-dentro, .s-ev[data-estado="partial"] .s-dentro { min-height: 0; padding-bottom: 40px; }
+/* El piso se funde por delante de la gente, así nadie queda cortado en una línea. */
+.s-ev::after { content: ""; position: absolute; z-index: 4; inset: auto 0 0; height: 64px; background: linear-gradient(to top, var(--paper) 14%, rgba(var(--s-velo), 0)); pointer-events: none; }
+.s-ev[data-estado="bad"]::after, .s-ev[data-estado="partial"]::after { display: none; }
+.s-nombre { align-self: end; min-width: 0; margin-bottom: 14px; }
+.s-rotulo { display: inline-block; margin-bottom: 14px; padding: 5px 13px 7px; border-radius: 11px; background: rgba(var(--s-velo), .92); color: var(--ink); font-size: 16px; font-weight: 800; }
+.s-nombre .s-titulo { overflow-wrap: anywhere; }
+.ev-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; margin-bottom: 30px; }
+.ev-cabeza .kicker { font-size: 19px; }
+.ev-lista { padding-top: 60px; }
+.ev-lista > .note { margin-top: 26px; max-width: 46em; }
+.s-camino { display: grid; gap: 26px; }
+
+.ev-sorteo { position: relative; display: grid; align-content: start; min-width: 0; padding: 18px 18px 20px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
+.ev-sorteo > .head { margin: 0 58px 0 0; display: grid; justify-content: start; gap: 3px; order: 2; }
+.ev-sorteo > .head h2 { font-size: 23px; font-weight: 800; color: var(--ink2); }
+.ev-sorteo > .head .kicker { font-size: 16px; font-weight: 600; }
+.ev-sorteo > .ev-gana { order: 1; font-size: clamp(29px, 8.4vw, 42px); font-weight: 900; letter-spacing: -.045em; line-height: 1.03; overflow-wrap: anywhere; margin: 6px 0 8px; }
+.ev-gana .kicker { display: block; margin-bottom: 3px; font-size: 18px; letter-spacing: 0; }
+.ev-gana b { font-weight: inherit; }
+.ev-sorteo > .row { order: 3; margin-top: 16px; }
+.ev-sorteo > .row .s-boton { width: 100%; }
+.ev-sorteo > .s-mas { order: 4; margin-top: 10px; }
+.s-mas > summary { display: inline-flex; align-items: center; gap: 12px; min-height: 46px; font-size: 17px; font-weight: 800; color: var(--ink2); list-style: none; cursor: pointer; }
+.s-mas > summary::-webkit-details-marker { display: none; }
+.s-mas > summary::after { content: ""; width: 10px; height: 10px; margin-top: -5px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.s-mas[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+.s-mas > .body { margin-top: 8px; }
+.ev-sorteo .s-ganadores { display: flex; justify-content: center; margin: 0 -4px -3px; order: 0; border-bottom: 4px solid var(--ink); overflow: hidden; }
+.ev-sorteo .s-ganadores .s-alza { width: min(56vw, 230px); }
+.ev-sorteo .s-ganadores[data-cuantos="2"] .s-alza { width: 45%; }
+.ev-sorteo .s-ganadores[data-cuantos="3"] .s-alza { width: 37%; margin: 0 -3%; }
+.ev-sorteo .s-ganadores[data-cuantos="0"] { display: none; }
+.s-estado { position: absolute; z-index: 2; right: 14px; top: 14px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #17c3b2; color: #191919; }
+.s-estado .s-ic { width: 28px; height: 28px; stroke-width: 2.8; }
+.ev-sorteo[data-estado="bad"] { box-shadow: 0 8px 0 var(--s-canto), inset 0 0 0 4px #ff6a4d; }
+.ev-sorteo[data-estado="bad"] .s-estado { background: #ff6a4d; }
+.ev-sorteo[data-estado="pending"] .s-estado { background: #ff8b3d; }
+.ev-sorteo[data-estado="working"] .s-estado { background: var(--s-boton); color: var(--ink); animation: s-late 1s ease-in-out infinite; }
+.premios-del-comprobante { padding: 0; }
+
+.s-barra { position: sticky; z-index: 20; bottom: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 1200px; margin: 30px auto 0; padding: 18px 18px 26px; background: linear-gradient(rgba(var(--s-velo), 0), var(--paper) 26%); }
+.s-barra .s-tecla { grid-column: 1 / -1; margin-bottom: 4px; }
+@media (max-height: 620px) { .s-barra { position: static; } }
+@media (min-width: 760px) {
+  /* De a dos: la última sola va al medio, sin dejar media pantalla vacía. */
+  .s-camino { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .s-camino > * { grid-column: span 2; }
+  .s-camino > :last-child:nth-child(odd) { grid-column: 2 / span 2; }
+  .s-barra { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .s-barra .s-tecla { grid-column: auto; margin: 0; }
+}
+@media (min-width: 1100px) {
+  /* De a tres. Si sobran dos o una van al medio, y cuatro van de a dos. */
+  .s-camino { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .s-camino > :last-child:nth-child(odd) { grid-column: span 2; }
+  .s-camino > :last-child:nth-child(3n + 1) { grid-column: 3 / span 2; }
+  .s-camino > :nth-last-child(2):nth-child(3n + 1) { grid-column: 2 / span 2; }
+  .s-camino > :first-child:nth-last-child(4), .s-camino > :first-child:nth-last-child(4) ~ * { grid-column: span 3; }
+  .s-barra { padding-inline: 34px; }
+  .s-ev .verdict { max-width: 780px; }
+}
+.s-barra.s-sin-mandar { display: flex; justify-content: center; }
+.s-sin-mandar > button { display: none !important; }

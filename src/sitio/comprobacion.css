@@ -1,0 +1,81 @@
+/*
+  Lo que comparten el comprobante y la página del evento: el veredicto con su cara, las comprobaciones y la hoja de compartir. Los
+  nombres de las clases son los que escribe el código de siempre.
+*/
+.verdict { --c: #8d84a0; --cc: #5b5370; position: relative; z-index: 3; padding: 18px 20px 20px; border-radius: 22px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); color: var(--ink); text-align: left; }
+.verdict.ok { --c: #17c3b2; --cc: #0b7a70; }
+.verdict.partial { --c: #ff8b3d; --cc: #a8531c; }
+.verdict.bad { --c: #ff6a4d; --cc: #a8341c; box-shadow: 0 7px 0 var(--s-canto), inset 0 0 0 4px #ff6a4d; }
+.verdict .kicker { display: inline-flex; align-items: center; gap: 10px; margin: -30px 0 12px -4px; padding: 8px 16px 10px; border-radius: 13px; background: var(--c); color: #191919; box-shadow: 0 5px 0 var(--cc); font-size: 20px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; transform: rotate(-1.5deg); }
+.verdict.working .kicker { color: #fff; }
+.verdict.ok .kicker { animation: s-estampa .42s cubic-bezier(.6, 0, .9, .4) both; }
+@keyframes s-estampa { 0% { transform: scale(2.3) rotate(-14deg); opacity: 0; } 60% { opacity: 1; } 78% { transform: scale(.93) rotate(-1.5deg); } 100% { transform: rotate(-1.5deg); opacity: 1; } }
+.verdict h1 { font-size: clamp(25px, 6.6vw, 34px); font-weight: 900; letter-spacing: -.035em; line-height: 1.08; text-wrap: balance; }
+.verdict .lead { margin-top: 9px; font-size: 17px; font-weight: 600; line-height: 1.42; color: var(--ink2); }
+.verdict .lead:empty { display: none; }
+.verdict .note { margin-top: 10px; }
+.verdict .row { margin-top: 16px; }
+.verdict details { margin-top: 12px; }
+details.tecnico:not(.s-panel) > summary { display: inline-flex; align-items: center; min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--s-boton); font-size: 17px; font-weight: 800; cursor: pointer; }
+.entity { margin-top: 10px; font: 500 16px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink2); overflow-wrap: anywhere; }
+.marca-prueba { background: #ff8b3d !important; color: #191919 !important; }
+.head .kicker.marca-prueba { padding: 3px 10px 5px; border-radius: 9px; }
+/* Un sorteo de Prueba lo dice en el rótulo de su veredicto, también con todo bien: lo escribe la comprobación. */
+.verdict .kicker.marca-prueba { --cc: #a8531c; }
+
+.checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.check { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 2px 12px; padding: 11px 14px 11px 11px; border-radius: 14px; background: var(--field); }
+.check::before { content: ""; grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 10px; background: #8d84a0 center / 22px no-repeat; }
+.check.ok::before { background-color: #17c3b2; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M4.500 12.500l5 5L20 7'/%3E%3C/svg%3E"); }
+.check.bad::before { background-color: #ff6a4d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+.check.pending::before, .check.sin-red::before { background-color: #ff8b3d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }
+.check.working::before { animation: s-late 1s ease-in-out infinite; }
+@keyframes s-late { 50% { transform: scale(.82); opacity: .6; } }
+.check > * { grid-column: 2; }
+.check > :only-of-type { align-self: center; }
+.check b { font-size: 18px; font-weight: 800; line-height: 1.25; }
+.check span { font-size: 16px; color: var(--ink2); overflow-wrap: anywhere; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.sin-sello { padding: 10px 14px; border-radius: 12px; background: #ff8b3d; color: #191919 !important; font-weight: 700; }
+
+.s-comprobar button.ghost, .s-evento button.ghost, .s-comprobar a.ghost, .s-evento a.ghost { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 6px 17px; border: 0; border-radius: 14px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
+.s-comprobar button.primary:not(.s-tecla):not(.pco-mandar), .s-comprobar a.primary, .s-evento button.primary:not(.s-tecla):not(.pco-mandar) { display: inline-flex; align-items: center; min-height: 56px; padding: 8px 20px; border: 0; border-radius: 16px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; text-decoration: none; }
+button:disabled { opacity: .55; cursor: default !important; }
+.logo-franja { max-width: 1200px; margin: 22px auto 0; padding: 0 18px; }
+/* Los premios de una campaña y lo de esa noche los agrega el código, con su propia sección. */
+.s-bloque, #sec-premios, #ev-noche > .ev-noche { max-width: 1164px; margin: 30px auto 0; padding: 26px 22px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
+#sec-premios:empty { display: none; }
+@media (max-width: 1200px) { .s-bloque, #sec-premios { width: calc(100% - 36px); } }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.head h2, .head h3 { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.12; }
+/* La franja de la noche y lo que dice de otros sorteos: el código la escribe con estas clases. */
+.body > * + * { margin-top: 12px; }
+
+/* Lo que el código escribe solo a veces: el detalle de un error, un orden de turnos, la leyenda del juego y el aviso de copiado. */
+.txdetalle summary, .leyenda summary { display: inline-flex; align-items: center; min-height: 46px; font-size: 17px; font-weight: 800; cursor: pointer; }
+.txdetalle code { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.txdetalle-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.leyenda p { margin-top: 8px; font-size: 17px; line-height: 1.5; }
+.leyenda .lore-src { display: inline-block; margin-top: 12px; font-size: 16px; color: var(--ink2); overflow-wrap: anywhere; }
+.winner-lista-t { margin-top: 12px; font-size: 22px; font-weight: 900; }
+.turnos-copiar { margin: 12px 0; }
+.turnos-texto, .ev-a-mano { box-sizing: border-box; width: 100%; min-height: 96px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; font-size: 16px; }
+.ev-aviso { font-weight: 800; }
+.ev-aviso, .ev-a-mano { grid-column: 1 / -1; }
+
+/* La hoja de compartir trae sus estilos (`src/ui/pantalla-compartir.css`). Acá va lo que toma de la página: el color de su botón y los puntos de la espera. */
+.cmp-dlg button.pco-mandar:not(:disabled) { background: #ff5cb3; color: #191919; }
+.cortina-puntos { display: flex; gap: 9px; margin-top: 18px; }
+.cortina-puntos i { width: 14px; height: 14px; border-radius: 4px; background: var(--ink); animation: s-late .9s ease-in-out infinite; }
+.cortina-puntos i:nth-child(2) { animation-delay: .15s; }
+.cortina-puntos i:nth-child(3) { animation-delay: .3s; }
+
+/* Un aviso con su botón, como el de versión nueva */
+#version-nueva { position: relative; z-index: 60; }
+
+@media (min-width: 900px) {
+  .verdict { padding: 22px 26px 24px; }
+  .verdict .kicker { font-size: 24px; }
+  .verdict h1 { font-size: clamp(28px, 2.5vw, 38px); }
+  .s-bloque, #sec-premios, #ev-noche > .ev-noche { padding: 34px 32px; }
+}

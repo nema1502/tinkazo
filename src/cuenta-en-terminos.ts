@@ -12,7 +12,7 @@ const ABRE = "<!-- cuenta-del-premio -->";
 const CIERRA = "<!-- /cuenta-del-premio -->";
 
 /** El HTML de una página con su bloque o, con la bandera apagada, sin él. Una página sin el bloque sale tal cual. */
-export function conLaCuentaDelPremio(entorno: Record<string, string>, html: string): string {
+export function conLaCuentaDelPremio(entorno: Readonly<Record<string, string | undefined>>, html: string): string {
   if (entorno.VITE_CUENTA_DEL_PREMIO === "1") return html;
   const desde = html.indexOf(ABRE);
   const hasta = html.indexOf(CIERRA);
