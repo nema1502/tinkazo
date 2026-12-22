@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Muestra del viaje en micro</title>
+  </head>
+  <body data-vista="app" data-tab="nuevo">
+    <!--
+      Solo en la computadora de quien desarrolla: con pnpm dev, en /muestras/micro.html. El build del sitio no la incluye
+      (vite.config.ts no la nombra), así que nunca se publica. Abre la espera de verdad (espera.ts) con el viaje en micro (#773)
+      y una lista inventada. Parámetros: n (cuántas personas), s (cuántos segundos faltan), lugar (se queda en ese), ronda,
+      quien=celular (la vista de quien mira), premio, logo=1, qr=1, tarda=1 (el número no llega), falla=1, mano=1 (hay que tocar Lanzar), quieta con ?instant=1, y lang.
+    -->
+    <main></main>
+    <script type="module" src="/src/muestra-micro.ts"></script>
+  </body>
+</html>

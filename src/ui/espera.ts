@@ -10,7 +10,8 @@ import { QUEDA_MS, elegirAlAzar, enRueda, posiblesDe, type JuegoAzar } from "./a
 import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { claveDeLaEspera } from "./pasos";
-import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera } from "./espera-viva/index";
+import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera, vestirEspera } from "./espera-viva/index";
+import { logoDelMicro } from "./espera-viva/logo-del-micro";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
@@ -626,6 +627,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   // Cuando ya se dibujó, la capa vuelve a medir: el relleno de arriba cuenta con la barra que creció (logo.css).
   const logo = piezaEnGrande("espera", () => void (back.isConnected && ajusta()));
   if (logo) back.querySelector(".espera-top")?.prepend(logo);
+  // El viaje en micro (`?espera=micro`, #773) va detrás de esta capa. Con otra versión de la espera, o sin ninguna, nada.
+  vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro() }));
   /**
    * El QR del espectador (`espectador-enlace.ts`), con lo de ahora: el juego, el ritmo y, si ya está sellado en
    * Stellar, la red y el número del sorteo. Se rearma si cambia el juego desde la espera o si el sello entra tarde.
