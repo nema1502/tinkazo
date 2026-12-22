@@ -11,3 +11,9 @@ const TOPES: Partial<Record<Game, number>> = { race: 12, sapo: 12, trompo: 14, p
  * la lista está vacía (va gente de muestra) o si el juego no tiene largada.
  */
 export const figurasPara = (juego: Game, personas: number): number => (personas < 2 ? 0 : Math.min(personas, TOPES[juego] ?? 0));
+
+/** Los juegos cuya largada dibuja el personaje de cada persona: si cambia un nombre de los que se ven, la escena es otra. */
+const CON_PERSONAJES: readonly Game[] = ["toborochi"];
+
+/** Los nombres de quienes se ven en la largada, si el juego los dibuja con su personaje. Vacío si no. */
+export const personajesPara = (juego: Game, nombres: readonly string[]): readonly string[] => (CON_PERSONAJES.includes(juego) ? nombres.slice(0, figurasPara(juego, nombres.length)) : []);

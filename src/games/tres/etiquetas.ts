@@ -13,7 +13,7 @@ import type { Pantalla3D } from "./tipos";
  * 2. Cada ficha prueba su lugar (arriba de su cabeza) y, si ahí choca con otra ficha o con la cara de otra figura, un
  *    escalón más arriba, uno más abajo y corrida medio ancho a cada lado.
  * 3. Si ni así cabe, en ese cuadro no se muestra: un nombre se ve entero y sin tapar a nadie, o no se ve. Vuelve a
- *    salir cuando hay lugar. Las de prioridad máxima (`>= PRIORIDAD_SIEMPRE`) se muestran siempre, aunque tapen.
+ *    salir cuando hay lugar. Las de prioridad máxima (`>= PRIORIDAD_SIEMPRE`) se muestran siempre: si no hay dónde, tapan.
  *
  * `repartirEtiquetas` es puro (se prueba en Node). `Etiquetas3D` (`etiquetas-pixi.ts`) lo usa con fichas de PixiJS.
  */
@@ -82,12 +82,15 @@ export function repartirEtiquetas(
     const siempre = p.prioridad >= PRIORIDAD_SIEMPRE;
     const caja = (dx: number, dy: number): Zona => ({ x0: x0 + dx - w / 2, x1: x0 + dx + w / 2, y0: y0 + dy - h / 2, y1: y0 + dy + h / 2 });
     const adentro = (c: Zona): boolean => c.x0 >= zona.x0 && c.x1 <= zona.x1 && c.y0 >= zona.y0 && c.y1 <= zona.y1;
-    const libre = (c: Zona): boolean =>
-      !puestas.some((q) => choca(c, q)) && (siempre || !cabezas.some((k) => k.id !== p.id && choca(c, k.caja)));
+    const libre = (c: Zona, sinTapar: boolean): boolean =>
+      !puestas.some((q) => choca(c, q)) && !(sinTapar && cabezas.some((k) => k.id !== p.id && choca(c, k.caja)));
     let lugar: { dx: number; dy: number } | null = null;
-    for (const dy of [0, -paso, paso, -2 * paso, 2 * paso]) {
-      for (const dx of [0, -w * 0.5, w * 0.5]) {
-        if (!lugar && adentro(caja(dx, dy)) && libre(caja(dx, dy))) lugar = { dx, dy };
+    // La que se ve siempre también busca primero dónde no tapa a nadie. Recién si no hay, tapa.
+    for (const sinTapar of siempre ? [true, false] : [true]) {
+      for (const dy of [0, -paso, paso, -2 * paso, 2 * paso]) {
+        for (const dx of [0, -w * 0.5, w * 0.5]) {
+          if (!lugar && adentro(caja(dx, dy)) && libre(caja(dx, dy), sinTapar)) lugar = { dx, dy };
+        }
       }
     }
     if (!lugar && siempre) {

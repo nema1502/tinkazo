@@ -93,10 +93,9 @@ export const MARCADORES = {
   cChoHold: /^¡(.+ aguanta|.+ no se soltó|Por un pelo, .+)!$/u,
   cChoBack: /^¡(.+ se había soltado, y vuelve|.+ vuelve a la rueda)!$/u,
   // El Toborochi.
-  tobColibri: /^¡Llega el colibrí!$/u,
-  tobHilo: /^¡.+ cuelga de un hilo!$/u,
+  tobColibri: /^¡Vuela el colibrí!$/u,
+  tobHilo: /^¡.+ cuelga de un pétalo!$/u,
   tobEngancha: /^¡.+ se agarró más abajo!$/u,
-  tobPremio: /^¡Se va .+, con premio!$/u,
   // El teleférico.
   cTelDoor: /^(¡Se abre la puerta de .+!|¿Se baja .+\?|¡.+ está en la puerta!)$/u,
   cTelSlip: /^¡(SE SUELTA LA DE .+|.+ se va cable abajo|Resbala la cabina de .+)!$/u,
@@ -1067,7 +1066,7 @@ export const JUEGOS = {
     candidatos: "visibles",
     corte: { clave: "tobColibri" },
     siguen: true,
-    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), linea("premio", ["tobPremio"]), senalesFinalista],
+    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), senalesFinalista],
   },
   // El Guajojó: el farolito de cada persona, anotado por el juego, no puede decir quién gana.
   guajojo: {

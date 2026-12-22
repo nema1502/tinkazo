@@ -7,6 +7,7 @@ import { TEXTOS_CAMPANA } from "./campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "./campana/textos-crear";
 import { TEXTOS_PAGOS } from "./ui/pagos-textos";
 import { TEXTOS_COSTOS } from "./ui/costos-textos";
+import { TEXTOS_JUNTOS } from "./juntos/textos";
 import { esResultadoDeTurnos } from "./modos/turnos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
@@ -1187,7 +1188,7 @@ export const T: Record<Lang, Dict> = {
     "rec.guajojo.alto": "Con tanta gente, el sendero se llena y el crujido se escucha igual.",
     "rec.guajojo.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
     "rec.guajojo.corto": "Con una sola persona no hay guajojó.",
-    "rec.toborochi.ideal": "El árbol florece con todos y el colibrí se posa en una flor.",
+    "rec.toborochi.ideal": "El árbol florece con todos y el colibrí encuentra su flor.",
     "rec.toborochi.bajo": "Con pocos, el árbol queda con pocas flores.",
     "rec.toborochi.alto": "Con tanta gente, los nombres llegan de a ocho y el surazo se lleva las flores de a poco.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
@@ -2514,8 +2515,8 @@ export const T: Record<Lang, Dict> = {
     gcStandSapoMany: "Cada argolla que entra en un agujero saca a una persona.",
     gcStandGuajojo: "Si canta, caminen. Si calla, quietos. Sale quien sigue de pie al amanecer.",
     gcStandGuajojoMany: "Sale primero quien llega de pie al amanecer, y quien se sienta último también sale.",
-    gcStandToborochi: "El viento se lleva las flores de a poco. Sale la flor donde se posa el colibrí.",
-    gcStandToborochiMany: "Algunas flores caen elegidas y el colibrí se posa en la de la primera persona.",
+    gcStandToborochi: "El viento juega con las flores, y sale la que el colibrí encuentra.",
+    gcStandToborochiMany: "Salen quienes siguen en el árbol, del último lugar al primero.",
     gcSapoMany: "Cada argolla que entra en un agujero es un premio.",
     gcQuienMany: "Una ronda por premio. Gana el último de pie.",
     gcTelefericoMany: "Cada estación baja un grupo. Los que llegan a la cumbre ganan premio.",
@@ -2572,7 +2573,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "Lo que queda guardado",
     tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, tu logo, si subiste uno, la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
     tmCortoT: "El enlace corto",
-    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. La copia no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
+    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. Al mostrar la lista en grande o invitar a ver el sorteo en vivo, antes de sortear, queda igual una copia de la lista, protegida de la misma forma: quien abre ese enlace ve los nombres, también si después cambiás la lista. Esa copia la borra la página donde se hizo el sorteo: cuando tocás Terminar el en vivo, o a las doce horas del último sorteo. Si para entonces está cerrada, la borra la próxima vez que abras Tinkazo en ese mismo navegador. Si no volvés a abrirlo ahí, la copia queda hasta que nos pidas borrarla. El nombre que cada quien elige en su celular para que le avise si sale no se manda a ningún lado. La copia del comprobante no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
     tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
@@ -3872,9 +3873,9 @@ export const T: Record<Lang, Dict> = {
     // --- /guajojo
     // --- toborochi
     gameToborochi: "El Toborochi", jgToborochiN: "El Toborochi",
-    jgToborochiB: "El toborochi en flor, el árbol de Santa Cruz. Los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. El colibrí se posa en quien gana. Hasta doscientas.",
-    gcToborochi: "El viento se lleva las flores de a poco. Gana la flor donde se posa el colibrí.",
-    gcToborochiMany: "Con varios premios, algunas flores caen con premio y el colibrí se posa en la del primero.",
+    jgToborochiB: "El toborochi en flor, el árbol de Santa Cruz. Cada persona está sentada en su flor. El surazo las va soltando, y bajan como en paracaídas hasta que quedan las últimas. Gana la flor que el colibrí encuentra. Hasta doscientas personas.",
+    gcToborochi: "El viento juega con las flores, y gana la que el colibrí encuentra.",
+    gcToborochiMany: "Ganan quienes siguen en el árbol, del último lugar al primero.",
     loreToborochiQ: "¿De dónde sale El Toborochi?",
     loreToborochiA: "Es el árbol de Santa Cruz: entre mayo y junio pinta de rosa las calles y las plazas, justo cuando casi todos los demás pierden las hojas. Una leyenda guaraní cuenta que Araverá escapó de los espíritus del mal y se refugió en el tronco de un toborochi, y que todavía asoma convertida en flor para que la visiten los colibríes. Hasta sale en el billete de 20 bolivianos.",
     // --- /toborochi
@@ -4779,7 +4780,7 @@ export const T: Record<Lang, Dict> = {
     "rec.guajojo.alto": "With this many people, the trail fills up and the creak is still heard.",
     "rec.guajojo.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
     "rec.guajojo.corto": "With just one person, there's no guajojó.",
-    "rec.toborochi.ideal": "The tree blooms with everyone and the hummingbird lands on one flower.",
+    "rec.toborochi.ideal": "The tree blooms with everyone and the hummingbird finds its flower.",
     "rec.toborochi.bajo": "With few people, the tree has few flowers.",
     "rec.toborochi.alto": "With this many people, names arrive eight at a time and the south wind carries the flowers off little by little.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
@@ -6053,8 +6054,8 @@ export const T: Record<Lang, Dict> = {
     gcStandSapoMany: "Every ring that drops into a hole picks one person.",
     gcStandGuajojo: "It sings: walk. It stops: freeze. Whoever is still standing at dawn is picked.",
     gcStandGuajojoMany: "Whoever reaches dawn standing is picked first, and whoever sits down last is picked too.",
-    gcStandToborochi: "The wind blows the flowers away, a few at a time. The flower where the hummingbird lands is picked.",
-    gcStandToborochiMany: "Some flowers are picked as they fall, and the hummingbird lands on the first person's flower.",
+    gcStandToborochi: "The wind plays with the flowers, and the one the hummingbird finds is picked.",
+    gcStandToborochiMany: "Everyone still on the tree is picked, from last place to first.",
     gcSapoMany: "Every ring that drops into a hole is a prize.",
     gcQuienMany: "One round per prize. The last one standing wins.",
     gcTelefericoMany: "Each station drops a group. Everyone who reaches the top wins a prize.",
@@ -6110,7 +6111,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "What gets stored",
     tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, your logo, if you uploaded one, the campaign you are putting together on the campaign page, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
     tmCortoT: "The short link",
-    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. The copy doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
+    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. Showing the list full screen or inviting people to watch live, before the draw, also keeps a copy of the list, protected the same way: whoever opens that link sees the names, even if you change the list later. That copy is deleted by the page where the draw was made: when you tap End the live view, or twelve hours after the last draw. If it's closed by then, it deletes it the next time you open Tinkazo in that same browser. If you never open it there again, the copy stays until you ask us to delete it. The name each person picks on their phone, so it tells them if they come up, isn't sent anywhere. The copy of the receipt doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
     tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
@@ -7377,9 +7378,9 @@ export const T: Record<Lang, Dict> = {
     // --- /guajojo
     // --- toborochi
     gameToborochi: "The Toborochi", jgToborochiN: "The Toborochi",
-    jgToborochiB: "The toborochi in bloom, the tree of Santa Cruz. Names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain. The hummingbird lands on the winner's flower. Up to two hundred.",
-    gcToborochi: "The wind blows the flowers away, a few at a time. The flower where the hummingbird lands wins.",
-    gcToborochiMany: "With several prizes, some flowers fall with a prize and the hummingbird lands on the first prize's flower.",
+    jgToborochiB: "The toborochi in bloom, the tree of Santa Cruz. Everyone sits on their own flower. The south wind sets them loose, and they float down like parachutes until only the last ones remain. The flower the hummingbird finds wins. Up to two hundred people.",
+    gcToborochi: "The wind plays with the flowers, and the one the hummingbird finds wins.",
+    gcToborochiMany: "Everyone still on the tree wins, from last place to first.",
     loreToborochiQ: "Where does The Toborochi come from?",
     loreToborochiA: "It is the tree of Santa Cruz: in May and June it paints the streets and squares pink, just when most other trees lose their leaves. A Guaraní legend tells that Araverá fled from evil spirits and took refuge in the trunk of a toborochi, and that she still comes out as a flower for the hummingbirds to visit. It is even on the 20-boliviano note.",
     // --- /toborochi
@@ -7657,6 +7658,9 @@ Object.assign(T.en, TEXTOS_PAGOS.en);
 // Lo que se ve cuando el modo Oficial frena algo para no costar de más (`src/ui/costos-textos.ts`).
 Object.assign(T.es, TEXTOS_COSTOS.es);
 Object.assign(T.en, TEXTOS_COSTOS.en);
+// La noche en vivo: un enlace para todo el evento (`src/juntos/`).
+Object.assign(T.es, TEXTOS_JUNTOS.es);
+Object.assign(T.en, TEXTOS_JUNTOS.en);
 // El acceso al modo Oficial con cupón y lo que queda de sorteos oficiales tienen sus textos aparte (`alta-textos.ts`).
 Object.assign(T.es, TEXTOS_ALTA.es);
 Object.assign(T.en, TEXTOS_ALTA.en);

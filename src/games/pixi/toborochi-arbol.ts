@@ -27,9 +27,12 @@ export interface Pant {
   marcador?: number;
 }
 
-/** La pantalla del show: en un celular parado el contador y su fila de marcas van de lado a lado, y sin esto tapaban las flores de arriba. */
+/**
+ * La pantalla del show: en un celular parado el contador y su fila de marcas van de lado a lado, y sin esto tapaban las flores de
+ * arriba. En las demás el medio de la barra está libre: la copa sube un poco, y todos se ven más grandes.
+ */
 export const conMarcador = (p: Pant, n: number): Pant => ({
-  w: p.w, h: p.h, k: p.k, top: p.top, bottom: p.bottom, marcador: p.h > p.w * 1.1 ? 62 * p.k + reservaDeMarcas(n, p.k, p.w).alto : 0,
+  w: p.w, h: p.h, k: p.k, top: p.top, bottom: p.bottom, marcador: p.h > p.w * 1.1 ? 62 * p.k + reservaDeMarcas(n, p.k, p.w).alto : -Math.min(28 * p.k, p.top * 0.4),
 });
 
 /** Una flor en la copa unitaria: `u` de -1 a 1 (izquierda a derecha), `v` de 0 (pie de la copa) a 1 (arriba). */
@@ -132,6 +135,8 @@ export interface Geo {
   copa: { base: number; ancho: number; alto: number };
   /** El radio de una flor, en píxeles. */
   r: number;
+  /** El techo de la copa: debajo de la barra y del contador. */
+  cima: number;
   /** Dónde va la flor de cada lugar en esta pantalla, separada de sus vecinas (`separar`). */
   sitios: readonly { x: number; y: number }[];
 }
@@ -148,7 +153,15 @@ function separar(n: number, cx: number, base: number, ancho: number, alto: numbe
   if (guardada) return guardada;
   const rx = (COPA.ru * ancho) / 2, ry = COPA.rv * alto, cy = base - COPA.cv * alto;
   const ps = disposicion(n).lugares.map((l) => ({ x: (l.u * ancho) / 2, y: base - l.v * alto - cy }));
-  const aire = 2.06 * r;
+  apartar(ps, rx, ry, 2.06 * r);
+  const listas = ps.map((p) => ({ x: cx + p.x, y: cy + p.y }));
+  if (separadas.size > 8) separadas.clear();
+  separadas.set(clave, listas);
+  return listas;
+}
+
+/** Empuja a los puntos de un óvalo centrado en el cero hasta que haya `aire` entre vecinos, sin que ninguno salga de él. */
+export function apartar(ps: { x: number; y: number }[], rx: number, ry: number, aire: number): void {
   for (let vuelta = 0; vuelta < 60; vuelta++) {
     for (let a = 0; a < ps.length; a++) {
       for (let b = a + 1; b < ps.length; b++) {
@@ -169,10 +182,6 @@ function separar(n: number, cx: number, base: number, ancho: number, alto: numbe
       }
     }
   }
-  const listas = ps.map((p) => ({ x: cx + p.x, y: cy + p.y }));
-  if (separadas.size > 8) separadas.clear();
-  separadas.set(clave, listas);
-  return listas;
 }
 
 /** La copa y el tronco, en el rato libre entre la barra y el relator, y la alfombra debajo. `n` es la gente que hay. */
@@ -214,6 +223,7 @@ export function geoDe(p: Pant, n: number): Geo {
     troncoAncho: Math.min(p.w * 0.2, troncoH * 0.42),
     copa: { base, ancho, alto },
     r,
+    cima,
     sitios: separar(n, p.w / 2, base, ancho, alto, r),
   };
 }
@@ -233,6 +243,79 @@ export const cajaDeFlor = (g: Geo, l: { u: number; v: number; i?: number }, marg
 
 /** La caja de la copa entera, con el tronco: lo que se ve en la presentación. */
 export const cajaDelArbol = (g: Geo): Caja => ({ x: g.cx - g.copa.ancho / 2 - g.r, y: g.top, w: g.copa.ancho + 2 * g.r, h: g.bottom - g.top });
+
+/** Una flor nunca pasa de esta parte del ancho de la pantalla (su radio), aunque queden dos. */
+const RADIO_MAX = 0.13;
+
+const radioSolas = (g: Geo, cuantas: number): number => Math.min(g.w * RADIO_MAX, geoDe({ w: g.w, h: g.h, k: g.k, top: g.top, bottom: g.bottom, marcador: g.cima - g.top }, Math.max(2, cuantas)).r);
+/** Cuánto mide el radio de la flor cuando quedan `cuantas` en el árbol: como si el árbol fuera de ellas solas. Nunca menos que antes. */
+export const radioCon = (g: Geo, cuantas: number): number => Math.max(g.r, radioSolas(g, cuantas));
+
+/* ------------------------------------------------------------ la ronda al pie del árbol */
+
+/** Lo que mide en el piso quien ya bajó, contra lo que medía en la copa. */
+export const EN_EL_PISO = 0.82;
+
+/** Un lugar de la ronda: dónde pisa, en píxeles de la pantalla, y en qué fila está (0 es la de atrás). */
+export interface LugarEnLaRonda {
+  x: number;
+  y: number;
+  fila: number;
+}
+
+/**
+ * La ronda de quienes bajaron: un lugar para cada persona alrededor del árbol, en filas de atrás para adelante y del medio para los
+ * costados, con el tronco siempre a la vista. Las filas se curvan hacia atrás en las puntas y van corridas medio lugar una de otra,
+ * para que entre dos cabezas de adelante asome la de atrás. Sale de cuánta gente baja y de la pantalla, nunca de quién es.
+ */
+export function rondaDe(g: Geo, cuantos: number): LugarEnLaRonda[] {
+  if (cuantos <= 0) return [];
+  const ojo = (g.top + g.bottom) / 2, alto = Math.max(1, g.suelo - ojo);
+  /** Cuánto se agranda en la pantalla lo que pisa en `y`, que está más cerca de quien mira. */
+  const cerca = (y: number): number => Math.max(1, (y - ojo) / alto);
+  const paso = 1.72 * g.r * EN_EL_PISO;
+  const enFila = (y: number, corre: number, hueco: number, junta: number): number[] => {
+    const k = cerca(y), sep = paso * junta * k, desde = hueco + sep * (0.5 + corre), hasta = g.w / 2 - 0.9 * g.r * EN_EL_PISO * k;
+    const xs: number[] = [];
+    for (let x = desde; x <= hasta + 1e-6; x += sep) xs.push(-x, x);
+    return xs;
+  };
+  const hueco = g.troncoAncho * 0.62;
+  let filas: { y: number; xs: number[] }[] = [];
+  for (const junta of [1, 0.85, 0.7, 0.55, 0.42]) {
+    for (let M = 1; M <= 9; M++) {
+      filas = Array.from({ length: M }, (_, j) => {
+        const y = g.suelo + g.alfombra.h * (M === 1 ? 0.5 : 0.18 + 0.64 * (j / (M - 1)));
+        return { y, xs: enFila(y, j % 2 ? 0.5 : 0, hueco, junta) };
+      });
+      if (filas.reduce((a, f) => a + f.xs.length, 0) >= cuantos) break;
+    }
+    if (filas.reduce((a, f) => a + f.xs.length, 0) >= cuantos) break;
+  }
+  const lugares: LugarEnLaRonda[] = [];
+  filas.forEach(({ y, xs }, fila) => {
+    for (const x of xs) {
+      const q = Math.min(1, Math.abs(x) / (g.w * 0.5));
+      lugares.push({ x: g.cx + x, y: y - g.alfombra.h * 0.13 * q * q, fila });
+    }
+  });
+  // Si ni así entraran todos, los que faltan comparten la fila de atrás: nadie se queda sin su lugar.
+  const total = lugares.length;
+  while (lugares.length < cuantos) lugares.push({ ...(lugares[lugares.length % Math.max(1, total)] as LugarEnLaRonda) });
+  return lugares.slice(0, cuantos);
+}
+
+/** Cuántos píxeles mide una unidad del dibujo del colibrí: siempre lo mismo, el que tiene al lado de las dos últimas flores. */
+export const tamanoDelAve = (g: Geo): number => Math.min(40 * g.k, (g.w - g.troncoAncho) / 12, Math.max(9 * g.k, radioSolas(g, 2) * 0.46));
+
+/**
+ * La rama seca donde espera el colibrí: siempre la misma, a la derecha del tronco y debajo de la copa. No mira a nadie en
+ * particular. `s` es cuántos píxeles mide una unidad del dibujo del pájaro cuando está posado.
+ */
+export function ramitaDe(g: Geo): { x: number; y: number; s: number } {
+  const troncoH = g.suelo - g.copa.base, s = tamanoDelAve(g);
+  return { x: g.cx + g.troncoAncho * 0.5 + 3.4 * s, y: g.copa.base + troncoH * 0.4, s };
+}
 
 /**
  * La rejilla de la alfombra, donde se leen los nombres de las que cayeron: tantas casillas como entran en la franja

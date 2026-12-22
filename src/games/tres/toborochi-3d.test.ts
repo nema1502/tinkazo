@@ -156,8 +156,8 @@ describe("la cámara 3D no sabe quién gana", () => {
     const g = geoDe(PANTALLAS[0]!, 18);
     const cam = { x: g.cx, y: 300, zoom: 1.4, rot: 0, sacudonX: 0, sacudonY: 0 };
     for (const t of [0, 1.2, 3, 8, 14, 20]) {
-      const a = entradaVacia(18, g, true);
-      const b = entradaVacia(18, g, true);
+      const a = entradaVacia(18, g);
+      const b = entradaVacia(18, g);
       Object.assign(a, { t, cam, tQuedan0: 12, ganador: -1 });
       Object.assign(b, { t, cam, tQuedan0: 12, ganador: -1 });
       expect(perfilEn(a)).toEqual(perfilEn(b));
@@ -216,7 +216,7 @@ describe("lo liviano no trae three.js ni el motor", () => {
 
   it("la entrada vacía trae un arreglo de flores por persona y ningún ganador", () => {
     const g = geoDe(PANTALLAS[0]!, 30);
-    const e = entradaVacia(30, g, true);
+    const e = entradaVacia(30, g);
     expect(e.flores).toHaveLength(30);
     expect(e.ganador).toBe(-1);
     expect(e.tau).toBe(-1);

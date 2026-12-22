@@ -141,7 +141,7 @@ describe("el Guajojó", () => {
 });
 
 describe("el Toborochi", () => {
-  it("antes del colibrí, de la primera que se va con premio y de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
+  it("antes del colibrí, de la primera que se enciende y de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
     for (const n of [2, 3, 5, 8, 18, 30, 60]) {
       for (const k of PREMIOS) {
         for (const s of SEMILLAS) {
@@ -151,7 +151,7 @@ describe("el Toborochi", () => {
           const dec = plan.decisivo ?? -1;
           expect(dec).toBe(decisivoDelToborochi(d, ganadores));
           expect(dec).toBeLessThanOrEqual(d.tColibri0 - MARGEN_DECISIVO + 1e-9);
-          for (const c of d.calmas) for (const p of c.premios) expect(p.t, `n=${n} k=${k} s=${s}`).toBeGreaterThan(dec);
+          for (const t of d.tPremio) expect(t, `n=${n} k=${k} s=${s}`).toBeGreaterThan(dec);
           const premiados = new Set(ganadores);
           if (premiados.size < n) {
             for (const t of horas(dec)) expect(soloPremiados(plan.respuestas(t).adelante.quienes, premiados), `n=${n} k=${k} s=${s} t=${t}`).toBe(false);

@@ -618,6 +618,16 @@ describe("el reparto de las fichas de nombre", () => {
     expect(l.y - 15).toBeGreaterThanOrEqual(zona.y0);
   });
 
+  it("la que se ve siempre primero busca dónde no tapa la cara de otra, y si no hay lugar, tapa", () => {
+    const reina = { id: 1, x: 300, y: 200, alto: 80, w: 90, h: 24, prioridad: PRIORIDAD_SIEMPRE }, arriba = { id: 2, x: 300, y: 178, alto: 60 };
+    const [libre] = repartirEtiquetas([reina], { x0: 0, y0: 0, x1: 800, y1: 600 }, 2, [arriba]), cara = cajaDeCabeza(arriba);
+    expect(libre?.visible).toBe(true);
+    const c = { x0: libre!.x - 45, x1: libre!.x + 45, y0: libre!.y - 12, y1: libre!.y + 12 };
+    expect(c.x0 < cara.x1 && c.x1 > cara.x0 && c.y0 < cara.y1 && c.y1 > cara.y0).toBe(false);
+    // Sin otro lugar en la pantalla, se ve igual.
+    expect(repartirEtiquetas([reina], { x0: 250, y0: 170, x1: 350, y1: 200 }, 2, [arriba])[0]?.visible).toBe(true);
+  });
+
   it("es determinista y devuelve un lugar por pedido en el mismo orden", () => {
     const pedidos = Array.from({ length: 25 }, (_, i) => pedido(i * 3 + 1, 100 + (i * 53) % 900, 200 + (i * 37) % 300, { prioridad: i % 4 === 0 ? 1 : 0 }));
     const a = repartirEtiquetas(pedidos, zona);
