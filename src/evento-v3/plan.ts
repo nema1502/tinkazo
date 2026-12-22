@@ -1,0 +1,245 @@
+import { bytesToHex } from "@noble/hashes/utils.js";
+import {
+  FLAG_EVERYONE_ROUNDS,
+  MAX_BATCHES,
+  MAX_OUT,
+  MAX_PLACES,
+  MIN_MARGIN,
+  metaFits,
+  programHash,
+  type CloseArgs,
+  type FirstSeal,
+  type OpenArgs,
+} from "../protocol/v3";
+import {
+  estadoDelPremio,
+  etiquetaDelPremio,
+  faltaAnotar,
+  ganaron,
+  resultadoDe,
+  retiradas,
+  seEstaMandando,
+  ultimaTanda,
+  type EventoV3,
+} from "./estado";
+import { huellaDeLaTanda, lineasQueEntran, type HuellaDeLosQueLlegan } from "./lineas";
+import { cuantasPersonas, personaDe } from "./personas";
+
+/**
+ * El plan de una tanda: de lo escrito y lo ya sellado sale quiénes se suman, quiénes se retiran, qué ausencias se declaran, qué
+ * premios van con qué etiqueta, cuántos suplentes y cuántos entran, con los argumentos del sello listos
+ * (docs/protocolo-v3.md §9). Sin red ni pantalla: si algo no deja sellar, lo dice antes del toque.
+ *
+ * Los nombres y los tipos de los argumentos son los del protocolo. Si el contrato cambia uno, cambia acá y en ningún otro lado.
+ */
+
+/** Segundos desde que la aplicación arma un pedido hasta su hora límite. */
+export const HORA_LIMITE_S = 240;
+/** Cuánto se puede sellar en un evento desde que se abre. */
+export const PLAZO_DEL_EVENTO_S = 12 * 3600;
+/** Los días que el evento vive en la red después de su último número. */
+export const DIAS_DE_VIDA = 7;
+
+/** Por qué se retira una línea: se borró del cuadro, o esa persona ya ganó con otra de sus líneas. */
+export type MotivoDelRetiro = "se-borro" | "gano-con-otra";
+
+export interface RetiroPlaneado {
+  readonly linea: number;
+  readonly nombre: string;
+  readonly motivo: MotivoDelRetiro;
+}
+
+/** El plan es todo texto, números y listas: se guarda con el pedido tal cual. */
+export interface PlanDeLaTanda {
+  readonly tanda: number;
+  /** Los números de los premios en el programa, en el orden de los lugares. */
+  readonly premios: readonly number[];
+  readonly etiquetas: readonly string[];
+  readonly suplentes: number;
+  readonly conTodos: boolean;
+  /** Los nombres que se suman, en su orden. */
+  readonly suman: readonly string[];
+  readonly retiran: readonly RetiroPlaneado[];
+  /** Los lugares de la tanda anterior que se declaran, en su orden. */
+  readonly ausencias: readonly number[];
+  /** Cuántas líneas tiene la lista con quienes se suman, y su huella. */
+  readonly cantidad: number;
+  readonly huella: string;
+  /** Las líneas que no pueden salir, de menor a mayor. */
+  readonly afuera: readonly number[];
+  /** «Entran 38»: cuántas líneas y cuántas personas pueden salir. */
+  readonly entran: { readonly lineas: number; readonly personas: number };
+  /** Los argumentos del sello. */
+  readonly sello: FirstSeal & { readonly when: { readonly now: number } };
+}
+
+/**
+ * Lo que no deja sellar:
+ * - `cerrado`, `mandando`: el evento terminó, o hay un sello o un cierre en camino.
+ * - `falta-el-numero`: todavía no se sabe quién salió en la tanda anterior.
+ * - `sin-premios`, `premio-que-no-esta`: no se eligió ninguno, o se eligió uno repetido o que el programa no tiene.
+ * - `premio-que-no-va`: ya es de alguien, espera su número, o se sorteó de nuevo las veces que se puede.
+ * - `sin-anunciar`: otra vuelta con todos en un evento que no la anunció al abrir.
+ * - `faltan-personas`: quedan menos personas que premios, o menos de dos.
+ * - `demasiados`: más premios, tandas o gente afuera que lo que admite un evento.
+ */
+export type Freno =
+  | "cerrado"
+  | "mandando"
+  | "falta-el-numero"
+  | "sin-premios"
+  | "premio-que-no-esta"
+  | "premio-que-no-va"
+  | "sin-anunciar"
+  | "faltan-personas"
+  | "demasiados";
+
+export type ConFreno = { readonly ok: false; readonly freno: Freno };
+export type Planeada = { readonly ok: true; readonly plan: PlanDeLaTanda } | ConFreno;
+
+export interface PedidoDeTanda {
+  /** Los números de los premios del programa. El orden no importa: el lugar 1 es siempre el mayor. */
+  readonly premios: readonly number[];
+  readonly huellaDeLosQueLlegan: HuellaDeLosQueLlegan;
+  /** Cuántos suplentes. Sin decirlo, los de siempre (`suplentesPara`). */
+  readonly suplentes?: number;
+  readonly conTodos?: boolean;
+  /** Segundos entre el sello y su número. */
+  readonly margen?: number;
+  /** El texto público de la tanda. El que no entra se corta. */
+  readonly texto?: string;
+}
+
+/**
+ * Cuántos suplentes lleva una tanda: dos si tiene varios premios, uno si es un premio solo y ninguno si es el mayor. Con varias
+ * participaciones por persona, tantos como los premios más dos, porque la misma persona puede salir varias veces. Nunca más de
+ * los que quedan.
+ */
+export function suplentesPara(d: { readonly premios: number; readonly esElMayor: boolean; readonly conParticipaciones: boolean; readonly entran: number }): number {
+  const quiere = d.conParticipaciones ? d.premios + 2 : d.premios > 1 ? 2 : d.esElMayor ? 0 : 1;
+  return Math.max(0, Math.min(quiere, d.entran - d.premios, MAX_PLACES - d.premios));
+}
+
+/** Un texto cortado a lo que admite un sello, sin partir una letra. */
+export function textoQueEntra(texto: string): string {
+  if (metaFits(texto)) return texto;
+  let entra = "";
+  for (const letra of texto) {
+    if (!metaFits(entra + letra)) break;
+    entra += letra;
+  }
+  return entra;
+}
+
+const freno = (f: Freno): ConFreno => ({ ok: false, freno: f });
+
+/** El plan de la tanda que sigue, o lo que la frena. No cambia el evento. */
+export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
+  if (e.cierre !== null) return freno("cerrado");
+  if (seEstaMandando(e)) return freno("mandando");
+  const anterior = ultimaTanda(e);
+  const tanda = e.tandas.length + 1;
+  const loAnterior = anterior === null ? null : resultadoDe(e, anterior.tanda);
+  if (anterior !== null && loAnterior === null) return freno("falta-el-numero");
+  if (tanda > MAX_BATCHES) return freno("demasiados");
+
+  // Los premios.
+  const premios = [...pide.premios].sort((a, b) => a - b);
+  if (premios.length === 0) return freno("sin-premios");
+  if (premios.length > MAX_PLACES) return freno("demasiados");
+  const etiquetas = premios.map((n) => (e.programa.some((p) => p.numero === n) ? etiquetaDelPremio(e, n) : null));
+  if (new Set(premios).size !== premios.length || etiquetas.includes(null)) return freno("premio-que-no-esta");
+  if (premios.some((n) => !["falta", "de-nuevo"].includes(estadoDelPremio(e, n)))) return freno("premio-que-no-va");
+  const conTodos = pide.conTodos ?? false;
+  if (conTodos && !e.otraVuelta) return freno("sin-anunciar");
+
+  // La lista: quien ya ganó no se suma con otra línea, y las que le quedan se retiran.
+  const gano = new Set(ganaron(e));
+  const personasQueGanaron = new Set([...gano].map((x) => personaDe(e.lista[x]?.nombre ?? "")));
+  const suman = e.llegadas.filter((n) => !personasQueGanaron.has(personaDe(n)));
+  const nombres = [...e.lista.map((l) => l.nombre), ...suman];
+  const seRetiraron = new Set(retiradas(e));
+  const seBorraron = new Set(e.retiros);
+  const retiran = nombres.flatMap((nombre, linea): RetiroPlaneado[] => {
+    if (seRetiraron.has(linea)) return [];
+    if (!gano.has(linea) && personasQueGanaron.has(personaDe(nombre))) return [{ linea, nombre, motivo: "gano-con-otra" }];
+    // Retirar a quien ya ganó solo cambia algo si puede haber otra vuelta con todos.
+    return seBorraron.has(linea) && (!gano.has(linea) || e.otraVuelta) ? [{ linea, nombre, motivo: "se-borro" }] : [];
+  });
+  const fueraSiempre = new Set([...seRetiraron, ...retiran.map((r) => r.linea)]);
+  const fueraEnTotal = new Set([...fueraSiempre, ...gano]);
+  const afuera = [...(conTodos ? fueraSiempre : fueraEnTotal)].sort((a, b) => a - b);
+  const pueden = lineasQueEntran(nombres.length, afuera).map((i) => nombres[i] as string);
+  const personas = cuantasPersonas(pueden);
+  if (personas < Math.max(2, premios.length)) return freno("faltan-personas");
+
+  // Los lugares.
+  const mayor = Math.min(...e.programa.map((p) => p.numero));
+  const conParticipaciones = personas < pueden.length;
+  const deSiempre = suplentesPara({ premios: premios.length, esElMayor: premios[0] === mayor, conParticipaciones, entran: pueden.length });
+  // Cuántos suplentes caben: de los que quedan, de los lugares de una tanda y de lo que admite el evento entero.
+  const tope = Math.min(pueden.length, MAX_PLACES, MAX_OUT - fueraEnTotal.size) - premios.length;
+  if (tope < 0) return freno("demasiados");
+  const suplentes = Math.max(0, Math.min(Math.floor(pide.suplentes ?? deSiempre), tope));
+
+  const lista = huellaDeLaTanda(anterior, suman, pide.huellaDeLosQueLlegan);
+  const ausencias = loAnterior?.ausencias.map((a) => a.lugar) ?? [];
+  const plan: PlanDeLaTanda = {
+    tanda,
+    premios,
+    etiquetas: etiquetas as string[],
+    suplentes,
+    conTodos,
+    suman,
+    retiran,
+    ausencias,
+    cantidad: lista.cantidad,
+    huella: lista.huella,
+    afuera,
+    entran: { lineas: pueden.length, personas },
+    sello: {
+      addCount: suman.length,
+      addHash: lista.sumados,
+      retire: retiran.map((r) => r.linea),
+      absent: ausencias,
+      prizes: premios.length,
+      alternates: suplentes,
+      pool: conTodos ? "everyone" : "remaining",
+      when: { now: pide.margen ?? MIN_MARGIN },
+      program: bytesToHex(programHash(etiquetas as string[])),
+      meta: textoQueEntra(pide.texto ?? ""),
+    },
+  };
+  return { ok: true, plan };
+}
+
+/** Lo que lleva la apertura, además de la tanda 1 y la hora límite. `ahora` va en segundos. */
+export function planDeApertura(e: EventoV3, ahora: number): Omit<OpenArgs, "time" | "validUntil" | "first" | "room"> {
+  return {
+    organizer: e.cuenta,
+    key: e.clave,
+    devices: e.aparatos,
+    flags: e.otraVuelta ? FLAG_EVERYONE_ROUNDS : 0,
+    maxBatches: 0,
+    notBefore: 0n,
+    endsAt: BigInt(Math.floor(ahora) + PLAZO_DEL_EVENTO_S),
+    tailDays: DIAS_DE_VIDA,
+    meta: "",
+    terms: "00".repeat(32),
+    listLock: null,
+  };
+}
+
+/** ¿Todavía se puede sellar en este evento? `ahora` va en segundos. Sin abrir, siempre. */
+export const dentroDelPlazo = (e: EventoV3, ahora: number): boolean => e.apertura === null || ahora <= e.apertura.terminaA;
+
+export type CierrePlaneado = { readonly ok: true; readonly cierre: Pick<CloseArgs, "batches" | "absent"> } | ConFreno;
+
+/** Lo que lleva el cierre: cuántas tandas hubo y las ausencias de la última. */
+export function planDelCierre(e: EventoV3): CierrePlaneado {
+  if (e.cierre !== null || e.apertura === null) return freno("cerrado");
+  if (seEstaMandando(e)) return freno("mandando");
+  const t = ultimaTanda(e);
+  const absent = t !== null && faltaAnotar(e) ? (resultadoDe(e, t.tanda)?.ausencias.map((a) => a.lugar) ?? []) : [];
+  return { ok: true, cierre: { batches: e.tandas.length, absent } };
+}

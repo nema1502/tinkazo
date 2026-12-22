@@ -39,6 +39,12 @@ export interface Frozen {
   numWinners?: number;
   /** Id del sorteo en el contrato, si quedó anclado en Stellar. */
   raffleId?: bigint;
+  /**
+   * El sorteo es una tanda de un evento del contrato v3 (`evento-v3/estado.ts`). Lo identifican el número del evento, en
+   * hexadecimal, y su tanda, y `raffleId` queda siempre vacío: es el número del otro contrato. `sala` es el Sorteo #N, y falta
+   * hasta que la red contesta.
+   */
+  v3?: { evento: string; tanda: number; sala?: bigint };
   /** Hash de la transacción del sello. */
   sealTx?: string;
   /**
