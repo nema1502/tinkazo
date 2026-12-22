@@ -514,6 +514,66 @@ describe("el despliegue entero", () => {
   });
 });
 
+describe("una red propia, solo en esta máquina", () => {
+  const RAIZ_PROPIA = "http://localhost:8000";
+  const propios = () => {
+    const d = JSON.parse(JSON.stringify(DESPLIEGUES));
+    d.testnet.rpcUrl = `${RAIZ_PROPIA}/rpc`;
+    return d;
+  };
+  const conLaPropia = (...mas) => [...losDatos("testnet"), "--red-propia", RAIZ_PROPIA, ...mas];
+
+  it.each([
+    ["con la red principal", () => [...losDatos("mainnet"), "--red-propia", RAIZ_PROPIA], /con la red principal no va/],
+    ["el RPC de la red de prueba", () => [...losDatos("testnet"), "--red-propia", new URL(DESPLIEGUES.testnet.rpcUrl).origin], /de esta máquina/],
+    ["el RPC de la red de prueba sin cifrar", () => [...losDatos("testnet"), "--red-propia", `http://${new URL(DESPLIEGUES.testnet.rpcUrl).host}`], /de esta máquina/],
+    ["el Horizon de la red principal", () => [...losDatos("testnet"), "--red-propia", REDES_DEL_V3.mainnet.horizon], /de esta máquina/],
+    ["un nombre que empieza como el de esta máquina", () => [...losDatos("testnet"), "--red-propia", "http://localhost.example.org:8000"], /de esta máquina/],
+    ["otra dirección con esta máquina de usuario", () => [...losDatos("testnet"), "--red-propia", "http://localhost@example.org"], /de esta máquina/],
+    ["una ruta de más", () => [...losDatos("testnet"), "--red-propia", `${RAIZ_PROPIA}/rpc`], /de esta máquina/],
+    ["algo que no es una dirección", () => [...losDatos("testnet"), "--red-propia", "localhost"], /de esta máquina/],
+  ])("%s sale con 2 sin llamar a nadie", async (_, argv, motivo) => {
+    const r = await correr(argv());
+    expect(r.codigo).toBe(2);
+    expect(r.quejas).toMatch(motivo);
+    expect([...r.falsa.ordenes, ...r.falsa.preguntas]).toEqual([]);
+    nadaSeMando(r, argv().includes("mainnet") ? "mainnet" : "testnet");
+  });
+
+  it("no toca la lista de verdad: con ella frena y no manda nada", async () => {
+    const r = await correr(conLaPropia());
+    expect(r.codigo).toBe(1);
+    expect(r.dicho).toMatch(/mal +el registro se puede escribir: .*es el de verdad/);
+    nadaSeMando(r, "testnet");
+  });
+
+  it("y la lista de una red propia no sirve para las de verdad", async () => {
+    writeFileSync(lista, `${JSON.stringify(propios(), null, 2)}\n`);
+    const r = await correr(losDatos("testnet"), redFalsa({ red: "testnet", despliegues: propios() }));
+    expect(r.codigo).toBe(1);
+    expect(r.dicho).toMatch(/mal +el registro se puede escribir: .*le falta --red-propia/);
+    nadaSeMando(r, "testnet");
+  });
+
+  it("con todo preparado despliega, y no le pregunta nada a otra dirección", async () => {
+    writeFileSync(lista, `${JSON.stringify(propios(), null, 2)}\n`);
+    const direcciones = new Set();
+    const r = await correr(conLaPropia(), redFalsa({ red: "testnet", despliegues: propios() }), { alPedir: (url) => direcciones.add(new URL(url).origin) });
+    expect(r.quejas).toBe("");
+    expect(r.codigo).toBe(0);
+    expect([...direcciones]).toEqual([RAIZ_PROPIA]);
+    expect(r.dicho).toContain(`una red propia en ${RAIZ_PROPIA}, no la red de prueba`);
+    expect(r.falsa.mandadas).toEqual(["upload", "deploy", "invoke"]);
+    expect(JSON.parse(readFileSync(lista, "utf8")).testnet.v3.contractId).toBe(laDireccion("testnet"));
+  });
+
+  it("la orden para retomar la lleva", () => {
+    const datos = { red: "testnet", identidad: "una", ruta: "a.wasm", sha256, primeraSala: 100_001 };
+    expect(ordenDelV3({ ...datos, redPropia: RAIZ_PROPIA })).toMatch(/--red-propia http:\/\/localhost:8000$/);
+    expect(ordenDelV3(datos)).not.toContain("--red-propia");
+  });
+});
+
 describe("si algo no da después de empezar", () => {
   it.each([
     ["subir el código falla", { subirFalla: true }, ["upload"], /subir el código falló/],

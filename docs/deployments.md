@@ -468,6 +468,19 @@ Mientras trabaja, el guion deja una marca en `.despliegue/<red>-v3.en-curso` (ig
 - **Si el contrato ya está en la red**, se retoma con la misma orden y `--id <C...>`. No sube ni crea nada: comprueba, alarga la vida y registra. Solo acepta el contrato que sale de esa misma cuenta, ese `.wasm` y esa primera sala, y la primera sala la lee de la transacción que lo creó: si no la encuentra, o si dice otra, no registra. Si la marca que hay es de otro despliegue, no la borra y avisa.
 - **Si no está**, se esperan unos minutos, porque una transacción puede tardar en aparecer. Si se comprobó que no entró, se borra la marca y se empieza de nuevo. El código que ya se subió no se vuelve a pagar.
 
+### El ensayo en una red propia
+
+`scripts/ensayo-v3.mjs` arma una red de Stellar entera en un contenedor (la imagen oficial, fijada por su huella, con el protocolo 30 y los límites de la red de prueba), sube con `scripts/deploy-v3.mjs` el archivo firmado del release y hace todo con transacciones reales y números de drand de verdad. No habla con la red de prueba ni con la principal, y lo que escribe el despliegue queda en una copia que se tira. Lo corre `.github/workflows/ensayo-v3.yml`, a mano (`gh workflow run ensayo-v3.yml`) y en los pedidos que tocan el contrato, su referencia o estos guiones. Son cuatro partes a la vez, unos 11 minutos en total:
+
+- **`hoy`**: el despliegue, once noches con la hora de verdad, diez cosas que salen mal en la vida real, y cuánto cuesta y tarda cada paso.
+- **`archivos`**: las 14 noches enteras, cada llamada en un bloque de la hora exacta de su archivo, también las que duran días. La hora de los bloques la pone el ensayo (`reloj.c`), y los números son los que drand publicó a esa hora. La mitad de los bloques cierra a los 500 milisegundos o más.
+- **`durable`**: la marca de una clave durable, vencida en el estado y ya pasada al archivo de la red. En las dos, el contrato no deja abrir otra vez.
+- **`al-reves`**: con el archivo, un ganador, un paso o un aviso cambiado, y con la red apagada, el ensayo tiene que dar rojo.
+
+Al terminar cada noche se leen de la red los avisos y los sobres, y se rehace todo con la referencia y con `scripts/rehacer-v3.mjs`. El resumen de la corrida trae las tablas, y cada parte deja un archivo con los números de cada transacción.
+
+**Qué no prueba:** el alquiler de la red principal (la tarifa depende de qué tan lleno está el estado, y acá está vacío: se comparan las instrucciones, las entradas y los bytes), la congestión, varios validadores, los servidores públicos ni las billeteras. Para cambiar la hora y saltar bloques se usan dos cosas que una red pública no tiene, y para sacar la marca del estado en minutos se acorta la vida de las entradas en esa red sola. No reemplaza el paso de la red de prueba, que el guion exige para la principal.
+
 ## Verificar la compilación
 
 Lo que se puede comprobar es que el `.wasm` que corre en la red salió de un commit público de este repositorio, compilado por GitHub Actions. No dice que el código sea correcto: para eso está el código.
