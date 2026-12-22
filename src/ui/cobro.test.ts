@@ -156,7 +156,9 @@ describe("Recibir mi premio", () => {
     llaveDelCelular(SALA);
     for (const [estado, dicho, mal] of [
       [{ estado: "apartado", destino: CUENTA }, TEXTOS_DEL_COBRO.es.sale, false],
-      [{ cuenta: CUENTA, estado: "mandado", destino: OTRA }, TEXTOS_DEL_COBRO.es["en-camino"], true],
+      [{ estado: "mandado", destino: CUENTA }, TEXTOS_DEL_COBRO.es.salio, false],
+      [{ estado: "apartado", destino: OTRA }, TEXTOS_DEL_COBRO.es["en-camino"], true],
+      [{ cuenta: CUENTA, estado: "mandado", destino: OTRA }, TEXTOS_DEL_COBRO.es["salio-a-otra"], true],
       [{ estado: "mandado" }, TEXTOS_DEL_COBRO.es.anotado, true],
     ] as const) {
       h.abrirSaldo.mockClear();
@@ -165,8 +167,17 @@ describe("Recibir mi premio", () => {
       expect(document.querySelector(".dlg-card")).toBeNull();
       expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, mal ? { dicho, dichoMal: true } : { dicho });
     }
-    expect(TEXTOS_DEL_COBRO.es["en-camino"]).toContain("ya no se puede cambiar");
-    expect(TEXTOS_DEL_COBRO.en["en-camino"]).toContain("can't be changed anymore");
+    expect(TEXTOS_DEL_COBRO.es["salio-a-otra"]).toContain("ya no se puede cambiar");
+    expect(TEXTOS_DEL_COBRO.en["salio-a-otra"]).toContain("can't be changed anymore");
+  });
+
+  it("un premio que se empezó a mandar puede no salir: no dice que ya salió ni que nunca más se cambia, y dice cómo seguir", () => {
+    for (const clave of ["sale", "en-camino"] as const) {
+      expect(TEXTOS_DEL_COBRO.es[clave]).not.toMatch(/ya mandó|ya no se puede/);
+      expect(TEXTOS_DEL_COBRO.en[clave]).not.toMatch(/already sent|anymore/);
+    }
+    expect(TEXTOS_DEL_COBRO.es["en-camino"]).toContain("volvé a tocar Recibir mi premio");
+    expect(TEXTOS_DEL_COBRO.en["en-camino"]).toContain("tap Get my prize again");
   });
 
   it("si se empezó a mandar mientras miraba la pregunta, vuelve a leer y dice a dónde va", async () => {
@@ -189,6 +200,21 @@ describe("Recibir mi premio", () => {
     await fin;
     expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO });
     expect(pedidos).toHaveLength(3);
+  });
+
+  it("con muchos cambios seguidos dice que no quedó guardada y cuánto esperar, y puede probar de nuevo, mandar su dirección o seguir", async () => {
+    llaveDelCelular(SALA);
+    const espera = (s: number): Response => new Response(JSON.stringify({ error: "muchos-cambios" }), { status: 429, headers: { "Retry-After": String(s) } });
+    respuestas = [await libre(), espera(40), espera(1_801), conCuenta()];
+    const fin = cobrarElPremio(SALA, CUENTA, CLAVE);
+    await tocar("si");
+    await vi.waitFor(() => expect(texto()).toBe("Cambiaste de cuenta muchas veces seguidas y esta no quedó guardada. Esperá un minuto y tocá Probar de nuevo."));
+    expect([...document.querySelectorAll<HTMLElement>("button[data-cobro]")].map((b) => b.dataset.cobro)).toEqual(["probar", "mandar", "ver"]);
+    await tocar("probar");
+    await vi.waitFor(() => expect(texto()).toContain("Esperá 31 minutos y tocá Probar de nuevo."));
+    await tocar("probar");
+    await fin;
+    expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO });
   });
 
   it("si la sala no contesta no queda encerrada: puede mandar su dirección o ver sus dólares digitales, y Recibir mi premio sigue a mano", async () => {

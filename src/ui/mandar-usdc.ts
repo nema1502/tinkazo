@@ -985,11 +985,14 @@ export function abrirMandar(
 
   /**
    * La sala no dejó dar ese paso. Sin conexión, con un pago que ya es el de otro premio o con otro premio saliendo, se puede probar de
-   * nuevo. Si ya se está mandando o ya salió, terminó.
+   * nuevo. Si ya se está mandando o ya salió, terminó. `sobre`: la sala leyó lo armado y para ella no es el pago de ese premio. Lo armó
+   * esta misma página, así que son la sala y el sitio los que no están de acuerdo, por ejemplo en cuánto cuesta el envío: se arregla de
+   * nuestro lado, y mientras tanto no se cierra nada.
    */
   function sinApartar(r: Exclude<Apartado, "ok">): void {
     if (r === "en-camino" || r === "mandado") cerrarElEnvio(t(r === "mandado" ? "saldoMandarYaSalio" : "saldoMandarEnCurso"), true);
-    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : "saldoMandarSinSala"), true);
+    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : r === "sobre" ? "saldoMandarServicio" : "saldoMandarSinSala"), true);
+    if (r === "sobre") avisarError("saldoMandarServicio", "premio", undefined, linea);
   }
 
   /**
@@ -1004,7 +1007,7 @@ export function abrirMandar(
     const huella = await (deps.huella?.(xdr) ?? Promise.resolve(null)).catch(() => null);
     // Lo armado no se puede leer: no es la conexión y repetirlo da lo mismo. No se apartó ni se firmó nada.
     if (huella === null) return "no-coincide-tope";
-    const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada }).catch((): "red" => "red");
+    const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada, sobre: xdr }).catch((): "red" => "red");
     if (apartado === "cambio") return "cambio";
     if (apartado !== "ok") {
       if (estado.abierta) sinApartar(apartado);

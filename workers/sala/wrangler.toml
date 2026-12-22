@@ -78,7 +78,8 @@ CORREO_TOMA = "1"
 # La activación al pagar (POST /v1/activar, ver README.md): la sala firma sola el archivo de una campaña cuando comprueba en la red
 # que la comisión del evento se pagó desde la cuenta de Google de quien organiza. Solo con "1" está prendida.
 ACTIVAR_AL_PAGAR = "1"
-# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO).
+# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO). COSTO_RETIRO es también
+# lo más que puede llevar de costo el pago de un premio: con más, la sala no lo aparta.
 COMISION_PB = "200"
 COMISION_MINIMO = "1.50"
 COSTO_RETIRO = "0.50"

@@ -54,6 +54,10 @@ export interface MiPremio {
  * acá no se puede (no es la llave de quien ganó, o la sala no lo atiende), y probar de nuevo no sirve. `red`: se puede probar de nuevo.
  */
 export type NoSeDejo = "en-camino" | "no-llega" | "red";
+/** Cambió su cuenta muchas veces seguidas: esta no quedó guardada, y en cuántos segundos puede probar de nuevo. */
+export interface HayQueEsperar {
+  esperaS: number;
+}
 
 /** Cuánto se espera a la sala antes de dar el pedido por perdido. */
 const TOPE_MS = 10_000;
@@ -71,7 +75,7 @@ function miPremioDe(x: unknown): MiPremio | null {
  * El premio de quien se anotó con `llave`. Con `cuenta` la deja, o la cambia por esa: repetirlo con la misma contesta que sí. Con `null`
  * solo lo mira.
  */
-export async function miPremio(servicio: string, sala: string, llave: string, cuenta: string | null, pedir: typeof fetch = fetch): Promise<MiPremio | NoSeDejo> {
+export async function miPremio(servicio: string, sala: string, llave: string, cuenta: string | null, pedir: typeof fetch = fetch): Promise<MiPremio | HayQueEsperar | NoSeDejo> {
   let r: Response;
   try {
     r = await pedir(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/cuenta`, {
@@ -87,5 +91,9 @@ export async function miPremio(servicio: string, sala: string, llave: string, cu
   if (r.ok) return miPremioDe(x) ?? "red";
   const motivo = (x as { error?: unknown } | null)?.error;
   if (motivo === "en-camino") return motivo;
+  if (motivo === "muchos-cambios") {
+    const esperaS = Number(r.headers.get("Retry-After"));
+    return { esperaS: Number.isSafeInteger(esperaS) && esperaS > 0 ? esperaS : 60 };
+  }
   return motivo === "no-gano" || motivo === "no-existe" || motivo === "forma" || motivo === "apagada" ? "no-llega" : "red";
 }

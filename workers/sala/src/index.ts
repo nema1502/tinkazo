@@ -59,14 +59,16 @@
  *                                           se recuerda en el borde: Cache-Control: no-store
  *   GET    /v1/sala/<id>/campana/premios   Authorization: Bearer <token>, contesta 200 {"premios"}: por cada ganadora, en orden de
  *                                           puesto, la cuenta que dejó y cómo va su premio (premios.ts). Cache-Control: no-store
- *   POST   /v1/sala/<id>/campana/premios   Authorization: Bearer <token> JSON {"puesto","paso","tx"?,"destino"?,"quien"?,"cuenta"?}:
+ *   POST   /v1/sala/<id>/campana/premios   Authorization: Bearer <token> JSON {"puesto","paso","tx"?,"destino"?,"quien"?,"cuenta"?,"sobre"?,"confirma"?}:
  *                                           un paso de un premio ("apartar", "soltar", "mandado", "fallo", "anotar" o "descartar",
  *                                           premios.ts), y contesta 204. Si no se puede, 409 en-camino, mandado, de-otro, cambio,
- *                                           ocupada o distinto
+ *                                           ocupada, reloj, sobre o distinto. Con "comprobar" la sala mira la red y contesta 200
+ *                                           {"como","en"?}
  *   POST   /v1/sala/<id>/campana/cuenta    JSON {"llave","cuenta"?}, solo desde el sitio: quien ganó deja o cambia la cuenta donde
  *                                           recibe su premio, y sin "cuenta" solo mira. Contesta 200 con cómo va su premio y su nombre
- *                                           cifrado ("d"). Si no se puede, 409 fase o en-camino, y 400 no-gano. Solo con
- *                                           CUENTA_DEL_PREMIO en "1": si no, 503 apagada
+ *                                           cifrado ("d"). Si no se puede, 409 fase o en-camino, 400 no-gano, y con muchos cambios
+ *                                           seguidos 429 muchos-cambios con Retry-After. Solo con CUENTA_DEL_PREMIO en "1": si no,
+ *                                           503 apagada
  *   POST   /v1/sala/<id>/campana/quitar    Authorization: Bearer <token> JSON {"n","motivo"} → 204
  *   GET    /v1/sala/<id>/campana/quitadas  Authorization: Bearer <token>, contesta 200 {"quitadas":[{"cuenta","motivo","n"?,"d"?}]}, la
  *                                           última arriba. "d" es su nombre cifrado. Cache-Control: no-store
@@ -227,8 +229,28 @@ import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDe
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
 import { dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
 import type { PersonaQuitada } from "./volver";
-import { ES_HUELLA_DE_PAGO, ES_VENTANA, anotarPremio, apartarPremio, dejarCuenta, descartarCuenta, letrasNuevas, premioDe, premioMandado, premioQueFallo, soltarPremio } from "./premios";
-import type { PagoArmado, PremioGuardado } from "./premios";
+import {
+  ES_HUELLA_DE_PAGO,
+  ES_VENTANA,
+  anotarPremio,
+  apartarPremio,
+  aplicarLoQueDijo,
+  dejarCuenta,
+  descartarCuenta,
+  letrasNuevas,
+  porComprobar,
+  premioDe,
+  premioMandado,
+  premiosParaElPanel,
+  premioQueFallo,
+  sigueEnCamino,
+  soltarPremio,
+} from "./premios";
+import type { Comprobado, PagoArmado, PremioGuardado } from "./premios";
+import { leerPagoArmado } from "./pago-armado";
+import { TOPE_DEL_COSTO, leerElCosto } from "../../../src/stellar/retiro-config";
+import { mirarElPago } from "./pago-en-la-red";
+import type { LoQueSeVio, PagoPorMirar } from "./pago-en-la-red";
 import { leerSorteoEnLaRed } from "./cadena";
 import { CABECERA_DE_CACHE, esCacheable, esSinResultado, guardar as guardarEnLaCache, leerGuardada } from "./cache";
 import {
@@ -758,31 +780,45 @@ export type Resultado<T = object> =
         | "en-camino"
         | "mandado"
         | "de-otro"
-        | "cambio";
+        | "cambio"
+        | "reloj"
+        | "sobre";
     }
-  | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number; por?: "persona" | "conexion" };
+  | { ok: false; motivo: "cupo-conexion" | "rechazos" | "muchos-cambios"; esperaS: number; por?: "persona" | "conexion" };
 
 /** Un paso de un premio (`premios.ts`). */
 export type PasoDelPremio =
-  | ({ que: "apartar" } & PagoArmado)
+  | ({ que: "apartar"; /** El pago armado, entero. Un panel de antes manda solo su huella. */ sobre?: string } & Omit<PagoArmado, "limite">)
   | { que: "soltar"; tx: string; quien: string }
   | { que: "mandado" | "fallo"; tx: string }
   | { que: "anotar"; pago: { destino: string; tx: string } | null }
   | { que: "descartar"; cuenta: string };
 
-/** El paso que trae un pedido, o `null` si no tiene su forma. */
-function pasoDelPedido(c: { paso?: unknown; tx?: unknown; destino?: unknown; quien?: unknown; cuenta?: unknown }): PasoDelPremio | null {
+/** Lo más que ocupa un paso de un premio, con el pago armado adentro: uno de verdad no llega a 1.000. */
+const MAX_CUERPO_PREMIO = 3_000;
+/** Cada cuánto se le pregunta a la red por un mismo premio, como mucho. */
+const MIRAR_CADA_MS = 5_000;
+/** Con qué se nombra un pago en el registro: alcanza para reconocerlo entre los de una cuenta, y suelto no lleva a ninguna. */
+const enElRegistro = (tx: string | undefined): string => tx?.slice(0, 8) ?? "ninguno";
+
+/** Lo que puede traer el pedido de un paso, sin mirar todavía. */
+type CuerpoDelPremio = { puesto?: unknown; paso?: unknown; tx?: unknown; destino?: unknown; quien?: unknown; cuenta?: unknown; sobre?: unknown; confirma?: unknown };
+
+/** El paso que trae un pedido, o `null` si no tiene su forma. `comprobar` no es de los que mueven un premio directo: antes mira la red. */
+function pasoDelPedido(c: CuerpoDelPremio): PasoDelPremio | { que: "comprobar"; tx: string; confirma: boolean } | null {
   if (c.paso === "descartar") return esCuentaValida(c.cuenta) ? { que: "descartar", cuenta: c.cuenta } : null;
   // Sin la huella, quien organiza no sabe cuál fue el pago: va con el `null` escrito, nunca porque faltó.
   if (c.paso === "anotar" && c.tx === null && c.destino === null) return { que: "anotar", pago: null };
   if (typeof c.tx !== "string" || !ES_HUELLA_DE_PAGO.test(c.tx)) return null;
   if (c.paso === "anotar") return esCuentaValida(c.destino) ? { que: "anotar", pago: { destino: c.destino, tx: c.tx } } : null;
+  if (c.paso === "comprobar") return { que: "comprobar", tx: c.tx, confirma: c.confirma === true };
   if (c.paso === "mandado" || c.paso === "fallo") return { que: c.paso, tx: c.tx };
   if (typeof c.quien !== "string" || !ES_VENTANA.test(c.quien)) return null;
   if (c.paso === "soltar") return { que: "soltar", tx: c.tx, quien: c.quien };
   // La cuenta que la ventana tenía a la vista va siempre, también si no vio ninguna.
   if (c.paso !== "apartar" || !esCuentaValida(c.destino) || !(c.cuenta === null || esCuentaValida(c.cuenta))) return null;
-  return { que: "apartar", tx: c.tx, destino: c.destino, quien: c.quien, cuenta: c.cuenta };
+  if (c.sobre !== undefined && typeof c.sobre !== "string") return null;
+  return { que: "apartar", tx: c.tx, destino: c.destino, quien: c.quien, cuenta: c.cuenta, ...(c.sobre === undefined ? {} : { sobre: c.sobre }) };
 }
 
 export class Sala extends DurableObject<Env> {
@@ -793,6 +829,11 @@ export class Sala extends DurableObject<Env> {
   private campanaPorMinuto = new VentanaPorMinuto(CAMPANA_POR_MINUTO);
   /** Las fichas que el proveedor dio por buenas hace menos de un minuto: evita llamarlo de nuevo por la misma. Solo en memoria. */
   private fichasVerificadas = new FichasVerificadas();
+  /**
+   * La última pregunta a la red por cada premio en camino: por qué pago, cuándo (`MIRAR_CADA_MS`) y qué se vio, o `null` si no volvió.
+   * Solo en memoria: dormirse tarda más que eso.
+   */
+  private premiosMirados = new Map<string, { tx: string; cuando: number; vio: LoQueSeVio | null }>();
   private readonly sql: Ejecutar = (consulta, ...parametros) => this.ctx.storage.sql.exec(consulta, ...parametros).toArray() as never;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -1367,7 +1408,7 @@ export class Sala extends DurableObject<Env> {
   /** Cómo va el premio de cada ganadora, en orden de puesto, para quien organiza (`premios.ts`). */
   async premiosDeLaCampana(token: string): Promise<Resultado<{ premios: PremioGuardado[] }>> {
     const g = await this.ganadorasParaQuienOrganiza(token);
-    return g.ok ? { ok: true, premios: g.ganadoras.map((linea) => premioDe(this.sql, linea)) } : g;
+    return g.ok ? { ok: true, premios: premiosParaElPanel(this.sql, g.ganadoras, Date.now()) } : g;
   }
 
   /** Un paso del premio de un puesto, para quien organiza. Decide `premios.ts`, sin ninguna espera entre mirar y escribir. */
@@ -1376,13 +1417,16 @@ export class Sala extends DurableObject<Env> {
     if (!g.ok) return g;
     const linea = g.ganadoras[puesto];
     if (linea === undefined) return { ok: false, motivo: "forma" };
+    // Anotar borra el pago que estaba apartado: en el registro queda cuál era.
+    const antes = paso.que === "anotar" ? premioDe(this.sql, linea).tx : undefined;
     if (paso.que === "apartar" || paso.que === "anotar" || paso.que === "descartar") {
       const r =
         paso.que === "apartar"
-          ? apartarPremio(this.sql, linea, paso, Date.now())
+          ? this.apartar(linea, puesto, paso)
           : paso.que === "anotar"
-            ? anotarPremio(this.sql, linea, paso.pago)
+            ? anotarPremio(this.sql, linea, paso.pago, Date.now())
             : descartarCuenta(this.sql, linea, paso.cuenta);
+      if (r === "ok" && paso.que === "anotar") registrar("premio-anotado", { puesto, pago: enElRegistro(paso.pago?.tx), antes: enElRegistro(antes) });
       return r === "ok" ? { ok: true } : { ok: false, motivo: r };
     }
     const movio =
@@ -1391,7 +1435,57 @@ export class Sala extends DurableObject<Env> {
         : paso.que === "mandado"
           ? premioMandado(this.sql, linea, paso.tx)
           : premioQueFallo(this.sql, linea, paso.tx);
+    if (movio && paso.que !== "mandado") registrar("premio-suelto", { como: paso.que, puesto, pago: enElRegistro(paso.tx) });
     return movio ? { ok: true } : { ok: false, motivo: "distinto" };
+  }
+
+  /** Aparta un premio. Con el pago entero comprueba que sea el de ese puesto, según lo firmado, y guarda hasta cuándo puede entrar. */
+  private apartar(linea: string, puesto: number, paso: Extract<PasoDelPremio, { que: "apartar" }>): ReturnType<typeof apartarPremio> | "sobre" {
+    if (paso.sobre === undefined) return apartarPremio(this.sql, linea, { ...paso, limite: null }, Date.now());
+    const red = this.red();
+    const monto = datosDeLaCampana(this.dato("campana")).premios[puesto];
+    const costo = leerElCosto(this.env.COSTO_RETIRO);
+    const limite = red === null || monto === undefined ? null : leerPagoArmado(paso.sobre, red, paso.destino, monto, costo.tipo === "valido" ? costo.stroops : TOPE_DEL_COSTO);
+    return limite === null || limite.tx !== paso.tx ? "sobre" : apartarPremio(this.sql, linea, { ...paso, limite }, Date.now());
+  }
+
+  /**
+   * Antes de mirar la red por un premio en camino (`pago-en-la-red.ts`): por qué pago preguntar, y en qué red, o cómo está si no hace
+   * falta. Con una pregunta de hace un momento por ese mismo premio contesta con lo que se vio ahí, sin volver a preguntar. Si esa todavía no
+   * volvió lo dice (`mirando`): la respuesta de verdad está por llegar.
+   */
+  async premioPorComprobar(token: string, puesto: number, tx: string, confirma: boolean): Promise<Resultado<{ comprobado: Comprobado } | { mirar: PagoPorMirar; red: "mainnet" | "testnet" }>> {
+    const g = await this.ganadorasParaQuienOrganiza(token);
+    if (!g.ok) return g;
+    const linea = g.ganadoras[puesto];
+    if (linea === undefined) return { ok: false, motivo: "forma" };
+    const red = this.red();
+    if (red === null) return { ok: false, motivo: "no-existe" };
+    const p = porComprobar(this.sql, linea, tx);
+    if ("como" in p) return { ok: true, comprobado: p };
+    const ahora = Date.now();
+    const ultima = this.premiosMirados.get(linea);
+    if (ultima && ahora - ultima.cuando < MIRAR_CADA_MS) {
+      if (ultima.tx !== tx || ultima.vio === null) return { ok: true, comprobado: { ...sigueEnCamino(p.limite, ahora), mirando: true } };
+      const comprobado = aplicarLoQueDijo(this.sql, linea, tx, ultima.vio.dijo, ahora, confirma);
+      if (comprobado.como !== "en-camino") registrarComprobado(comprobado.como, puesto, tx, ultima.vio, confirma);
+      return { ok: true, comprobado };
+    }
+    this.premiosMirados.set(linea, { tx, cuando: ahora, vio: null });
+    return { ok: true, mirar: p, red };
+  }
+
+  /** Lo que la red dijo de ese pago pasa al premio, si sigue apartado para él (`premios.ts`). `confirma`: lo que dijo quien organiza. */
+  async anotarLoQueDijoLaRed(token: string, puesto: number, tx: string, vio: LoQueSeVio, confirma: boolean): Promise<Resultado<{ comprobado: Comprobado }>> {
+    const g = await this.ganadorasParaQuienOrganiza(token);
+    if (!g.ok) return g;
+    const linea = g.ganadoras[puesto];
+    if (linea === undefined) return { ok: false, motivo: "forma" };
+    const ultima = this.premiosMirados.get(linea);
+    if (ultima?.tx === tx) ultima.vio = vio;
+    const comprobado = aplicarLoQueDijo(this.sql, linea, tx, vio.dijo, Date.now(), confirma);
+    registrarComprobado(comprobado.como, puesto, tx, vio, confirma);
+    return { ok: true, comprobado };
   }
 
   /**
@@ -1407,7 +1501,9 @@ export class Sala extends DurableObject<Env> {
     const estado = estadoDeCelularPorLlave(this.sql, huella);
     const linea = estado.anotada && estado.gano === true && estado.puesto !== undefined ? ganadorasGuardadas(this.sql)[estado.puesto] : undefined;
     if (linea === undefined) return { ok: false, motivo: "no-gano" };
-    if (cuenta !== null && dejarCuenta(this.sql, linea, cuenta, Date.now(), letrasNuevas()) !== "ok") return { ok: false, motivo: "en-camino" };
+    const dejo = cuenta === null ? "ok" : dejarCuenta(this.sql, linea, cuenta, Date.now(), letrasNuevas());
+    if (typeof dejo === "object") return { ok: false, motivo: "muchos-cambios", esperaS: dejo.esperaS };
+    if (dejo !== "ok") return { ok: false, motivo: dejo };
     const { tx: _tx, ...premio } = premioDe(this.sql, linea);
     const d = this.sql<{ d: string }>("SELECT d FROM equipos WHERE cuenta = ?", linea)[0]?.d;
     return { ok: true, premio: d === undefined ? premio : { ...premio, d } };
@@ -2081,6 +2177,9 @@ const MOTIVOS: Record<string, number> = {
   mandado: 409,
   "de-otro": 409,
   cambio: 409,
+  reloj: 409,
+  sobre: 409,
+  "muchos-cambios": 429,
   "no-es-de-personas": 409,
   "sin-codigos": 500,
   "sin-billetera": 409,
@@ -2096,7 +2195,7 @@ const MOTIVOS: Record<string, number> = {
 };
 
 function falla(r: { motivo: string; esperaS?: number; por?: string }, h: Record<string, string>): Response {
-  const espera = r.motivo === "cupo-conexion" || r.motivo === "rechazos";
+  const espera = r.motivo === "cupo-conexion" || r.motivo === "rechazos" || r.motivo === "muchos-cambios";
   const extra =
     r.motivo === "rapido"
       ? { ...h, "Retry-After": "30" }
@@ -2105,6 +2204,31 @@ function falla(r: { motivo: string; esperaS?: number; por?: string }, h: Record<
         : h;
   // `por` solo viene en una campaña de personas, con el tope `cupo-conexion`: dice si fue el de la persona o el de la conexión.
   return json(r.por !== undefined ? { error: r.motivo, por: r.por } : { error: r.motivo }, MOTIVOS[r.motivo] ?? 400, extra);
+}
+
+/**
+ * Lo que queda en el registro de una comprobación: qué dijo cada nodo, en el orden de las direcciones. Con el premio mandado o suelto, para
+ * poder mirarlo después, y `confirmado` si lo soltó quien organiza con la prueba de un solo nodo. Si no se supo, solo cuando fue por un nodo:
+ * que el pago todavía pueda entrar es lo normal.
+ */
+function registrarComprobado(como: Comprobado["como"], puesto: number, tx: string, { dijo, nodos }: LoQueSeVio, confirma: boolean): void {
+  if (como === "en-camino" && nodos.every((n) => n === "todavia-puede" || n === "sin-hora")) return;
+  const evento = como === "en-camino" ? "premio-sin-saber" : como === "no-salio" || como === "fallo" ? "premio-suelto" : "premio-comprobado";
+  const confirmado = como === "no-salio" && dijo === "uno-dice-nunca" && confirma;
+  registrar(evento, { como, puesto, pago: enElRegistro(tx), nodos: nodos.join(","), ...(confirmado ? { confirmado } : {}) });
+}
+
+/**
+ * Comprueba un premio en camino: la sala dice por qué pago preguntar, la red contesta y la sala decide con la fila como esté al volver.
+ * La red se mira acá y no en el objeto de la sala, que mientras tanto sigue atendiendo. En la red de prueba hay una sola dirección.
+ */
+async function comprobarPremio(env: Env, sala: ReturnType<Env["SALA"]["get"]>, token: string, puesto: number, tx: string, confirma: boolean, h: Record<string, string>): Promise<Response> {
+  const p = await sala.premioPorComprobar(token, puesto, tx, confirma);
+  if (!p.ok) return falla(p, h);
+  if ("comprobado" in p) return json(p.comprobado, 200, h);
+  const vio = await mirarElPago(p.mirar, rpcsDe(env, p.red), p.red === "testnet" ? 1 : 2, fetch);
+  const r = await sala.anotarLoQueDijoLaRed(token, puesto, tx, vio, confirma);
+  return r.ok ? json(r.comprobado, 200, h) : falla(r, h);
 }
 
 /** Lo que el celular ve de sí mismo: lo mismo en las campañas de cuentas y en las de personas. */
@@ -2709,10 +2833,11 @@ const rutas = {
         return r.ok ? json({ premios: r.premios }, 200, sinGuardar) : falla(r, sinGuardar);
       }
       if (partes[3] === "campana" && partes[4] === "premios" && partes.length === 5 && req.method === "POST") {
-        const cuerpo = (await leerJson(req, 400)) as { puesto?: unknown; paso?: unknown; tx?: unknown; destino?: unknown; quien?: unknown; cuenta?: unknown } | null;
+        const cuerpo = (await leerJson(req, MAX_CUERPO_PREMIO)) as CuerpoDelPremio | null;
         const puesto = cuerpo?.puesto;
         const paso = cuerpo ? pasoDelPedido(cuerpo) : null;
         if (paso === null || typeof puesto !== "number" || !Number.isSafeInteger(puesto) || puesto < 0) return json({ error: "forma" }, 400, h);
+        if (paso.que === "comprobar") return comprobarPremio(env, salaDe(id), bearer(req), puesto, paso.tx, paso.confirma, { ...h, "Cache-Control": "no-store" });
         const r = await salaDe(id).moverPremio(bearer(req), puesto, paso);
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
       }
