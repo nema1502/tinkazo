@@ -11,7 +11,7 @@
  */
 
 import "../version-nueva";
-import { conNocheValida, type TandasDeLaNoche } from "./noche";
+import type { TandasDeLaNoche } from "./noche";
 
 /** Versión del formato. Sube si cambia la forma, no si cambia el contenido. */
 export const PROOF_VERSION = 2;
@@ -112,11 +112,27 @@ export function conHashesValidos<T extends { stx?: unknown; dtx?: unknown }>(x: 
 
 /**
  * Lo que un comprobante deja pasar al armarse o leerse: los hashes de transacción
- * bien formados (`conHashesValidos`), la marca `sinSello` solo si es `true`
- * (`conMarcaValida`) y las tandas hermanas limpias (`conNocheValida`). Todo lo demás va tal cual.
+ * bien formados (`conHashesValidos`) y la marca `sinSello` solo si es `true`
+ * (`conMarcaValida`). Todo lo demás va tal cual. Las tandas hermanas (`noche`) no
+ * se tocan acá: al leer un enlace pasan por `conNocheSegun`.
  */
-export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSello?: unknown; noche?: unknown }>(x: T): T {
-  return conNocheValida(conMarcaValida(conHashesValidos(x)));
+export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSello?: unknown }>(x: T): T {
+  return conMarcaValida(conHashesValidos(x));
+}
+
+/**
+ * Las tandas hermanas de un comprobante que llegó en un enlace (`noche`, protocolo §7.4). Con la noche a la vista
+ * (`laNoche`, la bandera de la página) se limpian con el código de `./noche`, que baja solo en ese caso. Sin ella el campo
+ * se ignora: se saca al leer, sin bajar ese código y sin dejarlo viajar a otro enlace. Si el código no baja (la red se
+ * corta a medias, un archivo viejo), el enlace sigue siendo válido y se lee igual que sin la bandera.
+ */
+export async function conNocheSegun<T extends { noche?: unknown }>(x: T, laNoche: boolean): Promise<T> {
+  if (laNoche) {
+    const modulo = await import("./noche").catch(() => null);
+    if (modulo) return modulo.conNocheValida(x);
+  }
+  const { noche: _ignorada, ...resto } = x;
+  return resto as unknown as T;
 }
 
 const enc = new TextEncoder();
@@ -268,13 +284,14 @@ export async function decodeAmigo(fragment: string): Promise<AmigoLink> {
  * Lee un comprobante. Lanza si el texto no es un comprobante válido. Un
  * comprobante anterior a `stx`, `dtx` y `sinSello` se lee igual; si traen algo
  * que no es un hash de transacción, o una marca que no es `true`, se descarta.
+ * `laNoche`: la noche a la vista está prendida (`conNocheSegun`).
  */
-export async function decodeProof(fragment: string): Promise<Proof> {
+export async function decodeProof(fragment: string, laNoche = false): Promise<Proof> {
   const parsed = (await decodeFragment(fragment)) as Proof;
   if (!Array.isArray(parsed.names) || typeof parsed.round !== "number") {
     throw new Error("proof-malformed");
   }
-  return conCamposValidos(parsed);
+  return conNocheSegun(conCamposValidos(parsed), laNoche);
 }
 
 /** Enlace completo a la página de verificación. */

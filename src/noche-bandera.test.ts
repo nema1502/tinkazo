@@ -145,77 +145,16 @@ describe("los textos que prometen la noche", () => {
   });
 });
 
-describe("la página del evento sin la bandera", () => {
-  const evento = fuente("src/evento.ts");
-  const inicioMain = evento.indexOf("async function main()");
-  const main = evento.slice(inicioMain);
-  const sale = main.indexOf("const N = laNoche;\n  if (!N) {\n    revisando = false;\n    pintar();\n    return;\n  }");
-
-  it("lee la bandera de la dirección y solo con ella baja el código de la noche, antes de pintar nada", () => {
-    expect(evento).toContain("const conNoche = nocheALaVista();");
-    const baja = main.indexOf('if (conNoche) laNoche = await import("./noche-pagina")');
-    expect(baja).toBeGreaterThan(-1);
-    expect(baja).toBeLessThan(main.indexOf("pintar();"));
-    // Ese es el único lugar que lo pide.
-    expect(evento.match(/import\("\.\/noche-pagina"\)/g)).toHaveLength(1);
+describe("las páginas del evento y de Comprobar sin la bandera", () => {
+  // Lo que hacen sin ella (no buscar la noche, no pintarla, dar el veredicto de siempre y los enlaces de siempre) se prueba
+  // con las páginas abiertas de verdad en `evento-noche-pagina.test.ts`, `verify-noche-pagina.test.ts` y
+  // `evento-verificar.test.ts`, con un vigía en todo pedido a la red. Acá solo, qué pide cada entrada y qué trae su página.
+  it.each(["src/evento.ts", "src/verify.ts"])("%s pide el código de la noche una sola vez, con import()", (f) => {
+    expect(fuente(f).match(/import\("\.\/noche-pagina"\)/g)).toHaveLength(1);
   });
 
-  it("sin el código de la noche da el veredicto como siempre y no busca la noche", () => {
-    expect(sale).toBeGreaterThan(-1);
-    // Lo único que lee la noche de la red es buscarLaNoche, y solo se le pasa a laNocheDespues después de esa salida.
-    expect(evento.match(/buscarLaNoche\(/g)).toHaveLength(2);
-    expect(main.indexOf("buscar: () => buscarLaNoche(N)")).toBeGreaterThan(sale);
-    // La tanda de cada sorteo sale de calcularTandas, que se llama una sola vez, también después de esa salida.
-    expect(evento.match(/calcularTandas\(N\);/g)).toHaveLength(1);
-    expect(main.indexOf("calcularTandas(N);")).toBeGreaterThan(sale);
-  });
-
-  it("sin la bandera no pinta Esa noche y el nombre del evento va como lo escribieron", () => {
-    const pintar = evento.slice(evento.indexOf("function pintarNoche()"));
-    const sinNoche = "const N = laNoche;\n  if (!N) return;";
-    expect(pintar.indexOf(sinNoche)).toBeGreaterThan(-1);
-    expect(pintar.indexOf(sinNoche)).toBeLessThan(pintar.indexOf('document.getElementById("ev-noche")'));
-    expect(evento).toContain("const nombre = laNoche ? laNoche.limpiarNombreDelEvento(evento.titulo) : evento.titulo.trim();");
+  it("las páginas traen escondido el lugar donde se pinta la noche", () => {
     expect(readFileSync("evento.html", "utf8")).toContain('<div id="ev-noche" role="status" aria-live="polite" hidden></div>');
-  });
-
-  it("los enlaces de Verificarlo salen de enlacesParaVerificar, con la noche solo si se bajó", () => {
-    expect(main).toContain("await enlacesParaVerificar(entran, laNoche !== null);");
-  });
-});
-
-describe("Comprobar sin la bandera", () => {
-  const verify = fuente("src/verify.ts");
-  /** El cuerpo de una función de `verify.ts`, hasta su llave de cierre. */
-  const cuerpo = (firma: string): string => {
-    const i = verify.indexOf(firma);
-    return i < 0 ? "" : verify.slice(i, verify.indexOf("\n}\n", i));
-  };
-
-  it("lee la bandera de la dirección y, sin ella, no baja la noche, no la lee, no la pinta ni dice qué tanda es", () => {
-    expect(verify).toContain("const conNoche = nocheALaVista();");
-    // El código de la noche baja solo con la bandera, y ese es el único lugar que lo pide.
-    expect(verify).toContain('const cargaDeLaNoche: Promise<LaNoche | null> | null = conNoche\n  ? import("./noche-pagina")');
-    expect(verify.match(/import\("\.\/noche-pagina"\)/g)).toHaveLength(1);
-    const primeras: Record<string, string> = {
-      "async function cargarNoche(": "const N = cargaDeLaNoche ? await cargaDeLaNoche : null;",
-      "function nocheSinMirar(): void {": "if (!cargaDeLaNoche) return;",
-      "function pintarNoche(): void {": "const N = laNoche;",
-    };
-    for (const [firma, primeraEsperada] of Object.entries(primeras)) {
-      const f = cuerpo(firma);
-      // Lo primero que hace, antes de leer o de escribir nada.
-      const primera = f.split("\n").find((l, i) => i > 0 && l.trim() !== "");
-      expect(primera?.trim(), firma).toBe(primeraEsperada);
-    }
     expect(readFileSync("verificar.html", "utf8")).toContain('<div id="v-noche" role="status" aria-live="polite" hidden></div>');
-  });
-
-  it("el veredicto no depende de la noche: las tandas hermanas solo deciden si se lee la noche", () => {
-    const contar = cuerpo("function contar(proof: Proof, r: Revision): void {");
-    expect(contar.length).toBeGreaterThan(500);
-    const nombranLaNoche = contar.split("\n").filter((l) => /noche/i.test(l) && !l.trim().startsWith("//"));
-    expect(nombranLaNoche.map((l) => l.trim())).toEqual(["if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);"]);
-    expect(cuerpo("function verdict(")).not.toMatch(/\b(noche|tanda)/i);
   });
 });

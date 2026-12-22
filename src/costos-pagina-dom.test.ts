@@ -21,6 +21,9 @@ const html = readFileSync("costos.html", "utf8").replace(/\r\n/g, "\n");
 const principal = html.slice(html.indexOf("<main>"), html.indexOf("</main>") + "</main>".length);
 const real = JSON.parse(readFileSync("docs/metricas/costos-mainnet.json", "utf8")) as Record<string, unknown>;
 const D = TEXTOS_COSTOS;
+/** Lo que trae el archivo real, para que la prueba no quede atada a una corrida: al generarlo otra vez, estas cifras cambian. */
+const delArchivo = real as { porCamino: Record<string, { regimenes: { servicio: { sorteos: number } } }>; sorteos: { id: string; estadoDelSorteo: string }[] };
+const masNuevo = Math.max(...delArchivo.sorteos.map((s) => Number(s.id)));
 
 /** Arma el documento, carga la página con estos datos y devuelve el módulo de idioma que usa. */
 async function abrir(datos: unknown, lang: "es" | "en" = "es") {
@@ -97,23 +100,27 @@ describe("con el archivo real", () => {
     const [hoy, llave] = tarjetas() as [HTMLElement, HTMLElement];
     const filas = [...hoy.querySelectorAll("dt")].map((e) => e.textContent);
     expect(filas).toEqual([D.es.cosMedidos, D.es.cosRedSello, D.es.cosRedSorteo, D.es.cosRedJuntos, D.es.cosCreditos]);
-    expect(hoy.querySelector("dd")?.textContent).toBe("6");
+    expect(hoy.querySelector("dd")?.textContent).toBe(String(delArchivo.porCamino["firma-de-hoy"]?.regimenes.servicio.sorteos));
     expect(hoy.textContent).toMatch(/0,0814 XLM/);
-    expect(hoy.textContent).toMatch(/Del 30 de noviembre de 2026 al 5 de diciembre de 2026\./);
+    expect(hoy.textContent).toMatch(/Del 30 de noviembre de 2026 al 19 de diciembre de 2026\./);
     expect(hoy.textContent).toMatch(/Antes, el sorteo lo confirmaba la cuenta de quien organizaba y gastaba créditos: 12 sorteos/);
     // Los créditos que gastan los de hoy, por el sello solo, y no la mezcla de los dos regímenes.
     expect([...hoy.querySelectorAll("dd")].at(-1)?.textContent).toBe("20 (0,20 USD)");
-    expect(hoy.textContent).toMatch(/En 6 de 18 sorteos ya sorteados/);
+    expect(hoy.textContent).toMatch(/En 11 de 23 sorteos ya sorteados/);
     expect(llave.querySelector(".cos-vacio")?.textContent).toBe(D.es.cosVacio);
     expect(document.getElementById("cos-fecha")?.textContent).toMatch(/^Medido hasta el \d{1,2} de \w+ de 2026$/);
-    expect(document.querySelectorAll("#cos-lista li")).toHaveLength(20);
+    expect(document.querySelectorAll("#cos-lista li")).toHaveLength(delArchivo.sorteos.length);
   });
 
   it("la lista muestra primero el más nuevo, rotula el que sigue sin sortear y pliega los comprobantes en letra monoespaciada", async () => {
     await abrir(real);
     const filas = [...document.querySelectorAll<HTMLElement>("#cos-lista li")];
-    expect(filas[0]?.querySelector("summary")?.textContent).toMatch(/^Sorteo 20, /);
-    expect(filas[0]?.textContent).toContain(D.es.cosSinSortear);
+    const resumen = (f: HTMLElement | undefined): string => f?.querySelector("summary")?.textContent ?? "";
+    expect(resumen(filas[0])).toMatch(new RegExp(`^Sorteo ${masNuevo}, `));
+    // El que sigue sin sortear dice que no se sorteó.
+    const sinSortear = delArchivo.sorteos.find((s) => s.estadoDelSorteo === "sin-sortear");
+    expect(sinSortear).toBeDefined();
+    expect(filas.find((f) => resumen(f).startsWith(`Sorteo ${sinSortear?.id}, `))?.textContent).toContain(D.es.cosSinSortear);
     const comprobantes = filas[1]?.querySelector("details.cos-comprobantes");
     expect(comprobantes).not.toBeNull();
     const enlaces = [...(comprobantes?.querySelectorAll<HTMLAnchorElement>("p.cos-hash a") ?? [])];
@@ -131,9 +138,9 @@ describe("con el archivo real", () => {
     const [hoy] = tarjetas() as [HTMLElement];
     expect(hoy.querySelector("h3")?.textContent).toBe(D.en.cosHoyT);
     expect(hoy.textContent).toMatch(/0\.0814 XLM/);
-    expect(hoy.textContent).toMatch(/From November 30, 2026 to December 5, 2026\./);
+    expect(hoy.textContent).toMatch(/From November 30, 2026 to December 19, 2026\./);
     expect(document.getElementById("cos-fecha")?.textContent).toMatch(/^Measured up to December \d{1,2}, 2026$/);
-    expect(document.querySelector("#cos-lista li summary")?.textContent).toMatch(/^Draw 20, December 5, 2026, today's path$/);
+    expect(document.querySelector("#cos-lista li summary")?.textContent).toMatch(new RegExp(`^Draw ${masNuevo}, December 19, 2026, today's path$`));
   });
 
   it("el cambio de idioma funciona aunque el primer pintado se haga con un archivo vacío", async () => {
