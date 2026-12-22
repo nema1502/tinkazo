@@ -37,7 +37,7 @@ const arg = (k, def) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : def;
 };
 const BASE = arg("base", "http://localhost:4173").replace(/\/$/, "");
-const JUEGOS = arg("juegos", "race,trompo,pinata,toborochi,sapo,guajojo").split(",");
+const JUEGOS = arg("juegos", "race,trompo,pinata,toborochi,sapo,guajojo,wheel").split(",");
 const GENTE = arg("n", "18,60").split(",").map(Number);
 const VISTAS = { celular: { w: 390, h: 844, mobile: true, dpr: 2 }, escritorio: { w: 1366, h: 768, mobile: false, dpr: 1 } };
 const vistas = arg("vistas", "celular,escritorio").split(",");

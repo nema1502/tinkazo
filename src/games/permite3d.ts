@@ -26,8 +26,8 @@ export interface Entorno3D {
   conexion: string | null;
   /**
    * El modo para compartir (pantalla transmitida, Zoom): ya no apaga el 3D. El modo sigue estando porque el dibujo lo
-   * mira para gastar menos (`tres/calidad.ts`: la mitad de las partículas, la carrera como mucho en el nivel medio, y
-   * letra más grande en `stage.ts`). Una salida al 2D por lento mientras se comparte no se recuerda en el navegador, solo
+   * mira para gastar menos (`tres/calidad.ts`: todos los juegos abren como mucho en el nivel medio y con la mitad de las
+   * partículas, y la carrera no tiene partículas que recortar) y con letra más grande (`stage.ts`). Una salida al 2D por lento mientras se comparte no se recuerda en el navegador, solo
    * en la pestaña mientras siga compartiendo (`sin3D`, `tres/compartir.ts`).
    */
   compartir: boolean;
