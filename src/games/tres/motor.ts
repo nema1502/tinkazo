@@ -86,34 +86,35 @@ export interface OpcionesMotor {
   tema: "claro" | "oscuro";
   auditar: boolean;
   /**
-   * El 3D no alcanza en este equipo: el gobernador ya está en el nivel bajo y sigue lento, o se perdió el contexto de
-   * WebGL y no volvió (el motivo lo dice). Se llama una sola vez, al terminar el cuadro (o fuera de él). Sin esto, el
-   * motor sigue como antes.
+   * Se perdió el contexto de WebGL con la pestaña a la vista y el navegador no lo devolvió. Se llama una sola vez. Si lo
+   * devuelve no se llama nada: three.js se rearma solo y el cuadro siguiente sigue donde iba.
    */
-  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  alNoAlcanzar?: (motivo?: MotivoSalida, nivel?: Nivel3D) => void;
+  /** El nivel en que iba el 3D que se perdió, si este lo reemplaza. */
+  veniaDe?: Nivel3D | undefined;
   /**
    * Dibujar en una caja de la página (la vitrina de juegos, `caja.ts`), con su lienzo, su contexto y su calidad fija, en
    * vez de en la pantalla del show. Sin decirlo, lo de siempre: `#tres-canvas` debajo del lienzo de PixiJS.
    */
-  caja?: Caja3D;
+  caja?: Caja3D | undefined;
 }
 
 /**
- * Crea el motor, o devuelve null si no arranca (sin WebGL, sin memoria): el 2D sigue como siempre y no se entera.
+ * Crea el motor, o devuelve null si no arranca (sin memoria): el estadio pone el mundo sin WebGL (`mundo/relevo.ts`).
  * Todo el motor se arma sin tocar `Math.random`.
  */
 export function crearMotor(o: OpcionesMotor): Motor3D | null {
   try {
     return sinAzarDeTres(() => armarMotor(o));
   } catch (err) {
-    console.warn("[3d] no arrancó, sigue el 2D", err);
+    console.warn("[3d] no arrancó", err);
     return null;
   }
 }
 
 function armarMotor(o: OpcionesMotor): Motor3D {
   const entorno = entornoDelEquipo3D();
-  const arranque = nivelInicial3D(entorno);
+  const arranque = nivelInicial3D(entorno, o.veniaDe ? { veniaDe: o.veniaDe } : {});
   const caja = o.caja;
   let ajustes = caja ? caja.ajustes : ajustes3D(arranque.nivel, entorno);
   const renderer = caja ? caja.renderer : new WebGLRenderer({
@@ -146,15 +147,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       perdido = false;
     });
   }
-  // La salida al 2D: se avisa una sola vez, por el gobernador o por el contexto perdido.
-  let noAlcanza = false;
-  let avisado = false;
-  const avisar = (motivo: MotivoSalida): void => {
-    if (avisado || !o.alNoAlcanzar) return;
-    avisado = true;
-    o.alNoAlcanzar(motivo);
-  };
-  const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
+  const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => o.alNoAlcanzar?.("contexto", ajustes.nivel)) : (): void => {};
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
@@ -168,7 +161,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     renderer.setSize(W, H, false);
     for (const fn of oyentes) fn(ajustes);
   };
-  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
+  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo || !!caja);
   // Un tic por cuadro dibujado (el enchufe ya salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
   // El objeto `ajustes` se reemplaza al bajar: se expone con un getter para que quien lo guardó vea siempre el de ahora.
@@ -216,7 +209,6 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         aplicarPose(camara, pose, W / Math.max(1, H));
         if (!perdido) renderer.render(escena, camara);
       });
-      if (noAlcanza) avisar("lento");
       if (auditoria) {
         const ahora = performance.now();
         if (auditoria.ultima) auditoria.intervalos.push(ahora - auditoria.ultima);
@@ -241,10 +233,9 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       return { x, y, alto: Math.abs(yPie - y) };
     },
     destruir() {
-      // Antes de soltar el contexto a propósito: también avisa la pérdida, y no es que el 3D no alcance.
+      // Antes de soltar el contexto a propósito: también avisa la pérdida.
       soltarVigia();
       medidor.soltar();
-      avisado = true;
       basura.vaciar();
       if (caja) {
         // El contexto queda para el juego que sigue en la caja.
@@ -265,7 +256,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
  */
 export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje3D<E> {
   return (lienzoPixi, o) => {
-    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar, alNoAlcanzar: o.alNoAlcanzar, caja: o.caja });
+    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar, alNoAlcanzar: o.alNoAlcanzar, veniaDe: o.veniaDe, caja: o.caja });
     if (!motor) return null;
     try {
       const vista = sinAzarDeTres(() => fabrica(motor, o));
@@ -282,7 +273,7 @@ export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje
         },
       };
     } catch (err) {
-      console.warn("[3d] la vista no arrancó, sigue el 2D", err);
+      console.warn("[3d] la vista no arrancó", err);
       motor.destruir();
       return null;
     }

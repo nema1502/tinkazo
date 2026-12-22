@@ -40,6 +40,22 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
     expect(b.datos.sucesos).toEqual(a.datos.sucesos);
   });
 
+  it("dice quiénes siguen: nadie que salió vuelve, quien va adelante está, y a la meta llegan las finalistas", () => {
+    for (const [n, s] of [[2, 1], [8, 3], [18, 5], [60, 2], [200, 4]] as const) {
+      const plan = planCarrera(ctxDe(n, s));
+      const siguen = (t: number): readonly number[] => plan.siguen?.(t) ?? [];
+      expect(siguen(0)).toEqual(Array.from({ length: n }, (_, i) => i));
+      let antes = siguen(0);
+      for (let t = 0; t <= plan.duracion; t += 0.25) {
+        const ahora = siguen(t);
+        for (const i of ahora) expect(antes).toContain(i);
+        antes = ahora;
+      }
+      expect([...antes].sort((a, b) => a - b)).toEqual([...plan.datos.lanes].sort((a, b) => a - b));
+      expect(antes).toContain(plan.datos.campeona);
+    }
+  });
+
   it("las echadas van una por vez, separadas, nunca una finalista y siempre cualquiera", () => {
     const quienes = new Set<number>();
     for (let s = 1; s <= 30; s++) {

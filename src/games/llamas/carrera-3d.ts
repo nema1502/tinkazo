@@ -355,14 +355,27 @@ interface Colocada {
   vista: boolean;
 }
 
-export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => sinAzarDeTres(() => armarVista3D(o));
+/**
+ * Arma la vista. Si algo falla con el lienzo ya puesto, lo saca y suelta el contexto antes de avisar: el estadio mira ese lienzo
+ * para saber si hay 3D (`stage.ts`), y con uno vacío la carrera corría en dos dimensiones sobre el negro.
+ */
+export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => {
+  const suelta: (() => void)[] = [];
+  try {
+    return sinAzarDeTres(() => armarVista3D(o, suelta));
+  } catch (err) {
+    for (const f of suelta) f();
+    throw err;
+  }
+};
 
-function armarVista3D(o: OpcionesFabrica3D): Vista3D {
+/** `suelta`: lo que hay que deshacer si no termina de armarse. */
+function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // La calidad del equipo, la misma regla que los demás juegos (`tres/calidad.ts`, `arranqueCarrera3D`): un equipo mediano
   // abre la misma carrera con menos resolución y sin suavizado de bordes, en vez de caer al 2D; un celular fuerte, en alta.
   // La escena y el resultado no cambian.
   const equipo = entornoDelEquipo3D();
-  const arranque = arranqueCarrera3D(equipo);
+  const arranque = arranqueCarrera3D(equipo, o.veniaDe);
   const caja = o.caja;
   const renderer = caja ? caja.renderer : new WebGLRenderer({ antialias: arranque.ajustes.antialias, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: !!o.auditar });
   const canvas = renderer.domElement;
@@ -373,17 +386,22 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     canvas.dataset.calidad = arranque.nivel;
     // Justo debajo del lienzo de PixiJS, que va transparente encima.
     o.lienzoPixi.before(canvas);
+    suelta.push(() => {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    });
     renderer.setPixelRatio(arranque.ajustes.pixelRatio);
   }
   let W = 0, H = 0;
-  // El mismo gobernador que los demás juegos: baja la resolución si los cuadros tardan y, si en el nivel bajo sigue lento
-  // o se pierde el contexto de WebGL y no vuelve, avisa que el 3D no alcanza (`tres/salida-2d.ts`): la carrera sigue en 2D.
+  // El mismo gobernador que los demás juegos: baja la resolución si los cuadros tardan. Si se pierde el contexto de WebGL y no
+  // vuelve, avisa, y la carrera arma otra vista en un lienzo nuevo (`tres/rearmar.ts`).
   let noAlcanza = false;
   let avisado = false;
   const avisar = (motivo: MotivoSalida): void => {
     if (avisado || !o.alNoAlcanzar) return;
     avisado = true;
-    o.alNoAlcanzar(motivo);
+    o.alNoAlcanzar(motivo, gobernador.nivel);
   };
   const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
   const gobernador = new Gobernador3D(arranque.nivel, (n) => {
@@ -394,6 +412,10 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   }, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
   // Un tic por cuadro dibujado (la carrera salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
+  suelta.unshift(() => {
+    soltarVigia();
+    medidor.soltar();
+  });
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);

@@ -151,7 +151,7 @@ function juegoQueSeVera(n: number, alSellar: ElegirDeLaVitrina["alSellar"]): Gam
     if ($id(`g-${g}`)?.hidden) g = juegoPorDefecto(n, premios, turnos);
     if (turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado) g = juegoPorDefecto(n, premios, true);
   }
-  if (g === "wheel" && n > WHEEL_MAX) g = recomendar(n, premios).games.find((r) => r.fits === true)?.game ?? "tombola";
+  if (g === "wheel" && n > WHEEL_MAX) g = recomendar(n, premios).games.find((r) => r.fits === true)?.game ?? g;
   return juegoQueSeJuega(g, n, premios);
 }
 

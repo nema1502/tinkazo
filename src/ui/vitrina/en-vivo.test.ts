@@ -33,7 +33,7 @@ let siguiente = 0;
 let vivas: EnVivo[];
 
 vi.mock("../../games/engine", () => ({
-  entorno3D: () => ({ webgl: true, ahorroDeDatos: false, conexion: "4g", compartir: false, software: false, sin3D: false, ...aparato }),
+  entorno3D: () => ({ webgl: true, ahorroDeDatos: false, conexion: "4g", ...aparato }),
 }));
 vi.mock("../../games/tres/calidad", async (orig) => ({ ...(await orig<typeof import("../../games/tres/calidad")>()), entornoDelEquipo3D: () => ({ celular: false, dpr: 1 }) }));
 vi.mock("../../games/tres/caja", () => ({

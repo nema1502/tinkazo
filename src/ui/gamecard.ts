@@ -56,7 +56,7 @@ export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", quien
 
 /**
  * La regla de cada juego en una ronda del stand: quién sale. Ahí nadie gana ni se lleva un premio y no hay número público.
- * Cubre los diez del selector y la tómbola, a la que pasa la ruleta con más de doscientas personas. Un juego que no
+ * Cubre los que estuvieron en el selector y la tómbola. Un juego que no
  * esté acá (solo abre con `?demo=`) cae a una línea general (`gcStandGeneral`).
  */
 export const REGLA_STAND: Partial<Record<Game, string>> = {

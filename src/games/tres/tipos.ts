@@ -1,6 +1,7 @@
 import type { Beacon } from "../../state";
 import type { Caja3D } from "./caja";
 import type { Motor3D } from "./motor";
+import type { Nivel3D } from "./calidad";
 import type { MotivoSalida } from "./salida-2d";
 
 /**
@@ -67,10 +68,12 @@ export interface OpcionesVista {
   tema: "claro" | "oscuro";
   /** `?auditar=3d`: anotar cuadros por segundo y posiciones en `window.__tres`. */
   auditar: boolean;
-  /** El 3D no alcanza en este equipo (`salida-2d.ts`), y por qué: lo pasa `enchufar3D` cuando el juego sabe volver al 2D. */
-  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  /** El navegador perdió el contexto de WebGL y no lo devolvió (`salida-2d.ts`), y el nivel en que iba: lo pasa `enchufar3D`, que rearma la vista. */
+  alNoAlcanzar?: (motivo?: MotivoSalida, nivel?: Nivel3D) => void;
+  /** Se arma otra vez en el mismo show: el nivel en que iba la que se perdió (`nivelInicial3D`). */
+  veniaDe?: Nivel3D | undefined;
   /** Dibujar en una caja de la página y no en la pantalla del show (`caja.ts`). El show nunca la pasa. */
-  caja?: Caja3D;
+  caja?: Caja3D | undefined;
 }
 
 /** Cómo se arma la vista de un juego. Es lo que usa cada `<juego>-3d.ts`. */

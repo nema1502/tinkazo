@@ -1,36 +1,26 @@
-import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
-import { anotarCorteCompartiendo, compartiendo, pestanaDeLaPagina, recordarSin3DCompartiendo, type Pestana } from "./compartir";
+import { CLAVE_SIN_3D, tropiezos } from "../permite3d";
+import { compartiendo } from "./compartir";
 
 /**
- * La salida automática al 2D (pedido 629): cuando el 3D no alcanza en este equipo, el show sigue en 2D sin avisar y sin
- * preguntar nada (docs/ux.md, principio 9). Dos señales la piden, las dos con la pestaña a la vista: el gobernador del
- * 3D dice que no alcanza (`Gobernador3D`, `tres/calidad.ts`: en el nivel bajo y a menos de 22 cuadros por segundo, o el
- * show trabado), o el navegador perdió el contexto de WebGL y no lo devuelve en un segundo y medio (`vigilarContexto`).
- * Lo que pasa con la pestaña escondida no cuenta: el celular que se bloquea o cambia de app suele soltar el contexto y
- * lo devuelve al volver. El juego suelta la vista 3D y vuelve a prender lo suyo en el mismo show, con el mismo ganador
- * y la misma hora: el 2D ya corría debajo, solo cambia quién dibuja.
+ * Lo que cuida al 3D en medio del show. El nombre del archivo viene de cuando un show lento pasaba al dibujo en dos
+ * dimensiones: desde el pedido 773 eso no pasa nunca. Un show que arrancó en 3D termina en 3D, con menos calidad si hace
+ * falta (`Gobernador3D`, `calidad.ts`).
  *
- * Si fue porque el 3D andaba lento, queda recordado en este navegador (`recordarSin3D`) por un día, lo que dura un
- * evento: esos shows abren directo en 2D (`permite3D` lo lee con `sin3DVigente`). Al día siguiente se vuelve a probar el
- * 3D desde el nivel bajo, por una semana (`yaNoAlcanzo`). Un solo corte del contexto no se recuerda así: pasa con un
- * aparato capaz (la placa que se reinicia, el proyector que se enchufa) y el show que sigue vuelve a abrir en 3D. Dos
- * cortes en el mismo día sí (`anotarSalida`). Mientras se comparte pantalla el navegador no queda sin 3D: el equipo además
- * transmite la pantalla, y lo que no alcanzó fue eso. Pero se recuerda en la pestaña (`recordarSin3DCompartiendo`), por
- * lento o por el segundo corte del contexto, y mientras siga compartiendo los shows que vienen abren en 2D, sin volver a
- * caer a la mitad. Este archivo no trae three.js: lo usan el enchufe y la carrera.
+ * Queda una sola cosa que el 3D no puede arreglar solo: que el navegador pierda el contexto de WebGL. Si lo devuelve, three.js
+ * se rearma y el show sigue donde iba, porque la vista es una función de la hora del juego. Si no lo devuelve en un segundo y
+ * medio (`vigilarContexto`), se intenta con un lienzo nuevo (`rearmar.ts`), y si tampoco, el show sigue desde ese mismo
+ * instante en el mundo del juego sin WebGL (`mundo/relevo.ts`). Con la pestaña escondida no cuenta: el celular que se bloquea
+ * suele soltar el contexto y lo devuelve al volver. Este archivo no trae three.js.
  */
 
-/** Por qué el 3D no alcanzó: `lento` (el gobernador) o `contexto` (el navegador perdió el contexto y no lo devolvió). */
+/** Por qué avisó la vista. `lento` queda en el tipo para los juegos que todavía lo nombran: ya nadie lo manda. */
 export type MotivoSalida = "lento" | "contexto";
 
 /** Lo mínimo de `localStorage` que se usa acá. */
 export interface Almacen {
+  getItem(clave: string): string | null;
   setItem(clave: string, valor: string): void;
-  getItem?(clave: string): string | null;
 }
-
-/** Dónde se anota la hora del último corte del contexto, para saber si hubo otro en el mismo día. */
-export const CLAVE_CONTEXTO_PERDIDO = "tinkazo.sin3d.contexto";
 
 function almacenDeLaPagina(): Almacen | null {
   try {
@@ -40,61 +30,24 @@ function almacenDeLaPagina(): Almacen | null {
   }
 }
 
-/** Anota que el 3D no alcanzó en este navegador, con la hora de ahora. Si no se puede guardar, no pasa nada. */
-export function recordarSin3D(almacen: Almacen | null = almacenDeLaPagina(), ahora: number = Date.now()): void {
-  try {
-    almacen?.setItem(CLAVE_SIN_3D, String(ahora));
-  } catch {
-    /* sin lugar o sin permiso: el show igual sigue en 2D */
-  }
-}
-
 /**
- * Anota que el show pasó al 2D, según el motivo. Lento (o sin motivo): `recordarSin3D`, un día sin 3D. Contexto: solo
- * la hora del corte, salvo que ya hubiera otro en el último día, y entonces sí `recordarSin3D`. Devuelve si quedó el día
- * sin 3D. Si no se puede leer o guardar, no pasa nada: el show igual sigue en 2D.
- *
- * Con el modo para compartir prendido (`compartir`, de la pestaña por defecto) no anota nada en el navegador: los shows
- * que vienen, ya sin transmitir, vuelven a abrir en 3D y en el nivel de siempre (sin `yaNoAlcanzo`). Lo anota solo en la
- * pestaña (`pestana`): si fue por lento, o si es el segundo corte del contexto en esa pestaña (`anotarCorteCompartiendo`),
- * mientras siga compartiendo esos shows abren en 2D (`sin3DCompartiendo`). Compartir es justo cuando más se corta el
- * contexto (el proyector que se enchufa, la placa que también codifica la transmisión): sin esto, cada show caería a la mitad.
+ * Anota que en este navegador un show bajó a la calidad mínima, una vez por show. Con dos en una semana, los que siguen abren
+ * derecho ahí y no vuelven a tropezar delante de la sala (`tropiezos`, `nivelInicial3D`). Mientras se comparte la pantalla no se anota: lo que no alcanzó fue el equipo
+ * transmitiendo. Si no se puede guardar, no pasa nada.
  */
-export function anotarSalida(
-  motivo: MotivoSalida = "lento",
-  almacen: Almacen | null = almacenDeLaPagina(),
-  ahora: number = Date.now(),
-  compartir: boolean = compartiendo(),
-  pestana: Pestana | null = pestanaDeLaPagina(),
-): boolean {
-  if (compartir) {
-    if (motivo === "lento") recordarSin3DCompartiendo(pestana);
-    else anotarCorteCompartiendo(pestana);
-    return false;
-  }
-  if (motivo === "lento") {
-    recordarSin3D(almacen, ahora);
-    return true;
-  }
-  let antes: string | null = null;
+export function recordarTropiezo(almacen: Almacen | null = almacenDeLaPagina(), ahora: number = Date.now(), compartir: boolean = compartiendo()): void {
+  if (compartir) return;
   try {
-    antes = almacen?.getItem?.(CLAVE_CONTEXTO_PERDIDO) ?? null;
-  } catch {
-    antes = null;
-  }
-  if (sin3DVigente(antes, ahora)) {
-    recordarSin3D(almacen, ahora);
-    return true;
-  }
-  try {
-    almacen?.setItem(CLAVE_CONTEXTO_PERDIDO, String(ahora));
+    almacen?.setItem(CLAVE_SIN_3D, [...tropiezos(almacen.getItem(CLAVE_SIN_3D), ahora).slice(-1), ahora].join(" "));
   } catch {
     /* sin lugar o sin permiso */
   }
-  return false;
 }
 
-/** Cuánto se espera a que el navegador devuelva el contexto de WebGL antes de pasar al 2D, en ms. */
+/** Lo llama el dibujo anterior de los juegos, que ya no se usa en un show en 3D (`conSalidaA2D`, `permite3d.ts`). */
+export const anotarSalida = (_motivo?: MotivoSalida): void => recordarTropiezo();
+
+/** Cuánto se espera a que el navegador devuelva el contexto de WebGL antes de rearmar el 3D, en ms. */
 export const ESPERA_CONTEXTO = 1500;
 
 export interface RelojVigia {
@@ -136,7 +89,7 @@ export interface Medible {
 /**
  * Le pasa al gobernador el tiempo entre un dibujo y el siguiente, solo con la pestaña a la vista. Los cuadros lentos
  * con la pestaña a la vista cuentan todos, también los de varios cientos de milisegundos: son justo los del aparato que
- * más necesita el 2D. Con la pestaña escondida no mide, y al esconderse o volver le avisa con `pausa` y no cuenta el
+ * más necesita bajar de calidad. Con la pestaña escondida no mide, y al esconderse o volver le avisa con `pausa` y no cuenta el
  * hueco. `tic` va una vez por cuadro dibujado, con `performance.now()`.
  */
 export function medirCuadros(g: Medible, vis: Visibilidad = visibilidadDeLaPagina()): { tic(ahora: number): void; soltar(): void } {
