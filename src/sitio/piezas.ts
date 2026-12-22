@@ -31,15 +31,16 @@ export const txHtml = (t: Textos, etiqueta: string, k: string, clase = "", mas =
 /** La llama de la casa. */
 export const LLAMA = `<svg viewBox="-0.5 -2.5 23 27" aria-hidden="true"><path d="M2 11h16v7H2zM15 3h4v10h-4zM14 0h8v4h-8zM20-2h2v3h-2zM3 18h2.5v6H3zM8 18h2.5v6H8zM12.500 18H15v6h-2.500zM16 18h2.500v6H16zM0 9h3v4H0z"/></svg>`;
 
-/** Dibujos de cuadritos: las tres cosas que hacen justo a un sorteo, y las dos caras de uno que no quedó comprobado. */
+/** Dibujos de cuadritos: las tres cosas que hacen justo a un sorteo, y las tres caras de uno que no salió redondo: a medias, sin poder mirarlo y mal. */
 const CUADRITOS = {
   candado: "....kkkkkkkk.... ...kwwwwwwwsk... ..kwwkkkkkkwsk.. ..kwsk....kwsk.. ..kwsk....kwsk.. .kkkkkkkkkkkkkk. .kttttttttttTTk. .ktttttttttttTk. .kttkttttttkTTk. .kttkttttttkTTk. .ktttttkkttttTk. .kttttkkkktttTk. .ktttttkkttttTk. .kttttttttttTTk. .kTTTTTTTTTTTTk. .kkkkkkkkkkkkkk.",
   estrella: ".......kk....... ......kwwk...... ......kwwk...... .....kwwwwk..... .....kwwwwk..... kkkkkwwwwwwkkkkk kcwwwwwwwwwwwwck .kcwwkwwwwkwwck. ..kcwkwwwwkwck.. ...kwwwwwwwwk... ...kwwwkkwwwk... ..kwwwwwwwwwwk.. ..kwwwcccwwwwk.. .kwwcckkkkccwwk. .kcckk....kkcck. .kkk........kkk.",
   celular: "...kkkkkkkkkk... ..knnnnkknnnnk.. ..kkkkkkkkkkkk.. ..kbbbbbbbbbbk.. ..kbbbbbbbbbbk.. ..kbbkbbbbkbbk.. ..kbbkbbbbkbbk.. ..kbbbbbbbbbbk.. ..kbbkbbbbkbbk.. ..kbbbkkkkbbbk.. ..kbbbbbbbbbbk.. ..kbbbbbbbbbbk.. ..kkkkkkkkkkkk.. ..knnnnkknnnnk.. ...kkkkkkkkkk... ................",
-  duda: "................ .....kkkkkk..... ...kkoooooOkk... ..kooooooooooOk.. ..kooookkooooOk.. .kooookooookoOOk .koookkoooookoOk .kooooooooookoOk .koooooookkkooOk .koooooookooooOk ..koooooooooooOk ..kooookkoooooOk ...kkooookooOkk. ....kkkkkkkkkk.. ................ ................",
+  casi: "................ .....kkkkkk..... ...kkoooooOkk... ..koooooooooOk.. ..koooooooooOk.. .koookooookoOOk. .koookooookoOOk. .koookooookoOOk. .kooooooooooOOk. .kooooooooooOOk. .koookkkkkkoOOk. .kooooooooooOOk. ..koooooooooOk.. ..koooooooOOOk.. ...kkOOOOOOkk... .....kkkkkk.....",
+  duda: "................ .....kkkkkk..... ...kknnnnnNkk... ..knnnnnnnnnnNk.. ..knnnnkknnnnNk.. .knnnnknnnnknNNk .knnnkknnnnnknNk .knnnnnnnnnnknNk .knnnnnnnkkknnNk .knnnnnnnknnnnNk ..knnnnnnnnnnnNk ..knnnnkknnnnnNk ...kknnnnknnNkk. ....kkkkkkkkkk.. ................ ................",
   mal: "................ ..kkk......kkk.. .krrRk....krrRk. .krrrRk..krrrRk. ..krrrRkkrrrRk.. ...krrrRrrrRk... ....krrrrrrRk... .....krrrrRk.... .....krrrrRk.... ....krrrrrrRk... ...krrrRrrrRk... ..krrrRkkrrrRk.. .krrrRk..krrrRk. .krrRk....krrRk. ..kkk......kkk.. ................",
 } as const;
-const TINTAS: Readonly<Record<string, string>> = { k: "#171126", w: "#fff6e9", s: "#d3c3a6", t: "#22cdbb", T: "#0e8f83", c: "#7fd3ff", n: "#a39ab4", b: "#9fd8ff", o: "#ff8b3d", O: "#c9601a", r: "#ff6a4d", R: "#c03a22" };
+const TINTAS: Readonly<Record<string, string>> = { k: "#171126", w: "#fff6e9", s: "#d3c3a6", t: "#22cdbb", T: "#0e8f83", c: "#7fd3ff", n: "#a39ab4", b: "#9fd8ff", o: "#ff8b3d", O: "#c9601a", r: "#ff6a4d", R: "#c03a22", N: "#6f6684" };
 export function cuadritos(cual: keyof typeof CUADRITOS): string {
   const trazos = new Map<string, string>();
   CUADRITOS[cual].split(" ").forEach((fila, y) => {

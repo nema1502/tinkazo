@@ -27,7 +27,7 @@ export const comprobar: Pagina = ({ t }) => {
         <div class="row" id="finish-box" style="display:none">${tx(t, "button", "vFinish", "primary s-tecla", ' id="btn-finish"')}<span class="note" id="finish-note"></span></div>
       </section>
       <div class="s-quien">
-        <div class="s-cara" aria-hidden="true"><div class="s-cara-duda">${cuadritos("duda")}</div><div class="s-cara-mal">${cuadritos("mal")}</div></div>
+        <div class="s-cara" aria-hidden="true"><div class="s-cara-casi">${cuadritos("casi")}</div><div class="s-cara-duda">${cuadritos("duda")}</div><div class="s-cara-mal">${cuadritos("mal")}</div></div>
         <section id="sec-result" style="display:none">
           <div class="s-ganadores" id="s-ganadores" aria-hidden="true"></div>
           <div class="s-placa"><p class="s-placa-t">${tx(t, "span", "vResult", "", ' id="v-result-t"')} <span class="kicker" id="v-round"></span></p><div id="v-winners"></div></div>

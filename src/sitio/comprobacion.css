@@ -42,11 +42,26 @@ details.tecnico:not(.s-panel) > summary { display: inline-flex; align-items: cen
 .s-comprobar button.primary:not(.s-tecla):not(.pco-mandar), .s-comprobar a.primary, .s-evento button.primary:not(.s-tecla):not(.pco-mandar) { display: inline-flex; align-items: center; min-height: 56px; padding: 8px 20px; border: 0; border-radius: 16px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; text-decoration: none; }
 button:disabled { opacity: .55; cursor: default !important; }
 .logo-franja { max-width: 1200px; margin: 22px auto 0; padding: 0 18px; }
-.s-bloque { max-width: 1164px; margin: 30px auto 0; padding: 26px 22px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
+/* Los premios de una campaña y lo de esa noche los agrega el código, con su propia sección. */
+.s-bloque, #sec-premios, #ev-noche > .ev-noche { max-width: 1164px; margin: 30px auto 0; padding: 26px 22px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
+#sec-premios:empty { display: none; }
+@media (max-width: 1200px) { .s-bloque, #sec-premios { width: calc(100% - 36px); } }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
 .head h2, .head h3 { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.12; }
 /* La franja de la noche y lo que dice de otros sorteos: el código la escribe con estas clases. */
 .body > * + * { margin-top: 12px; }
+
+/* Lo que el código escribe solo a veces: el detalle de un error, un orden de turnos, la leyenda del juego y el aviso de copiado. */
+.txdetalle summary, .leyenda summary { display: inline-flex; align-items: center; min-height: 46px; font-size: 17px; font-weight: 800; cursor: pointer; }
+.txdetalle code { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.txdetalle-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.leyenda p { margin-top: 8px; font-size: 17px; line-height: 1.5; }
+.leyenda .lore-src { display: inline-block; margin-top: 12px; font-size: 16px; color: var(--ink2); overflow-wrap: anywhere; }
+.winner-lista-t { margin-top: 12px; font-size: 22px; font-weight: 900; }
+.turnos-copiar { margin: 12px 0; }
+.turnos-texto, .ev-a-mano { box-sizing: border-box; width: 100%; min-height: 96px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; font-size: 16px; }
+.ev-aviso { font-weight: 800; }
+.ev-aviso, .ev-a-mano { grid-column: 1 / -1; }
 
 /* La hoja de compartir trae sus estilos (`src/ui/pantalla-compartir.css`). Acá va lo que toma de la página: el color de su botón y los puntos de la espera. */
 .cmp-dlg button.pco-mandar:not(:disabled) { background: #ff5cb3; color: #191919; }
@@ -62,5 +77,5 @@ button:disabled { opacity: .55; cursor: default !important; }
   .verdict { padding: 22px 26px 24px; }
   .verdict .kicker { font-size: 24px; }
   .verdict h1 { font-size: clamp(28px, 2.5vw, 38px); }
-  .s-bloque { padding: 34px 32px; }
+  .s-bloque, #sec-premios, #ev-noche > .ev-noche { padding: 34px 32px; }
 }

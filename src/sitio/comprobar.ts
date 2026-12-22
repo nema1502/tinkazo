@@ -4,6 +4,7 @@
  */
 import { texto } from "../idioma";
 import "./movimiento";
+import { sinFlecha } from "./textos";
 
 type Estado = "ok" | "bad" | "pending" | "working";
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
@@ -24,6 +25,34 @@ const TRES: readonly { id: string; bien: string; mal: string; de: readonly strin
   { id: "s-p2", bien: "sP2", mal: "sP2Mal", de: ["vCheckRound", "vCheckSeed"] },
   { id: "s-p3", bien: "sP3", mal: "sP3Mal", de: ["vCheckWinner", "vCheckOrden"] },
 ];
+/**
+ * Un veredicto en amarillo no es una prueba que falló: la cuenta cierra y falta algo. Qué falta lo dice su titular, y acá, cuál de las
+ * tres lo cuenta y con qué palabras. Las que esperan su resultado no dudan de la lista, que ya quedó cerrada.
+ */
+const A_MEDIAS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  vVerdictSealedAgain: { "s-p1": "sP1Otra" },
+  vVerdictPending: { "s-p3": "sP3Falta" },
+  vVerdictWaiting: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
+};
+const SIN_TESTIGO: Readonly<Record<string, string>> = { "s-p1": "sP1Nadie" };
+const queFalta = (): Readonly<Record<string, string>> => A_MEDIAS[Object.keys(A_MEDIAS).find((k) => texto(k) === $("verdict-title")?.textContent) ?? ""] ?? SIN_TESTIGO;
+
+/**
+ * Los otros sellos de la misma lista llegan un momento después del verde y lo pueden bajar a amarillo. La fiesta y el oro los esperan,
+ * con un tope: si no llegan, la página se queda con lo comprobado.
+ */
+const ESPERA_DE_LOS_SELLOS_MS = 2500;
+let sinEsperar = false, esperando = false;
+function yaSePuedeFestejar(): boolean {
+  if (sinEsperar || $("sec-seals")?.style.display === "block") return true;
+  if (!esperando) setTimeout(() => {
+    sinEsperar = true;
+    pintar();
+  }, ESPERA_DE_LOS_SELLOS_MS);
+  esperando = true;
+  return false;
+}
+
 const PEOR: readonly Estado[] = ["bad", "pending", "working", "ok"];
 
 /** El estado de cada comprobación escrita en la lista, por su rótulo. */
@@ -51,18 +80,26 @@ function pintar(): void {
   // Un sorteo que no se pudo mirar también termina, con el color de estar mirando: se distingue porque ya no queda nada en curso.
   const enCurso = [...leidas.values()].includes("working") || (leidas.size === 0 && estado === "working");
   const termino = estado !== "working" || !enCurso;
-  escena.dataset.estado = estado === "working" && termino ? "duda" : estado;
+  const festeja = estado === "ok" && yaSePuedeFestejar();
+  escena.dataset.estado = estado === "working" && termino ? "duda" : estado === "ok" && !festeja ? "working" : estado;
   // Un enlace que no trae ningún sorteo no tiene lista donde buscarse ni nada que marcar: queda lo que pasó y por dónde seguir.
   document.body.classList.toggle("s-sin-sorteo", termino && estado === "bad" && !$("v-names")?.childElementCount && !leidas.size);
+  const falta = estado === "partial" ? queFalta() : {};
+  // El registro que falta grabar no es de la lista: lo cuenta el renglón del resultado.
+  if (falta["s-p3"]) leidas.delete(texto("vCheckChain"));
+  // Una lista que cuadra y que nadie selló no se puede dar por cerrada antes, diga lo que diga el resto.
+  const nadieLaSello = leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
   for (const { id, bien, mal, de } of TRES) {
-    const fila = $(id), b = fila?.querySelector("b"), suyo = estadoDeTres(leidas, de, texto, termino);
+    const fila = $(id), b = fila?.querySelector("b"), leido = estadoDeTres(leidas, de, texto, termino);
+    const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);
+    const suyo = porque ? "pending" : leido;
     if (!fila || !b) continue;
     fila.dataset.estado = suyo;
-    const k = suyo === "bad" || suyo === "pending" ? mal : bien;
+    const k = porque ?? (suyo === "bad" || suyo === "pending" ? mal : bien);
     if (b.dataset.i !== k) b.dataset.i = k;
     if (b.textContent !== texto(k)) b.textContent = texto(k);
   }
-  pintarGanadores(estado === "ok");
+  pintarGanadores(festeja);
 }
 
 function pintarGanadores(oro: boolean): void {
@@ -122,6 +159,11 @@ mirar("v-names", () => {
   vestirLaLista();
   pintar();
 }, { childList: true });
+mirar("sec-seals", pintar, { attributes: true, attributeFilter: ["style"] });
+// El panel de los premios pagados trae sus textos aparte, con la flecha que acá no va.
+mirar("pagos-cuerpo", () => {
+  for (const a of document.querySelectorAll("#pagos-cuerpo .gan-enlace")) if (sinFlecha(a.textContent ?? "") !== a.textContent) a.textContent = sinFlecha(a.textContent ?? "");
+}, { childList: true, subtree: true });
 // Ver el detalle abre lo plegado antes de bajar hasta ahí.
 $("btn-comprobar")?.addEventListener("click", () => $("s-tecnico")?.setAttribute("open", ""), { capture: true });
 $("s-rehacer")?.addEventListener("click", () => location.reload());

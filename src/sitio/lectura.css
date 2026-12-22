@@ -1,10 +1,12 @@
 /* Las páginas de lectura: una entrada con su mundo y, abajo, cada cosa en su panel, para leerla de un vistazo. */
 .s-entrada { min-height: min(68vh, 620px); }
-.s-entrada .s-dentro { display: grid; align-items: end; gap: 20px 40px; padding-bottom: 44px; }
+/* El mismo ancho que lo de abajo, así todo arranca en el mismo borde. */
+.s-entrada .s-dentro { display: grid; max-width: 1200px; align-items: end; gap: 20px 40px; padding-bottom: 44px; }
 .s-dice { min-width: 0; }
 .s-rotulo { display: inline-block; margin-bottom: 16px; padding: 5px 14px 7px; border-radius: 12px; background: #fffaf0; color: #171126; font-size: 18px; font-weight: 900; }
 .s-entrada .s-titulo { max-width: 14em; }
-.s-entrada .s-bajada { margin-top: 18px; max-width: 34em; }
+/* Sin repartir los renglones: la caja termina donde termina el texto. */
+.s-entrada .s-bajada { margin-top: 18px; max-width: 34em; text-wrap: pretty; }
 .s-figura { display: none; }
 .s-historia .s-entrada { min-height: min(92vh, 820px); }
 
@@ -89,9 +91,14 @@ details .linea > li { box-shadow: none; background: var(--field); }
   .s-contenido { padding: 0 34px 120px; }
   .s-contenido > section { margin-top: 96px; }
   .notas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .s-historia .notas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .s-historia .notas { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
   .nota { padding: 34px 32px 36px; }
-  .notas-largas { grid-template-columns: minmax(0, 1fr); max-width: 900px; margin: 0 auto; }
+  /* Los términos: de borde a borde como el resto de la página, con el título de cada cosa a la izquierda para encontrarla. */
+  .notas-largas { grid-template-columns: minmax(0, 1fr); }
+  .notas-largas > .nota { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 46rem); column-gap: 48px; }
+  .notas-largas > .nota > * { grid-column: 2; }
+  .notas-largas > .nota > h3 { grid-column: 1; grid-row: 1 / span 12; }
+  .notas-largas > .nota > h3 + * { margin-top: 0; }
   .linea { gap: 20px; }
   .linea > li { padding: 32px 34px 34px 124px; }
   .linea > li::before { left: 32px; top: 30px; width: 64px; height: 64px; font-size: 35px; }

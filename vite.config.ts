@@ -37,8 +37,8 @@ import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./sr
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
-import { problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
-import { sinFlecha, TEXTOS_SITIO } from "./src/sitio/textos";
+import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
@@ -88,13 +88,11 @@ function textosPorPagina(): Plugin[] {
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
     const cuando = Math.max(statSync(i18n).mtimeMs, statSync(textosDeCostos).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
-      const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const cargar = () => runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const { module } = await (sitioNuevoEnElArmado(entorno) ? conElEntorno(entorno, process.env, cargar) : cargar());
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
       for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l]);
-      if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) {
-        for (const [clave, v] of Object.entries(module.T[l])) if (typeof v === "string" && sinFlecha(v) !== v) module.T[l][clave] = sinFlecha(v);
-        Object.assign(module.T[l], TEXTOS_SITIO[l]);
-      }
+      if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -205,7 +203,7 @@ function textosPorPagina(): Plugin[] {
         const conNumero = fuente === deHoy ? pagina.claves : new Map([...paginaConNumeros(entorno, deHoy, T.es).claves, ...pagina.claves]);
         if (!conLaCuentaDelPremio(entorno, deHoy).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
         // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
-        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero));
+        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : comoSeLeen(fuente !== deHoy, textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero)));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
         return [{ tag: "script", attrs: { type: "application/json", id: "textos" }, children: json, injectTo: "body" }];
@@ -265,7 +263,7 @@ function caraNueva(): Plugin[] {
         // La prueba de la llave vive en su carpeta y no usa nada del sitio.
         if (relative(__dirname, ctx.filename) !== archivo) return html;
         const cara = await caraDelSitio();
-        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html);
+        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
       },
     },
     // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.

@@ -23,7 +23,10 @@ export function estadoDeLaTarjeta(clases: readonly string[], conAviso: boolean):
   return peor === "sin-red" || (peor === "ok" && (conAviso || clases.length < CON_TESTIGO)) ? "pending" : peor;
 }
 
-function vestir(tarjeta: HTMLElement): void {
+/** Los detalles que la persona abrió o cerró, por su lugar en la lista: `src/evento.ts` rehace todas las tarjetas cada vez que termina una. */
+const elegidos = new Map<number, boolean>();
+
+function vestir(tarjeta: HTMLElement, lugar: number): void {
   if (tarjeta.dataset.estado) return;
   const cuerpo = tarjeta.querySelector<HTMLElement>(".body"), cabeza = tarjeta.querySelector<HTMLElement>(".head"), gana = tarjeta.querySelector<HTMLElement>(".ev-gana");
   if (!cuerpo || !cabeza) return;
@@ -63,6 +66,9 @@ function vestir(tarjeta: HTMLElement): void {
   }
   // Con algo que no cuadra o con un aviso, el detalle ya viene abierto: es lo que hay que leer.
   if (estado === "bad" || avisos.length) detalle.open = true;
+  // Y si la persona ya eligió, queda como lo dejó. El toque llega antes de que cambie: lo elegido es lo contrario de cómo está.
+  detalle.open = elegidos.get(lugar) ?? detalle.open;
+  titulo.addEventListener("click", () => elegidos.set(lugar, !detalle.open));
 }
 
 function pintar(): void {

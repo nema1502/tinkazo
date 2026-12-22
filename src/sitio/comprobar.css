@@ -3,6 +3,8 @@
 .s-cb[data-estado="ok"] { background: radial-gradient(circle at 50% 36%, #ffe7a3, var(--paper) 62%); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .s-cb[data-estado="ok"] { background: radial-gradient(circle at 50% 36%, #5a441f, var(--paper) 60%); } }
 :root[data-theme="dark"] .s-cb[data-estado="ok"] { background: radial-gradient(circle at 50% 36%, #5a441f, var(--paper) 60%); }
+/* A medias no es lo mismo que no poder mirarlo: tiene su color y su cara. */
+.s-cb[data-estado="partial"] { background: radial-gradient(circle at 50% 36%, rgba(255, 139, 61, .24), rgba(255, 139, 61, 0) 62%), var(--paper); }
 .s-cb[data-estado="bad"] { background: repeating-linear-gradient(135deg, rgba(255, 106, 77, .13) 0 26px, transparent 26px 52px), var(--paper); }
 /* Acá no hay un mundo detrás de la cabecera: lleva su fondo desde el principio. */
 .s-comprobar .s-cab { background: rgba(var(--s-velo), .96) !important; }
@@ -15,7 +17,7 @@
 .s-cara { display: grid; justify-items: center; padding: 14px 0 4px; }
 .s-cara > * { display: none; }
 .s-cara .s-cuadritos { width: 190px; height: 190px; margin: 0; }
-.s-cb[data-estado="working"] .s-cara-duda, .s-cb[data-estado="duda"] .s-cara-duda, .s-cb[data-estado="partial"] .s-cara-duda, .s-cb[data-estado="bad"] .s-cara-mal { display: block; }
+.s-cb[data-estado="working"] .s-cara-duda, .s-cb[data-estado="duda"] .s-cara-duda, .s-cb[data-estado="partial"] .s-cara-casi, .s-cb[data-estado="bad"] .s-cara-mal { display: block; }
 .s-cb[data-estado="working"] .s-cara .s-cuadritos { animation: s-flota 1.6s ease-in-out infinite; }
 /* Con quien ganó a la vista, la duda no lo tapa. */
 #sec-result[style*="block"] { display: block; }
@@ -63,7 +65,29 @@
 #v-hash { overflow-wrap: anywhere; }
 @media (max-width: 359px) { .s-acciones { grid-template-columns: minmax(0, 1fr); } }
 #confianza { max-width: 1164px; margin: 24px auto 0; border-radius: 18px; }
-@media (max-width: 1200px) { #confianza, .s-bloque { width: calc(100% - 36px); } }
+@media (max-width: 1200px) { #confianza { width: calc(100% - 36px); } }
+
+/* Los premios que se pagan (`src/ui/panel-ganadores.ts`): cada quien con su premio y cómo está el pago. */
+.gan-premio { font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
+.gan-resumen { margin-top: 3px; font-size: 17px; font-weight: 600; color: var(--ink2); }
+.gan-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.gan-buscar { flex: 1 1 220px; min-width: 0; min-height: 50px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--field); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); font: inherit; font-size: 18px; font-weight: 700; }
+.gan-lista { display: grid; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.gan-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 14px 13px; border-radius: 16px; background: var(--field); }
+.gan-n { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 8px; border-radius: 13px; background: var(--s-boton); font-size: 18px; font-weight: 900; }
+.gan-quien { min-width: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.gan-nombre { font-weight: 900; }
+.gan-cuenta { font-size: 16px; color: var(--ink2); }
+.gan-est { justify-self: end; max-width: 11rem; padding: 6px 13px 8px; border-radius: 12px; background: var(--s-boton); font-size: 17px; font-weight: 900; line-height: 1.15; text-align: right; }
+.gan-est.pagado { background: #17c3b2; color: #191919; }
+.gan-est.pendiente { background: #ffd24d; color: #191919; }
+.gan-est.vencido { background: #ff8b3d; color: #191919; }
+.gan-det { grid-column: 2 / -1; font-size: 16px; color: var(--ink2); overflow-wrap: anywhere; }
+.gan-enlace { display: flex; align-items: center; width: fit-content; min-height: 44px; margin: 6px 0 4px; padding: 4px 14px 6px; border-radius: 13px; background: var(--s-boton); color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton); font-weight: 800; text-decoration: none; }
+.gan-pago { grid-column: 1 / -1; }
+.gan-pago:empty, .gan [hidden] { display: none !important; }
+.gan-vertodos, .gan-nadie, .gan-nota { margin-top: 16px; }
+@media (max-width: 459px) { .gan-fila { grid-template-columns: auto minmax(0, 1fr); } .gan-est { grid-column: 2; justify-self: start; text-align: left; } }
 
 .s-busca { max-width: 1200px; }
 .s-campo { display: flex; align-items: flex-end; height: 76px; margin-top: 24px; border-radius: 20px; background: var(--s-panel); box-shadow: inset 0 0 0 2px var(--line), 0 6px 0 var(--s-canto); overflow: hidden; }

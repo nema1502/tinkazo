@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog } from "../blog/en-el-build";
@@ -8,9 +8,9 @@ import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos"
 import { T } from "../i18n";
 import { paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
 import { cuadritos, figuraAparte, FIGURAS_APARTE } from "./piezas";
-import { problemasDelSitioNuevo, sitioNuevoEnElArmado, type Entorno } from "./prendido";
+import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado, type Entorno } from "./prendido";
 import { PT, textosPt } from "../idiomas/pt";
-import { sinFlecha, TEXTOS_SITIO } from "./textos";
+import { comoSeLeen, sinFlecha, TEXTOS_SITIO } from "./textos";
 import { TEXTOS_SITIO_PT } from "./textos-pt";
 
 /**
@@ -146,6 +146,16 @@ describe("lo que no se pierde", () => {
     expect(ids.filter((id) => !doc.getElementById(id))).toEqual([]);
   });
 
+  it("lo que se abre desde un enlace conserva cada texto de hoy, salvo lo que la página nueva ya dice de otra forma", () => {
+    // Compartir dice Mandar, y volver a sortear, Sortear con Tinkazo.
+    const REDICHO = ["evCompartir", "vCompartir", "vBack"];
+    const claves = (d: Document): string[] => [...d.querySelectorAll("main [data-i], main [data-i-html]")].map((x) => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "");
+    for (const archivo of ["verificar.html", "evento.html", "c.html"]) {
+      const ahora = claves(leer(nueva(archivo)));
+      expect(claves(leer(deHoy(archivo))).filter((k) => !ahora.includes(k) && !REDICHO.includes(k)), archivo).toEqual([]);
+    }
+  });
+
   it("los términos no cambian ni una palabra, con el cobro prendido y sin él", () => {
     for (const env of [APAGADO, PRENDIDO, { ...PRENDIDO, VITE_CUENTA_DEL_PREMIO: "1" }]) {
       const hoy = leer(conLaCuentaDelPremio(env, deHoy("terminos.html"))).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
@@ -203,6 +213,55 @@ describe("cómo se prende", () => {
     expect(igual).not.toBe(html);
   });
 
+  it("solo recibe la hoja de la herramienta la página que ya la traía con su código", () => {
+    /** Si el código de una página llega a `src/pagina.ts`, que es quien la trae. */
+    const llega = (entrada: string): boolean => {
+      const vistos = new Set<string>(), faltan = [entrada];
+      for (let f = faltan.pop(); f; f = faltan.pop()) {
+        if (vistos.has(f)) continue;
+        vistos.add(f);
+        for (const m of readFileSync(f, "utf8").matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?"(\.{1,2}\/[^"]+)"/gm)) {
+          const suyo = resolve(dirname(f), `${m[1] ?? ""}.ts`);
+          if (existsSync(suyo)) faltan.push(suyo);
+        }
+      }
+      return vistos.has(resolve("src/pagina.ts"));
+    };
+    const siguen = readdirSync(resolve(".")).filter((f) => f.endsWith(".html") && !ARCHIVOS.includes(f));
+    expect(siguen.length).toBeGreaterThan(8);
+    const conHoja = siguen.filter((f) => paginaDeSiempre(deHoy(f), f) !== deHoy(f));
+    const laTraian = siguen.filter((f) => [...leer(deHoy(f)).querySelectorAll("script[src]")].some((s) => llega(resolve(`.${s.getAttribute("src") ?? ""}`))));
+    expect(conHoja).toEqual(laTraian);
+    expect(conHoja).not.toContain("escucha.html");
+  });
+
+  it("un texto pierde su flecha solo en las páginas nuevas: en las demás se lee igual antes y después de cargar", () => {
+    const flecha = "Seguridad y límites \u2192", textos = { verifHowSeg: flecha, titT: ["Uno", "Dos"] };
+    expect(comoSeLeen(true, textos)).toEqual({ verifHowSeg: "Seguridad y límites", titT: ["Uno", "Dos"] });
+    expect(comoSeLeen(false, textos)).toEqual(textos);
+  });
+
+  it("el diccionario del armado ve las variables que vienen de un archivo, y el proceso queda como estaba", async () => {
+    const proceso: Record<string, string | undefined> = { VITE_YA: "del proceso", OTRA: "x" }, env = { VITE_YA: "del archivo", VITE_RETIRO_COSTO: "0.50", SECRETO: "no" };
+    let seguir = (): void => undefined;
+    const lenta = conElEntorno(env, proceso, () => new Promise<void>((listo) => (seguir = listo)));
+    // Dos a la vez: la que termina primero no le saca el entorno a la otra.
+    expect(await conElEntorno(env, proceso, () => Promise.resolve({ ...proceso }))).toEqual({ VITE_YA: "del proceso", OTRA: "x", VITE_RETIRO_COSTO: "0.50" });
+    expect(proceso.VITE_RETIRO_COSTO).toBe("0.50");
+    seguir();
+    await lenta;
+    expect(proceso).toEqual({ VITE_YA: "del proceso", OTRA: "x" });
+    await expect(conElEntorno(env, proceso, () => Promise.reject(new Error("no cargó")))).rejects.toThrow("no cargó");
+    expect(proceso).toEqual({ VITE_YA: "del proceso", OTRA: "x" });
+  });
+
+  it("las fotos y las figuras, que no llevan código en el nombre, se guardan un día y se renuevan solas", () => {
+    const { headers } = JSON.parse(readFileSync(resolve("vercel.json"), "utf8")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+    const guarda = (ruta: string): string | undefined => headers.filter((h) => new RegExp(`^${h.source}$`).test(ruta)).flatMap((h) => h.headers).find((h) => h.key === "Cache-Control")?.value;
+    for (const ruta of ["/mundos/race.webp", "/figuras/rosa.svg"]) expect(guarda(ruta), ruta).toBe(guarda("/juegos/race.webp"));
+    expect(guarda("/juegos/race.webp")).toContain("max-age=86400");
+  });
+
   it("si la página de hoy pierde algo que la nueva lleva, el armado se frena en vez de perderlo", () => {
     expect(() => paginaNueva("index.html", deHoy("index.html").replace('data-i="confReal"', 'data-i="otra"'), APAGADO, es)).toThrow("sorteo real");
     expect(() => paginaNueva("precios.html", deHoy("precios.html"), APAGADO, { ...es, prTitle: undefined })).toThrow("prTitle");
@@ -236,7 +295,7 @@ describe("los textos nuevos", () => {
 });
 
 it("los dibujos de cuadritos salen enteros, dieciséis por dieciséis", () => {
-  for (const cual of ["candado", "estrella", "celular", "duda", "mal"] as const) {
+  for (const cual of ["candado", "estrella", "celular", "casi", "duda", "mal"] as const) {
     const filas = [...cuadritos(cual).matchAll(/M(\d+) (\d+)h(\d+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])] as const);
     expect(filas.length, cual).toBeGreaterThan(20);
     for (const [x, y] of filas) expect(x <= 16 && y < 16, cual).toBe(true);

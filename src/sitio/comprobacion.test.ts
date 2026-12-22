@@ -25,13 +25,17 @@ const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElemen
 const tx = (k: string): string => String(es[k]);
 const escena = (): string | undefined => $("s-escena").dataset.estado;
 /** Escribe como la comprobación de verdad: cada renglón con su estado, el veredicto y, si hay, quién ganó. */
-function escribir(veredicto: string, comprobaciones: readonly [string, string][], gano: readonly string[] = [], premio = ""): void {
+function escribir(veredicto: string, comprobaciones: readonly [string, string][], gano: readonly string[] = [], premio = "", titular = "vVerdictPartial"): void {
+  $("verdict-title").textContent = tx(titular);
   $("checks").innerHTML = comprobaciones.map(([k, e]) => `<li class="check ${e}"><b>${tx(k)}</b></li>`).join("");
   $("v-winners").innerHTML = gano.map((n) => `<div class="winner-card"><img alt=""><div><p class="winner-name">${n}</p>${premio ? `<p class="winner-prize">${tx("winsPrize")} ${premio}</p>` : ""}</div></div>`).join("");
   $("verdict").className = `verdict ${veredicto}`;
 }
 const TODO: readonly [string, string][] = [["vCheckList", "ok"], ["vCheckOfficial", "ok"], ["vCheckChain", "ok"], ["vCheckSealedFirst", "ok"], ["vCheckRound", "ok"], ["vCheckSeed", "ok"], ["vCheckWinner", "ok"]];
 const con = (cambios: Record<string, string>): readonly [string, string][] => TODO.map(([k, e]) => [k, cambios[k] ?? e]);
+const dice = (id: string): string | null | undefined => $(id).querySelector("b")?.textContent;
+/** Los otros sellos ya llegaron: es la última palabra sobre la lista. */
+const llegaronLosSellos = (si: boolean): void => void ($("sec-seals").style.display = si ? "block" : "none");
 const pruebas = (): (string | undefined)[] => ["s-p1", "s-p2", "s-p3"].map((id) => $(id).dataset.estado);
 
 describe("el comprobante", () => {
@@ -45,9 +49,24 @@ describe("el comprobante", () => {
     expect(escena()).toBe("working");
   });
 
+  it("la fiesta y el oro esperan a los otros sellos de la lista, que la pueden desmentir", async () => {
+    escribir("ok", TODO, ["Ana Vargas"], "Termo");
+    await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(1));
+    expect([escena(), pruebas()]).toEqual(["working", ["ok", "ok", "ok"]]);
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    // Llegan, y la misma lista tenía otro sello: el amarillo no pasó antes por la fiesta, y lo dice la marca de la lista.
+    llegaronLosSellos(true);
+    escribir("partial", TODO, ["Ana Vargas"], "Termo", "vVerdictSealedAgain");
+    await vi.waitFor(() => expect(escena()).toBe("partial"));
+    expect([pruebas(), dice("s-p1")]).toEqual([["pending", "ok", "ok"], tx("sP1Otra")]);
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    llegaronLosSellos(false);
+  });
+
   it("con todo comprobado hay fiesta, y quien ganó va en oro con su premio", async () => {
     escribir("ok", TODO, ["Ana Vargas"], "Termo");
-    await vi.waitFor(() => expect(escena()).toBe("ok"));
+    // Los otros sellos no llegan nunca: con el tope, la página se queda con lo comprobado.
+    await vi.waitFor(() => expect(escena()).toBe("ok"), { timeout: 20_000 });
     expect(pruebas()).toEqual(["ok", "ok", "ok"]);
     expect($("s-p1").querySelector("b")?.textContent).toBe(tx("sP1"));
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-oro")).toHaveLength(1));
@@ -67,6 +86,35 @@ describe("el comprobante", () => {
     expect(pruebas()).toEqual(["pending", "ok", "ok"]);
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(2));
     expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    // La lista sí se comprobó: lo que falta es quién la atestigüe, y no parece lo mismo que no haber podido mirar.
+    expect(dice("s-p1")).toBe(tx("sP1Nadie"));
+    expect(document.querySelector(".s-cara-casi svg")?.innerHTML).not.toBe(document.querySelector(".s-cara-duda svg")?.innerHTML);
+  });
+
+  it("un sorteo que espera su número o su resultado dice qué falta, sin dudar de la lista", async () => {
+    escribir("partial", con({ vCheckChain: "pending" }), ["Ana Vargas"], "Termo", "vVerdictPending");
+    await vi.waitFor(() => expect(dice("s-p3")).toBe(tx("sP3Falta")));
+    expect(pruebas()).toEqual(["ok", "ok", "pending"]);
+    escribir("partial", [["vCheckList", "ok"], ["vCheckOfficial", "ok"], ["vCheckChain", "pending"], ["vCheckSealedFirst", "ok"], ["vCheckRound", "bad"]], [], "", "vVerdictWaiting");
+    await vi.waitFor(() => expect(dice("s-p2")).toBe(tx("sP2Falta")));
+    expect([pruebas(), dice("s-p3")]).toEqual([["ok", "pending", "pending"], tx("sP3Espera")]);
+    // Una lista que nadie selló no se da por cerrada antes, tampoco mientras se espera el número.
+    escribir("partial", [["vCheckList", "ok"], ["vCheckRound", "bad"]], [], "", "vVerdictWaiting");
+    await vi.waitFor(() => expect(dice("s-p1")).toBe(tx("sP1Nadie")));
+    expect(pruebas()).toEqual(["pending", "pending", "pending"]);
+  });
+
+  it("el panel de los premios que se pagan tiene su aspecto acá, y su botón va sin flecha", async () => {
+    const hojas = ["base", "marco", "piezas", "comprobacion", "comprobar"].map((h) => readFileSync(resolve(`src/sitio/${h}.css`), "utf8")).join("\n");
+    // Lo que arma quien paga no sale en esta página: es solo para leer.
+    const clases = [...readFileSync(resolve("src/ui/panel-ganadores.ts"), "utf8").matchAll(/el\("\w+", "([^"]+)"/g)].flatMap((m) => (m[1] ?? "").split(" ")).filter((c) => c.startsWith("gan-") && c !== "gan-pagar");
+    expect(clases.length).toBeGreaterThan(12);
+    const armazon = ["gan-cab", "gan-titulo", "gan-actualizar"];
+    expect([...clases, "gan-est.pagado", "gan-est.pendiente", "gan-est.vencido"].filter((c) => !armazon.includes(c) && !hojas.includes(`.${c} {`) && !hojas.includes(`.${c},`) && !hojas.includes(`.${c}:`))).toEqual([]);
+    // La sección de premios de una campaña la crea el código, con su id.
+    expect(hojas).toMatch(/#sec-premios[^{]*\{[^}]*background/);
+    $("pagos-cuerpo").innerHTML = `<span class="gan-det"><a class="gan-enlace">Ver el pago \u2197</a></span>`;
+    await vi.waitFor(() => expect(document.querySelector(".gan-enlace")?.textContent).toBe("Ver el pago"));
   });
 
   it("si no se pudo mirar, no parece ni bien ni en curso", async () => {
@@ -116,5 +164,16 @@ describe("la página del evento", () => {
     // El comprobante queda a la vista, y lo que falla ya viene abierto.
     expect(cartas.every((c) => c.querySelector(":scope > .row a") !== null)).toBe(true);
     expect(cartas.map((c) => c.querySelector("details")?.open)).toEqual([false, false, true, true, false, true]);
+  });
+
+  it("lo que la persona abrió o cerró queda así cuando termina de revisarse otro sorteo", async () => {
+    const dos = (): void => void ($("ev-lista").innerHTML = [tarjeta(["ok", "ok", "ok", "ok"]), tarjeta(["ok", "bad", "ok", "ok"]), tarjeta(["", "", ""])].join(""));
+    const abiertas = (): (boolean | undefined)[] => [...document.querySelectorAll<HTMLElement>(".ev-sorteo[data-estado]")].map((c) => c.querySelector("details")?.open);
+    dos();
+    await vi.waitFor(() => expect(abiertas()).toEqual([false, true, false]));
+    document.querySelectorAll<HTMLElement>("#ev-lista .s-mas > summary").forEach((s, i) => i < 2 && s.click());
+    expect(abiertas()).toEqual([true, false, false]);
+    dos();
+    await vi.waitFor(() => expect(abiertas()).toEqual([true, false, false]));
   });
 });

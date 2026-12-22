@@ -40,6 +40,12 @@ export const TEXTOS_SITIO = {
     sP1Mal: "La lista no se pudo comprobar",
     sP2Mal: "El azar no se pudo comprobar",
     sP3Mal: "El resultado no se pudo comprobar",
+    // Un sorteo que quedó a medias: la cuenta cierra y esto es lo que falta
+    sP1Nadie: "Nadie atestigua la lista",
+    sP1Otra: "La lista se cerró más de una vez",
+    sP2Falta: "El azar todavía no salió",
+    sP3Falta: "Falta grabar el resultado",
+    sP3Espera: "Todavía no se sorteó",
     sMandar: "Mandar",
     sRehacer: "Rehacer",
     sEstabas: "¿Estabas en la lista?",
@@ -78,6 +84,11 @@ export const TEXTOS_SITIO = {
     sP1Mal: "The list could not be checked",
     sP2Mal: "The randomness could not be checked",
     sP3Mal: "The result could not be checked",
+    sP1Nadie: "Nobody vouches for the list",
+    sP1Otra: "The list was closed more than once",
+    sP2Falta: "The randomness isn't out yet",
+    sP3Falta: "The result isn't recorded yet",
+    sP3Espera: "Not drawn yet",
     sMandar: "Send",
     sRehacer: "Redo it",
     sEstabas: "Were you on the list?",
@@ -87,5 +98,12 @@ export const TEXTOS_SITIO = {
 
 /** Un texto sin la flecha con que terminaba: en la cara nueva lo que se toca ya es un botón. */
 export const sinFlecha = (texto: string): string => texto.replace(/ [\u2192\u2197](?=$|<\/)/gu, "");
+
+/**
+ * Los textos de una página, como los pinta su código. En una con la cara nueva van sin su flecha, igual que en su HTML. En las demás
+ * quedan como están: su HTML la lleva, y el texto no puede cambiar al cargar.
+ */
+export const comoSeLeen = (conCaraNueva: boolean, textos: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(textos).map(([k, v]) => [k, conCaraNueva && typeof v === "string" ? sinFlecha(v) : v]));
 
 export type ClaveDelSitio = keyof (typeof TEXTOS_SITIO)["es"];

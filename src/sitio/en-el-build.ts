@@ -115,5 +115,7 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 `;
 }
 
-/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código. */
-export const paginaDeSiempre = (html: string): string => html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`);
+/** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
+const SIN_LA_HOJA = ["escucha.html"];
+/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
+export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));

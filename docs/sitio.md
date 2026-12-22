@@ -28,6 +28,7 @@ Los colores, la tecla, los botones y los paneles son clases de `piezas.css` (`s-
 - Nada nace invisible. Lo que entra al bajar lo esconde el código, y solo si todavía está abajo.
 - Comprobar y el evento (`comprobar.ts` y `evento.ts`) no comprueban nada: dibujan lo que escribe la comprobación de siempre. El oro y los papelitos salen solo con el veredicto en verde.
 - El idioma es el botón de siempre (`src/ui/idiomas.ts`). La portada se lee también en portugués: lo nuevo va en `textos-pt.ts` y baja con el resto del portugués.
+- La fiesta espera un momento a los otros sellos de la misma lista, que la pueden desmentir. Un sorteo a medias dice qué le falta y no se confunde con uno que no se pudo mirar.
 - Con algo que no cuadra se ve cuál es, y no se ofrece mandarlo.
 - Los textos nuevos van en `textos.ts`, en los dos idiomas. Los demás son los del diccionario, con las mismas palabras.
 
