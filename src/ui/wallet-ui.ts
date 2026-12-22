@@ -27,7 +27,7 @@ import {
   sesionesQueSeCerraron,
   soltarLaCuentaAbierta,
 } from "../stellar/pollar-guardado";
-import { TOPE_DE_LA_ESPERA_MS, latirLaMarca, mirarSiEstaOcupada, otraPestanaOcupada } from "../stellar/pollar-ocupada";
+import { TOPE_DE_LA_ESPERA_MS, enReposoHaceMucho, latirLaMarca, mirarSiEstaOcupada, otraPestanaOcupada } from "../stellar/pollar-ocupada";
 import { ingresoPropioALaVista } from "../ingreso/bandera";
 import { AVISO_EN_MARCHA, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { app } from "../state";
@@ -475,13 +475,18 @@ const ESPERA_ENTRE_MIRADAS_MS = 500;
 const noEstaQuieta = (): boolean => conectando || sorteandoAhora() || (enElMomento() && !conElResultadoCerrado());
 /** El resultado está puesto y el show ya se cerró, sin otro sello ni otro sorteo en marcha. */
 const conElResultadoCerrado = (): boolean => app.frozen !== null && app.drawn !== null && !sorteandoAhora();
+/**
+ * Se puede soltar la cuenta del proveedor que cerró un Salir en otra pestaña: con la página quieta, o con una lista sellada que nadie
+ * sortea hace 15 minutos (#718). Sin ese tope, en una compu compartida esa cuenta quedaba a la vista y usable para siempre.
+ */
+const puedeSoltarLaCuenta = (): boolean => !noEstaQuieta() || (!conectando && enReposoHaceMucho());
 
 /**
  * Hace `f` con la página quieta (`docs/ux.md`, principio 9): enseguida, o cuando termina el momento del sorteo o la entrada. Oye los
- * avisos de la página y, como terminar de entrar no avisa nada, vuelve a mirar cada medio segundo.
+ * avisos de la página y, como terminar de entrar no avisa nada, vuelve a mirar cada medio segundo. `ya`: cuándo se puede, si no es eso.
  */
-function cuandoEsteQuieta(f: () => void): void {
-  if (!noEstaQuieta()) {
+function cuandoEsteQuieta(f: () => void, ya: () => boolean = () => !noEstaQuieta()): void {
+  if (ya()) {
     f();
     return;
   }
@@ -490,7 +495,7 @@ function cuandoEsteQuieta(f: () => void): void {
   const mirar = (): void => {
     if (hecho) return;
     clearTimeout(reloj);
-    if (noEstaQuieta()) {
+    if (!ya()) {
       reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
       return;
     }
@@ -518,8 +523,8 @@ function quitarLaCuentaSoltada(cuenta: string | null): void {
  * Salir en otra pestaña cerró la cuenta del proveedor de este navegador (#655, `pollar-guardado.ts`): esta suelta la que tenga abierta en
  * memoria si es una de las sesiones que se cerraron, sin red, y si era la de la página, se pinta sin cuenta. Lo oye al momento, y al volver a la
  * pestaña lo mira otra vez (una pestaña congelada no oye nada). Durante el sorteo o mientras se entra espera a que la página quede quieta
- * (`docs/ux.md`, principio 9), y mientras paga, activa o suma el navegador, a que termine. Con la misma regla que Salir
- * (`cierraElProveedor`).
+ * (`docs/ux.md`, principio 9), o a que una lista sellada lleve 15 minutos sin que nadie la sortee, y mientras paga, activa o suma el
+ * navegador, a que termine. Con la misma regla que Salir (`cierraElProveedor`).
  */
 function oirQueSeCerroElProveedor(): void {
   laHerramientaOyeElCierre();
@@ -528,13 +533,13 @@ function oirQueSeCerroElProveedor(): void {
     const sesiones = sesionesQueSeCerraron();
     // Sin ninguna de esas sesiones abierta no hay nada que soltar, ni nada que esperar.
     if (sesiones.length === 0 || !laPaginaTieneAbierta(sesiones)) return;
-    if (noEstaQuieta()) {
+    if (!puedeSoltarLaCuenta()) {
       if (esperando) return;
       esperando = true;
       cuandoEsteQuieta(() => {
         esperando = false;
         soltar();
-      });
+      }, puedeSoltarLaCuenta);
       return;
     }
     const soltada = soltarLaCuentaAbierta(sesiones);
@@ -557,11 +562,11 @@ function oirQueSeCerroElProveedor(): void {
 
 /**
  * Un Salir anotado no suelta la cuenta que esta página tiene abierta mientras no está quieta (`docs/ux.md`, principio 9): el momento del
- * sorteo, una lista sellada o una entrada en curso (#655, `pollar-guardado.ts`). Vuelve a mirar cuando la página avisa que quedó quieta o
+ * sorteo, una lista sellada de hace menos de 15 minutos o una entrada en curso (#655, `pollar-guardado.ts`). Vuelve a mirar cuando la página avisa que quedó quieta o
  * que cambió de paso, y si no, en la vuelta de 30 segundos de la espera.
  */
 function esperarLaPaginaQuietaParaCumplir(): void {
-  mirarSiLaPaginaEstaQuieta(() => !noEstaQuieta(), cuandoEsteQuieta);
+  mirarSiLaPaginaEstaQuieta(puedeSoltarLaCuenta, (f) => cuandoEsteQuieta(f, puedeSoltarLaCuenta));
   const mirar = (): void => {
     if (salirPendiente().length > 0 && !noEstaQuieta()) void cumplirElSalirCuandoSePueda();
   };
@@ -571,12 +576,12 @@ function esperarLaPaginaQuietaParaCumplir(): void {
 
 /**
  * Un Salir anotado se cumplió en esta pestaña (`pollar-guardado.ts`): si soltó la cuenta de la página, se pinta sin ella con la página
- * quieta, y si este navegador no pudo salir de esa cuenta, se dice.
+ * quieta (`puedeSoltarLaCuenta`), y si este navegador no pudo salir de esa cuenta, se dice.
  */
 function alCumplirElSalirAca(soltada: CuentaSoltada): void {
   void soltada.cierre.then(alCerrarElProveedor);
   if (!session || session.address !== soltada.cuenta) return;
-  cuandoEsteQuieta(() => quitarLaCuentaSoltada(soltada.cuenta));
+  cuandoEsteQuieta(() => quitarLaCuentaSoltada(soltada.cuenta), puedeSoltarLaCuenta);
 }
 
 /**
@@ -2835,7 +2840,7 @@ async function disconnect(paraCambiar = false): Promise<void> {
 
 /**
  * Salir con otra pestaña ocupada: esta ya salió, y lo guardado del proveedor se cierra cuando la otra termine. Lo dice en una línea, que
- * se va cuando se cumple (en esta pestaña o en otra). Pasados 15 minutos, esta lo cumple igual.
+ * se va cuando se cumple (en esta pestaña o en otra). Con una lista sellada que nadie sortea, la otra suelta la cuenta a los 15 minutos.
  */
 function avisarQueSeCierraDespues(): void {
   const linea = notice(t("salirEsperaOtraPestana"), false, undefined, false, undefined, true);
@@ -2862,7 +2867,7 @@ function marcarLaPestanaOcupada(): void {
   // La billetera que firma y manda por su cuenta es la del proveedor.
   const delProveedor = (): boolean => (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true || retomadaParaPagar !== null;
   mirarSiEstaOcupada(() => delProveedor() && sorteandoAhora() && !selladaEnReposo());
-  // Un Salir anotado que pasó su tope se puede cumplir con la lista sellada en reposo, no en medio del sorteo.
+  // Con un Salir anotado que pasó su tope, una lista sellada que nadie sortea hace 15 minutos suelta la cuenta. En medio del sorteo, no.
   mirarSiEstaOcupada(() => delProveedor() && selladaEnReposo(), true);
   const latir = (): void => latirLaMarca();
   document.addEventListener(AVISO_MOMENTO, latir);

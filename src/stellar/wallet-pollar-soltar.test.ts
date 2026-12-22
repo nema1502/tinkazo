@@ -888,6 +888,52 @@ describe("las otras sesiones que Salir borró", () => {
     expect(h.llamadas).toContain("logout");
     expect(h.llavesBorradas).toBe(0);
   });
+
+  it("si alguien está entrando en esta página, todavía sin nada guardado, ni borran la llave ni sacan este navegador", async () => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    h.impl.devices = () => ({ devices: [{ id: "este", publicKey: "02llave-de-este-navegador" }] });
+    // Beto pidió su código en esta pestaña: el cliente ya está armado y el proveedor todavía no contestó.
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    h.paso = "idle";
+    try {
+      expect(await oColgada(pollarWallet.sendEmailCode("beto@example.org"))).toBeUndefined();
+      expect(guardado.haySesionDelKitGuardada()).toBe(false);
+      await oColgada(cerrarSesionesBorradas(borradas));
+      expect(h.llavesBorradas).toBe(0);
+      expect(h.llamadas).not.toContain("revokeDevice");
+      // Este navegador quedó en la cuenta de Ana: su marca también, para el próximo cierre.
+      expect(sessionStorage.getItem("tinkazo.cl.inscrito")).toBe("de-ana");
+    } finally {
+      await pollarWallet.disconnect();
+    }
+  });
+
+  it("y si toca entrar mientras el proveedor contesta, tampoco, aunque su cliente no esté armado", async () => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    const contestar = logoutQueEspera();
+    const cierre = cerrarSesionesBorradas(borradas);
+    await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+    // El proveedor contesta en el mismo momento en que Beto pide su código: el cliente de la página recién se está armando.
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    h.paso = "idle";
+    try {
+      const entrando = pollarWallet.sendEmailCode("beto@example.org");
+      contestar();
+      await oColgada(cierre);
+      expect(h.llavesBorradas).toBe(0);
+      expect(await oColgada(entrando)).toBeUndefined();
+    } finally {
+      delete h.impl.logout;
+      await pollarWallet.disconnect();
+    }
+  });
 });
 
 describe("la llave con que este navegador firma los pedidos", () => {

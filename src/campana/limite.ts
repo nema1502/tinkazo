@@ -13,14 +13,14 @@ export const TEXTOS_LIMITE: { es: Record<string, string>; en: Record<string, str
   es: {
     lmEspera: "Hay mucha gente entrando. Probá en {n} segundos.",
     lmEspera1: "Hay mucha gente entrando. Probá en 1 segundo.",
-    lmOtraPestana: "Hay un sorteo o un pago en curso en otra pestaña. Probá en {n} segundos.",
-    lmOtraPestana1: "Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.",
+    lmOtraPestana: "En otra pestaña hay un sorteo o un pago sin terminar. Probá en {n} segundos.",
+    lmOtraPestana1: "En otra pestaña hay un sorteo o un pago sin terminar. Probá en 1 segundo.",
   },
   en: {
     lmEspera: "Lots of people are signing in. Try again in {n} seconds.",
     lmEspera1: "Lots of people are signing in. Try again in 1 second.",
-    lmOtraPestana: "A draw or a payment is in progress in another tab. Try again in {n} seconds.",
-    lmOtraPestana1: "A draw or a payment is in progress in another tab. Try again in 1 second.",
+    lmOtraPestana: "Another tab has an unfinished draw or payment. Try again in {n} seconds.",
+    lmOtraPestana1: "Another tab has an unfinished draw or payment. Try again in 1 second.",
   },
 };
 

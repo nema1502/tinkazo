@@ -3701,8 +3701,8 @@ export const T: Record<Lang, Dict> = {
     cuentaAriaSola: "Tu cuenta: {n}. Abrir el panel de la cuenta.",
     sigEntrarSellar: "Entrar para sellar",
     cuentaSalio: "Cerraste tu sesión.",
-    salirEsperaOtraPestana: "Cerraste tu sesión. Hay un sorteo o un pago en curso en otra pestaña, y tu cuenta se cierra del todo cuando termine.",
-    entrarEsperaUnSalir: "La cuenta de antes se cierra cuando termine el sorteo o el pago de la otra pestaña. Probá de nuevo en unos minutos.",
+    salirEsperaOtraPestana: "Cerraste tu sesión. En otra pestaña hay un sorteo o un pago sin terminar. Tu cuenta se cierra del todo cuando termine, o a los 15 minutos si nadie lo sigue.",
+    entrarEsperaUnSalir: "En otra pestaña hay un sorteo o un pago sin terminar con la cuenta de antes. Probá de nuevo cuando termine, o en 15 minutos si nadie lo sigue.",
     // Textos del 26 de octubre de 2026
     masResultado: "Más",
     masResultadoSinLista: "Más",
@@ -7201,8 +7201,8 @@ export const T: Record<Lang, Dict> = {
     cuentaAriaSola: "Your account: {n}. Open the account panel.",
     sigEntrarSellar: "Sign in to seal",
     cuentaSalio: "You signed out.",
-    salirEsperaOtraPestana: "You signed out. A draw or a payment is in progress in another tab, and your account fully closes when it ends.",
-    entrarEsperaUnSalir: "The previous account closes when the draw or the payment in the other tab ends. Try again in a few minutes.",
+    salirEsperaOtraPestana: "You signed out. Another tab has an unfinished draw or payment. Your account fully closes when it ends, or after 15 minutes if nobody continues it.",
+    entrarEsperaUnSalir: "Another tab has an unfinished draw or payment with the previous account. Try again when it ends, or in 15 minutes if nobody continues it.",
     // Textos del 26 de octubre de 2026
     masResultado: "More",
     masResultadoSinLista: "More",

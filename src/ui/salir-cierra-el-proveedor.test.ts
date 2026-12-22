@@ -160,6 +160,9 @@ vi.mock("../stellar/pollar-guardado", async (orig) => {
     alMirarLaCuentaAbierta: (f: Parameters<typeof o.alMirarLaCuentaAbierta>[0]) => (f === h.tieneAbierta ? o.alMirarLaCuentaAbierta(f) : undefined),
   };
 });
+// Lo de `pollar-guardado.ts` viene sin recargar desde la primera prueba, y sus marcas también: así la página y él miran las mismas, como
+// en el sitio, y la marca de esta pestaña no parece la de otra.
+vi.mock("../stellar/pollar-ocupada", async (orig) => ({ ...(await orig<typeof import("../stellar/pollar-ocupada")>()) }));
 vi.mock("../stellar/seals", () => ({ sealsOfAccount: async () => null }));
 vi.mock("./freeze", () => ({ refreshFreezeLabel: () => undefined }));
 vi.mock("./anchor", () => ({ precalentarSello: () => undefined }));
@@ -1051,9 +1054,6 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       // El show se cierra y queda el resultado: la página está quieta, y ahí se cierra todo junto.
       document.body.removeAttribute("data-show");
       document.dispatchEvent(new Event(AVISO_QUIETA));
-      // En la página, la marca de esta pestaña se va con ese aviso y avisa que quedó libre, y lo anotado se cumple. Acá lo guardado
-      // viene sin recargar desde la primera prueba (`importOriginal`) y oye otra copia de las marcas: el segundo aviso hace lo mismo.
-      document.dispatchEvent(new Event(AVISO_QUIETA));
       await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
       expect(h.cierresDeLaGuardada).toBe(1);
       await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
@@ -1062,6 +1062,98 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       app.frozen = null;
       app.drawn = null;
       document.body.removeAttribute("data-show");
+    }
+  });
+
+  it("con una tercera pestaña ocupada, esta suelta la cuenta y se pinta sin ella, y lo guardado queda para la ocupada", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+    // Lo que oye del almacén se prueba en `pollar-salir-pendiente.test.ts`: acá ese oyente es el de la primera prueba, que ya se sacó.
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(h.abierta).toBe(false);
+    expect(h.soltadas).toBe(1);
+    expect(h.cierres + h.cierresDeLaGuardada).toBe(0);
+    expect(document.querySelector(".cuenta-chip")?.textContent ?? "").not.toContain("Ana");
+    expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+    // La ocupada termina: se cumple, y no queda nada esperando.
+    localStorage.removeItem(OCUPADA);
+    window.dispatchEvent(new StorageEvent("storage", { key: OCUPADA, newValue: null }));
+    await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
+    expect(localStorage.getItem(PENDIENTE)).toBeNull();
+  });
+
+  /** Ana selló una lista con la cuenta del proveedor en esta pestaña y nadie la sortea. Adelanta el reloj con `pasan`. */
+  async function conUnaListaSellada(): Promise<{ ui: Ui; pasan: (ms: number) => void; soltarla: () => void }> {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { app } = await import("../state");
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    app.frozen = { names: ["Ana", "Beto"] } as unknown as typeof app.frozen;
+    h.momento = true;
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    const deVerdad = Date.now.bind(Date);
+    let corrido = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => deVerdad() + corrido);
+    return {
+      ui,
+      pasan: (ms) => {
+        corrido += ms;
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+      },
+      soltarla: () => {
+        app.frozen = null;
+        h.momento = false;
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+      },
+    };
+  }
+
+  it("con una lista sellada que nadie sortea, a los 15 minutos suelta la cuenta, la página se pinta sin ella y la lista sigue sellada", async () => {
+    const { app } = await import("../state");
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    try {
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      pasan(14 * 60_000);
+      await calma();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(h.abierta).toBe(true);
+      expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+      const { cumplirElSalirCuandoSePueda } = await import("../stellar/pollar-guardado");
+      pasan(60_000);
+      void cumplirElSalirCuandoSePueda();
+      await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+      expect(h.abierta).toBe(false);
+      expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+      expect(localStorage.getItem(PENDIENTE)).toBeNull();
+      expect(document.querySelector(".cuenta-chip")?.textContent ?? "").not.toContain("Ana");
+      // Nada más cambia: la lista sigue sellada, sin avisos ni ventanas.
+      expect(app.frozen?.names).toEqual(["Ana", "Beto"]);
+      expect(document.querySelector(".wallet-notice")).toBeNull();
+      expect(h.ventanas).toBe(1);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("y si otra pestaña ya cerró esa sesión, tampoco la deja a la vista más de 15 minutos", async () => {
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    try {
+      seSalioEnOtraPestana();
+      await calma();
+      // La lista recién sellada: nada cambia en la pantalla.
+      expect(ui.currentSession()?.address).toBe(G);
+      pasan(15 * 60_000);
+      await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+      expect(h.soltadas).toBe(1);
+    } finally {
+      soltarla();
     }
   });
 

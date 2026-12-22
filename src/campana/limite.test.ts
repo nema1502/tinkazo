@@ -119,10 +119,10 @@ describe("la cuenta que baja", () => {
   });
 
   it("la línea de otra pestaña va en los dos idiomas, con los segundos y en singular con uno", () => {
-    expect(textoDeLimite("es", 15, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 15 segundos.");
-    expect(textoDeLimite("es", 1, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.");
-    expect(textoDeLimite("en", 15, true)).toBe("A draw or a payment is in progress in another tab. Try again in 15 seconds.");
-    expect(textoDeLimite("en", 1, true)).toBe("A draw or a payment is in progress in another tab. Try again in 1 second.");
+    expect(textoDeLimite("es", 15, true)).toBe("En otra pestaña hay un sorteo o un pago sin terminar. Probá en 15 segundos.");
+    expect(textoDeLimite("es", 1, true)).toBe("En otra pestaña hay un sorteo o un pago sin terminar. Probá en 1 segundo.");
+    expect(textoDeLimite("en", 15, true)).toBe("Another tab has an unfinished draw or payment. Try again in 15 seconds.");
+    expect(textoDeLimite("en", 1, true)).toBe("Another tab has an unfinished draw or payment. Try again in 1 second.");
   });
 
   it("con el límite ya pasado no muestra nada y deja el botón prendido", () => {
