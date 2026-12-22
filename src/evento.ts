@@ -389,7 +389,8 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
 
 /** "Tanda 2 de 6 de este evento. Desde la tanda anterior entraron 2: Ana, Beto." */
 function lineaDeTanda(N: LaNoche, x: NonNullable<(typeof tandas)[number]>): string {
-  const tanda = N.textoDeTanda(x.i, x.n, t);
+  // Un evento en partes cuenta acá solo las tandas de esta parte: Comprobar cuenta las del evento entero.
+  const tanda = N.textoDeTanda(x.i, x.n, t, !!evento && ((evento.otras?.length ?? 0) > 0 || N.esUnaParte(evento.titulo)));
   return x.cambios ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
 }
 
@@ -550,6 +551,18 @@ function pintarVeredicto(): void {
   if (noche && laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "falta") {
     return veredicto("partial", "evKickerParcial", "evTituloNoche", t("evDetalleNoche"), aviso);
   }
+  // Una parte que no nombra a las otras no puede decir que la noche cuadra: lo que faltaría se dijo sin acusar, pero tampoco
+  // se da por visto. Quien escribe el nombre de la parte no puede, con eso, quedarse con el verde.
+  if (parteSinOtras) return veredicto("partial", "evKickerParcial", "evTituloParteSola", t("evDetalleParteSola"), aviso);
+  // Lo mismo si el enlace nombra el sorteo como de otra parte: también lo escribe quien arma el enlace, y desde esta parte
+  // no se ve si existe. Nombrarlo saca el amarillo de acusar, pero no da la noche por vista.
+  if (noche?.noches.some((n) => (n.enOtraParte?.length ?? 0) > 0)) {
+    return veredicto("partial", "evKickerParcial", "evTituloParteSola", t("evDetalleOtrasPartes"), aviso);
+  }
+  // La noche se terminó de mirar y no se pudo leer: sin la lectura no hay verde que afirme que no hay otro sorteo.
+  if (hayNocheQueMirar && !mirandoLaNoche && (!noche || laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "sin-mirar")) {
+    return veredicto("partial", "evKickerParcial", "evTituloNocheSinMirar", t("evDetalleNocheSinMirar"), aviso);
+  }
   const testnet = filas.some((f) => f.r.ancla.tipo === "oficial" && f.r.ancla.contrato.red === "testnet");
   veredicto("ok", "evKickerOk", "evTituloOk", t(testnet ? "evDetalleOkTest" : "evDetalleOk"), aviso);
 }
@@ -582,7 +595,7 @@ async function main(): Promise<void> {
   if (conNoche) laNoche = await import("./noche-pagina").catch(() => null);
   let ev: Evento;
   try {
-    ev = await decodeEvento(location.hash);
+    ev = await decodeEvento(location.hash, laNoche !== null);
   } catch (e) {
     claveError = e instanceof Error && e.message === "evento-version" ? "evVersion" : "evNoEvento";
     revisando = false;
@@ -610,7 +623,7 @@ async function main(): Promise<void> {
   const leer = lectorDeRegistros(entran);
   // Con la noche a la vista, cada comprobante lleva sus tandas hermanas, fuera de lo que se comprueba: Comprobar dice qué tanda
   // es. Una noche de más tandas de las que Comprobar lee no viaja: se dice en la página. Sin la bandera, los de siempre.
-  const enlaces = await enlacesParaVerificar(entran, laNoche !== null);
+  const enlaces = await enlacesParaVerificar(entran, laNoche !== null, undefined, ev.otras);
   verificar = enlaces.enlaces;
   nocheLarga = enlaces.largas;
   // Un evento con al menos un sorteo anclado: se abrió. Va sin referencia (son

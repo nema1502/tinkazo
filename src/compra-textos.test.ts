@@ -110,6 +110,8 @@ const LINEAS = [
   "compraSaldoLinea",
   "compraPagandoLinea",
   "compraAppLinea",
+  "compraAppLineaCelular",
+  "compraAppLineaCompu",
   "compraSinQrLinea",
   "compraRevisionLinea",
   "compraSegipNo",
@@ -193,7 +195,7 @@ describe("los textos de la compra con QR", () => {
 
   it("memo, en español solo en el plegado que lo explica, y en inglés donde se nombra la nota", () => {
     expect(conClave(/\bmemo\b/i, "es")).toEqual(["compraNotaMemo"]);
-    expect(conClave(/\bmemo\b/i, "en")).toEqual(["compraAppLinea", "compraDesdeXlm", "compraNotaMemo", "compraNotaRotulo"]);
+    expect(conClave(/\bmemo\b/i, "en")).toEqual(["compraAppLinea", "compraAppLineaCelular", "compraAppLineaCompu", "compraDesdeXlm", "compraNotaMemo", "compraNotaRotulo"]);
   });
 
   it("dólares digitales solo para el camino de pagar con ellos y en el plegado que explica qué es el saldo: para los montos, dólares", () => {
@@ -437,6 +439,9 @@ describe("cada pantalla dice su texto, palabra por palabra", () => {
     cargaListo: ["Listo", "Done"],
     compraAppTitulo: ["Pagá con dólares digitales", "Pay with digital dollars"],
     compraAppLinea: ["Mandá exactamente este monto, con esta nota, desde tu app.", "Send exactly this amount, with this memo, from your app."],
+    // Con el enlace de pago comprobado, la línea dice qué hacer en ese aparato: el monto y la nota ya van puestos.
+    compraAppLineaCelular: ["Abrí tu app de pagos: el monto y la nota ya van puestos.", "Open your payments app: the amount and memo are already filled in."],
+    compraAppLineaCompu: ["Escaneá el código con tu app de pagos: ya trae monto y nota.", "Scan the code with your payments app: it already has the amount and memo."],
     compraDatoMoneda: ["Moneda: USDC en Stellar", "Currency: USDC on Stellar"],
     compraNotaMemo: ["En tu app, la nota puede llamarse memo.", "Your app may call it a memo or a note."],
     compraSinDolares: ["¿No tenés dólares digitales? Pedile un cupón a quien organiza tu evento.", "Don't have digital dollars? Ask whoever runs your event for a coupon."],

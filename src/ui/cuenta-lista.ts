@@ -53,7 +53,7 @@ import {
 import { NO_EXISTE } from "./cuenta-lista-al-sorteo";
 import type { MotivoDelPago } from "../stellar/pago-con-saldo";
 import { type SaldoDeDolares, alcanza, faltaPara } from "../stellar/saldo-dolares";
-import { type PanelArmado, abrirPuedeSerPrincipal, panelDeLaOrden } from "./pago-panel";
+import { type PanelArmado, abrirPuedeSerPrincipal, marcarElPie, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, mediosConSaldo, trasPagar } from "./pago-saldo";
 import { type Sondeo, vigilarPago } from "./pago-sondeo";
 import { MEDIOS_DE_PAGO, type MedioDePago, NO_SE_VENDE, type PanelDePago, faltaDe, textoDelErrorDeLaOrden, textoDelErrorDelPago } from "./pago-vista";
@@ -1044,6 +1044,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function panelDePago(p: PanelDePago, abrirPrincipal: boolean): HTMLElement {
     panelArmado = panelDeLaOrden(panelArmado, p, getLang(), {
       abrirPrincipal,
+      alSinForma: pintar,
       alCambiar: (ev) => {
         if (confiable(ev)) void hacer("estoy-en-bolivia");
       },
@@ -1283,6 +1284,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       principal.disabled = p.apagado;
       marcarOcupada(p);
     } else accionPrincipal = "";
+    // Mientras Abrir en mi app de pagos es la principal del panel, la del pie se ve secundaria.
+    marcarElPie(v.cajas.some((c) => c.pago) && panelArmado ? panelArmado.el : null, principal);
     volver.hidden = !v.volver;
     volver.textContent = t("clVolver");
     if (v.volver) volver.dataset.accion = "volver";

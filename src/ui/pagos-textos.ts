@@ -43,6 +43,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgMontoMiles:
       "No se sabe si es mil o un monto con decimales. Si es mil, escribí 1000. " +
       "Si son decimales, agregale un cero al final, por ejemplo 1,1250.",
+    pgMontoSeparado: "Escribí el monto sin separar los miles, por ejemplo 1000000. Si lleva decimales, van al final, por ejemplo 1000,50.",
     pgCuentaMala: "La cuenta que paga no es una dirección válida.",
     pgMirando: "Mirando la red…",
     pgFirmando: "Confirmá el pago en tu billetera…",
@@ -63,7 +64,8 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgRechazoFirma: "La billetera firmó con otra cuenta. Elegí la cuenta que paga.",
     pgRechazoOtro: "La red no aceptó el pago. Revisá los saldos y probá otra vez.",
     pgAvisar: "Avisarle",
-    pgAvisoEnviado: "Mensaje enviado.",
+    // El menú del teléfono no dice si el mensaje salió: el texto no lo afirma.
+    pgAvisoQueda: "Si todavía no se lo mandaste, tocá Avisarle otra vez o copialo de acá:",
     pgAvisoChat: "Se abrió WhatsApp con el mensaje. Si hablás por otra app, copialo de acá:",
     pgAvisoCopiado: "Mensaje copiado. Pegalo donde hables con esa persona.",
     pgAvisoManual: "Copiá este mensaje y mandáselo:",
@@ -72,7 +74,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
       "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, tu cuenta {cuenta} tiene que estar lista. " +
       "Si es de Tinkazo, entrá a {enlace}, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta. " +
       "Si es de otra app, activá ahí USDC, el de Circle, en Stellar. Después avisame.",
-    // Sin la ventana de los dólares digitales en el sitio, solo lo que se hace en la app de la cuenta, con el nombre que esa app
+    // Donde el sitio no abre la ventana para recibir el premio, solo lo que se hace en la app de la cuenta, con el nombre que esa app
     // muestra: USDC, el de Circle, en Stellar.
     pgAvisoSoloApp:
       "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, tu cuenta {cuenta} tiene que estar lista. " +
@@ -154,6 +156,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgMontoMiles:
       "We can't tell if that is one thousand or an amount with decimals. For one thousand, enter 1000. " +
       "For decimals, add a zero at the end, for example 1.1250.",
+    pgMontoSeparado: "Write the amount without separating the thousands, for example 1000000. If it has decimals, they go at the end, for example 1000.50.",
     pgCuentaMala: "The paying account is not a valid address.",
     pgMirando: "Checking the network…",
     pgFirmando: "Confirm the payment in your wallet…",
@@ -174,7 +177,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgRechazoFirma: "The wallet signed with another account. Pick the paying account.",
     pgRechazoOtro: "The network didn't accept the payment. Check the balances and try again.",
     pgAvisar: "Let them know",
-    pgAvisoEnviado: "Message sent.",
+    pgAvisoQueda: "If you haven't sent it yet, tap Let them know again or copy it from here:",
     pgAvisoChat: "WhatsApp opened with the message. If you talk on another app, copy it from here:",
     pgAvisoCopiado: "Message copied. Paste it wherever you talk to that person.",
     pgAvisoManual: "Copy this message and send it:",

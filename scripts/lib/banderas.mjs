@@ -53,6 +53,8 @@ export const RESERVADAS = new Set([
   "VITE_RAMPA_MINIMO",
   "VITE_RETIRO_COSTO",
   "VITE_RETIRO_CUENTA",
+  "VITE_V3_CONTRATO",
+  "VITE_V3_RPC",
 ]);
 
 /** Los únicos valores del sitio que un informe puede escribir en un desajuste de una bandera común. */

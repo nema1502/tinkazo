@@ -234,6 +234,9 @@ export const TEXTOS_COMPRA: { es: Record<string, string>; en: Record<string, str
     // Pagar desde otra app. La única pantalla que nombra la moneda: sin eso, se puede mandar otra y perderla.
     compraAppTitulo: "Pagá con dólares digitales",
     compraAppLinea: "Mandá exactamente este monto, con esta nota, desde tu app.",
+    // Con el enlace de pago comprobado, lo que se hace en ese aparato: el monto y la nota ya van puestos.
+    compraAppLineaCelular: "Abrí tu app de pagos: el monto y la nota ya van puestos.",
+    compraAppLineaCompu: "Escaneá el código con tu app de pagos: ya trae monto y nota.",
     compraDatoMoneda: "Moneda: USDC en Stellar",
     compraNotaRotulo: "Nota",
     compraNotaMemo: "En tu app, la nota puede llamarse memo.",
@@ -499,6 +502,8 @@ export const TEXTOS_COMPRA: { es: Record<string, string>; en: Record<string, str
 
     compraAppTitulo: "Pay with digital dollars",
     compraAppLinea: "Send exactly this amount, with this memo, from your app.",
+    compraAppLineaCelular: "Open your payments app: the amount and memo are already filled in.",
+    compraAppLineaCompu: "Scan the code with your payments app: it already has the amount and memo.",
     compraDatoMoneda: "Currency: USDC on Stellar",
     compraNotaRotulo: "Memo",
     compraNotaMemo: "Your app may call it a memo or a note.",

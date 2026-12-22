@@ -44,8 +44,10 @@ function tandaValida(x: unknown): TandaHermana | null {
 }
 
 /**
- * Las tandas que trae un enlace, limpias: solo números de sorteo y hashes bien formados, sin repetidas. `null` si no
- * queda una noche (menos de dos tandas) o si trae más de `NOCHE_MAX_TANDAS`. Nunca lanza.
+ * Las tandas que trae un enlace, limpias: solo números de sorteo y hashes bien formados, sin repetidas (el mismo número
+ * y el mismo hash de transacción). `null` si no queda una noche (menos de dos tandas) o si trae más de
+ * `NOCHE_MAX_TANDAS`. El tope se mira dos veces: antes de quitar las repetidas, con el doble de entradas (así no se
+ * recorre una lista enorme), y después, con las que quedan. Nunca lanza.
  */
 export function nocheValida(x: unknown): TandasDeLaNoche | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;

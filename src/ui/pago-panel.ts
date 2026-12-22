@@ -2,7 +2,7 @@ import { getLang, t } from "../i18n";
 import { textoDeSumar } from "../sumar-textos";
 import type { Texto } from "./cuenta-lista-estado";
 import { esCelular } from "./mandar";
-import type { PanelDePago } from "./pago-vista";
+import { type PanelDePago, marcarSinForma } from "./pago-vista";
 import { pintarQr } from "./qr";
 
 /**
@@ -15,7 +15,9 @@ import { pintarQr } from "./qr";
  *   (`styles.css` y `hoja.css`). Al tocarla, si una app la toma, pasa a secundaria y lo que sigue es Ya pagué. Si nada
  *   la toma, el pliegue de los datos se abre para pagar copiando (`mirarLaApp`).
  * - En la compu, el QR del enlace a la vista, para escanearlo desde la app de pagos del celular (la cámara del sistema
- *   no abre el enlace), y Abrir en mi app de pagos debajo, como secundaria, por si hay una billetera en la compu.
+ *   no abre el enlace), y Abrir en mi app de pagos debajo, como secundaria, por si hay una billetera en la compu. El QR
+ *   se dibuja con un número entero de px por módulo, medido con su caja, y se dibuja de nuevo si la caja cambia de ancho:
+ *   nunca lo reescala el navegador, que dejaría módulos de 1 px que ninguna cámara lee.
  * - Los datos con su Copiar (la moneda como dato, porque con otra el dinero se pierde, el monto, la nota y la cuenta
  *   corta, que se copia entera) quedan plegados de respaldo, porque pocas apps entienden el enlace. Sin enlace
  *   comprobado, o con la compu sin poder dibujar el QR, los datos quedan a la vista: nunca un panel sin una forma de pagar.
@@ -30,9 +32,11 @@ import { pintarQr } from "./qr";
  */
 
 /**
- * Lo que puede medir el QR del enlace en la compu, en px de CSS: con un enlace de pago (unos 65 módulos con el margen)
- * queda en 3 px por módulo, unos 5 cm en una pantalla común, que una app de pagos lee bien a 40 cm. En una ventana
- * angosta o con zoom se achica con el ancho (`styles.css`).
+ * Lo máximo que puede medir el QR del enlace en la compu, en px de CSS: con un enlace de pago (unos 65 módulos con el
+ * margen) queda en 3 px por módulo, unos 5 cm en una pantalla común, que una app de pagos lee bien a 40 cm. Menos de 3 px
+ * por módulo no se baja nunca (`medidasFijas`, en `qr.ts`): un QR de pago más chico que eso deja de leerse. Si la caja es
+ * más angosta, el QR pasa a un lado entero menor, sin reescalarlo, y si ni así entran 3 px por módulo, no se dibuja: se van
+ * el QR y su ayuda, los datos quedan a la vista y la línea de arriba pasa a mandar a copiarlos (`alSinForma`).
  */
 const LADO_QR = 224;
 /** Cuánto dice «Copiado» el botón antes de volver a «Copiar». */
@@ -124,7 +128,8 @@ export const ESPERA_DE_LA_APP_MS = 2_500;
 
 /**
  * Hasta cuánto después del toque la página tiene que pasar a segundo plano para que cuente como que una app tomó el
- * enlace. Lo que la oculta más tarde (la pantalla que se bloquea, otra app que se elige a mano) no cuenta.
+ * enlace. Lo que la oculta más tarde (la pantalla que se bloquea, otra app que se elige a mano) no cuenta, salvo que la
+ * página ya hubiera perdido el foco antes: una app lenta, que pregunta o tarda en tomar el enlace.
  */
 export const VENTANA_DE_LA_APP_MS = 1_500;
 
@@ -139,6 +144,8 @@ interface Mirada {
   aviso: HTMLElement;
   enHoja: boolean;
   enlace: string;
+  /** Quien muestra el panel, para que repinte la línea de arriba cuando ninguna app tomó el enlace. */
+  alSinForma?: () => void;
   soltar: () => void;
 }
 
@@ -148,38 +155,45 @@ const miradas = new WeakMap<HTMLElement, Mirada>();
 /**
  * Mira qué pasa después de tocar Abrir en mi app de pagos, sin dar nunca por abierta una app que no se abrió:
  *
- * - Una app tomó el enlace (`abierta`) si la página pasó a segundo plano en `VENTANA_DE_LA_APP_MS` y no volvió antes de
- *   `ESPERA_DE_LA_APP_MS`. Se mide con la hora de cada aviso, porque con la página oculta el celular puede frenar el reloj.
+ * - Una app tomó el enlace (`abierta`) si la página pasó a segundo plano en `VENTANA_DE_LA_APP_MS`, aunque haya vuelto
+ *   antes de `ESPERA_DE_LA_APP_MS`: una app que se abre y se cierra pronto igual se abrió. Se mide con la hora de cada
+ *   aviso, porque con la página oculta el celular puede frenar el reloj.
  * - Si la página perdió el foco sin ocultarse (el celular pregunta con qué app abrirlo o pide permiso), se espera la
- *   respuesta: si después se oculta, se abrió una app. Si vuelve el foco, no.
- * - Si se ocultó más tarde (se bloqueó la pantalla), no se sabe: se decide al volver, y no cuenta como abierta.
+ *   respuesta: si después se oculta, se abrió una app. Si vuelve el foco, no. Lo mismo si la página se oculta pasada la
+ *   ventana pero ya sin foco: una app lenta en tomar el enlace.
+ * - Si se ocultó más tarde y con el foco puesto (se bloqueó la pantalla), no se sabe: se decide al volver, y no cuenta
+ *   como abierta.
  * - Si no, ninguna app lo tomó (`sin-app`): el pliegue de los datos se abre y se avisa a quien usa lector de pantalla.
  *
  * Decidido, no se mira más. En los dos casos Abrir pasa a secundaria y vuelve Ya pagué.
  */
 function mirarLaApp(m: Omit<Mirada, "soltar">): void {
   const desde = Date.now();
-  // Cuándo se ocultó la página dentro de la ventana del toque, mientras siga oculta.
-  let oculta: number | null = null;
+  // Si la página se ocultó con cara de app que toma el enlace: dentro de la ventana del toque, o sin foco. No se borra al volver.
+  let seOculto = false;
   let sinFoco = false;
   // Pasada la espera, sin decidir todavía: a la vuelta de la página o a la respuesta de la pregunta del celular.
   let fase: "esperando" | "volver" | "pregunta" = "esperando";
   const decidir = (estado: "abierta" | "sin-app"): void => {
     mirada.soltar();
-    mirada.panel.dataset.app = estado;
+    fijarApp(mirada.panel, estado);
     mirada.app.className = claseSecundaria(mirada.enHoja);
+    // Una app sí tomó el enlace, aunque antes ninguna lo hubiera tomado: la línea vuelve a ser la de siempre.
+    if (estado === "abierta" && marcarSinForma(mirada.enlace, false)) mirada.alSinForma?.();
     if (estado !== "sin-app") return;
+    // La línea de arriba ya no manda a abrir una app que no se abrió: dice que se pague copiando los datos.
+    if (marcarSinForma(mirada.enlace)) mirada.alSinForma?.();
     mirada.datos.open = true;
     mirada.aviso.textContent = t("pagoSinAppAviso");
   };
   const alOcultarse = (): void => {
     if (fase === "pregunta") return decidir("abierta");
-    if (fase === "esperando" && oculta === null && Date.now() - desde <= VENTANA_DE_LA_APP_MS) oculta = Date.now();
+    if (fase === "esperando" && (sinFoco || Date.now() - desde <= VENTANA_DE_LA_APP_MS)) seOculto = true;
   };
   const alVolver = (): void => {
-    if (oculta !== null) {
-      if (Date.now() - desde >= ESPERA_DE_LA_APP_MS) return decidir("abierta");
-      oculta = null;
+    if (seOculto) {
+      // Pasó la espera con la página oculta: ya se sabe. Si volvió antes, el reloj lo decide.
+      if (Date.now() - desde >= ESPERA_DE_LA_APP_MS) decidir("abierta");
       return;
     }
     if (fase === "volver") decidir("sin-app");
@@ -193,8 +207,10 @@ function mirarLaApp(m: Omit<Mirada, "soltar">): void {
     if (fase === "pregunta") decidir("sin-app");
   };
   const reloj = setTimeout(() => {
-    if (oculta !== null) return decidir("abierta");
+    if (seOculto) return decidir("abierta");
     if (document.visibilityState === "hidden") {
+      // Oculta y sin foco: una app la tomó. Solo oculta (la pantalla que se bloqueó): se decide al volver.
+      if (sinFoco) return decidir("abierta");
       fase = "volver";
       return;
     }
@@ -246,10 +262,47 @@ function pasarLaMirada(previo: HTMLElement, nuevo: HTMLElement, misma: boolean, 
 /**
  * Si Abrir en mi app de pagos puede ser la principal del panel: solo cuando la principal del pie es Ya pagué de verdad,
  * prendida y sin buscar. Con Buscando, Probar de nuevo (que usa la misma acción), Cerrar u otra, Abrir va como
- * secundaria: si no, habría dos principales a la vista.
+ * secundaria: si no, habría dos principales a la vista. La excepción es `mirandoSola`, el producto por unidad, que se mira
+ * solo desde que se muestra la orden: su pie es siempre Buscando tu pago, que es un estado y no una acción, y Abrir es la
+ * única acción a la vista.
  */
-export function abrirPuedeSerPrincipal(pie: { accion: string; clave: string; apagado?: boolean; ocupado?: boolean } | null | undefined): boolean {
-  return !!pie && pie.accion === "ya-pague" && pie.clave === "pagoYaPague" && pie.apagado !== true && pie.ocupado !== true;
+export function abrirPuedeSerPrincipal(pie: { accion: string; clave: string; apagado?: boolean; ocupado?: boolean } | null | undefined, mirandoSola = false): boolean {
+  if (!pie || pie.accion !== "ya-pague") return false;
+  if (pie.clave === "pagoYaPague") return pie.apagado !== true && pie.ocupado !== true;
+  return mirandoSola && pie.clave === "pagoBuscando" && pie.apagado === true && pie.ocupado === true;
+}
+
+/** El botón del pie de cada panel que lo tiene, para marcarlo mientras Abrir es la principal. */
+const pies = new WeakMap<HTMLElement, HTMLElement>();
+
+/** Marca el botón del pie del panel (`data-demotada`) mientras Abrir es la principal, y lo suelta si no. */
+function marcarSegunElPanel(panel: HTMLElement): void {
+  const pie = pies.get(panel);
+  if (!pie) return;
+  if (panel.dataset.app === "principal") pie.dataset.demotada = "1";
+  else delete pie.dataset.demotada;
+}
+
+/**
+ * El botón del pie de quien muestra el panel: mientras Abrir en mi app de pagos es la principal del panel, el del pie
+ * (Ya pagué) lleva `data-demotada` y se ve secundario (`styles.css` y `hoja.css`), así nunca hay dos principales a la
+ * vista. Lo marca este archivo y no el CSS con `:has()`, que los navegadores de algunos celulares viejos no entienden.
+ * Quien muestra el panel lo llama cada vez que pinta, con el panel que se ve (o `null` si no hay): el panel lo sigue
+ * cuando Abrir cambia de forma sin que nadie repinte, por ejemplo cuando ninguna app tomó el enlace.
+ */
+export function marcarElPie(panel: HTMLElement | null, pie: HTMLElement): void {
+  if (!panel) {
+    delete pie.dataset.demotada;
+    return;
+  }
+  pies.set(panel, pie);
+  marcarSegunElPanel(panel);
+}
+
+/** Cambia la forma de Abrir en mi app de pagos y lo dice al botón del pie. */
+function fijarApp(panel: HTMLElement, estado: string): void {
+  panel.dataset.app = estado;
+  marcarSegunElPanel(panel);
 }
 
 /** Pone a Abrir en mi app de pagos como principal o secundaria mientras no se tocó. Lo ya tocado no cambia. */
@@ -257,8 +310,21 @@ function ponerLaPrincipal(panel: HTMLElement, si: boolean, enHoja: boolean): voi
   const estado = panel.dataset.app;
   const app = panel.querySelector<HTMLAnchorElement>(":scope > a[data-pago='app']");
   if ((estado !== "principal" && estado !== "en-espera") || !app) return;
-  panel.dataset.app = si ? "principal" : "en-espera";
+  fijarApp(panel, si ? "principal" : "en-espera");
   app.className = si ? CLASE_PRINCIPAL : claseSecundaria(enHoja);
+}
+
+/**
+ * Con Abrir como principal, en un celular chico o con el zoom alto puede quedar debajo de lo que se ve: se lleva a la
+ * vista, lo mínimo, apenas el panel está en la página. Si ya se ve, no se mueve. Solo al armar el panel de una orden.
+ */
+function llevarAbrirALaVista(panel: HTMLElement): void {
+  const app = panel.querySelector<HTMLAnchorElement>(":scope > a[data-pago='app']");
+  if (!app) return;
+  queueMicrotask(() => {
+    if (!app.isConnected || typeof app.scrollIntoView !== "function") return;
+    app.scrollIntoView({ block: "nearest" });
+  });
 }
 
 /**
@@ -266,7 +332,11 @@ function ponerLaPrincipal(panel: HTMLElement, si: boolean, enHoja: boolean): voi
  * mientras no se tocó y la del pie es Ya pagué. En el celular, el toque deja seguir la navegación y mira qué pasó
  * (`mirarLaApp`): una sola espera por panel, aunque se toque de nuevo.
  */
-function abrirApp(panel: HTMLElement, enlace: string, o: { principal: boolean; enHoja: boolean; celular: boolean; datos: HTMLDetailsElement; aviso: HTMLElement }): HTMLAnchorElement {
+function abrirApp(
+  panel: HTMLElement,
+  enlace: string,
+  o: { principal: boolean; enHoja: boolean; celular: boolean; datos: HTMLDetailsElement; aviso: HTMLElement; alSinForma?: () => void },
+): HTMLAnchorElement {
   const app = document.createElement("a");
   app.className = o.principal ? CLASE_PRINCIPAL : claseSecundaria(o.enHoja);
   app.dataset.pago = "app";
@@ -276,13 +346,18 @@ function abrirApp(panel: HTMLElement, enlace: string, o: { principal: boolean; e
   if (!o.celular) return app;
   app.addEventListener("click", () => {
     if (miradas.has(panel)) return;
-    mirarLaApp({ panel, app, datos: o.datos, aviso: o.aviso, enHoja: o.enHoja, enlace });
+    mirarLaApp({ panel, app, datos: o.datos, aviso: o.aviso, enHoja: o.enHoja, enlace, alSinForma: o.alSinForma });
   });
   return app;
 }
 
-/** El QR del enlace de pago, con su texto corto. Si no se puede dibujar, se va y avisa (`sinQr`). */
-function qrDelEnlace(enlace: string, sinQr: () => void): HTMLElement {
+/**
+ * El QR del enlace de pago, con su texto corto. Si no se puede dibujar nunca, se va y avisa (`sinQr`). Si la caja es más
+ * angosta de lo que deja leer el QR (zoom alto), el QR se esconde y avisa lo mismo, pero la caja se queda en la página
+ * para seguir midiéndola: cuando vuelve a haber lugar (menos zoom, el aparato girado), el QR se dibuja de nuevo y avisa
+ * (`conQr`).
+ */
+function qrDelEnlace(enlace: string, sinQr: () => void, conQr: () => void): HTMLElement {
   const caja = document.createElement("div");
   caja.className = "pago-qr-caja";
   const img = document.createElement("img");
@@ -294,17 +369,54 @@ function qrDelEnlace(enlace: string, sinQr: () => void): HTMLElement {
   ayuda.className = "pago-et pago-qr-ayuda";
   ayuda.textContent = t("pagoQrAyuda");
   caja.append(img, ayuda);
+  // Deja de mirar la caja: se llama al quitar el QR y cuando el panel ya no está en la página.
+  let parar = (): void => undefined;
   const quitar = (): void => {
+    parar();
     caja.remove();
     sinQr();
   };
-  // `pintarQr` deja el ancho y el alto en px. Con el alto libre, si la caja es más angosta que el QR (`max-width` en
-  // `styles.css`), se achica parejo y sigue cuadrado, en vez de quedar estirado y sin poder leerse.
-  const listo = (ok: boolean): void => {
-    if (!ok) return quitar();
-    img.style.height = "auto";
+  // Escondido por la caja angosta: la caja sigue en la página, sin alto y sin verse (`styles.css`), y sigue midiéndose.
+  const esconder = (): void => {
+    const nuevo = caja.dataset.sinQr !== "1";
+    caja.dataset.sinQr = "1";
+    if (nuevo) sinQr();
   };
-  void pintarQr(img, enlace, LADO_QR).then(listo, quitar);
+  // Se dibuja con un número entero de px por módulo que entre en la caja (`pintarQr` con el tamaño fijo), y de nuevo si la
+  // caja cambia de ancho (zoom, girar el aparato, achicar la ventana): así el navegador nunca lo reescala. Solo cuenta lo
+  // último que se pidió. Si un dibujo nuevo no sale, queda el de antes; si nunca salió ninguno, el QR se va y se avisa.
+  let pedido = 0;
+  let pintado = false;
+  const pedir = (): void => {
+    const mio = ++pedido;
+    const listo = (ok: boolean): void => {
+      if (mio !== pedido) return;
+      // Una caja más angosta de lo que deja leer el QR (zoom alto): el navegador lo achicaría y no se leería. Se esconde,
+      // aunque antes hubiera salido, y quedan los datos a la vista. Un fallo al dibujar con uno ya a la vista deja el de antes.
+      if (!ok && img.dataset.qrAngosto === "1") return esconder();
+      if (!ok) return pintado ? undefined : quitar();
+      pintado = true;
+      delete caja.dataset.sinQr;
+      conQr();
+      // El alto libre: si la caja resulta más angosta que el QR (`max-width` en `styles.css`), sigue cuadrado en vez de estirarse.
+      img.style.height = "auto";
+    };
+    void pintarQr(img, enlace, LADO_QR, true, true).then(listo, () => listo(false));
+  };
+  pedir();
+  // Mientras el panel sigue en la página: con `ResizeObserver` si lo hay (mira la caja), y si no, con el cambio de la ventana.
+  const alCambiar = (): void => {
+    if (!caja.isConnected) return parar();
+    pedir();
+  };
+  if (typeof ResizeObserver === "function") {
+    const mira = new ResizeObserver(alCambiar);
+    mira.observe(caja);
+    parar = (): void => mira.disconnect();
+  } else {
+    window.addEventListener("resize", alCambiar);
+    parar = (): void => window.removeEventListener("resize", alCambiar);
+  }
   return caja;
 }
 
@@ -329,6 +441,8 @@ function pliegueDeDatos(o: { celular: boolean; abierto: boolean; enHoja: boolean
  * Dejá tu cuenta lista. `celular`: el aparato (si no se dice, `esCelular()`). `datosAbiertos`: el pliegue de los datos se
  * arma abierto. `abrio`: en el celular, Abrir en mi app de pagos ya se tocó y va como secundaria. `abrirPrincipal`: si
  * Abrir puede ser la principal, porque la del pie es Ya pagué (`abrirPuedeSerPrincipal`). Si no se dice, puede.
+ * `alSinForma`: se llama cuando la forma de pagar en un toque no salió (el QR no se pudo dibujar, o ninguna app tomó el
+ * enlace), para que quien muestra el panel repinte la línea de arriba (`comoPagar`).
  */
 export function armarPanelDePago(
   p: PanelDePago,
@@ -341,6 +455,7 @@ export function armarPanelDePago(
     datosAbiertos?: boolean;
     abrio?: boolean;
     abrirPrincipal?: boolean;
+    alSinForma?: () => void;
   } = {},
 ): HTMLDivElement {
   const el = document.createElement("div");
@@ -371,8 +486,13 @@ export function armarPanelDePago(
     if (celular) {
       const principal = o.abrio !== true && o.abrirPrincipal !== false;
       el.dataset.app = o.abrio === true ? "abierta" : principal ? "principal" : "en-espera";
-      el.append(abrirApp(el, p.enlace, { principal, enHoja, celular, datos: pliegue, aviso }));
+      el.append(abrirApp(el, p.enlace, { principal, enHoja, celular, datos: pliegue, aviso, alSinForma: o.alSinForma }));
+      // Un panel nuevo con Abrir todavía sin tocar: lo de una vez anterior (ninguna app tomó el enlace) ya no vale. Después de
+      // armarlo, para que quien lo muestra repinte la línea sin repintar en medio de armar.
+      const enlace = p.enlace;
+      if (o.abrio !== true && marcarSinForma(enlace, false)) queueMicrotask(() => o.alSinForma?.());
     } else {
+      const enlace = p.enlace;
       // Sin el QR, en la compu lo que queda a la vista para pagar son los datos: se abren solos, y el resumen ya no
       // pregunta por escanear.
       const sinQr = (): void => {
@@ -380,8 +500,21 @@ export function armarPanelDePago(
         const resumen = pliegue.querySelector("summary");
         if (resumen) resumen.textContent = t("pagoDatosCopiar");
         aviso.textContent = t("pagoSinQrAviso");
+        pliegue.dataset.sinQr = "1";
+        // La línea de arriba deja de mandar a escanear un código que no está.
+        if (marcarSinForma(enlace)) o.alSinForma?.();
       };
-      el.append(qrDelEnlace(p.enlace, sinQr), abrirApp(el, p.enlace, { principal: false, enHoja, celular, datos: pliegue, aviso }));
+      // El QR por fin se dibujó: la línea vuelve a mandar a escanearlo.
+      const conQr = (): void => {
+        if (pliegue.dataset.sinQr === "1") {
+          delete pliegue.dataset.sinQr;
+          const resumen = pliegue.querySelector("summary");
+          if (resumen) resumen.textContent = t("pagoDatosSinQr");
+          aviso.textContent = "";
+        }
+        if (marcarSinForma(enlace, false)) o.alSinForma?.();
+      };
+      el.append(qrDelEnlace(enlace, sinQr, conQr), abrirApp(el, p.enlace, { principal: false, enHoja, celular, datos: pliegue, aviso, alSinForma: o.alSinForma }));
     }
     el.append(pliegue, aviso);
     datos = pliegue;
@@ -463,7 +596,7 @@ export function panelDeLaOrden(
   previo: PanelArmado | null,
   p: PanelDePago,
   idioma: string,
-  o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean; abrirPrincipal?: boolean } = {},
+  o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean; abrirPrincipal?: boolean; alSinForma?: () => void } = {},
 ): PanelArmado {
   const celular = esCelular();
   const enHoja = o.enHoja === true;
@@ -484,5 +617,7 @@ export function panelDeLaOrden(
   const el = armarPanelDePago(p, { ...o, abierto, datosAbiertos, abrio, celular, abrirPrincipal });
   // Si se estaba mirando si se abrió la app, la espera sigue en el panel nuevo.
   if (previo) pasarLaMirada(previo.el, el, misma !== null, enHoja);
+  // Una orden nueva con Abrir de principal: que se vea sin tener que buscarlo.
+  if (misma === null && el.dataset.app === "principal") llevarAbrirALaVista(el);
   return { orden, clave, el };
 }
