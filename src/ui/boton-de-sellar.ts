@@ -34,11 +34,31 @@ const TEXTOS: Readonly<Record<ClaseDeLista, string>> = {
  */
 const conMomentos = (): boolean => typeof document !== "undefined" && document.getElementById("momento-mesa") !== null;
 
+/** Con la mesa, la tecla dice solo cuántos y qué son, sin el artículo. Las participaciones ya se dicen así en la de siempre. */
+const TEXTOS_DE_LA_MESA: Readonly<Record<ClaseDeLista, string>> = {
+  nombres: "momTeclaNombres",
+  participaciones: "teclaParticipaciones",
+  turnos: "momTeclaTurnos",
+  equipos: "momTeclaEquipos",
+  amigos: "momTeclaAmigos",
+};
+
+/**
+ * Lo que hay que destrabar antes de poder sellar (Dejá tu cuenta lista, Usar un cupón, Sumar sorteos), si algo: la clave de su
+ * texto. Lo pone la mesa (`momentos/antes-del-toque.ts`), así este archivo no importa la cuenta. Sin la mesa, nada.
+ */
+let loQueDestraba: () => string | null = () => null;
+export function ponerLoQueDestraba(f: (() => string | null) | null): void {
+  loQueDestraba = f ?? ((): null => null);
+}
+
 function teclaDeMomentos(clave: string): string | null {
   if (!conMomentos()) return null;
   if (clave === "sigEntrarSellar") return t(clave);
-  if (clave !== "freeze" || cuenta.clase !== "nombres") return null;
-  return t("momTeclaNombres").replace("{n}", String(cuenta.lineas));
+  if (clave !== "freeze") return null;
+  const destraba = loQueDestraba();
+  if (destraba !== null) return t(destraba);
+  return t(TEXTOS_DE_LA_MESA[cuenta.clase]).replace("{n}", String(cuenta.lineas));
 }
 
 /** El texto de la tecla para una clave: con la lista lista, dice cuántos. Cualquier otra clave va como está en el diccionario. */

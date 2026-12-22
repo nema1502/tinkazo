@@ -10,6 +10,7 @@ import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-gua
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
+import { laMesaManda } from "./momentos/en-la-mesa";
 
 /**
  * La hoja para cambiar de modo.
@@ -133,8 +134,14 @@ export const FIRST_OFFICIAL_KEY = "tinkazo.oficial.confirmado";
 /** Si hace falta confirmar: solo en Oficial y solo la primera vez. */
 export const haceFaltaConfirmar = (name: NetworkName, visto: boolean): boolean => name === "mainnet" && !visto;
 
-/** Si este navegador ya confirmó su primer sello en Oficial. Sin almacenamiento, se confirma cada vez. */
+/**
+ * Si este navegador ya confirmó su primer sello en Oficial. Sin almacenamiento, se confirma cada vez.
+ *
+ * Con la mesa por momentos (#626) no se pregunta en el toque: el modo está a la vista en su ficha, junto a la tecla, y lo que
+ * significa (queda guardado y cualquiera lo puede comprobar) va atado a la tecla. Sellar con la ficha Oficial a la vista es el sí.
+ */
 export function yaConfirmoPrimerOficial(): boolean {
+  if (laMesaManda()) return true;
   try {
     return localStorage.getItem(FIRST_OFFICIAL_KEY) !== null;
   } catch {
@@ -155,7 +162,11 @@ export function marcarPrimerOficial(): void {
  * Devuelve verdadero si la persona elige sellar; si pasa a Prueba o cierra, falso.
  */
 export function confirmarPrimerSelloOficial(): Promise<boolean> {
-  if (!haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial())) return Promise.resolve(true);
+  if (!haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial())) {
+    // Con la mesa por momentos, sellar con la ficha Oficial a la vista es el sí: queda anotado, y sin la mesa no se vuelve a preguntar.
+    if (network.name === "mainnet" && laMesaManda()) marcarPrimerOficial();
+    return Promise.resolve(true);
+  }
   return new Promise((resolve) => {
     let listo = false;
     const terminar = (sellar: boolean): void => {

@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { conParametros } from "./ficha.mjs";
 
 const CANDIDATES = [
   process.env.CHROME,
@@ -68,7 +69,10 @@ export class CDP {
    */
   send(method, params = {}, ms = 300_000) {
     // `TINKAZO_EXTRA=carrera=nueva`: parámetros que se suman a cada página que abre un auditor (para medir la carrera nueva sin tocar cada script).
-    if (method === "Page.navigate" && process.env.TINKAZO_EXTRA && typeof params.url === "string" && params.url.includes("?")) params = { ...params, url: `${params.url}&${process.env.TINKAZO_EXTRA}` };
+    // `--ficha momentos` de los auditores va por el mismo camino (`ficha.mjs`). Los parámetros van antes del ancla. Hasta el 21 de diciembre
+    // de 2026 quedaban detrás del `#` y la página no los leía: una medida vieja hecha con TINKAZO_EXTRA sobre una dirección con ancla no
+    // se compara con una de ahora.
+    if (method === "Page.navigate" && process.env.TINKAZO_EXTRA && typeof params.url === "string") params = { ...params, url: conParametros(params.url, process.env.TINKAZO_EXTRA) };
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => {

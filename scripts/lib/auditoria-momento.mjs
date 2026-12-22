@@ -408,6 +408,11 @@ async function abrirConLaLista(browser, base, lang, grande) {
     nw.dispatchEvent(new Event("change", { bubbles: true }));
     document.getElementById("btn-sample").click();
   });
+  // Con `--ficha momentos`, en el celular la lista cargada se queda en la hoja: Seguir lleva a la mesa, donde está la tecla.
+  await enLaPagina(page, () => {
+    const seguir = document.getElementById("momento-lista-seguir");
+    if (seguir?.checkVisibility()) seguir.click();
+  });
   await esperar(page, "la lista de ejemplo y Sellar encendido", () => !document.getElementById("btn-freeze").disabled && document.getElementById("names").childElementCount >= 2);
   // La página quieta: lo que baja sola, con la red lenta, ya bajó.
   await sleep(8000);

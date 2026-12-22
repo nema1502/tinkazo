@@ -7,8 +7,11 @@
  * cabecera, los nombres de las personas ni el premio.
  */
 
-/** Los topes, por pantalla. Si una pantalla los pasa, se recorta la pantalla: el tope no se sube. */
-export const TOPES = { fichaLista: 22, fichaVacia: 22, demas: 25 };
+/**
+ * Los topes, por pantalla. Si una pantalla los pasa, se recorta la pantalla: el tope no se sube. La excepción son los dos de `mesaJunta`:
+ * en la compu, la mesa por momentos muestra juntas la hoja y la mesa, que en el celular son dos pantallas (docs/ux.md).
+ */
+export const TOPES = { fichaLista: 22, fichaVacia: 22, demas: 25, mesaJunta: 25, mesaJuntaPremios: 29 };
 
 /** Lo que no cuenta: la cabecera, los nombres, el premio y el adorno que no se lee. */
 export const NO_CUENTA = [
@@ -18,6 +21,8 @@ export const NO_CUENTA = [
   // Cuántas veces participa cada uno es un dato, como su nombre. El pie del sitio cuenta solo en la primera vista (`sonda`):
   // ahí compite con lo que se está haciendo. Después de bajar la página, aparecer al final es lo esperable.
   ".varias-num",
+  // La hoja plegada de la mesa por momentos (`?ficha=momentos`): los tres primeros nombres de la lista.
+  ".mesa-plegada-nombres",
 ];
 
 /** Lo único que puede ir subrayado en todo el producto: la palabra términos, en el renglón de entrar. */

@@ -357,7 +357,7 @@
   }
 
   /* Veces por persona ocupa el lugar de la lista: un solo lugar para bajar, y la tecla se queda donde estaba. */
-  body[data-vista="app"] main #sec-participants.viendo-veces .ficha-lista > :not(.varias-panel) { display: none; }
+  body[data-vista="app"] main #sec-participants.viendo-veces .ficha-hoja:not([data-momento]) .ficha-lista > :not(.varias-panel) { display: none; }
   @media (max-width: 899px) and (min-height: 481px) { body[data-vista="app"] main #sec-participants.viendo-veces .ficha-lado > :not(.tecla) { display: none; } }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
   body[data-vista="app"] main #sec-participants .varias-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin: 0 0 10px; }
@@ -763,7 +763,7 @@ body[data-vista="app"] footer .pies a { letter-spacing: 0; }
    y la mesa (Tu sorteo), y marca la hoja con `data-momento` y `data-pantalla`. En la compu (`una`) son una sola pantalla, la hoja
    a la izquierda y la mesa a la derecha, que aparece con dos nombres. En el celular (`dos`) se ve una a la vez, con la acción
    pegada abajo en el mismo lugar. Sin la bandera la hoja no lleva la marca y nada de esto aplica. La columna de siempre de la
-   derecha queda solo con la escena del juego, y se va: la vitrina de la mesa la reemplaza en la parte 1b. */
+   derecha queda vacía y se va: la escena del juego pasó a la vitrina de la mesa (src/ui/momentos/vitrina-mesa.ts). */
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .ficha-lado { display: none; }
 body[data-vista="app"] main #sec-participants .momento-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin: 0 0 10px; }
 body[data-vista="app"] main #sec-participants .momento-titulo { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -0.01em; line-height: 1.2; }
@@ -789,8 +789,6 @@ body[data-vista="app"] main #sec-participants .momento-accion {
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > :is(button, .chip) { width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > #btn-pegar.primary { min-height: 60px; }
 @media (max-width: 480px) { body[data-vista="app"] main #sec-participants .momento-accion { margin: 12px -14px -14px; padding-inline: 14px; } }
-/* Con Veces por persona abierto, su Listo es la acción: la de la hoja no compite con él. */
-body[data-vista="app"] main #sec-participants.viendo-veces #momento-lista > .momento-accion { display: none; }
 
 /* Una sola cuenta de pasos, la de los momentos: antes de sellar el indicador de cuatro tramos no está, ni los títulos de siempre
    (Tu sorteo de la herramienta y Participantes de la ficha). Con la lista sellada vuelven. */
@@ -815,7 +813,10 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data
   background: var(--card); border: 1px solid var(--t-borde); border-top-color: var(--f-linea); border-radius: 0 0 12px 12px; font-size: 17px; font-weight: 700;
 }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .cuadro:has(+ #btn-otro-nombre:not([hidden])) :is(#ta, .cuadro-columnas) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .origenes:not(:has(#btn-varias:not([hidden]))) #momento-agregar { grid-column: 1 / -1; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .origenes { grid-template-columns: minmax(max-content, 1.2fr) 1fr; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .origenes > :is(#momento-agregar, #btn-ensayo, #btn-sample) { grid-column: 1 / -1; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .origenes > button { padding-inline: 12px; white-space: nowrap; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] #modo-ayuda-fila { margin: 0 0 10px; }
 /* En la mesa, la hoja va en dos columnas como mucho: la mesa ocupa el resto del ancho. */
 @media (min-width: 1200px) {
   body[data-ficha="momentos"] .ficha-hoja[data-momento] .cuadro-columnas ol { columns: var(--c2, 1); }
@@ -831,7 +832,7 @@ body[data-vista="app"] main #sec-participants .mesa-plegada-t { flex: 1 0 auto; 
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #mesa-plegada .mesa-plegada-cab > button.ghost { flex: none; min-height: 44px; padding: 6px 8px; gap: 4px; font-size: 16px; --ico-lado: 18px; }
 body[data-vista="app"] main #sec-participants .mesa-plegada-nombres { list-style: none; margin: 6px 0 0; padding: 0; counter-reset: plegada; border: 1px solid var(--t-borde); border-radius: 12px; overflow: hidden; }
 body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li {
-  counter-increment: plegada; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-bottom: 1px solid var(--f-linea);
+  counter-increment: plegada; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--f-linea);
   font-size: 17px; font-weight: 500; line-height: 22px; cursor: pointer; background: var(--card);
 }
 body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li:last-child { border-bottom: 0; }
@@ -839,22 +840,83 @@ body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li::before {
 body[data-vista="app"] main #sec-participants .mesa-plegada-nombres .columna-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Cada renglón de la hoja plegada es un botón (vuelve a la hoja con el cursor en ese nombre): se ve como el renglón. */
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-plegada-nombres button.mesa-plegada-renglon {
-  display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 32px; margin: 0; padding: 0;
+  display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 44px; margin: 0; padding: 0;
   background: none; border: 0; border-radius: 6px; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-plegada-nombres button.mesa-plegada-renglon:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* El juego y el modo, junto a la tecla (src/ui/momentos/juego-y-modo.ts), hasta que llegue la vitrina. */
-body[data-vista="app"] main #sec-participants .mesa-juego-modo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 12px 0 0; font-size: 16px; color: var(--ink); --ico-lado: 18px; }
-body[data-vista="app"] main #sec-participants .mesa-juego-modo > span { display: inline-flex; align-items: center; gap: 6px; }
-body[data-vista="app"] main #sec-participants :is(.mesa-juego-modo, .mesa-juego-modo > span)[hidden] { display: none; }
-
-/* El lugar de la vitrina (parte 1b) y el de las fichas Oficial, Logo y Bases. Por ahora las fichas son Opciones, con todo lo de
-   siempre. */
+/* La vitrina: el juego que va a poner el sello, con su nombre como dato y tu logo en su esquina. La imagen se acerca una vez. En la
+   compu va arriba de la mesa, y con la lista vacía ocupa la columna entera. En el celular es una franja. Con poca altura no entra
+   una escena que se lea: queda la fila del juego, con su miniatura. */
+body[data-vista="app"] main #sec-participants .mesa-vitrina { position: relative; flex: none; width: 100%; height: 150px; margin: 10px 0 0; border-radius: 14px; overflow: hidden; background: var(--f-tono); isolation: isolate; }
 body[data-vista="app"] main #sec-participants .mesa-vitrina[hidden] { display: none !important; }
-body[data-vista="app"] main #sec-participants .mesa-fichas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-opciones { align-self: flex-start; margin: 0; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-logo-estado { align-self: flex-start; min-height: 44px; margin: 0; }
-body[data-ensayo="1"] #momento-opciones { display: none !important; }
+body[data-vista="app"] main #sec-participants #momento-lista > .mesa-vitrina { height: 120px; margin: 0 0 12px; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-pantalla="dos"] #momento-mesa > .mesa-vitrina { height: calc(150px - 46px * min(1, var(--mesa-renglones, 0))); }
+body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .mesa-vitrina > .ficha-escena { display: block !important; position: absolute; inset: 0; width: auto; height: auto; min-height: 0; max-height: none; margin: 0; aspect-ratio: auto; border-radius: 0; overflow: hidden; }
+body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .mesa-vitrina > .ficha-escena.vitrina { min-height: 0; }
+body[data-vista="app"] main #sec-participants .mesa-vitrina > .ficha-escena:not(.vitrina) img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+@keyframes mesa-paneo { from { transform: scale(1.02) translateX(-0.6%); } to { transform: scale(1.08) translateX(0.9%); } }
+body[data-vista="app"] main #sec-participants .mesa-vitrina-nombre { position: absolute; right: 10px; bottom: 10px; z-index: 1; margin: 0; padding: 5px 12px; border-radius: 10px; background: rgb(12 8 20 / 0.84); color: #fff; font-size: 17px; font-weight: 900; line-height: 1.25; }
+body[data-vista="app"] main #sec-participants .mesa-vitrina-logo { position: absolute; left: 10px; top: 10px; z-index: 1; display: grid; place-items: center; width: 56px; height: 56px; padding: 5px; border-radius: 12px; background: #fff; pointer-events: none; }
+body[data-vista="app"] main #sec-participants :is(.mesa-vitrina-nombre, .mesa-vitrina-logo)[hidden] { display: none; }
+body[data-vista="app"] main #sec-participants .mesa-vitrina-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* El Amigo secreto: dos personas y un regalo que va de una a la otra y vuelve al medio. */
+body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .mesa-vitrina > .ficha-escena.escena-amigo { display: flex !important; align-items: center; justify-content: center; gap: 34px; color: var(--ink2); --ico-lado: 56px; }
+body[data-vista="app"] main #sec-participants .mesa-vitrina > .escena-amigo > [data-ico] { display: flex; }
+body[data-vista="app"] main #sec-participants .mesa-vitrina > .escena-amigo > [data-ico="regalo"] { color: var(--ink); --ico-lado: 64px; }
+@keyframes mesa-regalo { 0%, 100% { transform: none; } 25%, 38% { transform: translateX(-20px); } 65%, 78% { transform: translateX(20px); } }
+/* Se mueven una sola vez, menos de cinco segundos, y quedan quietas: al lado se escribe la lista. Y solo si el sistema no pidió menos
+   movimiento: así no hace falta apagar nada después. */
+@media (prefers-reduced-motion: no-preference) {
+  body[data-vista="app"] main #sec-participants .mesa-vitrina > .ficha-escena:not(.vitrina) img { animation: mesa-paneo 4.8s ease-in-out both; }
+  body[data-vista="app"] main #sec-participants .mesa-vitrina > .escena-amigo > [data-ico="regalo"] { animation: mesa-regalo 4.8s ease-in-out; }
+}
+/* Con el teclado abierto en el celular la franja se pliega: el lugar es para lo que se escribe. */
+@media (max-width: 899px) and (max-height: 560px) { body[data-vista="app"] main #sec-participants .ficha-hoja[data-pantalla="dos"] .mesa-vitrina { display: none; } }
+
+/* Las fichas Oficial, Logo y Bases: el dibujo arriba y la palabra abajo, con su canto corto (src/movimiento.css). La del modo lleva
+   el borde de su color, turquesa en Oficial y naranja en Prueba: es la única marca del modo en la mesa. */
+body[data-vista="app"] main #sec-participants .mesa-fichas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 3px; }
+body[data-vista="app"] main #sec-participants .mesa-fichas[data-fichas="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body[data-vista="app"] main #sec-participants .mesa-fichas[data-fichas="1"] { grid-template-columns: minmax(0, 1fr); }
+body[data-vista="app"] main #sec-participants .mesa-fichas[data-fichas="0"] { display: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 72px; margin: 0; padding: 8px 6px; cursor: pointer;
+  background: var(--f-tono); color: var(--ink); border: 2px solid transparent; border-radius: 12px; font: inherit; line-height: 1.2; text-align: center;
+}
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha:hover:not(:disabled) { background: var(--f-tono2); }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha[aria-expanded="true"] { background: var(--f-tono2); }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha.es-oficial { border-color: var(--teal); }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha.es-prueba { border-color: var(--orange); }
+body[data-vista="app"] main #sec-participants .mesa-ficha-dibujo { display: grid; place-items: center; height: 26px; --ico-lado: 26px; }
+body[data-vista="app"] main #sec-participants .mesa-ficha-dibujo img { width: auto; min-width: 26px; max-width: 52px; height: 26px; object-fit: contain; }
+body[data-vista="app"] main #sec-participants .mesa-ficha b { font-size: 16px; font-weight: 800; }
+body[data-vista="app"] main #sec-participants .mesa-ficha small { font-size: 15px; font-weight: 700; color: var(--ink2); }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-logo-estado { align-self: flex-start; min-height: 44px; margin: 8px 0 0; }
+/* La etiqueta de Prueba de la tecla no va en la mesa: lo dice la ficha. */
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] #btn-freeze[data-modo]::after { content: none !important; }
+/* Cuántos quedan no se repite a la vista si ya lo dice la ficha del modo (data-en-la-ficha, src/ui/momentos/fichas.ts): la línea queda
+   para el lector, y Sumar sorteos está en la ventana de esa ficha o en la tecla. Se saca solo esa línea con su botón. Los otros avisos
+   (cuándo vencen, los premios que no alcanzan, los del mes, si Recibirlos no salió) quedan a la vista. */
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar { display: none; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo:has(> #cupo-linea[data-corta][data-en-la-ficha]):not(:has(> :not(#cupo-linea, #cupo-linea + #cupo-sumar, [style*="none"]))) { margin: 0; }
+body[data-vista="app"] main #sec-participants .mesa-linea { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
+/* La región está siempre, vacía y sin alto: así el lector anuncia lo que se escribe en ella. */
+body[data-vista="app"] main #sec-participants .mesa-linea:empty { position: absolute; margin: 0; padding: 0; border: 0; }
+body[data-vista="app"] main #sec-participants .mesa-linea:empty::before { content: none; }
+/* Lo que falta se lee en la barra cuando la tecla no se ve. Con algo que frena en los premios la tecla va apagada: su toque lleva al
+   renglón. Si faltaron sorteos va encendida: su toque los consigue. */
+body[data-ficha="momentos"][data-vista="app"] #siguiente[data-falta] #sig-paso { position: static; width: auto; height: auto; margin: 0 0 6px; overflow: visible; clip: auto; white-space: normal; color: var(--ink); font-size: 16px; font-weight: 700; text-align: center; }
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] #siguiente[data-falta="1"] #sig-btn { background: var(--f-tono); color: var(--ink2); border: 1px solid var(--f-linea); box-shadow: none; }
+/* La barra de lo que sigue lleva el modo, porque con la tecla fuera de la vista la ficha que lo dice también lo está. */
+body[data-ficha="momentos"] #sig-btn[data-modo] { position: relative; }
+body[data-ficha="momentos"] #sig-btn[data-modo]::after {
+  content: attr(data-modo); position: absolute; top: -11px; right: 14px; padding: 1px 8px; border: 1.5px solid var(--on-accent); border-radius: 7px;
+  background: var(--orange); color: var(--on-accent); font-size: 16px; font-weight: 800; line-height: 1.25;
+}
+body[data-ficha="momentos"] #sig-btn[data-modo-es="oficial"]::after { background: var(--teal); }
+/* El Listo: con todo en orden la tecla se enciende con su aro, una vez y quieta. El salto se lo da src/ui/momentos/mov-tecla.ts. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #btn-freeze.primary.lista { animation: none; }
 
 /* Los premios: un renglón por premio, cada uno con su contador. El premio con su regalo, y al lado el menos (o el tacho), Gana N y
    el más. Los atajos 3, 5 y 10 salen debajo al tocar el más. Con Ordenar, Subir y Bajar con su palabra. */
@@ -866,7 +928,9 @@ body[data-vista="app"] main #sec-participants .momento-filas { display: flex; fl
 body[data-vista="app"] main #sec-participants .momento-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 body[data-vista="app"] main #sec-participants .momento-fila-premio { position: relative; display: flex; align-items: center; flex: 1 1 120px; min-width: 0; --ico-lado: 20px; }
 body[data-vista="app"] main #sec-participants .momento-fila-premio::before { position: absolute; left: 12px; color: var(--ink2); pointer-events: none; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 50px; padding-left: 40px; font-size: 17px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 50px; padding: 8px 10px 8px 40px; font-family: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px; box-shadow: none; }
+body[data-vista="app"] main #sec-participants .momento-fila-premio > input::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
 body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
@@ -890,11 +954,13 @@ body[data-vista="app"] main #sec-participants #momento-mesa .premio-publico { di
 body[data-vista="app"] main #sec-participants .momento-fila > .momento-sugeridos { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 body[data-vista="app"] main #sec-participants .momento-filas-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; }
 body[data-vista="app"] main #sec-participants .momento-filas-ops > .note { margin: 0; }
+body[data-vista="app"] main #sec-participants .momento-filas-ops:has(> #momento-otro-premio[hidden]) { margin: 0; }
+body[data-vista="app"] main #sec-participants .momento-filas-ops > #momento-premios-tope:empty { position: absolute; padding: 0; border: 0; }
 body[data-vista="app"] main #sec-participants .momento-sacado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; }
 body[data-vista="app"] main #sec-participants .momento-sacado:has(> span:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 /* Lo que frena en los premios, junto a la tecla y antes del toque: la tecla queda apagada y la línea dice qué hacer. Sin nada que
    frene, la región sigue en la página, vacía y sin alto, para que el lector anuncie cuando vuelve a decir algo. */
-body[data-vista="app"] main #sec-participants .momento-freno { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
+body[data-vista="app"] main #sec-participants .momento-freno { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
 body[data-vista="app"] main #sec-participants .momento-freno:empty { position: absolute; margin: 0; padding: 0; border: 0; }
 body[data-vista="app"] main #sec-participants .momento-freno:empty::before { content: none; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze[data-freno-mesa="1"] {
@@ -907,11 +973,15 @@ body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sort
 body[data-vista="app"] main #sec-participants #momento-mesa .amigo-privacidad-fila { margin: 0 0 10px; }
 
 /* Desde 900 px, y en un celular acostado o a 200 %: una sola pantalla. La hoja a la izquierda, siempre a la vista, y con dos
-   nombres la mesa a la derecha. Sin nombres la hoja ocupa todo el ancho, hasta que llegue la vitrina. La hoja no se recorre por
+   nombres la mesa a la derecha. Sin nombres la derecha es la vitrina grande, la pantalla de título. La hoja no se recorre por
    dentro: la acción va justo debajo de lo último, y si no entra la ofrece la barra de lo que sigue. */
 @media (min-width: 900px), (min-width: 640px) and (max-height: 480px) {
   body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; height: auto; min-height: 0; max-height: none; }
   body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento]:has(> #momento-mesa:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento]:has(> .mesa-vitrina.sola) { grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); align-items: stretch; }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .mesa-vitrina.sola { width: auto; height: auto; min-height: 200px; margin: 22px 26px 22px 0; }
+  /* Con la mesa al lado, la vitrina toma lo que sobra de alto: entre 120 y 250 px. */
+  body[data-vista="app"] main #sec-participants #momento-mesa > .mesa-vitrina { height: clamp(120px, calc(100svh - 520px - 118px * min(1, var(--mesa-renglones, 0)) - 60px * max(0, var(--mesa-renglones, 0) - 1)), 250px); margin: 0 0 14px; }
   body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { display: flex; flex-direction: column; min-width: 0; padding: 22px 26px; overflow: visible; }
   body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > #momento-mesa { border-left: 1px solid var(--f-linea); }
   body[data-vista="app"] main #sec-participants .momento > .ficha-lista { flex: none; padding: 0; overflow: visible; }
@@ -925,11 +995,33 @@ body[data-vista="app"] main #sec-participants #momento-mesa .amigo-privacidad-fi
 @media (min-width: 900px) and (min-height: 481px) {
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] :is(#ta, #ta:placeholder-shown) { height: 288px; }
 }
+/* Con la ventana baja, la hoja vacía muestra menos renglones y Pegar lista queda a la vista. */
+@media (min-width: 900px) and (min-height: 481px) and (max-height: 767px) {
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #ta:placeholder-shown { height: clamp(146px, calc(100svh - 482px), 288px); }
+}
+/* Donde no sobran 120 px para una escena va la fila del juego: su miniatura y su nombre. */
+@media (min-width: 900px) and (max-height: 610px), (min-width: 640px) and (max-height: 480px) {
+  body[data-vista="app"] main #sec-participants .mesa-vitrina:not(.sola) { display: flex; align-items: center; gap: 12px; height: 52px !important; margin: 0 0 10px !important; border-radius: 0; background: none; }
+  body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .mesa-vitrina:not(.sola) > .ficha-escena { position: relative; inset: auto; flex: none; width: 92px; height: 52px; border-radius: 10px; }
+  body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .mesa-vitrina:not(.sola) > .ficha-escena.escena-amigo { flex: 1 1 auto; width: auto; gap: 18px; --ico-lado: 30px; }
+  body[data-vista="app"] main #sec-participants .mesa-vitrina:not(.sola) > .escena-amigo > [data-ico="regalo"] { --ico-lado: 34px; }
+  body[data-vista="app"] main #sec-participants .mesa-vitrina:not(.sola) > .mesa-vitrina-nombre { position: static; padding: 0; background: none; color: var(--ink); }
+  body[data-vista="app"] main #sec-participants .mesa-vitrina:not(.sola) > .mesa-vitrina-logo { order: 9; position: static; width: 40px; height: 40px; margin-left: auto; margin-right: 8px; padding: 3px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-ficha { min-height: 60px; }
+}
+/* En la compu el renglón del final es más bajo. Su palabra y lo que dice la ficha de Prueba están siempre a la vista, con mouse o con
+   el dedo: por eso la hoja y la mesa juntas tienen su propio tope de palabras (docs/ux.md). */
+@media (min-width: 900px) {
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #btn-otro-nombre { min-height: 44px; }
+}
 @media (min-width: 640px) and (max-height: 480px) {
   body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { padding: 12px 14px; }
   body[data-vista="app"] main #sec-participants .momento-titulo { font-size: 20px; }
   body[data-vista="app"] main #sec-participants .momento-accion { margin-top: 12px; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > :is(button, .chip) { min-height: 52px; }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento]:has(> #momento-mesa:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(290px, 0.95fr); }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento]:has(> .mesa-vitrina.sola) { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .mesa-vitrina.sola { min-height: 120px; margin: 12px 14px 12px 0; }
 }
 /* En el celular parado, el momento ocupa el alto de la pantalla menos la cabecera y la acción va al pie: Pegar lista, Seguir y
    Sellar caen bajo el mismo dedo. */
@@ -937,6 +1029,8 @@ body[data-vista="app"] main #sec-participants #momento-mesa .amigo-privacidad-fi
   body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] > .momento:not([hidden]) {
     display: flex; flex-direction: column; min-height: calc(100svh - var(--f-arriba, 152px) - 32px);
   }
+  /* En la mesa las pestañas no están: el momento toma también su alto, y Sellar queda justo donde estaban Pegar lista y Seguir. */
+  body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-pantalla="dos"] > #momento-mesa:not([hidden]) { min-height: calc(100svh - var(--f-arriba, 152px) + 18px); }
   body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] :is(.momento-accion, .tecla) { margin-top: auto; }
 }
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { border-top-left-radius: 0; }
@@ -975,31 +1069,80 @@ body[data-vista="app"] main #sec-participants .momento-op-textos { display: flex
 body[data-vista="app"] main #sec-participants .momento-op b { font-size: 17px; font-weight: 800; }
 body[data-vista="app"] main #sec-participants .momento-op small { font-size: 16px; font-weight: 500; color: var(--ink2); }
 body[data-vista="app"] main #sec-participants .momento-op-dato { flex: none; font-style: normal; font-size: 16px; font-weight: 800; color: var(--ink); }
+/* Con QR: las dos formas que no guardan nada van en un recuadro que lo dice una vez, con el color de Prueba y del ejemplo. */
+body[data-vista="app"] main #sec-participants .mesa-qr-sin-guardar { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid var(--orange); border-radius: 16px; }
+body[data-vista="app"] main #sec-participants .mesa-qr-sin-guardar[hidden] { display: none; }
+body[data-vista="app"] main #sec-participants .mesa-qr-naranja { align-self: flex-start; margin: 0; padding: 2px 9px; border-radius: 7px; background: var(--orange); color: var(--on-accent); font-size: 16px; font-weight: 800; }
+body[data-vista="app"] main #sec-participants .momento-menu :is(.momento-op, .momento-menu-pie > button)[hidden] { display: none !important; }
+/* La ventana Oficial o Prueba: dos tarjetas, la de ahora marcada, y abajo lo que suma sorteos. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-op.es-oficial { border: 2px solid var(--teal); }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-op.es-prueba { border: 2px solid var(--orange); }
+body[data-vista="app"] main #sec-participants .momento-op-dato[data-ico] { display: inline-flex; align-items: center; gap: 6px; --ico-lado: 20px; }
+body[data-vista="app"] main #sec-participants .momento-op small.mesa-modo-quedan { font-weight: 800; color: var(--ink); }
+body[data-vista="app"] main #sec-participants .momento-menu-pie { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+body[data-vista="app"] main #sec-participants .momento-menu-pie:not(:has(> button:not([hidden]))) { display: none; }
+body[data-vista="app"] main #sec-participants .momento-menu-pie > button { flex: 1 1 auto; }
+body[data-vista="app"] main #sec-participants .mesa-modo-estado { margin: 12px 0 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+body[data-vista="app"] main #sec-participants .mesa-modo-estado:empty { margin: 0; }
+/* La ventana Bases: se lee una línea, Ver todo abre el resto, y Mandar es la acción. */
+body[data-vista="app"] main #sec-participants .mesa-bases-linea { margin: 0; padding: 12px 14px; background: var(--f-tono); border-radius: 12px; font-size: 18px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+body[data-vista="app"] main #sec-participants .mesa-bases-texto { max-height: 34svh; overflow-y: auto; padding: 12px 14px; border: 1px solid var(--f-linea); border-radius: 12px; font-size: 16px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+body[data-vista="app"] main #sec-participants .mesa-bases-ventana [hidden] { display: none !important; }
+body[data-vista="app"] main #sec-participants .mesa-bases-dice { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
+/* La región está siempre, vacía y sin alto: así el lector anuncia lo que se escribe en ella. */
+body[data-vista="app"] main #sec-participants .mesa-bases-dice:empty { position: absolute; }
+body[data-vista="app"] main #sec-participants .mesa-bases-dice:empty::before { content: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-bases-ventana .primary { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; margin: 4px 0 5px; font-size: 19px; text-align: center; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-bases-ventana .momento-menu-ops > :is(.primary, .ghost) { justify-content: center; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-bases-ventana .mesa-bases-texto:focus { outline: 2px solid var(--ink); outline-offset: 0; box-shadow: none; }
+/* Participaciones, en su ventana: el panel de siempre, con el dibujo de cada persona. */
+body[data-vista="app"] main #sec-participants .momento-varias { width: min(560px, calc(100% - 32px)); }
+@media (max-width: 599px) { body[data-vista="app"] main #sec-participants .momento-varias { width: 100%; } }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-varias .varias-panel { padding: 0; }
+body[data-vista="app"] main #sec-participants .momento-varias .varias-cab { position: sticky; top: -18px; z-index: 2; margin: -18px 0 10px; padding: 18px 0 8px; background: var(--card); }
+body[data-vista="app"] main #sec-participants .momento-varias .varias-lista { display: block; overflow: visible; padding: 0; }
+body[data-vista="app"] main #sec-participants .momento-varias .varias-nombre { display: flex; align-items: center; gap: 10px; }
+body[data-vista="app"] main #sec-participants .momento-varias .columna-dibujo { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 3px; background: var(--f-tono); color: var(--ink); border-radius: 6px; }
+body[data-vista="app"] main #sec-participants .momento-varias .avatar-tinta { display: block; width: 20px; height: 20px; }
 
-/* La cabecera de la herramienta, con la bandera: una sola fila en todos los anchos. La llama, Mis sorteos, Más y la cara de la
-   cuenta. Sortear no está (ya se está sorteando) y el idioma, Cómo se usa y Juegos van dentro de Más, con palabras
-   (src/ui/momentos/cabecera.ts). Fuera de la herramienta la cabecera es la de siempre. */
+/* La cabecera de la herramienta, con la bandera: una sola fila en todos los anchos (src/ui/momentos/cabecera.ts). En el celular, la
+   llama, Mis sorteos, Más y la cara de la cuenta. Desde 900 px, a la izquierda Sortear marcada y Mis sorteos, y a la derecha Cómo se
+   usa, el otro idioma, Más y la cuenta. Fuera de la herramienta la cabecera es la de siempre. */
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .bar { flex-wrap: nowrap; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav { order: 0; flex: 1 1 auto; flex-basis: auto; justify-content: flex-end; margin: 0; padding: 0; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header :is(.topnav a.nav-app, .topnav a.nav-empresas-cel) { display: none; }
-/* Con la herramienta por momentos el idioma pasa al menú Más (renglón Idioma), así la cabecera entra en una sola fila. */
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .langs { display: none; }
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav [data-ico] { display: inline-flex; align-items: center; gap: 7px; --ico-lado: 20px; }
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .momento-cab-fila { display: none; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas { display: block; position: relative; }
+@media (min-width: 900px) {
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav { justify-content: flex-start; gap: 4px; }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav a.nav-app { display: inline-flex; align-items: center; min-height: 44px; }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav a.nav-app[aria-current="page"] { border-bottom: 3px solid var(--ink); }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .momento-cab-fila.momento-cab-idioma { display: inline-flex; margin-left: auto; min-height: 44px; padding: 0 11px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista .mas-idioma { display: none !important; }
+}
+@media (min-width: 1101px) {
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .momento-cab-fila.momento-cab-como { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .momento-cab-fila.momento-cab-idioma { margin-left: 0; }
+  body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista a[href="/#como-se-usa"] { display: none !important; }
+}
+@media (max-width: 379px) { body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav > a[data-ico]::before { content: none; } }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-btn {
   display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 11px;
   background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); font-weight: 800; font-size: 16px; cursor: pointer;
 }
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-btn::after { content: ""; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-btn::after { content: none; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista {
   display: none; position: absolute; top: 100%; right: 0; z-index: 30; margin-top: 6px; flex-direction: column; min-width: 220px;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--t-esquina); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); overflow: hidden;
 }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas.abierto .mas-lista { display: flex; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista :is(a:not([data-campana-enlace]), .mas-idioma) {
-  display: flex; align-items: center; min-height: 44px; padding: 0 16px; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
   color: var(--ink); font: inherit; font-size: 16px; font-weight: 800; text-align: left; white-space: nowrap; cursor: pointer;
 }
-html:is([data-campanas="1"], [data-campanas="true"]) body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista a[data-campana-enlace] { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0; }
+html:is([data-campanas="1"], [data-campanas="true"]) body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista a[data-campana-enlace] { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 0; border-top: 1px solid var(--line); }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista :is(a, .mas-idioma) + :is(a, .mas-idioma) { border-top: 1px solid var(--line); }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista :is(a, .mas-idioma):hover { background: var(--f-tono); }
 /* Fuera de la herramienta el renglón del idioma no está (src/ui/momentos/cabecera.ts lo esconde): ahí está el selector de siempre. */
@@ -1007,12 +1150,10 @@ header .topnav .mas-lista .mas-idioma[hidden] { display: none !important; }
 /* En Para empresas, el nombre largo: en el menú hay lugar. */
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista a .nav-emp-l { display: inline; }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .topnav .mas-lista a .nav-emp-c { display: none; }
-/* Prueba u Oficial se dice una vez (#626, parte 7): en el resumen de todo listo y en la etiqueta de la tecla. Con la cuenta
-   adentro, en la cabecera queda solo en el borde del chip, que abre el panel donde se cambia. Sin cuenta, o con la cuenta en la
-   otra red, la marca sigue a la vista: ahí es lo único que lo dice. */
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge:not(.bad):has(+ .cuenta-chip.dentro) { display: none; }
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge.main:not(.bad) + .cuenta-chip.dentro { border-left: 7px solid var(--teal); }
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > button.netbadge:not(.main):not(.bad) + .cuenta-chip.dentro { border-left: 7px solid var(--orange); }
+/* Prueba u Oficial vive en su ficha, junto a la tecla (src/ui/momentos/fichas.ts), en Tu cuenta y en Más del resultado: en la cabecera
+   al lado de Entrar parecía una acción. Con la cuenta en la otra red la marca sigue, y con la ficha de siempre a la vista (el registro
+   de equipos, una campaña, el stand), también: ahí es lo único que lo dice. */
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"]:has(#sec-participants .ficha-hoja[data-momento]) header .auth > button.netbadge:not(.bad) { display: none; }
 @media (max-width: 480px) {
   body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .wm-text { display: none; }
   body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .cuenta-chip.dentro .cc-txt { display: none; }
@@ -1024,10 +1165,12 @@ body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > b
 body[data-ficha="momentos"][data-mapa="1"] #momento-premios-filas > li:first-child { position: relative; }
 body[data-ficha="momentos"][data-mapa="1"] #momento-premios-filas > li:first-child::before {
   position: absolute; top: -12px; left: -12px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px;
-  border-radius: 50%; background: var(--yellow); color: #191919; border: 2px solid var(--ink);
+  border-radius: 50%; background: var(--ink); color: var(--card); border: 2px solid var(--card);
   font: 900 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; pointer-events: none;
   content: "2"; content: "2" / "";
 }
+/* Los números del mapa van en tinta: el amarillo es de quien gana. */
+body[data-ficha="momentos"][data-mapa="1"] :is(#btn-pegar, #btn-freeze, #btn-draw)::before { background: var(--ink); color: var(--card); border-color: var(--card); }
 body[data-ficha="momentos"][data-mapa="1"] #btn-freeze::before { content: "3"; content: "3" / ""; }
 body[data-ficha="momentos"][data-mapa="1"] #btn-freeze.red-accion::before { content: none; }
 body[data-ficha="momentos"][data-mapa="1"] #btn-draw::before { content: "3"; content: "3" / ""; }

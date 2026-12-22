@@ -3,7 +3,8 @@ import { NO_CUENTA, TOPES, contarPalabras, esAzulOVioleta, resumir, sonda, subra
 
 describe("el presupuesto de texto", () => {
   it("los topes son los de docs/ux.md y no se suben para que una pantalla entre", () => {
-    expect(TOPES).toEqual({ fichaLista: 22, fichaVacia: 22, demas: 25 });
+    // Los dos de `mesaJunta` son de la compu, donde se ven a la vez dos pantallas del celular. El motivo está en docs/ux.md.
+    expect(TOPES).toEqual({ fichaLista: 22, fichaVacia: 22, demas: 25, mesaJunta: 25, mesaJuntaPremios: 29 });
   });
 
   it("cuenta palabras, no signos", () => {

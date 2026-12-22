@@ -1,4 +1,5 @@
 import { $, esc } from "../dom";
+import { avatarTinta } from "../avatar";
 import { SAMPLE, app, avatar } from "../state";
 import { anchoringAvailable, topeDeGanadores } from "../stellar/config";
 import { enEnsayo, enPractica, enStand, sinGrabar } from "../ensayo-modo";
@@ -22,14 +23,17 @@ import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, ajustarAlTope, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { CAMPANA_FIJA, bloquearGanadores, fijoPorCampana, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
 import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
-import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
+import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { alTocarColumnas, pintarColumnas } from "./columnas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
 import { avisarError } from "../errores/aviso";
-import { cargaQueSuma, nuevosPara, quitarDeLaLista, sumarALaLista } from "./momentos/sumar-lista";
+import { cargaQueSuma, cifrasSueltas, nuevosPara, quitarCifras, quitarDeLaLista, sumarALaLista } from "./momentos/sumar-lista";
 import { enfocarLaTecla, pegarSigueConUno } from "./momentos/foco";
+import { conLaBandera, laMesaManda } from "./momentos/en-la-mesa";
+import { anotarRecorte, ganabanAntes } from "./momentos/recorte";
+import { juegoParaGuardar, reponerJuego } from "./juego-del-borrador";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
 import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
@@ -1091,7 +1095,8 @@ const variasALaVista = (): boolean => modesVisible();
 /** El texto gris del cuadro vacío: tres nombres de ejemplo, uno por renglón. Las veces se eligen tocando. */
 const refreshPlaceholder = (): void => {
   const ta = document.getElementById("ta") as HTMLTextAreaElement | null;
-  if (ta) ta.placeholder = t("placeholder");
+  // Con la mesa por momentos armada, uno corto. Al armarla y al desarmarla lo pone ella (`momentos/momentos.ts`).
+  if (ta) ta.placeholder = t(laMesaManda() ? "momOpArchivoL" : "placeholder");
 };
 
 /** ¿El panel de contadores está abierto? Lo abren el botón de debajo de la cuenta y el «Sí» de la pregunta. */
@@ -1150,16 +1155,14 @@ function pintarVarias(): void {
   const puede = variasALaVista() && !listaCerrada() && parseNames().length >= 2 && !modoAmigoActivo();
   const turnos = modoTurnosActivo();
   boton.hidden = !puede;
-  // En la lista por momentos (`momentos/momentos.ts`) el botón vive junto a Agregar más y dice lo que hace: Veces por persona.
-  boton.textContent = t(turnos ? "partAbrirTurnos" : boton.closest("#momento-lista") ? "momVeces" : "partAbrir");
+  boton.textContent = t(turnos ? "partAbrirTurnos" : "partAbrir");
   boton.setAttribute("aria-expanded", String(puede && panelAbierto));
   panel.hidden = !(puede && panelAbierto);
   // Mientras está abierto ocupa el lugar de la lista (ficha.css).
   document.getElementById("sec-participants")?.classList.toggle("viendo-veces", puede && panelAbierto);
   if (!puede || !panelAbierto) return;
   const titulo = document.getElementById("varias-titulo");
-  // En la lista por momentos el panel se titula como su botón, Veces por persona.
-  if (titulo) titulo.textContent = t(turnos ? "partTituloTurnos" : boton.closest("#momento-lista") ? "momVeces" : "partTitulo");
+  if (titulo) titulo.textContent = t(turnos ? "partTituloTurnos" : "partTitulo");
   const personas = personasDelCuadro($<HTMLTextAreaElement>("ta").value);
   const cuenta = contar(parseNames());
   const elCuenta = document.getElementById("varias-cuenta");
@@ -1194,6 +1197,13 @@ function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>
     const nombre = document.createElement("span");
     nombre.className = "varias-nombre";
     nombre.textContent = p.nombre;
+    if (conLaBandera()) {
+      // En la ventana de la mesa por momentos, cada persona con el mismo dibujo que en la hoja.
+      const dibujo = document.createElement("span");
+      dibujo.className = "columna-dibujo";
+      dibujo.append(avatarTinta(p.nombre));
+      nombre.prepend(dibujo);
+    }
     const control = document.createElement("span");
     control.className = "varias-control";
     const menos = document.createElement("button");
@@ -1329,6 +1339,8 @@ let sumados: number | null = null;
 let sacados: number | null = null;
 /** A quiénes sumó a la lista la última carga de un archivo con la herramienta por momentos: es lo que cambia al editar su selección. */
 let traidos: Set<string> = new Set();
+/** Los números de una sola cifra que trajo esa carga: no cuentan como nombres, pero al destildarlos también salen de la hoja. */
+let cifrasTraidas: Set<string> = new Set();
 
 function avisoDeSumados(): Array<(L: Dict) => string> {
   const n = sumados;
@@ -1352,6 +1364,8 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   const ta = $<HTMLTextAreaElement>("ta");
   // Una carga nueva (no la edición de la anterior) empieza su cuenta de a quiénes trajo: es lo que editar su selección saca.
   if (!mismaAnterior) traidos = new Set();
+  const cifrasDeAntes = mismaAnterior ? cifrasTraidas : new Set<string>();
+  cifrasTraidas = new Set();
   if (!mismaAnterior) sumoALaQueQuedo = false;
   // Issue 644: la carga anterior se sumó a la lista que dejó Cambiar lista. Editar su selección cambia solo lo que trajo.
   if (mismaAnterior && sumoALaQueQuedo && !listaCerrada()) {
@@ -1363,7 +1377,10 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   // si se lo pegara, y la nota de Cambiar lista sigue. Va antes que la suma de los momentos: es el caso de una lista nueva.
   if (!mismaAnterior && !listaCerrada() && sigueComoLoDejoCambiar(ta.value)) {
     // Con la herramienta por momentos, lo que trajo esta carga: así editar su selección después saca a quien se destilda.
-    if (cargaQueSuma() && origenArchivo !== "paste") traidos = new Set(canonicalList(text));
+    if (cargaQueSuma() && origenArchivo !== "paste") {
+      traidos = new Set(canonicalList(text));
+      cifrasTraidas = new Set(cifrasSueltas("", text));
+    }
     if (reemplazaLaLista(ta.value, text)) {
       apartarLaDeCambiar();
       // Lo apartado se queda para Recuperar la anterior.
@@ -1403,15 +1420,22 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
     const previos = mismaAnterior ? traidos : new Set<string>();
     const elegidos = new Set(canonicalList(text));
     const sacada = quitarDeLaLista(antes ?? "", new Set([...previos].filter((n) => !elegidos.has(n))));
-    const base = sacada.texto;
+    const cifrasElegidas = new Set(cifrasSueltas("", text));
+    const sinCifras = quitarCifras(sacada.texto, new Set([...cifrasDeAntes].filter((c) => !cifrasElegidas.has(c))));
+    const base = sinCifras.texto;
     const nuevos = nuevosPara(base, text);
     traidos = new Set([...[...previos].filter((n) => elegidos.has(n)), ...nuevos]);
+    // Los números del 1 al 9, solos, todavía no entran como nombres: van igual a la hoja, y el aviso de debajo ofrece el arreglo.
+    const sueltas = cifrasSueltas(base, text);
+    cifrasTraidas = new Set([...[...cifrasDeAntes].filter((c) => cifrasElegidas.has(c)), ...sueltas]);
     if (base.trim()) poner = sumarALaLista(base, text).texto;
+    if (base.trim() && sueltas.length > 0) poner = `${poner.trimEnd()}\n${sueltas.join("\n")}`;
     if (antes?.trim()) {
       // Lo que cambió de verdad: quien entra y no estaba, y quien se destildó.
       sumados = [...nuevos].filter((n) => !previos.has(n)).length;
-      if (sacada.quitados > 0) sacados = sacada.quitados;
-      if (sacados !== null && sumados === 0) sumados = null;
+      const salieron = sacada.quitados + sinCifras.quitados;
+      if (salieron > 0) sacados = salieron;
+      if (sumados === 0 && (sacados !== null || sueltas.length > 0)) sumados = null;
     }
   }
   if (seguiaLaNueva) sinSoltarElCambio(() => setList(poner, clearSummary));
@@ -1668,8 +1692,14 @@ function escribirBorrador(aunVacio: boolean): void {
     const otros = premiosDeLaReserva();
     const lugares = otros.some((p) => p.trim()) ? { lugares: otros } : {};
     const modo = modoTurnosActivo() ? { modo: "turnos" } : modoVigente() === "varias" ? { modo: "varias" } : {};
+    // Con la mesa por momentos (#626) vuelven también el Amigo secreto, con cualquier nombre, y el juego: así pasar de Oficial a
+    // Prueba no cambia lo que se sella. Sin la bandera el borrador es el de siempre.
+    const juego = conLaBandera() ? juegoParaGuardar() : null;
+    // Los ganadores que la mesa recortó porque la lista se achicó también se anotan, aparte de los que se sellan: vuelven con la gente.
+    const antes = conLaBandera() && !modoTurnosActivo() ? ganabanAntes(ganadoresPedidos()) : null;
+    const deLaMesa = conLaBandera() ? { ...(modoAmigoActivo() ? { amigo: true } : {}), ...(juego ? { juego } : {}), ...(antes === null ? {} : { ganaban: antes }) } : {};
     if (!aunVacio && !texto.trim() && !premio.trim()) sessionStorage.removeItem(BORRADOR);
-    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: ganadoresPedidos(), ...modo }));
+    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: ganadoresPedidos(), ...modo, ...deLaMesa }));
   } catch {
     /* sin almacenamiento, no se recupera: nada más */
   }
@@ -1712,7 +1742,7 @@ export function reponerBorrador(): void {
     /* sin almacenamiento, se repone el borrador como siempre */
   }
   const llevada = listaStand?.trim() ? listaStand : null;
-  type Guardado = { texto?: unknown; premio?: unknown; lugares?: unknown; nw?: unknown; modo?: unknown } | null;
+  type Guardado = { texto?: unknown; premio?: unknown; lugares?: unknown; nw?: unknown; modo?: unknown; amigo?: unknown; juego?: unknown; ganaban?: unknown } | null;
   let b: Guardado = null;
   try {
     b = JSON.parse(sessionStorage.getItem(BORRADOR) ?? "null") as Guardado;
@@ -1730,7 +1760,10 @@ export function reponerBorrador(): void {
   // lista. Prendido después de poner la cantidad, el modo la tomaba como la de antes del orden, y volver a Sortear premios
   // dejaba a todos como ganadores.
   const enTurnos = b?.modo === "turnos";
-  if (enTurnos) ponerModoTurnos(true);
+  // La marca del Amigo secreto la escribe solo la mesa por momentos (#626), pero vale en cualquier carga: sin leerla, abrir después sin
+  // la bandera lo volvía un orden de turnos, que se sella con otra regla.
+  if (enTurnos && b?.amigo === true) ponerModoAmigo(true);
+  else if (enTurnos) ponerModoTurnos(true);
   setList(texto);
   if (typeof b?.premio === "string" && b.premio.trim()) ponerPremio(b.premio);
   const nw = Number(b?.nw);
@@ -1739,6 +1772,13 @@ export function reponerBorrador(): void {
   // Con la cantidad ya puesta (no avisa con un evento), los premios del 2.º lugar en adelante vuelven a sus campos.
   const lugares: unknown = b?.lugares;
   if (Array.isArray(lugares)) reponerLugares(lugares as readonly unknown[]);
+  if (conLaBandera()) {
+    reponerJuego(b?.juego);
+    // Al final: poner el premio y la cantidad por código olvida lo recortado.
+    const ganaban = Number(b?.ganaban);
+    const puestos = ganadoresPedidos();
+    if (!enTurnos && Number.isInteger(ganaban) && ganaban > puestos && ganaban <= MAX_WINNERS) anotarRecorte({ pedidos: ganaban, puestos });
+  }
   // La lista llevada del stand no se avisa como recuperada: la eligió quien atiende.
   if (!llevada && canonicalList(texto).length) avisar(() => t("borradorRepuesto"));
 }

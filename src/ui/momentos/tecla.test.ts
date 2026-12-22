@@ -44,10 +44,15 @@ describe("la tecla de sellar, por momentos", () => {
     expect(tecla.textoDeLaTecla("sigEntrarSellar")).toBe(T.en.sigEntrarSellar);
   });
 
-  it("con Turnos dice lo de ese modo", () => {
+  it("con Turnos, Amigo secreto, equipos o participaciones dice cuántos y qué son, sin el artículo", async () => {
     conTodoListo(3);
-    tecla.anotarLaCuenta(10, "turnos");
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar los 10 turnos");
+    const dice = (clase: Parameters<typeof tecla.anotarLaCuenta>[1]): string => {
+      tecla.anotarLaCuenta(10, clase);
+      return tecla.textoDeLaTecla("freeze");
+    };
+    expect([dice("turnos"), dice("amigos"), dice("equipos"), dice("participaciones")]).toEqual(["Sellar 10 turnos", "Sellar 10 amigos", "Sellar 10 equipos", "Sellar 10 participaciones"]);
+    (await import("../../i18n")).setLang("en");
+    expect([dice("turnos"), dice("amigos"), dice("equipos")]).toEqual(["Seal 10 turns", "Seal 10 friends", "Seal 10 teams"]);
   });
 
   it("sin la herramienta por momentos, lo de siempre: cu\u00e1ntos nombres, con cuenta o sin ella", () => {

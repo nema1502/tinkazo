@@ -3,6 +3,7 @@ import { topeDeGanadores } from "../../stellar/config";
 import { ganadoresPedidos, ponerGanadores } from "../ganadores";
 import { abrir, latir, viajar, medir } from "../movimiento";
 import { leerRecientes, nombrarElAvisoCon, opciones, premiosDeLaReserva, premiosQueSalieron, primerLugarQueNoEntra, recortar, reponerLugares, sugeridos } from "../premios";
+import { anotarRecorte, ganabanAntes, loRecortado } from "./recorte";
 
 /**
  * Los premios de la mesa (#626, parte 1a): un renglón por premio, cada uno con su contador. Tres termos y una bici son dos
@@ -17,8 +18,8 @@ import { leerRecientes, nombrarElAvisoCon, opciones, premiosDeLaReserva, premios
  * Cada renglón: el premio, y al lado el menos, Gana N y el más. Al tocar el más salen los atajos 3, 5 y 10, que se van al salir
  * del renglón. Con más de un renglón, el menos en 1 es el tacho: Sacar, con Deshacer. El que acaba de llegar a 1 se ve apagado
  * una pausa corta y recién después se vuelve el tacho, así los toques seguidos para bajar no se llevan el premio. Un botón que se
- * apaga con el foco adentro se lo pasa a su vecino: nadie con teclado queda fuera. Con tres renglones o más, Gana va solo en
- * el primero y los de abajo muestran el número solo, como en una tabla. Agregar un premio aparece cuando el primero ya tiene
+ * apaga con el foco adentro se lo pasa a su vecino: nadie con teclado queda fuera. Con más de un renglón, Gana va solo en
+ * el primero y los de abajo muestran el número solo, como en una tabla. Sumar premio aparece cuando el primero ya tiene
  * nombre. Con dos renglones o más, Ordenar muestra Subir y Bajar en cada uno, y Alt con las flechas los mueve sin abrir nada.
  *
  * Lo que decide qué se escribe vive arriba, sin página, para probarlo. Nada de esto decide quién gana.
@@ -174,9 +175,9 @@ export function frenoDeLasFilas(filas: readonly string[], personas: number, red:
   );
 }
 
-/** Lo que dice el contador de un renglón: Gana 1, Ganan 3, o el número solo en los de abajo con tres renglones o más. */
+/** Lo que dice el contador de un renglón: Gana 1, Ganan 3, o el número solo en los de abajo cuando hay más de uno. */
 export function textoDelContador(cuantos: number, i: number, renglones: number, tx: (clave: "momGanaUno" | "momGanaN") => string): string {
-  if (renglones >= 3 && i > 0) return String(cuantos);
+  if (renglones >= 2 && i > 0) return String(cuantos);
   return cuantos === 1 ? tx("momGanaUno") : tx("momGanaN").replace("{n}", String(cuantos));
 }
 
@@ -184,9 +185,9 @@ export function textoDelContador(cuantos: number, i: number, renglones: number, 
 
 /** Lo que la mesa le pide a los renglones. */
 export interface FilasDePremios {
-  /** Vuelve a leer los premios de la página (el borrador, la demo, el sorteo que sigue). No escribe nada. */
+  /** Vuelve a leer los premios de la página (el borrador, la demo, el sorteo que sigue). Solo baja cuántos ganan si no entran. */
   cargar(personas?: number): void;
-  /** Pinta los renglones, los contadores y Agregar un premio según cuántas personas hay. */
+  /** Pinta los renglones, los contadores y Sumar premio según cuántas personas hay. */
   pintar(personas: number): void;
   /** Cuántos ganan en total. */
   cuantas(): number;
@@ -269,7 +270,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
   ayudaOrdenar.id = "momento-ordenar-ayuda";
   ayudaOrdenar.dataset.i = "momOrdenarAyuda";
   ayudaOrdenar.textContent = t("momOrdenarAyuda");
-  cab.append(ordenar, ayudaOrdenar);
+  cab.append(ayudaOrdenar);
 
   const lista = document.createElement("ol");
   lista.className = "momento-filas";
@@ -281,14 +282,21 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
   otro.className = "ghost";
   otro.id = "momento-otro-premio";
   otro.dataset.ico = "mas";
-  otro.dataset.i = "momOtroPremio";
-  otro.textContent = t("momOtroPremio");
+  // A la vista, el más y Premio. El nombre entero lo oye el lector y sale al pasar el mouse.
+  otro.dataset.i = "momMasPremio";
+  otro.textContent = t("momMasPremio");
+  otro.dataset.iAria = "momOtroPremio";
+  otro.dataset.iTitle = "momOtroPremio";
+  otro.setAttribute("aria-label", t("momOtroPremio"));
+  otro.title = t("momOtroPremio");
   const tope = document.createElement("p");
   tope.className = "note";
   tope.id = "momento-premios-tope";
+  // La región está siempre, vacía mientras no hay tope: así el lector dice el texto cuando llega. Escondida y mostrada ya con su
+  // texto, no lo decía (#646).
   tope.setAttribute("role", "status");
-  tope.hidden = true;
-  ops.append(otro, tope);
+  // Ordenar va al lado de Sumar premio: arriba de los renglones ocupaba una fila entera y empujaba la tecla fuera de la pantalla.
+  ops.append(otro, ordenar, tope);
   // Lo que se sacó, con Deshacer, debajo de los renglones: queda hasta el próximo cambio en los premios, sin reloj. La región
   // está desde el principio, vacía, para que el lector la anuncie.
   const sacado = document.createElement("p");
@@ -328,6 +336,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
   nombrarElAvisoCon((lugar) => renglonDelLugar(filas, lugar - 1) + 1);
   deshacer.push(() => {
     nombrarElAvisoCon(null);
+    anotarRecorte(null);
     if (relojDelTacho !== null) clearTimeout(relojDelTacho);
     cab.remove();
     lista.remove();
@@ -347,6 +356,8 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     const nw = campo("nw");
     const prize = campo("prize");
     if (!nw || !prize || bloqueados()) return;
+    // La persona tocó los premios como los ve: lo recortado ya no vuelve.
+    anotarRecorte(null);
     const plan = planDeLasFilas(lugaresDe(filas));
     escribiendo = true;
     try {
@@ -400,7 +411,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
 
   /**
    * El botón con el foco que se acaba de apagar se lo pasa a su vecino: el más al menos, el menos al más, y si los dos están
-   * apagados, al premio del renglón. Agregar un premio, al último premio. Así nadie con teclado o lector queda fuera.
+   * apagados, al premio del renglón. Sumar premio, al último premio. Así nadie con teclado o lector queda fuera.
    */
   function pasarElFoco(antes: Element | null): void {
     if (!(antes instanceof HTMLButtonElement) || !antes.disabled) return;
@@ -486,7 +497,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     if (total < 2 && ordenando) ordenando = false;
     ordenar.setAttribute("aria-pressed", String(ordenando));
     ordenar.disabled = apagado;
-    // Agregar un premio aparece cuando el primero ya tiene nombre: con el renglón vacío no hay nada que sumar todavía.
+    // Sumar premio aparece cuando el primero ya tiene nombre: con el renglón vacío no hay nada que sumar todavía.
     otro.hidden = comparable(filas[0]?.premio ?? "") === "" && total < 2;
     if (ultimoSacado !== null) escribirSacado(ultimoSacado);
     pasarElFoco(conFoco);
@@ -802,7 +813,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     rotular();
     escribir();
     sugerir(input);
-    // Un premio queda escrito: aparece Agregar un premio, que se abre en su lugar.
+    // Un premio queda escrito: aparece Sumar premio, que se abre en su lugar.
     if (antes === "" && comparable(filas[0]?.premio ?? "") !== "" && !otro.hidden) abrir(otro);
   });
 
@@ -839,7 +850,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     else if (b.classList.contains("momento-bajar")) moverRenglon(i, 1, "bajar");
   });
 
-  // Enter en un premio lleva al renglón que sigue y, en el último, a Agregar un premio. Un solo Enter nunca suma un renglón.
+  // Enter en un premio lleva al renglón que sigue y, en el último, a Sumar premio. Un solo Enter nunca suma un renglón.
   lista.addEventListener("keydown", (e) => {
     const input = e.target;
     if (e.key !== "Enter" || !(input instanceof HTMLInputElement) || input.dataset.fila === undefined || e.isComposing) return;
@@ -885,7 +896,9 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
 
   // La demo, el borrador o el modo de turnos ponen otro premio por código (`ponerPremio`): los renglones lo siguen.
   const alPremio = (): void => {
-    if (!escribiendo) cargar();
+    if (escribiendo) return;
+    anotarRecorte(null);
+    cargar();
   };
   campo("prize")?.addEventListener("tinkazo:premio", alPremio);
   deshacer.push(() => campo("prize")?.removeEventListener("tinkazo:premio", alPremio));
@@ -901,9 +914,8 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     personasAhora = personas;
     const estaLleno = lleno();
     otro.disabled = estaLleno || bloqueados();
-    const texto = estaLleno ? textoDelTope(personas) : "";
+    const texto = estaLleno && !otro.hidden ? textoDelTope(personas) : "";
     if (tope.textContent !== texto) tope.textContent = texto;
-    tope.hidden = !estaLleno || otro.hidden;
     rotular();
     pasarElFoco(conFoco);
   }
@@ -919,13 +931,61 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     olvidarSacado();
     const pedidos = ganadoresPedidos();
     const cuantos = personas >= 2 ? Math.min(pedidos, topeDeFilas(personas, topeDeGanadores())) : pedidos;
-    if (!(coincideConLaPagina() && totalDe(filas) <= cuantos)) {
-      const prize = campo("prize");
-      const lugares = filasDeLoEscrito(prize?.value ?? "", premiosDeLaReserva(), cuantos);
-      filas = renglonesDeLosLugares(lugares).map((r) => ({ clave: nuevaClave(), ...r }));
-    }
+    const vistos = coincideConLaPagina();
+    if (!(vistos && totalDe(filas) <= cuantos)) leerLosRenglones(cuantos);
+    bajarLosGanadores(pedidos, cuantos, vistos);
     dibujar();
     pintarElTope(personas);
+  }
+
+  /** Los renglones, con lo escrito en la página y tantos ganadores. */
+  function leerLosRenglones(cuantos: number): void {
+    const lugares = filasDeLoEscrito(campo("prize")?.value ?? "", premiosDeLaReserva(), cuantos);
+    filas = renglonesDeLosLugares(lugares).map((r) => ({ clave: nuevaClave(), ...r }));
+  }
+
+  const enPremios = (): boolean => (document.getElementById("modo-botones")?.dataset.modo ?? "sorteo") === "sorteo";
+
+  /**
+   * Los renglones se recortaron porque hay menos gente: la cantidad escondida (`#nw`) baja con ellos, así lo que se ve es lo que se
+   * sella (#646). Los premios escritos no se tocan, y si estaban a la vista (`vistos`) se recuerda cuántos eran, para que vuelvan con la
+   * gente. Una cantidad que nadie vio en los renglones no vuelve.
+   */
+  function bajarLosGanadores(pedidos: number, cuantos: number, vistos: boolean): void {
+    if (cuantos >= pedidos || bloqueados() || !enPremios()) return;
+    const antes = ganabanAntes(pedidos) ?? (vistos ? pedidos : null);
+    anotarRecorte(antes === null ? null : { pedidos: antes, puestos: cuantos });
+    escribirCuantosGanan(cuantos);
+  }
+
+  /** La lista volvió a tener gente: los premios que se habían recortado vuelven a sus renglones, los que entran, y a lo que se sella. */
+  function reponerLoRecortado(personas: number): void {
+    const recortado = loRecortado();
+    if (recortado === null) return;
+    const { pedidos, puestos } = recortado;
+    if (bloqueados() || !enPremios() || ganadoresPedidos() !== puestos || totalDe(filas) !== puestos) {
+      anotarRecorte(null);
+      return;
+    }
+    const cuantos = personas >= 2 ? Math.min(pedidos, topeDeFilas(personas, topeDeGanadores())) : puestos;
+    if (cuantos <= puestos) return;
+    anotarRecorte(cuantos < pedidos ? { pedidos, puestos: cuantos } : null);
+    leerLosRenglones(cuantos);
+    escribirCuantosGanan(cuantos);
+    dibujar();
+  }
+
+  /** Cambia la cantidad que se sella sin tocar los premios escritos. */
+  function escribirCuantosGanan(cuantos: number): void {
+    const escritos = premiosDeLaReserva();
+    escribiendo = true;
+    try {
+      ponerGanadores(cuantos);
+      campo("nw")?.dispatchEvent(new Event("change", { bubbles: true }));
+      reponerLugares(escritos);
+    } finally {
+      escribiendo = false;
+    }
   }
 
   cargar();
@@ -933,7 +993,8 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     cargar,
     pintar(personas: number): void {
       personasAhora = personas;
-      otro.textContent = t("momOtroPremio");
+      reponerLoRecortado(personas);
+      otro.textContent = t("momMasPremio");
       ordenar.textContent = t("momOrdenar");
       rotular();
       marcar();

@@ -98,6 +98,24 @@ describe("la confirmación del primer sello en Oficial", () => {
     expect(hayDialogo()).toBe(false);
   });
 
+  it("con la mesa por momentos no pregunta y queda anotado: sin la mesa, después, tampoco se vuelve a preguntar", async () => {
+    document.body.dataset.ficha = "momentos";
+    document.body.innerHTML = '<section id="momento-mesa"></section>';
+    try {
+      h.red = "testnet";
+      expect(await confirmarPrimerSelloOficial()).toBe(true);
+      expect(localStorage.getItem(FIRST_OFFICIAL_KEY)).toBeNull();
+      h.red = "mainnet";
+      expect(await confirmarPrimerSelloOficial()).toBe(true);
+      expect(localStorage.getItem(FIRST_OFFICIAL_KEY)).not.toBeNull();
+    } finally {
+      delete document.body.dataset.ficha;
+      document.body.innerHTML = "";
+    }
+    expect(await confirmarPrimerSelloOficial()).toBe(true);
+    expect(hayDialogo()).toBe(false);
+  });
+
   it("en Prueba no pregunta nunca", async () => {
     h.red = "testnet";
     expect(await confirmarPrimerSelloOficial()).toBe(true);

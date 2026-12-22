@@ -1,12 +1,13 @@
-import { type Game, app } from "../state";
+import { type Game, WHEEL_MAX, app, juegoQueSeJuega, params } from "../state";
 import { SELECTOR, juegoPorDefecto, recomendar } from "./recomendar";
 import { listaBloqueada } from "./participants";
 import { actualizarPaso } from "./siguiente";
+import { conLaBandera } from "./momentos/en-la-mesa";
 import { vitrinaActiva } from "./vitrina/bandera";
 import type { Vitrina } from "./vitrina/vitrina";
 import { enStand } from "../ensayo-modo";
 import { sorteoDeCampana } from "./sorteo-de-campana";
-import { fijoPorCampana } from "./ganadores";
+import { fijoPorCampana, ganadoresPedidos } from "./ganadores";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 
 /**
@@ -126,18 +127,53 @@ function pintarEscena(): void {
     return;
   }
   if (elegirDeLaVitrina) return pintarVitrina(caja, n, ganan, elegirDeLaVitrina);
+  // En la mesa por momentos (#626) la escena es la vitrina, y muestra el juego que va a poner el sello, también después de Siguiente
+  // premio, con un premio que vuelve la lista un orden de turnos y con el que se eligió a mano: nunca uno distinto del que se juega.
+  if (loQuePoneElSello) return pintarImagenFija(caja, juegoQueSeVera(Math.max(n, 2), loQuePoneElSello));
   pintarImagenFija(caja, juegoPorDefecto(Math.max(n, 2), Math.min(ganan, Math.max(n, 1)), modo === "turnos"));
 }
+
+/**
+ * El juego que se va a ver al sellar ahora, con lo que el sello y el show todavía corrigen (`showFrozen` de freeze.ts y
+ * `juegoQueSeJuega`): el que ya no está en el selector, el que no sirve para un orden de turnos, la ruleta con más personas de las que
+ * admite y el que este aparato no puede dibujar. Sin esto, uno elegido a mano o repuesto con el borrador se veía y se jugaba otro.
+ */
+function juegoQueSeVera(n: number, alSellar: ElegirDeLaVitrina["alSellar"]): Game {
+  const { juego, turnos } = alSellar(n);
+  const premios = Math.min(ganadoresPedidos(), n);
+  let g = juego ?? app.game;
+  // La demo juega el que pide su enlace.
+  if (!params.has("demo")) {
+    if ($id(`g-${g}`)?.hidden) g = juegoPorDefecto(n, premios, turnos);
+    if (turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado) g = juegoPorDefecto(n, premios, true);
+  }
+  if (g === "wheel" && n > WHEEL_MAX) g = recomendar(n, premios).games.find((r) => r.fits === true)?.game ?? "tombola";
+  return juegoQueSeJuega(g, n, premios);
+}
+
+/** Los juegos que salieron del selector sin portada: su captura de siempre está un nivel más arriba (`public/juegos`). */
+const SIN_PORTADA: ReadonlySet<Game> = new Set<Game>(["tombola", "quien", "trueque", "pasanaku", "stellar", "luz"]);
+/** De estos hay una sola captura: va la misma en los dos temas. */
+const UNA_SOLA_CAPTURA: ReadonlySet<Game> = new Set<Game>(["luz"]);
+/** Los que solo abren con su enlace y nunca tuvieron captura: la vitrina de la mesa muestra su nombre, sin una imagen rota. */
+const SIN_CAPTURA: ReadonlySet<Game> = new Set<Game>(["ledger", "rockets", "totora"]);
 
 /** La portada fija del juego, en los dos temas: la escena sin la vitrina, y mientras la vitrina baja. */
 function pintarImagenFija(caja: HTMLElement, juego: Game): void {
   if (caja.dataset.juego === juego) return;
   caja.dataset.juego = juego;
+  if (loQuePoneElSello !== null && SIN_CAPTURA.has(juego)) return caja.replaceChildren();
   caja.replaceChildren(
     ...["", "-light"].map((tema) => {
       const img = document.createElement("img");
       img.className = tema ? "sel-cla" : "sel-osc";
-      img.src = `/juegos/portada/${juego}${tema}.webp`;
+      // En la mesa la vitrina es una franja en el celular: ahí alcanza la portada chica.
+      const sinPortada = loQuePoneElSello !== null && SIN_PORTADA.has(juego);
+      if (loQuePoneElSello && !sinPortada) {
+        img.sizes = "(max-width: 480px) 360px, 640px";
+        img.srcset = `/juegos/portada/${juego}-360${tema}.webp 360w, /juegos/portada/${juego}${tema}.webp 640w`;
+      }
+      img.src = `/juegos/${sinPortada ? "" : "portada/"}${juego}${sinPortada && UNA_SOLA_CAPTURA.has(juego) ? "" : tema}.webp`;
       img.width = 640;
       img.height = 360;
       img.alt = "";
@@ -167,6 +203,8 @@ export interface ElegirDeLaVitrina {
 
 /** Cómo elige la vitrina, si está prendida. Lo pasa main.ts con `conectarVitrina`, antes de `iniciarFicha`. */
 let elegirDeLaVitrina: ElegirDeLaVitrina | null = null;
+/** Con la mesa por momentos, lo que haría el sello con lo escrito ahora: es el juego que se ve en la vitrina. */
+let loQuePoneElSello: ElegirDeLaVitrina["alSellar"] | null = null;
 let vitrina: Vitrina | null = null;
 let piezaDeLaVitrina: typeof import("./vitrina/vitrina") | null = null;
 let cargandoLaVitrina = false;
@@ -180,6 +218,7 @@ let pintandoLaVitrina = false;
 /** Prende la vitrina si la bandera lo pide. Sin la bandera no hace nada y la ficha queda como siempre. */
 export function conectarVitrina(acciones: ElegirDeLaVitrina): void {
   elegirDeLaVitrina = vitrinaActiva() ? acciones : null;
+  loQuePoneElSello = conLaBandera() ? acciones.alSellar : null;
 }
 
 /**
@@ -256,10 +295,11 @@ export function iniciarFicha(): void {
   pintarEscena();
   // Con la vitrina: el juego también cambia desde el selector, la espera, la demo y el sello (`tinkazo:juego`, freeze.ts), y la
   // vitrina lo sigue. Un premio que empieza con Turnos también cambia lo que haría el sello.
-  if (elegirDeLaVitrina) {
+  if (elegirDeLaVitrina || loQuePoneElSello) {
     document.addEventListener("tinkazo:juego", pintarEscena);
     document.addEventListener("tinkazo:paso", pintarEscena);
     $id("prize")?.addEventListener("change", pintarEscena);
+    if (loQuePoneElSello) $id("prize")?.addEventListener("input", pintarEscena);
   }
   const nombres = $id("names");
   if (nombres && typeof MutationObserver !== "undefined") new MutationObserver(pintarEscena).observe(nombres, { childList: true });

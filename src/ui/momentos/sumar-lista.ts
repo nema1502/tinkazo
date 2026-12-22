@@ -39,6 +39,37 @@ export function sumarALaLista(antes: string, nueva: string): { texto: string; su
 }
 
 /**
+ * Los renglones de `nueva` que son una sola cifra (1 a 9, 0) y que la hoja todavía no tiene. La lista que se sella no los toma
+ * como nombres, así que `sumarALaLista` no los suma: van aparte a la hoja, y el aviso de debajo ofrece ponerles el cero (#646).
+ */
+export function cifrasSueltas(antes: string, nueva: string): string[] {
+  const ya = new Set(antes.split(/\r?\n/).map((r) => r.trim()));
+  const out = new Set<string>();
+  for (const renglon of nueva.split(/\r?\n/)) {
+    const cifra = renglon.trim();
+    if (/^\d$/.test(cifra) && !ya.has(cifra) && !ya.has(`0${cifra}`)) out.add(cifra);
+  }
+  return [...out];
+}
+
+/**
+ * La hoja sin los renglones de esas cifras, una vez cada una y la última, como `quitarDeLaLista`. Si el aviso de debajo ya les puso el
+ * cero (01), es el mismo renglón. Devuelve también cuántos se sacaron.
+ */
+export function quitarCifras(texto: string, cifras: ReadonlySet<string>): { texto: string; quitados: number } {
+  const renglones = texto.split(/\r?\n/);
+  let quitados = 0;
+  for (const cifra of cifras) {
+    let donde = renglones.length - 1;
+    while (donde >= 0 && ![cifra, `0${cifra}`].includes(renglones[donde]?.trim() ?? "")) donde--;
+    if (donde < 0) continue;
+    renglones.splice(donde, 1);
+    quitados++;
+  }
+  return quitados === 0 ? { texto, quitados } : { texto: renglones.join("\n"), quitados };
+}
+
+/**
  * A quiénes sumaría `nueva` sobre la lista `antes`: las personas (como las compara la lista que se sella) que todavía no están.
  * Es lo que una carga trae de verdad, para poder cambiarlo si se vuelve a editar su selección.
  */

@@ -130,6 +130,32 @@ describe("volver a editar la selección de un archivo, por momentos", () => {
     expect(ta().value.split("\n")).toEqual(["Diego Flores"]);
   });
 
+  it("un número suelto que trajo el archivo también sale al destildarlo, aunque ya tenga su cero, y se cuenta", async () => {
+    const p = await montar(true);
+    ta().value = "Ana Quispe\nBeto Rojas\n7";
+    ta().dispatchEvent(new Event("input", { bubbles: true }));
+    importar(p, ["Carla Suarez", "4", "5", "7"]);
+    // El 7 ya estaba en la hoja: no lo trajo esta carga.
+    expect(ta().value.split("\n")).toEqual(["Ana Quispe", "Beto Rojas", "7", "Carla Suarez", "4", "5"]);
+    reeditar(["Carla Suarez", "5"]);
+    expect(ta().value.split("\n")).toEqual(["Ana Quispe", "Beto Rojas", "7", "Carla Suarez", "5"]);
+    expect($("csv-aviso").textContent).toContain("Se sacó 1 nombre");
+    ta().value = ta().value.replace("\n5", "\n05");
+    ta().dispatchEvent(new Event("input", { bubbles: true }));
+    reeditar(["Carla Suarez"]);
+    expect(ta().value.split("\n")).toEqual(["Ana Quispe", "Beto Rojas", "7", "Carla Suarez"]);
+  });
+
+  it("con la lista vacía, un número suelto del archivo también sale al destildarlo", async () => {
+    const p = await montar(true);
+    ta().value = "";
+    ta().dispatchEvent(new Event("input", { bubbles: true }));
+    importar(p, ["Carla Suarez", "Diego Flores", "4"]);
+    expect(ta().value).toBe("Carla Suarez\nDiego Flores\n4");
+    reeditar(["Carla Suarez", "Diego Flores"]);
+    expect(ta().value).toBe("Carla Suarez\nDiego Flores");
+  });
+
   it("con la lista vacía, la primera carga es el archivo, y editar la selección también puede sacar", async () => {
     const p = await montar(true);
     ta().value = "";

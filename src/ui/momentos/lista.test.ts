@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * La lista por momentos (#626, tarea 4) con la lista de verdad (`participants.ts`) y el markup de `index.html`: la acción
- * principal y las secundarias siguen a los nombres del cuadro, Veces por persona se llama así junto a Agregar más, y Agregar
+ * principal y las secundarias siguen a los nombres del cuadro, Participaciones se abre en su ventana, y Agregar
  * un nombre sigue haciendo lo de siempre desde su renglón. Con `?modo=varias`, como las pruebas de las participaciones.
  */
 const h = vi.hoisted(() => ({ tope: 300 }));
@@ -41,10 +41,24 @@ async function montar(): Promise<typeof import("../participants")> {
   return p;
 }
 
+/**
+ * Los relojes de cada prueba terminan con ella. La página de la prueba anterior ya no está, pero su espera de dejar de escribir seguía
+ * viva y, en una máquina lenta, escribía su aviso (Se sumó 1 nombre) encima del de la prueba siguiente.
+ */
+const esperar = window.setTimeout;
+const relojes: number[] = [];
+
 beforeEach(() => {
   document.body.innerHTML = "";
+  window.setTimeout = ((...a: Parameters<typeof window.setTimeout>) => {
+    const id = esperar.apply(window, a) as unknown as number;
+    relojes.push(id);
+    return id;
+  }) as typeof window.setTimeout;
 });
 afterEach(() => {
+  for (const id of relojes.splice(0)) window.clearTimeout(id);
+  window.setTimeout = esperar;
   momentos?.desmontarMomentos();
   momentos = null;
   delete document.body.dataset.ficha;
@@ -79,15 +93,30 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect(seVe("momento-lista-seguir")).toBe(false);
   });
 
-  it("Veces por persona se llama así junto a Agregar más, y abre el panel de siempre", async () => {
+  it("Participaciones se abre desde Traer más, en su propia ventana, con el dibujo de cada persona, y Listo devuelve el foco", async () => {
     await montar();
     escribir("Ana Quispe\nBeto Rojas\nCarla Suarez");
-    const varias = $<HTMLButtonElement>("btn-varias");
-    expect(varias.hidden).toBe(false);
-    expect(varias.textContent).toBe("Veces por persona");
-    expect($("momento-lista").contains(varias)).toBe(true);
-    varias.click();
+    momentos?.irAlMomento("lista");
+    $("momento-agregar").click();
+    expect($("momento-agregar-varias").querySelector("b")?.textContent).toBe("Participaciones");
+    $("momento-agregar-varias").click();
     expect($("varias-panel").hidden).toBe(false);
+    await vi.waitFor(() => expect($("momento-varias").hasAttribute("open")).toBe(true));
+    expect($("momento-varias").contains($("varias-panel"))).toBe(true);
+    expect($("varias-lista").querySelectorAll(".varias-nombre svg.avatar-tinta").length).toBe(3);
+    // La hoja sigue detrás: nada se corrió.
+    expect(seVe("ta")).toBe(true);
+    $("varias-panel").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect($("varias-panel").hidden).toBe(true);
+    await vi.waitFor(() => expect($("momento-varias").hasAttribute("open")).toBe(false));
+    expect(document.activeElement).toBe($("momento-agregar"));
+  });
+
+  it("si la lista pegada trae cuántas veces va cada uno, Sí, usarlos abre la misma ventana", async () => {
+    await montar();
+    escribir("Ana Quispe, 3\nBeto Rojas, 1");
+    $("btn-part-si").click();
+    await vi.waitFor(() => expect($("momento-varias").hasAttribute("open")).toBe(true));
   });
 
   it("Escribir otro se ve desde el primer nombre y baja de renglón como siempre", async () => {
@@ -131,7 +160,7 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect(ta().value).toBe("Carla Suarez\nDiego Flores");
   });
 
-  it("con Veces por persona abierto, Seguir no compite con su Listo, y salir de la lista lo cierra", async () => {
+  it("con Participaciones abierto, Seguir no compite con su Listo, y salir de la lista lo cierra", async () => {
     await montar();
     escribir("Ana Quispe\nBeto Rojas\nCarla Suarez");
     $("btn-varias").click();
@@ -157,6 +186,18 @@ describe("la lista por momentos, con la lista de verdad", () => {
     aviso.textContent = "";
     momentos?.refrescarMomentos();
     expect(aviso.textContent).toBe("");
+  });
+
+  it("en el celular, si lo pegado deja un aviso arriba de la hoja (dos que parecen la misma persona), no salta: el aviso se lee ahí", async () => {
+    comoUnCelular([...DIEZ, "ana quispe"].join("\n"));
+    await montar();
+    $("btn-pegar").click();
+    await vi.waitFor(() => expect(ta().value).toContain("ana quispe"));
+    momentos?.refrescarMomentos();
+    expect($("csv-aviso").textContent).toContain("parecen la misma persona");
+    expect(momentos?.momentoActual()).toBe("lista");
+    expect(seVe("momento-lista-seguir")).toBe(true);
+    expect($("sig-aviso").textContent).toBe("Entraron 11 nombres");
   });
 
   it("en el celular, después del salto solo Sellar no responde un momento: el segundo toque sobre el mismo lugar no sella", async () => {
@@ -210,7 +251,7 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect($("momento-lista-t").textContent).toBe("1 persona");
   });
 
-  it("si el foco quedó en Desde Luma o un archivo (la ventana de importar lo devuelve ahí), con la lista cargada pasa a Seguir", async () => {
+  it("si el foco quedó en Luma o archivo (la ventana de importar lo devuelve ahí), con la lista cargada pasa a Seguir", async () => {
     const p = await montar();
     const subir = $("momento-subir");
     subir.focus();
@@ -230,17 +271,38 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect($("sig-aviso").textContent).toBe("");
   });
 
-  it("Veces por persona: el panel se titula como su botón, en los dos idiomas", async () => {
+  it("un archivo de números solos se suma a la hoja, y el aviso que ofrece ponerles el cero tiene a qué aplicarse (#646)", async () => {
+    const p = await montar();
+    escribir("Ana Quispe\nBeto Rojas");
+    p.loadFile("1\n2\n3", "numeros.txt");
+    expect(ta().value).toBe("Ana Quispe\nBeto Rojas\n1\n2\n3");
+    expect($("csv-aviso").textContent).not.toContain("ya estaban");
+    const ceros = $("lista-cuidado-ceros");
+    expect(ceros.hidden).toBe(false);
+    ceros.click();
+    expect(ta().value.split("\n")).toEqual(["Ana Quispe", "Beto Rojas", "01", "02", "03"]);
+    // Otra vez el mismo archivo: ya están, con su cero.
+    p.loadFile("1\n2\n3", "numeros.txt");
+    expect(ta().value.split("\n")).toHaveLength(5);
+  });
+
+  it("la hoja vacía dice Un nombre por renglón, y con la ficha de siempre a la vista (el puesto con QR) vuelven los tres ejemplos", async () => {
     await montar();
-    escribir("Ana Quispe\nBeto Rojas\nCarla Suarez");
-    $("btn-varias").click();
-    expect($("varias-titulo").textContent).toBe("Veces por persona");
-    const i18n = await import("../../i18n");
-    i18n.setLang("en");
-    escribir("Ana Quispe\nBeto Rojas\nCarla Suarez\nDiego Flores");
-    expect($("varias-titulo").textContent).toBe("Entries per person");
-    expect($("btn-varias").textContent).toBe("Entries per person");
-    i18n.setLang("es");
+    const { setLang, t } = await import("../../i18n");
+    const corto = "Un nombre por renglón";
+    expect(ta().placeholder).toBe(corto);
+    document.body.dataset.stand = "1";
+    try {
+      await vi.waitFor(() => expect(ta().placeholder).toBe(t("placeholder")));
+      expect(t("placeholder")).not.toBe(corto);
+      // Con otro idioma sigue siendo el de la ficha de siempre.
+      setLang("en");
+      expect(ta().placeholder).toBe(t("placeholder"));
+      setLang("es");
+    } finally {
+      delete document.body.dataset.stand;
+    }
+    await vi.waitFor(() => expect(ta().placeholder).toBe(corto));
   });
 
   it("sin la bandera, Participaciones sigue llamándose como siempre", async () => {

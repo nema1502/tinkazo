@@ -6,6 +6,8 @@ import { avisarQueNoCargo } from "./aviso-no-cargo";
 import type { LecturaDelRegalo, ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { practicarEnPrueba, puedeCambiarDeModo } from "./modo-ui";
+import { laMesaManda } from "./momentos/en-la-mesa";
+import { decirSinSorteos } from "./momentos/antes-del-toque";
 import { mostrarSinPatrocinio } from "./red";
 import { currentSession } from "./wallet-ui";
 import "./hoja.css";
@@ -337,6 +339,9 @@ export const esSinSorteos = (e: unknown): boolean => esNoDelPortero(e) && e.moti
 
 /** Después de un sello que no salió por falta de sorteos: la ventana y, si elige «Tengo un cupón», el paso. */
 export async function alQuedarseSinSorteos(o: OpcionesDeLaCompuerta = {}): Promise<void> {
+  // Con la mesa por momentos (#626) no se abre ninguna ventana en el toque: la línea junto a la tecla dice por qué no se selló, y
+  // la tecla pasa a decir lo que sigue.
+  if (laMesaManda()) return decirSinSorteos();
   const eleccion = await elegirSinSorteos();
   if (eleccion === "cupon") await abrirElPaso("sello", o.volverA, true);
   else if (eleccion === "comprar") await sumarSorteos();
@@ -358,6 +363,11 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
         await mostrarSinPatrocinio({ motivo: "ajena" });
         return false;
       case "sin-sorteos": {
+        // No se sabía antes del toque y es un error que frena: una línea junto a la tecla, nunca la ventana (#626).
+        if (laMesaManda()) {
+          decirSinSorteos();
+          return false;
+        }
         const eleccion = await elegirSinSorteos();
         if (eleccion === "cupon" && (await abrirElPaso("sello", o.volverA, true))) continue;
         // Llegó el pago de un paquete: se vuelve a mirar, y con sorteos que alcancen se sella.
