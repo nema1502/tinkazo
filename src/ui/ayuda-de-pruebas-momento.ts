@@ -1,6 +1,23 @@
 import { expect } from "vitest";
-import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
-import { QUIETO_MS, TECLAS_DEL_PRESENTADOR } from "./teclas-de-presentacion";
+import { T } from "../i18n";
+import {
+  ESCRIBE_EL_SHOW,
+  OFERTA_BANDERAS,
+  OFERTA_FUENTE,
+  PREGUNTA_FUENTE,
+  SHOW,
+  TOCABLE,
+  VENTANAS,
+  elementosConTexto,
+  esDelRelator,
+  esRotuloDeBoton,
+  esTraduccionConocida,
+  raices,
+  seVe,
+  textoPropio,
+  todos,
+} from "../../scripts/lib/momento-reglas.mjs";
+import { QUIETO_MS, TECLAS_DEL_PRESENTADOR, escucharTeclasDePresentacion } from "./teclas-de-presentacion";
 
 /**
  * La guardia del momento del sorteo (`docs/ux.md`, principio 9 y la sección El momento del sorteo), para las pruebas que recorren
@@ -21,16 +38,21 @@ import { QUIETO_MS, TECLAS_DEL_PRESENTADOR } from "./teclas-de-presentacion";
  * - `alerta`: `alert`, `confirm` o `prompt`;
  * - `marco`: un marco (iframe) nuevo, como el aviso de ingreso de otro sitio, o una carga nueva en uno que ya estaba;
  * - `oferta`: un botón o enlace nuevo a la vista que ofrece comprar, pagar, un cupón, un plan o más sorteos;
- * - `pregunta`: cualquier texto nuevo a la vista (div, span, títulos, etiquetas) que tenga una pregunta en cualquier oración
- *   sin ser una ventana, sin contar el texto de sus botones. Una pregunta que ya estaba en la página antes del toque no cuenta
- *   aunque se muestre o se traduzca después;
+ * - `pregunta`: cualquier texto nuevo a la vista (div, span, títulos, etiquetas, enlaces) que tenga una pregunta en cualquier
+ *   oración sin ser una ventana, sin contar el rótulo de un `button`. Una pregunta que ya estaba a la vista antes del toque y
+ *   sigue igual no cuenta. Una escondida que se muestra cuenta, salvo que lo que dice ahora sea la traducción conocida de lo que
+ *   decía (las dos lenguas de la misma clave del diccionario). Tampoco cuenta el relator (`#commentary`), que habla solo durante
+ *   el show: el resto del show se mira como cualquier otro texto;
  * - `preparar-aparato` y `proveedor`: lo anotan los simulacros (`anotar`) cuando les piden preparar el aparato para la llave, o
  *   abrir Google o el ingreso del proveedor de cuentas;
  * - `billetera`: la ventana de una billetera propia para aprobar (la anota el simulacro de la billetera con `anotar`), que vale
  *   antes del show y nunca durante el anuncio (`billeteraPermitida`);
- * - `aviso-en-grande`: con el resultado en grande a la vista, un aviso (`role=alert`) o un botón nuevo encima de quien ganó.
+ * - `aviso-en-grande`: con el resultado en grande a la vista, un aviso (`role=alert`) o un botón nuevo encima de quien ganó;
+ * - `teclas`: con `teclas: true`, las teclas del control de presentación tocaron o usaron algo cuando no tenían que: la guardia
+ *   las aprieta con el cartel ya quieto en cada `teclas(paso)` y al soltar, con su propio reloj, y exige que no pase nada.
  *
- * Lo que cuenta como ventana, oferta, pregunta, marco y show es lo mismo que mira el auditor en Chrome (`scripts/lib/momento-reglas.mjs`).
+ * Lo que cuenta como ventana, oferta, pregunta, marco y show es lo mismo que mira el auditor en Chrome (`scripts/lib/momento-reglas.mjs`),
+ * con el mismo código: las raíces abiertas (el documento y sus shadow roots), lo que se ve y de dónde sale cada texto.
  *
  * La única excepción es la de las teclas del control de presentación (`LA_UNICA_EXCEPCION`, issue #714): pasado el anuncio, con
  * el resultado quieto, tocan el Siguiente premio que ya está a la vista. En cualquier otro momento no hacen nada.
@@ -52,7 +74,8 @@ export type QueAparecio =
   | "preparar-aparato"
   | "proveedor"
   | "billetera"
-  | "aviso-en-grande";
+  | "aviso-en-grande"
+  | "teclas";
 
 export interface Aparicion {
   que: QueAparecio;
@@ -66,6 +89,12 @@ export interface OpcionesDeLaGuardia {
   billeteraPermitida?: boolean;
   /** Lo que se mira como resultado en grande: ahí, además, un aviso o un botón nuevo cuentan. */
   grande?: string;
+  /**
+   * Pone la escucha de las teclas del control de presentación, con un reloj de la guardia, para apretarlas en cada paso
+   * (`teclas`) y al soltar. Sin esto en el mundo de la prueba, apretarlas no probaría nada. Una sola escucha a la vez: no se usa
+   * junto con la de una prueba que ya pone la suya (`momento-teclas.test.ts`).
+   */
+  teclas?: boolean;
   /**
    * Lo que es el show mismo (la espera en grande, la tarjeta del juego, la cortina, el estadio, el resultado en grande): el
    * elemento que lo arma no es algo nuevo. Una ventana, un fondo de ventana o un `role=dialog` metido adentro sí lo es.
@@ -81,6 +110,11 @@ export interface Guardia {
   anotar(a: Aparicion): void;
   /** Cambia lo que vale desde ahora (por ejemplo, la billetera deja de valer cuando empieza el show). */
   cambiar(o: OpcionesDeLaGuardia): void;
+  /**
+   * Con `teclas: true`: aprieta las teclas del control de presentación con el cartel ya quieto y anota lo que tocaron o usaron.
+   * Se llama en los pasos donde no tienen que hacer nada: el sello, la espera, el show y el anuncio.
+   */
+  teclas(paso: string): void;
   /** Mira la página una vez más, deja todo como estaba y devuelve lo que apareció. */
   soltar(): Aparicion[];
 }
@@ -93,17 +127,14 @@ export const OFERTA = new RegExp(OFERTA_FUENTE, OFERTA_BANDERAS);
 /** Una pregunta a la persona fuera de una ventana. */
 export const PREGUNTA = new RegExp(PREGUNTA_FUENTE, "u");
 
-/** Si el elemento se ve: está en la página y ni él ni nadie arriba está escondido. */
-function seVe(el: Element): boolean {
-  if (!el.isConnected) return false;
-  for (let e: Element | null = el; e; e = e.parentElement) {
-    if (e instanceof HTMLElement && e.hidden) return false;
-    if (e.getAttribute("aria-hidden") === "true" && e !== el) return false;
-    const estilo = e instanceof HTMLElement ? getComputedStyle(e) : null;
-    if (estilo && (estilo.display === "none" || estilo.visibility === "hidden")) return false;
-  }
-  return true;
-}
+/** Los pares [español, inglés] de cada clave del diccionario que tiene los dos: de ahí sale qué es una traducción conocida. */
+let paresDeTraduccion: Array<readonly [string, string]> | null = null;
+const traducciones = (): ReadonlyArray<readonly [string, string]> =>
+  (paresDeTraduccion ??= Object.keys(T.es).flatMap((k) => {
+    const es = T.es[k];
+    const en = T.en[k];
+    return typeof es === "string" && typeof en === "string" && es !== en ? [[es, en] as const] : [];
+  }));
 
 const nombreDe = (el: Element): string => {
   const id = el.id ? `#${el.id}` : "";
@@ -128,8 +159,24 @@ function reemplazar(obj: object | undefined | null, clave: string, valor: unknow
   };
 }
 
+/**
+ * Lo que la hoja de estilos del sitio esconde y la página trae en su markup: jsdom no la carga, y sin esto la guardia vería
+ * aparecer lo que en el sitio nunca se ve. Cada regla es una línea de `src/styles.css`, tal cual: una prueba las compara.
+ */
+export const REGLAS_QUE_ESCONDEN = [".demo-fin { display: none; }"] as const;
+
+/** Pone las reglas de `REGLAS_QUE_ESCONDEN` en la página, una sola vez. */
+function ponerLaHojaDelSitio(): void {
+  if (document.getElementById("hoja-de-la-guardia")) return;
+  const hoja = document.createElement("style");
+  hoja.id = "hoja-de-la-guardia";
+  hoja.textContent = REGLAS_QUE_ESCONDEN.join("\n");
+  document.head.append(hoja);
+}
+
 /** Abre la guardia justo antes del toque. */
 export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
+  ponerLaHojaDelSitio();
   let opciones = { ...o };
   const apariciones: Aparicion[] = [];
   const anotar = (a: Aparicion): void => {
@@ -138,50 +185,20 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
   };
 
   // Lo que ya se veía antes del toque no es nuevo.
-  const vistas = new Set<Element>([...document.querySelectorAll(VENTANAS)].filter(seVe));
-  const botonesDeAntes = new Set<Element>([...document.querySelectorAll(TOCABLE)].filter(seVe));
-  /** Lo que dice el elemento con sus propios nodos de texto, sin contar el texto de sus botones ni de sus hijos. */
-  const textoPropio = (el: Element): string =>
-    [...el.childNodes]
-      .filter((n) => n.nodeType === Node.TEXT_NODE)
-      .map((n) => n.textContent ?? "")
-      .join("")
-      .replace(/\s+/g, " ")
-      .trim();
-  /** Los elementos que tienen un nodo de texto propio no vacío, sin recorrer todo el árbol de etiquetas. */
-  const elementosConTexto = (): Element[] => {
-    const out = new Set<Element>();
-    if (!document.body) return [];
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      if (!(n.textContent ?? "").trim()) continue;
-      const p = (n as Text).parentElement;
-      if (!p || p.matches("script, style, noscript, textarea")) continue;
-      out.add(p);
-    }
-    return [...out];
-  };
+  const vistas = new Set<Element>(todos(VENTANAS).filter((el) => seVe(el)));
+  const botonesDeAntes = new Set<Element>(todos(TOCABLE).filter((el) => seVe(el)));
   /**
    * De cada elemento con texto propio, lo que decía antes del toque y si se veía. Una pregunta que ya estaba a la vista y
    * sigue igual no es nueva; una que cambió a otra pregunta sí. Un oculto que se muestra con el mismo texto sí se anota: es
-   * justo la aparición que la regla quiere frenar. Si un oculto se muestra con otro texto (una traducción), no cuenta.
+   * justo la aparición que la regla quiere frenar. Un oculto que se muestra con otro texto solo no cuenta si ese texto es la
+   * traducción conocida del que tenía (las dos lenguas de la misma clave del diccionario).
    */
   const textosDeAntes = new Map<Element, { texto: string; visible: boolean }>(
     elementosConTexto().map((p) => [p, { texto: textoPropio(p), visible: seVe(p) }]),
   );
-  /** Si el elemento es el botón o enlace mismo, o parte del rótulo de un botón: los botones los mira la regla de ofertas. */
-  const esTextoDelControl = (el: Element): boolean => {
-    const control = el.closest(TOCABLE);
-    if (!control) return false;
-    return control === el || control.tagName === "BUTTON";
-  };
-  /** Las preguntas dentro del show (el relator del estadio, la espera) no son preguntas nuevas: el show habla solo. */
-  const esDelShow = (el: Element): boolean => !!el.closest(SHOW) || !!el.closest("#commentary, #commentary-sr");
   /** De cada marco, la dirección que cargaba antes del toque: una carga nueva en uno que ya estaba es nueva. */
-  const marcosDeAntes = new WeakSet<Element>([...document.querySelectorAll("iframe, frame")]);
-  const fuentesDeMarcos = new WeakMap<Element, string>(
-    [...document.querySelectorAll("iframe, frame")].map((el) => [el, el.getAttribute("src") ?? ""]),
-  );
+  const marcosDeAntes = new WeakSet<Element>(todos("iframe, frame"));
+  const fuentesDeMarcos = new WeakMap<Element, string>(todos("iframe, frame").map((el) => [el, el.getAttribute("src") ?? ""]));
   const anotadas = new Set<Element>();
   let suelta = false;
   /** De cada resultado en grande, lo que traía cuando apareció (su Cerrar, lo que sigue) y si ya se veía. */
@@ -190,7 +207,7 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
   const mirarGrande = (): void => {
     const sel = opciones.grande;
     if (!sel) return;
-    for (const g of document.querySelectorAll(sel)) {
+    for (const g of todos(sel)) {
       if (!seVe(g)) continue;
       if (!grandesVistas.has(g)) {
         grandesVistas.add(g);
@@ -211,14 +228,14 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
     // Un aviso que llega con el documento ya desarmado (la prueba terminó) no tiene nada que mirar.
     if (suelta || typeof document === "undefined") return;
     mirarGrande();
-    for (const el of document.querySelectorAll(VENTANAS)) {
+    for (const el of todos(VENTANAS)) {
       if (vistas.has(el) || anotadas.has(el) || delShow(el) || !seVe(el)) continue;
       // El fondo y su tarjeta son la misma ventana: se anota una vez.
       if ([...anotadas].some((x) => x.contains(el))) continue;
       anotadas.add(el);
       anotar({ que: "dialogo", detalle: nombreDe(el) });
     }
-    for (const el of document.querySelectorAll("iframe, frame")) {
+    for (const el of todos("iframe, frame")) {
       const src = el.getAttribute("src") ?? "";
       if (!marcosDeAntes.has(el)) {
         marcosDeAntes.add(el);
@@ -229,7 +246,7 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
         anotar({ que: "marco", detalle: nombreDe(el) + (src ? ` ${src}` : "") });
       }
     }
-    for (const el of document.querySelectorAll(TOCABLE)) {
+    for (const el of todos(TOCABLE)) {
       if (botonesDeAntes.has(el) || anotadas.has(el) || !seVe(el)) continue;
       if ([...anotadas].some((x) => x.contains(el))) continue;
       if (!OFERTA.test(el.textContent ?? "")) continue;
@@ -240,17 +257,41 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       if (anotadas.has(el)) continue;
       const texto = textoPropio(el);
       if (!texto || !PREGUNTA.test(texto)) continue;
-      if (esDelShow(el) || esTextoDelControl(el) || !seVe(el)) continue;
+      if (esDelRelator(el, ESCRIBE_EL_SHOW) || esRotuloDeBoton(el) || !seVe(el)) continue;
       const antes = textosDeAntes.get(el);
       if (antes && antes.visible && antes.texto === texto) continue;
-      if (antes && !antes.visible && antes.texto !== texto) continue;
+      if (antes && !antes.visible && antes.texto !== texto && esTraduccionConocida(antes.texto, texto, traducciones())) continue;
       if ([...anotadas].some((x) => x.contains(el))) continue;
       anotadas.add(el);
       anotar({ que: "pregunta", detalle: nombreDe(el) });
     }
   };
-  const observador = new MutationObserver(mirar);
-  observador.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "style", "class", "open", "role", "aria-modal", "aria-hidden", "src"] });
+  // Las teclas del control de presentación, con un reloj propio: el cartel queda quieto cuando la guardia lo decide.
+  let relojDeLasTeclas = performance.now();
+  const quitarLasTeclas = o.teclas ? escucharTeclasDePresentacion({ ahora: () => relojDeLasTeclas }) : null;
+  const apretarTeclas = (paso: string): void => {
+    if (!quitarLasTeclas) return;
+    // La primera pulsación deja que la escucha anote lo que cambió con el reloj de ese momento; la segunda llega con todo quieto.
+    for (const salto of [0, QUIETO_MS * 3]) {
+      relojDeLasTeclas += salto;
+      for (const tocado of apretarLasTeclasDelPresentador()) anotar({ que: "teclas", detalle: `${paso}: ${tocado}` });
+    }
+  };
+  const observador = new MutationObserver(() => {
+    observarRaices();
+    mirar();
+  });
+  const queMira = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "style", "class", "open", "role", "aria-modal", "aria-hidden", "src"] };
+  // Cada raíz abierta (el documento y sus shadow roots) se observa aparte: un cambio adentro de una no llega a la de arriba.
+  const raicesObservadas = new WeakSet<object>();
+  function observarRaices(): void {
+    for (const r of raices()) {
+      if (raicesObservadas.has(r)) continue;
+      raicesObservadas.add(r);
+      observador.observe(r === document ? document.documentElement : r, queMira);
+    }
+  }
+  observarRaices();
 
   const volver: Array<() => void> = [];
   const pila = (): string => (new Error().stack ?? "").split("\n").slice(3, 5).join(" ").trim();
@@ -334,9 +375,14 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       opciones = { ...opciones, ...nuevas };
       mirar();
     },
+    teclas(paso) {
+      if (!suelta) apretarTeclas(paso);
+    },
     soltar() {
       if (!suelta) {
         mirar();
+        apretarTeclas("al soltar");
+        quitarLasTeclas?.();
         suelta = true;
         observador.disconnect();
         for (const f of volver.reverse()) f();
@@ -450,29 +496,6 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
     caso: "sellar y el sello pide proteger la cuenta", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
     nota: "el sello que falla por la cuenta abre el paso de la cuenta después del toque",
   },
-  // La tarjeta final de la demo (h3 de .demo-fin) nace escondida en la página y se muestra al abrirse la sección del sorteo.
-  // En el sitio la esconde la hoja de estilos salvo en la demo; en jsdom no se carga y la guardia la ve aparecer.
-  {
-    caso: "sortear con la ronda lista", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
-    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
-  },
-  {
-    caso: "el resultado en grande hasta que se cierra", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
-    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
-  },
-  {
-    caso: "la grabación falla durante el anuncio", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
-    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
-  },
-  {
-    caso: "la grabación pide proteger la cuenta durante el anuncio", que: "pregunta",
-    donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
-    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
-  },
-  {
-    caso: "sortear con una billetera propia", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
-    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
-  },
 ];
 
 /**
@@ -512,7 +535,7 @@ const tituloDe = (v: Element): string => {
 
 /** La ventana de arriba de todo que está esperando a la persona (no el show, ni una que ya estaba antes del toque). */
 function ventanaQueEspera(antes: ReadonlySet<Element>): Element | null {
-  const abiertas = [...document.querySelectorAll(VENTANAS)].filter((v) => !antes.has(v) && !v.matches(SHOW) && seVe(v) && !v.parentElement?.closest(VENTANAS));
+  const abiertas = todos(VENTANAS).filter((v) => !antes.has(v) && !v.matches(SHOW) && seVe(v) && !v.parentElement?.closest(VENTANAS));
   return abiertas[abiertas.length - 1] ?? null;
 }
 
@@ -538,7 +561,7 @@ function cerrarVentana(v: Element): void {
 export async function recorrerElToque(toque: () => Promise<unknown>, o: { topeMs?: number; quietoMs?: number; motivo?: () => string } = {}): Promise<TramoDelToque> {
   const topeMs = o.topeMs ?? 15_000;
   const quietoMs = o.quietoMs ?? 60;
-  const antes = new Set([...document.querySelectorAll(VENTANAS)].filter(seVe));
+  const antes = new Set(todos(VENTANAS).filter((v) => seVe(v)));
   const tramo: TramoDelToque = { cerradas: [] };
   let termino = false;
   void toque().then(
@@ -552,7 +575,7 @@ export async function recorrerElToque(toque: () => Promise<unknown>, o: { topeMs
   const vistaDesde = new Map<Element, number>();
   const intentos = new Map<Element, number>();
   const queQuedo = (): string => {
-    const abiertas = [...document.querySelectorAll(VENTANAS)].filter((v) => !v.matches(SHOW) && seVe(v)).map(tituloDe);
+    const abiertas = todos(VENTANAS).filter((v) => !v.matches(SHOW) && seVe(v)).map(tituloDe);
     return [abiertas.length ? `a la vista: ${abiertas.join(", ")}` : "ninguna ventana a la vista", tramo.cerradas.length ? `cerradas antes: ${tramo.cerradas.join(", ")}` : "", o.motivo?.() ?? ""].filter(Boolean).join(". ");
   };
   while (!termino) {

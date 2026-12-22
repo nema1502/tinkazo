@@ -174,6 +174,9 @@ async function sellado(enGrande: boolean): Promise<typeof import("./draw")> {
   return d;
 }
 
+/** Lo que la hoja de juegos esconde en la herramienta por momentos: es una línea de `src/ficha.css`, y una prueba la compara. */
+const HOJA_DE_JUEGOS_ESCONDE_EL_RESULTADO = 'body[data-vista="app"].eligiendo-juego main #sec-draw { display: none !important; }';
+
 let abierta: Guardia | null = null;
 let quitarTeclas: () => void = () => undefined;
 
@@ -213,8 +216,6 @@ beforeEach(async () => {
     return seDibuja(this) ? document.body : null;
   });
   document.body.innerHTML = new DOMParser().parseFromString(PAGINA, "text/html").body.innerHTML;
-  // La tarjeta final de la demo: en el sitio la esconde la hoja de estilos fuera de la demo, y jsdom no la carga (#705).
-  document.querySelectorAll(".demo-fin").forEach((e) => e.remove());
   const m = await import("./teclas-de-presentacion");
   quitarTeclas = m.escucharTeclasDePresentacion({ ahora: () => h.reloj.t });
 });
@@ -321,6 +322,38 @@ describe("las teclas del control de presentación en cada momento del sorteo", (
     await vi.waitFor(() => expect(h.ronda).toHaveBeenCalled());
     await nadaAhora("el sorteo en camino, con la espera en grande");
     expect(h.juego).not.toHaveBeenCalled();
+  });
+
+  it("en la herramienta por momentos: con la hoja de juegos cerrada la flecha toca Siguiente premio, y con la hoja abierta no hace nada", async () => {
+    const hoja = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(hoja).toContain(HOJA_DE_JUEGOS_ESCONDE_EL_RESULTADO);
+    document.body.dataset.vista = "app";
+    document.body.dataset.ficha = "momentos";
+    try {
+      const { draw } = await sellado(false);
+      void draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      await terminaElShow(false, 1);
+      h.reloj.t += QUIETO * 5;
+      // Otro juego abre la hoja: el resultado y su tecla quedan detrás, escondidos, y la flecha es de la hoja. La hoja de estilos
+      // no se carga en jsdom y su regla va con `!important`, que jsdom no sabe poner por encima del estilo de la propia sección:
+      // acá se esconde la sección como lo hace esa línea, y la prueba de arriba cuida que la línea siga en `ficha.css`.
+      const seccion = document.getElementById("sec-draw") as HTMLElement;
+      const visible = seccion.style.display;
+      document.body.classList.add("eligiendo-juego");
+      seccion.style.display = "none";
+      expect((document.getElementById("btn-again-sin") as HTMLElement).className).toContain("primary");
+      await nadaAhora("con la hoja de juegos abierta, en la herramienta por momentos");
+      // Cerrada la hoja, el botón está a la vista y la flecha lo toca.
+      document.body.classList.remove("eligiendo-juego");
+      seccion.style.display = visible;
+      expect(await apretarA(h.reloj.t + QUIETO * 2)).toEqual([expect.stringMatching(/^clic en button#btn-again-sin/), "ArrowRight usada"]);
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    } finally {
+      delete document.body.dataset.vista;
+      delete document.body.dataset.ficha;
+      document.body.classList.remove("eligiendo-juego");
+    }
   });
 
   it("con una ventana o la ayuda encima del resultado quieto en la página, nada, y al cerrarla vuelve a servir", async () => {
