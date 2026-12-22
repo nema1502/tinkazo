@@ -11,8 +11,9 @@ const { PROOF, FILA } = vi.hoisted(() => {
   const FILA = { organizer: "GAAA", listHash: "ab".repeat(32), count: 5, numWinners: 3, round: 4242, sealedAt: 1_700_000_000, prize: "Bici", winners: ["Ana Rojas", "Beto Mamani", "Cami Quispe"], proof: PROOF, id: "9" };
   return { PROOF, FILA };
 });
+const h = vi.hoisted(() => ({ filas: [] as Record<string, unknown>[] }));
 
-vi.mock("./history", () => ({ historyOf: () => [FILA], renderHistory: () => undefined }));
+vi.mock("./history", () => ({ historyOf: () => h.filas, renderHistory: () => undefined }));
 
 async function abrirElPanel(): Promise<void> {
   const { openAccount } = await import("./account");
@@ -24,6 +25,7 @@ const comprobantes = (): (string | null)[] => [...document.querySelectorAll(".ac
 
 beforeEach(() => {
   vi.resetModules();
+  h.filas = [FILA];
   localStorage.clear();
   document.body.innerHTML = "";
   // Lo de afuera (monedas, saldo) no contesta: lo que se mira es la lista de sorteos.
@@ -48,6 +50,43 @@ describe("el comprobante en el panel de la cuenta (issue #641)", () => {
   it("con todos los lugares a la vista, se ofrece como siempre", async () => {
     const { contarLugaresPorVer } = await import("./lugares-por-ver");
     contarLugaresPorVer(() => false);
+    await abrirElPanel();
+    expect(comprobantes()).toEqual([PROOF]);
+  });
+
+  it("con el panel abierto, el comprobante aparece solo al mostrarse el último lugar, sin perder el foco (issue #663)", async () => {
+    let faltan = true;
+    const m = await import("./lugares-por-ver");
+    m.contarLugaresPorVer(() => faltan);
+    await abrirElPanel();
+    expect(comprobantes()).toEqual([]);
+    const cuerpo = document.querySelector(".acct-body");
+    document.querySelector<HTMLElement>('.acct-more [data-k="all"]')?.focus();
+    faltan = false;
+    // Lo que avisa Mis sorteos cada vez que se anota un sorteo: el último lugar completa la fila (`buildProof`, draw.ts).
+    document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+    expect(comprobantes()).toEqual([PROOF]);
+    expect((document.activeElement as HTMLElement | null)?.dataset.k).toBe("all");
+    // Solo cambia la lista: lo demás del panel queda como estaba.
+    expect(document.querySelector(".acct-body")).toBe(cuerpo);
+  });
+
+  it("también cuando la marca de otra pestaña se va, y cerrado el panel no pasa nada (issue #663)", async () => {
+    let faltan = true;
+    const m = await import("./lugares-por-ver");
+    m.contarLugaresPorVer(() => faltan);
+    await abrirElPanel();
+    faltan = false;
+    document.dispatchEvent(new CustomEvent(m.CAMBIARON_LOS_LUGARES));
+    expect(comprobantes()).toEqual([PROOF]);
+    (await import("./account")).closeAccount(false);
+    expect(() => document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"))).not.toThrow();
+    expect(document.querySelector(".acct-row")).toBeNull();
+  });
+
+  it("con el resultado en duda el comprobante vuelve: es la forma de revisarlo (issue #663)", async () => {
+    h.filas = [{ ...FILA, noCoincide: true }];
+    (await import("./lugares-por-ver")).contarLugaresPorVer(() => true);
     await abrirElPanel();
     expect(comprobantes()).toEqual([PROOF]);
   });

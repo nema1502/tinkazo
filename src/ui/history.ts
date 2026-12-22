@@ -20,8 +20,9 @@ import { cuentaDeLaEntrada, cuentasDe } from "./cuenta-entrada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
+import { personaQuePagaCon } from "./cuenta-que-paga";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
-import { faltanLugaresDe } from "./lugares-por-ver";
+import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
 import {
   type EventoGuardado,
   type SorteoGuardado,
@@ -343,6 +344,9 @@ let shown: string | null = null;
  * La fila como se muestra. La del sorteo en pantalla con lugares que la sala todavía no vio va sin ganadores, sin el
  * comprobante y sin el registro (`lugares-por-ver.ts`, issue #641): todos nombran también a quien gana el premio mayor,
  * que la sala ve al final. Lo guardado no cambia: si la pestaña se cierra, la fila sigue sabiendo qué falta guardar.
+ *
+ * Con el resultado en duda (`noCoincide`) esos lugares ya no se muestran nunca: la fila sigue sin nombres, y el comprobante y
+ * el registro vuelven, que es con lo que se revisa (issue #663).
  */
 function aLaVista(e: Entry): Entry {
   if (!faltanLugaresDe(e)) return e;
@@ -350,6 +354,7 @@ function aLaVista(e: Entry): Entry {
   delete v.winners;
   delete v.winnerIdx;
   delete v.winnerSpots;
+  if (e.noCoincide) return v;
   delete v.proof;
   delete v.drawTx;
   return v;
@@ -389,12 +394,16 @@ function eventosConLosDeAntes(organizer: string): ReturnType<typeof leerEventos>
 /**
  * Con el ingreso propio (#557): la clave de la sesión propia de la persona, si `organizer` es la cuenta del proveedor a la que siguió
  * desde ella (`por-el-proveedor.ts`), o null. Lo de esa sesión es de la misma persona: Mis sorteos lo muestra y Borrar lo borra.
+ * Lo mismo con la cuenta que se retomó para pagar un premio (`cuenta-que-paga.ts`, issue #663), que no deja esa marca, mientras la
+ * sesión guardada siga siendo la de quien paga.
  */
 function laPropiaDe(organizer: string): string | null {
   if (organizer.startsWith("tk:")) return null;
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
-  const propia = laCuentaDelProveedor(red) === organizer ? sesionPropia(red, Date.now(), undefined, false) : null;
-  return propia ? clavePersona(propia) : null;
+  const paga = personaQuePagaCon(organizer);
+  const propia = paga !== null || laCuentaDelProveedor(red) === organizer ? sesionPropia(red, Date.now(), undefined, false) : null;
+  const persona = propia ? clavePersona(propia) : null;
+  return paga === null || paga === persona ? persona : null;
 }
 
 /**
@@ -608,6 +617,12 @@ export function renderHistory(organizer: string | null): void {
   if (organizer) void askChain(organizer);
 }
 
+// Se vio el último lugar del sorteo en pantalla, acá o en otra pestaña: la fila se completa sin tener que volver a entrar.
+if (typeof window !== "undefined")
+  document.addEventListener(CAMBIARON_LOS_LUGARES, () => {
+    if (shown) paint(shown);
+  });
+
 /** Lo último que se dibujó, para que el botón de rearmar sepa de qué fila habla. */
 let pintadas: Entry[] = [];
 let enlazado = false;
@@ -644,6 +659,9 @@ let formAbierto = false;
 let principal = "";
 /** Cuántos sorteos ofrece un evento para sumar, los más nuevos. Los demás se suman desde su tarjeta. */
 const CANDIDATOS_MAX = 8;
+
+/** Llena la marca de un texto con lo que escribió la persona, tal cual: con una cadena, un `$&` se volvía a interpretar. */
+const conDato = (texto: string, marca: string, dato: string): string => texto.replace(marca, () => dato);
 
 const avisar = (texto: string): void => {
   avisoPendiente = texto;
@@ -753,7 +771,7 @@ function pintarPendiente(list: Entry[]): void {
   }
   const que = `${e.prize || t("histDraw")}, ${cuentaDeLaEntrada(e)}`;
   caja.innerHTML =
-    `<span>${esc(t("pendienteT").replace("{que}", que))}</span>` +
+    `<span>${esc(conDato(t("pendienteT"), "{que}", que))}</span>` +
     `<button class="mini" type="button" data-retomar-pendiente>${esc(t("pendienteBtn"))}</button>`;
   caja.style.display = "";
   if (enlazadoPendiente) return;
@@ -1049,7 +1067,7 @@ function enlazarRearmado(): void {
     const lista = leerEventos(network.name);
     const ev = lista.find((x) => x.id === id);
     guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
-    avisar(t("evnSumado").replace("{nombre}", ev?.nombre ?? ""));
+    avisar(conDato(t("evnSumado"), "{nombre}", ev?.nombre ?? ""));
     paint(shown);
   });
 }
@@ -1071,7 +1089,7 @@ function nombrarGrupo(organizer: string, g: Entry[]): void {
   let lista = crearEvento(leerEventos(network.name), organizer, nombre, id);
   for (const s of sorteos) lista = sumarAEvento(lista, id, s);
   guardarEventos(network.name, lista);
-  avisar(t("evnCreado").replace("{nombre}", nombre));
+  avisar(conDato(t("evnCreado"), "{nombre}", nombre));
   paint(organizer);
   const campo = document.getElementById(`evn-n-${id}`) as HTMLInputElement | null;
   campo?.focus();
@@ -1097,7 +1115,7 @@ function guardarNombre(campo: HTMLInputElement, id: string, repintar: boolean): 
   if (lista.find((x) => x.id === id)?.nombre === nombre && !repintar) return;
   guardarEventos(network.name, renombrarEvento(lista, id, nombre));
   if (!repintar) return;
-  avisar(t("evnRenombrado").replace("{nombre}", nombre));
+  avisar(conDato(t("evnRenombrado"), "{nombre}", nombre));
   paint(shown);
   // Lo que sigue es mandarlo: el foco a "Compartir el evento", sin volver a abrir el teclado del celular.
   const sigue = document.querySelector<HTMLButtonElement>(`[data-evento-compartir="${CSS.escape(id)}"]`);
@@ -1319,7 +1337,7 @@ function enlazarEventos(): void {
     // Lo que sigue es sumarle sorteos: el evento los ofrece adentro, y el formulario se pliega.
     formAbierto = false;
     activo = id;
-    avisar(t(candidatos.length ? "evnCreadoSumar" : "evnCreado").replace("{nombre}", nombre));
+    avisar(conDato(t(candidatos.length ? "evnCreadoSumar" : "evnCreado"), "{nombre}", nombre));
     paint(shown);
     enfocarEnEvento(id);
   });
@@ -1334,7 +1352,7 @@ function enlazarEventos(): void {
       if (!ev || !fila || !compartible(fila) || !shown) return;
       guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
       activo = id;
-      avisar(t("evnSumado").replace("{nombre}", ev.nombre));
+      avisar(conDato(t("evnSumado"), "{nombre}", ev.nombre));
       paint(shown);
       enfocarEnEvento(id);
       return;
@@ -1378,7 +1396,7 @@ function enlazarEventos(): void {
       const r = sorteoDeClave(quitar.dataset.eventoQuitar ?? "");
       if (r) {
         guardarEventos(network.name, quitarDeEvento(leerEventos(network.name), r.ev.id, r.s.enlace));
-        avisar(t("evnQuitado").replace("{nombre}", r.ev.nombre));
+        avisar(conDato(t("evnQuitado"), "{nombre}", r.ev.nombre));
       }
       paint(shown);
       return;
@@ -1590,8 +1608,10 @@ function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
 /** Una tarjeta: el estado, el premio, cuántos y quién ganó, y una acción principal. */
 function tarjetaDeSorteo(e: Entry, i: number): string {
   // El sorteo en pantalla con lugares por mostrar: sorteado, sin nombres ni nada que los muestre (`aLaVista`).
-  const enCurso = faltanLugaresDe(e);
-  const hecho = enCurso || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
+  const sinNombres = faltanLugaresDe(e);
+  // En duda ya no hay nada en curso: esos lugares no se muestran más.
+  const enCurso = sinNombres && !e.noCoincide;
+  const hecho = sinNombres || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
   const titulo = e.prize || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
   const id = e.id ? `#${esc(e.id)}` : t("histLocal");
   const origen = e.fromChain ? `, ${esc(t("histFromChain"))}` : "";
@@ -1636,12 +1656,12 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
     `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
     `<span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<h3>${esc(titulo)}</h3>` +
-    (suEvento ? `<p class="hc-en">${esc(t("evnEn").replace("{e}", suEvento.nombre))}</p>` : "") +
+    (suEvento ? `<p class="hc-en">${esc(conDato(t("evnEn"), "{e}", suEvento.nombre))}</p>` : "") +
     (e.sinSello && !e.id ? `<p class="hc-en hc-sin-sello">${esc(t("redSinSelloEtiqueta"))}</p>` : "") +
     (e.noCoincide ? `<p class="hc-en hc-sin-sello" role="alert">${esc(t("grabNoCoincide"))}</p>` : "") +
     // El título ya dice Turnos o Amigo secreto: el detalle cuenta a las personas, no muestra los nombres, ni los lugares
     // (en un Amigo secreto son el reparto), ni dice que ganaron.
-    `<p class="hc-meta">${esc(id)}, ${detalleDeLaTarjeta(e, hecho && !enCurso)}${origen}</p>` +
+    `<p class="hc-meta">${esc(id)}, ${detalleDeLaTarjeta(e, hecho && !sinNombres)}${origen}</p>` +
     `<div class="hc-acciones">${acciones.join("")}</div>` +
     (amigo && enlacesAbiertos.has(amigo) && conEnlaces(e) ? listaDeEnlaces(e, amigo) : "") +
     `</article>`

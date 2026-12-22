@@ -10,7 +10,7 @@ import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
-import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
+import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
 import { SeFrenoPorOtroSorteo, esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
 import { QUIETA_MS, alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
@@ -50,7 +50,7 @@ import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
-import { contarLugaresPorVer } from "./lugares-por-ver";
+import { anotarLugaresPorVer, contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { turnMessage, turnNotice, amigoMessage } from "../modos/mensajes";
@@ -432,6 +432,9 @@ async function sortear(adelantado = false): Promise<void> {
     const deAUno = winners.length > 1 && deAUnoPorElSello;
     const cuenta = currentSession()?.address;
     app.drawn = { beacon, winners, ...(deAUno ? { revelados: 1 } : {}), ...(cuenta ? { cuenta } : {}) };
+    // Las otras pestañas de este navegador no nombran a nadie hasta que la sala lo vea: va antes de anotarlo en Mis sorteos.
+    sinMostrar = app.drawn;
+    contarALasOtrasPestanas();
     // Con sello, el sorteo se graba aparte y el show no lo espera. Con la billetera propia, recién después del anuncio y
     // con su propio toque en la página (`esperarElToqueParaAprobar`): su ventana para aprobar no puede tapar el juego ni a
     // quien ganó. Con las demás cuentas, ya: la grabación espera sola el margen de la cadena mientras se juega.
@@ -1921,6 +1924,8 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   apagarCompartir();
   // Con lugares sin mostrar, «Usar otra lista» estaba guardada: ahora es la salida (`quedanSinMostrar`).
   if ($("again-row").style.display !== "none") showAgain();
+  // Y Ver registro, en Más, es con lo que se revisa (issue #663).
+  ponerVerRegistro(app.drawn.drawTx ?? null);
   const caja = cajaDeLaGrabacion();
   limpiarDetalle(caja.id);
   caja.style.display = "block";
@@ -2331,11 +2336,28 @@ function ponerVerRegistro(txHash: string | null): void {
   const a = document.getElementById("btn-registro");
   if (!(a instanceof HTMLAnchorElement)) return;
   // Mientras quedan lugares que la sala no vio, tampoco (issue #641): el registro nombra a todos los ganadores, también al
-  // del premio mayor. Vuelve con el último lugar, que pinta el resultado otra vez.
-  const ver = txHash && !faltanLugaresPorVer() ? txHash : null;
+  // del premio mayor. Vuelve con el último lugar, que pinta el resultado otra vez. En duda esos lugares ya no se muestran,
+  // y esperarlos lo dejaba sin salida (issue #663).
+  const ver = txHash && (enDuda() || !faltanLugaresPorVer()) ? txHash : null;
   a.hidden = !ver;
   if (ver) a.href = txUrl(ver);
-  else a.removeAttribute("href");
+  else {
+    a.removeAttribute("href");
+    if (enDuda()) void ponerElComprobanteEnRegistro(a);
+  }
+}
+
+/**
+ * El resultado quedó en duda y no se sabe con qué transacción se grabó: Ver registro lleva al comprobante, que lee lo grabado
+ * y lo compara con la lista (issue #663). En un Amigo secreto no: su comprobante es el reparto entero.
+ */
+async function ponerElComprobanteEnRegistro(a: HTMLAnchorElement): Promise<void> {
+  const { frozen, drawn } = app;
+  if (!frozen || !drawn || frozen.raffleId === undefined || esDeAmigo()) return;
+  const enlace = await enlaceDelComprobante(frozen, drawn.beacon).catch(() => "");
+  if (!enlace || app.drawn !== drawn || !enDuda() || a.hasAttribute("href")) return;
+  a.href = enlace;
+  a.hidden = false;
 }
 
 /**
@@ -2965,6 +2987,9 @@ function alCopiarComprobante(b: HTMLButtonElement): void {
 }
 
 export function reveal(names: string[], winners: number[], beacon: Beacon, listHash: string): void {
+  // La sala ve este resultado ahora: con el último lugar, las otras pestañas también lo pueden nombrar (issue #663).
+  sinMostrar = null;
+  contarALasOtrasPestanas();
   // Un Amigo secreto: el orden es el reparto, así que ninguna pantalla lo muestra. Lo que se ve es la lista de
   // personas, cada una con su enlace personal, que dice solo a quién le regala (issue #99, S5).
   const amigo = isSecretSanta(names.length, winners.length, app.frozen?.prize ?? "");
@@ -3442,8 +3467,9 @@ function quedanSinMostrar(): boolean {
 
 /**
  * Issue #641: quedan lugares del sello que la sala no vio, también con el resultado en duda. Lo que nombra a todos los
- * ganadores (Ver registro, el panel de los premios pagados) espera al último lugar: en duda ese lugar no se muestra, y
- * entonces no sale nunca. Distinto de `quedanSinMostrar`, que en duda deja abierta la salida.
+ * ganadores (Ver registro, el panel de los premios pagados) espera al último lugar. En duda ese lugar no se muestra: el
+ * panel no sale nunca, y Ver registro sí, para revisarlo (`ponerVerRegistro`). Distinto de `quedanSinMostrar`, que en duda
+ * deja abierta la salida.
  */
 function faltanLugaresPorVer(): boolean {
   return !!app.drawn && lugaresSinMostrar(app.drawn.winners, app.drawn.revelados) > 0;
@@ -3451,7 +3477,17 @@ function faltanLugaresPorVer(): boolean {
 
 // Mis sorteos y el panel de la cuenta no nombran a los ganadores del sorteo en pantalla mientras falten lugares (issue
 // #641): la fila se completa con el último, que vuelve a armar el comprobante y a pintar Mis sorteos (`buildProof`).
-contarLugaresPorVer((listHash, round) => !!app.frozen && !!app.drawn && app.frozen.listHash === listHash && app.drawn.beacon.round === round && faltanLugaresPorVer());
+contarLugaresPorVer((listHash, round) => !!app.frozen && !!app.drawn && app.frozen.listHash === listHash && app.drawn.beacon.round === round && faltaVerAlgo());
+
+/** El resultado que todavía está en su primer show: la sala no vio a nadie, tampoco con un solo premio (issue #663). */
+let sinMostrar: typeof app.drawn = null;
+const faltaVerAlgo = (): boolean => faltanLugaresPorVer() || (app.drawn !== null && sinMostrar === app.drawn);
+
+/** Les dice a las otras pestañas de este navegador si a la sala le falta ver algo de este sorteo. La demo no anota nada. */
+function contarALasOtrasPestanas(): void {
+  const { frozen, drawn } = app;
+  anotarLugaresPorVer(frozen && drawn && !sinGrabar() && faltaVerAlgo() ? { listHash: frozen.listHash, round: drawn.beacon.round } : null);
+}
 
 /** El lugar que sigue, si hay: su índice en `winners` (base 0) y su número para la sala (base 1). */
 export interface LugarQueSigue {
@@ -3555,7 +3591,7 @@ export function siguientePremio(): void {
     // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
     // con el show terminado y el lugar a la vista en el resultado. Nunca antes que la sala. Se escribe cuántos shows vio la
     // sala, y el celular los pone en su lugar con el mismo orden (`orden-de-premios.ts`, issue #630).
-    if (hayEspectadores(frozen)) {
+    if (hayEnlacesQueSiguenALaSala(frozen)) {
       void import("./corona-de-la-sala")
         .then((m) => m.seguirLosLugares(frozen, revelados))
         .catch(() => undefined);
@@ -3864,6 +3900,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const quedaSinGuardar = ["aprobar", "error", "otra-cuenta", "recuperar", "pendiente"].includes(grabacion ?? "");
   const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && quedaSinGuardar ? porGrabar : null;
   app.drawn = null;
+  contarALasOtrasPestanas();
   // Con "Siguiente premio", el próximo sello sugiere otro juego: seguir sorteando es seguir jugando.
   if (modo === "sinGanadores") rotarJuego();
   // Lo de Cambiar lista que se acaba de armar no se suelta al poner la lista nueva en el cuadro (`lista-nueva.ts`).

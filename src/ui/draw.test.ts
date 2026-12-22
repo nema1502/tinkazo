@@ -46,6 +46,10 @@ const h = vi.hoisted(() => ({
   /** La sala mostró el QR de quien mira (`hayEspectadores`), y a quién le escribe los lugares (`seguirLosLugares`). */
   espectadores: false,
   seguir: vi.fn(),
+  /** Cada vez que se anota en Mis sorteos (`remember`), con las marcas de lugares por ver que había en ese momento. */
+  anotado: vi.fn(),
+  /** Hay un enlace que la sala reescribe con cada lugar, también el de quien llega tarde (`hayEnlacesQueSiguenALaSala`). */
+  enlacesTarde: false,
   /** Si el navegador dibuja con la placa (`games/webgl.ts`): con ella la ruleta puede encadenar giros. */
   webgl: false,
   /** Lo que promete cada show al arrancar (`paceSeconds`, en Normal). */
@@ -103,7 +107,7 @@ vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
-vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("./history", () => ({ remember: (e: unknown) => void h.anotado(e, Object.keys(localStorage).filter((k) => k.startsWith("tinkazo.lugares-por-ver."))), renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("./pantalla", () => ({ mostrarResultado: (...a: unknown[]) => h.grande(...a) }));
 vi.mock("../campana/en-curso", async (orig) => ({
@@ -112,7 +116,7 @@ vi.mock("../campana/en-curso", async (orig) => ({
 }));
 vi.mock("./espectadores-de-la-sala", async (orig) => {
   const real = await orig<typeof import("./espectadores-de-la-sala")>();
-  return { ...real, hayEspectadores: (...a: Parameters<typeof real.hayEspectadores>) => h.espectadores || real.hayEspectadores(...a) };
+  return { ...real, hayEspectadores: (...a: Parameters<typeof real.hayEspectadores>) => h.espectadores || real.hayEspectadores(...a), hayEnlacesQueSiguenALaSala: (...a: Parameters<typeof real.hayEspectadores>) => h.espectadores || h.enlacesTarde || real.hayEnlacesQueSiguenALaSala(...a) };
 });
 vi.mock("./corona-de-la-sala", () => ({
   marcarLaCorona: async () => 0,
@@ -186,6 +190,9 @@ beforeEach(() => {
   h.pagosMostrados.mockReset();
   h.espectadores = false;
   h.seguir.mockReset();
+  h.anotado.mockReset();
+  h.enlacesTarde = false;
+  localStorage.clear();
   h.webgl = false;
   h.promesas = [];
   h.qr.mockReset();
@@ -350,6 +357,20 @@ describe("un sello con tres lugares", () => {
     expect(h.unfreeze).toHaveBeenCalledTimes(1);
     expect(app.drawn).toBeNull();
     expect((document.getElementById("btn-draw") as HTMLButtonElement).dataset.i).toBe("draw");
+  });
+
+  it("con solo el QR de quien llega tarde, el lugar nuevo también se le escribe (issue #632)", async () => {
+    h.enlacesTarde = true;
+    const { app } = await sellarCon(3);
+    const { draw, siguientePremio } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
+    h.fin?.();
+    await vi.waitFor(() => expect(h.seguir).toHaveBeenCalledWith(app.frozen, 2));
   });
 
   it("con celulares mirando, cada lugar se les escribe recién con su show terminado, y sin celulares no (issue 627)", async () => {
@@ -1215,6 +1236,65 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
       h.fin?.();
       await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
       expect(faltanLugaresDe(fila)).toBe(s < 3);
+    }
+  });
+
+  it("las otras pestañas lo saben desde antes de anotar a quien ganó, hasta el último lugar (issue #663)", async () => {
+    const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    await vi.waitFor(() => expect(h.anotado).toHaveBeenCalled());
+    expect(h.anotado.mock.calls[0]?.[1]).toEqual([clave]);
+    for (const s of [2, 3]) {
+      expect(localStorage.getItem(clave)).not.toBeNull();
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+      expect(localStorage.getItem(clave)).not.toBeNull();
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+    }
+    expect(localStorage.getItem(clave)).toBeNull();
+  });
+
+  it("con un premio solo, las otras pestañas esperan a que termine el show (issue #663)", async () => {
+    const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
+    h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    const { faltanLugaresDe } = await import("./lugares-por-ver");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    expect(localStorage.getItem(clave)).not.toBeNull();
+    expect(faltanLugaresDe({ listHash: V.list_hash, round: V.quicknet.round })).toBe(true);
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    expect(localStorage.getItem(clave)).toBeNull();
+    expect(faltanLugaresDe({ listHash: V.list_hash, round: V.quicknet.round })).toBe(false);
+  });
+
+  it("con lo guardado en duda, Ver registro lleva al comprobante aunque falten lugares, y Cambiar la lista suelta la marca (issue #663)", async () => {
+    // El comprobante sin comprimir: jsdom no sabe leer un archivo como flujo.
+    vi.stubGlobal("CompressionStream", undefined);
+    h.drawOnChain.mockResolvedValue({ winners: [4, 3, 11], randomness: V.quicknet.randomness, txHash: TX });
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await sellarCon(3, TRES);
+      const { m, app } = await verShows(1);
+      await vi.waitFor(() => expect(app.drawn?.noCoincide).toBe(true));
+      const registro = document.getElementById("btn-registro") as HTMLAnchorElement;
+      await vi.waitFor(() => expect(registro.hidden).toBe(false));
+      const enlace = new URL(registro.href);
+      expect(enlace.origin).toBe(location.origin);
+      expect(enlace.pathname).toBe("/verificar.html");
+      const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
+      expect(localStorage.getItem(clave)).not.toBeNull();
+      m.newDraw("otraLista");
+      expect(localStorage.getItem(clave)).toBeNull();
+      expect(registro.hidden).toBe(true);
+      expect(registro.getAttribute("href")).toBeNull();
+    } finally {
+      consola.mockRestore();
+      vi.unstubAllGlobals();
     }
   });
 

@@ -37,6 +37,8 @@ export interface LaQuePaga {
   volver?(): void;
   /** La cuenta de la página es esta, retomada para pagar y no elegida por la persona. */
   esLaRetomada?(cuenta: string): boolean;
+  /** Si la cuenta de la página es esta, retomada para pagar: de qué persona de la sesión propia (su clave). Si no, null. */
+  deQuien?(cuenta: string): string | null;
 }
 
 let laQuePaga: LaQuePaga = { hay: () => false, retomar: async () => null };
@@ -70,6 +72,15 @@ export function esLaRetomadaParaPagar(cuenta: string): boolean {
     return laQuePaga.esLaRetomada?.(cuenta) === true;
   } catch {
     return false;
+  }
+}
+
+/** La persona de la sesión propia que está pagando con esta cuenta retomada, o null (`deQuien`). Nunca lanza. */
+export function personaQuePagaCon(cuenta: string): string | null {
+  try {
+    return laQuePaga.deQuien?.(cuenta) ?? null;
+  } catch {
+    return null;
   }
 }
 

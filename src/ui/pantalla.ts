@@ -12,7 +12,7 @@ import { REESCRIBIR_HASTA_MS, anotarQrMostrado, delSello, escriturasQueQuedan, t
 import { pintarQrDelComprobante } from "./qr";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
-import { datosDeLaEspera, type DatosEspectador } from "./espectador-enlace";
+import { datosDeLaEspera, versionDe, type DatosEspectador } from "./espectador-enlace";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
@@ -409,6 +409,7 @@ export async function enlaceQueSigueALaSala(f: Frozen, datos: DatosEspectador, l
       version: nuevo.version,
       largo: nuevo.largo,
       n: nuevo.n,
+      v: versionDe(datos),
       desde: ahora,
       ...(datos.f === 1 ? { f: 1 as const } : {}),
     });

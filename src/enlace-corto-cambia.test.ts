@@ -128,6 +128,17 @@ describe("el enlace del QR de espectadores, que puede cambiar", () => {
     expect(await actualizarCorto(c, LARGO("sapo"), { fetch: tope })).toEqual({ ok: false, motivo: "tope" });
   });
 
+  it("el tope de pedidos por hora de la conexión es pasajero, y se distingue del tope del enlace y del día (issue #632)", async () => {
+    const s = servicio(true);
+    const c = await acortarEspectador(LARGO("race"), { fetch: s.f, origen: ORIGEN });
+    if (!c) throw new Error("sin enlace");
+    const con = (cuerpo: string) => (async () => new Response(cuerpo, { status: 429 })) as unknown as typeof fetch;
+    expect(await actualizarCorto(c, LARGO("sapo"), { fetch: con('{"error":"cupo-ip"}') })).toEqual({ ok: false, motivo: "cupo" });
+    for (const otro of ['{"error":"tope"}', '{"error":"cupo-dia"}', "null", "no es json"]) {
+      expect(await actualizarCorto(c, LARGO("sapo"), { fetch: con(otro) }), otro).toEqual({ ok: false, motivo: "tope" });
+    }
+  });
+
   it("abrir un enlace que cambia dice que cambia; uno que cambia y lleva a un comprobante no se abre", async () => {
     const s = servicio(true);
     const c = await acortarEspectador(LARGO("race"), { fetch: s.f, origen: ORIGEN });
