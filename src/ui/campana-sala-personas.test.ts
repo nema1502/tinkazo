@@ -12,13 +12,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
+import { VENTANA_PASE_MS, VENTANAS_DEL_PASE } from "../../workers/sala/src/campana";
+import { campanaDeEjemplo } from "../campana/ejemplo";
+import { horaTexto } from "../campana/formato";
 import { leerCampana } from "../campana/modelo";
 import { reiniciarElPuente } from "../campana/puente";
 import { guardarOrg } from "../sala/campana-org";
 import {
+  AHORA,
   SALA,
   type Mundo,
   type Panel,
+  alta,
   archivoDe,
   boton,
   botones,
@@ -58,6 +63,115 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it("copia el enlace del QR sin renovar el pase, lo actualiza y lo retira al vencer", async () => {
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const m = mundo();
+  const p = await conArchivoDePersonas(m);
+  boton(p, "Abrir la inscripción").click();
+  await vi.waitFor(() => expect(m.qrs).toHaveLength(1));
+  const qr = p.raiz.querySelector("#cpo-qr")!;
+  const copiar = qr.querySelector("button:not(.cpo-enlace-mandar)");
+  expect(copiar?.textContent).toBe("Copiar");
+  expect(qr.querySelector("a")?.textContent).toBe(m.qrs[0]!.texto);
+  expect(qr.textContent).toContain("vence");
+  boton(p, "Copiar").click();
+  await suelta(2);
+  expect(writeText).toHaveBeenCalledWith(m.qrs[0]!.texto);
+  expect(copiar!.textContent).toContain("Copiado");
+  expect(m.pases).toBe(1);
+  await m.correr(120_000);
+  expect(m.pases).toBe(2);
+  expect(qr.querySelector("a")?.href).toBe(m.qrs[1]!.texto);
+  expect(copiar!.textContent).toBe("Copiar");
+  boton(p, "Copiar").click();
+  expect(writeText).toHaveBeenLastCalledWith(m.qrs[1]!.texto);
+  m.respuestasAlPase.push("rechazo");
+  await m.correr(12 * 60_000 + 1_000);
+  expect(qr.querySelector("a[href]")).toBeNull();
+  expect(copiar!.closest("[hidden]")).not.toBeNull();
+});
+
+describe("mandar el enlace del QR desde el panel", () => {
+  const abiertas: string[] = [];
+  const mensaje = (): string => new URL(abiertas.at(-1)!).searchParams.get("text") ?? "";
+  const enlaces = (p: Panel): number => p.raiz.querySelectorAll(".cpo-enlace-qr").length;
+  const horaEn = (ms: number): string => horaTexto(ms, campanaDeEjemplo(AHORA).zona, "es");
+  async function abierta(m: Mundo, archivo = archivoDe(EN_MANO)): Promise<Panel> {
+    const p = nuevoPanel(m);
+    await elegirArchivo(m, p, archivo);
+    await suelta(6);
+    boton(p, "Abrir la inscripción").click();
+    await vi.waitFor(() => expect(m.qrs).toHaveLength(1));
+    return p;
+  }
+  beforeEach(() => {
+    abiertas.length = 0;
+    vi.stubGlobal("open", (url: string) => {
+      abiertas.push(url);
+      return { opener: null };
+    });
+  });
+
+  it("abre WhatsApp con el enlace del QR y la hora en que la sala deja de aceptarlo", async () => {
+    const m = mundo();
+    const p = await abierta(m);
+    boton(p, "Mandar el enlace").click();
+    // Lo que acepta la sala de verdad: la ventana del pase y las que siguen.
+    const vence = (Math.floor(AHORA / VENTANA_PASE_MS) + VENTANAS_DEL_PASE) * VENTANA_PASE_MS;
+    const hora = horaEn(vence);
+    const empresa = campanaDeEjemplo(AHORA).empresa.nombre;
+    expect(mensaje()).toBe(`Anotate en el sorteo de ${empresa} antes de las ${hora}. Después este enlace deja de funcionar: ${m.qrs[0]!.texto}`);
+    expect(texto(p, ".cpo-enlace-qr")).toContain(`Este enlace vence a las ${hora}.`);
+    expect(m.pases).toBe(1);
+    // Sigue habiendo una sola acción principal, y no es esta.
+    expect(rotulosPrincipales(p)).toEqual(["Mostrar en grande"]);
+  });
+
+  it("si la inscripción cierra antes que el pase, dice esa hora, y al llegar el enlace se va", async () => {
+    const m = mundo();
+    const cierra = AHORA + 5 * 60_000;
+    const p = await abierta(m, archivoDe({ ...EN_MANO, cierra_ms: cierra }));
+    expect(texto(p, ".cpo-enlace-qr")).toContain(`Este enlace vence a las ${horaEn(cierra)}.`);
+    await m.correr(5 * 60_000 + 1_000);
+    expect(enlaces(p)).toBe(0);
+  });
+
+  it("al ir a cerrar la lista no quedan el enlace ni sus botones, y si se sigue abierta vuelven", async () => {
+    const m = mundo();
+    const p = await abierta(m);
+    expect(enlaces(p)).toBe(1);
+    await alta(m, 1, "Ana");
+    await alta(m, 2, "Beto");
+    await vi.waitFor(() => expect(texto(p, "#cpo-n")).toBe("2"));
+    boton(p, "Cerrar la lista").click();
+    await suelta(3);
+    expect(vistaDe(p)).toBe("confirmar");
+    expect(enlaces(p)).toBe(0);
+    boton(p, "Seguir abierta").click();
+    await suelta(3);
+    expect(enlaces(p)).toBe(1);
+  });
+
+  it.each(["cerrada", "sellada", "sorteada"] as const)("con la lista %s no están el enlace ni sus botones", async (fase) => {
+    const m = mundo();
+    guardarOrg(m.almacen, { sala: SALA, fase });
+    m.sala.fase = fase;
+    const p = nuevoPanel(m);
+    await vi.waitFor(() => expect(vistaDe(p)).toBe(fase));
+    await suelta(6);
+    expect(enlaces(p)).toBe(0);
+    expect(rotulos(p)).not.toContain("Mandar el enlace");
+  });
+
+  it("una campaña de cuentas muestra el QR sin enlace ni botones", async () => {
+    const m = mundo();
+    const p = await abierta(m, archivoDe());
+    expect(enlaces(p)).toBe(0);
+    expect(rotulos(p)).not.toContain("Mandar el enlace");
+  });
 });
 
 describe("la sala contesta que las campañas de personas no están prendidas", () => {
