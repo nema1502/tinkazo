@@ -243,12 +243,13 @@ describe("el pase de tarjetas del selector", () => {
     expect(panel.classList.contains("pase")).toBe(false);
     vi.advanceTimersByTime(100);
     expect(panel.classList.contains("pase")).toBe(true);
-    // Una vuelta: cada tarjeta pasa adelante una vez, en orden y de a una, ~1,5 s cada una.
+    // Una vuelta: cada tarjeta pasa adelante una vez, en orden y de a una, con el paso que da `pasoDelPase`.
     const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
+    const { pasoDelPase } = await import("./espera-pase");
     for (let i = 0; i < tarjetas.length; i++) {
       expect(viva(panel)).toBe(i);
       expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
-      vi.advanceTimersByTime(1500);
+      vi.advanceTimersByTime(pasoDelPase(tarjetas.length));
     }
     // Pasada la última, vuelve a su lugar y el panel suelta la marca.
     expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
@@ -331,6 +332,31 @@ describe("el pase de tarjetas del selector", () => {
     // La ruleta terminó y eligió: el panel se cerró, nunca hubo pase.
     expect(panel.hidden).toBe(true);
     expect(panel.classList.contains("pase")).toBe(false);
+  });
+
+  /** Cuánto tarda la vuelta desde que entra hasta que el panel suelta la marca, de a 10 ms. Null si no entró. */
+  const duracionDeLaVuelta = (panel: HTMLElement): number | null => {
+    vi.advanceTimersByTime(6000);
+    if (!panel.classList.contains("pase")) return null;
+    let ms = 0;
+    while (panel.classList.contains("pase") && ms < 60000) {
+      vi.advanceTimersByTime(10);
+      ms += 10;
+    }
+    return ms;
+  };
+
+  it.each([2, 7, 30, 200])("con %i juegos la vuelta entera dura menos de 5 s, sin mover nada más después", async (cuantos) => {
+    const muchos = Array.from({ length: cuantos }, (_, i) => ({ game: `juego${i}`, nombre: `Juego ${i}`, rango: "2–200", recomendado: false }));
+    h.elegido = "juego0";
+    const { panel } = await abrirEspera(1, { juegos: muchos });
+    expect(panel.querySelectorAll("[data-game]")).toHaveLength(cuantos);
+    const ms = duracionDeLaVuelta(panel);
+    expect(ms).not.toBeNull();
+    expect(ms ?? 0).toBeLessThan(5000);
+    // Al terminar queda quieta: ninguna marca del pase y la elegida de siempre sigue siendo la única marcada.
+    expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
+    expect(resaltadas(panel)).toEqual(["juego0"]);
   });
 
   it("con movimiento reducido no hay pase", async () => {
