@@ -635,9 +635,9 @@ function contar(proof: Proof, r: Revision): void {
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
     if (primeraVez) contarFin(sellosRepetidos ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
-    // Que cualquiera puede grabarlo se dice solo si en esta página se puede: si no, el detalle no promete lo que la línea
-    // de abajo niega (issue 588).
-    verdict("partial", "vVerdictPending", t(terminarAca ? "vVerdictPendingDetail" : "vVerdictPendingDetailOrganiza"));
+    // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
+    // (issue 701). Quién lo termina lo dicen el botón o la línea de abajo.
+    verdict("partial", "vVerdictPending", t("vVerdictPendingDetailOrganiza"));
     if (primeraVez) contarFin("yellow");
   } else {
     // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -935,9 +935,6 @@ export function mandarElSorteoPendiente(
   return conServicio ? mandandoConFicha(id, mandar) : mandar({ alPaso: () => undefined, alMandar: () => undefined });
 }
 
-/** Este navegador puede terminar acá el sorteo pendiente (`sePuedeTerminarAca`): el veredicto dice entonces que cualquiera puede. */
-let terminarAca = false;
-
 /** Lo que hace falta para saber si este navegador puede terminar el sorteo: Varial o la cuenta de prueba. */
 type ConsultaDeTerminar = Pick<typeof import("./stellar/wallet-lite"), "freighterInstalled" | "guestAvailable">;
 
@@ -981,6 +978,24 @@ export async function sePuedeTerminarAca(f: { varial: () => Promise<boolean>; pr
   }
 }
 
+/** Cuándo se pregunta si este navegador puede terminarlo, y cuánto se espera callado. En milisegundos. */
+interface TiemposDeLaConsulta {
+  /** Las preguntas que siguen a la primera, contadas desde ella. */
+  otraVez: readonly number[];
+  /** Hasta cuándo no se ve ni el botón ni la línea. Pasado eso sin una respuesta, se ve la línea. */
+  callada: number;
+}
+
+/**
+ * La extensión puede tardar en arrancar en una página recién abierta (por ejemplo al llegar por el QR), y un no por esa demora no
+ * puede dejar a quien la tiene sin el botón. Se pregunta seguido al principio, que es cuando casi siempre arranca, y cada tanto
+ * hasta los 20 segundos. Con la extensión lista contesta en el acto, así que en la espera callada entra casi todo el mundo.
+ */
+export const TIEMPOS_DE_LA_CONSULTA: TiemposDeLaConsulta = {
+  otraVez: [300, 700, 1200, 1800, 2500, 3500, 5000, 7000, 10_000, 15_000, 20_000],
+  callada: 1200,
+};
+
 /**
  * Un sorteo puede quedar sellado sin sortear si al organizador se le cortó la
  * luz a mitad del evento. `draw` no pide permiso a nadie, así que cualquiera
@@ -989,20 +1004,17 @@ export async function sePuedeTerminarAca(f: { varial: () => Promise<boolean>; pr
  *
  * El botón aparece solo si este navegador puede terminarlo (`sePuedeTerminarAca`). Si no, en su lugar va una línea que
  * dice que quien organizó lo termina desde su Tinkazo, con la acción que lleva a Mis sorteos: un botón que siempre falla
- * no lleva a ningún lado (issue 588). `cargarLaConsulta` entra por parámetro para probar una carga que falla.
+ * no lleva a ningún lado (issue 588). `cargarLaConsulta` y `tiempos` entran por parámetro para probar una carga que falla y las
+ * esperas sin esperar.
+ *
+ * El lugar se toma en el mismo paso que el resultado, con el alto del más alto de los dos, y nada se corre después. Mientras no
+ * se sabe no se ve ninguno (`callada`): sale directo el que corresponde, y no la línea que al rato se vuelve botón (issue 701).
  */
-/**
- * Cuánto se espera antes de volver a preguntar si este navegador puede terminarlo. La extensión puede tardar en contestar en los
- * primeros segundos de una página recién abierta (por ejemplo al llegar por el QR), y un no por esa demora no puede dejar a
- * quien la tiene sin el botón.
- */
-export const ESPERAS_DE_LA_CONSULTA_MS: readonly number[] = [2500, 5000];
-
 export async function offerToFinish(
   proof: Proof,
   r: Revision,
   cargarLaConsulta: () => Promise<ConsultaDeTerminar> = () => import("./stellar/wallet-lite"),
-  esperas: readonly number[] = ESPERAS_DE_LA_CONSULTA_MS,
+  tiempos: TiemposDeLaConsulta = TIEMPOS_DE_LA_CONSULTA,
 ): Promise<void> {
   // Solo si el sorteo es del contrato con el que habla este sitio: el botón
   // sortea en `network.contractId`, y con otro contrato (uno anterior, otra red)
@@ -1014,32 +1026,16 @@ export async function offerToFinish(
   const box = $("finish-box");
   const btn = $<HTMLButtonElement>("btn-finish");
   const note = $("finish-note");
-  // La línea va en el mismo paso que el resultado, antes de preguntar nada: así tiene su lugar desde el principio y no corre
-  // al ganador hacia abajo cuando la consulta tarda (sin la extensión, hasta 2 segundos).
+  box.style.visibility = "hidden";
+  box.style.display = "flex";
+  const altoDelBoton = box.offsetHeight;
   mostrarLaLineaDeQuienOrganiza(box, btn, note);
-  // Si el módulo no baja (el wifi flojo, una versión nueva publicada), es que acá no se puede: queda la línea, sin el aviso
-  // de error del sitio.
-  const lite = await cargaOpcional(cargarLaConsulta());
-  if (!lite) return;
-  const preguntar = (): Promise<boolean> => sePuedeTerminarAca({ varial: lite.freighterInstalled, prueba: lite.guestAvailable });
-  // Un no puede ser una extensión que todavía no contesta: se vuelve a preguntar un par de veces, y el botón aparece apenas se pueda.
-  let puede = await preguntar();
-  for (const espera of esperas) {
-    if (puede) break;
-    await new Promise<void>((listo) => setTimeout(listo, espera));
-    puede = await preguntar();
-  }
-  if (!puede) return;
-  terminarAca = true;
-  // Ahora sí: el botón en lugar de la línea, y el veredicto dice que cualquiera puede grabarlo.
-  delete note.dataset.i;
-  note.textContent = "";
-  const mis = document.getElementById("finish-mis");
-  if (mis) mis.style.display = "none";
-  btn.style.display = "";
-  const detalle = document.getElementById("verdict-detail");
-  if (detalle && detalle.textContent === t("vVerdictPendingDetailOrganiza")) detalle.textContent = t("vVerdictPendingDetail");
-
+  const alto = Math.max(altoDelBoton, box.offsetHeight);
+  if (alto > 0) box.style.minHeight = `${alto}px`;
+  const mostrar = (): void => {
+    box.style.visibility = "";
+  };
+  const callada = setTimeout(mostrar, tiempos.callada);
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     delete note.dataset.i;
@@ -1077,6 +1073,53 @@ export async function offerToFinish(
       note.textContent = await anchorErrorText(e);
     }
   });
+
+  // Si el módulo no baja (el wifi flojo, una versión nueva publicada), es que acá no se puede: queda la línea, sin el aviso
+  // de error del sitio.
+  const lite = await cargaOpcional(cargarLaConsulta());
+  if (!lite) {
+    clearTimeout(callada);
+    mostrar();
+    return;
+  }
+  await preguntarHastaPoder(() => sePuedeTerminarAca({ varial: lite.freighterInstalled, prueba: lite.guestAvailable }), tiempos.otraVez, () => {
+    clearTimeout(callada);
+    const mis = document.getElementById("finish-mis");
+    const teniaElFoco = !!mis && document.activeElement === mis;
+    delete note.dataset.i;
+    note.textContent = "";
+    if (mis) mis.style.display = "none";
+    btn.style.display = "";
+    mostrar();
+    // La línea ya estaba a la vista y alguien estaba parado en su acción: sigue en la que la reemplaza.
+    if (teniaElFoco) btn.focus({ preventScroll: true });
+  });
+}
+
+/**
+ * Pregunta ya, otra vez en cada uno de `otraVez` (milisegundos desde ahora) y cada vez que se vuelve a la pestaña, hasta que
+ * contesten que sí: ahí llama a `alPoder`, una sola vez, y deja de preguntar. Una pregunta no espera a la anterior: a la extensión
+ * que todavía no arrancó se le pierde el mensaje, y la respuesta de ese intento tarda dos segundos en ser un no. Se cumple con la
+ * respuesta de la primera.
+ */
+async function preguntarHastaPoder(preguntar: () => Promise<boolean>, otraVez: readonly number[], alPoder: () => void): Promise<void> {
+  let termino = false;
+  const relojes: ReturnType<typeof setTimeout>[] = [];
+  const una = async (): Promise<void> => {
+    if (termino || !(await preguntar()) || termino) return;
+    termino = true;
+    for (const reloj of relojes) clearTimeout(reloj);
+    document.removeEventListener("visibilitychange", alVolver);
+    window.removeEventListener("pageshow", alVolver);
+    alPoder();
+  };
+  function alVolver(): void {
+    if (document.visibilityState !== "hidden") void una();
+  }
+  for (const ms of otraVez) relojes.push(setTimeout(() => void una(), ms));
+  document.addEventListener("visibilitychange", alVolver);
+  window.addEventListener("pageshow", alVolver);
+  await una();
 }
 
 export function renderList(proof: Proof): void {

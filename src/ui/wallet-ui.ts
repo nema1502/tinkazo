@@ -73,6 +73,7 @@ import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } 
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
+import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -2099,6 +2100,8 @@ export interface Pedido {
 /** Abre el selector de cuentas. Lo usa también el botón grande de la portada. */
 let abriendo = false;
 export async function openPicker(pedido: Pedido = {}): Promise<void> {
+  // Con un motivo propio (sellar la lista), quien entre no entra para guardar el sorteo de antes.
+  if (pedido.motivo) olvidarQueEntraParaElAviso();
   // Con el ingreso propio, la ventana de entrar de Tinkazo. Más formas (`otras`) sigue abriendo la de siempre.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.otras !== true && !session && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
@@ -2624,6 +2627,8 @@ function showModal(
   };
 
   function shut(): void {
+    // Si se cerró sin entrar, quien entre después por otro lado no entra para guardar el sorteo de antes. Si entró, ya se usó.
+    olvidarQueEntraParaElAviso();
     document.removeEventListener("keydown", onKey, true);
     animarSalidaIngreso(back);
     // El chip de la cabecera se vuelve a dibujar al conectar (`pintarCuenta`): el que estaba ya no está, y el foco va al nuevo.

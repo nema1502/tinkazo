@@ -20,6 +20,7 @@ import { pintarQr } from "./qr";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 import "./hoja.css";
 
 /**
@@ -115,11 +116,15 @@ const SIGN_OUT =
 
 const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Cierra el panel si está abierto. `restoreFocus: false` cuando lo que sigue ya se lleva el foco. */
-export function closeAccount(restoreFocus = true): void {
+/**
+ * Cierra el panel si está abierto. `restoreFocus: false` cuando lo que sigue ya se lleva el foco. `sale`: se cierra para salir de la
+ * cuenta. Es el camino para entrar con otra, y lo que anotó Cambiar de cuenta del aviso del sorteo de antes sigue valiendo.
+ */
+export function closeAccount(restoreFocus = true, sale = false): void {
   const s = current;
   if (!s) return;
   current = null;
+  if (!sale) olvidarQueEntraParaElAviso();
   clearTimeout(s.copiedTimer);
   document.removeEventListener("keydown", s.onKey, true);
   s.back.remove();
@@ -387,7 +392,7 @@ function act(s: Open, el: HTMLElement): void {
       s.hist?.mod.downloadCsv(s.view.address);
       break;
     case "out":
-      closeAccount(false);
+      closeAccount(false, true);
       s.view.onDisconnect();
       break;
   }

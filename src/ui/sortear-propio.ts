@@ -35,7 +35,7 @@ export function tomarLaEleccion(): boolean {
  * El portero no cubre la grabación porque cuesta más de lo que paga (la red de prueba llena, #716): esperar no lo arregla, y
  * la salida es pagarla con la cuenta. Solo en Prueba (`costoAltoDelPortero`): en Oficial no cambia nada.
  */
-async function noCubreElCosto(e: unknown): Promise<boolean> {
+export async function noCubreElCosto(e: unknown): Promise<boolean> {
   try {
     return (await import("../stellar/chequeo-red")).costoAltoDelPortero(e, network.name) !== null;
   } catch {

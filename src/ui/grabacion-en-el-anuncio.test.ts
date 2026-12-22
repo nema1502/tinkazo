@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { errorDeRespuesta } from "../stellar/patrocinador";
 
 /**
  * El momento del sorteo no se interrumpe (docs/ux.md, principio 9, issue 573). El sorteo se graba aparte mientras la sala
@@ -2170,6 +2171,118 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
         await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
       });
     });
+  });
+});
+
+describe("el aviso del sorteo de antes cuando el servicio no cubre el costo (issue 740)", () => {
+  const GUARDADO = { winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX };
+  /** El no del portero de Prueba porque guardarlo cuesta más de lo que paga (la red llena). */
+  const caro = () => errorDeRespuesta(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
+  const aviso = (): HTMLElement | null => document.getElementById("grab-anterior");
+  const guardarlo = (): HTMLButtonElement => aviso()?.querySelector("button:not(.grab-propio)") as HTMLButtonElement;
+  const propio = (): HTMLButtonElement | null => aviso()?.querySelector<HTMLButtonElement>("button.grab-propio") ?? null;
+  /** Con qué pagó cada intento de mandarlo: `true` si pagó la cuenta. */
+  const pagos = (): unknown[] => h.drawOnChain.mock.calls.map((c) => (c[3] as { pagarConMiCuenta?: boolean } | undefined)?.pagarConMiCuenta);
+
+  /** Un sorteo que quedó sin guardar, ya en el aviso, y Guardarlo ahora que vuelve a dar `error`. */
+  async function conElNoEnElAviso(error: unknown): Promise<void> {
+    h.drawOnChain.mockRejectedValueOnce(new Error("la red no contestó"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"));
+    d.newDraw("otraLista");
+    await vi.waitFor(() => expect(guardarlo()?.textContent).toBe(T.es.grabAnteriorIr));
+    h.drawOnChain.mockRejectedValueOnce(error);
+    guardarlo().click();
+    await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("fallo"));
+  }
+
+  it("ofrece guardarlo pagando con la cuenta, destacado, y con ese toque lo guarda una sola vez", async () => {
+    await conElNoEnElAviso(caro());
+    expect(propio()?.textContent).toBe(T.es.grabarPropio);
+    // Una sola acción destacada, y primera: la que sí lo guarda.
+    expect(aviso()?.querySelector("button")).toBe(propio());
+    expect(propio()?.className).not.toContain("ghost");
+    expect(guardarlo().className).toContain("ghost");
+    // Y se ve: la hoja de la ficha le da su borde (las dos clases se pintan igual sin esa regla).
+    expect(readFileSync(join(process.cwd(), "src", "ficha.css"), "utf8")).toContain("#grab-anterior .grab-propio:not(.ghost) {");
+    expect(pagos()).toEqual([false, false]);
+    let terminar: (v: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValueOnce(new Promise((r) => (terminar = r)));
+    const boton = propio();
+    boton?.focus();
+    boton?.click();
+    expect(aviso()?.dataset.estado).toBe("guardando");
+    expect(propio()).toBeNull();
+    // El foco no se suelta con el botón que se fue: queda en el que dice Guardando.
+    expect(document.activeElement).toBe(guardarlo());
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(3));
+    // Otro toque en cualquiera de los dos mientras se guarda no manda otro.
+    boton?.click();
+    guardarlo().click();
+    terminar(GUARDADO);
+    await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+    expect(pagos()).toEqual([false, false, true]);
+    expect(guardarlo().className).not.toContain("ghost");
+    expect(guardarlo().textContent).toBe(T.es.grabAnteriorListo);
+  });
+
+  it("la elección vale para ese toque: Guardarlo ahora vuelve a pedírselo al servicio", async () => {
+    await conElNoEnElAviso(caro());
+    h.drawOnChain.mockRejectedValueOnce(new Error("motivo: la cuenta no tiene saldo"));
+    propio()?.click();
+    await vi.waitFor(() => expect(aviso()?.textContent).toContain("la cuenta no tiene saldo"));
+    // Ese motivo no es del servicio: no se ofrece otra vez lo mismo.
+    expect(propio()).toBeNull();
+    h.drawOnChain.mockResolvedValue(GUARDADO);
+    guardarlo().click();
+    await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+    expect(pagos()).toEqual([false, false, true, false]);
+  });
+
+  it("en inglés, los dos botones y el motivo cambian de idioma", async () => {
+    await conElNoEnElAviso(caro());
+    const { setLang } = await import("../i18n");
+    try {
+      propio()?.focus();
+      setLang("en");
+      await vi.waitFor(() => expect(propio()?.textContent).toBe(T.en.grabarPropio));
+      // El motivo se vuelve a armar aparte y el aviso se pinta otra vez: el foco sigue donde estaba.
+      for (let i = 0; i < 3; i++) await dejarCorrer();
+      expect(document.activeElement).toBe(propio());
+      expect(guardarlo().textContent).toBe(T.en.grabAnteriorIr);
+    } finally {
+      setLang("es");
+    }
+  });
+
+  it("si la cuenta no puede pagarlo, no lo ofrece y dice cuándo probar", async () => {
+    history.replaceState(null, "", "/?grifo=0");
+    // Sin el grifo se mira el saldo de la cuenta, y la red no contesta.
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    await conElNoEnElAviso(caro());
+    expect(propio()).toBeNull();
+    expect(aviso()?.textContent).toContain(T.es.grabCaroMasTarde);
+    expect(guardarlo().className).not.toContain("ghost");
+    expect(guardarlo().textContent).toBe(T.es.grabAnteriorIr);
+  });
+
+  it("con otro motivo, el aviso de siempre, sin otro botón", async () => {
+    await conElNoEnElAviso(new Error("motivo: algo que no se arregla esperando"));
+    expect(propio()).toBeNull();
+    expect(guardarlo().className).not.toContain("ghost");
+  });
+
+  it("con otra cuenta entrada no ofrece pagar: pide la que lo sorteó", async () => {
+    await conElNoEnElAviso(caro());
+    h.sesion = { address: "GBBB" };
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion"));
+    expect(propio()).toBeNull();
+    expect(guardarlo().textContent).toBe(T.es.grabAnteriorCambiar);
+    expect(guardarlo().className).not.toContain("ghost");
   });
 });
 

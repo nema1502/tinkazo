@@ -145,6 +145,42 @@ async function terminaEnGoogle(): Promise<void> {
   ventana.closed = true;
 }
 
+describe("la ventana de entrar que abrió Cambiar de cuenta del sorteo de antes (issue 740)", () => {
+  async function conLaMarca() {
+    const m = await import("./aviso-anterior-a-la-vista");
+    const anterior = document.createElement("aside");
+    anterior.id = "grab-anterior";
+    document.body.append(anterior);
+    m.marcarQueEntraParaElAviso();
+    return { sigue: () => m.esperarAlAviso(() => undefined) };
+  }
+  const ventanaAbierta = (): Element | null => document.querySelector(".modal-card.login");
+
+  it("cerrarla sin entrar borra lo anotado: quien entra después por otro lado ve la línea como siempre", async () => {
+    const { ui } = await cargar();
+    const marca = await conLaMarca();
+    await ui.openPicker({ otras: true });
+    expect(ventanaAbierta(), volcado()).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(marca.sigue()).toBe(false);
+  });
+
+  it("si la entrada la abre Sellar, con su motivo, es para sellar: lo anotado no cuenta", async () => {
+    const { ui } = await cargar();
+    const marca = await conLaMarca();
+    await ui.openPicker({ motivo: "Entrá para sellar tu lista." });
+    expect(ventanaAbierta(), volcado()).not.toBeNull();
+    expect(marca.sigue()).toBe(false);
+  });
+
+  it("mientras está abierta, lo anotado sigue", async () => {
+    const { ui } = await cargar();
+    const marca = await conLaMarca();
+    await ui.openPicker({ otras: true });
+    expect(marca.sigue()).toBe(true);
+  });
+});
+
 describe("la puerta mientras se termina de entrar", () => {
   it("dice Terminando de entrar y ofrece Cancelar. Cancelar para al SDK y la puerta vuelve a como estaba, sin error", async () => {
     const { ui, t } = await cargar();
