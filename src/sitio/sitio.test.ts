@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { TEXTOS_COSTOS } from "../costos-textos";
 import { T } from "../i18n";
 import { laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
 import { cuadritos, figuraAparte, FIGURAS_APARTE } from "./piezas";
@@ -17,13 +18,14 @@ import { TEXTOS_SITIO_PT } from "./textos-pt";
  * El sitio nuevo se mira armado, como lo lee un buscador o alguien sin JavaScript: qué conserva de la página de hoy, que traiga todo su
  * texto escrito y que no quede nada a medio llenar.
  */
-const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS)];
+/** La mesa de la música no lleva menú ni pie: nada lleva a ella. Se mira aparte, en `puertas.test.ts`. */
+const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS).filter((p) => p !== "escucha.html")];
 const APAGADO: Entorno = { VITE_SITIO_NUEVO: "1" };
 const PRENDIDO: Entorno = {
   ...APAGADO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_SITIO.en };
-const deHoy = (archivo: string): string => readFileSync(resolve(archivo), "utf8");
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
+const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
 const nueva = (archivo: string, env: Entorno = APAGADO): string => {
   const html = paginaNueva(archivo, deHoy(archivo), env, es);
   if (html === null) throw new Error(`${archivo} no tiene su cara nueva`);
@@ -99,7 +101,7 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
 
   it("el armado le puede poner el enlace al blog en Más y en el pie, como a las demás", () => {
     // En lo que se abre desde un enlace no va, y el armado lo reconoce por su clase.
-    expect(/<body class="sitio s-(?:comprobar|evento)/.test(nueva(archivo))).toBe(["verificar.html", "evento.html", "c.html"].includes(archivo));
+    expect(/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(nueva(archivo))).toBe(["verificar.html", "evento.html", "c.html", "equipos.html", "confirmar.html"].includes(archivo));
     const con = leer(conElEnlaceAlBlog(nueva(archivo)));
     for (const href of ["/blog", "/en/blog"]) expect([...con.querySelectorAll(`a[href="${href}"]`)].map((a) => a.parentElement?.className), href).toEqual(["mas-lista", "pies-lista"]);
   });
@@ -207,8 +209,8 @@ describe("cómo se prende", () => {
   });
 
   it("una página sin su cara nueva pide la hoja que antes venía con el código, y es lo único que le cambia", () => {
-    const html = deHoy("marca.html"), igual = paginaDeSiempre(html);
-    expect(paginaNueva("marca.html", html, APAGADO, es)).toBeNull();
+    const html = deHoy("lista.html"), igual = paginaDeSiempre(html);
+    expect(paginaNueva("lista.html", html, APAGADO, es)).toBeNull();
     expect(igual.replace('<link rel="stylesheet" href="/src/styles.css" />\n', "")).toBe(html);
     expect(igual).not.toBe(html);
   });
@@ -227,8 +229,8 @@ describe("cómo se prende", () => {
       }
       return vistos.has(resolve("src/pagina.ts"));
     };
-    const siguen = readdirSync(resolve(".")).filter((f) => f.endsWith(".html") && !ARCHIVOS.includes(f));
-    expect(siguen.length).toBeGreaterThan(8);
+    const siguen = readdirSync(resolve(".")).filter((f) => f.endsWith(".html") && !(f in PAGINAS) && f !== "index.html");
+    expect(siguen).toEqual(expect.arrayContaining(["crear-campana.html", "lista.html", "participar.html"]));
     const conHoja = siguen.filter((f) => paginaDeSiempre(deHoy(f), f) !== deHoy(f));
     const laTraian = siguen.filter((f) => [...leer(deHoy(f)).querySelectorAll("script[src]")].some((s) => llega(resolve(`.${s.getAttribute("src") ?? ""}`))));
     expect(conHoja).toEqual(laTraian);

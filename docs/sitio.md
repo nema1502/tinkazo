@@ -32,6 +32,14 @@ Los colores, la tecla, los botones y los paneles son clases de `piezas.css` (`s-
 - Con algo que no cuadra se ve cuál es, y no se ofrece mandarlo.
 - Los textos nuevos van en `textos.ts`, en los dos idiomas. Los demás son los del diccionario, con las mismas palabras.
 
+## Las páginas que abre cada uno
+
+- **Las puertas de entrada** (`paginas/puertas.ts`): eventos, clase, meetup, ruleta y sorteo verificable, para quien llega de un buscador. Arriba, lo que vino a buscar, su botón y el juego que mejor lo cuenta. Lo demás es el contenido de su archivo, en su orden.
+- **Su botón puede llevar un juego elegido:** `/?juego=wheel#sortear` abre la herramienta con la ruleta puesta (`juego-pedido.ts`). Es lo mismo que tocarla en el selector y se cambia igual. Con una lista ya cerrada, con `?demo=` o con un juego que no se ofrece, no pasa nada.
+- **Lo que se abre con un enlace** (`paginas/desde-un-enlace.ts`): el registro de un equipo, el Amigo secreto y la página que no existe. Esta última vive en `public/404.html` y con la variable se arma como las demás. No cuenta la visita ni lee la cuenta: una dirección mal escrita puede decir cualquier cosa.
+- **Las demás** (`paginas/otras.ts`): los costos, el kit de marca y la mesa donde se elige la música, que va suelta, sin menú ni pie.
+- La guía para un evento y sus tarjetas se imprimen igual que con la cara de antes: las medidas del papel están al final de `puertas.css`.
+
 ## Sumar una página
 
 1. Escribila en `src/sitio/paginas/` y agregala a `PAGINAS`. Si solo se lee, alcanza con un renglón en `lectura.ts`.

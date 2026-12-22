@@ -437,7 +437,8 @@ describe("el estilo", () => {
 
   it("main.ts arranca el movimiento solo con la bandera: sin ella la página no suma escuchas", () => {
     const main = readFileSync(join(process.cwd(), "src/main.ts"), "utf8");
-    expect(main).toContain("if (aplicarFichaMomentos()) iniciarMovimiento();");
+    // La pantalla del mundo (#773) se arma encima de la mesa por momentos: con su bandera el movimiento también va.
+    expect(main).toContain("const conMundo = aplicarMundo();\nif (aplicarFichaMomentos() || conMundo) iniciarMovimiento();");
     expect(main.match(/iniciarMovimiento\(\)/g)).toHaveLength(1);
   });
 });

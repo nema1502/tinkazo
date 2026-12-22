@@ -14,14 +14,17 @@ import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
-import { cabecera, dibujosDeLaGente, pie, type Aqui, type Textos } from "./piezas";
+import { cabecera, cabeceraSuelta, dibujosDeLaGente, pie, type Aqui, type Textos } from "./piezas";
 export { FIGURAS_APARTE, figuraAparte } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
 import { corto } from "./paginas/corto";
+import { costos, escucha, kitDeMarca } from "./paginas/otras";
+import { confirmar, equipos, noEsta } from "./paginas/desde-un-enlace";
 import { evento } from "./paginas/evento";
 import { LECTURA } from "./paginas/lectura";
 import { portada } from "./paginas/portada";
 import { precios } from "./paginas/precios";
+import { PUERTAS } from "./paginas/puertas";
 import type { Entorno } from "./prendido";
 import { sinFlecha } from "./textos";
 
@@ -47,11 +50,17 @@ export interface PaginaArmada {
   readonly hojas: readonly string[];
   /** Con un grupo de gente: cuántos dibujos distintos van al principio. */
   readonly conGente?: number;
+  /** La página de hoy trae escritos los estilos de su aspecto anterior, que acá sobran. */
+  readonly sinSusEstilos?: boolean;
+  /** El título en los dos idiomas, si la página de hoy no lo dice. */
+  readonly titulo?: string;
+  /** Una mesa de trabajo, a la que nada lleva: va con su nombre arriba y nada más, sin menú ni pie. */
+  readonly suelta?: boolean;
 }
 export type Pagina = (c: Contexto) => PaginaArmada;
 
 /** Las páginas que ya tienen su cara nueva, por el nombre de su archivo. */
-export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, ...LECTURA };
+export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, ...LECTURA, ...PUERTAS, "equipos.html": equipos, "confirmar.html": confirmar, "404.html": noEsta, "costos.html": costos, "marca.html": kitDeMarca, "escucha.html": escucha };
 
 /** Si esa página ya tiene su cara nueva. La portada va aparte: comparte su página con la herramienta. */
 export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
@@ -90,6 +99,13 @@ export function sinComentarios(html: string): string {
   return salida + html.slice(desde);
 }
 
+/** La cabeza sin los estilos que traía escritos. */
+function sinEstilos(cabeza: string): string {
+  const a = cabeza.indexOf("<style>"), b = cabeza.indexOf("</style>", a);
+  if (a < 0 || b < 0) throw new Error("La página ya no trae sus estilos escritos.");
+  return cabeza.slice(0, a).trimEnd() + cabeza.slice(b + "</style>".length);
+}
+
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
@@ -102,13 +118,14 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   const cuerpo = html.indexOf("<body"), fin = html.lastIndexOf("</body>");
   if (cuerpo < 0 || fin < 0 || !html.includes("</head>")) throw new Error(`${archivo} no tiene la forma de una página: falta su cuerpo o su cabeza.`);
   const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
-  const cabeza = html.slice(0, cuerpo).replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n</head>`);
+  const suya = p.sinSusEstilos ? sinEstilos(html.slice(0, cuerpo)) : html.slice(0, cuerpo), conTitulo = p.titulo ? suya.replace('<html lang="es"', () => `<html lang="es" data-titulo-clave="${p.titulo ?? ""}"`) : suya;
+  const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n</head>`);
   return `${cabeza}<body class="sitio ${p.clase}">
 ${p.conGente ? dibujosDeLaGente(p.conGente) : ""}
-${cabecera(c.t, p.aqui)}
+${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui)}
 <main>${p.main}
 </main>
-${pie(c.t, p.aqui, c.deHoy.includes("data-campana-enlace"))}
+${p.suelta ? "" : pie(c.t, p.aqui, c.deHoy.includes("data-campana-enlace"))}
 ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 </body>
 </html>

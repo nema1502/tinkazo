@@ -8,6 +8,7 @@
 import { clave, type Clave } from "../personajes/clave";
 import { LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
+import { TONOS_GANA } from "../personajes/tonos";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
 
@@ -85,12 +86,12 @@ export function gente(filas: readonly number[], clase = ""): string {
 
 /**
  * Las figuras grandes de más abajo en la portada, que ya pesa lo de la herramienta: van en su archivo y bajan al acercarse. El armado
- * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro, que son los de `piezas.css`.
+ * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro.
  */
 export const FIGURAS_APARTE: Readonly<Record<string, readonly [quien: string, oro: boolean]>> = { "nora-gana.svg": ["Nora Flores", true], "rosa.svg": ["Rosa Poma", false] };
 export function figuraAparte(archivo: string): string {
-  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false], tonos = { principal: "#f6efe2", medio: "#bda98b", sombra: "#f6efe2", detalle: "#171126", borde: "#171126" };
-  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...tonos, principal: "#ffd24d", medio: "#dd9a22", sombra: "#ffd24d" } : tonos);
+  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false];
+  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, { ...TONOS_GANA.oscuro, oro, brillo: undefined });
 }
 
 /** Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. `aparte`, su archivo. */
@@ -151,7 +152,7 @@ export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?
 
 /* ---------- La cabecera, el pie y los botones ---------- */
 
-export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "";
+export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "eventos" | "clase" | "meetup" | "ruleta" | "marca" | "";
 
 export const marca = (): string => `<a class="wordmark s-marca" href="/" aria-label="Tinkazo"><span class="s-ficha" aria-hidden="true">${LLAMA}</span><span class="wm-text">Tinka<b>zo</b></span></a>`;
 
@@ -177,11 +178,14 @@ export function cabecera(t: Textos, aqui: Aqui, lado = ""): string {
   </div></header>`;
 }
 
-/** El pie: lleva a todas las páginas, con las menos buscadas plegadas. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
+/** La de una página a la que nada lleva: el nombre y nada más. */
+export const cabeceraSuelta = (): string => `<header class="s-cab"><div class="bar">${marca()}</div></header>`;
+
+/** El pie: lleva a todas las páginas, con las menos buscadas plegadas, y abiertas si la de ahora está entre ellas, así se ve y se anuncia. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
 export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
   const mas: readonly [string, string, Aqui][] = [
-    ["historia", "navHistoria", "historia"], ["marca", "navMarca", ""], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", ""],
-    ["sorteo-en-clase", "navClase", ""], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", ""], ["sorteo-para-eventos", "navEventos", ""],
+    ["historia", "navHistoria", "historia"], ["marca", "navMarca", "marca"], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", "meetup"],
+    ["sorteo-en-clase", "navClase", "clase"], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", "ruleta"], ["sorteo-para-eventos", "navEventos", "eventos"],
   ];
   const afuera = ' target="_blank" rel="noopener"';
   return `<footer class="s-pie"><div class="bar">${tx(t, "span", "footL")}
@@ -192,7 +196,7 @@ export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
       ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresas", false, " data-campana-enlace") : ""}
       ${enlace(t, "/terminos.html", "navTerminos", aqui === "terminos")}
       ${enlace(t, "https://tally.so/r/KpzoAA", "navFeedback", false, `${afuera} data-feedback="pie"`)}
-      <details class="pies-mas">${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
+      <details class="pies-mas"${mas.some(([, , cual]) => cual !== "" && cual === aqui) ? " open" : ""}>${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
         ${mas.map(([pagina, k, cual]) => enlace(t, `/${pagina}.html`, k, cual !== "" && cual === aqui)).join("\n        ")}
         ${enlace(t, "https://github.com/nema1502/tinkazo", "navCodigo", false, afuera)}
         ${enlace(t, "https://www.instagram.com/tinkazo.app/", "navInstagram", false, afuera)}
