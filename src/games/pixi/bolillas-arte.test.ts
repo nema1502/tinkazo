@@ -7,6 +7,12 @@ import type { Contexto } from "./kit/tipos";
 import {
   CANICA_R,
   CIRCULO_R,
+  CONTACTO_MANO,
+  LIMITE_DIBUJO,
+  RODAR_ENTRA,
+  contactoDe,
+  cuerposDelPlan,
+  SE_VE,
   mapeoDe,
   planBolillas,
   trayectoriaDe,
@@ -60,6 +66,7 @@ import {
   GUION_PASO,
   VUELTAS,
   RADIO_VIDRIO,
+  RADIO_MANO,
   anuncioDeDiana,
   arranqueDeArco,
   cadenaDe,
@@ -253,15 +260,10 @@ describe("bolillas: el vidrio se dibuja centrado en la canica (S13)", () => {
   });
 });
 
-describe("bolillas: el interruptor de diagnóstico de la sala (?trazos=)", () => {
-  it("sin el parámetro no apaga nada, y cada grupo es una capa de la escena", () => {
+describe("bolillas: sin interruptores de diagnóstico", () => {
+  it("el `?trazos=` de la sala se fue: la escena dibuja todo, siempre", () => {
     const f = codigo("bolillas.ts");
-    // Sin `?trazos=` el conjunto queda vacío (y en Node, sin `location`, también): ningún efecto.
-    expect(f).toMatch(/typeof location === "undefined" \? ""/);
-    expect(f).toMatch(/const traza = \(grupo: string\): boolean => !TRAZOS\.has\("todo"\) && !TRAZOS\.has\(grupo\)/);
-    for (const grupo of ["fondo", "canica", "mano", "sombra", "anuncio", "linea", "fx", "chips"]) {
-      expect(f, `el grupo ${grupo}`).toContain(`traza("${grupo}")`);
-    }
+    expect(f).not.toMatch(/TRAZOS|traza\(/);
   });
 });
 
@@ -340,7 +342,6 @@ describe("bolillas: el choque", () => {
   it("la cadena entera se anima con el reloj del plan: la mano, el empuje y la salida, nunca uno de la escena", () => {
     const f = codigo("bolillas.ts");
     expect(f).not.toMatch(/Math\.random/);
-    expect(f).toMatch(/trayectoriaDe\(/);
     // El dibujo de cada canica sale de la cuenta pura de la salida (`dibujoDe`, que lee `trayectoriaDe`: S25).
     expect(f).toMatch(/dibujoDe\(/);
     // La canica de la mano y los dos golpes salen de los helpers puros (`canicaDeManoDe`, `golpesDe`).
@@ -361,8 +362,9 @@ describe("bolillas: el choque", () => {
 
   it("la escena titila con el reloj del casi, no con un seno suelto", () => {
     const f = codigo("bolillas.ts");
-    // El vaivén viene de titilazo, y su reloj arranca en el casi del plan.
-    expect(f).toMatch(/= \(t - d\.casi\.t\) \/ Math\.max/);
+    // El vaivén viene de titilazo, y su reloj arranca cuando la canica del casi llega a la tiza (`RODADO_CASI`).
+    expect(f).toMatch(/const llega = d\.casi\.t \+ RODADO_CASI/);
+    expect(f).toMatch(/= \(t - llega\) \/ Math\.max/);
     expect(f).toMatch(/titilazo\(uTitila\)/);
     expect(f).not.toMatch(/Math\.sin\(\(t - d\.casi\.t\) \* 9\)/);
   });
@@ -592,7 +594,7 @@ describe("bolillas: la cadena del turno (S21, S23)", () => {
     expect(turnos.size).toBe(d.tiros.length);
   });
 
-  it("la canica de la mano sale de `desde`, pega en `choque` a la hora `tMano` y después deriva a `mano.hasta`", () => {
+  it("la canica de la mano sale de `desde`, toca mi canica (pegada, no encima) a la hora `tMano` y después se corre a `mano.hasta`", () => {
     const c = cadenaDeTiro(tiro);
     // Largada: en el punto del plan, íntegra y volando.
     const largada = canicaDeManoDe(d, c.larga) as CanicaDeMano;
@@ -600,12 +602,14 @@ describe("bolillas: la cadena del turno (S21, S23)", () => {
     expect(largada.u).toBe(0);
     expect(largada.p.x).toBeCloseTo(tiro.desde.x, 9);
     expect(largada.p.y).toBeCloseTo(tiro.desde.y, 9);
-    // En el primer impacto: exactamente `choque`, y ya en la deriva.
+    // En el primer impacto: los dos vidrios pegados (`contactoDe`), y ya en la deriva.
     const toca = canicaDeManoDe(d, tiro.tMano) as CanicaDeMano;
     expect(toca.fase).toBe("deriva");
     expect(toca.u).toBe(0);
-    expect(toca.p.x).toBeCloseTo(tiro.choque.x, 9);
-    expect(toca.p.y).toBeCloseTo(tiro.choque.y, 9);
+    const contacto = contactoDe(tiro.desde, tiro.choque);
+    expect(toca.p.x).toBeCloseTo(contacto.x, 9);
+    expect(toca.p.y).toBeCloseTo(contacto.y, 9);
+    expect(Math.hypot(toca.p.x - tiro.choque.x, toca.p.y - tiro.choque.y)).toBeCloseTo(CONTACTO_MANO, 9);
     // La ida es una recta de `desde` a `choque`: en el medio, sobre la línea y a mitad de camino.
     const medio = canicaDeManoDe(d, (c.larga + c.toca) / 2) as CanicaDeMano;
     expect(medio.fase).toBe("vuela");
@@ -892,7 +896,7 @@ describe("bolillas: la canica que sale del juego (S25)", () => {
   it("mientras juega se dibuja entera, y ninguna canica en juego se dibuja cruzando la tiza", () => {
     expect(RADIO_DIBUJO).toBeCloseTo(CANICA_R * CANICA_ESCALA, 12);
     expect(AIRE_TIZA).toBeGreaterThan(0);
-    expect(LIMITE_EN_JUEGO).toBeLessThan(CIRCULO_R - RADIO_DIBUJO);
+    expect(LIMITE_EN_JUEGO).toBeLessThan(CIRCULO_R - RADIO_VIDRIO);
     for (const n of [8, 12, 18]) {
       for (let semilla = 1; semilla <= 3; semilla++) {
         const ronda = datosDe(n, [Math.min(n - 1, 3)], semilla);
@@ -901,7 +905,7 @@ describe("bolillas: la canica que sale del juego (S25)", () => {
             const dib = dibujoDe(ronda, slot, t);
             if (!dib || !dib.enJuego) return;
             // El cuerpo dibujado, con el radio doblado de S20, siempre adentro de la tiza.
-            expect(Math.hypot(dib.p.x, dib.p.y) + RADIO_DIBUJO, `n ${n} semilla ${semilla} canica ${slot} a los ${t.toFixed(2)}`).toBeLessThanOrEqual(
+            expect(Math.hypot(dib.p.x, dib.p.y) + RADIO_VIDRIO, `n ${n} semilla ${semilla} canica ${slot} a los ${t.toFixed(2)}`).toBeLessThanOrEqual(
               CIRCULO_R + 1e-9,
             );
             // La que juega se ve entera; solo la que sale se apaga.
@@ -923,10 +927,9 @@ describe("bolillas: la canica que sale del juego (S25)", () => {
     // Se fue el velo de siempre sobre la tiza (S25).
     expect(f).not.toMatch(/t < d\.duracion \+ 2/);
     expect(f).not.toMatch(/0\.35 : 1/);
-    // La sombra y la ficha siguen al dibujo: sin dibujo, no hay ninguna de las dos.
+    // La sombra y el nombre siguen al dibujo: sin dibujo, no hay ninguno de los dos (el nombre pegado sale de `dibujoDe`).
     expect(f).toMatch(/dib\.velo/);
-    expect(f).toMatch(/const seVe = dib != null/);
-    expect(f).toMatch(/chip\.visible = [^;]*seVe/);
+    expect(f).toMatch(/const dib = dibujoDe\(d, slot, t\);\s*if \(!dib\) return null;/);
   });
 });
 
@@ -1115,5 +1118,182 @@ describe("el estallido del cierre en cámara lenta (S31)", () => {
     if (anterior?.estallo) expect(final.estallo.vida).toBeGreaterThan(anterior.estallo.vida);
     // La lentitud es de tiempo, no de tamaño: la punta sigue dentro del tope de dos canicas.
     expect(final.estallo.punta).toBeLessThanOrEqual(ESTALLO_PUNTA_TOPE + 1e-9);
+  });
+});
+
+describe("la canica de la mano pega sin atravesar (13 de diciembre de 2026)", () => {
+  it("el contacto del plan es la suma de los dos radios que dibuja la escena, y el límite del dibujo es el mismo en los dos", () => {
+    expect(CONTACTO_MANO).toBeCloseTo(RADIO_MANO + RADIO_VIDRIO, 12);
+    expect(LIMITE_DIBUJO).toBeCloseTo(LIMITE_EN_JUEGO, 12);
+  });
+
+  it("en ningún cuadro la canica de la mano queda encima de la mía: llega, toca y se corre", () => {
+    for (const n of [2, 8, 12, 18]) {
+      for (let semilla = 1; semilla <= 4; semilla++) {
+        const c = contexto(n, [Math.min(n - 1, 3)], semilla);
+        const d = planBolillas(c).datos;
+        for (const tiro of d.tiros) {
+          for (let t = tiro.tMano - TIRADOR; t <= tiro.tMano + T_DESVIO; t += 1 / 60) {
+            const mano = canicaDeManoDe(d, t);
+            if (!mano || mano.tiro !== tiro) continue;
+            const mia = trayectoriaDe(d, tiro.mio, t).p;
+            const dist = Math.hypot(mano.p.x - mia.x, mano.p.y - mia.y);
+            expect(dist, `con ${n}, semilla ${semilla}, a los ${t.toFixed(2)}`).toBeGreaterThanOrEqual(CONTACTO_MANO * 0.98);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("nada atraviesa nada (el gemelo sin navegador de `audit-fisica bolillas`)", () => {
+  it("ningún par de canicas que se ven queda encimado más de un 12 %, y ninguna que juega queda afuera de la tiza", () => {
+    for (const n of [2, 3, 8, 12, 13, 18, 60, 200]) {
+      for (let semilla = 1; semilla <= 4; semilla++) {
+        const d = planBolillas(contexto(n, [Math.min(n - 1, 3)], semilla)).datos;
+        let peor = 0;
+        let cuando = 0;
+        for (let t = 0; t <= d.duracion + 0.5; t += 1 / 60) {
+          const cuerpos: { p: { x: number; y: number }; r: number }[] = [];
+          d.canicas.forEach((_persona, slot) => {
+            const dib = dibujoDe(d, slot, t);
+            if (!dib || dib.velo < 0.6) return;
+            const r = RADIO_VIDRIO * (1 + 0.22 * palpitoDe(d, slot, t));
+            cuerpos.push({ p: dib.p, r });
+            const entrando = t < (d.entradas[slot]?.t ?? 0) + 0.6;
+            if (dib.enJuego && !entrando) expect(Math.hypot(dib.p.x, dib.p.y) + r, `con ${n}, semilla ${semilla}: afuera a los ${t.toFixed(2)}`).toBeLessThanOrEqual(CIRCULO_R + 1e-6);
+          });
+          const mano = canicaDeManoDe(d, t);
+          if (mano && mano.velo >= 0.6) cuerpos.push({ p: mano.p, r: RADIO_MANO });
+          for (let i = 0; i < cuerpos.length; i++) {
+            for (let j = i + 1; j < cuerpos.length; j++) {
+              const a = cuerpos[i] as (typeof cuerpos)[number];
+              const b = cuerpos[j] as (typeof cuerpos)[number];
+              const min = a.r + b.r;
+              const ov = (min - Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y)) / min;
+              if (ov > peor) {
+                peor = ov;
+                cuando = t;
+              }
+            }
+          }
+        }
+        expect(peor, `con ${n}, semilla ${semilla}: lo más encimado, a los ${cuando.toFixed(2)}`).toBeLessThan(0.12);
+      }
+    }
+  });
+});
+
+describe("bolillas: la canica que todavía no entró (13 de diciembre de 2026)", () => {
+  it("antes de su hora no se dibuja, y mientras entra viene de afuera de la tiza y todavía no juega", () => {
+    // Hasta el 13 de diciembre de 2026 se dibujaba desde el primer cuadro, apretada contra la tiza y sin nombre (con más
+    // de doce, detrás de la grilla de la tanda previa).
+    for (const n of [2, 8, 12, 18, 200]) {
+      const d = datosDe(n, [Math.min(n - 1, 3)]);
+      d.entradas.forEach((en, slot) => {
+        expect(dibujoDe(d, slot, en.t - 0.05), `con ${n}, canica ${slot}`).toBeNull();
+        const entra = dibujoDe(d, slot, en.t) as NonNullable<ReturnType<typeof dibujoDe>>;
+        expect(Math.hypot(entra.p.x, entra.p.y), `con ${n}, canica ${slot}`).toBeGreaterThan(CIRCULO_R);
+        expect(entra.enJuego, `con ${n}, canica ${slot}`).toBe(false);
+        expect(entra.velo).toBe(1);
+        const quieta = dibujoDe(d, slot, en.t + RODAR_ENTRA + 0.01) as NonNullable<ReturnType<typeof dibujoDe>>;
+        expect(quieta.enJuego, `con ${n}, canica ${slot}`).toBe(true);
+        expect(Math.hypot(quieta.p.x, quieta.p.y) + RADIO_VIDRIO, `con ${n}, canica ${slot}`).toBeLessThanOrEqual(CIRCULO_R + 1e-9);
+      });
+    }
+  });
+});
+
+describe("nada atraviesa nada en lo que se dibuja, también con varios premios (revisión del 13 de diciembre de 2026)", () => {
+  /** Los premios de una ronda de prueba: `k` puestos sembrados entre los `n`, siempre los mismos para la misma semilla. */
+  const premiosDe = (n: number, k: number, semilla: number): number[] => {
+    const r = sembrar(1000 + semilla);
+    const xs = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [xs[i], xs[j]] = [xs[j] as number, xs[i] as number];
+    }
+    return xs.slice(0, k);
+  };
+
+  /**
+   * Lo más que se enciman dos cuerpos que se ven (con más de 0,3 de velo, así que también la canica que se apaga sobre
+   * la tiza), en el dibujo real: `dibujoDe` con la palpitación del golpe y `canicaDeManoDe`, cada 0,04 s de todo el show.
+   * En fracción de la suma de los radios, como `audit-fisica`.
+   */
+  const peorDibujado = (d: Datos): { solape: number; t: number; que: string } => {
+    let peor = { solape: 0, t: 0, que: "" };
+    for (let t = 0; t <= d.duracion + 0.5; t += 0.04) {
+      const cuerpos: { p: Pun; r: number; que: string }[] = [];
+      d.canicas.forEach((_persona, slot) => {
+        const dib = dibujoDe(d, slot, t);
+        if (!dib || dib.velo < SE_VE) return;
+        cuerpos.push({ p: dib.p, r: RADIO_VIDRIO * (1 + 0.22 * palpitoDe(d, slot, t)), que: `canica ${slot}` });
+      });
+      const mano = canicaDeManoDe(d, t);
+      if (mano && mano.velo >= SE_VE) cuerpos.push({ p: mano.p, r: RADIO_MANO, que: "la de la mano" });
+      for (let i = 0; i < cuerpos.length; i++) {
+        for (let j = i + 1; j < cuerpos.length; j++) {
+          const a = cuerpos[i] as (typeof cuerpos)[number];
+          const b = cuerpos[j] as (typeof cuerpos)[number];
+          const min = a.r + b.r;
+          const solape = (min - Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y)) / min;
+          if (solape > peor.solape) peor = { solape, t, que: `${a.que} y ${b.que}` };
+        }
+      }
+    }
+    return peor;
+  };
+
+  it("con 2 a 200 personas y de 1 a 11 premios, en 30 semillas cada una, ningún par se encima más del 12 % de audit-fisica", () => {
+    // Hasta el 13 de diciembre de 2026: con 12 personas y 11 premios, 18 de cada 100 rondas se encimaban más de un 25 %
+    // (el rodado de quien gana pasaba por encima de otra canica de premio), y la canica de la mano pasaba por encima de
+    // la del tiro anterior mientras se apagaba sobre la tiza.
+    const casos: [number, number][] = [[2, 1], [3, 2], [5, 3], [8, 1], [8, 3], [12, 2], [12, 8], [12, 11], [13, 1], [13, 11], [18, 5], [60, 3], [200, 1], [200, 11]];
+    for (const [n, k] of casos) {
+      for (let semilla = 1; semilla <= 30; semilla++) {
+        const d = planBolillas(contexto(n, premiosDe(n, k, semilla), semilla)).datos;
+        const p = peorDibujado(d);
+        expect(p.solape, `con ${n} y ${k} premios, semilla ${semilla}: ${p.que} a los ${p.t.toFixed(2)} s`).toBeLessThanOrEqual(0.12);
+      }
+    }
+  });
+
+  it("los tres casos de la revisión ya no se enciman", () => {
+    for (const [n, ganadores, semilla] of [[8, [3, 0, 5], 3], [12, [0, 5], 36], [13, [8], 21]] as const) {
+      const d = planBolillas(contexto(n, [...ganadores], semilla)).datos;
+      const p = peorDibujado(d);
+      expect(p.solape, `con ${n}, premios ${ganadores.join(", ")}, semilla ${semilla}: ${p.que} a los ${p.t.toFixed(2)} s`).toBeLessThanOrEqual(0.12);
+    }
+  });
+
+  it("el plan mide lo mismo que se dibuja: sus cuerpos son los de `dibujoDe` y `canicaDeManoDe`", () => {
+    for (const [n, k] of [[2, 1], [8, 3], [12, 11], [60, 2]] as const) {
+      for (let semilla = 1; semilla <= 3; semilla++) {
+        const d = planBolillas(contexto(n, premiosDe(n, k, semilla), semilla)).datos;
+        for (let t = 0; t <= d.duracion + 0.5; t += 0.13) {
+          const delPlan = cuerposDelPlan(d, t);
+          d.canicas.forEach((_persona, slot) => {
+            const dib = dibujoDe(d, slot, t);
+            const cuerpo = delPlan.find((c) => c.quien === slot);
+            expect(!!cuerpo, `con ${n}, canica ${slot} a los ${t.toFixed(2)}`).toBe(!!dib);
+            if (!dib || !cuerpo) return;
+            expect(cuerpo.p.x, `con ${n}, canica ${slot} a los ${t.toFixed(2)}`).toBeCloseTo(dib.p.x, 9);
+            expect(cuerpo.p.y, `con ${n}, canica ${slot} a los ${t.toFixed(2)}`).toBeCloseTo(dib.p.y, 9);
+            expect(cuerpo.velo).toBeCloseTo(dib.velo, 9);
+            expect(cuerpo.r).toBeCloseTo(RADIO_VIDRIO, 12);
+          });
+          const mano = canicaDeManoDe(d, t);
+          const suya = delPlan.find((c) => c.quien === -1);
+          expect(!!suya, `con ${n}, la de la mano a los ${t.toFixed(2)}`).toBe(!!mano);
+          if (mano && suya) {
+            expect(suya.p.x).toBeCloseTo(mano.p.x, 9);
+            expect(suya.p.y).toBeCloseTo(mano.p.y, 9);
+            expect(suya.velo).toBeCloseTo(mano.velo, 9);
+            expect(suya.r).toBeCloseTo(RADIO_MANO, 12);
+          }
+        }
+      }
+    }
   });
 });
