@@ -62,10 +62,11 @@ export async function sePuedeSortearPagando(e: unknown): Promise<boolean> {
   if (!s) return false;
   if (network.name === "testnet" && grifoDisponible()) return true;
   try {
-    const [{ umbralesDe }, { xlmBalance }] = await Promise.all([import("../stellar/chequeo-red"), import("../stellar/wallet-lite")]);
-    const saldo = await Promise.race([xlmBalance(s.address), new Promise<number>((r) => setTimeout(() => r(-1), TOPE_SALDO_MS))]);
+    const [{ RESERVA_BASE_XLM, saldoQueHaceFalta }, { fondosDeLaCuenta }, { xlmBalance }] = await Promise.all([import("../stellar/chequeo-red"), import("../stellar/reserva-de-la-cuenta"), import("../stellar/wallet-lite")]);
+    const { saldo, reserva } = await Promise.race([fondosDeLaCuenta(s.address, xlmBalance), new Promise<{ saldo: number; reserva: number }>((r) => setTimeout(() => r({ saldo: -1, reserva: -1 }), TOPE_SALDO_MS))]);
     const costo = network.name === "mainnet" ? 0.2 : 1;
-    return saldo >= umbralesDe(network.name).comun.margenDeSaldo * costo;
+    // La misma vara de la revisión de la red: el costo con margen, más la reserva de esa cuenta.
+    return saldo >= saldoQueHaceFalta(costo, reserva >= 0 ? reserva : RESERVA_BASE_XLM);
   } catch {
     return false;
   }

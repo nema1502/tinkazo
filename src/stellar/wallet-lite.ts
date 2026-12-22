@@ -173,13 +173,20 @@ export const guestAvailable = (): boolean => network.name === "testnet";
  *
  * Con `?grifo=0` no hace nada ni llama a la red (ver `grifo.ts`): el grifo se
  * apagó a propósito para probar con una cuenta vacía.
+ *
+ * `sin-respuesta`: el grifo no contestó a tiempo. No se sabe si está caído o si tarda en crear la cuenta, así que no es un sí
+ * ni un no: quien llama lo resuelve mirando el saldo.
  */
-export async function fundWithFriendbot(address: string): Promise<void> {
+export async function fundWithFriendbot(address: string): Promise<void | "sin-respuesta"> {
   const grifo = network.friendbotUrl;
   if (!grifo || grifoApagado) return;
   try {
     // Con tope: un grifo que no contesta no puede dejar colgado a quien espera la carga.
-    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS));
+    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS)).catch((e: unknown) => {
+      if (pasoElTope(e)) return null;
+      throw e;
+    });
+    if (!res) return "sin-respuesta";
     if (res.status === 400) {
       // Solo el 400 de "la cuenta ya existe" se carga por la puente. Otro motivo del grifo es un error, y una cuenta de
       // contrato no se puede cargar con un pago de la red de prueba.
@@ -193,6 +200,9 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     throw new Error(WALLET_ERRORS.friendbot, { cause: e });
   }
 }
+
+/** El pedido se cortó por su tope. Los Safari viejos lo dicen con un `AbortError` (`senal-con-plazo.ts`). */
+const pasoElTope = (e: unknown): boolean => ["TimeoutError", "AbortError"].includes((e as { name?: string } | null)?.name ?? "");
 
 /** Lee el motivo de un 400 del grifo: es "la cuenta ya existe" si el cuerpo lo dice ("already" o `op_already_exists`). */
 async function elGrifoDiceQueYaExiste(res: Response): Promise<boolean> {
@@ -224,13 +234,22 @@ export async function cuentaExiste(address: string): Promise<boolean | null> {
   }
 }
 
+/** Lo que Horizon dice de una cuenta, lo que usa esta página. */
+export interface CuentaEnHorizon {
+  subentry_count?: number;
+  num_sponsoring?: number;
+  num_sponsored?: number;
+  balances?: { asset_type?: string; balance?: string; selling_liabilities?: string }[];
+}
+
 /**
  * Cuántos XLM tiene una cuenta. `0` si no existe todavía.
  *
  * Se pregunta a Horizon y no al RPC porque el saldo es un dato de cuenta, no
- * de contrato, y Horizon lo devuelve de una.
+ * de contrato, y Horizon lo devuelve de una. `alLeer` recibe la cuenta entera de
+ * esa misma lectura, para quien necesita algo más que el saldo.
  */
-export async function xlmBalance(address: string): Promise<number> {
+export async function xlmBalance(address: string, alLeer?: (cuenta: CuentaEnHorizon) => void): Promise<number> {
   const base = horizonBase();
   try {
     const res = await fetch(`${base}/accounts/${encodeURIComponent(address)}`, {
@@ -239,7 +258,8 @@ export async function xlmBalance(address: string): Promise<number> {
     // 404 es "la cuenta no existe todavía", que para esto es lo mismo que cero.
     if (res.status === 404) return 0;
     if (!res.ok) return -1;
-    const body = (await res.json()) as { balances?: { asset_type?: string; balance?: string }[] };
+    const body = (await res.json()) as CuentaEnHorizon;
+    alLeer?.(body);
     const native = body.balances?.find((b) => b.asset_type === "native");
     return Number(native?.balance ?? 0);
   } catch {

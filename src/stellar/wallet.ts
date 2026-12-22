@@ -61,6 +61,7 @@ class GuestWallet implements WalletAdapter {
       }
     }
     this.address = this.#keypair.publicKey();
+    // Si el grifo no contestó a tiempo se entra igual: la revisión de la red mira el saldo y lo carga antes del toque.
     if (fresh) await fundWithFriendbot(this.address);
     return this.address;
   }

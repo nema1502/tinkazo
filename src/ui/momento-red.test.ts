@@ -90,7 +90,8 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     await vi.waitFor(() => {
       const botones = [...(caja?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
       expect(botones).toContain("Cargar saldo de prueba");
-    });
+      // Es la primera prueba del archivo: la revisión baja sus módulos en frío, y con la máquina lenta pasa el segundo de siempre.
+    }, { timeout: 20_000 });
     const boton = [...(caja?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Cargar saldo de prueba");
     expect(boton).toBeDefined();
     expect(h.fund).not.toHaveBeenCalled();

@@ -17,7 +17,7 @@ interface Pedido {
   init?: { method?: string; body?: string };
 }
 
-function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean; horaDeLaRed?: string } = {}) {
+function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean; horaDeLaRed?: string; cierreDelLedger?: string } = {}) {
   const pedidos: Pedido[] = [];
   let preguntas = 0;
   const fetchFn = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
@@ -28,6 +28,7 @@ function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSi
       if (preguntas <= (o.cuentaTras ?? 0)) return { ok: false, status: 404, json: async () => ({}) };
       return { ok: true, status: 200, json: async () => ({ sequence: "4242", ...(o.horaDeLaRed ? { last_modified_time: o.horaDeLaRed } : {}) }) };
     }
+    if (url === `${HZ}/ledgers?order=desc&limit=1` && o.cierreDelLedger) return { ok: true, status: 200, json: async () => ({ _embedded: { records: [{ closed_at: o.cierreDelLedger }] } }) };
     if (url === `${HZ}/transactions` && init?.method === "POST" && o.envioSinRespuesta) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (url === `${HZ}/transactions` && init?.method === "POST") return { ok: (o.envio ?? 200) < 300, status: o.envio ?? 200, json: async () => ({}) };
     return { ok: false, status: 404, json: async () => ({}) };
@@ -58,13 +59,31 @@ describe("recargarCuentaExistente", () => {
     expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
   });
 
-  it("si no se sabe la hora de la red, el pago no vence (un reloj atrasado no lo hace nacer vencido)", async () => {
+  it("si Horizon no dice cuándo se creó la puente, vale la hora del último ledger: con el reloj atrasado el pago no nace vencido", async () => {
+    const cierreDelLedger = "2026-12-20T15:00:00Z";
+    const enLaRed = Date.parse(cierreDelLedger) / 1000;
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2020, 0, 1));
-    const m = mundo();
+    vi.setSystemTime((enLaRed - 2 * 3600) * 1000);
+    const m = mundo({ cierreDelLedger });
     await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
     const tx = pagoMandado(m);
-    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe("0");
+    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
+  });
+
+  it("si Horizon no dice la hora, el pago vence igual, con la mejor hora que se tenga: no puede llegar fuera de la ventana", async () => {
+    const enLaRed = Date.UTC(2026, 11, 20, 15) / 1000;
+    const vence = async (extra: Partial<OpcionesDeRecarga>): Promise<string | null | undefined> => {
+      const m = mundo();
+      await recargarCuentaExistente(DESTINO, opciones(m.fetchFn, extra));
+      const tx = pagoMandado(m);
+      return "timeBounds" in tx ? tx.timeBounds?.maxTime : null;
+    };
+    // La hora que ya midió la revisión de la red, aunque el reloj del aparato esté corrido.
+    expect(await vence({ ahoraS: () => enLaRed + 0.4 })).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
+    // Y sin ninguna medida, la del aparato.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(enLaRed * 1000);
+    expect(await vence({})).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
   });
 
   it("cada pedido lleva su tope, aunque el navegador no traiga AbortSignal.timeout (Safari anterior al 16)", async () => {

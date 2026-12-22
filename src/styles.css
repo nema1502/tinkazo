@@ -464,7 +464,7 @@
   .red-estado .red-frase { margin: 0; display: flex; align-items: baseline; gap: 10px; }
   .red-estado .red-ico { flex: none; width: 1.4em; text-align: center; font-weight: 800; }
   .red-estado .red-sub { margin-top: 10px; gap: 8px; }
-  .red-estado .red-sub .mini { min-height: 48px; }
+  .red-estado :is(.red-sub, .fund-addr) .mini { min-height: 48px; }
   /* El detalle técnico de un error, plegado debajo del mensaje (detalle-error.ts): para copiarlo y mandarlo. */
   .txdetalle { margin: 2px 0 0 14px; font-size: 16px; color: var(--ink2); }
   .txdetalle summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
@@ -1023,10 +1023,10 @@
   }
   .fund h3 { font-size: 18px; font-weight: 800; margin: 12px 0 6px; text-wrap: balance; }
   .fund p { font-size: 16px; color: var(--ink2); line-height: 1.55; }
-  .fund .fund-addr {
+  :is(.fund, .red-estado) .fund-addr {
     display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 4px;
   }
-  .fund .fund-addr code {
+  :is(.fund, .red-estado) .fund-addr code {
     font-family: ui-monospace, Consolas, monospace; font-size: 14px; font-weight: 700;
     background: var(--paper); border: 2px solid var(--ink); padding: 8px 12px;
     overflow-wrap: anywhere; flex: 1 1 260px; min-width: 0;

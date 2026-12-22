@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CostoAlto,
   type Diagnostico,
   type FuentesDelChequeo,
   type Pagador,
+  RESERVA_BASE_XLM,
   chequearRed,
   costoDeSelloXlm,
   crearChequeo,
@@ -13,6 +14,7 @@ import {
   simularConRpc,
   umbralesDe,
 } from "./chequeo-red";
+import { saldoParaSellarYGrabar } from "../ui/saldo-de-prueba";
 import { type RpcDeMentira, redFalsa } from "./rpc-falso";
 
 /**
@@ -31,6 +33,7 @@ interface Opciones {
   pagador?: Pagador;
   red?: "testnet" | "mainnet";
   saldo?: () => Promise<number>;
+  reserva?: number;
   saturada?: boolean;
   sinInternet?: boolean;
 }
@@ -47,7 +50,7 @@ function armar(rpcs: Record<string, RpcDeMentira>, o: Opciones = {}) {
     simular: (url) => simularConRpc(url, "AAAA", (u, m, p) => llamarRpc(u, m, p, { fetchFn: falsa.fetch })),
     ahora: () => AHORA,
     elegir: (url, motivo) => void elegidos.push({ url, motivo }),
-    ...(o.saldo ? { saldo: o.saldo } : {}),
+    ...(o.saldo ? { fondos: async () => ({ saldo: await (o.saldo as () => Promise<number>)(), reserva: o.reserva ?? -1 }) } : {}),
     ...(o.saturada ? { saturacionReciente: () => true } : {}),
     ...(o.sinInternet ? { sinInternet: () => true } : {}),
   };
@@ -238,15 +241,44 @@ describe("caso 4: la cuenta que paga por sí misma no tiene saldo", () => {
     expect([d.nivel, d.caso, d.saldoXlm]).toEqual(["rojo", "sin-saldo", 0.01]);
   });
 
-  it("justo en el doble del costo alcanza", async () => {
+  it("justo en el doble del costo más la reserva alcanza", async () => {
     const costo = costoDeSelloXlm(64_099);
-    const d = await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => costo * 2 }).f);
+    const d = await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => costo * 2 + RESERVA_BASE_XLM }).f);
     expect(d.nivel).toBe("verde");
   });
 
   it("con saldo de sobra: verde", async () => {
     const d = await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => 9_999 }).f);
     expect([d.nivel, d.saldoXlm]).toEqual(["verde", 9_999]);
+  });
+
+  it.each(["mainnet", "testnet"] as const)("la vara suma la reserva de la cuenta, que no se puede gastar: falta saldo aunque el número pase el doble del costo (%s)", async (red) => {
+    const costo = costoDeSelloXlm(64_099);
+    const nivel = async (saldoXlm: number, reserva?: number): Promise<[string, string | null]> => {
+      const d = await chequearRed(armar(dos(bien), { red, pagador: "propio", saldo: async () => saldoXlm, ...(reserva !== undefined ? { reserva } : {}) }).f);
+      expect(d.reservaXlm).toBe(reserva !== undefined && reserva >= 0 ? reserva : RESERVA_BASE_XLM);
+      return [d.nivel, d.caso];
+    };
+    // Una cuenta con dos cosas anotadas tiene 2 XLM que no puede gastar.
+    expect(await nivel(2 + costo * 2 - 0.0001, 2)).toEqual(["rojo", "sin-saldo"]);
+    expect(await nivel(2 + costo * 2 + 0.0001, 2)).toEqual(["verde", null]);
+    // Una reserva pagada por otra cuenta no pide nada.
+    expect(await nivel(costo * 2, 0)).toEqual(["verde", null]);
+    // Sin saber la reserva, la de una cuenta común.
+    for (const r of [undefined, -1, Number.NaN]) {
+      expect(await nivel(RESERVA_BASE_XLM + costo * 2 - 0.0001, r)).toEqual(["rojo", "sin-saldo"]);
+      expect(await nivel(RESERVA_BASE_XLM + costo * 2 + 0.0001, r)).toEqual(["verde", null]);
+    }
+  });
+
+  it("la revisión y la carga de saldo de prueba usan la misma vara: lo que la carga da por suficiente, la revisión también", async () => {
+    const costo = costoDeSelloXlm(64_099);
+    for (const reserva of [0, 1, 2.5]) {
+      const justo = saldoParaSellarYGrabar(costo, reserva);
+      const d = async (saldoXlm: number) => (await chequearRed(armar(dos(bien), { pagador: "propio", saldo: async () => saldoXlm, reserva }).f)).nivel;
+      expect(await d(justo), String(reserva)).toBe("verde");
+      expect(await d(justo - 0.0001), String(reserva)).toBe("rojo");
+    }
   });
 
   it("si no se sabe el saldo (-1) o la pregunta falla, no se afirma nada", async () => {

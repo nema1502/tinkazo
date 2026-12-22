@@ -68,7 +68,8 @@ import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_MOMENTO, AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn, tocoSellar } from "../ingreso/tecla";
-import { alSalirDelMomento } from "./al-salir-del-momento";
+import { crearRepintado } from "./repintar-despues";
+import { filaDeDireccion } from "./fila-de-direccion";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
@@ -1733,24 +1734,33 @@ function showFundStep(back: HTMLElement, address: string): void {
 async function refreshFunds(forzar = false): Promise<void> {
   const box = $("fund-box");
   if (!session) {
-    box.style.display = "none";
+    esconderFondos(box);
     return;
   }
   const [{ xlmBalance, activeWallet }, { submitsItself }] = await Promise.all([lite(), import("../stellar/wallet-pollar")]);
   // Una vez que salió como último recurso la caja sigue a la vista hasta que haya
   // saldo: cambiar de idioma vuelve a pintar la página, y no debe esconderla.
   if (!forzar && !cajaDeUltimoRecurso && submitsItself(activeWallet())) {
-    box.style.display = "none";
+    esconderFondos(box);
     return;
   }
   const bal = await xlmBalance(session.address);
   // -1 es "no pude preguntar". Sin respuesta no se afirma nada.
   if (bal < 0 || bal >= 1) {
-    box.style.display = "none";
+    esconderFondos(box);
     cajaDeUltimoRecurso = false;
     return;
   }
   renderFundBox(box, session.address);
+}
+
+/** Volver a pintar la caja de fondos después de una carga: uno solo a la vez, y nunca en el momento del sorteo. */
+const repintarFondos = crearRepintado(() => enElMomentoDelSorteo(), () => void refreshFunds());
+
+/** La caja se va, y con ella lo que quedaba para volver a pintarla. */
+function esconderFondos(box: HTMLElement): void {
+  box.style.display = "none";
+  repintarFondos.cancelar();
 }
 
 /** La caja de fondos ya salió como último recurso (ver `mostrarSinFondos`). */
@@ -1795,20 +1805,7 @@ function renderFundBox(box: HTMLElement, address: string): void {
   p.textContent = t(conGrifo ? "fundBody" : testnet ? "fundBodyOff" : "fundBodyMain");
   box.appendChild(p);
 
-  const row = document.createElement("div");
-  row.className = "fund-addr";
-  const code = document.createElement("code");
-  code.textContent = address;
-  row.appendChild(code);
-
-  const copy = button(t("fundCopy"), "", () => {
-    void navigator.clipboard.writeText(address).then(
-      () => { copy.textContent = t("copied"); },
-      () => { code.focus(); },
-    );
-  });
-  row.appendChild(copy);
-  box.appendChild(row);
+  box.appendChild(filaDeDireccion(address));
 
   const actions = document.createElement("div");
   actions.className = "row";
@@ -1841,10 +1838,8 @@ function renderFundBox(box: HTMLElement, address: string): void {
         // Volver a pintar la caja entera es algo nuevo en pantalla: dentro del momento del sorteo (docs/ux.md, principio 9) espera a
         // que termine. La respuesta al toque en el mismo botón no: es lo que la persona pidió, en una caja que ya estaba a la vista
         // (también la de último recurso, con la lista sellada), y un fallo deja volver a probar.
-        const repintar = (): void => void refreshFunds();
-        const repintarCuandoSePueda = (): void => void (enElMomentoDelSorteo() ? alSalirDelMomento(enElMomentoDelSorteo, repintar) : repintar());
         if (!get.isConnected) {
-          repintarCuandoSePueda();
+          repintarFondos.pedir();
           return;
         }
         const enCamino = r === "en-camino";
@@ -1855,13 +1850,22 @@ function renderFundBox(box: HTMLElement, address: string): void {
         get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
         // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
         // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
-        if (cargada || enCamino) setTimeout(repintarCuandoSePueda, enCamino ? 10_000 : 2500);
+        if (cargada || enCamino) repintarFondos.pedir(enCamino ? 10_000 : 2500);
       })();
     });
     // La caja se volvió a pintar con una carga en camino: el botón sigue apagado y diciendo que carga.
     if (cargandoDesdeLaCaja.has(address)) {
       get.disabled = true;
       get.textContent = t("fundWorking");
+    } else {
+      // Con una carga mandada que todavía puede llegar (la de esta caja o la de antes del toque), el botón lo dice. Queda prendido:
+      // tocarlo solo lee el saldo.
+      void import("./saldo-de-prueba").then(
+        ({ recargasDePrueba }) => {
+          if (!cargandoDesdeLaCaja.has(address) && !get.disabled && recargasDePrueba.enCamino(address)) get.textContent = t("fundStill");
+        },
+        () => undefined,
+      );
     }
     actions.appendChild(get);
   }

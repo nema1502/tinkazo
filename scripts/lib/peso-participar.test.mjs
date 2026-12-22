@@ -166,6 +166,22 @@ describe("la prueba de peso de la página del celular", () => {
     expect(TOPES.celular).toBeLessThan(30.3 * KB);
   });
 
+  it("avisa si una página baja el SDK de Stellar al abrir, y no si lo baja a pedido", () => {
+    const conSdk = { nombre: "sdk-e.js", codigo: ruido(300), fuentes: ["../node_modules/.pnpm/@stellar+stellar-sdk@16.0.0/node_modules/@stellar/stellar-sdk/lib/esm/index.js"] };
+    const deLaPagina = { nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] };
+    const herramienta = '<script type="module" src="/assets/index-h.js"></script>';
+    const aPedido = armarDist([deLaPagina], undefined, [despuesAparte(), conSdk, { nombre: "index-h.js", codigo: "x", fuentes: ["../src/main.ts"] }]);
+    writeFileSync(join(aPedido, "index.html"), herramienta);
+    expect(medir(aPedido).problemas).toEqual([]);
+    // En la página del celular.
+    const enElCelular = medir(armarDist([deLaPagina, conSdk], undefined, [despuesAparte()]));
+    expect(enElCelular.problemas).toHaveLength(1);
+    expect(informe(enElCelular)).toContain("EL ARMADO CAMBIÓ: participar.html baja el SDK de Stellar al abrir (/assets/sdk-e.js)");
+    // Y en la herramienta, que lo trae en lo que precarga.
+    writeFileSync(join(aPedido, "index.html"), `${herramienta}<link rel="modulepreload" href="/assets/sdk-e.js">`);
+    expect(medir(aPedido).problemas.join()).toContain("index.html baja el SDK de Stellar al abrir");
+  });
+
   it("avisa claro si no hay sitio construido o si falta un trozo", () => {
     expect(() => medir(join(tmpdir(), "no-existe-peso"))).toThrow(/Construí el sitio primero/u);
     const dist = armarDist([{ nombre: "participar-a.js", codigo: "x", fuentes: [] }]);

@@ -62,4 +62,11 @@ describe("la llave de la cuenta de prueba", () => {
     const nueva = await (await abrir("testnet")).connect();
     expect(await (await abrir("testnet")).restore()).toBe(nueva);
   });
+
+  it("si el grifo no contesta a tiempo se entra igual, con la misma cuenta que queda guardada", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError"))));
+    const cuenta = await abrir("testnet");
+    const dir = await cuenta.connect();
+    expect(Keypair.fromSecret(guardado.get(GUEST_KEY) ?? "").publicKey()).toBe(dir);
+  });
 });

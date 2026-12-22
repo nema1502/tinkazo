@@ -204,8 +204,9 @@ beforeEach(() => {
   h.getTx.mockReset().mockImplementation(async () => entro(nativeToScVal(7n, { type: "u64" })));
   h.send.mockReset().mockImplementation(async () => ({ status: "PENDING", hash: HASH_FIRMADA, latestLedgerCloseTime: cierre() }));
   h.accountOnRpc.mockReset().mockResolvedValue(true);
-  h.fundWithFriendbot.mockReset().mockResolvedValue(undefined);
-  h.xlmBalance.mockReset().mockResolvedValue(10_000);
+  // Una cuenta de Pollar nace en cero, y al cargarla el saldo aparece.
+  h.xlmBalance.mockReset().mockResolvedValue(0);
+  h.fundWithFriendbot.mockReset().mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
   eventos = [];
   vi.stubGlobal("document", { dispatchEvent: (e: Event) => void eventos.push(e.type) });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -1480,7 +1481,15 @@ describe("un grifo que no contesta", () => {
     const enviar = vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef");
     h.wallet = pollar(enviar);
     // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega a los 30 s.
-    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 30_000)));
+    h.fundWithFriendbot.mockImplementation(
+      () =>
+        new Promise<void>((ok) =>
+          setTimeout(() => {
+            h.xlmBalance.mockResolvedValue(10_000);
+            ok();
+          }, 30_000),
+        ),
+    );
     let listo = false;
     const corrida = sellar().then((r) => {
       listo = true;
@@ -1510,6 +1519,65 @@ describe("un grifo que no contesta", () => {
     expect((error as Error).message).toContain("txInsufficientBalance");
     expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
     expect(eventos).toEqual(["tinkazo:sin-fondos"]);
+  });
+});
+
+describe("la carga del sellado y la de antes del toque son la misma", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("si la de antes del toque sigue en curso, el sellado la espera y no le pide otra al grifo", async () => {
+    let soltar: () => void = () => undefined;
+    h.fundWithFriendbot.mockImplementation(
+      () =>
+        new Promise<void>((ok) => {
+          soltar = () => {
+            h.xlmBalance.mockResolvedValue(10_000);
+            ok();
+          };
+        }),
+    );
+    const { recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
+    void recargasDePrueba.pedir(DIR, 3, recargaDeLaCuenta(DIR, false));
+    await vi.waitFor(() => expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    const enviar = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        setTimeout(() => soltar(), 0);
+        throw sinSaldo();
+      })
+      .mockResolvedValueOnce("deadbeef");
+    h.wallet = pollar(enviar);
+    const { r } = await sellar();
+    expect(r?.txHash).toBe("deadbeef");
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
+    expect(eventos).toEqual([]);
+  });
+
+  it("sigue apenas el saldo subió lo que hacía falta, sin esperar un saldo grande en pleno sellado (#703)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Llegan 60 en vez de los miles de una carga entera: sobra para el sello y la grabación.
+    h.fundWithFriendbot.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(60));
+    h.wallet = pollar(vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef"));
+    let listo = false;
+    const corrida = sellar().then((r) => {
+      listo = true;
+      return r;
+    });
+    let pasaron = 0;
+    for (; pasaron < 30_000 && !listo; pasaron += 250) await avanzar(250);
+    const { r, error } = await corrida;
+    expect(error).toBeUndefined();
+    expect(r?.txHash).toBe("deadbeef");
+    // Antes eran dos esperas de 10 s: la de la carga y la de después.
+    expect(pasaron).toBeLessThan(5_000);
+  });
+
+  it("una cuenta con un poco de saldo, que la red dice que no alcanza, también se carga", async () => {
+    h.xlmBalance.mockResolvedValue(2);
+    h.wallet = pollar(vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef"));
+    const { r } = await sellar();
+    expect(r?.txHash).toBe("deadbeef");
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
   });
 });
 

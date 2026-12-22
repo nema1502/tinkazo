@@ -128,7 +128,7 @@
   body[data-vista="app"][data-tab="nuevo"] main :is(.kicker, .field label, .fund .fund-tag) { font-family: inherit; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink2); }
   body[data-vista="app"][data-tab="nuevo"] main #pick-label { font-size: 18px; font-weight: 800; color: var(--ink); }
   body[data-vista="app"][data-tab="nuevo"] main .fund .fund-tag { color: var(--on-accent); border: 0; border-radius: 8px; transform: none; }
-  body[data-vista="app"][data-tab="nuevo"] main .fund .fund-addr code { border: 1px solid var(--t-borde); border-radius: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.fund, .red-estado) .fund-addr code { border: 1px solid var(--t-borde); border-radius: 8px; }
 
   /* La lista, en fichas parejas. */
   body[data-vista="app"][data-tab="nuevo"] main .names i { background: var(--field); border: 1px solid var(--line); border-radius: 10px; transform: none; padding: 5px 12px 5px 6px; }
