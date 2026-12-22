@@ -142,6 +142,12 @@ export interface Opciones {
   alNoContestar?: () => void;
   /** Se llama una vez, la primera vez que la cadena muestra el sello de este sorteo con lo que trae el enlace. */
   alVerElSello?: () => void;
+  /**
+   * Se espera antes de cada lectura, con lo que ya se durmió entre una y otra (ms): quien llama la hace esperar mientras
+   * nadie mira (la pestaña escondida) o pasado su tope (`espectador.ts`). Ese rato no cuenta para dar por muda a la cadena
+   * ni por inexistente el sello: recién vuelta la pestaña, el teléfono puede no tener señal todavía.
+   */
+  antesDeLeer?: (mirado: number) => Promise<void>;
 }
 
 const leerDeVerdad: Leer = async (contrato, id) => {
@@ -205,8 +211,19 @@ export async function esperarElGrabado(s: SorteoDelEnlace, calculado: LoCalculad
   let avisado = false;
   let mudoAvisado = false;
   let freno = 1;
+  /** Lo dormido entre lecturas, y lo que se esperó de más, sin mirar (`antesDeLeer`, o el teléfono dormido). */
+  let mirado = 0;
+  let sinMirar = 0;
+  const descansar = async (ms: number): Promise<void> => {
+    const antes = ahora();
+    await dormir(ms);
+    await op.antesDeLeer?.(mirado);
+    const deMas = Math.max(0, ahora() - antes - ms);
+    sinMirar += deMas;
+    contesto += deMas;
+  };
   // Los celulares de la sala llegan acá en el mismo segundo: cada uno sale con su desfase.
-  await dormir(azar() * DESFASE_MAX_MS);
+  await descansar(azar() * DESFASE_MAX_MS);
   for (let vuelta = 0; ; vuelta++) {
     if (op.signal?.aborted) return "sin-confirmar";
     let reg: Registro | null = null;
@@ -229,7 +246,7 @@ export async function esperarElGrabado(s: SorteoDelEnlace, calculado: LoCalculad
       selloVisto = true;
       op.alVerElSello?.();
     }
-    if (hay === "nada" && !selloVisto && lleva >= regla.largaIgualTrasMs) throw new NoCoincide("sello");
+    if (hay === "nada" && !selloVisto && lleva - sinMirar >= regla.largaIgualTrasMs) throw new NoCoincide("sello");
     if (!hay && t - contesto >= regla.largaIgualTrasMs) {
       if (!op.alNoContestar) return "sin-confirmar";
       if (!mudoAvisado) {
@@ -241,6 +258,8 @@ export async function esperarElGrabado(s: SorteoDelEnlace, calculado: LoCalculad
       avisado = true;
       op.alTardar?.();
     }
-    await dormir(pausaTras(lleva, azar) * freno);
+    const ms = pausaTras(lleva, azar) * freno;
+    mirado += ms;
+    await descansar(ms);
   }
 }

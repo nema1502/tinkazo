@@ -106,10 +106,11 @@ const ESPERA_DEL_RELOJ_MS = 4_000;
  * primera corona ningún sorteo reescribe su enlace (la corona escribe la marca, y con los premios de a uno los lugares
  * junto con ella): la única señal posible es un contador mayor, si quien organiza cambia el juego en la espera. Que el
  * enlace conteste lo mismo no prueba que la sala siga (issue 621). Por eso no deja de leer a los quince minutos, en
- * ningún tipo de sorteo (issue 692): lee más despacio hasta el tope absoluto, `MIRAR_LA_SALA_TOTAL_MS`, y sigue mirando
- * la cadena, que lo suelta al verlo grabado. Con la pestaña escondida no lee nada, y al volver lee en el acto. Soltado el
- * final con esa marca, la cadena se sigue mirando para ofrecer Compartir al verlo guardado, con `MIRAR_LA_SALA_HASTA_MS`
- * de tope: si quien organiza no lo guarda, cada celular de la sala no lee la cadena para siempre.
+ * ningún tipo de sorteo (issue 692): lee más despacio hasta el tope absoluto, `MIRAR_LA_SALA_TOTAL_MS`, y con el mismo
+ * tope mira la cadena, que lo suelta al verlo grabado. Pasado el tope lee una vez en cada vuelta a la página (issue 721).
+ * Con la pestaña escondida no lee nada, y al volver lee en el acto. Soltado el final con esa marca, la cadena se sigue
+ * mirando para ofrecer Compartir al verlo guardado, `MIRAR_LA_SALA_HASTA_MS` más y después una vez en cada vuelta: si quien
+ * organiza no lo guarda, cada celular de la sala no lee la cadena para siempre.
  */
 export const MIRAR_LA_SALA_MS = 4_000;
 export const MIRAR_LA_SALA_AZAR_MS = 2_000;
@@ -122,6 +123,13 @@ export const MIRAR_LA_SALA_LENTO_MS = 3 * 60_000;
 export const MIRAR_LA_SALA_TOTAL_MS = 2 * 60 * 60_000;
 
 /**
+ * Lo mínimo entre la última lectura del enlace y la que pide volver a la página (issue 721): cinco segundos si la pestaña
+ * estuvo escondida, y diez si solo volvió el foco a la ventana (tocar la barra del navegador y volver también lo avisa).
+ */
+export const VOLVER_A_LEER_MS = 5_000;
+export const VOLVER_CON_FOCO_MS = 10_000;
+
+/**
  * Con los premios de a uno (issue 627), cuánto sigue releyendo su enlace el celular que ya mostró lo que la sala mostró,
  * desde el último lugar nuevo: con el mismo ritmo de `MIRAR_LA_SALA_MS`, que se espacia hasta `MIRAR_LOS_LUGARES_MAX_MS` y
  * vuelve a empezar con cada lugar. Pasado esto, dice que los demás premios se ven en la pantalla de la sala.
@@ -132,6 +140,9 @@ export const MIRAR_LOS_LUGARES_HASTA_MS = 60 * 60_000;
  * La pausa más larga entre lecturas de los lugares: más corta que la de la corona (`MIRAR_LA_SALA_MAX_MS`), porque entre
  * premio y premio suele haber minutos de palabras, y quien ganó el segundo lugar no tiene que esperar casi un minuto con
  * su nombre ya en la pantalla de la sala. Con la pestaña escondida no se lee nada, así que el celular guardado no gasta.
+ *
+ * Queda así a propósito, visto lo que cuesta (issue 632): un celular a la vista lee unas doscientas veces en la hora, y
+ * cien celulares a la vez, unas cinco por segundo. Y es solo entre premio y premio: con el último, deja de leer.
  */
 export const MIRAR_LOS_LUGARES_MAX_MS = 20_000;
 
@@ -492,12 +503,15 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       `<p class="espectador-fin-t">${esc(t("pantallaT"))}</p>` +
         // De a uno, los lugares que llegan después se dicen solos al lector de pantalla: solo el nuevo, no la lista entera.
         `<ol class="espectador-ganadores"${deAUno ? ` aria-live="polite" aria-relevant="additions"` : ""}></ol>` +
-        // Un orden no tiene otro premio: no se pregunta por uno. De a uno, la línea dice cuántos faltan, y se lee cuando cambia.
-        (orden ? "" : `<p class="espectador-sigue"${deAUno ? ` role="status"` : ""}></p>`) +
+        // Un orden no tiene otro premio: no se pregunta por uno. De a uno, la línea dice cuántos faltan, y se lee cuando
+        // cambia. Su texto más largo va en `data-largo`: el CSS le guarda el alto, y al cambiar no corre los botones.
+        (orden ? "" : `<p class="espectador-sigue"${deAUno ? ` role="status" data-largo="${esc(cuantosFaltan(d.winners.length - 1))}"` : ""}><span></span></p>`) +
         `<div class="espectador-acc">` +
         `<button class="ghost" type="button" data-otra-vez>${esc(t("espVerDeNuevo"))}</button>` +
         `<a class="espectador-propio" href="/">${esc(t("espHacerElTuyo"))}</a>` +
         `</div>` +
+        // El lugar del botón que aparece solo (Ver todos o Compartir): reservado desde el principio, no corre a los otros.
+        `<div class="espectador-mas"></div>` +
         // Si Compartir no pudo abrirse, acá se dice por qué. Vacío mientras todo anda.
         `<p class="espectador-aviso" role="alert" data-compartir-aviso></p>`,
     );
@@ -505,11 +519,15 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     otraVez?.addEventListener("click", () => {
       void import("./draw").then((m) => m.verDeNuevo());
     });
+    // Lo que ya se sabe del enlace (las lecturas de antes del show): no se promete algo que no puede llegar (issue 632).
+    prometiendo = enlaceCambia;
     pintarLugares();
     otraVez?.focus({ preventScroll: true });
     void mirarLosLugares();
   };
 
+  /** La línea que promete los lugares que faltan. */
+  const cuantosFaltan = (n: number): string => (n === 1 ? t("espFinFaltaUno") : t("espFinFaltan").replace("{n}", String(n)));
   /** Con los premios de a uno, cuántos lugares la sala todavía no mostró. Cero sin la progresión de a uno. */
   const faltanLugares = (): number => {
     const d = app.drawn;
@@ -518,8 +536,9 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /**
    * El celular promete que los lugares que faltan los va a ver acá: lee un enlace que la sala escribe y hubo novedades no
    * hace mucho (`PROMETER_LOS_LUGARES_MS`). Deja de prometerlo sin novedades, cuando el enlace ya no cambia o pasado el tope.
+   * Null mientras no se sabe: quien entró tarde todavía no leyó su enlace, y no se le dice nada hasta la primera lectura.
    */
-  let prometiendo = true;
+  let prometiendo: boolean | null = null;
 
   /**
    * Lo que salió: los lugares que la sala ya mostró, y debajo cuántos faltan o la pregunta por otro premio. Compartir
@@ -539,23 +558,23 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     // el que llega va arriba de los que ya estaban.
     ponerLugaresNuevos(lista, lugaresVistos(d.winners.length, vistos, datos.z ?? ""), (k) => nombresDeGanadores(datos, [d.winners[k] as number])[0] ?? "");
     const faltan = faltanLugares();
-    const promete = !!ref && prometiendo;
-    const linea = sigue?.querySelector<HTMLElement>(".espectador-sigue");
+    const promete = ref ? prometiendo : false;
+    const linea = sigue?.querySelector<HTMLElement>(".espectador-sigue > span");
     if (linea) {
       const texto =
         faltan === 0
           ? t("espFinSiguiente")
-          : !promete
-            ? t("espFinFaltanSala")
-            : faltan === 1
-              ? t("espFinFaltaUno")
-              : t("espFinFaltan").replace("{n}", String(faltan));
+          : promete === null
+            ? ""
+            : !promete
+              ? t("espFinFaltanSala")
+              : cuantosFaltan(faltan);
       // Lo mismo no se vuelve a escribir: el lector de pantalla lo leería otra vez.
       if (linea.textContent !== texto) linea.textContent = texto;
     }
     const verTodos = sigue?.querySelector<HTMLButtonElement>("[data-ver-todos]");
     const conFoco = !!verTodos && verTodos === document.activeElement;
-    if (faltan > 0 && !promete) {
+    if (faltan > 0 && promete === false) {
       if (!verTodos) ponerVerTodos();
     } else verTodos?.remove();
     if (faltan === 0 && !faltaGuardarlo) ponerCompartir();
@@ -575,8 +594,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    * se ven en la pantalla de la sala. Con todos a la vista, Compartir.
    */
   const ponerVerTodos = (): void => {
-    const acc = sigue?.querySelector<HTMLElement>(".espectador-acc");
-    if (!acc) return;
+    const lugar = sigue?.querySelector<HTMLElement>(".espectador-mas");
+    if (!lugar) return;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ghost";
@@ -590,8 +609,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       // El botón se fue: el foco no se pierde, pasa a lo que sigue (también donde tocar un botón no le da el foco).
       seguirConElFoco();
     });
-    // Al final de la fila: aparecer o irse solo no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
-    acc.append(b);
+    // En su lugar reservado: aparecer o irse solo no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
+    lugar.append(b);
   };
 
   /**
@@ -624,8 +643,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           compartir.removeAttribute("aria-busy");
         });
     });
-    // Al final de la fila, como Ver todos: aparecer no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
-    sigue.querySelector<HTMLElement>(".espectador-acc")?.append(compartir);
+    // En el lugar reservado, como Ver todos: aparecer no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
+    sigue.querySelector<HTMLElement>(".espectador-mas")?.append(compartir);
   };
 
   /**
@@ -702,6 +721,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           ...(op.leer ? { leer: op.leer } : {}),
           ...(op.azar ? { azar: op.azar } : {}),
           noAntesDe: mirarDesde,
+          antesDeLeer: (mirado) => siAlguienMira(mirado >= MIRAR_LA_SALA_TOTAL_MS),
           alTardar: () => {
             if (este === intento && fase === "grabando") linea(t("espTarda"));
           },
@@ -748,6 +768,35 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const ref = op.ref !== undefined ? op.ref : refDelEnlace(location.hash);
   let contador = ref?.n ?? 0;
 
+  /** Lo que dijo del enlace la última lectura que contestó: si la sala todavía lo puede cambiar. Null si no hubo ninguna. */
+  let enlaceCambia: boolean | null = null;
+  /** Cuándo se leyó el enlace por última vez (reloj monótono), y si la pestaña estuvo escondida desde entonces. */
+  let ultimaLectura = Number.NEGATIVE_INFINITY;
+  let estuvoEscondida = false;
+  /** Lee el enlace, por cualquiera de los caminos de esta vista, y anota cuándo y si todavía cambia. Null si no contesta. */
+  const leerElEnlace = async (r: { id: string; clave: string }): ReturnType<typeof releerCorto> => {
+    ultimaLectura = performance.now();
+    estuvoEscondida = document.visibilityState === "hidden";
+    const leido = await (op.releer ?? releerCorto)(r.id, r.clave).catch(() => null);
+    if (leido) enlaceCambia = leido.cambia;
+    return leido;
+  };
+  /** Los que esperan a que la persona vuelva a la página (`alVolver`), sin pausa que cortar. */
+  const esperanLaVuelta: (() => void)[] = [];
+  /** Con la pestaña escondida nadie mira, y con `tope` ya se leyó lo que se iba a leer solo: espera a que la persona vuelva. */
+  const siAlguienMira = async (tope = false): Promise<void> => {
+    if (tope || document.visibilityState === "hidden") await new Promise<void>((r) => esperanLaVuelta.push(r));
+  };
+  /**
+   * Espera con `esperar` y devuelve lo que pasó de verdad, para los topes: volver a la página corta la pausa, y una pausa
+   * cortada no gasta la pausa entera (issue 721). Nunca más que `ms`: el rato con el teléfono dormido no cuenta.
+   */
+  const loQuePaso = async (ms: number, esperar: (ms: number) => Promise<void>): Promise<number> => {
+    const antes = performance.now();
+    await esperar(ms);
+    return Math.min(ms, performance.now() - antes);
+  };
+
   /**
    * Con los premios de a uno (issue 627), Lo que salió relee el enlace mientras falten lugares: la sala escribe cuántos
    * mostró (`l`) recién con el show de cada lugar terminado (`corona-de-la-sala.ts`), así que el celular nunca muestra
@@ -761,15 +810,15 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   let despertar: (() => void) | null = null;
   /** Lo mismo para la espera de la corona (`mirarLaSala`): al volver a la página lee en el acto. Null si no está esperando. */
   let despertarLaCorona: (() => void) | null = null;
-  /** Espera `ms`, o con null hasta que la persona vuelva a la página. `despertar` la corta antes. */
-  const esperarLosLugares = (ms: number | null): Promise<void> =>
+  /** Espera `ms`. `despertar` la corta antes. */
+  const esperarLosLugares = (ms: number): Promise<void> =>
     new Promise<void>((r) => {
       const listo = (): void => {
         if (despertar === listo) despertar = null;
         r();
       };
       despertar = listo;
-      if (ms !== null) pendientes.push(window.setTimeout(listo, ms));
+      pendientes.push(window.setTimeout(listo, ms));
     });
   const mirarLosLugares = async (deInmediato = false): Promise<void> => {
     // Una vista que ya no está en la página no lee nada: los lugares del sorteo son de la que está a la vista.
@@ -780,28 +829,26 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     let esperado = 0;
     let pausa = MIRAR_LA_SALA_MS;
     let leerYa = deInmediato;
-    const dejarDePrometer = (): void => {
-      if (!prometiendo) return;
-      prometiendo = false;
+    const prometer = (si: boolean): void => {
+      if (prometiendo === si) return;
+      prometiendo = si;
       pintarLugares();
     };
     try {
       while (este === intento && fase === "fin" && faltanLugares() > 0 && esperado < MIRAR_LOS_LUGARES_HASTA_MS) {
         if (!leerYa) {
           if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LOS_LUGARES_MAX_MS);
-          const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
-          esperado += ms;
-          await esperarLosLugares(ms);
+          // Sin saber todavía qué prometer, la primera lectura sale enseguida: solo su azar, para no leer todos juntos.
+          const ms = (prometiendo === null ? 0 : pausa) + azar() * MIRAR_LA_SALA_AZAR_MS;
+          esperado += await loQuePaso(ms, esperarLosLugares);
           if (este !== intento || fase !== "fin") return;
         }
         leerYa = false;
         // Con la pestaña escondida nadie mira: no se lee el enlace (ni batería ni datos) hasta que la persona vuelve, y
         // entonces se lee en el acto. Ese rato no cuenta para los topes.
-        if (document.visibilityState === "hidden") {
-          await esperarLosLugares(null);
-          if (este !== intento || fase !== "fin") return;
-        }
-        const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
+        await siAlguienMira();
+        if (este !== intento || fase !== "fin") return;
+        const r = await leerElEnlace(ref);
         const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
         const d = app.drawn;
         if (este !== intento || fase !== "fin" || !d || d.revelados === undefined || !capa.isConnected) return;
@@ -813,23 +860,48 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           pintarLugares();
         } else if (r && !r.cambia) {
           // El servicio ya no deja cambiar este enlace: la sala no puede escribir nada más. No se promete ni se sigue leyendo.
-          dejarDePrometer();
+          prometer(false);
           return;
-        } else if (esperado >= PROMETER_LOS_LUGARES_MS) dejarDePrometer();
+        } else if (esperado >= PROMETER_LOS_LUGARES_MS) prometer(false);
+        else if (prometiendo === null) prometer(true);
       }
-      if (este === intento && fase === "fin" && faltanLugares() > 0) dejarDePrometer();
+      if (este === intento && fase === "fin" && faltanLugares() > 0) prometer(false);
     } finally {
       mirandoLosLugares = false;
     }
   };
-  /** La persona vuelve a la página con lugares que faltan: el celular vuelve a mirar el enlace, si dejó de hacerlo. */
+  /** La lectura que quedó para dentro de un rato, porque la persona volvió enseguida de la última. Null si no hay. */
+  let volverDespues: number | null = null;
+  /**
+   * La persona vuelve a la página: el celular lee ahora lo que esperaba, y vuelve a mirar los lugares que faltan si dejó de
+   * hacerlo. Con un mínimo desde la última lectura del enlace (`VOLVER_A_LEER_MS`, `VOLVER_CON_FOCO_MS`): ir y venir muchas
+   * veces no lo lee otras tantas.
+   */
   const alVolver = (): void => {
     // La vista se quitó de la página sin pasar por salir: deja de escuchar.
     if (!capa.isConnected) {
       soltarElVolver();
       return;
     }
-    if (document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden") {
+      estuvoEscondida = true;
+      return;
+    }
+    // Las lecturas que esperaban a que alguien mirara ya cumplieron su pausa: salen en el acto.
+    for (const r of esperanLaVuelta.splice(0)) r();
+    const falta = ultimaLectura + (estuvoEscondida ? VOLVER_A_LEER_MS : VOLVER_CON_FOCO_MS) - performance.now();
+    if (falta > 0) {
+      // Volvió de otra pestaña enseguida de una lectura: lee cuando se cumpla el mínimo, si nada leyó antes. Con solo el foco,
+      // la página estuvo a la vista todo el tiempo y sigue con su pausa.
+      if (estuvoEscondida && volverDespues === null) {
+        volverDespues = window.setTimeout(() => {
+          volverDespues = null;
+          alVolver();
+        }, falta);
+        pendientes.push(volverDespues);
+      }
+      return;
+    }
     // Si el celular espera la corona, lee ahora: la marca que la sala puso mientras tanto llega enseguida.
     despertarLaCorona?.();
     // Si el celular ya estaba mirando, deja de esperar y lee ahora: lo que la sala mostró mientras tanto llega enseguida.
@@ -845,7 +917,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   let jugando = false;
   const releer = async (): Promise<void> => {
     if (!ref || jugando) return;
-    const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
+    const r = await leerElEnlace(ref);
     if (!r || r.n < contador || jugando) return;
     const nuevos = datosDelEnlace(r.ruta.slice(1));
     if (!nuevos || nuevos.h !== 1 || !mismoSorteo(datos, nuevos)) return;
@@ -959,16 +1031,17 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         // no deja de leerlo hasta el tope absoluto, para enterarse de la marca aunque llegue mucho después (issue 692).
         // Pasados quince minutos sin señal de vida lee más despacio. La única señal posible en este tramo es un contador
         // mayor del mismo sorteo (quien organiza cambió el juego en la espera): vuelve a la pausa de un minuto. Que el
-        // enlace conteste lo mismo no prueba nada, porque sigue en el servicio aunque la sala no esté (issue 621).
+        // enlace conteste lo mismo no prueba nada, porque sigue en el servicio aunque la sala no esté (issue 621). Los
+        // lugares (`l`) no son una señal: la sala los escribe junto con la marca, que ya termina esta espera.
+        // Pasado el tope absoluto lee solo cuando la persona vuelve a la página, una vez cada vuelta (issue 721).
         let esperado = 0;
         let sinVerLaSala = 0;
         let total = 0;
         let ultimoN = ref.n;
-        let ultimoL = datos.l ?? 1;
         let pausa = MIRAR_LA_SALA_MS;
         /**
-         * Espera `ms`, o con null hasta que la persona vuelva a la página. Volver a la página (`alVolver`) la corta antes,
-         * y también el corte de la espera de la corona, así no queda colgada con la pestaña escondida.
+         * Espera `ms`, o con null (pasado el tope) hasta que la persona vuelva a la página. Volver a la página (`alVolver`)
+         * la corta antes, y también el corte de la espera de la corona.
          */
         const esperarLaCorona = (ms: number | null): Promise<void> =>
           new Promise<void>((r) => {
@@ -981,34 +1054,31 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
             corte.signal.addEventListener("abort", listo);
             if (ms !== null) pendientes.push(window.setTimeout(listo, ms));
           });
-        while (!corte.signal.aborted && este === intento && total < MIRAR_LA_SALA_TOTAL_MS) {
+        while (!corte.signal.aborted && este === intento) {
           if (sinVerLaSala >= MIRAR_LA_SALA_HASTA_MS) pausa = MIRAR_LA_SALA_LENTO_MS;
           else if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
-          const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
-          esperado += ms;
-          sinVerLaSala += ms;
-          total += ms;
-          await esperarLaCorona(ms);
+          if (total >= MIRAR_LA_SALA_TOTAL_MS) await esperarLaCorona(null);
+          else {
+            const paso = await loQuePaso(pausa + azar() * MIRAR_LA_SALA_AZAR_MS, esperarLaCorona);
+            esperado += paso;
+            sinVerLaSala += paso;
+            total += paso;
+          }
           if (corte.signal.aborted || este !== intento) return;
           // Con la pestaña escondida nadie mira: no se lee el enlace (ni batería ni pedidos al servicio) hasta que la
           // persona vuelve, y entonces se lee en el acto. Ese rato no cuenta para los topes.
-          if (document.visibilityState === "hidden") {
-            await esperarLaCorona(null);
-            if (corte.signal.aborted || este !== intento) return;
-          }
-          const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
+          await siAlguienMira();
+          if (corte.signal.aborted || este !== intento) return;
+          const r = await leerElEnlace(ref);
           const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
           if (nuevos?.f === 1 && mismoSorteo(datos, nuevos)) {
             coronada = true;
             probarLaCorona();
             return;
           }
-          if (nuevos && mismoSorteo(datos, nuevos)) {
-            const nuevoL = nuevos.l ?? 1;
-            const salaViva = nuevoL > ultimoL || (!!r && r.n > ultimoN);
-            ultimoL = Math.max(ultimoL, nuevoL);
-            if (r) ultimoN = Math.max(ultimoN, r.n);
-            if (salaViva) sinVerLaSala = 0;
+          if (r && nuevos && mismoSorteo(datos, nuevos) && r.n > ultimoN) {
+            ultimoN = r.n;
+            sinVerLaSala = 0;
           }
         }
       };
@@ -1051,12 +1121,18 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       // La cadena, desde que acepta el sorteo grabado (en el reloj de la ronda): verlo grabado con los mismos ganadores
       // suelta el final, y nada más. Si no contesta, sigue mirando: soltarlo sin verlo podía mostrar quién gana con una
       // sala que todavía no lanzó. Hasta el 16 de noviembre de 2026 se soltaba igual a los dos minutos.
+      let miradoEnLaCadena = 0;
+      let topeDeLaCadena = MIRAR_LA_SALA_TOTAL_MS;
       const grabado = esperarElGrabado(sorteo, calculado, {
         ...(op.leer ? { leer: op.leer } : {}),
         ...(op.azar ? { azar: op.azar } : {}),
         signal: cadena.signal,
         ahora: () => hora() * 1000,
         noAntesDe: horaDeMirarLaCadena(datos.r) * 1000,
+        antesDeLeer: (mirado) => {
+          miradoEnLaCadena = mirado;
+          return siAlguienMira(mirado >= topeDeLaCadena);
+        },
         alVerElSello: () => {
           selloVisto = true;
           probarLaCorona();
@@ -1081,10 +1157,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       soltarElFinal();
       if (terminoSinShow) loQueSalio();
       // Soltado con la marca de la sala: se sigue mirando la cadena hasta verlo grabado, y ahí se ofrece Compartir. Si lo
-      // grabado no es lo que calculó, no queda a la vista. Como mucho `MIRAR_LA_SALA_HASTA_MS`: después deja de leerla, y
-      // Lo que salió queda sin Compartir.
+      // grabado no es lo que calculó, no queda a la vista. Como mucho `MIRAR_LA_SALA_HASTA_MS` más con la página a la vista:
+      // después la lee una vez en cada vuelta, y mientras no lo vea grabado Lo que salió queda sin Compartir.
       if (visto === "corona") {
-        pendientes.push(window.setTimeout(() => cadena.abort(), MIRAR_LA_SALA_HASTA_MS));
+        topeDeLaCadena = miradoEnLaCadena + MIRAR_LA_SALA_HASTA_MS;
         grabado
           .then((v) => {
             if (v !== "grabado" || este !== intento) return;
@@ -1314,9 +1390,15 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
  * token de la sala, solo lee `/vivo` y manda su nombre cifrado. El resultado se calcula con la
  * misma matemática que en la pantalla (`ganadoresDe`): si la lista del celular no es exactamente
  * la que se selló, la vista no afirma nada. Es una ronda de ejemplo: sin comprobante y sin premio
- * que entregar, lo dice abajo, como el modo stand.
+ * que entregar, lo dice abajo, como el modo stand. Sin datos, el QR de la sala llegó roto: en vez de caer callado en la
+ * portada, el mismo aviso que el del espectador, con la acción para seguir (issue 589).
  */
-export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()): boolean {
+export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = getLang()): boolean {
+  if (!datos) {
+    avisarEnlaceRoto(lang);
+    return false;
+  }
+  const d: DatosParticipante = datos;
   if (document.querySelector(".participante")) return false;
   setLang(lang);
   const servicio = servicioDeSala();
@@ -1435,7 +1517,8 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     // de acá abajo, y `maxLength` cuenta unidades de texto. Es solo un freno para un pegado enorme.
     // Con el enlace de una pantalla anterior (sin la marca) esa pantalla borra de la sala lo de más de 40: el campo corta ahí, como siempre.
     input.maxLength = d.largos ? 200 : 40;
-    input.autocomplete = "off";
+    // El teléfono ofrece el nombre guardado arriba del teclado: se anota con un toque, y se puede escribir otro (issue 589).
+    input.autocomplete = "name";
     input.placeholder = t("jiPNombrePh");
     label.append(input);
     const boton = document.createElement("button");

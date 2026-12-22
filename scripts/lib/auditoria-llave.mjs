@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./browser.mjs";
-import { esDelOrigen, esDeLocalhost, rutaAdentro } from "./sitio-local.mjs";
+import { esDelOrigen, esDeLaDireccion, esDeLocalhost, rutaAdentro } from "./sitio-local.mjs";
 import { teclaDeSellar } from "./textos-de-la-tecla.mjs";
 
 const raiz = new URL("../../", import.meta.url);
@@ -38,6 +38,10 @@ const { Address, Keypair, xdr } = await import("@stellar/stellar-sdk/base");
 
 /** La base del portero en el armado del auditor: nunca contesta nadie más que este guion. */
 export const PORTERO = "http://127.0.0.1:8799";
+/** Los servidores de la red de prueba que contesta la red de mentira, y el guion del botón de Google. */
+const RPCS = ["https://soroban-testnet.stellar.org", "https://rpc.ankr.com"];
+const HORIZON = "https://horizon-testnet.stellar.org";
+const GOOGLE = "https://accounts.google.com/gsi/client";
 /** El contrato de los sorteos de la red de prueba (el que lee el sitio para saber si un sello entró). */
 const CONTRATO_DEL_SORTEO = JSON.parse(readFileSync(new URL("src/stellar/deployments.json", raiz), "utf8")).testnet.contractId;
 export const DESPLEGADOR = ayuda.DESPLEGADOR_DE_PRUEBA.publicKey();
@@ -448,10 +452,10 @@ export async function auditarLaLlave(o) {
           // El módulo de la llave tarda en bajar (una conexión lenta): el resto del sitio, como siempre.
           if (caso.demoraDelModulo && /\/assets\/modulo-de-prueba[^/]*\.js/.test(url)) await sleep(caso.demoraDelModulo);
           if (esDelOrigen(url, origen)) return page.send("Fetch.continueRequest", { requestId }).catch(() => {});
-          if (url.startsWith(PORTERO)) r = request.method === "OPTIONS" ? { estado: 204, cuerpo: "", tipo: "text/plain" } : await mundo.portero(url, request.postData ?? "");
-          else if (/soroban-testnet\.stellar\.org|rpc\.ankr\.com/.test(url)) r = request.method === "POST" ? await mundo.rpc(request.postData ?? "{}") : null;
-          else if (/horizon-testnet\.stellar\.org/.test(url)) r = await mundo.horizon(url);
-          else if (url.startsWith("https://accounts.google.com/gsi/client")) r = { estado: 200, cuerpo: GUION_DE_GOOGLE, tipo: "application/javascript" };
+          if (esDelOrigen(url, PORTERO)) r = request.method === "OPTIONS" ? { estado: 204, cuerpo: "", tipo: "text/plain" } : await mundo.portero(url, request.postData ?? "");
+          else if (RPCS.some((rpc) => esDelOrigen(url, rpc))) r = request.method === "POST" ? await mundo.rpc(request.postData ?? "{}") : null;
+          else if (esDelOrigen(url, HORIZON)) r = await mundo.horizon(url);
+          else if (esDeLaDireccion(url, GOOGLE)) r = { estado: 200, cuerpo: GUION_DE_GOOGLE, tipo: "application/javascript" };
           if (!r) return page.send("Fetch.failRequest", { requestId, errorReason: "ConnectionFailed" }).catch(() => {});
           return page
             .send("Fetch.fulfillRequest", {

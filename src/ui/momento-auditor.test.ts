@@ -63,17 +63,118 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
-  it("una pregunta que ya estaba escondida y se muestra no cuenta solo si cambió de idioma, y una nueva sí", async () => {
-    document.body.innerHTML = `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="tradu">¿Estás en la lista?</p></div>`;
+  it("una pregunta que ya estaba escondida y se muestra cuenta, con el mismo texto o con otro: el auditor no conoce traducciones", async () => {
+    document.body.innerHTML = `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="otro">¿Estás en la lista?</p></div><p id="quieta">¿Estás aquí?</p>`;
     momento().armar(REGLAS_DEL_MOMENTO);
     (document.getElementById("oculto") as HTMLElement).style.display = "block";
-    (document.getElementById("tradu") as HTMLElement).textContent = "Are you on the list?";
+    (document.getElementById("otro") as HTMLElement).textContent = "Are you on the list?";
     document.body.insertAdjacentHTML("beforeend", `<p>¿Querés preparar este aparato?</p>`);
     await calma();
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
       ["pregunta", expect.stringContaining("#ya")],
+      ["pregunta", expect.stringContaining("#otro")],
       ["pregunta", expect.stringContaining("¿Querés preparar este aparato?")],
     ]);
+  });
+
+  it("una pregunta en un enlace o un role=button se anota, y el rótulo de un button no", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<a href="#" id="enlace">¿Querés guardar tu cuenta?</a><div role="button" id="tarjeta">¿Otra vuelta?</div>` +
+        `<button id="boton"><span>¿Seguir?</span></button>`,
+    );
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#enlace")],
+      ["pregunta", expect.stringContaining("#tarjeta")],
+    ]);
+  });
+
+  it("solo el relator del show queda exento de las preguntas: lo demás del show se mira", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="stadium"><div id="commentary">¿Cae o no cae?</div></div><div id="commentary-sr">¿Quién llega?</div>` +
+        `<div class="espera"><p id="en-la-espera">¿Listos?</p></div><div class="pantalla"><h3 id="en-la-grande">¿Otro premio?</h3></div>`,
+    );
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#en-la-espera")],
+      ["pregunta", expect.stringContaining("#en-la-grande")],
+    ]);
+  });
+
+  it("lo que está bajo un aria-hidden no se ve, y al sacarlo se anota", async () => {
+    document.body.innerHTML = `<div id="tapa" aria-hidden="true"><div role="dialog" id="adentro">Hola</div><button id="oferta">Comprá sorteos</button></div>`;
+    momento().armar(REGLAS_DEL_MOMENTO);
+    await calma();
+    (document.getElementById("tapa") as HTMLElement).removeAttribute("aria-hidden");
+    await calma();
+    expect(momento().desarmar().map((e) => e.que)).toEqual(["ventana-de-la-pagina", "oferta"]);
+  });
+
+  it("una ventana, una oferta y una pregunta adentro de un shadow root abierto se anotan", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const raiz = host.attachShadow({ mode: "open" });
+    momento().armar(REGLAS_DEL_MOMENTO);
+    raiz.innerHTML = `<div role="dialog" id="s-ventana">Hola</div><button id="s-oferta">Comprá sorteos</button><p id="s-pregunta">¿Querés guardar?</p>`;
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["ventana-de-la-pagina", expect.stringContaining("#s-ventana")],
+      ["oferta", expect.stringContaining("#s-oferta")],
+      ["pregunta", expect.stringContaining("#s-pregunta")],
+    ]);
+  });
+
+  it("un shadow root nuevo que aparece después de armar también se mira", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.attachShadow({ mode: "open" });
+    await calma();
+    host.shadowRoot!.innerHTML = `<button id="tarde">Comprá sorteos</button>`;
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["oferta", expect.stringContaining("#tarde")]]);
+  });
+
+  it("a un botón nuevo al que después solo le cambia el texto de adentro también se lo mira", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML("beforeend", `<button id="b"><span></span></button>`);
+    await calma();
+    (document.getElementById("b")!.firstChild as HTMLElement).append("Comprá sorteos");
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["oferta", expect.stringContaining("#b")]]);
+  });
+
+  it("un cambio en una página de 2000 nombres mira solo lo que cambió, no el árbol entero", async () => {
+    document.body.innerHTML = `<ul id="nombres">${Array.from({ length: 2000 }, (_, i) => `<li>Nombre ${i}</li>`).join("")}</ul><div id="cartel"></div>`;
+    await calma();
+    momento().armar(REGLAS_DEL_MOMENTO);
+    // Cuántos elementos recorre la guardia con sus búsquedas: antes eran los 2000 y algo más, en cada lote de cambios.
+    let recorridos = 0;
+    const originales = [Element.prototype, Document.prototype].map((p) => [p, p.querySelectorAll] as const);
+    for (const [p, f] of originales) {
+      p.querySelectorAll = function (this: ParentNode, sel: string) {
+        const r = f.call(this, sel);
+        recorridos += r.length;
+        return r;
+      } as typeof p.querySelectorAll;
+    }
+    try {
+      const t0 = performance.now();
+      (document.getElementById("cartel") as HTMLElement).textContent = "Ana gana";
+      await calma();
+      const ms = performance.now() - t0;
+      console.info(`un cambio con 2000 nombres: ${recorridos} elementos recorridos, ${ms.toFixed(1)} ms`);
+      expect(recorridos).toBeLessThan(50);
+      (document.getElementById("cartel") as HTMLElement).innerHTML = `<span>¿Querés guardar?</span>`;
+      await calma();
+    } finally {
+      for (const [p, f] of originales) p.querySelectorAll = f;
+    }
+    expect(momento().desarmar().map((e) => e.que)).toEqual(["pregunta"]);
   });
 
   it("una pregunta en un aside, un output o un code, y el relator del estadio no cuenta", async () => {

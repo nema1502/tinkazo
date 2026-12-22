@@ -1,6 +1,6 @@
 import { onLangChange, t } from "../i18n";
 import { modesVisible, requestedMode } from "../modos/bandera";
-import { isSecretSantaPrize, noHaySecreto, secretPrize } from "../modos/amigo";
+import { isSecretSantaPrize, noHaySecreto, premioDelAmigo } from "../modos/amigo";
 import { isTurnPrize, turnPrize } from "../modos/turnos";
 import { repetidos } from "../buscar";
 import { nombresSinJuntar } from "./cuidado-lista";
@@ -102,7 +102,7 @@ const esElDeSiempre = (premio: string): boolean =>
 const esDeAlgunModo = (premio: string): boolean => isTurnPrize(premio) || isSecretSantaPrize(premio);
 
 /** El nombre que queda en el modo elegido: el que escribió la persona si ya empieza con la frase, la frase sola si no escribió nada, y la frase por delante si no. */
-const nombreDelModo = (texto: string): string => (amigo ? secretPrize(texto, t("amigoPrize")) : turnPrize(texto, t("turnsPrize")));
+const nombreDelModo = (texto: string): string => (amigo ? premioDelAmigo(texto, t("amigoPrize")) : turnPrize(texto, t("turnsPrize")));
 
 /**
  * Los rótulos que cambian con el modo: se cambia la clave (`data-i`) y el cambio de idioma los sigue traduciendo. El

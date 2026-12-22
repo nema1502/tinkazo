@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import {
@@ -6,6 +8,7 @@ import {
   type Guardia,
   type Pendiente,
   LO_QUE_HOY_NO_CUMPLE,
+  REGLAS_QUE_ESCONDEN,
   SHOW_DEL_SORTEO,
   abrirGuardia,
   comprobarElMomento,
@@ -146,8 +149,13 @@ describe("lo que la guardia ve", () => {
   });
 
   it("las otras formas de ofrecer, en los dos idiomas, y no un botón cualquiera", async () => {
+    // Las ofertas son formas de decirlo que la regla tiene que reconocer aunque el sitio no las use hoy: van escritas. Los botones
+    // comunes, que nunca son una oferta, salen de los textos del sitio.
     const ofertas = ["Sumá 5 sorteos", "Add more draws", "Upgrade", "Ver precios", "Ver los planes", "See plans"];
-    const comunes = ["Volver", "Cerrar", "Ver el comprobante", "Otro premio", "Sortear de nuevo", "Sumar uno", "Sumar a un evento"];
+    const claves = ["momVolver", "impClose", "salaCerrar", "againSin", "winnersMas", "winnersMenos", "partSumar", "partSumarTurno"];
+    const comunes = (["es", "en"] as const).flatMap((l) => claves.map((k) => String(T[l][k]).replace(/\{nombre\}/g, "Ana")));
+    expect(comunes.every((c) => c.length > 3)).toBe(true);
+    comunes.push("Ver el comprobante", "Sortear de nuevo", "Sumar a un evento");
     const g = abrir();
     for (const o of [...comunes, ...ofertas]) {
       const b = document.createElement("button");
@@ -192,19 +200,27 @@ describe("lo que la guardia ve", () => {
     ]);
   });
 
-  it("una pregunta que ya estaba escondida y se muestra no cuenta solo si cambió de idioma, y una nueva sí", async () => {
+  it("una pregunta escondida que se muestra no cuenta solo si es la traducción conocida de la que decía, y cualquier otra sí", async () => {
+    // Las dos lenguas de la misma clave del diccionario son una traducción conocida: lo demás es una pregunta nueva.
+    const ES = T.es.loreTinkazoQ as string;
+    const EN = T.en.loreTinkazoQ as string;
+    expect(ES).toMatch(/¿/);
     document.body.innerHTML =
-      `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="tradu">¿Estás en la lista?</p></div>`;
+      `<div id="oculto" style="display:none"><p id="ya">${ES}</p><p id="tradu">${ES}</p><p id="otra-clave">${ES}</p><p id="otra-pregunta">${ES}</p></div>`;
     const g = abrir();
     (document.getElementById("oculto") as HTMLElement).style.display = "block";
-    (document.getElementById("tradu") as HTMLElement).textContent = "Are you on the list?";
+    (document.getElementById("tradu") as HTMLElement).textContent = EN;
+    (document.getElementById("otra-clave") as HTMLElement).textContent = T.en.loreDrandQ as string;
+    (document.getElementById("otra-pregunta") as HTMLElement).textContent = "¿Querés preparar este aparato?";
     const nueva = document.createElement("p");
-    nueva.textContent = "¿Querés preparar este aparato?";
+    nueva.textContent = "¿Querés guardar tu cuenta?";
     document.body.append(nueva);
     await calma();
     expect(g.soltar().map((a) => a.detalle)).toEqual([
       expect.stringContaining("#ya"),
-      expect.stringContaining("¿Querés preparar este aparato?"),
+      expect.stringContaining("#otra-clave"),
+      expect.stringContaining("#otra-pregunta"),
+      expect.stringContaining("¿Querés guardar tu cuenta?"),
     ]);
   });
 
@@ -234,27 +250,144 @@ describe("lo que la guardia ve", () => {
     ]);
   });
 
-  it("una pregunta dentro de un enlace o una tarjeta clicable se anota, y el botón mismo no", async () => {
+  it("una pregunta en un enlace, en una tarjeta clicable o dentro de ellos se anota, y el rótulo de un button no", async () => {
     const g = abrir();
     document.body.innerHTML =
-      `<a href="#" id="enlace"><p id="en-el-enlace">¿Querés guardar tu cuenta?</p></a>` +
-      `<div role="button" id="tarjeta"><span id="en-la-tarjeta">¿Otra vuelta?</span></div>` +
-      `<button id="boton"><span>¿Seguir?</span></button>`;
+      `<a href="#" id="enlace">¿Querés guardar tu cuenta?</a>` +
+      `<a href="#" id="otro-enlace"><p id="en-el-enlace">¿Querés guardar tu cuenta?</p></a>` +
+      `<div role="button" id="tarjeta">¿Otra vuelta?</div>` +
+      `<div role="button" id="tarjeta-con-texto"><span id="en-la-tarjeta">¿Otra vuelta?</span></div>` +
+      `<button id="boton">¿Seguir?</button>` +
+      `<button id="boton-con-texto"><span>¿Seguir?</span></button>`;
     await calma();
     expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#enlace"),
       expect.stringContaining("#en-el-enlace"),
+      expect.stringContaining("#tarjeta"),
       expect.stringContaining("#en-la-tarjeta"),
     ]);
   });
 
-  it("las preguntas del relator del estadio y de la espera no cuentan", async () => {
+  it("las preguntas del relator del estadio no cuentan, pero el resto del show se mira como cualquier otro texto", async () => {
     const g = abrir({ parteDelShow: SHOW_DEL_SORTEO });
     document.body.innerHTML =
       `<div id="stadium"><div id="commentary" role="status">¿Listos? ¿Cae o no cae?</div></div>` +
       `<div id="commentary-sr">¿Quién llega arriba?</div>` +
-      `<div class="espera">¿Listos para sortear?</div>`;
+      `<div class="espera"><p id="en-la-espera">¿Listos para sortear?</p></div>` +
+      `<div class="game-card"><p id="en-la-tarjeta">¿Cómo se juega?</p></div>` +
+      `<div class="cortina" id="la-cortina">¿Seguimos?</div>` +
+      `<div class="pantalla"><h3 id="en-la-grande">¿Otro premio?</h3></div>`;
     await calma();
-    expect(g.soltar().filter((a) => a.que === "pregunta")).toEqual([]);
+    expect(g.soltar().filter((a) => a.que === "pregunta").map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#en-la-espera"),
+      expect.stringContaining("#en-la-tarjeta"),
+      expect.stringContaining("#la-cortina"),
+      expect.stringContaining("#en-la-grande"),
+    ]);
+  });
+
+  it("lo que la hoja de estilos del sitio esconde (la tarjeta final de la demo) no aparece, y las reglas son las de styles.css", async () => {
+    const hoja = readFileSync(join(process.cwd(), "src/styles.css"), "utf8").replace(/\r\n/g, "\n");
+    for (const regla of REGLAS_QUE_ESCONDEN) expect(hoja, regla).toContain(regla);
+    document.body.innerHTML = `<div class="demo-fin"><h3>Así de fácil. ¿Lo hacemos con tu lista?</h3></div>`;
+    const g = abrir();
+    (document.body.firstElementChild as HTMLElement).insertAdjacentHTML("afterbegin", `<p id="nueva">¿Querés guardar?</p>`);
+    await calma();
+    expect(g.soltar()).toEqual([]);
+    // Y la misma tarjeta fuera de .demo-fin sí se anota: la regla es de la hoja, no de la guardia.
+    const otra = abrir();
+    document.body.insertAdjacentHTML("beforeend", `<div class="otra"><h3>¿Lo hacemos con tu lista?</h3></div>`);
+    await calma();
+    expect(otra.soltar().map((a) => a.que)).toEqual(["pregunta"]);
+  });
+
+  it("el título de la tarjeta de la historia, que sale con el resultado, no es una pregunta nueva, y su enlace tampoco una oferta", async () => {
+    document.body.innerHTML = `<div id="lore-box" style="display:none"></div>`;
+    const g = abrir({ parteDelShow: SHOW_DEL_SORTEO });
+    const caja = document.getElementById("lore-box") as HTMLElement;
+    caja.innerHTML = `<p class="kicker">Historia</p><h3 class="lore-q">${T.es.loreTinkazoQ}</h3><p class="lore-a">Sale de un cuento.</p><a class="mono lore-src" href="#fuente">Fuente</a>`;
+    caja.style.display = "block";
+    await calma();
+    expect(g.soltar()).toEqual([]);
+  });
+
+  it("con teclas: true, las teclas del control de presentación que tocan algo con el cartel quieto se anotan, y las que no tocan nada no", async () => {
+    document.body.innerHTML = `<section id="sec-draw"><div id="winner-box" style="display:block"><button class="primary" id="btn-again-sin" type="button">Siguiente premio</button></div></section>`;
+    const boton = document.getElementById("btn-again-sin") as HTMLElement;
+    let toques = 0;
+    boton.addEventListener("click", () => toques++);
+    // Sin lugar en la pantalla (jsdom no mide), el botón no está a la vista y las teclas no hacen nada.
+    const sinMedir = abrir({ teclas: true });
+    sinMedir.teclas("sin medir");
+    expect(sinMedir.soltar()).toEqual([]);
+    expect(toques).toBe(0);
+    // Con el botón entero a la vista y todo quieto, tocan: es lo que la guardia tiene que ver.
+    Object.defineProperty(boton, "getBoundingClientRect", { value: () => ({ x: 10, y: 10, top: 10, left: 10, width: 200, height: 40, bottom: 50, right: 210, toJSON: () => ({}) }) });
+    const g = abrir({ teclas: true });
+    g.teclas("con el botón a la vista");
+    const apariciones = g.soltar();
+    expect(apariciones.length).toBeGreaterThan(0);
+    expect(apariciones.every((a) => a.que === "teclas")).toBe(true);
+    expect(apariciones[0]?.detalle).toMatch(/^con el botón a la vista: clic en button#btn-again-sin/);
+    expect(toques).toBeGreaterThan(0);
+  });
+
+  it("sin teclas: true, la guardia no pone ninguna escucha ni aprieta nada", () => {
+    document.body.innerHTML = `<button class="primary" id="btn-again-sin" type="button">Siguiente premio</button>`;
+    const g = abrir();
+    g.teclas("nada");
+    expect(g.soltar()).toEqual([]);
+  });
+
+  it("un aria-hidden en un ancestro lo esconde igual que en el auditor, y al sacarlo se ve", async () => {
+    document.body.innerHTML = `<div id="tapa" aria-hidden="true"><div role="dialog" id="adentro">Hola</div><button id="oferta">Comprá sorteos</button><p id="pregunta">¿Querés guardar?</p></div>`;
+    const g = abrir();
+    expect(g.apariciones).toEqual([]);
+    (document.getElementById("tapa") as HTMLElement).removeAttribute("aria-hidden");
+    await calma();
+    expect(g.soltar().map((a) => a.que)).toEqual(["dialogo", "oferta", "pregunta"]);
+  });
+
+  it("adentro de un shadow root abierto: una ventana, una oferta, una pregunta y un marco se anotan", async () => {
+    const huesped = document.createElement("div");
+    document.body.append(huesped);
+    const raiz = huesped.attachShadow({ mode: "open" });
+    const g = abrir();
+    raiz.innerHTML =
+      `<div role="dialog" id="s-ventana">Hola</div><button id="s-oferta">Comprá sorteos</button><p id="s-pregunta">¿Querés guardar?</p><iframe id="s-marco" src="/aviso"></iframe>`;
+    await calma();
+    expect(g.soltar().map((a) => [a.que, a.detalle])).toEqual([
+      ["dialogo", expect.stringContaining("#s-ventana")],
+      ["marco", expect.stringContaining("#s-marco")],
+      ["oferta", expect.stringContaining("#s-oferta")],
+      ["pregunta", expect.stringContaining("#s-pregunta")],
+    ]);
+  });
+
+  it("un shadow root que ya estaba a la vista antes del toque no es nuevo", async () => {
+    const huesped = document.createElement("div");
+    document.body.append(huesped);
+    huesped.attachShadow({ mode: "open" }).innerHTML = `<div role="dialog">Antes</div><button>Comprá sorteos</button><p>¿Querés guardar?</p>`;
+    const g = abrir();
+    await calma();
+    expect(g.soltar()).toEqual([]);
+  });
+
+  it("Sumar una participación o un turno a alguien no es una oferta, en los dos idiomas", async () => {
+    const g = abrir();
+    for (const l of ["es", "en"] as const) {
+      for (const k of ["partSumar", "partSumarTurno"]) {
+        const b = document.createElement("button");
+        b.textContent = String(T[l][k]).replace(/\{nombre\}/g, "Ana");
+        document.body.append(b);
+      }
+    }
+    // Y Sumar un sorteo a un evento sí lo es.
+    const evento = document.createElement("button");
+    evento.textContent = String(T.es.evnSumarA).replace("{s}", "Café").replace("{e}", "Feria");
+    document.body.append(evento);
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("Sumar Café a Feria")]);
   });
 
   it("una pregunta en inglés con signo pegado a signos o paréntesis se anota", async () => {
