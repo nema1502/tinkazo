@@ -1,0 +1,186 @@
+import jsQR from "jsqr";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+import { fotoDeCampanaPng } from "../campana/foto-de-campana";
+import { casosDeCampana, casosDeResultado, type Extras } from "../foto/casos-de-prueba";
+import { aLaMitad, LienzoDePrueba, pixelesDe, type Pixeles } from "../foto/lienzo-de-prueba";
+import { logoEnLaCuadrada, logoEnLaVertical, PIE_DE_LA_VERTICAL } from "../foto/lugar-del-logo";
+import { proporcionLibre } from "../logo-apoyo";
+import { fotoParaBajar, fotoParaHistoria, fotoParaMandar, fotosDeMuestra } from "./foto";
+
+/**
+ * Lo que lleva el QR de cada foto, leído con un lector de verdad de la foto achicada a la mitad, como la deja un chat. La que se
+ * manda lleva el enlace del mensaje. La que se baja, la vertical, la de un sorteo sin sello y las de una campaña no llevan ninguno.
+ */
+
+const CORTO = "https://tinkazo.app/c/aB3dE6gH#jDOoY026Kq3n2x37-FP-3g";
+const EXTRAS: Extras = { logo: { t: "image/png", b: "" }, deEmpresa: { tipo: "image/png", datos: "" } };
+const leer = (p: Pixeles): string | null => jsQR(p.datos, p.w, p.h)?.data ?? null;
+
+async function enLaFoto(png: Blob | null): Promise<{ entera: string | null; achicada: string | null; medidas: number[] }> {
+  if (!png) throw new Error("no salió la foto");
+  const p = await pixelesDe(png);
+  return { entera: leer(p), achicada: leer(aLaMitad(p)), medidas: [p.w, p.h] };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("window", { devicePixelRatio: 2 });
+  vi.stubGlobal("document", { createElement: () => new LienzoDePrueba() });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const casos = Object.entries(casosDeResultado("es", EXTRAS));
+
+describe("el QR de la foto que se manda", () => {
+  it.each(casos.filter(([, c]) => !c.sinQr))("%s: se lee entera y achicada, y lleva el enlace del mensaje", async (_n, caso) => {
+    const f = await enLaFoto(await fotoParaMandar(caso.foto, CORTO));
+    // El mismo enlace, con la marca que dice que se abrió desde el QR.
+    expect(f.entera).toBe(CORTO.replace("#", "?o=qr#"));
+    expect(f.achicada).toBe(f.entera);
+    expect(f.medidas).toEqual([1080, 1080]);
+  });
+
+  it("sin enlace, o con uno tan largo que no se leería, la foto sale sin QR", async () => {
+    const [, uno] = casos[0] ?? [];
+    if (!uno) throw new Error("sin casos");
+    for (const enlace of ["", `https://tinkazo.app/verificar.html#r${"aB3dE6gH".repeat(120)}`]) {
+      const f = await enLaFoto(await fotoParaMandar(uno.foto, enlace));
+      expect(f.entera).toBeNull();
+      expect(f.achicada).toBeNull();
+    }
+  });
+});
+
+describe("lo que ve cualquiera no abre la lista", () => {
+  it.each(casos)("%s: ni la que se baja ni la vertical llevan un QR", async (_n, caso) => {
+    const bajar = await enLaFoto(await fotoParaBajar(caso.foto)), historia = await enLaFoto(await fotoParaHistoria(caso.foto));
+    expect([bajar.entera, bajar.achicada, historia.entera, historia.achicada]).toEqual([null, null, null, null]);
+    expect(bajar.medidas).toEqual([1080, 1080]);
+    expect(historia.medidas).toEqual([1080, 1920]);
+  });
+
+  it("ninguna de las dos recibe el enlace: no lo podrían llevar", () => {
+    expect([fotoParaBajar.length, fotoParaHistoria.length, fotoParaMandar.length]).toEqual([1, 1, 2]);
+  });
+
+  it.each(Object.entries(casosDeCampana("es", EXTRAS)))("%s: la foto de una campaña tampoco", async (_n, d) => {
+    for (const forma of ["cuadrada", "vertical"] as const) expect((await enLaFoto(await fotoDeCampanaPng(d, forma))).entera).toBeNull();
+  });
+});
+
+describe("el logo de la comunidad se ve sobre el fondo oscuro de la foto", () => {
+  const NOCHE = [23, 17, 38], BLANCO = [255, 255, 255];
+  /** Un logo con una cruz de ese color, sin fondo, o sobre una placa. */
+  function cruz(color: string, placa = "", w = 120, h = 60): LienzoDePrueba {
+    const l = new LienzoDePrueba();
+    l.width = w;
+    l.height = h;
+    const c = l.getContext() as { fillStyle: string; fillRect: (x: number, y: number, w: number, h: number) => void };
+    if (placa) {
+      c.fillStyle = placa;
+      c.fillRect(0, 0, w, h);
+    }
+    c.fillStyle = color;
+    c.fillRect(10, h / 2 - 6, w - 20, 12);
+    c.fillRect(w / 2 - 6, 5, 12, h - 10);
+    return l;
+  }
+  /** El logo como viaja en un sorteo: un PNG con su cabecera, que el navegador abre como ese lienzo. */
+  function guardado(l: LienzoDePrueba): Extras["logo"] {
+    const b = new Uint8Array(40), v = new DataView(b.buffer);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    v.setUint32(16, l.width);
+    v.setUint32(20, l.height);
+    // Un byte distinto por logo: el que ya se abrió se recuerda por su huella.
+    b[39] = ++abiertos;
+    vi.stubGlobal("createImageBitmap", async () => Object.assign(l, { close: () => undefined }));
+    return { t: "image/png", b: btoa(String.fromCharCode(...b)) };
+  }
+  let abiertos = 0;
+  const punto = (p: Pixeles, x: number, y: number): number[] => [...p.datos.subarray((y * p.w + x) * 4, (y * p.w + x) * 4 + 3)];
+  /** Lo que se ve en la esquina del logo y en su centro, en la que se baja y en la vertical. */
+  async function enCadaFoto(l: LienzoDePrueba, prop: number): Promise<Array<{ esquina: number[]; centro: number[] }>> {
+    const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(l) })["logo"];
+    if (!uno) throw new Error("sin caso");
+    const fotos = [[await fotoParaBajar(uno.foto), logoEnLaCuadrada(prop)], [await fotoParaHistoria(uno.foto), logoEnLaVertical(prop, PIE_DE_LA_VERTICAL)]] as const;
+    return Promise.all(fotos.map(async ([png, en]) => {
+      if (!png) throw new Error("no salió la foto");
+      const p = await pixelesDe(png);
+      return { esquina: punto(p, en.x + 3, en.y + 3), centro: punto(p, en.x + (en.w >> 1), en.y + (en.h >> 1)) };
+    }));
+  }
+
+  it("uno negro sin fondo lleva su placa clara debajo, y se ve", async () => {
+    for (const f of await enCadaFoto(cruz("#000000"), proporcionLibre(2))) expect(f).toEqual({ esquina: BLANCO, centro: [0, 0, 0] });
+  });
+
+  it("uno blanco sin fondo va directo sobre el oscuro: en una placa blanca se perdería", async () => {
+    for (const f of await enCadaFoto(cruz("#ffffff"), 2)) expect(f).toEqual({ esquina: NOCHE, centro: BLANCO });
+  });
+
+  it("uno que ya trae su placa va tal cual", async () => {
+    for (const f of await enCadaFoto(cruz("#000000", "#ffd24d"), 2)) expect(f).toEqual({ esquina: [255, 210, 77], centro: [0, 0, 0] });
+  });
+
+  it("la muestra de la ventana Tu logo es la misma foto, y sin logo deja el lugar vacío", async () => {
+    const uno = casosDeResultado("es", EXTRAS)["uno"];
+    if (!uno) throw new Error("sin caso");
+    const muestra = async (l: LienzoDePrueba): Promise<Pixeles> => {
+      const { cuadrada } = await fotosDeMuestra(uno.foto, l as unknown as HTMLCanvasElement, "");
+      const c = cuadrada as unknown as LienzoDePrueba;
+      return { w: c.width, h: c.height, datos: c.datos };
+    };
+    const en = logoEnLaCuadrada(proporcionLibre(2));
+    expect(punto(await muestra(cruz("#000000")), en.x + 3, en.y + 3)).toEqual(BLANCO);
+    const vacio = new LienzoDePrueba();
+    vacio.width = 174;
+    vacio.height = 100;
+    const hueco = logoEnLaCuadrada(1.74);
+    expect(punto(await muestra(vacio), hueco.x + 3, hueco.y + 3)).toEqual(NOCHE);
+  });
+});
+
+describe("el logo de la empresa se suelta en cuanto la foto está pintada", () => {
+  /** Un logo abierto que anota si se cerró, y si se pintó después de cerrarlo. */
+  function conLogos(): { width: number; height: number; cerrado: number }[] {
+    const abiertos: { width: number; height: number; cerrado: number; datos: Uint8ClampedArray; close: () => void }[] = [];
+    vi.stubGlobal("createImageBitmap", async () => {
+      const b = { width: 30, height: 10, cerrado: 0, datos: new Uint8ClampedArray(30 * 10 * 4), close: () => void b.cerrado++ };
+      abiertos.push(b);
+      return b;
+    });
+    return abiertos;
+  }
+  const deEmpresa: Extras = { ...EXTRAS, deEmpresa: { tipo: "image/png", datos: "AAAA" } };
+
+  it("en las tres fotos de un resultado y en las dos de la campaña, una vez cada uno", async () => {
+    const abiertos = conLogos();
+    const resultado = casosDeResultado("es", deEmpresa)["empresa-con-logo"], campana = casosDeCampana("es", deEmpresa)["campana-con-logo"];
+    if (!resultado || !campana) throw new Error("sin casos");
+    for (const png of [await fotoParaMandar(resultado.foto, CORTO), await fotoParaBajar(resultado.foto), await fotoParaHistoria(resultado.foto), await fotoDeCampanaPng(campana, "cuadrada"), await fotoDeCampanaPng(campana, "vertical")]) {
+      expect(png).not.toBeNull();
+    }
+    expect(abiertos.map((b) => b.cerrado)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("también si la foto no se pudo pintar", async () => {
+    const abiertos = conLogos();
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+    const resultado = casosDeResultado("es", deEmpresa)["empresa-con-logo"], campana = casosDeCampana("es", deEmpresa)["campana-con-logo"];
+    if (!resultado || !campana) throw new Error("sin casos");
+    expect([await fotoParaBajar(resultado.foto), await fotoDeCampanaPng(campana, "vertical")]).toEqual([null, null]);
+    expect(abiertos.map((b) => b.cerrado)).toEqual([1, 1]);
+  });
+});
+
+describe("si algo falla", () => {
+  it("un logo que no abre no frena la foto", async () => {
+    const logo = casos.find(([n]) => n === "logo")?.[1];
+    expect(await fotoParaBajar((logo as (typeof casos)[number][1]).foto)).not.toBeNull();
+  });
+
+  it("sin lienzo no hay foto, y no lanza", async () => {
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+    expect(await fotoParaHistoria((casos[0] as (typeof casos)[number])[1].foto)).toBeNull();
+  });
+});

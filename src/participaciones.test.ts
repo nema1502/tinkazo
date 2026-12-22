@@ -543,8 +543,6 @@ describe("los textos no mienten: personas y participaciones", () => {
 
   it("una lista común se lee como siempre: con las participaciones iguales, nada nuevo se agrega", () => {
     expect(T.es.sellarResumen(150, 100, "Termo", 150)).toBe(T.es.sellarResumen(150, 100, "Termo"));
-    expect(T.es.summary("Ana", 12, "Pizza", "https://tinkazo.app/x", false, undefined, 12)).toBe(T.es.summary("Ana", 12, "Pizza", "https://tinkazo.app/x", false));
-    expect(T.es.tellBody("Ana", "Pizza", 12, "https://tinkazo.app/x", false, false, 12)).toBe(T.es.tellBody("Ana", "Pizza", 12, "https://tinkazo.app/x", false, false));
     const deSiempre = T.es.rules({ ...base, raffleId: "12" });
     expect(T.es.rules({ ...base, raffleId: "12", entries: base.count })).toBe(deSiempre);
     expect(T.en.rules({ ...base, entries: base.count })).toBe(T.en.rules(base));
@@ -568,13 +566,6 @@ describe("los textos no mienten: personas y participaciones", () => {
     expect(pre).toContain("7. Quien organiza responde por el premio.");
     expect(T.en.rules({ ...base, entries: 5 })).toContain("2 people on the list take part, with 5 entries");
     expect(T.en.rules({ ...base, entries: 5 })).toContain("Entries are not sold");
-  });
-
-  it("los mensajes dicen las dos cuentas: «entre 5 participaciones de 2 personas»", () => {
-    expect(T.es.summary("Ana", 5, "Pizza", "https://tinkazo.app/x", false, false, 2)).toContain("entre 5 participaciones de 2 personas");
-    expect(T.es.tellBody("Ana", "Pizza", 5, "https://tinkazo.app/x", false, false, 2)).toContain("entre 5 participaciones de 2 personas");
-    expect(T.en.summary("Ana", 5, "Pizza", "https://tinkazo.app/x", false, false, 2)).toContain("out of 5 entries from 2 people");
-    expect(T.en.tellBody("Ana", "Pizza", 5, "https://tinkazo.app/x", false, false, 2)).toContain("5 entries from 2 people");
   });
 
   it("las cuentas de la lista y del sello dicen las dos cosas", () => {

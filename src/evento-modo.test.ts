@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
-import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
-import { fotoDeEvento, mensajeDeEvento, prepararEvento } from "./ui/compartir";
+import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo";
+import { mensajeDeEvento } from "./modos/mensajes";
+import { fotoDeEvento, prepararEvento } from "./ui/compartir";
 import { PROOF_VERSION, type Proof } from "./protocol/proof";
 import type { SorteoDelEvento } from "./protocol/evento";
 
@@ -64,38 +65,71 @@ describe("el modo del evento, en su página", () => {
   });
 });
 
+describe("un evento con sorteos de los dos modos", () => {
+  const mezcla = [sorteo("mainnet"), sorteo("testnet", 2), sorteo("mainnet", 3)];
+
+  it("se reconoce solo si hay de los dos: uno sin sello no cuenta como ninguno", () => {
+    expect(deLosDosModos(mezcla)).toBe(true);
+    expect(deLosDosModos([sorteo("testnet"), sorteo("testnet", 2)])).toBe(false);
+    expect(deLosDosModos([sorteo("mainnet"), sorteo()])).toBe(false);
+    expect(deLosDosModos([sorteo("testnet"), sorteo()])).toBe(false);
+  });
+
+  it("el mensaje dice cuántos son de prueba, y no que lo son todos", async () => {
+    const es = await prepararEvento("Meetup", mezcla, "es", { corto: false, base: "https://tinkazo.app" });
+    expect(es.mensaje).toMatch(/^Meetup: 3 sorteos, 1 de prueba$/m);
+    const en = await prepararEvento("Meetup", mezcla, "en", { corto: false, base: "https://tinkazo.app" });
+    expect(en.mensaje).toMatch(/^Meetup: 3 draws, 1 of them a test$/m);
+    const dos = await prepararEvento("Meetup", [...mezcla, sorteo("testnet", 4)], "en", { corto: false, base: "https://tinkazo.app" });
+    expect(dos.mensaje).toMatch(/^Meetup: 4 draws, 2 of them tests$/m);
+  }, 30_000);
+
+  it("con el nombre de siempre, que ya dice que son sorteos, también", async () => {
+    const r = await prepararEvento("Sorteos del 20 de octubre", mezcla, "es", { corto: false, base: "https://tinkazo.app" });
+    expect(r.mensaje).toMatch(/^Sorteos del 20 de octubre, 1 de prueba$/m);
+  }, 30_000);
+
+  it("en la foto lo dice cada sorteo de prueba, y no el rótulo de todos", () => {
+    const f = fotoDeEvento("es", "Meetup", mezcla, null, true);
+    expect(f.etiqueta).toBeUndefined();
+    expect(f.filas.map((x) => x.etiqueta)).toEqual([undefined, T.es.fotoPrueba, undefined]);
+    // Sin el modo Oficial a la vista no se marca nada.
+    expect(fotoDeEvento("es", "Meetup", mezcla, null, false).filas.some((x) => x.etiqueta)).toBe(false);
+  });
+});
+
 describe("la foto y el mensaje de un evento de Prueba", () => {
   const corto = "https://tinkazo.app/c/abc";
 
-  it("la foto lleva Prueba en su rótulo solo si se lo piden, y la de Oficial no", () => {
-    expect(fotoDeEvento("es", "Meetup", [sorteo("testnet")], corto, null, true).rotulo).toContain(T.es.fotoPrueba as string);
-    expect(fotoDeEvento("es", "Meetup", [sorteo("mainnet")], corto, null, false).rotulo).not.toContain(T.es.fotoPrueba as string);
-    expect(fotoDeEvento("en", "Meetup", [sorteo("testnet")], corto, null, true).rotulo).toContain(T.en.fotoPrueba as string);
+  it("la foto lleva la etiqueta De prueba solo si se lo piden, y la de Oficial no", () => {
+    expect(fotoDeEvento("es", "Meetup", [sorteo("testnet")], null, true).etiqueta).toBe(T.es.fotoPrueba as string);
+    expect(fotoDeEvento("es", "Meetup", [sorteo("mainnet")], null, false).etiqueta).not.toBe(T.es.fotoPrueba as string);
+    expect(fotoDeEvento("en", "Meetup", [sorteo("testnet")], null, true).etiqueta).toBe(T.en.fotoPrueba as string);
   });
 
-  it("el mensaje suma la línea de Prueba solo si es de Prueba", () => {
+  it("el mensaje dice que son sorteos de prueba solo si es de Prueba", () => {
     const base = { titulo: "Meetup", sorteos: 1, enlaces: corto, lineas: ["Polera: Ana"] };
-    expect(mensajeDeEvento("es", { ...base, prueba: true })).toContain(T.es.cmpEvPrueba as string);
-    expect(mensajeDeEvento("en", { ...base, prueba: true })).toContain(T.en.cmpEvPrueba as string);
-    expect(mensajeDeEvento("es", base)).not.toContain(T.es.cmpEvPrueba as string);
+    expect(mensajeDeEvento("es", { ...base, prueba: true })).toMatch(/^Meetup: 1 sorteo de prueba$/m);
+    expect(mensajeDeEvento("en", { ...base, prueba: true })).toMatch(/^Meetup: 1 test draw$/m);
+    expect(mensajeDeEvento("es", base)).not.toMatch(/prueba/i);
   });
 
   it("preparar un evento de Prueba con el modo Oficial a la vista pone la marca en foto y mensaje", async () => {
     const r = await prepararEvento("Meetup", [sorteo("testnet")], "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).toContain(T.es.cmpEvPrueba as string);
-    expect(r.fotos[0]?.rotulo).toContain(T.es.fotoPrueba as string);
+    expect(r.mensaje).toMatch(/^Meetup: 1 sorteo de prueba$/m);
+    expect(r.foto.etiqueta).toBe(T.es.fotoPrueba as string);
   }, 30_000);
 
   it("uno Oficial no lleva la marca", async () => {
     const r = await prepararEvento("Meetup", [sorteo("mainnet")], "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).not.toContain(T.es.cmpEvPrueba as string);
-    expect(r.fotos[0]?.rotulo).not.toContain(T.es.fotoPrueba as string);
+    expect(r.mensaje).not.toMatch(/de prueba/);
+    expect(r.foto.etiqueta).not.toBe(T.es.fotoPrueba as string);
   }, 30_000);
 
   it("sin modo Oficial, el de Prueba queda como en producción: sin la marca", async () => {
     h.oficial = false;
     const r = await prepararEvento("Meetup", [sorteo("testnet")], "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).not.toContain(T.es.cmpEvPrueba as string);
-    expect(r.fotos[0]?.rotulo).not.toContain(T.es.fotoPrueba as string);
+    expect(r.mensaje).not.toMatch(/de prueba/);
+    expect(r.foto.etiqueta).not.toBe(T.es.fotoPrueba as string);
   }, 30_000);
 });

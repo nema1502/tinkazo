@@ -1,7 +1,7 @@
 /**
  * La bandera de los modos nuevos del sorteo: `VITE_MODOS`. **Prendida por defecto desde el cambio 7e414660**:
  * el selector de modos es parte del producto, y una variable solo para apagarlo (`VITE_MODOS=0` al construir) queda
- * para un repliegue de emergencia, como `VITE_FOTO_JUEGO` (src/ui/foto-juego-bandera.ts).
+ * para un repliegue de emergencia.
  *
  * Hoy hay dos modos previstos en la dirección: `turnos` (el orden de turnos, que sortea a todas las personas de la
  * lista en orden) y `varias` (el reparto de participaciones, `src/participaciones.ts`).

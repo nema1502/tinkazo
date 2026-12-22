@@ -104,13 +104,6 @@ export interface Dict {
   cLead: (n: string) => string;
   /** El anuncio del ganador; `many` con varios premios, para el plural ("¡GANAN…!"). */
   cWin: (n: string, many?: boolean) => string;
-  /**
-   * "Copiar el mensaje": lo que se pega en el grupo. Quién ganó, entre cuántos, el premio, el enlace para verificarlo y el pie con la marca.
-   * `sinSello`: se siguió sin sello. El mensaje lo dice y no promete nada que no se pueda comprobar ("Nadie eligió…", "verificarlo").
-   */
-  summary: (w: string, n: number, premio: string, enlace: string, varios: boolean, sinSello?: boolean, personas?: number, equipos?: boolean) => string;
-  /** "Compartir el evento" en Mis sorteos: lo que se pega en el grupo, con quién ganó qué (un renglón por sorteo) y el enlace a evento.html. */
-  summaryEvento: (fecha: string, n: number, enlace: string, lineas?: string[]) => string;
   /** Debajo del resultado: cuántos quedan en la lista sin los ganadores. Con equipos (`equipos`), dice cuántos equipos quedan; sin el parámetro, la palabra la pone la lista del cuadro. */
   againLeft: (n: number, equipos?: boolean) => string;
   /**
@@ -424,8 +417,6 @@ export interface Dict {
   pegParecidos: (a: string, b: string) => string;
   impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
-  /** El mensaje para quien ganó; con `varios`, para todos los que ganaron juntos. `sinSello`: no promete que se pueda comprobar. */
-  tellBody: (w: string, prize: string, n: number, u: string, varios?: boolean, sinSello?: boolean, personas?: number, equipos?: boolean) => string;
   /** Trompo: la rival del mano a mano se queda sin cuerda y cae. */
   cTroSpent: (n: string) => string;
   // Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
@@ -1367,28 +1358,6 @@ export const T: Record<Lang, Dict> = {
       ].join("\n");
     },
     tellWhatsapp: "WhatsApp", tellEmail: "Correo",
-    tellSubject: "Ganaste el sorteo 🦙",
-    tellBody: (w, prize, n, u, varios, sinSello, personas, eq = cuadroEsDeEquipos()) => {
-      // Con varias participaciones por persona, se dicen las dos cuentas.
-      const entre = personas && personas !== n ? `entre ${n} participaciones de ${personas} personas` : `entre ${n} ${eq ? "equipos" : "personas"}`;
-      // Sin sello no se promete lo que no se puede comprobar: ni "nadie los eligió" ni "revisalo".
-      return sinSello
-        ? `${varios ? `¡Ganaron, ${w}! Se llevan` : `¡Ganaste, ${w}! Te llevás`}${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `${varios ? "Salieron" : "Saliste"} ${entre}.\n\n` +
-          `Sin sello: no se puede comprobar. Si ${varios ? "quieren" : "querés"} ver la lista y la cuenta: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`
-        : varios
-        ? `¡Ganaron, ${w}! Se llevan${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `Salieron ${entre} y nadie los eligió a dedo. La lista se cerró antes de que existiera el número que los sacó, ` +
-          `y ese número lo publica una red abierta de organizaciones independientes, que no controlan ni quien organiza ni Tinkazo.\n\n` +
-          `Revísenlo ustedes mismos, toma diez segundos: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`
-        : `¡Ganaste, ${w}! Te llevás${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `Saliste ${entre} y nadie te eligió a dedo. La lista se cerró antes de que existiera el número que te sacó, ` +
-          `y ese número lo publica una red abierta de organizaciones independientes, que no controlan ni quien organiza ni Tinkazo.\n\n` +
-          `Revisalo vos mismo, te toma diez segundos: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`;
-    },
     qrCaption: "Comprobalo",
     qrCaptionSinSello: "Sin sello: escaneá para ver la lista y la cuenta",
     detalleT: "Para quien quiera el detalle",
@@ -1522,10 +1491,8 @@ export const T: Record<Lang, Dict> = {
     },
     repetidoVeces: "{nombre} ({n} veces)",
     salioVeces: "{nombre} salió {n} veces.",
-    imgKicker: "Resultado del sorteo",
     imgGano: "Ganó",
     imgGanaron: "Ganaron",
-    imgPremio: "Premio:",
     imgPieVarios: "Nadie eligió estos nombres: la lista se cerró antes de que existiera el número que los decidió.",
     // --- El primer sorteo, "¿Cómo se usa?" y el ensayo (onboarding, 22 de octubre
     //     de 2026; la regla, en docs/ux.md, "El primer sorteo y el tutorial"). Sin
@@ -3013,6 +2980,8 @@ export const T: Record<Lang, Dict> = {
     evVersion: "Es de una versión de evento que esta página no conoce. Pedí el enlace de nuevo.",
     evVacio: "Este evento no tiene sorteos con comprobante.",
     evUnSorteo: "1 sorteo", evNSorteos: "{n} sorteos",
+    // El mensaje de un evento de Prueba lo dice al contar: Meetup de diciembre: 3 sorteos de prueba.
+    evUnSorteoPrueba: "1 sorteo de prueba", evNSorteosPrueba: "{n} sorteos de prueba",
     evSinPremio: "Sorteo sin premio", evGano: "Ganó", evGanaron: "Ganaron",
     evPersonas: "{n} personas", evPersonasPart: "{n} personas, {k} participaciones", evSellado: "Sellado el {f}",
     evChkLista: "La lista del enlace", evChkFirma: "La prueba de la ronda", evChkGanador: "El ganador, rehecho", evChkOrden: "El orden, rehecho",
@@ -3116,44 +3085,22 @@ export const T: Record<Lang, Dict> = {
     cLead: (n) => pick([`¡${n} pasa adelante!`, `¡${n} se pone primero!`, `¡Adelante va ${n}!`, `¡${n} se escapa!`, `¡${n} los pasa a todos!`]),
     // En una ronda de stand nadie gana nada: «salió», nunca «ganó».
     cWin: (n, many) => esDeTurnos() ? "¡El orden quedó listo!" : enStand() ? (many ? `¡SALIERON ${n}!` : `¡SALIÓ ${n}!`) : pick(many ? [`¡GANAN ${n}!`, `¡SE LO LLEVAN ${n}!`, `¡ES PARA ${n}!`, `¡EL TINKAZO ES PARA ${n}!`] : [`¡GANA ${n}!`, `¡SE LO LLEVA ${n}!`, `¡ES PARA ${n}!`, `¡EL TINKAZO ES PARA ${n}!`]),
-    summary: (w, n, premio, enlace, varios, sinSello, personas, equipos = false) =>
-      `${premio ? `Sorteo de ${premio}: ${varios ? "ganaron" : "ganó"}` : varios ? "Ganaron" : "Ganó"} ${w}, ${personas && personas !== n ? `entre ${n} participaciones de ${personas} personas` : `entre ${n} ${equipos ? "equipos" : "personas"}`}.\n` +
-      // Sin sello no se promete lo que no se puede comprobar: ni "nadie eligió" ni "verificarlo".
-      (sinSello
-        ? `Sin sello: no se puede comprobar.\nPara ver la lista y la cuenta, entrá acá: ${enlace}`
-        : `Nadie eligió ${varios ? "estos nombres" : "este nombre"}.\nSi querés verificarlo, entrá acá: ${enlace}`) +
-      `\n\nSorteado con Tinkazo: https://tinkazo.app`,
-    summaryEvento: (f, n, enlace, lineas = []) =>
-      `Sorteos del ${f} (${n === 1 ? "1 sorteo), verificable" : `${n} sorteos), todos verificables`}.\n${lineas.map((l) => `${l}\n`).join("")}Si querés ${n === 1 ? "verificarlo" : "verificarlos"}, entrá acá:\n${enlace}\n\nSorteado con Tinkazo: https://tinkazo.app`,
     histGrupoT: "Sorteos del {f}", histGrupoCompartir: "Compartir el evento",
-    evAvisoPartes: "El evento va en {n} enlaces, para que ninguno se corte al pegarlo.",
-    evAvisoPartesSinOtras: "Tiene tantos sorteos que cada enlace no puede nombrar a los otros: mandalos todos juntos.",
     evParte: "Parte {i} de {n}",
-    // --- Compartir un comprobante otra vez, y eventos con nombre (20 de octubre de 2026).
-    // Los mensajes repiten la forma de T.es.summary y summaryEvento: un test los compara.
-    cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir", cmpMensaje: "Mensaje para el grupo",
-    cmpCabPremioUno: "Sorteo de {premio}: ganó {w}, entre {n} personas.",
-    cmpCabPremioVarios: "Sorteo de {premio}: ganaron {w}, entre {n} personas.",
-    cmpCabUno: "Ganó {w}, entre {n} personas.", cmpCabVarios: "Ganaron {w}, entre {n} personas.",
-    // Con una lista de equipos (`DatosSorteo.equipos`): la misma frase, contando equipos.
-    cmpCabPremioUnoEquipos: "Sorteo de {premio}: ganó {w}, entre {n} equipos.",
-    cmpCabPremioVariosEquipos: "Sorteo de {premio}: ganaron {w}, entre {n} equipos.",
-    cmpCabUnoEquipos: "Ganó {w}, entre {n} equipos.", cmpCabVariosEquipos: "Ganaron {w}, entre {n} equipos.",
-    // Con varias participaciones por persona, la cabeza dice las dos cuentas ({n} participaciones, {k} personas).
-    cmpCabPremioUnoPart: "Sorteo de {premio}: ganó {w}, entre {n} participaciones de {k} personas.",
-    cmpCabPremioVariosPart: "Sorteo de {premio}: ganaron {w}, entre {n} participaciones de {k} personas.",
-    cmpCabUnoPart: "Ganó {w}, entre {n} participaciones de {k} personas.", cmpCabVariosPart: "Ganaron {w}, entre {n} participaciones de {k} personas.",
-    cmpNadieUno: "Nadie eligió este nombre.", cmpNadieVarios: "Nadie eligió estos nombres.",
-    cmpVerificarUno: "Si querés verificarlo, entrá acá: {enlace}",
-    cmpVerificarEv: "Si querés verificarlos, entrá acá:\n{enlace}",
-    cmpPie: "Sorteado con Tinkazo: https://tinkazo.app",
-    cmpEvUno: "{t} (1 sorteo), verificable.", cmpEvVarios: "{t} ({n} sorteos), todos verificables.",
-    cmpEvPrueba: "Estos sorteos son del modo Prueba, que Stellar borra cada tanto.",
-    // Sin sello (26 de octubre de 2026): si algún sorteo del evento se siguió sin sello, el mensaje no dice
-    // "verificable" de ninguno ni "verificarlos", y el renglón de cada uno lleva `redSinSelloEtiqueta`.
-    cmpVerSinSello: "Para ver la lista y la cuenta, entrá acá: {enlace}",
-    cmpEvUnoSin: "{t} (1 sorteo), sin sello.", cmpEvMezcla: "{t} ({n} sorteos), {s} sin sello.",
-    cmpVerEvUnoSin: "Para ver el sorteo, entrá acá:\n{enlace}", cmpVerEvSin: "Para ver cada sorteo, entrá acá:\n{enlace}",
+    // Los mensajes que salen hacia un chat (src/modos/mensajes.ts): una línea y el enlace en el renglón de abajo.
+    msgGano: "Ganó {w}", msgGanaron: "Ganaron {w}", msgSinSello: "{m}, sin sello",
+    // Adelante de la línea de un sorteo de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
+    msgPrueba: "Sorteo de prueba",
+    msgEvSinSello: "sin sello", msgEvAlgunosSin: "{s} sin sello",
+    // Un evento que junta sorteos de Prueba y de Oficial: el mensaje dice cuántos, y la página lo marca en cada uno.
+    msgEvUnoDePrueba: "1 de prueba", msgEvAlgunosDePrueba: "{k} de prueba", evDetalleOkMezcla: "Los que dicen Sorteo de prueba se hicieron para practicar y se borran cada tanto.",
+    // El aviso a quien ganó dice siempre de qué sorteo es: de la empresa, o del día.
+    msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin sello {de}",
+    msgElSorteoPrueba: "el sorteo de prueba {de}",
+    msgTell: "{w}, ganaste {sorteo}", msgTellPremio: "{w}, ganaste en {sorteo}: {premio}", msgTellPremioAdentro: "{w}, ganaste {premio} en {sorteo}",
+    msgTellVarios: "{w}, ganaron {sorteo}", msgTellVariosPremio: "{w}, ganaron en {sorteo}: {premio}",
+    msgTellMuchos: "{cuantos} en {sorteo}", msgTellMuchosPremio: "{cuantos} en {sorteo}: {premio}",
+    cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir",
     // --- La página del enlace corto, c.html (21 de octubre de 2026).
     cTitulo: "Comprobante de un sorteo en Tinkazo",
     // Neutro para cualquier resultado: un orden de turnos no dice quién ganó.
@@ -3164,37 +3111,25 @@ export const T: Record<Lang, Dict> = {
     cNoExisteT: "Este enlace ya no existe", cNoExisteB: "Se borró a pedido de alguien, o se copió mal. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cRotoT: "Este enlace no se puede abrir", cRotoB: "Puede que se haya copiado mal o le falte un pedazo. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cOtraVez: "Probar de nuevo", cPortada: "Ir a la portada",
-    cmpVerificarEvUno: "Si querés verificarlo, entrá acá:\n{enlace}",
-    // --- El enlace corto y la foto con el QR (21 de octubre de 2026).
-    cmpWa: "Compartir por WhatsApp", cmpPreparando: "Preparando la foto…",
-    cmpFb: "Compartir en Facebook", cmpIg: "Compartir en Instagram",
-    cmpIgAviso: "La foto se descargó: subila desde Instagram.",
-    cmpBajarFoto: "Descargar la foto", cmpBajarFotos: "Descargar las fotos",
-    cmpPegaLaFoto: "Copiamos la foto: pegala en el chat de WhatsApp.",
-    cmpAdjuntaLaFoto: "La foto se descargó: adjuntala en el chat de WhatsApp.",
-    cmpAdjuntaLasFotos: "Las fotos se descargaron: adjuntalas en el chat de WhatsApp.",
-    cmpFotoAlt: "La foto con el resultado y el QR para comprobarlo",
-    // --- La foto con el fondo del juego, junto a la de siempre (5 de noviembre de 2026).
-    cmpFotoJuego: "Foto con el juego", cmpFotoClasica: "Foto clásica",
-    cmpSinFoto: "No se pudo armar la foto: el mensaje trae el enlace igual.",
-    cmpPrivLista: "Quien tenga la foto o el enlace puede ver la lista entera.",
-    cmpPrivCorto: "El enlace corto guarda una copia que solo se abre con el enlace, para que el sorteo se pueda volver a comprobar. Tinkazo no la puede leer.",
-    cmpPrivBorrar: "Si hace falta borrarla, escribinos a hola@tinkazo.app.",
-    fotoEscanear: "Escaneá para comprobarlo",
-    fotoSinQr: "Para comprobarlo, abrí el enlace que va con esta foto.",
-    // La foto de un sorteo sin sello no dice "comprobarlo" junto al QR: lo que el QR muestra es la lista y la cuenta.
-    fotoEscanearSinSello: "Escaneá para ver la lista y la cuenta",
-    fotoSinQrSinSello: "Para ver la lista y la cuenta, abrí el enlace que va con esta foto.",
-    fotoNumero: "Sorteo #{n}", fotoPrueba: "modo prueba", fotoEvento: "Evento",
-    fotoEntreUno: "Salió entre {n} personas", fotoEntreVarios: "Salieron entre {n} personas",
-    fotoEntreUnoEquipos: "Salió entre {n} equipos", fotoEntreVariosEquipos: "Salieron entre {n} equipos",
-    // Las dos cuentas ({n} participaciones, {k} personas) cuando no es una por persona.
-    fotoEntreUnoPart: "Salió entre {n} participaciones de {k} personas", fotoEntreVariosPart: "Salieron entre {n} participaciones de {k} personas",
-    fotoMas: "y {n} más", fotoMasNombres: "{n} más",
-    // La foto del juego con muchos ganadores: dónde está la lista completa. Con sello, en el QR. Sin él, el QR rehace un solo
-    // ganador, así que dice que está en el mensaje, que nombra a todos.
-    fotoListaEnQr: "La lista completa está en el QR.", fotoOrdenEnQr: "El orden completo está en el QR.",
-    fotoListaEnMensaje: "La lista completa está en el mensaje.", fotoOrdenEnMensaje: "El orden completo está en el mensaje.",
+    // --- La pantalla de compartir (src/ui/pantalla-compartir.ts): la foto, un botón y tres íconos, sin ninguna frase.
+    cmpMandar: "Mandar", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
+    cmpPega: "Pegá la foto", cmpAdjunta: "Adjuntá la foto", cmpBajada: "¡Lista!",
+    cmpPreparando: "Preparando la foto", cmpFotoAlt: "Foto: {m}", cmpSinFoto: "La foto no salió",
+    // Arriba de Mandar, si el enlace abre una lista con nombres.
+    cmpVeLista: "El enlace muestra los {n} nombres", cmpVeListaUno: "El enlace muestra 1 nombre",
+    // La foto: quién ganó, qué se lleva, y al pie cuándo y entre cuántos.
+    fotoGanaron: "Ganaron {n} personas", fotoGanaronEquipos: "Ganaron {n} equipos",
+    fotoSeLleva: "Se lleva {premio}", fotoParaCadaUno: "{premio} para cada uno",
+    fotoEntre: "entre {n} personas", fotoEntreEquipos: "entre {n} equipos",
+    // De prueba y no Prueba: al lado de Ganó, Prueba sola se lee como la prueba de que ganó.
+    fotoPrueba: "De prueba", fotoSinSello: "Sin sello",
+    fotoMas: "y {n} más",
+    // Lo dice la lista (participants.ts) cuando nombra a las primeras de varias: 1, 2, 3 y 6 más.
+    fotoMasNombres: "{n} más",
+    // En la de un evento, lo que falta son sorteos: se nombran, así no se confunden con personas.
+    fotoEvMas: "y {n} sorteos más", fotoEvMasUno: "y 1 sorteo más",
+    // Una persona que salió más de una vez: la cuenta va en el rótulo y el nombre queda limpio.
+    fotoGanoDos: "Ganó 2 veces", fotoGanoVeces: "Ganó {n} veces",
     evnT: "Mis eventos",
     evnLead: "Un evento junta sorteos bajo un nombre, para mandarlos juntos. Sumale sorteos desde cada uno de tus sorteos.",
     evnNombre: "Nombre del evento", evnCrear: "Crear evento", evnGuardar: "Guardar el nombre",
@@ -3973,16 +3908,18 @@ export const T: Record<Lang, Dict> = {
       `Para comprobarlo: ${p.verifyUrl}`,
     ].join("\n"),
     // El mensaje para el grupo y el aviso a cada persona (src/modos/mensajes.ts).
-    turnsMsgCab: "Orden de los turnos: {orden}",
-    turnsTell: "Te tocó el turno {k} de {n}. Revisalo vos: {enlace}",
-    turnsTellSin: "Te tocó el turno {k} de {n}. Este orden no se selló antes del sorteo, así que no se puede comprobar.",
+    turnsMsgCab: "Orden de los turnos",
+    // Sin sello no hay enlace que muestre el orden: va entero en el mensaje.
+    turnsMsgSin: "Orden de los turnos, sin sello: {orden}",
+    turnsTell: "Te toca el turno {k} de {n}",
+    turnsTellSin: "Te toca el turno {k} de {n}, sin sello",
+    // Con de qué sorteo es: el sorteo de prueba del 16 de diciembre (src/modos/mensajes.ts).
+    turnsTellEn: "Te toca el turno {k} de {n} en {sorteo}",
     // Un orden de turnos sin sello no tiene comprobante: la verificación mostraría un solo turno. No se ofrece enlace.
     turnsSinComprobante: "Este orden no se selló antes del sorteo, así que no se puede comprobar.",
     turnsTellSubject: "Tu turno 🦙",
     turnsNotify: "Avisarle",
     turnsRulesNote: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo. Dicen cómo se elige el orden antes de que se sepa, y dejan anotado cuál es el sorteo que vale.",
-    turnsFotoLinea: "{n} personas, turnos del 1 al {n}",
-    turnsFotoLineaPart: "{k} personas, {n} turnos, turnos del 1 al {n}",
     // --- El modo «Amigo secreto» (issue #99, src/ui/turnos.ts y src/modos/amigo.ts): salen todos y cada uno le
     //     regala a una persona. Ninguna pantalla muestra el reparto, salvo el comprobante: cada persona recibe su enlace
     //     (confirmar.html), y la línea de privacidad dice lo que el modo no protege.
@@ -4059,9 +3996,8 @@ export const T: Record<Lang, Dict> = {
     amigoVerComprobante: "Copiar el comprobante",
     // El mensaje para el grupo, sin el reparto y sin enlace de verificación: el comprobante lo revela. Con nombre
     // propio, `amigoMsgNombre`; sin él, `amigoMsgCab`.
-    amigoMsgCab: "Ya salió el amigo secreto: cada quien va a recibir su enlace con a quién le toca regalar.",
-    amigoMsgNombre: "Ya salió {nombre}: cada quien va a recibir su enlace con a quién le toca regalar.",
-    amigoMsgPie: "Que nadie comparta su enlace antes del intercambio.",
+    amigoMsgCab: "Ya salió el amigo secreto: cada quien recibe su enlace y no se lo muestra a nadie",
+    amigoMsgNombre: "Ya salió {nombre}: cada quien recibe su enlace y no se lo muestra a nadie",
     amigoSinComprobante: "Sin sello: este amigo secreto no se puede comprobar.",
     // La espera en grande de un Amigo secreto (espera.ts, sin QR ni juegos) y el celular con un enlace viejo (espectador.ts).
     espStickerAmigo: "Todavía nadie sabe a quién le toca",
@@ -4943,24 +4879,6 @@ export const T: Record<Lang, Dict> = {
       ].join("\n");
     },
     tellWhatsapp: "WhatsApp", tellEmail: "Email",
-    tellSubject: "You won the draw 🦙",
-    tellBody: (w, prize, n, u, varios, sinSello, personas, eq = cuadroEsDeEquipos()) => {
-      // With several entries per person, both counts are given.
-      const of = personas && personas !== n ? `${n} entries from ${personas} people` : `${n} ${eq ? "teams" : "people"}`;
-      // With a prize it says what they take home. Without one it says they won the draw.
-      const gano = prize ? `You won, ${w}! You're taking home ${prize}.` : `You won the draw, ${w}!`;
-      return sinSello
-        ? // Without a seal it promises nothing that can't be checked: neither "nobody hand-picked you" nor "check it".
-          `${gano}\n\n` +
-          `You were drawn from ${of}.\n\n` +
-          `No seal: it can't be checked. To see the list and the math: ${u}\n\n` +
-          `Drawn with Tinkazo: https://tinkazo.app`
-        : `${gano}\n\n` +
-          `You were drawn from ${of}, and no one hand-picked you. The list was locked before the number that drew you existed, ` +
-          `and that number is published by an open network of independent organizations that neither the organizer nor Tinkazo controls.\n\n` +
-          `Check it ${varios ? "for yourselves" : "yourself"}, it takes ten seconds: ${u}\n\n` +
-          `Drawn with Tinkazo: https://tinkazo.app`;
-    },
     qrCaption: "Check it",
     qrCaptionSinSello: "No seal: scan to see the list and the math",
     detalleT: "For those who want the detail",
@@ -5062,10 +4980,8 @@ export const T: Record<Lang, Dict> = {
     },
     repetidoVeces: "{nombre} ({n} times)",
     salioVeces: "{nombre} was drawn {n} times.",
-    imgKicker: "Draw result",
     imgGano: "Winner",
     imgGanaron: "Winners",
-    imgPremio: "Prize:",
     imgPieVarios: "Nobody picked these names: the list was locked before the number that decided them existed.",
     // --- The first draw, "How to use it" and the rehearsal (onboarding, October 22, 2026).
     ctaGoogle: "Sign in with Google and draw for free",
@@ -6527,6 +6443,7 @@ export const T: Record<Lang, Dict> = {
     evVersion: "It's from an event version this page doesn't know. Ask for the link again.",
     evVacio: "This event has no draws with a receipt.",
     evUnSorteo: "1 draw", evNSorteos: "{n} draws",
+    evUnSorteoPrueba: "1 test draw", evNSorteosPrueba: "{n} test draws",
     evSinPremio: "Draw without a prize", evGano: "Won by", evGanaron: "Won by",
     evPersonas: "{n} people", evPersonasPart: "{n} people, {k} entries", evSellado: "Sealed on {f}",
     evChkLista: "The list in the link", evChkFirma: "The round's proof", evChkGanador: "The winner, redone", evChkOrden: "The order, redone",
@@ -6625,44 +6542,21 @@ export const T: Record<Lang, Dict> = {
     cLast: ["FINAL STRETCH!", "LAST FEW METERS!", "THE FINISH IS IN SIGHT!", "THERE'S THE FINISH!"],
     cLead: (n) => pick([`${n} takes the lead!`, `${n} is gone!`, `${n} out in front!`, `${n} pushes past everyone!`, `It's ${n} now!`]),
     cWin: (n, many) => esDeTurnos() ? "The order is set!" : enStand() ? (many ? `${n} ARE PICKED!` : `${n} IS PICKED!`) : pick(many ? [`${n} WIN!`, `${n} TAKE IT!`, `IT'S ${n}!`, `THE TINKAZO GOES TO ${n}!`] : [`${n} WINS!`, `${n} TAKES IT!`, `IT'S ${n}!`, `THE TINKAZO GOES TO ${n}!`]),
-    summary: (w, n, premio, enlace, varios, sinSello, personas, equipos = false) =>
-      `${premio ? `${premio} draw: ${varios ? "the winners are" : "the winner is"}` : varios ? "The winners are" : "The winner is"} ${w}, ${personas && personas !== n ? `out of ${n} entries from ${personas} people` : `out of ${n} ${equipos ? "teams" : "people"}`}.\n` +
-      // Without a seal it promises nothing that can't be checked: neither "nobody picked" nor "verify it".
-      (sinSello
-        ? `No seal: it can't be checked.\nTo see the list and the math, open this link: ${enlace}`
-        : `Nobody picked ${varios ? "these names" : "this name"}.\nIf you want to verify it, open this link: ${enlace}`) +
-      `\n\nDrawn with Tinkazo: https://tinkazo.app`,
-    summaryEvento: (f, n, enlace, lineas = []) =>
-      `Draws from ${f} (${n === 1 ? "1 draw), verifiable" : `${n} draws), all verifiable`}.\n${lineas.map((l) => `${l}\n`).join("")}If you want to verify ${n === 1 ? "it" : "them"}, open this link:\n${enlace}\n\nDrawn with Tinkazo: https://tinkazo.app`,
     histGrupoT: "Draws from {f}", histGrupoCompartir: "Share the event",
-    evAvisoPartes: "The event goes in {n} links, so none gets cut when pasted.",
-    evAvisoPartesSinOtras: "It has so many draws that each link can't name the others: send them all together.",
     evParte: "Part {i} of {n}",
-    // --- Sharing a receipt again, and named events (20 October 2026).
-    // The messages repeat the shape of T.en.summary and summaryEvento: a test compares them.
-    cmpSorteo: "Share the draw", cmpBtn: "Share", cmpMensaje: "Message for the group",
-    cmpCabPremioUno: "{premio} draw: the winner is {w}, out of {n} people.",
-    cmpCabPremioVarios: "{premio} draw: the winners are {w}, out of {n} people.",
-    cmpCabUno: "The winner is {w}, out of {n} people.", cmpCabVarios: "The winners are {w}, out of {n} people.",
-    // With a list of teams (`DatosSorteo.equipos`): the same sentence, counting teams.
-    cmpCabPremioUnoEquipos: "{premio} draw: the winner is {w}, out of {n} teams.",
-    cmpCabPremioVariosEquipos: "{premio} draw: the winners are {w}, out of {n} teams.",
-    cmpCabUnoEquipos: "The winner is {w}, out of {n} teams.", cmpCabVariosEquipos: "The winners are {w}, out of {n} teams.",
-    // With several entries per person, the heading gives both counts ({n} entries, {k} people).
-    cmpCabPremioUnoPart: "{premio} draw: the winner is {w}, out of {n} entries from {k} people.",
-    cmpCabPremioVariosPart: "{premio} draw: the winners are {w}, out of {n} entries from {k} people.",
-    cmpCabUnoPart: "The winner is {w}, out of {n} entries from {k} people.", cmpCabVariosPart: "The winners are {w}, out of {n} entries from {k} people.",
-    cmpNadieUno: "Nobody picked this name.", cmpNadieVarios: "Nobody picked these names.",
-    cmpVerificarUno: "If you want to verify it, open this link: {enlace}",
-    cmpVerificarEv: "If you want to verify them, open this link:\n{enlace}",
-    cmpPie: "Drawn with Tinkazo: https://tinkazo.app",
-    cmpEvUno: "{t} (1 draw), verifiable.", cmpEvVarios: "{t} ({n} draws), all verifiable.",
-    cmpEvPrueba: "These draws are from Test mode, which Stellar wipes from time to time.",
-    // Without a seal (26 October 2026): if any draw of the event went on without a seal, the message says
-    // neither "verifiable" of any of them nor "verify them", and each one's line carries `redSinSelloEtiqueta`.
-    cmpVerSinSello: "To see the list and the math, open this link: {enlace}",
-    cmpEvUnoSin: "{t} (1 draw), no seal.", cmpEvMezcla: "{t} ({n} draws), {s} without a seal.",
-    cmpVerEvUnoSin: "To see the draw, open this link:\n{enlace}", cmpVerEvSin: "To see each draw, open this link:\n{enlace}",
+    // The messages that go out to a chat (src/modos/mensajes.ts): one line, and the link on the line below.
+    msgGano: "{w} won", msgGanaron: "{w} won", msgSinSello: "{m}, unsealed draw",
+    msgPrueba: "Test draw",
+    msgEvSinSello: "unsealed", msgEvAlgunosSin: "{s} unsealed",
+    // An event with both Test and Official draws: the message says how many, and the page marks each one.
+    msgEvUnoDePrueba: "1 of them a test", msgEvAlgunosDePrueba: "{k} of them tests", evDetalleOkMezcla: "The ones marked Test draw were made for practice and get wiped from time to time.",
+    // The note to whoever won always says which draw it was: the company's, or the date's.
+    msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsealed {de} draw",
+    msgElSorteoPrueba: "the {de} test draw",
+    msgTell: "{w}, you won {sorteo}", msgTellPremio: "{w}, you won in {sorteo}: {premio}", msgTellPremioAdentro: "{w}, you won in {sorteo}: {premio}",
+    msgTellVarios: "{w}, you won {sorteo}", msgTellVariosPremio: "{w}, you won in {sorteo}: {premio}",
+    msgTellMuchos: "{cuantos} in {sorteo}", msgTellMuchosPremio: "{cuantos} in {sorteo}: {premio}",
+    cmpSorteo: "Share the draw", cmpBtn: "Share",
     // --- The short link page, c.html (21 October 2026).
     cTitulo: "A draw's receipt on Tinkazo",
     // Neutral for any result: a turn order does not say who won.
@@ -6673,36 +6567,22 @@ export const T: Record<Lang, Dict> = {
     cNoExisteT: "This link no longer exists", cNoExisteB: "It was deleted at someone's request, or it was copied wrong. Ask whoever sent it to share it again.",
     cRotoT: "This link can't be opened", cRotoB: "It may have been copied wrong or be missing a piece. Ask whoever sent it to share it again.",
     cOtraVez: "Try again", cPortada: "Go to the home page",
-    cmpVerificarEvUno: "If you want to verify it, open this link:\n{enlace}",
-    // --- The short link and the photo with the QR code (21 October 2026).
-    cmpWa: "Share on WhatsApp", cmpPreparando: "Getting the photo ready…",
-    cmpFb: "Share on Facebook", cmpIg: "Share on Instagram",
-    cmpIgAviso: "The photo was downloaded: post it from Instagram.",
-    cmpBajarFoto: "Download the photo", cmpBajarFotos: "Download the photos",
-    cmpPegaLaFoto: "We copied the photo: paste it into the WhatsApp chat.",
-    cmpAdjuntaLaFoto: "The photo was downloaded: attach it in the WhatsApp chat.",
-    cmpAdjuntaLasFotos: "The photos were downloaded: attach them in the WhatsApp chat.",
-    cmpFotoAlt: "The photo with the result and the QR code to check it",
-    cmpFotoJuego: "Photo with the game", cmpFotoClasica: "Classic photo",
-    cmpSinFoto: "The photo couldn't be made: the message still has the link.",
-    cmpPrivLista: "Anyone with the photo or the link can see the whole list.",
-    cmpPrivCorto: "The short link keeps a copy that only opens with the link, so the draw can be checked again. Tinkazo can't read it.",
-    cmpPrivBorrar: "If it needs to be deleted, write to hola@tinkazo.app.",
-    fotoEscanear: "Scan to check it",
-    fotoSinQr: "To check it, open the link that comes with this photo.",
-    // The photo of a draw without a seal doesn't say "check it" next to the QR: what the QR shows is the list and the math.
-    fotoEscanearSinSello: "Scan to see the list and the math",
-    fotoSinQrSinSello: "To see the list and the math, open the link that comes with this photo.",
-    fotoNumero: "Draw #{n}", fotoPrueba: "test mode", fotoEvento: "Event",
-    fotoEntreUno: "Drawn from {n} people", fotoEntreVarios: "Drawn from {n} people",
-    fotoEntreUnoEquipos: "Drawn from {n} teams", fotoEntreVariosEquipos: "Drawn from {n} teams",
-    // Both counts ({n} entries, {k} people) when it is not one per person.
-    fotoEntreUnoPart: "Drawn from {n} entries from {k} people", fotoEntreVariosPart: "Drawn from {n} entries from {k} people",
-    fotoMas: "and {n} more", fotoMasNombres: "{n} more",
-    // The game photo with many winners: where the full list is. With a seal, in the QR code. Without one the QR code redoes a
-    // single winner, so it says the list is in the message, which names everyone.
-    fotoListaEnQr: "The full list is in the QR code.", fotoOrdenEnQr: "The full order is in the QR code.",
-    fotoListaEnMensaje: "The full list is in the message.", fotoOrdenEnMensaje: "The full order is in the message.",
+    // --- The share screen (src/ui/pantalla-compartir.ts): the photo, one button and three icons, with no sentences.
+    cmpMandar: "Send", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
+    cmpPega: "Paste the photo", cmpAdjunta: "Attach the photo", cmpBajada: "Saved!",
+    cmpPreparando: "Getting the photo ready", cmpFotoAlt: "Photo: {m}", cmpSinFoto: "The photo didn't come out",
+    // Above Send, if the link opens a list with names.
+    cmpVeLista: "The link shows all {n} names", cmpVeListaUno: "The link shows 1 name",
+    // The photo: who won, what they take home, and at the bottom when and out of how many.
+    fotoGanaron: "{n} people won", fotoGanaronEquipos: "{n} teams won",
+    fotoSeLleva: "{premio}", fotoParaCadaUno: "{premio} each",
+    fotoEntre: "out of {n} people", fotoEntreEquipos: "out of {n} teams",
+    fotoPrueba: "Test", fotoSinSello: "No seal",
+    fotoMas: "and {n} more",
+    // The list says it (participants.ts) when it names the first few: 1, 2, 3 and 6 more.
+    fotoMasNombres: "{n} more",
+    fotoEvMas: "and {n} more draws", fotoEvMasUno: "and 1 more draw",
+    fotoGanoDos: "Won twice", fotoGanoVeces: "Won {n} times",
     evnT: "My events",
     evnLead: "An event groups draws under one name so you can send them together. Add a draw to an event from the draw itself.",
     evnNombre: "Event name", evnCrear: "Create event", evnGuardar: "Save the name",
@@ -7467,16 +7347,17 @@ export const T: Record<Lang, Dict> = {
       `To check it: ${p.verifyUrl}`,
     ].join("\n"),
     // The message for the group and the notice to each person (src/modos/mensajes.ts).
-    turnsMsgCab: "Turn order: {orden}",
-    turnsTell: "You got turn {k} of {n}. Check it yourself: {enlace}",
-    turnsTellSin: "You got turn {k} of {n}. This order was not sealed before the draw, so it can't be checked.",
+    turnsMsgCab: "Turn order",
+    // Without a seal there is no link to show the order: the message carries it whole.
+    turnsMsgSin: "Turn order, unsealed draw: {orden}",
+    turnsTell: "Your turn is {k} of {n}",
+    turnsTellSin: "Your turn is {k} of {n}, unsealed draw",
+    turnsTellEn: "Your turn is {k} of {n} in {sorteo}",
     // A turn order with no seal has no proof: the check would show a single turn. No link is offered.
     turnsSinComprobante: "This order was not sealed before the draw, so it can't be checked.",
     turnsTellSubject: "Your turn 🦙",
     turnsNotify: "Tell them",
     turnsRulesNote: "Paste them on Luma, WhatsApp or wherever you announced the draw. They say how the order is chosen before anyone knows it, and put on record which draw counts.",
-    turnsFotoLinea: "{n} people, turns 1 to {n}",
-    turnsFotoLineaPart: "{k} people, {n} turns, turns 1 to {n}",
     // --- The Secret Santa mode (issue #99, src/ui/turnos.ts and src/modos/amigo.ts): everyone is drawn and each
     //     person gives a gift to one other person. No screen shows the exchange except the proof: each person gets their
     //     own link (confirmar.html), and the privacy line says what the mode doesn't protect. No winning or prize words,
@@ -7546,9 +7427,8 @@ export const T: Record<Lang, Dict> = {
     amigoVerComprobante: "Copy the proof",
     // The message for the group, without the exchange and without a verification link: the proof reveals it.
     // With a custom name, `amigoMsgNombre`; without one, `amigoMsgCab`.
-    amigoMsgCab: "The Secret Santa is drawn: each person will get their own link saying who they give to.",
-    amigoMsgNombre: "{nombre} is drawn: each person will get their own link saying who they give to.",
-    amigoMsgPie: "Nobody should share their link before the exchange.",
+    amigoMsgCab: "The Secret Santa is drawn: everyone gets their own link and keeps it secret",
+    amigoMsgNombre: "{nombre} is drawn: everyone gets their own link and keeps it secret",
     amigoSinComprobante: "No seal: this Secret Santa can't be checked.",
     // The big wait of a Secret Santa (espera.ts, no QR or games) and the phone with an old link (espectador.ts).
     espStickerAmigo: "Nobody knows who gets whom yet",

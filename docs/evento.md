@@ -13,17 +13,14 @@ Desde **Mis sorteos**, la cuenta ve sus sorteos de dos maneras, y las dos conviv
 
 En los dos casos solo entran los sorteos que tienen comprobante. Un sorteo que no se hizo, o que no tiene el enlace de su comprobante, queda fuera del evento y se sigue viendo en la lista de siempre.
 
-El botón **Compartir el evento** copia el mensaje con el enlace a la página. Un evento con nombre usa su nombre en lugar de la fecha:
+El botón **Compartir el evento** abre la pantalla de compartir, con la foto del evento y su mensaje. Un evento con nombre usa su nombre en lugar de la fecha:
 
 ```text
-Sorteos del 20 de octubre de 2026 (4 sorteos), todos verificables.
-Si querés verificarlos, entrá acá:
-https://tinkazo.app/evento.html#…
-
-Sorteado con Tinkazo: https://tinkazo.app
+Meetup de diciembre: 4 sorteos
+https://tinkazo.app/c/…
 ```
 
-Cuando el evento se reparte en varios enlaces, el botón dice cuántos (**Compartir el evento (3 partes)**), y el mensaje trae un enlace por parte.
+Cuando el enlace corto no sale y el evento se reparte en varios, el mensaje trae un enlace por parte, cada uno en su renglón.
 
 - Un evento no tiene tope de sorteos. Se reparte en **varios enlaces** cuando uno pasaría de unos 8 mil caracteres (unos cuatro sorteos de 200 personas). Cada enlace dice cuál es (**Parte 1 de 3**, y así; en la página, en el título y en la pestaña), y ningún sorteo queda afuera.
 
@@ -35,7 +32,7 @@ Quien organiza puede agrupar sorteos bajo un nombre, para mandarlos juntos y rev
 - **Sumar sorteos**: cada sorteo con comprobante tiene un selector, **Sumar a un evento…**. El sorteo sale de la lista suelta y se ve dentro del evento. No se hace de nuevo: el evento guarda su enlace de comprobante y sus ganadores, y un sorteo no se repite dentro del mismo evento.
 - **Ver la lista**: cada evento se despliega en sus sorteos, con el premio, la fecha, quién ganó, **Ver comprobante**, **Compartir** y **Quitar del evento**. Quitar un sorteo no lo borra: vuelve a la lista de Mis sorteos.
 - **Renombrar** (**Guardar el nombre**) o **borrar** el evento (**Borrar el evento**, con confirmación). Al borrarlo, sus sorteos vuelven a la lista de Mis sorteos.
-- **Compartir el evento** abre el diálogo de la sección de abajo, con el mensaje y una imagen con el QR por cada parte.
+- **Compartir el evento** abre la pantalla de compartir de la sección de abajo.
 
 Los eventos viven en este equipo, igual que el historial: en el almacenamiento del navegador, por red y por cuenta (`tinkazo.eventos.<red>`). Están **fuera de la cadena**: no se sellan, el contrato no cambia y el protocolo tampoco. "Borrar de este equipo" borra también los eventos de la cuenta; los sorteos anclados siguen en la cadena, y los que no lo están se pierden como el resto del historial.
 
@@ -47,13 +44,13 @@ Un comprobante se puede compartir cuantas veces haga falta, desde Mis sorteos (*
 
 Lo que se comparte es lo mismo que sale en la pantalla del sorteo:
 
-- **El mensaje**, en el idioma de quien comparte: quién ganó, entre cuántos, el premio, el enlace de verificación y el pie. Se copia, o se manda por WhatsApp (el enlace de WhatsApp lo abre con el texto puesto).
-- **La imagen con el QR**, un PNG de 1080 × 1350: el título (el premio, o el nombre del evento), quién ganó, el QR del enlace y «Escaneá y comprobalo vos». Se dibuja en el navegador, como el QR, sin servicios de afuera. En el celular, **Compartir la imagen con el QR** abre el menú del sistema con la imagen y el mensaje; en la computadora, **Bajar la imagen con el QR** la baja.
-- **El logo de la comunidad**, si quien organiza puso uno (`docs/ux.md`): va arriba a la derecha de la imagen, con «Hecho con Tinkazo», y dentro del enlace corto, cifrado. En un evento, la página y la imagen llevan el logo solo si todos sus sorteos se sellaron con el mismo; si difieren, ninguno. Un enlace largo no lo lleva.
+- **El mensaje**, en el idioma de quien comparte: quién ganó y el enlace en el renglón de abajo ([ux.md](ux.md), "Los mensajes").
+- **La foto**, cuadrada para el chat y vertical para historias, con quién ganó en grande ([ux.md](ux.md), "Las fotos para compartir" y "La pantalla de compartir"). Se dibuja en el navegador, como el QR, sin servicios de afuera. Solo la que se manda con el mensaje lleva el QR del enlace.
+- **El logo de la comunidad**, si quien organiza puso uno: va en la foto, abajo, y dentro del enlace corto, cifrado. En un evento, la página y la foto llevan el logo solo si todos sus sorteos se sellaron con el mismo; si difieren, ninguno. Un enlace largo no lo lleva.
 
-Un QR no lleva más de unos 2.900 caracteres de enlace. Un sorteo con muchas personas puede pasar de ese tamaño: entonces no hay imagen, y el mensaje trae el enlace igual. Lo mismo pasa en la pantalla de En grande, que dibuja el mismo QR.
+Un QR con un enlace demasiado largo no se leería desde una foto: ahí la foto sale sin QR, y el mensaje trae el enlace igual.
 
-Un evento de varias partes muestra un QR por cada parte que cabe, y el diálogo avisa de las que no. Como cada parte pasa de unos 8 mil caracteres, casi nunca entra en un QR (ver «Decisiones abiertas»).
+Un evento de varias partes tiene una sola foto, sin QR: uno solo mostraría algunos sorteos y no todos.
 
 ## Qué se comprueba sin la cadena
 
@@ -93,7 +90,7 @@ No junta cuentas: lo que otra cuenta selló esa noche no entra, y para eso sigue
 ## Privacidad
 
 - El enlace lleva **los nombres de todas las personas** de cada sorteo que trae, y los ganadores. Quien lo recibe ve las listas completas. Compartilo solo con quien tenga que revisar esos sorteos, igual que un comprobante.
-- La foto para compartir (`src/ui/foto.ts`) lleva el QR del enlace: quien la tenga abre el comprobante, con la lista entera de cada sorteo. Se agregó el 21 de octubre de 2026 para mandar también la foto de los ganadores con un QR para comprobarlo y verlo todo, y el diálogo de compartir lo dice. Hasta ese día había una imagen para redes sin QR; salió.
+- La foto que se manda con el mensaje (`src/ui/foto.ts`) lleva el QR del enlace: quien la tenga abre el comprobante, con la lista entera de cada sorteo. La pantalla de compartir dice, arriba del botón, cuántos nombres muestra ese enlace. La que se baja y la vertical para historias van sin QR desde el 16 de diciembre de 2026. La foto del evento es una sola, también cuando el mensaje lleva varios enlaces: ahí va sin QR, porque uno solo mostraría algunos sorteos y no todos.
 - Compartir intenta primero el enlace corto (`tinkazo.app/c/…`, [workers/enlaces](../workers/enlaces/README.md)): el evento entero va en un solo enlace, y en Cloudflare queda una copia cifrada en el navegador, con la clave solo en el enlace, que Tinkazo no puede leer. No vence, para que el evento se pueda volver a revisar, y Mis sorteos no lo borra: si alguien necesita que se borre, lo pide a hola@tinkazo.app. Si el servicio no contesta, el evento va en las partes de siempre.
 - La página del evento no guarda nada y no envía ningún nombre. Sí lee la red: el registro de cada sorteo en el contrato, la transacción de su sello en el historial cuando el contrato ya no lo guarda, los sorteos del contrato y, si hace falta y con `?noche=1`, las transacciones de las cuentas que pagan y sellan (La noche). Esas lecturas piden números de sorteo, hashes de transacción y direcciones públicas, nunca una lista.
 - Revisar un evento es gratis y no hace falta cuenta.
@@ -133,9 +130,9 @@ El texto después del `#` es igual al de un comprobante (`src/protocol/proof.ts`
 
 ## Implementación
 
-- `src/protocol/evento.ts` (formato, partes y las tandas hermanas de cada comprobante), `src/protocol/noche.ts` (las tandas hermanas en el comprobante), `src/noche.ts`, `src/noche-buscar.ts` y `src/noche-vista.ts` (la noche), `src/noche-pagina.ts` y `src/noche-textos.ts` (lo que baja con `import()` solo con la bandera: el código, la hoja de estilos y los textos de la noche), `src/noche-bandera.ts` (la bandera `?noche=1`), `src/evento-verificar.ts` (los enlaces de Verificarlo, con la noche o sin ella), `src/stellar/historial-noche.ts` y `src/stellar/cuentas-que-sellan.ts` (la noche en el historial), `src/ui/agrupar.ts` (los grupos por fecha), `src/ui/eventos.ts` (los eventos con nombre, en este equipo), `src/ui/history.ts` (Mis sorteos y Mis eventos), `src/ui/compartir.ts` (los mensajes y el diálogo), `src/ui/foto.ts` (la foto con el QR), `src/enlace-corto.ts` y `c.html` (el enlace corto), `src/ui/qr.ts` (el QR), `src/evento.ts` (la página).
-- Pruebas: `src/protocol/evento.test.ts`, `src/protocol/noche.test.ts`, `src/noche.test.ts`, `src/noche-bandera.test.ts`, `src/noche-sin-peso.test.ts`, `src/evento-noche-pagina.test.ts`, `src/verify-noche-pagina.test.ts`, `src/c-noche.test.ts`, `src/evento-verificar.test.ts`, `src/noche-buscar.test.ts`, `src/noche-vista.test.ts`, `src/stellar/historial-noche.test.ts`, `src/stellar/cuentas-que-sellan.test.ts`, `src/ui/agrupar.test.ts`, `src/ui/eventos.test.ts`, `src/ui/compartir.test.ts` (los mensajes son los mismos que `summary` y `summaryEvento`, en es y en), `src/mensaje.test.ts` y `src/evento-textos.test.ts`.
+- `src/protocol/evento.ts` (formato, partes y las tandas hermanas de cada comprobante), `src/protocol/noche.ts` (las tandas hermanas en el comprobante), `src/noche.ts`, `src/noche-buscar.ts` y `src/noche-vista.ts` (la noche), `src/noche-pagina.ts` y `src/noche-textos.ts` (lo que baja con `import()` solo con la bandera: el código, la hoja de estilos y los textos de la noche), `src/noche-bandera.ts` (la bandera `?noche=1`), `src/evento-verificar.ts` (los enlaces de Verificarlo, con la noche o sin ella), `src/stellar/historial-noche.ts` y `src/stellar/cuentas-que-sellan.ts` (la noche en el historial), `src/ui/agrupar.ts` (los grupos por fecha), `src/ui/eventos.ts` (los eventos con nombre, en este equipo), `src/ui/history.ts` (Mis sorteos y Mis eventos), `src/modos/mensajes.ts` (los mensajes), `src/ui/compartir.ts` (qué se comparte), `src/ui/pantalla-compartir.ts` (la pantalla), `src/ui/foto.ts` (las fotos para compartir), `src/enlace-corto.ts` y `c.html` (el enlace corto), `src/ui/qr.ts` (el QR), `src/evento.ts` (la página).
+- Pruebas: `src/protocol/evento.test.ts`, `src/protocol/noche.test.ts`, `src/noche.test.ts`, `src/noche-bandera.test.ts`, `src/noche-sin-peso.test.ts`, `src/evento-noche-pagina.test.ts`, `src/verify-noche-pagina.test.ts`, `src/c-noche.test.ts`, `src/evento-verificar.test.ts`, `src/noche-buscar.test.ts`, `src/noche-vista.test.ts`, `src/stellar/historial-noche.test.ts`, `src/stellar/cuentas-que-sellan.test.ts`, `src/ui/agrupar.test.ts`, `src/ui/eventos.test.ts`, `src/ui/compartir.test.ts` (el enlace, las partes y la foto), `src/mensaje.test.ts` (los mensajes, en es y en) y `src/evento-textos.test.ts`.
 
 ## Sorteos hechos sin sello
 
-Cada sorteo del enlace de evento es su comprobante, y el comprobante de un sorteo que se siguió sin sello lleva `sinSello: true` (protocolo §8). La página del evento muestra esa frase en la tarjeta de ese sorteo, además de su estado de siempre (sin anclar), y el mensaje y la foto del evento marcan cuál es: un evento con alguno sin sello no dice «todos verificables». Un enlace de evento sin la marca se lee como siempre.
+Cada sorteo del enlace de evento es su comprobante, y el comprobante de un sorteo que se siguió sin sello lleva `sinSello: true` (protocolo §8). La página del evento muestra esa frase en la tarjeta de ese sorteo, además de su estado de siempre (sin anclar), y el mensaje y la foto del evento marcan cuál es: el mensaje dice cuántos van sin sello («Meetup: 3 sorteos, 1 sin sello») y la foto le pone la etiqueta Sin sello adelante de su premio. La foto dice Ganaron debajo del nombre del evento (Ganó si ganó una sola persona), y un sorteo con tres ganadores o más dice cuántos fueron (10 personas) en lugar de una lista con comas, y los sorteos que no entran se cuentan al pie como sorteos (y 6 sorteos más). Un enlace de evento sin la marca se lee como siempre.

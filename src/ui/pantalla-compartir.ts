@@ -1,0 +1,431 @@
+import "../iconos.css";
+import "./pantalla-compartir.css";
+import { esc } from "../dom";
+import { getLang, textos, type Lang } from "../idioma";
+import { copiarTexto } from "./copiar-texto";
+import { abrirWhatsapp, esCelular } from "./mandar";
+
+/**
+ * La pantalla de compartir: la foto, un botón y tres íconos. Es una sola para el resultado, los turnos, los equipos, un evento, Mis
+ * sorteos, el celular de quien mira, la verificación y la campaña de una empresa: cada uno le pasa su mensaje y sus fotos.
+ *
+ * - Mandar: en el celular, la cuadrada con el mensaje por la hoja de compartir del teléfono. En la compu va directo a WhatsApp
+ *   Web, sin la hoja del sistema, que muchas veces no lo trae: copia la foto, abre WhatsApp con el texto escrito y dice que falta
+ *   pegarla. Si no la puede copiar, baja la que no lleva QR: el mensaje ya trae el enlace, y lo que queda en la carpeta de
+ *   descargas es lo que se puede publicar.
+ * - Copiar enlace: el enlace solo, sin foto. No está si no hay enlace.
+ * - Historia: la vertical, que se ve mientras se abre la hoja: nadie manda algo que no vio. En la compu se baja.
+ * - Bajar la foto: la cuadrada sin QR, que se ve en el recuadro mientras dice que se bajó.
+ *
+ * La que se manda y la que se baja no se llaman igual: la del chat lleva el QR que abre la lista, y en la carpeta de descargas
+ * tiene que distinguirse de la que se puede publicar.
+ *
+ * Una sola línea fija, arriba del botón: cuántos nombres muestra el enlace, si muestra alguno. Se lee antes de tocar y no pide
+ * nada: cada botón hace lo suyo con el primer toque, siempre. Lo demás que hay que saber sale cuando pasa.
+ *
+ * No sabe de sorteos ni importa `i18n.ts`: la usan páginas que no traen el diccionario entero. Las claves van entre comillas en este
+ * archivo para que el armado las sume a cada página.
+ */
+
+/** Las tres fotos: la que viaja con el mensaje, la que se baja y la vertical. Null la que el navegador no pudo dibujar. */
+export interface Fotos {
+  mandar: Blob | null;
+  bajar: Blob | null;
+  historia: Blob | null;
+}
+
+/** Por dónde salió lo que se compartió. */
+export type Canal = "native" | "whatsapp" | "copy";
+
+export interface ParaCompartir {
+  /** La línea y, si hay, el enlace en el renglón de abajo. */
+  mensaje: string;
+  /** Lo que copia Copiar enlace: el enlace, o los de las partes de un evento. Vacío si no hay ninguno. */
+  enlace: string;
+  /** El nombre de los archivos, sin la extensión. */
+  archivo: string;
+  fotos: () => Promise<Fotos>;
+  /** Cuántos nombres abre ese enlace. Sin este dato, o con 0, no hay nada que decir. */
+  nombres?: number;
+}
+
+export interface Paquete {
+  /** Para el lector de pantalla: qué se está compartiendo. */
+  titulo: string;
+  /**
+   * Con `"mandar"`, al quedar lista hace lo del botón que la abrió, sin otro toque: en un celular que comparte abre la hoja con la
+   * cuadrada, y si no la baja. Lo usa la campaña: su botón compartía o bajaba la foto con un toque, y sigue así. La pantalla queda
+   * abierta detrás, con la historia y lo demás.
+   */
+  alAbrir?: "mandar";
+  /** Arma lo que se comparte. Puede tardar unos segundos: la pantalla ya está abierta. */
+  preparar: () => Promise<ParaCompartir>;
+  alCompartir?: (canal: Canal) => void;
+}
+
+/** Lo más que se espera a que se dibujen las fotos. Sin ellas se puede mandar el mensaje igual. */
+export const PLAZO_DE_LAS_FOTOS = 60_000;
+/** Hay teléfonos donde la hoja de compartir no avisa que se cerró: a este tiempo, o al volver a la página, el botón se suelta. */
+export const PLAZO_DE_LA_HOJA = 20_000;
+/** Lo que dura en la pantalla lo que acaba de pasar: copiado, bajada, la vertical en la compu. */
+export const LO_QUE_DURA_EL_AVISO = 1_800;
+/**
+ * Lo que se lee Pegá la foto antes de que WhatsApp Web tape la página, contado desde el toque. Menos de un segundo a propósito: Safari deja abrir otra
+ * pestaña solo hasta un segundo después del toque, y con más se queda sin WhatsApp. El cartel sigue puesto al volver, con la foto
+ * marcada, hasta el próximo toque.
+ */
+export const ANTES_DE_ABRIR_WHATSAPP = 700;
+
+/** El texto de una clave en el idioma pedido. Si falta, la clave misma. */
+function cad(lang: Lang, clave: string): string {
+  const v = textos(lang)[clave];
+  return typeof v === "string" ? v : clave;
+}
+
+/** Baja un archivo, como enlace temporal. */
+function descargar(f: File): void {
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(f);
+  enlace.download = f.name;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 30_000);
+}
+
+const sePuedeCompartir = (datos: ShareData): boolean => {
+  try {
+    return typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare(datos);
+  } catch {
+    return false;
+  }
+};
+
+/** Cómo terminó la hoja de compartir: salió, la cerraron, ya había otra abierta, o el navegador no dejó. */
+async function porLaHoja(datos: ShareData): Promise<"salio" | "cerrada" | "otra-abierta" | "no-dejo"> {
+  try {
+    await navigator.share(datos);
+    return "salio";
+  } catch (e) {
+    const nombre = e instanceof DOMException ? e.name : "";
+    return nombre === "AbortError" ? "cerrada" : nombre === "InvalidStateError" ? "otra-abierta" : "no-dejo";
+  }
+}
+
+const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Copia la foto al portapapeles, si el navegador deja. */
+async function copiarFoto(foto: File): Promise<boolean> {
+  if (typeof ClipboardItem !== "function" || !navigator.clipboard?.write) return false;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": foto })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let abierto: HTMLDialogElement | null = null;
+
+const opcion = (dato: string, icono: string, rotulo: string): string =>
+  `<button class="pco-op" type="button" ${dato} disabled><i data-ico="${icono}" aria-hidden="true"></i><span>${esc(rotulo)}</span></button>`;
+
+/** Abre la pantalla de compartir y prepara las fotos y el mensaje. Reemplaza a la que estuviera abierta. */
+export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): void {
+  abierto?.close();
+  const dlg = document.createElement("dialog");
+  dlg.className = "cmp-dlg";
+  dlg.setAttribute("aria-labelledby", "cmp-t");
+  dlg.innerHTML =
+    `<div class="pco-caja">` +
+    `<h2 id="cmp-t" class="sr-only">${esc(p.titulo)}</h2>` +
+    `<button class="pco-x" type="button" data-cerrar data-ico="cerrar" aria-label="${esc(cad(lang, "salaCerrar"))}"></button>` +
+    `<div class="pco-foto" aria-busy="true"><div class="pco-espera"><div class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></div>` +
+    `<span class="sr-only">${esc(cad(lang, "cmpPreparando"))}</span></div></div>` +
+    `<div class="pco-lado">` +
+    `<p class="pco-ve" id="pco-ve" data-ico="ver" hidden></p>` +
+    `<div class="pco-acciones">` +
+    `<button class="primary pco-mandar" type="button" data-mandar data-ico="compartir" disabled><span>${esc(cad(lang, "cmpMandar"))}</span></button>` +
+    `<div class="pco-tres">` +
+    opcion("data-copiar", "enlace", cad(lang, "cmpCopiarEnlace")) +
+    opcion("data-historia", "historia", cad(lang, "cmpHistoria")) +
+    opcion("data-bajar", "descargar", cad(lang, "cmpBajarFoto")) +
+    `</div></div>` +
+    `<input class="pco-a-mano" type="text" readonly hidden aria-label="${esc(cad(lang, "cmpCopiarEnlace"))}" />` +
+    `</div>` +
+    `<div class="pco-aviso" role="status"></div>` +
+    `</div>`;
+
+  const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector(sel) as T;
+  const caja = q<HTMLElement>(".pco-foto");
+  const mandarB = q<HTMLButtonElement>("[data-mandar]");
+  const copiarB = q<HTMLButtonElement>("[data-copiar]");
+  const historiaB = q<HTMLButtonElement>("[data-historia]");
+  const bajarB = q<HTMLButtonElement>("[data-bajar]");
+  const ve = q<HTMLElement>(".pco-ve");
+  const aMano = q<HTMLInputElement>(".pco-a-mano");
+  const aviso = q<HTMLElement>(".pco-aviso");
+
+  const direcciones: string[] = [];
+  let mandar: File | null = null;
+  let paraBajar: File | null = null;
+  let vertical: File | null = null;
+  let mensaje = "";
+  let enlace = "";
+
+  /** Lo que acaba de pasar. `aLaVista`: sobre la foto, hasta la próxima acción. Si no, solo para el lector de pantalla: el botón ya lo muestra. */
+  const decir = (texto: string, aLaVista = false): void => {
+    aviso.replaceChildren();
+    if (!texto) return;
+    const linea = document.createElement("span");
+    linea.className = aLaVista ? "pco-cartel" : "sr-only";
+    if (aLaVista) linea.dataset.ico = "imagen";
+    linea.textContent = texto;
+    aviso.appendChild(linea);
+  };
+
+  /** Un ícono que ya hizo lo suyo lo muestra un momento, en su lugar. */
+  const marcarHecho = (b: HTMLButtonElement, rotulo: string): void => {
+    const icono = b.querySelector("i") as HTMLElement, texto = b.querySelector("span") as HTMLElement;
+    if (b.dataset.hecho) return;
+    const antes = { icono: icono.dataset.ico ?? "", texto: texto.textContent ?? "" };
+    b.dataset.hecho = "1";
+    icono.dataset.ico = "listo";
+    texto.textContent = rotulo;
+    decir(rotulo);
+    setTimeout(() => {
+      delete b.dataset.hecho;
+      icono.dataset.ico = antes.icono;
+      texto.textContent = antes.texto;
+    }, LO_QUE_DURA_EL_AVISO);
+  };
+
+  /** Pone una foto en su lugar, ya decodificada para que cambiar de una a la otra sea en el acto. */
+  const ponerFoto = (f: File, clase: string): HTMLImageElement => {
+    const img = document.createElement("img");
+    const url = URL.createObjectURL(f);
+    direcciones.push(url);
+    img.src = url;
+    img.className = clase;
+    img.alt = cad(lang, "cmpFotoAlt").replace("{m}", () => mensaje.split("\n")[0] ?? "");
+    caja.appendChild(img);
+    return img;
+  };
+
+  /** La vertical a la vista en el lugar de la cuadrada, o al revés. */
+  const verVertical = (si: boolean): void => {
+    dlg.classList.toggle("pco-vertical-a-la-vista", si && !!vertical);
+  };
+  /** La que se baja, sin QR, a la vista en el lugar de la que se manda. */
+  const verLaBajada = (si: boolean): void => {
+    dlg.classList.toggle("pco-bajar-a-la-vista", si && !!paraBajar);
+  };
+
+  /* Un segundo toque mientras la hoja está abierta haría fallar al primero: se espera a que termine, o a que el plazo la dé por ida. */
+  let ocupada = false;
+  let intento = 0;
+  let soltar: () => void = () => undefined;
+  const alVolver = (): void => {
+    if (document.visibilityState === "visible") soltar();
+  };
+
+  /**
+   * Abre la hoja con estos datos. Devuelve si hay que seguir por el otro camino: `false` si salió, si la cerraron o si ya hay un
+   * intento más nuevo, así lo que falla tarde no baja ni abre nada por su cuenta.
+   */
+  const intentarLaHoja = async (datos: ShareData): Promise<boolean> => {
+    const este = ++intento;
+    ocupada = true;
+    const reloj = setTimeout(() => soltar(), PLAZO_DE_LA_HOJA);
+    soltar = () => {
+      if (intento !== este) return;
+      ocupada = false;
+      verVertical(false);
+      clearTimeout(reloj);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    const fin = await porLaHoja(datos);
+    if (intento !== este) return false;
+    soltar();
+    if (fin === "salio") p.alCompartir?.("native");
+    return fin === "no-dejo" && dlg.isConnected;
+  };
+
+  /** El navegador no dejó abrir WhatsApp: la foto ya está copiada o bajada, y el botón pasa a ser WhatsApp, que abre en el acto. */
+  let frenado: { pegar: boolean } | null = null;
+  const alAbrirWhatsapp = (abrio: boolean, pegar: boolean): void => {
+    frenado = abrio ? null : { pegar };
+    mandarB.dataset.ico = abrio ? "compartir" : "mensaje";
+    (mandarB.querySelector("span") as HTMLElement).textContent = cad(lang, abrio ? "cmpMandar" : "tellWhatsapp");
+    if (abrio) p.alCompartir?.("whatsapp");
+  };
+  /** La foto que hay que pegar o adjuntar queda a la vista y marcada. */
+  const pedirLaFoto = (pegar: boolean): void => {
+    verLaBajada(!pegar);
+    dlg.classList.add("pco-pegar");
+    decir(cad(lang, pegar ? "cmpPega" : "cmpAdjunta"), true);
+  };
+
+  const mandarPorLaWeb = async (): Promise<void> => {
+    if (frenado) {
+      const { pegar } = frenado;
+      if (mandar) pedirLaFoto(pegar);
+      return alAbrirWhatsapp(abrirWhatsapp(mensaje), pegar);
+    }
+    ocupada = true;
+    const desde = Date.now();
+    try {
+      const copiada = !!mandar && !esCelular() && (await copiarFoto(mandar));
+      // Si no se pudo copiar, se baja la que no lleva QR: el mensaje ya trae el enlace, y la que queda en descargas se puede publicar.
+      const adjunta = copiada ? null : paraBajar;
+      if (adjunta) descargar(adjunta);
+      if (copiada || adjunta) {
+        pedirLaFoto(copiada);
+        // El plazo corre desde el toque: lo que tardó en copiarse ya se descuenta.
+        const queda = ANTES_DE_ABRIR_WHATSAPP - (Date.now() - desde);
+        if (queda > 0) await esperar(queda);
+      }
+      alAbrirWhatsapp(abrirWhatsapp(mensaje), copiada);
+    } finally {
+      ocupada = false;
+    }
+  };
+
+  const alMandar = async (): Promise<void> => {
+    const datos: ShareData = mandar ? { files: [mandar], text: mensaje } : { text: mensaje };
+    if (frenado || !esCelular() || !sePuedeCompartir(datos)) return mandarPorLaWeb();
+    if (await intentarLaHoja(datos)) await mandarPorLaWeb();
+  };
+
+  const alCopiar = async (): Promise<void> => {
+    aMano.hidden = true;
+    // Adentro del diálogo: lo de afuera no se puede seleccionar mientras está abierto.
+    if (await copiarTexto(enlace, dlg)) {
+      marcarHecho(copiarB, cad(lang, "copied"));
+      p.alCompartir?.("copy");
+      return;
+    }
+    // Sin portapapeles: el enlace queda a la vista, ya elegido, para copiarlo a mano.
+    aMano.value = enlace;
+    aMano.hidden = false;
+    aMano.select();
+  };
+
+  const alHacerHistoria = async (): Promise<void> => {
+    if (!vertical) return;
+    verVertical(true);
+    const datos: ShareData = { files: [vertical] };
+    if (esCelular() && sePuedeCompartir(datos) && !(await intentarLaHoja(datos))) return;
+    descargar(vertical);
+    marcarHecho(historiaB, cad(lang, "cmpBajada"));
+    verVertical(true);
+    const este = intento;
+    await esperar(LO_QUE_DURA_EL_AVISO);
+    if (este === intento) verVertical(false);
+  };
+
+  /** Cada toque empieza de cero: lo que decía el anterior se va, y mientras hay una hoja abierta no hace nada. */
+  const alTocar = (b: HTMLButtonElement, hacer: () => void): void =>
+    b.addEventListener("click", () => {
+      if (ocupada) return;
+      intento++;
+      decir("");
+      dlg.classList.remove("pco-pegar");
+      verVertical(false);
+      verLaBajada(false);
+      hacer();
+    });
+
+  alTocar(mandarB, () => void alMandar());
+  alTocar(copiarB, () => void alCopiar());
+  alTocar(historiaB, () => void alHacerHistoria());
+  const alBajar = (): void => {
+    if (!paraBajar) return;
+    descargar(paraBajar);
+    marcarHecho(bajarB, cad(lang, "cmpBajada"));
+    verLaBajada(true);
+    const este = intento;
+    setTimeout(() => {
+      if (este === intento) verLaBajada(false);
+    }, LO_QUE_DURA_EL_AVISO);
+  };
+  alTocar(bajarB, alBajar);
+  q<HTMLButtonElement>("[data-cerrar]").addEventListener("click", () => dlg.close());
+  // Un clic en el fondo, fuera de la caja, cierra.
+  dlg.addEventListener("click", (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+  dlg.addEventListener("close", () => {
+    soltar();
+    intento++;
+    dlg.remove();
+    for (const url of direcciones) URL.revokeObjectURL(url);
+    if (abierto === dlg) abierto = null;
+  });
+
+  /** Sin foto, un ícono y no una frase: el botón de Mandar sigue y manda el mensaje solo. */
+  const sinFoto = (): void => {
+    caja.innerHTML = `<div class="pco-espera pco-sin-foto"><i data-ico="sinfoto" aria-hidden="true"></i><span class="sr-only">${esc(cad(lang, "cmpSinFoto"))}</span></div>`;
+  };
+
+  void (async () => {
+    let listo: ParaCompartir;
+    try {
+      listo = await p.preparar();
+    } catch {
+      // Sin nada que compartir: los botones quedan apagados y se dice.
+      if (dlg.isConnected) {
+        caja.removeAttribute("aria-busy");
+        sinFoto();
+      }
+      return;
+    }
+    const nada: Fotos = { mandar: null, bajar: null, historia: null };
+    const fotos = await Promise.race([listo.fotos().catch(() => nada), esperar(PLAZO_DE_LAS_FOTOS).then(() => nada)]);
+    // Si se cerró mientras tanto, no hay nada que pintar.
+    if (!dlg.isConnected) return;
+    ({ mensaje, enlace } = listo);
+    const archivo = (png: Blob | null, fin = ""): File | null => (png ? new File([png], `${listo.archivo}${fin}.png`, { type: "image/png" }) : null);
+    paraBajar = archivo(fotos.bajar);
+    // Si no salió la del chat pero sí la que no lleva QR, es la que se ve y la que se manda: el mensaje ya trae el enlace.
+    mandar = archivo(fotos.mandar, "-chat") ?? paraBajar;
+    vertical = archivo(fotos.historia, "-historia");
+    caja.innerHTML = "";
+    caja.removeAttribute("aria-busy");
+    if (mandar) ponerFoto(mandar, "pco-png");
+    else sinFoto();
+    if (paraBajar && mandar) ponerFoto(paraBajar, "pco-png pco-png-bajar");
+    if (vertical) ponerFoto(vertical, "pco-png pco-png-vertical");
+    // Quien abrió la pantalla para mandar la foto (la campaña) no tiene otra cosa que mandar: sin ella, una línea suelta por WhatsApp
+    // no anuncia nada. Se dice con palabras y Mandar queda apagado. Cerrar y volver a tocar la pide de nuevo.
+    const soloLaFoto = p.alAbrir === "mandar" && !enlace;
+    mandarB.disabled = soloLaFoto && !mandar;
+    if (mandarB.disabled) decir(cad(lang, "cmpSinFoto"), true);
+    bajarB.disabled = !paraBajar;
+    historiaB.disabled = !vertical;
+    copiarB.disabled = !enlace;
+    // Sin enlace no hay qué copiar: quedan dos íconos, y no uno que no hace nada.
+    copiarB.hidden = !enlace;
+    // Lo que abre el enlace se lee antes de tocar, y el lector de pantalla lo dice con los dos botones que lo mandan.
+    const nombres = enlace ? (listo.nombres ?? 0) : 0;
+    if (nombres) {
+      ve.textContent = cad(lang, nombres === 1 ? "cmpVeListaUno" : "cmpVeLista").replace("{n}", String(nombres));
+      ve.hidden = false;
+      for (const x of [mandarB, copiarB]) x.setAttribute("aria-describedby", ve.id);
+    }
+    // Si nadie movió el foco, va a la acción principal.
+    const a = document.activeElement;
+    if (a === dlg || a === q("[data-cerrar]") || a === document.body) mandarB.focus({ preventScroll: true });
+    // Lo del botón que la abrió, sin otro toque: la hoja en un celular que comparte, y si no, la foto se baja. Si la hoja no deja (el
+    // permiso del toque puede vencer mientras se dibujan las fotos), también se baja: el toque nunca se queda sin respuesta.
+    if (p.alAbrir === "mandar" && mandar) {
+      const datos: ShareData = { files: [mandar], text: mensaje };
+      if (!esCelular() || !sePuedeCompartir(datos) || (await intentarLaHoja(datos))) alBajar();
+    }
+  })();
+
+  document.body.appendChild(dlg);
+  abierto = dlg;
+  dlg.showModal();
+}

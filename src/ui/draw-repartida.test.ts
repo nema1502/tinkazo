@@ -309,7 +309,8 @@ describe("sin modos a la vista, la lectura por persona es la de la cuenta", () =
     expect(copiado).not.toContain("ganaron");
     await vi.waitFor(() => {
       const aviso = decodeURIComponent(document.querySelector<HTMLAnchorElement>("#btn-whatsapp")?.href ?? "");
-      expect(aviso).toContain("¡Ganaste, Mesa 1 (2 veces)! Te llevás");
+      // Al hablarle a quien ganó va su nombre, sin la cuenta, y de qué sorteo es.
+      expect(aviso).toMatch(/text=Mesa 1, ganaste .+ en el sorteo de prueba del /);
     });
   });
 });
@@ -323,25 +324,24 @@ describe("lo que se comparte después de sellar un reparto con nombres a secas",
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ personas: 3, total: 5 });
   });
 
-  it("«Copiar el mensaje» dice las mismas dos cuentas", async () => {
+  it("«Copiar el mensaje» nombra a la persona, sin la marca de su línea", async () => {
     await preparar([1]);
     let copiado = "";
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
     const { copySummary } = await import("./draw");
     await copySummary(document.createElement("button"));
-    expect(copiado).toContain("entre 5 participaciones de 3 personas");
+    expect(copiado.split("\n")[0]).toBe("Sorteo de prueba: ganó Ana");
   });
 
-  it("con sufijos que no cierran, «Copiar el mensaje» cuenta líneas, como la verificación", async () => {
+  it("con sufijos que no cierran, «Copiar el mensaje» deja el nombre de la línea tal cual, como la verificación", async () => {
     // Falta «Ana (2/3)»: la verificación muestra la lista línea por línea, y el mensaje no puede decir otra cosa.
     const { app } = await import("../state");
-    app.drawn = { winners: [3], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.drawn = { winners: [0], beacon: { round: 1, randomness: "00", signature: "00" } };
     app.frozen = { names: ["Ana (1/3)", "Ana (3/3)", "Beto", "Carla"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
     let copiado = "";
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
     const { copySummary } = await import("./draw");
     await copySummary(document.createElement("button"));
-    expect(copiado).toContain("entre 4 personas");
-    expect(copiado).not.toContain("participaciones");
+    expect(copiado.split("\n")[0]).toBe("Sorteo de prueba: ganó Ana (1/3)");
   });
 });

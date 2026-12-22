@@ -60,7 +60,7 @@
   button { font-family: inherit; }
   .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
   .kicker { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted); font-weight: 600; }
-  .kicker.marca-prueba { background: var(--orange); color: var(--on-accent); padding: 3px 8px; }
+  .kicker.marca-prueba { background: var(--orange); color: var(--on-accent); padding: 3px 8px; width: fit-content; }
   header { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: var(--bw) solid var(--ink); }
   .bar { max-width: 1060px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   /* El logo: la llama de la casa en un sello amarillo, torcido como una
@@ -2081,7 +2081,7 @@
   .hist-why { margin: 6px 0 12px; }
   .hist-why summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 800; font-size: 16px; }
   .hist-pie { display: flex; flex-wrap: wrap; gap: 10px; }
-  /* Mis eventos (eventos.ts) y el diálogo para compartir otra vez (compartir.ts). */
+  /* Mis eventos (eventos.ts). */
   .hist-eventos { margin: 4px 0 18px; }
   .evn { border: var(--bw) solid var(--ink); background: var(--card); box-shadow: var(--sh-sm); padding: 14px 16px; }
   .evn h3 { font-size: 18px; font-weight: 900; }
@@ -2105,50 +2105,12 @@
   .evn-porque { margin: -2px 0 0; }
   .hist-grupo { display: grid; gap: 14px; }
   .hc-en { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 15px; font-weight: 800; color: var(--ink); border: 2px dashed var(--ink2); overflow-wrap: anywhere; }
-  /* El margen automático va explícito: el reinicio de márgenes de la hoja lo anula y el diálogo se iba a la esquina.
-     Compartir (compartir.ts): la foto a la izquierda y lo que se hace a la derecha, con
-     "Compartir por WhatsApp" arriba de todo; en el celular, la foto arriba y el botón
-     justo debajo, a la vista sin bajar. */
-  .cmp-dlg { margin: auto; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; padding: 0; border: var(--bw) solid var(--ink); background: var(--paper); color: var(--ink); box-shadow: var(--sh); }
-  .cmp-dlg::backdrop { background: rgba(10, 6, 18, 0.72); }
-  .cmp-cuerpo { display: grid; gap: 14px; padding: 18px 20px 22px; }
-  .cmp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .cmp-top h2 { font-size: 22px; font-weight: 900; }
-  .cmp-top .ghost { min-height: 44px; }
-  .cmp-main { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 22px; align-items: start; }
-  .cmp-fotos { display: grid; gap: 10px; }
-  .cmp-fotos.varias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cmp-fotos > .note { margin: 0; }
-  .cmp-espera { aspect-ratio: 4 / 5; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 12px; border: var(--bw) dashed var(--ink2); background: var(--card); color: var(--ink2); font-weight: 700; font-size: 14px; text-align: center; }
-  .cmp-png { display: block; width: 100%; height: auto; border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); }
-  /* Dos fotos para elegir (la del juego y la de siempre): cada una es un botón; la elegida, con el borde grueso y ✓. */
-  .cmp-elegir { position: relative; display: block; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; min-width: 0; }
-  .cmp-elegir[aria-pressed="true"] .cmp-png { outline: 5px solid var(--magenta-ink); outline-offset: 3px; }
-  .cmp-elegir[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; border: var(--bw) solid var(--ink); background: var(--yellow); color: #191919; font-weight: 900; font-size: 18px; line-height: 1; }
-  .cmp-lado { display: grid; gap: 12px; align-content: start; min-width: 0; }
-  .cmp-nota { font-weight: 700; margin: 0; }
-  .cmp-wa { min-height: 52px; font-size: 17px; justify-content: center; text-align: center; }
-  .cmp-mas { display: flex; flex-wrap: wrap; gap: 10px; }
-  .cmp-mas button { min-height: 44px; display: inline-flex; align-items: center; flex: 1 1 45%; justify-content: center; }
-  .cmp-aviso { font-weight: 800; margin: 0; }
-  .cmp-aviso:empty { display: none; }
-  .cmp-txt { width: 100%; min-height: 120px; padding: 10px; font: inherit; font-size: 14px; line-height: 1.4; color: var(--ink); background: var(--card); border: var(--bw) solid var(--ink); resize: vertical; }
-  .cmp-acc { display: flex; flex-wrap: wrap; gap: 10px; }
-  .cmp-acc a, .cmp-acc button { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
   /* La página de un enlace corto (c.html): lo que dice mientras abre el comprobante, o por qué no pudo. */
   .c-abre { min-height: 52vh; }
   .c-puntos { margin: 22px 0 6px; }
   @media (prefers-reduced-motion: reduce) { .c-puntos i { animation: none; } }
   .c-acciones { margin-top: 22px; }
   .c-acciones a, .c-acciones button { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
-  .cmp-priv { margin: 0; }
-  @media (max-width: 640px) {
-    .cmp-cuerpo { padding: 14px 14px 18px; }
-    .cmp-main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-    .cmp-fotos { width: min(100%, 230px); justify-self: center; }
-    .cmp-fotos.varias { width: 100%; }
-  }
-  @media (prefers-reduced-motion: reduce) { .cmp-espera .cortina-puntos i { animation: none; } }
   /* Los enlaces de texto, del color de la casa y no del azul del navegador. */
   .note a, .txstatus a, .entity a, main > section > a.sec-link, .precios-tarjeta > a.sec-link { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 

@@ -2,15 +2,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * Mientras se edita, la muestra le pasa a la foto siempre el mismo lienzo, redibujado. La foto del chat y la de la historia
+ * Mientras se edita, la muestra les pasa a las fotos siempre el mismo lienzo, redibujado. La foto del chat y la de la historia
  * no se quedan con el logo de la primera vez: se arman otra vez cuando el lienzo cambió de dibujo.
  */
 
 const dibujadas: unknown[] = [];
 vi.mock("./foto", () => ({
-  dibujarFoto: async (f: { logoLienzo?: unknown }) => {
-    dibujadas.push(f.logoLienzo);
-    return document.createElement("canvas");
+  fotosDeMuestra: async (_f: unknown, logo: unknown) => {
+    dibujadas.push(logo);
+    return { cuadrada: document.createElement("canvas"), vertical: document.createElement("canvas") };
   },
 }));
 vi.mock("./compartir", () => ({ fotoDeSorteo: () => ({}) }));

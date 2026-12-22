@@ -1,0 +1,640 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// El diccionario entero, como en la página del sorteo: la pantalla lee sus textos de ahí.
+import { T } from "../i18n";
+import {
+  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS,
+} from "./pantalla-compartir";
+
+/**
+ * La pantalla de compartir: qué foto sale de cada botón, qué pasa cuando el aparato no sabe compartir o falla, y que no haya ninguna
+ * frase fija, salvo cuántos nombres muestra el enlace. Lo demás que hay que saber sale cuando pasa.
+ */
+
+const ENLACE = "https://tinkazo.app/c/Abcd1234#" + "k".repeat(22);
+const MENSAJE = `Ganó Ana Quispe\n${ENLACE}`;
+const png = (que: string): Blob => new Blob([que], { type: "image/png" });
+const CON_QR = "con qr".length, SIN_QR = "sin qr, para bajar".length, VERTICAL = "la vertical".length;
+const FOTOS: Fotos = { mandar: png("con qr"), bajar: png("sin qr, para bajar"), historia: png("la vertical") };
+
+const abiertas: string[] = [];
+/** Los archivos que se bajaron: su nombre y cuánto pesan, que acá dice cuál de las tres fotos es. */
+const bajadas: Array<[string, number]> = [];
+const canales: Canal[] = [];
+let tactil = false;
+/** Una pestaña que sí se abre. */
+const abrirPestana = (url: string): object => (abiertas.push(url), {});
+
+beforeEach(() => {
+  abiertas.length = bajadas.length = canales.length = 0;
+  tactil = false;
+  document.body.innerHTML = "";
+  localStorage.clear();
+  vi.useFakeTimers();
+  vi.stubGlobal("open", abrirPestana);
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse") && tactil, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  URL.createObjectURL = (b) => `blob:${(b as File).name}/${(b as File).size}`;
+  URL.revokeObjectURL = () => undefined;
+  // Bajar la foto es un enlace que se toca: jsdom no navega.
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    bajadas.push([this.download, Number(this.href.split("/").at(-1))]);
+  });
+  // jsdom no trae los diálogos modales: lo justo para abrir y cerrar.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+/** El navegador de la prueba: lo que sabe hacer al compartir y al copiar. */
+function navegador(o: { share?: (d: ShareData) => Promise<void>; puede?: boolean; writeText?: (t: string) => Promise<void>; write?: (i: unknown[]) => Promise<void> } = {}): void {
+  const clipboard = { writeText: o.writeText ?? (async () => undefined), ...(o.write ? { write: o.write } : {}) };
+  const compartir = o.share ? { share: o.share, canShare: () => o.puede ?? true } : { share: undefined, canShare: undefined };
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), compartir, { clipboard }));
+}
+
+const asentar = async (): Promise<void> => void (await vi.advanceTimersByTimeAsync(0));
+const dlg = (): HTMLDialogElement => document.querySelector("dialog.cmp-dlg") as HTMLDialogElement;
+const b = (dato: string): HTMLButtonElement => dlg().querySelector(`[data-${dato}]`) as HTMLButtonElement;
+const tocar = async (dato: string): Promise<void> => {
+  b(dato).click();
+  await asentar();
+};
+const cartel = (): string => dlg().querySelector(".pco-cartel")?.textContent ?? "";
+const verticalALaVista = (): boolean => dlg().classList.contains("pco-vertical-a-la-vista");
+
+async function abrir(cambios: Partial<ParaCompartir> = {}, lang: "es" | "en" = "es"): Promise<void> {
+  const listo: ParaCompartir = { mensaje: MENSAJE, enlace: ENLACE, archivo: "tinkazo-sorteo-1", fotos: async () => FOTOS, ...cambios };
+  abrirPantallaDeCompartir({ titulo: "Compartir el sorteo", preparar: async () => listo, alCompartir: (c) => void canales.push(c) }, lang);
+  await asentar();
+}
+
+const fallaCon = (nombre: string) => async (): Promise<void> => {
+  throw new DOMException("no", nombre);
+};
+
+describe("lo que se ve", () => {
+  it("la foto, un botón principal y tres íconos iguales, sin ninguna frase", async () => {
+    navegador();
+    await abrir();
+    expect(dlg().querySelectorAll("img.pco-png:not(.pco-png-vertical):not(.pco-png-bajar)")).toHaveLength(1);
+    const visibles = [...dlg().querySelectorAll<HTMLButtonElement>("button")].filter((x) => !x.closest("[hidden]"));
+    expect(visibles.map((x) => x.textContent || x.getAttribute("aria-label"))).toEqual(["Cerrar", "Mandar", "Copiar enlace", "Historia", "Bajar la foto"]);
+    expect(visibles.filter((x) => x.classList.contains("primary")).map((x) => x.textContent)).toEqual(["Mandar"]);
+    const parrafos = [...dlg().querySelectorAll("p, small, textarea, a")].filter((x) => !x.closest("[hidden]"));
+    expect(parrafos).toEqual([]);
+    expect(dlg().querySelector(".pco-aviso")?.textContent).toBe("");
+  });
+
+  it("en inglés, los mismos botones", async () => {
+    navegador();
+    await abrir({}, "en");
+    expect(["mandar", "copiar", "historia", "bajar"].map((x) => b(x).textContent)).toEqual(["Send", "Copy link", "Story", "Save photo"]);
+  });
+
+  it("sin enlace no hay qué copiar: quedan Historia y Bajar la foto", async () => {
+    navegador();
+    await abrir({ enlace: "", mensaje: "Sorteo de Café del Centro" });
+    expect(b("copiar").hidden).toBe(true);
+    expect(b("historia").hidden || b("bajar").hidden).toBe(false);
+  });
+
+  it("los íconos que pide existen en la hoja de íconos, o en la suya", () => {
+    const pedidos = [...readFileSync("src/ui/pantalla-compartir.ts", "utf8").matchAll(/data-ico="(\w+)"|opcion\("[\w-]+", "(\w+)"|dataset\.ico = "(\w+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+    const hoja = readFileSync("src/iconos.css", "utf8") + readFileSync("src/ui/pantalla-compartir.css", "utf8");
+    expect(pedidos.length).toBeGreaterThan(7);
+    for (const p of pedidos) expect(hoja, p).toContain(`[data-ico="${p}"]`);
+  });
+
+  it("para el lector de pantalla: el diálogo y la foto dicen qué son, y al quedar lista el foco va a Mandar", async () => {
+    navegador();
+    let soltar = (_f: Fotos): void => undefined;
+    await abrir({ fotos: () => new Promise((r) => (soltar = r)) });
+    expect(dlg().querySelector(`#${dlg().getAttribute("aria-labelledby")}`)?.textContent).toBe("Compartir el sorteo");
+    expect(dlg().querySelector("[aria-busy]")?.textContent).toBe("Preparando la foto");
+    expect(b("mandar").disabled).toBe(true);
+    soltar(FOTOS);
+    await asentar();
+    expect(dlg().querySelector("[aria-busy]")).toBeNull();
+    expect(dlg().querySelector("img")?.alt).toBe("Foto: Ganó Ana Quispe");
+    expect(document.activeElement).toBe(b("mandar"));
+    expect(dlg().querySelector(".pco-aviso")?.getAttribute("role")).toBe("status");
+  });
+
+  it("los textos van en los dos idiomas, sin comillas angulares, punto y coma ni flechas", () => {
+    const claves = Object.keys(T.es).filter((k) => k.startsWith("cmp"));
+    expect(claves.length).toBeGreaterThan(12);
+    const signos = new RegExp(`[;${String.fromCharCode(0xab, 0xbb, 0xb7, 0x2014, 0x2192)}]`);
+    for (const k of claves) for (const l of ["es", "en"] as const) expect(String(T[l][k]), `${l}.${k}`).not.toMatch(signos);
+  });
+});
+
+describe("Mandar", () => {
+  it("en el celular, con la hoja del teléfono, manda la cuadrada con el mensaje", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrir();
+    await tocar("mandar");
+    const datos = share.mock.calls[0]?.[0] as ShareData;
+    expect(datos.files?.map((x) => [x.name, x.size])).toEqual([["tinkazo-sorteo-1-chat.png", CON_QR]]);
+    expect(datos.text).toBe(MENSAJE);
+    expect(canales).toEqual(["native"]);
+    expect(abiertas).toEqual([]);
+  });
+
+  it("en la compu va directo a WhatsApp Web, aunque haya hoja del sistema: copia la foto, dice Pegá la foto y lo abre con el texto", async () => {
+    const write = vi.fn(async (_i: unknown[]) => undefined);
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    vi.stubGlobal("ClipboardItem", class { constructor(public datos: Record<string, Blob>) {} });
+    navegador({ write, share });
+    await abrir();
+    await tocar("mandar");
+    expect(share).not.toHaveBeenCalled();
+    const [item] = write.mock.calls[0]?.[0] as Array<{ datos: Record<string, Blob> }>;
+    expect(item?.datos["image/png"]?.size).toBe(CON_QR);
+    // Se lee antes de que la otra pestaña tape la página.
+    expect(cartel()).toBe("Pegá la foto");
+    expect(abiertas).toEqual([]);
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    expect(abiertas).toEqual([`https://web.whatsapp.com/send?text=${encodeURIComponent(MENSAJE)}`]);
+    expect(bajadas).toEqual([]);
+    expect(canales).toEqual(["whatsapp"]);
+    // Sigue ahí al volver, con la foto que se copió marcada, hasta que se toca otra cosa.
+    expect(cartel()).toBe("Pegá la foto");
+    expect(dlg().classList.contains("pco-pegar")).toBe(true);
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(false);
+    await tocar("bajar");
+    expect(cartel()).toBe("");
+    expect(dlg().classList.contains("pco-pegar")).toBe(false);
+  });
+
+  it("si copiar la foto tardó, abre WhatsApp en cuanto termina: Safari solo deja hasta un segundo después del toque", async () => {
+    const tarda = ANTES_DE_ABRIR_WHATSAPP + 100;
+    vi.stubGlobal("ClipboardItem", class { constructor(public datos: Record<string, Blob>) {} });
+    navegador({ write: () => new Promise((r) => setTimeout(r, tarda)) });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(tarda - 1);
+    expect(abiertas).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(abiertas).toHaveLength(1);
+    expect(cartel()).toBe("Pegá la foto");
+  });
+
+  it("si la foto no se puede copiar, baja la que no lleva QR, la muestra marcada y dice Adjuntá la foto", async () => {
+    navegador();
+    await abrir();
+    await tocar("mandar");
+    // Ninguna foto que se baja abre la lista: el enlace va en el mensaje.
+    expect(bajadas).toEqual([["tinkazo-sorteo-1.png", SIN_QR]]);
+    expect(cartel()).toBe("Adjuntá la foto");
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(true);
+    expect(dlg().classList.contains("pco-pegar")).toBe(true);
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    expect(abiertas).toHaveLength(1);
+    // Al volver sigue diciéndolo, hasta el próximo toque.
+    expect(cartel()).toBe("Adjuntá la foto");
+    await tocar("historia");
+    expect(dlg().classList.contains("pco-pegar")).toBe(false);
+  });
+
+  it("un celular que no sabe compartir archivos abre la aplicación con el texto", async () => {
+    tactil = true;
+    navegador();
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    expect(abiertas).toEqual([`https://wa.me/?text=${encodeURIComponent(MENSAJE)}`]);
+  });
+
+  it("si el navegador no deja abrir WhatsApp, el botón pasa a ser WhatsApp y el toque siguiente lo abre en el acto", async () => {
+    const write = vi.fn(async (_i: unknown[]) => undefined);
+    vi.stubGlobal("ClipboardItem", class { constructor(public datos: Record<string, Blob>) {} });
+    vi.stubGlobal("open", () => null);
+    navegador({ write });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    expect(canales).toEqual([]);
+    expect(b("mandar").textContent).toBe("WhatsApp");
+    expect(cartel()).toBe("Pegá la foto");
+    vi.stubGlobal("open", abrirPestana);
+    // En el mismo gesto, sin copiar otra vez ni esperar.
+    b("mandar").click();
+    expect(abiertas).toEqual([`https://web.whatsapp.com/send?text=${encodeURIComponent(MENSAJE)}`]);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(cartel()).toBe("Pegá la foto");
+    expect(b("mandar").textContent).toBe("Mandar");
+    expect(canales).toEqual(["whatsapp"]);
+  });
+
+  it("en el celular, cerrar la hoja no hace nada más: ni baja, ni abre, ni cuenta", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("AbortError") });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect([abiertas, bajadas, canales]).toEqual([[], [], []]);
+    expect(b("mandar").textContent).toBe("Mandar");
+  });
+
+  it.each(["NotAllowedError", "DataError"])("si compartir falla con %s, sigue por el otro camino", async (nombre) => {
+    tactil = true;
+    navegador({ share: fallaCon(nombre) });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    expect(abiertas).toHaveLength(1);
+  });
+
+  it("con otra hoja ya abierta (InvalidStateError) no abre nada encima", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("InvalidStateError") });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect([abiertas, bajadas]).toEqual([[], []]);
+  });
+
+  it("un toque doble comparte una sola vez, y mientras la hoja está abierta los demás botones esperan", async () => {
+    tactil = true;
+    const share = vi.fn(() => new Promise<void>(() => undefined));
+    navegador({ share });
+    await abrir();
+    b("mandar").click();
+    b("mandar").click();
+    await tocar("bajar");
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(bajadas).toEqual([]);
+  });
+
+  it("si la hoja no avisa nunca que se cerró, el botón se suelta con su plazo, o antes si la página vuelve a la vista", async () => {
+    tactil = true;
+    const share = vi.fn(() => new Promise<void>(() => undefined));
+    navegador({ share });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_HOJA);
+    await tocar("mandar");
+    expect(share).toHaveBeenCalledTimes(2);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await tocar("mandar");
+    expect(share).toHaveBeenCalledTimes(3);
+    expect([abiertas, bajadas]).toEqual([[], []]);
+  });
+
+  it("un intento viejo que falla tarde, con uno más nuevo en curso, no baja ni abre nada", async () => {
+    tactil = true;
+    const tarde = (): Promise<void> => new Promise((_, no) => setTimeout(() => no(new DOMException("no", "DataError")), 30_000));
+    const share = vi.fn<() => Promise<void>>().mockImplementationOnce(tarde).mockImplementationOnce(async () => undefined);
+    navegador({ share });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_HOJA);
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(canales).toEqual(["native"]);
+    expect([abiertas, bajadas]).toEqual([[], []]);
+  });
+
+  it("y si no hay uno más nuevo, el que falla tarde sigue por el otro camino", async () => {
+    tactil = true;
+    const tarde = (): Promise<void> => new Promise((_, no) => setTimeout(() => no(new DOMException("no", "DataError")), 30_000));
+    navegador({ share: tarde });
+    await abrir();
+    await tocar("mandar");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(abiertas).toHaveLength(1);
+  });
+
+  it("cerrada la pantalla, lo que falla tarde no abre nada", async () => {
+    tactil = true;
+    const tarde = (): Promise<void> => new Promise((_, no) => setTimeout(() => no(new DOMException("no", "DataError")), 5_000));
+    navegador({ share: tarde });
+    await abrir();
+    await tocar("mandar");
+    b("cerrar").click();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([abiertas, bajadas]).toEqual([[], []]);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
+describe("Copiar enlace", () => {
+  it("copia el enlace solo, y lo muestra en su lugar un momento", async () => {
+    const writeText = vi.fn(async (_t: string) => undefined);
+    navegador({ writeText });
+    await abrir();
+    await tocar("copiar");
+    expect(writeText).toHaveBeenCalledWith(ENLACE);
+    expect(b("copiar").textContent).toBe("¡Copiado!");
+    expect(canales).toEqual(["copy"]);
+    await vi.advanceTimersByTimeAsync(LO_QUE_DURA_EL_AVISO);
+    expect(b("copiar").textContent).toBe("Copiar enlace");
+  });
+
+  it("sin portapapeles, el enlace queda a la vista y elegido para copiarlo a mano", async () => {
+    navegador({ writeText: fallaCon("NotAllowedError") });
+    document.execCommand = () => false;
+    await abrir();
+    await tocar("copiar");
+    const campo = dlg().querySelector<HTMLInputElement>(".pco-a-mano");
+    expect(campo?.hidden).toBe(false);
+    expect(campo?.value).toBe(ENLACE);
+    expect(canales).toEqual([]);
+  });
+
+  it("el respaldo copia desde adentro del diálogo: lo de afuera no se puede elegir mientras está abierto", async () => {
+    navegador({ writeText: fallaCon("NotAllowedError") });
+    let donde: Element | null = null;
+    document.execCommand = () => {
+      donde = document.querySelector("textarea")?.closest("dialog") ?? null;
+      return true;
+    };
+    await abrir();
+    await tocar("copiar");
+    expect(donde).toBe(dlg());
+    expect(canales).toEqual(["copy"]);
+  });
+});
+
+describe("Historia", () => {
+  it("en el celular la vertical se ve mientras se abre la hoja, y al cerrarla vuelve la cuadrada", async () => {
+    tactil = true;
+    let cerrar = (): void => undefined;
+    const share = vi.fn((_d: ShareData) => new Promise<void>((r) => (cerrar = r)));
+    navegador({ share });
+    await abrir();
+    b("historia").click();
+    expect(verticalALaVista()).toBe(true);
+    const datos = share.mock.calls[0]?.[0] as ShareData;
+    expect(datos.files?.map((x) => [x.name, x.size])).toEqual([["tinkazo-sorteo-1-historia.png", VERTICAL]]);
+    // Sin texto: el enlace de hoy abre la lista entera, y una historia la ve cualquiera.
+    expect(datos.text).toBeUndefined();
+    cerrar();
+    await asentar();
+    expect(verticalALaVista()).toBe(false);
+    expect(bajadas).toEqual([]);
+  });
+
+  it("en la compu baja el archivo y lo muestra un momento", async () => {
+    const share = vi.fn(async () => undefined);
+    navegador({ share });
+    await abrir();
+    await tocar("historia");
+    expect(share).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([["tinkazo-sorteo-1-historia.png", VERTICAL]]);
+    expect(verticalALaVista()).toBe(true);
+    await vi.advanceTimersByTimeAsync(LO_QUE_DURA_EL_AVISO);
+    expect(verticalALaVista()).toBe(false);
+  });
+
+  it("si la hoja falla, la baja. Si la persona la cierra, no", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("DataError") });
+    await abrir();
+    await tocar("historia");
+    expect(bajadas).toHaveLength(1);
+    navegador({ share: fallaCon("AbortError") });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await tocar("historia");
+    expect(bajadas).toHaveLength(1);
+    expect(verticalALaVista()).toBe(false);
+  });
+});
+
+describe("Bajar la foto", () => {
+  it("baja la que no lleva QR, nunca la que se manda", async () => {
+    navegador();
+    await abrir();
+    await tocar("bajar");
+    expect(bajadas).toEqual([["tinkazo-sorteo-1.png", SIN_QR]]);
+    expect(b("bajar").textContent).toBe("¡Lista!");
+  });
+
+  it("mientras dice que se bajó, se ve la que se bajó, y después vuelve la que se manda", async () => {
+    navegador();
+    await abrir();
+    const bajada = dlg().querySelector<HTMLImageElement>("img.pco-png-bajar");
+    expect(bajada?.src).toBe(`blob:tinkazo-sorteo-1.png/${SIN_QR}`);
+    await tocar("bajar");
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(true);
+    await vi.advanceTimersByTimeAsync(LO_QUE_DURA_EL_AVISO);
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(false);
+    // Tocar otra cosa la saca en el acto.
+    await tocar("bajar");
+    await tocar("historia");
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(false);
+  });
+});
+
+describe("el enlace muestra la lista: se lee antes de tocar, y ningún botón pide un segundo toque", () => {
+  const ve = (): HTMLElement => dlg().querySelector(".pco-ve") as HTMLElement;
+
+  it("dice cuántos nombres muestra arriba de Mandar, y el primer toque manda. También con cada lista nueva", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrir({ nombres: 60 });
+    expect(ve().hidden).toBe(false);
+    expect(ve().textContent).toBe("El enlace muestra los 60 nombres");
+    expect(ve().compareDocumentPosition(b("mandar")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await tocar("mandar");
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(b("mandar").closest("[hidden]")).toBeNull();
+    b("cerrar").click();
+    await abrir({ nombres: 30, enlace: "https://tinkazo.app/c/Zz9Yy8Xx#otra-lista-de-la-clase" });
+    expect(ve().textContent).toBe("El enlace muestra los 30 nombres");
+    await tocar("mandar");
+    expect(share).toHaveBeenCalledTimes(2);
+    // En el aparato no queda nada anotado de lo que se compartió.
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("Copiar enlace también copia con el primer toque", async () => {
+    const writeText = vi.fn(async (_t: string) => undefined);
+    navegador({ writeText });
+    await abrir({ nombres: 12 }, "en");
+    expect(ve().textContent).toBe("The link shows all 12 names");
+    await tocar("copiar");
+    expect(writeText).toHaveBeenCalledWith(ENLACE);
+    expect(b("copiar").textContent).toBe("Copied!");
+  });
+
+  it("el lector de pantalla lo dice con los dos botones que mandan el enlace, y no con los otros", async () => {
+    navegador();
+    await abrir({ nombres: 60 });
+    for (const x of ["mandar", "copiar"]) expect(document.getElementById(b(x).getAttribute("aria-describedby") ?? ""), x).toBe(ve());
+    for (const x of ["historia", "bajar"]) expect(b(x).hasAttribute("aria-describedby"), x).toBe(false);
+  });
+
+  it.each([["es", "El enlace muestra 1 nombre"], ["en", "The link shows 1 name"]] as const)("con un solo nombre lo dice en singular (%s)", async (lang, dice) => {
+    navegador();
+    await abrir({ nombres: 1 }, lang);
+    expect(ve().textContent).toBe(dice);
+  });
+
+  it("sin nombres que mostrar (una campaña, un orden de turnos) o sin enlace no hay nada que decir", async () => {
+    navegador();
+    for (const cambios of [{ nombres: 0 }, {}, { nombres: 60, enlace: "" }]) {
+      await abrir(cambios);
+      expect(ve().hidden).toBe(true);
+      expect(b("mandar").hasAttribute("aria-describedby")).toBe(false);
+    }
+  });
+});
+
+describe("abierta desde la campaña: lo del botón, sin otro toque", () => {
+  const abrirMandando = async (fotos: Fotos = { mandar: png("la cuadrada"), bajar: png("la cuadrada"), historia: png("la vertical") }): Promise<void> => {
+    const listo: ParaCompartir = { mensaje: "Sorteo de Café del Centro", enlace: "", archivo: "cafe", fotos: async () => fotos };
+    abrirPantallaDeCompartir({ titulo: "Compartir la foto", alAbrir: "mandar", preparar: async () => listo, alCompartir: (c) => void canales.push(c) }, "es");
+    await asentar();
+  };
+
+  it("en un celular que comparte, la hoja sale con la cuadrada y su línea: un solo toque, como antes", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrirMandando();
+    expect(share).toHaveBeenCalledTimes(1);
+    const datos = share.mock.calls[0]?.[0] as ShareData;
+    expect(datos.files?.map((x) => x.name)).toEqual(["cafe-chat.png"]);
+    expect(datos.text).toBe("Sorteo de Café del Centro");
+    expect(canales).toEqual(["native"]);
+    // La pantalla queda detrás, con la historia a un toque.
+    expect(dlg().open).toBe(true);
+    expect(b("historia").disabled).toBe(false);
+  });
+
+  it("en la compu, la foto se baja con ese mismo toque y la pantalla muestra la que se bajó", async () => {
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrirMandando();
+    expect(share).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([["cafe.png", "la cuadrada".length]]);
+    expect(b("bajar").textContent).toBe("¡Lista!");
+    expect(abiertas).toEqual([]);
+  });
+
+  it("si la hoja no deja (el toque ya venció mientras se dibujaba), la foto se baja con ese mismo toque, como en la compu", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("NotAllowedError") });
+    await abrirMandando();
+    expect(bajadas).toEqual([["cafe.png", "la cuadrada".length]]);
+    expect(b("bajar").textContent).toBe("¡Lista!");
+    expect(abiertas).toEqual([]);
+    expect(b("mandar").disabled).toBe(false);
+  });
+
+  it("si la foto no salió, lo dice con palabras y no manda una línea suelta, sin foto ni enlace", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrirMandando({ mandar: null, bajar: null, historia: null });
+    expect(cartel()).toBe("La foto no salió");
+    expect(b("mandar").disabled).toBe(true);
+    await tocar("mandar");
+    expect(share).not.toHaveBeenCalled();
+    expect([abiertas, bajadas, canales]).toEqual([[], [], []]);
+    // La salida es cerrar y tocar de nuevo: el foco no queda perdido.
+    expect(b("cerrar").disabled).toBe(false);
+  });
+
+  it("si la cierran sin mandar, no baja nada: la persona eligió no mandarla", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("AbortError") });
+    await abrirMandando();
+    expect(bajadas).toEqual([]);
+    expect(abiertas).toEqual([]);
+  });
+
+  it("si la hoja falla después de que se cerró la pantalla, no baja nada", async () => {
+    tactil = true;
+    let fallar: (e: unknown) => void = () => undefined;
+    navegador({ share: () => new Promise<void>((_, no) => (fallar = no)) });
+    await abrirMandando();
+    b("cerrar").click();
+    fallar(new DOMException("no", "NotAllowedError"));
+    await asentar();
+    expect(bajadas).toEqual([]);
+  });
+
+  it("sin el pedido, abrir no hace nada por su cuenta", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrir();
+    expect(share).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([]);
+  });
+});
+
+describe("cuando algo no sale", () => {
+  it("sin foto, se puede mandar el mensaje igual", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrir({ fotos: async () => ({ mandar: null, bajar: null, historia: null }) });
+    // Un ícono, y la frase solo para el lector de pantalla.
+    expect(dlg().querySelector(".pco-foto")?.textContent).toBe("La foto no salió");
+    expect(dlg().querySelector(".pco-foto [data-ico]")).not.toBeNull();
+    expect(dlg().querySelector(".pco-foto .sr-only")?.textContent).toBe("La foto no salió");
+    expect([b("bajar").disabled, b("historia").disabled, b("copiar").disabled]).toEqual([true, true, false]);
+    await tocar("mandar");
+    expect(share.mock.calls[0]?.[0]).toEqual({ text: MENSAJE });
+  });
+
+  it("si no sale la del chat pero sí la de bajar, se ve esa, y es la que se manda y la que se baja", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await abrir({ fotos: async () => ({ ...FOTOS, mandar: null }) });
+    expect(dlg().querySelector(".pco-sin-foto")).toBeNull();
+    const principal = dlg().querySelector<HTMLImageElement>("img.pco-png:not(.pco-png-vertical):not(.pco-png-bajar)");
+    expect(principal?.src).toContain(`/${SIN_QR}`);
+    await tocar("mandar");
+    const datos = share.mock.calls[0]?.[0];
+    expect(datos?.text).toBe(MENSAJE);
+    expect(datos?.files?.map((f) => [f.name, f.size])).toEqual([["tinkazo-sorteo-1.png", SIN_QR]]);
+    await tocar("bajar");
+    expect(bajadas).toEqual([["tinkazo-sorteo-1.png", SIN_QR]]);
+    // Mientras dice que se bajó, la foto sigue a la vista.
+    expect(dlg().classList.contains("pco-bajar-a-la-vista")).toBe(true);
+    expect(dlg().querySelector<HTMLImageElement>(".pco-png-bajar")?.src).toContain(`/${SIN_QR}`);
+  });
+
+  it("un dibujo que no termina nunca no traba la pantalla", async () => {
+    navegador();
+    await abrir({ fotos: () => new Promise(() => undefined) });
+    expect(b("mandar").disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LAS_FOTOS);
+    expect(b("mandar").disabled).toBe(false);
+  });
+
+  it("si no hay nada que compartir, lo dice y los botones quedan apagados", async () => {
+    navegador();
+    abrirPantallaDeCompartir({ titulo: "x", preparar: () => Promise.reject(new Error("no")) }, "es");
+    await asentar();
+    expect(dlg().querySelector(".pco-foto")?.textContent).toBe("La foto no salió");
+    expect(["mandar", "copiar", "historia", "bajar"].every((x) => b(x).disabled)).toBe(true);
+  });
+
+  it("cerrada mientras se preparaba, no pinta nada, y abrir otra reemplaza a la anterior", async () => {
+    navegador();
+    await abrir();
+    await abrir();
+    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+  });
+});

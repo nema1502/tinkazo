@@ -1,0 +1,125 @@
+import type { DatosDeLaFotoDeCampana } from "../campana/foto-de-campana";
+import type { Lang } from "../idioma";
+import type { Logo } from "../logo";
+import type { SorteoDelEvento } from "../protocol/evento";
+import type { DatosDeFoto, Empresa } from "../ui/foto";
+import { type DatosSorteo, fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
+
+/**
+ * Los casos con los que se prueban las fotos para compartir, también los que más se rompen: nombres de 45 letras, una palabra
+ * larguísima, premios de 60 letras, marcas y lugares del largo que deja el formulario, y todas las cantidades de ganadores. Los
+ * nombres y las empresas son inventados. Pasan por las mismas funciones que arman la foto de un sorteo de verdad.
+ */
+
+const FECHA = Date.UTC(2026, 11, 16, 16) / 1000;
+export const DE_45_LETRAS = "María Fernanda de los Ángeles Justiniano Peña";
+export const PREMIO_DE_60 = "Una canasta familiar con vino, quesos y un vale de la tienda";
+export const PALABRA_LARGA = "Supercalifragilisticoespialidosoparatodalavida";
+const DIEZ = ["Gabriela Flores", "Beto Mamani", "María José Gutiérrez", "Juan Carlos Condori", "Ana Quispe", "Hugo Condori", "Olivia Suárez", "Inés Mamani", "Pablo Vargas", "Rosa Flores"];
+const TRES = DIEZ.slice(0, 3);
+const TRES_COMPLETOS = ["María Fernanda Gutiérrez Villarroel", "José Alejandro Mamani Condori", "Juan Carlos Rojas Antezana"];
+const VEINTICUATRO = Array.from({ length: 24 }, (_, i) => `${DIEZ[i % 10]}${i < 10 ? "" : ` ${DIEZ[(i * 3) % 10]?.split(" ").slice(-1)[0]}`}`);
+
+/** Doce premios distintos de unas 60 letras: los de quien sale muchas veces con varias participaciones. */
+export const DOCE_PREMIOS = Array.from({ length: 12 }, (_, i) => `Canasta número ${i + 1} con vino, quesos y un vale de la tienda`);
+const lugares = (...premios: string[]): string => premios.map((p, i) => `${i + 1}.${i === 0 ? "er" : "º"} premio: ${p}`).join(", ");
+
+export const CAFE: Empresa = { nombre: "Café del Centro", color: "verde", logo: null };
+export const PANADERIA: Empresa = { nombre: "Panadería y Pastelería Santa Rosa Centro", color: "naranja", logo: null };
+
+export interface Extras {
+  /** El logo de una comunidad. */
+  logo: Logo;
+  /** El de una empresa, de otra forma. */
+  deEmpresa: NonNullable<Empresa["logo"]>;
+}
+
+type Sorteo = Partial<DatosSorteo> & { ganadores: readonly string[] };
+const sorteo = (lang: Lang, d: Sorteo): DatosDeFoto => fotoDeSorteo(lang, { enlace: "", total: 60, premio: "", fecha: FECHA, numero: "278", red: "mainnet", ...d });
+
+/** Cada caso con los nombres que tiene que decir enteros, o en su forma breve. */
+export interface Caso {
+  foto: DatosDeFoto;
+  /** Los que se tienen que leer, tal como se anotaron. */
+  nombres: readonly string[];
+  sinQr?: true;
+}
+
+export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
+  const es = lang === "es";
+  const uno = (d: Partial<DatosSorteo> = {}, nombre = "Gabriela Flores"): Caso => ({ foto: sorteo(lang, { ganadores: [nombre], premio: es ? "Una mochila" : "A backpack", ...d }), nombres: [nombre] });
+  const varios = (ganadores: readonly string[], d: Partial<DatosSorteo> = {}): Caso => ({ foto: sorteo(lang, { ganadores, ...d }), nombres: ganadores });
+  const para = (n: number): string => lugares(...Array.from({ length: n }, () => "Una mochila"));
+  const evento = (n: number, cambios: (i: number) => Partial<SorteoDelEvento> = () => ({})): SorteoDelEvento[] =>
+    Array.from({ length: n }, (_, i) => ({ v: 2, names: DIEZ, round: 1000 + i, signature: "", prize: ["Polera", "Libro", "Mochila", "Taza", PREMIO_DE_60][i % 5] ?? "", sealedAt: FECHA + i, net: "mainnet", contract: "C", id: String(i + 1), ganadores: [DIEZ[i % 10] ?? ""], ...cambios(i) }) as SorteoDelEvento);
+  // Un sorteo hecho sin sello no tiene red, contrato ni número (`esSinSello`).
+  const SIN_SELLO = { sinSello: true, net: undefined, contract: undefined, id: undefined } as unknown as Partial<SorteoDelEvento>;
+  const deEvento = (titulo: string, s: SorteoDelEvento[], nombres: string[], prueba = false): Caso => ({ foto: fotoDeEvento(lang, titulo, s, null, prueba), nombres });
+  const deEmpresa = { total: 148, fecha: FECHA + 3 * 86_400, premio: es ? "40 dólares digitales" : "40 digital dollars" };
+  return {
+    uno: uno(),
+    "nombre-de-45": uno({}, DE_45_LETRAS),
+    "palabra-larga": uno({}, PALABRA_LARGA),
+    "una-palabra": uno({}, "Ana"),
+    "premio-de-60": uno({ premio: PREMIO_DE_60 }),
+    "premio-de-60-y-nombre-de-45": uno({ premio: PREMIO_DE_60 }, DE_45_LETRAS),
+    "premio-larguisimo": uno({ premio: `${PREMIO_DE_60}, y además una cena para dos personas en el mejor lugar de toda la ciudad con postre` }, DE_45_LETRAS),
+    "premio-sin-articulo": uno({ premio: "iPhone 17 de 256 GB" }),
+    "sin-premio": uno({ premio: "" }),
+    "sin-premio-en-dos-renglones": uno({ premio: "" }, "Sofía Aguilar"),
+    "sin-premio-ancho": uno({ premio: "" }, "Beto Mamani"),
+    "gano-dos-veces": { foto: sorteo(lang, { ganadores: ["Ana Quispe", "Ana Quispe"], total: 90, personas: 60, premio: lugares("Televisor", "Termo") }), nombres: ["Ana Quispe"] },
+    "gano-doce-veces": { foto: sorteo(lang, { ganadores: Array.from({ length: 12 }, () => "Ana Quispe"), total: 90, personas: 60, premio: lugares(...DOCE_PREMIOS) }), nombres: ["Ana Quispe"] },
+    dos: varios(["Gabriela Flores", "Beto Mamani"], { premio: para(2) }),
+    tres: varios(TRES, { premio: para(3) }),
+    "tres-completos": varios(TRES_COMPLETOS, { premio: para(3) }),
+    "tres-sin-saber-de-quien": varios(TRES, { premio: "Dos entradas al cine y una cena" }),
+    "por-lugar": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro") }),
+    "por-lugar-largos": varios([DE_45_LETRAS, "Beto Mamani", TRES_COMPLETOS[0] ?? ""], { premio: lugares("Televisor de 55 pulgadas con soporte de pared", "Termo", "Libro") }),
+    "seis-con-premio-propio": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 6), premio: lugares(...DOCE_PREMIOS.slice(0, 6)) }), nombres: DIEZ.slice(0, 3) },
+    cinco: varios([DE_45_LETRAS, "Beto Mamani", "María José Gutiérrez", "Juan Carlos Condori Choque", "Ana Quispe"], { premio: para(5) }),
+    ocho: varios(DIEZ.slice(0, 8), { premio: "Dos entradas al cine" }),
+    "diez-sin-saber-de-quien": { foto: sorteo(lang, { ganadores: DIEZ, premio: "Dos entradas al cine" }), nombres: DIEZ.slice(0, 6) },
+    "ocho-con-palabra-larga": { foto: sorteo(lang, { ganadores: [PALABRA_LARGA, ...DIEZ.slice(1, 8)], premio: PREMIO_DE_60 }), nombres: [PALABRA_LARGA, ...DIEZ.slice(1, 4)] },
+    muchos: { foto: sorteo(lang, { ganadores: VEINTICUATRO, total: 600, premio: "Dos entradas al cine" }), nombres: VEINTICUATRO.slice(0, 4) },
+    equipos: varios(["Las Wawas del Barrio Norte", "Los Pumas"], { total: 12, equipos: true, premio: para(2) }),
+    turnos: { foto: sorteo(lang, { ganadores: [...DIEZ, "Nora Paz", "Beto Rojas"], total: 12, premio: es ? "Turnos" : "Turns" }), nombres: DIEZ.slice(0, 8) },
+    "turnos-con-nombre": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 5), total: 5, premio: "Turnos de limpieza de la sede del barrio", red: "testnet" }), nombres: DIEZ.slice(0, 5) },
+    "turnos-largos": { foto: sorteo(lang, { ganadores: [...TRES_COMPLETOS, DE_45_LETRAS, ...DIEZ], total: 14, premio: "Turnos" }), nombres: [TRES_COMPLETOS[1] ?? ""] },
+    evento: deEvento("Meetup de diciembre", evento(3), TRES),
+    "evento-de-uno": deEvento("Meetup de diciembre", evento(1), ["Gabriela Flores"]),
+    "evento-con-uno-de-mas": deEvento("Meetup de diciembre", evento(7, (i) => (i === 0 ? { ganadores: TRES } : {})), TRES.slice(1)),
+    "evento-largo": deEvento("Encuentro anual de comunidades tecnológicas de Bolivia", evento(9, (i) => (i === 1 ? { ganadores: DIEZ } : i === 2 ? SIN_SELLO : {})), ["Gabriela Flores"], true),
+    "evento-de-los-dos-modos": deEvento("Meetup de diciembre", evento(3, (i) => (i === 1 ? { net: "testnet" } : {})), TRES, true),
+    prueba: uno({ red: "testnet" }),
+    "sin-sello": { ...uno({ sinSello: true, red: undefined, numero: undefined }), sinQr: true },
+    logo: uno({ logo: x.logo }),
+    "logo-y-un-solo-premio": uno({ logo: x.logo, total: 2000 }, DE_45_LETRAS),
+    "logo-y-muchos": { foto: sorteo(lang, { ganadores: DIEZ, total: 2000, logo: x.logo }), nombres: TRES },
+    empresa: uno({ ...deEmpresa, empresa: CAFE }),
+    "empresa-tres": varios(TRES_COMPLETOS, { ...deEmpresa, empresa: CAFE }),
+    "empresa-marca-larga": uno({ ...deEmpresa, empresa: PANADERIA, premio: PREMIO_DE_60 }, DE_45_LETRAS),
+    "empresa-con-logo": uno({ ...deEmpresa, empresa: { ...PANADERIA, color: "morado", logo: x.deEmpresa }, red: "testnet" }),
+  };
+}
+
+export function casosDeCampana(lang: Lang, x: Extras): Record<string, DatosDeLaFotoDeCampana> {
+  const es = lang === "es";
+  const base: DatosDeLaFotoDeCampana = {
+    empresa: CAFE,
+    rotulo: es ? "Sorteo" : "Draw",
+    premio: es ? "3 premios de 40 dólares digitales" : "3 prizes of 40 digital dollars",
+    cuando: es ? ["Sábado 19 de diciembre", "Anotate gratis de 17:00 a 19:30", "Sorteo a las 20:00"] : ["Saturday, December 19", "Sign up free from 17:00 to 19:30", "Draw at 20:00"],
+    lugar: "Plaza 24 de Septiembre",
+  };
+  return {
+    campana: base,
+    "campana-larga": { ...base, empresa: PANADERIA, lugar: "Salón Municipal de Convenciones de la Avenida San Martín 150" },
+    "campana-con-logo": {
+      ...base,
+      empresa: { ...CAFE, color: null, logo: x.deEmpresa },
+      premio: es ? `${PREMIO_DE_60}, para 10 personas` : `${PREMIO_DE_60}, for 10 people`,
+      cuando: es ? ["Miércoles 30 de septiembre", "Anotate gratis de 17:00 a 01:30 del jueves", "Sorteo el jueves a las 02:00"] : ["Wednesday, September 30", "Sign up free from 17:00 to 01:30 on Thursday", "Draw on Thursday at 02:00"],
+    },
+  };
+}

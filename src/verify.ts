@@ -10,6 +10,7 @@ import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-
 import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
+import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { SAMPLE, avatar } from "./state";
@@ -25,7 +26,7 @@ import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/histor
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
-import { detalleDeLaRed, rotuloDelModo } from "./verificacion-modo";
+import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
 import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial } from "./verificacion-textos";
 import { buscar, vecesExacto } from "./buscar";
 import { agruparPorPersona, cierraComoReparto, contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "./participaciones";
@@ -171,13 +172,16 @@ function repintarDetalles(): void {
  * honesto es decir que la cuenta está bien pero que nadie atestigua que esa
  * fuera la lista original. Eso es `partial`, y es justo lo que compra anclar.
  */
+/** El ancla del comprobante que se está revisando, para decir en el veredicto si es de Prueba. */
+let anclaDelVeredicto: ReturnType<typeof anclaDe> | null = null;
+
 function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, detail: string): void {
   // El logo de quien armó el enlace corto, debajo del veredicto y solo en verde o amarillo: nunca decide nada.
   estadoDelVeredicto = state;
   franjaDelLogo();
   const box = $("verdict");
   box.className = `verdict ${state}`;
-  $("verdict-kicker").textContent = t(
+  const rotulo = t(
     state === "ok"
       ? "vVerdictOkKicker"
       : state === "partial"
@@ -186,6 +190,9 @@ function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, 
           ? "vVerdictBadKicker"
           : "vWorkingKicker",
   );
+  const modo = rotuloDelVeredicto(anclaDelVeredicto, rotulo, hayModoOficial, t);
+  $("verdict-kicker").textContent = modo.texto;
+  $("verdict-kicker").classList.toggle("marca-prueba", modo.marca);
   $("verdict-title").textContent = t(titleKey);
   $("verdict-detail").textContent = detail;
 }
@@ -300,11 +307,12 @@ async function main(): Promise<void> {
   // lee la cadena, y el cálculo no traba la página.
   prepararFirma();
 
+  anclaDelVeredicto = anclaDe(proof);
   verdict("working", "vWorking", "");
   renderList(proof);
 
   // El orden de la lista de comprobaciones es el orden en que aparecen.
-  const anclado = anclaDe(proof).tipo !== "libre";
+  const anclado = anclaDelVeredicto.tipo !== "libre";
   set("vCheckList", "working");
   if (anclado) {
     set("vCheckOfficial", "working");
@@ -1189,7 +1197,9 @@ export function renderResult(
   // la foto salen de lo que la página acaba de rehacer. Si llegó por un enlace
   // corto, ese mismo se vuelve a compartir.
   const compartir = $<HTMLButtonElement>("btn-compartir");
-  compartir.style.display = "";
+  // Un Amigo secreto no: salen todas las personas y el orden es el reparto. Una foto de que ganaron todos no diría la verdad, y el
+  // enlace cuenta quién le regala a quién. Lo mismo hacen Mis sorteos y el celular de quien mira.
+  compartir.style.display = isSecretSanta(names.length, winners.length, premio) ? "none" : "";
   compartir.onclick = () =>
     abrirSorteo({
       enlace: enlaceVerificado,
