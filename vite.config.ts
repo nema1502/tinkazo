@@ -36,6 +36,7 @@ import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
+import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
 import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
@@ -1055,6 +1056,26 @@ function avisoDeTrozosGrandes(limiteKb = 500): Plugin {
   };
 }
 
+/**
+ * La cara nueva de las páginas de quien participa (`src/campana/cara/en-el-build.ts`), solo con `VITE_ANOTARSE_NUEVO=1`: unos pocos
+ * imports de `participar.html` y `lista.html` salen de su carpeta. Sin la variable no cambia nada, y con otro valor el armado frena.
+ */
+function caraDeQuienParticipa(): Plugin {
+  let prendida = false;
+  return {
+    name: "tinkazo:cara-de-quien-participa",
+    enforce: "pre",
+    config(_c, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_"]);
+      const problemas = problemasDeLaCaraNueva(env);
+      if (problemas.length) throw new Error(problemas.join("\n"));
+      prendida = caraNuevaEnElArmado(env);
+    },
+    resolveId: (pedido, quien) => (prendida ? enLugarDe(quien, pedido, __dirname) : null),
+    transformIndexHtml: { order: "pre", handler: (html, ctx) => (prendida ? paginaConLaCara(html, ctx.filename) : html) },
+  };
+}
+
 // El sitio, que es la herramienta y nada más; la verificación pública, que se
 // abre desde el QR o el enlace del comprobante y no necesita cuenta; y las
 // páginas de lectura (precios, juegos, historia, seguridad, términos), que
@@ -1085,6 +1106,7 @@ export default defineConfig({
     llaveDelSitio(),
     ingresoDelSitio(),
     videoDelSorteo(),
+    caraDeQuienParticipa(),
     validarBanderasDeAlta(),
     validarModoPremios(),
     validarCostoDelRetiro(),

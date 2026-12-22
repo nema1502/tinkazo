@@ -10,12 +10,13 @@
  *
  * Uso:
  *   node scripts/peso-participar.mjs               mide el dist/ que ya hay
- *   node scripts/peso-participar.mjs --construir   construye el sitio y después mide
+ *   node scripts/peso-participar.mjs --construir   construye el sitio sin la cara nueva y con ella, y mide los dos
  *   node scripts/peso-participar.mjs --dist carpeta
+ *   node scripts/peso-participar.mjs --dist carpeta --cara-nueva   además exige que haya salido con VITE_ANOTARSE_NUEVO=1
  *   pnpm check:peso-participar
  */
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { excesos, informe, medir } from "./lib/peso-participar.mjs";
 
@@ -24,18 +25,30 @@ const args = process.argv.slice(2);
 const i = args.indexOf("--dist");
 const dist = resolve(raiz, i >= 0 && args[i + 1] ? args[i + 1] : "dist");
 
+/** Qué se mide: la carpeta pedida o, con --construir, las dos caras de la página, que tienen los mismos topes. */
+let armados = [{ carpeta: dist, conLaCara: args.includes("--cara-nueva") }];
+
 if (args.includes("--construir")) {
-  const r = spawnSync("pnpm", ["exec", "vite", "build"], { cwd: raiz, stdio: "inherit", shell: true });
-  if (r.status !== 0) {
-    console.error("La construcción falló: no hay nada que medir.");
-    process.exit(1);
+  armados = [{ carpeta: resolve(raiz, "dist"), conLaCara: false }, { carpeta: resolve(raiz, "dist-cara-nueva"), conLaCara: true }];
+  for (const { carpeta, conLaCara } of armados) {
+    const env = { ...process.env, VITE_ANOTARSE_NUEVO: conLaCara ? "1" : "0" };
+    const r = spawnSync("pnpm", ["exec", "vite", "build", "--outDir", basename(carpeta)], { cwd: raiz, stdio: "inherit", shell: true, env });
+    if (r.status !== 0) {
+      console.error("La construcción falló: no hay nada que medir.");
+      process.exit(1);
+    }
   }
 }
 
 try {
-  const medida = medir(dist);
-  console.log(informe(medida));
-  process.exit(excesos(medida).length > 0 || medida.problemas.length > 0 ? 1 : 0);
+  let mal = false;
+  for (const { carpeta, conLaCara } of armados) {
+    const medida = medir(carpeta, { conLaCara });
+    if (armados.length > 1) console.log(conLaCara ? "\nCon la cara nueva\n" : "\nCon la cara de siempre\n");
+    console.log(informe(medida));
+    mal ||= excesos(medida).length > 0 || medida.problemas.length > 0;
+  }
+  process.exit(mal ? 1 : 0);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);

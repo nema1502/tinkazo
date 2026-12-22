@@ -72,6 +72,8 @@ dist-llave/
 # Los armados de la revisión automática con la llave de quien organiza (ci.yml), para quien los repita en su máquina.
 dist-con-llave/
 dist-llave-local/
+# El armado con la cara nueva de quien participa, para medir su peso (scripts/peso-participar.mjs)
+dist-cara-nueva/
 medidas-llave.json
 
 # El registro de trabajo de las herramientas de cada quien no se versiona.
