@@ -50,15 +50,14 @@ import {
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
   ANCHOS_CELULAR_SIN_FILA,
-  ESCALAS_LETRA_SISTEMA,
   FORZAR_LETRA_ANCHA,
   PAGINA_DE_LECTURA,
+  PREPARACIONES_DE_LETRA,
   SESION_GUARDADA_JS,
   SONDA_EMPRESAS_EN_MAS,
   SONDA_FILA_CABECERA,
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
-  agrandarLetra,
   cuentaAbiertaJs,
   evaluarEmpresasEnMas,
   evaluarFilaCabecera,
@@ -902,15 +901,6 @@ async function run() {
       const etiqueta = p.etiqueta;
       for (const tema of ["dark", "light"]) {
         const page = await browser.open("about:blank");
-        if (tema === "dark" && !sinJuegos) {
-          // La carrera pide más de cuatro núcleos y cuatro GB para arrancar en 3D por defecto.
-          await page.send("Page.addScriptToEvaluateOnNewDocument", {
-            source: `Object.defineProperties(navigator, {
-              hardwareConcurrency: { get: () => 8 },
-              deviceMemory: { get: () => 8 },
-            })`,
-          });
-        }
         await page.send("Emulation.setDeviceMetricsOverride", {
           width: p.w, height: p.h, deviceScaleFactor: 2, mobile: p.movil,
           screenWidth: p.w, screenHeight: p.h,
@@ -1169,24 +1159,10 @@ async function run() {
     // 150 % (los saltos de Android), en español y en inglés, y también por debajo de 412 px, donde Empresas vive dentro de Más. La
     // flecha de Más no puede quedar pegada al borde ni empujar la página de costado. Empresas puede achicarse con puntos suspensivos:
     // es lo que la fila hace cuando no hay lugar. Las mismas letras miden la fila del celular de la página de lectura, más abajo.
-    const preparaciones = (ancho) => [
-      { nombre: "letra ancha", preparar: FORZAR_LETRA_ANCHA, marca: "ancha" },
-      ...ESCALAS_LETRA_SISTEMA.map((escala) => ({
-        nombre: `letra del sistema al ${Math.round(escala * 100)} %`,
-        preparar: agrandarLetra(escala),
-        marca: `x${Math.round(escala * 100)}`,
-      })),
-      // Con fuentes angostas, medir la letra ancha y el 150 % por separado no reproduce los 431 px.
-      ...([412, 414].includes(ancho) ? [{
-        nombre: "letra ancha al 150 %",
-        preparar: `${FORZAR_LETRA_ANCHA}; ${agrandarLetra(1.5)}`,
-        marca: "ancha-x150",
-      }] : []),
-    ];
     if (!soloPantalla || soloPantalla === "cabecera") {
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const { nombre, preparar, marca } of preparaciones(ancho)) {
+          for (const { nombre, preparar, marca } of PREPARACIONES_DE_LETRA) {
             const c = await browser.open("about:blank");
             try {
               await c.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: 800, deviceScaleFactor: 2, mobile: true, screenWidth: ancho, screenHeight: 800 });
@@ -1249,7 +1225,7 @@ async function run() {
       }
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const { nombre, preparar, marca } of preparaciones(ancho)) {
+          for (const { nombre, preparar, marca } of PREPARACIONES_DE_LETRA) {
             const c = await abrir(`/${PAGINA_DE_LECTURA}?theme=dark&red=prueba&lang=${idioma}`, ancho, true, sinSesionGuardada);
             try {
               await c.waitFor(`${LISTO} && !!document.querySelector('header .topnav .mas-btn')`, 20000);
