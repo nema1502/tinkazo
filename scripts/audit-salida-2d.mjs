@@ -21,7 +21,7 @@
  *
  * Uso:
  *   pnpm preview &
- *   node scripts/audit-salida-2d.mjs [guajojo,race,trompo,sapo,pinata,toborochi,bolillas] [--base http://localhost:4173] [--out carpeta]
+ *   node scripts/audit-salida-2d.mjs [guajojo,race,trompo,sapo,pinata,toborochi,bolillas,wheel] [--base http://localhost:4173] [--out carpeta]
  *
  * Sale con 1 si alguna comprobación falla.
  */
@@ -34,7 +34,7 @@ const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 };
-const cual = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--")) ?? "guajojo,race,trompo,sapo,pinata,toborochi,bolillas";
+const cual = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--")) ?? "guajojo,race,trompo,sapo,pinata,toborochi,bolillas,wheel";
 const juegos = cual.split(",").map((s) => s.trim()).filter(Boolean);
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const out = opt("--out", "");
@@ -309,6 +309,9 @@ try {
     if (!b.arranco3D) continue;
     check(juego, `a los ${mitad.toFixed(1)} s, sin contexto, el lienzo del 3D se va en menos de 5 s`, b.seFue && b.tardoMs < 5000,
       b.quitado === false ? "no se pudo quitar el contexto" : `${b.tardoMs} ms`);
+    // En una máquina cargada el 3D se va más tarde y la huella sale después: la rueda ya giró y no es el mismo momento. Ahí la
+    // referencia se vuelve a tomar en 2D a la hora de verdad de esa huella.
+    if (b.despues && a.huella && Math.abs(b.despues.t - a.huella.t) > 0.05) a.huella = (await corrida2D(browser, juego, b.despues.t))?.huella ?? null;
     const difiere = cambio(b.despues?.grilla, a.huella?.grilla);
     check(juego, `el 2D queda a la vista: ${DESPUES_S} s después, el lienzo de PixiJS es opaco y se ve como el mismo momento del show en 2D`,
       !!b.despues && !b.despues.tres && b.despues.opacos > 0.98 && difiere < UMBRAL_CAMBIO,
