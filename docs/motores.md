@@ -69,6 +69,7 @@ Los momentos de cámara de cada juego:
 | De pie | Abierta sobre la sala mientras cada uno revisa su nombre, con un respiro suave; con cuatro o menos de pie, se acerca a los finalistas; la carta que queda sola se acerca como héroe antes del cartel |
 | El Trueque | La feria entera al armarse; en cada intento sigue al encargo (1,25×) hasta el puesto que lo recibe; en la entrega se acerca a quien espera (1,45×); al final encuadra todas las rutas, con el cartel por encima; sin desenfoque |
 | El Toborochi (apagado en el selector) | El árbol entero respirando un 1 % (en celular, la copa arriba y la alfombra abajo); en las ráfagas, sacudón chico en el pico e inclinación leve de la escena, nunca sobre una flor; desde «quedan dos», las dos finalistas juntas (hasta 1,9×, sin desenfoque), nunca la visitada; silencio de 0,4 s y golpe |
+| Bolillas (apagado en el selector) | El círculo de tiza entero y quieto durante los tiros: la cámara no persigue ninguno. En el último turno encuadra a las canicas que quedan, nunca a una sola; en el casi se acerca a la tiza donde titila la que gana (con varios premios, a todas las que se quedan) y golpe |
 
 ### Volver a la pestaña con el contexto perdido
 

@@ -82,7 +82,7 @@ La lista y la ronda llegan con cada sorteo, y los momentos dependen de las dos: 
 2. **Kit.** `node scripts/nuevo-juego.mjs <id> [--nombre "El Guajojó"]` crea el juego, y primero se escribe el plan con sus pruebas, después la escena, las tomas y el guion en es y en. Pasa con `pnpm typecheck` y `pnpm test`.
 3. **Batería.** `audit-game` 20/20, `rigor`, `identidad` (con 8, todos; con 18, nueve de cada diez), `emocion`, `sound`, `mezcla`, `pantalla`, `delatores` y la de física si hay choques. Pasa con todo APROBADO y los JSON guardados.
 4. **Revisión visual.** Capturas en escritorio y celular, en los dos temas; cada hallazgo se verifica antes de arreglarlo. Pasa sin nada grave.
-5. **Selector.** `node scripts/nuevo-juego.mjs --encender <id>` pide la captura de la página de juegos (`capturas-juegos.mjs <id> --en 6.5`).
+5. **Selector.** `node scripts/nuevo-juego.mjs --encender <id>` pide la captura de la página de juegos (`capturas-juegos.mjs <id> --en 6.5`). Un juego que espera la mirada de quien mantiene el proyecto puede dejar listo lo que cambia al prenderlo (su botón, sus fichas, los textos que cuentan los juegos) en `scripts/encendidos/<id>.json`: el encendedor lo aplica en el mismo paso, y si el sitio cambió y algo no encaja, lo dice y no escribe nada.
    También pide las dos imágenes del selector (`public/juegos/selector/<id>.webp` y `-light.webp`, 320x180), las dos de la portada
    (`public/juegos/portada/<id>.webp` y `-light.webp`, 640x360) y las dos chicas de la portada
    (`public/juegos/portada/<id>-360.webp` y `public/juegos/portada/<id>-360-light.webp`, 360x203).
@@ -1036,4 +1036,4 @@ Los siete del selector, en su orden: los de la auditoría de juegos que siguen, 
 | Teleférico (salió el 8 de diciembre de 2026: no se entendió en la pantalla grande en los eventos del 28 de noviembre, queda en observación, issue 333) | `teleferico` | [teleferico.md](juegos/teleferico.md) |
 | La Entrada, antes Carnaval de Oruro (salió el 8 de diciembre de 2026: es una danza de grupos y la sala ve comparsas, no personas, queda en observación, issue 333) | `oruro` | [la-entrada.md](juegos/la-entrada.md) |
 
-**En camino al selector:** ninguno por ahora. Un juego nuevo nace apagado (`?demo=<id>` lo abre) y entra con `node scripts/nuevo-juego.mjs --encender <juego>` al pasar la batería y con el sí de quien mantiene el proyecto.
+**En camino al selector:** Bolillas ([bolillas.md](juegos/bolillas.md)), con todo listo menos la mirada de quien mantiene el proyecto. Un juego nuevo nace apagado (`?demo=<id>` lo abre) y entra con `node scripts/nuevo-juego.mjs --encender <juego>` al pasar la batería y con el sí de quien mantiene el proyecto.

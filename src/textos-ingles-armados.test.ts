@@ -194,7 +194,8 @@ describe("el tope de personas de cada juego: lo que dice la recomendación", () 
     }
     const largo = (j: string) => (en as unknown as Record<string, (n: number, min: number, max: number) => string>)[`rec.${j}.largo`]!(250, 2, 200);
     expect(largo("race")).toBe("With 250, that is more than the 200 the race can take.");
-    expect(largo("bolillas")).toBe("With 250, it isn't offered: the circle holds up to 200.");
+    // El círculo lleva doce canicas: con más, la tanda previa tacha nombres. El tope de 200 es de la lista, no del círculo.
+    expect(largo("bolillas")).toBe("With 250, it isn't offered: it goes up to 200.");
     expect(largo("chovena")).toBe("With 250, it isn't offered: it needs one wheel per crew. The maximum is 200.");
     expect(largo("wheel")).toBe("With 250, the wheel can't be read: it goes up to 200 names.");
     expect(largo("pinata")).toBe("With 250, the piñata can't be read: it goes up to 200 names.");

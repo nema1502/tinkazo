@@ -145,6 +145,8 @@ export interface Plan<P> {
   sentido: Direccion;
   /** Cuántos siguen en el segundo `t`: el único contador, arriba a la izquierda en todos los juegos (`marcador.ts`). */
   marcador(t: number): number;
+  /** Lo que dice el contador con el cartel a la vista, si no es 1: cuántos ganan, en un juego donde todos ellos siguen en escena. */
+  quedanAlFinal?: number;
   /**
    * Desde qué segundo el contador se apaga (en 0,3 s) hasta el golpe, donde vuelve ya en 1. Para el juego cuyo final no saca de a una: en la
    * carrera las ocho corren hasta la meta y el número pasaba de 8 a 1 de golpe. Sin decir, el contador se ve siempre.

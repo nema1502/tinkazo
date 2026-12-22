@@ -56,18 +56,19 @@ export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", quien
 
 /**
  * La regla de cada juego en una ronda del stand: quién sale. Ahí nadie gana ni se lleva un premio y no hay número público.
- * Cubre los diez del selector y la tómbola, a la que pasa la ruleta con más de doscientas personas. Un juego que no
+ * Cubre los del selector, los que salieron de él y la tómbola, a la que pasa la ruleta con más de doscientas personas. Un juego que no
  * esté acá (solo abre con `?demo=`) cae a una línea general (`gcStandGeneral`).
  */
 export const REGLA_STAND: Partial<Record<Game, string>> = {
   race: "gcStandRace", chovena: "gcStandChovena", trompo: "gcStandTrompo", pinata: "gcStandPinata", oruro: "gcStandOruro",
   wheel: "gcStandWheel", teleferico: "gcStandTeleferico", sapo: "gcStandSapo", guajojo: "gcStandGuajojo", toborochi: "gcStandToborochi",
-  tombola: "gcStandTombola",
+  bolillas: "gcStandBolillas", tombola: "gcStandTombola",
 };
 
 /** Los que cuentan a cada persona que sale, en una ronda del stand. Los demás cuentan a la primera y suman la nota general. */
 export const VARIOS_STAND: Partial<Record<Game, string>> = {
   sapo: "gcStandSapoMany", teleferico: "gcStandTelefericoMany", chovena: "gcStandChovenaMany", guajojo: "gcStandGuajojoMany", toborochi: "gcStandToborochiMany",
+  bolillas: "gcStandBolillasMany",
 };
 
 /** Los que tienen captura en public/juegos, para el fondo. */
