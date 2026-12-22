@@ -1,3 +1,4 @@
+import { senalConPlazo } from "../senal-con-plazo";
 import { HORIZON_URLS, type NetworkName } from "./config";
 import { TOPE_CUPO_MS, TOPE_PAGO_MS } from "./patrocinador";
 
@@ -91,7 +92,7 @@ export async function mirarPagos(url: string, cuenta: string, o: { fetch?: Fetch
     const r = await f(`${url}/v1/patrocinio/cupo?cuenta=${encodeURIComponent(cuenta)}`, {
       method: "GET",
       cache: "no-store",
-      signal: AbortSignal.timeout(TOPE_CUPO_MS),
+      signal: senalConPlazo(TOPE_CUPO_MS),
     });
     let cuerpo: unknown = null;
     try {
@@ -145,7 +146,7 @@ export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ forma, xdr }),
-      signal: AbortSignal.timeout(TOPE_PAGO_MS),
+      signal: senalConPlazo(TOPE_PAGO_MS),
     });
     let cuerpo: unknown = null;
     try {
@@ -172,7 +173,7 @@ const DE_LA_PUERTA: Readonly<Record<string, number>> = { "no-existe": 404, metod
 export function esRechazoClaro(r: Extract<RespuestaDelPago, { tipo: "no" }>, estuvoEnDuda: boolean): boolean {
   if (estuvoEnDuda) return false;
   if (r.pudoSalir === false) return true;
-  return r.pudoSalir === null && Object.hasOwn(DE_LA_PUERTA, r.motivo) && DE_LA_PUERTA[r.motivo] === r.http;
+  return r.pudoSalir === null && Object.prototype.hasOwnProperty.call(DE_LA_PUERTA, r.motivo) && DE_LA_PUERTA[r.motivo] === r.http;
 }
 
 /* ------------------------------------------------------------------ la red, por el hash */
@@ -189,7 +190,7 @@ export async function estadoEnLaRed(red: NetworkName, hash: string, o: { fetch?:
   const f = o.fetch ?? fetch;
   const base = (o.horizon ?? HORIZON_URLS[red]).replace(/\/+$/, "");
   try {
-    const signal = AbortSignal.timeout(TOPE_DE_LA_CONSULTA_MS);
+    const signal = senalConPlazo(TOPE_DE_LA_CONSULTA_MS);
     const r = await f(`${base}/transactions/${hash.toLowerCase()}`, { method: "GET", cache: "no-store", signal });
     if (r.status === 404) return "no-esta";
     if (r.status !== 200) return "no-se-sabe";

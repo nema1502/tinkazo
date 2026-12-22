@@ -120,7 +120,7 @@ export const PRUEBA: Codigo = "SITIO-99";
 const reglaDe = (c: Codigo): Regla => CODIGOS[c];
 export const claseDe = (c: Codigo): Clase => reglaDe(c).clase;
 
-export const esCodigo = (x: unknown): x is Codigo => typeof x === "string" && Object.hasOwn(CODIGOS, x);
+export const esCodigo = (x: unknown): x is Codigo => typeof x === "string" && Object.prototype.hasOwnProperty.call(CODIGOS, x);
 
 /** El código de una clave (la del texto o la de la causa), o `null` si esa clave no es de un error que se avisa. */
 export function codigoDeLaClave(clave: string): Codigo | null {

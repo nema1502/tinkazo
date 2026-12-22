@@ -1,4 +1,5 @@
 import { texto } from "../idioma";
+import { iniciarEmpresasEnMas } from "./empresas-en-mas";
 
 /**
  * "Cómo se usa", primero en "Más", en todas las páginas: lleva a la herramienta
@@ -31,6 +32,7 @@ export function initMenuMas(): void {
   const boton = mas?.querySelector<HTMLButtonElement>(".mas-btn");
   if (!mas || !boton) return;
   ponerComoSeUsa(mas);
+  iniciarEmpresasEnMas();
 
   const poner = (abierto: boolean): void => {
     mas.classList.toggle("abierto", abierto);
