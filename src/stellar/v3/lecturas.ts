@@ -1,0 +1,105 @@
+import { Address, xdr } from "@stellar/stellar-sdk";
+import { MAX_BATCHES } from "../../protocol/v3/constantes";
+import { escribir, leerCampos, type EstructuraLeida, type Leidos } from "./codigo";
+import { pedirRpc, type RedV3 } from "./contrato";
+import { CLAVES, EVENTO, TANDA, type CamposDeTanda, type CamposDelEvento } from "./forma";
+
+/**
+ * Lo que el contrato v3 guarda de un evento, leído del estado de la red.
+ *
+ * Todo vive en entradas temporales: la red las borra cuando vence su plazo y no se pueden restaurar. Por eso `null` quiere
+ * decir que en ese bloque no está, y nunca que no existió: para eso están los avisos y el historial.
+ *
+ * Toda lectura dice de qué bloque salió (`bloque`). Dos lecturas seguidas pueden venir de dos nodos y la segunda ser más
+ * vieja: quien decide algo con ellas compara ese número.
+ */
+
+export type EventoV3 = Leidos<CamposDelEvento> & {
+  /** Lo que guardó un contrato más nuevo y esta versión no conoce. */
+  readonly otros: EstructuraLeida["otros"];
+  /** El último bloque en que la red lo tiene, o desconocido. */
+  readonly viveHasta: number | undefined;
+};
+
+export type TandaV3 = Leidos<CamposDeTanda> & {
+  readonly batch: number;
+  readonly otros: EstructuraLeida["otros"];
+  readonly viveHasta: number | undefined;
+};
+
+export interface LecturaDeEvento {
+  readonly bloque: number;
+  readonly evento: EventoV3 | null;
+  /** Las tandas que siguen en el estado, de la primera a la última. */
+  readonly tandas: readonly TandaV3[];
+}
+
+/** La clave de una entrada temporal del contrato, en base64 como la espera el RPC. */
+function clave(contractId: string, valor: xdr.ScVal): string {
+  const contract = new Address(contractId).toScAddress();
+  return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key: valor, durability: xdr.ContractDataDurability.temporary })).toXDR("base64");
+}
+
+const claveDeEvento = (contractId: string, id: string): string => clave(contractId, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(CLAVES.evento), escribir("huella", id)]));
+const claveDeTanda = (contractId: string, id: string, batch: number): string =>
+  clave(contractId, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(CLAVES.tanda), escribir("huella", id), escribir("u32", batch)]));
+
+interface Entrada {
+  readonly valor: xdr.ScVal;
+  readonly viveHasta: number | undefined;
+}
+
+/** Lee varias entradas en un solo pedido, así todas salen del mismo bloque. Las que no están, no vienen. */
+async function leerEntradas(red: RedV3, claves: readonly string[]): Promise<{ bloque: number; entradas: Map<string, Entrada> }> {
+  const r = (await pedirRpc(red, "getLedgerEntries", { keys: claves })) as { entries?: unknown; latestLedger?: unknown };
+  const bloque = r.latestLedger;
+  if (typeof bloque !== "number" || !Number.isSafeInteger(bloque) || bloque <= 0) throw new Error("rpc-sin-respuesta: la lectura no dice de qué bloque es");
+  const entradas = new Map<string, Entrada>();
+  for (const e of Array.isArray(r.entries) ? (r.entries as { key?: unknown; xdr?: unknown; liveUntilLedgerSeq?: unknown }[]) : []) {
+    if (typeof e.key !== "string" || typeof e.xdr !== "string") continue;
+    const viveHasta = typeof e.liveUntilLedgerSeq === "number" ? e.liveUntilLedgerSeq : undefined;
+    // Un nodo puede devolver una entrada temporal ya vencida: para el contrato no existe.
+    if (viveHasta !== undefined && viveHasta < bloque) continue;
+    const dato = xdr.LedgerEntryData.fromXDR(e.xdr, "base64");
+    if (dato.type === "contractData") entradas.set(e.key, { valor: dato.contractData.val, viveHasta });
+  }
+  return { bloque, entradas };
+}
+
+function abrirEntrada(tabla: Parameters<typeof leerCampos>[0], entrada: Entrada): EstructuraLeida {
+  const leida = leerCampos(tabla, entrada.valor);
+  // Una entrada que ni siquiera es una estructura no es de este contrato: no se inventa un evento desconocido.
+  if (!leida) throw new Error("v3-ilegible: la entrada no tiene la forma del contrato v3");
+  return leida;
+}
+
+function tandaDe(batch: number, entrada: Entrada): TandaV3 {
+  const { campos, otros } = abrirEntrada(TANDA, entrada);
+  return { ...(campos as Leidos<CamposDeTanda>), batch, otros, viveHasta: entrada.viveHasta };
+}
+
+/** El evento con todas sus tandas, en un solo pedido: lo que se ve es de un mismo bloque. */
+export async function leerEvento(red: RedV3, id: string): Promise<LecturaDeEvento> {
+  const delEvento = claveDeEvento(red.contractId, id);
+  const deTandas = Array.from({ length: MAX_BATCHES }, (_, i) => claveDeTanda(red.contractId, id, i + 1));
+  const { bloque, entradas } = await leerEntradas(red, [delEvento, ...deTandas]);
+  const suya = entradas.get(delEvento);
+  let evento: EventoV3 | null = null;
+  if (suya) {
+    const { campos, otros } = abrirEntrada(EVENTO, suya);
+    evento = { ...(campos as Leidos<CamposDelEvento>), otros, viveHasta: suya.viveHasta };
+  }
+  const tandas = deTandas.flatMap((k, i) => {
+    const entrada = entradas.get(k);
+    return entrada ? [tandaDe(i + 1, entrada)] : [];
+  });
+  return { bloque, evento, tandas };
+}
+
+/** Una sola tanda. */
+export async function leerTanda(red: RedV3, id: string, batch: number): Promise<{ readonly bloque: number; readonly tanda: TandaV3 | null }> {
+  const k = claveDeTanda(red.contractId, id, batch);
+  const { bloque, entradas } = await leerEntradas(red, [k]);
+  const entrada = entradas.get(k);
+  return { bloque, tanda: entrada ? tandaDe(batch, entrada) : null };
+}

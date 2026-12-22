@@ -155,9 +155,9 @@ button[disabled]{opacity:.6}
 <section id="form">
 <h1 id="t"></h1>
 <p id="g"></p>
-<form id="f" autocomplete="off" novalidate>
+<form id="f" novalidate>
 <label for="n" id="l"></label>
-<input id="n" name="n" maxlength="200" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+<input id="n" name="n" maxlength="200" autocapitalize="words" autocomplete="name" autocorrect="off" spellcheck="false" enterkeyhint="send">
 <button id="b" type="submit"></button>
 </form>
 <p id="msg" role="status" aria-live="polite"></p>

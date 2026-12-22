@@ -100,7 +100,10 @@ beforeEach(() => {
   document.body.replaceChildren();
   setLang("es");
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("en la duda, no se sabe si el pago salió", () => {
   it("Pagar no se ve: queda el aviso y Volver a mirar como único botón principal", async () => {
@@ -360,7 +363,8 @@ describe("la fila de esa persona en el panel", () => {
     expect(await manejador.sinConfirmar?.(FILA)).toBe(false);
   });
 
-  it("si la página vuelve a otra cuenta, la fila mira el pago en camino con la cuenta del formulario: sigue Sin confirmar (#647)", async () => {
+  it.each(["", "piloto", "1"])("si la página vuelve a otra cuenta, la fila mira el pago en camino con la cuenta del formulario: sigue Sin confirmar (#647, ingreso propio %j)", async (ingreso) => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", ingreso);
     const dep = armar({ enCamino: () => true });
     let deps: Dependencias = dep.deps;
     const manejador = pagarPremioEn(contexto(dep, { dependencias: async () => deps }));
@@ -370,6 +374,9 @@ describe("la fila de esa persona en el panel", () => {
     await vi.waitFor(() => expect(q(caja, ".gan-explica").textContent).toBe(EN_CAMINO));
     // La página volvió a la sesión propia: ya no hay billetera activa.
     deps = { ...dep.deps, billetera: null };
+    expect(await manejador.sinConfirmar?.(FILA)).toBe(true);
+    // O la página está con otra cuenta que paga sola y que no sabe de ese pago: tampoco parece segura para pagar otra vez.
+    deps = armar({ enCamino: () => false }).deps;
     expect(await manejador.sinConfirmar?.(FILA)).toBe(true);
   });
 });
@@ -409,7 +416,8 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
     expect(alTerminar).toEqual([false]);
   });
 
-  it("con el formulario cerrado mientras se paga, avisa al panel cuando el pago termina aunque no haya salido", async () => {
+  it.each(["", "piloto", "1"])("con el formulario cerrado mientras se paga, avisa al panel cuando el pago termina aunque no haya salido (ingreso propio %j)", async (ingreso) => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", ingreso);
     const dep = armar({ pago: { estado: "no-salio", motivo: "cancelado" } });
     const caja = document.createElement("div");
     document.body.append(caja);

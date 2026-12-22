@@ -23,6 +23,12 @@ export function esDelOrigen(url, origen) {
   }
 }
 
+/** Si `url` es la dirección `direccion`, con el origen y la ruta enteros. La consulta y lo que va después del # no cuentan. */
+export function esDeLaDireccion(url, direccion) {
+  const { origin, pathname } = new URL(direccion);
+  return esDelOrigen(url, origin) && new URL(url).pathname === pathname;
+}
+
 /** La ruta de `camino` adentro de la carpeta `dir`, o null si sale de ella (también a una hermana que empieza igual). */
 export function rutaAdentro(dir, camino) {
   const base = resolve(dir);
