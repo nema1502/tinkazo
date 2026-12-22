@@ -1,3 +1,4 @@
+import { TABLA_CORREO_PROBADO } from "./llave/correo-probado";
 import { createHmac } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
@@ -324,5 +325,20 @@ describe("estadoDelLote y anular", () => {
     expect(cupos.quedan({ cuenta }, T0).quedan).toBe(3);
     expect(cupos.estaEnElLibro(cuenta)).toBe(true);
     expect(() => a.anular({ lote: "Lote Raro" })).toThrow();
+  });
+
+  it("marcarCorreoProbado es idempotente y sin la tabla no lanza", () => {
+    const { a, sql } = nuevo();
+    sql.exec(TABLA_CORREO_PROBADO);
+    expect(a.marcarCorreoProbado("usr_1", T0)).toBe(true);
+    expect(a.marcarCorreoProbado("usr_1", T0 + 5000)).toBe(true);
+    expect(filas(sql, "SELECT usuario, probado, creado FROM correo_probado")).toEqual([{ usuario: "usr_1", probado: 1, creado: T0 }]);
+    // Una que el relleno leyó sin poder comprobarla pasa a comprobada cuando entra por una vía que la comprueba.
+    sql.exec("INSERT INTO correo_probado (usuario, probado, creado) VALUES ('usr_3', 0, ?)", T0);
+    expect(a.marcarCorreoProbado("usr_3", T0 + 9000)).toBe(true);
+    expect(filas(sql, "SELECT probado, creado FROM correo_probado WHERE usuario = 'usr_3'")).toEqual([{ probado: 1, creado: T0 + 9000 }]);
+    // Sin la tabla no lanza: la base de antes sigue andando.
+    const sinTabla = nuevo();
+    expect(sinTabla.a.marcarCorreoProbado("usr_2", T0)).toBe(false);
   });
 });

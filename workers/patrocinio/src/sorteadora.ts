@@ -23,6 +23,7 @@
  */
 import { Account, Operation, TransactionBuilder, nativeToScVal, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import type { Config } from "./config";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
 import type { PorIp } from "./por-ip";
 import { ErrorDeRed, type Red, type Simulacion } from "./red";
@@ -324,9 +325,10 @@ export async function atenderSorteo(request: Request, cfg: Config, porIp: PorIp,
   // Un navegador manda su origen; un programa puede mentirlo: la defensa de verdad es el libro y los sellos del portero.
   if (!origenPermitido(origen)) return json({ motivo: "origen" }, 403, cabeceras);
   if (!porIp.toca(request.headers.get("CF-Connecting-IP") ?? "0.0.0.0", cfg.porIpPorHora)) return json({ motivo: "cupo-ip" }, 429, cabeceras);
-  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
-  const texto = await request.text();
-  if (texto.length > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
+  if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
+  // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
+  const texto = await leerCuerpoConTope(request, MAX_CUERPO);
+  if (texto === null) return json({ motivo: "cuerpo" }, 400, cabeceras);
   let cuerpo: unknown;
   try {
     cuerpo = JSON.parse(texto);

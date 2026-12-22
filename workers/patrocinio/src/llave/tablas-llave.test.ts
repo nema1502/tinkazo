@@ -13,7 +13,7 @@ const nombres = (sql: ReturnType<typeof sqlDePrueba>, tipo: "table" | "index") =
     .toArray()
     .map((f) => String(f.name));
 
-const TABLAS = ["canjes_correo", "conciliacion", "cuentas_llave", "desafios", "frenos_ip", "huellas_del_libro", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave", "uniones"];
+const TABLAS = ["canjes_correo", "conciliacion", "correo_probado", "cuentas_llave", "desafios", "frenos_ip", "huellas_del_libro", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave", "uniones"];
 const INDICES = [
   "canjes_correo_huella",
   "cuentas_llave_persona",
@@ -70,7 +70,7 @@ describe("crearTablasDeLlave", () => {
     expect(nombres(sql, "table")).toEqual(TABLAS);
     expect(TABLAS_DE_LLAVE.map(([n]) => n).sort()).toEqual([...TABLAS, ...INDICES].sort());
     // Las opcionales: las de las cuentas de antes y las del correo de los canjes, todas entre las de la llave.
-    expect([...TABLAS_OPCIONALES_DE_LLAVE].sort()).toEqual(["canjes_correo", "canjes_correo_huella", "huellas_del_libro", "huellas_del_libro_usuario", "uniones", "uniones_persona"]);
+    expect([...TABLAS_OPCIONALES_DE_LLAVE].sort()).toEqual(["canjes_correo", "canjes_correo_huella", "correo_probado", "huellas_del_libro", "huellas_del_libro_usuario", "uniones", "uniones_persona"]);
   });
 
   it("una consulta que falla no lanza: queda anotada, sinLlaves en verdadero y las demás se crean", () => {
@@ -106,6 +106,21 @@ describe("crearTablasDeLlave", () => {
     expect(nombres(sql, "table")).toEqual(TABLAS.filter((t) => t !== "canjes_correo"));
   });
 
+  it("al crear las tablas no se marca como probado a nadie del índice de antes, ni en el primer arranque ni en el segundo", () => {
+    const sql = sqlDePrueba();
+    crearTablasDeLlave(sql);
+    sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES ('c1:h', 'pollar-1', NULL, 1)");
+    sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES ('c1:h', 'cuenta:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', NULL, 1)");
+    sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES ('sin-correo', 'pollar-2', NULL, 1)");
+    sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('c1:h', 'proveedor-repetido', 'pollar-3', 'gratis:pollar-3', 1)");
+    const anotado: Array<[string, Record<string, string | number>]> = [];
+    expect(crearTablasDeLlave(sql, { registrar: (e, d) => void anotado.push([e, d]) })).toEqual({ sinLlaves: false, sinCierre: false, faltan: [], error: null });
+    expect(sql.exec("SELECT usuario FROM correo_probado").toArray()).toEqual([]);
+    expect(crearTablasDeLlave(sql, { registrar: (e, d) => void anotado.push([e, d]) })).toMatchObject({ sinLlaves: false, faltan: [] });
+    expect(sql.exec("SELECT usuario FROM correo_probado").toArray()).toEqual([]);
+    expect(anotado).toEqual([]);
+  });
+
   it("junto a las tablas de hoy: Cupos sigue igual y su exporte no suma nada", () => {
     const sql = sqlDePrueba();
     const antes = new Cupos(sql).exportar(true);
@@ -117,7 +132,16 @@ describe("crearTablasDeLlave", () => {
 });
 
 describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
-  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras", "huellas_del_libro", "uniones", "canjes_correo"];
+  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo"];
+
+  it("el correo probado va en la copia, con su usuario y cuándo se marcó", () => {
+    const sql = sqlDePrueba();
+    crearTablasDeLlave(sql);
+    sql.exec("INSERT INTO correo_probado (usuario, creado) VALUES ('usr_2', 5), ('usr_1', 3)");
+    const r = exportarTablasDeLlave(sql, false);
+    expect(r.tablas.correo_probado).toEqual([{ usuario: "usr_1", probado: 1, creado: 3 }, { usuario: "usr_2", probado: 1, creado: 5 }]);
+    expect(r.incompleto).toEqual([]);
+  });
 
   it("apagada, legibles y vacías no suman nada; prendida, van todas aunque estén vacías; con algo guardado, también", () => {
     const sql = sqlDePrueba();
@@ -152,7 +176,7 @@ describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
     // Con algo de la llave guardado, sí: salen las que existen y dice cuáles faltan.
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('c1:x', 'proveedor', 'usr_1', 'gratis:usr_1', 1)");
     const r = exportarTablasDeLlave(sql, false, (e, d) => void anotado.push([e, d]));
-    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras", "huellas_del_libro", "uniones", "canjes_correo"]);
+    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo"]);
     expect(r.incompleto).toEqual(["personas", "sellos_llave"]);
     expect(anotado).toHaveLength(2);
     // Y con la llave prendida, aunque esté todo vacío.

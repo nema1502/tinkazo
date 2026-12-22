@@ -4,11 +4,13 @@ import { IP, LOTE, SECRETO_CUPON, T0, codigo, montarAltas, tokenDe } from "./alt
 import { mostrar } from "./altas";
 import { AltasPorPremio } from "./altas-premio";
 import { DIA_MS, leerConfig } from "./config";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { MEMORIA_SESION_MS } from "./pollar";
 import { PorIp } from "./por-ip";
 import { type PedidoDePago, UsoDePagos } from "./pagos-uso";
 import { ErrorDeRed } from "./red";
 import {
+  AJUSTE_PAUSA,
   ALTAS_POR_IP_HORA,
   CONSULTAS_PREMIO_DE_MAS,
   FALLIDOS_POR_IP_HORA,
@@ -21,6 +23,7 @@ import {
 } from "./rutas-altas";
 import type { SorteoEnRed } from "./sorteadora";
 import { sqlQueFallaEn } from "./sqlite-prueba";
+import { crearTablasDeLlave } from "./llave/tablas-llave";
 
 const HORA = 3_600_000;
 const C1 = codigo(1);
@@ -395,6 +398,89 @@ describe("a la vez", () => {
   });
 });
 
+describe("la marca del correo probado al entrar por las altas", () => {
+  it("si entró con Google o con su correo, la puerta marca el correo de la cuenta; con otra vía, no", async () => {
+    const m = montarAltas();
+    crearTablasDeLlave(m.sql);
+    const ana = m.persona("usr_ana");
+    const beto = m.persona("usr_beto");
+    m.pm.sesiones.set(ana.token, { usuario: "usr_ana", authProvider: "google" });
+    m.pm.sesiones.set(beto.token, { usuario: "usr_beto", authProvider: "github" });
+    const caro = m.persona("usr_caro");
+    m.pm.sesiones.set(caro.token, { usuario: "usr_caro", authProvider: "email" });
+    const exec = m.sql.exec.bind(m.sql);
+    let escrituras = 0;
+    m.sql.exec = (consulta, ...enlaces) => {
+      if (consulta.includes("INTO correo_probado")) escrituras++;
+      return exec(consulta, ...enlaces);
+    };
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    expect((await m.estado(beto.token)).estado).toBe(200);
+    expect((await m.estado(caro.token)).estado).toBe(200);
+    // Un segundo pedido de la misma cuenta no vuelve a escribir en SQLite.
+    m.mover(MEMORIA_SESION_MS + 1);
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    expect(escrituras).toBe(2);
+    const marcados = m.sql.exec("SELECT usuario FROM correo_probado WHERE probado = 1 ORDER BY usuario").toArray().map((f) => String(f.usuario));
+    expect(marcados).toEqual(["usr_ana", "usr_caro"]);
+    expect(m.anotado.filter(([e]) => e === "via-sin-marca")).toEqual([["via-sin-marca", { valor: "github" }]]);
+  });
+
+  it("si escribir la marca falla una vez, no queda recordada y el pedido siguiente la escribe", async () => {
+    const m = montarAltas();
+    crearTablasDeLlave(m.sql);
+    const ana = m.persona("usr_ana");
+    m.pm.sesiones.set(ana.token, { usuario: "usr_ana", authProvider: "google" });
+    const exec = m.sql.exec.bind(m.sql);
+    let fallas = 1;
+    m.sql.exec = (consulta, ...enlaces) => {
+      if (consulta.includes("INTO correo_probado") && fallas > 0) {
+        fallas--;
+        throw new Error("SQLITE_BUSY");
+      }
+      return exec(consulta, ...enlaces);
+    };
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    expect(m.sql.exec("SELECT usuario FROM correo_probado").toArray()).toEqual([]);
+    m.mover(MEMORIA_SESION_MS + 1);
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    const marcados = m.sql.exec("SELECT usuario FROM correo_probado").toArray().map((f) => String(f.usuario));
+    expect(marcados).toEqual(["usr_ana"]);
+  });
+
+  it("sin las tablas de la llave, entrar por las altas no lanza, no queda recordado y la marca se escribe cuando la tabla aparece", async () => {
+    const m = montarAltas();
+    const ana = m.persona("usr_ana");
+    m.pm.sesiones.set(ana.token, { usuario: "usr_ana", authProvider: "google" });
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    crearTablasDeLlave(m.sql);
+    m.mover(MEMORIA_SESION_MS + 1);
+    expect((await m.estado(ana.token)).estado).toBe(200);
+    const marcados = m.sql.exec("SELECT usuario FROM correo_probado").toArray().map((f) => String(f.usuario));
+    expect(marcados).toEqual(["usr_ana"]);
+  });
+
+  it("una sesión con otra vía no marca nada, deja una línea por valor saneado y la cuenta por vía sale en el resumen", async () => {
+    const m = montarAltas();
+    crearTablasDeLlave(m.sql);
+    const ana = m.persona("usr_ana");
+    const beto = m.persona("usr_beto");
+    const ciro = m.persona("usr_ciro");
+    m.pm.sesiones.set(ana.token, { usuario: "usr_ana", authProvider: "google" });
+    m.pm.sesiones.set(beto.token, { usuario: "usr_beto", authProvider: "Google-OAuth2" });
+    m.pm.sesiones.set(ciro.token, { usuario: "usr_ciro", authProvider: "google-oauth2" });
+    for (const p of [ana, beto, ciro]) expect((await m.estado(p.token)).estado).toBe(200);
+    expect(m.sql.exec("SELECT usuario FROM correo_probado").toArray().map((f) => String(f.usuario))).toEqual(["usr_ana"]);
+    // Una sola línea para el valor que se repite, sin el usuario ni el token.
+    expect(m.anotado.filter(([e]) => e === "via-sin-marca")).toEqual([["via-sin-marca", { valor: "google-oauth2" }]]);
+    expect(await m.puerta.resumen()).toMatchObject({ viasDeLaSesion: { google: 1, "google-oauth2": 2 } });
+  });
+
+  it("sin ninguna sesión vista, el resumen no trae la cuenta por vía", async () => {
+    expect(await montarAltas().puerta.resumen()).not.toHaveProperty("viasDeLaSesion");
+  });
+});
+
 describe("la bitácora", () => {
   it("nunca lleva el token, el id de la persona, el código ni la cuenta", async () => {
     const m = montarAltas();
@@ -447,6 +533,27 @@ describe("la puerta del Worker (atenderAlta)", () => {
     // Sin cabecera, sin token; con el cuerpo vacío, {}.
     await atenderAlta(pedido("/v1/alta/estado"), cfgMainnet, e.llamar, new PorIp());
     expect(e.vistos[1]).toEqual({ accion: "estado", token: null, ip: IP, cuerpo: {} });
+  });
+
+  it("un cuerpo sin Content-Length que pasa el tope de 2 KB da 400 cuerpo, sin llegar al objeto", async () => {
+    const e = espia();
+    const req = pedido("/v1/alta/estado", { body: JSON.stringify({ relleno: "x".repeat(3 * 1024) }) });
+    expect(req.headers.get("Content-Length")).toBeNull();
+    const r = (await atenderAlta(req, cfgMainnet, e.llamar, new PorIp())) as Response;
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ motivo: "cuerpo" });
+    expect(e.vistos).toHaveLength(0);
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope de 2 KB y da 400 cuerpo", async () => {
+    const e = espia();
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/alta/estado", { Origin: "https://tinkazo.app", "CF-Connecting-IP": IP });
+    const r = (await atenderAlta(c.request, cfgMainnet, e.llamar, new PorIp())) as Response;
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ motivo: "cuerpo" });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(8 * 1024);
+    expect(e.vistos).toHaveLength(0);
   });
 
   it("los errores de la puerta: apagado, origen, método, cuerpo, tamaño, ruta y una excepción", async () => {
@@ -899,6 +1006,23 @@ describe("el alta de quien ganó (POST /v1/alta/premio)", () => {
     m.sql.exec("DELETE FROM sellos_portero");
     ponerSorteo(org.cuenta as string, {}, false);
     expect(await ped(org.token, ajena)).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
+  });
+
+  it("con las altas en pausa, cada cuenta distinta gasta un lugar una sola vez: probar de nuevo con la misma no, y con muchas sí", async () => {
+    const { m, organiza, ped } = conPremio();
+    const org = organiza();
+    const gana = m.persona("usr_gana").cuenta as string;
+    m.cupos.fijarAjuste(AJUSTE_PAUSA, "1", T0);
+    // Quien organiza insiste con su ganadora todo lo que quiera.
+    for (let i = 0; i < GANADORES + CONSULTAS_PREMIO_DE_MAS + 5; i++) {
+      expect(await ped(org.token, gana)).toEqual({ estado: 503, cuerpo: { motivo: "altas-pausadas" } });
+    }
+    // Con cuentas distintas se acaba, igual que con las respuestas que dicen que sí.
+    const otras = await Promise.all(Array.from({ length: GANADORES + CONSULTAS_PREMIO_DE_MAS + 5 }, () => Keypair.random().publicKey()));
+    const estados: number[] = [];
+    for (const g of otras) estados.push((await ped(org.token, g)).estado);
+    expect(estados.filter((e) => e === 503)).toHaveLength(GANADORES + CONSULTAS_PREMIO_DE_MAS - 1);
+    expect(estados.at(-1)).toBe(429);
   });
 
   it("(ataque) con un sorteo propio no se pregunta sin fin por otras cuentas: pasados los ganadores y unas pocas más, 429 cupo sorteo", async () => {

@@ -100,11 +100,12 @@ import {
   unidadDe,
 } from "./config";
 import { type Cupos, type FilaAlta, type Quedan } from "./cupos";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
 import { PUESTO_MAXIMO } from "./pagos-lista";
 import { pagosPrendidos } from "./pagos-servicio";
 import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTES_DE_PAUSA, type UsoDePagos, topeEnCaliente } from "./pagos-uso";
-import { type Creditos, type MemoriaCreditos, type Pollar, type Sesion, formaDeToken } from "./pollar";
+import { type Creditos, type MemoriaCreditos, type Pollar, type Sesion, correoQueReconoce, formaDeToken, sesionPruebaElCorreo } from "./pollar";
 import { type ClaseDeFicha, TurnoDeFichas } from "./fichas-proveedor";
 import { type PorIp, cupoPorHora } from "./por-ip";
 import { ErrorDeRed, type Red } from "./red";
@@ -152,6 +153,15 @@ export const FALLIDOS_POR_IP_HORA = 200;
  * dio por buena (`Pollar.conocida`). Lo que no tiene forma de token, o falta, no cuenta: ni llega a Pollar.
  */
 export const TOKENS_NUEVOS_POR_IP_HORA = 200;
+/** Cuántos usuarios recuerda la puerta con su correo ya marcado como probado (solo en memoria: se escribe una vez por base). */
+export const CORREOS_PROBADOS_MAX = 10_000;
+/**
+ * Cuántos valores distintos de la vía de la sesión cuenta la puerta (`viasDeLaSesion`). Los que llegan después suman juntos en
+ * `VIA_DE_MAS`: el valor lo escribe el proveedor y la cuenta tiene que quedar chica.
+ */
+export const VIAS_DE_LA_SESION_MAX = 16;
+/** Donde suman los valores de la vía que pasan de `VIAS_DE_LA_SESION_MAX`. `sanearVia` nunca da un valor que empiece con `~`. */
+export const VIA_DE_MAS = "~otras";
 /**
  * Pedidos a `/v1/alta/*` por dirección y por hora, en la puerta del Worker (en memoria de cada nodo). Es para una sala
  * entera junta, que sale por la misma wifi: con el regalo, cada persona que entra pregunta el estado varias veces, activa y
@@ -417,7 +427,7 @@ export class PuertaAltas {
    * Por sorteo (`contrato:número`), cuántas respuestas del alta de quien ganó dijeron algo de una cuenta sin darle un alta, y desde
    * cuándo cuenta la ventana de 24 horas. Vive en la memoria del objeto: un reinicio la vacía, y el tope vuelve a empezar.
    */
-  private readonly consultasPorSorteo = new Map<string, { desde: number; n: number }>();
+  private readonly consultasPorSorteo = new Map<string, { desde: number; n: number; negadas: Set<string> }>();
   /**
    * Los regalos de bienvenida dados por conexión (grupo de la dirección) en 24 horas desde el primero, para su freno de
    * emergencia. En la memoria del objeto: un reinicio la vacía. Solo cuenta si ese freno está puesto.
@@ -432,6 +442,17 @@ export class PuertaAltas {
   private readonly correosDelRegalo = new Map<string, { hasta: number; correo: CorreoDelRegalo }>();
   /** Lo del correo de cada persona que se está leyendo ahora (ficha y huella): se comparte hasta que queda en la memoria. */
   private readonly correosEnVuelo = new Map<string, Promise<CorreoDelRegalo>>();
+  /**
+   * Los usuarios a los que esta instancia ya les marcó el correo probado: se escribe una sola vez en la base y los pedidos
+   * siguientes no vuelven a tocar SQLite. Con tope, se olvida lo más viejo primero.
+   */
+  private readonly correosProbados = new Set<string>();
+  /**
+   * Por vía saneada (`sanearVia`), cuántas sesiones del proveedor vio esta instancia en `/v1/alta/*`. Solo las de `google` y `email`
+   * marcan el correo comprobado: si el proveedor escribe otra cosa con Google, esto es lo que lo muestra en `/estado`
+   * (`viasDeLaSesion`). Sin datos de personas. En memoria: un reinicio la vacía.
+   */
+  private readonly viasDeLaSesion = new Map<string, number>();
   /**
    * El turno de las fichas del proveedor (`fichas-proveedor.ts`): la ficha en vuelo de cada persona, el tope de fichas en vuelo
    * y la pausa tras una que el proveedor no pudo dar. El objeto lo comparte con el relleno de las huellas.
@@ -475,10 +496,40 @@ export class PuertaAltas {
     }
     const s = await pollar.verificar(token);
     // Ni `cuenta:` (las altas a mano) ni `v1:` (las personas de la llave): un usuario del proveedor nunca es uno de esos.
-    if (s.ok && !s.usuario.startsWith("cuenta:") && !s.usuario.startsWith("v1:")) return { ok: true, s };
+    if (s.ok && !s.usuario.startsWith("cuenta:") && !s.usuario.startsWith("v1:")) {
+      // Si entró por una vía que comprueba el correo, su cuenta se une sola al entrar la persona con el Google de Tinkazo.
+      const prueba = sesionPruebaElCorreo(s);
+      if (prueba) this.recordarCorreoProbado(s.usuario);
+      this.contarVia(s.via === "google" ? "google" : (s.viaCruda ?? "sin-campo"), prueba);
+      return { ok: true, s };
+    }
     if (s.ok || s.motivo === "pollar") return { ok: false, r: r(502, { motivo: "pollar" }) };
     if (!conocida) this.tokensPorIp.fallo(grupo);
     return { ok: false, r: s.motivo === "otra-app" ? r(403, { motivo: "otra-app" }) : r(401, { motivo: "sesion" }) };
+  }
+
+  /**
+   * Cuenta la vía de una sesión del proveedor en `viasDeLaSesion`. Si no comprueba el correo, la primera vez de cada valor queda una
+   * línea `via-sin-marca` con el valor saneado: esa cuenta no se une sola por su sesión (le quedan el relleno y las dos sesiones).
+   */
+  private contarVia(valor: string, prueba: boolean): void {
+    const clave = this.viasDeLaSesion.has(valor) || this.viasDeLaSesion.size < VIAS_DE_LA_SESION_MAX ? valor : VIA_DE_MAS;
+    const antes = this.viasDeLaSesion.get(clave) ?? 0;
+    this.viasDeLaSesion.set(clave, antes + 1);
+    if (antes === 0 && !prueba) this.registrar("via-sin-marca", { valor: clave });
+  }
+
+  /**
+   * Marca el correo probado una sola vez por usuario en esta instancia y avisa a las altas. Solo lo recuerda si la marca quedó
+   * escrita: si falló, el próximo pedido de esa cuenta lo vuelve a intentar.
+   */
+  private recordarCorreoProbado(usuario: string): void {
+    if (this.correosProbados.has(usuario)) return;
+    if (!this.d.altas.marcarCorreoProbado(usuario, this.reloj())) return;
+    this.correosProbados.add(usuario);
+    if (this.correosProbados.size <= CORREOS_PROBADOS_MAX) return;
+    const masViejo = this.correosProbados.values().next();
+    if (!masViejo.done) this.correosProbados.delete(masViejo.value);
   }
 
   /**
@@ -617,8 +668,9 @@ export class PuertaAltas {
   /**
    * Si hoy se puede convertir en sorteos lo que llegó de más o dos veces a una orden por unidad: los frenos de una orden nueva.
    * La venta por unidad prendida (`ALTAS_PAGO` y el producto en `PRECIOS`) y sin pausar, la persona dentro del piloto (con la
-   * cuenta de su alta) y el último saldo guardado de créditos, menos lo que cuestan esos sorteos, por encima del piso con la
-   * reserva de la venta. Síncrono y sin escribir nada: lo llama la lectura de los pagos adentro de su transacción.
+   * cuenta de su alta), sin una compra con QR cargada y sin pagar (su recargo va en la orden de esa compra: lo que llegue por otra
+   * queda suelto, para verlo a mano) y el último saldo guardado de créditos, menos lo que cuestan esos sorteos, por encima del piso
+   * con la reserva de la venta. Síncrono y sin escribir nada: lo llama la lectura de los pagos adentro de su transacción.
    */
   permiteConvertir(c: { usuario: string; sorteos: number; altaNueva: boolean }, ahora: number): boolean {
     const { cfg, cupos, pollar } = this.d;
@@ -626,6 +678,7 @@ export class PuertaAltas {
     if (cfg.red !== "mainnet" || !cfg.altas || !cfg.altasPago || !unidadDe(cfg) || !pollar || this.sinColumnas()) return false;
     if (cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return false;
     if (this.fueraDelPiloto(cupos.altaDe(c.usuario)?.cuenta ?? null)) return false;
+    if (this.d.compras?.pendiente(c.usuario)) return false;
     const costo = cfg.creditosPorSorteo * c.sorteos + (c.altaNueva ? cfg.creditosPorAlta : 0);
     const pausa = this.pausa(pollar.creditosGuardados(), costo, ahora, this.reservaDeVenta(ahora, null));
     if (pausa) this.registrar("alta-pausa", { motivo: pausa, donde: "conversion" });
@@ -686,6 +739,8 @@ export class PuertaAltas {
       ...(this.d.cfg.comprasQr || pendientes > 0 ? { recargosPendientes: pendientes } : {}),
       // El gratis por mes, solo prendido: cuántas personas lo recibieron este mes de Bolivia, el tope y cuántos se usaron.
       ...(this.d.cfg.gratisMes ? { gratisMes: this.gratisMesResumen(ahora) } : {}),
+      // Por vía, las sesiones del proveedor que vio esta instancia: `google` y `email` marcan el correo. Sin ninguna, no está.
+      ...(this.viasDeLaSesion.size > 0 ? { viasDeLaSesion: Object.fromEntries(this.viasDeLaSesion) } : {}),
     };
   }
 
@@ -1098,7 +1153,8 @@ export class PuertaAltas {
       const f = await enVuelo;
       if (!f.ok) correo = f.falla === "definitiva" ? "sin-correo" : "pendiente";
       else {
-        const h = await huellaDe(f.correo);
+        const suyo = correoQueReconoce(f);
+        const h = suyo === null ? null : await huellaDe(suyo);
         correo = h === null ? "sin-correo" : { huella: h };
       }
     } catch (e) {
@@ -1806,14 +1862,16 @@ export class PuertaAltas {
     if (sello === null) return r(403, { motivo: "no-es-nuestro" });
 
     // Lo que se dice de una cuenta sin darle un alta tiene su tope por sorteo (`CONSULTAS_PREMIO_DE_MAS`). El lugar se toma antes
-    // de mirar la cuenta, así pedidos a la vez no lo pasan, y vuelve si al final no se dijo nada de ella sin darle un alta.
+    // de mirar la cuenta, así pedidos a la vez no lo pasan, y vuelve si al final no se dijo nada de ella sin darle un alta. Un no
+    // por un tope o por la pausa llega después de mirarla, así que también dice algo: gasta un lugar la primera vez que se pregunta
+    // por esa cuenta, y no al repetirla (quien organiza vuelve a probar con la misma ganadora cuando la pausa termina).
     const clave = `${contrato}:${pedido.sorteo}`;
     if (!this.tomarConsulta(clave, sorteo.ganadores)) return r(429, { motivo: "cupo", que: "sorteo" });
     const alta = { contrato, sorteo: pedido.sorteo, puesto: pedido.puesto, cuenta: pedido.cuenta, organizador, ganadores: sorteo.ganadores, sello };
     let revela = false;
     try {
       const fin = await this.nombrarGanador(alta, altasPremio);
-      revela = fin.revela;
+      revela = this.gastaConsulta(clave, pedido.cuenta, fin);
       return fin.respuesta;
     } finally {
       if (!revela) this.devolverConsulta(clave);
@@ -1823,9 +1881,9 @@ export class PuertaAltas {
   /**
    * El final del alta de quien ganó, con el sorteo ya comprobado: si la cuenta ya tiene acceso o ya existe en la red, y si no, los
    * créditos y el alta. `revela` dice si la respuesta contó algo de la cuenta sin darle un alta: eso es lo que gasta el tope por
-   * sorteo de `CONSULTAS_PREMIO_DE_MAS`.
+   * sorteo de `CONSULTAS_PREMIO_DE_MAS`. `negada`: no hubo alta por un tope o por la pausa, después de mirar la cuenta.
    */
-  private async nombrarGanador(alta: PedidoDeAltaPorPremio, altasPremio: AltasPorPremio): Promise<{ respuesta: Respuesta; revela: boolean }> {
+  private async nombrarGanador(alta: PedidoDeAltaPorPremio, altasPremio: AltasPorPremio): Promise<{ respuesta: Respuesta; revela: boolean; negada?: true }> {
     const { cfg, cupos } = this.d;
     const yaTiene = { respuesta: r(200, { estado: "ya-tiene-acceso" }), revela: true };
     const fin = (respuesta: Respuesta) => ({ respuesta, revela: false });
@@ -1850,10 +1908,11 @@ export class PuertaAltas {
     if (!res.ok) {
       if (res.motivo === "altas-pausadas") {
         this.registrar("alta-pausa", { motivo: pausa.motivo ?? "piso", donde: "premio" });
-        return fin(r(503, { motivo: "altas-pausadas" }));
+        return { ...fin(r(503, { motivo: "altas-pausadas" })), negada: true };
       }
       if (res.motivo === "puesto-usado") return fin(r(409, { motivo: "puesto-usado" }));
-      return fin(r(429, res.que === "sorteo" ? { motivo: "cupo", que: "sorteo" } : { motivo: "cupo", que: res.que, liberaEn: res.liberaEn }));
+      const cuerpo = res.que === "sorteo" ? { motivo: "cupo", que: "sorteo" } : { motivo: "cupo", que: res.que, liberaEn: res.liberaEn };
+      return { ...fin(r(429, cuerpo)), negada: true };
     }
     if (res.estado === "ya-tiene-acceso") return yaTiene;
     // Sin la cuenta, el sorteo ni el puesto: nada de esto vuelve a la bitácora.
@@ -1876,19 +1935,31 @@ export class PuertaAltas {
       }
     }
     const previa = this.consultasPorSorteo.get(clave);
-    const actual = previa && ahora - previa.desde < DIA_MS ? previa : { desde: ahora, n: 0 };
+    const actual = previa && ahora - previa.desde < DIA_MS ? previa : { desde: ahora, n: 0, negadas: new Set<string>() };
     if (actual.n >= ganadores + CONSULTAS_PREMIO_DE_MAS) {
       this.consultasPorSorteo.set(clave, actual);
       return false;
     }
-    this.consultasPorSorteo.set(clave, { desde: actual.desde, n: actual.n + 1 });
+    this.consultasPorSorteo.set(clave, { ...actual, n: actual.n + 1 });
     return true;
+  }
+
+  /**
+   * Si esta respuesta gasta su lugar: las que dicen algo de la cuenta sin darle un alta (`revela`) y las que le dicen que no por un
+   * tope o por la pausa (`negada`). Una cuenta a la que ya se le dijo que no en la ventana de ese sorteo ya gastó el suyo: ni
+   * repetirla ni que después reciba otra respuesta gasta otro.
+   */
+  private gastaConsulta(clave: string, cuenta: string, fin: { revela: boolean; negada?: true }): boolean {
+    const negadas = this.consultasPorSorteo.get(clave)?.negadas;
+    if (negadas?.has(cuenta)) return false;
+    if (fin.negada) negadas?.add(cuenta);
+    return fin.revela || fin.negada === true;
   }
 
   /** Devuelve el lugar que tomó `tomarConsulta` cuando la respuesta no dijo nada de la cuenta sin darle un alta. */
   private devolverConsulta(clave: string): void {
     const c = this.consultasPorSorteo.get(clave);
-    if (c && c.n > 0) this.consultasPorSorteo.set(clave, { desde: c.desde, n: c.n - 1 });
+    if (c && c.n > 0) this.consultasPorSorteo.set(clave, { ...c, n: c.n - 1 });
   }
 
   // ---------- el pago de quien llega de afuera ----------
@@ -2186,9 +2257,10 @@ export async function atenderAlta(
   if (!origenPermitido(origen)) return json({ motivo: "origen" }, 403, cabeceras);
   const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
   if (!porIp.toca(ip, ALTAS_POR_IP_HORA)) return json({ motivo: "cupo-ip" }, 429, cabeceras);
-  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
-  const texto = await request.text();
-  if (texto.length > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
+  if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400, cabeceras);
+  // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
+  const texto = await leerCuerpoConTope(request, MAX_CUERPO);
+  if (texto === null) return json({ motivo: "cuerpo" }, 400, cabeceras);
   let cuerpo: unknown = {};
   if (texto.trim()) {
     try {

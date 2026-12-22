@@ -54,6 +54,7 @@ import { type Altas, FORMA_LOTE, MAX_CODIGOS_POR_PEDIDO, SECRETO_MINIMO, huella,
 import { AJUSTE_VENTA_PAUSADA, type Cobros, type LectorDeCobros, normalizarOrden, usdcTexto } from "./cobros";
 import { type ComprasQr, TECHO_PILOTO } from "./compras";
 import { type Config, TECHO_ALTAS_PREMIO_DIA, TECHO_PAGOS_RECHAZADOS_DIA, TECHO_TOPE_PAGOS_STROOPS } from "./config";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { type Cupos, entre } from "./cupos";
 import { json } from "./http";
 import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTE_RECHAZOS_DIA, AJUSTE_TOPE_PAGOS, AJUSTES_DE_PAUSA, limitesDePagos, topeEnCaliente } from "./pagos-uso";
@@ -599,9 +600,10 @@ export async function atenderAdmin(
   let datos: unknown = {};
   if (request.method === "GET") datos = { lote: url.searchParams.get("lote") };
   else {
-    if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400);
-    const texto = await request.text();
-    if (texto.length > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400);
+    if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400);
+    // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
+    const texto = await leerCuerpoConTope(request, MAX_CUERPO);
+    if (texto === null) return json({ motivo: "cuerpo" }, 400);
     if (texto.trim()) {
       try {
         datos = JSON.parse(texto);

@@ -9,7 +9,10 @@ import {
   Pollar,
   ULTIMO_CREDITOS_MS,
   VIA_DE_LA_SESION,
+  correoProbadoPor,
+  correoQueReconoce,
   sanearVia,
+  sesionPruebaElCorreo,
   formaDeToken,
   pollarDe,
 } from "./pollar";
@@ -598,5 +601,38 @@ describe("datosParaCorreo: la dirección sale de la ficha de la persona, nunca d
       expect(dicho).not.toContain("Quinua");
       expect(dicho).not.toContain(USUARIO);
     }
+  });
+});
+
+describe("si el proveedor comprobó el correo de una persona", () => {
+  const CORREO = "persona@correo.test";
+  const ficha = (extra: Record<string, unknown>) => {
+    const fila = { id: USUARIO, first_name: "Quinua", email: CORREO, wallets: [{ network: "STELLAR", public_key: G }], ...extra };
+    return montar(() => ok({ items: [fila], total: 1, page: 1, limit: 200, totalPages: 1, stats: {} }, "SERVER_SDK_USERS_LIST"));
+  };
+
+  it("lo dicen las vías de su fila: con Google o con el correo sí, con cualquier otra no, y sin el campo no se sabe", () => {
+    for (const si of [["GOOGLE"], ["EMAIL"], ["google", "email"], [" Google "]]) expect(correoProbadoPor(si), JSON.stringify(si)).toBe(true);
+    for (const no of [["GITHUB"], ["google", "github"], ["freighter"], ["passkey"], [""], ["google.com"]]) expect(correoProbadoPor(no), JSON.stringify(no)).toBe(false);
+    for (const nada of [undefined, null, [], "google", {}, [1]]) expect(correoProbadoPor(nada), JSON.stringify(nada)).toBeNull();
+  });
+
+  it("la sesión lo dice por su vía: google y email", async () => {
+    for (const [via, si] of [["google", true], ["GOOGLE", true], ["email", true], ["github", false], ["oidc", false], [undefined, false]] as const) {
+      const s = await montar(() => verificado({ authProvider: via })).p.verificar(TOKEN);
+      expect(s.ok && sesionPruebaElCorreo(s), String(via)).toBe(si);
+    }
+  });
+
+  it("la ficha lo lleva dicho si la fila lo dice, y un correo sin comprobar no reconoce a nadie", async () => {
+    expect(await ficha({ providers: ["GOOGLE"] }).p.fichaDelRegalo(USUARIO, "e")).toEqual({ ok: true, correo: CORREO, probado: true });
+    expect(await ficha({ providers: ["EMAIL"] }).p.fichaDeLaCuenta(G, "e")).toEqual({ ok: true, correo: CORREO, probado: true });
+    expect(await ficha({}).p.fichaDelRegalo(USUARIO, "e")).toEqual({ ok: true, correo: CORREO });
+    const sin = await ficha({ providers: ["GITHUB"] }).p.fichaDelRegalo(USUARIO, "e");
+    expect(sin).toEqual({ ok: true, correo: CORREO, probado: false });
+    expect(correoQueReconoce(sin)).toBeNull();
+    expect(correoQueReconoce({ ok: true, correo: CORREO, probado: true })).toBe(CORREO);
+    expect(correoQueReconoce({ ok: true, correo: CORREO })).toBe(CORREO);
+    expect(correoQueReconoce({ ok: false, falla: "definitiva" })).toBeNull();
   });
 });

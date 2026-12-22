@@ -10,6 +10,7 @@ import {
   DEVUELTOS_POR_CUENTA_DIA,
   EN_EL_AIRE_POR_FORMA,
   EN_EL_AIRE_SIN_ENTRAR_POR_CUENTA_HORA,
+  FALLOS_QUE_SUMA_UNA_CUENTA,
   type LimitesDePagos,
   MARGEN_OCUPADO_S,
   PREMIOS_POR_ORGANIZADOR_DIA,
@@ -550,12 +551,13 @@ describe("los topes por cuenta", () => {
 });
 
 describe("la última red: lo que falló y lo que está en el aire, por forma y entre todas las cuentas", () => {
-  it("(ataque) con 20 retiros fallados en el día, el siguiente da fondo rechazos y los premios siguen", () => {
+  it("con 20 retiros fallados en el día, el de una cuenta que Tinkazo no conoce da fondo rechazos y los premios siguen", () => {
     const { uso } = nueva();
     for (let i = 0; i < LIM.rechazosPorDia; i++) {
       pagar(uso, retiro(), "fallo");
     }
-    expect(uso.reservar(retiro(), AHORA, LIM)).toEqual({ ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + DIA_MS });
+    const lleno = { ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + DIA_MS };
+    expect(uso.reservar(retiro({ delLibro: false }), AHORA, LIM)).toEqual(lleno);
     expect(uso.reservar(premio(), AHORA, LIM)).toEqual(NUEVO);
     expect(uso.reservar(retiro(), AHORA + DIA_MS, LIM)).toEqual(NUEVO);
   });
@@ -610,15 +612,113 @@ describe("la última red: lo que falló y lo que está en el aire, por forma y e
       pagar(uso, retiro(), "fallo");
     }
     expect(uso.enElAire()).toBe(0);
-    expect(uso.reservar(retiro(), AHORA, LIM)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+    expect(uso.reservar(retiro({ delLibro: false }), AHORA, LIM)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+  });
+
+  it("con el freno lleno por cuentas ajenas, siguen retirando la cuenta del libro, la que cobró un premio y la que ya retiró bien", () => {
+    const { uso } = nueva();
+    const gano = cuenta();
+    const yaRetiro = cuenta();
+    pagar(uso, premio({ destino: gano }));
+    pagar(uso, retiro({ cuenta: yaRetiro, delLibro: false }));
+    // Diez cuentas nuevas en la red, con sus dos retiros fallados cada una, llenan el freno de los retiros.
+    for (let i = 0; i < 10; i++) {
+      const c = cuenta();
+      for (let j = 0; j < RETIROS_RECHAZADOS_POR_CUENTA_DIA; j++) pagar(uso, retiro({ cuenta: c, delLibro: false }), "fallo");
+    }
+    const lleno = { ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + DIA_MS };
+    expect(uso.reservar(retiro({ delLibro: false }), AHORA, LIM)).toEqual(lleno);
+    for (const p of [retiro({ delLibro: true }), retiro({ cuenta: gano, delLibro: false }), retiro({ cuenta: yaRetiro, delLibro: false })]) {
+      expect(uso.reservar(p, AHORA, LIM)).toEqual(NUEVO);
+    }
+  });
+
+  it("con el freno lleno, una cuenta conocida que ya falló ese día espera, y se suelta cuando vence su propio fallo", () => {
+    const { uso } = nueva();
+    const c = cuenta();
+    pagar(uso, retiro({ cuenta: c }), "fallo");
+    const hora = 3_600_000;
+    for (let i = 1; i < LIM.rechazosPorDia; i++) pagar(uso, retiro({ delLibro: false }), "fallo", LIM, AHORA + hora);
+    expect(uso.reservar(retiro({ cuenta: c }), AHORA + 2 * hora, LIM)).toEqual({ ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + DIA_MS });
+    const otro = retiro({ delLibro: false });
+    pagar(uso, otro, "fallo", LIM, AHORA + DIA_MS);
+    expect(uso.reservar(retiro({ delLibro: false }), AHORA + DIA_MS, LIM)).toMatchObject({ ok: false, detalle: "rechazos" });
+    expect(uso.reservar(retiro({ cuenta: c }), AHORA + DIA_MS, LIM)).toEqual(NUEVO);
+  });
+
+  it("con el tope en cero se frenan todas, también las conocidas", () => {
+    const { uso } = nueva();
+    expect(uso.reservar(retiro(), AHORA, { ...LIM, rechazosPorDia: 0 })).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
   });
 
   it("un tope en caliente más bajo se aplica en el momento", () => {
     const { uso } = nueva();
     pagar(uso, retiro(), "fallo");
     pagar(uso, retiro(), "fallo");
-    const frenado = uso.reservar(retiro(), AHORA, { topePagos: 20_000_000, rechazosPorDia: 2 });
+    const frenado = uso.reservar(retiro({ delLibro: false }), AHORA, { topePagos: 20_000_000, rechazosPorDia: 2 });
     expect(frenado).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+  });
+
+  it("cada cuenta suma como mucho tres fallos: seis organizadores con cinco premios fallados cada uno no frenan los premios", () => {
+    const { uso } = nueva();
+    for (let i = 0; i < 6; i++) {
+      const c = cuenta();
+      for (let j = 0; j < PREMIOS_RECHAZADOS_POR_ORGANIZADOR_DIA; j++) pagar(uso, premio({ cuenta: c }), "fallo");
+    }
+    // Son 30 pagos fallados, pero suman 6 × 3 = 18, debajo de 20.
+    expect(6 * FALLOS_QUE_SUMA_UNA_CUENTA).toBeLessThan(LIM.rechazosPorDia);
+    expect(uso.reservar(premio(), AHORA, LIM)).toEqual(NUEVO);
+    // Uno más de otra cuenta y otro, y el tope se llena: 18 + 2 = 20.
+    pagar(uso, premio(), "fallo");
+    pagar(uso, premio(), "fallo");
+    expect(uso.reservar(premio({ delLibro: false }), AHORA, LIM)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+  });
+
+  it("los fallos de billeteras que no están en el libro también suman al tope del día de su forma, y no tocan el de los premios", () => {
+    const { uso } = nueva();
+    for (let i = 0; i < LIM.rechazosPorDia; i++) {
+      pagar(uso, retiro({ delLibro: false }), "fallo");
+    }
+    expect(uso.reservar(retiro({ delLibro: false }), AHORA, LIM)).toEqual({ ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + DIA_MS });
+    // Los premios siguen, y el presupuesto que comparten casi no se tocó.
+    expect(uso.reservar(premio(), AHORA, LIM)).toEqual(NUEVO);
+    expect(uso.gastoDeLaVentana(AHORA)).toBeLessThan(LIM.topePagos / 10);
+  });
+
+  it("liberaEn es la hora en que de verdad se suelta: una cuenta con un fallo más nuevo sigue sumando cuando vence el viejo", () => {
+    const { uso } = nueva();
+    const chico = { topePagos: 20_000_000, rechazosPorDia: 2 };
+    const hora = 3_600_000;
+    const vieja = premio();
+    // Cuatro fallos de la misma cuenta: el primero no suma (pasa de tres), los otros tres sí.
+    for (let i = 0; i < 4; i++) {
+      pagar(uso, premio({ cuenta: vieja.cuenta }), "fallo", LIM, AHORA + i * hora);
+    }
+    const ahora = AHORA + 5 * hora;
+    // Suman tres. Para quedar en uno tienen que vencer dos de los que suman: el de la segunda hora y el de la tercera.
+    const esperado = { ok: false, motivo: "fondo", detalle: "rechazos", liberaEn: AHORA + 2 * hora + DIA_MS };
+    const deOtra = () => premio({ delLibro: false });
+    expect(uso.reservar(deOtra(), ahora, chico)).toEqual(esperado);
+    // Un instante antes de esa hora sigue frenado, y a esa hora pasa.
+    expect(uso.reservar(deOtra(), AHORA + 2 * hora + DIA_MS - 1, chico)).toMatchObject({ ok: false, detalle: "rechazos" });
+    expect(uso.reservar(deOtra(), AHORA + 2 * hora + DIA_MS, chico)).toEqual(NUEVO);
+  });
+
+  it("cuando el freno general se llena, se anota en la bitácora una sola vez por forma y día, aunque se alternen las formas", () => {
+    const { uso, avisos } = nueva();
+    const chico = { topePagos: 20_000_000, rechazosPorDia: 2 };
+    pagar(uso, retiro({ delLibro: true }), "fallo", chico);
+    pagar(uso, retiro({ delLibro: true }), "fallo", chico);
+    pagar(uso, premio(), "fallo", chico);
+    pagar(uso, premio(), "fallo", chico);
+    for (let i = 0; i < 3; i++) {
+      expect(uso.reservar(retiro({ delLibro: false }), AHORA + i, chico)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+      expect(uso.reservar(premio({ delLibro: false }), AHORA + i, chico)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+    }
+    expect(avisos.filter(([e]) => e === "pagos-frenados")).toEqual([
+      ["pagos-frenados", { forma: "retiro" }],
+      ["pagos-frenados", { forma: "premio" }],
+    ]);
   });
 
   it("los premios que fallan no llenan el tope de los retiros ni al revés", () => {
@@ -626,7 +726,7 @@ describe("la última red: lo que falló y lo que está en el aire, por forma y e
     const chico = { topePagos: 20_000_000, rechazosPorDia: 2 };
     pagar(uso, premio({ puesto: 0 }), "fallo", chico);
     pagar(uso, premio({ puesto: 1 }), "fallo", chico);
-    expect(uso.reservar(premio({ puesto: 2 }), AHORA, chico)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
+    expect(uso.reservar(premio({ puesto: 2, delLibro: false }), AHORA, chico)).toMatchObject({ ok: false, motivo: "fondo", detalle: "rechazos" });
     expect(uso.reservar(retiro(), AHORA, chico)).toEqual(NUEVO);
   });
 });

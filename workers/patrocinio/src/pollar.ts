@@ -79,11 +79,23 @@ const PASAJERAS: ReadonlySet<string> = new Set(["tiempo", "red", "ajeno", "largo
  * la persona no tiene un correo que leer (sin su fila, con dos filas o sin correo con forma de correo), y preguntar otra vez no
  * cambia nada. `limite`: el proveedor contestó 429. `pasajera`: todo lo demás (lento, sin red, 5xx, otro estado o una respuesta
  * que no se entiende). Lo que no está claro nunca es definitivo: un regalo no sale sin huella por una falla que no se entiende.
+ *
+ * `probado` dice si el proveedor comprobó que el correo es de la persona (`correoProbadoPor`), y falta si la fila no lo dice. Para
+ * reconocer a alguien por su correo se usa `correoQueReconoce`.
  */
-export type FichaDelRegalo = { ok: true; correo: string } | { ok: false; falla: "definitiva" | "limite" | "pasajera" };
+export type FichaDelRegalo = { ok: true; correo: string; probado?: boolean } | { ok: false; falla: "definitiva" | "limite" | "pasajera" };
+
+/**
+ * El correo de una ficha que sirve para reconocer a la persona (su regalo, su cupón, su cuenta de antes), o null si no tiene uno. Uno
+ * que la fila dice sin comprobar es como no tenerlo. Para unir con las dos sesiones no hace falta (`llave/rutas-unir.ts`): ahí la
+ * persona ya mostró las dos y solo se mira que sean del mismo correo.
+ */
+export function correoQueReconoce(f: FichaDelRegalo): string | null {
+  return f.ok && f.probado !== false ? f.correo : null;
+}
 
 /** Cómo terminó leer una ficha: sus datos o de qué clase es la falla (`rara`: otro estado o una forma que no se entiende). */
-type LecturaDeFicha = { ok: true; datos: DatosParaCorreo } | { ok: false; clase: "definitiva" | "limite" | "pasajera" | "rara" };
+type LecturaDeFicha = { ok: true; datos: DatosParaCorreo; probado: boolean | null } | { ok: false; clase: "definitiva" | "limite" | "pasajera" | "rara" };
 
 /**
  * El idioma de una fila, solo si alguno de los campos que puede traer (`language`, `locale` o `lang`, por confirmar con
@@ -199,6 +211,26 @@ function viaDe(contenido: Record<string, unknown>): "google" | "otra" | null {
   const x = contenido[VIA_DE_LA_SESION.campo];
   if (typeof x !== "string" || x.trim() === "") return null;
   return x.trim().toLowerCase() === VIA_DE_LA_SESION.google ? "google" : "otra";
+}
+
+/**
+ * Las vías con las que el proveedor comprueba el correo de la persona al entrar: Google lo da por suyo, y con el correo manda un
+ * código que hay que escribir. Las demás (otra red social, una billetera, una passkey) no dicen de quién es el correo de la fila.
+ */
+const VIAS_QUE_PRUEBAN_EL_CORREO: ReadonlySet<string> = new Set(["google", "email"]);
+
+/** Si por la vía de esta sesión el proveedor comprobó el correo de la persona. */
+export function sesionPruebaElCorreo(s: Extract<Sesion, { ok: true }>): boolean {
+  return s.via === "google" || VIAS_QUE_PRUEBAN_EL_CORREO.has(s.viaCruda ?? "");
+}
+
+/**
+ * Si el correo de una fila de `users` está comprobado, por cómo entra la persona (`providers`, una lista de vías): sí, solo si todas
+ * lo comprueban. No, si alguna no. null si la fila no lo dice (sin el campo, vacío o con otra forma).
+ */
+export function correoProbadoPor(providers: unknown): boolean | null {
+  if (!Array.isArray(providers) || providers.length === 0 || !providers.every((p) => typeof p === "string")) return null;
+  return (providers as string[]).every((p) => VIAS_QUE_PRUEBAN_EL_CORREO.has(p.trim().toLowerCase()));
 }
 
 /** Lo más largo que se conserva del valor de la vía que mandó el proveedor. */
@@ -504,9 +536,12 @@ export class Pollar {
    * `fichaParaCorreo`. Lo que esa da por perdido sin ser seguro (otro estado, una forma que no se entiende) acá es pasajero.
    */
   async fichaDelRegalo(usuario: string, evento: string): Promise<FichaDelRegalo> {
-    const f = await this.leerFicha(usuario, evento);
-    if (f.ok) return { ok: true, correo: f.datos.correo };
-    return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
+    return this.soloElCorreo(await this.leerFicha(usuario, evento));
+  }
+
+  private soloElCorreo(f: LecturaDeFicha): FichaDelRegalo {
+    if (!f.ok) return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
+    return { ok: true, correo: f.datos.correo, ...(f.probado === null ? {} : { probado: f.probado }) };
   }
 
   /**
@@ -519,9 +554,7 @@ export class Pollar {
       this.registrar(evento, { codigo: "cuenta" });
       return { ok: false, falla: "pasajera" };
     }
-    const f = await this.leerFicha(cuenta, evento, (fila) => cuentasDe(fila.wallets).includes(cuenta));
-    if (f.ok) return { ok: true, correo: f.datos.correo };
-    return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
+    return this.soloElCorreo(await this.leerFicha(cuenta, evento, (fila) => cuentasDe(fila.wallets).includes(cuenta)));
   }
 
   /**
@@ -549,7 +582,8 @@ export class Pollar {
       const fila = filas[0] as Record<string, unknown>;
       if (!esCorreo(fila.email)) return falla("definitiva", "sin-correo");
       const nombre = limpiarTexto(fila.first_name, MAX_NOMBRE);
-      return { ok: true, datos: { correo: fila.email, nombre: nombre === "" ? null : nombre, idioma: idiomaDeLaFila(fila) } };
+      const datos = { correo: fila.email, nombre: nombre === "" ? null : nombre, idioma: idiomaDeLaFila(fila) };
+      return { ok: true, datos, probado: correoProbadoPor(fila.providers) };
     } catch {
       return falla("pasajera", "inesperado");
     }

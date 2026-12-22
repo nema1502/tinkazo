@@ -17,6 +17,7 @@ import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia }
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 import { CAMINO_SIN_CORREO, empezoConLaLlave, ponerAlDia } from "./llave/conciliacion";
+import { MARCAR_CORREO } from "./llave/correo-probado";
 import { REF_DEL_REGALO_DE_LA_LLAVE, algunoCanjeoElLote, anotarCorreoDelCanje, delMismoCorreo } from "./llave/mismo-correo";
 
 export { ALFABETO, LARGO_CUPON, MAX_SORTEOS_POR_CUPON, mostrar, normalizar } from "./cupon-codigo";
@@ -436,6 +437,21 @@ export class Altas {
       if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa, ...extra };
       return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null, ...extra };
     });
+  }
+
+  /**
+   * Anota que el proveedor comprobó el correo de esta cuenta (`sesionPruebaElCorreo`): solo con eso se une sola al entrar la persona
+   * con el Google de Tinkazo (`uniones.ts`). Repetirlo no cambia nada, y a una que el relleno había dejado sin probar la marca. Sin
+   * la tabla no hace nada. Devuelve si la marca quedó escrita (o ya estaba), para que quien llama la recuerde solo si es así.
+   */
+  marcarCorreoProbado(usuario: string, ahora: number): boolean {
+    try {
+      this.sql.exec(MARCAR_CORREO, usuario, 1, ahora);
+      return true;
+    } catch {
+      // Sin la tabla (una base de antes, o una instalación sin las uniones) no se anota: queda el camino de las dos sesiones.
+      return false;
+    }
   }
 
   /**

@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { leerConfig } from "./config";
-import { ESPERA_PLAN_MS, PAUSA_TRAS_FALLA_MS, Planes, TECHO_CUPO_PLAN, VIGENCIA_PLAN_MS, VIGENCIA_SIN_PLAN_MS, leerCuentaUrl, leerPlan } from "./plan";
+import {
+  DESCONOCIDAS_POR_HORA,
+  ESPERA_PLAN_MS,
+  PAUSA_TRAS_FALLA_MS,
+  Planes,
+  TECHO_CUPO_PLAN,
+  TECHO_PAUSA_429_MS,
+  VIGENCIA_PLAN_MS,
+  VIGENCIA_SIN_PLAN_MS,
+  leerCuentaUrl,
+  leerPlan,
+  pausaTras429,
+} from "./plan";
 
 const BASE = "https://cuenta.tinkazo.app";
 const A = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -29,6 +41,10 @@ const armar = (f: typeof fetch, avisos: Array<[string, unknown]> = [], espera?: 
 beforeEach(() => {
   ahora = T0;
 });
+
+/** Lo que contesta el Worker de la cuenta al pasar su tope por dirección: a todas las cuentas igual, con su `Retry-After`. */
+const cupoIp = (retryAfter = "3600") =>
+  new Response(JSON.stringify({ error: "cupo-ip" }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": retryAfter } });
 
 describe("lo que dice el Worker de la cuenta", () => {
   it("un plan activo da su cupo y su vencimiento", async () => {
@@ -185,6 +201,73 @@ describe("cuando el Worker de la cuenta no contesta, nunca se bloquea nada", () 
     expect(await armar(f, [], 30).cupoDe(A)).toBeNull();
   });
 
+  it("tras un 429 del tope por dirección no se pregunta por ninguna cuenta hasta que pasa la pausa: una consulta, no una por cuenta", async () => {
+    let lleno = true;
+    const m = falso(() => (lleno ? cupoIp() : json(activo(T0 + DIA))));
+    const avisos: Array<[string, unknown]> = [];
+    const planes = armar(m.f, avisos);
+    expect(await planes.cupoDe(A)).toBeNull();
+    expect(await planes.cupoDe(B)).toBeNull();
+    for (let i = 0; i < 20; i++) expect(await planes.cupoDe(`G${String(i).padStart(55, "0")}`)).toBeNull();
+    expect(m.llamadas).toHaveLength(1);
+    expect(avisos).toEqual([["plan-sin-respuesta", { motivo: "http-429" }]]);
+    // Con Retry-After de una hora, la pausa es la del techo: un instante antes sigue, y al llegar se vuelve a preguntar.
+    lleno = false;
+    ahora += TECHO_PAUSA_429_MS - 1;
+    expect(await planes.cupoDe(B)).toBeNull();
+    expect(m.llamadas).toHaveLength(1);
+    ahora += 1;
+    expect(await planes.cupoDe(B)).toMatchObject({ sellos: 50 });
+    expect(m.llamadas).toHaveLength(2);
+  });
+
+  it("un 429 con un Retry-After corto pausa lo que pide, y nunca menos que la pausa de una falla", async () => {
+    const m = falso(() => cupoIp("120"));
+    const planes = armar(m.f);
+    await planes.cupoDe(A);
+    ahora += 120_000 - 1;
+    await planes.cupoDe(B);
+    expect(m.llamadas).toHaveLength(1);
+    ahora += 1;
+    await planes.cupoDe(B);
+    expect(m.llamadas).toHaveLength(2);
+  });
+
+  it("las cuentas que Tinkazo no conoce comparten un tope por hora muy por debajo del del otro Worker, y las conocidas siguen", async () => {
+    const m = falso(() => json(activo(T0 + 10 * DIA)));
+    const planes = armar(m.f);
+    for (let i = 0; i < DESCONOCIDAS_POR_HORA + 50; i++) await planes.cupoDe(`G${String(i).padStart(55, "0")}`, false);
+    expect(m.llamadas).toHaveLength(DESCONOCIDAS_POR_HORA);
+    expect(DESCONOCIDAS_POR_HORA).toBeLessThan(6_000 / 2);
+    expect(await planes.cupoDe(A, false)).toBeNull();
+    expect(await planes.cupoDe(A, true)).toMatchObject({ sellos: 50 });
+    // En la hora siguiente vuelve a haber lugar.
+    ahora += 3_600_000;
+    expect(await planes.cupoDe(B, false)).toMatchObject({ sellos: 50 });
+  });
+
+  it("si ahora no se puede preguntar, vale el último plan leído de esa cuenta mientras no venza", async () => {
+    let cae = false;
+    const m = falso(() => (cae ? cupoIp() : json(activo(T0 + DIA))));
+    const planes = armar(m.f);
+    expect(await planes.cupoDe(A)).toMatchObject({ sellos: 50 });
+    cae = true;
+    ahora += VIGENCIA_PLAN_MS + 1;
+    expect(await planes.cupoDe(B)).toBeNull();
+    expect(await planes.cupoDe(A)).toMatchObject({ sellos: 50 });
+    ahora = T0 + DIA;
+    expect(await planes.cupoDe(A)).toBeNull();
+  });
+
+  it("la pausa tras un 429 sale del Retry-After en segundos, con piso y techo, y sin él o mal escrito es la de una falla", () => {
+    expect(pausaTras429("120")).toBe(120_000);
+    expect(pausaTras429("3600")).toBe(TECHO_PAUSA_429_MS);
+    expect(pausaTras429("1")).toBe(PAUSA_TRAS_FALLA_MS);
+    for (const mal of [null, "", "mucho", "-5", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT", "99999999"]) {
+      expect(pausaTras429(mal), String(mal)).toBe(PAUSA_TRAS_FALLA_MS);
+    }
+  });
+
   it("tras una falla no se vuelve a preguntar por nadie durante 30 s: una caída cuesta una espera, no una por pedido", async () => {
     let cae = true;
     const m = falso(() => (cae ? Promise.reject(new TypeError("caído")) : json(activo(T0 + DIA))));
@@ -202,7 +285,7 @@ describe("cuando el Worker de la cuenta no contesta, nunca se bloquea nada", () 
     expect(m.llamadas).toHaveLength(2);
   });
 
-  it("durante la caída, un plan que ya se conocía sigue valiendo hasta que se acabe lo recordado", async () => {
+  it("durante la caída, un plan que ya se conocía sigue valiendo hasta que vence, y uno que no se conocía da el cupo de siempre", async () => {
     let cae = false;
     const m = falso(() => (cae ? Promise.reject(new TypeError("caído")) : json(activo(T0 + 10 * DIA))));
     const planes = armar(m.f);
@@ -211,8 +294,10 @@ describe("cuando el Worker de la cuenta no contesta, nunca se bloquea nada", () 
     ahora += VIGENCIA_PLAN_MS - 1;
     expect(await planes.cupoDe(A)).not.toBeNull();
     ahora += 1;
-    expect(await planes.cupoDe(A)).toBeNull();
+    expect(await planes.cupoDe(A)).not.toBeNull();
     expect(await planes.cupoDe(B)).toBeNull();
+    ahora = T0 + 10 * DIA;
+    expect(await planes.cupoDe(A)).toBeNull();
   });
 
   it("la aviso no lleva cuentas ni direcciones", async () => {

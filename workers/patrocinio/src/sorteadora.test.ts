@@ -10,10 +10,11 @@ import { armar } from "./armar";
 import { registrador } from "./registrador";
 import { leerConfig } from "./config";
 import { Cupos } from "./cupos";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { verificarFirma } from "./lista-blanca";
 import { PorIp } from "./por-ip";
 import { ErrorDeRed, type Consulta, type CuentaEnRed, type Envio, type Red, type Simulacion } from "./red";
-import { Portero, firmanteDe, type Firmante, type Respuesta } from "./servicio";
+import { ESPERA_DEL_MISMO_SORTEO_MS, Portero, firmanteDe, type Firmante, type Respuesta } from "./servicio";
 import { CODIGO_YA_SORTEADO, Sorteadora, atenderSorteo, leerRetornoDelSorteo } from "./sorteadora";
 import { sqlDePrueba, sqlQueFallaEn } from "./sqlite-prueba";
 
@@ -436,6 +437,153 @@ describe("POST /v1/sorteo: el camino entero", () => {
     red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
     await p.sortear("2", FIRMA);
     expect(cupos.selloDelSorteo(CONTRATO, "2", enRed)).toBeNull();
+  });
+
+  it("cada sello del portero paga un solo sorteo: otro igual sellado por fuera da 403 no-es-nuestro por los dos caminos", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
+    const primero = await p.sortear("1", FIRMA);
+    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    // Ya entró: el sello no tiene nada en el aire, y sigue siendo del 1.
+    cupos.cerrar((primero.cuerpo as { hash: string }).hash, "ok", 50_000);
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
+    const firmado = armar({ contrato: CONTRATO, firmante: org, metodo: "draw", raffleId: 2n });
+    expect(await p.procesar(firmado.xdr)).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
+    expect(draws()).toHaveLength(1);
+    expect(usados(org.publicKey()).sorteos).toBe(1);
+  });
+
+  it("la misma lista sellada dos veces por el portero para la misma ronda se sortea las dos veces, cada una con su sello", async () => {
+    const org = admitida();
+    const uno = await selloDelPortero(org, 1n);
+    ahora += 1_000;
+    const otra = armar({ contrato: CONTRATO, firmante: org, hashLista: LISTA, secuencia: "77" });
+    expect((await p.procesar(otra.xdr)).estado).toBe(200);
+    red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
+    red.alEsperar = () => red.cerrarLedger();
+    for (const id of ["2", "1"]) {
+      expect(await p.sortear(id, FIRMA), id).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+      await sor!.libre();
+    }
+    const enRed = { organizador: org.publicKey(), huellaLista: "ab".repeat(32), ronda: RONDA };
+    expect(new Set([cupos.selloDelSorteo(CONTRATO, "1", enRed), cupos.selloDelSorteo(CONTRATO, "2", enRed)])).toEqual(new Set([uno, otra.hash]));
+    expect(draws()).toHaveLength(2);
+  });
+
+  it("si su draw entró y falló, el mismo sorteo se puede volver a pedir: el sello sigue siendo suyo", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    const primero = await p.sortear("1", FIRMA);
+    await sor!.libre();
+    cupos.cerrar((primero.cuerpo as { hash: string }).hash, "fallo", 50_000);
+    red.cerrarLedger();
+    ahora += 5_000;
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(draws()).toHaveLength(2);
+  });
+
+  it("sin la tabla que ata los sellos, un sorteo sellado por el portero se sortea como siempre", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    sqlQueFallaEn(/sorteos_de_sellos/, sqlActual);
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(draws()).toHaveLength(1);
+  });
+});
+
+describe("el draw que firma quien organiza, con otro del mismo sello en camino", () => {
+  const firmado = (org: Keypair, secuencia: string) => armar({ contrato: CONTRATO, firmante: org, metodo: "draw", raffleId: 1n, secuencia });
+
+  it("recién mandado el primero, el segundo recibe ese mismo envío y no se paga otro", async () => {
+    const org = admitida();
+    const otra = admitida();
+    await selloDelPortero(org, 1n);
+    const a = firmado(org, "5");
+    expect(await p.procesar(a.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: a.hash, status: "PENDING" } });
+    // Otra firma de la misma cuenta, y la de otra cuenta del libro: el sello ya tiene su draw.
+    for (const quien of [org, otra]) {
+      expect(await p.procesar(firmado(quien, "6").xdr)).toMatchObject({ estado: 200, cuerpo: { hash: a.hash, status: "DUPLICATE", estado: "enviado" } });
+    }
+    expect(draws()).toHaveLength(1);
+    expect(usados(otra.publicKey()).sorteos).toBe(0);
+  });
+
+  it("varias cuentas a la vez, que simulan bien todas: se paga uno solo", async () => {
+    const otras = [admitida(), admitida(), admitida()];
+    await selloDelPortero(admitida(), 1n);
+    red.retraso = 5;
+    const rs = await Promise.all(otras.map((k) => p.procesar(firmado(k, "5").xdr)));
+    expect(rs.map((x) => x.estado)).toEqual([200, 200, 200]);
+    expect(new Set(rs.map((x) => x.cuerpo.hash)).size).toBe(1);
+    expect(draws()).toHaveLength(1);
+  });
+
+  it("quien organiza no espera de más: pasados unos segundos sin que entre el del servidor, se paga el que firmó ella", async () => {
+    const org = admitida();
+    const otra = admitida();
+    await selloDelPortero(org, 1n);
+    const delServidor = await p.sortear("1", FIRMA);
+    await sor!.libre();
+    const hash = (delServidor.cuerpo as { hash: string }).hash;
+    const suyo = firmado(org, "6");
+    ahora = Number(cupos.buscar(hash)?.creado) + ESPERA_DEL_MISMO_SORTEO_MS - 1;
+    expect(await p.procesar(suyo.xdr)).toMatchObject({ estado: 200, cuerpo: { hash, status: "DUPLICATE" } });
+    ahora += 1;
+    // A otra cuenta la sigue frenando, porque el primero todavía puede entrar.
+    expect(await p.procesar(firmado(otra, "6").xdr)).toMatchObject({ estado: 200, cuerpo: { hash, status: "DUPLICATE" } });
+    expect(await p.procesar(suyo.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: suyo.hash, status: "PENDING" } });
+    expect(draws()).toHaveLength(2);
+  });
+
+  it("el draw que mandó otra cuenta no frena a quien organiza", async () => {
+    const org = admitida();
+    const otra = admitida();
+    await selloDelPortero(org, 1n);
+    expect((await p.procesar(firmado(otra, "5").xdr)).estado).toBe(200);
+    const suyo = firmado(org, "6");
+    expect(await p.procesar(suyo.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: suyo.hash, status: "PENDING" } });
+  });
+
+  it("si el primero de otra cuenta venció sin entrar, el siguiente se paga: nadie espera a que la alarma lo cierre", async () => {
+    const otra = admitida();
+    await selloDelPortero(admitida(), 1n);
+    const a = firmado(otra, "5");
+    expect((await p.procesar(a.xdr)).estado).toBe(200);
+    ahora = (Number(cupos.buscar(a.hash)?.vence) + 1) * 1000;
+    const b = armar({ contrato: CONTRATO, firmante: otra, metodo: "draw", raffleId: 1n, secuencia: "6", ventanaS: 440 });
+    expect(await p.procesar(b.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: b.hash, status: "PENDING" } });
+    expect(draws()).toHaveLength(2);
+  });
+});
+
+describe("qué draw se anota para un sello", () => {
+  const LIM = { maxSellos: 100, maxSorteos: 100, topeGeneral: 1_500_000_000, reservaSorteo: 82_000 };
+  const draw = (sello: string, hash: string) => ({ hash, cuenta: "GX", metodo: "draw" as const, estimado: 1000, vence: Math.floor(ahora / 1000) + 240, selloHash: sello });
+
+  it("un segundo draw no le quita el lugar al que ya entró, y al devolverse el sello sigue sabiendo cuál se pagó", async () => {
+    const sello = await selloDelPortero(admitida(), 1n);
+    const [d1, d2] = ["1".repeat(64), "2".repeat(64)];
+    expect(cupos.reservar(draw(sello, d1), ahora, LIM).ok).toBe(true);
+    for (const estado of ["en el aire", "ok"]) {
+      if (estado === "ok") cupos.cerrar(d1, "ok", 1000);
+      expect(cupos.reservar(draw(sello, d2), ahora, LIM).ok).toBe(true);
+      cupos.devolver(d2, ahora);
+      expect(cupos.sorteoDelSello(sello), estado).toMatchObject({ hash: d1 });
+    }
+  });
+
+  it("uno devuelto o que falló sí le deja el lugar al siguiente", async () => {
+    const sello = await selloDelPortero(admitida(), 1n);
+    const [d1, d2, d3] = ["1".repeat(64), "2".repeat(64), "3".repeat(64)];
+    cupos.reservar(draw(sello, d1), ahora, LIM);
+    cupos.devolver(d1, ahora);
+    cupos.reservar(draw(sello, d2), ahora, LIM);
+    expect(cupos.sorteoDelSello(sello)).toMatchObject({ hash: d2 });
+    cupos.cerrar(d2, "fallo", 1000);
+    cupos.reservar(draw(sello, d3), ahora, LIM);
+    expect(cupos.sorteoDelSello(sello)).toMatchObject({ hash: d3 });
   });
 });
 
@@ -932,34 +1080,30 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
   });
 
   /**
-   * El servicio manda el sorteo 1 y entra. Después manda su gemelo, el 2 (mismo organizador, lista y ronda): ya no hay sello
-   * libre, así que el 2 queda sin atar en `sorteos_de_sellos`. Su envío queda pendiente en la red y la sorteadora, libre.
-   * Devuelve el hash del envío del 2.
+   * El servicio manda el sorteo 2 y al atarlo a su sello la base falla: queda conocido y sin atar en `sorteos_de_sellos`. Su envío
+   * no entra: queda pendiente en la red y la sorteadora, libre. Devuelve el hash del envío del 2.
    */
-  async function gemeloEnCamino(): Promise<string> {
+  async function sinAtarEnCamino(): Promise<string> {
     const org = admitida();
-    await selloDelPortero(org, 1n);
-    red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
+    await selloDelPortero(org, 2n);
     red.unaPorCuenta = true;
-    red.alEsperar = () => red.cerrarLedger();
-    const primero = await p.sortear("1", FIRMA);
-    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
-    await sor!.libre();
-    // La alarma lo cierra: el sello queda libre para el draw de otro sorteo, pero ya atado al 1.
-    cupos.cerrar((primero.cuerpo as { hash: string }).hash, "ok", 50_000);
-    red.sorteos.set(1n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA, estado: "Drawn" });
-    // El 2 sale y no entra: la espera termina sin verlo y la sorteadora queda libre con el envío pendiente en la red.
     red.alEsperar = () => {};
-    const gemelo = await p.sortear("2", FIRMA);
-    expect(gemelo).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    const exec = sqlActual.exec;
+    sqlActual.exec = (consulta, ...enlaces) => {
+      if (/INTO sorteos_de_sellos/.test(consulta)) throw new Error("SQLITE_FULL");
+      return exec(consulta, ...enlaces);
+    };
+    const envio = await p.sortear("2", FIRMA);
+    sqlActual.exec = exec;
+    expect(envio).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
     await sor!.libre();
     expect(cupos.selloDelSorteo(CONTRATO, "2", { organizador: org.publicKey(), huellaLista: "ab".repeat(32), ronda: RONDA })).toBeNull();
-    expect(draws()).toHaveLength(2);
-    return (gemelo.cuerpo as { hash: string }).hash;
+    expect(draws()).toHaveLength(1);
+    return (envio.cuerpo as { hash: string }).hash;
   }
 
-  it("el gemelo que el servicio mandó sin sello libre no recibe ocupado con la sorteadora en otro: recibe su mismo envío", async () => {
-    const hash = await gemeloEnCamino();
+  it("el sorteo que el servicio mandó y no pudo atar a su sello no recibe ocupado con la sorteadora en otro: recibe su mismo envío", async () => {
+    const hash = await sinAtarEnCamino();
     await selloDelPortero(admitida(), 3n, new Uint8Array(32).fill(3));
     const tercero = await quedaMandando("3");
     const simulados = red.simulados.length;
@@ -976,12 +1120,12 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     tercero.soltar();
     // El 3 salió con la secuencia del envío pendiente del 2: la red no lo toma y no se paga nada.
     expect(await tercero.respuesta).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
-    expect(draws()).toHaveLength(3);
+    expect(draws()).toHaveLength(2);
     await sor!.libre();
   });
 
-  it("el gemelo que ya entró recibe ya con la sorteadora en otro, sin mandar nada", async () => {
-    await gemeloEnCamino();
+  it("uno sin atar que ya entró recibe ya con la sorteadora en otro, sin mandar nada", async () => {
+    await sinAtarEnCamino();
     red.cerrarLedger();
     const org = red.sorteos.get(2n)!.organizador;
     red.sorteos.set(2n, { organizador: org, lista: LISTA, ronda: RONDA, estado: "Drawn" });
@@ -991,12 +1135,12 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(registros("sorteo-ocupado")).toHaveLength(0);
     tercero.soltar();
     expect(await tercero.respuesta).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
-    expect(draws()).toHaveLength(3);
+    expect(draws()).toHaveLength(2);
     await sor!.libre();
   });
 
-  it("después de reiniciar el objeto, el gemelo sigue siendo conocido: está en la base", async () => {
-    const hash = await gemeloEnCamino();
+  it("después de reiniciar el objeto, uno sin atar sigue siendo conocido: está en la base", async () => {
+    const hash = await sinAtarEnCamino();
     await selloDelPortero(admitida(), 3n, new Uint8Array(32).fill(3));
     // Otro objeto sobre la misma base, con cupos y sorteadora nuevos: lo que vivía en la memoria no sigue.
     cupos = new Cupos(sqlActual);
@@ -1340,8 +1484,8 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(salieron).toHaveLength(1);
     const otro = rs.find((x) => x.cuerpo.status !== "PENDING");
     const esOcupado = otro?.estado === 503 && otro.cuerpo.motivo === "ocupado";
-    const esRepetido = otro?.estado === 200 && otro.cuerpo.status === "DUPLICATE" && otro.cuerpo.hash === salieron[0]?.cuerpo.hash;
-    expect(esOcupado || esRepetido).toBe(true);
+    const noEsNuestro = otro?.estado === 403 && otro.cuerpo.motivo === "no-es-nuestro";
+    expect(esOcupado || noEsNuestro).toBe(true);
     expect(draws()).toHaveLength(1);
     abrir();
   });
@@ -1362,12 +1506,12 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(usados(org.publicKey()).sorteos).toBe(1);
   });
 
-  it("un gemelo cuya simulación tarda más que la ocupación del primero: igual recibe el repetido, nunca un segundo envío", async () => {
+  it("un gemelo cuya simulación tarda más que la ocupación del primero: ya no hay sello para él, y nunca sale un segundo envío", async () => {
     const org = admitida();
     await selloDelPortero(org, 1n);
     red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
     // La simulación del gemelo es lenta: cuando termina, el primero ya mandó, entró en su espera y soltó la sorteadora. La
-    // admisión lo deja pasar (menos de 9 segundos) y solo el repetido de adentro, que mira el libro, lo frena.
+    // admisión lo deja pasar (menos de 9 segundos) y solo la mirada de adentro, que vuelve a leer el libro, lo frena.
     const simular = red.simular.bind(red);
     red.simular = async (x) => {
       const sim = await simular(x);
@@ -1380,7 +1524,7 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     };
     const [uno, dos] = await Promise.all([p.sortear("1", FIRMA), p.sortear("2", FIRMA)]);
     expect(uno).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
-    expect(dos).toEqual({ estado: 200, cuerpo: { hash: (uno.cuerpo as { hash: string }).hash, status: "DUPLICATE", estado: "enviado" } });
+    expect(dos).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
     expect(draws()).toHaveLength(1);
     expect(usados(org.publicKey()).sorteos).toBe(1);
     expect(registros("sorteo-ocupado")).toHaveLength(0);
@@ -1595,6 +1739,28 @@ describe("la ruta", () => {
     for (let i = 0; i <= cfg.porIpPorHora; i++) ultimo = ((await atenderSorteo(pedido({ sorteo: "1", firma: FIRMA }), cfg, porIp, llamar)) as Response).status;
     expect(ultimo).toBe(429);
     expect(llamadas).toHaveLength(cfg.porIpPorHora);
+  });
+
+  it("un cuerpo sin Content-Length que pasa el tope de 1 KB da 400 cuerpo, sin llamar al objeto", async () => {
+    const llamadas: Array<[string, string]> = [];
+    const gordo = JSON.stringify({ sorteo: "1", firma: FIRMA, relleno: "x".repeat(2 * 1024) });
+    const req = pedido(gordo);
+    expect(req.headers.get("Content-Length")).toBeNull();
+    const r = (await atenderSorteo(req, cfgMainnet(), new PorIp(), async (s, f) => (llamadas.push([s, f]), { estado: 200, cuerpo: { ya: true } }))) as Response;
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ motivo: "cuerpo" });
+    expect(llamadas).toHaveLength(0);
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope de 1 KB y da 400 cuerpo", async () => {
+    llamadas.length = 0;
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/sorteo", { Origin: "https://tinkazo.app", "CF-Connecting-IP": "203.0.113.8" });
+    const r = (await atenderSorteo(c.request, cfgMainnet(), new PorIp(), llamar)) as Response;
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ motivo: "cuerpo" });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(8 * 1024);
+    expect(llamadas).toHaveLength(0);
   });
 
   it("pasa ocupado y tarde tal cual, con CORS para el sitio", async () => {

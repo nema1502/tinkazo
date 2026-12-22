@@ -36,8 +36,8 @@ export function codigo(i: number): string {
 }
 
 export interface PollarDeMentira {
-  /** token → persona. Lo que no está da 401. */
-  sesiones: Map<string, { usuario: string; app?: string; red?: string; wallet?: unknown }>;
+  /** token → persona. Lo que no está da 401. `authProvider` cambia la vía que dice el verify (por defecto, google). */
+  sesiones: Map<string, { usuario: string; app?: string; red?: string; wallet?: unknown; authProvider?: string }>;
   /** persona → su billetera de Stellar (null: todavía no tiene). Lo que no está no tiene fila. */
   billeteras: Map<string, string | null>;
   creditos: number;
@@ -127,7 +127,7 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     if (u.pathname === "/v3/tokens/verify") {
       const s = pm.sesiones.get(String(JSON.parse(String(init?.body)).token));
       if (!s) return resp(401, { code: "SDK_AUTH_INVALID_TOKEN", success: false });
-      return resp(200, { code: "SERVER_TOKEN_VERIFIED", success: true, content: { userId: s.usuario, applicationId: s.app ?? APP, expiresAt: new Date(ahora + 3_600_000).toISOString(), network: s.red ?? "mainnet", wallet: s.wallet ?? null, profile: {}, authProvider: "google" } });
+      return resp(200, { code: "SERVER_TOKEN_VERIFIED", success: true, content: { userId: s.usuario, applicationId: s.app ?? APP, expiresAt: new Date(ahora + 3_600_000).toISOString(), network: s.red ?? "mainnet", wallet: s.wallet ?? null, profile: {}, authProvider: s.authProvider ?? "google" } });
     }
     if (u.pathname === "/v3/users") {
       if (pm.usersEsperan) await pm.usersEsperan;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PorIp, cupoPorHora } from "./por-ip";
+import { POR_IP_MAX, PorIp, cupoPorHora } from "./por-ip";
 import { ALTAS_POR_IP_HORA } from "./rutas-altas";
 
 describe("el tope por dirección", () => {
@@ -25,6 +25,29 @@ describe("el tope por dirección", () => {
     const pago = new PorIp(() => 0);
     for (let i = 0; i < 500; i++) cupo.toca("9.9.9.9", 600);
     expect(pago.toca("9.9.9.9", 240)).toBe(true);
+  });
+
+  it("una ventana renovada vuelve al final: llenar el tope después no la expulsa", () => {
+    let ahora = 0;
+    const c = new PorIp(() => ahora);
+    expect(c.toca("1.2.3.4", 1)).toBe(true);
+    ahora = 1000;
+    for (let i = 0; i < POR_IP_MAX - 1; i++) expect(c.toca(`10.${Math.floor(i / 250)}.${i % 250}.1`, 1), `ips ${i}`).toBe(true);
+    // Vence su hora y vuelve a pedir: su ventana empieza de nuevo y queda al final del orden.
+    ahora = 3_600_001;
+    expect(c.toca("1.2.3.4", 1)).toBe(true);
+    // Al llenarse el mapa, sale la más vieja de las otras, no la renovada: su contador sigue contando.
+    expect(c.toca("10.99.99.99", 1)).toBe(true);
+    expect(c.toca("1.2.3.4", 1)).toBe(false);
+  });
+
+  it("pasado el tope de direcciones guardadas se olvida la más vieja y la última sigue contando", () => {
+    const c = new PorIp(() => 0);
+    for (let i = 0; i < POR_IP_MAX; i++) c.toca(`10.${Math.floor(i / 250)}.${i % 250}.1`, 1);
+    // Una dirección nueva saca la más vieja (la primera que entró): vuelve a empezar su hora y pasa; la última sigue contando.
+    c.toca("10.99.99.99", 1);
+    expect(c.toca("10.0.0.1", 1)).toBe(true);
+    expect(c.toca(`10.${Math.floor((POR_IP_MAX - 1) / 250)}.${(POR_IP_MAX - 1) % 250}.1`, 1)).toBe(false);
   });
 });
 

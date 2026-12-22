@@ -10,13 +10,16 @@
  *    unido a una persona, una sola. `via`: `correo` (la unión sola), `dos-sesiones` (`/v1/llave/unir`) o `a-mano`.
  *
  * La unión sola (`unirSola`) se hace al entrar y al crear con un token de Google, en el mismo tramo sin esperas que gasta el
- * desafío y anota a la persona, y solo si el correo es de Gmail: solo ahí Google se declara dueño del correo. Une todos los
- * usuarios del índice con la huella de su correo que todavía no tienen unión; si alguno ya está unido a otra persona, no une
- * ninguno. Nunca se le pregunta nada al proveedor. Nada de esto guarda el correo, el nombre ni el identificador de Google.
+ * desafío y anota a la persona, y solo si el correo es de Gmail: solo ahí Google se declara dueño del correo. Une los usuarios del
+ * índice con la huella de su correo que todavía no tienen unión y cuyo correo comprobó el proveedor (`correo-probado.ts`). Si
+ * alguno ya está unido a otra persona, no une ninguno. En la entrada nunca se le pregunta nada al proveedor. El relleno del libro,
+ * que sí le pregunta, une al terminar de leer una cuenta si su persona ya había entrado. Nada de esto guarda el correo, el nombre
+ * ni el identificador de Google.
  *
  * Todo lo que escribe es síncrono: los HMAC se calculan antes.
  */
 import type { Sql } from "../cupos";
+import { TABLA_CORREO_PROBADO } from "./correo-probado";
 import { normalizarCorreo } from "./personas";
 
 /** La marca de un usuario del libro que no tiene un correo que leer: se guarda en `huella`, así el relleno no lo vuelve a preguntar. */
@@ -31,6 +34,7 @@ export const TABLAS_DE_UNIONES: ReadonlyArray<readonly [nombre: string, consulta
   ["huellas_del_libro_usuario", "CREATE INDEX IF NOT EXISTS huellas_del_libro_usuario ON huellas_del_libro (usuario)"],
   ["uniones", "CREATE TABLE IF NOT EXISTS uniones (usuario TEXT PRIMARY KEY, persona TEXT NOT NULL, cuenta TEXT, via TEXT NOT NULL, creado INTEGER NOT NULL)"],
   ["uniones_persona", "CREATE INDEX IF NOT EXISTS uniones_persona ON uniones (persona)"],
+  ["correo_probado", TABLA_CORREO_PROBADO],
 ];
 export const NOMBRES_DE_UNIONES: readonly string[] = TABLAS_DE_UNIONES.map(([n]) => n);
 
@@ -63,11 +67,16 @@ export const INDICE =
 export const CON_HUELLA =
   "SELECT usuario FROM huellas_del_libro UNION SELECT quien AS usuario FROM regalos_unicos WHERE camino IN ('proveedor', 'proveedor-repetido', 'proveedor-sin-correo')";
 
-/** Los usuarios del libro sin nada en el índice, en orden, después de `despues`. */
-export const SIN_HUELLA = `SELECT usuario FROM (${EN_EL_LIBRO}) WHERE usuario NOT IN (${CON_HUELLA})`;
+/**
+ * Los usuarios del libro que el relleno tiene que leer: los que no tienen nada en el índice y los que tienen su huella de antes y
+ * todavía no se sabe si el proveedor comprobó su correo (sin fila en `correo_probado`).
+ */
+export const POR_LEER =
+  `SELECT usuario FROM (${EN_EL_LIBRO}) WHERE usuario NOT IN (${CON_HUELLA}) ` +
+  `OR (usuario IN (SELECT usuario FROM (${INDICE})) AND usuario NOT IN (SELECT usuario FROM correo_probado))`;
 
 /** Cómo terminó la unión sola. */
-export type UnionSola = { resultado: "unida"; cuantos: number } | { resultado: "ocupada" | "nada" };
+export type UnionSola = { resultado: "unida"; cuantos: number } | { resultado: "ocupada" | "nada" | "sin-probar" };
 
 export class Uniones {
   constructor(private readonly sql: Sql) {}
@@ -127,20 +136,39 @@ export class Uniones {
     return true;
   }
 
+  /** Si esta cuenta del libro puede unirse sola: el proveedor comprobó su correo. */
+  private probadoParaUnirSola(usuario: string): boolean {
+    return this.filas("SELECT 1 AS n FROM correo_probado WHERE usuario = ? AND probado = 1", usuario).length > 0;
+  }
+
   /**
-   * La unión sola de la persona con la huella de su correo de Gmail (quien llama ya miró que lo sea): todos los usuarios del
-   * índice con esa huella que todavía no tienen unión. Si alguno está unido a otra persona, ninguno (`ocupada`). Síncrono, en el
-   * tramo que escribe la entrada: dos entradas a la vez no unen dos veces.
+   * La única persona de la llave que ya entró con el correo de esta huella, si no está bloqueada. null si no hay ninguna o si hay
+   * dos: ahí no se adivina, y la unión sola queda para su próxima entrada.
+   */
+  personaDeLaHuella(huella: string): string | null {
+    const f = this.filas("SELECT persona, bloqueada FROM personas WHERE huella_correo = ? LIMIT 2", huella);
+    return f.length === 1 && Number(f[0]?.bloqueada ?? 0) === 0 ? String(f[0]?.persona) : null;
+  }
+
+  /**
+   * La unión sola de la persona con la huella de su correo de Gmail (quien llama ya miró que lo sea): los usuarios del índice
+   * con esa huella que todavía no tienen unión y cuyo correo comprobó el proveedor. Si alguno de los usuarios de la huella, con la
+   * marca o sin ella, está unido a otra persona, no se une ninguno (`ocupada`): la huella nunca queda repartida entre dos personas.
+   * Si no se unió nadie y quedaron usuarios sin unir por no tener la marca, `sin-probar` (les queda el camino de las dos
+   * sesiones). Síncrono, en el tramo que escribe la entrada: dos entradas a la vez no unen dos veces.
    */
   unirSola(persona: string, huella: string, ahora: number): UnionSola {
-    const usuarios = this.usuariosDeLaHuella(huella);
-    if (usuarios.some((u) => {
+    const todos = this.usuariosDeLaHuella(huella);
+    if (todos.some((u) => {
       const de = this.personaDe(u);
       return de !== null && de !== persona;
     })) return { resultado: "ocupada" };
+    const sinUnir = todos.filter((u) => this.personaDe(u) === null);
+    const probados = sinUnir.filter((u) => this.probadoParaUnirSola(u));
     let cuantos = 0;
-    for (const u of usuarios) if (this.unir(u, persona, "correo", ahora) === "ok") cuantos++;
-    return cuantos > 0 ? { resultado: "unida", cuantos } : { resultado: "nada" };
+    for (const u of probados) if (this.unir(u, persona, "correo", ahora) === "ok") cuantos++;
+    if (cuantos > 0) return { resultado: "unida", cuantos };
+    return probados.length < sinUnir.length ? { resultado: "sin-probar" } : { resultado: "nada" };
   }
 
   /**
@@ -173,7 +201,7 @@ export class Uniones {
       porVia,
       ocupadas: n(`SELECT COUNT(DISTINCT p.persona) AS n ${cruce} WHERE u.persona IS NOT NULL AND u.persona <> p.persona`),
       porUnir: n(`SELECT COUNT(DISTINCT p.persona) AS n ${cruce} WHERE u.persona IS NULL`),
-      faltanDelLibro: n(`SELECT COUNT(*) AS n FROM (${SIN_HUELLA})`),
+      faltanDelLibro: n(`SELECT COUNT(*) AS n FROM (${POR_LEER})`),
     };
   }
 }

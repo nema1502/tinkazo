@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { atenderOrganizadora, esLaSala, leerPedidoDeOrganizadora } from "./acceso-organizadora";
 import { T0, codigo, montarAltas } from "./altas-prueba";
 import { DIA_MS, leerConfig } from "./config";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { AJUSTE_PAUSA } from "./rutas-altas";
 import { sqlQueFallaEn } from "./sqlite-prueba";
 
@@ -320,6 +321,15 @@ describe("la puerta del Worker", () => {
 
   it("un cuerpo que no es JSON da 400 forma", async () => {
     expect(await correr(req({ cuerpo: "no es json" }))).toEqual({ estado: 400, cuerpo: { motivo: "forma" } });
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope de 1 KB y da 400 forma", async () => {
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/alta/organizadora", { "x-sala-secreto": SECRETO });
+    expect(c.request.headers.get("Content-Length")).toBeNull();
+    expect(await correr(c.request)).toEqual({ estado: 400, cuerpo: { motivo: "forma" } });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(8 * 1024);
+    expect(llamadas).toEqual([]);
   });
 
   it("un cuerpo demasiado grande da 400 forma", async () => {

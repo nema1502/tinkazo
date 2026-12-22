@@ -426,6 +426,19 @@ describe("guardar la llave, sin sorpresas (#656)", () => {
     expect(vistaDe({ p: "fallo", fallo: "F4a", repetido: false, tope: "ip", sinLista: true }, "es", "celular").lineas).toEqual(["Probá mañana, o con otra conexión a internet. Mientras tanto podés sellar de otra forma."]);
   });
 
+  it("F3 con la hora en que el servicio suelta los intentos seguidos dice cuánto esperar, y Sellar de otra forma es la principal", () => {
+    const v = vistaDe({ p: "fallo", fallo: "F3", repetido: false, faltaMs: 20 * 60_000 }, "es", "celular");
+    expect(v).toMatchObject({
+      titulo: "Hubo muchos intentos seguidos",
+      lineas: ["La lista no se selló. Vas a poder probar de nuevo en 20 minutos. Mientras tanto podés sellar de otra forma."],
+      principal: { accion: "otra-forma" },
+      secundario: { accion: "probar-de-nuevo" },
+    });
+    expect(vistaDe({ p: "fallo", fallo: "F3", repetido: false, faltaMs: 20 * 60_000 }, "en", "compu").lineas[0]).toContain("You can try again in 20 minutes.");
+    // Sin la hora, o ya pasada, es el F3 de siempre.
+    expect(vistaDe({ p: "fallo", fallo: "F3", repetido: false, faltaMs: -5 }, "es", "celular").lineas[0]).toBe("La lista no se selló. Probá de nuevo en un momento.");
+  });
+
   it("pasada la ventana, la misma pantalla pide Google antes del toque: su título, la línea de estado y Ahora no", () => {
     for (const a of APARATOS) {
       const titulo = vistaDe({ p: "P0" }, "es", a).titulo;

@@ -202,7 +202,8 @@ ALTAS_PREMIO = "1"
 COSTO_RETIRO = "0.50"
 # El presupuesto de las comisiones de los pagos en 24 horas, en stroops (2 XLM), aparte del de los sellos. Solo dígitos.
 TOPE_PAGOS_STROOPS = "20000000"
-# Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas. Solo dígitos.
+# Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas (del libro o no).
+# Cada cuenta suma como mucho 3 aunque haya fallado más. Solo dígitos.
 PAGOS_RECHAZADOS_DIA = "20"
 # Cuántas altas de quien ganó se aceptan en 24 horas, entre todas las cuentas. Solo dígitos.
 ALTAS_PREMIO_DIA = "100"

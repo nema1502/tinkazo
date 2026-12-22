@@ -26,7 +26,7 @@
  */
 import type { Sql } from "../cupos";
 import type { TurnoDeFichas } from "../fichas-proveedor";
-import type { FichaDelRegalo } from "../pollar";
+import { type FichaDelRegalo, correoQueReconoce } from "../pollar";
 
 /** El `ref` de un regalo de bienvenida del proveedor, antes de la persona. */
 const PREFIJO = "gratis:";
@@ -190,7 +190,8 @@ export async function conciliarRegalo(d: DependenciasConciliar, regalo: { usuari
   if (!enVuelo) return "sin-lugar";
   const ficha = await enVuelo;
   if (!ficha.ok && ficha.falla !== "definitiva") return "pasajera";
-  const huella = ficha.ok ? await d.huellaDe(ficha.correo) : null;
+  const correo = correoQueReconoce(ficha);
+  const huella = correo === null ? null : await d.huellaDe(correo);
   // Desde acá, sin esperas hasta escribir.
   return d.sql.transaccion((): Conciliado => {
     if (tieneFila(d.sql, ref)) {
@@ -258,7 +259,8 @@ export async function repararSinFicha(d: DependenciasConciliar, regalo: { usuari
   if (!enVuelo) return "sin-lugar";
   const ficha = await enVuelo;
   if (!ficha.ok && ficha.falla !== "definitiva") return "sigue-sin-ficha";
-  const huella = ficha.ok ? await d.huellaDe(ficha.correo) : null;
+  const correo = correoQueReconoce(ficha);
+  const huella = correo === null ? null : await d.huellaDe(correo);
   return d.sql.transaccion((): Conciliado => {
     // Si mientras tanto otro ya la reparó, nada.
     if (!esSinFicha(d.sql, ref)) return "ya-tenia";

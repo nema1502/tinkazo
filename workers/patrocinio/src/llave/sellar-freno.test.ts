@@ -5,6 +5,7 @@ import { atenderLlaveEnElObjeto } from "./index-llave";
 import { ANA, BETO, T, montarSello } from "./sellar-montaje-prueba";
 import { horaDeLaRonda } from "../sello-tarde";
 import { passkeyDePrueba } from "./sellar-prueba";
+import { reiniciarFrenosDeSellar } from "./sellar";
 import { sellarPorHora } from "./topes-llave";
 
 /**
@@ -19,6 +20,7 @@ const HORA = 3_600_000;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: T });
+  reiniciarFrenosDeSellar();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -187,5 +189,76 @@ describe("el freno de sellar, por persona y por conexión", () => {
     expect(freno.toca({ persona: "v1:a", ip: "2001:db8:1:2::1" }, topes, T)).toBeNull();
     expect(freno.toca({ persona: "v1:b", ip: "2001:db8:1:2:ffff::9" }, topes, T)).toEqual({ que: "conexion", hasta: T + HORA });
     expect(freno.toca({ persona: "v1:b", ip: "2001:db8:1:3::1" }, topes, T)).toBeNull();
+  });
+});
+
+describe("el freno por dirección de las firmas que fallan", () => {
+  it("obedece el ajuste en caliente, cuenta las firmas que fallan y vuelve a pasar pasada la hora", async () => {
+    const m = await montarSello();
+    const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "2", T);
+    expect(sellarPorHora((k) => (k === "llave_sellar_grupo_hora" ? "2" : undefined)).grupo).toBe(2);
+    const mala = m.cuerpo(m.pedido(ANA_PASSKEY, cuenta, { firma: { firmaCon: BETO_PASSKEY } }));
+    for (let i = 0; i < 2; i++) expect((await desde(m, "10.1.0.1", mala)).estado).toBe(400);
+    expect(await desde(m, "10.1.0.1", mala)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
+    expect(m.eventos).toContainEqual(["llave-sellar", { resultado: "freno-ip" }]);
+    // Pasada la hora, la misma firma mala vuelve a contestar su motivo.
+    m.correr(HORA);
+    expect(await desde(m, "10.1.0.1", mala)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma" } });
+  });
+
+  it("la firma buena no cuenta para ese freno, y un sello ya enviado recibe siempre su estado", async () => {
+    const m = await montarSello();
+    const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.darSorteos(ANA);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "3", T);
+    m.cupos.fijarAjuste("llave_sellar_persona_hora", "50", T);
+    const buena = m.cuerpo(m.pedido(ANA_PASSKEY, cuenta));
+    expect((await desde(m, "10.2.0.1", buena)).estado).toBe(200);
+    await m.libres();
+    // Tres firmas malas llenan el tope de la dirección.
+    const mala = m.cuerpo(m.pedido(ANA_PASSKEY, cuenta, { nonce: 50n, firma: { firmaCon: BETO_PASSKEY } }));
+    for (let i = 0; i < 3; i++) expect((await desde(m, "10.2.0.1", mala)).estado).toBe(400);
+    expect((await desde(m, "10.2.0.1", mala)).estado).toBe(429);
+    // El sello que ya salió contesta su estado y no un freno.
+    expect((await desde(m, "10.2.0.1", buena)).estado).toBe(200);
+  });
+
+  it("con el tope de firmas malas lleno en la conexión, una firma buena de la misma conexión sigue su curso", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    const beto = m.cuentaDe(BETO_PASSKEY, BETO);
+    m.darSorteos(BETO);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "2", T);
+    m.cupos.fijarAjuste("llave_sellar_persona_hora", "50", T);
+    const mala = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { firma: { firmaCon: BETO_PASSKEY } }));
+    for (let i = 0; i < 2; i++) expect((await desde(m, "10.3.0.1", mala)).estado).toBe(400);
+    // Las firmas malas de esa conexión ya llegaron al tope; la firma buena de Beto sella igual.
+    expect((await desde(m, "10.3.0.1", m.cuerpo(m.pedido(BETO_PASSKEY, beto)))).estado).toBe(200);
+    await m.libres();
+  });
+
+  it("con la conexión llena, una cuenta sin fallos recibe el motivo de su propia firma, y recién el pedido siguiente espera", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    const beto = m.cuentaDe(BETO_PASSKEY, BETO);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "2", T);
+    const deAna = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { firma: { firmaCon: BETO_PASSKEY } }));
+    for (let i = 0; i < 2; i++) expect((await desde(m, "10.4.0.1", deAna)).estado).toBe(400);
+    // Beto firma con otro aparato: se le dice el motivo de su firma, no que espere.
+    const deBeto = m.cuerpo(m.pedido(BETO_PASSKEY, beto, { firma: { firmaCon: ANA_PASSKEY } }));
+    expect(await desde(m, "10.4.0.1", deBeto)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma" } });
+    expect(await desde(m, "10.4.0.1", deBeto)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
+  });
+
+  it("el freno de las firmas que fallan se mira antes de leer la cuenta y de comprobar la firma", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);
+    const mala = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { firma: { firmaCon: BETO_PASSKEY } }));
+    expect((await desde(m, "10.5.0.1", mala)).estado).toBe(400);
+    const exec = vi.spyOn(m.sql, "exec");
+    expect(await desde(m, "10.5.0.1", mala)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
+    expect(exec.mock.calls.filter(([consulta]) => String(consulta).includes("cuentas_llave"))).toEqual([]);
   });
 });

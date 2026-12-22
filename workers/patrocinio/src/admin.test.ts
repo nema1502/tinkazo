@@ -4,6 +4,7 @@ import { Administracion, TECHO_ALTAS_DIA, TECHO_SORTEOS_DIA, atenderAdmin, type 
 import { LOTE, SECRETO_CUPON, T0, codigo, montarAltas } from "./altas-prueba";
 import { TECHO_CUPONES_DIA, mostrar } from "./altas";
 import { DIA_MS, leerConfig } from "./config";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { limitesDePagos, topeEnCaliente } from "./pagos-uso";
 
 const OPERAR = "o".repeat(40);
@@ -266,6 +267,15 @@ describe("la puerta de administración del Worker (atenderAdmin)", () => {
     const e = espia();
     expect(await correr(pedido("/v1/admin/cupones", CUPONES, { body: "{}" }), e, leerConfig({ RED: "testnet", ALTAS: "1" }))).toBeNull();
     expect(await correr(pedido("/v1/patrocinio/estado", OPERAR, { method: "GET" }), e)).toBeNull();
+    expect(e.vistos).toHaveLength(0);
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope de 64 KB y da 400 cuerpo", async () => {
+    const e = espia();
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/admin/cupones", { Authorization: `Bearer ${CUPONES}` });
+    expect(await correr(c.request, e)).toEqual([400, { motivo: "cuerpo" }]);
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(72 * 1024);
     expect(e.vistos).toHaveLength(0);
   });
 

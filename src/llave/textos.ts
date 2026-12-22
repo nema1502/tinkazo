@@ -125,6 +125,9 @@ const ES = {
   llTiempoDias: "{n} días",
   // El servicio no contestó, pero ya se sabe que no se selló ni se puede sellar con aquel toque: otra forma es segura.
   llF3NoEntroLinea: "Ya podés sellar de otra forma.",
+  // El servicio frena por un rato los intentos seguidos y dice hasta cuándo: cuánto falta, y otra forma mientras tanto.
+  llF3EsperaTitulo: "Hubo muchos intentos seguidos",
+  llF3EsperaLinea: "Vas a poder probar de nuevo en {tiempo}. Mientras tanto podés sellar de otra forma.",
   // Los topes de preparar aparatos, cada uno con su causa y con cuánto falta si se sabe. El primero es para cuando no se sabe más.
   llF4aTitulo: "Por ahora no podemos preparar más aparatos",
   llF4aLinea: "Probá más tarde. Mientras tanto podés sellar de otra forma.",
@@ -302,6 +305,8 @@ const EN: Record<keyof typeof ES, string> = {
   llTiempoHoras: "{n} hours",
   llTiempoDias: "{n} days",
   llF3NoEntroLinea: "You can seal another way now.",
+  llF3EsperaTitulo: "Too many tries in a row",
+  llF3EsperaLinea: "You can try again in {tiempo}. Meanwhile you can seal another way.",
   llF4aTitulo: "We can't set up more devices right now",
   llF4aLinea: "Try later. Meanwhile you can seal another way.",
   llF4aDiaTitulo: "You set up a device not long ago",
