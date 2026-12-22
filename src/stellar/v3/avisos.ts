@@ -164,7 +164,7 @@ export function leerAviso(crudo: AvisoCrudo): AvisoV3 | null {
   return { ...campos, name, numero: numeroDelAviso, tx: txHash, bloque: ledger, hora, otros: leida.otros } as unknown as AvisoV3;
 }
 
-const esNombre = (nombre: string): nombre is NombreDeAviso => Object.hasOwn(AVISOS, nombre);
+const esNombre = (nombre: string): nombre is NombreDeAviso => Object.prototype.hasOwnProperty.call(AVISOS, nombre);
 
 /**
  * Los temas viajan sin nombre, en orden. Cada uno va al primer campo que falta y es de su tipo: primero los que se esperan

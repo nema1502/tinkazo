@@ -91,5 +91,5 @@ const FRASES: { readonly [E in ErrorNuevo]: { readonly es: string; readonly en: 
 /** La frase de un error nuevo de la v3, o `null` si no es uno: los de la v2 y los de la red siguen con la suya. */
 export function fraseDeErrorV3(e: unknown, idioma: "es" | "en"): string | null {
   const error = errorV3(e);
-  return error !== null && Object.hasOwn(FRASES, error) ? FRASES[error as ErrorNuevo][idioma] : null;
+  return error !== null && Object.prototype.hasOwnProperty.call(FRASES, error) ? FRASES[error as ErrorNuevo][idioma] : null;
 }
