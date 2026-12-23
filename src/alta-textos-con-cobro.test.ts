@@ -58,10 +58,11 @@ const todos = (): string[] => [
   ...Object.values(ESTATICOS_CON_COBRO).flat(),
 ];
 /** El texto que lee la persona, sin las etiquetas de un enlace. */
-const visible = (t: string): string => {
-  const sin = t.replace(/<[^>]+>/g, "");
-  return sin === t ? t : visible(sin);
-};
+const visible = (t: string): string =>
+  t
+    .split("<")
+    .map((trozo, i) => (i ? trozo.slice(trozo.indexOf(">") + 1) : trozo))
+    .join("");
 
 /** Lo único del diccionario con la venta abierta que nombra el cupón de un evento: el rechazo de la compra con QR, cerrada con la venta por unidad. */
 const SOLO_DE_LA_COMPRA_CON_QR = ["compraRechazoLinea"];
