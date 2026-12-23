@@ -236,6 +236,21 @@ describe("participar.html: antes de la sala", () => {
     expect(localStorage.getItem("tinkazo.equipo.llaves")).toBeNull();
   });
 
+  it("mientras carga, la llama va con su silueta sola: quien entra a anotarse no baja su imagen", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    await abrir();
+    const estado = document.querySelector("#cmp-estado");
+    expect([estado?.textContent, estado?.classList.contains("cmp-cargando"), estado?.querySelectorAll(".cmp-llama").length]).toEqual(["Un momento…", true, 1]);
+    for (const hoja of ["campana.css", "cara/celular.css"]) expect(readFileSync(`src/campana/${hoja}`, "utf8"), hoja).toMatch(/\.cmp-cargando \.cmp-llama \{\s*--i: none;/);
+  });
+
+  it("un aviso que no es de carga ya no es el de la silueta sola", async () => {
+    ponerSala({ campana: [noEsta] });
+    await abrir();
+    expect(document.querySelector("#cmp-estado")?.classList.contains("cmp-cargando")).toBe(false);
+    expect(document.querySelectorAll("#cmp-estado .cmp-llama")).toHaveLength(1);
+  });
+
   it("un enlace sin evento válido muestra que la campaña no existe, sin pedir nada", async () => {
     await abrir("?c=NO");
     expect(llamadas).toHaveLength(0);
@@ -427,6 +442,14 @@ describe("participar.html: con la sala", () => {
     expect(enlace?.getAttribute("href")).toBe("/verificar.html?id=7");
   });
 
+  it("la sala que ya no existe y un recuerdo sin comprobante llevan igual a algún lado", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem("tinkazo.campana.ABCDEFGH", JSON.stringify({ cuenta: CUENTA, fase: "sorteada", resultado: "otra", comprobante: null, guardado: AHORA }));
+    await abrir();
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
+    expect(document.querySelector("#cmp-estado a.primary")?.getAttribute("href")).toBe("/como-funciona.html");
+  });
+
   it("la sala que ya no existe sin ningún recuerdo muestra que el QR no es del stand", async () => {
     ponerSala({ campana: [noEsta] });
     await abrir();
@@ -520,6 +543,20 @@ describe("participar.html: anotarse", () => {
     await anotarse();
     expect(texto("#cmp-adentro h1")).toBe("Ya estás adentro");
     expect(llamadas.filter((l) => l.ruta === "alta")).toHaveLength(1);
+  });
+
+  it.each([[false, 0], [true, 1]])("el celular vibra al anotarse solo si la persona ya tocó la página (%s): sin eso el navegador se queja en la consola", async (hasBeenActive, veces) => {
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    try {
+      Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive }, configurable: true });
+      await anotarse();
+      expect(texto("#cmp-adentro h1")).toBe("Ya estás adentro");
+      expect(vibrate).toHaveBeenCalledTimes(veces);
+    } finally {
+      Reflect.deleteProperty(navigator, "vibrate");
+      Reflect.deleteProperty(navigator, "userActivation");
+    }
   });
 
   it("la dirección no se reescribe: la sala, el pase y la clave siguen ahí", async () => {

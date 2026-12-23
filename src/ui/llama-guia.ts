@@ -9,11 +9,12 @@ import {
   type PantallaDeCompra,
   type Recorrido,
 } from "./llama-guia-estado";
-import { svgDeLlama, type PoseDeLlama } from "./llama-poses";
+import "./imagen-caida";
+import { imagenDeLlama, POSES, svgDeLlama, type PoseDeLlama, type TamanoDeLlama } from "./llama-lanuda";
 
 /**
  * La llama que acompaña los recorridos largos: la ventana Tu compra (con la verificación adentro), Cargar con
- * bolivianos y, si se quiere, Dejá tu cuenta lista. La llama de la marca va por un camino con una parada por tramo hasta
+ * bolivianos y, si se quiere, Dejá tu cuenta lista. La llama lanuda (`llama-lanuda.ts`) va por un camino con una parada por tramo hasta
  * una bandera, con un globo que lleva la línea de la pantalla.
  *
  * No agrega texto: el globo es la línea que la pantalla ya tenía. No hace chistes ni habla con voz propia, y festeja solo
@@ -29,7 +30,7 @@ import { svgDeLlama, type PoseDeLlama } from "./llama-poses";
  * párrafo que se lee en su orden. No anuncia nada sola: la ventana sigue anunciando como siempre.
  */
 
-export type { PoseDeLlama } from "./llama-poses";
+export type { PoseDeLlama } from "./llama-lanuda";
 export type { PantallaDeCarga, PantallaDeCompra, Recorrido } from "./llama-guia-estado";
 
 export interface Acompanamiento {
@@ -93,6 +94,9 @@ function frase(clave: string, ...args: Array<number | string>): string {
   return typeof v === "function" ? (v as (...a: Array<number | string>) => string)(...args) : t(clave);
 }
 
+/** La que festeja se ve grande en la pantalla final (`compra-qr.css`), y en un celular la chica salía borrosa. */
+const tamano = (pose: PoseDeLlama): TamanoDeLlama => (pose === "festeja" ? "grande" : "chica");
+
 function montar(contenedor: HTMLElement): Montada {
   const el = document.createElement("div");
   el.className = "llg";
@@ -102,6 +106,8 @@ function montar(contenedor: HTMLElement): Montada {
     `<span class="llg-paradas"></span>${BANDERA}<span class="llg-llama"></span></div>` +
     '<p class="llg-globo"></p>';
   ponerArriba(contenedor, el);
+  // Las cinco poses se piden juntas: al cambiar de pantalla la que toca ya está, y no se ve un parpadeo.
+  for (const pose of POSES) new Image().src = imagenDeLlama(pose, tamano(pose));
   return { el, dibujada: null, pose: "saluda", x: null, avance: 0, festejo: false };
 }
 
@@ -118,7 +124,7 @@ function dibujar(m: Montada, pose: PoseDeLlama): void {
   m.dibujada = pose;
   const lugar = m.el.querySelector(".llg-llama") as HTMLElement;
   lugar.querySelector(".llg-svg")?.remove();
-  lugar.insertAdjacentHTML("afterbegin", svgDeLlama(pose));
+  lugar.insertAdjacentHTML("afterbegin", svgDeLlama(pose, tamano(pose)));
 }
 
 /** La pose de la pantalla, ya en su lugar: con su entrada (saluda y festeja) y, la primera vez que festeja, el papel. */

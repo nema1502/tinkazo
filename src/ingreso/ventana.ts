@@ -18,6 +18,7 @@ import { getLang, t } from "../i18n";
 import { abrirDialogo, botonPrincipal } from "../ui/dialogo";
 import { montarAbrirAfuera, type ClaveDeAbrir, type EntornoDeAbrir } from "../ui/abrir-afuera";
 import { textoDeAbrir } from "../ui/abrir-afuera-textos";
+import { hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -173,7 +174,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   let cerrada = false;
   // Al renovar, cerrarla de cualquier forma (Ahora no, la X, Esc o el fondo) es Ahora no: no se vuelve a ofrecer hasta mañana.
   const dlg = abrirDialogo({
-    titulo: tx(titulo),
+    // Quien tocó Tengo un cupón sin cuenta lee para qué entra.
+    titulo: o.modo === "entrar" && hayPedidoDePasoDelCupon() ? t("loginConCupon") : tx(titulo),
     onCerrar: () => {
       cerrada = true;
       montado?.sacar();
@@ -267,7 +269,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
         const otraVez = o.otraVezLaLlave;
         const probar = document.createElement("button");
         probar.type = "button";
-        probar.className = "login-modo";
+        probar.className = "login-modo in-probar";
         probar.textContent = tx("inProbar");
         probar.addEventListener("click", () => {
           probar.remove();
@@ -291,7 +293,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
     // Probar de nuevo va con los botones, fuera de la línea que se anuncia, y uno solo.
     const otra = document.createElement("button");
     otra.type = "button";
-    otra.className = "login-modo";
+    otra.className = "login-modo in-probar";
     otra.textContent = tx("inProbar");
     const probar = (): void => {
       aviso.replaceChildren();

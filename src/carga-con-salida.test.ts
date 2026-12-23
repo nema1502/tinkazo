@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { TOPE_DE_LAS_HOJAS_MS, conSalida, conSusEstilos } from "./carga-con-salida";
+import { TOPE_DE_LAS_HOJAS_MS, conSalida, conSusEstilos, conTodosSusEstilos } from "./carga-con-salida";
 import { esDeCargaOpcional } from "./carga-opcional";
 import { VERSION_NOTICE_ID, resetVersionNotice } from "./version-nueva";
 
@@ -178,6 +178,19 @@ describe("conSalida", () => {
     }
   });
 
+  it("lo que baja solo y puede esperar no se da por bajado sin sus estilos, y con ellos sí", async () => {
+    document.head.innerHTML = '<link rel="stylesheet" href="/show.css">';
+    const hoja = (): HTMLLinkElement => document.querySelector("link") as HTMLLinkElement;
+    hoja().dispatchEvent(new Event("error"));
+    const primera = conTodosSusEstilos(Promise.resolve("el show"));
+    hoja().dispatchEvent(new Event("error"));
+    await expect(primera).rejects.toThrow();
+    const segunda = conTodosSusEstilos(Promise.resolve("el show"));
+    hoja().dispatchEvent(new Event("load"));
+    expect(await segunda).toBe("el show");
+    expect(await conTodosSusEstilos(Promise.resolve("otra vez"))).toBe("otra vez");
+  });
+
   it("lo que no es una ventana que se pidió sigue apenas llega: el show, el resultado en grande y el sello no esperan ni piden ninguna hoja", async () => {
     vi.useFakeTimers();
     try {
@@ -247,9 +260,14 @@ describe("el sitio", () => {
       for (const m of readFileSync(join(SRC, f), "utf8").matchAll(/\bconSusEstilos\(([^)]*)\)/g)) esperan.push(`${nombre} ${m[1]?.replace(/\s+/g, " ").trim()}`);
     }
     expect(esperan.sort()).toEqual([
+      'juntos/celular.ts import("../ui/compartir"',
+      'juntos/invitar.ts import("./mundo/pantalla"',
+      'juntos/mundo/boton.ts import("./pantalla"',
+      'juntos/mundo/gano.ts import("../../ui/compartir"',
       'ui/cuenta-lista-flujo.ts Promise.all([ import("./pago-paquete"',
       'ui/ficha.ts import("./vitrina/vitrina"',
       'ui/logo-ficha.ts import("./logo-ventana"',
+      'ui/sala.ts import("../juntos/mundo/pantalla"',
       "ui/wallet-ui.ts carga",
       'ui/wallet-ui.ts import("../ingreso/cuenta"',
       'ui/wallet-ui.ts import("./account"',

@@ -72,14 +72,25 @@ function alguienQuedaAfuera(texto: string, junto: string): boolean {
   });
 }
 
-/**
- * ¿Hay que responder antes de seguir? Solo si alguien quedaría afuera: sellar no se deshace. Si falta, la pregunta queda a
- * la vista con el foco.
- */
+const elCuadro = (): HTMLTextAreaElement | null => (typeof document === "undefined" ? null : (document.getElementById("ta") as HTMLTextAreaElement | null));
+
+/** Lo último que se miró, con cuántos renglones ya tenían su «No»: se pregunta en cada pintada, y con la misma lista la respuesta es la misma. */
+let mirado: { texto: string; dejados: number; falta: boolean } | null = null;
+
+/** ¿Hay que responder antes de seguir? Solo se mira: ni avisa ni mueve el foco. Es sí solo si alguien quedaría afuera. */
+export function hayComasPorResponder(): boolean {
+  const texto = elCuadro()?.value ?? "";
+  if (!texto.includes(",")) return false;
+  if (mirado?.texto !== texto || mirado.dejados !== dejados.size) {
+    const p = preguntaDeComas(texto);
+    mirado = { texto, dejados: dejados.size, falta: p !== null && alguienQuedaAfuera(texto, p.texto) };
+  }
+  return mirado.falta;
+}
+
+/** Lo mismo, antes de sellar, que no se deshace: si falta, la pregunta queda a la vista con el foco. */
 export function faltaResponderLasComas(): boolean {
-  const ta = typeof document === "undefined" ? null : (document.getElementById("ta") as HTMLTextAreaElement | null);
-  const p = ta?.value ? preguntaDeComas(ta.value) : null;
-  if (!ta || !p || !alguienQuedaAfuera(ta.value, p.texto)) return false;
-  ta.dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
+  if (!hayComasPorResponder()) return false;
+  elCuadro()?.dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
   return true;
 }

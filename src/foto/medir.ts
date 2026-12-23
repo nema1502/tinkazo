@@ -65,6 +65,8 @@ export type Pieza =
   | { tipo: "resplandor"; x: number; y: number; radio: number; color: string }
   /** Un papelito, girado `giro` grados sobre su esquina. */
   | { tipo: "papel"; x: number; y: number; w: number; h: number; giro: number; color: string }
+  /** Una estrella lisa de cuatro puntas, con su centro en `x, y` y `radio` hasta cada punta. */
+  | { tipo: "estrella"; x: number; y: number; radio: number; color: string }
   | { tipo: "logo"; x: number; y: number; w: number; h: number }
   | { tipo: "qr"; x: number; y: number; lado: number }
   /** El ícono de ubicación. */

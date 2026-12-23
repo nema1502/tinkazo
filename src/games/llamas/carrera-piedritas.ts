@@ -121,6 +121,9 @@ export function patasSobre(c: { x0: number; x1: number; y0: number; y1: number }
   return ((px - r.x) / r.a) ** 2 + ((py - r.y) / r.b) ** 2 < 1;
 }
 
+/** Un poco más grande que la piedrita: entre una muestra y la siguiente la pata puede rozarla. */
+const conMargen = (r: Roca): Roca => ({ ...r, a: r.a * 1.02, b: r.b * 1.02 });
+
 /**
  * Tira las piedritas que alguna llama pisa sin estar por encima: la que se echa encima de una, la que todavía viene caminando del portón o
  * la que ya pasa a su carril. Las muestras son las de las trayectorias con los brincos puestos (cuatro números por muestra: x, y, alza, esc).
@@ -128,12 +131,13 @@ export function patasSobre(c: { x0: number; x1: number; y0: number; y1: number }
  */
 export function descartarPiedritas(piedritas: readonly Roca[], muestras: Map<number, Float64Array>): Roca[] {
   return piedritas.filter((r) => {
+    const roce = conMargen(r);
     for (const a of muestras.values()) {
       for (let i = 0; i + 3 < a.length; i += 4) {
         const x = a[i] as number;
         if (Math.abs(x - r.x) > r.a + 120 * (a[i + 3] as number)) continue;
         if ((a[i + 2] as number) >= r.alto) continue;
-        if (patasSobre(cajaDePatas(x, a[i + 1] as number, a[i + 3] as number), r)) return false;
+        if (patasSobre(cajaDePatas(x, a[i + 1] as number, a[i + 3] as number), roce)) return false;
       }
     }
     return true;
@@ -300,7 +304,7 @@ export function elegirTropiezo(
         const x = a[i] as number;
         if (Math.abs(x - r.x) > r.a * 2 + 120 * (a[i + 3] as number)) continue;
         const p = piedritaEn(r, tz, c.piedrita, t, e.altoFila);
-        if (patasSobre(cajaDePatas(x, a[i + 1] as number, a[i + 3] as number), { ...r, x: p.x, y: p.y })) return false;
+        if (patasSobre(cajaDePatas(x, a[i + 1] as number, a[i + 3] as number), { ...conMargen(r), x: p.x, y: p.y })) return false;
       }
     }
     return true;

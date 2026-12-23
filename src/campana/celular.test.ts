@@ -213,6 +213,9 @@ describe("las pantallas públicas y la entrada", () => {
     } else {
       expect(visible).toContain(TEXTOS_CAMPANA.es[clave]);
     }
+    // Nadie queda sin salida: ya sorteado lleva a cómo se eligió, y antes, a ver cómo funciona.
+    const salida = mundo.raiz.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
+    expect(salida?.getAttribute("href")).toBe(fase === "sorteada" ? "/verificar.html?demo=1" : "/como-funciona.html");
   });
 
   it("un pase vencido sin memoria no deja ningún botón", async () => {
@@ -329,7 +332,7 @@ describe("anotarse y esperar", () => {
     await asentar();
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-hola")?.hidden).toBe(true);
     expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toContain(TEXTOS_CAMPANA.es[clave]);
-    expect(principalesVisibles(mundo.raiz)).toHaveLength(0);
+    expect(principalesVisibles(mundo.raiz).map((b) => b.getAttribute("href"))).toEqual(motivo === "pase" ? [] : ["/como-funciona.html"]);
   });
 
   it.each(["solo-google", "sesion"] as const)(
@@ -530,7 +533,7 @@ describe("el resultado y la salida", () => {
     expect(estado.querySelector("h1")?.textContent).toBe("Este sorteo ya terminó");
     expect(estado.querySelector(".cmp-rotulos")?.textContent).toBe("Sorteo de Alcancía Andina");
     expect(estado.textContent).toContain("Si te anotaste, preguntá en el stand cómo salió.");
-    expect(principalesVisibles(mundo.raiz)).toHaveLength(0);
+    expect(principalesVisibles(mundo.raiz).map((b) => b.getAttribute("href"))).toEqual(["/como-funciona.html"]);
   });
 
   it("los avisos de la inscripción dicen de quién es el sorteo y, al cerrar, cuándo es", async () => {

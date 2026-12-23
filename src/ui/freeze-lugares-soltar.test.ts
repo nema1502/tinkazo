@@ -158,6 +158,17 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
     expect(premiosDeLosCampos()).toEqual(["", "", ""]);
   });
 
+  it("quien sigue los premios de la página los relee ya vacíos: ninguno queda a medias y frena el sorteo que viene", async () => {
+    armarPagina(3);
+    await escribirPremios(TRES);
+    const { unfreeze } = await import("./freeze");
+    const { premiosDeLosCampos } = await import("./premios");
+    const vistos: string[][] = [];
+    document.getElementById("prize")?.addEventListener("tinkazo:premio", () => vistos.push(premiosDeLosCampos()));
+    unfreeze("Ana\nBeto\nCeci");
+    expect(vistos.at(-1)).toEqual(["", "", ""]);
+  });
+
   it("una campaña que pasa después de un sorteo de tres premios por lugar sella solo el premio de la campaña", async () => {
     armarPagina(3);
     await escribirPremios(TRES);
@@ -195,7 +206,7 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
       // Una campaña (o el ensayo) dice que van todos juntos: con la ruleta, tres giros.
       state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
       sellado();
-      expect(state.paceSeconds("normal")).toBe(66);
+      expect(state.paceSeconds("normal")).toBe(43);
       // Se suelta el sello fuera del ensayo, y el sorteo que sigue es uno normal de a uno: un giro por show.
       unfreeze("");
       sellado();
@@ -205,7 +216,7 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
       state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
       unfreeze("");
       sellado();
-      expect(state.paceSeconds("normal")).toBe(66);
+      expect(state.paceSeconds("normal")).toBe(43);
     } finally {
       state.setPremiosEnShow(1);
       state.app.frozen = null;

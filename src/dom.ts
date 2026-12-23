@@ -9,3 +9,9 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 
 /** Escapa texto para insertarlo en innerHTML. */
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ESC[c] ?? c);
+
+/** Le dice a la hoja de estilos cuántas letras tiene la palabra más larga (`--largo`): con eso achica la letra antes de partirla. */
+export function conLargo<E extends HTMLElement>(el: E): E {
+  el.style.setProperty("--largo", `${Math.max(...(el.textContent ?? "").split(/\s/).map((p) => p.length))}`);
+  return el;
+}

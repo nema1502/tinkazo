@@ -98,12 +98,11 @@ describe("recursos públicos de marca", () => {
   it("lo que no también enseña las dos reglas de docs/marca.md: sin comillas angulares y sin punto y coma", () => {
     const html = leer("marca.html");
     const guia = leer("docs/marca.md");
-    const plano = (s: string): string => s.replace(/<[^>]+>/g, "");
     // maNo6 lleva negrita y cursiva: el ejemplo enseña cómo se nombra un botón. La copia del HTML es la del diccionario.
     for (const [clave, atributo] of [["maNo6", "data-i-html"], ["maNo7", "data-i"]] as const) {
       expect(html).toContain(`<li ${atributo}="${clave}">${T.es[clave]}</li>`);
       for (const lang of ["es", "en"] as const) {
-        expect(plano(String(T[lang][clave])), `${lang} ${clave}`).not.toMatch(/[\u00ab\u00bb;]/);
+        expect(String(T[lang][clave]), `${lang} ${clave}`).not.toMatch(/[\u00ab\u00bb;]/);
         expect(String(T[lang][clave]), `${lang} ${clave}`).not.toMatch(/["\u201c\u201d]/);
       }
     }
@@ -514,10 +513,12 @@ describe("kit de marca, segunda vuelta", () => {
       const variantes = ruta.includes("{l}") ? LANGS_K.map(l => ruta.replaceAll("{l}", l)) : ruta.includes("{en}") ? [ruta.replaceAll("{en}", ""), ruta.replaceAll("{en}", "-en")] : [ruta];
       for (const v of variantes) expect(existsSync(`${raiz}${v}`), v).toBe(true);
     }
-    for (const n of [...WEB_LOGOS, ...STICKERS_NUEVOS.filter(n => !/-(es|en)-/.test(n)), "kit-portada"]) expect(html, n).toContain(`/marca/${n}`);
+    for (const n of [...WEB_LOGOS, ...STICKERS_NUEVOS.filter(n => !/-(es|en)-/.test(n))]) expect(html, n).toContain(`/marca/${n}`);
     for (const [id] of REDES) expect(html, id).toContain(`/marca/redes-${id}-claro-es.png`);
     for (const t of TEMAS_K) { expect(html).toContain(`/marca/afiche-evento-a4-${t}-es.pdf`); expect(html).toContain(`/marca/cartel-mesa-a5-${t}-es.svg`); }
     for (const n of ["stickers-hoja-a4-es", "stickers-hoja-a4-7cm-es"]) for (const e of ["pdf", "svg"]) expect(html).toContain(`/marca/${n}.${e}`);
+    // La portada del kit mostraba dibujos que ya no son los de ahora: la página abre con su título. El archivo sigue en su ZIP.
+    expect(html).not.toContain("kit-portada");
     expect(leer("src/marca.ts")).toContain("data-src");
     expect(leer("src/marca.ts")).toContain("onLangChange(actualizarTodo)");
   });
@@ -694,7 +695,7 @@ describe("colección de stickers con personaje", async () => {
 });
 
 // Los impresos del stand (roll-up y banner de mesa) y lo que necesita quien nos pone de sponsor.
-const JUEGOS_FOTO = ["race", "oruro", "guajojo", "toborochi", "pinata", "wheel"];
+const JUEGOS_FOTO = ["race", "sapo", "guajojo", "toborochi", "pinata", "wheel"];
 const IMPRESOS = LANGS_K.flatMap(l => [`rollup-85x200-${l}`, `rollup-100x200-${l}`, `banner-mesa-120x40-${l}`]);
 const VISTAS = LANGS_K.flatMap(l => [`vista-rollup-85x200-${l}`, `vista-banner-mesa-120x40-${l}`]);
 const PARED = ["horizontal", "cuadrado"].flatMap(d => ["", "-oscuro", "-negro", "-blanco"].map(v => `logo-pared-${d}${v}`));

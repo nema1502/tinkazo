@@ -39,6 +39,15 @@ describe("precargar3D", () => {
     await expect(precargar3D("trompo", { "./trompo-3d.ts": async () => { throw new Error("se cortó"); } })).resolves.toBeUndefined();
     await expect(precargar3D("nada", {})).resolves.toBeUndefined();
   });
+
+  it("con la lista ya cerrada, el juego que sabe hacerlo prepara a su gente, y si eso falla no pasa nada", async () => {
+    const listas: string[][] = [], modulo = { "./trompo-3d.ts": async () => ({ preparar3D: (n: readonly string[]) => void listas.push([...n]) }) };
+    await precargar3D("trompo", modulo);
+    expect(listas).toEqual([]);
+    await precargar3D("trompo", modulo, ["Ana", "Beto"]);
+    expect(listas).toEqual([["Ana", "Beto"]]);
+    await expect(precargar3D("trompo", { "./trompo-3d.ts": async () => ({ preparar3D: () => { throw new Error("no"); } }) }, ["Ana"])).resolves.toBeUndefined();
+  });
 });
 
 describe("conTope", () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
-import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
+import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./noche-textos";
 
 /**
  * La página de evento pide sus textos por clave (`t("evXxx")`). `textos.test.ts`
@@ -19,8 +19,9 @@ describe("textos de la página de evento", () => {
 
   it("el código pide claves, y todas existen en español y en inglés", () => {
     expect(claves.size).toBeGreaterThan(20);
-    // Los de la noche completa a la vista no van en el diccionario de la herramienta: bajan con su código (`noche-textos.ts`).
-    const de = (l: "es" | "en", k: string): unknown => T[l][k] ?? TEXTOS_DE_LA_NOCHE[l][k];
+    // Los de la noche completa a la vista no van en el diccionario de la herramienta: bajan con su código, y los dos de
+    // cuando ese código no está van en el de las páginas (`noche-textos.ts`).
+    const de = (l: "es" | "en", k: string): unknown => T[l][k] ?? TEXTOS_DE_LA_NOCHE[l][k] ?? (TEXTOS_SIN_LA_NOCHE[l] as Record<string, string>)[k];
     const faltan = [...claves].filter((k) => typeof de("es", k) !== "string" || typeof de("en", k) !== "string");
     expect(faltan).toEqual([]);
   });

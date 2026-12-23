@@ -6,33 +6,38 @@
  */
 
 import type { Clave } from "./clave";
-import { grilla, llaveDe, medidas, poseDe, rectangulos, type Grilla, type Momento, type Nivel } from "./figuras";
+import { colorDe, grilla, llaveDe, tonosDe, type Grilla, type Momento, type Nivel } from "./figuras";
 import { crearMemoria } from "./memoria";
 import { TONOS_DE_LA_PAGINA, type Tonos } from "./tonos";
+import type { Borde } from "./trazos";
 
-/** El lado del cuadrado, en celdas. Los dos tamaños dejan el mismo aire: pasar de uno al otro no mueve la figura. */
-export const LADO: Readonly<Record<Nivel, number>> = { chico: 20, grande: 60 };
-/** El de una pose, que necesita lugar para los brazos y para lo que sostienen. La celda queda más chica en el mismo cuadrado. */
-export const LADO_DE_POSE: Readonly<Record<Nivel, number>> = { chico: 36, grande: 94 };
+export { LADO, LADO_DE_POSE } from "./figuras";
 
-/** Lo ya armado, en caracteres. Entran las 2.000 chicas de la lista más larga, o unas 900 grandes. */
-export const SVGS = /* @__PURE__ */ crearMemoria<string>(4_000_000);
+/** Lo ya armado, en caracteres. Entran las 2.000 chicas de la lista más larga, también con el aire de quien está en una fila, o la mitad de las grandes. */
+export const SVGS = /* @__PURE__ */ crearMemoria<string>(9_000_000);
 
 export function figuraSvg(clave: Clave | null, nivel: Nivel, momento?: Momento, tonos: Tonos = TONOS_DE_LA_PAGINA): string {
-  return SVGS.pedir(llaveDe(clave, nivel, momento, tonos), () => pintar(grilla(clave, nivel, momento), nivel, tonos, momento), (svg) => svg.length);
+  return SVGS.pedir(llaveDe(clave, nivel, momento, tonos), () => pintar(grilla(clave, nivel, momento), tonosDe(tonos, momento)), (svg) => svg.length);
 }
 
-function pintar(g: Grilla, nivel: Nivel, tonos: Tonos, momento?: Momento): string {
-  const { ancho, alto } = medidas(nivel, momento), pose = poseDe(momento), lado = (pose ? LADO_DE_POSE : LADO)[nivel];
-  const trazo = (cumple: (v: number) => boolean): string => rectangulos(g, cumple).map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}H${x}z`).join("");
-  const tono = (n: number, color: string): string => {
-    const d = trazo((v) => v === n);
-    return d && `<path d="${d}" fill="${color}"/>`;
-  };
-  // El contorno y el resplandor van debajo: la mitad de adentro la tapa la figura.
-  const silueta = trazo(Boolean), grosor = nivel === "grande" ? 2 : 1;
-  const alrededor = (color: string, veces: number): string => `<path d="${silueta}" fill="none" stroke="${color}" stroke-width="${veces * grosor}"/>`;
-  return `<svg class="fig" xmlns="http://www.w3.org/2000/svg" viewBox="${(ancho - lado) / 2} ${alto - lado} ${lado} ${lado}" shape-rendering="crispEdges" aria-hidden="true">` +
-    (pose?.brillo && tonos.brillo ? alrededor(tonos.brillo[0], 4) + alrededor(tonos.brillo[1], 2) : "") +
-    `${alrededor(tonos.borde, 1)}${tono(1, tonos.principal)}${tono(4, tonos.sombra)}${tono(3, tonos.medio)}${tono(2, tonos.detalle)}</svg>`;
+function pintar(g: Grilla, tonos: Tonos): string {
+  // El recorte es por abajo: la figura está apoyada, y hay páginas que muestran lo que se sale del cuadro.
+  const { lado, trazos, bordes } = g, linea = (color: string, ancho = 0): string => (ancho ? ` stroke="${color}" stroke-width="${ancho}"` : ""), relleno = (color: string): string => ` fill="${color}"`;
+  // El resplandor va por detrás: cada forma, más ancha. El aire va encima de todo y tapa de a poco: quien está lejos pierde fuerza, y sus colores siguen siendo los suyos.
+  const alrededor = (color: string, mas: number, van: readonly Borde[] = bordes): string => van.map(({ d, ancho }) => `<path d="${d}"${ancho ? "" : relleno(color)}${linea(color, ancho + mas)}/>`).join("");
+  return `<svg class="fig" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${lado} ${lado}" fill="none" stroke-linecap="round" stroke-linejoin="round" clip-path="inset(-30% -30% 0)" aria-hidden="true">` +
+    (tonos.brillo ?? []).map((color, i) => alrededor(color, lado * (0.085 - 0.045 * i))).join("") +
+    trazos.map(({ d, tinta, ancho, alfa }) => { const c = colorDe(g, tinta, tonos.oro); return `<path d="${d}"${ancho ? linea(c, ancho) : relleno(c)}${alfa ? ` opacity="${alfa}"` : ""}/>`; }).join("") +
+    `${tonos.aire ? `<g opacity="${tonos.aire[1]}">${alrededor(tonos.aire[0], 0, todoLoQueSeVe(g))}</g>` : ""}</svg>`;
+}
+
+/**
+ * Lo que tapa el aire: las formas y también cada línea, por fina que sea. La luz de atrás del pelo, el pulgar o el cordón del gorro asoman
+ * de las formas, y sin esto quedarían brillando en quien está lejos. Lo de un mismo grosor va junto, en un solo trazo.
+ */
+function todoLoQueSeVe({ bordes, trazos }: Grilla): Borde[] {
+  const van = new Map<number, string>(), suma = (d: string, ancho: number): unknown => van.set(ancho, (van.get(ancho) ?? "") + d);
+  for (const { d, ancho } of bordes) if (!ancho) suma(d, 0);
+  for (const { d, ancho } of trazos) if (ancho) suma(d, ancho);
+  return [...van].map(([ancho, d]) => ({ d, ancho }));
 }

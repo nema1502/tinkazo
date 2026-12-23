@@ -333,6 +333,7 @@ function pintarDeshacer(): void {
   // Mientras se puede deshacer, esa es la única acción de la tarjeta: no se arma otro QR por un toque accidental.
   const crear = document.getElementById("sala-crear");
   if (crear) crear.hidden = deshacible !== null;
+  document.dispatchEvent(new Event(CAMBIO_LA_SALA));
 }
 
 /* ------------------------------------------------------------ la sala */
@@ -605,7 +606,37 @@ function pintarVerQr(): void {
   if (boton) boton.hidden = sala === null;
 }
 
+/** El aviso de que cambió algo de la sala: el QR, quienes llegaron o lo que se dice de ellos. Lo oye la pantalla del mundo. */
+export const CAMBIO_LA_SALA = "tinkazo:stand-sala";
+
+/** Alguien que se sumó con su celular. `espera`: llegó con la ronda en marcha y entra en la que sigue. */
+export interface QuienSeSumo {
+  n: number;
+  nombre: string;
+  espera: boolean;
+}
+
+/** Quienes se sumaron con su celular, en el orden en que llegaron. Los que están para revisar todavía no cuentan. */
+export const quienesSeSumaron = (): QuienSeSumo[] =>
+  [...entradas].filter(([, e]) => e.estado === "ok").map(([n, e]) => ({ n, nombre: e.nombre, espera: !e.puesta }));
+
+/** El enlace del QR abierto, o vacío si no hay ninguno. */
+export const enlaceDelQr = (): string => (sala === null ? "" : enlaceDeSala(sala));
+
+/** Quita a quien se sumó con su celular, con el mismo Deshacer que su cruz de la tarjeta. Dice si esa persona era de la sala. */
+export function quitarDeLaSala(nombre: string): boolean {
+  const suya = [...entradas].reverse().find(([, e]) => e.estado === "ok" && e.nombre === nombre);
+  if (!sala || !suya) return false;
+  quitar(suya[0]);
+  return true;
+}
+
 function pintar(): void {
+  pintarLaTarjeta();
+  document.dispatchEvent(new Event(CAMBIO_LA_SALA));
+}
+
+function pintarLaTarjeta(): void {
   const panel = document.getElementById("stand-sala");
   if (!panel) return;
   const abierta = sala !== null;
