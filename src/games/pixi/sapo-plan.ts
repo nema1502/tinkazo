@@ -101,13 +101,10 @@ export interface Throw {
 export const MOUTH: Point = { x: 0, y: FROG_R * 0.15 };
 
 export interface PlanOpts {
-  /** Misses before the last winner's final throw. */
+  /** Misses before the final throw. */
   lastMisses: number;
-  /** Near misses before the last winner's final throw (after the misses). */
+  /** Near misses before the final throw (after the misses). */
   lastNears: number;
-  /** Same, for every other winner. */
-  otherMisses: number;
-  otherNears: number;
 }
 
 export type ArcName = "remontada" | "susto" | "duelo" | "tapada";
@@ -116,16 +113,16 @@ export type ArcName = "remontada" | "susto" | "duelo" | "tapada";
 export function optsForArc(arc: ArcName): PlanOpts {
   switch (arc) {
     case "susto":
-      return { lastMisses: 2, lastNears: 2, otherMisses: 1, otherNears: 0 };
+      return { lastMisses: 2, lastNears: 2 };
     case "duelo":
-      return { lastMisses: 2, lastNears: 2, otherMisses: 1, otherNears: 0 };
+      return { lastMisses: 2, lastNears: 2 };
     case "remontada":
       // Dos "casi" en vez de uno: cada uno nombra a alguien, con la
       // calcomanía y el clinc, que es lo que más mueve a la sala. Eran cuatro
       // tiros a la madera seguidos y un solo "casi".
-      return { lastMisses: 3, lastNears: 2, otherMisses: 1, otherNears: 0 };
+      return { lastMisses: 3, lastNears: 2 };
     case "tapada":
-      return { lastMisses: 1, lastNears: 1, otherMisses: 1, otherNears: 0 };
+      return { lastMisses: 1, lastNears: 1 };
   }
 }
 
@@ -209,15 +206,16 @@ function planHit(L: Layout, slot: number, rng: () => number): Point {
 }
 
 /**
- * The whole toss sequence, in order. For each winner (in `winnerSlots` order):
- * `misses` throws on the bare table, then `nears` rim throws, then the hit in
- * that winner's hole. The last winner closes the draw.
+ * The whole toss sequence, in order. With one winner: `misses` throws on the bare table, then `nears` rim throws, then the
+ * hit in that winner's hole, which closes the draw.
  *
- * A near miss rests on the rim of any hole that is still free, the winner's
- * own included, and the narrator names whoever sits there. Until 4 October
- * 2026 it always went to a neighbour of the winner's hole: with two near
- * misses the winner sat right between them, eight seconds early. Now where
- * the ring dances says nothing about who wins.
+ * With two winners or more the game does not get longer: the tension throws happen once, the ones of the last winner, and
+ * then every hit, one right after the other in `winnerSlots` order. They all leave the hand together (`tiemposDeTiros`):
+ * nobody is singled out before the end, and every prize gets its moment.
+ *
+ * A near miss rests on the rim of any hole, the winner's own included, and the narrator names whoever sits there. Until
+ * 4 October 2026 it always went to a neighbour of the winner's hole: with two near misses the winner sat right between
+ * them, eight seconds early. Now where the ring dances says nothing about who wins.
  */
 export function planThrows(n: number, winnerSlots: readonly number[], rng: () => number, opts: PlanOpts, boca = false): Throw[] {
   const L = holeLayout(n);
@@ -231,38 +229,32 @@ export function planThrows(n: number, winnerSlots: readonly number[], rng: () =>
   }
   const out: Throw[] = [];
   const lastTurn = winnerSlots.length - 1;
+  const misses = clampInt(opts.lastMisses, 0, MAX_MISSES);
+  const nears = clampInt(opts.lastNears, 0, MAX_NEARS);
+  for (let i = 0; i < misses; i++) {
+    const landing = planMiss(L, rng);
+    out.push({ kind: "miss", turn: lastTurn, landing, exit: exitFrom(L, landing, rng) });
+  }
+  const free = Array.from({ length: holes }, (_, s) => s);
+  for (let i = 0; i < nears; i++) {
+    const rimSlot = free[Math.floor(rng() * free.length)] as number;
+    const landing = planNear(L, rimSlot, rng);
+    out.push({ kind: "near", turn: lastTurn, landing, rimSlot, exit: exitFrom(L, landing, rng) });
+  }
   winnerSlots.forEach((slot, turn) => {
-    const isLast = turn === lastTurn;
-    const misses = clampInt(isLast ? opts.lastMisses : opts.otherMisses, 0, MAX_MISSES);
-    const nears = clampInt(isLast ? opts.lastNears : opts.otherNears, 0, MAX_NEARS);
-    for (let i = 0; i < misses; i++) {
-      const landing = planMiss(L, rng);
-      out.push({ kind: "miss", turn, landing, exit: exitFrom(L, landing, rng) });
-    }
-    // Holes already won in an earlier turn carry a medal: a ring on that rim
-    // would name someone who already has a prize.
-    const won = new Set(winnerSlots.slice(0, turn));
-    const free = Array.from({ length: holes }, (_, s) => s).filter((s) => !won.has(s));
-    for (let i = 0; i < nears; i++) {
-      const rimSlot = free[Math.floor(rng() * free.length)] as number;
-      const landing = planNear(L, rimSlot, rng);
-      out.push({ kind: "near", turn, landing, rimSlot, exit: exitFrom(L, landing, rng) });
-    }
     const landing = planHit(L, slot, rng);
     out.push({ kind: "hit", turn, landing, targetSlot: slot, exit: landing });
   });
   // La boca: un fallo cualquiera, de cualquier arco, entra a la boca de la rana.
   // Se elige al final, con el mismo azar, así que el resto del guion no cambia.
-  // Lo que escupe cae sobre el aro de un agujero que todavía no ganó nadie (el
-  // del ganador también, a veces): como un casi, sin nombrar a nadie.
+  // Lo que escupe cae sobre el aro de un agujero cualquiera (el del ganador
+  // también, a veces): como un casi, sin nombrar a nadie.
   if (boca) {
     const fallos = out.flatMap((t, i) => (t.kind === "miss" ? [i] : []));
     if (fallos.length) {
       const i = fallos[Math.floor(rng() * fallos.length)] as number;
       const t = out[i] as Throw;
-      const ganados = new Set(winnerSlots.slice(0, t.turn));
-      const libres = Array.from({ length: holes }, (_, s) => s).filter((s) => !ganados.has(s));
-      const rimSlot = libres[Math.floor(rng() * libres.length)] as number;
+      const rimSlot = free[Math.floor(rng() * free.length)] as number;
       const spit = planNear(L, rimSlot, rng);
       out[i] = { ...t, landing: { ...MOUTH }, exit: { ...MOUTH }, boca: { spit, rimSlot, exit: exitFrom(L, spit, rng) } };
     }
@@ -270,22 +262,151 @@ export function planThrows(n: number, winnerSlots: readonly number[], rng: () =>
   return out;
 }
 
+/* ============================================================================ el camino de la última argolla */
+
+/**
+ * Por dónde pasa la última argolla entre la mano y la cabeza de quien se la queda. Hasta el 22 de diciembre de 2026 iba derecho a su
+ * agujero, y quien seguía la línea acertaba tres de cada cuatro veces, tres segundos antes de que cayera. Ahora va siempre primero al
+ * sapo del medio, y de ahí salta de cabeza en cabeza: dónde anda no dice quién se la queda. Cuándo sale, cuándo cae y sobre quién no
+ * cambia: eso lo pone el plan.
+ */
+export interface PasoDelCamino {
+  /** La fracción del vuelo en que llega. */
+  u: number;
+  /** `sapo`: pega en el sapo del medio. `boca`: se la traga. `cabeza`: pega en la ranita del agujero `slot`. */
+  en: "sapo" | "boca" | "cabeza";
+  slot?: number;
+  /** Hasta qué fracción del vuelo se queda ahí. Sin decirlo, rebota en el acto. */
+  hasta?: number;
+  /** Cuánto se levanta en el salto que la trae hasta acá, en unidades de la mesa. */
+  salto: number;
+}
+
+/**
+ * El azar del camino: sale de la semilla de la ronda, de un pedazo que el show no usa para lo demás. Así elegir por dónde pasa la última
+ * argolla no gasta ningún número del azar del show, y a la misma ronda le siguen tocando las mismas frases del relator.
+ */
+export function azarDelCamino(randomness: string | undefined): () => number {
+  let s = parseInt((randomness ?? "").slice(8, 16), 16) | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let q = Math.imul(s ^ (s >>> 15), 1 | s);
+    q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q;
+    return ((q ^ (q >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Los momentos del camino, en fracción del vuelo. */
+const TOCA_SAPO = 0.4;
+const TRAGA = 0.36;
+const ESCUPE = 0.62;
+
+/**
+ * El camino de la última argolla según el arco. `slot` es la ranita que se la queda. Con dos personas es siempre un duelo.
+ *
+ * - remontada: dos cabezas cualquiera la cabecean y la tercera se la queda;
+ * - duelo: dos se la pasan, ida, vuelta e ida, y en el último salto o cae en la misma o cruza a la otra, mitad y mitad. Los pases son
+ *   siempre a las mismas horas: con dos pases o tres según quién ganaba, el ritmo lo decía;
+ * - susto: se sienta en una cabeza y se inclina. Una de cada tres veces se queda ahí, y si no, salta a otra;
+ * - tapada: el sapo se la traga, silencio, y la escupe tan alto que cae del cielo.
+ */
+export function caminoDeLaUltima(n: number, slot: number, arc: ArcName, rng: () => number): PasoDelCamino[] {
+  const holes = holeLayout(n).holes.length;
+  const otra = (...no: number[]): number => {
+    const L = Array.from({ length: holes }, (_, s) => s).filter((s) => !no.includes(s));
+    return L[Math.floor(rng() * L.length)] as number;
+  };
+  const sapo: PasoDelCamino = { u: TOCA_SAPO, en: "sapo", salto: 0.95 };
+  const final = (salto: number): PasoDelCamino => ({ u: 1, en: "cabeza", slot, salto });
+  const cabeza = (u: number, s: number, salto = 0.3): PasoDelCamino => ({ u, en: "cabeza", slot: s, salto });
+  switch (holes < 3 ? "duelo" : arc) {
+    case "duelo": {
+      const rival = otra(slot), [una, dos] = rng() < 0.5 ? [rival, slot] : [slot, rival];
+      return [sapo, cabeza(0.54, una), cabeza(0.67, dos), cabeza(0.8, una), final(0.36)];
+    }
+    case "susto": {
+      const queda = rng() < 1 / 3, donde = queda ? slot : otra(slot);
+      return [sapo, { ...cabeza(0.6, donde, 0.4), hasta: queda ? 1 : 0.8 }, ...(queda ? [] : [final(0.42)])];
+    }
+    case "tapada":
+      return [{ u: TRAGA, en: "boca", hasta: ESCUPE, salto: 0.85 }, final(2.6)];
+    default: {
+      const segunda = otra(slot);
+      return [sapo, cabeza(0.58, otra(segunda), 0.36), cabeza(0.77, segunda, 0.4), final(0.44)];
+    }
+  }
+}
+
+/**
+ * El camino de cada argolla del puñado, con dos premios o más: van juntas a la boca del sapo, que las escupe de a una. `traga` y
+ * `escupe` son fracciones del vuelo de esa argolla.
+ */
+export const caminoDelPunado = (slot: number, traga: number, escupe: number): PasoDelCamino[] => [
+  { u: traga, en: "boca", hasta: escupe, salto: 0.6 }, { u: 1, en: "cabeza", slot, salto: 0.7 },
+];
+
+/** Dónde está la argolla por su camino: el punto de la mesa, la altura, y qué toca o tocó por última vez. */
+export interface EnElCamino {
+  x: number;
+  y: number;
+  alto: number;
+  /** El paso en el que está apoyada ahora, o null si va por el aire. */
+  posada: PasoDelCamino | null;
+  /** El último paso que ya tocó, o null. */
+  toco: PasoDelCamino | null;
+  /** Hacia dónde va, o null si ya llegó al final. */
+  va: PasoDelCamino | null;
+  /** Cuánto de su tamaño: se achica al entrar en la boca del sapo y crece al salir, así le cabe entre los labios. */
+  escala: number;
+}
+
+/**
+ * Dónde pega la argolla en el sapo del medio: en el hocico, adelante de los ojos, para que apoye plana sin meterse en ellos. Y por dónde
+ * se la traga: los labios, no el centro de la cabeza.
+ */
+export const NARIZ: Point = { x: 0, y: FROG_R * 0.5 };
+export const LABIOS: Point = { x: 0, y: FROG_R * 0.55 };
+/** La altura del hocico y la de la boca, contra el radio del sapo. */
+export const NARIZ_ALTO = 1.16;
+export const BOCA_ALTO = 0.7;
+/** El tamaño de la argolla entre los labios, y qué parte del salto tarda en achicarse o en crecer. */
+const ENTRE_LABIOS = 0.3;
+const SE_ACHICA = 0.25;
+
+/** La posición de la argolla en la fracción `f` de su vuelo. `cabeza` es la altura a la que se apoya en una ranita. */
+export function enElCamino(camino: readonly PasoDelCamino[], mano: Point, L: Layout, cabeza: number, f: number): EnElCamino {
+  const donde = (p: PasoDelCamino): Point & { alto: number } => {
+    if (p.en === "cabeza") return { ...(L.holes[p.slot as number] as Point), alto: cabeza };
+    return p.en === "sapo" ? { ...NARIZ, alto: NARIZ_ALTO * L.frogR } : { ...LABIOS, alto: BOCA_ALTO * L.frogR };
+  };
+  let de: Point & { alto: number } = { ...mano, alto: 0 }, desde = 0, toco: PasoDelCamino | null = null;
+  for (const p of camino) {
+    const a = donde(p);
+    if (f < p.u) {
+      const k = (f - desde) / Math.max(1e-6, p.u - desde), sale = toco?.en === "boca";
+      const chica = Math.max(sale ? 1 - k / SE_ACHICA : 0, p.en === "boca" ? 1 - (1 - k) / SE_ACHICA : 0);
+      return {
+        x: de.x + (a.x - de.x) * k, y: de.y + (a.y - de.y) * k, alto: de.alto + (a.alto - de.alto) * k + 4 * p.salto * k * (1 - k), posada: null, toco, va: p,
+        escala: 1 - (1 - ENTRE_LABIOS) * Math.max(0, chica),
+      };
+    }
+    toco = p;
+    if (f < (p.hasta ?? p.u) || p === camino[camino.length - 1]) return { ...a, posada: p, toco, va: null, escala: p.en === "boca" ? ENTRE_LABIOS : 1 };
+    de = a;
+    desde = p.hasta ?? p.u;
+  }
+  return { ...de, posada: null, toco, va: null, escala: 1 };
+}
+
 /**
  * La toma de la cámara 3D para cada tiro (`sapo-3d.ts`). La cámara no decide nada: es cosmética y solo cambia desde
  * dónde se mira lo que el plan ya puso.
  *
  * - `seguir`: la cámara baja y se acerca a la argolla mientras vuela, desde el lado de la mano, y se aleja al golpe.
- * - `moneda`: el tiro del ganador, el último del plan (el acierto del último ganador, en su agujero): la cámara se va
- *   detrás de la argolla desde que sale de la mano, se acerca con ella y la ve entrar.
+ * - `ultima`: el último tiro. La cámara mira al sapo del medio con todas las ranitas en cuadro, sin seguir a la argolla: no dice
+ *   nada. Recién cuando cae va de frente a quien se quedó con ella.
  */
-export type Toma = "seguir" | "moneda";
-
-/**
- * Los momentos de la toma `moneda`, en fracción del vuelo del último tiro (de 0 a 1), en orden: `suelta` (la cámara
- * baja desde la del director hasta quedar detrás de la argolla), `vuela` (la sigue de cerca) y `entra` (se acerca y
- * cierra el cuadro sobre el agujero hasta verla hundirse).
- */
-export const MOMENTOS_MONEDA = { suelta: 0, vuela: 0.2, entra: 0.68 } as const;
+export type Toma = "seguir" | "ultima";
 
 /** Duration of a throw's flight, in game seconds. The grand (last winner's) throws are slower. */
 export function throwTime(kind: ThrowKind, grand: boolean): number {

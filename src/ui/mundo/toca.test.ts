@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { queToca, queVaAlLado, type Lectura } from "./toca";
+
+/** Qué dice la tecla después de sellar (#773): siempre una sola acción, y siempre la de un botón que ya existe. */
+const lectura = (mas: Partial<Lectura> = {}): Lectura => ({
+  revelado: false, clase: "sorteo", lanzar: { texto: "Lanzar el sorteo", apagado: true, deSiempre: true }, falta: false, reponiendo: false, volviendo: false, sigue: null, faltaGuardar: false, guardaSolo: false, varios: false, enDuda: false, faltaPagar: false, pagoSinVer: false, alcanza: true, ...mas,
+});
+const listo = { texto: "Lanzar el sorteo", apagado: false, deSiempre: true };
+
+describe("antes del resultado", () => {
+  it("falta un momento, sin contar segundos, y el toque vuelve al viaje", () => {
+    const q = queToca(lectura({ falta: true }));
+    expect(q).toEqual({ dice: { clave: "espMomento" }, hace: "btn-espera", tambien: "alViaje" });
+  });
+  it("con el número y nadie que lo abrió, invita a ver el juego", () => {
+    expect(queToca(lectura({ lanzar: listo }))).toEqual({ dice: { clave: "verElJuego" }, hace: "btn-draw" });
+  });
+  it("lo que el botón de siempre dice después de una falla se lee tal cual, y se toca", () => {
+    expect(queToca(lectura({ lanzar: { texto: "Reintentar", apagado: false, deSiempre: false } }))).toEqual({ dice: { texto: "Reintentar" }, hace: "btn-draw" });
+  });
+  it("al recargar, hasta saber si ya había salido no se vuelve a sortear", () => {
+    expect(queToca(lectura({ reponiendo: true, lanzar: listo }))).toEqual({ dice: { clave: "espMomento" }, hace: null });
+  });
+  it("mientras la cuenta vuelve, o se está sorteando, no se toca", () => {
+    expect(queToca(lectura({ volviendo: true, lanzar: listo })).hace).toBeNull();
+    expect(queToca(lectura()).hace).toBeNull();
+  });
+  it("nada va al lado: no se ofrece otra cosa", () => {
+    expect(queVaAlLado(lectura({ lanzar: listo }))).toEqual([]);
+  });
+});
+
+describe("con el resultado", () => {
+  const salio = (mas: Partial<Lectura>): Lectura => lectura({ revelado: true, ...mas });
+  it("si queda un premio, la tecla lo nombra", () => {
+    expect(queToca(salio({ sigue: "Polera", varios: true }))).toEqual({ dice: { clave: "elQueSigue", premio: "Polera" }, hace: "btn-again-sin" });
+    expect(queToca(salio({ sigue: "" })).dice).toEqual({ clave: "otroMasSale" });
+  });
+  it("si no queda ninguno, otro sorteo. Sin gente para otro, la lista", () => {
+    expect(queToca(salio({}))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
+    expect(queToca(salio({ alcanza: false })).hace).toBe("btn-again-nueva");
+  });
+  it("si falta guardar, eso es lo primero, y con premios por salir va al lado", () => {
+    const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false };
+    expect(queToca(salio({ faltaGuardar: true, lanzar }))).toEqual({ dice: { texto: "Guardar el sorteo" }, hace: "btn-draw" });
+    expect(queVaAlLado(salio({ faltaGuardar: true, lanzar }))).toEqual(["todos", "mandar", "otro"]);
+    expect(queVaAlLado(salio({ faltaGuardar: true, lanzar, sigue: "Bici" }))).toEqual(["guardar"]);
+  });
+  it("si se guarda solo en cuanto se pueda, la tecla sigue con lo suyo y Guardar queda al lado para probar ya", () => {
+    const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false }, espera = { guardaSolo: true, lanzar };
+    expect(queToca(salio(espera))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
+    expect(queVaAlLado(salio(espera))).toEqual(["todos", "mandar", "guardar"]);
+    expect(queToca(salio({ ...espera, sigue: "Bici" })).hace).toBe("btn-again-sin");
+    expect(queVaAlLado(salio({ ...espera, sigue: "Bici" }))).toEqual(["guardar"]);
+    // En un Amigo secreto la tecla manda a cada quien: Guardar no tiene otro lugar que el costado.
+    expect(queVaAlLado(salio({ ...espera, clase: "amigo" }))).toEqual(["otro", "guardar"]);
+    expect(queVaAlLado(salio({ faltaGuardar: true, lanzar, clase: "amigo" }))).toEqual(["otro", "guardar"]);
+  });
+  it("si falta pagar un premio en dinero se paga desde ahí, primero que nada", () => {
+    expect(queVaAlLado(salio({ faltaPagar: true }))).toEqual(["pagar", "todos", "mandar"]);
+    expect(queVaAlLado(salio({ faltaPagar: true, enDuda: true }))).toEqual([]);
+    // Lo que no se pudo mirar se va a ver. Si otro falta de verdad, ese manda.
+    expect(queVaAlLado(salio({ pagoSinVer: true }))).toEqual(["verPagos", "todos", "mandar"]);
+    expect(queVaAlLado(salio({ pagoSinVer: true, faltaPagar: true }))).toEqual(["pagar", "todos", "mandar"]);
+  });
+  it("si lo grabado no coincide no se ofrece mostrarlo ni mandarlo: esos botones no harían nada", () => {
+    expect(queVaAlLado(salio({ enDuda: true, varios: true }))).toEqual([]);
+    expect(queToca(salio({ enDuda: true, clase: "amigo" }))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
+    expect(queVaAlLado(salio({ enDuda: true, clase: "amigo" }))).toEqual([]);
+  });
+  it("la demo invita a hacerlo con tu lista, y al lado va otro juego", () => {
+    expect(queToca(salio({ clase: "demo" })).hace).toBe("demo");
+    expect(queVaAlLado(salio({ clase: "demo" }))).toEqual(["otroJuego"]);
+    expect(queVaAlLado(salio({ clase: "demo", varios: true }))).toEqual(["otroJuego", "todos"]);
+    // Con premios por salir todavía no hay a todos para ver.
+    expect(queVaAlLado(salio({ clase: "demo", varios: true, sigue: "Termo" }))).toEqual(["otroJuego"]);
+    expect(queToca(salio({ clase: "ensayo" })).hace).toBe("ens-mio");
+  });
+  it("en un Amigo secreto se manda a cada quien, y un orden de turnos se ve entero", () => {
+    expect(queToca(salio({ clase: "amigo" })).hace).toBe("todos");
+    // Ahí nadie tiene su ventana, que es donde vive Verlo de nuevo.
+    expect(queVaAlLado(salio({ clase: "turnos", varios: true }))).toEqual(["todos", "mandar", "deNuevo"]);
+  });
+});

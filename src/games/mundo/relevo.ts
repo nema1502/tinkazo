@@ -62,7 +62,9 @@ export function relevoDelEstadio(estadio: HTMLElement, oscuro: boolean, ronda: s
       traer().then(
         (m) => {
           if (suelto) return;
-          mundo = m.crearMundo(estadio, { juego: estadio.dataset.juego ?? "race", nombres, ganadores, oscuro, semilla: semillaDe(ronda) });
+          const juego = estadio.dataset.juego ?? "race";
+          // En el Guajojó quien se duerme no se va, tampoco si el show sigue en este mundo.
+          mundo = m.crearMundo(estadio, { juego, nombres, ganadores, oscuro, semilla: semillaDe(ronda), duermen: juego === "guajojo" });
           mirar();
           if (coronado) mundo.coronar();
         },

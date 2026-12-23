@@ -38,7 +38,7 @@ vi.mock("../stellar/wallet-pollar", () => ({
   submitsItself: (w: Billetera | null) => w?.submitsItself === true,
 }));
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => h.billetera }));
-vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion, claveDeSellar: () => "freeze", entraConGoogle: () => true, openPicker: async () => undefined }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion, entrar: async () => undefined, trasLaRetoma: () => Promise.resolve(), claveDeSellar: () => "freeze", entraConGoogle: () => true, openPicker: async () => undefined }));
 
 import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
 import { leerCampana } from "../campana/modelo";

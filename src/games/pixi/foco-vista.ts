@@ -1,5 +1,6 @@
 import { CanvasSource, Container, Sprite, Texture } from "pixi.js";
 import { avatarColor } from "../../avatar";
+import { AMARILLO, resalte } from "../cara";
 import { OPACIDAD_OSCURA, piezasDePenumbra, radioSano, type EstadoFoco } from "./foco";
 
 /**
@@ -31,7 +32,8 @@ export interface FocoPunto {
 /** El color de la cara de una persona como número, para su onda. */
 export const colorDeNombre = (name: string): number => {
   const n = parseInt((avatarColor(name) || "#ffc629").replace("#", ""), 16);
-  return Number.isFinite(n) ? n : 0xffc629;
+  // Con la cara nueva del show el amarillo es solo de quien ganó.
+  return Number.isFinite(n) && n !== AMARILLO ? n : resalte();
 };
 
 const TINTA = 0x0a0816;
@@ -259,7 +261,8 @@ export class FocoVista {
   /** Pone el foco en el estado `e`, sobre `p`, en una pantalla de `W` por `H` con la unidad `k`. */
   pintar(e: EstadoFoco, p: FocoPunto, W: number, H: number, k: number): void {
     this.armar();
-    const vivo = e.oscuro > 0.001 || e.destello > 0.001;
+    // Sin la penumbra (`sinPenumbra`) quedan las ondas y la foto del duelo, que siguen cuando el destello ya se fue.
+    const vivo = e.oscuro > 0.001 || e.destello > 0.001 || e.onda >= 0 || e.onda2 >= 0 || e.marco > 0.001;
     this.root.visible = vivo;
     if (!vivo) return;
     const r = radioSano(p.r, W, H, k);

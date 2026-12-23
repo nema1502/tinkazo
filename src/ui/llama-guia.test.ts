@@ -152,6 +152,18 @@ describe("el festejo", () => {
     expect(c().querySelectorAll(".llg-papel")).toHaveLength(1);
   });
 
+  it("va con su imagen grande, porque la pantalla final la agranda, y las demás con la chica", () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { set src(v: string) { pedidas.push(new URL(v, "https://ejemplo.test").pathname); } });
+    const dibujada = (): string => new URL(c().querySelector("image")?.getAttribute("href") ?? "", "https://ejemplo.test").pathname;
+    acompanar(c(), { pose: "festeja", linea: "Listo.", paso: 4, total: 4, avance: 1 });
+    expect(dibujada()).toBe("/llama/festeja.webp");
+    acompanar(c(), { pose: "espera", linea: "Un momento.", paso: 4, total: 4, avance: 1 });
+    expect(dibujada()).toBe("/llama/espera-chica.webp");
+    // La que se adelanta es la misma que después se dibuja.
+    expect(pedidas.sort()).toEqual(["/llama/anima-chica.webp", "/llama/espera-chica.webp", "/llama/festeja.webp", "/llama/preocupa-chica.webp", "/llama/saluda-chica.webp"]);
+  });
+
   it("si llega caminando, primero camina y después festeja", () => {
     acompanar(c(), { ...paso2, paso: 4, avance: 0.9 });
     acompanar(c(), { pose: "festeja", linea: "Listo.", paso: 4, total: 4, avance: 1 });
@@ -188,6 +200,10 @@ describe("con menos movimiento", () => {
     expect(bloque).toMatch(/animation:\s*none\s*!important/);
     expect(bloque).toMatch(/transition:\s*none\s*!important/);
     expect(css).toMatch(/\[data-quieta\][^{]*\{[^}]*animation:\s*none/);
+    // Los tres puntos de la espera son un `::after`, y el asterisco no los alcanza.
+    expect(css).toMatch(/\[data-pose="espera"\] \.llg-llama::after \{[^}]*animation:/);
+    expect(bloque).toMatch(/\.llg \*::after[^{]*\{ animation: none !important/);
+    expect(css).toMatch(/\.llg\[data-quieta\] \*::after \{ animation: none !important/);
   });
 });
 

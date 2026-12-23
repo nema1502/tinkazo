@@ -28,6 +28,38 @@ export function ordenDeMuestra(total: number, prize: string): number[] {
   return total > 1 && premiosDistintos(prize) ? orden.reverse() : orden;
 }
 
+let contado: { sello: object; comoSalen: boolean } | null = null;
+/**
+ * Con la pantalla del mundo los premios se cuentan en el orden en que salen: el primero que se sortea es el 1. Sin ella, por su lugar
+ * en lo sellado. Lo miran la espera, la tarjeta del juego, la escena de quien ganó y la barra de lo que sigue, y se decide una vez por
+ * sorteo: si esa pantalla llega o se va a la mitad, el número no cambia entre un premio y el que sigue.
+ */
+export function seCuentaComoSalen(sello: object | null): boolean {
+  const ahora = typeof document !== "undefined" && document.body?.dataset?.mundo === "1";
+  if (!sello) return ahora;
+  if (contado?.sello !== sello) contado = { sello, comoSalen: ahora };
+  return contado.comoSalen;
+}
+/** El número de un premio, contando desde uno: `va` es el orden en que sale, y `lugar`, el suyo en lo sellado. */
+export const numeroDelPremio = (sello: object | null, va: number, lugar: number): number => (seCuentaComoSalen(sello) ? va : lugar);
+
+/**
+ * Los premios en una línea, del primero que sale al último: «Termo, Polera y Bici». El texto sellado los numera al revés de como
+ * salen, y leerlo en la espera contradice lo que dice la tecla. Los iguales que salen seguidos van una vez, con cuántos son. Un
+ * texto sin lugares queda como está.
+ */
+export function premiosEnElOrdenQueSalen(prize: string, idioma: string): string {
+  const lugares = lugaresDeMeta(prize);
+  if (!lugares) return prize;
+  const grupos: { premio: string; son: number }[] = [];
+  for (const k of ordenDeMuestra(lugares.length, prize)) {
+    const premio = lugares[k]?.premio ?? "", ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo.premio.toLocaleLowerCase() === premio.toLocaleLowerCase()) ultimo.son++;
+    else grupos.push({ premio, son: 1 });
+  }
+  return new Intl.ListFormat(idioma, { type: "conjunction" }).format(grupos.map((g) => (g.son > 1 ? `${g.premio} x${g.son}` : g.premio)));
+}
+
 /**
  * Las posiciones de `winners` (desde cero) que la sala ya vio, de menor a mayor, para pintarlas cada una en su lugar.
  * `revelados` es cuántos shows se vieron. Sin él (la progresión de a uno no está en marcha), todas.
@@ -53,6 +85,26 @@ export function lugaresEnElOrdenVisto(total: number, revelados: number | undefin
 export function lugarRecienVisto(total: number, revelados: number | undefined, prize: string): number | null {
   if (revelados === undefined || revelados < 1 || total < 1) return null;
   return ordenDeMuestra(total, prize)[Math.min(revelados, total) - 1] ?? null;
+}
+
+/**
+ * Los lugares (desde cero, de menor a mayor) del show que viene: el que sigue o, con `todos`, todos los que faltan. Vacío si ya se
+ * vieron o si la progresión de a uno no está en marcha.
+ */
+export function lugaresDelProximoShow(total: number, revelados: number | undefined, prize: string, todos = false): number[] {
+  if (lugarDelProximoShow(total, revelados, prize) === null) return [];
+  const faltan = ordenDeMuestra(total, prize).slice(Math.max(0, revelados ?? 0));
+  return (todos ? faltan : faltan.slice(0, 1)).sort((a, b) => a - b);
+}
+
+/**
+ * Los shows que vio la sala, cada uno con sus lugares (desde cero, de menor a mayor): lo que repite Ver de nuevo. `juntosDesde` es
+ * cuántos lugares se habían visto cuando salieron juntos los que faltaban. Sin la progresión de a uno, un solo show con todos.
+ */
+export function showsVistos(total: number, revelados: number | undefined, prize: string, juntosDesde?: number): number[][] {
+  if (revelados === undefined) return total > 0 ? [Array.from({ length: total }, (_, k) => k)] : [];
+  const vistos = lugaresEnElOrdenVisto(total, revelados, prize), solos = Math.min(juntosDesde ?? vistos.length, vistos.length), juntos = vistos.slice(solos);
+  return [...vistos.slice(0, solos).map((k) => [k]), ...(juntos.length ? [juntos.sort((a, b) => a - b)] : [])];
 }
 
 /**

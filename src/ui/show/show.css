@@ -1,0 +1,277 @@
+/* La pantalla del show con la cara nueva (#773): el título sobre el mundo, lo que acompaña al juego, la escena de quien ganó y todos
+   juntos. Baja sola con la bandera del mundo (show.ts). El show siempre es de noche: los colores no siguen al tema de la página.
+   Un color, un significado: magenta la única acción, claro el texto y amarillo solo quien ganó. */
+body[data-mundo] {
+  --sg-noche: #171126; --sg-panel: #221a33; --sg-suave: #322843; --sg-suave-2: #43365a; --sg-canto: #0f0a1c;
+  --sg-tinta: #f6efe2; --sg-tinta-2: #d9d0bf; --sg-magenta: #ff5cb3; --sg-magenta-canto: #a52f6e; --sg-oro: #ffd24d; --sg-oro-canto: #a87b12;
+  --sg-letra: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --sg-rebote: cubic-bezier(.34, 1.56, .64, 1);
+}
+.sg-cuadritos { position: fixed; inset: 0; z-index: 90; width: 100%; height: 100%; pointer-events: none; }
+.sg-cosa { display: inline-block; flex: none; width: 1.5em; height: 1.5em; }
+.sg-cosa > * { display: block; width: 100%; height: 100%; }
+.sg-quien { display: block; flex: none; }
+.sg-quien > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
+
+/* ---------- El título del juego, sobre su mundo ---------- */
+body[data-mundo] .game-card { place-items: start center; padding-top: max(9vh, env(safe-area-inset-top, 0px)); background: var(--sg-noche); color: var(--sg-tinta); font-family: var(--sg-letra); animation: none; }
+body[data-mundo] .game-card.sg-con-mundo { background: none; }
+/* Lo que hace leer el texto, sin apagar el mundo: arriba, detrás de las letras, y nada abajo. */
+body[data-mundo] .game-card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(18 12 32 / .9), rgb(18 12 32 / .8) 46%, rgb(18 12 32 / 0) 84%); transition: opacity .35s; }
+body[data-mundo] .gc-fondo { inset: -40px; opacity: 1; filter: blur(16px); transform-origin: 50% 60%; animation: sg-meterse 1.1s cubic-bezier(.2, .8, .2, 1) .28s both; transition: opacity .3s; }
+body[data-mundo] .game-card.sg-con-mundo .gc-fondo { opacity: 0; }
+.stadium.st-previo canvas { animation: sg-meterse .9s cubic-bezier(.2, .8, .2, 1) both; }
+.stadium.st-previo :is(.st-top, .commentary) { visibility: hidden; }
+@keyframes sg-meterse { 0% { transform: scale(1.7); } 60% { transform: scale(.995); } 100% { transform: none; } }
+body[data-mundo] .gc-caja { max-width: min(1200px, 100%); gap: clamp(8px, 1.8vh, 20px); transition: opacity .3s, transform .3s; }
+body[data-mundo] :is(.gc-kicker, .gc-cuenta-t) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body[data-mundo] .gc-nombre { font-size: clamp(46px, min(11.5vw, 16vh), 210px); line-height: .96; letter-spacing: -.045em; animation: sg-cae .5s var(--sg-rebote) .42s both; }
+body[data-mundo] .gc-nombre span { background: none; color: inherit; padding: 0; box-shadow: none; }
+body[data-mundo] .gc-regla { font-size: clamp(22px, min(4.6vw, 5.2vh), 62px); line-height: 1.15; font-weight: 700; animation: sg-cae .45s var(--sg-rebote) .56s both; }
+body[data-mundo] .gc-extra { font: 700 clamp(18px, 2.8vh, 34px)/1.2 var(--sg-letra); letter-spacing: 0; color: var(--sg-tinta-2); }
+body[data-mundo] .gc-premio { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .12em .36em; font-size: clamp(24px, min(5vw, 5vh), 60px); animation: sg-cae .45s var(--sg-rebote) .7s both; }
+body[data-mundo] .gc-premio span { font: inherit; font-size: .72em; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--sg-tinta-2); margin: 0; }
+body[data-mundo] .gc-premio .sg-cosa { order: 1; width: 1.7em; height: 1.7em; font-style: normal; }
+body[data-mundo] .gc-premio .sg-cosa ~ * { order: 0; }
+/* Con varios premios en el mismo juego, sus dibujos van en su propio renglón. */
+body[data-mundo] .gc-premio .sg-cosas { flex: 0 0 100%; display: flex; justify-content: center; gap: .3em; font-style: normal; }
+body[data-mundo] .gc-premio .sg-cosas .sg-cosa { order: 0; }
+body[data-mundo] .gc-ya { color: var(--sg-tinta-2); font-size: clamp(18px, 2.8vh, 40px); animation: sg-cae .45s var(--sg-rebote) .8s both; }
+body[data-mundo] .gc-barra { height: 6px; background: rgb(246 239 226 / .16); }
+body[data-mundo] .gc-barra i { background: var(--sg-tinta); }
+body[data-mundo] .gc-graba { top: auto; bottom: 26px; }
+body[data-mundo] .gc-graba span { padding: .3em .8em; border-radius: 12px; background: rgb(23 17 38 / .92); }
+body[data-mundo] .game-card.gc-contando::before { opacity: 0; }
+body[data-mundo] .game-card.gc-contando .gc-caja { opacity: 0; filter: none; transform: scale(1.12); }
+body[data-mundo] .gc-cuenta-n { font-size: clamp(170px, 46vh, 820px); letter-spacing: -.06em; color: var(--sg-tinta); text-shadow: 0 .05em 0 var(--sg-noche); -webkit-text-stroke: .05em var(--sg-noche); paint-order: stroke fill; }
+body[data-mundo] .game-card.gc-fuera { animation: sg-sale .22s ease-in forwards; }
+@keyframes sg-sale { to { opacity: 0; transform: scale(1.08); } }
+@keyframes sg-cae { from { opacity: 0; transform: translateY(-.5em) scale(1.1); } to { opacity: 1; transform: none; } }
+
+/* ---------- Lo que acompaña al juego ---------- */
+body[data-mundo] .stadium { background: var(--sg-noche); font-family: var(--sg-letra); }
+body[data-mundo] :is(.st-brand, .st-round) { border: 0; border-radius: 12px; background: rgb(23 17 38 / .9); color: var(--sg-tinta); box-shadow: none; }
+body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
+body[data-mundo] :is(.st-actions button, .gc-saltar) { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgb(50 40 67 / .96); color: var(--sg-tinta); box-shadow: 0 4px 0 rgb(15 10 28 / .9); font: 800 clamp(16px, 2.3vh, 34px)/1.1 var(--sg-letra); text-transform: none; }
+body[data-mundo] :is(.st-actions button, .gc-saltar):active { transform: translateY(4px); box-shadow: none; }
+body[data-mundo] #st-sound { display: inline-block; text-transform: lowercase; }
+body[data-mundo] #st-sound::first-letter { text-transform: uppercase; }
+body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-family: var(--sg-letra); font-weight: 800; letter-spacing: -.015em; }
+
+/* ---------- La escena ---------- */
+body[data-mundo] :is(.sala.sg, #_#_) { z-index: 62; display: block; padding: 0; overflow: hidden; background: none; color: var(--sg-tinta); font-family: var(--sg-letra); outline: none; cursor: default; user-select: none; -webkit-user-select: none; }
+body[data-mundo] :is(.sg.sg-lista.sg-gano, #_#_) { background: var(--sg-noche); }
+.sg { --ico-lado: max(22px, calc(var(--sg-alto, 56px) * .34)); }
+.sg-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* La fiesta sigue en el mundo del juego, en su mismo lienzo: lo que iba encima de él se va con el golpe. */
+.sg > :is(#tres-canvas, .sg-foto-del-mundo) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.sg-fiesta .stadium :is(#pixi-canvas, .commentary, .st-top) { opacity: 0; transition: opacity .22s; }
+/* Todos juntos en el mundo del juego: el podio arriba y la lista abajo o, si entran, cada nombre al pie de su podio. */
+body[data-mundo] :is(.sala.sg-todos.sg-en-el-mundo, #_#_#_) { background: var(--sg-noche); }
+body[data-mundo] :is(.sala.sg-todos.sg-en-el-mundo:not(.sg-lista), #_#_#_) { background: none; }
+.sg-todos.sg-en-el-mundo > :not(#tres-canvas):not(.sg-foto-del-mundo):not(.sg-x):not(.sg-qr):not(.sg-logo):not(.sg-nota):not(.sg-flash):not(.sg-grab) { position: relative; z-index: 3; }
+.sg-todos.sg-en-el-mundo::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgb(23 17 38 / .8), rgb(23 17 38 / 0) 24%, rgb(23 17 38 / 0) 56%, rgb(23 17 38 / .9) 92%); pointer-events: none; }
+.sg-en-el-mundo:not(.sg-al-pie) .sg-tabla { margin-top: calc(var(--sg-podio) - var(--sg-hasta-el-titulo, 0px)); align-content: start; }
+.sg-al-pie .sg-tabla { position: absolute !important; inset: 0; margin: 0; padding: 0; display: block; overflow: visible; pointer-events: none; }
+.sg-al-pie .sg-tabla li { position: absolute; left: 0; top: 0; display: block; min-height: 0; padding: .3em .35em .45em; border-radius: .5em; background: var(--sg-oro); color: #191919; box-shadow: 0 .2em 0 var(--sg-oro-canto); text-align: center; pointer-events: auto; animation: sg-al-pie .3s var(--sg-rebote) calc(var(--i) * 45ms) both; }
+@keyframes sg-al-pie { from { opacity: 0; scale: .6; } }
+.sg-al-pie .sg-tabla :is(.sg-quien, .sg-cosa) { display: none; }
+/* Ninguna palabra se parte: si no entra, la letra se achica, y si ni así, va la lista. */
+body[data-mundo] :is(.sg-al-pie .sg-dice b, #_#_#_) { line-height: 1.02; overflow-wrap: normal; }
+.sg-al-pie .sg-dice :is(span:not(.sr-only), em) { font-size: max(14px, .74em); color: #191919; }
+.sg-al-pie .sg-tabla .sg-ausente { justify-content: center; margin: .3em 0 0; }
+.sg-al-pie .sg-abajo { margin-top: auto; }
+body[data-mundo] :is(.sg-al-pie .sg-tabla .sg-ausente:not(:has(.ausente-q)) button, #_#_#_) { background: rgb(25 25 25 / .13); color: #191919; box-shadow: none; }
+.sg-junto { font-style: normal; white-space: nowrap; }
+/* Los nombres mandan: si el podio no deja leer la lista entera, ella usa todo el alto y la fiesta queda atrás, más oscura. */
+.sg-sin-podio.sg-en-el-mundo .sg-tabla { margin-top: 1.6vh; }
+/* Si no entra, empieza desde el primero: centrada, los de arriba quedaban donde no se llega ni desplazando. */
+@media (min-width: 700px) { .sg-sin-podio.sg-en-el-mundo .sg-tabla { align-content: safe center; } }
+.sg-todos.sg-en-el-mundo.sg-sin-podio::before { background: rgb(23 17 38 / .74); }
+/* Cada renglón ya mide lo que va a medir con su No está. */
+.sg-con-boton .sg-tabla li { min-height: max(4em, 56px); }
+.sg-con-boton .sg-apretada li { min-height: max(2.6em, 54px); }
+.sg-flash { position: absolute; inset: 0; z-index: 8; background: #fffaf0; pointer-events: none; animation: sg-flash .55s ease-out both; }
+@keyframes sg-flash { from { opacity: .95; } to { opacity: 0; } }
+.sg-x { position: absolute; z-index: 5; right: max(12px, env(safe-area-inset-right, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); }
+.sg-logo { position: absolute; z-index: 4; left: max(14px, env(safe-area-inset-left, 0px)); top: max(14px, env(safe-area-inset-top, 0px)); max-width: 34vw; }
+
+/* Lo que sigue: los botones de la página, vestidos para el escenario. */
+.sg-abajo { position: absolute; z-index: 6; left: var(--sg-lado, 14px); right: var(--sg-lado, 14px); top: var(--sg-y, auto); display: flex; align-items: stretch; gap: calc(var(--sg-alto) * .16); animation: sg-sube .32s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes sg-sube { from { opacity: 0; transform: translateY(40px); } }
+.sg-abajo :is(#again-acciones, .row, .hero-ctas) { display: flex; flex-wrap: nowrap; align-items: stretch; gap: inherit; margin: 0; }
+body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_) {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-width: 48px; min-height: max(48px, calc(var(--sg-alto) * .96)); margin: 0; padding: 0 calc(var(--sg-alto) * .32); border: 0; border-radius: calc(var(--sg-alto) * .24);
+  background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 calc(var(--sg-alto) * .09) 0 var(--sg-canto); font: 800 max(16px, calc(var(--sg-alto) * .3))/1.1 var(--sg-letra); letter-spacing: -.01em; text-transform: none; text-decoration: none; white-space: nowrap; cursor: pointer; transform: none; transition: transform 80ms linear, box-shadow 80ms linear;
+}
+body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_):hover { background: var(--sg-suave-2); }
+body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_):active { transform: translateY(calc(var(--sg-alto) * .08)); box-shadow: none; }
+body[data-mundo] :is(.sg :is(button, a, summary), .st-actions button, .gc-saltar, #_#_):focus-visible { outline: 3px solid var(--sg-tinta); outline-offset: 3px; }
+body[data-mundo] :is(.sg-abajo .primary, #_#_) { min-width: min(max(320px, 17vw), 28vw); background: var(--sg-magenta); color: #0f0a1c; box-shadow: 0 calc(var(--sg-alto) * .12) 0 var(--sg-magenta-canto), 0 14px 36px rgb(255 92 179 / .3); font-size: max(20px, calc(var(--sg-alto) * .4)); font-weight: 900; white-space: normal; text-wrap: balance; }
+body[data-mundo] :is(.sg-abajo .primary, #_#_):hover { background: #ff77c0; }
+body[data-mundo] :is(.sg-x, #_#_) { width: max(48px, calc(var(--sg-alto) * .8)); min-width: 48px; height: max(48px, calc(var(--sg-alto) * .8)); min-height: 48px; padding: 0; background: rgb(23 17 38 / .72); }
+.sg-abajo :is([style*="display: none"], [style*="display:none"], [hidden]) { display: none !important; }
+.sg-abajo .sr-only { position: absolute; }
+/* El aviso de Compartir sale encima de los botones, como la pregunta de si no está: ni vacío ni con texto le saca el lugar a uno.
+   Se va solo, para no quedarse sobre el nombre de quien ganó. Tocar Compartir otra vez lo trae de nuevo si vuelve a fallar. */
+.sg-abajo #compartir-aviso { position: absolute; left: 0; bottom: calc(100% + 14px); max-width: 100%; margin: 0; }
+.sg-abajo #compartir-aviso:not(:empty) { padding: 14px 18px; border-radius: 20px; background: var(--sg-panel); color: var(--sg-tinta); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; font: 800 max(18px, calc(var(--sg-alto) * .3))/1.25 var(--sg-letra); animation: sg-avisa 9s linear both; }
+@keyframes sg-avisa { 0% { opacity: 0; } 2%, 96% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.sg-abajo .hero-terminos { align-self: center; margin: 0; max-width: 24em; font-size: max(16px, calc(var(--sg-alto) * .27)); line-height: 1.3; color: var(--sg-tinta-2); }
+.sg-retrato .sg-abajo .hero-terminos { grid-column: span 2; }
+body[data-mundo] :is(.sg-abajo .hero-terminos a, #_#_#_) { display: inline; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: 0; white-space: normal; text-decoration: underline; }
+.sg-abajo #mas-resultado { position: relative; margin: 0; padding: 0; border: 0; background: none; }
+.sg-abajo #mas-resultado > summary { list-style: none; }
+.sg-abajo #mas-resultado > summary::-webkit-details-marker { display: none; }
+.sg-abajo #mas-resultado[open] > .row { position: absolute; right: 0; bottom: calc(100% + 14px); flex-direction: column; gap: 8px; width: max-content; min-width: 230px; max-width: calc(100vw - 28px); max-height: 62vh; overflow-y: auto; padding: 12px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
+body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_) { justify-content: flex-start; width: 100%; min-height: 48px; box-shadow: none; }
+.sg-abajo #mas-resultado .again-sigue { display: none; }
+.sg-abajo summary::after { content: none !important; }
+/* Lo que sigue ya lleva su premio dibujado: el regalo de siempre sobra. */
+.sg-abajo #btn-again-sin:has(.sg-cosa)::before { display: none; }
+.sg-cual { font: inherit; font-size: .72em; font-weight: 700; white-space: nowrap; }
+.sg .sg-ausente { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; width: auto; min-width: 0; margin: 0; }
+/* La pregunta de si no está sale encima de los botones, como lo que abre Más: no corre a nadie de lugar. */
+.sg-abajo .sg-ausente:has(.ausente-q) { position: absolute; left: 0; bottom: calc(100% + 14px); flex-wrap: wrap; width: max-content; max-width: 100%; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
+body[data-mundo] :is(.sg .ausente-q, #_#_) { flex: 1 0 100%; margin: 0; padding: 0; background: none; color: var(--sg-tinta); font: 800 max(18px, calc(var(--sg-alto) * .3))/1.2 var(--sg-letra); }
+body[data-mundo] :is(.sg .ausente-btn.si, #_#_#_) { background: var(--sg-tinta); color: #191919; }
+.sg-tabla .sg-ausente:has(.ausente-q) { flex: 1 0 100%; flex-wrap: wrap; padding: 0 0 .3em .4em; }
+/* Con el nombre al pie de su podio, en su panel y hacia arriba: ni en el cartel amarillo, ni debajo de los botones. */
+.sg-al-pie .sg-tabla:has(.ausente-q) { z-index: 7 !important; }
+.sg-al-pie .sg-tabla li:has(.ausente-q) { z-index: 1; }
+.sg-al-pie .sg-tabla .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; justify-content: center; width: max(100%, 280px); margin: 0; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .6), inset 0 0 0 1.5px #5a4c74; }
+.sg-todos .sg-ausente { margin-left: auto; }
+
+/* El QR para comprobarlo: en la placa, y en el celular parado arriba a la izquierda. Un toque lo agranda. */
+body[data-mundo] :is(.sg .sg-qr, #_#_) { position: absolute; z-index: 5; left: var(--sg-qx); top: var(--sg-qy); display: block; width: var(--sg-ql); height: var(--sg-ql); margin: 0; padding: 0; border: 0; border-radius: calc(var(--sg-ql) * .07); background: #fff; color: #191919; box-shadow: none; font: 800 16px/1.2 var(--sg-letra); cursor: pointer; animation: sg-asoma .3s var(--sg-rebote) both; }
+body[data-mundo] .sg .sg-qr[hidden] { display: none !important; }
+@keyframes sg-asoma { from { opacity: 0; transform: scale(.7); } }
+body[data-mundo] :is(.sg .sg-qr img, #_#_) { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 100%; max-height: 100%; image-rendering: pixelated; background: #fff; }
+/* Mientras llega el enlace: su lugar, con el dibujo de un QR. */
+body[data-mundo] :is(.sg .sg-qr.sg-qr-viene, #_#_#_) { cursor: default; }
+body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; inset: 0; width: 52%; height: 52%; margin: auto; opacity: .34; }
+.sg-qr-viene > img { display: none; }
+.sg-qr-letra { display: none; }
+.sg-qr-letra > * { display: block; font: inherit; }
+.sg-qr-letra small { font-weight: 700; }
+.sg-con-letra .sg-qr:not(.sg-grande) .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
+/* En el celular parado, al costado del premio y sin taparlo. */
+body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
+body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
+.sg-logo .logo-pieza .logo-hecho { color: var(--sg-tinta-2); }
+/* En el celular parado va entre el QR y Cerrar, con la firma debajo en un renglón. La persona le deja su alto (disposicion.ts). */
+.sg-retrato .sg-logo { left: auto; right: 72px; max-width: calc(100vw - 90px - 92px * var(--sg-escala)); }
+:is(.sg-retrato, .sg-todos) .sg-logo .logo-pieza { flex-direction: column; align-items: flex-end; gap: 3px; }
+:is(.sg-retrato, .sg-todos) .sg-logo .logo-hecho { font-size: 14px !important; line-height: 1.2; }
+:is(.sg-retrato, .sg-todos) .sg-logo .logo-hecho :is(small, b) { display: inline; font-size: 1em; }
+/* Con todos juntos, a la derecha del título y antes de Cerrar. */
+.sg-todos .sg-logo { left: auto; right: max(76px, calc(var(--sg-alto) * .8 + 28px)); }
+body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-index: 9; width: min(84vw, 78vh); height: min(84vw, 78vh); margin: calc(min(84vw, 78vh) / -2) 0 0 calc(min(84vw, 78vh) / -2); border-radius: 24px; box-shadow: 0 0 0 200vmax rgb(15 10 28 / .86); }
+/* Fue un ejemplo: se dice siempre, arriba. */
+.sg-nota { position: absolute; z-index: 5; left: max(14px, env(safe-area-inset-left, 0px)); top: max(14px, env(safe-area-inset-top, 0px)); max-width: calc(100vw - 96px); margin: 0; padding: .45em .8em; border-radius: 12px; background: rgb(23 17 38 / .92); color: var(--sg-tinta); font: 700 max(16px, min(2.4vh, 1.6vw))/1.25 var(--sg-letra); }
+.sg-gano:not(.sg-retrato) .sg-nota { max-width: 38vw; }
+.sg:has(.sg-nota) .sg-logo { top: 84px; }
+/* Con la fiesta atrás, espera a que se vea. */
+.sg-en-el-mundo .sg-nota { animation: sg-asoma .3s ease-out 3s both; }
+.sg-grab { position: absolute; z-index: 5; left: var(--sg-lado, 14px); bottom: 6px; max-width: 60vw; font-size: 16px; }
+body[data-mundo] :is(.sg .pantalla-grab, #_#_) { padding: .3em .7em; border: 0; border-radius: 10px; background: rgb(23 17 38 / .92); color: var(--sg-tinta); }
+.sg .pantalla-grab:is([data-grabacion="guardando"], [data-grabacion="guardado"]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* Con una sola persona, en su renglón arriba de los botones y de lo que se abre sobre ellos (--sg-encima, que-sigue.ts): la escena le deja
+   el alto (renglon.ts), y si no entra todo se corre con el dedo. Con la tira de juegos abierta espera, salvo que haya algo que hacer. */
+.sg-gano .sg-grab { right: var(--sg-lado, 14px); top: calc(var(--sg-y) - var(--sg-encima, 0px) - 10px); bottom: auto; width: fit-content; max-width: none; transform: translateY(-100%); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+.sg-con-tira .sg-grab:not([data-grabacion="no-coincide"], [data-grabacion="en-la-pagina"]) { clip-path: inset(50%); }
+
+/* El celular parado: lo que sigue a todo el ancho y lo demás en una fila. */
+.sg-retrato .sg-abajo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; }
+.sg-retrato .sg-abajo :is(#again-acciones, .hero-ctas, .row:not(#mas-resultado .row)) { display: contents; }
+.sg-retrato .sg-abajo .primary { grid-column: 1 / -1; min-width: 0; }
+.sg-retrato .sg-abajo > *, .sg-retrato .sg-abajo #again-acciones > * { min-width: 0; }
+body[data-mundo] :is(.sg-retrato .sg-abajo :is(button, a, summary):not(.primary):not(#mas-resultado .row *), #_#_) { flex-direction: column; gap: 4px; width: 100%; min-height: 60px; padding: 6px 2px; font-size: 16px; letter-spacing: -.03em; white-space: normal; text-align: center; }
+/* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
+#pagos-box { scroll-margin-top: 90px; }
+
+/* ---------- Todos juntos ---------- */
+body[data-mundo] :is(.sala.sg-todos, #_#_) { --sg-lado: max(5vw, 14px); --sg-lq: max(104px, 13vh); display: flex; flex-direction: column; padding: max(26px, env(safe-area-inset-top, 0px)) var(--sg-lado) max(24px, env(safe-area-inset-bottom, 0px)); background: radial-gradient(circle at 50% 0, #2c2145, var(--sg-noche) 62%); }
+body[data-mundo] :is(.sg-titulo, #_#_) { margin: 0; padding-right: 64px; font: 900 clamp(38px, min(10vw, 9vh), 150px)/1 var(--sg-letra); letter-spacing: -.045em; color: var(--sg-tinta); }
+.sg-entre { display: block; margin-top: .3em; font: 700 max(16px, .3em)/1.2 var(--sg-letra); letter-spacing: 0; color: var(--sg-tinta-2); }
+.sg-todos:has(.sg-nota) .sg-titulo { margin-top: 48px !important; }
+.sg-con-qr .sg-titulo { padding-left: calc(var(--sg-lq) + 22px); min-height: calc(var(--sg-lq) - 8px); display: flex; flex-direction: column; justify-content: center; }
+/* Las filas miden lo suyo aunque no entren todas: si no, con muchos se achicaban y No está quedaba encima de la de abajo. */
+.sg-tabla { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5em), 1fr)); grid-auto-rows: max-content; align-content: safe center; gap: .55em; margin: 1.6vh calc(var(--sg-lado) * -.4) 2vh; padding: .4em calc(var(--sg-lado) * .4); overflow-y: auto; list-style: none; font-size: var(--l, 24px); scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+/* El nombre nunca se parte por el botón de al lado: si no entran los dos, el botón baja. */
+.sg-tabla li { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; min-height: 4em; padding: .3em .7em .3em .3em; border-radius: .75em; background: #2a2040; box-shadow: 0 .22em 0 var(--sg-canto); animation: sg-llega .38s var(--sg-rebote) calc(.1s + var(--i) * 70ms) both; }
+@keyframes sg-llega { from { opacity: 0; transform: translateY(40px) scale(.94); } }
+.sg-tabla .sg-quien { align-self: flex-end; width: 3.7em; height: 3.7em; margin: -.5em -.2em -.3em 0; animation: sg-brinca .9s ease-in-out infinite; }
+.sg-tabla li:nth-child(even) .sg-quien { animation-delay: -.45s; }
+@keyframes sg-brinca { 40% { transform: translateY(-.32em); } }
+.sg-tabla .sg-cosa { width: 2.5em; height: 2.5em; }
+.sg-dice { flex: 1 1 7em; min-width: 7em; }
+:is(.sg-al-pie, .sg-turnos) .sg-dice { min-width: 0; }
+body[data-mundo] :is(.sg-dice b, #_#_) { display: block; font-size: 1em; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.sg-dice :is(span:not(.sr-only), em) { display: block; margin-top: .16em; font-style: normal; font-size: max(16px, .76em); font-weight: 700; line-height: 1.2; color: var(--sg-tinta-2); }
+.sg-tabla.sg-ya li, .sg-ya-entraron .sg-tabla li { animation: none; }
+.sg-apretada { gap: .3em; margin: .6vh calc(var(--sg-lado) * -.4) .8vh; }
+.sg-apretada li { min-height: 2.6em; padding-block: .14em; }
+.sg-apretada .sg-quien { width: 2.6em; height: 2.6em; margin: -.1em 0 -.14em; }
+.sg-turnos li { flex-wrap: nowrap; min-height: 3em; }
+.sg-turnos .sg-quien { width: 2.8em; height: 2.8em; }
+.sg-turnos .sg-n { flex: none; min-width: 1.6em; padding-left: .3em; font-size: 1.5em; font-weight: 900; letter-spacing: -.04em; text-align: right; font-variant-numeric: tabular-nums; }
+.sg-todos .sg-abajo { position: relative; inset: auto; flex-wrap: wrap; }
+/* Con todos juntos los botones van hasta abajo: la línea tiene su propio renglón y no va debajo de ellos. */
+.sg-todos .sg-grab { position: static; inset: auto; flex: none; align-self: start; max-width: none; margin: 0 0 1.4vh; }
+body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; padding: 0 14px; font-size: 16px; }
+
+/* Amigo secreto: la lista es la de la página, con el enlace de cada persona. */
+body[data-mundo] :is(.sg-amigo #winner-cards, #_#_) { flex: 1; min-height: 0; overflow-y: auto; margin: 1vh 0; color: var(--sg-tinta); scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+.sg-amigo #winner-lista-t { display: none; }
+body[data-mundo] :is(.sg-amigo :is(.note, .amigo-aviso), #_#_) { margin: 0 0 14px; font-size: clamp(16px, 2.2vh, 24px); color: var(--sg-tinta-2); background: none; border: 0; padding: 0; }
+body[data-mundo] :is(.sg-amigo .amigo-lista, #_#_) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; list-style: none; background: none; }
+body[data-mundo] :is(.sg-amigo .amigo-lista > li, #_#_) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 76px; padding: 6px 12px 6px 6px; border: 0; border-radius: 18px; background: #2a2040; color: var(--sg-tinta); box-shadow: 0 5px 0 var(--sg-canto); }
+.sg-amigo .sg-quien { width: 66px; height: 66px; align-self: flex-end; margin-bottom: -6px; }
+body[data-mundo] :is(.sg-amigo .winner-name, #_#_) { flex: 1; min-width: 7em; font-size: clamp(18px, 2.6vh, 28px); font-weight: 900; color: var(--sg-tinta); }
+body[data-mundo] :is(.sg-amigo #winner-cards button, .sg-amigo #amigo-aviso button, #_#_) { min-height: 48px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 4px 0 var(--sg-canto); font: 800 17px/1.1 var(--sg-letra); text-decoration: none; }
+
+/* En el celular más angosto el texto va en dos renglones: entra sin el dibujo. */
+@media (max-width: 359px) {
+  body[data-mundo] :is(.sg-retrato .sg-abajo :is(button, a, summary):not(.primary):not(#mas-resultado .row *), #_#_)::before { display: none; }
+}
+@media (max-width: 699px) {
+  /* Lo que abre Más sale de la fila entera: con Más a la izquierda se cortaba contra el borde. */
+  .sg-abajo #mas-resultado { position: static; }
+  .sg-abajo #mas-resultado[open] > .row { right: 0; bottom: calc(100% + 10px); }
+  .sg-abajo:not(:has(.sg-ausente)) #mas-resultado { grid-column: 1 / -1; }
+  .sg-abajo:not(:has(.sg-ausente)):has(#btn-again-sin.ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
+  body[data-mundo] .gc-premio { font-size: clamp(22px, 6vw, 30px); }
+  .sg-tabla { align-content: start; }
+  /* El título no le deja lugar al lado: el logo va en su renglón, arriba. */
+  .sg-todos .sg-logo { position: static; order: -1; align-self: flex-end; max-width: calc(100% - var(--sg-lq) - 80px); margin: 0 62px 8px 0; }
+  .sg-todos:has(.sg-nota) .sg-logo { margin-top: 48px; }
+  .sg-todos .sg-abajo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+  .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: contents; }
+  .sg-todos .sg-abajo .primary { grid-column: 1 / -1; }
+  .sg-todos .sg-abajo summary { width: 100%; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  body[data-mundo] .game-card { padding-top: 5vh; }
+  body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 10px; padding-bottom: 12px; }
+  .sg-con-qr .sg-titulo { min-height: 0; }
+}
+/* Con los colores forzados del sistema no hay fondos ni sombras: la forma de cada botón la da su borde. */
+@media (forced-colors: active) {
+  body[data-mundo] :is(.sg :is(button, a:not(.hero-terminos a), summary), .st-actions button, .gc-saltar, #_#_#_) { border: 2px solid ButtonText; }
+  body[data-mundo] :is(.sg-abajo .primary, #_#_#_) { border-width: 4px; }
+  body[data-mundo] :is(.sg-abajo summary, #_#_#_) { color: ButtonText; }
+  .sg :is(button, a, summary)[data-ico]::before { background-color: ButtonText !important; }
+  body[data-mundo] :is(.sg :is(button, a, summary), .st-actions button, .gc-saltar, #_#_#_):focus-visible { outline: 3px solid Highlight; }
+  .sg-tabla li, .sg-nota, .sg-abajo #mas-resultado[open] > .row, .sg-abajo .sg-ausente:has(.ausente-q) { border: 1px solid CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-flash { display: none; }
+  .sg *, .sg-abajo, body[data-mundo] .game-card *, .stadium.st-previo canvas { animation: none !important; transition: none !important; }
+  /* No se mueve: aparece, y a los nueve segundos deja ver el nombre. */
+  .sg-abajo #compartir-aviso:not(:empty) { animation: sg-avisa 9s linear both !important; }
+}
+/* Lo mismo con el movimiento apagado desde la página (movimiento.ts), que también deja quieto el lienzo (quieto en piezas.ts). */
+html[data-mov="apagado"] :is(.sg *, .sg-abajo, body[data-mundo] .game-card *, .stadium.st-previo canvas) { animation: none !important; transition: none !important; }
+/* El papel picado de la página no cae detrás de la escena, que trae el suyo. */
+body[data-mundo] .confetti { display: none; }

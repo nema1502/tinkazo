@@ -4,7 +4,7 @@ import { esc } from "./dom";
 import { getLang, setLang } from "./i18n";
 import { abrirDialogo } from "./ui/dialogo";
 import { acompanar, enPantalla, type Acompanamiento, type PantallaDeCompra } from "./ui/llama-guia";
-import { POSES, svgDeLlama, type PoseDeLlama } from "./ui/llama-poses";
+import { POSES, svgDeLlama, type PoseDeLlama } from "./ui/llama-lanuda";
 
 /**
  * La página de muestra de la llama que acompaña (`muestras/llama.html`). Solo para desarrollo: el build del sitio no la
@@ -123,7 +123,7 @@ const datoHtml = (p: Pantalla): string => (p.dato ? `<p class="muestra-dato"><sp
 if (vista === "poses") {
   cuerpo.innerHTML =
     '<div class="muestra-poses">' +
-    POSES.map((p) => `<figure class="muestra-pose"><div class="muestra-chica">${svgDeLlama(p)}</div><div class="muestra-grande">${svgDeLlama(p)}</div><figcaption>${esc(tx(TEXTOS.nombres[p]))}</figcaption></figure>`).join("") +
+    POSES.map((p) => `<figure class="muestra-pose"><div class="muestra-chica">${svgDeLlama(p, "chica")}</div><div class="muestra-grande">${svgDeLlama(p, "grande")}</div><figcaption>${esc(tx(TEXTOS.nombres[p]))}</figcaption></figure>`).join("") +
     "</div>";
 } else if (vista === "ventana") {
   let i = Math.max(0, RECORRIDO.indexOf((params.get("pantalla") ?? "CL-OFERTA") as PantallaDeCompra));

@@ -37,6 +37,22 @@ export const HOLGURA = 0.01;
  */
 export const ALEJA_MAX = 1.6;
 
+/** El golpe de la corona en el 3D: cuánto se suma al zoom de la caída hacia quien ganó. */
+export const GOLPE_3D = 0.65;
+/** Qué parte del alto de la pantalla ocupa quien ganó en la caída del 3D, con el golpe encima: en una ancha, y en un celular. Y hasta dónde llega la cámara para eso. */
+export const PARTE_DE_QUIEN_GANO = { ancha: 0.3, cerca: 0.24 } as const;
+export const ZOOM_A_LA_CARA_MAX = 2.2;
+
+/**
+ * El zoom de la caída hacia quien ganó. Con poca gente, el de siempre (`minimo`). Con mucha, cada persona es chica y la cámara se acerca
+ * más: si no, el golpe caía sobre alguien que no se distinguía. `alto` es lo que mide en la pantalla con zoom 1, y `parte`, lo que tiene que ocupar.
+ * En una pantalla ancha hay más lugar a los lados: ahí ocupa más del alto.
+ */
+export function zoomALaCara(alto: number, sh: number, parte: number, minimo: number): number {
+  if (!(alto > 0) || !(sh > 0)) return minimo;
+  return Math.max(minimo, Math.min(ZOOM_A_LA_CARA_MAX, (parte * sh) / (alto * (1 + GOLPE_3D))));
+}
+
 /** El golpe de la corona en la hora de la cámara, que es la del juego: `f` son los segundos reales por segundo de juego. */
 export function golpeDeLaCorona(f: number): { sosten: number; vuelta: number } {
   const ritmo = f > 0 ? f : 1;
@@ -68,6 +84,16 @@ export function ritmoSinSaltos(ritmo: number, zoom: number, destino: number, esc
   if (zoom + (destino - zoom) * paso >= piso) return ritmo;
   const frenado = Math.max(0, Math.min(paso, (zoom - piso) / (zoom - destino)));
   return frenado > 0 ? -Math.log(1 - frenado) / dt : 0;
+}
+
+/**
+ * Cómo queda un gajo en la corona, `e` de 0 a 1: el de quien gana sale y queda prendido, y los demás se apagan. La rueda gira tres
+ * veces como mucho y el cartel nombra hasta a diez: `gana` vale para todos, también para quien no tuvo su giro. `recien`, el del
+ * último giro, que ya había salido. `apagado`, el de quien ganó antes.
+ */
+export function gajoEnLaCorona(g: { gana: boolean; recien: boolean; apagado: boolean }, e: number): { afuera: number; alfa: number } {
+  if (!g.gana) return { afuera: 0, alfa: Math.min(g.apagado ? 0.45 : 1, 1 - 0.55 * e) };
+  return { afuera: g.recien ? 1 : e, alfa: g.apagado && !g.recien ? 0.45 + 0.55 * e : 1 };
 }
 
 /** Dónde va cada medalla, como fracción del radio, y su radio: los mismos de `wheel.ts`. */

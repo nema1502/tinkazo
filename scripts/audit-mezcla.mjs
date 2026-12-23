@@ -41,7 +41,7 @@
  *   node scripts/audit-mezcla.mjs [juego|todos] [--base http://localhost:4173] [--sin-musica] [--motor pixi] [--espectro]
  *   node scripts/audit-mezcla.mjs race --sonido musica:a,final:b   # la carrera con esas candidatas de sonido (src/sonidos/carrera.ts)
  *   node scripts/audit-mezcla.mjs race --consulta "musica=pistas&pistasdesde=http://127.0.0.1:8796/"   # la carrera con su música de archivo
- *   node scripts/audit-mezcla.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta gira por cada uno
+ *   node scripts/audit-mezcla.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta lleva una flecha por cada uno
  *
  * La grabación sale de un AudioWorklet, que corre en el hilo del audio y no pierde bloques cuando la página está
  * ocupada, y todo se cuenta con el reloj del audio. Sigue grabando hasta 2 s después del cartel del ganador; si lo
@@ -88,8 +88,8 @@ const wavEntero = opt("--segundos", "20") === "todo";
 const segundosWav = wavEntero ? 0 : Number(opt("--segundos", "20"));
 const colaSeg = Math.max(0, Number(opt("--cola", String(DESPUES_DEL_CARTEL))) || 0);
 const demo = args.includes("--demo");
-// Con `--nw 3`, la escena fija con tres premios en un solo show (`&nw=3`): la ruleta gira una vez por premio (issue 424) y
-// se mide la cadena entera, con la corona final.
+// Con `--nw 3`, la escena fija con tres premios en un solo show (`&nw=3`): la ruleta lleva una flecha por premio y
+// se miden los tinkazos de todos, con la corona final.
 const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 const conPremios = premiosEnShow > 1 && !demo ? `&nw=${premiosEnShow}` : "";
 /** Un WAV de 16 bits y dos canales con el comienzo de la mezcla. */

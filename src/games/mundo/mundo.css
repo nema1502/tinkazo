@@ -13,6 +13,12 @@
 /* El estadio estira todo lienzo a la pantalla entera (`.stadium canvas`): los de las personas miden lo suyo. */
 .stadium .mundo-show .mundo-fig { position: static; inset: auto; width: 100%; height: 100%; display: block; }
 .mundo-sombra { position: absolute; left: -34px; bottom: -7px; width: 68px; height: 15px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); }
+/* Quien sale y se queda (`Ronda.pinta`): su color se abre a sus pies, como el vitral del 3D. */
+.mundo-pinto .mundo-sombra { background: radial-gradient(closest-side, var(--pinta) 0 30%, #fff8ea 32% 46%, var(--pinta) 48% 90%, #fff8ea 92% 100%); transform: scale(1.7, 2.3); transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+/* Quien se durmió (`Ronda.duermen`): acostado en su lugar, apagado, con una luciérnaga que lo cuida. */
+.mundo-duerme .mundo-cuerpo { animation: none; transform: translate(0, -20%) rotate(-82deg) scale(0.86); opacity: 0.62; transition: transform 0.6s ease-in, opacity 0.6s; }
+.mundo-duerme .mundo-nombre { opacity: 0.8; }
+.mundo-duerme::after { content: ""; position: absolute; left: 12px; bottom: 40px; width: 9px; height: 9px; border-radius: 50%; background: #e4ff9a; box-shadow: 0 0 12px 6px rgba(200, 255, 106, 0.6); animation: mundo-late 1.9s steps(8) infinite; }
 .mundo-nombre { position: absolute; left: 0; top: 7px; transform: translateX(-50%); padding: 2px 7px 3px; border-radius: 7px; background: rgba(23, 17, 38, 0.9); color: #f6efe2; font-family: system-ui, sans-serif; font-weight: 800; line-height: 1.06; text-align: center; white-space: pre; }
 .mundo-entra { animation: mundo-entra 0.45s ease-out both; }
 .mundo-duda .mundo-cuerpo { animation: mundo-duda 0.14s linear infinite; }
@@ -22,6 +28,9 @@
 .mundo-sale .mundo-cuerpo { animation: mundo-sale 0.65s ease-in both; }
 .mundo-sale .mundo-nombre { animation: mundo-apaga 0.65s ease-in both; }
 .mundo-sale .mundo-sombra { opacity: 0; }
+/* Donde quien sale se duerme, si después hace falta su lugar se apaga ahí mismo. */
+.mundo-sale.mundo-duerme .mundo-cuerpo { animation: none; opacity: 0; }
+.mundo-sale.mundo-duerme::after { animation: mundo-apaga 0.65s ease-in both; }
 .mundo-cuenta { position: absolute; left: max(18px, env(safe-area-inset-left, 0px)); top: 84px; display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; border-radius: 12px; background: rgba(23, 17, 38, 0.9); color: #f6efe2; font-weight: 900; font-size: clamp(17px, 2.7vh, 40px); }
 .mundo-cuenta b { color: #ffd24d; font-size: 1.35em; line-height: 1; font-variant-numeric: tabular-nums; }
 
@@ -39,6 +48,7 @@
 .stadium.mundo-corona .commentary { opacity: 0; }
 .mundo-gano .mundo-gente, .mundo-gano .mundo-cuenta { opacity: 0; transition: opacity 0.18s; }
 .mundo-gano .mundo-piso { background: rgba(15, 10, 28, 0.78); }
+.mundo-gano .mundo-piso-pinto { background: linear-gradient(rgba(15, 10, 28, 0.86) 18%, rgba(15, 10, 28, 0.1) 96%), linear-gradient(90deg, var(--gana)); }
 .mundo-rayos { position: absolute; left: 50%; top: 44%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; background: repeating-conic-gradient(rgba(255, 210, 77, 0.2) 0 9deg, transparent 9deg 20deg); -webkit-mask-image: radial-gradient(#000 12%, transparent 69%); mask-image: radial-gradient(#000 12%, transparent 69%); animation: mundo-gira 40s steps(200) infinite; }
 .mundo-podio { position: absolute; left: 0; right: 0; top: 76px; bottom: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .mundo-figuras { display: flex; justify-content: center; align-items: flex-end; animation: mundo-golpe 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 50% 100%; }
@@ -48,6 +58,13 @@
 .mundo-gana { font-weight: 900; letter-spacing: 0.04em; font-size: clamp(20px, 4.4vh, 56px); }
 .mundo-ganador { font-weight: 900; line-height: 1.02; font-size: clamp(30px, min(9vh, 9vw), 110px); overflow-wrap: anywhere; text-wrap: balance; }
 .mundo-uno-de-varios { font-weight: 900; line-height: 1.14; font-size: clamp(22px, min(5vh, 6vw), 60px); overflow-wrap: anywhere; }
+.mundo-muchos .mundo-uno-de-varios { font-size: clamp(18px, min(4vh, 5vw), 48px); }
+@media (min-aspect-ratio: 1 / 1) {
+  .mundo-muchos { display: grid; grid-auto-flow: column; grid-template-rows: auto auto repeat(var(--renglones, 5), auto); column-gap: clamp(18px, 3vw, 60px); justify-items: start; text-align: left; }
+  .mundo-muchos > :nth-child(-n + 2) { grid-column: 1 / 3; justify-self: center; }
+  /* Cuántos más: en su renglón, debajo de las dos columnas. */
+  .mundo-muchos > .mundo-mas { grid-column: 1 / 3; grid-row: calc(var(--renglones, 5) + 3); justify-self: center; }
+}
 .mundo-mas { font-weight: 900; font-size: clamp(20px, 3.4vh, 44px); }
 .mundo-papel { position: absolute; inset: 0; pointer-events: none; }
 .mundo-papel i { position: absolute; top: -24px; width: 10px; height: 17px; background: #ff5fae; animation: mundo-cae 2.6s linear infinite; }
@@ -57,6 +74,7 @@
 .mundo-papel i[data-color="4"] { background: #ff9440; }
 
 @keyframes mundo-respira { 0%, 100% { transform: translateX(-50%); } 45% { transform: translateX(-50%) scale(1.012, 1.035); } }
+@keyframes mundo-late { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @keyframes mundo-entra { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mundo-duda { 0%, 100% { transform: translateX(-54%) rotate(-2.4deg); } 50% { transform: translateX(-46%) rotate(2.4deg); } }
 @keyframes mundo-salta { 0%, 100% { transform: translate(var(--mundo-medio, -50%), 0) scale(1.03, 0.97); } 50% { transform: translate(var(--mundo-medio, -50%), -9%) scale(0.98, 1.03); } }

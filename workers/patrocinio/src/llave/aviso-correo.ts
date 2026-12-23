@@ -13,7 +13,7 @@
  * `CORREO_DE` y su tope de espera). Los dos idiomas en el mismo correo, español primero, como la bienvenida sin idioma. Sin
  * palabras técnicas, sin el nombre de ningún proveedor y sin nada que rastree.
  */
-import { type ContenidoDelCorreo, ENLACE_OFICIAL, type Mensajero, esCorreo, escaparHtml } from "../correo-bienvenida";
+import { type ContenidoDelCorreo, DIRECCION, ENLACE_OFICIAL, type Mensajero, PARRAFO, carta, esCorreo, escaparHtml, paginaHtml } from "../correo-bienvenida";
 
 export type QueAviso = "crear" | "perdida";
 
@@ -41,20 +41,12 @@ const PALABRAS: Record<QueAviso, Record<"es" | "en", { asunto: string; lineas: s
   },
 };
 
-const TINTA = "#191919";
-const PAPEL = "#fff6e9";
-const MAGENTA = "#e93d9c";
-
-function tarjeta(idioma: "es" | "en", lineas: string[], separada: boolean): string {
-  const caja = `max-width:480px;margin:${separada ? "24px" : "0"} auto 0;background:#ffffff;border:3px solid ${TINTA};border-radius:12px;padding:24px;`;
-  return [
-    `<div lang="${idioma}" style="${caja}">`,
-    `  <p style="margin:0 0 20px;font-size:28px;font-weight:900;letter-spacing:0.02em;">TINKA<span style="color:${MAGENTA};">ZO</span></p>`,
-    ...lineas.map((l) => `  <p style="font-size:17px;line-height:1.5;margin:0 0 16px;">${escaparHtml(l)}</p>`),
-    `  <p style="font-size:15px;line-height:1.5;margin:0;"><a href="${escaparHtml(ENLACE_OFICIAL)}" style="color:${TINTA};">${escaparHtml(ENLACE_OFICIAL)}</a></p>`,
-    "</div>",
-  ].join("\n");
-}
+/** Las palabras de un aviso, en su carta. No llevan tecla: la dirección va escrita y se toca. */
+const cartaDelAviso = (idioma: "es" | "en", lineas: readonly string[], separada: boolean): string =>
+  carta(idioma, [
+    ...lineas.map((l) => `<p style="${PARRAFO}">${escaparHtml(l)}</p>`),
+    `<p style="font-size:16px;line-height:1.5;margin:0 0 14px;"><a href="${escaparHtml(ENLACE_OFICIAL)}" class="e" style="${DIRECCION}">${escaparHtml(ENLACE_OFICIAL)}</a></p>`,
+  ], separada);
 
 /** El asunto, el texto plano y el HTML de un aviso, en los dos idiomas. */
 export function textoDeAviso(que: QueAviso): ContenidoDelCorreo {
@@ -62,21 +54,7 @@ export function textoDeAviso(que: QueAviso): ContenidoDelCorreo {
   const en = PALABRAS[que].en;
   const asunto = `${es.asunto} / ${en.asunto}`;
   const plano = (p: { lineas: string[] }) => [...p.lineas, "", ENLACE_OFICIAL].join("\n");
-  const html = [
-    "<!doctype html>",
-    '<html lang="es">',
-    "<head>",
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="color-scheme" content="light">',
-    `<title>${escaparHtml(asunto)}</title>`,
-    "</head>",
-    `<body style="margin:0;padding:24px 16px;background:${PAPEL};font-family:Arial,Helvetica,sans-serif;color:${TINTA};">`,
-    tarjeta("es", es.lineas, false),
-    tarjeta("en", en.lineas, true),
-    "</body>",
-    "</html>",
-  ].join("\n");
+  const html = paginaHtml("es", asunto, [cartaDelAviso("es", es.lineas, false), cartaDelAviso("en", en.lineas, true)]);
   return { asunto, texto: [plano(es), "", "------", "", plano(en)].join("\n"), html };
 }
 

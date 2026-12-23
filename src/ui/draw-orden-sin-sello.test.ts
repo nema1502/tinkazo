@@ -171,10 +171,16 @@ describe("Compartir que no se pudo abrir", () => {
     shareProof();
     await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(2));
     expect(aviso()).toBe("");
+    // Sin la pantalla del mundo el aviso no cambia de lugar, aunque otra cosa se ponga después de los botones.
+    const donde = document.getElementById("compartir-aviso")?.previousElementSibling, otra = document.createElement("p");
+    expect(donde?.id).toBe("again-acciones");
+    donde?.after(otra);
     // Y no queda para el resultado que sigue.
     h.abrirSorteo.mockImplementationOnce(falla);
     shareProof();
     await vi.waitFor(() => expect(aviso()).toBe(dice));
+    expect(document.getElementById("compartir-aviso")?.previousElementSibling).toBe(otra);
+    otra.remove();
     await resultado(orden);
     expect(aviso() ?? "").toBe("");
     setLang("es");

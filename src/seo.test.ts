@@ -42,7 +42,7 @@ const PUBLICAS: Record<string, string> = {
 };
 
 /** Las de uso interno: no van al mapa del sitio y llevan noindex. */
-const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
+const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "vivo.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
 
 /** Las páginas nuevas, con el título y el h1 que se pidieron para cada una. */
 const NUEVAS: Record<string, { titulo: string; h1: string }> = {
@@ -424,12 +424,14 @@ describe("las palabras con que la gente busca", () => {
   });
 });
 
+/** Lo que queda de un HTML al sacarle las etiquetas. */
+const sinEtiquetas = (s: string): string => s.split(/<[^>]+>/).join("");
+
 /** Cada elemento con `data-i`: su clave y el texto que trae escrito, sin etiquetas ni espacios de más. */
 const elementosConClave = (html: string): Array<{ clave: string; texto: string }> =>
   [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\sdata-i="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => ({
     clave: m[2] ?? "",
-    texto: (m[3] ?? "")
-      .replace(/<[^>]+>/g, "")
+    texto: sinEtiquetas(m[3] ?? "")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/\s+/g, " ")
@@ -526,7 +528,6 @@ describe("título y descripción en el idioma de la página, también en la vist
 });
 
 /** Lo que el HTML trae escrito en un elemento: el texto de `data-i`, el HTML de `data-i-html` o un atributo `data-i-*`. */
-const sinEtiquetas = (s: string): string => s.replace(/<[^>]+>/g, "");
 const sinEntidades = (s: string): string =>
   s
     .replace(/&nbsp;/g, " ")
@@ -667,7 +668,7 @@ describe("las páginas nuevas están en la compilación y en la revisión", () =
 
   it.each(Object.keys(NUEVAS))("%s está en las entradas de vite.config.ts", (archivo) => {
     const nombre = archivo.replace(/\.html$/, "");
-    const entrada = new RegExp(`"${nombre}":\\s*resolve\\(__dirname,\\s*"${archivo.replace(/\./g, "\\.")}"\\)`);
+    const entrada = new RegExp(`"${nombre}":\\s*resolve\\(__dirname,\\s*"${archivo.replace(/[.\\]/g, "\\$&")}"\\)`);
     expect(vite).toMatch(entrada);
   });
 
@@ -697,6 +698,15 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(vite).toMatch(/\bc:\s*resolve\(__dirname,\s*"c\.html"\)/);
     expect(vite).toMatch(/configurePreviewServer/);
     expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"c",/);
+  });
+
+  it("el celular que sigue el sorteo (/v/:id) también: se sirve, no se indexa y sin escribir lo que va en el enlace", () => {
+    expect(vercel.rewrites).toContainEqual({ source: "/v/:id", destination: "/vivo.html" });
+    expect(vercel.headers?.find((x) => x.source === "/v/(.*)")?.headers).toContainEqual({ key: "X-Robots-Tag", value: "noindex" });
+    expect(leer("vivo.html")).not.toContain("og:url");
+    expect(leer("vivo.html")).toContain(`<meta property="og:image" content="${BASE}/og-enlace.jpg" />`);
+    expect(T.es.vvTitulo).toBe(leer("vivo.html").match(/<title>([^<]*)</)?.[1]);
+    expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"vivo",/);
   });
 
   it("la vista previa de WhatsApp es genérica: el título, la imagen del sitio y nada del sorteo", () => {

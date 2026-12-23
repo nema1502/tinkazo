@@ -1,6 +1,6 @@
 import type { Texture } from "pixi.js";
 import { writeStory } from "../../drama";
-import { tiemposFoco } from "../foco";
+import { tiemposDelGolpe } from "../foco";
 import { CHIP_SCALE, anfitrionTinkazo, type Anfitrion, type Enfoque } from "./anfitrion";
 import { azarDe } from "./azar";
 import { crearDirector, type Pantalla } from "./director";
@@ -65,7 +65,8 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     }
     anotarMarcas(anf.auditar(), plan, (clave, valor) => S.mark(clave, valor));
     const conFoco = def.foco !== false;
-    const F = conFoco ? tiemposFoco(plan.arco) : { golpe: 0, placa: 0 };
+    const golpeEn = plan.alCoronar?.golpeEn;
+    const F = conFoco ? tiemposDelGolpe(plan.arco, golpeEn) : { golpe: golpeEn ?? 0, placa: golpeEn ?? 0 };
     anf.duracion(plan.duracion, anf.espera + F.placa, plan.normal ?? null);
 
     /* ----------------------------------------------------------- las figuras */
@@ -98,7 +99,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     let muerto = false;
     let escena: E | undefined;
     // El momento decisivo del plan, en la hora del juego: el celular de quien mira no pasa de ahí sin soltarlo (`en-hora.ts`).
-    if (plan.decisivo !== undefined) S.decisivoEn?.(() => t, plan.decisivo);
+    if (plan.decisivo !== undefined) S.decisivoEn?.(() => t, plan.decisivo, plan.video);
     // `?auditar=nino`: la verdad del plan en cada instante, para la prueba del niño (`audit-nino`).
     // `duracion` es la hora del golpe (el 100 %): `audit-nino` para al 25 % y al 60 % de ella.
     // Si la escena sabe dónde cae en la pantalla quien va adelante (`puntoDelFrente`), la zona de la verdad es esa y no una que declaró el plan.
@@ -132,8 +133,11 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
 
     const guion = crearGuion<Kit>(plan.guion);
     // Con `sinAnuncio` y un solo premio, la caja del relator se vacía al coronar y queda vacía hasta el final: el cartel dice quién
-    // gana. Una línea que esperaba en la cola ya no sale.
-    const callaAlCoronar = !!plan.alCoronar?.sinAnuncio && ganadores.length === 1;
+    // gana. Una línea que esperaba en la cola ya no sale. Con varios, lo mismo si el cartel los escribe a todos juntos
+    // (`renglonesJuntos`): repetirlos abajo tapaba la escena.
+    const callaAlCoronar = !!plan.alCoronar?.sinAnuncio && (ganadores.length === 1 || !!plan.alCoronar.renglonesJuntos);
+    // Con el golpe a su hora propia hay una foto entre la corona y él (la carrera), y la última línea del relator la tapaba: calla también con varios.
+    const callaHastaElGolpe = callaAlCoronar || (!!plan.alCoronar?.sinAnuncio && golpeEn !== undefined);
     let callado = false;
     const ejecutor: EjecutorGuion<Kit> = {
       decir: (texto, calor, grito, palabra) => {
@@ -150,7 +154,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     // El único contador, arriba a la izquierda: lo dibuja el kit, así ningún juego tiene otro.
     // De pie, el número lleva el total («EN EL MONTE 5 DE 18»): es lo que dice cuánto falta. La carrera ya tiene su meta.
     const deNombres = (entradaDe(def.id)?.forma ?? "de-pie") === "de-pie" ? { de: () => txt("marcadorDe"), cuantos: nombres.length } : undefined;
-    const marcadorUI = crearMarcadorVista(S, () => txt("marcadorQuedan"), deNombres);
+    const marcadorUI = crearMarcadorVista(S, () => txt("marcadorQuedan"), deNombres, () => plan.filaDeMarcas?.(k.pantalla()) ?? null);
     escena = def.arma(k, plan);
     S.onResize(() => {
       escena = def.arma(k, plan, escena);
@@ -163,7 +167,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     const corona = (): void => {
       if (coronado) return;
       coronado = true;
-      // Con `sinAnuncio` y un solo premio la caja ya quedó vacía al coronar y el cartel dice solo quién gana: el decir vacío, con
+      // Si la caja ya quedó vacía al coronar, el cartel dice solo quién gana: el decir vacío, con
       // calor 1, solo da el remate de la música.
       S.say(callaAlCoronar ? "" : anf.anuncio(nombres, ganadores), 1);
       // La caja visible calla, pero los lectores de pantalla oyen quién gana en el golpe, como antes.
@@ -188,7 +192,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
       // El respiro: la música se corta antes del golpe y vuelve con el remate.
       S.breath(t, plan.respiro ?? plan.duracion);
       // Al coronar, en el silencio de antes del golpe, la línea del relator se va. Sin calor: el remate de la música es del golpe.
-      if (callaAlCoronar && !callado && t >= plan.duracion) {
+      if (callaHastaElGolpe && !callado && t >= plan.duracion) {
         callado = true;
         S.say("", 0);
       }
@@ -206,13 +210,12 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
         const lugar = S.palabra.viva(t) ? def.palabra?.(k, plan, escena as E, t) : undefined;
         S.palabra.cuadro(t, lugar?.duras ?? [], lugar?.centro, t >= (plan.marcadorApagado ?? Infinity) + 0.3);
       }
-      marcadorUI.pintar(coronado ? 1 : Math.max(1, Math.round(plan.marcador(t))));
-      marcadorUI.ocultar(coronado && !!plan.alCoronar?.sinMarcador && S.portrait());
-      // Si el juego lo pide, el contador se apaga en 0,3 s desde `marcadorApagado` y se prende con el golpe, en 1, también en 0,3 s.
-      if (plan.marcadorApagado !== undefined) {
-        const rampa = (v: number): number => Math.max(0, Math.min(1, v / 0.3));
-        marcadorUI.alfa(coronado ? rampa(tHold - F.golpe) : 1 - rampa(t - plan.marcadorApagado));
-      }
+      marcadorUI.pintar(coronado ? (plan.quedanAlFinal ?? 1) : Math.max(1, Math.round(plan.marcador(t))));
+      // Con el golpe sale el cartel de quien gana, y el contador ya no dice nada: se va en ese cuadro, antes de que el cartel le caiga
+      // encima. En una pantalla ancha asomaba cortado por los costados.
+      marcadorUI.ocultar(coronado);
+      // Si el juego lo pide, el contador se apaga antes, en 0,3 s desde `marcadorApagado`.
+      if (plan.marcadorApagado !== undefined) marcadorUI.alfa(1 - Math.max(0, Math.min(1, (t - plan.marcadorApagado) / 0.3)));
       if (t >= plan.duracion) {
         crownUI.at(t - plan.duracion, true, conFoco ? enfoque() : null);
         def.trasCorona?.(k, plan, escena as E, t);

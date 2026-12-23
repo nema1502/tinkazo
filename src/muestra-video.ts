@@ -2,6 +2,7 @@ import jsQR from "jsqr";
 import type { Game } from "./state";
 import { armarVideo, caminoDelVideo, MEDIDAS_DEL_VIDEO, type Forma, type SorteoDelVideo, type VideoArmado } from "./video";
 import type { Lang } from "./idioma";
+import { sonoridad } from "./video/sonoridad";
 
 /**
  * La página de muestra del video del sorteo (`muestras/video.html`, #31). Solo para desarrollo: el build del sitio no la incluye. Arma
@@ -25,7 +26,8 @@ const rondaDe = (semilla: number) => ({ round: 20_000_000 + semilla, signature: 
 
 function sorteo(): SorteoDelVideo {
   const idioma: Lang = q.get("lang") === "en" ? "en" : "es", gente = Math.max(2, Number(q.get("gente") ?? 12)), ganan = Math.min(gente, Math.max(1, Number(q.get("ganan") ?? 1)));
-  const participantes = Array.from({ length: gente }, (_, i) => (NOMBRES[i % NOMBRES.length] ?? "") + (i < NOMBRES.length ? "" : ` ${Math.floor(i / NOMBRES.length) + 1}`));
+  // Los de `nombres` van primero, y los de siempre completan la lista.
+  const pedidos = lista("nombres").slice(0, gente), participantes = Array.from({ length: gente }, (_, i) => pedidos[i] ?? (NOMBRES[i % NOMBRES.length] ?? "") + (i < NOMBRES.length ? "" : ` ${Math.floor(i / NOMBRES.length) + 1}`));
   const semilla = Number(q.get("semilla") ?? 7), premios = q.has("premios") ? lista("premios") : PREMIOS[idioma];
   const ganaron = Array.from({ length: ganan }, (_, i) => ({ persona: (semilla * 5 + i * 3) % gente, premio: premios[i % Math.max(1, premios.length)] ?? "" }));
   // Con un paso que divide a la lista se repetiría gente: a quien ya está lo reemplaza el que sigue.
@@ -73,22 +75,26 @@ async function hoja(cuantos: number, columnas: number, ancho: number): Promise<s
   return todo.toDataURL("image/png");
 }
 
-/** Lo que dice el QR de un cuadro, leído a la mitad de su tamaño, como lo ve un teléfono que apunta a la pantalla de otro. */
+/** Lo que dice el QR de un cuadro, leído a la mitad de su tamaño y muy comprimido, como llega por un chat y lo ve otro teléfono. */
 async function leerQr(s: number): Promise<string | null> {
   const lleno = await enElSegundo(s), lienzo = document.createElement("canvas");
-  lienzo.width = Math.round(lleno.width * 0.6);
-  lienzo.height = Math.round(lleno.height * 0.6);
+  lienzo.width = Math.round(lleno.width * 0.5);
+  lienzo.height = Math.round(lleno.height * 0.5);
   const c = lienzo.getContext("2d");
   if (!c) return null;
   c.imageSmoothingQuality = "high";
   c.drawImage(lleno, 0, 0, lienzo.width, lienzo.height);
+  const chico = new Image();
+  chico.src = lienzo.toDataURL("image/jpeg", 0.25);
+  await chico.decode();
+  c.drawImage(chico, 0, 0);
   const d = c.getImageData(0, 0, lienzo.width, lienzo.height);
   return jsQR(d.data, d.width, d.height)?.data ?? null;
 }
 
 /** Cuándo pega el golpe en el sonido del archivo ya armado, y qué tan callado está justo antes. */
-async function sonido(archivo: Blob, golpe: number): Promise<{ segundos: number; golpe: number; antes: number; pico: number } | null> {
-  const ctx = new OfflineAudioContext(1, 48_000, 48_000), audio = await ctx.decodeAudioData(await archivo.arrayBuffer()).catch(() => null);
+async function sonido(archivo: Blob, golpe: number): Promise<{ segundos: number; golpe: number; antes: number; pico: number; lufs: number } | null> {
+  const ctx = new OfflineAudioContext(2, 48_000, 48_000), audio = await ctx.decodeAudioData(await archivo.arrayBuffer()).catch(() => null);
   if (!audio) return null;
   const datos = audio.getChannelData(0), f = audio.sampleRate, fuerza = (desde: number, ms: number): number => {
     let suma = 0;
@@ -102,7 +108,7 @@ async function sonido(archivo: Blob, golpe: number): Promise<{ segundos: number;
   let tope = 0;
   for (let i = Math.round((golpe - 0.05) * f); i < (golpe + 0.2) * f; i++) tope = Math.max(tope, Math.abs(datos[i] ?? 0));
   for (let i = Math.round((golpe - 0.15) * f); i < (golpe + 0.2) * f && llega < 0; i++) if (Math.abs(datos[i] ?? 0) > tope * 0.25) llega = i / f;
-  return { segundos: audio.duration, golpe: llega, antes: fuerza(golpe - 0.15, 100) / (fuerza(golpe, 200) || 1), pico };
+  return { segundos: audio.duration, golpe: llega, antes: fuerza(golpe - 0.15, 100) / (fuerza(golpe, 200) || 1), pico, lufs: sonoridad([datos, audio.getChannelData(audio.numberOfChannels - 1)], f) };
 }
 
 let quien: AbortController | null = null, ultimo: VideoArmado | null = null;
