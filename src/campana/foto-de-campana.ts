@@ -20,7 +20,8 @@ export function fotoDeCampanaPng(d: DatosDeLaFotoDeCampana, forma: "cuadrada" | 
     const foto: FotoDeCampana = { ...d, empresa: { nombre: d.empresa.nombre, color: colorDeLaMarca(d.empresa.color), ...(logo ? { logo: logo.medidas } : {}) } };
     const plan = forma === "cuadrada" ? planCampanaCuadrada : planCampanaVertical;
     try {
-      return lienzoDe((medir) => plan(medir, foto), { logo: logo?.imagen ?? null });
+      // Se espera acá: el logo se cierra recién con la foto pintada.
+      return await lienzoDe((medir) => plan(medir, foto), { logo: logo?.imagen ?? null });
     } finally {
       logo?.imagen.close();
     }

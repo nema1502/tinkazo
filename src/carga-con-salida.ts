@@ -5,6 +5,9 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
   document.addEventListener("error", (e) => e.target instanceof HTMLLinkElement && e.target.rel === "stylesheet" && caidas.add(e.target), true);
 }
 
+/** Las que se volvieron a pedir y todavía no contestaron. */
+const pedidasOtraVez = new Set<HTMLLinkElement>();
+
 /** Lo más que una ventana espera a las hojas que se volvieron a pedir. No se sabe si son suyas. */
 export const TOPE_DE_LAS_HOJAS_MS = 3_000;
 
@@ -20,7 +23,12 @@ function volverAPedirLasHojas(): Promise<void> | null {
   for (const hoja of caidas) {
     if (!hoja.isConnected || hoja.disabled) continue;
     const otra = hoja.cloneNode() as HTMLLinkElement;
-    pedidas.push(new Promise((lista) => ["load", "error"].forEach((como) => otra.addEventListener(como, lista, { once: true }))));
+    pedidasOtraVez.add(otra);
+    const contesto = (lista: () => void) => (): void => {
+      pedidasOtraVez.delete(otra);
+      lista();
+    };
+    pedidas.push(new Promise<void>((lista) => ["load", "error"].forEach((como) => otra.addEventListener(como, contesto(lista), { once: true }))));
     hoja.replaceWith(otra);
   }
   caidas.clear();
@@ -45,6 +53,16 @@ function volverAPedirLasHojas(): Promise<void> | null {
 export function conSusEstilos<T>(carga: Promise<T>): Promise<T> {
   const hojas = volverAPedirLasHojas();
   return hojas ? carga.then((parte) => hojas.then(() => parte)) : carga;
+}
+
+/**
+ * Lo mismo para una parte que baja sola con la página quieta (la pantalla nueva del show) y puede llegar después: sin sus estilos no
+ * se da por bajada. Falla, y quien la pide prueba de nuevo como con cualquier otra que no bajó.
+ */
+export async function conTodosSusEstilos<T>(carga: Promise<T>): Promise<T> {
+  const parte = await conSusEstilos(carga);
+  if ([...caidas, ...pedidasOtraVez].some((hoja) => hoja.isConnected && !hoja.disabled)) throw new Error("Falta una hoja de estilos");
+  return parte;
 }
 
 /**

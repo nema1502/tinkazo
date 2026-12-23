@@ -4,7 +4,7 @@ import { TextEncoder } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS, paginaCelular } from "../../workers/sala/src/pagina";
 import { descifrarNombre, huellaNombre } from "./cifra";
-import { nombreLimpio, revisarNombre } from "./filtro";
+import { nombreLimpio, comprobarNombre } from "./filtro";
 import { MAX_PUNTOS_POR_LETRA, entraEnLaSala } from "./nombre-de-sala";
 
 /** La página real, con su documento y sus servicios de navegador simulados. Ninguna prueba sale a la red. */
@@ -407,7 +407,7 @@ describe("la coma y sus parientes en el nombre", () => {
       const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
       montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
       await enviar(crudo);
-      const v = revisarNombre(crudo);
+      const v = comprobarNombre(crudo);
       expect(v.estado === "descartar" ? null : v.nombre, crudo).toBe((await lasAltas(pedir))[0]?.nombre);
     }
   });

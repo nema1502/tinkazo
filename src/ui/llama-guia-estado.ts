@@ -1,4 +1,4 @@
-import type { PoseDeLlama } from "./llama-poses";
+import type { PoseDeLlama } from "./llama-lanuda";
 
 /**
  * Lo que la llama que acompaña calcula sin tocar la página (`llama-guia.ts` la dibuja): dónde va en el camino y qué

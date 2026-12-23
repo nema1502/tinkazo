@@ -135,7 +135,8 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
   return {
     desafio: (proposito) => pedir("desafio", { cuerpo: { proposito } }),
     entrar: (token) => pedir("entrar", { cuerpo: { token } }),
-    estado: (sesion) => pedir("estado", { sesion }),
+    // Este sitio entiende el evento que cuenta como uno: un portero de antes ignora la consulta y contesta como siempre.
+    estado: (sesion) => pedir("estado", { sesion, consulta: { evento: "1" } }),
     regalo: (sesion) => pedir("regalo", { sesion, cuerpo: {} }),
     crear: (pedido, sesion) => pedir("crear", { cuerpo: pedido, ...(sesion !== undefined ? { sesion } : {}) }),
     perdida: (token, cuenta) => pedir("perdida", { cuerpo: { token, cuenta } }),

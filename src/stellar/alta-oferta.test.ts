@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_ALTA } from "../alta-textos";
 import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { ponerPorEvento } from "../evento-cuenta";
 import {
   CACHE_OFERTA_MS,
   SIN_OFERTA,
@@ -8,6 +9,7 @@ import {
   cantidadInicial,
   cantidadesDe,
   claveDelProducto,
+  comoCuentaElServicio,
   leerOferta,
   moverCantidad,
   totalDe,
@@ -259,6 +261,17 @@ describe("cómo se dice el precio", () => {
     expect(TEXTOS_ALTA.es.altaPrimerPaquete).toBe("{sorteos} por {precio}");
     expect(TEXTOS_ALTA_PAGO.es.pagoSorteosN).toBe("{n} sorteos oficiales");
   });
+
+  it("si el servicio cuenta el evento entero como uno, lo que se compra se dice en eventos", () => {
+    const de = (sorteos: number, l: "es" | "en") => varsDelProducto({ id: "p10", usdc: "5", sorteos, dias: 365 }, l).sorteos;
+    ponerPorEvento(true);
+    try {
+      expect([de(10, "es"), de(1, "es"), de(10, "en"), de(1, "en")]).toEqual(["10 eventos", "1 evento", "10 events", "1 event"]);
+    } finally {
+      ponerPorEvento(false);
+    }
+    expect(de(1, "es")).toBe("1 sorteo oficial");
+  });
 });
 
 describe("el regalo de quien entra, para la hoja de modo", () => {
@@ -299,6 +312,31 @@ describe("el regalo de quien entra, para la hoja de modo", () => {
     ahora += 2;
     await regaloAbierto(o);
     expect(espia).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("cómo cuenta el servicio, para quien todavía no tiene ninguna cuenta con sorteos", () => {
+  const EVENTO = { horas: 12, tandas: 8, tandasSinLlave: 2, premios: 50 };
+  it("sale de los mismos precios que lee Precios, con un solo pedido, y sin respuesta no se sabe", async () => {
+    const con = servidor(() => ({ ...PRECIOS, evento: EVENTO }));
+    expect(await comoCuentaElServicio({ alta: true, pago: false, url: URL, fetch: con.f })).toBe(true);
+    expect(await comoCuentaElServicio({ alta: true, pago: false, url: URL, fetch: con.f })).toBe(true);
+    expect(con.espia).toHaveBeenCalledTimes(1);
+    olvidarRegalo();
+    expect(await comoCuentaElServicio({ alta: true, pago: false, url: URL, fetch: servidor(() => PRECIOS).f })).toBe(false);
+    olvidarRegalo();
+    expect(await comoCuentaElServicio({ alta: true, pago: false, url: URL, fetch: servidor(() => ({ motivo: "apagado" }), 503).f })).toBeNull();
+    // Sin el acceso por el servidor en el build no se pregunta nada.
+    olvidarRegalo();
+    const nada = servidor(() => ({ ...PRECIOS, evento: EVENTO }));
+    expect(await comoCuentaElServicio({ alta: false, pago: false, url: URL, fetch: nada.f })).toBeNull();
+    expect(nada.espia).not.toHaveBeenCalled();
+    // Con la compra en el build, lo dice la lectura de lo que se vende.
+    olvidarOferta();
+    const venta = servidor(() => ({ ...PRECIOS, evento: EVENTO }));
+    await leerOferta({ pago: true, url: URL, fetch: venta.f });
+    expect(await comoCuentaElServicio({ alta: true, pago: true, url: URL, fetch: venta.f })).toBe(true);
+    expect(venta.espia).toHaveBeenCalledTimes(1);
   });
 });
 

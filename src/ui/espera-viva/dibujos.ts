@@ -7,14 +7,15 @@
  *
  * - `tejido`: una franja de aguayo que se teje hilo por hilo, con la lanzadera adelante. En Ya casi se completa y la
  *   recorre un brillo.
- * - `llama`: la llama de la marca trotando en su lugar sobre un piso que corre. En Ya casi salta de alegría.
+ * - `llama`: la llama lanuda trotando en su lugar sobre un piso que corre. En Ya casi salta de alegría.
  * - `senal`: anillos de luz que bajan hacia una estrella. En Ya casi se aceleran, se juntan y hay un destello.
  */
 
 import "./espera-viva.css";
-import { svgDeLlama } from "../llama-poses";
+import "../imagen-caida";
+import { imagenDeLlama, svgDeLlama } from "../llama-lanuda";
 import type { LugarDeEspera } from "./index";
-import type { VersionDeEspera } from "./eleccion";
+import { esperaElegida, type VersionDeEspera } from "./eleccion";
 
 /** Cuántos hilos tiene la franja del aguayo. */
 export const HILOS = 16;
@@ -42,38 +43,15 @@ const tejido = (): string =>
 
 /* ---------------------------------------------------------------- la llama */
 
-/** Un rectángulo de la grilla del logo. */
-const r = (x: number, y: number, w: number, h: number, t = ""): string => `<rect x="${x}" y="${y}" width="${w}" height="${h}"${t ? ` transform="${t}"` : ""}/>`;
-
-/** La llama del logo sin las patas: cola, cuerpo, cuello, cabeza y oreja. */
-const CUERPO_DE_LLAMA = r(0, 9, 3, 4, "rotate(-30 3 11)") + r(2, 11, 16, 7) + r(15, 2, 4, 11) + r(14, -1, 8, 4) + r(20, -3, 2, 3);
-/** Las cuatro patas, de atrás para adelante: la primera y la tercera van juntas, y la segunda con la cuarta. */
-const PATAS = [3, 8, 12.5, 16];
-
-/**
- * La llama al trote. Como la del logo y las poses de `llama-poses.ts` (sombra dura, borde y relleno), pero con cada pata
- * aparte, para que se mueva: en cada capa la pata va en su propio grupo, que gira sobre su punta de arriba.
- */
-function llamaAlTrote(): string {
-  const patas = (): string => PATAS.map((x, i) => `<g class="ea-pata ea-pata-${i % 2 ? "b" : "a"}">${r(x, 16, 2.5, 8)}</g>`).join("");
-  const capa = (estilo: string, mover = ""): string => `<g style="${estilo}"${mover ? ` transform="${mover}"` : ""}>${patas()}${CUERPO_DE_LLAMA}</g>`;
-  const tinta = "fill:var(--ink,#191919);stroke:var(--ink,#191919);stroke-width:2";
-  return (
-    `<svg class="ea-llama-svg" viewBox="-6 -11 37 37" aria-hidden="true" focusable="false">` +
-    capa(tinta, "translate(1.6 1.6)") +
-    capa(tinta) +
-    capa("fill:var(--magenta,#e93d9c)") +
-    `</svg>`
-  );
-}
+// Van las grandes: debajo de la frase de la pantalla grande la llama mide más de 100 píxeles. Se piden junto con este archivo, que se adelanta al abrir la herramienta: en la espera ya están, y nadie ve la silueta.
+if (typeof Image === "function" && esperaElegida() === "llama") for (const pose of ["anima", "festeja"] as const) new Image().src = imagenDeLlama(pose, "grande");
 
 const llama = (): string =>
   `<span class="ea-llama">` +
   `<span class="ea-piso"><i></i></span>` +
-  `<span class="ea-sombra"></span>` +
   `<span class="ea-polvo">${veces(3, (i) => `<i style="--i:${i}"></i>`)}</span>` +
-  `<span class="ea-trota">${llamaAlTrote()}</span>` +
-  `<span class="ea-salta">${svgDeLlama("festeja")}</span>` +
+  `<span class="ea-trota">${svgDeLlama("anima", "grande")}</span>` +
+  `<span class="ea-salta">${svgDeLlama("festeja", "grande")}</span>` +
   `</span>`;
 
 /* ---------------------------------------------------------------- la señal */

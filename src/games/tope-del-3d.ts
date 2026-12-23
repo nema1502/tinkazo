@@ -20,6 +20,15 @@ export function topeDel3D(horario: Pick<Horario, "inicio"> | null | undefined, a
   return horario ? Math.max(PISO, horario.inicio + TRAS_LA_HORA - ahora) : TOPE_DEL_3D;
 }
 
+/**
+ * Cuánto se espera, con horario, a que un juego ya bajado arme su escena de a partes antes de largar: hasta la misma hora que el tope de
+ * bajarlo, así las dos esperas no se suman y la sala sigue a la par de los celulares. Lo que falte lo termina el primer cuadro. Sin horario
+ * no hay tope.
+ */
+export function topeDelArmado(horario: Pick<Horario, "inicio"> | null | undefined, ahora: number = performance.now()): number | null {
+  return horario ? Math.max(0, horario.inicio + TRAS_LA_HORA - ahora) : null;
+}
+
 /** Cuánto espera el mundo sin WebGL al plan del juego, como mucho, en ms. */
 export const TOPE_DEL_PLAN = 3000;
 /** Con horario, hasta cuánto después del segundo 0: el 3D ya gastó su parte, y pasado un segundo y medio la sala deja de ir a la par. */

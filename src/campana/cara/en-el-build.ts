@@ -54,7 +54,7 @@ const CUERPO_DE_LA_LISTA = `<main class="lst">
     <h1 id="l-count">…</h1>
     <p class="lead" data-i="listaNota">Esta es la lista que se va a sellar. Buscate: si falta alguien o hay repetidos, avisale a quien organiza antes del sello. Cuando se selle, la huella del sorteo tiene que empezar con estas letras.</p>
   </section>
-  <section id="l-error" class="lst-error" style="display:none"><p data-i="listaError">Este enlace no trae una lista.</p></section>
+  <section id="l-error" class="lst-error" style="display:none"><p data-i="listaError">Este enlace no trae una lista.</p><a class="primary" href="/como-funciona.html" data-i="navComo">Cómo funciona</a></section>
   <section id="l-ok" style="display:none">
     <div class="lst-premio" id="l-premio-row" style="display:none"><span data-i="listaPremio">Se sortea:</span> <b id="l-premio"></b></div>
     <p class="lst-huella"><span data-i="listaHuellaL">Huella de esta lista:</span> <b class="mono" id="l-huella"></b></p>

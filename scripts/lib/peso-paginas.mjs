@@ -17,22 +17,49 @@ import { comprimido, hojasDelHtml, trozosDelHtml } from "./peso-participar.mjs";
 /** Cuánto puede crecer cada página sobre lo anotado. */
 export const MARGEN = 0.03;
 
-/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. */
+/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. La portada, el 23: lleva la herramienta, que elige entre el emblema y la persona. Los términos, el 23: dicen qué se guarda de un enlace con nombre. */
 export const MEDIDAS = {
-  "como-funciona.html": 68579,
-  "historia.html": 64529,
-  "index.html": 639589,
-  "juegos.html": 65188,
+  "como-funciona.html": 70780,
+  "historia.html": 66787,
+  "index.html": 658999,
+  "juegos.html": 67536,
   "marca.html": 120562,
-  "precios.html": 64433,
-  "ruleta-de-nombres.html": 65842,
-  "seguridad.html": 67496,
-  "sorteo-en-clase.html": 64979,
-  "sorteo-para-eventos.html": 66357,
-  "sorteo-para-meetup.html": 73719,
-  "sorteo-verificable.html": 66128,
-  "terminos.html": 88010,
+  "precios.html": 66698,
+  "ruleta-de-nombres.html": 68080,
+  "seguridad.html": 69736,
+  "sorteo-en-clase.html": 67203,
+  "sorteo-para-eventos.html": 68589,
+  "sorteo-para-meetup.html": 76593,
+  "sorteo-verificable.html": 68384,
+  "terminos.html": 93968,
+  "vivo.html": 29479,
 };
+
+/**
+ * Lo mismo con la cara nueva entera (`VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO` en 1), que es otro HTML con otras hojas. La
+ * portada pesa más que la de siempre porque comparte página con la herramienta y lleva las dos hojas y los textos de las dos. Las de
+ * lectura pesan hasta un 40 % menos: por eso tienen su propia medida, que si no podrían engordar 25 KB sin que nadie se entere. Medidas
+ * el 23 de diciembre de 2026.
+ */
+export const MEDIDAS_CARA_NUEVA = {
+  "como-funciona.html": 45626,
+  "historia.html": 41237,
+  "index.html": 672996,
+  "juegos.html": 42569,
+  "marca.html": 97955,
+  "precios.html": 40834,
+  "ruleta-de-nombres.html": 46346,
+  "seguridad.html": 44500,
+  "sorteo-en-clase.html": 45267,
+  "sorteo-para-eventos.html": 46374,
+  "sorteo-para-meetup.html": 54565,
+  "sorteo-verificable.html": 46793,
+  "terminos.html": 69841,
+  "vivo.html": 29594,
+};
+
+/** No sale en un buscador, pero la abre cada persona que sigue un sorteo, con los datos de su celular. */
+export const DEL_CELULAR = ["vivo.html"];
 
 /** El tope de una página en bytes, o `null` si todavía no tiene medida anotada. */
 export function topeDe(pagina, medidas = MEDIDAS) {
@@ -54,10 +81,11 @@ export function pesoDe(dist, pagina) {
   return { html: comprimido(html), js, css, total: comprimido(html) + js + css };
 }
 
-/** El peso de cada página pública de `dist/`. */
+/** El peso de cada página pública de `dist/`, y el de la que abre quien sigue un sorteo. */
 export function medirPaginas(dist) {
   if (!existsSync(join(dist, "index.html"))) throw new Error(`No hay un sitio armado en ${dist}. Armalo primero (pnpm build).`);
-  return Object.fromEntries(paginasPublicas(dist).map((p) => [p, pesoDe(dist, p)]));
+  const paginas = [...paginasPublicas(dist), ...DEL_CELULAR.filter((p) => existsSync(join(dist, p)))];
+  return Object.fromEntries(paginas.map((p) => [p, pesoDe(dist, p)]));
 }
 
 const enKb = (bytes) => `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;

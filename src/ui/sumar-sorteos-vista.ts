@@ -1,5 +1,7 @@
 import { TEXTOS_ALTA } from "../alta-textos";
 import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { hablaDeEventos } from "../evento-cuenta";
+import { PALABRAS_DEL_EVENTO } from "../evento-textos";
 import { type Oferta, type ProductoALaVenta, cantidadInicial, cantidadesDe, precioVisible, varsDelProducto, varsDelTotal } from "../stellar/alta-oferta";
 import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
 
@@ -163,7 +165,7 @@ export function cantidadDeLaHoja(u: NonNullable<ProductoALaVenta["unidad"]>, n: 
 /** Qué va en la hoja con lo que se sabe. */
 export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
   const { idioma } = e;
-  const titulo = alta("cupoOfSumar", idioma);
+  const titulo = (hablaDeEventos() ? PALABRAS_DEL_EVENTO[idioma].cupoOfSumar : undefined) ?? alta("cupoOfSumar", idioma);
   const opciones: OpcionDeLaHoja[] = [];
   const regalo = e.regalo !== null && e.regalo > 0 ? e.regalo : null;
   if (regalo !== null) opciones.push({ forma: "regalo", icono: "regalo", nombre: s("sumarRegaloFila", idioma, { n: regalo }), precio: null, contador: null });

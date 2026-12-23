@@ -1,5 +1,5 @@
 /* La página del evento: su nombre sobre el mundo y cada premio con quien lo ganó. */
-.s-ev { min-height: 0; }
+.s-esc.s-ev { min-height: 0; }
 .s-ev .s-dentro { display: grid; max-width: 1200px; align-content: end; gap: 20px; min-height: min(92vh, 860px); padding-top: 120px; padding-bottom: 0; }
 .s-ev[data-estado="bad"] .s-ev-gente, .s-ev[data-estado="partial"] .s-ev-gente { display: none; }
 .s-ev[data-estado="bad"] .s-dentro, .s-ev[data-estado="partial"] .s-dentro { min-height: 0; padding-bottom: 40px; }
@@ -14,6 +14,8 @@
 .ev-lista { padding-top: 60px; }
 .ev-lista > .note { margin-top: 26px; max-width: 46em; }
 .s-camino { display: grid; gap: 26px; }
+/* Con un detalle abierto, la tarjeta de al lado no se estira con media tarjeta en blanco. */
+.s-camino:has(.s-mas[open]) { align-items: start; }
 
 .ev-sorteo { position: relative; display: grid; align-content: start; min-width: 0; padding: 18px 18px 20px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
 .ev-sorteo > .head { margin: 0 58px 0 0; display: grid; justify-content: start; gap: 3px; order: 2; }
@@ -31,9 +33,10 @@
 .s-mas[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
 .s-mas > .body { margin-top: 8px; }
 .ev-sorteo .s-ganadores { display: flex; justify-content: center; margin: 0 -4px -3px; order: 0; border-bottom: 4px solid var(--ink); overflow: hidden; }
-.ev-sorteo .s-ganadores .s-alza { width: min(56vw, 230px); }
-.ev-sorteo .s-ganadores[data-cuantos="2"] .s-alza { width: 45%; }
-.ev-sorteo .s-ganadores[data-cuantos="3"] .s-alza { width: 37%; margin: 0 -3%; }
+.ev-sorteo .s-ganadores[data-cuantos]:empty::before { content: ""; aspect-ratio: 1; }
+.ev-sorteo .s-ganadores .s-alza, .ev-sorteo .s-ganadores:empty::before { width: min(56vw, 230px); }
+.ev-sorteo .s-ganadores[data-cuantos="2"] .s-alza, .ev-sorteo .s-ganadores[data-cuantos="2"]:empty::before { width: 45%; }
+.ev-sorteo .s-ganadores[data-cuantos="3"] .s-alza, .ev-sorteo .s-ganadores[data-cuantos="3"]:empty::before { width: 37%; margin: 0 -3%; }
 .ev-sorteo .s-ganadores[data-cuantos="0"] { display: none; }
 .s-estado { position: absolute; z-index: 2; right: 14px; top: 14px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #17c3b2; color: #191919; }
 .s-estado .s-ic { width: 28px; height: 28px; stroke-width: 2.8; }
@@ -66,3 +69,6 @@
 }
 .s-barra.s-sin-mandar { display: flex; justify-content: center; }
 .s-sin-mandar > button { display: none !important; }
+/* El sorteo que falta en la noche: su signo va en el cuadro de la línea. Escrito delante de la frase es de la cara de antes (noche.css). */
+.ev-noche .check.falta::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M12 4v10M12 16.600v3.600'/%3E%3C/svg%3E"); }
+.ev-noche .check.falta b::before { content: none; }

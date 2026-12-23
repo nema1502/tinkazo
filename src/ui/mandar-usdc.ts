@@ -444,7 +444,7 @@ export function depsDelSitio(): DepsDeMandar {
   };
 }
 
-const formato = (s: bigint): string => new Intl.NumberFormat(getLang(), { maximumFractionDigits: 7 }).format(Number(s) / 1e7);
+const formato = (s: bigint): string => new Intl.NumberFormat(getLang(), { minimumFractionDigits: 2, maximumFractionDigits: 7 }).format(Number(s) / 1e7);
 const corta = (g: string): string => `${g.slice(0, 4)}…${g.slice(-4)}`;
 /** Un monto de un retiro con su unidad y siempre con dos decimales como mínimo (`0,50 dólares digitales`), exacto desde los stroops. */
 const dolares = (s: bigint): string => con(t("saldoMonto"), { n: montoEnTexto(s, getLang()) });

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AVISO_CAMBIO_SOLO } from "../evento-cuenta";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 
 /**
@@ -121,7 +122,8 @@ beforeEach(async () => {
   h.practicar.mockClear();
   h.sumar.mockClear();
   app.frozen = null;
-});
+  // La primera vez importa todo en frío: en una máquina lenta pasa los 10 segundos que trae de fábrica una preparación.
+}, 60_000);
 afterEach(() => {
   app.frozen = null;
   // El diccionario se arma al importarlo: la prueba que sigue no hereda la venta prendida.
@@ -130,7 +132,12 @@ afterEach(() => {
 
 describe("la cuenta de quien ya salió en otra pestaña (#718)", () => {
   /** Las líneas y los botones del cupo que se ven ahora. */
-  const aLaVista = (): string[] => [...document.querySelectorAll<HTMLElement>("[id^=cupo-]")].filter((el) => el.style.display !== "none").map((el) => el.id);
+  const aLaVista = (): string[] => {
+    const todas = [...document.querySelectorAll<HTMLElement>("[id^=cupo-]")], seVen = todas.filter((el) => el.style.display !== "none").map((el) => el.id);
+    // La hoja de estilos las cuenta por su marca.
+    expect(todas.filter((el) => !el.hasAttribute("data-fuera")).map((el) => el.id)).toEqual(seVen);
+    return seVen;
+  };
 
   it("tapada la cuenta, se van cuántos le quedan y Sumar sorteos, también al repintar, y al destaparla vuelven", async () => {
     const { taparLaCuenta } = await import("./cuenta-tapada");
@@ -812,5 +819,297 @@ describe("con el ingreso propio (#557)", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("contando el evento entero como uno", () => {
+  const H = 3_600_000;
+  /** Lo del evento, ya leído: con uno abierto donde entran hasta 40 premios más, o ninguno. */
+  const conEvento = (quedan: number, o: { prendida?: boolean; abierto?: boolean; cortesia?: number; lugar?: boolean; vence?: number; tope?: { quedan: number; max: number; vuelve: number | null } } = {}): EstadoDelPatrocinio => {
+    const e = portero(quedan) as Extract<EstadoDelPatrocinio, { rige: "portero" }>;
+    const evento = {
+      prendida: o.prendida ?? true,
+      horas: 12,
+      tandas: 2,
+      premios: 50,
+      abierto: o.abierto ? { termina: Date.now() + 5 * H, lleva: 1, quedan: 1 } : null,
+      usa: [...(o.abierto ? [{ hasta: 40, usa: 0 }] : []), { hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }],
+      cortesia: o.cortesia ?? 0,
+      lugar: o.lugar ?? true,
+      tope: o.tope ?? { quedan: 9, max: 12, vuelve: null },
+    };
+    return { ...e, oficial: { ...e.oficial, acceso: true, sorteos: { quedan, proximoVence: o.vence ? { fecha: o.vence, cuantos: 3 } : null }, evento } } as EstadoDelPatrocinio;
+  };
+  const corta = (): string | undefined => document.getElementById("cupo-linea")?.dataset.corta;
+  const arrancar = async (e: EstadoDelPatrocinio): Promise<void> => {
+    h.estados = [e, e, e];
+    iniciarCupo();
+    await esperar();
+  };
+
+  it("dice antes del toque si abre uno, si entra en el de hoy o si abre otro, y cambia con cuántos ganan", async () => {
+    await arrancar(conEvento(5));
+    expect([texto("cupo-linea"), corta()]).toEqual(["Este evento usa 1 de los 5 que te quedan. Entran hasta 2 sorteos en 12 horas.", "Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas"]);
+    ganan(60);
+    expect(texto("cupo-linea")).toBe("Con más de 50 premios, este evento usa 2 de los 5 que te quedan. Entran hasta 2 sorteos en 12 horas.");
+    expect(texto("cupo-uso")).toBeNull();
+    setLang("en");
+    ganan(1);
+    expect(texto("cupo-linea")).toBe("This event uses 1 of the 5 you have left. It fits up to 2 draws in 12 hours.");
+  });
+
+  it("con el último ya abierto dice que entra sin gastar, y no manda a sumar", async () => {
+    h.pago = true;
+    h.paquetes = [{ id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365 }];
+    await arrancar(conEvento(0, { abierto: true }));
+    expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    expect(document.getElementById("cupo-linea")?.classList.contains("cupo-linea--cero")).toBe(false);
+    expect(texto("cupo-sumar")).toBeNull();
+    // Y si lo que arma no entra, lo dice ahí, con Sumar eventos al lado.
+    ganan(45);
+    expect(texto("cupo-linea")).toBe("Se te acabaron los eventos. Usá un cupón o sumá más.");
+    expect(texto("cupo-sumar")).toBe("Sumar eventos");
+  });
+
+  it("con uno y más de 50 premios dice que pide 2 y, sin nada que sumar, deja Sortear en Prueba al lado", async () => {
+    const enPrueba = (): HTMLElement | null => document.getElementById("cupo-premios-prueba");
+    await arrancar(conEvento(1));
+    expect(enPrueba()?.style.display ?? "none").toBe("none");
+    ganan(60);
+    expect([texto("cupo-linea"), corta()]).toEqual(["Con más de 50 premios, este sorteo usa 2 eventos y te queda 1.", "Usa 2 eventos y te queda 1"]);
+    expect(texto("cupo-sumar")).toBeNull();
+    expect([enPrueba()?.textContent, enPrueba()?.style.display]).toEqual(["Sortear en Prueba", ""]);
+    enPrueba()?.click();
+    expect(h.practicar).toHaveBeenCalledTimes(1);
+    // Vuelve a alcanzar: la salida se va.
+    ganan(1);
+    expect(enPrueba()?.style.display).toBe("none");
+  });
+
+  it("con Sumar eventos al lado, el botón dice lo que usa y cuántos entran queda a la vista en la línea, aparte", async () => {
+    h.pago = true;
+    h.paquetes = [{ id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365 }];
+    await arrancar(conEvento(1));
+    const linea = document.getElementById("cupo-linea") as HTMLElement;
+    const sumar = document.getElementById("cupo-sumar") as HTMLElement;
+    expect(sumar.textContent).toBe("Sumar eventos");
+    expect(sumar.dataset.corta).toBe("Usa tu último evento");
+    expect(linea.dataset.caben).toBe("Entran hasta 2 sorteos en 12 horas");
+    // Si no hay nada que decir de cuántos entran, la línea vuelve a ir entera adentro del botón.
+    ganan(60);
+    expect(sumar.dataset.corta).toBe("Usa 2 eventos y te queda 1");
+    expect(linea.dataset.caben).toBeUndefined();
+    // Sin el botón, la línea dice las dos cosas.
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: conEvento(5) } }));
+    ganan(1);
+    expect(sumar.style.display).toBe("none");
+    expect(linea.dataset.caben).toBeUndefined();
+    expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+  });
+
+  it("con el ingreso propio, si la tecla lleva a sellar con otra cuenta no promete cuántos entran, y al volver a la llave lo dice", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    try {
+      const propia = `tk:${"a".repeat(64)}`;
+      h.sesion = { kind: "external", address: propia, label: "Tinkazo", aMano: false } as unknown as typeof h.sesion;
+      const tecla = document.createElement("button");
+      tecla.id = "btn-freeze";
+      tecla.dataset.momento = "proveedor";
+      document.body.append(tecla);
+      const evento = (conEvento(5) as unknown as { oficial: { evento: import("../evento-cuenta").EventoDeHoy } }).oficial.evento;
+      (await import("../ingreso/tecla")).anotarDelMomento({ de: propia, quedan: 5, evento: { ...evento, tandas: 8 }, leida: true });
+      iniciarCupo();
+      await esperar();
+      expect(corta()).toBe("Usa 1 de 5 eventos");
+      tecla.dataset.momento = "campana";
+      await esperar();
+      expect(corta()).toBe("Usa 1 de 5 eventos");
+      // Preparó el aparato: la tecla dice Sellar y la línea se entera por ella.
+      delete tecla.dataset.momento;
+      await esperar();
+      expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 8 sorteos en 12 horas");
+      tecla.dataset.momento = "proveedor";
+      await esperar();
+      expect(corta()).toBe("Usa 1 de 5 eventos");
+    } finally {
+      (network as { name: string }).name = antes;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("si hay algo que sumar, la salida es esa y no dos", async () => {
+    h.pago = true;
+    h.paquetes = [{ id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365 }];
+    await arrancar(conEvento(1));
+    ganan(60);
+    expect(texto("cupo-sumar")).toBe("Sumar eventos");
+    expect(document.getElementById("cupo-premios-prueba")?.style.display ?? "none").toBe("none");
+  });
+
+  it("la primera noche sin llave, con un evento y tres premios: que entran 2 se lee antes del primero, y no después del segundo", async () => {
+    await arrancar(conEvento(1));
+    const linea = document.getElementById("cupo-linea") as HTMLElement;
+    expect(corta()).toBe("Usa tu último evento. Entran hasta 2 sorteos en 12 horas");
+    // En la mesa por momentos la ficha del modo dice lo que usa, y la línea se ve con lo demás.
+    expect(linea.dataset.vence).toBe("Entran hasta 2 sorteos en 12 horas");
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: conEvento(0, { abierto: true }) } }));
+    expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    expect(texto("cupo-linea")).toBe("Este sorteo entra en tu evento de hoy. No gasta otro. Es el último que entra.");
+    expect(linea.dataset.vence).toBe("Es el último que entra");
+  });
+
+  it("al cambiar cuántos ganan, la tecla se vuelve a escribir si el sorteo deja de alcanzar o vuelve a alcanzar, y si no, no", async () => {
+    await arrancar(conEvento(1));
+    const laTecla = vi.fn();
+    document.addEventListener(AVISO_CAMBIO_SOLO, laTecla);
+    try {
+      ganan(40);
+      expect(laTecla).not.toHaveBeenCalled();
+      ganan(60);
+      expect(laTecla).toHaveBeenCalledTimes(1);
+      ganan(70);
+      expect(laTecla).toHaveBeenCalledTimes(1);
+      ganan(1);
+      expect(laTecla).toHaveBeenCalledTimes(2);
+    } finally {
+      document.removeEventListener(AVISO_CAMBIO_SOLO, laTecla);
+    }
+  });
+
+  it("con la regla recién apagada habla de sorteos, y solo lo que entra en el evento de hoy lo dice", async () => {
+    await arrancar(conEvento(1, { prendida: false, abierto: true }));
+    expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    ganan(45);
+    expect(texto("cupo-linea")).toMatch(/^Te queda 1 sorteo oficial\./);
+  });
+
+  it("cuando se cierra el evento de hoy, lo vuelve a decir sola", async () => {
+    const e = conEvento(5, { abierto: true });
+    const laTecla = vi.fn();
+    document.addEventListener(AVISO_CAMBIO_SOLO, laTecla);
+    vi.useFakeTimers();
+    try {
+      h.estados = [e, e, e];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+      expect(laTecla).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5 * H);
+      expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+      // Y la tecla se entera una vez: no queda diciendo lo de antes.
+      expect(laTecla).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener(AVISO_CAMBIO_SOLO, laTecla);
+      vi.useRealTimers();
+    }
+  });
+
+  it("con el tope de la persona dice cuándo vuelve, con Sortear en Prueba al lado", async () => {
+    await arrancar(conEvento(5, { tope: { quedan: 0, max: 12, vuelve: Date.now() + 26 * H } }));
+    expect(texto("cupo-linea")).toMatch(/^Llegaste al tope de 12 sorteos\. Podés volver a sellar (mañana a las|el) /);
+    expect(corta()).toMatch(/^Podés sellar (mañana a las|el) /);
+    expect(document.getElementById("cupo-premios-prueba")?.style.display).toBe("");
+  });
+
+  it("junto a Siguiente premio dice si el que sigue entra", async () => {
+    await arrancar(conEvento(4, { abierto: true }));
+    app.frozen = {} as never;
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: conEvento(4, { abierto: true }) } }));
+    await esperar();
+    expect(texto("cupo-siguiente")).toBe("El premio que sigue entra en tu evento de hoy. No gasta otro. Es el último que entra.");
+    app.frozen = null;
+  });
+
+  it("con premios del mismo sello por mostrar no dice que el que sigue abre otro evento: lo dice al mostrarse el último", async () => {
+    const boton = document.createElement("button");
+    boton.id = "btn-again-sin";
+    boton.className = "primary";
+    document.getElementById("again-acciones")?.append(boton);
+    await arrancar(conEvento(4));
+    app.frozen = {} as never;
+    app.drawn = { winners: [1, 0, 2], revelados: 1 } as never;
+    const llega = (): void => void document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: conEvento(4) } }));
+    llega();
+    expect(texto("cupo-siguiente")).toBeNull();
+    (app.drawn as unknown as { revelados: number }).revelados = 2;
+    llega();
+    expect(texto("cupo-siguiente")).toBeNull();
+    // El último a la vista: el botón pasa a ser Otro premio, y la línea se entera por él, sin otra lectura.
+    (app.drawn as unknown as { revelados: number }).revelados = 3;
+    boton.className = "ghost";
+    await esperar();
+    expect(texto("cupo-siguiente")).toBe("El premio que sigue abre otro evento. Te quedan 4.");
+    // En un Amigo secreto ese botón no está: no sigue ningún premio.
+    boton.style.display = "none";
+    await esperar();
+    expect(texto("cupo-siguiente")).toBeNull();
+    app.frozen = null;
+    app.drawn = null;
+  });
+
+  it("con varios por vencer esta semana, lo que se ve dice siempre cuándo vencen: solo eso si abre uno, y junto a lo que hace si usa 2, entra en el de hoy o abre otro", async () => {
+    const vence = Date.now() + 3 * 24 * H;
+    await arrancar(conEvento(5, { vence }));
+    expect(corta()).toMatch(/^3 vencen el [^.]+\. Entran hasta 2 sorteos en 12 horas$/);
+    expect(texto("cupo-linea")).toMatch(/^Este evento usa 1 de los 5 que te quedan\. Entran hasta 2 sorteos en 12 horas\. 3 vencen el .*\.$/);
+    const linea = document.getElementById("cupo-linea") as HTMLElement;
+    // Lo mismo para la mesa por momentos, donde la ficha del modo ya dice qué hace el sorteo.
+    expect(linea.dataset.vence).toBe(corta());
+    ganan(60);
+    expect(corta()).toMatch(/^3 vencen el [^.]+\. Usa 2 de 5 eventos\. Entran hasta 2 sorteos en 12 horas$/);
+    expect(linea.dataset.vence).toMatch(/^3 vencen el [^.]+\. Entran hasta 2 sorteos en 12 horas$/);
+    ganan(1);
+    const llega = (e: EstadoDelPatrocinio): void => void document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: e } }));
+    llega(conEvento(5, { vence, abierto: true }));
+    // Entra sin gastar, así que cuántos quedan no se ve en otro lado: se dicen los dos datos.
+    expect(corta()).toMatch(/^Entra en tu evento de hoy\. Quedan 5 eventos\. 3 vencen el [^.]+\. Es el último que entra$/);
+    expect(texto("cupo-linea")).toMatch(/^Este sorteo entra en tu evento de hoy\. No gasta otro\. Es el último que entra\. Quedan 5 eventos\. 3 vencen el [^.]+\.$/);
+    expect(linea.dataset.vence).toMatch(/^Quedan 5 eventos\. 3 vencen el [^.]+\. Es el último que entra$/);
+    ganan(45);
+    expect(corta()).toMatch(/^3 vencen el [^.]+\. Abre otro evento, quedan 4\. Entran hasta 2 sorteos en 12 horas$/);
+    ganan(1);
+    llega(conEvento(1, { vence }));
+    expect(corta()).toBe("Usa tu último evento. Entran hasta 2 sorteos en 12 horas");
+    expect(linea.dataset.vence).toBe("Entran hasta 2 sorteos en 12 horas");
+    llega(conEvento(5, { vence: Date.now() + 30 * 24 * H }));
+    expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+  });
+
+  it("sin lugar hoy en el servicio lo dice antes del toque, con Sortear en Prueba al lado y sin ofrecer sumar", async () => {
+    h.pago = true;
+    h.paquetes = [{ id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365 }];
+    await arrancar(conEvento(1, { lugar: false }));
+    expect(corta()).toBe("Ahora no entra, probá más tarde");
+    expect(texto("cupo-sumar")).toBeNull();
+    expect(document.getElementById("cupo-premios-prueba")?.style.display).toBe("");
+  });
+
+  it("mientras el servicio no tiene lugar vuelve a preguntar sola, y al volver a tenerlo la tecla se entera", async () => {
+    const [sin, con] = [conEvento(1, { lugar: false }), conEvento(1)];
+    vi.useFakeTimers();
+    try {
+      h.estados = [sin, sin, con, con, con];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(corta()).toBe("Ahora no entra, probá más tarde");
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(corta()).toBe("Usa tu último evento. Entran hasta 2 sorteos en 12 horas");
+      // Con lugar ya no pregunta más.
+      const quedan = h.estados.length;
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(h.estados.length).toBe(quedan);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si el servicio deja de contar así, la página vuelve a lo de siempre", async () => {
+    await arrancar(conEvento(1));
+    expect(corta()).toBe("Usa tu último evento. Entran hasta 2 sorteos en 12 horas");
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(1) } }));
+    expect([texto("cupo-linea"), corta()]).toEqual(["Te queda 1 sorteo oficial. Vencen el 14 de enero.".replace("Vencen", "Vence"), "Queda 1 sorteo"]);
   });
 });

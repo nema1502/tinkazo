@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { type RondaViva, ganadoresDe, listaEnOrden, resultadoPersonal } from "./participante";
-import { revisarNombre } from "./filtro";
+import { comprobarNombre } from "./filtro";
 
 /**
  * Un nombre con coma que llegó de una página del celular de antes: la pantalla lo lee sin la coma y sella esa lista. El
@@ -12,7 +12,7 @@ const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padSt
 /** Lo que sella la pantalla: cada nombre ya revisado, uno por línea. */
 function rondaDeLaPantalla(crudos: string[], k = 1): RondaViva {
   const lista = crudos.map((c) => {
-    const v = revisarNombre(c);
+    const v = comprobarNombre(c);
     if (v.estado === "descartar") throw new Error("no debería descartarse");
     return v.nombre;
   });

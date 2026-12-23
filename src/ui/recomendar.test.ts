@@ -49,8 +49,8 @@ describe("el selector y su recomendación hablan de los mismos juegos", () => {
     expect(SELECTOR).not.toContain("tombola");
   });
 
-  it("son los siete que quedan el 8 de diciembre de 2026 (salieron la chovena, el teleférico y La Entrada), con el Guajojó y El Toborochi al final, de las salas chicas a las grandes", () => {
-    expect([...SELECTOR]).toEqual(["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"]);
+  it("son ocho desde fines de diciembre de 2026 (el 8 salieron la chovena, el teleférico y La Entrada): el Guajojó, El Toborochi y Bolillas al final", () => {
+    expect([...SELECTOR]).toEqual(["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"]);
   });
 
   it("el Aguayo y la Constelación salen del selector, y el 26 de octubre de 2026 también De pie y El Trueque", () => {
@@ -92,13 +92,13 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
     expect(grupos(1)).toEqual({
       encajan: [],
       neutral: ["pinata", "wheel"],
-      no: ["race", "sapo", "trompo", "guajojo", "toborochi"],
+      no: ["race", "sapo", "trompo", "guajojo", "toborochi", "bolillas"],
     });
   });
 
-  it("con 2, la mesa, la carrera y el trompo encajan (ninguno ideal), y también el Guajojó y El Toborochi", () => {
+  it("con 2, la mesa, la carrera y el trompo encajan (ninguno ideal), y también el Guajojó, El Toborochi y Bolillas", () => {
     expect(grupos(2)).toEqual({
-      encajan: ["sapo", "race", "trompo", "guajojo", "toborochi"],
+      encajan: ["sapo", "race", "trompo", "guajojo", "toborochi", "bolillas"],
       neutral: ["pinata", "wheel"],
       no: [],
     });
@@ -107,16 +107,16 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
   it("con 8 y con 12, todos los que tienen rango están en su ideal: el sapo, la carrera y el trompo van primero por puntaje", () => {
     for (const n of [8, 12]) {
       expect(grupos(n), String(n)).toEqual({
-        encajan: ["sapo", "race", "trompo", "guajojo", "toborochi"],
+        encajan: ["sapo", "race", "trompo", "guajojo", "toborochi", "bolillas"],
         neutral: ["pinata", "wheel"],
         no: [],
       });
     }
   });
 
-  it("con 16, el trompo pasa de sus 14 y el sapo ya no está en su ideal (clasificatoria)", () => {
+  it("con 16, el trompo pasa de sus 14 y el sapo y Bolillas ya no están en su ideal (tanda previa)", () => {
     expect(grupos(16)).toEqual({
-      encajan: ["race", "guajojo", "toborochi", "sapo"],
+      encajan: ["race", "guajojo", "toborochi", "sapo", "bolillas"],
       neutral: ["pinata", "wheel"],
       no: ["trompo"],
     });
@@ -124,7 +124,7 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
 
   it("con 30, la carrera (el pelotón entero), el Guajojó y El Toborochi están en su ideal", () => {
     expect(grupos(30)).toEqual({
-      encajan: ["race", "guajojo", "toborochi", "sapo"],
+      encajan: ["race", "guajojo", "toborochi", "sapo", "bolillas"],
       neutral: ["pinata", "wheel"],
       no: ["trompo"],
     });
@@ -132,16 +132,16 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
 
   it("con 50, ninguno está en su ideal; el sapo pasa de su clasificatoria", () => {
     expect(grupos(50)).toEqual({
-      encajan: ["race", "guajojo", "toborochi"],
+      encajan: ["race", "guajojo", "toborochi", "bolillas"],
       neutral: ["pinata", "wheel"],
       no: ["sapo", "trompo"],
     });
   });
 
-  it("con 100 y con 200, el Guajojó pasa de sus 64: quedan la carrera (con sus tandas) y El Toborochi", () => {
+  it("con 100 y con 200, el Guajojó pasa de sus 64: quedan la carrera (con sus tandas), El Toborochi y Bolillas", () => {
     for (const n of [100, 200]) {
       expect(grupos(n), String(n)).toEqual({
-        encajan: ["race", "toborochi"],
+        encajan: ["race", "toborochi", "bolillas"],
         neutral: ["pinata", "wheel"],
         no: ["sapo", "trompo", "guajojo"],
       });
@@ -161,8 +161,8 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
     expect(juego("pinata", 201)).toMatchObject({ fits: false, note: "rec.pinata.largo" });
   });
 
-  it("el Guajojó y El Toborochi, sin puntaje, van al final de los recomendados cuando no están en su ideal", () => {
-    const sinPuntaje = ["guajojo", "toborochi"];
+  it("el Guajojó, El Toborochi y Bolillas, sin puntaje, van al final de los recomendados cuando no están en su ideal", () => {
+    const sinPuntaje = ["guajojo", "toborochi", "bolillas"];
     for (let n = 2; n <= 200; n++) {
       const rec = recomendar(n).games.filter((r) => r.fits === true);
       const encajan = rec.map((r) => r.game);
@@ -250,7 +250,7 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
 describe("rangoVisible: lo que dice la tarjeta del selector bajo el nombre", () => {
   it("va del mínimo (2 si el juego no tiene) al máximo", () => {
     expect(Object.fromEntries(SELECTOR.map((g) => [g, rangoVisible(g)]))).toEqual({
-      race: "2–200", sapo: "2–40", trompo: "2–14", pinata: "2–200", wheel: "2–200", guajojo: "2–64", toborochi: "2–200",
+      race: "2–200", sapo: "2–40", trompo: "2–14", pinata: "2–200", wheel: "2–200", guajojo: "2–64", toborochi: "2–200", bolillas: "2–200",
     });
   });
 
@@ -472,21 +472,31 @@ describe("el sapo y los premios: cada premio es un agujero de la final", () => {
 });
 
 describe("muchos ganadores: hasta cien, con los juegos que los cuentan", () => {
-  it("cabenLosPremios: la carrera hasta ocho, el sapo hasta doce, el resto cualquier cantidad", () => {
+  it("cabenLosPremios: la carrera hasta ocho, el sapo hasta doce, Bolillas hasta once, el resto cualquier cantidad", () => {
     expect(cabenLosPremios("race", 8)).toBe(true);
     expect(cabenLosPremios("race", 9)).toBe(false);
     expect(cabenLosPremios("sapo", 12)).toBe(true);
     expect(cabenLosPremios("sapo", 13)).toBe(false);
+    expect(cabenLosPremios("bolillas", 11)).toBe(true);
+    expect(cabenLosPremios("bolillas", 12)).toBe(false);
     for (const g of SELECTOR) {
-      if (g === "race" || g === "sapo") continue;
+      if (g === "race" || g === "sapo" || g === "bolillas") continue;
       expect(cabenLosPremios(g, MAX_WINNERS), g).toBe(true);
     }
+  });
+
+  it("Bolillas con doce premios o más no encaja y dice por qué: en el círculo caben once premios y una canica más", () => {
+    const bolillas = recomendar(20, 12).games.find((r) => r.game === "bolillas") as Recomendacion;
+    expect(bolillas).toMatchObject({ fits: false, note: "rec.bolillas.premios", args: [20, 12, 11] });
+    expect((T.es["rec.bolillas.premios"] as (...a: number[]) => string)(20, 12, 11)).toBe("Con 12 premios no entra: en el círculo caben 11 premios y una canica más.");
+    expect((T.en["rec.bolillas.premios"] as (...a: number[]) => string)(20, 12, 11)).toContain("12 prizes");
+    expect(recomendar(20, 11).games.find((r) => r.game === "bolillas")?.fits).toBe(true);
   });
 
   it("con 33, 50 y 100 ganadores: la carrera y el sapo salen, y siempre queda algo que encaja", () => {
     for (const [n, premios] of [[33, 33], [50, 33], [60, 50], [100, 50], [100, 100], [150, 100], [200, 100]] as const) {
       const r = recomendar(n, premios).games;
-      for (const g of ["race", "sapo"] as const) {
+      for (const g of ["race", "sapo", "bolillas"] as const) {
         const x = r.find((y) => y.game === g) as Recomendacion;
         expect(x.fits, `${g}: ${n} personas, ${premios} ganadores`).toBe(false);
       }

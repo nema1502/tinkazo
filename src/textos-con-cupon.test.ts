@@ -101,10 +101,12 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(problemasDeLasPaginasEnOficial(OFICIAL, PAGINAS)).toEqual([]);
   });
 
-  it("quién paga: en Oficial lo cubre Tinkazo mientras te queden sorteos oficiales, y con la billetera propia lo paga quien entra", () => {
+  it("quién paga: en Oficial lo cubre Tinkazo mientras te quede saldo, y con la billetera propia lo paga quien entra", () => {
+    // Precios y Términos pasan a contar eventos; la pregunta frecuente y el costo no, y dicen usos, que vale en los dos casos.
     for (const k of DE_QUIEN_PAGA) {
-      expect(texto("es", k), k).toMatch(/mientras te queden sorteos oficiales/);
-      expect(texto("en", k), k).toMatch(/while you have Live draws left/);
+      const sinConvertir = k === "faq3a" || k === "cfCostoB";
+      expect(texto("es", k), k).toContain(sinConvertir ? "mientras te queden usos en Oficial" : "mientras te queden sorteos oficiales");
+      expect(texto("en", k), k).toContain(sinConvertir ? "while you have Live uses left" : "while you have Live draws left");
       expect(texto("es", k), k).toMatch(/propia billetera/);
       expect(texto("en", k), k).toMatch(/own wallet/);
     }
@@ -118,21 +120,21 @@ describe("los textos del regalo de las páginas de lectura", () => {
     );
     expect(
       texto("es", "faq3a").endsWith(
-        "En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. " +
+        "En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden usos en Oficial. " +
           "En ese modo, quien entra con su propia billetera la paga de su cuenta.",
       ),
     ).toBe(true);
     expect(
       texto("en", "faq3a").endsWith(
-        "In Live mode, Tinkazo covers the network's charge while you have Live draws left. " +
+        "In Live mode, Tinkazo covers the network's charge while you have Live uses left. " +
           "In that mode, if you sign in with your own wallet, you pay it from your account.",
       ),
     ).toBe(true);
     expect(texto("es", "cfCostoB")).toContain(
-      "En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta.",
+      "En el modo Oficial lo paga Tinkazo mientras te queden usos en Oficial, y quien entra con su propia billetera lo paga de su cuenta.",
     );
     expect(texto("en", "cfCostoB")).toContain(
-      "In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account.",
+      "In Live mode Tinkazo pays it while you have Live uses left, and if you sign in with your own wallet, you pay it from your account.",
     );
     expect(texto("es", "tmPatrocinio")).toContain(
       "En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. " +
