@@ -69,16 +69,16 @@ function formatosDe(nombres: readonly (string | null | undefined)[], claves: rea
   const total = claves.filter((k) => k !== null).length;
   const enMayusculas = nombres.map((nombre) => (nombre ?? "") === (nombre ?? "").toUpperCase());
   const mezclada = claves.some((k, i) => k !== null && !enMayusculas[i]);
-  const votos = { comunes: 0, enMayusculas: 0 };
+  const votos = [0, 0];
   // Un curso en mayúsculas pegado junto con la profe vota aparte: los adultos no le dan vuelta la lista a nadie.
-  const grupos = claves.map((k, i): keyof typeof votos | null => {
-    if (k === null) return null;
-    const fila = leerFila(k), grupo = mezclada && enMayusculas[i] && fila.palabras.length > 1 ? "enMayusculas" : "comunes";
-    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo] += fila.voto;
+  const grupos = claves.map((k, i) => {
+    if (k === null) return 0;
+    const fila = leerFila(k), grupo = +(mezclada && !!enMayusculas[i] && fila.palabras.length > 1);
+    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo]! += fila.voto;
     return grupo;
   });
   return grupos.map((grupo) => {
-    const suma = grupo ? votos[grupo] : 0;
+    const suma = votos[grupo]!;
     // Hace falta más de una fila de cada cuatro para el apellido primero, y más de una de cada ocho para el nombre primero.
     if (suma > 1 + total / 4) return SEPARADOR + APELLIDO_PRIMERO;
     return suma < -3 - total / 8 ? "" : SEPARADOR + EN_DUDA;

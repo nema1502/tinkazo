@@ -129,7 +129,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     coronar();
   };
 
-  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos }) : null;
+  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos, aSuTiempo: true }) : null;
   if (reloj) {
     const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
     document.addEventListener("visibilitychange", visible);

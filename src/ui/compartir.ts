@@ -24,6 +24,8 @@ import { modesFlagOn, requestedMode } from "../modos/bandera";
 import { hayModoOficial } from "../stellar/config";
 import { cuantosDePrueba, deLosDosModos, eventoEsDePrueba } from "../evento-modo";
 import type { Ref } from "../../workers/enlaces/src/conteo";
+import { nombresActivo } from "../nombre/bandera";
+import type { NombreDelEvento } from "../nombre/en-compartir";
 
 /**
  * Lo que se comparte de un sorteo o de un evento: su mensaje (`modos/mensajes.ts`) y sus fotos, para la pantalla de compartir
@@ -330,6 +332,10 @@ export interface Listo {
   nombres: number;
   /** El nombre de los archivos, sin la extensión. */
   archivo: string;
+  /** Lo que hace falta para ponerle un nombre al enlace de un evento (`nombre/`), si lo creó este navegador. */
+  nombre?: NombreDelEvento;
+  /** Se está mandando el enlace: si el evento creció, su nombre pasa a abrir el de ahora. */
+  alMandar?: () => void;
 }
 
 /**
@@ -360,6 +366,8 @@ function aLaPantalla(l: Listo, lang: Lang): ParaCompartir {
     enlace: l.enlaces ?? l.enlace,
     archivo: l.archivo,
     nombres: l.nombres,
+    ...(l.nombre ? { nombre: l.nombre, corto: l.enlace } : {}),
+    ...(l.alMandar ? { alMandar: l.alMandar } : {}),
     alt: altDeLaFoto(lang, l.foto),
     // De a una, y cada una se entrega apenas está: Mandar no espera a las que no manda.
     fotos: () => {
@@ -595,6 +603,16 @@ export async function prepararEvento(
     // El logo del evento (el de todos sus sorteos, si es el mismo) va solo dentro del enlace corto.
     ponerLogoDeRuta(rutaDe(largo), op.logo);
     const c = await acortar(largo);
+    const clave = c?.corto.split("#")[1] ?? "";
+    if (c?.borrar && nombresActivo()) {
+      // Con un nombre, el mensaje y Copiar llevan la dirección que se puede leer en voz alta. El QR sigue con el enlace, que abre en el acto.
+      const m = await import("../nombre/en-compartir").catch(() => null);
+      const sinNada = { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
+      if (!m) return sinNada;
+      const nombre: NombreDelEvento = { de: `evento:${titulo}`, sugerido: titulo, enlace: { id: c.id, clave, permiso: c.borrar, sorteos: sorteos.map(m.cualEs) } };
+      const dir = m.direccionDelEvento(nombre);
+      return { ...sinNada, ...(dir ? { mensaje: mensajeDelEvento(lang, titulo, sorteos, dir), enlaces: dir } : {}), nombre, alMandar: () => m.alMandarElEvento(nombre) };
+    }
     if (c) return { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
   }
   const r = await paqueteDeEvento(titulo, sorteos, lang, op.base);

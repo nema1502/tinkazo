@@ -1,0 +1,210 @@
+import { type Enlace, type Red, dejar, llevar, tomar } from "./red";
+import { paraBuscar } from "./reglas";
+
+/**
+ * Los nombres que tiene este navegador, con el permiso de cada uno (`tinkazo.nombres`). Cada nombre es de una cosa: la noche en vivo, un
+ * evento o una campaña. Con el permiso, el mismo nombre sirve para la noche siguiente.
+ *
+ * El que se cambió por otro o se sacó pasa a los de antes (`tinkazo.nombres.de-antes`), con su permiso: el servicio lo guarda para su
+ * dueño, y puede estar dicho o impreso. Ninguno se olvida por el tiempo que pasó, porque el servicio lo estira cada vez que alguien
+ * entra: se olvida cuando el servicio dice que ya no es suyo.
+ */
+export interface Mio extends Pick<Enlace, "vence" | "sorteos"> {
+  dir: string;
+  permiso: string;
+  /** El enlace al que lleva: con otro a la vista, el nombre todavía no es de este. */
+  enlace: string;
+  t: number;
+  /** El enlace al que había que llevarlo y no se pudo: se vuelve a probar. */
+  falta?: string;
+}
+
+const GUARDADO = "tinkazo.nombres";
+const DE_ANTES = "tinkazo.nombres.de-antes";
+/** Cuántos de los de antes se recuerdan. */
+const CABEN_DE_ANTES = 40;
+/** Lo que cambió: la pantalla que lo muestra se vuelve a pintar. */
+export const CAMBIO_EL_NOMBRE = "tinkazo:nombre";
+
+/** Lo guardado en una clave, que son nombres con su permiso. Sin almacenamiento, dura lo que la página. */
+function cajon<T extends { dir: string; permiso: string }>(clave: string, vale: (x: Partial<T>) => boolean) {
+  let enMemoria: Record<string, T> | null = null;
+  return {
+    leer: (): Record<string, T> => {
+      if (enMemoria) return { ...enMemoria };
+      try {
+        const j = JSON.parse(localStorage.getItem(clave) ?? "{}") as Record<string, Partial<T>> | null;
+        return Object.fromEntries(Object.entries(j && typeof j === "object" && !Array.isArray(j) ? j : {}).filter((x): x is [string, T] => typeof x[1]?.dir === "string" && typeof x[1].permiso === "string" && vale(x[1])));
+      } catch {
+        return {};
+      }
+    },
+    guardar: (x: Record<string, T>): void => {
+      try {
+        localStorage.setItem(clave, JSON.stringify(x));
+        enMemoria = null;
+      } catch {
+        enMemoria = x;
+      }
+    },
+  };
+}
+const mios = cajon<Mio>(GUARDADO, (m) => typeof m.enlace === "string" && typeof m.t === "number");
+const deAntes = cajon<{ dir: string; permiso: string }>(DE_ANTES, () => true);
+const todos = mios.leer;
+function guardar(x: Record<string, Mio>): void {
+  mios.guardar(x);
+  document.dispatchEvent(new CustomEvent(CAMBIO_EL_NOMBRE));
+}
+
+/** El nombre anotado para algo, lleve o no al enlace de ahora. */
+export const anotado = (de: string): Mio | null => todos()[de] ?? null;
+/** El nombre que abre este enlace, o null. */
+export const nombreDe = (de: string, enlace: string | undefined): Mio | null => {
+  const m = anotado(de);
+  return m && enlace !== undefined && m.enlace === enlace ? m : null;
+};
+const PORTAS = "tinkazo.nombres.portas";
+/** El enlace que sostiene el nombre de una campaña (`en-campana.ts`): lo lee, o lo guarda si se pasa. */
+export function porta(de: string, nueva?: Enlace): Enlace | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(PORTAS) ?? "{}") as Record<string, Partial<Enlace>>;
+    if (nueva) {
+      // Unas pocas: la de una campaña de hace meses no hace falta.
+      const otras = Object.entries(j).filter(([k]) => k !== de).slice(-9);
+      localStorage.setItem(PORTAS, JSON.stringify({ ...Object.fromEntries(otras), [de]: { id: nueva.id, clave: nueva.clave, permiso: nueva.permiso } }));
+      return nueva;
+    }
+    const p = j[de];
+    return p?.id && p.clave && p.permiso ? { id: p.id, clave: p.clave, permiso: p.permiso } : null;
+  } catch {
+    return nueva ?? null;
+  }
+}
+
+/** De qué es ese nombre en este navegador, o null si no es suyo. */
+export const deQueEs = (dir: string): string | null => Object.entries(todos()).find(([, m]) => paraBuscar(m.dir) === paraBuscar(dir))?.[0] ?? null;
+/** Fue de este navegador y se cambió o se sacó: se puede volver a usar. */
+export const fueSuyo = (dir: string): boolean => paraBuscar(dir) in deAntes.leer();
+
+/**
+ * El nombre que se pidió y no se supo si salió: el servicio lo pudo guardar y la respuesta perderse. Para ese enlace se puede volver a
+ * pedir, aunque el servicio diga que no está libre. Queda guardado por si la página se recarga antes.
+ */
+const A_MEDIAS = "tinkazo.nombres.a-medias";
+const claveAMedias = (dir: string, enlace: string): string => `${paraBuscar(dir)} ${enlace}`;
+export function quedoAMedias(dir: string, enlace: string | undefined): boolean {
+  try {
+    return enlace !== undefined && localStorage.getItem(A_MEDIAS) === claveAMedias(dir, enlace);
+  } catch {
+    return false;
+  }
+}
+function anotarAMedias(clave: string | null): void {
+  try {
+    if (clave) localStorage.setItem(A_MEDIAS, clave);
+    else localStorage.removeItem(A_MEDIAS);
+  } catch {
+    /* sin almacenamiento, se elige otro nombre y el servicio suelta este */
+  }
+}
+
+export const direccion = (dir: string, origen: string = location.origin): string => `${origen}/${dir}`;
+
+/** Anota el nombre de `de`, o que no tiene. El que tenía pasa a los de antes, salvo que ya no sea suyo (`perdido`). */
+function anotar(de: string, m: Mio | null, perdido = false): void {
+  const x = todos();
+  const antes = x[de];
+  delete x[de];
+  // Un nombre es de una sola cosa: si se usaba para otra, dejó de ser de esa.
+  for (const [k, v] of Object.entries(x)) if (m && paraBuscar(v.dir) === paraBuscar(m.dir)) delete x[k];
+  if (m) x[de] = m;
+  const viejos = deAntes.leer();
+  if (antes) {
+    delete viejos[paraBuscar(antes.dir)];
+    if (!perdido) viejos[paraBuscar(antes.dir)] = { dir: antes.dir, permiso: antes.permiso };
+  }
+  if (m) delete viejos[paraBuscar(m.dir)];
+  deAntes.guardar(Object.fromEntries(Object.entries(viejos).slice(-CABEN_DE_ANTES)));
+  guardar(x);
+}
+
+/** El permiso de un nombre no anda más: no se ofrece como suyo. */
+function olvidar(dir: string): void {
+  const de = deQueEs(dir);
+  if (de !== null) return anotar(de, null, true);
+  const viejos = deAntes.leer();
+  delete viejos[paraBuscar(dir)];
+  deAntes.guardar(viejos);
+}
+
+const alDia = (dir: string, permiso: string, e: Enlace): Mio => ({ dir, permiso, enlace: e.id, t: Date.now(), ...(e.vence ? { vence: e.vence } : {}), ...(e.sorteos ? { sorteos: e.sorteos } : {}) });
+
+/**
+ * Pone `dir` al enlace `e` de `de`. Si ese nombre es o fue de este navegador, lo lleva ahí: el de la noche pasada sirve para esta. Si el
+ * enlace lleva otro nombre, el servicio lo cambia por este en el mismo pedido, y si no sale, el de antes queda.
+ */
+export async function ponerNombre(de: string, dir: string, e: Enlace, red: Red = {}): Promise<"listo" | "no" | "tope" | "red"> {
+  const permiso = Object.values(todos()).find((m) => paraBuscar(m.dir) === paraBuscar(dir))?.permiso ?? deAntes.leer()[paraBuscar(dir)]?.permiso;
+  if (permiso) {
+    const r = await llevar(dir, permiso, e, red);
+    if (r === "red") return "red";
+    if (r === "listo") {
+      anotar(de, alDia(dir, permiso, e));
+      return "listo";
+    }
+    olvidar(dir);
+  }
+  anotarAMedias(claveAMedias(dir, e.id));
+  const r = await tomar(dir, e, red);
+  if (r.ok || r.motivo === "no") anotarAMedias(null);
+  if (!r.ok) return r.motivo;
+  anotar(de, alDia(dir, r.permiso, e));
+  return "listo";
+}
+
+/**
+ * El enlace al que llevaba cambió por dentro o por fuera, y el nombre va con él. Sin nombre no hace nada. Con `red` no se pudo saber, y
+ * queda anotado lo que falta para probar otra vez (`retomar`).
+ */
+export async function seguir(de: string, e: Enlace, red: Red = {}): Promise<"listo" | "perdido" | "red" | "nada"> {
+  const m = anotado(de);
+  if (!m) return "nada";
+  const r = await llevar(m.dir, m.permiso, e, red);
+  // Mientras tanto le pusieron otro nombre: lo que haya pasado con este ya no importa.
+  const ahora = anotado(de);
+  if (ahora?.dir !== m.dir) return "nada";
+  if (r === "listo") anotar(de, alDia(m.dir, m.permiso, e));
+  // Pasó su plazo o lo sacó Tinkazo: ya no se ofrece como si anduviera.
+  else if (r === "perdido") anotar(de, null, true);
+  else guardar({ ...todos(), [de]: { ...ahora, falta: e.id } });
+  return r;
+}
+
+/** Cuánto se espera antes de cada vuelta, si no se pudo llevar el nombre a su enlace nuevo. */
+export const OTRA_VEZ_MS = [3_000, 15_000, 60_000] as const;
+/** Lo lleva, y si no hay red prueba otra vez sola. Quien lo escribe llega a lo de antes hasta que sale. */
+export async function llevarSinFalta(de: string, e: Enlace, red: Red = {}): Promise<boolean> {
+  for (const espera of [0, ...OTRA_VEZ_MS]) {
+    if (espera) {
+      await new Promise((r) => setTimeout(r, espera));
+      if (anotado(de)?.falta !== e.id) return false;
+    }
+    const r = await seguir(de, e, red);
+    if (r !== "red") return r === "listo";
+  }
+  return false;
+}
+/** Quedó sin llevar al enlace de ahora, por ejemplo porque se cerró la página: se prueba otra vez. */
+export const retomar = (de: string, e: Enlace, red: Red = {}): void => {
+  if (anotado(de)?.falta === e.id) void seguir(de, e, red);
+};
+
+/** Lo deja. False si no se pudo saber, y entonces sigue siendo suyo. */
+export async function dejarNombre(de: string, red: Red = {}): Promise<boolean> {
+  const m = anotado(de);
+  if (!m) return true;
+  if (!(await dejar(m.dir, m.permiso, red))) return false;
+  anotar(de, null);
+  return true;
+}
