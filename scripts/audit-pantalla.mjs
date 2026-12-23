@@ -153,7 +153,7 @@ const MEDIR = `(() => {
     return null;
   };
   const textos = [], trazos = [];
-  const podio = app.stage.children[4];
+  const podio = app.stage.children.filter((c) => c.label !== "etiquetas")[4];
   const visit = (node, enPodio, alfaPadre) => {
     if (!node.visible || !node.renderable) return;
     const a = alfaPadre * node.alpha;
@@ -186,6 +186,8 @@ const MEDIR = `(() => {
   };
   for (const ch of app.stage.children) visit(ch, ch === podio, 1);
   const cv = document.getElementById('pixi-canvas');
+  // Con la cara nueva del show, la escena de quien ganó tapa el juego: lo que quedó debajo ya no lo ve nadie.
+  if (document.querySelector('.sg-gano')) textos.length = trazos.length = 0;
   return { textos, trazos, cartel: cv ? cv.dataset.cartel || '' : '' };
 })()`;
 

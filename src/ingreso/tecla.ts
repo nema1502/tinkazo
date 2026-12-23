@@ -191,8 +191,10 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
  * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
  * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas. `ofrecer-otra-forma` es
  * Sellar de otra forma, después de un sello que no salió (#792): la misma ventana, sin preparar lo que ya está preparado.
+ * `abrir-cupon` es Tengo un cupón de la ventana Oficial o Prueba (`src/ui/momentos/ventana-modo.ts`): la caja del cupón, a nombre de
+ * quien entró.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma" | "abrir-cupon";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {

@@ -7,17 +7,18 @@ import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel
  * video, como `letra.test.ts` y `ganador-altura.test.ts`. El issue 118 pide:
  * en un orden de turnos el cartel muestra muchos nombres (hasta 6 u 8) sin
  * achicar la letra y, si quedan de más, sigue con los primeros y «y N más»;
- * en un sorteo de premios queda en tres, como hoy; el alto del cartel y la
+ * en un sorteo de premios van todos hasta diez y, con más, tres; el alto del cartel y la
  * protección de la cámara usan ese conteo; y en un celular vertical (390 de
  * ancho) no entran ocho filas con cara (S3), así que en vertical el orden
  * muestra menos filas.
  */
 describe("el tope de nombres del cartel", () => {
-  it("en un sorteo de premios queda en tres, como hoy, parado o girado", () => {
+  it("en un sorteo de premios nombra a todos hasta diez, y con más a los tres primeros, parado o girado", () => {
     expect(nombresEnCartel(1, false, false)).toBe(1);
     expect(nombresEnCartel(2, false, false)).toBe(2);
     expect(nombresEnCartel(3, false, false)).toBe(3);
-    expect(nombresEnCartel(4, false, false)).toBe(3);
+    for (let n = 1; n <= 10; n++) for (const vertical of [false, true]) expect(nombresEnCartel(n, false, vertical), `${n} nombres`).toBe(n);
+    expect(nombresEnCartel(11, false, false)).toBe(3);
     expect(nombresEnCartel(30, false, false)).toBe(3);
     expect(nombresEnCartel(300, false, true)).toBe(3);
   });
@@ -40,9 +41,10 @@ describe("el tope de nombres del cartel", () => {
     expect(filasEnCartel(9, true, false)).toBe(9);
     expect(filasEnCartel(30, true, false)).toBe(9);
     expect(filasEnCartel(7, true, true)).toBe(7);
-    // Los premios no cambian: tres nombres y, con más de tres, el renglón del resto.
+    // En los premios, un renglón por nombre hasta diez y, con más de diez, tres y el del resto.
     expect(filasEnCartel(3, false, false)).toBe(3);
-    expect(filasEnCartel(5, false, false)).toBe(4);
+    expect(filasEnCartel(10, false, false)).toBe(10);
+    expect(filasEnCartel(12, false, false)).toBe(4);
   });
 
   it("el cartel de la corona arma sus renglones con esa cuenta, no con un tres fijo", () => {

@@ -7,12 +7,13 @@
 import type { Clave } from "../personajes/clave";
 import { lienzoDeFigura } from "../personajes/lienzo";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { pintarPremio } from "../premios-vivos/lienzo";
-import { ALTO_MICRO, ANCHO_MICRO, BULTOS, carroceria, flecos, letrero, llama, LOGO_STELLAR, PINTURAS, rueda, RUEDAS, SUELO, TECHO, VENTANILLA, VOLANTE } from "../ui/espera-viva/micro/bus";
+import { ALTO_MICRO, ANCHO_MICRO, VENTANILLA } from "../ui/espera-viva/micro/bus";
 import type { Px } from "../ui/espera-viva/micro/dibujo";
 import { ALTO, ANCHO, LUGAR, type Vivo } from "../ui/espera-viva/micro/lugares";
 import { POR_MICRO, rutaDe } from "../ui/espera-viva/micro/ruta";
 import { medirLugar, cartel, COLOR, entre01, escribir, lienzoNuevo, llega, medidor, mezcla, rebota, suave } from "./lienzo";
+import { hacerMicros } from "./micros";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -21,28 +22,19 @@ const SEGUNDOS = 6.5;
 const MICROS = 4;
 /** Lo que corre cada plano, en cuadritos por segundo. */
 const CORRE = { lejos: 3.5, medio: 14 };
-/** El gorrito y la bufanda de cada llama. */
-const ABRIGOS = [["#6c4ce0", "#ff5cb3"], ["#22cdbb", "#ff8b3d"], ["#ff5cb3", "#22cdbb"], ["#ff8b3d", "#6c4ce0"]] as const;
-/** El aire que se le deja al micro arriba, para lo que lleva en el techo, en cuadritos. */
-const ARRIBA = 10;
+/** Lo que mide cada quien en su ventanilla, y cuánto le queda abajo del marco, en unidades del micro: como en la espera. */
+const GENTE = { lado: VENTANILLA.ancho * 1.06, abajo: VENTANILLA.alto * 0.22 };
 
-function pintarEn(c: Pincel, px: readonly Px[], celda: number, x0 = 0, y0 = 0): void {
+function pintarEn(c: Pincel, px: readonly Px[], celda: number): void {
   for (const [x, y, w, h, color] of px) {
     c.fillStyle = color;
-    c.fillRect(Math.round((x + x0) * celda), Math.round((y + y0) * celda), Math.round(w * celda), Math.round(h * celda));
+    c.fillRect(Math.round(x * celda), Math.round(y * celda), Math.round(w * celda), Math.round(h * celda));
   }
 }
-function pintar(px: readonly Px[], ancho: number, alto: number, celda: number, arriba = 0): HTMLCanvasElement {
-  const { lienzo, c } = lienzoNuevo(ancho * celda, (alto + arriba) * celda);
-  pintarEn(c, px, celda, 0, arriba);
+function pintar(px: readonly Px[], ancho: number, alto: number, celda: number): HTMLCanvasElement {
+  const { lienzo, c } = lienzoNuevo(ancho * celda, alto * celda);
+  pintarEn(c, px, celda);
   return lienzo;
-}
-
-/** El logo oficial de Stellar, tal como sale de su archivo. Si no baja, su cartel no va vacío: va sin logo y sin nada escrito. */
-async function logoDeStellar(): Promise<HTMLImageElement | null> {
-  const img = new Image();
-  img.src = "/terceros/stellar/stellar-logo-blanco-511x128.webp";
-  return img.decode().then(() => img, () => null);
 }
 
 /** Lo que se mueve en un lugar, dibujado en su segundo `t` como lo mueve la espera con su hoja de estilos (`micro.css`). */
@@ -70,44 +62,25 @@ function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x
   c.restore();
 }
 
-export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Promise<Escena> {
+export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Promise<Escena> {
   const lugar = LUGAR[rutaDe(s.ronda.round)[0] ?? "uyuni"], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
   const u = 5, e = vertical ? 8 : 5, calle = vertical ? 960 : 596, pasoDeMicro = (ANCHO_MICRO + 8) * u, seVen = m.ancho / e;
-  const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), stellar = await logoDeStellar();
+  const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), micros = await hacerMicros(cuantos, lugar.nombre, dibujos, u);
   // Lo que hay que ver de cada plano queda al medio a la mitad del viaje.
   const planos = ([["lejos", lugar.focoLejos], ["medio", lugar.foco]] as const).map(([capa, foco]) => ({ capa, desde: foco - seVen / 2 - CORRE[capa] * SEGUNDOS * 0.5, lienzo: pintar(lugar[capa](), ANCHO, ALTO, e) }));
   const vivos = lugar.vivos().map((v) => ({ v, cuadros: v.cuadros.map((px) => pintar(px, v.ancho, v.alto, e)) })), hilos = [...new Set(vivos.flatMap(({ v }) => (v.clase.includes("cable") ? [v.y] : [])))];
-  const ruedas = pintar(rueda(), 38, 19, u);
-  const pintarLlama = (c: Pincel, i: number, x: number, y: number): void => {
-    const [gorro, bufanda] = ABRIGOS[i % ABRIGOS.length] ?? ABRIGOS[0];
-    pintarEn(c, llama(gorro, bufanda), u, x, y);
+  const deCadaUno = new Map<number, HTMLCanvasElement>();
+  const cara = (n: number): HTMLCanvasElement => {
+    const muneco = munecos?.cara(caras[n] ?? null);
+    if (!muneco) return lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+    let suya = deCadaUno.get(n);
+    if (!suya) {
+      const { lienzo, c } = lienzoNuevo(19 * u, 19 * u);
+      ponerMuneco(c, muneco, 0, 0, 19 * u);
+      deCadaUno.set(n, (suya = lienzo));
+    }
+    return suya;
   };
-  const micros = Array.from({ length: cuantos }, (_, i) => {
-    const color = PINTURAS[i % PINTURAS.length] as (typeof PINTURAS)[number], { lienzo: caja, c } = lienzoNuevo(ANCHO_MICRO * u, (ALTO_MICRO + ARRIBA) * u);
-    // Los premios van al medio del techo, y los bultos completan.
-    const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
-    for (let j = 0; j < TECHO.cuantos; j++) {
-      const premio = carga[j - desde], x = TECHO.x + j * TECHO.paso, y = TECHO.y + ARRIBA;
-      if (premio) pintarPremio(c, premio, x * u + (TECHO.lado * u - lado) / 2, (y + TECHO.lado + 1) * u - lado, lado);
-      else pintarEn(c, (BULTOS[(i + j) % BULTOS.length] ?? (() => []))(), u, x, y);
-    }
-    // La carga va por detrás de la chapa y del letrero.
-    pintarEn(c, [...carroceria(color, null), ...letrero(lugar.nombre)], u, 0, ARRIBA);
-    if (stellar) {
-      c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
-      c.drawImage(stellar, LOGO_STELLAR.x * u, (LOGO_STELLAR.y + ARRIBA) * u, LOGO_STELLAR.ancho * u, LOGO_STELLAR.alto * u);
-      c.imageSmoothingEnabled = false;
-    }
-    c.save();
-    c.beginPath();
-    c.rect(VOLANTE.x * u, (VOLANTE.y + ARRIBA) * u, VOLANTE.ancho * u, VOLANTE.alto * u);
-    c.clip();
-    pintarLlama(c, i, VOLANTE.x - 2, VOLANTE.y + ARRIBA);
-    c.restore();
-    return { caja, cortina: pintar(flecos(color.cortina), ANCHO_MICRO, ALTO_MICRO, u) };
-  });
-  const cara = (n: number): HTMLCanvasElement => lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
 
   return {
     segundos: SEGUNDOS,
@@ -137,14 +110,15 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
       const cadaUno = (SEGUNDOS - 0.9) / cuantos, va = Math.min(cuantos - 1, Math.floor(t / cadaUno)), dentro = t - va * cadaUno;
       const mira = va + (va < cuantos - 1 ? suave((dentro - cadaUno + 0.45) / 0.45) : 0), entra = (1 - llega(t / 0.7)) * -m.ancho * 0.9;
       const sale = Math.max(0, t - (SEGUNDOS - 0.75)) ** 2 * m.ancho * 3.4, y = calle - (ALTO_MICRO - 9) * u;
-      const seVe = micros.map((x, i) => ({ ...x, i, x: Math.round(m.ancho / 2 - (ANCHO_MICRO * u) / 2 + (i - mira) * pasoDeMicro + entra + sale) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
-      if (lugar.espejo) for (const { caja, x } of seVe) {
+      const seVe = micros.capas.map(([atras, delante], i) => ({ atras, delante, i, x: Math.round(m.ancho / 2 - (ANCHO_MICRO * u) / 2 + (i - mira) * pasoDeMicro + entra + sale) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
+      if (lugar.espejo) for (const { atras, delante, x } of seVe) {
         // El suelo es agua quieta: el micro se refleja.
         c.save();
         c.globalAlpha = 0.34;
         c.translate(x, y + (ALTO_MICRO - 1) * u);
         c.scale(1, -1);
-        c.drawImage(caja, 0, -ALTO_MICRO * u - ARRIBA * u);
+        for (const capa of [atras, delante]) micros.poner(c, capa, 0, -ALTO_MICRO * u);
+        micros.ruedas(c, 0, -ALTO_MICRO * u, t);
         c.restore();
       } else {
         c.fillStyle = "rgba(10,6,20,.28)";
@@ -152,37 +126,38 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
         c.fillStyle = raya;
         for (let x = -((t * 620) % 200); x < m.ancho; x += 200) c.fillRect(Math.round(x), calle + 17 * u, 100, u * 2);
       }
-      for (const { caja, cortina, i, x } of seVe) {
-        const salta = Math.round(t * 11 + i * 3) % 5 === 0 ? -u : 0;
+      for (const { atras, delante, i, x } of seVe) {
+        const salta = Math.round((Math.sin(t * 9 + i * 2) - 1) * 0.35 * u);
         c.fillStyle = "rgba(10,6,20,.42)";
-        c.fillRect(x + 6 * u, y + (ALTO_MICRO - 3) * u, 114 * u, u * 2);
-        c.drawImage(caja, x, y - ARRIBA * u + salta);
+        c.beginPath();
+        c.ellipse(x + 63 * u, y + (ALTO_MICRO - 1) * u, 62 * u, 2.6 * u, 0, 0, Math.PI * 2);
+        c.fill();
+        micros.poner(c, atras, x, y + salta);
         const asientos = Array.from({ length: POR_MICRO }, (_, v) => i * POR_MICRO + v), saludan = asientos.filter((n) => n < s.participantes.length);
         const turno = i === va ? Math.floor((dentro - 0.35) / ((cadaUno - 0.8) / Math.max(1, saludan.length))) : -1;
         const asomada = saludan[turno];
         for (const n of asientos) {
           if (n === asomada) continue;
-          const v = n % POR_MICRO, dx = x + (VENTANILLA.x + v * VENTANILLA.paso) * u, dy = y + VENTANILLA.y * u + salta, baja = Math.round(t * 2.2 + n) % 3 ? 0 : u;
+          if (n >= s.participantes.length) continue;
+          const dx = x + (VENTANILLA.x + (n % POR_MICRO) * VENTANILLA.paso) * u, dy = y + VENTANILLA.y * u + salta, baja = (1 + Math.sin(t * 2.6 + n * 1.7)) * 0.3 * u;
           c.save();
           c.beginPath();
           c.rect(dx, dy, VENTANILLA.ancho * u, VENTANILLA.alto * u);
           c.clip();
-          c.translate(dx, dy + baja);
-          // En los asientos libres va una llama.
-          if (n < s.participantes.length) c.drawImage(cara(n), -2 * u, -2 * u);
-          else pintarLlama(c, n, 0, 1);
+          ponerMuneco(c, cara(n), dx - ((GENTE.lado - VENTANILLA.ancho) / 2) * u, dy + (VENTANILLA.alto + GENTE.abajo - GENTE.lado) * u + baja, GENTE.lado * u);
           c.restore();
         }
-        c.drawImage(cortina, x, y + salta);
-        for (const donde of RUEDAS) c.drawImage(ruedas, (Math.floor(t * 12) % 2) * 19 * u, 0, 19 * u, 19 * u, x + (donde - 9) * u, y + (SUELO - 9) * u, 19 * u, 19 * u);
+        micros.poner(c, delante, x, y + salta);
+        micros.stellar(c, x, y + salta);
+        micros.ruedas(c, x, y, t);
         if (asomada === undefined) continue;
         const v = asomada % POR_MICRO, nace = rebota((dentro - 0.35 - turno * ((cadaUno - 0.8) / saludan.length)) / 0.18);
-        const lado = 19 * u, dx = x + (VENTANILLA.x + v * VENTANILLA.paso - 2) * u, dy = y + (VENTANILLA.y + VENTANILLA.alto) * u + salta - Math.round(lado * nace);
+        const lado = 19 * u, dx = x + (VENTANILLA.x + v * VENTANILLA.paso + (VENTANILLA.ancho - 19) / 2) * u, dy = y + (VENTANILLA.y + VENTANILLA.alto) * u + salta - Math.round(lado * nace);
         c.save();
         c.beginPath();
         c.rect(dx - 8 * u, 0, lado + 16 * u, y + (VENTANILLA.y + VENTANILLA.alto) * u + salta);
         c.clip();
-        c.drawImage(cara(asomada), dx, dy);
+        ponerMuneco(c, cara(asomada), dx, dy, lado);
         c.restore();
         globo(c, textos.hola(cortos[asomada] ?? ""), dx + lado / 2, dy - 14, m, nace);
       }
@@ -190,7 +165,8 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
       escribir(c, lineas[0] ?? "", 56, m.arriba + px * mezcla(0.4, 0.86, llega(t / 0.35)), px, { borde: COLOR.noche });
     },
     soltar() {
-      for (const l of [...planos.map((p) => p.lienzo), ...vivos.flatMap((v) => v.cuadros), ...micros.flatMap((x) => [x.caja, x.cortina]), ruedas]) l.width = l.height = 0;
+      for (const l of [...planos.map((p) => p.lienzo), ...vivos.flatMap((v) => v.cuadros)]) l.width = l.height = 0;
+      micros.soltar();
     },
   };
 }

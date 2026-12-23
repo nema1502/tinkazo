@@ -23,6 +23,8 @@ import {
   SONDA_FILA_CABECERA,
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
+  SONDA_CABECERA_NUEVA,
+  evaluarCabeceraNueva,
   RELLENO_LISTA_MAS_PX,
   agrandarLetra,
   cuentaAbiertaJs,
@@ -734,5 +736,58 @@ describe("la lista que abre Más en el celular", () => {
       { texto: "Juegos", izquierda: 5, derecha: 5 },
     ]);
     expect(evaluarListaMas(medido).ok).toBe(false);
+  });
+});
+
+describe("la cabecera del sitio nuevo", () => {
+  const caja = (nombre, izquierda, derecha, arriba = 10, abajo = 56) => ({ nombre, izquierda, derecha, arriba, abajo });
+  const bien = (mas = {}) => ({
+    ancho: 390, scrollAncho: 390, conMas: true, logo: true, idioma: true, cuenta: true,
+    fila: [caja("Tinkazo", 14, 150), caja("Más", 170, 240), caja("ES", 246, 294), caja("Entrar", 300, 346)],
+    lista: [caja("Juegos", 120, 370, 80, 128)],
+    ...mas,
+  });
+
+  it("pasa con todo en una fila, sin pisarse y con dónde tocar", () => {
+    expect(evaluarCabeceraNueva(bien())).toEqual({ ok: true, detalle: "4 cosas en una fila con 390 px de ancho y 1 renglones en Más" });
+  });
+
+  it("falla y dice por qué en cada caso", () => {
+    const casos = [
+      [null, "no se encontró"],
+      [bien({ cuenta: false }), "falta la cuenta"],
+      [bien({ idioma: false }), "falta el botón del idioma"],
+      [bien({ logo: false }), "falta el logo"],
+      [bien({ scrollAncho: 420 }), "se recorre de costado"],
+      [bien({ fila: [caja("Tinkazo", 14, 150), caja("Entrar", 300, 346, 70, 116)] }), "cayó a otra fila"],
+      [bien({ fila: [caja("Tinkazo", 14, 150), caja("Entrar", 350, 396)] }), "se sale de la pantalla"],
+      [bien({ fila: [caja("Tinkazo", 14, 150), caja("Entrar", 300, 330)] }), "el mínimo es de 44"],
+      [bien({ fila: [caja("Tinkazo", 14, 180), caja("Más", 170, 240)] }), "pisa 10 px"],
+      [bien({ lista: [] }), "no mostró ningún renglón"],
+      [bien({ lista: [caja("Juegos", 120, 370, 80, 110)] }), "en la lista de Más"],
+    ];
+    for (const [medida, dice] of casos) {
+      const r = evaluarCabeceraNueva(medida);
+      expect(r.ok, dice).toBe(false);
+      expect(r.detalle).toContain(dice);
+    }
+  });
+
+  it("la sonda mide la fila, abre Más con un toque y no confunde sus renglones con la fila", () => {
+    document.documentElement.innerHTML = '<body><header class="s-cab"><a class="wordmark">Tinkazo</a><nav class="topnav"><span class="mas"><button class="mas-btn" aria-expanded="false">Más</button><span class="mas-lista"><a>Juegos</a></span></span></nav><span class="langs"><button>ES</button></span><a class="cuenta-chip">Entrar</a></header></body>';
+    const antes = Element.prototype.getClientRects;
+    Element.prototype.getClientRects = () => [1];
+    let toques = 0;
+    document.querySelector(".mas-btn").addEventListener("click", () => toques++);
+    try {
+      const m = JSON.parse(globalThis.eval(SONDA_CABECERA_NUEVA));
+      expect(m.fila.map((c) => c.nombre)).toEqual(["Tinkazo", "Más", "ES", "Entrar"]);
+      expect(m.lista.map((c) => c.nombre)).toEqual(["Juegos"]);
+      expect([m.logo, m.idioma, m.cuenta, m.conMas, toques]).toEqual([true, true, true, true, 1]);
+    } finally {
+      Element.prototype.getClientRects = antes;
+    }
+    document.querySelector("header").className = "";
+    expect(JSON.parse(globalThis.eval(SONDA_CABECERA_NUEVA))).toBeNull();
   });
 });

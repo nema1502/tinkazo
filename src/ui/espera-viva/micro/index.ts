@@ -17,13 +17,16 @@ import "../../../premios-vivos/premios-vivos.css";
 import { formasDeNombres } from "../../../games/formas-de-nombre";
 import type { Lang } from "../../../idioma";
 import { nombreDePersona } from "../../../participaciones";
-import { clave } from "../../../personajes/clave";
+import { clave, type Clave } from "../../../personajes/clave";
 import { clavesDeLista } from "../../../personajes/lista";
+import { copiaDelRetrato } from "../../../personajes/retrato";
 import { figuraSvg } from "../../../personajes/svg";
 import { cualPremio } from "../../../premios-vivos/cual";
 import { premioSvg } from "../../../premios-vivos/svg";
+import { fundirPremios } from "../../../premios-vivos/vivos";
 import { lugaresDeMeta } from "../../lugares-de-meta";
-import { ALTO_MICRO, bultoSvg, chapaSvg, flecosSvg, letreroSvg, llamaSvg, LOGO_STELLAR, PINTURAS, PLACA, ruedasHtml, sombraSvg, TECHO, VENTANILLA, VOLANTE, type Placa } from "./bus";
+import { ALTO_MICRO, bultoHtml, caja, chapaHtml, fondoHtml, letreroSvg, llamaHtml, PINTURAS, PLACA, placaHtml, ruedasHtml, siluetaSvg, stellarHtml, TECHO, u as en, VENTANILLA, type Placa } from "./bus";
+import { pedirElPrimero, pedirHoja, pedirLosDe } from "./imagenes";
 import { ANCHO, LUGAR, paisaje } from "./lugares";
 import { caravanaDe, cualMicro, escenaDe, hastaElCambio, lugarDe, LUGARES, momentoDe, pasajerosDe, POR_MICRO, rutaDe, TRAMO_S, type Escena, type LugarId, type Momento } from "./ruta";
 
@@ -50,7 +53,7 @@ export interface Viaje {
 }
 
 const HOLA: Readonly<Record<Lang, (nombre: string) => string>> = { es: (n) => `Hola, ${n}`, en: (n) => `Hi, ${n}` };
-/** Lo que separa un micro del siguiente, en cuadritos. */
+/** Lo que separa un micro del siguiente, en sus unidades. */
 const PASO = 138;
 /** Cuánto tarda en irse. */
 export const SALIDA_MS = 900;
@@ -65,17 +68,12 @@ const SIN_REPETIR = 300;
 /** Los nombres que entran en la lista del modo quieto. */
 const EN_LA_LISTA = 25;
 
-/** El logo oficial de Stellar en blanco, tal como lo da Stellar: el mismo archivo de la portada. */
-const STELLAR = "/terceros/stellar/stellar-logo-blanco-511x128.webp";
-
 const lengua = (): Lang => (document.documentElement.lang.startsWith("en") ? "en" : "es");
 const nodo = (html: string): HTMLElement => {
   const molde = document.createElement("template");
   molde.innerHTML = html;
   return molde.content.firstElementChild as HTMLElement;
 };
-const en = (n: number): string => `calc(var(--u)*${n})`;
-const caja = (c: { x: number; y: number; ancho: number; alto: number }): string => `left:${en(c.x)};top:${en(c.y)};width:${en(c.ancho)};height:${en(c.alto)}`;
 
 /** Sin movimiento: lo pidió la persona en su equipo, o la dirección con `?instant=1`. */
 function quieto(): boolean {
@@ -102,13 +100,13 @@ export function lugarDelNombre(x: number, ancho: number, hasta: number): { corre
   return { corre, pico: Math.max(-borde, Math.min(borde, -corre)) };
 }
 
-/** Arma los paisajes de a uno, cuando la página no tiene nada que hacer: al cambiar de lugar ya están. */
+/** Arma los paisajes de a uno, cuando la página no tiene nada que hacer: al cambiar de lugar ya están. Al final baja el primer micro. */
 export function adelantar(): void {
   if (typeof requestIdleCallback !== "function") return;
   const faltan = [...LUGARES];
   const uno = (): void => {
     const lugar = faltan.pop();
-    if (!lugar) return;
+    if (!lugar) return pedirElPrimero();
     paisaje(lugar);
     requestIdleCallback(uno);
   };
@@ -129,14 +127,17 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   const suben = datos.nombres.slice(0, caravana.micros * POR_MICRO);
   // Su figura es la misma que tiene al armar la lista: ahí no hay dos iguales, y quien juega varias veces es una sola persona.
   const quienes = datos.nombres.map(nombreDePersona), unicos = [...new Set(quienes)];
-  const claves = unicos.length > SIN_REPETIR ? unicos.map(clave) : clavesDeLista(unicos), caras = new Map(unicos.map((n, i) => [n, claves[i] ?? null]));
+  const claves = unicos.length > SIN_REPETIR ? unicos.map(clave) : clavesDeLista(unicos), caras = new Map(unicos.map((n, i) => [n, claves[i]])), caraDe = (i: number): Clave | null => caras.get(quienes[i] ?? "") ?? null;
   // De a uno: con la lista entera, a dos personas que se llaman igual se les suma un número, y a nadie se lo saluda como Ana (2).
   const cortos = suben.map((n) => formasDeNombres([n], (e) => equipos.has(e))[0]?.apellido ?? "");
   const premios = premiosDe(datos.premio, lengua());
   const raiz = nodo(`<div class="mi" aria-hidden="true"><div class="mi-lugares"></div><div class="mi-fila"></div><div class="mi-nombre"></div></div>`);
   const [lugares, fila, nombre] = Array.from(raiz.children) as [HTMLElement, HTMLElement, HTMLElement];
+  fundirPremios(raiz);
   if (justo()) raiz.dataset.liviano = "";
   if (caravana.porMicro < 3) raiz.dataset.rapida = "";
+  // Ya están desde que se cerró la lista. En el celular de quien mira, acá se piden: los del micro del medio van primero.
+  const losDemas = window.setTimeout(() => pedirLosDe(datos.nombres.length), 1500);
 
   let u = 4, e = 4, suelo = 0, reloj = 0, fin: number | null = null, ido = false;
   let quieta: boolean | null = null, tramo: number | null = null, puesta: Escena | null = null, listo: { id: LugarId; el: HTMLElement } | null = null;
@@ -150,22 +151,26 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     const cual = cualMicro(caravana, n), color = cual % PINTURAS.length, placa = placaDe(cual), gente = pasajerosDe(caravana, cual);
     const asientos = Array.from({ length: POR_MICRO }, (_, i) => {
       const quien = gente[i];
-      return `<div class="mi-gente" style="${caja({ ...VENTANILLA, x: VENTANILLA.x + i * VENTANILLA.paso })}">${quien === undefined ? llamaSvg(i + 1) : figuraSvg(caras.get(quienes[quien] ?? "") ?? null, "chico")}</div>`;
+      // En un asiento libre se ve el asiento, con su cortinita: nunca gente de relleno.
+      return quien === undefined ? "" : `<div class="mi-gente" data-de="${quien}" style="${caja({ ...VENTANILLA, x: VENTANILLA.x + i * VENTANILLA.paso })}">${figuraSvg(caraDe(quien), "chico")}</div>`;
     }).join("");
     // Los premios van al medio del techo, y los bultos completan.
     const desde = Math.floor((TECHO.cuantos - premios.length) / 2);
     const carga = Array.from({ length: TECHO.cuantos }, (_, i) => {
       const donde = caja({ x: TECHO.x + i * TECHO.paso, y: TECHO.y, ancho: TECHO.lado, alto: TECHO.lado }), parpadeo = `--pv-pausa:${-i * 0.9}s`;
-      return `<div class="mi-carga" style="${[donde, parpadeo].join(";")}">${premios[i - desde] ?? bultoSvg(cual + i)}</div>`;
+      return `<div class="mi-carga" style="${[donde, parpadeo].join(";")}">${premios[i - desde] ?? bultoHtml(cual + i)}</div>`;
     }).join("");
+    // De atrás para adelante: la silueta, el techo y los asientos, la gente, la carga, y la chapa con sus ventanillas caladas.
     const m = nodo(
-      `<div class="mi-micro" data-n="${n}" style="left:${en(-n * PASO)}">${sombraSvg()}<div class="mi-brinco">${carga}${chapaSvg(color, placa)}<img class="mi-stellar" src="${STELLAR}" alt="" style="${caja(LOGO_STELLAR)}" /><div class="mi-destino"></div>${asientos}` +
-        `<div class="mi-gente" style="${caja(VOLANTE)}">${llamaSvg(cual)}</div>${flecosSvg(color)}</div>${ruedasHtml()}<i class="mi-humo"></i><i class="mi-humo"></i></div>`,
+      `<div class="mi-micro" data-n="${n}" style="left:${en(-n * PASO)}"><i class="mi-sombra"></i><div class="mi-brinco"><i class="mi-luz"></i>${siluetaSvg(color)}${fondoHtml()}${asientos}${llamaHtml()}${carga}${chapaHtml(color)}${stellarHtml()}<div class="mi-destino"></div>${placa ? placaHtml(placa) : ""}</div>` +
+        `${ruedasHtml()}<i class="mi-humo"></i><i class="mi-humo"></i></div>`,
     );
+    pedirHoja(color);
+    pedirHoja("comun");
     if (placa) {
-      const p = PLACA[placa], costado = nodo(`<div class="mi-placa" style="${caja(p)}"></div>`), logo = datos.logo?.(p.alto * u * 0.92);
-      if (logo) costado.append(logo);
-      m.querySelector(".mi-brinco")?.append(costado);
+      pedirHoja("placas");
+      const logo = datos.logo?.(PLACA[placa].alto * u * 0.92);
+      if (logo) m.querySelector(".mi-placa")?.append(logo);
     }
     return m;
   }
@@ -178,7 +183,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     if (destino) destino.innerHTML = letreroSvg(LUGAR[lugar].nombre);
     m.querySelector(".mi-reflejo")?.remove();
     const cual = cualMicro(caravana, Number(m.dataset.n));
-    if (LUGAR[lugar].espejo) m.prepend(nodo(`<div class="mi-reflejo">${chapaSvg(cual % PINTURAS.length, placaDe(cual))}</div>`));
+    if (LUGAR[lugar].espejo) m.prepend(nodo(`<div class="mi-reflejo">${siluetaSvg(cual % PINTURAS.length)}${fondoHtml()}${chapaHtml(cual % PINTURAS.length)}${ruedasHtml()}</div>`));
   }
 
   /** Lleva la cámara a un micro. Solo quedan armados él y los que se ven a los costados. */
@@ -194,6 +199,12 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
       }
       m.toggleAttribute("data-cerca", i === n);
       vestir(m, lugar);
+      // Quien ya tiene hecho su retrato (los prepara la herramienta con la lista) va con él. Acá no se pide ninguno: en el celular de
+      // quien mira, y mientras no estén, queda su figura.
+      m.querySelectorAll("svg.fig").forEach((f) => {
+        const r = copiaDelRetrato(caraDe(Number((f.parentElement as HTMLElement).dataset.de)));
+        if (r) f.replaceWith(r);
+      });
     }
     if (deGolpe) fila.style.transition = "none";
     const x = `${innerWidth / 2 - 64 * u + n * PASO * u}px`;
@@ -220,7 +231,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     for (const p of raiz.querySelectorAll("[data-hola]")) p.removeAttribute("data-hola");
     const m = micros.get(micro), quien = pasajerosDe(caravana, cualMicro(caravana, micro))[asiento];
     if (asiento < 0 || !m || quien === undefined) return;
-    m.querySelectorAll(".mi-gente")[asiento]?.setAttribute("data-hola", "");
+    m.querySelector(`.mi-gente[data-de="${quien}"]`)?.setAttribute("data-hola", "");
     const x = VENTANILLA.x + asiento * VENTANILLA.paso + VENTANILLA.ancho / 2, globo = nodo(`<div class="mi-globo" style="left:${en(x)}"><b></b></div>`);
     (globo.firstElementChild as HTMLElement).textContent = HOLA[lengua()](cortos[quien] ?? "");
     m.append(globo);
@@ -393,6 +404,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     if (ido) return;
     ido = true;
     window.clearTimeout(reloj);
+    window.clearTimeout(losDemas);
     mira?.disconnect();
     guarda.disconnect();
     removeEventListener("resize", acomodar);
@@ -426,6 +438,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
         return;
       }
       window.clearTimeout(reloj);
+      window.clearTimeout(losDemas);
       ido = true;
       mira?.disconnect();
       guarda.disconnect();
