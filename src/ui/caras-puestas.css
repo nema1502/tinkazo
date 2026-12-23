@@ -1,0 +1,3 @@
+/* El dibujo de cada persona en los lugares de la página que no son la pantalla del mundo (#542). Cuánto mide cada lugar lo dice `cara-de-persona.css`. */
+.cara-persona { --fig-borde: #171126; }
+.cara-persona > .fig { display: block; width: 100%; height: 100%; overflow: visible; }

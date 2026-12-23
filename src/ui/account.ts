@@ -9,7 +9,9 @@ import { grifoApagado, grifoDisponible } from "../stellar/grifo";
 import { PACES, currentPace, paceSeconds, setPace, type Pace } from "../state";
 import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
+import { PERSONA } from "./cuenta-chip";
 import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
+import { conMundo } from "./espera-viva/eleccion";
 import type { Entry } from "./history";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
@@ -460,11 +462,12 @@ function unmark(btn: HTMLElement): void {
 
 /* ------------------------------------------------------------------ pintar */
 
-/** La cara: la foto de la cuenta, y sin foto la letra del nombre o el dibujo de la casa. */
+/** La cara: la foto de la cuenta, y sin foto la letra del nombre o el dibujo de su dirección. Con la cara nueva, el ícono de una persona. */
 function faceHtml(v: AccountView): string {
   const name = v.name?.trim() ?? "";
   if (v.avatar) return `<span class="acct-face"><img src="${esc(v.avatar)}" alt="" referrerpolicy="no-referrer"></span>`;
   if (name) return `<span class="acct-face initial" aria-hidden="true">${esc(initialOf(name))}</span>`;
+  if (conMundo()) return `<span class="acct-face initial con-icono" aria-hidden="true">${PERSONA}</span>`;
   return `<span class="acct-face"><img src="${esc(avatar(v.address, 88))}" alt=""></span>`;
 }
 

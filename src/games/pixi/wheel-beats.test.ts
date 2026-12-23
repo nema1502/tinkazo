@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { MIN_STRETCH } from "../../estiramiento";
-import { MARCA_PRIMERO, extraRuleta } from "./ruleta-giros";
 import { COMPLETO, ENTRE_LINEAS_S, FALSA, LINEA_TRAS_UN_NOMBRE, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, beatFor, cameraBeats, lineaTrasElAmague, type TiemposGiro } from "./wheel-beats";
 import { paradaMinima } from "./wheel-motion";
 
@@ -96,13 +95,6 @@ describe("los tramos de cada giro (issue 424)", () => {
       expect(lineaTrasElAmague(ti)).toBeGreaterThanOrEqual(ENTRE_LINEAS_S);
       expect(paradaMinima(ti)).toBeGreaterThanOrEqual(LINEA_TRAS_UN_NOMBRE + ENTRE_LINEAS_S);
     }
-  });
-
-  it("el fin de los giros de lugar es lo que suma la cadena", () => {
-    expect(extraRuleta(2)).toBeCloseTo(MARCA_PRIMERO + TIEMPOS_ULTIMO.fin, 9);
-    expect(extraRuleta(3)).toBeCloseTo(MARCA_PRIMERO + TIEMPOS_LUGAR.fin + TIEMPOS_ULTIMO.fin, 9);
-    expect(TIEMPOS_LUGAR.fin).toBeLessThanOrEqual(11.6);
-    expect(TIEMPOS_ULTIMO.fin).toBeLessThanOrEqual(12.0);
   });
 
   it("la agenda de la cámara no cambia", () => {

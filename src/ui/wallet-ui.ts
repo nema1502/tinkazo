@@ -45,7 +45,9 @@ import { cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
 import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
+import { avatar } from "../avatar";
 import { crearChip } from "./cuenta-chip";
+import { conMundo } from "./espera-viva/eleccion";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
 import { errorDeCodigo } from "./ingreso-errores";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
@@ -1754,7 +1756,7 @@ function pintarCuenta(): void {
     box.appendChild(net);
   }
 
-  const chip = crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro });
+  const chip = crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro, ...(conMundo() ? {} : { dibujo: (de: string) => avatar(de, 56) }) });
   if (e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
     chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? "Google") : `${session.label}: ${session.address}`;

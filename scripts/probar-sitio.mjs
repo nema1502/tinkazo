@@ -36,6 +36,8 @@ const PAGINAS = {
   inicio: "/", precios: "/precios.html", juegos: "/juegos.html", "como-funciona": "/como-funciona.html", seguridad: "/seguridad.html", historia: "/historia.html", terminos: "/terminos.html",
   comprobar: `/verificar.html#${enlace({ ...SORTEO, prize: LARGO })}`, "comprobar-mal": `/verificar.html#${enlace({ ...SORTEO, signature: SORTEO.signature.replace("a77a", "a77b") })}`, "comprobar-vacio": "/verificar.html",
   evento: `/evento.html#${enlace(EVENTO)}`, "evento-vacio": "/evento.html", corto: "/c.html",
+  eventos: "/sorteo-para-eventos.html", clase: "/sorteo-en-clase.html", meetup: "/sorteo-para-meetup.html", ruleta: "/ruleta-de-nombres.html", verificable: "/sorteo-verificable.html", marca: "/marca.html", "no-esta": "/404.html",
+  equipo: "/equipos.html", amigo: `/confirmar.html#${enlace({ v: 1, kind: "amigo", round: 32254977, from: "María Fernanda Gutiérrez", to: "Maximiliano Villarroel Condori", prize: "Fiesta de fin de año" })}`, "amigo-roto": "/confirmar.html#rx",
 };
 const elegidas = args[0] && !args[0].startsWith("--") ? args[0].split(",") : Object.keys(PAGINAS);
 /** Ancho, alto y si es de tocar con el dedo. La de 683 es una laptop de 1366 con el zoom al 200 %. */

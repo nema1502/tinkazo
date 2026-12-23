@@ -1,6 +1,6 @@
 import { $, esc } from "../dom";
-import { avatarTinta } from "../avatar";
-import { SAMPLE, app, avatar } from "../state";
+import { SAMPLE, app } from "../state";
+import { dibujoDeLaHoja, caraHtml, vestirCaras } from "./cara-de-persona";
 import { anchoringAvailable, topeDeGanadores } from "../stellar/config";
 import { enEnsayo, enPractica, enStand, sinGrabar } from "../ensayo-modo";
 import { canonicalList } from "../protocol/canonical";
@@ -38,6 +38,7 @@ import { juegoParaGuardar, reponerJuego } from "./juego-del-borrador";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
 import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
+import { hayNocheGuardada } from "../juntos/carga";
 import { darPorVista, mirarLaLinea, seVioLaLinea } from "./ya-ganaron-vista";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
@@ -135,8 +136,9 @@ export function renderNames(): void {
   // Sin la bandera de los modos ni `?modo=`, la lista es la de siempre: cada línea, una persona.
   const personas = contar(names, modesVisible()).personas;
   $("names").innerHTML = names
-    .map((n) => `<i><img src="${avatar(etiquetaDe(n), 44)}" alt="" loading="lazy" />${esc(etiquetaDe(n))}</i>`)
+    .map((n) => `<i>${caraHtml(etiquetaDe(n), 44, ' loading="lazy" /')}${esc(etiquetaDe(n))}</i>`)
     .join("");
+  vestirCaras($("names"), () => names.map(etiquetaDe));
   // En el modo «Orden de turnos» la cantidad sigue a la lista, y si la lista pasa de lo que admite la red no se sella.
   seguirLaLista(names.length);
   // En el stand, Cuántos salen tiene de tope la lista de la ronda (`ganadores.ts`).
@@ -188,6 +190,7 @@ export function renderNames(): void {
   sellar.classList.toggle("ghost", !alcanza);
   // Verla en grande, junto a La lista: sin nombres no hay nada que mostrar.
   $("btn-sala").hidden = names.length === 0;
+  pintarInvitar(names.length);
   // Otro nombre, debajo del cuadro: desde el primer nombre y mientras el cuadro se pueda escribir. Con la lista cerrada,
   // en el ensayo (el cuadro es de solo lectura) o con una lista de equipos (cada renglón es una cuenta), no hay nombre que sumar.
   const otro = document.getElementById("btn-otro-nombre");
@@ -300,6 +303,21 @@ function pintarListaDeEquipos(): void {
  * queda cerrada." En la pantalla eso ya se ve (la cuenta, el premio, cuántos ganan), así que la línea no se muestra. Solo
  * cuando dice por qué no se puede sellar un Amigo secreto (alguien está dos veces) sale a la vista. La vuelven a escribir el premio, "Cuántos ganan" y el idioma.
  */
+/**
+ * Que lo vean en su celular (`juntos/invitar.ts`), al lado de La lista: desde dos personas. En la demo, el ensayo y el stand no, y
+ * tampoco donde no hay nada que seguir en vivo: un Amigo secreto, un sorteo cerrado sin sello o un sitio sin contrato. Con el
+ * enlace del evento ya abierto queda igual: desde ahí se termina.
+ */
+function pintarInvitar(personas: number): void {
+  const boton = document.getElementById("btn-invitar");
+  if (!boton) return;
+  const f = app.frozen;
+  const campo = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+  const secreto = f ? isSecretSanta(f.names.length, f.numWinners ?? 1, f.prize) : isSecretSanta(personas, Number(campo("nw")), campo("prize"));
+  const seSigue = anchoringAvailable && !secreto && (!f || f.raffleId !== undefined);
+  boton.hidden = personas < 2 || sinGrabar() || (!seSigue && !hayNocheGuardada());
+}
+
 function pintarResumen(): void {
   const el = document.getElementById("sellar-resumen");
   if (!el) return;
@@ -491,6 +509,8 @@ export function bindParticipants(): void {
   document.getElementById("prize-lugares")?.addEventListener("input", () => pintarResumen());
   $("prize-chips").addEventListener("click", () => queueMicrotask(() => pintarResumen()));
   for (const evento of ["input", "change"]) $("nw").addEventListener(evento, () => pintarResumen());
+  // El premio y la cantidad también dicen si es un Amigo secreto, que no se mira desde el celular.
+  for (const [id, evento] of [["prize", "input"], ["prize", "tinkazo:premio"], ["nw", "input"], ["nw", "change"]] as const) $(id).addEventListener(evento, () => pintarInvitar(parseNames().length));
   // Prender o apagar «Orden de turnos» cambia la cantidad y si se puede sellar: la lista se vuelve a pintar y se guarda el borrador.
   // El panel de contadores sigue a la vista y pasa a hablar de turnos.
   document.getElementById("turnos-opcion")?.addEventListener("tinkazo:modo", () => {
@@ -1200,10 +1220,7 @@ function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>
     nombre.textContent = p.nombre;
     if (conLaBandera()) {
       // En la ventana de la mesa por momentos, cada persona con el mismo dibujo que en la hoja.
-      const dibujo = document.createElement("span");
-      dibujo.className = "columna-dibujo";
-      dibujo.append(avatarTinta(p.nombre));
-      nombre.prepend(dibujo);
+      nombre.prepend(dibujoDeLaHoja(p.nombre));
     }
     const control = document.createElement("span");
     control.className = "varias-control";
@@ -1237,6 +1254,7 @@ function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>
     fila.append(nombre, control);
     lista.append(fila);
   }
+  vestirCaras(lista, () => personas.map((p) => p.nombre));
   const sin = document.getElementById("varias-sin");
   if (sin) sin.hidden = visibles.length > 0;
 }

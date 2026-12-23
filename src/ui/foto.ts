@@ -72,12 +72,17 @@ async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSou
   return { foto: { ...foto, ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
 }
 
+/** Todos los premios que pueden salir dibujados en la foto. */
+const losPremios = ({ premio, filas }: Pick<Foto, "premio" | "filas">): string[] =>
+  [premio, ...filas.flatMap((f) => [f.premio, ...(f.quienes ?? []).map((q) => q.premio)])].filter((p): p is string => !!p?.trim());
+
 /** La foto pintada, y el logo cerrado en cuanto ya no hace falta, también si algo falla. */
 async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Plan, qr: Imagenes["qr"] = null): Promise<HTMLCanvasElement> {
   const figurantes = await traerFigurantes(d.idioma);
+  await figurantes?.premios?.(losPremios(d));
   const { foto, logo, cerrar } = await abrir(d);
   try {
-    return lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
+    return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
   } finally {
     cerrar();
   }
@@ -120,12 +125,13 @@ export function fotoParaBajar(d: DatosDeFoto): Promise<Blob | null> {
 export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, enlace: string): Promise<{ cuadrada: HTMLCanvasElement; vertical: HTMLCanvasElement }> {
   const { empresa: _empresa, logo: _logo, idioma, ...resto } = d;
   const figurantes = await traerFigurantes(idioma);
+  await figurantes?.premios?.(losPremios(d));
   const suyo = await conSuPlaca(logo);
   const foto: Foto = { ...resto, logo: suyo.width / Math.max(1, suyo.height) };
   const qr = await qrDe(enlace);
   return {
-    cuadrada: lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
-    vertical: lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
+    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
+    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
   };
 }
 

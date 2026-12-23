@@ -9,7 +9,6 @@ import { gente, icono, mundo, tx } from "../piezas";
 export const evento: Pagina = ({ t }) => ({
   aqui: "",
   clase: "s-evento",
-  conGente: 11,
   main: `
   <div class="s-esc s-ev" id="s-escena" data-estado="working">${mundo("race", { primero: true })}
     <div class="s-dentro">
