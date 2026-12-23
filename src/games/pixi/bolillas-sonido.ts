@@ -1,4 +1,4 @@
-import type { Datos } from "./bolillas-plan";
+import { RODADO_CASI, type Datos } from "./bolillas-plan";
 import type { Categoria, Timbre } from "./kit/sonido";
 
 /**
@@ -47,15 +47,23 @@ const ECO = { grado: 13, cat: "evento" as const, timbre: "square" as const, vol:
 /** El golpe seco de la canica cayendo en la tierra: bajo, blando, de fondo. */
 const CAE = { grado: 2, cat: "fondo" as const, timbre: "sine" as const, vol: 0.03, dur: 0.09 };
 
+/** Lo que tarda la canica en volver de la tiza a la mano de su dueño (el mismo de `tres/bolillas-3d-vuelos.ts`, que lo toma de acá). */
+export const VUELVE = 0.5;
+/** La nota de la canica que vuelve a la mano: la del turno `k`. Con el golpe suenan todas juntas, en escalera. */
+export const gradoDe = (k: number): number => Math.min(20, 6 + k);
+const notaDe = (k: number) => ({ grado: gradoDe(k), cat: "evento" as const, timbre: "sine" as const, vol: 0.045, dur: 0.5 });
+
 /** El golpe grave del choque: lo que hace sentir el impacto en el cuerpo, no solo en el oído. */
 const GOLPE = { grado: 2, cat: "climax" as const, timbre: "sine" as const, vol: 0.12, dur: 0.14 };
 
 /** El ritmo del titileo: un tono chico cada tanto, subiendo hasta que la canica se queda quieta. */
 const TITILA_PASO = 0.3;
 const TITILA_ARRANQUE = 0.15;
+/** Lo que se calla antes del golpe, en segundos: ahí no arranca ningún sonido. */
+const SILENCIO = 0.3;
 
 /** Cuánto rueda la canica que gana hasta su titileo: lo que fija `trayectoriaDe` en el plan. */
-const RODADO = 2;
+const RODADO = RODADO_CASI;
 
 /**
  * Lo que toca sonar en el segundo `t`, a partir de la lista del plan y del
@@ -78,10 +86,17 @@ export function eventosDe(d: Datos, t: number, suena: boolean): EventoSonoro[] {
     // La caída, cuando la canica golpeada termina su vuelo en la tierra.
     const cae = tiro.t + tiro.salida.vuelo;
     if (t >= cae && t < cae + VENTANA) out.push({ clave: `cae:${i}`, ...CAE });
+    // Y cuando llega a la mano de su dueño, una nota: cada una, un escalón más arriba que la anterior. La que llegaría con el
+    // golpe encima no suena sola: el silencio de antes es del golpe, y ahí suenan todas juntas.
+    const llega = cae + VUELVE;
+    if (llega < d.duracion - SILENCIO && t >= llega && t < llega + VENTANA) out.push({ clave: `ataja:${i}`, ...notaDe(i) });
   });
+  // Los tonos del titileo, cuando la canica que queda ya llegó a la tiza (el casi arranca rodando con el choque) y la otra ya
+  // cruzó: antes, el sonido diría cuál se queda. Y con un respiro antes del golpe: el último termina antes de los 0,3 s finales.
+  const ultimo = d.tiros.at(-1), titila = Math.max(d.casi.t + RODADO + TITILA_ARRANQUE, ultimo ? ultimo.t + ultimo.salida.vuelo : 0);
   for (let j = 0; ; j++) {
-    const tt = d.casi.t + TITILA_ARRANQUE + j * TITILA_PASO;
-    if (tt >= Math.min(d.duracion, d.casi.t + RODADO)) break;
+    const tt = titila + j * TITILA_PASO;
+    if (tt >= d.duracion - SILENCIO) break;
     if (t >= tt && t < tt + TITILA_PASO) out.push({ clave: `titila:${j}`, grado: 8 + j, cat: "evento", timbre: "triangle", vol: 0.045, dur: 0.04 });
   }
   return out;

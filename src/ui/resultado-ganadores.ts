@@ -2,6 +2,7 @@ import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { isTurnOrder } from "../modos/turnos";
 import { nombreDePersona, salieronVariasVeces } from "../participaciones";
+import { caraHtml } from "./cara-de-persona";
 import { htmlDeTurnos } from "./lista-de-turnos";
 import { premioDeLugarEn } from "./lugares-de-meta";
 
@@ -27,8 +28,8 @@ export interface DatosDeGanadores {
   prize: string;
   /** Queda con quién volver a sortear: cada ganador ofrece «No está». */
   reemplazo: boolean;
-  /** La cara de una persona (`avatar` de `state.ts`). */
-  avatar: (nombre: string, px: number) => string;
+  /** Cada línea como la leyó la sala en el juego (`paraMostrar`): de ahí sale la cara. Sin esto, del nombre de la tarjeta. */
+  enElJuego?: readonly string[];
   /**
    * ¿La lista se lee por persona? Es la lectura ya calculada por quien llama con `seCuentaPorPersona`, no la
    * bandera de los modos: con ella se muestra el nombre sin la marca de la línea sellada y se avisa quién salió
@@ -111,7 +112,7 @@ function tarjeta(d: DatosDeGanadores, k: number, varios: boolean): string {
   const tag = premio && (porLugar || !varios) ? `<p class="winner-prize">${lleva}</p>` : "";
   const numero = varios ? `<span class="winner-lugar">${k + 1}</span>` : "";
   return `<div class="winner-card" style="transform: rotate(${k % 2 ? 1.5 : -1.5}deg)">${numero}
-        <img src="${d.avatar(name, 128)}" alt="" />
+        ${caraHtml(name, 128, undefined, d.enElJuego?.[d.winners[k] as number])}
         <div>
           <p class="winner-name" id="wn-${k}">${esc(name)}</p>
           ${tag}

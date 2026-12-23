@@ -1,0 +1,13 @@
+/* El lugar de la cara de cada persona en la página (#542). Va con la herramienta y no con el dibujo, que baja después: así nada se corre
+   cuando llega. En la tarjeta de quien ganó mide lo que medía el dibujo de antes, en los mismos anchos y altos de pantalla. */
+.cara-persona { display: block; flex: none; width: 1.5em; height: 1.5em; }
+.names i > .cara-persona { width: 30px; height: 30px; }
+.winner-card > .cara-persona { width: 64px; height: 64px; }
+.espera-cinta .cara-persona { width: 1.7em; height: 1.7em; }
+.pantalla-ganador > .cara-persona { width: clamp(34px, 1.3em, 180px); height: clamp(34px, 1.3em, 180px); }
+.espectador-ganadores .cara-persona { width: 1.6em; height: 1.6em; }
+:is(.cuadro-columnas, .mesa-plegada-nombres) .cara-persona { align-self: flex-end; width: 32px; height: 32px; margin: -5px 0 -6px; }
+@media (max-width: 460px) { .winner-card > .cara-persona { width: 48px; height: 48px; } }
+@media (max-height: 520px) { .winner-card > .cara-persona { width: 44px; height: 44px; } }
+/* Tu cuenta sin foto ni nombre: el ícono de una persona. */
+.acct-face.con-icono svg { width: 26px; height: 26px; }

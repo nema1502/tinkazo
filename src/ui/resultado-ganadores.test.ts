@@ -13,14 +13,13 @@ import { MAX_TARJETAS, alTocarAusente, enLista, htmlDeGanadores } from "./result
 
 const nombres = (n: number): string[] => Array.from({ length: n + 5 }, (_, i) => `Persona <${i}> & Co`);
 const ganan = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 2);
-const avatar = (nombre: string): string => `data:cara-${nombre.length}`;
 /** Un toque en ese elemento, como lo recibe el manejador de `#winner-cards`. */
 const toque = (el: Element | null): Event => ({ target: el }) as unknown as Event;
 
 function pintar(n: number, extra: { prize?: string; reemplazo?: boolean; stand?: boolean } = {}): HTMLElement {
   const caja = document.createElement("div");
   caja.id = "winner-cards";
-  caja.innerHTML = htmlDeGanadores({ names: nombres(n), winners: ganan(n), prize: extra.prize ?? "", reemplazo: extra.reemplazo ?? true, avatar, ...(extra.stand ? { stand: true } : {}) });
+  caja.innerHTML = htmlDeGanadores({ names: nombres(n), winners: ganan(n), prize: extra.prize ?? "", reemplazo: extra.reemplazo ?? true, ...(extra.stand ? { stand: true } : {}) });
   document.body.replaceChildren(caja);
   return caja;
 }
@@ -170,7 +169,7 @@ describe("un reparto que cierra, contado por persona", () => {
   const reparto = ["Ana (1/3)", "Beto", "Ana (2/3)", "Ana (3/3)", "Carla", "Dora", "Eva", "Fran"];
   const pintarReparto = (winners: number[]): HTMLElement => {
     const caja = document.createElement("div");
-    caja.innerHTML = htmlDeGanadores({ names: reparto, winners, prize: "Termo", reemplazo: false, avatar, porPersona: true });
+    caja.innerHTML = htmlDeGanadores({ names: reparto, winners, prize: "Termo", reemplazo: false, porPersona: true });
     return caja;
   };
 
@@ -196,7 +195,6 @@ describe("un reparto que cierra, contado por persona", () => {
       winners: [0, 1],
       prize: "Termo",
       reemplazo: false,
-      avatar,
       porPersona: seCuentaPorPersona(names, true),
     });
     expect(caja.querySelector("#wn-0")?.textContent).toBe("Ana (1/3)");
@@ -204,7 +202,7 @@ describe("un reparto que cierra, contado por persona", () => {
 
   it("sin contar por persona, los nombres quedan tal cual se sellaron", () => {
     const caja = document.createElement("div");
-    caja.innerHTML = htmlDeGanadores({ names: reparto, winners: [0, 2], prize: "Termo", reemplazo: false, avatar, porPersona: false });
+    caja.innerHTML = htmlDeGanadores({ names: reparto, winners: [0, 2], prize: "Termo", reemplazo: false, porPersona: false });
     expect(caja.querySelector("#wn-0")?.textContent).toBe("Ana (1/3)");
   });
 });
@@ -212,7 +210,7 @@ describe("un reparto que cierra, contado por persona", () => {
 describe("la misma lectura por persona que la cuenta, sin modos a la vista", () => {
   const pintarCon = (names: string[], winners: number[]): HTMLElement => {
     const caja = document.createElement("div");
-    caja.innerHTML = htmlDeGanadores({ names, winners, prize: "Termo", reemplazo: false, avatar, porPersona: seCuentaPorPersona(names, false) });
+    caja.innerHTML = htmlDeGanadores({ names, winners, prize: "Termo", reemplazo: false, porPersona: seCuentaPorPersona(names, false) });
     return caja;
   };
 
@@ -234,7 +232,7 @@ describe("la misma lectura por persona que la cuenta, sin modos a la vista", () 
 describe("quien salió más de una vez, con varias participaciones", () => {
   const pintarLista = (names: string[], winners: number[]): HTMLElement => {
     const caja = document.createElement("div");
-    caja.innerHTML = htmlDeGanadores({ names, winners, prize: "Termo", reemplazo: false, avatar });
+    caja.innerHTML = htmlDeGanadores({ names, winners, prize: "Termo", reemplazo: false });
     return caja;
   };
 
@@ -247,7 +245,6 @@ describe("quien salió más de una vez, con varias participaciones", () => {
       winners: [2, 0, 4, 5, 6, 7, 8],
       prize: "Termo",
       reemplazo: false,
-      avatar,
     });
     expect(muchos).toContain("Ana salió 2 veces: #1 y\u00a0#2.");
   });

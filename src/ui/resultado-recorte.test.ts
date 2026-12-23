@@ -66,11 +66,11 @@ describe("las cadenas del resultado, más cortas", () => {
     expect(html).toContain(`<p data-i="ensFinB">${T.es.ensFinB}</p>`);
   });
 
-  it("la ruleta con varios premios dice en la tarjeta que gira por cada premio, o para los tres primeros (issue 424)", () => {
-    expect(T.es.gcWheelMany).toBe("La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.");
-    expect(T.en.gcWheelMany).toBe("The wheel spins once for each prize. The slice under the pointer wins.");
-    expect(T.es.gcWheelPodio).toBe("La rueda gira para los tres primeros premios. Los demás salen en el resultado.");
-    expect(T.en.gcWheelPodio).toBe("The wheel spins for the first three prizes. The rest show up in the results.");
+  it("la ruleta con varios premios dice en la tarjeta que hay una luz por premio, o tres para los tres primeros", () => {
+    expect(T.es.gcWheelMany).toBe("Una luz por premio. Ganan quienes se quedan con una.");
+    expect(T.en.gcWheelMany).toBe("One light per prize. Whoever a light stays on wins.");
+    expect(T.es.gcWheelPodio).toBe("Tres luces para los tres primeros. Los demás se prenden al final.");
+    expect(T.en.gcWheelPodio).toBe("Three lights for the top three. The rest light up at the end.");
     for (const texto of [T.es.gcWheelMany, T.en.gcWheelMany, T.es.gcWheelPodio, T.en.gcWheelPodio]) {
       expect(texto).not.toMatch(/[!;—·«»→]/);
       // Sin nada técnico: ni el número público, ni drand, ni la ronda.
@@ -80,7 +80,7 @@ describe("las cadenas del resultado, más cortas", () => {
     for (const texto of [T.en.gcWheelMany, T.en.gcWheelPodio]) expect(texto).toMatch(/^[\x20-\x7e]+$/);
   });
 
-  it("la marca de cada premio de la ruleta (cWheelPremio): sus variantes en es y en, con el número y el nombre (issue 424)", () => {
+  it("la marca de cada premio de la ruleta (cWheelPremio): en es y en, con el número y el nombre", () => {
     const AZARES = [0, 0.34, 0.67, 0.99];
     const dichas = (lang: "es" | "en"): string[] =>
       AZARES.flatMap((azar) => {
@@ -90,8 +90,8 @@ describe("las cadenas del resultado, más cortas", () => {
     try {
       const es = dichas("es");
       const en = dichas("en");
-      expect(new Set(es)).toEqual(new Set(["¡El premio 1 es para Ana Vargas!", "¡Ana Vargas se lleva el premio 1!", "¡El premio 3 es para Beto!", "¡Beto se lleva el premio 3!"]));
-      expect(new Set(en)).toEqual(new Set(["Prize 1 goes to Ana Vargas!", "Ana Vargas takes prize 1!", "Prize 3 goes to Beto!", "Beto takes prize 3!"]));
+      expect(new Set(es)).toEqual(new Set(["¡Premio 1: Ana Vargas!", "¡Premio 3: Beto!"]));
+      expect(new Set(en)).toEqual(new Set(["Prize 1: Ana Vargas!", "Prize 3: Beto!"]));
       for (const texto of [...es, ...en]) {
         // Solo el signo de exclamación de todas las líneas del relator: nada de punto y coma, rayas, comillas angulares,
         // punto medio ni flechas.

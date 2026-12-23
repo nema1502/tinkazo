@@ -13,6 +13,7 @@ import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
 import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
+import { contarLaListaCerrada } from "./lista-cerrada";
 import { SAMPLE, avatar } from "./state";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { QUICKNET, bytesToHex, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
@@ -1124,6 +1125,9 @@ async function preguntarHastaPoder(preguntar: () => Promise<boolean>, otraVez: r
   await una();
 }
 
+/** El sitio con la cara nueva: la página ya viene armada con la suya (`sitio/paginas/comprobar.ts`). */
+const conCaraNueva = (): boolean => document.body.classList.contains("s-comprobar");
+
 export function renderList(proof: Proof): void {
   // Una línea de persona nunca se ve tal cual: la lista, la cara y la cuenta trabajan con su lugar.
   const sellada = Array.isArray(proof.names) ? proof.names.map(String) : [];
@@ -1144,8 +1148,11 @@ export function renderList(proof: Proof): void {
     personas === participaciones
       ? `${names.length} ${t("kEntries")}`
       : t("vCuentaPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
+  // Con la cara nueva, el lugar de su personaje: lo dibuja `sitio/comprobar.ts`, que lo saca de la lista tal como se selló.
+  contarLaListaCerrada(() => sellada);
+  const cara = (n: string): string => (conCaraNueva() ? `<span class="s-carita" aria-hidden="true"></span>` : `<img src="${avatar(n, 44)}" alt="" loading="lazy" />`);
   const fila = (p: number): string =>
-    `<i data-p="${p + 1}"><img src="${avatar(names[p] ?? "", 44)}" alt="" loading="lazy" />${esc(names[p] ?? "")}</i>`;
+    `<i data-p="${p + 1}">${cara(names[p] ?? "")}${esc(names[p] ?? "")}</i>`;
   // Quien tiene varias participaciones aparece una sola vez, con todas las suyas juntas (los sufijos
   // «(1/3)» se agrupan por persona) y con cuántas tiene. Si la lista no es un reparto entero, no se
   // inventa nada: cada línea queda tal cual, como llegó en la lista sellada.
@@ -1154,7 +1161,7 @@ export function renderList(proof: Proof): void {
       ? agruparPorPersona(names).flatMap((g) =>
           g.coherente && g.puestos.length > 1
             ? [
-                `<i data-p="${g.puestos.map((p) => p + 1).join(" ")}"><img src="${avatar(g.nombre, 44)}" alt="" loading="lazy" />${esc(g.nombre)} ` +
+                `<i data-p="${g.puestos.map((p) => p + 1).join(" ")}">${cara(g.nombre)}${esc(g.nombre)} ` +
                   `<small>${esc(t("vEntriesDe").replace("{k}", String(g.puestos.length)))}</small></i>`,
               ]
             : g.puestos.map((p) => fila(p)),
@@ -1233,7 +1240,7 @@ export function renderResult(
   const mostrar = (linea: string, i: number): string => (esLineaDePersona(linea) ? lugarDeLaLista(i) : reparto && cierraComoReparto(names) ? nombreDePersona(linea) : linea);
   $("v-winners").innerHTML = turnos
     ? htmlDeTurnos(names, winners, { titulo: false, sinSufijos: reparto })
-    : htmlDeLosGanadores(names, winners, premio, avatar, reparto);
+    : htmlDeLosGanadores(names, winners, premio, conCaraNueva() ? null : avatar, reparto);
   $("v-proof").textContent =
     `round=${r.ronda}, signature=${signature.slice(0, 20)}…, randomness=${randomness.slice(0, 20)}…, winners=[${winners.join(",")}]${extra.fromChain ? ", on-chain ✓" : ""}`;
   $<HTMLAnchorElement>("v-drand").href = roundUrl(r.ronda);

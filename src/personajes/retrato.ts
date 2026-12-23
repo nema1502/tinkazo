@@ -1,0 +1,243 @@
+/**
+ * El retrato de cada persona: su muñeco de los juegos (`src/games/tres/gente/`), hecho una imagen para donde no hay un juego en 3D. La
+ * lista, el público, el micro, los rótulos, la foto y el video usan el mismo.
+ *
+ *   retratoListo(clave)                          el retrato, si ya está hecho
+ *   const [suyo] = await pedirRetratos([clave])  lo hace, y si acá no se puede da `null`
+ *
+ * **Nadie espera.** Quien dibuja pone primero la figura en color y, cuando el retrato llega, la cambia. Donde no hay 3D, o si dibujarlos
+ * va lento, `pedirRetratos` termina sin nada y queda la figura.
+ *
+ * Se hacen de a pocos, con la página quieta y nunca durante un sorteo (`cuandoSePuede`), en un solo contexto de WebGL que se suelta
+ * al terminar. Se piden los de toda la lista, en su orden, así que no dicen nada de quién gana. El dorado se pide aparte, con el
+ * resultado a la vista.
+ *
+ * Es el único archivo de esta carpeta que usa el reloj y que baja algo: el 3D, aparte y recién con el primer pedido.
+ */
+import type { Pose } from "../games/tres/gente/gente";
+import type { Estudio } from "../games/tres/gente/estudio";
+import type { Clave } from "./clave";
+import { crearMemoria } from "./memoria";
+
+/** La cabeza y los hombros, o de pies a cabeza. */
+export type Vista = "cara" | "entero";
+
+export interface OpcionesDeRetrato {
+  readonly vista?: Vista;
+  readonly pose?: Pose;
+  /** La hora de la pose, en segundos: la misma da siempre el mismo dibujo. */
+  readonly hora?: number;
+  /** En dorado. Solo de quien ganó, y con el resultado a la vista. */
+  readonly oro?: boolean;
+  /** El lado del cuadrado, en píxeles. */
+  readonly lado?: number;
+  /** Sin esperar turno ni a que la página esté quieta: lo pide la foto, que alguien está esperando, con el sorteo terminado. */
+  readonly ya?: boolean;
+}
+
+/** El lado con que se guardan los de la lista: nítido en un renglón, en el micro y en el rótulo de un juego. */
+export const LADO = 128;
+/** Lo guardado, en bytes: unos doscientos cincuenta de la lista. Más no entra en un celular barato, y nadie ve tantos a la vez. */
+export const RETRATOS = /* @__PURE__ */ crearMemoria<HTMLCanvasElement | null>(16 * 1024 * 1024);
+/** Hasta cuántas personas se preparan antes de un sorteo. */
+export const TODOS = 200;
+
+/** Con cuántos se empieza, y entre qué tiempos se queda cada pasada, en ms: si va rápido se hacen más juntos. */
+const DE_A = 4, RAPIDA = 24, LARGA = 60;
+/** Si dos veces moldear a alguien tarda más que lo primero, los que siguen van con menos detalle. Y si en la prueba cada uno lleva más que lo segundo, en este aparato no van. */
+const JUSTO_AL_MOLDEAR = 110, LENTO_POR_CABEZA = 160;
+/** Hasta cuánto se puede seguir sin soltar la página, en ms. */
+const CORTO = 6;
+/** Cuánto se guarda el contexto sin nada que hacer. */
+const SOLTAR_MS = 4000;
+/** Cada cuánto se vuelve a mirar si ya se puede. */
+const ESPERAR_MS = 700;
+
+interface Turno {
+  readonly llave: string;
+  readonly clave: Clave;
+  readonly op: Required<OpcionesDeRetrato>;
+  /** Quienes esperan este retrato. */
+  readonly avisar: ((r: HTMLCanvasElement | null) => void)[];
+}
+
+const cola = new Map<string, Turno>();
+let estudio: Estudio | null = null, noVan = false, de = DE_A, justos = 0, pasadas = 0, fallas = 0;
+/** Los de la primera pasada, hasta saber si el aparato llega: nadie ve media lista con retrato y media sin él. */
+let retenidos: ((van: boolean) => void)[] = [];
+/** Hay una pasada pedida o en curso. */
+let andando = false;
+let reloj: ReturnType<typeof setTimeout> | undefined;
+/** Ya se sabe que el aparato llega. */
+let medido = false;
+let sePuede = (): boolean => true, vanAca = (): boolean => true;
+
+const completas = (o: OpcionesDeRetrato): Required<OpcionesDeRetrato> => ({ vista: "cara", pose: "quieto", hora: 0.4, oro: false, lado: LADO, ya: false, ...o });
+const llaveDe = (clave: Clave, o: Required<OpcionesDeRetrato>): string => [o.vista, o.pose, o.hora, +o.oro, o.lado, clave].join("|");
+
+/** El retrato de alguien, si ya está hecho. Es de todos: se copia en otro lienzo, no se cuelga de la página ni se pinta encima. */
+export const retratoListo = (clave: Clave | null, op: OpcionesDeRetrato = {}): HTMLCanvasElement | null =>
+  clave === null ? null : RETRATOS.pedir(llaveDe(clave, completas(op)), () => null, () => Infinity);
+
+/** Una copia para colgar de la página en el lugar de la figura, si el retrato ya está hecho. */
+export function copiaDelRetrato(clave: Clave | null): HTMLCanvasElement | null {
+  const r = retratoListo(clave), c = r && document.createElement("canvas");
+  if (!c) return null;
+  c.className = "fig";
+  c.width = c.height = r.width;
+  c.getContext("2d")?.drawImage(r, 0, 0);
+  return c;
+}
+
+/** ¿Van en este aparato? */
+export const hayRetratos = (): boolean => !noVan && vanAca();
+
+/**
+ * Cuándo se puede dibujar: nunca desde el toque de Sortear hasta que se cierra el resultado, porque ahí los cuadros son del juego. Y
+ * `van`, si este aparato puede. Lo dice la página una vez (`src/ui/mundo/retratos.ts`).
+ */
+export function cuandoSePuede(cuando: () => boolean, van: () => boolean): void {
+  sePuede = cuando;
+  vanAca = van;
+}
+
+/** Pide los retratos de varios y los da en su orden, con `null` para quien no tiene. Donde no van, contesta enseguida. */
+export function pedirRetratos(claves: readonly (Clave | null)[], op: OpcionesDeRetrato = {}): Promise<(HTMLCanvasElement | null)[]> {
+  const o = completas(op), van = hayRetratos(), antes = [...cola];
+  // Lo que alguien está esperando va adelante de lo que se prepara.
+  if (o.ya && van) cola.clear();
+  const suyos = claves.map((clave) => {
+    const hecho = retratoListo(clave, op);
+    if (hecho || clave === null || !van) return hecho;
+    const llave = llaveDe(clave, o), habia = cola.get(llave) ?? antes.find(([k]) => k === llave)?.[1];
+    const turno = { llave, clave, op: o, avisar: habia?.avisar ?? [] };
+    cola.set(llave, turno);
+    return new Promise<HTMLCanvasElement | null>((listo) => turno.avisar.push(listo));
+  });
+  for (const [k, t] of antes) if (!cola.has(k)) cola.set(k, t);
+  if (cola.size) seguir();
+  return Promise.all(suyos);
+}
+
+/** Prepara los de una lista, en su orden, para cuando hagan falta. Nadie los espera: van detrás de los que se ven, y otra lista los reemplaza. */
+export function prepararRetratosDe(claves: readonly (Clave | null)[]): void {
+  for (const [k, t] of [...cola]) if (!t.avisar.length) cola.delete(k);
+  if (!hayRetratos()) return;
+  const op = completas({});
+  for (const clave of claves.slice(0, TODOS)) {
+    if (clave === null || retratoListo(clave)) continue;
+    const llave = llaveDe(clave, op);
+    if (!cola.has(llave)) cola.set(llave, { llave, clave, op, avisar: [] });
+  }
+  seguir();
+}
+
+/** Devuelve el contexto. Lo ya hecho queda, y lo que falta se hace después. */
+export function soltarElEstudio(): void {
+  estudio?.soltar();
+  estudio = null;
+}
+
+const primero = (): Turno | undefined => cola.values().next().value;
+
+function seguir(): void {
+  if (andando) return;
+  clearTimeout(reloj);
+  const t = primero();
+  if (!t) {
+    entregar();
+    if (estudio) reloj = setTimeout(soltarElEstudio, SOLTAR_MS);
+  } else if (!t.op.ya && !sePuede()) {
+    // Se está sorteando: el contexto se devuelve, y se vuelve a mirar cada tanto.
+    soltarElEstudio();
+    reloj = setTimeout(seguir, ESPERAR_MS);
+  } else {
+    andando = true;
+    void quieta(t.op.ya).then(pasada).catch(dejar).finally(() => {
+      andando = false;
+      seguir();
+    });
+  }
+}
+
+/** Suelta la página, y vuelve cuando está quieta: `sin` es la espera donde el navegador no lo dice. Para lo que alguien está esperando, enseguida. */
+const quieta = (ya: boolean, sin = 30): Promise<void> => new Promise((listo) => {
+  if (ya || typeof requestIdleCallback !== "function") setTimeout(listo, ya ? 0 : sin);
+  else requestIdleCallback(() => listo(), { timeout: 1500 });
+});
+
+/** No van más en esta página: quienes esperaban siguen con su figura. */
+function dejar(): void {
+  noVan = true;
+  const quedan = [...cola.values()];
+  cola.clear();
+  soltarElEstudio();
+  entregar(false);
+  for (const t of quedan) for (const f of t.avisar) f(null);
+}
+
+/** Algo no salió. Puede ser de un momento (la placa ocupada, la pestaña que se escondió): se prueba una vez más con otro contexto. */
+function fallo(): void {
+  soltarElEstudio();
+  if (++fallas > 1) dejar();
+}
+
+async function pasada(): Promise<void> {
+  const t = primero();
+  if (!t || (!t.op.ya && !sePuede())) return;
+  if (!estudio) {
+    const nuevo = (await import("../games/tres/gente/estudio")).abrirEstudio();
+    if (!nuevo) return fallo();
+    await nuevo.calentar();
+    estudio = nuevo;
+    pasadas = 0;
+    return;
+  }
+  // Van juntos los de la misma vista y el mismo tamaño.
+  const { vista, lado, ya } = t.op, cuantos = Math.min(estudio.caben(lado), ya ? 12 : de);
+  const van = [...cola.values()].filter(({ op }) => op.vista === vista && op.lado === lado && op.ya === ya).slice(0, cuantos);
+  // Primero se moldea a cada uno, soltando la página en el medio. Mientras tanto se pudo empezar a sortear, o alguien pudo pedir algo ya.
+  const mio = estudio;
+  let moldear = 0;
+  for (const { clave } of van) {
+    const antes = performance.now();
+    mio.moldear(clave, justos < 2 || ya);
+    const tardo = performance.now() - antes;
+    moldear += tardo;
+    if (tardo > JUSTO_AL_MOLDEAR) justos++;
+    // Lo que ya estaba moldeado no cuesta nada, y con doscientos no se espera por cada uno.
+    if (tardo < CORTO) continue;
+    await quieta(ya, 0);
+    if (estudio !== mio || (!ya && (!sePuede() || primero()?.op.ya))) return;
+  }
+  const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ clave, vista, pose: op.pose, hora: op.hora, oro: op.oro })), lado, justos < 2 || ya), tardo = performance.now() - antes;
+  if (hechos.some((h) => !h)) return fallo();
+  fallas = 0;
+  van.forEach(({ llave, avisar: suyos }, i) => {
+    // Mientras se moldeaba, otro lo pudo pedir de nuevo.
+    const h = hechos[i] ?? null, avisar = cola.get(llave)?.avisar ?? suyos;
+    cola.delete(llave);
+    retenidos.push((si) => {
+      // Los de otro tamaño son de quien los pidió: guardados acá sacarían a los de la lista.
+      if (h && si && lado === LADO) RETRATOS.pedir(llave, () => h, () => lado * lado * 4);
+      for (const f of avisar) f(si ? h : null);
+    });
+  });
+  // La primera termina de armar lo que falta y no dice cómo va el aparato: lo dice la que sigue.
+  const primera = pasadas++ === 0, porCabeza = (moldear + tardo) / van.length;
+  if (primera && !medido && !ya && cola.size) return;
+  if (!primera && !medido && !ya) {
+    if (porCabeza > LENTO_POR_CABEZA) return dejar();
+    medido = true;
+  }
+  entregar();
+  if (ya || primera) return;
+  if (tardo > LARGA) de = Math.max(1, de >> 1);
+  else if (tardo < RAPIDA) de = Math.min(16, de * 2);
+}
+
+function entregar(si = true): void {
+  const van = retenidos;
+  retenidos = [];
+  for (const f of van) f(si);
+}

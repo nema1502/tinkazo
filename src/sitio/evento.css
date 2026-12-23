@@ -31,9 +31,10 @@
 .s-mas[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
 .s-mas > .body { margin-top: 8px; }
 .ev-sorteo .s-ganadores { display: flex; justify-content: center; margin: 0 -4px -3px; order: 0; border-bottom: 4px solid var(--ink); overflow: hidden; }
-.ev-sorteo .s-ganadores .s-alza { width: min(56vw, 230px); }
-.ev-sorteo .s-ganadores[data-cuantos="2"] .s-alza { width: 45%; }
-.ev-sorteo .s-ganadores[data-cuantos="3"] .s-alza { width: 37%; margin: 0 -3%; }
+.ev-sorteo .s-ganadores[data-cuantos]:empty::before { content: ""; aspect-ratio: 1; }
+.ev-sorteo .s-ganadores .s-alza, .ev-sorteo .s-ganadores:empty::before { width: min(56vw, 230px); }
+.ev-sorteo .s-ganadores[data-cuantos="2"] .s-alza, .ev-sorteo .s-ganadores[data-cuantos="2"]:empty::before { width: 45%; }
+.ev-sorteo .s-ganadores[data-cuantos="3"] .s-alza, .ev-sorteo .s-ganadores[data-cuantos="3"]:empty::before { width: 37%; margin: 0 -3%; }
 .ev-sorteo .s-ganadores[data-cuantos="0"] { display: none; }
 .s-estado { position: absolute; z-index: 2; right: 14px; top: 14px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #17c3b2; color: #191919; }
 .s-estado .s-ic { width: 28px; height: 28px; stroke-width: 2.8; }
