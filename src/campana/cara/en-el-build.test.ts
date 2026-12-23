@@ -4,6 +4,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import viteConfig from "../../../vite.config";
+import { paginaDeSiempre } from "../../sitio/en-el-build";
+import { imagenDe } from "../../premios-vivos/imagen";
 import { caraNuevaEnElArmado, EN_LUGAR_DE, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./en-el-build";
 
 interface PluginDeLaCara {
@@ -90,6 +92,19 @@ describe("con la variable", () => {
     expect(lugares).toEqual([...lugares].sort((a, b) => a - b));
   });
 
+  it("con el sitio nuevo prendido también, ninguna de las dos vuelve a pedir la hoja de la herramienta", () => {
+    // La cara de quien participa va antes que el sitio nuevo: cuando él decide si falta la hoja, la página ya dice que trae la suya.
+    const nombres = (viteConfig.plugins as unknown as PluginDeLaCara[]).flat().map((p) => p?.name);
+    expect(nombres.indexOf("tinkazo:cara-de-quien-participa")).toBeGreaterThan(-1);
+    expect(nombres.indexOf("tinkazo:cara-de-quien-participa")).toBeLessThan(nombres.indexOf("tinkazo:cara-nueva"));
+    for (const pagina of ["participar.html", "lista.html"]) {
+      const conCara = armarCon("1").transformIndexHtml.handler(leer(pagina), { filename: `${RAIZ}/${pagina}` });
+      expect(paginaDeSiempre(conCara, pagina), pagina).toBe(conCara);
+      // Con su cara de siempre la siguen necesitando: ya no viene con el código.
+      expect(paginaDeSiempre(leer(pagina), pagina), pagina).toContain('href="/src/styles.css"');
+    }
+  });
+
   it("si la página de siempre cambia y falta un pedazo, el armado frena en lugar de salir a medias", () => {
     expect(() => paginaConLaCara("<html lang=\"es\"><body></body></html>", "participar.html")).toThrow(/cara nueva/);
   });
@@ -135,6 +150,14 @@ describe("las hojas", () => {
     // Que llegue la gente no cambia ni el lugar ni el color de ningún cartel: solo esconde lo que ocupaba su lugar.
     const conCara = [...css.matchAll(/([^{}]*\.con-cara[^{}]*)\{([^{}]*)\}/g)].filter((m) => !(m[1] ?? "").includes(":not(.con-cara)"));
     expect(conCara.map((m) => (m[2] ?? "").trim())).toEqual(["display: none;"]);
+  });
+
+  it("mientras no baja el dibujo de lo que se sortea va la silueta de la caja sorpresa, de su color, y sin pedir nada más", () => {
+    const css = leer(`${AQUI}celular.css`), { color, silueta } = imagenDe("sorpresa");
+    expect(css).toContain(`d='${silueta}'`);
+    expect(css).toContain(`fill='%23${color.slice(1)}'`);
+    expect(css).not.toContain("crispEdges");
+    expect(css).not.toContain("url(/premios/");
   });
 
   it("todo se frena con la pestaña escondida y con movimiento reducido", () => {

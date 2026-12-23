@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { AMARILLO, CLARO, resalte } from "../cara";
 import { ctxDe } from "./carrera-prueba";
 import { planCarrera } from "./carrera-show";
 import { FICHA_ECHADA, LAVADO, contraste, lavar, luminancia, luzDe, sobre, type ZonaDeSuelo } from "./carrera-luz";
@@ -51,7 +52,10 @@ describe("el contraste de lo que se lee, con y sin la pantalla lavada de un proy
     const stage = leer("../pixi/stage.ts");
     expect(stage).toContain("export const INK = 0x191919;");
     expect(stage).toContain("export const CREAM = 0xf6efe2;");
-    expect(stage).toContain("export const YELLOW = 0xffc629;");
+    // Con la cara nueva del show lo que se resalta va en la crema: el amarillo queda para quien ganó.
+    expect(stage).toContain("RESALTE as YELLOW");
+    expect([AMARILLO, CLARO]).toEqual([0xffc629, 0xf6efe2]);
+    expect(resalte()).toBe(AMARILLO);
   });
 
   it("el filtro de `?lavado=1` de la hoja de estilos es el que modela `lavar`", () => {

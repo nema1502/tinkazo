@@ -215,6 +215,19 @@ function textoDelTope(personas: number): string {
   return red < personas ? llenar("momHastaPremios", { n: red }) : llenar("momHayPersonas", { n: personas });
 }
 
+/** Escribe los renglones donde vive el dato: el primer lugar en `#prize`, cuántos ganan en `#nw` y los demás en su campo. Avisa como siempre. */
+export function escribirLosRenglones(renglones: readonly Pick<Renglon, "premio" | "cuantos">[], prize: HTMLInputElement, nw: HTMLInputElement): void {
+  const plan = planDeLasFilas(lugaresDe(renglones));
+  prize.value = recortar(plan.primero);
+  if (ganadoresPedidos() !== plan.ganadores) {
+    ponerGanadores(plan.ganadores);
+    nw.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  reponerLugares(plan.lugares);
+  prize.dispatchEvent(new Event("input", { bubbles: true }));
+  prize.dispatchEvent(new CustomEvent("tinkazo:premio"));
+}
+
 /** El id de la línea que dice que un premio trae un dato de una persona (`../premio-publico.ts`), la de siempre y la del renglón. */
 const lineaPublicaDeSiempre = (lugar: number): string => `prize-publico-${lugar}`;
 const lineaPublicaDelRenglon = (i: number): string => `momento-premio-${i}-publico`;
@@ -333,7 +346,9 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     });
   }
   // El aviso de largo nombra el renglón que no entra, no su lugar: Bici debajo de tres termos es el premio 2, no el 4.
-  nombrarElAvisoCon((lugar) => renglonDelLugar(filas, lugar - 1) + 1);
+  // La pantalla del mundo los muestra en el orden en que salen, del último lugar al primero (`../mundo/premios-pagina.ts`).
+  const comoSeVe = (n: number): number => (document.body.dataset.mundo === "1" ? filas.length + 1 - n : n);
+  nombrarElAvisoCon((lugar) => comoSeVe(renglonDelLugar(filas, lugar - 1) + 1));
   deshacer.push(() => {
     nombrarElAvisoCon(null);
     anotarRecorte(null);
@@ -358,17 +373,9 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     if (!nw || !prize || bloqueados()) return;
     // La persona tocó los premios como los ve: lo recortado ya no vuelve.
     anotarRecorte(null);
-    const plan = planDeLasFilas(lugaresDe(filas));
     escribiendo = true;
     try {
-      prize.value = recortar(plan.primero);
-      if (ganadoresPedidos() !== plan.ganadores) {
-        ponerGanadores(plan.ganadores);
-        nw.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      reponerLugares(plan.lugares);
-      prize.dispatchEvent(new Event("input", { bubbles: true }));
-      prize.dispatchEvent(new CustomEvent("tinkazo:premio"));
+      escribirLosRenglones(filas, prize, nw);
     } finally {
       escribiendo = false;
     }
@@ -1005,7 +1012,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     renglones: () => filas.map((f) => ({ premio: f.premio, cuantos: f.cuantos })),
     freno(personas: number): string | null {
       const f = frenoDeLosRenglones(filas, personas, topeDeGanadores(), getLang());
-      return f ? llenar(f.clave, { n: f.n }) : null;
+      return f ? llenar(f.clave, { n: f.clave === "momFrenoLargo" || f.clave === "momFrenoVacio" ? comoSeVe(f.n) : f.n }) : null;
     },
     renglonDelFreno(personas: number): number | null {
       const f = frenoDeLosRenglones(filas, personas, topeDeGanadores(), getLang());

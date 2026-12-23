@@ -293,3 +293,28 @@ describe("la ficha de nombre, pura", () => {
     expect(anchos[anchos.length - 1]).toBeCloseTo(anchos[anchos.length - 2] as number, 9);
   });
 });
+
+describe("la cara al lado del nombre, con la cara nueva del show", () => {
+  const conCara = (): Etiqueta & { cara: { visible: boolean; x: number } } => {
+    const e = nuevaEtiqueta(), cara = { visible: true, x: 0, width: 0, height: 0, position: { set(x: number): void { cara.x = x; } } };
+    return Object.assign(e, { cara }) as unknown as Etiqueta & { cara: { visible: boolean; x: number } };
+  };
+
+  it("la ficha se ensancha para la cara, y va adentro, a la izquierda del nombre", () => {
+    const sin = nuevaEtiqueta(), con = conCara();
+    for (const e of [sin, con]) ponerEtiqueta(e, "Ana P.", "", 1, 20, "normal", aspecto, null);
+    expect(con.w).toBeGreaterThan(sin.w);
+    expect(con.cara.visible).toBe(true);
+    expect(con.cara.x).toBeGreaterThan(-con.w / 2);
+    expect(con.cara.x).toBeLessThan(0);
+  });
+
+  it("en una pantalla baja va solo en la de quien va adelante, y las demás quedan como sin cara", () => {
+    const bajo: AspectoFicha = { ...aspecto, sinCaras: true }, sin = nuevaEtiqueta(), con = conCara();
+    ponerEtiqueta(sin, "Ana P.", "", 1, 20, "normal", aspecto, null);
+    ponerEtiqueta(con, "Ana P.", "", 1, 20, "normal", bajo, null);
+    expect([con.cara.visible, con.w]).toEqual([false, sin.w]);
+    ponerEtiqueta(con, "Ana P.", "", 1, 20, "lider", bajo, null);
+    expect(con.cara.visible).toBe(true);
+  });
+});

@@ -136,6 +136,9 @@ export function precargarEsperaViva(): Promise<void> {
   return version ? cargarEsperaViva() : Promise.resolve();
 }
 
+/** Se tocó Sellar: lo que la espera todavía estaba adelantando se frena, y la red queda para el sello y el juego. */
+export const frenarElAdelanto = (): void => micro?.frenarElAdelanto();
+
 /** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión que se vea, nunca. */
 export function alLlegarLaEspera(hacer: () => void): void {
   const version = versionQueSeVe();
