@@ -19,6 +19,13 @@ export interface Env {
   PATROCINIO: DurableObjectNamespace;
   /** `testnet` (por defecto) o `mainnet`. Mainnet sin contrato en `deployments.json` no patrocina nada. */
   RED?: string;
+  /**
+   * Los eventos del contrato v3 (`eventos-v3.ts`): solo `1` los prende, y solo si la red tiene su contrato oficial en `v3` de
+   * `deployments.json`. `0` o vacía: el servicio no los conoce y contesta como si no existieran.
+   */
+  CONTRATO_V3?: string;
+  /** Solo en testnet: el contrato v3 con el que se ensaya (C…), en lugar del oficial. En mainnet se ignora. */
+  CONTRATO_V3_PRUEBA?: string;
   /** La llave de la cuenta patrocinadora que firma los fee-bump. Secreto. Pesa 1: solo puede quemar comisiones. */
   CLAVE_PATROCINADOR?: string;
   /** El permiso de Tinkazo para apagar, ajustar y exportar. Secreto, de 32 caracteres o más. */
@@ -213,6 +220,10 @@ export interface Config {
   passphrase: string;
   /** El contrato oficial de la red, o null si no hay (mainnet todavía). */
   contractId: string | null;
+  /** Si se pidió pagar los eventos del contrato v3 (`CONTRATO_V3=1`). */
+  pideV3: boolean;
+  /** El contrato v3 cuyos eventos se pagan, o null: apagados, o prendidos en una red que no tiene uno oficial. */
+  contratoV3: string | null;
   rpcUrls: string[];
   maxSellos: number;
   maxSellosVerificada: number;
@@ -696,7 +707,7 @@ function soloDigitos(s: string | undefined, porDefecto: number): { valor: number
 
 export function leerConfig(env: Partial<Env>): Config {
   const red: NombreRed = env.RED === "mainnet" ? "mainnet" : "testnet";
-  const d = deployments[red] as { contractId?: string; networkPassphrase?: string } | null;
+  const d = deployments[red] as { contractId?: string; networkPassphrase?: string; v3?: { contractId?: string; ensayo?: boolean } } | null;
   const maxSellos = entero(env.MAX_SELLOS_MES, 20);
   const maxSellosVerificada = entero(env.MAX_SELLOS_VERIFICADA, 50);
   const rpcUrls = lista(env.RPC_URLS);
@@ -758,6 +769,11 @@ export function leerConfig(env: Partial<Env>): Config {
   // dígitos y el costo con su regla (`leerCostoRetiro`). Lo mal escrito apaga lo suyo y se anota aunque la forma esté
   // apagada, así se corrige antes de prenderla. Con las tres apagadas, nada de esto cambia lo que corre.
   const contractId = d?.contractId ?? null;
+  // Los eventos del contrato v3. Uno de ensayo no es oficial: se paga solo si la corrida lo escribe, y solo en testnet.
+  const pideV3 = env.CONTRATO_V3 === "1";
+  const deEnsayo = enMainnet ? "" : (env.CONTRATO_V3_PRUEBA ?? "").trim();
+  const v3 = deEnsayo || (d?.v3?.ensayo ? null : d?.v3?.contractId) || null;
+  const contratoV3 = pideV3 && v3 !== null && v3 !== contractId && StrKey.isValidContract(v3) ? v3 : null;
   const pidePremio = prende(env.PAGOS_PREMIO);
   const pideRetiros = prende(env.RETIROS);
   const pideAltaPremio = prende(env.ALTAS_PREMIO);
@@ -831,6 +847,8 @@ export function leerConfig(env: Partial<Env>): Config {
     red,
     passphrase: d?.networkPassphrase ?? (red === "mainnet" ? "Public Global Stellar Network ; September 2015" : "Test SDF Network ; September 2015"),
     contractId,
+    pideV3,
+    contratoV3,
     rpcUrls: rpcUrls.length ? rpcUrls : RPC_POR_DEFECTO[red],
     maxSellos,
     maxSellosVerificada,

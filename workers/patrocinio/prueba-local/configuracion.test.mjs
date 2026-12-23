@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { armarToml, revisarTomlDeCorrida } from "../../../scripts/lib/wrangler-local.mjs";
 import { leerConfig } from "../src/config";
 import { leerConfigLlave } from "../src/llave/config-llave";
-import { NOMBRE_DE_LA_CORRIDA, configuracionDeLaCorrida, leerTomlDelPortero, revisarPrueba } from "./configuracion.mjs";
+import { NOMBRE_DE_LA_CORRIDA, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero, revisarPrueba } from "./configuracion.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const real = readFileSync(join(AQUI, "..", "wrangler.toml"), "utf8");
@@ -45,6 +45,29 @@ describe("lo que se toma del wrangler.toml de verdad", () => {
     expect(JSON.stringify(toml)).not.toContain(patrocinadoraPrincipal);
     for (const k of ["ALTAS", "CUENTA_COBROS", "POLLAR_APP_ID", "PRECIOS"]) expect(toml.vars, k).not.toHaveProperty(k);
     expect(toml.vars).not.toHaveProperty("LLAVE_PRUEBA");
+  });
+});
+
+describe("la corrida de los eventos del contrato v3", () => {
+  it("prueba el contrato que se escribió, y el oficial solo si no se escribió ninguno", () => {
+    const [oficial, otro] = [1, 2].map((n) => StrKey.encodeContract(Buffer.alloc(32, n)));
+    const v3 = { contractId: oficial };
+    expect(contratoDelEvento(["--hoy"], v3)).toBeNull();
+    expect(contratoDelEvento(["--evento"], v3)).toBe(oficial);
+    expect(contratoDelEvento(["--evento", "--sin-previo"], v3)).toBe(oficial);
+    expect(contratoDelEvento(["--evento", otro], v3)).toBe(otro);
+    // Cortado, en minúsculas, con una letra de más, con una letra cambiada o vacío: ninguno cae en el oficial.
+    for (const mal of [otro.slice(0, -1), otro.toLowerCase(), `${otro}A`, `${otro.slice(0, 20)}${otro[20] === "A" ? "B" : "A"}${otro.slice(21)}`, ""]) {
+      expect(() => contratoDelEvento(["--evento", mal], v3), mal).toThrow(/no es un contrato/);
+    }
+    for (const sin of [undefined, { contractId: oficial, ensayo: true }]) expect(() => contratoDelEvento(["--evento"], sin)).toThrow(/oficial/);
+  });
+
+  it("prende solo ese contrato, con la llave apagada, y las demás corridas no", () => {
+    const contrato = StrKey.encodeContract(Buffer.alloc(32, 7));
+    const c = configuracionDeLaCorrida({ toml, prueba, modo: "hoy", cuentaDeFondos, evento: contrato });
+    expect(leerConfig({ ...c.vars, ...c.secretos })).toMatchObject({ red: "testnet", contratoV3: contrato, llave: { activa: false } });
+    for (const x of [hoy, llave]) expect(leerConfig({ ...x.vars, ...x.secretos }).contratoV3).toBeNull();
   });
 });
 

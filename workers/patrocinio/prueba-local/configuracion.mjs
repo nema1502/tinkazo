@@ -13,10 +13,12 @@
  *  - `hoy`: el portero de la red de prueba como está hoy, con la llave apagada, para correr `probar.mjs` sin cambiarlo. Lleva
  *    las mismas marcas de corrida local (`LLAVE_PRUEBA` y la audiencia de prueba) para que la guarda de salidas y sus rutas
  *    de prueba atiendan, pero sin `LLAVE` la llave no se lee.
+ * Con `evento` (un contrato v3), el modo `hoy` prende además los eventos de ese contrato (`probar-evento.mjs`).
  * En los dos, la patrocinadora y la billetera de fondos de mentira son las de `.prueba.json`, como en el `.dev.vars` que deja
  * `preparar-testnet.mjs`, y `RED` es siempre "testnet", escrita por la corrida después de copiar `[vars]`: la guarda de las
  * rutas de prueba (`guarda.mjs`) exige ese valor exacto, así que sin él no atienden.
  */
+import { StrKey } from "@stellar/stellar-sdk";
 import { AUDIENCIA_DE_PRUEBA } from "./google-falso.mjs";
 
 /** El nombre del Worker de la corrida: otro que el publicado, así un despliegue por error no pisa a nadie. */
@@ -108,12 +110,29 @@ export function revisarPrueba(prueba, modo) {
 }
 
 /**
+ * El contrato v3 que prueba la corrida con `--evento`, o null si no es la de los eventos. `v3` es lo que dice la red de prueba en
+ * `src/stellar/deployments.json`. El oficial vale solo si no se escribió ninguno: uno mal escrito lanza, para que nadie dé por probado
+ * un despliegue nuevo habiendo corrido el anterior.
+ */
+export function contratoDelEvento(args, v3) {
+  const i = args.indexOf("--evento");
+  if (i < 0) return null;
+  const dicho = args[i + 1];
+  if (dicho !== undefined && !dicho.startsWith("--")) {
+    if (!StrKey.isValidContract(dicho)) throw new Error(`--evento: ${dicho} no es un contrato (C…, 56 letras y números)`);
+    return dicho;
+  }
+  if (v3?.contractId && !v3.ensayo) return v3.contractId;
+  throw new Error("--evento: la red de prueba no tiene un contrato v3 oficial en src/stellar/deployments.json; hay que decir cuál (C…)");
+}
+
+/**
  * Las variables y los secretos de una corrida. `toml` es lo que dio `leerTomlDelPortero`, `prueba` el `.prueba.json`,
  * `cuentaDeFondos` la cuenta pública de la billetera de fondos de mentira (sale de `prueba.pollarDePrueba`), `azar` los tres
  * secretos al azar de la corrida y `jwk` la llave RSA de Google de mentira en base64url. Devuelve las variables (van al toml),
  * los secretos (van a `.dev.vars`) y los nombres que tiene que ver el Worker en su entorno, ni uno más.
  */
-export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, azar = null, jwk = null }) {
+export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, azar = null, jwk = null, evento = null }) {
   if (modo !== "llave" && modo !== "hoy") throw new Error("modo: llave u hoy");
   revisarPrueba(prueba, modo);
   if (!G.test(cuentaDeFondos ?? "")) throw new Error("la cuenta de la billetera de fondos de mentira");
@@ -132,6 +151,7 @@ export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, a
     // Como lo pide probar.mjs: su prueba de tope por dirección lo cuenta con 300.
     vars.POR_IP_POR_HORA = "300";
     delete vars.LLAVE;
+    if (evento) Object.assign(vars, { CONTRATO_V3: "1", CONTRATO_V3_PRUEBA: evento });
   } else {
     if (!azar || !["sesion", "persona", "correo"].every((k) => typeof azar[k] === "string" && azar[k].length >= 32)) throw new Error("faltan los secretos al azar de la corrida");
     if (typeof jwk !== "string" || !jwk) throw new Error("falta la llave de Google de la corrida");
