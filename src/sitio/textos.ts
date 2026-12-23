@@ -46,6 +46,9 @@ export const TEXTOS_SITIO = {
     sP2Falta: "El azar todavía no salió",
     sP3Falta: "Falta grabar el resultado",
     sP3Espera: "Todavía no se sorteó",
+    // Un evento con varios sorteos: los otros ya salieron
+    sP2FaltaUno: "Falta el azar de un sorteo",
+    sP3EsperaUno: "Falta un sorteo",
     sMandar: "Mandar",
     sRehacer: "Rehacer",
     sEstabas: "¿Estabas en la lista?",
@@ -89,6 +92,8 @@ export const TEXTOS_SITIO = {
     sP2Falta: "The randomness isn't out yet",
     sP3Falta: "The result isn't recorded yet",
     sP3Espera: "Not drawn yet",
+    sP2FaltaUno: "One draw is waiting for its number",
+    sP3EsperaUno: "One draw is still to come",
     sMandar: "Send",
     sRehacer: "Redo it",
     sEstabas: "Were you on the list?",

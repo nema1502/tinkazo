@@ -112,6 +112,8 @@ export class Rehacer {
     }
     let entero = true;
     try {
+      // La tanda que se selló al abrir es del recibo también. Sin ella nadie compara su lista, y el evento parece no tener ninguna.
+      if (apertura.first && this.recibo.tandas.length === 0) this.cortar("tanda-salteada", 1);
       this.recibo.tandas.forEach((_, i) => this.tanda(i + 1, apertura));
       this.cerrar();
     } catch (e) {
@@ -191,6 +193,8 @@ export class Rehacer {
       args = (sobre.llamada as unknown as { readonly args: A }).args;
       a.deMas.push(...sobre.deMas);
     } else {
+      // Un pago no llamó a ningún contrato. Los bytes que el recibo le pegue al lado los escribió quien lo armó.
+      if (sobre && !sobre.aUnContrato) this.cortar("otra-llamada", parte);
       // Vino por dentro de otro contrato, o no hay sobre: solo lo dicen los avisos, y valen si el hash del resultado los ata.
       if (propios === null) this.noSePuede(sobre === null ? "sin-sobre" : "por-dentro", parte);
       args = delAviso(propios);

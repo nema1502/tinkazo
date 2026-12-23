@@ -7,6 +7,7 @@ import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
+import { ES_LA_LISTA, sinElSobreDeLaCreacion } from "./src/stellar/lista-en-el-build";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
@@ -1100,10 +1101,21 @@ function videoDelSorteo(): Plugin {
   };
 }
 
+/** La lista de contratos sin lo que ninguna página usa. El porqué está en `src/stellar/lista-en-el-build.ts`. */
+function listaDeContratos(): Plugin {
+  return {
+    name: "tinkazo:lista-de-contratos",
+    apply: "build",
+    enforce: "pre",
+    transform: { filter: { id: ES_LA_LISTA }, handler: (texto) => ({ code: sinElSobreDeLaCreacion(texto), map: null }) },
+  };
+}
+
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
     llaveDelSitio(),
+    listaDeContratos(),
     ingresoDelSitio(),
     videoDelSorteo(),
     caraDeQuienParticipa(),

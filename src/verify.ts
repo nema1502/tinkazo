@@ -17,7 +17,7 @@ import { SAMPLE, avatar } from "./state";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { QUICKNET, bytesToHex, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
-import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
+import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { hayModoOficial, network, shortAddress, txUrl, urlForMode } from "./stellar/config";
 import { cargaOpcional } from "./carga-opcional";
@@ -267,6 +267,49 @@ export function alCambiarElFragmento(hash: string, recargar: () => void): void {
   if (/^#[zr]./.test(hash)) recargar();
 }
 
+/** Un navegador de hace unos años no abre un enlace comprimido, y eso no es culpa del enlace. */
+function sabeDescomprimir(): boolean {
+  try {
+    return new DecompressionStream("deflate-raw") !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿El enlace trae el recibo de un evento con varios sorteos (docs/recibo-v3.md)? Se reconoce por su versión, sin mirar ninguna
+ * bandera. Un comprobante de un sorteo nunca llega acá: se pregunta solo si no se pudo leer como uno.
+ */
+async function traeUnEvento(fragmento: string): Promise<boolean> {
+  // Sin poder descomprimir no se sabe qué trae. Lo que comprueba un evento ya dice que el navegador es viejo.
+  if (/^#?z./.test(fragmento) && !sabeDescomprimir()) return true;
+  try {
+    const { v } = (await decodeFragment(fragmento)) as { v?: unknown };
+    return typeof v === "number" && v >= 3;
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que comprueba un evento baja aparte (`verify-v3.ts`): quien abre el comprobante de un sorteo no baja nada de eso. */
+function abrirElEvento(): Promise<void> {
+  return conSalida(
+    import("./verify-v3"),
+    (m) => m.abrirEvento(location.hash, enlaceVerificado),
+    () => {
+      // Ya terminó, sin poder mirar: no queda nada en curso, ni se sabe nada de la lista.
+      document.body.dataset.evento = "listo";
+      verdict("partial", "vCannotFinish", t("vEventoSinBajar"));
+      $("verdict-kicker").textContent = t("vEventoRotulo");
+    },
+  );
+}
+
+/** Sin ningún enlace no hay nada que comprobar, y quien tiene la foto de un evento lo puede buscar por su número. */
+function ofrecerLaSala(): void {
+  if (network.name === "testnet" && location.hash.length < 2) void conSalida(import("./verify-v3"), (m) => m.ofrecerLaSala(), () => undefined);
+}
+
 async function main(): Promise<void> {
   let proof: Proof | null = null;
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
@@ -299,7 +342,9 @@ async function main(): Promise<void> {
   try {
     proof = await decodeProof(location.hash, conNoche);
   } catch {
+    if (await traeUnEvento(location.hash)) return abrirElEvento();
     fail("vNoProof", t("vNoProofDetail"));
+    ofrecerLaSala();
     return;
   }
   // Un comprobante anclado: se abrió. Uno sin anclar (la demo, el modo libre) no es un sorteo y no se cuenta.
