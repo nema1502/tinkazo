@@ -4,9 +4,9 @@ import { texto, textos } from "./idioma";
 import { nocheALaVista, textosConLaNoche } from "./noche-bandera";
 
 /**
- * La página Sorteo verificable: la página de lectura de siempre (`pagina.ts`) y, con la noche completa a la vista
- * (`?noche=1`, `noche-bandera.ts`), lo que promete la noche en Qué no promete. Sin la bandera, la página es la de siempre y
- * no baja nada de la noche: su texto llega con `import()` solo con la bandera prendida (`noche-textos.ts`).
+ * La página Sorteo verificable: la página de lectura de siempre (`pagina.ts`) y lo que promete la noche completa a la vista
+ * (`noche-bandera.ts`) en Qué no promete, que llega con `import()` (`noche-textos.ts`). Apagada con `?noche=0`, la página es la de
+ * antes y no baja nada de la noche.
  *
  * Vive aparte de `pagina.ts` a propósito: ese archivo lo carga también la página del celular de quien se anota, que tiene
  * tope de peso.

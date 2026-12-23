@@ -319,7 +319,7 @@ export class Noche extends RedDeMentira {
       prizes: t.etiquetas.length,
       alternates: t.suplentes ?? 0,
       pool: t.conTodos ? "everyone" : "remaining",
-      when: { now: 30 },
+      when: t.en === undefined ? { now: 30 } : { at: t.en },
       program: programaDe(t.etiquetas),
       meta: t.texto ?? "",
     };
@@ -342,4 +342,6 @@ export interface TandaCorta {
   readonly conTodos?: boolean;
   readonly texto?: string;
   readonly by?: string;
+  /** La ronda escrita de antemano. Sin ella, a los 30 segundos. */
+  readonly en?: bigint;
 }

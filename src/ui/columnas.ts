@@ -16,7 +16,7 @@
  * Tab, y con el foco adentro el cuadro la escondería.
  */
 
-import { avatarTinta } from "../avatar";
+import { dibujoDeLaHoja, vestirCaras } from "./cara-de-persona";
 import { escribir } from "./movimiento";
 
 /** Con más nombres las columnas ya no se revisan de un vistazo: queda el cuadro, que los trae todos. */
@@ -58,9 +58,7 @@ const conLaHoja = (): boolean => typeof document !== "undefined" && document.bod
 function renglonDeLaHoja(nombre: string): HTMLLIElement {
   const li = document.createElement("li");
   li.dataset.nombre = nombre;
-  const dibujo = document.createElement("span");
-  dibujo.className = "columna-dibujo";
-  dibujo.append(avatarTinta(nombre));
+  const dibujo = dibujoDeLaHoja(nombre);
   const texto = document.createElement("span");
   texto.className = "columna-nombre";
   texto.textContent = nombre;
@@ -123,6 +121,7 @@ export function pintarColumnas(cuadro: HTMLTextAreaElement, nombres: readonly st
   el.dataset.c2 = String(columnasPara(nombres.length, 2));
   el.dataset.c3 = String(columnasPara(nombres.length, 3));
   if (el.firstElementChild !== lista || el.childElementCount !== 1) el.replaceChildren(lista);
+  if (hoja) vestirCaras(el, () => nombres);
   // Cada nombre que entra se ve entrar: su renglón se escribe, los diez primeros (`movimiento.ts`). Si la hoja no se ve ahora
   // (el cuadro tiene el foco), espera a aparecer: el cuadro vuelve a pintarla al soltar el foco.
   const presentes = new Set(nombres);

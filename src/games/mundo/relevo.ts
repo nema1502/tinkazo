@@ -1,4 +1,4 @@
-import { semillaDe } from "../pixi/kit/azar";
+import { hashDe, semillaDe } from "../pixi/kit/azar";
 import { anotarQuienesSiguen, quienesSiguen, SIN_SENALAR_S, type QuienesSiguen } from "./siguen";
 import type { Mundo } from "./vista";
 
@@ -36,7 +36,22 @@ export function relevoDelEstadio(estadio: HTMLElement, oscuro: boolean, ronda: s
   let coronado = false;
   let suelto = false;
   let mirado = 0;
+  let estaban: readonly number[] | null = null;
   anotarQuienesSiguen(null);
+  /**
+   * Donde quien sale se queda (duerme o pinta), la última salida no se ve hasta el golpe, como sin 3D desde el principio
+   * (`de-los-juegos.ts`): si antes del golpe quedan solo quienes ganan, sigue en pie quien estaba. Si el relevo entra justo ahí,
+   * alguien más, elegido por la ronda. Con el golpe, `vista.ts` la pone en su lugar.
+   */
+  const sinDelatar = (r: ReturnType<QuienesSiguen>): readonly number[] => {
+    const seQueda = r.pinta !== undefined || estadio.dataset.juego === "guajojo";
+    if (seQueda && r.quienes.every((i) => ganadores.includes(i))) {
+      if (estaban) return estaban;
+      const semilla = semillaDe(ronda), otra = nombres.map((_, i) => i).filter((i) => !ganadores.includes(i)).sort((a, b) => hashDe(semilla, a) - hashDe(semilla, b))[0];
+      return otra === undefined ? r.quienes : [...r.quienes, otra];
+    }
+    return (estaban = r.quienes);
+  };
   const mirar = (): void => {
     const r = quienesSiguen();
     const todos = nombres.map((_, i) => i);
@@ -47,7 +62,7 @@ export function relevoDelEstadio(estadio: HTMLElement, oscuro: boolean, ronda: s
       const seSenala = primera !== undefined && (r.faltan ?? Infinity) > SIN_SENALAR_S && siguen.includes(primera);
       mundo?.poner({ siguen, adelante: seSenala ? primera : null, sinContador: r.sinContador ?? false });
     }
-    else mundo?.poner({ siguen: r.quienes, sinContador: r.sinContador ?? false });
+    else mundo?.poner({ siguen: sinDelatar(r), sinContador: r.sinContador ?? false });
   };
   const relevo: Relevo = {
     gente(n, g) {
@@ -62,7 +77,10 @@ export function relevoDelEstadio(estadio: HTMLElement, oscuro: boolean, ronda: s
       traer().then(
         (m) => {
           if (suelto) return;
-          mundo = m.crearMundo(estadio, { juego: estadio.dataset.juego ?? "race", nombres, ganadores, oscuro, semilla: semillaDe(ronda) });
+          const pinta = quienesSiguen()?.pinta;
+          const juego = estadio.dataset.juego ?? "race";
+          // En el Guajojó quien se duerme no se va, tampoco si el show sigue en este mundo.
+          mundo = m.crearMundo(estadio, { juego, nombres, ganadores, oscuro, semilla: semillaDe(ronda), duermen: juego === "guajojo", ...(pinta ? { pinta } : {}) });
           mirar();
           if (coronado) mundo.coronar();
         },

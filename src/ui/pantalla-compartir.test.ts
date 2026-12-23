@@ -697,3 +697,17 @@ describe("cuando algo no sale", () => {
     expect(document.querySelectorAll("dialog")).toHaveLength(1);
   });
 });
+
+describe("el enlace de un evento con nombre", () => {
+  it("mirarlo no avisa nada: el nombre pasa al evento de ahora recién al tocar Mandar o Copiar", async () => {
+    navegador();
+    const alMandar = vi.fn();
+    await abrir({ alMandar });
+    await tocar("bajar");
+    expect(alMandar).not.toHaveBeenCalled();
+    await tocar("copiar");
+    expect(alMandar).toHaveBeenCalledTimes(1);
+    await tocar("mandar");
+    expect(alMandar).toHaveBeenCalledTimes(2);
+  });
+});

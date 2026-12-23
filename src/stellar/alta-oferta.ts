@@ -1,5 +1,6 @@
 import { TEXTOS_ALTA } from "../alta-textos";
-import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { PAGO_CON_EVENTOS, TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { hablaDeEventos } from "../evento-cuenta";
 import { type OpcionesDeAlta, type PreciosDeAlta, type RecargoQr, type ResultadoDeAlta, precios } from "./alta-api";
 import { altaPagoActivo, banderasDeAlta } from "./alta-config";
 import { configDelPortero } from "./patrocinio-config";
@@ -84,6 +85,7 @@ let enCamino: Promise<Oferta> | null = null;
 /** Olvida lo leído (las pruebas, y después de un error de compra que dice que algo dejó de venderse). */
 export function olvidarOferta(): void {
   recordada = null;
+  comoCuenta = null;
   enCamino = null;
 }
 
@@ -99,6 +101,7 @@ export async function leerOferta(o: OpcionesDeOferta = {}): Promise<Oferta> {
     const yo: Promise<Oferta> = precios(o)
       .then((r) => {
         const oferta = ofertaDe(r);
+        recordarComoCuenta(r, (o.ahora ?? Date.now)());
         if (r.ok && enCamino === yo) recordada = { oferta, ms: (o.ahora ?? Date.now)() };
         return oferta;
       })
@@ -136,6 +139,7 @@ let regaloRecordado: { n: number; ms: number } | null = null;
 /** Olvida lo leído del regalo (las pruebas). */
 export function olvidarRegalo(): void {
   regaloRecordado = null;
+  comoCuenta = null;
 }
 
 /**
@@ -153,7 +157,29 @@ export async function regaloAbierto(o: OpcionesDelRegalo = {}): Promise<number> 
   if (!r?.ok) return 0;
   const n = r.datos.red === "mainnet" ? (r.datos.bienvenida ?? 0) : 0;
   regaloRecordado = { n, ms: ahora };
+  recordarComoCuenta(r, ahora);
   return n;
+}
+
+/* ------------------------------------------------------------ cómo cuenta el servicio */
+
+let comoCuenta: { porEvento: boolean; ms: number } | null = null;
+
+function recordarComoCuenta(r: ResultadoDeAlta<PreciosDeAlta>, ms: number): void {
+  if (r.ok && r.datos.red === "mainnet") comoCuenta = { porEvento: r.datos.porEvento === true, ms };
+}
+
+/**
+ * Si el servicio de la red principal cuenta eventos (true) o sorteos (false), según los mismos precios de arriba, para decírselo a quien
+ * todavía no tiene ninguno. Usa lo ya leído si vale (5 minutos) y, si no, hace una de esas dos lecturas. null si no se sabe. Nunca lanza.
+ */
+export async function comoCuentaElServicio(o: OpcionesDeOferta & OpcionesDelRegalo = {}): Promise<boolean | null> {
+  const sabido = (): boolean | null => {
+    const ahora = (o.ahora ?? Date.now)();
+    return comoCuenta && ahora - comoCuenta.ms < CACHE_OFERTA_MS && ahora >= comoCuenta.ms ? comoCuenta.porEvento : null;
+  };
+  if (sabido() === null) await ((o.pago ?? altaPagoActivo()) ? leerOferta(o) : regaloAbierto(o));
+  return sabido();
 }
 
 /* ------------------------------------------------------------ cómo se dice */
@@ -176,12 +202,13 @@ export function montoVisible(usdc: string, idioma: string): string {
 
 const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), texto);
 
-/** Lo que va en `{sorteos}` y en `{precio}` de los textos que ofrecen un producto, ya en el idioma y en singular si toca. */
+/** Lo que va en `{sorteos}` y en `{precio}` de los textos que ofrecen un producto, ya en el idioma, en singular si toca y contado como cuenta el servicio (sorteos o eventos). */
 export function varsDelProducto(p: ProductoALaVenta, idioma: string): { sorteos: string; precio: string } {
   const t = TEXTOS_ALTA_PAGO[idiomaDe(idioma)];
+  const cuantos = hablaDeEventos() ? PAGO_CON_EVENTOS[idiomaDe(idioma)] : t;
   const monto = montoVisible(p.usdc, idioma);
   return {
-    sorteos: p.sorteos === 1 ? (t.pagoSorteo1 as string) : poner(t.pagoSorteosN as string, { n: String(p.sorteos) }),
+    sorteos: p.sorteos === 1 ? (cuantos.pagoSorteo1 as string) : poner(cuantos.pagoSorteosN as string, { n: String(p.sorteos) }),
     precio: monto === "1" ? (t.pagoUnDolar as string) : poner(t.pagoDolares as string, { usdc: monto }),
   };
 }

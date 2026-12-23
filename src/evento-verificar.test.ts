@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { enlacesParaVerificar } from "./evento-verificar";
 import { decodeEvento, encodeEvento, verificarUrlDe, type SorteoDelEvento } from "./protocol/evento";
 import { NOCHE_MAX_TANDAS } from "./protocol/noche";
 import { decodeProof } from "./protocol/proof";
 
 /**
- * Los enlaces de Verificarlo de la página del evento. Sin la noche completa a la vista (`?noche=1`), los de siempre: el
- * comprobante de cada sorteo, sin tandas hermanas y sin la bandera. Con ella, cada comprobante anclado lleva sus tandas
- * hermanas y el enlace lleva la bandera, así Comprobar sigue con la noche a la vista.
+ * Los enlaces de Verificarlo de la página del evento. Con la noche completa a la vista, cada comprobante anclado lleva sus
+ * tandas hermanas. Sin ella, los de siempre: el comprobante de cada sorteo, sin tandas hermanas. Si la apagó la dirección
+ * (`?noche=0`), el enlace lo sigue diciendo.
  */
 
 const BASE = "https://tinkazo.app";
@@ -37,6 +37,16 @@ describe("los enlaces de Verificarlo de la página del evento", () => {
     }
   });
 
+  it("apagada en la dirección, el enlace de cada sorteo también la lleva apagada", async () => {
+    vi.stubGlobal("location", { search: "?noche=0" });
+    try {
+      const { enlaces } = await enlacesParaVerificar(sorteos, false, BASE);
+      for (const [i, e] of enlaces.entries()) expect(e).toBe((await verificarUrlDe(sorteos[i] as SorteoDelEvento, BASE)).replace("/verificar.html#", "/verificar.html?noche=0#"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sin la bandera, el enlace de un sorteo que trae su propio noche es el mismo que arma verificarUrlDe, como antes", async () => {
     const conSuNoche: SorteoDelEvento = { ...sorteo("1", 100), noche: { t: [{ id: "1" }, { id: "77" }] } };
     const { enlaces } = await enlacesParaVerificar([conSuNoche], false, BASE);
@@ -58,10 +68,10 @@ describe("los enlaces de Verificarlo de la página del evento", () => {
     expect(enlaces).toEqual([await verificarUrlDe(sorteo("1", 100), BASE)]);
   });
 
-  it("con la bandera, cada comprobante anclado lleva sus tandas hermanas y el enlace sigue con la bandera", async () => {
+  it("con la noche a la vista, cada comprobante anclado lleva sus tandas hermanas, y el enlace no lleva ningún parámetro", async () => {
     const { enlaces, largas } = await enlacesParaVerificar(sorteos, true, BASE);
     expect(largas).toBe(false);
-    for (const e of enlaces) expect(e.startsWith(`${BASE}/verificar.html?noche=1#`)).toBe(true);
+    for (const e of enlaces) expect(e.startsWith(`${BASE}/verificar.html#`)).toBe(true);
     const [uno, dos, libre] = await Promise.all(enlaces.map((e) => decodeProof(fragmento(e), true)));
     expect(uno?.noche).toEqual({ t: [{ id: "1" }, { id: "2" }] });
     expect(dos?.noche).toEqual({ t: [{ id: "1" }, { id: "2" }] });

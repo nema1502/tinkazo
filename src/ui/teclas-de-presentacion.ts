@@ -9,7 +9,7 @@ import { TAPA_LA_SALA } from "./tapa-la-sala";
  * - Solo esas dos teclas, sin otra apretada a la vez, y solo la pulsación: la repetición de una tecla que se queda apretada no
  *   cuenta. En la página, solo la flecha derecha (`TECLAS_EN_LA_PAGINA`): Avance de página sigue bajando la página, como
  *   siempre. Las dos valen en el resultado en grande mientras la lista de ganadores entra entera: si desborda y se puede
- *   bajar, Avance de página la baja (`desborda`) y solo queda la flecha derecha.
+ *   bajar, Avance de página la baja (`desborda`, `correrLaLista`) y solo queda la flecha derecha.
  * - Solo cuando Siguiente premio, con lugares de este resultado por mostrar, está entero a la vista y se puede tocar: el de la
  *   pantalla grande con el resultado en grande abierto, o el de la página. La barra de lo que sigue no cuenta: si el botón quedó
  *   fuera de la pantalla, la persona está leyendo la página y la tecla es suya.
@@ -80,11 +80,34 @@ function enLaPantalla(el: Element): boolean {
 
 /**
  * Si el resultado en grande se puede desplazar: la lista de ganadores no entra y hay más para bajar. Un píxel de más por el
- * redondeo no cuenta. Ahí Avance de página es de la persona, que lee la lista (`.pantalla-body` o la pantalla entera).
+ * redondeo no cuenta. Ahí Avance de página es de la persona, que lee la lista (`.pantalla-body`, la pantalla entera o, con la cara nueva del
+ * show, la lista de adentro).
  */
 function desborda(): boolean {
-  for (const el of document.querySelectorAll<HTMLElement>(".sala.pantalla .pantalla-body, .sala.pantalla")) {
+  for (const el of document.querySelectorAll<HTMLElement>(".sala.pantalla :is(.pantalla-body, .sg-tabla, #winner-cards), .sala.pantalla")) {
     if (el.scrollHeight > el.clientHeight + 1) return true;
+  }
+  return false;
+}
+
+/** Cuánto de lo que se ve de la lista se corre con cada pulsación: queda un renglón de antes a la vista, para no perder el hilo. */
+const PASO_DE_LA_LISTA = 0.9;
+
+/**
+ * Avance y Retroceso de página corren la lista de ganadores que no entra. El foco está en la pantalla grande, que no se desplaza: el
+ * navegador solo no la movía (issue #727). La escena de quien ganó recorre la suya (`show/show.ts`). Con una ventana encima, la tecla
+ * es de ella. Devuelve si algo se movió.
+ */
+function correrLaLista(e: KeyboardEvent): boolean {
+  const hacia = e.key === "PageDown" ? 1 : e.key === "PageUp" ? -1 : 0;
+  if (!hacia || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return false;
+  const grande = document.querySelector<HTMLElement>(".sala.pantalla:not(.sg)");
+  if (!grande || escena() !== "grande" || [...document.querySelectorAll(VENTANAS)].some((v) => v !== grande && seDibuja(v))) return false;
+  for (const el of [grande.querySelector<HTMLElement>(".pantalla-body"), grande]) {
+    if (!el || el.scrollHeight <= el.clientHeight + 1) continue;
+    const antes = el.scrollTop;
+    el.scrollTop += el.clientHeight * PASO_DE_LA_LISTA * hacia;
+    if (el.scrollTop !== antes) return true;
   }
   return false;
 }
@@ -102,13 +125,14 @@ export function botonDelPresentador(): HTMLButtonElement | null {
   let boton: HTMLButtonElement | null = null;
   let suVentana: Element | null = null;
   if (ahora === "grande") {
-    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`); sin ellos es Otro premio y no lleva la marca.
+    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`, o el de la página si está ahí, `show/show.ts`); sin ellos es Otro premio y no lleva la marca.
     suVentana = document.querySelector(".sala.pantalla");
-    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig") ?? null;
+    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig, #btn-again-sin.primary, #sg-ver-todos") ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else if (ahora === "pagina") {
     // Con lugares por mostrar, Siguiente premio es la acción principal de la página (`showAgain` en `draw.ts`).
-    boton = document.querySelector<HTMLButtonElement>("#btn-again-sin.primary");
+    // Con la pantalla del mundo lo dice su tecla, que toca ese mismo botón (`mundo/despues.ts`).
+    boton = [...document.querySelectorAll<HTMLButtonElement>("#btn-again-sin.primary, #mundo-sigue[data-sigue]")].find(seDibuja) ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else return null;
   if (!prendido(boton)) return null;
@@ -199,7 +223,9 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
   lineaDeLaGrabacion();
 
   const alTeclear = (e: KeyboardEvent): void => {
-    if (!esDelPresentador(e) || usaLasTeclas(e)) return;
+    if (usaLasTeclas(e)) return;
+    if (correrLaLista(e)) return e.preventDefault();
+    if (!esDelPresentador(e)) return;
     // Lo que cambió justo antes de la tecla, todavía sin anotar.
     anotar(mo.takeRecords());
     const ahora = escena();

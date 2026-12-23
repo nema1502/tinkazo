@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import type { Clave } from "../personajes/clave";
+import { hayCadenaEnElShow, params } from "../state";
+import { carasDe } from "./caras";
+import { loQueSeJugo } from "./se-jugo";
+import { PEDIDO, type PedidoAlCuarto } from "./trato";
+
+/** El cuarto vuelve a jugar el juego de esa noche: cada persona con la misma cara que vio la sala y que lleva en el rótulo del video. */
+
+const h = vi.hoisted(() => ({ caras: [] as (string | null)[], nombres: [] as string[] }));
+vi.mock("../games/tres/sapo-3d", async () => {
+  const { clavesDeLasLineas } = await import("../quien-es-quien");
+  // El juego reparte los personajes como los de verdad: con los nombres que recibe.
+  return { lanzador3D: async () => async (nombres: string[]) => {
+    h.nombres = nombres;
+    h.caras = [...clavesDeLasLineas(nombres)] as (Clave | null)[];
+  } };
+});
+
+const ventana = globalThis as unknown as Record<string, PedidoAlCuarto | undefined>;
+afterEach(async () => {
+  delete ventana[PEDIDO];
+  (await import("../lista-cerrada")).contarLaListaCerrada(() => null);
+});
+
+it("en el juego del segundo premio, sin quien ya ganó, cada quien sigue con su cara de la lista entera", async () => {
+  // Con nombres casi iguales: ahí el personaje lo decide la lista, y con la lista corta alguien cambia.
+  const base = ["Ana Quispe", "ANA QUISPE", "Aná Quispe", "ana quispe", "Nora Paz", "Nóra Paz", "Beto Rojas", "BETO ROJAS"];
+  const lista = [...base, ...Array.from({ length: 52 }, (_, i) => `${["Ana", "Nora", "Beto"][i % 3]} ${["Rojas", "Choque", "Paz"][i % 3]} ${i}`)];
+  const jugado = loQueSeJugo({ participantes: lista, ganaron: [{ persona: 0, premio: "Termo" }, { persona: 9, premio: "Taza" }], seJugo: { ganan: [9], afuera: [0] } });
+  const suyas = carasDe(lista), esperadas = jugado.participantes.map((_, i) => suyas[jugado.persona(i)]);
+  expect(carasDe(jugado.participantes)).not.toEqual(esperadas);
+  ventana[PEDIDO] = { juego: "sapo", participantes: jugado.participantes, lista, ganadores: jugado.ganadores, ronda: { round: 7, signature: "", randomness: "ab" }, idioma: "es", listo: () => undefined, fallo: (e) => { throw e; } };
+  await import("./cuarto");
+  await vi.waitFor(() => expect(h.nombres).toHaveLength(59));
+  expect(h.caras).toEqual(esperadas);
+});
+
+it("la capa de los carteles no se ve, y la ruleta lleva una flecha por premio, como en la sala", async () => {
+  // Se trae acá y no arriba: el cuarto corre el pedido que encuentra al cargarse.
+  const { alistar } = await import("./cuarto");
+  alistar("es");
+  expect(hayCadenaEnElShow()).toBe(true);
+  expect(params.get("calidad")).toBe("baja");
+});

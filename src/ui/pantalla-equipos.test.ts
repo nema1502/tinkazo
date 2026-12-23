@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
  * El resultado en grande con equipos con cupón: la sala lee el nombre del equipo, no las 56 letras de su cuenta
@@ -36,6 +36,12 @@ describe("el resultado en grande de los equipos con cupón", () => {
     const p = await abrir([0]);
     expect(p.querySelector(".pantalla-nombre")?.textContent).toBe("Los Cóndores");
     expect(p.textContent).not.toContain(CUENTA_A);
+  });
+
+  it("con la cara nueva, la persona es la misma del juego", async () => {
+    onTestFinished(() => void vi.unstubAllEnvs());
+    vi.stubEnv("VITE_MUNDO", "1");
+    expect((await abrir([0])).querySelector<HTMLElement>(".pantalla-ganador .cara-persona")?.dataset.cara).toBe("Los Cóndores");
   });
 
   it("un equipo sin nombre guardado se ve como siempre: con su línea tal cual", async () => {

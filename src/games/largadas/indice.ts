@@ -3,7 +3,7 @@ import type { ModuloLargada } from "./tipos";
 
 /**
  * Qué juegos tienen su largada en 3D y cómo se baja cada una, de a una y recién cuando se va a ver. Los que no están acá se
- * quedan con su imagen: hoy, la ruleta, que ya tiene su show en 3D pero todavía no su largada.
+ * quedan con su imagen.
  */
 const LARGADAS: Partial<Record<Game, () => Promise<ModuloLargada>>> = {
   race: () => import("./carrera"),
@@ -12,6 +12,8 @@ const LARGADAS: Partial<Record<Game, () => Promise<ModuloLargada>>> = {
   pinata: () => import("./pinata"),
   guajojo: () => import("./guajojo"),
   toborochi: () => import("./toborochi"),
+  bolillas: () => import("./bolillas"),
+  wheel: () => import("./ruleta"),
 };
 
 /** Los juegos con largada. */

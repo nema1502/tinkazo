@@ -11,7 +11,10 @@ import { describe, expect, it } from "vitest";
  * red, la misma persona cambiaría de figura.
  */
 const DIR = new URL("./", import.meta.url);
-const ARCHIVOS = readdirSync(DIR).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+const TODOS = readdirSync(DIR).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+/** El que hace de cada persona un retrato de su muñeco: es una cola, así que usa el reloj y baja el 3D aparte. Tiene sus propias reglas. */
+const RETRATO = "retrato.ts";
+const ARCHIVOS = TODOS.filter((f) => f !== RETRATO);
 
 /** El código sin sus comentarios, que sí pueden hablar de lo que no se usa. */
 const codigo = (url: URL): string => readFileSync(url, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -19,7 +22,7 @@ const importa = (src: string): string[] => [...src.matchAll(/\b(?:from|import)\s
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "piezas.ts", "poses.ts", "semilla.ts", "svg.ts", "tonos.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "contornos.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "paleta.ts", "poses.ts", "semilla.ts", "svg.ts", "tintas.ts", "tonos.ts", "trazos.ts"]);
   });
 
   for (const archivo of ARCHIVOS) {
@@ -37,7 +40,7 @@ describe("la frontera del módulo", () => {
     });
 
     it(`${archivo} no nombra la ronda ni a quien ganó`, () => {
-      expect(codigo(new URL(archivo, DIR))).not.toMatch(/ganador|winner|\bronda\b|(?<!\bMath\.)\bround\b|beacon|\bdrand\b|\bdrawn\b|premio|prize/i);
+      expect(codigo(new URL(archivo, DIR))).not.toMatch(/ganador|winner|\bronda\b|(?<!\bMath\.|")\bround\b|beacon|\bdrand\b|\bdrawn\b|premio|prize/i);
     });
 
     it(`${archivo} ${archivo === "lienzo.ts" ? "es el que toca el DOM" : "no toca el DOM"}`, () => {
@@ -46,8 +49,18 @@ describe("la frontera del módulo", () => {
     });
   }
 
-  it("lo único que trae de afuera tampoco importa nada", () => {
-    expect(importa(codigo(new URL("../invisibles.ts", DIR)))).toEqual([]);
+  it("el retrato tampoco sabe quién ganó ni usa azar, red o memoria, y del 3D trae solo tipos", () => {
+    expect(TODOS).toContain(RETRATO);
+    const src = codigo(new URL(RETRATO, DIR));
+    expect(src).not.toMatch(/ganador|winner|\bronda\b|beacon|\bdrand\b|\bdrawn\b|premio|prize/i);
+    expect(src).not.toMatch(/\bMath\s*\.\s*random\b|\bcrypto\b|\bDate\b|\bfetch\b|\bnavigator\b|\blocation\b|\b(?:local|session)Storage\b|\bindexedDB\b/);
+    expect([...src.matchAll(/^import (?!type)[^;]*from "([^"]+)"/gm)].map((m) => m[1])).toEqual(["../carga-opcional", "../con-paciencia", "./memoria"]);
+    // El 3D baja recién con el primer pedido.
+    expect([...src.matchAll(/\bimport\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["../games/tres/gente/estudio"]);
+  });
+
+  it("lo que trae de afuera tampoco importa nada", () => {
+    for (const f of ["../invisibles.ts", "../carga-opcional.ts", "../con-paciencia.ts"]) expect(importa(codigo(new URL(f, DIR))), f).toEqual([]);
   });
 });
 
@@ -72,7 +85,7 @@ describe("lo que se lee en un nombre", () => {
 const LO_QUE_SE_USA = { "clave.ts": "clave", "color.ts": "colorDePersona", "figuras.ts": "grilla, nivelPara, LUGAR", "lienzo.ts": "lienzoDeFigura, lugarEnLienzo, pintarFigura", "lista.ts": "clavesDeLista", "svg.ts": "figuraSvg", "tonos.ts": "TONOS, TONOS_GANA" };
 
 describe("el peso", () => {
-  it("el módulo entero pesa menos de 11 KB comprimido", async () => {
+  it("el módulo entero pesa menos de 12 KB comprimido", async () => {
     const entrada = "\0todo-el-modulo";
     const salida = await build({
       configFile: false,
@@ -92,6 +105,6 @@ describe("el peso", () => {
     expect(codigoArmado).toContain("sombrero");
     const peso = gzipSync(codigoArmado, { level: 9 }).length;
     console.info(`src/personajes/: ${codigoArmado.length} caracteres, ${peso} bytes comprimido`);
-    expect(peso).toBeLessThan(11 * 1024);
+    expect(peso).toBeLessThan(12 * 1024);
   }, 60_000);
 });

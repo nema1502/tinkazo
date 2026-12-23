@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
   ordenes: [] as unknown[],
   aMano: false,
   campana: false,
+  /** Cuántas veces la cuenta de la tanda no baja. */
+  sinCuenta: 0,
 }));
 /** Lo que se manda, sin lo que no viaja: las funciones se sacan y los números grandes van como texto. */
 const plano = (x: unknown): unknown => JSON.parse(JSON.stringify(x, (_k, v: unknown) => (typeof v === "bigint" ? `${v}n` : v instanceof Uint8Array ? `bytes(${v.length})` : v)) ?? "null");
@@ -62,6 +64,13 @@ vi.mock("./anchor", () => ({
   limpiarDetalle: () => undefined,
   showTxStatus: () => undefined,
   stepLabel: (paso: string) => paso,
+}));
+vi.mock("./bajar-la-tanda", () => ({
+  adelantarLaTanda: async () => undefined,
+  bajarLaTanda: async () => {
+    if (h.sinCuenta-- > 0) throw new TypeError("no bajó la cuenta de la tanda");
+    return import("./tanda-en-pantalla");
+  },
 }));
 vi.mock("./history", () => ({ remember: anota("remember", undefined), renderHistory: anota("renderHistory", undefined) }));
 vi.mock("../protocol/proof", async (orig) => ({ ...(await orig<typeof import("../protocol/proof")>()), proofUrl: async (p: unknown) => anota("proofUrl", "https://comprobante.example/#1")(p) }));
@@ -117,6 +126,7 @@ beforeEach(() => {
   h.fin = null;
   h.aMano = false;
   h.campana = false;
+  h.sinCuenta = 0;
   history.replaceState(null, "", "/");
   sessionStorage.clear();
   localStorage.clear();
@@ -236,7 +246,8 @@ const SIN_SELLO = {
   fetchRound: [[RONDA]],
   remember: veces(3, [{ ...FILA, sinSello: true, proof: ENLACE }]),
   renderHistory: veces(3, ["GAAA"]),
-  proofUrl: veces(3, [{ ...COMPROBANTE, sinSello: true }]),
+  // Sin contrato, cuántos ganaron lo lleva el comprobante.
+  proofUrl: veces(3, [{ ...COMPROBANTE, sinSello: true, numWinners: 3 }]),
   pintarQrDelComprobante: veces(3, [ENLACE]),
   contar: [
     ["share", { channel: "copy" }, null],
@@ -332,6 +343,25 @@ describe("con una tanda de un evento de la v3, nada va a la v2", () => {
     // La cuenta se rehace con la de la tanda, y da lo mismo.
     expect(el("reverify-out").textContent).not.toBe("✗");
     expect(el("reverify-out").textContent).not.toBe("");
+  });
+
+  it("si su cuenta no baja, el sorteo no queda mudo: dice el motivo y el mismo botón vuelve a probar", async () => {
+    h.sinCuenta = 1;
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = segundaTanda(conSalto).frozen;
+    const d = await import("./draw");
+    await d.draw();
+    const boton = el("btn-draw") as HTMLButtonElement;
+    expect(boton.disabled).toBe(false);
+    expect(boton.textContent).toBe("Reintentar el sorteo");
+    expect(el("draw-status").textContent).toBe("no bajó la cuenta de la tanda");
+    expect(app.drawn).toBeNull();
+    expect(h.shows).toHaveLength(0);
+    const otra = d.draw();
+    await terminarElShow(1);
+    await otra;
+    expect((app.drawn as unknown as { winners: number[] }).winners).toHaveLength(3);
   });
 
   it("con la billetera propia tampoco, y no queda un botón que no hace nada", async () => {

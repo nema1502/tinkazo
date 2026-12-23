@@ -162,6 +162,7 @@ describe("la prueba de peso de la página del celular", () => {
     expect(TOPES.html).toBe(8 * KB);
     expect(TOPES.hoja).toBe(5 * KB);
     expect(TOPES.cara).toBe(23 * KB);
+    expect(TOPES.comun).toBe(2.1 * KB);
     // Los de antes del issue 403: ninguno puede volver a subir hasta ahí.
     expect(TOPES.entrada).toBeLessThan(16.2 * KB);
     expect(TOPES.celular).toBeLessThan(30.3 * KB);
@@ -192,6 +193,20 @@ describe("la prueba de peso de la página del celular", () => {
       expect(informe(medida)).toContain("PASA EL TOPE: cara");
     });
 
+    it("si vuelve a pedir la hoja de la herramienta pasa su tope, y con la cara de siempre no se cuenta", () => {
+      const con = (dist) => {
+        const archivo = join(dist, "participar.html");
+        writeFileSync(join(dist, "assets/styles-h.css"), ruido(20_000));
+        writeFileSync(archivo, readFileSync(archivo, "utf8").replace("</head>", '<link rel="stylesheet" crossorigin href="/assets/styles-h.css"></head>'));
+        return medir(dist);
+      };
+      expect(excesos(medir(conCara())).map((e) => e.nombre)).toEqual([]);
+      const medida = con(conCara());
+      expect(excesos(medida).map((e) => e.nombre)).toEqual(["comun"]);
+      expect(informe(medida)).toContain("PASA EL TOPE: comun");
+      expect(con(armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }], undefined, [despuesAparte()])).comun).toBe(0);
+    });
+
     it("falla si la cara baja al abrir, si no se puede leer qué trae o si el sitio salió sin ella", () => {
       expect(medir(conCara({ precargada: true })).problemas[0]).toContain("participar.html baja /assets/cara-n.js al abrir");
       expect(medir(conCara({ cuales: "todos" })).problemas[0]).toContain("No se pudo leer");
@@ -210,6 +225,9 @@ describe("la prueba de peso de la página del celular", () => {
       expect(ci).toMatch(/run: node scripts\/peso-participar\.mjs\r?\n/u);
       expect(ci).toContain("VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-nueva");
       expect(ci).toContain("node scripts/peso-participar.mjs --dist dist-cara-nueva --cara-nueva");
+      // Y con las tres variables que van juntas, que es como se publica.
+      expect(ci).toContain("VITE_SITIO_NUEVO=1 VITE_MUNDO=1 VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-entera");
+      for (const orden of ["peso-participar.mjs --dist dist-cara-entera --cara-nueva", "peso-paginas.mjs dist-cara-entera --cara-nueva", "check-politica-de-guiones.mjs dist-cara-entera"]) expect(ci).toContain(`node scripts/${orden}`);
     });
   });
 

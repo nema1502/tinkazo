@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ puente: vi.fn(), panel: vi.fn(), arrancarPremio: vi.fn() }));
 
-vi.mock("./wallet-ui", () => ({ currentSession: () => null }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => null, entrar: async () => undefined, trasLaRetoma: () => Promise.resolve() }));
 vi.mock("./cuenta-lista-flujo", () => ({
   callarPasoEnEstaCarga: () => undefined,
   esperarAQuienGano: () => undefined,

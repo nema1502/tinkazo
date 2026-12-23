@@ -71,6 +71,16 @@ function llaveDelCelular(id: string): string {
   return llave;
 }
 
+/** Si este celular ya mandó un nombre a esa sala, haya vuelto o no la respuesta: la llave se arma recién al mandarlo. */
+export function yaMandoSuNombre(id: string): boolean {
+  if (LLAVES.has(id)) return true;
+  try {
+    return localStorage.getItem(`tk-participante:${id}`) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * El nombre del participante, cifrado con la clave del QR: el servicio guarda bytes que no puede leer. Va con la huella
  * del nombre (para que no se repita en la sala) y la llave de este celular, que es lo que pide toda sala nueva. La sala

@@ -81,16 +81,16 @@ export function acomodar(texto: string, lugar: Lugar, medir: Medir): Acomodado {
   return mejor ?? { px: 8, lineas: partir(texto, lugar.ancho / 8, medir).slice(0, lugar.renglones) };
 }
 
-/** Hasta cuántas letras va entero el nombre de quien ganó. */
-const LARGO_ENTERO = 24;
+/** Hasta cuántas letras va entero el nombre de quien ganó: si es una sola persona, tiene toda la pantalla, y dos se la reparten. */
+const LARGO_ENTERO = [0, 48, 32] as const;
 
-/** El nombre de quien ganó: entero y, si es largo o si son varios, su primer nombre y su primer apellido. */
+/** El nombre de quien ganó: entero y, si son varios y no entra, su primer nombre y su primer apellido. */
 export function nombresParaGanar(participantes: readonly string[], personas: readonly number[]): string[] {
-  const formas = formasDeNombres(participantes);
+  const formas = formasDeNombres(participantes), tope = LARGO_ENTERO[personas.length] ?? 0;
   return personas.map((i) => {
     const f = formas[i];
     if (!f) return "";
-    return personas.length < 3 && grafemas(f.entero).length <= LARGO_ENTERO ? f.entero : f.apellido;
+    return grafemas(f.entero).length <= tope ? f.entero : f.apellido;
   });
 }
 
