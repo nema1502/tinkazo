@@ -2,6 +2,7 @@ import type { Beacon } from "../../state";
 import type { Caja3D } from "./caja";
 import type { Motor3D } from "./motor";
 import type { Nivel3D } from "./calidad";
+import type { FiestaDelMundo } from "./fiesta/escena";
 import type { MotivoSalida } from "./salida-2d";
 
 /**
@@ -58,6 +59,8 @@ export interface Vista3D<E extends EntradaBase = EntradaBase> {
   pantallaDe(id: number): Pantalla3D | null;
   /** El mundo 2D cambió (otro tamaño de pantalla): rearma lo fijo. Opcional. */
   reconstruir?(): void;
+  /** La fiesta de quien ganó en este mundo (`fiesta/`). La suma el motor. */
+  readonly festejo?: FiestaDelMundo;
   /** Suelta lo que la vista creó. El motor (renderer, escena, contexto) lo suelta `enchufar3D`. */
   destruir(): void;
 }

@@ -53,13 +53,25 @@ describe("cómo se escribe una entrada", () => {
   });
 
   it("los dibujos de la casa salen como SVG, con su lugar y escondidos para el lector de pantalla", () => {
-    const html = dibujar("x.html", '<dibujo-persona nombre="Ana" gesto="saluda" x="4" width="90"></dibujo-persona><dibujo-llama pose="anima" class="grande"></dibujo-llama><dibujo-pixeles>\nk.\nww\n</dibujo-pixeles>');
+    const html = dibujar("x.html", '<dibujo-persona nombre="Yola" gesto="saluda" x="4" width="90"></dibujo-persona><dibujo-llama pose="anima" class="grande"></dibujo-llama><dibujo-pixeles>\nk.\nww\n</dibujo-pixeles>');
     const [ana, llama, cosa] = [...documento(html).querySelectorAll("svg")];
     expect([ana?.getAttribute("x"), ana?.getAttribute("width"), ana?.getAttribute("class")]).toEqual(["4", "90", "fig"]);
     expect(html).not.toContain("Ana");
     expect(llama?.getAttribute("class")).toBe("llg-svg grande");
     expect(cosa?.getAttribute("viewBox")).toBe("0 0 2 2");
     for (const s of [ana, llama, cosa]) expect(s?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("quien gana va en dorado con su premio, y nadie más", () => {
+    const rosa = (atributos = ""): string => dibujar("x.html", `<dibujo-persona nombre="Rosa"${atributos}></dibujo-persona>`);
+    expect(rosa(' gesto="gana" premio="sorpresa"')).toContain('href="/gente/blog-rosa-gana.webp"');
+    expect(rosa()).toContain('href="/gente/blog-rosa.webp"');
+    // Un gesto sin su imagen frena el armado, y no sale una persona vacía.
+    expect(() => dibujar("x.html", '<dibujo-persona nombre="Ana" gesto="gana" premio="sorpresa"></dibujo-persona>')).toThrow(/falta la imagen de Ana con el gesto gana/);
+  });
+
+  it("ninguna entrada le da colores a su gente: cada quien ya trae los suyos en su imagen", () => {
+    for (const [donde, css] of [["blog.css", leer("src/blog/blog.css")], ...ARCHIVOS.map((a) => [a, leer(`blog/${a}`)])]) expect(css, donde).not.toMatch(/--fig/);
   });
 
   it("una grilla de cuadritos con filas de distinto largo o con una letra que no es un color no pasa", () => {

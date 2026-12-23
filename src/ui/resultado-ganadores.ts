@@ -1,7 +1,11 @@
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
+import { paraMostrar } from "../equipos/etiquetas";
+import { modesVisible } from "../modos/bandera";
 import { isTurnOrder } from "../modos/turnos";
 import { nombreDePersona, salieronVariasVeces } from "../participaciones";
+import { app } from "../state";
+import { caraHtml } from "./cara-de-persona";
 import { htmlDeTurnos } from "./lista-de-turnos";
 import { premioDeLugarEn } from "./lugares-de-meta";
 
@@ -14,7 +18,7 @@ import { premioDeLugarEn } from "./lugares-de-meta";
  * el primer premio, como en el cartel del juego) y los demás van en una lista numerada de renglones cortos, en columnas
  * donde hay lugar (el proyector) y de a uno en el celular, cada uno con su «No está» al lado.
  *
- * El HTML se arma acá, sin tocar el documento, para probarlo sin pantalla. También viven acá el botón de «No está», su
+ * El HTML se arma acá, sin tocar el documento, para probarlo sin pantalla. Solo la pregunta de «No está» mira el sorteo a la vista. También viven acá el botón de «No está», su
  * pregunta y el cambio de uno a otra; lo que pasa al confirmar (sortear de nuevo ese premio) lo hace quien llama (`draw.ts`).
  */
 
@@ -27,8 +31,6 @@ export interface DatosDeGanadores {
   prize: string;
   /** Queda con quién volver a sortear: cada ganador ofrece «No está». */
   reemplazo: boolean;
-  /** La cara de una persona (`avatar` de `state.ts`). */
-  avatar: (nombre: string, px: number) => string;
   /**
    * ¿La lista se lee por persona? Es la lectura ya calculada por quien llama con `seCuentaPorPersona`, no la
    * bandera de los modos: con ella se muestra el nombre sin la marca de la línea sellada y se avisa quién salió
@@ -56,8 +58,22 @@ export const botonAusente = (k: number, corto = false): string => {
   return `<button class="ausente-btn" type="button" data-ausente aria-describedby="wn-${k}" data-i="${clave}">${esc(t(clave))}</button>`;
 };
 
-const preguntaAusente = (): string =>
-  `<p class="ausente-q" data-i="ausenteQ">${esc(t("ausenteQ"))}</p>` +
+/**
+ * De quién es la pregunta y qué se sortea de nuevo: con varios ganadores a la vista, "su premio" no dice cuál. Quien salió más de
+ * una vez se va con todos sus premios, igual que al confirmar (`newDraw`). Mientras falte salir alguno se nombra solo el que se tocó.
+ */
+function deQuienEs(k: number): string {
+  const { frozen, drawn } = app, persona = modesVisible() ? nombreDePersona : (n: string): string => n;
+  const quien = drawn?.winners[k], linea = frozen?.names[quien ?? -1];
+  if (!frozen || !drawn || quien === undefined || linea === undefined) return t("ausenteQ");
+  const faltan = (drawn.revelados ?? drawn.winners.length) < drawn.winners.length;
+  const suyos = faltan ? [k] : drawn.winners.flatMap((i, p) => (persona(frozen.names[i] ?? "") === persona(linea) ? [p] : []));
+  const cuales = [...new Set(suyos.map((p) => (premioDeLugarEn(frozen.prize, p + 1) ?? frozen.prize).trim()).filter(Boolean))];
+  return T[getLang()].ausenteDe(persona(paraMostrar(frozen.names)[quien] ?? linea), suyos.length, cuales.join(", "));
+}
+
+const preguntaAusente = (k: number): string =>
+  `<p class="ausente-q">${esc(deQuienEs(k))}</p>` +
   `<button class="ausente-btn si" type="button" data-ausente-si data-i="ausenteSi">${esc(t("ausenteSi"))}</button>` +
   `<button class="ausente-btn" type="button" data-ausente-no data-i="ausenteNo">${esc(t("ausenteNo"))}</button>`;
 
@@ -76,7 +92,7 @@ export function alTocarAusente(e: Event, alConfirmar: (k: number) => void): void
     return;
   }
   const preguntar = b.dataset.ausente !== undefined;
-  caja.innerHTML = preguntar ? preguntaAusente() : botonAusente(k, caja.closest(".winner-fila") !== null);
+  caja.innerHTML = preguntar ? preguntaAusente(k) : botonAusente(k, caja.closest(".winner-fila") !== null);
   // El foco va a "Cancelar": con él en "Sí", dos Enter seguidos borraban al ganador.
   caja.querySelector<HTMLButtonElement>(preguntar ? "[data-ausente-no]" : "[data-ausente]")?.focus({ preventScroll: true });
 }
@@ -111,7 +127,7 @@ function tarjeta(d: DatosDeGanadores, k: number, varios: boolean): string {
   const tag = premio && (porLugar || !varios) ? `<p class="winner-prize">${lleva}</p>` : "";
   const numero = varios ? `<span class="winner-lugar">${k + 1}</span>` : "";
   return `<div class="winner-card" style="transform: rotate(${k % 2 ? 1.5 : -1.5}deg)">${numero}
-        <img src="${d.avatar(name, 128)}" alt="" />
+        ${caraHtml(name, 128)}
         <div>
           <p class="winner-name" id="wn-${k}">${esc(name)}</p>
           ${tag}

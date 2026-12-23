@@ -60,11 +60,12 @@
 [data-cerca] .mi-carga { animation: mi-carga .46s ease-in-out infinite; }
 [data-cerca] .mi-carga:nth-child(2n) { animation-delay: -.23s; }
 @keyframes mi-carga { 0%, 100% { transform: rotate(-3deg); } 50% { transform: translateY(calc(var(--u) * -2)) rotate(3deg); } }
-.mi-gente { position: absolute; overflow: hidden; transform-origin: 50% 100%; --fig: #f6efe2; --fig-medio: #bda98b; --fig-sombra: #dcd0bb; --fig-detalle: #171126; --fig-borde: #171126; }
-.mi-gente > .fig { transform-origin: 50% 100%; inset: auto; left: -3%; bottom: -22%; width: 106%; height: auto; }
+/* El vidrio es oscuro en los dos temas: el contorno va lila, como de noche. */
+.mi-gente { position: absolute; overflow: hidden; transform-origin: 50% 100%; --fig-borde: #8673bd; }
+.mi-gente > .fig { position: absolute; transform-origin: 50% 100%; inset: auto; left: -3%; bottom: -22%; width: 106%; height: auto; }
 .mi-gente > .mi-llama { inset: auto; left: 6%; bottom: -8%; width: 88%; height: auto; }
-[data-cerca] .mi-gente > svg { animation: mi-respira 1.5s steps(2) infinite; }
-[data-cerca] .mi-gente:nth-of-type(2n) > svg { animation-delay: -.7s; }
+[data-cerca] .mi-gente > * { animation: mi-respira 1.5s steps(2) infinite; }
+[data-cerca] .mi-gente:nth-of-type(2n) > * { animation-delay: -.7s; }
 @keyframes mi-respira { 50% { transform: translateY(6%); } }
 .mi-gente[data-hola] { overflow: visible; z-index: 3; }
 .mi-micro .mi-gente[data-hola] > .fig { animation: mi-asoma .9s cubic-bezier(.3, 1.5, .5, 1) both; }

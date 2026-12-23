@@ -36,7 +36,7 @@ describe("los textos de la vitrina de juegos", () => {
   });
 
   it("cada juego de la vitrina tiene su nombre y su frase en los dos idiomas", () => {
-    expect(SELECTOR).toHaveLength(7);
+    expect(SELECTOR).toHaveLength(8);
     for (const g of SELECTOR) {
       for (const l of IDIOMAS) {
         expect(typeof T[l][claveNombre(g)], `${l} ${g} nombre`).toBe("string");

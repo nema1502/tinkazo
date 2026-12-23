@@ -23,7 +23,7 @@ export interface PincelDePrueba {
 const LETRA = 0.62;
 
 export function pincelDePrueba(): PincelDePrueba {
-  // Escala y corrimiento: las escenas no giran ni un texto ni un cartel.
+  // Escala y corrimiento: lo que gira un letrero es tan poco que no cambia si entra.
   let m = { x: 0, y: 0, e: 1, f: 1 };
   const pila: (typeof m)[] = [], textos: Texto[] = [], carteles: Caja[] = [];
   const caja = (x: number, y: number, w: number, h: number): Caja => ({ x0: m.x + x * m.e, y0: m.y + y * m.f, x1: m.x + (x + w) * m.e, y1: m.y + (y + h) * m.f });
@@ -36,6 +36,7 @@ export function pincelDePrueba(): PincelDePrueba {
     measureText: (t: string) => ({ width: t.length * LETRA * parseFloat(/([\d.]+)px/.exec(String(suyo["font"]))?.[1] ?? "0") }),
     createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }),
     roundRect: (x: number, y: number, w: number, h: number) => void carteles.push(caja(x, y, w, h)),
+    canvas: { width: 0, height: 0 }, strokeText() {},
     fillText(texto: string, x: number, y: number) {
       const px = parseFloat(/([\d.]+)px/.exec(String(suyo["font"]))?.[1] ?? "0"), w = texto.length * LETRA * px, al = suyo["textAlign"];
       textos.push({ texto, ...caja(al === "center" ? x - w / 2 : x, y - px * 0.75, w, px) });

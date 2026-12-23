@@ -211,6 +211,11 @@ jobs:
             comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=toborochi&instant=1&lead=3" --timeout 120000'
             navegador: true
             experimental: false
+          - id: humo-bolillas
+            nombre: prueba de humo de bolillas
+            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=bolillas&instant=1&lead=3" --timeout 120000'
+            navegador: true
+            experimental: false
           - id: interfaz
             nombre: la interfaz
             comando: 'node scripts/audit-ui.mjs --base http://localhost:4173 --sin-juegos --out capturas'

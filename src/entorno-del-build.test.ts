@@ -396,7 +396,7 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
-  "sitio/prendido.ts": ["VITE_SITIO_NUEVO"],
+  "sitio/prendido.ts": ["VITE_SITIO_NUEVO", "VITE_MUNDO", "VITE_ANOTARSE_NUEVO"],
   // La llave de quien organiza: la bandera con su entorno inyectable, y el control del armado, que lee el entorno de
   // `vite.config.ts` y nombra las tres en sus mensajes. La carga del módulo lee el literal (`carga.ts`).
   "llave/bandera.ts": ["VITE_LLAVE"],

@@ -29,10 +29,11 @@ describe("los juegos del kit, para los auditores", () => {
     }
   });
 
-  it("los del selector y los que salieron no se pisan, y 'todos' son los siete del selector", () => {
-    expect(SELECTOR).toHaveLength(7);
+  it("los del selector y los que salieron no se pisan, y 'todos' son los ocho del selector", () => {
+    expect(SELECTOR).toHaveLength(8);
     for (const j of FUERA_DEL_SELECTOR) expect(SELECTOR).not.toContain(j);
-    expect(LOS_DOCE).toHaveLength(12);
+    // El pedido «doce» son trece desde que entró Bolillas (diciembre de 2026): los ocho y los cinco que salieron.
+    expect(LOS_DOCE).toHaveLength(13);
     for (const j of LOS_DOCE.filter((x) => !SELECTOR.includes(x))) expect(FUERA_DEL_SELECTOR).toContain(j);
     expect(juegosDe("doce")).toEqual(LOS_DOCE);
     expect(juegosDe("todos")).toEqual(SELECTOR);

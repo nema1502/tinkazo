@@ -94,11 +94,11 @@ export const PT: Readonly<Record<string, string>> = {
   s2t: "Sele a lista",
   s2b: "Ela fica fechada antes do sorteio: ninguém consegue mudar nada sem que se perceba.",
   s3t: "Escolha o jogo",
-  s3b: "Sete jogos para o show: todos dão o mesmo ganhador.",
+  s3b: "Oito jogos para o show: todos dão o mesmo ganhador.",
 
   // El show.
   pjKicker: "O show",
-  pjT: "Sete jogos. Nenhum decide nada.",
+  pjT: "Oito jogos. Nenhum decide nada.",
   pjB: "Feitos na Bolívia. Toque em um e veja o sorteio com uma lista de exemplo, sem conta. Todos mostram o mesmo resultado: muda o show, não quem ganha.",
   pjVer: "Ver demo",
   gameRace: "Corrida de lhamas",
@@ -108,6 +108,7 @@ export const PT: Readonly<Record<string, string>> = {
   gameWheel: "Roleta",
   gameGuajojo: "Guajojó",
   gameToborochi: "O Toborochi",
+  gameBolillas: "Bolillas",
 
   // Por qué creerle.
   confKicker: "Por que confiar",

@@ -7,6 +7,7 @@ import { EVENTO_PRESUPUESTO_CARACTERES, decodeEvento, encodeEvento, eventoUrl, t
 import { OTRAS_PARTES_MAX } from "../protocol/noche";
 import { decodeFragment, encodeFragment, PROOF_VERSION, type Proof } from "../protocol/proof";
 import { mensajeDeSorteo } from "../modos/mensajes";
+import { imagenDe } from "../premios-vivos/imagen";
 import { altDeLaFoto, fotoDeEvento, fotoDeSorteo, nombresALaVista, paqueteDeEvento, prepararEvento, prepararSorteo } from "./compartir";
 
 // Con el servicio caído, el sitio avisa de la falla con un archivo que baja aparte: acá no hay a quién avisarle, y podía terminar de
@@ -18,6 +19,31 @@ const corto = "https://tinkazo.app/c/Ab3dE6gH#AAAAAAAAAAAAAAAAAAAAAA";
 const BASE = "https://tinkazo.app";
 const lista = (lang: "es" | "en", nombres: string[]): string =>
   new Intl.ListFormat(lang === "es" ? "es" : "en", { type: "conjunction" }).format(nombres);
+
+describe("lo que se dibuja en la foto", () => {
+  it("empieza a bajar mientras se arma el enlace, sin que nadie pida la foto todavía", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { pedidas.push(this.src); return Promise.resolve(); } });
+    try {
+      await prepararSorteo({ ganadores: ["Ana"], total: 5, personas: 5, premio: "Una taza", enlace }, "es", { corto: false });
+      await vi.waitFor(() => expect(pedidas).toEqual([imagenDe("taza").src]), { timeout: 20_000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 30_000);
+
+  it("en un evento, igual: quien lo abre desde Mis sorteos no tiene ninguna bajada", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { pedidas.push(this.src); return Promise.resolve(); } });
+    try {
+      const uno: SorteoDelEvento = { v: PROOF_VERSION, names: ["Ana", "Beto"], round: 32_000_000, prize: "Una bici", signature: "ab".repeat(48), ganadores: ["Ana"] };
+      await prepararEvento("Meetup", [uno], "es", { corto: false, base: BASE });
+      await vi.waitFor(() => expect(pedidas).toEqual([imagenDe("bici").src]), { timeout: 20_000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 30_000);
+});
 
 describe("con varias participaciones por persona, la foto dice cuántas personas", () => {
   // Lo que sale de una lista sellada de 2 personas y 5 participaciones.
