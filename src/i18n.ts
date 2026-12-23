@@ -7,6 +7,7 @@ import { TEXTOS_CAMPANA } from "./campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "./campana/textos-crear";
 import { TEXTOS_PAGOS } from "./ui/pagos-textos";
 import { TEXTOS_COSTOS } from "./ui/costos-textos";
+import { TEXTOS_JUNTOS } from "./juntos/textos";
 import { esResultadoDeTurnos } from "./modos/turnos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
@@ -146,6 +147,9 @@ export interface Dict {
   againSiguienteDe: (premio: string) => string;
   /** Issue #630: la tarjeta del show de un lugar, con el número de su lugar (Premio 2 de 3). */
   premioDeTotal: (n: number, total: number) => string;
+  /** La tarjeta de un juego con varios premios juntos (#809): cuántos ganan en él, y qué se sortea. */
+  gananEnEsteJuego: (n: number) => string;
+  losPremios: (premios: readonly string[], mas: number) => string;
   /** Issue #626: la vitrina de juegos dice al lector en cuál está (Ruleta, 5 de 7), y lo mismo nombra a cada puntito. */
   vitrinaPosicion: (nombre: string, i: number, total: number) => string;
   /** Issue #626: el juego elegido a mano dejó de servir para la lista y quedó otro. */
@@ -197,15 +201,17 @@ export interface Dict {
   gcPrizesNote: (k: number) => string;
   /** La nota de la tarjeta en una ronda del stand, con varias personas y un juego que cuenta solo a la primera. Nadie gana ni hay premios. */
   gcStandNota: (k: number) => string;
-  cWheelSplit: (segs: number, rep: number) => string;
+  cWheelSplit: () => string;
   cWheelOn: (n: string) => string;
   cWheelFalse: (n: string) => string;
-  /** La ruleta con más de veinticuatro: cuántos gajos, y cuántas personas caben en el más grande. */
-  cWheelGroups: (gajos: number, max: number) => string;
+  /** Lo mismo que `cWheelSplit`, con más de veinticuatro personas. */
+  cWheelGroups: () => string;
   /** Quiénes son los del gajo que pasa: los primeros nombres, y cuántos más. */
   cWheelGroup: (nombres: string[], mas: number) => string;
-  /** La ruleta con varios premios en un solo show: la marca de cada premio, con quien se lo lleva (issue 424). */
+  /** La ruleta con dos o tres premios en un solo show: el tinkazo de cada uno, con quien se lo lleva. */
   cWheelPremio: (k: number, nombre: string) => string;
+  /** La ruleta: quien ganó prendió las luces de la ciudad. */
+  cWheelWin: (n: string, many?: boolean) => string;
   cPasOut: (n: string) => string;
   /** Un co-ganador que sale antes del final: nunca se lo narra como perdedor. */
   cPrizeOut: (ns: string[]) => string;
@@ -217,17 +223,19 @@ export interface Dict {
   cTroDuel: (a: string, b: string) => string;
   /** El cierre del trompo: nombra a quien gana sin decir "GANA", que ya lo dice el cartel de arriba. */
   cTroWin: (n: string, many?: boolean) => string;
-  cPinCount: (n: number) => string;
+  /** Cuántos dulces y cuántas estrellas hay adentro. */
+  cPinCount: (dulces: number, estrellas: number) => string;
   cPinOut: (n: string) => string;
   cPinOutMany: (ns: string[]) => string;
   cPinOutMore: (n: string, k: number) => string;
   cPinAlmost: (n: string) => string;
-  cPinPrize: (k: number) => string;
   cPinLast: (a: string, b: string) => string;
-  cSapCount: (n: number) => string;
+  /** Con varios premios, cuántas argollas salen juntas de la mano. */
+  cSapVan: (n: number) => string;
+  /** Con varias estrellas: cuántas personas faltan y cuántas estrellas hay. */
+  cPinLastMany: (faltan: number, estrellas: number) => string;
   cSapNear: (n: string) => string;
   cSapNext: (k: number, of: number) => string;
-  cSapDone: (k: number) => string;
   cSapMouth: string[];
   cSapTally: (k: number, of: number) => string;
   cQualStart: (n: number) => string;
@@ -421,7 +429,7 @@ export interface Dict {
   impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
   /** Trompo: la rival del mano a mano se queda sin cuerda y cae. */
-  cTroSpent: (n: string) => string;
+  cTroBoth: (todos: boolean) => string;
   // Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
   cConstHeading: (n: string) => string;
   /** El Trueque (src/games/pixi/trueque.ts): las frases con un nombre o un número son funciones. */
@@ -742,17 +750,17 @@ export const T: Record<Lang, Dict> = {
     //     primaria anotada en src/games/lore.ts. Ninguno se inventa.
     // --- Ruleta. Cada persona se lleva varios gajos intercalados, así que con
     //     dos participantes la rueda igual tiene veinticuatro y se ve girar.
-    cWheelBuild: ["¡Se arma la ruleta!", "¡Ahí viene la ruleta!", "¡A ver esa ruleta!"],
-    cWheelSplit: (segs, rep) => (rep > 1 ? `¡${segs} gajos, ${rep} para cada uno!` : `¡${segs} gajos, uno por cabeza!`),
+    cWheelBuild: ["¿Quién prende las luces?"],
+    cWheelSplit: () => "¡La luz pasa por todos!",
     cWheelCharge: ["¿Listos?", "¡Se carga el giro!", "¡Agárrense!"],
     cWheelGo: ["¡Y GIRA!", "¡ALLÁ VA!", "¡A GIRAR!"],
-    cWheelFast: ["¡No se ve nada!", "¡Va volando!", "¡Qué velocidad!"],
-    cWheelSlow: ["¡Se está frenando!", "¡Cada vez más lento!", "¡Va perdiendo fuerza!"],
-    cWheelOn: (n) => pick([`¡Pasa por ${n}!`, `¡Ahí está ${n}!`, `¡Ahora ${n}!`]),
+    cWheelFast: ["¡Luz para todos!"],
+    cWheelSlow: ["¡La luz se va juntando!"],
+    cWheelOn: (n) => pick([`¡Hola, ${n}!`, `¡La luz está con ${n}!`]),
     cWheelPeg: ["¡SE TRABA!", "¡NO PASA!", "¡SE QUEDA, SE QUEDA!"],
     cWheelLast: ["¡YA CASI PARA!", "¡AHORA SÍ!", "¡SE ACABA EL GIRO!"],
-    cWheelFalse: (n) => pick([`¿Se queda en ${n}?`, `¿${n}? ¿Será?`, `¿Paró en ${n}?`]),
-    cWheelMoved: ["¡NO! ¡SE MOVIÓ!", "¡NO ERA! ¡SIGUE!", "¡UY, SE DESTRABÓ!"],
+    cWheelFalse: (n) => `¿Se queda con ${n}?`,
+    cWheelMoved: ["¡UY, SIGUE!"],
     cWheelStays: ["¡SE QUEDA!", "¡NO SE MUEVE!", "¡AHÍ QUEDÓ!"],
     cWheelRound: "NÚMERO PÚBLICO N.º",
     cWheelSeed: "EL NÚMERO ESTÁ EN EL BORDE",
@@ -800,49 +808,59 @@ export const T: Record<Lang, Dict> = {
     // --- Trompo. El juego de patio: el ruedo de tiza, los choques y el mano a mano.
     cTroThrow: ["¡Tiren los trompos!", "¡A la cancha!", "¡Con fuerza, que bailen!"],
     cTroCount: (n) => (n === 2 ? "¡Dos trompos, mano a mano!" : `¡${n} trompos bailando!`),
-    cTroDance: ["¡Cómo bailan!", "¡Todos zumbando!", "¡Parejito, parejito!"],
-    cTroFight: ["¡Empiezan los choques!", "¡A sacarse del ruedo!", "¡Ahí van, a chocar!"],
-    cTroOut: (n) => pick([`¡Se cayó el de ${n}!`, `¡Picazo de ${n}!`, `¡${n} fuera del ruedo!`]),
-    cTroFew: ["¡Quedan los mejores!", "¡Esto se pone bravo!", "¡Aguantan pocos!"],
+    cTroDance: "¡Que bailen!",
+    cTroFight: "¡A ver quién aguanta!",
+    cTroOut: (n) => pick([`¡${n} lo pescó!`, `¡De vuelta a la mano de ${n}!`]),
+    cTroFew: "¡Quedan pocos bailando!",
     cTroEdge: (n) => pick([`¡${n} casi se sale!`, `¡${n} en el borde!`, `¡${n} rozó la tiza!`]),
     cTroDuel: (a, b) => pick([`¡Mano a mano, ${a} ${yE(b)} ${b}!`, `¡${a} contra ${b}!`, `¡Quedan ${a} ${yE(b)} ${b}!`]),
-    cTroWin: (n, many) => pick(many ? (enStand() ? [`¡Salen ${n}!`, `¡La ronda saca a ${n}!`] : [`¡Se lo llevan ${n}!`, `¡Los premios, para ${n}!`]) : [`¡${n} sigue bailando!`, `¡El ruedo es de ${n}!`, `¡Nadie tumba a ${n}!`]),
+    cTroWin: (n, many) => pick(many ? (enStand() ? [`¡Salen ${n}!`, `¡La ronda saca a ${n}!`] : [`¡Se lo llevan ${n}!`, `¡Los premios, para ${n}!`]) : [`¡${n} sigue bailando!`, `¡Baila en la palma de ${n}!`]),
     cTroClash: ["¡Chocan!", "¡Qué golpe!", "¡Se dieron!"],
     cTroWobble: (n) => pick([`¡Cabecea el de ${n}!`, `¡${n} se tambalea!`, `¡Se va el de ${n}!`]),
     cTroRecover: ["¡Y sigue bailando!", "¡No se cae!", "¡Se endereza!"],
     cTroDuelLbl: "CHOQUE",
     // --- Piñata. La de las posadas y los cumpleaños, con su canción.
-    cPinHang: ["¡Arriba la piñata!", "¡Ahí cuelga la piñata!", "¡Todos adentro de la piñata!"],
-    cPinCount: (n) => `¡${n} caramelos adentro, uno por nombre!`,
+    cPinHang: "¡Miren la estrella!",
+    // Un dulce para cada quien, menos quien se lleva una estrella. Si hay una para cada quien, solo estrellas.
+    cPinCount: (d, k) => {
+      const estrellas = k === 1 ? "una estrella" : `${k} estrellas`;
+      return d === 0 ? `¡${estrellas.replace(/^u/, "U")}!` : `¡${d === 1 ? "Un dulce" : `${d} dulces`} y ${estrellas}!`;
+    },
     // La palabra de la sala de la piñata: se ve grande en la escena con el primer palo y al entrar al último tramo.
     cPinDale: "¡DALE, DALE, DALE!",
-    cPinRain: ["¡Llueven caramelos!", "¡Se cayeron unos cuantos!", "¡Ahí van!"],
-    cPinOut: (n) => pick([`¡Cayó el caramelo de ${n}!`, `¡Se cayó el caramelo de ${n}!`, `¡Al piso el caramelo de ${n}!`]),
-    cPinOutMany: (ns) => pick([`¡Cayeron los caramelos de ${joinList(ns, "y")}!`, `¡Se cayeron los caramelos de ${joinList(ns, "y")}!`, `¡Al piso los caramelos de ${joinList(ns, "y")}!`]),
-    cPinOutMore: (n, k) => pick([`¡Cayeron el caramelo de ${n} y ${k} más!`, `¡Se cayeron el caramelo de ${n} y ${k} más!`]),
-    cPinMiss: ["¡Falló!", "¡Al aire!", "¡Casi le da!"],
-    cPinCrack: ["¡Se está rajando!", "¡Ya no aguanta!", "¡Cruje la piñata!"],
-    cPinAlmost: (n) => pick([`¡Casi se cae ${n}!`, `¡${n} se asoma!`, `¿Se queda ${n}?`]),
-    cPinLast: (a, b) => pick([`¡Quedan ${a} ${yE(b)} ${b} adentro!`, `¡Adentro solo ${a} ${yE(b)} ${b}!`]),
-    cPinBreak: ["¡SE ROMPIÓ!", "¡SE ABRIÓ LA PIÑATA!", "¡AHÍ CAE!"],
-    cPinLeft: "ADENTRO",
-    cPinListaOut: "CAYERON",
+    cPinRain: "¡Lluvia de dulces!",
+    cPinOut: (n) => `¡${n} lo atajó!`,
+    cPinOutMany: (ns) => `¡Dulces para ${joinList(ns, "y")}!`,
+    cPinOutMore: (n, k) => `¡Dulces para ${n} y ${k} más!`,
+    cPinMiss: "¡Uy, se escapó!",
+    cPinCrack: "¡Se ve la estrella!",
+    cPinAlmost: (n) => `¡Casi lo ataja ${n}!`,
+    cPinLast: (a, b) => `¡Faltan ${a} ${yE(b)} ${b}!`,
+    cPinLastMany: (f, k) => `¡Faltan ${f} y hay ${k} estrellas!`,
+    cPinBreak: "¡AHÍ VA LA ESTRELLA!",
+    cPinBreakMany: "¡AHÍ VAN LAS ESTRELLAS!",
     // --- Sapo: la rana del medio, un agujero por nombre y una argolla que se lanza.
     gameSapo: "Sapo",
-    cSapMouth: ["¡La rana se la tragó y la escupió!", "¡Croac! ¡Se la tragó y la escupió!"],
-    cSapHang: ["¡Se arma la mesa!", "¡La rana en su lugar!", "¡Cada nombre tiene su agujero!"],
-    cSapCount: (n) => `¡${n} agujeros, uno por nombre!`,
-    cSapThrow: ["¡Ahí va la argolla!", "¡Tiro!", "¡Se lanza la argolla!"],
-    cSapLip: ["¡Pegó en la rana!", "¡Rebotó en la boca!", "¡Le dio a la rana!"],
-    cSapMiss: ["¡Pegó en la mesa y se fue!", "¡Afuera!", "¡Qué lástima, rodó lejos!"],
+    cSapMouth: ["¡El sapo la tragó y escupió!"],
+    cSapHang: ["¡Falta la lluvia!", "¡A cantar, ranitas!"],
+    cSapCount: ["¡Cada ranita es de alguien!"],
+    cSapThrow: ["¡Ahí va la argolla!", "¡Ojos arriba!"],
+    cSapMiss: ["¡Toc! ¡Todas abajo!"],
     cSapRim: ["¡Clinc!", "¡Pegó en el borde!", "¡Tocó el aro!"],
-    cSapNear: (n) => pick([`¡Casi cae en el de ${n}!`, `¡Bailó en el borde de ${n}!`]),
+    cSapNear: (n) => `¡Casi corona a la de ${n}!`,
     // El segundo casi de un mismo premio ya no nombra a nadie: el amague con nombre va una vez por premio.
-    cSapNearOtra: ["¡Otra vez en el borde!", "¡De nuevo en el borde!"],
-    cSapLast: ["¡Último tiro!", "¡Este es el bueno!", "¡Se decide ahora!"],
-    cSapIn: ["¡ADENTRO!", "¡Entró!", "¡Cayó justo!"],
-    cQualStart: (n) => `¡${n} nombres! Solo 12 llegan a la mesa.`,
-    cQualLeft: (n) => (n <= 12 ? `¡Quedan ${n}: esos van a la mesa!` : `¡Quedan ${n}!`),
+    cSapNearOtra: ["¡Otra vez en el borde!"],
+    cSapLast: ["¡La última argolla!"],
+    cSapIn: ["¡SE LA QUEDÓ!"],
+    cSapCoronadas: ["¡CORONADAS!"],
+    cSapVan: (n) => `¡Van ${n} argollas juntas!`,
+    cSapSalta: ["¡Salta de cabeza en cabeza!"],
+    cSapSeQueda: ["¿Se queda ahí?"],
+    cSapTrago: ["¡Se la tragó!"],
+    cSapLlueva: "¡QUE LLUEVA, QUE LLUEVA!",
+    cSapLlueve: ["¡LLUEVE!"],
+    cQualStart: (n) => `¡${n} ranitas! En la mesa, doce.`,
+    cQualLeft: (n) => (n <= 12 ? "¡Doce a la mesa, a cantar!" : `¡Al agua! Quedan ${n}.`),
     cQualIn: "EN JUEGO",
     rqTitle: "CLASIFICATORIA",
     rqSub: (n, k) => `${n} en la salida, ${k} a la final`,
@@ -899,7 +917,6 @@ export const T: Record<Lang, Dict> = {
     cQuiAlmost: (i) => ["¡Uy, casi se sienta!", "¡Uy, casi!", "¡Se salvó de milagro!"][i % 3] as string,
     // En el stand, cada argolla saca a una persona: se cuenta por persona y no por premio.
     cSapNext: (k) => enStand() ? `¡Va la persona ${k}!` : `¡Va el premio ${k}!`,
-    cSapDone: (k) => enStand() ? pick([`¡Ya salió la persona ${k}!`, `¡Ahí quedó la persona ${k}!`]) : pick([`¡Cayó el premio ${k}!`, `¡Ahí quedó el premio ${k}!`]),
     cSapTally: (k, of) => enStand() ? `Persona ${k} de ${of}` : `Premio ${k} de ${of}`,
     cSapAlmost: "¡Casi!",
     // --- La Entrada (Carnaval de Oruro): el desfile por fraternidades hasta el Socavón.
@@ -990,7 +1007,6 @@ export const T: Record<Lang, Dict> = {
     cTroWobbleAny: ["¡Se tambalea!", "¡Cabecea!", "¡Ojo, se inclina!"],
     gameTotora: "Balsas de totora",
     gamePinata: "Piñata",
-    cPinPrize: (k) => (enStand() ? (k > 1 ? pick(["¡Caen, pero también salen!", "¡Caen, y quedan entre los que salen!"]) : pick(["¡Cae, pero también sale!", "¡Cae, y queda entre los que salen!"])) : k > 1 ? pick(["¡Salen con premio!", "¡Se llevan premio y salen!"]) : pick(["¡Sale con premio!", "¡Se lleva premio y sale!"])),
     gameOruro: "La Entrada",
     // La Entrada: la sala aplaude con la banda, cada fraternidad se presenta y se queda entera.
     cOruClap: ["¡Aplaudan al ritmo de la banda!", "¡Palmas con la banda!", "¡Todos a aplaudir con la banda!"],
@@ -1053,6 +1069,8 @@ export const T: Record<Lang, Dict> = {
     loreHaltA: "El 15 de mayo de 2019, a la 1:14 de la tarde, hora del Pacífico, la red Stellar dejó de cerrar libros durante 67 minutos: no pudo llegar a consenso. La fundación lo contó después en un informe.",
     loreCloseQ: "¿Cada cuánto cierra un libro?",
     loreCloseA: "Cerca de cinco segundos. Desde el Protocolo 23, activo desde el 3 de septiembre de 2025, los validadores pueden ajustar ese tiempo sin una actualización nueva.",
+    loreApthapiQ: "¿Qué es un apthapi?",
+    loreApthapiA: "Es la costumbre de los pueblos del occidente boliviano de compartir la comida entre familiares, amigos o toda una comunidad. Se tienden aguayos en el piso, cada quien pone lo que trajo y comen todos.",
     loreSorobanQ: "¿De dónde viene el nombre Soroban?",
     loreSorobanA: "El soroban es el ábaco japonés más chico y más simple: nació en el siglo XIV, se usa todavía y se concentra en lo esencial, que hace bien. Stellar cuenta que se inspiró en él para fijar un estándar de contratos inteligentes.",
     loreAirdropQ: "¿Qué pasó con dos mil millones de XLM?",
@@ -1089,10 +1107,11 @@ export const T: Record<Lang, Dict> = {
     trDirecto: (llego) => `Llegó directo a ${llego}`,
     prPapa: "papa", prChuno: "chuño", prQuinua: "quinua", prMaiz: "maíz", prArroz: "arroz", prYuca: "yuca", prPlatano: "plátano", prCafe: "café",
     gameLedger: "Cierre de Libro", gameRockets: "Carrera de cohetes", gameWheel: "Ruleta",
-    cWheelGroups: (gajos, max) => `¡${gajos} gajos, hasta ${max} personas en cada uno!`,
+    cWheelGroups: () => "¡La luz pasa por todos!",
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} y ${mas} más` : nombres.length > 1 ? `${nombres[0]} y ${nombres[1]}` : (nombres[0] ?? "")),
     // En el stand la ruleta gira una sola vez (`ruleta-giros.ts`): esto no se dice ahí, pero si se dijera, sin premios.
-    cWheelPremio: (k, n) => (enStand() ? `¡Persona ${k}: ${n}!` : pick([`¡El premio ${k} es para ${n}!`, `¡${n} se lleva el premio ${k}!`])),
+    cWheelPremio: (k, n) => (enStand() ? `¡Persona ${k}: ${n}!` : `¡Premio ${k}: ${n}!`),
+    cWheelWin: (n, many) => (esDeTurnos() || enStand() ? T.es.cWin(n, many) : many ? `¡TINKAZO! ¡${n} prendieron las luces!` : `¡TINKAZO! ¡${n} prendió las luces!`),
     // --- Constelación Stellar. Un pago que salta de nodo en nodo, como el
     //     path payment de Stellar, hasta encontrar ruta al ganador.
     cConstBuild: ["¡Se arma el cielo!", "¡Miren arriba!", "¡Se prenden las estrellas!"],
@@ -1150,10 +1169,10 @@ export const T: Record<Lang, Dict> = {
     // En un orden de turnos solo se ofrecen los juegos que lo cuentan bien: los demás se ven apagados y dicen esto.
     "rec.sinTurnos": "Este juego es para premios.",
     "rec.sapo.turnos": (_n: number, turnos: number, agujeros: number) => `Con ${turnos} turnos no entra: la mesa del sapo tiene ${agujeros} agujeros.`,
-    "rec.sapo.ideal": "Un agujero por persona en la mesa: cada tiro se siente.",
-    "rec.sapo.bajo": "Con pocos, la mesa tiene pocos agujeros y pocos tiros.",
-    "rec.sapo.alto": "Más de 12 pasan por una clasificatoria, y los que salen miran.",
-    "rec.sapo.largo": (n: number, _min: number, max: number) => `Con ${n}, el sapo no se ofrece: su clasificatoria llega a ${max}.`,
+    "rec.sapo.ideal": "Una ranita por persona en la mesa: cada tiro se siente.",
+    "rec.sapo.bajo": "Con pocos, la mesa tiene pocas ranitas y pocos tiros.",
+    "rec.sapo.alto": "Más de 12 no entran en la mesa: las demás ranitas cantan desde la fuente.",
+    "rec.sapo.largo": (n: number, _min: number, max: number) => `Con ${n}, el sapo no se ofrece: su fuente llega a ${max}.`,
     "rec.sapo.corto": "Con una sola persona no hay sapo.",
     "rec.trompo.ideal": "Cada tiro cuenta, y los choques arman el duelo.",
     "rec.trompo.bajo": "Con pocos, va directo al duelo, sin amagues.",
@@ -1182,12 +1201,12 @@ export const T: Record<Lang, Dict> = {
     "rec.oruro.alto": "Cada fraternidad baila lo suyo y la sala hincha por la suya hasta el Socavón.",
     "rec.oruro.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
     "rec.oruro.corto": (_n: number, min: number) => `Con menos de ${min}, el desfile tiene pocas fraternidades.`,
-    "rec.guajojo.ideal": "Un sendero de noche: la sala camina y se queda quieta cuando el ave calla.",
-    "rec.guajojo.bajo": "Con pocos, el sendero queda ancho y hay poco que esconder.",
-    "rec.guajojo.alto": "Con tanta gente, el sendero se llena y el crujido se escucha igual.",
+    "rec.guajojo.ideal": "Una noche en vela en el curichi: el canto da sueño y la sala grita despiertos.",
+    "rec.guajojo.bajo": "Con pocos, el agua queda ancha y la noche es corta.",
+    "rec.guajojo.alto": "Con tanta gente, el agua se llena de velas y al final de mantas de luz.",
     "rec.guajojo.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
     "rec.guajojo.corto": "Con una sola persona no hay guajojó.",
-    "rec.toborochi.ideal": "El árbol florece con todos y el colibrí se posa en una flor.",
+    "rec.toborochi.ideal": "El árbol florece con todos y el colibrí encuentra su flor.",
     "rec.toborochi.bajo": "Con pocos, el árbol queda con pocas flores.",
     "rec.toborochi.alto": "Con tanta gente, los nombres llegan de a ocho y el surazo se lleva las flores de a poco.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
@@ -1437,6 +1456,8 @@ export const T: Record<Lang, Dict> = {
     againLugar: (n, total) => `Sigue el lugar ${n} de ${total}.`,
     againSiguienteDe: (premio) => `Siguiente: ${premio}`,
     premioDeTotal: (n, total) => `Premio ${n} de ${total}`,
+    gananEnEsteJuego: (n) => `Ganan ${n} en este juego`,
+    losPremios: (premios, mas) => new Intl.ListFormat("es", { type: "conjunction" }).format(mas > 0 ? [...premios, `${mas} más`] : premios),
     yaGanaron: (nombres, mas = 0) =>
       `${nombres.length === 1 && mas <= 0 ? "Ya ganó" : "Ya ganaron"}: ${new Intl.ListFormat("es", { type: "conjunction" }).format(mas > 0 ? [...nombres, `${mas} más`] : nombres)}`,
     recuperarLista: "Recuperar la lista anterior",
@@ -2451,7 +2472,7 @@ export const T: Record<Lang, Dict> = {
     jgTitle: "Juegos para tu sorteo",
     jgLead: "Cuando arranca el juego, el ganador ya está decidido. El juego solo lo cuenta.",
     jgRaceN: "Carrera de llamas",
-    jgRaceB: "Lo nuestro. Salen todas juntas, se van echando de a una y quedan ocho. Con más de 30, corren por tandas. El sorteo ya estaba hecho.",
+    jgRaceB: "Lo nuestro. Todas van a la fiesta del pueblo, y la primera que llega la abre. En el camino algunas se quedan de picnic, y ocho corren la recta. Con más de 30, corren por tandas. El sorteo ya estaba hecho.",
     jgWheelN: "Ruleta",
     jgWheelB: "La de siempre, con el perno tricolor marcando la vuelta. Con dos personas igual se ve girar. Más de veinticuatro: cada gajo reúne a un grupo. Hasta doscientas.",
     jgStellarN: "Constelación Stellar",
@@ -2468,7 +2489,9 @@ export const T: Record<Lang, Dict> = {
     loreTotoraQ: "¿De qué están hechas las balsas?",
     loreTotoraA: "De totora. El Diccionario de americanismos la describe como una planta de tallo erecto de hasta tres metros que se usa para techos, paredes y embarcaciones, y la registra en Bolivia. En el Titicaca se atan haces de totora y sale una balsa.",
     jgPinN: "Piñata",
-    jgPinB: "La estrella de siete picos colgada en el patio, con papel picado. Cada nombre es un caramelo adentro. Con cada palo caen algunos, y cuando se rompe, el último que quedaba baja despacio. Hasta doscientas.",
+    jgPinB: "La piñata de siete picos colgada en el patio, con papel picado. Adentro hay un dulce para cada quien, menos uno: en su lugar hay una estrella. Con cada palo, cada quien ataja su dulce. Cuando se abre, la estrella baja a las manos de quien gana. Hasta doscientas.",
+    loreSapoQ: "¿Las ranas traen la lluvia?",
+    loreSapoA: "En la Isla de la Luna, en el lado boliviano del lago Titicaca, cuentan que sí. Cuando falta agua hacen música y bailes para que las ranas canten y atraigan la lluvia.",
     lorePinataQ: "¿De dónde sale la piñata?",
     lorePinataA: "Según el INAH de México, la piñata se popularizó en Acolman hace más de cuatro siglos. Allí, en la segunda mitad del siglo XVI, los frailes agustinos instauraron las misas de aguinaldo que después se volvieron las posadas. La original era una olla de barro con siete picos.",
     jgLuzN: "Luz roja, luz verde",
@@ -2481,7 +2504,7 @@ export const T: Record<Lang, Dict> = {
     jgOruN: "La Entrada",
     jgOruB: "El Carnaval de Oruro, por fraternidades: cada grupo de la lista baila lo suyo (Diablada, Morenada, Caporales, Tinkus o Llamerada) y pasa frente al palco con el nombre de cada uno. En cada cuadra se queda una fraternidad entera, y en la última se quedan de a varios hasta el contrapunto frente al Socavón. Hasta doscientas.",
     jgSapoN: "Sapo",
-    jgSapoB: "El juego de las ferias y los patios: una rana en el medio del cajón y un agujero con el nombre de cada uno. Las argollas pegan en la madera, bailan en el borde de un vecino y salen, y la última cae en el agujero de quien gana. Con más de doce, los nombres se tachan en oleadas hasta que quedan doce. Hasta cuarenta, con hasta doce ganadores.",
+    jgSapoB: "Cada persona es una ranita que canta para que llueva. Doce cantan asomadas a los agujeros de la mesa, y las demás, desde la fuente del patio. Las argollas pegan en la madera, bailan en un borde y se van. La última salta de cabeza en cabeza: a quien le queda de corona, canta, y llueve para todas. Hasta cuarenta, con hasta doce ganadores.",
     jgQuienN: "De pie",
     loreOruroQ: "¿Cuánta gente baila en Oruro?",
     loreOruroA: "Más de 28.000 bailarines y 10.000 músicos, en unos cincuenta conjuntos, según la UNESCO, que lo declaró patrimonio en 2001. La entrada recorre cuatro kilómetros y dura veinte horas sin parar.",
@@ -2500,46 +2523,51 @@ export const T: Record<Lang, Dict> = {
     // La tarjeta de cómo se juega en una ronda del stand: dice quién sale. Ahí nadie gana, no hay premios ni número público.
     gcStandNota: (k) => `Salen ${k} personas: el juego cuenta a la primera y el cartel del final las muestra a todas.`,
     gcStandGeneral: "El juego va mostrando quiénes salen.",
-    gcStandRace: "Sale la primera llama que cruza la meta.",
+    gcStandRace: "Sale la primera llama que llega a la fiesta.",
     gcStandChovena: "Bailan en rueda. Sale el último que sigue bailando.",
     gcStandChovenaMany: "Bailan en rueda. Salen los últimos que siguen bailando.",
-    gcStandTrompo: "Los trompos chocan y se sacan. Sale el último que baila.",
-    gcStandPinata: "Cada palo suelta caramelos. Sale el último adentro.",
+    gcStandTrompo: "Que tu trompo no deje de bailar: sale el último.",
+    gcStandTrompoMany: "Que tu trompo no deje de bailar: salen los últimos.",
+    gcStandPinata: "Caen dulces para todos. Sale quien ataja la estrella.",
     gcStandOruro: "Carnaval de Oruro: sale quien llega al Socavón.",
     gcStandWheel: "Sale el gajo que queda bajo la flecha.",
     gcStandTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Sale la que cae en el vaso.",
     gcStandTeleferico: "Cada estación baja un grupo. Sale quien llega a la cumbre.",
     gcStandTelefericoMany: "Cada estación baja un grupo. Salen los que llegan a la cumbre.",
-    gcStandSapo: "Sale el agujero donde cae la última argolla.",
-    gcStandSapoMany: "Cada argolla que entra en un agujero saca a una persona.",
-    gcStandGuajojo: "Si canta, caminen. Si calla, quietos. Sale quien sigue de pie al amanecer.",
-    gcStandGuajojoMany: "Sale primero quien llega de pie al amanecer, y quien se sienta último también sale.",
-    gcStandToborochi: "El viento se lleva las flores de a poco. Sale la flor donde se posa el colibrí.",
-    gcStandToborochiMany: "Algunas flores caen elegidas y el colibrí se posa en la de la primera persona.",
-    gcSapoMany: "Cada argolla que entra en un agujero es un premio.",
+    gcStandSapo: "Sale la ranita que se queda con la argolla, y hace llover.",
+    gcStandSapoMany: "Cada ranita con corona saca a una persona.",
+    gcStandGuajojo: "El canto da sueño: sale quien se queda en vela.",
+    gcStandGuajojoMany: "El canto da sueño: salen quienes se quedan en vela hasta el final.",
+    gcStandToborochi: "El viento juega con las flores, y sale la que el colibrí encuentra.",
+    gcStandToborochiMany: "Salen quienes siguen en el árbol, del último lugar al primero.",
+    gcStandBolillas: "Queda la última canica en el círculo, y pinta todo el Salar.",
+    gcStandBolillasMany: "Quedan las últimas canicas en el círculo.",
+    gcSapoMany: "Cada ranita con corona se lleva un premio.",
     gcQuienMany: "Una ronda por premio. Gana el último de pie.",
     gcTelefericoMany: "Cada estación baja un grupo. Los que llegan a la cumbre ganan premio.",
-    gcSapoQual: "Con más de doce, primero se tachan nombres hasta que quedan doce.",
-    gcRace: "Gana la primera llama que cruza la meta.",
-    gcRaceOrden: "La primera llama que cruza la meta tiene el turno 1.",
-    gcRaceMany: "La primera llama que cruza la meta gana el primer premio. Los demás ganadores salen en el cartel del final.",
+    gcSapoQual: "Con más de doce, primero saltan a la fuente hasta que quedan doce.",
+    gcRace: "Todas las llamas van a la fiesta, y la primera que llega la abre.",
+    gcRaceOrden: "La primera llama que llega a la fiesta tiene el turno 1.",
+    gcRaceMany: "Todas las llamas van a la fiesta, y las primeras que llegan la abren.",
     gcLuz: "Con luz roja, el que se mueve se sienta. Gana quien toca el Faro.",
     gcChovena: "Bailan en rueda. Gana el último que sigue bailando.",
     gcChovenaOrden: "Bailan en rueda. El último que sigue bailando tiene el turno 1.",
     gcChovenaMany: "Bailan en rueda. Los últimos en salir ganan premio.",
-    gcTrompo: "Los trompos chocan y se sacan. Gana el último que baila.",
-    gcPinata: "Cada palo suelta caramelos. Gana el último adentro.",
+    gcTrompo: "Que tu trompo no deje de bailar: gana el último.",
+    gcTrompoMany: "Que tu trompo no deje de bailar: ganan los últimos.",
+    gcPinata: "Caen dulces para todos. Gana quien ataja la estrella.",
+    gcPinataMany: "Caen dulces para todos. Ganan quienes atajan una estrella.",
     gcOruro: "Carnaval de Oruro: gana quien llega al Socavón.",
     gcTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Gana la que cae en el vaso.",
-    gcWheel: "Gana el gajo que queda bajo la flecha.",
+    gcWheel: "La luz pasa por todos. Gana quien se queda con la luz.",
     gcWheelOrden: "El gajo bajo la flecha tiene el turno 1. El orden completo sale al final.",
-    // La ruleta con varios premios en un solo show gira una vez por premio, hasta el tercero (issue 424).
-    gcWheelMany: "La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.",
-    gcWheelPodio: "La rueda gira para los tres primeros premios. Los demás salen en el resultado.",
+    // La ruleta con varios premios en un solo show gira una sola vez, con una flecha por premio.
+    gcWheelMany: "Una luz por premio. Ganan quienes se quedan con una.",
+    gcWheelPodio: "Tres luces para los tres primeros. Los demás se prenden al final.",
     gcTeleferico: "Cada estación baja un grupo. Gana quien llega a la cumbre.",
     gcPasanaku: "La tela se cierra y los bultos se caen. Gana el que queda en el nudo.",
     gcStellar: "Un paquete salta de estrella en estrella. Gana la última que toca.",
-    gcSapo: "Gana el agujero donde cae la última argolla.",
+    gcSapo: "Gana la ranita que se queda con la argolla, y hace llover.",
     gcQuien: "Se sientan los que no coinciden. Gana el último de pie.",
     gcLedger: "Las pasadas barren tarjetas. Gana la que queda sellada.",
     gcRockets: "Gana el primer cohete que llega.",
@@ -2554,7 +2582,7 @@ export const T: Record<Lang, Dict> = {
     hiPasanakuT: "El aguayo carga",
     hiPasanakuB: "En Bolivia el aguayo no es solo una tela: se amarra a la espalda con lo que haga falta adentro, un bebé, la compra, la cosecha. El juego hace eso mismo. Cada nombre es un bulto sobre la tela, la tela se cierra y el que queda se va en el nudo.",
     hiReglaT: "Lo boliviano entra por la función",
-    hiReglaB: "Si un elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra. Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el ruedo de tiza del trompo, que marca hasta dónde se sale, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. No hay wiphalas de fondo ni cholitas de stock.",
+    hiReglaB: "Si un elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra. Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el ruedo de tiza del trompo, que marca hasta dónde se sale, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que da sueño y va apagando las velas. No hay wiphalas de fondo ni cholitas de stock.",
     hiQuienT: "Quién lo hace",
     hiQuienB: "Lo construyo yo, Nicolás, desde Santa Cruz de la Sierra. Es código abierto con licencia MIT, y el protocolo del sorteo está escrito paso a paso para que cualquiera pueda rehacerlo con sus propias herramientas.",
     navTerminos: "Términos", navMasPaginas: "Más páginas",
@@ -2572,7 +2600,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "Lo que queda guardado",
     tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, tu logo, si subiste uno, la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
     tmCortoT: "El enlace corto",
-    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. La copia no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
+    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. Al mostrar la lista en grande o invitar a ver el sorteo en vivo, antes de sortear, queda igual una copia de la lista, protegida de la misma forma: quien abre ese enlace ve los nombres, también si después cambiás la lista. Esa copia la borra la página donde se hizo el sorteo: cuando tocás Terminar el en vivo, o a las doce horas del último sorteo. Si para entonces está cerrada, la borra la próxima vez que abras Tinkazo en ese mismo navegador. Si no volvés a abrirlo ahí, la copia queda hasta que nos pidas borrarla. El nombre que cada quien elige en su celular para que le avise si sale no se manda a ningún lado. La copia del comprobante no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
     tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
@@ -3173,10 +3201,10 @@ export const T: Record<Lang, Dict> = {
     evnSumarT: "Sumarle sorteos ({n})", evnSumarBtn: "Sumar", evnSumarA: "Sumar {s} a {e}",
     evnSumarMas: "Los demás se suman desde su tarjeta, en la lista.", evnEn: "En: {e}",
     vCompartir: "Compartir este sorteo",
-    cTroSpent: (n) => pick([`¡Se le acabó la cuerda a ${n}!`, `¡Se apagó el trompo de ${n}!`, `¡${n} se queda sin cuerda!`]),
+    cTroBoth: (todos) => (todos ? "¡Cabecean todos!" : "¡Cabecean los dos!"),
     // --- Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
     cConstHeading: (n) => pick([`¿Va para ${n}…?`, `¿Se queda en ${n}…?`]),
-    cSapMissBy: (n) => pick([`¡Pegó al lado de ${n} y se fue!`, `¡Pasó cerca de ${n}!`]),
+    cSapMissBy: (n) => pick([`¡Se agachó la de ${n}!`, `¡Pasó cerca de la de ${n}!`]),
     cWheelTick: ["¡Escuchen la flecha!", "¡Tic, tic, tic!", "¡Cada clic más lento!"],
     cWheelWhere: ["¿Dónde para?", "¿En quién se queda?", "¿A quién le toca?"],
     cPasTwo: (n) => pick([`¡Sale ${n}! ¡Quedan dos!`, `¡Afuera ${n}! ¡Mano a mano!`, `¡Se cae ${n}! ¡Quedan dos!`]),
@@ -3863,18 +3891,18 @@ export const T: Record<Lang, Dict> = {
     // >>> kit:i18n-es (scripts/nuevo-juego.mjs escribe entre estas marcas)
     // --- guajojo
     gameGuajojo: "Guajojó", jgGuajojoN: "Guajojó",
-    jgGuajojoB: "Un sendero del monte de noche. Mientras canta el guajojó, todos caminan. Cuando calla, quietos: sus ojos amarillos barren el sendero y al que hace crujir una rama lo escucha y se sienta. Gana quien llega de pie al amanecer. Hasta sesenta y cuatro.",
-    gcGuajojo: "Si canta, caminen. Si calla, quietos. Gana quien sigue de pie al amanecer.",
-    gcGuajojoOrden: "Si canta, caminen. Si calla, quietos. Quien sigue de pie al amanecer tiene el turno 1.",
-    gcGuajojoMany: "Con varios premios, quien llega de pie al amanecer gana primero, y quien se sienta último también se lleva premio.",
+    jgGuajojoB: "Una noche en el curichi, y cada quien tiene su vela. El canto del guajojó da sueño: a quien se le cierran los ojos se le apaga la vela, y las luciérnagas lo tapan como una manta. La última persona en vela ve amanecer, y el guajojó le deja una pluma de oro. Hasta sesenta y cuatro.",
+    gcGuajojo: "El canto da sueño: gana quien se queda en vela.",
+    gcGuajojoOrden: "El canto da sueño: quien se queda en vela tiene el turno 1.",
+    gcGuajojoMany: "El canto da sueño: ganan quienes se quedan en vela hasta el final.",
     loreGuajojoQ: "¿Qué es el guajojó?",
     loreGuajojoA: "Un ave de la noche. De día se queda erguida e inmóvil en la punta de un palo seco, como si fuera parte de él, y al anochecer canta un silbo largo con notas que bajan.",
     // --- /guajojo
     // --- toborochi
     gameToborochi: "El Toborochi", jgToborochiN: "El Toborochi",
-    jgToborochiB: "El toborochi en flor, el árbol de Santa Cruz. Los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. El colibrí se posa en quien gana. Hasta doscientas.",
-    gcToborochi: "El viento se lleva las flores de a poco. Gana la flor donde se posa el colibrí.",
-    gcToborochiMany: "Con varios premios, algunas flores caen con premio y el colibrí se posa en la del primero.",
+    jgToborochiB: "El toborochi en flor, el árbol de Santa Cruz. Cada persona está sentada en su flor. El surazo las va soltando, y bajan como en paracaídas hasta que quedan las últimas. Gana la flor que el colibrí encuentra. Hasta doscientas personas.",
+    gcToborochi: "El viento juega con las flores, y gana la que el colibrí encuentra.",
+    gcToborochiMany: "Ganan quienes siguen en el árbol, del último lugar al primero.",
     loreToborochiQ: "¿De dónde sale El Toborochi?",
     loreToborochiA: "Es el árbol de Santa Cruz: entre mayo y junio pinta de rosa las calles y las plazas, justo cuando casi todos los demás pierden las hojas. Una leyenda guaraní cuenta que Araverá escapó de los espíritus del mal y se refugió en el tronco de un toborochi, y que todavía asoma convertida en flor para que la visiten los colibríes. Hasta sale en el billete de 20 bolivianos.",
     // --- /toborochi
@@ -3888,20 +3916,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "La troya: un círculo de tiza en la tierra, las canicas de los que juegan adentro y una pegadora que las saca de a una. La última canica que queda adentro se lleva el premio, y ya lo decidió el sorteo antes de la primera tirada.",
-    gcBolillas: "La pegadora saca canicas del círculo de a una. Se queda adentro la última… y esa ya ganó.",
-    gcBolillasMany: "Con varios premios, las canicas de los premios no salen del círculo: la última golpeada es la del primer premio.",
-    loreBolillasQ: "¿De dónde sale Bolillas?",
-    loreBolillasA: "En Santa Cruz, jugar canicas se dice jugar a las bolillas. Una de las variantes es la troya: se dibuja un círculo en la tierra, se ponen las canicas adentro y se tira para sacarlas.",
+    jgBolillasB: "Atardece en el Salar de Uyuni. Cada quien tira su canica a un círculo de tiza y, por turnos, una saca a otra. La que sale vuelve a la mano de su dueño y pinta la sal con su color. Gana la última en el círculo, que pinta todo el Salar. Con más de doce, primero pintan por grupos hasta que quedan doce. Hasta doscientas.",
+    gcBolillas: "Gana la última canica en el círculo, y pinta todo el Salar.",
+    gcBolillasMany: "Ganan las últimas canicas en el círculo.",
+    loreBolillasQ: "¿Bolillas o canicas?",
+    loreBolillasA: "El Diccionario de americanismos registra bolillas, en plural, en Bolivia y la Argentina, como el juego de niños con bolitas de barro o de vidrio. Y bolilla, en singular, es cada esfera chica, casi siempre de vidrio, con que se juega.",
     // --- /bolillas
-    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas, el recinto del
-    // círculo: la troya se luce cuando cada canica se lee y cada tiro se siente, se achica la tanpa con
-    // pocas, y con muchas las canicas quedan chicas y cruza la tanda previa.
+    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas: el círculo se luce
+    // cuando cada canica se lee y cada tiro se siente, queda vacío con pocas, y con muchas se tachan nombres antes.
     "rec.bolillas.ideal": "El círculo se llena y cada tiro se siente.",
     "rec.bolillas.bajo": "Con pocas canicas, el círculo queda vacío y los tiros se suceden sin pausa.",
-    "rec.bolillas.alto": "Con mucha gente, la tanda previa cruza nombres antes de la troya.",
-    "rec.bolillas.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: el círculo cabe hasta ${max}.`,
-    "rec.bolillas.corto": "Con una sola persona no hay troya.",
+    "rec.bolillas.alto": "Con mucha gente, primero pintan por grupos hasta que quedan doce canicas.",
+    "rec.bolillas.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
+    "rec.bolillas.corto": "Con una sola persona no hay a quién sacar del círculo.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `Con ${premios} premios no entra: en el círculo caben ${tope} premios y una canica más.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `Con ${turnos} turnos no entra: el círculo cuenta hasta ${tope}.`,
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
     jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
@@ -4353,17 +4382,17 @@ export const T: Record<Lang, Dict> = {
     sample: "Load sample", freeze: "Seal the list", draw: "Run the draw", winners: "winners",
     winnersMenos: "Decrease by one", winnersMas: "Increase by one",
     winnersAtajos: "Shortcuts for how many win", winnersAtajo3: "3 winners", winnersAtajo5: "5 winners", winnersAtajo10: "10 winners", winnersTope: "Up to {n} winners per draw.",
-    cWheelBuild: ["Building the wheel!", "Slices lining up!", "Here comes the wheel!"],
-    cWheelSplit: (segs, rep) => (rep > 1 ? `${segs} slices, ${rep} each!` : `${segs} slices, one apiece!`),
+    cWheelBuild: ["Who turns on the lights?"],
+    cWheelSplit: () => "The light visits everyone!",
     cWheelCharge: ["Ready?", "It's winding up!", "Hold on!"],
     cWheelGo: ["THERE IT GOES!", "AND IT SPINS!", "The wheel is off!"],
-    cWheelFast: ["You can't see a thing!", "It's flying!", "Pure blur!"],
-    cWheelSlow: ["It's braking!", "Slower and slower!", "It's losing steam!"],
-    cWheelOn: (n) => pick([`On ${n}!`, `Passing ${n}!`, `${n} now!`]),
+    cWheelFast: ["Light for everyone!"],
+    cWheelSlow: ["The light is getting small!"],
+    cWheelOn: (n) => pick([`Hello, ${n}!`, `The light is on ${n}!`]),
     cWheelPeg: ["IT'S STUCK!", "IT WON'T PASS!", "IT'S STAYING, IT'S STAYING!"],
     cWheelLast: ["ALMOST STOPPED!", "HERE IT IS!", "THE SPIN IS ENDING!"],
-    cWheelFalse: (n) => pick([`Does it stay on ${n}?`, `${n}? Could it be?`, `Did it stop on ${n}?`]),
-    cWheelMoved: ["NO! IT MOVED!", "NOT THAT ONE! IT KEEPS GOING!", "IT SLIPPED!"],
+    cWheelFalse: (n) => `Does it stay with ${n}?`,
+    cWheelMoved: ["WHOOPS, IT KEEPS GOING!"],
     cWheelStays: ["IT STAYS!", "IT WON'T BUDGE!", "THAT'S WHERE IT STOPS!"],
     cWheelRound: "PUBLIC NUMBER NO.",
     cWheelSeed: "THE NUMBER IS ON THE RIM",
@@ -4410,46 +4439,55 @@ export const T: Record<Lang, Dict> = {
     cTomWho: "WHICH BALL IS YOURS?",
     cTroThrow: ["Throw the tops!", "Into the ring!", "Hard, make them dance!"],
     cTroCount: (n) => (n === 2 ? "Two tops, head to head!" : `${n} tops spinning!`),
-    cTroDance: ["Look at them dance!", "All of them humming!", "Steady, steady!"],
-    cTroFight: ["The clashes begin!", "Knock them out of the ring!", "Here they go!"],
-    cTroOut: (n) => pick([`${n}'s top fell!`, `Picazo for ${n}!`, `${n} is out of the ring!`]),
-    cTroFew: ["Only the best are left!", "It's getting rough!", "Few still standing!"],
+    cTroDance: "Keep dancing!",
+    cTroFight: "Let's see who lasts!",
+    cTroOut: (n) => pick([`${n} reeled it in!`, `Back in ${n}'s hand!`]),
+    cTroFew: "Only a few still dancing!",
     cTroEdge: (n) => pick([`${n} almost went out!`, `${n} on the edge!`, `${n} grazed the chalk!`]),
     cTroDuel: (a, b) => pick([`Head to head, ${a} and ${b}!`, `${a} against ${b}!`, `It's ${a} and ${b}!`]),
-    cTroWin: (n, many) => pick(many ? (enStand() ? [`${n} are picked!`, `The round picks ${n}!`] : [`${n} take the prizes!`, `The prizes go to ${n}!`]) : [`${n} keeps spinning!`, `${n} rules the ring!`, `Nobody topples ${n}!`]),
+    cTroWin: (n, many) => pick(many ? (enStand() ? [`${n} are picked!`, `The round picks ${n}!`] : [`${n} take the prizes!`, `The prizes go to ${n}!`]) : [`${n} keeps spinning!`, `It dances on ${n}'s palm!`]),
     cTroClash: ["They clash!", "What a hit!", "Bang!"],
     cTroWobble: (n) => pick([`${n}'s top is wobbling!`, `${n} is staggering!`, `${n}'s top is going!`]),
     cTroRecover: ["And it keeps spinning!", "It won't fall!", "It straightens up!"],
     cTroDuelLbl: "CLASH",
-    cPinHang: ["Up goes the piñata!", "There hangs the piñata!", "Everyone is inside the piñata!"],
-    cPinCount: (n) => `${n} candies inside, one per name!`,
+    cPinHang: "Look at that star!",
+    cPinCount: (d, k) => {
+      const stars = k === 1 ? "one star" : `${k} stars`;
+      return d === 0 ? `${stars.replace(/^o/, "O")}!` : `${d === 1 ? "One candy" : `${d} candies`}${k === 1 ? " and" : ","} ${stars}!`;
+    },
     cPinDale: "HIT IT, HIT IT, HIT IT!",
-    cPinRain: ["It's raining candy!", "A handful fell out!", "There they go!"],
-    cPinOut: (n) => pick([`${n}'s candy fell out!`, `Down goes ${n}'s candy!`, `${n}'s candy hits the floor!`]),
-    cPinOutMany: (ns) => pick([`The candies of ${joinList(ns, "and")} fell out!`, `Down go the candies of ${joinList(ns, "and")}!`, `The candies of ${joinList(ns, "and")} hit the floor!`]),
-    cPinOutMore: (n, k) => pick([`The candies of ${n} and ${k} more fell out!`, `Down go the candies of ${n} and ${k} more!`]),
-    cPinMiss: ["Missed!", "Swinging at air!", "So close!"],
-    cPinCrack: ["It's cracking!", "It can't take much more!", "The piñata creaks!"],
-    cPinAlmost: (n) => pick([`${n} almost fell!`, `${n} peeks out!`, `Will ${n} hold on?`]),
-    cPinLast: (a, b) => pick([`${a} and ${b} left inside!`, `Only ${a} and ${b} inside!`]),
-    cPinBreak: ["IT BROKE!", "THE PIÑATA SPLIT OPEN!", "HERE IT COMES!"],
-    cPinLeft: "INSIDE",
-    cPinListaOut: "FELL OUT",
+    cPinRain: "Candy rain!",
+    cPinOut: (n) => `${n} caught it!`,
+    cPinOutMany: (ns) => `Candies for ${joinList(ns, "and")}!`,
+    cPinOutMore: (n, k) => `Candies for ${n} and ${k} more!`,
+    cPinMiss: "It got away!",
+    cPinCrack: "I see the star!",
+    cPinAlmost: (n) => `${n} almost got one!`,
+    cPinLast: (a, b) => `Only ${a} and ${b} left!`,
+    cPinLastMany: (f, k) => `${f} left, ${k} stars!`,
+    cPinBreak: "THERE GOES THE STAR!",
+    cPinBreakMany: "THERE GO THE STARS!",
     // --- Sapo: the frog in the middle, one hole per name and a ring to toss.
     gameSapo: "Sapo",
-    cSapMouth: ["The frog swallowed it and spat it out!", "Ribbit! Swallowed, then spat out!"],
-    cSapHang: ["The table is going up!", "Frog in place!", "Every name gets a hole!"],
-    cSapCount: (n) => `${n} holes, one per name!`,
-    cSapThrow: ["Here goes the ring!", "Toss!", "The ring flies!"],
-    cSapLip: ["It hit the frog!", "Off the frog's mouth!", "Bounced off the frog!"],
-    cSapMiss: ["It hit the table and rolled off!", "Out!", "Too bad, it rolled away!"],
+    cSapMouth: ["The big frog spat it back!"],
+    cSapHang: ["We need some rain!", "Sing, little frogs!"],
+    cSapCount: ["Every frog belongs to someone!"],
+    cSapThrow: ["Here comes the ring!", "Eyes up!"],
+    cSapMiss: ["Knock! Everybody down!"],
     cSapRim: ["Clink!", "It hit the rim!", "It clipped the rim!"],
-    cSapNear: (n) => pick([`Almost dropped into ${n}'s hole!`, `It danced on ${n}'s rim!`]),
-    cSapNearOtra: ["On the rim again!", "Back on the rim!"],
-    cSapLast: ["Last toss!", "This is the one!", "It's decided now!"],
-    cSapIn: ["IN!", "It dropped in!", "Right in!"],
-    cQualStart: (n) => `${n} names! Only 12 make it to the table.`,
-    cQualLeft: (n) => (n <= 12 ? `${n} left: they go to the table!` : `${n} left!`),
+    cSapNear: (n) => `It almost crowned ${n}'s frog!`,
+    cSapNearOtra: ["On the rim again!"],
+    cSapLast: ["The last ring!"],
+    cSapIn: ["IT STAYED!"],
+    cSapCoronadas: ["CROWNED!"],
+    cSapVan: (n) => `${n} rings at once!`,
+    cSapSalta: ["It hops from head to head!"],
+    cSapSeQueda: ["Will it stay there?"],
+    cSapTrago: ["Gulp! He swallowed it!"],
+    cSapLlueva: "RAIN, RAIN, COME THIS WAY!",
+    cSapLlueve: ["IT'S RAINING!"],
+    cQualStart: (n) => `${n} frogs! Twelve at the table.`,
+    cQualLeft: (n) => (n <= 12 ? "Twelve at the table, all singing!" : `Splash! ${n} left.`),
     cQualIn: "IN PLAY",
     rqTitle: "QUALIFYING",
     rqSub: (n, k) => `${n} at the start, ${k} make the final`,
@@ -4506,7 +4544,6 @@ export const T: Record<Lang, Dict> = {
     cQuiAlmost: (i) => ["Almost sat down!", "Whoa, so close!", "Saved by a hair!"][i % 3] as string,
     // In a booth round every ring picks one person: people are counted, not prizes.
     cSapNext: (k) => enStand() ? `Here comes person ${k}!` : `Prize ${k}, here it goes!`,
-    cSapDone: (k) => enStand() ? pick([`Person ${k} is picked!`, `There it lands: person ${k}!`]) : pick([`Prize ${k} dropped in!`, `There it rests: prize ${k}!`]),
     cSapTally: (k, of) => enStand() ? `Person ${k} of ${of}` : `Prize ${k} of ${of}`,
     cSapAlmost: "Almost!",
     cOruLast: ["The Socavón is in sight!", "The final stretch of the entrada!", "On to the Socavón!"],
@@ -4591,7 +4628,6 @@ export const T: Record<Lang, Dict> = {
     cTroWobbleAny: ["It's wobbling!", "It's staggering!", "Careful, it's leaning!"],
     gameTotora: "Reed boats",
     gamePinata: "Piñata",
-    cPinPrize: (k) => (enStand() ? pick(["Down, but picked too!", "Out, and picked too!"]) : k > 1 ? pick(["Out with prizes!", "They take prizes and leave!"]) : pick(["Out with a prize!", "Takes a prize and leaves!"])),
     gameOruro: "La Entrada",
     // La Entrada: the room claps with the band, every group passes by and stays behind whole.
     cOruClap: ["Clap along with the band!", "Clap to the band's beat!", "Everyone, clap with the band!"],
@@ -4651,6 +4687,8 @@ export const T: Record<Lang, Dict> = {
     loreHaltA: "On May 15, 2019, at 1:14 pm Pacific time, the Stellar network stopped closing ledgers for 67 minutes: it could not reach consensus. The foundation later explained it in a post-mortem.",
     loreCloseQ: "How often does a ledger close?",
     loreCloseA: "About five seconds. Since Protocol 23, live from September 3, 2025, validators can tune that timing without a new upgrade.",
+    loreApthapiQ: "What is an apthapi?",
+    loreApthapiA: "It is the custom, among the peoples of western Bolivia, of sharing food with family, friends or a whole community. They spread woven aguayos on the ground, everyone adds what they brought, and everyone eats.",
     loreSorobanQ: "Where does the name Soroban come from?",
     loreSorobanA: "The soroban is the smallest and simplest Japanese abacus: it dates from the 14th century, is still used today, and sticks to the essentials, which it does well. Stellar says it took inspiration from it to set a standard for smart contracts.",
     loreAirdropQ: "What happened to two billion XLM?",
@@ -4687,9 +4725,10 @@ export const T: Record<Lang, Dict> = {
     trDirecto: (llego) => `It went straight to ${llego}`,
     prPapa: "potato", prChuno: "chuño", prQuinua: "quinoa", prMaiz: "corn", prArroz: "rice", prYuca: "cassava", prPlatano: "plantain", prCafe: "coffee",
     gameLedger: "Ledger Close", gameRockets: "Rocket race", gameWheel: "Wheel",
-    cWheelGroups: (gajos, max) => `${gajos} slices, up to ${max} people on each!`,
+    cWheelGroups: () => "The light visits everyone!",
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} and ${mas} more` : nombres.length > 1 ? `${nombres[0]} and ${nombres[1]}` : (nombres[0] ?? "")),
-    cWheelPremio: (k, n) => (enStand() ? `Person ${k}: ${n}!` : pick([`Prize ${k} goes to ${n}!`, `${n} takes prize ${k}!`])),
+    cWheelPremio: (k, n) => (enStand() ? `Person ${k}: ${n}!` : `Prize ${k}: ${n}!`),
+    cWheelWin: (n, many) => (esDeTurnos() || enStand() ? T.en.cWin(n, many) : `TINKAZO! ${n} turned on the lights!`),
     cConstBuild: ["The sky is coming together!", "Look up!", "Stars switching on!"],
     cConstReady: ["Everyone gets a star!", "The sky is full!",
       "Eyes up: that's all of you!", "Every one of you is up there!"],
@@ -4742,10 +4781,10 @@ export const T: Record<Lang, Dict> = {
     // In a turn order only the games that tell it well are offered: the rest look off and say this.
     "rec.sinTurnos": "This game is for prizes.",
     "rec.sapo.turnos": (_n: number, turnos: number, agujeros: number) => `With ${turnos} turns it doesn't fit: the frog's table has ${agujeros} holes.`,
-    "rec.sapo.ideal": "One hole per person on the table: every throw counts.",
-    "rec.sapo.bajo": "With few people, the table has few holes and few throws.",
-    "rec.sapo.alto": "More than 12 go through a qualifier, and those who drop out watch.",
-    "rec.sapo.largo": (n: number, _min: number, max: number) => `With ${n}, the frog isn't offered: its qualifier goes up to ${max}.`,
+    "rec.sapo.ideal": "One little frog per person on the table: every throw counts.",
+    "rec.sapo.bajo": "With few people, the table has few frogs and few throws.",
+    "rec.sapo.alto": "More than 12 don't fit at the table: the other frogs sing from the fountain.",
+    "rec.sapo.largo": (n: number, _min: number, max: number) => `With ${n}, the frog isn't offered: its fountain goes up to ${max}.`,
     "rec.sapo.corto": "With just one person, there's no frog.",
     "rec.trompo.ideal": "Every throw counts, and the collisions build the duel.",
     "rec.trompo.bajo": "With few people, it goes straight to the duel, no feints.",
@@ -4774,12 +4813,12 @@ export const T: Record<Lang, Dict> = {
     "rec.oruro.alto": "Each crew dances its own piece and the room cheers for theirs all the way to the Socavón.",
     "rec.oruro.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
     "rec.oruro.corto": (_n: number, min: number) => `Under ${min}, the parade has few crews.`,
-    "rec.guajojo.ideal": "A night trail: the room walks and freezes when the bird goes quiet.",
-    "rec.guajojo.bajo": "With few people, the trail feels wide and there's little to hide.",
-    "rec.guajojo.alto": "With this many people, the trail fills up and the creak is still heard.",
+    "rec.guajojo.ideal": "A sleepless night on the pond: the song makes everyone sleepy and the room shouts stay awake.",
+    "rec.guajojo.bajo": "With few people, the pond feels wide and the night is short.",
+    "rec.guajojo.alto": "With this many people, the pond fills with candles, and then with blankets of light.",
     "rec.guajojo.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
     "rec.guajojo.corto": "With just one person, there's no guajojó.",
-    "rec.toborochi.ideal": "The tree blooms with everyone and the hummingbird lands on one flower.",
+    "rec.toborochi.ideal": "The tree blooms with everyone and the hummingbird finds its flower.",
     "rec.toborochi.bajo": "With few people, the tree has few flowers.",
     "rec.toborochi.alto": "With this many people, names arrive eight at a time and the south wind carries the flowers off little by little.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
@@ -5010,6 +5049,8 @@ export const T: Record<Lang, Dict> = {
     againLugar: (n, total) => `Place ${n} of ${total} is next.`,
     againSiguienteDe: (premio) => `Next: ${premio}`,
     premioDeTotal: (n, total) => `Prize ${n} of ${total}`,
+    gananEnEsteJuego: (n) => `${n} win in this game`,
+    losPremios: (premios, mas) => new Intl.ListFormat("en", { type: "conjunction" }).format(mas > 0 ? [...premios, `${mas} more`] : premios),
     yaGanaron: (nombres, mas = 0) => `Already won: ${new Intl.ListFormat("en", { type: "conjunction" }).format(mas > 0 ? [...nombres, `${mas} more`] : nombres)}`,
     recuperarLista: "Bring back the previous list",
     cortinaSe: "Now drawing",
@@ -5991,7 +6032,7 @@ export const T: Record<Lang, Dict> = {
     jgTitle: "Games for your draw",
     jgLead: "When the game starts, the winner is already decided. The game only tells the story.",
     jgRaceN: "Llama race",
-    jgRaceB: "Our flagship game. They all start together, lie down one by one, and eight are left. With more than 30, they race in heats. The draw was already made.",
+    jgRaceB: "Our flagship game. They are all off to the town party, and the first one there opens it. Some stop for a picnic on the way, and eight run the final stretch. With more than 30, they race in heats. The draw was already made.",
     jgWheelN: "Wheel",
     jgWheelB: "The usual one, with the tricolor pin marking each full turn. It still spins properly with two people. Past twenty-four, each slice holds a group. Up to two hundred.",
     jgStellarN: "Stellar constellation",
@@ -6015,13 +6056,15 @@ export const T: Record<Lang, Dict> = {
     loreTotoraQ: "What are the boats made of?",
     loreTotoraA: "Totora reed. The Dictionary of Americanisms describes it as a plant with an upright stem up to three meters tall, used for roofs, walls and boats, and records it in Bolivia. On the Titicaca, bundles of totora are tied together into a boat.",
     jgPinN: "Piñata",
-    jgPinB: "The seven-pointed star hanging in the courtyard, under papel picado. Each name is a candy inside. Every swing drops a few, and when it breaks, the last one left comes down slowly. Up to two hundred.",
+    jgPinB: "The seven-pointed pinata hanging in the courtyard, under papel picado. Inside there is a candy for everyone but one, and a star in its place. With every swing, someone catches their candy. When it opens, the star comes down to the hands of whoever wins. Up to two hundred.",
+    loreSapoQ: "Do frogs bring the rain?",
+    loreSapoA: "On Isla de la Luna, on the Bolivian side of Lake Titicaca, people say they do. When water runs short they play music and dance so the frogs will sing and call the rain.",
     lorePinataQ: "Where does the piñata come from?",
     lorePinataA: "According to Mexico's INAH, the piñata became popular in Acolman over four centuries ago. There, in the second half of the 16th century, the Augustinian friars started the Christmas masses that later became the posadas. The original was a clay pot with seven points.",
     jgOruN: "La Entrada",
     jgOruB: "The Oruro Carnival, crew by crew: each crew on the list dances its own dance (Diablada, Morenada, Caporales, Tinkus or Llamerada) and passes the reviewing stand with everyone's name. A whole crew stays behind at every block, and in the last one a few stay at a time, until the face-off in front of the Socavón. Up to two hundred.",
     jgSapoN: "Sapo",
-    jgSapoB: "The game of fairs and patios: a frog in the middle of a wooden box and one hole with each name. Rings hit the wood, dance on a neighbor's rim and roll out, and the last one drops into the winner's hole. With more than twelve, names are crossed out in waves until twelve are left. Up to forty, with up to twelve winners.",
+    jgSapoB: "Everyone is a little frog singing for rain. Twelve sing from the holes of the table and the rest from the fountain in the patio. Rings hit the wood, dance on a rim and roll away. The last one hops from head to head: the frog that keeps it as a crown sings, and it rains for all of them. Up to forty, with up to twelve winners.",
     jgQuienN: "Stand up",
     loreOruroQ: "How many people dance in Oruro?",
     loreOruroA: "More than 28,000 dancers and 10,000 musicians, in about fifty crews, according to UNESCO, which proclaimed it heritage in 2001. The entrada covers four kilometers and lasts twenty hours without a break.",
@@ -6039,45 +6082,50 @@ export const T: Record<Lang, Dict> = {
     // The how-to-play card in a booth round: it says who is picked. Nobody wins there, there are no prizes and no public number.
     gcStandNota: (k) => `${k} people are picked: the game tells the first one and the final card shows them all.`,
     gcStandGeneral: "The game shows who is picked.",
-    gcStandRace: "The first llama across the finish line is picked.",
+    gcStandRace: "The first llama to reach the party is picked.",
     gcStandChovena: "They dance in a ring. The last one still dancing is picked.",
     gcStandChovenaMany: "They dance in a ring. The last ones still dancing are picked.",
-    gcStandTrompo: "Tops knock each other out. The last one spinning is picked.",
-    gcStandPinata: "Every swing drops candy. The last one inside is picked.",
+    gcStandTrompo: "Keep your top dancing: the last one is picked.",
+    gcStandTrompoMany: "Keep your top dancing: the last ones are picked.",
+    gcStandPinata: "Candy for everyone. Whoever catches the star is picked.",
     gcStandOruro: "Oruro Carnival: whoever reaches the Socavón is picked.",
     gcStandWheel: "The slice under the pointer is picked.",
     gcStandTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup is picked.",
     gcStandTeleferico: "Each station drops a group. Whoever reaches the top is picked.",
     gcStandTelefericoMany: "Each station drops a group. Everyone who reaches the top is picked.",
-    gcStandSapo: "The hole where the last ring drops is picked.",
-    gcStandSapoMany: "Every ring that drops into a hole picks one person.",
-    gcStandGuajojo: "It sings: walk. It stops: freeze. Whoever is still standing at dawn is picked.",
-    gcStandGuajojoMany: "Whoever reaches dawn standing is picked first, and whoever sits down last is picked too.",
-    gcStandToborochi: "The wind blows the flowers away, a few at a time. The flower where the hummingbird lands is picked.",
-    gcStandToborochiMany: "Some flowers are picked as they fall, and the hummingbird lands on the first person's flower.",
-    gcSapoMany: "Every ring that drops into a hole is a prize.",
+    gcStandSapo: "The frog that keeps the ring is picked and brings the rain.",
+    gcStandSapoMany: "Every frog with a crown picks one person.",
+    gcStandGuajojo: "The song makes you sleepy: whoever stays awake is picked.",
+    gcStandGuajojoMany: "The song makes you sleepy: the last ones awake are picked.",
+    gcStandToborochi: "The wind plays with the flowers, and the one the hummingbird finds is picked.",
+    gcStandToborochiMany: "Everyone still on the tree is picked, from last place to first.",
+    gcStandBolillas: "The last marble in the circle is picked, and paints the whole salt flat.",
+    gcStandBolillasMany: "The last marbles in the circle are picked.",
+    gcSapoMany: "Every frog with a crown wins a prize.",
     gcQuienMany: "One round per prize. The last one standing wins.",
     gcTelefericoMany: "Each station drops a group. Everyone who reaches the top wins a prize.",
-    gcSapoQual: "With more than twelve, names are crossed out first until twelve are left.",
-    gcRace: "The first llama across the finish line wins.",
-    gcRaceOrden: "The first llama across the finish line has turn 1.",
-    gcRaceMany: "The first llama across the finish line wins the first prize. The other winners appear on the final card.",
+    gcSapoQual: "With more than twelve, they hop into the fountain until twelve are left.",
+    gcRace: "Every llama is off to the party, and the first one there opens it.",
+    gcRaceOrden: "The first llama to reach the party has turn 1.",
+    gcRaceMany: "Every llama is off to the party, and the first ones there open it.",
     gcLuz: "On red, whoever moves sits down. Whoever touches the Lighthouse wins.",
     gcChovena: "They dance in a ring. The last one still dancing wins.",
     gcChovenaOrden: "They dance in a ring. The last one still dancing has turn 1.",
     gcChovenaMany: "They dance in a ring. The last ones out win prizes.",
-    gcTrompo: "Tops knock each other out. The last one spinning wins.",
-    gcPinata: "Every swing drops candy. The last one inside wins.",
+    gcTrompo: "Keep your top dancing: the last one wins.",
+    gcTrompoMany: "Keep your top dancing: the last ones win.",
+    gcPinata: "Candy for everyone. Catch the star and win.",
+    gcPinataMany: "Candy for everyone. Catch a star and win.",
     gcOruro: "Oruro Carnival: whoever reaches the Socavón wins.",
     gcTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup wins.",
-    gcWheel: "The slice under the pointer wins.",
+    gcWheel: "The light visits everyone. Whoever it stays on wins.",
     gcWheelOrden: "The slice under the pointer has turn 1. The full order appears at the end.",
-    gcWheelMany: "The wheel spins once for each prize. The slice under the pointer wins.",
-    gcWheelPodio: "The wheel spins for the first three prizes. The rest show up in the results.",
+    gcWheelMany: "One light per prize. Whoever a light stays on wins.",
+    gcWheelPodio: "Three lights for the top three. The rest light up at the end.",
     gcTeleferico: "Each station drops a group. Whoever reaches the top wins.",
     gcPasanaku: "The cloth closes and the bundles fall out. The one left in the knot wins.",
     gcStellar: "A packet hops from star to star. The last star it touches wins.",
-    gcSapo: "The hole where the last ring drops wins.",
+    gcSapo: "The frog that keeps the ring wins and brings the rain.",
     gcQuien: "Those who don't match sit down. Last one standing wins.",
     gcLedger: "Each sweep clears cards. The one left sealed wins.",
     gcRockets: "The first rocket to arrive wins.",
@@ -6092,7 +6140,7 @@ export const T: Record<Lang, Dict> = {
     hiPasanakuT: "The aguayo carries",
     hiPasanakuB: "In Bolivia an aguayo is not just a cloth: it is tied on the back with whatever needs carrying inside, a baby, the groceries, the harvest. The game does the same. Each name is a bundle on the cloth, the cloth closes and the one left goes off in the knot.",
     hiReglaT: "The Bolivian part earns its place",
-    hiReglaB: "If an element can be removed and nothing stops working, it is decoration and it goes. Every Bolivian thing in the product does something: the name, the llama mascot, the wheel's tricolor pin that marks each full turn, the chalk ring of the spinning tops, which marks where you are out, the south wind of the Toborochi, which carries the flowers off until only the finalists remain, and the Guajojó's song, which says when to walk and when to freeze. No wiphalas in the background, no stock photos.",
+    hiReglaB: "If an element can be removed and nothing stops working, it is decoration and it goes. Every Bolivian thing in the product does something: the name, the llama mascot, the wheel's tricolor pin that marks each full turn, the chalk ring of the spinning tops, which marks where you are out, the south wind of the Toborochi, which carries the flowers off until only the finalists remain, and the Guajojó's song, which makes everyone sleepy and puts the candles out. No wiphalas in the background, no stock photos.",
     hiQuienT: "Who builds it",
     hiQuienB: "I'm Nicolás, from Santa Cruz de la Sierra, and I build it. It is open source under the MIT license, and the draw protocol is written step by step so anyone can redo it with their own tools.",
     navTerminos: "Terms", navMasPaginas: "More pages",
@@ -6110,7 +6158,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "What gets stored",
     tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, your logo, if you uploaded one, the campaign you are putting together on the campaign page, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
     tmCortoT: "The short link",
-    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. The copy doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
+    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. Showing the list full screen or inviting people to watch live, before the draw, also keeps a copy of the list, protected the same way: whoever opens that link sees the names, even if you change the list later. That copy is deleted by the page where the draw was made: when you tap End the live view, or twelve hours after the last draw. If it's closed by then, it deletes it the next time you open Tinkazo in that same browser. If you never open it there again, the copy stays until you ask us to delete it. The name each person picks on their phone, so it tells them if they come up, isn't sent anywhere. The copy of the receipt doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
     tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
@@ -6688,10 +6736,10 @@ export const T: Record<Lang, Dict> = {
     evnSumarT: "Add draws ({n})", evnSumarBtn: "Add", evnSumarA: "Add {s} to {e}",
     evnSumarMas: "Add the rest from their card, in the list.", evnEn: "In: {e}",
     vCompartir: "Share this draw",
-    cTroSpent: (n) => pick([`${n}'s top runs out of spin!`, `${n}'s top stops spinning!`, `${n} is out of spin!`]),
+    cTroBoth: (todos) => (todos ? "They're all wobbling!" : "Both are wobbling!"),
     // --- Constellation, sapo and Guess Who (7 October 2026).
     cConstHeading: (n) => pick([`Is it going to ${n}…?`, `Is it stopping at ${n}…?`]),
-    cSapMissBy: (n) => pick([`It hit next to ${n}'s and rolled off!`, `It went right past ${n}!`]),
+    cSapMissBy: (n) => pick([`${n}'s frog ducked!`, `It went right past ${n}'s frog!`]),
     cWheelTick: ["Hear the clicker!", "Tick, tick, tick!", "Every click slower!"],
     cWheelWhere: ["Where will it stop?", "Who will it land on?", "Whose slice will it be?"],
     cPasTwo: (n) => pick([`${n} is out! Two left!`, `Out goes ${n}! Head to head!`, `${n} drops! Two left!`]),
@@ -7368,18 +7416,18 @@ export const T: Record<Lang, Dict> = {
     // >>> kit:i18n-en (scripts/nuevo-juego.mjs escribe entre estas marcas)
     // --- guajojo
     gameGuajojo: "Guajojó", jgGuajojoN: "Guajojó",
-    jgGuajojoB: "A forest trail at night. While the guajojó sings, everyone walks. When it goes quiet, freeze: its yellow eyes sweep the trail, and anyone who snaps a twig is heard and sits down. Whoever is still standing at dawn wins. Up to sixty-four.",
-    gcGuajojo: "It sings: walk. It stops: freeze. Whoever is still standing at dawn wins.",
-    gcGuajojoOrden: "It sings: walk. It stops: freeze. Whoever is still standing at dawn has turn 1.",
-    gcGuajojoMany: "With several prizes, whoever reaches dawn standing wins first, and whoever sits down last wins a prize too.",
+    jgGuajojoB: "A night on the pond, and everyone has a candle. The song of the Guajojo makes you sleepy: when your eyes close your candle goes out, and the fireflies tuck you in like a blanket. The last one awake sees the sun rise, and the Guajojo leaves them a golden feather. Up to sixty-four.",
+    gcGuajojo: "The song makes you sleepy: whoever stays awake wins.",
+    gcGuajojoOrden: "The song makes you sleepy: whoever stays awake has turn 1.",
+    gcGuajojoMany: "The song makes you sleepy: the last ones awake win.",
     loreGuajojoQ: "What is the guajojó, the night bird?",
     loreGuajojoA: "A night bird. By day it stays upright and motionless at the tip of a dry stick, as if part of it, and at dusk it sings one long whistle followed by falling notes.",
     // --- /guajojo
     // --- toborochi
     gameToborochi: "The Toborochi", jgToborochiN: "The Toborochi",
-    jgToborochiB: "The toborochi in bloom, the tree of Santa Cruz. Names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain. The hummingbird lands on the winner's flower. Up to two hundred.",
-    gcToborochi: "The wind blows the flowers away, a few at a time. The flower where the hummingbird lands wins.",
-    gcToborochiMany: "With several prizes, some flowers fall with a prize and the hummingbird lands on the first prize's flower.",
+    jgToborochiB: "The toborochi in bloom, the tree of Santa Cruz. Everyone sits on their own flower. The south wind sets them loose, and they float down like parachutes until only the last ones remain. The flower the hummingbird finds wins. Up to two hundred people.",
+    gcToborochi: "The wind plays with the flowers, and the one the hummingbird finds wins.",
+    gcToborochiMany: "Everyone still on the tree wins, from last place to first.",
     loreToborochiQ: "Where does The Toborochi come from?",
     loreToborochiA: "It is the tree of Santa Cruz: in May and June it paints the streets and squares pink, just when most other trees lose their leaves. A Guaraní legend tells that Araverá fled from evil spirits and took refuge in the trunk of a toborochi, and that she still comes out as a flower for the hummingbirds to visit. It is even on the 20-boliviano note.",
     // --- /toborochi
@@ -7393,19 +7441,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "The troya: a chalk circle on the dirt, everyone's marbles inside, and a thrower that knocks them out one by one. The last marble still inside takes the prize, and the draw already decided who that is before the first throw.",
-    gcBolillas: "The thrower knocks marbles out of the circle one by one. The last one inside stays… and that one already won.",
-    gcBolillasMany: "With several prizes, the prize marbles never leave the circle: the last one knocked out is the first prize's.",
-    loreBolillasQ: "Where does Bolillas come from?",
-    loreBolillasA: "In Santa Cruz, playing marbles is called playing bolillas. One variant is the troya: players draw a circle on the dirt, put the marbles inside and throw to knock them out.",
+    jgBolillasB: "Sunset on the Uyuni salt flat. Everyone throws a marble into a chalk circle and, taking turns, one marble pushes another past the line. That one goes back to its owner and paints the salt with its color. The last one in the circle wins, and paints the whole salt flat. With more than twelve, groups paint first until twelve are left. Up to two hundred.",
+    gcBolillas: "The last marble in the circle wins, and paints the whole salt flat.",
+    gcBolillasMany: "The last marbles in the circle win.",
+    loreBolillasQ: "Bolillas or marbles?",
+    loreBolillasA: "The Dictionary of Americanisms records bolillas, in the plural, in Bolivia and Argentina, as the children's game played with little balls of clay or glass. And a bolilla, singular, is each small ball, usually glass, that the game is played with.",
     // --- /bolillas
-    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle sings when
-    // every marble reads and every throw lands; with few it looks empty, and with many the heads sit out.
+    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle shines when every
+    // marble reads and every throw lands, looks empty with few, and with many some names get crossed out first.
     "rec.bolillas.ideal": "The circle fills up and every throw counts.",
     "rec.bolillas.bajo": "With few marbles, the circle looks empty and throws run together.",
-    "rec.bolillas.alto": "With a big list, a first round crosses out names before the troya.",
-    "rec.bolillas.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: the circle holds up to ${max}.`,
-    "rec.bolillas.corto": "With one person there is no troya.",
+    "rec.bolillas.alto": "With a big list, groups paint first until twelve marbles are left.",
+    "rec.bolillas.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
+    "rec.bolillas.corto": "With one person there is no one to push out of the circle.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `With ${premios} prizes it doesn't fit: the circle holds ${tope} prize marbles and one more.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `With ${turnos} turns it doesn't fit: the circle counts up to ${tope}.`,
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
     jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",
@@ -7657,6 +7707,9 @@ Object.assign(T.en, TEXTOS_PAGOS.en);
 // Lo que se ve cuando el modo Oficial frena algo para no costar de más (`src/ui/costos-textos.ts`).
 Object.assign(T.es, TEXTOS_COSTOS.es);
 Object.assign(T.en, TEXTOS_COSTOS.en);
+// La noche en vivo: un enlace para todo el evento (`src/juntos/`).
+Object.assign(T.es, TEXTOS_JUNTOS.es);
+Object.assign(T.en, TEXTOS_JUNTOS.en);
 // El acceso al modo Oficial con cupón y lo que queda de sorteos oficiales tienen sus textos aparte (`alta-textos.ts`).
 Object.assign(T.es, TEXTOS_ALTA.es);
 Object.assign(T.en, TEXTOS_ALTA.en);

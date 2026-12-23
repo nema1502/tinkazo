@@ -215,6 +215,19 @@ function textoDelTope(personas: number): string {
   return red < personas ? llenar("momHastaPremios", { n: red }) : llenar("momHayPersonas", { n: personas });
 }
 
+/** Escribe los renglones donde vive el dato: el primer lugar en `#prize`, cuántos ganan en `#nw` y los demás en su campo. Avisa como siempre. */
+export function escribirLosRenglones(renglones: readonly Pick<Renglon, "premio" | "cuantos">[], prize: HTMLInputElement, nw: HTMLInputElement): void {
+  const plan = planDeLasFilas(lugaresDe(renglones));
+  prize.value = recortar(plan.primero);
+  if (ganadoresPedidos() !== plan.ganadores) {
+    ponerGanadores(plan.ganadores);
+    nw.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  reponerLugares(plan.lugares);
+  prize.dispatchEvent(new Event("input", { bubbles: true }));
+  prize.dispatchEvent(new CustomEvent("tinkazo:premio"));
+}
+
 /** El id de la línea que dice que un premio trae un dato de una persona (`../premio-publico.ts`), la de siempre y la del renglón. */
 const lineaPublicaDeSiempre = (lugar: number): string => `prize-publico-${lugar}`;
 const lineaPublicaDelRenglon = (i: number): string => `momento-premio-${i}-publico`;
@@ -358,17 +371,9 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     if (!nw || !prize || bloqueados()) return;
     // La persona tocó los premios como los ve: lo recortado ya no vuelve.
     anotarRecorte(null);
-    const plan = planDeLasFilas(lugaresDe(filas));
     escribiendo = true;
     try {
-      prize.value = recortar(plan.primero);
-      if (ganadoresPedidos() !== plan.ganadores) {
-        ponerGanadores(plan.ganadores);
-        nw.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      reponerLugares(plan.lugares);
-      prize.dispatchEvent(new Event("input", { bubbles: true }));
-      prize.dispatchEvent(new CustomEvent("tinkazo:premio"));
+      escribirLosRenglones(filas, prize, nw);
     } finally {
       escribiendo = false;
     }

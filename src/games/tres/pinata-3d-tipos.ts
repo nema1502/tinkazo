@@ -4,40 +4,60 @@ import type { EntradaBase, OpcionesVista, Vista3D } from "./tipos";
  * Lo que el 2D de la piñata (`pixi/pinata.ts`) le pasa a su vista 3D en cada cuadro. Solo tipos: el archivo del juego
  * lo importa sin traer three.js.
  *
- * Todo viene en píxeles del mundo 2D y ya calculado por el 2D: el 3D no decide ni recalcula nada del sorteo. En
- * particular **no recibe quién gana**: de los caramelos solo sabe si están adentro o afuera, y la ganadora lleva la
- * marca `ganadora` recién cuando el 2D la dibuja grande (después de la rotura), igual que el 2D.
+ * El patio y la piñata vienen en píxeles del mundo 2D y ya calculados. La gente y los dulces se ponen con las cuentas puras de
+ * `pixi/pinata-ronda.ts`, a la hora del cuadro. El 3D no decide ni recalcula nada del sorteo, y **no recibe quién gana**: para quién es cada
+ * estrella le llega recién cuando ya baja a sus manos.
  */
 
 export type FasePinata = "hang" | "hits" | "break" | "crown";
 
-/** Un caramelo: adentro de la olla no se ve; afuera, el 2D dice dónde está, cuánto gira y de qué tamaño se dibuja. */
-export interface Caramelo3D {
-  dentro: boolean;
-  x: number;
-  y: number;
-  rot: number;
-  /** El color de su dueño (el mismo de su cara en el 2D). */
-  color: number;
-  /** El tamaño con que lo dibuja el 2D. */
-  tam: number;
-  ganadora: boolean;
+/** Una luz de las que salen cuando la piñata se abre: una estrella, o el último dulce. */
+export interface Luz3D {
+  estrella: boolean;
+  /** A qué hora llega a unas manos. */
+  llega: number;
+  /** A las de quién: −1 hasta que ya baja derecho hacia ellas. */
+  para: number;
+}
+
+/** La gente y los dulces. */
+export interface Ronda3D {
+  /** La lista entera, en su orden, y el color del dulce de cada quien. */
+  nombres: readonly string[];
+  colores: readonly number[];
+  /** Quien pega: alguien de la lista. Sale de los nombres y nunca del resultado. */
+  pega: number;
+  /** Cuántas estrellas hay en la piñata: tantas como premios. */
+  estrellas: number;
+  /** A qué hora salió el dulce de cada quien, y a qué hora llega a sus manos. −1 si sigue adentro. */
+  sale: readonly number[];
+  llega: readonly number[];
+  /** Quiénes faltan, por su puesto en la lista, cuando ya son las últimas personas: una más que las estrellas. */
+  faltan: readonly number[] | null;
+  /** Desde qué hora faltan solo esas. */
+  desde: number;
+  /** Quiénes corren al medio cuando la piñata se abre. */
+  corren: readonly number[];
+  /** Las luces de la rotura. Antes, ninguna. */
+  luces: readonly Luz3D[];
+  /** Cuántos segundos de verdad dura uno del juego: la mistura cae a la velocidad de siempre, en cualquier duración. */
+  ritmo: number;
+  /** El dulce que casi sale: de quién parece, y cuánto se asoma, de 0 a 1. */
+  asoma: { quien: number; cuanto: number } | null;
 }
 
 export interface EntradaPinata extends EntradaBase {
   fase: FasePinata;
   /** Las medidas del patio del 2D, en píxeles. */
   mundo: {
-    /** La y del piso donde se apoyan los caramelos. */
+    /** La y del piso. */
     piso: number;
     /** El radio de la olla. */
     R: number;
     /** La unidad de la pantalla (`S.u()`). */
     k: number;
-    /** La escala del chico. */
+    /** La escala de quien pega. */
     ks: number;
-    /** La y de los pies del chico. */
-    ky: number;
     /** El borde de arriba que dejan la cinta y el contador. */
     top: number;
     /** La y de la piñata colgada quieta, para la altura de las guirnaldas. */
@@ -51,34 +71,34 @@ export interface EntradaPinata extends EntradaBase {
     /** El aplastón del palo: cuánto se ensancha y cuánto se achata. */
     escX: number;
     escY: number;
-    /** `false` desde que se rompe. */
+    /** `false` desde que se abre. */
     ver: boolean;
-    /** Cuántas grietas lleva (una por palo que pegó). */
+    /** Cuántos palos le pegaron: una rajadura cada uno. */
     grietas: number;
   };
   /** De dónde cuelga la cuerda (arriba de la pantalla). */
   cuerda: { x: number; y: number };
   chico: {
-    x: number;
+    /** Dónde cree quien pega que está la piñata, en x: la busca a tientas, y se para a un palo de ahí. */
+    busca: number;
     /** Las vueltas que lleva dadas, en vueltas enteras (0 a 3): son de verdad, sobre su eje. */
     vueltas: number;
-    /** El tambaleo del mareo, en radianes. */
+    /** El tambaleo del mareo, en radianes, y qué tan mareado está, de 0 a 1. */
     inclina: number;
+    mareo: number;
     /** La fase del paso y cuánto camina, de 0 a 0,45. */
     paso: number;
     amp: number;
-    /** El ángulo del palo en el dibujo del 2D (y hacia abajo), en radianes. */
-    palo: number;
-    /** Qué tan mareado está, de 0 a 1 (las estrellitas). */
-    mareo: number;
-    /** El color de su remera. */
-    remera: number;
+    /** El palo que está dando: por dónde va el gesto (0 a 1, pega en la mitad), cuánto hace que pegó (negativo si falta) y si le erra. */
+    golpe: { avance: number; hace: number; erra: boolean } | null;
   };
-  /** Todos los caramelos, por id; se rellena en el lugar para no crear objetos en cada cuadro. */
-  car: Caramelo3D[];
-  /** El caramelo que se asoma por la rajadura en el susto. Mismo dibujo sea quien sea. */
-  asoma: { ver: boolean; x: number; y: number; tam: number; rot: number; color: number };
-  /** Segundos desde que se rompe la piñata (negativo mientras cuelga entera). */
+  ronda: Ronda3D;
+  /**
+   * Los palos que pegaron hace menos de un segundo y medio, del más viejo al más nuevo: hace cuánto, dónde y con qué semilla vuela
+   * el papel que sueltan. Sin decirlo, ninguno.
+   */
+  golpes?: readonly { edad: number; x: number; y: number; semilla: number }[];
+  /** Segundos desde que se abre la piñata (negativo mientras cuelga entera). */
   rotura: number;
   /** Segundos desde que llega el cartel (negativo antes). */
   corona: number;
@@ -87,16 +107,19 @@ export interface EntradaPinata extends EntradaBase {
 /** Una caja en la pantalla, en píxeles. */
 export interface Caja { x: number; y: number; w: number; h: number }
 
+/** Dónde se ve a una persona en la pantalla: el medio, lo de arriba de su cabeza y sus pies, y en qué fila está (0 la de adelante). */
+export interface EnPantalla { x: number; arriba: number; pie: number; fila: number }
+
 /**
- * La vista 3D de la piñata, con lo que el 2D necesita para el primer plano del final: la pieza destacada (la que el 2D
- * marca `ganadora` en `car`) medida como la dibuja el 3D, con su contorno y su giro, en píxeles de la pantalla.
+ * La vista 3D de la piñata, con lo que el 2D necesita para los nombres y para el final: dónde está cada persona, y la caja de quien
+ * ganó, con su estrella en alto, en píxeles de la pantalla.
  */
 export interface VistaPinata3D extends Vista3D<EntradaPinata> {
-  /** Si en esta pantalla el despeje del final se mide en el 3D (el celular apaisado); si no, se mide como antes. */
-  despejaDestacada(w: number, h: number): boolean;
-  /** La caja de la pieza destacada tal como la dibujaría `frame(e)`, sin dibujar; null si no hay o no se ve. */
+  /** Dónde se ve a alguien en el último cuadro dibujado; null si no se lo ve. */
+  dondeEsta(persona: number): EnPantalla | null;
+  /** La caja de quien ganó tal como la dibujaría `frame(e)`, sin dibujar; null si todavía nadie tiene la estrella. */
   cajaParaDespejar(e: EntradaPinata): Caja | null;
-  /** La caja de la pieza destacada en el último cuadro dibujado; null si no hay o no se ve. */
+  /** La misma caja en el último cuadro dibujado. */
   cajaDestacada(): Caja | null;
 }
 

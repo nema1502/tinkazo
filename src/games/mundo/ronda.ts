@@ -10,6 +10,9 @@ import { hashDe, sembrar } from "../pixi/kit/azar";
  *
  * **Nada delata.** Quién sale y en qué orden no mira a quien ganó, salvo para no sacarlo. Antes de cada salida tiemblan dos,
  * quien sale y otra persona cualquiera de las que siguen, que se elige igual para todos (`dudanEn`).
+ *
+ * **La última salida no se ve.** Cuando quedaba una sola la sala ya sabía quién había ganado, dos segundos antes del golpe. En la ronda propia los
+ * dos últimos siguen ahí hasta coronar, temblando los dos, y el golpe dice cuál. Con varios premios es igual: queda una persona de más hasta el golpe.
  */
 export interface LineaDelMundo {
   t: number;
@@ -32,6 +35,8 @@ export interface Ronda {
   /** Quién va adelante, si el juego es una carrera. */
   adelante(t: number): number | null;
   lineas: readonly LineaDelMundo[];
+  /** A cuántos segundos reales de `duracion` cae el golpe, si no es a los del arco (`Plan.alCoronar.golpeEn`). */
+  golpeEn?: number;
   /** Desde cuándo no se ve cuántos quedan: el contador no adelanta el final (`Plan.marcadorApagado`). */
   sinContador?: number;
 }
@@ -50,8 +55,8 @@ const DE_A_UNA = 5;
 /** Entre una salida y otra de las de a una, y entre las de a varias. */
 const ENTRE_UNA = 2.4;
 const ENTRE_VARIAS = 2.2;
-/** Desde la última salida hasta coronar. */
-const T_CIERRE = 1.6;
+/** Desde que tocaría la última salida hasta coronar. */
+const T_CIERRE = 1.2;
 /** Las salidas de a varias, como mucho. */
 const OLAS_MAX = 5;
 
@@ -107,9 +112,8 @@ export function siguenDe(n: number, salidas: readonly { t: number; salen: readon
 /** La ronda de los juegos que no tienen su plan aparte. */
 export function rondaPropia(n: number, ganadores: readonly number[], semilla: number, txt: TextosDeLaRonda): Ronda {
   const salidas = salidasPropias(n, ganadores, semilla);
-  const siguen = siguenDe(n, salidas);
-  const ultima = salidas[salidas.length - 1]?.t ?? T_BUSCARSE;
-  const duracion = ultima + T_CIERRE;
+  const duracion = (salidas[salidas.length - 1]?.t ?? T_BUSCARSE) + T_CIERRE;
+  const siguen = siguenDe(n, salidas.map((s, i) => (i === salidas.length - 1 ? { ...s, t: duracion } : s)));
   const lineas: LineaDelMundo[] = [{ t: 0.4, texto: txt.empieza, calor: 0.2 }];
   salidas.forEach((s, i) => {
     const quedan = siguen(s.t).length;
@@ -122,7 +126,7 @@ export function rondaPropia(n: number, ganadores: readonly number[], semilla: nu
     duracion,
     normal: null,
     arco: arcos[Math.floor(hashDe(semilla, 71) * arcos.length)] ?? "remontada",
-    decisivo: Math.max(0, ultima - T_DUDA - 0.3),
+    decisivo: duracion - T_DUDA,
     siguen,
     adelante: () => null,
     lineas,

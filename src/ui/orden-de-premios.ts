@@ -56,6 +56,26 @@ export function lugarRecienVisto(total: number, revelados: number | undefined, p
 }
 
 /**
+ * Los lugares (desde cero, de menor a mayor) del show que viene: el que sigue o, con `todos`, todos los que faltan. Vacío si ya se
+ * vieron o si la progresión de a uno no está en marcha.
+ */
+export function lugaresDelProximoShow(total: number, revelados: number | undefined, prize: string, todos = false): number[] {
+  if (lugarDelProximoShow(total, revelados, prize) === null) return [];
+  const faltan = ordenDeMuestra(total, prize).slice(Math.max(0, revelados ?? 0));
+  return (todos ? faltan : faltan.slice(0, 1)).sort((a, b) => a - b);
+}
+
+/**
+ * Los shows que vio la sala, cada uno con sus lugares (desde cero, de menor a mayor): lo que repite Ver de nuevo. `juntosDesde` es
+ * cuántos lugares se habían visto cuando salieron juntos los que faltaban. Sin la progresión de a uno, un solo show con todos.
+ */
+export function showsVistos(total: number, revelados: number | undefined, prize: string, juntosDesde?: number): number[][] {
+  if (revelados === undefined) return total > 0 ? [Array.from({ length: total }, (_, k) => k)] : [];
+  const vistos = lugaresEnElOrdenVisto(total, revelados, prize), solos = Math.min(juntosDesde ?? vistos.length, vistos.length), juntos = vistos.slice(solos);
+  return [...vistos.slice(0, solos).map((k) => [k]), ...(juntos.length ? [juntos.sort((a, b) => a - b)] : [])];
+}
+
+/**
  * La posición de `winners` (desde cero) del show que viene, o `null` si ya se vieron todos o si la progresión de a uno no
  * está en marcha.
  */

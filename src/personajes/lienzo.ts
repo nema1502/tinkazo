@@ -7,15 +7,18 @@
  */
 
 import type { Clave } from "./clave";
-import { grilla, llaveDe, LUGAR, medidas, nivelPara, poseDe, rectangulos, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
+import { colores, grilla, llaveDe, LUGAR, medidas, nivelPara, rectangulos, tonosDe, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
 import { crearMemoria } from "./memoria";
-import { TONOS, type Tonos } from "./tonos";
+import { lejos, TONOS, type Tonos } from "./tonos";
 
 /** Dónde cae una grilla de `ancho` por `alto` celdas en un cuadrado de `lado` píxeles: centrada y apoyada abajo. */
 function encuadre(ancho: number, alto: number, x: number, y: number, lado: number): { celda: number; x0: number; y0: number; base: number } {
   const celda = Math.floor(lado / (alto + 1)), base = Math.round(y + lado);
   return { celda, x0: Math.round(x + (lado - ancho * celda) / 2), y0: base - alto * celda, base };
 }
+
+/** El color de cada celda, ya perdido en el aire si está lejos. */
+export const coloresEnLienzo = (g: Grilla, tonos: Tonos): string[][] => colores(g, tonos).map((fila) => fila.map((c) => c && lejos(c, tonos)));
 
 /**
  * Pinta una figura en el cuadrado de lado `lado` que empieza en `x, y`, centrada y apoyada abajo, sin fondo. Devuelve cuántos
@@ -26,7 +29,7 @@ function encuadre(ancho: number, alto: number, x: number, y: number, lado: numbe
 export function pintarFigura(c: Pick<CanvasRenderingContext2D, "fillStyle" | "fillRect">, g: Grilla, x: number, y: number, lado: number, tonos: Tonos = TONOS.oscuro): number {
   const ancho = g[0]?.length ?? 0, { celda, x0, y0, base } = encuadre(ancho, g.length, x, y, lado);
   if (celda < 1) return 0;
-  const silueta = rectangulos(g, Boolean), grande = ancho >= medidas("grande").ancho;
+  const pinta = coloresEnLienzo(g, tonos), silueta = rectangulos(pinta), grande = ancho >= medidas("grande").ancho;
   // El contorno mide una celda en la grande y media en la chica, y el resplandor, dos y cuatro veces eso. Abajo no van: la figura está apoyada.
   const alrededor = (color: string, veces: number): void => {
     const borde = grande ? veces * celda : Math.ceil((veces * celda) / 2);
@@ -36,14 +39,11 @@ export function pintarFigura(c: Pick<CanvasRenderingContext2D, "fillStyle" | "fi
       c.fillRect(x0 + i * celda - borde, arriba, w * celda + 2 * borde, Math.min(base, y0 + (j + h) * celda + borde) - arriba);
     }
   };
-  if (tonos.brillo) {
-    alrededor(tonos.brillo[0], 4);
-    alrededor(tonos.brillo[1], 2);
-  }
-  alrededor(tonos.borde, 1);
-  for (const [valor, color] of [[1, tonos.principal], [4, tonos.sombra], [3, tonos.medio], [2, tonos.detalle]] as const) {
+  tonos.brillo?.forEach((color, i) => alrededor(color, 4 - 2 * i));
+  alrededor(lejos(tonos.borde, tonos), 1);
+  for (const color of new Set(pinta.flat())) if (color) {
     c.fillStyle = color;
-    for (const [i, j, w, h] of rectangulos(g, (v) => v === valor)) c.fillRect(x0 + i * celda, y0 + j * celda, w * celda, h * celda);
+    for (const [i, j, w, h] of rectangulos(pinta, color)) c.fillRect(x0 + i * celda, y0 + j * celda, w * celda, h * celda);
   }
   return celda;
 }
@@ -74,7 +74,7 @@ export function lienzoDeFigura(clave: Clave | null, lado: number, { nivel, gesto
     const lienzo = document.createElement("canvas");
     lienzo.width = lienzo.height = px;
     const c = lienzo.getContext("2d");
-    if (c) pintarFigura(c, grilla(clave, cual, gesto), 0, 0, px, poseDe(gesto)?.brillo ? tonos : { ...tonos, brillo: undefined });
+    if (c) pintarFigura(c, grilla(clave, cual, gesto), 0, 0, px, tonosDe(tonos, gesto));
     return lienzo;
   }, () => px * px * 4);
 }

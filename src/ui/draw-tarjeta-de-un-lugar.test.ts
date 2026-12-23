@@ -118,7 +118,7 @@ describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
     expect(v.ya).toBe(T.es.yaGanaron(["Carla"], 0));
   });
 
-  it("con más premios de los que entran en el sapo, el show de cada lugar es la carrera que anunciaron la espera y la tarjeta", async () => {
+  it("con más premios de los que entran en el sapo, el show de cada lugar es la ruleta que anunciaron la espera y la tarjeta", async () => {
     h.pixi = true;
     const { app } = await import("../state");
     const nombres = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
@@ -127,7 +127,7 @@ describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
     app.drawn = { beacon: BEACON, winners: Array.from({ length: 13 }, (_, i) => i), revelados: 1 } as never;
     const { siguientePremio } = await import("./draw");
     siguientePremio();
-    expect(document.querySelector(".game-card .gc-regla")?.textContent).toBe(T.es.gcRace);
-    expect((app as { drawn: { juego?: string } | null }).drawn?.juego).toBe("race");
+    expect(document.querySelector(".game-card .gc-regla")?.textContent).toBe(T.es.gcWheel);
+    expect((app as { drawn: { juego?: string } | null }).drawn?.juego).toBe("wheel");
   });
 });
