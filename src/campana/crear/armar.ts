@@ -429,8 +429,11 @@ export interface OpcionesDeApertura {
   red: "mainnet" | "testnet";
   /** El sufijo para un archivo cuyo evento no lo trae. */
   sufijo: string;
-  /** Las bases que se escribirían solas con los datos del archivo, para saber si las del archivo son las de siempre. */
-  automaticas: (f: FormularioDeCampana) => Bilingue;
+  /**
+   * Las bases que se escribirían solas con los datos del archivo, para saber si las del archivo son las de siempre. Con `deAntes`, como se
+   * escribían antes: un archivo sin firmar con esas también lleva las de siempre, y pasan a ser las de hoy.
+   */
+  automaticas: (f: FormularioDeCampana, deAntes?: true) => Bilingue;
 }
 
 /** El sufijo que ya trae un evento armado por esta página, o null. */
@@ -533,8 +536,9 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
   // Un archivo cuyas horas no se pueden mostrar en un solo día con sus tres horas no se abre: se perderían sin avisar.
   if (!mismasHoras(base, c.abreMs, c.cierraMs, c.sorteoMs)) return { ok: false };
   const aut = o.automaticas(base);
-  const igualES = c.bases.es === aut.es;
-  const igualEN = c.bases.en === aut.en;
+  const deAntes = o.automaticas(base, true);
+  const igualES = c.bases.es === aut.es || c.bases.es === deAntes.es;
+  const igualEN = c.bases.en === aut.en || c.bases.en === deAntes.en;
   const formulario: FormularioDeCampana = {
     ...base,
     bases: {

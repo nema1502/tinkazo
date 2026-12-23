@@ -535,7 +535,8 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         practicarEnPrueba: () => modo.practicarEnPrueba(),
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),
         // Con el correo, la ventana abre con el correo a la vista (detrás de Otras formas de entrar, desplegado).
-        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ otras: true }) : ui.entrar()),
+        // Quien venía de su sesión de Tinkazo volvió a ella al cerrar esa cuenta: ahí `entrar` no abriría nada, y la ventana sigue a Google.
+        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ otras: true }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
         recargar: () => recargarElPaso(),
       },
       {

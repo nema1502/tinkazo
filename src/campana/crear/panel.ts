@@ -29,7 +29,7 @@ import {
   sigueIgualQueElFirmado,
   type Falta,
 } from "./armar";
-import { basesAutomaticas, basesFinales, type DatosDeLasBases } from "./bases";
+import { basesAutomaticas, basesFinales, llevaLaEntregaDeAntes, type DatosDeLasBases } from "./bases";
 import { UNIDADES_POR_DOLAR } from "./constantes";
 import { costoDeLaCampana, type ComisionDelArmado } from "./costo";
 import {
@@ -395,9 +395,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /**
    * Los datos de las bases que se escriben solas. `personas` dice si son las de una campaña de personas con dólares: sale del modo
-   * del formulario que se recibe, que al abrir un archivo todavía no pasó por `alModo`.
+   * del formulario que se recibe, que al abrir un archivo todavía no pasó por `alModo`. Un archivo firmado con el renglón de la entrega de
+   * antes lo conserva: con el de hoy dejaría de ser el que se firmó y habría que activarlo otra vez.
    */
-  const datosDeLasBases = (g: FormularioDeCampana, personas = conDolares(g)): DatosDeLasBases => ({
+  const datosDeLasBases = (g: FormularioDeCampana, personas = conDolares(g), deAntes = g.origen?.firma != null && llevaLaEntregaDeAntes(g.origen.texto)): DatosDeLasBases => ({
     marca: g.nombre.trim() || tx("ccMuestraMarca"),
     ganan: g.ganan,
     monto: g.monto ?? 40,
@@ -406,10 +407,18 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     conRedes: g.pasos.length > 0,
     costo: { es: deps.costo("es"), en: deps.costo("en") },
     ...(g.premioEnMano !== undefined ? { premioEnMano: g.premioEnMano.trim() || tx("ccMuestraPremio") } : {}),
-    ...(personas ? { personas: true as const } : {}),
+    ...(personas ? { personas: true as const, ...(deAntes ? { entregaDeAntes: true as const } : {}) } : {}),
     ...(g.aforo !== undefined ? { aforo: g.aforo } : {}),
   });
-  const automaticasDe = (g: FormularioDeCampana): { es: string; en: string } => basesAutomaticas(datosDeLasBases(g), deps.dic);
+  const automaticasDe = (g: FormularioDeCampana, deAntes?: true): { es: string; en: string } => basesAutomaticas(datosDeLasBases(g, undefined, deAntes), deps.dic);
+  /** Unas bases escritas a mano sobre las de antes, con los mismos datos: no se cambió nada, así que no se pide revisarlas. */
+  const conLosMoldesDeHoy = (g: FormularioDeCampana): FormularioDeCampana => {
+    const { moldeEs, moldeEn } = g.bases;
+    if (moldeEs === null && moldeEn === null) return g;
+    const [antes, hoy] = [automaticasDe(g, true), automaticasDe(g)];
+    return { ...g, bases: { ...g.bases, moldeEs: moldeEs === antes.es ? hoy.es : moldeEs, moldeEn: moldeEn === antes.en ? hoy.en : moldeEn } };
+  };
+  f = conLosMoldesDeHoy(f);
   /**
    * Si, en una campaña de personas con dólares, las bases escritas a mano en algún idioma partieron de las que se escriben solas
    * para una campaña de cuentas con estos mismos datos. Le pasa a quien dejó a medias una campaña con las bases cambiadas y vuelve
@@ -1772,7 +1781,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     f = reducir(f, a);
     if (a.t === "abrir") {
       ajustoGanan = bajoDeGanan(f);
-      f = alModo(f);
+      f = conLosMoldesDeHoy(alModo(f));
     } else if (f.ganan !== antes.ganan) ajustoGanan = false;
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;

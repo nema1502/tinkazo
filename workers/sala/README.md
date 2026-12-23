@@ -324,8 +324,8 @@ La configuración no secreta vive en `wrangler.toml`:
   entrar, y cuenta aparte, a quien el proveedor no dice por dónde entró. Una vía que no es Google no entra en ningún modo.
   El nombre del campo del verify (`authProvider`) y el valor que dice Google (`google`) están en una sola constante,
   `VIA_DE_LA_SESION` en `workers/patrocinio/src/pollar.ts`. Se compara sin importar mayúsculas ni espacios alrededor
-  (`google`, `GOOGLE` y `Google` valen), pero lo que escribe el verify con una cuenta de Google todavía no se midió con una
-  respuesta real. Si no coincide, en modo estricto no entra nadie.
+  (`google`, `GOOGLE` y `Google` valen). Rige para anotarse en una campaña de cuentas y para activar al pagar. En una de personas la
+  sala lee el token de Google y no mira este campo. Si no coincide, en modo estricto no pasa nadie por esos dos caminos.
   Cada rechazo por la vía deja una línea en el registro, `{"evento":"via-rechazada","datos":{"valor","modo"}}`, con lo que mandó el
   proveedor (sin espacios al principio ni al final, minúsculas, solo letras, números y `.` `-` `_` `:`, hasta 32 caracteres, con `~`
   al final si al limpiarlo se perdió algo, o `sin-campo`, `no-es-texto` o `vacio`) y nada de la persona: ni cuenta, ni correo, ni
@@ -380,7 +380,7 @@ puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el p
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
-gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
+gana, desde su cuenta, a la que esa persona dejó en su fila o a la dirección que le pase. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 

@@ -535,6 +535,55 @@ describe("con el premio puesto y otro envío en camino", () => {
   });
 });
 
+describe("avisa cuando ya no usa la cuenta de la página", () => {
+  const cerrar = (): void => document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+  const abrir = (m: Mundo): ReturnType<typeof vi.fn<() => void>> => {
+    const alSoltar = vi.fn<() => void>();
+    abrirMandar({ address: YO, saldo: SALDO, llega: PREMIO, alSoltar }, m);
+    return alSoltar;
+  };
+
+  it("cerrada sin mandar, avisa una vez", () => {
+    const alSoltar = abrir(conCosto());
+    expect(alSoltar).not.toHaveBeenCalled();
+    cerrar();
+    expect(dialogo()).toBeNull();
+    expect(alSoltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("mandado el premio, avisa recién al cerrar, y una vez", async () => {
+    const m = conCosto();
+    const alSoltar = abrir(m);
+    await pegarLaDireccion();
+    principal().click();
+    await vi.waitFor(() => expect(m.enviados).toHaveLength(1));
+    await vi.waitFor(() => expect(principal().disabled).toBe(false));
+    expect(alSoltar).not.toHaveBeenCalled();
+    cerrar();
+    expect(alSoltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("cerrada con el envío saliendo, avisa cuando ese envío termina: la cuenta no se va a la mitad", async () => {
+    let termina: (r: ResultadoDelEnvio) => void = () => undefined;
+    let salio = false;
+    const m = conCosto({
+      enviar: () => {
+        salio = true;
+        return new Promise<ResultadoDelEnvio>((r) => void (termina = r));
+      },
+    });
+    const alSoltar = abrir(m);
+    await pegarLaDireccion();
+    principal().click();
+    await vi.waitFor(() => expect(salio).toBe(true));
+    cerrar();
+    expect(dialogo()).toBeNull();
+    expect(alSoltar).not.toHaveBeenCalled();
+    termina("listo");
+    await vi.waitFor(() => expect(alSoltar).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("los textos del premio puesto", () => {
   const TEXTOS: Record<string, { es: string; en: string }> = {
     saldoMandarPremioDe: { es: "Premio de {nombre}", en: "Prize for {nombre}" },

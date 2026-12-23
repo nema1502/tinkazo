@@ -557,7 +557,7 @@ describe("las bases y la vista del celular", () => {
     expect(bases.split("\n")).toHaveLength(8);
     expect(bases).toContain("Se sortean 3 premios de 40 dólares digitales entre todas las personas anotadas.");
     expect(bases).toContain(
-      "Quien gana le muestra su código a Alcancía Andina el día del evento y le pasa la dirección donde recibe dólares digitales. Alcancía Andina le manda el premio ahí.",
+      "Quien gana le muestra su código a Alcancía Andina el día del evento y Alcancía Andina le manda los dólares digitales. La página del sorteo le dice cómo recibirlos.",
     );
     expect(bases.split("\n")[4]).toBe("Recibir el premio es gratis.");
     expect(bases.split("\n")[5]).toBe(TEXTOS_CREAR_CAMPANA.es.ccBase6Mano);
@@ -598,6 +598,71 @@ describe("las bases y la vista del celular", () => {
     const ultimo = ultimoMensaje();
     expect(ultimo.campana.identidad).toBe("persona");
     expect(ultimo.muestras.premio).toBe(true);
+  });
+});
+
+describe("las bases de cuando quien ganaba pasaba su dirección", () => {
+  const HOY = {
+    es: "Quien gana le muestra su código a Alcancía Andina el día del evento y Alcancía Andina le manda los dólares digitales. La página del sorteo le dice cómo recibirlos. Si no se presenta ese día, Alcancía Andina decide qué hacer con el premio.",
+    en: "The winner shows their code to Alcancía Andina on the day of the event and Alcancía Andina sends them the digital dollars. The draw page shows them how to receive them. If the winner doesn't come forward that day, Alcancía Andina decides what to do with the prize.",
+  };
+  const ANTES = {
+    es: "Quien gana le muestra su código a Alcancía Andina el día del evento y le pasa la dirección donde recibe dólares digitales. Alcancía Andina le manda el premio ahí. Si no se presenta ese día, Alcancía Andina decide qué hacer con el premio.",
+    en: "The winner shows their code to Alcancía Andina on the day of the event and gives them the address where they receive digital dollars. Alcancía Andina sends the prize there. If the winner doesn't come forward that day, Alcancía Andina decides what to do with the prize.",
+  };
+  const conLasDeAntes = (archivo: Record<string, unknown>): Record<string, unknown> => {
+    const { es, en } = archivo.bases as { es: string; en: string };
+    const bases = { es: es.replace(HOY.es, ANTES.es), en: en.replace(HOY.en, ANTES.en) };
+    expect(bases.es).toContain(ANTES.es);
+    expect(bases.en).toContain(ANTES.en);
+    return { ...archivo, bases };
+  };
+
+  it("un archivo sin firmar no pasa por escrito a mano: sus bases son las de siempre, con lo que se dice hoy", async () => {
+    const viejo = conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO }));
+    const creador = crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify(viejo));
+    await asentar();
+    expect(creador.formulario().bases).toEqual({ es: null, en: null, moldeEs: null, moldeEn: null });
+    clic("ccp-ir-5");
+    expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain(HOY.es);
+    expect(existe("#ccp-rehacer")).toBe(false);
+  });
+
+  it("uno firmado sigue siendo el que se firmó, y si cambia un dato las bases lo siguen solas", async () => {
+    const texto = JSON.stringify(conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO })));
+    const creador = crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify({ texto, firma: "FIRMA" }));
+    await asentar();
+    expect(creador.formulario().bases).toEqual({ es: null, en: null, moldeEs: null, moldeEn: null });
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    expect(JSON.parse(bajadas[0] ?? "{}")).toEqual({ texto, firma: "FIRMA" });
+    clic("ccp-ir-2");
+    clic("ccp-ganan-menos");
+    clic("ccp-ir-5");
+    expect(existe("#ccp-rehacer")).toBe(false);
+    expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain("Se sortean 2 premios");
+  });
+
+  it("unas escritas a mano sobre las de antes no piden revisarlas si no cambió ningún dato", async () => {
+    const viejo = conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO })).bases as { es: string; en: string };
+    crear({ modo: CON_DOLARES, ...COBRO });
+    llenar();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const f = JSON.parse(localStorage.getItem(CLAVE_DE_GUARDADO) ?? "{}") as FormularioDeCampana;
+    soltar();
+    localStorage.setItem(CLAVE_DE_GUARDADO, JSON.stringify({ ...f, bases: { es: `${viejo.es}\nY un helado.`, en: null, moldeEs: viejo.es, moldeEn: null } }));
+    crear({ modo: CON_DOLARES, ...COBRO });
+    clic("ccp-ir-5");
+    expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain("Y un helado.");
+    expect(existe("#ccp-rehacer")).toBe(false);
+    // Con otro dato sí se avisa, como siempre.
+    clic("ccp-ir-2");
+    clic("ccp-ganan-menos");
+    clic("ccp-ir-5");
+    expect(existe("#ccp-rehacer")).toBe(true);
   });
 });
 

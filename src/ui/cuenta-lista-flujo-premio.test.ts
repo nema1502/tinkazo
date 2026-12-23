@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
   abrir: vi.fn(),
   billetera: null as unknown,
   estado: vi.fn(),
+  sesion: "GAAA",
+  entradas: [] as string[],
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -38,11 +40,11 @@ vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => h.billetera }));
 vi.mock("./cuenta-lista", () => ({ abrirCuentaLista: (...a: unknown[]) => h.abrir(...a) }));
 vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { label: "Google" }, puedeUsarDesbloqueo: async () => false }));
 vi.mock("./wallet-ui", () => ({
-  currentSession: () => ({ address: "GAAA", mail: "ana@example.org" }),
+  currentSession: () => ({ address: h.sesion, mail: "ana@example.org" }),
   estadoDeLaCuenta: () => ({ estado: "dentro", via: "google", nombre: "Ana", inicial: "A", foto: "", direccion: "GAAA" }),
   cerrarSesion: async () => undefined,
-  entrar: async () => undefined,
-  openPicker: async () => undefined,
+  entrar: async () => void h.entradas.push("entrar"),
+  openPicker: async () => void h.entradas.push("ventana"),
 }));
 vi.mock("./modo-ui", () => ({
   pasarAModo: () => true,
@@ -77,6 +79,8 @@ beforeEach(() => {
   h.red = "mainnet";
   h.sinGrabar = false;
   h.practica = false;
+  h.sesion = "GAAA";
+  h.entradas = [];
   h.app.frozen = null;
   h.app.drawn = null;
   h.nombres = [];
@@ -372,6 +376,19 @@ describe("el permiso del premio", () => {
     marcarPremio(sessionStorage, Date.now(), "GAAA");
     await salidas.cerrarSesion({ paraCambiar: true });
     expect(sessionStorage.getItem(CLAVE_PREMIO)).not.toBeNull();
+  });
+
+  it("entrar con otra cuenta, viniendo de la sesión de Tinkazo, abre Google: la página volvió a esa sesión y no queda un botón mudo", async () => {
+    const f = await flujo();
+    f.permitirPasoDelPremio("GAAA");
+    await f.abrirDesdeTusDolares();
+    const salidas = h.abrir.mock.calls[0]?.[1] as { entrarDeNuevo: () => Promise<void> };
+    h.sesion = `tk:${"a".repeat(64)}`;
+    await salidas.entrarDeNuevo();
+    expect(h.entradas).toEqual(["ventana"]);
+    h.sesion = "GAAA";
+    await salidas.entrarDeNuevo();
+    expect(h.entradas).toEqual(["ventana", "entrar"]);
   });
 
   it("en la ventana de Google ya atendida, el paso de quien organiza no se abre, ni con la marca de invitada borrada", async () => {

@@ -80,8 +80,18 @@ export interface DepsDeLosPremios {
 export interface PremiosDelPanel {
   /** El resultado de esa sala está a la vista: la lee, y la sigue leyendo mientras quede un premio sin mandar. */
   mirar: (s: SalaDeCampana) => void;
-  /** Lo que suma la fila de ese puesto, y si puede llevar Mandar. */
-  fila: (puesto: number, nombre: string) => { partes: HTMLElement[]; libre: boolean };
+  /** Cómo va el premio de ese puesto, con la misma cuenta que hace su fila: solo uno `libre` se puede mandar. */
+  estado: (puesto: number) => "libre" | "en-camino" | "mandado" | "sin-saber";
+  /**
+   * El premio de ese puesto está en camino, ya se lo comprobó y no llegó: lo que sigue lo decide quien tiene la cuenta que paga
+   * (anotarlo como pagado, o soltarlo para mandarlo de nuevo).
+   */
+  faltaDecidir: (puesto: number) => boolean;
+  /**
+   * Lo que suma la fila de ese puesto, y si puede llevar Mandar. `conLaCuenta`: la cuenta que paga está en la página. Sin ella la fila
+   * dice cómo va el premio y, si está en camino, deja comprobarlo. Anotarlo como pagado o soltarlo es solo de quien paga.
+   */
+  fila: (puesto: number, nombre: string, conLaCuenta: boolean) => { partes: HTMLElement[]; libre: boolean };
   /**
    * Lee de nuevo la sala y, con el premio libre, da lo que la ventana necesita. `no-libre`: ya se está mandando o ya salió. `sin-sala`:
    * una sala de antes no lleva los premios, y con la bandera apagada se manda como siempre.
@@ -375,10 +385,13 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
       deps.alCambiar();
     });
 
-  function enCamino(puesto: number, nombre: string, p: PremioEnSala): HTMLElement[] {
+  /** La sala dice que ese pago no salió ni puede salir: falta que quien organiza lo confirme. */
+  const sePuedeConfirmar = ({ tx, vencio }: PremioEnSala): boolean => tx !== undefined && vencio === true && confirmables.has(tx);
+
+  function enCamino(puesto: number, nombre: string, p: PremioEnSala, conLaCuenta: boolean): HTMLElement[] {
     const { tx, destino, vencio } = p;
-    const confirmable = tx !== undefined && vencio === true && confirmables.has(tx);
-    const pregunta = confirmando.get(puesto);
+    const confirmable = sePuedeConfirmar(p);
+    const pregunta = conLaCuenta ? confirmando.get(puesto) : undefined;
     if (pregunta !== undefined && (pregunta === "pagado" ? vencio : confirmable)) return preguntar(pregunta, puesto, nombre, p);
     // Lo que se preguntaba ya no corresponde: no vuelve a salir solo más tarde.
     confirmando.delete(puesto);
@@ -386,6 +399,12 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     pasoLaHora();
     const partes = [marcaCon("cpoPremioEnCamino", destino), botonDe(ocupado ? "cpoCargando" : "cpoComprobarPremio", `premio-${puesto}`, () => trabajar(puesto, () => comprobar(puesto, true)))];
     const que = tx === undefined ? undefined : sinSaber.get(tx);
+    if (!conLaCuenta) {
+      // Lo que se dice no nombra botones que acá no están.
+      if (confirmable && que !== "red") partes.push(linea(deps.tx("cpoMandarFaltaCuenta")));
+      else if (que !== undefined) partes.push(linea(loQueSigue(que === "sin-ver" ? "ya" : que, nombre, vencio === true)));
+      return partes;
+    }
     // Con la prueba de que no salió, lo que hay que hacer no es esperar.
     if (confirmable && que !== "red") partes.push(linea(deps.fmt("cpoPremioCasi", { nombre })));
     else if (que !== undefined) partes.push(linea(loQueSigue(que, nombre, vencio === true)));
@@ -433,7 +452,18 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
         if (sala === s) seguir();
       });
     },
-    fila(puesto, nombre) {
+    estado(puesto) {
+      const p = leidos?.[puesto];
+      if (p?.estado === undefined) return p || deps.sala.soloDecide ? "libre" : "sin-saber";
+      return p.estado === "mandado" ? "mandado" : "en-camino";
+    },
+    faltaDecidir(puesto) {
+      const p = leidos?.[puesto];
+      if (p?.estado !== "apartado" || p.tx === undefined || p.vencio !== true || comprobando.has(puesto)) return false;
+      const que = sinSaber.get(p.tx);
+      return que !== "red" && (que !== undefined || sePuedeConfirmar(p));
+    },
+    fila(puesto, nombre, conLaCuenta) {
       const p = leidos?.[puesto];
       if (p?.estado !== "apartado") confirmando.delete(puesto);
       // Con la bandera apagada la fila es la de siempre, salvo que la sala sepa algo de este premio.
@@ -443,7 +473,7 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
         return { partes: [marca(deps.tx("cpoPremioSinLeer")), deps.boton(deps.tx("cpoReintentar"), () => void leer())], libre: false };
       }
       if (p.estado === "mandado") return { partes: [marcaCon("cpoPremioMandado", p.destino)], libre: false };
-      if (p.estado === "apartado") return { partes: enCamino(puesto, nombre, p), libre: false };
+      if (p.estado === "apartado") return { partes: enCamino(puesto, nombre, p, conLaCuenta), libre: false };
       const partes = [marcaCon(p.cuenta === undefined ? "cpoCuentaFalta" : "cpoCuentaLista", p.cuenta)];
       const { deDonde } = cuentaDejada(p);
       if (deDonde !== undefined) partes.push(linea(deDonde, false));

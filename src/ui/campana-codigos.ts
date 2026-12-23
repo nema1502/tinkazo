@@ -84,7 +84,7 @@ export function crearCodigosTapados(deps: DepsDeLosCodigos): CodigosTapados {
       const activo = document.activeElement;
       const tenia: Record<string, string | undefined> = activo instanceof HTMLElement && lista.contains(activo) ? { ...activo.dataset } : {};
       armar();
-      for (const cual of ["codigoDe", "mandarDe"]) {
+      for (const cual of ["codigoDe", "mandarDe", "elegirDe"]) {
         const de = tenia[cual];
         if (de === undefined) continue;
         [...lista.querySelectorAll<HTMLElement>("button")].find((x) => x.dataset[cual] === de)?.focus({ preventScroll: true });
