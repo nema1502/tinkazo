@@ -214,16 +214,16 @@ describe("cada una en su lugar", () => {
     }
   });
 
-  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega al palo del chico", async () => {
+  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega a donde la busca quien pega", async () => {
     const { alturaDeLaArgolla, ojoDeLaRana } = await import("./sapo");
-    const { lugarDeLaPinata, LUGAR_DEL_CHICO } = await import("./pinata");
+    const { lugarDeLaPinata, BUSCA } = await import("./pinata");
     for (let t = 0; t < 40; t += 0.03) {
       // Con los ojos, la rana llega a 0,48.
       expect(alturaDeLaArgolla(t)).toBeGreaterThan(1);
       expect(ojoDeLaRana(t)).toBeGreaterThanOrEqual(0.149);
-      // El palo mide unos 115 por la escala del chico, desde la mano: apunta para arriba y no pasa de acá.
+      // Quien pega se para a un palo de `BUSCA`. Que la punta no toque la piñata entera se mide en `pinata-3d.test.ts`.
       const p = lugarDeLaPinata(t);
-      expect(p.x - 78 * 1.35).toBeGreaterThan(LUGAR_DEL_CHICO + (20 + 115 * Math.cos(0.88)) * 1.25);
+      expect(p.x).toBeGreaterThan(BUSCA + 30);
       expect(Math.abs(p.x)).toBeLessThan(25);
     }
   });

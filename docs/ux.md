@@ -162,6 +162,22 @@ Con su bandera (`src/ui/momentos/bandera.ts`, apagada por defecto) la ficha es l
 
 Los auditores la miran con `--ficha momentos`: `audit-palabras-a-la-vista.mjs` (con los mismos topes, y uno propio para la hoja y la mesa juntas de la compu), `audit-flujo.mjs` y `audit-ui.mjs`. Lo que viene después en la misma bandera: elegir el juego antes de sellar, y el resultado y lo que sigue.
 
+### La pantalla del mundo (22 de diciembre de 2026, detrás de `?mundo=1`)
+
+La herramienta es un lugar (`src/ui/mundo/`, #773). El juego elegido es el fondo, la gente está parada sobre la tecla, los premios flotan entre los dos y la tecla es el borde del escenario. No se llena nada: se toca la cosa misma, y se abre en su ventana. Con su bandera prende también la mesa por momentos, porque se arma encima de ella moviendo lo que ya existe: ningún id cambia, y lo que se elige se escribe donde siempre. Con ella, baja recién al abrir la herramienta y no en la portada. Sin la bandera no baja nada de esto y la página queda igual, y una prueba lo compara (`src/ui/mundo/bandera.test.ts`).
+
+- **El juego** se ve en vivo, con el mismo 3D de la vitrina y las mismas reglas: primero la imagen, uno solo a la vez, y se suelta en el toque de Sellar. A pantalla completa no dibuja más de un millón y medio de píxeles. En la compu va un paso atrás, desenfocado, y al cambiar se ve nítido un segundo. Se pasa con las flechas, deslizando o con las del teclado (con el foco en el juego o en ningún lado, nunca en un botón de otra parte), su nombre abre las cartas de todos y Sorprendeme recorre los que entran y se frena en uno. El que se ve es siempre el que pone el sello. Sorprendeme elige un juego, nunca a una persona.
+- **La gente** es un dibujo con su texto (25 personas). La lista de verdad es la de Tu gente, a la izquierda en la compu y en su ventana en el celular, con un renglón por persona. Las caras no se achican hasta que no se reconocen: con una multitud se ven las que entran, sesenta como mucho, y cuántas son lo dice el número. Por eso con 2.000 anda igual que con 60. En el celular, los renglones de una lista larga se arman al abrir su ventana. Con el teclado la lista es una sola parada del Tab: las flechas de arriba y abajo pasan de una persona a otra y Supr la saca, de a una aunque la tecla quede apretada, así la tecla no queda a cientos de toques. El lector dice lo de las flechas donde hay teclado, y no con el dedo. Quien quiere editar todo como texto abre el cuadro de siempre en un toque.
+- **Los premios** se eligen tocando: un toque suma y otro toque a lo mismo suma otro. Se ordenan arrastrando, o con las flechas desde su asa, y sacar uno tiene vuelta atrás. El de arriba es el primer lugar, como en la mesa.
+- **La tecla** es la de siempre, con todo lo que ya sabe decir antes del toque. Cuando sella dice Sortear entre 25, y en el celular Sortear, con el 25 al lado, que abre la lista. Sin dos personas dice Traé a tu gente y lleva a sumarla.
+- **Arriba**, los tres modos, Prueba u Oficial, Detalles (logo, bases, jugar varias veces, el sonido, el idioma y Mis sorteos) y la cuenta. Donde hay lugar cada uno lleva su palabra.
+- **Lo que se mueve solo** es chico, y es transform u opacity. Con una ventana abierta (del mundo o de la página), con la página escondida, con movimiento reducido o al minuto sin tocar nada no se mueve nada, y desde el toque de Sellar el lugar tampoco. Del minuto quieto lo despierta un toque, o alguien que llega.
+- **Las ventanas.** Si la página abre una de las suyas (elegir de una planilla, la lista en grande), la del mundo le deja el lugar y vuelve al cerrarse. En una pantalla muy baja la ventana es la pantalla entera y Listo va al lado del título. El pie de la página no se ve en el mundo: Cómo funciona, Precios, Términos, Seguridad y la opinión están en Detalles.
+- **Nada se pierde en el camino.** Un nombre escrito y sin sumar entra en la lista al tocar Listo, o al tocar Sortear: ese toque lo suma, y arriba de la tecla queda dicho quién entró y que se toque otra vez, hasta que se toca. Lo que no es un nombre queda en el campo, y el porqué se dice al sumarlo, al tocar Listo o mientras se escribe (lo demasiado largo en el acto, y una sola letra al dejar de escribir), sin llevarse el Deshacer que haya: el toque de Sortear no se frena por eso ni abre nada. Lo que quedó a medio escribir, un nombre o un premio, sigue ahí después de ir a Mis sorteos, de entrar con la cuenta o de dejar la página atrás en el celular. Varias personas separadas con comas entran todas, sin tope de letras y con vuelta atrás, que se retira si la lista cambió por otro lado. El premio escrito entra al tocar Listo, y si parece una búsqueda se avisa antes de cerrar. Los premios elegidos antes de tener gente esperan y vuelven a medida que la lista crece, también después de ir a Mis sorteos o de recargar. Mientras esperan se dice cuáles son, arriba de la tecla y en su ventana, donde se sacan con un toque. El premio que trae un dato de una persona lo dice en su renglón y arriba de la tecla. Lo que hay que ver o responder antes del sello (quien ya ganó, una coma en un nombre) abre Tu gente en ese lugar.
+- **Desde el toque de Sortear no se abre ninguna ventana del mundo ni cambia el juego**, tampoco mientras la tecla dice Revisando. Mientras el mundo baja, tres cuadraditos dicen que algo viene, quietos si se pidió menos movimiento. Si tarda más de dos segundos en bajar se ve la mesa, y a quien la está mirando no se le cambia la página: el mundo aparece la próxima vez que entra. Si algo falla al armarlo, la mesa vuelve entera.
+
+Al sellar, la espera, el show y el resultado son los de siempre. Lo nuevo pesa menos de 53 KB comprimido, sin contar el 3D, y una prueba lo mide (`src/ui/mundo/peso.test.ts`).
+
 ### El presupuesto de texto
 
 Lo que se lee en cada pantalla tiene un tope, y se mide en Chrome:
@@ -423,13 +439,36 @@ Quien organiza probó el sorteo y no entendió la fila de la espera que decía "
 | "Nadie elige" (`.espera-nadie`) | Se esconde en la sala, porque el pie ya lo dice. Queda en el celular de quien mira |
 | Caja de la espera en la página | "Todavía nadie sabe quién gana", después "Ya casi" y al final "Ya se puede sortear." Nada en amarillo: ese color es de quien gana |
 | Celular de quien mira | Calcomanía "En vivo" con un punto que late (quieto con menos movimiento). Se esconde solo la explicación de que no se maneja desde ahí. Al terminar el punto se va, y también el premio que se sorteaba. Con el enlace roto no hay calcomanía |
-| Leyenda del QR | "Escaneá y miralo en tu celular", más grande para leerse desde el fondo |
+| Leyenda del QR | "Miralo en tu celular", a la vista y más grande para leerse desde el fondo. Desde el 22 de diciembre de 2026 el QR mide un tercio del alto de la pantalla y es el de todo el evento (más abajo) |
 | Número del sorteo, al pie de la sala | "Sorteo #291", sin pedir que lo anoten |
 | "Mostrar la espera en grande" y "Mostrar en grande" | Sin cambio |
 
 Un orden de turnos y un Amigo secreto no tienen quién gane: su pie con sello y la línea "Nadie elige" siguen diciendo lo de antes ("18 en la lista, sellada: ya nadie la puede cambiar." y "Nadie puede elegir el número: tampoco quien organiza."), que no habla de ganar.
 
 Lo que deja de verse se esconde por CSS o deja de pintarse, y ninguna clave sale del diccionario. La fila de números vuelve con `?numeros=1` (y `?numeros=0` la apaga aunque el interruptor esté prendido): para mirarla, no para el evento.
+
+## Un enlace para todo el evento (22 de diciembre de 2026)
+
+Quien mira entra una vez y se queda. El enlace nace con la lista, antes de sortear, y sirve hasta el último premio (`src/juntos/`, y D-33 en [architecture.md](architecture.md)).
+
+| Momento | En la sala | En el celular de quien mira |
+|---|---|---|
+| Antes de sortear | Que lo vean en su celular, al lado de la lista: el QR tan grande como entre y Mandar al grupo, que abre el menú del teléfono o WhatsApp con el mensaje escrito. La lista en grande lleva el mismo enlace | Quedate acá, qué se sortea, cuánta gente hay y ¿Estás en la lista? |
+| La espera | El mismo QR, de un tercio del alto de la pantalla, con su frase. Si el enlace tarda más de dos segundos y medio sale el de ese sorteo, y ese QR ya no cambia: hay gente escaneándolo. El del evento va en el sorteo que sigue | La misma espera |
+| Cada premio | Siguiente premio, como siempre | El mismo juego, solo, medio segundo detrás. Nunca muestra quién ganó antes que la sala |
+| Entre premio y premio | Nada nuevo | Lo que salió, y cuántos faltan |
+| Al final | Nada nuevo | Lo que salió, Compartir y Comprobarlo, hasta que aparece solo el sorteo que sigue |
+
+- **¿Estás en la lista?** Se busca escribiendo, nunca bajando por la lista, y se puede saltear con Solo quiero mirar. Queda guardado solo en ese celular, y se olvida cuando termina el en vivo o a las doce horas. Se pregunta antes de que se cierre la lista y con el resultado a la vista, nunca en la cuenta ni en el show. Quien estaba escribiendo cuando se cerró la lista lo termina. Si sale su nombre, el celular festeja y dice Acercate a quien organiza: no lleva botón de reclamar ni código, porque cualquiera puede elegir cualquier nombre. Con dos personas que se llaman igual, lo dice.
+- **El celular nace callado**, con un botón para prender el sonido: en una sala con parlante, cien teléfonos medio segundo detrás son un eco.
+- **La pantalla no se apaga** mientras puede pasar algo. Sin novedades en media hora, se deja apagar.
+- **Si se corta internet** lo dice arriba, sin tapar nada, y al volver está donde está la sala. Si la página de la sala se recarga o se apaga a mitad de un sorteo, dice que se cortó, no muestra quién ganaba y no pregunta nada nuevo.
+- **La página de la sala tiene que quedar abierta**: es la que marca la hora. Lo dice donde se manda el enlace.
+- **Si los celulares van atrasados** (sin internet un rato, o el servicio pide esperar), o si el enlace que se mandó quedó viejo porque la página estuvo cerrada más de seis horas, la invitación lo dice y su botón, al lado de la lista, lleva una marca. Donde no hay nada que seguir (un Amigo secreto, una lista cerrada sin sello) el botón no está, y si igual se abre dice que se mira en la pantalla grande, con la lista en grande a un toque, sin culpar a la conexión. En la espera y en el show no aparece nada.
+- **El QR del resultado no arma un enlace nuevo.** Si el del evento ya está y al día, muestra ese. Si no, el de este sorteo, que abre en el acto y trae lo que salió aunque la sala se haya quedado sin internet.
+- **Terminar el en vivo.** Con el enlace ya abierto, la misma pantalla que lo manda deja terminarlo, en dos toques: el QR deja de abrir y se borran las copias de la lista. Sin tocar nada pasa solo a las doce horas del último sorteo. Los celulares dicen que terminó y lo que salió queda a la vista. Quien abre el enlace de otro día, que ya no puede cambiar, también lee que terminó, con un botón para ir a la página.
+
+En una campaña de empresa, en un Amigo secreto, en la demo, en el ensayo y en el stand no hay enlace del evento.
 
 ## El resultado y las pantallas sueltas (20 de noviembre de 2026)
 
@@ -550,6 +589,17 @@ Quedan en la página (los escribe el código y los auditores los leen) pero no s
 Después del resultado, "Compartir el resultado" es el botón grande, salvo que queden lugares del mismo sorteo. Mientras el sello tenga lugares que la sala no vio, el botón dice solo "Siguiente premio", la línea de abajo anuncia "Sigue el lugar N de M." y cada toque muestra el lugar que sigue del mismo sello, sin volver a la lista. Con el último lugar a la vista (o con un solo lugar), ese botón pasa a "Otro premio", secundario, y con él la lista queda sin quienes ganaron, y el próximo sello sugiere **otro** juego de los que encajan con la gente que queda (`juegoSiguiente` en `src/ui/recomendar.ts`: el siguiente en el orden de la recomendación, y vuelve al primero; sin azar), sin obligar a elegir. **El foco cae en "Sellar la lista"**, la acción principal del paso que sigue (con Cambiar lista, en el cuadro, con el cursor al final, en un renglón nuevo, y nada marcado: escribir o pegar suma): hasta el 26 de octubre de 2026 caía en el premio con un mouse, pero el premio está dentro del pliegue "Premio y subir CSV", cerrado, y `focus()` sobre algo escondido no hace nada: el foco se perdía junto con el botón que acababa de desaparecer. El premio se escribe igual, un Tab más arriba.
 
 **Nada adelanta a los que faltan** (issue #630, 20 de diciembre de 2026). Con un sello de varios premios, mientras quedan lugares que la sala no vio, Compartir, Copiar el mensaje, WhatsApp, Correo y el QR del comprobante de la página no están, y el panel de los premios pagados tampoco: todos nombran a todos los ganadores, y con premios distintos el que falta es justo el premio mayor, que sale al final. Es lo mismo que hace el celular de quien mira (#627). Con el último lugar a la vista vuelven, y Compartir es otra vez la acción principal. Mientras tanto la principal es Siguiente premio, que nombra el premio que sigue (Siguiente: Parlante). Ver de nuevo repite solo los lugares que ya se vieron, en el orden en que los vio la sala. El celular de quien mira sigue el mismo orden: juega el lugar del primer show de la sala y pone cada lugar en su puesto cuando la sala lo muestra.
+
+**El juego del premio que sigue** (#773, 22 de diciembre de 2026, con la pantalla del mundo). Mientras quedan premios por mostrar, al lado de Siguiente está la carta del juego con que sale el próximo: su foto en 3D, su nombre y el signo de cambiar (`src/ui/show/que-sigue.ts`, `carta-juego.ts`).
+
+- **Es una elección a la vista, nunca una pregunta** (principio 9). Si nadie la toca, todo sigue como siempre, y entre el toque de Siguiente y el show no aparece nada. Un toque abre los juegos encima de los botones y otro lo elige. Tocar afuera o Escape cierra sin cambiar. La escena se achica lo justo para hacerles lugar: quien ganó y su nombre se ven enteros en todas las pantallas.
+- **Vale para el premio que sigue y los que vienen después**, hasta que se cambie otra vez. Al armar el sorteo, cada premio puede tener su juego en su renglón, con la misma carta, y ese se respeta. Por defecto es el mismo para todos (`src/ui/juego-por-premio.ts`).
+- **Es solo presentación**: no entra en lo que se sella ni en el comprobante, y no dice nada de quién gana. Se ofrecen los juegos que van con la gente que queda en ese show.
+- **Siguiente sigue siendo del control de presentación.** Quien elige con el dedo o el mouse deja el foco en Siguiente. Con el teclado, y el foco en la carta, las flechas de los costados pasan de juego.
+- **Los celulares que miran cambian de juego con la sala**: el juego viaja en la misma escritura que la hora de ese premio, nunca antes ni después.
+- **Los premios que quedan** van en una fila chica con el que sigue marcado, y se miran sin tocar. En qué orden se ven sale del texto sellado (`src/ui/orden-de-premios.ts`), y con esa cuenta lo saben la sala, los celulares y la repetición: cambiarlo solo en la sala le mostraría a un celular a quien todavía no salió.
+
+Las fotos (`public/juegos/carta/`) son recortes de las del sitio (`src/sitio/mundos/`), de noche y de día.
 
 ### La espera, como pre-show
 

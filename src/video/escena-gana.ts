@@ -12,6 +12,7 @@ import { LADO } from "../premios-vivos/grilla";
 import { pintarPremio } from "../premios-vivos/lienzo";
 import { nombresParaGanar, RENGLON } from "./letra";
 import { cartel, COLOR, entre01, escribir, llamita, llega, marca, medidor, medirLugar, mezcla, papelitos, parrafo, pintarFondo, premioSuelto, rebota, suave } from "./lienzo";
+import { CUERPO, pararMuneco, type Munecos } from "./munecos";
 import { gente } from "./publico";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
@@ -36,36 +37,45 @@ type Dibujante = (c: Pincel, x: number, piso: number, u: number, t: number) => v
 const MARCO = medidas("grande", "gana"), HUNDE = 4;
 
 /** `desde`: de cuántas celdas de alto cae su premio. Es la misma figura que en la herramienta y en la foto, con sus mismos brazos. */
-function ganador(cara: Clave | null, dibujo: Dibujo, desde: number): Dibujante {
+function ganador(cara: Clave | null, dibujo: Dibujo, desde: number, munecos: Munecos | null): Dibujante {
   return (c, x, piso, u, t) => {
     // Quieta, cada celda mide píxeles enteros. Mientras cambia de tamaño se achica la que sigue.
     const celda = Math.ceil(u - 0.01), e = (u / celda) * mezcla(0.6, 1, rebota(t / 0.26)), llego = entre01(t / ATAJA);
     const ritmo = (t - 0.7) * 6.4, baila = t > 0.7 ? Math.round(Math.sin(ritmo) * 1.4) : 0, brinca = t > 0.7 ? Math.round(Math.abs(Math.sin(ritmo)) * 2) : 0;
     const cede = t >= ATAJA && t < ATAJA + 0.2 ? Math.round(Math.sin(((t - ATAJA) / 0.2) * Math.PI) * 2) : 0, lado = (MARCO.alto + 1) * celda;
     // Las manos suben a encontrarse con el premio.
-    const persona = lienzoDeFigura(cara, lado, { nivel: "grande", gesto: { sube: mezcla(0.3, 1, suave(llego)), brillo: true }, tonos: TONOS_GANA.oscuro });
+    const muneco = munecos?.gana(cara, ritmo / (4 * Math.PI));
+    const persona = muneco ? null : lienzoDeFigura(cara, lado, { nivel: "grande", gesto: { sube: mezcla(0.3, 1, suave(llego)), brillo: true }, tonos: TONOS_GANA.oscuro });
     const L = lugarEnLienzo("grande", -lado / 2, -lado, lado), suyo = (LADO + 2) * Math.floor(L.lado / LADO), aire = (suyo - L.lado) / 2;
     c.save();
     c.translate(Math.round(x + baila * u), Math.round(piso + (HUNDE - brinca + cede) * u));
     c.scale(e, e);
     c.drawImage(premioSuelto(dibujo, suyo, t % 2.1 > 1.85 ? "cerrados" : "abiertos"), Math.round(L.x - aire), Math.round(L.y - aire - (1 - llego * llego) * desde * celda));
-    c.drawImage(persona, Math.round(-lado / 2), -lado);
+    if (persona) c.drawImage(persona, Math.round(-lado / 2), -lado);
+    else if (muneco) {
+      // Sus manos quedan justo debajo del premio, y los pies, detrás del cartel.
+      const pisa = HUNDE * celda;
+      c.shadowColor = "rgba(255,198,41,.72)";
+      c.shadowBlur = 5 * celda;
+      pararMuneco(c, muneco, 0, -pisa, (-(L.y + L.lado) - pisa) / CUERPO.manos);
+      c.shadowBlur = 0;
+    }
     c.restore();
   };
 }
 
-export function escenaDeQuienGano(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: QrDelVideo | null): Escena {
+export function escenaDeQuienGano(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: QrDelVideo | null, munecos: Munecos | null = null): Escena {
   const vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma], van = s.ganaron.slice(0, CABEN), uno = van.length === 1;
   const nombres = nombresParaGanar(s.participantes, van.map((g) => g.persona)), cielo = dibujos[0] === "usdc";
   const fondo = { noche: cielo ? COLOR.cielo : COLOR.noche, luz: cielo ? COLOR.luzDelCielo : COLOR.amarillo, estrellas: cielo };
   // Con uno solo, la gente está detrás, a los dos costados. Con varios, abajo de todos.
   const tribuna = uno ? (vertical ? { x: 0, ancho: m.ancho, arriba: PISO - 256, abajo: PISO, medio: 196 } : { x: 0, ancho: 620, arriba: 470, abajo: m.alto, medio: 210 }) : vertical ? { x: 0, ancho: m.ancho, arriba: 1130, abajo: m.alto } : { x: 0, ancho: 780, arriba: 560, abajo: m.alto };
-  const publico = gente(caras, tribuna, vertical || uno ? 6 : 5, s.ganaron.map((g) => g.persona));
+  const publico = gente(caras, tribuna, vertical || uno ? 6 : 5, s.ganaron.map((g) => g.persona), munecos);
   const columnas = van.length <= 3 ? van.length : van.length === 4 ? 2 : Math.ceil(van.length / 2), filas = Math.ceil(van.length / Math.max(1, columnas));
   const zona = vertical ? { x: 24, y: 264, ancho: m.ancho - 48, alto: 540 } : { x: 24, y: 120, ancho: 800, alto: 560 };
   const cadaX = zona.ancho / columnas, cadaY = zona.alto / filas, letra = Math.min(52, cadaX * 0.2, cadaY * 0.12), deNombre = letra * 2.2 + 12;
   const talla = uno ? (vertical ? 7 : 6) : Math.max(1, Math.floor(Math.min(cadaX / (MARCO.ancho * 0.93), (cadaY - deNombre) / (MARCO.alto - 2))));
-  const figuras = van.map((g, i) => ganador(caras[g.persona] ?? null, dibujos[i] ?? "sorpresa", uno ? 60 : i < columnas ? 24 : 10));
+  const figuras = van.map((g, i) => ganador(caras[g.persona] ?? null, dibujos[i] ?? "sorpresa", uno ? 60 : i < columnas ? 24 : 10, munecos));
 
   /** El renglón de arriba del nombre: Ganó, su premio en chico y cómo se llama. */
   const premio = (c: Pincel, x: number, y: number, px: number, ancho: number): void => {

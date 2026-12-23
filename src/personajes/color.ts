@@ -1,5 +1,6 @@
 /**
- * Un color por persona, para lo suyo que no es su figura: la onda de un golpe, un aro. No significa nada, solo separa.
+ * Un color por persona: el de su ropa y su gorro (`paleta.ts`), y el de lo suyo que no es su figura, como la onda de un golpe o un
+ * aro. No significa nada, solo separa.
  *
  * Son los acentos de la marca (docs/marca.md) sin el amarillo, que es de quien ganó y de nadie más: antes del resultado nadie
  * puede tenerlo.
@@ -13,7 +14,9 @@ export const COLORES: readonly string[] = ["#e93d9c", "#ff7a1a", "#00a896", "#6c
 /** El gris apagado de la marca, para el hueco neutro. */
 export const COLOR_SIN_NOMBRE = "#6b655b";
 
+/** Lo que le toca a un nombre entre varios. Sale del nombre a secas: la clave que da una lista trae algo más al final, y no cambia por eso. */
+export const toca = (clave: Clave, que: string, n: number): number => semilla(`${que} ${clave.split(SEPARADOR)[0]}`) % n;
+
 export function colorDePersona(clave: Clave | null): string {
-  // Sale del nombre a secas: la clave que da una lista trae algo más al final, y el color no cambia por eso.
-  return (clave !== null && COLORES[semilla(`color ${clave.split(SEPARADOR)[0]}`) % COLORES.length]) || COLOR_SIN_NOMBRE;
+  return (clave !== null && COLORES[toca(clave, "color", COLORES.length)]) || COLOR_SIN_NOMBRE;
 }

@@ -6,6 +6,7 @@ import type { Dibujo } from "../premios-vivos/dibujos";
 import { ANTES, type FuenteDelJuego } from "./juego";
 import { RENGLON } from "./letra";
 import { COLOR, entre01, escribir, medidor, medirLugar, mezcla, parrafo, premioSuelto } from "./lienzo";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { gente } from "./publico";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -39,10 +40,10 @@ const CERCA = 1.5;
 /** El lugar que se guarda al lado del grupo para los nombres. */
 const PARA_NOMBRES = 260;
 
-export function escenaDelJuego(s: SorteoDelVideo, m: Medida, fuente: FuenteDelJuego, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Escena {
+export function escenaDelJuego(s: SorteoDelVideo, m: Medida, fuente: FuenteDelJuego, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Escena {
   const rotulos = new Map<number, Rotulo>(), piso = m.arriba + 74, techo = m.alto - m.abajo;
   // En vertical queda tierra vacía abajo: ahí se para la gente, la misma que en las otras escenas.
-  const publico = m.alto > m.ancho ? gente(caras, { x: 0, ancho: m.ancho, arriba: 1130, abajo: m.alto }, 6) : null;
+  const publico = m.alto > m.ancho ? gente(caras, { x: 0, ancho: m.ancho, arriba: 1130, abajo: m.alto }, 6, [], munecos) : null;
   let mira: { x: number; y: number; z: number } | null = null, antes: readonly Figura[] = [];
 
   /** Si la cámara saltó: lo que venía de la toma anterior no sirve para esta. */
@@ -73,7 +74,9 @@ export function escenaDelJuego(s: SorteoDelVideo, m: Medida, fuente: FuenteDelJu
     c.fill();
     c.save();
     c.clip();
-    c.drawImage(lienzoDeFigura(caras[persona] ?? null, cara, { nivel: "chico" }), Math.round(x + px * 0.15), Math.round(y + alto * 0.05));
+    const suya = caras[persona] ?? null, muneco = munecos?.cara(suya), cx = Math.round(x + px * 0.15), cy = Math.round(y + alto * 0.05);
+    if (muneco) ponerMuneco(c, muneco, cx, cy, cara);
+    else c.drawImage(lienzoDeFigura(suya, cara, { nivel: "chico" }), cx, cy);
     c.restore();
     escribir(c, texto, x + cara + px * 0.35, y + alto * 0.68, px, { peso: 800 });
     c.restore();

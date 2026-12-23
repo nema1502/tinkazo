@@ -6,6 +6,7 @@ import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
+import { pantallaDelShow } from "./show/enganche";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -52,7 +53,7 @@ export const REGLA_ORDEN: Partial<Record<Game, string>> = {
  * dice: con tres premios, "gana el último que sigue bailando" era mentira para
  * el segundo y el tercero.
  */
-export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany" };
+export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", pinata: "gcPinataMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany" };
 
 /**
  * La regla de cada juego en una ronda del stand: quién sale. Ahí nadie gana ni se lleva un premio y no hay número público.
@@ -188,7 +189,7 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
     // "1 premio" sin decir cuál (revisión del experto en sorteos).
     (premio || deLugar
       ? orden
-        ? `<p class="gc-premio"><span>${esc(t("cortinaSeOrden"))}</span></p>`
+        ? `<p class="gc-premio gc-orden"><span>${esc(t("cortinaSeOrden"))}</span></p>`
         : `<p class="gc-premio"><span>${esc(rotuloPremio)}</span>${premio ? ` ${esc(premio)}` : ""}</p>`
       : "") +
     ya +
@@ -247,6 +248,7 @@ export function showGameCard(
   const total = CARD_SECONDS + cuenta;
   el.style.setProperty("--gc-ms", `${total * 1000}ms`);
   const fondo = (g: Game): void => {
+    el.dataset.juego = g;
     if (tieneCaptura(g)) el.style.setProperty("--gc-img", `url("/juegos/${g}.webp")`);
     else el.style.removeProperty("--gc-img");
   };
@@ -261,6 +263,8 @@ export function showGameCard(
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
   document.body.appendChild(el);
+  // Con la pantalla del mundo (`show/`), la misma tarjeta con la cara nueva. Sus tiempos no cambian.
+  pantallaDelShow()?.tarjeta(el, premio);
   // Si la espera era el viaje en micro, el micro se va y deja ver la tarjeta, que ya está puesta y contando.
   llegarAlJuego();
   // El foco a la tarjeta: con el foco en un botón de atrás, Enter o espacio
@@ -426,6 +430,7 @@ export function showGameCard(
     const c = el.querySelector(".gc-caja");
     if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena, placa);
     fondo(g);
+    pantallaDelShow()?.tarjeta(el, premio);
   };
   return { ready, hide, update };
 }

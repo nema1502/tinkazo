@@ -14,8 +14,7 @@ import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
-import { cabecera, dibujosDeLaGente, pie, type Aqui, type Textos } from "./piezas";
-export { FIGURAS_APARTE, figuraAparte } from "./piezas";
+import { cabecera, pie, type Aqui, type Textos } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
 import { corto } from "./paginas/corto";
 import { evento } from "./paginas/evento";
@@ -45,8 +44,6 @@ export interface PaginaArmada {
   /** Los módulos y las hojas de la página, en orden. */
   readonly guiones: readonly string[];
   readonly hojas: readonly string[];
-  /** Con un grupo de gente: cuántos dibujos distintos van al principio. */
-  readonly conGente?: number;
 }
 export type Pagina = (c: Contexto) => PaginaArmada;
 
@@ -74,6 +71,8 @@ export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>
 
 /** Las hojas de todas las páginas nuevas, antes que la propia. */
 const HOJAS = ["/src/sitio/base.css", "/src/sitio/marco.css", "/src/sitio/piezas.css", "/src/premios-vivos/premios-vivos.css"];
+/** La hoja de estilo pide el dibujo del grupo por acá: la página le pone la marca de lo que trae (`conVersion`), y la hoja sola no podría. */
+const DEL_GRUPO = `<style>:root{--grupo:url("/gente/grupo.webp")}</style>`;
 const hoja = (ruta: string): string => `<link rel="stylesheet" href="${ruta}" />`;
 
 const HOJAS_DE_LA_PORTADA = [...HOJAS.filter((h) => !h.endsWith("/base.css")), "/src/sitio/portada.css"];
@@ -95,16 +94,15 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
   const html = sinComentarios(conLaCuentaDelPremio(env, original));
   if (archivo === "index.html") {
-    return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n</head>`);
+    return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   }
   const armar = PAGINAS[archivo];
   if (!armar) return null;
   const cuerpo = html.indexOf("<body"), fin = html.lastIndexOf("</body>");
   if (cuerpo < 0 || fin < 0 || !html.includes("</head>")) throw new Error(`${archivo} no tiene la forma de una página: falta su cuerpo o su cabeza.`);
   const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
-  const cabeza = html.slice(0, cuerpo).replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n</head>`);
+  const cabeza = html.slice(0, cuerpo).replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   return `${cabeza}<body class="sitio ${p.clase}">
-${p.conGente ? dibujosDeLaGente(p.conGente) : ""}
 ${cabecera(c.t, p.aqui)}
 <main>${p.main}
 </main>
@@ -115,10 +113,20 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 `;
 }
 
+/**
+ * Las fotos y las figuras con una marca de lo que traen adentro. Su nombre no cambia y el navegador las guarda un día: así, el día que
+ * cambia un dibujo, la página pide el nuevo y no el que ya tenía.
+ */
+export const conVersion = (html: string, de: (ruta: string) => string): string =>
+  html.replace(/"\/((?:mundos|gente)\/[\w-]+\.webp)"/g, (_, ruta: string) => `"/${ruta}?v=${de(ruta)}"`);
+
 /** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
 const SIN_LA_HOJA = ["escucha.html"];
-/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
-export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
+/**
+ * Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. Las de quien participa con su
+ * cara nueva llegan marcadas con `data-cara` (`src/campana/cara/en-el-build.ts`), traen su propia hoja y no bajan la de la herramienta.
+ */
+export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) || html.includes(' data-cara="1"') ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
 /**
  * Esa hoja, delante de las demás en la página ya armada. Pedida desde el HTML, Vite la deja al final, y así le ganaba a la hoja propia de
  * cada página, que va después y la corrige.
