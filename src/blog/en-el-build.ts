@@ -4,6 +4,7 @@ import { clave } from "../personajes/clave";
 import type { Gesto } from "../personajes/piezas";
 import { LUGAR } from "../personajes/poses";
 import { figuraSvg } from "../personajes/svg";
+import { TONOS_DE_LA_PAGINA, TONOS_DE_LA_PAGINA_GANA } from "../personajes/tonos";
 import { DIBUJOS, type Dibujo } from "../premios-vivos/dibujos";
 import { dibujoSvg } from "../premios-vivos/svg";
 import { svgDeLlama, type PoseDeLlama } from "../ui/llama-poses";
@@ -167,7 +168,7 @@ export function dibujar(archivo: string, html: string): string {
       if (gesto && !GESTOS.includes(gesto)) fallar(archivo, `no hay un gesto ${gesto}`);
       const premio = sacar("premio");
       if ((gesto === "gana") !== premio in DIBUJOS) fallar(archivo, "quien gana sostiene un premio de los que hay, y los demás ninguno");
-      svg = figuraSvg(quien, sacar("chica") ? "chico" : "grande", (gesto || undefined) as Gesto | undefined);
+      svg = figuraSvg(quien, sacar("chica") ? "chico" : "grande", (gesto || undefined) as Gesto | undefined, gesto === "gana" ? TONOS_DE_LA_PAGINA_GANA : TONOS_DE_LA_PAGINA);
       if (premio) {
         const { x, y, lado } = LUGAR.grande;
         svg = svg.replace(/<\/svg>$/, `${dibujoSvg(premio as Dibujo, "premio").replace("<svg ", `<svg x="${x}" y="${y}" width="${lado}" height="${lado}" `)}</svg>`);

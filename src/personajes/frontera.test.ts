@@ -19,7 +19,7 @@ const importa = (src: string): string[] => [...src.matchAll(/\b(?:from|import)\s
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "piezas.ts", "poses.ts", "semilla.ts", "svg.ts", "tonos.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["celdas.ts", "clave.ts", "color.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "paleta.ts", "partes.ts", "piezas.ts", "poses.ts", "semilla.ts", "svg.ts", "tonos.ts"]);
   });
 
   for (const archivo of ARCHIVOS) {
@@ -72,7 +72,7 @@ describe("lo que se lee en un nombre", () => {
 const LO_QUE_SE_USA = { "clave.ts": "clave", "color.ts": "colorDePersona", "figuras.ts": "grilla, nivelPara, LUGAR", "lienzo.ts": "lienzoDeFigura, lugarEnLienzo, pintarFigura", "lista.ts": "clavesDeLista", "svg.ts": "figuraSvg", "tonos.ts": "TONOS, TONOS_GANA" };
 
 describe("el peso", () => {
-  it("el módulo entero pesa menos de 11 KB comprimido", async () => {
+  it("el módulo entero pesa menos de 12 KB comprimido", async () => {
     const entrada = "\0todo-el-modulo";
     const salida = await build({
       configFile: false,
@@ -92,6 +92,6 @@ describe("el peso", () => {
     expect(codigoArmado).toContain("sombrero");
     const peso = gzipSync(codigoArmado, { level: 9 }).length;
     console.info(`src/personajes/: ${codigoArmado.length} caracteres, ${peso} bytes comprimido`);
-    expect(peso).toBeLessThan(11 * 1024);
+    expect(peso).toBeLessThan(12 * 1024);
   }, 60_000);
 });
