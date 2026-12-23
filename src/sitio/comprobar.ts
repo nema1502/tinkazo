@@ -35,7 +35,11 @@ const A_MEDIAS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   vVerdictWaiting: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
 };
 const SIN_TESTIGO: Readonly<Record<string, string>> = { "s-p1": "sP1Nadie" };
-const queFalta = (): Readonly<Record<string, string>> => A_MEDIAS[Object.keys(A_MEDIAS).find((k) => texto(k) === $("verdict-title")?.textContent) ?? ""] ?? SIN_TESTIGO;
+/** Un evento con varios sorteos dice qué le falta en su veredicto. Lo único que cambia acá es un número que todavía no salió. */
+const evento = (): string | undefined => document.body.dataset.evento;
+const ESPERANDO: Readonly<Record<string, string>> = { "s-p2": "sP2Falta", "s-p3": "sP3Espera" };
+const queLeFalta = (): Readonly<Record<string, string>> => ($("verdict")?.dataset.falta === "esperando" ? ESPERANDO : {});
+const queFalta = (): Readonly<Record<string, string>> => evento() ? queLeFalta() : A_MEDIAS[Object.keys(A_MEDIAS).find((k) => texto(k) === $("verdict-title")?.textContent) ?? ""] ?? SIN_TESTIGO;
 
 /**
  * Los otros sellos de la misma lista llegan un momento después del verde y lo pueden bajar a amarillo. La fiesta y el oro los esperan,
@@ -44,6 +48,8 @@ const queFalta = (): Readonly<Record<string, string>> => A_MEDIAS[Object.keys(A_
 const ESPERA_DE_LOS_SELLOS_MS = 2500;
 let sinEsperar = false, esperando = false;
 function yaSePuedeFestejar(): boolean {
+  // Un evento avisa solo cuándo terminó de mirar (`src/verify-v3.ts`).
+  if (evento()) return evento() !== "mirando";
   if (sinEsperar || $("sec-seals")?.style.display === "block") return true;
   if (!esperando) setTimeout(() => {
     sinEsperar = true;
@@ -88,7 +94,7 @@ function pintar(): void {
   // El registro que falta grabar no es de la lista: lo cuenta el renglón del resultado.
   if (falta["s-p3"]) leidas.delete(texto("vCheckChain"));
   // Una lista que cuadra y que nadie selló no se puede dar por cerrada antes, diga lo que diga el resto.
-  const nadieLaSello = leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
+  const nadieLaSello = !evento() && leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
   for (const { id, bien, mal, de } of TRES) {
     const fila = $(id), b = fila?.querySelector("b"), leido = estadoDeTres(leidas, de, texto, termino);
     const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);

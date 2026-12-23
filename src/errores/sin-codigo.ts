@@ -18,6 +18,7 @@ const NOCHE_SIN_LEER =
   "Comprobar no cambia de color por la noche (protocolo 7.4) y lo dice en una línea sin color. En la página del evento el veredicto de arriba ya no sale verde cuando no se pudo mirar la noche: ese aviso acompaña a ese amarillo. Quien recarga lo vuelve a intentar.";
 const NOCHE_VEREDICTO =
   "Es el amarillo de la página del evento cuando no se pudo mirar la noche: dice qué falta, no acusa a nadie, y al recargar se vuelve a leer. Con la línea de Esa noche debajo, que lo explica.";
+const EVENTO_SIN_LEER = "Comprobar un evento queda en amarillo y dice qué no se pudo mirar. Al comprobar de nuevo se vuelve a leer.";
 const CON_SU_CAUSA = "Avisa con el código de su causa, que se pasa aparte: el mismo texto sale por causas distintas.";
 const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectura se repite al volver a la pestaña y avisar cada vez sería ruido.";
 
@@ -36,7 +37,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer`),
   ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
-  ...con(APARATO, `histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso`),
+  ...con(APARATO, `histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso noSeMando`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
@@ -44,6 +45,8 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   // La noche completa a la vista (#667): sale solo con `?noche=1`, en la página del evento y en Comprobar.
   ...con(NOCHE_SIN_LEER, `nocheSinMirar nocheTandaSinVerUna nocheTandaSinVer`),
   ...con(NOCHE_VEREDICTO, `evTituloNocheSinMirar evDetalleNocheSinMirar`),
+  // La página que comprueba un evento con varios sorteos (#763).
+  ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otrosMal salaMal`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
   ...con(RELECTURA, `inNoLeimos`),
 };
