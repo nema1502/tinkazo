@@ -10,6 +10,9 @@ import { PROOF_VERSION, proofUrl } from "../protocol/proof";
  * nuestros textos no se vuelve a interpretar, en ningún lugar.
  */
 
+// La cadena no contesta nunca. Si la pregunta se cortaba al sacar la red de mentira, volvía con la página de la prueba ya cerrada.
+vi.mock("../stellar/seals", async (original) => ({ ...(await original<typeof import("../stellar/seals")>()), sealsOfAccount: () => new Promise<null>(() => undefined) }));
+
 const WHO = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
 const RARO = "Feria $& $1 $$ {nombre} {e} {n}";
 

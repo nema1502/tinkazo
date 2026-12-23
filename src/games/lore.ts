@@ -219,6 +219,19 @@ export const LORE: Record<string, Lore[]> = {
       hue: "magenta",
     },
   ],
+  sapo: [
+    {
+      // "Una isla boliviana quiere convertirse en santuario para la rana del Titicaca" (EFE, 13 de abril de 2019): las ranas
+      //  "atraen la lluvia", y "cuando falta agua en el lugar los pobladores hacen un ritual con música autóctona y bailes para
+      //  hacer «cantar» a unas cuantas ranas para que atraigan la lluvia a la isla", contó el Sullka Mallku de la isla. El coro y la
+      //  corona del juego son de Tinkazo: la tarjeta no los da por costumbre.
+      q: "loreSapoQ",
+      a: "loreSapoA",
+      href: "https://www.lostiempos.com/tendencias/interesante/20190413/isla-boliviana-quiere-convertirse-santuario-rana-del-titicaca",
+      src: "Los Tiempos y EFE (lostiempos.com)",
+      hue: "teal",
+    },
+  ],
   totora: [
     {
       // "totora. Planta perenne con tallo erecto de hasta 3 m de altura [...];

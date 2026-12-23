@@ -1,12 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
-import { clave } from "../personajes/clave";
-import type { Gesto } from "../personajes/piezas";
+import { medidas } from "../personajes/figuras";
 import { LUGAR } from "../personajes/poses";
-import { figuraSvg } from "../personajes/svg";
 import { DIBUJOS, type Dibujo } from "../premios-vivos/dibujos";
 import { dibujoSvg } from "../premios-vivos/svg";
 import { svgDeLlama, type PoseDeLlama } from "../ui/llama-poses";
+import { archivoDelBlog, CUADRADO, DEL_BLOG } from "../sitio/muestras";
 import { trazosDeLaGrilla } from "./pixeles";
 
 /**
@@ -139,12 +138,20 @@ export function separarIdiomas(archivo: string, html: string): Record<Idioma, st
 
 const limpio = (t: string): string => t.replace(/\s+/g, " ").trim();
 
-const GESTOS: readonly string[] = ["saluda", "gana", "parpadea"];
+const GESTOS: readonly string[] = ["saluda", "gana"];
+
+function retratoDelBlog(archivo: string, nombre: string, gesto: string): string {
+  const gestos = DEL_BLOG[nombre];
+  if (!gestos || (gesto && !(gestos as readonly string[]).includes(gesto))) fallar(archivo, `falta la imagen de ${nombre}${gesto ? ` con el gesto ${gesto}` : ""}: se suma en src/sitio/muestras.ts`);
+  // Quien gana va en el cuadrado con lugar para lo que sostiene, medido en sus cuadritos.
+  const { ancho, alto } = medidas("grande", "gana"), [x, y, lado] = gesto === "gana" ? [(ancho - CUADRADO) / 2, alto - CUADRADO, CUADRADO] : [0, 0, 48];
+  return `<svg class="fig" viewBox="${x} ${y} ${lado} ${lado}" aria-hidden="true"><image href="${archivoDelBlog(nombre, gesto)}" x="${x}" y="${y}" width="${lado}" height="${lado}"/></svg>`;
+}
 
 /**
  * Los dibujos de la casa, escritos como un elemento en la entrada y puestos como SVG al armar:
  *
- * - `<dibujo-persona nombre="Ana" gesto="saluda">`: el personaje de ese nombre (docs/personajes.md). Con `gesto="gana"` sostiene su
+ * - `<dibujo-persona nombre="Ana" gesto="saluda">`: el retrato de su muñeco, de los que hay en `src/sitio/muestras.ts`. Con `gesto="gana"` sostiene su
  *   `premio`, uno de los de docs/premios-vivos.md: las manos arriba sin nada se leen como alguien que se rinde.
  * - `<dibujo-llama pose="anima">`: la llama que acompaña, en una de sus poses.
  * - `<dibujo-pixeles>` con una grilla de letras adentro: una cosa de cuadritos (`pixeles.ts`).
@@ -161,13 +168,13 @@ export function dibujar(archivo: string, html: string): string {
     };
     let svg = "";
     if (cual === "persona") {
-      const quien = clave(sacar("nombre"));
+      const nombre = sacar("nombre");
       const gesto = sacar("gesto");
-      if (!quien) fallar(archivo, "una persona dibujada no dice su nombre");
+      if (!nombre) fallar(archivo, "una persona dibujada no dice su nombre");
       if (gesto && !GESTOS.includes(gesto)) fallar(archivo, `no hay un gesto ${gesto}`);
       const premio = sacar("premio");
       if ((gesto === "gana") !== premio in DIBUJOS) fallar(archivo, "quien gana sostiene un premio de los que hay, y los demás ninguno");
-      svg = figuraSvg(quien, sacar("chica") ? "chico" : "grande", (gesto || undefined) as Gesto | undefined);
+      svg = retratoDelBlog(archivo, nombre, gesto);
       if (premio) {
         const { x, y, lado } = LUGAR.grande;
         svg = svg.replace(/<\/svg>$/, `${dibujoSvg(premio as Dibujo, "premio").replace("<svg ", `<svg x="${x}" y="${y}" width="${lado}" height="${lado}" `)}</svg>`);

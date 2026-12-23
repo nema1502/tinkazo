@@ -63,6 +63,7 @@ import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
+import { recordarSiVieneDeLaTecla } from "./ventanas/enganche";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
@@ -899,6 +900,8 @@ function recargarParaEntrar(): void {
   guardarBorrador();
   try {
     sessionStorage.setItem(MARCA_INGRESAR, "1");
+    // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
+    recordarSiVieneDeLaTecla();
     // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
     if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
   } catch {

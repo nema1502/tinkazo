@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
@@ -38,7 +39,7 @@ import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
-import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
@@ -165,7 +166,7 @@ function textosPorPagina(): Plugin[] {
       async handler(_html, ctx) {
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
-        const deHoy = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(ctx.filename, "utf8");
+        const deHoy = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(leerDe(ctx.filename), "utf8");
         // Con el sitio nuevo, las claves y el código salen de la página como quedó escrita. El blog tiene su propio aspecto.
         const fuente = (!delBlog && sitioNuevoEnElArmado(entorno) ? (await caraDelSitio()).paginaNueva(basename(ctx.filename), deHoy, entorno, (await diccionario()).es) : null) ?? deHoy;
         const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => resolve(raiz, m[1] as string));
@@ -214,6 +215,13 @@ function textosPorPagina(): Plugin[] {
   return [numeros, porPagina];
 }
 
+/**
+ * La página que no existe vive en `public/`, que se copia tal cual. Con el sitio nuevo se arma como las demás: su entrada es
+ * `404.html` en la raíz, que no está en el disco, y se lee de ahí.
+ */
+const PAGINA_QUE_NO_EXISTE = resolve(__dirname, "404.html");
+const leerDe = (archivo: string): string => (resolve(archivo) === PAGINA_QUE_NO_EXISTE ? resolve(__dirname, "public", "404.html") : archivo);
+
 /** El diccionario con que se escriben las páginas nuevas: el mismo de `textosPorPagina`, con lo que haya prendido este armado. */
 let textosParaLaCaraNueva: () => Promise<Dict> = () => Promise.reject(new Error("El diccionario de las páginas todavía no está listo."));
 /** Lo que escribe las páginas nuevas. Se carga una vez y solo si hace falta: así la configuración no arrastra código del navegador. */
@@ -243,9 +251,10 @@ function caraNueva(): Plugin[] {
   }, {
     name: "tinkazo:cara-nueva",
     enforce: "pre",
-    config(_config, { mode }) {
-      const problemas = problemasDelSitioNuevo(loadEnv(mode, __dirname, ["VITE_"]));
+    config(_config, { mode, command }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), problemas = [...problemasDelSitioNuevo(env), ...problemasDeLasTres(env)];
       if (problemas.length) throw new Error(problemas.join("\n"));
+      if (command === "build" && sitioNuevoEnElArmado(env)) return { build: { rollupOptions: { input: { "no-esta": PAGINA_QUE_NO_EXISTE } } } };
     },
     configResolved(c) {
       entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
@@ -253,10 +262,10 @@ function caraNueva(): Plugin[] {
     },
     resolveId: {
       order: "pre",
-      filter: { id: /^\.\/styles\.css$/ },
-      handler: (_fuente, desde) => (prendido && desde && rutaNormal(desde).endsWith("/src/pagina.ts") ? SIN_HOJA : null),
+      filter: { id: /^\.\/styles\.css$|[\\/]404\.html$/ },
+      handler: (fuente, desde) => (fuente.endsWith("404.html") ? (resolve(fuente) === PAGINA_QUE_NO_EXISTE ? fuente : null) : prendido && desde && rutaNormal(desde).endsWith("/src/pagina.ts") ? SIN_HOJA : null),
     },
-    load: { filter: { id: /tinkazo-sin-la-hoja-de-siempre/ }, handler: (id) => (id === SIN_HOJA ? "" : null) },
+    load: { filter: { id: /tinkazo-sin-la-hoja-de-siempre|[\\/]404\.html$/ }, handler: (id) => (id === SIN_HOJA ? "" : resolve(id) === PAGINA_QUE_NO_EXISTE ? readFileSync(leerDe(id), "utf8") : null) },
     // El portugués de la portada suma sus textos nuevos en el mismo archivo que baja al elegirlo.
     transform: {
       filter: { id: /\/src\/idiomas\/pt\.ts$/ },
@@ -270,19 +279,14 @@ function caraNueva(): Plugin[] {
         // La prueba de la llave vive en su carpeta y no usa nada del sitio.
         if (relative(__dirname, ctx.filename) !== archivo) return html;
         const cara = await caraDelSitio();
-        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
+        if (!cara.tieneCaraNueva(archivo)) return cara.paginaDeSiempre(html, archivo);
+        const nueva = cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html;
+        const loQueTrae = (ruta: string): Buffer => readFileSync(ruta.startsWith("mundos/") ? resolve(MUNDOS, basename(ruta)) : resolve(__dirname, "public", ruta));
+        return cara.conVersion(nueva, (ruta) => createHash("sha256").update(loQueTrae(ruta)).digest("hex").slice(0, 8));
       },
     },
     // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.
     configureServer(servidor) {
-      if (prendido) servidor.middlewares.use("/figuras", (pedido, respuesta, sigue) => {
-        void caraDelSitio().then(({ FIGURAS_APARTE, figuraAparte }) => {
-          const figura = basename((pedido.url ?? "").split("?")[0] ?? "");
-          if (!(figura in FIGURAS_APARTE)) return void sigue();
-          respuesta.setHeader("Content-Type", "image/svg+xml");
-          respuesta.end(figuraAparte(figura));
-        });
-      });
       if (prendido) servidor.middlewares.use("/mundos", (pedido, respuesta, sigue) => {
         const foto = FOTOS.find((f) => f === basename((pedido.url ?? "").split("?")[0] ?? ""));
         if (!foto) return void sigue();
@@ -290,10 +294,8 @@ function caraNueva(): Plugin[] {
         respuesta.end(readFileSync(resolve(MUNDOS, foto)));
       });
     },
-    async generateBundle(_salida, bundle) {
+    generateBundle(_salida, bundle) {
       if (prendido) {
-        const { FIGURAS_APARTE, figuraAparte } = await caraDelSitio();
-        for (const figura of Object.keys(FIGURAS_APARTE)) this.emitFile({ type: "asset", fileName: `figuras/${figura}`, source: figuraAparte(figura) });
         for (const foto of FOTOS) this.emitFile({ type: "asset", fileName: `mundos/${foto}`, source: readFileSync(resolve(MUNDOS, foto)) });
         return;
       }
@@ -981,8 +983,8 @@ function blog(): Plugin {
       order: "pre",
       async handler(html, ctx) {
         const suya = idiomaDelBlog(__dirname, ctx.filename);
-        // Lo que se abre desde un enlace (el comprobante, el evento) no lo lleva, tampoco con la cara nueva, donde su pie es el completo.
-        if (/<body class="sitio s-(?:comprobar|evento)/.test(html)) return html;
+        // Lo que se abre desde un enlace (el comprobante, el evento, el registro de un equipo, el Amigo secreto) no lo lleva, tampoco con la cara nueva, donde su pie es el completo.
+        if (/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(html)) return html;
         return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
       },
     },

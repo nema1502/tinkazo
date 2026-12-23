@@ -388,6 +388,25 @@ describe("la ficha del modo y su ventana", () => {
     expect(guardados).toBe(2);
   });
 
+  it("con el Google de Tinkazo, Tengo un cupón va por su camino y Sumar sorteos no se ofrece", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      modulo = await montar({ cuenta: { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" } });
+      // Después de montar: `montar` olvida los módulos, y la acción tiene que quedar en el mismo que usa la ventana.
+      (await import("../../ingreso/tecla")).ponerAcciones({ "abrir-cupon": () => void h.pasos.push("cupón propio") });
+      $("mesa-ficha-modo").click();
+      expect($("mesa-modo-ventana-sumar").hidden).toBe(true);
+      expect($("mesa-modo-ventana-cupon").hidden).toBe(false);
+      $("mesa-modo-ventana-cupon").click();
+      expect($("mesa-modo-ventana").hasAttribute("open")).toBe(false);
+      await new Promise((r) => setTimeout(r, 0));
+      // Ni la hoja ni el paso de la cuenta del proveedor, que con esta cuenta dirían que no cargaron.
+      expect(h.pasos).toEqual(["cupón propio"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("con un sello en curso o sin sortear, la otra tarjeta queda apagada y se dice por qué", async () => {
     h.puede = false;
     modulo = await montar();

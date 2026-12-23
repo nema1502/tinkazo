@@ -1,6 +1,6 @@
 import type { Texture } from "pixi.js";
 import { writeStory } from "../../drama";
-import { tiemposFoco } from "../foco";
+import { tiemposDelGolpe } from "../foco";
 import { CHIP_SCALE, anfitrionTinkazo, type Anfitrion, type Enfoque } from "./anfitrion";
 import { azarDe } from "./azar";
 import { crearDirector, type Pantalla } from "./director";
@@ -65,7 +65,8 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     }
     anotarMarcas(anf.auditar(), plan, (clave, valor) => S.mark(clave, valor));
     const conFoco = def.foco !== false;
-    const F = conFoco ? tiemposFoco(plan.arco) : { golpe: 0, placa: 0 };
+    const golpeEn = plan.alCoronar?.golpeEn;
+    const F = conFoco ? tiemposDelGolpe(plan.arco, golpeEn) : { golpe: golpeEn ?? 0, placa: golpeEn ?? 0 };
     anf.duracion(plan.duracion, anf.espera + F.placa, plan.normal ?? null);
 
     /* ----------------------------------------------------------- las figuras */
@@ -150,7 +151,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     // El único contador, arriba a la izquierda: lo dibuja el kit, así ningún juego tiene otro.
     // De pie, el número lleva el total («EN EL MONTE 5 DE 18»): es lo que dice cuánto falta. La carrera ya tiene su meta.
     const deNombres = (entradaDe(def.id)?.forma ?? "de-pie") === "de-pie" ? { de: () => txt("marcadorDe"), cuantos: nombres.length } : undefined;
-    const marcadorUI = crearMarcadorVista(S, () => txt("marcadorQuedan"), deNombres);
+    const marcadorUI = crearMarcadorVista(S, () => txt("marcadorQuedan"), deNombres, () => plan.filaDeMarcas?.(k.pantalla()) ?? null);
     escena = def.arma(k, plan);
     S.onResize(() => {
       escena = def.arma(k, plan, escena);
@@ -206,9 +207,9 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
         const lugar = S.palabra.viva(t) ? def.palabra?.(k, plan, escena as E, t) : undefined;
         S.palabra.cuadro(t, lugar?.duras ?? [], lugar?.centro, t >= (plan.marcadorApagado ?? Infinity) + 0.3);
       }
-      marcadorUI.pintar(coronado ? 1 : Math.max(1, Math.round(plan.marcador(t))));
+      marcadorUI.pintar(coronado ? (plan.quedanAlFinal ?? 1) : Math.max(1, Math.round(plan.marcador(t))));
       marcadorUI.ocultar(coronado && !!plan.alCoronar?.sinMarcador && S.portrait());
-      // Si el juego lo pide, el contador se apaga en 0,3 s desde `marcadorApagado` y se prende con el golpe, en 1, también en 0,3 s.
+      // Si el juego lo pide, el contador se apaga en 0,3 s desde `marcadorApagado` y se prende con el golpe, ya en su número del final, también en 0,3 s.
       if (plan.marcadorApagado !== undefined) {
         const rampa = (v: number): number => Math.max(0, Math.min(1, v / 0.3));
         marcadorUI.alfa(coronado ? rampa(tHold - F.golpe) : 1 - rampa(t - plan.marcadorApagado));

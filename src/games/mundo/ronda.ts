@@ -32,6 +32,8 @@ export interface Ronda {
   /** Quién va adelante, si el juego es una carrera. */
   adelante(t: number): number | null;
   lineas: readonly LineaDelMundo[];
+  /** A cuántos segundos reales de `duracion` cae el golpe, si no es a los del arco (`Plan.alCoronar.golpeEn`). */
+  golpeEn?: number;
   /** Desde cuándo no se ve cuántos quedan: el contador no adelanta el final (`Plan.marcadorApagado`). */
   sinContador?: number;
 }

@@ -31,6 +31,7 @@ import type { AccionesDeLaPagina } from "../llave/pagina";
 import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
+import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { marcarPrimerOficial } from "../ui/modo-ui";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
@@ -435,16 +436,21 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
 
 /**
  * El cupón que llegó en el enlace (`cupon-enlace.ts`) y quedó guardado en la pestaña: con la sesión propia se usa con la llave, ya
- * escrito, al entrar o al abrir la herramienta. Es lo de una sola vez: nunca en el momento del sorteo ni encima de otra ventana. Si el
- * servicio no atiende el cupón ahora, lo dice junto a la tecla y el cupón queda guardado. Devuelve si se abrió, cuando se cierra.
+ * escrito, al entrar o al abrir la herramienta. También si la persona tocó Tengo un cupón en Prueba (`cupon-paso.ts`): la página pasó a
+ * Oficial para eso, y la caja se abre vacía para escribirlo. Es lo de una sola vez: nunca en el momento del sorteo ni encima de otra
+ * ventana. Si el servicio no atiende el cupón ahora, lo dice junto a la tecla y el cupón queda guardado. Devuelve si se abrió, cuando se
+ * cierra.
  */
 async function ofrecerElCupon(p: PuenteDelSitio, persona: string): Promise<boolean> {
   const aTiempo = (): boolean => p.persona() === persona && !enElMomento() && !hayOtraVentana();
-  if (cuponGuardado() === null || !aTiempo()) return false;
+  const loPidio = hayPedidoDePasoDelCupon();
+  if ((cuponGuardado() === null && !loPidio) || !aTiempo()) return false;
   try {
     const m = await import("../ui/llave-comprado");
     const l = await m.loCompradoConLaLlave(document.getElementById("btn-freeze"));
     if (!aTiempo()) return false;
+    // Se abre o se dice por qué no: el pedido ya tuvo su respuesta, y no vuelve solo en la próxima carga.
+    if (loPidio) consumirPasoDelCupon();
     if (!l?.ofrece.cupon) {
       decirJuntoALaTecla("inCuponNoAhora", idioma());
       return false;
@@ -587,6 +593,8 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
     "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p))),
+    // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.
+    "abrir-cupon": () => void (enElMomento() ? undefined : conLaLlave((ls) => (enElMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })))),
     releer: () => void releer(p, true, true),
   });
 }
@@ -818,6 +826,9 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   // Lo que dice la lista al entrar: si mientras se lee su cuenta la persona la cambia, nada se le abre encima.
   const lista = fotoDeLaLista();
   p.ponerSesion(s, true);
+  // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
+  // del sorteo (la lista sellada, la espera, el show) no sale nada encima.
+  if (!enElMomento()) document.dispatchEvent(new Event("tinkazo:entro"));
   void despuesDeEntrar(p, s, true, lista);
 }
 
