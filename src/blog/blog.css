@@ -5,7 +5,7 @@
 */
 .blog {
   --letra-mundo: #191919; --sombra-mundo: none; --estrellas: 0;
-  --canto: #a52f6e; --fig: #fff6e9; --fig-medio: #c4a878; --fig-sombra: #e6d8c0; --fig-detalle: #171126; --fig-borde: #171126;
+  --canto: #a52f6e; --fig-borde: #171126;
   --rebote: cubic-bezier(.34, 1.56, .64, 1); --llega: cubic-bezier(.2, .8, .2, 1);
   max-width: 1200px; padding-bottom: 56px;
 }

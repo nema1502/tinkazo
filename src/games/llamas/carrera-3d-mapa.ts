@@ -17,6 +17,7 @@
  * lo mismo en un celular que en un proyector, y la cámara es la que cambia.
  */
 
+import type { FiestaDelMundo } from "../tres/fiesta/escena";
 import { LLAMA_ALTO } from "./carrera-forma";
 import type { Roca } from "./carrera-rocas";
 import type { TemaCarrera } from "./carrera-luz";
@@ -256,6 +257,8 @@ export interface Vista3D {
    * cámara y asoman, aunque sea en parte, en la pantalla. Las fichas de nombre no se les ponen encima.
    */
   letreros(): CajaPantalla3D[];
+  /** La fiesta de quien ganó en este mundo (`tres/fiesta/`). */
+  readonly festejo?: FiestaDelMundo;
   /** El mundo cambió (otro tamaño de pantalla): rearma lo fijo. */
   reconstruir(g: Geometria3D): void;
   destruir(): void;

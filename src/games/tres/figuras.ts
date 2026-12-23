@@ -147,6 +147,9 @@ export interface PersonaRig {
  * Una persona genérica y simple: piernas, cuerpo del color de su nombre (el mismo de su cara en el 2D), cabeza con
  * piel y pelo repartidos por un hash de su nombre, y brazos que se mueven. Los pies en y = 0 y mirando a +x.
  */
+/** El nombre de lo que dibuja a la gente que era toda igual. La fiesta de quien ganó lo esconde: ahí cada quien es alguien de la lista (`gente/`). */
+export const PERSONA_DE_ANTES = "persona-de-antes";
+
 export function crearPersona(g: Geometrias, m: Materiales, nombre: string): PersonaRig {
   const h = hashTexto(nombre);
   const camisa = m.plano(colorDePersona(nombre));
@@ -154,6 +157,7 @@ export function crearPersona(g: Geometrias, m: Materiales, nombre: string): Pers
   const pelo = m.plano(PELOS[(h >>> 3) % PELOS.length] ?? PELOS[0] as number);
   const pantalon = m.plano(0x2d2a52);
   const raiz = new Group();
+  raiz.name = PERSONA_DE_ANTES;
 
   const piernas: Group[] = [];
   for (const z of [-5, 5]) {

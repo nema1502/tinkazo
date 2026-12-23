@@ -1,6 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, SphereGeometry,
 } from "three";
+import { PERSONA_DE_ANTES } from "./figuras";
 import { coloresPicos, contorno, entre, type Ctx } from "./pinata-3d-piezas";
 
 /**
@@ -30,6 +31,8 @@ export function crearChico(c: Ctx): Chico {
   const col = new Color();
   const raiz = new Group();
   raiz.userData.figura = "chico";
+  // En la fiesta su lugar es el de quien ganó, con su muñeco.
+  raiz.name = PERSONA_DE_ANTES;
   // Primero gira sobre su eje y después se tambalea en el plano de la pantalla.
   raiz.rotation.order = "ZYX";
   escenario.add(raiz);

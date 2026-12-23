@@ -1,0 +1,355 @@
+/**
+ * La gente de Tinkazo en 3D: un juguete de vinilo de cuerpo entero para cualquier nombre, el mismo personaje que tiene en la lista.
+ *
+ *   const sala = crearGente(claves, { distancia: (i) => (i < 20 ? "cerca" : "lejos") });
+ *   escena.add(sala.malla);
+ *   sala.poner(i, x, 0, z, giro, escala);          // dónde está cada uno
+ *   posar(sala, "alienta", t, i, { mira: [0, 30, 0] });   // qué hace, con la hora del juego
+ *   sala.sostener(i, vela);                       // lo que lleva en las manos lo sigue solo
+ *   sala.fin();                                   // una vez por cuadro, al final
+ *
+ * Sean uno o doscientos, es una sola malla y una sola llamada de dibujo. El muñeco mira hacia +z, pisa en y = 0 y mide `ALTO` de los
+ * pies a la coronilla, sin el gorro. Todo sale de la clave y de la hora: ni azar ni nada que se arrastre de un cuadro al otro. En
+ * `README.md` están los ejemplos, los costos y qué hace la gente en cada juego.
+ */
+import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3, type Camera, type Mesh, type Object3D } from "three";
+import type { Clave } from "../../../personajes/clave";
+import { semilla } from "../../../personajes/semilla";
+import { elegirMuneco, type Muneco } from "./a-medida";
+import { CENTRO, craneo, gestos, moldearCabeza } from "./cabeza";
+import { paleta } from "./colores";
+import { HUESO, HUESOS, TINTA } from "./cosas";
+import { suave, Taller, tope, type Nivel, type P3 } from "./malla";
+import { moldearPelo } from "./pelos";
+import { entrePosturas, ponerHuesos, postura, type Abrazo, type Pose, type Postura } from "./poses";
+import { moldearCuerpo } from "./ropa";
+import { crearVinilo, FILA, LUZ, vestir } from "./vinilo";
+
+export { ATRAPA, GOLPE, POSES, SUELTA, type Pose } from "./poses";
+export { crearResplandor, girar } from "./vinilo";
+
+/** De los pies a la coronilla, en las unidades del muñeco. */
+export const ALTO = 56;
+/** A qué altura queda el asiento de alguien sentado o montado, contada desde donde pisaría. */
+export const ASIENTO = 8.4;
+
+/** Con cuánto detalle se moldea alguien: unos 8.000 triángulos de cerca, 1.300 de lejos y 770 de muy lejos. */
+export type Distancia = "cerca" | "lejos" | "muylejos";
+const NIVELES: Readonly<Record<Distancia, Nivel>> = { cerca: 0, lejos: 1, muylejos: 2 };
+/**
+ * Dónde va algo que alguien lleva: entre las dos manos, en la mano hábil (la que saluda, señala, tira y pega), en la otra, o en la
+ * cabeza, con el cero en su centro.
+ */
+export type Agarre = "manos" | "habil" | "otra" | "cabeza";
+
+/** Una pieza lista para copiar: posición, normal con su sombra propia, huesos con su color, y triángulos. */
+interface Molde {
+  readonly pos: Float32Array;
+  readonly norma: Int8Array;
+  readonly hueso: Uint8Array;
+  readonly idx: Uint32Array;
+}
+
+/** La sombra que un cuerpo se hace a sí mismo donde la luz del cielo no llega: debajo de la cabeza, entre las piernas, bajo el pelo. */
+function luzPropia([x, y, z]: P3, nx: number, ny: number, hueso: number): number {
+  const lado = nx * Math.sign(x);
+  if (hueso === HUESO.cabeza) return z > 2 ? 1 - 0.3 * suave(CENTRO + 4, CENTRO + 9, y) * suave(15, 11, Math.hypot(x, z)) : 1;
+  if (hueso >= HUESO.ojos && hueso <= HUESO.bocaFiesta) return 1;
+  if (hueso === HUESO.pelo) return 1 - 0.55 * tope(-lado) - 0.25 * suave(34, 26, y);
+  if (hueso >= HUESO.pierna) return hueso > HUESO.pierna + 3 ? 1 : (1 - 0.4 * suave(6, 11, y)) * (1 - 0.35 * tope(-lado));
+  if (hueso >= HUESO.brazo) return 1 - 0.3 * tope(-lado) * suave(12, 20, y);
+  return (1 - 0.55 * suave(21, 29, y) * tope(0.35 + ny)) * (1 - 0.25 * tope(lado) * suave(27, 22, y)) * (1 - 0.4 * suave(12, 9.6, y));
+}
+
+/** Lo ya moldeado, para no hacerlo dos veces. Son pocas piezas: la ropa, la cara y el pelo se repiten de una persona a otra. */
+const MOLDES = new Map<string, Molde>();
+/** Cuántas salas hay. Cuando se va la última, los moldes también. */
+let salas = 0;
+export const moldesGuardados = (): number => MOLDES.size;
+function molde(llave: string, nivel: Nivel, hace: (t: Taller) => void): Molde {
+  const k = `${nivel}|${llave}`;
+  let m = MOLDES.get(k);
+  if (!m) {
+    const t = new Taller(nivel);
+    hace(t);
+    const norma = new Int8Array((t.pos.length / 3) * 4);
+    for (let i = 0; i < t.pos.length / 3; i++) {
+      const [x, y, z] = [t.nor[3 * i]!, t.nor[3 * i + 1]!, t.nor[3 * i + 2]!], h = t.dat[4 * i]!;
+      norma.set([x * 127, y * 127, z * 127, 127 * luzPropia([t.pos[3 * i]!, t.pos[3 * i + 1]!, t.pos[3 * i + 2]!], x, y, h)], 4 * i);
+    }
+    m = { pos: new Float32Array(t.pos), norma, hueso: new Uint8Array(t.dat), idx: new Uint32Array(t.idx) };
+    MOLDES.set(k, m);
+  }
+  return m;
+}
+
+/** Las tres piezas de alguien: el cuerpo vestido, la cabeza y el pelo. Se moldean una vez, y las comparte quien lleve lo mismo. */
+function moldes(p: Muneco, nivel: Nivel): Molde[] {
+  const orejas = p.suelto === "nada" && !/melena|ondas|cortina|auri/.test(p.pelo), s = craneo(p.cabeza);
+  const enLaCabeza = (llave: string, hace: (t: Taller) => void): Molde => molde(llave, nivel, (t) => { t.cero = [0, CENTRO, 0]; hace(t); });
+  return [
+    molde(`${p.cuerpo}|${p.detalle}|${p.suma.includes("cadenita")}`, nivel, (t) => moldearCuerpo(t, p.cuerpo, p.detalle, p.suma)),
+    enLaCabeza(`cara|${p.cabeza}|${p.cara}|${orejas}|${p.suma}`, (t) => moldearCabeza(t, s, p.cara, orejas, p.suma)),
+    enLaCabeza(`pelo|${p.cabeza}|${p.pelo}|${p.suelto}`, (t) => moldearPelo(t, s, p.pelo, p.suelto)),
+  ];
+}
+
+export interface OpcionesDeGente {
+  /** Con cuánto detalle va cada uno. Sin decirlo, todos de cerca. */
+  readonly distancia?: Distancia | ((i: number) => Distancia);
+  /** Guarda las tres versiones de cada uno para poder cambiarla en el medio con `acercar`. Ocupa el doble de memoria. */
+  readonly cambia?: boolean;
+}
+/** Cómo se hace una pose. Todo es de quien llama: la función no se acuerda de nada. */
+export interface ComoPosa {
+  /** De qué pose viene, y `k`, de 0 a 1, cuánto le falta para llegar. */
+  readonly desde?: Pose;
+  readonly k?: number;
+  /** Hacia dónde mira, en el mundo de la malla: gira la cabeza y un poco el pecho. A lo que tiene atrás no se da vuelta. */
+  readonly mira?: readonly [x: number, y: number, z: number];
+  /** Cuánto sigue a eso con la cabeza, de 0 a 1. Sin decirlo, del todo. */
+  readonly atento?: number;
+  /** Por dónde va, de 0 a 1, un gesto de una sola vez (`tira` y `pega`). Sin decirlo, el gesto se repite. */
+  readonly avance?: number;
+  /** Con qué cara lo hace, si no es la de esa pose. */
+  readonly animo?: "contento" | "fiesta" | "triste";
+}
+export interface Gente {
+  /** Lo que se agrega a la escena. */
+  readonly malla: Mesh<BufferGeometry>;
+  readonly cuantos: number;
+  /** Dónde está cada uno, hacia dónde mira (en radianes) y a qué tamaño. `y` es el piso. */
+  poner(i: number, x: number, y: number, z: number, giro?: number, escala?: number): void;
+  /** Lo mismo, para quien está sentado o montado: `y` es la altura del asiento o del lomo. */
+  sentar(i: number, x: number, y: number, z: number, giro?: number, escala?: number): void;
+  /** Lleva a alguien a una postura. La usa `posar`. */
+  acomodar(i: number, pose: Pose, t: number, como: ComoPosa): void;
+  /** Pinta a alguien de dorado, o lo devuelve a sus colores. Solo para quien ganó, y recién con el golpe. */
+  ganar(i: number, si?: boolean): void;
+  /** Le pone algo en las manos, o en la cabeza, y desde ahí lo sigue solo. El cero de la cosa es por donde se agarra. Si es ancha, su `userData.abraza` dice cuánto y las manos se abren (`Abrazo`). */
+  sostener(i: number, cosa: Object3D, donde?: Agarre): void;
+  /** Deja de seguir a esa cosa, que se queda donde está: así sale volando una argolla. */
+  soltar(cosa: Object3D): void;
+  /** Dónde y cómo queda lo que lleva, en el mundo de la malla. Para muchas cosas iguales: `velas.setMatrixAt(i, sala.agarre(i, "manos", m))`. */
+  agarre(i: number, donde: Agarre, salida?: Matrix4): Matrix4;
+  /** La luz de su vela, de 0 a 1, en su cara, su ropa y sus manos. No cuesta una luz de verdad. Sin `punto`, sale de arriba de sus manos. */
+  alumbrar(i: number, fuerza: number, punto?: readonly [x: number, y: number, z: number]): void;
+  /** Lo deja en penumbra, de 0 a 1. Sirve para quien ya quedó afuera. */
+  oscurecer(i: number, cuanto: number): void;
+  /** Cambia el detalle de alguien. Solo con `cambia`. */
+  acercar(i: number, distancia: Distancia): void;
+  /** Elige el detalle de todos por lo que miden en la pantalla, de `alto` píxeles. Solo con `cambia`. */
+  segun(camara: Camera, alto: number): void;
+  /** Sube los cambios a la placa. Una vez por cuadro, después de poner y posar a todos. */
+  fin(): void;
+  /** Suelta todo lo que ocupa. `dispose` es lo mismo, para la bolsa de basura del motor. */
+  destruir(): void;
+  dispose(): void;
+}
+
+/** Cuánto sobresale lo que llevan en la cabeza, de 0 a 1. */
+const ALA: Readonly<Record<string, number>> = { sombrero: 1, auriculares: 0.7, boina: 0.5, chulo: 0.6, trenzas: 0.6, lana: 0.4, gorra: 0.3, reves: 0.3, vincha: 0.2 };
+/** Desde cuántos píxeles de alto alcanza cada versión, y cuánto se tolera antes de cambiar, para que nadie titile en el límite. */
+const SALTA = [150, 62] as const, HOLGURA = 0.12;
+const AGARRES: Readonly<Record<Agarre, readonly [hueso: number, x: number, y: number]>> = { manos: [HUESO.mano, 0, 0], habil: [HUESO.mano, 6.7, 9.4], otra: [HUESO.mano + 3, -6.7, 9.4], cabeza: [HUESO.cabeza, 0, CENTRO] };
+/** El palo que alguien agarra sale por el pulgar, y los dedos apuntan hacia +z. */
+const DE_MANO = new Matrix4().makeRotationX(Math.PI / 2);
+const M = new Matrix4(), P = new Vector3();
+
+export function crearGente(claves: readonly Clave[], { distancia = "cerca", cambia = false }: OpcionesDeGente = {}): Gente {
+  const n = claves.length, quien = claves.map((c) => elegirMuneco(c)), niveles = claves.map((_, i): Nivel => NIVELES[typeof distancia === "string" ? distancia : distancia(i)]);
+  // De cada uno, las versiones que se guardan: dónde empiezan sus puntos y con qué piezas va.
+  const versiones = quien.map((p, i) => ([0, 1, 2] as const).map((v) => (cambia || v === niveles[i] ? { base: 0, piezas: moldes(p, v) } : null)));
+  let V = 0;
+  for (const suyas of versiones) for (const v of suyas) if (v) {
+    v.base = V;
+    for (const m of v.piezas) V += m.pos.length / 3;
+  }
+  const mide = (i: number, v: number): number => versiones[i]![v]?.piezas.reduce((a, m) => a + m.idx.length, 0) ?? 0;
+  const pos = new Float32Array(V * 3), norma = new Int8Array(V * 4), hueso = new Uint8Array(V * 4), dueno = new Float32Array(V), idx = new Uint32Array(claves.reduce((a, _, i) => a + mide(i, cambia ? 0 : niveles[i]!), 0));
+  versiones.forEach((suyas, i) => {
+    const espejo = quien[i]!.lado === "derecha";
+    for (const version of suyas) {
+      let v = version?.base ?? 0;
+      for (const m of version?.piezas ?? []) {
+        pos.set(m.pos, v * 3);
+        norma.set(m.norma, v * 4);
+        hueso.set(m.hueso, v * 4);
+        const hasta = v + m.pos.length / 3;
+        dueno.fill(i, v, hasta);
+        for (; v < hasta; v++) if (espejo) {
+          pos[3 * v]! *= -1;
+          norma[4 * v]! *= -1;
+        }
+      }
+    }
+  });
+  const geo = new BufferGeometry(), vinilo = crearVinilo(n), indice = new BufferAttribute(idx, 1), datos = vinilo.datos;
+  geo.setAttribute("position", new BufferAttribute(pos, 3));
+  geo.setAttribute("norma", new BufferAttribute(norma, 4, true));
+  geo.setAttribute("hueso", new BufferAttribute(hueso, 4));
+  geo.setAttribute("quien", new BufferAttribute(dueno, 1));
+  geo.setIndex(indice);
+  /** Los triángulos de cada uno en la versión que le toca, uno atrás del otro. En el espejo se recorren al revés, para que sigan mirando hacia afuera. */
+  const armar = (): void => {
+    let q = 0;
+    versiones.forEach((suyas, i) => {
+      const espejo = quien[i]!.lado === "derecha", version = suyas[niveles[i]!]!;
+      let v = version.base;
+      for (const m of version.piezas) {
+        for (let k = 0; k < m.idx.length; k++) idx[q++] = v + m.idx[espejo && k % 3 ? k + (k % 3 === 1 ? 1 : -1) : k]!;
+        v += m.pos.length / 3;
+      }
+    });
+    geo.setDrawRange(0, q);
+    indice.needsUpdate = true;
+  };
+  armar();
+  const { malla, mover } = vestir(geo, vinilo);
+  malla.castShadow = malla.receiveShadow = true;
+
+  const caras = quien.map((p, i) => gestos(p.cara, niveles[i] === 0)), color = new Color(), modo = claves.map((c) => (semilla(`paso ${c}`) % 997) / 997);
+  const lugares = claves.map(() => new Matrix4()), tamanos = claves.map(() => 1), huesos = new Float32Array(n * HUESOS * 12), brasas = claves.map((): { fuerza: number; punto?: P3 } => ({ fuerza: 0 }));
+  const llevan = new Map<Object3D, readonly [i: number, donde: Agarre]>(), abrazos: (Abrazo | undefined)[] = [];
+  const pinta = (i: number, gana: boolean): void => {
+    paleta(claves[i]!, quien[i]!, gana).forEach((c, k) => {
+      color.setHex(c);
+      datos.set([color.r, color.g, color.b, gana && k !== TINTA.tinta && k !== TINTA.blanco ? 1 : 0], (i * FILA + HUESOS * 3 + k) * 4);
+    });
+  };
+  /** Un hueso de alguien, todavía sin su lugar en el mundo. */
+  const elHueso = (i: number, h: number, m: Matrix4): Matrix4 => {
+    const o = (i * HUESOS + h) * 12, d = huesos;
+    return m.set(d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, d[o + 5]!, d[o + 6]!, d[o + 7]!, d[o + 8]!, d[o + 9]!, d[o + 10]!, d[o + 11]!, 0, 0, 0, 1);
+  };
+  /** Un hueso que no se muestra está todo en cero. */
+  const escondido = (o: number): boolean => !huesos[o] && !huesos[o + 1] && !huesos[o + 2];
+  // Quien señala cambia su mano por una que apunta, y está en el mismo lugar.
+  const laMano = (i: number, h: number): number => (h === HUESO.mano && escondido((i * HUESOS + h) * 12) ? HUESO.dedo : h);
+  let cambio = false, vive = true;
+  const g: Gente = {
+    malla, cuantos: n,
+    poner(i, x, y, z, giro = 0, tam = 1) {
+      lugares[i]!.makeRotationY(giro).scale(P.set(tam, tam, tam)).setPosition(x, y, z);
+      tamanos[i] = tam;
+    },
+    sentar: (i, x, y, z, giro, tam = 1) => g.poner(i, x, y - ASIENTO * tam, z, giro, tam),
+    acomodar(i, pose, t, { desde, k = 1, mira, atento = 1, avance, animo }) {
+      const p = quien[i]!, ladea = p.pose === "ladeada" ? 0.1 : p.pose === "atenta" ? -0.07 : 0, espejo = p.lado === "derecha", ala = ALA[p.pelo] ?? 0;
+      let suya: Postura = postura(pose, t, modo[i]!, ladea, avance, ala, abrazos[i]);
+      if (desde && k < 1) suya = entrePosturas(postura(desde, t, modo[i]!, ladea, undefined, ala, abrazos[i]), suya, k);
+      // El poncho es ancho: quien duerme con uno puesto queda un poco más arriba.
+      if (pose === "duerme" && p.cuerpo === "poncho") suya.y += 3.4;
+      if (animo) suya.boca = ({ contento: 1, fiesta: 2, triste: 3 } as const)[animo];
+      if (mira) {
+        P.set(...mira).applyMatrix4(M.copy(lugares[i]!).invert());
+        P.y -= CENTRO + suya.y;
+        mirar(suya, espejo ? -P.x : P.x, P.y, P.z, atento);
+      }
+      ponerHuesos(suya, espejo, caras[i]!, huesos, i * HUESOS * 12);
+    },
+    ganar: (i, si = true) => pinta(i, si),
+    agarre(i, donde, salida = new Matrix4()) {
+      const [h, x, y] = AGARRES[donde], signo = quien[i]!.lado === "derecha" ? -1 : 1;
+      if (donde === "manos") {
+        // Entre las dos, derecho y mirando hacia donde mira la persona.
+        P.set(0, 0, 0);
+        for (const k of [0, 3]) P.add(new Vector3((k ? -8.8 : 8.8) * signo, 9, 0).applyMatrix4(elHueso(i, laMano(i, HUESO.mano + k), M)));
+        return salida.makeTranslation(P.x / 2, P.y / 2, P.z / 2).premultiply(lugares[i]!);
+      }
+      elHueso(i, laMano(i, h), salida).multiply(M.makeTranslation(x * signo, y, 0));
+      if (donde !== "cabeza") salida.multiply(DE_MANO);
+      return salida.premultiply(lugares[i]!);
+    },
+    sostener(i, cosa, donde = "manos") {
+      llevan.set(cosa, [i, donde]);
+      if (donde === "manos") abrazos[i] = cosa.userData.abraza as Abrazo | undefined;
+      cosa.matrixAutoUpdate = false;
+      malla.add(cosa);
+    },
+    soltar(cosa) {
+      const suyo = llevan.get(cosa);
+      if (!suyo) return;
+      llevan.delete(cosa);
+      if (suyo[1] === "manos") abrazos[suyo[0]] = undefined;
+      cosa.matrix.decompose(cosa.position, cosa.quaternion, cosa.scale);
+      cosa.matrixAutoUpdate = true;
+    },
+    alumbrar(i, fuerza, punto) {
+      brasas[i] = punto ? { fuerza, punto: [...punto] } : { fuerza };
+    },
+    oscurecer: (i, cuanto) => void (datos[(i * FILA + LUZ + 1) * 4] = tope(cuanto)),
+    acercar(i, d) {
+      const v = NIVELES[d];
+      if (v === niveles[i] || !versiones[i]![v]) return;
+      niveles[i] = v;
+      caras[i] = gestos(quien[i]!.cara, v === 0);
+      cambio = true;
+    },
+    segun(camara, alto) {
+      const de = camara.projectionMatrix.elements[5]! * alto * 0.5;
+      camara.updateMatrixWorld();
+      for (let i = 0; i < n; i++) {
+        P.setFromMatrixPosition(lugares[i]!).applyMatrix4(malla.matrixWorld).applyMatrix4(camara.matrixWorldInverse);
+        const px = (de * ALTO * tamanos[i]!) / Math.max(1e-3, -P.z), ahora = niveles[i]!, corte = (k: 0 | 1): number => SALTA[k] * (ahora > k ? 1 + HOLGURA : 1 - HOLGURA);
+        g.acercar(i, P.z >= 0 ? "muylejos" : px > corte(0) ? "cerca" : px > corte(1) ? "lejos" : "muylejos");
+      }
+    },
+    fin() {
+      if (cambio) armar();
+      cambio = false;
+      for (let i = 0; i < n; i++) {
+        const L = lugares[i]!.elements, deHuesos = i * HUESOS * 12, enDatos = i * FILA * 4;
+        for (let h = 0; h < HUESOS * 12; h += 4) {
+          // Una fila de un hueso, multiplicada por el lugar de la persona.
+          const f = (h / 4) % 3, o = deHuesos + h - f * 4;
+          for (let c = 0; c < 4; c++) datos[enDatos + h + c] = L[f]! * huesos[o + c]! + L[4 + f]! * huesos[o + 4 + c]! + L[8 + f]! * huesos[o + 8 + c]!;
+          if (!escondido(o)) datos[enDatos + h + 3]! += L[12 + f]!;
+        }
+        const { fuerza, punto } = brasas[i]!, e = tamanos[i]!, luz = enDatos + LUZ * 4;
+        if (punto) datos.set(punto, luz);
+        else if (fuerza) P.set(0, 12, 1).applyMatrix4(g.agarre(i, "manos", M)).toArray(datos, luz);
+        datos[luz + 3] = 3.4 * fuerza;
+        datos[luz + 5] = 0.006 / (e * e);
+        datos[luz + 6] = 0.25;
+      }
+      llevan.forEach(([i, donde], cosa) => {
+        g.agarre(i, donde, cosa.matrix);
+        cosa.matrixWorldNeedsUpdate = true;
+      });
+      vinilo.textura.needsUpdate = true;
+      mover();
+    },
+    destruir() {
+      if (!vive) return;
+      vive = false;
+      malla.removeFromParent();
+      geo.dispose();
+      vinilo.textura.dispose();
+      for (const m of new Set([malla.material, vinilo.material, vinilo.sombra].flat())) m.dispose();
+      llevan.clear();
+      if (!--salas) MOLDES.clear();
+    },
+    dispose: () => g.destruir(),
+  };
+  salas++;
+  for (let i = 0; i < n; i++) {
+    pinta(i, false);
+    g.acomodar(i, "quieto", 0, {});
+  }
+  g.fin();
+  return g;
+}
+
+/** Gira la cabeza, y un poco el pecho, hacia un punto que está en `x, y, z` contado desde su cabeza. */
+function mirar(p: Postura, x: number, y: number, z: number, atento: number): void {
+  const giro = Math.atan2(x, z), vuelve = atento * suave(Math.PI, 2.1, Math.abs(giro)), suyo = 1 - 0.6 * atento, a = tope(giro, -1.25, 1.25) * vuelve, sube = tope(-Math.atan2(y, Math.hypot(x, z)), -0.55, 0.45) * vuelve;
+  p.pecho = [p.pecho[0], p.pecho[1] + 0.3 * a, p.pecho[2]];
+  p.cabeza = [suyo * p.cabeza[0] + sube, suyo * p.cabeza[1] + 0.7 * a, p.cabeza[2]];
+}
+
+/** Un solo muñeco. */
+export const crearMuneco = (clave: Clave, distancia: Distancia = "cerca"): Gente => crearGente([clave], { distancia });
+
+/** Pone a alguien en una pose, en la hora `t`, en segundos. La misma pose a la misma hora se ve siempre igual. */
+export const posar = (g: Gente, pose: Pose, t: number, i = 0, como: ComoPosa = {}): void => g.acomodar(i, pose, t, como);
