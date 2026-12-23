@@ -47,8 +47,8 @@ export interface Pantalla {
 }
 
 export interface Hud {
-  /** La cinta del camino, arriba. */
-  cinta: { x0: number; x1: number; y: number; h: number };
+  /** La cinta del camino, arriba, y el radio de la cara que la recorre. */
+  cinta: { x0: number; x1: number; y: number; h: number; cara: number };
   /** Hasta dónde llega la parte alta (marcador y cinta): debajo empieza la pista. */
   bajo: number;
 }
@@ -59,13 +59,11 @@ const ANCHO_MARCADOR = 215;
 export function hudDe(p: Pantalla): Hud {
   const k = p.u;
   const marc = medidasMarcador(k);
-  const h = Math.max(32, 0.055 * p.h);
-  if (!p.retrato) {
-    const y = p.top + 10 * k + (marc.alto - h) / 2;
-    return { cinta: { x0: (22 + ANCHO_MARCADOR) * k, x1: p.w - 22 * k, y: Math.max(p.top + 4 * k, y), h }, bajo: p.top + 10 * k + Math.max(marc.alto, h) };
-  }
-  const y = p.top + 10 * k + marc.alto + 8 * k;
-  return { cinta: { x0: 12 * k, x1: p.w - 12 * k, y, h }, bajo: y + h };
+  // Fina y pegada arriba, al lado del marcador, para que se vea la montaña. Lo que se le reserva a la parte alta sigue siendo lo de una cinta entera: de ahí
+  // sale por dónde corre cada una, y eso no se mueve.
+  const entera = Math.max(32, 0.055 * p.h), h = entera / 3, cara = entera * 0.46;
+  const cinta = { x0: (22 + ANCHO_MARCADOR) * k, x1: p.w - (p.retrato ? 12 : 22) * k, y: p.top + 6 * k + cara - h / 2, h, cara };
+  return { cinta, bajo: p.retrato ? p.top + 18 * k + marc.alto + entera : p.top + 10 * k + Math.max(marc.alto, entera) };
 }
 
 /** Cuánto sobresale por arriba del primer renglón el fondo del cartel de nombres, en unidades `u` (`disponerCartel`). */

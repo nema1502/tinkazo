@@ -3,7 +3,7 @@ import { problemasDeRespuestas, type PlanDeRespuestas } from "./kit/respuestas";
 import { planQualifier } from "./qualifier";
 import { SAPO_MAX, optsForArc, planThrows, type ArcName } from "./sapo-plan";
 import { FORMA_SAPO, SENTIDO_SAPO, respuestasSapo, type PlanDelSapo } from "./sapo-nino";
-import { Q_FLY, Q_SHOW, Q_WAVE, tiemposDeTiros } from "./sapo-tiempos";
+import { Q_FLY, Q_SHOW, Q_WAVE, SINK, tiemposDeTiros } from "./sapo-tiempos";
 import { assignSlots } from "./slots";
 
 /** Un azar sembrado (mulberry32). */
@@ -114,13 +114,15 @@ describe("las respuestas del sapo", () => {
     expect(mesa.paso).toEqual({ tipo: "empezo", desde: plan.tFly });
   });
 
-  it("con tres premios, quien ya tiene su medalla deja de seguir y el último premio se queda solo con el cartel", () => {
+  it("con tres premios las coronas caen seguidas, quien ya tiene la suya deja de seguir y el primer premio se queda solo con el cartel", () => {
     const { plan, ganadores, ganador } = sapo(12, 3, 9, "remontada");
     const hits = plan.tiros.filter((t) => t.kind === "hit");
     expect(hits).toHaveLength(3);
     const primero = hits[0] as (typeof hits)[number];
+    // La que sigue cae menos de medio segundo después, y todavía no cuenta.
+    expect((hits[1] as (typeof hits)[number]).land - primero.land).toBeLessThan(0.5);
     const antes = respuestasSapo(plan, primero.land - 0.1).adelante.quienes;
-    const despues = respuestasSapo(plan, primero.land + 1).adelante.quienes;
+    const despues = respuestasSapo(plan, primero.land + SINK + 0.05).adelante.quienes;
     expect(antes).toContain(primero.persona);
     expect(despues).not.toContain(primero.persona);
     expect(despues).toHaveLength(antes.length - 1);

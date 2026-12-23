@@ -750,10 +750,11 @@ export function observar(lib, plan, ctx) {
       tiempos[`recta-${Math.round(q * 100)}`] = d.tDeQ(q);
     }
     // A tres segundos de la meta la cámara de la meta corta de frente y encuadra el grupo de punta: la ganadora está entre las cuatro de adelante, y entre las
-    // cuatro (como a 1,5 s entre las tres) cae parejo: que se sepa cuál de ellas es, es un delator. Un casillero de más, con probabilidad cero, recoge
+    // cuatro cae parejo, y también a un segundo y medio y a medio segundo de la meta (la llegada pareja, `carrera-llegada-pareja.ts`): que se sepa cuál de ellas es, es un delator. Un casillero de más, con probabilidad cero, recoge
     // las rondas en que la ganadora queda afuera (si pasa una sola vez, es un fallo).
-    for (const [nombre, segundos, tope] of [["recta-T3", 3, 4], ["recta-T15", 1.5, 3]]) {
-      if (L < tope) continue;
+    // Con dos o tres finalistas pelean todas: se reparte entre las que hay.
+    const tope = Math.min(4, L);
+    for (const [nombre, segundos] of [["recta-T3", 3], ["recta-T15", 1.5], ["recta-T05", 0.5]]) {
       const qT = d.q(d.tCrown - segundos);
       repartos[nombre] = { K: tope + 1, k: Math.min(puestoEn(qT), tope), probs: [...Array.from({ length: tope }, () => 1 / tope), 0] };
       tiempos[nombre] = d.tCrown - segundos;

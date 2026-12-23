@@ -1,5 +1,5 @@
 {
-  "$comment": "Qué se descuenta de los números de scripts/metricas-cadena.mjs, y por qué. «cuentas»: direcciones que firman sorteos por trabajo propio y no por uso (la de despliegue, las del equipo), con la etiqueta «interna», sin nombres de personas. «listasDeEjemplo»: la lista de ejemplo del sitio (la de docs/vectors.json), que sellan las pruebas y los auditores con una cuenta nueva cada vez, por eso no se puede listar por cuenta. Los totales muestran siempre las tres vistas: todo lo que hay en la cadena, sin las cuentas internas, y sin las internas ni los sellos de la lista de ejemplo. Una cuenta se agrega acá en el mismo commit en que se la reconoce como propia, con la red en que se usó.",
+  "$comment": "Qué se descuenta de los números de scripts/metricas-cadena.mjs, y por qué. «cuentas»: direcciones que firman sorteos por trabajo propio y no por uso (la de despliegue, las del equipo), con la etiqueta «interna», sin nombres de personas. «listasDeEjemplo»: la lista de ejemplo del sitio, la de ahora y la de antes, que sellan las pruebas y los auditores con una cuenta nueva cada vez, por eso no se puede listar por cuenta. Los totales muestran siempre las tres vistas: todo lo que hay en la cadena, sin las cuentas internas, y sin las internas ni los sellos de la lista de ejemplo. Una cuenta se agrega acá en el mismo commit en que se la reconoce como propia, con la red en que se usó.",
   "cuentas": [
     {
       "direccion": "GD6P7XJV6BAJLA6UJ2BJKPTYMTVDHR4O4DIYJ4TLZUBARXYQX2W4R526",
@@ -22,8 +22,12 @@
   ],
   "listasDeEjemplo": [
     {
+      "listHash": "3b4c16c4c931ae8b17a9d5c6aa65b780757877cac10ac8d059b8f962e9e87a23",
+      "motivo": "la lista de ejemplo del sitio desde el 23 de diciembre de 2026 (src/ejemplo.ts, 18 nombres)"
+    },
+    {
       "listHash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
-      "motivo": "la lista de ejemplo del sitio y de docs/vectors.json (18 nombres)"
+      "motivo": "la lista de ejemplo del sitio hasta esa fecha y la de docs/vectors.json (18 nombres)"
     }
   ]
 }

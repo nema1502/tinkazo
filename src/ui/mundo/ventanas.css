@@ -1,0 +1,194 @@
+/* Las ventanas del mundo (#773) y Tu gente. Los colores y las curvas son los de mundo.css. */
+.mu-ventana { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 90dvh; margin: 0; padding: 6px 14px 18px; border: 0; border-radius: 26px 26px 0 0; background: var(--mu-panel); color: var(--mu-tinta); box-shadow: 0 -12px 50px rgb(0 0 0 / .4); font-size: 17px; line-height: 1.35; overflow: hidden; -webkit-user-select: none; user-select: none; }
+.mu-ventana[open] { display: flex; flex-direction: column; animation: mu-sube 320ms var(--mu-rebote) both; }
+.mu-ventana.mu-se-va { animation: mu-baja 150ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes mu-sube { from { transform: translateY(60%); opacity: .4; } }
+@keyframes mu-baja { to { transform: translateY(70%); opacity: 0; } }
+.mu-ventana::backdrop { background: rgb(12 8 22 / .5); animation: mu-aparece 180ms linear both; }
+@keyframes mu-aparece { from { opacity: 0; } }
+.mu-v-cab { flex: none; display: flex; align-items: center; gap: 10px; min-height: 58px; }
+.mu-ventana h2, .mu-g-cab h2 { margin: 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+.mu-num { display: inline-grid; place-items: center; min-width: 38px; height: 34px; padding: 0 9px; border-radius: 10px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 19px; font-weight: 900; line-height: 1; }
+.mu-ventana [hidden], .mu-num[hidden], .mu-chip[hidden] { display: none !important; }
+.mu-cerrar { display: grid; place-items: center; width: 48px; height: 48px; margin-left: auto; border-radius: 13px; background: var(--mu-suave); box-shadow: 0 4px 0 var(--mu-canto); --ico-lado: 22px; }
+.mu-cerrar:active { transform: translateY(4px); box-shadow: none; }
+.mu-v-cuerpo { flex: 1; min-height: 0; margin: 0 -14px; padding: 4px 14px 14px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--mu-borde) transparent; }
+.mu-ventana > .mu-tecla { flex: none; min-height: 60px; }
+/* Un aviso de la cuenta con una ventana abierta va adentro, abajo de todo y sin tapar nada (../donde-avisar.ts). */
+body[data-mundo-vivo][data-vista] dialog[open] > .wallet-notice.wallet-notice { flex: none; position: static; transform: none; width: auto; max-width: none; margin: 12px 0 0; }
+.mu-campo { flex: 1; display: flex; align-items: flex-end; min-width: 0; height: 58px; border-radius: 15px; background: var(--mu-hundido); box-shadow: inset 0 0 0 2px var(--mu-borde); overflow: hidden; }
+.mu-campo:focus-within { box-shadow: inset 0 0 0 3px var(--mu-tinta); }
+.mu-campo input { flex: 1; min-width: 0; height: 58px; padding: 0 12px; outline: 0 !important; cursor: text; font-size: 19px; font-weight: 800; -webkit-user-select: text; user-select: text; }
+.mu-campo input::placeholder { color: var(--mu-apagado); font-weight: 600; opacity: 1; }
+.mu-campo .mu-fig { flex: none; width: 50px; height: 50px; margin-left: 5px; }
+.mu-vacia .mu-fig { --fig-borde: transparent; opacity: .55; }
+.mu-boton { display: grid; place-items: center; flex: none; width: 54px; height: 53px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; }
+.mu-sumar { grid-auto-flow: column; gap: 6px; width: auto; padding: 0 14px; font-size: 18px; font-weight: 900; --ico-lado: 20px; }
+.mu-boton:active { transform: translateY(5px); box-shadow: none; }
+.mu-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; font-size: 16px; font-weight: 700; }
+.mu-linea:has(> span:empty) { margin: 0; }
+.mu-linea .mu-chip { background: var(--mu-suave); }
+
+/* ---------------------------------------------------------------- tu gente */
+body[data-mundo-vivo] main #sec-participants #momento-lista { display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; background: none; border: 0; }
+body[data-mundo-vivo] main #sec-participants #momento-lista > :is(.momento-cab, .momento-accion) { display: none; }
+.mu-g-cab { display: flex; align-items: center; gap: 8px; min-height: 46px; }
+.mu-g-cab .mu-chip { background: var(--mu-suave); box-shadow: 0 4px 0 var(--mu-canto); }
+.mu-g-cab .mu-num { margin-right: auto; }
+.mu-g-cab h2:has(+ .mu-num[hidden]) { margin-right: auto; }
+.mu-ventana .mu-g-cab { position: absolute; right: 74px; top: 11px; }
+.mu-ventana .mu-g-cab :is(h2, .mu-num) { display: none; }
+.mu-escribe, .mu-otro { display: flex; gap: 8px; margin-top: 6px; }
+.mu-escribe[hidden] { display: none; }
+.mu-formas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+.mu-formas.mu-dos { grid-template-columns: 1fr 1fr; }
+.mu-formas [hidden] { display: none; }
+.mu-boton-2 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 74px; padding: 6px 4px; border-radius: 14px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font-size: 16px; font-weight: 800; line-height: 1.1; text-align: center; --ico-lado: 27px; }
+.mu-boton-2:hover { background: var(--mu-suave-2); }
+.mu-boton-2:active { transform: translateY(5px); box-shadow: none; }
+.mu-boton-2:disabled { color: var(--mu-apagado); cursor: default; }
+body[data-mundo-vivo][data-vista][data-tab] main #sec-participants .mu-g-arriba :is(#btn-recuperar, #btn-invitar:not([hidden])) { display: flex; width: 100%; height: auto; min-height: 50px; margin: 6px 0 8px; padding: 6px 12px; border-radius: 14px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-canto); font-size: 16px; font-weight: 800; --ico-lado: 24px; }
+/* El cuadro de siempre está, guardado, hasta que se pide editar todo como texto. */
+body[data-mundo-vivo] main #sec-participants #momento-lista .ficha-lista { flex: none; margin-top: 8px; }
+body[data-mundo-vivo] main #sec-participants #momento-lista :is(.origenes, #lista-cab, #btn-otro-nombre) { display: none !important; }
+body[data-mundo-vivo] main #sec-participants #momento-lista:not(.mu-texto) .cuadro { display: none; }
+body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto .mu-renglones { display: none; }
+body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto :is(.ficha-lista, .cuadro) { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
+body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto #ta { flex: 1; min-height: 220px; -webkit-user-select: text; user-select: text; border-radius: 15px; background: var(--mu-hundido); }
+.mu-renglones { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; }
+.mu-renglones li { position: relative; display: flex; align-items: flex-end; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--mu-linea); cursor: pointer; }
+.mu-largos li { content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.mu-nu { flex: none; align-self: center; width: 34px; color: var(--mu-apagado); font-size: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.mu-renglones .mu-fig { flex: none; width: 46px; height: 46px; }
+.mu-nom { flex: 1; min-width: 0; align-self: center; padding: 4px 0; color: var(--mu-tinta-2); font-size: 17px; line-height: 20px; overflow-wrap: anywhere; }
+.mu-nom b { color: var(--mu-tinta); font-weight: 800; }
+.mu-renglones .mu-x { align-self: center; }
+.mu-fuera { flex: none; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--mu-apagado); --ico-lado: 18px; }
+.mu-fuera:hover { background: var(--mu-suave); color: var(--mu-tinta); }
+@media (hover: hover) { .mu-renglones li:not(:hover) .mu-fuera:not(:focus-visible) { opacity: 0; } .mu-renglones li:hover .mu-fig { animation: mu-brinca 380ms var(--mu-llega); } }
+@keyframes mu-brinca { 40% { transform: translateY(-9px); } }
+
+/* ---------------------------------------------------------------- los premios */
+.mu-orden { display: grid; gap: 9px; margin: 0; padding: 2px 0 5px; list-style: none; }
+.mu-orden:empty { padding: 0; }
+.mu-tarjeta { position: relative; display: grid; grid-template-columns: 44px 54px minmax(0, 1fr) auto; align-items: center; gap: 4px; min-height: 72px; padding: 5px 8px 5px 0; border-radius: 18px; background: var(--mu-suave); box-shadow: 0 5px 0 var(--mu-canto); touch-action: pan-y; }
+.mu-vuela { z-index: 5; background: var(--mu-suave-2); box-shadow: 0 16px 34px rgb(0 0 0 / .4); cursor: grabbing; }
+.mu-vuela .mu-cosa { animation: mu-flota .5s ease-in-out infinite; }
+.mu-moviendo .mu-tarjeta:not(.mu-vuela) { transition: transform 190ms var(--mu-llega); }
+.mu-asa { display: grid; place-items: center; align-content: center; gap: 5px; height: 58px; border-radius: 12px; cursor: grab; touch-action: none; }
+.mu-asa b { font-size: 20px; font-weight: 900; line-height: 1; }
+.mu-asa i { width: 18px; height: 9px; border: solid var(--mu-apagado); border-width: 3px 0; }
+.mu-tarjeta > .mu-cosa { width: 48px; height: 48px; }
+.mu-tarjeta > input { width: 100%; height: 48px; padding: 0 8px; border-radius: 10px; cursor: text; font-size: 19px; font-weight: 900; text-overflow: ellipsis; -webkit-user-select: text; user-select: text; }
+.mu-tarjeta > input::placeholder { color: var(--mu-apagado); opacity: 1; }
+.mu-tarjeta > input:hover { background: var(--mu-suave-2); }
+.mu-tarjeta > input:focus { outline: 0 !important; background: var(--mu-hundido); box-shadow: inset 0 0 0 3px var(--mu-tinta); }
+.mu-cont { display: flex; align-items: center; }
+.mu-cont button { display: grid; place-items: center; width: 44px; height: 48px; border-radius: 12px; background: var(--mu-panel); color: var(--mu-tinta); box-shadow: 0 3px 0 var(--mu-canto); --ico-lado: 21px; }
+.mu-cont button:active { transform: translateY(3px); box-shadow: none; }
+.mu-cont button[aria-disabled="true"] { color: var(--mu-apagado); opacity: .6; }
+.mu-cont output { min-width: 34px; font-size: 21px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
+.mu-montos { grid-column: 1 / -1; display: flex; gap: 6px; padding: 0 0 4px 8px; }
+.mu-montos button { flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; border-radius: 11px; background: var(--mu-panel); color: var(--mu-tinta); font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.mu-montos [aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); }
+/* Un premio que trae un dato de una persona: se dice en su renglón. Vacía no ocupa lugar, y sigue en la página. */
+.mu-publica { grid-column: 1 / -1; margin: 0; padding: 0 8px 6px 48px; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.mu-publica:empty { position: absolute; padding: 0; }
+.mu-esperan { overflow-wrap: anywhere; }
+.mu-otro { margin-top: 12px; }
+.mu-otro .mu-campo { align-items: center; }
+.mu-otro .mu-cosa { width: 42px; height: 42px; margin-left: 10px; }
+.mu-estantes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
+.mu-estantes button, .mu-cosas button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 7px 2px; color: var(--mu-tinta); font-size: 16px; font-weight: 800; line-height: 1.1; text-align: center; }
+.mu-estantes button { justify-content: center; gap: 4px; min-height: 68px; border-radius: 14px; background: var(--mu-suave); box-shadow: 0 4px 0 var(--mu-canto); }
+.mu-estantes .mu-cosa { width: 34px; height: 34px; }
+.mu-estantes [aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-nada { margin: 14px 0 0; color: var(--mu-tinta-2); font-size: 16px; }
+.mu-nada:empty { margin: 0; }
+.mu-cosas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.mu-cosas button { justify-content: flex-start; gap: 6px; min-height: 86px; border-radius: 16px; background: var(--mu-hundido); box-shadow: inset 0 0 0 2px var(--mu-linea); font-weight: 700; overflow-wrap: anywhere; transition: transform 160ms var(--mu-rebote); }
+.mu-cosas .mu-cosa { width: 44px; height: 44px; }
+.mu-cosas button:active { transform: scale(.93); }
+@media (hover: hover) { .mu-cosas button:hover { transform: translateY(-3px); } .mu-cosas button:hover .mu-cosa { animation: mu-brinca 380ms var(--mu-llega); } }
+.mu-vuelo { position: absolute; left: 0; top: 0; z-index: 9; width: 54px; height: 54px; transform-origin: 0 0; pointer-events: none; }
+.mu-vuelo > * { display: block; width: 100%; height: 100%; }
+
+/* ---------------------------------------------------------------- los juegos y los detalles */
+.mu-cartas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 6px; }
+.mu-carta { position: relative; aspect-ratio: 1.12; border-radius: 18px; background: var(--mu-suave); box-shadow: 0 5px 0 var(--mu-canto); overflow: hidden; transition: transform 200ms var(--mu-rebote); }
+.mu-carta img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mu-carta b { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 4px 6px 5px; border-radius: 9px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 17px; font-weight: 900; line-height: 1.15; }
+.mu-carta em { position: absolute; right: 8px; top: 8px; max-width: calc(100% - 16px); padding: 2px 9px 3px; border-radius: 8px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 16px; font-style: normal; font-weight: 900; line-height: 1.2; }
+.mu-carta[aria-current="true"] { box-shadow: 0 0 0 4px var(--mu-tinta), 0 9px 0 var(--mu-canto); }
+.mu-carta[aria-disabled="true"] img { filter: grayscale(.85) brightness(.55); }
+.mu-carta:active { transform: scale(.96); }
+.mu-azulejos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 6px; }
+.mu-azulejo, body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 104px; padding: 8px; border: 0; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font-size: 18px; font-weight: 800; line-height: 1.15; cursor: pointer; --ico-lado: 32px; }
+body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha b { font-size: 18px; }
+.mu-azulejo b { font-weight: 800; }
+.mu-azulejo:active { transform: translateY(5px); box-shadow: none; }
+body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha-dibujo { display: grid; place-items: center; height: 32px; --ico-lado: 32px; }
+body[data-mundo-vivo] main #sec-participants #mundo-detalles[data-modo="sorteo"] #premio-campo { display: none; }
+.mu-enlaces { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mu-enlaces > :is(a, button) { flex: 1 0 auto; display: grid; place-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--mu-suave); color: var(--mu-tinta); font-size: 16px; font-weight: 800; text-decoration: none; }
+
+.mu-paso { padding-left: 10px; font-size: 20px; font-weight: 900; line-height: 1.15; --ico-lado: 32px; }
+
+/* ---------------------------------------------------------------- la tablet y la compu */
+@media (min-width: 700px) {
+  .mu-ventana { inset: 82px 22px 22px auto; width: 470px; height: auto; max-height: none; padding: 10px 20px 22px; border-radius: 26px; }
+  .mu-ventana[open] { animation-name: mu-entra-lado; }
+  .mu-ventana.mu-se-va { animation-name: mu-sale-lado; }
+  @keyframes mu-entra-lado { from { transform: translateX(46%) rotate(2deg); opacity: 0; } }
+  @keyframes mu-sale-lado { to { transform: translateX(46%); opacity: 0; } }
+  .mu-ventana::backdrop { background: rgb(12 8 22 / .34); }
+  .mu-v-cuerpo { margin: 0 -20px; padding: 4px 20px 16px; }
+  .mu-ventana .mu-g-cab { right: 80px; top: 15px; }
+}
+@media (min-width: 1100px) {
+  body[data-mundo-vivo] main #sec-participants #momento-lista { position: fixed; z-index: 1; left: 0; top: 0; bottom: 0; width: var(--mu-lado); padding: 78px 0 0 18px; background: var(--mu-panel); box-shadow: 10px 0 40px rgb(0 0 0 / .22); overflow: hidden; }
+  .mu-g-arriba { flex: none; padding-right: 18px; }
+  body[data-mundo-vivo] main #sec-participants #momento-lista .ficha-lista { max-height: 45%; padding-right: 18px; overflow-y: auto; }
+  body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto .ficha-lista { max-height: none; padding-bottom: 18px; }
+  .mu-renglones { padding: 0 12px 12px 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--mu-borde) transparent; }
+}
+/* En 320 px el nombre del premio va entero, con su contador debajo y el dibujo a lo alto de los dos. */
+@media (max-width: 359px) {
+  .mu-tarjeta { grid-template-columns: 44px 58px minmax(0, 1fr); row-gap: 0; }
+  .mu-tarjeta > :is(.mu-asa, .mu-cosa) { grid-row: 1 / span 2; }
+  .mu-tarjeta > .mu-cosa { width: 56px; height: 56px; }
+  .mu-tarjeta > input { height: 44px; }
+  .mu-cont { grid-column: 3; padding-bottom: 3px; }
+  .mu-cont button { height: 44px; }
+  .mu-cosas, .mu-estantes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mu-ventana h2 { font-size: 21px; }
+  .mu-sumar::before { display: none; }
+}
+/* En el celular, cuántas son va debajo del título: al lado, los dos botones lo tapaban con cientos de personas o en inglés. */
+@media (max-width: 430px) {
+  #mundo-gente > .mu-v-cab { display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 2px 10px; }
+  #mundo-gente .mu-v-cab > .mu-num { grid-area: 2 / 1; justify-self: start; height: 24px; font-size: 16px; }
+  #mundo-gente .mu-cerrar { grid-area: 1 / 2 / span 2; }
+}
+@media (max-height: 860px) and (min-width: 700px) {
+  .mu-v-cab { min-height: 50px; }
+  .mu-orden { gap: 8px; }
+  .mu-tarjeta { min-height: 62px; padding-block: 3px; }
+  .mu-asa { height: 54px; }
+  .mu-tarjeta > .mu-cosa { width: 44px; height: 44px; }
+  .mu-cosas button { min-height: 80px; }
+}
+/* Muy bajita (el celular acostado, el 200 %): la ventana es la pantalla entera, y Listo se ve siempre. */
+@media (max-height: 480px) {
+  .mu-ventana { inset-block: 0; height: auto; max-height: none; padding-block: 4px 8px; border-radius: 0; }
+  .mu-v-cab { min-height: 54px; }
+  .mu-ventana > .mu-tecla { min-height: 48px; font-size: 20px; }
+  .mu-tarjeta { min-height: 52px; padding-block: 2px; }
+  .mu-asa { height: 48px; }
+}
+/* Con lugar al costado, Listo sube al renglón del título y el alto queda para la lista. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .mu-ventana > .mu-tecla { position: absolute; top: 7px; right: 72px; width: 100px; min-height: 48px; padding: 0 8px; border-radius: 13px; box-shadow: 0 4px 0 var(--mu-magenta-canto); }
+  .mu-ventana .mu-g-cab { right: 182px; top: 8px; }
+}
+@media (max-height: 480px) and (min-width: 700px) { .mu-ventana { width: 540px; } .mu-ventana > .mu-tecla { right: 78px; } .mu-ventana .mu-g-cab { right: 188px; } }

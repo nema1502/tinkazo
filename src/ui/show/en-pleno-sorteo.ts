@@ -1,0 +1,19 @@
+import { sorteoEnMarcha } from "../sorteo-en-marcha";
+
+/**
+ * Si hay un sorteo a la vista (#773). Va aparte de `enganche.ts`, que llega a la pantalla del show: esto lo pregunta también quien dibuja
+ * caras fuera de la herramienta, y con ella detrás esas páginas alcanzarían el código que firma.
+ */
+
+let faltanPremios = (): boolean => false;
+/** `draw.ts` dice si el resultado a la vista tiene premios por mostrar: el show que sigue es del mismo sorteo. */
+export function contarPremiosPorVer(pregunta: () => boolean): void {
+  faltanPremios = pregunta;
+}
+
+/**
+ * Del toque de Sortear al último premio de ese sorteo: ahí no se baja ni se anota nada, y termina con la cara con que empezó. El
+ * estadio abierto cuenta aparte: la escena fija (`?pose=`) no pasa por el sorteo. Con `premios` en falso, solo mientras hay un juego.
+ */
+export const enPlenoSorteo = (premios = true): boolean =>
+  sorteoEnMarcha() || document.body.hasAttribute("data-show") || document.querySelector(".game-card") !== null || document.getElementById("stadium")?.style.display === "block" || (premios && faltanPremios());
