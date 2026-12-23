@@ -2,7 +2,7 @@
 
 Es lo que hace falta para comprobar un evento del contrato v3 años después, sin preguntarle nada a Tinkazo. La especificación manda: qué tiene que llevar está en [protocolo-v3.md](protocolo-v3.md), §13.1, y cómo se comprueba, en §13.2. Acá está cómo se escribe, qué contesta quien lo comprueba y cuánto pesa.
 
-El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Todavía no lo usa ninguna página. Desde el 22 de diciembre de 2026 hay un contrato v3 oficial en la red de prueba, y el recibo de una noche jugada en él da verde: está en `scripts/lib/noche-v3/recibo-de-una-noche.json`, y cómo se armó, en [deployments.md](deployments.md#la-noche-en-la-red-de-prueba).
+El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Lo usa la página que comprueba ([más abajo](#la-página-que-comprueba)). Desde el 22 de diciembre de 2026 hay un contrato v3 oficial en la red de prueba, y el recibo de una noche jugada en él da verde: está en `scripts/lib/noche-v3/recibo-de-una-noche.json`, y cómo se armó, en [deployments.md](deployments.md#la-noche-en-la-red-de-prueba).
 
 ## Cómo se escribe
 
@@ -130,10 +130,36 @@ El paso 11 pasa de las líneas a los nombres y no puede fallar. Qué quiere deci
 
 **Un recibo sin el cierre** nunca es verde: es amarillo (`sin-cierre`), porque puede haber cambios de la última tanda que no se ven o que todavía no se anotaron. Si la red tiene el evento abierto y con las mismas tandas lleva además el renglón `sigue-abierto`, para que se lea que la noche sigue y no que falta algo. Si la red cuenta más tandas es rojo (`mas-tandas`, con la cantidad): el que se compartió en la mitad de la noche dejó de ser el recibo del evento, y hace falta el último.
 
+**Lo que cuenta la red se compara con lo que trae el recibo,** se haya podido rehacer hasta el final o no. Un cierre que no existe corta la revisión y deja amarillo, y no tapa lo demás: si la red cuenta más tandas es rojo igual, y si todas las tandas se rehicieron, la lista se comprueba entera.
+
 **Un nodo atrasado no contradice nada.** Puede contar menos tandas o ver el evento abierto cuando ya se cerró, y eso se le cree solo si su bloque es de después de la última transacción del recibo. Si el recibo no dice en qué bloque entró, y nadie de afuera lo dice, no se le cree. Contar de más no puede: si cuenta más tandas, o dice que se cerró, vale siempre.
 
 **Dos premios de la misma persona en la última tanda** no son rojo. Se queda con el primero y el otro pasa al suplente. Si el evento está cerrado se lee `ya-tenia-otro`, y si sigue abierto, `falta-anotar`.
 
+## La página que comprueba
+
+`verificar.html` reconoce el recibo por `v: 3`, sin mirar ninguna bandera, y recién ahí baja `src/verify-v3.ts`. El comprobante de un sorteo de la v2 no baja nada de esto. En la página, un sorteo es una tanda.
+
+**Qué le pregunta a la red** (`src/comprobar-v3/juntar.ts`): las transacciones del recibo al historial, y si no la tiene o tarda más de 3 segundos, a los nodos. El código del contrato, y si los nodos no lo tienen a mano, la transacción que lo creó. El evento guardado y sus avisos. A un contrato que no es oficial no le pregunta nada. Lo que no contestó queda sin mirar, y nunca es verde. Espera 30 segundos en total: si la red está trabada contesta con lo que llegó. Las transacciones usan hasta dos tercios de lo que queda, para que alcance para el cierre y las firmas, y los avisos no esperan al historial si el recibo dice en qué bloque se abrió.
+
+**Qué completa.** Dos cosas que son públicas y se comprueban igual: el cierre, por su aviso o en la cuenta de quien organizó, y la firma de un número que ya salió. Un recibo que se compartió antes de cerrar da verde después del cierre, si trae todas las tandas. El cierre tiene que ser el de esa apertura: el mismo número se puede volver a abrir cuando el evento venció, y el cierre de la otra no se suma.
+
+**Qué suma al color de la revisión.** Si la misma lista de la tanda 1 se selló en otro evento de la misma cuenta, o de otra cuenta antes que este, el titular es amarillo. También si no se pudo mirar. Hasta que termina de mirarlo no dice que todo cuadra. Los avisos duran unos 7 días. En un evento más viejo ya no hay dónde buscar: el verde queda, porque las cuentas dan igual y volver a comprobar no lo arreglaría, y el mismo veredicto dice que no se sabe si la lista se usó en otro evento y, si la clave es común, si el número ya se había abierto. Si el evento es de estos días y el nodo que contestó no llega hasta su apertura, la falla es del nodo: es amarillo, como si no hubiera contestado.
+
+**Cuándo nombra a quien ganó.** Con un rojo, nunca. En amarillo, solo si alguien de afuera del recibo confirma el sello de esa tanda, los de antes y la llamada que le sigue: si no, un enlace inventado abierto sin conexión mostraría a quien eligió quien lo armó.
+
+**Cuándo dice que la lista se cerró.** La hora, los pasos y en qué sorteos entró alguien salen solo si alguien de afuera confirma ese sello, los de antes y la apertura. La lista se titula «La lista que se cerró» si además se rehicieron todas las tandas. Si no, «La lista del enlace», y las cantidades del resumen son las de lo que se rehízo.
+
+**Cuándo dice que quedó viejo.** Si lo único rojo es que hubo más tandas o que ya se cerró, el rótulo es «Enlace viejo» y no «Algo no cuadra»: lo que trae cuadra, y hace falta el último. El color es rojo igual.
+
+**Qué contesta al buscarse.** «No se llevó un premio» sale solo con el evento cerrado y todas las tandas rehechas. Antes dice que por ahora no, porque un premio puede pasar por una ausencia y puede haber otra tanda. Si quedó una tanda sin comprobar y la persona no está en las otras, dice que no se sabe. En una tanda para sacar el orden de todos, dice el puesto.
+
+**Qué se manda.** El enlace corto. Si se llegó con el largo, el corto se pide cuando alguien va a tocar Mandar y no por abrir la página, porque el servicio tiene un tope por día. En una compu se lo espera hasta 0,8 segundos, y si no sale va el largo.
+
+**Las dos búsquedas** (`src/comprobar-v3/otros.ts`) salen de los avisos: por el número de sala, que da cuántos sorteos, premios y líneas hubo y nunca un nombre, y por la huella de la lista.
+
+`node scripts/check-verificacion.mjs` abre en Chrome el recibo de la noche de prueba y el mismo con una cosa cambiada por vez. Esa noche se jugó con una lista que ya tenían otras: a los casos que tienen que dar verde no les llega lo de antes de su apertura. Las noches nuevas llevan cada una su lista.
+
 ## Qué no mira
 
-Lo que sale de la red lo trae quien llama, y lo que no trajo queda dicho en el resultado: nunca se da por bueno. Buscar otra apertura del mismo número en el historial, y mirar si hay un hueco raro entre las horas de los bloques de al lado, quedan para la página que comprueba. Mientras tanto van dichas en `limites`: `falta-mirar-los-bloques` siempre, y `falta-buscar-otra-apertura` si el evento se abrió con una clave común.
+Lo que sale de la red lo trae quien llama, y lo que no trajo queda dicho en el resultado: nunca se da por bueno. La página busca otra apertura del mismo número en los avisos que la red todavía guarda, unos 7 días. Si hay un hueco raro entre las horas de los bloques de al lado no lo mira todavía nadie. Las dos van dichas en `limites`: `falta-mirar-los-bloques` siempre, y `falta-buscar-otra-apertura` si el evento se abrió con una clave común.

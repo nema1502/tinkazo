@@ -1,6 +1,7 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { AvisoV3 } from "../stellar/v3/avisos";
 import type { LecturaDeEvento } from "../stellar/v3/lecturas";
+import type { Recibo } from "./recibo";
 import { problema, type Anotado, type ParteLeida, type Rehecho } from "./rehacer";
 import type { Aviso, Parte } from "./tipos";
 
@@ -50,11 +51,11 @@ export interface LoQueSeCruzo {
 interface LoDeAfuera {
   readonly avisos: readonly AvisoV3[];
   readonly estado: LecturaDeEvento | null;
-  readonly salaDelRecibo: bigint | undefined;
+  readonly recibo: Pick<Recibo, "sala" | "tandas" | "cierre">;
 }
 
 export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo {
-  const { estado, salaDelRecibo } = afuera;
+  const { estado, recibo } = afuera;
   const esperado = publicado(r);
   const confirmadas = new Set<Parte>();
   let sala: bigint | null = null;
@@ -63,7 +64,7 @@ export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo
 
   const mirarSala = (leida: bigint | undefined, prueba: boolean): void => {
     if (leida === undefined) return;
-    if (salaDelRecibo !== undefined && leida !== salaDelRecibo) {
+    if (recibo.sala !== undefined && leida !== recibo.sala) {
       if (!salaMala) problema(a, "sala-distinta", "apertura", { detalle: String(leida) });
       salaMala = true;
     } else if (prueba) sala = leida;
@@ -129,18 +130,20 @@ export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo
     cruzarEstado(r, a, estado);
   }
 
-  // Cuántas tandas hubo y si se cerró (paso 9). Lo dicen el estado y los avisos, y se anota una sola vez.
+  // Cuántas tandas hubo y si se cerró (paso 9). Lo dicen el estado y los avisos, y se anota una sola vez. Se compara con lo que trae el
+  // recibo y no con lo que se pudo rehacer: un cierre que no existe corta la revisión, y no puede tapar que la noche siguió.
   let sigueAbierto = false;
-  if (r.entero) {
-    const tiene = r.red.batches.length;
-    const enLaRed = Math.max(deEstaApertura ? (e.batches ?? 0) : 0, ...deEsta.map((x) => (x.name === "sealed" ? (x.batch ?? 0) : 0)));
-    const cerrado = deEsta.some((x) => x.name === "closed") || (deEstaApertura && e.closed === true);
-    if (enLaRed > tiene) problema(a, "mas-tandas", null, { detalle: String(enLaRed) });
-    else if (alDia && e.batches !== undefined && e.batches < tiene) problema(a, "menos-tandas", null, { detalle: String(e.batches) });
-    else if (cerrado && r.cerrado === null) problema(a, "ya-cerro", "cierre");
-    else if (alDia && e.closed === false && r.cerrado !== null) problema(a, "estado-distinto", "cierre", { detalle: "closed" });
-    else sigueAbierto = alDia && e.closed === false && e.batches === tiene;
-  }
+  const tiene = recibo.tandas.length;
+  // El cierre ya pudo decir que son otras.
+  const sinDecir = !a.problemas.some((p) => p.tipo === "mas-tandas" || p.tipo === "menos-tandas");
+  const enLaRed = Math.max(deEstaApertura ? (e.batches ?? 0) : 0, ...deEsta.map((x) => (x.name === "sealed" ? (x.batch ?? 0) : 0)));
+  const cerrado = deEsta.some((x) => x.name === "closed") || (deEstaApertura && e.closed === true);
+  if (sinDecir && enLaRed > tiene) problema(a, "mas-tandas", null, { detalle: String(enLaRed) });
+  // Si no se llegó al último sello no se sabe en qué bloque entró, ni si el nodo ya lo había visto.
+  else if (sinDecir && alDia && r.red.batches.length === tiene && e.batches !== undefined && e.batches < tiene) problema(a, "menos-tandas", null, { detalle: String(e.batches) });
+  else if (cerrado && recibo.cierre === null) problema(a, "ya-cerro", "cierre");
+  else if (alDia && e.closed === false && r.cerrado !== null) problema(a, "estado-distinto", "cierre", { detalle: "closed" });
+  else sigueAbierto = r.entero && alDia && e.closed === false && e.batches === tiene;
   return { sala, sigueAbierto, confirmadas, otraApertura };
 }
 
