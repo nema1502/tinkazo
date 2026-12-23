@@ -458,9 +458,7 @@ export async function askChain(organizer: string): Promise<void> {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return preguntarConLasDeAntes(organizer, contratos);
   if (!contratos.length || chain?.who === organizer || asking === organizer) return;
   asking = organizer;
-  const { sealsOfAccount } = await import("../stellar/seals");
-  // Con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa rama), también los de sus cuentas de sellar.
-  const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
+  const got = await loDeLaCadena(organizer, contratos);
   if (asking === organizer) asking = null;
   if (!got) {
     // La cadena no contestó: la cuenta vacía deja de decir que los busca (#792). Una lista a la vista no se toca.
@@ -514,9 +512,10 @@ async function preguntarConLasDeAntes(organizer: string, contratos: ReturnType<t
   asking = organizer;
   if (shown === organizer) pintarLaVacia(organizer);
   const alPreguntar = chain;
-  const { sealsOfAccount } = await import("../stellar/seals");
-  const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
+  const got = await loDeLaCadena(organizer, contratos);
   if (asking === organizer) asking = null;
+  // No contestó, y mientras tanto se supieron más cuentas suyas: otra vez, con ellas. Con las mismas no insiste sola.
+  if (!got && shown === organizer && antes !== porQuienSePregunta(organizer)) return preguntarConLasDeAntes(organizer, contratos);
   // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está. O la cadena no contestó.
   if (!got || (chain !== alPreguntar && chain?.who === organizer)) {
     // La cuenta vacía deja de decir que los busca. Una lista a la vista no se toca: la persona puede estar escribiendo en ella.
@@ -527,6 +526,21 @@ async function preguntarConLasDeAntes(organizer: string, contratos: ReturnType<t
   if (shown === organizer) paint(organizer);
   // Las cuentas de antes, o las de sus otros aparatos, llegaron mientras se preguntaba: otra vez, con ellas.
   if (antes !== porQuienSePregunta(organizer)) void preguntarConLasDeAntes(organizer, contratos);
+}
+
+/**
+ * Lo que la cadena sabe de esta cuenta, o `null` si no contestó. Que no baje el código que pregunta (la señal se cortó, o salió otra
+ * versión con la pestaña abierta) es lo mismo que no contestar: si se escapara, la cuenta quedaría buscando hasta recargar la página.
+ */
+async function loDeLaCadena(organizer: string, contratos: ReturnType<typeof contratosOficiales>): Promise<{ raffles: ChainRaffle[]; truncated: boolean } | null> {
+  try {
+    // Con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa rama), también los de sus cuentas de sellar.
+    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") return await sellosTambienDeLaLlave(organizer, contratos);
+    const { sealsOfAccount } = await import("../stellar/seals");
+    return await sealsOfAccount(organizer, contratos);
+  } catch {
+    return null;
+  }
 }
 
 /**

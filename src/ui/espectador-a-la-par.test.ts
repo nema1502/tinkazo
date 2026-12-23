@@ -143,6 +143,14 @@ const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLEle
 const telon = (): HTMLElement | null => document.querySelector(".espectador-telon");
 
 describe("el celular a la par de la sala", () => {
+  it("no deja que la pantalla se apague mientras espera, y la suelta al salir", async () => {
+    const { despiertaPedida } = await import("./despierta");
+    abrir(datos());
+    expect(despiertaPedida()).toBe(true);
+    dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(despiertaPedida()).toBe(false);
+  });
+
   it("abre su tarjeta a su hora, 1,2 s después que la de la sala, y no antes", async () => {
     abrir(datos());
     const tarjeta = horaDeLaTarjeta(R, true) * 1000;
