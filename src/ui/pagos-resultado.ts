@@ -13,7 +13,8 @@ import {
 import { crearLectorDePagos } from "../stellar/pagos-red";
 import { hayCuentas, montarGanadores, type FilaPagable, type ManejadorDePagar } from "./panel-ganadores";
 import { pagarPremioEn } from "./pagar-premio";
-import { currentSession } from "./wallet-ui";
+import { currentSession, entrar } from "./wallet-ui";
+import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
 import { textoDelIngreso } from "../ingreso/textos";
 import { loDeAntes } from "../ingreso/las-de-antes";
@@ -49,6 +50,7 @@ export function destinoDeLaLista(raffleId: string, puesto: number): string | nul
 export function mostrarPagosDelResultado(): void {
   // El panel de la sesión propia de antes no sigue debajo del nuevo: suelta sus filas y la cuenta que paga.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) soltarElPanelPropio?.();
+  dejarDeEsperarLaEntrada?.();
   const caja = document.getElementById("pagos-box");
   const { frozen, drawn } = app;
   if (!caja || !pagosActivos() || sinGrabar() || !frozen || !drawn) return;
@@ -74,6 +76,8 @@ export function mostrarPagosDelResultado(): void {
   const desde = sorteoEn - 600;
 
   const destinoDe = (puesto: number): string | null => destinoDeLaLista(raffleId, puesto);
+  // Con la cuenta de quien ya salió en otra pestaña no se paga nada (#718): el panel muestra el estado y dice cómo seguir.
+  const yaSalio = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesion !== null && laCuentaYaSalio();
   montarGanadores(caja, {
     red: network.name,
     raffleId,
@@ -84,7 +88,7 @@ export function mostrarPagosDelResultado(): void {
     desde,
     pagadoras,
     lector,
-    ...(sesion ? { pagar: pagarPremioEn({ red: network.name, raffleId, premio: frozen.prize, activo, pagadoras, desde, destinoDe }) } : {}),
+    ...(sesion && !yaSalio ? { pagar: pagarPremioEn({ red: network.name, raffleId, premio: frozen.prize, activo, pagadoras, desde, destinoDe }) } : {}),
   });
   // Un typo en la lista de cuentas que pagan no se paga solo: si la bandera está prendida y la
   // configuración trae algo que no es una dirección, se dice en el panel (montarGanadores rellena
@@ -97,7 +101,51 @@ export function mostrarPagosDelResultado(): void {
     aviso.textContent = typeof texto === "string" ? texto : "";
     caja.append(aviso);
   }
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && yaSalio) caja.append(comoPagarSiYaSalio(drawn));
   caja.style.display = "block";
+}
+
+/** Deja de esperar a que alguien entre para pagar (`comoPagarSiYaSalio`): el panel se vuelve a pintar, o ya es de otro sorteo. */
+let dejarDeEsperarLaEntrada: (() => void) | null = null;
+
+/**
+ * Cómo pagar cuando la cuenta con que se sorteó ya salió en otra pestaña (#718): una línea debajo del panel, con el botón que la vuelve a
+ * abrir. La página la suelta sola con el resultado cerrado. Si la tocan antes, contesta qué hacer (`tocaronLaCuentaQueSalio`). Cuando
+ * alguien entra, con el mismo sorteo en la página, el panel se vuelve a pintar para esa cuenta, sin recargar. Solo detrás del literal de
+ * `VITE_INGRESO_PROPIO`.
+ */
+function comoPagarSiYaSalio(drawn: NonNullable<typeof app.drawn>): HTMLParagraphElement {
+  const aviso = document.createElement("p");
+  aviso.dataset.pagos = "cuenta-cerrada";
+  const texto = document.createTextNode("");
+  const seguir = document.createElement("button");
+  seguir.type = "button";
+  seguir.className = "ghost mini";
+  seguir.addEventListener("click", () => {
+    if (!tocaronLaCuentaQueSalio()) void entrar({ soloGoogle: true });
+  });
+  aviso.append(texto, " ", seguir);
+  const escribir = (): void => {
+    const idioma = getLang() === "en" ? "en" : "es";
+    texto.data = textoDelIngreso("inPagarConTuCuenta", idioma);
+    seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
+  };
+  escribir();
+  reescribirConElIdioma(escribir);
+  const alEntrar = (): void => {
+    if (app.drawn !== drawn) return dejar();
+    // Todavía es la cuenta que salió, o la página recién la soltó: la línea sigue.
+    if (currentSession() === null || laCuentaYaSalio()) return;
+    mostrarPagosDelResultado();
+  };
+  const dejar = (): void => {
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    if (reescribirElPanelPropio === escribir) reescribirElPanelPropio = null;
+    dejarDeEsperarLaEntrada = null;
+  };
+  document.addEventListener("tinkazo:sesion", alEntrar);
+  dejarDeEsperarLaEntrada = dejar;
+  return aviso;
 }
 
 /**
@@ -114,9 +162,15 @@ let alEntrarLaQuePaga: (() => void) | null = null;
 /** Suelta el panel de la sesión propia pintado por última vez: sus filas, lo que oye y la cuenta que paga. */
 let soltarElPanelPropio: (() => void) | null = null;
 
-/** Vuelve a escribir, en el idioma nuevo, las líneas que el panel de la sesión propia escribió en sus filas. */
+/** Vuelve a escribir, en el idioma nuevo, las líneas que el panel a la vista escribió por su cuenta. */
 let reescribirElPanelPropio: (() => void) | null = null;
 let oyendoElIdioma = false;
+function reescribirConElIdioma(f: () => void): void {
+  reescribirElPanelPropio = f;
+  if (oyendoElIdioma) return;
+  oyendoElIdioma = true;
+  onLangChange(() => reescribirElPanelPropio?.());
+}
 
 /**
  * El panel con la sesión del ingreso propio (#557): esa sesión no tiene una cuenta que pague. Muestra el estado de cada ganador y
@@ -189,11 +243,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
       else escritas.delete(el);
     }
   };
-  reescribirElPanelPropio = reescribir;
-  if (!oyendoElIdioma) {
-    oyendoElIdioma = true;
-    onLangChange(() => reescribirElPanelPropio?.());
-  }
+  reescribirConElIdioma(reescribir);
   /**
    * La línea que dice cómo seguir, con el botón que abre la cuenta para pagar. En una fila, `alTocar` abre su pago si la cuenta que paga
    * ya está en la página.

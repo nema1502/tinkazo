@@ -38,6 +38,10 @@ export interface OpcionesDelChip {
 const PERSONA =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 
+/** Un candado abierto: la cuenta anterior que sigue sin cerrar. No es la silueta de Entrar. */
+const SIN_CERRAR =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>';
+
 /** El ✓ de "ya entraste". */
 const VISTO =
   '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 6.4l2.3 2.3 4.9-5"/></svg>';
@@ -163,3 +167,19 @@ export function crearChip(e: EstadoCuenta, o: OpcionesDelChip): HTMLElement {
  */
 const cuentaAria = (tx: Texto, nombre: string, via: string): string =>
   tx("cuentaAria").replace(/\{(n|v)\}/g, (_marca, clave: string) => (clave === "n" ? nombre : via));
+
+/**
+ * La cuenta de la que ya se salió en otra pestaña, mientras esta termina lo que hacía con ella (#718): dice que sigue sin cerrar acá,
+ * porque el sorteo de esta pestaña se guarda con ella, sin el nombre ni la cara, y no es un botón. Donde la frase no entra (un celular
+ * parado) se ve `corto`, nunca el dibujo solo: con la silueta sola parecía el chip de Entrar.
+ */
+export function chipDeCuentaCerrada(texto: string, corto: string): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "cuenta-chip cerrada mini";
+  el.dataset.estado = "cerrada";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-label", texto);
+  el.title = texto;
+  el.innerHTML = `<span class="cc-ico" aria-hidden="true">${SIN_CERRAR}</span><span class="cc-t">${esc(texto)}</span><span class="cc-corta" aria-hidden="true">${esc(corto)}</span>`;
+  return el;
+}

@@ -21,7 +21,7 @@ vi.mock("@pollar/core", async (orig) => {
 
 // La billetera de la página se registra en `pollar-guardado.ts` al cargar, solo con el ingreso propio.
 vi.stubEnv("VITE_INGRESO_PROPIO", "1");
-const { pollarWallet, MARCA_DEL_PREMIO, MARCA_DEL_RETIRO, TOPE_SACAR_NAVEGADOR_MS, cerrarSesionesBorradas, soltarLaQueSeCerro } = await import("./wallet-pollar");
+const { pollarWallet, MARCA_DEL_PREMIO, MARCA_DEL_RETIRO, TOPE_SACAR_NAVEGADOR_MS, ESPERA_DEL_CODIGO_MS, cerrarSesionesBorradas, soltarLaQueSeCerro } = await import("./wallet-pollar");
 const guardado = await import("./pollar-guardado");
 type Billetera = typeof pollarWallet;
 
@@ -887,6 +887,294 @@ describe("las otras sesiones que Salir borró", () => {
     await oColgada(cerrarSesionesBorradas(borradas));
     expect(h.llamadas).toContain("logout");
     expect(h.llavesBorradas).toBe(0);
+  });
+
+  it("si alguien está entrando en esta página, todavía sin nada guardado, ni borran la llave ni sacan este navegador", async () => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    h.impl.devices = () => ({ devices: [{ id: "este", publicKey: "02llave-de-este-navegador" }] });
+    // Beto pidió su código en esta pestaña: el cliente ya está armado y el proveedor todavía no contestó.
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    h.paso = "idle";
+    try {
+      expect(await oColgada(pollarWallet.sendEmailCode("beto@example.org"))).toBeUndefined();
+      expect(guardado.haySesionDelKitGuardada()).toBe(false);
+      await oColgada(cerrarSesionesBorradas(borradas));
+      expect(h.llavesBorradas).toBe(0);
+      expect(h.llamadas).not.toContain("revokeDevice");
+      // Este navegador quedó en la cuenta de Ana: su marca también, para el próximo cierre.
+      expect(sessionStorage.getItem("tinkazo.cl.inscrito")).toBe("de-ana");
+    } finally {
+      await pollarWallet.disconnect();
+    }
+  });
+
+  it.each([
+    ["alguien está entrando en otra pestaña, todavía sin nada guardado", () => `entrando:${Date.now()}`],
+    ["otra pestaña conserva la cuenta para terminar su sorteo", () => `aparte:${Date.now()}:de-ana`],
+  ])("si %s, tampoco: firma sus pedidos con la misma llave", async (_que, marca) => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    h.impl.devices = () => ({ devices: [{ id: "este", publicKey: "02llave-de-este-navegador" }] });
+    localStorage.setItem("tinkazo.pollar.ocupada.otra", marca());
+    try {
+      await oColgada(cerrarSesionesBorradas(borradas));
+      expect(h.llamadas).toContain("logout");
+      expect(h.llavesBorradas).toBe(0);
+      expect(h.llamadas).not.toContain("revokeDevice");
+    } finally {
+      localStorage.removeItem("tinkazo.pollar.ocupada.otra");
+    }
+  });
+
+  it("pedir el código en una pestaña lo dice en su marca, y se va cuando ya no hay nadie entrando", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const marcas = (): string[] => marcasOcupadas().map((k) => localStorage.getItem(k) ?? "");
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    h.paso = "idle";
+    h.idDeSesion = null;
+    try {
+      const entrando = pollarWallet.sendEmailCode("beto@example.org");
+      expect(marcas()).toHaveLength(1);
+      expect(marcas()[0]).toMatch(/^entrando:\d+$/);
+      await oColgada(entrando);
+      // Mientras escribe el código, sigue.
+      expect(marcas()).toHaveLength(1);
+    } finally {
+      await pollarWallet.disconnect();
+    }
+    const { latirLaMarca } = await import("./pollar-ocupada");
+    latirLaMarca();
+    expect(marcas()).toHaveLength(0);
+  });
+
+  it("una pestaña olvidada esperando el código deja de decirlo a los 10 minutos, y lo vuelve a decir si escriben el código", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const marcas = (): string[] => marcasOcupadas().map((k) => localStorage.getItem(k) ?? "");
+    const { latirLaMarca } = await import("./pollar-ocupada");
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    p.verifyEmailCode = () => undefined;
+    h.paso = "idle";
+    h.idDeSesion = null;
+    const deVerdad = Date.now.bind(Date);
+    let corrido = 0;
+    const reloj = vi.spyOn(Date, "now").mockImplementation(() => deVerdad() + corrido);
+    try {
+      await oColgada(pollarWallet.sendEmailCode("beto@example.org"));
+      corrido = ESPERA_DEL_CODIGO_MS - 60_000;
+      latirLaMarca();
+      expect(marcas()[0]).toMatch(/^entrando:/);
+      corrido = ESPERA_DEL_CODIGO_MS + 60_000;
+      latirLaMarca();
+      expect(marcas()).toEqual([]);
+      void pollarWallet.verifyEmailCode("123456").catch(() => undefined);
+      expect(marcas()[0]).toMatch(/^entrando:/);
+    } finally {
+      reloj.mockRestore();
+      await pollarWallet.disconnect();
+      latirLaMarca();
+    }
+  });
+
+  it("y si toca entrar mientras el proveedor contesta, tampoco, aunque su cliente no esté armado", async () => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    const contestar = logoutQueEspera();
+    const cierre = cerrarSesionesBorradas(borradas);
+    await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+    // El proveedor contesta en el mismo momento en que Beto pide su código: el cliente de la página recién se está armando.
+    const p = await prototipo();
+    p.beginEmailLogin = () => emitirSesion(h, { paso: "entering_email" });
+    p.sendEmailCode = () => emitirSesion(h, { paso: "entering_code" });
+    h.paso = "idle";
+    try {
+      const entrando = pollarWallet.sendEmailCode("beto@example.org");
+      contestar();
+      await oColgada(cierre);
+      expect(h.llavesBorradas).toBe(0);
+      expect(await oColgada(entrando)).toBeUndefined();
+    } finally {
+      delete h.impl.logout;
+      await pollarWallet.disconnect();
+    }
+  });
+});
+
+describe("un cliente armado sin nadie adentro", () => {
+  /** La página armó su cliente para mirar la cuenta, y nadie entró. */
+  async function clienteArmado(): Promise<() => void> {
+    h.paso = "idle";
+    h.idDeSesion = null;
+    h.billetera = null;
+    const soltar = pollarWallet.alCambiarLaCuenta(() => undefined);
+    await vi.waitFor(() => expect(h.oyentes.cofirma.size).toBe(1));
+    return soltar;
+  }
+
+  it.each([
+    ["sin haber tocado Entrar", "idle"],
+    ["después de una entrada con Google que falló", "error"],
+  ])("%s, el cierre borra la llave y saca este navegador igual", async (_que, paso) => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    h.impl.devices = () => ({ devices: [{ id: "este", publicKey: "02llave-de-este-navegador" }] });
+    const soltar = await clienteArmado();
+    h.paso = paso;
+    try {
+      await oColgada(cerrarSesionesBorradas(borradas));
+      expect(h.llamadas).toContain("revokeDevice");
+      expect(h.llavesBorradas).toBe(1);
+      expect(sessionStorage.getItem("tinkazo.cl.inscrito")).toBeNull();
+    } finally {
+      soltar();
+      await pollarWallet.disconnect();
+    }
+  });
+
+  it("con un código equivocado, que se puede volver a escribir, alguien sigue entrando: la llave y el aparato quedan", async () => {
+    localStorage.setItem(FILA_DEL_KIT, DE_ANA);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    const borradas = guardado.borrarLoDelProveedorGuardado();
+    h.impl.devices = () => ({ devices: [{ id: "este", publicKey: "02llave-de-este-navegador" }] });
+    const soltar = await clienteArmado();
+    h.paso = "error";
+    // Como el kit: el error del código dice de qué entrada es.
+    const p = await prototipo();
+    const deSiempre = p.getAuthState;
+    p.getAuthState = function (this: unknown) {
+      return { ...(deSiempre?.call(this) as object), clientSessionId: "la-entrada-de-beto" };
+    };
+    try {
+      await oColgada(cerrarSesionesBorradas(borradas));
+      expect(h.llamadas).toContain("logout");
+      expect(h.llavesBorradas).toBe(0);
+      expect(h.llamadas).not.toContain("revokeDevice");
+    } finally {
+      p.getAuthState = deSiempre;
+      soltar();
+      await pollarWallet.disconnect();
+    }
+  });
+});
+
+describe("la cuenta que se conserva para terminar un sorteo sellado", () => {
+  it("se aparta de lo guardado solo si es una de las sesiones de Salir, y nunca con una entrada en curso", async () => {
+    const apartados: object[] = [];
+    const espia = vi.spyOn(guardado, "apartarElCliente").mockImplementation((c) => void apartados.push(c));
+    const b = await billeteraConLaCuenta();
+    b.apartarDeLoGuardado(["de-beto"]);
+    expect(apartados).toHaveLength(0);
+    b.apartarDeLoGuardado(["de-ana"]);
+    expect(apartados).toHaveLength(1);
+    // La cuenta sigue abierta en la página: el sorteo se guarda con ella.
+    expect(b.address).toBe(P);
+    expect(b.tieneAbierta(["de-ana"])).toBe(true);
+    // Alguien está entrando con ese mismo cliente: lo que entre tiene que quedar guardado.
+    const p = await prototipo();
+    p.beginEmailLogin = () => undefined;
+    void b.sendEmailCode("beto@example.org").catch(() => undefined);
+    b.apartarDeLoGuardado(["de-ana"]);
+    expect(apartados).toHaveLength(1);
+    espia.mockRestore();
+  });
+
+  const OTRA = "tinkazo.pollar.ocupada.otra";
+  /** La fila de Ana con la que se renueva: cada renovación deja sin valor la anterior. */
+  const deAnaCon = (renovacion: string): string => JSON.stringify({ clientSessionId: "de-ana", token: { refreshToken: renovacion } });
+  /** Las sesiones que retomaron los clientes aparte que le avisan al proveedor. */
+  let retomadas: string[] = [];
+
+  /** La página conserva la cuenta de Ana aparte, su kit la renovó, y otra pestaña borró lo guardado y se cerró. */
+  async function apartada(): Promise<void> {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    await billeteraConLaCuenta(pollarWallet);
+    retomadas = [];
+    vi.spyOn(h.armados, "push").mockImplementation((...armados) => {
+      for (const { storage } of armados as Array<{ storage?: { get(k: string): Promise<string | null> } }>) {
+        if (!storage) continue;
+        const leer = storage.get;
+        storage.get = async (k) => {
+          const fila = await leer(k);
+          if (fila !== null) retomadas.push(fila);
+          return fila;
+        };
+      }
+      return Array.prototype.push.apply(h.armados, armados);
+    });
+    let cliente: { _storage?: { set(k: string, v: string): Promise<void> } } | null = null;
+    const apartar = guardado.apartarElCliente;
+    const espia = vi.spyOn(guardado, "apartarElCliente").mockImplementation((c) => {
+      cliente = c;
+      apartar(c);
+    });
+    pollarWallet.apartarDeLoGuardado(["de-ana"]);
+    espia.mockRestore();
+    localStorage.removeItem(FILA_DEL_KIT);
+    await (cliente as unknown as { _storage: { set(k: string, v: string): Promise<void> } })._storage.set(FILA_DEL_KIT, deAnaCon("r2"));
+  }
+
+  it("al soltarla, le avisa ella misma al proveedor con la sesión como quedó: la pestaña de Salir puede haberse cerrado", async () => {
+    await apartada();
+    const soltada = pollarWallet.soltarLaCuenta(["de-ana"], null);
+    expect(soltada && "cuenta" in soltada ? soltada.cuenta : null).toBe(P);
+    await vi.waitFor(() => expect(h.llavesBorradas).toBe(1));
+    expect(h.argumentos.logout).toHaveLength(1);
+    expect(h.desdeSoltados).toEqual([]);
+    expect(retomadas).toEqual([deAnaCon("r2")]);
+    await vi.waitFor(() => expect(marcasOcupadas()).toEqual([]));
+  });
+
+  it.each([
+    ["la suelta por su cuenta", null],
+    ["cumple ella el Salir", [{ id: "de-ana", clave: FILA_DEL_KIT, fila: DE_ANA }]],
+  ])("si %s, su marca sigue hasta que el proveedor contesta, aunque el latido la vuelva a escribir", async (_que, borradas) => {
+    await apartada();
+    const { latirLaMarca } = await import("./pollar-ocupada");
+    const contestar = logoutQueEspera();
+    try {
+      pollarWallet.soltarLaCuenta(["de-ana"], borradas, undefined, { soloSiEsUna: true });
+      await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+      latirLaMarca();
+      expect(marcasOcupadas().map((k) => localStorage.getItem(k)?.replace(/\d+/, "N"))).toEqual(["aparte:N:de-ana"]);
+      contestar();
+      await vi.waitFor(() => expect(marcasOcupadas()).toEqual([]));
+    } finally {
+      contestar();
+      delete h.impl.logout;
+    }
+  });
+
+  it("si otra pestaña todavía la conserva, no la corta: el aviso espera a que esa la suelte, y su marca no la frena", async () => {
+    await apartada();
+    const { LATIDO_MS, latirLaMarca } = await import("./pollar-ocupada");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    localStorage.setItem(OTRA, `aparte:${Date.now()}:de-ana`);
+    latirLaMarca();
+    expect(marcasOcupadas()).toHaveLength(2);
+    pollarWallet.soltarLaCuenta(["de-ana"], null);
+    expect(marcasOcupadas()).toEqual([OTRA]);
+    await vi.advanceTimersByTimeAsync(LATIDO_MS);
+    expect(h.llamadas).not.toContain("logout");
+    localStorage.removeItem(OTRA);
+    await vi.advanceTimersByTimeAsync(LATIDO_MS);
+    await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+  });
+
+  it("si el Salir lo cumple ella misma, avisa una sola vez y también con la sesión renovada", async () => {
+    await apartada();
+    const soltada = pollarWallet.soltarLaCuenta(["de-ana"], [{ id: "de-ana", clave: FILA_DEL_KIT, fila: DE_ANA }], undefined, { soloSiEsUna: true });
+    expect(soltada && "cierre" in soltada ? await soltada.cierre : null).toBe(false);
+    expect(h.argumentos.logout).toHaveLength(1);
+    expect(retomadas).toEqual([deAnaCon("r2")]);
   });
 });
 

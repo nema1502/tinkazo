@@ -292,7 +292,7 @@ let relojDelAnuncio: ReturnType<typeof setTimeout> | undefined;
  * Lo anuncia a un lector de pantalla en la región viva que la página ya tiene (`#cuenta-aviso`, en index.html): se vacía y se
  * escribe un instante después, que es lo que los lectores oyen. Una región creada en el mismo momento que su texto suele no oírse.
  */
-function anunciar(texto: string): void {
+export function anunciar(texto: string): void {
   const vivo = typeof document === "undefined" ? null : document.getElementById("cuenta-aviso");
   if (!vivo) return;
   vivo.textContent = "";
@@ -303,7 +303,7 @@ function anunciar(texto: string): void {
 }
 
 /** Suma (o saca) la línea junto a la tecla a lo que la describe: con el foco en la tecla, el lector la lee con ella. */
-function describirLaTeclaCon(boton: HTMLElement, id: string, si: boolean): void {
+export function describirLaTeclaCon(boton: HTMLElement, id: string, si: boolean): void {
   const ids = (boton.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((x) => x && x !== id);
   if (si) ids.push(id);
   if (ids.length) boton.setAttribute("aria-describedby", ids.join(" "));

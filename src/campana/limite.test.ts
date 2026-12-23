@@ -118,11 +118,31 @@ describe("la cuenta que baja", () => {
     expect(despues.error.textContent).toBe(textoDeLimite("es", 20));
   });
 
-  it("la línea de otra pestaña va en los dos idiomas, con los segundos y en singular con uno", () => {
-    expect(textoDeLimite("es", 15, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 15 segundos.");
-    expect(textoDeLimite("es", 1, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.");
-    expect(textoDeLimite("en", 15, true)).toBe("A draw or a payment is in progress in another tab. Try again in 15 seconds.");
-    expect(textoDeLimite("en", 1, true)).toBe("A draw or a payment is in progress in another tab. Try again in 1 second.");
+  it("la de otra pestaña sigue a la vista cuando el botón vuelve, también pintada de nuevo: lo que hay que esperar puede durar más", async () => {
+    const limite = await import("./limite");
+    const { error, entrar, p } = piezas();
+    limite.esperarAOtraPestana();
+    limite.contarElLimite(p, AHORA + 15_000);
+    vi.advanceTimersByTime(15_000);
+    expect(entrar.disabled).toBe(false);
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe(textoDeLimite("es", 15, true));
+    expect(error.getAttribute("role")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    // La pantalla se pinta de nuevo con la cuenta ya terminada: la línea vuelve y el botón sigue a mano.
+    vi.advanceTimersByTime(60_000);
+    const otra = piezas();
+    limite.contarElLimite(otra.p, AHORA + 15_004);
+    expect(otra.error.hidden).toBe(false);
+    expect(otra.error.textContent).toBe(textoDeLimite("es", 15, true));
+    expect(otra.entrar.disabled).toBe(false);
+  });
+
+  it("la línea de otra pestaña va en los dos idiomas y dice qué hay que esperar, no los segundos en que vuelve el botón", () => {
+    for (const segundos of [15, 1]) {
+      expect(textoDeLimite("es", segundos, true)).toBe("En otra pestaña hay un sorteo o un pago sin terminar. Probá de nuevo cuando termine, o en unos 15 minutos si es una lista sellada que nadie sorteó.");
+      expect(textoDeLimite("en", segundos, true)).toBe("Another tab has an unfinished draw or payment. Try again when it ends, or in about 15 minutes if it is a sealed list nobody drew.");
+    }
   });
 
   it("con el límite ya pasado no muestra nada y deja el botón prendido", () => {

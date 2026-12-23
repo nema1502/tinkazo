@@ -2,7 +2,7 @@ import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { anotarSelladoConLlave, esCuentaDeContrato, seSelloConLaLlave as anotadoConLaLlave } from "../llave/sin-resolver";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, existenciaDelSorteo, readDraw, type AnchorStep } from "./anchor";
-import { unaGrabacionALaVez } from "./grabacion-en-curso";
+import { unaGrabacionALaVez, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { fichaDelIntento, pudoQuedarEnElAire, type FichaDelIntento } from "./marca-del-camino";
 // Estático, como en los demás que lo leen: detrás del literal de la bandera el armado lo borra. Bajado con `import()`, quedaba como un
 // trozo propio también sin la bandera, y la herramienta lo precargaba.
@@ -111,7 +111,8 @@ export interface SorteoSinGuardar {
  * mismo que el sorteo: pagar con la cuenta propia y los pasos de la grabación (con la billetera propia, la aprobación).
  *
  * Pasa por la misma guarda que el show desde el primer paso (`grabacion-en-curso.ts`): si ese sorteo ya se está
- * grabando, espera esa grabación y dice cómo terminó, sin mandar otra.
+ * grabando, espera esa grabación y dice cómo terminó, sin mandar otra. Si queda resuelto, el sorteo deja de esperar guardarse
+ * también para el show que no había podido: la cuenta de quien salió en otra pestaña no se queda por él (#718).
  */
 export function terminarDeGrabar(e: SorteoSinGuardar, o: Pick<PedidoDeGrabacion, "pagarConMiCuenta" | "alPaso"> = {}): Promise<FinDeLaGrabacion> {
   return unaGrabacionALaVez<FinDeLaGrabacion>(e.id, async () => {
@@ -125,6 +126,9 @@ export function terminarDeGrabar(e: SorteoSinGuardar, o: Pick<PedidoDeGrabacion,
     if (!(await verifyRoundAsync(e.round, signature))) return { estado: "fallo", error: new Error("bad-signature") };
     const esperados = resultadoDelSello({ listHash: e.listHash, count: e.count, numWinners: e.numWinners }, { randomness: bytesToHex(randomnessOf(signature)) });
     return grabar({ raffleId: BigInt(e.id), round: e.round, signature, esperados, ...o });
+  }).then((fin) => {
+    if (fin.estado === "guardado" || fin.estado === "no-coincide") yaNoEsperaGuardarse(e.id);
+    return fin;
   });
 }
 
