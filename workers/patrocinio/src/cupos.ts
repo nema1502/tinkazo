@@ -833,7 +833,7 @@ export class Cupos {
   }
 
   /** La cuenta que abrió un evento, si sigue abierto y el pase es el suyo, o por qué no se le suma nada. */
-  duenoDelPase(p: { evento: string; pase: string }): { ok: true; cuenta: string } | { ok: false; motivo: "evento-ajeno" | "pase" } {
+  duenoDelPase(p: { evento: string; pase: string }): { ok: true; cuenta: string } | { ok: false; motivo: "evento-ajeno" } | { ok: false; motivo: "pase" } {
     const ev = this.eventosV3.leer(p.evento);
     if (!ev?.abierto) return { ok: false, motivo: "evento-ajeno" };
     if (ev.guardado.pase === null || ev.guardado.pase !== p.pase) return { ok: false, motivo: "pase" };
