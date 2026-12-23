@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { gajoDe, repartir } from "../wheel-layout";
 import { sembrar } from "./kit/azar";
 import { problemasDeRespuestas, type PlanDeRespuestas } from "./kit/respuestas";
-import { MARCA_PRIMERO, extraRuleta } from "./ruleta-giros";
-import { FALSA, T_CROWN, T_HOLD, T_LOCK, T_WIND } from "./wheel-beats";
-import { planDeLaCadena, planGiro, ruedaDe } from "./wheel-lugares";
+import { extraRuleta, flechasDeLaRuleta, horasDeLaRuleta } from "./ruleta-giros";
+import { FALSA, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_WIND } from "./wheel-beats";
+import { flechasA, flechasDeLosPremios, planGiro, ruedaDe } from "./wheel-lugares";
 import { planWheelMotion } from "./wheel-motion";
-import { SENTIDO_RULETA, respuestasDeLaCadena, respuestasRuleta, type GiroEnCadena, type PlanDeLaRuleta } from "./wheel-nino";
+import { SENTIDO_RULETA, respuestasDeVarios, respuestasRuleta, type PlanDeLaRuleta, type VariosPremios } from "./wheel-nino";
 
 const SEGS = 24;
 
@@ -116,77 +116,48 @@ describe("las respuestas de la ruleta", () => {
   });
 });
 
-/** Los giros de un show con varios premios, como los arma `wheel.ts`: cuándo arranca cada uno con el ritmo `f`. */
-function cadena(n: number, semilla: number, premios: number, f: number): { giros: GiroEnCadena[]; corona: number; winners: number[] } {
-  const rng = sembrar(semilla);
-  const winners: number[] = [];
+/** Un show con varios premios, como lo arma `wheel.ts` con el ritmo `f`. */
+function conVarios(n: number, semilla: number, premios: number, f: number): { plan: PlanDeLaRuleta; v: VariosPremios; winners: number[]; corona: number } {
+  const rng = sembrar(semilla), winners: number[] = [];
   while (winners.length < premios) {
     const w = Math.floor(rng() * n);
     if (!winners.includes(w)) winners.push(w);
   }
-  const rueda = ruedaDe(n);
-  const primero = planGiro({ rng, rueda, ganador: winners[0] as number });
-  const planes = [primero, ...planDeLaCadena({ ronda: semilla.toString(16).padStart(64, "0"), rueda, winners, primero, giros: Math.min(3, premios) })];
-  let desde = T_CROWN + MARCA_PRIMERO / f;
-  const giros = planes.map((p, k): GiroEnCadena => {
-    const g = { n, segs: rueda.segs, grupos: rueda.grupos, startSeg: p.startSeg, mov: p.mov, ganador: p.ganador, falsa: p.falsa, tiempos: p.tiempos, desde: k === 0 ? 0 : desde, escala: k === 0 ? 1 : f };
-    if (k > 0) desde += p.tiempos.fin / f;
-    return g;
-  });
-  return { giros, corona: desde, winners };
+  const rueda = ruedaDe(n), p = planGiro({ rng, rueda, ganador: winners[0] as number }), flechas = flechasDeLaRuleta(premios, n, false);
+  const reparto = flechasDeLosPremios({ rueda, winners, landing: p.landing, flechas }), horas = horasDeLaRuleta(premios, flechas, f);
+  return {
+    plan: { n, segs: rueda.segs, grupos: rueda.grupos, startSeg: p.startSeg, mov: p.mov, ganador: p.ganador, falsa: p.falsa }, winners, corona: horas.corona,
+    v: { corren: (t) => flechasA(reparto, rueda.segs, t, T_CREEP), premios: winners.slice(0, flechas).map((persona, k) => ({ persona, tinkazo: horas.de(k) })), corona: horas.corona },
+  };
 }
 
-describe("las respuestas de la ruleta que gira una vez por premio (issue 424)", () => {
+describe("las respuestas de la ruleta con varios premios en un solo giro", () => {
   it("cumplen la prueba del plan en el show entero, con pocos y con muchos, en los tres ritmos", () => {
-    for (const n of [3, 5, 18, 60]) {
-      for (const f of [0.97, 1.79, 2.2]) {
-        for (let semilla = 1; semilla <= 5; semilla++) {
-          const c = cadena(n, semilla * 131 + n, Math.min(3, n - 1), f);
-          // La corona, donde la pone `wheel.ts`: la de siempre más lo que suma la cadena, en segundos de juego.
-          expect(c.corona).toBeCloseTo(T_CROWN + extraRuleta(c.giros.length) / f, 9);
-          const plan: PlanDeRespuestas = { duracion: c.corona, sentido: SENTIDO_RULETA, respuestas: (t) => respuestasDeLaCadena(c.giros, c.corona, t) };
-          expect(problemasDeRespuestas(plan, { n, ganadores: c.winners, paso: 0.05 }), `n=${n} f=${f} semilla=${semilla}`).toEqual([]);
-        }
-      }
+    for (const [n, premios] of [[3, 2], [5, 2], [18, 3], [18, 7], [60, 5], [60, 12]] as const) for (const f of [0.77, 1.79, 2.2]) for (let semilla = 1; semilla <= 5; semilla++) {
+      const c = conVarios(n, semilla * 131 + n, premios, f);
+      expect(c.corona).toBeCloseTo(T_CROWN + extraRuleta(flechasDeLaRuleta(premios, n, false)) / f, 9);
+      const plan: PlanDeRespuestas = { duracion: c.corona, sentido: SENTIDO_RULETA, respuestas: (t) => respuestasDeVarios(c.plan, c.v, t) };
+      expect(problemasDeRespuestas(plan, { n, ganadores: c.winners, paso: 0.05 }), `n=${n} premios=${premios} f=${f} semilla=${semilla}`).toEqual([]);
     }
   });
 
-  it("en la marca de cada premio gana quien lo gana, y lo sigue mostrando hasta que el giro siguiente arranca", () => {
-    const f = 1.79;
-    const c = cadena(18, 77, 3, f);
-    c.giros.forEach((g, k) => {
-      const marca = g.desde + g.tiempos.marca / g.escala;
-      const r = respuestasDeLaCadena(c.giros, c.corona, marca + 0.01);
-      expect(r.paso).toMatchObject({ tipo: "gano", quien: c.winners[k] });
-      expect(r.paso.desde).toBeCloseTo(marca, 9);
-      expect(r.adelante.quienes).toEqual([c.winners[k]]);
-      const siguiente = c.giros[k + 1];
-      if (siguiente) {
-        // Mientras se anuncia el que sigue, lo último que pasó es esa marca.
-        expect(respuestasDeLaCadena(c.giros, c.corona, siguiente.desde + 0.1).paso).toMatchObject({ tipo: "gano", quien: c.winners[k] });
-        // Y en cuanto el giro siguiente empieza a girar, empezó otra cosa.
-        expect(respuestasDeLaCadena(c.giros, c.corona, siguiente.desde + (siguiente.tiempos.wind + 0.2) / f).paso.tipo).toBe("empezo");
-      }
-    });
-  });
-
-  it("con la corona, adelante van todos los que giraron y gana el primero, que el cartel pone primero", () => {
-    const c = cadena(18, 91, 3, 1.79);
-    const fin = respuestasDeLaCadena(c.giros, c.corona, c.corona + 0.5);
+  it("cada tinkazo dice quién ganó, del último lugar al primero, y con el cartel van todos y gana el primero", () => {
+    const c = conVarios(18, 77, 3, 1.79);
+    c.v.premios.forEach((x) => expect(respuestasDeVarios(c.plan, c.v, x.tinkazo + 0.01).paso).toEqual({ tipo: "gano", quien: x.persona, desde: x.tinkazo }));
+    expect((c.v.premios[2] as { tinkazo: number }).tinkazo).toBeLessThan((c.v.premios[0] as { tinkazo: number }).tinkazo);
+    const fin = respuestasDeVarios(c.plan, c.v, c.corona + 0.5);
     expect([...fin.adelante.quienes].sort()).toEqual([...c.winners].sort());
-    expect(fin.paso).toMatchObject({ tipo: "gano", quien: c.winners[0] });
+    expect(fin.paso).toEqual({ tipo: "gano", quien: c.winners[0], desde: c.corona });
     expect(fin.progreso).toBe(1);
   });
 
-  it("el primer giro responde igual que el de un premio hasta su marca", () => {
-    const c = cadena(18, 5, 3, 1.79);
-    const g = c.giros[0] as GiroEnCadena;
-    for (let t = 0; t < T_CROWN; t += 0.37) {
-      const una = respuestasRuleta(g, t);
-      const varias = respuestasDeLaCadena(c.giros, c.corona, t);
+  it("hasta el último tramo responde igual que con un premio, y después dice a todas las que tienen una flecha encima", () => {
+    const c = conVarios(18, 5, 3, 1.79);
+    for (let t = 0; t < T_CREEP; t += 0.37) {
+      const una = respuestasRuleta(c.plan, t), varias = respuestasDeVarios(c.plan, c.v, t);
       expect(varias.adelante.quienes).toEqual(una.adelante.quienes);
       expect(varias.paso).toEqual(una.paso);
-      expect(varias.progresoVisible).toBe(una.progresoVisible);
     }
+    expect(respuestasDeVarios(c.plan, c.v, T_HOLD).adelante.quienes.length).toBeGreaterThanOrEqual(3);
   });
 });

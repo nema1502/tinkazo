@@ -133,9 +133,9 @@ La justicia es matemática. El show es lo que hace que a la sala le importe. Sie
 | Trompo | El juego de patio: los trompos se tiran al ruedo de tiza, chocan y se sacan hasta el mano a mano |
 | Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana. Las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido. Con más de doce personas, los nombres se tachan en oleadas hasta que quedan doce |
 | Piñata | La estrella de siete picos de las posadas: con cada palo caen nombres, y sale elegido el último caramelo que quedaba adentro |
-| Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan. Cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
-| Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. Ahí un colibrí se posa en la flor elegida |
-| Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo con la lista de ejemplo), gira una vez por cada uno de los tres primeros, y cada premio deja una medalla en su gajo |
+| Guajojó | Una noche en un curichi del oriente, y cada quien tiene su vela. El canto del guajojó da sueño: a quien se duerme se le apaga la vela y las luciérnagas lo tapan. Sale elegida la última persona en vela al amanecer, y el guajojó le deja una pluma de oro |
+| Toborochi | El toborochi en flor, el árbol de Santa Cruz: cada persona está sentada en su flor. El surazo las va soltando y bajan como en paracaídas, hasta que quedan las últimas. Ahí el colibrí encuentra la elegida |
+| Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo con la lista de ejemplo), gira una sola vez con una flecha por premio, y cada una prende un pedazo de la ciudad |
 
 Mientras la sala espera el número público, cada juego del selector muestra una vista previa en movimiento de ocho segundos, para elegirlo o cambiarlo ahí mismo. Ninguna muestra un ganador: ninguna llama llega a la meta y la ruleta nunca termina de frenar.
 

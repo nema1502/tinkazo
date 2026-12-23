@@ -1,7 +1,7 @@
 /* La portada. Convive con la hoja de la herramienta: todo va debajo de .s-portada. */
 body:not([data-vista="app"]) main { max-width: none; padding: 0; }
 body[data-vista="app"] .s-solo-portada { display: none; }
-body:not([data-vista="app"]) .s-cab .topnav > a { display: none; }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: none; }
 .s-cab .wm-llama { border-radius: 11px; border-width: 2px; }
 .s-portada h1, .s-portada h2, .s-portada h3, .s-portada p, .s-portada ul { margin: 0; padding: 0; }
 .s-portada ul { list-style: none; }
@@ -118,14 +118,14 @@ body:not([data-vista="app"]) .s-cab .topnav > a { display: none; }
 /* El menú entero, en la fila: el mismo ancho que en marco.css. */
 @media (min-width: 1280px) {
   .s-cab .s-angosta { display: none !important; }
-  body:not([data-vista="app"]) .s-cab .topnav > a.nav-app, body:not([data-vista="app"]) .s-cab .topnav > a[data-i="navMis"] { display: inline-flex; align-items: center; min-height: 46px; padding: 0 clamp(7px, 5vw - 57px, 12px); margin: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; color: inherit; font-size: 17px; font-weight: 800; text-decoration: none; text-shadow: 0 0 5px rgba(var(--s-velo), .9), 0 0 2px rgba(var(--s-velo), .9); }
-  body:not([data-vista="app"]) .s-cab .topnav { display: flex; align-items: center; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a.nav-app, body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a[data-i="navMis"] { display: inline-flex; align-items: center; min-height: 46px; padding: 0 clamp(7px, 5vw - 57px, 12px); margin: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; color: inherit; font-size: 17px; font-weight: 800; text-decoration: none; text-shadow: 0 0 5px rgba(var(--s-velo), .9), 0 0 2px rgba(var(--s-velo), .9); }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav { display: flex; align-items: center; }
 }
 
 /* Prueba u Oficial se dice en la herramienta: en la fila del celular no entra. Un aviso de red equivocada sí se ve siempre. */
-body:not([data-vista="app"]) .s-cab .auth { display: flex; align-items: center; gap: 8px; }
-body:not([data-vista="app"]) .s-cab .auth .netbadge { min-height: 46px; padding: 0 14px; border: 0; border-radius: 13px; box-shadow: none; font: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0; text-transform: none; }
-@media (max-width: 759px) { body:not([data-vista="app"]) .s-cab .auth .netbadge:not(.bad) { display: none; } }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .auth { display: flex; align-items: center; gap: 8px; }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .auth .netbadge { min-height: 46px; padding: 0 14px; border: 0; border-radius: 13px; box-shadow: none; font: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0; text-transform: none; }
+@media (max-width: 759px) { body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .auth .netbadge:not(.bad) { display: none; } }
 
 /* Los premios sueltos van donde hay lugar: al costado del titular en la compu, entre el texto y la gente en lo angosto, y con poca altura no van. */
 @media (min-width: 1100px) and (min-height: 600px) {

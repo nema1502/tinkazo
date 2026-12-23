@@ -485,9 +485,9 @@ describe("el golpe y el festejo dejan la cabeza de la ganadora debajo del cartel
 
 describe("el despeje del cartel termina cuando el cartel entra con el golpe, también al saltar la animación", () => {
   // Cuándo está entero el cartel, contado desde el golpe, leído de `stage.ts`: con `cartelConGolpe` su línea de tiempo va `entraCartel` adelante del
-  // golpe y la escala arranca en `entraCartel`, así que crece desde el golpe con su curva; está entero la primera vez que la curva llega a 1.
+  // golpe y la escala arranca en `entraCartel`, así que crece desde el golpe con su curva; está entero la primera vez que la curva llega a 1. Con muchos nombres entra de otra forma (`muchos`): acá gana una.
   const fuente = readFileSync(new URL("../pixi/stage.ts", import.meta.url), "utf8");
-  const escala = /\.fromTo\(plate\.scale, \{ x: 0, y: 0 \}, \{ x: 1, y: 1, duration: ([\d.]+), ease: "([^"]+)" \}, entraCartel\)/.exec(fuente);
+  const escala = /\.fromTo\(plate\.scale, \{ x: 0, y: 0 \}, \{ x: 1, y: 1, duration: (?:muchos \? [\d.]+ : )?([\d.]+), ease: (?:muchos \? "[^"]+" : )?"([^"]+)" \}, entraCartel\)/.exec(fuente);
   const entero = ((): number => {
     if (!escala) return NaN;
     const dur = Number(escala[1]);
