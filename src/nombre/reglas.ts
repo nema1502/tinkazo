@@ -1,0 +1,156 @@
+import { hayPalabraFea } from "../sala/filtro";
+
+/**
+ * Qué nombre vale en `tinkazo.app/<nombre>` (#535).
+ *
+ * El servicio no sabe qué nombre guarda, así que estas reglas las cumple el sitio, dos veces: al elegirlo, para decirlo ahí mismo, y al
+ * abrirlo (`src/n.ts`), que es la que cuida. Un nombre reservado o de una marca que alguien guarde por su cuenta no abre en ningún lado.
+ */
+
+export const MINIMO = 3;
+export const MAXIMO = 30;
+
+/** Las páginas del sitio y sus carpetas. Una prueba lee los archivos y pide sumar acá la que nazca. */
+export const PAGINAS_DE_HOY: readonly string[] = [
+  "index", "404", "assets", "banderas", "blog", "blog-en", "confirmar", "como-funciona", "costos", "crear-campana", "en", "emblemas", "equipos", "errores",
+  "escucha", "evento", "historia", "juegos", "figuras", "kit-clips", "kit-organizador", "lista", "marca", "mundos", "participar", "precios", "prueba", "robots",
+  "ruleta-de-nombres", "seguridad", "sitemap", "sonidos", "sorteo-en-clase", "sorteo-para-eventos", "sorteo-para-meetup", "sorteo-verificable",
+  "terceros", "terminos", "verificado", "verificar", "videos", "manifest", "favicon", "icon", "icon-96", "icon-192", "icon-512", "apple-touch-icon", "og-enlace",
+  "og-verificar",
+];
+
+/** Las que se van a usar, y las que darían a entender que del otro lado está Tinkazo. En las dos lenguas. */
+const PAGINAS_DE_MANANA: readonly string[] = [
+  "premio", "premios", "cupon", "cupones", "ayuda", "cuenta", "cuentas", "entrar", "ingresar", "salir", "registro", "api", "admin", "app", "panel", "empresas",
+  "empresa", "soporte", "pago", "pagos", "pagar", "cobro", "cobros", "factura", "facturas", "oficial", ..."ganaste ganador ganadora ganadores".split(" "), "prensa",
+  "contacto", "bases", "descargas", "descargar", "estado", "equipo", "nosotros", "precio", "planes", "plan", "sorteo", "sorteos", "sortear", "eventos",
+  "campana", "campanas", "nombre", "nombres", "enlaces", "noche", "en-vivo", "mis-sorteos", "seguro", "legal", "privacidad", "cookies", "docs", "documentacion",
+  "desarrolladores", "tienda", "billetera", "retiro", "retiros", "regalo", "recibir", "reclamar", "codigo", "clave", "contrasena", "llave",
+  "prize", "prizes", "coupon", "help", "account", "accounts", "login", "logout", "signin", "signup", "sign-up", "dashboard", "company", "business", "support",
+  "payment", "payments", "pay", "billing", "official", "winner", "winners", "you-won", "press", "contact", "rules", "downloads", "download", "status", "team",
+  "about", "pricing", "plans", "draw", "draws", "event", "events", "campaign", "campaigns", "names", "links", "live", "security", "privacy", "terms", "developers",
+  "shop", "store", "wallet", "withdraw", "gift", "claim", "code", "password", "home", "inicio", "test", "demo", "www", "mail", "correo", "email", "static",
+  "public", "null", "undefined", "how-it-works", "games", "history", "brand", "verify", "list", "teams", "confirm", "join",
+];
+
+/** Bancos, telefónicas, entes públicos y marcas grandes: como palabra suelta, en cualquier lugar del nombre. */
+const MARCAS_EN_PALABRA = new Set([
+  "banco", "bancos", "bank", "bnb", "bcp", "bisa", "fie", "prodem", "bancosol", "bancounion", "mercantil", "asfi", "entel", "tigo", "movistar", "cotel", "comteco",
+  "cotas", "ypfb", "ende", "segip", "impuestos", "aduana", "ministerio", "gobierno", "alcaldia", "gobernacion", "policia", "presidencia", "senado", "fiscalia",
+  "sereci", "gestora", "visa", "mastercard", "paypal", "binance", "western-union", "google", "gmail", "whatsapp", "instagram", "facebook", "tiktok", "youtube",
+  "microsoft", "netflix", "amazon", "spotify", "samsung", "huawei", "xiaomi", "iphone", "pepsi", "cocacola", "mcdonalds", "toyota", "government", "police",
+]);
+/** Las que también son una palabra de todos los días: solo si son el nombre entero. */
+const MARCAS_ENTERAS = new Set([
+  "viva", "claro", "sol", "union", "cre", "apple", "meta", "stellar", "luma", "nike", "adidas", "sony", "disney", "uber", "fifa", "unicef", "onu", "vaticano",
+  "cocacola", "burgerking", "pilandina", "pacena", "boa", "embol", "farmacorp", "hipermaxi", "ketal", "tesla",
+]);
+/** Las que no son parte de ninguna otra palabra, salvo las de `NO_SON_MARCAS`: también pegadas o partidas con un guion, en cualquier lugar. */
+const MARCAS_PEGADAS = [
+  "banco", "senado", "sereci", "gestora", "police", "mastercard", "whatsapp", "instagram", "facebook", "paypal", "microsoft", "cocacola", "bancosol", "netflix", "youtube", "movistar", "mcdonald", "westernunion", "ypfb",
+  "segip", "impuestos", "aduana", "ministerio", "gobierno", "alcaldia", "gobernacion", "policia", "presidencia", "fiscalia", "binance", "google", "gmail", "tiktok",
+  "amazon", "spotify", "samsung", "huawei", "xiaomi", "iphone", "pepsi", "toyota", "government", "mercantil", "comteco",
+];
+/**
+ * Las cortas, que en el medio pueden caer entre dos palabras (gente linda, club NBA): pegadas, al principio o al final. `entelpremios` no
+ * se da, y `gentelinda` sí. `bisa`, `fie`, `ende`, `cre`, `cotas` y las que son el principio o el final de muchas palabras quedan solo sueltas.
+ */
+const MARCAS_EN_LA_ORILLA = ["entel", "tigo", "bnb", "bcp", "cotel", "asfi", "prodem", "visa"];
+/** Las palabras de todos los días que traen una de las de arriba adentro, enteras o al juntarse dos: urban coffee, Esteban Cordero, se recibe. */
+const NO_SON_MARCAS = new RegExp(
+  [
+    "contigo|testigo|castigo|latigo|vertigo|postigo|vestigo|investigo|entele|entelar|entelad|entelas(?!orteo)|asfixia|amazona|amazoni|prodemocracia",
+    "(?<!tarjet|cuent)avisa|revisa|divisa|supervisa|televisa|improvisa|visado|visaje|visagis",
+    "urbanco|cubanco|estebanco|clubancon|disenado|ensenado|resenado|serecib(?!olivia)|serecic|serecie|serecit|cogestora|digestora|ingestora|policent|policef|policel",
+  ].join("|"),
+  "g",
+);
+/** Lo que se lee como Tinkazo. */
+const COMO_TINKAZO = ["tinkazo", "tincazo", "tinkaso", "tincaso"];
+
+const sinTildes = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const sinGuiones = (dir: string): string => dir.replaceAll("-", "");
+
+/** Lo que alguien escribe, como dirección: minúsculas, sin tildes ni eñes, y un guion donde había otra cosa. */
+export function comoDireccion(texto: string): string {
+  // Partido en palabras y unido: ni guiones dobles, ni al principio, ni al final.
+  return sinTildes(texto).split(/[^a-z0-9]+/).filter(Boolean).join("-");
+}
+
+/** Las palabras que se sacan primero si no entra. */
+const DE_RELLENO = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "of", "the", "and", "for", "para"]);
+
+/** La dirección que se propone para un nombre: entera si entra, y si no, sin las palabras de relleno y sin las del final. */
+export function proponer(texto: string): string {
+  const entera = comoDireccion(texto);
+  if (entera.length <= MAXIMO) return entera;
+  const palabras = entera.split("-").filter((p) => !DE_RELLENO.has(p));
+  while (palabras.length > 1 && palabras.join("-").length > MAXIMO) palabras.pop();
+  return palabras.join("-").slice(0, MAXIMO);
+}
+
+/**
+ * La forma con que se busca: sin guiones, y con el cero y la o, y el uno y la ele, como la misma letra. Así `dev-fest` y `devfest` son
+ * la misma dirección: quien la escribe de memoria llega igual, y nadie se queda con una que se lee como la de otro.
+ */
+export const paraBuscar = (dir: string): string => sinGuiones(dir).replaceAll("0", "o").replaceAll("1", "l");
+
+/** Las cifras que se leen como letras, deshechas. El uno se lee de dos maneras. */
+const CIFRAS: Record<string, string> = { "0": "o", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" };
+const deshacer = (s: string): string[] => {
+  const base = s.replace(/[034578]/g, (c) => CIFRAS[c] as string);
+  return base.includes("1") ? [base.replaceAll("1", "i"), base.replaceAll("1", "l")] : [base];
+};
+
+const RESERVADAS = new Set([...PAGINAS_DE_HOY, ...PAGINAS_DE_MANANA].map(paraBuscar));
+
+export const esReservada = (dir: string): boolean =>
+  RESERVADAS.has(paraBuscar(dir)) || deshacer(sinGuiones(dir)).some((d) => RESERVADAS.has(d) || COMO_TINKAZO.some((x) => d.includes(x)));
+
+/** Si es de una marca o de una institución. A cuál se le dio a mano lo sabe el servicio, y nunca este archivo, que es público (`red.ts`). */
+export function esDeMarca(dir: string): boolean {
+  return deshacer(dir).some((d) => {
+    const junto = sinGuiones(d);
+    if (d.split("-").some((p) => MARCAS_EN_PALABRA.has(p)) || MARCAS_EN_PALABRA.has(junto) || MARCAS_ENTERAS.has(junto)) return true;
+    return [...d.split("-"), junto].some((x) => {
+      const y = x.replace(NO_SON_MARCAS, " ");
+      return MARCAS_PEGADAS.some((m) => y.includes(m)) || MARCAS_EN_LA_ORILLA.some((m) => y.startsWith(m) || y.endsWith(m));
+    });
+  });
+}
+
+/** Por qué no vale, o null si vale. `no` es la misma respuesta para una ocupada, una reservada y una grosería. */
+export type Motivo = "corta" | "letra" | "marca" | "no";
+export function motivoDe(dir: string): Motivo | null {
+  if (sinGuiones(dir).length < MINIMO) return "corta";
+  // Las que empiezan con un número quedan para más adelante, salvo que se lean como un nombre: 3m-bolivia.
+  if (!/[a-z]/.test(dir) || (/^[0-9]/.test(dir) && !dir.includes("-"))) return "letra";
+  if (esReservada(dir) || hayPalabraFea(dir.replaceAll("-", " "))) return "no";
+  return esDeMarca(dir) ? "marca" : null;
+}
+
+/** Lo que alguien escribió o pegó para corregir una dirección: la dirección entera también vale, con su barra final y su idioma. */
+export function deLoPegado(texto: string, host: string = location.host): string {
+  const partes = (texto.trim().split(/[?#]/)[0] ?? "").split("/").filter(Boolean);
+  const ultima = partes.pop() ?? "";
+  return ultima === host ? "" : proponer(ultima);
+}
+
+/**
+ * Si una dirección que alguien abrió puede ser un nombre. No mira cómo está escrita: con o sin guiones es la misma. Una de marca se busca
+ * igual, y abre solo si el servicio dice que se dio a mano (`abrirNombre`).
+ */
+export const seLee = (dir: string): boolean => sinGuiones(dir).length >= MINIMO && dir.length <= MAXIMO && !esReservada(dir) && !hayPalabraFea(dir.replaceAll("-", " "));
+
+const PAISES: Record<string, string> = {
+  La_Paz: "bolivia", Asuncion: "paraguay", Santiago: "chile", Lima: "peru", Bogota: "colombia", Montevideo: "uruguay", Caracas: "venezuela", Guayaquil: "ecuador",
+  Mexico_City: "mexico", Madrid: "espana", Costa_Rica: "costa-rica", Panama: "panama", Guatemala: "guatemala", Sao_Paulo: "brasil",
+};
+
+/** Otras dos para cuando está ocupada: con el país, por la zona horaria, y una más corta, o con el año si no hay de dónde. */
+export function otras(dir: string, zona: string = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", ano = new Date().getFullYear()): string[] {
+  const pais = PAISES[zona.split("/").pop() ?? ""] ?? (zona.startsWith("America/Argentina") || zona.endsWith("Buenos_Aires") ? "argentina" : "");
+  const palabras = dir.split("-").filter((p) => !DE_RELLENO.has(p));
+  const candidatas = [...(pais && !dir.endsWith(pais) ? [`${dir}-${pais}`] : []), ...(palabras.length > 2 ? [palabras.slice(0, 2).join("-")] : []), `${dir}-${ano}`, `${dir}-en-vivo`];
+  return [...new Set(candidatas)].filter((c) => c !== dir && c.length <= MAXIMO && motivoDe(c) === null).slice(0, 2);
+}

@@ -15,6 +15,10 @@
  *   DELETE /v1/<id>   Authorization: Bearer <ADMIN_TOKEN> → 204 (Tinkazo, a pedido)
  *   GET    /<id>                                        → 302 a tinkazo.app/c/<id>
  *
+ *   GET    /v1/<id>/cuantos  Authorization: Bearer <borrar>: 200 {"n"}, cuántos celulares lo están leyendo (`presentes.ts`)
+ *
+ * Y los nombres (`tinkazo.app/devfest`), que el servicio guarda sin saber cuáles son (`nombres.ts` y `atender-nombres.ts`).
+ *
  * Y el contador anónimo del embudo (ver `conteo.ts` y README.md):
  *
  *   POST   /v1/contar    {"e", "p"?, "ref"?}, hasta 512 bytes → 204
@@ -41,8 +45,12 @@ import { conSeguridad } from "../../cabeceras";
 import { origenPermitido } from "../../origenes";
 import { CONTEOS_POR_IP_POR_HORA, type ConteoValido, type Fila, MAX_CUERPO, claveDeProps, claveDeRef, diaUtc, filaDe, grupoDeIp, rangoDeDias, validarConteo } from "./conteo";
 import { type Aviso, type Listado, MAX_AVISO, PRUEBA, aparatoDe, validarAviso } from "./errores";
-import { type Base, LibroDeErrores, type Recibo } from "./libro-errores";
+import { atenderNombres } from "./atender-nombres";
+import { type Base, LibroDeErrores, type Recibo, conexionDe } from "./libro-errores";
+import { type BaseConDatos, type ComoSacar, CuposDeNombres, LibroDeNombres, NombreDeEnlace, type Tope } from "./nombres";
+import { ES_MARCA, Presentes } from "./presentes";
 import { type Decision, decidirReescritura, etiqueta } from "./reescribir";
+import { Seguidas } from "./seguidas";
 
 export interface Env {
   ALMACEN: DurableObjectNamespace<Almacen>;
@@ -217,6 +225,133 @@ export class Almacen extends DurableObject<Env> {
     return fila ? { datos: fila.datos, cambia: fila.cambia === 1, version: fila.version } : null;
   }
 
+  /** Cuántos celulares leen cada enlace de este objeto, en memoria. */
+  private presentes = new Presentes();
+  /** Lo mismo que `leer`, con las marcas de los celulares que lo leyeron desde la vez anterior. Un comprobante no se cuenta. */
+  async leerCon(id: string, marcas: string[]): Promise<{ datos: ArrayBuffer; cambia: boolean; version: number } | null> {
+    const fila = await this.leer(id);
+    if (fila?.cambia) this.presentes.sumar(id, marcas, Date.now());
+    return fila;
+  }
+  /** Cuántos ya entraron, para quien trae el permiso del enlace. */
+  async cuantos(id: string, token: string): Promise<{ n: number } | "no-existe" | "prohibido"> {
+    const es = await this.esSuyo(id, token);
+    return es === "si" ? { n: this.presentes.cuantos(id, Date.now()) } : es;
+  }
+  private async esSuyo(id: string, token: string): Promise<"si" | "no-existe" | "prohibido"> {
+    const huella = await sha256Hex(token);
+    const fila = this.ctx.storage.sql.exec<{ borrar: string }>("SELECT borrar FROM enlaces WHERE id = ?", id).toArray()[0];
+    return !fila ? "no-existe" : fila.borrar === huella ? "si" : "prohibido";
+  }
+  async existe(id: string): Promise<boolean> {
+    return this.ctx.storage.sql.exec("SELECT 1 FROM enlaces WHERE id = ?", id).toArray().length > 0;
+  }
+
+  /*
+   * Los nombres viven en esta misma clase, en objetos aparte y con sus propias tablas, que se crean solo donde hacen falta. Una
+   * clase nueva de objeto no deja volver a una versión anterior del servicio, y este abre los comprobantes.
+   */
+  private get base(): BaseConDatos {
+    return this.ctx.storage.sql as unknown as BaseConDatos;
+  }
+  private libro: LibroDeNombres | null = null;
+  private get nombres(): LibroDeNombres {
+    return (this.libro ??= new LibroDeNombres(this.base));
+  }
+  private deEnlaces: NombreDeEnlace | null = null;
+  private get nombreDe(): NombreDeEnlace {
+    return (this.deEnlaces ??= new NombreDeEnlace(this.base));
+  }
+  private topes: CuposDeNombres | null = null;
+  private get cuposDeNombres(): CuposDeNombres {
+    return (this.topes ??= new CuposDeNombres(this.base, () => base64url(crypto.getRandomValues(new Uint8Array(24))), sha256Hex));
+  }
+
+  /** En el objeto que guarda el nombre. */
+  async nombreLeer(nombre: string): Promise<{ datos: ArrayBuffer; enlace: string; anotar: boolean; dado: boolean } | null> {
+    return this.nombres.leer(nombre, Date.now());
+  }
+  async nombreUsar(nombre: string): Promise<void> {
+    this.nombres.usar(nombre, Date.now());
+  }
+  async nombreLibre(nombre: string): Promise<boolean> {
+    return this.nombres.libre(nombre, Date.now());
+  }
+  async nombreEsDe(nombre: string, enlace: string): Promise<boolean> {
+    return this.nombres.esDe(nombre, enlace, Date.now());
+  }
+  /**
+   * Lo cifrado de un nombre se borra cuando vence, aunque nadie lo vuelva a pedir. Hay una sola limpieza puesta por objeto, para cuando
+   * vence el primero: los que nacen o se estiran después vencen más tarde, y ella misma pone la que sigue.
+   */
+  private async ponerLimpieza(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) !== null) return;
+    const vence = this.nombres.proximo();
+    if (vence !== null) await this.ctx.storage.setAlarm(Math.max(vence, Date.now() + 60_000));
+  }
+  override async alarm(): Promise<void> {
+    const libres = this.nombres.limpiar(Date.now());
+    await this.ponerLimpieza();
+    // El enlace que lo llevaba puede seguir vivo, como el de un evento: tampoco queda anotado cómo se llamó.
+    for (const { id, enlace } of libres) if (enlace) await this.env.ALMACEN.get(this.env.ALMACEN.idFromName(`s-${enlace[0]}`)).enlaceSuelta(enlace, id);
+  }
+  /** Lo toma y devuelve su permiso, o null si no está libre. `nuevo`: recién nace, y no es uno que ese enlace ya llevaba. */
+  async nombreTomar(nombre: string, datos: ArrayBuffer, enlace: string): Promise<{ permiso: string; nuevo: boolean } | null> {
+    const permiso = base64url(crypto.getRandomValues(new Uint8Array(16)));
+    const r = this.nombres.tomar(nombre, datos, await sha256Hex(permiso), enlace, Date.now());
+    await this.ponerLimpieza();
+    return r === "ocupado" ? null : { permiso, nuevo: r === "nuevo" };
+  }
+  async nombreMover(nombre: string, datos: ArrayBuffer, permiso: string, enlace: string): Promise<{ antes: string } | "no-existe" | "prohibido"> {
+    const r = this.nombres.mover(nombre, datos, await sha256Hex(permiso), enlace, Date.now());
+    await this.ponerLimpieza();
+    return r;
+  }
+  async nombreDejar(nombre: string, permiso: string): Promise<{ antes: string } | "no-existe" | "prohibido"> {
+    return this.nombres.dejar(nombre, { huella: await sha256Hex(permiso) }, Date.now());
+  }
+  /** Lo saca Tinkazo. */
+  async nombreSacar(nombre: string, como: ComoSacar, para: string): Promise<{ antes: string | null } | "no-existe"> {
+    const r = this.nombres.sacar(nombre, como, Date.now(), para);
+    await this.ponerLimpieza();
+    return r;
+  }
+  /** Ese enlace lleva otro desde ahora. Si el nombre ya no lleva a ese enlace, no se toca: venció, o es de otra persona. */
+  async nombreCede(nombre: string, enlace: string): Promise<void> {
+    this.nombres.dejar(nombre, { enlace }, Date.now());
+  }
+
+  /** En el objeto que guarda el enlace: aparta su lugar para ese nombre, si el permiso es el suyo. */
+  async enlaceAparta(id: string, permiso: string, nombre: string): Promise<{ ok: true; lleva: string | null } | { ok: false; error: "no-existe" | "token" | "ocupado" }> {
+    const es = await this.esSuyo(id, permiso);
+    if (es !== "si") return { ok: false, error: es === "no-existe" ? "no-existe" : "token" };
+    const r = this.nombreDe.apartar(id, nombre, Date.now());
+    return r === "ocupado" ? { ok: false, error: r } : { ok: true, lleva: r.lleva };
+  }
+  async enlaceQueda(id: string, nombre: string): Promise<void> {
+    this.nombreDe.quedo(id, nombre);
+  }
+  async enlaceVuelve(id: string, nombre: string, antes: string | null): Promise<void> {
+    this.nombreDe.volver(id, nombre, antes);
+  }
+  async enlaceSuelta(id: string, nombre: string): Promise<void> {
+    this.nombreDe.soltar(id, nombre);
+  }
+
+  /** En el objeto de los cupos. */
+  async intentarNombre(nombre: string, ip: string): Promise<"conocido" | "gastado" | "no"> {
+    return this.cuposDeNombres.intentar(conexionDe(ip), nombre, Date.now());
+  }
+  async acertoNombre(nombre: string, ip: string, gastado: boolean): Promise<void> {
+    await this.cuposDeNombres.acerto(conexionDe(ip), nombre, gastado, Date.now());
+  }
+  async gastarDeNombres(tope: Tope, ip: string): Promise<boolean> {
+    return this.cuposDeNombres.gastar(tope, conexionDe(ip), Date.now());
+  }
+  async devolverDeNombres(tope: Tope, ip: string): Promise<void> {
+    await this.cuposDeNombres.devolver(tope, conexionDe(ip), Date.now());
+  }
+
   /** Reescribe los bytes de un enlace que nació para cambiar (`reescribir.ts`). Sin esperas en el medio: dos no se pisan. */
   async reescribir(id: string, token: string, siEs: string | null, datos: ArrayBuffer): Promise<Decision> {
     const huella = await sha256Hex(token);
@@ -233,14 +368,17 @@ export class Almacen extends DurableObject<Env> {
     if (!fila) return "no-existe";
     if (fila.borrar !== (await sha256Hex(token))) return "prohibido";
     this.ctx.storage.sql.exec("DELETE FROM enlaces WHERE id = ?", id);
+    // Qué nombre llevaba no queda anotado. El nombre sigue siendo de quien lo tenía, para la noche que viene, y sin enlace vivo ya no se
+    // estira: en treinta días, como mucho, se borra adónde llevaba.
+    this.nombreDe.seFue(id);
     return "borrado";
   }
 
-  /** El borrado a pedido, sin el permiso del enlace: lo pide solo quien trae el secreto de administración. */
-  async borrarAPedido(id: string): Promise<"borrado" | "no-existe"> {
+  /** El borrado a pedido, sin el permiso del enlace: lo pide solo quien trae el secreto de administración. Dice qué nombre llevaba. */
+  async borrarAPedido(id: string): Promise<{ llevaba: string | null } | "no-existe"> {
     if (!this.ctx.storage.sql.exec("SELECT 1 FROM enlaces WHERE id = ?", id).toArray().length) return "no-existe";
     this.ctx.storage.sql.exec("DELETE FROM enlaces WHERE id = ?", id);
-    return "borrado";
+    return { llevaba: this.nombreDe.seFue(id) };
   }
 }
 
@@ -511,6 +649,9 @@ async function atenderErrores(req: Request, env: Env, origen: string | null, url
   return new Response(null, { status: 204, headers: h });
 }
 
+/** La pizarra de cada noche, un segundo: la leen todos los celulares de la sala a la vez (`seguidas.ts`). */
+const seguidas = new Seguidas<{ datos: ArrayBuffer; cambia: boolean; version: number }>();
+
 /** Las rutas del servicio, sin las cabeceras de seguridad: las pone el `fetch` que exporta el Worker. */
 const rutas = {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -519,12 +660,27 @@ const rutas = {
     const partes = url.pathname.split("/").filter(Boolean);
     /** El objeto que guarda un id: uno por primer carácter. */
     const de = (id: string) => env.ALMACEN.get(env.ALMACEN.idFromName(`s-${id[0]}`));
+    /** Y el que guarda un nombre: uno por primera letra de con qué se pide. */
+    const deNombre = (nombre: string) => env.ALMACEN.get(env.ALMACEN.idFromName(`n-${nombre[0]}`));
 
     // El contador: sus nombres no tienen 8 caracteres, así que no se cruzan con un enlace.
     if (partes[0] === "v1" && partes.length === 2 && partes[1] === "contar") return recibirConteo(req, env, origen);
     if (partes[0] === "v1" && partes.length === 2 && partes[1] === "conteos") return publicarConteos(req, env, url);
 
     if (partes[0] === "v1" && partes.length === 2 && partes[1] === "errores") return atenderErrores(req, env, origen, url);
+
+    // Los nombres: siete letras, así que tampoco se cruzan con un enlace.
+    if (partes[0] === "v1" && partes[1] === "nombres") {
+      return atenderNombres(req, partes.slice(2), {
+        deEnlace: de,
+        deNombre,
+        cupos: () => env.ALMACEN.get(env.ALMACEN.idFromName("cupos")),
+        json,
+        cors,
+        origenPermitido,
+        esAdmin: (dado) => esAdmin(dado, env),
+      });
+    }
 
     if (partes[0] === "v1") {
       const id = partes[1];
@@ -558,9 +714,17 @@ const rutas = {
       if (partes.length === 2 && id && ES_ID.test(id)) {
         if (req.method === "GET" || req.method === "HEAD") {
           const h = cors(origen, "GET, OPTIONS");
-          const fila = await de(id).leer(id);
+          // El celular que sigue la noche trae su marca (`?a=`): se cuenta, y lee de la memoria de un segundo. Los demás, como siempre.
+          const marca = url.searchParams.get("a") ?? "";
+          const cuenta = req.method === "GET" && ES_MARCA.test(marca);
+          if (cuenta) seguidas.anotar(id, marca, Date.now());
+          let fila = cuenta ? seguidas.leer(id, Date.now()) : null;
+          if (!fila) {
+            fila = cuenta ? await de(id).leerCon(id, seguidas.llevar(id, Date.now())) : await de(id).leer(id);
+            if (cuenta && fila?.cambia) seguidas.guardar(id, fila, Date.now());
+          }
           if (!fila) return json({ error: "no-existe" }, 404, h);
-          return new Response(req.method === "HEAD" ? null : fila.datos, {
+          return new Response(req.method === "HEAD" ? null : cuenta ? fila.datos.slice(0) : fila.datos, {
             status: 200,
             headers: {
               ...h,
@@ -586,6 +750,7 @@ const rutas = {
           if (!permiso.ok) return json({ error: permiso.motivo }, 429, { ...h, "Retry-After": permiso.motivo === "cupo-ip" ? "3600" : "86400" });
           const d = await de(id).reescribir(id, token, req.headers.get("If-Match"), datos);
           if (!d.ok) return json({ error: d.error }, d.estado, h);
+          seguidas.olvidar(id);
           return new Response(null, { status: 204, headers: { ...h, ETag: etiqueta(d.version) } });
         }
         if (req.method === "DELETE") {
@@ -596,13 +761,26 @@ const rutas = {
           if (await esAdmin(token, env)) {
             const a = await de(id).borrarAPedido(id);
             if (a === "no-existe") return json({ error: "no-existe" }, 404, h);
+            seguidas.olvidar(id);
+            // Lo que alguien pidió borrar no deja adónde llevaba su nombre.
+            if (a.llevaba) await deNombre(a.llevaba).nombreCede(a.llevaba, id);
             return new Response(null, { status: 204, headers: h });
           }
           const r = await de(id).borrar(id, token);
           if (r === "no-existe") return json({ error: "no-existe" }, 404, h);
           if (r === "prohibido") return json({ error: "token" }, 403, h);
+          seguidas.olvidar(id);
           return new Response(null, { status: 204, headers: h });
         }
+      }
+      // Cuántos ya entraron: lo ve solo quien tiene el permiso del enlace.
+      if (partes.length === 3 && partes[2] === "cuantos" && req.method === "GET" && id && ES_ID.test(id)) {
+        const h = { ...cors(origen, "GET, OPTIONS"), "Cache-Control": "no-store" };
+        const token = permisoDe(req);
+        if (!token) return json({ error: "token" }, 401, h);
+        const r = await de(id).cuantos(id, token);
+        if (r === "no-existe") return json({ error: "no-existe" }, 404, h);
+        return r === "prohibido" ? json({ error: "token" }, 403, h) : json(r, 200, h);
       }
       return json({ error: "no-existe" }, 404, cors(origen, "GET, POST, PUT, DELETE, OPTIONS"));
     }
