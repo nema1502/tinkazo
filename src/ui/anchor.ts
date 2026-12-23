@@ -858,9 +858,13 @@ export function showTxStatus(containerId: string, step: AnchorStep, detail?: str
   }
 }
 
+/** Escondida, suelta también su clase: la hoja del mundo mira si hay un aviso (`.txstatus.bad`) sin preguntar por el estilo en línea. */
 export function hideTxStatus(containerId: string): void {
   const host = document.getElementById(containerId);
-  if (host) host.style.display = "none";
+  if (host) {
+    host.style.display = "none";
+    host.className = "txstatus";
+  }
   limpiarDetalle(containerId);
 }
 

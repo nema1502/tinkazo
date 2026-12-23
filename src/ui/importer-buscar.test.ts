@@ -38,6 +38,9 @@ describe("la ventana de importar busca por palabras", () => {
     expect(buscar("Jean Pierre")).toEqual(["Jean-Pierre Dupont"]);
   });
 
+  it("dice para qué se miran los correos y que no se guardan", () => {
+    expect(document.querySelector(".imp-priv")?.textContent).toMatch(/Los correos se miran acá, para distinguir a dos personas que se llaman igual, y no se guardan/);
+  });
   it("sin coincidencias sugiere probar solo con el apellido", () => {
     buscar("Juan Dupont");
     expect(document.querySelector(".imp-empty")?.textContent).toContain("Probá solo con el apellido");

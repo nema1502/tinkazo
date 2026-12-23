@@ -7,7 +7,7 @@ import { crearEfectos3D, puntoDeLaGota } from "./carrera-3d-obstaculos";
 
 /**
  * La ráfaga del 3D: rayas de viento y hojas. Las rayas no pueden parecer llamas transparentes (finas, cortas, color crema
- * y a media transparencia) ni las hojas conos beige (verdes y planas). Y todo es función del plan, sin azar ni reloj.
+ * y a media transparencia), y lo que vuela es paja brava (briznas finas y secas). Y todo es función del plan, sin azar ni reloj.
  */
 
 const U = 1;
@@ -57,7 +57,7 @@ describe("la ráfaga del 3D", () => {
     for (const m of rayas.filter((x) => x.visible)) expect((m.material as MeshBasicMaterial).opacity).toBeCloseTo(0, 5);
   });
 
-  it("las hojas son verdes y planas: nada de conos ni de paja beige", () => {
+  it("lo que vuela es paja brava: briznas largas, finas y secas, como la que crece al lado de la pista", () => {
     const { efectos, hojas } = armar();
     efectos.frame([viento(0.5)], U);
     const vistas = hojas.filter((m) => m.visible);
@@ -65,12 +65,12 @@ describe("la ráfaga del 3D", () => {
     for (const m of vistas) {
       expect(m.geometry).toBeInstanceOf(SphereGeometry);
       const c = new Color((m.material as MeshLambertMaterial).color);
-      // Verde: el canal verde manda sobre el rojo y el azul.
-      expect(c.g).toBeGreaterThan(c.r);
-      expect(c.g).toBeGreaterThan(c.b);
-      // Plana: el espesor es mucho menor que el largo y que el ancho.
-      expect(m.scale.y).toBeLessThan(m.scale.x / 5);
-      expect(m.scale.y).toBeLessThan(m.scale.z / 3);
+      // Seca: del dorado de la paja, nunca verde.
+      expect(c.r).toBeGreaterThan(c.g);
+      expect(c.g).toBeGreaterThan(c.b * 1.5);
+      // Fina: mucho más larga que gruesa, para los dos lados.
+      expect(m.scale.y).toBeLessThan(m.scale.x / 8);
+      expect(m.scale.z).toBeLessThan(m.scale.x / 8);
     }
   });
 

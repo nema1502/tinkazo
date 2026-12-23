@@ -1,4 +1,4 @@
-import { avatar } from "../avatar";
+import { caraHtml, vestirCaras } from "./cara-de-persona";
 import { esc } from "../dom";
 import { logoEnLaCuadrada, logoEnLaVertical, PIE_DE_LA_VERTICAL } from "../foto/lugar-del-logo";
 import { getLang, textos } from "../idioma";
@@ -19,7 +19,7 @@ import { tx } from "./logo-ventana-textos";
  * celular de quien mira (la página de comprobar, que es lo que abre el QR). Solo lugares que ya salen: la muestra nunca
  * promete un lugar que el producto no cumple. El logo de cada una se dibuja con la misma pieza
  * (`posar` de `logo-pieza.ts`) y con la misma tabla de lugares. `logo-escenas.test.ts` compara la estructura de cada
- * escena con la de su pantalla. Todo texto entra escapado o por `textContent`, nunca como marcado. Las escenas son
+ * escena con la de su pantalla. Con la cara nueva, quien gana y el celular son los suyos (`ganaNueva` y `celularNuevo`). Todo texto entra escapado o por `textContent`, nunca como marcado. Las escenas son
  * dibujos: el lector de pantalla no las lee.
  */
 
@@ -30,7 +30,7 @@ export const ESCENAS: readonly Escena[] = ["pantalla", "gana", "foto", "celular"
 const SALA = 0.75;
 const BANDA = Math.round((LUGARES.show.banda ?? 82) * SALA);
 /** La captura de la carrera del selector (900 x 506), debajo de la banda de arriba que el juego nunca pisa con un nombre. */
-export const FOTO_SHOW = { src: "/juegos/race.webp", w: 900, h: 506 };
+export const FOTO_SHOW = { src: `/juegos/race.webp${import.meta.env.VITE_FOTOS ?? ""}`, w: 900, h: 506 };
 const GENTE = ["Ana Rojas", "Beto Mamani", "Nora Flores", "Diego Cruz", "Elena Nina", "Fermín Poma", "Gabriela Soto", "Hugo Apaza", "Inés Arce", "Julián Rocha", "Karen Salazar", "Luis Calle", "Marta Paredes", "Néstor Ortiz", "Olga Huanca", "Pablo Ríos"];
 /** Quien gana en la muestra: dos nombres y dos apellidos, completo, como sale cuando gana. */
 export const GANA = ["Valeria Sofía", "Torrez Arce"] as const;
@@ -49,7 +49,7 @@ const firma = (sola = false): string =>
   `<span class="firma${sola ? " sola" : ""}">${sola ? LLAMA : ""}<small>${esc(tx("eHecho"))}</small> <b>Tinkazo</b></span>`;
 const qr = (px: number): string => `<span class="qr" style="width:${px}px;height:${px}px"><img alt=""></span>`;
 /** Los textos de las pantallas de verdad, del diccionario de la página: la muestra dice lo mismo que ellas. */
-const t = (k: "pantallaQr" | "espMomento" | "cortinaSe" | "winsPrize" | "evOk"): string => {
+const t = (k: "pantallaQr" | "espMomento" | "cortinaSe" | "winsPrize" | "evOk" | "vVerdictOkChain"): string => {
   const v = textos()[k];
   return typeof v === "string" ? v : "";
 };
@@ -65,7 +65,7 @@ export const BANDA_DEL_SHOW = { w: 260, h: BANDA - 1 };
 function pantalla(): [number, number, string] {
   const W = 1440, H = 810;
   const cinta = (desde: number): string =>
-    GENTE.slice(desde, desde + 7).map((n) => `<span><img src="${avatar(n, 40)}" alt="">${esc(n)}</span>`).join("");
+    GENTE.slice(desde, desde + 7).map((n) => `<span>${caraHtml(n, 40)}${esc(n)}</span>`).join("");
   const esquina = (escala: number): string =>
     `<div class="esquina" style="left:14px;top:8px;height:${(LUGARES.show.alto * SALA).toFixed(1)}px">${lg("show", escala)}${firma()}</div>`;
   return [W, H,
@@ -90,7 +90,7 @@ function gana(): [number, number, string] {
     `<div class="sala-f"></div><div class="arriba" style="left:48px;top:36px">${firma(true)}</div>` +
     `<span class="boton" style="right:48px;top:36px">${esc(tx("cerrar"))}</span>` +
     `<div class="pantalla-ganadores" style="left:48px;top:200px;width:1150px;--letra:${letra}px">` +
-    `<div class="pantalla-ganador"><img src="${avatar(GANA.join(" "), 160)}" alt="">` +
+    `<div class="pantalla-ganador">${caraHtml(GANA.join(" "), 160)}` +
     `<div><div class="pantalla-marca">${lg("gano", 1, Math.max(PISO_EN_TARJETA, letra * LOGO_EN_TARJETA))}</div>` +
     `<p class="pantalla-nombre">${nombreGana()}</p><p class="pantalla-premio">${esc(t("winsPrize"))} ${esc(tx("ePremio"))}</p></div></div></div>` +
     `<aside class="pantalla-qr" style="right:64px;top:190px;width:560px">${qr(500)}<p>${esc(t("pantallaQr"))}</p><p class="mono">tinkazo.app</p></aside>`,
@@ -140,9 +140,47 @@ function celular(): [number, number, string] {
   ];
 }
 
+/* ---------- Con la cara nueva (#773): la escena de quien ganó (show/) y el celular que comprueba (sitio/comprobar.css) ---------- */
+/** El muñeco de quien gana, con los brazos en alto, y los que festejan atrás. Son las fotos que ya usa el sitio. */
+const MUNECO_GANA = "/gente/blog-rosa-gana.webp";
+const FESTEJAN = [["beto-rojas", 330], ["paola-torrez", 560], ["omar-ortiz", 1090], ["lucia-paredes", 1320]] as const;
+/** El fondo de la escena de quien ganó, que es siempre de noche (`NOCHE` en show/show.ts): sobre él va el logo. */
+const DE_NOCHE = "#171126";
+/** Los rayos de atrás, como los del show. */
+const RAYOS = `<svg class="rayos" viewBox="-100 -100 200 200">${Array.from({ length: 14 }, (_, i) => {
+  const en = (a: number): string => `${(Math.cos(a) * 100).toFixed(1)} ${(Math.sin(a) * 100).toFixed(1)}`, a = (i / 14) * Math.PI * 2;
+  return `<path d="M0 0L${en(a)}L${en(a + 0.2)}z"/>`;
+}).join("")}</svg>`;
+const quienGana = (lado: number): string =>
+  `<div class="muneco" style="width:${lado}px"><img class="premio" src="/premios/bici.webp" alt=""><img src="${MUNECO_GANA}" alt=""></div>`;
+
+function ganaNueva(): [number, number, string] {
+  // El logo mide lo que en la escena de verdad: el 7 % del alto (`altoDelLogo`, en show/disposicion.ts).
+  const logo = lg("gano", 1, 1080 * 0.07).replace("<span ", `<span data-fondo="${DE_NOCHE}" `);
+  return [1920, 1080,
+    `<div class="noche">${RAYOS}${FESTEJAN.map(([g, x]) => `<img class="festeja" src="/gente/${g}-levanta.webp" alt="" style="left:${x}px">`).join("")}</div>` +
+    `<div class="arriba" style="left:36px;top:34px">${logo}${firma()}</div>` +
+    `<div class="quien" style="left:660px;top:126px">${quienGana(600)}</div>` +
+    `<div class="placa" style="left:96px;top:662px;width:1728px"><div><p class="placa-premio">${esc(tx("eGano"))}: ${esc(tx("ePremio"))}</p>` +
+    `<p class="placa-nombre">${esc(GANA.join(" "))}</p></div>${qr(236)}</div>`,
+  ];
+}
+
+function celularNuevo(): [number, number, string] {
+  return [560, 900,
+    `<div class="tel t-nuevo" style="left:85px;top:28px">` +
+    `<p class="marca-tk" style="left:20px;top:20px">TINKA<span>ZO</span></p>` +
+    `<div class="veredicto-n" style="left:16px;top:88px;width:334px"><b>${esc(t("evOk"))}</b><span>${esc(t("vVerdictOkChain"))}</span></div>` +
+    `<div class="quien" style="left:68px;top:232px">${quienGana(230)}</div>` +
+    `<div class="placa" style="left:16px;top:468px;width:334px"><div><p class="placa-premio">${esc(tx("eGano"))}</p><p class="placa-nombre">${nombreGana()}</p></div></div>` +
+    `<div class="logo-franja" style="left:16px;top:676px;width:334px">${lg("comprobar", 1)}${firma()}</div></div>`,
+  ];
+}
+
 const HACER: Record<Escena, () => [number, number, string]> = { pantalla, gana, foto, celular };
-/** El marcado de una escena: lo usan `armar` y la prueba que lo compara con su pantalla. */
-export const marcado = (cual: Escena): [number, number, string] => HACER[cual]();
+const HACER_NUEVAS: typeof HACER = { ...HACER, gana: ganaNueva, celular: celularNuevo };
+/** El marcado de una escena, el de la cara que lleva la página: lo usan `armar` y la prueba que lo compara con su pantalla. */
+export const marcado = (cual: Escena): [number, number, string] => (document.body.dataset.mundo === "1" ? HACER_NUEVAS : HACER)[cual]();
 
 /** Una caja con su escena adentro, y cómo se achica. */
 export interface CajaDeEscena extends HTMLElement {
@@ -164,9 +202,10 @@ let qrDeEjemplo: Promise<string | null> | null = null;
  * caja muestra de cerca solo la banda de arriba del show, la del logo, donde el juego nunca pone un nombre.
  */
 export function armar(caja: CajaDeEscena, cual: Escena, banda = false): void {
-  const [w, h, html] = HACER[cual]();
+  const [w, h, html] = marcado(cual);
   caja.innerHTML = `<div class="tablero ${cual}" aria-hidden="true" data-pieza="${cual}" style="width:${w}px;height:${h}px">${html}</div>`;
   const tb = caja.firstElementChild as HTMLElement;
+  vestirCaras(tb, () => [...GENTE, GANA.join(" ")]);
   caja._visto = null;
   caja._fuente = undefined;
   caja._w = w;
@@ -233,7 +272,7 @@ export function poner(caja: CajaDeEscena, dato: Dato | null): void {
       if (fir) fir.style.fontSize = `${Math.max(10, m.h * 0.28)}px`;
       continue;
     }
-    const sup = fondoDe(nombre);
+    const sup = e.dataset.fondo ?? fondoDe(nombre);
     const pose: Pose = posar(dato.fuente, sup, L, caja._visto);
     e.className = "lg";
     e.classList.toggle("suelto", !pose.placa && !pose.apoyo);
@@ -304,7 +343,10 @@ async function pintarFotos(caja: CajaDeEscena, fuente: HTMLCanvasElement | null)
   caja._fuente = fuente;
   caja._fv = v;
   caja._fk = e;
+  // Los muñecos pueden tardar: mientras tanto se ve que la foto se está dibujando, y la que ya estaba no se va.
+  caja.classList.add("dibujando");
   const f = await fotoDe(fuente);
+  if (caja._fuente === fuente && caja._fv === v && caja._fk === e) caja.classList.remove("dibujando");
   if (!f || caja._fuente !== fuente || caja._fv !== v || caja._fk !== e) return;
   for (const c of caja.querySelectorAll<HTMLCanvasElement>(".foto-c")) {
     const forma: Forma = c.dataset.forma === "vertical" ? "vertical" : "cuadrada", de = FOTOS_DE_LA_ESCENA[forma];

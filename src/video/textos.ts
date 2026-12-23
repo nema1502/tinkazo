@@ -3,14 +3,16 @@
 import type { Lang } from "../idioma";
 
 interface Textos {
-  /** Qué se sortea y entre cuántas personas. */
-  readonly seSortea: (premios: number, personas: number) => string;
+  /** El gancho: tres golpes, una palabra o dos en cada uno. */
+  readonly quien: (premios: number) => readonly [string, string, string];
+  readonly premios: (cuantos: number) => string;
+  readonly entre: string;
+  readonly personas: (cuantas: number) => string;
   readonly gano: string;
   readonly ganaron: string;
   readonly yMas: (cuantos: number) => string;
   readonly comprobalo: string;
-  readonly apunta: string;
-  readonly enElSitio: string;
+  readonly sitio: string;
   readonly oficial: string;
   readonly prueba: string;
   readonly hola: (nombre: string) => string;
@@ -18,25 +20,29 @@ interface Textos {
 
 export const TEXTOS_DEL_VIDEO: Readonly<Record<Lang, Textos>> = {
   es: {
-    seSortea: (premios, n) => `${premios > 1 ? `${premios} premios` : "Se sortea"} entre ${n} ${n === 1 ? "persona" : "personas"}`,
+    quien: (n) => ["¿Quién", n > 1 ? "se los" : "se lo", "lleva?"],
+    premios: (n) => `${n} premios`,
+    entre: "Entre",
+    personas: (n) => (n === 1 ? "persona" : "personas"),
     gano: "Ganó",
     ganaron: "Ganaron",
     yMas: (n) => `y ${n} más`,
     comprobalo: "Comprobalo vos",
-    apunta: "Apuntá la cámara acá",
-    enElSitio: "En tinkazo.app",
+    sitio: "tinkazo.app",
     oficial: "Oficial",
     prueba: "Prueba",
     hola: (nombre) => `Hola, ${nombre}`,
   },
   en: {
-    seSortea: (premios, n) => `${premios > 1 ? `${premios} prizes` : "One prize"} among ${n} ${n === 1 ? "person" : "people"}`,
-    gano: "Won",
+    quien: (n) => ["Who", "takes", n > 1 ? "them home?" : "it home?"],
+    premios: (n) => `${n} prizes`,
+    entre: "Among",
+    personas: (n) => (n === 1 ? "person" : "people"),
+    gano: "Winner",
     ganaron: "The winners",
     yMas: (n) => `and ${n} more`,
     comprobalo: "Check it yourself",
-    apunta: "Point your camera here",
-    enElSitio: "At tinkazo.app",
+    sitio: "tinkazo.app",
     oficial: "Official",
     prueba: "Test",
     hola: (nombre) => `Hi, ${nombre}`,

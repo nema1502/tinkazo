@@ -8,31 +8,26 @@
 import type { FiguraDelJuego } from "../games/para-el-video";
 // El cuarto se arma como lo que corre fuera de la página: un archivo aparte, con todo lo suyo adentro.
 import DIRECCION from "./cuarto?worker&url";
+import { respirar } from "./codificar";
 import { prestarReloj, type RelojPrestado, type VentanaConReloj } from "./reloj-prestado";
-import { CUADROS_POR_SEGUNDO, type Medida, type SorteoDelVideo } from "./tipos";
-import { PEDIDO, type PedidoAlCuarto, type SalaDelJuego } from "./trato";
+import { loQueSeJugo } from "./se-jugo";
+import type { Medida, SorteoDelVideo } from "./tipos";
+import type { FinalDelJuego } from "./tomas";
+import { PEDIDO, type PedidoAlCuarto, type SalaDelJuego, type Toma } from "./trato";
 
-/** Cuántos segundos se cuentan antes de que se sepa quién gana, y cuántos después. */
-export const ANTES = 5.7;
-export const DESPUES = 1.2;
 /** Cuánto se espera a que el juego baje y arme su escena. */
 const TOPE = 25_000;
 /** Lo que mide la página del cuarto por cada píxel del video: como un teléfono, así el juego encuadra de cerca. */
 const PAGINA = 0.75;
-/** En vertical la página es un poco más ancha que el video: al costado de cada quien tiene que entrar su nombre. */
-const DE_MAS = 160;
-/** Los píxeles del juego por cada uno de esa página. Salen más de los que se ven, para poder acercarse sin que se ponga borroso. */
-const DENSIDAD = 1.5;
+/** Lo más que el juego avanza de una vez sin quedar a deber, en milisegundos de reloj. */
+const DE_UNA = 1_900;
 
 export interface FuenteDelJuego {
-  readonly segundos: number;
-  /** Lo que mide lo que dibuja el juego, en píxeles del video. */
-  readonly ancho: number;
-  readonly alto: number;
-  /** El próximo cuadro. El lienzo vale hasta que se pide otro. */
-  cuadro(): { lienzo: HTMLCanvasElement; figuras: readonly FiguraDelJuego[]; adelante: number | null; escala: number };
-  /** Dibuja otra vez el cuadro en que está, sin mover el juego: para medir cuánto tarda el aparato. */
-  repetir(): HTMLCanvasElement;
+  readonly juego: FinalDelJuego;
+  /** Adelanta el juego hasta esa hora sin dibujarlo, y sin trabar la página. */
+  adelantar(hora: number, avance?: (k: number) => void): Promise<void>;
+  /** El juego en esa hora, visto desde esa toma. `corte`: empieza otro plano. El tiempo va solo para adelante. El lienzo vale hasta que se pide otro cuadro. */
+  cuadro(hora: number, toma: Toma | null, corte?: boolean): { lienzo: HTMLCanvasElement; figuras: readonly FiguraDelJuego[] };
   soltar(): void;
 }
 
@@ -59,7 +54,7 @@ const CUERPO = `<!doctype html><html lang="es" data-theme="dark"><head><meta cha
 function acondicionar(v: Window & typeof globalThis, comoConPlaca: boolean): RelojPrestado {
   const poner = (o: object, clave: string, value: unknown): void => void Object.defineProperty(o, clave, { value, configurable: true, writable: true });
   const reloj = prestarReloj(v as unknown as VentanaConReloj);
-  poner(v, "devicePixelRatio", DENSIDAD);
+  poner(v, "devicePixelRatio", 1 / PAGINA);
   poner(v, "localStorage", memoriaPropia());
   poner(v, "sessionStorage", memoriaPropia());
   // Sin sonido: el del video se compone aparte. Y sin pedir la pantalla completa ni medir la fluidez de algo que nadie mira.
@@ -71,41 +66,45 @@ function acondicionar(v: Window & typeof globalThis, comoConPlaca: boolean): Rel
   poner(v.document, "hidden", true);
   const pregunta = v.matchMedia.bind(v);
   poner(v, "matchMedia", (q: string) => (/prefers-(reduced-motion|color-scheme)/.test(q) ? { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : pregunta(q)));
-  if (comoConPlaca) {
-    poner(v.navigator, "hardwareConcurrency", 8);
-    poner(v.navigator, "deviceMemory", 8);
-    const deVerdad = v.HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, tipo: string, o?: Record<string, unknown>) => unknown;
-    poner(v.HTMLCanvasElement.prototype, "getContext", function (this: HTMLCanvasElement, tipo: string, o?: Record<string, unknown>) {
-      return deVerdad.call(this, tipo, o ? { ...o, failIfMajorPerformanceCaveat: false } : o);
+  // Acá nadie mira en vivo: el juego no se achica para llegar a tiempo, ni saltea cuadros. Si el aparato no puede, `index.ts` lo mide.
+  const nucleos = v.navigator.hardwareConcurrency || 4, memoria = (v.navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+  poner(v.navigator, "hardwareConcurrency", comoConPlaca ? 8 : Math.max(4, nucleos));
+  poner(v.navigator, "deviceMemory", comoConPlaca ? 8 : Math.max(4, memoria));
+  const deVerdad = v.HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, tipo: string, o?: Record<string, unknown>) => unknown;
+  poner(v.HTMLCanvasElement.prototype, "getContext", function (this: HTMLCanvasElement, tipo: string, o?: Record<string, unknown>) {
+    return deVerdad.call(this, tipo, o ? { ...o, failIfMajorPerformanceCaveat: false } : o);
+  });
+  // Ni se le dice al juego con qué se dibuja: el nombre delata que no hay placa (`dibujaPorSoftware`), y abriría en la calidad mínima.
+  for (const gl of [v.WebGL2RenderingContext, v.WebGLRenderingContext]) {
+    if (!gl) continue;
+    const extension = gl.prototype.getExtension as (this: WebGLRenderingContext, cual: string) => unknown;
+    poner(gl.prototype, "getExtension", function (this: WebGLRenderingContext, cual: string) {
+      return cual === "WEBGL_debug_renderer_info" ? null : extension.call(this, cual);
     });
-    // Ni se le dice al juego con qué se dibuja: el nombre delata que no hay placa (`dibujaPorSoftware`), y abriría en la calidad mínima.
-    for (const gl of [v.WebGL2RenderingContext, v.WebGLRenderingContext]) {
-      const extension = gl.prototype.getExtension as (this: unknown, cual: string) => unknown;
-      poner(gl.prototype, "getExtension", function (this: unknown, cual: string) {
-        return cual === "WEBGL_debug_renderer_info" ? null : extension.call(this, cual);
-      });
-    }
   }
   return reloj;
 }
 
 export interface OpcionesDelJuego {
-  /** Dibuja con toda la calidad aunque el aparato no tenga placa de video: para armar muestras, sin apuro. */
+  /** Dibuja con toda la calidad aunque el aparato sea justo: para armar muestras, sin apuro. */
   readonly comoConPlaca?: boolean;
   readonly senal?: AbortSignal;
-  /** De 0 a 1, mientras el juego baja y se pone en hora. */
+  /** De 0 a 1, mientras el juego baja. */
   avance?(k: number): void;
 }
 
-/** Abre el cuarto, deja el juego en la hora en que empieza la escena y devuelve de dónde salen sus cuadros. */
+/** Abre el cuarto con el juego listo para largar y devuelve de dónde salen sus cuadros. */
 export async function abrirElJuego(s: SorteoDelVideo, m: Medida, { comoConPlaca = false, senal, avance }: OpcionesDelJuego = {}): Promise<FuenteDelJuego> {
-  const marco = document.createElement("iframe"), ancho = m.ancho * PAGINA + (m.alto > m.ancho ? DE_MAS : 0), alto = m.alto * PAGINA;
+  const marco = document.createElement("iframe"), ancho = m.ancho * PAGINA, alto = m.alto * PAGINA;
   marco.setAttribute("aria-hidden", "true");
   marco.tabIndex = -1;
   marco.inert = true;
   marco.style.cssText = `position:fixed;left:-${ancho + 100}px;top:0;width:${ancho}px;height:${alto}px;border:0;opacity:0;pointer-events:none`;
-  let cerrar = (): void => undefined;
+  let cerrar = (): void => undefined, suelto = false;
   const soltar = (): void => {
+    if (suelto) return;
+    suelto = true;
+    senal?.removeEventListener("abort", soltar);
     try {
       cerrar();
     } catch {
@@ -114,21 +113,29 @@ export async function abrirElJuego(s: SorteoDelVideo, m: Medida, { comoConPlaca 
     marco.remove();
   };
   try {
+    senal?.throwIfAborted();
+    // Si se deja, el cuarto se va en el mismo instante, esté en lo que esté: la placa de video ya es de otro juego.
+    senal?.addEventListener("abort", soltar);
     marco.srcdoc = CUERPO;
     await new Promise<void>((ok) => {
       marco.addEventListener("load", () => ok(), { once: true });
+      // Un cuarto que se fue antes de abrir no avisa nunca.
+      senal?.addEventListener("abort", () => ok(), { once: true });
       document.body.append(marco);
     });
+    senal?.throwIfAborted();
     const v = marco.contentWindow as (Window & typeof globalThis) | null;
     if (!v) throw new Error("no abrió el cuarto del juego");
     const reloj = acondicionar(v, comoConPlaca);
     const sala = await new Promise<SalaDelJuego>((ok, mal) => {
       const tope = setTimeout(() => mal(new Error("el juego no llegó a tiempo")), TOPE);
       const cierra = (e: unknown): void => { clearTimeout(tope); mal(e); };
+      if (senal?.aborted) return cierra(senal.reason);
       senal?.addEventListener("abort", () => cierra(senal.reason), { once: true });
+      const jugado = loQueSeJugo(s);
       const pedido: PedidoAlCuarto = {
-        juego: s.juego, participantes: s.participantes, ganadores: s.ganaron.map((g) => g.persona), ronda: s.ronda, idioma: s.idioma,
-        listo: (que) => { clearTimeout(tope); ok(que); }, fallo: cierra,
+        juego: s.juego, participantes: jugado.participantes, lista: s.participantes, ganadores: jugado.ganadores, ronda: s.ronda, idioma: s.idioma,
+        listo: (que) => { clearTimeout(tope); ok(jugado.enLaLista(que)); }, fallo: cierra,
       };
       (v as unknown as Record<string, PedidoAlCuarto>)[PEDIDO] = pedido;
       v.addEventListener("error", (e) => cierra(e.error ?? new Error(e.message)));
@@ -140,38 +147,50 @@ export async function abrirElJuego(s: SorteoDelVideo, m: Medida, { comoConPlaca 
       v.document.head.append(guion);
     });
     cerrar = () => sala.cerrar();
-    avance?.(0.5);
+    avance?.(1);
     // El juego cuenta de sí mismo mientras arma su escena: se lo deja terminar antes de moverle la hora.
     await new Promise((r) => setTimeout(r, 60));
+    senal?.throwIfAborted();
     reloj.arrancar();
-    const desde = Math.max(0, sala.juego.final - ANTES), hasta = sala.juego.final + DESPUES;
-    let hora = desde * sala.segundo;
-    // Se pone en hora de a muchos pasos por cuadro, sin dibujar los del medio.
-    for (let i = 0; i < 400 && (i === 0 || sala.atraso() > 0.001); i++) {
-      senal?.throwIfAborted();
-      reloj.cuadro(hora);
-      avance?.(0.6 + 0.4 * (1 - 1 / (i + 1)));
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    if (sala.atraso() > 0.05) throw new Error("el juego no se puso en hora");
-    const dibujado = (): HTMLCanvasElement => {
-      reloj.cuadro(hora);
-      const lienzo = v.document.getElementById("tres-canvas");
-      if (!(lienzo instanceof v.HTMLCanvasElement)) throw new Error("el juego se quedó sin su escena");
-      return lienzo;
+    let ms = 0;
+    /** Un empujón hacia esa hora. Dice si ya llegó. El juego tiene paradas: ahí el reloj corre y su hora no. */
+    const empujar = (hora: number): boolean => {
+      const falta = (hora - sala.juego.hora()) * sala.segundo;
+      if (falta > 0.5) reloj.cuadro((ms += Math.min(DE_UNA, falta)));
+      return hora - sala.juego.hora() < 0.002;
     };
     return {
-      segundos: hasta - desde, ancho: ancho / PAGINA, alto: alto / PAGINA,
-      repetir: dibujado,
-      cuadro() {
-        const lienzo = dibujado();
-        hora += sala.segundo / CUADROS_POR_SEGUNDO;
-        return { lienzo, figuras: sala.juego.figuras(), adelante: sala.juego.adelante(), escala: 1 / PAGINA };
+      juego: sala.juego,
+      async adelantar(hora, como) {
+        const desde = sala.juego.hora();
+        sala.apagar(true);
+        for (let i = 0; i < 600 && !empujar(hora); i++) {
+          senal?.throwIfAborted();
+          como?.((sala.juego.hora() - desde) / Math.max(0.01, hora - desde));
+          await respirar();
+        }
+        sala.apagar(false);
+        if (hora - sala.juego.hora() > 0.1) throw new Error("el juego no se puso en hora");
+      },
+      cuadro(hora, toma, corte = false) {
+        sala.mirar(toma, corte);
+        sala.apagar(true);
+        for (let i = 0; i < 60 && hora - sala.juego.hora() > 0.12; i++) empujar(hora - 0.06);
+        sala.apagar(false);
+        // El cuadro que se ve se dibuja siempre, aunque el juego esté en una parada.
+        reloj.cuadro((ms += Math.max(0, hora - sala.juego.hora()) * sala.segundo));
+        const lienzo = v.document.getElementById("tres-canvas");
+        if (!(lienzo instanceof v.HTMLCanvasElement)) throw new Error("el juego se quedó sin su escena");
+        // Pedir el mismo contexto devuelve el que ya está. Perdido, el lienzo sale en blanco.
+        if ((lienzo.getContext("webgl2") as WebGL2RenderingContext | null)?.isContextLost()) throw new Error("la placa de video soltó el juego");
+        return { lienzo, figuras: sala.figuras().map((f) => ({ ...f, x: f.x / PAGINA, y: f.y / PAGINA, alto: f.alto / PAGINA, ...(f.m && { m: { a: f.m.a / PAGINA, b: f.m.b / PAGINA, c: f.m.c / PAGINA, d: f.m.d / PAGINA, tx: f.m.tx / PAGINA, ty: f.m.ty / PAGINA } }) })) };
       },
       soltar,
     };
   } catch (e) {
     soltar();
+    // Con el cuarto sacado a la mitad falla cualquier cosa: lo que pasó es que se dejó.
+    senal?.throwIfAborted();
     throw e;
   }
 }

@@ -30,6 +30,7 @@ import {
   type Falta,
 } from "./armar";
 import { basesAutomaticas, basesFinales, llevaLaEntregaDeAntes, type DatosDeLasBases } from "./bases";
+import { caraDelCreador } from "./cara";
 import { UNIDADES_POR_DOLAR } from "./constantes";
 import { costoDeLaCampana, type ComisionDelArmado } from "./costo";
 import {
@@ -200,23 +201,21 @@ export function pestanaDelPaso(paso: NumeroDePaso): { pantalla: PantallaDeVista;
   return { pantalla: "previa", reglasAbiertas: paso === 5 };
 }
 
-export type IdDeAccionFinal = "descargar" | "compartir" | "correo" | "activar";
+export type IdDeAccionFinal = "descargar" | "compartir" | "mandar" | "correo" | "activar";
 export interface AccionFinal {
   id: IdDeAccionFinal;
   principal: boolean;
 }
 
 /**
- * Los botones del último paso, en orden, con uno solo principal. Con la activación a la vista, el principal es activar y bajar
- * la campaña queda como alternativa. Sin ella, antes de bajar la campaña el principal es bajarla, y después es mandarla.
+ * Los botones del último paso, en orden, con uno solo principal. Con la activación a la vista, el principal es activar. Sin ella es
+ * mandarla, que es lo que dice el título: con la hoja de compartir, y donde no la hay, por correo con la campaña ya bajada para
+ * adjuntarla. Bajarla queda como alternativa, y después de bajarla se suma la dirección a la vista.
  */
 export function accionesDelFinal(c: { compartir: boolean; activar: boolean; descargada: boolean }): AccionFinal[] {
-  const alternativa: AccionFinal = c.compartir ? { id: "compartir", principal: false } : { id: "correo", principal: false };
   if (c.activar) return [{ id: "activar", principal: true }, { id: "descargar", principal: false }];
-  if (c.descargada && c.compartir) {
-    return [{ id: "compartir", principal: true }, { id: "descargar", principal: false }, { id: "correo", principal: false }];
-  }
-  return [{ id: "descargar", principal: true }, alternativa];
+  const mandarla: AccionFinal[] = [{ id: c.compartir ? "compartir" : "mandar", principal: true }, { id: "descargar", principal: false }];
+  return c.descargada ? [...mandarla, { id: "correo", principal: false }] : mandarla;
 }
 
 const CLAVE_DE_PASO = ["ccPaso1", "ccPaso2", "ccPaso3", "ccPaso4", "ccPaso5", "ccPaso6"] as const;
@@ -1252,9 +1251,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
+    caraDelCreador()?.falta(falta.donde, barra.querySelector(".ccp-error")?.textContent ?? "");
     const destino = document.getElementById(falta.donde ?? "") ?? document.getElementById("ccp-hoy");
     destino?.setAttribute("aria-invalid", "true");
-    destino?.focus();
+    // La ventana de los premios ya dejó el foco adentro, en algo que se puede tocar.
+    if (!destino?.contains(document.activeElement)) destino?.focus();
     const errorDeHora = document.querySelector<HTMLElement>(".ccp-error-hora");
     if (errorDeHora) llevarALaVista(errorDeHora);
   }
@@ -1312,7 +1313,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   async function compartirCampana(): Promise<void> {
-    const hecho = armadoDeAhora();
+    const hecho = await campanaLista();
     if (!hecho || !deps.compartir) return;
     // Android no comparte un .json: se comparte el mismo contenido como texto plano.
     const archivo = new File([contenidoDelArchivo(hecho.archivo)], `${String(hecho.archivo.evento)}.txt`, { type: "text/plain" });
@@ -1529,6 +1530,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       if (accion.id === "activar") fila.append(boton(tx("ccActivar"), clase, () => void activarCampana(), "ccp-activar"));
       if (accion.id === "descargar") fila.append(boton(tx("ccDescargar"), clase, () => void descargarCampana(), "ccp-descargar"));
       if (accion.id === "compartir") fila.append(boton(tx("ccCompartir"), clase, () => void compartirCampana(), "ccp-compartir"));
+      if (accion.id === "mandar") {
+        // Un enlace de verdad: el correo se abre con el mismo toque que baja la campaña. Con algo que falta, no se abre y lo dice.
+        const mandar = el("a", clase, tx("ccCompartir"));
+        mandar.id = "ccp-mandar";
+        mandar.href = enlaceDeCorreo();
+        mandar.addEventListener("click", (e) => {
+          if (!armadoDeAhora()) e.preventDefault();
+          void descargarCampana();
+        });
+        fila.append(mandar);
+      }
       if (accion.id === "correo") {
         correo = el("a", "ccp-enlace ccp-correo", tx("ccEscribinos"));
         correo.id = "ccp-correo";
@@ -1763,6 +1775,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         montos.id = "ccp-monto";
         montos.tabIndex = -1;
       }
+      caraDelCreador()?.paso(f.paso, seccion, f);
     });
   }
 

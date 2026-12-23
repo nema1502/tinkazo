@@ -10,6 +10,7 @@
  *     export const miJuegoPixi = crearJuego<Datos, Escena>({ id: "mijuego", plan, arma, cuadro });
  */
 export { crearJuego } from "./crear";
+export { golpesDePremios, type GolpeDePremio, type GolpesDePremios } from "./golpes";
 export { PRIORIDAD, problemasDeLinea, validarGuion } from "./guion";
 export { SABOR, POR_DEFECTO, avance, cronograma, faseEn, guardarMeta, planoEntero, planoSobre, problemasDeMomentos, resolverToma, tapaAlGanador } from "./director";
 export { compensarZoom, enFilaAparte, estaPegado, minimoPx, nivelParaLugar, nivelPorCantidad, nombreDeSalida, nombreLegible, pegarAlCuerpo, planNombres, tamanoLetra, unidadDe } from "./nombres";

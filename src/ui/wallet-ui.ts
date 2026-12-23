@@ -37,6 +37,7 @@ import { app } from "../state";
 import { grifoApagado, hayAyudaDeFondos } from "../stellar/grifo";
 import { refreshFreezeLabel } from "./freeze";
 import { precalentarSello } from "./anchor";
+import { olvidarLoEscrito } from "./lo-escrito";
 import { guardarBorrador } from "./participants";
 import { enPractica, sinGrabar } from "../ensayo-modo";
 import { enNavegadorDeApp as esDeApp } from "../navegador";
@@ -47,8 +48,10 @@ import { cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
 import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
+import { avatar } from "../avatar";
 import { chipDeCuentaCerrada, crearChip } from "./cuenta-chip";
 import { CUENTA_TAPADA, alTocarLaCuentaQueSalio, laCuentaEstaTapada, mirarSiLaCuentaYaSalio, taparLaCuenta, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
+import { conMundo } from "./espera-viva/eleccion";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
 import { errorDeCodigo } from "./ingreso-errores";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
@@ -66,17 +69,20 @@ import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
+import { recordarSiVieneDeLaTecla } from "./ventanas/enganche";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
+import { alSalirDeLaCuenta } from "./noche-guardada";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_MOMENTO, AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn, tocoSellar } from "../ingreso/tecla";
 import { crearRepintado } from "./repintar-despues";
 import { filaDeDireccion } from "./fila-de-direccion";
-import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
+import { claveDeLaSesionPropia, clavePersona, eraVencida, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
+import { colgarDeLaVentana, colgarElAviso } from "./donde-avisar";
 import { cerrarAlTocarElFondo } from "./fondo";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { laSalaMira } from "./tapa-la-sala";
@@ -551,6 +557,7 @@ function cerrarTuCuenta(): void {
 function quitarLaCuentaSoltada(cuenta: string | null): void {
   if (!session || session.address !== cuenta) return;
   session = null;
+  alSalirDeLaCuenta(cuenta);
   cerrarTuCuenta();
   retomadaParaPagar = null;
   void lite().then((w) => w.setActiveWallet(null), () => undefined);
@@ -785,7 +792,8 @@ function oirLaSesionDeOtraPestana(): void {
       () => undefined,
     );
   };
-  const salirSiSalio = (): void => {
+  /** `habia`: lo que se acaba de borrar del almacén, si se sabe. Una sesión vencida la borra quien la lee, y eso no es Salir. */
+  const salirSiSalio = (habia: string | null = null): void => {
     if (!sesionPropiaAdentro()) return;
     // Solo mira: una guardada vencida se borra recién en la rama que sale, con la página quieta (`m.salir`).
     const guardada = sesionPropia(red, Date.now(), undefined, false);
@@ -794,11 +802,13 @@ function oirLaSesionDeOtraPestana(): void {
       esperando = true;
       cuandoEsteQuieta(() => {
         esperando = false;
-        salirSiSalio();
+        salirSiSalio(habia);
       }, seQuedaLaPropia);
       return;
     }
+    const salio = session?.address ?? null;
     session = null;
+    alSalirDeLaCuenta(salio, guardada === null && eraVencida(localStorage.getItem(clave) ?? habia, Date.now()));
     cerrarTuCuenta();
     olvidarSesionesDeLaLlave();
     void import("../ingreso/entrada")
@@ -816,7 +826,7 @@ function oirLaSesionDeOtraPestana(): void {
   addEventListener("storage", (ev) => {
     if (ev.key !== clave && ev.key !== null) return;
     if (ev.newValue === null || ev.key === null) {
-      if (!esperando) salirSiSalio();
+      if (!esperando) salirSiSalio(ev.key === null ? null : ev.oldValue);
       return;
     }
     // Con la sesión propia de otra persona adentro de esta pestaña: sale, y retoma la que entró.
@@ -1058,6 +1068,8 @@ function recargarParaEntrar(): void {
   guardarBorrador();
   try {
     sessionStorage.setItem(MARCA_INGRESAR, "1");
+    // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
+    recordarSiVieneDeLaTecla();
     // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
     if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
   } catch {
@@ -1197,6 +1209,8 @@ let retomaTerminada: Promise<void> = Promise.resolve();
 async function esperarLaRetoma(): Promise<void> {
   if (retomando) await retomaTerminada;
 }
+/** Para quien tiene que saber si había una sesión guardada antes de pedir que se entre (la noticia del premio). */
+export const trasLaRetoma = (): Promise<void> => retomaTerminada;
 /** Se llegó con ganas de entrar pero sin un toque (el final de la demo o del ensayo): la ventana de Google no se abre sola. */
 let pidiendoEntrar = false;
 /** La cuenta se acaba de abrir: la cabecera aparece con un pulso corto. */
@@ -1920,7 +1934,7 @@ function pintarCuenta(): void {
   }
 
   const cerrada = cuentaTapada();
-  const chip = cerrada ? chipDeCuentaCerrada(t("cuentaSinCerrar", box), t("cuentaSinCerrarCorta", box)) : crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro });
+  const chip = cerrada ? chipDeCuentaCerrada(t("cuentaSinCerrar", box), t("cuentaSinCerrarCorta", box)) : crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro, ...(conMundo() ? {} : { dibujo: (de: string) => avatar(de, 56) }) });
   if (cerrada && historialPedido) void conSalida(import("./history"), (h) => h.renderHistory(null), () => undefined);
   if (!cerrada && e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
@@ -2696,7 +2710,7 @@ function showModal(
    */
   function home(mail = "", otrasAbiertas = pedido.otras === true): void {
     body.replaceChildren();
-    head(pedido.motivo ?? t("loginTitle"), []);
+    head(pedido.motivo ?? t(hayPedidoDePasoDelCupon() ? "loginConCupon" : "loginTitle"), []);
     const conGoogle = options.find((o) => o.pick === "google");
     const otras = options.filter((o) => o !== conGoogle);
     if (conGoogle && !enNavegadorDeApp()) googlePrimero(conGoogle, otras, mail, otrasAbiertas);
@@ -3176,6 +3190,7 @@ async function afterConnect(
 export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<void> => disconnect(opciones.paraCambiar === true);
 
 async function disconnect(paraCambiar = false): Promise<void> {
+  if (!paraCambiar) olvidarLoEscrito();
   // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
   // ingreso propio. Si otra pestaña está sorteando o pagando con ella, primero espera a que termine (`pollar-ocupada.ts`).
   const salirDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && !paraCambiar;
@@ -3214,6 +3229,8 @@ async function disconnect(paraCambiar = false): Promise<void> {
   const dejo = !yaSoltada && (wallet as { ultimoCierreDejoNavegador?: boolean } | null)?.ultimoCierreDejoNavegador === true;
   w.setActiveWallet(null);
   session = null;
+  // En una compu compartida, el sorteo de quien sale no queda a la vista de quien venga después (`noche-guardada.ts`).
+  if (!paraCambiar) alSalirDeLaCuenta(enLaPagina);
   soltarLaEntrada();
   wrongNetwork = false;
   fraseDeLaBilletera = null;
@@ -3415,14 +3432,15 @@ function notice(text: string, bad: boolean | "listo", reintentar?: () => void, o
         el.classList.add("bajo-boton");
         google.after(el);
       } else login.insertBefore(el, login.querySelector(".login-body"));
-    } else document.body.appendChild(el);
+    } else colgarElAviso(el);
     return el;
   }
   el.textContent = text;
   el.setAttribute("role", "status");
   const lista = document.querySelector<HTMLElement>("#sec-participants .body");
   const cabecera = document.querySelector("body > header");
-  if (lista && lista.offsetParent !== null) lista.prepend(el);
+  if (colgarDeLaVentana(el)) { /* con una ventana del mundo abierta se dice ahí */ }
+  else if (lista && lista.offsetParent !== null) lista.prepend(el);
   else if (cabecera) cabecera.after(el);
   else document.body.prepend(el);
   const irse = (e?: Event): void => {

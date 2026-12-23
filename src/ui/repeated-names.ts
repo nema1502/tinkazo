@@ -13,6 +13,15 @@ function rellenar(plantilla: string, datos: Record<string, string | number>): st
   return plantilla.replace(/\{(\w+)\}/g, (marca, clave: string) => (clave in datos ? String(datos[clave]) : marca));
 }
 
+/** El nombre solo, sin la cuenta que le puso `withRepeatCounts`. Uno que no la lleva queda como está. */
+export function sinSuCuenta(lang: Lang, dicho: string): string {
+  const plantilla = textos(lang)["repetidoVeces"];
+  const [antes = "", medio = "", despues = ""] = (typeof plantilla === "string" ? plantilla : "{nombre} ({n})").split(/\{(?:nombre|n)\}/);
+  if (!dicho.startsWith(antes) || !dicho.endsWith(despues)) return dicho;
+  const resto = dicho.slice(antes.length, dicho.length - despues.length), corte = resto.lastIndexOf(medio);
+  return corte > 0 && /^\d+$/.test(resto.slice(corte + medio.length)) ? resto.slice(0, corte) : dicho;
+}
+
 /** La lista con cada nombre una sola vez: quien se repite lleva su cuenta, y el orden es el de la primera salida. */
 export function withRepeatCounts(lang: Lang, nombres: readonly string[]): string[] {
   const veces = new Map<string, number>();

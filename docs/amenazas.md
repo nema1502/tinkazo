@@ -137,7 +137,13 @@ El sello impide cambiar la lista **después**. No impide que se arme mal **desde
 
 El contrato v3 ([protocolo-v3.md](protocolo-v3.md)) tiene un contrato oficial en la red de prueba desde el 22 de diciembre de 2026, y ninguno en la principal. Esto es lo que cierra, lo que abre y lo que sigue abierto. Los pasos con que se mira cada cosa están en su §13.2.
 
-**Lo que esta tabla dice de la página de comprobar todavía no está a la vista de nadie.** El recibo ya se arma y se revisa (`src/recibo-v3`), y el de una noche de verdad en la red de prueba da verde, y rojo si se le cambia algo ([deployments.md](deployments.md#la-noche-en-la-red-de-prueba)). Pero ninguna página lee la v3, y el sitio todavía no abre eventos v3. Hasta que eso esté, «se ve», «a la vista» y «cubierto al comprobar» valen para quien haga la cuenta por su lado, con la especificación.
+**Qué de esta tabla ya mira la página.** `verificar.html` comprueba el recibo de un evento v3 ([recibo-v3.md](recibo-v3.md#la-página-que-comprueba)): rehace cada tanda y le pregunta a la red por sus transacciones, el código del contrato, el cierre, otra apertura del mismo número y otro evento con la misma lista. Todavía no mira tres cosas, y ahí «se ve» y «a la vista» valen para quien haga la cuenta por su lado, con la especificación:
+
+- la hora de los bloques de al lado de cada sello y quién los propuso (la fila del validador que atrasa la hora),
+- cuánto después del número se declaró una ausencia, y con qué cuenta se declaró o se retiró a alguien. Que pasó sí lo muestra,
+- lo que ya no está en los avisos de la red, que duran unos 7 días. En un evento más viejo no puede buscar otra apertura ni otro evento con la misma lista: lo dice en el mismo verde. Con la clave durable no nombra otra apertura, porque no puede haberla.
+
+El sitio todavía no abre eventos v3: los que hay se jugaron con `scripts/noche-v3.mjs`, en la red de prueba.
 
 | Amenaza | Estado | Por qué |
 |---|---|---|
@@ -222,7 +228,7 @@ Mitigación parcial, ya hecha: **el comprobante lleva siempre la firma de la ron
 | Se cae el hosting | **Mitigado** | El sitio es estático. Lo que quedó en la cadena sobrevive a que Tinkazo desaparezca, y el protocolo está especificado para que cualquiera lo reimplemente |
 | Se cae el servicio de enlaces cortos | **Mitigado, con un hueco** | Compartir y mostrar en grande no esperan más de cinco segundos y siguen con el enlace largo: el sorteo no depende del servicio. El hueco: un enlace corto que ya se compartió no abre mientras dure la caída, y quien lo recibió solo tiene ese. El comprobante largo sigue andando, y quien organiza lo tiene en Mis sorteos («Ver comprobante»), en el equipo donde sorteó, para mandarlo de nuevo. Si el servicio desapareciera para siempre, mueren los enlaces cortos y no los largos |
 | Abusar del servicio: gastar sus cupos o llenarlo | **Parcial** | Crear un enlace exige el origen del sitio, pero eso solo frena a otras páginas web: un script manda el encabezado que quiera (`probar.mjs` lo hace). Los límites que valen son 256 KB por enlace, 60 altas por hora por dirección IP, contadas en memoria (si el objeto se duerme vuelven a cero), y 2.000 por día en total (eran 20.000 hasta el 26 de octubre de 2026). Quien gaste el cupo del día deja sin enlace corto al resto hasta el día siguiente, y se comparte el largo. Como nada vence, 2.000 enlaces de 256 KB por día (512 MB) llenan los 5 GB del plan gratis en unos diez días de abuso seguido (con el tope anterior alcanzaba un día), y limpiarlos pide una herramienta que hoy no existe: el borrado a pedido va de a un id |
-| Una lista enorme cuelga el navegador | **Parcial** | El auditor exigente corre los siete juegos del selector, y también los que salieron de él, con doscientos participantes en cada auditoría (la ruleta también: desde el 21 de octubre de 2026 llega a doscientos) y mide que cierren y sigan fluidos. Con quinientos y mil se midió a mano el 22 de septiembre en tres juegos. Arriba de eso no está medido |
+| Una lista enorme cuelga el navegador | **Parcial** | El auditor exigente corre los ocho juegos del selector, y también los que salieron de él, con doscientos participantes en cada auditoría (la ruleta también: desde el 21 de octubre de 2026 llega a doscientos) y mide que cierren y sigan fluidos. Con quinientos y mil se midió a mano el 22 de septiembre en tres juegos. Arriba de eso no está medido |
 | Un sorteo que se queda sin finalizar | **Cubierto** | `draw` no pide permiso: la propia página de verificación le ofrece a quien abra el enlace finalizarlo |
 | La pantalla se apaga en medio del sorteo | **Cubierto** | El estadio le pide al sistema que no apague la pantalla, y lo vuelve a pedir al volver de segundo plano |
 
