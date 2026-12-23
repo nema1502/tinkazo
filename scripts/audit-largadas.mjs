@@ -111,7 +111,8 @@ function mirarLaEscena(paradas) {
       let dueno = o;
       while (dueno && !dueno.userData.figura) dueno = dueno.parent;
       if (!dueno) {
-        if (!o.isInstancedMesh && !(mat.fog === false)) suelos.push(o);
+        // Los muñecos de la gente son una sola malla con sus huesos: los mueve la placa y acá no se los puede medir. Piso tampoco son.
+        if (!o.isInstancedMesh && !(mat.fog === false) && !o.geometry.getAttribute("hueso")) suelos.push(o);
         return;
       }
       const tipo = dueno.userData.figura;

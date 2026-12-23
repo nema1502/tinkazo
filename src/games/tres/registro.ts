@@ -13,7 +13,7 @@ import type { Lanzador } from "./tipos";
  *
  * Si el módulo no baja (el wifi del evento se cortó justo), devuelve `null` y el show es el mundo sin WebGL (`../mundo/`).
  */
-type Modulo = { lanzador3D?: () => Promise<Lanzador> };
+type Modulo = { lanzador3D?: () => Promise<Lanzador>; preparar3D?: (nombres: readonly string[]) => void };
 
 const MODULOS = import.meta.glob<Modulo>("./*-3d.ts");
 
@@ -50,9 +50,12 @@ export async function lanzador3D(
   return conTope(todo, tope, null);
 }
 
-/** Baja el módulo del juego sin arrancarlo. Nunca falla. */
-export function precargar3D(juego: string, modulos: Record<string, () => Promise<Modulo>> = MODULOS): Promise<void> {
-  return (cargaDe(juego, modulos)?.() ?? Promise.resolve()).then(
+/**
+ * Baja el módulo del juego sin arrancarlo. Con `nombres`, la lista ya cerrada, el juego que sepa hacerlo (`preparar3D`) va armando a su
+ * gente de a poco, para no hacerlo todo cuando empieza. Nunca falla.
+ */
+export function precargar3D(juego: string, modulos: Record<string, () => Promise<Modulo>> = MODULOS, nombres?: readonly string[]): Promise<void> {
+  return (cargaDe(juego, modulos)?.() ?? Promise.resolve(null)).then((m) => void (nombres && m?.preparar3D?.(nombres))).then(
     () => undefined,
     () => undefined,
   );

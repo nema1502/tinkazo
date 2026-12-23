@@ -108,6 +108,7 @@ describe("la regla de varios premios", () => {
   it("los que tienen su texto de varios premios lo siguen usando", () => {
     setLang("es");
     expect(leer("sapo", 2).regla).toBe(T.es.gcSapoMany);
+    expect(leer("pinata", 2).regla).toBe(T.es.gcPinataMany);
     expect(leer("chovena", 2).regla).toBe(T.es.gcChovenaMany);
     expect(leer("teleferico", 2).regla).toBe(T.es.gcTelefericoMany);
     expect(leer("guajojo", 2).regla).toBe(T.es.gcGuajojoMany);
@@ -116,7 +117,7 @@ describe("la regla de varios premios", () => {
 
   it("los que no tienen texto de varios premios dicen la regla y la nota general", () => {
     setLang("es");
-    for (const juego of ["trompo", "pinata", "oruro"] as const) {
+    for (const juego of ["trompo", "oruro"] as const) {
       const v = leer(juego, 5);
       expect(v.regla, juego).toBe(T.es[REGLA[juego] as string]);
       expect(v.extras, juego).toEqual([T.es.gcPrizesNote(5)]);

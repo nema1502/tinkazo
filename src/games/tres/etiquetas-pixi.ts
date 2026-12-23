@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { repartirEtiquetas, type PedidoEtiqueta, type Zona } from "./etiquetas";
+import { repartirEtiquetas, type CaraSuelta, type LugarDeAntes, type PedidoEtiqueta, type Zona } from "./etiquetas";
 import type { Pantalla3D } from "./tipos";
 
 /**
@@ -27,16 +27,23 @@ export interface QuienEtiqueta {
   entero: string;
   /** Más alto, más manda. `PRIORIDAD_SIEMPRE` o más: se ve siempre (quien nombra el relator, quien gana). */
   prioridad?: number;
+  /** De qué lado de su figura va primero, sin alejarse nunca de ella (`PedidoEtiqueta.pegada`). */
+  pegada?: PedidoEtiqueta["pegada"];
+  /** Solo el nombre, sin la cara al lado: es más angosta. Para cuando la persona se ve grande justo debajo. */
+  sinCara?: boolean;
 }
 
 /**
  * Se crea una vez al armar el juego y, en cada cuadro (después de `vista.frame`), se llama `poner` con quién se nombra
  * y la `pantallaDe` de la vista. `caras` son los `id` de las figuras que no llevan ficha en este cuadro pero cuya
- * cara tampoco hay que tapar.
+ * cara tampoco hay que tapar, y `deQuien` dice de quién es cada una si la figura entera va con otro número. `hora` es la del juego.
  */
 export class Etiquetas3D {
-  private readonly fichas = new Map<number, Container>();
+  /** Por persona y por cómo va escrita: al final de un juego puede ir más corta. */
+  private readonly fichas = new Map<string, Container>();
   private readonly capa = new Container();
+  /** Dónde quedó cada ficha que se ve siempre, para que no salte de un cuadro al otro. */
+  private readonly antes = new Map<number, LugarDeAntes>();
 
   constructor(private readonly S: EstadioEtiquetas) {
     // Arriba de la escena y del hud, debajo del cartel del ganador.
@@ -44,41 +51,60 @@ export class Etiquetas3D {
     S.app.stage.addChildAt(this.capa, i >= 0 ? i + 1 : S.app.stage.children.length);
   }
 
-  poner(quienes: readonly QuienEtiqueta[], pantallaDe: (id: number) => Pantalla3D | null, caras: readonly number[] = []): void {
+  private fichaDe(q: QuienEtiqueta): Container {
+    const cual = `${q.id}|${q.sinCara ? "" : "cara"}|${q.nombre}`;
+    let f = this.fichas.get(cual);
+    if (!f) {
+      f = this.S.chip(q.nombre, 1, q.entero, null, !q.sinCara);
+      f.visible = false;
+      this.fichas.set(cual, f);
+      this.capa.addChild(f);
+    }
+    return f;
+  }
+
+  /** Cuánto mide a lo ancho la ficha de alguien. La deja hecha. */
+  ancho(q: QuienEtiqueta): number {
+    return this.fichaDe(q).width;
+  }
+
+  poner(quienes: readonly QuienEtiqueta[], pantallaDe: (id: number) => Pantalla3D | null, caras: readonly number[] = [], hora = 0, deQuien?: (id: number) => number | undefined): void {
     const S = this.S;
     const k = S.u();
     for (const f of this.fichas.values()) f.visible = false;
     const pedidos: PedidoEtiqueta[] = [];
     const W = S.sw(), H = S.sh();
-    const con = new Set<number>();
+    const con = new Map<number, Container>();
     for (const q of quienes) {
       const p = pantallaDe(q.id);
       if (!p || p.x < -20 || p.x > W + 20 || p.y < S.top() - 20 || p.y > H) continue;
-      let f = this.fichas.get(q.id);
-      if (!f) {
-        f = S.chip(q.nombre, 1, q.entero);
-        this.fichas.set(q.id, f);
-        this.capa.addChild(f);
-      }
-      con.add(q.id);
-      pedidos.push({ id: q.id, x: p.x, y: p.y, alto: p.alto, w: f.width, h: f.height, prioridad: q.prioridad ?? 0 });
+      const f = this.fichaDe(q);
+      con.set(q.id, f);
+      pedidos.push({ id: q.id, x: p.x, y: p.y, alto: p.alto, w: f.width, h: f.height, prioridad: q.prioridad ?? 0, ...(q.pegada ? { pegada: q.pegada } : {}) });
     }
-    const otras: { id: number; x: number; y: number; alto: number }[] = [];
+    const otras: CaraSuelta[] = [];
     for (const id of caras) {
       if (con.has(id)) continue;
       const p = pantallaDe(id);
-      if (p && p.x > 0 && p.x < W) otras.push({ id, x: p.x, y: p.y, alto: p.alto });
+      if (p && p.x > 0 && p.x < W) otras.push({ id, x: p.x, y: p.y, alto: p.alto, de: deQuien?.(id) });
     }
     const zona: Zona = { x0: 8 * k, y0: S.top() + 2 * k, x1: W - 8 * k, y1: H - S.bottom() };
-    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras);
+    // Quien no se nombró en este cuadro la próxima vez busca su lugar de nuevo.
+    for (const id of this.antes.keys()) if (!con.has(id)) this.antes.delete(id);
+    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras, this.antes, hora);
     pedidos.forEach((p, i) => {
-      const f = this.fichas.get(p.id) as Container;
+      const f = con.get(p.id) as Container;
       const l = lugares[i];
       if (!l) return;
       f.visible = l.visible;
       // La ficha de PixiJS está anclada por la izquierda al medio.
       if (l.visible) f.position.set(l.x - p.w / 2, l.y);
     });
+  }
+
+  /** La hora saltó (se tocó Saltar, o es una foto): dónde estaba cada ficha ya no dice nada. */
+  olvidar(): void {
+    this.antes.clear();
   }
 
   destruir(): void {
