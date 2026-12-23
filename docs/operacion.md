@@ -19,6 +19,7 @@ curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/estado
    - Cada ingreso con Google en Oficial (la billetera se crea al entrar): 15.
    - Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano, por una campaña o con el alta de quien ganó): 30.
    - Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.
+   - Cada evento del contrato v3 (apagado hoy, `CONTRATO_V3` en `"0"`): 20 por cada paso que se firme, no 40 por el sorteo que gasta. Una noche de tres tandas son 140 y el tope de un evento son 960.
    - Cada reintento de una firma: 20.
    - Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).
    - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 245 si recibe el regalo de bienvenida (el ingreso, el alta y los sorteos del regalo, a 40 cada uno: `BIENVENIDA_SORTEOS` vale 5 en la red principal, con 3 serían 165).
@@ -65,7 +66,7 @@ Mirar `estado` y anotar la hora, `creditos`, `piso`, `margen`, `altasPausadas`, 
 
 Con alguna forma de pago prendida, o con alguna pausa puesta, `estado` trae además el bloque `pagos` (la sección Los pagos de premios, los retiros y el alta de quien ganó, más abajo). Anotar `pagos.gasto24h` contra `pagos.topeStroops`, `pagos.premio.fallo24h` y `pagos.retiro.fallo24h` contra `pagos.rechazosPorDia`, `pagos.altaPremio.hoy` contra `pagos.altasPremioDia`, `firmasPagos` y `costosRetiro24h`.
 
-La cuenta, hasta que el evento termine, con los costos de la lista de Antes del evento: **`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + 245 × personas esperadas con el regalo + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**.
+La cuenta, hasta que el evento termine, con los costos de la lista de Antes del evento: **`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + 245 × personas esperadas con el regalo + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**. Con los eventos del contrato v3 prendidos (hoy no), se suma lo que pueda gastar cada uno: 40 por tanda más 20, y como mucho 960.
 
 `estado` no dice cuánto le queda por gastar a una tarjeta ya canjeada, así que cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine. A medida que la gente sortea, la cuenta pide más de lo que hace falta: es el lado seguro, y lo que sobra queda para después. Hoy el portero no hace cumplir esta cuenta: solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas (además de la pausa a mano y de Pollar sin contestar). Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` el servicio no reserva nada de esto, salvo la carga de cada compra con QR en curso (380 o 150): el piso queda en 300 y lo ya dado se paga con lo que haya cuando se usa. Lo que la cuida es quien opera, mirando cada hora.
 
@@ -335,6 +336,51 @@ Para volver atrás, primero el sitio: se vacían `VITE_GRATIS_MES` y `VITE_GRATI
 - **Qué es.** `VITE_INGRESO_PLAN_B` es una bandera del build, apagada por defecto y prendida hoy en el build de producción (ver la tabla de banderas más abajo). Solo se aplica en el modo Prueba, así que en Oficial no se ve. Con `1` y solo en el modo Prueba, cuando entrar con Google o con un correo falla por algo que no es de la persona (Pollar contesta con error, tarda de más o no deja crear la cuenta), el aviso suma el botón Sortear sin cuenta. Lleva al modo libre: la lista se cierra en el navegador, no queda sello en Stellar, el sorteo no aparece en Mis sorteos y el comprobante dice que falta un testigo. En Oficial nunca aparece, y siempre lo elige la persona.
 - **Cuándo se prende.** Solo si durante un evento el ingreso falla para varias personas a la vez (por ejemplo, al llegar al tope de cuentas del plan de Pollar) y reintentar no lo arregla. En Vercel, la variable `VITE_INGRESO_PLAN_B=1` en Production y una publicación nueva: se lee al construir, así que el cambio llega con la publicación y no al instante.
 - **Cómo se apaga.** Vaciar la variable (o poner `0`) y publicar de nuevo. Con la bandera apagada la elección ya hecha deja de valer y el botón de sellar vuelve a pedir la cuenta.
+
+## Los eventos del contrato v3
+
+El servicio de comisiones puede pagar un evento entero del contrato v3 ([protocolo-v3.md](protocolo-v3.md)) y contarlo como **un solo sorteo oficial** (issue 763). Lo prende `CONTRATO_V3`, que solo con `"1"` vale. **Hoy va en `"0"` en los dos servicios**, y así el servicio no conoce esos eventos: contesta, cobra y guarda lo mismo que antes, y no crea sus tablas. Lo fija una prueba que compara las respuestas byte por byte (`workers/patrocinio/src/respuestas-v2.test.ts`).
+
+**Qué cambia al prenderlo.** Nada para la v2. Se suman los eventos:
+
+- **Abrir gasta uno** de los sorteos oficiales de quien abre, y cubre hasta 50 premios con sus suplentes. De 51 a 300 gasta dos. La aplicación los declara al abrir o los suma al armar el programa, así el toque de sellar no se frena por eso. Si nadie lo dijo, el sello que pasa de 50 toma el segundo, y sin sorteos no pasa.
+- **Cada apertura es un evento.** Si una persona abre dos en la misma noche, gasta uno por cada uno. Una noche con varias tandas se hace en un solo evento.
+- **Sellar, grabar y cerrar no gastan nada**, y se pagan solo en un evento que abrió el servicio, a la cuenta que lo abrió o a un aparato anotado en esa apertura. Cualquier otra cosa da 403.
+- **Los topes de cada evento**: 12 horas para sellar, 7 días de vida después, 20 tandas, 300 premios, 48 transacciones contando las que fallan, y en XLM lo máximo que podían costar sueltos los sorteos que gastó: 2 por cada uno, con `TOPE_TX_STROOPS` en 1 XLM. Son constantes del código (`workers/patrocinio/src/eventos-v3.ts` y `lista-blanca-v3.ts`). El tope del día y el de sellos por mes son los de siempre, y un evento cuenta en el mes lo mismo que gasta: 1 o 2, tenga las tandas que tenga. El mes cuenta sorteos gastados, no tandas, y no hay un tope de tandas por persona y por día: lo que frena una noche son los topes de su evento.
+- **Lo que no entra**: una apertura que nunca llegó a la red devuelve lo que gastó, sola. Un sello que tomó el segundo sorteo y no llegó, también lo devuelve. Una apertura que entró y falló no, porque la red la cobró: el evento queda pagado y la aplicación lo abre de nuevo sin gastar otro.
+- **Lo sellado se puede grabar**: cada tanda guarda lo de su grabado. Cuenta en el tope del día 18 horas y después deja de contar, pero sigue guardado para esa tanda mientras el evento viva. Por eso, si se graban tandas de días anteriores, el gasto de un día puede pasar un poco el tope.
+
+- **Los créditos del proveedor de cuentas no se cuentan por evento.** Cada paso que firma una cuenta de Google gasta 20: abrir con la primera tanda, sellar cada una de las que siguen, grabar cada una y cerrar. Una noche de N tandas son 40 × N + 20 (tres tandas, 140, y veinte, 820), y si se llega al tope de 48 transacciones, 960. El evento entero gasta un solo sorteo oficial, o dos, y un sorteo suelto son 40: sin nada que lo frene, un evento puede gastar 24 veces lo que un sorteo. Un paso que se firmó y el servicio no pagó gasta sus 20 igual y no está en esas 48. Hoy la billetera de Google todavía no firma estos pasos, así que esto empieza el día que se conecte. Con una billetera propia no se gasta ninguno.
+- **El tamaño de un pedido**: hasta 32 KB para una llamada de ese contrato, porque un sello con todos los retiros que admite pesa unos 23 KB. Lo demás sigue con 8 KB.
+
+**Lo que tiene que estar antes de prenderlo en la red principal:**
+
+1. El contrato v3 en esa red, escrito en `v3` de `src/stellar/deployments.json`, sin la marca de ensayo. Sin eso, `"1"` no prende nada y `estado` dice `eventosV3: {prendido: false}`.
+2. El sitio que entiende las respuestas nuevas, publicado. El servicio manda lo nuevo solo a quien lo pide (`&v3=1` en `/cupo`) o a quien manda una llamada de ese contrato, así que el sitio de antes no ve ningún campo que no conozca.
+3. La corrida local en verde contra la red de prueba: `node workers/patrocinio/preparar-testnet.mjs` y `node workers/patrocinio/prueba-local/correr.mjs --evento`.
+
+4. Los términos, en español y en inglés, publicados junto con el sitio. Hoy dicen que cada sorteo oficial cubre un sorteo de hasta 50 ganadores. Con esto cubre un evento entero, el límite de 50 cuenta también los suplentes, y cada apertura es un evento. Y tienen que decir qué se guarda de cada evento y por cuánto tiempo: la cuenta que lo abrió, las cuentas de los aparatos anotados, la huella del pase, y la hora y los premios de cada tanda, 35 días desde la última. Los precios y los demás textos que digan qué gasta un sorteo oficial, igual.
+5. Una sola forma de contar. Si para entonces los sellos de la v2 también se cuentan por evento, las dos cuentas tienen que decir lo mismo de una misma noche, medir igual los topes por persona, y respetar entre las dos lo que cada una tenga apartado en el tope del día. Con una prueba que las cruce.
+6. Los créditos, antes de que la billetera de Google firme estos pasos: decidido qué cuesta un evento o cuántas tandas cubre un sorteo oficial, y la carga hecha con la cuenta de arriba. El servicio no frena un evento por falta de créditos, y se pueden acabar en el medio de una noche.
+7. Un sello con 1.022 retiros simulado en la red de prueba, con su comisión por debajo de `TOPE_TX_STROOPS`. En la máquina de pruebas del contrato cabe en los límites de la red ([deployments.md](deployments.md)), pero su comisión ahí lleva una renta más cara que la real, así que no dice si entra en el tope.
+
+**En qué orden**, sin ningún evento en curso, porque desplegar reinicia el servicio:
+
+1. Desplegar el servicio con este código y `CONTRATO_V3 = "0"`, como está en el archivo. Nada cambia: `estado` no trae `eventosV3`.
+2. Guardar un exporte (`GET /v1/patrocinio/exportar`), poner `CONTRATO_V3 = "1"` y volver a desplegar.
+3. Mirar `estado`: trae `eventosV3: {prendido: true, eventos24h, transacciones24h, fallidas24h}`. Hacer un evento propio y chico, y ver que el exporte sume sus filas en `eventos_v3` y `eventos_v3_tandas`, con un solo sorteo gastado.
+4. Recién ahí se prende en el sitio.
+
+**Qué mirar cada día.** `firmasSinExplicar` no tiene que subir por los eventos: cada paso que firma una cuenta del libro se explica, y `firmas` lo dice en `eventos`. `fallidas24h` en cero o cerca. Muchas quieren decir que alguien manda sellos que la red rechaza, o que la aplicación arma mal un pedido: cada evento se frena solo en sus topes, y `POST /v1/patrocinio/apagar` corta todo lo demás.
+
+**Cómo se vuelve atrás**, primero en el sitio:
+
+- **Con la variable**: `CONTRATO_V3 = "0"` y desplegar. Deja de pagar los eventos en el acto, también los que están en curso: por eso no se hace en medio de uno. Lo ya sellado sigue en la red, y cualquiera lo puede grabar pagando su comisión. La alarma cierra lo que quedó en el aire y devuelve lo que no entró.
+- **Con la versión anterior del servicio**: solo si con la variable no alcanza, porque ese código no conoce los eventos y lee mal lo que dejaron en `uso` y `reserva`:
+  - Una transacción de un evento que quedó en el aire y no entra la devuelve como si fuera un grabado de la v2: le resta uno a los `sorteos` del mes de esa cuenta, no devuelve el sorteo oficial y no suelta lo guardado de esa tanda.
+  - Lo gastado en eventos en las últimas 24 horas deja de contar en el tope del día, así que ese día se puede gastar hasta dos veces el tope.
+
+  El orden, entonces: primero la variable en `"0"` y desplegar. Después, esperar a que `enElAire` de `estado` esté en cero y a que en el exporte no quede en `uso` ninguna fila con un método que empiece con `v3-` en `reservado` o `enviado`, y que pasen 24 horas desde la última. Recién ahí, la versión anterior. Si no se puede esperar, se guarda un exporte antes, y los sorteos de las aperturas que no entraron se dan a mano.
 
 ## Qué no hacer
 

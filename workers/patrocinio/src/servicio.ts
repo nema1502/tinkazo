@@ -29,8 +29,10 @@ import {
   sorteosDelMes,
   topesDeCuenta,
 } from "./config";
-import { type Cupo, type Cupos, type FilaUso, type Limites } from "./cupos";
-import { type Autoridad, esCuenta, evaluar } from "./lista-blanca";
+import { type Cupo, type Cupos, type FilaUso, type Limites, type ReservadoV3 } from "./cupos";
+import { type DeclaracionDeEvento, type EventoV3ParaElSitio, type NoDelEvento, reglaDeEventos } from "./eventos-v3";
+import { type Autoridad, esCuenta, evaluar, hex, llamaA } from "./lista-blanca";
+import { evaluarV3 } from "./lista-blanca-v3";
 import { archivadasDe } from "./llave/red-llave";
 import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
 import type { Planes } from "./plan";
@@ -118,6 +120,23 @@ const ASENTAR_DESDE_MS = 15 * 60_000;
 export const ASENTAR_CADA_MS = 5_000;
 
 const r = (estado: number, cuerpo: Record<string, unknown>): Respuesta => ({ estado, cuerpo });
+
+/** Por qué no se paga algo de un evento: los motivos de siempre, con su estado, y los de los eventos. */
+function noSePaga(no: Exclude<ReservadoV3, { ok: true }> | NoDelEvento): Respuesta {
+  const { ok: _, ...cuerpo } = { ok: false, ...no };
+  const estados: Record<(typeof no)["motivo"], number> = {
+    "sin-sorteos": 402,
+    "evento-ajeno": 403,
+    "cuenta-sin-anotar": 403,
+    "evento-abierto": 409,
+    "fuera-de-plazo": 409,
+    "en-camino": 409,
+    "cupo-cuenta": 429,
+    "tope-evento": 429,
+    fondo: 503,
+  };
+  return r(estados[no.motivo], cuerpo);
+}
 
 /** Cuánto espera quien organiza a un `draw` suyo que ya salió antes de que se le pague otro del mismo sorteo: unos tres ledgers. */
 export const ESPERA_DEL_MISMO_SORTEO_MS = 15_000;
@@ -249,8 +268,11 @@ export class Portero {
    * Con `hash` (el de la transacción de un intento que el sitio mandó y falló en la cadena) suma `devuelto`: `true` solo si
    * ese hash de esa cuenta está en `devoluciones`, o sea, si el sorteo de ESE intento ya volvió. No suma el campo sin un
    * hash que se entienda, y un portero de antes lo ignora: el sitio no dice que algo volvió sin él.
+   *
+   * Con los eventos del contrato v3 prendidos, y solo si el sitio pregunta por ellos (`eventos`), suma `v3`: el contrato que se paga,
+   * los topes de un evento y lo que lleva el que se nombra. Sin preguntar no suma nada: un sitio de antes no conoce ese campo.
    */
-  async cupoDe(cuenta: string, hash?: string): Promise<Respuesta> {
+  async cupoDe(cuenta: string, hash?: string, eventos?: { evento: string | null }): Promise<Respuesta> {
     if (!esCuenta(cuenta)) return r(400, { motivo: "cuenta" });
     await this.asentarSellosDe(cuenta);
     const modo = this.modo();
@@ -278,6 +300,7 @@ export class Portero {
       devuelve: this.cupos.prometeDevolucion(cuenta, ahora, TOPES_DE_DEVOLUCION),
       // `devuelto` dice lo que ya pasó con un intento, y solo si el sitio pregunta por él (su hash, ya asentado arriba).
       ...(hash !== undefined && /^[0-9a-f]{64}$/i.test(hash) ? { devuelto: this.cupos.devueltoEste(cuenta, hash) } : {}),
+      ...(eventos && this.cfg.contratoV3 !== null ? { v3: { contrato: this.cfg.contratoV3, ...reglaDeEventos(), evento: eventos.evento === null ? null : this.eventoV3De(eventos.evento) } } : {}),
     });
   }
 
@@ -295,10 +318,12 @@ export class Portero {
 
   // ---------- el pedido ----------
 
-  async procesar(xdrBase64: string): Promise<Respuesta> {
+  /** `declara` es lo que la aplicación dice de un evento al abrirlo: en un pedido de la v2 no se mira. */
+  async procesar(xdrBase64: string, declara: DeclaracionDeEvento = { premios: 0, pase: null }): Promise<Respuesta> {
     const modo = this.modo();
     if (modo !== "portero" || !this.cfg.contractId) return r(503, { motivo: "apagado", rige: modo === "pollar" ? "pollar" : "ninguno" });
     if (!this.firmante || !this.cuentaPatrocinadora) return r(503, { motivo: "apagado", detalle: "sin-llave" });
+    if (this.cfg.contratoV3 !== null && llamaA(xdrBase64, this.cfg.contratoV3)) return this.procesarV3(xdrBase64, this.cfg.contratoV3, declara);
 
     const ahora = this.reloj();
     const topeTx = this.topeTx();
@@ -409,23 +434,31 @@ export class Portero {
       }
     }
 
+    const queda = (tomada = false) => {
+      const c = (tomada ? quedan : null) ?? this.cupos.consultar(tx.cuenta, ahora, lim);
+      return { quedan: c.quedan, quedanSorteos: c.quedanSorteos };
+    };
+    return this.mandar({ xdrBase64, hash: tx.hash, previa, esElPrimero, resto: queda });
+  }
+
+  /** Manda una transacción ya reservada, o vuelve a mandar una que estaba en camino. `resto` es lo que lleva la respuesta además del hash. */
+  private async mandar(p: { xdrBase64: string; hash: string; previa: FilaUso | undefined; esElPrimero: boolean; resto: (tomada?: boolean) => Record<string, unknown> }): Promise<Respuesta> {
+    const { xdrBase64, hash, previa, esElPrimero, resto } = p;
     // Mientras esperábamos a la red otro pedido del mismo hash pudo reservarlo y hasta cerrarlo: `previa` ya es vieja.
     if (!esElPrimero) {
-      const actual = this.cupos.buscar(tx.hash);
+      const actual = this.cupos.buscar(hash);
       if (actual && (actual.estado === "ok" || actual.estado === "fallo")) {
-        const q = this.cupos.consultar(tx.cuenta, ahora, lim);
-        return r(200, { hash: tx.hash, status: "DUPLICATE", estado: actual.estado, quedan: q.quedan, quedanSorteos: q.quedanSorteos });
+        return r(200, { hash, status: "DUPLICATE", estado: actual.estado, ...resto() });
       }
     }
 
     // Ya estaba en camino (el navegador reintenta): antes de reenviarla se mira si la red ya la cerró.
     if (previa && !esElPrimero && (previa.estado === "reservado" || previa.estado === "enviado")) {
       try {
-        const c = await this.red.consultar(tx.hash);
+        const c = await this.red.consultar(hash);
         if (c.status === "SUCCESS" || c.status === "FAILED") {
-          this.cerrarConLaRed(tx.hash, c);
-          const q = this.cupos.consultar(tx.cuenta, ahora, lim);
-          return r(200, { hash: tx.hash, status: "DUPLICATE", estado: c.status === "SUCCESS" ? "ok" : "fallo", quedan: q.quedan, quedanSorteos: q.quedanSorteos });
+          this.cerrarConLaRed(hash, c);
+          return r(200, { hash, status: "DUPLICATE", estado: c.status === "SUCCESS" ? "ok" : "fallo", ...resto() });
         }
       } catch (e) {
         if (!(e instanceof ErrorDeRed)) throw e;
@@ -437,8 +470,8 @@ export class Portero {
     try {
       envuelta = await this.envolver(xdrBase64);
     } catch (e) {
-      if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
-      this.registrar("error-interno", { donde: "envolver", hash: corto(tx.hash), error: String(e).slice(0, 120) });
+      if (esElPrimero) this.cupos.devolver(hash, this.reloj());
+      this.registrar("error-interno", { donde: "envolver", hash: corto(hash), error: String(e).slice(0, 120) });
       return r(500, { motivo: "interno" });
     }
     let envio;
@@ -447,30 +480,117 @@ export class Portero {
     } catch (e) {
       // No se sabe si llegó. Queda reservada: la alarma le pregunta a la red por su hash.
       this.alQuedarEnElAire();
-      this.registrar("error-envio", { hash: corto(tx.hash), error: e instanceof ErrorDeRed ? e.message.slice(0, 80) : "desconocido" });
+      this.registrar("error-envio", { hash: corto(hash), error: e instanceof ErrorDeRed ? e.message.slice(0, 80) : "desconocido" });
       if (e instanceof ErrorDeRed) return r(502, { motivo: "red", detalle: e.message });
       throw e;
     }
     if (envio.status === "PENDING" || envio.status === "DUPLICATE") {
-      this.cupos.marcarEnviado(tx.hash);
-      this.registrar("enviado", { hash: corto(tx.hash), red: envio.status });
+      this.cupos.marcarEnviado(hash);
+      this.registrar("enviado", { hash: corto(hash), red: envio.status });
       this.alQuedarEnElAire();
-      const c = quedan ?? this.cupos.consultar(tx.cuenta, ahora, lim);
-      return r(200, { hash: tx.hash, status: envio.status, quedan: c.quedan, quedanSorteos: c.quedanSorteos });
+      return r(200, { hash, status: envio.status, ...resto(true) });
     }
     // Un reenvío de algo que la red ya había tomado: que ahora diga otra cosa (TRY_AGAIN_LATER, secuencia vieja) casi siempre
     // quiere decir que ya entró. No se devuelve ni se rechaza: la alarma confirma qué fue.
     if (previa?.estado === "enviado") {
       this.alQuedarEnElAire();
-      const c = this.cupos.consultar(tx.cuenta, ahora, lim);
-      return r(200, { hash: tx.hash, status: "DUPLICATE", quedan: c.quedan, quedanSorteos: c.quedanSorteos });
+      return r(200, { hash, status: "DUPLICATE", ...resto() });
     }
     // La red no la tomó: no entró a ningún ledger, no se pagó nada, el cupo vuelve.
-    if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
-    this.registrar("rechazada-por-la-red", { hash: corto(tx.hash), codigo: envio.codigo ?? envio.status });
+    if (esElPrimero) this.cupos.devolver(hash, this.reloj());
+    this.registrar("rechazada-por-la-red", { hash: corto(hash), codigo: envio.codigo ?? envio.status });
     if (envio.status === "TRY_AGAIN_LATER") return r(502, { motivo: "red", detalle: "TRY_AGAIN_LATER" });
     if (envio.codigo && /InsufficientBalance|InsufficientFee/.test(envio.codigo)) return r(503, { motivo: "fondo", codigo: envio.codigo });
     return r(400, { motivo: "rechazada", codigo: envio.codigo ?? "desconocido" });
+  }
+
+  // ---------- los eventos del contrato v3 (`eventos-v3.ts`) ----------
+
+  /**
+   * Una llamada al contrato v3: el mismo camino que `procesar`, con la cuenta del evento en lugar de la de cada sello. Abre solo una
+   * cuenta que entró por la app. Lo demás se paga en un evento que abrió el servicio, y a quien está anotado en él.
+   */
+  private async procesarV3(xdrBase64: string, contractId: string, declara: DeclaracionDeEvento): Promise<Respuesta> {
+    const ahora = this.reloj();
+    const topeTx = this.topeTx();
+    let lectura: Promise<CuentaEnRed | null> | undefined;
+    const leer = (g: string) => (lectura ??= this.red.leerCuenta(g));
+    try {
+      const v = await evaluarV3(xdrBase64, {
+        passphrase: this.cfg.passphrase,
+        contractId,
+        ahoraS: Math.floor(ahora / 1000),
+        topeTx,
+        ventanaMaxS: this.cfg.ventanaMaxS,
+        inclusionMax: this.cfg.inclusionBump,
+        autoridad: async (g) => autoridadDe(await leer(g)),
+      });
+      if (!v.ok) return r(400, { motivo: "no-permitida", razon: v.motivo, detalle: v.detalle });
+      const { hash, cuenta, llamada, resourceFee, venceS } = v.tx;
+      const resto = () => ({ evento: this.eventoV3De(llamada.evento) });
+      const previa = this.cupos.buscar(hash);
+      if (previa?.estado === "ok" || previa?.estado === "fallo") return r(200, { hash, status: "DUPLICATE", estado: previa.estado, ...resto() });
+      if (previa && previa.estado !== "devuelto") return await this.mandar({ xdrBase64, hash, previa, esElPrimero: false, resto });
+
+      // Otro grabado de la misma tanda da lo mismo que este, así que su hash es la respuesta. Otro sello puede llevar otra lista: se dice.
+      const noVa = (no: Parameters<typeof noSePaga>[0]) =>
+        no.motivo === "en-camino" && llamada.metodo === "draw" ? r(200, { hash: no.hash, status: "DUPLICATE", estado: no.estado, ...resto() }) : noSePaga(no);
+      let no = this.cupos.noVaV3({ hash, cuenta, llamada }, ahora);
+      if (no?.motivo === "en-camino") {
+        // La red puede haberla cerrado ya: si falló, quien reintenta no espera de más.
+        const otra = await this.red.consultar(no.hash).catch((e: unknown) => {
+          if (e instanceof ErrorDeRed) return null;
+          throw e;
+        });
+        if (otra && (otra.status === "SUCCESS" || otra.status === "FAILED")) {
+          this.cerrarConLaRed(no.hash, otra);
+          if (llamada.metodo === "draw" && otra.status === "SUCCESS") return r(200, { hash: no.hash, status: "DUPLICATE", estado: "ok", ...resto() });
+          no = this.cupos.noVaV3({ hash, cuenta, llamada }, ahora);
+        }
+      }
+      if (no) return noVa(no);
+      if (llamada.metodo === "open" && !(await this.laAbrioNuestraApp(cuenta, ahora, leer))) return r(403, { motivo: "cuenta-ajena" });
+      const quienAbrio = this.cupos.eventosV3.leer(llamada.evento)?.guardado.cuenta ?? cuenta;
+      const lim = { ...(await this.limitesDe(quienAbrio)), topeTx };
+      const sim = await this.red.simular(xdrBase64);
+      if (!sim.ok) return sim.motivo === "restaurar" ? r(400, { motivo: "no-permitida", razon: "restaurar", detalle: sim.detalle }) : r(400, { motivo: "fallaria", detalle: sim.detalle });
+      if (sim.minResourceFee > topeTx) return r(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
+      if (resourceFee > this.techoDeRecursos(sim.minResourceFee)) return r(400, { motivo: "fee-alta", detalle: "recursos" });
+
+      // Comprobar y reservar es una sola jugada, sin ningún await: `reservarV3` vuelve a mirar todo lo del evento.
+      const estimado = this.techoDeRecursos(sim.minResourceFee) + 2 * this.cfg.inclusionBump;
+      const res = this.cupos.reservarV3({ hash, cuenta, llamada, estimado, vence: venceS, declarados: declara.premios, pase: declara.pase }, ahora, lim);
+      if (!res.ok) return noVa(res);
+      this.cupos.purgar(ahora);
+      if (!res.yaContado) {
+        this.alQuedarEnElAire();
+        this.registrar("reservado", { metodo: `v3-${llamada.metodo}`, hash: corto(hash), estimado });
+      }
+      return await this.mandar({ xdrBase64, hash, previa, esElPrimero: !res.yaContado, resto });
+    } catch (e) {
+      if (e instanceof ErrorDeRed) return r(502, { motivo: "red", detalle: e.message });
+      throw e;
+    }
+  }
+
+  /** Lo que lleva un evento, o null si no lo abrió el servicio. */
+  private eventoV3De(evento: string): EventoV3ParaElSitio | null {
+    return this.cupos.eventosV3.leer(evento)?.paraElSitio({ grabar: 2 * this.cfg.reservaSorteo, topeTx: this.topeTx() }) ?? null;
+  }
+
+  /**
+   * Suma premios a un evento abierto (`POST /v1/patrocinio/evento`), cuando el programa pasa de lo que se declaró al abrir. Se pide al
+   * armar el programa: así, al sellar, el segundo sorteo oficial ya está tomado. `pase` es el que se dejó al abrir, sin su huella.
+   */
+  async sumarPremios(evento: string, premios: number, pase: string): Promise<Respuesta> {
+    if (this.modo() !== "portero" || this.cfg.contratoV3 === null) return r(503, { motivo: "apagado" });
+    const huella = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pase))));
+    // Antes de preguntar por el plan de nadie: con un número inventado no hay por quién, y esa consulta fallida los pausaría a todos.
+    const de = this.cupos.duenoDelPase({ evento, pase: huella });
+    const res = de.ok ? this.cupos.ampliarV3({ evento, premios, pase: huella }, this.reloj(), await this.limitesDe(de.cuenta)) : de;
+    if (!res.ok) return res.motivo === "pase" ? r(403, { motivo: "pase" }) : noSePaga(res);
+    if (!res.yaContado) this.registrar("evento-ampliado", { premios });
+    return r(200, { evento: this.eventoV3De(evento) });
   }
 
   // ---------- el sorteo por el servidor ----------
@@ -1058,6 +1178,7 @@ export class Portero {
       topeGeneralStroops: this.limites("").topeGeneral,
       ...this.cupos.resumen(ahora),
       ...(this.cupos.faltaSorteosDevueltos() ? { devolucionesAMano: true } : {}),
+      ...(this.cfg.pideV3 ? { eventosV3: { prendido: this.cfg.contratoV3 !== null, ...this.cupos.eventosV3.resumen(ahora - DIA_MS) } } : {}),
       ventanaMs: DIA_MS,
     });
   }

@@ -829,7 +829,7 @@ export class PuertaAltas {
     const q = this.d.compras?.firmas(desde) ?? { compras: 0, pagosConSaldo: 0 };
     // Los premios y los retiros que pagó el portero a cuentas del libro: cada uno es una firma de Pollar que se explica.
     const pg = this.firmasDePagos(desde);
-    const explicadas = e.sellos + e.sorteos + e.activaciones + FIRMAS_POR_COMPRA * q.compras + q.pagosConSaldo + pg.premios + pg.retiros;
+    const explicadas = e.sellos + e.sorteos + e.activaciones + (e.eventos ?? 0) + FIRMAS_POR_COMPRA * q.compras + q.pagosConSaldo + pg.premios + pg.retiros;
     const cobradas = mov.ok ? contarFirmas(mov.movimientos, desde) : null;
     const sinExplicar = cobradas ? Math.max(0, cobradas.firmas - explicadas) : null;
     let patrocinio: (ReturnType<typeof patrocinioEsperado> & { aceptados?: string[]; motivo?: string | null }) | null = null;

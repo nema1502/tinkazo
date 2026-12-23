@@ -14,6 +14,9 @@
  *                                                             en vivo (`renta-en-vivo.mjs`), lee su vida en la red de prueba,
  *                                                             levanta el portero y deja que su alarma las extienda y restaure
  *                                                             de verdad (`probar-renta.mjs`), y mira el almacén
+ *   node workers/patrocinio/prueba-local/correr.mjs --evento [C…]
+ *                                                             los eventos del contrato v3 (`probar-evento.mjs`), con la llave
+ *                                                             apagada: el contrato que se le diga o el oficial de la red de prueba
  *   --sin-previo   no mira la red de prueba antes de arrancar (la creación de la llave igual la usa: lo que falte se ve
  *                  recién en la prueba)
  *
@@ -61,7 +64,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { crearAutenticador } from "../../../scripts/lib/autenticador-de-programa.mjs";
 import { RAIZ, armarToml, levantarWrangler } from "../../../scripts/lib/wrangler-local.mjs";
 import { buscarEnElAlmacen, esperarAlmacenLibre, leerTablas, personaDeSub, sembrar, sembrarParaLaRenta } from "./almacen.mjs";
-import { NOMBRE_DE_LA_CORRIDA, RP_ID_LOCAL, configuracionDeLaCorrida, leerTomlDelPortero } from "./configuracion.mjs";
+import { NOMBRE_DE_LA_CORRIDA, RP_ID_LOCAL, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero } from "./configuracion.mjs";
 import { resultadosDeCrear, revisarCreacionEnElAlmacen } from "./creacion-en-vivo.mjs";
 import { crearApagado, crearCorte, esperarParada } from "./parada.mjs";
 import { correrPrevio } from "./previo.mjs";
@@ -75,7 +78,16 @@ import { cuentasPublicas } from "./testnet-llave.mjs";
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const PORTERO = resolve(AQUI, "..");
 const args = process.argv.slice(2);
-const hoy = args.includes("--hoy");
+/** El contrato v3 de la corrida, o null si no es la de los eventos. */
+let evento = null;
+try {
+  evento = contratoDelEvento(args, JSON.parse(readFileSync(join(RAIZ, "src", "stellar", "deployments.json"), "utf8")).testnet.v3);
+} catch (e) {
+  console.error(String(e?.message ?? e));
+  process.exit(2);
+}
+if (evento !== null) console.log(`El contrato v3 que se prueba: ${evento}`);
+const hoy = args.includes("--hoy") || evento !== null;
 const sinPrevio = args.includes("--sin-previo");
 const servir = args.includes("--servir");
 const renta = args.includes("--renta");
@@ -118,7 +130,7 @@ const azar = { sesion: b64url(randomBytes(32)), persona: b64url(randomBytes(32))
 const jwk = hoy ? null : b64url(JSON.stringify(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" })));
 let cfg;
 try {
-  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk });
+  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk, evento });
 } catch (e) {
   console.error(redactor.texto(String(e?.message ?? e)));
   process.exit(2);
@@ -368,6 +380,10 @@ try {
     await revisarSalidas(servidor.base, { conGoogle: false, arranque: servidor.arranque });
   } else if (renta) {
     await correrLaRenta();
+  } else if (evento !== null) {
+    const c = await correrNode(join(AQUI, "probar-evento.mjs"), [servidor.base, evento]);
+    ver("probar-evento.mjs: los eventos del contrato v3, en verde", c === 0, `salió con ${c}`);
+    await revisarSalidas(servidor.base, { conGoogle: false, arranque: servidor.arranque });
   } else if (hoy) {
     console.log("\n# probar.mjs de hoy, sin cambios, contra el portero local\n");
     const c = await correrNode(join(PORTERO, "probar.mjs"), [servidor.base]);

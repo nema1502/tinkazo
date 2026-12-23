@@ -105,7 +105,7 @@ describe("Pollar: los movimientos y el patrocinio", () => {
 
 describe("las firmas que explican nuestros números", () => {
   /** Un sello o un sorteo que llegó al portero, de esta cuenta y a esta hora. */
-  const uso = (m: ReturnType<typeof montarAltas>, cuenta: string, metodo: "seal" | "draw", creado: number, estado = "ok") =>
+  const uso = (m: ReturnType<typeof montarAltas>, cuenta: string, metodo: string, creado: number, estado = "ok") =>
     m.sql.exec("INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence) VALUES (?, ?, ?, '2026-11', ?, ?, 1, NULL, 0)", `${metodo}-${creado}-${Math.random()}`, cuenta, metodo, creado, estado);
 
   it("los sellos y sorteos del día de las cuentas del libro (también los que la red rechazó: se firmaron), y las activaciones", async () => {
@@ -137,6 +137,24 @@ describe("las firmas que explican nuestros números", () => {
     expect(m.cupos.firmasExplicadas(T0 - DIA_MS, { sorteos: false })).toEqual({ sellos: 2, sorteos: 0, activaciones: 1 });
     // Pasado el día, nada.
     expect(m.cupos.firmasExplicadas(T0 + 2 * DIA_MS, { sorteos: true })).toEqual({ sellos: 0, sorteos: 0, activaciones: 0 });
+  });
+});
+
+describe("las firmas de un evento del contrato v3", () => {
+  it("cada paso que firma una cuenta del libro se explica, también el grabado con el sorteo del servidor; el de un aparato de afuera no", async () => {
+    const m = montarAltas({ SORTEO_SERVIDOR: "1" });
+    const ana = Keypair.random().publicKey();
+    m.cupos.admitir(ana, "cupon", T0 - 10 * DIA_MS);
+    const pasos = ["v3-open", "v3-draw", "v3-seal", "v3-draw", "v3-seal", "v3-draw", "v3-seal", "v3-draw", "v3-seal", "v3-draw", "v3-seal", "v3-draw", "v3-close"];
+    const anotar = (cuenta: string, metodo: string, creado: number, estado = "ok") =>
+      m.sql.exec("INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence) VALUES (?, ?, ?, '2026-11', ?, ?, 1, NULL, 0)", `${metodo}-${creado}-${cuenta}`, cuenta, metodo, creado, estado);
+    pasos.forEach((p, i) => anotar(ana, p, T0 - HORA - i, i === 2 ? "devuelto" : i === 4 ? "fallo" : "ok"));
+    anotar(ana, "v3-seal", T0 - DIA_MS - 1);
+    anotar(Keypair.random().publicKey(), "v3-seal", T0 - HORA);
+    expect(m.cupos.firmasExplicadas(T0 - DIA_MS, { sorteos: false })).toEqual({ sellos: 0, sorteos: 0, activaciones: 0, eventos: pasos.length });
+    m.pm.movimientos = Array.from({ length: pasos.length + 1 }, (_, i) => firma(T0 - i * 1000));
+    expect(await m.puerta.vigilancia()).toMatchObject({ firmasSinExplicar: 1, firmas: { explicadas: pasos.length, eventos: pasos.length } });
+    expect(m.anotado.filter(([e]) => e === "error-firmas")).toEqual([]);
   });
 });
 
