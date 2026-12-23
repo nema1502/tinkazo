@@ -90,6 +90,7 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void,
       return;
     }
     pintarAviso(estado, texto("cpCargando"));
+    estado.classList.add("cmp-cargando");
   };
   pintarUltimoAviso();
   // Lo inesperado se lee como falta de conexión y no siempre lo es: con el error, el código dice cuál fue.

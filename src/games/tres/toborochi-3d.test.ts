@@ -3,9 +3,10 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "../pixi/kit/azar";
-import type { Contexto } from "../pixi/kit/tipos";
-import { geoDe, puntoDe, type Geo, type Pant } from "../pixi/toborochi-arbol";
-import { planToborochi, vientoEn } from "../pixi/toborochi-plan";
+import type { Contexto, Kit } from "../pixi/kit/tipos";
+import { resolverToma } from "../pixi/kit/director";
+import { conMarcador, enElPiso, geoDe, puntoDe, rondaDe, type Geo, type Pant } from "../pixi/toborochi-arbol";
+import { finalDe, lugarFinal, planToborochi, vientoEn } from "../pixi/toborochi-plan";
 import { TEXTOS } from "../pixi/toborochi-textos";
 import { aplicarPose, crearMapa, poseCamara } from "./camara";
 import { compararPuestos, ordenPor, type Puesto2D } from "./prueba";
@@ -127,6 +128,40 @@ describe("el 3D dibuja las posiciones del plan 2D", () => {
   });
 });
 
+describe("al final entran todos en la pantalla", () => {
+  const TODAS: Pant[] = [...PANTALLAS, { w: 1366, h: 768, k: 1.07, top: 82, bottom: 640 }, { w: 844, h: 390, k: 0.54, top: 60, bottom: 330 }, { w: 1024, h: 768, k: 1.07, top: 82, bottom: 640 }];
+  it("con la cámara de verdad, desde que quedan las últimas y en el silencio con el cartel: de la flor de más arriba a los pies de la fila de adelante", () => {
+    for (const p of TODAS) for (const n of [2, 5, 12, 18, 24, 40, 60, 200]) for (const cartel of [0, 0.27 * p.h]) {
+      const plan = planToborochi(contexto(n, [n - 1], n)), d = plan.datos, g = geoDe(conMarcador(p, n), n), caso = `${p.w} por ${p.h} con ${n}${cartel ? ", con el cartel" : ""}`;
+      const k = { pantalla: () => ({ ...p, retrato: p.h > p.w }), S: { placaBajo: () => cartel } } as unknown as Kit, t = cartel ? d.tPico : d.tQuedan0 + 4;
+      const v = resolverToma(plan.momentos.tension.toma(k, t), { w: p.w, h: p.h, zona: { x0: 0, x1: p.w, y0: p.top, y1: p.bottom } });
+      const cam = { x: v.x, y: v.y, zoom: v.z, rot: 0, sacudonX: 0, sacudonY: 0 }, perfil = perfilEn({ t, tau: -1, tQuedan0: d.tQuedan0, geo: g, cam });
+      const c = new PerspectiveCamera(), s = crearMapa(perfil, p.k).s;
+      aplicarPose(c, poseCamara(camaraParaMotor(cam), p.h, p.k, perfil), p.w / p.h);
+      const ve = (X: number, Y: number, Z: number): { x: number; y: number } => {
+        const q = new Vector3(X * s, Y * s, Z * s).project(c);
+        return { x: ((q.x + 1) / 2) * p.w, y: ((1 - q.y) / 2) * p.h };
+      };
+      const r = g.r * enElPiso(g, n - 2), libre = (q: { x: number; y: number }, que: string): void => {
+        expect(q.x, `${caso}, ${que}`).toBeGreaterThan(-1);
+        expect(q.x, `${caso}, ${que}`).toBeLessThan(p.w + 1);
+        expect(q.y, `${caso}, ${que}`).toBeGreaterThan((cartel || p.top * 0.6) - 1);
+        expect(q.y, `${caso}, ${que}`).toBeLessThan(p.h + 1);
+      };
+      for (const l of rondaDe(g, n - 2)) {
+        const M = aMundo(g, distanciaDe(g.h), l.x, l.y, 0);
+        for (const lado of [-1, 1]) libre(ve(M.X + lado * r, 0, M.Z), "en la ronda");
+      }
+      const R = finalDe(d, g).r;
+      for (const i of d.arriba) {
+        const q = lugarFinal(d, g, i);
+        for (const lado of [-1, 1]) libre(ve(q.x + lado * R, g.suelo - q.y + R, 0), "arriba");
+      }
+      expect(v.z, caso).toBeGreaterThan(0.5);
+    }
+  });
+});
+
 describe("la profundidad no hace más grande a nadie", () => {
   for (const [w, h] of [[1366, 768], [1920, 1080], [390, 844]] as const) {
     it(`a ${w} por ${h}, con 30 personas, la flor más grande en pantalla mide menos de un 10 % más que la más chica`, () => {
@@ -156,8 +191,8 @@ describe("la cámara 3D no sabe quién gana", () => {
     const g = geoDe(PANTALLAS[0]!, 18);
     const cam = { x: g.cx, y: 300, zoom: 1.4, rot: 0, sacudonX: 0, sacudonY: 0 };
     for (const t of [0, 1.2, 3, 8, 14, 20]) {
-      const a = entradaVacia(18, g, true);
-      const b = entradaVacia(18, g, true);
+      const a = entradaVacia(18, g);
+      const b = entradaVacia(18, g);
       Object.assign(a, { t, cam, tQuedan0: 12, ganador: -1 });
       Object.assign(b, { t, cam, tQuedan0: 12, ganador: -1 });
       expect(perfilEn(a)).toEqual(perfilEn(b));
@@ -216,7 +251,7 @@ describe("lo liviano no trae three.js ni el motor", () => {
 
   it("la entrada vacía trae un arreglo de flores por persona y ningún ganador", () => {
     const g = geoDe(PANTALLAS[0]!, 30);
-    const e = entradaVacia(30, g, true);
+    const e = entradaVacia(30, g);
     expect(e.flores).toHaveLength(30);
     expect(e.ganador).toBe(-1);
     expect(e.tau).toBe(-1);

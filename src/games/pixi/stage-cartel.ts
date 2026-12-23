@@ -5,13 +5,14 @@
  *
  * El issue 118: en un orden de turnos el cartel muestra todos los nombres
  * (quedan hasta ocho en horizontal; más arriba de eso, y en un celular
- * vertical, se recorta) sin achicar la letra. En un sorteo de premios queda
- * en tres, como siempre, que es el mismo tres del relato (`winnersLabel`, en
- * `overlay.ts`), así que cartel y relato cuentan lo mismo.
+ * vertical, se recorta) sin achicar la letra. En un sorteo de premios los
+ * nombra a todos hasta diez y, con más, a los tres primeros y cuántos más. Es
+ * la misma cuenta del relato (`cuantosSeNombran`, que usa `winnersLabel` en
+ * `overlay.ts`), así que cartel y relato dicen lo mismo.
  */
 
 import { premioDeLugarEn } from "../../ui/lugares-de-meta";
-import { ajustarEnRenglones, type Ajuste } from "../nombres";
+import { ajustarEnRenglones, cuantosSeNombran, type Ajuste } from "../nombres";
 
 /**
  * Lo que se lleva quien gana el show de un solo lugar (issue #630): el premio de ese lugar en el texto sellado, para
@@ -58,14 +59,14 @@ export function premioEnRenglones(texto: string, ancho: number, medir: (s: strin
 }
 
 /**
- * Cuántos nombres reales lista el cartel: hasta tres en un sorteo de premios,
- * como siempre; hasta ocho en un orden de turnos, y seis en un celular
+ * Cuántos nombres reales lista el cartel: en un sorteo de premios, todos hasta
+ * diez y tres con más; hasta ocho en un orden de turnos, y seis en un celular
  * vertical (390 de ancho), donde ni ocho filas con cara ni ocho y el resto
  * caben parados sin salirse por arriba. Con más nombres que esos topes, el
  * cartel sigue con los primeros y «y N más».
  */
 export const nombresEnCartel = (total: number, turnos: boolean, vertical: boolean): number =>
-  Math.max(0, Math.min(total, turnos ? (vertical ? 6 : 8) : 3));
+  Math.max(0, turnos ? Math.min(total, vertical ? 6 : 8) : cuantosSeNombran(total));
 
 /** Los renglones que dibuja el cartel: uno por nombre y, si quedan nombres fuera, uno más con «y N más». */
 export const filasEnCartel = (total: number, turnos: boolean, vertical: boolean): number => {

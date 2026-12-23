@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluarLuna, evaluarTarjetas } from "./dibujo-del-blog.mjs";
+import { evaluarLuna, evaluarTarjetas, evaluarTecla } from "./dibujo-del-blog.mjs";
 
 const mundo = (y) => ({ luna: { x: 200, y, w: 84, h: 84 }, renglones: [{ t: "Bajás un archivo", x: 40, y: 200, w: 240, h: 25 }, { t: "entran solo", x: 60, y: 225, w: 180, h: 25 }] });
 
@@ -20,6 +20,19 @@ describe("la luna del blog", () => {
     expect(evaluarLuna([]).ok).toBe(false);
     expect(evaluarLuna([{ luna: { x: NaN, y: 0, w: 1, h: 1 }, renglones: mundo(0).renglones }]).ok).toBe(false);
     expect(evaluarLuna([{ ...mundo(0), renglones: [] }]).ok).toBe(false);
+  });
+});
+
+describe("la tecla de la primera pantalla", () => {
+  it("pasa si se ve entera y el toque es suyo", () => expect(evaluarTecla({ abajo: 750, alto: 768, tapan: [] })).toEqual({ ok: true, detalle: "termina en 750 de 768" }));
+
+  it("falla si queda cortada o si algo se lleva el toque, y dice qué", () => {
+    expect(evaluarTecla({ abajo: 790, alto: 768, tapan: [] })).toEqual({ ok: false, detalle: "le faltan 22 px para verse entera" });
+    expect(evaluarTecla({ abajo: 700, alto: 768, tapan: ["bl-llama"] })).toEqual({ ok: false, detalle: "el toque se lo lleva: bl-llama" });
+  });
+
+  it("sin nada para medir no se da por buena", () => {
+    for (const nada of [null, {}, { abajo: null, alto: 768, tapan: [] }]) expect(evaluarTecla(nada).ok).toBe(false);
   });
 });
 

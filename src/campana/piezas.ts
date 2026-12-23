@@ -39,35 +39,13 @@ export function marcaDeTilde(): HTMLDivElement {
   return marca;
 }
 
-const ESPACIO_SVG = "http://www.w3.org/2000/svg";
-
-/** Las piezas de la llama de la casa, las mismas de la cabecera: x, y, ancho y alto. */
-const PIEZAS_DE_LA_LLAMA: ReadonlyArray<readonly [number, number, number, number]> = [
-  [2, 11, 16, 7],
-  [15, 3, 4, 10],
-  [14, 0, 8, 4],
-  [20, -2, 2, 3],
-  [3, 18, 2.5, 6],
-  [8, 18, 2.5, 6],
-  [12.5, 18, 2.5, 6],
-  [16, 18, 2.5, 6],
-  [0, 9, 3, 4],
-];
-
-/** La llama de la casa como adorno grande de un aviso. Toma el color del texto que la rodea. */
-export function llama(): SVGSVGElement {
-  const dibujo = document.createElementNS(ESPACIO_SVG, "svg");
-  dibujo.setAttribute("viewBox", "-1 -3 24 28");
-  dibujo.setAttribute("class", "cmp-llama");
+/**
+ * La llama que acompaña un aviso, parada sobre su cartel: espera y, si algo falló, se preocupa. Su imagen va en la hoja, con la silueta
+ * abajo, así un aviso sin conexión también la muestra y esta página no baja nada más.
+ */
+export function llama(): HTMLDivElement {
+  const dibujo = caja("cmp-llama");
   dibujo.setAttribute("aria-hidden", "true");
-  for (const [x, y, ancho, alto] of PIEZAS_DE_LA_LLAMA) {
-    const pieza = document.createElementNS(ESPACIO_SVG, "rect");
-    pieza.setAttribute("x", String(x));
-    pieza.setAttribute("y", String(y));
-    pieza.setAttribute("width", String(ancho));
-    pieza.setAttribute("height", String(alto));
-    dibujo.append(pieza);
-  }
   return dibujo;
 }
 

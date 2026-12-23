@@ -32,7 +32,7 @@
 
 import { readdirSync } from "node:fs";
 import { launch, sleep } from "./lib/browser.mjs";
-import { ANCHOS_DE_LA_TARJETA, PANTALLAS_DE_LA_LUNA, SONDA_LUNA, SONDA_TARJETAS, evaluarLuna, evaluarTarjetas } from "./lib/dibujo-del-blog.mjs";
+import { ANCHOS_DE_LA_TARJETA, PANTALLAS_DE_LA_LUNA, PANTALLAS_DE_LA_TECLA, SONDA_LUNA, SONDA_TARJETAS, SONDA_TECLA, evaluarLuna, evaluarTarjetas, evaluarTecla } from "./lib/dibujo-del-blog.mjs";
 import { evaluarEnlacesDelPie } from "./lib/enlaces-del-pie.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas } from "./lib/entrada-empresas.mjs";
 import { mirarLaLista } from "./lib/idioma.mjs";
@@ -167,7 +167,7 @@ const mirarElPieEnIngles = async (page) => {
   }
 };
 
-/** Los dibujos del blog en los tamaños donde se rompen (`lib/dibujo-del-blog.mjs`): la luna y las letras, y la imagen de cada tarjeta. */
+/** Los dibujos del blog en los tamaños donde se rompen (`lib/dibujo-del-blog.mjs`): la luna y las letras, la tecla y la imagen de cada tarjeta. */
 const mirarElDibujo = async (p) => {
   const page = await browser.open("about:blank");
   const medir = (width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
@@ -179,6 +179,14 @@ const mirarElDibujo = async (p) => {
     await sleep(300);
     const luna = evaluarLuna(JSON.parse(await page.eval(SONDA_LUNA)));
     check(luna.ok, `${ancho} px: la luna no pasa por detrás de las letras`, luna.detalle);
+  }
+  // Con el movimiento ya terminado, que dura menos de cinco segundos.
+  if (!p.endsWith("blog/index")) await page.waitFor("document.getAnimations().every((a) => a.playState !== 'running')", 8000);
+  for (const [ancho, alto] of p.endsWith("blog/index") ? [] : PANTALLAS_DE_LA_TECLA) {
+    await medir(ancho, alto);
+    await sleep(300);
+    const tecla = evaluarTecla(JSON.parse(await page.eval(SONDA_TECLA)));
+    check(tecla.ok, `${ancho} por ${alto}: la tecla de la primera pantalla se ve entera y se puede tocar`, tecla.detalle);
   }
   if (p.endsWith("blog/index")) {
     await page.eval("for (const i of document.images) i.loading = 'eager'");
@@ -211,8 +219,9 @@ try {
       // las del medio de una página larga nunca entraban en pantalla.
       // Hasta 90 pantallas: la página de marca mide unas 44 en un celular, y con 40
       // las imágenes del final quedaban sin pedir y se contaban como rotas.
+      // De un salto y no deslizando: con el desplazamiento suave de la hoja, en una máquina lenta cada paso quedaba corto.
       for (let i = 0; i < 90; i++) {
-        const fin = await page.eval("window.scrollBy(0, window.innerHeight); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
+        const fin = await page.eval("window.scrollBy({ top: window.innerHeight, behavior: 'instant' }); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
         await sleep(120);
         if (fin === true || fin === "true") break;
       }
@@ -254,7 +263,7 @@ try {
       if (r.colgadas > 0) {
         console.log(`  ! ${p}.html ${tema} ${como}: entró el reintento, ${r.colgadas} de ${r.total} imágenes seguían sin terminar (${r.cualesColgadas})`);
         for (let i = 0; i < 90; i++) {
-          const inicio = await page.eval("window.scrollBy(0, -window.innerHeight); window.scrollY <= 0");
+          const inicio = await page.eval("window.scrollBy({ top: -window.innerHeight, behavior: 'instant' }); window.scrollY <= 0");
           await sleep(120);
           if (inicio === true || inicio === "true") break;
         }

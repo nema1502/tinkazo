@@ -186,9 +186,13 @@ Principal es lo que se lee primero: los títulos, el botón de la acción del pa
 
 ## La llama
 
-La mascota es una llama pixelada, dibujada con rectángulos, sin curvas. Va en magenta con sombra dura de tinta, rotada unos tres grados.
+Hay dos, y no se mezclan.
 
-No tiene cara ni ojos. No se le pone sombrero ni poncho. Es una silueta y con eso alcanza.
+**El logo es la silueta.** Una llama pixelada, dibujada con rectángulos, sin curvas. Va en magenta con sombra dura de tinta, rotada unos tres grados. No tiene cara ni ojos, y no se le pone sombrero ni poncho: con la silueta alcanza. Está al lado del nombre, en el icono de la pestaña y en todo lo de `public/marca`, y no cambia.
+
+**La que acompaña es la lanuda.** La misma llama de la carrera, con su lana, sus pompones, su collar y su aguayo. Saluda, anima, espera, festeja o se preocupa junto a la persona: en el blog, en Historia, al final de la portada, en la página que no existe, en un enlace que no abre, en los avisos del celular de quien se anota, al volver de la verificación y en las ventanas largas (`docs/ux.md`). Va una por página, siempre del mismo lado de lo que pasa, y nunca en lugar del logo. Nunca se la dibuja de otra manera: sale de sus imágenes (`src/ui/llama-lanuda.ts`), que hace `node scripts/llama-a-imagen.mjs` a partir del modelo de la carrera. Si cambia el modelo o una pose, una prueba pide sacarlas de nuevo.
+
+La única excepción es el viaje al juego (`?espera=viaje`), que se ve solo si se lo pide en la dirección: sus postales son un dibujo plano, con sus propios colores medidos, y la viajera es la silueta del logo (a confirmar por el dueño).
 
 ## Cómo se escribe
 
@@ -240,14 +244,14 @@ Los del selector, en su orden. Cada uno tiene su color dominante, útil si una d
 | Trompo | Tierra, con trompos de los cinco | El ruedo de tiza: chocan y se caen hasta el mano a mano |
 | Piñata | Los cinco, en conos | Cada palo tira caramelos; el último que queda adentro gana |
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
-| Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
-| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
+| Guajojó | Azul de noche en el agua, con la luna, las velas y los ojos amarillos del ave | La noche en vela: el canto da sueño, a quien se duerme lo tapan las luciérnagas, y a la última persona en vela le cae una pluma de oro |
+| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo suelta flores, bajan como paracaídas y el colibrí encuentra la suya |
 
 ## Lo boliviano
 
 Entra por la función, nunca por la decoración. Si el elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra.
 
-Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. El aguayo, el teleférico (con sus cabinas en los colores de las diez líneas de La Paz y El Alto), la entrada del Carnaval de Oruro y la rueda de la chovena salieron del selector: siguen abriendo con `?demo=`, y el teleférico, La Entrada y la chovena están en observación (issue 333). Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
+Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que da sueño y va apagando las velas. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. El aguayo, el teleférico (con sus cabinas en los colores de las diez líneas de La Paz y El Alto), la entrada del Carnaval de Oruro y la rueda de la chovena salieron del selector: siguen abriendo con `?demo=`, y el teleférico, La Entrada y la chovena están en observación (issue 333). Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
 
 **Lo que no va:** wiphalas, cholitas, el Illimani, Tiwanaku, ni la palabra "Bolivia" escrita en pantalla. El pie de página dice "Hecho en Bolivia" con el nombre de quien lo hizo, y con eso alcanza. La portada lo dice además una vez, en una frase de la sección de los juegos: quien busca sorteos desde Bolivia tiene que encontrarla.
 
@@ -402,10 +406,10 @@ Viven en `public/terceros/`, aparte de `public/marca/`: esa carpeta es el kit de
 
 ### La moneda del USDC
 
-El premio en USDC se dibuja con una moneda de Tinkazo, no con el ícono del USDC ni con el logo de Stellar (`src/premios-vivos/dibujos.ts`). Las dos políticas de marca, leídas el 21 de diciembre de 2026, lo piden así:
+El premio en USDC se dibuja con una moneda de Tinkazo, no con el ícono del USDC ni con el logo de Stellar (`src/games/tres/premios/tecno.ts`). Las dos políticas de marca, leídas el 21 de diciembre de 2026, lo piden así:
 
-- **Stellar** (https://www.stellar.org/trademark-brand-policy/): el logo se usa sin alterar, sin cambiar el color, las proporciones ni ningún otro aspecto. Redibujarlo en cuadritos es alterarlo. Por eso el reverso lleva una estrella de cuatro puntas y su órbita, dibujadas por nosotros.
-- **Circle**, dueña de la marca USDC (https://www.circle.com/hubfs/CircleBrandUsePolicy.pdf): no se modifican sus logos ni se imitan sus íconos ni sus colores distintivos. Por eso el frente es turquesa, sin los dos arcos del ícono del USDC, y el nombre USDC va escrito al lado como lo que es, el del premio.
+- **Stellar** (https://www.stellar.org/trademark-brand-policy/): el logo se usa sin alterar, sin cambiar el color, las proporciones ni ningún otro aspecto. Moldearlo en vinilo es alterarlo. Por eso el reverso lleva la llama de Tinkazo.
+- **Circle**, dueña de la marca USDC (https://www.circle.com/hubfs/CircleBrandUsePolicy.pdf): no se modifican sus logos ni se imitan sus íconos ni sus colores distintivos. Por eso el frente es verde agua con el borde dorado, sin los dos arcos del ícono del USDC, y el nombre USDC va escrito al lado como lo que es, el del premio.
 
 ### Dónde se usa
 

@@ -5,6 +5,9 @@
 /** Las pantallas donde se mira la luna, en los dos idiomas, porque el texto cambia de largo: de los celulares más chicos al televisor. */
 export const PANTALLAS_DE_LA_LUNA = [[320, 568], [360, 640], [390, 844], [560, 800], [600, 900], [820, 1180], [900, 700], [1100, 800], [1366, 768], [1920, 1080]];
 
+/** Las pantallas donde se mira la tecla: la compu baja, que es la más común, y un celular chico. */
+export const PANTALLAS_DE_LA_TECLA = [[1366, 768], [360, 640]];
+
 /** Los anchos donde se mira la tarjeta: desde que va en dos columnas, que es donde el texto la puede estirar. */
 export const ANCHOS_DE_LA_TARJETA = [820, 861, 900, 1000, 1100, 1200, 1366, 1920];
 
@@ -39,6 +42,29 @@ export function evaluarLuna(mundos) {
   if (mundos.some((m) => !Object.values(m.luna).every(Number.isFinite) || !m.renglones.length)) return { ok: false, detalle: "no se pudo medir la luna o las letras" };
   const tapados = [...new Set(mundos.flatMap((m) => m.renglones.filter((r) => seTocan(m.luna, r)).map((r) => r.t)))];
   return { ok: tapados.length === 0, detalle: tapados.length ? `la luna queda detrás de: ${tapados.join(" | ")}` : `${mundos.length} medidas` };
+}
+
+/**
+ * Se evalúa en la página, arriba de todo: dónde termina la tecla de la primera pantalla y qué alto se ve, y qué se lleva el toque en su cara,
+ * en tres filas de once puntos. La gente está parada en su borde, y su dibujo llega hasta adentro.
+ */
+export const SONDA_TECLA = `(() => {
+  const tecla = document.querySelector('.bl-mundo .bl-tecla');
+  if (!tecla) return 'null';
+  scrollTo(0, 0);
+  const c = tecla.getBoundingClientRect(), tapan = new Set();
+  for (const y of [3, c.height / 4, c.height / 2]) for (let i = 1; i < 12; i++) {
+    const quien = document.elementFromPoint(c.left + (c.width * i) / 12, c.top + y);
+    if (quien && !tecla.contains(quien)) tapan.add(quien.closest('[class]')?.getAttribute('class') ?? quien.tagName);
+  }
+  return JSON.stringify({ abajo: Math.round(c.bottom), alto: innerHeight, tapan: [...tapan] });
+})()`;
+
+/** @returns {{ ok: boolean, detalle: string }} */
+export function evaluarTecla(medida) {
+  if (!medida || !Number.isFinite(medida.abajo) || !(medida.alto > 0)) return { ok: false, detalle: "no se pudo medir la tecla" };
+  if (medida.abajo > medida.alto) return { ok: false, detalle: `le faltan ${medida.abajo - medida.alto} px para verse entera` };
+  return { ok: medida.tapan.length === 0, detalle: medida.tapan.length ? `el toque se lo lleva: ${medida.tapan.join(" | ")}` : `termina en ${medida.abajo} de ${medida.alto}` };
 }
 
 /** Se evalúa en la página: qué parte del ancho de cada imagen se ve, con object-fit: cover. */

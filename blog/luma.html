@@ -24,23 +24,23 @@
   .bl-confeti i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 9px; transform: rotate(var(--g)); }
   .bl-rayos { position: absolute; z-index: -1; left: 50%; bottom: 8%; width: 1700px; height: 1700px; margin: 0 0 -700px -850px; border-radius: 50%; opacity: .2;
     background: repeating-conic-gradient(#ffd24d 0 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(circle, #000 0 24%, transparent 62%); mask: radial-gradient(circle, #000 0 24%, transparent 62%); }
-  .bl-gente > .oro { --fig: #ffd24d; --fig-medio: #dd9a22; --fig-sombra: #f0b93a; --fig-brillo: rgba(255, 210, 77, .35); --fig-brillo-2: rgba(255, 210, 77, .7); width: clamp(280px, 29vw, 380px); z-index: 1; margin-inline: -20px; }
+  .bl-gente > .oro { width: clamp(280px, 29vw, 380px); z-index: 1; margin-inline: -20px; }
   .bl-gente > .oro > .fig { clip-path: inset(-10% -10% 0); }
   .falto { opacity: .3; }
   @media (max-width: 560px) { .bl-gente.final { --ancho: 23vw; } .bl-gente > .oro { width: 66vw; margin-inline: -9vw; } .bl-mundo .bl-confeti { top: 36%; } }
   @media (min-width: 1700px) and (min-height: 900px) { .bl-gente > .oro { width: 430px; } }
   @media (prefers-reduced-motion: no-preference) {
-    .bl-escena g { transform-box: fill-box; transform-origin: 50% 100%; }
+    .bl-escena g:where(:not(.ll-cuerpo)) { transform-box: fill-box; transform-origin: 50% 100%; }
     .viva .fila { animation: l-entra .5s var(--llega) calc(var(--i) * 110ms) both; }
     .viva .flecha { animation: l-flecha 2.2s var(--llega) both; }
     .viva .baja { animation: l-boton .3s ease-in-out 1.75s both; }
     .viva .cae { animation: l-cae .9s var(--rebote) 2.1s both; }
     .viva .sale { animation: l-sale .8s var(--rebote) .25s both; }
-    .viva .saluda-ya .llg-svg { transform-origin: 50% 100%; animation: bl-salto .5s ease-in-out 1.1s 3; }
+    .viva .saluda-ya .ll-cuerpo { animation: bl-salto .5s ease-in-out 1.1s 3; }
     .viva .asoma { animation: l-asoma .6s var(--rebote) calc(.8s + var(--i) * 140ms) both; }
     .viva .vuela { animation: l-vuela 1.3s var(--llega) .3s both; }
     .viva .hueco { animation: l-hueco .4s ease-out 1.35s both; }
-    .viva .festeja .llg-svg { transform-origin: 50% 100%; animation: bl-salto .45s ease-in-out 1.5s 4; }
+    .viva .festeja .ll-cuerpo { animation: bl-salto .45s ease-in-out 1.5s 4; }
     .viva .sel { transform-origin: 50% 50%; animation: l-sel .45s var(--rebote) calc(.5s + var(--i) * 260ms) both; }
     .viva .falto { animation: l-falto .6s ease-out 1.9s both; }
     .viva .bl-confeti i { animation: l-confeti 2.6s cubic-bezier(.2, .6, .4, 1) calc(var(--i) * 70ms) both; }
@@ -63,7 +63,7 @@
 </style>
 
 <section class="bl-mundo viva" data-escena>
-  <svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <dibujo-paisaje></dibujo-paisaje>
   <h1>Sorteá entre tus invitados de Luma</h1>
   <h1 lang="en">Pick a winner from your Luma guests</h1>
   <p>Descargá el CSV de tu evento, traelo acá y sorteá solo entre los que hicieron check-in.</p>
@@ -72,24 +72,7 @@
     <span class="extra" style="--i:0"><dibujo-persona nombre="Sara"></dibujo-persona></span>
     <span class="otra" style="--i:1"><dibujo-persona nombre="Paula"></dibujo-persona></span>
     <span style="--i:2"><dibujo-persona nombre="Maya"></dibujo-persona></span>
-    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-pixeles class="carga">
-kkkkkkkkkk....
-kwwwwwwwwkk...
-kwwwwwwwwksk..
-kwwwwwwwwkssk.
-kwwwwwwwwkkkkk
-kwwwwwwwwwwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwwkkkkkwwwsk
-kwwwwwwwwwwwsk
-kttttttttttttk
-kttttttttttttk
-kttttttttttttk
-kTTTTTTTTTTTTk
-kkkkkkkkkkkkkk
-</dibujo-pixeles></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="lista" class="carga"></dibujo-cosa></span>
     <span style="--i:3"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
     <span class="otra" style="--i:4"><dibujo-persona nombre="Inés"></dibujo-persona></span>
     <span class="extra" style="--i:5"><dibujo-persona nombre="Omar"></dibujo-persona></span>
@@ -107,51 +90,17 @@ kkkkkkkkkkkkkk
     <p class="bl-dato">Si te pide un código, está en tu correo. Si te pregunta qué bajar, elegí <b>Download All Guests</b>.</p>
     <p lang="en">If it asks for a code, check your email. If it asks what to download, choose <b>Download All Guests</b>.</p>
   </div>
-  <div class="bl-escena azul" data-escena aria-hidden="true"><svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
     <svg viewBox="0 0 480 400">
       <rect class="osc" x="44" y="16" width="136" height="72" rx="16"/><text class="cla" x="112" y="50" text-anchor="middle">Manage</text>
-      <rect class="v" x="24" y="66" width="432" height="272" rx="22"/>
+      <rect class="canto" x="24" y="78" width="432" height="272" rx="26"/><rect class="v" x="24" y="66" width="432" height="272" rx="26"/>
       <text x="48" y="116">Guests</text>
       <g class="baja"><rect class="osc" x="236" y="84" width="200" height="50" rx="14"/><text class="cla" x="336" y="117" text-anchor="middle">Download CSV</text></g>
       <g class="fila" style="--i:0"><dibujo-persona nombre="Rosa" x="44" y="144" width="56" height="56"></dibujo-persona><rect class="bar1" x="114" y="160" width="170" height="14" rx="4"/><rect class="bar2" x="114" y="182" width="110" height="10" rx="4"/></g>
       <g class="fila" style="--i:1"><dibujo-persona nombre="Omar" x="44" y="206" width="56" height="56"></dibujo-persona><rect class="bar1" x="114" y="222" width="130" height="14" rx="4"/><rect class="bar2" x="114" y="244" width="150" height="10" rx="4"/></g>
       <g class="fila" style="--i:2"><dibujo-persona nombre="Yola" x="44" y="268" width="56" height="56"></dibujo-persona><rect class="bar1" x="114" y="284" width="190" height="14" rx="4"/><rect class="bar2" x="114" y="306" width="90" height="10" rx="4"/></g>
-      <g class="cae"><dibujo-pixeles x="296" y="221" width="150" height="171">
-kkkkkkkkkk....
-kwwwwwwwwkk...
-kwwwwwwwwksk..
-kwwwwwwwwkssk.
-kwwwwwwwwkkkkk
-kwwwwwwwwwwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwwkkkkkwwwsk
-kwwwwwwwwwwwsk
-kttttttttttttk
-kttttttttttttk
-kttttttttttttk
-kTTTTTTTTTTTTk
-kkkkkkkkkkkkkk
-</dibujo-pixeles></g>
-      <g class="flecha"><dibujo-pixeles x="372" y="118" width="45" height="60">
-kk..........
-kwk.........
-kwwk........
-kwwwk.......
-kwwwwk......
-kwwwwwk.....
-kwwwwwwk....
-kwwwwwwwk...
-kwwwwwwwwk..
-kwwwwwkkkkk.
-kwwkwwk.....
-kwk.kwwk....
-kk..kwwk....
-.....kwwk...
-.....kwwk...
-......kk....
-</dibujo-pixeles></g>
+      <g class="cae"><dibujo-cosa cual="lista" x="286" y="216" width="176" height="176"></dibujo-cosa></g>
+      <g class="flecha"><dibujo-cosa cual="flecha" x="360" y="112" width="84" height="84"></dibujo-cosa></g>
     </svg>
   </div>
 </section>
@@ -165,13 +114,13 @@ kk..kwwk....
     <p lang="en">This button takes you right where your list goes.</p>
     <a class="bl-tecla" data-a-la-herramienta href="/?traer=archivo#sortear">Traer mi lista</a><a lang="en">Bring my list</a>
   </div>
-  <div class="bl-escena rosa" data-escena aria-hidden="true"><svg class="bl-paisaje" viewBox="200 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <div class="bl-escena rosa" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
     <svg viewBox="0 0 480 400">
-      <rect x="126" y="26" width="228" height="58" rx="29" fill="#fff6e9" stroke="#171126" stroke-width="5"/><text x="240" y="64" text-anchor="middle">tinkazo.app</text>
+      <rect class="canto" x="126" y="34" width="228" height="58" rx="29"/><rect class="v" x="126" y="26" width="228" height="58" rx="29"/><text x="240" y="64" text-anchor="middle">tinkazo.app</text>
       <g class="hueco"><rect x="246" y="112" width="196" height="212" rx="26" fill="#171126" fill-opacity=".34" stroke="#fff6e9" stroke-width="6" stroke-dasharray="17 13"/><path d="M280 194h128M280 230h128M280 266h128" stroke="#fff6e9" stroke-opacity=".5" stroke-width="6"/></g>
       <text class="cla" x="344" y="162" text-anchor="middle" style="font-size:27px">Tu lista</text>
       <text lang="en">Your list</text>
-      <g class="sale saluda-ya"><dibujo-llama pose="saluda" x="14" y="128" width="236" height="236"></dibujo-llama></g>
+      <g class="sale saluda-ya"><dibujo-llama pose="saluda" x="-22" y="100" width="292" height="292"></dibujo-llama></g>
       <g class="asoma" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda" x="352" y="276" width="124" height="124"></dibujo-persona></g>
     </svg>
   </div>
@@ -187,28 +136,11 @@ kk..kwwk....
     <p class="bl-dato">El archivo no sale de tu navegador.</p>
     <p lang="en">The file never leaves your browser.</p>
   </div>
-  <div class="bl-escena selva" data-escena aria-hidden="true"><svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
     <svg viewBox="0 0 480 400">
       <g class="hueco"><rect x="146" y="34" width="188" height="210" rx="26" fill="#171126" fill-opacity=".34" stroke="#fff6e9" stroke-width="6" stroke-dasharray="17 13"/></g>
-      <g class="vuela"><dibujo-pixeles x="177" y="64" width="126" height="144">
-kkkkkkkkkk....
-kwwwwwwwwkk...
-kwwwwwwwwksk..
-kwwwwwwwwkssk.
-kwwwwwwwwkkkkk
-kwwwwwwwwwwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwkwwwwwkwwsk
-kwwwkkkkkwwwsk
-kwwwwwwwwwwwsk
-kttttttttttttk
-kttttttttttttk
-kttttttttttttk
-kTTTTTTTTTTTTk
-kkkkkkkkkkkkkk
-</dibujo-pixeles></g>
-      <g class="festeja"><dibujo-llama pose="festeja" x="6" y="152" width="152" height="152"></dibujo-llama></g>
+      <g class="vuela"><dibujo-cosa cual="lista" x="156" y="58" width="168" height="168"></dibujo-cosa></g>
+      <g class="festeja"><dibujo-llama pose="festeja" x="-26" y="112" width="206" height="206"></dibujo-llama></g>
       <g class="asoma" style="--i:0"><dibujo-persona nombre="Paula" gesto="saluda" x="338" y="172" width="128" height="128"></dibujo-persona></g>
       <rect class="tec-canto" x="36" y="308" width="408" height="74" rx="18"/><rect class="tec" x="36" y="298" width="408" height="74" rx="18"/>
       <text x="240" y="344" text-anchor="middle" style="font-size:27px">Elegir el archivo</text>
@@ -227,13 +159,13 @@ kkkkkkkkkkkkkk
     <p>Al final tocá <b>Usar estos 4 nombres</b>. El número es el de tu lista.</p>
     <p lang="en">Then tap <b>Use these 4 names</b>. The number is the one on your list.</p>
   </div>
-  <div class="bl-escena tarde" data-escena aria-hidden="true"><svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
     <svg viewBox="0 0 480 400">
-      <rect x="82" y="14" width="316" height="54" rx="18" fill="#fff6e9" stroke="#171126" stroke-width="5"/>
+      <rect class="canto" x="82" y="22" width="316" height="54" rx="18"/><rect class="v" x="82" y="14" width="316" height="54" rx="18"/>
       <text x="240" y="49" text-anchor="middle">Los que vinieron: 4</text>
       <text lang="en">Those who came: 4</text>
-      <g class="fue"><dibujo-persona nombre="Inés" x="38" y="84" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:0"><circle cx="130" cy="108" r="17" fill="#17c3b2" stroke="#171126" stroke-width="5"/><path d="M122 108l5 6 11-13" fill="none" stroke="#171126" stroke-width="5"/></g><g class="falto"><dibujo-persona nombre="Hugo" x="184" y="84" width="112" height="112"></dibujo-persona></g><g class="fue"><dibujo-persona nombre="Yola" x="330" y="84" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:1"><circle cx="422" cy="108" r="17" fill="#17c3b2" stroke="#171126" stroke-width="5"/><path d="M414 108l5 6 11-13" fill="none" stroke="#171126" stroke-width="5"/></g>
-      <g class="fue"><dibujo-persona nombre="Rosa" x="38" y="196" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:2"><circle cx="130" cy="220" r="17" fill="#17c3b2" stroke="#171126" stroke-width="5"/><path d="M122 220l5 6 11-13" fill="none" stroke="#171126" stroke-width="5"/></g><g class="fue"><dibujo-persona nombre="Omar" x="184" y="196" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:3"><circle cx="276" cy="220" r="17" fill="#17c3b2" stroke="#171126" stroke-width="5"/><path d="M268 220l5 6 11-13" fill="none" stroke="#171126" stroke-width="5"/></g><g class="falto"><dibujo-persona nombre="Ana" x="330" y="196" width="112" height="112"></dibujo-persona></g>
+      <g class="fue"><dibujo-persona nombre="Inés" x="38" y="84" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:0"><circle cx="130" cy="108" r="19" fill="#0b7f72"/><path d="M122 108l5 6 11-13" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="falto"><dibujo-persona nombre="Hugo" x="184" y="84" width="112" height="112"></dibujo-persona></g><g class="fue"><dibujo-persona nombre="Yola" x="330" y="84" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:1"><circle cx="422" cy="108" r="19" fill="#0b7f72"/><path d="M414 108l5 6 11-13" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g class="fue"><dibujo-persona nombre="Rosa" x="38" y="196" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:2"><circle cx="130" cy="220" r="19" fill="#0b7f72"/><path d="M122 220l5 6 11-13" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="fue"><dibujo-persona nombre="Omar" x="184" y="196" width="112" height="112"></dibujo-persona></g><g class="sel" style="--i:3"><circle cx="276" cy="220" r="19" fill="#0b7f72"/><path d="M268 220l5 6 11-13" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="falto"><dibujo-persona nombre="Ana" x="330" y="196" width="112" height="112"></dibujo-persona></g>
       <rect class="tec-canto" x="36" y="322" width="408" height="66" rx="18"/><rect class="tec" x="36" y="312" width="408" height="66" rx="18"/>
       <text x="240" y="355" text-anchor="middle" style="font-size:27px">Usar estos 4 nombres</text>
       <text lang="en">Use these 4 names</text>
@@ -242,7 +174,7 @@ kkkkkkkkkkkkkk
 </section>
 
 <section class="bl-mundo" data-escena>
-  <svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="c1" d="M0 420V220h70v-40h60v-40h70v-50h60v50h60v50h80v40h90v-60h70v-60h70V60h80v50h60v60h80v50h70v-40h80v-40h90v50h80v50h80v220z"/><path class="c2" d="M0 420V300h110v-30h120v-30h140v30h130v30h150v-30h130v-30h150v30h140v30h130v120z"/><path class="c3" d="M0 420v-70h1200v70z"/></svg>
+  <dibujo-paisaje></dibujo-paisaje>
   <div class="bl-rayos"></div>
   <div class="bl-confeti" aria-hidden="true"><i style="--x:4%;--y:12%;--g:20deg;--i:0;background:#ff5cb3"></i><i style="--x:9%;--y:46%;--g:60deg;--i:1;background:#17c3b2"></i><i style="--x:15%;--y:24%;--g:10deg;--i:2;background:#ff8b3d"></i><i style="--x:6%;--y:70%;--g:40deg;--i:3;background:#9b7bff"></i><i style="--x:24%;--y:54%;--g:15deg;--i:4;background:#17c3b2"></i><i style="--x:95%;--y:14%;--g:50deg;--i:5;background:#ff5cb3"></i><i style="--x:88%;--y:40%;--g:25deg;--i:6;background:#ff8b3d"></i><i style="--x:93%;--y:64%;--g:70deg;--i:7;background:#9b7bff"></i><i style="--x:76%;--y:52%;--g:35deg;--i:8;background:#ff8b3d"></i><i style="--x:83%;--y:22%;--g:12deg;--i:9;background:#17c3b2"></i></div>
   <h2>Listo. A sortear.</h2>
@@ -263,74 +195,13 @@ kkkkkkkkkkkkkk
   <h2>Si algo no sale</h2>
   <h2 lang="en">If something goes wrong</h2>
   <ul>
-    <li><dibujo-pixeles >
-....kkkkkk......
-..kkttttttkk....
-.kttwwwwwwttk...
-.ktwwwwwwwwtk...
-ktwwkwwwkwwwtk..
-ktwwkwwwkwwwtk..
-ktwwwwwwwwwwtk..
-ktwwwkkkwwwwtk..
-.ktwwwwwwwwtk...
-.kttwwwwwwttk...
-..kkttttttkkkk..
-....kkkkkk.kook.
-............kook
-.............kOk
-..............k.
-</dibujo-pixeles><h3>No encuentro el botón</h3><h3 lang="en">I can't find the button</h3>
+    <li><dibujo-cosa cual="lupa"></dibujo-cosa><h3>No encuentro el botón</h3><h3 lang="en">I can't find the button</h3>
       <p>Lo ve quien organiza el evento. Si solo ayudás en la puerta, pedile el archivo.</p><p lang="en">Only the people who run the event see it. If you just help at the door, ask them for the file.</p></li>
-    <li><dibujo-pixeles >
-..kkkkkkkkk..
-.kpppppppppk.
-.kpwwwwwwwpk.
-.kpwwwwwwwpk.
-.kpwkwwwkwpk.
-.kpwkwwwkwpk.
-.kpwwwwwwwpk.
-.kpwwkkkwwpk.
-.kpwwwwwwwpk.
-.kpwwwwwwwpk.
-.kpppppppppk.
-.kPPPwwwPPPk.
-.kPPPPPPPPPk.
-..kkkkkkkkk..
-</dibujo-pixeles><h3>No se abre en mi celular</h3><h3 lang="en">It won't open on my phone</h3>
+    <li><dibujo-cosa cual="celular"></dibujo-cosa><h3>No se abre en mi celular</h3><h3 lang="en">It won't open on my phone</h3>
       <p>No hace falta abrirlo. Tocá Elegir el archivo y buscalo en tus descargas.</p><p lang="en">You don't need to open it. Tap Choose the file and look in your downloads.</p></li>
-    <li><dibujo-pixeles >
-.kkkkkkkk.....
-.kooooooOk....
-.kokoookOk....
-.kokoookOk....
-.kooooooOk....
-.kookkkoOk....
-.kooooooOk....
-.kkkkkkkkkkkk.
-.koooooooooOOk
-.kkkkkkkkkkkkk
-.kGk.....kGk..
-.kGk.....kGk..
-.kGk.....kGk..
-.kkk.....kkk..
-</dibujo-pixeles><h3>Hay gente que no fue</h3><h3 lang="en">Some people didn't come</h3>
+    <li><dibujo-cosa cual="silla"></dibujo-cosa><h3>Hay gente que no fue</h3><h3 lang="en">Some people didn't come</h3>
       <p>Tocá su nombre y queda afuera. Si alguien fue y nadie escaneó su QR, tocá el suyo y entra.</p><p lang="en">Tap their name to leave them out. If someone came and nobody scanned their QR, tap theirs to let them in.</p></li>
-    <li><dibujo-pixeles >
-kkkkkkkkkkkkkk
-kmmmmmmmmmmmmk
-kmkmmmmmmmmkmk
-kkkkkkkkkkkkkk
-kwwwkwwwwkwwwk
-kwkwkwwwwkwkwk
-kwkwkwwwwkwkwk
-kkkkkkkkkkkkkk
-kwwwkwkkwkwwwk
-kwwwkwwwwkwwwk
-kkkkkkkkkkkkkk
-kwwwkwwwwkwwwk
-kwwwkwwwwkwwwk
-kkkkkkkkkkkkkk
-</dibujo-pixeles><h3>Mi evento no está en Luma</h3><h3 lang="en">My event isn't on Luma</h3>
+    <li><dibujo-cosa cual="planilla"></dibujo-cosa><h3>Mi evento no está en Luma</h3><h3 lang="en">My event isn't on Luma</h3>
       <p>También podés traer tu lista de Excel. En Tinkazo tocá <b>Subir archivo</b>. Alcanza con una columna de nombres.</p><p lang="en">You can bring your Excel list too. In Tinkazo tap <b>Upload file</b>. A column with the names is enough.</p></li>
   </ul>
   <div class="bl-fuente">

@@ -1,0 +1,115 @@
+import { AdditiveBlending, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3, type Object3D, type ShaderMaterial } from "three";
+import { AL_FRENTE, AL_MEDIO, SALE_ANTES, SALTO_AL_FRENTE, SUBE, altoDePersona, salto } from "../pixi/trompo-historia";
+import { crearResplandor, girar, posar } from "./gente/gente";
+import type { Basura } from "./motor";
+import type { Ronda } from "./trompo-3d-gente";
+import type { Piolas } from "./trompo-3d-piola";
+import { texturaLuz } from "./trompo-3d-texturas";
+
+/**
+ * El golpe del trompo. Quien ganó salta al medio del ruedo, adelante de todos, y la piola le sube el trompo a las palmas en alto, sin que
+ * deje de girar. De ahí nacen las cintas, que suben en remolino hasta el cielo. Con el cartel, dueño y trompo son de oro. Con varios
+ * premios sube uno atrás de otro, cada quien en su lugar, y el medio y el remolino son del primero.
+ *
+ * Es el único archivo del trompo en 3D que sabe quién ganó, y el juego se lo dice recién cuando ya se vio.
+ */
+
+/** Quien gana: su persona, y hace cuánto empezó a subir su trompo (negativo si todavía no). */
+export interface Sube {
+  readonly id: number;
+  readonly hace: number;
+}
+
+/** Cuánto antes del cartel nace el remolino, y cuántas cintas lo hacen. */
+const ANTES = 0.25;
+export const HEBRAS = 6;
+
+/** El radio de un trompo en las palmas. */
+export const radioEnPalmas = (n: number): number => 0.19 * altoDePersona(n);
+const c01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** Por dónde va un trompo que sube del ruedo a las palmas. `e` va de 0 a 1. */
+export function subida(hace: number, de: { x: number; z: number }, palmas: Vector3): { x: number; y: number; z: number; e: number } {
+  const s = c01(hace / SUBE), e = s * s * (3 - 2 * s);
+  return { x: de.x + (palmas.x - de.x) * e, z: de.z + (palmas.z - de.z) * e, y: palmas.y * e + 0.5 * s * (1 - s), e };
+}
+
+export interface LoQuePasa {
+  suben: readonly Sube[];
+  golpe: number;
+  /** La hora de las poses, en segundos de verdad. */
+  tau: number;
+  /** Cuánto mide un radio del ruedo en unidades de la escena. */
+  escalaDelMundo: number;
+  enFiesta: boolean;
+}
+
+export interface Golpe {
+  /** Quién ya es de oro. */
+  esDeOro(id: number): boolean;
+  /** Lo que hacen quienes ganan: el salto, las poses y el oro. Va después de poner a la ronda. */
+  gente(o: LoQuePasa): void;
+  /** Las cintas suben desde `nace`, lo más alto del trompo de quien ganó. Van en las últimas `HEBRAS` piolas. */
+  remolino(golpe: number, tau: number, nace: Vector3 | null): void;
+}
+
+export function crearGolpe(b: Basura, mundo: Object3D, ronda: Ronda, piolas: Piolas, quienes: readonly number[]): Golpe {
+  const puesto = new Map(quienes.map((id, i) => [id, i])), oro = new Set<number>();
+  let resplandor: Mesh<PlaneGeometry, ShaderMaterial> | null = null;
+  // La luz sobre quien ganó: una mancha tibia en la tierra, a sus pies.
+  const mancha = new Mesh(b.add(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), b.add(new MeshBasicMaterial({ color: 0xffc27a, map: b.add(texturaLuz()), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false })));
+  mancha.visible = false;
+  mancha.scale.set(1.5, 1, 1.1);
+  mundo.add(mancha);
+  return {
+    esDeOro: (id) => oro.has(id),
+    gente({ suben, golpe, tau, escalaDelMundo, enFiesta }) {
+      const { gente } = ronda;
+      suben.forEach(({ id, hace }, lugar) => {
+        const i = puesto.get(id);
+        if (i === undefined) return;
+        const brilla = lugar ? hace >= SUBE : golpe >= 0;
+        if (brilla !== oro.has(id)) {
+          gente.ganar(i, brilla);
+          if (brilla) oro.add(id);
+          else oro.delete(id);
+        }
+        const va = hace + SALE_ANTES;
+        if (va <= 0) return;
+        const l = ronda.lugares[i] as Ronda["lugares"][number], mira = { mira: [l.x, 0.5, l.z + 2] as const, atento: 0.6 };
+        if (!lugar) {
+          ronda.llevar(i, salto({ ...l }, AL_FRENTE, va, AL_MEDIO, SALTO_AL_FRENTE));
+          // Sale corriendo, y ya en el aire levanta los brazos para recibirlo.
+          if (va < AL_MEDIO * 0.4) return posar(gente, "corre", tau, i, { desde: "sostiene", k: c01(va / 0.06), animo: "fiesta" });
+          posar(gente, "gana", tau, i, { desde: "corre", k: c01((va - AL_MEDIO * 0.4) / 0.12), ...mira });
+        } else posar(gente, "gana", tau, i, { desde: "sostiene", k: c01(va / (SALE_ANTES + SUBE * 0.4)), ...mira });
+        gente.alumbrar(i, 0.9 * c01(hace / SUBE), [l.x, 1.7 * ronda.alto, l.z + 0.9 * ronda.alto]);
+      });
+      const primero = suben[0], i = primero ? puesto.get(primero.id) : undefined;
+      mancha.visible = !!primero && i !== undefined && primero.hace > 0 && !enFiesta;
+      if (!primero || i === undefined) return;
+      const l = ronda.lugares[i] as Ronda["lugares"][number];
+      mancha.position.set(l.x, 0.008, l.z);
+      (mancha.material as MeshBasicMaterial).opacity = 0.55 * c01(primero.hace / SUBE);
+      if (golpe >= 0 && !resplandor) {
+        resplandor = crearResplandor(1.5 * ronda.alto * escalaDelMundo);
+        b.add(resplandor.geometry);
+        b.add(resplandor.material);
+        mundo.add(resplandor);
+      }
+      if (!resplandor) return;
+      resplandor.visible = golpe >= 0 && !enFiesta;
+      resplandor.position.set(l.x, ronda.alto * 0.9, l.z - 0.12);
+      girar(resplandor, tau, 0.62 * c01(golpe / 0.08));
+    },
+    remolino(golpe, tau, nace) {
+      const cuanto = nace ? c01((golpe + ANTES) / (ANTES * 0.9)) : 0;
+      for (let j = 0; j < HEBRAS; j++) {
+        const cual = piolas.cuantas - HEBRAS + j;
+        if (!nace || cuanto <= 0) piolas.guardar(cual);
+        // Parejas, una atrás de otra, y todas a la misma velocidad: una vuelta cada dos segundos.
+        else piolas.remolino(cual, nace, cuanto * (2 - cuanto), (j / HEBRAS) * Math.PI * 2 - tau * Math.PI);
+      }
+    },
+  };
+}

@@ -13,6 +13,7 @@ import type { Px } from "../ui/espera-viva/micro/dibujo";
 import { ALTO, ANCHO, LUGAR, type Vivo } from "../ui/espera-viva/micro/lugares";
 import { POR_MICRO, rutaDe } from "../ui/espera-viva/micro/ruta";
 import { medirLugar, cartel, COLOR, entre01, escribir, lienzoNuevo, llega, medidor, mezcla, rebota, suave } from "./lienzo";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -70,7 +71,7 @@ function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x
   c.restore();
 }
 
-export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Promise<Escena> {
+export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Promise<Escena> {
   const lugar = LUGAR[rutaDe(s.ronda.round)[0] ?? "uyuni"], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
   const u = 5, e = vertical ? 8 : 5, calle = vertical ? 960 : 596, pasoDeMicro = (ANCHO_MICRO + 8) * u, seVen = m.ancho / e;
   const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), stellar = await logoDeStellar();
@@ -107,7 +108,18 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
     c.restore();
     return { caja, cortina: pintar(flecos(color.cortina), ANCHO_MICRO, ALTO_MICRO, u) };
   });
-  const cara = (n: number): HTMLCanvasElement => lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+  const deCadaUno = new Map<number, HTMLCanvasElement>();
+  const cara = (n: number): HTMLCanvasElement => {
+    const muneco = munecos?.cara(caras[n] ?? null);
+    if (!muneco) return lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+    let suya = deCadaUno.get(n);
+    if (!suya) {
+      const { lienzo, c } = lienzoNuevo(19 * u, 19 * u);
+      ponerMuneco(c, muneco, 0, 0, 19 * u);
+      deCadaUno.set(n, (suya = lienzo));
+    }
+    return suya;
+  };
 
   return {
     segundos: SEGUNDOS,

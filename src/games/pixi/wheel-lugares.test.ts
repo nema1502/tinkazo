@@ -5,14 +5,13 @@ import { select } from "../../protocol/select";
 import { writeStory } from "../drama";
 import { gajoDe, repartir } from "../wheel-layout";
 import { sembrar, semillaDe } from "./kit/azar";
-import { COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, nombraAlEntrar, sePuedeNombrar } from "./wheel-beats";
+import { COMPLETO, T_CREEP, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, sePuedeNombrar } from "./wheel-beats";
 import { planWheelMotion } from "./wheel-motion";
-import { azarDelLugar, gajoTomado, personasDe, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
+import { CORRE_LA_FLECHA, azarDelLugar, flechasA, flechasDeLosPremios, gajoTomado, personasDe, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
 
 /**
- * El plan de los giros de la ruleta cuando todos los premios van en un solo show (`wheel-lugares.ts`): el primero es el
- * de siempre, los que siguen tienen su propio azar, y nada de lo que se ve antes del final de cada giro dice quién gana
- * más que en el primero.
+ * El plan del giro de la ruleta (`wheel-lugares.ts`): el de siempre con uno o con varios premios, el de cada Siguiente premio con su
+ * propio azar, y las flechas de los premios de más. Nada de lo que se ve antes del final de cada giro dice quién gana.
  */
 
 type Veredicto = { veredicto: string; p: number; sentido: string | null };
@@ -34,7 +33,7 @@ function anotado(seed: number): { rng: () => number; dados: number[] } {
   return { rng: () => { const x = base(); dados.push(x); return x; }, dados };
 }
 
-/** El primer giro como lo calculaba `wheel.ts` antes de la cadena, paso por paso. */
+/** El giro como lo calculaba `wheel.ts` antes de que hubiera Siguiente premio, paso por paso. */
 function primerGiroDeHoy(rng: () => number, n: number, ganador: number) {
   const SEGS = 24;
   const story = writeStory(rng, Math.max(2, n), ganador % Math.max(2, n));
@@ -53,12 +52,13 @@ function primerGiroDeHoy(rng: () => number, n: number, ganador: number) {
 /** Los ganadores de una ronda, con la selección del protocolo. */
 const ganadores = (ronda: string, n: number, k: number): number[] => select(bytes(ronda), HUELLA, n, k);
 
-/** Los giros de un show con `premios` premios: el primero con el azar del estadio y los que siguen con el suyo. */
+/** Los giros de un sorteo de a un premio: el primero con el azar del estadio y cada Siguiente premio con el de su lugar y los anteriores tomados. */
 function show(ronda: string, n: number, premios: number): { rueda: Rueda; winners: number[]; giros: PlanDeGiro[] } {
   const rueda = ruedaDe(n);
   const winners = ganadores(ronda, n, premios);
   const primero = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number });
-  return { rueda, winners, giros: [primero, ...planDeLaCadena({ ronda, rueda, winners, primero, giros: Math.min(3, premios) })] };
+  const giros = winners.slice(1, 3).map((ganador, k) => planGiro({ rng: azarDelLugar(ronda, k + 2), rueda, ganador, tomados: new Set(winners.slice(0, k + 1)) }));
+  return { rueda, winners, giros: [primero, ...giros] };
 }
 
 /** Dónde está la flecha a la hora `t` de un giro, en gajos. */
@@ -67,13 +67,12 @@ const flecha = (g: PlanDeGiro, t: number): number => g.startSeg + g.mov.pos(t);
 /**
  * Lo que dice el relator en un giro, como `wheel.ts`: desde 0,6 s después de empezar el último tramo y hasta trabarse, el
  * gajo que pasa a paso de hombre (menos de 2,5 gajos por segundo), sin los de quien ya ganó, y en la parada falsa el
- * señuelo. En los giros de lugar, un gajo se nombra solo al entrar en él, nunca uno en el que ya estaba. Devuelve el
+ * señuelo. Devuelve el
  * último nombrado, el señuelo, el gajo trabado y el del arranque del último tramo.
  */
 function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: number | null; trabado: number; trabadoSeg: number; creep: number; creepSeg: number } {
   const ti = g.tiempos;
   // Las reglas de `wheel.ts`, del mismo módulo (`wheel-beats.ts`): lo que se mide es lo que se dice.
-  const deLugar = nombraAlEntrar(ti);
   const unidadEn = (t: number): number => unidadDe(r, Math.floor(flecha(g, t)));
   const creepSeg = Math.floor(flecha(g, ti.creep));
   const creep = unidadDe(r, creepSeg);
@@ -83,10 +82,7 @@ function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: numb
     const cur = unidadEn(t);
     if (cur === nombrado) continue;
     const sePuede = sePuedeNombrar(ti, t, g.mov.speed(t));
-    if (deLugar) {
-      nombrado = cur;
-      if (sePuede && !gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
-    } else if (sePuede) {
+    if (sePuede) {
       nombrado = cur;
       if (!gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
     }
@@ -98,7 +94,7 @@ function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: numb
 }
 
 describe("el plan de cada giro", () => {
-  it("el primer giro gasta el azar del estadio exactamente como antes de la cadena", () => {
+  it("el giro gasta el azar del estadio exactamente como siempre", () => {
     for (const n of [2, 3, 5, 8, 12, 18, 24, 40, 200]) {
       for (let seed = 1; seed <= 60; seed++) {
         const ganador = (seed * 13) % n;
@@ -113,16 +109,12 @@ describe("el plan de cada giro", () => {
     }
   });
 
-  it("los giros que siguen no tocan el azar del estadio: el primero es el mismo con uno o con cinco premios", () => {
+  it("con uno o con varios premios el giro es el mismo, cuadro por cuadro: las flechas de más no gastan azar", () => {
     const gen = sembrar(77);
     for (let i = 0; i < 40; i++) {
-      const ronda = hex(gen);
-      const rueda = ruedaDe(18);
-      const winners = ganadores(ronda, 18, 5);
-      const conCinco = anotado(semillaDe(ronda));
-      const primero = planGiro({ rng: conCinco.rng, rueda, ganador: winners[0] as number });
-      const gastados = conCinco.dados.length;
-      planDeLaCadena({ ronda, rueda, winners, primero, giros: 3 });
+      const ronda = hex(gen), rueda = ruedaDe(18), winners = ganadores(ronda, 18, 5), conCinco = anotado(semillaDe(ronda));
+      const primero = planGiro({ rng: conCinco.rng, rueda, ganador: winners[0] as number }), gastados = conCinco.dados.length;
+      flechasDeLosPremios({ rueda, winners, landing: primero.landing, flechas: 5 });
       expect(conCinco.dados.length).toBe(gastados);
       const conUno = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number });
       expect(conUno.landing).toBe(primero.landing);
@@ -130,7 +122,7 @@ describe("el plan de cada giro", () => {
     }
   });
 
-  it("cada giro para en quien gana su premio, o en su grupo, y arranca donde paró el anterior", () => {
+  it("cada giro para en quien gana su premio, o en su grupo, y nunca se traba en quien ya ganó", () => {
     const gen = sembrar(4242);
     for (const n of [3, 4, 5, 8, 12, 18, 24, 25, 60, 200]) {
       for (let i = 0; i < 80; i++) {
@@ -142,17 +134,9 @@ describe("el plan de cada giro", () => {
           const fin = Math.floor(flecha(g, g.tiempos.lock));
           expect(personasDe(s.rueda, unidadDe(s.rueda, fin))).toContain(s.winners[k]);
           expect(g.ganador).toBe(s.winners[k]);
-          expect(g.tiempos).toBe(k === 0 ? g.tiempos : k === s.giros.length - 1 ? TIEMPOS_ULTIMO : TIEMPOS_LUGAR);
+          expect(g.tiempos).toBe(COMPLETO);
           expect([...g.tomados].sort()).toEqual(s.winners.slice(0, k).sort());
-          if (k > 0) {
-            const antes = s.giros[k - 1] as PlanDeGiro;
-            const paro = (((antes.startSeg + antes.mov.total) % s.rueda.segs) + s.rueda.segs) % s.rueda.segs;
-            expect(g.startSeg).toBeCloseTo(paro, 9);
-            // Nunca amaga ni se traba en quien ya ganó.
-            expect(gajoTomado(s.rueda, Math.floor(flecha(g, g.tiempos.hold)), g.tomados)).toBe(false);
-            // Y en la cadena de verdad el arco del susto amaga siempre: ningún giro deja de amagar (`sinAmague`).
-            if (g.arco === "susto" && n - g.tomados.size >= 2) expect(g.falsa, `n ${n}, giro ${k + 1}, ronda ${ronda.slice(0, 8)}`).toBe(true);
-          }
+          if (k > 0) expect(gajoTomado(s.rueda, Math.floor(flecha(g, g.tiempos.hold)), g.tomados)).toBe(false);
         });
       }
     }
@@ -350,8 +334,8 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
    * trabado (4 o más en un giro de lugar, 6 o más en un Siguiente premio), el trabado ganaba siempre.
    *
    * Por largo de la racha de tomados que siguen al trabado (0, 1, 2... hasta 8 o más), la tasa con que gana el trabado
-   * (o el señuelo), contra la de la racha 0 de los mismos giros: los mismos tramos y la misma señal (giros de lugar,
-   * último giro y Siguiente premio, cada uno con su vara). Con los Siguiente premio hasta el último lugar (n - 1), con 5,
+   * (o el señuelo), contra la de la racha 0 de los mismos giros: los mismos tramos y la misma señal (el 2.º,
+   * el 3.º y un Siguiente premio cualquiera, cada uno con su vara). Con los Siguiente premio hasta el último lugar (n - 1), con 5,
    * 8, 12, 18 y 40 personas y dos semillas. Delata si el umbral de `scripts/lib/delatores.mjs` entero (con su tamaño
    * mínimo) lo dice, o si el desvío pasa la prueba del umbral y es de 0,10 o más: con varas de 0,35 a 0,5, el tamaño
    * mínimo (1,25 veces) dejaba pasar desvíos que un ojo atento aprende.
@@ -407,13 +391,13 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
 
   for (const n of [5, 8, 12, 18, 40]) {
     for (const semilla of SEMILLAS) {
-      it(`con ${n} personas, semilla ${semilla}: los giros 2 y 3 de un show de tres premios, y cada Siguiente premio hasta el último`, () => {
+      it(`con ${n} personas, semilla ${semilla}: el 2.º y el 3.º, y cada Siguiente premio hasta el último`, () => {
         const gen = sembrar(semilla * 1000 + n);
         const vistas: Vista[] = [];
         for (let i = 0; i < (RONDAS_POR_N[n] ?? 500); i++) {
           const ronda = hex(gen);
           const s = show(ronda, n, 3);
-          for (const g of s.giros.slice(1)) vistas.push(observar(s.rueda, g, g.tiempos === TIEMPOS_ULTIMO ? "último" : "lugar"));
+          s.giros.slice(1).forEach((g, k) => vistas.push(observar(s.rueda, g, k ? "tercero" : "segundo")));
           // El sorteo de a uno: un Siguiente premio, de un lugar al azar del 2.º al último, es un show de un premio con los
           // anteriores tomados (`wheel.ts`).
           const lugar = 2 + Math.floor(gen() * (n - 2));
@@ -518,4 +502,74 @@ describe("delatores a nivel del plan: los giros 2 y 3", () => {
       });
     });
   }
+});
+
+describe("las flechas de los premios de más", () => {
+  /** Lo que separa dos lugares de una rueda de `segs`, por el lado más corto. */
+  const lejos = (a: number, b: number, segs: number): number => Math.min((((a - b) % segs) + segs) % segs, (((b - a) % segs) + segs) % segs);
+
+  it("cada una termina en el gajo de quien gana su premio, y todas a gajos enteros de la de arriba", () => {
+    const gen = sembrar(606);
+    for (const n of [3, 4, 5, 8, 12, 18, 24, 25, 60, 200]) for (let i = 0; i < 40; i++) {
+      const ronda = hex(gen), rueda = ruedaDe(n), k = Math.min(10, n - 1), winners = ganadores(ronda, n, k);
+      const g = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number }), f = flechasDeLosPremios({ rueda, winners, landing: g.landing, flechas: k });
+      expect(f.corren[0]).toBe(0);
+      expect(new Set(f.corren).size).toBe(f.corren.length);
+      expect(f.de).toHaveLength(k);
+      f.de.forEach((de, j) => {
+        const corre = f.corren[de] as number;
+        expect(Number.isInteger(corre)).toBe(true);
+        expect(personasDe(rueda, unidadDe(rueda, Math.floor(flecha(g, g.tiempos.lock) + corre))), `n ${n}, premio ${j + 1}`).toContain(winners[j]);
+      });
+      // Sin grupos cada premio tiene su gajo, y su flecha.
+      if (!rueda.grupos) expect(f.corren).toHaveLength(k);
+    }
+  });
+
+  it("con varios gajos por persona, ninguna otra elección las separa más", () => {
+    const gen = sembrar(707);
+    for (const n of [3, 5, 8, 12]) for (let i = 0; i < 60; i++) {
+      const ronda = hex(gen), rueda = ruedaDe(n), winners = ganadores(ronda, n, 2), g = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number });
+      const { corren } = flechasDeLosPremios({ rueda, winners, landing: g.landing, flechas: 2 });
+      const posibles = Array.from({ length: rueda.rep }, (_, k) => lejos((winners[1] as number) + k * n, Math.floor(g.landing), rueda.segs));
+      expect(lejos(corren[1] as number, 0, rueda.segs)).toBe(Math.max(...posibles));
+    }
+  });
+
+  it("hasta el último tramo están todas arriba, y después corren por el lado más corto hasta su lugar", () => {
+    const f = { corren: [0, 5, 20], de: [0, 1, 2] };
+    for (const t of [0, 3, T_CREEP]) expect(flechasA(f, 24, t, T_CREEP).map(Math.abs)).toEqual([0, 0, 0]);
+    const medio = flechasA(f, 24, T_CREEP + CORRE_LA_FLECHA / 2, T_CREEP);
+    expect(medio[1]).toBeCloseTo(2.5, 9);
+    expect(medio[2]).toBeCloseTo(-2, 9);
+    expect(flechasA(f, 24, T_CREEP + CORRE_LA_FLECHA, T_CREEP)).toEqual([0, 5, 20]);
+  });
+
+  it("lo que separa dos flechas no favorece a nadie: con la misma separación, cada quien gana lo mismo", () => {
+    // Quien mira ve las flechas ya separadas mientras la rueda se arrastra. Con el empate roto por el número del gajo, con seis personas
+    // la separación decía quién era: acá, para cada separación, todos los pares con esa diferencia tienen que dar la misma.
+    for (const n of [2, 3, 4, 5, 6, 8, 11, 12, 18, 24]) {
+      const rueda = ruedaDe(n);
+      for (let salto = 1; salto < n; salto++) {
+        const vistas = new Set<number>();
+        for (let a = 0; a < n; a++) for (let v = 0; v < rueda.rep; v++) {
+          vistas.add(flechasDeLosPremios({ rueda, winners: [a, (a + salto) % n], landing: a + v * n + 0.4, flechas: 2 }).corren[1] as number);
+        }
+        expect(vistas.size, `n ${n}, a ${salto} de distancia`).toBe(1);
+      }
+    }
+  });
+
+  it("si alguien ya ganó, un giro con varios premios no amaga", () => {
+    const gen = sembrar(808);
+    let sustos = 0;
+    for (let i = 0; i < 120; i++) {
+      const ronda = hex(gen), rueda = ruedaDe(18), w = ganadores(ronda, 18, 4), o = { rng: () => 0.5, rueda, ganador: w[1] as number, tomados: new Set([w[0] as number]) };
+      const g = planGiro({ ...o, rng: azarDelLugar(ronda, 2), amaga: false });
+      expect(g.falsa).toBe(false);
+      expect(personasDe(rueda, unidadDe(rueda, Math.floor(flecha(g, g.tiempos.lock))))).toContain(w[1]);
+      if (g.arco === "susto") sustos++;
+    }
+    expect(sustos).toBeGreaterThan(5);
+  });
 });

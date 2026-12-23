@@ -33,7 +33,16 @@
       ]
     },
     {
-      "source": "/(mundos|figuras)/(.*)",
+      "source": "/(mundos|gente|premios)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/(llama|cosas)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

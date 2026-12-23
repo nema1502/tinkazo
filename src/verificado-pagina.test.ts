@@ -57,6 +57,13 @@ describe("la página de vuelta de la verificación", () => {
     expect(guion).not.toMatch(/https?:\/\//);
   });
 
+  it("la que festeja es la llama que acompaña, escondida para el lector de pantalla, y el logo queda solo en la pestaña", () => {
+    const d = abrir();
+    expect([...d.querySelectorAll("main > .llama")].map((n) => [n.getAttribute("aria-hidden"), n.childElementCount])).toEqual([["true", 0]]);
+    expect(html).toMatch(/\.llama \{[^}]*background: url\(\/llama\/festeja\.webp\)/);
+    expect(d.querySelectorAll("body rect")).toHaveLength(0);
+  });
+
   it("en español: terminó esta parte, qué falta en la página de Tinkazo, y un botón grande para volver", () => {
     const d = abrir("", ["es-BO", "es"]);
     expect(d.documentElement.lang).toBe("es");

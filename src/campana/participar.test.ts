@@ -236,6 +236,21 @@ describe("participar.html: antes de la sala", () => {
     expect(localStorage.getItem("tinkazo.equipo.llaves")).toBeNull();
   });
 
+  it("mientras carga, la llama va con su silueta sola: quien entra a anotarse no baja su imagen", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    await abrir();
+    const estado = document.querySelector("#cmp-estado");
+    expect([estado?.textContent, estado?.classList.contains("cmp-cargando"), estado?.querySelectorAll(".cmp-llama").length]).toEqual(["Un momento…", true, 1]);
+    for (const hoja of ["campana.css", "cara/celular.css"]) expect(readFileSync(`src/campana/${hoja}`, "utf8"), hoja).toMatch(/\.cmp-cargando \.cmp-llama \{\s*--i: none;/);
+  });
+
+  it("un aviso que no es de carga ya no es el de la silueta sola", async () => {
+    ponerSala({ campana: [noEsta] });
+    await abrir();
+    expect(document.querySelector("#cmp-estado")?.classList.contains("cmp-cargando")).toBe(false);
+    expect(document.querySelectorAll("#cmp-estado .cmp-llama")).toHaveLength(1);
+  });
+
   it("un enlace sin evento válido muestra que la campaña no existe, sin pedir nada", async () => {
     await abrir("?c=NO");
     expect(llamadas).toHaveLength(0);

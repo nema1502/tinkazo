@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asentar, prepararCelular, propio, SESION } from "../celular-falso";
 import type { DepsDelCelular } from "../celular";
 import { setLang } from "../../idioma";
+import { HUECO, HUECO_ORO, TONOS_GANA } from "../../personajes/tonos";
 import { cuantaGente, escenaDe, vestir } from "./cara";
 import { montarCelular } from "./celular";
 import { estado } from "./estado";
@@ -78,9 +79,11 @@ describe("qué se dibuja en cada pantalla", () => {
   it("el amarillo es solo de quien ganó", async () => {
     await montar(adentro);
     expect(pintados.size).toBeGreaterThan(0);
-    expect([...pintados]).not.toContain("#ffc629");
+    // El dorado de la ropa y el resplandor.
+    const dorados = [HUECO_ORO, TONOS_GANA.claro.brillo?.[1]];
+    for (const color of dorados) expect([...pintados]).not.toContain(color);
     await montar(gano);
-    expect([...pintados]).toContain("#ffc629");
+    for (const color of dorados) expect([...pintados]).toContain(color);
   });
 
   it("un aviso no lleva a nadie: queda la llama", async () => {
@@ -132,7 +135,7 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
   it("en la pestaña queda el dibujo y nunca el nombre, y al usar otra cuenta se borra", async () => {
     await montar({ sesion: async () => ({ cuenta: SESION.cuenta, nombre: "Nora Beltrana" }) });
     const guardado = Object.values({ ...sessionStorage }).join(" ");
-    expect(guardado).toMatch(/[0-4]{40}/);
+    expect(guardado).toMatch(/[.0-9a-g]{40}/);
     expect(guardado.toLowerCase()).not.toMatch(/nora|beltrana/);
     await montar();
     expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
@@ -147,13 +150,19 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     const { raiz } = await montar(adentro);
     estado.nombre = null;
     cara(raiz)?.remove();
+    const suyos = [...pintados];
+    expect(suyos).not.toContain(HUECO);
+    pintados.clear();
     otra.vestir(raiz);
     expect(cara(raiz)?.querySelectorAll(".cara-yo canvas")).toHaveLength(2);
+    // Con sus colores, y no como la silueta de quien no tiene nombre.
+    expect(pintados.size).toBeGreaterThan(8);
+    expect(suyos).toEqual(expect.arrayContaining([...pintados]));
     expect(sessionStorage.getItem(llave)).toBe(suyo);
   });
 
   it("un dibujo guardado que no lo es se ignora", async () => {
-    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify([["<img src=x>"], ["012/01"], [7]]));
+    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify([[["#123456"], ["url(x)"]], ["<img src=x>"], ["012/01"], [7]]));
     vi.resetModules();
     const otra = await import("./cara");
     const { raiz } = await montar(adentro);

@@ -21,6 +21,12 @@ El archivo empieza con sus datos y sigue con el contenido:
 <section class="bl-mundo" data-escena>
   <h1>Sorteá entre tus invitados</h1>
   <h1 lang="en">Pick a random winner from your guests</h1>
+  <div class="bl-gente">
+    <span><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="lista"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear</a>
+  <a lang="en">Draw</a>
 </section>
 ```
 
@@ -50,11 +56,34 @@ De cada archivo salen dos páginas, y ninguna trae el texto de la otra. Es así 
 
 | Se escribe | Sale |
 |---|---|
-| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El personaje de ese nombre. El gesto es `saluda`, `gana` o `parpadea`, o ninguno. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
-| `<dibujo-llama pose="anima"></dibujo-llama>` | La llama, en `saluda`, `anima`, `espera`, `festeja` o `preocupa` |
-| `<dibujo-pixeles>` con una grilla de letras | Una cosa hecha de cuadritos. Las letras son los colores de `src/blog/pixeles.ts` |
+| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El retrato de su muñeco, de los que hay hechos en `src/sitio/muestras.ts`. El gesto es `saluda` o `gana`, o ninguno, y para uno nuevo se suma ahí y se corre `node scripts/retratos-del-sitio.mjs`. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
+| `<dibujo-llama pose="anima"></dibujo-llama>` | La llama, en `saluda`, `anima`, `espera`, `festeja` o `preocupa`. En una `bl-llama` puede llevar una cosa en el lomo, y solo con `anima`: con otra pose el armado se frena |
+| `<dibujo-cosa cual="lista"></dibujo-cosa>` | Una cosa de vinilo, de las de abajo |
+| `<dibujo-paisaje></dibujo-paisaje>` | Los cerros del fondo de una pantalla o de una escena, con los colores de esa escena |
 
-Los tres se ponen como SVG al armar, así que no suman código a la página. Un nombre es solo la manera de elegir una cara: no se muestra.
+Se ponen como SVG al armar, así que no suman código a la página. Un nombre es solo la manera de elegir una cara: no se muestra. Los atributos `class`, `x`, `y`, `width` y `height` pasan al dibujo, así entra suelto o adentro de otro. Mientras la imagen de una cosa o de la llama no llegó, se ve su silueta en el mismo lugar. Cada uno se cierra con su etiqueta y no lleva nada adentro: si no, el armado se frena.
+
+Todos los dibujos de una página se piden al abrirla, así que juntos pesan menos de 240 KB. Una prueba lo mide.
+
+### Las cosas que hay
+
+| `cual` | Qué es | Para contar |
+|---|---|---|
+| `lista` | Una hoja con su carita y un renglón por persona | El archivo de invitados, una lista que se trae |
+| `planilla` | Una hoja de cálculo | Una lista que viene de Excel |
+| `boton` | Una tecla magenta | Algo que se aprieta |
+| `flecha` | La flecha del mouse | Dónde se toca, en la compu |
+| `mano` | Una mano con un dedo en alto | Dónde se toca, en el celular |
+| `lupa` | Una lupa | Algo que no aparece |
+| `silla` | Una silla vacía | Alguien que no vino |
+| `aplauso` | Dos manos que aplauden | Que salió bien |
+| `celular`, `reloj`, `sorpresa` (el regalo) y todos los demás premios menos `usdc` | Los de `docs/premios-vivos.md` | Lo que haga falta |
+
+Una guía nueva se arma con eso y con la gente y la llama, sin dibujar nada. Si de verdad falta una cosa, se suma su molde en `src/games/tres/cosas/moldes.ts`, con el mismo taller de los premios, y se corre `node scripts/cosas-a-imagen.mjs`, que deja su imagen en `public/cosas/`. Una prueba avisa si un molde cambió y su imagen no. No se dibuja nada plano ni con cuadritos.
+
+### Las fotos de la guía
+
+Las tres de `public/blog/` salen de la primera pantalla de la guía ya armada: `pnpm build && node scripts/fotos-del-blog.mjs <nombre>`. Se rehacen si cambia su título, su gente o la llama. La primera pantalla lleva sí o sí su `h1`, su `bl-gente` y una `bl-tecla`: el guion escribe la dirección de la guía en la tecla, y si algo de eso falta se frena y dice qué.
 
 ## Las piezas
 
@@ -70,4 +99,4 @@ El botón de una guía puede llevar a la herramienta lista para traer el archivo
 
 ## Comprobar
 
-`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas y los enlaces, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.
+`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico, que la tecla de la primera pantalla de una guía se vea entera sin bajar y se pueda tocar en toda su cara, y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas y los enlaces, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.

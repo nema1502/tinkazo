@@ -6,7 +6,8 @@
 import qrcode from "qrcode-generator";
 import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Contexto } from "../en-el-build";
-import { conPremio, cuadritos, dibujosDeLaGente, estrellas, fotoDelMundo, gente, hechoConStellar, mundo, papelitos, pie, premio, rayos, tx, txHtml, type Textos } from "../piezas";
+import { svgDeLlama } from "../../ui/llama-lanuda";
+import { conPremio, cuadritos, estrellas, fotoDelMundo, gente, hechoConStellar, mundo, papelitos, pie, premio, premiosAlAcercarse, rayos, tx, txHtml, type Textos } from "../piezas";
 
 /** Los siete juegos del selector, con su clave en el diccionario. */
 export const JUEGOS: readonly (readonly [id: string, clave: string])[] = [
@@ -36,7 +37,10 @@ const entrar = (t: Textos): string => `<div class="hero-ctas"><a class="primary 
 const terminos = (t: Textos): string => txHtml(t, "p", "entrarTerminos", "hero-terminos");
 
 /** Quien ganó en una pantalla chica: la de la sala y la del celular muestran lo mismo. */
-const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores", "termo", { oro: true, aparte: "nora-gana.svg" })}<b>Nora Flores</b>`;
+const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores", "termo", { oro: true, muestra: "más abajo" })}<b>Nora Flores</b>`;
+
+/** La llama festeja detrás de la gente, al final. Pide su imagen al acercarse (`llama-al-acercarse.ts`), y mientras tanto se ve su silueta. */
+const llamaQueFesteja = (): string => svgDeLlama("festeja", "grande").replace(/<image href="\/llama\/([a-z-]+)\.webp\?v=([0-9a-f]+)"/, '<image data-llama="$1" data-v="$2"');
 
 const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}&amp;lead=3">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
 
@@ -55,7 +59,8 @@ export function portada(html: string, c: Contexto): string {
   const justo = (dibujo: "candado" | "estrella" | "celular", n: 1 | 2 | 3): string => `<li class="s-asoma" style="--i:${n}">${cuadritos(dibujo)}${tx(t, "h3", `sJusto${n}T`)}${tx(t, "p", `sJusto${n}B`)}</li>`;
   const uso = (dibujo: Dibujo, n: number): string => `<li class="s-panel s-asoma" style="--i:${n}">${premio(dibujo, "", `--pv-pausa:-${n}s`)}<div>${tx(t, "h3", `uso${n}t`)}${tx(t, "p", `uso${n}b`)}</div></li>`;
   const pregunta = (n: number): string => `<details class="s-panel">${tx(t, "summary", `faq${n}q`)}${n === 5 ? txHtml(t, "p", "faq5a") : tx(t, "p", `faq${n}a`)}</details>`;
-  const nueva = `<div class="s-portada portada-only">
+  // Vive en la página de la herramienta, y muchos premios están abajo o no se ven en una pantalla chica: ninguno se pide al abrir.
+  const nueva = premiosAlAcercarse(`<div class="s-portada portada-only">
   <section class="s-esc s-hero">${mundo("race", { primero: true })}
     <div class="s-flotan" aria-hidden="true">${premio("polera", "s-f1")}${premio("usdc", "s-f2")}${premio("termo", "s-f3")}${premio("torta", "s-f4")}</div>
     <div class="s-dentro">
@@ -88,7 +93,7 @@ export function portada(html: string, c: Contexto): string {
   <section class="s-seccion s-para" id="para-quien">
     ${tx(t, "h2", "sParaT", "s-titulo")}
     <ul>${uso("credencial", 1)}${uso("libro", 2)}${uso("torta", 3)}${uso("bolsa", 4)}</ul>
-    <article class="s-panel s-empresa" data-campana-enlace><div class="s-encima">${conPremio("Rosa Poma", "usdc", { aparte: "rosa.svg" })}</div><div>${tx(t, "h3", "sEmpresaT")}${tx(t, "p", "sEmpresaB")}${tx(t, "a", "ptEmpresaA", "s-boton", ' href="/crear-campana.html"')}</div></article>
+    <article class="s-panel s-empresa" data-campana-enlace><div class="s-encima">${conPremio("Rosa Poma", "usdc", { muestra: "más abajo" })}</div><div>${tx(t, "h3", "sEmpresaT")}${tx(t, "p", "sEmpresaB")}${tx(t, "a", "ptEmpresaA", "s-boton", ' href="/crear-campana.html"')}</div></article>
   </section>
   <section class="s-seccion s-preguntas" id="preguntas">
     ${tx(t, "h2", "faqT", "s-titulo")}
@@ -96,18 +101,17 @@ export function portada(html: string, c: Contexto): string {
   </section>
   <section class="s-esc s-cierre">${mundo("toborochi")}
     <div class="s-dentro">${tx(t, "h2", "sFinT", "s-titulo")}
-      <div class="s-escenario">${gente([8, 9, 8], "s-salta")}${entrar(t)}${terminos(t)}</div>
+      <div class="s-escenario">${llamaQueFesteja()}${gente([8, 9, 8], "s-salta")}${entrar(t)}${terminos(t)}</div>
     </div>
   </section>
   </div>
 
-  `;
+  `);
   const desde = html.indexOf('<section class="hero hero-portada portada-only">'), hasta = html.indexOf('<p class="demo-banner app-only"');
   if (desde < 0 || hasta < desde) throw new Error("La portada de hoy cambió de forma: no se encuentra dónde empieza o dónde termina.");
   const suelto = (href: string, k: string, mas = ""): string => tx(t, "a", k, `s-solo-portada${mas}`, ` href="${href}"`);
   const menu = '<div class="mas-lista" id="mas-lista">';
   return `${html.slice(0, desde)}${nueva}${html.slice(hasta)}`
-    .replace("<body>", () => `<body>\n${dibujosDeLaGente()}`)
     .replace("<header>", '<header class="s-cab">')
     .replace(menu, () => `${menu}\n          ${suelto("/#sortear", "navSortear", " s-angosta")}\n          ${suelto("/#mis-sorteos", "navMis", " s-angosta")}\n          ${suelto("/precios.html", "navPrecios")}\n          ${suelto("/sorteo-verificable.html", "sComprobar")}`)
     .replace(/<footer>[\s\S]*?<\/footer>/, () => pie(t, "inicio"))
