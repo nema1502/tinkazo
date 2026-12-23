@@ -1,0 +1,135 @@
+// @vitest-environment node
+import { PerspectiveCamera, Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+import { MOMENTOS } from "../../../ui/show/escena";
+import { ALTO } from "../gente/gente";
+import { aparece, BAJO, gestoDe, llegada, luzDe, PASOS, pasoDeQuienGana, podiosDe, SEPARA, subeLaTarima, subenLasGradas, tomaDe, viaje } from "./pasos";
+
+const DE = { x: -80, y: 0, z: 10, giro: 0.4 }, A = { x: 0, y: 11, z: 0 };
+const PANTALLAS = [[1366, 768], [1920, 1080], [390, 844], [844, 390], [320, 568]] as const;
+
+describe("los pasos de quien ganó", () => {
+  it("se pone de oro y ataja su premio cuando lo hace la escena en cuadritos", () => {
+    expect(PASOS.oro).toBe(MOMENTOS.brazos);
+    expect(PASOS.ataja).toBe(MOMENTOS.premio);
+    expect(pasoDeQuienGana(PASOS.oro - 0.01, DE, A).oro).toBe(false);
+    expect(pasoDeQuienGana(PASOS.oro, DE, A).oro).toBe(true);
+    expect(pasoDeQuienGana(PASOS.ataja - 0.05, DE, A).premio).toBeGreaterThan(0);
+    expect(pasoDeQuienGana(PASOS.ataja, DE, A).premio).toBe(0);
+  });
+
+  it("va de donde estaba a la tarima sin saltos, y desde ahí no se baja", () => {
+    let antes = pasoDeQuienGana(0, DE, A);
+    expect(antes).toMatchObject({ x: DE.x, y: DE.y, z: DE.z });
+    for (let t = 1 / 120; t < 20; t += 1 / 120) {
+      const p = pasoDeQuienGana(t, DE, A);
+      expect(Math.hypot(p.x - antes.x, p.y - antes.y, p.z - antes.z), `a los ${t.toFixed(2)} s`).toBeLessThan(5);
+      if (t > PASOS.cae) {
+        expect(p.x).toBe(A.x);
+        expect(p.y).toBeGreaterThanOrEqual(A.y);
+      }
+      antes = p;
+    }
+  });
+
+  it("una vez que lo atajó no lo baja: el premio nunca le tapa la cara", () => {
+    for (let t = PASOS.ataja; t < 12; t += 1 / 60) {
+      const p = pasoDeQuienGana(t, DE, A);
+      expect(["ataja", "gana"], `a los ${t.toFixed(2)} s`).toContain(p.pose);
+      // El gesto de atajar, si nadie dice por dónde va, se repite: de ahí venía que bajara los brazos.
+      expect(p.desde).not.toBe("ataja");
+      if (p.pose === "ataja") expect(p.avance).toBeLessThan(0.56);
+    }
+  });
+
+  it("a la misma hora hace lo mismo, se la pida cuando se la pida", () => {
+    const una = pasoDeQuienGana(5.3, DE, A);
+    pasoDeQuienGana(1.1, DE, A);
+    expect(pasoDeQuienGana(5.3, DE, A)).toEqual(una);
+    expect(gestoDe(7, 3.2)).toEqual(gestoDe(7, 3.2));
+  });
+});
+
+it("cuando salta con el premio no da la espalda ni se va de la pantalla: es cuando le sacan la foto", () => {
+  let alto = 0, gira = 0;
+  for (let t = PASOS.baila; t < 40; t += 1 / 60) {
+    const p = pasoDeQuienGana(t, DE, A);
+    alto = Math.max(alto, p.y - A.y);
+    gira = Math.max(gira, Math.abs(p.giro));
+  }
+  expect(alto).toBeGreaterThan(5);
+  // Lo que la cámara deja de margen arriba del premio (`delPodio`).
+  expect(alto).toBeLessThan(10);
+  expect(gira).toBeGreaterThan(0.7);
+  expect(gira).toBeLessThan(1.3);
+});
+
+describe("el podio y la gente", () => {
+  it("con cualquier cantidad nadie comparte lugar, y el primero es el más alto de su fila", () => {
+    for (const porFila of [4, 8]) for (let n = 1; n <= 24; n++) {
+      const p = podiosDe(n, porFila);
+      expect(p).toHaveLength(n);
+      p.forEach((a, i) => p.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(40)));
+      for (const b of p.slice(1, porFila)) expect(p[0]!.y).toBeGreaterThan(b.y);
+    }
+  });
+
+  it("la de adelante llega corriendo y se queda en su lugar", () => {
+    const l = { x: 60, y: 0, z: -6, giro: 0.2 };
+    expect(llegada(0, l, 0).corre).toBe(1);
+    expect(Math.abs(llegada(0, l, 0).x)).toBeGreaterThan(l.x + 60);
+    expect(llegada(0, l, 3)).toMatchObject({ x: l.x, z: l.z, corre: 0 });
+  });
+});
+
+describe("lo que aparece con el golpe", () => {
+  it("las gradas y la gente esperan a que la cámara del juego haya salido, y antes del segundo están todas", () => {
+    expect(subenLasGradas(0.3)).toBeCloseTo(0, 5);
+    for (let i = 0; i < 60; i++) {
+      expect(aparece(0.34, i)).toBeCloseTo(0, 5);
+      expect(aparece(0.9, i)).toBeCloseTo(1, 5);
+    }
+    expect(subeLaTarima(0)).toBeCloseTo(0, 5);
+    // La tarima ya está arriba cuando quien ganó salta.
+    expect(subeLaTarima(PASOS.salta)).toBeCloseTo(1, 5);
+  });
+});
+
+describe("la cámara de la fiesta", () => {
+  /** Dónde cae un punto de la tarima en la pantalla. */
+  const cae = (tau: number, W: number, H: number, libre: { x: number; y: number; w: number; h: number }, cosa: { ancho: number; alto: number }, p: readonly [number, number, number]): [number, number] => {
+    const t = tomaDe(tau, { W, H, libre }, cosa, { elevacion: 0.16, vuelta: 0.22 }), c = new PerspectiveCamera((t.fov * 180) / Math.PI, W / H, 0.5, 4000);
+    c.position.set(t.pos.x, t.pos.y, t.pos.z);
+    c.lookAt(t.mira.x, t.mira.y, t.mira.z);
+    c.setViewOffset(W, H, -t.corre[0], -t.corre[1], W, H);
+    c.updateMatrixWorld();
+    const q = new Vector3(...p).project(c);
+    return [((q.x + 1) / 2) * W, ((1 - q.y) / 2) * H];
+  };
+
+  it.each(PANTALLAS)("de pies a premio, quien ganó entra en lo que deja la placa a %i por %i", (W, H) => {
+    const libre = { x: W * 0.02, y: H * 0.02, w: W * 0.96, h: H * 0.55 }, alto = BAJO + 11 + ALTO + 13 + 34;
+    for (const tau of [1.3, 2, 3.5, 9, 30]) {
+      const [x, arriba] = cae(tau, W, H, libre, { ancho: 74, alto }, [0, 11 + ALTO + 34 + 6, 0]), [, abajo] = cae(tau, W, H, libre, { ancho: 74, alto }, [0, 0, 0]);
+      expect(arriba, `el premio a los ${tau}`).toBeGreaterThan(libre.y - 1);
+      expect(abajo, `los pies a los ${tau}`).toBeLessThan(libre.y + libre.h + 1);
+      expect(Math.abs(x - W / 2)).toBeLessThan(W * 0.05);
+    }
+  });
+
+  it("con ocho, los de las puntas entran a lo ancho", () => {
+    const p = podiosDe(8), medio = Math.max(...p.map((q) => Math.abs(q.x)));
+    for (const x of [-medio - 18, medio + 18]) {
+      const [cx] = cae(4, 1366, 768, { x: 0, y: 60, w: 1366, h: 440 }, { ancho: 2 * medio + SEPARA + 8, alto: 130 }, [x, 20, 0]);
+      expect(cx).toBeGreaterThan(0);
+      expect(cx).toBeLessThan(1366);
+    }
+  });
+
+  it("sale de donde la tenía el juego, llega y se queda. La luz sube con el golpe y nunca queda por debajo de la del juego", () => {
+    expect(viaje(0)).toBe(0);
+    expect(viaje(1.1)).toBe(1);
+    for (let t = 0; t < 10; t += 0.05) expect(luzDe(t)).toBeGreaterThanOrEqual(1);
+    expect(luzDe(5)).toBeGreaterThan(1.1);
+  });
+});

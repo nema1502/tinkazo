@@ -6,13 +6,17 @@ import { auditaCon, paceFactor, params } from "../../state";
 import { conSalidaA2D } from "../permite3d";
 import { pasoIntermedio } from "../en-hora";
 import { contarAlVideo } from "../para-el-video";
+import { hospedar, type Huesped } from "../tres/fiesta/huesped";
+import { cerrarLaFiesta } from "../tres/fiesta/puente";
 import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
 import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
+import { caraDelShow, conMundo } from "../cara";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
-import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
+import { placaDelShow } from "../placas";
+import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Entrada3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
 import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./carrera-cara";
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
 import { formaEn, nivelesDe, type NivelesCarrera } from "./carrera-nombre-nivel";
@@ -66,6 +70,8 @@ import { BORLA_RADIO, LLAMA_ALTO, LLAMA_COLA, LLAMA_HOCICO, LLAMA_LARGO, PELAJES
 const PESO_MARCADA = 2.5e6;
 /** Dónde va la primera en la pantalla en la carrera nueva, en fracción del ancho (entre 0,62 y 0,82 según corre). */
 const AIRE = 0.72;
+/** Quien ya pasó su tanda, con la cara nueva del show: el amarillo es solo de quien ganó. */
+const PASO = 0x22cdbb;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (v: number): number => {
@@ -146,6 +152,7 @@ const MARGEN_LETRERO_Y = 0.5;
 
 /** La vista 3D (carrera-3d.ts), que se ve por defecto en los equipos que pueden (`?motor=3d` solo la fuerza): si está, dibuja el estadio y las llamas; las fichas, la cinta y el cartel siguen siendo de acá. */
   let tres: Vista3D | null = null;
+  let huesped: Huesped<Entrada3D> | null = null;
   /** La cámara del 3D (`carrera-camara.ts`): se arma con la pantalla de ahora y se rearma si cambia. */
   let director3D: Camara3D | null = null;
   /** La hora de juego en que cayó el golpe (`null` mientras no cae): la cámara pasa de la foto al festejo ahí. */
@@ -363,9 +370,13 @@ const MARGEN_LETRERO_Y = 0.5;
 
   /* ------------------------------------------------------------- etiquetas */
   const aspecto: AspectoFicha = {
-    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: conMundo() ? 0.92 : luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
+    get sinCaras() {
+      return P.h < 500;
+    },
   };
-  function crearEtiqueta(): Etiqueta {
+  function crearEtiqueta(persona: number): Etiqueta {
+    const suya = S.figura?.(names[persona] ?? "") ?? null;
     const nombre = (): Text => S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20), align: "center" });
     return armarEtiqueta({
       raiz: new Container(),
@@ -375,6 +386,7 @@ const MARGEN_LETRERO_Y = 0.5;
       rotulo: new Container(),
       rotuloTexto: S.text("", { fontSize: 12, fontWeight: "900", fill: YELLOW, stroke: { color: INK, width: 2, join: "round" } }),
       rotuloFondo: new Graphics(),
+      cara: suya ? new Sprite(suya) : null,
     });
   }
   /** La ficha con el nombre `s` y, a mitad de un cambio de forma, el que se va (`sale`, con `mezcla` de 0 a 1): `carrera-etiqueta.ts`. */
@@ -395,7 +407,7 @@ const MARGEN_LETRERO_Y = 0.5;
     const llama = (d.nueva ? crearLlamaAguayo : crearLlama)(S, { navidad, pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) });
     const raiz = new Container();
     raiz.addChild(llama.root);
-    const etiqueta = crearEtiqueta();
+    const etiqueta = crearEtiqueta(persona);
     corredoras.addChild(raiz);
     etiquetas.addChild(etiqueta.raiz);
     c = { persona, llama, raiz, etiqueta, fase: hash(persona, 7) * 6.28, usada: true };
@@ -859,7 +871,7 @@ const MARGEN_LETRERO_Y = 0.5;
         cartelEstados[j] = e;
         const t = cartelTextos[j];
         if (!t) return;
-        t.style.fill = e === 1 ? YELLOW : CREAM;
+        t.style.fill = e === 1 ? (conMundo() ? PASO : YELLOW) : CREAM;
         t.alpha = e === 2 ? 0.4 : 1;
       });
     }
@@ -912,7 +924,8 @@ const MARGEN_LETRERO_Y = 0.5;
     cartelTextos.forEach((t, j) => {
       if (j >= ordenados.length) t.visible = false;
     });
-    cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 18 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - dis.padX, y0 - dis.padY, dis.w, dis.h, 14 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
   /** Lo que mide de alto la tarjeta del celular con todos los nombres (sin tandas), para que la cámara deje el corral debajo. */
   let altoTarjetaMemo = { clave: "", alto: 0 };
@@ -982,7 +995,8 @@ const MARGEN_LETRERO_Y = 0.5;
       const c = Math.floor(j / dis.filas);
       t.position.set(x0 + c * (anchoCol + hueco), y0 + (ys[j] as number));
     });
-    cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
+    if (conMundo()) placaDelShow(cartelFondo.clear(), x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 20 * u, 1.5 * u);
+    else cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
 
   /** El portón de las tandas: abierto mientras pasan, cerrado cuando las demás se echan. */
@@ -1552,7 +1566,9 @@ const MARGEN_LETRERO_Y = 0.5;
     const dirigida = director3D.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel: S.placaBajo(k.ganadores.length) + 4 * P.u });
     const pose = dirigida.plano === "base" ? null : dirigida.pose;
     // Con el show a horario, el 3D se dibuja una vez por cuadro, en el último paso (`en-hora.ts`), como en el enchufe de los demás juegos.
-    if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
+    // Con la escena de quien ganó ya encima, no se dibuja.
+    if (!caraDelShow()?.tapaElJuego())
+      if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
     // Los letreros SALIDA y META, mientras se ven, cuentan como cajas ya puestas (como SALIDA en el 2D): las fichas los tapaban.
     const letreros = tres.letreros();
     if (auditarMarcha) letreros3Cuadro = letreros.map((c) => [c.x0, c.y0, c.x1, c.y1]);
@@ -1897,6 +1913,8 @@ const MARGEN_LETRERO_Y = 0.5;
   // El prototipo 3D: si no arranca (sin WebGL, sin memoria), el 2D sigue como siempre y no se entera.
   if (fabrica3d) {
     try {
+      // La del premio anterior suelta su contexto: nunca hay dos a la vez.
+      cerrarLaFiesta();
       tres = fabrica3d({
         navidad,
         lienzoPixi: S.view,
@@ -1906,6 +1924,17 @@ const MARGEN_LETRERO_Y = 0.5;
         tema: luz.tema,
         alNoAlcanzar: conSalidaA2D(params.get("motor")) ? volverA2D : undefined,
       });
+      const suya = tres;
+      let suelta = false;
+      const soltar = (): void => {
+        if (suelta) return;
+        suelta = true;
+        suya.destruir();
+      };
+      const recibe = hospedar<Entrada3D>({ vista: () => (suelta ? null : suya), soltar });
+      huesped = recibe;
+      // Desde el golpe lo dibuja la fiesta de quien ganó, con la última entrada.
+      tres = { ...suya, frame: (e) => void (recibe.llega(e) && suya.frame(e)), destruir: soltar };
       // El foco de la corona, el del 3D: solo acá, con el 3D ya arrancado. Si no arrancó, queda el del 2D.
       S.focoSobreTres();
       // El estadio y las llamas del 2D se apagan; las fichas de nombre pasan a la pantalla, sobre el 3D.
@@ -1927,8 +1956,8 @@ const MARGEN_LETRERO_Y = 0.5;
       raiz.addChildAt(etiquetas, Math.max(0, raiz.getChildIndex(S.hud)));
       S.onCleanup(() => {
         etiquetas.parent?.removeChild(etiquetas);
-        tres?.destruir();
-        // Con el show cerrado ya no hay a qué volver (`volverA2D`).
+        // Con el show cerrado ya no hay a qué volver (`volverA2D`). Si la fiesta sigue en este mundo, lo suelta ella.
+        if (!huesped?.seQueda()) tres?.destruir();
         tres = null;
       });
       contarAlVideo(() => ({
@@ -1941,7 +1970,9 @@ const MARGEN_LETRERO_Y = 0.5;
         adelante: () => d.lider(k.t),
       }));
     } catch (err) {
-      console.warn('[3d] no arrancó, sigue el 2D', err);
+      // Sin su lienzo, el estadio pone el mundo sin WebGL encima (`mundo/relevo.ts`).
+      console.warn("[3d] no arrancó", err);
+      tres?.destruir();
       tres = null;
     }
   }
@@ -1964,6 +1995,10 @@ const MARGEN_LETRERO_Y = 0.5;
     cayendo = true;
     anotarSalida(motivo);
     queueMicrotask(() => {
+      if (huesped?.seCayo()) {
+        tres = null;
+        return;
+      }
       const v = tres;
       if (!v) return;
       tres = null;

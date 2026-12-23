@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
-import { CLAVE_SIN_3D_COMPARTIENDO, olvidarSin3DCompartiendo, sin3DCompartiendo } from "./compartir";
-import { anotarSalida, CLAVE_CONTEXTO_PERDIDO, ESPERA_CONTEXTO, medirCuadros, recordarSin3D, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
+import { describe, expect, it, vi } from "vitest";
+import { CLAVE_SIN_3D, tropiezos } from "../permite3d";
+import { ESPERA_CONTEXTO, medirCuadros, recordarTropiezo, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
 /** Un reloj a mano: guarda lo programado y lo corre cuando la prueba avanza la hora. */
 function relojFalso(): RelojVigia & { avanzar(ms: number): void } {
@@ -47,170 +46,48 @@ function pestanaFalsa(oculta = false): Visibilidad & { esconder(): void; mostrar
   };
 }
 
-const perdida = (): Event => new Event("webglcontextlost", { cancelable: true });
-const vuelta = (): Event => new Event("webglcontextrestored");
-
-describe("recordarSin3D", () => {
-  it("anota la hora en el navegador, y eso deja al 3D afuera por un día", () => {
-    const guardado = new Map<string, string>();
-    recordarSin3D({ setItem: (k, v) => void guardado.set(k, v) }, 1_000_000);
-    expect(guardado.get(CLAVE_SIN_3D)).toBe("1000000");
-    expect(sin3DVigente(guardado.get(CLAVE_SIN_3D) ?? null, 1_000_000 + 23 * 3_600_000)).toBe(true);
-    expect(sin3DVigente(guardado.get(CLAVE_SIN_3D) ?? null, 1_000_000 + 86_400_000)).toBe(false);
-  });
-
-  it("si no se puede guardar, no falla", () => {
-    expect(() => recordarSin3D({ setItem: () => { throw new Error("lleno"); } }, 1)).not.toThrow();
-    expect(() => recordarSin3D(null, 1)).not.toThrow();
+describe("medirCuadros: lo que no hay que medir", () => {
+  it("la fiesta larga va con menos cuadros a propósito, y al volver ese rato no cuenta como un cuadro lento", () => {
+    const g = { cuadro: vi.fn(), pausa: vi.fn() }, m = medirCuadros(g, pestanaFalsa());
+    m.tic(0);
+    m.tic(16);
+    for (let i = 0; i < 5; i++) m.pausa();
+    expect(g.pausa).toHaveBeenCalledOnce();
+    m.tic(30_000);
+    m.tic(30_016);
+    expect(g.cuadro.mock.calls).toEqual([[16], [16]]);
   });
 });
 
-describe("anotarSalida: qué se recuerda según por qué se pasó al 2D", () => {
-  const hora = 3_600_000;
-  const almacen = (): { guardado: Map<string, string>; setItem(k: string, v: string): void; getItem(k: string): string | null } => {
+const perdida = (): Event => new Event("webglcontextlost", { cancelable: true });
+const vuelta = (): Event => new Event("webglcontextrestored");
+
+describe("recordarTropiezo: el show bajó hasta el mínimo", () => {
+  const almacen = (guardado: Map<string, string>) => ({ getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) });
+
+  it("anota la hora de cada vez en el navegador, y se queda con las dos últimas", () => {
     const guardado = new Map<string, string>();
-    return { guardado, setItem: (k, v) => void guardado.set(k, v), getItem: (k) => guardado.get(k) ?? null };
-  };
-
-  it("el 3D lento queda recordado por un día", () => {
-    const a = almacen();
-    expect(anotarSalida("lento", a, 1_000_000)).toBe(true);
-    expect(a.guardado.get(CLAVE_SIN_3D)).toBe("1000000");
-  });
-
-  it("sin motivo, como el 3D lento", () => {
-    const a = almacen();
-    expect(anotarSalida(undefined, a, 1_000_000)).toBe(true);
-    expect(a.guardado.has(CLAVE_SIN_3D)).toBe(true);
-  });
-
-  it("un solo corte del contexto (el proyector que se enchufa, la placa que se reinicia) no apaga el 3D de los shows que siguen", () => {
-    const a = almacen();
-    expect(anotarSalida("contexto", a, 1_000_000)).toBe(false);
-    expect(a.guardado.has(CLAVE_SIN_3D)).toBe(false);
-    expect(a.guardado.get(CLAVE_CONTEXTO_PERDIDO)).toBe("1000000");
-  });
-
-  it("dos cortes en el mismo día sí: ese navegador no sostiene el 3D", () => {
-    const a = almacen();
-    anotarSalida("contexto", a, 1_000_000);
-    expect(anotarSalida("contexto", a, 1_000_000 + 5 * hora)).toBe(true);
-    expect(a.guardado.get(CLAVE_SIN_3D)).toBe(String(1_000_000 + 5 * hora));
-  });
-
-  it("dos cortes en días distintos no: cada uno es un tropiezo suelto", () => {
-    const a = almacen();
-    anotarSalida("contexto", a, 1_000_000);
-    expect(anotarSalida("contexto", a, 1_000_000 + 25 * hora)).toBe(false);
-    expect(a.guardado.has(CLAVE_SIN_3D)).toBe(false);
-  });
-
-  it("mientras se comparte pantalla no se anota nada: lo lento era la transmisión, no el equipo", () => {
-    for (const motivo of ["lento", "contexto"] as const) {
-      const a = almacen();
-      // Un corte de antes en el mismo día tampoco suma uno nuevo.
-      a.setItem(CLAVE_CONTEXTO_PERDIDO, String(1_000_000 - hora));
-      expect(anotarSalida(motivo, a, 1_000_000, true), motivo).toBe(false);
-      expect(a.guardado.has(CLAVE_SIN_3D), motivo).toBe(false);
-      expect(a.guardado.get(CLAVE_CONTEXTO_PERDIDO), motivo).toBe(String(1_000_000 - hora));
-    }
-  });
-
-  describe("el modo para compartir de la pestaña, como lo llaman el enchufe y la carrera (anotarSalida(motivo))", () => {
-    afterEach(() => vi.unstubAllGlobals());
-    const pestana = (compartir: boolean): void => {
-      vi.stubGlobal("sessionStorage", { getItem: (k: string) => (k === "tinkazo.compartir" && compartir ? "1" : null) });
-    };
-
-    it("con el modo prendido, la salida por lentitud no apaga el 3D del día ni lo deja en nivel bajo", () => {
-      pestana(true);
-      const a = almacen();
-      vi.stubGlobal("localStorage", a);
-      expect(anotarSalida("lento")).toBe(false);
-      expect(a.guardado.size).toBe(0);
+    const horas = [1_000_000, 2_000_000, 3_000_000];
+    const cuantas = horas.map((h) => {
+      recordarTropiezo(almacen(guardado), h, false);
+      return tropiezos(guardado.get(CLAVE_SIN_3D) ?? null, h + 1).length;
     });
-
-    it("con el modo prendido, la salida por lentitud se recuerda en la pestaña: los shows que siguen, mientras se comparte, abren en 2D", () => {
-      const a = almacen();
-      const pestanaGuardada = almacen();
-      expect(anotarSalida("lento", a, 1_000_000, true, pestanaGuardada)).toBe(false);
-      expect(a.guardado.size).toBe(0);
-      expect(pestanaGuardada.guardado.get(CLAVE_SIN_3D_COMPARTIENDO)).toBe("1");
-      // Un solo corte del contexto no deja la pestaña sin 3D: le pasa a un equipo capaz.
-      const b = almacen();
-      expect(anotarSalida("contexto", a, 1_000_000, true, b)).toBe(false);
-      expect(b.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
-      // Sin el modo, la pestaña no se toca: se anota como siempre en el navegador.
-      const c = almacen();
-      expect(anotarSalida("lento", almacen(), 1_000_000, false, c)).toBe(true);
-      expect(c.guardado.size).toBe(0);
-    });
-
-    it("dos cortes del contexto mientras se comparte, en la misma pestaña: los shows que siguen abren en 2D, sin tocar el navegador", () => {
-      const a = almacen();
-      const b = almacen();
-      expect(anotarSalida("contexto", a, 1_000_000, true, b)).toBe(false);
-      expect(b.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
-      expect(anotarSalida("contexto", a, 1_000_000 + hora, true, b)).toBe(false);
-      expect(b.guardado.get(CLAVE_SIN_3D_COMPARTIENDO)).toBe("1");
-      expect(a.guardado.size).toBe(0);
-      // En otra pestaña, el primer corte es el primero.
-      const c = almacen();
-      anotarSalida("contexto", a, 1_000_000 + 2 * hora, true, c);
-      expect(c.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
-    });
-
-    it("al apagar el modo se olvida lo de la pestaña: si se vuelve a prender, el 3D se prueba de nuevo", () => {
-      const sesion = new Map<string, string>([["tinkazo.compartir", "1"]]);
-      vi.stubGlobal("sessionStorage", {
-        getItem: (k: string) => sesion.get(k) ?? null,
-        setItem: (k: string, v: string) => void sesion.set(k, v),
-        removeItem: (k: string) => void sesion.delete(k),
-      });
-      anotarSalida("contexto", almacen(), 1_000_000);
-      expect(anotarSalida("lento", almacen(), 1_000_000)).toBe(false);
-      expect(sin3DCompartiendo()).toBe(true);
-      olvidarSin3DCompartiendo();
-      sesion.set("tinkazo.compartir", "1");
-      expect(sin3DCompartiendo()).toBe(false);
-      // Tampoco queda el corte suelto de antes: uno nuevo es el primero.
-      anotarSalida("contexto", almacen(), 1_000_000);
-      expect(sin3DCompartiendo()).toBe(false);
-      // Sin almacenamiento de la pestaña, no falla.
-      vi.stubGlobal("sessionStorage", { removeItem: () => { throw new Error("sin permiso"); } });
-      expect(() => olvidarSin3DCompartiendo()).not.toThrow();
-    });
-
-    it("sin3DCompartiendo: solo mientras el modo sigue prendido en esa pestaña", () => {
-      const sesion = new Map<string, string>([["tinkazo.compartir", "1"]]);
-      vi.stubGlobal("sessionStorage", {
-        getItem: (k: string) => sesion.get(k) ?? null,
-        setItem: (k: string, v: string) => void sesion.set(k, v),
-      });
-      expect(sin3DCompartiendo()).toBe(false);
-      expect(anotarSalida("lento", almacen(), 1_000_000)).toBe(false);
-      expect(sin3DCompartiendo()).toBe(true);
-      // Se apaga el modo con el botón: el 3D vuelve en esa misma pestaña.
-      sesion.delete("tinkazo.compartir");
-      expect(sin3DCompartiendo()).toBe(false);
-      // Sin almacenamiento de la pestaña, no falla y no apaga nada.
-      vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("sin permiso"); }, setItem: () => { throw new Error("lleno"); } });
-      expect(() => anotarSalida("lento", almacen(), 1_000_000, true)).not.toThrow();
-      expect(sin3DCompartiendo()).toBe(false);
-    });
-
-    it("con el modo apagado, se anota como siempre", () => {
-      pestana(false);
-      const a = almacen();
-      vi.stubGlobal("localStorage", a);
-      expect(anotarSalida("lento")).toBe(true);
-      expect(a.guardado.has(CLAVE_SIN_3D)).toBe(true);
-    });
+    expect(cuantas).toEqual([1, 2, 2]);
+    expect(guardado.get(CLAVE_SIN_3D)).toBe("2000000 3000000");
+    // Una semana después, la que ya venció no se arrastra.
+    recordarTropiezo(almacen(guardado), 3_000_000 + 8 * 86_400_000, false);
+    expect(guardado.get(CLAVE_SIN_3D)).toBe(String(3_000_000 + 8 * 86_400_000));
   });
 
-  it("si no se puede leer ni guardar, no pasa nada", () => {
-    expect(() => anotarSalida("contexto", { setItem: () => { throw new Error("lleno"); }, getItem: () => { throw new Error("sin permiso"); } }, 1)).not.toThrow();
-    expect(() => anotarSalida("contexto", null, 1)).not.toThrow();
+  it("mientras se comparte la pantalla no se anota: lo que no alcanzó fue el equipo transmitiendo", () => {
+    const guardado = new Map<string, string>();
+    recordarTropiezo(almacen(guardado), 1, true);
+    expect(guardado.size).toBe(0);
+  });
+
+  it("si no se puede guardar, no falla", () => {
+    expect(() => recordarTropiezo({ getItem: () => null, setItem: () => { throw new Error("lleno"); } }, 1, false)).not.toThrow();
+    expect(() => recordarTropiezo(null, 1, false)).not.toThrow();
   });
 });
 

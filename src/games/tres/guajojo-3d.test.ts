@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, Scene, Vector3, type InstancedMesh, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "../pixi/kit/azar";
@@ -8,7 +8,10 @@ import {
   Z_META, Z_PALO, Z_ULTIMOS, faseDe, geoDe, planGuajojo, proyectar, sentadaDe, xDe, zDe, type Pant,
 } from "../pixi/guajojo-plan";
 import { TEXTOS } from "../pixi/guajojo-textos";
-import { aplicarPose } from "./camara";
+import { aplicarPose, type Pose3D } from "./camara";
+import { PERSONA_DE_ANTES } from "./figuras";
+import { fabricaGuajojo } from "./guajojo-3d";
+import { Basura, type Motor3D } from "./motor";
 import {
   CUERPO_PX, D0, PERFIL, PROF, U_MUNDO, aDibujo, alturaExtra, altoCamara, altoDelPalo, camaraDe, colocar, cuerpo3D, entradaVacia, escalaEn, focal,
   mapaDelMundo, mitadEnCuerpos, pantallaDe, type GeoG,
@@ -282,5 +285,27 @@ describe("lo liviano no trae three.js y nada usa azar", () => {
   it("registro: el Guajojó tiene versión en 3D", async () => {
     const { tiene3D } = await import("./registro");
     expect(tiene3D("guajojo")).toBe(true);
+  });
+});
+
+describe("en la fiesta de quien ganó nadie está dos veces", () => {
+  it.each([18, 80])("con %i personas, todo lo que dibuja a la gente se puede esconder: la figura, su contorno, su farol y su sombra", (n) => {
+    const escena = new Scene(), camara = new PerspectiveCamera();
+    const motor = {
+      escena, camara, basura: new Basura(), tema: "oscuro", auditoria: null, ajustes: { nivel: "media", sombras: "ovalo", particulas: 1, pixelRatio: 1, antialias: false },
+      renderer: { info: { render: { calls: 0, triangles: 0 } } }, alCambiarNivel: () => undefined, tamano: () => ({ w: 1366, h: 768 }),
+      cuadro: (_e: unknown, _p: unknown, dibujar: (m: unknown, pose: Pose3D) => void) => dibujar(mapaDelMundo(), { pos: [0, 0, 10], mira: [0, 0, 0], fov: 0.6, giro: 0 }),
+    } as unknown as Motor3D;
+    const vista = fabricaGuajojo(motor, { tema: "oscuro", auditar: false }), g = geoDe(PANTALLAS[0] as Pant);
+    const mallas = (): Object3D[] => {
+      const van: Object3D[] = [];
+      escena.traverse((o) => void ((o as InstancedMesh).isInstancedMesh && van.push(o)));
+      return van;
+    };
+    vista.frame({ ...entradaVacia(n, n <= 60, []), w: 1366, h: 768, geo: g });
+    const deGente = mallas().filter((o) => [n, 2 * n].includes((o as InstancedMesh).instanceMatrix.count));
+    expect(deGente.length).toBeGreaterThan(8);
+    for (const o of deGente) expect(o.name).toBe(PERSONA_DE_ANTES);
+    for (const o of mallas()) if ((o.userData as { figura?: string }).figura === "persona") expect(o.name).toBe(PERSONA_DE_ANTES);
   });
 });

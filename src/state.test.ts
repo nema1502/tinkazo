@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARRILES_CARRERA } from "./ui/recomendar";
 
 /** `state.ts` lee `location.search` al cargarse, y vitest corre en Node. */
 async function load(search = "") {
@@ -77,18 +78,38 @@ describe("playableGame", () => {
   it("keeps the existing caps working", async () => {
     const s = await load();
     expect(s.playableGame("wheel", 24)).toBe("wheel");
-    // La ruleta llega a 200 con gajos que reúnen grupos; pasado eso, la tómbola.
+    // La ruleta llega a 200 con gajos que reúnen grupos; pasado eso, la carrera, y con más premios que carriles, la piñata.
     expect(s.playableGame("wheel", 25)).toBe("wheel");
     expect(s.playableGame("wheel", 200)).toBe("wheel");
-    expect(s.playableGame("wheel", 201)).toBe("tombola");
+    expect(s.playableGame("wheel", 201)).toBe("race");
+    const premios = (k: number): number[] => Array.from({ length: k }, (_, i) => i);
+    expect(s.playableGame("wheel", 201, undefined, premios(CARRILES_CARRERA))).toBe("race");
+    expect(s.playableGame("wheel", 201, undefined, premios(CARRILES_CARRERA + 1))).toBe("pinata");
     // El Sapo juega una clasificatoria con cualquier cantidad: solo no puede con más de 12 ganadores.
     expect(s.playableGame("sapo", 12)).toBe("sapo");
-    expect(s.playableGame("sapo", 200)).toBe("sapo");
-    expect(s.playableGame("sapo", 50, undefined, Array.from({ length: 13 }, (_, i) => i))).toBe("race");
+    expect(s.playableGame("sapo", 500)).toBe("sapo");
+    expect(s.playableGame("sapo", 500, undefined, premios(s.SAPO_MAX))).toBe("sapo");
+    // A la carrera no, que solo corren ocho: a la ruleta, y con más gente de la que entra, a la piñata.
+    expect(s.playableGame("sapo", 13, undefined, premios(s.SAPO_MAX + 1))).toBe("wheel");
+    expect(s.playableGame("sapo", 200, undefined, premios(60))).toBe("wheel");
+    expect(s.playableGame("sapo", 201, undefined, premios(s.SAPO_MAX + 1))).toBe("pinata");
+    expect(s.playableGame("pinata", 500, undefined, premios(60))).toBe("pinata");
     expect(s.playableGame("race", 500)).toBe("race");
     expect(s.playableGame("teleferico", 500)).toBe("teleferico");
   });
 
+  it("el que reemplaza a otro siempre puede con esa gente y esos premios", async () => {
+    const s = await load(), mal: string[] = [];
+    for (const juego of ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"] as const) {
+      for (const gente of [2, 12, 13, 200, 201, 500]) for (const k of [1, 2, 8, 9, 12, 13, 60]) {
+        if (k > gente) continue;
+        const premios = Array.from({ length: k }, (_, i) => i), va = s.playableGame(juego, gente, undefined, premios);
+        const entra = va === juego || (va === "race" ? k <= CARRILES_CARRERA : va === "wheel" ? gente <= s.WHEEL_MAX : va === "pinata");
+        if (!entra || s.playableGame(va, gente, undefined, premios) !== va || s.juegoQueSeJuega(juego, gente, k, true) !== va) mal.push(`${juego} ${gente} ${k}: ${va}`);
+      }
+    }
+    expect(mal).toEqual([]);
+  });
 
 });
 

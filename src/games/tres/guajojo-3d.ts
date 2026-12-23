@@ -6,7 +6,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { hashDe } from "../pixi/kit/azar";
 import { SombrasDeContacto } from "./escena";
-import { Instancias, Materiales } from "./figuras";
+import { Instancias, Materiales, PERSONA_DE_ANTES } from "./figuras";
 import { sinAzarDeTres } from "./ids";
 import { D0, PERFIL, PROF, alturaExtra, altoDelPalo, camaraDe, colocar, cuerpo3D, focal, mapaDelMundo, mitadEnCuerpos, suave, type EntradaGuajojo, type GeoG } from "./guajojo-3d-mapa";
 import { Basura, definir3D } from "./motor";
@@ -436,6 +436,8 @@ const fabrica: Fabrica3D<EntradaGuajojo> = (motor, o) => {
       casco(cabs, esfera(0.148)),
     ];
     const sombras = new SombrasDeContacto(motor, n, 0.35);
+    // En la fiesta de quien ganó están los muñecos de la lista: estas figuras, con su farol y su sombra, no.
+    for (const malla of [...[piernas, torsos, brazos, manos, cabs, pelos, chullos, faroles, halos].map((i) => i.malla), ...cascos, sombras.malla]) malla.name = PERSONA_DE_ANTES;
     // El color de cada persona: el mismo del 2D. El pelo y el chullo salen del mismo hash que en el 2D.
     const cols: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -764,6 +766,8 @@ const fabrica: Fabrica3D<EntradaGuajojo> = (motor, o) => {
   };
 };
 
+/** Para las pruebas: la vista sin el motor de verdad. */
+export const fabricaGuajojo = fabrica;
 export const montaje = definir3D(fabrica);
 
 /** Lo que `registro.ts` busca: el Guajojó aparece en 3D sin editar ningún otro archivo compartido. */

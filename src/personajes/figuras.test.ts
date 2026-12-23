@@ -172,7 +172,7 @@ describe("la figura de un nombre", () => {
 
   it("nunca junta dos piezas que se leen mal", () => {
     for (let i = 0; i < 20_000; i++) {
-      const e = elegir(de(`n${i}`)), conLentes = !!CARAS[e.cara]?.[2];
+      const e = elegir(de(`n${i}`)), conLentes = !!CARAS[e.cara]?.split(" ")[2];
       expect(`${e.pelo} ${e.cuerpo}`).not.toMatch(NO_VAN);
       // El pelo claro con lentes se leía como canas, y eso ya dice algo de la persona.
       if (conLentes && e.tonoPelo === "claro") expect(e.pelo).toMatch(GORRO);

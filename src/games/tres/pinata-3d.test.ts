@@ -5,7 +5,7 @@ import { createPile } from "../pixi/pinata-monton";
 import { calendarioDePalos } from "../pixi/pinata-plan";
 import { aplicarPose, camaraDeEscena, perfilFiel, escala3D, type Pose3D } from "./camara";
 import { hash } from "./ids";
-import { Materiales } from "./figuras";
+import { Materiales, PERSONA_DE_ANTES } from "./figuras";
 import type { Motor3D } from "./motor";
 import { Basura } from "./motor";
 import { fabricaPinata, luzDeCorona } from "./pinata-3d";
@@ -248,7 +248,9 @@ describe("el palo del chico toca la olla", () => {
         const dy = Math.max(0.3 * reach, Math.min(0.95 * reach, handY - py));
         const kidX = px - Math.sqrt(reach * reach - dy * dy) - MANO_X * ks;
         const aim = Math.atan2(py - handY, px - (kidX + MANO_X * ks));
-        const chico = crearChico(ctx());
+        const c = ctx(), chico = crearChico(c);
+        // En la fiesta de quien ganó se va: ahí están los muñecos de la lista.
+        expect(c.escenario.children.map((o) => o.name)).toEqual([PERSONA_DE_ANTES]);
         chico.poner({ x: kidX, y: piso - ky, z: 0, esc: ks, estira: 1, vueltas: 3, inclina: 0, paso: 0, amp: 0, palo: aim, mareo: 0, t: 5, remera: 0xe93d9c });
         const cx = px, cy = piso - py;
         const d = Math.hypot(chico.punta[0] - cx, chico.punta[1] - cy, chico.punta[2]);

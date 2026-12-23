@@ -1,6 +1,8 @@
 import type { Beacon } from "../../state";
 import type { Caja3D } from "./caja";
 import type { Motor3D } from "./motor";
+import type { Nivel3D } from "./calidad";
+import type { FiestaDelMundo } from "./fiesta/escena";
 import type { MotivoSalida } from "./salida-2d";
 
 /**
@@ -57,6 +59,8 @@ export interface Vista3D<E extends EntradaBase = EntradaBase> {
   pantallaDe(id: number): Pantalla3D | null;
   /** El mundo 2D cambió (otro tamaño de pantalla): rearma lo fijo. Opcional. */
   reconstruir?(): void;
+  /** La fiesta de quien ganó en este mundo (`fiesta/`). La suma el motor. */
+  readonly festejo?: FiestaDelMundo;
   /** Suelta lo que la vista creó. El motor (renderer, escena, contexto) lo suelta `enchufar3D`. */
   destruir(): void;
 }
@@ -67,8 +71,10 @@ export interface OpcionesVista {
   tema: "claro" | "oscuro";
   /** `?auditar=3d`: anotar cuadros por segundo y posiciones en `window.__tres`. */
   auditar: boolean;
-  /** El 3D no alcanza en este equipo (`salida-2d.ts`), y por qué: lo pasa `enchufar3D` cuando el juego sabe volver al 2D. */
-  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  /** El navegador perdió el contexto de WebGL y no lo devolvió (`salida-2d.ts`), y el nivel en que iba: lo pasa `enchufar3D`, que rearma la vista. */
+  alNoAlcanzar?: (motivo?: MotivoSalida, nivel?: Nivel3D) => void;
+  /** Se arma otra vez en el mismo show: el nivel en que iba la que se perdió (`nivelInicial3D`). */
+  veniaDe?: Nivel3D | undefined;
   /** Dibujar en una caja de la página y no en la pantalla del show (`caja.ts`). El show nunca la pasa. */
   caja?: Caja3D;
 }

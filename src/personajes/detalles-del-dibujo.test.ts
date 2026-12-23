@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { armar, PIEZAS, type Eleccion, type Grilla } from "./figuras";
 import { GORRO, LLEVA, type Expresion } from "./motor";
-import { trazos } from "./piezas";
-import { TONOS, TONOS_GANA, type Tonos } from "./tonos";
+import { dibujoDe } from "./piezas";
 
 /** La primera pieza de cada grupo, de frente y mirando hacia el mismo lado. */
 const una = <T>(lista: readonly T[]): T => lista[0] as T;
@@ -43,44 +42,9 @@ function huecosDeFondo(g: Grilla): string[] {
   return encerradas;
 }
 
-describe("quien gana", () => {
-  it("se pinta con los tonos de siempre, en amarillo, y el detalle se lee igual de bien", () => {
-    /** El contraste entre dos colores, como lo mide la guía de accesibilidad. */
-    const luz = (hex: string): number => {
-      const [r, g, b] = [1, 3, 5].map((i) => {
-        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      }) as [number, number, number];
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const contraste = (a: string, b: string): number => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05);
-    const mide = (t: Tonos): number[] => [contraste(t.principal, t.detalle), contraste(t.medio, t.detalle), contraste(t.principal, t.medio), contraste(t.sombra, t.detalle)];
-    for (const tema of ["oscuro", "claro"] as const) {
-      const gana = TONOS_GANA[tema], siempre = TONOS[tema];
-      // El contorno y el detalle son los mismos: solo cambian los dos tonos de la figura.
-      expect([gana.detalle, gana.borde]).toEqual([siempre.detalle, siempre.borde]);
-      expect(gana.principal).not.toBe(siempre.principal);
-      const [principal, medio, entreTonos, sombra] = mide(gana) as [number, number, number, number];
-      expect(principal, tema).toBeGreaterThanOrEqual(7);
-      expect(medio, tema).toBeGreaterThanOrEqual(4.5);
-      expect(entreTonos, tema).toBeGreaterThanOrEqual(1.3);
-      expect(sombra, tema).toBeGreaterThanOrEqual(7);
-      // El resplandor es solo de quien ganó.
-      expect(gana.brillo).toHaveLength(2);
-      expect(siempre.brillo).toBeUndefined();
-    }
-  });
-});
-
 describe("la mano que saluda", () => {
   it("tiene cuatro dedos levantados y, más abajo, el pulgar", () => {
-    const g = Array.from({ length: 54 }, () => Array<number>(W).fill(0));
-    for (const [, x, y, ancho, alto, veces, dx, dy] of trazos("gestos", "saluda", "grande")) {
-      for (let r = 0; r < veces; r++) for (let j = 0; j < alto; j++) for (let i = 0; i < ancho; i++) {
-        const fila = g[y + r * dy + j];
-        if (fila) fila[x + r * dx + i] = 1;
-      }
-    }
+    const g = Array.from({ length: 54 }, (_, y) => [...dibujoDe("gestos", "saluda", W).slice(y * W, (y + 1) * W)]);
     /** Cuántos tramos pintados, separados por celdas vacías, tiene una fila. */
     const tramos = (fila: readonly number[]): number => fila.filter((v, x) => v && !fila[x - 1]).length;
     // De arriba abajo: primero asoman los dedos, hasta que están los cuatro, y después se suma el pulgar.
@@ -96,8 +60,8 @@ describe("la ropa", () => {
     const conLuz: string[] = [], sinSombra: string[] = [];
     for (const cuerpo of PIEZAS.cuerpos) {
       const g = armar({ ...BASE, cuerpo, tonoCuerpo: "claro" }, "grande");
-      const claras = trazos("cuerpos", cuerpo, "grande").filter(([tono]) => tono === "a");
-      const llega = (desde: number, hasta: number): boolean => claras.some(([, x, , ancho]) => x + ancho > desde && x < hasta);
+      const dibujo = dibujoDe("cuerpos", cuerpo, W);
+      const llega = (desde: number, hasta: number): boolean => dibujo.some((v, p) => v === 1 && p % W >= desde && p % W < hasta);
       const hay = (desde: number, hasta: number, valor: number): boolean => g.slice(38).some((fila) => fila.slice(desde, hasta).includes(valor));
       // Donde la ropa clara llega al costado, ahí está la sombra.
       if (llega(41, 45) && !hay(41, 45, 3)) sinSombra.push(cuerpo);

@@ -1,0 +1,91 @@
+/**
+ * Las páginas de lectura: los juegos, cómo funciona, seguridad, historia y términos. No se escriben de nuevo: su contenido es el de su
+ * archivo, palabra por palabra, y acá se le cambia la entrada y se le ponen las piezas nuevas. Así los textos legales no pueden cambiar
+ * sin querer.
+ */
+import type { Dibujo } from "../../premios-vivos/dibujos";
+import type { Contexto, Pagina } from "../en-el-build";
+import { conPremio, cuadritos, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
+import { sinFlecha } from "../textos";
+
+const COMILLAS = '"';
+
+/** Un pedazo entre dos marcas, sin ellas, o un error si la página cambió de forma. */
+function entre(html: string, desde: string, hasta: string): string {
+  const a = html.indexOf(desde), b = html.indexOf(hasta, a + desde.length);
+  if (a < 0 || b < 0) throw new Error(`La página ya no trae ${desde}`);
+  return html.slice(a + desde.length, b);
+}
+
+/** La clave de lo primero que lleva esa marca: el rótulo, el titular o la bajada de la página. */
+function claveDe(html: string, marca: string): string {
+  const etiqueta = entre(html, marca, ">"), k = /data-i="([^"]+)"/.exec(etiqueta)?.[1];
+  if (!k) throw new Error(`Lo que lleva ${marca} ya no tiene su texto`);
+  return k;
+}
+
+/**
+ * Los bloques que dependen de lo que está prendido, resueltos al armar: el que va sale escrito con sus números, y el que no va no viaja.
+ * El de la compra queda como está, porque también se abre en un piloto.
+ */
+export function abrirMoldes(html: string, c: Contexto): string {
+  let salida = html;
+  for (const [marca, cual] of [["data-con-comision", c.comision], ["data-con-retiro", c.retiro], ["data-con-evento", c.evento]] as const) {
+    const abre = `<template ${marca}>`, cierra = "</template>";
+    for (let a = salida.indexOf(abre); a >= 0; a = salida.indexOf(abre)) {
+      const b = salida.indexOf(cierra, a);
+      if (b < 0) throw new Error(`Un ${abre} no se cierra`);
+      salida = salida.slice(0, a) + (cual.hay ? cual.poner(salida.slice(a + abre.length, b)) : "") + salida.slice(b + cierra.length);
+    }
+  }
+  return salida;
+}
+
+/** El contenido de hoy sin su entrada y sin los estilos escritos a mano, que eran los del aspecto anterior. */
+function contenido(c: Contexto): string {
+  const main = entre(c.deHoy, "<main>", "</main>"), fin = main.indexOf("</section>") + "</section>".length;
+  return sinFlecha(abrirMoldes(main.slice(fin), c))
+    .replace(/ style="[^"]*"/g, "")
+    .replaceAll('class="primary cta cta-pagina"', 'class="primary cta cta-pagina s-tecla"')
+    .replaceAll('<details class="tecnico">', '<details class="tecnico s-panel">');
+}
+
+interface Cara {
+  readonly aqui: Aqui;
+  readonly fondo: string;
+  readonly figura: string;
+  /** Lo que se le cambia al contenido, si algo. */
+  readonly arreglo?: (html: string, t: Textos) => string;
+}
+
+const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Cara): Pagina => (c) => {
+  const { t, deHoy } = c;
+  return {
+    aqui,
+    clase: `s-lectura s-${nombre}`,
+    main: `
+  <section class="s-esc s-entrada">${fondo}
+    <div class="s-dentro"><div class="s-dice">${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}sticker${COMILLAS}`), "s-rotulo")}${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}lead${COMILLAS}`), "lead s-bajada")}</div><div class="s-figura">${figura}</div></div>
+  </section>
+  <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
+    guiones: ["/src/sitio/lectura.ts"],
+    hojas: ["/src/sitio/lectura.css"],
+  };
+};
+
+const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa);
+
+/** Cada juego con su foto en 3D y su botón para verlo. */
+function losJuegos(html: string, t: Textos): string {
+  return html
+    .replace(/<picture>\s*<source srcset="\/juegos\/([a-z]+)-light\.webp"[\s\S]*?alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}&amp;lead=3" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race" })}</a><!--${id}-->`)
+    .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}&amp;lead=3"`)}${cierre}`);
+}
+
+export const LECTURA: Readonly<Record<string, Pagina>> = {
+  "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundoAtras("guajojo"), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos }),
+  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: cuadritos("estrella") }),
+  "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: cuadritos("candado") }),
+  "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "" }),
+  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro") }),
+};

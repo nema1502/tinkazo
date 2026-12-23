@@ -1,7 +1,7 @@
 import { playableGame, type Beacon, type Game } from "../../state";
 import { sonidoDelJuego } from "../../sound";
-import { puedeBajar3D, topeDel3D, usa3D } from "../engine";
-import { conTope, marcarBajado3D } from "../tres/registro";
+import { usa3D } from "../engine";
+import { conTope, TOPE_DEL_3D } from "../tope-del-3d";
 import { JUEGOS } from "./kit/catalogo";
 import { PixiInitError, warmPixi } from "./stage";
 
@@ -9,30 +9,18 @@ import { PixiInitError, warmPixi } from "./stage";
  * Qué juegos tienen versión en el motor nuevo, y cómo se lanzan.
  *
  * El sitio pregunta acá primero (salvo con `?motor=clasico` o sin WebGL, ver
- * `../engine.ts`); si el juego no tiene versión nueva, sigue con la de
- * siempre. Cada versión se carga recién cuando se pide.
+ * `../engine.ts`). Cada versión se carga recién cuando se pide.
  */
 type Launch = (names: string[], winners: readonly number[], beacon: Beacon, done: () => void) => Promise<void>;
 
 const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
   // Los del kit se cargan desde su catálogo: un juego nuevo no toca este archivo.
   ...Object.fromEntries(JUEGOS.map((j) => [j.id, j.cargar])),
-  // La carrera, y su 3D (three.js se trae solo ahí; si no baja, la de siempre).
+  // La carrera, y su 3D (three.js se trae solo ahí). Si el 3D no baja, no hay carrera en dos dimensiones: `playPixi` lo dice.
   race: async () => {
-    const carrera = await import("../llamas/carrera");
-    if (!usa3D("race")) return carrera.carreraPixi;
-    try {
-      // Con la conexión lenta, el 3D se espera poco (`topeDel3D`): si no llega, la de siempre, y lo que baje queda anotado.
-      const bajada = import("../llamas/carrera-3d").then((v) => {
-        marcarBajado3D("race");
-        return v;
-      });
-      const v = await conTope<Awaited<typeof bajada> | null>(bajada, topeDel3D(), null);
-      if (!v) return carrera.carreraPixi;
-      return carrera.carreraPixi3D(v.crearVista3D);
-    } catch {
-      return carrera.carreraPixi;
-    }
+    if (!usa3D("race")) return (await import("../llamas/carrera")).carreraPixi;
+    const [carrera, v] = await Promise.all([import("../llamas/carrera"), import("../llamas/carrera-3d")]);
+    return carrera.carreraPixi3D(v.crearVista3D);
   },
   wheel: async () => (await import("./wheel")).wheelPixi,
   tombola: async () => (await import("./tombola")).tombolaPixi,
@@ -62,16 +50,8 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
  * Ver `preloadGame` en `../engine.ts`.
  */
 export async function preloadPixi(game: Game): Promise<void> {
-  // Si el juego va a verse en 3D, también baja su módulo (three.js viaja en un trozo propio que se comparte entre juegos).
-  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => void m.precargar3D(game)).catch(() => undefined) : undefined;
-  // Con la conexión informada lenta (el wifi de un evento) el show no espera al 3D, pero se baja igual con la página quieta
-  // y queda anotado. El 3D se decide al lanzar el show: si terminó antes, ese show ya lo usa; si no, va entero en 2D y los
-  // que siguen lo usan, aunque se recargue la página.
-  if (!usa3D(game) && puedeBajar3D(game)) {
-    void import("../tres/registro")
-      .then((m) => m.bajarEnReposo(game, game === "race" ? () => import("../llamas/carrera-3d") : undefined))
-      .catch(() => undefined);
-  }
+  // Si el juego se ve en 3D, también baja su módulo (three.js viaja en un trozo propio que se comparte entre juegos).
+  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game)).catch(() => undefined) : undefined;
   await Promise.all([PIXI[game]?.(), warmPixi(), tres]);
 }
 
@@ -79,10 +59,10 @@ export async function preloadPixi(game: Game): Promise<void> {
 export const hasPixi = (game: Game): boolean => game in PIXI;
 
 /**
- * Lanza la versión en PixiJS. Devuelve `false` si no hay o si el motor no
- * arrancó en este equipo, para seguir con la de siempre.
+ * Lanza el juego. Devuelve `false` si no hay, si el motor no arrancó en este equipo o si se ve en 3D y el 3D no llegó a
+ * bajar en `tope` ms (`topeDel3D`): ahí el show es el mundo sin WebGL (`../mundo/`), nunca el dibujo en dos dimensiones.
  */
-export async function playPixi(game: Game, names: string[], winners: readonly number[], beacon: Beacon, done: () => void): Promise<boolean> {
+export async function playPixi(game: Game, names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tope: number = TOPE_DEL_3D): Promise<boolean> {
   // La misma sustitución que hace el sorteo, también acá: si el juego no
   // aguanta esa lista, la carrera. Así ningún camino (la escena fija, una
   // repetición) le pasa a un juego más nombres de los que sabe contar.
@@ -96,18 +76,16 @@ export async function playPixi(game: Game, names: string[], winners: readonly nu
   // escena fija, o un sorteo que no alcanzó a precargarlo) era un viaje más a la
   // red antes del primer cuadro: medio segundo en un celular con 4G lento.
   void warmPixi().catch(() => undefined);
-  // Si el trozo del juego no baja (el wifi del evento se cortó justo), todavía
-  // no se montó nada: el motor de siempre lo cuenta. Antes el error se perdía
-  // y no aparecía ni el juego ni el ganador.
-  let launch: Awaited<ReturnType<typeof load>>;
+  // Si algo no baja (el wifi del evento se cortó justo), todavía no se montó nada: quien llama sigue con el mundo.
+  let launch: Launch | null;
   try {
-    // El 3D (src/games/tres/README.md): si le toca al juego y tiene versión, esa; si no baja, el 2D de siempre.
-    // Con la conexión lenta, el 3D se espera poco (`topeDel3D`): si el navegador ya no lo tenía guardado, sigue el 2D.
-    const en3D = usa3D(game) && game !== "race" ? await import("../tres/registro").then((m) => m.lanzador3D(game, undefined, topeDel3D())).catch(() => null) : null;
-    launch = en3D ?? (await load());
+    const pedido = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.lanzador3D(game)) : load();
+    launch = await conTope<Launch | null>(pedido, usa3D(game) ? tope : null, null);
   } catch {
     return false;
   }
+  if (!launch) return false;
+  document.getElementById("stadium")?.setAttribute("data-juego", game);
   try {
     await launch(names, winners, beacon, done);
   } catch (err) {
