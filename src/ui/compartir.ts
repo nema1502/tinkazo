@@ -12,7 +12,7 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { ES_CUENTA } from "../equipos/modelo";
 import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
-import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerFigurantes } from "./foto";
+import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { abrirPantallaDeCompartir, type Canal, type ParaCompartir } from "./pantalla-compartir";
 import { withRepeatCounts } from "./repeated-names";
@@ -397,8 +397,8 @@ export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op:
   // El logo va dentro del enlace corto, cifrado; el largo y el comprobante no lo llevan.
   // Sin logo también: uno que se quitó después de sellar no puede seguir viajando en el corto.
   ponerLogoDeRuta(rutaDe(d.enlace), d.logo);
-  // Los personajes empiezan a bajar mientras se arma el enlace.
-  void traerFigurantes(lang);
+  // Los personajes y las imágenes de los premios empiezan a bajar mientras se arma el enlace.
+  void traerDibujos(fotoDeSorteo(lang, d));
   // Un orden de turnos sin sello no tiene enlace que acortar.
   const amigo = isSecretSanta(d.total, d.ganadores.length, d.premio);
   // El de un Amigo secreto abre el reparto entero: no va nunca, ni en el mensaje ni en la foto.
@@ -589,6 +589,8 @@ export async function prepararEvento(
     nombres: nombresALaVista([...new Set(sorteos.flatMap((s) => s.names))]),
     archivo: archivoDe(undefined, sorteos.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
   };
+  // Lo que se dibuja en la foto baja mientras se arma el enlace, como en un sorteo.
+  void traerDibujos(comun.foto);
   const conQr = cuantosSinSello(sorteos) < sorteos.length;
   if (op.corto !== false) {
     const largo = await eventoUrl(titulo, sorteos, op.base);

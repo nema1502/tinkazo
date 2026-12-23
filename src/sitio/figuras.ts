@@ -15,4 +15,7 @@ export function dibujoDelPremio(renglon: string): Dibujo {
 /** Hasta tres personas con lo suyo en alto. En oro, solo si quedó comprobado. */
 export const ganadores = (nombres: readonly string[], premio: Dibujo, oro: boolean): string => nombres.slice(0, 3).map((n) => conPremio(n, premio, { oro })).join("");
 
+/** Alguien con el paquete de su regalo en alto, sin abrir: lo que hay adentro no lo sabe nadie. */
+export const conSuRegalo = (nombre: string): string => conPremio(nombre, "sorpresa");
+
 export const figuraChica = (nombre: string): string => figuraSvg(clave(nombre), "chico");

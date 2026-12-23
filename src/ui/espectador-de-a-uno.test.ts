@@ -309,6 +309,34 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(releer.mock.calls.length).toBe(leidas);
   });
 
+  it("la pantalla se queda prendida mientras espera a la sala, y se suelta cuando ya no espera nada", async () => {
+    const { despiertaPedida } = await import("./despierta");
+    const alFinal = async (op: OpcionesDeLaVista): Promise<void> => {
+      document.querySelector(".espectador")?.remove();
+      vi.setSystemTime(NACE - 30_000);
+      abrir(datos(), op);
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      alTerminar?.(true);
+      await vi.advanceTimersByTimeAsync(1);
+    };
+    // Espera a la sala: prendida. El servicio dice que el enlace ya no cambia: se suelta.
+    await alFinal({ ref, releer: releerSala() });
+    expect(despiertaPedida()).toBe(true);
+    cambia = false;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(despiertaPedida()).toBe(false);
+    // Sin un enlace que releer no hay nada que esperar.
+    cambia = true;
+    await alFinal({ ref: null });
+    expect(despiertaPedida()).toBe(false);
+    // Ver todos: ya están todos a la vista.
+    await alFinal({ ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS + 60_000);
+    expect(despiertaPedida()).toBe(true);
+    verTodos()?.click();
+    expect(despiertaPedida()).toBe(false);
+  });
+
   it("si ya supo antes del show que el enlace no cambia, no lo promete ni un momento (issue 632)", async () => {
     cambia = false;
     abrir(datos(), { ref, releer: releerSala() });
@@ -410,6 +438,25 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
+  });
+
+  it("si la sala sacó juntos los que faltaban, Ver de nuevo los repite juntos: con la vista abierta y con el QR del resultado", async () => {
+    abrir(datos(), { ref, releer: releerSala({ l: 3, y: 1 }) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(app.drawn?.juntosDesde).toBeUndefined();
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
+    const { showsVistos } = await import("./orden-de-premios");
+    expect(showsVistos(3, app.drawn?.revelados, "Una polera", app.drawn?.juntosDesde)).toEqual([[0], [1, 2]]);
+  });
+
+  it("quien llega cuando ya salieron juntos lo sabe por el enlace del QR", async () => {
+    abrir(datos({ l: 3, f: 1, y: 1 }), { ref: null });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
   });
 
   it("un enlace de una sala con el sitio de antes (sin la marca l) muestra todos al final, como antes", async () => {

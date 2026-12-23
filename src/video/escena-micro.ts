@@ -7,12 +7,13 @@
 import type { Clave } from "../personajes/clave";
 import { lienzoDeFigura } from "../personajes/lienzo";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { pintarPremio } from "../premios-vivos/lienzo";
+import { pintarPremio, premioListo } from "../premios-vivos/lienzo";
 import { ALTO_MICRO, ANCHO_MICRO, BULTOS, carroceria, flecos, letrero, llama, LOGO_STELLAR, PINTURAS, rueda, RUEDAS, SUELO, TECHO, VENTANILLA, VOLANTE } from "../ui/espera-viva/micro/bus";
 import type { Px } from "../ui/espera-viva/micro/dibujo";
 import { ALTO, ANCHO, LUGAR, type Vivo } from "../ui/espera-viva/micro/lugares";
 import { POR_MICRO, rutaDe } from "../ui/espera-viva/micro/ruta";
 import { medirLugar, cartel, COLOR, entre01, escribir, lienzoNuevo, llega, medidor, mezcla, rebota, suave } from "./lienzo";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -70,7 +71,7 @@ function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x
   c.restore();
 }
 
-export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Promise<Escena> {
+export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Promise<Escena> {
   const lugar = LUGAR[rutaDe(s.ronda.round)[0] ?? "uyuni"], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
   const u = 5, e = vertical ? 8 : 5, calle = vertical ? 960 : 596, pasoDeMicro = (ANCHO_MICRO + 8) * u, seVen = m.ancho / e;
   const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), stellar = await logoDeStellar();
@@ -82,10 +83,13 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
     const [gorro, bufanda] = ABRIGOS[i % ABRIGOS.length] ?? ABRIGOS[0];
     pintarEn(c, llama(gorro, bufanda), u, x, y);
   };
-  const micros = Array.from({ length: cuantos }, (_, i) => {
+  // Los premios del techo. Si la imagen de alguno llega con el video empezado, los micros se vuelven a pintar con ella.
+  const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), llegaron = (): number => carga.filter(premioListo).length;
+  let pintados = llegaron();
+  const armar = (i: number): { caja: HTMLCanvasElement; cortina: HTMLCanvasElement } => {
     const color = PINTURAS[i % PINTURAS.length] as (typeof PINTURAS)[number], { lienzo: caja, c } = lienzoNuevo(ANCHO_MICRO * u, (ALTO_MICRO + ARRIBA) * u);
     // Los premios van al medio del techo, y los bultos completan.
-    const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
+    const desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
     for (let j = 0; j < TECHO.cuantos; j++) {
       const premio = carga[j - desde], x = TECHO.x + j * TECHO.paso, y = TECHO.y + ARRIBA;
       if (premio) pintarPremio(c, premio, x * u + (TECHO.lado * u - lado) / 2, (y + TECHO.lado + 1) * u - lado, lado);
@@ -106,12 +110,29 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
     pintarLlama(c, i, VOLANTE.x - 2, VOLANTE.y + ARRIBA);
     c.restore();
     return { caja, cortina: pintar(flecos(color.cortina), ANCHO_MICRO, ALTO_MICRO, u) };
-  });
-  const cara = (n: number): HTMLCanvasElement => lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+  };
+  let micros = Array.from({ length: cuantos }, (_, i) => armar(i));
+  const deCadaUno = new Map<number, HTMLCanvasElement>();
+  const cara = (n: number): HTMLCanvasElement => {
+    const muneco = munecos?.cara(caras[n] ?? null);
+    if (!muneco) return lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+    let suya = deCadaUno.get(n);
+    if (!suya) {
+      const { lienzo, c } = lienzoNuevo(19 * u, 19 * u);
+      ponerMuneco(c, muneco, 0, 0, 19 * u);
+      deCadaUno.set(n, (suya = lienzo));
+    }
+    return suya;
+  };
 
   return {
     segundos: SEGUNDOS,
     dibujar(c, t) {
+      if (llegaron() !== pintados) {
+        pintados = llegaron();
+        for (const x of micros) x.caja.width = x.caja.height = x.cortina.width = x.cortina.height = 0;
+        micros = micros.map((_, i) => armar(i));
+      }
       const cielo = c.createLinearGradient(0, 0, 0, calle);
       for (const [donde, color] of lugar.cielo) cielo.addColorStop(donde / 100, color);
       c.fillStyle = cielo;

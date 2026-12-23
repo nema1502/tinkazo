@@ -6,10 +6,11 @@ import { alPintarLaPortada, elegirIdioma, getIdioma, hayPortugues } from "../idi
 import { bolsaUnicaRecordada, hayCuentaGuardada, loQueAtiendeRecordado, unionPendiente } from "../llave/sin-resolver";
 import { accountUrl, hayModoOficial, network } from "../stellar/config";
 import { grifoApagado, grifoDisponible } from "../stellar/grifo";
-import { PACES, currentPace, paceSeconds, setPace, type Pace } from "../state";
+import { PACES, currentPace, setPace, type Pace } from "../state";
 import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
 import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
+import { duracionDicha } from "./duracion";
 import type { Entry } from "./history";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
@@ -645,7 +646,7 @@ function paint(s: Open): void {
 
   const muted = isMuted();
   const pace = (Object.keys(PACES) as Pace[])
-    .map((p) => `<option value="${p}"${p === currentPace() ? " selected" : ""}>${esc(paceName(p))}, ${paceSeconds(p)} s</option>`)
+    .map((p) => `<option value="${p}"${p === currentPace() ? " selected" : ""}>${esc(paceName(p))}, ${duracionDicha(p)}</option>`)
     .join("");
 
   card.innerHTML =
