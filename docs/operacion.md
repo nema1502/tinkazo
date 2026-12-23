@@ -138,7 +138,7 @@ La red de prueba sube su estado sin avisar y el costo de sellar se dispara: el 2
 
 | Qué se ve | Qué hacer |
 |---|---|
-| El estado de testnet llega a 6.000 MB (rojo, el objetivo es 7.000) | Mirar el costo del sello y `estado` del portero: `gasto24h` contra `topeGeneralStroops`. Todavía no hay nada que cambiar |
+| El estado de testnet llega a 9.400 MB (rojo, el objetivo es 11.000) | Mirar el costo del sello y `estado` del portero: `gasto24h` contra `topeGeneralStroops`. Todavía no hay nada que cambiar |
 | El sello de muestra pasa de 0,9 XLM | La app ya lo dice antes del toque (Hoy sellar cuesta más de lo que Tinkazo puede pagar) y ofrece sellar con saldo de prueba. Es la hora de subir los topes, abajo |
 | El gasto de 24 horas se acerca al 80 % del tope general | Subir el tope por día, abajo |
 
@@ -501,7 +501,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_CAMPANAS_CON_GOOGLE` | apagada, solo con `1` | `1` | El armador arma de personas y con premio en dólares toda campaña nueva. Pide `VITE_ANOTARSE_SIN_BILLETERA` en `1` |
 | `VITE_ANOTARSE_SIN_BILLETERA` | apagada, solo con `1` | `1` | Las campañas de personas: la página del celular las abre y el armador las ofrece con `?identidad=persona` |
 | `VITE_GOOGLE_CLIENT_ID` | sin identificador | `definida` | El identificador de cliente de Google con que se abre el botón de las campañas de personas. Es público. Con `VITE_LLAVE` prendida es también el del botón de Google de la llave: sin él no se ofrece preparar un aparato |
-| `VITE_CUENTA_DEL_PREMIO` | apagada, solo con `1` | `sin definir` | En una campaña de personas con premio en dólares, la cuenta de quien gana llega sola a su fila y la sala decide si un premio ya salió (#584). Pide la sala desplegada antes |
+| `VITE_CUENTA_DEL_PREMIO` | apagada, solo con `1` | `1` | En una campaña de personas con premio en dólares, la cuenta de quien gana llega sola a su fila y la sala decide si un premio ya salió (#584). Prendida desde el 22 de diciembre de 2026 (`banderas.json` del sitio publicado, leído ese día). Pide la sala desplegada antes |
 | `VITE_ANOTARSE_NUEVO` | apagada, solo con `1` | `sin definir` | La cara nueva de `participar.html` y `lista.html`: cada persona con su personaje, el premio dibujado y sin la hoja de la herramienta. No cambia qué pantalla sale, qué se consulta ni qué se acepta (#773) |
 | `VITE_GUARDAR_PERFIL` | apagada, solo con `1` | `1` | La página del celular de una campaña de personas dice que se guardan el correo, el nombre y la foto de quien se anota con Google, y manda el permiso en el alta. Exige `VITE_ANOTARSE_SIN_BILLETERA` |
 | `VITE_EQUIPOS` | prendida, se apaga con `0` o `false` | `1` | Los equipos con cupón |

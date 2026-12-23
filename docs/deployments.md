@@ -146,7 +146,7 @@ El `draw` de muchos ganadores es el primero que cruza el tope de comisión por t
 
 ## Vigilancia de la red
 
-El costo de guardar datos en Soroban lo pone la red, y la red lo cambia sin avisar. El 25 de octubre de 2026 el sello de testnet pasó de 0,7 a 69 XLM porque el estado vivo cruzó su objetivo (`soroban_state_target_size_bytes`, 4.000 MB), y a las 13:34 la SDF subió ese objetivo a 7.000 MB sin anunciarlo en ningún lado. La renta por KB depende del promedio del estado frente al objetivo: piso hasta 2/3 del objetivo, ×10 al 100 %, ×1.360 al 101 %.
+El costo de guardar datos en Soroban lo pone la red, y la red lo cambia sin avisar. El 25 de octubre de 2026 el sello de testnet pasó de 0,7 a 69 XLM porque el estado vivo cruzó su objetivo (`soroban_state_target_size_bytes`, 4.000 MB), y a las 13:34 la SDF subió ese objetivo a 7.000 MB sin anunciarlo en ningún lado. El 22 de diciembre de 2026, con el estado ya por encima de 7.000 MB, lo subió dos veces más: a 9.000 MB (18:40 UTC) y a 11.000 MB (23:04 UTC). La renta por KB depende del promedio del estado frente al objetivo: piso hasta 2/3 del objetivo, ×10 al 100 %, ×1.360 al 101 %.
 
 `.github/workflows/vigilar-red.yml` corre `scripts/vigilar-red.mjs` cada media hora (minutos 13 y 43) y una vez al día (12:07 UTC), sin secretos y sin depender de ninguna laptop. Solo lee de los RPC públicos. Si hay algo nuevo, la corrida falla, y GitHub avisa por correo a quien editó el `cron` por última vez.
 
@@ -155,16 +155,16 @@ El costo de guardar datos en Soroban lo pone la red, y la red lo cambia sin avis
 | Qué mira | Cómo | Cuándo falla |
 |---|---|---|
 | Los 17 parámetros de costo de Soroban y el protocolo, en las dos redes | Contra `scripts/vigilar-red.base.json` | La primera vez que ve un cambio: nombra el parámetro, los tres primeros campos (con el nombre del tipo de costo; el resto queda en «y N más»), el antes y el ahora, y en qué ledger cambió. Después pasa (queda en el nombre del paso) hasta que la red cambie otra vez, y en ese aviso dice qué cambió desde el último; la corrida diaria sigue fallando mientras la base esté vieja |
-| El estado vivo: el promedio de la ventana de 30 muestras, que es lo que paga la renta | Contra los niveles de abajo: mainnet desde 2.000 MB, testnet desde 6.000 MB | Cuando el nivel cambia o es rojo (ver abajo) |
+| El estado vivo: el promedio de la ventana de 30 muestras, que es lo que paga la renta | Contra los niveles de abajo: mainnet desde 2.000 MB, testnet desde 9.400 MB | Cuando el nivel cambia o es rojo (ver abajo) |
 | La pendiente de 24 horas y las horas hasta el rojo | El promedio de hoy contra el del ledger de hace un día (`getLedgers` guarda 7 días) | Nunca: es información. La de 3 horas engaña, porque el estado crece en sierra |
 
-Niveles de mainnet (objetivo 3.000 MB). Testnet tiene uno solo, rojo a 6.000 MB (objetivo 7.000 MB):
+Los niveles. Testnet tiene uno solo, rojo a 9.400 MB (objetivo 11.000 MB), el 85 % del objetivo. El 22 de diciembre de 2026 iba por 7.372 MB y subía 21 MB por hora: a ese ritmo llega al rojo el 27 de diciembre y quedan tres días hasta el objetivo. Al ritmo de esa semana, 11,5 MB por hora, llega el 30 y quedan casi seis días. Los de mainnet (objetivo 3.000 MB):
 
 - **Amarillo, 2.000 MB** (2/3 del objetivo): la renta deja el piso. Mirar la pendiente.
 - **Naranja, 2.500 MB:** el sello ya cuesta ≈ 0,5 XLM. Pedir ya que suban el objetivo: en mainnet exige un SLP y una votación, de 13 a 17 días desde la propuesta.
 - **Rojo, 2.850 MB** (95 %): quedan 150 MB, de 13 a 19 horas al ritmo más alto de la semana. Al cruzar el objetivo la renta se multiplica y el tope de comisión del pagador corta los sellos.
 
-El rojo nunca pasa del 95 % del objetivo vigente: si la red baja el objetivo, el aviso baja con él. Los niveles están en `src/stellar/red-umbrales.json`, compartidos con la app (que decide con ellos antes de sellar, en `src/stellar/chequeo-red.ts`); si el objetivo sube de verdad, hay que revisarlos.
+El rojo nunca pasa del 95 % del objetivo vigente: si la red baja el objetivo, el aviso baja con él. Los niveles están en `src/stellar/red-umbrales.json`, compartidos con la app (que decide con ellos antes de sellar, en `src/stellar/chequeo-red.ts`); si el objetivo sube de verdad, hay que revisarlos en el mismo cambio que la línea base (`scripts/lib/umbrales-red.test.mjs` frena si un rojo queda por debajo del 80 % de su objetivo).
 
 **Cuándo falla la corrida** (y manda el correo), en tres líneas, para que el correo no se vuelva ruido:
 

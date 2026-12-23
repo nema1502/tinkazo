@@ -11,7 +11,7 @@
  *      base de `scripts/vigilar-red.base.json`: si cambia uno, avisa y lo nombra;
  *   2. el estado vivo (el promedio de la ventana, que es lo que paga la renta)
  *      contra los niveles: mainnet amarillo 2.000 MB, naranja 2.500 y rojo 2.850;
- *      testnet rojo 6.000;
+ *      testnet rojo 9.400;
  *   3. la pendiente de las últimas 24 horas y cuántas horas faltan para el rojo
  *      si sigue así (informativo: no hace fallar la corrida).
  *

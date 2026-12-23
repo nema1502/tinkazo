@@ -75,12 +75,12 @@ const BYTES_PER_MB = 1_000_000;
  * Mainnet (objetivo 3.000 MB): amarillo a 2.000 (2/3, donde la renta deja el
  * piso), naranja a 2.500 (el sello ya cuesta ≈ 0,5 XLM) y rojo a 2.850 (quedan
  * 150 MB, de 13 a 19 horas al ritmo más alto de la semana). Testnet (objetivo
- * 7.000 MB): un solo nivel, rojo a 6.000. Cambiar el objetivo exige un
+ * 11.000 MB): un solo nivel, rojo a 9.400. Cambiar el objetivo exige un
  * proceso de la red que tarda de 13 a 17 días; por eso se avisa con tiempo.
  *
  * `RED_PERCENT_OF_TARGET` es el seguro por si el objetivo cambia: al 95 % del
  * objetivo vigente es rojo aunque los niveles no lo digan (con los objetivos de
- * hoy no cambia nada: mainnet 95 % = 2.850 y testnet 95 % = 6.650, más que 6.000).
+ * hoy no cambia nada: mainnet 95 % = 2.850 y testnet 95 % = 10.450, más que 9.400).
  */
 export { LEVELS, RED_PERCENT_OF_TARGET };
 

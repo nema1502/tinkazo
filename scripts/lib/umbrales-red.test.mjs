@@ -4,7 +4,7 @@ import { LEVELS, RED_PERCENT_OF_TARGET, UMBRALES, validarEstado } from "./umbral
 
 // El detector (scripts/vigilar-red.mjs, rama vigilar-red) y la app miran la red con los mismos números:
 // los de src/stellar/red-umbrales.json. Esta prueba cuida que ese archivo siga teniendo lo que el
-// detector lee, y que los números de hoy sean los que el detector traía escritos en su propio código.
+// detector lee, que los números de hoy no cambien sin querer y que el rojo no quede atrás del objetivo de la red.
 
 const archivo = JSON.parse(readFileSync(new URL("../../src/stellar/red-umbrales.json", import.meta.url), "utf8"));
 const copia = () => structuredClone(archivo);
@@ -14,14 +14,14 @@ describe("los umbrales que comparten la app y el detector", () => {
     expect(UMBRALES).toEqual(archivo);
   });
 
-  it("los niveles de hoy son los que el detector tenía escritos (ningún cambio al juntar las ramas)", () => {
+  it("los niveles de hoy, en MB", () => {
     expect(LEVELS).toEqual({
       mainnet: [
         { name: "amarillo", mb: 2000 },
         { name: "naranja", mb: 2500 },
         { name: "rojo", mb: 2850 },
       ],
-      testnet: [{ name: "rojo", mb: 6000 }],
+      testnet: [{ name: "rojo", mb: 9400 }],
     });
     expect(RED_PERCENT_OF_TARGET).toBe(95);
   });
@@ -55,6 +55,17 @@ describe("los umbrales que comparten la app y el detector", () => {
       expect(tope).toBeLessThanOrEqual(0.9 * topeDelPortero);
     }
     expect(alguno).toBe(true);
+  });
+
+  it("el rojo va en proporción al objetivo de la línea base: si la red lo mueve, los dos se revisan juntos", () => {
+    // El 22 de diciembre de 2026 testnet subió su objetivo dos veces. Con el rojo de antes, la vigilancia avisaba en cada corrida.
+    const base = JSON.parse(readFileSync(new URL("../vigilar-red.base.json", import.meta.url), "utf8"));
+    for (const red of ["testnet", "mainnet"]) {
+      const objetivoMb = Number(base.networks[red].params.contract_ledger_cost_v0.soroban_state_target_size_bytes) / 1e6;
+      const porciento = (archivo[red].estadoMb.at(-1).mb / objetivoMb) * 100;
+      expect(porciento, `${red}: el rojo, en % del objetivo`).toBeGreaterThanOrEqual(80);
+      expect(porciento, `${red}: el rojo, en % del objetivo`).toBeLessThanOrEqual(RED_PERCENT_OF_TARGET);
+    }
   });
 
   it("mainnet tiene tres niveles y testnet uno solo, el último siempre rojo", () => {
