@@ -8,7 +8,8 @@
  *   sala aprende "gana la que va primera" y la foto no sorprende; al azar entre ocho sería 1 de 8.
  * - **Tiempo en punta de la ganadora contra cada otra**, en la recta (de que se abre a la meta): cuántas veces más lleva la
  *   punta la ganadora que cada una de las otras finalistas. Parejo es 1; "sin el último segundo" no cuenta la llegada.
- * - **Segundos en punta antes de cruzar**: desde la última vez que otra iba primera hasta T.
+ * - **Segundos en punta antes de cruzar**: desde la última vez que otra iba primera hasta T. Tenía un mínimo de medio segundo, para que la ganadora no
+ *   apareciera de la nada: con la foto de llegada (22 de diciembre de 2026) el pase se ve en la foto, y ese mínimo decía quién ganaba.
  * - **Margen en la meta**: de la primera a la segunda, en cuerpos de llama (`CUERPO`, el de la recta del plan).
  * - **La mayor remontada del último cuarto** (de q = 0,75 a la meta): cuántos puestos gana cada finalista; ¿la mayor es de la
  *   ganadora? Si lo fuera siempre, "gana la que viene de atrás" (el 4 de noviembre se vio la otra cara: "gana la última").
@@ -153,7 +154,7 @@ export const METAS_FINAL = [
   { clave: "primera05", nombre: "la primera a 0,5 s de la meta es la ganadora", de: (r) => r.primera05, formato: "pc", meta: "60 % o menos", ok: (v) => v <= 0.6 + 1e-9 },
   { clave: "tiempoVecesSin1", nombre: "tiempo en punta de la ganadora contra cada otra, sin el último segundo", de: (r) => r.tiempoVecesSin1, formato: "veces", meta: "de 0,8 a 1,25 veces", ok: (v) => v >= 0.8 - 1e-9 && v <= 1.25 + 1e-9 },
   { clave: "tiempoVeces", nombre: "tiempo en punta de la ganadora contra cada otra, contando todo", de: (r) => r.tiempoVeces, formato: "veces", meta: "1,4 veces o menos", ok: (v) => v <= 1.4 + 1e-9 },
-  { clave: "segundosMediana", nombre: "segundos en punta de la ganadora antes de cruzar (mediana)", de: (r) => r.segundosMediana, formato: "s", meta: "de 0,5 a 1,2 s", ok: (v) => v >= 0.5 - 1e-9 && v <= 1.2 + 1e-9 },
+  { clave: "segundosMediana", nombre: "segundos en punta de la ganadora antes de cruzar (mediana)", de: (r) => r.segundosMediana, formato: "s", meta: "1,2 s o menos", ok: (v) => v <= 1.2 + 1e-9 },
   { clave: "segundosMas3", nombre: "carreras con la ganadora más de 3 s en punta antes de cruzar", de: (r) => r.segundosMas3, formato: "pc", meta: "15 % o menos", ok: (v) => v <= 0.15 + 1e-9 },
   { clave: "margenMedio", nombre: "margen en la meta (media, en cuerpos)", de: (r) => r.margenMedio, formato: "cuerpos", meta: "de 0,1 a 0,5 cuerpos", ok: (v) => v >= 0.1 - 1e-9 && v <= 0.5 + 1e-9 },
   { clave: "margenMaximo", nombre: "margen en la meta (el mayor, en cuerpos)", de: (r) => r.margenMaximo, formato: "cuerpos", meta: "nunca más de 1 cuerpo", ok: (v) => v <= 1 + 1e-9 },

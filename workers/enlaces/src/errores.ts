@@ -102,7 +102,7 @@ export const CODIGOS = {
   "LLAVE-06": { clase: "grave", claves: ["llF5TituloCelular", "llF5TituloCompu"] },
   "LLAVE-07": { clase: "nuestro", claves: ["llAyudaTitulo", "llErrCuenta"] },
   "LLAVE-08": { clase: "nuestro", claves: ["llRegaloError"] },
-  "VER-01": { clase: "pasajero", claves: ["vChainNotConfirmed", "evTituloSinRed"] },
+  "VER-01": { clase: "pasajero", claves: ["vChainNotConfirmed", "evTituloSinRed", "sinLeer"] },
   "SITIO-01": { clase: "nuestro", claves: [] },
   "SITIO-02": { clase: "nuestro", claves: [] },
   "SITIO-03": { clase: "nuestro", claves: [] },
@@ -133,7 +133,7 @@ export function codigoDeLaClave(clave: string): Codigo | null {
 export const PAGINAS = [
   "index", "verificar", "precios", "juegos", "historia", "marca", "seguridad", "como-funciona", "sorteo-para-meetup", "sorteo-en-clase",
   "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "lista", "equipos", "participar", "crear-campana", "evento", "confirmar",
-  "c", "terminos", "escucha", "costos", "otra",
+  "c", "vivo", "terminos", "escucha", "costos", "otra",
 ] as const;
 export const PASOS = [
   "abrir", "entrar", "cuenta", "cupon", "lista", "sellar", "esperar", "sortear", "show", "resultado", "compartir", "pagar", "premio", "sala",

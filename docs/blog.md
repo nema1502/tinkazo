@@ -4,7 +4,7 @@
 
 ## Una entrada nueva
 
-Es un archivo nuevo en `blog/` y sus dos imágenes en `public/blog/`. No se toca código: la lista, el mapa del sitio, las etiquetas para buscadores y las comprobaciones la encuentran solas. El nombre del archivo es la dirección, en minúsculas y con guiones: `blog/luma.html` se lee en `/blog/luma` y en `/en/blog/luma`.
+Es un archivo nuevo en `blog/` y sus fotos en `public/blog/`. Lo más fácil es copiar `blog/luma.html`, cambiarle los datos y lo que cuenta, y sacarle sus fotos con un comando. No se toca código ni se dibuja nada: la cara del sitio, la lista, el mapa, las etiquetas para buscadores y las comprobaciones la encuentran solas. El nombre del archivo es la dirección, en minúsculas y con guiones: `blog/luma.html` se lee en `/blog/luma` y en `/en/blog/luma`.
 
 El archivo empieza con sus datos y sigue con el contenido:
 
@@ -14,6 +14,7 @@ El archivo empieza con sus datos y sigue con el contenido:
   "publicado": "2026-12-22",
   "actualizado": "2026-12-22",
   "portada": "/blog/luma-portada.jpg",
+  "mundo": "bolillas",
   "es": { "titulo": "...", "descripcion": "...", "nombre": "...", "resumen": "...", "imagen": "/blog/luma.jpg" },
   "en": { "titulo": "...", "descripcion": "...", "nombre": "...", "resumen": "...", "imagen": "/blog/luma-en.jpg" }
 }
@@ -21,6 +22,12 @@ El archivo empieza con sus datos y sigue con el contenido:
 <section class="bl-mundo" data-escena>
   <h1>Sorteá entre tus invitados</h1>
   <h1 lang="en">Pick a random winner from your guests</h1>
+  <div class="bl-gente">
+    <span><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="lista"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear</a>
+  <a lang="en">Draw</a>
 </section>
 ```
 
@@ -29,9 +36,11 @@ El archivo empieza con sus datos y sigue con el contenido:
 | `publicado` | El día en que se publica |
 | `actualizado` | El día del último cambio de lo que dice. Va al mapa del sitio y a los datos para buscadores, así que se cambia solo si cambió el contenido |
 | `portada` | El dibujo de su tarjeta en la lista, de 1200 por 630 y sin letras |
+| `mundo` | El juego de su fondo con la cara nueva: `bolillas`, `trompo`, `guajojo`, `sapo`, `toborochi` o `race`. Se elige uno distinto del de la guía anterior. Sus fotos salen con ese fondo, así que si se cambia se rehacen. Sin este dato le toca uno por su fecha, y puede cambiarle cuando entra otra guía |
 | `titulo` | Para buscadores, de 50 a 60 caracteres |
 | `descripcion` | Para buscadores, de 140 a 160 caracteres |
 | `nombre` y `resumen` | Lo que dice la lista |
+| `hermanas` | Opcional: una o dos guías para seguir leyendo, por el nombre de su archivo, como `["luma"]`. Con la cara nueva salen al final, en ese orden, debajo de Seguí con. Tienen que estar publicadas. Sin este dato no aparece nada |
 | `imagen` | La que se ve al compartir, de 1200 por 630, con las letras en su idioma. Al lector de pantalla se le dice el `nombre` |
 
 Si falta algo, el armado se frena y dice qué y en qué archivo.
@@ -46,28 +55,65 @@ De cada archivo salen dos páginas, y ninguna trae el texto de la otra. Es así 
 
 `/en` solo todavía no existe, y contesta la página de error.
 
+## La cara nueva
+
+Con `VITE_SITIO_NUEVO=1` el blog sale con la cara del sitio nuevo, y sin la variable, igual que siempre. La guía se escribe una sola vez para las dos: el armado le pone lo demás (`src/blog/cara-nueva.ts`, con su hoja `cara-nueva.css`).
+
+| Qué | De dónde sale |
+|---|---|
+| La cabecera, el pie, las letras, las teclas y los paneles | De las piezas del sitio (`docs/sitio.md`). La hoja de siempre no se carga |
+| La foto del fondo de la primera pantalla | El juego que dice la guía en `mundo`, de noche o de día |
+| El fondo de cada escena | El mundo de su color: `azul`, `selva`, `tarde` o `rosa`. Donde el archivo dice `<dibujo-paisaje>` va esa foto |
+| La lista | Las tarjetas salen de los datos: la foto, el `nombre`, el `resumen` y la fecha. Son tres por fila en la compu, dos en la tableta y una en el celular, y con cualquier cantidad la fila queda llena |
+| Seguí con | Las guías de `hermanas`, después de la última parte |
+
+Lo que se ve al abrir baja enseguida. Los dibujos de más abajo se piden al acercarse (`src/blog/al-acercarse.ts`), y mientras tanto se ve su silueta en el mismo lugar, así nada se corre.
+
 ## Los dibujos
 
 | Se escribe | Sale |
 |---|---|
-| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El personaje de ese nombre. El gesto es `saluda`, `gana` o `parpadea`, o ninguno. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
-| `<dibujo-llama pose="anima"></dibujo-llama>` | La llama, en `saluda`, `anima`, `espera`, `festeja` o `preocupa` |
-| `<dibujo-pixeles>` con una grilla de letras | Una cosa hecha de cuadritos. Las letras son los colores de `src/blog/pixeles.ts` |
+| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El retrato de su muñeco, de los que hay hechos en `src/sitio/muestras.ts`. El gesto es `saluda` o `gana`, o ninguno, y para uno nuevo se suma ahí y se corre `node scripts/retratos-del-sitio.mjs`. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
+| `<dibujo-llama pose="anima"></dibujo-llama>` | La llama, en `saluda`, `anima`, `espera`, `festeja` o `preocupa`. En una `bl-llama` puede llevar una cosa en el lomo, y solo con `anima`: con otra pose el armado se frena |
+| `<dibujo-cosa cual="lista"></dibujo-cosa>` | Una cosa de vinilo, de las de abajo |
+| `<dibujo-paisaje></dibujo-paisaje>` | Los cerros del fondo de una pantalla o de una escena, con los colores de esa escena |
 
-Los tres se ponen como SVG al armar, así que no suman código a la página. Un nombre es solo la manera de elegir una cara: no se muestra.
+Se ponen como SVG al armar, así que no suman código a la página. Un nombre es solo la manera de elegir una cara: no se muestra. Los atributos `class`, `x`, `y`, `width` y `height` pasan al dibujo, así entra suelto o adentro de otro. Mientras la imagen de una cosa o de la llama no llegó, se ve su silueta en el mismo lugar. Cada uno se cierra con su etiqueta y no lleva nada adentro: si no, el armado se frena.
+
+Todos los dibujos de una página se piden al abrirla, así que juntos pesan menos de 240 KB. Una prueba lo mide.
+
+### Las cosas que hay
+
+| `cual` | Qué es | Para contar |
+|---|---|---|
+| `lista` | Una hoja con su carita y un renglón por persona | El archivo de invitados, una lista que se trae |
+| `planilla` | Una hoja de cálculo | Una lista que viene de Excel |
+| `boton` | Una tecla magenta | Algo que se aprieta |
+| `flecha` | La flecha del mouse | Dónde se toca, en la compu |
+| `mano` | Una mano con un dedo en alto | Dónde se toca, en el celular |
+| `lupa` | Una lupa | Algo que no aparece |
+| `silla` | Una silla vacía | Alguien que no vino |
+| `aplauso` | Dos manos que aplauden | Que salió bien |
+| `celular`, `reloj`, `sorpresa` (el regalo) y todos los demás premios menos `usdc` | Los de `docs/premios-vivos.md` | Lo que haga falta |
+
+Una guía nueva se arma con eso y con la gente y la llama, sin dibujar nada. Si de verdad falta una cosa, se suma su molde en `src/games/tres/cosas/moldes.ts`, con el mismo taller de los premios, y se corre `node scripts/cosas-a-imagen.mjs`, que deja su imagen en `public/cosas/`. Una prueba avisa si un molde cambió y su imagen no. No se dibuja nada plano ni con cuadritos.
+
+### Las fotos de la guía
+
+Las cinco de `public/blog/` salen de la primera pantalla de la guía ya armada: `VITE_SITIO_NUEVO=1 pnpm build && node scripts/fotos-del-blog.mjs <nombre>`. Son la de compartir en cada idioma (`<nombre>.jpg` y `<nombre>-en.jpg`), la de su tarjeta sin letras (`<nombre>-portada.jpg` y `.webp`) y la misma en chico (`<nombre>-chica.webp`, de menos de 25 KB), que es la que baja un celular. Se rehacen si cambia su título, su gente o la llama. La primera pantalla lleva sí o sí su `h1`, su `bl-gente` y una `bl-tecla`: el guion escribe la dirección de la guía en la tecla, y si algo de eso falta se frena y dice qué.
 
 ## Las piezas
 
-`src/blog/blog.css` trae las de todas las entradas: `bl-mundo` (la pantalla entera con el paisaje), `bl-paso` (un paso con su texto y su `bl-escena`), `bl-tecla` (la única acción), `bl-boton` y `bl-dudas`. Una escena cambia de colores con `azul`, `selva`, `tarde` o `rosa`. Lo que sea de una sola entrada va en su `<style>`.
+Las de todas las entradas viven en `src/blog/cara-nueva.css`, que es la hoja de la cara nueva. `src/blog/blog.css` es solo la de la cara anterior y con `VITE_SITIO_NUEVO=1` no se carga: lo que se sume o se ajuste ahí no se ve en el sitio nuevo. Son `bl-mundo` (la pantalla entera con el paisaje), `bl-paso` (un paso con su texto y su `bl-escena`), `bl-tecla` (la única acción), `bl-boton` y `bl-dudas`. Una escena cambia de colores con `azul`, `selva`, `tarde` o `rosa`. Lo que sea de una sola entrada va en su `<style>`.
 
 Un elemento con `data-escena` se mueve cuando aparece en la pantalla: tiene la clase `viva`, y la de la primera escena va escrita en el archivo. El movimiento cuelga de esa clase, dentro de `prefers-reduced-motion: no-preference`, usa solo `transform` y `opacity`, y termina en menos de cinco segundos. Sin movimiento, el dibujo tiene que contar lo mismo.
 
 ## Dónde se nombra
 
-En Más y en el pie de la portada y de las páginas de lectura, donde lo pone el armado (`conElEnlaceAlBlog`): van los dos enlaces y se ve el del idioma en que se lee la página. Nunca en el sello, la espera, el show ni el resultado. La guía de Luma se abre además desde los pasos de Luma de la herramienta, en otra pestaña y en el mismo idioma.
+Con la cara nueva, a la vista en el pie de todas las páginas (`pie`, en `src/sitio/piezas.ts`) menos las que se abren desde un enlace para anotarse o comprobar, y en la de los eventos con un botón al lado de su guía. En la de siempre, en Más y en el pie de la portada y de las páginas de lectura, donde lo pone el armado (`conElEnlaceAlBlog`). Van los dos enlaces y se ve el del idioma en que se lee la página. Nunca en el sello, la espera, el show ni el resultado. La guía de Luma se abre además desde los pasos de Luma de la herramienta, en otra pestaña y en el mismo idioma.
 
 El botón de una guía puede llevar a la herramienta lista para traer el archivo: `/?traer=archivo#sortear`. Si la página se recarga antes de elegirlo (al entrar con la cuenta, por ejemplo), los pasos siguen a la vista.
 
 ## Comprobar
 
-`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas y los enlaces, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.
+`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico, que la tecla de la primera pantalla de una guía se vea entera sin bajar y se pueda tocar en toda su cara, y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas y los enlaces, `src/blog/cara-nueva.test.ts`, la cara nueva, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.

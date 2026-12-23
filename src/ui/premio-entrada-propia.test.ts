@@ -20,6 +20,8 @@ function mundo(sesion: string | null) {
     permitir: vi.fn(),
     abrir: vi.fn(),
     quitarDeLaDireccion: () => undefined,
+    entrar: vi.fn(),
+    retoma: () => Promise.resolve(),
   } satisfies DepsDelPremio;
   return { deps, llega: (cuenta: string | null) => aviso?.(cuenta) };
 }
@@ -86,5 +88,92 @@ describe("el premio con la sesión propia adentro", () => {
     arrancarPremio(mundo(TK).deps);
     await new Promise((r) => setTimeout(r, 0));
     expect(linea()).toBeNull();
+  });
+});
+
+describe("el premio sin sesión", () => {
+  const tarjeta = (): HTMLElement | null => document.getElementById("in-gano");
+  const respiro = (): Promise<unknown> => new Promise((r) => setTimeout(r, 20));
+  const PORTADA = '<header></header><div class="s-portada portada-only"><section class="s-hero"><h1>T</h1><p class="s-bajada">b</p><div class="s-escenario"><div class="hero-ctas"><a data-cta-entrar>Entrar</a></div></div></section></div>';
+
+  beforeEach(() => {
+    document.body.innerHTML = PORTADA;
+    localStorage.clear();
+  });
+
+  it("la portada dice que ganó, con un botón que entra en el mismo toque, anunciada una vez", async () => {
+    const { arrancarPremio } = await import("./premio-entrada");
+    const m = mundo(null);
+    arrancarPremio(m.deps);
+    await vi.waitFor(() => expect(tarjeta()).not.toBeNull());
+    await respiro();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(tarjeta()?.textContent).toContain("Ganaste");
+    expect(tarjeta()?.textContent).toContain("entrá con la cuenta que usaste en el sorteo");
+    expect(tarjeta()?.previousElementSibling?.className).toBe("s-bajada");
+    expect(document.querySelector(".s-hero")?.classList.contains("con-premio")).toBe(true);
+    expect(tarjeta()?.querySelector("a")?.getAttribute("href")).toBe("/terminos.html");
+    m.deps.esperarla.mockClear();
+    const boton = tarjeta()?.querySelector("button");
+    expect(boton?.textContent).toBe("Recibir mi premio");
+    boton?.click();
+    expect(m.deps.esperarla).toHaveBeenCalledTimes(1);
+    expect(m.deps.entrar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si entra la propia pasa a la línea de siempre, y con la del proveedor se van las dos", async () => {
+    const { arrancarPremio } = await import("./premio-entrada");
+    let sesion: string | null = null;
+    const m = mundo(null);
+    m.deps.cuentaDeLaSesion = () => sesion;
+    arrancarPremio(m.deps);
+    await vi.waitFor(() => expect(tarjeta()).not.toBeNull());
+    sesion = TK;
+    m.llega(TK);
+    await vi.waitFor(() => expect(linea()).not.toBeNull());
+    expect(tarjeta()).toBeNull();
+    expect(document.querySelector(".con-premio")).toBeNull();
+    sesion = "GAAA";
+    m.llega("GAAA");
+    await vi.waitFor(() => expect(linea()).toBeNull());
+    expect(tarjeta()).toBeNull();
+    expect(m.deps.abrir).toHaveBeenCalledWith("GAAA");
+  });
+
+  it("si sale vuelve la noticia, y su botón sigue llevando al premio", async () => {
+    const { arrancarPremio } = await import("./premio-entrada");
+    let sesion: string | null = "GAAA";
+    const m = mundo(null);
+    m.deps.cuentaDeLaSesion = () => sesion;
+    arrancarPremio(m.deps);
+    await respiro();
+    expect(tarjeta()).toBeNull();
+    sesion = null;
+    m.llega(null);
+    await vi.waitFor(() => expect(tarjeta()).not.toBeNull());
+    expect(m.deps.permitir).toHaveBeenLastCalledWith(null);
+    tarjeta()?.querySelector("button")?.click();
+    sesion = "GAAA";
+    m.llega("GAAA");
+    expect(m.deps.permitir).toHaveBeenLastCalledWith("GAAA");
+    expect(m.deps.abrir).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(tarjeta()).toBeNull());
+  });
+
+  it("mientras vuelve una sesión guardada no pide entrar", async () => {
+    const { arrancarPremio } = await import("./premio-entrada");
+    let sesion: string | null = null;
+    let volvio: () => void = () => undefined;
+    const m = mundo(null);
+    m.deps.cuentaDeLaSesion = () => sesion;
+    m.deps.retoma = () => new Promise<void>((r) => (volvio = r));
+    arrancarPremio(m.deps);
+    await respiro();
+    expect(tarjeta()).toBeNull();
+    sesion = "GAAA";
+    m.llega("GAAA");
+    volvio();
+    await respiro();
+    expect(tarjeta()).toBeNull();
   });
 });

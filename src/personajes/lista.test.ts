@@ -4,7 +4,7 @@ import { elegir, grilla } from "./figuras";
 import { clavesDeLista } from "./lista";
 import vectores from "./vectores.json";
 
-const dibujo = (k: ReturnType<typeof clave>): string => grilla(k, "chico").flat().join("");
+const dibujo = (k: ReturnType<typeof clave>): string => JSON.stringify(grilla(k, "chico").trazos);
 const distintas = (nombres: readonly string[]): number => new Set(clavesDeLista(nombres).map(dibujo)).size;
 const GENTE = vectores.nombres.slice(0, 200).map(([nombre = ""]) => nombre);
 
@@ -42,6 +42,6 @@ describe("las claves de una lista", () => {
 
   it("nunca falla con nombres raros", () => {
     const raros = ["李雷", "🦙🦙", "x".repeat(200), "\uD83D", "p1:aaaa", `Ana${SEPARADOR}9`, "-", "constructor"];
-    for (const k of clavesDeLista(raros)) if (k !== null) expect(dibujo(k)).toHaveLength(16 * 18);
+    for (const k of clavesDeLista(raros)) if (k !== null) expect(grilla(k, "chico").trazos.length).toBeGreaterThan(8);
   });
 });

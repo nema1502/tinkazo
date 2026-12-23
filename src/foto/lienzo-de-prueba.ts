@@ -74,8 +74,8 @@ export class LienzoDePrueba {
       globalAlpha: 1,
       createRadialGradient: () => ({ addColorStop: () => undefined }),
       rotate: () => void (girado = true),
-      save: () => undefined, restore: () => void (girado = false), translate: () => undefined, scale: () => undefined, beginPath: () => undefined,
-      moveTo: () => undefined, lineTo: () => undefined, bezierCurveTo: () => undefined, arc: () => undefined, closePath: () => undefined, fill: () => undefined,
+      save: () => undefined, restore: () => void (girado = false), translate: () => undefined, scale: () => undefined, beginPath: () => undefined, rect: () => undefined, clip: () => undefined,
+      moveTo: () => undefined, lineTo: () => undefined, bezierCurveTo: () => undefined, quadraticCurveTo: () => undefined, arc: () => undefined, closePath: () => undefined, fill: () => undefined, stroke: () => undefined,
     };
     return c;
   }

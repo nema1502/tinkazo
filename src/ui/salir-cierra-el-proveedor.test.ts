@@ -337,6 +337,30 @@ describe("Salir de la sesión propia cierra también la cuenta del proveedor gua
     expect(h.cierresDeLaGuardada).toBe(1);
   });
 
+  it("lo que quedó a medio escribir se va al salir, y para entrar con otra cuenta se queda", async () => {
+    const ui = await conLasDos();
+    const campo = document.createElement("input");
+    campo.id = "mundo-nombre";
+    document.body.append(campo);
+    const dejar = (): void => {
+      campo.value = "Ana Var";
+      sessionStorage.setItem("tinkazo.mundo-nombre", "Ana Var");
+      sessionStorage.setItem("tinkazo.mundo-premio-nombre", "Un ter");
+    };
+    const queda = (): (string | null)[] => [campo.value, sessionStorage.getItem("tinkazo.mundo-nombre"), sessionStorage.getItem("tinkazo.mundo-premio-nombre")];
+    dejar();
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(queda()).toEqual(["Ana Var", "Ana Var", "Un ter"]);
+    const oido = vi.fn();
+    campo.addEventListener("input", oido);
+    const saliendo = ui.cerrarSesion();
+    // En el acto: lo demás de salir puede esperar a la red.
+    expect(queda()).toEqual(["", null, null]);
+    expect(oido).toHaveBeenCalledTimes(1);
+    await saliendo;
+    campo.remove();
+  });
+
   it("quien toca Elegir mi cuenta de Google justo después tiene que entrar de nuevo, y la ventana se abre sin esperar el cierre de antes", async () => {
     const ui = await conLasDos();
     // El aviso al proveedor de la cuenta de Ana no termina nunca: entrar no lo espera.
@@ -761,6 +785,48 @@ describe("Salir de la sesión propia cierra también la cuenta del proveedor gua
     const todo = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i) ?? "") ?? "").join("\n");
     expect(todo).not.toContain("token-de-ana");
     expect(localStorage.getItem(POR_CERRAR)).toBeNull();
+  });
+});
+
+describe("el sorteo de quien sale, en una compu compartida (#773)", () => {
+  const NOCHE = "tinkazo.mundo.noche";
+  /** Con la cuenta del proveedor adentro y su sorteo guardado en la pestaña. Devuelve lo que se avisó. */
+  async function conSuSorteo(guardado: boolean): Promise<{ ui: Awaited<ReturnType<typeof cargar>>; avisos: unknown[] }> {
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    sessionStorage.setItem(NOCHE, JSON.stringify({ red: "mainnet", cuenta: G, pila: [], ahora: { sello: { names: ["Ana", "Nora"], numWinners: 1, raffleId: "7" }, firma: "f", drawn: { revelados: 1, guardado } } }));
+    const avisos: unknown[] = [];
+    document.addEventListener("tinkazo:salio", (e) => avisos.push((e as CustomEvent).detail));
+    return { ui, avisos };
+  }
+
+  it("Salir lo borra si ya terminó, y avisa a la pantalla para que lo suelte", async () => {
+    const { ui, avisos } = await conSuSorteo(true);
+    await ui.cerrarSesion();
+    expect(avisos).toEqual([G]);
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("Nora");
+  });
+
+  it("si falta guardarlo, espera aparte a su cuenta", async () => {
+    const { ui } = await conSuSorteo(false);
+    await ui.cerrarSesion();
+    expect(sessionStorage.getItem(NOCHE)).toBeNull();
+    expect(sessionStorage.getItem(`${NOCHE}.mainnet.${G}`)).toContain("Nora");
+  });
+
+  it("entrar con otra cuenta no lo toca", async () => {
+    const { ui, avisos } = await conSuSorteo(true);
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(avisos).toEqual([]);
+    expect(sessionStorage.getItem(NOCHE)).toContain("Nora");
+  });
+
+  it("si se salió en otra pestaña, tampoco queda en esta", async () => {
+    const { avisos } = await conSuSorteo(true);
+    seSalioEnOtraPestana();
+    await vi.waitFor(() => expect(avisos).toEqual([G]));
+    expect(sessionStorage.getItem(NOCHE)).toBeNull();
   });
 });
 

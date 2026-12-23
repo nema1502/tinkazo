@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esSerpentina, reves, tira } from "./papel-picado";
+import { cuantasTiras, esSerpentina, reves, tira } from "./papel-picado";
 
 const W = 1280, H = 720;
 const visibles = (tt: number, n = 240, k = 1): number => {
@@ -12,6 +12,11 @@ const visibles = (tt: number, n = 240, k = 1): number => {
 };
 
 describe("papel picado", () => {
+  it("cae en todos los juegos, menos donde el juego pide que no o cuando lo pone la escena de quien ganó", () => {
+    expect([cuantasTiras(240, false), cuantasTiras(240, false, {}), cuantasTiras(240, false, { sinPapelitos: false })]).toEqual([240, 240, 240]);
+    expect([cuantasTiras(240, false, { sinPapelitos: true }), cuantasTiras(240, true)]).toEqual([0, 0]);
+  });
+
   it("la misma tira a la misma hora está en el mismo lugar: sale de la hora, no se acumula", () => {
     for (const i of [0, 3, 57, 239]) {
       for (const tt of [0.4, 1.3, 2.7]) expect(tira(i, tt, 1, W, H)).toEqual(tira(i, tt, 1, W, H));

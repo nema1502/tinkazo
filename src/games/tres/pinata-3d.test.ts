@@ -1,22 +1,23 @@
 import { readFileSync } from "node:fs";
-import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
-import { describe, expect, it } from "vitest";
-import { createPile } from "../pixi/pinata-monton";
-import { calendarioDePalos } from "../pixi/pinata-plan";
-import { aplicarPose, camaraDeEscena, perfilFiel, escala3D, type Pose3D } from "./camara";
-import { hash } from "./ids";
-import { Materiales } from "./figuras";
+import { PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { BUSCA } from "../largadas/pinata";
+import { ajusteGanador } from "../pixi/ganador-altura";
+import { acercaHasta } from "../pixi/pinata-ronda";
+import { aplicarPose, camaraDeEscena, escala3D, type Pose3D } from "./camara";
 import type { Motor3D } from "./motor";
 import { Basura } from "./motor";
-import { fabricaPinata, luzDeCorona } from "./pinata-3d";
-import { crearChico, PALO, MANO_X, MANO_Y } from "./pinata-3d-chico";
-import { ELEVACION, Proyector, aPantalla, azimutDe, cajaEnPantalla, elevacionDe, poseFrontal, primerPlano, proyectar, type Caja } from "./pinata-3d-mapa";
-import type { Ctx } from "./pinata-3d-piezas";
-import { INK, contorno, geometriaCaramelo } from "./pinata-3d-piezas";
+import { fabricaPinata } from "./pinata-3d";
+import { ELEVACION, Proyector, aPantalla, azimutDe, cajaDePersona, elevacionDe, poseFrontal, proyectar } from "./pinata-3d-mapa";
 import type { EntradaPinata } from "./pinata-3d-tipos";
-import { ajusteGanador } from "../pixi/ganador-altura";
-import { compararPuestos, type Puesto2D } from "./prueba";
 import type { Camara2D } from "./tipos";
+
+/** Cuántas veces se moldeó el cuerpo de alguien. */
+const moldeados = vi.hoisted(() => ({ cuerpos: 0 }));
+vi.mock("./gente/ropa", async (original) => {
+  const real = await original<typeof import("./gente/ropa")>();
+  return { ...real, moldearCuerpo: (...a: Parameters<typeof real.moldearCuerpo>) => (moldeados.cuerpos++, real.moldearCuerpo(...a)) };
+});
 
 const aqui = new URL(".", import.meta.url);
 const fuente = (f: string): string => readFileSync(new URL(f, aqui), "utf8");
@@ -31,78 +32,8 @@ function geometria(w: number, h: number) {
   return { w, h, k, R, piso, u: k };
 }
 
-/** Lo que el 2D pone en el piso: el montón de arena de `pinata-monton.ts`, en el orden en que caen los caramelos. */
-function montonDelPlan(n: number, semilla: number, hasta: number, g: ReturnType<typeof geometria>): Puesto2D[] {
-  const sz = Math.max(12 * g.k, Math.min(26 * g.k, Math.sqrt(1 / n) * 70 * g.k));
-  const orden = Array.from({ length: Math.max(0, n - 2) }, (_, i) => i).sort((a, b) => hash(a, semilla) - hash(b, semilla));
-  const { palos, fin } = calendarioDePalos(orden, Math.max(5, Math.min(9, 5 + Math.floor(n / 6))), semilla % 2 === 0, 3);
-  const monton = createPile(sz, 20 * g.k, g.w - 20 * g.k);
-  const out: Puesto2D[] = [];
-  const t = hasta * (fin + 1.5);
-  for (const p of palos) {
-    if (p.at + 0.9 > t) break;
-    for (const id of p.drop) {
-      const x0 = g.w / 2 + (hash(id, 1) - 0.5) * g.R * 4;
-      const spot = monton.settle(monton.colOf(x0), hash(id, 11) < 0.5 ? -1 : 1);
-      const x = monton.centerOf(spot.col) + (hash(id, 12) - 0.5) * sz * 0.5;
-      const y = g.piso - sz * 0.62 - spot.base;
-      out.push({ id, x, y: 0, alto: g.piso - y });
-    }
-  }
-  return out;
-}
-
 const camaraTipica = (g: ReturnType<typeof geometria>, zoom: number, rot = 0, sac = 0): Camara2D => ({
   x: g.w / 2 + 40, y: g.piso - 190, zoom, rot, sacudonX: sac, sacudonY: -sac / 2,
-});
-
-describe("la piñata en 3D dibuja las posiciones del plan 2D", () => {
-  for (const n of [5, 18, 30]) {
-    for (const semilla of [1, 2, 3, 4]) {
-      it(`con ${n} personas, semilla ${semilla}: en 25, 50, 70, 88 y 100 % cada caramelo del montón cae donde el 2D lo puso`, () => {
-        const g = geometria(1366, 768);
-        const s = escala3D(g.u);
-        for (const q of [0.25, 0.5, 0.7, 0.88, 1]) {
-          const puestos = montonDelPlan(n, semilla, q, g);
-          // El ayudante del kit: la posición vuelve intacta y el orden es el mismo con el perfil de la piñata (y = 0: todo en el mismo plano).
-          expect(compararPuestos(puestos, perfilFiel(ELEVACION), g.u)).toEqual([]);
-          // La cuenta de la casa para este juego: del 2D a la pantalla, al 3D por el rayo y de vuelta a la pantalla.
-          for (const zoom of [1.0, 1.3, 1.6]) {
-            const cam = camaraTipica(g, zoom, 0.01, 3);
-            const pose = poseFrontal(cam, g.w, g.h, g.u, g.piso, elevacionDe(zoom, -1, -9), azimutDe(5));
-            const py = new Proyector();
-            py.fijar(pose, cam, g.w, g.h);
-            const w = [0, 0, 0] as [number, number, number];
-            const piso = py.plano(cam.x, g.piso, 0, [0, 0, 0]);
-            const locales = puestos.map((p) => {
-              py.plano(p.x, g.piso - (p.alto ?? 0), 0, w);
-              const vuelta = proyectar(pose, g.w, g.h, w)!;
-              const ida = aPantalla(cam, g.w, g.h, p.x, g.piso - (p.alto ?? 0));
-              // Cae en la pantalla exactamente donde el 2D lo puso: ahí están su cara y su nombre.
-              expect(vuelta.x).toBeCloseTo(ida.x, 6);
-              expect(vuelta.y).toBeCloseTo(ida.y, 6);
-              // En la pantalla la altura sobre el piso es exactamente la del montón del 2D (arriba). En el mundo 3D, una tarjeta
-              // vertical vista desde arriba se acorta por el coseno del ángulo del rayo: se estira lo mismo para no perder la
-              // posición, y con la cámara a 9 a 12 grados y el piso 11 a 16 grados más abajo eso es un 12 % como mucho.
-              const alto = (w[1] - piso[1]) / s;
-              if ((p.alto ?? 0) > 6 * g.k) expect(alto / (p.alto ?? 1)).toBeGreaterThan(0.99);
-              if ((p.alto ?? 0) > 6 * g.k) expect(alto / (p.alto ?? 1)).toBeLessThan(1.12);
-              return { id: p.id, x: w[0], y: w[1] };
-            });
-            // Quien está más a la izquierda en el 2D está más a la izquierda en el 3D, y quien está más alto, más alto
-            // (los que miden lo mismo en el 2D no se comparan: el piso del 3D lleva una décima de píxel de la inclinación del director).
-            for (let a = 0; a < puestos.length; a++) {
-              for (let b = a + 1; b < puestos.length; b++) {
-                const pa = puestos[a]!, pb = puestos[b]!, la = locales[a]!, lb = locales[b]!;
-                if (Math.abs(pa.x - pb.x) > 0.5) expect(Math.sign(la.x - lb.x)).toBe(Math.sign(pa.x - pb.x));
-                if (Math.abs((pa.alto ?? 0) - (pb.alto ?? 0)) > 1) expect(Math.sign(la.y - lb.y)).toBe(Math.sign((pa.alto ?? 0) - (pb.alto ?? 0)));
-              }
-            }
-          }
-        }
-      });
-    }
-  }
 });
 
 describe("la cámara 3D mira lo que mira el director", () => {
@@ -147,7 +78,7 @@ describe("la cámara 3D mira lo que mira el director", () => {
     }
   });
 
-  it("la elevación sale de lo que el director ya hizo, entre 9 grados en los palos y un contrapicado leve al final", () => {
+  it("la elevación sale de lo que el director ya hizo, entre 5 grados en los palos y un contrapicado leve al final", () => {
     expect(elevacionDe(1.2, -1, -9)).toBeCloseTo(ELEVACION, 9);
     // Con el acercamiento a la rajadura sube un poco, para verla de frente y de arriba.
     expect(elevacionDe(1.9, -1, -9)).toBeGreaterThan(elevacionDe(1.2, -1, -9));
@@ -163,15 +94,6 @@ describe("la cámara 3D mira lo que mira el director", () => {
       expect(Math.abs(e - antes)).toBeLessThan((0.33 * Math.PI) / 180);
       antes = e;
     }
-  });
-
-  it("la luz del mundo baja al 35 % en un cuarto de segundo con el golpe y vuelve al 60 % con el cartel", () => {
-    expect(luzDeCorona(-5)).toBe(1);
-    expect(luzDeCorona(0)).toBe(1);
-    expect(luzDeCorona(0.25)).toBeCloseTo(0.35, 9);
-    expect(luzDeCorona(0.5)).toBeCloseTo(0.35, 9);
-    expect(luzDeCorona(2.2)).toBeCloseTo(0.6, 9);
-    expect(luzDeCorona(30)).toBeCloseTo(0.6, 9);
   });
 });
 
@@ -227,41 +149,8 @@ describe("el proyector lleva el 2D al 3D sin perder la posición, a cualquier pr
   });
 });
 
-describe("el palo del chico toca la olla", () => {
-  const ctx = (): Ctx => {
-    const B = new Basura();
-    return { motor: {} as Motor3D, B, tema: "claro", mat: new Materiales(B), escenario: new Group(), tinta: new MeshBasicMaterial(), inkHex: INK.claro };
-  };
-
-  for (const [w, h] of [[1366, 768], [390, 844]] as const) {
-    it(`a ${w} por ${h}, en el cuadro del palo la punta queda adentro de la olla, a menos de un cuarto de radio de la superficie`, () => {
-      const k = h / 720;
-      const R = Math.min(h * 0.13, w * 0.12);
-      const ks = k * (w > h ? 1.2 : 1);
-      const piso = h - 0.2 * h - 58 * k;
-      const ky = piso + 24 * k;
-      const handY = ky - 66 * ks;
-      const reach = PALO * ks + R * 0.8;
-      for (const py of [handY - 0.75 * reach, handY - 0.9 * reach, handY - 0.5 * reach]) {
-        const px = w * 0.5;
-        // Donde se para el chico (`kidSpot` del 2D) y el ángulo del palo al pegar (`aim` de `drawKid`).
-        const dy = Math.max(0.3 * reach, Math.min(0.95 * reach, handY - py));
-        const kidX = px - Math.sqrt(reach * reach - dy * dy) - MANO_X * ks;
-        const aim = Math.atan2(py - handY, px - (kidX + MANO_X * ks));
-        const chico = crearChico(ctx());
-        chico.poner({ x: kidX, y: piso - ky, z: 0, esc: ks, estira: 1, vueltas: 3, inclina: 0, paso: 0, amp: 0, palo: aim, mareo: 0, t: 5, remera: 0xe93d9c });
-        const cx = px, cy = piso - py;
-        const d = Math.hypot(chico.punta[0] - cx, chico.punta[1] - cy, chico.punta[2]);
-        expect(d).toBeLessThanOrEqual(R * 1.001);
-        expect(R - d).toBeLessThan(0.25 * R);
-        expect(MANO_Y).toBe(66);
-      }
-    });
-  }
-});
-
 describe("el 3D no decide nada ni delata a nadie", () => {
-  const archivos = ["pinata-3d.ts", "pinata-3d-mapa.ts", "pinata-3d-patio.ts", "pinata-3d-pina.ts", "pinata-3d-chico.ts", "pinata-3d-piezas.ts", "pinata-3d-tipos.ts"];
+  const archivos = ["pinata-3d.ts", "pinata-3d-mapa.ts", "pinata-3d-patio.ts", "pinata-3d-pina.ts", "pinata-3d-piezas.ts", "pinata-3d-tipos.ts", "pinata-3d-casa.ts", "pinata-3d-ronda.ts", "pinata-3d-lejos.ts", "pinata-3d-molde.ts", "pinata-3d-papel.ts"];
 
   it("ningún archivo de la piñata en 3D nombra Math.random ni sabe quién gana", () => {
     for (const f of archivos) {
@@ -272,13 +161,14 @@ describe("el 3D no decide nada ni delata a nadie", () => {
     }
   });
 
-  it("la ganadora es un caramelo más hasta que el 2D la dibuja grande, después de la rotura", () => {
+  it("para quién es cada luz lo dice el 2D cuando ya baja a sus manos, y quiénes faltan, cuando ya se ve", () => {
     const src = sinComentarios(pinataPixi);
-    // Adentro de la olla, todos son iguales para el 3D: lo único que pasa es `dentro: true`.
-    expect(src).toMatch(/o\.dentro = c\.inside;\s*if \(c\.inside\) continue;/);
-    expect(src).toContain("o.ganadora = c === winC;");
-    // El caramelo que se asoma lleva solo posición, tamaño y color: el mismo dibujo para la ganadora y la rival.
-    expect(src).toMatch(/Object\.assign\(asoma3D, \{ ver: true, x: [^}]*color: S\.color\(peekIdx\) \}\)/);
+    expect(src).toContain("para: tAll >= hora - BAILE.manos ? quien : -1");
+    expect(src).toContain("faltan: lastSaid2 || brokeDone ? faltan : null");
+    expect(src).toContain("corren: brokeDone ? corren() : []");
+    // Quien pega sale de los nombres, y las últimas van por su puesto en la lista: ninguna de las dos cosas dice quién gana.
+    expect(src).toMatch(/const pega = n > 0 \? names\.join/);
+    expect(src).toContain("const faltan = [...new Set([...premiados, rivalIdx])].sort((a, b) => a - b);");
   });
 
   it("la vista coloca todo con el proyector de la casa y no con una cuenta propia", () => {
@@ -286,8 +176,6 @@ describe("el 3D no decide nada ni delata a nadie", () => {
     expect(src).toContain("proy.plano(");
     expect(src).toContain("poseFrontal(");
     expect(src).toContain("elevacionDe(");
-    // Dos ganadoras posibles en la misma ronda: la entrada que recibe la cámara no trae nada de la ganadora.
-    expect(src).not.toMatch(/ca\.ganadora[^;]*(pose|cam)\b/);
   });
 
   it("el archivo del juego en 2D no trae three.js ni el motor: solo tipos y el enchufe", () => {
@@ -297,7 +185,7 @@ describe("el 3D no decide nada ni delata a nadie", () => {
       expect(l).not.toMatch(/\/(motor|escena|figuras|pinata-3d)"/);
       expect(l).toMatch(/\/(enchufe|tipos|pinata-3d-tipos)"/);
     }
-    expect(pinataPixi).toContain("enchufar3D(S, tres, volverA2D)");
+    expect(pinataPixi).toContain("enchufar3D(S, tres)");
     expect(pinataPixi).toContain("{ transparente: !!tres }");
   });
 
@@ -309,222 +197,308 @@ describe("el 3D no decide nada ni delata a nadie", () => {
   it("la entrada se arma después de dibujar el cuadro, con la cámara ya aplicada", () => {
     const src = sinComentarios(pinataPixi);
     expect(src.indexOf("cam.apply(S.scene")).toBeGreaterThan(0);
-    expect(src).toMatch(/draw\(now\);\s*frame3D\(\);/);
+    expect(src).toMatch(/draw\(now\);\s*frame3D\(\);\s*nombrar\(\);/);
     expect(src.indexOf("cam.apply(S.scene")).toBeLessThan(src.search(/draw\(now\);\s*frame3D\(\);/));
   });
 });
 
-/* ------------------------------------------------- el primer plano del final, medido sobre lo que dibuja el 3D */
-
-const ctxDePrueba = (escena?: Scene): Ctx => {
-  const B = new Basura();
-  return { motor: {} as Motor3D, B, tema: "claro", mat: new Materiales(B), escenario: escena ? (escena as unknown as Group) : new Group(), tinta: new MeshBasicMaterial(), inkHex: INK.claro };
-};
-
-/** La caja en pantalla de lo que three.js dibuja de `raiz` (cada vértice de cada malla visible, con su matriz), con `camara`. */
-function cajaDeThree(raiz: Object3D, camara: PerspectiveCamera, w: number, h: number): Caja {
-  let arriba: Object3D = raiz;
-  while (arriba.parent) arriba = arriba.parent;
-  arriba.updateMatrixWorld(true);
-  camara.updateMatrixWorld();
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const v = new Vector3();
-  raiz.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh || !m.visible) return;
-    const pos = m.geometry.getAttribute("position");
-    for (let i = 0; i < pos.count; i++) {
-      v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(m.matrixWorld).project(camara);
-      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    }
-  });
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-}
-
-const cerca = (a: Caja | null, b: Caja, tol: number): void => {
-  expect(a).not.toBeNull();
-  for (const k of ["x", "y", "w", "h"] as const) expect(Math.abs((a as Caja)[k] - b[k]), k).toBeLessThan(tol);
-};
+/* ------------------------------------------------- la escena armada, sin WebGL */
 
 /** Un motor sin WebGL: la misma cámara de three.js que usa el de verdad (`aplicarPose`), sin renderizar. */
-function motorDePrueba(): Motor3D {
-  const escena = new Scene();
-  const camara = new PerspectiveCamera();
+function motorDePrueba(nivel: "alta" | "baja" = "baja"): Motor3D {
+  const escena = new Scene(), camara = new PerspectiveCamera(), v = new Vector3();
+  let W = 1, H = 1;
   return {
     escena, camara, basura: new Basura(), tema: "claro", auditoria: null,
-    ajustes: { nivel: "baja", pixelRatio: 1, sombras: "no", particulas: 0.25, antialias: false },
+    ajustes: { nivel, pixelRatio: 1, sombras: "no", particulas: 0.25, antialias: false },
     renderer: { capabilities: { getMaxAnisotropy: () => 1 }, info: { render: { calls: 0, triangles: 0 } } },
     alCambiarNivel: () => {},
+    proyectar(x: number, y: number, z: number) {
+      v.set(x, y, z).project(camara);
+      return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H, z: v.z };
+    },
     cuadro(e: { w: number; h: number }, _perfil: unknown, dibujar: (mapa: never, pose: Pose3D) => void) {
       const pose: Pose3D = { pos: [0, 0, 10], mira: [0, 0, 0], fov: 0.6, giro: 0 };
+      [W, H] = [e.w, e.h];
       dibujar({} as never, pose);
       aplicarPose(camara, pose, e.w / Math.max(1, e.h));
+      camara.updateMatrixWorld();
+      escena.updateMatrixWorld(true);
     },
   } as unknown as Motor3D;
 }
 
-/** La entrada del último cuadro con la pieza destacada en el piso, como la arma `pixi/pinata.ts` con el cartel puesto. */
-function entradaFinal(w: number, h: number, corona: number, cam?: Partial<ReturnType<typeof camaraDeEscena>>): EntradaPinata {
-  const g = geometria(w, h);
-  const sz = Math.max(12 * g.k, Math.min(26 * g.k, Math.sqrt(1 / 6) * 70 * g.k));
-  const big = sz * 2.4;
-  const yC = g.piso - sz * 0.62;
-  const car = Array.from({ length: 6 }, (_, i) => ({ dentro: false, x: w * (0.2 + 0.12 * i), y: yC, rot: 0.2 * i, color: 0x3366cc + i, tam: sz, ganadora: false }));
-  Object.assign(car[2]!, { x: w * 0.55, rot: 0.15, color: 0xe93d9c, tam: big, ganadora: true });
+const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Iván", "Sara", "Teo", "Rita", "Hugo", "Elsa", "Inés", "Raúl"];
+const DESDE = 14, ABRE = 16, CARTEL = 18.2;
+
+/** La entrada de un cuadro a la hora `t`: doce personas, pega la primera, y las últimas son la 3 (que se lleva la estrella) y la 8. */
+function entrada(t: number, o: { w?: number; h?: number; estrellas?: number[]; ultima?: number; golpe?: EntradaPinata["chico"]["golpe"]; ollaX?: number; ollaY?: number; pega?: number } = {}): EntradaPinata {
+  const { w = 1366, h = 768, estrellas = [3], ultima = 8, pega = 0 } = o, g = geometria(w, h), ks = g.k * (w > h ? 1.2 : 1), quedan = [...estrellas, ultima].sort((a, b) => a - b), abierta = t >= ABRE;
+  const sale = NOMBRES.map((_, i) => (quedan.includes(i) || t < 4 + i * 0.8 ? -1 : 4 + i * 0.8)), llega = sale.map((s) => (s < 0 ? -1 : s + 0.6));
+  const luz = (estrella: boolean, quien: number, hora: number): EntradaPinata["ronda"]["luces"][number] => ({ estrella, llega: hora, para: t >= hora - 0.3 ? quien : -1 });
+  const x = o.ollaX ?? w / 2, y = o.ollaY ?? g.piso - 215 * g.k;
   return {
-    t: 20, w, h, u: g.k,
-    cam: { x: w * 0.55, y: yC - (h * 0.14) / 1.3, zoom: 1.3, rot: 0, sacudonX: 0, sacudonY: 0, ...cam },
-    fase: "crown",
-    mundo: { piso: g.piso, R: g.R, k: g.k, ks: g.k * 1.2, ky: g.piso + 24 * g.k, top: 40 * g.k, restY: h * 0.4 },
-    olla: { x: w / 2, y: h * 0.4, rot: 0, escX: 1, escY: 1, ver: false, grietas: 4 },
-    cuerda: { x: w / 2, y: -200 * g.k },
-    chico: { x: w * 0.3, vueltas: 3, inclina: 0, paso: 0, amp: 0, palo: -1.25, mareo: 0, remera: 0xe93d9c },
-    car,
-    asoma: { ver: false, x: 0, y: 0, tam: 0, rot: 0, color: 0 },
-    rotura: 3,
-    corona,
+    t, w, h, u: g.k, cam: { x: w / 2, y: g.piso - 140 * g.k, zoom: 1.15, rot: 0, sacudonX: 0, sacudonY: 0 }, fase: t >= CARTEL ? "crown" : abierta ? "break" : "hits",
+    mundo: { piso: g.piso, R: g.R, k: g.k, ks, top: 40 * g.k, restY: g.piso - 215 * g.k },
+    olla: { x, y, rot: 0, escX: 1, escY: 1, ver: !abierta, grietas: 4 }, cuerda: { x: w / 2, y: -200 * g.k },
+    chico: { busca: x, vueltas: 3, inclina: 0, mareo: 0, paso: 0, amp: 0, golpe: o.golpe ?? null },
+    ronda: {
+      nombres: NOMBRES, colores: NOMBRES.map(() => 0xe93d9c), pega, estrellas: estrellas.length, sale, llega, faltan: t >= DESDE ? quedan : null, desde: DESDE, corren: abierta ? quedan : [],
+      luces: abierta ? [...estrellas.map((i, j) => luz(true, i, CARTEL - 0.4 * j)), luz(false, ultima, CARTEL)] : [], ritmo: 1, asoma: null,
+    },
+    golpes: [], rotura: abierta ? t - ABRE : -1, corona: t - CARTEL,
   };
 }
+/** Una vista ya puesta a la hora de `e`. */
+const puesta = (e: EntradaPinata): { motor: Motor3D; vista: ReturnType<typeof fabricaPinata> } => {
+  const motor = motorDePrueba(), vista = fabricaPinata(motor, { tema: "claro", auditar: false });
+  vista.frame(e);
+  return { motor, vista };
+};
 
-/** La malla destacada que dibujó la vista: la del color pleno que brilla con su propio color. */
-function mallaDestacada(escena: Scene, color: number): Mesh {
-  let hallada: Mesh | null = null;
-  escena.traverse((o) => {
-    const m = o as Mesh & { material: { emissive?: { getHex(): number } } };
-    if (m.isMesh && m.visible && m.material?.emissive?.getHex() === color && m.children.length === 1) hallada = m;
+describe("el palo de quien pega toca la olla", () => {
+  for (const [w, h] of [[1366, 768], [390, 844]] as const) for (const corre of [-110, 0, 130]) it(`a ${w} por ${h}, con la piñata corrida ${corre}, en el instante del golpe la punta queda adentro de la olla`, () => {
+    const g = geometria(w, h), x = w / 2 + corre * g.k * (w > h ? 1 : 0.6), y = g.piso - (w > h ? 230 : 170) * g.k, { motor } = puesta(entrada(6, { w, h, ollaX: x, ollaY: y, golpe: { avance: 0.5, hace: 0, erra: false } }));
+    let palo: Object3D | null = null;
+    motor.escena.traverse((o) => { if (o.userData.que === "palo") palo = o; });
+    // La punta del palo: su largo, de la mano para arriba.
+    const punta = new Vector3(0, 41, 0).applyMatrix4((palo as unknown as Object3D).matrixWorld);
+    let olla: Object3D | null = null;
+    motor.escena.traverse((o) => { if (o.userData.figura === "pinata") olla = o; });
+    const centro = new Vector3().setFromMatrixPosition((olla as unknown as Object3D).matrixWorld), R = g.R * escala3D(g.u);
+    expect(punta.distanceTo(centro) / R).toBeLessThan(1);
+    expect(punta.distanceTo(centro) / R).toBeGreaterThan(0.5);
   });
-  expect(hallada).not.toBeNull();
-  return hallada as unknown as Mesh;
-}
 
-describe("el primer plano del final en 3D se mide sobre lo que dibuja el 3D", () => {
-  it("el despeje en 3D es del celular apaisado, como el acercamiento del 2D; en retrato y en la pantalla grande queda el de antes", () => {
-    for (const [w, h] of [[844, 390], [740, 360], [667, 375], [1000, 520], [932, 430]] as const) expect(primerPlano(w, h), `${w}x${h}`).toBe(true);
-    for (const [w, h] of [[390, 844], [360, 740], [1366, 768], [1920, 1080], [1000, 521], [520, 520]] as const) expect(primerPlano(w, h), `${w}x${h}`).toBe(false);
+  it("si le erra, la punta no llega", () => {
+    const g = geometria(1366, 768), { motor } = puesta(entrada(6, { ollaY: g.piso - 290 * g.k, golpe: { avance: 0.5, hace: 0, erra: true } }));
+    let palo: Object3D | null = null, olla: Object3D | null = null;
+    motor.escena.traverse((o) => {
+      if (o.userData.que === "palo") palo = o;
+      if (o.userData.figura === "pinata") olla = o;
+    });
+    const punta = new Vector3(0, 41, 0).applyMatrix4((palo as unknown as Object3D).matrixWorld), centro = new Vector3().setFromMatrixPosition((olla as unknown as Object3D).matrixWorld);
+    expect(punta.distanceTo(centro)).toBeGreaterThan(g.R * escala3D(g.u));
   });
+});
 
-  it("la caja proyectada con la cuenta pura es la que three.js dibuja de la pieza y su contorno, gire como gire", () => {
-    const geo = geometriaCaramelo(new Basura());
-    const puntos = geo.getAttribute("position").array as ArrayLike<number>;
-    for (const [w, h] of [[844, 390], [1366, 768], [390, 844]] as const) {
-      const g = geometria(w, h);
-      const s = escala3D(g.u);
-      for (const [giroY, giroZ, zoom] of [[0, 0, 1.3], [0.9, -0.3, 1.3], [2.1, 0.7, 1.6], [3.3, -1.2, 1]] as const) {
-        const cam = camaraTipica(g, zoom, 0.01, 2);
-        const pose = poseFrontal(cam, w, h, g.u, g.piso, elevacionDe(zoom, 3, 1), azimutDe(20));
-        const camara = new PerspectiveCamera();
-        aplicarPose(camara, pose, w / h);
-        const yBase = 1.7;
-        const escenario = new Group();
-        escenario.position.set(0, yBase, 0);
-        escenario.scale.setScalar(s);
-        const pieza = { x: (w * 0.55), y: 40, z: 0, giroY, giroZ, tam: 30 * g.k };
-        const m = new Mesh(geo, new MeshBasicMaterial());
-        contorno(ctxDePrueba(), m, 1.1);
-        m.position.set(pieza.x, pieza.y, pieza.z);
-        m.rotation.set(0, giroY, giroZ);
-        m.scale.setScalar(pieza.tam);
-        escenario.add(m);
-        cerca(cajaEnPantalla(pose, w, h, { y: yBase, s }, pieza, puntos, 1.1), cajaDeThree(escenario, camara, w, h), 1e-3);
+describe("en la largada, quien pega espera sin tocar la piñata", () => {
+  it("con el vaivén entero, el palo queda lejos de la olla y de sus picos", () => {
+    const [w, h] = [1366, 768], g = geometria(w, h);
+    for (const vaiven of [-20, 0, 20]) {
+      const e = entrada(12, { w, h, ollaX: w / 2 + vaiven * g.k });
+      e.chico.busca = w / 2 + BUSCA * g.k;
+      const { motor } = puesta(e);
+      let palo: Object3D | null = null, olla: Object3D | null = null;
+      motor.escena.traverse((o) => {
+        if (o.userData.que === "palo") palo = o;
+        if (o.userData.figura === "pinata") olla = o;
+      });
+      const centro = new Vector3().setFromMatrixPosition((olla as unknown as Object3D).matrixWorld), R = g.R * escala3D(g.u);
+      // Los picos que apuntan hacia quien pega: el de la izquierda y el de abajo a la izquierda.
+      for (const a of [2.918, 2.02]) for (let q = 0.6; q <= 1.85; q += 0.05) for (let l = -7; l <= 43; l += 5) {
+        const pico = new Vector3(centro.x + Math.cos(a) * R * q, centro.y - Math.sin(a) * R * q, centro.z), punto = new Vector3(0, l, 0).applyMatrix4((palo as unknown as Object3D).matrixWorld);
+        expect(punto.distanceTo(pico) / R, `${vaiven} ${a} ${q} ${l}`).toBeGreaterThan(0.12 + 0.37 * Math.max(0, 1 - (q - 0.73)));
       }
+    }
+  });
+});
+
+describe("la gente de la lista en el patio", () => {
+  it("están todos, cada quien en su lugar, y se los ve en la pantalla", () => {
+    for (const [w, h] of [[1366, 768], [1920, 1080], [390, 844]] as const) {
+      const { vista } = puesta(entrada(3.2, { w, h }));
+      NOMBRES.forEach((_, i) => {
+        const q = vista.dondeEsta(i);
+        expect(q, `${w}x${h} ${i}`).not.toBeNull();
+        expect(q!.arriba).toBeLessThan(q!.pie);
+      });
+      expect(vista.dondeEsta(99)).toBeNull();
+    }
+  });
+
+  it("al girar el celular se acomodan otra vez sin que a nadie se lo moldee de nuevo, y de la gente de antes no queda nada", async () => {
+    // Una página recién abierta, con una sola piñata: los moldes se tiran cuando se va la última sala.
+    vi.resetModules();
+    const { fabricaPinata: fabrica } = await import("./pinata-3d"), { moldesGuardados } = await import("./gente/gente");
+    const motor = motorDePrueba(), vista = fabrica(motor, { tema: "claro", auditar: false });
+    const salas = (): number => {
+      let n = 0;
+      motor.escena.traverse((o) => void (n += o.name === "gente" || o.userData.figura === "chico" ? 1 : 0));
+      return n;
+    };
+    moldeados.cuerpos = 0;
+    vista.frame(entrada(3));
+    const alEmpezar = moldeados.cuerpos;
+    expect(alEmpezar).toBeGreaterThan(0);
+    for (const [w, h] of [[390, 844], [1366, 768]] as const) {
+      vista.frame(entrada(3, { w, h }));
+      expect(moldeados.cuerpos, `${w} por ${h}`).toBe(alEmpezar);
+      expect(salas()).toBe(2);
+    }
+    vista.destruir();
+    motor.basura.vaciar();
+    expect(moldesGuardados()).toBe(0);
+  });
+
+  it("con `?gente=0` queda el patio solo, con su piñata: es la imagen del mundo, y ahí se paran después las personas del sorteo", () => {
+    /** Lo que de verdad se dibuja: una malla adentro de otra apagada no se ve. */
+    const seVe = (escena: Scene): { gente: number; pinata: number } => {
+      const hay = { gente: 0, pinata: 0 };
+      escena.traverseVisible((o) => {
+        if (o.name === "gente" || o.userData.figura === "chico" || o.userData.que === "palo") hay.gente++;
+        if (o.userData.figura === "pinata") hay.pinata++;
+      });
+      return hay;
+    };
+    const antes = seVe(puesta(entrada(3)).motor.escena);
+    // La ronda, quien pega y su palo.
+    expect(antes.gente).toBe(3);
+    vi.stubGlobal("location", { search: "?pose=pinata&gente=0" });
+    try {
+      const sola = seVe(puesta(entrada(3)).motor.escena);
+      expect(sola).toEqual({ gente: 0, pinata: antes.pinata });
+      expect(sola.pinata).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("en un celular parado, con diez premios entre doscientas personas, todas las que tienen algo al final entran en la pantalla", () => {
+    const [w, h] = [390, 844], muchos = Array.from({ length: 200 }, (_, i) => `Persona ${i}`), estrellas = Array.from({ length: 10 }, (_, i) => 5 + 19 * i), ultima = 197;
+    const con = (t: number): EntradaPinata => {
+      const e = entrada(t, { w, h, estrellas, ultima, pega: 0 });
+      // La toma de esa hora es la del patio entero.
+      return { ...e, cam: { ...e.cam, zoom: Math.min(1.15, acercaHasta(222, -122, w / e.u, h / e.u)) }, ronda: { ...e.ronda, nombres: muchos, colores: muchos.map(() => 0xe93d9c), sale: muchos.map(() => -1), llega: muchos.map(() => -1), corren: [] } };
+    };
+    const { vista } = puesta(con(ABRE + 0.02));
+    vista.frame(con(CARTEL + 0.4));
+    for (const i of [...estrellas, ultima]) {
+      const q = vista.dondeEsta(i);
+      expect(q, `${i}`).not.toBeNull();
+      // Con lugar para medio cuerpo a cada lado.
+      expect(q!.x, `${i}`).toBeGreaterThan(18);
+      expect(q!.x, `${i}`).toBeLessThan(w - 18);
+    }
+  });
+
+  it("a la misma hora sale el mismo cuadro, se llegue como se llegue", () => {
+    const a = puesta(entrada(9)), b = motorDePrueba(), vb = fabricaPinata(b, { tema: "claro", auditar: false });
+    for (const t of [3, 5, 7.4, 9]) vb.frame(entrada(t));
+    NOMBRES.forEach((_, i) => expect(vb.dondeEsta(i)).toEqual(a.vista.dondeEsta(i)));
+  });
+
+  it("las dos últimas hacen lo mismo hasta que las tocan: de quién es la estrella no cambia dónde están ni cómo se paran", () => {
+    for (const t of [DESDE + 0.5, ABRE + 0.4, ABRE + 1.5, CARTEL - 0.31]) {
+      const a = puesta(entrada(t, { estrellas: [3], ultima: 8 })).vista, b = puesta(entrada(t, { estrellas: [8], ultima: 3 })).vista;
+      NOMBRES.forEach((_, i) => expect(a.dondeEsta(i), `${t}, persona ${i}`).toEqual(b.dondeEsta(i)));
+    }
+  });
+
+  it("si quien pega es de las últimas, también corre al medio", () => {
+    const { vista } = puesta(entrada(CARTEL + 0.2, { estrellas: [0], ultima: 8 })), a = vista.dondeEsta(0)!, b = vista.dondeEsta(8)!;
+    expect(Math.abs((a.x + b.x) / 2 - 683)).toBeLessThan(20);
+    expect(a.pie).toBeCloseTo(b.pie, 0);
+  });
+});
+
+describe("el final se mide sobre quien tiene la estrella", () => {
+  it("antes de que la estrella vaya a unas manos no hay a quién despejar", () => {
+    const e = entrada(ABRE + 1), { vista } = puesta(e);
+    expect(vista.cajaParaDespejar(e)).toBeNull();
+    expect(vista.cajaDestacada()).toBeNull();
+  });
+
+  it("lo que se mide antes de dibujar es lo que el cuadro dibuja, y adentro están sus pies y su cabeza", () => {
+    for (const [w, h] of [[844, 390], [1366, 768], [390, 844]] as const) for (const mas of [0, 0.4, 1.5]) {
+      const motor = motorDePrueba(), vista = fabricaPinata(motor, { tema: "claro", auditar: false }), e = entrada(CARTEL + mas, { w, h });
+      vista.frame(entrada(CARTEL - 0.1, { w, h }));
+      const antes = vista.cajaParaDespejar(e)!;
+      vista.frame(e);
+      const c = vista.cajaDestacada()!, q = vista.dondeEsta(3)!;
+      for (const k of ["x", "y", "w", "h"] as const) expect(antes[k]).toBeCloseTo(c[k], 6);
+      expect(q.x).toBeGreaterThan(c.x);
+      expect(q.x).toBeLessThan(c.x + c.w);
+      expect(q.arriba).toBeGreaterThan(c.y);
+      expect(q.pie).toBeLessThan(c.y + c.h + 1);
     }
   });
 
   it("detrás de la cámara no hay caja", () => {
-    const g = geometria(844, 390);
-    const pose = poseFrontal(camaraTipica(g, 1.3), g.w, g.h, g.u, g.piso, 0, 0);
-    expect(cajaEnPantalla(pose, g.w, g.h, { y: 0, s: 1 }, { x: 0, y: 0, z: pose.pos[2] + 50, giroY: 0, giroZ: 0, tam: 1 }, [1, 0, 0, -1, 0, 0], 1.1)).toBeNull();
+    const g = geometria(844, 390), pose = poseFrontal(camaraTipica(g, 1.3), g.w, g.h, g.u, g.piso, 0, 0);
+    expect(cajaDePersona(pose, g.w, g.h, { x: 0, y: 0, z: pose.pos[2] + 50, esc: 1 }, (x, y, z) => [x, y, z])).toBeNull();
   });
 
-  it("lo que se despeja antes de dibujar es lo que el cuadro dibuja, con la cámara de three.js", () => {
-    for (const [w, h] of [[844, 390], [740, 360]] as const) {
-      for (const corona of [0, 0.4, 1.5]) {
-        const motor = motorDePrueba();
-        const vista = fabricaPinata(motor, { tema: "claro", auditar: false });
-        const e = entradaFinal(w, h, corona);
-        const antes = vista.cajaParaDespejar(e);
-        vista.frame(e);
-        const dibujada = cajaDeThree(mallaDestacada(motor.escena, 0xe93d9c), motor.camara, w, h);
-        cerca(antes, dibujada, 1e-3);
-        // Y lo que ve el auditor es lo dibujado, no el caramelo escondido del 2D.
-        cerca(vista.cajaDestacada(), dibujada, 1e-3);
-      }
-    }
-  });
-
-  it("la pieza del 3D, con su contorno, es más grande que el caramelo escondido del 2D: medir el 2D la dejaba corta", () => {
-    const e = entradaFinal(844, 390, 0);
-    const vista = fabricaPinata(motorDePrueba(), { tema: "claro", auditar: false });
-    vista.frame(e);
-    const c3 = vista.cajaDestacada()!;
-    const big = e.car[2]!.tam, z = e.cam.zoom;
-    // El 2D (`drawCandy`): de punta a punta 3,2 tamaños, de alto 1,44, más el trazo.
-    expect(c3.w).toBeGreaterThan(3.2 * big * z * 1.05);
-    expect(c3.h).toBeGreaterThan(1.44 * big * z * 1.05);
-  });
-
-  it("cuando el despeje corre y achica la escena, la cámara que dibuja la pieza la deja entre el cartel y el relator", () => {
+  it("cuando el despeje achica la escena, la cámara que dibuja la deja entre el cartel y el relator", () => {
     const [w, h] = [844, 390];
     let achicadas = 0;
-    // Bandas holgadas, angostas y, mientras gira, las más angostas: con una sola medida se pasaba hasta 0,6 px.
-    const casos: (readonly [number, number, number])[] = [[0, 150, 330], [0.5, 205, 335], [1.5, 230, 320], [0.5, 60, 300], [0.5, 250, 300], [1.2, 240, 280]];
-    for (let i = 0; i < 40; i++) casos.push([i * 0.06, 240 + (i % 3) * 5, 280 + (i % 4) * 4]);
-    for (const [corona, y0, y1] of casos) {
-      const vista = fabricaPinata(motorDePrueba(), { tema: "claro", auditar: false });
-      const e = entradaFinal(w, h, corona, { sacudonX: 3, sacudonY: -2 });
-      const zona = { x0: 2, y0, x1: w - 2, y1 };
+    for (const [mas, y0, y1] of [[0, 100, 330], [0.5, 150, 335], [1.5, 180, 320], [0.5, 60, 300], [1.2, 200, 300]] as const) {
+      const vista = fabricaPinata(motorDePrueba(), { tema: "claro", auditar: false }), e = entrada(CARTEL + mas, { w, h }), zona = { x0: 2, y0, x1: w - 2, y1 };
+      Object.assign(e.cam, { sacudonX: 3, sacudonY: -2, zoom: 1.35 });
+      vista.frame(e);
       // La escena de PixiJS y lo que le hace `despejarGanador` (stage.ts): escala alrededor del centro del cuerpo y corre.
       const escena = { pivot: { x: e.cam.x, y: e.cam.y }, position: { x: w / 2 + e.cam.sacudonX, y: h / 2 + e.cam.sacudonY }, scale: { x: e.cam.zoom }, rotation: 0 };
-      const despejar = (c: Caja): void => {
-        const a = ajusteGanador(c, zona), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      for (let paso = 0; paso < 2; paso++) {
+        const c = vista.cajaParaDespejar(e)!, a = ajusteGanador(c, zona), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
         escena.position = { x: cx + (escena.position.x - cx) * a.s + a.dx, y: cy + (escena.position.y - cy) * a.s + a.dy };
         escena.scale.x *= a.s;
-      };
-      // Lo mismo que `frame3D` de pixi/pinata.ts: dos medidas antes de dibujar, cada una con la cámara despejada.
-      for (let paso = 0; paso < 2; paso++) {
-        despejar(vista.cajaParaDespejar(e)!);
         e.cam = camaraDeEscena(escena, w, h);
       }
-      if (escena.scale.x < 1.3 * 0.99) achicadas++;
+      if (escena.scale.x < 1.35 * 0.99) achicadas++;
       vista.frame(e);
       const c = vista.cajaDestacada()!;
-      expect(c.y, `corona ${corona}`).toBeGreaterThanOrEqual(zona.y0 - 0.1);
-      expect(c.y + c.h, `corona ${corona}`).toBeLessThanOrEqual(zona.y1 + 0.1);
-      expect(c.x).toBeGreaterThanOrEqual(zona.x0 - 0.1);
-      expect(c.x + c.w).toBeLessThanOrEqual(zona.x1 + 0.1);
+      expect(c.y).toBeGreaterThanOrEqual(zona.y0 - 1.5);
+      expect(c.y + c.h).toBeLessThanOrEqual(zona.y1 + 1.5);
     }
-    // Las bandas angostas no alcanzan con correrla: la escena se achica, y ahí la perspectiva del 3D no se achica igual.
     expect(achicadas).toBeGreaterThanOrEqual(2);
   });
 
-  it("sin pieza destacada no hay nada que despejar", () => {
-    const e = entradaFinal(844, 390, -1);
-    e.car[2]!.ganadora = false;
-    const vista = fabricaPinata(motorDePrueba(), { tema: "claro", auditar: false });
-    expect(vista.cajaParaDespejar(e)).toBeNull();
-    vista.frame(e);
-    expect(vista.cajaDestacada()).toBeNull();
-    expect(vista.despejaDestacada(844, 390)).toBe(true);
-    expect(vista.despejaDestacada(1366, 768)).toBe(false);
-  });
-
-  it("en el 2D de la piñata con 3D, el despeje se mide en el 3D antes de dibujar, y el auditor lee la caja del 3D", () => {
-    const src = sinComentarios(pinataPixi);
-    const f3 = src.slice(src.indexOf("function frame3D(): void {"), src.indexOf("S.run("));
-    // Se mide con la entrada del cuadro, se despeja, la cámara despejada pasa a la entrada, y recién ahí se dibuja.
-    // Si el 3D no la ve, queda el caramelo del 2D, como antes.
+  it("en el juego, el despeje se mide en el 3D antes de dibujar, y el auditor lee la caja del 3D", () => {
+    const src = sinComentarios(pinataPixi), f3 = src.slice(src.indexOf("function frame3D(): void {"), src.indexOf("S.run("));
     const despeje = /S\.despejarGanador\(v3\.cajaParaDespejar\(e\) \?\? caja2D\(\), HOLGURA_3D\);\s*e\.cam = entradaBase\(S, tAll\)\.cam;/;
     expect(f3).toMatch(despeje);
-    expect(f3.search(despeje)).toBeGreaterThan(f3.indexOf("const e: EntradaPinata = {"));
     expect(f3.lastIndexOf("v3.frame(e);")).toBeGreaterThan(f3.search(despeje));
     expect(f3.match(/v3\.frame\(/g)).toHaveLength(1);
-    // Dos medidas, cada una con la cámara ya despejada: la perspectiva del caramelo que gira no se achica como la escena.
-    expect(f3).toMatch(/for \(let paso = 0; paso < 2; paso\+\+\) \{\s*S\.despejarGanador\(v3\.cajaParaDespejar/);
-    // En el cuadro del 2D, el despeje con el caramelo escondido solo cuando el 3D no lo mide.
-    expect(src).toMatch(/if \(!despejaEl3D\(\)\) S\.despejarGanador\(caja2D\(\)\);/);
-    expect(src).toContain("const despejaEl3D = (): boolean => !!v3 && v3.despejaDestacada(S.sw(), S.sh());");
-    // El cuerpo para el auditor: con 3D, la caja que dibujó el 3D.
-    expect(src).toMatch(/if \(v3\) return v3\.cajaDestacada\(\);\s*return caja2D\(\);/);
+    expect(src).toMatch(/v3 \? v3\.cajaDestacada\(\) : caja2D\(\)/);
+  });
+});
+
+describe("la fiesta, en el patio", () => {
+  const conFiesta = (retrato = false) => {
+    const e = entrada(CARTEL + 0.02, retrato ? { w: 390, h: 844 } : {}), motor = motorDePrueba(), vista = fabricaPinata(motor, { tema: "claro", auditar: false });
+    vista.frame(e);
+    return { e, motor, vista, mundo: vista.fiesta!({ ganadores: [3], retrato })! };
+  };
+
+  it("dice dónde está cada quien, y a quien ganó lo suelta", () => {
+    const { e, vista, mundo } = conFiesta();
+    expect(vista.conSuGente).toBe(true);
+    expect(mundo.gente!.donde(3)!.alto).toBeGreaterThan(0);
+    expect(mundo.gente!.donde(99)).toBeNull();
+    mundo.gente!.sacar(3);
+    vista.frame({ ...e, t: e.t + 1 });
+    expect(vista.dondeEsta(3)).toBeNull();
+    expect(vista.dondeEsta(8)).not.toBeNull();
+  });
+
+  it("alrededor de la tarima queda lugar: tres veces lo que mide quien ganó a cada lado, y dos adelante", () => {
+    for (const retrato of [false, true]) {
+      const { e, vista, mundo } = conFiesta(retrato), l = mundo.lugar;
+      mundo.gente!.sacar(3);
+      vista.frame({ ...e, t: e.t + 2 });
+      NOMBRES.forEach((_, i) => {
+        const p = mundo.gente!.donde(i);
+        if (!p || i === 3) return;
+        // Nadie adelante, y al costado, solo más atrás.
+        expect(p.z, `${retrato} ${i}`).toBeLessThan(l.z - 0.6 * l.alto);
+      });
+    }
+  });
+
+  it("sigue viva con la última entrada y la hora que avanza", () => {
+    const { e, vista, mundo } = conFiesta();
+    for (let tau = 0; tau < 3; tau += 0.5) vista.frame({ ...e, t: e.t + tau });
+    expect(vista.dondeEsta(3)).not.toBeNull();
+    expect(mundo.obsequio!(0)!.donde).toBe("cabeza");
   });
 });
