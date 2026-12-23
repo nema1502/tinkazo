@@ -1,0 +1,78 @@
+/* Lo propio del celular de quien juega en la sala (participante-vestido.ts), encima de la cara de quien sigue un sorteo en vivo
+   (juntos/mundo/vivo.css y noche.css): anotarse, su personaje con la gente atrás, y cómo le fue. Todo cuelga de `#vivo.participa`. */
+#vivo#vivo.participa .jv-soy { flex: 1; gap: 14px; }
+#vivo#vivo.participa .pv-entrar:disabled { background: var(--vv-suave); color: var(--vv-tinta); box-shadow: 0 7px 0 var(--vv-canto); cursor: progress; }
+#vivo#vivo.participa a.vv-tecla { text-decoration: none; }
+#vivo.participa .pv-ejemplo { max-width: none; margin-top: auto; padding-top: 14px; color: var(--vv-tinta); font-size: 16px; }
+#vivo.participa .jv-soy-lugar > .jv-soy .jv-soy-linea { padding: 9px 13px 10px; border-radius: 13px; background: var(--vv-panel); }
+
+/* La espera: uno adelante, y la gente que llega atrás. */
+#vivo.participa .vv-dice-hola { position: relative; z-index: 3; }
+#vivo.participa .vv-dice-hola .pv-largo { font-size: clamp(30px, 9.4vw, 64px); }
+#vivo.participa .pv-largo small { font-size: 19px; }
+#vivo.participa .vv-dice-hola .pv-tarde { font-size: clamp(27px, min(8.6vw, 8.4vh), 56px); line-height: 1.02; }
+#vivo.participa .vv-grupo { z-index: 0; }
+#vivo.participa .vv-yo { z-index: 1; width: min(66vw, 34vh); height: min(66vw, 34vh); margin-left: calc(min(66vw, 34vh) / -2); cursor: default; }
+/* Mientras los muñecos llegan, cada lugar es una sombra con su forma. Donde no van a llegar queda la figura en color. */
+#vivo.participa[data-vienen] { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23fff' opacity='.24' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
+#vivo.participa[data-vienen] :is(.vv-tabla, .vv-campo) { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23171126' opacity='.2' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
+#vivo.participa[data-vienen] :is(.vv-escena, .vv-campo) :has(> svg.fig[shape-rendering]:only-child) { background: var(--sombra) center / 100% no-repeat; }
+#vivo.participa[data-vienen] :is(.vv-escena, .vv-campo) svg.fig[shape-rendering]:only-child { visibility: hidden; }
+#vivo.participa[data-cara="hola"] .vv-grupo { bottom: calc(66px + 17vh + env(safe-area-inset-bottom, 0px)); height: 24vh; }
+#vivo.participa .vv-barra .vv-cuantos[hidden] { display: none !important; }
+/* Quiénes son, con su nombre. Mientras está abierta el dibujo no se ve: dice lo mismo sin nombres. */
+#vivo.participa .vv-escena:has(> .vv-dice-hola > .pv-lista[open]) > :is(.vv-grupo, .vv-yo) { visibility: hidden; }
+#vivo#vivo.participa .pv-lista > summary { width: fit-content; min-height: 48px; list-style: none; }
+#vivo.participa .pv-lista > summary::-webkit-details-marker { display: none; }
+#vivo#vivo.participa .pv-lista > summary::after { content: ""; width: 10px; height: 10px; margin: -5px 2px 0 4px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+#vivo#vivo.participa .pv-lista[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+#vivo.participa .pv-gente { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+#vivo.participa .pv-lista > ol { max-height: 46vh; margin: 14px 0 0; padding: 2px 8px 2px 2px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+#vivo.participa .pv-gente li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px 0 6px; border-radius: 13px; background: var(--vv-suave); overflow: hidden; }
+#vivo.participa .pv-lista > ol > li { background: var(--vv-panel); }
+#vivo.participa .pv-gente li .vv-fig { align-self: flex-end; width: 48px; height: 48px; }
+#vivo.participa .pv-gente li b { min-width: 0; padding: 6px 0; font-size: 18px; font-weight: 800; line-height: 1.12; overflow-wrap: anywhere; }
+#vivo.participa .pv-gente li.soy { box-shadow: inset 0 0 0 3px var(--vv-magenta); }
+
+/* El foco va al título para que el lector de pantalla siga desde ahí. No es algo para tocar. */
+#vivo.participa h1:focus-visible { outline: none; }
+
+/* A quien le tocó: escrito mientras baja la fiesta, y después solo para el lector de pantalla, porque la escena dice lo mismo. */
+#vivo.participa .pv-marco { display: contents; }
+#vivo.participa .pv-salio { display: grid; gap: 10px; width: 100%; max-width: 900px; margin: auto; color: #f6efe2; text-align: center; }
+#vivo.participa .pv-salio h1 { max-width: none; margin: 0; color: #ffd24d; font-size: clamp(44px, 15vw, 96px); font-weight: 900; letter-spacing: -.045em; line-height: 1; }
+#vivo.participa .pv-salio p { margin: 0; font-size: clamp(26px, 8vw, 54px); font-weight: 900; letter-spacing: -.03em; line-height: 1.08; overflow-wrap: anywhere; text-wrap: balance; }
+#vivo.participa .vv-lienzo ~ .pv-salio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Cómo le fue. Que es un ejemplo va pegado a lo grande, siempre. */
+#vivo.participa .pv-marca { position: relative; z-index: 3; align-self: flex-start; width: fit-content; padding: 5px 13px 6px; border-radius: 12px; background: #f6efe2; color: #171126; font-size: 17px; font-weight: 900; }
+#vivo#vivo.participa:is([data-cara="todos"], [data-cara="gano"]) > .espera-top { display: none; }
+#vivo#vivo.participa:is([data-cara="todos"], [data-cara="gano"]) > .jv-cuerpo { padding-top: max(18px, env(safe-area-inset-top, 0px)); }
+#vivo.participa[data-cara="todos"] .pv-marca { width: 100%; max-width: 620px; margin: 0 auto; padding: 0; background: none; color: #ffd24d; font-size: 19px; }
+#vivo.participa[data-cara="todos"] .vv-t { max-width: 620px; font-size: clamp(32px, 9.6vw, 54px); }
+#vivo.participa .pv-salieron { width: 100%; max-width: 620px; margin: 0 auto; }
+/* Quienes salieron, cada quien con su personaje y en un renglón. El amarillo es de quien salió. */
+#vivo.participa .vv-tabla .pv-gente { max-width: 620px; margin: 0 auto; padding: 4px 3px 10px; gap: 12px; }
+#vivo.participa .vv-tabla .pv-gente li { min-height: 78px; padding: 0 16px 0 8px; gap: 14px; border-radius: 17px; background: #ffd24d; color: #171126; box-shadow: 0 6px 0 #a87d10; }
+#vivo.participa .vv-tabla .pv-gente li .vv-fig { width: 72px; height: 72px; }
+#vivo.participa .vv-tabla .pv-gente li b { font-size: 23px; font-weight: 900; letter-spacing: -.02em; }
+#vivo.participa .vv-tabla .pv-gente li.soy { box-shadow: inset 0 0 0 4px #171126, 0 6px 0 #a87d10; }
+
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+  #vivo.participa .vv-yo { right: 4vw; width: 58vh; height: 58vh; margin: 0; }
+  #vivo.participa[data-cara="hola"] .vv-grupo { left: 46%; bottom: 40vh; height: 34vh; }
+  #vivo.participa .pv-lista > ol { max-height: 34vh; }
+  #vivo.participa .pv-ejemplo { margin-top: 0; }
+}
+@media (min-width: 700px) and (min-height: 561px) {
+  #vivo.participa .vv-yo { width: min(50vw, 40vh); height: min(50vw, 40vh); margin-left: calc(min(50vw, 40vh) / -2); }
+}
+/* Con poco alto, los que salieron empiezan arriba de todo y lo que se puede hacer queda siempre a mano. */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px), (max-aspect-ratio: 1/1) and (max-height: 700px), (max-width: 260px) {
+  #vivo#vivo.participa[data-cara="todos"]:not([data-busca]) > .jv-cuerpo { top: 0; padding-top: 12px; }
+  #vivo#vivo.participa[data-cara="todos"] .vv-acciones { position: sticky; z-index: 3; bottom: 0; }
+  #vivo.participa .vv-tabla .pv-gente { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 11px; }
+  #vivo.participa .vv-tabla .pv-gente li { min-height: 58px; }
+  #vivo.participa .vv-tabla .pv-gente li .vv-fig { width: 54px; height: 54px; }
+  #vivo.participa .vv-tabla .pv-gente li b { font-size: 20px; }
+}

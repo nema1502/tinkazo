@@ -91,6 +91,7 @@ export const PAGINAS = [
   ["verificar", "/verificar.html#{LIBRE}"],
   ["evento", "/evento.html#{EVENTO}"],
   ["c", "/c.html"],
+  ["vivo", "/vivo.html"],
 ];
 
 /** Las pantallas de `docs/ux.md` y los anchos de celular que no cubren: [nombre, ancho, alto, celular]. */
@@ -377,7 +378,9 @@ export function instalarMuestreador(config) {
     const app = window.__app;
     if (!abierto || !app || !app.stage) return;
     L.muestras++;
-    app.stage.children.forEach((raiz, i) => visitar(raiz, CAPAS[i] || "otra", 1));
+    // Los juegos en 3D suman arriba de la escena la capa de los nombres que siguen a cada muñeco: contarla corría a todas las demás.
+    let i = 0;
+    for (const raiz of app.stage.children) visitar(raiz, raiz.label === "etiquetas" ? "nombres" : CAPAS[i++] || "otra", 1);
   };
   L.resumen = () =>
     [...L.textos.values()].map((r) => {

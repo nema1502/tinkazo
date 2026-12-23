@@ -1,0 +1,176 @@
+/* El modo stand adentro del mundo (#773, stand.ts). Los colores y las curvas son los de mundo.css. Cuelga de `body[data-stand="1"]`, y
+   sin él no cambia nada. El QR va siempre en negro sobre blanco, en su marco: se lee igual de día, de noche y desde lejos. */
+body[data-mundo-vivo][data-stand="1"] :is(header :is(#mesa-ficha-modo, #wallet-box), .mu-escena > .mu-repisa:not(.mu-salieron), #btn-invitar, #mundo-gente-grande, .mu-formas, .mu-micro, #mundo-detalles :is(#mesa-ficha-logo, #mesa-ficha-bases, #mundo-varias, #premio-campo)) { display: none !important; }
+body[data-mundo-vivo][data-stand="1"]:not([data-mundo-salio]) .mu-escena > .mu-repisa.mu-repisa { display: none; }
+/* Otra ronda: la página de siempre se esconde mientras arranca. Acá el lugar sigue. */
+body[data-mundo-vivo][data-stand-arrancando="1"] main #sec-participants#sec-participants { display: block !important; }
+
+/* El cartel del modo, con su salida. */
+body[data-mundo-vivo][data-stand="1"][data-vista][data-tab] header #stand-banda { position: static; display: flex; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > * { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; background: var(--mu-vidrio); color: var(--mu-tinta); box-shadow: 0 3px 0 var(--mu-sombra); font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1.15; --ico-lado: 21px; }
+body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > p { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: none; }
+body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > button:active { transform: translateY(3px); box-shadow: none; }
+body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > button:disabled { opacity: .5; }
+@media (max-width: 430px) { body[data-mundo-vivo][data-mundo][data-stand="1"][data-vista][data-tab] header .wm-text { display: none; } }
+
+/* ---------------------------------------------------------------- el QR, un cartel del lugar */
+.mu-lugar { flex: 1 1 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; min-height: 60px; padding: 8px 12px 0; pointer-events: none; }
+.mu-escena > .mu-lugar { flex: 1 1 0; }
+.mu-lugar[hidden], .mu-del-stand[hidden], .mu-cuantos[hidden] { display: none; }
+.mu-lugar > *, .mu-pared > * { pointer-events: auto; }
+body[data-mundo-vivo][data-stand="1"]:not([data-mundo-despues]) .mu-escena > .mu-aire { display: none; }
+.mu-pared { flex: 1; align-self: stretch; display: grid; place-items: center; min-height: 0; container-type: size; pointer-events: none; }
+.mu-cartel { --q: min(80cqw, 100cqh - 82px, 620px); position: relative; display: grid; justify-items: center; gap: 7px; padding: calc(var(--q) * .045 + 5px); padding-bottom: 9px; border-radius: 26px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 9px 0 var(--mu-boton-canto), 0 22px 44px var(--mu-sombra); transition: transform 90ms linear, box-shadow 90ms linear; animation: mu-planta 520ms var(--mu-rebote) both; }
+.mu-cartel[hidden] { display: none; }
+.mu-cartel:active { transform: translateY(6px); box-shadow: 0 3px 0 var(--mu-boton-canto); }
+.mu-cartel img { display: block; width: var(--q) !important; height: var(--q) !important; border-radius: 16px; background: #fff; image-rendering: pixelated; }
+.mu-cartel-t { font-size: clamp(16px, calc(var(--q) * .085), 30px); font-weight: 900; line-height: 1.1; letter-spacing: -.02em; white-space: nowrap; }
+@keyframes mu-planta { 0% { transform: translateY(40px) scale(.5) rotate(-6deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+/* Con poco alto las palabras van al lado, y el QR se queda con todo el alto. */
+@container (max-height: 215px) { .mu-cartel { --q: min(46cqw, 100cqh - 22px); grid-auto-flow: column; align-items: center; gap: 12px; padding: 7px 14px 7px 7px; } .mu-cartel-t { width: min-content; min-width: 104px; font-size: 19px; white-space: normal; text-align: left; } }
+
+.mu-del-stand { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 100%; padding: 12px 10px 8px; }
+.mu-del-stand .mu-chip { min-height: 48px; padding: 0 13px; }
+.mu-del-stand .mu-chip:disabled { opacity: .55; }
+@media (max-width: 400px), (max-height: 480px) { .mu-del-stand .mu-chip::before { display: none; } }
+.mu-cuantos { gap: 2px; height: 48px; padding: 0 4px; border-radius: 15px; background: var(--mu-vidrio); box-shadow: 0 3px 0 var(--mu-sombra); }
+.mu-cuantos button { box-shadow: none; background: none; }
+.mu-cuantos button:disabled { opacity: .4; cursor: default; }
+.mu-cuantos output { min-width: 76px; font-size: 18px; white-space: nowrap; }
+
+/* La compu, la tele y el celular acostado: el QR a un costado, grande, y la gente entra al lado. En la compu el nombre del juego baja,
+   porque la cabecera lleva también el cartel del modo. */
+@media (min-width: 1100px) and (min-height: 481px) { body[data-mundo-vivo][data-stand="1"]:not([data-mundo-despues]) .mu-escena { padding-top: 66px; } }
+@media (min-width: 1100px), (min-width: 560px) and (orientation: landscape) {
+  body[data-mundo-vivo][data-stand="1"]:not([data-mundo-despues]) .mu-escena:has(.mu-cartel:not([hidden])) { display: grid; grid-template: "nivel nivel" auto "qr gente" minmax(0, 1fr) "qr fila" auto "qr junto" auto / minmax(0, 5fr) minmax(0, 6fr); align-items: end; justify-items: center; padding-inline: 14px; }
+  body[data-stand="1"]:not([data-mundo-despues]) .mu-escena:has(.mu-cartel:not([hidden])) .mu-lugar { display: contents; }
+  body[data-stand="1"] .mu-lugar > .mu-avisos { grid-area: gente; align-self: start; z-index: 2; margin-top: 12px; }
+  body[data-stand="1"] .mu-lugar > .mu-pared { grid-area: qr; justify-self: stretch; }
+  body[data-stand="1"]:not([data-mundo-despues]) .mu-escena > .mu-nivel { grid-area: nivel; }
+  body[data-stand="1"]:not([data-mundo-despues]) .mu-escena > .mu-publico { grid-area: gente; }
+  body[data-stand="1"]:not([data-mundo-despues]) .mu-escena > .mu-del-stand { grid-area: fila; }
+  body[data-stand="1"]:not([data-mundo-despues]) .mu-escena > .mu-junto { grid-area: junto; }
+}
+@media (min-width: 1100px) and (min-height: 700px) { body[data-stand="1"]:not([data-mundo-despues]) .mu-escena:has(.mu-cartel:not([hidden])) .mu-grupo { height: 31vh; } }
+/* Acostado y con el zoom al 200 %, la fila de la cabecera es toda de la marca y del cartel: el nombre del juego va arriba de la gente. */
+@media (min-width: 560px) and (max-width: 1099px) and (max-height: 480px) {
+  body[data-mundo-vivo][data-stand="1"]:not([data-mundo-despues]) .mu-escena.mu-escena { padding-top: 62px; }
+  body[data-mundo-vivo][data-stand="1"]:not([data-mundo-despues]) .mu-escena:has(.mu-cartel:not([hidden])) { grid-template: "qr nivel" auto "qr gente" minmax(0, 1fr) "qr fila" auto "qr junto" auto / minmax(0, 5fr) minmax(0, 6fr); }
+  body[data-stand="1"] .mu-del-stand { padding: 8px 0; }
+}
+@media (min-width: 560px) and (max-width: 799px) and (max-height: 480px) { body[data-stand="1"]:not([data-mundo-despues]) .mu-abajo { display: none; } }
+
+/* Lo que falló y Deshacer: arriba de lo que se está mirando. */
+.mu-avisos { flex: none; display: grid; gap: 8px; max-width: min(100%, 560px); }
+.mu-avisos:not(:has(> :not([hidden]))) { display: none; }
+body[data-mundo-vivo] .mu-avisos > p { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--mu-panel); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-canto); font-size: 17px; font-weight: 700; line-height: 1.3; }
+body[data-mundo-vivo] .mu-avisos > p[hidden] { display: none; }
+body[data-mundo-vivo] .mu-avisos > #sala-error { box-shadow: inset 0 0 0 2px var(--mu-mal), 0 4px 0 var(--mu-canto); }
+body[data-mundo-vivo] .mu-avisos > p > span { flex: 1 1 auto; overflow-wrap: anywhere; }
+body[data-mundo-vivo] .mu-avisos #sala-deshacer-b { min-height: 46px; margin: 0; padding: 0 16px; border: 0; border-radius: 13px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); font: inherit; font-weight: 800; text-decoration: none; }
+.mu-g-arriba > .mu-avisos { max-width: none; margin: 4px 0 8px; }
+
+/* ---------------------------------------------------------------- en Tu gente */
+.mu-suyas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 14px 0 6px; }
+.mu-suyas[hidden] { display: none; }
+.mu-revisar[hidden], .mu-esperan-ronda[hidden] { display: none; }
+:is(.mu-revisar #sala-revisar:not([hidden]), .mu-esperan-ronda) { margin: 12px 0 8px; padding: 12px 14px; border-radius: 18px; background: var(--mu-suave); }
+.mu-revisar .note { margin: 4px 0 6px; color: var(--mu-tinta-2); font-size: 16px; }
+.mu-revisar h4, .mu-esperan-ronda h3 { margin: 0; color: var(--mu-tinta); font-size: 19px; font-weight: 900; overflow-wrap: anywhere; }
+.mu-revisar ul#sala-revisar-lista { display: grid; max-height: none; margin: 0; padding: 0; overflow: visible; border: 0; background: none; list-style: none; }
+.mu-revisar #sala-revisar-lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: 56px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 800; }
+.mu-revisar .ss-nombre { align-self: end; overflow-wrap: anywhere; }
+.mu-revisar .ss-nombre:not(:has(+ .ss-rep)) { grid-row: 1 / 3; align-self: center; }
+.mu-revisar .ss-rep { grid-area: 2 / 1; align-self: start; line-height: 1.1; }
+.mu-revisar button:nth-of-type(1) { grid-area: 1 / 2 / 3; }
+.mu-revisar button:nth-of-type(2) { grid-area: 1 / 3 / 3; }
+.mu-revisar .ss-rep { padding: 0; border: 0; color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+body[data-mundo-vivo] main #sec-participants .mu-revisar button { min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; background: var(--mu-panel); color: var(--mu-tinta); box-shadow: 0 3px 0 var(--mu-canto); font: inherit; font-size: 16px; font-weight: 800; }
+.mu-esperan-ronda .mu-renglones { display: block !important; margin-top: 4px; }
+
+/* ---------------------------------------------------------------- la tele: el QR y la gente, en toda la pantalla */
+body[data-mundo-vivo] > #stand-sala.stand-sala { display: none; }
+body[data-mundo-tele] .mu-hoja > :not(.mu-fondo) { visibility: hidden !important; }
+body[data-mundo-tele] .mu-fondo { left: 0; }
+body[data-mundo-tele] > header { visibility: hidden; }
+body[data-mundo-vivo][data-stand="1"] > #stand-sala.stand-sala.grande { position: fixed; inset: 0; z-index: 60; display: grid !important; grid-template-columns: minmax(0, 1fr); place-items: stretch; justify-content: stretch; box-sizing: border-box; width: 100%; height: 100dvh; margin: 0; padding: 14px 16px max(20px, env(safe-area-inset-bottom)); overflow: hidden auto; border: 0; background: linear-gradient(color-mix(in srgb, var(--mu-base) 60%, transparent), color-mix(in srgb, var(--mu-base) 88%, transparent)); color: var(--mu-tinta); text-align: center; font-size: 17px; }
+.stand-sala.grande > .mu-avisos { position: absolute; z-index: 2; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; }
+body[data-mundo-tele] #stand-sala :is(.ss-marca, .ss-cuenta, .ss-nombres, .ss-estado) { display: none !important; }
+body[data-mundo-tele] #stand-sala #sala-abierta { display: grid; grid-template: "banda" auto "tit" auto "img" auto "hay" auto "gente" minmax(100px, 1fr) "empezar" auto "otras" auto / minmax(0, 1fr); gap: 10px; align-items: center; justify-items: center; width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; }
+body[data-mundo-tele] #stand-sala :is(.ss-qr, .ss-lado) { display: contents; }
+body[data-mundo-tele] #stand-sala .ss-banda-grande { grid-area: banda; padding: 6px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: clamp(16px, min(2.1vh, 4.2vw), 24px); font-weight: 800; }
+body[data-mundo-tele] #stand-sala .ss-titqr { grid-area: tit; color: var(--mu-titulo); font-size: clamp(22px, min(5.4vh, 8.8vw), 66px); font-weight: 900; line-height: 1; letter-spacing: -.035em; white-space: normal; -webkit-text-stroke: .15em var(--mu-boton-letra); paint-order: stroke fill; }
+body[data-mundo-tele] #stand-sala #sala-qr-img { --q: min(74vw, 40dvh, 100dvh - 456px); grid-area: img; width: var(--q) !important; height: var(--q) !important; max-width: none; margin: 14px 14px 22px; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 0 0 clamp(9px, 1.5vh, 18px) var(--mu-boton), 0 clamp(8px, 1.3vh, 14px) 0 clamp(9px, 1.5vh, 18px) var(--mu-boton-canto), 0 40px 70px var(--mu-sombra); }
+.mu-hay, .mu-llegaron { display: none; }
+body[data-mundo-tele] .mu-hay { grid-area: hay; display: block; margin: 0; padding: 4px 18px 6px; border-radius: 16px; background: var(--mu-vidrio); font-size: clamp(18px, 2.8vh, 32px); font-weight: 800; line-height: 1.1; }
+.mu-hay strong { display: inline-block; font-size: clamp(34px, 8vh, 92px); font-weight: 900; line-height: .95; letter-spacing: -.04em; vertical-align: -.08em; }
+body[data-mundo-tele] .mu-llegaron { grid-area: gente; align-self: stretch; justify-self: stretch; display: flex; flex-wrap: wrap; align-content: safe center; justify-content: center; gap: 10px; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.mu-llegaron li { display: grid; grid-template-columns: var(--l, 88px); justify-items: center; width: var(--l, 88px); }
+.mu-llegaron .mu-fig { width: var(--l, 88px); height: var(--l, 88px); }
+.mu-llegaron .mu-n { max-width: calc(var(--l, 88px) + 10px); height: auto; margin-top: 0; padding: 0 3px; font-size: clamp(16px, var(--l, 88px) * .11, 27px); line-height: 1.6; }
+.mu-llegaron .mu-y-mas { display: block; align-self: center; padding: 12px 2px; border-radius: 16px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: clamp(16px, var(--l, 88px) * .2, 26px); font-weight: 900; line-height: 1.1; }
+body[data-mundo-tele] #stand-sala .ss-lado > .row { display: contents; }
+body[data-mundo-tele] #stand-sala #sala-abierta button { min-height: 50px; margin: 0; padding: 6px 14px; border: 0; border-radius: 14px; background: var(--mu-vidrio); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-sombra); font-family: inherit; font-size: 17px; font-weight: 800; line-height: 1.1; }
+body[data-mundo-tele] #stand-sala #sala-abierta #sala-empezar { grid-area: empezar; width: min(100%, 760px); min-height: clamp(60px, 9vh, 92px); border-radius: 17px; background: var(--mu-magenta); color: #191919; box-shadow: 0 8px 0 var(--mu-magenta-canto), 0 18px 40px rgb(255 92 179 / .26); font-size: clamp(21px, min(3.7vh, 6.4vw), 38px); font-weight: 900; letter-spacing: -.015em; }
+body[data-mundo-tele] #stand-sala #sala-abierta #sala-empezar:disabled { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 8px 0 var(--mu-canto); }
+body[data-mundo-tele] #stand-sala #sala-abierta :is(#sala-grande, #sala-nueva) { grid-area: otras; width: calc(50% - 5px); margin-top: 6px; }
+body[data-mundo-tele] #stand-sala #sala-abierta #sala-grande { justify-self: start; }
+body[data-mundo-tele] #stand-sala #sala-abierta #sala-nueva { justify-self: end; }
+body[data-mundo-tele] #stand-sala :focus-visible { outline: 3px solid var(--mu-tinta); outline-offset: 3px; }
+/* En el celular parado, el cartel y el título van en un renglón: el alto es para el QR y la gente. */
+@media (max-width: 559px) {
+  body[data-mundo-tele] #stand-sala .ss-banda-grande { padding: 5px 8px; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+  body[data-mundo-tele] #stand-sala .ss-titqr { font-size: 7.9vw; white-space: nowrap; }
+  body[data-mundo-tele] .mu-hay { padding-inline: 12px; font-size: 17px; white-space: nowrap; }
+  .mu-hay strong { font-size: 44px; }
+}
+/* La tele, la compu y el celular acostado: el QR a la izquierda, tan alto como la pantalla, y la gente a la derecha. */
+@media (min-width: 900px), (orientation: landscape) {
+  body[data-mundo-vivo][data-stand="1"] > #stand-sala.stand-sala.grande { padding: clamp(8px, 2.4vh, 28px) clamp(14px, 2.6vw, 52px) clamp(14px, 3vh, 34px); }
+  body[data-mundo-tele] #stand-sala #sala-abierta { grid-template: "tit hay" auto "img gente" minmax(0, 1fr) "img empezar" auto "banda otras" auto / auto minmax(0, 1fr); gap: clamp(6px, 1.6vh, 18px) clamp(18px, 3vw, 60px); }
+  body[data-mundo-tele] #stand-sala #sala-qr-img { --q: min(46vw, 100dvh - clamp(128px, 27vh, 290px)); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  body[data-mundo-tele] #stand-sala #sala-abierta { grid-template: "img tit" auto "img gente" minmax(0, 1fr) "img hay" auto "img empezar" auto "banda otras" auto / auto minmax(0, 1fr); }
+  body[data-mundo-tele] #stand-sala #sala-qr-img { --q: min(42vw, 100dvh - 116px); }
+  body[data-mundo-tele] #stand-sala #sala-abierta :is(#sala-grande, #sala-nueva) { padding: 4px 8px; font-size: 16px; }
+  body[data-mundo-tele] #stand-sala #sala-abierta #sala-empezar { min-height: 52px; font-size: 20px; }
+  body[data-mundo-tele] .mu-hay { padding: 2px 12px 3px; font-size: 16px; }
+  .mu-hay strong { font-size: 24px; vertical-align: -.02em; }
+}
+
+/* ---------------------------------------------------------------- después de la ronda */
+body[data-stand="1"] .mu-salio .mu-cosa { display: none; }
+body[data-stand="1"] .mu-letrero > span { text-align: center; }
+body[data-mundo-vivo][data-stand="1"][data-mundo-despues]:not([data-mundo-salio]) .mu-publico.mu-publico { padding-top: 0; }
+body[data-mundo-vivo][data-stand="1"][data-mundo-despues]:not([data-mundo-salio]) .mu-publico .mu-grupo { height: clamp(58px, 23vh, 190px); }
+/* La gente más chica: quien llegó y entra en la que sigue se lee debajo de ella. */
+body[data-stand="1"][data-mundo-salio] .mu-publico .mu-grupo { height: min(9vh, 96px); }
+/* Las tres salidas en un renglón, y en el celular parado en dos. */
+@media (min-width: 560px) { body[data-stand="1"] .mu-lado { flex-wrap: nowrap; } body[data-stand="1"] .mu-lado .mu-chip { padding: 0 11px; white-space: nowrap; } }
+@media (max-width: 899px) { body[data-stand="1"] .mu-lado .mu-chip::before { display: none; } }
+@media (max-width: 559px) {
+  body[data-stand="1"] .mu-lado .mu-chip { padding: 0 11px; font-size: 16px; }
+  body[data-mundo-vivo][data-stand="1"] main #sec-participants #tecla#tecla > .mu-nota { padding-inline: 8px; letter-spacing: -.02em; white-space: nowrap; }
+}
+/* Con la persona más chica su bloque sigue ancho: un nombre largo entra en un renglón o dos, y no se parte una palabra. */
+@media (max-height: 480px), (max-width: 559px) and (max-height: 700px) { body[data-stand="1"][data-mundo-despues] .mu-pocos.mu-pocos .mu-salio { width: min(212px, (100vw - 40px) / var(--son)); } }
+@media (max-width: 559px) and (max-height: 700px) { body[data-stand="1"][data-mundo-salio] .mu-publico { display: none; } body[data-stand="1"][data-mundo-salio] .mu-pocos.mu-pocos { --lev: min(12dvh, (100vw - 24px) / var(--son)); } }
+@media (max-height: 480px) {
+  body[data-stand="1"][data-mundo-salio] .mu-escena > .mu-junto:not(:empty) { margin: 0 0 6px; padding: 5px 12px; }
+  body[data-stand="1"][data-mundo-salio] .mu-pocos.mu-pocos { --lev: 18dvh; }
+}
+
+/* En la escena de quien salió (../show/show.css) van las cuatro salidas del stand. Con poco ancho se reparten el renglón y sus palabras
+   bajan a dos: en el celular parado, Otra ronda arriba y las demás en fila. */
+@media (max-width: 559px), (max-width: 899px) and (orientation: landscape) {
+  body[data-stand="1"] :is(.sg .sg-abajo, #_) { display: flex; flex-wrap: wrap; gap: 12px 6px; }
+  body[data-stand="1"] :is(.sg .sg-abajo > .row, #_) { display: contents; }
+  body[data-stand="1"][data-mundo] :is(.sg .sg-abajo button, #_#_#_#_) { flex: 1 1 0; width: auto; min-width: 0; min-height: 52px; padding: 5px; letter-spacing: -.03em; white-space: normal; text-align: center; }
+  body[data-stand="1"][data-mundo] :is(.sg .sg-abajo button:not(.primary), #_#_#_#_) { font-size: 16px; }
+  body[data-stand="1"][data-mundo] :is(.sg .sg-abajo button:not(.primary), #_#_#_#_)::before { display: none; }
+}
+@media (max-width: 559px) { body[data-stand="1"][data-mundo] :is(.sg .sg-abajo .primary, #_#_#_#_) { flex-basis: 100%; min-height: 60px; } }
+@media (max-width: 899px) and (orientation: landscape) { body[data-stand="1"][data-mundo] :is(.sg .sg-abajo .primary, #_#_#_#_) { flex-grow: 1.5; } }
+
+@media (prefers-reduced-motion: reduce) { .mu-cartel, .mu-cartel * { transition: none; } }

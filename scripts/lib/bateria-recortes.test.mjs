@@ -23,10 +23,11 @@ describe("los auditores que entienden `todos`", () => {
     }
   });
 
-  it("el trueque salió del selector el 26 de octubre de 2026 (y De pie): desde el 8 de diciembre de 2026 también salieron la chovena, el teleférico y La Entrada: quedan siete", () => {
+  it("el trueque salió del selector el 26 de octubre de 2026 (y De pie): el 8 de diciembre de 2026 también salieron la chovena, el teleférico y La Entrada, y a fin de mes entró Bolillas: quedan ocho", () => {
     expect(SELECTOR).not.toContain("trueque");
     expect(SELECTOR).not.toContain("quien");
-    expect(SELECTOR).toHaveLength(7);
+    expect(SELECTOR).toContain("bolillas");
+    expect(SELECTOR).toHaveLength(8);
   });
 });
 
@@ -66,7 +67,8 @@ describe("cuánto se recortó el `todos` (juego × auditor, y arranques de Chrom
   // con el selector de diez de entonces: rigor, identidad, emoción, sonido y
   // mezcla, trece (los diez y tres que nadie puede elegir); pantalla, doce
   // (sin El Trueque); audit-game y delatores, los diez.  Hoy el selector tiene
-  // siete (SELECTOR.length: desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada) y `escenasDespues` los cuenta.
+  // ocho (SELECTOR.length: desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada, y a fin de mes con
+  // Bolillas) y `escenasDespues` los cuenta.
   const ANTES = { "audit-game": 10, "audit-rigor": 13, "audit-identidad": 13, "audit-pantalla": 12, "audit-delatores": 10, "audit-emocion": 13, "audit-sound": 13, "audit-mezcla": 13 };
   const escenasAntes = (conMezcla) => Object.entries(ANTES).filter(([a]) => conMezcla || a !== "audit-mezcla").reduce((s, [, n]) => s + n, 0);
   const escenasDespues = (plan) => {
@@ -79,11 +81,11 @@ describe("cuánto se recortó el `todos` (juego × auditor, y arranques de Chrom
     return n;
   };
 
-  it("de 84 a 49 escenas de juego sin la mezcla, y de 97 a 56 con ella (con los siete del selector)", () => {
+  it("de 84 a 56 escenas de juego sin la mezcla, y de 97 a 64 con ella (con los ocho del selector)", () => {
     expect(escenasAntes(false)).toBe(84);
     expect(escenasAntes(true)).toBe(97);
-    expect(escenasDespues(planDe())).toBe(49);
-    expect(escenasDespues(planDe({ noche: true }))).toBe(56);
+    expect(escenasDespues(planDe())).toBe(56);
+    expect(escenasDespues(planDe({ noche: true }))).toBe(64);
   });
 
   it("un arranque de Chrome menos por pantalla, y uno más por el auditor de legibilidad (nuevo)", () => {

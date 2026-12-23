@@ -1,5 +1,6 @@
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
 import type { Lang } from "../idioma";
+import { caraDelPanel } from "../campana/cara-del-panel";
 import { type Campana } from "../campana/modelo";
 import { horaTexto, textoDelPremio } from "../campana/formato";
 import { regresiva } from "../equipos/pantalla-stand";
@@ -164,6 +165,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cierre.hidden = d.cerrada;
     pintarReloj(d);
     pintarQr(d);
+    caraDelPanel()?.grande(capa, d.total);
   }
 
   /** El número salta un poco al subir. Sacar y volver a poner la clase, con una lectura en el medio, reinicia la animación. */

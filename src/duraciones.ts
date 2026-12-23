@@ -3,11 +3,18 @@ import { FINALISTAS, FIJOS, TARJETA, normalDe } from "./games/llamas/carrera-dur
 /** Cuánto promete «Normal» el Guajojó según la gente: sale de `guajojo-duracion.ts`, sin Pixi ni DOM. */
 export { normalGuajojo } from "./games/pixi/guajojo-duracion";
 
+/** Lo que de verdad dura El Toborochi con cada duración elegida, según la gente: sin Pixi ni DOM. */
+export { segundosToborochi } from "./games/pixi/toborochi-duracion";
+
+/** Lo mismo para la Piñata y el Trompo, que con poca gente no llegan a la duración elegida. */
+export { segundosPinata } from "./games/pixi/pinata-duracion";
+export { segundosTrompo } from "./games/pixi/trompo-duracion";
+
 /**
- * Cuántas veces gira la ruleta con varios premios en un solo show, y lo que promete el selector con eso (issue 424): sale
- * de `ruleta-giros.ts`, que solo trae los tramos del giro, sin Pixi ni DOM.
+ * Cuántas flechas lleva la ruleta con varios premios en un solo show, y lo que promete el selector con eso: sale de
+ * `ruleta-giros.ts`, que solo trae las horas del final, sin Pixi ni DOM.
  */
-export { girosDeLaRuleta, segundosRuleta } from "./games/pixi/ruleta-giros";
+export { flechasDeLaRuleta, segundosRuleta } from "./games/pixi/ruleta-giros";
 
 /**
  * Cuánto dura la carrera según cuánta gente corre.

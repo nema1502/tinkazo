@@ -328,6 +328,40 @@ describe("con el ingreso propio en Oficial", () => {
     expect(ui.currentSession()).toBeNull();
   });
 
+  it("solo Salir avisa que la persona se fue: una sesión que se venció no", async () => {
+    const guardada = "tinkazo.ingreso.sesion.mainnet";
+    const seFue: unknown[] = [], salio: unknown[] = [];
+    const irse = (e: Event): void => void seFue.push((e as CustomEvent).detail), salir = (e: Event): void => void salio.push((e as CustomEvent).detail);
+    addEventListener("tinkazo:se-fue", irse);
+    addEventListener("tinkazo:salio", salir);
+    document.addEventListener("tinkazo:se-fue", irse);
+    document.addEventListener("tinkazo:salio", salir);
+    try {
+      localStorage.setItem(guardada, JSON.stringify(SESION));
+      const ui = await cargar();
+      // Otra pestaña la leyó vencida y la borró.
+      const vencida = JSON.stringify({ ...SESION, vence: Date.now() - 1_000 });
+      localStorage.removeItem(guardada);
+      dispatchEvent(new StorageEvent("storage", { key: guardada, oldValue: vencida, newValue: null }));
+      expect(ui.currentSession()).toBeNull();
+      expect(salio.length).toBeGreaterThan(0);
+      expect(seFue).toEqual([]);
+      await calma();
+      localStorage.setItem(guardada, JSON.stringify(SESION));
+      dispatchEvent(new StorageEvent("storage", { key: guardada, oldValue: null, newValue: JSON.stringify(SESION) }));
+      await calma();
+      const era = ui.currentSession()?.address;
+      expect(era).toBeTruthy();
+      await ui.cerrarSesion();
+      expect(new Set(seFue)).toEqual(new Set([era]));
+    } finally {
+      removeEventListener("tinkazo:se-fue", irse);
+      removeEventListener("tinkazo:salio", salir);
+      document.removeEventListener("tinkazo:se-fue", irse);
+      document.removeEventListener("tinkazo:salio", salir);
+    }
+  });
+
   it("Entrar en otra pestaña lo retoma esta", async () => {
     const ui = await cargar();
     expect(ui.currentSession()).toBeNull();

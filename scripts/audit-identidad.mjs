@@ -37,8 +37,8 @@
  * acentos, con emojis, sin espacios): `?extremos=1` en la escena fija. La
  * ruleta con más de veinticuatro se mide con `--gente 8,18,50,100,200`.
  * `--nw 1,3` mide también con varios premios en un solo show (`&nw=`): la ruleta
- * gira una vez por premio (issue 424) y cada ganador de esos giros tiene que
- * leerse antes del cartel final (su placa grande, en su marca, o su renglón).
+ * lleva una flecha por premio y cada ganador de esas flechas tiene que leerse
+ * antes del cartel final (su cartelito, en su tinkazo, o su renglón).
  */
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";

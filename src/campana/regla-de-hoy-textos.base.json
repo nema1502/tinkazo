@@ -940,7 +940,7 @@
   "verifWhatT": "Qué se comprueba y quién lo comprueba",
   "verifW1": "En un sorteo registrado: la lista coincide con el resumen que quedó anotado al sellar. Tu celular lo calcula y lo compara.",
   "verifW2": "El número: que es el que se publicó a esa hora. Lo ve cualquiera en internet.",
-  "verifW3": "El ganador: que sale de la lista y del número con el mismo cálculo, siempre. Tu celular la rehace.",
+  "verifW3": "El ganador: que sale de la lista y del número con el mismo cálculo, siempre. Tu celular lo rehace.",
   "verifW4": "En un sorteo con cuenta, el sello: que quedó registrado públicamente, con su hora. Cualquiera lo ve en un explorador público, que no es nuestro.",
   "verifNotT": "Qué no promete",
   "verifN1": "Quien organiza podría sellar la misma lista varias veces y publicar solo el resultado que le conviene. Por eso los sellos son públicos: la página de verificación muestra los de esa cuenta y marca los que repiten la misma lista. Eso no lo impide del todo: se ve, pero no se evita.",

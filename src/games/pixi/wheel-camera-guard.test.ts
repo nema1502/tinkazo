@@ -27,10 +27,10 @@ describe("wheel camera guard", () => {
 });
 
 /**
- * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, y lo grande sale una sola vez, al
+ * Con varios premios en un solo show la ruleta gira una vez, con una flecha por premio, y lo grande sale una sola vez, al
  * final. Estas guardas leen el código: lo que no se puede probar sin la placa de video, se fija en el texto.
  */
-describe("la ruleta que gira una vez por premio", () => {
+describe("la ruleta con varios premios en un solo giro", () => {
   const sinComentarios = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   /** El cuerpo de una función de wheel.ts, hasta su cierre con la sangría de dos espacios. */
   const cuerpo = (nombre: string): string => new RegExp(`function ${nombre}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n  \\}`).exec(sinComentarios)?.[1] ?? "";
@@ -38,44 +38,44 @@ describe("la ruleta que gira una vez por premio", () => {
   it("la sacudida, la corona y la fanfarria salen una sola vez, desde crowned", () => {
     expect(sinComentarios.match(/camBeat\("crown"\)/g)).toHaveLength(1);
     expect(cuerpo("crowned")).toContain('camBeat("crown")');
-    expect(sinComentarios.match(/cWin\(/g)).toHaveLength(1);
-    expect(cuerpo("crowned")).toMatch(/cWin\([^;]*\), 1\);/);
+    expect(sinComentarios.match(/cWheelWin\(/g)).toHaveLength(1);
+    expect(cuerpo("crowned")).toMatch(/cWheelWin\([^;]*\), 1\);/);
     expect(sinComentarios.match(/fanfare\(\)/g)).toHaveLength(1);
     expect(cuerpo("crowned")).toContain("fanfare()");
     expect(sinComentarios.match(/cam\.golpe\(/g)).toHaveLength(1);
     expect(cuerpo("crowned")).toContain("cam.golpe(");
   });
 
-  it("el respiro de la música va solo en la puerta de la corona: la del show de un premio y la del último giro", () => {
+  it("el respiro de la música va una sola vez, en la puerta de la corona", () => {
     const respiros = sinComentarios.split(/\r?\n/).filter((l) => l.includes("S.breath("));
-    expect(respiros).toHaveLength(2);
-    expect(respiros.some((l) => /if \(giros === 1\) S\.breath\(tAll, T_CROWN\);/.test(l))).toBe(true);
-    expect(respiros.some((l) => /if \(giros > 1 && V\.k === giros - 1\) S\.breath\(hl, ti\.fin, f\);/.test(l))).toBe(true);
+    expect(respiros.map((l) => l.trim())).toEqual(["S.breath(tAll, tCorona);"]);
   });
 
-  it("el largo del juego es el de un premio: el primer giro dura lo mismo con uno o con tres", () => {
+  it("el largo del juego es el de un premio: el giro dura lo mismo con uno o con diez", () => {
     expect(sinComentarios.match(/setGameLength\(/g)).toHaveLength(1);
     expect(sinComentarios).toContain("setGameLength(T_CROWN, WINNER_HOLD);");
   });
 
-  it("sin Math.random: el azar de cada giro sale de la ronda", () => {
+  it("sin Math.random: el azar sale de la ronda, y el viento del principio no gasta el del estadio", () => {
     expect(sinComentarios).not.toContain("Math.random");
+    expect(sinComentarios.match(/\bwind\(/g)).toHaveLength(1);
+    expect(sinComentarios).toContain("wind(0.9, 0.02, 900, 240, semillaDe(beacon.randomness));");
   });
 
-  it("las marcas no llevan la tensión de la corona: la música no se queda en el remate", () => {
-    const marcas = [...sinComentarios.matchAll(/cWheelPremio\([^;]*?\),\s*([\d.]+)\)/g)].map((m) => Number(m[1]));
+  it("los tinkazos no llevan la tensión de la corona: la música no se queda en el remate", () => {
+    const marcas = [...sinComentarios.matchAll(/cWheelPremio\([^;]*?\),\s*([\d.]+)\);/g)].map((m) => Number(m[1]));
     expect(marcas.length).toBeGreaterThan(0);
     for (const t of marcas) expect(t).toBeLessThan(0.99);
-    // Y los anuncios del premio que sigue tampoco.
-    expect(sinComentarios).toMatch(/cSapNext\(k, winners\.length\), k === 2 \? 0\.6 : 0\.7\)/);
   });
 
   it("el 3D sigue leyendo las mismas líneas del 2D", () => {
     expect(src).toContain("wheel.rotation = rot;");
     expect(src).toContain("ganan: tAll >= T_CROWN ? gananJ : null");
+    // Quién gana le llega recién con la rueda trabada.
+    expect(src).toContain("premiados: hl >= ti.lock ? premios : null");
   });
 
-  it("antes de cada marca nada visible depende de quién gana los premios que siguen", () => {
+  it("antes de cada tinkazo nada visible depende de quién gana los premios que siguen", () => {
     // `numeroDe` trae a todos los ganadores desde el arranque. Lo que se dibuja con él (medallas, insignias) nace
     // escondido, y el lugar para la medalla se hace recién cuando sale: si no, una fila más angosta delata.
     const fila = sinComentarios.split(/\r?\n/).find((l) => /const maxW = colW - \(36 \* k/.test(l)) ?? "";
@@ -87,7 +87,7 @@ describe("la ruleta que gira una vez por premio", () => {
     expect(cuerpo("setPanel")).not.toContain("maxWm");
     expect(cuerpo("medallasDelPanel")).toMatch(/\(ve \? pr\.maxWm : pr\.maxW\)/);
     // Y el renglón apagado queda como con un premio hasta la primera medalla.
-    expect(cuerpo("mediaLuz")).toMatch(/const opaco = conMarcas && \(anteriores\.length > 0 \|\| vueltas\.some\(\(W\) => W\.didMarca\)\);/);
+    expect(cuerpo("mediaLuz")).toMatch(/const opaco = conMarcas && \(anteriores\.length > 0 \|\| premios\.some\(\(x\) => x\.dado\)\);/);
     for (const linea of sinComentarios.split(/\r?\n/).filter((l) => /numeroDe\.get\(/.test(l))) {
       expect(linea).not.toMatch(/scale|maxW|width|position/);
     }
@@ -95,14 +95,73 @@ describe("la ruleta que gira una vez por premio", () => {
 
   it("el relator nombra con las reglas de wheel-beats.ts, las mismas que mide la prueba de delatores del plan", () => {
     const decir = cuerpo("sayIfDue");
-    expect(decir).toContain("const alEntrar = nombraAlEntrar(ti);");
-    expect(decir.match(/sePuedeNombrar\(ti, hl, w\)/g)).toHaveLength(2);
+    expect(decir.match(/sePuedeNombrar\(ti, hl, w\)/g)).toHaveLength(1);
+    // Con más de una flecha no se nombra a nadie en el último tramo.
+    expect(decir).toContain("if (!varios && !tomadaUnidad(cur)) S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);");
+    expect(decir).toContain("V.plan.falsa && !varios ? T[getLang()].cWheelFalse(etiqueta(cur))");
     // Ni el 0,6 ni el 2,5 escritos a mano: si cambian, cambian para los dos.
     expect(decir).not.toMatch(/creep \+ 0\.6|w < 2\.5/);
   });
 
-  it("encadena solo donde la sala también encadena: el celular sin la marca gira una vez", () => {
-    expect(sinComentarios).toContain("const giros = hayCadenaEnElShow() ? girosDeLaRuleta(winners.length, n, enStand()) : 1;");
+  it("trabada la rueda, el relator dice una vez que se queda, y nunca si ya hay un premio nombrado o el show se saltó", () => {
+    const decir = cuerpo("sayIfDue"), linea = decir.indexOf("if (!varios && hl >= ti.lock && !V.dijoQueParo)");
+    expect(linea).toBeGreaterThan(decir.indexOf("cWheelMoved"));
+    expect(decir.slice(linea)).toMatch(/V\.dijoQueParo = true;\s*if \(!\(V\.plan\.falsa && V\.plan\.mov\.seQueda && V\.saidLast\)\) S\.say\(t\("cWheelStays"\), 0\.96\);/);
+    expect(sinComentarios).toContain("V.didLock = V.saidPeg = V.saidLast = V.dijoQueParo = true;");
+  });
+
+  it("en el 3D entra con la toma de toda la gente, y los nombres le dejan su lugar a cada medalla que se ve", () => {
+    expect(sinComentarios).toContain("if (v3) cam.cut(restView().x, restView().y, ENTRA_EN);");
+    expect(sinComentarios).toContain("if (v3) cam.lookAt(rest.x, rest.y, ENTRA_EN + (1 - ENTRA_EN) * p, 3);");
+    expect(sinComentarios).toContain("...medallasVisibles().map(");
+    // Los nombres de la baranda se miden con la cámara derecha: en la entrada gira, y salían partidos.
+    expect(sinComentarios).toContain("tAll >= T_WIND && !nombresAbajo.length && !sinNombresAbajo) armarNombresAbajo(gente);");
+  });
+
+  it("da todos los premios juntos solo donde la sala también: el celular que los ve de a uno lleva una flecha", () => {
+    expect(sinComentarios).toContain("const flechas = hayCadenaEnElShow() ? flechasDeLaRuleta(winners.length, n, enStand()) : 1;");
+  });
+
+  it("en el 3D la plaza se arma antes de que corra el reloj, y si el estadio se cerró mientras tanto no arranca nada", () => {
+    // Con la sala a una hora fija la espera tiene tope, así sigue a la par de los celulares.
+    const arma = src.indexOf("v3.preparar?.("), espera = src.indexOf("await conTope(armada, topeDelArmado(horarioPedido()), undefined);"), corta = src.indexOf("if (cerrado) return;"), corre = src.indexOf("S.run((dt, now) =>");
+    expect(arma).toBeGreaterThan(0);
+    expect(espera).toBeGreaterThan(arma);
+    expect(corta).toBeGreaterThan(espera);
+    expect(corre).toBeGreaterThan(corta);
+  });
+
+  it("saltar el show no deja sonando el viento del apagón encima de la fanfarria", () => {
+    const salta = /\n  skipFn = \(\): void => \{([\s\S]*?)\n  \};/.exec(sinComentarios)?.[1] ?? "";
+    expect(salta.indexOf("didViento = true;")).toBeGreaterThan(0);
+    expect(salta.indexOf("didViento = true;")).toBeLessThan(salta.indexOf("crowned();"));
+  });
+
+  it("los papelitos de la ciudad que se prende son uno solo: el estadio no suma los suyos", () => {
+    expect(sinComentarios).toMatch(/S\.crown\([\s\S]{0,400}sinPapelitos: true/);
+    const estadio = readFileSync(new URL("./stage.ts", import.meta.url), "utf8");
+    expect(estadio).toMatch(/const n = cuantasTiras\(aj\.papeles, enLaEscena, opciones\);/);
+  });
+
+  it("la cuenta de quién vio su nombre mira también los cartelitos del 3D, que viven fuera de la escena", () => {
+    const estadio = readFileSync(new URL("./stage.ts", import.meta.url), "utf8"), capa = readFileSync(new URL("./wheel-cartelitos.ts", import.meta.url), "utf8");
+    const nombre = /capa\.label = "(\w+)"/.exec(capa)?.[1];
+    expect(nombre).toBe("etiquetas");
+    expect(estadio).toMatch(new RegExp(`ident\\.mirar\\(\\[[^\\n]*c\\.label === "${nombre}"`));
+  });
+
+  it("la caída del 3D se acerca según el tamaño de quien ganó, con el mismo golpe que da la corona", () => {
+    expect(cuerpo("caerEnSuCara")).toContain("zoomALaCara(p.alto / z, sh, cerca ? PARTE_DE_QUIEN_GANO.cerca : PARTE_DE_QUIEN_GANO.ancha,");
+    expect(cuerpo("crowned")).toContain("v3 ? GOLPE_3D :");
+  });
+
+  it("en un Siguiente premio, el cartelito de la luz no nombra a quien ya ganó, y en un celular la rueda le deja lugar a la gente", () => {
+    expect(src).toContain("(grupos ? (grupos[k] ?? []) : [k]).filter((i) => !anterioresSet.has(i))");
+    expect(src).toContain("...ruedaParada({ w: sw, h: sh, u, arriba: S.top(), abajo: pisoGente() }, publico.length)");
+  });
+
+  it("los nombres de la baranda se eligen con la gente al tamaño que queda, no al que tiene mientras la cámara entra", () => {
+    expect(src).toMatch(/armarNombresAbajo\(enElCuadro[\s\S]{0,120}z = S\.scene\.scale\.x \|\| 1;[\s\S]{0,400}alto: p\.alto \/ z/);
   });
 
   it("los sonidos de después se cancelan al cerrar el estadio", () => {
@@ -113,14 +172,13 @@ describe("la ruleta que gira una vez por premio", () => {
   it("la parada falsa se destraba a la hora del plan, no a una supuesta fija", () => {
     // Con quien ya ganó, el plan acorta la parada si lo que se ve desde el señuelo lo pide (`paradaParaLaVista` en
     // wheel-motion.ts): el latido y la línea de que se movió van con `destraba`, y la línea nunca sale encima de la de la
-    // parada. Las esperas del relator son las mismas que usa la parada más corta (`LINEA_TRAS_UN_NOMBRE` y
-    // `lineaTrasElAmague`, de wheel-beats.ts), no números escritos a mano.
+    // parada. La espera del relator es la misma que usa la parada más corta (`lineaTrasElAmague`, de wheel-beats.ts), no un
+    // número escrito a mano.
     expect(sinComentarios).not.toMatch(/ti\.hold \+ ti\.falsa/);
     expect(sinComentarios.match(/V\.plan\.mov\.destraba/g)).toHaveLength(3);
     expect(sinComentarios).toContain("hl < V.plan.mov.destraba - 0.15");
     expect(sinComentarios).toContain("if (V.plan.falsa && V.saidPeg && hl >= sueltaDesde && !V.saidLast)");
     expect(sinComentarios).toContain("Math.max(V.plan.mov.destraba, V.ultimaLinea + lineaTrasElAmague(ti))");
-    expect(sinComentarios).toContain("hl >= V.ultimaLinea + LINEA_TRAS_UN_NOMBRE");
     expect(sinComentarios).not.toMatch(/ultimaLinea \+ 0\.[45]/);
   });
 });
@@ -137,7 +195,7 @@ describe("la corona llega a la rueda entera en un segundo real", () => {
     const corona = cuerpo("crowned");
     expect(corona).toContain("const golpe = golpeDeLaCorona(f || paceFactor());");
     expect(corona).toContain("const t0 = cam.golpe(amt, golpe.sosten, golpe.vuelta);");
-    expect(corona).toContain("const amt = G.alto ? 0.55 : 0.3;");
+    expect(corona).toContain("const amt = v3 ? GOLPE_3D : G.alto ? 0.55 : 0.3;");
     // La cámara sabe cuánto acerca el golpe en el cuadro que viene con lo mismo que se le pidió.
     expect(corona).toContain("golpeCorona = { t0, amt, hold: golpe.sosten, vuelta: golpe.vuelta };");
     expect(sinComentarios).not.toMatch(/cam\.golpe\([^)]*0\.6, 1\.1\)/);

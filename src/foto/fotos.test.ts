@@ -453,6 +453,18 @@ describe("lo que se lee en chiquito", () => {
   it("con dólares digitales la noche es un cielo", () => {
     for (const p of [...fotos("es", "en-usdc"), ...fotos("en", "empresa")]) expect((p.piezas[0] as { color: string }).color).toBe(COLOR.cielo);
   });
+
+  it("sus estrellas son lisas, ninguna se corta en el borde ni cae sobre un texto, y sin dólares no hay", () => {
+    for (const p of [...fotos("es", "en-usdc"), ...fotos("en", "empresa")]) {
+      const estrellas = p.piezas.filter((x) => x.tipo === "estrella"), arriba = placaDe(p).y;
+      expect(estrellas.length).toBeGreaterThan(0);
+      for (const e of estrellas) {
+        expect(Math.min(e.x, p.w - e.x)).toBeGreaterThan(e.radio);
+        for (const t of textos(p)) if (t.y < arriba) expect(e.x + e.radio > t.x && e.x - e.radio < t.x + t.ancho && e.y + e.radio > t.y - t.tam * 0.72 && e.y - e.radio < t.y, t.texto).toBe(false);
+      }
+    }
+    for (const p of fotos("es", "uno")) expect(p.piezas.filter((x) => x.tipo === "estrella")).toEqual([]);
+  });
 });
 
 describe("los personajes", () => {

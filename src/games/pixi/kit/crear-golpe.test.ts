@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { Container } from "pixi.js";
+import type { PixiStage } from "../stage";
+import type { Anfitrion } from "./anfitrion";
+import { crearJuego } from "./crear";
+import { golpesDePremios } from "./golpes";
+import type { Plan } from "./tipos";
+
+/** La hora del golpe y el contador con varios premios, por el camino que hace un juego de verdad. */
+const { pintar, ocultar, alfa } = vi.hoisted(() => ({ pintar: vi.fn<(n: number) => void>(), ocultar: vi.fn<(si: boolean) => void>(), alfa: vi.fn<(a: number) => void>() }));
+vi.mock("./anfitrion", () => ({ CHIP_SCALE: 2, anfitrionTinkazo: {} }));
+vi.mock("./director", () => ({ crearDirector: () => ({ cuadro: vi.fn(), golpe: vi.fn() }) }));
+vi.mock("./marcador-vista", () => ({ crearMarcadorVista: () => ({ pintar, rearmar: vi.fn(), ocultar, alfa }) }));
+
+const DURACION = 1, SOSTEN = 3, PASO = 0.05;
+
+async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: number[]): Promise<{ golpe: number; cierre: number; contador: number; carteles: number; opciones: unknown; sostiene: unknown }> {
+  let run: ((dt: number, now: number) => void) | undefined, cerro = false, carteles = -1;
+  const say = vi.fn(), crown = vi.fn((..._a: unknown[]) => ({ at: vi.fn() })), duracion = vi.fn();
+  ocultar.mockClear();
+  alfa.mockClear();
+  const S = {
+    rng: () => 0.5, onCleanup: vi.fn(), onResize: vi.fn(), u: () => 1, sw: () => 1280, sh: () => 720, top: () => 0, bottom: () => 90,
+    portrait: () => false, compartir: false, scene: new Container(), cam: { update: vi.fn(), apply: vi.fn() }, say, breath: vi.fn(), crown,
+    cleanup: () => { cerro = true; }, run: (fn: typeof run) => { run = fn; },
+  } as unknown as PixiStage;
+  const host = {
+    montar: async () => S, idioma: () => "es", frase: () => undefined, anuncio: () => "GANAN", auditar: () => null, calor: vi.fn(), ritmo: () => 1, duracion, espera: SOSTEN,
+    voz: { tono: vi.fn(), nota: vi.fn(), fanfarria: vi.fn(), despues: vi.fn() },
+    emblemas: { cargar: async () => {}, lista: () => false, lienzo: vi.fn(), textura: vi.fn() },
+  } as unknown as Anfitrion;
+  await crearJuego({
+    id: "prueba", foco, arma: () => { carteles = crown.mock.calls.length; return null; }, cuadro: () => undefined,
+    plan: () => ({ duracion: DURACION, arco: "remontada", momentos: { foco: () => ({ x: 0, y: 0, r: 1 }) }, guion: [], datos: null, marcador: () => 3, ...extra }) as unknown as Plan<null>,
+  }, host)(["Ana", "Beto", "Nora", "Luz", "Leo", "Eva"], ganadores, { round: 1, signature: "00".repeat(96), randomness: "00".repeat(32) }, vi.fn());
+  let golpe = -1, t = 0;
+  while (!cerro && t < 20) {
+    run?.(PASO, t * 1000);
+    t += PASO;
+    if (golpe < 0 && say.mock.calls.some((c) => c[0] === "GANAN")) golpe = t;
+  }
+  return { golpe: golpe - DURACION, cierre: t - DURACION, contador: pintar.mock.calls.at(-1)?.[0] ?? -1, carteles, opciones: crown.mock.calls[0]?.[4], sostiene: duracion.mock.calls[0]?.[1] };
+}
+
+describe("el golpe a la hora que dice el juego", () => {
+  it("sin decir nada, todo queda como siempre: la hora del arco, o en el acto sin foco, y el contador en 1", async () => {
+    const con = await correr(true, {}, [2]), sin = await correr(false, {}, [2]);
+    expect(con.golpe).toBeCloseTo(0.5, 0);
+    expect(con.sostiene).toBeCloseTo(SOSTEN + 0.6, 6);
+    expect(sin.golpe).toBeLessThan(PASO * 2);
+    expect(sin.sostiene).toBe(SOSTEN);
+    expect([con.contador, sin.contador]).toEqual([1, 1]);
+    expect(con.opciones).toBeUndefined();
+  });
+
+  it("el cartel se arma antes que la escena: lo que mide de verdad ya se sabe al poner la cámara y los nombres", async () => {
+    expect((await correr(false, {}, [2, 0, 4])).carteles).toBe(1);
+  });
+
+  for (const foco of [true, false]) {
+    it(`con tres premios, el golpe es el del primero, el cartel se sostiene lo mismo y el contador dice tres (${foco ? "con" : "sin"} foco)`, async () => {
+      const { golpeEn } = golpesDePremios(3, 12), alCoronar = { golpeEn: golpeEn as number, renglonesJuntos: true, sinPenumbra: true, destello: 0.2 };
+      const r = await correr(foco, { alCoronar, quedanAlFinal: 3 }, [2, 0, 4]);
+      expect(Math.abs(r.golpe - 1.7)).toBeLessThan(PASO * 2);
+      expect(Math.abs(r.cierre - 1.7 - SOSTEN - (foco ? 0.1 : 0))).toBeLessThan(PASO * 3);
+      expect(r.sostiene).toBeCloseTo(SOSTEN + 1.7 + (foco ? 0.1 : 0), 6);
+      expect(r.contador).toBe(3);
+      expect(r.opciones).toEqual(alCoronar);
+    });
+  }
+
+  it("con el golpe el contador se va, en todas las pantallas, y no vuelve", async () => {
+    for (const foco of [true, false]) for (const extra of [{}, { marcadorApagado: 0.5 }]) {
+      const { golpe } = await correr(foco, extra, [2]), dichos = ocultar.mock.calls.map((c) => c[0]), primero = dichos.indexOf(true);
+      expect(Math.abs((primero + 1) * PASO - DURACION - golpe)).toBeLessThan(PASO * 1.5);
+      expect(dichos.slice(0, primero)).not.toContain(true);
+      expect(dichos.slice(primero)).not.toContain(false);
+      // El que se apagó antes tampoco vuelve a prenderse.
+      const luces = alfa.mock.calls.map((c) => c[0]);
+      expect(luces).toEqual([...luces].sort((a, b) => b - a));
+      if ("marcadorApagado" in extra) expect(luces.at(-1)).toBe(0);
+    }
+  });
+
+  it("los tres juegos con su propio contador también lo sacan con el cartel", () => {
+    const fuente = (juego: string): string => readFileSync(`src/games/pixi/${juego}.ts`, "utf8");
+    expect(fuente("trompo")).toContain('counterRoot.visible = landed >= n && phase !== "crown";');
+    expect(fuente("pinata")).toContain('counter.parent.visible = phase !== "crown";');
+    expect(fuente("sapo")).toContain("counterG.visible = !crowned && !finalCloseUp();");
+  });
+});

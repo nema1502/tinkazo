@@ -2,13 +2,18 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { contraste, numero } from "../ayuda-de-pruebas-color";
+import { separaElPelo } from "../ayuda-de-pruebas-figura";
+import { AIRE_DEL_LUGAR } from "../personajes/tonos";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { TEXTOS_COSTOS } from "../costos-textos";
 import { T } from "../i18n";
-import { laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
-import { cuadritos, figuraAparte, FIGURAS_APARTE } from "./piezas";
-import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado, type Entorno } from "./prendido";
+import { conVersion, laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
+import { archivoDeQuienLevanta, GRUPO } from "./muestras";
+import { deVinilo } from "./piezas";
+import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado, type Entorno } from "./prendido";
 import { PT, textosPt } from "../idiomas/pt";
 import { comoSeLeen, sinFlecha, TEXTOS_SITIO } from "./textos";
 import { TEXTOS_SITIO_PT } from "./textos-pt";
@@ -17,13 +22,14 @@ import { TEXTOS_SITIO_PT } from "./textos-pt";
  * El sitio nuevo se mira armado, como lo lee un buscador o alguien sin JavaScript: qué conserva de la página de hoy, que traiga todo su
  * texto escrito y que no quede nada a medio llenar.
  */
-const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS)];
+/** La mesa de la música no lleva menú ni pie: nada lleva a ella. Se mira aparte, en `puertas.test.ts`. */
+const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS).filter((p) => p !== "escucha.html")];
 const APAGADO: Entorno = { VITE_SITIO_NUEVO: "1" };
 const PRENDIDO: Entorno = {
   ...APAGADO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_SITIO.en };
-const deHoy = (archivo: string): string => readFileSync(resolve(archivo), "utf8");
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
+const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
 const nueva = (archivo: string, env: Entorno = APAGADO): string => {
   const html = paginaNueva(archivo, deHoy(archivo), env, es);
   if (html === null) throw new Error(`${archivo} no tiene su cara nueva`);
@@ -37,6 +43,16 @@ const palabras = (doc: ParentNode): string[] => {
 };
 const metas = (doc: Document): string[] =>
   [...doc.head.querySelectorAll("title, meta, link:not([rel=stylesheet]), script[type='application/ld+json']")].map((x) => x.outerHTML);
+
+describe("los premios de la portada", () => {
+  it("ninguno se pide al abrir: la página comparte su HTML con la herramienta, y muchos están abajo o escondidos", () => {
+    const zona = leer(nueva("index.html")).querySelector(".s-portada") as Element, imagenes = [...zona.querySelectorAll("image:not([data-llama])")];
+    expect(imagenes.length).toBeGreaterThan(15);
+    for (const i of imagenes) expect([i.getAttribute("href"), /^[a-z0-9-]+\.webp\?v=\w+$/.test(i.getAttribute("data-dibujo") ?? i.getAttribute("data-icono") ?? "")]).toEqual([null, true]);
+    // Cada uno tiene debajo su silueta y arriba la caja que se mira para traerlo.
+    for (const i of imagenes) expect(i.closest(".s-premio, .s-lleva, .s-icono")?.querySelector(".pv-silueta")).not.toBeNull();
+  });
+});
 
 describe.each(ARCHIVOS)("%s", (archivo) => {
   const doc = leer(nueva(archivo)), hoy = leer(deHoy(archivo));
@@ -80,8 +96,12 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect((zona?.textContent ?? "").match(/.{0,30}[\u2190-\u2199]/gu)).toBeNull();
   });
 
-  it("la entrada de las empresas está en el pie de las mismas páginas que hoy", () => {
+  it("la entrada de las empresas está en la cabecera y en el pie de las mismas páginas que hoy", () => {
     expect(doc.querySelectorAll('footer a[href="/crear-campana.html"]').length).toBe(hoy.querySelectorAll('footer a[href="/crear-campana.html"]').length);
+    // Y en la cabecera, igual. Donde va, la página dice si las campañas están abiertas: sin eso se vería siempre.
+    const lleva = (d: Document): boolean => d.querySelector('header a[href="/crear-campana.html"]') !== null;
+    expect(lleva(doc)).toBe(lleva(hoy));
+    if (lleva(doc)) expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
   });
 
   it("el menú y el pie llevan a todas las páginas públicas", () => {
@@ -97,15 +117,24 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect(boton?.getAttribute("aria-label")).toBe(es.langBtn);
   });
 
-  it("el armado le puede poner el enlace al blog en Más y en el pie, como a las demás", () => {
+  it("lleva al blog a la vista en el pie, en los dos idiomas, y el armado le puede sumar el enlace en Más", () => {
     // En lo que se abre desde un enlace no va, y el armado lo reconoce por su clase.
-    expect(/<body class="sitio s-(?:comprobar|evento)/.test(nueva(archivo))).toBe(["verificar.html", "evento.html", "c.html"].includes(archivo));
+    expect(/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(nueva(archivo))).toBe(["verificar.html", "evento.html", "c.html", "equipos.html", "confirmar.html"].includes(archivo));
     const con = leer(conElEnlaceAlBlog(nueva(archivo)));
-    for (const href of ["/blog", "/en/blog"]) expect([...con.querySelectorAll(`a[href="${href}"]`)].map((a) => a.parentElement?.className), href).toEqual(["mas-lista", "pies-lista"]);
+    // Quien llegó por un enlace a anotarse o a comprobar no tiene por dónde irse al blog sin querer.
+    if (["verificar.html", "evento.html", "c.html", "equipos.html", "confirmar.html"].includes(archivo)) {
+      expect([...doc.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((r) => /^(?:\/en)?\/blog(?:\/|$)/.test(r ?? ""))).toEqual([]);
+      return;
+    }
+    for (const [href, l] of [["/blog", "es"], ["/en/blog", "en"]] as const) {
+      const suyos = [...con.querySelectorAll(`header a[href="${href}"], footer a[href="${href}"]`)];
+      expect(suyos.map((a) => a.parentElement?.className), href).toEqual(["mas-lista", "pies pies-corto"]);
+      expect(suyos.every((a) => a.getAttribute("hreflang") === l && a.textContent === "Blog"), href).toBe(true);
+    }
   });
 
   it("cada persona de un grupo tiene su dibujo en la página", () => {
-    for (const uso of doc.querySelectorAll(".s-gente use")) expect(doc.querySelector(`symbol${uso.getAttribute("href") ?? ""}`), uso.outerHTML).not.toBeNull();
+    for (const uno of doc.querySelectorAll<HTMLElement>(".s-gente .s-p")) expect(Number(uno.style.getPropertyValue("--k")), uno.outerHTML).toBeLessThan(GRUPO.length);
   });
 
   it("no repite ningún id y cada foto dice su tamaño", () => {
@@ -121,12 +150,19 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
 });
 
 describe("lo que no se pierde", () => {
+  it("la portada nueva no lleva el video con la llama de cuadritos, ni un hueco ni un título suelto", () => {
+    const portada = leer(nueva("index.html")).querySelector(".s-portada") as Element;
+    expect(portada.querySelector("video, track, figure, figcaption")).toBeNull();
+    expect(portada.innerHTML).not.toMatch(/llamita|confVideo/);
+    // Los botones van justo después del texto.
+    expect(portada.querySelector("#confiar .s-largo + .s-botones")).not.toBeNull();
+  });
   it("la portada dice por lo menos quinientas palabras y precios doscientas cincuenta, sin JavaScript", () => {
     expect(palabras(leer(nueva("index.html")).querySelector(".s-portada") as Element).length).toBeGreaterThan(500);
     expect(palabras(leer(nueva("precios.html", PRENDIDO)).querySelector("main") as Element).length).toBeGreaterThan(250);
   });
 
-  it("la portada conserva sus anclas, los siete juegos con su nombre y todo lo que la herramienta busca", () => {
+  it("la portada conserva sus anclas, los ocho juegos con su nombre y todo lo que la herramienta busca", () => {
     const doc = leer(nueva("index.html")), hoy = leer(deHoy("index.html"));
     for (const id of ["juegos", "confiar", "para-quien", "preguntas"]) expect(doc.querySelector(`.s-portada #${id}`), id).not.toBeNull();
     for (const marca of ["[data-cta-entrar]", "[data-otras-formas]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
@@ -183,13 +219,39 @@ describe("lo que no se pierde", () => {
   });
 });
 
+describe("la gente se separa del fondo", () => {
+  const css = readFileSync(resolve("src/sitio/piezas.css"), "utf8");
+  /** Los colores de cada tema: el de día, el de noche del aparato y el de noche elegido. */
+  const temas = [...css.matchAll(/:root[^{]*\{([^}]*--s-aire-fig:[^}]*)\}/g)].map((m) => new Map([...(m[1] ?? "").matchAll(/(--s-[a-z-]+): (#[0-9a-f]{6})/g)].map((v) => [v[1], numero(v[2])])));
+  const PANELES = ["--s-panel", "--s-boton"], hexa = (c = 0): string => `#${c.toString(16).padStart(6, "0")}`;
+
+  it("el pelo de cada quien se ve sobre los paneles de cada tema", () => {
+    expect(temas).toHaveLength(3);
+    for (const t of temas) for (const panel of PANELES) expect(separaElPelo(hexa(t.get(panel))), panel).toBeGreaterThanOrEqual(2.9);
+  });
+
+  it("las filas de atrás se pierden en el aire de cada tema, el mismo que en la herramienta, en la foto y en el video", () => {
+    const aires = [...css.matchAll(/:root[^{]*\{[^}]*--s-aire-fig: (#[0-9a-f]{6})/g)].map((m) => m[1]);
+    expect(aires).toEqual([AIRE_DEL_LUGAR.dia, AIRE_DEL_LUGAR.noche, AIRE_DEL_LUGAR.noche]);
+    expect(/\.s-fila \{ (--fig[^}]*)\}/.exec(css)?.[1]).toContain("--fig-aire: var(--s-aire-fig)");
+    // El aire de día es claro y el de noche, oscuro: nadie se ensucia contra un fondo claro.
+    for (const [i, t] of temas.entries()) expect(contraste(numero(aires[i]), t.get("--s-panel") as number)).toBeLessThan(2);
+  });
+
+  it("a quien se busca y se encuentra también se le ve el pelo, que va sobre un renglón del color de la letra", () => {
+    const hoja = (f: string): string => readFileSync(resolve("src/sitio", f), "utf8"), renglon = /\.names i\.match \{([^}]*)\}/.exec(hoja("comprobar.css"))?.[1] ?? "";
+    const de = (que: string): string | undefined => new RegExp(`(?:^|\\s)${que}: var\\((--[a-z-]+)\\)`).exec(renglon)?.[1];
+    const colores = [...hoja("base.css").matchAll(/:root[^{]*\{([^}]*--paper:[^}]*)\}/g)].map((m) => new Map([...(m[1] ?? "").matchAll(/(--[a-z0-9-]+): (#[0-9a-f]{6})/g)].map((v) => [v[1], numero(v[2])])));
+    expect(colores).toHaveLength(3);
+    colores.forEach((c, i) => expect(separaElPelo(hexa(c.get(de("background")))), `tema ${i}`).toBeGreaterThanOrEqual(3));
+  });
+});
+
 describe("lo que pesa la portada", () => {
-  it("sus figuras de más abajo van en su archivo y bajan al acercarse, con sus colores adentro", () => {
-    const imgs = [...leer(nueva("index.html")).querySelectorAll<HTMLImageElement>('img[src^="/figuras/"]')];
-    expect(new Set(imgs.map((i) => i.getAttribute("src")?.slice("/figuras/".length)))).toEqual(new Set(Object.keys(FIGURAS_APARTE)));
-    expect(imgs.every((i) => i.getAttribute("loading") === "lazy")).toBe(true);
-    for (const archivo of Object.keys(FIGURAS_APARTE)) expect(figuraAparte(archivo)).toMatch(/^<svg [^>]*xmlns="http[^]*<\/svg>$/);
-    expect(Object.keys(FIGURAS_APARTE).filter((a) => figuraAparte(a).includes("var("))).toEqual([]);
+  it("quienes levantan algo van en su imagen, que baja al acercarse y dice su tamaño", () => {
+    const imgs = [...leer(nueva("index.html")).querySelectorAll<HTMLImageElement>('img[src^="/gente/"]')];
+    expect(new Set(imgs.map((i) => i.getAttribute("src")))).toEqual(new Set(["Nora Flores", "Rosa Poma"].map(archivoDeQuienLevanta)));
+    expect(imgs.every((i) => i.getAttribute("loading") === "lazy" && i.width > 0 && i.height > 0 && i.alt === "")).toBe(true);
   });
 
   it("los comentarios del archivo no viajan, y uno sin cerrar frena el armado", () => {
@@ -204,11 +266,21 @@ describe("cómo se prende", () => {
     expect([undefined, "", "0", "1"].map((v) => sitioNuevoEnElArmado({ VITE_SITIO_NUEVO: v }))).toEqual([false, false, false, true]);
     expect([undefined, "", "0", "1"].flatMap((v) => problemasDelSitioNuevo({ VITE_SITIO_NUEVO: v }))).toEqual([]);
     expect(problemasDelSitioNuevo({ VITE_SITIO_NUEVO: "si" })).toHaveLength(1);
+    expect([undefined, "", "0", "1"].flatMap((v) => problemasDelSitioNuevo({ VITE_MUNDO: v }))).toEqual([]);
+    expect(problemasDelSitioNuevo({ VITE_MUNDO: "true" })).toEqual(["VITE_MUNDO va en 1 o en 0."]);
+  });
+
+  it("en producción las tres variables van juntas o no va ninguna, y fuera de ahí cada una se mira sola", () => {
+    const VERCEL_ENV = "production", una = { VITE_ANOTARSE_NUEVO: "1" }, tres = { ...una, VITE_SITIO_NUEVO: "1", VITE_MUNDO: "1" };
+    for (const env of [{}, { VITE_SITIO_NUEVO: "0", VITE_MUNDO: "" }, tres]) expect(problemasDeLasTres({ ...env, VERCEL_ENV })).toEqual([]);
+    expect(problemasDeLasTres({ ...una, VERCEL_ENV })[0]).toContain("Falta poner en 1: VITE_SITIO_NUEVO, VITE_MUNDO.");
+    expect(problemasDeLasTres({ ...tres, VITE_MUNDO: "0", VERCEL_ENV })).toHaveLength(1);
+    for (const env of [una, { ...una, VERCEL_ENV: "preview" }]) expect(problemasDeLasTres(env)).toEqual([]);
   });
 
   it("una página sin su cara nueva pide la hoja que antes venía con el código, y es lo único que le cambia", () => {
-    const html = deHoy("marca.html"), igual = paginaDeSiempre(html);
-    expect(paginaNueva("marca.html", html, APAGADO, es)).toBeNull();
+    const html = deHoy("lista.html"), igual = paginaDeSiempre(html);
+    expect(paginaNueva("lista.html", html, APAGADO, es)).toBeNull();
     expect(igual.replace('<link rel="stylesheet" href="/src/styles.css" />\n', "")).toBe(html);
     expect(igual).not.toBe(html);
   });
@@ -227,8 +299,8 @@ describe("cómo se prende", () => {
       }
       return vistos.has(resolve("src/pagina.ts"));
     };
-    const siguen = readdirSync(resolve(".")).filter((f) => f.endsWith(".html") && !ARCHIVOS.includes(f));
-    expect(siguen.length).toBeGreaterThan(8);
+    const siguen = readdirSync(resolve(".")).filter((f) => f.endsWith(".html") && !(f in PAGINAS) && f !== "index.html");
+    expect(siguen).toEqual(expect.arrayContaining(["lista.html", "participar.html"]));
     const conHoja = siguen.filter((f) => paginaDeSiempre(deHoy(f), f) !== deHoy(f));
     const laTraian = siguen.filter((f) => [...leer(deHoy(f)).querySelectorAll("script[src]")].some((s) => llega(resolve(`.${s.getAttribute("src") ?? ""}`))));
     expect(conHoja).toEqual(laTraian);
@@ -265,8 +337,36 @@ describe("cómo se prende", () => {
   it("las fotos y las figuras, que no llevan código en el nombre, se guardan un día y se renuevan solas", () => {
     const { headers } = JSON.parse(readFileSync(resolve("vercel.json"), "utf8")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
     const guarda = (ruta: string): string | undefined => headers.filter((h) => new RegExp(`^${h.source}$`).test(ruta)).flatMap((h) => h.headers).find((h) => h.key === "Cache-Control")?.value;
-    for (const ruta of ["/mundos/race.webp", "/figuras/rosa.svg"]) expect(guarda(ruta), ruta).toBe(guarda("/juegos/race.webp"));
+    for (const ruta of ["/mundos/race.webp", "/gente/grupo.webp", "/premios/taza.webp", "/premios-grandes/taza.webp", "/iconos/candado.webp"]) expect(guarda(ruta), ruta).toBe(guarda("/juegos/race.webp"));
     expect(guarda("/juegos/race.webp")).toContain("max-age=86400");
+  });
+
+  it("toda carpeta cuyas imágenes se piden con la huella de lo que traen se guarda igual, también una nueva", () => {
+    const { headers } = JSON.parse(readFileSync(resolve("vercel.json"), "utf8")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+    const regla = headers.find((h) => h.source.includes("premios") && h.headers.some((x) => x.key === "Cache-Control"))?.source ?? "";
+    const enLaRegla = (/^\/\(([\w|-]+)\)\//.exec(regla)?.[1] ?? "").split("|");
+    const fuentes = readdirSync(resolve("src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => readFileSync(resolve("src", f), "utf8"));
+    const conHuella = new Set(fuentes.flatMap((c) => [...c.matchAll(/`\/([\w-]+)\/\$\{[^}]+\}\.webp\?v=/g)].map((m) => m[1] ?? "")));
+    // Las de las páginas de lectura, que reciben la huella al armar.
+    for (const c of ["mundos", "gente"]) if (conVersion(`<img src="/${c}/uno.webp">`, () => "a").includes("?v=a")) conHuella.add(c);
+    expect(conHuella.size).toBeGreaterThan(3);
+    expect([...conHuella].filter((c) => !enLaRegla.includes(c))).toEqual([]);
+  });
+
+  it("cada foto y cada figura lleva la marca de lo que trae: si cambia, la página pide la nueva", () => {
+    const de = (sello: string): string[] => ARCHIVOS.flatMap((archivo) => {
+      const doc = leer(conVersion(nueva(archivo), (ruta) => `${sello}${ruta.length}`));
+      return [...doc.querySelectorAll("img, source")].map((x) => x.getAttribute("src") ?? x.getAttribute("srcset") ?? "").filter((x) => /^\/(?:mundos|gente)\//.test(x));
+    });
+    const antes = de("a"), despues = de("b");
+    expect(antes.length).toBeGreaterThan(30);
+    for (const x of antes) expect(x).toMatch(/\.webp\?v=a\d+$/);
+    expect(despues).toEqual(antes.map((x) => x.replace("?v=a", "?v=b")));
+    // El grupo lo pide la hoja de estilo, que no lleva la marca: la página se la da en su cabeza.
+    for (const archivo of ARCHIVOS) expect(conVersion(nueva(archivo), () => "a").match(/--grupo:url\("([^"]+)"\)/)?.[1], archivo).toBe("/gente/grupo.webp?v=a");
+    expect(readFileSync(resolve("src/sitio/piezas.css"), "utf8").replaceAll('var(--grupo, url("/gente/grupo.webp"))', "")).not.toContain("grupo.webp");
+    // Lo demás de la página no se toca.
+    expect(conVersion('<img src="/juegos/race.webp">', () => "a")).toBe('<img src="/juegos/race.webp">');
   });
 
   it("si la página de hoy pierde algo que la nueva lleva, el armado se frena en vez de perderlo", () => {
@@ -301,10 +401,28 @@ describe("los textos nuevos", () => {
   });
 });
 
-it("los dibujos de cuadritos salen enteros, dieciséis por dieciséis", () => {
-  for (const cual of ["candado", "estrella", "celular", "casi", "duda", "mal"] as const) {
-    const filas = [...cuadritos(cual).matchAll(/M(\d+) (\d+)h(\d+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])] as const);
-    expect(filas.length, cual).toBeGreaterThan(20);
-    for (const [x, y] of filas) expect(x <= 16 && y < 16, cual).toBe(true);
-  }
+describe("los iconos de las páginas", () => {
+  const CON_ICONOS: Readonly<Record<string, readonly string[]>> = {
+    "index.html": ["candado", "estrella", "celular"], "como-funciona.html": ["estrella"], "seguridad.html": ["candado"], "ruleta-de-nombres.html": ["estrella", "candado", "celular"],
+    "verificar.html": ["casi", "duda", "mal", "candado", "estrella", "celular"],
+  };
+
+  it.each(ARCHIVOS)("%s lleva los suyos de vinilo, y ninguno dibujado con cuadritos", (archivo) => {
+    const doc = leer(nueva(archivo)), zona = archivo === "index.html" ? (doc.querySelector(".s-portada") as Element) : doc.body, iconos = [...zona.querySelectorAll(".s-icono")];
+    expect(iconos.map((i) => i.querySelector("image")?.getAttribute("data-icono")?.split(".")[0])).toEqual(CON_ICONOS[archivo] ?? []);
+    // El QR y la llama del logo son lo único que se dibuja con lados rectos.
+    expect([...zona.querySelectorAll('[shape-rendering="crispEdges"]')].filter((s) => !s.matches(".s-qr, .fig, .fig *")).map((s) => s.outerHTML.slice(0, 120))).toEqual([]);
+  });
+
+  it("son adorno: no los oye el lector, no se piden hasta que se ven y al lado está escrito lo que dicen", () => {
+    for (const archivo of Object.keys(CON_ICONOS)) for (const i of leer(nueva(archivo)).querySelectorAll(".s-icono")) {
+      expect([i.getAttribute("aria-hidden"), i.getAttribute("viewBox"), i.querySelector("image")?.hasAttribute("href")]).toEqual(["true", "0 0 256 256", false]);
+      const lado = i.closest(".s-cb .s-quien") ? i.closest(".s-dentro")?.querySelector("#verdict-title") : (i.closest("li, article") ?? i.closest(".s-dentro"))?.querySelector("h1, h3, b");
+      expect(lado?.textContent?.trim().length, archivo).toBeGreaterThan(10);
+    }
+  });
+
+  it("cada uno espera con su silueta", () => {
+    expect(deVinilo("mal")).toMatch(/^<svg class="pv s-icono"[^>]*><path class="pv-silueta"[^>]* d="M[^"]+z"\/><image data-icono="mal\.webp\?v=\w+"/);
+  });
 });
