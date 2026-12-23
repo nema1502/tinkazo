@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MAX_STRETCH } from "../../estiramiento";
 import { cabe, dentro, enPantalla, type Caja, type Zona } from "./encuadre";
@@ -14,6 +15,7 @@ import {
   cajaDeLaRueda,
   cartelQueViene,
   gajoDeLaFlecha,
+  gajoEnLaCorona,
   golpeDeLaCorona,
   radioDeMedalla,
   ritmoDeLaCorona,
@@ -281,6 +283,25 @@ describe("la caja de la rueda en la corona", () => {
     const w = tomaDeLaCorona({ ...p, cx: 5000 }, caja, zona, p.zMax);
     const b = enPantalla(caja, w, p.sw, p.sh);
     expect(b.x + b.w).toBeCloseTo(zona.x1, 6);
+  });
+});
+
+describe("los gajos en la corona", () => {
+  it("el de cada quien que gana sale y queda prendido, aunque no haya tenido su giro, y los demás se apagan", () => {
+    const de = (gana: boolean, mas: Partial<{ recien: boolean; apagado: boolean }> = {}) => gajoEnLaCorona({ gana, recien: false, apagado: false, ...mas }, 1);
+    expect(de(true)).toEqual({ afuera: 1, alfa: 1 });
+    expect(de(false)).toEqual({ afuera: 0, alfa: expect.closeTo(0.45) });
+    // Quien ganó antes y se había apagado vuelve de a poco, y el recién salido no se mueve.
+    expect(gajoEnLaCorona({ gana: true, recien: false, apagado: true }, 0)).toEqual({ afuera: 0, alfa: 0.45 });
+    expect(gajoEnLaCorona({ gana: true, recien: true, apagado: true }, 0)).toEqual({ afuera: 1, alfa: 1 });
+    expect(gajoEnLaCorona({ gana: false, recien: false, apagado: true }, 0)).toEqual({ afuera: 0, alfa: 0.45 });
+  });
+
+  it("la rueda se lo pregunta por todos los ganadores del show, y las medallas de quienes no giraron esperan a la corona", () => {
+    const rueda = readFileSync(new URL("./wheel.ts", import.meta.url), "utf8");
+    expect(rueda).toMatch(/const ganan = new Set\(winners\.map\(/);
+    expect(rueda).toContain("gajoEnLaCorona({ gana: ganan.has(unidad)");
+    expect(rueda).toContain("m.alFinal ? corona :");
   });
 });
 

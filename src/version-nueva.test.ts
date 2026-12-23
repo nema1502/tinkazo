@@ -787,3 +787,28 @@ describe("las cargas opcionales", () => {
     await vi.waitFor(() => expect(cinta()).not.toBeNull());
   });
 });
+
+describe("en la pantalla del mundo", () => {
+  it("la cinta se toca, aunque la cabecera deje pasar el toque, y el lugar baja lo que ella mide", () => {
+    const hojas = ["mundo", "ventanas"].map((h) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ui", "mundo", `${h}.css`), "utf8"));
+    document.head.insertAdjacentHTML("beforeend", "<style></style>");
+    (document.head.lastElementChild as HTMLStyleElement).textContent = hojas[0] ?? "";
+    document.body.toggleAttribute("data-mundo-vivo", true);
+    try {
+      document.body.innerHTML = `<header><div class="bar"><nav class="topnav"></nav></div></header>`;
+      const cabecera = document.querySelector("header") as HTMLElement;
+      expect(getComputedStyle(cabecera).position).toBe("fixed");
+      expect(getComputedStyle(cabecera).pointerEvents).toBe("none");
+      const cinta = showVersionNotice();
+      expect(cinta.parentElement).toBe(cabecera);
+      for (const b of cinta.querySelectorAll("button")) expect(getComputedStyle(b).pointerEvents, b.textContent ?? "").toBe("auto");
+      // El lugar, y lo que se acomoda desde arriba, empiezan debajo de la cinta.
+      const [mundo = "", ventanas = ""] = hojas;
+      expect(mundo).toContain("inset: var(--cinta-cabecera-alto, 0px) 0 0; z-index: 5;");
+      expect(mundo.match(/:is\(#gate, #pendiente, #grab-anterior\) \{[^}]*top: calc\(\d+px \+ var\(--cinta-cabecera-alto, 0px\)\)/g)).toHaveLength(2);
+      expect(ventanas).toMatch(/#momento-lista \{ position: fixed;[^}]*top: var\(--cinta-cabecera-alto, 0px\)/);
+    } finally {
+      document.body.removeAttribute("data-mundo-vivo");
+    }
+  });
+});

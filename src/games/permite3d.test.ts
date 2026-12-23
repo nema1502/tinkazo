@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
-import { CLAVE_SIN_3D, conSalidaA2D, DIAS_NIVEL_BAJO, permite3D, quiere3D, tropiezos } from "./permite3d";
+import { CLAVE_SIN_3D, conSalidaA2D, DIAS_NIVEL_BAJO, esDePrueba, motorPedido, permite3D, quiere3D, tropiezos } from "./permite3d";
 
 describe("quiere3D: sin interruptor, la lista manda", () => {
   it("sin nada en la dirección: 3D si el juego tiene su 3D aprobado, 2D si no", () => {
@@ -12,6 +12,34 @@ describe("quiere3D: sin interruptor, la lista manda", () => {
   it("?motor= queda para probar: 3d lo pide en cualquier juego, cualquier otro valor es 2D", () => {
     expect(quiere3D({ motor: "3d", ofrecido: false })).toBe(true);
     for (const m of ["clasico", "2d", "pixi"]) expect(quiere3D({ motor: m, ofrecido: true })).toBe(false);
+  });
+});
+
+describe("motorPedido: los dibujos de antes son solo para probar", () => {
+  const pide = (search: string, sitio?: string): string | null => motorPedido(new URLSearchParams(search), sitio);
+
+  it("en el sitio, un enlace que los pida es como uno que no pide nada, en Prueba, en Oficial y en la demostración", () => {
+    for (const sitio of ["tinkazo.app", "www.tinkazo.app", "tinkazo.vercel.app", "localhost.tinkazo.app", "127.0.0.1.tinkazo.app", "", undefined])
+      for (const motor of ["clasico", "2d", "pixi", "CLASICO", "otro", ""])
+        for (const resto of ["", "&demo=race", "&red=oficial", "&auditar="]) expect(pide(`?motor=${motor}${resto}`, sitio), `${sitio} ${motor} ${resto}`).toBeNull();
+  });
+
+  it("en esta compu y con lo que piden los auditores, sí. El 3D se puede pedir en todos lados", () => {
+    for (const motor of ["clasico", "2d", "pixi"]) {
+      for (const sitio of ["localhost", "127.0.0.1", "[::1]"]) expect(pide(`?motor=${motor}`, sitio)).toBe(motor);
+      expect(pide(`?demo=race&motor=${motor}&auditar=politica`, "tinkazo.app")).toBe(motor);
+    }
+    for (const sitio of ["localhost", "tinkazo.app", undefined]) {
+      expect(pide("?motor=3d", sitio)).toBe("3d");
+      expect(pide("?demo=race", sitio)).toBeNull();
+    }
+    expect(esDePrueba(new URLSearchParams(""), "tinkazo.app")).toBe(false);
+  });
+
+  it("se lee en un solo lugar", () => {
+    const leen = globSync("**/*.ts", { cwd: new URL("../", import.meta.url).pathname.replace(/^\/(\w:)/, "$1") })
+      .filter((f) => !f.endsWith(".test.ts") && /get\((["'])motor\1\)/.test(readFileSync(new URL(`../${f.replaceAll("\\", "/")}`, import.meta.url), "utf8")));
+    expect(leen.map((f) => f.replaceAll("\\", "/"))).toEqual(["games/permite3d.ts"]);
   });
 });
 
@@ -57,9 +85,9 @@ describe("usa3D", () => {
     conexion?: string;
   }
 
-  async function cargar(search: string, equipo: Equipo = {}) {
+  async function cargar(search: string, equipo: Equipo = {}, sitio = "localhost") {
     vi.resetModules();
-    vi.stubGlobal("location", { search });
+    vi.stubGlobal("location", { search, hostname: sitio });
     vi.stubGlobal("localStorage", {
       getItem: (k: string) => almacen.get(k) ?? null,
       setItem: (k: string, v: string) => void almacen.set(k, v),
@@ -146,6 +174,16 @@ describe("usa3D", () => {
   it("?motor= queda solo para probar: clasico, 2d y pixi dan 2D; 3d lo da aunque el juego no esté en la lista", async () => {
     for (const m of ["clasico", "2d", "pixi"]) expect((await cargar(`?motor=${m}`)).usa3D("trompo")).toBe(false);
     expect((await cargar("?motor=3d")).usa3D("teleferico")).toBe(true);
+  });
+
+  it("en el sitio, con un enlace que pide los dibujos de antes, la carrera es la de siempre y se anuncia lo mismo", async () => {
+    for (const search of ["?motor=clasico", "?motor=2d", "?motor=pixi&demo=race"]) {
+      const { usa3D, engine, state } = await cargar(search, {}, "tinkazo.app"), sinNada = (await cargar("", {}, "tinkazo.app")).state;
+      for (const j of CON_3D) expect(usa3D(j), `${search} ${j}`).toBe(true);
+      expect(engine.usePixi(), search).toBe(true);
+      expect(state.motorNuevo(), search).toBe(true);
+      expect(state.segundosDelShow("normal", "race", 24, 1)).toBe(sinNada.segundosDelShow("normal", "race", 24, 1));
+    }
   });
 
   it("la demo y la escena fija siguen la misma regla: nada en la dirección, 3D; con motor=clasico, 2D", async () => {

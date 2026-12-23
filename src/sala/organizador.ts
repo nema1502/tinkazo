@@ -3,7 +3,7 @@ import { onLangChange, t } from "../i18n";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { pintarQr, precargarQr } from "../ui/qr";
 import { descifrarNombre } from "./cifra";
-import { revisarNombre } from "./filtro";
+import { comprobarNombre } from "./filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import {
   type Dependencias,
@@ -144,7 +144,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       pintar();
       return;
     }
-    const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
+    const v = comprobarNombre(claro, HOLGURA_DE_LA_PANTALLA);
     if (v.estado === "descartar") {
       void quitarNombreEnSala(s, n, deps.dep);
       return;
@@ -409,10 +409,11 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       void deps.qr(img, enlace, 300);
     }
     q<HTMLElement>(".ji-estado").textContent = tx(estadoRed === "en-vivo" ? "standSalaEnVivo" : estadoRed === "sondeo" ? "standSalaSondeo" : "standSalaConectando");
-    const ok = [...entradas.entries()].filter(([, e]) => e.estado === "ok");
+    // En el orden en que se anotaron, que es el que se sella: el descifrado de uno puede terminar antes que el del anterior.
+    const enOrden = [...entradas.entries()].sort((a, b) => a[0] - b[0]), ok = enOrden.filter(([, e]) => e.estado === "ok");
     q<HTMLElement>(".ji-cuenta").textContent = ok.length === 1 ? tx("standSalaCuenta1") : ok.length ? tx("standSalaCuentaN").replace("{n}", String(ok.length)) : tx("standSalaVacia");
     fila(q<HTMLOListElement>(".ji-nombres"), ok, false);
-    const revisar = [...entradas.entries()].filter(([, e]) => e.estado === "revisar");
+    const revisar = enOrden.filter(([, e]) => e.estado === "revisar");
     const cajaRevisar = q<HTMLElement>(".ji-revisar");
     cajaRevisar.hidden = revisar.length === 0;
     fila(q<HTMLOListElement>(".ji-revisar-lista"), revisar, true);

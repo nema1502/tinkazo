@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
 import {
   MARGEN_DEL_EVENTO_S,
   NOCHE_SEGUNDOS,
@@ -102,7 +103,8 @@ describe("la noche de una cuenta", () => {
     expect(n.hasta).toBe(T0 + 28 * HORA);
   });
 
-  it("un sorteo de horas antes de la primera tanda se ve sin color, y uno de minutos antes es amarillo", () => {
+  it("en un evento de cuando cada sello costaba el suyo, un sorteo de horas antes de la primera tanda se ve sin color, y uno de minutos antes es amarillo", () => {
+    expect(T0).toBeLessThan(EVENTO_COMO_UNO_DESDE_S);
     const deManana = sello(90, -3 * 3600);
     const justoAntes = sello(91, -MARGEN_DEL_EVENTO_S + 60);
     const lejos = revisarNoche(ANA, seis(), delContrato(deManana));
@@ -112,6 +114,56 @@ describe("la noche de una cuenta", () => {
     const cerca = revisarNoche(ANA, seis(), delContrato(justoAntes));
     expect(cerca.escondidos.map((s) => s.id)).toEqual(["91"]);
     expect(veredictoDeLaNoche([cerca])).toBe("falta");
+  });
+
+  describe("desde que un evento entero cuenta como uno, el tramo empieza 12 horas antes", () => {
+    const MINUTO = 60;
+    const HORA = 3600;
+    /** Un evento con la primera tanda a esa hora (y otra diez minutos después), y otro sorteo de la misma cuenta tantos segundos antes. */
+    const conUnoDeAntes = (primera: number, antes: number): ReturnType<typeof revisarNoche> => {
+      const a = (id: number, hora: number): SelloDeLaNoche => sello(id, hora - T0);
+      const tandas = [a(101, primera), a(102, primera + 10 * MINUTO)];
+      return revisarNoche(ANA, tandas, [...tandas, a(90, primera - antes)]);
+    };
+
+    it("un minuto antes de esa hora vale la media hora de siempre: su enlace dice lo mismo que decía", () => {
+      const n = conUnoDeAntes(EVENTO_COMO_UNO_DESDE_S - MINUTO, 3 * HORA);
+      expect(n.escondidos).toEqual([]);
+      expect(n.fuera.map((s) => s.id)).toEqual(["90"]);
+      expect(veredictoDeLaNoche([n])).toBe("completa");
+      expect(veredictoDeLaNoche([conUnoDeAntes(EVENTO_COMO_UNO_DESDE_S - MINUTO, MARGEN_DEL_EVENTO_S)])).toBe("falta");
+    });
+
+    it("en punto y un minuto después, las 12 horas: el sorteo de horas antes es amarillo, aunque se haya sellado antes de esa hora", () => {
+      for (const primera of [EVENTO_COMO_UNO_DESDE_S, EVENTO_COMO_UNO_DESDE_S + MINUTO]) {
+        const n = conUnoDeAntes(primera, 3 * HORA);
+        expect(n.escondidos.map((s) => s.id)).toEqual(["90"]);
+        expect(n.fuera).toEqual([]);
+        expect(veredictoDeLaNoche([n])).toBe("falta");
+      }
+    });
+
+    it("el borde son las 12 horas justas: un segundo más ya no es de esa noche", () => {
+      const primera = EVENTO_COMO_UNO_DESDE_S + 5 * HORA;
+      expect(conUnoDeAntes(primera, NOCHE_SEGUNDOS).escondidos.map((s) => s.id)).toEqual(["90"]);
+      const afuera = conUnoDeAntes(primera, NOCHE_SEGUNDOS + 1);
+      expect([...afuera.escondidos, ...afuera.fuera]).toEqual([]);
+    });
+
+    it("lo decide la primera tanda que se muestra: un evento que arrancó antes y siguió después no cambia", () => {
+      const primera = EVENTO_COMO_UNO_DESDE_S - HORA;
+      const tandas = [sello(101, primera - T0), sello(102, primera + 2 * HORA - T0)];
+      const n = revisarNoche(ANA, tandas, [...tandas, sello(90, primera - 3 * HORA - T0)]);
+      expect(n.escondidos).toEqual([]);
+      expect(n.fuera.map((s) => s.id)).toEqual(["90"]);
+    });
+
+    it("lo de después no cambia: hasta 12 horas de la primera es amarillo, y pasado eso va sin color", () => {
+      const primera = EVENTO_COMO_UNO_DESDE_S + HORA;
+      const tandas = [sello(101, primera - T0)];
+      const n = revisarNoche(ANA, tandas, [...tandas, sello(110, primera + NOCHE_SEGUNDOS - T0)]);
+      expect(n.escondidos.map((s) => s.id)).toEqual(["110"]);
+    });
   });
 
   it("del historial, sin número: se reconoce por la huella y la ronda o por la transacción, y lo que no se sabe va aparte", () => {

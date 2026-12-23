@@ -35,7 +35,8 @@ describe("el resultado de una campaña en draw.ts", () => {
   it("No está mira si el sorteo es de una campaña, también sin número de sorteo", () => {
     // Por número o por lista (`sorteo-de-campana.ts`, la misma condición que usan los enlaces de quien mira).
     expect(reveal).toContain("const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? \"\");");
-    expect(reveal).toMatch(/const reemplazo = !deCampana && /u);
+    expect(reveal).toContain("const reemplazo = !quedanSinMostrar() && habraNoEsta(names, winners);");
+    expect(cuerpoDe(draw, "habraNoEsta")).toMatch(/if \(!names \|\| !winners \|\| app\.frozen\?\.v3 \|\| sorteoDeCampana\(app\.frozen\?\.raffleId, app\.frozen\?\.listHash \?\? ""\)\) return false;/u);
   });
 
   it("el comprobante del sorteo grabado vuelve a mandarse por el evento tinkazo:comprobante, que ya despacha alGuardar", () => {

@@ -26,13 +26,14 @@ const h = vi.hoisted(() => ({
 }));
 
 /** Cuántos sorteos de regalo dice el servidor que da hoy (`regaloAbierto`, de los precios). */
-const regalo = vi.hoisted(() => ({ n: 0, preguntas: 0 }));
+const regalo = vi.hoisted(() => ({ n: 0, preguntas: 0, porEvento: null as boolean | null }));
 vi.mock("../stellar/alta-oferta", async (orig) => ({
   ...(await orig<typeof import("../stellar/alta-oferta")>()),
   regaloAbierto: async () => {
     regalo.preguntas++;
     return regalo.n;
   },
+  comoCuentaElServicio: async () => regalo.porEvento,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -269,6 +270,37 @@ describe("lo que dice de Oficial la hoja, con el regalo", () => {
     await vi.waitFor(() => expect(regalo.preguntas).toBeGreaterThan(antes), ESPERA);
     await esperar();
   };
+
+  it("si el servicio cuenta eventos, la hoja también, sin cambiar las palabras de Prueba", async () => {
+    regalo.n = 3;
+    regalo.porEvento = true;
+    try {
+      abrirHojaDeModo();
+      await vi.waitFor(() => expect(deOficial()).toBe("Para los sorteos que cuentan. Organizás 3 eventos gratis."), ESPERA);
+      expect(T.es.modeOfficialBodyRegalo).toContain("sorteos");
+    } finally {
+      regalo.porEvento = null;
+    }
+  });
+
+  it("contando eventos y con los gratis de cada mes, también dice que son por mes y mientras haya lugar", async () => {
+    regalo.n = 5;
+    regalo.porEvento = true;
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    try {
+      abrirHojaDeModo();
+      await vi.waitFor(() => expect(deOficial()).toBe("Para los sorteos que cuentan. Organizás 5 eventos gratis cada mes, mientras haya lugar."), ESPERA);
+      setLang("en");
+      abrirHojaDeModo();
+      await vi.waitFor(() => expect(deOficial()).toBe("For the draws that count. Run 5 events for free every month, while there's room."), ESPERA);
+    } finally {
+      vi.unstubAllEnvs();
+      setLang("es");
+      regalo.n = 0;
+      regalo.porEvento = null;
+    }
+  });
 
   it("con el regalo abierto, dice que se organizan esos sorteos gratis, con el número del servidor", async () => {
     regalo.n = 3;

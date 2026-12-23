@@ -97,7 +97,7 @@ describe("Subir archivo en la pantalla del sorteo", () => {
 
   it("lo que no se puede leer dice cómo seguir, y la lista queda como estaba", async () => {
     await subir("curso.xls", Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
-    await vi.waitFor(() => expect($("csv-aviso").textContent).toContain("No pudimos leer el archivo curso.xls. Copiá los nombres y tocá Pegar lista"));
+    await vi.waitFor(() => expect($("csv-aviso").textContent).toContain("No pudimos leer el archivo curso.xls. Copiá los nombres y tocá Pegar, o guardalo como CSV"));
     expect($("csv-aviso").textContent).toContain("La lista quedó como estaba.");
   });
 });

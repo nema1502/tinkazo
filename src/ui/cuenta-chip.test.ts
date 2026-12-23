@@ -42,3 +42,22 @@ describe("la cuenta anterior sin cerrar (#718)", () => {
     expect(conLugar.slice(0, 500)).toContain(".cuenta-chip.cerrada .cc-corta { display: none; }");
   });
 });
+
+describe("la cara de una cuenta sin foto ni nombre", () => {
+  const chip = (dibujo: ((d: string) => string) | null, foto = ""): HTMLElement => crearChip({ estado: "dentro", via: "freighter", nombre: "", inicial: "", foto, direccion: "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY" }, { tx, ...(dibujo ? { dibujo } : {}) });
+
+  it("con la cara nueva es el ícono de una persona, nunca el emblema de cuadraditos", () => {
+    const c = chip(null);
+    expect(c.querySelector("img")).toBeNull();
+    expect(c.querySelector(".cc-cara > .hello-face.cc-icono > svg")).not.toBeNull();
+    // Si la foto no carga, lo mismo.
+    const conFoto = chip(null, "https://example.org/ana.png");
+    conFoto.querySelector("img")?.dispatchEvent(new Event("error"));
+    expect(conFoto.querySelector("img")).toBeNull();
+    expect(conFoto.querySelector(".hello-face.cc-icono")).not.toBeNull();
+  });
+
+  it("sin la cara nueva es el dibujo de siempre", () => {
+    expect(chip((d) => `data:image/svg+xml,${d}`).querySelector<HTMLImageElement>("img.hello-face")?.src).toMatch(/^data:image.*GBZQ/);
+  });
+});

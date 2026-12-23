@@ -33,7 +33,8 @@ import {
   leerMemoria,
   type MemoriaDeCampana,
 } from "./memoria";
-import { pintarAviso } from "./piezas";
+import { abrirLaComprobacion, cerrarLaComprobacion } from "./comprobar-abrir";
+import { paraSeguir, pintarAviso } from "./piezas";
 import {
   actualizarElContadorDeLaPrevia,
   COLORES,
@@ -219,6 +220,8 @@ export interface DepsDelCelular {
    * módulo, sin promesa) cuando no miran la descarga: así queda listo en el acto, como si viniera en la entrada.
    */
   bajarDespues?: () => Promise<typeof import("./despues")> | typeof import("./despues");
+  /** La ventana de Comprobar yo, que baja solo al tocar el botón del resultado. */
+  bajarComprobacion?: () => Promise<Pick<typeof import("./comprobar-panel"), "abrirPanel">>;
   /** Recarga la página. Sin esto, `location.reload()`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
   recargar?: () => void;
   /** Las cuentas elegidas y el enlace al comprobante, o null si todavía no hay resultado. */
@@ -569,6 +572,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   /** Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado (`despues.ts`). Null hasta que llega. */
   let despues: typeof import("./despues") | null = null;
+  /** Quiénes salieron y si es esta persona, para comprobarlo. Null hasta que hay resultado. */
+  let salieron: { ganadoras: string[]; gano: boolean } | null = null;
   let bajandoDespues = false;
   /** El primer pedido del trozo ya está programado: sale una sola vez, después de la primera pintura. */
   let despuesProgramado = false;
@@ -1098,7 +1103,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Solo personas: la consulta propia por la llave de este celular quedó sin respuesta, y el botón vuelve a consultar.
     const accion = sinRespuesta > 0 && (estado.pantalla === "cerrada" || estado.pantalla === "sorteada")
       ? { texto: deps.tx("cpProbarDeNuevo"), alHacer: () => void preguntar() }
-      : comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: comprobante } : null;
+      : paraSeguir(deps.tx, comprobante);
     // Un aviso a pantalla completa dice de quién es el sorteo, y cuándo es si ayuda a quien espera.
     const rotulos = [sustituir(deps.tx("cpTitulo"), { empresa: deps.campana.empresa.nombre })];
     if (conHoraDelSorteo) {
@@ -1240,6 +1245,45 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     } else {
       d.pintarTermino(raiz, depsDeRecibir, estado.memoria, ganabaAlTerminar ? { codigo: estado.codigo, comprobante: estado.comprobante } : null);
     }
+    ponerComprobar();
+  };
+
+  /**
+   * Donde la pantalla del resultado pone el enlace al comprobante va Comprobar yo, que contesta ahí mismo. El comprobante entero se
+   * abre desde esa ventana. Sin quién ganó, o con un comprobante que no trae la lista, queda el enlace.
+   */
+  const ponerComprobar = (): void => {
+    const { comprobante } = estado;
+    const enlace = [...raiz.querySelectorAll<HTMLAnchorElement>("#cmp-estado a")].find((a) => a.getAttribute("href") === comprobante);
+    const { red, contrato, promo } = deps.campana;
+    const persona = deps.persona ? null : cuentaDeLaPagina();
+    if (!enlace || !comprobante?.includes("#") || !salieron || (!deps.persona && !persona)) return;
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = enlace.className === "primary" ? "primary" : "cmp-de-texto";
+    boton.dataset.comprobar = "";
+    // Si la ventana no bajó, el botón lo dice, y se escucha.
+    boton.setAttribute("aria-live", "polite");
+    boton.textContent = deps.tx("cpComprobarYo");
+    boton.addEventListener("click", () => {
+      void abrirLaComprobacion(boton, {
+        idioma: deps.idioma(),
+        quien: persona ? "cuenta" : "anonima",
+        detalles: comprobante,
+        consulta: () => salieron && {
+          red, contrato, promo, persona, comprobante, ...salieron,
+          sorteo: estado.propio?.sorteo || undefined,
+          ronda: estado.propio?.ronda,
+        },
+      }, deps.bajarComprobacion).then((abrio) => {
+        boton.textContent = abrio ? deps.tx("cpComprobarYo") : `${deps.tx("cpSinRed")} ${deps.tx("cpProbarDeNuevo")}`;
+        // Hay navegadores que no vuelven a pedir lo que falló hasta recargar: el comprobante entero queda a mano, al lado.
+        enlace.className = "cmp-de-texto";
+        if (abrio) enlace.remove();
+        else boton.after(enlace);
+      });
+    });
+    enlace.replaceWith(boton);
   };
 
   const pintarLaPantalla = (forzar = false): void => {
@@ -1504,6 +1548,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     const cuenta = estado.sesion?.cuenta ?? estado.memoria?.cuenta;
     const gano = propio?.gano === true || (cuenta !== undefined && resultado.ganadoras.includes(cuenta));
+    // Sin la lista (no se pudo leer) queda la de antes, si había: comparar con nadie diría que un sorteo bien hecho no coincide.
+    if (resultado.ganadoras.length) salieron = { ganadoras: resultado.ganadoras, gano };
     guardar({
       fase: "sorteada",
       resultado: gano ? "gano" : "otra",
@@ -1853,6 +1899,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo = null;
     estado.errorAlta = null;
     estado.festejoGrandeHecho = false;
+    salieron = null;
+    cerrarLaComprobacion();
     estado.confirmandoOlvido = false;
     entrada.desde = null;
     entrada.falla = null;
@@ -1930,6 +1978,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintar: () => pintar(true),
     desmontar: () => {
       desmontado = true;
+      cerrarLaComprobacion();
       limpiarPintura?.();
       cancelarIntervalo?.();
       cancelarVuelta();

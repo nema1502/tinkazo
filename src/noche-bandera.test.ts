@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { T } from "./i18n";
 import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
-import { conLaNoche, nocheALaVista, sinLaNoche, textosConLaNoche } from "./noche-bandera";
+import { conLaNocheApagada, nocheALaVista, sinLaNoche, textosConLaNoche } from "./noche-bandera";
 
 /**
- * La noche completa a la vista va detrás de `?noche=1` hasta que se prenda para todos. Sin la bandera, todo queda como
- * antes de la noche: los enlaces que se arman, lo que pide y pinta la página del evento, lo que hace Comprobar y los
- * textos. Con ella, lo de la noche. Los enlaces de Verificarlo de la página del evento, con la noche o sin ella, se
- * prueban en `evento-verificar.test.ts`: arman comprobantes, y eso pide el entorno de Node.
+ * La noche completa a la vista está prendida para todos, y `?noche=0` la apaga. Apagada, todo queda como antes de la noche:
+ * los enlaces que se arman, lo que pide y pinta la página del evento, lo que hace Comprobar y los textos. Los enlaces de
+ * Verificarlo de la página del evento, con la noche o sin ella, se prueban en `evento-verificar.test.ts`: arman
+ * comprobantes, y eso pide el entorno de Node.
  */
 
 const BASE = "https://tinkazo.app";
@@ -22,45 +22,40 @@ afterEach(() => {
 });
 
 describe("la bandera", () => {
-  it("solo `?noche=1` la prende: sin el parámetro o con otro valor queda apagada", () => {
-    expect(nocheALaVista("")).toBe(false);
-    expect(nocheALaVista("?noche=1")).toBe(true);
-    expect(nocheALaVista("?lang=en&noche=1&theme=dark")).toBe(true);
-    for (const otro of ["?noche=0", "?noche=si", "?noche=", "?noche", "?noches=1", "?NOCHE=1", "?lang=en"]) {
-      expect(nocheALaVista(otro), otro).toBe(false);
+  it("está prendida para todos, y solo `?noche=0` la apaga", () => {
+    for (const si of ["", "?noche=1", "?lang=en&noche=1&theme=dark", "?noche=si", "?noche=", "?noche", "?noches=0", "?NOCHE=0", "?lang=en", "?noche=1&noche=0"]) {
+      expect(nocheALaVista(si), si).toBe(true);
     }
+    for (const no of ["?noche=0", "?lang=en&noche=0&theme=dark", "?noche=%30"]) expect(nocheALaVista(no), no).toBe(false);
   });
 
   it("sin argumento, la lee de la dirección de la página", () => {
-    history.replaceState(null, "", "/evento.html?noche=1#zABC");
-    expect(nocheALaVista()).toBe(true);
     history.replaceState(null, "", "/evento.html#zABC");
+    expect(nocheALaVista()).toBe(true);
+    history.replaceState(null, "", "/evento.html?noche=0#zABC");
     expect(nocheALaVista()).toBe(false);
   });
 
-  it("un enlace con la bandera la lleva antes del fragmento, una sola vez", () => {
-    expect(conLaNoche(`${BASE}/verificar.html#zABC`)).toBe(`${BASE}/verificar.html?noche=1#zABC`);
-    expect(conLaNoche(`${BASE}/verificar.html?modo=turnos#zABC`)).toBe(`${BASE}/verificar.html?modo=turnos&noche=1#zABC`);
-    expect(conLaNoche(`${BASE}/evento.html`)).toBe(`${BASE}/evento.html?noche=1`);
-    const una = conLaNoche(`${BASE}/verificar.html#zABC`);
-    expect(conLaNoche(una)).toBe(una);
+  it("un enlace con la noche apagada lo dice antes del fragmento, una sola vez", () => {
+    expect(conLaNocheApagada(`${BASE}/verificar.html#zABC`)).toBe(`${BASE}/verificar.html?noche=0#zABC`);
+    expect(conLaNocheApagada(`${BASE}/verificar.html?modo=turnos#zABC`)).toBe(`${BASE}/verificar.html?modo=turnos&noche=0#zABC`);
+    expect(conLaNocheApagada(`${BASE}/evento.html`)).toBe(`${BASE}/evento.html?noche=0`);
+    const una = conLaNocheApagada(`${BASE}/verificar.html#zABC`);
+    expect(conLaNocheApagada(una)).toBe(una);
   });
 
-  it("sinLaNoche: saca solo la bandera, y un enlace que no la tiene queda igual letra por letra", () => {
-    expect(sinLaNoche(`${BASE}/evento.html?noche=1#zABC`)).toBe(`${BASE}/evento.html#zABC`);
-    expect(sinLaNoche(`${BASE}/evento.html?lang=en&noche=1&theme=dark#zABC`)).toBe(`${BASE}/evento.html?lang=en&theme=dark#zABC`);
-    expect(sinLaNoche(conLaNoche(`${BASE}/evento.html#zABC`))).toBe(`${BASE}/evento.html#zABC`);
-    // Sin la bandera no se vuelve a armar nada: ni un signo cambia, tampoco lo que el navegador escribiría de otra forma.
-    for (const igual of [`${BASE}/evento.html#zABC`, `${BASE}/evento.html?a=1%20b&c#zA?noche=1`, `${BASE}/evento.html`]) expect(sinLaNoche(igual)).toBe(igual);
+  it("sinLaNoche: lo que se manda a otra persona va sin el parámetro, y un enlace que no lo trae queda igual letra por letra", () => {
+    expect(sinLaNoche(`${BASE}/evento.html?noche=0#zABC`)).toBe(`${BASE}/evento.html#zABC`);
+    expect(sinLaNoche(`${BASE}/evento.html?lang=en&noche=0&theme=dark#zABC`)).toBe(`${BASE}/evento.html?lang=en&theme=dark#zABC`);
+    expect(sinLaNoche(conLaNocheApagada(`${BASE}/evento.html#zABC`))).toBe(`${BASE}/evento.html#zABC`);
+    // Sin el parámetro no se vuelve a armar nada: ni un signo cambia, tampoco lo que el navegador escribiría de otra forma.
+    for (const igual of [`${BASE}/evento.html#zABC`, `${BASE}/evento.html?a=1%20b&c#zA?noche=0`, `${BASE}/evento.html`]) expect(sinLaNoche(igual)).toBe(igual);
   });
 
-  it("sinLaNoche: con la bandera apagada por otro valor no toca nada, y con ella deja los demás parámetros como estaban escritos", () => {
-    for (const apagada of ["?noche=0", "?noche=true", "?noche", "?lang=en&noche=&a=1%20b"]) {
-      const enlace = `${BASE}/evento.html${apagada}#zABC`;
-      expect(sinLaNoche(enlace), apagada).toBe(enlace);
-    }
-    expect(sinLaNoche(`${BASE}/evento.html?a=1%20b&noche=1&c#zABC`)).toBe(`${BASE}/evento.html?a=1%20b&c#zABC`);
-    expect(sinLaNoche(`${BASE}/evento.html?x=%2F&noche=%31`)).toBe(`${BASE}/evento.html?x=%2F`);
+  it("sinLaNoche: lo saca valga lo que valga, y deja los demás parámetros como estaban escritos", () => {
+    for (const trae of ["?noche=1", "?noche=true", "?noche", "?noche=0&noche=0"]) expect(sinLaNoche(`${BASE}/evento.html${trae}#zABC`), trae).toBe(`${BASE}/evento.html#zABC`);
+    expect(sinLaNoche(`${BASE}/evento.html?a=1%20b&noche=0&c#zABC`)).toBe(`${BASE}/evento.html?a=1%20b&c#zABC`);
+    expect(sinLaNoche(`${BASE}/evento.html?x=%2F&noche=%30`)).toBe(`${BASE}/evento.html?x=%2F`);
   });
 });
 
@@ -82,7 +77,7 @@ describe("los textos que prometen la noche", () => {
     "An organizer could seal the same list several times and publish only the result that suits them. Every seal is public, so here are all of " +
     "theirs that are still on chain. None of them repeats this draw's list or its head count.";
 
-  it("sin la bandera dicen lo de siempre, en los dos idiomas", () => {
+  it("con la noche apagada dicen lo de siempre, en los dos idiomas", () => {
     expect(T.es.verifN1).toBe(ES_N1);
     expect(T.en.verifN1).toBe(EN_N1);
     expect(T.es.vSealsWhy).toBe(ES_WHY);
@@ -121,7 +116,7 @@ describe("los textos que prometen la noche", () => {
     expect(document.querySelector<HTMLElement>("li")?.dataset.i).toBe("verifN1");
     expect(document.querySelector("li")?.textContent).toBe(ES_N1);
     // La bandera de la dirección: el cambio de idioma pinta lo que diga data-i, que ya es la clave de la noche.
-    history.replaceState(null, "", "/sorteo-verificable.html?noche=1");
+    history.replaceState(null, "", "/sorteo-verificable.html");
     textosConLaNoche(document, claves, texto);
     const [n1, n2] = [...document.querySelectorAll<HTMLElement>("li")];
     expect(n1?.dataset.i).toBe("verifN1Noche");

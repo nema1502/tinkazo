@@ -15,7 +15,13 @@ import { comoTexto, dormir, hastaQue, primerRenglon } from "../ensayo-v3/util.mj
 export const exigir = (bien, que) => {
   if (!bien) throw new Rojo(que);
 };
-const personas = (desde, hasta) => Array.from({ length: hasta - desde + 1 }, (_, i) => `Persona ${desde + i}`);
+/**
+ * La gente de una corrida, con su marca en cada nombre. La huella de la primera tanda sale solo de la lista: con los mismos nombres en
+ * todas, la página que comprueba diría de cada noche que su lista ya se usó en otro evento, y tendría razón.
+ */
+export function gente(marca = randomBytes(4).toString("hex")) {
+  return (desde, hasta) => Array.from({ length: hasta - desde + 1 }, (_, i) => `Persona ${desde + i} n${marca}`);
+}
 
 /** Quién firma, como lo pide la aplicación. */
 export const firmanteDe = (S, cuenta) =>
@@ -54,7 +60,8 @@ export class Noche {
     const [organizadora, aparato, ajena, graba] = cuentas;
     Object.assign(this, { S, app, cadena, red, decir, organizadora, aparato, ajena, graba });
     this.guardado = almacen(alGuardar);
-    this.cuadro = personas(1, 60);
+    this.personas = gente();
+    this.cuadro = this.personas(1, 60);
     const programa = app.programaDe(["Parlante", "Mochila", "Taza", "Gorra", "Cuaderno", "Llavero"], "es");
     const nuevo = app.nuevoEvento({ red: red.red, cuenta: organizadora.id, contrato: red.contractId, ahora: Date.now(), aparatos: [aparato.id], programa });
     this.cuaderno = this.copia(nuevo);
@@ -176,7 +183,7 @@ export class Noche {
  * que fallar.
  */
 export async function jugar(n) {
-  const { S, organizadora, aparato, ajena, graba, cadena } = n;
+  const { S, organizadora, aparato, ajena, graba, cadena, personas } = n;
 
   await n.escribir(personas(1, 60));
   // Con un minuto de margen hay lugar para probar que no se graba antes de tiempo.
@@ -240,7 +247,7 @@ function almacenCon(n) {
 export async function claveDurable({ S, cadena, red, numeros, decir, cuentas: [organizadora, graba] }) {
   const DURABLE = 2;
   const { evento: app } = S;
-  const lista = personas(1, 20);
+  const lista = gente()(1, 20);
   const clave = randomBytes(32).toString("hex");
   const e = new Evento({ cadena, nombre: "la clave durable", organizadora, clave, durable: true, personas: lista.length, anotar: numeros.anotar });
   const comun = app.leerCuadro(app.nuevoEvento({ red: red.red, cuenta: organizadora.id, contrato: red.contractId, ahora: Date.now(), programa: app.programaDe(["Taza"], "es"), clave }), lista.join("\n")).evento;
@@ -279,7 +286,7 @@ export async function claveDurable({ S, cadena, red, numeros, decir, cuentas: [o
  */
 export async function muestrasDeLaHora({ S, cadena, red, numeros, decir, cuenta, filasDe, tope = 9, quiere = 2 }) {
   const { evento: app } = S;
-  const lista = personas(1, 5);
+  const lista = gente()(1, 5);
   let muestran = 0;
   let hechas = 0;
   while (hechas < tope && muestran < quiere) {

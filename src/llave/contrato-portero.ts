@@ -275,6 +275,11 @@ export interface RespuestaEstado {
    * tiene alguna más de su correo sin unir. Opcional: el portero lo manda solo si hay algo que decir.
    */
   antes?: { cuentas: string[]; porUnir: boolean };
+  /**
+   * El evento entero cuenta como uno: el de hoy y lo que gasta el sello que sigue. Solo a quien lo pide con `?evento=1` en la
+   * dirección, porque un sitio de antes no acepta un campo que no conoce. Lo lee `leerEvento` (`src/evento-cuenta.ts`).
+   */
+  evento?: unknown;
 }
 export type RespuestaRegalo = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" };
 /**
@@ -806,7 +811,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
     case "entrar":
       return soloClaves(c, ["sesion", "vence"]) && esSesion(c.sesion) && esInstante(c.vence) ? null : "sesion";
     case "estado": {
-      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes", "antes"]) || !Array.isArray(c.llaves)) return "estado";
+      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes", "antes", "evento"]) || !Array.isArray(c.llaves)) return "estado";
       for (const l of c.llaves) {
         const p = problemaDeLlave(l);
         if (p) return p;
@@ -819,6 +824,8 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       if (!esObjeto(g) || !soloClaves(g, ["estado"], ["renovacion"]) || !de(ESTADOS_REGALO, g.estado) || !opcional(g, "renovacion", (x) => x === true)) return "regalo";
       if (!opcional(c, "gratisMes", esMesDelGratis)) return "gratisMes";
       if (!opcional(c, "antes", esAntes)) return "antes";
+      // Lo de adentro lo mira `leerEvento` (`src/evento-cuenta.ts`): uno que no se entiende vale como si no viniera, y no tira el estado.
+      if (!opcional(c, "evento", esObjeto)) return "evento";
       const t = c.topes;
       if (!esObjeto(t) || !soloClaves(t, ["activas", "maxActivas", "puedeCrear", "proximaEn"])) return "topes";
       if (!esEntero(t.activas, 0, 100) || !esEntero(t.maxActivas, 0, 100) || typeof t.puedeCrear !== "boolean" || !(t.proximaEn === null || esInstante(t.proximaEn))) return "topes";

@@ -41,11 +41,21 @@ describe("un texto en su lugar", () => {
 });
 
 describe("el nombre de quien ganó", () => {
-  it("va entero y, si es largo, su primer nombre y su primer apellido", () => {
+  it("va entero y, si son varios y es largo, su primer nombre y su primer apellido", () => {
     const lista = ["Ana Quispe", "María Fernanda Gutiérrez Villarroel", "Lucía Rojas Cruz"];
+    expect(nombresParaGanar(lista, [1])).toEqual(["María Fernanda Gutiérrez Villarroel"]);
     expect(nombresParaGanar(lista, [1, 0])).toEqual(["María Gutiérrez", "Ana Quispe"]);
     expect(nombresParaGanar(lista, [2])).toEqual(["Lucía Rojas Cruz"]);
     expect(nombresParaGanar(lista, [2, 0, 1])).toEqual(["Lucía Rojas", "Ana Quispe", "María Gutiérrez"]);
+  });
+
+  it("con dos ganadores, un nombre con dos nombres y dos apellidos va entero", () => {
+    const lista = ["Nora Beatriz Rojas Medina", "Ana Quispe", "Lucía Fernanda Condori Mamani"];
+    expect(lista[0]).toHaveLength(25);
+    expect(nombresParaGanar(lista, [0, 1])).toEqual(["Nora Beatriz Rojas Medina", "Ana Quispe"]);
+    expect(nombresParaGanar(lista, [2, 0])).toEqual(["Lucía Fernanda Condori Mamani", "Nora Beatriz Rojas Medina"]);
+    // Y con dos, en la carta más angosta del cierre, se lee.
+    expect(acomodar("Lucía Fernanda Condori Mamani", { ancho: 460, max: 44, renglones: 2 }, medir).px).toBeGreaterThanOrEqual(30);
   });
 
   it("los nombres difíciles nunca quedan vacíos ni se salen", () => {
@@ -54,6 +64,13 @@ describe("el nombre de quien ganó", () => {
       if (lista[i]?.trim()) expect(n.length, lista[i]).toBeGreaterThan(0);
       expect(entra(n), n).toBe(true);
     });
+    // Cuando gana una sola persona va entero, también en el lugar más angosto del cierre, y se lee.
+    const cierre = { ancho: 360, max: 92, renglones: 3, alto: 230 };
+    for (const i of todos) {
+      const [n = ""] = nombresParaGanar(lista, [i]), a = acomodar(n, cierre, medir);
+      expect(a.px, n).toBeGreaterThanOrEqual(26);
+      expect(a.lineas.every((l) => medir(l) * a.px <= cierre.ancho + 0.01), n).toBe(true);
+    }
     const cortos = nombresCortos([...lista, "M".repeat(40)]);
     for (const n of cortos) expect(grafemas(n).length, n).toBeLessThanOrEqual(20);
   });

@@ -1054,6 +1054,27 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
     expect(boton().textContent).toBe("Probar de nuevo");
   });
 
+  it.each([
+    ["contando por evento, el tope de la persona trae cuándo vuelve y la tecla vuelve a leer su cuenta", Date.now() + 3_600_000, 1],
+    ["sin la hora, como siempre: no se lee nada", undefined, 0],
+  ])("%s", async (_que, hasta, lecturas) => {
+    const fallos: Array<[string, unknown]> = [];
+    const releer = vi.fn();
+    h.lp = llaveFalsa({ fallos, tocar: () => Promise.resolve({ tipo: "enviado" }), seguir: async () => ({ tipo: "fallo", fallo: "F4b-mes", ...(hasta ? { hasta } : {}) }) });
+    const m = await import("./llave-sello");
+    const tecla = await import("../ingreso/tecla");
+    tecla.ponerAcciones({ releer });
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    // Como en la página (`freeze.ts`): mientras corre el toque hay un sello en curso, y leer ahí no hace nada.
+    tecla.anotarSelloEnCurso(true);
+    await m.sellarConLlave({}, paginaFalsa());
+    expect(releer).not.toHaveBeenCalled();
+    tecla.anotarSelloEnCurso(false);
+    expect(fallos).toEqual([["F4b-mes", hasta ? { hasta } : {}]]);
+    expect(releer).toHaveBeenCalledTimes(lecturas);
+  });
+
   it("al quedar sellada con la llave, se anota en este navegador: su sorteo no pasa por las compuertas de la cuenta del proveedor", async () => {
     const { network } = await import("../stellar/config");
     const antes = network.contractId;

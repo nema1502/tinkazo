@@ -333,7 +333,7 @@ describe("preparar el aparato", () => {
     let estados = 0;
     let estadoMudo = true;
     const conEstadoMudo = (async (u: RequestInfo | URL, i?: RequestInit) => {
-      if (String(u).endsWith("/estado")) {
+      if (new URL(String(u)).pathname.endsWith("/estado")) {
         estados += 1;
         if (estadoMudo) throw new TypeError("fetch failed");
       }
@@ -361,7 +361,7 @@ describe("preparar el aparato", () => {
     const autenticador = autenticadorDePrograma({ semilla: "ana-confirmada", rpId: RP.rpId, origen: RP.origenes[0] as string });
     const red = redDeMentira();
     const portero = porteroDeCreacion(red, ["creando"]);
-    const conEstadoMudo = (async (u: RequestInfo | URL, i?: RequestInit) => (String(u).endsWith("/estado") ? Promise.reject(new TypeError("fetch failed")) : portero.f(u, i))) as typeof fetch;
+    const conEstadoMudo = (async (u: RequestInfo | URL, i?: RequestInit) => (new URL(String(u)).pathname.endsWith("/estado") ? Promise.reject(new TypeError("fetch failed")) : portero.f(u, i))) as typeof fetch;
     const c = { ...contexto(red, portero, almacen(), autenticador), cliente: crearClientePortero({ base: BASE, fetch: conEstadoMudo }) };
     const r = await prepararAparato(c, PEDIDO);
     expect(r).toMatchObject({ tipo: "creando", sesion: { sesion: SESION } });
@@ -431,7 +431,7 @@ describe("preparar el aparato", () => {
     const red = redDeMentira();
     const portero = porteroDeCreacion(red, ["corte", "ok"]);
     const f = portero.f;
-    const c = { ...contexto(red, portero, almacen(), autenticador), cliente: crearClientePortero({ base: BASE, fetch: (async (u: RequestInfo | URL, i?: RequestInit) => (String(u).endsWith("/estado") ? new Response(JSON.stringify({ motivo: "sesion", razon: "vencida" }), { status: 401 }) : f(u, i))) as typeof fetch }) };
+    const c = { ...contexto(red, portero, almacen(), autenticador), cliente: crearClientePortero({ base: BASE, fetch: (async (u: RequestInfo | URL, i?: RequestInit) => (new URL(String(u)).pathname.endsWith("/estado") ? new Response(JSON.stringify({ motivo: "sesion", razon: "vencida" }), { status: 401 }) : f(u, i))) as typeof fetch }) };
     const r = await prepararAparato(c, PEDIDO);
     if (r.tipo !== "incierta") throw new Error(r.tipo);
     expect(await seguirCreacion(c, r.creacion, SESION)).toMatchObject({ tipo: "incierta", salida: "entrar", falta: "sesion" });

@@ -8,7 +8,7 @@ import { crowdedGroups, participationProblems, repeatNotices, type RepeatNotice 
 import { prizeLabel, prizeNotices, type PrizeNotice } from "../protocol/v3/premios";
 import { roundTimeOf } from "../protocol/v3/ronda";
 import { fullOrder } from "../protocol/v3/seleccion";
-import { cruzar } from "./cruzar";
+import { cierresDe, cruzar } from "./cruzar";
 import { Rehacer, problema, type Anotado, type Rehecho } from "./rehacer";
 import type { Recibo } from "./recibo";
 import type { Aviso, Color, Falta, Limite, Parte, PremioRevisado, Problema, Revision, TandaRevisada, Testigos } from "./tipos";
@@ -56,15 +56,16 @@ export function revisarRecibo(recibo: Recibo, testigos: Testigos): Revision {
   if (r === null) return terminar(null);
   const { red } = r;
 
-  // 4. La lista. Si el evento no se rehízo hasta el final, las líneas que sobran pueden ser de las tandas que faltan.
+  // 4. La lista. Con todas las tandas rehechas se comprueba entera, también si el cierre no se pudo: una línea de más no la selló nadie.
+  // Si se paró antes, o si el cierre dice que hubo más tandas, las que sobran pueden ser de las que faltan.
   const selladas = red.batches[red.batches.length - 1]?.count ?? 0;
-  const lista = r.entero ? recibo.lista : recibo.lista.slice(0, selladas);
+  const estanTodas = red.batches.length === recibo.tandas.length && !a.problemas.some((p) => p.tipo === "mas-tandas");
+  const lista = estanTodas ? recibo.lista : recibo.lista.slice(0, selladas);
   const sales = new Map<number, string>();
   recibo.tandas.forEach((t, i) => {
     if (i > 0 && t.sal !== null) sales.set(i + 1, t.sal);
   });
-  const deLaLista = listProblems(lista, red, sales);
-  for (const p of deLaLista) {
+  for (const p of listProblems(lista, red, sales)) {
     if (p.kind === "not-canonical") problema(a, "lista-no-canonica", null);
     else if (p.kind === "commitment") problema(a, "lista-huella", p.batch);
     // Con menos líneas que las selladas, `Rehacer` ya lo dijo y paró ahí.
@@ -82,8 +83,8 @@ export function revisarRecibo(recibo: Recibo, testigos: Testigos): Revision {
   }
 
   // 8. Las participaciones. Con otra lista los nombres no son los que se sellaron, y no hay regla que mirar.
-  const listaBuena = deLaLista.length === 0;
-  if (listaBuena) {
+  const esLaSellada = (): boolean => !a.problemas.some((p) => p.paso === 4);
+  if (esLaSellada()) {
     for (const p of participationProblems(lista, red)) {
       if (p.kind === "two-prizes") problema(a, "dos-premios", p.batch, { lineas: p.lines });
       else problema(a, "misma-persona", p.batch, { lineas: [p.line, p.because] });
@@ -91,7 +92,11 @@ export function revisarRecibo(recibo: Recibo, testigos: Testigos): Revision {
   }
 
   // 9 y 10. El cierre, y lo que la red todavía tiene.
-  const cruce = cruzar(r, a, { avisos: testigos.avisos ?? [], estado: testigos.estado ?? null, salaDelRecibo: recibo.sala });
+  // Con un rojo ya se sabe que no vale: cómo cerró se busca en el historial solo si nada más lo dijo.
+  const cierres = a.problemas.length > 0 ? [] : cierresDe(r.numero, testigos.historial, oficial);
+  const cruce = cruzar(r, a, { avisos: testigos.avisos ?? [], estado: testigos.estado ?? null, recibo, cierres });
+  // La red también pudo decir que se selló otra cantidad de líneas.
+  const listaBuena = esLaSellada();
   const fin = r.entero ? endNotice(red) : null;
   // Sin el cierre nunca es verde: quien organiza todavía puede anotar que alguien no estaba. Si la red sabe que sigue abierto, se dice.
   if (fin && cruce.sigueAbierto) avisos.push({ amarillo: true, tipo: "sigue-abierto", puedeHaberMas: fin.moreBatches });

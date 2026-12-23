@@ -8,10 +8,10 @@
  * de movimiento no cambia estas pruebas mientras `posicion` siga devolviendo dónde pisa cada una.
  */
 
-import { tiemposFoco } from "../pixi/foco";
+import { FOTO } from "./foto-de-llegada";
 import { tamanoLetra } from "../pixi/kit/nombres";
 import { camara3D, type Pose3D } from "./carrera-3d-mapa";
-import { aLaVistaPx, cajaEnPantalla, crearCamara3D, type Plano, type Puesto } from "./carrera-camara";
+import { aLaVistaPx, cajaEnPantalla, crearCamara3D, type Angosta, type Plano, type Puesto } from "./carrera-camara";
 import { LLAMA_HOCICO, carrilesDe, type Pantalla } from "./carrera-forma";
 import { ENSANCHE } from "./carrera-obstaculos";
 import { ctxDe } from "./carrera-prueba";
@@ -32,6 +32,8 @@ export interface Cuadro {
   plano: Plano;
   corte: boolean;
   foto: boolean;
+  /** De frente, cuánto se angosta la pista. */
+  angosta?: Angosta;
   puestos: Puesto[];
   /** Alto en la pantalla de cada finalista (por carril) y si se ve (su centro adentro de la pantalla). */
   altos: { alto: number; visible: boolean }[];
@@ -75,12 +77,12 @@ export function puestosDe(d: Datos, carr: ReturnType<typeof carrilesDe>, P: Pant
  * (las horas de la grilla de 60 pasos por segundo cuando `fps` divide a 60 o es 120) y, si se pide, con cuadros largos en el medio (`huecos`).
  * Con `saltoGanadora`, desde T quien gana lleva ese salto (`Puesto.salto`, en píxeles del mundo 2D).
  */
-export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps = 60, huecos: readonly Hueco[] = [], bajoCartel?: number, saltoGanadora = 0): Corrida {
+export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps = 60, huecos: readonly Hueco[] = [], bajoCartel?: number, saltoGanadora = 0, pisoCierre?: number): Corrida {
   const d = planCarrera(ctxDe(n, semilla)).datos;
   const carr = carrilesDe(P, d.lanes.length, tamanoLetra("nombre", P.u));
   const Xs = 0;
   const metaX = Xs + RECTA * P.w + LLAMA_HOCICO * carr.esc;
-  const tGolpe = d.tCrown + tiemposFoco(d.final.story.arc).golpe;
+  const tGolpe = d.tCrown + FOTO.golpe;
   const cam = crearCamara3D({ marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX, carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc } });
   const cuadros: Cuadro[] = [];
   let golpeEn: number | null = null;
@@ -92,12 +94,12 @@ export function correr(n: number, semilla: number, P: Pantalla, despues = 7, fps
     // La cámara del director del 2D en el grupo: mira a la cabeza del grupo, quieta, a zoom 1 (lo que hace `vistaGrupo`).
     const base = camara3D({ x: Xs - 0.2 * P.w, y: P.h / 2, zoom: 1, rot: 0 }, P.w, P.h, P.u, carr.esc);
     if (golpeEn === null && t >= tGolpe) golpeEn = t;
-    const s = cam.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel });
+    const s = cam.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel, pisoCierre });
     const altos = puestos.map((c) => {
       const caja = cajaEnPantalla(s.pose, P.w, P.h, P.u, c);
       return { alto: caja.alto, visible: aLaVistaPx(caja, P.w, P.h) };
     });
-    cuadros.push({ t, pose: s.pose, plano: s.plano, corte: s.corte, foto: s.foto, puestos, altos });
+    cuadros.push({ t, pose: s.pose, plano: s.plano, corte: s.corte, foto: s.foto, puestos, altos, ...(s.angosta ? { angosta: s.angosta } : {}) });
     // El cuadro que cae en `desde` o después es seguido por uno que llega `dur` más tarde: entre los dos, un cuadro largo.
     const hueco = pendientes[0];
     if (hueco && t >= hueco.desde) {

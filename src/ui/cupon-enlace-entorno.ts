@@ -1,6 +1,7 @@
 import { altaActiva } from "../stellar/alta-config";
 import { network } from "../stellar/config";
 import { ingresoPropioEn } from "../ingreso/tecla";
+import { ponerBajoLaCabecera } from "./bajo-la-cabecera";
 import { copiarTexto } from "./copiar-texto";
 import { type EntornoDelCupon, iniciarCuponDelEnlace } from "./cupon-enlace";
 import { currentSession, enNavegadorDeApp, entraConGoogle, entrar, estadoDeLaCuenta } from "./wallet-ui";
@@ -38,11 +39,7 @@ export function entornoDelCupon(): EntornoDelCupon {
     conTerminos: () => network.name === "mainnet",
     claveDeEntrar: () => (entraConGoogle() ? "ctaGoogle" : "ctaHero"),
     copiar: copiarTexto,
-    insertar: (el) => {
-      const cabecera = document.querySelector("header");
-      if (cabecera) cabecera.after(el);
-      else document.body.prepend(el);
-    },
+    insertar: ponerBajoLaCabecera,
   };
 }
 

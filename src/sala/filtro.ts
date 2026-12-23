@@ -117,7 +117,7 @@ export function nombreLimpio(crudo: string): string {
  * 60 letras de las que se ven. La pantalla de quien atiende pasa `HOLGURA_DE_LA_PANTALLA` (`nombre-de-sala.ts`): así no borra de
  * la sala a quien el celular dejó entrar por contar las letras un poco distinto.
  */
-export function revisarNombre(crudo: string, holgura = 0): Veredicto {
+export function comprobarNombre(crudo: string, holgura = 0): Veredicto {
   const nombre = nombreLimpio(crudo);
   if (!nombre) return { estado: "descartar", motivo: "vacio" };
   if (!entraEnLaSala(nombre, holgura)) return { estado: "descartar", motivo: "largo" };

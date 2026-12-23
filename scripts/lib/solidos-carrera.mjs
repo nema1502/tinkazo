@@ -4,8 +4,8 @@
  * cerro) de una ronda, y los mide cuadro a cuadro a 60 por segundo con la geometría de `solidos.mjs`.
  *
  * La geometría es la de la escena sin Pixi (la misma que usa `carrera-caminata-datos.ts`): pantalla, forma del grupo y carriles, y el
- * lugar de cada llama sale de `crearTrayectorias`, el módulo puro que dibuja la escena. La huella es la del 3D, la más grande: atrás 36,
- * adelante 38, medio 13 y alto 100 del dibujo, por el tamaño de cada llama y por `TAM3D`, con el medio pasado al fondo del mundo 2D.
+ * lugar de cada llama sale de `crearTrayectorias`, el módulo puro que dibuja la escena. La huella es la del 3D, la más grande: lo que pisa la
+ * llama de verdad (`PISA` de `carrera-3d-mapa.ts`) y alto 100 del dibujo, por el tamaño de cada llama y por `TAM3D`, con el medio pasado al fondo del mundo 2D.
  *
  * Cada fila trae, además de los cuadros y el peor, dos columnas que no cambian el veredicto: los episodios (un par, una llama con
  * otra o con un sólido, que pasa el umbral en cuadros seguidos: si baja y vuelve a pasarlo es otro) y el más largo, en cuadros. Un
@@ -23,7 +23,7 @@ export const PANTALLAS_SOLIDOS = [[1366, 768], [1920, 1080], [844, 390], [390, 8
 export async function cargarSolidos({ raiz = process.cwd() } = {}) {
   const { runnerImport } = await import("vite");
   const cargar = async (ruta) => (await runnerImport(resolve(raiz, ruta), { configFile: false, logLevel: "silent" })).module;
-  const [show, trayectorias, rocas, forma, marcha, obstaculos, base, mapa, caminata, filas, vista, piedritas, tarjeta, letra, nombres] = await Promise.all([
+  const [show, trayectorias, rocas, forma, marcha, obstaculos, base, mapa, caminata, filas, vista, piedritas, tarjeta, letra, nombres, bordes] = await Promise.all([
     cargar("src/games/llamas/carrera-show.ts"),
     cargar("src/games/llamas/carrera-trayectorias.ts"),
     cargar("src/games/llamas/carrera-rocas.ts"),
@@ -39,18 +39,21 @@ export async function cargarSolidos({ raiz = process.cwd() } = {}) {
     cargar("src/games/llamas/carrera-tarjeta.ts"),
     cargar("src/games/pixi/kit/nombres.ts"),
     cargar("src/games/nombres.ts"),
+    cargar("src/games/llamas/carrera-bordes.ts"),
   ]);
-  return { planCarrera: show.planCarrera, ...trayectorias, ...rocas, ...forma, CUERPO: marcha.CUERPO, CARRIL_DURA: marcha.CARRIL_DURA, ENSANCHE: obstaculos.ENSANCHE, RECTA: base.RECTA, TAM3D: mapa.TAM3D, ZC: mapa.ZC, altoPostePorton: mapa.altoPostePorton, ...caminata, formaDelGrupo: filas.formaDelGrupo, crearVistaObstaculos: vista.crearVistaObstaculos, sembrarPiedritas: piedritas.sembrarPiedritas, descartarPiedritas: piedritas.descartarPiedritas, cajaDePatas: piedritas.cajaDePatas, crucesDe: piedritas.crucesDe, elegirTropiezo: piedritas.elegirTropiezo, victimaDelTropiezo: piedritas.victimaDelTropiezo, paresDelTropiezo: piedritas.paresDelTropiezo, piedritaEn: piedritas.piedritaEn, TROPIEZO_CABEZA: piedritas.TROPIEZO_CABEZA, alfabetico: base.alfabetico, tarjetaRetrato: tarjeta.tarjetaRetrato, minimoPx: letra.minimoPx, tamanoLetra: letra.tamanoLetra, planNombres: nombres.planNombres };
+  return { planCarrera: show.planCarrera, bordesDelMundo: bordes.bordesDelMundo, ...trayectorias, ...rocas, ...forma, CUERPO: marcha.CUERPO, CARRIL_DURA: marcha.CARRIL_DURA, ENSANCHE: obstaculos.ENSANCHE, RECTA: base.RECTA, TAM3D: mapa.TAM3D, PISA: mapa.PISA, ZC: mapa.ZC, altoPostePorton: mapa.altoPostePorton, ...caminata, formaDelGrupo: filas.formaDelGrupo, crearVistaObstaculos: vista.crearVistaObstaculos, sembrarPiedritas: piedritas.sembrarPiedritas, descartarPiedritas: piedritas.descartarPiedritas, cajaDePatas: piedritas.cajaDePatas, crucesDe: piedritas.crucesDe, elegirTropiezo: piedritas.elegirTropiezo, victimaDelTropiezo: piedritas.victimaDelTropiezo, paresDelTropiezo: piedritas.paresDelTropiezo, piedritaEn: piedritas.piedritaEn, TROPIEZO_CABEZA: piedritas.TROPIEZO_CABEZA, alfabetico: base.alfabetico, tarjetaRetrato: tarjeta.tarjetaRetrato, minimoPx: letra.minimoPx, tamanoLetra: letra.tamanoLetra, planNombres: nombres.planNombres };
 }
 
 /**
  * La huella de una llama de tamaño `esc` en cada motor, en píxeles del mundo 2D: la caja en el piso (atrás, adelante y medio fondo) y el
- * alto. En el 3D, la de `PUNTOS_LLAMA` agrandada por `TAM3D`, con el fondo pasado del mundo 3D al 2D (`ZC`): es la más grande y la que
- * mide el auditor si no se le pide otra. En el 2D, de la cola al hocico del dibujo (`LLAMA_COLA` y `LLAMA_HOCICO`) y su alto (`LLAMA_ALTO`).
+ * alto. En el 3D, la de `PISA` agrandada por `TAM3D`, con el fondo pasado del mundo 3D al 2D (`ZC`): es la más grande y la que
+ * mide el auditor si no se le pide otra. La que espera o camina (`corre` en falso) no estira el cuello ni las patas, y es más corta. En el 2D, de la cola al hocico del dibujo (`LLAMA_COLA` y `LLAMA_HOCICO`) y su alto (`LLAMA_ALTO`).
  */
-export function huellaDe(M, motor, esc) {
+export function huellaDe(M, motor, esc, corre = true) {
   if (motor === "2d") return { atras: 26 * esc, adelante: 40 * esc, medio: 13 * esc, alto: 92 * esc };
-  return { atras: 36 * esc * M.TAM3D, adelante: 38 * esc * M.TAM3D, medio: (13 * esc * M.TAM3D) / M.ZC, alto: 100 * esc * M.TAM3D };
+  // Una versión de antes no trae sus medidas: vale la huella con que se la medía.
+  const pisa = { ...(M.PISA ?? { medio: 13 }), ...(corre && M.PISA ? {} : { atras: 36, adelante: 38 }) };
+  return { atras: pisa.atras * esc * M.TAM3D, adelante: pisa.adelante * esc * M.TAM3D, medio: (pisa.medio * esc * M.TAM3D) / M.ZC, alto: 100 * esc * M.TAM3D };
 }
 
 /**
@@ -261,10 +264,9 @@ export function medirRondaSolidos(M, d, W, H, ronda = 0, info = null, { motor = 
     const altoFilaCarr = (carr.y1 - carr.y0) / Math.max(1, carr.n);
     for (let j = 0; j <= carr.n; j++) postes.push({ forma: "caja", x0: Xs - 3 * u, x1: Xs + 3 * u, y0: carr.y0 + j * altoFilaCarr - 2.5 * u, y1: carr.y0 + j * altoFilaCarr + 2.5 * u, z0: 0, z1: 39 * u, interno: j > 0 });
   }
-  const cercas = [
-    { forma: "caja", x0: -1e6, x1: 0, y0: forma.y0 - 14 * u - 2.5 * u, y1: forma.y0 - 14 * u + 2.5 * u, z0: 0, z1: 48 * u },
-    { forma: "caja", x0: -1e6, x1: 0, y0: forma.y1 + 8 * u - 2.5 * u, y1: forma.y1 + 8 * u + 2.5 * u, z0: 0, z1: 48 * u },
-  ];
+  // Lo que bordea el camino, donde lo pone la escena (`carrera-bordes.ts`): la cerca del corral y, de la largada a la meta, la fila de piedras y la soga.
+  const b = M.bordesDelMundo?.({ d, grupo: forma, corre: Math.max(tr.delta?.() ?? 0, tr.apertura?.() ?? 0), tanda: d.tandas.length ? ub.formaArena : null, carr, Xs, u });
+  const cercas = (b ? [[b.bordeCorral.arriba, 0], [b.bordeCorral.abajo, 0], [b.bordePista.arriba, 1e9]] : []).map(([y, x1]) => ({ forma: "caja", x0: -1e6, x1, y0: y - 6 * u, y1: y + 6 * u, z0: 0, z1: 48 * u }));
   const vallas = (d.final.obstaculos ?? []).filter((o) => o.tipo === "salto").map((o) => ({
     x: Xs + o.valla * M.RECTA * W, malas: new Set(o.malas), llegan: o.llegan,
     solido: { forma: "caja", x0: Xs + o.valla * M.RECTA * W - 3.9 * u, x1: Xs + o.valla * M.RECTA * W + 3.9 * u, y0: carr.y0, y1: carr.y1, z0: 0, z1: 0.34 * carr.altoFila },
@@ -475,9 +477,9 @@ function medirTandas(M, d, ub, cam, motor, ronda, filas, episodio) {
     const echadas = [];
     for (const p of todas) {
       const k = tandaDe.get(p);
-      const e = enTanda(d.tandas[k], p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1]);
+      const e = enTanda(d.tandas[k], p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1], k === d.tandas.length - 1);
       if (e.que === "oculta") continue;
-      const h = huellaDe(M, motor, e.esc);
+      const h = huellaDe(M, motor, e.esc, false);
       const c = { x: e.x, y: e.y, atras: h.atras, adelante: h.adelante, medio: h.medio, z0: 0, z1: h.alto };
       if (e.que === "echada") echadas.push([p, c]);
       else paradas.push([p, c, e.que === "espera", e.x >= ub.gateX]);

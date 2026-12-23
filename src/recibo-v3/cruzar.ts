@@ -1,8 +1,11 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { readRoundTime, roundTimeOf } from "../protocol/v3/ronda";
 import type { AvisoV3 } from "../stellar/v3/avisos";
 import type { LecturaDeEvento } from "../stellar/v3/lecturas";
+import type { Recibo } from "./recibo";
 import { problema, type Anotado, type ParteLeida, type Rehecho } from "./rehacer";
-import type { Aviso, Parte } from "./tipos";
+import { leerSobre } from "./sobres";
+import type { Aviso, ContratoOficialV3, Parte, TransaccionVista } from "./tipos";
 
 /**
  * Cruza el evento rehecho con lo que la red todavía tiene: los avisos y el estado (docs/protocolo-v3.md §13.2, pasos 9 y 10).
@@ -50,11 +53,82 @@ export interface LoQueSeCruzo {
 interface LoDeAfuera {
   readonly avisos: readonly AvisoV3[];
   readonly estado: LecturaDeEvento | null;
-  readonly salaDelRecibo: bigint | undefined;
+  readonly recibo: Pick<Recibo, "sala" | "lista" | "tandas" | "cierre">;
+  /** Las transacciones del historial que cerraron este número, en esta apertura o en otra. */
+  readonly cierres: readonly CierreVisto[];
+}
+
+/** Una transacción que cerró un evento: a qué hora se había abierto, con cuántas tandas cerró y cuándo. */
+export interface CierreVisto {
+  readonly abierto: bigint;
+  readonly tandas: number;
+  readonly hora: bigint;
+}
+
+/** Lo que cerró esa transacción, o `null` si no cerró este número. Lo dice su sobre, atado por su hash. */
+export function cierreDe(hash: string, { salioBien, sobre, hora }: TransaccionVista, numero: string, { frase, contrato }: Pick<ContratoOficialV3, "frase" | "contrato">): CierreVisto | null {
+  const leido = salioBien && sobre !== undefined ? leerSobre(sobre, frase, contrato) : null;
+  if (leido?.llamada?.metodo !== "close" || !leido.hashes.includes(hash)) return null;
+  const { id, openedAt, batches } = leido.llamada.args;
+  return id === numero ? { abierto: openedAt, tandas: batches, hora } : null;
+}
+
+/** ¿Es la llamada que abrió este evento, o una que selló una de sus tandas? Lo dice su sobre, atado por su hash. */
+export function esDelEvento(hash: string, { salioBien, sobre }: TransaccionVista, numero: string, { frase, contrato }: Pick<ContratoOficialV3, "frase" | "contrato">): boolean {
+  const leido = salioBien && sobre !== undefined ? leerSobre(sobre, frase, contrato) : null;
+  if (!leido?.hashes.includes(hash)) return false;
+  return leido.llamada?.metodo === "open" || (leido.llamada?.metodo === "seal" && leido.llamada.args.id === numero);
+}
+
+/**
+ * Los cierres de este número en todo el historial que llegó. No alcanza con que el historial tenga la transacción que trae el recibo:
+ * puede ser otra cosa que salió bien, con unos bytes que nada ata.
+ */
+export const cierresDe = (numero: string, historial: ReadonlyMap<string, TransaccionVista> | undefined, oficial: ContratoOficialV3): CierreVisto[] =>
+  [...(historial ?? [])].flatMap(([hash, vista]) => cierreDe(hash, vista, numero, oficial) ?? []);
+
+/** Lo que vive un evento como poco después de su plazo y de su último número, en segundos (docs/protocolo-v3.md §5.4). */
+const UN_DIA = 86_400n;
+
+/** Desde cuándo y hasta cuándo vivió una apertura, como poco. Hasta que no vence, su número no se puede volver a abrir (§5.5). */
+export interface Vida {
+  readonly abierto: bigint;
+  readonly hasta: bigint;
+}
+
+const laMasTarde = (horas: readonly (bigint | undefined)[]): bigint => horas.reduce<bigint>((a, b) => (b !== undefined && b > a ? b : a), 0n);
+/** `plazos` son los que estiran su vida: el del evento y la hora de cada número. `vista`, una hora en que todavía estaba. */
+export const vidaDe = (abierto: bigint, plazos: readonly (bigint | undefined)[], vista?: bigint): Vida => ({ abierto, hasta: laMasTarde([laMasTarde([abierto, ...plazos]) + UN_DIA, vista]) });
+
+/** ¿Son dos aperturas del mismo número que no pudieron existir las dos? La segunda se habría abierto con la primera viva. */
+export const noConviven = (una: Vida, otra: Vida): boolean => una.abierto !== otra.abierto && una.abierto < otra.hasta && otra.abierto < una.hasta;
+
+/**
+ * ¿La red prueba que este número no se abrió a la hora que dice el recibo? Un sello no dice de qué apertura es, así que uno de verdad se
+ * puede pegar a una apertura que nunca entró. Correr la hora no alcanza para esconder el evento: el número de cada tanda lleva una firma
+ * de verdad, y su hora no se elige. La apertura del recibo tuvo que seguir viva hasta ahí, y la de la red también.
+ */
+function noSeAbrioAEsaHora(r: Rehecho, { avisos, estado, recibo, cierres }: LoDeAfuera): boolean {
+  const suyas = new Set([...r.partes.flatMap((p) => p.hashes), ...recibo.tandas.flatMap((t) => (t.sello ? [t.sello.hash] : []))]);
+  const sello = r.partes.filter((p) => p.vista && typeof p.parte === "number").at(-1);
+  const suya = vidaDe(r.abierto, [r.apertura.endsAt, ...r.red.batches.map((b) => roundTimeOf(b.round))]);
+  const choca = (abierto: bigint | undefined, plazos: readonly (bigint | undefined)[], vista?: bigint): boolean => abierto !== undefined && noConviven(suya, vidaDe(abierto, plazos, vista));
+  const naceEl = (ronda: bigint | undefined): bigint | undefined => (ronda === undefined ? undefined : readRoundTime(ronda));
+  const e = estado?.evento;
+  return (
+    avisos.some((x) => {
+      if (x.name === "drawn" || x.id !== r.numero) return false;
+      const plazo = x.name === "opened" ? x.ends_at : x.name === "sealed" ? naceEl(x.round) : undefined;
+      return (suyas.has(x.tx) && x.opened_at !== undefined && x.opened_at !== r.abierto) || choca(x.opened_at, [plazo], x.hora);
+    }) ||
+    // Si el nodo ya había visto un sello del recibo, la suya seguía viva entonces.
+    choca(e?.openedAt, [e?.endsAt, ...(estado?.tandas ?? []).map((t) => naceEl(t.round))], sello?.bloque !== undefined && (estado?.bloque ?? 0) >= sello.bloque ? sello.hora : undefined) ||
+    cierres.some((c) => choca(c.abierto, [], c.hora))
+  );
 }
 
 export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo {
-  const { estado, salaDelRecibo } = afuera;
+  const { estado, recibo } = afuera;
   const esperado = publicado(r);
   const confirmadas = new Set<Parte>();
   let sala: bigint | null = null;
@@ -63,7 +137,7 @@ export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo
 
   const mirarSala = (leida: bigint | undefined, prueba: boolean): void => {
     if (leida === undefined) return;
-    if (salaDelRecibo !== undefined && leida !== salaDelRecibo) {
+    if (recibo.sala !== undefined && leida !== recibo.sala) {
       if (!salaMala) problema(a, "sala-distinta", "apertura", { detalle: String(leida) });
       salaMala = true;
     } else if (prueba) sala = leida;
@@ -108,6 +182,9 @@ export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo
     if (x.opened_at !== undefined && x.opened_at !== r.abierto) otraApertura = true;
     return x.opened_at === r.abierto;
   });
+  // La red dice que la apertura fue a otra hora: no es que se haya vuelto a usar la clave.
+  const corrida = noSeAbrioAEsaHora(r, afuera);
+  if (corrida && !a.problemas.some((p) => p.tipo === "otra-apertura")) problema(a, "otra-apertura", "apertura");
   for (const x of deEsta) {
     if (x.name === "opened") mirarSala(x.room, true);
     const parte = parteDe(x);
@@ -129,24 +206,37 @@ export function cruzar(r: Rehecho, a: Anotado, afuera: LoDeAfuera): LoQueSeCruzo
     cruzarEstado(r, a, estado);
   }
 
-  // Cuántas tandas hubo y si se cerró (paso 9). Lo dicen el estado y los avisos, y se anota una sola vez.
+  // Cuántas tandas hubo y si se cerró (paso 9). Lo dicen el estado y los avisos, y se anota una sola vez. Se compara con lo que trae el
+  // recibo y no con lo que se pudo rehacer: un cierre que no existe corta la revisión, y no puede tapar que la noche siguió.
   let sigueAbierto = false;
-  if (r.entero) {
-    const tiene = r.red.batches.length;
-    const enLaRed = Math.max(deEstaApertura ? (e.batches ?? 0) : 0, ...deEsta.map((x) => (x.name === "sealed" ? (x.batch ?? 0) : 0)));
-    const cerrado = deEsta.some((x) => x.name === "closed") || (deEstaApertura && e.closed === true);
-    if (enLaRed > tiene) problema(a, "mas-tandas", null, { detalle: String(enLaRed) });
-    else if (alDia && e.batches !== undefined && e.batches < tiene) problema(a, "menos-tandas", null, { detalle: String(e.batches) });
-    else if (cerrado && r.cerrado === null) problema(a, "ya-cerro", "cierre");
-    else if (alDia && e.closed === false && r.cerrado !== null) problema(a, "estado-distinto", "cierre", { detalle: "closed" });
-    else sigueAbierto = alDia && e.closed === false && e.batches === tiene;
+  const tiene = recibo.tandas.length;
+  // El cierre ya pudo decir que son otras.
+  const sinDecir = !a.problemas.some((p) => p.tipo === "mas-tandas" || p.tipo === "menos-tandas");
+  const elCierre = deEsta.find((x) => x.name === "closed");
+  // Cerrado ya no suma tandas: lo que diga entonces es la cuenta entera, venga del nodo que venga.
+  const alCerrar = (deEstaApertura && e.closed === true ? e.batches : undefined) ?? (elCierre?.name === "closed" ? elCierre.batches : undefined) ?? afuera.cierres.find((c) => c.abierto === r.abierto)?.tandas ?? null;
+  const enLaRed = Math.max(alCerrar ?? 0, deEstaApertura ? (e.batches ?? 0) : 0, ...deEsta.map((x) => (x.name === "sealed" ? (x.batch ?? 0) : 0)));
+  const cerrado = elCierre !== undefined || (deEstaApertura && e.closed === true);
+  if (sinDecir && enLaRed > tiene) problema(a, "mas-tandas", null, { detalle: String(enLaRed) });
+  else if (sinDecir && alCerrar !== null && alCerrar < tiene) problema(a, "menos-tandas", null, { detalle: String(alCerrar) });
+  // Si no se llegó al último sello no se sabe en qué bloque entró, ni si el nodo ya lo había visto.
+  else if (sinDecir && alDia && r.red.batches.length === tiene && e.batches !== undefined && e.batches < tiene) problema(a, "menos-tandas", null, { detalle: String(e.batches) });
+  else if (cerrado && recibo.cierre === null) problema(a, "ya-cerro", "cierre");
+  else if (alDia && e.closed === false && r.cerrado !== null) problema(a, "estado-distinto", "cierre", { detalle: "closed" });
+  else sigueAbierto = r.entero && alDia && e.closed === false && e.batches === tiene;
+
+  // Si no se llegó al último sello, cuántas líneas tenía lo puede decir la red. Con otra cantidad, la del recibo no es la que se selló.
+  if (r.red.batches.length < tiene && !a.problemas.some((p) => p.paso === 4 || p.paso === 9)) {
+    const enElEstado = deEstaApertura ? (estado.tandas.find((t) => t.batch === tiene)?.count ?? (e.batches === tiene ? e.count : undefined)) : undefined;
+    const selladas = enElEstado ?? deEsta.flatMap((x) => (x.name === "sealed" && x.batch === tiene && x.count !== undefined ? [x.count] : []))[0];
+    if (selladas !== undefined && selladas !== recibo.lista.length) problema(a, "lista-cantidad", null, { detalle: String(selladas) });
   }
-  return { sala, sigueAbierto, confirmadas, otraApertura };
+  return { sala, sigueAbierto, confirmadas, otraApertura: otraApertura && !corrida };
 }
 
-/** La transacción de una parte. La tanda 1 puede estar en la de la apertura. */
+/** La transacción de una parte. La tanda 1 puede estar en la de la apertura: si fue aparte y no se pudo leer, no se sabe cuál es. */
 const parteDelSello = (r: Rehecho, parte: Parte): ParteLeida | undefined =>
-  r.partes.find((p) => p.parte === parte) ?? (parte === 1 ? r.partes.find((p) => p.parte === "apertura") : undefined);
+  r.partes.find((p) => p.parte === parte) ?? (parte === 1 && r.apertura.first ? r.partes.find((p) => p.parte === "apertura") : undefined);
 
 const deMenorAMayor = (lineas: Iterable<number>): number[] => [...lineas].sort((x, y) => x - y);
 

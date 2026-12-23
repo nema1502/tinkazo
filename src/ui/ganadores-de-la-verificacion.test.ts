@@ -28,3 +28,25 @@ describe("los ganadores de la verificación", () => {
     expect(turnos).not.toContain("again-note");
   });
 });
+
+describe("cada persona con su premio", () => {
+  const names = ["Ana", "Beto", "Carla", "Nora"];
+  const tarjetas = (premio: string, winners: readonly number[]): string[] => {
+    const doc = new DOMParser().parseFromString(htmlDeLosGanadores(names, winners, premio, null), "text/html");
+    return [...doc.querySelectorAll(".winner-card")].map((c) => `${c.querySelector(".winner-name")?.textContent}: ${c.querySelector(".winner-prize")?.textContent ?? "nada"}`);
+  };
+
+  it("con un premio por lugar, cada tarjeta dice solo el suyo, en el orden en que salieron", () => {
+    expect(tarjetas("1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo", [2, 0, 1])).toEqual(["Carla: Se lleva: Bici", "Ana: Se lleva: Polera", "Beto: Se lleva: Termo"]);
+    expect(tarjetas("1st prize: Bike, 2nd prize: Mug", [3, 1])).toEqual(["Nora: Se lleva: Bike", "Beto: Se lleva: Mug"]);
+  });
+
+  it("a un lugar sin premio escrito no se le inventa uno", () => {
+    expect(tarjetas("1.er premio: Bici, 3.er premio: Termo", [2, 0, 1, 3])).toEqual(["Carla: Se lleva: Bici", "Ana: nada", "Beto: Se lleva: Termo", "Nora: nada"]);
+  });
+
+  it("con un solo premio escrito, vale para todas, como siempre", () => {
+    expect(tarjetas("Polera", [0, 1])).toEqual(["Ana: Se lleva: Polera", "Beto: Se lleva: Polera"]);
+    expect(tarjetas("", [0, 1])).toEqual(["Ana: nada", "Beto: nada"]);
+  });
+});

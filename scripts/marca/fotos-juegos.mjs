@@ -13,7 +13,7 @@
  *   pnpm dev --port 5818 &
  *   node scripts/marca/fotos-juegos.mjs --base http://localhost:5818
  *
- * `--juegos race,oruro` hace solo esos; `--en 4,7,10` saca un momento por foto para elegir (a `--out`, sin pisar las
+ * `--juegos race,sapo` hace solo esos; `--en 4,7,10` saca un momento por foto para elegir (a `--out`, sin pisar las
  * del kit); `--tam 960x540` las achica para mirar rápido.
  */
 import { spawnSync } from "node:child_process";
@@ -26,11 +26,11 @@ import { launch, sleep } from "../lib/browser.mjs";
 /** Qué juego, en qué motor y en qué segundo del show: un momento en que se entiende de qué se trata, antes del cartel final. */
 export const FOTOS = [
   { juego: "race", motor: "3d", en: 11 },
-  { juego: "oruro", motor: "2d", en: 7 },
+  { juego: "sapo", motor: "3d", en: 8 },
   { juego: "guajojo", motor: "3d", en: 11 },
   { juego: "toborochi", motor: "3d", en: 8 },
   { juego: "pinata", motor: "3d", en: 8 },
-  { juego: "wheel", motor: "2d", en: 7 },
+  { juego: "wheel", motor: "3d", en: 7 },
 ];
 /** La misma semilla para todas: la escena es siempre la misma y cualquiera la puede volver a dibujar. */
 export const SEMILLA = "7a1c3e5b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c2e4b6d8f1a3c5e7b9d0f2a4c";
@@ -93,8 +93,8 @@ async function esperar(page, ms) {
   return false;
 }
 
-// Un juego que no está en la tabla también se puede fotografiar, para probar (en 2D, a los 6 s si no se pide otra cosa).
-const lista = soloJuegos.length ? soloJuegos.map((j) => FOTOS.find((f) => f.juego === j) ?? { juego: j, motor: "2d", en: 6 }) : FOTOS;
+// Un juego que no está en la tabla también se puede fotografiar, para probar (en 3D, a los 6 s si no se pide otra cosa).
+const lista = soloJuegos.length ? soloJuegos.map((j) => FOTOS.find((f) => f.juego === j) ?? { juego: j, motor: "3d", en: 6 }) : FOTOS;
 const tmp = mkdtempSync(join(tmpdir(), "tinkazo-fotos-"));
 mkdirSync(outDir, { recursive: true });
 const browser = await launch({ port: puerto, width: 1920, height: 1080 });

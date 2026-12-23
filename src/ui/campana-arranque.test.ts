@@ -37,7 +37,7 @@ vi.mock("../stellar/config", async (orig) => {
 vi.mock("./campana-sala", () => ({ montarPanelDeCampana: () => h.montar() }));
 vi.mock("./campana-pendiente", () => ({ avisarEnPrueba: () => h.avisar() }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false, enPractica: () => false }));
-vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion, entrar: async () => undefined, trasLaRetoma: () => Promise.resolve() }));
 vi.mock("./cobro", () => ({ cobrarElPremio: async (...a: unknown[]) => h.cobrar(...a) }));
 vi.mock("./saldo", () => ({ abrirSaldo: (...a: unknown[]) => h.abrirSaldo(...a) }));
 vi.mock("./cuenta-lista-flujo", () => ({
@@ -309,7 +309,7 @@ describe("la campaña por activar que dejó crear-campana.html", () => {
 
   it("la clave del borrador es la misma que usa borrador.ts", async () => {
     const { CLAVE_DEL_BORRADOR } = await import("../campana/borrador");
-    const { CLAVE_DEL_BORRADOR_AQUI } = await import("./campana-arranque");
+    const { CLAVE_DEL_BORRADOR_AQUI } = await import("./campana-borrador-aqui");
     expect(CLAVE_DEL_BORRADOR_AQUI).toBe(CLAVE_DEL_BORRADOR);
   });
 
@@ -385,17 +385,52 @@ describe("la marca de que el panel viene (para que el editor no se pinte antes)"
   });
 });
 
+describe("la cara nueva del panel", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_SITIO_NUEVO", "1");
+    document.body.dataset.mundo = "1";
+    history.replaceState(null, "", "/?campana=1");
+  });
+  afterEach(() => {
+    vi.doUnmock("./campana-vestida");
+    delete document.body.dataset.mundo;
+  });
+
+  it("si llega a tiempo, el panel se monta ya vestido", async () => {
+    const orden: string[] = [];
+    vi.doMock("./campana-vestida", () => (orden.push("cara"), {}));
+    h.montar.mockImplementation(() => orden.push("panel"));
+    await arrancar();
+    await vi.waitFor(() => expect(orden).toEqual(["cara", "panel"]), { timeout: 20_000 });
+  });
+
+  it("si no llega nunca, el panel se monta igual y el editor no queda escondido", async () => {
+    let soltar = (): void => undefined;
+    vi.doMock("./campana-vestida", () => new Promise((r) => { soltar = () => r({}); }));
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+    await vi.waitFor(() => expect(document.documentElement.dataset.campana).toBeUndefined());
+    soltar();
+  });
+
+  it("si falla, el panel se monta igual", async () => {
+    vi.doMock("./campana-vestida", () => { throw new Error("no bajó"); });
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+  });
+});
+
 describe("el borrador de otra cuenta", () => {
   const BORRADOR = JSON.stringify({ evento: "panaderia-la-estrella-x", empresa: { nombre: "Panadería La Estrella" } });
 
   it("la clave de la cuenta del borrador es la misma que usa borrador.ts", async () => {
     const { CLAVE_DE_LA_CUENTA_DEL_BORRADOR } = await import("../campana/borrador");
-    const { CLAVE_DE_LA_CUENTA_DEL_BORRADOR_AQUI } = await import("./campana-arranque");
+    const { CLAVE_DE_LA_CUENTA_DEL_BORRADOR_AQUI } = await import("./campana-borrador-aqui");
     expect(CLAVE_DE_LA_CUENTA_DEL_BORRADOR_AQUI).toBe(CLAVE_DE_LA_CUENTA_DEL_BORRADOR);
   });
 
   it("anotado a una cuenta no cuenta para otra, y sin sesión o con la dueña sí", async () => {
-    const { hayBorrador } = await import("./campana-arranque");
+    const { hayBorrador } = await import("./campana-borrador-aqui");
     localStorage.setItem("tinkazo.campana.borrador", BORRADOR);
     localStorage.setItem("tinkazo.campana.borrador.cuenta", "cuenta-a");
     expect(hayBorrador("cuenta-a")).toBe(true);
