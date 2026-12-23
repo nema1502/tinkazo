@@ -7,24 +7,48 @@
 import type { Clave } from "../personajes/clave";
 import { lienzoDeFigura } from "../personajes/lienzo";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { pintarPremio } from "../premios-vivos/lienzo";
+import { pintarPremio, premioListo } from "../premios-vivos/lienzo";
 import { ALTO_MICRO, ANCHO_MICRO, BULTOS, carroceria, flecos, letrero, llama, LOGO_STELLAR, PINTURAS, rueda, RUEDAS, SUELO, TECHO, VENTANILLA, VOLANTE } from "../ui/espera-viva/micro/bus";
 import type { Px } from "../ui/espera-viva/micro/dibujo";
 import { ALTO, ANCHO, LUGAR, type Vivo } from "../ui/espera-viva/micro/lugares";
 import { POR_MICRO, rutaDe } from "../ui/espera-viva/micro/ruta";
+import { DURA, PULSO } from "./compas";
 import { medirLugar, cartel, COLOR, entre01, escribir, lienzoNuevo, llega, medidor, mezcla, rebota, suave } from "./lienzo";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
-const SEGUNDOS = 6.5;
+/** Lo mismo que dura el juego: va en su lugar. */
+const SEGUNDOS = DURA.juego;
 /** Cuántos micros pasan, como mucho: los que alcanzan a verse. */
-const MICROS = 4;
+const MICROS = 2;
+/** Lo menos que dura un saludo, para que se lea el nombre. Los que no llegan a saludar van asomados. */
+const SALUDO = 0.42;
 /** Lo que corre cada plano, en cuadritos por segundo. */
-const CORRE = { lejos: 3.5, medio: 14 };
+const CORRE = { lejos: 8, medio: 34 };
 /** El gorrito y la bufanda de cada llama. */
 const ABRIGOS = [["#6c4ce0", "#ff5cb3"], ["#22cdbb", "#ff8b3d"], ["#ff5cb3", "#22cdbb"], ["#ff8b3d", "#6c4ce0"]] as const;
 /** El aire que se le deja al micro arriba, para lo que lleva en el techo, en cuadritos. */
 const ARRIBA = 10;
+
+/** Qué se mira del viaje: el micro entero, la gente, las ruedas o los premios del techo, y cuánto más de cerca. */
+export type MiraDelMicro = "todo" | "gente" | "ruedas" | "techo";
+interface PlanoDelMicro {
+  readonly desde: number;
+  readonly mira: MiraDelMicro;
+  readonly de: number;
+  readonly a: number;
+}
+/** Los cortes, en golpes de la música. Con dos micros, la cámara vuelve a abrirse cuando pasa de uno al otro. */
+const CORTES: Readonly<Record<1 | 2, readonly PlanoDelMicro[]>> = {
+  1: [{ desde: 0, mira: "todo", de: 1, a: 1.06 }, { desde: 2, mira: "gente", de: 1.9, a: 2.1 }, { desde: 5, mira: "ruedas", de: 1.5, a: 1.6 }, { desde: 6, mira: "techo", de: 1.7, a: 1.95 }, { desde: 7, mira: "todo", de: 1.02, a: 1.14 }],
+  2: [{ desde: 0, mira: "todo", de: 1, a: 1.06 }, { desde: 1, mira: "gente", de: 1.9, a: 2.05 }, { desde: 3, mira: "todo", de: 1.04, a: 1 }, { desde: 4, mira: "gente", de: 1.9, a: 2.05 }, { desde: 6, mira: "techo", de: 1.7, a: 1.95 }, { desde: 7, mira: "todo", de: 1.02, a: 1.14 }],
+};
+/** Qué se mira en el segundo `t`, cuánto más de cerca, y cuánto hace del corte. */
+export function planoDelMicro(t: number, cuantos: number): { readonly mira: MiraDelMicro; readonly cerca: number; readonly hace: number } {
+  const van = CORTES[cuantos > 1 ? 2 : 1], i = Math.max(0, van.filter((p) => t >= p.desde * PULSO - 1e-6).length - 1), p = van[i] as PlanoDelMicro, desde = p.desde * PULSO, hasta = (van[i + 1]?.desde ?? SEGUNDOS / PULSO) * PULSO;
+  return { mira: p.mira, cerca: mezcla(p.de, p.a, (t - desde) / (hasta - desde)), hace: t - desde };
+}
 
 function pintarEn(c: Pincel, px: readonly Px[], celda: number, x0 = 0, y0 = 0): void {
   for (const [x, y, w, h, color] of px) {
@@ -70,7 +94,7 @@ function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x
   c.restore();
 }
 
-export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Promise<Escena> {
+export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Promise<Escena> {
   const lugar = LUGAR[rutaDe(s.ronda.round)[0] ?? "uyuni"], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
   const u = 5, e = vertical ? 8 : 5, calle = vertical ? 960 : 596, pasoDeMicro = (ANCHO_MICRO + 8) * u, seVen = m.ancho / e;
   const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), stellar = await logoDeStellar();
@@ -82,10 +106,13 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
     const [gorro, bufanda] = ABRIGOS[i % ABRIGOS.length] ?? ABRIGOS[0];
     pintarEn(c, llama(gorro, bufanda), u, x, y);
   };
-  const micros = Array.from({ length: cuantos }, (_, i) => {
+  // Los premios del techo. Si la imagen de alguno llega con el video empezado, los micros se vuelven a pintar con ella.
+  const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), llegaron = (): number => carga.filter(premioListo).length;
+  let pintados = llegaron();
+  const armar = (i: number): { caja: HTMLCanvasElement; cortina: HTMLCanvasElement } => {
     const color = PINTURAS[i % PINTURAS.length] as (typeof PINTURAS)[number], { lienzo: caja, c } = lienzoNuevo(ANCHO_MICRO * u, (ALTO_MICRO + ARRIBA) * u);
     // Los premios van al medio del techo, y los bultos completan.
-    const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
+    const desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
     for (let j = 0; j < TECHO.cuantos; j++) {
       const premio = carga[j - desde], x = TECHO.x + j * TECHO.paso, y = TECHO.y + ARRIBA;
       if (premio) pintarPremio(c, premio, x * u + (TECHO.lado * u - lado) / 2, (y + TECHO.lado + 1) * u - lado, lado);
@@ -106,12 +133,45 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
     pintarLlama(c, i, VOLANTE.x - 2, VOLANTE.y + ARRIBA);
     c.restore();
     return { caja, cortina: pintar(flecos(color.cortina), ANCHO_MICRO, ALTO_MICRO, u) };
-  });
-  const cara = (n: number): HTMLCanvasElement => lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+  };
+  let micros = Array.from({ length: cuantos }, (_, i) => armar(i));
+  const deCadaUno = new Map<number, HTMLCanvasElement>();
+  const cara = (n: number): HTMLCanvasElement => {
+    const muneco = munecos?.cara(caras[n] ?? null);
+    if (!muneco) return lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+    let suya = deCadaUno.get(n);
+    if (!suya) {
+      const { lienzo, c } = lienzoNuevo(19 * u, 19 * u);
+      ponerMuneco(c, muneco, 0, 0, 19 * u);
+      deCadaUno.set(n, (suya = lienzo));
+    }
+    return suya;
+  };
 
   return {
     segundos: SEGUNDOS,
     dibujar(c, t) {
+      if (llegaron() !== pintados) {
+        pintados = llegaron();
+        for (const x of micros) x.caja.width = x.caja.height = x.cortina.width = x.cortina.height = 0;
+        micros = micros.map((_, i) => armar(i));
+      }
+      // La cámara va de un micro al otro. El último se queda: la foto es con la gente en las ventanillas.
+      const cadaUno = (SEGUNDOS - 0.9) / cuantos, va = Math.min(cuantos - 1, Math.floor(t / cadaUno)), dentro = t - va * cadaUno;
+      const paso = va + (va < cuantos - 1 ? suave((dentro - cadaUno + 0.45) / 0.45) : 0), entra = (1 - llega(t / 0.7)) * -m.ancho * 0.9;
+      const y = calle - (ALTO_MICRO - 9) * u, x0 = m.ancho / 2 - (ANCHO_MICRO * u) / 2;
+      // Quienes saludan en cada micro, de a uno: la cámara los sigue.
+      const cabe = Math.max(1, Math.floor((cadaUno - 0.8) / SALUDO)), saluda = Math.max(1, Math.min(cabe, POR_MICRO, s.participantes.length - va * POR_MICRO));
+      // Los cortes: de lejos, la gente, las ruedas, el techo. Cada uno entra con un empujón y no se sale de lo dibujado.
+      const { mira, cerca: agranda, hace } = planoDelMicro(t, cuantos), z = agranda * (hace < 0.2 && t > PULSO ? 1 + 0.08 * (1 - hace / 0.2) ** 2 : 1), dejaVer = (que: number, todo: number): number => Math.max(todo / (2 * z), Math.min(todo - todo / (2 * z), que));
+      const fx = dejaVer(mira === "gente" ? x0 + (VENTANILLA.x + VENTANILLA.paso * (0.4 + Math.max(0, Math.min(saluda - 1, ((dentro - 0.35) * saluda) / (cadaUno - 0.8))))) * u : m.ancho / 2, m.ancho), fy = dejaVer(y + (mira === "gente" ? VENTANILLA.y + VENTANILLA.alto * 0.2 : mira === "ruedas" ? SUELO - 14 : mira === "techo" ? TECHO.y + 8 : ALTO_MICRO / 2) * u, m.alto);
+      const globos: (() => void)[] = [];
+      c.save();
+      if (mira !== "todo" || z > 1) {
+        c.translate(m.ancho / 2, m.alto / 2);
+        c.scale(z, z);
+        c.translate(-fx, -fy);
+      }
       const cielo = c.createLinearGradient(0, 0, 0, calle);
       for (const [donde, color] of lugar.cielo) cielo.addColorStop(donde / 100, color);
       c.fillStyle = cielo;
@@ -133,11 +193,7 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
       c.fillStyle = piso;
       c.fillRect(0, calle, m.ancho, m.alto - calle);
 
-      // La cámara va de un micro al otro, y al final el último acelera y se va.
-      const cadaUno = (SEGUNDOS - 0.9) / cuantos, va = Math.min(cuantos - 1, Math.floor(t / cadaUno)), dentro = t - va * cadaUno;
-      const mira = va + (va < cuantos - 1 ? suave((dentro - cadaUno + 0.45) / 0.45) : 0), entra = (1 - llega(t / 0.7)) * -m.ancho * 0.9;
-      const sale = Math.max(0, t - (SEGUNDOS - 0.75)) ** 2 * m.ancho * 3.4, y = calle - (ALTO_MICRO - 9) * u;
-      const seVe = micros.map((x, i) => ({ ...x, i, x: Math.round(m.ancho / 2 - (ANCHO_MICRO * u) / 2 + (i - mira) * pasoDeMicro + entra + sale) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
+      const seVe = micros.map((x, i) => ({ ...x, i, x: Math.round(x0 + (i - paso) * pasoDeMicro + entra) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
       if (lugar.espejo) for (const { caja, x } of seVe) {
         // El suelo es agua quieta: el micro se refleja.
         c.save();
@@ -157,7 +213,7 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
         c.fillStyle = "rgba(10,6,20,.42)";
         c.fillRect(x + 6 * u, y + (ALTO_MICRO - 3) * u, 114 * u, u * 2);
         c.drawImage(caja, x, y - ARRIBA * u + salta);
-        const asientos = Array.from({ length: POR_MICRO }, (_, v) => i * POR_MICRO + v), saludan = asientos.filter((n) => n < s.participantes.length);
+        const asientos = Array.from({ length: POR_MICRO }, (_, v) => i * POR_MICRO + v), saludan = asientos.filter((n) => n < s.participantes.length).slice(0, cabe);
         const turno = i === va ? Math.floor((dentro - 0.35) / ((cadaUno - 0.8) / Math.max(1, saludan.length))) : -1;
         const asomada = saludan[turno];
         for (const n of asientos) {
@@ -184,8 +240,12 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
         c.clip();
         c.drawImage(cara(asomada), dx, dy);
         c.restore();
-        globo(c, textos.hola(cortos[asomada] ?? ""), dx + lado / 2, dy - 14, m, nace);
+        // El globo se escribe después, siempre del mismo tamaño, si la cabeza se ve.
+        const gx = (dx + lado / 2 - fx) * z + m.ancho / 2, gy = (dy - 14 - fy) * z + m.alto / 2;
+        if (mira !== "ruedas" && mira !== "techo" && gx > 0 && gx < m.ancho) globos.push(() => globo(c, textos.hola(cortos[asomada] ?? ""), gx, Math.max(m.arriba + 200, gy), m, nace));
       }
+      c.restore();
+      for (const g of globos) g();
       const { px, lineas } = medirLugar(c, lugar.nombre, { ancho: m.ancho - 112, max: vertical ? 104 : 84, renglones: 1 });
       escribir(c, lineas[0] ?? "", 56, m.arriba + px * mezcla(0.4, 0.86, llega(t / 0.35)), px, { borde: COLOR.noche });
     },

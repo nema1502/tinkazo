@@ -7,9 +7,9 @@ import { SINK } from "./sapo-tiempos";
  * no de lo que se ve.
  *
  * La forma es **de pie**: lo que un chico ve en un cuadro es gente que va saliendo
- * y quienes siguen. Primero los nombres que se tachan en la clasificatoria, hasta
- * que quedan los de la mesa; después, con varios premios, cada agujero que gana se
- * cierra con su medalla y esa persona ya no sigue. La argolla no es una flecha que
+ * y quienes siguen. Primero las ranitas que saltan de su nombre a la fuente, hasta
+ * que quedan las de la mesa; al final, con varios premios, quien ya tiene su corona
+ * no sigue. La argolla no es una flecha que
  * apunte a un nombre (casi todo el tiempo está en la mano o en el aire), así que
  * no es una rueda.
  *
@@ -18,9 +18,9 @@ import { SINK } from "./sapo-tiempos";
  *   mesa, que está en el medio; la cámara no lo cruza. Adónde mirar en cada
  *   instante, `adelante.lugar`, lo mide el juego (`sapo.ts`), que conoce la cámara.
  * - **progreso**: la hora sobre la hora del cartel.
- * - **paso**: una oleada que tacha nombres (`salio`), que los nombres vuelan a la
+ * - **paso**: una oleada que salta a la fuente (`salio`), que los nombres vuelan a la
  *   mesa (`empezo`), una argolla que baila en el borde de un agujero (`casi`, con
- *   el nombre de ese agujero), una medalla que no es la última (`adelante`), la
+ *   el nombre de ese agujero), una corona que no es la última (`adelante`), la
  *   argolla que entra en el agujero del último premio (`gano`) y una argolla a la
  *   madera o a la boca de la rana (`nada`). Pasados tres segundos, `nada`.
  */
@@ -45,7 +45,7 @@ export interface TiroDelSapo {
 export interface PlanDelSapo {
   /** Cuántas personas hay en la lista. */
   n: number;
-  /** Las oleadas de la clasificatoria: cuándo se tacha cada nombre. */
+  /** Las oleadas de la clasificatoria: cuándo salta cada ranita a la fuente. */
   oleadas: readonly (readonly { persona: number; at: number }[])[];
   /** Cuándo los finalistas vuelan a sus agujeros. */
   tFly: number;
@@ -71,14 +71,14 @@ function hechosDe(p: PlanDelSapo): Hecho[] {
     if (t.kind === "near" && t.borde !== undefined) hs.push({ desde: t.land, tipo: "casi", quien: t.borde });
     else if (t.kind === "hit" && t.persona !== undefined) {
       hs.push({ desde: t.land, tipo: "adelante", quien: t.persona });
-      // Gana con el cartel, no cuando la argolla entra: hasta ahí la mesa sigue entera, con sus medallas.
+      // Gana con el cartel, no cuando la argolla entra: hasta ahí quien se queda con la argolla cuenta como una más.
       if (t.final) hs.push({ desde: p.duracion, tipo: "gano", quien: t.persona });
     } else hs.push({ desde: t.land, tipo: "nada" });
   }
   return hs.sort((a, b) => a.desde - b.desde);
 }
 
-/** Quienes siguen en la hora `t`: los que no se tacharon ni tienen ya su medalla. Con el cartel, quien gana. */
+/** Quienes siguen en la hora `t`: quienes no saltaron a la fuente ni tienen ya su corona. Con el cartel, quien gana. */
 function siguen(p: PlanDelSapo, t: number): number[] {
   const fuera = new Set<number>();
   for (const o of p.oleadas) for (const x of o) if (t >= x.at) fuera.add(x.persona);

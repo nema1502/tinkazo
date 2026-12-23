@@ -16,6 +16,8 @@ import { conCierre } from "./carrera-cierre";
 import { qDeSegundos, segundosDeQ } from "./carrera-ritmo";
 import { conObstaculos, finDelEfecto, VUELO_ESCUPIDA } from "./carrera-obstaculos";
 import { conTopeDeAceleracion } from "./carrera-tope";
+import { conLlegadaPareja } from "./carrera-llegada-pareja";
+import { horasDeLaFoto, type HorasDeLaFoto } from "./foto-de-llegada";
 import { AVISO, CARRIL_ANTES, CARRIL_DURA, CUERPO, PUESTOS_AL_90, RASTRO, conMarcha, momentosCiegos, type Causa } from "./carrera-marcha";
 import { programarFinal, sonarEchada, sonarObstaculo, sonarPaso } from "../../sonidos/carrera-ganchos";
 import { decisivo as momentoDecisivo, primeraQueDejaSoloPremiados } from "../pixi/decisivo";
@@ -149,6 +151,10 @@ export interface Datos {
   /** Las que siguen en el grupo en `t`, de la primera a la última. */
   vivas(t: number): number[];
   campeona: number;
+  /** Quienes ganan, en el orden de los premios: la primera es `campeona`. Con un solo premio, ella sola. */
+  premiadas: readonly number[];
+  /** Las horas de la foto de llegada: a qué hora se enciende cada una de `premiadas` y cuándo cae el golpe. */
+  horasFoto: HorasDeLaFoto;
   fase(t: number): FaseCarrera;
   sucesos: Suceso[];
   cambiosDePunta: { t: number; quien: number }[];
@@ -262,16 +268,22 @@ export function capasDeLaRecta(ctx: Contexto, op: OpcionesCarrera = {}): { sinOb
   // (`carrera:momentos`, `carrera:senuelos`): pedirlas no mueve ningún otro sorteo, así que con el interruptor apagado la carrera es la de antes.
   const momentos = senuelos ? momentosCiegos(sinObstaculos.lanes.length, sembrar(Math.floor(ctx.azar("carrera:momentos") * 4294967296))) : undefined;
   const semillaSenuelos = Math.floor(ctx.azar("carrera:senuelos") * 4294967296);
+  // Con varios premios, los carriles premiados en el orden de los premios: así cruzan y así los dice la foto. Con uno, nada de esto actúa.
+  const premiados = senuelos ? ctx.ganadores.map((g) => sinObstaculos.lanes.indexOf(g)).filter((k) => k >= 0) : [], varios = premiados.length > 1;
   const capas = (intento: number): { marchada: PlanFinal; conObs: PlanFinal; final: PlanFinal } => {
-    const marchada = conMarcha(sinObstaculos, { entrada: entradaLanes, rng: sembrar(Math.floor(ctx.azar(intento ? `carrera:marcha:${intento}` : "carrera:marcha") * 4294967296)), ...(senuelos ? { momentos, senuelos: sembrar(semillaSenuelos) } : {}) });
+    const marchada = conMarcha(sinObstaculos, { entrada: entradaLanes, rng: sembrar(Math.floor(ctx.azar(intento ? `carrera:marcha:${intento}` : "carrera:marcha") * 4294967296)), ...(senuelos ? { momentos, senuelos: sembrar(semillaSenuelos), premiados } : {}) });
     const conObs = conObstaculos(nueva ? marchada : senuelos ? conMomentosCiegos(marchada) : sinMomentos(marchada), sembrar(Math.floor(ctx.azar("carrera:obstaculos") * 4294967296)), { carrilesTarde });
-    return { marchada, conObs, final: conTopeDeAceleracion(conObs) };
+    // Los últimos tres segundos (`carrera-llegada-pareja.ts`): las cuatro de adelante, juntas hasta el último medio segundo. Con su azar aparte.
+    const pareja = senuelos ? conLlegadaPareja(conObs, sembrar(Math.floor(ctx.azar("carrera:llegada") * 4294967296)), premiados) : conObs;
+    return { marchada, conObs, final: conTopeDeAceleracion(pareja) };
   };
   // A tres segundos de la meta la ganadora es una de las cuatro de adelante (`PUESTOS_AL_90`). La marcha lo cumple, pero los obstáculos se suman
   // después y, si la deja apenas delante de la quinta, una valla mal saltada o una escupida le pueden quitar ese poco (la ronda 2890 del auditor de
   // delatores con 60 personas). Se mira sobre el plan final y, si queda afuera, se arma otra marcha con el azar siguiente: los obstáculos salen del
   // mismo sorteo, sin mirar a nadie. Es la misma regla de la marcha (descartar el arreglo que la deja afuera), puesta después de todas las capas.
   const primera = capas(0);
+  // Con varios premios corre junta la final entera: no hay cuatro que tengan que ir adelante.
+  if (varios) return { sinObstaculos, entradaLanes, ...primera };
   // Con los señuelos se busca primero una que deje a las cuatro del grupo adelante. Si ninguna, la primera que deje a la ganadora (lo de siempre).
   let deRepuesto: typeof primera | null = fueraAlT3(primera.final, true) ? null : primera;
   for (let intento = 1; intento <= REINTENTOS_T3 && fueraAlT3(primera.final); intento++) {
@@ -557,13 +569,15 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   // línea de la salida (más importante) la tapaba si se decía justo ahí.
   const noImportan = T_VUELO + 0.2;
 
-  decir(4, 0.4, { texto: () => ctx.txt("carMeta"), calor: 0.15 });
+  decir(4, 0.4, { texto: () => ctx.txt("carMeta", ctx.ganadores.length), calor: 0.15 });
   decir(4, noImportan, { texto: () => ctx.txt("carBusquen"), calor: 0.2, hacer: (k) => k.sonido.escalera([7, 8, 9], 80) });
   // Las tandas: cada una pasa a su gente por el portón, de a una, y las demás se echan juntas cuando se cierra.
   tandas.forEach((h, i) => {
     if (i > 0) decir(4, h.t0 + 0.8, { texto: () => ctx.txt("carTanda"), calor: 0.25 });
     h.pasan.forEach((p, j) => decir(5, h.salidas[j] as number, { texto: () => ctx.txt("carPasa", nom(p)), calor: 0.3, hecho: { tipo: "adelante", quien: p }, hacer: (k) => k.sonido.tono(9, "evento", { dur: 0.1, vol: 0.045 }) }));
     if (h.noPasan.length) decir(5, h.tCierra, { texto: () => ctx.txt("carCierraTanda"), calor: 0.3, hecho: { tipo: "salio", quien: h.noPasan[0] as number }, hacer: (k) => k.sonido.salida() });
+    // Los aguayos de todos, que se tienden en una ola cuando se cierra el portón (`carrera-picnic.ts`).
+    if (h.noPasan.length) sonar(h.tCierra + 0.45, (k) => k.sonido.viento(0.9, 0.3, i));
   });
   decir(5, tSalida + 0.05, { texto: () => ctx.txt("carSalida"), calor: 0.35, grito: true, prioridad: PRIORIDAD.importante, hacer: (k) => k.sonido.escalera([7, 9, 12], 70) });
   const claveTerreno: Record<Terreno, string> = { cuesta: "carCuesta", barro: "carBarro", piedras: "carPiedras", viento: "carViento" };
@@ -990,9 +1004,10 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     primeraQueDejaSoloPremiados(salidasDeLaCarrera(n, tandas, tiempos.echadas), new Set(ctx.ganadores), n),
   );
 
+  const premiadas = ctx.ganadores.filter((g) => lanes.includes(g)), horasFoto = horasDeLaFoto(premiadas.length, n);
   const datos: Datos = {
     nueva, n, names, cortos, final, lanes, gente, tiempos, orden, tVuelo, tNombres, tSalida, tAbre, tCarriles: t0Carriles, tCrown, tramos,
-    dist, distAbre: dAbre, total, q, tDeQ, frac, cinta, t80, lider, duena, marcas, vivas, campeona, fase, sucesos, cursor: (t: number): number => 1 - suave((t - (tCrown - CINTA_SIN_SENALAR - 0.3)) / 0.3), cambiosDePunta: cambios, lineasAdelante, tandas, tanda, causas,
+    dist, distAbre: dAbre, total, q, tDeQ, frac, cinta, t80, lider, duena, marcas, vivas, campeona, premiadas, horasFoto, fase, sucesos, cursor: (t: number): number => 1 - suave((t - (tCrown - CINTA_SIN_SENALAR - 0.3)) / 0.3), cambiosDePunta: cambios, lineasAdelante, tandas, tanda, causas,
     semillaRocas: Math.floor(ctx.azar("carrera:rocas") * 4294967296),
     semillaFilas: Math.floor(ctx.azar("carrera:filas") * 4294967296),
   };
@@ -1006,8 +1021,11 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     // el contador de arriba se va para dejarle el lugar al cartel. Entre la meta y el golpe no suena nada, ni los latidos del
     // foco: la dirección pide 0,4 s de silencio antes del golpe y los latidos terminaban pegados a él. Y el cartel cae con el golpe,
     // a menos de 100 ms de la luz, el acercamiento y la fanfarria (antes llegaba 0,33 s después).
-    alCoronar: nueva ? { sinAnuncio: true, sinMarcador: true, sinLatidos: true, cartelConGolpe: true } : { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true },
+    // Entre la meta y el golpe va la foto de llegada (`foto-de-llegada.ts`), que dura lo mismo con cualquier historia. Con el golpe se corta la cinta y el
+    // color vuelve de una: sin penumbra, sin destello y sin papel picado, que es de la piñata.
+    alCoronar: nueva ? { sinAnuncio: true, sinMarcador: true, sinLatidos: true, cartelConGolpe: true } : { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, golpeEn: horasFoto.golpe, sinPenumbra: true, destello: 0, sinPapelitos: true, ...(premiadas.length > 1 ? { renglonesJuntos: true } : {}) },
     marcador,
+    ...(premiadas.length > 1 && !nueva ? { quedanAlFinal: premiadas.length } : {}),
     // Las ocho corren hasta la meta: el contador no pasa de 8 a 1 de golpe. Se apaga desde T-3, cuando las fichas quedan iguales, y vuelve con el golpe, en 1.
     marcadorApagado: tCrown - CINTA_SIN_SENALAR,
     respuestas,

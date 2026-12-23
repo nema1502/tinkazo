@@ -8,6 +8,8 @@
  * Los tres dan un MP4 con H.264. Si no se puede ninguno, `caminoDelVideo` devuelve null y quien llama ofrece la foto.
  */
 
+import { hasWebGL } from "../games/webgl";
+import { oDejar } from "./dejar";
 import { armarMp4, POR_PAQUETE, type Muestra } from "./mp4";
 import { CUADROS_POR_SEGUNDO, type Medida } from "./tipos";
 
@@ -16,8 +18,8 @@ export type Camino = "codificador" | "grabador" | "mudo";
 /** El perfil base, sin cuadros que miren para adelante: lo decodifica cualquier teléfono. Nivel 3.1, que es 1280 por 720 a 30. */
 const H264 = "avc1.42E01F";
 const AAC = "mp4a.40.2";
-/** Lo que pesa cada segundo de imagen y de sonido, en bits. Con 15 segundos el archivo queda por debajo de 6 MB. */
-const BITS_DE_IMAGEN = 2_800_000;
+/** Lo que pesa cada segundo de imagen y de sonido, en bits. Con 16 segundos el archivo queda por debajo de 8 MB. */
+const BITS_DE_IMAGEN = 3_300_000;
 const BITS_DE_SONIDO = 128_000;
 export const FRECUENCIA = 48_000;
 const CANALES = 2;
@@ -30,19 +32,25 @@ const GRABADO = `video/mp4;codecs=${H264},${AAC}`;
 const deImagen = ({ ancho, alto }: Medida): VideoEncoderConfig => ({ codec: H264, width: ancho, height: alto, bitrate: BITS_DE_IMAGEN, framerate: CUADROS_POR_SEGUNDO, latencyMode: "quality", avc: { format: "avc" } });
 const deSonido: AudioEncoderConfig = { codec: AAC, sampleRate: FRECUENCIA, numberOfChannels: CANALES, bitrate: BITS_DE_SONIDO };
 
+/** Si el navegador graba un lienzo en MP4. */
+export const puedeGrabar = (): boolean => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(GRABADO);
+
+const puede = async (preguntar: () => Promise<{ supported?: boolean }>): Promise<boolean> => {
+  try {
+    return (await preguntar()).supported === true;
+  } catch {
+    return false;
+  }
+};
+/** Si el navegador codifica la imagen cuadro por cuadro, haga o no el sonido. */
+export const codificaLaImagen = async (m: Medida): Promise<boolean> => typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined" && (await puede(() => VideoEncoder.isConfigSupported(deImagen(m))));
+
 /** Con qué se arma el video en este navegador, o null si no hay con qué. No baja ni arma nada. */
 export async function caminoDelVideo(m: Medida): Promise<Camino | null> {
-  if (typeof CanvasRenderingContext2D === "undefined" || !("roundRect" in CanvasRenderingContext2D.prototype)) return null;
-  const puede = async (preguntar: () => Promise<{ supported?: boolean }>): Promise<boolean> => {
-    try {
-      return (await preguntar()).supported === true;
-    } catch {
-      return false;
-    }
-  };
-  const imagen = typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined" && (await puede(() => VideoEncoder.isConfigSupported(deImagen(m))));
+  if (typeof CanvasRenderingContext2D === "undefined" || !("roundRect" in CanvasRenderingContext2D.prototype) || !hasWebGL()) return null;
+  const imagen = await codificaLaImagen(m);
   if (imagen && typeof AudioEncoder !== "undefined" && (await puede(() => AudioEncoder.isConfigSupported(deSonido)))) return "codificador";
-  if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(GRABADO)) return "grabador";
+  if (puedeGrabar()) return "grabador";
   return imagen ? "mudo" : null;
 }
 
@@ -60,20 +68,35 @@ export function respirar(): Promise<void> {
   });
 }
 
+/** Espera esos milisegundos, o hasta que la página se esconda o vuelva: con la página escondida un temporizador se atrasa. */
+const dormir = (ms: number): Promise<void> => new Promise((ok) => {
+  const listo = (): void => {
+    clearTimeout(reloj);
+    document.removeEventListener("visibilitychange", listo);
+    ok();
+  }, reloj = setTimeout(listo, ms);
+  document.addEventListener("visibilitychange", listo);
+});
+
 export interface Trabajo {
   readonly medida: Medida;
   readonly lienzo: HTMLCanvasElement;
   /** Dibuja el cuadro `i` en el lienzo. Se piden todos, en orden. */
   dibujar(i: number): Promise<void>;
   readonly cuadros: number;
-  /** Compone el sonido. Se pide cuando ya se sabe cuánto dura todo. */
+  /** Solo al grabar en vivo: deja listo lo que tarda, antes de que corra la cinta. Falla si el aparato no llega. */
+  preparar?(): Promise<void>;
+  /** Compone el sonido. Se pide una vez, y puede correr mientras se dibuja. */
   sonido(): Promise<AudioBuffer | null>;
   readonly senal?: AbortSignal;
   /** De 0 a 1. */
   avance(k: number): void;
 }
 
-/** El camino de siempre: cada cuadro se dibuja, se codifica y se suelta. */
+/** Hasta dónde llega el avance con todos los cuadros dibujados: falta juntar el sonido. */
+const DIBUJADO = 0.96;
+
+/** El camino de siempre: cada cuadro se dibuja, se codifica y se suelta. El sonido se compone al mismo tiempo, fuera de la página. */
 export async function conCodificador(t: Trabajo, conSonido: boolean): Promise<Blob> {
   let fallo: unknown = null, ajuste: Uint8Array | null = null;
   const muestras: Muestra[] = [];
@@ -91,6 +114,9 @@ export async function conCodificador(t: Trabajo, conSonido: boolean): Promise<Bl
     t.senal?.throwIfAborted();
     if (fallo) throw fallo;
   };
+  const suena = conSonido ? t.sonido() : null;
+  // Si se deja a la mitad nadie lo espera: lo que falle ahí no queda suelto.
+  suena?.catch(() => undefined);
   try {
     codificador.configure(deImagen(t.medida));
     for (let i = 0; i < t.cuadros; i++) {
@@ -102,7 +128,7 @@ export async function conCodificador(t: Trabajo, conSonido: boolean): Promise<Bl
       } finally {
         cuadro.close();
       }
-      t.avance((i + 1) / t.cuadros);
+      t.avance((DIBUJADO * (i + 1)) / t.cuadros);
       do await respirar(); while (codificador.encodeQueueSize > EN_ESPERA && !fallo && !t.senal?.aborted);
     }
     await codificador.flush();
@@ -111,9 +137,15 @@ export async function conCodificador(t: Trabajo, conSonido: boolean): Promise<Bl
     if (codificador.state !== "closed") codificador.close();
   }
   if (!ajuste || muestras.length !== t.cuadros) throw new Error("el codificador no devolvió todos los cuadros");
-  const audio = conSonido ? await t.sonido() : null;
+  const audio = await oDejar(Promise.resolve(suena), t.senal);
   revisar();
-  const { ancho, alto } = t.medida, pista = audio && (await codificarSonido(audio, t.senal));
+  // Un navegador puede decir que hace AAC y fallar al hacerlo: el video sale igual, sin sonido.
+  const { ancho, alto } = t.medida, pista = audio && (await codificarSonido(audio, t.senal).catch((e: unknown) => {
+    t.senal?.throwIfAborted();
+    console.warn("[video] el sonido no se pudo codificar, va sin él", e);
+    return null;
+  }));
+  t.avance(1);
   return new Blob([armarMp4({ ancho, alto, porSegundo: CUADROS_POR_SEGUNDO, ajuste, muestras }, pista)], { type: "video/mp4" });
 }
 
@@ -154,13 +186,79 @@ async function codificarSonido(audio: AudioBuffer, senal?: AbortSignal): Promise
   return { frecuencia: FRECUENCIA, canales: CANALES, ajuste, muestras, relleno: Math.max(0, muestras.length * POR_PAQUETE - audio.length) };
 }
 
-/** El camino de respaldo: el lienzo se graba mientras corre, con el sonido al lado. Tarda lo que dura el video. */
-export async function conGrabador(t: Trabajo): Promise<Blob> {
-  const audio = await t.sonido(), contexto = new AudioContext(), salida = contexto.createMediaStreamDestination(), fuente = contexto.createBufferSource();
-  const cinta = t.lienzo.captureStream(CUADROS_POR_SEGUNDO);
+/** Espera a que la página se vea otra vez, o a que se cancele. */
+const volver = (senal?: AbortSignal): Promise<void> => new Promise((ok, mal) => {
+  const mirar = (): void => {
+    if (!document.hidden) terminar(ok);
+  };
+  const cortar = (): void => terminar(() => mal(senal?.reason));
+  const terminar = (fin: () => void): void => {
+    document.removeEventListener("visibilitychange", mirar);
+    senal?.removeEventListener("abort", cortar);
+    fin();
+  };
+  document.addEventListener("visibilitychange", mirar);
+  senal?.addEventListener("abort", cortar);
+  mirar();
+});
+
+/** Lo más que se espera a que el sonido prenda. Safari, fuera de un toque, no dice que no: deja la pregunta sin contestar. */
+export const PLAZO_DEL_SONIDO = 1500;
+
+/** Por dónde pasa el sonido al grabar en vivo, o null si el navegador no lo da. Quien lo abre lo cierra. */
+export function abrirElSonido(): AudioContext | null {
   try {
-    await contexto.resume();
-    if (audio) {
+    return new AudioContext();
+  } catch {
+    return null;
+  }
+}
+export const cerrarElSonido = (contexto: AudioContext | null | undefined): void => {
+  if (contexto && contexto.state !== "closed") void contexto.close().catch(() => undefined);
+};
+
+/** Prende el sonido. Contesta siempre: si anda, o falso cuando vence el plazo. Falla solo si el video se deja. */
+export async function prender(contexto: AudioContext, senal?: AbortSignal, plazo = PLAZO_DEL_SONIDO): Promise<boolean> {
+  const anda = (): boolean => contexto.state === "running";
+  senal?.throwIfAborted();
+  if (!anda()) await sinColgarse(contexto.resume(), senal, plazo);
+  senal?.throwIfAborted();
+  return anda();
+}
+
+/**
+ * El camino, ya sabiendo si el sonido prende. Si para grabar en vivo no prende, el mismo navegador codifica la imagen sola: sale mudo,
+ * cuadro por cuadro y con el final del juego. Si tampoco codifica, se graba sin sonido.
+ */
+export async function segunElSonido(camino: Camino, m: Medida, contexto: AudioContext | null, senal?: AbortSignal): Promise<Camino> {
+  if (camino !== "grabador" || (contexto && (await prender(contexto, senal)))) return camino;
+  return (await codificaLaImagen(m)) ? "mudo" : camino;
+}
+
+/** Espera a que eso termine, bien o mal, a que se deje el video o a que venza el plazo: lo que pase primero. */
+const sinColgarse = (que: Promise<unknown>, senal?: AbortSignal, plazo = PLAZO_DEL_SONIDO): Promise<void> => new Promise((ok) => {
+  const fin = (): void => {
+    clearTimeout(reloj);
+    senal?.removeEventListener("abort", fin);
+    ok();
+  }, reloj = setTimeout(fin, plazo);
+  senal?.addEventListener("abort", fin);
+  que.then(fin, fin);
+});
+
+/**
+ * El camino de respaldo: el lienzo se graba mientras corre, con el sonido al lado. Tarda lo que dura el video. Manda el reloj: si el
+ * aparato se atrasa, saltea los cuadros que ya pasaron en vez de estirar la imagen, y así cada golpe cae con su sonido. `contexto`: el
+ * sonido, abierto en el toque de la persona. Sin él, o si no prende, el video sale mudo.
+ */
+export async function conGrabador(t: Trabajo, contexto: AudioContext | null): Promise<Blob> {
+  const compuesto = contexto && (await oDejar(t.sonido(), t.senal));
+  await t.preparar?.();
+  const audio = contexto && compuesto && (await prender(contexto, t.senal)) ? compuesto : null;
+  const cinta = t.lienzo.captureStream(CUADROS_POR_SEGUNDO), fuente = audio && contexto ? contexto.createBufferSource() : null;
+  try {
+    if (audio && contexto && fuente) {
+      const salida = contexto.createMediaStreamDestination();
       fuente.buffer = audio;
       fuente.connect(salida);
       for (const pista of salida.stream.getAudioTracks()) cinta.addTrack(pista);
@@ -173,12 +271,22 @@ export async function conGrabador(t: Trabajo): Promise<Blob> {
     });
     await t.dibujar(0);
     grabador.start();
-    if (audio) fuente.start();
-    const cero = performance.now();
-    for (let i = 1; i < t.cuadros; i++) {
+    fuente?.start();
+    let cero = performance.now();
+    for (let i = 1; i < t.cuadros; i = Math.max(i + 1, Math.min(t.cuadros - 1, Math.floor(((performance.now() - cero) * CUADROS_POR_SEGUNDO) / 1000)))) {
       t.senal?.throwIfAborted();
+      if (document.hidden) {
+        // Con la página escondida el navegador frena las esperas: se deja de grabar hasta que vuelve, y nada se corre.
+        const seFue = performance.now();
+        grabador.pause();
+        if (contexto && audio) await sinColgarse(contexto.suspend(), t.senal);
+        await volver(t.senal);
+        if (contexto && audio) await prender(contexto, t.senal);
+        grabador.resume();
+        cero += performance.now() - seFue;
+      }
       const falta = cero + (i * 1000) / CUADROS_POR_SEGUNDO - performance.now();
-      if (falta > 1) await new Promise((r) => setTimeout(r, falta));
+      if (falta > 1) await dormir(falta);
       await t.dibujar(i);
       t.avance((i + 1) / t.cuadros);
     }
@@ -188,6 +296,5 @@ export async function conGrabador(t: Trabajo): Promise<Blob> {
     return new Blob(partes, { type: "video/mp4" });
   } finally {
     for (const pista of cinta.getTracks()) pista.stop();
-    void contexto.close();
   }
 }

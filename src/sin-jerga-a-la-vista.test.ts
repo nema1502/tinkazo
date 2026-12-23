@@ -17,14 +17,25 @@ const JERGA = /\b(XLM|USDC|stroops?|testnet|mainnet|drand|hash(es)?|SHA|BLS|Soro
 
 const PAGINAS = ["index.html", "precios.html", "terminos.html", "sorteo-verificable.html"];
 
+/** El texto sin los trozos que coinciden con `que`: se arma con lo que queda entre uno y otro. */
+function sin(s: string, que: RegExp): string {
+  let r = "";
+  let desde = 0;
+  for (const m of s.matchAll(que)) {
+    r += s.slice(desde, m.index);
+    desde = m.index + m[0].length;
+  }
+  return r + s.slice(desde);
+}
+
 /** El HTML sin lo que no se ve al abrir: cabecera, pie, scripts, plegados cerrados y los estados de la herramienta. */
 function aLaVista(html: string, archivo: string): string {
-  let s = html.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<(header|footer|script|style)\b[\s\S]*?<\/\1>/g, "");
+  let s = sin(sin(html, /<head>[\s\S]*?<\/head>/g), /<(header|footer|script|style)\b[\s\S]*?<\/\1>/g);
   // Un <details> cerrado muestra solo su <summary>; los anidados no se usan en estas páginas.
   s = s.replace(/<details\b(?![^>]*\sopen)[^>]*>([\s\S]*?)<\/details>/g, (_, dentro: string) => dentro.match(/<summary\b[\s\S]*?<\/summary>/)?.[0] ?? "");
   if (archivo === "index.html") {
     // La herramienta (sorteo, historial, tutorial) tiene sus estados y sus propias reglas: acá se mira la portada.
-    s = s.replace(/<(\w+)\b[^>]*class="[^"]*\bapp-only\b[^"]*"[^>]*>[\s\S]*?<\/\1>/g, "");
+    s = sin(s, /<(\w+)\b[^>]*class="[^"]*\bapp-only\b[^"]*"[^>]*>[\s\S]*?<\/\1>/g);
   }
   return s;
 }
@@ -51,12 +62,12 @@ describe("sin jerga a la vista (portada, precios, términos y sorteo verificable
     expect(hallazgos).toEqual([]);
   });
 
-  it("la portada dice siete juegos, que es lo que hay en el selector", () => {
+  it("la portada dice ocho juegos, que es lo que hay en el selector", () => {
     const html = readFileSync("index.html", "utf8");
     const enSelector = new Set([...html.matchAll(/href="\/\?demo=([a-z]+)&amp;lead=3"/g)].map((m) => m[1])).size;
-    expect(enSelector).toBe(7);
-    expect(String(T.es.pjT)).toMatch(/^Siete juegos/);
-    expect(String(T.en.pjT)).toMatch(/^Seven /);
+    expect(enSelector).toBe(8);
+    expect(String(T.es.pjT)).toMatch(/^Ocho juegos/);
+    expect(String(T.en.pjT)).toMatch(/^Eight /);
   });
 
   it("la portada no trae el bloque de números: ni cifras sueltas ni la licencia como ficha", () => {

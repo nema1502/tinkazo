@@ -23,6 +23,11 @@ export interface SorteoDelVideo {
   readonly personas?: number;
   /** Quienes ganaron, en el orden en que salieron. */
   readonly ganaron: readonly GanoEnElVideo[];
+  /**
+   * Lo que se jugó, si no es lo mismo que se cuenta al final (`se-jugo.ts`): quiénes ganaron ese juego y quiénes ya no estaban en él,
+   * por su lugar en `participantes`. Sin decirlo, juegan todos y ganan los de `ganaron`.
+   */
+  readonly seJugo?: { readonly ganan: readonly number[]; readonly afuera?: readonly number[] };
   /** El juego que se vio. */
   readonly juego: Game;
   /** La ronda pública: con ella el show sale igual. */

@@ -1,4 +1,4 @@
-import { puntoDe, type Geo } from "../pixi/toborochi-arbol";
+import { puntoDe, ramitaDe, type Geo } from "../pixi/toborochi-arbol";
 import { hash } from "./ids";
 import { distanciaDe, profMax } from "./toborochi-3d-mapa";
 
@@ -134,6 +134,33 @@ export function copaDe(g: Geo): Copa {
     }
   }
   return { racimos, adornos, frente };
+}
+
+/** Un fruto que cuelga de la copa: de dónde cuelga y su medio alto. */
+export interface Fruto {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+}
+const FRUTOS = 9;
+
+/**
+ * Los frutos del toborochi, cerrados: cuelgan de los racimos de abajo, repartidos de punta a punta, sin tapar el tronco ni la rama
+ * del colibrí. `x` se cuenta desde el medio del árbol.
+ */
+export function frutosDe(g: Geo): Fruto[] {
+  const ramita = ramitaDe(g), libre = (x: number): boolean => Math.abs(x) > g.troncoAncho * 0.75 && Math.abs(x - (ramita.x - g.cx)) > 3.4 * ramita.s;
+  const r = Math.min(g.copa.alto * 0.075, g.w * 0.028), salida: Fruto[] = [];
+  const bajos = copaDe(g).racimos.slice(0, EN_RONDA).filter((c) => c.y < g.suelo - g.copa.base + g.copa.alto * 0.52).sort((a, b) => a.x - b.x);
+  for (let k = 0; salida.length < FRUTOS && k < FRUTOS * 4; k++) {
+    const c = bajos[k % bajos.length] as Racimo, vuelta = Math.floor(k / bajos.length), lado = vuelta % 2 ? 1 : -1;
+    const dx = (vuelta ? lado * 0.52 : 0.1 * (hash(k, 71) - 0.5)) * c.r, x = c.x - g.cx + dx;
+    if (!libre(x) || salida.some((o) => Math.abs(o.x - x) < 1.7 * r)) continue;
+    // Donde termina el racimo en ese costado, un poco metido.
+    salida.push({ x, y: c.y - c.r * APLASTE * Math.sqrt(Math.max(0, 1 - (dx / c.r) ** 2)) * 0.94, z: c.z + c.r * 0.16, r: r * (0.86 + 0.28 * hash(k, 72)) });
+  }
+  return salida;
 }
 
 /** Dos flores más cerca que esto, en radios, se pisan en la pantalla: tienen que ir a distinta profundidad. */

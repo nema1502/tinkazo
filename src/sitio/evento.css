@@ -1,5 +1,5 @@
 /* La página del evento: su nombre sobre el mundo y cada premio con quien lo ganó. */
-.s-ev { min-height: 0; }
+.s-esc.s-ev { min-height: 0; }
 .s-ev .s-dentro { display: grid; max-width: 1200px; align-content: end; gap: 20px; min-height: min(92vh, 860px); padding-top: 120px; padding-bottom: 0; }
 .s-ev[data-estado="bad"] .s-ev-gente, .s-ev[data-estado="partial"] .s-ev-gente { display: none; }
 .s-ev[data-estado="bad"] .s-dentro, .s-ev[data-estado="partial"] .s-dentro { min-height: 0; padding-bottom: 40px; }

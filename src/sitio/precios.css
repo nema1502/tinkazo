@@ -9,7 +9,7 @@
 .s-linea { max-width: 21em; font-size: 18px; font-weight: 600; line-height: 1.35; color: var(--ink2); }
 .s-base > a { width: 100%; margin-top: 10px; }
 .s-numero + .s-linea { margin-top: 5px; }
-.s-pr .s-bajada { max-width: 46em; padding: 0; background: none; color: var(--ink2); font-size: 18px; font-weight: 600; }
+.s-pr .s-dentro .s-bajada { max-width: 46em; padding: 0; background: none; color: var(--ink2); font-size: 18px; font-weight: 600; }
 .s-centro .s-base { background: var(--s-oro); color: #191919; box-shadow: 0 9px 0 var(--s-canto-oro); }
 .s-centro .s-base h2, .s-centro .s-linea { color: #3d3000; }
 .s-encima { justify-self: center; width: 250px; margin-bottom: -14px; }

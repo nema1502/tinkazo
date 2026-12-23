@@ -16,12 +16,13 @@ import "./micro.css";
 import "../../../premios-vivos/premios-vivos.css";
 import { formasDeNombres } from "../../../games/formas-de-nombre";
 import type { Lang } from "../../../idioma";
-import { nombreDePersona } from "../../../participaciones";
-import { clave } from "../../../personajes/clave";
-import { clavesDeLista } from "../../../personajes/lista";
+import type { Clave } from "../../../personajes/clave";
+import { copiaDelRetrato, retratoListo } from "../../../personajes/retrato";
 import { figuraSvg } from "../../../personajes/svg";
+import { clavesDeLasLineas } from "../../../quien-es-quien";
 import { cualPremio } from "../../../premios-vivos/cual";
 import { premioSvg } from "../../../premios-vivos/svg";
+import { fundirPremios } from "../../../premios-vivos/vivos";
 import { lugaresDeMeta } from "../../lugares-de-meta";
 import { ALTO_MICRO, bultoSvg, chapaSvg, flecosSvg, letreroSvg, llamaSvg, LOGO_STELLAR, PINTURAS, PLACA, ruedasHtml, sombraSvg, TECHO, VENTANILLA, VOLANTE, type Placa } from "./bus";
 import { ANCHO, LUGAR, paisaje } from "./lugares";
@@ -60,8 +61,6 @@ const PREPARA_S = 1.4;
 const FALTA_SIN_DATO = 30;
 /** Los planos del paisaje: cuántos segundos tarda en pasar la baldosa entera, como en `micro.css`. */
 const VUELTA = { lejos: 96, medio: 28 };
-/** Hasta cuántas personas se cuida que no haya dos figuras iguales, como en la lista de la herramienta. */
-const SIN_REPETIR = 300;
 /** Los nombres que entran en la lista del modo quieto. */
 const EN_LA_LISTA = 25;
 
@@ -128,13 +127,13 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   // Con miles de personas alcanza con las que van en algún micro.
   const suben = datos.nombres.slice(0, caravana.micros * POR_MICRO);
   // Su figura es la misma que tiene al armar la lista: ahí no hay dos iguales, y quien juega varias veces es una sola persona.
-  const quienes = datos.nombres.map(nombreDePersona), unicos = [...new Set(quienes)];
-  const claves = unicos.length > SIN_REPETIR ? unicos.map(clave) : clavesDeLista(unicos), caras = new Map(unicos.map((n, i) => [n, claves[i] ?? null]));
+  const caras = clavesDeLasLineas(datos.nombres), caraDe = (i: number): Clave | null => caras[i] ?? null;
   // De a uno: con la lista entera, a dos personas que se llaman igual se les suma un número, y a nadie se lo saluda como Ana (2).
   const cortos = suben.map((n) => formasDeNombres([n], (e) => equipos.has(e))[0]?.apellido ?? "");
   const premios = premiosDe(datos.premio, lengua());
   const raiz = nodo(`<div class="mi" aria-hidden="true"><div class="mi-lugares"></div><div class="mi-fila"></div><div class="mi-nombre"></div></div>`);
   const [lugares, fila, nombre] = Array.from(raiz.children) as [HTMLElement, HTMLElement, HTMLElement];
+  fundirPremios(raiz);
   if (justo()) raiz.dataset.liviano = "";
   if (caravana.porMicro < 3) raiz.dataset.rapida = "";
 
@@ -150,7 +149,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     const cual = cualMicro(caravana, n), color = cual % PINTURAS.length, placa = placaDe(cual), gente = pasajerosDe(caravana, cual);
     const asientos = Array.from({ length: POR_MICRO }, (_, i) => {
       const quien = gente[i];
-      return `<div class="mi-gente" style="${caja({ ...VENTANILLA, x: VENTANILLA.x + i * VENTANILLA.paso })}">${quien === undefined ? llamaSvg(i + 1) : figuraSvg(caras.get(quienes[quien] ?? "") ?? null, "chico")}</div>`;
+      return `<div class="mi-gente" data-de="${quien}" style="${caja({ ...VENTANILLA, x: VENTANILLA.x + i * VENTANILLA.paso })}">${quien === undefined ? llamaSvg(i + 1) : figuraSvg(caraDe(quien), "chico")}</div>`;
     }).join("");
     // Los premios van al medio del techo, y los bultos completan.
     const desde = Math.floor((TECHO.cuantos - premios.length) / 2);
@@ -185,6 +184,9 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   function enfocar(n: number, lugar: LugarId, deGolpe: boolean): void {
     const lados = Math.ceil((innerWidth / 2 + (PASO * u) / 2) / (PASO * u)), quedan = new Set<number>();
     for (let i = n - lados; i <= n + lados; i++) if (caravana.daLaVuelta || (i >= 0 && i < caravana.micros)) quedan.add(i);
+    // Quien ya tiene hecho su retrato (los prepara la herramienta con la lista) va con él, si lo tienen todos los que suben: con unos sí
+    // y otros no, los del final de una lista larga se verían de otro mundo. Acá no se pide ninguno: queda su figura.
+    const conMunecos = suben.every((_, i) => caraDe(i) === null || retratoListo(caraDe(i)) !== null);
     for (const i of quedan) {
       let m = micros.get(i);
       if (!m) {
@@ -194,6 +196,10 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
       }
       m.toggleAttribute("data-cerca", i === n);
       vestir(m, lugar);
+      if (conMunecos) m.querySelectorAll("svg.fig").forEach((f) => {
+        const r = copiaDelRetrato(caraDe(Number((f.parentElement as HTMLElement).dataset.de)));
+        if (r) f.replaceWith(r);
+      });
     }
     if (deGolpe) fila.style.transition = "none";
     const x = `${innerWidth / 2 - 64 * u + n * PASO * u}px`;

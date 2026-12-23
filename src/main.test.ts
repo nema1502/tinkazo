@@ -62,6 +62,11 @@ describe("la demostración acepta la cantidad de personas", () => {
     expect(demo).toContain("loadSample()");
   });
 
+  it("con varios premios sale uno por juego, y con uno solo no se toca nada", () => {
+    expect(demo).toContain('if (nw > 1) elegirComoSalen("deAUno");');
+    expect(demo.indexOf("elegirComoSalen")).toBeLessThan(demo.indexOf("await freeze()"));
+  });
+
   it("la escena fija arma su lista con la misma función", () => {
     expect(main).toContain("nombresDeEjemplo(cantidad)");
   });

@@ -38,6 +38,21 @@ describe("la tarjeta de nombres en un celular parado", () => {
     }
   }
 
+  it("en un celular chico no se mete debajo del relato: con diecisiete personas va en dos columnas", () => {
+    const nombres = nombresDe(17), p = { w: 320, h: 568, u: 568 / 900 };
+    const entrada = { textos: conApellido(nombres), cortos: conInicial(nombres), medir, ...p, pxNominal: 16, pxMinimo: 16 };
+    // Sin decirle hasta dónde puede bajar, una sola columna: la que menos ocupa.
+    expect(tarjetaRetrato(entrada).cols).toBe(1);
+    for (const alto of [330, 300, 260]) {
+      const d = tarjetaRetrato({ ...entrada, alto });
+      expect(d.h, String(alto)).toBeLessThanOrEqual(alto);
+      expect(d.cols, String(alto)).toBeGreaterThan(1);
+      expect(d.w, String(alto)).toBeLessThanOrEqual(p.w * 0.97);
+    }
+    // Si no hay forma de que entre, igual hay una tarjeta.
+    expect(tarjetaRetrato({ ...entrada, alto: 40 }).rotulos.every(Boolean)).toBe(true);
+  });
+
   it("la letra nunca baja de la mínima que se lee, ni sube de la de siempre", () => {
     for (const p of PANTALLAS) for (const n of [2, 8, 18, 30]) {
       const d = tarjeta(n, p);
@@ -79,7 +94,7 @@ describe("la tarjeta de nombres en un celular parado", () => {
       expect(d.rotulos).toHaveLength(n);
       d.rotulos.forEach((r, j) => {
         expect(r.split("\n"), `nombre ${j}`).toHaveLength(d.renglones[j] as number);
-        expect(r.replace("\n", " "), `nombre ${j}`).toBe(usados[j]);
+        expect(r.replace(/\n/g, " "), `nombre ${j}`).toBe(usados[j]);
       });
     }
   });
@@ -155,7 +170,7 @@ describe("un nombre que no entra ni partido en dos: la tarjeta no falla y todo c
       const textos = conApellido(otros(n));
       const d = armar(textos, p);
       const usados = d.corto ? conInicial(textos) : textos;
-      d.rotulos.forEach((r, j) => expect(r.replace("\n", " "), `${p.w}: nombre ${j}`).toBe(usados[j]));
+      d.rotulos.forEach((r, j) => expect(r.replace(/\n/g, " "), `${p.w}: nombre ${j}`).toBe(usados[j]));
     }
   });
 });
