@@ -62,7 +62,7 @@ html[data-campana] body:not(:has(#cpo-panel)) :is(
    estado del sello y la aceptación de los términos, que llevan los errores). Sin los nombres, el stand, el ejemplo, los juegos
    interactivos, la lista en grande, las bases, el selector de modo ni el título Participantes: la acción principal es una sola. */
 body:has(#cpo-panel:is([data-vista="cerrada"], [data-vista="sellada"], [data-vista="sorteada"])) :is(
-    #btn-stand, #mas-opciones, #premio-campo, #ganadores-control, #btn-sala, #btn-ensayo, #btn-interactivos, #freeze-hint,
+    #btn-stand, #mas-opciones, #premio-campo, #ganadores-control, #btn-sala, #btn-invitar, #btn-ensayo, #btn-interactivos, #freeze-hint,
     #names, #rules-pre-row, #turnos-opcion, #btn-varias, #como-panel, #sec-participants > .head
   ) {
   display: none !important;

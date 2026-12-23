@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { contraste, numero } from "../../../ayuda-de-pruebas-color";
+import { ADENTRO, PINTURAS, u as en, VENTANILLA } from "./bus";
 import { lugarDelNombre, montarViaje, premiosDe, SALIDA_MS, type DatosDelMicro, type Viaje } from "./index";
 import { clavesDeLista } from "../../../personajes/lista";
 import { figuraSvg } from "../../../personajes/svg";
@@ -77,6 +79,11 @@ describe("el viaje en la página", () => {
     }
   });
 
+  it("la gente se separa del vidrio de su ventanilla: el pelo castaño no se pierde en lo oscuro", () => {
+    const borde = /\.mi-gente \{[^}]*--fig-borde: (#[0-9a-f]{6})/.exec(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8"))?.[1];
+    expect(contraste(numero(borde), numero(ADENTRO))).toBeGreaterThanOrEqual(3);
+  });
+
   it("cada quien va con la figura que tiene en la lista, y quien juega dos veces es la misma persona", () => {
     const personas = ["Ana Ríos", "Beto Choque", "Carla Salas", "Diego Paz"];
     montar(["Ana Ríos (1/2)", "Ana Ríos (2/2)", ...personas.slice(1)]);
@@ -137,12 +144,34 @@ describe("el viaje en la página", () => {
     expect(regla).not.toMatch(/filter|opacity|transform|mask|blend/);
   });
 
-  it("con dos personas va un micro solo, y en los asientos libres van llamas", () => {
+  it("con dos personas va un micro solo, maneja la llama y los asientos libres quedan libres, sin nadie de relleno", () => {
     montar(["Ana Paz", "Beto Ríos"]);
     expect(todos(".mi-micro")).toHaveLength(1);
     expect(todos(".mi-gente > .fig")).toHaveLength(2);
-    // Tres asientos y el volante.
-    expect(todos(".mi-gente > .mi-llama")).toHaveLength(4);
+    expect(todos(".mi-gente")).toHaveLength(3);
+    expect(todos(".mi-llama")).toHaveLength(1);
+    expect(uno(".mi-maneja > .mi-llama")).not.toBeNull();
+  });
+
+  it("la gente va adentro: delante del asiento y detrás de la chapa, cada quien en su ventanilla", () => {
+    montar(gente(5));
+    const capas = [...(uno("[data-cerca] .mi-brinco") as HTMLElement).children], donde = (s: string): number => capas.findIndex((c) => c.matches(s));
+    const asientos = capas.filter((c) => c.matches(".mi-gente[data-de]"));
+    expect(asientos.map((c) => (c as HTMLElement).style.left || /left:([^;]+)/.exec(c.getAttribute("style") ?? "")?.[1])).toEqual([0, 1, 2, 3, 4].map((i) => en(VENTANILLA.x + i * VENTANILLA.paso)));
+    for (const a of asientos) {
+      expect(capas.indexOf(a)).toBeGreaterThan(donde('[data-hoja="comun"]'));
+      expect(capas.indexOf(a)).toBeLessThan(donde(".mi-chapa"));
+    }
+    // Y debajo de todo está la silueta del micro: si las imágenes no llegan, no queda un hueco.
+    expect(donde(".mi-silueta")).toBeGreaterThanOrEqual(0);
+    expect(donde(".mi-silueta")).toBeLessThan(donde('[data-hoja="comun"]'));
+  });
+
+  it("los micros van del color que les toca, y no aparece ninguno más", () => {
+    montar(gente(200));
+    const colores = todos(".mi-micro .mi-brinco > .mi-chapa").map((c) => Number(c.dataset.hoja));
+    expect(colores.length).toBeGreaterThan(1);
+    for (const c of colores) expect(PINTURAS[c]).toBeDefined();
   });
 
   it("con 2.000 en la página hay solo los micros que se ven", async () => {
