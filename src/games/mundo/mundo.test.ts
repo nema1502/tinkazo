@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Beacon } from "../../state";
+import type { Horario } from "../en-hora";
 
 /**
  * El show sin WebGL y el relevo, corridos de verdad en una página de mentira y con el reloj a mano. Lo que se mira es el contrato
@@ -136,6 +137,8 @@ describe("mundoShow", () => {
     expect(listo).toBe(0);
     expect(document.querySelector(".mundo-ganador")).toBeNull();
     expect(nombresALaVista().length).toBeGreaterThan(1);
+    // Corona a su propio tiempo: ni la sala ni el celular dan por hecho que van a la par.
+    expect(hora.estadoDelShow()?.aSuTiempo).toBe(true);
     hora.soltarElFinal();
     correr(15);
     expect(listo).toBe(1);
@@ -168,6 +171,45 @@ describe("el mundo con la sala a una hora fija", () => {
     expect(ms).not.toContain(3000);
     expect(document.querySelector(".mundo-show")).not.toBeNull();
     vi.doUnmock("../pixi/guajojo-plan");
+  });
+
+  /** El show pedido con hora y todavía esperando su plan. `llega` lo suelta: sin plan va la ronda propia. */
+  async function esperandoElPlan(horario: Horario, done: () => void = () => undefined) {
+    let falla: (e: Error) => void = () => undefined;
+    const plan = new Promise<never>((_, mal) => (falla = mal));
+    vi.doMock("./de-los-juegos", async (orig) => {
+      const real = await orig<typeof import("./de-los-juegos")>();
+      return { ...real, rondaDelJuego: async (...a: Parameters<typeof real.rondaDelJuego>) => plan.catch(() => real.rondaDelJuego("sapo", a[1], a[2], a[3], a[4])) };
+    });
+    const [{ mundoShow }, hora] = await Promise.all([import("./index"), import("../en-hora")]);
+    hora.pedirHorario(horario);
+    const show = mundoShow("guajojo", NOMBRES, [4], beacon, done);
+    vi.doUnmock("./de-los-juegos");
+    return { hora, llega: () => (falla(new Error("sin plan")), show) };
+  }
+
+  it("el cierre que se pide mientras se espera el plan no se pierde: el show no se llega a ver y avisa una vez", async () => {
+    let listo = 0;
+    const { hora, llega } = await esperandoElPlan({ inicio: ahora, retener: true, alcanzar: true }, () => listo++);
+    // El celular vio que lo grabado no es lo que calculó.
+    hora.cerrarElShow();
+    await llega();
+    await Promise.resolve();
+    expect(listo).toBe(1);
+    expect(document.querySelector(".mundo-show")).toBeNull();
+    expect(estadio().style.display).toBe("none");
+    correr(90);
+    expect(listo).toBe(1);
+  });
+
+  it("la hora que se corrige mientras se espera el plan es la que sigue el juego", async () => {
+    const { hora, llega } = await esperandoElPlan({ inicio: ahora, retener: true, alcanzar: true });
+    const deVerdad = ahora + 4_000;
+    hora.ponerElHorario(deVerdad);
+    await llega();
+    expect(hora.estadoDelShow()?.inicio).toBe(deVerdad);
+    correr(0.1);
+    expect(hora.estadoDelShow()?.tardeAlArrancar).toBeLessThan(-3);
   });
 });
 

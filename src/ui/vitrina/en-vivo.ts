@@ -47,6 +47,8 @@ export interface OpcionesEnVivo {
   alSellar?: (fn: (enCurso: boolean) => void) => () => void;
   /** Corre `f` con la página quieta. Devuelve cómo cancelarlo. */
   quieta: (f: () => void) => () => void;
+  /** Dónde van las figuras, para quien no es una carta (la pantalla del mundo). Sin decirlo, entre las flechas y arriba del nombre. */
+  figuras?: (w: number, h: number) => Zona;
 }
 
 export interface EnVivo {
@@ -164,6 +166,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Dónde pueden ir las figuras: entre las flechas y arriba del nombre del juego, lo que hoy ocupa de verdad en la carta. */
   function zonas(w: number, h: number): { figuras: Zona; libre: Zona; flechas: Zona[] } {
+    if (op.figuras) return { figuras: op.figuras(w, h), libre: { x0: 0, y0: 0, x1: w, y1: h }, flechas: [] };
     const r = caja.getBoundingClientRect();
     const deLaCarta = (el: Element | null | undefined): Zona | null => {
       const q = el?.getBoundingClientRect();
@@ -269,7 +272,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let cuadros = 0;
   function paso(ahora: number): void {
     cuadroPedido = 0;
-    if (!largada || !sePuede() || !op.seVe() || dormida()) return;
+    // Con la carta ya fuera de la página (Sorprendeme pasa los juegos de largo) no se dibuja para nadie.
+    if (!largada || !carta?.isConnected || !sePuede() || !op.seVe() || dormida()) return;
     // Una ventana que se abre o el teclado del celular no avisan: se mira cada tanto, y en pausa, dos veces por segundo.
     if (++cuentaDePasos % 12 === 0 && algoEncima()) {
       mirada = window.setTimeout(volverAMirar, MIRAR_MS);
@@ -547,7 +551,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         if (armada !== claveDe(g)) programar(DESPUES_DE_ESCRIBIR_MS);
         else {
           anotarGente();
-          if (!cuadroPedido) dibujar();
+          if (!cuadroPedido && op.seVe()) dibujar();
         }
         return;
       }
@@ -565,6 +569,9 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       if (!vivo) return;
       if (!op.seVe()) parar();
       else if (largada) {
+        // Mientras no se veía pudo cambiar la gente: ese armado no se hizo.
+        gente = op.nombres();
+        if (juego && armada !== claveDe(juego)) programar(DESPUES_DE_ESCRIBIR_MS);
         seguir();
         void mirarLaBateria();
       } else if (sePuede() && !quedaLaImagen()) programar(DESPUES_DEL_CAMBIO_MS);

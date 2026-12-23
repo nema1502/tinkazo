@@ -1,5 +1,6 @@
 import { CanvasSource, Container, Sprite, Texture } from "pixi.js";
 import { avatarColor } from "../../avatar";
+import { AMARILLO, resalte } from "../cara";
 import { OPACIDAD_OSCURA, piezasDePenumbra, radioSano, type EstadoFoco } from "./foco";
 
 /**
@@ -31,7 +32,8 @@ export interface FocoPunto {
 /** El color de la cara de una persona como número, para su onda. */
 export const colorDeNombre = (name: string): number => {
   const n = parseInt((avatarColor(name) || "#ffc629").replace("#", ""), 16);
-  return Number.isFinite(n) ? n : 0xffc629;
+  // Con la cara nueva del show el amarillo es solo de quien ganó.
+  return Number.isFinite(n) && n !== AMARILLO ? n : resalte();
 };
 
 const TINTA = 0x0a0816;

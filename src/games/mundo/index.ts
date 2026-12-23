@@ -4,7 +4,7 @@ import { musicBreath, musicCue, startMusic, stopMusic } from "../../music";
 import { beep, callarEfectos, fanfare, note, sonidoDelJuego } from "../../sound";
 import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
 import { darLosPasos, Repartidor } from "../cuadros-parejos";
-import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
 import { cuadroOCierre } from "../pixi/cuadro-seguro";
@@ -36,9 +36,10 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   const semilla = semillaDe(beacon.randomness);
   const rng = sembrar(semilla);
   setPickSeed(rng);
-  // El horario se toma antes de esperar el plan: lo que se lo espera sale de lo que falta para la hora de la sala.
+  // Lo que se espera el plan sale de lo que falta para la hora de la sala. El horario se toma recién después: la hora que se
+  // corrige o el cierre que se pide en esa espera (`en-hora.ts`) no se pierden.
+  const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(horarioPedido()));
   const conHora = tomarHorario();
-  const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(conHora?.horario));
   const F = tiemposFoco(ronda.arco);
   setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
   const ritmo = paceFactor();
@@ -129,7 +130,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     coronar();
   };
 
-  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos }) : null;
+  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos, aSuTiempo: true }) : null;
   if (reloj) {
     const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
     document.addEventListener("visibilitychange", visible);
