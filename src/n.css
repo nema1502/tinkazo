@@ -1,0 +1,31 @@
+/* La página de una dirección con nombre (`n.html`): la llama que corre mientras se busca, la dirección en su placa y, si no hay nada, un
+   campo para corregirla. */
+.n { display: grid; justify-items: center; align-content: center; gap: clamp(14px, 2.6vh, 26px); min-height: 68vh; padding: 28px 0; text-align: center; }
+.n [hidden] { display: none; }
+.n h1 { font-size: clamp(32px, 7vw, 72px); font-weight: 900; line-height: 1.04; text-wrap: balance; }
+.n .lead { max-width: 34ch; text-wrap: balance; }
+.n .lead:empty { display: none; }
+.n .nom-placa { max-width: 640px; text-align: center; }
+.n-llama { width: clamp(110px, 22vw, 210px); filter: drop-shadow(6px 6px 0 var(--ink)); transform: rotate(-3deg); }
+.n-llama svg { display: block; width: 100%; height: auto; fill: var(--magenta); overflow: visible; }
+.n[data-estado="abriendo"] .n-llama { animation: n-trota 520ms ease-in-out infinite; }
+.n[data-estado="abriendo"] .n-patas rect:nth-child(odd) { animation: n-paso 260ms ease-in-out infinite alternate; }
+.n[data-estado="abriendo"] .n-patas rect:nth-child(even) { animation: n-paso 260ms ease-in-out infinite alternate-reverse; }
+.n:not([data-estado="abriendo"]) .n-puntos { display: none; }
+.n[data-estado="no-existe"] .nom-placa { background: var(--card); color: var(--ink); border-style: dashed; }
+.n[data-estado="no-existe"] .n-llama { transform: rotate(-9deg) scaleX(-1); }
+.n-form { display: grid; gap: 10px; width: 100%; max-width: 460px; }
+.n-form label { font-size: 18px; font-weight: 800; }
+.n-campo { display: flex; align-items: center; min-height: 56px; border: 3px solid var(--ink); border-radius: 14px; background: var(--field); overflow: hidden; }
+.n-campo:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.n-antes { padding-left: 14px; font-weight: 800; color: var(--ink2); white-space: nowrap; }
+.n-campo input { flex: 1; min-width: 0; min-height: 50px; border: 0; outline: 0; background: none; color: var(--ink); font-family: inherit; font-size: 18px; font-weight: 800; padding: 8px 14px 8px 2px; }
+.n-campo input:focus-visible { outline: 0; box-shadow: none; }
+.n-form button, .n-acciones > * { min-height: 52px; font-size: 18px; justify-content: center; }
+.n-acciones { justify-content: center; }
+/* Con el zoom al doble, o el celular acostado, lo primero que se ve es qué pasó y dónde corregirlo. */
+@media (max-height: 480px) { .n { min-height: 0; padding: 12px 0; } .n-llama { width: 56px; } .n h1 { font-size: 30px; } }
+@media (max-width: 420px) { .n-antes { font-size: 15px; padding-left: 10px; } }
+@keyframes n-trota { 0%, 100% { translate: 0 0; } 50% { translate: 0 -12px; } }
+@keyframes n-paso { from { translate: -1px 0; } to { translate: 1.4px 0; } }
+@media (prefers-reduced-motion: reduce) { .n * { animation: none !important; } .n-llama { animation: none !important; } }

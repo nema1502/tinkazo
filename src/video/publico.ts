@@ -3,7 +3,7 @@
 import type { Clave } from "../personajes/clave";
 import { altoConBorde, medidas } from "../personajes/figuras";
 import { lienzoDeFigura } from "../personajes/lienzo";
-import { TONOS, type Tonos } from "../personajes/tonos";
+import { AIRE_DEL_LUGAR, TONOS, type Tonos } from "../personajes/tonos";
 import { azar } from "./lienzo";
 import type { Pincel } from "./tipos";
 
@@ -17,11 +17,11 @@ export interface Tribuna {
   readonly medio?: number;
 }
 
-/** De adelante para atrás, cada fila más apagada: lo que cuenta está arriba. */
+/** De adelante para atrás, cada fila con sus colores más apagados: lo que cuenta está arriba. */
 const FILAS: readonly Tonos[] = [
   TONOS.oscuro,
-  { ...TONOS.oscuro, principal: "#b5aeab", medio: "#85766a", sombra: "#9d9592" },
-  { ...TONOS.oscuro, principal: "#756f77", medio: "#5a4d52", sombra: "#676069" },
+  { ...TONOS.oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.3] },
+  { ...TONOS.oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.55] },
 ];
 /** La ola: a qué altura lleva los brazos cada uno mientras festeja. */
 const OLA = [1, 0.5, 0, 0.5] as const;
