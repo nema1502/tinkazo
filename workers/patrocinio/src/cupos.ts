@@ -9,7 +9,7 @@
  * `altas.ts` (los cupones), `cobros.ts` (las órdenes y los pagos), `compras.ts` (la
  * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros), `altas-premio.ts`
  * (el alta de quien ganó) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
- * `llave/personas.ts` y `llave/relleno-huellas.ts`), y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
+ * `llave/personas.ts` y `llave/relleno-huellas.ts`), `eventos.ts` (el evento que cuenta como uno) y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
  * y de esos, para poder migrar el día que haga falta (ver README.md).
  *
  * Es código síncrono a propósito: un objeto de Cloudflare atiende de a uno mientras
@@ -20,6 +20,7 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { DIA_MS, RESERVA_SORTEO_MS, inicioDelMesQueViene, mesUtc } from "./config";
+import { type Dueno, type EventoParaElSitio, Eventos, type Plan, type ReglaDelEvento, cortesiaDe, planDe } from "./eventos";
 import { CuentaDelEvento, EventosV3, type MetodoDeEvento, type NoDelEvento, RESERVA_DE_EVENTO_MS, cuentaDeReserva, esMetodoDeEvento, sorteosPorPremios } from "./eventos-v3";
 import type { LlamadaV3 } from "./lista-blanca-v3";
 
@@ -199,6 +200,11 @@ export interface Limites {
    * los derechos ni se miran.
    */
   porSorteos?: boolean;
+  /**
+   * El evento entero cuenta como uno (`EVENTO_CUENTA_UNO`, `eventos.ts`). Sin esto, cada sello gasta lo suyo, como siempre: solo el
+   * evento que ya estaba abierto sigue hasta su hora 12.
+   */
+  evento?: ReglaDelEvento;
 }
 
 export type Reservado =
@@ -255,6 +261,16 @@ export function sorteosDeUnSello(ganadores: number | null | undefined): number {
   return typeof ganadores === "number" && Number.isInteger(ganadores) && ganadores >= 1 && ganadores <= GANADORES_POR_SORTEO ? 1 : 2;
 }
 
+/** Lo que hace un sello con los eventos de su dueño, y los derechos de donde sale lo que gasta. */
+interface PlanConSorteos {
+  plan: Plan;
+  dueno: Dueno;
+  /** Los eventos abiertos del dueño: lo que apartaron es para él. */
+  propios: number[];
+  tomar: Array<{ id: number; cuantos: number }>;
+  deCampana: boolean;
+}
+
 /** Cómo terminó atar una cuenta a una persona. */
 export type Atado = "ok" | "sin-alta" | "cuenta-de-otro";
 
@@ -309,6 +325,9 @@ export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-
 
 const ESTADOS_QUE_GASTAN = "('reservado','enviado','ok','fallo')";
 
+/** El orden en que se gastan los sorteos: lo que vence primero, con lo de una campaña sin estrenar antes de todo o al final. */
+const ordenDeLosDerechos = (campana: "primera" | "ultima" | null): string => `${campana === null ? "" : `(origen = 'campana' AND usados = 0) ${campana === "primera" ? "DESC" : "ASC"}, `}vence, id`;
+
 export class Cupos {
   /** Las columnas de `COLUMNAS_NUEVAS` que no se pudieron sumar al arrancar (`tabla.columna`), y el primer error. */
   private readonly faltan: string[] = [];
@@ -339,6 +358,8 @@ export class Cupos {
    * servicio pagó sin poder anotarlo. Vive en la memoria del objeto y dura hasta que se reinicie.
    */
   private sorteosConocidosDudosos = false;
+  /** Los eventos que cuentan como uno, con sus dos tablas (`eventos.ts`). */
+  readonly eventos: Eventos;
   /** Los eventos del contrato v3, con sus dos tablas (`eventos-v3.ts`): hasta que se abre uno, no existen. */
   readonly eventosV3: EventosV3;
 
@@ -371,6 +392,7 @@ export class Cupos {
     this.crearSorteosDevueltos();
     this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
+    this.eventos = new Eventos(sql);
     this.eventosV3 = new EventosV3(sql);
   }
 
@@ -620,10 +642,51 @@ export class Cupos {
     return suma("titular IS NOT NULL AND metodo IN ('seal','draw')") + guardado;
   }
 
-  /** El cupo de una cuenta en el mes de `ahora`, o en otro que se diga. */
-  consultar(cuenta: string, ahora: number, lim: Pick<Limites, "maxSellos" | "maxSorteos">, mes = mesUtc(ahora)): Cupo {
+  /**
+   * Si a la bolsa del día de quien va a sellar no le queda lugar para un sello más. Es la misma cuenta de `reservar`: lo gastado, lo que
+   * apartaron los eventos de los demás y lo que hace falta para uno. Cuánto va a costar no se sabe hasta simularlo: va el promedio de lo
+   * que se reservó por cada sello de ese lado en el último día. Si a esa persona le queda una tanda apartada, va lo que se apartó por
+   * ella: los sellos más caros de los demás no le quitan su lugar. Solo con la regla del evento. Sin ella nadie aparta nada, y es lo de
+   * siempre: lo gastado contra el tope.
+   */
+  bolsaLlena(p: { cuenta: string; titular: string | null }, ahora: number, lim: Limites): boolean {
+    const conRegla = lim.evento !== undefined && this.eventos.listos();
+    const propios = conRegla ? this.eventos.abiertos(this.duenoDe(p.titular, p.cuenta), ahora).map((ev) => ev.id) : [];
+    return this.sinLugar(p.titular !== null, propios, ahora, lim);
+  }
+
+  /**
+   * Si a la bolsa de sellos de la llave no le queda lugar, para no vender un sorteo que después no se puede sellar: la misma cuenta que
+   * `bolsaLlena`. Sin `persona`, para cualquiera que todavía no tiene un evento abierto.
+   */
+  sinLugarParaVender(persona: string | null, ahora: number, lim: Limites): boolean {
+    return persona === null ? this.sinLugar(true, [], ahora, lim) : this.bolsaLlena({ cuenta: "", titular: persona }, ahora, lim);
+  }
+
+  private sinLugar(conLlave: boolean, propios: readonly number[], ahora: number, lim: Limites): boolean {
+    const gasto = this.gastoDelDia(conLlave, ahora);
+    if (!lim.evento || !this.eventos.listos()) return gasto >= lim.topeGeneral;
+    const lado = this.hayTitular ? ` AND titular IS ${conLlave ? "NOT " : ""}NULL` : "";
+    const uno = this.numero(`SELECT COALESCE(CAST(AVG(estimado) AS INTEGER), 0) AS n FROM uso WHERE creado > ? AND metodo = 'seal' AND estado IN ${ESTADOS_QUE_GASTAN}${lado}`, ahora - DIA_MS);
+    const suyo = this.eventos.costoApartado(conLlave, ahora, propios);
+    const cuesta = Math.min(Math.max(1, uno + lim.reservaSorteo), suyo ?? Infinity);
+    return gasto + this.eventos.apartado(conLlave, ahora, propios) + cuesta > lim.topeGeneral;
+  }
+
+  /** Lo gastado y lo guardado del día: lo de la persona sale de su bolsa de sellos, y lo de las G, del tope general. */
+  private gastoDelDia(conLlave: boolean, ahora: number): number {
+    return conLlave ? this.gastoDeBolsa("sello", ahora) : this.gastoDeLaVentana(ahora) + this.reservadoParaSorteos(ahora);
+  }
+
+  /**
+   * El cupo de una cuenta en el mes de `ahora`, o en otro que se diga. Con los topes de la regla del evento (`lim.evento.porDia`), los sellos son los de la
+   * persona por todos sus caminos, como en el tope del día: con la llave y con una cuenta de antes unida no tiene dos topes.
+   */
+  consultar(cuenta: string, ahora: number, lim: Pick<Limites, "maxSellos" | "maxSorteos" | "evento">, mes = mesUtc(ahora)): Cupo {
     const f = this.filas("SELECT sellos, sorteos FROM cuentas WHERE cuenta = ? AND mes = ?", cuenta, mes)[0];
-    const sellos = Number(f?.sellos ?? 0);
+    const porPersona = lim.evento !== undefined && lim.evento.porDia !== null && this.eventos.listos();
+    const deTodosLados = porPersona ? this.eventos.delMes(ES_PERSONA.test(cuenta) ? this.duenoDe(cuenta, "") : this.duenoDe(null, cuenta), mes) : 0;
+    const sellos = Math.max(Number(f?.sellos ?? 0), deTodosLados);
     const sorteos = Number(f?.sorteos ?? 0);
     return {
       mes,
@@ -663,6 +726,9 @@ export class Cupos {
    *   (`usuario` igual a la persona y `pagador` igual a `portero`, también en la red de prueba) y el gasto se compara con
    *   `lim.topeGeneral`, que para la persona es su bolsa de sellos (`gastoDeBolsa("sello")`), nunca con el tope de las G.
    *   `uso.cuenta`, `reserva` y `sellos_portero` siguen guardando la cuenta (la C). Sin titular, nada cambia.
+   * - Con `lim.evento`, un `seal` que entra en el evento abierto de su dueño no gasta sorteos oficiales, y el que abre uno aparta en
+   *   la bolsa del día lo de las tandas que siguen (`eventos.ts`). Lo apartado para otros no se puede gastar. Un `draw` no lo mira:
+   *   lo sellado siempre se puede sortear.
    */
   reservar(
     p: {
@@ -692,21 +758,23 @@ export class Cupos {
     if (previa && previa.estado !== "devuelto") return { ok: true, quedan: cupo.quedan, quedanSorteos: cupo.quedanSorteos, yaContado: true };
     // Los sorteos oficiales van antes que el cupo del mes: sin sorteos no se gasta nada más.
     let tomar: Array<{ id: number; cuantos: number }> = [];
+    let evento: PlanConSorteos | null = null;
     if (p.metodo === "seal" && porSorteos) {
-      const cuantos = sorteosDeUnSello(p.ganadores);
-      const elegidos = titular !== null ? this.elegirDerechosDePersona(titular, cuantos, ahora) : this.elegirDerechos(p.cuenta, cuantos, ahora);
-      if (!elegidos) {
+      evento = this.planDelSello(p, ahora, lim);
+      if (!evento) {
         const vencieron = titular !== null ? this.quedanDeLaBolsa(titular, ahora).vencieron : this.quedanDeLaCuenta(p.cuenta, ahora).vencieron;
         return { ok: false, motivo: "sin-sorteos", vencieron };
       }
-      tomar = elegidos;
+      tomar = evento.tomar;
     }
     const tope = p.metodo === "seal" ? cupo.maxSellos : cupo.maxSorteos;
     const usados = p.metodo === "seal" ? cupo.sellos : cupo.sorteos;
     if (usados >= tope) return { ok: false, motivo: "cupo-cuenta", que: p.metodo === "seal" ? "sellos" : "sorteos", liberaEn: cupo.liberaEn, max: tope };
+    const delDia = p.metodo === "seal" ? this.topeDelDia(p, ahora, lim) : null;
+    if (delDia) return { ok: false, motivo: "cupo-cuenta", que: "sellos", ...delDia };
 
     // Lo de la persona sale de su bolsa de sellos; lo de las G, del tope general. Ninguno toca al otro.
-    const gasto = titular !== null ? this.gastoDeBolsa("sello", ahora) : this.gastoDeLaVentana(ahora) + this.reservadoParaSorteos(ahora);
+    const gasto = this.gastoDelDia(titular !== null, ahora);
     let guardada: string | null = null;
     if (p.metodo === "draw") {
       const r = p.selloHash
@@ -716,7 +784,9 @@ export class Cupos {
     }
     const falta = p.metodo === "seal" ? p.estimado + lim.reservaSorteo : guardada ? Math.max(0, p.estimado - 2 * lim.reservaSorteo) : p.estimado;
     // Un sorteo que cabe en lo guardado (falta = 0) no vuelve a pedirle al presupuesto: lo sellado siempre se puede sortear.
-    if (falta > 0 && gasto + falta > lim.topeGeneral) return { ok: false, motivo: "fondo" };
+    // Y lo que apartaron los eventos de los demás para sus tandas no se puede gastar en un sello.
+    const apartado = evento && lim.evento ? this.eventos.apartado(titular !== null, ahora, evento.propios) : 0;
+    if (falta > 0 && gasto + apartado + falta > lim.topeGeneral) return { ok: false, motivo: "fondo" };
 
     this.sql.transaccion(() => {
       if (titular === null) {
@@ -761,9 +831,94 @@ export class Cupos {
         this.sql.exec("UPDATE derechos SET usados = usados + ? WHERE id = ?", t.cuantos, t.id);
         this.sql.exec("INSERT INTO consumos (hash, derecho, cuantos) VALUES (?, ?, ?) ON CONFLICT(hash, derecho) DO UPDATE SET cuantos = consumos.cuantos + excluded.cuantos", p.hash, t.id, t.cuantos);
       }
+      if (evento) {
+        const { plan, dueno, propios, deCampana } = evento;
+        const llave = titular !== null;
+        const aparta = plan.que === "abre" ? this.eventos.cuantasAparta(lim.topeGeneral - gasto - apartado - falta, falta, llave, deCampana) : 0;
+        this.eventos.anotar(plan, { hash: p.hash, dueno, llave, ganadores: p.ganadores, deCampana, aparta, reserva: lim.reservaSorteo, propios }, ahora);
+      }
     });
     const despues = this.consultar(clave, ahora, lim);
     return { ok: true, quedan: despues.quedan, quedanSorteos: despues.quedanSorteos, yaContado: false };
+  }
+
+  // ---------- el evento entero cuenta como uno (`eventos.ts`) ----------
+
+  /** De quién son los eventos de un sello: la persona de la llave, o la cuenta G con la persona a la que está unida. */
+  private duenoDe(titular: string | null, cuenta: string): Dueno {
+    return titular !== null ? { persona: titular, cuenta: null } : { persona: this.personaUnida({ cuenta }), cuenta };
+  }
+
+  /**
+   * Qué hace este sello con los eventos de su dueño y de qué derechos sale lo que gasta, sin escribir nada. null si no alcanzan. Un
+   * evento que se abre por el proveedor sale primero de los sorteos de una campaña, si los hay: con ellos entran las 8 tandas. Y el que
+   * agranda uno abierto los deja para el final, por los dos caminos: así no le saca las 8 al evento de la campaña si hay otro.
+   *
+   * La cortesía es para la persona que no tiene ningún sorteo, y solo para un sello que gastaría uno: con más de 50 premios, o con un
+   * sorteo todavía libre, no pasa.
+   */
+  private planDelSello(p: { cuenta: string; ganadores?: number | null; titular?: string | null }, ahora: number, lim: Pick<Limites, "evento">): PlanConSorteos | null {
+    const titular = p.titular ?? null;
+    const llave = titular !== null;
+    const prendida = lim.evento !== undefined && this.eventos.listos();
+    const dueno = this.duenoDe(titular, p.cuenta);
+    const abiertos = this.eventos.abiertos(dueno, ahora);
+    const propios = abiertos.map((ev) => ev.id);
+    const plan = planDe(abiertos, p.ganadores, llave, prendida);
+    if (plan.cuantos === 0) return { plan, dueno, propios, tomar: [], deCampana: false };
+    const tomar = this.elegirPara(plan.que, p.cuenta, titular, plan.cuantos, ahora);
+    if (tomar) return { plan, dueno, propios, tomar, deCampana: plan.que !== "suelto" && this.algunoDeCampana(tomar) };
+    const cortesia = prendida && sorteosDeUnSello(p.ganadores) === 1 ? cortesiaDe(abiertos, llave) : null;
+    return cortesia ? { plan: { que: "entra", evento: cortesia.evento, cuantos: 0, cortesia: true }, dueno, propios, tomar: [], deCampana: false } : null;
+  }
+
+  /** De qué derechos sale lo que gasta un sello según lo que hace: el mismo orden para sellar y para avisar antes del toque. */
+  private elegirPara(que: Plan["que"], cuenta: string, titular: string | null, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+    const campana = que === "entra" ? "ultima" : que === "abre" && titular === null ? "primera" : null;
+    return titular !== null ? this.elegirDerechosDePersona(titular, cuantos, ahora, campana) : this.elegirDerechos(cuenta, cuantos, ahora, campana);
+  }
+
+  /** Si con alguno de estos se estrena lo que dio la inscripción paga de una campaña: las tandas de más son del primer evento que lo gasta, y no de cada uno. */
+  private algunoDeCampana(tomar: ReadonlyArray<{ id: number }>): boolean {
+    return tomar.some((t) => this.filas("SELECT 1 AS n FROM derechos WHERE id = ? AND origen = 'campana' AND usados = 0", t.id).length > 0);
+  }
+
+  /** El tope de sellos de una persona cada 24 horas, si está lleno: cuándo vuelve y cuántos son. Solo con la regla del evento. */
+  topeDelDia(p: { cuenta: string; titular?: string | null }, ahora: number, lim: Pick<Limites, "evento">): { liberaEn: number; max: number } | null {
+    const max = lim.evento?.porDia ?? null;
+    if (max === null) return null;
+    const { liberaEn } = this.eventos.delDia(this.duenoDe(p.titular ?? null, p.cuenta), ahora, max);
+    return liberaEn === null ? null : { liberaEn, max };
+  }
+
+  /** Si a este sello le alcanzan los sorteos ahora, con los eventos contados. Solo mira: lo que vale se vuelve a mirar al reservar. */
+  leAlcanza(p: { cuenta: string; titular: string | null; ganadores: number }, ahora: number, lim: Pick<Limites, "evento">): boolean {
+    return this.planDelSello(p, ahora, lim) !== null;
+  }
+
+  /**
+   * Lo del evento de hoy para quien pregunta por una cuenta o por una persona de la llave, para que la página lo diga antes del toque.
+   * null con la regla apagada y sin ningún evento abierto: entonces la respuesta del portero es la de siempre.
+   */
+  eventoDe(p: { cuenta: string; titular: string | null }, ahora: number, lim: Limites): EventoParaElSitio | null {
+    const prendida = lim.evento !== undefined && this.eventos.listos();
+    const llave = p.titular !== null;
+    const dueno = this.duenoDe(p.titular, p.cuenta);
+    const abiertos = this.eventos.abiertos(dueno, ahora);
+    if (!prendida && !abiertos.length) return null;
+    const mes = this.consultar(p.titular ?? p.cuenta, ahora, lim);
+    const max = lim.evento?.porDia ?? null;
+    const dia = max === null ? null : this.eventos.delDia(dueno, ahora, max);
+    const quedanHoy = dia && max !== null ? Math.max(0, max - dia.usados) : mes.quedan;
+    // De los dos topes, el que deja menos. Sin ninguno para sellar, el que tarda más en volver.
+    const manda = quedanHoy < mes.quedan ? "dia" : "mes";
+    const vuelve = Math.max(mes.quedan <= 0 ? mes.liberaEn : 0, dia?.liberaEn ?? 0);
+    const tope = { quedan: Math.min(quedanHoy, mes.quedan), max: manda === "dia" && max !== null ? max : mes.maxSellos, faltaMs: vuelve > 0 ? Math.max(0, vuelve - ahora) : null };
+    // De dónde sale lo que gastaría cada sello, con el mismo orden que usa al reservar: la llave también puede estrenar lo de una campaña,
+    // y con más de 50 premios puede ser el segundo que gasta.
+    const estrena = (que: Plan["que"], cuantos: number): boolean => this.algunoDeCampana(this.elegirPara(que, p.cuenta, p.titular, cuantos, ahora) ?? []);
+    const campana = { uno: estrena("abre", 1), dos: estrena("abre", 2), alAgrandar: abiertos.length > 0 && estrena("entra", 1) };
+    return this.eventos.paraElSitio(abiertos, { llave, prendida, campana, lugar: !prendida || !this.bolsaLlena(p, ahora, lim), tope }, ahora);
   }
 
   // ---------- los eventos del contrato v3 (`eventos-v3.ts`) ----------
@@ -1008,6 +1163,8 @@ export class Cupos {
       this.sql.exec(`UPDATE cuentas SET ${f.metodo === "seal" ? "sellos = MAX(0, sellos - 1)" : "sorteos = MAX(0, sorteos - 1)"} WHERE cuenta = ? AND mes = ?`, clave, f.mes);
       if (f.metodo === "seal") {
         this.sql.exec("DELETE FROM reserva WHERE hash = ?", hash);
+        // Suelta su lugar en el evento: vuelve solo lo que el evento ya no necesita para seguir pagado.
+        this.eventos.soltar(hash);
         const consumos = this.consumosDe(hash);
         for (const c of consumos) {
           const cuantos = Number(c.cuantos);
@@ -1089,6 +1246,9 @@ export class Cupos {
    * la cuenta seguiría sin sorteo aunque el registro dijera devuelto. Entonces ese sorteo vuelve en un derecho nuevo, del
    * mismo dueño y el mismo origen, que vence `VIGENCIA_DEVUELTO_MS` después, y el viejo queda como estaba (lo que no se
    * usó de él sigue vencido). `aNuevo` dice cuántos fueron así.
+   *
+   * La tanda de un evento que no tiene nada que devolver (entró sin gastar, o lo que gastó sigue pagando a las otras) solo suelta su
+   * lugar (`soltarSinDevolver`): no gasta el tope del día de la persona ni el de todas, que son para el sello que sí pagó.
    */
   devolverSelloTardio(
     hash: string,
@@ -1104,12 +1264,27 @@ export class Cupos {
     const huella = d.huellaLista.toLowerCase();
     // Con titular, las devoluciones y sus topes son de la persona, no de cada una de sus cuentas.
     const clave = f.titular ?? f.cuenta;
+    if (this.eventos.loQueVolveria(hash) === 0) return this.soltarSinDevolver(hash, clave, ahora, d);
     if (this.sorteoYaDevuelto(clave, huella, hash, ahora)) return { que: "mismo-sorteo" };
     const lleno = this.topeDeDevoluciones(clave, ahora, d);
     if (lleno) return { que: lleno };
     return this.sql.transaccion(() => {
       const { sorteos, aNuevo } = this.devolverLoGastado(f, ahora, { ronda: d.ronda, huella, faltaban: d.faltaban });
       return { que: "devuelto" as const, sorteos, ...(aNuevo ? { aNuevo } : {}) };
+    });
+  }
+
+  /**
+   * Un sello tardío que no tiene nada que devolver: suelta su lugar en el evento y queda anotado con 0 sorteos, para no mirarlo dos
+   * veces y para que `/cupo` diga que ya se resolvió (`sinNadaQueDevolver`). No anota su lista en `sorteos_devueltos` y no cuenta en `topeDeDevoluciones`. Su
+   * lugar en el tope de sellos del día y en el del mes no vuelve: es lo que acota cuántas veces se paga uno así.
+   */
+  private soltarSinDevolver(hash: string, clave: string, ahora: number, d: { ronda: number; faltaban: number }): { que: "devuelto"; sorteos: number } {
+    return this.sql.transaccion(() => {
+      this.eventos.soltar(hash, true);
+      this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, 0, ?, ?)", hash, clave, ahora, d.ronda, Math.round(d.faltaban));
+      this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
+      return { que: "devuelto" as const, sorteos: 0 };
     });
   }
 
@@ -1123,6 +1298,8 @@ export class Cupos {
     const clave = f.titular ?? f.cuenta;
     let sorteos = 0;
     let aNuevo = 0;
+    const sinNada = this.eventos.loQueVolveria(hash) === 0;
+    this.eventos.soltar(hash);
     const consumos = this.consumosDe(hash);
     for (const c of consumos) {
       const cuantos = Number(c.cuantos);
@@ -1138,7 +1315,8 @@ export class Cupos {
     this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
     this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", clave, f.mes);
     this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, clave, ahora, sorteos, d.ronda, Math.round(d.faltaban));
-    this.anotarSorteoDevuelto(clave, d.huella, hash, ahora);
+    // De una tanda que no tenía nada que devolver no volvió ningún sorteo: si la misma lista se paga después y llega tarde, ese sí vuelve.
+    if (!sinNada) this.anotarSorteoDevuelto(clave, d.huella, hash, ahora);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
     return { sorteos, aNuevo };
   }
@@ -1168,7 +1346,8 @@ export class Cupos {
     if (!pendiente) return { que: "no-pendiente" };
     const motivo = String(pendiente.motivo);
     if (motivo === "sin-datos") return { que: "en-prueba" };
-    if (this.consumosDe(hash).length === 0) return { que: "sin-consumo" };
+    // Una tanda de un evento puede no haber gastado nada: devolverla le suelta el lugar.
+    if (this.consumosDe(hash).length === 0 && !this.eventos.tieneTanda(hash)) return { que: "sin-consumo" };
     return this.sql.transaccion(() => {
       // `faltaban` en 0: a mano no se mide cuánto le faltaba a la ronda.
       const { sorteos, aNuevo } = this.devolverLoGastado(f, ahora, { ronda: d.ronda, huella: d.huellaLista.toLowerCase(), faltaban: 0 });
@@ -1206,10 +1385,13 @@ export class Cupos {
    * personas de la llave (`v1:…`, `topePersonas`). Así las devoluciones de unas nunca frenan las de las otras. Lo usan
    * `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar. Lo que se
    * le devolvió a mano a una persona (`devolverSelloAMano`) no cuenta: ponerse al día con lo pendiente no frena lo que vuelve solo.
+   * Tampoco la tanda de un evento que no tenía nada que devolver (`soltarSinDevolver`).
    */
   topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number; topePersonas?: number }): "tope" | "tope-general" | null {
     const esPersona = ES_PERSONA.test(cuenta);
-    const solas = esPersona && !this.sinDevolucionesAMano ? " AND hash NOT IN (SELECT hash FROM devoluciones_a_mano)" : "";
+    const solas =
+      (esPersona && !this.sinDevolucionesAMano ? " AND hash NOT IN (SELECT hash FROM devoluciones_a_mano)" : "") +
+      (this.eventos.listos() ? " AND NOT (sorteos = 0 AND hash IN (SELECT hash FROM eventos_tandas WHERE evento = 0))" : "");
     if (this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?${solas}`, cuenta, ahora - DIA_MS) >= d.tope) return "tope";
     // Además del de la cuenta, el de todo el portero, en la bolsa de su lado: muchas cuentas no lo pasan entre todas.
     const deTodas = esPersona ? d.topePersonas : d.topeGeneral;
@@ -1232,12 +1414,20 @@ export class Cupos {
   }
 
   /**
-   * Si el sorteo de ESTE sello (el hash que mandó el sitio) volvió de verdad: una fila de la cuenta en `devoluciones`.
+   * Si el sorteo de ESTE sello (el hash que mandó el sitio) volvió de verdad: una fila de la cuenta en `devoluciones`, y no una de `sinNadaQueDevolver`.
    * Un sello apartado para devolver a mano (`devoluciones_pendientes`) no cuenta, y tampoco una devolución de otro sello
    * de la misma cuenta. No promete nada del futuro: dice lo que ya pasó con ese intento.
    */
   devueltoEste(cuenta: string, hash: string): boolean {
-    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND hash = ?", cuenta, hash.toLowerCase()) > 0;
+    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND hash = ?", cuenta, hash.toLowerCase()) > 0 && !this.sinNadaQueDevolver(cuenta, hash);
+  }
+
+  /**
+   * Si ESTE sello ya se resolvió sin nada que devolver: la tanda de un evento que entró sin gastar, o cuyo sorteo sigue pagando a las
+   * otras (`soltarSinDevolver`). No volvió nada, y tampoco hay nada en camino.
+   */
+  sinNadaQueDevolver(cuenta: string, hash: string): boolean {
+    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND hash = ? AND sorteos = 0", cuenta, hash.toLowerCase()) > 0 && this.eventos.soltoSinDevolver(hash.toLowerCase());
   }
 
   /**
@@ -1563,25 +1753,27 @@ export class Cupos {
   /**
    * De qué derechos salen `cuantos` sorteos de una cuenta: los sin vencer que vencen primero. null si no alcanzan. Los del
    * proveedor de esa cuenta y, si la cuenta es de una cuenta de antes unida a una persona de la llave, también los de la bolsa
-   * de esa persona (`dondeDeLaBolsa`): una bolsa por persona, que se lee desde los dos lados sin mover ninguna fila.
+   * de esa persona (`dondeDeLaBolsa`): una bolsa por persona, que se lee desde los dos lados sin mover ninguna fila. Con
+   * `campana` (ver `elegirPara`), los de una campaña con inscripción paga que no gastó ninguno van antes que nada o al final.
    */
-  private elegirDerechos(cuenta: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+  private elegirDerechos(cuenta: string, cuantos: number, ahora: number, campana: "primera" | "ultima" | null = null): Array<{ id: number; cuantos: number }> | null {
+    const orden = ordenDeLosDerechos(campana);
     const persona = this.personaUnida({ cuenta });
     if (persona !== null) {
       const [donde, enlaces] = this.dondeDeLaBolsa(persona, cuenta);
-      return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY vence, id`, ...enlaces, ahora), cuantos);
+      return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY ${orden}`, ...enlaces, ahora), cuantos);
     }
     const delProveedor = this.hayPagador ? " AND COALESCE(pagador, 'proveedor') = 'proveedor'" : "";
-    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor} ORDER BY vence, id`, cuenta, ahora), cuantos);
+    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor} ORDER BY ${orden}`, cuenta, ahora), cuantos);
   }
 
   /**
    * Lo mismo para una persona de la llave: su bolsa (`dondeDeLaBolsa`), los que vencen primero. Sin cuentas de antes unidas, sus
    * derechos del portero, como siempre.
    */
-  private elegirDerechosDePersona(persona: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+  private elegirDerechosDePersona(persona: string, cuantos: number, ahora: number, campana: "primera" | "ultima" | null = null): Array<{ id: number; cuantos: number }> | null {
     const [donde, enlaces] = this.dondeDeLaBolsa(persona, null);
-    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY vence, id`, ...enlaces, ahora), cuantos);
+    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY ${ordenDeLosDerechos(campana)}`, ...enlaces, ahora), cuantos);
   }
 
   // ---------- la bolsa de una persona: lo de antes y lo de la llave, leído desde los dos lados (#570) ----------
@@ -1854,6 +2046,7 @@ export class Cupos {
     }
     this.sql.exec(`DELETE FROM uso WHERE creado < ? AND estado NOT IN ('reservado','enviado')${this.eventosV3.menosLasSuyas}`, ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM reserva WHERE creado < ?", ahora - PURGA_USO_MS);
+    this.eventos.purgar(ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
     if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
@@ -1937,6 +2130,8 @@ export class Cupos {
             compras_piloto: this.filas("SELECT * FROM compras_piloto ORDER BY creada, cuenta"),
             compras_anulaciones: this.filas("SELECT * FROM compras_anulaciones ORDER BY id"),
             compras_avisos: this.filas("SELECT * FROM compras_avisos ORDER BY id"),
+            // Los eventos que cuentan como uno, con los sellos de cada uno. Solo si alguna vez se abrió uno.
+            ...this.eventos.exportar(),
           }
         : {}),
     };

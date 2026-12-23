@@ -5,7 +5,7 @@
 */
 .blog {
   --letra-mundo: #191919; --sombra-mundo: none; --estrellas: 0;
-  --canto: #a52f6e; --fig: #fff6e9; --fig-medio: #c4a878; --fig-sombra: #e6d8c0; --fig-detalle: #171126; --fig-borde: #171126;
+  --canto: #a52f6e;
   --rebote: cubic-bezier(.34, 1.56, .64, 1); --llega: cubic-bezier(.2, .8, .2, 1);
   max-width: 1200px; padding-bottom: 56px;
 }
@@ -26,8 +26,8 @@
 :root[data-theme="dark"] :is(.bl-mundo, .bl-escena) { --cielo-1: var(--n1); --cielo-2: var(--n2); --cerro-1: var(--n3); --cerro-2: var(--n4); --piso: var(--n5); --astro: #ffe9c2; }
 .blog svg { display: block; }
 .blog .fig { overflow: visible; }
-/* La llama lleva siempre el borde oscuro: adentro de una escena el tema no la da vuelta. */
-.blog .llg-svg { --ink: #171126; --magenta: #ff5cb3; --yellow: #ffd24d; --teal: #17c3b2; --orange: #ff8b3d; --purple: #9b7bff; overflow: visible; }
+.blog .llg-svg { overflow: visible; }
+.ll-cuerpo { transform-origin: 50% 91%; }
 
 /* ------------------------------------------------ las teclas */
 .bl-tecla {
@@ -64,11 +64,12 @@
 .bl-mundo p { max-width: 44ch; margin-top: clamp(14px, 2.4vh, 24px); font-size: clamp(19px, 2.1vw, 28px); line-height: 1.32; font-weight: 650; text-shadow: var(--sombra-mundo); text-wrap: balance; }
 .bl-mundo .bl-tecla { width: min(100%, 860px); min-height: clamp(72px, 10vh, 96px); font-size: clamp(25px, 3vw, 38px); }
 .bl-paisaje { position: absolute; inset: auto 0 0; z-index: -1; width: 100%; height: 62%; }
+.bl-paisaje path { stroke: rgba(255, 246, 233, .2); stroke-width: 7; }
 .bl-paisaje .c1 { fill: var(--cerro-1); } .bl-paisaje .c2 { fill: var(--cerro-2); } .bl-paisaje .c3 { fill: var(--piso); }
 /* Las estrellas, sueltas y sin orden, y nunca detrás de las letras. */
 .bl-mundo::before, .bl-escena::before {
   content: ""; position: absolute; inset: 0; z-index: -2; opacity: var(--estrellas);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='340' fill='%23fff6e9'%3E%3Cpath d='M37 41h4v4h-4zM112 96h3v3h-3zM168 22h3v3h-3zM231 71h4v4h-4zM291 33h3v3h-3zM352 112h3v3h-3zM418 54h4v4h-4zM66 168h3v3h-3zM196 151h3v3h-3zM306 188h4v4h-4zM441 171h3v3h-3zM21 255h3v3h-3zM138 236h4v4h-4zM249 262h3v3h-3zM389 248h3v3h-3zM94 311h3v3h-3zM333 309h4v4h-4zM143 60h3v3h3v3h-3v3h-3v-3h-3v-3h3zM385 20h3v3h3v3h-3v3h-3v-3h-3v-3h3zM50 116h3v3h3v3h-3v3h-3v-3h-3v-3h3z'/%3E%3C/svg%3E");
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='340' fill='%23fff6e9'%3E%3Cpath d='M37 43a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM112 97.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM168 23.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM231 73a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM291 34.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM352 113.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM418 56a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM66 169.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM196 152.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM306 190a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM441 172.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM21 256.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM138 238a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM249 263.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM389 249.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM94 312.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM333 311a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM144.5 57.5q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7zM386.5 17.5q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7zM51.5 113.5q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7z'/%3E%3C/svg%3E");
 }
 .bl-mundo::before { -webkit-mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); }
 /* La luna. En la compu va en la esquina: cada sistema trae su letra, algunas bastante más anchas, y el título no llega hasta ahí con
@@ -78,16 +79,20 @@
   background: var(--astro); box-shadow: 0 0 0 14px rgba(255, 246, 233, .16), 0 0 70px 20px rgba(255, 246, 233, .3);
 }
 .bl-mundo::after { content: ""; }
-/* La gente parada en el borde de la tecla. */
-.bl-gente { --ancho: clamp(74px, 10vw, 138px); display: flex; align-items: flex-end; justify-content: center; margin-top: auto; padding-top: 24px; }
+/* La gente parada en el borde de la tecla. En una pantalla baja va más chica, así la tecla se ve entera sin bajar. Es un dibujo: el toque pasa de largo, porque su cuadro llega hasta adentro de la tecla. */
+.bl-gente { --ancho: clamp(74px, min(10vw, 15vh), 138px); display: flex; align-items: flex-end; justify-content: center; margin-top: auto; padding-top: 24px; pointer-events: none; }
 .bl-gente > span { display: block; flex: none; width: var(--ancho); margin-inline: calc(var(--ancho) * -.07); }
 .bl-gente > span > svg { width: 100%; height: auto; }
-.bl-gente > .bl-llama { width: calc(var(--ancho) * 1.62); margin-inline: calc(var(--ancho) * -.1); z-index: 1; margin-bottom: -3px; }
+/* El piso de su imagen está un poco adentro: baja eso para pisar donde está la gente. Y arriba de las orejas tiene aire, que no ocupa lugar:
+   si no, en una compu baja la tecla quedaba afuera de la primera pantalla. */
+.bl-gente > .bl-llama { width: calc(var(--ancho) * 2.2); margin: calc(var(--ancho) * -.38) calc(var(--ancho) * -.34) calc(var(--ancho) * -.16); z-index: 1; }
 .bl-llama { position: relative; }
-/* Lo que lleva la llama va sobre el lomo, sin taparle el cuerpo. */
-.bl-llama .pix { position: absolute; width: 31%; height: auto; left: 23%; top: 17%; transform: rotate(-9deg); }
-@media (max-width: 860px) { .bl-gente { --ancho: 16vw; } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; width: clamp(56px, 7vw, 104px); margin-top: 22px; } }
-@media (max-width: 560px) { .bl-gente { --ancho: 27vw; } .bl-gente > .otra { display: none; } .bl-mundo::before { -webkit-mask: linear-gradient(transparent 54%, #000 62%); mask: linear-gradient(transparent 54%, #000 62%); } }
+/* Lo que lleva la llama va parado en el lomo, sobre el aguayo, y sin taparle el cuello. Las medidas son del cuadro de la pose `anima`. */
+.bl-llama .bl-cosa { position: absolute; width: 30%; height: auto; left: 29%; top: 24%; transform: rotate(-10deg); }
+@media (max-width: 860px) { .bl-gente { --ancho: min(16vw, 15vh); } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; width: clamp(56px, 7vw, 104px); margin-top: 22px; } }
+@media (max-width: 560px) { .bl-gente { --ancho: min(27vw, 11vh); } .bl-gente > .otra { display: none; } .bl-mundo::before { -webkit-mask: linear-gradient(transparent 54%, #000 62%); mask: linear-gradient(transparent 54%, #000 62%); } }
+/* En un celular corto se achica lo de arriba, nunca la tecla. */
+@media (max-width: 560px) and (max-height: 700px) { .bl-mundo:not(.bajo) { min-height: calc(100svh - 170px); padding-top: 20px; } .bl-otro + .bl-mundo:not(.bajo) { min-height: calc(100svh - 230px); } .bl-mundo:not(.bajo) h1 { font-size: 34px; } .bl-mundo p { margin-top: 10px; } .bl-gente { padding-top: 10px; } }
 
 /* ------------------------------------------------ los pasos */
 .bl-paso {
@@ -111,7 +116,8 @@
 .bl-escena > svg { position: relative; width: 100%; height: auto; }
 .bl-escena > svg.bl-paisaje { position: absolute; height: 46%; }
 .bl-escena text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; font-size: 23px; fill: #171126; }
-.bl-escena .v { fill: #fff6e9; stroke: #171126; stroke-width: 5; }
+.bl-escena .v { fill: #fff6e9; }
+.bl-escena .canto { fill: #171126; fill-opacity: .3; }
 .bl-escena .osc { fill: #171126; } .bl-escena text.cla { fill: #fff6e9; }
 .bl-escena .bar1 { fill: #cdbd9f; } .bl-escena .bar2 { fill: #e6dac2; }
 .bl-escena .tec { fill: #ff5cb3; } .bl-escena .tec-canto { fill: #a52f6e; }
@@ -166,9 +172,12 @@
   .viva .bl-gente > span { animation: bl-asoma .6s var(--rebote) both; animation-delay: calc(var(--i, 0) * 80ms); }
   .viva .bl-gente > span > .fig { transform-origin: 50% 100%; animation: bl-respira 1.7s ease-in-out calc(.7s + var(--i, 0) * 90ms) 2; }
   .viva .bl-gente > .bl-llama { animation: bl-trota 1.9s linear both; }
-  .viva .bl-llama .llg-svg { animation: bl-salto .38s ease-in-out 5; }
+  .viva .bl-llama .ll-cuerpo { animation: bl-salto .38s ease-in-out 5; }
+  .viva .bl-llama .bl-cosa { animation: bl-salto-carga .38s ease-in-out 5; }
 }
 @keyframes bl-asoma { from { transform: translateY(112%); } }
 @keyframes bl-respira { 50% { transform: scale(1.02, .965); } }
 @keyframes bl-trota { from { transform: translateX(-90vw); } }
 @keyframes bl-salto { 50% { transform: translateY(-9%); } }
+/* Sube lo mismo que la llama: el 9 % de ella es el 30 % de lo que lleva, que mide el 30 % de su ancho. */
+@keyframes bl-salto-carga { 50% { transform: translateY(-30%) rotate(-10deg); } }

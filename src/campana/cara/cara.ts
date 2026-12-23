@@ -2,17 +2,17 @@
  * La gente y los premios en el celular de quien participa (#773). Se paran sobre el cartel de cada pantalla, que ya está escrita y
  * anda sola: esto mira qué pantalla quedó a la vista y le agrega su dibujo. No cambia un texto, un botón ni una consulta.
  *
- * El personaje sale del nombre con que la persona entró. En la pestaña queda guardado el dibujo, nunca el nombre, para que quien
+ * El personaje sale del nombre con que la persona entró. En la pestaña queda guardado cómo es su dibujo, nunca el nombre, para que quien
  * recarga siga viéndose. Al usar otra cuenta se borra.
  */
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
 import { getLang } from "../../idioma";
 import { clave } from "../../personajes/clave";
-import type { Grilla } from "../../personajes/figuras";
+import { figuraDe, type Momento, type Persona } from "../../personajes/figuras";
 import { textoDelPremio } from "../formato";
 import { estado, siguioGanando } from "./estado";
-import { adorno, ADORNOS, cuadrosDe, deNoche, persona, tonosDe, type Cuadros } from "./figuras";
+import { adorno, ADORNOS, cuadrosDe, deNoche, persona, quienEs, tonosDe } from "./figuras";
 import { premio } from "./premio";
 
 /** Lo que muestra una pantalla sobre su cartel. */
@@ -34,67 +34,45 @@ export function escenaDe(raiz: ParentNode): { escena: Escena; cartel: HTMLElemen
 
 /* ------------------------------------------------ quién es la persona */
 
-/** Los cuadros de la persona: quieta, saludando, con un parpadeo y con los brazos arriba. */
-interface Yo {
-  readonly quieta: Cuadros;
-  readonly saluda: Cuadros;
-  readonly gana: Cuadros;
-}
-
 const LLAVE = `tinkazo.cara.${new URLSearchParams(location.search).get("s") ?? "demo"}`;
-let yo: Yo | null = null;
+/** Lo que hace falta para dibujar a la persona. No es su nombre, ni sale su nombre de ahí. */
+let yo: Persona | null = null;
 let deQuien: string | null = null;
-
-const enTexto = (cuadros: Cuadros): string[] => cuadros.map((g) => g.map((fila) => fila.join("")).join("/"));
-/** Un dibujo guardado, si de verdad lo es: filas iguales de cuadritos del 0 al 4. */
-function deTexto(v: unknown): Grilla | null {
-  if (typeof v !== "string" || v.length > 20_000 || !/^[0-4]+(?:\/[0-4]+)*$/.test(v)) return null;
-  const filas = v.split("/");
-  return filas.every((f) => f.length === filas[0]?.length) ? filas.map((f) => [...f].map(Number)) : null;
-}
 
 function guardar(): void {
   try {
-    if (yo) sessionStorage.setItem(LLAVE, JSON.stringify([yo.quieta, yo.saluda, yo.gana].map(enTexto)));
+    if (yo) sessionStorage.setItem(LLAVE, JSON.stringify(yo));
     else sessionStorage.removeItem(LLAVE);
   } catch {
     /* Sin almacenamiento, quien recarga ve a la gente sin su figura. */
   }
 }
 
-function recordada(): Yo | null {
+/** Quien estaba antes de recargar. Lo guardado que no se puede dibujar no es nadie: así se olvida también lo de una versión anterior. */
+function recordada(): Persona | null {
   try {
-    const guardado: unknown = JSON.parse(sessionStorage.getItem(LLAVE) ?? "null");
-    if (!Array.isArray(guardado)) return null;
-    const [quieta, saluda, gana] = guardado.map((c) => (Array.isArray(c) ? c.map(deTexto).filter((g) => g !== null) : []));
-    return quieta?.length && saluda?.length && gana?.length ? { quieta, saluda, gana } : null;
+    const de = JSON.parse(sessionStorage.getItem(LLAVE) ?? "null") as Persona;
+    return /^(#[\da-f]{6},?){42}$/.test(String(de.colores)) && figuraDe(de, "grande") ? de : null;
   } catch {
     return null;
   }
 }
 
-/** Los cuadros de una clave. Sin nombre es el hueco neutro, que no se confunde con nadie. */
-const dibujar = (quien: ReturnType<typeof clave>): Yo => ({
-  quieta: cuadrosDe(quien, "grande", undefined, "parpadea"),
-  saluda: cuadrosDe(quien, "grande", "saluda", undefined),
-  gana: cuadrosDe(quien, "grande", "gana"),
-});
-
 /** La persona de ahora. Quien está por anotarse todavía no es nadie: lo de antes se olvida. */
-function quienSoy(escena: Escena): Yo {
+function quienSoy(escena: Escena): Persona | null {
   if (escena === "previa") {
     yo = null;
     deQuien = null;
     guardar();
-    return dibujar(null);
+    return null;
   }
   const quien = clave(estado.nombre);
   if (quien && quien !== deQuien) {
     deQuien = quien;
-    yo = dibujar(quien);
+    yo = quienEs(quien);
     guardar();
   }
-  return (yo ??= recordada()) ?? dibujar(null);
+  return (yo ??= recordada());
 }
 
 /* ------------------------------------------------ las piezas de la escena */
@@ -150,13 +128,13 @@ function papelitos(): HTMLSpanElement {
 /** Lo último que se vistió: si la pantalla se repinta con lo mismo, vuelve el mismo dibujo y no nace de nuevo. */
 let puesta: { llave: string; el: HTMLElement; cuantos: number } | null = null;
 
-function armar(escena: Escena, cartel: HTMLElement, soy: Yo): HTMLElement {
+function armar(escena: Escena, cartel: HTMLElement, soy: Persona | null): HTMLElement {
   const el = caja(`cara cara-${escena}`, gente(0, 0));
   el.setAttribute("aria-hidden", "true");
-  const yoCon = (cuadros: Cuadros, gana = false): HTMLSpanElement => persona(cuadros, "grande", "cara-yo", tonosDe(gana));
+  const yoCon = (...momentos: (Momento | undefined)[]): HTMLSpanElement => persona(cuadrosDe(soy, "grande", ...momentos), "cara-yo", tonosDe(momentos[0] === "gana"));
   if (escena === "previa") el.append(caja("cara-centro", premio(premioEscrito(cartel))));
-  else if (escena === "gano") el.append(caja("cara-centro", yoCon(soy.gana, true), premio(premioEscrito(cartel))));
-  else el.append(caja("cara-centro", yoCon(escena === "hola" || escena === "adentro" ? soy.saluda : soy.quieta)));
+  else if (escena === "gano") el.append(caja("cara-centro", yoCon("gana"), premio(premioEscrito(cartel))));
+  else el.append(caja("cara-centro", escena === "hola" || escena === "adentro" ? yoCon("saluda", undefined) : yoCon(undefined, "parpadea")));
   return el;
 }
 

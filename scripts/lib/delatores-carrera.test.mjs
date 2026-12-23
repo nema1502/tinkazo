@@ -80,7 +80,7 @@ describe("lo que ve la sala en una ronda", () => {
     if (o.repartos.tropiezo) variables.push("tropiezo");
     // Los cortes y la única de su lado de la subfila, si la ronda los tiene (los mide `senalesDeLaSubfila`, más abajo).
     for (const s of ["subfila-corte", "subfila-corte-celular", "subfila-sola", "subfila-sola-celular"]) if (o.repartos[s]) variables.push(s);
-    expect(Object.keys(o.repartos).sort()).toEqual(["carril", "entrada", "fila-grupo", "fila-grupo-celular", "recta-25", "recta-50", "recta-75", "recta-T15", "recta-T3", ...variables].sort());
+    expect(Object.keys(o.repartos).sort()).toEqual(["carril", "entrada", "fila-grupo", "fila-grupo-celular", "recta-25", "recta-50", "recta-75", "recta-T05", "recta-T15", "recta-T3", ...variables].sort());
     // Los obstáculos le tocan a cualquiera y los momentos de la recta dependen de la historia: sus medias dependen de cuáles tiene la ronda.
     expect(Object.keys(o.medias).filter((k) => !k.startsWith("obstaculo-") && !k.startsWith("momento-") && k !== "susto").sort()).toEqual(["echa-orden-lista", "tiempo-dif"]);
     // Sin tandas: ni tanda, ni portón, ni "la última en pasar".
@@ -745,9 +745,9 @@ describe("las pruebas sobre rondas de verdad", () => {
     expect(evaluarMedia(medias["echa-orden-lista"], { sd: 1 }).n).toBe(RONDAS);
   });
 
-  it("a tres segundos de la meta la ganadora cae en una de las cuatro de adelante y a 1,5 s en una de las tres, parejo: el casillero de más no recibe nunca nada", () => {
+  it("a tres segundos de la meta la ganadora cae en una de las cuatro de adelante y sigue siéndolo a 1,5 s y a 0,5 s, parejo: el casillero de más no recibe nunca nada", () => {
     const { repartos } = juntar(18);
-    for (const [senal, tope] of [["recta-T3", 4], ["recta-T15", 3]]) {
+    for (const [senal, tope] of [["recta-T3", 4], ["recta-T15", 4], ["recta-T05", 4]]) {
       const r = repartos[senal];
       expect(r.conteos, senal).toHaveLength(tope + 1);
       expect(r.conteos[tope], `${senal}: la ganadora afuera`).toBe(0);

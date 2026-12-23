@@ -310,12 +310,12 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(texto("en", "tmLlaveDatos")).toMatch(DOS_VECES);
   });
 
-  it("los sorteos que quedan se usan desde un aparato preparado; reconocida la cuenta de siempre, también con ella, y el gratis es uno por mes entre las dos", () => {
+  it("los sorteos que quedan se usan desde un aparato preparado; reconocida la cuenta de siempre, también con ella, y los gratis de cada mes se dan una sola vez entre las dos", () => {
     for (const l of IDIOMAS) expect(texto(l, "tmLlaveOtro"), l).not.toMatch(/se usan solo desde un aparato preparado|only work from a device you set up/u);
     expect(texto("es", "tmLlaveOtro")).toContain("Si preparaste un aparato, los sorteos oficiales que te quedan siguen con tu cuenta de Google y se usan desde los aparatos que prepares con ella.");
-    expect(texto("es", "tmLlaveOtro")).toContain("si reconocemos esa cuenta como tuya, por el mismo correo, los que te quedan se usan con tu aparato y con esa cuenta, y los gratis son uno por mes entre las dos. Si no, los de cada una se quedan en esa.");
+    expect(texto("es", "tmLlaveOtro")).toContain("si reconocemos esa cuenta como tuya, por el mismo correo, los que te quedan se usan con tu aparato y con esa cuenta, y los gratis de cada mes se dan una sola vez entre las dos cuentas. Si no, los de cada una se quedan en esa.");
     expect(texto("en", "tmLlaveOtro")).toContain("If you set up a device, the Live draws you have left stay with your Google account and work from the devices you set up with it.");
-    expect(texto("en", "tmLlaveOtro")).toContain("if we recognize that account as yours, by the same email, the ones you have left work with your device and with that account, and the free ones are one per month between the two. If not, each account keeps its own.");
+    expect(texto("en", "tmLlaveOtro")).toContain("if we recognize that account as yours, by the same email, the ones you have left work with your device and with that account, and each month's free ones are given only once between the two accounts. If not, each account keeps its own.");
     // Lo que dice el texto es lo que hace el portero: el sello con la llave lee también la bolsa de la cuenta de siempre unida.
     expect(leer("workers/patrocinio/src/cupos.ts")).toContain("const [donde, enlaces] = this.dondeDeLaBolsa(persona, null);");
     expect(leer("terminos.html")).toContain(`data-i="tmLlaveOtro">${texto("es", "tmLlaveOtro")}<`);

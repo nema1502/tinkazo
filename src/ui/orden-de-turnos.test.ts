@@ -21,13 +21,12 @@ const huella = Uint8Array.from({ length: 32 }, (_, i) => (i * 91 + 5) & 255);
 const nombres = (n: number): string[] => Array.from({ length: n }, (_, i) => `Persona <${i + 1}> & Co`);
 /** El sorteo de verdad: todas las personas, en el orden que decide el número. */
 const ganadoresDe = (n: number): number[] => select(numero, huella, n, n);
-const avatar = (nombre: string): string => `data:cara-${nombre.length}`;
 const TAMANOS = [2, 12, 300];
 
 const pintar = (names: string[], winners: number[], prize: string): HTMLElement => {
   const caja = document.createElement("div");
   caja.id = "winner-cards";
-  caja.innerHTML = htmlDeGanadores({ names, winners, prize, reemplazo: true, avatar });
+  caja.innerHTML = htmlDeGanadores({ names, winners, prize, reemplazo: true });
   document.body.replaceChildren(caja);
   return caja;
 };

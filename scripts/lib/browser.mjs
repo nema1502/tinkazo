@@ -249,6 +249,10 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       // El idioma de una persona de acá: sin esto el navegador sin interfaz
       // toma el del sistema, y la página elige idioma según el navegador.
       "--lang=es-BO",
+      // El show con su movimiento, que es lo que se mide. Hay máquinas (las de Windows de GitHub) con las animaciones del sistema
+      // apagadas: ahí la página se salta el juego y el auditor miraba un show que no estaba. Quien prueba el movimiento apagado lo
+      // pide en su página, con `Emulation.setEmulatedMedia`, y eso manda.
+      "--force-prefers-no-reduced-motion",
       "--no-first-run",
       "--no-default-browser-check",
       // Sin esto el contexto de audio nace suspendido y no avanza su reloj: el
@@ -385,4 +389,20 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       await cerrar();
     },
   };
+}
+
+/**
+ * Corre `fn` en la página con `args` como argumentos (DevTools los pasa como valores, `Runtime.callFunctionOn` sobre `window`)
+ * y devuelve lo que devuelve. Ningún valor se pega adentro de un código: `fn` tiene que bastarse sola, sin nada de afuera.
+ */
+export async function enLaPagina(page, fn, ...args) {
+  const objectGroup = "en-la-pagina";
+  try {
+    const { result: ventana } = await page.send("Runtime.evaluate", { expression: "window", objectGroup });
+    const r = await page.send("Runtime.callFunctionOn", { functionDeclaration: fn.toString(), objectId: ventana.objectId, arguments: args.map((value) => ({ value })), returnByValue: true, awaitPromise: true, objectGroup });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  } finally {
+    await page.send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => undefined);
+  }
 }

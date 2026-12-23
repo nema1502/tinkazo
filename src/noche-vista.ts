@@ -33,6 +33,7 @@ export const CLAVES_DE_LA_NOCHE = [
   "nocheOtraParteUna",
   "nocheOtrasPartes",
   "nocheSinComprobar",
+  "nocheNoCuadra",
   "nocheParteSinOtras",
   "nocheEntraron",
   "nocheSalieron",
@@ -49,6 +50,7 @@ export const CLAVES_DE_LA_NOCHE = [
   "nocheYMas",
   "evTituloNoche",
   "evDetalleNoche",
+  "evDetalleNocheDespues",
   "evTituloMirandoNoche",
   "evTituloParteSola",
   "evDetalleParteSola",
@@ -85,7 +87,7 @@ export function lineasDeLaNoche(n: Noche, o: { conEvento: boolean; comprobante?:
   const lineas: LineaDeLaNoche[] = [];
   const amarillo = o.conEvento && !o.comprobante;
   // Un sorteo del enlace que no se pudo comprobar tampoco deja decir que están todos: se dice en su línea.
-  const limpia = n.escondidos.length === 0 && n.fuera.length === 0 && n.sinSaber.length === 0 && !n.sinComprobar?.length;
+  const limpia = n.escondidos.length === 0 && n.fuera.length === 0 && n.sinSaber.length === 0 && !n.sinComprobar?.length && !n.noCuadran?.length;
   const cuantos = n.enElEvento.length;
   // Los que el enlace dice que van en otra parte del evento: no están acá, así que no hay "están todos acá".
   const enOtra = n.enOtraParte?.length ?? 0;
@@ -105,6 +107,7 @@ export function lineasDeLaNoche(n: Noche, o: { conEvento: boolean; comprobante?:
   }
   for (const s of n.fuera) lineas.push({ tipo: "neutral", texto: con(t(s.id ? "nocheOtro" : "nocheOtroSinNumero"), s) });
   for (const s of n.sinComprobar ?? []) lineas.push({ tipo: "neutral", texto: con(t("nocheSinComprobar"), s) });
+  for (const s of n.noCuadran ?? []) lineas.push({ tipo: "neutral", texto: con(t("nocheNoCuadra"), s) });
   if (!o.conEvento && limpia && n.completo) lineas.push({ tipo: "neutral", texto: t("nocheUno") });
   for (const s of n.sinSortear) lineas.push({ tipo: "neutral", texto: con(t("nocheSinSortear"), s) });
   for (const s of n.sinSaber) lineas.push({ tipo: "neutral", texto: con(t("nocheSinSaber"), s) });

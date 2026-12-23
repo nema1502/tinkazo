@@ -270,6 +270,40 @@ describe("nuevo-juego: encender", () => {
     expect(mensaje).toContain("--desde public/juegos/portada --tam 360x203 --out public/juegos/portada");
   });
 
+  it("si dejó sus cambios listos, los aplica en el mismo paso, con los saltos de línea de cada archivo", () => {
+    const raiz = juegoListo();
+    mkdirSync(join(raiz, "scripts/encendidos"), { recursive: true });
+    writeFileSync(join(raiz, "a.html"), "<p>Siete juegos</p>\n<i>uno</i>\n");
+    writeFileSync(join(raiz, "b.md"), "| uno |\r\n| fin |\r\n");
+    writeFileSync(join(raiz, "scripts/encendidos/prueba.json"), JSON.stringify([
+      { archivo: "a.html", antes: "Siete", despues: "Ocho" },
+      { archivo: "a.html", antes: "<i>uno</i>\n", despues: "<i>uno</i>\n<i>prueba</i>\n" },
+      { archivo: "b.md", antes: "| uno |\n", despues: "| uno |\n| $& |\n" },
+    ]));
+    encender({ raiz, id: "prueba", dryRun: true });
+    expect(leer(raiz, "a.html")).toContain("Siete");
+    const r = encender({ raiz, id: "prueba" });
+    expect(leer(raiz, "a.html")).toBe("<p>Ocho juegos</p>\n<i>uno</i>\n<i>prueba</i>\n");
+    expect(leer(raiz, "b.md")).toBe("| uno |\r\n| $& |\r\n| fin |\r\n");
+    expect(leer(raiz, CATALOGO)).toContain("selector: true");
+    expect(r.siguientes.join(" ")).toContain("2 archivos");
+    expect(r.siguientes.join(" ")).toContain("fechas-del-mapa.mjs");
+  });
+
+  it("si el sitio cambió y un cambio ya no encaja, lo dice y no escribe nada", () => {
+    const raiz = juegoListo();
+    mkdirSync(join(raiz, "scripts/encendidos"), { recursive: true });
+    writeFileSync(join(raiz, "a.html"), "uno dos dos");
+    writeFileSync(join(raiz, "scripts/encendidos/prueba.json"), JSON.stringify([
+      { archivo: "a.html", antes: "uno", despues: "1" },
+      { archivo: "a.html", antes: "dos", despues: "2" },
+      { archivo: "c.html", antes: "tres", despues: "3" },
+    ]));
+    expect(() => encender({ raiz, id: "prueba" })).toThrow(/quedó viejo: en a\.html[^]*c\.html/);
+    expect(leer(raiz, "a.html")).toBe("uno dos dos");
+    expect(leer(raiz, CATALOGO)).toContain("selector: false");
+  });
+
   it("en seco no escribe, y un id que no existe se rechaza", () => {
     const raiz = juegoListo();
     encender({ raiz, id: "prueba", dryRun: true });

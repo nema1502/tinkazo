@@ -98,12 +98,33 @@ function destinoTrasCambiar(): HTMLElement | null {
 }
 
 /**
+ * En la pantalla del mundo la lista vive en Tu gente y lo de los momentos está tapado por la hoja de estilos: `focus()` ahí no hace nada.
+ * Va al primero que de verdad lo recibe. `false` fuera del mundo.
+ */
+function enfocarEnElMundo(escribe: boolean): boolean {
+  if (!document.body.hasAttribute("data-mundo-vivo")) return false;
+  trasLaPintura(() => {
+    for (const s of [...(escribe ? ["#ta", "#mundo-nombre"] : []), "#mundo-pegar", "#btn-recuperar", ".mu-cuantas", "#btn-freeze"]) {
+      const el = document.querySelector<HTMLElement>(s);
+      if (!el) continue;
+      const nota = notaALaVista();
+      if (nota) atarLaNota(el, true);
+      el.focus({ preventScroll: true });
+      if (document.activeElement === el) return;
+      if (nota) atarLaNota(el, false);
+    }
+  });
+  return true;
+}
+
+/**
  * Devolver a la lista y Recuperar la lista anterior dejan el foco en Sellar. Con la herramienta por momentos Sellar vive en Todo
  * listo, escondido mientras se arma la lista: el foco va a lo que sigue en el momento (`enfocarLaTecla`). El que de verdad
  * recibe el foco lleva atada la nota mientras se vea, así el lector de pantalla vuelve a oír quiénes salieron.
  */
 export function enfocarConLaNota(): void {
   soltarLaNota();
+  if (enfocarEnElMundo(false)) return;
   enfocarLaTecla((destino) => {
     if (notaALaVista()) atarLaNota(destino, true);
   });
@@ -118,6 +139,7 @@ export function enfocarConLaNota(): void {
  * momento, nunca a un botón escondido (el foco caería al principio de la página) ni al cuadro.
  */
 export function enfocarTrasEmpezar(cuadro: HTMLTextAreaElement): void {
+  if (enfocarEnElMundo(!tactil())) return;
   if (!tactil()) {
     cuadro.focus({ preventScroll: true });
     return;

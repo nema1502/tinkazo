@@ -5,6 +5,7 @@
  * otra cosa. Cuando llega la cuenta del proveedor (`premio-entrada.ts`) se va.
  */
 import { getLang } from "../i18n";
+import { ponerBajoLaCabecera } from "../ui/bajo-la-cabecera";
 import { hacerDeLaTecla } from "./tecla";
 import { textoDelIngreso } from "./textos";
 
@@ -25,9 +26,7 @@ export function decirDondeLlegaElPremio(): void {
   boton.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
   boton.addEventListener("click", () => hacerDeLaTecla("abrir-proveedor"));
   linea.append(boton);
-  const cabecera = document.querySelector("header");
-  if (cabecera) cabecera.after(linea);
-  else document.body.prepend(linea);
+  ponerBajoLaCabecera(linea);
 }
 
 /** Saca la línea: ya está la cuenta del proveedor. */
