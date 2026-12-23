@@ -1,0 +1,11 @@
+/* La dirección con nombre de un evento, con la cara nueva: la placa y el campo de siempre (`n.css`), adentro del panel del comprobante corto. */
+.s-dir .n { min-height: 0; gap: 16px; padding: 26px 20px 24px; text-align: center; }
+.s-dir .n h1 { font-size: clamp(27px, 7vw, 40px); }
+.s-dir .n :is(.lead, .row, .cortina-puntos) { margin-top: 0; }
+.s-dir .n .nom-placa { border: 0; border-radius: 16px; background: #ffd24d; box-shadow: 0 6px 0 #a87b12; }
+.s-dir .n[data-estado="no-existe"] .nom-placa { border: 3px dashed var(--line); background: var(--field); color: var(--ink); box-shadow: none; }
+.s-dir .n-campo { border: 0; box-shadow: inset 0 0 0 2px var(--muted); }
+/* Con el zoom al doble, o el celular acostado, lo primero es qué pasó y dónde corregirlo. */
+@media (max-height: 480px) { .s-dir .s-encima { display: none; } }
+/* Con el campo para corregirla, Entrar se ve sin bajar. */
+@media (max-height: 820px) { .s-dir .s-dentro:has(.n[data-estado="no-existe"]) .s-encima { display: none; } }

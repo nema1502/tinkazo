@@ -1,9 +1,9 @@
 import type { Lang } from "../idioma";
 import { clave, type Clave } from "../personajes/clave";
 import { grilla, type Grilla, medidas, type Momento } from "../personajes/figuras";
-import { lugarEnLienzo, pintarFigura } from "../personajes/lienzo";
+import { coloresEnLienzo, lugarEnLienzo, pintarFigura } from "../personajes/lienzo";
 import { clavesDeLista } from "../personajes/lista";
-import { TONOS, TONOS_GANA, type Tonos } from "../personajes/tonos";
+import { AIRE_DEL_LUGAR, lejos, TONOS, TONOS_GANA, type Tonos } from "../personajes/tonos";
 import { cualPremio } from "../premios-vivos/cual";
 import { LADO as CUADRITOS } from "../premios-vivos/grilla";
 import { pintarPremio } from "../premios-vivos/lienzo";
@@ -16,12 +16,12 @@ import type { Figurantes } from "./pintar";
  */
 
 const { oscuro } = TONOS;
-/** El público va en los mismos tonos, más apagados cuanto más atrás: el que se mira es quien ganó. */
+/** El público va con sus colores, más perdidos en la noche cuanto más atrás: el que se mira es quien ganó. */
 const DE: Readonly<Record<Figura["tono"], Tonos>> = {
   gana: TONOS_GANA.oscuro,
   claro: oscuro,
-  publico: { ...oscuro, principal: "#b5aeab", medio: "#85766a", sombra: "#9d9592" },
-  fondo: { ...oscuro, principal: "#756f77", medio: "#5a4d52", sombra: "#676069" },
+  publico: { ...oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.3] },
+  fondo: { ...oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.55] },
 };
 
 /**
@@ -35,15 +35,14 @@ const listas = new WeakMap<readonly string[], ReadonlyMap<string, Clave | null>>
 
 /** Sigue el cuerpo de una figura desde su última fila de cuadritos hacia abajo, con su contorno y su resplandor a los costados. */
 function seguirElCuerpo(c: CanvasRenderingContext2D, g: Grilla, { x, y, celda, nivel, tono }: Figura, hasta: number): void {
-  const t = DE[tono], fila = g[g.length - 1] ?? [], x0 = Math.round(x - (fila.length * celda) / 2), alto = hasta - y + celda, arriba = y - celda;
-  const color = [undefined, t.principal, t.detalle, t.medio, t.sombra], borde = (veces: number): number => (nivel === "grande" ? veces * celda : Math.ceil((veces * celda) / 2));
-  const lados = [...(t.brillo ? [[t.brillo[0], borde(4)] as const, [t.brillo[1], borde(2)] as const] : []), [t.borde, borde(1)] as const];
+  const t = DE[tono], filas = coloresEnLienzo(g, t), fila = filas[filas.length - 1] ?? [], x0 = Math.round(x - (fila.length * celda) / 2), alto = hasta - y + celda, arriba = y - celda;
+  const borde = (veces: number): number => (nivel === "grande" ? veces * celda : Math.ceil((veces * celda) / 2));
+  const lados = [...(t.brillo ? [[t.brillo[0], borde(4)] as const, [t.brillo[1], borde(2)] as const] : []), [lejos(t.borde, t), borde(1)] as const];
   for (const [pinta, ancho] of lados) {
     c.fillStyle = pinta;
     fila.forEach((v, i) => v && c.fillRect(x0 + i * celda - ancho, arriba, celda + 2 * ancho, alto));
   }
-  fila.forEach((v, i) => {
-    const suyo = color[v];
+  fila.forEach((suyo, i) => {
     if (!suyo) return;
     c.fillStyle = suyo;
     c.fillRect(x0 + i * celda, arriba, celda, alto);

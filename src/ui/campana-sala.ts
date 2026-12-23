@@ -675,6 +675,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   const premioEl = q("cpo-premio");
   const qrBloque = q("cpo-qr");
   const qrImg = q<HTMLImageElement>("cpo-qr-img");
+  // Sin ofrecerle un nombre corto: guardaría en el servicio la dirección entera, con la clave que abre los nombres de quienes se anotan, y
+  // los términos prometen que esa clave no llega a ningún servidor (`nombre/en-campana.ts`).
   const enlaceQr = crearEnlaceDelQr({ tx, esperar: deps.esperar, vigente: enlaceParaMandar, poner: (bloque) => qrImg.after(bloque) });
   const numeroBloque = q("cpo-numero");
   const numeroEl = q("cpo-n");
@@ -1677,8 +1679,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   function enlaceParaMandar(): EnlaceParaMandar | null {
     const url = enlaceDelQr();
     if (vista !== "abierta" || campana?.identidad !== "persona" || url === null || pasoLaHora()) return null;
-    const hora = horaTexto(Math.min(paseVenceMs, cierraMs), campana.zona, deps.idioma());
-    return { url, empresa: campana.empresa.nombre, hora };
+    const hasta = Math.min(paseVenceMs, cierraMs);
+    return { url, empresa: campana.empresa.nombre, hora: horaTexto(hasta, campana.zona, deps.idioma()), queda: hasta - ahoraSala() };
   }
 
   /** El QR se dibuja en `pintarBloques`, cuando su recuadro está a la vista: ahí se puede medir el lugar que tiene. */
