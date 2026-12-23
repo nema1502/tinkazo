@@ -7,6 +7,7 @@ import { TEXTOS_CAMPANA } from "./campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "./campana/textos-crear";
 import { TEXTOS_PAGOS } from "./ui/pagos-textos";
 import { TEXTOS_COSTOS } from "./ui/costos-textos";
+import { TEXTOS_JUNTOS } from "./juntos/textos";
 import { esResultadoDeTurnos } from "./modos/turnos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
@@ -217,13 +218,15 @@ export interface Dict {
   cTroDuel: (a: string, b: string) => string;
   /** El cierre del trompo: nombra a quien gana sin decir "GANA", que ya lo dice el cartel de arriba. */
   cTroWin: (n: string, many?: boolean) => string;
-  cPinCount: (n: number) => string;
+  /** Cuántos dulces y cuántas estrellas hay adentro. */
+  cPinCount: (dulces: number, estrellas: number) => string;
   cPinOut: (n: string) => string;
   cPinOutMany: (ns: string[]) => string;
   cPinOutMore: (n: string, k: number) => string;
   cPinAlmost: (n: string) => string;
-  cPinPrize: (k: number) => string;
   cPinLast: (a: string, b: string) => string;
+  /** Con varias estrellas: cuántas personas faltan y cuántas estrellas hay. */
+  cPinLastMany: (faltan: number, estrellas: number) => string;
   cSapCount: (n: number) => string;
   cSapNear: (n: string) => string;
   cSapNext: (k: number, of: number) => string;
@@ -812,21 +815,25 @@ export const T: Record<Lang, Dict> = {
     cTroRecover: ["¡Y sigue bailando!", "¡No se cae!", "¡Se endereza!"],
     cTroDuelLbl: "CHOQUE",
     // --- Piñata. La de las posadas y los cumpleaños, con su canción.
-    cPinHang: ["¡Arriba la piñata!", "¡Ahí cuelga la piñata!", "¡Todos adentro de la piñata!"],
-    cPinCount: (n) => `¡${n} caramelos adentro, uno por nombre!`,
+    cPinHang: "¡Miren la estrella!",
+    // Un dulce para cada quien, menos quien se lleva una estrella. Si hay una para cada quien, solo estrellas.
+    cPinCount: (d, k) => {
+      const estrellas = k === 1 ? "una estrella" : `${k} estrellas`;
+      return d === 0 ? `¡${estrellas.replace(/^u/, "U")}!` : `¡${d === 1 ? "Un dulce" : `${d} dulces`} y ${estrellas}!`;
+    },
     // La palabra de la sala de la piñata: se ve grande en la escena con el primer palo y al entrar al último tramo.
     cPinDale: "¡DALE, DALE, DALE!",
-    cPinRain: ["¡Llueven caramelos!", "¡Se cayeron unos cuantos!", "¡Ahí van!"],
-    cPinOut: (n) => pick([`¡Cayó el caramelo de ${n}!`, `¡Se cayó el caramelo de ${n}!`, `¡Al piso el caramelo de ${n}!`]),
-    cPinOutMany: (ns) => pick([`¡Cayeron los caramelos de ${joinList(ns, "y")}!`, `¡Se cayeron los caramelos de ${joinList(ns, "y")}!`, `¡Al piso los caramelos de ${joinList(ns, "y")}!`]),
-    cPinOutMore: (n, k) => pick([`¡Cayeron el caramelo de ${n} y ${k} más!`, `¡Se cayeron el caramelo de ${n} y ${k} más!`]),
-    cPinMiss: ["¡Falló!", "¡Al aire!", "¡Casi le da!"],
-    cPinCrack: ["¡Se está rajando!", "¡Ya no aguanta!", "¡Cruje la piñata!"],
-    cPinAlmost: (n) => pick([`¡Casi se cae ${n}!`, `¡${n} se asoma!`, `¿Se queda ${n}?`]),
-    cPinLast: (a, b) => pick([`¡Quedan ${a} ${yE(b)} ${b} adentro!`, `¡Adentro solo ${a} ${yE(b)} ${b}!`]),
-    cPinBreak: ["¡SE ROMPIÓ!", "¡SE ABRIÓ LA PIÑATA!", "¡AHÍ CAE!"],
-    cPinLeft: "ADENTRO",
-    cPinListaOut: "CAYERON",
+    cPinRain: "¡Lluvia de dulces!",
+    cPinOut: (n) => `¡${n} lo atajó!`,
+    cPinOutMany: (ns) => `¡Dulces para ${joinList(ns, "y")}!`,
+    cPinOutMore: (n, k) => `¡Dulces para ${n} y ${k} más!`,
+    cPinMiss: "¡Uy, se escapó!",
+    cPinCrack: "¡Se ve la estrella!",
+    cPinAlmost: (n) => `¡Casi lo ataja ${n}!`,
+    cPinLast: (a, b) => `¡Faltan ${a} ${yE(b)} ${b}!`,
+    cPinLastMany: (f, k) => `¡Faltan ${f} y hay ${k} estrellas!`,
+    cPinBreak: "¡AHÍ VA LA ESTRELLA!",
+    cPinBreakMany: "¡AHÍ VAN LAS ESTRELLAS!",
     // --- Sapo: la rana del medio, un agujero por nombre y una argolla que se lanza.
     gameSapo: "Sapo",
     cSapMouth: ["¡La rana se la tragó y la escupió!", "¡Croac! ¡Se la tragó y la escupió!"],
@@ -990,7 +997,6 @@ export const T: Record<Lang, Dict> = {
     cTroWobbleAny: ["¡Se tambalea!", "¡Cabecea!", "¡Ojo, se inclina!"],
     gameTotora: "Balsas de totora",
     gamePinata: "Piñata",
-    cPinPrize: (k) => (enStand() ? (k > 1 ? pick(["¡Caen, pero también salen!", "¡Caen, y quedan entre los que salen!"]) : pick(["¡Cae, pero también sale!", "¡Cae, y queda entre los que salen!"])) : k > 1 ? pick(["¡Salen con premio!", "¡Se llevan premio y salen!"]) : pick(["¡Sale con premio!", "¡Se lleva premio y sale!"])),
     gameOruro: "La Entrada",
     // La Entrada: la sala aplaude con la banda, cada fraternidad se presenta y se queda entera.
     cOruClap: ["¡Aplaudan al ritmo de la banda!", "¡Palmas con la banda!", "¡Todos a aplaudir con la banda!"],
@@ -2468,7 +2474,7 @@ export const T: Record<Lang, Dict> = {
     loreTotoraQ: "¿De qué están hechas las balsas?",
     loreTotoraA: "De totora. El Diccionario de americanismos la describe como una planta de tallo erecto de hasta tres metros que se usa para techos, paredes y embarcaciones, y la registra en Bolivia. En el Titicaca se atan haces de totora y sale una balsa.",
     jgPinN: "Piñata",
-    jgPinB: "La estrella de siete picos colgada en el patio, con papel picado. Cada nombre es un caramelo adentro. Con cada palo caen algunos, y cuando se rompe, el último que quedaba baja despacio. Hasta doscientas.",
+    jgPinB: "La piñata de siete picos colgada en el patio, con papel picado. Adentro hay un dulce para cada quien, menos uno: en su lugar hay una estrella. Con cada palo, cada quien ataja su dulce. Cuando se abre, la estrella baja a las manos de quien gana. Hasta doscientas.",
     lorePinataQ: "¿De dónde sale la piñata?",
     lorePinataA: "Según el INAH de México, la piñata se popularizó en Acolman hace más de cuatro siglos. Allí, en la segunda mitad del siglo XVI, los frailes agustinos instauraron las misas de aguinaldo que después se volvieron las posadas. La original era una olla de barro con siete picos.",
     jgLuzN: "Luz roja, luz verde",
@@ -2504,7 +2510,7 @@ export const T: Record<Lang, Dict> = {
     gcStandChovena: "Bailan en rueda. Sale el último que sigue bailando.",
     gcStandChovenaMany: "Bailan en rueda. Salen los últimos que siguen bailando.",
     gcStandTrompo: "Los trompos chocan y se sacan. Sale el último que baila.",
-    gcStandPinata: "Cada palo suelta caramelos. Sale el último adentro.",
+    gcStandPinata: "Caen dulces para todos. Sale quien ataja la estrella.",
     gcStandOruro: "Carnaval de Oruro: sale quien llega al Socavón.",
     gcStandWheel: "Sale el gajo que queda bajo la flecha.",
     gcStandTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Sale la que cae en el vaso.",
@@ -2528,7 +2534,8 @@ export const T: Record<Lang, Dict> = {
     gcChovenaOrden: "Bailan en rueda. El último que sigue bailando tiene el turno 1.",
     gcChovenaMany: "Bailan en rueda. Los últimos en salir ganan premio.",
     gcTrompo: "Los trompos chocan y se sacan. Gana el último que baila.",
-    gcPinata: "Cada palo suelta caramelos. Gana el último adentro.",
+    gcPinata: "Caen dulces para todos. Gana quien ataja la estrella.",
+    gcPinataMany: "Caen dulces para todos. Ganan quienes atajan una estrella.",
     gcOruro: "Carnaval de Oruro: gana quien llega al Socavón.",
     gcTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Gana la que cae en el vaso.",
     gcWheel: "Gana el gajo que queda bajo la flecha.",
@@ -2572,7 +2579,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "Lo que queda guardado",
     tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, tu logo, si subiste uno, la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
     tmCortoT: "El enlace corto",
-    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. La copia no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
+    tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. Al mostrar la lista en grande o invitar a ver el sorteo en vivo, antes de sortear, queda igual una copia de la lista, protegida de la misma forma: quien abre ese enlace ve los nombres, también si después cambiás la lista. Esa copia la borra la página donde se hizo el sorteo: cuando tocás Terminar el en vivo, o a las doce horas del último sorteo. Si para entonces está cerrada, la borra la próxima vez que abras Tinkazo en ese mismo navegador. Si no volvés a abrirlo ahí, la copia queda hasta que nos pidas borrarla. El nombre que cada quien elige en su celular para que le avise si sale no se manda a ningún lado. La copia del comprobante no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
     tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
@@ -4421,20 +4428,23 @@ export const T: Record<Lang, Dict> = {
     cTroWobble: (n) => pick([`${n}'s top is wobbling!`, `${n} is staggering!`, `${n}'s top is going!`]),
     cTroRecover: ["And it keeps spinning!", "It won't fall!", "It straightens up!"],
     cTroDuelLbl: "CLASH",
-    cPinHang: ["Up goes the piñata!", "There hangs the piñata!", "Everyone is inside the piñata!"],
-    cPinCount: (n) => `${n} candies inside, one per name!`,
+    cPinHang: "Look at that star!",
+    cPinCount: (d, k) => {
+      const stars = k === 1 ? "one star" : `${k} stars`;
+      return d === 0 ? `${stars.replace(/^o/, "O")}!` : `${d === 1 ? "One candy" : `${d} candies`}${k === 1 ? " and" : ","} ${stars}!`;
+    },
     cPinDale: "HIT IT, HIT IT, HIT IT!",
-    cPinRain: ["It's raining candy!", "A handful fell out!", "There they go!"],
-    cPinOut: (n) => pick([`${n}'s candy fell out!`, `Down goes ${n}'s candy!`, `${n}'s candy hits the floor!`]),
-    cPinOutMany: (ns) => pick([`The candies of ${joinList(ns, "and")} fell out!`, `Down go the candies of ${joinList(ns, "and")}!`, `The candies of ${joinList(ns, "and")} hit the floor!`]),
-    cPinOutMore: (n, k) => pick([`The candies of ${n} and ${k} more fell out!`, `Down go the candies of ${n} and ${k} more!`]),
-    cPinMiss: ["Missed!", "Swinging at air!", "So close!"],
-    cPinCrack: ["It's cracking!", "It can't take much more!", "The piñata creaks!"],
-    cPinAlmost: (n) => pick([`${n} almost fell!`, `${n} peeks out!`, `Will ${n} hold on?`]),
-    cPinLast: (a, b) => pick([`${a} and ${b} left inside!`, `Only ${a} and ${b} inside!`]),
-    cPinBreak: ["IT BROKE!", "THE PIÑATA SPLIT OPEN!", "HERE IT COMES!"],
-    cPinLeft: "INSIDE",
-    cPinListaOut: "FELL OUT",
+    cPinRain: "Candy rain!",
+    cPinOut: (n) => `${n} caught it!`,
+    cPinOutMany: (ns) => `Candies for ${joinList(ns, "and")}!`,
+    cPinOutMore: (n, k) => `Candies for ${n} and ${k} more!`,
+    cPinMiss: "It got away!",
+    cPinCrack: "I see the star!",
+    cPinAlmost: (n) => `${n} almost got one!`,
+    cPinLast: (a, b) => `Only ${a} and ${b} left!`,
+    cPinLastMany: (f, k) => `${f} left, ${k} stars!`,
+    cPinBreak: "THERE GOES THE STAR!",
+    cPinBreakMany: "THERE GO THE STARS!",
     // --- Sapo: the frog in the middle, one hole per name and a ring to toss.
     gameSapo: "Sapo",
     cSapMouth: ["The frog swallowed it and spat it out!", "Ribbit! Swallowed, then spat out!"],
@@ -4591,7 +4601,6 @@ export const T: Record<Lang, Dict> = {
     cTroWobbleAny: ["It's wobbling!", "It's staggering!", "Careful, it's leaning!"],
     gameTotora: "Reed boats",
     gamePinata: "Piñata",
-    cPinPrize: (k) => (enStand() ? pick(["Down, but picked too!", "Out, and picked too!"]) : k > 1 ? pick(["Out with prizes!", "They take prizes and leave!"]) : pick(["Out with a prize!", "Takes a prize and leaves!"])),
     gameOruro: "La Entrada",
     // La Entrada: the room claps with the band, every group passes by and stays behind whole.
     cOruClap: ["Clap along with the band!", "Clap to the band's beat!", "Everyone, clap with the band!"],
@@ -6015,7 +6024,7 @@ export const T: Record<Lang, Dict> = {
     loreTotoraQ: "What are the boats made of?",
     loreTotoraA: "Totora reed. The Dictionary of Americanisms describes it as a plant with an upright stem up to three meters tall, used for roofs, walls and boats, and records it in Bolivia. On the Titicaca, bundles of totora are tied together into a boat.",
     jgPinN: "Piñata",
-    jgPinB: "The seven-pointed star hanging in the courtyard, under papel picado. Each name is a candy inside. Every swing drops a few, and when it breaks, the last one left comes down slowly. Up to two hundred.",
+    jgPinB: "The seven-pointed pinata hanging in the courtyard, under papel picado. Inside there is a candy for everyone but one, and a star in its place. With every swing, someone catches their candy. When it opens, the star comes down to the hands of whoever wins. Up to two hundred.",
     lorePinataQ: "Where does the piñata come from?",
     lorePinataA: "According to Mexico's INAH, the piñata became popular in Acolman over four centuries ago. There, in the second half of the 16th century, the Augustinian friars started the Christmas masses that later became the posadas. The original was a clay pot with seven points.",
     jgOruN: "La Entrada",
@@ -6043,7 +6052,7 @@ export const T: Record<Lang, Dict> = {
     gcStandChovena: "They dance in a ring. The last one still dancing is picked.",
     gcStandChovenaMany: "They dance in a ring. The last ones still dancing are picked.",
     gcStandTrompo: "Tops knock each other out. The last one spinning is picked.",
-    gcStandPinata: "Every swing drops candy. The last one inside is picked.",
+    gcStandPinata: "Candy for everyone. Whoever catches the star is picked.",
     gcStandOruro: "Oruro Carnival: whoever reaches the Socavón is picked.",
     gcStandWheel: "The slice under the pointer is picked.",
     gcStandTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup is picked.",
@@ -6067,7 +6076,8 @@ export const T: Record<Lang, Dict> = {
     gcChovenaOrden: "They dance in a ring. The last one still dancing has turn 1.",
     gcChovenaMany: "They dance in a ring. The last ones out win prizes.",
     gcTrompo: "Tops knock each other out. The last one spinning wins.",
-    gcPinata: "Every swing drops candy. The last one inside wins.",
+    gcPinata: "Candy for everyone. Catch the star and win.",
+    gcPinataMany: "Candy for everyone. Catch a star and win.",
     gcOruro: "Oruro Carnival: whoever reaches the Socavón wins.",
     gcTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup wins.",
     gcWheel: "The slice under the pointer wins.",
@@ -6110,7 +6120,7 @@ export const T: Record<Lang, Dict> = {
     tmQ4T: "What gets stored",
     tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, your logo, if you uploaded one, the campaign you are putting together on the campaign page, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
     tmCortoT: "The short link",
-    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. The copy doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
+    tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. Showing the list full screen or inviting people to watch live, before the draw, also keeps a copy of the list, protected the same way: whoever opens that link sees the names, even if you change the list later. That copy is deleted by the page where the draw was made: when you tap End the live view, or twelve hours after the last draw. If it's closed by then, it deletes it the next time you open Tinkazo in that same browser. If you never open it there again, the copy stays until you ask us to delete it. The name each person picks on their phone, so it tells them if they come up, isn't sent anywhere. The copy of the receipt doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
     tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
@@ -7657,6 +7667,9 @@ Object.assign(T.en, TEXTOS_PAGOS.en);
 // Lo que se ve cuando el modo Oficial frena algo para no costar de más (`src/ui/costos-textos.ts`).
 Object.assign(T.es, TEXTOS_COSTOS.es);
 Object.assign(T.en, TEXTOS_COSTOS.en);
+// La noche en vivo: un enlace para todo el evento (`src/juntos/`).
+Object.assign(T.es, TEXTOS_JUNTOS.es);
+Object.assign(T.en, TEXTOS_JUNTOS.en);
 // El acceso al modo Oficial con cupón y lo que queda de sorteos oficiales tienen sus textos aparte (`alta-textos.ts`).
 Object.assign(T.es, TEXTOS_ALTA.es);
 Object.assign(T.en, TEXTOS_ALTA.en);

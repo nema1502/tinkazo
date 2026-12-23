@@ -4,6 +4,7 @@ import type { Clave } from "../personajes/clave";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { COLOR, entre01, escribir, medirLugar, mezcla, parrafo, pintarFondo, polvo, premioSuelto } from "./lienzo";
 import { RENGLON } from "./letra";
+import type { Munecos } from "./munecos";
 import { gente } from "./publico";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
@@ -35,7 +36,7 @@ function escalon(c: Pincel, x: number, y: number, ancho: number, alto: number, u
   });
 }
 
-export function escenaDelPremio(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[]): Escena {
+export function escenaDelPremio(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Escena {
   const vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma], muestra = dibujos.slice(0, 3), varios = muestra.length > 1;
   const nombres = [...new Set(s.ganaron.map((g) => g.premio.trim()).filter(Boolean))];
   const titulo = textos.seSortea(s.ganaron.length, s.personas ?? new Set(s.participantes).size), quieto = CAEN_EN[muestra.length - 1] ?? 0;
@@ -44,7 +45,7 @@ export function escenaDelPremio(s: SorteoDelVideo, m: Medida, caras: readonly (C
   const paso = lado + 8, lugares = muestra.map((_, i) => cx + (i - (muestra.length - 1) / 2) * paso);
   // El del medio va más alto, como en un podio.
   const altoDe = (i: number): number => piso - (varios ? (muestra.length === 3 && i !== 1 ? 0 : 60) : 0);
-  const publico = gente(caras, { x: 0, ancho: m.ancho, arriba: vertical ? 1130 : 640, abajo: m.alto }, vertical ? 6 : 5);
+  const publico = gente(caras, { x: 0, ancho: m.ancho, arriba: vertical ? 1130 : 640, abajo: m.alto }, vertical ? 6 : 5, [], munecos);
 
   return {
     segundos: 2.4,

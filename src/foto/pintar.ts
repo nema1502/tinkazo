@@ -71,6 +71,8 @@ export interface Imagenes {
 export interface Figurantes {
   figura: (c: Ctx, g: Figura) => void;
   premio: (c: Ctx, p: Extract<Pieza, { tipo: "premio" }>) => void;
+  /** Hace antes los muñecos de quienes salen en este plan. Sin esperarlo, o si acá no van, salen con su figura. */
+  preparar?: (plan: Plan) => Promise<void>;
 }
 
 /** Un rectángulo con las esquinas redondeadas. Con arcos: los navegadores de hace unos años no traen `roundRect`. */
@@ -190,11 +192,12 @@ export function pintarPlan(c: Ctx, plan: Plan, imagenes: Imagenes = {}): void {
 }
 
 /** Un lienzo con la foto que arma `planDe`. Lanza si el navegador no puede dibujar. */
-export function lienzoDe(planDe: (medir: Medidor) => Plan, imagenes: Imagenes = {}): HTMLCanvasElement {
+export async function lienzoDe(planDe: (medir: Medidor) => Plan, imagenes: Imagenes = {}): Promise<HTMLCanvasElement> {
   const lienzo = document.createElement("canvas");
   const c = lienzo.getContext("2d");
   if (!c) throw new Error("sin lienzo 2d");
   const plan = planDe(medidorDe(c));
+  await imagenes.figurantes?.preparar?.(plan);
   // Cambiar el tamaño limpia el lienzo: se pinta recién después.
   lienzo.width = plan.w;
   lienzo.height = plan.h;
