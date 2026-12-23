@@ -20,7 +20,9 @@ import { azarDelLugar, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeG
 import { wheelFinalView, wheelInBox, wheelSelectedBody } from "./wheel-zoom-final";
 import { BANDA_DEL_GAJO, LLEGA_S, MEDALLA_EN, cajaDeLaRueda, cartelQueViene, gajoDeLaFlecha, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, ritmoSinSaltos, techoDelRebote, tomaDeLaCorona } from "./wheel-corona";
 import { respuestasDeLaCadena, respuestasRuleta } from "./wheel-nino";
+import { conMundo } from "../cara";
 import { CREAM, INK, YELLOW, contorno, mountPixi, type PixiStage } from "./stage";
+import { placaDelShow } from "../placas";
 import type { Zona } from "./encuadre";
 import { zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
@@ -449,7 +451,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     lugarPintado = false;
     for (let i = 0; i < tamMax; i++) {
       const row = new Container();
-      const fondo = new Graphics().rect(4 * k, 4 * k, colW, rh).fill(INK).rect(0, 0, colW, rh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
+      const fondo = conMundo() ? placaDelShow(new Graphics(), 0, 0, colW, rh, 10 * k, 1.5 * k) : new Graphics().rect(4 * k, 4 * k, colW, rh).fill(INK).rect(0, 0, colW, rh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
       const lugar = new Graphics().rect(0, 0, colW, rh).fill(YELLOW).stroke({ width: 4 * k, color: INK });
       lugar.visible = false;
       const bar = new Graphics();
@@ -783,7 +785,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const mid = G.alto || side < 240 * k;
     const pw = mid ? Math.min(sw - 32 * k, 520 * k) : Math.min(520 * k, side);
     bigBar = new Graphics();
-    bigPlate.addChild(new Graphics().rect(6 * k, 6 * k, pw, ph).fill(INK).rect(0, 0, pw, ph).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 4 * k, color: YELLOW }), bigBar);
+    bigPlate.addChild(conMundo() ? placaDelShow(new Graphics(), 0, 0, pw, ph, 18 * k, 2 * k) : new Graphics().rect(6 * k, 6 * k, pw, ph).fill(INK).rect(0, 0, pw, ph).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 4 * k, color: YELLOW }), bigBar);
     bigAv = new Sprite(S.face(names[0] ?? ""));
     bigAv.width = bigAv.height = 56 * k;
     bigAv.position.set(38 * k, (ph - 56 * k) / 2);
@@ -1535,7 +1537,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const maxW = plateBox.w - 130 * u;
       bigName.scale.set(1);
       if (bigName.width > maxW) bigName.scale.set(maxW / bigName.width);
-      bigBar.clear().rect(0, 0, 26 * u, plateBox.h).fill(S.color(cur));
+      if (!conMundo()) bigBar.clear().rect(0, 0, 26 * u, plateBox.h).fill(S.color(cur));
     }
     if (conMarcas && !grupos) insigniaDeLaPlaca();
     // Con el 3D: lo que el 2D ya puso en este cuadro (src/games/tres/wheel-3d.ts), que `dibujar3D` dibuja con la cámara puesta.

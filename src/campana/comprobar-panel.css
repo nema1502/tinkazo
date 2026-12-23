@@ -1,0 +1,39 @@
+/* La ventana de Comprobar yo. Baja con su módulo. Usa los colores de la página donde se abre: la campaña o el evento en vivo. */
+.cyo { position: fixed; inset: 0; z-index: 2147483000; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(12 8 22 / .62); color: var(--ink); outline: none; overflow: hidden auto; overscroll-behavior: contain; }
+/* Lo que el dibujo sobresale por arriba de la caja: sin este lugar, en un celular bajo la cabeza queda donde no se puede bajar a verla. */
+@media (min-height: 601px) { .cyo:has(.cyo-figura):not([data-estado="distinto"], [data-estado="fuera"]) { padding-top: 64px; } }
+.cyo[open] { display: flex; flex-direction: column; }
+.cyo:not([open]) { display: none; }
+.cyo::backdrop { background: none; }
+.cyo-caja { position: relative; display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 520px; margin: auto auto 0; padding: 22px 18px max(20px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--card); text-align: center; animation: cyo-sube .32s cubic-bezier(.2, 1.2, .4, 1) both; }
+.cyo-figura { height: 92px; margin-top: -78px; }
+.cyo-figura > * { display: inline-block; width: auto; height: 100%; max-width: 100%; border-radius: 20px; }
+/* Quien festeja no va al lado de un aviso de que algo no coincide. */
+.cyo:is([data-estado="distinto"], [data-estado="fuera"]) .cyo-figura { display: none; }
+.cyo-voz { display: grid; gap: 10px; }
+.cyo .cyo-t { margin: 0; color: inherit; font-size: clamp(21px, 7.6vw, 36px); font-weight: 900; line-height: 1.06; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.cyo .cyo-b { margin: 0; color: var(--ink2); font-size: 17px; font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.cyo-lista { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; text-align: left; }
+.cyo-lista li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; margin: 0; padding: 12px; border-radius: 18px; background: var(--field); }
+.cyo-lista svg { width: 40px; height: 40px; padding: 7px; border-radius: 50%; background: var(--ink2); fill: none; stroke: var(--card); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.cyo-lista [data-r="si"] svg { background: #17c3b2; stroke: #191919; animation: cyo-salta .4s ease-out both; }
+.cyo-lista li:nth-child(2) svg { animation-delay: .12s; }
+.cyo-lista li:nth-child(3) svg { animation-delay: .24s; }
+.cyo-lista [data-r="no"] svg { background: #ff8b3d; stroke: #191919; }
+.cyo-lista [data-r="leyendo"] svg { background: none; stroke: var(--ink2); animation: cyo-gira .9s linear infinite; }
+.cyo-que { font-size: 17px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.cyo-que small { display: block; margin-top: 2px; color: var(--ink2); font-size: 16px; font-weight: 600; }
+.cyo-acc { display: grid; gap: 14px; }
+.cyo-acc .primary { width: 100%; min-height: 58px; margin: 0; font-size: 19px; }
+.cyo-otro { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 8px 16px; border: 0; border-radius: 14px; background: var(--boton, var(--field)); color: var(--ink); box-shadow: 0 4px 0 var(--canto-boton, var(--line)); font: inherit; font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+.cyo-otro:active { transform: translateY(4px); box-shadow: none; }
+.cyo :is(button, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+@keyframes cyo-sube { from { transform: translateY(40px); opacity: 0; } }
+@keyframes cyo-salta { from { transform: scale(.4); } 60% { transform: scale(1.14); } }
+@keyframes cyo-gira { to { transform: rotate(360deg); } }
+@media (min-width: 640px) and (min-height: 620px) { .cyo-caja { margin: auto; padding: 28px; border-radius: 28px; } }
+@media (max-height: 600px) { .cyo-figura { display: none; } }
+/* Con la pantalla muy ampliada, o acostada, lo que se lee va primero y la acción principal queda pegada abajo, a la vista. */
+@media (max-height: 520px) { .cyo-acc { display: contents; } .cyo-acc .primary { position: sticky; bottom: 10px; z-index: 1; min-height: 50px; padding-block: 6px; font-size: 17px; } .cyo-caja { gap: 12px; padding-top: 16px; } .cyo-lista li { padding: 8px 10px; } }
+@media (max-width: 250px) { .cyo-caja { padding-inline: 10px; } .cyo-lista li { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; } .cyo-lista svg { width: 28px; height: 28px; padding: 5px; } }
+@media (prefers-reduced-motion: reduce) { .cyo-caja, .cyo-lista svg { animation: none !important; } }
