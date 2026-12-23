@@ -184,7 +184,61 @@ Detrás de `?vitrina=1`, elegir el juego en la herramienta es pasar cartas (`src
 
 `TINKAZO_GPU=1 CDP_PORT=<puerto> node scripts/audit-vitrina.mjs --base http://localhost:4173` lo comprueba en Chrome. Necesita la placa de video, así que no corre en la CI: **se corre a mano antes de subir** un cambio de la vitrina o de una largada. Mira que estén todos y nadie avance, que los nombres vayan todos o ninguno, legibles y sin una cabeza debajo, que la misma hora dé el mismo cuadro, los cuadros por segundo, que se suelte en el toque de Sellar y que no quede nada en la placa después de abrirla y cerrarla 20 veces.
 
+## La cara nueva del show (detrás de `?mundo=1`)
+
+Con la bandera del mundo (`src/ui/mundo/bandera.ts`) el show se ve distinto y corre igual: los mismos tiempos, el mismo golpe en el
+mismo cuadro, y quien gana no se nota antes. Vive en `src/ui/show/` y baja aparte, con la página quieta. Si no llegó a bajar, el show
+es el de siempre.
+
+- **Los juegos no la importan.** El estadio le pregunta a `src/games/cara.ts` quién dibuja a las personas y le avisa el golpe
+  (`corona`), en el cuadro en que antes salía el cartel. Un juego nuevo la tiene sin hacer nada: usa `S.chip`, `S.face` y `S.crown`,
+  resalta con `YELLOW` (que ahí es claro) y dibuja su contador con `cajaDelContador` y `textoDelContador`
+  (`src/games/placas.ts`).
+- **El amarillo es solo de quien ganó.** Quien va adelante se distingue por el tamaño de su rótulo, que va en claro.
+- **El título** es la tarjeta de siempre (`gamecard.ts`) sobre el mundo del juego, que ya se ve vivo detrás. En ese rato el reloj del
+  juego no corre: el estadio llama al cuadro con `dt` en cero y nada suena ni se dice hasta que larga.
+- **Quien ganó** es una escena pintada en un lienzo para un instante dado: `pintarGano(c, armarEscena(datos, w, h, medir), t)`
+  (`escena.ts`). No mira relojes ni usa azar, así que un video la vuelve a pintar cuadro por cuadro. El nombre se lee entero antes de
+  los 0,7 s del golpe. Los botones son los de la página, con sus ids: viven ahí mientras la escena está abierta y después vuelven.
+- **Con varios premios**, del último nombre se pasa al show que sigue sin ver la página, y al final están todos juntos, cada quien con
+  su premio. Los turnos van en fila con su número. El Amigo secreto muestra a quién mandarle su enlace y nunca a quién le toca quién.
+- **Los momentos** se escuchan en un solo lugar, `tinkazo:show` (`momentos.ts`): `entra`, `corre`, `golpe`, `gano`, `sigue`, `ganaron`
+  y `fuera`. Los nombres van recién desde el golpe.
+- **Lo que salió de la pantalla** porque no ayuda a saber quién sigue en juego: la lista de afuera de la piñata (cada nombre ya se lee
+  al caer), el rótulo que invitaba a contar (queda el número, y el lector lo oye), la cuenta de choques del duelo del trompo (la dice el
+  relator) y el marco de los carteles.
+
 `node scripts/audit-largadas.mjs --base http://localhost:4173` mira que en las largadas **nada atraviese nada**. Lee la escena que se dibuja, pieza por pieza, con 0, 2, 5, 12, 25 y 60 personas y en cuatro tamaños de carta, y mide contra el alto de cada figura: cuánto se mete una en otra (tope 1 %), cuánto flota o se hunde (2 %), si tiene su sombra en los pies, si el borde la corta y si otra le tapa la cara (40 %). Mira la geometría y no la placa: anda igual sin placa de video. Cada juego marca sus figuras con `userData.figura`. Una figura nueva sin esa marca no se mide.
+
+## La cara nueva del show (detrás de `?mundo=1`)
+
+Con la bandera del mundo (`src/ui/mundo/bandera.ts`) el show se ve distinto y corre igual: los mismos tiempos, el mismo golpe en el
+mismo cuadro, y quien gana no se nota antes. Vive en `src/ui/show/` y baja aparte, con la página quieta. Si no llegó a bajar, el show
+es el de siempre, y tampoco cambia de cara entre un premio y otro del mismo sorteo. La demo la espera un segundo y medio y arranca igual.
+Si a un navegador viejo le falta algo para dibujar la escena de quien ganó, van el cartel y el resultado de siempre.
+
+- **Los juegos no la importan.** El estadio le pregunta a `src/games/cara.ts` quién dibuja a las personas y le avisa el golpe
+  (`corona`), en el cuadro en que antes salía el cartel. Un juego nuevo la tiene sin hacer nada: usa `S.chip`, `S.face` y `S.crown`,
+  resalta con `YELLOW` (que ahí es claro) y dibuja su contador con `cajaDelContador` y `textoDelContador`
+  (`src/games/placas.ts`).
+- **El amarillo es solo de quien ganó.** Quien va adelante se distingue por el tamaño de su rótulo, que va en claro.
+- **El título** es la tarjeta de siempre (`gamecard.ts`) sobre el mundo del juego, que ya se ve vivo detrás. En ese rato el reloj del
+  juego no corre: el estadio llama al cuadro con `dt` en cero y nada suena ni se dice hasta que larga.
+- **Quien ganó** es una escena pintada en un lienzo para un instante dado: `pintarGano(c, armarEscena(datos, w, h, medir), t)`
+  (`escena.ts`). No mira relojes ni usa azar, así que un video la vuelve a pintar cuadro por cuadro. El nombre se lee entero antes de
+  los 0,7 s del golpe. Los botones son los de la página, con sus ids: viven ahí mientras la escena está abierta y después vuelven.
+  Antes de que lleguen, un toque, Enter, espacio o Escape adelantan el final.
+- **Con varios premios**, del último nombre se pasa al show que sigue sin ver la página, y al final están todos juntos, cada quien con
+  su premio. Los turnos van en fila con su número. El Amigo secreto muestra a quién mandarle su enlace y nunca a quién le toca quién.
+- **En una pantalla baja** (menos de 500 de alto) las fichas de la carrera van sin la cara, salvo la de quien va adelante: pegadas
+  como están, lo primero es el nombre.
+- **Los auditores** miran lo que ve la sala: `audit-rigor` lee el nombre en el lienzo de la escena (`.sg-lienzo`, con su
+  `data-cartel`) y `audit-pantalla` no mide lo que ella tapa. Para correrlos con la cara nueva se arma con `VITE_MUNDO=1`.
+- **Los momentos** se escuchan en un solo lugar, `tinkazo:show` (`momentos.ts`): `entra`, `corre`, `golpe`, `gano`, `sigue`, `ganaron`
+  y `fuera`. Los nombres van recién desde el golpe.
+- **Lo que salió de la pantalla** porque no ayuda a saber quién sigue en juego: la lista de afuera de la piñata (cada nombre ya se lee
+  al caer), el rótulo que invitaba a contar (queda el número, y el lector lo oye), la cuenta de choques del duelo del trompo (la dice el
+  relator) y el marco de los carteles.
 
 ## Dos formas de agregar un juego (el camino de antes del kit)
 

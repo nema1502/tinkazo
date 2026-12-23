@@ -18,6 +18,7 @@ import { cabecera, dibujosDeLaGente, pie, type Aqui, type Textos } from "./pieza
 export { FIGURAS_APARTE, figuraAparte } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
 import { corto } from "./paginas/corto";
+import { crearCampana } from "./paginas/crear-campana";
 import { evento } from "./paginas/evento";
 import { LECTURA } from "./paginas/lectura";
 import { portada } from "./paginas/portada";
@@ -51,7 +52,7 @@ export interface PaginaArmada {
 export type Pagina = (c: Contexto) => PaginaArmada;
 
 /** Las páginas que ya tienen su cara nueva, por el nombre de su archivo. */
-export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, ...LECTURA };
+export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, "crear-campana.html": crearCampana, ...LECTURA };
 
 /** Si esa página ya tiene su cara nueva. La portada va aparte: comparte su página con la herramienta. */
 export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
@@ -115,10 +116,20 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 `;
 }
 
+/**
+ * Las fotos y las figuras con una marca de lo que traen adentro. Su nombre no cambia y el navegador las guarda un día: así, el día que
+ * cambia un dibujo, la página pide el nuevo y no el que ya tenía.
+ */
+export const conVersion = (html: string, de: (ruta: string) => string): string =>
+  html.replace(/"\/((?:mundos|figuras)\/[\w-]+\.(?:webp|svg))"/g, (_, ruta: string) => `"/${ruta}?v=${de(ruta)}"`);
+
 /** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
 const SIN_LA_HOJA = ["escucha.html"];
-/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
-export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
+/**
+ * Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. Las de quien participa con su
+ * cara nueva llegan marcadas con `data-cara` (`src/campana/cara/en-el-build.ts`), traen su propia hoja y no bajan la de la herramienta.
+ */
+export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) || html.includes(' data-cara="1"') ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
 /**
  * Esa hoja, delante de las demás en la página ya armada. Pedida desde el HTML, Vite la deja al final, y así le ganaba a la hoja propia de
  * cada página, que va después y la corrige.

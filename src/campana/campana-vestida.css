@@ -1,0 +1,177 @@
+/*
+  La cara nueva del panel de una campaña y de su pantalla grande. Baja solo con el mundo prendido (src/ui/campana-vestida.ts), encima de
+  campana-sala.css, que sigue decidiendo qué se ve en cada vista. Los colores son los de las piezas (src/sitio/piezas.css): magenta la
+  única acción, y el amarillo solo para quien ganó.
+*/
+
+/* ---------- El lugar: el mundo de atrás y la hoja, que es una sola ---------- */
+body[data-mundo]:has(#cpo-panel) { isolation: isolate; --cv-foto: url("../sitio/mundos/toborochi-chica-light.webp"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-mundo]:has(#cpo-panel) { --cv-foto: url("../sitio/mundos/toborochi-chica.webp"); } }
+:root[data-theme="dark"] body[data-mundo]:has(#cpo-panel) { --cv-foto: url("../sitio/mundos/toborochi-chica.webp"); }
+body[data-mundo][data-vista="app"]:has(#cpo-panel)::before {
+  content: ""; position: fixed; z-index: -1; inset: -20px; filter: blur(5px); pointer-events: none;
+  background: linear-gradient(rgba(var(--s-velo), .62), rgba(var(--s-velo), .62)), var(--cv-foto) center / cover no-repeat;
+}
+body[data-mundo][data-vista="app"]:has(#cpo-panel) main #sec-participants:not(#_) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+body[data-mundo][data-vista="app"]:has(#cpo-panel) main #sec-participants:not(#_) :is(.ficha-hoja, .ficha-lado, .ficha-lista) { border: 0; background: none; box-shadow: none; }
+body[data-mundo][data-vista="app"]:has(#cpo-panel) main #sec-participants:not(#_) .ficha-hoja { padding: 0; }
+/* La foto del juego es de armar un sorteo: debajo del panel no dice nada. */
+body[data-mundo][data-vista="app"]:has(#cpo-panel) main #sec-participants:not(#_) :is(.mesa-vitrina, .ficha-escena) { display: none !important; }
+body[data-mundo][data-vista="app"]:has(#cpo-panel) main #sec-participants:not(#_) > .body { padding-inline: 0; }
+
+/* ---------- El panel ---------- */
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) {
+  --cv-aire: 18px; position: relative; max-width: 1200px; margin: 0 auto 26px; padding: var(--cv-aire); border: 0; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto);
+}
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) h2 { margin-bottom: 8px; font-size: clamp(30px, 8.4vw, 42px); letter-spacing: -.035em; line-height: 1.02; text-wrap: balance; }
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) .cpo-linea { margin-bottom: 14px; font-size: 18px; line-height: 1.3; }
+body[data-mundo] #cpo-panel:not(#_#_) h2:has(+ .cpo-linea:empty) { margin-bottom: 18px; }
+body[data-mundo] #cpo-panel:is([data-vista="abierta"], [data-vista="cerrada"]):not(#_#_) h2:has(+ .cpo-linea:empty) { margin-bottom: 4px; }
+body[data-mundo] #cpo-panel :is(.cpo-aviso:not(:empty), .cpo-conexion) { padding: 10px 14px; border: 0; border-radius: 14px; background: var(--s-boton); }
+body[data-mundo] #cpo-panel .cpo-marca { padding: 3px 12px 4px; border: 0; border-radius: 10px; background: var(--s-boton); }
+
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) button.primary {
+  min-height: 64px; margin: 0 0 7px; padding: 8px 18px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla); font-size: 21px; font-weight: 900; line-height: 1.12; transform: none;
+}
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) button.primary:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--s-canto-tecla); }
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) :is(button:not(.primary), .cpo-acciones a.enlace) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; margin: 0 0 5px; padding: 6px 16px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink);
+  box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; line-height: 1.15; text-decoration: none; transform: none;
+}
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) button:not(.primary):active { transform: translateY(4px); box-shadow: none; }
+/* Lo apagado se ve apagado: sin color, sin canto y sin hundirse. Le gana a las de arriba y a las de cada fila. */
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_#_) button:disabled { background: var(--field); color: var(--muted); box-shadow: none; transform: none; cursor: not-allowed; }
+body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+body[data-mundo] #cpo-panel .cpo-acciones { gap: 10px 12px; }
+/* La barra de abajo del celular es parte de la hoja, no una franja de otro color. */
+@media (max-width: 699px) {
+  body[data-mundo] #cpo-panel:not(#_) > .cpo-acciones { background: var(--s-panel); }
+  body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) .cpo-acciones > button:not(.primary) { flex: 1 1 auto; }
+}
+
+/* Mis sorteos entra entero en la cabecera del celular. */
+@media (max-width: 420px) { body[data-mundo][data-vista="app"][data-tab="nuevo"]:has(#cpo-panel) header .topnav:not(#_) > a[data-ico]::before { content: none; } }
+@media (max-width: 359px) {
+  body[data-mundo][data-vista="app"][data-tab="nuevo"]:has(#cpo-panel) header .topnav:not(#_) :is(a[data-ico], .mas-btn)::before { content: none; }
+  body[data-mundo][data-vista="app"][data-tab="nuevo"]:has(#cpo-panel) header .topnav:not(#_) > a[data-ico] { line-height: 1.05; text-align: center; white-space: normal; }
+}
+
+/* ---------- La gente y el premio ---------- */
+.cv-escena { display: block; overflow: hidden; margin: 6px 0 12px; border-radius: 20px; pointer-events: none; }
+.cv-escena[hidden], .cv-gente[hidden] { display: none; }
+/* Si el mundo no llegó, el panel es el de siempre: sus columnas no tienen lugar para la gente. */
+body:not([data-mundo]) :is(.cv-escena, .cv-gente, .cv-cara) { display: none; }
+.cv-gente { --f: 52px; --fig-borde: var(--s-borde-fig); display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; max-height: calc(var(--f) * 2); overflow: hidden; pointer-events: none; }
+.cv-p { display: block; flex: none; width: var(--f); height: var(--f); margin: 0 calc(var(--f) * -.07); transform-origin: 50% 100%; animation: s-respira 1.9s steps(2) calc(var(--n) * -.31s) infinite; }
+.cv-p > .fig, .cv-cara > .fig { display: block; width: 100%; height: 100%; overflow: visible; }
+.cv-llega { animation: cv-llega .5s var(--s-rebote) backwards; }
+@keyframes cv-llega { from { transform: translateY(60%) scale(.4); opacity: 0; } }
+
+body[data-mundo] #cpo-panel .cpo-previa .cpo-premio { margin: 4px 0 12px; font-size: clamp(28px, 7.6vw, 44px); letter-spacing: -.03em; line-height: 1.04; }
+body[data-mundo] #cpo-panel .cpo-logo { max-height: 60px; padding: 6px 10px; border-radius: 12px; background: #fff; }
+/* Quien ganó: la fiesta, y es lo único dorado. */
+body[data-mundo] #cpo-panel[data-vista="sorteada"] > .cv-escena { position: relative; padding: 16px 10px 0; background: var(--s-noche); }
+#cpo-panel[data-vista="sorteada"] .s-ganan { position: relative; --alto: clamp(110px, 24svh, 230px); }
+#cpo-panel[data-vista="sorteada"] .s-ganan[data-filas="2"] { --alto: clamp(66px, 15svh, 150px); }
+
+/* ---------- La inscripción abierta ---------- */
+body[data-mundo] #cpo-panel:is([data-vista="abierta"], [data-vista="cerrada"]) { gap: 12px; grid-template-areas: "cab" "num" "acc" "qr" "gente" "lista"; }
+/* La gente crece mientras el público escanea: va debajo del QR, y así ni él ni los botones se corren. */
+body[data-mundo] #cpo-panel > .cv-gente { grid-area: gente; }
+#cpo-panel:not([data-vista="abierta"], [data-vista="cerrada"]) > .cv-gente { margin: 8px 0 14px; }
+body[data-mundo] #cpo-panel .cpo-numero { display: flex; align-items: baseline; gap: 12px; font-size: clamp(52px, 15vw, 92px); letter-spacing: -.05em; line-height: .9; }
+body[data-mundo] #cpo-panel .cpo-numero[hidden] { display: none; }
+body[data-mundo] #cpo-panel .cpo-n-etiqueta { font-size: clamp(19px, 2.2vw, 25px); letter-spacing: -.02em; }
+/* El QR no se decora: blanco, su aire y nada encima. */
+body[data-mundo] #cpo-panel .cpo-qr img { border: 0; }
+body[data-mundo] #cpo-panel .cpo-enlace-qr { font-size: 16px; }
+
+/* Cada persona, con su dibujo */
+body[data-mundo] #cpo-panel :is(#cpo-ul, .cpo-ganadoras, .cpo-quitadas .cpo-ul) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 9px; }
+body[data-mundo] #cpo-panel .cpo-ul[hidden] { display: none; }
+body[data-mundo] #cpo-panel .cpo-fila { min-height: 62px; gap: 8px 10px; padding: 6px 10px 6px 8px; border: 0; border-radius: 17px; background: var(--field); }
+body[data-mundo] #cpo-panel .cpo-fila:has(.cpo-motivos) { grid-column: 1 / -1; padding: 12px; box-shadow: inset 0 0 0 3px var(--ink); }
+body[data-mundo] #cpo-panel .cpo-nombre { flex: 1 1 0; font-size: 18px; font-weight: 800; line-height: 1.15; }
+body[data-mundo] #cpo-panel:not(#_#_) .cpo-fila button:not(.primary) { min-height: 44px; margin: 0; padding: 4px 13px; border-radius: 12px; box-shadow: none; font-size: 16px; }
+.cv-cara { --fig-borde: var(--s-borde-fig); display: block; flex: none; width: 50px; height: 50px; }
+body[data-mundo] #cpo-panel .cpo-ganadoras { margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
+body[data-mundo] #cpo-panel .cpo-ganadoras .cpo-fila:has(.cpo-nombre) { min-height: 74px; padding: 10px 14px 12px; box-shadow: inset 0 0 0 3px var(--s-oro); }
+body[data-mundo] #cpo-panel .cpo-nota:not(:empty) { margin: 12px 0; font-size: 17px; }
+body[data-mundo] #cpo-panel .cpo-ganadoras .cpo-nombre { flex-basis: 170px; font-size: 22px; font-weight: 900; }
+body[data-mundo] #cpo-panel :is(.cpo-quitadas, .cpo-comision) { border: 0; border-radius: 17px; background: var(--field); }
+body[data-mundo] #cpo-panel .cpo-comision img { border: 0; }
+body[data-mundo] #cpo-panel .cpo-tus-fila { padding: 14px 16px; margin-bottom: 10px; border: 0; border-radius: 18px; background: var(--field); }
+body[data-mundo] #cpo-panel .cpo-tus.cpo-tus-varias .cpo-tus-primera { border: 0; padding-left: 16px; box-shadow: inset 0 0 0 3px var(--ink); }
+body[data-mundo] #cpo-panel .cpo-tus-fila:not(:has(button, a)) > .cpo-linea { margin-bottom: 0; }
+body[data-mundo] #cpo-panel .cpo-tus-otro { padding: 6px 0 14px; }
+/* Mandar un premio es lo que sigue en cada fila: se distingue de lo demás sin ser otra tecla magenta. Los otros botones de la fila llevan
+   el puesto en su marca. Con los datos de cada pago a la vista, el dibujo de arriba les deja lugar. */
+body[data-mundo] #cpo-panel .cpo-ganadoras .cpo-fila { align-content: flex-start; }
+body[data-mundo] #cpo-panel:not(#_#_) .cpo-ganadoras button[data-mandar-de]:not([data-mandar-de^="premio-"], [data-mandar-de^="no-llego-"], [data-mandar-de^="pagado-"]) { flex: 1 1 100%; min-height: 50px; background: var(--ink); color: var(--paper); font-size: 18px; font-weight: 900; }
+#cpo-panel[data-vista="sorteada"]:has(.cpo-ganadoras .cpo-marca) .s-ganan { --alto: clamp(80px, 13svh, 120px); }
+body[data-mundo] #cpo-panel .cpo-pie { font-size: 17px; font-weight: 600; }
+
+@media (min-width: 900px) {
+  body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) { --cv-aire: 30px; }
+  body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) h2 { font-size: clamp(40px, 3.6vw, 58px); }
+  body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_) .cpo-linea { font-size: 21px; }
+  body[data-mundo] :is(#cpo-panel, #cpo-pendiente):not(#_#_) button.primary { min-height: 70px; font-size: 25px; }
+}
+/* Una pregunta, y al lado el dibujo de lo que se va a hacer. Con poco alto no hay dibujo, y tampoco se le guarda lugar. */
+@media (min-width: 900px) and (min-height: 481px) {
+  body[data-mundo] #cpo-panel:not(#_):is([data-vista="elegir"], [data-vista="previa"], [data-vista="confirmar"]):has(> :is(.cv-escena, .cv-gente):not([hidden])) {
+    display: flex; flex-direction: column; justify-content: center; max-width: 1100px; min-height: min(430px, calc(100svh - 150px)); padding-right: calc(44% + 26px);
+  }
+  body[data-mundo] #cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista="confirmar"]) > :is(.cv-escena, .cv-gente) {
+    position: absolute; right: 22px; top: 22px; bottom: 22px; display: flex; align-items: center; justify-content: center; align-content: center; width: 44%; max-height: none; margin: 0; border-radius: 20px;
+  }
+  body[data-mundo] #cpo-panel > :is(.cv-escena, .cv-gente)[hidden]:not(#_) { display: none; }
+  #cpo-panel:is([data-vista="elegir"], [data-vista="previa"]) .s-ganan { --alto: 330px; }
+  #cpo-panel:is([data-vista="elegir"], [data-vista="previa"]) .s-ganan[data-filas="2"] { --alto: 180px; }
+  #cpo-panel[data-vista="confirmar"] > .cv-gente { --f: 92px; }
+}
+@media (min-width: 900px) {
+  /* Una pregunta sin dibujo no ocupa toda la compu. */
+  body[data-mundo] #cpo-panel:not(#_):is([data-vista="olvidar"], [data-vista="seguir"], [data-vista="tomada"], [data-vista="otra-pestana"], [data-vista="sin-red"], [data-vista="cargando"], [data-vista="tus"]), body[data-mundo] #cpo-pendiente:not(#_) { max-width: 820px; }
+  /* El QR a un lado, y al otro cuántas personas hay, lo que sigue y, después, la gente. Los nombres, abajo, a todo el ancho. */
+  body[data-mundo] #cpo-panel[data-vista="abierta"] { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "qr cab" "qr num" "qr acc" "qr gente" "lista lista"; column-gap: 34px; }
+  body[data-mundo] #cpo-panel[data-vista="abierta"]:has(.cpo-qr img[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cab" "num" "acc" "gente" "lista"; }
+  body[data-mundo] #cpo-panel[data-vista="cerrada"] { grid-template-areas: "cab" "num" "acc" "gente" "lista"; }
+  #cpo-panel:is([data-vista="abierta"], [data-vista="cerrada"]) > .cv-gente { --f: 70px; justify-content: flex-start; align-self: start; max-height: var(--f); }
+  body[data-mundo] #cpo-panel .cpo-lista .cpo-ul { max-height: max(230px, calc(100dvh - 520px)); padding: 2px; }
+  .cv-cara { width: 54px; height: 54px; }
+}
+@media (min-width: 900px) and (min-height: 900px) { #cpo-panel:is([data-vista="abierta"], [data-vista="cerrada"]) > .cv-gente { max-height: calc(var(--f) * 2); } }
+
+/* ---------- La pantalla grande: el QR no cede ni un píxel ---------- */
+body[data-mundo] .campana-grande.sala { background: var(--s-panel); }
+body[data-mundo] .campana-grande :is(.cg-arriba h2, .cg-premio, .cg-numero) { letter-spacing: -.04em; }
+body[data-mundo] .campana-grande .cg-logo { padding: 6px 10px; border-radius: 12px; background: #fff; }
+body[data-mundo] .campana-grande button.cg-volver:not(#_#_) { margin-bottom: 7px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla); font-weight: 900; transform: none; }
+body[data-mundo] .campana-grande .cpo-enlace-qr button:not(#_#_) { min-height: 50px; margin-bottom: 5px; padding: 6px 16px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; transform: none; }
+body[data-mundo] .campana-grande .cpo-enlace-qr button:not(#_#_):active { transform: translateY(4px); box-shadow: none; }
+.campana-grande .cv-gente { --f: 9vh; justify-content: flex-start; max-height: var(--f); }
+/* En el celular se corre, y Volver se queda. */
+@media (max-width: 639px), (orientation: portrait) and (max-width: 899px) {
+  body[data-mundo] .campana-grande button.cg-volver:not(#_#_) { position: sticky; bottom: 9px; z-index: 1; box-shadow: 0 7px 0 var(--s-canto-tecla), 0 12px 0 14px var(--s-panel); }
+  .campana-grande .cv-gente { --f: 56px; max-height: calc(var(--f) * 2); }
+}
+@media (min-width: 900px) {
+  .campana-grande .cg-lado:has(.cv-gente:not([hidden])) .cg-numero { font-size: clamp(64px, 19vh, 260px); }
+  .campana-grande .cg-lado:has(.cv-gente:not([hidden])):has(.cpo-enlace-qr:not([hidden])) .cg-numero { font-size: clamp(56px, 13vh, 200px); }
+}
+/* En un celular chico el premio y su línea ya llenan la vista previa: alguien asomado detrás de la barra estorba. */
+@media (max-width: 899px) and (max-height: 620px) { #cpo-panel[data-vista="previa"] > .cv-escena { display: none; } }
+/* Con poco alto (la letra al doble) queda lo que se lee y lo que se toca. */
+@media (max-height: 480px) {
+  .cv-escena, .cv-gente, .campana-grande .cv-gente { display: none !important; }
+  body[data-mundo] #cpo-panel:not(#_) { --cv-aire: 14px; }
+  body[data-mundo] #cpo-panel:not(#_) h2 { font-size: 32px; }
+  body[data-mundo] #cpo-panel:not(#_) .cpo-linea { margin-bottom: 4px; }
+  body[data-mundo] #cpo-panel .cpo-previa .cpo-premio { margin: 0 0 4px; font-size: 32px; }
+  body[data-mundo] #cpo-panel .cpo-numero { font-size: 52px; }
+  body[data-mundo] #cpo-panel:not(#_) > .cpo-acciones { padding-block: 6px 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .cv-p { animation: none; } }
+@media (forced-colors: active) { body[data-mundo] #cpo-panel :is(.cpo-fila, .cpo-tus-fila), body[data-mundo] #cpo-panel button { border: 2px solid ButtonText; } }

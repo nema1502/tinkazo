@@ -33,6 +33,9 @@ export const TEXTOS_SITIO = {
     // Precios
     sArmarCampana: "Armá tu campaña",
     sQueQueda: "Qué queda de tu sorteo y por cuánto tiempo",
+    // Armar una campaña
+    sElegirPremio: "Elegir el premio",
+    sCambiarPremio: "Cambiar",
     // Comprobar
     sP1: "La lista se cerró antes",
     sP2: "El azar es público",
@@ -78,6 +81,9 @@ export const TEXTOS_SITIO = {
     sFinT: "Who wins today?",
     sArmarCampana: "Build your campaign",
     sQueQueda: "What is left of your draw and for how long",
+    // Armar una campaña
+    sElegirPremio: "Choose the prize",
+    sCambiarPremio: "Change",
     sP1: "The list closed first",
     sP2: "The randomness is public",
     sP3: "Your device redid it and it matches",

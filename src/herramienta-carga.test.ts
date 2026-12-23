@@ -73,6 +73,16 @@ describe("las hojas de la herramienta", () => {
     expect(cargar).toHaveBeenCalledTimes(1);
   });
 
+  it("lo que baja junto con ellas se adelanta en el mismo momento", async () => {
+    const { adelantarLaCarga } = await import("./herramienta-carga");
+    const ademas = vi.fn();
+    adelantarLaCarga(() => new Promise<void>(() => undefined), ademas);
+    document.getElementById("otro")?.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(ademas).not.toHaveBeenCalled();
+    document.getElementById("ir")?.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(ademas).toHaveBeenCalledTimes(1);
+  });
+
   it("si no bajan, se pueden volver a pedir: el próximo pedido baja de nuevo", async () => {
     const { cargarEstilosDeLaHerramienta } = await import("./herramienta-carga");
     const falla = vi.fn(() => Promise.reject(new Error("Failed to fetch dynamically imported module")));
