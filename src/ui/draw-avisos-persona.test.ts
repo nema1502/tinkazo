@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { lineaDePrueba } from "../campana/cuentas-de-prueba";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
 
 /**
  * Los avisos por WhatsApp y por correo del resultado (`draw.ts`) con una lista de líneas de persona: no hay a quién
@@ -160,5 +160,18 @@ describe("el resultado de una lista de nombres queda como siempre", () => {
     expect(correo().hidden).toBe(false);
     expect(wa().href).toContain("https://wa.me/?text=");
     expect(correo().href).toMatch(/^mailto:\?subject=/);
+  });
+});
+
+describe("las tarjetas de quien ganó, con equipos y la cara nueva", () => {
+  it("dicen la cuenta al lado del nombre, y la cara es la del equipo que se vio en el juego", async () => {
+    onTestFinished(() => void vi.unstubAllEnvs());
+    vi.stubEnv("VITE_MUNDO", "1");
+    const cuentas = [1, 2, 3].map((n) => cuentaDePrueba(n)), { ponerEtiquetas } = await import("../equipos/etiquetas");
+    ponerEtiquetas(new Map(cuentas.map((c, i) => [c, ["Los Cóndores", "Pumas", "Halcones"][i] as string])));
+    await resultado(cuentas, [1]);
+    const tarjeta = document.querySelector("#winner-cards .winner-card");
+    expect(tarjeta?.querySelector(".winner-name")?.textContent).toMatch(/^Pumas \(G/);
+    expect(tarjeta?.querySelector<HTMLElement>(".cara-persona")?.dataset.cara).toBe("Pumas");
   });
 });

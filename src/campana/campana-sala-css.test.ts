@@ -150,7 +150,7 @@ describe("el panel de quien organiza", () => {
   });
 
   it("esconde el cuadro de la lista de siempre para que quede una sola acción principal", () => {
-    expect(css).toContain("body:has(#cpo-panel) :is(#origenes, #mas-formas, #lista-cab, #ta, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }");
+    expect(css).toContain("body:has(#cpo-panel) :is(#origenes, #mas-formas, #lista-cab, #ta, .cuadro, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }");
   });
 
   it("la barra de lo que sigue vuelve con la lista cerrada o sellada y sin botón principal en el panel", () => {
@@ -254,7 +254,7 @@ describe("el panel de quien organiza", () => {
     expect(inicio).toBeGreaterThan(-1);
     const regla = css.slice(inicio, css.indexOf("}", inicio));
     for (const id of [
-      "#origenes", "#ta", "#lista-cuenta-nota", "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", ".sellar-acciones", "#sellar-modo",
+      "#origenes", "#ta", ".cuadro", "#lista-cuenta-nota", "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", ".sellar-acciones", "#sellar-modo",
       "#sec-participants > .head", "#btn-ensayo", "#btn-interactivos", "#gate", "#turnos-opcion", "#como-panel", "#siguiente",
     ]) {
       expect(regla, id).toContain(id);
@@ -267,7 +267,7 @@ describe("el panel de quien organiza", () => {
     expect(inicio).toBeGreaterThan(-1);
     const regla = css.slice(inicio, css.indexOf("}", inicio));
     for (const id of [
-      "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", "#btn-sala", "#btn-ensayo", "#btn-interactivos",
+      "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", "#btn-sala", "#btn-invitar", "#btn-ensayo", "#btn-interactivos",
       "#freeze-hint", "#names", "#rules-pre-row", "#turnos-opcion", "#btn-varias", "#como-panel",
       "#sec-participants > .head",
     ]) {

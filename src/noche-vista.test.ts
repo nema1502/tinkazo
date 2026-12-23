@@ -36,6 +36,10 @@ describe("los estilos de la noche", () => {
     expect(sitio).not.toContain(".ev-noche");
     expect(readFileSync("src/noche.css", "utf8")).toContain(".check.falta b::before");
     expect(readFileSync("src/noche-vista.ts", "utf8")).toContain('import "./noche.css";');
+    // La cara nueva ya dibuja un cuadro por línea: ahí el signo va adentro del cuadro y no escrito delante de la frase.
+    const cara = readFileSync("src/sitio/evento.css", "utf8");
+    expect(cara).toContain(".ev-noche .check.falta::before { background-image:");
+    expect(cara).toContain(".ev-noche .check.falta b::before { content: none; }");
   });
 });
 
@@ -65,6 +69,20 @@ describe("las líneas de la noche", () => {
   it("un sorteo escondido: línea amarilla con su número y su hora", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), [...seis(), sello(9, -300)]), { conEvento: true, hora, t: es });
     expect(l).toEqual([{ tipo: "falta", texto: "El sorteo #9 no está en este evento: lo hizo la misma cuenta a las h-300. Puede ser de otro evento." }]);
+  });
+
+  it("la hora que termina en p. m. cierra la oración con un solo punto, y sin punto propio lo conserva", () => {
+    const { id: _a, ...sinNumero } = sello(9, 50);
+    const noche = revisarNoche(ANA, seis(), [...seis(), sello(10, -300), sinNumero, sello(8, 60, { drawn: null }), sello(7, 70, { drawn: false })]);
+    const tarde = lineasDeLaNoche(noche, { conEvento: true, hora: () => "05:49 p. m.", t: es }).map((x) => x.texto);
+    expect(tarde).toContain("El sorteo #10 no está en este evento: lo hizo la misma cuenta a las 05:49 p. m. Puede ser de otro evento.");
+    expect(tarde).toContain("La misma cuenta selló otra lista a las 05:49 p. m. No pudimos saber si se sorteó.");
+    expect(tarde).toContain("La misma cuenta selló otra lista a las 05:49 p. m. y no la sorteó.");
+    expect(tarde.join(" ")).not.toContain("..");
+    const suelto = lineasDeLaNoche(noche, { conEvento: false, hora: () => "05:49 p. m.", t: es }).map((x) => x.texto);
+    expect(suelto).toContain("La misma cuenta hizo otro sorteo esa noche, el #10, a las 05:49 p. m.");
+    const ingles = lineasDeLaNoche(noche, { conEvento: true, hora: () => "05:49 PM", t: en }).map((x) => x.texto);
+    expect(ingles).toContain("Draw #10 isn't in this event: the same account ran it at 05:49 PM. It may belong to another event.");
   });
 
   it("sin el evento en el enlace, los otros sorteos de la noche se cuentan sin amarillo", () => {
@@ -193,6 +211,9 @@ describe("la tanda y quién entró", () => {
       expect(t("nocheFalta")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
       expect(t("nocheFaltaSinNumero")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
       expect(t("evTituloNoche")).not.toMatch(/falta|missing/i);
+      // Se lee tranquilo: ni el titular ni el detalle dicen para qué lo habría hecho.
+      expect(`${t("evTituloNoche")} ${t("evDetalleNoche")}`).not.toMatch(/conviene|escond|trampa|varias veces|\bpero\b|suits|hid|cheat|several times|\bbut\b/i);
+      expect(t("evTituloNoche")).toMatch(t === es ? /otro ese día/ : /another one that day/);
     }
   });
 

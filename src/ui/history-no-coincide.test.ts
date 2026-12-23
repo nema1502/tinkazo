@@ -113,4 +113,13 @@ describe("Mis sorteos no comparte un resultado en duda", () => {
     expect(mandados.map((s) => s.ganadores)).toEqual([["Ana"]]);
     expect(enDuda.noCoincide).toBe(true);
   });
+
+  it("con la cara nueva no se festeja a nadie en su tarjeta, y en la de al lado sí", async () => {
+    const { ponerLaCaraDeMisSorteos } = await import("./ventanas/enganche"), dibujar = vi.fn((_s: { premio: string; ganaron: readonly string[] }) => "");
+    ponerLaCaraDeMisSorteos({ dibujar, ordenar: () => undefined });
+    await pintar();
+    const ganaron = new Map(dibujar.mock.calls.map(([s]) => [s.premio, s.ganaron]));
+    expect(ganaron.get("Premio 7")).toEqual(["Ana"]);
+    expect(ganaron.get("Premio 8")).toEqual([]);
+  });
 });

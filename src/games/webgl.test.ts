@@ -35,4 +35,42 @@ describe("hasWebGL: lo que three.js necesita", () => {
     vi.stubGlobal("document", undefined);
     expect((await import("./webgl")).hasWebGL()).toBe(false);
   });
+
+  it("un no de un momento no deja la noche sin 3D: se vuelve a probar, una vez por segundo como mucho, y el sí queda", async () => {
+    vi.useFakeTimers();
+    try {
+      const da: string[] = [], pedidos = navegador(da), { hasWebGL } = await import("./webgl");
+      expect([hasWebGL(), hasWebGL(), hasWebGL()]).toEqual([false, false, false]);
+      expect(pedidos).toHaveLength(1);
+      vi.advanceTimersByTime(1_000);
+      expect(hasWebGL()).toBe(false);
+      expect(pedidos).toHaveLength(2);
+      da.push("webgl2");
+      expect(hasWebGL()).toBe(false);
+      vi.advanceTimersByTime(1_000);
+      expect([hasWebGL(), hasWebGL()]).toEqual([true, true]);
+      expect(pedidos).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("donde no hay, deja de probar solo, y justo antes del show se pregunta igual", async () => {
+    vi.useFakeTimers();
+    try {
+      const da: string[] = [], pedidos = navegador(da), { hasWebGL } = await import("./webgl");
+      for (let k = 0; k < 100; k++) {
+        hasWebGL();
+        vi.advanceTimersByTime(1_000);
+      }
+      expect(pedidos).toHaveLength(30);
+      expect(hasWebGL(true)).toBe(false);
+      da.push("webgl2");
+      expect(hasWebGL(true)).toBe(true);
+      expect([hasWebGL(), hasWebGL(true)]).toEqual([true, true]);
+      expect(pedidos).toHaveLength(32);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

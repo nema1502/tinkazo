@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, tropiezos } from "../permite3d";
 import { ESPERA_CONTEXTO, medirCuadros, recordarTropiezo, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
@@ -46,6 +46,19 @@ function pestanaFalsa(oculta = false): Visibilidad & { esconder(): void; mostrar
   };
 }
 
+describe("medirCuadros: lo que no hay que medir", () => {
+  it("la fiesta larga va con menos cuadros a propósito, y al volver ese rato no cuenta como un cuadro lento", () => {
+    const g = { cuadro: vi.fn(), pausa: vi.fn() }, m = medirCuadros(g, pestanaFalsa());
+    m.tic(0);
+    m.tic(16);
+    for (let i = 0; i < 5; i++) m.pausa();
+    expect(g.pausa).toHaveBeenCalledOnce();
+    m.tic(30_000);
+    m.tic(30_016);
+    expect(g.cuadro.mock.calls).toEqual([[16], [16]]);
+  });
+});
+
 const perdida = (): Event => new Event("webglcontextlost", { cancelable: true });
 const vuelta = (): Event => new Event("webglcontextrestored");
 
@@ -75,6 +88,20 @@ describe("recordarTropiezo: el show bajó hasta el mínimo", () => {
   it("si no se puede guardar, no falla", () => {
     expect(() => recordarTropiezo({ getItem: () => null, setItem: () => { throw new Error("lleno"); } }, 1, false)).not.toThrow();
     expect(() => recordarTropiezo(null, 1, false)).not.toThrow();
+  });
+});
+
+describe("medirCuadros: lo que no es del aparato", () => {
+  it("un cuadro que además armó algo de la fiesta no cuenta, y el que sigue sí", () => {
+    const vistos: number[] = [], pausa = vi.fn(), m = medirCuadros({ cuadro: (ms) => void vistos.push(ms), pausa }, pestanaFalsa());
+    m.tic(0);
+    m.tic(16);
+    m.saltar();
+    m.tic(116);
+    m.tic(132);
+    expect(vistos).toEqual([16, 16]);
+    // Sin el segundo ciego de volver a la pestaña.
+    expect(pausa).not.toHaveBeenCalled();
   });
 });
 

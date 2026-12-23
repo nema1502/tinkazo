@@ -30,16 +30,16 @@ const sizeOk = (value: string): boolean => {
   return resto === "" && px.length + rem.length > 0 && px.every((n) => n >= 16) && rem.every((n) => n >= 1);
 };
 const cards = [...page.querySelectorAll(".juego")];
-// Los siete del selector (desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada).
+// Los ocho del selector (desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada, y a fin de mes con Bolillas).
 const games = [
   ["Race", "race", "magenta"], ["Sapo", "sapo", "teal"], ["Tro", "trompo", "orange"],
   ["Pin", "pinata", "magenta"], ["Wheel", "wheel", "yellow"],
-  ["Guajojo", "guajojo", "orange"], ["Toborochi", "toborochi", "magenta"],
+  ["Guajojo", "guajojo", "orange"], ["Toborochi", "toborochi", "magenta"], ["Bolillas", "bolillas", "teal"],
 ];
 
 describe("la página de juegos", () => {
-  it("presenta los siete nombres como títulos, sin la insignia de los pasos", () => {
-    expect(cards).toHaveLength(7);
+  it("presenta los ocho nombres como títulos, sin la insignia de los pasos", () => {
+    expect(cards).toHaveLength(8);
     for (const [i, card] of cards.entries()) {
       const name = card.querySelector(`[data-i="jg${games[i]?.[0]}N"]`);
       expect(name?.tagName).toBe("H2");
@@ -200,6 +200,8 @@ describe("la página de juegos", () => {
     expect((T.es.jgRaceB as string).trim(), "es.jgRaceB").not.toBe("");
     expect((T.en.jgRaceB as string).trim(), "en.jgRaceB").not.toBe("");
     expect(page.querySelector('[data-i="jgRaceB"]')?.textContent).toBe(T.es.jgRaceB);
+    // Y el de los demás: sin JavaScript, la página cuenta lo mismo.
+    for (const [key] of games) expect(page.querySelector(`[data-i="jg${key}B"]`)?.textContent, `jg${key}B`).toBe((T.es as Record<string, unknown>)[`jg${key}B`]);
     // Ninguna tarjeta de Juegos usa la insignia de los pasos.
     expect(page.querySelector(".juego .num")).toBeNull();
   });

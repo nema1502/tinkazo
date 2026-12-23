@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { HUELLA } from "./ui/llama-lanuda-datos";
 
 /**
  * La vuelta de la verificación de identidad (`public/verificado.html`). La página de la verificación vuelve acá cuando
@@ -57,6 +58,13 @@ describe("la página de vuelta de la verificación", () => {
     expect(guion).not.toMatch(/https?:\/\//);
   });
 
+  it("la que festeja es la llama que acompaña, escondida para el lector de pantalla, y el logo queda solo en la pestaña", () => {
+    const d = abrir();
+    expect([...d.querySelectorAll("main > .llama")].map((n) => [n.getAttribute("aria-hidden"), n.childElementCount])).toEqual([["true", 0]]);
+    expect(html).toMatch(new RegExp(`\\.llama \\{[^}]*background: url\\(/llama/festeja\\.webp\\?v=${HUELLA}\\)`));
+    expect(d.querySelectorAll("body rect")).toHaveLength(0);
+  });
+
   it("en español: terminó esta parte, qué falta en la página de Tinkazo, y un botón grande para volver", () => {
     const d = abrir("", ["es-BO", "es"]);
     expect(d.documentElement.lang).toBe("es");
@@ -83,6 +91,19 @@ describe("la página de vuelta de la verificación", () => {
       expect(visible(d)).not.toContain("Terminaste");
     }
     expect(abrir("?lang=es", ["en-US"]).querySelector("h1")?.textContent).toBe("Terminaste esta parte");
+  });
+
+  it("lleva la cara del sitio: sin bordes, con las esquinas redondas, los colores de su hoja y nada con pinta de enlace", () => {
+    const estilos = /<style>([\s\S]*)<\/style>/.exec(html)?.[1] ?? "";
+    expect(estilos).not.toMatch(/border: ?\d/);
+    expect(estilos).toMatch(/main \{[^}]*border-radius: 26px; box-shadow: 0 9px 0 var\(--canto\)/);
+    expect(estilos).toMatch(/\.volver \{[^}]*box-shadow: 0 7px 0 var\(--canto-magenta\)/);
+    expect(estilos).toMatch(/a \{[^}]*text-decoration: none/);
+    const cimientos = readFileSync(resolve(__dirname, "sitio/base.css"), "utf8");
+    const de = (css: string, donde: RegExp, color: string): string | undefined => new RegExp(`--${color}: (#[0-9a-f]{6})`).exec(donde.exec(css)?.[1] ?? "")?.[1];
+    for (const donde of [/:root \{([^}]*)\}/, /:root\[data-theme="dark"\] \{([^}]*)\}/]) {
+      for (const color of ["paper", "card", "ink", "ink2", "magenta", "teal"]) expect(de(estilos, donde, color), color).toBe(de(cimientos, donde, color));
+    }
   });
 
   it("toma el tema que pide la dirección, y sin pedirlo sigue al del aparato", () => {

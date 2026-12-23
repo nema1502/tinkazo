@@ -342,6 +342,7 @@ export const TEXTOS = {
     grupo: "Ahora se abren todos los demás.",
     ultimo: "¡El último sobre!",
     marcadorQuedan: "SOBRES",
+    marcadorQueda: "SOBRE",
     marcadorDe: "DE",
   },
   en: {
@@ -352,6 +353,7 @@ export const TEXTOS = {
     grupo: "Now the rest open, all together.",
     ultimo: "The last envelope!",
     marcadorQuedan: "ENVELOPES",
+    marcadorQueda: "ENVELOPE",
     marcadorDe: "OF",
   },
 } satisfies Textos;

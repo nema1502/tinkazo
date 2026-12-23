@@ -29,11 +29,13 @@ import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
 import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { despuesDeSellar, leerEvento } from "../evento-cuenta";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
 import { laCuentaYaSalio } from "../ui/cuenta-tapada";
+import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
-import { marcarPrimerOficial } from "../ui/modo-ui";
+import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
@@ -231,7 +233,8 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   const antesDeSaber = misCuentas(red, persona, almacen()).cuentas.length;
   anotarMisCuentas(red, persona, r.estado.llaves.filter((x) => x.estado !== "creando" && x.estado !== "rechazada").map((x) => x.cuenta), almacen());
   const deOtroAparato = misCuentas(red, persona, almacen()).cuentas.length > antesDeSaber;
-  anotarDelMomento({ quedan: r.estado.sorteos.quedan, delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
+  anotarDelMomento({ quedan: r.estado.sorteos.quedan, evento: leerEvento(r.estado.evento), delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
+  avisarDelEvento();
   // La línea de que la cuenta tardaba (o de que se estaba retomando, o de que no se pudo) ya no dice la verdad.
   sacarLaLinea("inRetomandoTarda");
   sacarLaLinea("inRetomandoLinea");
@@ -382,11 +385,21 @@ function vigilar(p: PuenteDelSitio): void {
 /** La línea de junto a la tecla dice que no hay red: al volver, se saca (si sigue diciendo eso). */
 let avisoSinRed = false;
 
-/** Descuenta un sorteo de lo leído, si se sabía cuántos quedaban: nunca frena de más, y la lectura siguiente lo corrige. */
+/** La página se entera de lo que se supo del evento de hoy: la línea junto a la tecla lo dice (`ui/cupo-patrocinio.ts`). */
+const avisarDelEvento = (): void => void document.dispatchEvent(new CustomEvent("tinkazo:evento"));
+
+/**
+ * Descuenta un sorteo de lo leído, si se sabía cuántos quedaban: nunca frena de más, y la lectura siguiente lo corrige. Si el servicio
+ * cuenta el evento entero como uno, descuenta lo que gastó ese sello, que puede ser nada.
+ */
 function descontarUno(p: PuenteDelSitio): void {
   const persona = p.persona();
   const e = persona ? estadoDe({ red: p.red(), sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: true, ganadores: 1 }) : null;
-  if (persona && e && e.quedan !== null) anotarDelMomento({ quedan: Math.max(0, e.quedan - 1), de: persona });
+  if (!persona || !e || e.quedan === null) return;
+  if (!e.evento) return anotarDelMomento({ quedan: Math.max(0, e.quedan - 1), de: persona });
+  const premios = app.frozen?.numWinners ?? 1;
+  anotarDelMomento({ ...despuesDeSellar(e.evento, e.quedan, premios), de: persona });
+  avisarDelEvento();
 }
 
 /**
@@ -445,16 +458,21 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
 
 /**
  * El cupón que llegó en el enlace (`cupon-enlace.ts`) y quedó guardado en la pestaña: con la sesión propia se usa con la llave, ya
- * escrito, al entrar o al abrir la herramienta. Es lo de una sola vez: nunca en el momento del sorteo ni encima de otra ventana. Si el
- * servicio no atiende el cupón ahora, lo dice junto a la tecla y el cupón queda guardado. Devuelve si se abrió, cuando se cierra.
+ * escrito, al entrar o al abrir la herramienta. También si la persona tocó Tengo un cupón en Prueba (`cupon-paso.ts`): la página pasó a
+ * Oficial para eso, y la caja se abre vacía para escribirlo. Es lo de una sola vez: nunca en el momento del sorteo ni encima de otra
+ * ventana. Si el servicio no atiende el cupón ahora, lo dice junto a la tecla y el cupón queda guardado. Devuelve si se abrió, cuando se
+ * cierra.
  */
 async function ofrecerElCupon(p: PuenteDelSitio, persona: string): Promise<boolean> {
   const aTiempo = (): boolean => p.persona() === persona && !enElMomento() && !hayOtraVentana();
-  if (cuponGuardado() === null || !aTiempo()) return false;
+  const loPidio = hayPedidoDePasoDelCupon();
+  if ((cuponGuardado() === null && !loPidio) || !aTiempo()) return false;
   try {
     const m = await import("../ui/llave-comprado");
     const l = await m.loCompradoConLaLlave(document.getElementById("btn-freeze"));
     if (!aTiempo()) return false;
+    // Se abre o se dice por qué no: el pedido ya tuvo su respuesta, y no vuelve solo en la próxima carga.
+    if (loPidio) consumirPasoDelCupon();
     if (!l?.ofrece.cupon) {
       decirJuntoALaTecla("inCuponNoAhora", idioma());
       return false;
@@ -597,6 +615,10 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
     "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p))),
+    // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
+    "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
+    // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.
+    "abrir-cupon": () => void (enElMomento() ? undefined : conLaLlave((ls) => (enElMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })))),
     releer: () => void releer(p, true, true),
   });
 }
@@ -776,7 +798,9 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
   const red = p.red();
   const ahora = Date.now();
   const s = laSesion(red, ahora, false);
-  if (!s || clavePersona(s) !== persona || p.persona() !== persona || hayOtraVentana() || seEstaArmandoLaLista()) return;
+  if (!s || clavePersona(s) !== persona || p.persona() !== persona || hayOtraVentana()) return;
+  // Quien tocó Tengo un cupón en Prueba está esperando su caja, y su lista ya escrita vino con ella: ese pedido no lo frena la lista.
+  if (!hayPedidoDePasoDelCupon() && seEstaArmandoLaLista()) return;
   // Llegó con un cupón en el enlace: se usa primero, y después lo de siempre, si nada cambió mientras tanto (también si no se abrió:
   // ofrecerlo espera al servicio).
   await ofrecerElCupon(p, persona);
@@ -828,6 +852,9 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   // Lo que dice la lista al entrar: si mientras se lee su cuenta la persona la cambia, nada se le abre encima.
   const lista = fotoDeLaLista();
   p.ponerSesion(s, true);
+  // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
+  // del sorteo (la lista sellada, la espera, el show) no sale nada encima.
+  if (!enElMomento()) document.dispatchEvent(new Event("tinkazo:entro"));
   void despuesDeEntrar(p, s, true, lista);
 }
 

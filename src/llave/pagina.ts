@@ -46,6 +46,9 @@ import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
+import { type EventoDeHoy, hablaDeEventos, leerEvento, loDeEstaTanda } from "../evento-cuenta";
+import { empiezaUnMes } from "../evento-cuando";
+import { hablarDeEventos } from "../evento-textos";
 import { roundTime } from "../protocol/quicknet";
 import { esLaTandaDeLaPantalla } from "../sorteo-clave";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -90,6 +93,8 @@ export interface AccionesDeLaPagina {
   alQuedarListo?: (sorteos: number | null) => void;
   /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
   sinLista?: boolean;
+  /** Cuántos ganan en la lista que espera, con los suplentes: de eso depende si entra en el evento de hoy. Sin una lista, uno. */
+  premios?: () => number;
 }
 
 /** Lo que dice el botón de sellar con el camino de la llave. */
@@ -811,7 +816,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       const regalo = fallo === "F8" && r.tipo === "rechazado" && r.regalo === true && gratisMesEnElBuild();
       // Un freno de intentos seguidos con su hora: la pantalla dice cuánto esperar en vez de un momento.
       const espera = fallo === "F3" && r.tipo === "rechazado" && r.reintentarEn !== undefined ? { hasta: r.reintentarEn } : {};
-      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}), ...espera };
+      // Contando por evento, el tope puede volver en unas horas: la pantalla dice cuándo.
+      const vuelve = fallo === "F4b-mes" && r.tipo === "rechazado" && r.liberaEn !== undefined && hablaDeEventos() ? { hasta: r.liberaEn } : {};
+      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}), ...espera, ...vuelve };
     }
     if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
     // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
@@ -934,8 +941,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (f === "F2a" && soloCopiarAca()) return { p: "fallo", fallo: f, repetido, copiar: "solo" };
     // La página volvió a cargar después de intentar salir (el navegador de la app no abrió el otro): Copiar el enlace, y se dice.
     if (f === "F2a" && volvioSinSalir()) return { p: "fallo", fallo: f, repetido, copiar: "no-abrio" };
-    // F3-incierto: hasta cuándo puede entrar el sello. F3: hasta cuándo el servicio frena los intentos seguidos, si lo dijo.
-    return { p: "fallo", fallo: f, repetido, ...((f === "F3-incierto" || f === "F3") && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
+    // F3-incierto: hasta cuándo puede entrar el sello. F3: hasta cuándo el servicio frena los intentos seguidos, si lo dijo. F4b-mes: cuándo
+    // vuelve el tope de la persona, si se dijo.
+    return { p: "fallo", fallo: f, repetido, ...((f === "F3-incierto" || f === "F3" || f === "F4b-mes") && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}), ...(f === "F4b-mes" && hasta !== undefined && empiezaUnMes(hasta) ? { delMes: true as const } : {}) };
   }
 
   /** La línea de la página con la lista sin resolver (el título y la línea de la pantalla, en una). */
@@ -1237,22 +1245,23 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
 
     /**
-     * Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo, cuántos sorteos tiene y si sus
-     * sorteos gratis están para pedir (`primero`, los de la primera vez, o `mes`, los de un mes siguiente).
+     * Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo, cuántos sorteos tiene, su evento
+     * de hoy y si sus sorteos gratis están para pedir (`primero`, los de la primera vez, o `mes`, los de un mes siguiente).
      */
-    async function leerEstado(): Promise<{ quedan: number | null; regalo: "primero" | "mes" | null }> {
+    async function leerEstado(): Promise<{ quedan: number | null; regalo: "primero" | "mes" | null; evento: EventoDeHoy | null }> {
       const enLaPestana = guardadaDeAhora() !== null;
       const enMemoria = sesion;
       const r = await (enLaPestana || !enMemoria ? leerEstadoDeLaPersona() : estadoConLaDeMemoria(enMemoria.sesion)).catch((): EstadoConSesion | { tipo: "sin-respuesta" } => ({ tipo: "sin-respuesta" }));
       // Sin sesión no hay a quién preguntarle, y se sigue como siempre. Una que el servicio ya no acepta tampoco sirve para crear.
       if (r.tipo !== "estado") {
         if (saben !== "si") saben = r.tipo === "sin-respuesta" ? "no" : enLaPestana || enMemoria ? "cortada" : "sin-sesion";
-        return { quedan: null, regalo: null };
+        return { quedan: null, regalo: null, evento: null };
       }
       saben = "si";
       llaves = r.estado.llaves;
       excluir = [...new Set([...excluir, ...credencialesQueExcluir(r.estado.llaves, ctx.rp.rpId)])];
-      return { quedan: r.estado.sorteos.quedan, regalo: regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null };
+      const regalo = regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null;
+      return { quedan: r.estado.sorteos.quedan, regalo, evento: leerEvento(r.estado.evento, ahora()) };
     }
 
     /** El estado con la sesión con que se abrió la pantalla, si la pestaña no la pudo guardar (el almacén bloqueado): sin él no se crea a ciegas. */
@@ -1608,13 +1617,16 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       else if (pendiente && union.sinVuelta(sesion?.sesion ?? null)) anotarUnionSinVuelta(red, quien, ahora(), almacen());
       else anotarUnionPendiente(red, quien, pendiente, almacen());
       let sorteos: number | null = null;
-      const e = pendiente ? { quedan: null, regalo: null } : await leerEstado().catch(() => ({ quedan: null, regalo: null }));
+      const NADA = { quedan: null, regalo: null, evento: null };
+      const e = pendiente ? NADA : await leerEstado().catch(() => NADA);
       sorteos = e.quedan;
       const g = e.regalo === "primero" ? await pedirRegalo() : null;
       if (g?.recibo === "dado") sorteos = (sorteos ?? 0) + g.sumados;
       // Llegaron por otro lado mientras tanto (otra pestaña): tiene, y no se sabe cuántos.
       else if (g?.recibo === "ya-con-sorteos" || g?.recibo === "lleno-con-sorteos") sorteos = sorteos || null;
       if (!mm.abierta) return;
+      // Con su último evento abierto y esta lista adentro, no le falta nada aunque no le quede ninguno: sigue como siempre, sin la cifra.
+      if (sorteos === 0 && loDeEstaTanda(e.evento, 0, acciones.premios?.() ?? 1, ahora()).que !== "no-alcanza") sorteos = null;
       // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8). Si los gratis no llegaron por la
       // conexión, los vuelve a ofrecer, y los del mes los ofrece con su botón.
       if (sorteos === 0) {
@@ -1691,8 +1703,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         ver.hidden = r.tipo !== "entrar" || ctx.clienteDeGoogle === null;
         recibir.hidden = r.tipo !== "estado" || !regaloParaPedir(r.estado);
         if (r.tipo !== "estado") return;
+        // Con el servicio contando el evento entero como uno, lo que queda son eventos: el panel lo dice como la tecla.
+        const evento = leerEvento(r.estado.evento, ahora());
+        hablarDeEventos(evento?.prendida === true);
         const n = r.estado.sorteos.quedan;
-        sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
+        // Sin ninguno más pero con el de hoy abierto, todavía puede sellar: es eso lo que se dice.
+        const sigue = n === 0 && ["entra", "cortesia"].includes(loDeEstaTanda(evento, 0, 1, ahora()).que);
+        sorteos.textContent = sigue ? tx("llPanelEventoAbierto") : n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;
         const activas = r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId);
         // El de acá se nombra por lo que es, no por dónde se creó la llave: la que viajó de un celular no hace celular a esta compu.

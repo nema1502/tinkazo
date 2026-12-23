@@ -26,7 +26,8 @@ export function guirnaldas(): { root: Container; colocar: (ancho: number, u: num
   return {
     root,
     colocar(ancho, u, tope) {
-      const n = Math.max(3, Math.round(ancho / (230 * u)));
+      // Donde hay poco lugar arriba van más tramos y más chicos: con los mismos, las estrellas y las bolitas salían aplastadas.
+      const n = Math.max(3, Math.round(ancho / (230 * u)), Math.ceil((ancho * 0.4) / Math.max(1, tope)));
       while (root.children.length < n) root.addChild(new Sprite(primero.texture));
       const paso = ancho / n;
       const alto = Math.min(paso * 0.4, tope);

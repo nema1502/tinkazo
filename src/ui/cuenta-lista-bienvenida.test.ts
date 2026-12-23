@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hablarDeEventos } from "../evento-textos";
 import { setLang, t } from "../i18n";
 import { type Bienvenida, type ErrorDeAlta, type EstadoDeAlta, type ReclamoDelRegalo, type ResultadoDeAlta, fechaDeAlta } from "../stellar/alta-api";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
@@ -124,6 +125,13 @@ const alerta = (): string => [...(raiz()?.querySelectorAll<HTMLElement>('[role="
 const textoDe = (): string => raiz()?.textContent ?? "";
 const bajada = (): string => raiz()?.querySelector(".cl-bajada")?.textContent ?? "";
 const pasa = (ms = GUARDA_DE_TOQUE_MS + 50): Promise<void> => vi.advanceTimersByTimeAsync(ms).then(() => undefined);
+/** Cómo cuenta el servicio, según los precios. */
+const precios = vi.hoisted(() => ({ porEvento: null as boolean | null }));
+vi.mock("../stellar/alta-oferta", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-oferta")>()), comoCuentaElServicio: async () => precios.porEvento }));
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return { ...o, network: { ...o.network, name: "mainnet" } };
+});
 const LINEA = (): string => t("altaBienvenida").replace("{n}", "3");
 
 /** Las dos salidas, a la vista y prendidas. */
@@ -198,6 +206,17 @@ describe("la cadena de «Activar mi cuenta» con el regalo", () => {
     await pasa();
     principal().click();
     await expect(promesa).resolves.toBe(true);
+  });
+
+  it("una cuenta nueva lee el regalo con la misma palabra que Precios: eventos si el servicio cuenta así, y sorteos si no o si no contesta", async () => {
+    try {
+      precios.porEvento = true;
+      await abrir();
+      expect(textoDe()).toContain("Organizá 3 eventos gratis, con todos sus premios.");
+    } finally {
+      precios.porEvento = null;
+      hablarDeEventos(false);
+    }
   });
 
   it("un doble toque pide el regalo una sola vez", async () => {
