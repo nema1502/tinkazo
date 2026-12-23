@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { repartirEtiquetas, type PedidoEtiqueta, type Zona } from "./etiquetas";
+import { repartirEtiquetas, type LugarDeAntes, type PedidoEtiqueta, type Zona } from "./etiquetas";
 import type { Pantalla3D } from "./tipos";
 
 /**
@@ -27,6 +27,8 @@ export interface QuienEtiqueta {
   entero: string;
   /** Más alto, más manda. `PRIORIDAD_SIEMPRE` o más: se ve siempre (quien nombra el relator, quien gana). */
   prioridad?: number;
+  /** De qué lado de su figura va primero, sin alejarse nunca de ella (`PedidoEtiqueta.pegada`). */
+  pegada?: PedidoEtiqueta["pegada"];
 }
 
 /**
@@ -37,6 +39,8 @@ export interface QuienEtiqueta {
 export class Etiquetas3D {
   private readonly fichas = new Map<number, Container>();
   private readonly capa = new Container();
+  /** Dónde quedó cada ficha que se ve siempre, para que no salte de un cuadro al otro. */
+  private readonly antes = new Map<number, LugarDeAntes>();
 
   constructor(private readonly S: EstadioEtiquetas) {
     // Arriba de la escena y del hud, debajo del cartel del ganador.
@@ -61,7 +65,7 @@ export class Etiquetas3D {
         this.capa.addChild(f);
       }
       con.add(q.id);
-      pedidos.push({ id: q.id, x: p.x, y: p.y, alto: p.alto, w: f.width, h: f.height, prioridad: q.prioridad ?? 0 });
+      pedidos.push({ id: q.id, x: p.x, y: p.y, alto: p.alto, w: f.width, h: f.height, prioridad: q.prioridad ?? 0, ...(q.pegada ? { pegada: q.pegada } : {}) });
     }
     const otras: { id: number; x: number; y: number; alto: number }[] = [];
     for (const id of caras) {
@@ -70,7 +74,9 @@ export class Etiquetas3D {
       if (p && p.x > 0 && p.x < W) otras.push({ id, x: p.x, y: p.y, alto: p.alto });
     }
     const zona: Zona = { x0: 8 * k, y0: S.top() + 2 * k, x1: W - 8 * k, y1: H - S.bottom() };
-    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras);
+    // Quien no se nombró en este cuadro la próxima vez busca su lugar de nuevo.
+    for (const id of this.antes.keys()) if (!con.has(id)) this.antes.delete(id);
+    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras, this.antes);
     pedidos.forEach((p, i) => {
       const f = this.fichas.get(p.id) as Container;
       const l = lugares[i];
@@ -79,6 +85,11 @@ export class Etiquetas3D {
       // La ficha de PixiJS está anclada por la izquierda al medio.
       if (l.visible) f.position.set(l.x - p.w / 2, l.y);
     });
+  }
+
+  /** La hora saltó (se tocó Saltar, o es una foto): dónde estaba cada ficha ya no dice nada. */
+  olvidar(): void {
+    this.antes.clear();
   }
 
   destruir(): void {
