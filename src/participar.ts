@@ -14,7 +14,7 @@ import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./cam
 import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
 import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
 import { destinoDeRecibir } from "./campana/recibir";
-import { pintarAviso } from "./campana/piezas";
+import { paraSeguir, pintarAviso } from "./campana/piezas";
 import { pintarEstadoDeCarga, type EstadoDeCarga } from "./campana/previa";
 import { sesionDeGoogle } from "./campana/sesion";
 import type { Campana } from "./campana/modelo";
@@ -66,7 +66,8 @@ const base: BaseDelCelular = {
   },
   vibrar: (patron) => {
     try {
-      navigator.vibrate?.(patron);
+      // Sin un toque antes, el navegador no vibra y deja un aviso en la consola.
+      if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(patron);
     } catch {
       /* La vibración es opcional y no puede frenar la pantalla. */
     }
@@ -90,6 +91,7 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void,
       return;
     }
     pintarAviso(estado, texto("cpCargando"));
+    estado.classList.add("cmp-cargando");
   };
   pintarUltimoAviso();
   // Lo inesperado se lee como falta de conexión y no siempre lo es: con el error, el código dice cuál fue.
@@ -106,16 +108,15 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void,
 function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
   const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
   if (!recuerdo) return false;
-  const comprobante = recuerdo.comprobante;
   repintarAviso = () => {
     if (!estado) return;
-    const comoSeEligio = comprobante ? { texto: texto("cpComoSeEligio"), enlace: comprobante } : null;
+    const comoSeEligio = paraSeguir(texto, recuerdo.comprobante);
     if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
     else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
     else {
       const apoyo = [texto("cpTerminoGanaste")];
       if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
-      pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
+      pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, recuerdo.comprobante ? comoSeEligio : null);
     }
   };
   pintarUltimoAviso();

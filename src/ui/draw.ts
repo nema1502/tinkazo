@@ -3,13 +3,14 @@ import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
+import { avisarQueEmpieza, avisarQueMostro, hayPublico, horaDelShow } from "../juntos/puente";
 import { conTope, topeDel3D } from "../games/tope-del-3d";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
@@ -18,7 +19,8 @@ import { SeFrenoPorOtroSorteo, esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, gra
 import { QUIETA_MS, alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
 import { marcarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-vista";
 import { VUELTAS_DEL_MOMENTO, alSalirDelMomento } from "./al-salir-del-momento";
-import { SALA_EN_CAMINO, capaEnCamino } from "./tapa-la-sala";
+import { SALA_EN_CAMINO, capaEnCamino, laSalaMira } from "./tapa-la-sala";
+import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { alCambiarLaMarcha, marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { verifyRoundAsync } from "../protocol/firma";
@@ -33,6 +35,7 @@ import { anchorErrorText, cuentaPatrocinada, escribirError, existenciaDelSorteo,
 import type { AccionError } from "./error-accion";
 import { abrirElComprobante } from "./abrir-comprobante";
 import { pintarLeyenda } from "./leyenda";
+import { mostrarPieza } from "./pieza-fuera";
 import { currentSession } from "./wallet-ui";
 import { laCuentaYaSalio } from "./cuenta-tapada";
 import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
@@ -46,22 +49,31 @@ import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
 import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
+import { contarPremiosPorVer } from "./show/en-pleno-sorteo";
+import { pantallaDelShow, type ShowQueEmpieza } from "./show/enganche";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
-import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresDelProximoShow, lugaresEnElOrdenVisto, lugaresVistos, numeroDelPremio, ordenDeMuestra, premiosDistintos, showsVistos } from "./orden-de-premios";
+import { reponerComoSalen } from "./como-salen";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
+import { juegoDelPremio, premioSellado } from "./juego-por-premio";
 import { anotarLugaresPorVer, contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { amigoMessage, lineaParaQuienGano, mensajeDeSorteo, mensajeParaQuienGano, turnNotice } from "../modos/mensajes";
 import type { DatosSorteo } from "./compartir";
+import { avisarQueEmpiezaElJuego } from "./video/arranque";
+import { anotarLoJugado } from "./video/lo-jugado";
+import { hayVideo, type ModuloDelVideo } from "./video/puerta";
+import type { VideoPosible } from "./video/datos";
 import type { CampanaEnLaFoto } from "./campana-en-la-foto";
 import { esDeUnEvento, estaSellado, numeroEnLaV2 } from "../sorteo-clave";
 import { esOrdenDeTurnos, isTurnOrder, modoDelComprobante, ordenSinComprobante, setResultadoDeTurnos, turnOrderDisplayNames } from "../modos/turnos";
 import { amigoSinComprobante, esAmigoSecreto, isSecretSanta } from "../modos/amigo";
+import { ganadoresDelComprobante } from "./varios-sin-sello";
 import { contar as contarPersonas, cuentaParaMostrar, nombreDePersona, seCuentaPorPersona, sinLasPersonasQueSalieron } from "../participaciones";
 import { modesVisible, withMode } from "../modos/bandera";
 import { alCopiarOrden } from "./lista-de-turnos";
@@ -76,6 +88,8 @@ import { contar, contarPractica, errorContable, refDe } from "../contar";
 import { acreditarEnSegundoPlano } from "../stellar/monedas-eventos";
 import { ponerTextoDelSello } from "./sin-sello-textos";
 import { accionDePagarConMiCuenta, noCubreElCosto, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
+import { contarLaListaCerrada } from "../lista-cerrada";
+import { vestirCaras } from "./cara-de-persona";
 import { esListaDeEquipos, etiquetaConCuenta, etiquetaDe, hayEtiquetas, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
 
 /**
@@ -100,10 +114,11 @@ import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
 import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { enfocarLaTecla } from "./momentos/foco";
-import { puntosDeEspera } from "./espera-viva/index";
+import { frenarElAdelanto, puntosDeEspera } from "./espera-viva/index";
 import { desplazamiento } from "./desplazamiento";
 import { papelPicado } from "./papel-picado";
 import { conSalida } from "../carga-con-salida";
+import { bajarLaTanda } from "./bajar-la-tanda";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -213,6 +228,8 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
   // suelta cuando arranca el show: la grabación, que sigue aparte, no frena el sorteo del premio siguiente.
   const sello = app.frozen;
   marcarEnMarcha(sello);
+  // Con la lista ya sellada al abrir, nadie tocó Sellar: lo que se estaba adelantando para la espera se frena acá.
+  frenarElAdelanto();
   try {
     await sortear(opciones.adelantado === true);
   } finally {
@@ -247,8 +264,9 @@ async function sortear(adelantado = false): Promise<void> {
   // Un Amigo secreto: salen todos y el orden es el reparto. El juego mostraría el orden, y el orden es a quién le
   // regala cada uno: se sale directo al resultado, sin juego con nombres (issue #99, S4).
   const amigo = esAmigoSecreto(sello, names.length, nWinners);
-  // Una tanda de un evento de la v3 no se elige con la cuenta de la v2 (issue 763): la suya baja mientras llega el número.
-  const cuentaDeLaTanda = esDeUnEvento(sello) ? deLaTandaDeUnEvento() : null;
+  // Una tanda de un evento de la v3 no se elige con la cuenta de la v2 (issue 763): la suya bajó al cerrar la lista
+  // (`bajar-la-tanda.ts`). Si no llegó, se pide de nuevo acá, y sin ella el error sale con su botón (el `catch` de abajo).
+  const cuentaDeLaTanda = esDeUnEvento(sello) ? bajarLaTanda() : null;
   cuentaDeLaTanda?.catch(() => undefined);
   // Desde la espera en grande, el resultado también sale en grande: se baja ya,
   // para abrirlo en el mismo instante en que se va el estadio. En un Amigo secreto no: la pantalla grande
@@ -275,9 +293,10 @@ async function sortear(adelantado = false): Promise<void> {
   // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace. La regla es
   // la misma que mira la vitrina de juegos antes de sellar (`premios-de-a-uno.ts`).
   const deAUnoPorElSello = losPremiosVanDeAUno({ personas: names.length, premios: nWinners, premio: sello.prize, turnos: orden, deCampana });
+  const abiertaEn = performance.now();
   // El lugar del primer show: con premios distintos, el último (issue #630, `orden-de-premios.ts`). Si no, el 1.
   const primerLugar = deAUnoPorElSello ? (ordenDeMuestra(nWinners, sello.prize)[0] ?? 0) + 1 : undefined;
-  const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : undefined);
+  const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : todosEnUnJuego(sello, nWinners));
   /** La tarjeta que está arriba. Si el número tarda se va, y el juego abre la suya cuando llega (`playGame`). */
   let tarjeta: Previa | null = card ? { card, game: juego } : null;
   // Sin tarjeta, la cortina mientras llega el número. Desde la espera en grande, ella misma hace de cortina hasta que
@@ -298,6 +317,11 @@ async function sortear(adelantado = false): Promise<void> {
   /** La sala mostró quién gana (el cartel del juego, o el resultado): la grabación que lo esperaba ya puede salir. */
   let coronar: () => void = () => undefined;
   const coronada = new Promise<void>((r) => (coronar = r));
+  // Con el enlace de la noche, los celulares muestran quién ganó recién con esto (`juntos/`).
+  // Un corte antes de tener resultado también suelta esto (abajo, en el `catch`): ahí la sala no mostró a nadie.
+  void coronada.then(() => {
+    if (fijado) avisarQueMostro(sello, 1);
+  });
   /** El resultado, desde que quedó fijado: si después falla el show, se muestra igual y se graba. */
   let fijado: { beacon: Beacon; winners: number[]; graba: PorGrabar | null } | null = null;
 
@@ -432,6 +456,12 @@ async function sortear(adelantado = false): Promise<void> {
     // Hay resultado: la tarjeta sigue con la cuenta de la sala, y después el juego. Lanzado por la espera, a la hora fija
     // que da la llegada del número; el estadio arranca a esa misma hora (`en-hora.ts`). Si el número tardó y llegó con
     // los pedidos solos, el juego abre su tarjeta entera y arranca cuando ella termina, como sin la espera.
+    // Con el enlace de la noche (`juntos/`), también el que se lanzó con el botón o recibió tarde su número va a una hora que se
+    // les puede decir a los celulares: la misma tarjeta y la misma cuenta, contadas como si el número hubiera llegado a tiempo.
+    if (!conAncla && hayPublico() && !sinGrabar() && !amigo && !skipMotion()) {
+      llegada = horaDelShow(tarjeta ? abiertaEn : performance.now()) - juegoTrasLaLlegada(conCuenta()) * 1000;
+      conAncla = true;
+    }
     const terminaEn = conAncla ? llegada + juegoTrasLaLlegada(conCuenta()) * 1000 : null;
     hayResultado(terminaEn !== null ? { terminaEn } : undefined);
 
@@ -503,7 +533,7 @@ async function sortear(adelantado = false): Promise<void> {
     // Arrancó desde la espera en grande (ella todavía hace de cortina): el show
     // termina en el resultado en grande, sin soltar la pantalla completa.
     // En un Amigo secreto, nunca en grande: la pantalla grande mostraría el reparto.
-    granFinal = !amigo && enGrande() ? { pantalla: !!document.fullscreenElement } : null;
+    granFinal = !amigo && (enGrande() || pantallaDelShow()) ? { pantalla: !!document.fullscreenElement } : null;
     seguirEnPantallaCompleta(granFinal?.pantalla === true);
     const finish = (): void => {
       // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
@@ -524,9 +554,10 @@ async function sortear(adelantado = false): Promise<void> {
       // Con premios distintos el primero que se ve es el último lugar (issue #630): el que dice `lugarRecienVisto`.
       const primero = app.drawn.revelados !== undefined ? lugarRecienVisto(winners.length, app.drawn.revelados, sello.prize) : null;
       const delShow = primero === null ? winners : [winners[primero] as number];
+      if (!skipMotion()) avisarQueEmpieza(sello, 1, terminaEn);
       playGame(names, delShow, beacon, finish, orden, tarjeta, {
         ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar } } } : {}),
-        ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : {}),
+        ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : sello.enUnJuego ? { juntos: winners.map((_, k) => k) } : {}),
       });
     }
     // La tarjeta ya está arriba: la cortina se va sin dejar ver la página.
@@ -2167,7 +2198,7 @@ const enDuda = (): boolean => app.drawn?.noCoincide === true;
  */
 function apagarCompartir(): void {
   const qr = document.getElementById("qr-box");
-  if (qr) qr.style.display = "none";
+  if (qr) mostrarPieza(qr, false);
   for (const id of ["btn-whatsapp", "btn-email"]) {
     const a = document.getElementById(id);
     a?.removeAttribute("href");
@@ -2658,6 +2689,7 @@ async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alr
       unfreeze(sello.names.join("\n"));
       ponerPremio(sello.prize);
       ponerGanadores(cantidad);
+      reponerComoSalen(sello);
       status.style.display = "none";
       $<HTMLButtonElement>("btn-draw").dataset.i = "draw";
       $("sec-participants").scrollIntoView({ block: "start" });
@@ -2767,6 +2799,10 @@ const selloDeAmigo = (): boolean => {
   return esAmigoSecreto(f, f.names.length, n);
 };
 
+/** Con todos los premios en un juego (`como-salen.ts`), lo que la tarjeta dice de ellos. */
+const todosEnUnJuego = (sello: Frozen, total: number): { total: number; yaGanaron: string[]; juntos: number[] } | undefined =>
+  sello.enUnJuego ? { total, yaGanaron: [], juntos: ordenDeMuestra(total, "") } : undefined;
+
 /**
  * La tarjeta de "cómo se juega", grande para la sala. Sus segundos salen del
  * mismo total que eligió quien sortea. Sin show (instantáneo o movimiento
@@ -2783,8 +2819,10 @@ function abrirTarjeta(
   espera?: Promise<unknown>,
   textoDeEspera?: string,
   lugar?: number,
-  /** Con los lugares de a uno (issue #630): de cuántos premios es el sorteo y quiénes ya ganaron, para la tarjeta. */
-  placa?: { total: number; yaGanaron: readonly string[]; masYaGanaron?: number },
+  /** Con los lugares de a uno (issue #630): de cuántos premios es el sorteo y quiénes ya ganaron, para la tarjeta. `va`: el orden en que sale, si no es el primero. */
+  placa?: { total: number; yaGanaron: readonly string[]; masYaGanaron?: number; juntos?: readonly number[] | undefined; va?: number },
+  /** El premio que trae el enlace: en el celular de quien mira, la primera tarjeta sale antes de que haya un sello en la página. */
+  delEnlace?: string,
 ): GameCard | null {
   if (skipMotion() || selloDeAmigo()) return null;
   // La tanda de un evento de la v3 no es un orden de turnos, aunque salgan todos (`modos/turnos.ts`).
@@ -2792,15 +2830,24 @@ function abrirTarjeta(
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0;
   // El show de un lugar (los lugares de a uno) dice el premio de ese lugar, no el texto de todos. Sin lugares sellados
   // (`premioDeLugarEn` da null) o sin `lugar`, el premio sellado entero, como siempre.
-  const sellado = app.frozen?.prize ?? "";
+  const sellado = delEnlace ?? app.frozen?.prize ?? "";
   const premio = lugar === undefined ? sellado : premioDeLugarEn(sellado, lugar) ?? sellado;
   const sonar = (n: number): void => beep(note(n > 1 ? 12 : 15), 0.16, "triangle", 0.07);
-  // Si lo juega el motor nuevo: con el de antes, la ruleta gira una vez aunque haya varios premios (issue 424).
-  // Y si el show encadena los giros: el celular de quien mira en el sorteo normal gira una vez, como la sala en cada show.
+  // Si lo juega el motor nuevo: con el de antes, la ruleta tiene una sola flecha aunque haya varios premios.
+  // Y si el show da todos los premios juntos: el celular de quien mira en el sorteo normal los ve de a uno, como la sala.
   const deLugar = placa && lugar !== undefined && placa.total > 1
-    ? { lugar, total: placa.total, yaGanaron: placa.yaGanaron, ...(placa.masYaGanaron ? { masYaGanaron: placa.masYaGanaron } : {}) }
-    : undefined;
+    ? { lugar: numeroDelPremio(app.frozen, placa.va ?? 1, lugar), total: placa.total, yaGanaron: placa.yaGanaron, ...(placa.masYaGanaron ? { masYaGanaron: placa.masYaGanaron } : {}) }
+    : placa?.juntos && prizes > 1
+      ? { lugar: 0, total: placa.total, yaGanaron: placa.yaGanaron, ...(placa.masYaGanaron ? { masYaGanaron: placa.masYaGanaron } : {}), premios: placa.juntos.map((k) => premioSellado(sellado, k)), ...(placa.juntos.includes(0) ? {} : { sinElPrimero: true }) }
+      : undefined;
   return showGameCard(game, people, prizes, cuenta, sonar, premio, espera, orden, textoDeEspera, enStand(), usePixi(), hayCadenaEnElShow(), deLugar);
+}
+
+/** El número que lleva cada lugar (desde uno) en su medalla: el mismo que dicen la tarjeta y la lista de quienes ganaron. */
+function numerosDeMedalla(lugares: readonly number[]): number[] {
+  const { frozen, drawn } = app;
+  const orden = frozen && drawn ? ordenDeMuestra(drawn.winners.length, frozen.prize) : [];
+  return lugares.map((l) => (orden.length ? numeroDelPremio(frozen, orden.indexOf(l - 1) + 1, l) : l));
 }
 
 /**
@@ -2823,7 +2870,11 @@ function abrirTarjeta(
  * show (`lugarDelShow` en state.ts): la ruleta gira con el azar de ese lugar y muestra a quienes ya ganaron.
  * Los demás juegos, y la ruleta del motor de respaldo, juegan sin ellos (issue #630, `show-sin-ganadores.ts`): quien ya
  * ganó no corre, no salta ni compite, y la tarjeta lo nombra en chico.
- * `extra.lugares`: el lugar de cada uno de `anteriores`, para la medalla de la ruleta.
+ * `extra.lugares`: el lugar de cada uno de `anteriores`, para la medalla de la ruleta, que lleva su número (`numerosDeMedalla`).
+ * `extra.sinResultado`: Ver de nuevo y el celular de quien mira. Al terminar no hay resultado que poner en la pantalla nueva
+ * del show (`show/`), y su escena no le guarda el lugar.
+ * `extra.juntos`: los lugares (desde cero) de cada uno de `winners`, si en este juego salen varios premios de un sorteo que los podía
+ * mostrar de a uno (#809): todos, o los que faltaban. La tarjeta dice cuántos ganan y el cartel, qué se lleva cada quien.
  */
 function playGame(
   names: string[],
@@ -2832,8 +2883,10 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[] } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean } = {},
 ): void {
+  // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
+  if (import.meta.env.VITE_VIDEO_DESCARGA) avisarQueEmpiezaElJuego();
   const conHora = extra.conHora ?? null;
   const anteriores = extra.anteriores ?? [];
   const porPersona = seCuentaPorPersona(names, modesVisible());
@@ -2848,16 +2901,23 @@ function playGame(
     return;
   }
   const placaYa = quienesYaGanaron(names, anteriores, sinAnteriores.names, porPersona);
+  loRetomado = null;
+  // La pantalla nueva del show (`show/`, #773), si va: entre quiénes es. Quién ganó no lo muestra hasta el golpe.
+  pantallaDelShow()?.empieza(paraLaPantallaDelShow(names, winners, extra));
   // Y su nombre va entero en el show: «¡Vamos, Las Wawas!», nunca «Las W.». Sin equipos la lista queda vacía.
   ponerNombresEnteros(hayEtiquetas() ? nombresDeLosEquipos() : []);
   const pixi = usePixi();
-  // El show de un solo lugar usa el juego de todos los premios del sorteo: el que anunciaron la espera y la tarjeta.
-  const game = extra.lugar && app.drawn ? juegoDe(names.length, app.drawn.winners.length) : juegoDe(names.length, winners.length, names, winners);
+  // El show de un solo lugar, o de los que faltaban, usa el juego de todos los premios del sorteo: el que anunciaron la espera y la tarjeta.
+  const game = (extra.lugar || extra.juntos) && app.drawn ? juegoDe(names.length, app.drawn.winners.length) : juegoDe(names.length, winners.length, names, winners);
   // La ruleta del motor nuevo es la excepción: quien ya ganó queda en la rueda, apagado y con su medalla, y la rueda nunca
   // amaga ni se traba en su gajo (`wheel-lugares.ts`). Los demás juegos lo cuentan sin quienes ya ganaron.
-  const delShow = pixi && game === "wheel" ? { names, winners } : sinAnteriores;
+  // Con los que faltan todos juntos lleva una flecha por premio, y tampoco lleva a quienes ya ganaron.
+  const delShow = pixi && game === "wheel" && !extra.juntos ? { names, winners } : sinAnteriores;
+  setShowJunto(extra.juntos && anteriores.length ? { ganan: winners.length, juegan: sinAnteriores.names.length } : null);
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) app.drawn.juego = game;
+  // El video del sorteo cuenta el mismo juego que vio la sala (#748). Con el movimiento reducido no se ve ninguno, y no se anota.
+  if (import.meta.env.VITE_VIDEO_DESCARGA && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
   // Los archivos de sonido del juego bajan mientras la sala lee la tarjeta de "cómo se juega".
   sonidoDelJuego(game);
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0;
@@ -2866,7 +2926,7 @@ function playGame(
     ? previa.card
     : extra.espectador
       ? null
-      : abrirTarjeta(game, delShow.names.length, winners.length, orden, undefined, undefined, extra.lugar, app.drawn ? { total: app.drawn.winners.length, ...placaYa } : undefined);
+      : abrirTarjeta(game, delShow.names.length, winners.length, orden, undefined, undefined, extra.lugar, app.drawn ? { total: app.drawn.winners.length, ...placaYa, juntos: extra.juntos, va: anteriores.length + 1 } : undefined);
   setCardSeconds(card || extra.espectador ? CARD_SECONDS : 0);
   // Si la sala ya contó con la tarjeta, el juego no vuelve a contar.
   setYaContaron(card !== null && cuenta > 0);
@@ -2881,19 +2941,25 @@ function playGame(
   // los demás caminos juegan sin lugar.
   setLugarDelShow(
     extra.lugar !== undefined
-      ? { lugar: extra.lugar, anteriores: [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: [...extra.lugares] } : {}) }
+      ? { lugar: extra.lugar, anteriores: [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: numerosDeMedalla(extra.lugares) } : {}) }
       : null,
   );
+  // Con todos en un juego desde el principio no salió ninguno antes: van del primero al último, como en el comprobante.
+  const deEsteShow = extra.lugar !== undefined ? [extra.lugar] : anteriores.length ? extra.juntos?.map((k) => k + 1) : undefined;
+  setNumerosDelShow(deEsteShow ? numerosDeMedalla(deEsteShow) : null);
   const fin = (): void => {
     if (cerrado) return;
     cerrado = true;
     marcarShow(false);
     setLugarDelShow(null);
+    setNumerosDelShow(null);
+    setShowJunto(null);
     card?.hide();
     setCardSeconds(0);
     setShowGate(null);
     // Si el juego no llegó a montarse, la música de la tarjeta queda sonando.
     stopMusic();
+    pantallaDelShow()?.termina();
     finish();
   };
   // El motor anterior, solo con `?motor=clasico` (los auditores). Arranca recién cuando termina la tarjeta: muestra el estadio
@@ -2967,6 +3033,20 @@ function quienesYaGanaron(names: readonly string[], anteriores: readonly number[
   const yaGanaron = todos.slice(-2);
   const mas = todos.length - yaGanaron.length;
   return mas > 0 ? { yaGanaron, masYaGanaron: mas } : { yaGanaron };
+}
+
+/** Lo que la pantalla nueva del show (`show/`) sabe de este show: los nombres como se leen y, si va de a un lugar, cuál es y los que ya se vieron. */
+function paraLaPantallaDelShow(nombres: readonly string[], ganadores: readonly number[], de: { lugar?: number; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean } = {}): ShowQueEmpieza {
+  const premio = app.frozen?.prize ?? "", total = app.drawn?.winners.length ?? ganadores.length;
+  return {
+    nombres, ganadores, premio, total,
+    ...(de.lugar !== undefined ? { lugar: de.lugar } : {}),
+    ...(de.juntos ? { lugares: de.juntos } : {}),
+    vistos: (de.lugares ?? []).map((k) => k - 1),
+    turnos: esOrdenDeTurnos(app.frozen, nombres.length, total),
+    stand: enStand(),
+    ...(de.sinResultado ? { sinResultado: true } : {}),
+  };
 }
 
 type Clasico = (names: string[], winners: number[], beacon: Beacon, finish: () => void) => void;
@@ -3139,7 +3219,8 @@ function alCopiarComprobante(b: HTMLButtonElement): void {
   copiarEnElGesto(proofLink, b, b.closest<HTMLElement>("aside") ?? b, t("amigoVerComprobante"));
 }
 
-export function reveal(names: string[], winners: number[], beacon: Beacon, listHash: string): void {
+/** `enLaPagina`: el resultado ya se había visto y vuelve a su lugar (se recargó, o quien no estaba volvió): sin papel picado y sin la escena en grande. */
+export function reveal(names: string[], winners: number[], beacon: Beacon, listHash: string, o: { enLaPagina?: boolean } = {}): void {
   // La sala ve este resultado ahora: con el último lugar, las otras pestañas también lo pueden nombrar (issue #663).
   sinMostrar = null;
   contarALasOtrasPestanas();
@@ -3155,7 +3236,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // El logo de la comunidad, en el renglón de "Lo que salió" (src/ui/logo-sorteo.ts). Sin logo, queda como siempre.
   pintarLogoEnElResultado();
   // La demo llegó al ganador: es lo único que se cuenta de ella (src/contar.ts). El ensayo avisa con `tinkazo:ensayo-fin`.
-  if (params.has("demo")) contarPractica("demo");
+  if (params.has("demo") && !o.enLaPagina) contarPractica("demo");
   // Con el movimiento reducido el juego se salteó: se avisa, para que no parezca roto. En un Amigo secreto no hay
   // repetición que ofrecer: la nota con "Ver la animación igual" no sale.
   $("motion-note").style.display = !amigo && skippedForReducedMotion() ? "block" : "none";
@@ -3197,7 +3278,10 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const recienVisto = app.drawn?.revelados === undefined ? null : lugarRecienVisto(winners.length, Math.max(1, app.drawn.revelados), prize);
   if (amigo) pintarAmigo(names, winners);
   else {
-    $("winner-cards").innerHTML = htmlDeGanadores({ names: names.map(etiquetaConCuenta), winners, ...(vistos ? { visibles: vistos } : {}), prize, reemplazo, avatar, porPersona: seCuentaPorPersona(names, modesVisible()), stand: enStand(), ...(tanda ? { deUnEvento: true } : {}) });
+    // La cara, la que se vio en el juego: al lado de un equipo va su cuenta, y la cuenta no cambia quién es.
+    const enElJuego = paraMostrar(names);
+    $("winner-cards").innerHTML = htmlDeGanadores({ names: names.map(etiquetaConCuenta), enElJuego, winners, ...(vistos ? { visibles: vistos } : {}), prize, reemplazo, porPersona: seCuentaPorPersona(names, modesVisible()), stand: enStand(), ...(tanda ? { deUnEvento: true } : {}) });
+    vestirCaras($("winner-cards"), () => enElJuego);
     // El lugar que la sala acaba de ver («Lugar 2 de 5») y, con un premio por lugar (#101), el de ese
     // lugar (`premioDelLugar`). Sin lugares la línea no dice premio. Con un solo lugar no se muestra.
     pintarLugarActual();
@@ -3234,6 +3318,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // En el ensayo, lo que sigue es su final (ensayo.ts): "Probar otro juego", y después "Sortear con mi lista".
   // "Siguiente premio" y compartir no van: no se sorteó nada.
   const siguiente = showAgain();
+  if (!amigo) prepararElPremioQueSigue();
   // En un Amigo secreto lo que sigue es mandar los enlaces: el foco va al primer Mandar.
   const primerMandar = amigo ? document.querySelector<HTMLButtonElement>("#winner-cards [data-amigo-mandar]") : null;
   const principal =
@@ -3245,7 +3330,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
         : siguiente);
   // El final del ensayo: su línea se va, y el contador cuenta que llegó al ganador (main.ts, `contarPractica`).
   if (enEnsayo()) document.dispatchEvent(new CustomEvent("tinkazo:ensayo-fin"));
-  confetti(beacon.round);
+  if (!o.enLaPagina) confetti(beacon.round);
   // Premios pagados (detrás de la bandera): el panel de ganadores con el estado de cada pago y "Pagar premio".
   // Con lugares por mostrar todavía no: el panel nombra a todos los ganadores (issue #630). Sale con el último.
   if (pagosActivos() && !amigo) void import("./pagos-resultado").then((m) => (faltanLugaresPorVer() ? undefined : m.mostrarPagosDelResultado())).catch(() => undefined);
@@ -3268,6 +3353,9 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const final = granFinal;
   granFinal = null;
   seguirEnPantallaCompleta(false);
+  if (o.enLaPagina) return;
+  // La pantalla nueva del show (`show/`): quien ganó se queda en su escena, con los mismos botones de la página debajo.
+  if (quedaEnLaEscena(enlace, principal, { amigo, reemplazo, recien: recienVisto ?? 0, vistos: vistos ?? winners.map((_, k) => k), deAUno: vistos !== null })) return;
   // En el ensayo el resultado se queda en la página, con su final: en grande
   // mostraría un QR de un sorteo que no existe. Se suelta la pantalla completa.
   // Fuera del ensayo, en grande aunque se haya perdido la pantalla completa durante el show (Windows la suelta al
@@ -3278,6 +3366,39 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
     enfocarDespues(principal);
   } else if (final) resultadoEnGrande(enlace, principal);
   else enfocarDespues(principal);
+}
+
+/** Los lugares que salieron juntos en el último juego, si antes la sala ya había visto otros. */
+const losUltimosJuntos = (): number[] | null => {
+  const { frozen, drawn } = app;
+  return frozen && drawn?.juntosDesde !== undefined ? lugaresDelProximoShow(drawn.winners.length, drawn.juntosDesde, frozen.prize, true) : null;
+};
+
+/** Los premios que faltan, todos en un solo juego (#809), si son dos o más: en la escena que quedó del show y en la que se vuelve a abrir. */
+const losQueFaltanJuntos = (frozen: Frozen, drawn: Drawn): (() => void) | null =>
+  lugaresDelProximoShow(drawn.winners.length, drawn.revelados, frozen.prize, true).length > 1 && !enDuda() ? () => siguientePremio(true) : null;
+
+/**
+ * El resultado en la pantalla nueva del show (#773), si va. Devuelve `false` si no: sigue el de siempre. Lleva lo mismo que la
+ * pantalla grande y nada más: el QR recién con el último lugar a la vista, y en un Amigo secreto solo a quién mandarle su enlace.
+ */
+function quedaEnLaEscena(enlace: Promise<string>, volverA: HTMLButtonElement, o: { amigo: boolean; reemplazo: boolean; recien: number; vistos: readonly number[]; deAUno: boolean }): boolean {
+  const pantalla = pantallaDelShow(), { frozen, drawn } = app;
+  if (!pantalla || !frozen || !drawn) return false;
+  if (o.amigo) return pantalla.amigo(volverA);
+  const nombres = paraMostrar(frozen.names);
+  const juntos = losUltimosJuntos();
+  const quedo = pantalla.resultado(
+    paraLaPantallaDelShow(nombres, drawn.winners, o.deAUno && !juntos ? { lugar: o.recien + 1 } : {}),
+    {
+      enlace, corto: !sinGrabar(), volverA, vistos: o.vistos, recien: o.recien, noEsta: o.reemplazo ? (k) => newDraw("ausente", k) : null,
+      ...(juntos ? { juntos } : {}),
+      losQueFaltan: losQueFaltanJuntos(frozen, drawn),
+    },
+  );
+  // Si no quedó abierta, lo cuenta la pantalla de siempre.
+  if (quedo && !sinGrabar()) contarCompartido("qr_big");
+  return quedo;
 }
 
 /** Abre el resultado en grande en el mismo instante, si `pantalla.ts` ya bajó (siempre, salvo un wifi muy lento). */
@@ -3361,7 +3482,8 @@ export function verDeNuevo(juego?: Game): void {
     if (volverA && volverA.isConnected && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
   };
   // Con premios distintos y de a uno (issue #630), como los vio la sala: un show por lugar, del último al primero.
-  if (drawn.revelados !== undefined && premiosDistintos(frozen.prize)) {
+  // También si los que faltaban salieron todos juntos: los de antes de a uno, y después ese juego.
+  if (drawn.revelados !== undefined && (drawn.juntosDesde !== undefined || premiosDistintos(frozen.prize))) {
     repetirEnElOrdenVisto(frozen, drawn, terminar);
     return;
   }
@@ -3369,7 +3491,8 @@ export function verDeNuevo(juego?: Game): void {
   // un giro por cada uno. Sin la progresión de a uno, todos, como siempre. Si es un orden lo dice la cantidad entera.
   // Con premios iguales los vistos son los primeros lugares, y cada juego los numera bien por su posición.
   const vistos = lugaresVistos(drawn.winners.length, drawn.revelados, frozen.prize).map((k) => drawn.winners[k] as number);
-  playGame(frozen.names, vistos, drawn.beacon, terminar, esOrdenDeTurnos(frozen, frozen.names.length, drawn.winners.length));
+  playGame(frozen.names, vistos, drawn.beacon, terminar, esOrdenDeTurnos(frozen, frozen.names.length, drawn.winners.length), null,
+    { sinResultado: true, ...(frozen.enUnJuego ? { juntos: vistos.map((_, k) => k) } : {}) });
 }
 
 /**
@@ -3379,24 +3502,131 @@ export function verDeNuevo(juego?: Game): void {
  * ya se vieron. Si la pantalla pasa a otra cosa en el medio, la repetición termina ahí.
  */
 function repetirEnElOrdenVisto(frozen: Frozen, drawn: Drawn, terminar: () => void): void {
-  // Cada show es de un solo lugar: lo que se promete es lo de un premio, no la cadena de giros de todos los vistos
-  // (issue #641, `paceSeconds`). `terminar` lo deja apagado igual.
+  // Lo que se promete es lo de cada show, no la cadena de giros de todos los vistos (issue #641, `paceSeconds`): uno solo, o los
+  // que salieron juntos al final. `terminar` lo deja apagado igual.
   setRepeticion(false);
-  const orden = lugaresEnElOrdenVisto(drawn.winners.length, drawn.revelados, frozen.prize);
+  const shows = showsVistos(drawn.winners.length, drawn.revelados, frozen.prize, drawn.juntosDesde);
   const show = (j: number): void => {
-    const k = orden[j];
-    if (k === undefined || app.frozen !== frozen || app.drawn !== drawn) {
+    const ahora = shows[j], [k] = ahora ?? [];
+    if (!ahora || k === undefined || app.frozen !== frozen || app.drawn !== drawn) {
       terminar();
       return;
     }
-    const antes = orden.slice(0, j);
-    playGame(frozen.names, [drawn.winners[k] as number], drawn.beacon, () => show(j + 1), false, null, {
-      lugar: k + 1,
+    const antes = shows.slice(0, j).flat();
+    playGame(frozen.names, ahora.map((x) => drawn.winners[x] as number), drawn.beacon, () => show(j + 1), false, null, {
+      sinResultado: true,
+      ...(ahora.length > 1 ? { juntos: ahora } : { lugar: k + 1 }),
       anteriores: antes.map((x) => drawn.winners[x] as number),
       ...(antes.length ? { lugares: antes.map((x) => x + 1) } : {}),
     });
   };
   show(0);
+}
+
+/** Lo que se deja al pasar a otro sorteo: el resultado que estaba a la vista y, si se sortea de nuevo un premio, quién no estaba y en qué lugar. */
+export interface LoQueSeDeja {
+  readonly frozen: Frozen;
+  readonly drawn: Drawn;
+  readonly falto: string;
+  readonly lugar: number;
+  readonly enlace: string;
+}
+
+/** El comprobante del resultado a la vista, corto si ya lo hay. Vacío mientras se arma, en duda, o si queda algún premio por ver: nombra a todos. */
+export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() ? "" : cortoLink || proofLink);
+
+/** Lo que la pantalla del mundo le pide a la del show para volver a mostrar lo que ya salió. */
+function volverALaEscena(lugar: number | null): void {
+  const pantalla = pantallaDelShow(), { frozen, drawn } = app;
+  // Verlo de nuevo sin la escena: se vuelve al lugar, a la tecla.
+  if (!pantalla) return void enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
+  if (!frozen || !drawn) return;
+  const sigue = lugarQueSigue(drawn.winners, drawn.revelados), volverA = $<HTMLButtonElement>(sigue ? "btn-again-sin" : "btn-proof");
+  if (esDeAmigo()) {
+    // Las caras las pone la escena cada vez que se abre.
+    for (const cara of document.querySelectorAll("#winner-cards .sg-quien")) cara.remove();
+    pantalla.amigo(volverA);
+    return;
+  }
+  const vistos = lugaresVistos(drawn.winners.length, drawn.revelados, frozen.prize);
+  pantalla.resultado(paraLaPantallaDelShow(paraMostrar(frozen.names), drawn.winners, lugar !== null && drawn.winners.length > 1 ? { lugar: lugar + 1 } : {}), {
+    enlace: Promise.resolve(proofLink),
+    corto: puedeAcortar(),
+    volverA,
+    vistos,
+    recien: lugar ?? vistos[0] ?? 0,
+    verATodos: lugar === null,
+    noEsta: document.querySelector("#winner-cards .ausente") ? (k) => newDraw("ausente", k) : null,
+    losQueFaltan: losQueFaltanJuntos(frozen, drawn),
+  });
+}
+
+/** Con la pantalla del mundo la tecla dice Sortear y está ahí mismo: la nota no manda a buscar Sellar. */
+const sinNombrarLaTecla = (nota: string): string => (pantallaDelShow() ? nota.replace(/ (?:Para seguir|To go on), [^.]+\.$/, "") : nota);
+
+/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. */
+export function verATodos(): void {
+  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return;
+  volverALaEscena(null);
+}
+
+/** Verlo de nuevo: el juego de ese lugar, con quienes ganaron antes que él, y al final la escena de quien ganó. No sortea ni graba nada. */
+export function verDeNuevoElLugar(k: number): void {
+  const { frozen, drawn } = app, gano = drawn?.winners[k];
+  if (!frozen || !drawn || gano === undefined || replaying || esDeAmigo()) return;
+  const orden = lugaresEnElOrdenVisto(drawn.winners.length, drawn.revelados, frozen.prize), antes = orden.slice(0, Math.max(0, orden.indexOf(k)));
+  replaying = true;
+  forceMotion(true);
+  playGame(frozen.names, [gano], drawn.beacon, () => {
+    forceMotion(false);
+    replaying = false;
+    if (app.frozen === frozen && app.drawn === drawn) volverALaEscena(k);
+  }, false, null, drawn.winners.length > 1 ? { lugar: k + 1, anteriores: antes.map((x) => drawn.winners[x] as number), lugares: antes.map((x) => x + 1) } : {});
+}
+
+/** Lo que volvió a su lugar sin que esta página jugara todavía ningún premio: no hay una cara empezada que mantener (`show/enganche.ts`). */
+let loRetomado: Drawn | null = null;
+
+/**
+ * Un resultado que la sala ya vio vuelve a su lugar en la página, con su sello ya puesto (`resumeFrozen`): se recargó, o quien no
+ * estaba volvió. No sortea: `drawn` sale de la misma cuenta de siempre, con el número comprobado (`mundo/noche.ts`). Si no se había
+ * llegado a guardar queda dicho, con Guardar el sorteo: no se pide ninguna firma sola.
+ */
+export function retomarElResultado(drawn: Drawn): void {
+  const { frozen } = app;
+  if (!frozen || app.drawn) return;
+  app.drawn = loRetomado = drawn;
+  // Los celulares que miran siguen por donde iba la sala: cuántos ya se vieron, y ninguno más.
+  avisarQueMostro(frozen, drawn.revelados ?? 1);
+  sinMostrar = null;
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = true;
+  btn.classList.remove("lista");
+  ponerHecho(btn);
+  ponerHecho(document.getElementById("wait-left"));
+  $("sec-draw").style.display = "block";
+  $("seed-label").textContent = `${t("seed")} ${drawn.beacon.round}`;
+  reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash, { enLaPagina: true });
+  if (frozen.raffleId === undefined) return;
+  const g: PorGrabar = { sello: frozen, beacon: drawn.beacon, winners: drawn.winners, pagarConMiCuenta: false, ...(drawn.cuenta ? { cuenta: drawn.cuenta } : {}) };
+  const caja = cajaDeLaGrabacion();
+  if (drawn.noCoincide) {
+    noCoinciden.add(frozen);
+    apagarCompartir();
+    caja.style.display = "block";
+    caja.className = "txstatus bad";
+    caja.dataset.grabacion = "no-coincide";
+    caja.textContent = t("grabNoCoincide");
+  } else if (drawn.guardado) {
+    yaGuardados.add(frozen);
+    caja.style.display = "block";
+    caja.className = "txstatus ok";
+    caja.dataset.grabacion = "guardado";
+    caja.textContent = t("grabGuardado");
+  } else {
+    porGrabar = g;
+    decirQueFaltaGuardarlo(caja);
+  }
 }
 
 /** El show del celular a la par de la sala (`espectador.ts`): la tarjeta sale antes del número, como en la sala. */
@@ -3410,8 +3640,11 @@ export interface ShowALaPar {
    * final retenido, y eso no quiere decir que la sala ya lo mostró.
    */
   jugar: (conHora: { horario: Horario; avisos: Avisos }, alTerminar: (conShow: boolean) => void) => void;
-  /** No hay show (no coincide con lo grabado, no llegó el número): la tarjeta se va. */
-  cancelar: () => void;
+  /**
+   * No hay show (no coincide con lo grabado, no llegó el número): la tarjeta se va. Lo que devuelve se cumple cuando el
+   * estadio quedó cerrado, que puede tardar si el juego todavía bajaba: recién ahí puede salir otro.
+   */
+  cancelar: () => Promise<void> | void;
 }
 
 /**
@@ -3426,19 +3659,38 @@ export interface ShowALaPar {
  * muestra (`espectador.ts`). Sin esto, todos los lugares en un show, como una campaña.
  * `premio`: el texto sellado del enlace. Con premios distintos la sala empieza por el último lugar (issue #630,
  * `orden-de-premios.ts`), y el celular también: el mismo lugar, su placa y su lugar para el juego, como en `sortear`.
+ * `antes`: cuántos shows de este sorteo ya vio la sala (`juntos/celular.ts`). Juega el que sigue, sin quienes ya ganaron,
+ * como `siguientePremio`. Necesita el resultado en `app.drawn`. Sin esto, el primero.
+ * `todos`: en ese show salen todos los premios que faltan (#809), o todos los del sorteo si la sala no los muestra de a uno.
  */
-export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string }): ShowALaPar {
+export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number; todos?: boolean }): ShowALaPar {
   setResultadoDeTurnos(o.orden);
   const deAUno = o.deAUno === true && o.premios > 1;
   // La posición en `winners` del primer show de la sala: con premios distintos, el último lugar. Sin de a uno, ninguna.
-  const primero = deAUno ? (ordenDeMuestra(o.premios, o.premio ?? "")[0] ?? 0) : null;
+  const muestra = deAUno ? ordenDeMuestra(o.premios, o.premio ?? "") : [];
+  const antes = Math.max(0, Math.min(o.antes ?? 0, muestra.length - 1));
+  /** Los lugares de este show, si son varios de un sorteo que los podía mostrar de a uno. */
+  const juntos = o.todos === true && o.premios > 1 ? (deAUno ? muestra.slice(antes).sort((a, b) => a - b) : ordenDeMuestra(o.premios, "")) : null;
+  const primero = deAUno && !juntos ? (muestra[antes] ?? 0) : null;
+  /** Los lugares que la sala ya vio y quiénes los ganaron, en el orden en que los vio. */
+  const vistos = muestra.slice(0, antes);
+  const yaGanaron = vistos.flatMap((k) => app.drawn?.winners[k] ?? []);
+  const placa = ((): { personas: number; yaGanaron: readonly string[]; masYaGanaron?: number } => {
+    if (!yaGanaron.length || !app.frozen || (primero === null && !juntos)) return { personas: o.personas, yaGanaron: [] };
+    const nombres = paraMostrar(app.frozen.names);
+    const delShow = showSinGanadores(nombres, (juntos ?? [primero ?? 0]).map((k) => app.drawn?.winners[k] ?? 0), yaGanaron).names;
+    return { personas: delShow.length, ...quienesYaGanaron(nombres, yaGanaron, delShow, seCuentaPorPersona(app.frozen.names, modesVisible())) };
+  })();
+  const { personas: enElShow, ...quienes } = placa;
   const juego = juegoDe(o.personas, o.premios);
   // Como la tarjeta de la sala (`sortear`): habla de un premio, el del lugar que se juega, con su placa.
   const card = o.conTarjeta === false
     ? null
-    : abrirTarjeta(juego, o.personas, deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null ? { total: o.premios, yaGanaron: [] } : undefined);
+    : abrirTarjeta(juego, enElShow, juntos ? juntos.length : deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null || juntos ? { total: o.premios, ...quienes, ...(juntos ? { juntos } : { va: antes + 1 }) } : undefined, o.premio);
   let tarjeta: Previa | null = card ? { card, game: juego } : null;
   let jugado = false;
+  let alCerrarse: () => void = () => undefined;
+  const cerrado = new Promise<void>((r) => (alCerrarse = r));
   return {
     actualizar: () => {
       if (!tarjeta || jugado) return;
@@ -3455,17 +3707,24 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
       // Con show solo si se vio el cartel: el estadio avisa que terminó en cualquier cierre (`cuadro-seguro.ts`).
       // De a uno, el lugar del primer show de la sala solo: los demás no se juegan ni se coronan acá. Con su lugar, como
       // la sala, para que la ruleta gire igual y el cartel diga qué se lleva.
-      const lugares = primero !== null ? [drawn.winners[primero] as number] : drawn.winners;
-      playGame(frozen.names, lugares, drawn.beacon, () => alTerminar(estadoDelShow()?.coronado === true), o.orden, tarjeta, {
+      const lugares = juntos ? juntos.map((k) => drawn.winners[k] as number) : primero !== null ? [drawn.winners[primero] as number] : drawn.winners;
+      const fin = (): void => {
+        alCerrarse();
+        alTerminar(estadoDelShow()?.coronado === true);
+      };
+      playGame(frozen.names, lugares, drawn.beacon, fin, o.orden, tarjeta, {
         conHora,
         espectador: true,
-        ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : {}),
+        sinResultado: true,
+        ...(primero !== null || juntos ? { ...(juntos ? { juntos } : { lugar: (primero ?? 0) + 1 }), anteriores: yaGanaron, ...(vistos.length ? { lugares: vistos.map((k) => k + 1) } : {}) } : {}),
       });
     },
     cancelar: () => {
       tarjeta?.card.hide();
+      if (!jugado) return Promise.resolve();
       // Si ya jugaba, el estadio se cierra sin soltar su final: no mostró quién gana.
-      if (jugado) cerrarElShow();
+      cerrarElShow();
+      return cerrado;
     },
   };
 }
@@ -3527,7 +3786,7 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
         alTerminar();
         return;
       }
-      playGame(frozen.names, drawn.winners, drawn.beacon, alTerminar, orden, seFue ? null : tarjeta);
+      playGame(frozen.names, drawn.winners, drawn.beacon, alTerminar, orden, seFue ? null : tarjeta, { sinResultado: true });
     },
     cancelar: () => tarjeta?.card.hide(),
   };
@@ -3619,7 +3878,7 @@ export function lugaresSinMostrar(winners: readonly unknown[], revelados: number
  * las dos sueltan el resultado, y quien ya había ganado uno de esos lugares quedaba solo en el comprobante. Con el
  * resultado en duda (`enDuda`) esos lugares no se pueden mostrar, así que la salida sigue abierta.
  */
-function quedanSinMostrar(): boolean {
+export function quedanSinMostrar(): boolean {
   return !!app.drawn && !enDuda() && lugaresSinMostrar(app.drawn.winners, app.drawn.revelados) > 0;
 }
 
@@ -3640,6 +3899,9 @@ contarLugaresPorVer((listHash, round) => !!app.frozen && !!app.drawn && app.froz
 /** El resultado que todavía está en su primer show: la sala no vio a nadie, tampoco con un solo premio (issue #663). */
 let sinMostrar: typeof app.drawn = null;
 const faltaVerAlgo = (): boolean => faltanLugaresPorVer() || (app.drawn !== null && sinMostrar === app.drawn);
+contarPremiosPorVer(() => faltaVerAlgo() && app.drawn !== loRetomado);
+// Cada persona con el mismo personaje en todos los juegos de este sorteo, también cuando al segundo le llega la lista sin quien ya ganó.
+contarLaListaCerrada(() => (app.frozen ? paraMostrar(app.frozen.names) : null));
 
 /** Les dice a las otras pestañas de este navegador si a la sala le falta ver algo de este sorteo. La demo no anota nada. */
 function contarALasOtrasPestanas(): void {
@@ -3676,9 +3938,6 @@ export function premioDelLugar(lugar: number): string {
   return premioDeLugarEn(app.frozen?.prize ?? "", lugar) ?? "";
 }
 
-/** Lo que hace solo una tanda de un evento de la v3 (issue 763). Un sorteo de la v2 no lo baja. */
-const deLaTandaDeUnEvento = (): Promise<typeof import("./tanda-en-pantalla")> => import("./tanda-en-pantalla");
-
 /**
  * El premio que se pone para sortear de nuevo los lugares de quien no está. Sin lugares, el sellado entero, como
  * siempre. Con un premio por lugar, el de su lugar, o los de sus lugares armados de nuevo desde el 1.er premio si salió
@@ -3695,14 +3954,26 @@ function premioDelReemplazo(premio: string, lugares: readonly number[]): string 
   }
 }
 
+/** El 3D va armando a la gente del premio que sigue, sin quienes ya ganaron, mientras la sala mira a quien ganó: así ese show no arranca trabado. */
+export function prepararElPremioQueSigue(): void {
+  const { frozen, drawn } = app, sigue = frozen && drawn ? lugarQueSigue(drawn.winners, drawn.revelados, frozen.prize) : null;
+  if (!frozen || !drawn || !sigue) return;
+  const todos = frozen.names.length, premios = drawn.winners.length, vistos = lugaresEnElOrdenVisto(premios, drawn.revelados, frozen.prize);
+  const juego = juegoDelPremio(premioSellado(frozen.prize, sigue.indice), { quedan: todos - vistos.length, todos, premios });
+  const { names } = showSinGanadores(paraMostrar(frozen.names), [drawn.winners[sigue.indice] as number], vistos.map((k) => drawn.winners[k] as number));
+  void import("../games/engine").then((m) => m.precargarConLista(juego, todos, premios, names)).catch(() => undefined);
+}
+
 /**
  * "Siguiente premio" (btn-again-sin, en main.ts).
  *
  * Con lugares sellados que la sala todavía no vio, muestra el que sigue del mismo resultado, de
  * a uno y con su show, sin abrir la lista y sin sello nuevo (issue #102). Cuando se terminan los
  * lugares sellados, vuelve a lo de hoy: sellar entre quienes quedan (`newDraw`).
+ *
+ * Con `todos` (#809), en ese mismo show salen todos los que faltan. Es la salida de quien está corto de tiempo.
  */
-export function siguientePremio(): void {
+export function siguientePremio(todos = false): void {
   // Tocado desde el resultado en grande: este premio también termina en grande (issue #630). La marca se toma siempre,
   // aunque no siga nada, para que no quede pegada al próximo toque desde la página.
   const desdeGrande = tomarSiguienteEnGrande();
@@ -3725,18 +3996,29 @@ export function siguientePremio(): void {
     sinShow();
     return;
   }
-  const revelados = (drawn.revelados ?? 0) + 1;
+  const cual = (drawn.revelados ?? 0) + 1;
+  const lugares = lugaresDelProximoShow(drawn.winners.length, drawn.revelados, frozen.prize, todos), juntos = lugares.length > 1;
+  /** Cuántos lugares habrá visto la sala cuando termine este show. */
+  const revelados = cual - 1 + lugares.length;
   // Los lugares que la sala ya vio, en el orden en que los vio, y quiénes los ganaron: no juegan este show (issue #630) y
   // la tarjeta nombra a los últimos.
   const vistos = lugaresEnElOrdenVisto(drawn.winners.length, drawn.revelados, frozen.prize);
   if (desdeGrande && !esDeAmigo()) {
     granFinal = { pantalla: !!document.fullscreenElement };
     seguirEnPantallaCompleta(granFinal.pantalla);
-    if (!pantallaLista) void import("./pantalla").then((m) => (pantallaLista = m)).catch(() => undefined);
+    // Con la pantalla nueva del show no hace falta: el resultado va en su escena.
+    if (!pantallaLista && !pantallaDelShow()) void import("./pantalla").then((m) => (pantallaLista = m)).catch(() => undefined);
   }
   // Un show a la vez: la misma guarda de «Ver de nuevo» (`replaying`) frena un segundo toque.
   replaying = true;
-  playGame(frozen.names, [drawn.winners[sigue.indice] as number], drawn.beacon, () => {
+  // El juego de este premio (`juego-por-premio.ts`), antes del aviso: a los celulares les llega con la hora, nunca después.
+  const juego = juegoDelPremio(premioSellado(frozen.prize, sigue.indice), { quedan: frozen.names.length - vistos.length, todos: frozen.names.length, premios: drawn.winners.length });
+  if (juego !== app.game) juegoParaVerDeNuevo(juego);
+  // Con el enlace de la noche (`juntos/`), este show también va a una hora fija, que se les escribe a los celulares en el
+  // toque: arrancan todos juntos. Sin él, como siempre.
+  const inicio = hayPublico() && !sinGrabar() && !esDeAmigo() && !skipMotion() ? horaDelShow(performance.now()) : null;
+  avisarQueEmpieza(frozen, cual, inicio, ...(juntos ? [true] : []));
+  playGame(frozen.names, lugares.map((k) => drawn.winners[k] as number), drawn.beacon, () => {
     replaying = false;
     // La pantalla pasó a otra cosa (otro sello, «No está») mientras el show iba: no se pinta encima.
     if (app.frozen !== frozen || app.drawn !== drawn) {
@@ -3748,16 +4030,23 @@ export function siguientePremio(): void {
       return;
     }
     drawn.revelados = revelados;
+    if (juntos) drawn.juntosDesde = vistos.length;
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
+    avisarQueMostro(frozen, revelados);
     // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
     // con el show terminado y el lugar a la vista en el resultado. Nunca antes que la sala. Se escribe cuántos shows vio la
     // sala, y el celular los pone en su lugar con el mismo orden (`orden-de-premios.ts`, issue #630).
     if (hayEnlacesQueSiguenALaSala(frozen)) {
       void import("./corona-de-la-sala")
-        .then((m) => m.seguirLosLugares(frozen, revelados))
+        .then((m) => m.seguirLosLugares(frozen, revelados, ...(juntos ? [{ juntosDesde: vistos.length }] : [])))
         .catch(() => undefined);
     }
-  }, false, null, { lugar: sigue.lugar, anteriores: vistos.map((k) => drawn.winners[k] as number), lugares: vistos.map((k) => k + 1) });
+  }, false, null, {
+    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados) } } } : {}),
+    ...(juntos ? { juntos: lugares } : { lugar: sigue.lugar }),
+    anteriores: vistos.map((k) => drawn.winners[k] as number),
+    lugares: vistos.map((k) => k + 1),
+  });
 }
 
 /**
@@ -3795,7 +4084,7 @@ function showAgain(): HTMLButtonElement {
   // «Usar otra lista», sin título ni línea. Cada cosa se pone en las dos direcciones, porque la misma pestaña puede
   // seguir con un sorteo común después de «Usar otra lista», y ahí todo vuelve a verse.
   const amigo = esDeAmigo();
-  sin.style.display = amigo ? "none" : alcanza || pendiente ? "" : "none";
+  mostrarPieza(sin, !amigo && (alcanza || pendiente !== null));
   // Mientras quedan lugares por mostrar, Compartir no está (issue #630): el mensaje y la foto nombrarían a quienes la sala
   // todavía no vio, empezando por el premio mayor. Vuelve con el último lugar a la vista, como acción principal.
   // Una tanda de un evento de la v3 todavía no tiene recibo (issue 763): el mensaje y la foto invitan a comprobar el resultado en un
@@ -3966,7 +4255,12 @@ function enfocarDespues(boton: HTMLButtonElement): void {
     if (typeof document === "undefined") return;
     const a = document.activeElement as HTMLElement | null;
     const enNingunLado = !a || a === document.body || (a instanceof HTMLButtonElement && a.disabled) || a.offsetParent === null;
-    if (!enNingunLado || !app.drawn || boton.offsetParent === null) return;
+    if (!enNingunLado || !app.drawn) return;
+    // Con la pantalla del mundo ese botón sigue en la página, escondido: el que se ve y lo toca es su tecla.
+    if (boton.offsetParent === null) {
+      if (!laSalaMira()) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
+      return;
+    }
     const barra = document.getElementById("siguiente");
     const deLaBarra = barra?.classList.contains("on") ? document.getElementById("sig-btn") : null;
     (deLaBarra ?? boton).focus({ preventScroll: true });
@@ -3984,11 +4278,13 @@ onLangChange(() => {
  * los dos casos el juego se vuelve a elegir al sellar. Hasta el 16 de octubre
  * de 2026 no había cómo: después del primero, sellar y sortear quedaban
  * apagados y la pestaña "Nuevo sorteo" solo cambiaba de vista.
+ *
+ * `alSalir`: su cuenta salió de la página, así que se suelta también con lugares sin mostrar: el sorteo la espera (`noche-guardada.ts`).
  */
-export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechazado", k = -1): void {
+export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechazado", k = -1, alSalir = false): void {
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying) return;
-  if (quedanSinMostrar()) return;
+  if (quedanSinMostrar() && !alSalir) return;
   const conLista = modo === "sinGanadores" || modo === "ausente";
   // En un orden de turnos o un Amigo secreto salen todos y nadie gana: con Cambiar la lista el cuadro queda vacío, como siempre.
   const repartoEntero = esDeAmigo() || esDeTurnos();
@@ -4011,6 +4307,9 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const salieron = [...new Set(drawn.winners.map((i) => frozen.names[i] ?? "").filter(Boolean).map(elNombre))];
   const ausente = modo === "ausente" ? elNombre(frozen.names[drawn.winners[k] ?? -1] ?? "") : "";
   if (modo === "ausente" && !ausente) return;
+  pantallaDelShow()?.noEstaba(ausente ? { nombre: etiquetaDe(ausente), premio: frozen.prize } : null);
+  // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, falto: ausente ? etiquetaDe(ausente) : "", lugar: ausente ? k : -1, enlace: cortoLink || proofLink } }));
   // Cuántos premios se llevaba quien no está: con varias participaciones pudo salir más de una vez, y se va
   // con todas sus líneas, así que todos sus premios se sortean de nuevo. Sin los modos es siempre uno.
   const premiosDelAusente = modo === "ausente" ? drawn.winners.filter((i) => elNombre(frozen.names[i] ?? "") === ausente).length : 0;
@@ -4105,7 +4404,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
     modo === "sinGanadores"
       ? L.againQuitados(salieronDichos, mostrar, selladaEsDeEquipos())
       : modo === "ausente"
-        ? L.ausenteNota(ausenteDicho, mostrar, salieron.length > 1, premiosDelAusente, selladaEsDeEquipos())
+        ? sinNombrarLaTecla(L.ausenteNota(ausenteDicho, mostrar, salieron.length > 1, premiosDelAusente, selladaEsDeEquipos()))
         : devolver
           ? L.cambiarSalieron(salieronDichos, devolver.equipos)
           : "";
@@ -4121,9 +4420,10 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   btn.textContent = t("draw");
   // Sin restos del anterior: con el movimiento reducido el próximo resultado
   // sale sin juego, y no puede asomar el ganador viejo mientras tanto.
-  for (const id of ["draw-status", "reverify-out", "again-row", "winner-box", "lore-box", "leyenda-box", "qr-box", "sec-draw"]) {
+  for (const id of ["draw-status", "reverify-out", "again-row", "winner-box", "lore-box", "leyenda-box", "sec-draw"]) {
     $(id).style.display = "none";
   }
+  mostrarPieza($("qr-box"), false);
   // El aviso del comprobante del Amigo secreto y sus enlaces: se arman de nuevo con el próximo resultado.
   document.getElementById("amigo-aviso")?.remove();
   enlacesAmigo = null;
@@ -4140,7 +4440,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
     grab.textContent = "";
     delete grab.dataset.grabacion;
   }
-  if (sinGuardar) avisarElAnteriorSinGuardar(sinGuardar);
+  if (sinGuardar && !alSalir) avisarElAnteriorSinGuardar(sinGuardar);
   ponerVerRegistro(null);
   $("winner-cards").innerHTML = "";
   // El panel de ganadores y pagos del sorteo anterior (pagos-resultado.ts) no se queda para el siguiente.
@@ -4420,6 +4720,7 @@ export function mostrarGrande(): void {
   // secreto tampoco hay pantalla grande: mostraría el orden, y el orden es el reparto (issue #99, S5).
   if (enStand() || enDuda() || esDeAmigo()) return;
   contarCompartido("qr_big");
+  if (pantallaDelShow()) return verATodos();
   void import("./pantalla").then((m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }));
 }
 
@@ -4436,33 +4737,33 @@ async function paintQr(link: string): Promise<void> {
   // En un Amigo secreto no hay QR de comprobar: el comprobante muestra el reparto entero, y un QR en la pantalla de
   // quien organiza lo deja a un escaneo de cualquiera en la sala. Cubre la llamada de `buildProof` y la de `alAcortar`.
   if (esDeAmigo()) {
-    box.style.display = "none";
+    mostrarPieza(box, false);
     return;
   }
   const img = $<HTMLImageElement>("qr-img");
   // El comprobante lista a todos los ganadores: mientras quedan lugares que la sala no vio, el QR no está (issue #630),
   // como Compartir y Copiar (`mandarSoloAlFinal`). Vuelve con el último lugar, que arma el comprobante otra vez.
-  if (quedanSinMostrar()) box.style.display = "none";
+  if (quedanSinMostrar()) mostrarPieza(box, false);
   try {
     const listo = await pintarQrDelComprobante(img, link);
     // Lo grabado no coincide con lo que se ve: el QR no sale (`alNoCoincidir`).
     if (enDuda()) {
-      box.style.display = "none";
+      mostrarPieza(box, false);
       return;
     }
     if (quedanSinMostrar()) {
-      box.style.display = "none";
+      mostrarPieza(box, false);
       return;
     }
     if (!listo) {
       // Una lista enorme no entra en un QR. El enlace se sigue pudiendo
       // copiar y compartir, así que se esconde el recuadro y ya.
-      box.style.display = "none";
+      mostrarPieza(box, false);
       return;
     }
-    box.style.display = "block";
+    mostrarPieza(box, true, "block");
   } catch {
-    box.style.display = "none";
+    mostrarPieza(box, false);
   }
 }
 
@@ -4478,7 +4779,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   if (esDeUnEvento(f)) {
     // Una tanda de un evento de la v3 todavía no tiene recibo: no queda ningún enlace, y Mis sorteos no la anota.
     proofLink = cortoLink = "";
-    (await deLaTandaDeUnEvento()).esconderElComprobante();
+    (await bajarLaTanda()).esconderElComprobante();
     return "";
   }
   // Se siguió sin sello y el sello no llegó a entrar: el comprobante lo lleva marcado, para que el
@@ -4515,6 +4816,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
         }
       : {}),
     ...(sinSello ? { sinSello: true } : {}),
+    // Sin sello no hay contrato que diga cuántos ganaron: lo lleva el comprobante (protocolo §8).
+    ...(f.raffleId === undefined ? ganadoresDelComprobante(names.length, winners.length, f.prize) : {}),
   };
   let link: string;
   try {
@@ -4598,7 +4901,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   }
   setNotifyLinks(names, winners, sinComprobante ? "" : cortoLink || link);
   // Sin comprobante no hay qué escanear: el QR se esconde, y la pantalla grande tampoco lo muestra (`proofLink` vacío).
-  if (sinComprobante) $("qr-box").style.display = "none";
+  if (sinComprobante) mostrarPieza($("qr-box"), false);
   else void paintQr(cortoLink || link);
   return sinComprobante ? "" : link;
 }
@@ -4692,8 +4995,12 @@ function decirDeCompartir(clave: "" | "espCompartirFallo"): void {
     aviso.id = "compartir-aviso";
     aviso.className = "note";
     aviso.setAttribute("role", "status");
-    document.getElementById("again-acciones")?.after(aviso);
   }
+  // Donde se lee: debajo de los botones de la escena de quien ganó o, con el mundo, junto a su tecla, porque ahí la fila de la
+  // página está escondida. Si la escena se cerró o se abrió después del último aviso, cambia de lugar. Sin el mundo se pone una vez,
+  // debajo de los botones de la página, y ahí queda.
+  const junto = document.querySelector(".sg #again-acciones") ?? document.getElementById("mundo-lado") ?? (aviso.isConnected ? null : document.getElementById("again-acciones"));
+  if (junto && aviso.previousElementSibling !== junto) junto.after(aviso);
   aviso.textContent = clave && t(clave);
   if (clave) aviso.dataset.i = clave;
   else delete aviso.dataset.i;
@@ -4702,8 +5009,9 @@ function decirDeCompartir(clave: "" | "espCompartirFallo"): void {
 /**
  * "Compartir": la pantalla de compartir (compartir.ts), con la foto
  * de quién ganó y el mensaje. Intenta el enlace corto, salvo en la demo.
+ * Con `"video"` se abre en el video del sorteo (#748).
  */
-export function shareProof(): void {
+export function shareProof(enVideo?: unknown): void {
   // Una ronda de ejemplo no tiene comprobante que compartir: su número no es público. Uno en duda, hasta revisarlo, tampoco.
   // En un Amigo secreto tampoco: la foto y el mensaje llevan el reparto entero (issue #99, S5).
   // Una tanda de un evento de la v3, hasta que tenga su recibo, tampoco.
@@ -4720,8 +5028,22 @@ export function shareProof(): void {
   const campana = raffleId !== undefined && !datos.empresa && esSorteoDeCampana(raffleId) ? () => buscarLaCampana(raffleId, prize) : undefined;
   decirDeCompartir("");
   void import("./compartir")
-    .then((m) => m.abrirSorteo(datos, getLang(), { corto: puedeAcortar(), ...(campana ? { campana } : {}) }))
+    .then((m) => m.abrirSorteo(datos, getLang(), { corto: puedeAcortar(), ...(campana ? { campana } : {}), ...(hayVideo() ? { video: videosDeAhora } : {}), ...(enVideo === "video" ? { alAbrir: enVideo } : {}) }))
     .catch(() => decirDeCompartir("espCompartirFallo"));
+}
+
+/** Los videos que se pueden pedir del resultado a la vista (#748): el de cada premio y, con varios, el de todos. */
+export function videosDeAhora(m: ModuloDelVideo): VideoPosible[] {
+  const { frozen: f, drawn: d } = app;
+  // Lo que no se comparte tampoco tiene video: una tanda de un evento de la v3 espera su recibo.
+  if (!f || !d || f.sinSello || enStand() || enDuda() || esDeAmigo() || esDeUnEvento(f)) return [];
+  const datos = loQueSeComparte("");
+  if (!datos?.gente) return [];
+  const jugado = sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length);
+  return m.videosDe({
+    evento: "", participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon, jugado,
+    ...(datos.personas !== undefined ? { personas: datos.personas } : {}), oficial: f.raffleId !== undefined && network.name === "mainnet",
+  });
 }
 
 /**
@@ -4791,7 +5113,7 @@ export async function reverify(): Promise<void> {
   const seedOk = bytesToHex(randomnessOf(beacon.signature)) === beacon.randomness;
   // Una tanda de un evento de la v3 se rehace con su propia cuenta.
   const again = esDeUnEvento(sello)
-    ? (await deLaTandaDeUnEvento()).resultadoDeLaTanda(sello, beacon, premioDelReemplazo).winners
+    ? (await bajarLaTanda()).resultadoDeLaTanda(sello, beacon, premioDelReemplazo).winners
     : select(hexToBytes(beacon.randomness), hexToBytes(listHash), names.length, winners.length);
   const ok = sigOk && seedOk && JSON.stringify(again) === JSON.stringify(winners);
   const out = $("reverify-out");

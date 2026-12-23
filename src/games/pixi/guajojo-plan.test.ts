@@ -7,7 +7,7 @@ import { problemasDeMarcador } from "./kit/marcador";
 import { DIRECCIONES, POSE_MAX, problemasDeRespuestas } from "./kit/respuestas";
 import type { Contexto, Kit } from "./kit/tipos";
 import {
-  T_AMANECER, T_CANTO, T_CRAC, T_ULTIMO, Z_META, Z_PALO, cajaDelPalo, enPieEn, faseDe, geoDe, miradaDe, planGuajojo, proyectar, quedanEn, repartoDe,
+  T_AMANECER, T_CANTO, T_CRAC, T_ULTIMO, Z_META, Z_PALO, cajaDelPalo, enPieEn, faseDe, geoDe, miradaDe, planGuajojo, plumaDe, proyectar, quedanEn, repartoDe,
   sentadaDe, silenciosPara, swayDe, tandaDeLista, xDe, zDe, type Ciclo, type Pant,
 } from "./guajojo-plan";
 import { duracionBase, normalGuajojo } from "./guajojo-duracion";
@@ -76,7 +76,7 @@ describe("Guajojó: el plan", () => {
     expect(arcos.size).toBe(ARCS.length);
   });
 
-  it("el juego no decide nada: quien gana nunca se sienta y es el único que queda de pie", () => {
+  it("el juego no decide nada: quienes ganan nunca se duermen y son los únicos que llegan en vela", () => {
     for (const n of LISTAS) {
       for (const gs of [ganadoresDe(n), [0, Math.min(n - 1, 1)], [1, 0, Math.min(n - 1, 2)]]) {
         for (const s of [7, 8, 9, 10]) {
@@ -84,11 +84,12 @@ describe("Guajojó: el plan", () => {
           const d = p.datos;
           expect(d.ganador).toBe(gs[0]);
           expect(d.sienta[gs[0] as number], `con ${n}`).toBe(Infinity);
-          const quedan = enPieEn(d, p.duracion);
-          expect(quedan, `con ${n}`).toEqual([gs[0]]);
-          // Todos los demás se sientan una sola vez, en un ciclo que existe, antes del amanecer.
+          const quedan = enPieEn(d, p.duracion), unicos = [...new Set(gs)], ganan = unicos.length > 1 && unicos.length < n ? unicos : [gs[0]];
+          expect([...d.enVela].filter((x, k, a) => a.indexOf(x) === k), `con ${n}`).toEqual(ganan);
+          expect(quedan, `con ${n}`).toEqual([...ganan].sort((a, b) => (a as number) - (b as number)));
+          // Todos los demás se duermen una sola vez, en un ciclo que existe, antes del amanecer.
           for (let i = 0; i < n; i++) {
-            if (i === gs[0]) continue;
+            if (ganan.includes(i)) continue;
             expect(Number.isFinite(d.sienta[i] as number), `persona ${i} de ${n}`).toBe(true);
             expect(d.sienta[i] as number).toBeLessThan(d.tAmanecer0);
             expect(d.ciclos[d.cicloDe[i] as number]?.victimas).toContain(i);
@@ -133,11 +134,89 @@ describe("Guajojó: el plan", () => {
     expect(primero).toBeLessThanOrEqual(120);
   });
 
-  it("con varios premios la rival es la segunda y los demás premiados se sientan antes", () => {
-    const p = planGuajojo(contexto(18, [2, 5, 9]));
-    expect(p.datos.rival).toBe(5);
-    expect(p.datos.sienta[5]).toBeGreaterThan(p.datos.sienta[9] as number);
-    expect(Number.isFinite(p.datos.sienta[9] as number)).toBe(true);
+  it("con varios premios la noche termina cuando quedan en vela quienes ganan, en los mismos segundos", () => {
+    for (const n of [5, 12, 18, 60]) for (const k of [2, 3, 4, 7]) for (const s of [7, 8, 9, 10]) {
+      if (k >= n) continue;
+      const gs = Array.from({ length: k }, (_, j) => (2 + j * 7) % n).filter((x, q, a) => a.indexOf(x) === q);
+      const p = planGuajojo(contexto(n, gs, s)), d = p.datos, sola = planGuajojo(contexto(n, [gs[0] as number], s));
+      expect(p.duracion, `${k} de ${n}`).toBe(sola.duracion);
+      expect(d.ciclos.map((c) => [c.t0, c.tSil0, c.tCrac0, c.t1])).toEqual(sola.datos.ciclos.map((c) => [c.t0, c.tSil0, c.tCrac0, c.t1]));
+      expect(d.enVela).toEqual(gs);
+      expect(gs).not.toContain(d.rival);
+      expect(enPieEn(d, d.tAmanecer0).sort((a, b) => a - b)).toEqual([...gs].sort((a, b) => a - b));
+      // Mientras es de noche queda en vela, con quienes ganan, alguien que no.
+      const ult = d.ciclos.at(-1) as Ciclo;
+      expect(enPieEn(d, ult.tCrac0)).toContain(d.rival);
+      expect(p.quedanAlFinal).toBe(gs.length);
+      expect(p.guion.some((l) => l.texto === TEXTOS.es.ultimosVarios)).toBe(true);
+    }
+  });
+
+  it("con varios premios, la noche es la misma aunque se repartan al revés: nada de lo que se ve adelanta quién es la primera", () => {
+    for (const [n, gs] of [[5, [2, 4, 0]], [12, [4, 9, 2]], [18, [3, 11, 7, 0, 16]], [30, [29, 1, 8, 20, 4, 13, 17, 22, 6, 11, 2, 27]]] as const) for (let s = 1; s <= 24; s++) {
+      const [a, b] = [gs, [...gs].reverse()].map((orden) => planGuajojo(contexto(n, [...orden], s))) as [ReturnType<typeof planGuajojo>, ReturnType<typeof planGuajojo>];
+      const visto = (p: typeof a) => {
+        const d = p.datos, fotos: unknown[] = [];
+        // Todo el juego, hasta el golpe y la espera que lo anuncia: dónde está cada quien, cuánto cabecea y a quién mira el ave.
+        for (let t = 0; t <= p.duracion + 0.8; t += 0.3) fotos.push([miradaDe(d, t), Array.from({ length: n }, (_, i) => [xDe(d, i, t), zDe(d, i, t), swayDe(d, i, t)])]);
+        return { arco: p.arco, decisivo: p.decisivo, sienta: d.sienta, orden: d.orden, ciclos: d.ciclos, guion: p.guion.map((l) => [l.t, l.texto, l.hecho]), fotos };
+      };
+      expect(visto(b), `${gs.length} de ${n}, semilla ${s}`).toEqual(visto(a));
+      expect([a.datos.ganador, b.datos.ganador]).toEqual([gs[0], gs[gs.length - 1]]);
+    }
+  });
+
+  it("con varios premios, en el último silencio el ave mira a todas las que quedan, cada una a su turno y cabeceando igual, y al final cae la rival a la misma hora", () => {
+    const primeras = new Map<number, number>();
+    for (const k of [2, 3, 5, 12]) for (let s = 1; s <= 40; s++) {
+      const n = 18, gs = Array.from({ length: k }, (_, j) => (3 + j * 5) % n), d = planGuajojo(contexto(n, gs, s)).datos, ult = d.ciclos.at(-1) as Ciclo, quedan = [...gs, d.rival];
+      const pasada = ult.tambaleos.filter((e) => !e.cae), fin = ult.tambaleos.filter((e) => e.cae);
+      expect(fin.map((e) => e.quien)).toEqual([d.rival]);
+      expect(ult.tCae).toEqual([ult.tCrac0 + 0.1]);
+      // Una vez cada una. La rival cabecea en la pasada, salvo que le toque última: ahí ya se duerme.
+      expect([...new Set([...pasada.map((e) => e.quien), d.rival])].sort((a, b) => a - b)).toEqual([...quedan].sort((a, b) => a - b));
+      expect(new Set(pasada.map((e) => e.quien)).size).toBe(pasada.length);
+      for (const e of pasada) {
+        expect(e.t1 - e.t0).toBeCloseTo(0.6, 6);
+        expect(miradaDe(d, e.t0 + 0.01)?.x, `${k} premios, semilla ${s}`).toBeCloseTo(xDe(d, e.quien, e.t0), 1);
+      }
+      // Cada una en su lugar, a la misma distancia de la que sigue.
+      const xs = quedan.map((i) => xDe(d, i, ult.tSil0)).sort((a, b) => a - b);
+      xs.forEach((x, j) => { if (j > 1) expect(x - (xs[j - 1] as number)).toBeCloseTo((xs[1] as number) - (xs[0] as number), 6); });
+      if (k === 3) primeras.set(quedan.indexOf(ult.primero as number), (primeras.get(quedan.indexOf(ult.primero as number)) ?? 0) + 1);
+    }
+    // A quién mira primero cambia de una ronda a otra: a nadie le toca siempre.
+    expect(primeras.size).toBeGreaterThan(2);
+    expect(Math.max(...primeras.values())).toBeLessThan(28);
+  });
+
+  it("con varios premios cada pluma que llega suena, y cada una más arriba que la anterior", () => {
+    const notas = (p: ReturnType<typeof planGuajojo>, t: number): number[] => {
+      const son: number[] = [], sonido = new Proxy({}, { get: (_, que) => (...a: unknown[]) => { if (que === "tono" && a[1] === "evento") son.push(a[0] as number); } });
+      for (const l of p.guion) if (Math.abs(l.t - t) < 1e-9) l.hacer?.({ sonido } as unknown as Kit);
+      return son;
+    };
+    for (const gs of [[3, 5], [3, 5, 9], [3, 5, 9, 1, 12]]) {
+      const p = planGuajojo(contexto(18, gs)), d = p.datos, horas = gs.map((_, j) => plumaDe(d, j)).filter((t): t is number => t !== null).sort((a, b) => a - b);
+      expect(horas).toHaveLength(gs.length - 1);
+      const tonos = horas.map((t) => notas(p, t)[0] as number);
+      expect(tonos.every(Number.isFinite), `${gs.length} premios: ${tonos}`).toBe(true);
+      tonos.forEach((x, j) => { if (j) expect(x).toBeGreaterThan(tonos[j - 1] as number); });
+    }
+  });
+
+  it("las plumas caen del último lugar al primero, en el amanecer, y nada cae después del golpe de quien ganó primero", () => {
+    const de = (n: number, k: number) => ({ n, tAmanecer0: 30, enVela: Array.from({ length: k }, (_, j) => j) }), golpe = 30 + T_AMANECER;
+    for (let n = 2; n <= 64; n++) for (let k = 1; k < n; k++) {
+      expect(plumaDe(de(n, k), 0)).toBeNull();
+      const horas = Array.from({ length: k - 1 }, (_, j) => plumaDe(de(n, k), j + 1) as number);
+      for (const h of horas) expect(h > 30.29 && h < golpe, `${k} de ${n}`).toBe(true);
+      // Del último al segundo, y nunca un segundo entre una y la que sigue.
+      horas.forEach((h, j) => { if (j) expect((horas[j - 1] as number) - h).toBeGreaterThanOrEqual(0); });
+      [golpe, ...horas].forEach((h, j, a) => { if (j) expect((a[j - 1] as number) - h, `${k} de ${n}`).toBeLessThan(1); });
+      // Hasta diez, cada quien tiene la suya. Con más, o con más de la mitad de la gente, solo los tres primeros van aparte.
+      if (k > 3) expect(new Set(horas).size, `${k} de ${n}`).toBe(k > 10 || k > n / 2 ? 3 : k - 1);
+    }
   });
 
   it("en un orden, la última salida usa la frase neutra y no dice premio", () => {
@@ -153,7 +232,7 @@ describe("Guajojó: el plan", () => {
         expect(ultimaSalida(contexto(3, ganadores, 7, idioma))).toBe(TEXTOS[idioma].conPremio);
         setResultadoDeTurnos(true);
         const texto = ultimaSalida(contexto(3, ganadores, 7, idioma));
-        expect(texto).toBe(TEXTOS[idioma].crac("Persona aa"));
+        expect(texto).toBe(TEXTOS[idioma].duerme("Persona aa"));
         expect(texto).not.toMatch(/ganar|gana|premio|\bwin|\bwinner|\bprize/i);
         setResultadoDeTurnos(false);
       }
@@ -203,14 +282,15 @@ describe("Guajojó: el plan", () => {
     }
   });
 
-  it("nunca dice eliminado, perdió, muerte ni agüero", () => {
+  it("nunca dice eliminado, perdió, muerte ni agüero, no supone si alguien es él o ella, y no se presenta como tradición", () => {
     for (const idioma of ["es", "en"] as const) {
       const todo = Object.values(TEXTOS[idioma]).map((v) => (typeof v === "function" ? v("Ana") : v)).join(" ").toLowerCase();
       expect(todo).not.toMatch(/elimin|perdi|muert|agüer|aguer|lost|dead|death/);
+      expect(todo).not.toMatch(/dicen que|they say|dormid[oa]\b/);
     }
   });
 
-  it("la palabra de la sala es «¡QUIETOS!» en cada silencio, el último también, y el nombre de quien se sienta nunca va en ella", () => {
+  it("la palabra de la sala es «¡DESPIERTOS!» en cada silencio, el último también, y el nombre de quien se sienta nunca va en ella", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const n of [2, 8, 18, 60]) {
         const c = contexto(n, ganadoresDe(n), 7, idioma);
@@ -221,7 +301,7 @@ describe("Guajojó: el plan", () => {
           const calla = lineas.find((l) => Math.abs(l.t - (ci.tSil0 + 0.02)) < 1e-6);
           expect(calla?.palabra, `${idioma} ${n} silencio ${ci.c}`).toBe(true);
           // La misma palabra siempre, sin nombres: lo que se grita es lo que pasa en el juego.
-          expect(calla?.texto).toBe(TEXTOS[idioma].quietos);
+          expect(calla?.texto).toBe(TEXTOS[idioma].despiertos);
           for (const nombre of c.nombres) expect(calla?.texto as string).not.toContain(nombre);
           // Las demás líneas van en la caja del relator, como siempre.
           for (const l of lineas.filter((x) => x !== calla)) expect(Boolean(l.palabra), `${idioma} ${n} «${String(l.texto)}»`).toBe(false);
@@ -253,7 +333,7 @@ describe("Guajojó: el plan", () => {
         // Cuando empieza a apagarse todavía dice 2: nunca muestra 1 antes del golpe.
         expect(p.marcador(p.marcadorApagado as number)).toBe(Math.min(2, n));
         expect(p.marcador((p.marcadorApagado as number) + 0.3)).toBeGreaterThanOrEqual(Math.min(2, n));
-        expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true });
+        expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2 });
         // El silencio sin latidos espera a que se escuche.
         expect(p.alCoronar?.sinLatidos).toBeUndefined();
       }
@@ -353,7 +433,7 @@ describe("Guajojó: el movimiento", () => {
       expect(ult.tCrac0 - ult.tSil0).toBeCloseTo(T_ULTIMO, 5);
       expect(ult.t1 - ult.tCrac0).toBeCloseTo(T_CRAC, 5);
       expect(ult.tSil0 - ult.t0).toBeCloseTo(T_CANTO, 5);
-      const xs = [d.xGanador, d.xRival];
+      const xs = [d.xFinal[d.ganador] as number, d.xFinal[d.rival] as number];
       // La mirada pasa por ambos.
       for (const x of xs) {
         const cerca = Array.from({ length: 80 }, (_, j) => miradaDe(d, ult.tSil0 + j * 0.045)).some((m) => m && Math.abs(m.x - x) < 0.05 && m.abierto > 0.9);
@@ -551,19 +631,19 @@ describe("Guajojó: los textos", () => {
           expect(dichas.length, `${idioma} con ${n}`).toBeGreaterThan(5);
           expect(dichas.filter((t) => PROHIBIDO.test(t)), `${idioma} con ${n}`).toEqual([]);
           expect(validarGuion(p.guion, p.duracion, { nino: true, nombres: c.nombres }).problemas, `${idioma} con ${n}`).toEqual([]);
-          // Quien se sienta último también sale: la frase del stand reemplaza a la de «con premio».
+          // Si salen todos, quien se duerme al último también sale: la frase del stand reemplaza a la de «con premio». Si no, a ese no le tocó.
           const ultimo = p.datos.ciclos[p.datos.ciclos.length - 1] as Ciclo;
           const linea = p.guion.find((l) => l.hecho?.tipo === "salio" && Math.abs(l.t - (ultimo.tCae[0] as number)) < 1e-6);
-          expect(typeof linea?.texto === "function" ? linea.texto() : linea?.texto, `${idioma} con ${n}`).toBe(TEXTOS[idioma].conPremio);
+          expect(typeof linea?.texto === "function" ? linea.texto() : linea?.texto, `${idioma} con ${n}`).toBe(n === 3 ? TEXTOS[idioma].conPremio : TEXTOS[idioma].duerme(c.nombres[p.datos.rival] as string));
         }
       }
-      expect(TEXTOS.es.conPremio).toBe("¡Se sienta, y también sale!");
-      expect(TEXTOS.en.conPremio).toBe("Sits down, and is picked too!");
+      expect(TEXTOS.es.conPremio).toBe("¡Se duerme, y también sale!");
+      expect(TEXTOS.en.conPremio).toBe("Falls asleep, and is picked too!");
     } finally {
       marcarStand(false);
     }
     // Fuera del stand, la frase de siempre.
-    expect(TEXTOS.es.conPremio).toBe("¡Se sienta, pero con premio!");
-    expect(TEXTOS.en.conPremio).toBe("Sits down, but with a prize!");
+    expect(TEXTOS.es.conPremio).toBe("¡Se duerme, pero con premio!");
+    expect(TEXTOS.en.conPremio).toBe("Falls asleep, but with a prize!");
   });
 });

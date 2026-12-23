@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
@@ -9,6 +10,7 @@ import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, ret
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
+import { fotosConHuella, fotosEnElCodigo } from "./scripts/lib/fotos-con-huella.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
@@ -38,8 +40,9 @@ import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
-import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
+import { conLaMarcaDeLasFotos, marcaDeLasFotos } from "./src/fotos-en-el-build";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
@@ -140,7 +143,7 @@ function textosPorPagina(): Plugin[] {
     return [...vistos];
   };
 
-  textosParaLaCaraNueva = async () => (await diccionario()).es;
+  textosParaLaCaraNueva = diccionario;
 
   /** Si una página trae algún bloque con números: si no, no hace falta el diccionario. */
   const llevaNumeros = (html: string): boolean => /\sdata-(?:i-)?con-(?:comision|retiro|evento)\b/.test(html);
@@ -165,8 +168,8 @@ function textosPorPagina(): Plugin[] {
       async handler(_html, ctx) {
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
-        const deHoy = delBlog ? paginaDelBlog(raiz, ctx.filename, await diccionario()) : readFileSync(ctx.filename, "utf8");
-        // Con el sitio nuevo, las claves y el código salen de la página como quedó escrita. El blog tiene su propio aspecto.
+        const deHoy = delBlog ? await paginaArmadaDelBlog(ctx.filename, entorno, await diccionario()) : readFileSync(leerDe(ctx.filename), "utf8");
+        // Con el sitio nuevo, las claves y el código salen de la página como quedó escrita. El blog ya vino con la suya.
         const fuente = (!delBlog && sitioNuevoEnElArmado(entorno) ? (await caraDelSitio()).paginaNueva(basename(ctx.filename), deHoy, entorno, (await diccionario()).es) : null) ?? deHoy;
         const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => resolve(raiz, m[1] as string));
         if (entradas.length === 0) return;
@@ -204,7 +207,7 @@ function textosPorPagina(): Plugin[] {
         const conNumero = fuente === deHoy ? pagina.claves : new Map([...paginaConNumeros(entorno, deHoy, T.es).claves, ...pagina.claves]);
         if (!conLaCuentaDelPremio(entorno, deHoy).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
         // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
-        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : comoSeLeen(fuente !== deHoy, textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero)));
+        const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : comoSeLeen(fuente !== deHoy || (delBlog !== null && sitioNuevoEnElArmado(entorno)), textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero)));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
         return [{ tag: "script", attrs: { type: "application/json", id: "textos" }, children: json, injectTo: "body" }];
@@ -214,12 +217,27 @@ function textosPorPagina(): Plugin[] {
   return [numeros, porPagina];
 }
 
+/**
+ * La página que no existe vive en `public/`, que se copia tal cual. Con el sitio nuevo se arma como las demás: su entrada es
+ * `404.html` en la raíz, que no está en el disco, y se lee de ahí.
+ */
+const PAGINA_QUE_NO_EXISTE = resolve(__dirname, "404.html");
+const leerDe = (archivo: string): string => (resolve(archivo) === PAGINA_QUE_NO_EXISTE ? resolve(__dirname, "public", "404.html") : archivo);
+
 /** El diccionario con que se escriben las páginas nuevas: el mismo de `textosPorPagina`, con lo que haya prendido este armado. */
-let textosParaLaCaraNueva: () => Promise<Dict> = () => Promise.reject(new Error("El diccionario de las páginas todavía no está listo."));
+let textosParaLaCaraNueva: () => Promise<Record<"es" | "en", Dict>> = () => Promise.reject(new Error("El diccionario de las páginas todavía no está listo."));
 /** Lo que escribe las páginas nuevas. Se carga una vez y solo si hace falta: así la configuración no arrastra código del navegador. */
 let conCaraNueva: Promise<typeof import("./src/sitio/en-el-build")> | undefined;
 const caraDelSitio = (): Promise<typeof import("./src/sitio/en-el-build")> =>
   (conCaraNueva ??= runnerImport<typeof import("./src/sitio/en-el-build")>(resolve(__dirname, "src/sitio/en-el-build.ts"), { configFile: false, logLevel: "silent" }).then((r) => r.module));
+
+/** Lo que viste al blog con la cara nueva (`src/blog/cara-nueva.ts`), cargado igual y solo si hace falta. */
+let conBlogNuevo: Promise<typeof import("./src/blog/cara-nueva")> | undefined;
+const caraDelBlog = (): Promise<typeof import("./src/blog/cara-nueva")> =>
+  (conBlogNuevo ??= runnerImport<typeof import("./src/blog/cara-nueva")>(resolve(__dirname, "src/blog/cara-nueva.ts"), { configFile: false, logLevel: "silent" }).then((r) => r.module));
+/** Una página del blog, con la cara que lleva este armado. */
+const paginaArmadaDelBlog = async (archivo: string, entorno: Record<string, string>, textos: Record<"es" | "en", Dict>): Promise<string> =>
+  sitioNuevoEnElArmado(entorno) ? (await caraDelBlog()).paginaNuevaDelBlog(__dirname, archivo, textos) : paginaDelBlog(__dirname, archivo, textos);
 
 /**
  * El sitio con la cara nueva (`src/sitio/en-el-build.ts`), solo con `VITE_SITIO_NUEVO=1`: cada página que ya la tiene sale con su
@@ -230,10 +248,12 @@ function caraNueva(): Plugin[] {
   const SIN_HOJA = "\0tinkazo-sin-la-hoja-de-siempre.css", MUNDOS = resolve(__dirname, "src/sitio/mundos");
   const FOTOS = readdirSync(MUNDOS).filter((f) => f.endsWith(".webp"));
   let entorno: Record<string, string> = {}, prendido = false;
+  const loQueTrae = (ruta: string): Buffer => readFileSync(ruta.startsWith("mundos/") ? resolve(MUNDOS, basename(ruta)) : resolve(__dirname, "public", ruta));
+  const marca = (ruta: string): string => createHash("sha256").update(loQueTrae(ruta)).digest("hex").slice(0, 8);
   return [{
     name: "tinkazo:la-hoja-del-blog",
-    // El blog se escribe en su propio paso (`blog`), después del de abajo: recién ahí se le puede dar la hoja que ya no viene con el código.
-    transformIndexHtml: { order: "pre", handler: (html, ctx) => (prendido && idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.paginaDeSiempre(html)) : html) },
+    // El blog se escribe en su propio paso (`blog`), después del de abajo. Sus figuras llevan la marca de lo que traen con la cara nueva y sin ella: las dos muestran las mismas.
+    transformIndexHtml: { order: "pre", handler: (html, ctx) => (idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.conVersion(html, marca)) : html) },
   }, {
     name: "tinkazo:la-hoja-primero",
     transformIndexHtml: {
@@ -243,9 +263,10 @@ function caraNueva(): Plugin[] {
   }, {
     name: "tinkazo:cara-nueva",
     enforce: "pre",
-    config(_config, { mode }) {
-      const problemas = problemasDelSitioNuevo(loadEnv(mode, __dirname, ["VITE_"]));
+    config(_config, { mode, command }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), problemas = [...problemasDelSitioNuevo(env), ...problemasDeLasTres(env)];
       if (problemas.length) throw new Error(problemas.join("\n"));
+      if (command === "build" && sitioNuevoEnElArmado(env)) return { build: { rollupOptions: { input: { "no-esta": PAGINA_QUE_NO_EXISTE } } } };
     },
     configResolved(c) {
       entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
@@ -253,10 +274,10 @@ function caraNueva(): Plugin[] {
     },
     resolveId: {
       order: "pre",
-      filter: { id: /^\.\/styles\.css$/ },
-      handler: (_fuente, desde) => (prendido && desde && rutaNormal(desde).endsWith("/src/pagina.ts") ? SIN_HOJA : null),
+      filter: { id: /^\.\/(?:styles|blog)\.css$|[\\/]404\.html$/ },
+      handler: (fuente, desde) => (fuente.endsWith("404.html") ? (resolve(fuente) === PAGINA_QUE_NO_EXISTE ? fuente : null) : prendido && desde && /\/src\/(?:pagina|blog\/blog)\.ts$/.test(rutaNormal(desde)) ? SIN_HOJA : null),
     },
-    load: { filter: { id: /tinkazo-sin-la-hoja-de-siempre/ }, handler: (id) => (id === SIN_HOJA ? "" : null) },
+    load: { filter: { id: /tinkazo-sin-la-hoja-de-siempre|[\\/]404\.html$/ }, handler: (id) => (id === SIN_HOJA ? "" : resolve(id) === PAGINA_QUE_NO_EXISTE ? readFileSync(leerDe(id), "utf8") : null) },
     // El portugués de la portada suma sus textos nuevos en el mismo archivo que baja al elegirlo.
     transform: {
       filter: { id: /\/src\/idiomas\/pt\.ts$/ },
@@ -270,19 +291,13 @@ function caraNueva(): Plugin[] {
         // La prueba de la llave vive en su carpeta y no usa nada del sitio.
         if (relative(__dirname, ctx.filename) !== archivo) return html;
         const cara = await caraDelSitio();
-        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
+        if (!cara.tieneCaraNueva(archivo)) return cara.paginaDeSiempre(html, archivo);
+        const nueva = cara.paginaNueva(archivo, html, entorno, (await textosParaLaCaraNueva()).es) ?? html;
+        return cara.conVersion(nueva, marca);
       },
     },
     // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.
     configureServer(servidor) {
-      if (prendido) servidor.middlewares.use("/figuras", (pedido, respuesta, sigue) => {
-        void caraDelSitio().then(({ FIGURAS_APARTE, figuraAparte }) => {
-          const figura = basename((pedido.url ?? "").split("?")[0] ?? "");
-          if (!(figura in FIGURAS_APARTE)) return void sigue();
-          respuesta.setHeader("Content-Type", "image/svg+xml");
-          respuesta.end(figuraAparte(figura));
-        });
-      });
       if (prendido) servidor.middlewares.use("/mundos", (pedido, respuesta, sigue) => {
         const foto = FOTOS.find((f) => f === basename((pedido.url ?? "").split("?")[0] ?? ""));
         if (!foto) return void sigue();
@@ -290,10 +305,8 @@ function caraNueva(): Plugin[] {
         respuesta.end(readFileSync(resolve(MUNDOS, foto)));
       });
     },
-    async generateBundle(_salida, bundle) {
+    generateBundle(_salida, bundle) {
       if (prendido) {
-        const { FIGURAS_APARTE, figuraAparte } = await caraDelSitio();
-        for (const figura of Object.keys(FIGURAS_APARTE)) this.emitFile({ type: "asset", fileName: `figuras/${figura}`, source: figuraAparte(figura) });
         for (const foto of FOTOS) this.emitFile({ type: "asset", fileName: `mundos/${foto}`, source: readFileSync(resolve(MUNDOS, foto)) });
         return;
       }
@@ -301,6 +314,17 @@ function caraNueva(): Plugin[] {
       if (sueltos.length) this.error(`El sitio nuevo viajó en un armado sin VITE_SITIO_NUEVO: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
     },
   }];
+}
+
+/** Las fotos de los juegos, con la marca de lo que traen en las páginas y en el código (`src/fotos-en-el-build.ts`). Solo al construir. */
+function fotosDeLosJuegos(): Plugin {
+  const marca = marcaDeLasFotos(resolve(__dirname, "public/juegos"));
+  return {
+    name: "tinkazo:fotos-de-los-juegos",
+    apply: "build",
+    config: () => ({ define: { "import.meta.env.VITE_FOTOS": JSON.stringify(marca) } }),
+    transformIndexHtml: { order: "post", handler: (html) => conLaMarcaDeLasFotos(html, marca) },
+  };
 }
 
 /**
@@ -715,6 +739,14 @@ function pruebaDeLlave(): Plugin {
 }
 
 /**
+ * El celular de quien sigue el sorteo (`vivo.html`) corre el mismo show que la herramienta (`src/ui/draw.ts`), y desde ahí se llega a
+ * la llave y al ingreso, como cuando esa vista vivía en `index.html`. Acá nadie abre una sesión ni firma: solo mira. Lo que se cuida
+ * es que no lo baje al abrir, así que de esta entrada se miran los imports estáticos. Con la noche abierta sí bajan unos archivos
+ * sueltos que trae el código del sorteo: cuáles, y que nunca sea el módulo, lo fija `src/llave/aislamiento.test.ts`.
+ */
+const esElCelularQueMira = (id: string | null | undefined): boolean => !!id && rutaNormal(id).toLowerCase() === rutaNormal(resolve(__dirname, "vivo.html")).toLowerCase();
+
+/**
  * El módulo de la llave de quien organiza (`src/llave/`, issue 301) viaja solo con `VITE_LLAVE` (`1` o `prueba`), y solo
  * para la herramienta (`src/llave/en-el-build.ts`):
  *
@@ -723,7 +755,8 @@ function pruebaDeLlave(): Plugin {
  * - Apagada, ningún trozo trae un módulo de `src/llave/` fuera de la puerta (`carga.ts` lee el literal de la bandera y el
  *   armado borra su `import()`).
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni por imports estáticos ni por `import()`:
- *   participar, verificar, crear-campana, c.html, las páginas de lectura y la página de prueba quedan como están.
+ *   participar, verificar, crear-campana, c.html, las páginas de lectura y la página de prueba quedan como están. De `vivo.html` se
+ *   miran solo los estáticos (`esElCelularQueMira`).
  * - Prendida, lo que `index.html` baja al abrir no trae el módulo: se baja con `import()` desde `carga.ts`.
  * - Prendida, se suma la página de costos (`costos.html`), que cuenta ese camino. Apagada, el sitio no la trae.
  * - Los archivos de la llave que viven en `src/ui/` (el botón, `llave-sello.ts`, y la grabación, `llave-grabar.ts`) cuentan como el
@@ -772,7 +805,7 @@ function llaveDelSitio(): Plugin {
       }
       for (const entrada of trozos) {
         if (entrada.type !== "chunk" || !entrada.isEntry || esLaHerramienta(entrada.facadeModuleId)) continue;
-        for (const t of alcanzados(entrada.fileName, true)) {
+        for (const t of alcanzados(entrada.fileName, !esElCelularQueMira(entrada.facadeModuleId))) {
           const deLaLlave = modulos(t, (id) => esModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id));
           if (deLaLlave.length) this.error(`La entrada ${entrada.fileName} alcanza la llave (${rutaNormal(deLaLlave[0] ?? "").split("/src/")[1] ?? ""}): solo la herramienta puede.`);
         }
@@ -830,7 +863,7 @@ function ingresoDelSitio(): Plugin {
           if (!t || t.type !== "chunk") continue;
           const suyos = delIngreso(t);
           if (suyos.length) this.error(`La entrada ${entrada.fileName} alcanza el ingreso propio (${rutaNormal(suyos[0] ?? "").split("/src/")[1] ?? ""}): solo la herramienta puede.`);
-          pendientes.push(...t.imports, ...t.dynamicImports);
+          pendientes.push(...t.imports, ...(esElCelularQueMira(entrada.facadeModuleId) ? [] : t.dynamicImports));
         }
       }
     },
@@ -916,19 +949,44 @@ function politicaDeGuiones(): Plugin {
  * que abre el comprobante guardado y va a su página (`src/c.ts`). En Vercel lo
  * hace la reescritura de `vercel.json`; esto es lo mismo para `pnpm dev` y
  * `pnpm preview`. La consulta (`?lang=`, `?theme=`) se conserva; el fragmento,
- * con la clave, nunca llega al servidor.
+ * con la clave, nunca llega al servidor. Lo mismo para `/v/<id>`, el celular de quien sigue el sorteo (`vivo.html`).
  */
 function enlacesCortos(): Plugin {
   const reescribir = (req: { url?: string }, _res: unknown, next: () => void): void => {
     const url = req.url ?? "";
-    if (/^\/c\/[^/?#]+\/?(?:\?.*)?$/.test(url)) {
+    if (/^\/[cv]\/[^/?#]+\/?(?:\?.*)?$/.test(url)) {
       const q = url.indexOf("?");
-      req.url = `/c.html${q >= 0 ? url.slice(q) : ""}`;
+      req.url = `/${url.startsWith("/v/") ? "vivo" : "c"}.html${q >= 0 ? url.slice(q) : ""}`;
     }
     next();
   };
   return {
     name: "tinkazo:enlaces-cortos",
+    configureServer: (server) => void server.middlewares.use(reescribir),
+    configurePreviewServer: (server) => void server.middlewares.use(reescribir),
+  };
+}
+
+/**
+ * Las direcciones con nombre (`tinkazo.app/devfest`, #535), solo con `VITE_NOMBRES=1`: `n.html` entra al armado, y una dirección de una
+ * sola parte que no es de ninguna página la abre ella. En Vercel lo hace la última reescritura de `vercel.json`, después de buscar el
+ * archivo: sin la variable, `n.html` no está y sale el 404 de siempre. Vale también con la barra del final, o con el punto que le queda
+ * pegado cuando cierra una frase de un mensaje. Acá es lo mismo para `pnpm dev` y `pnpm preview`.
+ */
+function direccionesConNombre(): Plugin {
+  let prendidas = false;
+  const reescribir = (req: { url?: string }, _res: unknown, next: () => void): void => {
+    const [ruta = "", ...consulta] = (req.url ?? "").split("?");
+    const nombre = /^\/([^/.@]+)[/.]?$/.exec(ruta)?.[1];
+    if (prendidas && nombre && nombre !== "blog" && nombre !== "en" && !existsSync(resolve(__dirname, `${nombre}.html`))) req.url = ["/n.html", ...consulta].join("?");
+    next();
+  };
+  return {
+    name: "tinkazo:direcciones-con-nombre",
+    config(_config, { mode }) {
+      prendidas = loadEnv(mode, __dirname, ["VITE_"])["VITE_NOMBRES"] === "1";
+      if (prendidas) return { build: { rollupOptions: { input: { n: resolve(__dirname, "n.html") } } } };
+    },
     configureServer: (server) => void server.middlewares.use(reescribir),
     configurePreviewServer: (server) => void server.middlewares.use(reescribir),
   };
@@ -944,6 +1002,7 @@ function blog(): Plugin {
   let textos: Promise<Record<"es" | "en", Dict>> | undefined;
   /** Los textos del sitio, para la cabecera y el pie en inglés. */
   const leerTextos = () => (textos ??= runnerImport<{ T: Record<"es" | "en", Dict> }>(resolve(__dirname, "src/i18n.ts"), { configFile: false, logLevel: "silent" }).then(({ module }) => module.T));
+  let entorno: Record<string, string> = {};
   type Pedido = { url?: string };
   type Respuesta = { statusCode: number; setHeader: (n: string, v: string) => unknown; end: (t: string) => unknown };
   const noEsta = (res: Respuesta): void => {
@@ -962,6 +1021,7 @@ function blog(): Plugin {
   return {
     name: "tinkazo:blog",
     config: () => ({ build: { rollupOptions: { input: entradasDelArmado(__dirname) } } }),
+    configResolved: (c) => void (entorno = loadEnv(c.mode, __dirname, ["VITE_"])),
     // Las páginas en inglés no están en el disco: salen del mismo archivo que la española.
     resolveId: { order: "pre", handler: (id) => (idiomaDelBlog(__dirname, id) === "en" ? id : null) },
     load: (id) => (idiomaDelBlog(__dirname, id) === "en" ? "<!doctype html>" : null),
@@ -981,8 +1041,10 @@ function blog(): Plugin {
       order: "pre",
       async handler(html, ctx) {
         const suya = idiomaDelBlog(__dirname, ctx.filename);
-        // Lo que se abre desde un enlace (el comprobante, el evento) no lo lleva, tampoco con la cara nueva, donde su pie es el completo.
-        if (/<body class="sitio s-(?:comprobar|evento)/.test(html)) return html;
+        // Lo que se abre desde un enlace (el comprobante, el evento, el registro de un equipo, el Amigo secreto) no lo lleva, tampoco con la cara nueva, donde su pie es el completo.
+        if (/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(html)) return html;
+        // Con la cara nueva la página del blog llega entera, con su enlace puesto.
+        if (suya && sitioNuevoEnElArmado(entorno)) return paginaArmadaDelBlog(ctx.filename, entorno, await textosParaLaCaraNueva());
         return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
       },
     },
@@ -1100,6 +1162,24 @@ function videoDelSorteo(): Plugin {
   };
 }
 
+/**
+ * Los trozos con nombre propio.
+ *
+ *  - three.js: todos los juegos en 3D (src/games/tres/) comparten el mismo y se baja una sola vez.
+ *  - El dibujo de la gente y el de los premios: siempre bajan juntas todas sus piezas, y sueltas son cinco archivos que se comprimen
+ *    peor. Los lleva la página del celular, que tiene su tope (scripts/lib/peso-participar.mjs).
+ *  - Lo que limpia un nombre: lo usan todas las páginas al abrir, y sin nombre propio se iba adentro del de la gente.
+ *  - La bandera de campañas (0,1 KB) viaja con los formatos: suelta, la entrada del celular de quien se anota suma un archivo más.
+ */
+function trozoConNombre(id: string): string | undefined {
+  const ruta = id.replace(/\\/g, "/");
+  if (ruta.includes("/node_modules/three/")) return "three";
+  if (ruta.endsWith("/src/invisibles.ts")) return "invisibles";
+  if (/\/src\/campana\/(?:bandera|formato)\.ts$/.test(ruta)) return "formato";
+  if (/\/src\/personajes\/(?:celdas|dibujos|figuras|genero|lienzo|memoria|motor|paleta|partes|piezas|poses|semilla|tonos)\.ts$/.test(ruta)) return "personas";
+  return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
+}
+
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
@@ -1121,21 +1201,26 @@ export default defineConfig({
     cuentaDelPremioEnTerminos(),
     ...textosPorPagina(),
     ...caraNueva(),
+    fotosDeLosJuegos(),
     versionEnLasPaginas(),
     adelantarLectura(),
     vigiaDeCarga(),
+    // Las fotos de los juegos con su huella: su paso por el HTML va después de todo lo que escribe las páginas.
+    ...fotosConHuella(__dirname),
     enlacesCortos(),
+    direccionesConNombre(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),
   ],
+  // Los trabajadores se arman aparte, con sus propios complementos: el video dibuja los juegos en uno.
+  worker: { plugins: () => [fotosEnElCodigo(__dirname)] },
   build: {
     target: "es2022",
     sourcemap: true,
     // El de 500 kB lo da `avisoDeTrozosGrandes`, que sabe cuál es el SDK de Stellar.
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
-      // three.js en un trozo con nombre propio: todos los juegos en 3D (src/games/tres/) comparten el mismo y se baja una sola vez.
-      output: { manualChunks: (id: string) => (/[\\/]node_modules[\\/]three[\\/]/.test(id) ? "three" : undefined) },
+      output: { manualChunks: trozoConNombre },
       input: {
         index: resolve(__dirname, "index.html"),
         verificar: resolve(__dirname, "verificar.html"),
@@ -1157,6 +1242,7 @@ export default defineConfig({
         evento: resolve(__dirname, "evento.html"),
         confirmar: resolve(__dirname, "confirmar.html"),
         c: resolve(__dirname, "c.html"),
+        vivo: resolve(__dirname, "vivo.html"),
         terminos: resolve(__dirname, "terminos.html"),
         escucha: resolve(__dirname, "escucha.html"),
       },
@@ -1169,6 +1255,8 @@ export default defineConfig({
     // `pnpm test` corría también las pruebas a medias de otra copia y
     // fallaba por trabajo ajeno (18 de octubre de 2026).
     exclude: [...configDefaults.exclude, "**/worktrees/**"],
+    // El módulo de los objetos de Cloudflare no existe fuera de sus máquinas: las pruebas que corren un servicio entero usan este.
+    alias: { "cloudflare:workers": resolve(__dirname, "workers/enlaces/src/objeto-falso.ts") },
     // Las pruebas corren siempre con el sitio abriendo en Prueba: un `.env.local` traído de Vercel con
     // `VITE_STELLAR_NETWORK=mainnet` no puede cambiar la red de cientos de pruebas que hoy dan Prueba por sentado.
     // Lo mismo con la cuenta al primer sorteo, que en producción está prendida: cada prueba la prende cuando la mira.

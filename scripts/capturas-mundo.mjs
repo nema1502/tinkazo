@@ -2,36 +2,59 @@
 /**
  * Las imágenes del mundo sin WebGL, `public/juegos/mundo/<juego>.webp` y `<juego>-light.webp` (`src/games/mundo/`).
  *
- * Salen del mismo 3D de cada juego, sin letras y sin nadie de la lista: adentro se paran después las personas del sorteo. El
+ * Salen del mismo 3D de cada juego, sin letras y sin nadie: adentro se paran después las personas del sorteo. Los muñecos no se dibujan
+ * (se los reconoce por su sombreador, el que lee `uGente`), y algunos juegos sacan además lo suyo con `?auditar=sin-gente` y `?gente=0`. El
  * reloj es virtual, así la misma orden da la misma foto. Sirve sin placa de video.
  *
  *   pnpm preview &
- *   node scripts/capturas-mundo.mjs [juego,juego] [--base http://localhost:4173] [--out public/juegos/mundo]
+ *   node scripts/capturas-mundo.mjs [juego,juego] [--base http://localhost:4173] [--out public/juegos/mundo] [--temas dark,light]
+ *
+ * `scripts/capturas-del-sitio.mjs`, que hace todas las fotos del sitio, lo llama al final.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
+import { PISO, TOPES, encuadrar } from "./lib/fotos-del-sitio.mjs";
 
-/** El segundo de cada uno en que se ve de qué juego se trata, con cuántas personas, y qué parte se guarda (x, y, ancho, alto). */
+/** El segundo de cada uno en que se ve de qué juego se trata, con cuántas personas, qué parte se guarda (x, y, ancho, alto) y cuánto
+ * se abre o se corre la cámara (`encuadrar`). `tope` es lo más que puede pesar, que quien las baja es el aparato más flojo, y lo que se
+ * busca está en `TOPES`. */
 const FOTOS = {
-  race: { en: 0.6 },
-  sapo: { en: 3 },
-  trompo: { en: 6, n: 6 },
-  pinata: { en: 3 },
-  wheel: { en: 4, n: 12 },
+  race: { en: 0.6, tope: 45_300 },
+  sapo: { en: 0.9, tope: 60_500 },
+  trompo: { en: 6, n: 6, tope: 74_500 },
+  pinata: { en: 0.6, tope: 62_000 },
+  // Con la feria ya encendida, que antes del golpe está a oscuras, y sin la placa de quien ganó, que sale un segundo después.
+  wheel: { en: 35, n: 12, abre: 1.47, tope: 66_500 },
   // Quienes caminan entran por abajo: se guarda lo de arriba.
-  guajojo: { en: 0.5, corte: [118, 0, 1044, 587] },
-  toborochi: { en: 6 },
-  bolillas: { en: 6, n: 8 },
+  guajojo: { en: 0.5, corte: [118, 0, 1044, 587], tope: 33_700 },
+  // Antes de que se abran las flores, que es cuando aparece la gente: el árbol solo.
+  toborochi: { en: 0.05, tope: 34_000 },
+  // El Salar y el círculo, sin la gente que ya está sentada ahí ni las canicas: si no, quedaría gente de más detrás de la del sorteo.
+  bolillas: { en: 0.9, n: 8, sinCopias: true, tope: 21_300 },
 };
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? def) : def);
 const juegos = (args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--")) ?? Object.keys(FOTOS).join(",")).split(",");
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const out = opt("--out", "public/juegos/mundo");
+const temas = opt("--temas", "dark,light").split(",");
+/** Para elegir otro momento: `--en 0.5,3` saca cada uno, con el segundo en el nombre. Con `--abre 1.4` y `--corre 0.05,0`, otro encuadre. */
+const horas = opt("--en") ? opt("--en").split(",").map(Number) : null, abreA = Number(opt("--abre", 0)), correA = opt("--corre")?.split(",").map(Number);
 
-/** Un reloj que avanza de a un cuadro y se para en `en`, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
-const PRELUDIO = (en) => `(() => {
+/** Un reloj que avanza hasta `en`, de a un cuadro en los últimos tres segundos, y se para ahí, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
+const PRELUDIO = (en, sinCopias = false, deDia = false) => `(() => {
+  // Con la cara nueva el show siempre es de noche: para la de día se saca su marca antes de que se arme el estadio.
+  if (${deDia}) new MutationObserver(() => document.body?.removeAttribute("data-mundo")).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-mundo"] });
+  const P = WebGL2RenderingContext.prototype, deGente = new WeakSet(), { shaderSource, attachShader, useProgram } = P;
+  let gente = false;
+  P.shaderSource = function (s, texto) { if (/uniform[^;]*uGente/.test(texto)) deGente.add(s); return shaderSource.call(this, s, texto); };
+  P.attachShader = function (p, s) { if (deGente.has(s)) deGente.add(p); return attachShader.call(this, p, s); };
+  P.useProgram = function (p) { gente = p !== null && deGente.has(p); return useProgram.call(this, p); };
+  for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+    const dibuja = P[f];
+    P[f] = function (...r) { if (!gente && !(${sinCopias} && f.endsWith("Instanced"))) return dibuja.apply(this, r); };
+  }
   const RAF = requestAnimationFrame.bind(window);
   let v = 0, id = 0, v0 = -1;
   const cbs = new Map();
@@ -47,7 +70,9 @@ const PRELUDIO = (en) => `(() => {
     else if (cbs.size) {
       const lote = [...cbs.values()];
       cbs.clear();
-      v += 1000 / 64;
+      // Lejos de la hora pedida salta: el show reparte el salto en pasos chicos y dibuja solo el último.
+      const falta = v0 < 0 ? 0 : ${en * 1000} - (v - v0);
+      v += falta > 3000 ? 400 : 1000 / 64;
       for (const cb of lote) cb(v);
     }
     RAF(vuelta);
@@ -59,15 +84,17 @@ mkdirSync(out, { recursive: true });
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9382), width: 1280, height: 800 });
 let mal = 0;
 try {
-  for (const juego of juegos) for (const tema of ["dark", "light"]) {
+  for (const juego of juegos) for (const tema of temas) for (const hora of horas ?? [null]) {
     const foto = FOTOS[juego];
     if (!foto) throw new Error(`no hay foto pensada para ${juego}`);
     const page = await browser.open("about:blank");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(foto.en) });
-    await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}` });
-    const ok = await page.waitFor("window.__listo && document.getElementById('tres-canvas')", 60_000);
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(hora ?? foto.en, foto.sinCopias, tema === "light") });
+    const abre = abreA || (foto.abre ?? 1), [dx, dy] = correA ?? foto.corre ?? [0, 0];
+    if (abre !== 1 || dx || dy) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${encuadrar.toString()})(${Number(abre)}, ${Number(dx)}, ${Number(dy)})` });
+    await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}&auditar=sin-gente&gente=0&temporada=ninguna` });
+    const ok = await page.waitFor("window.__listo && document.getElementById('tres-canvas')", 170_000);
     if (!ok.ok) {
       console.log(`  ✗ ${juego} ${tema}: la escena no llegó`);
       mal++;
@@ -75,10 +102,17 @@ try {
       await page.eval(`(() => { const e = document.createElement("style"); e.textContent = ".st-top, .commentary, #pixi-canvas { visibility: hidden !important; }"; document.head.append(e); })()`);
       await sleep(400);
       const [x, y, width, height] = foto.corte ?? [0, 0, 1280, 720];
-      const { data } = await page.send("Page.captureScreenshot", { format: "webp", quality: 78, clip: { x, y, width, height, scale: 1 } }, 60_000);
-      const archivo = join(out, `${juego}${tema === "light" ? "-light" : ""}.webp`);
-      writeFileSync(archivo, Buffer.from(data, "base64"));
-      console.log(`  ✓ ${archivo} (${Math.round((data.length * 0.75) / 1024)} KB)`);
+      const busca = TOPES[`public/juegos/mundo/${juego}${tema === "light" ? "-light" : ""}.webp`] ?? foto.tope;
+      let datos = null, quality = 82;
+      while (!datos && quality > 16) {
+        quality -= 4;
+        const { data } = await page.send("Page.captureScreenshot", { format: "webp", quality, clip: { x, y, width, height, scale: 1 } }, 60_000);
+        if (Buffer.byteLength(data, "base64") <= (quality > PISO * 100 ? busca : foto.tope)) datos = Buffer.from(data, "base64");
+      }
+      const archivo = join(out, `${juego}${tema === "light" ? "-light" : ""}${hora === null ? "" : `-${hora}`}.webp`);
+      if (datos) writeFileSync(archivo, datos);
+      else mal++;
+      console.log(datos ? `  ✓ ${archivo} (${(datos.length / 1000).toFixed(1)} kB, calidad ${quality})` : `  ✗ ${archivo} no entra en ${foto.tope} bytes`);
     }
     await page.send("Page.close", {}, 5000).catch(() => {});
   }

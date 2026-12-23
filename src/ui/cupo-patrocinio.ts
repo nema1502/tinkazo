@@ -14,6 +14,7 @@ import { sumarConCualquierCupo } from "../stellar/venta-piloto";
 import { practicarEnPrueba, puedeCambiarDeModo } from "./modo-ui";
 import { CUENTA_TAPADA, laCuentaEstaTapada } from "./cuenta-tapada";
 import { CAMBIO_MOSTRADO, ganadoresMostrados } from "./ganadores";
+import { mostrarPieza } from "./pieza-fuera";
 import { currentSession } from "./wallet-ui";
 
 /**
@@ -87,7 +88,7 @@ function mostrar(id: string, ancla: string, texto: string | null): void {
     junto.after(el);
   }
   el.textContent = texto ?? "";
-  el.style.display = texto === null ? "none" : "";
+  mostrarPieza(el, texto !== null);
 }
 
 /** El portero dice que la cuenta tiene acceso y ya no le quedan sorteos oficiales. */
@@ -137,7 +138,7 @@ function botonDeSumar(ancla: HTMLElement, ver: boolean): void {
     b = nuevo;
   }
   b.textContent = t("cupoOfSumar");
-  b.style.display = ver ? "" : "none";
+  mostrarPieza(b, ver);
   if (ver && ancla.nextElementSibling !== b) ancla.after(b);
 }
 
@@ -171,7 +172,7 @@ function enlaceAPrueba(aviso: HTMLElement | null, ver: boolean): void {
     b = nuevo;
   }
   b.textContent = t("pagoSortearEnPrueba");
-  b.style.display = ver ? "" : "none";
+  mostrarPieza(b, ver);
   if (ver && aviso && aviso.nextElementSibling !== b) aviso.after(b);
 }
 
@@ -192,7 +193,7 @@ function botonDeRecibir(ancla: HTMLElement, ver: boolean, alTocar: () => void): 
     b = nuevo;
   }
   b.textContent = t("cupoOfRecibir");
-  b.style.display = ver ? "" : "none";
+  mostrarPieza(b, ver);
   if (ver && ancla.nextElementSibling !== b) ancla.after(b);
 }
 
@@ -395,11 +396,11 @@ export function iniciarCupo(): void {
     const noLlego = gratisMesEnElBuild() && ofrecer && regalo?.cuenta === de && regalo.aviso && !recibiendo ? lineaDelAviso(regalo.aviso) : null;
     const aparte = texto === null ? null : regaloListo !== null && !enLugar ? delRegalo(regaloListo) : noLlego;
     if (texto === null) {
-      linea.style.display = "none";
+      mostrarPieza(linea, false);
       linea.textContent = "";
     } else {
       linea.textContent = texto;
-      linea.style.display = "";
+      mostrarPieza(linea, true);
     }
     const corta = texto === null || enLugar ? null : etiquetaCorta(ultimo, oficial);
     if (corta === null) {

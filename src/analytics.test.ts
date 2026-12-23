@@ -14,6 +14,12 @@ describe("contar visitas", () => {
     expect(cleanUrl("https://tinkazo.app/c/Ab3dE6gH?lang=en")).toBe("https://tinkazo.app/c/");
   });
 
+  it("una dirección con nombre se cuenta sin su nombre, y las páginas de siempre siguen contándose por separado", () => {
+    for (const x of ["/devfest", "/devfest/", "/devfest.", "/Pe%C3%B1a%20Azul.", "/Pe%C3%B1a%20Azul", "/devfest?lang=en#x"]) expect(cleanUrl(`https://tinkazo.app${x}`), x).toBe("https://tinkazo.app/n/");
+    expect(beforeSend({ type: "pageview", url: "https://tinkazo.app/devfest" })?.url).toBe("https://tinkazo.app/n/");
+    for (const x of ["/", "/en/", "/blog", "/en/blog", "/blog/luma", "/prueba", "/juegos.html", "/n.html"]) expect(cleanUrl(`https://tinkazo.app${x}`), x).toBe(`https://tinkazo.app${x}`);
+  });
+
   it("si la dirección no se puede leer, la visita no se cuenta", () => {
     expect(cleanUrl("no es una dirección")).toBe("");
     expect(beforeSend({ type: "pageview", url: "::" })).toBeNull();

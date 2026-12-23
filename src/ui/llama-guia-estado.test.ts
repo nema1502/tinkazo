@@ -13,7 +13,7 @@ import {
   type LugarEnRecorrido,
   type Recorrido,
 } from "./llama-guia-estado";
-import { POSES } from "./llama-poses";
+import { POSES } from "./llama-lanuda";
 
 /**
  * Lo que la llama que acompaña calcula sin tocar la página: dónde va en el camino y qué pose y qué lugar le tocan en

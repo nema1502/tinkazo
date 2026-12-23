@@ -9,3 +9,7 @@
  */
 export const MAX_STRETCH = 2.2;
 export const MIN_STRETCH = 0.55;
+
+/** Los segundos que dura un show que apunta a `meta`, con un juego de `base` segundos sin estirar y `fijos` que no se estiran nunca. */
+export const hastaDondeLlega = (meta: number, base: number, fijos: number): number =>
+  Math.round(Math.max(base * MIN_STRETCH, Math.min(base * MAX_STRETCH, meta - fijos)) + fijos);

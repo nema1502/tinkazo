@@ -90,9 +90,9 @@ const COLORES = ["--yellow", "--magenta", "--teal", "--orange"] as const;
 const movimientoReducido = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** La portada del juego, oscura o clara. Son las mismas de la escena fija de la ficha. */
-const portada = (g: Game, claro: boolean): string => `/juegos/portada/${g}${claro ? "-light" : ""}.webp`;
+const portada = (g: Game, claro: boolean): string => `/juegos/portada/${g}${claro ? "-light" : ""}.webp${import.meta.env.VITE_FOTOS ?? ""}`;
 /** La misma, chica, para su miniatura. */
-const miniatura = (g: Game, claro: boolean): string => `/juegos/portada/${g}-360${claro ? "-light" : ""}.webp`;
+const miniatura = (g: Game, claro: boolean): string => `/juegos/portada/${g}-360${claro ? "-light" : ""}.webp${import.meta.env.VITE_FOTOS ?? ""}`;
 
 /** El tema que se ve: el elegido en la página, o el del aparato. */
 function temaClaro(): boolean {
