@@ -101,7 +101,7 @@ const CON_COBRO: Textos = {
     tmPatrocinio:
       "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
     // La página para meetups: la descripción dice que participar es gratis, no que todo lo es. La portada ya lo dice así siempre.
-    descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí el CSV de Luma. Participar es gratis.",
+    descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí la de Luma. Participar es gratis.",
     // El no del portero a una cuenta que todavía no se activó (la caja de la red, el error al sellar, Siguiente premio). Solo
     // del diccionario: no está en ninguna página. Con la compra abierta no se pide el cupón de un evento: la cuenta se
     // deja lista en su paso, con lo que dé en ese momento (el regalo de bienvenida, o un cupón si lo tiene).
@@ -124,7 +124,7 @@ const CON_COBRO: Textos = {
     cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
-    descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
+    descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the one from Luma. Taking part is free.",
     "errAnchor.porteroSinAlta": "Your account doesn't have access to Live mode yet. Get it ready to run Live draws.",
   },
 };
@@ -290,6 +290,8 @@ export const TEXTOS_COBRO: Textos = {
     prPaqTerminos: "Qué comprás y cómo pedir una devolución",
     // La fila de la venta por unidad: el precio de cada sorteo y cuántos se compran de una vez, como los da el servidor.
     prPaqUnidadT: "Cada sorteo que organizás",
+    // La misma fila cuando el servicio cuenta el evento entero como uno.
+    prPaqEventoT: "Cada evento, con todos sus premios",
     prPaqUnidadPrecio: "{usdc} dólares digitales",
     prPaqUnidadPrecio1: "Un dólar digital",
     prPaqRango: "Comprás de {minimo} a {maximo}.",
@@ -323,6 +325,7 @@ export const TEXTOS_COBRO: Textos = {
     prPaqSinRespuesta: "We can't show the prices right now. Try again later.",
     prPaqTerminos: "What you buy and how to ask for a refund",
     prPaqUnidadT: "Each draw you run",
+    prPaqEventoT: "Each event, with all its prizes",
     prPaqUnidadPrecio: "{usdc} digital dollars",
     prPaqUnidadPrecio1: "One digital dollar",
     prPaqRango: "You buy from {minimo} to {maximo}.",
@@ -384,7 +387,7 @@ export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string
     CON_COBRO.es.descPrecios as string,
   ],
   [
-    "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí el CSV de Luma. Es gratis.",
+    "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí la de Luma. Es gratis.",
     CON_COBRO.es.descMeetup as string,
   ],
   ["Nos ayudan a seguir ofreciendo Tinkazo gratis:", "Nos ayudan a mejorar Tinkazo:"],
@@ -415,7 +418,7 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /Today Tinkazo is free|Tinkazo is free today|free for everyone today|charges nothing for now/i,
   /sorteo verificable y gratis/,
   /número público\. Gratis\./,
-  /CSV de Luma\. Es gratis\./,
+  /subí la de Luma\. Es gratis\./,
   /seguir ofreciendo Tinkazo gratis/,
   /keep Tinkazo free/i,
   ...FRASES_DEL_CUPON_PARA_MAS,

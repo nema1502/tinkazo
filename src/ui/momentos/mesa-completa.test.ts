@@ -304,6 +304,10 @@ describe("la ficha del modo y su ventana", () => {
     expect(apagan).toHaveLength(1);
     expect(apagan[0]).toContain("#cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar {");
     expect(deLaMesa.find((r) => r.includes("clip-path"))).toContain("> #cupo-linea[data-corta][data-en-la-ficha] {");
+    // Con eventos por vencer esta semana la línea vuelve a la vista, después de la que la recorta, y dice cuándo vencen.
+    const seVen = css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha][data-vence] { position: static; width: auto; height: auto;");
+    expect(seVen).toBeGreaterThan(css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha] {"));
+    expect(css).toContain("> #cupo-linea[data-corta][data-en-la-ficha][data-vence]::before { content: attr(data-vence); }");
   });
 
   it("si los sorteos no alcanzan para todos los premios, la barra lo dice cuando la tecla no se ve, sin apagarla", async () => {
@@ -386,6 +390,25 @@ describe("la ficha del modo y su ventana", () => {
     $("mesa-modo-ventana-oficial").click();
     expect(h.pasos).toEqual(["pasar mainnet con cupón", "pasar mainnet"]);
     expect(guardados).toBe(2);
+  });
+
+  it("con el Google de Tinkazo, Tengo un cupón va por su camino y Sumar sorteos no se ofrece", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      modulo = await montar({ cuenta: { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" } });
+      // Después de montar: `montar` olvida los módulos, y la acción tiene que quedar en el mismo que usa la ventana.
+      (await import("../../ingreso/tecla")).ponerAcciones({ "abrir-cupon": () => void h.pasos.push("cupón propio") });
+      $("mesa-ficha-modo").click();
+      expect($("mesa-modo-ventana-sumar").hidden).toBe(true);
+      expect($("mesa-modo-ventana-cupon").hidden).toBe(false);
+      $("mesa-modo-ventana-cupon").click();
+      expect($("mesa-modo-ventana").hasAttribute("open")).toBe(false);
+      await new Promise((r) => setTimeout(r, 0));
+      // Ni la hoja ni el paso de la cuenta del proveedor, que con esta cuenta dirían que no cargaron.
+      expect(h.pasos).toEqual(["cupón propio"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("con un sello en curso o sin sortear, la otra tarjeta queda apagada y se dice por qué", async () => {

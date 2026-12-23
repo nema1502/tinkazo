@@ -36,6 +36,8 @@ const PAGINAS = {
   inicio: "/", precios: "/precios.html", juegos: "/juegos.html", "como-funciona": "/como-funciona.html", seguridad: "/seguridad.html", historia: "/historia.html", terminos: "/terminos.html",
   comprobar: `/verificar.html#${enlace({ ...SORTEO, prize: LARGO })}`, "comprobar-mal": `/verificar.html#${enlace({ ...SORTEO, signature: SORTEO.signature.replace("a77a", "a77b") })}`, "comprobar-vacio": "/verificar.html",
   evento: `/evento.html#${enlace(EVENTO)}`, "evento-vacio": "/evento.html", corto: "/c.html",
+  eventos: "/sorteo-para-eventos.html", clase: "/sorteo-en-clase.html", meetup: "/sorteo-para-meetup.html", ruleta: "/ruleta-de-nombres.html", verificable: "/sorteo-verificable.html", marca: "/marca.html", "no-esta": "/404.html",
+  equipo: "/equipos.html", amigo: `/confirmar.html#${enlace({ v: 1, kind: "amigo", round: 32254977, from: "María Fernanda Gutiérrez", to: "Maximiliano Villarroel Condori", prize: "Fiesta de fin de año" })}`, "amigo-roto": "/confirmar.html#rx",
 };
 const elegidas = args[0] && !args[0].startsWith("--") ? args[0].split(",") : Object.keys(PAGINAS);
 /** Ancho, alto y si es de tocar con el dedo. La de 683 es una laptop de 1366 con el zoom al 200 %. */
@@ -75,13 +77,22 @@ function mirar() {
   /** Lo que se recorre por su cuenta corta a propósito. */
   const RECORRE = ".names, pre, .winner-turnos";
   if (document.documentElement.scrollWidth > ancho + 1) hallazgos.push(`la página se corre de costado ${document.documentElement.scrollWidth - ancho} px`);
-  const mirados = [...document.querySelectorAll("main a, main button, main input, main summary, main h1, main h2, main h3, main p, main li, main td, main b, .s-cab a, .s-cab button, .s-pie a, .s-pie summary")]
+  const mirados = [...document.querySelectorAll("main a, main button, main input, main summary, main h1, main h2, main h3, main p, main li, main td, main b, main figcaption, .s-cab a, .s-cab button, .s-pie a, .s-pie summary")]
     .filter((e) => seVe(e) && !e.closest("[aria-hidden=true], .sr-only") && !plegado(e));
   for (const e of mirados) {
     const r = e.getBoundingClientRect(), recorre = e.closest(RECORRE);
     if (r.bottom < 2 || r.top > alto - 2) continue;
     if (!recorre && (r.left < -1 || r.right > ancho + 1)) hallazgos.push(`se sale ${nombre(e)}: de ${Math.round(r.left)} a ${Math.round(r.right)}`);
     if (!recorre && e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && e.tagName !== "INPUT" && getComputedStyle(e).display !== "inline" && !e.matches(".s-tecla")) hallazgos.push(`texto cortado ${nombre(e)}: ${e.scrollWidth - e.clientWidth} px`);
+    // Una entrada con su mundo corta lo que sobra de ella: lo que se lee tiene que entrar entero.
+    const escena = e.closest(".s-esc")?.getBoundingClientRect();
+    if (escena && !recorre && !e.matches(".sr-only") && r.width > 2 && (r.bottom > escena.bottom + 1 || r.top < escena.top - 1)) hallazgos.push(`cortado por el borde de su entrada ${nombre(e)}: ${Math.round(Math.max(r.bottom - escena.bottom, escena.top - r.top))} px`);
+    // Un botón más ancho que la columna que le toca se mete en la de al lado. La caja de al lado crece con él: se mira hasta afuera.
+    if (e.matches("main a, main button") && !recorre) for (let caja = e.parentElement; caja && !caja.matches("main"); caja = caja.parentElement) {
+      if (!caja.clientWidth || e.offsetWidth <= caja.clientWidth + 1) continue;
+      hallazgos.push(`más ancho que su columna ${nombre(e)}: ${e.offsetWidth - caja.clientWidth} px`);
+      break;
+    }
     if (!e.matches("a, button, input, summary") || e.disabled || recorre) continue;
     const enlaceEnUnaFrase = getComputedStyle(e).display === "inline";
     if (!enlaceEnUnaFrase && Math.min(r.width, r.height) < 43.5) hallazgos.push(`blanco chico ${nombre(e)}: ${Math.round(r.width)} por ${Math.round(r.height)}`);

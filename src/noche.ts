@@ -1,3 +1,4 @@
+import { EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
 import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type TandasDeLaNoche } from "./protocol/noche";
 
 /**
@@ -11,7 +12,7 @@ import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type Tanda
  * lo que no está:
  *
  * - en amarillo, solo un sorteo que se hizo en el tramo del evento y no está en él
- * - sin color, un sorteo que se hizo horas antes o después de las tandas (puede ser otro evento)
+ * - sin color, un sorteo que se hizo fuera de ese tramo (puede ser otro evento)
  * - sin acusar, un sello que nunca se sorteó (pasa: una lista que se corrigió antes de sortear)
  * - como lo que es, un sello del que no se pudo saber si se sorteó
  *
@@ -27,11 +28,17 @@ import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type Tanda
 export const NOCHE_HORAS = 12;
 export const NOCHE_SEGUNDOS = NOCHE_HORAS * 3600;
 /**
- * Lo que se mira antes del primer sello del evento para el amarillo: media hora. Un sorteo hecho justo antes de la
- * primera tanda es la jugada de siempre (sellar dos listas casi juntas y mostrar una). Uno de horas antes puede ser
- * otro evento de la misma cuenta ese día: se dice, sin color.
+ * Media hora. Es lo que se mira después del último sello del evento para el amarillo, y también antes del primero en un
+ * evento de cuando cada sello costaba el suyo: ahí un sorteo de horas antes ya se había pagado aparte.
  */
 export const MARGEN_DEL_EVENTO_S = 30 * 60;
+/**
+ * Lo que se mira antes del primer sello del evento para el amarillo. Desde que un evento entero cuenta como uno
+ * (`EVENTO_COMO_UNO_DESDE_S`), las 12 horas enteras: todo lo que una persona sella en ese rato puede costarle un solo
+ * sorteo, así que sellar desde las 7 y mostrar solo desde las 9 también sale gratis. Lo decide el primer sorteo que se
+ * muestra: un evento de antes sigue con la media hora, y su enlace ya compartido dice lo mismo que decía.
+ */
+export const antesDelEvento = (primero: number): number => (primero >= EVENTO_COMO_UNO_DESDE_S ? NOCHE_SEGUNDOS : MARGEN_DEL_EVENTO_S);
 // El aviso de otra cuenta con la misma jugada vive aparte: la página del evento lo usa también sin la noche a la vista.
 export { RONDAS_CERCANAS, cercanosDe } from "./cercanos";
 
@@ -60,8 +67,9 @@ export interface Noche {
   /** Los sellos de la cuenta que están en el evento. */
   enElEvento: SelloDeLaNoche[];
   /**
-   * Se sortearon, no están en el evento y caen en su tramo: de media hora antes de la primera tanda a 12 horas
-   * después de ella (o a media hora después de la última, si el evento dura más). Esto es el amarillo.
+   * Se sortearon, no están en el evento y caen en su tramo: de 12 horas antes de la primera tanda (media hora, en un
+   * evento de antes: `antesDelEvento`) a 12 horas después de ella, o a media hora después de la última si el evento dura
+   * más. Esto es el amarillo.
    */
   escondidos: SelloDeLaNoche[];
   /** Se sortearon y no están en el evento, pero caen lejos de sus tandas: puede ser otro evento de la cuenta. Sin color. */
@@ -115,8 +123,8 @@ const porHora = (a: SelloDeLaNoche, b: SelloDeLaNoche): number => a.sealedAt - b
 
 /**
  * Lo que se mira de una cuenta (`desde` a `hasta`: de 12 horas antes del primer sello del evento a 12 horas después
- * del último) y el tramo del evento, donde un sorteo que falta es amarillo (`MARGEN_DEL_EVENTO_S` antes del primero, y
- * hasta 12 horas después del primero o media hora después del último, lo que caiga más tarde).
+ * del último) y el tramo del evento, donde un sorteo que falta es amarillo (`antesDelEvento` antes del primero, y hasta
+ * 12 horas después del primero o media hora después del último, lo que caiga más tarde).
  */
 export function ventanaDeLaNoche(delEvento: readonly Pick<SelloDeLaNoche, "sealedAt">[]): { desde: number; hasta: number; tramo: { desde: number; hasta: number } } {
   const horas = delEvento.map((s) => s.sealedAt);
@@ -125,7 +133,7 @@ export function ventanaDeLaNoche(delEvento: readonly Pick<SelloDeLaNoche, "seale
   return {
     desde: primero - NOCHE_SEGUNDOS,
     hasta: ultimo + NOCHE_SEGUNDOS,
-    tramo: { desde: primero - MARGEN_DEL_EVENTO_S, hasta: Math.max(primero + NOCHE_SEGUNDOS, ultimo + MARGEN_DEL_EVENTO_S) },
+    tramo: { desde: primero - antesDelEvento(primero), hasta: Math.max(primero + NOCHE_SEGUNDOS, ultimo + MARGEN_DEL_EVENTO_S) },
   };
 }
 

@@ -36,7 +36,7 @@ function lugarQueQueda(d: Datos, P: Pantalla): { arriba: number; abajo: number; 
   };
   d.tandas.forEach((h: Tanda, i) => {
     for (let t = Math.max(0, h.t0 - 4); t < d.tSalida; t += 0.1) for (const p of h.miembros) {
-      const e = enTanda(h, p, t, g.ub.formaArena, g.ub.arenaX, g.cam, d.tandas[i - 1]);
+      const e = enTanda(h, p, t, g.ub.formaArena, g.ub.arenaX, g.cam, d.tandas[i - 1], i === d.tandas.length - 1);
       mirar(e.que === "oculta" ? null : e, "enTandas");
     }
   });

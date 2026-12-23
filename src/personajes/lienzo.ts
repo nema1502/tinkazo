@@ -2,56 +2,53 @@
  * La figura pintada en un lienzo, para los juegos y la foto. Es el único archivo del módulo que toca el DOM.
  *
  * Se pinta a mano y no con una imagen hecha del SVG, porque una imagen se decodifica cuando el navegador quiere y los primeros
- * cuadros saldrían sin figura. Cada celda mide una cantidad entera de píxeles, así que nunca queda borrosa ni con rayas entre
- * celdas: en un cuadro que no es múltiplo justo, sobra aire y no nitidez.
+ * cuadros saldrían sin figura. Son las mismas curvas del SVG, así que se ve nítida en cualquier tamaño.
  */
 
 import type { Clave } from "./clave";
-import { grilla, llaveDe, LUGAR, medidas, nivelPara, poseDe, rectangulos, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
+import { altoConBorde, colorDe, grilla, LADO, LADO_DE_POSE, llaveDe, LUGAR, medidas, nivelPara, poseDe, tonosDe, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
 import { crearMemoria } from "./memoria";
-import { TONOS, type Tonos } from "./tonos";
+import { lejos, TONOS, type Tonos } from "./tonos";
 
-/** Dónde cae una grilla de `ancho` por `alto` celdas en un cuadrado de `lado` píxeles: centrada y apoyada abajo. */
-function encuadre(ancho: number, alto: number, x: number, y: number, lado: number): { celda: number; x0: number; y0: number; base: number } {
-  const celda = Math.floor(lado / (alto + 1)), base = Math.round(y + lado);
-  return { celda, x0: Math.round(x + (lado - ancho * celda) / 2), y0: base - alto * celda, base };
-}
+type Lienzo = Pick<CanvasRenderingContext2D, "beginPath" | "clip" | "fill" | "fillStyle" | "globalAlpha" | "lineCap" | "lineJoin" | "lineWidth" | "rect" | "restore" | "save" | "scale" | "stroke" | "strokeStyle" | "translate">;
+
+/** Cuánto mide una celda en un cuadrado de `lado` píxeles. */
+const celdaEn = (lado: number, nivel: Nivel, momento?: Momento): number => lado / altoConBorde(nivel, momento);
 
 /**
- * Pinta una figura en el cuadrado de lado `lado` que empieza en `x, y`, centrada y apoyada abajo, sin fondo. Devuelve cuántos
- * píxeles mide cada celda, o 0 si el cuadrado es tan chico que no entra ni a un píxel por celda: ahí no pinta nada.
- *
- * Las medidas van en píxeles del lienzo. Si el lienzo tiene una escala puesta, conviene `lienzoDeFigura`, que no la hereda.
+ * Pinta una figura en el cuadrado de lado `lado` que empieza en `x, y`, centrada y apoyada abajo, sin fondo. Devuelve cuántos píxeles mide
+ * cada celda. Las medidas van en píxeles del lienzo. Si el lienzo tiene una escala puesta, conviene `lienzoDeFigura`, que no la hereda.
  */
-export function pintarFigura(c: Pick<CanvasRenderingContext2D, "fillStyle" | "fillRect">, g: Grilla, x: number, y: number, lado: number, tonos: Tonos = TONOS.oscuro): number {
-  const ancho = g[0]?.length ?? 0, { celda, x0, y0, base } = encuadre(ancho, g.length, x, y, lado);
-  if (celda < 1) return 0;
-  const silueta = rectangulos(g, Boolean), grande = ancho >= medidas("grande").ancho;
-  // El contorno mide una celda en la grande y media en la chica, y el resplandor, dos y cuatro veces eso. Abajo no van: la figura está apoyada.
-  const alrededor = (color: string, veces: number): void => {
-    const borde = grande ? veces * celda : Math.ceil((veces * celda) / 2);
-    c.fillStyle = color;
-    for (const [i, j, w, h] of silueta) {
-      const arriba = y0 + j * celda - borde;
-      c.fillRect(x0 + i * celda - borde, arriba, w * celda + 2 * borde, Math.min(base, y0 + (j + h) * celda + borde) - arriba);
-    }
+export function pintarFigura(c: Lienzo, g: Grilla, x: number, y: number, lado: number, tonos: Tonos = TONOS.oscuro): number {
+  const celda = celdaEn(lado, g.nivel, g.momento), mide = celda * (poseDe(g.momento) ? LADO_DE_POSE : LADO)[g.nivel], k = mide / g.lado;
+  // Sin las curvas del navegador (una prueba, un programa) no hay con qué pintar.
+  if (typeof Path2D !== "function" || k <= 0) return celda;
+  const pinta = (d: string, color: string, ancho = 0, llena = !ancho): void => {
+    const p = new Path2D(d);
+    if (llena) { c.fillStyle = color; c.fill(p); }
+    if (ancho) { c.strokeStyle = color; c.lineWidth = ancho; c.stroke(p); }
   };
-  if (tonos.brillo) {
-    alrededor(tonos.brillo[0], 4);
-    alrededor(tonos.brillo[1], 2);
+  c.save();
+  c.translate(x + (lado - mide) / 2, y + lado - mide);
+  c.scale(k, k);
+  // Está apoyada: de ahí para abajo no se ve nada.
+  c.beginPath();
+  c.rect(-g.lado, -g.lado, 3 * g.lado, 2 * g.lado);
+  c.clip();
+  c.lineCap = c.lineJoin = "round";
+  tonos.brillo?.forEach((color, i) => { for (const { d, ancho } of g.bordes) pinta(d, color, ancho + g.lado * (0.085 - 0.045 * i), !ancho); });
+  for (const { d, tinta, ancho, alfa = 1 } of g.trazos) {
+    c.globalAlpha = alfa;
+    pinta(d, lejos(colorDe(g, tinta, tonos.oro), tonos), ancho);
   }
-  alrededor(tonos.borde, 1);
-  for (const [valor, color] of [[1, tonos.principal], [4, tonos.sombra], [3, tonos.medio], [2, tonos.detalle]] as const) {
-    c.fillStyle = color;
-    for (const [i, j, w, h] of rectangulos(g, (v) => v === valor)) c.fillRect(x0 + i * celda, y0 + j * celda, w * celda, h * celda);
-  }
+  c.restore();
   return celda;
 }
 
 /** El lugar entre las manos de quien gana, en los píxeles del cuadrado donde se pintó. */
 export function lugarEnLienzo(nivel: Nivel, x: number, y: number, lado: number): Lugar {
-  const { ancho, alto } = medidas(nivel, "gana"), { celda, x0, y0 } = encuadre(ancho, alto, x, y, lado), lugar = LUGAR[nivel];
-  return { x: x0 + lugar.x * celda, y: y0 + lugar.y * celda, lado: lugar.lado * celda };
+  const { ancho, alto } = medidas(nivel, "gana"), celda = celdaEn(lado, nivel, "gana"), lugar = LUGAR[nivel];
+  return { x: x + (lado - ancho * celda) / 2 + lugar.x * celda, y: y + lado - alto * celda + lugar.y * celda, lado: lugar.lado * celda };
 }
 
 /** Lo ya pintado, en bytes: unos mil lienzos de 64 píxeles. Lo que se suelta se vuelve a pintar si hace falta. */
@@ -74,7 +71,7 @@ export function lienzoDeFigura(clave: Clave | null, lado: number, { nivel, gesto
     const lienzo = document.createElement("canvas");
     lienzo.width = lienzo.height = px;
     const c = lienzo.getContext("2d");
-    if (c) pintarFigura(c, grilla(clave, cual, gesto), 0, 0, px, poseDe(gesto)?.brillo ? tonos : { ...tonos, brillo: undefined });
+    if (c) pintarFigura(c, grilla(clave, cual, gesto), 0, 0, px, tonosDe(tonos, gesto));
     return lienzo;
   }, () => px * px * 4);
 }

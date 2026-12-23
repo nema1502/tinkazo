@@ -32,16 +32,16 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
      eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon eqpErrOcupada
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
-  ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
-  ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer`),
+  ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos porteroSinLugar cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
+  ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo`),
   ...con(ACOMPANA, `grabNoSePudo inCerradaNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
   ...con(APARATO, `histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
-  ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
+  ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
-  ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
-  // La noche completa a la vista (#667): sale solo con `?noche=1`, en la página del evento y en Comprobar.
+  ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jvFallo vvNoAbre jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
+  // La noche completa a la vista (#667), en la página del evento y en Comprobar.
   ...con(NOCHE_SIN_LEER, `nocheSinMirar nocheTandaSinVerUna nocheTandaSinVer`),
   ...con(NOCHE_VEREDICTO, `evTituloNocheSinMirar evDetalleNocheSinMirar`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),

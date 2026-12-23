@@ -77,15 +77,15 @@ describe("sapo: la boca de la rana", () => {
     }
   }, SWEEP_MS);
 
-  it("la escupida cae sobre el aro de un agujero que todavía no ganó nadie, sin entrar en ninguno", () => {
+  it("la escupida cae sobre el aro de un agujero, antes de que gane nadie, sin entrar en ninguno", () => {
     for (const c of casos()) {
       const L = holeLayout(c.n);
       const tiros = planear(c, true);
       const idx = tiros.findIndex((t) => t.boca);
       const boca = tiros[idx] as Throw;
       const b = boca.boca as NonNullable<Throw["boca"]>;
-      // Aún no ganado: ningún premio anterior tiene ese agujero.
-      expect(c.winners.slice(0, boca.turn)).not.toContain(b.rimSlot);
+      // Antes que cualquier acierto.
+      expect(tiros.slice(0, idx).some((t) => t.kind === "hit")).toBe(false);
       const aro = L.holes[b.rimSlot] as Point;
       const d = dist(b.spit, aro);
       expect(d).toBeGreaterThanOrEqual(L.holeR * NEAR_MIN - 1e-9);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { premioDelCartel, premioEnRenglones } from "./stage-cartel";
 
@@ -15,6 +16,18 @@ describe("lo que se lleva, en el cartel", () => {
     expect(premioDelCartel(TRES, undefined)).toBe("");
     expect(premioDelCartel("Una pizza", 1)).toBe("");
     expect(premioDelCartel("1.er premio: Bici, 3.er premio: Polera", 2)).toBe("");
+  });
+});
+
+describe("el número de cada premio, cuando salen juntos los que faltaban", () => {
+  it("el cartel, las medallas de la ruleta y las argollas del sapo lo piden al show: nunca vuelven a contar desde uno", () => {
+    const leer = (f: string): string => readFileSync(new URL(f, import.meta.url), "utf8");
+    const cartel = leer("./stage.ts"), ruleta = leer("./wheel.ts"), sapo = leer("./sapo.ts");
+    expect(cartel).not.toContain("${i + 1}. ");
+    expect(cartel.match(/\$\{numeroDelPremio\(i\)\}\. /g)).toHaveLength(4);
+    expect(ruleta).toContain("numero: numeroDelPremio(k)");
+    expect(sapo).toContain("numero = numeroDelPremio(lugar - 1)");
+    expect(sapo).not.toContain("${lugar}");
   });
 });
 

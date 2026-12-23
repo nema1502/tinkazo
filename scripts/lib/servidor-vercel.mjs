@@ -58,13 +58,13 @@ async function archivoDe(dist, ruta) {
  * Las redirecciones de `vercel.json`, una por cada ruta que nombran: `{ estado, destino }` por ruta. Como en Vercel, van antes
  * de buscar el archivo, `permanent: false` contesta 307 y lo que va después del `?` pasa al destino. Se entiende solo lo que
  * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite, o un
- * archivo que cambió de nombre (`/og-verificar.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
+ * archivo que cambió de nombre (`/og-verificar.jpg`, `/blog/luma.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
  * una regla que esta lectura no entiende.
  */
 export function redireccionesDe(vercel) {
   const salida = new Map();
   for (const r of vercel.redirects ?? []) {
-    if (/^\/[a-z0-9-]+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
+    if (/^(?:\/[a-z0-9-]+)+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
       if (!salida.has(r.source)) salida.set(r.source, { estado: r.statusCode, destino: r.destination });
       continue;
     }

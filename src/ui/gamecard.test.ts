@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
-import { NOMBRE, REGLA, REGLA_ORDEN, VARIOS } from "./gamecard";
+import { NOMBRE, REGLA, REGLA_ORDEN, SIN_EL_PRIMERO, VARIOS, fondoDe } from "./gamecard";
+import type { Game } from "../state";
 import { SELECTOR } from "./recomendar";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 
@@ -9,7 +10,7 @@ describe("la tarjeta de cómo se juega", () => {
   it("cada nombre y cada regla existen como texto en los dos idiomas", () => {
     // Con una clave mal escrita, t() devuelve la clave cruda, y en el proyector
     // salía "gcNuevo" en letra grande durante tres segundos y medio.
-    const claves = [...Object.values(NOMBRE), ...Object.values(REGLA), ...Object.values(REGLA_ORDEN), ...Object.values(VARIOS), "gcKicker", "gcHonest", "gcHonestOrden", "gcOrdenGeneral", "gcSapoQual", "cortinaSeOrden", "espStickerOrden"];
+    const claves = [...Object.values(NOMBRE), ...Object.values(REGLA), ...Object.values(REGLA_ORDEN), ...Object.values(VARIOS), ...Object.values(SIN_EL_PRIMERO), "gcKicker", "gcHonest", "gcHonestOrden", "gcOrdenGeneral", "gcSapoQual", "cortinaSeOrden", "espStickerOrden"];
     const faltan = (["es", "en"] as const).flatMap((l) => claves.filter((k) => typeof T[l][k] !== "string").map((k) => `${l}.${k}`));
     expect(faltan).toEqual([]);
   });
@@ -32,6 +33,12 @@ describe("la tarjeta de cómo se juega", () => {
       expect(conCaptura, juego).toContain(juego);
       expect(existsSync(new URL(`../../public/juegos/${juego}.webp`, import.meta.url)), `${juego}.webp`).toBe(true);
       expect(existsSync(new URL(`../../public/juegos/${juego}-light.webp`, import.meta.url)), `${juego}-light.webp`).toBe(true);
+    }
+    // Lo que baja la tarjeta es la chica: detrás de la regla va borrosa, y la grande pesa hasta 68 KB. Los de antes, la que tienen.
+    for (const juego of conCaptura as Game[]) {
+      const archivo = new URL(`../../public${fondoDe(juego)}`, import.meta.url);
+      expect(existsSync(archivo), fondoDe(juego)).toBe(true);
+      if (SELECTOR.includes(juego)) expect(statSync(archivo).size, fondoDe(juego)).toBeLessThan(20_000);
     }
   });
 });

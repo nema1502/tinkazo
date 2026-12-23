@@ -5,11 +5,13 @@ export const AYUDA = `Uso: node scripts/audit-ganador-altura.mjs [opciones]
   --base URL        Servidor propio (http://127.0.0.1:5185)
   --out DIR         Evidencia (.evidence/arreglos-sorteos/antes)
   --juegos LISTA    Juegos separados por comas (${SELECTOR.join(',')})
-  --vistas LISTA    Viewports (1024x521,1024x560,1024x600,390x560)
+  --vistas LISTA    Viewports (1024x521,1024x560,1024x600,390x560; con
+                    --motor 3d, además 844x390,896x414: el celular apaisado)
   --fase FASE       estadio, estadio-lista o resultado (estadio)
                     estadio-lista: UI libre simulada con nombres largos;
                     espera el cartel real sin saltar el juego
   --motor M        2d|3d (2d): agrega motor=pixi o motor=3d a la página.
+                    En 3d mide también la ficha con el nombre de quien gana.
                     El motor efectivo (el canvas que se vio) queda en el JSON;
                     --fase estadio siempre usa motor=pixi.
   --comprobar       Cada render: cuerpo/cartel/nombre vs relator y viewport,
@@ -25,6 +27,7 @@ export const AYUDA = `Uso: node scripts/audit-ganador-altura.mjs [opciones]
   --relator MODO    original|natural (original): frase histórica exacta, solo
                     fixture de narración; no sustituye al ganador del protocolo.
   --nombres MODO    largos|cortos (largos)
+  --personas N      Cuántas personas en la lista, de 2 a 200 (6)
   --lang IDIOMA     es|en (es); el fixture original exige es.
   --movimiento M   normal|reduce (normal); reduce comprueba resultado sin show.
   --dispositivo D  viewport|iphone13 (viewport); descriptor iPhone 13 con
@@ -41,25 +44,27 @@ export function leerOpciones(args) {
   const base = opt('--base', 'http://127.0.0.1:5185');
   const out = opt('--out', '.evidence/arreglos-sorteos/antes');
   const juegos = opt('--juegos', SELECTOR.join(',')).split(',');
-  const vistas = opt('--vistas', '1024x521,1024x560,1024x600,390x560').split(',');
+  const motor = opt('--motor', '2d');
+  const vistas = opt('--vistas', `1024x521,1024x560,1024x600,390x560${motor === '3d' ? ',844x390,896x414' : ''}`).split(',');
   const fase = opt('--fase', 'estadio');
   const comprobar = args.includes('--comprobar');
   if (comprobar && fase !== 'estadio-lista') throw new Error('--comprobar requiere --fase estadio-lista');
   const relator = opt('--relator', 'original'), nombres = opt('--nombres', 'largos');
   const lang = opt('--lang', 'es'), movimiento = opt('--movimiento', 'normal'), dispositivo = opt('--dispositivo', 'viewport');
-  const motor = opt('--motor', '2d');
+  const personas = Number(opt('--personas', '6'));
+  if (!Number.isInteger(personas) || personas < 2 || personas > 200) throw new Error('--personas: un número de 2 a 200');
   for (const [k, v, permitidos] of [['--relator', relator, ['original', 'natural']], ['--nombres', nombres, ['largos', 'cortos']],
     ['--lang', lang, ['es', 'en']], ['--movimiento', movimiento, ['normal', 'reduce']], ['--dispositivo', dispositivo, ['viewport', 'iphone13']],
     ['--motor', motor, ['2d', '3d']]])
     if (!permitidos.includes(v)) throw new Error(`${k}: valor no válido ${v}`);
   if (motor === '3d' && fase === 'estadio') throw new Error('--fase estadio fuerza motor=pixi; --motor 3d requiere estadio-lista o resultado');
   if (comprobar && relator === 'original' && lang !== 'es') throw new Error('--relator original requiere --lang es');
-  if (!comprobar && ['--relator', '--nombres', '--lang', '--movimiento', '--dispositivo'].some(k => args.includes(k)))
+  if (!comprobar && ['--relator', '--nombres', '--lang', '--movimiento', '--dispositivo', '--personas'].some(k => args.includes(k)))
     throw new Error('Los controles de matriz requieren --comprobar');
   if (!vistas.every(v => /^[1-9]\d*x[1-9]\d*$/.test(v)) || !juegos.every(j => SELECTOR.includes(j))) throw new Error('Juego o viewport no válido');
   const raiz = resolve('.evidence/arreglos-sorteos');
   if (resolve(out) !== raiz && !resolve(out).startsWith(raiz + sep)) throw new Error('--out debe estar dentro de .evidence/arreglos-sorteos');
-  return { ayuda: false, base, out, juegos, vistas, fase, comprobar, relator, nombres, lang, movimiento, dispositivo, motor };
+  return { ayuda: false, base, out, juegos, vistas, fase, comprobar, relator, nombres, lang, movimiento, dispositivo, motor, personas };
 }
 
 /** `?motor=` de la página: `pixi` fuerza el 2D (engine.ts usa3D) y `3d` lo pide. Conserva el resto y el hash. */

@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import { archivosDelBlog, conElEnlaceAlBlog, dibujar, direccionDe, idiomaDelBlog, leerElBlog, leerEntrada, mapaConElBlog, paginaDelBlog, separarIdiomas, type Idioma } from "./en-el-build";
-import { trazosDeLaGrilla } from "./pixeles";
 
 /** Las entradas del blog, leídas como las lee el armado. Una entrada nueva entra sola en todas estas pruebas. */
 const RAIZ = process.cwd();
@@ -31,9 +30,9 @@ describe("cómo se escribe una entrada", () => {
   });
 
   it("un enlace a otra guía lleva en inglés a la guía en inglés, y los archivos quedan donde están", () => {
-    const { es, en } = separarIdiomas("x.html", '<a href="/blog/luma">Hola</a><a lang="en">Hello</a><img src="/blog/luma.jpg" alt="">');
+    const { es, en } = separarIdiomas("x.html", '<a href="/blog/luma">Hola</a><a lang="en">Hello</a><img src="/blog/guia-luma.jpg" alt="">');
     expect(es).toContain('href="/blog/luma"');
-    expect(en).toBe('<a href="/en/blog/luma">Hello</a><img src="/blog/luma.jpg" alt="">');
+    expect(en).toBe('<a href="/en/blog/luma">Hello</a><img src="/blog/guia-luma.jpg" alt="">');
   });
 
   it.each([
@@ -47,25 +46,102 @@ describe("cómo se escribe una entrada", () => {
     ["con una imagen sin alt", `${DATOS()}<h1>Hola</h1><img src="/og.jpg">`, /no tiene alt/],
     ["con alguien que gana sin nada en las manos", `${DATOS()}<h1>Hola</h1><dibujo-persona nombre="Ana" gesto="gana"></dibujo-persona>`, /sostiene un premio/],
     ["con un dibujo que no existe", `${DATOS()}<h1>Hola</h1><dibujo-gato></dibujo-gato>`, /no hay un dibujo gato/],
+    ["con una cosa que no existe", `${DATOS()}<h1>Hola</h1><dibujo-cosa cual="gato"></dibujo-cosa>`, /no hay una cosa gato/],
+    ["con un dibujo autocerrado", `${DATOS()}<h1>Hola</h1><dibujo-cosa cual="lista" />`, /<dibujo-cosa cual="lista" \/> quedó sin dibujar/],
+    ["con un dibujo con algo adentro", `${DATOS()}<h1>Hola</h1><dibujo-cosa cual="lista">Lista</dibujo-cosa>`, /quedó sin dibujar/],
+    ["con algo en el lomo de una llama que no está al trote", `${DATOS()}<h1>Hola</h1><span class="bl-llama"><dibujo-llama pose="festeja"></dibujo-llama><dibujo-cosa cual="lista"></dibujo-cosa></span>`, /en el lomo solo con pose="anima", y acá va con festeja/],
+    ["con una pose que no existe", `${DATOS()}<h1>Hola</h1><dibujo-llama pose="duerme"></dibujo-llama>`, /no tiene una pose duerme/],
   ])("%s no se publica, y el mensaje nombra el archivo", (_que, fuente, dice) => {
     expect(() => leerEntrada("mi-guia.html", fuente)).toThrow(dice);
     expect(() => leerEntrada("mi-guia.html", fuente)).toThrow(/^blog\/mi-guia\.html/);
   });
 
   it("los dibujos de la casa salen como SVG, con su lugar y escondidos para el lector de pantalla", () => {
-    const html = dibujar("x.html", '<dibujo-persona nombre="Ana" gesto="saluda" x="4" width="90"></dibujo-persona><dibujo-llama pose="anima" class="grande"></dibujo-llama><dibujo-pixeles>\nk.\nww\n</dibujo-pixeles>');
-    const [ana, llama, cosa] = [...documento(html).querySelectorAll("svg")];
+    const html = dibujar("x.html", '<dibujo-persona nombre="Yola" gesto="saluda" x="4" width="90"></dibujo-persona><dibujo-llama pose="anima" class="grande"></dibujo-llama><dibujo-cosa cual="lista" x="7"></dibujo-cosa><dibujo-paisaje></dibujo-paisaje>');
+    const [ana, llama, cosa, paisaje] = [...documento(html).querySelectorAll("svg")];
     expect([ana?.getAttribute("x"), ana?.getAttribute("width"), ana?.getAttribute("class")]).toEqual(["4", "90", "fig"]);
     expect(html).not.toContain("Ana");
     expect(llama?.getAttribute("class")).toBe("llg-svg grande");
-    expect(cosa?.getAttribute("viewBox")).toBe("0 0 2 2");
-    for (const s of [ana, llama, cosa]) expect(s?.getAttribute("aria-hidden")).toBe("true");
+    expect([cosa?.getAttribute("class"), cosa?.getAttribute("x")]).toEqual(["bl-cosa", "7"]);
+    expect([...(paisaje?.children ?? [])].map((c) => c.getAttribute("class"))).toEqual(["c1", "c2", "c3"]);
+    for (const s of [ana, llama, cosa, paisaje]) expect(s?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("una grilla de cuadritos con filas de distinto largo o con una letra que no es un color no pasa", () => {
-    expect(trazosDeLaGrilla("kk\nkk")).toContain("M0 0h2v1H0z");
-    expect(() => trazosDeLaGrilla("kk\nk")).toThrow(/distinto largo/);
-    expect(() => trazosDeLaGrilla("kz")).toThrow(/letra z/);
+  it("un dibujo escrito en varios renglones sale igual", () => {
+    const uno = '<dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona>';
+    expect(dibujar("x.html", '<dibujo-persona\n  nombre="Yola"\n  gesto="saluda"\n>\n</dibujo-persona>')).toBe(dibujar("x.html", uno));
+  });
+
+  it("quien gana va en dorado con su premio, y nadie más", () => {
+    const rosa = (atributos = ""): string => dibujar("x.html", `<dibujo-persona nombre="Rosa"${atributos}></dibujo-persona>`);
+    expect(rosa(' gesto="gana" premio="sorpresa"')).toContain('href="/gente/blog-rosa-gana.webp"');
+    expect(rosa()).toContain('href="/gente/blog-rosa.webp"');
+    // Un gesto sin su imagen frena el armado, y no sale una persona vacía.
+    expect(() => dibujar("x.html", '<dibujo-persona nombre="Ana" gesto="gana" premio="sorpresa"></dibujo-persona>')).toThrow(/falta la imagen de Ana con el gesto gana/);
+  });
+
+  it("ninguna entrada le da colores a su gente: cada quien ya trae los suyos en su imagen", () => {
+    for (const [donde, css] of [["blog.css", leer("src/blog/blog.css")], ...ARCHIVOS.map((a) => [a, leer(`blog/${a}`)])]) expect(css, donde).not.toMatch(/--fig/);
+  });
+
+  it("lo que lleva la llama va parado en su lomo, y salta con ella", () => {
+    const css = leer("src/blog/blog.css"), carga = /\.bl-llama \.bl-cosa \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const n = (de: string, que: RegExp): number => Number(que.exec(de)?.[1]);
+    const ancho = n(carga, /width: ([\d.]+)%/), izq = n(carga, /left: ([\d.]+)%/), arriba = n(carga, /top: ([\d.]+)%/);
+    // En la imagen de la pose el lomo va del 34 al 53 por ciento del ancho y del 47 al 56 del alto. Una cosa pisa al 93 por ciento de su cuadro.
+    expect(izq + ancho / 2).toBeGreaterThan(38);
+    expect(izq + ancho / 2).toBeLessThan(47);
+    expect(arriba + ancho * 0.93).toBeGreaterThan(47);
+    expect(arriba + ancho * 0.93).toBeLessThan(55);
+    const sube = (cual: string): number => n(css, new RegExp(`@keyframes ${cual} \\{ 50% \\{ transform: translateY\\(-([\\d.]+)%\\)`));
+    expect((sube("bl-salto-carga") * ancho) / 100).toBeCloseTo(sube("bl-salto"), 1);
+  });
+
+  it("la gente de la primera pantalla no se queda con los toques de la tecla, y el aire de arriba de la llama no ocupa lugar", () => {
+    const css = leer("src/blog/blog.css"), regla = (que: string): string => css.split(`\n${que} {`)[1]?.split("}")[0] ?? "";
+    expect(regla(".bl-gente")).toContain("pointer-events: none");
+    const llama = regla(".bl-gente > .bl-llama"), n = (de: RegExp): number => Number(de.exec(llama)?.[1]);
+    // Las orejas de la pose empiezan al 19 % del cuadro: se descuenta casi todo, y nunca más que eso.
+    const aire = n(/margin: calc\(var\(--ancho\) \* -([\d.]+)\)/) / n(/width: calc\(var\(--ancho\) \* ([\d.]+)\)/);
+    expect(aire).toBeGreaterThan(0.15);
+    expect(aire).toBeLessThan(0.19);
+  });
+
+  it("lo que gira con la llama no le cambia a nadie más desde dónde crece: las palomitas, desde su centro", () => {
+    const luma = leer("blog/luma.html");
+    // Sin `:where`, el `:not` pesa como una clase más y le ganaría a `.viva .sel`.
+    expect(luma).toMatch(/\.bl-escena g:where\(:not\(\.ll-cuerpo\)\) \{[^}]*transform-origin: 50% 100%/);
+    expect(luma).toMatch(/\.viva \.sel \{ transform-origin: 50% 50%/);
+    for (const a of ARCHIVOS) expect(leer(`blog/${a}`), a).not.toMatch(/g:not\(/);
+  });
+
+  it("los dibujos de una página pesan menos de 240 KB: se piden todos al abrirla", () => {
+    for (const a of ARCHIVOS) {
+      const suyos = new Set([...documento(pagina(a, "es")).querySelectorAll("main image")].map((n) => new URL(n.getAttribute("href") ?? "", "https://tinkazo.app").pathname));
+      expect([...suyos].reduce((s, f) => s + statSync(`public${f}`).size, 0) / 1024, a).toBeLessThan(240);
+    }
+  });
+
+  it("la lista lleva a su gente con la llama, y la guía de Luma, sus tres llamas y sus cosas", () => {
+    const cuenta = (a: string, que: string): number => documento(pagina(a, "es")).querySelectorAll(`main ${que}`).length;
+    expect([cuenta("index.html", "image"), cuenta("index.html", ".llg-svg")]).toEqual([5, 1]);
+    expect(cuenta("luma.html", "image")).toBeGreaterThan(24);
+    expect(cuenta("luma.html", ".llg-svg")).toBe(3);
+  });
+
+  it("la entrada de ejemplo de docs/blog.md se arma, y trae la tecla que las fotos esperan", () => {
+    const doc = leer("docs/blog.md").replaceAll("\r\n", "\n"), ejemplo = doc.slice(doc.indexOf("```html\n") + 8, doc.indexOf("\n```\n"));
+    const { es, en } = leerEntrada("ejemplo.html", ejemplo).cuerpo;
+    for (const cuerpo of [es, en]) expect(documento(cuerpo).querySelectorAll(".bl-mundo .bl-tecla")).toHaveLength(1);
+  });
+
+  it("ninguna página del blog lleva cuadritos ni un dibujo sin poner, y cada imagen de sus dibujos existe", () => {
+    for (const a of ARCHIVOS) for (const i of IDIOMAS) {
+      const html = pagina(a, i), imagenes = [...documento(html).querySelectorAll("main image")].map((n) => n.getAttribute("href") ?? "");
+      expect(html, a).not.toMatch(/crispEdges|<dibujo-/);
+      expect(imagenes.length, a).toBeGreaterThan(0);
+      for (const f of imagenes) expect(existsSync(`public${new URL(f, "https://tinkazo.app").pathname}`), f).toBe(true);
+    }
   });
 });
 
@@ -131,7 +207,7 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
     expect(doc.querySelectorAll("main [lang], main [data-i], main [data-i-html]")).toHaveLength(0);
     // Cada frase del otro idioma, buscada en toda la página: el contenido, los datos y las etiquetas.
     const frases = [...otro.querySelectorAll("main h1, main h2, main h3, main p, main strong, main .bl-tarjeta-txt > span")].map((n) => n.innerHTML);
-    expect(frases.length).toBeGreaterThanOrEqual(archivo === "index.html" ? 3 : 20);
+    expect(frases.length).toBeGreaterThanOrEqual(archivo === "luma.html" ? 20 : 1);
     for (const f of [...frases, otro.title]) if (f !== doc.title) expect(suyo, f).not.toContain(f);
     if (i !== "en") return;
     const lee = [...doc.querySelectorAll("title, h1, h2, h3, p, a, b, strong, small, text, summary, span, button")].flatMap((n) => [...n.childNodes]).filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "");
@@ -227,11 +303,13 @@ describe("el enlace al blog en las demás páginas", () => {
 
   it("el mapa del sitio suma cada dirección, en los dos idiomas, con su par y la fecha del último cambio, sin tocar lo que había", () => {
     const mapa = leer("public/sitemap.xml");
+    // La lista va primera, y después cada guía con su fecha: la de Luma es acá la última que cambió.
+    const rutas = ["", ...ARCHIVOS.filter((a) => a !== "index.html").map((a) => `/${a.replace(/\.html$/, "")}`)];
     const entradas = leerElBlog(RAIZ).map((e) => (e.ruta === "luma" ? { ...e, actualizado: "2027-01-15" } : e));
     const nuevo = new DOMParser().parseFromString(mapaConElBlog(mapa, entradas), "text/xml");
     const locs = [...nuevo.querySelectorAll("loc")].map((l) => l.textContent);
     const habia = [...mapa.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    expect(locs).toEqual([...habia, ...["/blog", "/en/blog", "/blog/luma", "/en/blog/luma"].map((r) => `https://tinkazo.app${r}`)]);
+    expect(locs).toEqual([...habia, ...rutas.flatMap((r) => [`/blog${r}`, `/en/blog${r}`]).map((r) => `https://tinkazo.app${r}`)]);
     expect(nuevo.getElementsByTagName("parsererror")).toHaveLength(0);
     for (const u of [...nuevo.querySelectorAll("url")].slice(habia.length)) {
       const ruta = new URL(u.querySelector("loc")?.textContent ?? "").pathname.replace(/^\/en/, "");
@@ -241,7 +319,8 @@ describe("el enlace al blog en las demás páginas", () => {
         ["x-default", `https://tinkazo.app${ruta}`],
       ]);
       // La lista cambia cuando cambia una entrada.
-      expect(u.querySelector("lastmod")?.textContent).toBe("2027-01-15");
+      const suya = ruta === "/blog" ? "2027-01-15" : entradas.find((e) => `/blog/${e.ruta}` === ruta)?.actualizado;
+      expect(u.querySelector("lastmod")?.textContent, ruta).toBe(suya);
     }
   });
 

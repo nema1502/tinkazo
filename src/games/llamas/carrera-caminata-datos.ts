@@ -306,7 +306,7 @@ export function encimadasEnTandas(d: Datos, P: Pantalla, motor: "3d" | "2d" = "3
   const t0 = Math.min(...d.tandas.map((h) => h.t0)) - 0.2;
   for (let t = t0; t < d.tSalida; t += 1 / 30) {
     const de = [...tandaDe].flatMap(([p, k]) => {
-      const e = enTanda(d.tandas[k] as Tanda, p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1]);
+      const e = enTanda(d.tandas[k] as Tanda, p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1], k === d.tandas.length - 1);
       return e.que === "oculta" ? [] : [{ p, k, ...e }];
     });
     let ajena = false, sobreEchada = false, sobreQuieta = false, sobreCamina = false;

@@ -21,6 +21,7 @@
  * Con la placa de video de esta máquina; sin ella el número no vale.
  */
 import { launch, sleep } from "./lib/browser.mjs";
+import { SELECTOR } from "./lib/juegos.mjs";
 import { diagnosticoDeArranque, filaDelCaso, motorDeLaFila, pide3D } from "./lib/medir-3d-motor.mjs";
 
 process.env.TINKAZO_GPU = process.env.TINKAZO_GPU || "1";
@@ -30,7 +31,7 @@ const arg = (k, def) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : def;
 };
 const BASE = arg("base", "http://localhost:4173").replace(/\/$/, "");
-const JUEGOS = arg("juegos", "race,trompo,pinata,toborochi,sapo,guajojo,wheel").split(",");
+const JUEGOS = arg("juegos", SELECTOR.join(",")).split(",");
 const GENTE = arg("n", "18,60").split(",").map(Number);
 const VISTAS = { celular: { w: 390, h: 844, mobile: true, dpr: 2 }, escritorio: { w: 1366, h: 768, mobile: false, dpr: 1 } };
 const vistas = arg("vistas", "celular,escritorio").split(",");

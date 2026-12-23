@@ -177,6 +177,8 @@ async function grabar(juego, seed) {
     page = await ventana();
     const grabar = grabarPara(juego);
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: grabador(grabar) });
+    // Una máquina con las animaciones apagadas dice movimiento reducido, y entonces no hay show.
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     const url = `${base}/?pose=${juego}&semilla=${seed}&n=${gente}&ganador=${seed}&pace=normal${motor ? `&motor=${motor}` : ""}&lang=es&auditar=marcas${grabar.siguen ? ",nino" : ""}`;
     await page.send("Page.navigate", { url });
     const ok = await page.waitFor("window.__delator && window.__delator.fin !== null", 120_000);

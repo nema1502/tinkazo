@@ -26,9 +26,9 @@ export const precios: Pagina = ({ t, comision, retiro, evento, conCompra }) => {
     <div class="s-dentro">
       ${tx(t, "h1", "prTitle", "s-titulo")}
       <div class="s-podios precios-tarjetas">
-        ${podio("s-centro", conPremio("Lucía Paredes", "sorpresa"), `${tx(t, "h2", "prCardOrganize")}${tx(t, "p", "prCardOrganizeFree", "s-numero")}${tx(t, "p", "prCardOrganizeLine", "s-linea")}${tx(t, "a", "ctaGo", "s-tecla", ' href="/#sortear"')}`)}
-        ${podio("s-izq", conPremio("Hugo Choque", "entrada"), `${tx(t, "h2", "prCardParticipate")}${tx(t, "p", "prCardFree", "s-numero")}${tx(t, "p", "prCardParticipateLine", "s-linea")}${tx(t, "a", "sComprobar", "s-boton", ' href="/sorteo-verificable.html"')}`)}
-        ${comision.hay ? podio("s-der", conPremio("Rosa Poma", "bolsa"), `${tx(t, "h2", "prCardCompany")}${conComision("prCardPercentage", "p", "s-numero")}${conComision(linea, "p", "s-linea", ' data-i-con-evento="prCardCompanyLineEvento"')}${tx(t, "a", "sArmarCampana", "s-boton", ' href="/crear-campana.html"')}`, " data-comision") : ""}
+        ${podio("s-centro", conPremio("Lucía Paredes", "sorpresa", { muestra: "a la vista" }), `${tx(t, "h2", "prCardOrganize")}${tx(t, "p", "prCardOrganizeFree", "s-numero")}${tx(t, "p", "prCardOrganizeLine", "s-linea")}${tx(t, "a", "ctaGo", "s-tecla", ' href="/#sortear"')}`)}
+        ${podio("s-izq", conPremio("Hugo Choque", "entrada", { muestra: "a la vista" }), `${tx(t, "h2", "prCardParticipate")}${tx(t, "p", "prCardFree", "s-numero")}${tx(t, "p", "prCardParticipateLine", "s-linea")}${tx(t, "a", "sComprobar", "s-boton", ' href="/sorteo-verificable.html"')}`)}
+        ${comision.hay ? podio("s-der", conPremio("Rosa Poma", "bolsa", { muestra: "a la vista" }), `${tx(t, "h2", "prCardCompany")}${conComision("prCardPercentage", "p", "s-numero")}${conComision(linea, "p", "s-linea", ' data-i-con-evento="prCardCompanyLineEvento"')}${tx(t, "a", "sArmarCampana", "s-boton", ' href="/crear-campana.html"')}`, " data-comision") : ""}
       </div>
       ${tx(t, "p", comision.hay ? "prNoteComision" : "prNote", "lead s-bajada", ' data-i-con-comision="prNoteComision"')}
     </div>
@@ -46,7 +46,7 @@ export const precios: Pagina = ({ t, comision, retiro, evento, conCompra }) => {
       ${tx(t, "a", "sQueQueda", "s-boton", ' href="/como-funciona.html#que-queda"')}
     </details>
   </section>`,
-    guiones: ["/src/sitio/lectura.ts"],
+    guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"],
     hojas: ["/src/sitio/precios.css"],
   };
 };

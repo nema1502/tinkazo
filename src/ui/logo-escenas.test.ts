@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { medidorDePrueba } from "../foto/letra-de-prueba";
 import { type Foto, planCuadrada, planVertical } from "../foto/resultado";
 import { ESCENAS, marcado } from "./logo-escenas";
+import { altoDelLogo } from "./show/disposicion";
+import { comprobar } from "../sitio/paginas/comprobar";
 import { DE_VISTA, LOGO_EN_TARJETA, LUGARES, PISO_EN_TARJETA } from "../logo-lugares";
 
 /**
@@ -109,6 +111,44 @@ describe("las escenas de la muestra son las pantallas de verdad", () => {
       const d = dom(e);
       if (e === "foto") continue;
       expect(d.querySelectorAll(".firma").length, e).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("con la cara nueva, quien gana y el celular son los nuevos", () => {
+  beforeAll(() => void (document.body.dataset.mundo = "1"));
+  afterAll(() => void delete document.body.dataset.mundo);
+
+  it("quien gana: el muñeco con su premio arriba de la placa, y el logo en la noche con su Hecho con Tinkazo", () => {
+    const d = dom("gana");
+    expect(d.querySelector(".pantalla-ganador")).toBeNull();
+    expect(d.querySelectorAll(".quien .muneco img")).toHaveLength(2);
+    expect(d.querySelector(".placa .placa-nombre")!.textContent).toBe("Valeria Sofía Torrez Arce");
+    expect(d.querySelector(".placa .qr")).not.toBeNull();
+    const logo = d.querySelector<HTMLElement>('.arriba > .lg[data-lugar="gano"]')!;
+    expect(d.querySelectorAll(".lg")).toHaveLength(1);
+    expect(logo.nextElementSibling?.className).toBe("firma");
+    // El fondo y el alto son los de la escena de verdad.
+    expect(fuente("src/ui/show/show.ts")).toContain(`const NOCHE = "${logo.dataset.fondo}"`);
+    expect(altoDelLogo(1080)).toBeCloseTo(Number(logo.dataset.tope), 0);
+  });
+
+  it("el celular: el veredicto, quien ganó y la franja del logo debajo", () => {
+    const d = dom("celular");
+    expect([...d.querySelector(".tel")!.children].map((e) => e.className)).toEqual(["marca-tk", "veredicto-n", "quien", "placa", "logo-franja"]);
+    expect(d.querySelectorAll('.lg[data-lugar="comprobar"]')).toHaveLength(1);
+    // El mismo orden que en la página de verdad: ahí no hay nada entre quien ganó y el logo.
+    const pagina = document.createElement("template");
+    pagina.innerHTML = comprobar({ t: (k: string) => k } as unknown as Parameters<typeof comprobar>[0]).main;
+    const partes = [...pagina.content.querySelectorAll("#verdict, #s-ganadores, .s-placa, #logo-franja, #s-pruebas, .s-acciones")].map((e) => e.id || e.className);
+    expect(partes).toEqual(["verdict", "s-ganadores", "s-placa", "logo-franja", "s-pruebas", "s-acciones"]);
+    expect(pagina.content.querySelector(".s-quien > #logo-franja")?.previousElementSibling?.id).toBe("sec-result");
+  });
+
+  it("todas las fotos que muestran las escenas están en el sitio", () => {
+    for (const e of ESCENAS) for (const img of dom(e).querySelectorAll("img[src]")) {
+      const src = img.getAttribute("src")!;
+      if (src.startsWith("/")) expect(existsSync(`public${src}`), src).toBe(true);
     }
   });
 });
