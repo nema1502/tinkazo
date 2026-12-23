@@ -811,6 +811,21 @@ describe("el armado real de la dependencia", () => {
     expect(depsReales().deposito).toBeUndefined();
   });
 
+  it("la sesión de quien ya salió en otra pestaña no se usa para nada nuevo: es como no tener ninguna (#718)", async () => {
+    const pedir = vi.fn(async () => "token-de-ana");
+    vi.doMock("../stellar/wallet-pollar", () => ({ pollarWallet: { tokenDeSesion: pedir } }));
+    const { mirarSiLaCuentaYaSalio } = await import("./cuenta-tapada");
+    try {
+      expect(await depsReales().sesion?.()).toBe("token-de-ana");
+      mirarSiLaCuentaYaSalio(() => true);
+      expect(await depsReales().sesion?.()).toBeNull();
+      expect(pedir).toHaveBeenCalledTimes(1);
+    } finally {
+      mirarSiLaCuentaYaSalio(() => false);
+      vi.doUnmock("../stellar/wallet-pollar");
+    }
+  });
+
   it("en la red principal la dependencia existe y sabe leer", () => {
     h.red = "mainnet";
     expect(typeof depsReales().deposito?.leer).toBe("function");

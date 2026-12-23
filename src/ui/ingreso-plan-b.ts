@@ -34,8 +34,10 @@ const PLAZO_VENCIDO: readonly string[] = ["LOGIN_TIMEOUT", "pollar-timeout"];
  * Lo que el ingreso con Google dice cuando la ventana no se abrió o la persona la cerró (`wallet-pollar.ts`:
  * `ENTRADA_BLOQUEADA`, `ENTRADA_CERRADA`) y la llave de acceso fallida que nombra el proveedor. Los dos primeros son los
  * mismos de `WALLET_ERRORS` en `wallet-lite.ts`, que no se importa para no traer la billetera: una prueba lo comprueba.
+ * `salir-pendiente` es un Salir de este navegador que espera a otra pestaña (`ENTRADA_ESPERA_UN_SALIR`): el proveedor no falló, y
+ * alcanza con probar de nuevo cuando esa pestaña termine (#718).
  */
-export const PERSONA_ENTRADA: readonly string[] = ["popup-blocked", "popup-closed", "PASSKEY_FAILED"];
+export const PERSONA_ENTRADA: readonly string[] = ["popup-blocked", "popup-closed", "PASSKEY_FAILED", "salir-pendiente"];
 
 /** El nombre con que el proveedor dice que la sesión venció mientras la persona escribía el código. */
 const SESION_VENCIDA = "SESSION_EXPIRED";

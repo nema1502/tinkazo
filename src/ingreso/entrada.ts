@@ -31,6 +31,8 @@ import type { AccionesDeLaPagina } from "../llave/pagina";
 import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
+import { laCuentaYaSalio } from "../ui/cuenta-tapada";
+import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
 import { marcarPrimerOficial } from "../ui/modo-ui";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
@@ -199,6 +201,8 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   if (p.persona() !== persona) return;
   // Mientras se leía empezó un sorteo: nada cambia ahora. La lista siguiente vuelve a leer.
   if (enElMomento()) return;
+  // En otra pestaña se tocó Salir mientras se leía, y acá falta guardar su sorteo: esta cuenta sale cuando termine.
+  if (r.tipo === "entrar" && esperaASuSorteo(p)) return;
   if (r.tipo === "entrar") {
     // El servicio dijo que la sesión venció o se cortó en otro lado: se sale, con la página quieta.
     olvidarSesionPropia(red);
@@ -319,13 +323,19 @@ export function releer(p: PuenteDelSitio, ya = false, otraVez = false): Promise<
 }
 
 /**
+ * En otra pestaña se tocó Salir y esta conserva la cuenta hasta que su sorteo quede guardado, con su tope (#718): que la sesión guardada ya
+ * no esté no es que venció. Sin la cuenta ese sorteo no se guarda. La suelta `wallet-ui.ts` cuando termina.
+ */
+const esperaASuSorteo = (p: PuenteDelSitio): boolean => laCuentaYaSalio() && hayAlgoPorGuardar(p.persona() ?? undefined);
+
+/**
  * La sesión propia de la página venció (o le queda menos que el margen para usarla) con la página abierta: nadie lo notaba y la tecla
  * seguía diciendo Sellar. Con la página quieta, la persona sale de esta página y la línea junto a la tecla dice por qué, así la tecla
  * pide entrar antes del toque. Nunca con una lista sellada ni en el momento del sorteo: la lista siguiente vuelve a mirar. La guardada
  * no se borra desde acá (el aviso del almacén sacaría a las otras pestañas en medio de un sorteo): cada una sale al quedar quieta.
  */
 function salirSiVencio(p: PuenteDelSitio): void {
-  if (!p.persona()?.startsWith("tk:") || app.frozen || enElMomento()) return;
+  if (!p.persona()?.startsWith("tk:") || app.frozen || enElMomento() || esperaASuSorteo(p)) return;
   salir(true);
   p.ponerSesion(null);
   decirJuntoALaTecla("inSesionTermino", idioma());

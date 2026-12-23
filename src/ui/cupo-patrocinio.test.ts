@@ -128,6 +128,42 @@ afterEach(() => {
   h.pago = false;
 });
 
+describe("la cuenta de quien ya salió en otra pestaña (#718)", () => {
+  /** Las líneas y los botones del cupo que se ven ahora. */
+  const aLaVista = (): string[] => [...document.querySelectorAll<HTMLElement>("[id^=cupo-]")].filter((el) => el.style.display !== "none").map((el) => el.id);
+
+  it("tapada la cuenta, se van cuántos le quedan y Sumar sorteos, también al repintar, y al destaparla vuelven", async () => {
+    const { taparLaCuenta } = await import("./cuenta-tapada");
+    h.pago = true;
+    h.paquetes = [{ id: "uno", usdc: "1", sorteos: 2, dias: 365 }];
+    h.estados = Array.from({ length: 6 }, () => portero(1));
+    iniciarCupo();
+    await esperar();
+    expect(aLaVista()).toEqual(["cupo-linea", "cupo-sumar"]);
+    taparLaCuenta(true);
+    expect(aLaVista()).toEqual([]);
+    expect(document.getElementById("cupo-linea")?.textContent).toBe("");
+    ganan(60);
+    sesionEvento();
+    await esperar();
+    expect(aLaVista()).toEqual([]);
+    ganan(1);
+    taparLaCuenta(false);
+    expect(aLaVista()).toEqual(["cupo-linea", "cupo-sumar"]);
+  });
+
+  it("con la lista sellada tampoco dice cuántos le quedan para el premio que sigue", async () => {
+    const { taparLaCuenta } = await import("./cuenta-tapada");
+    h.estados = Array.from({ length: 6 }, () => portero(1));
+    app.frozen = { names: ["Ana", "Beto"] } as unknown as typeof app.frozen;
+    iniciarCupo();
+    await esperar();
+    expect(aLaVista()).toEqual(["cupo-siguiente"]);
+    taparLaCuenta(true);
+    expect(aLaVista()).toEqual([]);
+  });
+});
+
 describe("el cupo oficial a la vista", () => {
   it.each([13, 3, 2])("con %i sorteos no dice nada: cuántos quedan importa con uno o con ninguno", async (n) => {
     h.estados = [portero(n)];

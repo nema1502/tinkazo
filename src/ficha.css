@@ -224,6 +224,8 @@
      centrados, también a 320 px y en la columna angosta de la compu. Es lo único que dice en qué modo se sella: a 16 px, como
      el resto de la ficha, y fuera del renglón de la tecla, así no le quita ancho. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze[data-modo]:not(:disabled) { position: relative; white-space: nowrap; }
+  /* Guardar el sorteo anterior es más largo que Sellar: si no entra en un renglón, va en dos, sin quedar debajo de la etiqueta. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze[data-modo][data-momento="cerrada"]:not(:disabled) { white-space: normal; padding-block: 14px 8px; }
   body[data-vista="app"] main #sec-participants #btn-freeze[data-modo]:not(:disabled)::after { position: absolute; top: -11px; right: 14px; padding: 1px 8px; font-size: 16px; line-height: 1.25; border-width: 1.5px; }
   /* En 360 px cada botón en un renglón. */
   @media (max-width: 379px) {

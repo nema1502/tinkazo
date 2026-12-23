@@ -157,6 +157,16 @@ describe("de quién es la falla: la persona", () => {
     expect(PERSONA_ENTRADA).toContain(WALLET_ERRORS.popupBlocked);
     expect(PERSONA_ENTRADA).toContain(WALLET_ERRORS.popupClosed);
   });
+  it("un Salir que espera a otra pestaña no es una falla del proveedor: no ofrece seguir sin cuenta ni practicar", async () => {
+    expect(PERSONA_ENTRADA).toContain(WALLET_ERRORS.salirPendiente);
+    const pregunta = vi.fn(async () => true);
+    for (const paso of ["enviar", "verificar", "google"] as const) {
+      expect(quienFalla(err(WALLET_ERRORS.salirPendiente), paso, true)).toBe("persona");
+      expect(await ofrecerSalida(err(WALLET_ERRORS.salirPendiente), paso, { env: { VITE_INGRESO_PLAN_B: "1" }, red: "testnet", hayInternet: pregunta })).toBe(false);
+      expect(await ofrecerPractica(err(WALLET_ERRORS.salirPendiente), paso, { red: "mainnet", hayInternet: pregunta })).toBe(false);
+    }
+    expect(pregunta).not.toHaveBeenCalled();
+  });
 });
 
 describe("si hay internet", () => {

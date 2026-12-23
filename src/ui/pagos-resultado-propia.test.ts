@@ -16,9 +16,10 @@ const h = vi.hoisted(() => ({
   sesion: null as null | { address: string; label: string },
   montado: null as null | { pagadoras: Set<string>; pagar?: unknown },
   pagarPremioEn: vi.fn(() => () => undefined),
+  entrar: vi.fn(async () => undefined),
 }));
 
-vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion, entrar: h.entrar }));
 vi.mock("./pagar-premio", () => ({ pagarPremioEn: h.pagarPremioEn }));
 vi.mock("./panel-ganadores", () => ({
   hayCuentas: () => true,
@@ -95,6 +96,67 @@ describe("pagar un premio con la sesión del ingreso propio", () => {
     (await import("./pagos-resultado")).mostrarPagosDelResultado();
     expect(h.montado?.pagar).toBeTypeOf("function");
     expect(document.querySelector('[data-pagos="sesion-propia"]')).toBeNull();
+  });
+});
+
+describe("con la cuenta de quien ya salió en otra pestaña (#718)", () => {
+  it("el panel muestra el estado, sin Pagar premio, y sus pagos siguen contando", async () => {
+    const tapada = await import("./cuenta-tapada");
+    tapada.mirarSiLaCuentaYaSalio(() => true);
+    h.sesion = { address: G_DE_ANTES, label: "Google" };
+    (await import("./pagos-resultado")).mostrarPagosDelResultado();
+    expect(h.montado).not.toBeNull();
+    expect(h.montado?.pagar).toBeUndefined();
+    expect(h.pagarPremioEn).not.toHaveBeenCalled();
+    expect([...(h.montado?.pagadoras ?? [])]).toContain(G_DE_ANTES);
+  });
+
+  it("dice cómo seguir con un botón, y al entrar de nuevo el panel vuelve con Pagar premio, sin recargar", async () => {
+    const tapada = await import("./cuenta-tapada");
+    const alTocar = vi.fn();
+    let salio = true;
+    tapada.mirarSiLaCuentaYaSalio(() => salio);
+    tapada.alTocarLaCuentaQueSalio(alTocar);
+    h.entrar.mockClear();
+    h.sesion = { address: G_DE_ANTES, label: "Google" };
+    (await import("./pagos-resultado")).mostrarPagosDelResultado();
+    const linea = (): HTMLElement | null => document.querySelector('[data-pagos="cuenta-cerrada"]');
+    expect(linea()?.textContent).toContain("El premio se paga desde tu cuenta de Google.");
+    const boton = linea()?.querySelector("button");
+    expect(boton?.textContent).toBe("Elegir mi cuenta de Google");
+    // La página todavía conserva la cuenta que salió: el toque contesta qué hacer, sin abrir nada con ella.
+    boton?.click();
+    expect(alTocar).toHaveBeenCalledTimes(1);
+    expect(h.entrar).not.toHaveBeenCalled();
+    // La página la suelta: la línea sigue, en el idioma de ahora, y el botón abre la entrada.
+    salio = false;
+    h.sesion = null;
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+    (await import("../i18n")).setLang("en");
+    expect(linea()?.textContent).toContain("The prize is paid from your Google account.");
+    linea()?.querySelector("button")?.click();
+    expect(h.entrar).toHaveBeenCalledWith({ soloGoogle: true });
+    expect(h.montado?.pagar).toBeUndefined();
+    // Entra de nuevo, con el mismo resultado en la página.
+    h.sesion = { address: G_DE_ANTES, label: "Google" };
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: G_DE_ANTES }));
+    expect(h.montado?.pagar).toBeTypeOf("function");
+    expect(linea()).toBeNull();
+    expect(h.pagarPremioEn).toHaveBeenCalledTimes(1);
+    // Y otro cambio de cuenta ya no lo vuelve a pintar: no quedó nada esperando.
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: G_DE_ANTES }));
+    expect(h.pagarPremioEn).toHaveBeenCalledTimes(1);
+  });
+
+  it("si alguien entra con otro sorteo en la página, el panel de antes no vuelve", async () => {
+    (await import("./cuenta-tapada")).mirarSiLaCuentaYaSalio(() => h.sesion?.label === "Google");
+    h.sesion = { address: G_DE_ANTES, label: "Google" };
+    (await import("./pagos-resultado")).mostrarPagosDelResultado();
+    h.montado = null;
+    app.drawn = null;
+    h.sesion = { address: GANADORA, label: "Varial" };
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: GANADORA }));
+    expect(h.montado).toBeNull();
   });
 });
 

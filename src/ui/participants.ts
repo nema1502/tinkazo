@@ -24,6 +24,7 @@ import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, ajustarAlTope, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { CAMPANA_FIJA, bloquearGanadores, fijoPorCampana, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
 import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
+import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
@@ -211,6 +212,8 @@ export function renderNames(): void {
   pintarColumnas($<HTMLTextAreaElement>("ta"), equipos ? [] : names);
   // Dos nombres escritos exactamente igual, que la lista canónica ya juntó: en un Amigo secreto tampoco se sella.
   if (amigoRepetidoEnElCuadro()) $<HTMLButtonElement>("btn-freeze").disabled = true;
+  // Con la cuenta de quien ya salió en otra pestaña, la tecla ofrece guardar el sorteo anterior solo si se la puede tocar (#718).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laCuentaEstaTapada()) document.dispatchEvent(new CustomEvent(AVISO_ALCANZAN));
   pintarCuidado();
   // Issue 624: quien ya ganó en un sorteo anterior y está en la lista, junto al cuadro y antes del toque. Mientras se teclea
   // solo se va: aparece al dejar de teclear (`mirarAlDejarDeTeclear`).

@@ -232,10 +232,21 @@ describe("un sorteo ya grabado por otro", () => {
     expect(pasados).toBeLessThanOrEqual(180_000);
     await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
     expect(grab().textContent).toContain(T.es["errAnchor.alreadyDrawn"]);
+    // Ya está en la red y solo queda mirarlo: la cuenta de quien salió en otra pestaña no se queda por él (#718).
+    const { hayAlgoPorGuardar } = await import("./grabacion-en-curso");
+    await vi.waitFor(() => expect(hayAlgoPorGuardar("GAAA")).toBe(false), ESPERA);
     const lecturas = h.readDraw.mock.calls.length;
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(h.readDraw).toHaveBeenCalledTimes(lecturas);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la red no lo encuentra y no se sabe si llegó, solo queda verlo: la cuenta de quien salió no se queda por él (#718)", async () => {
+    h.drawOnChain.mockReset().mockRejectedValue(new Error("HostError: Error(Contract, #1)"));
+    const { hayAlgoPorGuardar } = await import("./grabacion-en-curso");
+    await sortearHasta("recuperar");
+    await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+    await vi.waitFor(() => expect(hayAlgoPorGuardar("GAAA")).toBe(false), ESPERA);
   });
 
   it("Ver este sorteo abre el comprobante en otra pestaña y la herramienta sigue donde estaba", async () => {

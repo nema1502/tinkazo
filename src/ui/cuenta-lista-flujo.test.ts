@@ -371,6 +371,23 @@ describe("cuando el sello o el sorteo fallan por la cuenta", () => {
     expect(h.abrir).not.toHaveBeenCalled();
   });
 
+  it("con la cuenta de quien ya salió en otra pestaña, el paso no se abre para sellar, el cupón ni los dólares, y cada toque lo dice. Para el sorteo ya sellado sí", async () => {
+    const f = await flujo();
+    const { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } = await import("./cuenta-tapada");
+    let dicho = 0;
+    alTocarLaCuentaQueSalio(() => void dicho++);
+    mirarSiLaCuentaYaSalio(() => true);
+    expect(await f.abrirParaElError("sello", null)).toBe(false);
+    expect(await f.abrirParaElError("sello", null, { cupon: "escribir" })).toBe(false);
+    expect(await f.abrirDesdeTusDolares()).toBe(false);
+    expect(await f.abrirElCupon("cuenta")).toBe(false);
+    expect(h.abrir).not.toHaveBeenCalled();
+    expect(dicho).toBe(4);
+    expect(await f.abrirParaElError("sorteo", null)).toBe(true);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+    expect(dicho).toBe(4);
+  });
+
   it("abre el paso con el motivo y el botón a donde volver", async () => {
     const f = await flujo();
     const b = document.createElement("button");

@@ -60,8 +60,16 @@ const visible = (): boolean => caja().style.display === "block";
 /** Con el reloj de mentira, cada vuelta de la espera lo mueve un milisegundo. */
 const pronto = (f: () => void) => vi.waitFor(f, { timeout: 5_000, interval: 1 });
 
+/** Lo que cada página de prueba deja oyendo en el documento: se saca al terminar, así una página vieja no pinta la caja de la siguiente. */
+const oyentes: Array<[string, EventListenerOrEventListenerObject]> = [];
+
 beforeEach(async () => {
   vi.resetModules();
+  const agregar = document.addEventListener.bind(document);
+  vi.spyOn(document, "addEventListener").mockImplementation(((tipo: string, oyente: EventListenerOrEventListenerObject, opciones?: boolean | AddEventListenerOptions) => {
+    oyentes.push([tipo, oyente]);
+    agregar(tipo, oyente, opciones);
+  }) as typeof document.addEventListener);
   h.saldo = 0;
   h.activa = null;
   h.enCamino = false;
@@ -91,6 +99,8 @@ beforeEach(async () => {
 afterEach(() => {
   app.frozen = null;
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  for (const [tipo, oyente] of oyentes.splice(0)) document.removeEventListener(tipo, oyente);
 });
 
 /** Toca Cargar saldo y espera la respuesta en el mismo botón. */
@@ -203,4 +213,20 @@ describe("con la lista sellada", () => {
     expect(quedan).toBe(0);
     setLang("es");
   });
+});
+
+it("si quien está en la página ya salió en otra pestaña, la caja con su dirección se va al taparse la cuenta, y no vuelve", async () => {
+  const { taparLaCuenta } = await import("./cuenta-tapada");
+  expect(caja().textContent).toContain(DIR);
+  taparLaCuenta(true);
+  expect(visible()).toBe(false);
+  document.dispatchEvent(new Event("tinkazo:sin-fondos"));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(visible()).toBe(false);
+  // Tampoco si la página se vuelve a pintar.
+  const { setLang } = await import("../i18n");
+  setLang("en");
+  setLang("es");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(visible()).toBe(false);
 });

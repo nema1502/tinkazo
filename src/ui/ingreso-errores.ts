@@ -34,6 +34,8 @@ export function errorDeCodigo(e: unknown, paso: "enviar" | "verificar", donde: E
   const delCodigo = paso === "verificar" ? codigoDeLaPersona(e) : null;
   if (delCodigo === "equivocado") return t("loginBadCode");
   if (delCodigo === "vencido") return t("loginExpired");
+  // Un Salir de este navegador espera a otra pestaña: el proveedor no falló, y se dice qué esperar, como al entrar con Google (#718).
+  if (nombresDe(e).includes("salir-pendiente")) return t("entrarEsperaUnSalir");
   const clave = esDeRed(e) ? "loginConexion" : paso === "enviar" ? "loginSendFailed" : "loginFailed";
   avisarError(clave, "entrar", e, donde);
   return t(clave);

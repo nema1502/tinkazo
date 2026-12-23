@@ -12,6 +12,7 @@ import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, textoDelCupo, urlDelPortero } from "../stellar/patrocinador";
 import { sumarConCualquierCupo } from "../stellar/venta-piloto";
 import { practicarEnPrueba, puedeCambiarDeModo } from "./modo-ui";
+import { CUENTA_TAPADA, laCuentaEstaTapada } from "./cuenta-tapada";
 import { CAMBIO_MOSTRADO, ganadoresMostrados } from "./ganadores";
 import { currentSession } from "./wallet-ui";
 
@@ -350,7 +351,8 @@ export function iniciarCupo(): void {
   };
 
   const pintar = (): void => {
-    const pollar = esDePollar() && !sinGrabar();
+    // La cuenta de quien ya salió en otra pestaña (#718): ni cuántos le quedan ni sus botones, como en la cabecera.
+    const pollar = esDePollar() && !sinGrabar() && !laCuentaEstaTapada();
     const oficial = pollar && cobroPorUso();
     const caja = document.getElementById("red-estado")?.dataset.caso === "sin-patrocinio";
     const sellada = !!app.frozen;
@@ -471,6 +473,7 @@ export function iniciarCupo(): void {
     ultimo = d.estado;
     pintar();
   });
+  document.addEventListener(CUENTA_TAPADA, pintar);
   onLangChange(pintar);
   // Con el gratis por mes, la página abierta se entera del mes nuevo sola: al vencer el plazo de lo sabido (el fin del mes
   // para el servidor) y al volver a la pestaña. Pintar descarta lo sabido vencido y vuelve a preguntar.

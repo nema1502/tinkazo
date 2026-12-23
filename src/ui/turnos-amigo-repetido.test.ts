@@ -62,6 +62,31 @@ describe("un Amigo secreto con alguien dos veces no se sella", () => {
     expect(sellar().disabled).toBe(true);
   });
 
+  it("con la cuenta de quien ya salió en otra pestaña, la tecla se vuelve a escribir cada vez que la lista la apaga o la enciende (#718)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      await montar("amigo", ["Ana", "Beto", "Carla"]);
+      const { taparLaCuenta } = await import("./cuenta-tapada");
+      const { AVISO_ALCANZAN } = await import("./boton-de-sellar");
+      const apagada: boolean[] = [];
+      const oir = (): void => void apagada.push(sellar().disabled);
+      document.addEventListener(AVISO_ALCANZAN, oir);
+      try {
+        poner(["Ana", "Beto", "Carla", "Dora"]);
+        expect(apagada).toEqual([]);
+        taparLaCuenta(true);
+        poner(["Ana", "Beto", "ANA", "Carla"]);
+        expect(apagada.at(-1)).toBe(true);
+        poner(["Ana", "Beto", "Carla"]);
+        expect(apagada.at(-1)).toBe(false);
+      } finally {
+        document.removeEventListener(AVISO_ALCANZAN, oir);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("la línea pegada a Sellar dice quién está dos veces y cómo seguir", async () => {
     await montar("amigo", ["Ana", "Beto", "ana", "Carla"]);
     expect($("sellar-resumen").style.display).toBe("");

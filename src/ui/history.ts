@@ -17,6 +17,7 @@ import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
 import { cuentaDeLaEntrada, cuentasDe } from "./cuenta-entrada";
+import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
@@ -648,8 +649,12 @@ export function winnerLabel(e: Entry): string {
   return t("histPending");
 }
 
-/** Dibuja el historial de la cuenta conectada y pide a la cadena lo que falte. */
-export function renderHistory(organizer: string | null): void {
+/**
+ * Dibuja el historial de la cuenta conectada y pide a la cadena lo que falte. Con la cuenta de quien ya salió tapada (#718), lo pida quien
+ * lo pida, la sección queda escondida: el sorteo que terminó en esta pestaña se anota igual, pero sus sorteos no se muestran.
+ */
+export function renderHistory(cuenta: string | null): void {
+  const organizer = laCuentaEstaTapada() ? null : cuenta;
   paint(organizer);
   if (organizer) void askChain(organizer);
 }

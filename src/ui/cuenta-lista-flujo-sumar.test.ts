@@ -131,6 +131,26 @@ beforeEach(() => {
 });
 
 describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
+  it("con la cuenta de quien ya salió en otra pestaña no abre nada, ni la hoja ni el pago, y cada toque lo dice (#718)", async () => {
+    const { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } = await import("./cuenta-tapada");
+    let dicho = 0;
+    alTocarLaCuentaQueSalio(() => void dicho++);
+    h.eleccion = { que: "pagar", producto: UNIDAD, cantidad: 1 };
+    mirarSiLaCuentaYaSalio(() => true);
+    try {
+      await expect(flujo.abrirSumarSorteos()).resolves.toBe(false);
+      await expect(flujo.abrirSumarSorteos({ desde: "sello" })).resolves.toBe(false);
+      expect(h.hojas).toEqual([]);
+      expect(h.paquetes).toEqual([]);
+      expect(dicho).toBe(2);
+    } finally {
+      mirarSiLaCuentaYaSalio(() => false);
+    }
+    await expect(flujo.abrirSumarSorteos()).resolves.toBe(true);
+    expect(dicho).toBe(2);
+    alTocarLaCuentaQueSalio(() => undefined);
+  });
+
   it("sin parámetros devuelve un booleano y abre la hoja desde la ficha, y cerrarla devuelve false", async () => {
     await expect(flujo.abrirSumarSorteos()).resolves.toBe(false);
     expect(h.hojas).toHaveLength(1);

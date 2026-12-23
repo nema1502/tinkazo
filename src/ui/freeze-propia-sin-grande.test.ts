@@ -249,6 +249,78 @@ describe("la pantalla completa con el ingreso propio", () => {
     expect(h.pedirGrande).toHaveBeenCalledTimes(1);
   });
 
+  it("con la cuenta de quien ya salió en otra pestaña no se sella otra lista: se dice, y un toque que ya esperaba sigue", async () => {
+    await conLaLlaveEnElAparato();
+    const { f } = await preparar({ quedan: 4 });
+    const tapada = await import("./cuenta-tapada");
+    const { marcarToqueQueEspera } = await import("./toque-que-espera");
+    const decir = vi.fn();
+    tapada.mirarSiLaCuentaYaSalio(() => true);
+    tapada.alTocarLaCuentaQueSalio(decir);
+    await f.freeze();
+    expect(decir).toHaveBeenCalledTimes(1);
+    expect(h.conLlave).not.toHaveBeenCalled();
+    h.porLaLlave = false;
+    marcarToqueQueEspera(Date.now() + 30_000);
+    await f.freeze();
+    expect(decir).toHaveBeenCalledTimes(1);
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+  });
+
+  it("esa cuenta se dice al armar la lista, no en el toque: la tecla deja de decir Sellar apenas se tapa, y vuelve si se destapa", async () => {
+    await conLaLlaveEnElAparato();
+    await preparar({ quedan: 4 });
+    const { t } = await import("../i18n");
+    const { textoDelIngreso } = await import("../ingreso/textos");
+    const tapada = await import("./cuenta-tapada");
+    const g = await import("./grabacion-en-curso");
+    const deSellar = tecla();
+    const linea = (): string | null => document.getElementById("cuenta-cerrada-linea")?.textContent ?? null;
+    expect(linea()).toBeNull();
+    tapada.taparLaCuenta(true);
+    expect(tecla()).toBe(t("cuentaSinCerrar"));
+    expect(linea()).toBe(textoDelIngreso("inCerradaEspera", "es"));
+    g.esperaGuardarse(7n, PROPIA.address);
+    expect(tecla()).toBe(textoDelIngreso("inTeclaGuardarAnterior", "es"));
+    expect(linea()).toBe(textoDelIngreso("inCerradaGuardar", "es"));
+    // La grabación terminó: la tecla deja de decir Guardando sin que nadie toque nada.
+    let terminar: () => void = () => undefined;
+    const grabando = g.unaGrabacionALaVez(7n, () => new Promise<void>((r) => (terminar = r)));
+    expect(tecla()).toBe(textoDelIngreso("inTeclaGuardandoAnterior", "es"));
+    terminar();
+    await grabando;
+    expect(tecla()).toBe(textoDelIngreso("inTeclaGuardarAnterior", "es"));
+    g.yaNoEsperaGuardarse(7n);
+    tapada.taparLaCuenta(false);
+    expect(tecla()).toBe(deSellar);
+    expect(linea()).toBeNull();
+  });
+
+  it("en el ensayo y el stand esa cuenta no frena nada: la tecla vuelve a la de siempre al empezar, y el toque sigue", async () => {
+    await conLaLlaveEnElAparato();
+    const { f } = await preparar({ quedan: 4 });
+    const tapada = await import("./cuenta-tapada");
+    const decir = vi.fn();
+    tapada.mirarSiLaCuentaYaSalio(() => true);
+    tapada.alTocarLaCuentaQueSalio(decir);
+    tapada.taparLaCuenta(true);
+    const linea = (): Element | null => document.getElementById("cuenta-cerrada-linea");
+    expect(linea()).not.toBeNull();
+    try {
+      h.sinGrabar = true;
+      document.dispatchEvent(new Event("tinkazo:practica"));
+      expect(linea()).toBeNull();
+      expect(document.getElementById("btn-freeze")?.dataset.momento).toBeUndefined();
+      h.porLaLlave = false;
+      // La página de mentira no tiene dónde mostrar la lista cerrada: alcanza con que el toque la haya cerrado.
+      await f.freeze().catch(() => undefined);
+      expect(decir).not.toHaveBeenCalled();
+      expect((await import("../state")).app.frozen).not.toBeNull();
+    } finally {
+      h.sinGrabar = false;
+    }
+  });
+
   it("junto a la tecla no aparece ninguna forma de sellar sin la llave", async () => {
     await preparar({ tipo: "compu" });
     expect(tecla()).toBe("Preparar esta compu");

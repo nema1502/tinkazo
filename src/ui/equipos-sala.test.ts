@@ -1683,6 +1683,56 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     }
   });
 
+  it("la cuenta de quien ya salió en otra pestaña no se propone, no abre un registro ni da cupones: se dice qué hacer (#718)", async () => {
+    const { setActiveWallet } = await import("../stellar/wallet-lite");
+    const tapa = await import("./cuenta-tapada");
+    const alTocar = vi.fn();
+    let salio = false;
+    tapa.mirarSiLaCuentaYaSalio(() => salio);
+    tapa.alTocarLaCuentaQueSalio(alTocar);
+    const signAndSubmit = vi.fn(async () => "HASH");
+    setActiveWallet({ address: EVENTO, submitsItself: true, signAndSubmit } as never);
+    vi.stubEnv("VITE_EQUIPOS", "1");
+    document.body.innerHTML = '<div id="lista-cab"></div>';
+    try {
+      const m = mundo();
+      const reales = depsReales();
+      Object.assign(m.deps, { cuentaDeLaSesion: reales.cuentaDeLaSesion, cuentaDeGoogle: reales.cuentaDeGoogle, entrar: reales.entrar, aprobar: reales.aprobar });
+      const crear = vi.spyOn(m.deps, "crearSala");
+      const p = initEquiposSala(m.deps) as ReturnType<typeof crearPanelDeEquipos>;
+      const campo = $q<HTMLInputElement>(p, "#eq-cuenta");
+      expect(campo.value).toBe(EVENTO);
+      // Sale en otra pestaña con esta a la vista: el panel todavía no se repintó, y el toque no usa esa cuenta.
+      salio = true;
+      $q<HTMLButtonElement>(p, "#eq-abrir").click();
+      await espera(0);
+      expect(crear).not.toHaveBeenCalled();
+      expect(alTocar).toHaveBeenCalledTimes(1);
+      expect(campo.value).toBe("");
+      // Con la cabecera tapada, la cuenta tampoco queda a la vista en el panel.
+      salio = false;
+      p.pintar();
+      expect(campo.value).toBe(EVENTO);
+      salio = true;
+      tapa.taparLaCuenta(true);
+      expect(campo.value).toBe("");
+      // Con un registro ya abierto, dar cupones no firma con ella.
+      expect(await m.deps.aprobar("XDR", EVENTO)).toEqual({ tipo: "fallo", motivo: "sin-billetera" });
+      expect(signAndSubmit).not.toHaveBeenCalled();
+      // Sin ningún Salir, todo como siempre.
+      salio = false;
+      expect(reales.cuentaDeLaSesion()).toBe(EVENTO);
+      expect(reales.cuentaDeGoogle?.()).toBe(true);
+      p.detener();
+    } finally {
+      tapa.taparLaCuenta(false);
+      tapa.mirarSiLaCuentaYaSalio(() => false);
+      tapa.alTocarLaCuentaQueSalio(() => undefined);
+      setActiveWallet(null);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("la sesión propia cuenta como cuenta de Google en depsReales: no es una billetera y en Oficial no da cupones", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
     const { mirarLaSesionCon } = await import("./sesion-sin-billetera");

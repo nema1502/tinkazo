@@ -7,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * cierra esas sesiones. Reloj falso: nada espera tiempo de verdad. El aviso al proveedor es de la billetera, simulada acá.
  */
 
-const avisados = vi.hoisted(() => ({ sesiones: [] as string[] }));
+const avisados = vi.hoisted(() => ({ sesiones: [] as string[], filas: [] as string[], hasta: null as Promise<void> | null }));
 vi.mock("./wallet-pollar", () => ({
-  cerrarSesionesBorradas: async (borradas: ReadonlyArray<{ id: string }>) => {
+  cerrarSesionesBorradas: async (borradas: ReadonlyArray<{ id: string; fila: string }>) => {
     avisados.sesiones.push(...borradas.map((b) => b.id));
+    avisados.filas.push(...borradas.map((b) => b.fila));
+    await avisados.hasta;
   },
 }));
 
@@ -37,6 +39,8 @@ beforeEach(async () => {
   vi.resetModules();
   localStorage.clear();
   avisados.sesiones = [];
+  avisados.filas = [];
+  avisados.hasta = null;
   g = await import("./pollar-guardado");
   o = await import("./pollar-ocupada");
   localStorage.setItem(FILA_DE_ANA, JSON.stringify({ clientSessionId: "de-ana" }));
@@ -71,6 +75,24 @@ describe("un Salir con otra pestaña ocupada", () => {
     expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
     expect(localStorage.getItem(INTENCION)).toBe("google");
     expect(g.sesionesQueSeCerraron()).toEqual([]);
+  });
+
+  it.each(["otra pestaña", "esta pestaña"])("si se cumple mientras alguien entra en %s, todavía sin sesión guardada, la marca de por dónde entró queda: es suya", (donde) => {
+    otraOcupada();
+    g.anotarSalirPendiente();
+    if (donde === "otra pestaña") localStorage.setItem(OTRA, o.ENTRANDO + String(Date.now()));
+    else {
+      localStorage.removeItem(OTRA);
+      o.mirarLaCuentaDeLaMarca(() => null, () => true);
+    }
+    g.cumplirElSalirPendiente();
+    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+    expect(localStorage.getItem(INTENCION)).toBe("google");
+    // Sin nadie entrando, la marca se va con la sesión.
+    localStorage.removeItem(OTRA);
+    o.mirarLaCuentaDeLaMarca(() => null, () => false);
+    g.borrarLoDelProveedorGuardado(["de-ana"]);
+    expect(localStorage.getItem(INTENCION)).toBeNull();
   });
 
   it("se cumple cuando la otra pestaña termina: cierra solo esas sesiones y lo dice a las otras pestañas", async () => {
@@ -131,10 +153,8 @@ describe("un Salir con otra pestaña ocupada", () => {
     // La de Salir no le borra la sesión a la pestaña de la lista sellada: su pantalla seguiría con esa cuenta.
     expect(termino).toBe(false);
     expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
-    // Esa pestaña lo cumple (acá, como si lo hiciera ella) y la espera de la de Salir termina.
-    o.mirarSiEstaOcupada(() => true, true);
-    expect(g.cumplirElSalirPendiente()).toBeNull();
-    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+    // Esa pestaña lo cumple y la espera de la de Salir termina.
+    localStorage.removeItem(g.SALIR_PENDIENTE);
     window.dispatchEvent(new StorageEvent("storage", { key: g.SALIR_PENDIENTE, newValue: null }));
     await vi.advanceTimersByTimeAsync(0);
     expect(termino).toBe(true);
@@ -152,6 +172,20 @@ describe("un Salir con otra pestaña ocupada", () => {
     expect(termino).toBe(false);
     await vi.advanceTimersByTimeAsync(o.VENCE_MS + o.LATIDO_MS);
     expect(termino).toBe(true);
+    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+  });
+
+  it("si el reloj de la compu se atrasó después de anotarlo, no espera más que los 15 minutos (#718)", async () => {
+    g.anotarSalirPendiente();
+    const anotado = (en: number): void => localStorage.setItem(g.SALIR_PENDIENTE, JSON.stringify({ en, sesiones: ["de-ana"] }));
+    // Con una lista sellada en esta pestaña, solo el tope lo cumple.
+    o.mirarSiEstaOcupada(() => true, true);
+    anotado(Date.now());
+    g.cumplirElSalirPendiente();
+    expect(g.salirPendiente()).toEqual(["de-ana"]);
+    anotado(Date.now() + 60 * 60_000);
+    g.cumplirElSalirPendiente();
+    expect(g.salirPendiente()).toEqual([]);
     expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
   });
 
@@ -223,18 +257,14 @@ describe("un Salir con otra pestaña ocupada", () => {
   });
 
   it("si la pestaña de Salir se cerró, la de la lista sellada lo cumple a los 15 minutos de anotado, aunque siga con la lista", async () => {
-    // Esta pestaña es la de la lista sellada, que espera su sorteo, y otra también.
+    // Esta pestaña es la de la lista sellada, que espera su sorteo. Como la página, deja su marca al sellar.
     o.mirarSiEstaOcupada(() => true, true);
-    otraEnReposo();
+    o.latirLaMarca();
     g.anotarSalirPendiente();
     g.oirElSalirPendiente();
-    for (let t = 0; t < o.TOPE_DE_LA_ESPERA_MS - o.LATIDO_MS; t += o.LATIDO_MS) {
-      otraEnReposo();
-      await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
-    }
+    await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS - 1);
     expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
-    otraEnReposo();
-    await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
+    await vi.advanceTimersByTimeAsync(1);
     expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
     expect(g.salirPendiente()).toEqual([]);
   });
@@ -320,6 +350,356 @@ describe("un Salir con otra pestaña ocupada", () => {
   });
 });
 
+describe("las pestañas quietas mientras un Salir anotado espera a otra ocupada", () => {
+  /** Lo que se soltó en esta pestaña, y las cuentas con que se le avisó a la página para que se pinte sin ellas. */
+  let soltadas: Array<{ sesiones: readonly string[]; borradas: unknown; como: unknown }>;
+  let pintadas: Array<string | null>;
+  let abierta: boolean;
+
+  beforeEach(() => {
+    soltadas = [];
+    pintadas = [];
+    abierta = true;
+    g.alMirarLaCuentaAbierta((sesiones) => abierta && sesiones.includes("de-ana"));
+    g.alSoltarLaCuenta((sesiones, borradas, como) => {
+      if (!abierta) return null;
+      abierta = false;
+      soltadas.push({ sesiones, borradas, como });
+      return { cuenta: "cuenta-de-ana", cierre: Promise.resolve(false) };
+    });
+    g.alCumplirElSalir((soltada) => pintadas.push(soltada.cuenta));
+  });
+
+  /** En otra pestaña se tocó Salir, con una tercera ocupada: esta lo oye. */
+  function seAnotaElSalir(): void {
+    localStorage.setItem(g.SALIR_PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: ["de-ana"] }));
+    window.dispatchEvent(new StorageEvent("storage", { key: g.SALIR_PENDIENTE, newValue: localStorage.getItem(g.SALIR_PENDIENTE) }));
+  }
+
+  it.each([
+    ["sorteando o pagando", otraOcupada],
+    ["con una lista sellada", otraEnReposo],
+  ])("con otra %s, una pestaña quieta suelta su cuenta en el acto, sin borrar lo guardado", (_que, otra) => {
+    g.oirElSalirPendiente();
+    otra();
+    seAnotaElSalir();
+    expect(soltadas).toEqual([{ sesiones: ["de-ana"], borradas: null, como: { sinBorrar: true } }]);
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+    // La otra pestaña sigue con la sesión: ni se borró ni se dijo que se cerró.
+    expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+    expect(g.sesionesQueSeCerraron()).toEqual([]);
+    expect(g.salirPendiente()).toEqual(["de-ana"]);
+    // Y cuando la otra termina, se cumple como siempre.
+    otraTermina();
+    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+    expect(soltadas).toHaveLength(1);
+  });
+
+  it("una pestaña que no está quieta la suelta recién cuando queda quieta", () => {
+    let quieta = false;
+    const cuando: Array<() => void> = [];
+    g.mirarSiLaPaginaEstaQuieta(() => quieta, (f) => void cuando.push(f));
+    g.oirElSalirPendiente();
+    otraOcupada();
+    seAnotaElSalir();
+    // Pedirlo otra vez no suma otra espera.
+    void g.cumplirElSalirCuandoSePueda();
+    expect(cuando).toHaveLength(1);
+    expect(soltadas).toEqual([]);
+    expect(pintadas).toEqual([]);
+    quieta = true;
+    for (const f of cuando) f();
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+    expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+  });
+
+  it.each([
+    ["sorteando o pagando", false],
+    ["con una lista sellada", true],
+  ])("una pestaña %s conserva la cuenta, y la suelta al terminar aunque otra siga ocupada", (_que, reposo) => {
+    let ocupada = true;
+    o.mirarSiEstaOcupada(() => ocupada, reposo);
+    o.latirLaMarca();
+    g.oirElSalirPendiente();
+    otraOcupada();
+    seAnotaElSalir();
+    expect(soltadas).toEqual([]);
+    ocupada = false;
+    o.latirLaMarca();
+    expect(soltadas).toHaveLength(1);
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+    expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+  });
+
+  describe("esta pestaña tiene una lista sellada que nadie sortea", () => {
+    let usando: boolean;
+    let sellada: boolean;
+    let cuando: Array<() => void>;
+    let apartadas: Array<{ sesiones: readonly string[]; conLaFila: boolean }>;
+
+    beforeEach(() => {
+      usando = false;
+      sellada = true;
+      cuando = [];
+      apartadas = [];
+      o.mirarSiEstaOcupada(() => usando);
+      // Como la herramienta: ocupada mientras tenga la lista sellada, y nunca quieta hasta que el sorteo termina.
+      o.mirarSiEstaOcupada(() => sellada && !usando, true);
+      g.mirarSiLaPaginaEstaQuieta(() => !sellada, (f) => void cuando.push(f));
+      g.alApartarLaCuenta((sesiones) => apartadas.push({ sesiones, conLaFila: localStorage.getItem(FILA_DE_ANA) !== null }));
+      o.latirLaMarca();
+      g.oirElSalirPendiente();
+    });
+
+    it("a los 15 minutos borra lo guardado y quien viene después puede entrar, pero conserva la cuenta para ese sorteo", async () => {
+      seAnotaElSalir();
+      await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS - 1);
+      expect(g.esperaUnSalir()).toBe(true);
+      expect(apartadas).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+      expect(g.esperaUnSalir()).toBe(false);
+      // Se apartó de lo guardado antes de borrarlo, y no se soltó: el sorteo sellado la necesita para guardarse.
+      expect(apartadas).toEqual([{ sesiones: ["de-ana"], conLaFila: true }]);
+      expect(soltadas).toEqual([]);
+      expect(pintadas).toEqual([]);
+      // Tarde lo que tarde, y se suelta cuando el sorteo termina y se cierra el resultado.
+      await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS * 4);
+      expect(soltadas).toEqual([]);
+      sellada = false;
+      for (const f of cuando) f();
+      expect(soltadas).toHaveLength(1);
+      expect(soltadas[0]?.como).toEqual({ soloSiEsUna: true });
+      expect(pintadas).toEqual(["cuenta-de-ana"]);
+    });
+
+    it("si la aparta sin estar ocupada, las otras pestañas también se enteran de que la conserva: nadie se la cierra al proveedor", async () => {
+      // Ni una lista sellada ni un pago, pero la página no está quieta (alguien entra, por ejemplo). Otra espera con su lista sellada.
+      sellada = false;
+      g.mirarSiLaPaginaEstaQuieta(() => false, (f) => void cuando.push(f));
+      o.mirarLaCuentaDeLaMarca(() => (apartadas.length > 0 ? "de-ana" : null), () => false);
+      o.latirLaMarca();
+      otraEnReposo();
+      seAnotaElSalir();
+      const marcas = (): string[] => Object.keys(localStorage).filter((k) => k.startsWith(o.MARCA_OCUPADA) && k !== OTRA).map((k) => localStorage.getItem(k) ?? "");
+      expect(marcas()).toEqual([]);
+      g.cumplirElSalirPendiente(true);
+      expect(apartadas).toHaveLength(1);
+      expect(marcas()).toEqual([`${o.APARTE}${Date.now()}:de-ana`]);
+    });
+
+    it("si a los 15 minutos está sorteando o pagando, no toca nada, tarde lo que tarde", async () => {
+      seAnotaElSalir();
+      await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS - 1);
+      usando = true;
+      o.latirLaMarca();
+      await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS * 2);
+      expect(soltadas).toEqual([]);
+      expect(apartadas).toEqual([]);
+      expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+    });
+
+    it("con otra pestaña sellada que no aparta su cuenta (se congeló), no le borra la sesión: lo cumple cuando esa termina", async () => {
+      otraEnReposo();
+      seAnotaElSalir();
+      for (let t = 0; t < o.TOPE_DE_LA_ESPERA_MS + o.LATIDO_MS * 2; t += o.LATIDO_MS) {
+        otraEnReposo();
+        await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
+      }
+      expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+      expect(soltadas).toEqual([]);
+      otraTermina();
+      expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+      expect(soltadas).toEqual([]);
+    });
+  });
+
+  it("con listas selladas en dos pestañas abiertas, a los 15 minutos se cumple igual, las dos conservan su cuenta y al proveedor se le avisa recién al final", async () => {
+    /** Una pestaña de verdad, con sus propios módulos, que comparte el almacén: Ana selló una lista ahí y nadie la sortea. */
+    async function pestana(): Promise<{ g: Guardado; o: Ocupada; soltadas: number; aparte: boolean; sellada: boolean; cuando: Array<() => void> }> {
+      vi.resetModules();
+      const p = { g: await import("./pollar-guardado"), o: await import("./pollar-ocupada"), soltadas: 0, aparte: false, sellada: true, cuando: [] as Array<() => void> };
+      p.g.alMirarLaCuentaAbierta((sesiones) => p.soltadas === 0 && sesiones.includes("de-ana"));
+      p.g.alApartarLaCuenta(() => {
+        // Su kit todavía tiene la sesión: nadie le borró la fila antes.
+        expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+        p.aparte = true;
+      });
+      p.g.alSoltarLaCuenta(() => {
+        p.soltadas++;
+        p.o.actualizarLaMarca();
+        return { cuenta: "cuenta-de-ana", cierre: Promise.resolve(false) };
+      });
+      p.o.mirarLaCuentaDeLaMarca(() => (p.aparte && p.soltadas === 0 ? "de-ana" : null), () => false);
+      p.o.mirarSiEstaOcupada(() => p.sellada, true);
+      p.g.mirarSiLaPaginaEstaQuieta(() => !p.sellada, (f) => void p.cuando.push(f));
+      p.o.latirLaMarca();
+      p.g.oirElSalirPendiente();
+      return p;
+    }
+    const [una, dos] = [await pestana(), await pestana()];
+    try {
+      seAnotaElSalir();
+      await vi.advanceTimersByTimeAsync(o.TOPE_DE_LA_ESPERA_MS - 1);
+      expect(una.g.esperaUnSalir()).toBe(true);
+      expect(una.aparte || dos.aparte).toBe(false);
+      await vi.advanceTimersByTimeAsync(o.LATIDO_MS * 2);
+      // Quien viene después puede entrar, y ninguna de las dos perdió la cuenta con que selló.
+      expect(una.g.esperaUnSalir()).toBe(false);
+      expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+      expect([una.aparte, dos.aparte]).toEqual([true, true]);
+      expect(una.soltadas + dos.soltadas).toBe(0);
+      expect(avisados.sesiones).toEqual([]);
+      // Termina la que lo cumplió: suelta la suya, y el proveedor no cierra la sesión que la otra todavía usa.
+      const [cumplio, queda] = una.cuando.length > 0 ? [una, dos] : [dos, una];
+      cumplio.sellada = false;
+      cumplio.o.latirLaMarca();
+      for (const f of cumplio.cuando) f();
+      await vi.advanceTimersByTimeAsync(o.LATIDO_MS * 4);
+      expect(cumplio.soltadas).toBe(1);
+      expect(avisados.sesiones).toEqual([]);
+      // La otra ya sorteó y el resultado sigue en pantalla: todavía la tiene. Se avisa recién cuando la suelta.
+      queda.sellada = false;
+      queda.o.latirLaMarca();
+      await vi.advanceTimersByTimeAsync(o.LATIDO_MS * 4);
+      expect(avisados.sesiones).toEqual([]);
+      queda.g.soltarLaCuentaAbierta(["de-ana"], null);
+      expect(queda.soltadas).toBe(1);
+      await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
+      expect(avisados.sesiones).toEqual(["de-ana"]);
+    } finally {
+      una.o.soltarLaMarca();
+      dos.o.soltarLaMarca();
+    }
+  });
+
+  it("la que esperó a otra para avisarle al proveedor deja su marca hasta que ese aviso termina", async () => {
+    let terminar: () => void = () => undefined;
+    avisados.hasta = new Promise<void>((listo) => (terminar = listo));
+    /** Las marcas que ve otra pestaña: con una de estas viva, no borra la llave con que se firma el aviso. */
+    const marcas = (): Array<string | null> => Object.keys(localStorage).filter((k) => k.startsWith(o.MARCA_OCUPADA)).map((k) => localStorage.getItem(k));
+    localStorage.setItem(OTRA, `${o.APARTE}${Date.now()}:de-ana`);
+    g.cerrarElProveedorDeEsteNavegador(["de-ana"]);
+    // Mientras espera a la otra no deja ninguna: si no, dos que esperan se esperarían para siempre.
+    expect(marcas()).toHaveLength(1);
+    localStorage.removeItem(OTRA);
+    await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
+    await vi.waitFor(() => expect(avisados.sesiones).toEqual(["de-ana"]));
+    expect(marcas()).toEqual([expect.stringMatching(/^aparte:\d+:de-ana$/)]);
+    // El latido no la borra en medio: la renueva, y a los dos minutos sigue valiendo.
+    await vi.advanceTimersByTimeAsync(o.LATIDO_MS * 4);
+    expect(marcas()).toEqual([expect.stringMatching(/^aparte:\d+:de-ana$/)]);
+    expect(Date.now() - Number(marcas()[0]?.split(":")[1])).toBeLessThanOrEqual(o.LATIDO_MS);
+    terminar();
+    await vi.waitFor(() => expect(marcas()).toEqual([]));
+  });
+
+  it("si la pestaña que conserva la cuenta se cierra de golpe, al proveedor se le avisa con la sesión como quedó en su última renovación", async () => {
+    const renovada = JSON.stringify({ clientSessionId: "de-ana", renovacion: 2 });
+    localStorage.setItem(OTRA, `${o.APARTE}${Date.now()}:de-ana`);
+    g.cerrarElProveedorDeEsteNavegador(["de-ana"]);
+    expect(avisados.filas).toEqual([]);
+    // La otra renueva la suya, y pasa por el canal también la de otra persona: esa no es de este Salir.
+    const canal = new BroadcastChannel("tinkazo.pollar.aparte");
+    try {
+      const oyo = new Promise<void>((listo) => {
+        const testigo = new BroadcastChannel("tinkazo.pollar.aparte");
+        let van = 0;
+        testigo.onmessage = () => {
+          if (++van < 2) return;
+          testigo.close();
+          listo();
+        };
+      });
+      canal.postMessage({ clave: FILA_DE_ANA, fila: renovada });
+      canal.postMessage({ clave: FILA_DE_ANA, fila: JSON.stringify({ clientSessionId: "de-beto" }) });
+      await oyo;
+    } finally {
+      canal.close();
+    }
+    // Se cerró sin avisar: su marca vence.
+    await vi.advanceTimersByTimeAsync(o.VENCE_MS + o.LATIDO_MS);
+    await vi.waitFor(() => expect(avisados.filas).toEqual([renovada]));
+    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+  });
+
+  it("si esta también la conservaba y la renovó, el aviso que espera a la otra sale con la renovada", async () => {
+    const renovada = JSON.stringify({ clientSessionId: "de-ana", renovacion: 2 });
+    const kit = { getAuthState: () => ({ session: { clientSessionId: "de-ana" } }) } as { _storage?: import("./pollar-guardado").AlmacenDelKit };
+    const cuando: Array<() => void> = [];
+    g.mirarSiLaPaginaEstaQuieta(() => false, (f) => void cuando.push(f));
+    g.alSoltarLaCuenta(() => {
+      g.cerrarLoApartado(kit);
+      return { cuenta: "cuenta-de-ana", cierre: Promise.resolve(false) };
+    });
+    localStorage.setItem(OTRA, `${o.APARTE}${Date.now()}:de-ana`);
+    g.apartarElCliente(kit);
+    g.cerrarElProveedorDeEsteNavegador(["de-ana"], true);
+    // Con lo guardado ya borrado, su kit renueva: la fila que se borró deja de servir. Después cierran el resultado y la suelta.
+    await kit._storage?.set(FILA_DE_ANA, renovada);
+    expect(cuando).toHaveLength(1);
+    for (const f of cuando) f();
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+    expect(avisados.filas).toEqual([]);
+    localStorage.removeItem(OTRA);
+    await vi.advanceTimersByTimeAsync(o.LATIDO_MS);
+    await vi.waitFor(() => expect(avisados.filas).toEqual([renovada]));
+  });
+
+  it("si al cumplirse otra la conserva y esta está pagando, la suelta cuando termina y la página se pinta sin ella", async () => {
+    let terminar: () => void = () => undefined;
+    let enMedio: Promise<void> | null = new Promise<void>((r) => (terminar = r));
+    g.alSoltarLaCuenta((_sesiones, _borradas, como) => {
+      if (enMedio) return { termina: enMedio };
+      expect(como).toEqual({ sinBorrar: true });
+      abierta = false;
+      return { cuenta: "cuenta-de-ana", cierre: Promise.resolve(false) };
+    });
+    localStorage.setItem(OTRA, `${o.APARTE}${Date.now()}:de-ana`);
+    expect(g.cerrarElProveedorDeEsteNavegador(["de-ana"])).toBeNull();
+    expect(pintadas).toEqual([]);
+    enMedio = null;
+    terminar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+  });
+
+  it("si la billetera dice que está en medio de algo, la suelta cuando termina", async () => {
+    let terminar: () => void = () => undefined;
+    let enMedio: Promise<void> | null = new Promise<void>((r) => (terminar = r));
+    g.alSoltarLaCuenta(() => {
+      if (enMedio) return { termina: enMedio };
+      abierta = false;
+      return { cuenta: "cuenta-de-ana", cierre: Promise.resolve(false) };
+    });
+    g.oirElSalirPendiente();
+    otraOcupada();
+    seAnotaElSalir();
+    expect(pintadas).toEqual([]);
+    enMedio = null;
+    terminar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+  });
+
+  it("una pestaña congelada, que no oyó nada, la suelta al volver", () => {
+    g.oirElSalirPendiente();
+    otraOcupada();
+    localStorage.setItem(g.SALIR_PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: ["de-ana"] }));
+    expect(soltadas).toEqual([]);
+    window.dispatchEvent(new Event("pageshow"));
+    expect(pintadas).toEqual(["cuenta-de-ana"]);
+  });
+
+  it("con la cuenta de quien entró después no se suelta nada", () => {
+    g.alMirarLaCuentaAbierta((sesiones) => sesiones.includes("de-beto"));
+    g.oirElSalirPendiente();
+    otraOcupada();
+    seAnotaElSalir();
+    expect(soltadas).toEqual([]);
+  });
+});
+
 describe("mientras un Salir anotado espera", () => {
   it("un cliente nuevo no ve las sesiones anotadas ni las cerradas, y sí la de quien entró después", async () => {
     otraOcupada();
@@ -345,5 +725,48 @@ describe("mientras un Salir anotado espera", () => {
     localStorage.removeItem(OTRA);
     expect(g.esperaUnSalir()).toBe(false);
     expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+  });
+
+  it("también espera a una lista sellada: con la sesión borrada o cambiada, esa pestaña no podría sortear", () => {
+    otraEnReposo();
+    g.anotarSalirPendiente();
+    expect(g.esperaUnSalir()).toBe(true);
+    expect(localStorage.getItem(FILA_DE_ANA)).not.toBeNull();
+  });
+
+  it("todos los avisos valen también para una lista sellada: ninguno dice que haya un sorteo o un pago en curso", async () => {
+    const { T } = await import("../i18n");
+    const { TEXTOS_EQUIPOS } = await import("../equipos/textos");
+    const { TEXTOS_LIMITE } = await import("../campana/limite");
+    const avisos = (lengua: "es" | "en"): unknown[] => [
+      T[lengua].salirEsperaOtraPestana,
+      T[lengua].entrarEsperaUnSalir,
+      TEXTOS_EQUIPOS[lengua].eqpEsperaOtraPestana,
+      TEXTOS_LIMITE[lengua].lmOtraPestana,
+    ];
+    for (const aviso of avisos("es")) {
+      expect(aviso).toContain("un sorteo o un pago sin terminar");
+      expect(aviso).not.toContain("en curso");
+    }
+    for (const aviso of avisos("en")) {
+      expect(aviso).toContain("an unfinished draw or payment");
+      expect(aviso).not.toContain("in progress");
+    }
+    // Quien quiere entrar sabe más o menos desde cuándo puede, y es el tope que cumple el código (si el navegador durmió esa pestaña,
+    // puede tardar un poco más). Quien sale no: a los 15 minutos ya entra otra
+    // persona, pero la pestaña con la lista sellada conserva su cuenta hasta que termina o se cierra, y eso es lo que se le dice.
+    const minutos = `${o.TOPE_DE_LA_ESPERA_MS / 60_000} minut`;
+    for (const lengua of ["es", "en"] as const) {
+      const [alSalir, ...alEntrar] = avisos(lengua);
+      for (const aviso of alEntrar) expect(aviso).toContain(`${lengua === "es" ? "en unos" : "in about"} ${minutos}`);
+      expect(alSalir).not.toContain("minut");
+    }
+    expect(T.es.salirEsperaOtraPestana).toContain("cerrá esa pestaña");
+    expect(T.en.salirEsperaOtraPestana).toContain("close that tab");
+    // También puede ser un sorteo que ya se mostró y falta guardar: se dice, con guardarlo antes de cerrar la pestaña.
+    for (const aviso of [T.es.salirEsperaOtraPestana, T.es.entrarEsperaUnSalir]) expect(aviso).toContain("un sorteo sin guardar");
+    for (const aviso of [T.en.salirEsperaOtraPestana, T.en.entrarEsperaUnSalir]) expect(aviso).toContain("a draw not saved yet");
+    expect(T.es.salirEsperaOtraPestana).toContain("guardá el sorteo si falta y cerrá");
+    expect(T.en.salirEsperaOtraPestana).toContain("save the draw if needed and close");
   });
 });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 
 /**
@@ -54,6 +54,7 @@ vi.mock("./pagar-premio", () => ({
 }));
 
 import { mandarPremioReal } from "./campana-mandar-real";
+import { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } from "./cuenta-tapada";
 
 const CUENTA = cuentaDePrueba(5);
 const CUARENTA = 400_000_000n;
@@ -182,5 +183,35 @@ describe("abrir Mandar con el premio puesto", () => {
       { address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P." },
       { address: CUENTA, saldo: 1_215_000_000n, llega: 250_000_000n, para: "Ganadora 2" },
     ]);
+  });
+});
+
+describe("con la cuenta de quien ya salió en otra pestaña (#718)", () => {
+  const toques = vi.fn();
+  beforeEach(() => {
+    toques.mockClear();
+    mirarSiLaCuentaYaSalio(() => true);
+    alTocarLaCuentaQueSalio(toques);
+  });
+  afterEach(() => {
+    mirarSiLaCuentaYaSalio(() => false);
+    alTocarLaCuentaQueSalio(() => undefined);
+  });
+
+  it("no se puede mandar nada: preguntar no molesta a nadie, y tocarlo lo dice sin leer el saldo ni abrir la ventana", async () => {
+    expect(await mandarPremioReal().puede()).toBe(false);
+    expect(toques).not.toHaveBeenCalled();
+    expect(await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P." })).toBe("sin-cuenta");
+    expect(toques).toHaveBeenCalledTimes(1);
+    expect(h.llamadas).toEqual([]);
+  });
+
+  it("si sale mientras se abre, tampoco: la cuenta se mira de nuevo antes de abrir", async () => {
+    let salio = false;
+    mirarSiLaCuentaYaSalio(() => salio);
+    const abriendo = mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P." });
+    salio = true;
+    expect(await abriendo).toBe("sin-cuenta");
+    expect(h.abiertas).toEqual([]);
   });
 });

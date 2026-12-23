@@ -10,14 +10,16 @@
 import { network } from "../stellar/config";
 import { depsDeComisionReales } from "./campana-comision-real";
 import type { DepsDeMandarPremio } from "./campana-sala";
+import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 
 /**
  * La cuenta con que se puede mandar desde el panel, o `null` si esta sesión no puede: solo en la red principal, con Mandar
  * permitido en el sitio y con una cuenta de Google que vota a mano. Es la misma mirada que hace el cobro de la campaña
  * (`billetera` en `campana-comision-real.ts`): una cuenta que entró con correo o una billetera propia no mandan desde acá.
+ * Tampoco la de quien ya salió en otra pestaña (#718), que queda solo para terminar el sorteo ya sellado.
  */
 async function cuentaQueManda(): Promise<string | null> {
-  if (network.name !== "mainnet") return null;
+  if (network.name !== "mainnet" || laCuentaYaSalio()) return null;
   const [{ mandarPermitido }, { activeWallet }] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-lite")]);
   if (!mandarPermitido()) return null;
   if ((await depsDeComisionReales().billetera()) !== "google") return null;
@@ -28,6 +30,7 @@ export function mandarPremioReal(): DepsDeMandarPremio {
   return {
     puede: async () => (await cuentaQueManda().catch(() => null)) !== null,
     abrir: async ({ llega, para, enSala }) => {
+      if (tocaronLaCuentaQueSalio()) return "sin-cuenta";
       const [mandar, pollar, { saldoDeLaCuenta }] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-pollar"), import("./pagar-premio")]);
       // Primero la marca: con un envío que todavía puede entrar no se abre nada, ni se lee el saldo.
       const viva = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_RETIRO);
