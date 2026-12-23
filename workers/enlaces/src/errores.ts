@@ -133,7 +133,7 @@ export function codigoDeLaClave(clave: string): Codigo | null {
 export const PAGINAS = [
   "index", "verificar", "precios", "juegos", "historia", "marca", "seguridad", "como-funciona", "sorteo-para-meetup", "sorteo-en-clase",
   "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "lista", "equipos", "participar", "crear-campana", "evento", "confirmar",
-  "c", "terminos", "escucha", "costos", "otra",
+  "c", "terminos", "escucha", "costos", "n", "otra",
 ] as const;
 export const PASOS = [
   "abrir", "entrar", "cuenta", "cupon", "lista", "sellar", "esperar", "sortear", "show", "resultado", "compartir", "pagar", "premio", "sala",

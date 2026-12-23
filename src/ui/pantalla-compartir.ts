@@ -5,6 +5,8 @@ import { getLang, textos, type Lang } from "../idioma";
 import { copiarTexto } from "./copiar-texto";
 import { cerrarAlTocarElFondo } from "./fondo";
 import { abrirWhatsapp, esCelular } from "./mandar";
+import type { NombreDelEvento } from "../nombre/en-compartir";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * La pantalla de compartir: la foto, un botón y tres íconos. Es una sola para el resultado, los turnos, los equipos, un evento, Mis
@@ -53,6 +55,11 @@ export interface ParaCompartir {
   alt?: string;
   /** Cuántos nombres abre ese enlace. Sin este dato, o con 0, no hay nada que decir. */
   nombres?: number;
+  /** Para ponerle un nombre al enlace de un evento, y el enlace sin él. Baja aparte (`nombre/en-compartir.ts`). */
+  nombre?: NombreDelEvento;
+  corto?: string;
+  /** Se está mandando o copiando el enlace, en el mismo toque. */
+  alMandar?: () => void;
 }
 
 export interface Paquete {
@@ -179,6 +186,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   let mensaje = "";
   let enlace = "";
   let alt = "";
+  let saleElEnlace: () => void = () => undefined;
   /** La que se baja, cuando termine de dibujarse. */
   let laDeBajar: Promise<File | null> = Promise.resolve(null);
 
@@ -302,6 +310,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   };
 
   const alMandar = async (): Promise<void> => {
+    saleElEnlace();
     const datos: ShareData = mandar ? { files: [mandar], text: mensaje } : { text: mensaje };
     if (frenado || !esCelular() || !sePuedeCompartir(datos)) return mandarPorLaWeb();
     if (await intentarLaHoja(datos)) await mandarPorLaWeb();
@@ -309,6 +318,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
 
   const alCopiar = async (): Promise<void> => {
     aMano.hidden = true;
+    saleElEnlace();
     // Adentro del diálogo: lo de afuera no se puede seleccionar mientras está abierto.
     if (await copiarTexto(enlace, dlg)) {
       marcarHecho(copiarB, cad(lang, "copied"));
@@ -388,7 +398,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       }
       return;
     }
-    ({ mensaje, enlace, alt = "" } = listo);
+    ({ mensaje, enlace, alt = "", alMandar: saleElEnlace = saleElEnlace } = listo);
     const pedidas = listo.fotos();
     const plazo = esperar(PLAZO_DE_LAS_FOTOS).then(() => null);
     const cual = (de: keyof Fotos, fin = ""): Promise<File | null> =>
@@ -432,6 +442,17 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       ve.textContent = cad(lang, nombres === 1 ? "cmpVeListaUno" : "cmpVeLista").replace("{n}", String(nombres));
       ve.hidden = false;
       for (const x of [mandarB, copiarB]) x.setAttribute("aria-describedby", ve.id);
+    }
+    const { nombre, corto = enlace } = listo;
+    if (nombre) {
+      void conSalida(import("../nombre/en-compartir"), (m) => {
+        if (!dlg.isConnected) return;
+        const quitar = m.ponerEnCompartir(q(".pco-lado"), nombre, (clave) => cad(lang, clave), (url) => {
+          mensaje = mensaje.split(enlace).join(url ?? corto);
+          enlace = url ?? corto;
+        });
+        dlg.addEventListener("close", quitar);
+      }, () => undefined);
     }
     // Si nadie movió el foco, va a la acción principal.
     const a = document.activeElement;
