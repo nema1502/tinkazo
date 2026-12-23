@@ -27,6 +27,7 @@ import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TE
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
+import { CUENTA_TAPADA, laCuentaEstaTapada } from "./cuenta-tapada";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { ingresoPropioEn } from "../ingreso/tecla";
 import { seTocoSellar } from "./logo-a-tiempo";
@@ -576,7 +577,7 @@ function pintar(): void {
       if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
       if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
       // Falta saldo en Oficial: la dirección a la vista, para cargarla desde donde la persona lo tenga.
-      const direccion = vista.p.faltan !== undefined ? currentSession()?.address : undefined;
+      const direccion = vista.p.faltan !== undefined && !laCuentaEstaTapada() ? currentSession()?.address : undefined;
       if (direccion && !seVeLaCajaDeFondos()) caja.append(filaDeDireccion(direccion, true));
       // Lo secundario va en chiquito. "Seguir sin sello" nunca es la principal si hay otra cosa que hacer.
       for (const a of vista.p.secundarias) sub(a);
@@ -1249,6 +1250,10 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
   // cosa engaña. Si la red ya no tiene nada que decir, la tecla vuelve a ser la de sellar.
   document.addEventListener(AVISO_ALCANZAN, () => {
     if (hayAccionDeRed()) aplicarAlBoton();
+  });
+  // La cuenta de quien salió en otra pestaña se tapó: su dirección se va de la caja (#718).
+  document.addEventListener(CUENTA_TAPADA, () => {
+    if (vista.tipo !== "nada") pintar();
   });
   onLangChange(() => {
     if (vista.tipo !== "nada") pintar();

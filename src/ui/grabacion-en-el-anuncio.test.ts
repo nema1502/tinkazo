@@ -746,8 +746,12 @@ describe("los huecos que quedaban (issue 573, vuelta 3)", () => {
     // Mis sorteos lo guarda con Guardarlo ahora, sin pasar por el aviso: el aviso se va.
     await vi.waitFor(() => expect(h.entradas.some((x) => x.listHash === antes.listHash && x.porGrabar === true)).toBe(true));
     const { remember } = await import("./history");
+    const { hayAlgoPorGuardar } = await import("./grabacion-en-curso");
+    expect(hayAlgoPorGuardar()).toBe(true);
     remember({ listHash: antes.listHash, round: antes.round, porGrabar: false } as never);
     await vi.waitFor(() => expect(document.getElementById("grab-anterior")).toBeNull());
+    // Y ya no retiene la cuenta de quien salió en otra pestaña (#718).
+    expect(hayAlgoPorGuardar()).toBe(false);
   });
 
   it("si Mis sorteos ya no lo tiene por guardar cuando se crea el aviso (lo guardó otra pestaña), el aviso no sale", async () => {
@@ -1064,6 +1068,7 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
     await vi.waitFor(() => expect(h.lecturasSinLaSala).toBeGreaterThan(0));
     await dejarCorrer();
     expect(aviso()).toBeNull();
+    expect((await import("./grabacion-en-curso")).hayAlgoPorGuardar()).toBe(false);
   });
 
   describe("vuelta 2: fuera del momento del sorteo, de a uno y sin cerrar ninguna cuenta", () => {
@@ -1226,6 +1231,18 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
       expect(aviso()).not.toBeNull();
     });
 
+    it("si quien sorteó ya había salido en otra pestaña, el aviso no dice su nombre: dice su cuenta en corto (#718)", async () => {
+      const { mirarSiLaCuentaYaSalio } = await import("./cuenta-tapada");
+      h.sesion = { address: "GAAA", name: "Ana" };
+      mirarSiLaCuentaYaSalio(() => true);
+      const d = await conErrorEnLaPagina().finally(() => mirarSiLaCuentaYaSalio(() => false));
+      h.sesion = { address: "GBBB" };
+      d.newDraw("otraLista");
+      await botonDelAviso(T.es.grabAnteriorCambiar);
+      expect(aviso()?.querySelector("strong")?.textContent?.trim()).toBe("GAAA");
+      expect(aviso()?.textContent).not.toContain("Ana");
+    });
+
     it("si Guardarlo ahora falla y ahora hay otra cuenta, el aviso pide la que lo sorteó, también en inglés", async () => {
       const d = await conErrorEnLaPagina();
       d.newDraw("otraLista");
@@ -1312,6 +1329,8 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
       ir.click();
       await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("ver"));
       expect(aviso()?.textContent).toContain(T.es.grabAnteriorVer);
+      // Solo queda mirarlo: no hay nada que guardar acá, y no retiene la cuenta de quien salió en otra pestaña (#718).
+      await vi.waitFor(async () => expect((await import("./grabacion-en-curso")).hayAlgoPorGuardar()).toBe(false));
       expect(ir.textContent).toBe(T.es.histSeeProof);
       ir.click();
       expect(h.abrir).toHaveBeenCalledTimes(1);

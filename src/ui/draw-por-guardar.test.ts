@@ -129,6 +129,57 @@ describe("Mis sorteos anota lo que falta guardar apenas hay resultado", () => {
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalledWith(porGuardar()));
   });
 
+  it("espera guardarse desde antes de la firma, entre un intento y el siguiente, y hasta que quedó guardado (#718)", async () => {
+    const g = await import("./grabacion-en-curso");
+    const avisos: Array<{ espera: boolean; grabando: boolean }> = [];
+    const oir = (): void => void avisos.push({ espera: g.hayAlgoPorGuardar(), grabando: g.seEstaGrabando("7") });
+    document.addEventListener(g.AVISO_POR_GUARDAR, oir);
+    try {
+      h.drawOnChain.mockReset().mockRejectedValueOnce(new Error("rpc-sin-respuesta"));
+      await sellar();
+      const { draw } = await import("./draw");
+      expect(g.hayAlgoPorGuardar()).toBe(false);
+      void draw();
+      await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+      // Lo primero que se supo fue que espera guardarse, cuando todavía no había ninguna grabación en curso.
+      expect(avisos[0]).toEqual({ espera: true, grabando: false });
+      // El primer intento no pudo: hasta el siguiente no se graba nada, y sigue esperando.
+      const caja = (): HTMLElement => document.getElementById("grab-estado") ?? (document.getElementById("draw-status") as HTMLElement);
+      await vi.waitFor(() => expect(caja().dataset.grabacion).toBe("pendiente"));
+      expect(g.seEstaGrabando("7")).toBe(false);
+      expect(g.hayAlgoPorGuardar()).toBe(true);
+      // El siguiente lo guarda, y recién ahí deja de esperar.
+      h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: "ab" });
+      h.fin?.();
+      await draw();
+      await vi.waitFor(() => expect(g.hayAlgoPorGuardar()).toBe(false));
+      expect((await import("../state")).app.drawn?.guardado).toBe(true);
+      expect(avisos.at(-1)).toEqual({ espera: false, grabando: false });
+    } finally {
+      document.removeEventListener(g.AVISO_POR_GUARDAR, oir);
+    }
+  });
+
+  it("si lo guarda Mis sorteos después de que el resultado no pudo, también deja de esperar (#718)", async () => {
+    const g = await import("./grabacion-en-curso");
+    h.drawOnChain.mockReset().mockRejectedValueOnce(new Error("no se pudo"));
+    await sellar();
+    const { draw } = await import("./draw");
+    void draw();
+    const caja = (): HTMLElement => document.getElementById("grab-estado") ?? (document.getElementById("draw-status") as HTMLElement);
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(g.seEstaGrabando("7")).toBe(false));
+    await vi.waitFor(() => expect(caja().dataset.grabacion).not.toBe("guardando"));
+    // Espera por la cuenta que lo sorteó, no por otra que entre después en esta pestaña.
+    expect(g.hayAlgoPorGuardar("GAAA")).toBe(true);
+    expect(g.hayAlgoPorGuardar("GBBB")).toBe(false);
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: "ab" });
+    const { terminarDeGrabar } = await import("./grabar-sorteo");
+    const fin = await terminarDeGrabar({ id: "7", round: V.quicknet.round, listHash: V.list_hash, count: V.list.length, numWinners: 3 });
+    expect(fin.estado).toBe("guardado");
+    expect(g.hayAlgoPorGuardar()).toBe(false);
+  });
+
   it("la demostración no anota nada", async () => {
     history.replaceState(null, "", "/?demo=race");
     const state = await import("../state");

@@ -1,5 +1,5 @@
 import { LEGACY_POLLAR_INTENT_KEY, pollarIntentKey } from "./pollar-config";
-import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, estaOcupada, otraPestanaOcupada } from "./pollar-ocupada";
+import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, actualizarLaMarca, alQuedarLibre, alguienEstaEntrando, estaOcupada, latirLaMarca, marcarMientrasSeAvisa, otraLaConservaAparte, otraPestanaOcupada } from "./pollar-ocupada";
 
 /**
  * Con el ingreso propio prendido, Salir cierra también la cuenta del proveedor de este navegador (#655), sea de quien sea y en las dos
@@ -13,11 +13,17 @@ import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, estaOcup
  *    hay otra ocupada, la pestaña de Salir sale en el acto sin borrar lo guardado, y anota en el navegador qué sesiones hay que cerrar
  *    (`SALIR_PENDIENTE`). Lo cumple la primera pestaña que vea a todas libres: la de Salir, la que estaba ocupada al terminar o
  *    cualquier página que abra después, así se cumple aunque la de Salir se cierre. La de Salir lo dice en una línea. Pasados 15
- *    minutos desde que se anotó, se cumple igual si ninguna pestaña está en medio de un sorteo, un pago o una firma: si una espera con
- *    una lista sellada, lo cumple ella, y suelta su cuenta cuando su pantalla queda quieta. Solo cierra esas sesiones: la
- *    de quien entró después tiene otro número y queda. Mientras espera, ningún cliente nuevo ve esas sesiones
- *    (`almacenSinLoAnotado`) y no se entra con la cuenta del proveedor en este navegador: la entrada nueva pisaría la fila que la otra
- *    pestaña está usando. Una pestaña que tiene abierta una de esas sesiones no lo cumple hasta que la página queda quieta.
+ *    minutos desde que se anotó, una pestaña con una lista sellada que nadie sorteó ya no lo frena: lo cumple ella misma. Borra lo
+ *    guardado, así otra persona puede entrar, y conserva la cuenta solo en su memoria, aparte de lo guardado
+ *    (`alApartarLaCuenta`), para terminar ese sorteo. La suelta cuando se cierra el resultado. Mientras tanto la herramienta no la
+ *    muestra ni deja abrirla (`wallet-ui.ts`). Con listas selladas en varias pestañas, cada una aparta la suya, lo cumple la última en
+ *    hacerlo, y al proveedor se le avisa recién cuando ninguna la conserva. Una en medio de un sorteo, un pago o una firma no se corta
+ *    nunca. Solo cierra esas sesiones: la de quien entró después tiene otro número y queda. Mientras espera, ningún cliente nuevo ve esas
+ *    sesiones (`almacenSinLoAnotado`) y no se entra con la cuenta del proveedor en este navegador: la entrada nueva pisaría la fila que la otra
+ *    pestaña está usando. Vale también si la otra solo espera con una lista sellada: su sorteo lo firma esa cuenta, y su kit la suelta al
+ *    ver borrada la fila, o toma la de quien entra. Una pestaña que tiene abierta una de esas sesiones no lo cumple hasta que la página
+ *    queda quieta. Las que no están ocupadas sueltan su cuenta mientras tanto, sin tocar lo guardado (`soltarMientrasEspera`): solo la
+ *    ocupada la conserva.
  * 2. En el acto, sin red: se borra lo que el proveedor guardó en el navegador (sus marcas y la sesión del kit, en las dos redes). Lo que
  *    decían queda solo en la memoria de la página, para el aviso al proveedor. Se anota qué sesiones se cerraron
  *    (`SE_CERRO_EL_PROVEEDOR`): esas no se retoman nunca más en este navegador, aunque una página las vuelva a escribir. La billetera de
@@ -26,7 +32,8 @@ import { LATIDO_MS, MARCA_OCUPADA, TOPE_DE_LA_ESPERA_MS, alQuedarLibre, estaOcup
  *    la cierre, solo la de este navegador. Si este navegador se sumó a esa cuenta y en esa sesión en esta pestaña, antes lo saca de esa
  *    cuenta, salvo que alguien haya entrado después. De otra sesión nunca se saca ningún aparato: puede ser el único de esa persona.
  * 4. Si la pestaña se cierra antes de que el proveedor conteste, ese aviso no se reintenta: lo guardado ya no está, y el proveedor la da
- *    por terminada cuando vence.
+ *    por terminada cuando vence. El de una cuenta apartada lo da también la pestaña que la conservaba, al soltarla: no depende de que la
+ *    de Salir siga abierta.
  * 5. Las otras páginas sueltan la cuenta que tengan abierta solo si su propia sesión es una de las que se cerraron: al oírlo, o al
  *    volver a la pestaña o con Atrás. La herramienta espera a que la página quede quieta para pintarse sin cuenta.
  *
@@ -154,7 +161,7 @@ function sesionDeLaFila(valor: string | null): string | null {
  * borró, con lo que decían, para el aviso al proveedor. Sin almacenamiento no hace nada.
  *
  * `solo` (un Salir anotado que se cumple después): borra solo las filas de esas sesiones, y las marcas de por dónde entró solo si no
- * queda ninguna sesión del kit, porque la que queda es de quien entró después.
+ * queda ninguna sesión del kit ni hay nadie entrando, porque la que queda es de quien entró después.
  */
 export function borrarLoDelProveedorGuardado(solo?: readonly string[]): SesionBorrada[] {
   const borradas: SesionBorrada[] = [];
@@ -172,7 +179,7 @@ export function borrarLoDelProveedorGuardado(solo?: readonly string[]): SesionBo
       if (id && fila !== null) borradas.push({ id, clave, fila });
     }
     for (const clave of claves) localStorage.removeItem(clave);
-    if (!solo || !haySesionDelKitGuardada()) for (const clave of [pollarIntentKey("mainnet"), pollarIntentKey("testnet"), LEGACY_POLLAR_INTENT_KEY]) localStorage.removeItem(clave);
+    if (!solo || (!haySesionDelKitGuardada() && !alguienEstaEntrando())) for (const clave of [pollarIntentKey("mainnet"), pollarIntentKey("testnet"), LEGACY_POLLAR_INTENT_KEY]) localStorage.removeItem(clave);
   } catch {
     /* sin almacenamiento no quedó nada */
   }
@@ -232,24 +239,99 @@ export function cerrarElProveedorDeEsteNavegador(solo?: readonly string[], conLa
     // cuando quede quieta, así la pantalla nunca muestra una cuenta que ya no tiene detrás. El borrado de esta misma pestaña no le llega
     // a su kit, que sigue con la sesión hasta entonces.
     esperarLaPaginaQuieta(() => {
-      const soltada = soltarLaCuentaAbierta(sesiones, borradas, { soloSiEsUna: true });
+      const soltada = soltarYAvisar(sesiones, borradas, true);
       // Si su kit renovó la sesión mientras tanto, no queda guardada.
       borrarLasSesionesQueSeCerraron(sesiones);
-      if (soltada && "cuenta" in soltada) alCumplir?.(soltada);
-      else avisarAlProveedor(borradas);
+      if (soltada) alCumplir?.(soltada);
     });
     return null;
   }
-  const soltada = soltarLaCuentaAbierta(sesiones, borradas, { soloSiEsUna: solo !== undefined });
+  return soltarYAvisar(sesiones, borradas, solo !== undefined);
+}
+
+/**
+ * Suelta la cuenta de esta página y le avisa al proveedor que cierre las sesiones borradas. La que otra pestaña conserva para terminar
+ * su sorteo se le avisa recién cuando esa termina: con la sesión cerrada en el proveedor, ese sorteo no se podría guardar (#718).
+ */
+function soltarYAvisar(sesiones: readonly string[], borradas: readonly SesionBorrada[], soloSiEsUna: boolean): CuentaSoltada | null {
+  const deOtra = sesiones.filter((s) => otraLaConservaAparte(s));
+  const ahora = borradas.filter((b) => !deOtra.includes(b.id));
+  avisarCuandoNadieLaConserve(borradas.filter((b) => deOtra.includes(b.id)));
+  if (deOtra.length > 0 && laPaginaTieneAbierta(deOtra)) {
+    void avisarAlProveedor(ahora);
+    const sinAvisar = (): CuentaSoltada | null => {
+      const soltada = soltarLaCuentaAbierta(deOtra, null, { sinBorrar: true });
+      if (!soltada || "cuenta" in soltada) return soltada;
+      // En medio de un pago o una firma: la suelta cuando termina, y la página se entera para pintarse sin ella.
+      void soltada.termina.then(() => {
+        const despues = sinAvisar();
+        if (despues) alCumplir?.(despues);
+      });
+      return null;
+    };
+    return sinAvisar();
+  }
+  const soltada = soltarLaCuentaAbierta(sesiones, ahora, { soloSiEsUna });
   if (soltada && "cuenta" in soltada) return soltada;
-  avisarAlProveedor(borradas);
+  void avisarAlProveedor(ahora);
   return null;
 }
 
-/** La billetera le avisa al proveedor por detrás que cierre las sesiones borradas que ninguna página tenía abiertas. Nadie lo espera. */
-function avisarAlProveedor(borradas: readonly SesionBorrada[]): void {
+/**
+ * Le avisa al proveedor cuando ninguna otra pestaña conserva esas sesiones. Lo piden la pestaña que cumplió el Salir y, al soltarla, la que
+ * la conservaba: alcanza con que una de las dos siga abierta. La que avisa, enseguida o después de esperar, deja su marca hasta que el
+ * aviso termina, así ninguna otra borra en medio la llave con que se firma. Mientras espera a otra no la deja: ninguna espera a la otra.
+ *
+ * Mientras espera, toma del canal cada renovación que hace la que la conserva, solo en memoria: la que se borró de lo guardado deja de
+ * servir con la primera, y si esa pestaña se cierra de golpe, el aviso lo da esta.
+ */
+export function avisarCuandoNadieLaConserve(borradas: readonly SesionBorrada[]): void {
   if (borradas.length === 0) return;
-  void import("./wallet-pollar")
+  // La que esta misma página conservaba aparte pudo renovarse después de borrarla de lo guardado: va como quedó.
+  let alDia = borradas.map((b) => ultimasApartadas.get(b.id) ?? b);
+  const laConservaOtra = (): boolean => alDia.some((b) => otraLaConservaAparte(b.id));
+  const avisar = (): void => {
+    const aviso = avisarAlProveedor(alDia);
+    for (const b of alDia) marcarMientrasSeAvisa(b.id, aviso);
+  };
+  if (!laConservaOtra()) return avisar();
+  const canal = abrirElCanal();
+  if (canal) {
+    canal.onmessage = (ev: MessageEvent<{ clave?: unknown; fila?: unknown } | null>) => {
+      const { clave, fila } = ev.data ?? {};
+      if (typeof clave !== "string" || typeof fila !== "string") return;
+      const id = sesionDeLaFila(fila);
+      alDia = alDia.map((b) => (b.id === id ? { id: b.id, clave, fila } : b));
+    };
+  }
+  const mirar = (): void => {
+    if (laConservaOtra()) {
+      setTimeout(mirar, LATIDO_MS);
+      return;
+    }
+    canal?.close();
+    avisar();
+  };
+  setTimeout(mirar, LATIDO_MS);
+  actualizarLaMarca();
+}
+
+function apartarLaCuenta(sesiones: readonly string[]): void {
+  try {
+    apartar(sesiones);
+  } catch {
+    /* sin apartarla, la página sigue con la cuenta como antes */
+  }
+  // Las otras pestañas se enteran en el acto de que borrar lo guardado ya no la corta, y de que esta la conserva aunque no esté ocupada:
+  // si no, le avisarían al proveedor que la cierre.
+  if (estaOcupada()) latirLaMarca();
+  else actualizarLaMarca();
+}
+
+/** La billetera le avisa al proveedor por detrás que cierre las sesiones borradas que ninguna página tenía abiertas. Nadie lo espera. */
+function avisarAlProveedor(borradas: readonly SesionBorrada[]): Promise<void> {
+  if (borradas.length === 0) return Promise.resolve();
+  return import("./wallet-pollar")
     .then((m) => m.cerrarSesionesBorradas(borradas))
     .catch(() => undefined);
 }
@@ -283,6 +365,17 @@ export function alMirarLaCuentaAbierta(f: (sesiones: readonly string[]) => boole
   tieneAbierta = f;
 }
 
+/**
+ * Aparta de lo guardado la cuenta que esta página tiene abierta, si es una de estas sesiones: su kit deja de mirar el navegador y de
+ * escribir en él. La página la usa para terminar el sorteo ya sellado, sin tomar la cuenta de quien entre después en otra pestaña y sin
+ * pisarle lo guardado cuando renueva la suya (#718).
+ */
+let apartar: (sesiones: readonly string[]) => void = () => undefined;
+
+export function alApartarLaCuenta(f: (sesiones: readonly string[]) => void): void {
+  apartar = f;
+}
+
 /** La herramienta dice si la página está quieta (`wallet-ui.ts`): fuera del momento del sorteo, sin lista sellada y sin entrar. */
 let quieta: () => boolean = () => true;
 /** Y hace algo cuando la página queda quieta: sin la herramienta, enseguida. */
@@ -302,18 +395,19 @@ export function laPaginaTieneAbierta(sesiones: readonly string[]): boolean {
   }
 }
 
-/** Ya pasaron 15 minutos desde que se anotó el Salir que espera. */
+/** Ya pasaron 15 minutos desde que se anotó el Salir que espera, o su hora no puede ser: el reloj de la compu se atrasó después. */
 const pasoElTope = (ahora = Date.now()): boolean => {
   const en = cuandoSeAnoto();
-  return en !== null && ahora >= en + TOPE_DE_LA_ESPERA_MS;
+  return en !== null && (ahora >= en + TOPE_DE_LA_ESPERA_MS || en > ahora + TOPE_DE_LA_ESPERA_MS);
 };
 
 /**
  * Cumple el Salir anotado si ni esta pestaña ni otra están ocupadas: cierra solo esas sesiones (`cerrarElProveedorDeEsteNavegador`).
  * Si esta página tiene abierta una de esas sesiones, además espera a que quede quieta: soltarla antes dejaría la pantalla con una cuenta
- * que ya no está. Con `forzar`, o pasados 15 minutos desde que se anotó, lo cumple igual si ninguna pestaña está usando la cuenta en ese
- * momento. Si otra espera con una lista sellada, se lo deja a ella. Borra lo guardado en el acto, y si esta página tiene abierta una de
- * esas sesiones sin estar quieta, la suelta cuando quede quieta. Devuelve la cuenta que soltó esta página, con su cierre, o `null`.
+ * que ya no está. Con `forzar`, o pasados 15 minutos desde que se anotó, lo cumple igual en la pestaña con una lista sellada que nadie
+ * sorteó: aparta primero la cuenta, y si otra espera igual y todavía no la apartó, se lo deja a ella. Borra lo guardado en el acto, y si
+ * esta página tiene abierta una de esas sesiones sin estar quieta, la suelta cuando quede quieta: la lista sellada se sortea y se guarda
+ * con la cuenta que la selló. Devuelve la cuenta que soltó esta página, con su cierre, o `null`.
  */
 export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
   const sesiones = salirPendiente();
@@ -322,10 +416,12 @@ export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
   if (forzar || pasoElTope()) {
     // Ni esta pestaña ni otra en medio de un sorteo, un pago o una firma: borrar la sesión ahí la cortaría en el acto.
     if (estaOcupada(true) || otraPestanaOcupada(Date.now(), true)) return null;
-    // Otra pestaña espera con una lista sellada: lo cumple ella, que suelta su cuenta cuando su pantalla queda quieta. Si lo borrara
-    // otra, su kit soltaría la sesión en el acto y la pantalla seguiría mostrando esa cuenta. Si esa pestaña se cierra, su marca vence.
-    if (!estaOcupada() && otraPestanaOcupada()) return null;
     conLaPaginaQuieta = !laPaginaPuedeSoltar(sesiones);
+    if (conLaPaginaQuieta) apartarLaCuenta(sesiones);
+    // Otra pestaña espera con una lista sellada y todavía no apartó su cuenta: lo cumple ella. Si lo borrara otra, su kit soltaría la
+    // sesión en el acto y ese sorteo no se podría guardar. Con una lista sellada en cada una, las dos la apartan y ninguna espera a la
+    // otra para siempre. Si esa pestaña se cierra, su marca vence.
+    if (otraPestanaOcupada()) return null;
   } else {
     if (estaOcupada() || otraPestanaOcupada()) return null;
     if (!laPaginaPuedeSoltar(sesiones)) return null;
@@ -359,6 +455,32 @@ let enEspera: Promise<void> | null = null;
 let mirarYa: (() => void) | null = null;
 /** Cuándo se cumple igual, aunque otra pestaña siga ocupada: solo lo pone la pestaña de Salir. */
 let forzarEn = Number.POSITIVE_INFINITY;
+/** Ya se pidió volver a mirar cuando la página quede quieta (`soltarMientrasEspera`). */
+let esperandoQuieta = false;
+
+/**
+ * Mientras un Salir anotado espera a otra pestaña ocupada, esta suelta la cuenta que tenga abierta de esas sesiones, sin red y sin tocar
+ * lo guardado, que la ocupada sigue usando (#718). Si la ocupada es esta, la conserva hasta terminar. Si no está quieta, vuelve a mirar
+ * cuando lo esté.
+ */
+function soltarMientrasEspera(): void {
+  const sesiones = salirPendiente();
+  if (!laPaginaTieneAbierta(sesiones)) return;
+  if (estaOcupada()) return;
+  if (!laPaginaPuedeSoltar(sesiones)) {
+    if (esperandoQuieta) return;
+    esperandoQuieta = true;
+    esperarLaPaginaQuieta(() => {
+      mirarYa?.();
+      esperandoQuieta = false;
+    });
+    return;
+  }
+  const soltada = soltarLaCuentaAbierta(sesiones, null, { sinBorrar: true });
+  if (!soltada) return;
+  if ("termina" in soltada) void soltada.termina.then(() => mirarYa?.());
+  else alCumplir?.(soltada);
+}
 
 /**
  * Espera a que todas las pestañas estén libres para cumplir el Salir anotado: mira cuando una marca cambia, cuando esta pestaña queda
@@ -396,6 +518,7 @@ export function cumplirElSalirCuandoSePueda(tope: number | null = null): Promise
         if (soltada) alCumplir?.(soltada);
         return;
       }
+      soltarMientrasEspera();
       const en = cuandoSeAnoto();
       const vence = Math.min(forzarEn, en === null ? Number.POSITIVE_INFINITY : en + TOPE_DE_LA_ESPERA_MS) - Date.now();
       // Pasado el tope, una pestaña que sigue sorteando o pagando frena igual: se vuelve a mirar en el latido, no en el acto.
@@ -417,7 +540,8 @@ let oyendo = false;
 
 /**
  * Una página que puede cumplir un Salir anotado (la herramienta, o la billetera en las páginas sin ella): lo mira al abrir, cuando otra
- * pestaña lo anota y cuando esta deja de estar ocupada. Oye una sola vez por página, y mira cada vez que se llama.
+ * pestaña lo anota, cuando esta deja de estar ocupada y al volver a la pestaña o con Atrás, porque una pestaña congelada no oye nada. Oye
+ * una sola vez por página, y mira cada vez que se llama.
  */
 export function oirElSalirPendiente(): void {
   const mirar = (): void => {
@@ -427,6 +551,11 @@ export function oirElSalirPendiente(): void {
     oyendo = true;
     addEventListener("storage", (ev) => {
       if (ev.key === SALIR_PENDIENTE && ev.newValue !== null) mirar();
+    });
+    addEventListener("pageshow", mirar);
+    // El aviso de la pestaña que vuelve sube del documento a la ventana.
+    addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") mirar();
     });
     alQuedarLibre(mirar);
   }
@@ -473,6 +602,113 @@ export function almacenSinLoAnotado(): AlmacenDelKit {
       }
     },
   };
+}
+
+/** Por donde las pestañas que conservan la misma cuenta aparte de lo guardado se pasan la sesión renovada, de memoria a memoria. */
+const CANAL_DE_LO_APARTADO = "tinkazo.pollar.aparte";
+
+function abrirElCanal(): BroadcastChannel | null {
+  try {
+    return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CANAL_DE_LO_APARTADO);
+  } catch {
+    return null;
+  }
+}
+
+/** Los clientes apartados, con cómo cerrar su canal y su sesión como quedó en la última renovación. */
+const apartados = new WeakMap<object, { cerrar: () => void; ultima: SesionBorrada | null }>();
+
+/** Lo mismo por sesión, mientras el cliente siga abierto: el aviso de una sesión borrada antes sale con la última (`avisarCuandoNadieLaConserve`). */
+const ultimasApartadas = new Map<string, SesionBorrada>();
+
+/** ¿Este cliente ya sigue aparte de lo guardado? */
+export const estaApartado = (client: object): boolean => apartados.has(client);
+
+/**
+ * La sesión de un cliente apartado como está ahora, para avisarle al proveedor que la cierre: la que se borró de lo guardado deja de
+ * servir con la primera renovación. Solo en memoria. `null` si no está apartado o no se pudo leer.
+ */
+export const loApartado = (client: object): SesionBorrada | null => apartados.get(client)?.ultima ?? null;
+
+/** El cliente se suelta: deja de oír a las otras pestañas. */
+export function cerrarLoApartado(client: object): void {
+  apartados.get(client)?.cerrar();
+}
+
+/** La fila donde está guardada esta sesión del kit, o `null`. */
+function filaDeLaSesion(id: unknown): SesionBorrada | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const clave = localStorage.key(i);
+      if (!clave?.startsWith("pollar:") || !clave.endsWith(":session")) continue;
+      const fila = localStorage.getItem(clave);
+      if (fila !== null && typeof id === "string" && sesionDeLaFila(fila) === id) return { id, clave, fila };
+    }
+  } catch {
+    /* sin almacenamiento no hay fila */
+  }
+  return null;
+}
+
+/**
+ * Un cliente del kit que sigue con su sesión en memoria, sin dejar que lo guardado se la cambie ni guardarla él (`alApartarLaCuenta`). El
+ * kit no tiene cómo pedirlo: se le cambia su oyente y su almacén. `pollar-guardado-kit.test.ts` comprueba con el kit instalado que alcanza.
+ *
+ * Cada renovación deja sin valor la anterior. Si dos pestañas conservan la misma sesión, la que renueva se la pasa a la otra por un canal
+ * que no guarda nada. Y mientras su fila siga guardada, porque a la otra le falta apartarse, la renueva ahí y toma de ahí la que renueve
+ * la otra. De otra sesión no toma ni toca nada.
+ */
+export function apartarElCliente(client: object): void {
+  if (apartados.has(client)) return;
+  const kit = client as { _storageEventHandler?: unknown; _storage?: unknown; getAuthState?: () => { session?: { clientSessionId?: unknown } | null } };
+  const deSiempre = typeof kit._storageEventHandler === "function" ? (kit._storageEventHandler as (ev: Pick<StorageEvent, "key" | "newValue" | "storageArea">) => void) : null;
+  const abierta = (): unknown => kit.getAuthState?.().session?.clientSessionId;
+  const sesion = abierta();
+  const esLaSuya = (fila: unknown): fila is string => typeof fila === "string" && typeof sesion === "string" && sesionDeLaFila(fila) === sesion;
+  const cerrar = (): void => {
+    canal?.close();
+    if (typeof sesion === "string") ultimasApartadas.delete(sesion);
+  };
+  const apartado = { cerrar, ultima: filaDeLaSesion(sesion) };
+  const anotar = (clave: string, fila: string): void => {
+    if (typeof sesion !== "string") return;
+    apartado.ultima = { id: sesion, clave, fila };
+    ultimasApartadas.set(sesion, apartado.ultima);
+  };
+  // Sin canal, cada pestaña renueva la suya.
+  const canal = abrirElCanal();
+  /** La sesión renovada que el kit está tomando: la lee en el mismo momento en que se le avisa. */
+  let renovada: string | null = null;
+  const tomar = (clave: unknown, fila: unknown): void => {
+    if (typeof clave !== "string" || !esLaSuya(fila) || abierta() !== sesion) return;
+    anotar(clave, fila);
+    renovada = fila;
+    deSiempre?.({ key: clave, newValue: fila, storageArea: null });
+    renovada = null;
+  };
+  const oyente = (ev: StorageEvent): void => tomar(ev.key, ev.newValue);
+  if (deSiempre && typeof removeEventListener === "function") {
+    removeEventListener("storage", deSiempre as unknown as EventListener);
+    addEventListener("storage", oyente);
+    // Al soltarse, el kit saca el oyente que tenga anotado.
+    kit._storageEventHandler = oyente;
+  }
+  if (canal) canal.onmessage = (ev: MessageEvent<{ clave?: unknown; fila?: unknown } | null>) => tomar(ev.data?.clave, ev.data?.fila);
+  kit._storage = {
+    get: async (k) => (k.endsWith(":session") ? renovada : null),
+    set: async (k, v) => {
+      if (!k.endsWith(":session") || !esLaSuya(v)) return;
+      anotar(k, v);
+      try {
+        if (esLaSuya(localStorage.getItem(k))) localStorage.setItem(k, v);
+      } catch {
+        /* sin almacenamiento no hay fila que renovar */
+      }
+      canal?.postMessage({ clave: k, fila: v });
+    },
+    remove: async () => undefined,
+  } satisfies AlmacenDelKit;
+  apartados.set(client, apartado);
 }
 
 /**

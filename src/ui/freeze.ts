@@ -42,6 +42,9 @@ import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
+import { CUENTA_TAPADA, laCuentaEstaTapada, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
+import { pintarLaTeclaCerrada } from "./tecla-cerrada";
+import { AVISO_POR_GUARDAR } from "./grabacion-en-curso";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, ajustarLaLineaDePerdida, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
 import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
@@ -74,7 +77,7 @@ import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCamb
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { conectarJuegoDelBorrador } from "./juego-del-borrador";
 import { marcarTocoSellar } from "./logo-a-tiempo";
-import { marcarToqueQueEspera } from "./toque-que-espera";
+import { hayToqueQueEspera, marcarToqueQueEspera } from "./toque-que-espera";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
 import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
@@ -1071,6 +1074,13 @@ function startCountdown(): void {
  */
 export function refreshFreezeLabel(): void {
   pintarLineaDelModo();
+  pintarLaTeclaDeSiempre();
+  // Con la cuenta de quien ya salió en otra pestaña no se sella (#718): la tecla y su línea lo dicen antes del toque, con lo que sigue.
+  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") pintarLaTeclaCerrada(document.getElementById("btn-freeze"), currentSession()?.address, getLang() === "en" ? "en" : "es");
+}
+
+/** Lo de `refreshFreezeLabel`, para la tecla de cualquier cuenta. */
+function pintarLaTeclaDeSiempre(): void {
   if (app.frozen) return;
   // Lo que el toque va a necesitar de la cuenta se baja y se lee ahora, con la página quieta (#576).
   adelantarLoDelToque();
@@ -1105,6 +1115,11 @@ export function refreshFreezeLabel(): void {
   }
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+// La cuenta se tapó, o cambió lo que falta guardar con ella: la tecla dice otra cosa.
+if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") {
+  document.addEventListener(CUENTA_TAPADA, refreshFreezeLabel);
+  document.addEventListener(AVISO_POR_GUARDAR, () => laCuentaEstaTapada() && refreshFreezeLabel());
+}
 
 /**
  * Lo que el toque de Sellar va a necesitar, bajado y leído con la página quieta (#576, `docs/ux.md`, principio 9): la espera en
@@ -1398,6 +1413,9 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
     // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
     if (faltaResponderLasComas()) return;
+    // La cuenta de quien ya salió en otra pestaña queda solo para guardar su sorteo: con ella no se sella otra lista (#718). A un toque
+    // que ya esperaba para seguir solo no se lo corta. La tecla ya lo dijo antes (`tecla-cerrada.ts`): esto es el respaldo.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !hayToqueQueEspera() && tocaronLaCuentaQueSalio()) return;
     // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
     // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
     // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.

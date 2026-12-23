@@ -14,15 +14,24 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const LIBERA = Date.UTC(2026, 11, 1);
 
-const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false }));
+const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false, sinSaldo: false }));
 
 vi.mock("./wallet-ui", () => ({ canAnchor: () => true, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H" }) }));
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return {
+    ...o,
+    get network() {
+      return h.sinSaldo ? { ...o.network, name: "mainnet" } : o.network;
+    },
+  };
+});
 vi.mock("./anchor", () => ({ limpiarDetalle: () => undefined }));
 vi.mock("./detalle-error", () => ({ ponerDetalle: () => undefined }));
 vi.mock("./siguiente", () => ({ verError: () => undefined }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false, enStand: () => false }));
 vi.mock("../stellar/grifo", () => ({ grifoDisponible: () => false }));
-vi.mock("../stellar/cobro-oficial", () => ({ cobroPorUso: () => h.cobro, redPrincipalConPollar: () => true }));
+vi.mock("../stellar/cobro-oficial", () => ({ cobroPorUso: () => h.cobro, redPrincipalConPollar: () => !h.sinSaldo }));
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => null, xlmBalance: async () => 0 }));
 vi.mock("../stellar/chequeo-red", async (orig) => {
   const real = await orig<typeof import("../stellar/chequeo-red")>();
@@ -46,7 +55,13 @@ vi.mock("../stellar/chequeo-red", async (orig) => {
     motivo: "x",
     hora: 0,
   };
-  return { ...real, chequearRed: async () => ({ ...verde, sinChequeo: h.sinChequeo, hora: Date.now() }) };
+  return { ...real, chequearRed: async () => ({
+      ...verde,
+      ...(h.sinSaldo ? { nivel: "rojo", caso: "sin-saldo", casos: [{ caso: "sin-saldo", nivel: "rojo" }], pagador: "propio", saldoXlm: 0.01 } : {}),
+      sinChequeo: h.sinChequeo,
+      hora: Date.now(),
+    }),
+  };
 });
 vi.mock("../stellar/patrocinador", async (orig) => {
   const real = await orig<typeof import("../stellar/patrocinador")>();
@@ -86,6 +101,7 @@ beforeEach(async () => {
   h.consultas = 0;
   h.cobro = true;
   h.sinChequeo = false;
+  h.sinSaldo = false;
   r = await import("./red");
   sellar.mockClear();
   r.iniciarRed({ sellar });
@@ -103,6 +119,19 @@ async function hayListaYMira(): Promise<void> {
   await vi.waitFor(() => expect(h.consultas).toBeGreaterThan(0), { timeout: 4000, interval: 20 });
   await new Promise((x) => setTimeout(x, 50));
 }
+
+it("cuando la cuenta de quien ya salió en otra pestaña se tapa, su dirección se va de la caja, y el motivo queda", async () => {
+  h.sinSaldo = true;
+  const { taparLaCuenta } = await import("./cuenta-tapada");
+  document.getElementById("names")?.replaceChildren(document.createElement("span"), document.createElement("span"));
+  document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: CUENTA }));
+  await vi.waitFor(() => expect(caja().textContent).toContain(CUENTA), { timeout: 10_000, interval: 20 });
+  const motivo = caja().querySelector(".red-frase")?.textContent;
+  taparLaCuenta(true);
+  expect(caja().textContent).not.toContain(CUENTA);
+  expect(visible()).toBe(true);
+  expect(caja().querySelector(".red-frase")?.textContent).toBe(motivo);
+});
 
 describe("el chequeo de fondo con el cobro por uso", () => {
   it("una cuenta sin acceso no ve el tope del mes: el botón sigue siendo «Sellar la lista»", async () => {

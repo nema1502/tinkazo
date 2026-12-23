@@ -25,6 +25,7 @@ vi.mock("./cuenta-lista-flujo", () => ({
 }));
 
 import { depsDeComisionReales } from "./campana-comision-real";
+import { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } from "./cuenta-tapada";
 
 describe("la cuenta lista antes de pagar, en la red principal", () => {
   it("le pasa a la compuerta del pago el aviso de que está revisando", async () => {
@@ -38,5 +39,20 @@ describe("la cuenta lista antes de pagar, en la red principal", () => {
   it("si el paso se abrió, dice paso", async () => {
     h.abre = true;
     expect(await depsDeComisionReales().cuentaLista?.()).toBe("paso");
+  });
+
+  it("con la cuenta de quien ya salió en otra pestaña el toque de pagar no sigue, no abre ningún paso y lo dice (#718)", async () => {
+    h.para = null;
+    const toques = vi.fn();
+    mirarSiLaCuentaYaSalio(() => true);
+    alTocarLaCuentaQueSalio(toques);
+    try {
+      expect(await depsDeComisionReales().cuentaLista?.()).toBe("no");
+      expect(h.para).toBeNull();
+      expect(toques).toHaveBeenCalledTimes(1);
+    } finally {
+      mirarSiLaCuentaYaSalio(() => false);
+      alTocarLaCuentaQueSalio(() => undefined);
+    }
   });
 });

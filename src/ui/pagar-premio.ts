@@ -12,6 +12,7 @@ import { mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import { montoConCentavos } from "../campana/formato";
 import { enlaceParaMandar } from "../campana/recibir";
+import { tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
 import { premioDeLugarEn } from "./lugares-de-meta";
@@ -734,6 +735,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       guardado.reabrir();
       return;
     }
+    // Con la cuenta de quien ya salió en otra pestaña no se empieza ningún pago: se dice qué hacer (#718).
+    if (tocaronLaCuentaQueSalio()) return;
     const form = el("form", "gan-form");
     form.noValidate = true;
     // El monto sale del premio del lugar de esta fila (`puesto` cuenta desde 0, el lugar desde 1): con un premio por
@@ -1152,6 +1155,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     );
     otroMonto.addEventListener("click", () => cambiarMonto(arranqueDelContador(fijo, saldo, costo), true));
     cargar.addEventListener("click", () => {
+      if (tocaronLaCuentaQueSalio()) return;
       abrirCarga?.(cuentaSola, () => {
         // Al volver de cargar, lo que se dijo antes de cargar ya no vale: se vuelve a leer el saldo.
         cargarPorMensaje = false;
@@ -1217,6 +1221,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     const pagarAhora = async (fuera: boolean): Promise<void> => {
       // Un toque doble, un Enter con el botón en pausa o un premio ya pagado no arman otro pago.
       if (ocupado || enDuda || hecho) return;
+      // Salieron de esta cuenta en otra pestaña con el formulario ya abierto. Desde otra billetera se puede: paga otra cuenta.
+      if (!fuera && tocaronLaCuentaQueSalio()) return;
       // Un pago de este premio con la cuenta que todavía puede entrar: no se arma otro para pagarlo desde otra billetera.
       if (fuera && enCamino()) {
         decir("pgGoogleDuda", {}, true);

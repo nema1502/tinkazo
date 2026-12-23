@@ -15,6 +15,7 @@ import {
 import { FUSIBLE_DE_RETOMA_MS, hasPollarKey, leerMarcaPollar } from "../stellar/pollar-config";
 import {
   type CuentaSoltada,
+  SALIR_PENDIENTE,
   SE_CERRO_EL_PROVEEDOR,
   alCumplirElSalir,
   anotarSalirPendiente,
@@ -28,9 +29,10 @@ import {
   sesionesQueSeCerraron,
   soltarLaCuentaAbierta,
 } from "../stellar/pollar-guardado";
-import { TOPE_DE_LA_ESPERA_MS, latirLaMarca, mirarSiEstaOcupada, otraPestanaOcupada } from "../stellar/pollar-ocupada";
+import { LATIDO_MS, TOPE_DE_LA_ESPERA_MS, estaOcupada, latirLaMarca, mirarSiEstaOcupada, otraLaConservaAparte, otraPestanaOcupada } from "../stellar/pollar-ocupada";
 import { ingresoPropioALaVista } from "../ingreso/bandera";
 import { AVISO_EN_MARCHA, sorteoEnMarcha } from "./sorteo-en-marcha";
+import { AVISO_POR_GUARDAR, hayAlgoPorGuardar } from "./grabacion-en-curso";
 import { app } from "../state";
 import { grifoApagado, hayAyudaDeFondos } from "../stellar/grifo";
 import { refreshFreezeLabel } from "./freeze";
@@ -45,7 +47,8 @@ import { cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
 import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
-import { crearChip } from "./cuenta-chip";
+import { chipDeCuentaCerrada, crearChip } from "./cuenta-chip";
+import { CUENTA_TAPADA, alTocarLaCuentaQueSalio, laCuentaEstaTapada, mirarSiLaCuentaYaSalio, taparLaCuenta, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
 import { errorDeCodigo } from "./ingreso-errores";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
@@ -375,6 +378,7 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     ponerSesion: (s: SesionPropia | null, recien = false) => {
       if (s) {
         session = { kind: "external", label: ETIQUETA_PROPIA, address: clavePersona(s), ...(s.nombre ? { name: s.nombre } : {}), ...(s.foto ? { avatar: s.foto } : {}), ...(s.correo ? { mail: s.correo } : {}), aMano: false };
+        propiaGuardada = esDeLaGuardada(session.address) ? session.address : null;
         pidiendoEntrar = false;
         // Una cuenta que se acaba de abrir se nota, un rato. Retomar una sesión guardada no es entrar.
         if (recien) {
@@ -480,15 +484,19 @@ const ESPERA_ENTRE_MIRADAS_MS = 500;
  * pantalla hasta la siguiente no frena lo que espera, así nada queda esperando sin tope.
  */
 const noEstaQuieta = (): boolean => conectando || sorteandoAhora() || (enElMomento() && !conElResultadoCerrado());
+/** La página no suelta todavía la cuenta del proveedor de quien ya salió: no está quieta, o su sorteo no terminó de guardarse (#718). */
+const seQuedaLaDelProveedor = (): boolean => noEstaQuieta() || faltaGuardarLoSuyo();
+/** Algo se está guardando, o espera guardarse un sorteo de la cuenta que tiene la página. El de otra persona no la retiene. */
+const faltaGuardarLoSuyo = (): boolean => hayAlgoPorGuardar(session?.address);
 /** El resultado está puesto y el show ya se cerró, sin otro sello ni otro sorteo en marcha. */
 const conElResultadoCerrado = (): boolean => app.frozen !== null && app.drawn !== null && !sorteandoAhora();
 
 /**
  * Hace `f` con la página quieta (`docs/ux.md`, principio 9): enseguida, o cuando termina el momento del sorteo o la entrada. Oye los
- * avisos de la página y, como terminar de entrar no avisa nada, vuelve a mirar cada medio segundo.
+ * avisos de la página y, como terminar de entrar no avisa nada, vuelve a mirar cada medio segundo. `espera`: qué se espera, si no es eso.
  */
-function cuandoEsteQuieta(f: () => void): void {
-  if (!noEstaQuieta()) {
+function cuandoEsteQuieta(f: () => void, espera: () => boolean = noEstaQuieta): void {
+  if (!espera()) {
     f();
     return;
   }
@@ -497,7 +505,7 @@ function cuandoEsteQuieta(f: () => void): void {
   const mirar = (): void => {
     if (hecho) return;
     clearTimeout(reloj);
-    if (noEstaQuieta()) {
+    if (espera()) {
       reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
       return;
     }
@@ -511,10 +519,17 @@ function cuandoEsteQuieta(f: () => void): void {
   reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
 }
 
+/** Tu cuenta, si está abierta, se cierra: es de alguien que ya salió. La de la sesión propia, como si la persona tocara su X. */
+function cerrarTuCuenta(): void {
+  document.querySelector(".in-cuenta")?.closest(".modal-card")?.querySelector<HTMLElement>('[data-dlg="x"]')?.click();
+  if (document.querySelector(".acct-body")) void conSalida(import("./account"), (m) => m.closeAccount(false), () => undefined);
+}
+
 /** La página se pinta sin la cuenta del proveedor que soltó (#655). */
 function quitarLaCuentaSoltada(cuenta: string | null): void {
   if (!session || session.address !== cuenta) return;
   session = null;
+  cerrarTuCuenta();
   retomadaParaPagar = null;
   void lite().then((w) => w.setActiveWallet(null), () => undefined);
   render();
@@ -535,13 +550,13 @@ function oirQueSeCerroElProveedor(): void {
     const sesiones = sesionesQueSeCerraron();
     // Sin ninguna de esas sesiones abierta no hay nada que soltar, ni nada que esperar.
     if (sesiones.length === 0 || !laPaginaTieneAbierta(sesiones)) return;
-    if (noEstaQuieta()) {
+    if (seQuedaLaDelProveedor()) {
       if (esperando) return;
       esperando = true;
       cuandoEsteQuieta(() => {
         esperando = false;
         soltar();
-      });
+      }, seQuedaLaDelProveedor);
       return;
     }
     const soltada = soltarLaCuentaAbierta(sesiones);
@@ -562,15 +577,139 @@ function oirQueSeCerroElProveedor(): void {
   });
 }
 
+/** La sesión propia de esta página que se vio guardada en el navegador. La que no se pudo guardar vale solo acá: que falte no dice que salió. */
+let propiaGuardada: string | null = null;
+
+/** ¿Es de esta persona la sesión propia guardada? Una vencida también: que venza no es que alguien haya tocado Salir. */
+function esDeLaGuardada(persona: string): boolean {
+  const guardada = sesionPropia(network.name === "mainnet" ? "mainnet" : "testnet", 0, undefined, false);
+  return guardada !== null && clavePersona(guardada) === persona;
+}
+
+/** La sesión propia de esta página ya no está guardada, o la guardada es de otra persona: en otra pestaña tocaron Salir. */
+const laPropiaYaSalio = (): boolean => sesionPropiaAdentro() && session !== null && session.address === propiaGuardada && !esDeLaGuardada(session.address);
+
+/**
+ * La sesión propia de quien ya salió se queda en la página solo durante el momento del sorteo, con la lista sellada que se va a sortear
+ * con ella, y hasta que ese sorteo quede guardado (`hayAlgoPorGuardar`, con su tope). Con el resultado cerrado, todos los lugares a la
+ * vista y nada por guardar, sale: no espera a que se arme la lista siguiente, que puede no llegar nunca.
+ */
+const seQuedaLaPropia = (): boolean => (enElMomento() && !(conElResultadoCerrado() && momentoDelSorteo() === "libre")) || faltaGuardarLoSuyo();
+
+/**
+ * Alguien ya salió de la cuenta que tiene esta página, la del proveedor o la sesión propia, y la página la conserva solo para terminar lo
+ * que estaba haciendo: un sorteo sellado, un pago (#718). En una compu compartida no se muestra de quién es ni se deja abrir.
+ */
+const laCuentaYaSalio = (): boolean =>
+  (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && (laPropiaYaSalio() || laDelProveedorYaSalio());
+
+const laDelProveedorYaSalio = (): boolean =>
+  session !== null &&
+  (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true &&
+  laPaginaTieneAbierta([...salirPendiente(), ...sesionesQueSeCerraron()]);
+
+/**
+ * El momento del sorteo a la vista de alguien (`docs/ux.md`, principio 9): ahí la cabecera no cambia porque en otra pestaña se tocó Salir.
+ * Con la lista sellada que nadie sortea, o con lugares todavía por mostrar, solo mientras alguien la usa, aunque el Salir ya se haya
+ * cumplido a los 15 minutos: la cabecera no cambia sola delante de quien está por sortear, ni porque miró otra ventana un rato. Si nadie
+ * miraba la pestaña cuando se supo del Salir, o en 15 minutos nadie tocó nada en ella, no hay ningún sorteo que interrumpir.
+ */
+const momentoALaVista = (): boolean => {
+  const m = momentoDelSorteo();
+  return m !== "libre" && !(m === "sellada" && nadieLaToca());
+};
+
+/**
+ * Con la cuenta de quien ya salió, la última vez que alguien tocó algo en esta pestaña, o cuándo se supo que salió: 0 si en ese momento
+ * nadie la miraba. Sin esa cuenta, `null`.
+ */
+let ultimoToque: number | null = null;
+const nadieLaToca = (): boolean => ultimoToque !== null && Date.now() - ultimoToque >= TOPE_DE_LA_ESPERA_MS;
+
+/** La cabecera ya no muestra la cuenta de quien salió, ni nada de la página (`cuenta-tapada.ts`). Una vez tapada, sigue tapada aunque empiece el sorteo. */
+const cuentaTapada = (): boolean =>
+  (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && taparLaCuenta(laCuentaYaSalio() && (laCuentaEstaTapada() || !momentoALaVista()));
+
+/** Los botones de Mis sorteos que mandan o copian un enlace público de un sorteo o de un evento: no usan la cuenta. */
+const SOLO_MANDAN = "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace], [data-amigo-mandar], [data-amigo-copiar]";
+
+/**
+ * En otra pestaña se tocó Salir, y esta conserva la cuenta hasta terminar (`laCuentaYaSalio`): la cabecera dice que esa cuenta sigue sin
+ * cerrar, sin el nombre, la foto ni el panel, y Mis sorteos se esconde. El sorteo sellado sigue igual, con su tecla. En el momento del
+ * sorteo no cambia nada: espera a que termine (`momentoALaVista`). El panel abierto se cierra cuando la cuenta no se está usando, así un
+ * pago en curso no se corta. Lo mira al oírlo y al volver a la pestaña. Mientras la cuenta sigue a la vista, tocar algo de ella (Sumar
+ * sorteos, un botón de Mis sorteos) no hace nada con ella: lo dice y la tapa. Mandar un sorteo o su enlace sí anda: es público y no usa
+ * la cuenta. Vale igual para la sesión propia y para la cuenta del proveedor.
+ */
+function oirQueLaCuentaYaSalio(): void {
+  mirarSiLaCuentaYaSalio(laCuentaYaSalio);
+  alTocarLaCuentaQueSalio(decirQueLaCuentaYaSalio);
+  document.getElementById("sec-history")?.addEventListener(
+    "click",
+    (ev) => {
+      // Los enlaces (ver el comprobante) solo abren una página: no usan la cuenta, y siguen andando.
+      const boton = ev.target instanceof Element ? ev.target.closest("button") : null;
+      if (!boton || boton.matches(SOLO_MANDAN) || !tocaronLaCuentaQueSalio()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    },
+    true,
+  );
+  const tocaron = (): void => {
+    if (ultimoToque !== null) ultimoToque = Date.now();
+  };
+  for (const toque of ["pointerdown", "keydown"]) addEventListener(toque, tocaron, { capture: true, passive: true });
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  // `volviendo`: la pestaña recién vuelve a verse. Si se entera ahora del Salir, dormía, y hasta acá nadie la miraba.
+  const mirar = (volviendo = false): void => {
+    clearTimeout(reloj);
+    if (!laCuentaYaSalio()) {
+      ultimoToque = null;
+      // La misma persona volvió a entrar en otra pestaña: su cuenta vuelve a verse, con sus sorteos.
+      if (laCuentaEstaTapada() && session && (momentoDelSorteo() === "libre" || momentoDelSorteo() === "sellada")) render();
+      return;
+    }
+    ultimoToque ??= volviendo || document.visibilityState !== "visible" ? 0 : Date.now();
+    if (!cuentaTapada()) {
+      reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+      return;
+    }
+    if (document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado !== "cerrada") pintarCuenta();
+    if (!document.querySelector(".acct-body")) return;
+    if (!sesionPropiaAdentro() && estaOcupada(true)) reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+    else cerrarTuCuenta();
+  };
+  addEventListener("storage", (ev) => {
+    if ((ev.key === SALIR_PENDIENTE || ev.key === SE_CERRO_EL_PROVEEDOR) && ev.newValue !== null) mirar();
+    // La sesión propia se borró, o ahora es la de otra persona.
+    else if (ev.key === null || ev.key === claveDeLaSesionPropia(network.name === "mainnet" ? "mainnet" : "testnet")) mirar();
+  });
+  addEventListener("pageshow", () => mirar(true));
+  addEventListener("visibilitychange", () => mirar(true));
+  document.addEventListener(AVISO_QUIETA, () => mirar());
+}
+
+/**
+ * Tocaron algo de la cuenta de quien ya salió: se dice qué hacer para usarla. La cabecera se tapa ahí mismo, salvo en pleno sorteo, que se
+ * tapa sola cuando termina.
+ */
+function decirQueLaCuentaYaSalio(): void {
+  if (!sorteandoAhora() || selladaEnReposo()) {
+    taparLaCuenta(true);
+    pintarCuenta();
+  }
+  notice(t("cuentaCerradaEnOtra"), false, undefined, false, undefined, true);
+}
+
 /**
  * Un Salir anotado no suelta la cuenta que esta página tiene abierta mientras no está quieta (`docs/ux.md`, principio 9): el momento del
  * sorteo, una lista sellada o una entrada en curso (#655, `pollar-guardado.ts`). Vuelve a mirar cuando la página avisa que quedó quieta o
  * que cambió de paso, y si no, en la vuelta de 30 segundos de la espera.
  */
 function esperarLaPaginaQuietaParaCumplir(): void {
-  mirarSiLaPaginaEstaQuieta(() => !noEstaQuieta(), cuandoEsteQuieta);
+  mirarSiLaPaginaEstaQuieta(() => !seQuedaLaDelProveedor(), (f) => cuandoEsteQuieta(f, seQuedaLaDelProveedor));
   const mirar = (): void => {
-    if (salirPendiente().length > 0 && !noEstaQuieta()) void cumplirElSalirCuandoSePueda();
+    if (salirPendiente().length > 0 && !seQuedaLaDelProveedor()) void cumplirElSalirCuandoSePueda();
   };
   document.addEventListener(AVISO_QUIETA, mirar);
   document.addEventListener("tinkazo:paso", mirar);
@@ -588,8 +727,9 @@ function alCumplirElSalirAca(soltada: CuentaSoltada): void {
 
 /**
  * La sesión propia de otra pestaña: si sale, esta sale también, y si entra, esta la retoma. Se oye el almacén del navegador, que es
- * donde vive (`sesion-propia.ts`). Lo del sello en curso no se toca: durante el sorteo, la salida espera a que se arme la lista
- * siguiente (o a que termine un sello que no salió), y entonces se mira otra vez. Lo que se mira es si la guardada sigue siendo la de
+ * donde vive (`sesion-propia.ts`). Lo del sello en curso no se toca: durante el sorteo, la salida espera a que se cierre el resultado
+ * (o a que termine un sello que no salió, `seQuedaLaPropia`), y entonces se mira otra vez. Mientras espera, la cuenta se tapa y no se
+ * puede usar, como la del proveedor (`oirQueLaCuentaYaSalio`). Lo que se mira es si la guardada sigue siendo la de
  * quien está en esta pestaña: si mientras tanto entró otra persona, esta sale y retoma a la que entró. Solo detrás del literal de
  * `VITE_INGRESO_PROPIO`.
  */
@@ -597,11 +737,6 @@ function oirLaSesionDeOtraPestana(): void {
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
   const clave = claveDeLaSesionPropia(red);
   let esperando = false;
-  const alQuedarQuieta = (): void => {
-    document.removeEventListener("tinkazo:paso", alQuedarQuieta);
-    document.removeEventListener(AVISO_QUIETA, alQuedarQuieta);
-    salirSiSalio();
-  };
   /** La entrada de otra pestaña, con esta sin nadie adentro. Durante el sorteo espera a que la página quede quieta, como la salida. */
   let esperandoParaEntrar = false;
   const alQuedarQuietaParaEntrar = (): void => {
@@ -629,18 +764,20 @@ function oirLaSesionDeOtraPestana(): void {
     );
   };
   const salirSiSalio = (): void => {
-    esperando = false;
     if (!sesionPropiaAdentro()) return;
     // Solo mira: una guardada vencida se borra recién en la rama que sale, con la página quieta (`m.salir`).
     const guardada = sesionPropia(red, Date.now(), undefined, false);
     if (guardada && clavePersona(guardada) === session?.address) return;
-    if (enElMomento()) {
+    if (seQuedaLaPropia()) {
       esperando = true;
-      document.addEventListener("tinkazo:paso", alQuedarQuieta);
-      document.addEventListener(AVISO_QUIETA, alQuedarQuieta);
+      cuandoEsteQuieta(() => {
+        esperando = false;
+        salirSiSalio();
+      }, seQuedaLaPropia);
       return;
     }
     session = null;
+    cerrarTuCuenta();
     olvidarSesionesDeLaLlave();
     void import("../ingreso/entrada")
       .then((m) => {
@@ -1230,6 +1367,7 @@ export function initWalletUI(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca()) oirLaSesionDeOtraPestana();
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor()) {
     oirQueSeCerroElProveedor();
+    oirQueLaCuentaYaSalio();
     marcarLaPestanaOcupada();
   }
   let terminarDeRetomar: () => void = () => undefined;
@@ -1278,6 +1416,11 @@ export function initWalletUI(): void {
   // (ver `conFondos` en anchor.ts): la caja de fondos aparece pegada al botón,
   // como último recurso.
   document.addEventListener("tinkazo:sin-fondos", () => void mostrarSinFondos());
+  // La cuenta de quien ya salió se tapó: su dirección se va de la caja. Si vuelve a entrar, la trae `render`.
+  document.addEventListener(CUENTA_TAPADA, () => {
+    const fondos = document.getElementById("fund-box");
+    if (fondos && laCuentaEstaTapada()) esconderFondos(fondos);
+  });
   // La ventana de ingreso, lista antes del clic: con la página quieta se baja
   // lo poco que necesita y se le pregunta a Freighter si está. Así abre sin
   // esperar a la red ni a los dos segundos de Freighter.
@@ -1673,7 +1816,7 @@ function render(): void {
   // llamando igual, para esconderlo al salir.
   if (session || historialPedido) {
     historialPedido = true;
-    void import("./history").then((h) => h.renderHistory(session?.address ?? null));
+    void import("./history").then((h) => h.renderHistory(cuentaTapada() ? null : (session?.address ?? null)));
   }
   pintarCuenta();
   // La billetera ya está en la red del modo (o no hay cuenta): el aviso de otra red se va. Si quedaba, decía que no se
@@ -1754,8 +1897,10 @@ function pintarCuenta(): void {
     box.appendChild(net);
   }
 
-  const chip = crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro });
-  if (e.estado === "dentro" && session) {
+  const cerrada = cuentaTapada();
+  const chip = cerrada ? chipDeCuentaCerrada(t("cuentaSinCerrar", box), t("cuentaSinCerrarCorta", box)) : crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro });
+  if (cerrada && historialPedido) void conSalida(import("./history"), (h) => h.renderHistory(null), () => undefined);
+  if (!cerrada && e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
     chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? "Google") : `${session.label}: ${session.address}`;
     chip.addEventListener("click", () => void showAccount());
@@ -1772,14 +1917,22 @@ function pintarCuenta(): void {
 /** Abre el panel con todo lo de la cuenta: quién sos, red, saldo, sorteos. */
 async function showAccount(): Promise<void> {
   if (!session) return;
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laCuentaYaSalio()) {
+    // En pleno sorteo o en el show nada cambia, ni al tocarla: la cabecera se tapa sola cuando termina.
+    if (sorteandoAhora() && !selladaEnReposo()) return;
+    // La tocó antes de que la cabecera cambiara: ese toque lo dice, y el panel no se abre.
+    taparLaCuenta(true);
+    pintarCuenta();
+    return;
+  }
   // La cuenta del ingreso propio: su nombre, su foto, la llave de este aparato y Salir (`src/ingreso/cuenta.ts`).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro()) {
     const s = session;
-    void conSusEstilos(import("../ingreso/cuenta")).then((m) => m.abrirTuCuenta({ nombre: s.name ?? "", foto: s.avatar ?? "", correo: s.mail ?? "", salir: () => void disconnect(), persona: s.address, red: network.name, conDolares: hasPollarKey(network.name) }));
+    void conSusEstilos(import("../ingreso/cuenta")).then((m) => session?.address === s.address && !laCuentaYaSalio() && m.abrirTuCuenta({ nombre: s.name ?? "", foto: s.avatar ?? "", correo: s.mail ?? "", salir: () => void disconnect(), persona: s.address, red: network.name, conDolares: hasPollarKey(network.name) }));
     return;
   }
   const { openAccount, actualizarSaldo } = await conSusEstilos(import("./account"));
-  if (!session) return;
+  if (!session || laCuentaYaSalio()) return;
   const direccion = session.address;
   // El panel abre ya, con el saldo "cargando": hasta el 26 de octubre de 2026 esperaba la respuesta de la red (hasta 12 s)
   // antes de abrir, y el toque en la cuenta parecía no hacer nada.
@@ -1956,6 +2109,8 @@ async function refreshFunds(forzar = false): Promise<void> {
     return;
   }
   const bal = await xlmBalance(session.address);
+  // La de quien ya salió en otra pestaña no se muestra (#718).
+  if (!session || laCuentaEstaTapada()) return;
   // -1 es "no pude preguntar". Sin respuesta no se afirma nada.
   if (bal < 0 || bal >= 1) {
     esconderFondos(box);
@@ -3053,19 +3208,26 @@ async function disconnect(paraCambiar = false): Promise<void> {
 
 /**
  * Salir con otra pestaña ocupada: esta ya salió, y lo guardado del proveedor se cierra cuando la otra termine. Lo dice en una línea, que
- * se va cuando se cumple (en esta pestaña o en otra). Pasados 15 minutos, esta lo cumple igual.
+ * se va cuando se cumple (en esta pestaña o en otra). Con una lista sellada que nadie sortea, la otra lo cumple a los 15 minutos y
+ * conserva la cuenta hasta terminar: la línea sigue mientras tanto, porque esa cuenta todavía no se cerró del todo (#718).
  */
 function avisarQueSeCierraDespues(): void {
+  const sesiones = salirPendiente();
   const linea = notice(t("salirEsperaOtraPestana"), false, undefined, false, undefined, true);
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = t("salirEsperaOtraPestana");
-  void cumplirElSalirCuandoSePueda(TOPE_DE_LA_ESPERA_MS).then(() => linea.remove());
+  const quitar = (): void => {
+    // Si acá ya entró alguien, la línea no es para esa persona.
+    if (!session && linea.isConnected && sesiones.some((s) => otraLaConservaAparte(s))) setTimeout(quitar, LATIDO_MS);
+    else linea.remove();
+  };
+  void cumplirElSalirCuandoSePueda(TOPE_DE_LA_ESPERA_MS).then(quitar);
 }
 
 /**
  * El tramo en que esta pestaña usa la cuenta para el sorteo: desde el toque de Sellar, con la lista sellada que todavía no se sorteó,
- * el sorteo en marcha y el show. Con el resultado puesto ya no: la lista sellada que queda en pantalla no usa la cuenta, y lo que se
- * hace después con ella (pagar, guardar el sorteo) lo anota la billetera mientras firma.
+ * el sorteo en marcha y el show. Con el resultado puesto ya no: la lista sellada que queda en pantalla no usa la cuenta. Guardar el sorteo
+ * lo dice `hayAlgoPorGuardar`, y lo que se paga después con ella lo anota la billetera mientras firma.
  */
 const sorteandoAhora = (): boolean => tocoSellar() || sorteoEnMarcha() || (app.frozen !== null && app.drawn === null) || document.body?.hasAttribute("data-show") === true;
 /** La lista sellada que espera su sorteo, sin nada en marcha: la cuenta no se usa en ese momento (`mirarSiEstaOcupada`, en reposo). */
@@ -3082,11 +3244,15 @@ function marcarLaPestanaOcupada(): void {
   mirarSiEstaOcupada(() => delProveedor() && sorteandoAhora() && !selladaEnReposo());
   // Un Salir anotado que pasó su tope se puede cumplir con la lista sellada en reposo, no en medio del sorteo.
   mirarSiEstaOcupada(() => delProveedor() && selladaEnReposo(), true);
+  // El sorteo que falta guardar también espera con ella: a los 15 minutos se borra lo guardado, y se termina de guardar con la apartada.
+  // La firma en curso la anota la billetera.
+  mirarSiEstaOcupada(() => delProveedor() && faltaGuardarLoSuyo(), true);
   const latir = (): void => latirLaMarca();
   document.addEventListener(AVISO_MOMENTO, latir);
   // El sorteo de una lista sellada arranca: la marca deja de decir que solo espera.
   document.addEventListener(AVISO_EN_MARCHA, latir);
   document.addEventListener(AVISO_QUIETA, latir);
+  document.addEventListener(AVISO_POR_GUARDAR, latir);
   document.addEventListener("tinkazo:paso", latir);
 }
 

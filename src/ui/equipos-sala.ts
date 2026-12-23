@@ -16,6 +16,7 @@ import { type EquipoDeSala, type EstadoDeConexion, type Sala, cerrarSala, crearS
 import { cambiarEstadoEnSala, configurarRegistro, quitarEquipoEnSala } from "../sala/equipos";
 import { type NetworkName, accountUrl, hayModoOficial, network, txUrl } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
+import { CUENTA_TAPADA, laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crearPantallaDelStand } from "./pantalla-stand";
 import { pintarQr, precargarQr } from "./qr";
@@ -126,15 +127,20 @@ export interface DepsDelPanel {
 
 export function depsReales(): DepsDelPanel {
   const horizon: OpcionesDeHorizon = {};
+  // La cuenta de quien ya salió en otra pestaña no cuenta (#718): con ella no se propone, no se abre un registro ni se dan cupones.
+  const billetera = (): ReturnType<typeof activeWallet> => (laCuentaYaSalio() ? null : activeWallet());
   return {
     tx: t,
-    cuentaDeLaSesion: () => activeWallet()?.address ?? null,
+    cuentaDeLaSesion: () => billetera()?.address ?? null,
     // La sesión propia (el Google de Tinkazo) no es una billetera y tampoco da cupones en Oficial: cuenta como cuenta de Google.
     cuentaDeGoogle: () =>
-      (activeWallet() as { submitsItself?: boolean } | null)?.submitsItself === true ||
+      (billetera() as { submitsItself?: boolean } | null)?.submitsItself === true ||
       ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()),
-    entrar: (volverA, billetera) =>
-      void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, ...(billetera ? { otras: true } : {}) })),
+    entrar: (volverA, conBilletera) => {
+      // Mientras la página conserva la cuenta que ya salió no se abre otra encima: se dice qué hacer.
+      if (tocaronLaCuentaQueSalio()) return;
+      void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, ...(conBilletera ? { otras: true } : {}) }));
+    },
     pasarAPrueba: () => import("./modo-ui").then((m) => m.pasarAModo("testnet")),
     puedePasarAPrueba: puedeCambiarDeModo,
     // En el mismo toque: el compartir del teléfono no espera a que baje otro archivo.
@@ -152,7 +158,7 @@ export function depsReales(): DepsDelPanel {
     activas: (cs) => cuentasActivas(cs, horizon),
     leerCuenta: (c) => leerCuenta(c, horizon),
     armar: armarCupones,
-    aprobar: (xdr, origen) => aprobarYEnviar(xdr, origen, { billetera: activeWallet(), passphrase: network.networkPassphrase, red: network.name }),
+    aprobar: (xdr, origen) => aprobarYEnviar(xdr, origen, { billetera: billetera(), passphrase: network.networkPassphrase, red: network.name }),
     listaCerrada: () => listaBloqueada(),
     ponerLista: (texto) => {
       if (listaBloqueada()) return false;
@@ -622,6 +628,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   }
 
   async function abrir(): Promise<void> {
+    // La cuenta que se propuso sola pudo salir en otra pestaña sin que el panel se repinte: se mira de nuevo antes de usarla (#718).
+    proponerLaCuenta();
     // El nombre sale solo: lo escrito, convertido, o la fecha de hoy. Nunca se pide un formato.
     const escrito = q<HTMLInputElement>("eq-evento").value;
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
@@ -1263,6 +1271,13 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   /** La cuenta que se propuso sola: si la sesión cambia (se conectó una billetera), se cambia con ella. */
   let cuentaPropuesta = deps.cuentaDeLaSesion() ?? "";
   q<HTMLInputElement>("eq-cuenta").value = cuentaPropuesta;
+  /** La propone si el campo sigue vacío o con la que se había propuesto. Lo que se escribió a mano queda. */
+  function proponerLaCuenta(): void {
+    const campo = q<HTMLInputElement>("eq-cuenta");
+    if (campo.value && campo.value !== cuentaPropuesta) return;
+    cuentaPropuesta = deps.cuentaDeLaSesion() ?? "";
+    campo.value = cuentaPropuesta;
+  }
 
   // El registro sigue donde estaba si se recargó la pantalla.
   const g = leerGuardada();
@@ -1284,13 +1299,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   return {
     raiz,
     pintar: () => {
-      // La cuenta de la sesión puede haber llegado o cambiado después: se propone si el campo sigue vacío o con la que se
-      // había propuesto. Lo que se escribió a mano queda.
-      const campo = q<HTMLInputElement>("eq-cuenta");
-      if (!campo.value || campo.value === cuentaPropuesta) {
-        cuentaPropuesta = deps.cuentaDeLaSesion() ?? "";
-        campo.value = cuentaPropuesta;
-      }
+      // La cuenta de la sesión puede haber llegado o cambiado después.
+      proponerLaCuenta();
       pintar();
     },
     revisar,
@@ -1360,5 +1370,7 @@ export function initEquiposSala(deps: DepsDelPanel = depsReales()): PanelDeEquip
   onLangChange(() => panel.pintar());
   // La sesión puede llegar después de armarse la herramienta: se vuelve a proponer la cuenta.
   document.addEventListener("tinkazo:sesion", () => panel.pintar());
+  // Y si esa persona salió en otra pestaña, su cuenta deja de verse acá también (#718).
+  document.addEventListener(CUENTA_TAPADA, () => panel.pintar());
   return panel;
 }

@@ -34,9 +34,11 @@ import type { AccionError } from "./error-accion";
 import { abrirElComprobante } from "./abrir-comprobante";
 import { pintarLeyenda } from "./leyenda";
 import { currentSession } from "./wallet-ui";
+import { laCuentaYaSalio } from "./cuenta-tapada";
 import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { pintarQrDelComprobante } from "./qr";
+import { esperaGuardarse, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
 import { listaVinoDeLuma, setList } from "./participants";
@@ -676,6 +678,8 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     return;
   }
   grabandoAhora.add(g.sello);
+  // Desde acá, antes de la firma y entre un intento y otro, la página conserva la cuenta con que se hizo (#718).
+  esperaGuardarse(raffleId, g.cuenta);
   // El aviso del sorteo de antes espera a que termine este intento para decir cómo salió (`guardarDesdeElAviso`).
   let terminarElIntento: () => void = () => undefined;
   const intento = new Promise<void>((r) => (terminarElIntento = r));
@@ -787,6 +791,8 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
   }
   terminarElIntento();
   alTerminarUnIntento(g);
+  // Al final: quien ya salió en otra pestaña sale de esta recién con el sorteo dicho y anotado.
+  if (fin.estado === "guardado" || fin.estado === "no-coincide" || fin.estado === "otra-cuenta") yaNoEsperaGuardarse(raffleId);
 }
 
 /**
@@ -808,9 +814,12 @@ const intentosEnCurso = new Map<object, Promise<void>>();
 /** Cómo terminó el último intento de grabar cada sello (`grabarAparte`): el aviso del sorteo de antes lo lee. */
 const comoTermino = new WeakMap<object, { estado: string; error?: unknown }>();
 
-/** El nombre de la cuenta entrada al sortear, si lo trae: el aviso del sorteo de antes lo dice si hace falta volver a ella. */
+/**
+ * El nombre de la cuenta entrada al sortear, si lo trae: el aviso del sorteo de antes lo dice si hace falta volver a ella. Si esa persona
+ * ya salió en otra pestaña, no va (#718): el aviso dice su cuenta en corto.
+ */
 function nombreDeLaCuenta(): { nombreDeLaCuenta?: string } {
-  const nombre = currentSession()?.name;
+  const nombre = laCuentaYaSalio() ? undefined : currentSession()?.name;
   return nombre ? { nombreDeLaCuenta: nombre } : {};
 }
 
@@ -1546,6 +1555,7 @@ async function ponerElPrimero(g: PorGrabar): Promise<void> {
     if (colaDelAviso[0] !== g) return;
     if (enMis === "guardado" || enMis === "no-coincide") {
       sacarDelAviso(g.sello);
+      dejarDeEsperarlo(g);
       return;
     }
   }
@@ -1794,6 +1804,14 @@ async function decirComoTermino(g: PorGrabar): Promise<void> {
     await anotarElMotivo(g);
   }
   if (colaDelAviso.includes(g)) ponerEstado(g, estado);
+  // Nunca llegó a sellarse, o la red dice que ya está y solo queda mirar su comprobante: acá no queda nada por guardar.
+  if (estado === "ausente" || estado === "ver") dejarDeEsperarlo(g);
+}
+
+/** El sorteo del aviso ya no espera guardarse en esta página: la cuenta de quien salió en otra pestaña no se queda por él (#718). */
+function dejarDeEsperarlo(g: PorGrabar): void {
+  const raffleId = numeroEnLaV2(g.sello);
+  if (raffleId !== undefined) yaNoEsperaGuardarse(raffleId);
 }
 
 /**
@@ -1905,7 +1923,9 @@ function mirarElAvisoDelAnterior(): void {
       const estado = estadosDelAviso.get(g.sello);
       if (colaDelAviso[0] !== g || estado === "guardando" || estado === "guardado") return;
       const enMis = h.estadoEnMisSorteos(g.sello.listHash, g.sello.round);
-      if (enMis === "guardado" || enMis === "no-coincide") sacarDelAviso(g.sello);
+      if (enMis !== "guardado" && enMis !== "no-coincide") return;
+      sacarDelAviso(g.sello);
+      dejarDeEsperarlo(g);
     })
     .catch(() => undefined);
 }
@@ -2578,6 +2598,7 @@ function mirarAlVolver(g: PorGrabar): void {
       if (porGrabar === g) porGrabar = null;
       if (fin.estado === "guardado") alGuardar(g, fin.txHash);
       else if (fin.estado === "no-coincide") alNoCoincidir(g, fin.esperados, fin.grabados);
+      yaNoEsperaGuardarse(raffleId as bigint);
     });
   }
   document.addEventListener("visibilitychange", mirar);

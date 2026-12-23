@@ -99,6 +99,7 @@ import { premiosEnSalaReal } from "./campana-premios-real";
 import { crearListaDeQuitadas } from "./campana-quitadas";
 import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
 import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaReal, listaTrabadaReal, reponerEtiquetasReal } from "./campana-pasar-real";
+import { laCuentaYaSalio } from "./cuenta-tapada";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
 import { pintarQr } from "./qr";
 import { avisarError } from "../errores/aviso";
@@ -373,7 +374,9 @@ export function depsReales(): DepsDelPanelDeCampana {
     activar: (pedido) => activarCampana(pedido),
     salaLista: () => salaPuedeActivar(),
     // El token se pide cuando hace falta y de la misma billetera que usa el alta del celular: nada lo guarda ni lo escribe.
+    // La de quien ya salió en otra pestaña no empieza nada nuevo (#718): es como no tener sesión.
     sesion: async () => {
+      if (laCuentaYaSalio()) return null;
       try {
         const m = await import("../stellar/wallet-pollar");
         return await m.pollarWallet.tokenDeSesion(ESPERA_TOKEN_MS);
