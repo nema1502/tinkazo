@@ -56,6 +56,8 @@ const COPIAS = {
   "https://www.asale.org/damer/tinkazo": "https://web.archive.org/web/20260609050837/https://www.asale.org/damer/tinkazo",
   "https://www.asale.org/damer/totora": "https://web.archive.org/web/20251216085301/https://www.asale.org/damer/totora",
   "https://www.asale.org/damer/trompo": "https://web.archive.org/web/20250907205745/https://www.asale.org/damer/trompo",
+  // La de Bolillas se guardó el 13 de diciembre de 2026, al escribir su tarjeta.
+  "https://www.asale.org/damer/bolilla": "https://web.archive.org/web/20261213131851/https://www.asale.org/damer/bolilla",
 };
 
 /** La copia anotada abre de verdad. */

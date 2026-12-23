@@ -10,7 +10,7 @@ En casi todo el mundo, un juego de azar regulado (una lotería) necesita tres co
 
 - **Reino Unido.** La ley de juego de 2005 lo dice sin vueltas: para que algo sea lotería, hay que pagar para participar. Un sorteo gratis ("free draw") no es lotería y queda fuera del control de la ley ([Gambling Act 2005, anexo 2](https://www.legislation.gov.uk/ukpga/2005/19/schedule/2)).
 - **Estados Unidos.** Lotería es premio, azar y "consideration". Por eso los sorteos de las marcas ofrecen siempre una forma gratuita de entrar, con las mismas chances ([Olshan, "Sweepstakes Law Basics"](https://www.olshanlaw.com/sweepstakes-law-basics)).
-- **Bolivia.** La Ley 060 define la promoción empresarial justamente por eso: premios por sorteo "siempre que el acceso al sorteo no implique un pago por derecho de participación" (art. 7, abajo).
+- **Bolivia.** En la Ley 060, un juego de azar es el que se paga o se apuesta para participar (art. 5, abajo). Un sorteo donde entrar es gratis no tiene esa parte.
 - **España.** Los sorteos promocionales gratuitos quedan fuera de la ley del juego, salvo el impuesto; si participar no es gratis, pasan al régimen de licencias ([DGOJ, combinaciones aleatorias](https://www.ordenacionjuego.es/en/node/69)).
 - **Argentina.** Al revés, y con el mismo efecto: prohíbe los sorteos en los que participar dependa de comprar algo ([DNU 274/2019, art. 14](https://servicios.infoleg.gob.ar/infolegInternet/anexos/320000-324999/322236/norma.htm)).
 
@@ -28,17 +28,19 @@ El texto está en [Lexivox](https://www.lexivox.org/norms/BO-L-N60.html).
 
 Un sorteo gratuito entre los asistentes de un meetup, de una feria o de un evento de comunidad se parece mucho a lo que describe esta exclusión. Si alcanza o no, lo tiene que decir un abogado (pregunta 1, abajo).
 
-**Artículo 7, las promociones empresariales:**
+**Artículo 5, qué es un juego de azar.** Aquel donde ganar o perder no depende solo de la habilidad sino de la suerte, y donde se paga o se apuesta para participar, a cambio de un premio en dinero o en especie. Sigue vigente, y es lo que sostiene la regla del producto: si se paga por entrar, es un juego de azar.
+
+**Artículo 7, lo que decía hasta mayo de 2026 de las promociones empresariales** (derogado por la Ley 1733, abajo):
 
 > "Las promociones empresariales son aquellas actividades destinadas a obtener un incremento en la venta o captación de clientes, a cambio de premios [...] mediante sorteos o por azar, siempre que el acceso al sorteo no implique un pago por derecho de participación."
 
-Cuando una empresa sortea para vender más o captar clientes, es esto. Un sorteo con premio de un patrocinador puede caer acá.
+Era la figura de una empresa que sortea para vender más o captar clientes, con el premio de un patrocinador. Hoy ya no está en la ley.
 
 ### Ley 1733 de Alivio Tributario (27 de mayo de 2026)
 
 Desde esta ley, **las promociones empresariales ya no necesitan autorización de la Autoridad de Fiscalización del Juego ni pagan impuestos por el sorteo**. La AJ lo confirmó en un comunicado del 28 de mayo de 2026, en [aj.gob.bo](https://www.aj.gob.bo/). Para Tinkazo es la mejor noticia posible: el caso del patrocinador, que antes pedía un trámite, ahora es mucho más simple.
 
-Cómo lo hace: su disposición adicional tercera elimina las referencias a las promociones empresariales de los artículos 2, 9, 35 y 36 de la Ley 060 ([Ferrere](https://www.ferrere.com/es/novedades/desregulacion-de-las-promociones-empresariales/)). El artículo 7, con la definición de arriba, no está entre los que cambian. Antes de citarlo en algo formal, conviene confirmar el texto final en la Gaceta Oficial.
+Cómo lo hace: su disposición abrogatoria y derogatoria única dice "Se deroga el Artículo 7 y sus modificaciones", y su disposición adicional tercera elimina las referencias a las promociones empresariales de los artículos 2, 9, 35 y 36 de la Ley 060 ([texto de la ley](https://bolivia.infoleyes.com/norma/8645/ley-1733), [Ferrere](https://www.ferrere.com/es/novedades/desregulacion-de-las-promociones-empresariales/)). El artículo 5 no está entre los que cambian. Antes de citarlo en algo formal, conviene confirmar el texto final en la Gaceta Oficial.
 
 ### Premios en cripto
 
@@ -77,7 +79,7 @@ El GDPR europeo se aplica a cualquier sorteo que tenga participantes en la Unió
 Tinkazo ya cumple la parte difícil por diseño, y está medido en [amenazas.md](amenazas.md):
 
 - **En la cadena viaja solo la huella** de la lista. El contrato nunca ve un nombre.
-- **Los nombres no llegan en claro a ningún servidor**: el comprobante viaja en el fragmento de la URL, el QR y los avatares se dibujan en el navegador. Al compartir o al mostrar el resultado en grande se arma un enlace corto (desde el 21 de octubre de 2026): en Cloudflare queda una copia del comprobante cifrada en el navegador, con la clave solo en el enlace. Tinkazo no la puede leer; la abre quien tenga el enlace o el QR, que dan la lista entera. No vence, para que el sorteo se pueda volver a comprobar, y la interfaz no ofrece borrarla, porque cortaría la verificación de todos los que ya la tienen: si alguien lo necesita, por ejemplo porque está en la lista, escribe a hola@tinkazo.app y Tinkazo la borra con el secreto del Worker ([workers/enlaces](../workers/enlaces/README.md)).
+- **Los nombres no llegan en claro a ningún servidor**: el comprobante viaja en el fragmento de la URL, el QR y los avatares se dibujan en el navegador. Al compartir o al mostrar el resultado en grande se arma un enlace corto (desde el 21 de octubre de 2026): en Cloudflare queda una copia del comprobante cifrada en el navegador, con la clave solo en el enlace. Desde el 22 de diciembre de 2026, también al mostrar la lista en grande o al invitar a mirar en vivo: queda la lista, cifrada igual, antes de sortear. Esa se borra cuando quien organiza termina el en vivo, o sola a las doce horas del último sorteo (con la página cerrada, la próxima vez que se abre en ese navegador). Si ahí no se vuelve a abrir, queda hasta que alguien pida borrarla. Tinkazo no las puede leer; las abre quien tenga el enlace o el QR, que dan la lista entera. La del comprobante no vence, para que el sorteo se pueda volver a comprobar, y la interfaz no ofrece borrarla, porque cortaría la verificación de todos los que ya la tienen: si alguien lo necesita, por ejemplo porque está en la lista, escribe a hola@tinkazo.app y Tinkazo la borra con el secreto del Worker ([workers/enlaces](../workers/enlaces/README.md)).
 - **Quien comparte el enlace comparte la lista**, y eso se dice: sin los nombres nadie puede recomputar.
 - **En una campaña de empresa**, el servicio de la sala guarda de cada persona anotada una huella (calculada con una clave propia de la sala, nunca su identificador), su cuenta y su nombre cifrado, que se borra con la sala, a las 24 horas de armada o antes si quien organiza la cierra ([workers/sala](../workers/sala/README.md)). El estado público solo cuenta las salidas por motivo, sin decir quiénes, y en la red queda sellada solo la huella de la lista de cuentas, sin nombres: la lista misma va en el comprobante del sorteo. Que cada cuenta esté en la lista sellada lo comprueba el propio celular leyendo la red, sin creerle a ningún servidor.
 - **En una campaña que se anota con la cuenta de Google**, sin billetera, la lista lleva una línea por persona en lugar de una cuenta ([premios.md](premios.md)). Lo que queda de la persona depende de un interruptor que nace apagado en el código. Las campañas de personas y ese interruptor están prendidos en la red principal desde el 28 de noviembre de 2026. Con el interruptor del perfil apagado, del token de Google no se guarda nada: ni el correo, ni el nombre, ni la foto, ni el identificador de la cuenta. Con el interruptor prendido en la sala y en el sitio, la sala guarda el correo, el nombre, la dirección de la foto de perfil y el identificador de la cuenta de Google, con la fecha de la primera vez que la persona se anotó, la de la última vez que entró con Google a una campaña (también al volver a una donde ya estaba) y en cuántas campañas se anotó. Es un registro y no una cuenta: por ahora no hay dónde entrar con él, y la pantalla y los términos lo llaman así. Son datos personales que Tinkazo sí puede leer. Quedan en Cloudflare, fuera de la sala del evento, y no se borran con ella: duran hasta que la persona pide borrarlos a hola@tinkazo.app. Se guardan solo si la pantalla donde se anota lo dijo antes, y los términos lo cuentan en su recuadro Si te anotás con tu cuenta de Google. Quien organiza no recibe el correo ni la foto, y el nombre sí puede verse en la pantalla del evento. Ni la lista sellada ni el comprobante llevan el correo, la foto ni el identificador. Los dos interruptores, el orden para prenderlos y cómo se atiende un pedido de borrado están en [operacion.md](operacion.md), en El perfil de quien se anota.
@@ -120,7 +122,7 @@ Las dos cosas de esta sección están hechas desde el 26 de septiembre de 2026: 
 ## Preguntas para un abogado en Bolivia
 
 1. Un sorteo gratuito entre los asistentes de un evento de comunidad, sin fines de lucro, ¿entra en la exclusión del artículo 2 de la Ley 060?
-2. Si una empresa pone el premio, ¿es una promoción empresarial del artículo 7? Con la Ley 1733, ¿queda algún trámite o aviso?
+2. Con el artículo 7 derogado por la Ley 1733, si una empresa pone el premio y entrar es gratis, ¿el sorteo queda fuera de la Ley 060? ¿Queda algún trámite o aviso?
 3. Si el premio es USDC, ¿cambia algo? ¿Qué tributa el ganador?
 4. El cobro del servicio de una campaña ya existe: la empresa manda un pago directo desde su cuenta, antes de abrir la inscripción, aparte del premio. ¿Ese cobro vuelve a Tinkazo un proveedor de servicios de activos virtuales ante la UIF?
 5. Para unos términos de uso con alcance mundial, ¿desde dónde conviene que opere Tinkazo, y qué tiene que decir sí o sí?

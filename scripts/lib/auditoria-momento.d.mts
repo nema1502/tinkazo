@@ -26,4 +26,4 @@ export declare function juntarHechos(eventos: readonly EventoDelMomento[]): Arra
 
 export declare function renglones(eventos: readonly EventoDelMomento[]): string[];
 
-export declare function auditarElMomento(o: { base: string; out: string; lang: string; cdpPort: number; selloMax: number }): Promise<number>;
+export declare function auditarElMomento(o: { base: string; out: string; lang: string; cdpPort: number; selloMax: number; conMundo?: boolean }): Promise<number>;

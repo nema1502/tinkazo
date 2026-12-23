@@ -2,7 +2,7 @@
 /**
  * Las imágenes del mundo sin WebGL, `public/juegos/mundo/<juego>.webp` y `<juego>-light.webp` (`src/games/mundo/`).
  *
- * Salen del mismo 3D de cada juego, sin letras y sin nadie de la lista: adentro se paran después las personas del sorteo. El
+ * Salen del mismo 3D de cada juego, sin letras y sin nadie de la lista (`?auditar=sin-gente` y `?gente=0`): adentro se paran después las personas del sorteo. El
  * reloj es virtual, así la misma orden da la misma foto. Sirve sin placa de video.
  *
  *   pnpm preview &
@@ -15,14 +15,16 @@ import { launch, sleep } from "./lib/browser.mjs";
 /** El segundo de cada uno en que se ve de qué juego se trata, con cuántas personas, y qué parte se guarda (x, y, ancho, alto). */
 const FOTOS = {
   race: { en: 0.6 },
-  sapo: { en: 3 },
+  sapo: { en: 0.9 },
   trompo: { en: 6, n: 6 },
   pinata: { en: 3 },
-  wheel: { en: 4, n: 12 },
+  // Con la ciudad ya encendida: antes del golpe está a oscuras.
+  wheel: { en: 37.4, n: 12 },
   // Quienes caminan entran por abajo: se guarda lo de arriba.
   guajojo: { en: 0.5, corte: [118, 0, 1044, 587] },
   toborochi: { en: 6 },
-  bolillas: { en: 6, n: 8 },
+  // El Salar y el círculo, sin la gente que ya está sentada ahí: si no, quedaría gente de más detrás de la del sorteo.
+  bolillas: { en: 0.9, n: 8, sinGente: true },
 };
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? def) : def);
@@ -30,8 +32,14 @@ const juegos = (args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsW
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const out = opt("--out", "public/juegos/mundo");
 
-/** Un reloj que avanza de a un cuadro y se para en `en`, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
-const PRELUDIO = (en) => `(() => {
+/** Un reloj que avanza hasta `en`, de a un cuadro en los últimos tres segundos, y se para ahí, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
+const PRELUDIO = (en, sinGente = false) => `(() => {
+  // La gente es una sola malla enorme, y las canicas y los bloques, copias: el lugar es todo lo demás.
+  if (${sinGente}) {
+    const P = WebGL2RenderingContext.prototype, dibuja = P.drawElements;
+    P.drawElements = function (m, n, ...r) { if (n < 9000) return dibuja.call(this, m, n, ...r); };
+    P.drawElementsInstanced = () => {};
+  }
   const RAF = requestAnimationFrame.bind(window);
   let v = 0, id = 0, v0 = -1;
   const cbs = new Map();
@@ -47,7 +55,9 @@ const PRELUDIO = (en) => `(() => {
     else if (cbs.size) {
       const lote = [...cbs.values()];
       cbs.clear();
-      v += 1000 / 64;
+      // Lejos de la hora pedida salta: el show reparte el salto en pasos chicos y dibuja solo el último.
+      const falta = v0 < 0 ? 0 : ${en * 1000} - (v - v0);
+      v += falta > 3000 ? 400 : 1000 / 64;
       for (const cb of lote) cb(v);
     }
     RAF(vuelta);
@@ -65,9 +75,9 @@ try {
     const page = await browser.open("about:blank");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(foto.en) });
-    await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}` });
-    const ok = await page.waitFor("window.__listo && document.getElementById('tres-canvas')", 60_000);
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(foto.en, foto.sinGente) });
+    await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}&auditar=sin-gente&gente=0&temporada=ninguna` });
+    const ok = await page.waitFor("window.__listo && document.getElementById('tres-canvas')", 170_000);
     if (!ok.ok) {
       console.log(`  ✗ ${juego} ${tema}: la escena no llegó`);
       mal++;

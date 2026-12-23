@@ -3,6 +3,8 @@
  * quién ganó) y lo dibuja. Una marca sale recién cuando la comprobación de verdad terminó, y con un problema no hay fiesta.
  */
 import { texto } from "../idioma";
+import { laListaCerrada } from "../lista-cerrada";
+import type { Clave } from "../personajes/clave";
 import "./movimiento";
 import { sinFlecha } from "./textos";
 
@@ -39,12 +41,12 @@ const queFalta = (): Readonly<Record<string, string>> => A_MEDIAS[Object.keys(A_
 
 /**
  * Los otros sellos de la misma lista llegan un momento después del verde y lo pueden bajar a amarillo. La fiesta y el oro los esperan,
- * con un tope: si no llegan, la página se queda con lo comprobado.
+ * con un tope: si no llegan, la página se queda con lo comprobado. Apenas se terminó de mirar, haya otros o no, ya no se espera.
  */
 const ESPERA_DE_LOS_SELLOS_MS = 2500;
 let sinEsperar = false, esperando = false;
 function yaSePuedeFestejar(): boolean {
-  if (sinEsperar || $("sec-seals")?.style.display === "block") return true;
+  if (sinEsperar || document.body.dataset.sellos === "mirados" || $("sec-seals")?.style.display === "block") return true;
   if (!esperando) setTimeout(() => {
     sinEsperar = true;
     pintar();
@@ -92,7 +94,8 @@ function pintar(): void {
   for (const { id, bien, mal, de } of TRES) {
     const fila = $(id), b = fila?.querySelector("b"), leido = estadoDeTres(leidas, de, texto, termino);
     const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);
-    const suyo = porque ? "pending" : leido;
+    // Las tres marcas salen con la fiesta: una puesta antes se podría tener que sacar.
+    const suyo = porque ? "pending" : leido === "ok" && estado === "ok" && !festeja ? "working" : leido;
     if (!fila || !b) continue;
     fila.dataset.estado = suyo;
     const k = porque ?? (suyo === "bad" || suyo === "pending" ? mal : bien);
@@ -116,32 +119,57 @@ function pintarGanadores(oro: boolean): void {
     // Mientras bajaban pudo cambiar lo comprobado: se dibuja solo si sigue siendo lo mismo.
     if (lugar.dataset.quienes !== esto) return;
     // Todo sale de los dibujos de la casa: el nombre solo elige la figura y no viaja adentro.
-    lugar.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(renglon), oro);
+    lugar.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(renglon), oro, laListaCerrada() ?? undefined);
   });
 }
 
-/** La lista con su personaje al lado de cada nombre. Con mucha gente, solo los primeros: los demás van con su nombre. */
-const CON_FIGURA = 200;
+/** Lo que dice un renglón de la lista, sin cuántas participaciones tiene. */
+const nombreDelRenglon = (fila: Element): string => [...fila.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join("").trim();
+/** Quién es cada quien en la lista que se está mirando. Se arma con el primero que se dibuja. */
+let quienes: Promise<(dice: string) => Clave | null> | null = null;
+const suya = async (f: typeof import("./figuras"), fila: Element): Promise<string> => {
+  quienes ??= f.conLaLista(laListaCerrada() ?? [...document.querySelectorAll("#v-names > i")].map(nombreDelRenglon));
+  return f.figuraChica((await quienes)(nombreDelRenglon(fila)));
+};
+/** La lista con su personaje al lado de cada nombre. Cada uno se dibuja cuando su renglón está por verse: con miles no espera nadie. */
+let ojo: IntersectionObserver | null = null;
 function vestirLaLista(): void {
-  const filas = [...document.querySelectorAll("#v-names > i")].slice(0, CON_FIGURA);
-  if (filas.length) conFiguras((f) => filas.forEach((fila) => {
-    const vieja = fila.querySelector("img");
-    if (!vieja) return;
-    const cara = document.createElement("span");
-    cara.className = "s-carita";
-    cara.innerHTML = f.figuraChica([...fila.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(""));
-    vieja.replaceWith(cara);
-  }));
+  const lista = $("v-names"), filas = [...(lista?.querySelectorAll(":scope > i") ?? [])];
+  quienes = null;
+  ojo?.disconnect();
+  if (!filas.length) return;
+  conFiguras((f) => {
+    const poner = (fila: Element): void => {
+      const cara = fila.querySelector(".s-carita");
+      if (cara && !cara.firstChild) void suya(f, fila).then((dibujo) => void (cara.innerHTML = dibujo));
+    };
+    if (typeof IntersectionObserver !== "function") return filas.forEach(poner);
+    ojo?.disconnect();
+    const este = (ojo = new IntersectionObserver((vistas) => {
+      for (const v of vistas) {
+        if (!v.isIntersecting) continue;
+        este.unobserve(v.target);
+        poner(v.target);
+      }
+    }, { root: lista, rootMargin: "300px" }));
+    for (const fila of filas) este.observe(fila);
+  });
 }
 
 function buscando(): void {
   const campo = $("v-buscar") as HTMLInputElement | null, cara = $("s-buscado");
   if (!campo || !cara) return;
+  let vez = 0;
   const poner = (): void => {
-    conFiguras((f) => void (cara.innerHTML = f.figuraChica(campo.value)));
-    cara.classList.toggle("vacia", !campo.value.trim());
-    // Lo encontrado se trae a la vista adentro de la lista, sin mover la página.
+    const esta = ++vez;
+    // Lo encontrado se trae a la vista adentro de la lista, sin mover la página. Al lado de lo que se escribe va su mismo personaje.
     const hallado = document.querySelector<HTMLElement>("#v-names i.match"), lista = $("v-names");
+    conFiguras(async (f) => {
+      const dibujo = hallado ? await suya(f, hallado) : f.figuraDelNombre(campo.value);
+      // Si mientras tanto se escribió otra letra, vale lo último.
+      if (esta === vez) cara.innerHTML = dibujo;
+    });
+    cara.classList.toggle("vacia", !campo.value.trim());
     if (hallado && lista) lista.scrollTo({ top: hallado.offsetTop - lista.clientHeight / 2 });
   };
   campo.addEventListener("input", () => queueMicrotask(poner));
@@ -160,6 +188,7 @@ mirar("v-names", () => {
   pintar();
 }, { childList: true });
 mirar("sec-seals", pintar, { attributes: true, attributeFilter: ["style"] });
+new MutationObserver(pintar).observe(document.body, { attributes: true, attributeFilter: ["data-sellos"] });
 // El panel de los premios pagados trae sus textos aparte, con la flecha que acá no va.
 mirar("pagos-cuerpo", () => {
   for (const a of document.querySelectorAll("#pagos-cuerpo .gan-enlace")) if (sinFlecha(a.textContent ?? "") !== a.textContent) a.textContent = sinFlecha(a.textContent ?? "");

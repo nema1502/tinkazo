@@ -2,16 +2,17 @@ import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
+import { alturaDeCabeza, tamDeRanita } from "../pixi/sapo-coro";
 import { planQualifier } from "../pixi/qualifier";
-import { HAND, MOMENTOS_MONEDA, MOUTH, SAPO_MAX, holeLayout, optsForArc, planThrows, type Point } from "../pixi/sapo-plan";
-import { AFTER_FINAL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, tiemposDeTiros } from "../pixi/sapo-tiempos";
+import { HAND, MOUTH, SAPO_MAX, caminoDeLaUltima, enElCamino, holeLayout, optsForArc, planThrows, type Point } from "../pixi/sapo-plan";
+import { Q_FLY, Q_SHOW, Q_WAVE, WOBBLE, tiemposDeTiros } from "../pixi/sapo-tiempos";
 import { assignSlots } from "../pixi/slots";
 import { aplicarPose, crearMapa, poseCamara, type Pose3D } from "./camara";
 import { compararPuestos, type Puesto2D } from "./prueba";
 import {
   ACENTOS, CAJON_MESA, MADERA_RUSTICA, SEGUIR, SOBRE_TAPA, TAPA_Y, TORO_R, TORO_T, ZOOM_MAX, agarraDe, alturaRana, anchoCajon, aroDestacado, cajaDeAro,
-  camaraDelSapo, camaraDelTiro, cercaniaDelTiro, colorTabla, deltaCamara, elevacionDe, encajarAntes, fondoCajon, franjaAguayo, lugarDelMundo,
-  luzDelGolpe, mezclarPose, munecaDe, perfilDelTiro, perfilSapo, pesoMoneda, poseArgolla, poseMoneda, proyectorDe, teeterSapo,
+  camaraDeLaUltima, camaraDelSapo, camaraDelTiro, cercaniaDelTiro, conCielo, colorTabla, deltaCamara, elevacionDe, encajarAntes, fondoCajon, franjaAguayo, lugarDelMundo,
+  luzDelGolpe, mezclarPose, munecaDe, perfilDeLaUltima, perfilDelTiro, perfilSapo, pesoDeLaUltima, poseArgolla, poseCoronada, proyectorDe, teeterSapo,
   tomaDeArgolla, type AgujeroSapo, type ArgollaSapo, type AroDestacado, type EstadoArgolla, type PoseArgolla,
 } from "./sapo-3d";
 
@@ -48,8 +49,9 @@ function planSapo(all: number, ganadores: number[], semilla: number) {
   const plan = assignSlots(n, prizes, rng);
   const throws = planThrows(n, plan.winnerSlots, rng, optsForArc(story.arc), true);
   const tSeated = Q_SHOW + Q.waves.length * Q_WAVE + Q_FLY;
-  const linea = tiemposDeTiros(throws, last, tSeated);
-  return { L, plan, throws, linea, Q, last };
+  const linea = tiemposDeTiros(throws, last, tSeated, all);
+  const camino = prizes.length === 1 ? caminoDeLaUltima(n, plan.winnerSlots[0] as number, story.arc, rng) : null;
+  return { L, plan, throws, linea, Q, last, camino };
 }
 
 /** La pantalla de ejemplo: centro, píxeles por unidad de la mesa y aplastamiento (ancho 1366 y celular 390). */
@@ -193,13 +195,14 @@ describe("ninguna argolla se mete por debajo de la tapa fuera de un agujero", ()
     }
   });
 
-  it("solo en el 2D hay un estado que se hunde: el 3D no inventa ningún hundimiento propio", () => {
+  it("la argolla de un acierto no se hunde: queda puesta en la cabeza de su ranita, y lo dice el 2D recién cuando cayó", () => {
     const f = fuente("../pixi/sapo.ts");
-    // "hunde" lo produce tokenAt únicamente en la rama del tiro que entra (kind === "hit").
-    const idx = f.indexOf('st: "hunde"');
+    const idx = f.indexOf('st: "corona"');
     expect(idx).toBeGreaterThan(0);
-    const antes = f.slice(Math.max(0, idx - 400), idx);
-    expect(antes).toContain('o.th.kind === "hit"');
+    expect(f.slice(Math.max(0, idx - 400), idx)).toContain('o.th.kind === "hit"');
+    expect(f).not.toContain('st: "hunde"');
+    // Mientras vuela hay una argolla. Con la corona puesta, la dibuja su propia malla.
+    expect(poseArgolla(arg("corona", { agujero: 2, edad: 0.4 }), BR, FR, MANO, BOCA).visible).toBe(false);
   });
 });
 
@@ -245,12 +248,17 @@ describe("la cámara 3D sigue al director y no sabe quién gana", () => {
     expect(firma).not.toMatch(/ganador|winner|slot/i);
   });
 
-  it("la luz baja al golpe en 0,25 s y vuelve un poco mientras dura el cartel", () => {
+  it("la luz nunca baja: con la lluvia los focos suben un cuarto y se quedan así", () => {
     expect(luzDelGolpe(5, -1)).toBe(1);
     expect(luzDelGolpe(5, 6)).toBe(1);
-    expect(luzDelGolpe(6.25, 6)).toBeCloseTo(0.5, 2);
-    expect(luzDelGolpe(8, 6)).toBeGreaterThan(0.6);
-    expect(luzDelGolpe(8, 6)).toBeLessThan(0.75);
+    let antes = 1;
+    for (let t = 6; t < 12; t += 0.02) {
+      const l = luzDelGolpe(t, 6);
+      expect(l).toBeGreaterThanOrEqual(antes - 1e-9);
+      expect(l - antes).toBeLessThan(0.03);
+      antes = l;
+    }
+    expect(antes).toBeCloseTo(1.25, 6);
   });
 });
 
@@ -284,7 +292,7 @@ describe("los adornos de la mesa van con los cinco acentos de la casa", () => {
     const codigo = fuente("sapo-3d.ts");
     expect(codigo).toContain("ACENTOS[tema][i % 5]");
     expect(codigo).toContain("hex(franjaAguayo(tema, k))");
-    expect(codigo).toContain("texturaAguayo(tema)");
+    expect(codigo).toContain("texturaAguayo(tema");
   });
 });
 
@@ -484,6 +492,7 @@ const PANTALLAS_WH = [
   { ...(PANTALLAS[1] as (typeof PANTALLAS)[number]), w: 390, h: 844, mano: { x: 0.9, y: 1.55 + 0.5 } },
 ];
 const DEG = Math.PI / 180;
+type Punto = { x: number; y: number; z: number };
 
 /** Proyecta puntos del mundo 3D con la pose dada, en píxeles de la pantalla (z mayor que 1: detrás de la cámara). */
 function proyectar(pose: Pose3D, w: number, h: number, pts: readonly (readonly [number, number, number])[]): { x: number; y: number; z: number }[] {
@@ -543,9 +552,9 @@ describe("la cámara de cada tiro: baja, gira hacia la mano y sigue a la argolla
     expect(cercaniaDelTiro([arg("rueda", { edad: 0, suelo: { x: 0.6, y: 0.1 } })], [], 9.5).cerca).toBe(0);
   });
 
-  it("la última argolla no usa esta cámara: tiene la suya (la de la moneda)", () => {
+  it("la última argolla no usa esta cámara: tiene la suya", () => {
     expect(cercaniaDelTiro([arg("vuelo", { u: 0.5, ultima: true })], [], 5).cerca).toBe(0);
-    expect(cercaniaDelTiro([arg("hunde", { u: 0.2, edad: 0.1, ultima: true })], [golpe(5)], 5.1).cerca).toBe(0);
+    expect(cercaniaDelTiro([arg("corona", { edad: 0.1, ultima: true })], [golpe(5)], 5.1).cerca).toBe(0);
   });
 
   it("el ángulo del tiro: más baja y del lado de la mano, sin marear y sin pasar el tope de acercamiento", () => {
@@ -596,7 +605,7 @@ describe("la cámara de cada tiro: baja, gira hacia la mano y sigue a la argolla
 
   it("depende solo de las argollas, los golpes y el reloj: no recibe quién gana", () => {
     const src = fuente("sapo-3d.ts");
-    for (const [desde, hasta] of [["export function cercaniaDelTiro", "export function camaraDelTiro"], ["export function camaraDelTiro", "export function perfilDelTiro"], ["export function pesoMoneda", "export function poseMoneda"]] as const) {
+    for (const [desde, hasta] of [["export function cercaniaDelTiro", "export function camaraDelTiro"], ["export function camaraDelTiro", "export function perfilDelTiro"]] as const) {
       const firma = src.slice(src.indexOf(desde), src.indexOf(hasta));
       expect(firma.length).toBeGreaterThan(40);
       expect(firma).not.toMatch(/ganador|winner|slot/i);
@@ -604,8 +613,8 @@ describe("la cámara de cada tiro: baja, gira hacia la mano y sigue a la argolla
   });
 });
 
-describe("la última argolla, desde la argolla: del lanzamiento con zoom hasta verla entrar", () => {
-  it("la toma de cada argolla es la del plan: la del último tiro (el acierto del último ganador) es la de la moneda", () => {
+describe("la última argolla: la cámara mira al sapo del medio y va de frente a la coronada recién cuando cayó", () => {
+  it("la toma de cada argolla es la del plan: la del último tiro (el acierto del último ganador) es la suya", () => {
     for (const personas of [5, 18, 30]) {
       for (const semilla of [1, 2, 3, 4, 5, 6]) {
         const ganadores = [semilla % personas, (semilla + 2) % personas].slice(0, semilla % 2 ? 1 : 2);
@@ -613,46 +622,103 @@ describe("la última argolla, desde la argolla: del lanzamiento con zoom hasta v
         // El 2D le pasa `ultima: o.final` (sapo.ts, argollas3): el 3D elige la toma con eso.
         throws.forEach((_, i) => {
           const final = (linea.tiros[i] as { final: boolean }).final;
-          expect(tomaDeArgolla(arg("vuelo", { ultima: final }))).toBe(i === throws.length - 1 ? "moneda" : "seguir");
+          expect(tomaDeArgolla(arg("vuelo", { ultima: final }))).toBe(i === throws.length - 1 ? "ultima" : "seguir");
         });
         expect(throws[throws.length - 1]?.kind).toBe("hit");
         expect(throws[throws.length - 1]?.targetSlot).toBe(plan.winnerSlots[last]);
       }
     }
-    // La mano todavía no es la toma de la moneda: el 2D la manda sin `ultima`.
+    // La mano todavía no es la toma: el 2D la manda sin `ultima`.
     expect(tomaDeArgolla(arg("mano"))).toBe("seguir");
   });
 
-  it("entra con la suelta, sigue todo el vuelo y la caída, y suelta la cámara antes de la corona", () => {
-    expect(pesoMoneda([]).peso).toBe(0);
-    expect(pesoMoneda([arg("mano")]).peso).toBe(0);
-    expect(pesoMoneda([arg("vuelo", { u: 0.5 })]).peso).toBe(0);
-    expect(pesoMoneda([arg("vuelo", { u: 0, ultima: true })]).peso).toBe(0);
-    expect(pesoMoneda([arg("vuelo", { u: MOMENTOS_MONEDA.vuela, ultima: true })]).peso).toBeCloseTo(1, 9);
+  it("se arrima con la suelta, sin saltos, y no va de frente a nadie hasta que la argolla cayó", () => {
+    expect(pesoDeLaUltima([])).toEqual({ cerca: 0, frente: 0, agujero: -1 });
+    expect(pesoDeLaUltima([arg("vuelo", { u: 0.5 })])).toEqual({ cerca: 0, frente: 0, agujero: -1 });
     let antes = 0;
-    for (let i = 0; i <= 50; i++) {
-      const u = i / 50;
-      const m = pesoMoneda([arg("rueda"), arg("vuelo", { u, ultima: true })]);
-      expect(m.peso).toBeGreaterThanOrEqual(antes - 1e-9);
-      expect(m.peso - antes).toBeLessThan(0.25);
-      expect(m.s).toBeCloseTo(u, 9);
-      antes = m.peso;
+    for (let i = 0; i <= 100; i++) {
+      const m = pesoDeLaUltima([arg("vuelo", { u: i / 100, ultima: true })]);
+      expect(m.frente).toBe(0);
+      expect(m.agujero).toBe(-1);
+      expect(m.cerca).toBeGreaterThanOrEqual(antes - 1e-9);
+      expect(m.cerca - antes).toBeLessThan(0.12);
+      antes = m.cerca;
     }
-    // Mientras se hunde (y un rato después), la cámara sigue en el agujero; antes de la corona vuelve la del director.
-    for (let edad = 0; edad <= SINK + 0.25; edad += 0.05) expect(pesoMoneda([arg("hunde", { u: Math.min(1, edad / SINK), edad, ultima: true })]).peso).toBeCloseTo(1, 9);
-    let previo = 1;
-    for (let edad = SINK; edad <= AFTER_FINAL; edad += 0.05) {
-      const p = pesoMoneda([arg("hunde", { u: 1, edad, ultima: true })]).peso;
-      expect(p).toBeLessThanOrEqual(previo + 1e-9);
-      expect(previo - p).toBeLessThan(0.12);
-      previo = p;
+    // También callada en la boca del sapo.
+    expect(pesoDeLaUltima([arg("oculta", { u: 0.5, ultima: true })]).frente).toBe(0);
+    let frente = 0;
+    for (let edad = 0; edad <= 1; edad += 0.02) {
+      const m = pesoDeLaUltima([arg("corona", { edad, ultima: true, agujero: 4 })]);
+      expect(m.cerca).toBe(1);
+      expect(m.frente).toBeGreaterThanOrEqual(frente - 1e-9);
+      expect(m.frente - frente).toBeLessThan(0.09);
+      frente = m.frente;
+      expect(m.agujero).toBe(4);
     }
-    expect(pesoMoneda([arg("hunde", { u: 1, edad: AFTER_FINAL - 0.05, ultima: true })]).peso).toBe(0);
-    // Las otras argollas que se hunden (los premios de antes) no la usan.
-    expect(pesoMoneda([arg("hunde", { u: 0.5, edad: 0.2 })]).peso).toBe(0);
+    expect(frente).toBe(1);
   });
 
-  it("mezclar es continuo: con peso 0 es la del director, con 1 la de la moneda", () => {
+  it("mientras la argolla anda por el aire la cámara es la misma vaya a quien vaya: no recibe dónde está", () => {
+    const con = (suelo: Point) => pesoDeLaUltima([arg("vuelo", { u: 0.7, ultima: true, suelo })]);
+    const L = holeLayout(SAPO_MAX);
+    for (const h of L.holes) expect(con(h)).toEqual(con(MOUTH));
+    const cam = { x: 683, y: 384, zoom: 1.05, rot: 0, sacudonX: 0, sacudonY: 0 };
+    expect(camaraDeLaUltima(cam, 0)).toEqual(cam);
+    expect(camaraDeLaUltima(cam, 1)).toEqual({ ...cam, zoom: 1.05 * 1.12 });
+    const src = fuente("sapo-3d.ts");
+    const firma = src.slice(src.indexOf("export function pesoDeLaUltima"), src.indexOf("export function poseCoronada"));
+    expect(firma).not.toMatch(/ganador|winner|slot|suelo/i);
+    // Y el director del 2D tampoco la sigue.
+    const dos = fuente("../pixi/sapo.ts"), rama = dos.slice(dos.indexOf("} else if (cur.final) {"), dos.indexOf("// El agujero de cerca"));
+    expect(rama).not.toMatch(/tok\./);
+  });
+
+  it("con esa cámara se ven las doce, enteras y en puntas de pie, y la argolla en todo su camino", () => {
+    const L = holeLayout(SAPO_MAX);
+    for (const pant of PANTALLAS_WH) {
+      const parado = pant.h > pant.w, tam = tamDeRanita(parado), alto = alturaDeCabeza(L.holeR, parado);
+      const perfil = conCielo(perfilDeLaUltima(perfilSapo(pant.mesa.tilt, deltaCamara(20, 0.5, -1)), 1), pant.mesa.tilt, 1);
+      const cam = camaraDeLaUltima({ x: pant.w / 2, y: pant.h / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 }, 1);
+      const { px, pz, K, Kz } = lugarDelMundo(crearMapa(perfil, pant.u), pant.mesa), pose = poseCamara(cam, pant.h, pant.u, perfil);
+      const pts = L.holes.flatMap((h) => ([[-1, 0], [1, 0], [0, alto]] as const).map(([dx, y]) => [px + K * (h.x + dx * L.holeR * tam), K * y, pz + Kz * h.y] as const));
+      for (const q of proyectar(pose, pant.w, pant.h, pts)) expect(adentro(q, pant.w, pant.h), `${pant.nombre}: ${q.x},${q.y}`).toBe(true);
+      for (let semilla = 1; semilla <= 24; semilla++) {
+        const { camino } = planSapo(12, [semilla % 12], semilla);
+        for (let i = 12; i <= 100; i++) {
+          const p = enElCamino(camino ?? [], pant.mano, L, alto, i / 100);
+          // La tapada la tira al cielo: sale del cuadro por arriba, y vuelve.
+          if (p.alto > 1.2) continue;
+          const [q] = proyectar(pose, pant.w, pant.h, [[px + K * p.x, K * p.alto, pz + Kz * p.y]]);
+          expect(adentro(q as { x: number; y: number; z: number }, pant.w, pant.h), `${pant.nombre} semilla ${semilla} u ${i / 100}: ${q?.x},${q?.y}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("de frente a la coronada: se la ve entera en la mitad de abajo, grande, y el sapo del medio nunca queda adelante", () => {
+    for (const n of [2, 5, 12]) {
+      const L = holeLayout(n);
+      for (const pant of PANTALLAS_WH) {
+        const parado = pant.h > pant.w, tam = tamDeRanita(parado), lugar = lugarDelMundo(crearMapa(perfilSapo(pant.mesa.tilt), pant.u), pant.mesa), hondo = lugar.Kz / lugar.K;
+        for (const h of L.holes) for (const golpe of [-1, 0, 0.5]) {
+          const pose = poseCoronada(h, L.holeR, tam, lugar, pant.w / pant.h, golpe), R = L.holeR * tam;
+          const en = (y: number, dx = 0) => [lugar.px + lugar.K * (h.x + dx), lugar.K * y, lugar.pz + lugar.Kz * h.y] as const;
+          const [pie, corona, izq, der] = proyectar(pose, pant.w, pant.h, [en(0), en(2.6 * R), en(R, -1.1 * R), en(R, 1.1 * R)]) as [Punto, Punto, Punto, Punto];
+          for (const q of [pie, corona, izq, der]) expect(adentro(q, pant.w, pant.h, 8), `${pant.nombre} n${n} ${h.x},${h.y}: ${q.x},${q.y}`).toBe(true);
+          expect(corona.y).toBeGreaterThan(pant.h * 0.36);
+          expect(Math.abs(der.x - izq.x)).toBeGreaterThan(Math.min(pant.w, pant.h) * 0.085);
+          // De la cámara a su cara, la línea pasa por arriba o por el costado del sapo.
+          const [cx, cy, cz] = [(pose.pos[0] - lugar.px) / lugar.K, pose.pos[1] / lugar.K, (pose.pos[2] - lugar.pz) / lugar.K], hz = h.y * hondo, cara = 0.8 * R;
+          for (let f = 0; f <= 1; f += 0.01) {
+            const x = h.x + (cx - h.x) * f, y = cara + (cy - cara) * f, z = hz + (cz - hz) * f;
+            expect(y > 1.42 * FR || Math.hypot(x / 0.4, z / 0.32) > 1, `${pant.nombre} n${n} ${h.x},${h.y} a ${f}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("mezclar es continuo: con peso 0 es la del director, con 1 la de la coronada", () => {
     const a: Pose3D = { pos: [0, 10, 20], mira: [0, 0, 0], fov: 0.5, giro: 0.1 };
     const b: Pose3D = { pos: [4, 2, 6], mira: [2, 0, -3], fov: 0.7, giro: 0 };
     expect(mezclarPose(a, b, 0)).toEqual(a);
@@ -661,82 +727,6 @@ describe("la última argolla, desde la argolla: del lanzamiento con zoom hasta v
     expect(m.pos).toEqual([2, 6, 13]);
     expect(m.fov).toBeCloseTo(0.6, 9);
   });
-
-  /** Las dos maneras en que vuela la última argolla en el 2D (`tokenAt`): derecho al agujero, o al labio de la rana y de ahí al agujero. */
-  const LABIO = 0.62;
-  function vuelo(mano: Point, landing: Point, u: number, labio: boolean): { suelo: Point; alto: number } {
-    if (!labio) return { suelo: { x: mano.x + (landing.x - mano.x) * u, y: mano.y + (landing.y - mano.y) * u }, alto: 4 * 0.95 * u * (1 - u) };
-    if (u < LABIO) {
-      const k = u / LABIO;
-      return { suelo: { x: mano.x + (MOUTH.x - mano.x) * k, y: mano.y + (MOUTH.y - mano.y) * k }, alto: 4 * 0.95 * k * (1 - k) };
-    }
-    const k = (u - LABIO) / (1 - LABIO);
-    return { suelo: { x: MOUTH.x + (landing.x - MOUTH.x) * k, y: MOUTH.y + (landing.y - MOUTH.y) * k }, alto: 4 * 0.95 * 0.35 * k * (1 - k) };
-  }
-
-  for (const pant of PANTALLAS_WH) {
-    it(`${pant.nombre}: la argolla siempre en cuadro, la cámara sobre la mesa y la rana, se acerca, sin saltos, y al final se ve el agujero`, () => {
-      for (const personas of [5, 12, 30]) {
-        for (const semilla of [1, 2, 3, 4, 5, 6, 7, 8]) {
-          const { throws, L } = planSapo(personas, [semilla % personas], semilla);
-          const fin = throws[throws.length - 1] as (typeof throws)[number];
-          const perfil = perfilSapo(pant.mesa.tilt);
-          const mapa = crearMapa(perfil, pant.u);
-          const lugar = lugarDelMundo(mapa, pant.mesa);
-          const director = poseCamara({ x: pant.w / 2, y: pant.h / 2, zoom: ZOOM_MAX, rot: 0, sacudonX: 0, sacudonY: 0 }, pant.h, pant.u, perfil);
-          const manoMundo = [pant.mano.x, 0.13, pant.mano.y] as const;
-          for (const labio of [false, true]) {
-            let previa: Pose3D | null = null;
-            let distPrevia = Infinity;
-            const muestras: { u: number; estado: EstadoArgolla; edad: number }[] = [];
-            for (let i = 0; i <= 60; i++) muestras.push({ u: i / 60, estado: "vuelo", edad: 0 });
-            for (let i = 1; i <= 10; i++) muestras.push({ u: Math.min(1, (i * 0.05) / SINK), estado: "hunde", edad: i * 0.05 });
-            for (const mu of muestras) {
-              const v = mu.estado === "vuelo" ? vuelo(pant.mano, fin.landing, mu.u, labio) : { suelo: fin.landing, alto: 0 };
-              const a = arg(mu.estado, { u: mu.u, edad: mu.edad, suelo: v.suelo, alto: v.alto, ultima: true });
-              const m = pesoMoneda([a]);
-              const p = poseArgolla(a, BR, FR, manoMundo, BOCA);
-              const moneda = poseMoneda(a, m.s, p, pant.mano, FR, lugar, pant.w / pant.h);
-              const pose = mezclarPose(director, moneda, m.peso);
-              // La cámara de la moneda va por encima de la tapa y de la rana (en unidades de la mesa).
-              const camX = (moneda.pos[0] - lugar.px) / lugar.K, camY = moneda.pos[1] / lugar.K, camZ = (moneda.pos[2] - lugar.pz) / lugar.Kz;
-              expect(camY).toBeGreaterThan(0.2);
-              expect(camY).toBeGreaterThan(alturaRana(camX, camZ, FR) + 0.1);
-              // La argolla se ve: en la pantalla, con margen.
-              const coin = [lugar.px + lugar.K * p.x, lugar.K * Math.max(p.y, 0), lugar.pz + lugar.Kz * p.z] as const;
-              const [q] = proyectar(pose, pant.w, pant.h, [coin]);
-              expect(adentro(q as { x: number; y: number; z: number }, pant.w, pant.h, Math.min(pant.w, pant.h) * 0.08), `${personas}/${semilla} labio ${labio} u ${mu.u} ${mu.estado}: ${q?.x},${q?.y}`).toBe(true);
-              // Se acerca: la cámara de la moneda nunca se aleja de la argolla mientras vuela, y termina mucho más cerca que el director.
-              // (En unidades de la mesa: el mundo estira la profundidad por `Kz`, y medida en el 3D la distancia cambiaría con el rumbo.)
-              const d = Math.hypot((moneda.pos[0] - coin[0]) / lugar.K, (moneda.pos[1] - coin[1]) / lugar.K, (moneda.pos[2] - coin[2]) / lugar.Kz);
-              if (mu.estado === "vuelo" && mu.u > 0) expect(d, `${personas}/${semilla} labio ${labio} u ${mu.u}`).toBeLessThanOrEqual(distPrevia + 1e-6);
-              if (mu.estado === "vuelo") distPrevia = d;
-              // Sin saltos: entre una muestra y la siguiente (unos 2 cuadros), la cámara se mueve poco. En la suelta viaja
-              // desde la del director, y ese viaje se reparte: ningún paso lleva más de un sexto del camino que falta.
-              if (previa) {
-                const lejos = Math.hypot(director.pos[0] - moneda.pos[0], director.pos[1] - moneda.pos[1], director.pos[2] - moneda.pos[2]) / lugar.K;
-                const paso = Math.hypot(pose.pos[0] - previa.pos[0], pose.pos[1] - previa.pos[1], pose.pos[2] - previa.pos[2]) / lugar.K;
-                const pasoMira = Math.hypot(pose.mira[0] - previa.mira[0], pose.mira[1] - previa.mira[1], pose.mira[2] - previa.mira[2]) / lugar.K;
-                expect(paso, `${personas}/${semilla} labio ${labio} u ${mu.u}`).toBeLessThan(0.35 + lejos / 6);
-                expect(pasoMira, `${personas}/${semilla} labio ${labio} u ${mu.u}`).toBeLessThan(0.35 + lejos / 6);
-              }
-              previa = pose;
-            }
-            // Al final, de cerca: el agujero del ganador ocupa una buena parte de la pantalla.
-            const hoyo = L.holes.reduce((m, h) => (Math.hypot(h.x - fin.landing.x, h.y - fin.landing.y) < Math.hypot(m.x - fin.landing.x, m.y - fin.landing.y) ? h : m));
-            const final = poseMoneda(arg("hunde", { u: 0.5, edad: 0.25, suelo: fin.landing, ultima: true }), 1, poseArgolla(arg("hunde", { u: 0.5, suelo: fin.landing }), BR, FR, manoMundo, BOCA), pant.mano, FR, lugar, pant.w / pant.h);
-            const [c, b] = proyectar(final, pant.w, pant.h, [[lugar.px + lugar.K * hoyo.x, 0, lugar.pz + lugar.Kz * hoyo.y], [lugar.px + lugar.K * (hoyo.x + L.holeR), 0, lugar.pz + lugar.Kz * hoyo.y]]);
-            expect(adentro(c as { x: number; y: number; z: number }, pant.w, pant.h, Math.min(pant.w, pant.h) * 0.15)).toBe(true);
-            const [cd] = proyectar(director, pant.w, pant.h, [[lugar.px + lugar.K * hoyo.x, 0, lugar.pz + lugar.Kz * hoyo.y]]);
-            const [bd] = proyectar(director, pant.w, pant.h, [[lugar.px + lugar.K * (hoyo.x + L.holeR), 0, lugar.pz + lugar.Kz * hoyo.y]]);
-            const radioMoneda = Math.hypot((b?.x ?? 0) - (c?.x ?? 0), (b?.y ?? 0) - (c?.y ?? 0));
-            const radioDirector = Math.hypot((bd?.x ?? 0) - (cd?.x ?? 0), (bd?.y ?? 0) - (cd?.y ?? 0));
-            expect(radioMoneda).toBeGreaterThan(radioDirector * 2.5);
-          }
-        }
-      }
-    });
-  }
 });
 
 /* ===================================================================== la mano articulada y el suspenso del borde */

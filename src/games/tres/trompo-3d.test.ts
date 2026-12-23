@@ -85,7 +85,7 @@ describe("el ruedo y los trompos caen donde el 2D los pone", () => {
     });
   }
 
-  it("la cámara se baja al mismo ángulo con que el 2D aplasta el ruedo: el ruedo se ve con el mismo alto en la pantalla", () => {
+  it("el mapa mira con el ángulo con que el 2D aplasta el ruedo: estirado así, el ruedo del piso es un círculo de verdad", () => {
     expect(Math.sin(PERFIL_TROMPO.elevacion)).toBeCloseTo(APLASTADO_2D, 12);
     expect(PERFIL_TROMPO.zc).toBeCloseTo(1 / APLASTADO_2D, 12);
     expect(PERFIL_TROMPO.azimut).toBe(0);
