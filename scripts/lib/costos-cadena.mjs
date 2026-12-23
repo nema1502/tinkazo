@@ -32,13 +32,14 @@ const iso = (seg) => new Date(seg * 1000).toISOString().replace(".000Z", "Z");
 
 /**
  * Todas las transacciones de una cuenta en Horizon, de la más vieja a la más nueva, con su sobre. Una cuenta que no existe
- * (404) no tiene historial: lista vacía. Se pagina de a `limite` siguiendo el cursor.
+ * (404) no tiene historial: lista vacía. Se pagina de a `limite` siguiendo el cursor. Con `conFallidas` trae también las que
+ * fallaron, que pagan comisión igual y Horizon no muestra si no se le piden.
  */
-export async function traerTransaccionesDeCuenta(horizon, cuenta, { fetch: f = fetch, limite = 200, alPagina = () => {} } = {}) {
+export async function traerTransaccionesDeCuenta(horizon, cuenta, { fetch: f = fetch, limite = 200, alPagina = () => {}, conFallidas = false } = {}) {
   const todas = [];
   let cursor = null;
   for (;;) {
-    const url = `${horizon}/accounts/${cuenta}/transactions?order=asc&limit=${limite}${cursor ? `&cursor=${cursor}` : ""}`;
+    const url = `${horizon}/accounts/${cuenta}/transactions?order=asc&limit=${limite}${conFallidas ? "&include_failed=true" : ""}${cursor ? `&cursor=${cursor}` : ""}`;
     const j = await pedirJson(url, { fetch: f });
     const regs = j?._embedded?.records ?? [];
     todas.push(...regs);

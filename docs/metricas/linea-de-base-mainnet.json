@@ -1,0 +1,266 @@
+{
+  "red": "mainnet",
+  "queEs": "Lo que costaba un sorteo en la red principal por el camino de firma de hoy, antes del primer sello con la llave. Es la línea de base: contra esto se compara lo que cueste con la llave, y no se cambia nunca. Sin cuentas, listas ni nombres. Las comisiones están en stroops: 10 000 000 stroops son 1 XLM.",
+  "comoSeComprueba": "node scripts/metricas-cadena.mjs --comprobar-linea-de-base",
+  "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+  "ventana": {
+    "desde": "2026-11-30T00:00:00Z",
+    "hastaLedger": 66140950,
+    "hasta": "2026-12-23T03:22:37Z"
+  },
+  "camino": {
+    "nombre": "firma-de-hoy",
+    "definicion": "El sello lo firma la cuenta de quien organiza, con la firma conjunta del proveedor de billeteras. El sorteo lo manda nuestro servidor. Las dos comisiones las paga la cuenta de comisiones del servicio.",
+    "comoSeReconoce": "Quien organiza es una cuenta común, la transacción del sello sale de esa cuenta y la comisión la paga el servicio. El sorteo sale de la cuenta con la que sortea el servicio.",
+    "loQueNoSeVe": "La firma conjunta no se ve en la red: la cuenta figura con una sola firma. Si alguien selló con su propia billetera y el servicio le pagó la comisión, cuenta igual."
+  },
+  "regla": {
+    "creditosPorConfirmacionConCofirma": 20,
+    "creditosPorDolar": 100,
+    "aclaracion": "Los créditos no están en la red: son lo que cobra el proveedor de billeteras por cada confirmación, según la regla que usaba Tinkazo el día del corte (docs/metricas/caminos.json). La orden de comprobar repite la cuenta con esa misma regla, pero no puede comprobar la regla en la red. Son un máximo. El sello lleva una confirmación y el sorteo que manda el servidor, ninguna."
+  },
+  "numeracion": {
+    "sellosHastaElCorte": 25,
+    "ledgerDelPrimerSello": 65426702,
+    "aclaracion": "El contrato numera los sorteos de 1 en adelante, en el orden en que entran los sellos."
+  },
+  "sellosConLaLlave": 0,
+  "sellosPorOtroCamino": 0,
+  "intentosFallidos": {
+    "aclaracion": "Un sello o un sorteo que falla también paga comisión. Se buscan entre todo lo que pagaron las cuentas del servicio, y los de la ventana van acá, fuera de las medianas.",
+    "cuantos": 0,
+    "comisionStroops": 0,
+    "lista": []
+  },
+  "medianas": {
+    "sorteos": 11,
+    "comisionSelloStroops": 814082,
+    "comisionSorteoStroops": 669474,
+    "comisionTotalStroops": 1483556,
+    "creditos": 20,
+    "dolaresDeCreditos": 0.2
+  },
+  "sorteos": [
+    {
+      "id": 13,
+      "selloTx": "b81f928b36f40afb52c10b438b65c158a1b9df8923ebd1c0cde06c6be906307c",
+      "sorteoTx": "a2c12dd431d6ca83726184ac17f63bd0c2b4d7da7962d761b27a221dd3c310f1",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-11-30T12:40:32Z",
+      "sorteadoEn": "2026-11-30T12:41:42Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 14,
+      "selloTx": "fdc0668f671f4af751f7f0ba9c9ec3dcf508e2838836b159e8e7123d0e88489a",
+      "sorteoTx": "62064842cbacdee7cfc39058e9d5d649ed118bb23f7784f176da447587f838e8",
+      "comisionSelloStroops": 794024,
+      "comisionSorteoStroops": 723037,
+      "comisionTotalStroops": 1517061,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-01T18:18:11Z",
+      "sorteadoEn": "2026-12-01T18:19:21Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 15,
+      "selloTx": "bc16ab70e020a957634b61ce536be85f1ab277f78a709089f21429a32546613b",
+      "sorteoTx": "7329594e5ad6e07cc44c53c6870571ac92912d6c0c5c9dae57c548c56e6d16ea",
+      "comisionSelloStroops": 807396,
+      "comisionSorteoStroops": 696234,
+      "comisionTotalStroops": 1503630,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-01T18:24:31Z",
+      "sorteadoEn": "2026-12-01T18:25:41Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 16,
+      "selloTx": "5c1bec0ad87dc7d7b75eb0daaef16a18074777abd7b8fefce3d861a67d907a9f",
+      "sorteoTx": null,
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": null,
+      "comisionTotalStroops": null,
+      "creditos": {
+        "sello": 20,
+        "sorteo": null,
+        "total": null
+      },
+      "selladoEn": "2026-12-05T20:25:54Z",
+      "sorteadoEn": null,
+      "entraEnLasMedianas": false,
+      "porQueNoEntra": "Quedó sellado y sin sortear hasta el corte: pagó el sello y no tiene comisión del sorteo."
+    },
+    {
+      "id": 17,
+      "selloTx": "2c19e2b3bba52985474e160b091d0e1726b0d3f8a3d8b1a1e7fb6b46958c6c1b",
+      "sorteoTx": "587b7238163fa6ad1b031369cffdaf89d14a70ac3b9763d3d504d8b3a9214a08",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-05T20:32:49Z",
+      "sorteadoEn": "2026-12-05T20:33:59Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 18,
+      "selloTx": "22218ffeb89a3505b2c74a2fd6ce0f63e61141ec211e0f0486c9c3c1f087b3b1",
+      "sorteoTx": "459cabeaa71bbc3dcd991a1f7424f0345c4c848b0760dbd5cf0cdeb7a51a8cc0",
+      "comisionSelloStroops": 814084,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483558,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-05T20:34:59Z",
+      "sorteadoEn": "2026-12-05T20:36:09Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 19,
+      "selloTx": "759b5da0abbcfb8b13c50347bcbc984931dd56f395603c60450e981d9ec8d571",
+      "sorteoTx": "27a7a9aeb0f8b6764eda789ecb1c5152513b232ba2194dd050ea5d93abe48274",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-05T20:37:04Z",
+      "sorteadoEn": "2026-12-05T20:38:14Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 20,
+      "selloTx": "87820ea498272a93a6e326876fb34ee1ca4d9e1b0062b184933d3ac0b05eb536",
+      "sorteoTx": null,
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": null,
+      "comisionTotalStroops": null,
+      "creditos": {
+        "sello": 20,
+        "sorteo": null,
+        "total": null
+      },
+      "selladoEn": "2026-12-05T20:41:09Z",
+      "sorteadoEn": null,
+      "entraEnLasMedianas": false,
+      "porQueNoEntra": "Quedó sellado y sin sortear hasta el corte: pagó el sello y no tiene comisión del sorteo."
+    },
+    {
+      "id": 21,
+      "selloTx": "012d5682bbf1d407367a4628bed81cb722a4b81d71f379a460e0063cb1e775a3",
+      "sorteoTx": "5330cc870f030b9f35fa52534974abf583fda394f56a1f21bd2b20fdefe111f5",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-15T20:14:13Z",
+      "sorteadoEn": "2026-12-15T20:15:48Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 22,
+      "selloTx": "c4a3ed0967722c2e6ab4632c955a485a7e330b3514017dc635cdf89bcbaecb5d",
+      "sorteoTx": "a2f4d1c0359c1d1f3f27c5fcbb556afd7898b4153553c5f0bd6c6ad71ae6cc8d",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-16T23:50:54Z",
+      "sorteadoEn": "2026-12-16T23:52:04Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 23,
+      "selloTx": "4620fd8b44d69e695ca4ccc073a3ec919c08193b283ef82b16a281cce4d4cd66",
+      "sorteoTx": "04608d17f657267351b7b19a0c7e516b3d364035cb339e9ad7a761956d9e5a71",
+      "comisionSelloStroops": 794024,
+      "comisionSorteoStroops": 669468,
+      "comisionTotalStroops": 1463492,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-18T20:26:42Z",
+      "sorteadoEn": "2026-12-18T20:28:22Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 24,
+      "selloTx": "ff1db322add316b64ae84dd956baca0793c8f259755f09a2922bb1fd06ef8fe0",
+      "sorteoTx": "0f06f2f3e2d53f591069977f74a1d5e39cfab6eff27ed050e9cd17c97478e9a9",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-19T01:52:26Z",
+      "sorteadoEn": "2026-12-19T01:53:56Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    },
+    {
+      "id": 25,
+      "selloTx": "49cc36e919f22bdd2d6cb338818d533fb8ef6a8117caf7e9d13b1ac6bf09cac1",
+      "sorteoTx": "a80b0b477571a3ee031086b01c202a91b32fbc72a533ff57afacad62f372e4be",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "selladoEn": "2026-12-19T01:54:16Z",
+      "sorteadoEn": "2026-12-19T01:55:56Z",
+      "entraEnLasMedianas": true,
+      "porQueNoEntra": null
+    }
+  ]
+}

@@ -35,6 +35,10 @@
  *                               lado, con .fallido.json. --costos pide --red explícita y rechaza --desde-crudos, --crudos,
  *                               --totales y --concurrencia, que no usa. El corte reproducible (--hasta-ledger) solo vale
  *                               mientras no haya sellos nuevos: el next_id de hoy no cuadra con los sellos de un día anterior
+ *       [--linea-de-base]       guarda lo que costaba un sorteo en la red principal antes del primer sello con la llave, en
+ *                               docs/metricas/linea-de-base-mainnet.json. Va sola y sirve una vez: si el archivo existe, error
+ *       [--comprobar-linea-de-base] rehace ese archivo desde Horizon hasta su corte y lo compara sorteo por sorteo. Va sola,
+ *                               no escribe nada y sigue sirviendo cuando haya sellos nuevos
  *
  * Sale con 1 si una comprobación falla (huecos en los números de sorteo, un total que no
  * cuadra con `next_id`, un evento que no coincide con su transacción).
@@ -64,6 +68,7 @@ import {
 } from "./lib/metricas-cadena.mjs";
 import { configDeUnaRed } from "./lib/caminos.mjs";
 import { destinoDelArchivoDeCostos, generarCostos } from "./lib/costos-cadena.mjs";
+import { ARCHIVO_LINEA_DE_BASE, comprobarLineaDeBase, generarLineaDeBase } from "./lib/linea-de-base.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -117,6 +122,11 @@ async function enParalelo(items, n, hacer) {
 const BANDERAS_QUE_COSTOS_IGNORA = ["--desde-crudos", "--crudos", "--totales", "--concurrencia"];
 
 export function argumentos(argv) {
+  const deLaLinea = ["--linea-de-base", "--comprobar-linea-de-base"].find((b) => argv.includes(b));
+  if (deLaLinea) {
+    if (argv.length > 1) throw new Error(`${deLaLinea} va sola: es siempre de la red principal y no lleva nada más`);
+    return { red: "mainnet", ...(deLaLinea === "--linea-de-base" ? { lineaDeBase: true } : { comprobarLineaDeBase: true }) };
+  }
   const a = { red: "testnet", concurrencia: 4, escribir: true };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -150,8 +160,30 @@ function escribirJson(ruta, obj) {
 }
 const iso = (seg) => new Date(seg * 1000).toISOString().replace(".000Z", "Z");
 
+/** `--linea-de-base` y `--comprobar-linea-de-base`: lo de `lib/linea-de-base.mjs`, con las rutas y la red de verdad. */
+async function lineaDeBase(a) {
+  const ruta = join(RAIZ, ARCHIVO_LINEA_DE_BASE);
+  const comun = { red: { ...REDES.mainnet, nombre: "mainnet" }, log: (...x) => console.error(...x) };
+  if (a.lineaDeBase) {
+    const contrato = leerJson(join(RAIZ, "src/stellar/deployments.json")).mainnet.contractId;
+    const { regla } = configDeUnaRed(leerJson(join(RAIZ, "docs/metricas/caminos.json")), "mainnet");
+    const foto = await generarLineaDeBase({ ...comun, ruta, contrato, regla });
+    console.log(`Línea de base guardada en ${ARCHIVO_LINEA_DE_BASE}: ${foto.sorteos.length} sellos, ${foto.medianas.sorteos} en las medianas.`);
+    return;
+  }
+  const archivo = leerJson(ruta);
+  const { ok, lineas } = await comprobarLineaDeBase({ ...comun, archivo });
+  console.log(lineas.join("\n"));
+  if (ok) console.log(`\nLa línea de base (hasta el ledger ${archivo.ventana.hastaLedger}, ${archivo.ventana.hasta}) coincide con la red. La regla de los créditos no está en la red: se usó la del día del corte.`);
+  else {
+    console.error(`\n${ARCHIVO_LINEA_DE_BASE} no coincide. Ese archivo no se cambia: se vuelve a como estaba en main.`);
+    process.exitCode = 1;
+  }
+}
+
 async function principal() {
   const a = argumentos(process.argv.slice(2));
+  if (a.lineaDeBase || a.comprobarLineaDeBase) return lineaDeBase(a);
   const red = REDES[a.red];
   const despliegues = leerJson(join(RAIZ, "src/stellar/deployments.json"));
   const listaInterna = leerJson(join(RAIZ, "docs/cuentas-internas.json"));
@@ -409,7 +441,7 @@ async function principal() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   principal().catch((e) => {
-    console.error(e);
+    console.error(process.argv.some((x) => x.endsWith("linea-de-base")) ? `Error: ${e.message}` : e);
     process.exit(1);
   });
 }
