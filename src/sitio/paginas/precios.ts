@@ -46,7 +46,7 @@ export const precios: Pagina = ({ t, comision, retiro, evento, conCompra }) => {
       ${tx(t, "a", "sQueQueda", "s-boton", ' href="/como-funciona.html#que-queda"')}
     </details>
   </section>`,
-    guiones: ["/src/sitio/lectura.ts"],
+    guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"],
     hojas: ["/src/sitio/precios.css"],
   };
 };

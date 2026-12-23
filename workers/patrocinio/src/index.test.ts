@@ -619,6 +619,20 @@ describe("lo de los pagos no tumba al objeto", () => {
     expect((exporte.cuerpo.tablas as Record<string, unknown>).sorteos_conocidos).toEqual([]);
   });
 
+  it("sin las tablas del evento que cuenta como uno, nadie habla de eventos: ni Precios, ni los topes, y /estado lo avisa", async () => {
+    const prendida = { EVENTO_CUENTA_UNO: "1", MAX_SELLOS_MES: "100" };
+    const cuenta = Keypair.random().publicKey();
+    const sano = montar(prendida);
+    expect((await correr(sano, pedido("/v1/alta/precios", { metodo: "GET" }))).cuerpo).toMatchObject({ evento: { horas: 12, tandas: 8 } });
+    expect((await sano.objeto.cupo(cuenta)).cuerpo).toMatchObject({ sellos: { max: 60 } });
+    const roto = montar(prendida, sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS eventos /));
+    const precios = await correr(roto, pedido("/v1/alta/precios", { metodo: "GET" }));
+    expect(precios.estado).toBe(200);
+    expect(precios.cuerpo).not.toHaveProperty("evento");
+    expect((await roto.objeto.cupo(cuenta)).cuerpo).toMatchObject({ sellos: { max: 100 } });
+    expect(await estadoDe(roto)).toMatchObject({ eventos: { listo: false } });
+  });
+
   it("con la tabla de los sorteos conocidos sana, el registro no la nombra", async () => {
     const m = montar();
     await m.objeto.cupo(Keypair.random().publicKey());

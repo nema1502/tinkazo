@@ -304,6 +304,10 @@ describe("la ficha del modo y su ventana", () => {
     expect(apagan).toHaveLength(1);
     expect(apagan[0]).toContain("#cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar {");
     expect(deLaMesa.find((r) => r.includes("clip-path"))).toContain("> #cupo-linea[data-corta][data-en-la-ficha] {");
+    // Con eventos por vencer esta semana la línea vuelve a la vista, después de la que la recorta, y dice cuándo vencen.
+    const seVen = css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha][data-vence] { position: static; width: auto; height: auto;");
+    expect(seVen).toBeGreaterThan(css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha] {"));
+    expect(css).toContain("> #cupo-linea[data-corta][data-en-la-ficha][data-vence]::before { content: attr(data-vence); }");
   });
 
   it("si los sorteos no alcanzan para todos los premios, la barra lo dice cuando la tecla no se ve, sin apagarla", async () => {
