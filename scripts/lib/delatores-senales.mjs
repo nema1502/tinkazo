@@ -67,12 +67,12 @@ export const MARCADORES = {
   cTroWobble: /^¡(Cabecea el de .+|.+ se tambalea|Se va el de .+)!$/u,
   cTroEdge: /^¡(.+ casi se sale|.+ en el borde|.+ rozó la tiza)!$/u,
   cTroSpent: /^¡(Se le acabó la cuerda a .+|Se apagó el trompo de .+|.+ se queda sin cuerda)!$/u,
-  // La piñata. `cPinOut` también reconoce `cPinOutMany` y `cPinOutMore`: todas son caídas, contadas con el caramelo.
-  cPinOut: /^¡(Cayó|Se cayó|Al piso|Cayeron|Se cayeron) (el caramelo|los caramelos) de .+!$/u,
-  cPinLast: /^¡(Quedan .+ adentro|Adentro solo .+)!$/u,
-  // El amague de la piñata pregunta y no promete: «¿Se queda X?».
-  cPinAlmost: /^(¡(Casi se cae .+|.+ se asoma)!|¿Se queda .+\?)$/u,
-  cPinBreak: /^¡(SE ROMPIÓ|SE ABRIÓ LA PIÑATA|AHÍ CAE)!$/u,
+  // La piñata. `cPinOut` también reconoce `cPinOutMany` y `cPinOutMore`: todas son personas que ya tienen su dulce.
+  cPinOut: /^¡(.+ lo atajó|Dulces para .+)!$/u,
+  // Quiénes faltan. Con varias estrellas dice cuántas personas y no quiénes, y eso no lo reconoce.
+  cPinLast: /^¡Faltan (?!\d+ y hay ).+!$/u,
+  cPinAlmost: /^¡Casi lo ataja .+!$/u,
+  cPinBreak: /^¡AHÍ (VA LA ESTRELLA|VAN LAS ESTRELLAS)!$/u,
   // De pie (antes ¿Quién es?): la respuesta que sienta a los que no cumplen, y
   // el empate, cuando ninguna pregunta separa a los que quedan.
   cQuiAnswer: /^¡(Sí|No)! (A sentarse los que .+|Se sientan los que .+|Están todos: nadie se sienta|No hay ninguno: nadie se sienta)\.$/u,
@@ -93,10 +93,9 @@ export const MARCADORES = {
   cChoHold: /^¡(.+ aguanta|.+ no se soltó|Por un pelo, .+)!$/u,
   cChoBack: /^¡(.+ se había soltado, y vuelve|.+ vuelve a la rueda)!$/u,
   // El Toborochi.
-  tobColibri: /^¡Llega el colibrí!$/u,
-  tobHilo: /^¡.+ cuelga de un hilo!$/u,
+  tobColibri: /^¡Vuela el colibrí!$/u,
+  tobHilo: /^¡.+ cuelga de un pétalo!$/u,
   tobEngancha: /^¡.+ se agarró más abajo!$/u,
-  tobPremio: /^¡Se va .+, con premio!$/u,
   // El teleférico.
   cTelDoor: /^(¡Se abre la puerta de .+!|¿Se baja .+\?|¡.+ está en la puerta!)$/u,
   cTelSlip: /^¡(SE SUELTA LA DE .+|.+ se va cable abajo|Resbala la cabina de .+)!$/u,
@@ -822,14 +821,10 @@ export function afueraTrueque(P) {
 }
 
 /**
- * Quién cae de la piñata y cuándo: el que nombra el relator al caer ("¡Afuera
- * X!", "¡Se cayeron X y Y!"), y, cuando dice quiénes quedan ("¡Adentro solo X
- * y Y!"), todos los demás. Los nombres en pantalla no sirven: desde octubre se
- * ven todos (la columna de los de adentro y la de los caídos), y hasta el 21 de
- * octubre el auditor tomaba aparecer por caer, así que el susto (el caramelo
- * que se asoma) quedaba sin medir. El que cae sin nombre ("¡Se cayó X y 3
- * más!", con mucha gente) sigue contando en juego hasta esa línea: el azar
- * sube y la prueba se vuelve más prudente, nunca más fácil.
+ * Quién ya tiene su dulce en la piñata y desde cuándo: a quien nombra el relator al atajarlo ("¡X lo atajó!", "¡Dulces para X y
+ * Y!"), y, cuando dice quiénes faltan ("¡Faltan X y Y!"), todos los demás. Los nombres en pantalla no sirven: los lleva quien espera, y
+ * se quedan un rato después de atajar. El que ataja sin que lo nombren ("¡Dulces para X y 3 más!", con mucha gente) sigue contando en
+ * juego hasta esa línea: el azar sube y la prueba se vuelve más prudente, nunca más fácil.
  */
 export function afueraPinata(P) {
   const fuera = new Map();
@@ -1067,7 +1062,7 @@ export const JUEGOS = {
     candidatos: "visibles",
     corte: { clave: "tobColibri" },
     siguen: true,
-    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), linea("premio", ["tobPremio"]), senalesFinalista],
+    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), senalesFinalista],
   },
   // El Guajojó: el farolito de cada persona, anotado por el juego, no puede decir quién gana.
   guajojo: {

@@ -1,5 +1,5 @@
 import { acotar, hashDe } from "./kit/azar";
-import { reservaDeMarcas } from "./kit/marcador";
+import { MARCADOR, MARCAS_MAX, disposicionDeMarcas, medidasMarcador, reservaDeMarcas } from "./kit/marcador";
 import type { Caja } from "./kit/tipos";
 
 /**
@@ -25,12 +25,58 @@ export interface Pant {
   bottom: number;
   /** Lo que ocupa el contador debajo de la barra, en píxeles: la copa empieza debajo. Sin decirlo, nada (`conMarcador`). */
   marcador?: number;
+  /** Qué parte del ancho ocupa la copa. Sin decirlo, todo el que hay (`conMarcador`). */
+  angosta?: number;
 }
 
-/** La pantalla del show: en un celular parado el contador y su fila de marcas van de lado a lado, y sin esto tapaban las flores de arriba. */
-export const conMarcador = (p: Pant, n: number): Pant => ({
-  w: p.w, h: p.h, k: p.k, top: p.top, bottom: p.bottom, marcador: p.h > p.w * 1.1 ? 62 * p.k + reservaDeMarcas(n, p.k, p.w).alto : 0,
-});
+/**
+ * La pantalla del show: en un celular parado el contador y su fila de marcas van de lado a lado, y sin esto tapaban las flores de
+ * arriba. En las demás el medio de la barra está libre: la copa sube un poco, y todos se ven más grandes. En una casi cuadrada, donde
+ * las marcas no entran al lado o el rótulo taparía una cara, la copa se angosta y baja lo justo.
+ */
+export const conMarcador = (p: Pant, n: number): Pant => pantallaCon(p, n).p;
+const parada = (p: Pant): boolean => p.h > p.w * 1.1;
+/** Hasta dónde se angosta la copa. Si ni así entra el contador, empieza debajo de ellas, como en un celular parado. */
+const LO_MAS_ANGOSTA = 0.7, PASOS = 6;
+interface ConSuContador { p: Pant; lado: { ancho: number; filas: number } | null }
+/** La cámara la pide en cada cuadro: con la misma pantalla no se busca de nuevo. */
+const conContador = new Map<string, ConSuContador>();
+function pantallaCon(p: Pant, n: number): ConSuContador {
+  const clave = [n, p.w, p.h, p.k, p.top, p.bottom].join("|"), guardada = conContador.get(clave);
+  if (guardada) return guardada;
+  if (conContador.size > 8) conContador.clear();
+  const nueva = buscarPantalla(p, n);
+  conContador.set(clave, nueva);
+  return nueva;
+}
+/** Dónde termina el rótulo del contador, a la derecha y hacia abajo, en unidades de la pantalla. */
+const ROTULO = { x: 250, y: 62 } as const;
+/** El rótulo no le tapa la cara a nadie de la copa. */
+const rotuloLibre = (p: Pant, g: Geo): boolean => g.sitios.every((s) => s.x - 0.3 * g.r >= ROTULO.x * p.k || s.y - 0.7 * g.r >= p.top + ROTULO.y * p.k);
+/** Cuánto baja la copa en cada intento, en unidades de la pantalla, desde lo más alto que puede. */
+const BAJA = [0, 20, 40, 60, 80] as const;
+/** Hasta cuánta gente se busca la mejor. Con más cada una es chica y armar la copa cuesta: si el rótulo tapa a alguien, empieza debajo. */
+const SE_BUSCA = 40;
+function buscarPantalla({ w, h, k, top, bottom }: Pant, n: number): ConSuContador {
+  const p: Pant = { w, h, k, top, bottom }, alta = -Math.min(28 * k, top * 0.4), abajo: Pant = { ...p, marcador: ROTULO.y * k + reservaDeMarcas(n, k, w).alto };
+  if (parada(p)) return { p: abajo, lado: null };
+  /** Con esa copa se ven las caras, el contador y sus marcas. Si no, null. */
+  const sirve = (q: Pant): ConSuContador | null => {
+    const g = geoDe(q, n), lado = n > MARCAS_MAX ? null : huecoAlCostado(q, g, n);
+    return (n > MARCAS_MAX || lado) && rotuloLibre(q, g) ? { p: q, lado } : null;
+  };
+  const deSiempre = sirve({ ...p, marcador: alta });
+  if (deSiempre || n > SE_BUSCA) return deSiempre ?? { p: abajo, lado: null };
+  // De todas las que sirven, la que hace a la gente más grande.
+  const otras: Pant[] = [];
+  for (const baja of BAJA) for (let m = 0; m <= PASOS; m++) otras.push({ ...p, marcador: Math.min(abajo.marcador as number, alta + baja * k), angosta: 1 - ((1 - LO_MAS_ANGOSTA) * m) / PASOS });
+  const grande = new Map(otras.map((q) => [q, medidasDe(q, n).r]));
+  for (const q of otras.sort((a, b) => (grande.get(b) as number) - (grande.get(a) as number))) {
+    const bien = sirve(q);
+    if (bien) return bien;
+  }
+  return { p: abajo, lado: null };
+}
 
 /** Una flor en la copa unitaria: `u` de -1 a 1 (izquierda a derecha), `v` de 0 (pie de la copa) a 1 (arriba). */
 export interface Lugar {
@@ -132,6 +178,8 @@ export interface Geo {
   copa: { base: number; ancho: number; alto: number };
   /** El radio de una flor, en píxeles. */
   r: number;
+  /** El techo de la copa: debajo de la barra y del contador. */
+  cima: number;
   /** Dónde va la flor de cada lugar en esta pantalla, separada de sus vecinas (`separar`). */
   sitios: readonly { x: number; y: number }[];
 }
@@ -148,7 +196,15 @@ function separar(n: number, cx: number, base: number, ancho: number, alto: numbe
   if (guardada) return guardada;
   const rx = (COPA.ru * ancho) / 2, ry = COPA.rv * alto, cy = base - COPA.cv * alto;
   const ps = disposicion(n).lugares.map((l) => ({ x: (l.u * ancho) / 2, y: base - l.v * alto - cy }));
-  const aire = 2.06 * r;
+  apartar(ps, rx, ry, 2.06 * r);
+  const listas = ps.map((p) => ({ x: cx + p.x, y: cy + p.y }));
+  if (separadas.size > 8) separadas.clear();
+  separadas.set(clave, listas);
+  return listas;
+}
+
+/** Empuja a los puntos de un óvalo centrado en el cero hasta que haya `aire` entre vecinos, sin que ninguno salga de él. */
+export function apartar(ps: { x: number; y: number }[], rx: number, ry: number, aire: number): void {
   for (let vuelta = 0; vuelta < 60; vuelta++) {
     for (let a = 0; a < ps.length; a++) {
       for (let b = a + 1; b < ps.length; b++) {
@@ -169,15 +225,11 @@ function separar(n: number, cx: number, base: number, ancho: number, alto: numbe
       }
     }
   }
-  const listas = ps.map((p) => ({ x: cx + p.x, y: cy + p.y }));
-  if (separadas.size > 8) separadas.clear();
-  separadas.set(clave, listas);
-  return listas;
 }
 
-/** La copa y el tronco, en el rato libre entre la barra y el relator, y la alfombra debajo. `n` es la gente que hay. */
-export function geoDe(p: Pant, n: number): Geo {
-  const retrato = p.h > p.w * 1.1;
+/** Las medidas de la copa y de cada flor, sin sentar a nadie todavía: es lo barato de `geoDe`. */
+function medidasDe(p: Pant, n: number): { suelo: number; alfombraH: number; cima: number; troncoH: number; base: number; alto: number; ancho: number; r: number } {
+  const retrato = parada(p);
   const zona = Math.max(80, p.bottom - p.top);
   const alfombraH = zona * (retrato ? 0.2 : 0.22);
   const suelo = p.bottom - alfombraH;
@@ -190,22 +242,24 @@ export function geoDe(p: Pant, n: number): Geo {
   // al costado: dos vueltas bastan.
   const medidas = (r0: number): { alto: number; ancho: number; r: number } => {
     const alto = Math.max(40, (base - cima - 4 * p.k - r0) / 0.99);
-    const ancho = Math.max(60, Math.min((p.w * 0.96 - 2 * r0) / 0.96, alto * 3.1));
+    const ancho = Math.max(60, Math.min((p.w * 0.96 * (p.angosta ?? 1) - 2 * r0) / 0.96, alto * 3.1));
     const area = (Math.PI / 4) * ancho * alto * COPA.ru * COPA.rv * 4 * 0.8;
     const pack = Math.sqrt(area / (Math.PI * Math.max(1, n)));
     return { alto, ancho, r: acotar(pack * 0.82, 5 * p.k, Math.min(110 * p.k, (base - cima) * 0.22)) };
   };
-  let m = medidas(0);
-  m = medidas(m.r);
-  m = medidas(m.r);
-  const { alto, ancho, r } = m;
+  return { suelo, alfombraH, cima, troncoH, base, ...medidas(medidas(medidas(0).r).r) };
+}
+
+/** La copa y el tronco, en el rato libre entre la barra y el relator, y la alfombra debajo. `n` es la gente que hay. */
+export function geoDe(p: Pant, n: number): Geo {
+  const { suelo, alfombraH, cima, troncoH, base, alto, ancho, r } = medidasDe(p, n);
   return {
     w: p.w,
     h: p.h,
     k: p.k,
     top: p.top,
     bottom: p.bottom,
-    retrato,
+    retrato: parada(p),
     suelo,
     alfombra: { x: 0, y: suelo, w: p.w, h: alfombraH },
     cx: p.w / 2,
@@ -214,8 +268,41 @@ export function geoDe(p: Pant, n: number): Geo {
     troncoAncho: Math.min(p.w * 0.2, troncoH * 0.42),
     copa: { base, ancho, alto },
     r,
+    cima,
     sitios: separar(n, p.w / 2, base, ancho, alto, r),
   };
+}
+
+/** En cuántas filas van las marcas del contador al lado de la copa, y hasta cuántas si con esas no entran: en una pantalla casi cuadrada el hueco es angosto. */
+const FILAS_DE_MARCAS: readonly [number, number] = [5, 16];
+
+/**
+ * Cuánto lugar hay al lado izquierdo de la copa para las marcas del contador: hasta la primera flor. En una sola fila, con 24
+ * personas les pasaban por delante de la cara. Si en ese hueco no entran, null: van como siempre, que se tienen que ver igual. En un
+ * celular parado la copa ya empieza debajo del contador, y no hace falta.
+ */
+export const ladoDelContador = (p: Pant, n: number): { ancho: number; filas: number } | null => pantallaCon(p, n).lado;
+
+function huecoAlCostado(p: Pant, g: Geo, n: number): { ancho: number; filas: number } | null {
+  const ancho = Math.max(0, Math.min(...g.sitios.map((s) => s.x)) - g.r * 0.8 - 30 * p.k);
+  for (let filas = FILAS_DE_MARCAS[0]; filas <= FILAS_DE_MARCAS[1]; filas++) if (disposicionDeMarcas(n, p.k, p.w, ancho, filas)) return { ancho, filas };
+  return null;
+}
+
+/**
+ * Dónde va el contador en la pantalla: su caja, con `ancho` de texto, y debajo la de las marcas. Son dos y no una que las abrace: el
+ * rótulo es ancho y bajo, y la columna de marcas, angosta y alta. Una sola les sacaba el lugar a los nombres de media copa.
+ */
+export function cajasDelContador(p: Pant, n: number, ancho: number): Caja[] {
+  const lado = ladoDelContador(p, n), m = reservaDeMarcas(n, p.k, p.w, lado?.ancho, lado?.filas), x = MARCADOR.x * p.k, y = p.top + MARCADOR.y * p.k, alto = medidasMarcador(p.k).alto;
+  const caja: Caja = { x: 0, y: p.top - 4 * p.k, w: x + ancho, h: y + alto + 8 * p.k - (p.top - 4 * p.k) };
+  return m.alto > 0 ? [caja, { x: 0, y: caja.y + caja.h, w: x + m.ancho, h: m.alto - 8 * p.k + (parada(p) ? 20 * p.k : 0) }] : [caja];
+}
+
+/** Esa caja hecha de caras (`cajaDeCabeza`), que es lo que el reparto de nombres sabe esquivar: tantas como haga falta, sin salirse. */
+export function enCaras(c: Caja): { x: number; y: number; alto: number }[] {
+  const alto = Math.min(c.w / 0.56, c.h / 0.32), cols = Math.ceil(c.w / (0.56 * alto) - 1e-6), filas = Math.ceil(c.h / (0.32 * alto) - 1e-6);
+  return Array.from({ length: cols * filas }, (_, i) => ({ x: c.x + (((i % cols) + 0.5) * c.w) / cols, y: c.y + (Math.floor(i / cols) * c.h) / filas + 0.02 * alto, alto }));
 }
 
 /** El punto de la pantalla de un lugar de la copa: el de su flor si es de una persona (`i`), o el de la copa unitaria. */
@@ -233,6 +320,141 @@ export const cajaDeFlor = (g: Geo, l: { u: number; v: number; i?: number }, marg
 
 /** La caja de la copa entera, con el tronco: lo que se ve en la presentación. */
 export const cajaDelArbol = (g: Geo): Caja => ({ x: g.cx - g.copa.ancho / 2 - g.r, y: g.top, w: g.copa.ancho + 2 * g.r, h: g.bottom - g.top });
+
+/** Una flor nunca pasa de esta parte del ancho de la pantalla (su radio), aunque queden dos. */
+const RADIO_MAX = 0.13;
+
+const radioSolas = (g: Geo, cuantas: number): number => Math.min(g.w * RADIO_MAX, geoDe({ w: g.w, h: g.h, k: g.k, top: g.top, bottom: g.bottom, marcador: g.cima - g.top }, Math.max(2, cuantas)).r);
+/** Cuánto mide el radio de la flor cuando quedan `cuantas` en el árbol: como si el árbol fuera de ellas solas. Nunca menos que antes. */
+export const radioCon = (g: Geo, cuantas: number): number => Math.max(g.r, radioSolas(g, cuantas));
+
+/* ------------------------------------------------------------ la ronda al pie del árbol */
+
+/** Lo que mide en el piso quien ya bajó, contra lo que medía en la copa: lo más y lo menos. */
+const EN_EL_PISO = 0.82;
+const EN_EL_PISO_MIN = 0.42;
+/** Cuánto baja cada fila respecto de la de atrás, en altos de persona: con menos, las flores de adelante le tapan la cara. */
+const ENTRE_FILAS = 0.5;
+
+/** Un lugar de la ronda: dónde pisa, en píxeles de la pantalla, y en qué fila está (0 es la de atrás). */
+export interface LugarEnLaRonda {
+  x: number;
+  y: number;
+  fila: number;
+}
+
+/**
+ * La ronda de quienes bajaron: un lugar para cada persona alrededor del árbol, en filas de atrás para adelante y del medio para los
+ * costados, con el tronco siempre a la vista. Las filas se curvan hacia atrás en las puntas y van corridas medio lugar una de otra,
+ * para que entre dos cabezas de adelante asome la de atrás. Si no entran así, todos se achican lo mismo: a nadie le tapan la cara.
+ * Sale de cuánta gente baja y de la pantalla, nunca de quién es.
+ */
+export const rondaDe = (g: Geo, cuantos: number): LugarEnLaRonda[] => pisoDe(g, cuantos).lugares;
+/** Cuánto mide cada quien en esa ronda, contra lo que medía en la copa. */
+export const enElPiso = (g: Geo, cuantos: number): number => pisoDe(g, cuantos).escala;
+
+/**
+ * A quiénes de la ronda el nombre les va a los pies y no arriba de la cabeza. En una sola fila, a uno sí y a uno no, de izquierda a
+ * derecha: así cada nombre tiene el doble de lugar. En varias, a la de adelante, que abajo tiene solo pasto.
+ */
+export function nombresALosPies(ronda: readonly (LugarEnLaRonda | null)[]): boolean[] {
+  const ultima = Math.max(0, ...ronda.map((l) => l?.fila ?? 0));
+  const enFila = ultima ? [] : ronda.flatMap((l, i) => (l ? [{ i, x: l.x }] : [])).sort((a, b) => a.x - b.x || a.i - b.i).map((q) => q.i);
+  return ronda.map((l, i) => l !== null && (ultima ? l.fila === ultima : enFila.indexOf(i) % 2 === 1));
+}
+
+interface Piso {
+  escala: number;
+  lugares: LugarEnLaRonda[];
+}
+/** La cámara la pide en cada cuadro, y también cada persona que baja: con el mismo árbol no se busca de nuevo. */
+const pisos = new Map<string, Piso>(), delArbol = new WeakMap<Geo, { cuantos: number; piso: Piso }>();
+function pisoDe(g: Geo, cuantos: number): Piso {
+  const suyo = delArbol.get(g);
+  if (suyo?.cuantos === cuantos) return suyo.piso;
+  const piso = buscarPiso(g, cuantos);
+  delArbol.set(g, { cuantos, piso });
+  return piso;
+}
+function buscarPiso(g: Geo, cuantos: number): Piso {
+  const clave = [cuantos, g.w, g.suelo, g.r, g.top, g.bottom].map((v) => v.toFixed(2)).join("|"), guardado = pisos.get(clave);
+  if (guardado) return guardado;
+  const piso = armarPiso(g, cuantos);
+  if (pisos.size > 8) pisos.clear();
+  pisos.set(clave, piso);
+  return piso;
+}
+function armarPiso(g: Geo, cuantos: number): Piso {
+  if (cuantos <= 0) return { escala: EN_EL_PISO, lugares: [] };
+  const ojo = (g.top + g.bottom) / 2, alto = Math.max(1, g.suelo - ojo);
+  /** Cuánto se agranda en la pantalla lo que pisa en `y`, que está más cerca de quien mira. */
+  const cerca = (y: number): number => Math.max(1, (y - ojo) / alto);
+  const enFila = (y: number, corre: number, hueco: number, junta: number, escala: number, adelante: number): number[] => {
+    // Todas las filas llevan el paso de la de adelante: si cada una tuviera el suyo, en las puntas dejarían de ir intercaladas.
+    const k = cerca(y), sep = 1.72 * g.r * escala * junta * cerca(adelante), desde = hueco + sep * (0.5 + corre), hasta = g.w / 2 - 0.9 * g.r * escala * k;
+    const xs: number[] = [];
+    for (let x = desde; x <= hasta + 1e-6; x += sep) xs.push(-x, x);
+    return xs;
+  };
+  const hueco = g.troncoAncho * 0.62;
+  const conFilas = (M: number, junta: number, escala: number): { y: number; xs: number[] }[] => Array.from({ length: M }, (_, j) => {
+    const en = (i: number): number => g.suelo + g.alfombra.h * (M === 1 ? 0.5 : 0.18 + (M === 2 ? 0.64 : 0.76) * (i / (M - 1)));
+    return { y: en(j), xs: enFila(en(j), j % 2 ? 0.5 : 0, hueco, junta, escala, en(M - 1)) };
+  });
+  const entran = (fs: readonly { xs: number[] }[]): boolean => fs.reduce((a, f) => a + f.xs.length, 0) >= cuantos;
+  let filas: { y: number; xs: number[] }[] = [], escala = EN_EL_PISO + 0.04;
+  while (!entran(filas) && escala > EN_EL_PISO_MIN + 1e-9) {
+    escala -= 0.04;
+    for (let M = 1; M <= 14 && !entran(filas); M++) {
+      const van = conFilas(M, 1, escala), ultima = van[M - 1] as { y: number }, junto = (g.alfombra.h * (M === 2 ? 0.64 : 0.76)) / Math.max(1, M - 1);
+      if (M > 1 && junto < ENTRE_FILAS * 2 * g.r * escala * cerca(ultima.y)) break;
+      filas = van;
+    }
+  }
+  // Con una multitud en una pantalla muy chica, además se juntan.
+  for (const junta of [0.85, 0.7, 0.55, 0.42]) for (let M = 1; M <= 9 && !entran(filas); M++) filas = conFilas(M, junta, escala);
+  const lugares: LugarEnLaRonda[] = [];
+  filas.forEach(({ y, xs }, fila) => {
+    for (const x of xs) {
+      const q = Math.min(1, Math.abs(x) / (g.w * 0.5));
+      lugares.push({ x: g.cx + x, y: y - g.alfombra.h * 0.13 * q * q, fila });
+    }
+  });
+  // Si ni así entraran todos, los que faltan comparten la fila de atrás: nadie se queda sin su lugar.
+  const total = lugares.length;
+  while (lugares.length < cuantos) lugares.push({ ...(lugares[lugares.length % Math.max(1, total)] as LugarEnLaRonda) });
+  return { escala, lugares: lugares.slice(0, cuantos) };
+}
+
+/** Cuántos píxeles mide una unidad del dibujo del colibrí: siempre lo mismo, el que tiene al lado de las dos últimas flores. */
+export const tamanoDelAve = (g: Geo): number => Math.min(40 * g.k, (g.w - g.troncoAncho) / 12, Math.max(9 * g.k, radioSolas(g, 2) * 0.46));
+
+/**
+ * La rama seca donde espera el colibrí: siempre la misma, a la derecha del tronco y debajo de la copa. No mira a nadie en
+ * particular. `s` es cuántos píxeles mide una unidad del dibujo del pájaro cuando está posado.
+ */
+export function ramitaDe(g: Geo): { x: number; y: number; s: number } {
+  const troncoH = g.suelo - g.copa.base, s = tamanoDelAve(g);
+  return { x: g.cx + g.troncoAncho * 0.5 + 3.4 * s, y: g.copa.base + troncoH * 0.4, s };
+}
+
+/**
+ * La cara de una persona en la pantalla, que ningún nombre tapa, según qué hace: quien ya ganó está parada con los brazos en alto,
+ * así que su figura es más alta y su cara la misma, y quien baja la tiene debajo de su flor y de sus brazos.
+ */
+export function caraDe(q: { x: number; y: number; alto: number }, hace: "quieta" | "baja" | "gano"): { x: number; y: number; alto: number } {
+  const [desde, alto] = hace === "gano" ? [0.16, 0.6] : hace === "baja" ? [0.44, 0.6] : [0.12, 1.1];
+  return { x: q.x, y: q.y + desde * q.alto, alto: alto * q.alto };
+}
+
+/**
+ * De quiénes se cuida la cara: de todas hasta 64 personas, y con más, de las que llevan nombre. Las del final no se cuentan: su cara
+ * está justo debajo de su nombre y esa ya la cuida el reparto. Contada dos veces, el nombre se iba para arriba.
+ */
+export function carasACuidar(n: number, conNombre: readonly number[], finales: boolean): number[] {
+  const todas = n <= 64 ? Array.from({ length: n }, (_, i) => i) : [...conNombre];
+  return finales ? todas.filter((i) => !conNombre.includes(i)) : todas;
+}
 
 /**
  * La rejilla de la alfombra, donde se leen los nombres de las que cayeron: tantas casillas como entran en la franja

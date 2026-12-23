@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Caja3D } from "../tres/caja";
+// Baja antes de vigilar el azar: three.js le pone un identificador a cada cosa que arma al cargarse.
+import "../tres/toborochi-3d-moldes";
 import type { ArmarLargada, Largada, Zona } from "./tipos";
 
 /**
@@ -214,16 +216,16 @@ describe("cada una en su lugar", () => {
     }
   });
 
-  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega al palo del chico", async () => {
+  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega a donde la busca quien pega", async () => {
     const { alturaDeLaArgolla, ojoDeLaRana } = await import("./sapo");
-    const { lugarDeLaPinata, LUGAR_DEL_CHICO } = await import("./pinata");
+    const { lugarDeLaPinata, BUSCA } = await import("./pinata");
     for (let t = 0; t < 40; t += 0.03) {
       // Con los ojos, la rana llega a 0,48.
       expect(alturaDeLaArgolla(t)).toBeGreaterThan(1);
       expect(ojoDeLaRana(t)).toBeGreaterThanOrEqual(0.149);
-      // El palo mide unos 115 por la escala del chico, desde la mano: apunta para arriba y no pasa de acá.
+      // Quien pega se para a un palo de `BUSCA`. Que la punta no toque la piñata entera se mide en `pinata-3d.test.ts`.
       const p = lugarDeLaPinata(t);
-      expect(p.x - 78 * 1.35).toBeGreaterThan(LUGAR_DEL_CHICO + (20 + 115 * Math.cos(0.88)) * 1.25);
+      expect(p.x).toBeGreaterThan(BUSCA + 30);
       expect(Math.abs(p.x)).toBeLessThan(25);
     }
   });
@@ -286,5 +288,21 @@ describe("la cámara fija", () => {
     expect(cargaDeLaLargada("wheel")).toBeNull();
     expect(cargaDeLaLargada("constructor" as never)).toBeNull();
     expect(typeof cargaDeLaLargada("race")).toBe("function");
+  });
+});
+
+describe("la ropa de la largada del Toborochi", () => {
+  it("sale de la lista entera, como en el juego, también con más gente que flores", async () => {
+    const { largada, preparar, TOPE_FLORES } = await import("./toborochi"), { clavesDeLista } = await import("../../personajes/lista");
+    // Las primeras van con el nombre adelante y el resto con el apellido adelante: la lista entera se lee de otra forma.
+    const nombres = [...Array.from({ length: 40 }, (_, i) => `Persona ${i + 1}`), ...Array.from({ length: 60 }, (_, i) => `${["Mamani", "Quispe", "Condori", "Choque"][i % 4]} ${["Rojas", "Flores", "Vargas"][i % 3]} ${["Ana", "Nora", "Luis"][(i * 7) % 3]}`)];
+    const enElJuego = clavesDeLista(nombres).slice(0, TOPE_FLORES);
+    expect(enElJuego, "si no, la prueba no dice nada").not.toEqual(clavesDeLista(nombres.slice(0, TOPE_FLORES)));
+    const l = largada({ caja: CAJA, tema: "oscuro", personas: nombres.length, nombres, colores: COLORES }) as Largada;
+    l.cuadro(1, 360, 250, ZONA);
+    expect(recibido.at(-1)!.claves).toEqual(enElJuego);
+    const { viste, soltar } = await preparar(nombres, () => true);
+    expect(viste).toBe(enElJuego.join("|"));
+    soltar();
   });
 });

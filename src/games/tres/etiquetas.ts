@@ -13,7 +13,12 @@ import type { Pantalla3D } from "./tipos";
  * 2. Cada ficha prueba su lugar (arriba de su cabeza) y, si ahí choca con otra ficha o con la cara de otra figura, un
  *    escalón más arriba, uno más abajo y corrida medio ancho a cada lado.
  * 3. Si ni así cabe, en ese cuadro no se muestra: un nombre se ve entero y sin tapar a nadie, o no se ve. Vuelve a
- *    salir cuando hay lugar. Las de prioridad máxima (`>= PRIORIDAD_SIEMPRE`) se muestran siempre, aunque tapen.
+ *    salir cuando hay lugar. Las de prioridad máxima (`>= PRIORIDAD_SIEMPRE`) se muestran siempre: si no hay dónde, tapan lo menos
+ *    posible. Y buscan quedar más cerca de su dueña que de cualquier otra, así nadie lee el nombre de una en la cabeza de otra.
+ * 4. Una de prioridad máxima no salta: si el lugar que tuvo en el cuadro anterior (`antes`) todavía sirve, se queda ahí, y vuelve
+ *    al suyo cuando lleva un rato libre. Al lado del borde se corre lo justo para entrar entera, no medio ancho.
+ * 5. Una `pegada` no se aleja nunca de su dueña: va justo arriba de su punto o justo debajo de sus pies, o no se ve. Es para gente que
+ *    está junta, donde corridas se apilaban y no se sabía de quién era cada una.
  *
  * `repartirEtiquetas` es puro (se prueba en Node). `Etiquetas3D` (`etiquetas-pixi.ts`) lo usa con fichas de PixiJS.
  */
@@ -32,6 +37,11 @@ export interface PedidoEtiqueta {
   prioridad: number;
   /** Profundidad en la cámara (menor: más cerca); desempata a igual prioridad. Sin esto, se usa `y`. */
   z?: number;
+  /**
+   * De qué lado de la figura prueba primero. Con esto la ficha va pegada a su dueña o no se ve. El otro lado lo usa solo si ahí no tapa a
+   * nadie, ni el cuerpo. Con `aca`, no hay otro lado: va arriba de su punto. No vale para las que se ven siempre.
+   */
+  pegada?: "arriba" | "abajo" | "aca";
 }
 
 export interface Zona {
@@ -48,6 +58,45 @@ export interface LugarEtiqueta {
   x: number;
   y: number;
 }
+
+/** El lugar que tuvo una ficha (cuál de `LUGARES_FINOS`), cuántos cuadros seguidos lleva libre uno más suyo, y cuántos espera para ir. */
+export interface LugarDeAntes {
+  readonly cual: number;
+  readonly espera: number;
+  readonly paciencia: number;
+}
+/** Cuántos cuadros tiene que estar libre un lugar mejor para volver a él. Cada vez que la sacan de donde está, la ficha espera el doble. */
+export const ESPERA = 20;
+
+/** Dónde prueba cada ficha, en orden: en su lugar, un escalón más arriba, uno más abajo, y en cada uno corrida a cada lado. */
+const LUGARES: readonly (readonly [ancho: number, alto: number])[] = [0, -1, 1, -2, 2].flatMap((alto) => [0, -1, 1].map((ancho): [number, number] => [ancho, alto]));
+/** Y dónde prueba la que se ve siempre: de a medio escalón y de a un cuarto de ancho, del más suyo al más lejano. */
+const LUGARES_FINOS: readonly (readonly [ancho: number, alto: number])[] = [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, -3]
+  .flatMap((alto) => [0, -0.5, 0.5, -1, 1].map((ancho): [number, number] => [ancho, alto])).sort((a, b) => Math.hypot(a[0] * 1.6, a[1]) - Math.hypot(b[0] * 1.6, b[1]));
+/** Cuánto vale que una ficha quede más cerca de otra persona que de la suya, contra taparle a alguien esa parte de la ficha. */
+const DE_OTRA = 0.4;
+/** Cuánto de una ficha cae sobre una caja, de 0 a 1. */
+const encima = (a: Zona, b: Zona): number => (Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) - 1) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) - 1)) / Math.max(1, (a.x1 - a.x0) * (a.y1 - a.y0));
+
+/** Lo que cuesta no tener ningún lugar libre: más que tapar una cara entera. */
+const SIN_LUGAR = 4;
+/** Hasta cuántas de las que se ven siempre se reparten de nuevo si a una no le tocó un buen lugar. */
+const SE_REPIENSAN = 6;
+
+interface Ubicada {
+  lugar: LugarEtiqueta;
+  caja: Zona | null;
+  costo: number;
+  /** Lo que hay que acordarse para el cuadro que viene. */
+  recuerdo: LugarDeAntes | null;
+}
+
+/** Cuánto se corre de su dueña, como mucho y en anchos de ficha, una pegada que está al lado del borde. */
+const CORRE_PEGADA = 0.3;
+/** Desde qué parte de la figura, de la cabeza a los pies, puede taparla su propia ficha si abajo no hay lugar. */
+const PIERNAS = 0.7;
+/** A cuánto queda un punto de una figura, de la cabeza a los pies. */
+const aFigura = (q: { x: number; y: number; alto: number }, x: number, y: number): number => Math.hypot(x - q.x, Math.max(0, q.y - y, y - q.y - q.alto));
 
 const choca = (a: Zona, b: Zona): boolean => a.x0 < b.x1 - 1 && a.x1 > b.x0 + 1 && a.y0 < b.y1 - 1 && a.y1 > b.y0 + 1;
 
@@ -69,40 +118,94 @@ export function repartirEtiquetas(
   gap = 2,
   /** Figuras sin ficha en este cuadro, cuya cara tampoco se tapa. */
   otrasCabezas: readonly { id: number; x: number; y: number; alto: number }[] = [],
+  /** Dónde quedó cada ficha de prioridad máxima en el cuadro anterior. Se lee y se deja al día. */
+  antes?: Map<number, LugarDeAntes>,
 ): LugarEtiqueta[] {
-  const lugares = new Map<number, LugarEtiqueta>();
-  const cabezas = [...pedidos, ...otrasCabezas].map((p) => ({ id: p.id, caja: cajaDeCabeza(p) }));
-  const puestas: Zona[] = [];
+  const figuras = [...pedidos, ...otrasCabezas], cabezas = figuras.map((p) => ({ id: p.id, caja: cajaDeCabeza(p) }));
   const orden = [...pedidos].sort((a, b) => b.prioridad - a.prioridad || (a.z ?? -a.y) - (b.z ?? -b.y) || a.id - b.id);
-  for (const p of orden) {
+  /** Dónde va la ficha de `p`, con las que ya están puestas. `costo` es cuánto tapa o cuánto se confunde: con cero, está bien. */
+  const ubicar = (p: PedidoEtiqueta, puestas: readonly Zona[]): Ubicada => {
     const { w, h } = p;
-    const x0 = p.x;
     const y0 = p.y - h / 2 - gap;
     const paso = h + gap;
     const siempre = p.prioridad >= PRIORIDAD_SIEMPRE;
+    const x0 = siempre && zona.x1 - zona.x0 >= w ? Math.max(zona.x0 + w / 2, Math.min(zona.x1 - w / 2, p.x)) : p.x;
     const caja = (dx: number, dy: number): Zona => ({ x0: x0 + dx - w / 2, x1: x0 + dx + w / 2, y0: y0 + dy - h / 2, y1: y0 + dy + h / 2 });
     const adentro = (c: Zona): boolean => c.x0 >= zona.x0 && c.x1 <= zona.x1 && c.y0 >= zona.y0 && c.y1 <= zona.y1;
-    const libre = (c: Zona): boolean =>
-      !puestas.some((q) => choca(c, q)) && (siempre || !cabezas.some((k) => k.id !== p.id && choca(c, k.caja)));
-    let lugar: { dx: number; dy: number } | null = null;
-    for (const dy of [0, -paso, paso, -2 * paso, 2 * paso]) {
-      for (const dx of [0, -w * 0.5, w * 0.5]) {
-        if (!lugar && adentro(caja(dx, dy)) && libre(caja(dx, dy))) lugar = { dx, dy };
+    const suelta = (c: Zona): boolean => adentro(c) && !puestas.some((q) => choca(c, q));
+    const corrida = ([ancho, alto]: readonly [number, number]): { dx: number; dy: number } => ({ dx: ancho * w * 0.5, dy: alto * paso });
+    const en = (dx: number, dy: number, costo: number, recuerdo: LugarDeAntes | null = null): Ubicada => ({ lugar: { id: p.id, visible: true, x: x0 + dx, y: y0 + dy }, caja: caja(dx, dy), costo, recuerdo });
+    if (!siempre && p.pegada) {
+      // Al lado del borde queda un pelo adentro: justo en la raya, el redondeo la dejaba afuera y el nombre se apagaba.
+      const x = Math.max(p.x - CORRE_PEGADA * w, Math.min(p.x + CORRE_PEGADA * w, Math.max(zona.x0 + w / 2 + 0.01, Math.min(zona.x1 - w / 2 - 0.01, p.x))));
+      // La cara de su dueña puede venir también suelta, con otro número y en el mismo lugar: esa no es de otra persona.
+      const otras = figuras.filter((q) => Math.abs(q.x - p.x) > 1);
+      const lados = p.pegada === "abajo" ? ["abajo", "arriba"] : p.pegada === "arriba" ? ["arriba", "abajo"] : ["arriba"];
+      for (const lado of lados) {
+        // A los pies, si abajo no hay lugar sube lo justo: le tapa las piernas, y nunca más que eso.
+        const pies = p.y + p.alto + gap + h / 2, y = lado === "arriba" ? y0 : Math.max(p.y + p.alto * PIERNAS + h / 2, Math.min(pies, zona.y1 - h / 2)), c = caja(x - x0, y - y0);
+        if (lado !== lados[0] && otras.some((q) => choca(c, { x0: q.x - q.alto * 0.25, x1: q.x + q.alto * 0.25, y0: q.y, y1: q.y + q.alto }))) continue;
+        if (suelta(c) && !cabezas.some((k) => k.id !== p.id && choca(c, k.caja)) && !otras.some((q) => aFigura(q, x, y) < aFigura(p, x, y))) return en(x - x0, y - y0, 0);
       }
+      return { lugar: { id: p.id, visible: false, x: x0, y: y0 }, caja: null, costo: 0, recuerdo: null };
     }
-    if (!lugar && siempre) {
-      // Entera en la pantalla aunque tape: se corre lo justo.
-      const c = caja(0, 0);
-      const dx = c.x0 < zona.x0 ? zona.x0 - c.x0 : c.x1 > zona.x1 ? zona.x1 - c.x1 : 0;
-      const dy = c.y0 < zona.y0 ? zona.y0 - c.y0 : c.y1 > zona.y1 ? zona.y1 - c.y1 : 0;
-      lugar = { dx, dy };
+    if (!siempre) {
+      const l = LUGARES.find((q) => {
+        const { dx, dy } = corrida(q), c = caja(dx, dy);
+        return suelta(c) && !cabezas.some((k) => k.id !== p.id && choca(c, k.caja));
+      });
+      return l ? en(corrida(l).dx, corrida(l).dy, 0) : { lugar: { id: p.id, visible: false, x: x0, y: y0 }, caja: null, costo: 0, recuerdo: null };
     }
-    if (!lugar) {
-      lugares.set(p.id, { id: p.id, visible: false, x: x0, y: y0 });
-      continue;
+    // Las caras a las que puede llegar desde alguno de sus lugares. La suya también cuenta, desde un poco más abajo: la ficha se apoya
+    // en su cabeza.
+    const aire = h * 0.2, alcance: Zona = { x0: x0 - w - aire, x1: x0 + w + aire, y0: y0 - 4 * paso, y1: y0 + 3 * paso }, suya = cajaDeCabeza(p);
+    const caras = cabezas.filter((k) => k.id !== p.id && choca(alcance, k.caja)).map((k) => k.caja), cara: Zona = { ...suya, y0: suya.y0 + p.alto * 0.04 };
+    // Si queda más cerca de otra que de su dueña, se lee como el nombre de la otra: es tan malo como tapar una cara.
+    const deOtra = (x: number, y: number, margen: number): boolean => {
+      const suyo = Math.hypot(x - p.x, y - y0);
+      return pedidos.some((q) => q.id !== p.id && Math.hypot(x - q.x, y - (q.y - q.h / 2 - gap)) * margen < suyo);
+    };
+    // Cuánto tapa en cada lugar: gana el que menos, y entre los que no tapan a nadie, el más suyo. Al elegir se pide un poco de aire
+    // alrededor, y para quedarse no: así el temblor de una cara no la saca enseguida.
+    const tapaEn = (cual: readonly [number, number], conAire: boolean): number => {
+      const { dx, dy } = corrida(cual), c = caja(dx, dy), a = conAire ? aire : 0;
+      if (!suelta(c)) return Infinity;
+      const ancha: Zona = { x0: c.x0 - a, x1: c.x1 + a, y0: c.y0 - a, y1: c.y1 + a };
+      return caras.reduce((suma, k) => suma + encima(ancha, k), encima(c, cara) + (deOtra(x0 + dx, y0 + dy, conAire ? 1 : 1.15) ? DE_OTRA : 0));
+    };
+    const tapa = LUGARES_FINOS.map((l) => tapaEn(l, true)), menos = Math.min(...tapa);
+    let cual = Number.isFinite(menos) ? tapa.findIndex((x) => x <= menos + 1e-9) : -1;
+    const suyo = antes?.get(p.id), deAntes = suyo ? tapaEn(LUGARES_FINOS[suyo.cual] ?? [0, 0], false) : Infinity, sigue = suyo && deAntes <= (menos > 0 ? menos + 0.02 : 0) ? suyo : null;
+    const paciencia = suyo ? suyo.paciencia * (sigue ? 1 : 2) : ESPERA, espera = sigue && cual < sigue.cual ? sigue.espera + 1 : 0;
+    const queda = sigue !== null && espera < paciencia;
+    if (queda) cual = sigue.cual;
+    if (cual >= 0) {
+      const { dx, dy } = corrida(LUGARES_FINOS[cual]!);
+      return en(dx, dy, queda ? deAntes : menos, { cual, espera: espera < paciencia ? espera : 0, paciencia });
     }
-    puestas.push(caja(lugar.dx, lugar.dy));
-    lugares.set(p.id, { id: p.id, visible: true, x: x0 + lugar.dx, y: y0 + lugar.dy });
+    // Entera en la pantalla aunque tape: se corre lo justo.
+    const c = caja(0, 0);
+    return en(c.x0 < zona.x0 ? zona.x0 - c.x0 : c.x1 > zona.x1 ? zona.x1 - c.x1 : 0, c.y0 < zona.y0 ? zona.y0 - c.y0 : c.y1 > zona.y1 ? zona.y1 - c.y1 : 0, SIN_LUGAR);
+  };
+  const enOrden = (quienes: readonly PedidoEtiqueta[], ya: readonly Zona[]): Ubicada[] => {
+    const puestas = [...ya];
+    return quienes.map((p) => {
+      const u = ubicar(p, puestas);
+      if (u.caja) puestas.push(u.caja);
+      return u;
+    });
+  };
+  const costoDe = (us: readonly Ubicada[]): number => us.reduce((a, u) => a + u.costo, 0);
+  // Las que se ven siempre, primero. Si a una no le quedó un buen lugar, se prueba de nuevo empezando por ella, y se queda la mejor.
+  let turno = orden.filter((p) => p.prioridad >= PRIORIDAD_SIEMPRE), prueba = enOrden(turno, []), fijas = prueba;
+  for (let v = 0; v < turno.length && turno.length <= SE_REPIENSAN && costoDe(fijas) > 0.01; v++) {
+    const peor = prueba.reduce((a, u, i) => (u.costo > prueba[a]!.costo ? i : a), 0);
+    turno = [turno[peor || turno.length - 1]!, ...turno.filter((_, i) => i !== (peor || turno.length - 1))];
+    prueba = enOrden(turno, []);
+    if (costoDe(prueba) < costoDe(fijas) - 1e-9) fijas = prueba;
   }
+  for (const u of fijas) if (u.recuerdo) antes?.set(u.lugar.id, u.recuerdo);
+  const demas = enOrden(orden.filter((p) => p.prioridad < PRIORIDAD_SIEMPRE), fijas.flatMap((u) => u.caja ?? []));
+  const lugares = new Map([...fijas, ...demas].map((u) => [u.lugar.id, u.lugar]));
   return pedidos.map((p) => lugares.get(p.id) as LugarEtiqueta);
 }
