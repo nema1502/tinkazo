@@ -1,5 +1,6 @@
 import { TEXTOS_ALTA } from "../alta-textos";
-import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { PAGO_CON_EVENTOS, TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { hablaDeEventos } from "../evento-cuenta";
 import { type OpcionesDeAlta, type PreciosDeAlta, type RecargoQr, type ResultadoDeAlta, precios } from "./alta-api";
 import { altaPagoActivo, banderasDeAlta } from "./alta-config";
 import { configDelPortero } from "./patrocinio-config";
@@ -176,12 +177,13 @@ export function montoVisible(usdc: string, idioma: string): string {
 
 const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), texto);
 
-/** Lo que va en `{sorteos}` y en `{precio}` de los textos que ofrecen un producto, ya en el idioma y en singular si toca. */
+/** Lo que va en `{sorteos}` y en `{precio}` de los textos que ofrecen un producto, ya en el idioma, en singular si toca y contado como cuenta el servicio (sorteos o eventos). */
 export function varsDelProducto(p: ProductoALaVenta, idioma: string): { sorteos: string; precio: string } {
   const t = TEXTOS_ALTA_PAGO[idiomaDe(idioma)];
+  const cuantos = hablaDeEventos() ? PAGO_CON_EVENTOS[idiomaDe(idioma)] : t;
   const monto = montoVisible(p.usdc, idioma);
   return {
-    sorteos: p.sorteos === 1 ? (t.pagoSorteo1 as string) : poner(t.pagoSorteosN as string, { n: String(p.sorteos) }),
+    sorteos: p.sorteos === 1 ? (cuantos.pagoSorteo1 as string) : poner(cuantos.pagoSorteosN as string, { n: String(p.sorteos) }),
     precio: monto === "1" ? (t.pagoUnDolar as string) : poner(t.pagoDolares as string, { usdc: monto }),
   };
 }

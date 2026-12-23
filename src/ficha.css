@@ -903,7 +903,10 @@ body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] #btn-fre
    (cuándo vencen, los premios que no alcanzan, los del mes, si Recibirlos no salió) quedan a la vista. */
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar { display: none; }
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo:has(> #cupo-linea[data-corta][data-en-la-ficha]):not(:has(> :not(#cupo-linea, #cupo-linea + #cupo-sumar, [style*="none"]))) { margin: 0; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo:has(> #cupo-linea[data-corta][data-en-la-ficha]:not([data-vence])):not(:has(> :not(#cupo-linea, #cupo-linea + #cupo-sumar, [style*="none"]))) { margin: 0; }
+/* Con varios por vencer esta semana, la línea se ve igual, y dice solo eso: la ficha no lo sabe. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha][data-vence] { position: static; width: auto; height: auto; padding: 5px 12px; overflow: visible; clip-path: none; white-space: normal; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha][data-vence]::before { content: attr(data-vence); }
 body[data-vista="app"] main #sec-participants .mesa-linea { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
 /* La región está siempre, vacía y sin alto: así el lector anuncia lo que se escribe en ella. */
 body[data-vista="app"] main #sec-participants .mesa-linea:empty { position: absolute; margin: 0; padding: 0; border: 0; }

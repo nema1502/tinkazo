@@ -56,9 +56,11 @@ interface Cara {
   readonly figura: string;
   /** Lo que se le cambia al contenido, si algo. */
   readonly arreglo?: (html: string, t: Textos) => string;
+  /** El código que esa página lleva de más, si alguno. */
+  readonly guiones?: readonly string[];
 }
 
-const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Cara): Pagina => (c) => {
+const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = [] }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -68,7 +70,7 @@ const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Ca
     <div class="s-dentro"><div class="s-dice">${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}sticker${COMILLAS}`), "s-rotulo")}${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}lead${COMILLAS}`), "lead s-bajada")}</div><div class="s-figura">${figura}</div></div>
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
-    guiones: ["/src/sitio/lectura.ts"],
+    guiones: ["/src/sitio/lectura.ts", ...guiones],
     hojas: ["/src/sitio/lectura.css"],
   };
 };
@@ -87,5 +89,5 @@ export const LECTURA: Readonly<Record<string, Pagina>> = {
   "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: cuadritos("estrella") }),
   "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: cuadritos("candado") }),
   "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "" }),
-  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro") }),
+  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/evento-en-las-paginas.ts"] }),
 };

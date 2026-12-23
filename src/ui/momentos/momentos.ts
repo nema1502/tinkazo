@@ -901,7 +901,7 @@ function pintarLaTecla(): void {
 }
 
 /** El dibujo de la tecla cuando la escribe el ingreso propio (`data-momento`): lo mismo que dice su palabra. */
-const ICONO_DEL_INGRESO: Readonly<Record<string, string>> = { "recibir-del-mes": "regalo", sumar: "mas", navegador: "afuera", reintentar: "red" };
+const ICONO_DEL_INGRESO: Readonly<Record<string, string>> = { "recibir-del-mes": "regalo", sumar: "mas", "en-prueba": "prueba", navegador: "afuera", reintentar: "red" };
 
 /** Muestra el momento que toca según la regla, sin mover el foco ni anunciar nada (salvo al soltar el sello). */
 function pintar(): void {

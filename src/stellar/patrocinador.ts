@@ -1,6 +1,7 @@
 import { senalConPlazo } from "../senal-con-plazo";
 import { marcaDeTiempo } from "./marca-de-tiempo";
 import type { RespuestaEnvio } from "./envio";
+import { type EventoDeHoy, hablaDeEventos, leerEvento } from "../evento-cuenta";
 import { network, type NetworkName } from "./config";
 import { configDelPortero } from "./patrocinio-config";
 
@@ -156,10 +157,12 @@ export interface CupoDeLaCuenta {
 /**
  * Lo oficial de la cuenta, que el portero de la red principal suma a `/cupo` con el cobro por uso: si la cuenta está en
  * su libro (`acceso`) y, si está, cuántos sorteos oficiales le quedan y el próximo vencimiento (en ms) con cuántos vencen.
+ * `evento` está solo si el portero cuenta el evento entero como uno (`evento-cuenta.ts`): entonces lo que queda son eventos.
  */
 export interface OficialDeLaCuenta {
   acceso: boolean;
   sorteos: { quedan: number; proximoVence: { fecha: number; cuantos: number } | null } | null;
+  evento?: EventoDeHoy;
 }
 
 /**
@@ -199,7 +202,8 @@ function leerOficial(x: unknown): OficialDeLaCuenta | null | undefined {
   if (!esConteo(s.quedan)) return { acceso: true, sorteos: null };
   const v = (s.proximoVence && typeof s.proximoVence === "object" ? s.proximoVence : null) as Record<string, unknown> | null;
   const proximoVence = v && esConteo(v.fecha) && v.fecha > 0 && esConteo(v.cuantos) ? { fecha: v.fecha, cuantos: v.cuantos } : null;
-  return { acceso: true, sorteos: { quedan: Math.floor(s.quedan), proximoVence } };
+  const evento = leerEvento(o.evento);
+  return { acceso: true, sorteos: { quedan: Math.floor(s.quedan), proximoVence }, ...(evento ? { evento } : {}) };
 }
 
 /**
@@ -265,6 +269,9 @@ export function porteroDevuelveLosSellosTardios(g: string, desde = 0): boolean {
  * que el sitio mandó. Con un portero de antes, que ignora el hash, `devuelto` es `false`: nunca se dice que algo volvió
  * sin que el portero lo haya dicho de ese intento. Si no contesta o contesta algo que no se entiende (un 429, un 5xx, un cuerpo ilegible), es `null`, no toca lo que se sabía y quien
  * llama usa lo que ya sabía (`porteroDevuelveLosSellosTardios`).
+ *
+ * Contando por evento, un sello que no había gastado nada vuelve como `sinNadaQueDevolver`. Ese intento también está resuelto, y las
+ * frases en eventos ya lo dicen así («si había gastado un evento, volvió»). Con las frases en sorteos no vale: dicen que volvió uno.
  */
 export async function devolucionDeEsteIntento(g: string, hash: string, o: OpcionesDeEstado = {}): Promise<{ devuelto: boolean; devuelve: boolean; quedan: number | null } | null> {
   const { url } = configDe(o);
@@ -283,9 +290,9 @@ export async function devolucionDeEsteIntento(g: string, hash: string, o: Opcion
     // de antes de esta cuenta (que sigue valiendo por `VIGENCIA_DE_LA_PROMESA_MS`).
     if (r.status !== 200 || !cuerpo || typeof cuerpo !== "object") return null;
     anotarLectura(g, r.status, cuerpo);
-    const c = cuerpo as { devuelve?: unknown; devuelto?: unknown };
+    const c = cuerpo as { devuelve?: unknown; devuelto?: unknown; sinNadaQueDevolver?: unknown };
     const cupo = leerCupo(r.status, cuerpo);
-    return { devuelto: c.devuelto === true, devuelve: c.devuelve === true, quedan: cupo.rige === "portero" ? cupo.cupo.sellos.quedan : null };
+    return { devuelto: c.devuelto === true || (c.sinNadaQueDevolver === true && hablaDeEventos()), devuelve: c.devuelve === true, quedan: cupo.rige === "portero" ? cupo.cupo.sellos.quedan : null };
   } catch {
     return null;
   } finally {

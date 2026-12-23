@@ -7,7 +7,11 @@
  *
  * Reglas (las vigila `textos.test.ts`): las mismas claves en los dos idiomas y en el mismo orden; sin palabras técnicas; en
  * voseo; sin punto y coma, rayas largas, comillas angulares, punto medio ni flechas; y el inglés solo en ASCII.
+ *
+ * Si el servicio cuenta el evento entero como uno (`src/evento-textos.ts`), las que nombran los sorteos del mes o los que se suman
+ * dicen eventos (`CON_EVENTOS`).
  */
+import { hablaDeEventos } from "../evento-cuenta";
 
 const ES = {
   // La ventana de entrar.
@@ -46,6 +50,7 @@ const ES = {
   inTeclaNavegador: "Abrí Tinkazo en tu navegador",
   inTeclaRecibir: "Recibir mis sorteos del mes",
   inTeclaSumar: "Sumar sorteos",
+  inTeclaPrueba: "Sortear en Prueba",
   inTeclaRetomando: "Retomando tu cuenta…",
   // Junto a la tecla.
   inCelularListo: "Listo. Ya podés sellar con este celular.",
@@ -133,6 +138,7 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inTeclaNavegador: "Open Tinkazo in your browser",
   inTeclaRecibir: "Get my draws for this month",
   inTeclaSumar: "Add draws",
+  inTeclaPrueba: "Run it in Test",
   inTeclaRetomando: "Getting your account back...",
   inCelularListo: "Done. You can seal with this phone now.",
   inCompuListo: "Done. You can seal with this computer now.",
@@ -171,7 +177,30 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inPremioConTuCuenta: "Your prize goes to your Google account.",
 };
 
+/** Las que cuentan sorteos, dichas en eventos. */
+export const CON_EVENTOS: Readonly<Record<"es" | "en", Partial<Record<ClaveDelIngreso, string>>>> = {
+  es: {
+    inTeclaRecibir: "Dame mis eventos del mes",
+    inTeclaSumar: "Sumar eventos",
+    inRecibiendo: "Pidiendo tus eventos del mes…",
+    inRegaloListo: "Listo. Ya tenés tus eventos del mes.",
+    inRegaloYa: "Los eventos de este mes ya los recibiste.",
+    inRegaloLleno: "Ahora no hay eventos del mes para dar. Probá más tarde.",
+    inRegaloNoSalio: "No pudimos pedir tus eventos del mes. Revisá tu conexión y probá de nuevo.",
+  },
+  en: {
+    inTeclaRecibir: "Get my events for this month",
+    inTeclaSumar: "Add events",
+    inRecibiendo: "Getting your events for this month...",
+    inRegaloListo: "Done. You have your events for this month.",
+    inRegaloYa: "You already got this month's events.",
+    inRegaloLleno: "There are no monthly events to give right now. Try again later.",
+    inRegaloNoSalio: "We could not get your events for this month. Check your connection and try again.",
+  },
+};
+
 export const TEXTOS_DEL_INGRESO = { es: ES as Readonly<Record<ClaveDelIngreso, string>>, en: EN };
 
 /** El texto de una clave en el idioma pedido. */
-export const textoDelIngreso = (clave: ClaveDelIngreso, idioma: "es" | "en"): string => TEXTOS_DEL_INGRESO[idioma][clave];
+export const textoDelIngreso = (clave: ClaveDelIngreso, idioma: "es" | "en"): string =>
+  (hablaDeEventos() ? CON_EVENTOS[idioma][clave] : undefined) ?? TEXTOS_DEL_INGRESO[idioma][clave];

@@ -38,7 +38,8 @@ export type CasoRed = "costo-alto" | "rpc-caido" | "saturada" | "sin-saldo" | "p
  * cuenta no es de las que cubre. No es un caso de la red: lo arma `red.ts` con lo que dice el portero.
  */
 export interface DetalleDelPatrocinio {
-  motivo: "cupo-cuenta" | "cerrado" | "fondo" | "ajena";
+  /** `sin-lugar`: el servicio anda, y hoy no le entra otro sello de esta persona. */
+  motivo: "cupo-cuenta" | "cerrado" | "fondo" | "ajena" | "sin-lugar";
   que?: "sellos" | "sorteos";
   /** Cuándo vuelve el cupo, en ms. */
   liberaEn?: number;

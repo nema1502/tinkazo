@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LINEAS_DEL_EVENTO } from "../evento-textos";
 import { T } from "../i18n";
 import { type DetalleDelPatrocinio, type Diagnostico } from "../stellar/chequeo-red";
 import { ErrorPortero, textoDelCupo } from "../stellar/patrocinador";
@@ -116,6 +117,31 @@ describe("los textos nuevos", () => {
       expect(clave).toMatch(/^portero/);
       expect(String(T[l]["errAnchor." + clave]), `${l} ${clave}`).not.toMatch(PROHIBIDAS);
     }
+  });
+});
+
+describe("el servicio no tiene lugar hoy para otro sorteo", () => {
+  const evento = { prendida: true, horas: 12, tandas: 2, premios: 50, abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0, lugar: false, tope: { quedan: 9, max: 12, vuelve: null as number | null } };
+  const estado = (e: typeof evento | null, acceso = true) => ({
+    rige: "portero" as const,
+    cupo: { sellos: { usados: 0, max: 100, quedan: 9 }, sorteos: { usados: 0, max: 100, quedan: 100 }, liberaEn: LIBERA },
+    oficial: { acceso, sorteos: { quedan: 5, proximoVence: null }, ...(e ? { evento: e } : {}) },
+  });
+
+  it("se sabe antes del toque, y dice eso y no que el servicio no contesta", async () => {
+    const { patrocinioQueFrena } = await import("./red-acciones");
+    expect(patrocinioQueFrena(estado(evento), true)).toEqual({ motivo: "sin-lugar" });
+    // Con lugar, sin la cuenta por evento, sin acceso o sin el cobro por uso, como siempre. El tope de la persona, que tiene hora, lo dice la compuerta.
+    for (const e of [estado({ ...evento, lugar: true }), estado(null), estado(evento, false), estado({ ...evento, tope: { quedan: 0, max: 12, vuelve: Date.now() + 3_600_000 } })]) expect(patrocinioQueFrena(e, true)).toBeNull();
+    expect(patrocinioQueFrena(estado(evento))).toBeNull();
+  });
+
+  it("la tecla lleva a Prueba, y volver a probar queda al lado", () => {
+    const d = diag({ motivo: "sin-lugar" });
+    const p = panelDe(d, ctx({ red: "mainnet", cobroPorUso: true, sinPagoPropio: true }));
+    expect(p).toMatchObject({ frase: "errAnchor.porteroSinLugar", principal: "en-prueba", secundarias: ["reintentar"], bloquea: true });
+    expect(respuestaDelBoton(d, p)).toEqual({ clave: "errAnchor.porteroSinLugar", nivel: "rojo" });
+    expect([T.es, T.en].map((x) => x["errAnchor.porteroSinLugar"])).toEqual([LINEAS_DEL_EVENTO.es.sinLugar, LINEAS_DEL_EVENTO.en.sinLugar]);
   });
 });
 

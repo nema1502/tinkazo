@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_ALTA } from "../alta-textos";
 import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { ponerPorEvento } from "../evento-cuenta";
 import {
   CACHE_OFERTA_MS,
   SIN_OFERTA,
@@ -258,6 +259,17 @@ describe("cómo se dice el precio", () => {
     expect(varsDelProducto({ id: "alta", usdc: "3", sorteos: 3, dias: 90 }, "es")).toEqual({ sorteos: "3 sorteos oficiales", precio: "3 dólares" });
     expect(TEXTOS_ALTA.es.altaPrimerPaquete).toBe("{sorteos} por {precio}");
     expect(TEXTOS_ALTA_PAGO.es.pagoSorteosN).toBe("{n} sorteos oficiales");
+  });
+
+  it("si el servicio cuenta el evento entero como uno, lo que se compra se dice en eventos", () => {
+    const de = (sorteos: number, l: "es" | "en") => varsDelProducto({ id: "p10", usdc: "5", sorteos, dias: 365 }, l).sorteos;
+    ponerPorEvento(true);
+    try {
+      expect([de(10, "es"), de(1, "es"), de(10, "en"), de(1, "en")]).toEqual(["10 eventos", "1 evento", "10 events", "1 event"]);
+    } finally {
+      ponerPorEvento(false);
+    }
+    expect(de(1, "es")).toBe("1 sorteo oficial");
   });
 });
 
