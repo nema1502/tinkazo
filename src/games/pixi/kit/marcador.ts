@@ -75,13 +75,14 @@ export interface DisposicionMarcas {
  * disposición de una o de dos filas que las deje más grandes. `null` si no hay nada que contar (menos
  * de dos) o si ni en dos filas se distinguen (más de `MARCAS_MAX`, o un ancho que no deja 12 px): el
  * número solo lo dice. `w` es el ancho de la pantalla; la placa nunca pasa del
- * margen del contador, ni de `anchoMax` si el juego lo pide (donde hay algo al lado del contador). Puro, sin Pixi.
+ * margen del contador, ni de `anchoMax` si el juego lo pide (donde hay algo al lado del contador).
+ * Ahí puede pedir también más filas (`filasMax`). Puro, sin Pixi.
  */
-export function disposicionDeMarcas(total: number, k: number, w: number, anchoMax = Infinity): DisposicionMarcas | null {
+export function disposicionDeMarcas(total: number, k: number, w: number, anchoMax = Infinity, filasMax = 2): DisposicionMarcas | null {
   if (!Number.isFinite(total) || !Number.isFinite(w) || total < 2 || total > MARCAS_MAX) return null;
   const dMax = Math.max(MARCA_MIN, medidasMarcador(k).fuente * 0.8);
   let mejor: DisposicionMarcas | null = null;
-  for (const filas of [1, 2]) {
+  for (let filas = 1; filas <= filasMax; filas++) {
     const cols = Math.ceil(total / filas);
     // Con las marcas a su tamaño, `libre` es lo que dejan los márgenes; si no entran así, se achican hasta MARCA_MIN.
     const pad0 = dMax * 0.45;
@@ -97,8 +98,8 @@ export function disposicionDeMarcas(total: number, k: number, w: number, anchoMa
 }
 
 /** Lo que ocupa la fila de marcas con su aire (de la caja del contador para abajo); ceros si no se dibuja. */
-export function reservaDeMarcas(total: number, k: number, w: number, anchoMax = Infinity): { ancho: number; alto: number } {
-  const d = disposicionDeMarcas(total, k, w, anchoMax);
+export function reservaDeMarcas(total: number, k: number, w: number, anchoMax = Infinity, filasMax = 2): { ancho: number; alto: number } {
+  const d = disposicionDeMarcas(total, k, w, anchoMax, filasMax);
   const u = Math.max(0.01, k);
   return d ? { ancho: d.ancho + 5 * u, alto: 8 * u + d.alto + 5 * u } : { ancho: 0, alto: 0 };
 }

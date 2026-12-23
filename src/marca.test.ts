@@ -514,10 +514,12 @@ describe("kit de marca, segunda vuelta", () => {
       const variantes = ruta.includes("{l}") ? LANGS_K.map(l => ruta.replaceAll("{l}", l)) : ruta.includes("{en}") ? [ruta.replaceAll("{en}", ""), ruta.replaceAll("{en}", "-en")] : [ruta];
       for (const v of variantes) expect(existsSync(`${raiz}${v}`), v).toBe(true);
     }
-    for (const n of [...WEB_LOGOS, ...STICKERS_NUEVOS.filter(n => !/-(es|en)-/.test(n)), "kit-portada"]) expect(html, n).toContain(`/marca/${n}`);
+    for (const n of [...WEB_LOGOS, ...STICKERS_NUEVOS.filter(n => !/-(es|en)-/.test(n))]) expect(html, n).toContain(`/marca/${n}`);
     for (const [id] of REDES) expect(html, id).toContain(`/marca/redes-${id}-claro-es.png`);
     for (const t of TEMAS_K) { expect(html).toContain(`/marca/afiche-evento-a4-${t}-es.pdf`); expect(html).toContain(`/marca/cartel-mesa-a5-${t}-es.svg`); }
     for (const n of ["stickers-hoja-a4-es", "stickers-hoja-a4-7cm-es"]) for (const e of ["pdf", "svg"]) expect(html).toContain(`/marca/${n}.${e}`);
+    // La portada del kit mostraba dibujos que ya no son los de ahora: la página abre con su título. El archivo sigue en su ZIP.
+    expect(html).not.toContain("kit-portada");
     expect(leer("src/marca.ts")).toContain("data-src");
     expect(leer("src/marca.ts")).toContain("onLangChange(actualizarTodo)");
   });

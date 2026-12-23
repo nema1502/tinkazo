@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { acomodarLaTabla, delMedioHaciaAfuera, filasDeLaFoto, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+
+/** La foto de la noche (#773): todos arriba del escenario, y el lector los oye en el orden de los premios. */
+const ganan = (n: number, premio = (k: number): string => `Premio ${k}`): Ganador[] => Array.from({ length: n }, (_, k) => ({ nombre: `Persona ${k + 1}`, clave: null, premio: premio(k), lugar: k }));
+/** Una pantalla de mentira: jsdom no mide nada. */
+function medir(tabla: HTMLElement, W: number, H: number, letrero = 90): void {
+  Object.defineProperties(tabla, { clientWidth: { value: W }, clientHeight: { value: H } });
+  for (const d of tabla.querySelectorAll(".sg-dice")) Object.defineProperty(d, "offsetHeight", { value: letrero });
+}
+const x = (li: Element): number => parseFloat((li as HTMLElement).style.left);
+const alto = (li: Element): number => parseFloat((li as HTMLElement).style.getPropertyValue("--alto"));
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+describe("dónde va cada quien", () => {
+  it("la primera persona va al medio, y las demás hacia afuera", () => {
+    expect(delMedioHaciaAfuera([1, 2, 3, 4, 5])).toEqual([5, 3, 1, 2, 4]);
+    expect(delMedioHaciaAfuera([1])).toEqual([1]);
+  });
+  it("en la compu seis van en una fila, y en el celular en dos", () => {
+    expect(filasDeLaFoto(6, 1290, 520, 110).filas).toBe(1);
+    expect(filasDeLaFoto(6, 370, 600, 90).filas).toBe(2);
+    for (const n of [1, 2, 3, 6, 8, 24]) for (const [W, H] of [[1290, 520], [370, 600], [1800, 800]] as const) {
+      const q = filasDeLaFoto(n, W, H, 90);
+      expect(q.ancho * Math.ceil(n / q.filas), `${n} en ${W}`).toBeLessThanOrEqual(W);
+      expect(q.figura * 1.12 + 90, `${n} en ${W}`).toBeLessThanOrEqual(q.alto + 0.01);
+    }
+  });
+  it("el premio mayor va en el medio y más arriba, y el orden de la página es el de los premios", () => {
+    const tabla = tablaDeGanadores(ganan(5));
+    medir(tabla, 1290, 520);
+    acomodarLaTabla(tabla);
+    const lis = [...tabla.children];
+    expect(lis.map((li) => li.querySelector("b")?.textContent)).toEqual(["Persona 1", "Persona 2", "Persona 3", "Persona 4", "Persona 5"]);
+    expect(tabla.querySelectorAll(".sg-mayor")).toHaveLength(1);
+    expect(lis[0]?.classList.contains("sg-mayor")).toBe(true);
+    expect(x(lis[0] as Element)).toBe(645);
+    for (const li of lis.slice(1)) expect(alto(li)).toBeLessThan(alto(lis[0] as Element));
+  });
+  it("la pregunta de No está entra entera en la pantalla, también la de quien está en la punta", () => {
+    for (const [n, W, H] of [[3, 338, 430], [4, 300, 460], [5, 338, 430], [6, 370, 600], [1, 300, 330], [5, 1290, 520]] as const) {
+      const tabla = tablaDeGanadores(ganan(n));
+      medir(tabla, W, H);
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-en-lista"), `${n} en ${W}`).toBe(false);
+      for (const li of tabla.children as HTMLCollectionOf<HTMLElement>) {
+        const medio = x(li) + parseFloat(li.style.getPropertyValue("--corre")), mitad = Math.max(230, parseFloat(li.style.width)) / 2;
+        expect(medio - mitad, `${n} en ${W}`).toBeGreaterThanOrEqual(-1);
+        expect(medio + mitad, `${n} en ${W}`).toBeLessThanOrEqual(W + 1);
+      }
+    }
+    const hoja = readFileSync(join(process.cwd(), "src/ui/show/ganaron.css"), "utf8").split("\n").find((l) => l.startsWith(".sg-bloques:not(.sg-en-lista) .sg-ausente:has(.ausente-q)")) ?? "";
+    expect(hoja).toContain("translate: calc(-50% + var(--corre, 0px)) 0");
+  });
+  it("en la lista cada renglón mide lo que lleva adentro, y no se pisa con el de abajo", () => {
+    expect(readFileSync(join(process.cwd(), "src/ui/show/ganaron.css"), "utf8")).toContain(".sg-tabla { grid-auto-rows: max-content; }");
+  });
+  it("en una pantalla parada la letra sigue al ancho de cada quien, así el nombre no se parte a la mitad", () => {
+    vi.stubGlobal("innerWidth", 820);
+    vi.stubGlobal("innerHeight", 1180);
+    const letra = (n: number, W: number, H: number): string => {
+      const tabla = tablaDeGanadores(ganan(n));
+      medir(tabla, W, H);
+      acomodarLaTabla(tabla);
+      return tabla.style.getPropertyValue("--l");
+    };
+    expect([letra(14, 738, 772), letra(3, 738, 772)]).toEqual(["18px", "30px"]);
+  });
+  it("si diez no entran en un celular van de a dos por renglón, y en la compu siguen como estaban", () => {
+    for (const [ancho, alto, dos] of [[360, 640, true], [844, 390, true], [1366, 768, false]] as const) {
+      vi.stubGlobal("innerWidth", ancho);
+      vi.stubGlobal("innerHeight", alto);
+      const tabla = tablaDeGanadores(ganan(16));
+      medir(tabla, 292, 330);
+      Object.defineProperty(tabla, "scrollHeight", { value: 700 });
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-dos"), `${ancho} por ${alto}`).toBe(dos);
+    }
+  });
+  it("con el mismo premio para todos nadie es el mayor", () => {
+    const tabla = tablaDeGanadores(ganan(3, () => "Termo"));
+    medir(tabla, 1290, 520);
+    acomodarLaTabla(tabla);
+    expect(tabla.querySelector(".sg-mayor")).toBeNull();
+  });
+  it("si no entran arriba de bloques, o son más de 24, es una lista que se recorre", () => {
+    const apretada = tablaDeGanadores(ganan(16));
+    medir(apretada, 292, 330);
+    acomodarLaTabla(apretada);
+    expect(apretada.classList.contains("sg-en-lista")).toBe(true);
+    expect((apretada.firstElementChild as HTMLElement).style.left).toBe("");
+    const muchos = tablaDeGanadores(ganan(300));
+    expect(muchos.classList.contains("sg-bloques")).toBe(false);
+    expect(muchos.children).toHaveLength(300);
+  });
+});
+
+describe("lo que se puede hacer", () => {
+  it("No está se suma una sola vez, y no a quien ya había ganado antes", () => {
+    const tabla = tablaDeGanadores([{ nombre: "Ana", clave: null, premio: "Bici", lugar: -1 }, ...ganan(2)]);
+    const boton = (k: number): HTMLElement | null => (k < 0 ? null : Object.assign(document.createElement("div"), { className: "ausente" }));
+    ponerNoEsta(tabla, boton);
+    ponerNoEsta(tabla, boton);
+    expect([...tabla.children].map((li) => li.querySelectorAll(".ausente").length)).toEqual([0, 1, 1]);
+  });
+  it("en un orden de turnos no hay rayos ni luz de quien gana, y lo dibujado no lo oye el lector", () => {
+    const raiz = document.createElement("div");
+    vestirLaNoche(raiz, { juego: "race", otros: [null, null], turnos: true });
+    expect(raiz.querySelector(".sg-rayos, .sg-halo")).toBeNull();
+    for (const c of raiz.children) expect(c.getAttribute("aria-hidden")).toBe("true");
+    expect(raiz.querySelectorAll(".sg-gente svg")).toHaveLength(2);
+  });
+  it("quien pidió menos movimiento no ve caer papelitos", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion") }));
+    const raiz = document.createElement("div");
+    vestirLaNoche(raiz, { juego: "race", otros: [], turnos: false });
+    expect(raiz.querySelector(".sg-papel")).toBeNull();
+  });
+});

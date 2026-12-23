@@ -55,7 +55,7 @@ describe("cuándo arranca el show del espectador", () => {
     // Con los lugares de a uno, la tarjeta es la del lugar del primer show (issue #630, del último al primero).
     expect(draw).toContain(
       "const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, " +
-        "undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : undefined);",
+        "undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : todosEnUnJuego(sello, nWinners));",
     );
     expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, delShow, beacon, finish, orden, tarjeta, /);
     // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la

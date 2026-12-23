@@ -66,6 +66,7 @@ import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
+import { recordarSiVieneDeLaTecla } from "./ventanas/enganche";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
@@ -77,6 +78,7 @@ import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } 
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
+import { colgarDeLaVentana, colgarElAviso } from "./donde-avisar";
 import { cerrarAlTocarElFondo } from "./fondo";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { laSalaMira } from "./tapa-la-sala";
@@ -1058,6 +1060,8 @@ function recargarParaEntrar(): void {
   guardarBorrador();
   try {
     sessionStorage.setItem(MARCA_INGRESAR, "1");
+    // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
+    recordarSiVieneDeLaTecla();
     // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
     if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
   } catch {
@@ -3415,14 +3419,15 @@ function notice(text: string, bad: boolean | "listo", reintentar?: () => void, o
         el.classList.add("bajo-boton");
         google.after(el);
       } else login.insertBefore(el, login.querySelector(".login-body"));
-    } else document.body.appendChild(el);
+    } else colgarElAviso(el);
     return el;
   }
   el.textContent = text;
   el.setAttribute("role", "status");
   const lista = document.querySelector<HTMLElement>("#sec-participants .body");
   const cabecera = document.querySelector("body > header");
-  if (lista && lista.offsetParent !== null) lista.prepend(el);
+  if (colgarDeLaVentana(el)) { /* con una ventana del mundo abierta se dice ahí */ }
+  else if (lista && lista.offsetParent !== null) lista.prepend(el);
   else if (cabecera) cabecera.after(el);
   else document.body.prepend(el);
   const irse = (e?: Event): void => {

@@ -4,10 +4,10 @@ import { FINALISTAS, FIJOS, TARJETA, normalDe } from "./games/llamas/carrera-dur
 export { normalGuajojo } from "./games/pixi/guajojo-duracion";
 
 /**
- * Cuántas veces gira la ruleta con varios premios en un solo show, y lo que promete el selector con eso (issue 424): sale
- * de `ruleta-giros.ts`, que solo trae los tramos del giro, sin Pixi ni DOM.
+ * Cuántas flechas lleva la ruleta con varios premios en un solo show, y lo que promete el selector con eso: sale de
+ * `ruleta-giros.ts`, que solo trae las horas del final, sin Pixi ni DOM.
  */
-export { girosDeLaRuleta, segundosRuleta } from "./games/pixi/ruleta-giros";
+export { flechasDeLaRuleta, segundosRuleta } from "./games/pixi/ruleta-giros";
 
 /**
  * Cuánto dura la carrera según cuánta gente corre.

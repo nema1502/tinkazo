@@ -53,7 +53,7 @@ describe("al cerrar el anuncio", () => {
   });
 
   it("reconoce las capas del resto del sitio: la lista en grande y la pantalla del stand también tapan la página", async () => {
-    for (const clase of ["sala", "stand-sala grande", "espera", "cortina", "game-card"]) {
+    for (const clase of ["sala", "vp", "stand-sala grande", "espera", "cortina", "game-card"]) {
       const el = capa(clase);
       expect(enElAnuncio()).toBe(true);
       const fn = vi.fn();

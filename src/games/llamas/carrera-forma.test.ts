@@ -77,6 +77,10 @@ describe("la forma de la carrera", () => {
       const h = hudDe(p);
       expect(h.cinta.x1).toBeGreaterThan(h.cinta.x0);
       expect(h.bajo).toBeGreaterThan(h.cinta.y + h.cinta.h - 1);
+      // Fina: menos de la quincuagésima parte del alto de la pantalla, y la cara que la recorre tampoco sale de la parte alta.
+      expect(h.cinta.h).toBeLessThan(Math.max(11, 0.0185 * p.h));
+      expect(h.cinta.y + h.cinta.h / 2 - h.cinta.cara).toBeGreaterThanOrEqual(p.top);
+      expect(h.cinta.y + h.cinta.h / 2 + h.cinta.cara).toBeLessThanOrEqual(h.bajo);
       expect(h.bajo).toBeLessThan(p.bottom - 60);
     });
 

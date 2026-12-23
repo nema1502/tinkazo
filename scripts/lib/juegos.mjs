@@ -9,12 +9,12 @@ import { readFileSync } from "node:fs";
  */
 
 /**
- * Los siete del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron
- * el 2 de noviembre de 2026). De pie y El Trueque salieron el 26 de octubre de 2026, y la chovena, el teleférico y La
- * Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande, o la sala ve comparsas y no
- * personas): quedan en observación y siguen abriendo con `?demo=`.
+ * Los ocho del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron
+ * el 2 de noviembre de 2026, y Bolillas a fines de diciembre de 2026). De pie y El Trueque salieron el 26 de octubre de 2026,
+ * y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande,
+ * o la sala ve comparsas y no personas): quedan en observación y siguen abriendo con `?demo=`.
  */
-export const SELECTOR = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
+export const SELECTOR = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
 /**
  * Los que salieron del selector y siguen abriendo con `?demo=`. No entran en un
@@ -58,11 +58,11 @@ export function juegosDelKit(raiz = new URL("../..", import.meta.url)) {
 }
 
 /**
- * Los doce que hoy se pueden abrir y se auditan por completo: los siete del selector y los cinco que salieron (la chovena,
+ * Los que hoy se pueden abrir y se auditan por completo: los ocho del selector y los cinco que salieron (la chovena,
  * el teleférico y La Entrada el 8 de diciembre de 2026, De pie y El Trueque el 26 de octubre, que siguen con su juego, su
- * letra y su golpe de cámara). Un `todos` mira los siete; `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más
- * dos y se pedían con «diez»; hasta el 8 de diciembre, diez del selector más dos). Siguen siendo doce: lo que salió del
- * selector entró acá, así que el nombre no cambió.
+ * letra y su golpe de cámara). Un `todos` mira los ocho; `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más
+ * dos y se pedían con «diez»; hasta el 8 de diciembre, diez del selector más dos). Desde fines de diciembre de 2026, con
+ * Bolillas, son trece: el pedido se sigue llamando "doce", porque así lo conocen los auditores y la batería.
  */
 export const LOS_DOCE = [...SELECTOR, "chovena", "teleferico", "oruro", "quien", "trueque"];
 

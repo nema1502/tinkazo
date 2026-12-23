@@ -1,6 +1,7 @@
 import type { Container } from "pixi.js";
 import { unir, type Caja } from "../pixi/encuadre";
 import type { OpcionesDespeje } from "../pixi/stage";
+import { brincoEn } from "./llama-marcha";
 
 /**
  * El cierre de la carrera con el del estadio (`despejarGanador`, como la piñata, el teleférico, el sapo y la ruleta). Medido con
@@ -56,9 +57,9 @@ export function saltoFestejoEn(s: number, u: number): number {
   return s < 0 ? 0 : 20 * u * Math.max(0, 1 - s / 3);
 }
 
-/** Cuánto está subida quien gana en el festejo, `s` segundos después de cruzar, en píxeles del mundo: dos brincos por segundo. */
+/** Cuánto está subida quien gana en el festejo, `s` segundos después de cruzar, en píxeles del mundo: dos brincos por segundo, con las cuatro patas (`brincoEn`). */
 export function saltoActualEn(s: number, u: number): number {
-  return Math.abs(Math.sin(s * 7)) * saltoFestejoEn(s, u);
+  return brincoEn(s).sube * saltoFestejoEn(s, u);
 }
 
 /** La escala con que la capa de la llama llega a la pantalla (0 si no tiene padre o no se puede medir: sin escala no hay cómo pasar el brinco a píxeles). */
