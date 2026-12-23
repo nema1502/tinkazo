@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, premiosEnElOrdenQueSalen, lugaresDelProximoShow, showsVistos } from "./orden-de-premios";
 
 /**
  * El orden en que la sala ve los lugares (issue #630): con dos o más premios distintos, del último al primero, y el
@@ -79,6 +79,23 @@ describe("el show que acaba de terminar y el que sigue", () => {
   });
 });
 
+describe("los premios en una línea, en el orden en que salen", () => {
+  it("con premios distintos, primero el que sale primero, sin números que digan otra cosa", () => {
+    expect(premiosEnElOrdenQueSalen(TRES, "es")).toBe("Polera, Parlante y Bici");
+    expect(premiosEnElOrdenQueSalen("1st prize: Bike, 2nd prize: Mug", "en")).toBe("Mug and Bike");
+  });
+
+  it("los iguales que salen seguidos se dicen una vez, con cuántos son", () => {
+    expect(premiosEnElOrdenQueSalen("1.er premio: Bici, 2.º premio: Termo, 3.er premio: Termo", "es")).toBe("Termo x2 y Bici");
+    expect(premiosEnElOrdenQueSalen("1.er premio: Termo, 2.º premio: Termo", "es")).toBe("Termo x2");
+  });
+
+  it("un solo premio, o un texto que no tiene lugares, queda como está", () => {
+    expect(premiosEnElOrdenQueSalen("Una pizza, grande", "es")).toBe("Una pizza, grande");
+    expect(premiosEnElOrdenQueSalen("", "es")).toBe("");
+  });
+});
+
 describe("lo que repite Ver de nuevo, en el orden en que la sala lo vio", () => {
   it("con premios distintos, del último al primero y solo los que ya se vieron", () => {
     expect(lugaresEnElOrdenVisto(3, 1, TRES)).toEqual([2]);
@@ -94,5 +111,24 @@ describe("lo que repite Ver de nuevo, en el orden en que la sala lo vio", () => 
     expect(lugaresEnElOrdenVisto(3, undefined, TRES)).toEqual([2, 1, 0]);
     expect(lugaresEnElOrdenVisto(3, 9, TRES)).toEqual([2, 1, 0]);
     expect(lugaresEnElOrdenVisto(3, 0, TRES)).toEqual([]);
+  });
+});
+
+describe("los que faltan, todos en un juego (#809)", () => {
+  it("el show que viene muestra el que sigue o, juntos, todos los que faltan, del primer lugar al último", () => {
+    expect(lugaresDelProximoShow(3, 1, TRES)).toEqual([1]);
+    expect(lugaresDelProximoShow(3, 1, TRES, true)).toEqual([0, 1]);
+    expect(lugaresDelProximoShow(3, 1, IGUALES, true)).toEqual([1, 2]);
+    expect(lugaresDelProximoShow(3, 2, TRES, true)).toEqual([0]);
+    expect(lugaresDelProximoShow(3, 3, TRES, true)).toEqual([]);
+    expect(lugaresDelProximoShow(3, undefined, TRES, true)).toEqual([]);
+  });
+
+  it("Ver de nuevo repite los shows que hubo: los de a uno y el que los juntó", () => {
+    expect(showsVistos(5, 5, TRES, 2)).toEqual([[4], [3], [0, 1, 2]]);
+    expect(showsVistos(3, 3, IGUALES, 1)).toEqual([[0], [1, 2]]);
+    expect(showsVistos(3, 2, TRES)).toEqual([[2], [1]]);
+    expect(showsVistos(3, undefined, IGUALES)).toEqual([[0, 1, 2]]);
+    expect(showsVistos(3, 0, TRES)).toEqual([]);
   });
 });

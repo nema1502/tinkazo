@@ -31,6 +31,10 @@ export interface EntradaTarjeta {
   pxMinimo: number;
   /** Cuánto de la pantalla puede ocupar, de 0 a 1 (0,25 en el celular). */
   tope?: number;
+  /** Lo más alta que puede ser sin meterse debajo del relato. Sin decirlo, cualquiera. */
+  alto?: number;
+  /** Del pie de un renglón al del otro, en letras. Sin decirlo, la de siempre. */
+  interlinea?: number;
 }
 
 export interface DisenoTarjeta {
@@ -76,6 +80,9 @@ export function partirEnDos(nombre: string): string[] {
 
 /** Las columnas máximas que prueba: en 390 px de ancho, más de cuatro dejan columnas de 80 px. */
 const COLUMNAS_MAX = 4;
+/** Del pie de un renglón al del otro, en letras: el de siempre, y el más apretado que no junta dos nombres. */
+export const INTERLINEA = 1.4;
+const JUNTOS = 1.18;
 /** Cuánto de la pantalla a lo ancho puede ocupar la tarjeta, y el pasito con que baja la letra. */
 const ANCHO_MAX = 0.96;
 const BAJA_LETRA = 0.92;
@@ -95,7 +102,7 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
 function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, partiendo: boolean): DisenoTarjeta | null {
   const n = textos.length;
   const gap = 10 * e.u, padX = 12 * e.u, padY = 10 * e.u;
-  const lineaH = px * 1.4;
+  const lineaH = px * (e.interlinea ?? INTERLINEA);
   const filas = Math.ceil(n / cols);
   const disponible = e.w * ANCHO_MAX - 2 * padX - (cols - 1) * gap;
   const maxCol = disponible / cols;
@@ -125,6 +132,14 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
   return { cols, filas, px, corto, anchoCol, renglones, rotulos, lineaH, padX, padY, gap, w, h, parte: (w * h) / (e.w * e.h) };
 }
 
+/** Cuánto se mete debajo del relato. */
+const sePasa = (e: EntradaTarjeta, d: DisenoTarjeta): number => (e.alto === undefined ? 0 : Math.max(0, d.h - e.alto));
+/** Si `a` va mejor que `b`: primero que entre a lo alto, aunque con más columnas ocupe un poco más, y después la que menos ocupa. */
+const conviene = (e: EntradaTarjeta, a: DisenoTarjeta, b: DisenoTarjeta, por = 0): boolean => {
+  const pa = sePasa(e, a), pb = sePasa(e, b);
+  return Math.abs(pa - pb) > 1e-9 ? pa < pb : a.parte < b.parte - por;
+};
+
 /**
  * La letra más grande que deje la tarjeta bajo el tope, con el apellido de todos y después con la inicial de todos. La primera que llega
  * al tope; si ninguna, la más chica que se pudo armar (`null` si no se pudo armar ninguna sin partir una palabra).
@@ -138,11 +153,11 @@ function buscar(e: EntradaTarjeta, tope: number, partiendo: boolean): DisenoTarj
       let mejor: DisenoTarjeta | null = null;
       for (let cols = 1; cols <= Math.min(COLUMNAS_MAX, Math.max(1, textos.length)); cols++) {
         const d = disenar(e, textos, px, cols, corto, partiendo);
-        if (d && (!mejor || d.parte < mejor.parte - 1e-9)) mejor = d;
+        if (d && (!mejor || conviene(e, d, mejor, 1e-9))) mejor = d;
       }
       if (mejor) {
-        if (mejor.parte <= tope) return mejor;
-        if (!mejorDeTodas || mejor.parte < mejorDeTodas.parte) mejorDeTodas = mejor;
+        if (mejor.parte <= tope && sePasa(e, mejor) === 0) return mejor;
+        if (!mejorDeTodas || conviene(e, mejor, mejorDeTodas)) mejorDeTodas = mejor;
       }
       if (px <= e.pxMinimo + 1e-9) break;
       px = Math.max(e.pxMinimo, px * BAJA_LETRA);
@@ -156,14 +171,22 @@ function buscar(e: EntradaTarjeta, tope: number, partiendo: boolean): DisenoTarj
  * entra ni partido en dos por un espacio, se prueba partirlo por sílabas: siempre devuelve una tarjeta.
  */
 export function tarjetaRetrato(e: EntradaTarjeta): DisenoTarjeta {
+  const d = laQueMenosOcupa(e);
+  if (sePasa(e, d) === 0) return d;
+  // No entra a lo alto ni con la letra más chica: los renglones más juntos, que se leen igual.
+  const junta = laQueMenosOcupa({ ...e, interlinea: JUNTOS });
+  return conviene(e, junta, d) ? junta : d;
+}
+
+function laQueMenosOcupa(e: EntradaTarjeta): DisenoTarjeta {
   const tope = (e.tope ?? 0.25) * 0.97;
   let masChica: DisenoTarjeta | null = null;
   for (const partiendo of [false, true]) {
     const d = buscar(e, tope, partiendo);
     if (!d) continue;
-    if (d.parte <= tope) return d;
+    if (d.parte <= tope && sePasa(e, d) === 0) return d;
     // Ninguna llega al tope: la más chica que se pudo armar, y se sigue por si partiendo una palabra sí llega.
-    if (!masChica || d.parte < masChica.parte) masChica = d;
+    if (!masChica || conviene(e, d, masChica)) masChica = d;
   }
   // Una columna a la letra mínima: lo único que no puede fallar.
   return masChica ?? disenar(e, e.cortos, e.pxMinimo, 1, true, true);
@@ -185,8 +208,6 @@ export interface DisenoApaisado {
   lineas: string[][];
 }
 
-/** Del pie de un renglón al del otro, en letras. */
-export const INTERLINEA = 1.4;
 /** Qué se prueba, en orden: todos con el apellido en uno o dos renglones, en hasta tres, todos con la inicial y, al final, partiendo una palabra. */
 const INTENTOS: readonly { corto: boolean; max: number; partiendo: boolean }[] = [
   { corto: false, max: 2, partiendo: false },

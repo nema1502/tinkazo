@@ -75,6 +75,7 @@ export const SONDA_PIE_CORTO = `JSON.stringify((() => {
     enlacesPlegados: plegados.reduce((n, d) => n + d.querySelectorAll('a').length, 0),
     campanas: valor === '1' || valor === 'true',
     conEmpresas: directos.some((a) => a.hasAttribute('data-campana-enlace')),
+    conBlog: directos.some((a) => a.hasAttribute('hreflang')),
     actualOculta,
     cerrado,
     abierto,
@@ -104,7 +105,7 @@ export function soloAlFinal(medida) {
  * Evalúa lo medido y devuelve las comprobaciones, cada una con su nombre y su detalle. Un pie sin plegado, como el de un
  * solo enlace de participar, solo se mira en el blanco de toque del celular: el resto de las comprobaciones son del pie
  * corto. Con el plegado se exige uno solo, con algo adentro, y a la vista seis enlaces con las campañas abiertas y cinco
- * con ellas cerradas (el pie que no lleva Para empresas, cinco siempre). La opinión va a la vista con el pie cerrado, la
+ * con ellas cerradas (el pie que no lleva Para empresas, cinco siempre). Con la cara nueva el blog también va a la vista y suma uno. La opinión va a la vista con el pie cerrado, la
  * página actual no queda escondida, y cerrado y abierto el pie no se sale de la pantalla.
  *
  * Las dos últimas son avisos y nunca fallan: si la última fila de lo que se ve cerrado, o de lo de adentro del plegado
@@ -118,7 +119,7 @@ export function evaluarPieCorto(m, { celular }) {
   if (!m || !m.hay) return [{ ok: false, que: "el pie está", detalle: "la página no tiene .pies" }];
   const toque = (medida, que) => ({ ok: medida.bajos.length === 0, que, detalle: medida.bajos.length ? `menos de 44 px: ${lista(medida.bajos)}` : "" });
   if (m.plegados === 0) return celular ? [toque(m.cerrado, "blancos de toque de 44 px")] : [];
-  const esperados = A_LA_VISTA + (m.campanas && m.conEmpresas ? 1 : 0);
+  const esperados = A_LA_VISTA + (m.campanas && m.conEmpresas ? 1 : 0) + (m.conBlog ? 1 : 0);
   const vistos = m.cerrado.aLaVista.length;
   const op = m.cerrado.opinion;
   const sinSalirse = (medida) => medida.desborde <= 1 && medida.cortados.length === 0;
@@ -135,7 +136,7 @@ export function evaluarPieCorto(m, { celular }) {
   const checks = [
     {
       ok: m.plegados === 1 && m.enlacesPlegados > 0 && vistos === esperados,
-      que: `${esperados === 6 ? "seis" : "cinco"} enlaces a la vista y el resto plegado`,
+      que: `${["cinco", "seis", "siete"][esperados - A_LA_VISTA]} enlaces a la vista y el resto plegado`,
       detalle: `${vistos} a la vista (${lista(m.cerrado.aLaVista)}), ${m.plegados} plegado con ${m.enlacesPlegados} adentro`,
     },
     {

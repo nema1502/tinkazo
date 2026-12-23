@@ -85,7 +85,7 @@ import { AltasPorPremio } from "./altas-premio";
 import { registrador } from "./registrador";
 import { Cobros, type Conversion, LectorDeCobros, VIGILAR_DESPUES_MS, VigilanteDeCobros } from "./cobros";
 import { ComprasQr } from "./compras";
-import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, type Config, type Env, leerConfig, unidadDe } from "./config";
+import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, type Config, type Env, leerConfig, segunSusTablas, unidadDe } from "./config";
 import { esCorreo, esEnlaceDeCorreo, mensajeroDeCloudflare } from "./correo-bienvenida";
 import { EnviosDeBienvenida } from "./correo-envios";
 import { Cupos, type Sql } from "./cupos";
@@ -270,7 +270,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   async llave(pedido: PedidoLlave): Promise<Respuesta> {
     await this.reintentarAlarmaDelConciliador();
     const claves ={ sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
-    const cfg = leerConfig(this.env);
+    const cfg = segunSusTablas(leerConfig(this.env), this.cupos.eventos.listos());
     // Lo de la creación, el sello y el aviso por correo, solo con la llave prendida (apagada, el pedido no llega a ningún manejador).
     const crear = cfg.llave.activa && pedido.ruta === "crear" ? await this.dependenciasDeCrear(cfg) : null;
     const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
@@ -663,7 +663,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         this.firmante = null;
       }
     }
-    const cfg = leerConfig(this.env);
+    const cfg = segunSusTablas(leerConfig(this.env), this.cupos.eventos.listos());
     // El plan del equipo sube el cupo: sin `CUENTA_URL` no se pregunta nada. Una dirección mal escrita se avisa y se ignora (no apaga al portero).
     if ((this.env.CUENTA_URL ?? "").trim() && !cfg.cuentaUrl) console.error(JSON.stringify({ evento: "error-config", falta: ["cuenta-url"] }));
     const planes = cfg.cuentaUrl ? new Planes(cfg.cuentaUrl, (...a: Parameters<typeof fetch>) => fetch(...a), () => Date.now(), registrar) : null;
@@ -1275,6 +1275,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     }
   }
 
+  /** Si las tablas del evento que cuenta como uno están: sin ellas, `GET /v1/alta/precios` no lo anuncia. */
+  async eventosListos(): Promise<boolean> {
+    return this.cupos.eventos.listos();
+  }
+
   /** Las rutas del pago, `/v1/alta/orden` y `/v1/alta/pago` (solo mainnet). */
   async pagoAlta(accion: AccionPago, pedido: PedidoAlta): Promise<Respuesta> {
     await this.obtener();
@@ -1542,6 +1547,7 @@ export default {
         (accion, pedido) => objeto.pagoAlta(accion, pedido),
         (accion, pedido) => objeto.compra(accion, pedido),
         () => objeto.bienvenida(),
+        () => objeto.eventosListos(),
       );
       if (r) return r;
     }

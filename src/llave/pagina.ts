@@ -46,6 +46,9 @@ import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
+import { hablaDeEventos, leerEvento } from "../evento-cuenta";
+import { empiezaUnMes } from "../evento-cuando";
+import { hablarDeEventos } from "../evento-textos";
 import { roundTime } from "../protocol/quicknet";
 import { esLaTandaDeLaPantalla } from "../sorteo-clave";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -811,7 +814,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       const regalo = fallo === "F8" && r.tipo === "rechazado" && r.regalo === true && gratisMesEnElBuild();
       // Un freno de intentos seguidos con su hora: la pantalla dice cuánto esperar en vez de un momento.
       const espera = fallo === "F3" && r.tipo === "rechazado" && r.reintentarEn !== undefined ? { hasta: r.reintentarEn } : {};
-      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}), ...espera };
+      // Contando por evento, el tope puede volver en unas horas: la pantalla dice cuándo.
+      const vuelve = fallo === "F4b-mes" && r.tipo === "rechazado" && r.liberaEn !== undefined && hablaDeEventos() ? { hasta: r.liberaEn } : {};
+      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}), ...espera, ...vuelve };
     }
     if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
     // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
@@ -934,8 +939,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (f === "F2a" && soloCopiarAca()) return { p: "fallo", fallo: f, repetido, copiar: "solo" };
     // La página volvió a cargar después de intentar salir (el navegador de la app no abrió el otro): Copiar el enlace, y se dice.
     if (f === "F2a" && volvioSinSalir()) return { p: "fallo", fallo: f, repetido, copiar: "no-abrio" };
-    // F3-incierto: hasta cuándo puede entrar el sello. F3: hasta cuándo el servicio frena los intentos seguidos, si lo dijo.
-    return { p: "fallo", fallo: f, repetido, ...((f === "F3-incierto" || f === "F3") && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
+    // F3-incierto: hasta cuándo puede entrar el sello. F3: hasta cuándo el servicio frena los intentos seguidos, si lo dijo. F4b-mes: cuándo
+    // vuelve el tope de la persona, si se dijo.
+    return { p: "fallo", fallo: f, repetido, ...((f === "F3-incierto" || f === "F3" || f === "F4b-mes") && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}), ...(f === "F4b-mes" && hasta !== undefined && empiezaUnMes(hasta) ? { delMes: true as const } : {}) };
   }
 
   /** La línea de la página con la lista sin resolver (el título y la línea de la pantalla, en una). */
@@ -1691,6 +1697,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         ver.hidden = r.tipo !== "entrar" || ctx.clienteDeGoogle === null;
         recibir.hidden = r.tipo !== "estado" || !regaloParaPedir(r.estado);
         if (r.tipo !== "estado") return;
+        // Con el servicio contando el evento entero como uno, lo que queda son eventos: el panel lo dice como la tecla.
+        hablarDeEventos(leerEvento(r.estado.evento)?.prendida === true);
         const n = r.estado.sorteos.quedan;
         sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;

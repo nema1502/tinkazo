@@ -1,5 +1,6 @@
 import "../equipos/equipos.css";
 import { equiposActivo } from "../equipos/bandera";
+import { alLlegarLaCara, caraDelRegistro } from "../equipos/cara-del-registro";
 import { descifrarEquipo, revisarEquipo } from "../equipos/datos";
 import { enlaceDeRegistro } from "../equipos/enlace";
 import { type Aprobacion, aprobarYEnviar, cuponesConLaCuentaDeGoogle } from "../equipos/envio";
@@ -1121,6 +1122,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     }
     if (!abierta || !sala || !config) {
       qrDe = "";
+      caraDelRegistro()?.panel(raiz, []);
       return;
     }
     const enlace = enlaceDeRegistro(sala, deps.origen(), network.name, hayModoOficial);
@@ -1160,7 +1162,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     // enseguida, donde va, en vez de aparecer de golpe al terminar. Tocarlo antes espera a la lectura en curso.
     usar.hidden = !todos.some((e) => evidencias.get(e.cuenta)?.cupon || e.guardado === "cupon");
     usar.dataset.sugerida = sugerida === "lista" ? "1" : "";
-    usar.disabled = avisos.pagos || usandoLista;
+    // Con los cupones saliendo, la lista dejaría afuera a quienes los están por recibir.
+    usar.disabled = avisos.pagos || usandoLista || ocupado === "cupones";
     usar.textContent = tx(usandoLista ? "eqRevisando" : "eqUsarLista");
     q<HTMLButtonElement>("eq-revisar").disabled = ocupado !== "";
     q<HTMLButtonElement>("eq-copiar").textContent = tx(enlaceCopiado ? "eqCopiado" : "eqCopiarEnlace");
@@ -1187,6 +1190,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       a.textContent = ` ${tx("eqVerTransaccion")}`;
       prog.append(a);
     }
+    caraDelRegistro()?.panel(raiz, todos, ocupado === "cupones" ? "eq-dar" : usandoLista ? "eq-lista" : ocupado === "revisando" ? "eq-revisar" : null);
   }
 
   /* ---------------------------------------------------------------- eventos */
@@ -1368,6 +1372,7 @@ export function initEquiposSala(deps: DepsDelPanel = depsReales()): PanelDeEquip
     document.getElementById("btn-freeze")?.focus({ preventScroll: true });
   });
   onLangChange(() => panel.pintar());
+  alLlegarLaCara(() => panel.pintar());
   // La sesión puede llegar después de armarse la herramienta: se vuelve a proponer la cuenta.
   document.addEventListener("tinkazo:sesion", () => panel.pintar());
   // Y si esa persona salió en otra pestaña, su cuenta deja de verse acá también (#718).

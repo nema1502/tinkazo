@@ -611,7 +611,9 @@ describe("las reglas y los estados de carga", () => {
     expect(seccion.className).toBe("cmp-estado cmp-solo");
     expect(seccion.querySelector(".cmp-hero.cmp-alerta .cmp-grande")?.textContent).toBe("No hay conexión.");
     expect(seccion.textContent).not.toContain("Probá de nuevo");
-    expect(seccion.querySelector(".cmp-hero svg.cmp-llama")?.getAttribute("aria-hidden")).toBe("true");
+    expect(seccion.querySelector(".cmp-hero > .cmp-llama")?.getAttribute("aria-hidden")).toBe("true");
+    // La llama es la de la hoja: ningún dibujo hecho acá.
+    expect(seccion.querySelector("svg")).toBeNull();
     expect(seccion.querySelector(":scope > .cmp-accion > .primary")?.textContent).toBe("Probar de nuevo");
     pintarEstadoDeCarga(seccion, texto, "cerrada", () => undefined);
     expect(seccion.querySelector(".cmp-alerta")).toBeNull();

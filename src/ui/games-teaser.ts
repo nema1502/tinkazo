@@ -36,7 +36,7 @@ function ganchoVisual(game: string): string | null {
   // Una sola captura por tarjeta, la del tema con que se ve la sala. Las reglas que esconden la otra en styles.css
   // valen solo dentro del selector de juegos, y la capa de la espera no está ahí: sin elegir, se pedían las dos
   // por persona.
-  return temaOscuro() ? `/juegos/selector/${game}.webp` : `/juegos/selector/${game}-light.webp`;
+  return `/juegos/selector/${game}${temaOscuro() ? "" : "-light"}.webp`;
 }
 
 /** El tema con que se ve la sala: el forzado de la página si lo hay, y si no, el del sistema (la misma regla del motor de los juegos). */

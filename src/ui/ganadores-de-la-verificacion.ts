@@ -5,11 +5,13 @@ import { texto as t } from "../idioma";
 import { isTurnOrder } from "../modos/turnos";
 import { cierraComoReparto, nombreDePersona, salieronVariasVeces } from "../participaciones";
 import { htmlDeTurnos } from "./lista-de-turnos";
+import { premioDeLugarEn } from "./lugares-de-meta";
 
 /**
  * Lo que la página de verificación muestra en «Quién ganó» (`#v-winners`).
  *
- * Un sorteo común: una tarjeta por ganador, con su cara y «Se lleva: premio», como siempre.
+ * Un sorteo común: una tarjeta por ganador, con su cara y «Se lleva: premio». Con un premio por lugar («1.er premio: Bici, 2.º
+ * premio: Termo»), cada tarjeta dice solo el suyo, y a un lugar que quedó sin premio escrito no se le inventa uno.
  *
  * Un orden de turnos (`isTurnOrder`: ganan tantas personas como hay en la lista y el nombre empieza con «Turnos» o
  * «Turns»): la misma lista de turnos que la herramienta, `Turno 1 ... Turno N`. Con 300 personas una tarjeta por cada una
@@ -42,7 +44,8 @@ export function htmlDeLosGanadores(
   names: readonly string[],
   winners: readonly number[],
   premio: string,
-  avatar: (nombre: string, px: number) => string,
+  /** Sin él, la tarjeta va sin dibujo: con la cara nueva, quien ganó va aparte con su personaje. */
+  avatar: ((nombre: string, px: number) => string) | null,
   porPersona = false,
 ): string {
   // Una línea de persona se nombra siempre por el lugar, también si la lista fuera un orden de turnos.
@@ -54,13 +57,14 @@ export function htmlDeLosGanadores(
   const mostrar = (linea: string, i: number): string =>
     esLineaDePersona(linea) ? lugarDeLaLista(i) : lecturaPorPersona ? nombreDePersona(linea) : linea;
   const tarjetas = winners
-    .map((i) => {
+    .map((i, lugar) => {
+      const suyo = premioDeLugarEn(premio, lugar + 1) ?? premio;
       const name = mostrar(names[i] ?? "", i);
       return `<div class="winner-card">
-        <img src="${avatar(name, 128)}" alt="" />
+        ${avatar ? `<img src="${avatar(name, 128)}" alt="" />` : ""}
         <div>
           <p class="winner-name">${esc(name)}</p>
-          ${premio ? `<p class="winner-prize">${esc(t("winsPrize"))} ${esc(premio)}</p>` : ""}
+          ${suyo ? `<p class="winner-prize">${esc(t("winsPrize"))} ${esc(suyo)}</p>` : ""}
         </div>
       </div>`;
     })

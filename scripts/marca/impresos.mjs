@@ -22,11 +22,11 @@ export const SANGRE_IMPRESO = 5;
 /** Lo que tapa la base del roll-up: según el soporte, de 4 a 15 cm. Ahí no va nada que importe. */
 export const BASE_LIBRE = 150;
 /** Las fotos de los juegos, en el orden del collage. */
-export const JUEGOS_FOTO = ["race", "oruro", "guajojo", "toborochi", "pinata", "wheel"];
+export const JUEGOS_FOTO = ["race", "sapo", "guajojo", "toborochi", "pinata", "wheel"];
 
 const NOMBRES = {
-  es: { race: "Carrera de llamas", oruro: "La Entrada", guajojo: "Guajojó", toborochi: "El Toborochi", pinata: "Piñata", wheel: "Ruleta" },
-  en: { race: "Llama race", oruro: "La Entrada", guajojo: "Guajojó", toborochi: "The Toborochi", pinata: "Piñata", wheel: "Wheel" },
+  es: { race: "Carrera de llamas", sapo: "Sapo", guajojo: "Guajojó", toborochi: "El Toborochi", pinata: "Piñata", wheel: "Ruleta" },
+  en: { race: "Llama race", sapo: "Sapo", guajojo: "Guajojó", toborochi: "The Toborochi", pinata: "Piñata", wheel: "Wheel" },
 };
 export const TEXTO_IMPRESO = {
   es: {
@@ -234,7 +234,7 @@ export function bannerMesa(lang, fotos) {
   const g = 16, b = 3;
   const wTile = 168, hTile = (wTile - 2 * b) * 9 / 16 + 2 * b;
   const gx = (M + izq + qx) / 2 - (2 * wTile + g) / 2, gy = M;
-  ["race", "guajojo", "oruro", "toborochi"].forEach((j, i) => {
+  ["race", "guajojo", "sapo", "toborochi"].forEach((j, i) => {
     const c = i % 2, r = Math.floor(i / 2);
     tarjetaFoto(l, { img: fotos[j], x: gx + c * (wTile + g), y: gy + r * (hTile + g), w: wTile, borde: b, sombra: 6, sombraCol: SOMBRAS[i] });
   });
@@ -327,7 +327,7 @@ export function escenaSponsor(id, tema, lang, estilo = "personajes", fotos = nul
     if (juegos) {
       hb = grillaJuegos(l, alto
         ? { ids: JUEGOS_FOTO, lang, x: 56, y: hy, w: f.w - 112, h: hh, cols: 3, g: 22, fotos, tam: 20 }
-        : { ids: ["race", "oruro", "guajojo", "toborochi"], lang, x: 50, y: hy, w: f.w - 100, h: hh, cols: 4, g: 16, fotos, tam: 15 });
+        : { ids: ["race", "sapo", "guajojo", "toborochi"], lang, x: 50, y: hy, w: f.w - 100, h: hh, cols: 4, g: 16, fotos, tam: 15 });
     } else {
       const fs = filaStickers(l, { ids: PERSONAJES, lang, x: 60, y: hy, w: f.w - 120, h: hh, g: 22 });
       hb = [60, fs.y0, f.w - 120, fs.y1 - fs.y0];

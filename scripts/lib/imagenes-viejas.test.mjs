@@ -1,5 +1,8 @@
+import { readdirSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { coincide, imagenesViejas, juegoDeImagen } from "./imagenes-viejas.mjs";
+import { ELEGIDAS, TOPES } from "./fotos-del-sitio.mjs";
+import { JUEGOS, coincide, imagenesViejas, juegoDeImagen } from "./imagenes-viejas.mjs";
 
 describe("juegoDeImagen", () => {
   it("reconoce las de juegos.html, la portada y el selector, claras y oscuras", () => {
@@ -11,6 +14,22 @@ describe("juegoDeImagen", () => {
   it("reconoce las chicas de la portada, de 360", () => {
     expect(juegoDeImagen("public/juegos/portada/race-360.webp")).toBe("race");
     expect(juegoDeImagen("public/juegos/portada/wheel-360-light.webp")).toBe("wheel");
+  });
+  it("reconoce las de la carta, el lugar vacío y las páginas nuevas", () => {
+    for (const ruta of ["public/juegos/carta/wheel.webp", "public/juegos/mundo/wheel-light.webp", "src/sitio/mundos/wheel.webp", "src/sitio/mundos/wheel-chica-light.webp", "src/sitio/mundos/wheel-ancho.webp", "src/sitio/mundos/wheel-alto-light.webp"]) expect(juegoDeImagen(ruta), ruta).toBe("wheel");
+  });
+  it("vigila los juegos que la orden de las fotos sabe hacer, ni uno más, y conoce todas las que hace", () => {
+    expect(Object.keys(JUEGOS).sort()).toEqual(Object.keys(ELEGIDAS).sort());
+    for (const ruta of Object.keys(TOPES)) expect(juegoDeImagen(ruta), ruta).not.toBeNull();
+  });
+  it("cada juego mira el código de su 3D, que es de donde sale la foto", () => {
+    const codigo = readdirSync("src/games/tres").concat(readdirSync("src/games/llamas").map((f) => `../llamas/${f}`));
+    for (const [juego, patrones] of Object.entries(JUEGOS)) {
+      const suyos = codigo.filter((f) => f.endsWith(juego === "race" ? "carrera-3d.ts" : `${juego}-3d.ts`)).map((f) => posix.join("src/games/tres", f));
+      expect(suyos, juego).toHaveLength(1);
+      expect(coincide(suyos[0], patrones), juego).toBe(true);
+      expect(coincide("src/games/tres/gente/gente.ts", patrones), juego).toBe(true);
+    }
   });
   it("ignora los juegos que ya no están en el selector", () => {
     expect(juegoDeImagen("public/juegos/luz.webp")).toBeNull();

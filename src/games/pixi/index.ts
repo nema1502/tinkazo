@@ -47,11 +47,11 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
 
 /**
  * Baja el juego y lo que PixiJS pide recién al arrancar, sin crear nada.
- * Ver `preloadGame` en `../engine.ts`.
+ * Ver `preloadGame` en `../engine.ts`. Con `nombres`, el 3D además va preparando a la gente de esa lista.
  */
-export async function preloadPixi(game: Game): Promise<void> {
+export async function preloadPixi(game: Game, nombres?: readonly string[]): Promise<void> {
   // Si el juego se ve en 3D, también baja su módulo (three.js viaja en un trozo propio que se comparte entre juegos).
-  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game)).catch(() => undefined) : undefined;
+  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game, undefined, nombres)).catch(() => undefined) : undefined;
   await Promise.all([PIXI[game]?.(), warmPixi(), tres]);
 }
 

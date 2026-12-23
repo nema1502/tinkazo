@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "../i18n";
-import { withRepeatCounts } from "./repeated-names";
+import { sinSuCuenta, withRepeatCounts } from "./repeated-names";
 
 /**
  * Los nombres juntos por persona (`repeated-names.ts`): quien sale más de una vez va una sola vez, con su
@@ -16,5 +16,12 @@ describe("los nombres repetidos, juntos por persona", () => {
   it("sin repetidos la lista queda igual, y la vacía también", () => {
     expect(withRepeatCounts("es", ["Ana", "Beto"])).toEqual(["Ana", "Beto"]);
     expect(withRepeatCounts("en", [])).toEqual([]);
+  });
+
+  it("de lo que quedó junto se vuelve al nombre, y uno sin su cuenta queda como está", () => {
+    for (const l of ["es", "en"] as const) for (const n of ["Ana", "Ana (2)", "Ana (2 veces)", "Beto (de Ana)"]) {
+      expect(sinSuCuenta(l, withRepeatCounts(l, [n, n, n])[0] as string), `${l} ${n}`).toBe(n);
+    }
+    for (const n of ["Ana", "Ana (dos veces)", "(2 veces)", " (2 veces)", ""]) expect(sinSuCuenta("es", n)).toBe(n);
   });
 });

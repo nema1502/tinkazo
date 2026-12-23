@@ -6,7 +6,7 @@ import type { Published } from "../../protocol/v3/avisos";
 import { EventV3, type FirstSeal } from "../../protocol/v3/evento";
 import { roundTimeOf } from "../../protocol/v3/ronda";
 import { crearRpcRed } from "../rpc-red";
-import { deUnEvento, leerAviso, leerAvisos, type AvisoCrudo } from "./avisos";
+import { deUnEvento, filtroDe, leerAviso, leerAvisos, type AvisoCrudo } from "./avisos";
 import { escribir, escribirCampos } from "./codigo";
 import type { RedV3 } from "./contrato";
 import ensayo from "./fixtures/ensayo.json";
@@ -128,6 +128,13 @@ describe("los avisos del contrato v3", () => {
     expect(grabada).toMatchObject({ batch: 1, selected: [8, 11, 0, 10, 1] });
     expect(segundo).toMatchObject({ batch: 2, absent: [0], retire: [2], add_count: 2 });
     expect(avisos.at(-1)).toMatchObject({ batches: 3, absent: [] });
+  });
+
+  it("varios filtros van en un solo pedido, y vienen los que cumplen con alguno", async () => {
+    const pedidos = rpcConAvisos(CRUDOS);
+    const { avisos } = await leerAvisos(redNueva(), [filtroDe({ name: "opened", id: ensayo.evento }), filtroDe({ name: "sealed", batch: 2 })], { desde: PRIMERO.ledger });
+    expect(avisos.map((x) => x.name)).toEqual(["opened", "sealed"]);
+    expect(pedidos.every((p) => p.filters.length === 1 && p.filters[0]?.topics.length === 2)).toBe(true);
   });
 
   it("los del contrato final, enteros y con sus temas nuevos", async () => {

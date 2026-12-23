@@ -11,13 +11,13 @@ import { T } from "../i18n";
  * sello, y un sorteo común sin sello, siguen ofreciendo su enlace como siempre.
  */
 
-const h = vi.hoisted(() => ({ abrirSorteo: vi.fn(), mostrarResultado: vi.fn(), pintarQr: vi.fn(async () => true), remember: vi.fn() }));
+const h = vi.hoisted(() => ({ comprobante: vi.fn(), abrirSorteo: vi.fn(), mostrarResultado: vi.fn(), pintarQr: vi.fn(async () => true), remember: vi.fn() }));
 const ENLACE = "https://tinkazo.app/verificar.html#prueba";
 
 vi.mock("./compartir", () => ({ abrirSorteo: (...a: unknown[]) => h.abrirSorteo(...a) }));
 vi.mock("./pantalla", () => ({ mostrarResultado: (...a: unknown[]) => h.mostrarResultado(...a) }));
 vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
-vi.mock("../protocol/proof", async (orig) => ({ ...(await orig<typeof import("../protocol/proof")>()), proofUrl: async () => ENLACE }));
+vi.mock("../protocol/proof", async (orig) => ({ ...(await orig<typeof import("../protocol/proof")>()), proofUrl: async (p: unknown) => (h.comprobante(p), ENLACE) }));
 vi.mock("./anchor", () => ({
   cuentaPatrocinada: async () => true,
   drawOnChain: async () => ({ winners: [0], randomness: "00" }),
@@ -93,6 +93,7 @@ beforeEach(() => {
   h.mostrarResultado.mockReset();
   h.pintarQr.mockClear();
   h.remember.mockReset();
+  h.comprobante.mockReset();
   sessionStorage.clear();
   history.replaceState(null, "", "/?modo=turnos&lang=es");
   Element.prototype.scrollIntoView = () => undefined;
@@ -171,10 +172,16 @@ describe("Compartir que no se pudo abrir", () => {
     shareProof();
     await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(2));
     expect(aviso()).toBe("");
+    // Sin la pantalla del mundo el aviso no cambia de lugar, aunque otra cosa se ponga después de los botones.
+    const donde = document.getElementById("compartir-aviso")?.previousElementSibling, otra = document.createElement("p");
+    expect(donde?.id).toBe("again-acciones");
+    donde?.after(otra);
     // Y no queda para el resultado que sigue.
     h.abrirSorteo.mockImplementationOnce(falla);
     shareProof();
     await vi.waitFor(() => expect(aviso()).toBe(dice));
+    expect(document.getElementById("compartir-aviso")?.previousElementSibling).toBe(otra);
+    otra.remove();
     await resultado(orden);
     expect(aviso() ?? "").toBe("");
     setLang("es");
@@ -213,5 +220,24 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     // Y Mis sorteos lo guarda con su enlace de verificación, como siempre.
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalled());
     expect((h.remember.mock.calls[0]?.[0] as { proof: string }).proof).toContain("verificar.html");
+  });
+});
+
+describe("el comprobante sin sello dice cuántos ganaron", () => {
+  const caso = { names: nombres(12), winners: [3, 1, 0], prize: "Polera" };
+  const armado = (): { numWinners?: number } => h.comprobante.mock.calls[0]?.[0] as { numWinners?: number };
+
+  it.each([["la red no dejó sellar", true], ["sin cuenta", false]] as const)("con varias personas lo lleva, y el enlace se ofrece: %s", async (_, sinSello) => {
+    await resultado({ ...caso, sinSello });
+    expect(armado().numWinners).toBe(3);
+    expect(mensaje()).toContain("verificar.html");
+  });
+
+  it("con una persona, o con sello, el comprobante queda como siempre", async () => {
+    for (const o of [{ ...caso, winners: [3], sinSello: true }, { ...caso, raffleId: 5n }]) {
+      h.comprobante.mockReset();
+      await resultado(o);
+      expect(armado()).not.toHaveProperty("numWinners");
+    }
   });
 });

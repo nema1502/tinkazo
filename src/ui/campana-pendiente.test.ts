@@ -49,6 +49,15 @@ describe("el aviso de la campaña por activar en Prueba", () => {
     expect(d.idas).toEqual(["/?campana&red=oficial&lang=en&theme=light"]);
   });
 
+  it("con la portada nueva también se esconde lo primero, que competía con su botón, y vuelve al dejarla", () => {
+    document.body.innerHTML = '<main><div class="s-portada portada-only"><section class="s-esc s-hero">Sorteos justos</section></div></main>';
+    localStorage.setItem(CLAVE_DEL_BORRADOR, BORRADOR);
+    pintarAvisoEnPrueba(document, deps());
+    expect(document.querySelector<HTMLElement>(".s-hero")?.style.display).toBe("none");
+    [...document.querySelectorAll<HTMLButtonElement>("#cpo-pendiente button")].at(-1)?.click();
+    expect(document.querySelector<HTMLElement>(".s-hero")?.style.display).toBe("");
+  });
+
   it("Dejar esta campaña borra el borrador, saca el aviso y devuelve la portada", () => {
     localStorage.setItem(CLAVE_DEL_BORRADOR, BORRADOR);
     pintarAvisoEnPrueba(document, deps());
