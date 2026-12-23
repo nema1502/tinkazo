@@ -7,19 +7,21 @@ import type { Contexto } from "./kit/tipos";
 import { MARGEN_DECISIVO, decisivo, primeraQueDejaSoloPremiados, soloPremiados } from "./decisivo";
 import { decisivoDelGuajojo, enPieEn, planGuajojo } from "./guajojo-plan";
 import { TEXTOS as TEXTOS_GUAJOJO } from "./guajojo-textos";
-import { decisivoDelToborochi, planToborochi } from "./toborochi-plan";
+import { decisivoDelToborochi, enElArbolEn, planToborochi } from "./toborochi-plan";
 import { TEXTOS as TEXTOS_TOBOROCHI } from "./toborochi-textos";
 import { ANTES_DEL_SALTO, decisivoDeLaEntrada, planEntrada } from "./entrada-plan";
 import { decisivoDelTeleferico, planCableCar } from "./cablecar-plan";
 import { ANTES_DEL_TIRO, decisivoDelSapo, tiemposDeTiros } from "./sapo-tiempos";
 import { optsForArc, planThrows } from "./sapo-plan";
 import { decisivoDeLaChovena } from "./chovena-nino";
+import { PERSEC_ENTRA, planBolillas } from "./bolillas-plan";
+import { TEXTOS as TEXTOS_BOLILLAS } from "./bolillas-textos";
 import { ANTES_DEL_CRUCE, planCarrera } from "../llamas/carrera-show";
 import { ctxDe } from "../llamas/carrera-prueba";
 import { ARCS } from "../drama";
-import { MARCA_PRIMERO, girosDeLaRuleta } from "./ruleta-giros";
+import { flechasDeLaRuleta, horasDeLaRuleta } from "./ruleta-giros";
 import { T_CREEP, T_CROWN } from "./wheel-beats";
-import { planDeLaCadena, planGiro, ruedaDe } from "./wheel-lugares";
+import { flechasA, flechasDeLosPremios, planGiro, ruedaDe } from "./wheel-lugares";
 
 /**
  * El momento decisivo de cada juego (`decisivo.ts`): el celular de quien mira no pasa de ahí sin saber que la sala ya lo
@@ -141,7 +143,8 @@ describe("el Guajojó", () => {
 });
 
 describe("el Toborochi", () => {
-  it("antes del colibrí, de la primera que se va con premio y de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
+  it("antes del colibrí y de la ráfaga que deja en el árbol solo a quienes ganan", { timeout: 120_000 }, () => {
+    let porLaRafaga = 0;
     for (const n of [2, 3, 5, 8, 18, 30, 60]) {
       for (const k of PREMIOS) {
         for (const s of SEMILLAS) {
@@ -151,11 +154,37 @@ describe("el Toborochi", () => {
           const dec = plan.decisivo ?? -1;
           expect(dec).toBe(decisivoDelToborochi(d, ganadores));
           expect(dec).toBeLessThanOrEqual(d.tColibri0 - MARGEN_DECISIVO + 1e-9);
-          for (const c of d.calmas) for (const p of c.premios) expect(p.t, `n=${n} k=${k} s=${s}`).toBeGreaterThan(dec);
           const premiados = new Set(ganadores);
+          // La ráfaga que las deja solas, mirada por quién sigue en el árbol cuando termina. En las de antes queda alguien sin premio.
+          const sola = premiados.size < n ? d.olas.find((o) => soloPremiados(enElArbolEn(d, o.t1), premiados)) : undefined;
+          expect(dec, `n=${n} k=${k} s=${s}`).toBeCloseTo(Math.max(0, Math.min(d.tColibri0, sola?.t0 ?? Infinity) - MARGEN_DECISIVO), 9);
+          if (sola) porLaRafaga++;
           if (premiados.size < n) {
             for (const t of horas(dec)) expect(soloPremiados(plan.respuestas(t).adelante.quienes, premiados), `n=${n} k=${k} s=${s} t=${t}`).toBe(false);
           }
+        }
+      }
+    }
+    expect(porLaRafaga).toBeGreaterThan(100);
+  });
+});
+
+describe("Bolillas", () => {
+  it("antes de la mano del último turno, y antes de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
+    for (const n of [2, 3, 5, 8, 12, 18, 60]) {
+      for (const k of PREMIOS.filter((x) => x <= Math.min(n - 1, 11))) {
+        for (const s of SEMILLAS) {
+          const ganadores = premiosDe(n, k, s);
+          const plan = planBolillas(contexto(n, ganadores, s, TEXTOS_BOLILLAS.es as Record<string, unknown>));
+          const d = plan.datos;
+          const dec = plan.decisivo ?? -1;
+          const ultimo = d.tiros.at(-1);
+          expect(ultimo, `n=${n} k=${k} s=${s}`).toBeDefined();
+          if (!ultimo) continue;
+          expect(dec).toBe(decisivo(ultimo.tMano - PERSEC_ENTRA, ultimo.t));
+          // Ningún anillo ni toma nombra al último tiro antes de la mano, y antes de eso siguen todos los que tienen que seguir.
+          const premiados = new Set(ganadores);
+          for (const t of horas(dec)) expect(soloPremiados(plan.respuestas(t).adelante.quienes, premiados), `n=${n} k=${k} s=${s} t=${t}`).toBe(false);
         }
       }
     }
@@ -239,39 +268,24 @@ describe("el sapo", () => {
 });
 
 describe("la ruleta", () => {
-  it("antes del último tramo del primer giro nada nombra a nadie con premio, con 1, 2, 3 y 8 premios", () => {
-    // Como lo arma `wheel.ts`: la placa sale desde que empieza el último tramo de un giro, a menos de 4 gajos por segundo;
-    // el relator nombra desde 0,6 s después, a menos de 2,5; la marca de cada premio va a su hora, y los giros que siguen
-    // arrancan después de la marca del primero. Todo en la hora del show, con el ritmo de Normal.
+  it("antes del último tramo nada nombra a nadie ni separa las flechas, con 1, 2, 3 y 8 premios", () => {
+    // Como lo arma `wheel.ts`: la placa y el cartelito salen desde que empieza el último tramo, a menos de 4 gajos por segundo; el
+    // relator nombra desde 0,6 s después, a menos de 2,5; las flechas de más corren desde ahí, y los tinkazos van con la rueda trabada.
     const dec = decisivo(T_CREEP);
     expect(dec).toBeCloseTo(T_CREEP - MARGEN_DECISIVO, 9);
-    const f = 1.79;
-    for (const n of [3, 5, 8, 18, 60, 200]) {
-      for (const k of PREMIOS) {
-        if (k >= n) continue;
-        for (const s of SEMILLAS) {
-          const premios = premiosDe(n, k, s);
-          const rueda = ruedaDe(n);
-          const primero = planGiro({ rng: sembrar(s), rueda, ganador: premios[0] as number });
-          const giros = girosDeLaRuleta(k, n, false);
-          const planes = [primero, ...planDeLaCadena({ ronda: hexDe(s), rueda, winners: premios, primero, giros })];
-          expect(planes).toHaveLength(giros);
-          let desde = T_CROWN + MARCA_PRIMERO / f;
-          planes.forEach((p, i) => {
-            const inicio = i === 0 ? 0 : desde;
-            const escala = i === 0 ? 1 : f;
-            if (i > 0) desde += p.tiempos.fin / f;
-            // La primera hora en que algo de este giro puede mostrar un nombre: la placa a paso de hombre.
-            let primera = p.tiempos.marca;
-            for (let l = p.tiempos.creep; l < p.tiempos.marca; l += 0.01) {
-              if (p.mov.speed(l) < 4) {
-                primera = l;
-                break;
-              }
-            }
-            expect(inicio + primera / escala, `n=${n} k=${k} s=${s} giro ${i + 1}`).toBeGreaterThanOrEqual(dec + MARGEN_DECISIVO - 1e-9);
-          });
+    for (const n of [3, 5, 8, 18, 60, 200]) for (const k of PREMIOS) {
+      if (k >= n) continue;
+      for (const s of SEMILLAS) {
+        const premios = premiosDe(n, k, s), rueda = ruedaDe(n), p = planGiro({ rng: sembrar(s), rueda, ganador: premios[0] as number });
+        let primera = p.tiempos.marca;
+        for (let l = p.tiempos.creep; l < p.tiempos.marca; l += 0.01) if (p.mov.speed(l) < 4) {
+          primera = l;
+          break;
         }
+        expect(primera, `n=${n} k=${k} s=${s}`).toBeGreaterThanOrEqual(dec + MARGEN_DECISIVO - 1e-9);
+        const flechas = flechasDeLaRuleta(k, n, false), f = flechasDeLosPremios({ rueda, winners: premios, landing: p.landing, flechas });
+        expect(flechasA(f, rueda.segs, dec + MARGEN_DECISIVO, T_CREEP).every((x) => Math.abs(x) < 1e-9)).toBe(true);
+        expect(Math.min(...horasDeLaRuleta(k, flechas, 1.79).tinkazos)).toBeGreaterThan(dec);
       }
     }
   });

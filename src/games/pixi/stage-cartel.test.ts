@@ -1,23 +1,24 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel } from "./stage-cartel";
+import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel, reboteCartel } from "./stage-cartel";
 
 /**
  * La cuenta del cartel del final (`stage-cartel.ts`), probada sin placa de
  * video, como `letra.test.ts` y `ganador-altura.test.ts`. El issue 118 pide:
  * en un orden de turnos el cartel muestra muchos nombres (hasta 6 u 8) sin
  * achicar la letra y, si quedan de más, sigue con los primeros y «y N más»;
- * en un sorteo de premios queda en tres, como hoy; el alto del cartel y la
+ * en un sorteo de premios van todos hasta diez y, con más, tres; el alto del cartel y la
  * protección de la cámara usan ese conteo; y en un celular vertical (390 de
  * ancho) no entran ocho filas con cara (S3), así que en vertical el orden
  * muestra menos filas.
  */
 describe("el tope de nombres del cartel", () => {
-  it("en un sorteo de premios queda en tres, como hoy, parado o girado", () => {
+  it("en un sorteo de premios nombra a todos hasta diez, y con más a los tres primeros, parado o girado", () => {
     expect(nombresEnCartel(1, false, false)).toBe(1);
     expect(nombresEnCartel(2, false, false)).toBe(2);
     expect(nombresEnCartel(3, false, false)).toBe(3);
-    expect(nombresEnCartel(4, false, false)).toBe(3);
+    for (let n = 1; n <= 10; n++) for (const vertical of [false, true]) expect(nombresEnCartel(n, false, vertical), `${n} nombres`).toBe(n);
+    expect(nombresEnCartel(11, false, false)).toBe(3);
     expect(nombresEnCartel(30, false, false)).toBe(3);
     expect(nombresEnCartel(300, false, true)).toBe(3);
   });
@@ -40,9 +41,10 @@ describe("el tope de nombres del cartel", () => {
     expect(filasEnCartel(9, true, false)).toBe(9);
     expect(filasEnCartel(30, true, false)).toBe(9);
     expect(filasEnCartel(7, true, true)).toBe(7);
-    // Los premios no cambian: tres nombres y, con más de tres, el renglón del resto.
+    // En los premios, un renglón por nombre hasta diez y, con más de diez, tres y el del resto.
     expect(filasEnCartel(3, false, false)).toBe(3);
-    expect(filasEnCartel(5, false, false)).toBe(4);
+    expect(filasEnCartel(10, false, false)).toBe(10);
+    expect(filasEnCartel(12, false, false)).toBe(4);
   });
 
   it("el cartel de la corona arma sus renglones con esa cuenta, no con un tres fijo", () => {
@@ -80,5 +82,16 @@ describe("el alto del cartel con el conteo nuevo", () => {
   it("el cartel de siempre queda centrado exactamente donde estaba", () => {
     expect(centroCartel(407, 1.5, 1080, false)).toBe(0.26 * 1080);
     expect(centroCartel(246, 0.9286, 844, true)).toBe(0.24 * 844);
+  });
+});
+
+describe("el rebote de entrada del cartel", () => {
+  it("baja más que su borde por lo que crece de más y por la punta girada, como se midió en la pantalla", () => {
+    // En 1440x900, un cartel de 640 por 172: medido en el navegador, entrando baja 28 px más que ya quieto.
+    expect(reboteCartel(640, 172, 1.25)).toBeGreaterThan(24);
+    expect(reboteCartel(640, 172, 1.25)).toBeLessThan(32);
+    // Uno más ancho gira más abajo; y nunca es negativo.
+    expect(reboteCartel(900, 172, 1.25)).toBeGreaterThan(reboteCartel(640, 172, 1.25));
+    expect(reboteCartel(0, 0, 1)).toBeGreaterThanOrEqual(0);
   });
 });

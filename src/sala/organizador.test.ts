@@ -306,6 +306,29 @@ describe("el panel del organizador", () => {
     expect([...panel.raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((li) => li.textContent)).toEqual(["Ana", "Ana"]);
   });
 
+  it("si un nombre tarda más en descifrarse, la lista igual se ve en el orden en que se anotaron", async () => {
+    const sala = salaDeMentira(), descifrar = crypto.subtle.decrypt.bind(crypto.subtle);
+    let van = 0;
+    const lento = vi.spyOn(crypto.subtle, "decrypt").mockImplementation(async (...a) => {
+      const tarda = ++van === 1, claro = await descifrar(...a);
+      if (tarda) await hasta(() => van === 2 && panel.raiz.querySelectorAll(".ji-nombres li").length === 1);
+      return claro;
+    });
+    const { panel, clave } = panelDe(sala);
+    try {
+      panel.abrir();
+      boton(panel.raiz, ".ji-abrir").click();
+      await vi.advanceTimersByTimeAsync(0);
+      (sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>).emitir("open");
+      await vi.advanceTimersByTimeAsync(0);
+      for (const [i, nombre] of ["Beto", "Ana Quispe"].entries()) await anotarseEnSala(sala.st.id, clave(), nombre, SERVICIO, celular(sala, i + 1));
+      await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 2);
+      expect([...panel.raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((x) => x.textContent)).toEqual(["Beto", "Ana Quispe"]);
+    } finally {
+      lento.mockRestore();
+    }
+  });
+
   it("dos personas con el apellido primero y una coma son dos, en la pantalla y en los celulares", async () => {
     const sala = salaDeMentira();
     const { panel, clave } = panelDe(sala);

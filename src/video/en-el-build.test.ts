@@ -9,8 +9,8 @@ const BIEN = [
 ];
 
 describe("el video en el armado", () => {
-  it("solo el 1 lo prende", () => {
-    expect([undefined, "", "0", "true", "1"].map((v) => videoEnElArmado({ VITE_VIDEO_DESCARGA: v }))).toEqual([false, false, false, false, true]);
+  it("viaja con 1, para todos, y con enlace, para mirarlo antes", () => {
+    expect([undefined, "", "0", "true", "1", "enlace"].map((v) => videoEnElArmado({ VITE_VIDEO_DESCARGA: v }))).toEqual([false, false, false, false, true, true]);
   });
 
   it("apagado, no viaja nada suyo", () => {

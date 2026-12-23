@@ -26,4 +26,6 @@ export const TEXTOS_SITIO_PT: Readonly<Record<string, string>> = {
   sEmpresaT: "Empresas",
   sEmpresaB: "A sua marca, o seu QR e prêmios em dólares digitais para o seu público.",
   sFinT: "Quem ganha hoje?",
+  faq4q: "Como sei que você não trapaceou?",
+  faq4a: "Não precisa acreditar em mim: o comprovante traz a lista e a prova, e o seu celular refaz o sorteio. Se alguém mudou alguma coisa, o resultado sai diferente.",
 };

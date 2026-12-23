@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Beacon } from "../../state";
+import type { Horario } from "../en-hora";
 
 /**
  * El show sin WebGL y el relevo, corridos de verdad en una página de mentira y con el reloj a mano. Lo que se mira es el contrato
@@ -43,6 +44,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Lo que hay en la escena sin 3D, con los retratos ya hechos de quienes se diga. */
+const banco = vi.hoisted(() => ({ hechos: new Set<string>() }));
+vi.mock("../../personajes/retrato", async (de) => ({ ...(await de<object>()), retratoListo: (k: string | null) => (k !== null && banco.hechos.has(k) ? document.createElement("canvas") : null) }));
+
 const estadio = (): HTMLElement => document.getElementById("stadium") as HTMLElement;
 const nombresALaVista = (): string[] => [...document.querySelectorAll(".mundo-p:not(.mundo-sale) .mundo-nombre")].map((e) => (e.textContent ?? "").replace(/\s+/g, " "));
 
@@ -77,6 +82,54 @@ describe("mundoShow", () => {
     expect(listo).toBe(1);
   });
 
+  it("en Bolillas quien sale no se va: queda en su lugar con su color a los pies, y al ganar el piso toma el de quien ganó", async () => {
+    const { mundoShow } = await import("./index");
+    let listo = 0, pintaron = 0;
+    await mundoShow("bolillas", NOMBRES, [2], beacon, () => listo++);
+    for (let t = 0; t < 90 && !document.querySelector(".mundo-ganador"); t += 0.25) {
+      correr(0.25);
+      if (document.querySelector(".mundo-ganador")) break;
+      expect(nombresALaVista()).toEqual(NOMBRES);
+      const colores = [...document.querySelectorAll<HTMLElement>(".mundo-pinto")].map((e) => e.style.getPropertyValue("--pinta"));
+      expect(colores.length).toBeGreaterThanOrEqual(pintaron);
+      pintaron = colores.length;
+      expect(new Set(colores).size).toBe(colores.length);
+      for (const c of colores) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    // Hasta el golpe quedan dos sin pintar: la última que sale no se ve, porque diría quién ganó.
+    expect(pintaron).toBe(NOMBRES.length - 2);
+    expect([...document.querySelectorAll(".mundo-pinto .mundo-nombre")].map((e) => e.textContent)).not.toContain("Nora Quispe");
+    expect(document.querySelector<HTMLElement>(".mundo-piso-pinto")?.style.getPropertyValue("--gana")).toMatch(/^#[0-9a-f]{6}, #[0-9a-f]{6}$/);
+    correr(8);
+    expect(listo).toBe(1);
+  });
+
+  it("van todos con su muñeco o todos con su figura, con el personaje que tienen en la lista cerrada", async () => {
+    const [{ mundoShow }, { contarLaListaCerrada }, { quienEsQuien }, { skipGame }] = await Promise.all([import("./index"), import("../../lista-cerrada"), import("../../quien-es-quien"), import("../overlay")]);
+    // La lista entera va en otro orden y con quien ya ganó: el personaje sale de ella y no de la que recibe el juego.
+    const cerrada = ["Olga Mita", ...[...NOMBRES].reverse()], copias: unknown[] = [], suya = quienEsQuien(cerrada).clave;
+    HTMLCanvasElement.prototype.getContext = (() => new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => o[k] ?? (k === "drawImage" ? (que: unknown) => void copias.push(que) : k === "measureText" ? (t: string) => ({ width: t.length * 10 }) : () => undefined),
+      set: (o, k: string, v) => ((o[k] = v), true),
+    })) as never;
+    contarLaListaCerrada(() => cerrada);
+    try {
+      for (const falta of [true, false]) {
+        banco.hechos = new Set(NOMBRES.slice(falta ? 1 : 0).map((n) => String(suya(n))));
+        copias.length = 0;
+        await mundoShow("sapo", NOMBRES, [2], beacon, () => undefined);
+        correr(0.5);
+        expect(copias.length > 0, `falta uno: ${falta}`).toBe(!falta);
+        skipGame();
+        skipGame();
+        correr(8);
+      }
+    } finally {
+      contarLaListaCerrada(() => null);
+      banco.hechos.clear();
+    }
+  });
+
   it("saltar lleva derecho a quien ganó, y cierra igual", async () => {
     const [{ mundoShow }, { skipGame }] = await Promise.all([import("./index"), import("../overlay")]);
     let listo = 0;
@@ -99,7 +152,6 @@ describe("mundoShow", () => {
     let listo = 0;
     await mundoShow("guajojo", NOMBRES, [4], beacon, () => listo++);
     const dichas = new Set<string>();
-    let calladoAlFinal = false;
     for (let t = 0; t < 90 && !document.querySelector(".mundo-ganador"); t += 0.1) {
       correr(0.1);
       const p = document.querySelector(".mundo-palabra");
@@ -108,11 +160,10 @@ describe("mundoShow", () => {
         expect(document.getElementById("commentary")?.textContent).toBe("");
         expect(document.getElementById("commentary-sr")?.textContent?.toUpperCase()).toBe(p.textContent);
       }
-      // El contador no dice que queda una antes de que se corone.
-      if (nombresALaVista().length === 1) calladoAlFinal ||= document.querySelector(".mundo-cuenta.mundo-callada") !== null;
+      // Antes de que se corone no queda una sola a la vista, ni el contador lo dice.
+      if (!document.querySelector(".mundo-ganador")) expect(nombresALaVista().length).toBeGreaterThan(1);
     }
     expect(dichas.size).toBeGreaterThan(0);
-    expect(calladoAlFinal).toBe(true);
     expect(document.querySelector(".mundo-palabra")).toBeNull();
     correr(8);
     expect(listo).toBe(1);
@@ -136,6 +187,8 @@ describe("mundoShow", () => {
     expect(listo).toBe(0);
     expect(document.querySelector(".mundo-ganador")).toBeNull();
     expect(nombresALaVista().length).toBeGreaterThan(1);
+    // Corona a su propio tiempo: ni la sala ni el celular dan por hecho que van a la par.
+    expect(hora.estadoDelShow()?.aSuTiempo).toBe(true);
     hora.soltarElFinal();
     correr(15);
     expect(listo).toBe(1);
@@ -168,6 +221,45 @@ describe("el mundo con la sala a una hora fija", () => {
     expect(ms).not.toContain(3000);
     expect(document.querySelector(".mundo-show")).not.toBeNull();
     vi.doUnmock("../pixi/guajojo-plan");
+  });
+
+  /** El show pedido con hora y todavía esperando su plan. `llega` lo suelta: sin plan va la ronda propia. */
+  async function esperandoElPlan(horario: Horario, done: () => void = () => undefined) {
+    let falla: (e: Error) => void = () => undefined;
+    const plan = new Promise<never>((_, mal) => (falla = mal));
+    vi.doMock("./de-los-juegos", async (orig) => {
+      const real = await orig<typeof import("./de-los-juegos")>();
+      return { ...real, rondaDelJuego: async (...a: Parameters<typeof real.rondaDelJuego>) => plan.catch(() => real.rondaDelJuego("sapo", a[1], a[2], a[3], a[4])) };
+    });
+    const [{ mundoShow }, hora] = await Promise.all([import("./index"), import("../en-hora")]);
+    hora.pedirHorario(horario);
+    const show = mundoShow("guajojo", NOMBRES, [4], beacon, done);
+    vi.doUnmock("./de-los-juegos");
+    return { hora, llega: () => (falla(new Error("sin plan")), show) };
+  }
+
+  it("el cierre que se pide mientras se espera el plan no se pierde: el show no se llega a ver y avisa una vez", async () => {
+    let listo = 0;
+    const { hora, llega } = await esperandoElPlan({ inicio: ahora, retener: true, alcanzar: true }, () => listo++);
+    // El celular vio que lo grabado no es lo que calculó.
+    hora.cerrarElShow();
+    await llega();
+    await Promise.resolve();
+    expect(listo).toBe(1);
+    expect(document.querySelector(".mundo-show")).toBeNull();
+    expect(estadio().style.display).toBe("none");
+    correr(90);
+    expect(listo).toBe(1);
+  });
+
+  it("la hora que se corrige mientras se espera el plan es la que sigue el juego", async () => {
+    const { hora, llega } = await esperandoElPlan({ inicio: ahora, retener: true, alcanzar: true });
+    const deVerdad = ahora + 4_000;
+    hora.ponerElHorario(deVerdad);
+    await llega();
+    expect(hora.estadoDelShow()?.inicio).toBe(deVerdad);
+    correr(0.1);
+    expect(hora.estadoDelShow()?.tardeAlArrancar).toBeLessThan(-3);
   });
 });
 

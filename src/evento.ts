@@ -2,12 +2,11 @@ import "./pagina";
 import "./version-nueva";
 import { $, esc } from "./dom";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
-import { SAMPLE } from "./state";
-import { canonicalList, listHash } from "./protocol/canonical";
+import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
 import { esSinSello } from "./protocol/proof";
-import { bytesToHex, fetchRound } from "./protocol/quicknet";
+import { fetchRound } from "./protocol/quicknet";
 import { anclaDe, claveDeNumero, clavesDelSorteo, premioDe, type Registro, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { crearLectorDeHistorial } from "./stellar/historial";
 import type { ContratoOficial } from "./stellar/oficiales";
@@ -35,6 +34,7 @@ import { cercanosDe } from "./cercanos";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { nocheALaVista } from "./noche-bandera";
 import { enlacesParaVerificar } from "./evento-verificar";
+import { contarLasListasDelEvento } from "./lista-cerrada";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -233,7 +233,6 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
  * decir "no hay otros" sin haber podido mirar sería peor que callar.
  */
 async function buscarOtrosSellos(): Promise<void> {
-  const ejemplo = bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))));
   const enElEnlace = new Set(filas.flatMap((f, i) => clavesDelSorteo(entran[i] as SorteoDelEvento, f.r)));
   const porContrato = new Map<string, { contrato: ContratoOficial; filas: Fila[] }>();
   for (const f of filas) {
@@ -258,7 +257,7 @@ async function buscarOtrosSellos(): Promise<void> {
     const fuera = (x: ChainRaffle): boolean => !enElEnlace.has(claveDeNumero(contrato, x.id));
     for (const f of deEste) {
       const sello = f.r.registro?.sello;
-      if (!sello || sello.listHash === ejemplo) continue;
+      if (!sello || HUELLAS_DE_EJEMPLO.has(sello.listHash)) continue;
       f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x));
       f.cercanos = cercanosDe(sello, todos, fuera);
     }
@@ -271,7 +270,6 @@ async function buscarOtrosSellos(): Promise<void> {
  * cadena atestiguó. Si no se pudo leer, no se afirma nada y se dice.
  */
 async function buscarLaNoche(N: LaNoche): Promise<void> {
-  const ejemplo = bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))));
   const anclas = anclasDelEvento(N);
   if (!anclas.length) return;
   // El sorteo de un sello se ata por su número (`historial-noche.ts`): no hace falta pedir la firma de cada ronda.
@@ -281,7 +279,7 @@ async function buscarLaNoche(N: LaNoche): Promise<void> {
       delContrato: (c) => leidosDelContrato.get(c) ?? null,
       historial: async (op) => (await import("./stellar/historial-noche")).nocheDeLaCuentaEnElHistorial(op),
     },
-    { ignorar: new Set([ejemplo]) },
+    { ignorar: HUELLAS_DE_EJEMPLO },
   );
   // Los sorteos del enlace que no se pudieron comprobar no faltan: están acá, y su tarjeta dice qué pasó.
   const delEnlace = sorteosDelEnlace();
@@ -584,6 +582,7 @@ function pintarLista(): void {
   $("ev-nombre-box").style.display = nombre ? "" : "none";
   document.title = nombre ? `${nombre}, en Tinkazo` : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
+  contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : `<p class="note">${esc(t("evVacio"))}</p>`;
   pintarNoche();
 }
