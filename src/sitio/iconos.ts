@@ -10,6 +10,7 @@ const ICONOS = {
   copiar: "M8 8h12v12H8zM4 16V4h12",
   hoja: "M5 3h14v18H5zM9 9h6M9 13h6M9 17h3",
   der: "M9 5l7 7-7 7",
+  imagen: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8h2",
 } as const;
 export type Icono = keyof typeof ICONOS;
 export const icono = (cual: Icono): string => `<svg class="s-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[cual]}"/></svg>`;

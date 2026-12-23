@@ -31,7 +31,7 @@
  */
 
 import { readdirSync } from "node:fs";
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { ANCHOS_DE_LA_TARJETA, PANTALLAS_DE_LA_LUNA, SONDA_LUNA, SONDA_TARJETAS, evaluarLuna, evaluarTarjetas } from "./lib/dibujo-del-blog.mjs";
 import { evaluarEnlacesDelPie } from "./lib/enlaces-del-pie.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas } from "./lib/entrada-empresas.mjs";
@@ -113,6 +113,9 @@ const HERRAMIENTAS = [
   },
   { p: "evento", hash: "", listo: "!/working/.test(document.getElementById('ev-veredicto').className)" },
   { p: "c", hash: "", listo: "!!document.body.dataset.estado && document.body.dataset.estado !== 'abriendo'" },
+  // El celular de quien sigue el sorteo, sin enlace: dice que no abre, con la misma cara, sin salir a la red. Es una pantalla entera,
+  // como el show, y no lleva pie: lo que tiene que haber es el botón para seguir.
+  { p: "vivo", hash: "", sinPie: "#vivo .vv-tecla", titular: ".vv-dice-hola h1", listo: "document.getElementById('vivo').dataset.cara === 'aviso'" },
   // La vuelta de la verificación de identidad de la compra con QR: suelta, sin nada del sitio, en public/.
   { p: "verificado", hash: "", listo: "document.body.dataset.listo === '1'" },
   // La página del celular de una campaña, con su demostración: sin sala, sin Google y sin red, y abre aunque la bandera
@@ -211,8 +214,9 @@ try {
       // las del medio de una página larga nunca entraban en pantalla.
       // Hasta 90 pantallas: la página de marca mide unas 44 en un celular, y con 40
       // las imágenes del final quedaban sin pedir y se contaban como rotas.
+      // De un salto y no deslizando: con el desplazamiento suave de la hoja, en una máquina lenta cada paso quedaba corto.
       for (let i = 0; i < 90; i++) {
-        const fin = await page.eval("window.scrollBy(0, window.innerHeight); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
+        const fin = await page.eval("window.scrollBy({ top: window.innerHeight, behavior: 'instant' }); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
         await sleep(120);
         if (fin === true || fin === "true") break;
       }
@@ -254,7 +258,7 @@ try {
       if (r.colgadas > 0) {
         console.log(`  ! ${p}.html ${tema} ${como}: entró el reintento, ${r.colgadas} de ${r.total} imágenes seguían sin terminar (${r.cualesColgadas})`);
         for (let i = 0; i < 90; i++) {
-          const inicio = await page.eval("window.scrollBy(0, -window.innerHeight); window.scrollY <= 0");
+          const inicio = await page.eval("window.scrollBy({ top: -window.innerHeight, behavior: 'instant' }); window.scrollY <= 0");
           await sleep(120);
           if (inicio === true || inicio === "true") break;
         }
@@ -297,7 +301,7 @@ try {
     if (BLOG.includes(p)) await mirarElDibujo(p);
   }
 
-  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of SOLO_SIN_ENLACE ? [] : HERRAMIENTAS) {
+  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "", sinPie = "" } of SOLO_SIN_ENLACE ? [] : HERRAMIENTAS) {
     // Dos filas de la misma página (el enlace bueno y el roto) se distinguen por el principio del fragmento.
     console.log(`\n${p}.html${hash ? ` ${hash.slice(0, 12)}` : ""}`);
     let titular = "";
@@ -355,11 +359,12 @@ try {
       check(r.colgadas === 0, `${etiqueta}: las imágenes terminan de cargar`, r.colgadas ? `${r.colgadas} de ${r.total} sin terminar: ${r.cualesColgadas}` : `${r.total} imágenes`);
       check(r.vacios === 0, `${etiqueta}: sin textos sin traducir`);
       const ajenas = r.enlaces.filter((h) => h.startsWith("/") && !PAGINAS.some((q) => h === `/${q}.html`));
-      check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
+      if (sinPie) check(await enLaPagina(page, (s) => !!document.querySelector(s)?.textContent.trim(), sinPie), `${etiqueta}: sin pie, tiene por dónde seguir`);
+      else check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
       if (p === "verificar") check(r.pasos <= 1, `${etiqueta}: los pasos para rehacerlo no se cortan`, `${r.pasos}px de más`);
       // El pie corto de verificar, evento, c y confirmar se mide como el de las páginas de lectura. El de un solo enlace
       // (participar y verificado) no tiene plegado y solo se mira en el blanco de toque del celular.
-      await mirarElPie(page, etiqueta, como);
+      if (!sinPie) await mirarElPie(page, etiqueta, como);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
       await page.send("Page.close").catch(() => {});
     }
@@ -372,7 +377,7 @@ try {
     // La que pide su título por clave (data-titulo-clave) lo cambia de idioma: sin la clave quedaba en castellano.
     const enTitulo = JSON.parse(await en.eval("JSON.stringify([document.title, !!document.documentElement.dataset.tituloClave])"));
     if (enTitulo[1]) check(enTitulo[0] !== titulo, "inglés: el título de la pestaña está traducido", `${enTitulo[0]} · en español: ${titulo}`);
-    await mirarElPieEnIngles(en);
+    if (!sinPie) await mirarElPieEnIngles(en);
     await en.send("Page.close").catch(() => {});
   }
 } finally {

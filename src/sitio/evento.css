@@ -14,6 +14,8 @@
 .ev-lista { padding-top: 60px; }
 .ev-lista > .note { margin-top: 26px; max-width: 46em; }
 .s-camino { display: grid; gap: 26px; }
+/* Con un detalle abierto, la tarjeta de al lado no se estira con media tarjeta en blanco. */
+.s-camino:has(.s-mas[open]) { align-items: start; }
 
 .ev-sorteo { position: relative; display: grid; align-content: start; min-width: 0; padding: 18px 18px 20px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
 .ev-sorteo > .head { margin: 0 58px 0 0; display: grid; justify-content: start; gap: 3px; order: 2; }

@@ -3,7 +3,7 @@ import { entorno3D } from "../../games/engine";
 import { formasDeNombres } from "../../games/formas-de-nombre";
 import { cargaDeLaLargada } from "../../games/largadas/indice";
 import type { Largada, Zona } from "../../games/largadas/tipos";
-import { figurasPara } from "../../games/largadas/topes";
+import { figurasPara, personajesPara } from "../../games/largadas/topes";
 import { temporadaDe } from "../../games/temporada";
 import type { Caja3D } from "../../games/tres/caja";
 import { entornoDelEquipo3D, nivelInicial3D } from "../../games/tres/calidad";
@@ -47,6 +47,8 @@ export interface OpcionesEnVivo {
   alSellar?: (fn: (enCurso: boolean) => void) => () => void;
   /** Corre `f` con la página quieta. Devuelve cómo cancelarlo. */
   quieta: (f: () => void) => () => void;
+  /** Dónde van las figuras, para quien no es una carta (la pantalla del mundo). Sin decirlo, entre las flechas y arriba del nombre. */
+  figuras?: (w: number, h: number) => Zona;
 }
 
 export interface EnVivo {
@@ -123,6 +125,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   /** Los nombres de la lista en su forma corta, y en la más corta. */
   let cortos: string[][] = [];
   let clavesDeNombres = "";
+  /** La lista entera, para el juego que muestra la cara de cada persona. */
+  let clavesDeCaras = "";
   /** Cada pedido nuevo deja sin efecto a los que todavía están bajando. */
   let pedido = 0;
   let reloj = 0;
@@ -154,7 +158,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   sobre.append(fichas);
 
   /** Con más gente que figuras la escena es la misma: cada persona que se suma no la vuelve a armar. */
-  const claveDe = (g: Game): string => [g, tema(), figurasPara(g, gente.length)].join("|");
+  const claveDe = (g: Game): string => JSON.stringify([g, tema(), figurasPara(g, gente.length), ...personajesPara(g, gente)]);
   /** Con lo que se ve ahora ya se miró, y quedó la imagen. */
   const quedaLaImagen = (): boolean => juego !== null && quedoLaImagen === claveDe(juego);
   const sePuede = (): boolean => vivo && !sellando && !noAlcanza && carta !== null && juego !== null && !op.bloqueada();
@@ -164,6 +168,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Dónde pueden ir las figuras: entre las flechas y arriba del nombre del juego, lo que hoy ocupa de verdad en la carta. */
   function zonas(w: number, h: number): { figuras: Zona; libre: Zona; flechas: Zona[] } {
+    if (op.figuras) return { figuras: op.figuras(w, h), libre: { x0: 0, y0: 0, x1: w, y1: h }, flechas: [] };
     const r = caja.getBoundingClientRect();
     const deLaCarta = (el: Element | null | undefined): Zona | null => {
       const q = el?.getBoundingClientRect();
@@ -269,7 +274,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let cuadros = 0;
   function paso(ahora: number): void {
     cuadroPedido = 0;
-    if (!largada || !sePuede() || !op.seVe() || dormida()) return;
+    // Con la carta ya fuera de la página (Sorprendeme pasa los juegos de largo) no se dibuja para nadie.
+    if (!largada || !carta?.isConnected || !sePuede() || !op.seVe() || dormida()) return;
     // Una ventana que se abre o el teclado del celular no avisan: se mira cada tanto, y en pausa, dos veces por segundo.
     if (++cuentaDePasos % 12 === 0 && algoEncima()) {
       mirada = window.setTimeout(volverAMirar, MIRAR_MS);
@@ -414,7 +420,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     gente = op.nombres();
     anotarGente();
     largada = armar({
-      caja: lienzo, tema: tema(), personas: gente.length, colores: colores(),
+      caja: lienzo, tema: tema(), personas: gente.length, colores: colores(), nombres: gente,
       navidad: temporadaDe(roundAt(Math.floor(Date.now() / 1000))) === "navidad",
     });
     if (!largada) {
@@ -441,6 +447,10 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Los nombres cortos de la lista, si cambió. Con más gente que figuras no hace falta ni armarlos. */
   function anotarGente(): void {
+    // Un juego con tope mira solo a quienes dibuja. El que no tiene figuras (la rueda, la piñata) mira la lista entera.
+    const tope = juego ? figurasPara(juego, gente.length) : 0, caras = (tope ? gente.slice(0, tope) : gente).join("\n");
+    if (caras !== clavesDeCaras) largada?.gente?.(gente);
+    clavesDeCaras = caras;
     const clave = gente.length > 14 ? "muchos" : gente.join("\n");
     if (clave === clavesDeNombres) return;
     clavesDeNombres = clave;
@@ -547,7 +557,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         if (armada !== claveDe(g)) programar(DESPUES_DE_ESCRIBIR_MS);
         else {
           anotarGente();
-          if (!cuadroPedido) dibujar();
+          if (!cuadroPedido && op.seVe()) dibujar();
         }
         return;
       }
@@ -565,6 +575,9 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       if (!vivo) return;
       if (!op.seVe()) parar();
       else if (largada) {
+        // Mientras no se veía pudo cambiar la gente: ese armado no se hizo.
+        gente = op.nombres();
+        if (juego && armada !== claveDe(juego)) programar(DESPUES_DE_ESCRIBIR_MS);
         seguir();
         void mirarLaBateria();
       } else if (sePuede() && !quedaLaImagen()) programar(DESPUES_DEL_CAMBIO_MS);

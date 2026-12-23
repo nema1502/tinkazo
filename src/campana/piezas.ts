@@ -105,15 +105,25 @@ export function pintarAviso(
   raiz.replaceChildren();
   raiz.hidden = false;
   raiz.className = "cmp-estado cmp-solo";
-  const hero = caja(problema ? "cmp-izq cmp-hero cmp-alerta" : "cmp-izq cmp-hero");
-  if (rotulos.length > 0) hero.append(rotulosChicos(rotulos));
-  hero.append(llama());
+  const hero = marcoDelAviso(raiz, accion, problema, rotulos);
   const mensaje = document.createElement("p");
   mensaje.className = "cmp-grande";
   mensaje.textContent = texto;
   hero.append(mensaje);
+}
+
+/** El resultado y los avisos comparten el bloque de color y la barra de acción principal. */
+export function marcoDelAviso(
+  raiz: HTMLElement,
+  accion: AccionDeAviso | null,
+  problema = false,
+  rotulos: readonly string[] = [],
+): HTMLElement {
+  const hero = caja(problema ? "cmp-izq cmp-hero cmp-alerta" : "cmp-izq cmp-hero");
+  if (rotulos.length > 0) hero.append(rotulosChicos(rotulos));
+  hero.append(llama());
   raiz.append(hero);
-  if (!accion) return;
+  if (!accion) return hero;
   const barra = caja("cmp-accion");
   if (accion.enlace) {
     const enlace = document.createElement("a");
@@ -130,4 +140,5 @@ export function pintarAviso(
     barra.append(boton);
   }
   raiz.append(barra);
+  return hero;
 }

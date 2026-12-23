@@ -337,6 +337,30 @@ describe("Salir de la sesión propia cierra también la cuenta del proveedor gua
     expect(h.cierresDeLaGuardada).toBe(1);
   });
 
+  it("lo que quedó a medio escribir se va al salir, y para entrar con otra cuenta se queda", async () => {
+    const ui = await conLasDos();
+    const campo = document.createElement("input");
+    campo.id = "mundo-nombre";
+    document.body.append(campo);
+    const dejar = (): void => {
+      campo.value = "Ana Var";
+      sessionStorage.setItem("tinkazo.mundo-nombre", "Ana Var");
+      sessionStorage.setItem("tinkazo.mundo-premio-nombre", "Un ter");
+    };
+    const queda = (): (string | null)[] => [campo.value, sessionStorage.getItem("tinkazo.mundo-nombre"), sessionStorage.getItem("tinkazo.mundo-premio-nombre")];
+    dejar();
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(queda()).toEqual(["Ana Var", "Ana Var", "Un ter"]);
+    const oido = vi.fn();
+    campo.addEventListener("input", oido);
+    const saliendo = ui.cerrarSesion();
+    // En el acto: lo demás de salir puede esperar a la red.
+    expect(queda()).toEqual(["", null, null]);
+    expect(oido).toHaveBeenCalledTimes(1);
+    await saliendo;
+    campo.remove();
+  });
+
   it("quien toca Elegir mi cuenta de Google justo después tiene que entrar de nuevo, y la ventana se abre sin esperar el cierre de antes", async () => {
     const ui = await conLasDos();
     // El aviso al proveedor de la cuenta de Ana no termina nunca: entrar no lo espera.

@@ -411,14 +411,18 @@ export function puestoAl90(L: number, r75: number, u: number): number {
  * grilla. Los puestos hasta ahí salen del azar de los señuelos, una sola vez: los arreglos que se prueban no los eligen. Del corte de la cámara
  * a la meta, lo de siempre.
  *
+ * **Con varios premios** (`op.premiados`, los carriles en el orden de los premios) la foto dice el orden de todas, así que el grupo de punta a tres
+ * segundos de la meta es la final entera, y cada una, la ganadora también, va al lugar que busca con la misma regla ciega (`puestoAl90`).
+ *
  * El plan que devuelve tiene la misma forma: `pos(k, q)` en fracción de la recta. Sin `Math.random`.
  */
-export function conMarcha(base: PlanFinal, op: { entrada: readonly number[]; rng: () => number; senuelos?: () => number; momentos?: readonly Beat[] }): PlanFinal {
+export function conMarcha(base: PlanFinal, op: { entrada: readonly number[]; rng: () => number; senuelos?: () => number; momentos?: readonly Beat[]; premiados?: readonly number[] }): PlanFinal {
   const L = base.lanes.length;
   if (L < 2) return base;
   const rng = op.rng;
   /** La marcha pareja (`SENUELOS`): todas con la misma regla. Su azar es aparte y el mismo en cada reintento de `capasDeLaRecta`. */
   const par = op.senuelos;
+  const varios = !!par && (op.premiados?.length ?? 1) > 1, alCorte = varios ? L : Math.min(PUESTOS_AL_90, L);
   const foto = base.foto;
   const T = segundosDeQ(1, foto);
   const w = base.story.winner;
@@ -478,7 +482,7 @@ export function conMarcha(base: PlanFinal, op: { entrada: readonly number[]; rng
       const j = Math.floor(par() * (i + 1));
       [demas[i], demas[j]] = [demas[j] as number, demas[i] as number];
     }
-    punta = demas.slice(0, Math.min(PUESTOS_AL_90, L) - 1);
+    punta = demas.slice(0, alCorte - 1);
     u90 = Array.from({ length: L }, () => par());
   }
   const historia: readonly Beat[] = par ? [...(op.momentos ?? []), ...sustos].sort((a, b) => a.at - b.at) : base.story.beats;
@@ -536,7 +540,7 @@ export function conMarcha(base: PlanFinal, op: { entrada: readonly number[]; rng
         const clave = (k: number): number => ((metas[k] as number[])[c - 1] as number) + AMORTIGUA * ((antes.get(k) as number) + 1);
         fila = [...orden].sort((a, b) => clave(a) - clave(b) || (antes.get(a) as number) - (antes.get(b) as number));
       } else {
-        const tope = Math.min(PUESTOS_AL_90, L);
+        const tope = alCorte;
         const enPunta = new Set([w, ...punta]);
         const anterior = prev;
         const meta = (k: number): number => puestoAl90(L, (anterior[k] as number) + 1, u90[k] as number);
@@ -690,7 +694,7 @@ export function conMarcha(base: PlanFinal, op: { entrada: readonly number[]; rng
     const adelanteEn = (k: number): boolean => serie.filter((v, j) => j !== k && (v[iT3] as number) > ((serie[k] as Float64Array)[iT3] as number)).length + 1 <= Math.min(PUESTOS_AL_90, L);
     // La ganadora afuera es lo peor (2: no sirve nunca). Una del grupo afuera, 1 (sirve solo si no hay otro).
     const fueraW = serie.filter((v, k) => k !== w && (v[iT3] as number) > wx).length + 1 > Math.min(PUESTOS_AL_90, L) ? 1 : 0;
-    const fuera = par ? (fueraW ? 2 : punta.every(adelanteEn) ? 0 : 1) : fueraW;
+    const fuera = varios ? 0 : par ? (fueraW ? 2 : punta.every(adelanteEn) ? 0 : 1) : fueraW;
     return { serie, acel, vel, fuera, slot };
   };
   // Se prueban hasta `INTENTOS` arreglos de las demás (cada uno con el azar siguiente) y se queda el primero que cumple los topes de la base;

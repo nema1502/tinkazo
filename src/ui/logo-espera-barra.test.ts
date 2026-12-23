@@ -89,6 +89,18 @@ describe("la espera reserva el alto de la barra con el logo", () => {
     expect(document.querySelector<HTMLElement>(".espera")!.style.getPropertyValue("--alto-barra")).toBe("");
   });
 
+  it("la pieza se puede soltar al sacarla: no deja un oyente por cada resultado", async () => {
+    const { piezaEnGrande } = await import("./logo-sorteo");
+    const suma = vi.spyOn(window, "addEventListener"), saca = vi.spyOn(window, "removeEventListener");
+    const pieza = piezaEnGrande("gano", () => undefined, { logo: LOGO, papel: "#171126" })!;
+    const puestos = suma.mock.calls.filter(([e]) => e === "resize").map(([, f]) => f);
+    expect(puestos).toHaveLength(1);
+    pieza.soltar?.();
+    expect(saca.mock.calls.filter(([e]) => e === "resize").map(([, f]) => f)).toEqual(puestos);
+    suma.mockRestore();
+    saca.mockRestore();
+  });
+
   it("la capa usa ese alto en la compu y en la pantalla baja, y no en el celular parado", () => {
     const css = readFileSync("src/logo.css", "utf8");
     const con = ".espera:has(> .espera-top > .logo-espera)";

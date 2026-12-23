@@ -24,7 +24,7 @@
   .bl-confeti i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 9px; transform: rotate(var(--g)); }
   .bl-rayos { position: absolute; z-index: -1; left: 50%; bottom: 8%; width: 1700px; height: 1700px; margin: 0 0 -700px -850px; border-radius: 50%; opacity: .2;
     background: repeating-conic-gradient(#ffd24d 0 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(circle, #000 0 24%, transparent 62%); mask: radial-gradient(circle, #000 0 24%, transparent 62%); }
-  .bl-gente > .oro { --fig: #ffd24d; --fig-medio: #dd9a22; --fig-sombra: #f0b93a; --fig-brillo: rgba(255, 210, 77, .35); --fig-brillo-2: rgba(255, 210, 77, .7); width: clamp(280px, 29vw, 380px); z-index: 1; margin-inline: -20px; }
+  .bl-gente > .oro { width: clamp(280px, 29vw, 380px); z-index: 1; margin-inline: -20px; }
   .bl-gente > .oro > .fig { clip-path: inset(-10% -10% 0); }
   .falto { opacity: .3; }
   @media (max-width: 560px) { .bl-gente.final { --ancho: 23vw; } .bl-gente > .oro { width: 66vw; margin-inline: -9vw; } .bl-mundo .bl-confeti { top: 36%; } }
