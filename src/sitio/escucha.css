@@ -1,0 +1,25 @@
+/* La mesa donde se elige la música: cada juego en su panel, con sus botones grandes. */
+.s-escucha { --texto: var(--ink); --aviso: #7a4a00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .s-escucha { --aviso: #ffd9a0; } }
+:root[data-theme="dark"] .s-escucha { --aviso: #ffd9a0; }
+.s-escucha main { max-width: 900px; margin: 0 auto; padding: 100px 18px 90px; }
+.s-escucha h1 { font-size: clamp(40px, 9vw, 68px); font-weight: 900; letter-spacing: -.045em; line-height: 1; }
+.s-escucha h1 ~ p { margin-top: 14px; }
+.s-escucha .nota { font-size: 17px; font-weight: 600; color: var(--ink2); }
+.s-escucha .nota a { display: inline-flex; align-items: center; }
+.s-escucha .nota a, .s-escucha button { min-height: 52px; padding: 8px 18px 10px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
+.s-escucha :is(.nota a, button):active { transform: translateY(5px); box-shadow: none; }
+.s-escucha .parar { margin-top: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; }
+.s-escucha .estado { min-height: 1.5em; margin-top: 14px; font-weight: 700; }
+.s-escucha :is(.aviso-sin-audio, .aviso-votos) { margin-top: 10px; color: var(--aviso); font-weight: 700; }
+.s-escucha .aviso-votos:empty { display: none; }
+.s-escucha .grupo { margin: 56px 0 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; }
+.s-escucha .tarjeta { margin-top: 20px; padding: 24px 22px 28px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
+.s-escucha .tarjeta h2 { font-size: 30px; font-weight: 900; letter-spacing: -.035em; }
+.s-escucha .datos { margin-top: 6px; font-weight: 600; color: var(--ink2); }
+.s-escucha .etiquetas { margin-top: 8px; line-height: 2; color: var(--ink2); }
+.s-escucha .chip { display: inline-block; padding: 1px 12px 3px; border-radius: 10px; background: var(--field); color: var(--ink); font-weight: 700; line-height: 1.5; }
+.s-escucha .capas { display: flex; flex-wrap: wrap; gap: 14px; margin: 20px 0 24px; }
+.s-escucha .ruleta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.s-escucha .votos { font-weight: 800; font-variant-numeric: tabular-nums; }
+.s-escucha .apagada { margin: 18vh auto 0; font-size: 22px; font-weight: 700; text-align: center; }

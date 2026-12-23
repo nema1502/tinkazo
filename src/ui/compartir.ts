@@ -9,6 +9,7 @@ import { EVENTO_PRESUPUESTO_CARACTERES, encodeEvento, eventoUrl, otrasPartesDe, 
 import type { SorteoDeOtraParte } from "../protocol/noche";
 import { nocheALaVista } from "../noche-bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
+import { nombreDeLaLinea, paraMostrar } from "../equipos/etiquetas";
 import { ES_CUENTA } from "../equipos/modelo";
 import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
@@ -155,6 +156,12 @@ function filasDe(lang: Lang, ganadores: readonly string[], juntar: boolean, cort
   });
 }
 
+/**
+ * La lista tal como se leyó en el juego, de donde sale quién es cada uno en la foto. En una campaña de personas lo sellado son líneas y se vio
+ * a cada una con su nombre: si esta pestaña los conoce, va con ellos, igual que su tarjeta en Mis sorteos.
+ */
+const comoSeLeyo = (names: readonly string[]): readonly string[] => (names.some((l) => esLineaDePersona(l) && nombreDeLaLinea(l) !== undefined) ? paraMostrar(names) : names);
+
 /** La persona de una fila, para dibujarla: con su premio, si ganó algo, y la lista de donde sale su personaje. */
 const dibujada = (fila: Fila, nombre: string, premio: string, gente?: readonly string[]): Fila => ({ ...fila, quienes: [{ nombre, ...(premio ? { premio: paraDibujar(premio) } : {}), ...(gente ? { gente } : {}) }] });
 
@@ -282,6 +289,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const personas = personasDelOrden(s);
       const porPersona = !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
       const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
+      const gente = s.names && comoSeLeyo(s.names);
       // Quien salió más de una vez va una sola vez, con su cuenta, como en el mensaje del evento.
       const mostrados = porPersona && personas === null ? withRepeatCounts(lang, ganadores) : ganadores;
       const cuantas = mostrados.length;
@@ -293,7 +301,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
       // Una sola persona va siempre con el nombre como se anotó.
       // Se dibuja a quien ganó. En un orden de turnos nadie ganó, y en un Amigo secreto el orden no se cuenta.
-      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), gente: s.names }));
+      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), ...(gente ? { gente } : {}) }));
       const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, nombresBreves(mostrados)), cuantasPersonas(cuantas)];
       return {
         nombre,
@@ -308,7 +316,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
     idioma: lang,
     ...(deTurnos.every(Boolean) ? { enCrema: true } : {}),
     // Con un solo sorteo, su gente es el público. Con varios, no hay lugar.
-    ...(solo && enOrden[0]?.names ? { gente: enOrden[0].names } : {}),
+    ...(solo && enOrden[0]?.names ? { gente: comoSeLeyo(enOrden[0].names) } : {}),
     fecha: fechaCorta(lang, enOrden.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
     entre: rellenar(cad(lang, n === 1 ? "evUnSorteo" : "evNSorteos"), { n }),
   };
@@ -445,7 +453,7 @@ export function datosDeComprobante(comprobante: Proof, enlace: string, ganadores
     total: comprobante.names.length,
     personas: contarPersonas(comprobante.names, porPersona).personas,
     premio: comprobante.prize ?? "",
-    gente: porPersona ? comprobante.names.map(nombreDePersona) : comprobante.names,
+    gente: porPersona ? comprobante.names.map(nombreDePersona) : comoSeLeyo(comprobante.names),
     ...(comprobante.sealedAt ? { fecha: comprobante.sealedAt } : {}),
     ...(comprobante.id ? { numero: comprobante.id } : {}),
     ...(comprobante.net ? { red: comprobante.net } : {}),

@@ -89,8 +89,8 @@ const ritmoPersonas = Number(opt("--personas", "18"));
 // `--motor clasico` mide los juegos del motor anterior. El nuevo usa la placa de video.
 const motor = opt("--motor", "");
 /**
- * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una vez por premio (issue 424): los
- * arcos de cada semilla son los del primer giro, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.
+ * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una sola vez, con una flecha por
+ * premio: los arcos de cada semilla son los de siempre, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.
  */
 const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 const conPremios = premiosEnShow > 1 ? `&nw=${premiosEnShow}` : "";

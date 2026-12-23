@@ -1,0 +1,285 @@
+/* Lo de adentro de cada ventana de la cara nueva (#773). El marco, los botones y los colores están en ventanas.css. */
+
+/* ---------------------------------------------------------------- entrar */
+body[data-ventanas] .in-ventana .in-linea { margin: 0; color: var(--vn-tinta-2); font-size: 19px; font-weight: 700; line-height: 1.35; text-align: center; text-wrap: balance; }
+body[data-ventanas] .in-ventana .in-google { min-height: 56px; margin: 10px 0 2px; }
+/* Si no se pudo entrar, el lugar del botón de Google que no llegó no empuja lo que hay que leer. */
+body[data-ventanas] .in-ventana:has(.in-estado:not(:empty)) .in-google:empty:not([aria-busy]) { min-height: 0; margin: 0; }
+body[data-ventanas] .in-ventana .in-estado:not(:empty) { padding: 10px 14px; border-radius: 14px; background: var(--vn-suave); font-weight: 700; }
+body[data-ventanas] :is(.login-terminos, .in-ventana .login-terminos) { margin: 6px 0 0; color: var(--vn-tinta-2); font-size: 16px; text-align: center; }
+body[data-ventanas] .modal-card.login { overflow: hidden; }
+body[data-ventanas] .modal-card.login > .login-body { display: flex; flex-direction: column; margin-top: 66px; }
+body[data-ventanas] .login-logo { display: none; }
+body[data-ventanas] .login-head { gap: 6px; margin: 0; }
+body[data-ventanas] .login-head h3 { font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; text-wrap: balance; }
+body[data-ventanas] .login-head p { font-size: 17px; }
+body[data-ventanas] .modal-back .login-opt.login-google { width: 100%; min-height: 62px; background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 6px 0 var(--vn-boton-canto); font-size: 20px; }
+body[data-ventanas] .login-or { margin: 4px 0; font-size: 16px; }
+body[data-ventanas] .login-otras-lista:not([hidden]) { padding-bottom: 8px; }
+body[data-ventanas] .login-practicar { margin-top: 0; }
+body[data-ventanas] .login-app { border: 0; border-radius: 14px; background: var(--vn-suave); }
+body[data-ventanas] .login-foot { flex: none; margin: 0; padding: 0 18px 8px; border: 0; }
+
+/* ---------------------------------------------------------------- tu cuenta */
+body[data-ventanas] :is(.acct-face, .in-quien > img) { display: none; }
+body[data-ventanas] .acct-name { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; white-space: normal; overflow-wrap: anywhere; }
+body[data-ventanas] .in-cuenta .in-quien { justify-content: center; text-align: center; }
+body[data-ventanas] .in-cuenta .in-quien strong { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; overflow-wrap: anywhere; }
+body[data-ventanas] .in-cuenta .in-quien span { color: var(--vn-tinta-2); font-size: 16px; }
+.vn-quedan { flex: none; align-self: center; margin: -34px 0 0; z-index: 1; padding: 6px 16px 8px; border-radius: 13px; background: var(--vn-boton); color: var(--vn-boton-letra); font-size: 18px; font-weight: 900; line-height: 1.15; }
+@media (max-height: 480px) { .vn-quedan { margin-top: 0; } }
+body[data-ventanas] .acct-sec > .kicker { font-family: inherit; font-size: 18px; font-weight: 900; letter-spacing: -.01em; text-transform: none; color: var(--vn-tinta); }
+body[data-ventanas] .acct-pref .kicker { font-family: inherit; font-size: 17px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+/* Cada preferencia en su renglón, con lo que se toca a la derecha. */
+body[data-ventanas] .acct-pref { flex: 1 1 100%; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px 12px; }
+body[data-ventanas] .acct-pref.pace { flex-wrap: wrap; }
+body[data-ventanas] .modal-back .acct-pref select { flex: 0 1 210px; width: auto; min-width: 0; font-family: inherit; }
+body[data-ventanas] .acct-pref .mini { min-width: 102px; }
+body[data-ventanas] .modal-back .acct-pref .mini.acct-snd.on { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
+body[data-ventanas] .acct-short { font-family: inherit; font-weight: 700; }
+body[data-ventanas] .acct-badge { border: 0; border-radius: 12px; padding: 9px 14px; min-height: 44px; background: var(--vn-suave); font-family: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0; text-transform: none; }
+body[data-ventanas] .acct-badge.net { background: none; color: var(--vn-tinta); box-shadow: inset 0 0 0 2px #ff7a1a; }
+body[data-ventanas] .acct-badge.net.main { box-shadow: inset 0 0 0 2px #17c3b2; }
+body[data-ventanas] :is(.acct-snd.on, .acct-langs button.on, .cl-idioma[aria-pressed="true"]) { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
+body[data-ventanas] .acct-langs { display: flex; gap: 6px; }
+body[data-ventanas] .acct-langs button { min-width: 48px; min-height: 50px; border: 0; border-radius: 13px; margin: 0; font-family: inherit; font-size: 16px; }
+body[data-ventanas] .acct-rows { gap: 8px; border: 0; }
+body[data-ventanas] .acct-row { padding: 8px 14px; border: 0; border-radius: 16px; background: var(--vn-suave); }
+body[data-ventanas] .acct-rtitle { font-size: 18px; font-weight: 900; }
+body[data-ventanas] .acct-rmeta { font-size: 16px; }
+body[data-ventanas] :is(.acct-link, .acct-proof) { min-height: 48px; margin: 0; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 800; text-decoration: none; white-space: nowrap; background: var(--vn-suave-2); color: var(--vn-tinta); }
+@media (max-width: 359px) { body[data-ventanas] :is(.acct-link, .acct-proof) { white-space: normal; } }
+
+/* ---------------------------------------------------------------- preparar el aparato, y el paso de la cuenta */
+body[data-ventanas] .cl-barra { gap: 10px; height: auto; min-height: 66px; padding: 6px 14px 4px 18px; border: 0; background: none; }
+body[data-ventanas] .cl-marca { display: none; }
+/* La equis tiene su lugar guardado arriba a la derecha. Si el ancho no alcanza (un celular angosto, la letra al 200 %), lo que baja a otro
+   renglón es el idioma, y nada se corta. */
+body[data-ventanas] .cl-barra:has(.vn-x:not([hidden])) { position: relative; flex-wrap: wrap; padding-right: 72px; }
+body[data-ventanas] .cl-barra > .vn-x { position: absolute; top: 9px; right: 14px; }
+body[data-ventanas] .cl-idioma { min-width: 48px; min-height: 48px; padding: 0 6px; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-family: inherit; font-size: 16px; letter-spacing: 0; }
+body[data-ventanas] .cl-idioma:active { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] .cl-modo { margin: 0; padding: 8px 14px; border: 0; border-radius: 12px; background: none; box-shadow: inset 0 0 0 2px #ff7a1a; color: var(--vn-tinta); font-family: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0; text-transform: none; }
+body[data-ventanas] .cl-modo.main { box-shadow: inset 0 0 0 2px #17c3b2; }
+body[data-ventanas] .cl-cuerpo { flex: 1 1 auto; margin: 0; scrollbar-gutter: auto; scrollbar-width: thin; scrollbar-color: var(--vn-borde) transparent; }
+body[data-ventanas] .cl-contenido { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: none; margin: 0; padding: 0 18px 20px; }
+body[data-ventanas] .cl-nota { text-align: center; }
+/* La equis ya vuelve: sin dos botones que hacen lo mismo. */
+body[data-ventanas] .cuenta-lista:has(.vn-x:not([hidden])) .cl-volver { display: none; }
+body[data-ventanas] .cl-cabeza { align-self: auto; gap: 8px; text-align: center; }
+body[data-ventanas] .cl-titulo { font-size: 29px; font-weight: 900; letter-spacing: -.035em; line-height: 1.08; }
+body[data-ventanas] .cl-bajada { color: var(--vn-tinta-2); font-size: 18px; font-weight: 600; line-height: 1.38; text-wrap: balance; }
+body[data-ventanas] .cl-pasos { align-self: auto; margin: 0; }
+body[data-ventanas] .ll-aparato .cl-pasos { text-align: center; }
+body[data-ventanas] .cl-paso:not(.cl-sola) { border: 0; border-radius: 18px; background: var(--vn-suave); box-shadow: none; }
+body[data-ventanas] .cl-paso[data-estado="espera"] { border: 2px dashed var(--vn-borde); background: none; }
+body[data-ventanas] .cl-circulo { width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--vn-boton); color: var(--vn-boton-letra); font-size: 19px; }
+body[data-ventanas] .cl-paso-titulo { font-size: 20px; font-weight: 900; }
+body[data-ventanas] :is(.cl-texto-caja, .cl-nota-caja, .cl-nota, .cl-error-texto, .cl-etiqueta, .cl-estado) { font-size: 16px; }
+body[data-ventanas] .cl-nota-caja { padding: 0; border: 0; }
+body[data-ventanas] .cl-error { padding: 12px 14px; border: 0; border-radius: 14px; background: var(--vn-suave); box-shadow: inset 5px 0 0 #ff7a1a; }
+body[data-ventanas] .cl-notas { text-align: center; }
+body[data-ventanas] .cl-pie { min-height: 0; margin: 0; padding: 8px 0 max(14px, env(safe-area-inset-bottom)); border: 0; background: none; scrollbar-gutter: auto; }
+body[data-ventanas] .cl-pie-dentro { display: flex; flex-direction: column-reverse; gap: 6px; max-width: none; padding: 0 18px; }
+body[data-ventanas] .cl-pie-dentro > .cl-notas { order: 1; padding: 0 0 4px; }
+body[data-ventanas] .cl-accion { gap: 8px; }
+body[data-ventanas] .cl-accion > :is(.cl-secundario, .ll-medio, .ll-secundario, .cl-volver) { width: 100%; }
+body[data-ventanas] .cl-salidas { justify-content: center; flex-wrap: wrap; gap: 0 8px; }
+@media (max-width: 359px) { body[data-ventanas] .cl-salidas button.cl-texto { padding-inline: 8px; font-size: 16px; } }
+body[data-ventanas] .cl-contenido > .cl-salidas { margin: 0; padding: 0; border: 0; }
+body[data-ventanas] .cl-salidas:not(:has(button:not([hidden]))) { display: none; }
+@media (min-width: 700px) {
+  body[data-ventanas] .cl-barra { padding: 12px 20px 4px 24px; }
+  body[data-ventanas] .cl-barra:has(.vn-x:not([hidden])) { padding-right: 78px; }
+  body[data-ventanas] .cl-barra > .vn-x { top: 15px; right: 20px; }
+  body[data-ventanas] :is(.cl-contenido, .cl-pie-dentro) { padding-inline: 24px; }
+}
+
+/* ---------------------------------------------------------------- traer la lista */
+/* La misma ventana, más ancha: acá se mira un archivo entero. */
+body[data-ventanas] .modal-card.importer { height: 92dvh; }
+body[data-ventanas] .imp-head { align-items: center; gap: 12px; padding: 10px 14px 10px 18px; border: 0; background: none; color: var(--vn-tinta); }
+body[data-ventanas] .imp-head :is(.kicker, .note) { color: var(--vn-tinta-2); opacity: 1; margin: 0; font-family: inherit; font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+body[data-ventanas] .imp-x { font-size: 28px; line-height: 1; }
+body[data-ventanas] .imp-side { border: 0; background: none; padding: 4px 18px 14px; gap: 14px; }
+body[data-ventanas] .importer .kicker { font-family: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--vn-tinta-2); }
+body[data-ventanas] .imp-opt { min-height: 60px; padding: 8px 14px; border: 0; border-radius: 16px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] .imp-opt:hover { transform: none; box-shadow: 0 4px 0 var(--vn-canto); background: var(--vn-suave-2); }
+body[data-ventanas] .imp-opt:has(input:checked) { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
+body[data-ventanas] .imp-opt:has(input:checked) small { color: inherit; }
+body[data-ventanas] .imp-opt b { font-size: 18px; font-weight: 900; }
+body[data-ventanas] .imp-opt small, body[data-ventanas] :is(.imp-check, .imp-dupes) small { font-size: 16px; }
+body[data-ventanas] .imp-opt em { font-family: inherit; font-size: 21px; font-weight: 900; }
+body[data-ventanas] :is(.imp-out, .imp-fix) { padding: 12px 14px; border: 0; border-radius: 16px; background: var(--vn-suave); }
+body[data-ventanas] .imp-check { min-height: 44px; align-items: center; }
+body[data-ventanas] .imp-tools { padding: 4px 16px 10px; border: 0; }
+body[data-ventanas] .imp-count { font-family: inherit; font-size: 16px; }
+body[data-ventanas] .imp-rows { scrollbar-width: thin; scrollbar-color: var(--vn-borde) transparent; }
+body[data-ventanas] .imp-rows li { border-bottom: 1px solid var(--vn-linea); }
+body[data-ventanas] .imp-rows .imp-group { padding: 14px 8px 6px; border-bottom: 0 !important; }
+body[data-ventanas] .imp-rows label { align-items: flex-end; min-height: 52px; padding: 0 8px; }
+body[data-ventanas] .imp-rows label > :not(.vn-cara) { align-self: center; }
+body[data-ventanas] .imp-rows label:hover { background: var(--vn-suave); border-radius: 12px; }
+body[data-ventanas] .imp-rows input { width: 24px; height: 24px; accent-color: var(--vn-magenta); }
+body[data-ventanas] .imp-rows .vn-cara { width: 48px; height: 48px; }
+body[data-ventanas] .imp-rows li.off .vn-cara { opacity: .4; }
+body[data-ventanas] .imp-name .n { font-size: 17px; font-weight: 800; }
+body[data-ventanas] .imp-was { font-size: 16px; }
+body[data-ventanas] .imp-badge { padding: 5px 9px; border: 0; border-radius: 9px; background: var(--vn-suave); color: var(--vn-tinta-2); font: 800 16px/1.1 inherit; font-family: inherit; }
+body[data-ventanas] .imp-badge.came { background: #17c3b2; color: #191919; }
+body[data-ventanas] .imp-badge.rep { background: #ff8b3d; color: #191919; }
+body[data-ventanas] .imp-foot { padding: 10px 18px max(16px, env(safe-area-inset-bottom)); border: 0; gap: 10px; align-items: flex-start; }
+body[data-ventanas] .imp-foot > .imp-cancel { flex: none; min-height: 62px; }
+body[data-ventanas] .imp-need { color: var(--vn-tinta); }
+body[data-ventanas] .modal-back .imp-use { width: auto; flex: 1 1 170px; margin: 0 0 7px; padding-inline: 12px; font-size: clamp(18px, 5vw, 22px); }
+/* Ancha desde que la lista va al lado de lo que se elige (styles.css la apila hasta 760 px): en una ventana angosta no entraría un nombre. */
+@media (min-width: 761px) { body[data-ventanas] .modal-back > .modal-card.modal-card.importer { width: min(1060px, 100%); } }
+@media (min-width: 761px) and (max-height: 480px) { body[data-ventanas] .modal-card.importer { --vn-izq: env(safe-area-inset-left, 0px); } }
+
+/* ---------------------------------------------------------------- los menús: el modo, las bases, con QR, Luma, participaciones */
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu[open] {
+  display: flex; flex-direction: column; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: none; height: auto; max-height: 92dvh; margin: 0; padding: 6px calc(14px + var(--vn-der)) max(20px, env(safe-area-inset-bottom)) calc(14px + var(--vn-izq)); border: 0; border-radius: 26px 26px 0 0;
+  background: var(--vn-panel); color: var(--vn-tinta); box-shadow: 0 -12px 50px rgb(0 0 0 / .4); font-size: 17px; overflow: hidden auto; overscroll-behavior: contain;
+}
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu::backdrop { background: var(--vn-velo); }
+/* Con la ventana recorrida, el título y la equis siguen en su lugar. El `top` descuenta el aire de la ventana, que el navegador cuenta. */
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-cab { flex: none; position: sticky; top: -6px; z-index: 2; min-height: 58px; margin: -6px -14px 8px; padding: 6px 14px 4px; background: var(--vn-panel); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-varias .varias-cab { flex: none; top: -6px; margin: -6px -14px 8px; padding: 8px 14px 6px; background: var(--vn-panel); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-cab h2 { font-size: 27px; letter-spacing: -.03em; line-height: 1.1; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-cab > button { flex: none; width: 48px; height: 48px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); gap: 0; font-size: 0 !important; --ico-lado: 22px; justify-content: center; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-cab > button:active { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-ops { flex: 1 0 auto; gap: 14px; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op { min-height: 84px; padding: 12px 16px; gap: 14px; border: 0; border-radius: 18px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 5px 0 var(--vn-canto); --ico-lado: 32px; transition: transform 90ms linear, box-shadow 90ms linear; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op:hover:not(:disabled) { background: var(--vn-suave-2); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op:active:not(:disabled) { transform: translateY(5px); box-shadow: none; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op b { font-size: 21px; font-weight: 900; letter-spacing: -.02em; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op small { color: var(--vn-tinta-2); font-size: 16px; font-weight: 600; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op.es-oficial { box-shadow: inset 0 0 0 3px #17c3b2, 0 5px 0 var(--vn-canto); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op.es-prueba { box-shadow: inset 0 0 0 3px #ff8b3d, 0 5px 0 var(--vn-canto); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op[aria-pressed="true"] { background: var(--vn-suave-2); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu :is(.ghost, .momento-menu-pie > button, .varias-op):not(.momento-menu-cab > *) { min-height: 54px; border: 0; border-radius: 14px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-size: 17px; font-weight: 800; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu :is(.ghost, .primary) { justify-content: center !important; text-align: center !important; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .primary { flex: none; min-height: 62px; margin: auto 0 7px; border: 0; border-radius: 17px; background: var(--vn-magenta); color: #191919; box-shadow: 0 7px 0 var(--vn-magenta-canto), 0 16px 34px rgb(255 92 179 / .24); font-size: 22px; font-weight: 900; letter-spacing: -.015em; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .primary:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--vn-magenta-canto); }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu-pie { flex: none; gap: 10px; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .mesa-qr-sin-guardar { gap: 12px; padding: 12px; border: 0; border-radius: 20px; box-shadow: inset 0 0 0 3px #ff8b3d; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .mesa-bases-linea { padding: 16px; border-radius: 18px; background: var(--vn-suave); font-size: 20px; font-weight: 800; }
+body[data-ventanas][data-vista][data-tab] main #sec-participants .mesa-bases-texto { flex: none; max-height: max(180px, calc(100dvh - 500px)); padding: 14px 16px; border: 0; border-radius: 16px; background: var(--vn-hundido); box-shadow: inset 0 0 0 2px var(--vn-linea); -webkit-user-select: text; user-select: text; }
+@media (prefers-reduced-motion: no-preference) {
+  body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu[open] { animation: vn-sube 320ms var(--vn-rebote) both; }
+  body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu::backdrop { animation: vn-aparece 180ms linear both; }
+}
+@media (min-width: 700px) {
+  body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu[open] { inset: 82px max(22px, env(safe-area-inset-right, 0px)) 22px auto; width: 470px; max-height: none; padding: 10px calc(20px + var(--vn-der)) 22px 20px; border-radius: 26px; box-shadow: 0 18px 60px rgb(0 0 0 / .42); }
+  body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu::backdrop { background: rgb(12 8 22 / .34); }
+  body[data-ventanas][data-vista][data-tab] main #sec-participants :is(.momento-menu-cab, .momento-varias .varias-cab) { top: -10px; margin: -10px -20px 8px; padding: 10px 20px 4px; }
+}
+@media (min-width: 700px) and (prefers-reduced-motion: no-preference) { body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu[open] { animation-name: vn-entra; } }
+@media (max-height: 480px) { body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu[open] { inset-block: 0; right: 0; max-height: none; border-radius: 0; } }
+
+/* Con lugar de sobra, cada cosa para elegir se ve de lejos. */
+@media (min-width: 700px) and (min-height: 700px) { body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op { min-height: 124px; padding: 16px 22px; gap: 20px; --ico-lado: 46px; } body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op b { font-size: 26px; } body[data-ventanas][data-vista][data-tab] main #sec-participants .momento-menu .momento-op small { font-size: 17px; } }
+
+/* ---------------------------------------------------------------- los avisos */
+body[data-ventanas] .wallet-notice { max-width: min(460px, calc(100vw - 28px)); padding: 13px 18px; border: 0; border-radius: 16px; background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 10px 34px rgb(0 0 0 / .34); font-size: 17px; font-weight: 800; line-height: 1.3; }
+body[data-ventanas] .wallet-notice.bad { background: var(--vn-panel); color: var(--vn-tinta); box-shadow: inset 0 0 0 3px #ff8b3d, 0 10px 34px rgb(0 0 0 / .34); }
+body[data-ventanas] .wallet-notice button { min-height: 46px; padding: 4px 16px; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-size: 16px; font-weight: 800; }
+
+/* En el mundo la tecla vive en el borde de abajo: el aviso va arriba de ella, y no la tapa. */
+body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back)) .wallet-notice:not(.arriba, .en-tarjeta) { bottom: 104px; }
+@media (min-width: 1600px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back)) .wallet-notice:not(.arriba, .en-tarjeta) { bottom: 132px; } }
+
+/* ---------------------------------------------------------------- tu personaje en el botón de la cuenta */
+.cuenta-chip .cc-cara:has(.vn-cara) .hello-face { display: none; }
+.cuenta-chip .cc-cara > .vn-cara { width: 34px; height: 34px; }
+
+/* ---------------------------------------------------------------- Mis sorteos */
+body[data-ventanas][data-tab="historial"] #sec-history { --paper: var(--vn-panel); --card: var(--vn-panel); --ink: var(--vn-tinta); --ink2: var(--vn-tinta-2); --bw: 0px; --sh: none; --sh-sm: none; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: stretch; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-grupo { grid-column: 1 / -1; grid-template-columns: inherit; gap: 18px; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-evento { grid-column: 1 / -1; border: 0; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-card { position: relative; display: flex; flex-direction: column; padding: 12px 14px 16px; border: 0; border-radius: 24px; background: var(--vn-panel); color: var(--vn-tinta); box-shadow: 0 7px 0 var(--vn-canto); }
+.hist-card > .vn-escena { height: 188px; margin: 0 0 12px; }
+.hist-card > .vn-escena > .vn-persona { height: 100%; animation: none; }
+.hist-card > .vn-escena[data-cuantos="2"] > .vn-persona { height: 78%; margin-inline: -14px; }
+.hist-card > .vn-escena[data-cuantos="3"] > .vn-persona { height: 68%; margin-inline: -22px; }
+.hist-card.vn-falta { box-shadow: 0 7px 0 var(--vn-canto), inset 0 0 0 4px #ff8b3d !important; }
+body[data-ventanas][data-tab="historial"] .hc-estado { padding: 5px 11px 6px; border: 0; border-radius: 10px; background: #ff8b3d; color: #191919; font-family: inherit; font-size: 16px; font-weight: 900; letter-spacing: 0; text-transform: none; }
+body[data-ventanas][data-tab="historial"] .hist-card.hecho:not(.vn-falta) .hc-estado { background: #17c3b2; }
+body[data-ventanas][data-tab="historial"] .hist-card h3 { margin: 2px 0 0; font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; overflow-wrap: anywhere; }
+body[data-ventanas][data-tab="historial"] .hc-fecha { font-size: 16px; }
+body[data-ventanas][data-tab="historial"] .hist-card .hc-meta b { color: var(--vn-tinta); font-size: 18px; font-weight: 900; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-card :is(.mini, .hc-link, .hc-sumar) { min-height: 48px; padding: 4px 14px; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-size: 16px; font-weight: 800; text-decoration: none; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-card .primary { flex: 1 1 100%; justify-content: center; min-height: 54px; background: var(--vn-magenta); color: #191919; box-shadow: 0 6px 0 var(--vn-magenta-canto); font-size: 19px; font-weight: 900; }
+body[data-ventanas][data-tab="historial"] .hist-card .hc-acciones { margin-top: auto; padding-top: 14px; }
+
+/* ---------------------------------------------------------------- los dólares, sumar sorteos y pagar */
+body[data-ventanas] .saldo-total { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.12; }
+body[data-ventanas] .modal-back :is(.saldo-lead, .saldo-dato dt, .saldo-dato dd, .saldo-practica, .note, .acct-addr, .saldo-dato .kicker) { font-size: 16px; }
+body[data-ventanas] .modal-back .acct-body p { font-size: 17px; }
+body[data-ventanas] .modal-back .acct-body p:is(.acct-addr, .acct-via, .note) { font-size: 16px; }
+body[data-ventanas] .modal-back details > summary { box-sizing: border-box; width: fit-content; min-height: 48px; padding: 6px 16px; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); font-size: 17px; font-weight: 800; text-decoration: none; display: flex; align-items: center; }
+body[data-ventanas] .modal-back .imp-more > summary { background: none; padding: 0; }
+body[data-ventanas] .modal-back .login-foot summary { width: auto; justify-content: center; background: none; font-size: 16px; }
+body[data-ventanas] .saldo-practica { border: 0; border-radius: 14px; background: var(--vn-suave); }
+body[data-ventanas] :is(.saldo-dir, .pago-valor) { border: 0; border-radius: 13px; background: var(--vn-hundido); box-shadow: inset 0 0 0 2px var(--vn-linea); }
+body[data-ventanas] .pago-contador-boton { min-width: 58px; min-height: 54px; border: 0; border-radius: 14px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] .dlg-card.hoja > .dlg-cuerpo { gap: 14px; }
+body[data-ventanas] .hoja .opcion { border-radius: 16px; min-height: 66px; font-weight: 800; }
+/* Muy angosto: el precio y Muy pronto bajan de renglón, y nada se sale de la ventana. */
+@media (max-width: 359px) {
+  body[data-ventanas] .hoja :is(.opciones, .opcion-bloque) { grid-template-columns: minmax(0, 1fr); }
+  body[data-ventanas] .hoja :is(.opcion, .hoja-qr) { flex-wrap: wrap; }
+  body[data-ventanas] .hoja :is(.opcion-nombre, .hoja-qr-texto) { flex: 1 1 96px; }
+}
+
+/* El modo, donde no está la mesa. */
+body[data-ventanas] .modal-card.modo-card { padding: 0 calc(18px + var(--vn-der)) max(18px, env(safe-area-inset-bottom)) calc(18px + var(--vn-izq)); gap: 12px; overflow: hidden auto; scroll-padding-top: 72px; }
+body[data-ventanas] .modo-opcion { margin: 0; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--vn-suave); box-shadow: inset 0 0 0 3px #ff8b3d; }
+body[data-ventanas] .modo-card > h3 + .modo-opcion { box-shadow: inset 0 0 0 3px #17c3b2; }
+body[data-ventanas] .modo-opcion.actual { background: var(--vn-suave-2); }
+body[data-ventanas] .modo-opcion h4 { font-size: 21px; font-weight: 900; }
+body[data-ventanas] .modo-card > .modo-cambiar { margin-top: auto; }
+/* Se recorre la hoja entera: el título y la equis se quedan arriba. La equis va primera y no ocupa lugar (14 de aire, 48 de alto y 12 hasta lo que sigue). */
+body[data-ventanas] .modo-card > h3 { flex: none; position: sticky; top: 0; z-index: 1; min-height: 72px; margin: 0 -18px; padding: 14px 78px 10px 18px; background: var(--vn-panel); align-content: center; }
+body[data-ventanas] .modal-back .modo-card > .vn-x.vn-x { position: sticky; top: 14px; z-index: 2; align-self: flex-end; gap: 0; min-height: 0; margin: 14px -4px -74px 0; padding: 0; font-size: 0; --ico-lado: 22px; }
+@media (min-width: 700px) { body[data-ventanas] .modal-back .modo-card > .vn-x.vn-x { margin-right: 2px; } }
+
+/* ---------------------------------------------------------------- lo que se muestra a la sala, y jugar en celulares */
+/* El código para invitar usa la pantalla entera, porque se lee desde el fondo. El panel de los celulares es la misma ventana, más ancha. */
+body[data-ventanas] :is(.espectador-qr, .ji-capa) { background: var(--vn-velo); }
+body[data-ventanas] .espectador-qr-caja { box-sizing: border-box; max-height: calc(100dvh - 16px); overflow: hidden auto; border-radius: 26px; }
+body[data-ventanas] .ji-capa { align-items: flex-end; justify-content: flex-end; padding: 0; }
+body[data-ventanas] .ji-caja { box-sizing: border-box; width: 100%; max-height: 92dvh; padding: 10px 18px max(20px, env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; font-size: 17px; overscroll-behavior: contain; }
+body[data-ventanas] .ji-t { font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+body[data-ventanas] .ji-caja .ji-panel-cerrar.mini { min-height: 0; font-size: 21px; font-weight: 900; }
+body[data-ventanas] :is(.jv-invitar, .espectador-qr, .ji-capa) button:is(.primary, .ghost):not(.ji-panel-cerrar) { min-height: 54px; padding: 6px 18px; border: 0; border-radius: 15px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-size: 18px; font-weight: 800; }
+body[data-ventanas] :is(.jv-invitar, .espectador-qr, .ji-capa) button.primary:not(:disabled) { min-height: 62px; border-radius: 17px; background: var(--vn-magenta); color: #191919; box-shadow: 0 7px 0 var(--vn-magenta-canto); font-size: 21px; font-weight: 900; }
+body[data-ventanas] :is(.jv-invitar, .espectador-qr, .ji-capa) button:is(.primary, .ghost):active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] :is(.jv-invitar, .espectador-qr, .ji-capa) :focus-visible { outline: 3px solid var(--vn-tinta); outline-offset: 3px; }
+body[data-ventanas] :is(.jv-invitar p.jv-invitar-aviso, .ji-resultado) { border: 0; border-radius: 16px; background: var(--vn-suave); }
+body[data-ventanas] .ji-caja :is(.ji-nombres li, .ji-revisar-lista li) { border: 0; border-radius: 12px; background: var(--vn-suave); }
+body[data-ventanas] .ji-caja :is(.note, .ji-estado, .ji-cuenta, .ji-qr-sub, .ji-rep) { font-size: 16px; }
+body[data-ventanas] .ji-error { padding: 10px 14px; border-radius: 14px; background: var(--vn-suave); box-shadow: inset 5px 0 0 #ff7a1a; color: var(--vn-tinta); font-size: 16px; }
+body[data-ventanas] :is(.ji-qr, .espectador-qr-caja) img { border: 0; border-radius: 12px; }
+@media (min-width: 700px) {
+  body[data-ventanas] .ji-capa { align-items: stretch; padding: 82px 22px 22px; background: rgb(12 8 22 / .34); }
+  body[data-ventanas] .ji-caja { align-content: start; width: min(860px, 100%); max-height: none; padding: 14px 24px 22px; border-radius: 26px; }
+}
+@media (max-height: 480px) { body[data-ventanas] .ji-capa { padding: 0; } body[data-ventanas] .ji-caja { height: 100%; max-height: none; border-radius: 0; } }
+
+/* ---------------------------------------------------------------- tu logo */
+/* El taller del logo necesita la pantalla: el mismo papel, las mismas esquinas y la equis de todas. */
+body[data-ventanas] .lv-velo { --lv-tono: var(--vn-suave); --lv-tono2: var(--vn-suave-2); --lv-linea: var(--vn-linea); --lv-borde: var(--vn-borde); --lv-canto: var(--vn-magenta-canto); --lv-velo: rgb(12 8 22 / .6); }
+body[data-ventanas] .lv { background: var(--vn-panel); }
+body[data-ventanas] .lv-cab h2 { font-size: 27px; font-weight: 900; letter-spacing: -.03em; }
+body[data-ventanas] .lv .lv-x { width: 48px; height: 48px; border-radius: 13px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] .lv .lv-x:active { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] .lv .lv-tecla { border-radius: 17px; box-shadow: 0 7px 0 var(--vn-magenta-canto); font-size: 22px; }
+body[data-ventanas] .lv .lv-tecla:disabled { box-shadow: 0 7px 0 var(--vn-canto); }
+body[data-ventanas] .lv .lv-btn { border-radius: 14px; box-shadow: 0 4px 0 var(--vn-canto); font-weight: 800; }
+@media (min-width: 640px) and (min-height: 600px) { body[data-ventanas] .lv { border-radius: 26px; } }
+@media (max-width: 639px) { body[data-ventanas] .lv-cab { height: 62px; padding: 6px 14px 4px 18px; } }
+
+/* Participaciones: la cara de cada persona. */
+.momento-varias .vn-cara { width: 46px; height: 46px; align-self: flex-end; }

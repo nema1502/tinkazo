@@ -35,6 +35,7 @@ import { cercanosDe } from "./cercanos";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { nocheALaVista } from "./noche-bandera";
 import { enlacesParaVerificar } from "./evento-verificar";
+import { contarLasListasDelEvento } from "./lista-cerrada";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -584,6 +585,7 @@ function pintarLista(): void {
   $("ev-nombre-box").style.display = nombre ? "" : "none";
   document.title = nombre ? `${nombre}, en Tinkazo` : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
+  contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : `<p class="note">${esc(t("evVacio"))}</p>`;
   pintarNoche();
 }

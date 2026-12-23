@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { repartirEtiquetas, type PedidoEtiqueta, type Zona } from "./etiquetas";
+import { repartirEtiquetas, type LugarDeAntes, type PedidoEtiqueta, type Zona } from "./etiquetas";
 import type { Pantalla3D } from "./tipos";
 
 /**
@@ -37,9 +37,13 @@ export interface QuienEtiqueta {
 export class Etiquetas3D {
   private readonly fichas = new Map<number, Container>();
   private readonly capa = new Container();
+  /** Dónde quedó cada ficha que se ve siempre, para que no salte de un cuadro al otro. */
+  private readonly antes = new Map<number, LugarDeAntes>();
 
   constructor(private readonly S: EstadioEtiquetas) {
     // Arriba de la escena y del hud, debajo del cartel del ganador.
+    // Con su nombre, así los auditores que cuentan las capas del estadio la reconocen.
+    this.capa.label = "etiquetas";
     const i = S.app.stage.children.indexOf(S.hud);
     S.app.stage.addChildAt(this.capa, i >= 0 ? i + 1 : S.app.stage.children.length);
   }
@@ -70,7 +74,9 @@ export class Etiquetas3D {
       if (p && p.x > 0 && p.x < W) otras.push({ id, x: p.x, y: p.y, alto: p.alto });
     }
     const zona: Zona = { x0: 8 * k, y0: S.top() + 2 * k, x1: W - 8 * k, y1: H - S.bottom() };
-    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras);
+    // Quien no se nombró en este cuadro la próxima vez busca su lugar de nuevo.
+    for (const id of this.antes.keys()) if (!con.has(id)) this.antes.delete(id);
+    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras, this.antes);
     pedidos.forEach((p, i) => {
       const f = this.fichas.get(p.id) as Container;
       const l = lugares[i];
