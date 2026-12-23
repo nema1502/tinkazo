@@ -13,24 +13,23 @@ export const TEXTOS_LIMITE: { es: Record<string, string>; en: Record<string, str
   es: {
     lmEspera: "Hay mucha gente entrando. Probá en {n} segundos.",
     lmEspera1: "Hay mucha gente entrando. Probá en 1 segundo.",
-    lmOtraPestana: "Hay un sorteo o un pago en curso en otra pestaña. Probá en {n} segundos.",
-    lmOtraPestana1: "Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.",
+    lmOtraPestana: "En otra pestaña hay un sorteo o un pago sin terminar. Probá de nuevo cuando termine, o en unos 15 minutos si es una lista sellada que nadie sorteó.",
   },
   en: {
     lmEspera: "Lots of people are signing in. Try again in {n} seconds.",
     lmEspera1: "Lots of people are signing in. Try again in 1 second.",
-    lmOtraPestana: "A draw or a payment is in progress in another tab. Try again in {n} seconds.",
-    lmOtraPestana1: "A draw or a payment is in progress in another tab. Try again in 1 second.",
+    lmOtraPestana: "Another tab has an unfinished draw or payment. Try again when it ends, or in about 15 minutes if it is a sealed list nobody drew.",
   },
 };
 
 /**
  * La línea del límite con lo que falta, en el idioma de la persona. `otraPestana`: no es el límite sino otra pestaña de este navegador
- * que está sorteando o pagando con la cuenta de quien salió (#655).
+ * que tiene un sorteo o un pago sin terminar con la cuenta de quien salió (#655). Esa no dice los segundos: el botón vuelve en 15, pero
+ * lo que hay que esperar es que la otra termine (#718).
  */
 export function textoDeLimite(idioma: Lang, segundos: number, otraPestana = false): string {
   const textos = TEXTOS_LIMITE[idioma];
-  if (otraPestana) return segundos <= 1 ? textos.lmOtraPestana1 ?? "" : sustituir(textos.lmOtraPestana ?? "", { n: String(segundos) });
+  if (otraPestana) return textos.lmOtraPestana ?? "";
   return segundos <= 1 ? textos.lmEspera1 ?? "" : sustituir(textos.lmEspera ?? "", { n: String(segundos) });
 }
 
@@ -49,7 +48,7 @@ export function esperarAOtraPestana(): void {
 
 /** Lo que la cuenta que baja necesita de la pantalla de Entrar. */
 export interface PiezasDelLimite {
-  /** La línea de error: se muestra mientras dura el límite y se esconde al liberarse. */
+  /** La línea de error: se muestra mientras dura el límite y se esconde al liberarse, salvo la de otra pestaña, que sigue hasta el toque. */
   error: HTMLElement;
   /** El botón de Entrar: apagado mientras dura, y se prende solo al liberarse. Abrir Google sigue pidiendo un toque. */
   entrar: HTMLButtonElement;
@@ -68,17 +67,19 @@ export function contarElLimite(p: PiezasDelLimite, hasta: number): void {
     esperaPorOtraPestana = false;
     hastaDeLaOtraPestana = hasta;
   }
+  // La página calcula el fin dos veces (al fallar y al pintarse de nuevo): puede diferir en milisegundos.
+  const deLaOtraPestana = hastaDeLaOtraPestana !== null && Math.abs(hasta - hastaDeLaOtraPestana) < 1000;
   const faltan = Math.ceil((hasta - p.ahora()) / 1000);
   if (faltan <= 0) {
-    p.error.hidden = true;
+    // La de la otra pestaña queda a la vista hasta que toquen el botón: lo que hay que esperar puede durar más que la cuenta.
+    if (deLaOtraPestana) p.error.textContent = textoDeLimite(p.idioma(), 0, true);
+    p.error.hidden = !deLaOtraPestana;
     p.error.removeAttribute("role");
     p.entrar.disabled = false;
     return;
   }
   p.entrar.disabled = true;
   if (p.error.hidden) p.error.setAttribute("role", "status");
-  // La página calcula el fin dos veces (al fallar y al pintarse de nuevo): puede diferir en milisegundos.
-  const deLaOtraPestana = hastaDeLaOtraPestana !== null && Math.abs(hasta - hastaDeLaOtraPestana) < 1000;
   p.error.textContent = textoDeLimite(p.idioma(), faltan, deLaOtraPestana);
   p.error.hidden = false;
   p.programar(() => {

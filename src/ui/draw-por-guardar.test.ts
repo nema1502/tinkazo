@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   juego: vi.fn(),
   fin: null as null | (() => void),
   remember: vi.fn(),
+  existencia: "existe",
   sesion: { address: "GAAA" } as { address: string; aMano?: boolean },
 }));
 
@@ -30,7 +31,7 @@ vi.mock("./anchor", () => ({
   escribirError: async (status: HTMLElement, e: unknown) => {
     status.textContent = (e as Error).message;
   },
-  existenciaDelSorteo: async () => "existe",
+  existenciaDelSorteo: async () => h.existencia,
   limpiarDetalle: () => undefined,
   readDraw: async () => null,
   showTxStatus: () => undefined,
@@ -101,6 +102,7 @@ beforeEach(() => {
   h.remember.mockReset();
   h.fin = null;
   h.sesion = { address: "GAAA" };
+  h.existencia = "existe";
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
 });
@@ -127,6 +129,91 @@ describe("Mis sorteos anota lo que falta guardar apenas hay resultado", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     expect(h.drawOnChain).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalledWith(porGuardar()));
+  });
+
+  it("espera guardarse desde antes de la firma, entre un intento y el siguiente, y hasta que quedó guardado (#718)", async () => {
+    const g = await import("./grabacion-en-curso");
+    const avisos: Array<{ espera: boolean; grabando: boolean }> = [];
+    const oir = (): void => void avisos.push({ espera: g.hayAlgoPorGuardar(), grabando: g.seEstaGrabando("7") });
+    document.addEventListener(g.AVISO_POR_GUARDAR, oir);
+    try {
+      h.drawOnChain.mockReset().mockRejectedValueOnce(new Error("rpc-sin-respuesta"));
+      await sellar();
+      const { draw } = await import("./draw");
+      expect(g.hayAlgoPorGuardar()).toBe(false);
+      void draw();
+      await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+      // Lo primero que se supo fue que espera guardarse, cuando todavía no había ninguna grabación en curso.
+      expect(avisos[0]).toEqual({ espera: true, grabando: false });
+      // El primer intento no pudo: hasta el siguiente no se graba nada, y sigue esperando.
+      const caja = (): HTMLElement => document.getElementById("grab-estado") ?? (document.getElementById("draw-status") as HTMLElement);
+      await vi.waitFor(() => expect(caja().dataset.grabacion).toBe("pendiente"));
+      expect(g.seEstaGrabando("7")).toBe(false);
+      expect(g.hayAlgoPorGuardar()).toBe(true);
+      // El siguiente lo guarda, y recién ahí deja de esperar.
+      h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: "ab" });
+      h.fin?.();
+      await draw();
+      await vi.waitFor(() => expect(g.hayAlgoPorGuardar()).toBe(false));
+      expect((await import("../state")).app.drawn?.guardado).toBe(true);
+      expect(avisos.at(-1)).toEqual({ espera: false, grabando: false });
+    } finally {
+      document.removeEventListener(g.AVISO_POR_GUARDAR, oir);
+    }
+  });
+
+  it("si su sello nunca llegó, deja de esperar: acá no queda nada por guardar (#718)", async () => {
+    const g = await import("./grabacion-en-curso");
+    const { T } = await import("../i18n");
+    h.existencia = "ausente";
+    h.drawOnChain.mockReset().mockRejectedValue(new Error("HostError: Error(Contract, #1)"));
+    await sellar();
+    const { draw } = await import("./draw");
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(document.getElementById("btn-draw")?.textContent).toBe(T.es.drawPreparar), { timeout: 8000 });
+    await vi.waitFor(() => expect(g.hayAlgoPorGuardar("GAAA")).toBe(false));
+    expect(g.sePuedeSeguirSinGuardar("GAAA")).toBe(false);
+  });
+
+  it.each([
+    ["por algo que no se arregla esperando", "no se pudo", "error"],
+    ["y se prueba solo cada minuto", "rpc-sin-respuesta", "pendiente"],
+  ] as const)("si falla %s, se puede seguir sin guardarlo (#718)", async (_cual, error, estado) => {
+    const g = await import("./grabacion-en-curso");
+    const caja = (): HTMLElement => document.getElementById("grab-estado") as HTMLElement;
+    h.drawOnChain.mockReset().mockRejectedValue(new Error(error));
+    await sellar();
+    const { draw } = await import("./draw");
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(caja().dataset.grabacion).toBe(estado), { timeout: 8000 });
+    expect(g.hayAlgoPorGuardar("GAAA")).toBe(true);
+    await vi.waitFor(() => expect(g.sePuedeSeguirSinGuardar("GAAA")).toBe(true));
+    g.seguirSinGuardar("GAAA");
+    expect(g.hayAlgoPorGuardar("GAAA")).toBe(false);
+  });
+
+  it("si lo guarda Mis sorteos después de que el resultado no pudo, también deja de esperar (#718)", async () => {
+    const g = await import("./grabacion-en-curso");
+    h.drawOnChain.mockReset().mockRejectedValueOnce(new Error("no se pudo"));
+    await sellar();
+    const { draw } = await import("./draw");
+    void draw();
+    const caja = (): HTMLElement => document.getElementById("grab-estado") ?? (document.getElementById("draw-status") as HTMLElement);
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(g.seEstaGrabando("7")).toBe(false));
+    await vi.waitFor(() => expect(caja().dataset.grabacion).not.toBe("guardando"));
+    // Espera por la cuenta que lo sorteó, no por otra que entre después en esta pestaña.
+    expect(g.hayAlgoPorGuardar("GAAA")).toBe(true);
+    expect(g.hayAlgoPorGuardar("GBBB")).toBe(false);
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: "ab" });
+    const { terminarDeGrabar } = await import("./grabar-sorteo");
+    const fin = await terminarDeGrabar({ id: "7", round: V.quicknet.round, listHash: V.list_hash, count: V.list.length, numWinners: 3 });
+    expect(fin.estado).toBe("guardado");
+    expect(g.hayAlgoPorGuardar()).toBe(false);
   });
 
   it("la demostración no anota nada", async () => {

@@ -5,6 +5,7 @@ import { T, setLang } from "../i18n";
 import { txUrl } from "../stellar/config";
 import type { LecturaDePago } from "../stellar/pagos";
 import type { DatosDelPago, Preparacion } from "../stellar/pagos-envio";
+import { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } from "./cuenta-tapada";
 import { TEXTOS_PAGOS } from "./pagos-textos";
 import {
   type Billetera,
@@ -486,6 +487,71 @@ describe("sin la cuenta que paga sola", () => {
     await vi.waitFor(() => expect(mensaje(caja)).toContain("entró con Google"));
     expect(dep.pagar).not.toHaveBeenCalled();
     expect(dep.preparar.mock.calls[0]?.[0].origen).toBe(OTRA);
+  });
+});
+
+describe("con la cuenta de quien ya salió en otra pestaña (#718)", () => {
+  let salio: boolean;
+  let dicho: ReturnType<typeof vi.fn<() => void>>;
+  beforeEach(() => {
+    salio = false;
+    dicho = vi.fn<() => void>();
+    mirarSiLaCuentaYaSalio(() => salio);
+    alTocarLaCuentaQueSalio(dicho);
+  });
+  afterEach(() => {
+    mirarSiLaCuentaYaSalio(() => false);
+    alTocarLaCuentaQueSalio(() => undefined);
+  });
+
+  it("Pagar premio no abre nada: dice qué hacer", async () => {
+    salio = true;
+    const dep = armar();
+    const { caja } = abrir(dep);
+    await vaciar();
+    expect(caja.childElementCount).toBe(0);
+    expect(dicho).toHaveBeenCalledTimes(1);
+    expect(dep.saldo).not.toHaveBeenCalled();
+  });
+
+  it("si salieron con el formulario ya abierto, Pagar no paga y lo dice, y desde otra billetera se puede", async () => {
+    const dep = armar();
+    const { caja } = abrir(dep);
+    await lista(caja);
+    salio = true;
+    principal(caja).click();
+    await vaciar();
+    expect(dicho).toHaveBeenCalledTimes(1);
+    expect(dep.buscar).not.toHaveBeenCalled();
+    expect(dep.pagar).not.toHaveBeenCalled();
+    q<HTMLInputElement>(caja, ".gan-otra input").value = OTRA;
+    botonCon(caja, "Armar el pago")?.click();
+    await vi.waitFor(() => expect(dep.preparar).toHaveBeenCalledTimes(1));
+    expect(dep.preparar.mock.calls[0]?.[0].origen).toBe(OTRA);
+    expect(dep.pagar).not.toHaveBeenCalled();
+  });
+
+  it("tampoco se le carga nada a esa cuenta", async () => {
+    const dep = armar({ saldo: 0n });
+    const { caja } = abrir(dep);
+    await vi.waitFor(() => expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true));
+    salio = true;
+    botonCon(caja, "Cargar dólares digitales")?.click();
+    expect(dicho).toHaveBeenCalledTimes(1);
+    expect(dep.cargar).not.toHaveBeenCalled();
+  });
+
+  it("un pago que ya se estaba mandando cuando salieron no se corta", async () => {
+    let contestar: (r: ResultadoDelPremio) => void = () => undefined;
+    const dep = armar({ pago: () => new Promise<ResultadoDelPremio>((r) => (contestar = r)) });
+    const { caja } = abrir(dep);
+    await lista(caja);
+    principal(caja).click();
+    await vi.waitFor(() => expect(dep.pagar).toHaveBeenCalledTimes(1));
+    salio = true;
+    contestar({ estado: "salio", hash: HASH });
+    await vi.waitFor(() => expect(mensaje(caja)).toBe("Listo, el pago salió."));
+    expect(dicho).not.toHaveBeenCalled();
   });
 });
 

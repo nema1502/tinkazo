@@ -1,5 +1,5 @@
 import { Account, Asset, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { USDC_MAINNET } from "../stellar/pagos";
 
@@ -63,6 +63,7 @@ vi.mock("./wallet-ui", () => ({
   entrar: async (opciones?: { soloGoogle?: boolean }) => void h.llamadas.push(`entrar:${opciones?.soloGoogle === true ? "soloGoogle" : "todo"}`),
   openPicker: async () => void h.llamadas.push("selector"),
 }));
+vi.mock("./pagar-premio", () => ({ cargarEnSaldo: () => void h.llamadas.push("cargar") }));
 vi.mock("../stellar/patrocinio-config", () => ({ configDelPortero: () => ({ url: "https://portero.ejemplo", porDefecto: false }) }));
 vi.mock("../stellar/pago-portero", () => ({ mirarPagos: async () => h.pagos }));
 vi.mock("../stellar/usdc-cuenta", () => ({ mirarCuenta: async () => h.cuentaMirada }));
@@ -79,6 +80,7 @@ vi.mock("../campana/comision-red", async (original) => ({
 import { network } from "../stellar/config";
 import type { PedidoDePagoDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
+import { alTocarLaCuentaQueSalio, mirarSiLaCuentaYaSalio } from "./cuenta-tapada";
 
 const ORIGEN = cuentaDePrueba(5);
 const CUENTA = cuentaDePrueba(2);
@@ -386,5 +388,44 @@ describe("el respaldo y la configuración", () => {
   it("fuera de la red principal la comisión está apagada", () => {
     expect(network.name).not.toBe("mainnet");
     expect(depsDeComisionReales().comision()).toBeNull();
+  });
+});
+
+describe("con la cuenta de quien ya salió en otra pestaña (#718)", () => {
+  const toques = vi.fn();
+  beforeEach(() => {
+    toques.mockClear();
+    h.billetera = { address: ORIGEN, label: "Google", submitsItself: true, votaPorContenido: () => true };
+    mirarSiLaCuentaYaSalio(() => true);
+    alTocarLaCuentaQueSalio(toques);
+  });
+  afterEach(() => {
+    mirarSiLaCuentaYaSalio(() => false);
+    alTocarLaCuentaQueSalio(() => undefined);
+  });
+
+  it("no paga: no arma ni manda nada, y no deja la marca de un pago que quizás salió", async () => {
+    const p = pedido();
+    expect(await depsDeComisionReales().pagar(p)).toEqual({ tipo: "ahora-no" });
+    expect(h.llamadas).toEqual([]);
+    expect(p.marcas).toEqual([]);
+  });
+
+  it("entrar con otra cuenta o con Google desde el panel no le cierra la cuenta al sorteo sellado: dice qué hacer", async () => {
+    await cambiarDeCuentaReal(async () => void h.llamadas.push("abrir"));
+    await entrarConGoogleReal();
+    expect(h.llamadas).toEqual([]);
+    expect(toques).toHaveBeenCalledTimes(2);
+  });
+
+  it("cargar no abre la dirección de esa cuenta: dice qué hacer", async () => {
+    depsDeComisionReales().cargar(ORIGEN, () => undefined);
+    expect(toques).toHaveBeenCalledTimes(1);
+    // Con la cuenta de siempre sí la abre: es lo único que llegó.
+    mirarSiLaCuentaYaSalio(() => false);
+    depsDeComisionReales().cargar(ORIGEN, () => undefined);
+    await vi.waitFor(() => expect(h.llamadas).toContain("cargar"));
+    expect(h.llamadas).toEqual(["cargar"]);
+    expect(toques).toHaveBeenCalledTimes(1);
   });
 });

@@ -22,6 +22,7 @@ import type { Lang } from "../idioma";
 import { servicioDeSala } from "../sala/cliente";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
 import { permitirPasoDelPremio } from "./cuenta-lista-flujo";
+import { laCuentaYaSalio } from "./cuenta-tapada";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { mandarTexto } from "./mandar";
 import { cerrarSesion, currentSession } from "./wallet-ui";
@@ -104,9 +105,9 @@ export const TEXTOS_DEL_COBRO: Record<Lang, Record<Clave, string>> = {
 const tx = (clave: Clave, valor = ""): string => TEXTOS_DEL_COBRO[getLang()][clave].replace(/\{(?:cuenta|empresa|letras)\}/, () => valor);
 const corta = (cuenta: string): string => `${cuenta.slice(0, 4)}…${cuenta.slice(-4)}`;
 
-/** La cuenta como la ve la persona: el principio y el final de la dirección, y su nombre si se sabe. */
+/** La cuenta como la ve la persona: el principio y el final de la dirección, y su nombre si se sabe y no salió ya en otra pestaña (#718). */
 function aLaVista(cuenta: string): string {
-  const s = currentSession();
+  const s = laCuentaYaSalio() ? null : currentSession();
   const nombre = s?.address === cuenta ? (s.name ?? "").trim() : "";
   return nombre === "" ? corta(cuenta) : `${corta(cuenta)} (${nombre})`;
 }

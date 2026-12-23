@@ -12,12 +12,12 @@ import { almacenEnMemoria } from "./pollar-falso";
 const CUENTA = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
 
 /** Una sesión que el kit acepta, con una billetera externa, así también lee la fila de su tipo. */
-const sesionValida = (id: string): string =>
+const sesionValida = (id: string, renovacion = "r"): string =>
   JSON.stringify({
     clientSessionId: id,
     userId: null,
     status: "AUTHENTICATED",
-    token: { accessToken: "a", refreshToken: "r", expiresAt: Math.floor(Date.now() / 1000) + 3_600 },
+    token: { accessToken: "a", refreshToken: renovacion, expiresAt: Math.floor(Date.now() / 1000) + 3_600 },
     user: { ready: true },
     wallet: { type: "external", address: CUENTA },
   });
@@ -80,5 +80,106 @@ describe("la forma en que el kit instalado guarda su sesión", () => {
     expect(g.borrarLoDelProveedorGuardado().map((b) => b.id)).toEqual(["de-ana"]);
     expect(localStorage.getItem(fila!)).toBeNull();
     expect(localStorage.getItem(tipo!)).toBeNull();
+  });
+});
+
+describe("un cliente del kit apartado de lo guardado (#718)", () => {
+  type PorDentro = Cliente & { apiKeyHash: string; _session: unknown; _sessionGeneration: number; _persistSession(gen: number, s: unknown): Promise<boolean> };
+
+  /** El kit de una pestaña con la cuenta de Ana abierta, con el almacén del navegador, como en el sitio. */
+  async function conLaCuentaDeAna(): Promise<{ kit: PorDentro; fila: string; id: () => string | undefined; enOtraPestana: (valor: string | null) => Promise<void> }> {
+    const { PollarClient } = (await import("@pollar/core")) as unknown as { PollarClient: Clase };
+    const config = { apiKey: "pub_de_prueba", baseUrl: "http://127.0.0.1:9", logLevel: "silent" };
+    const primero = new PollarClient(config) as PorDentro;
+    await primero.ready();
+    const fila = `pollar:${primero.apiKeyHash}:session`;
+    primero.destroy();
+    localStorage.setItem(fila, sesionValida("de-ana"));
+    const kit = new PollarClient(config) as PorDentro;
+    await kit.ready();
+    return {
+      kit,
+      fila,
+      id: () => kit.getAuthState().session?.clientSessionId,
+      enOtraPestana: async (valor) => {
+        if (valor === null) localStorage.removeItem(fila);
+        else localStorage.setItem(fila, valor);
+        window.dispatchEvent(new StorageEvent("storage", { key: fila, newValue: valor }));
+        await new Promise((r) => setTimeout(r, 20));
+      },
+    };
+  }
+
+  it("sin apartar, toma la cuenta de quien entra en otra pestaña: por eso hace falta", async () => {
+    const { kit, id, enOtraPestana } = await conLaCuentaDeAna();
+    try {
+      expect(id()).toBe("de-ana");
+      await enOtraPestana(sesionValida("de-beto"));
+      expect(id()).toBe("de-beto");
+    } finally {
+      kit.destroy();
+    }
+  });
+
+  it("apartado, sigue con la suya, y al guardar una renovación no pisa la de quien entró", async () => {
+    const { apartarElCliente, cerrarLoApartado } = await import("./pollar-guardado");
+    const { kit, fila, id, enOtraPestana } = await conLaCuentaDeAna();
+    try {
+      apartarElCliente(kit);
+      await enOtraPestana(null);
+      expect(id()).toBe("de-ana");
+      const deBeto = sesionValida("de-beto");
+      await enOtraPestana(deBeto);
+      expect(id()).toBe("de-ana");
+      await kit._persistSession(kit._sessionGeneration, kit._session);
+      expect(localStorage.getItem(fila)).toBe(deBeto);
+    } finally {
+      cerrarLoApartado(kit);
+      kit.destroy();
+    }
+  });
+
+  /** Con qué renueva su sesión el kit: cada renovación deja sin valor la anterior. */
+  const conQueRenueva = (kit: PorDentro): string | undefined => (kit._session as { token?: { refreshToken?: string } } | null)?.token?.refreshToken;
+
+  it("dos pestañas apartadas con la misma sesión se pasan la renovada sin guardarla, y ninguna queda con una sin valor", async () => {
+    const { apartarElCliente, cerrarLoApartado } = await import("./pollar-guardado");
+    const { kit: una, fila } = await conLaCuentaDeAna();
+    const { kit: dos } = await conLaCuentaDeAna();
+    try {
+      apartarElCliente(una);
+      apartarElCliente(dos);
+      localStorage.removeItem(fila);
+      await una._persistSession(una._sessionGeneration, JSON.parse(sesionValida("de-ana", "r2")));
+      await vi.waitFor(() => expect(conQueRenueva(dos)).toBe("r2"));
+      expect(localStorage.getItem(fila)).toBeNull();
+      // La de otra persona no la toma.
+      const canal = new BroadcastChannel("tinkazo.pollar.aparte");
+      canal.postMessage({ clave: fila, fila: sesionValida("de-beto") });
+      canal.postMessage({ clave: fila, fila: sesionValida("de-ana", "r3") });
+      canal.close();
+      await vi.waitFor(() => expect(conQueRenueva(dos)).toBe("r3"));
+      expect(dos.getAuthState().session?.clientSessionId).toBe("de-ana");
+    } finally {
+      for (const kit of [una, dos]) {
+        cerrarLoApartado(kit);
+        kit.destroy();
+      }
+    }
+  });
+
+  it("mientras la otra pestaña todavía no se apartó, la renovada pasa por lo guardado, en los dos sentidos", async () => {
+    const { apartarElCliente, cerrarLoApartado } = await import("./pollar-guardado");
+    const { kit, fila, enOtraPestana } = await conLaCuentaDeAna();
+    try {
+      apartarElCliente(kit);
+      await enOtraPestana(sesionValida("de-ana", "r2"));
+      expect(conQueRenueva(kit)).toBe("r2");
+      await kit._persistSession(kit._sessionGeneration, JSON.parse(sesionValida("de-ana", "r3")));
+      expect(JSON.parse(localStorage.getItem(fila) ?? "{}").token.refreshToken).toBe("r3");
+    } finally {
+      cerrarLoApartado(kit);
+      kit.destroy();
+    }
   });
 });

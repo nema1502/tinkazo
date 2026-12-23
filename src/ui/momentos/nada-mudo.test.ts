@@ -171,6 +171,39 @@ describe("con algo que frena en los premios", () => {
     $("btn-freeze").click();
     expect(sellar).toHaveBeenCalledTimes(1);
   });
+
+  it("con la cuenta de quien ya salió, la tecla guarda el sorteo anterior aunque falte un premio: el freno no la apaga ni se come el toque (#718)", async () => {
+    await preparar();
+    const { taparLaCuenta } = await import("../cuenta-tapada");
+    const guardar = vi.fn();
+    $("btn-freeze").addEventListener("click", guardar);
+    modulo = await montar();
+    aLaMesa();
+    const escribir = (id: string, v: string): void => {
+      const f = $<HTMLInputElement>(id);
+      f.value = v;
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    escribir("momento-premio-1", "Bici");
+    $("momento-otro-premio").click();
+    escribir("momento-premio-2", "");
+    expect($("btn-freeze").getAttribute("aria-disabled")).toBe("true");
+    // La tecla pasa a decir Guardar el sorteo anterior: su toque llega aunque la mesa todavía no se haya vuelto a pintar.
+    $("btn-freeze").dataset.momento = "cerrada";
+    $("btn-freeze").click();
+    expect(guardar).toHaveBeenCalledTimes(1);
+    // Y apenas se tapa la cuenta, sin que nadie toque nada, deja de leerse apagada.
+    taparLaCuenta(true);
+    await esperar();
+    expect($("btn-freeze").hasAttribute("aria-disabled")).toBe(false);
+    // Cuando la cuenta sale, el freno vuelve.
+    delete $("btn-freeze").dataset.momento;
+    taparLaCuenta(false);
+    await esperar();
+    expect($("btn-freeze").getAttribute("aria-disabled")).toBe("true");
+    $("btn-freeze").click();
+    expect(guardar).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("mover un premio contra el borde", () => {

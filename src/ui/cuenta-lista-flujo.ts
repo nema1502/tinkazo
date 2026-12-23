@@ -23,6 +23,7 @@ import {
   quitarAvisosDeLaCuenta,
   tardaSigueA,
 } from "./aviso-no-cargo";
+import { tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
@@ -827,10 +828,11 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar, sabid
  * protegerse): el paso, abierto por el toque de la persona. Se abre como al entrar, con Seguir al final. `true` si siguió
  * con la cuenta lista. Solo con el permiso de la entrada del premio se abre para recibir (`premio`): sin cupón, sin compra y
  * sin Pasar a Prueba. La marca de invitada sola no alcanza: quien participó y no ganó nada no recibe un premio, y puede
- * organizar, así que ve el paso de siempre. Siempre viene de un toque, así que la marca de invitada no lo frena.
+ * organizar, así que ve el paso de siempre. Siempre viene de un toque, así que la marca de invitada no lo frena. Con la cuenta de quien
+ * ya salió en otra pestaña no abre nada y lo dice, como `abrirSumarSorteos` (#718).
  */
 export async function abrirDesdeTusDolares(): Promise<boolean> {
-  if (!aplica()) return false;
+  if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const recibe = pasoDelPremio();
   // Con la variable prendida, Volver en todo estado y los textos de siempre. Quien recibe un premio, el paso de siempre.
   const siguio = await abrirPaso(recibe ? "premio" : "entrada", !recibe && alSorteo() ? { aPedido: "otro" } : {});
@@ -842,14 +844,15 @@ export async function abrirDesdeTusDolares(): Promise<boolean> {
 /**
  * El sello o el sorteo fallaron por la cuenta (falta protegerla, confirmar este navegador, activarla o el acceso al modo
  * Oficial): el paso. Con `cupon: "escribir"` («Usar un cupón» de la ventana «Se te acabaron»), abre en el campo del cupón.
- * Con `sigue`, como en `ParaGrabar`: si dice que no cuando ya bajó, no se abre.
+ * Con `sigue`, como en `ParaGrabar`: si dice que no cuando ya bajó, no se abre. Con la cuenta de quien ya salió en otra pestaña no abre
+ * nada para sellar, y lo dice (#718). Para el sorteo ya sellado sí: la página conserva esa cuenta justo para terminarlo.
  */
 export async function abrirParaElError(
   para: "sello" | "sorteo",
   volverA: HTMLElement | null,
   o: Pick<OpcionesDelPaso, "cupon"> & Pick<ParaGrabar, "sigue"> = {},
 ): Promise<boolean> {
-  if (!aplica()) return false;
+  if (!aplica() || (para === "sello" && tocaronLaCuentaQueSalio())) return false;
   soltarLaMarca();
   return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(o.sigue ? { sigue: o.sigue } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
 }
@@ -861,7 +864,7 @@ export async function abrirParaElError(
  */
 export async function abrirElCupon(desde: import("./sumar-sorteos-vista").DesdeDeLaHoja, volverA: HTMLElement | null = null): Promise<boolean> {
   if (desde === "sello") return abrirParaElError("sello", volverA, { cupon: "escribir" });
-  if (!aplica()) return false;
+  if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   // En un aparato que sella con la llave, el cupón va a nombre de la cuenta de Tinkazo (#552), si el portero lo tiene. Si no lo
   // tiene o no contestó, nunca el cupón de la cuenta de Google, que la llave no puede gastar: se dice que no se pudo, como abrir
   // Sumar sorteos.
@@ -923,10 +926,11 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
  * (#552), si el portero los tiene: si no, la hoja no los ofrece (el regalo del mes y el QR Muy pronto). Fuera de Oficial con una cuenta de Google o de correo no abre nada. Lo que elige la
  * persona sigue acá: pagar abre la ventana de los paquetes (`pago-paquete.ts`) con el producto y la cantidad, el cupón
  * abre su campo en «Dejá tu cuenta lista» (como al entrar, salvo desde el sello) y Prueba pasa a Prueba. Devuelve `true`
- * si sumó sorteos, por el pago, el cupón o el regalo. Nunca lanza.
+ * si sumó sorteos, por el pago, el cupón o el regalo. Con la cuenta de quien ya salió en otra pestaña no abre nada y lo dice (#718):
+ * esa cuenta queda solo para terminar el sorteo ya sellado. Nunca lanza.
  */
 export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja } = {}): Promise<boolean> {
-  if (!aplica()) return false;
+  if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const desde = o.desde ?? "ficha";
   const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   let mods: [

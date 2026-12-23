@@ -818,6 +818,60 @@ describe("la sesión propia vence con la página abierta", () => {
   });
 });
 
+describe("en otra pestaña se tocó Salir y falta guardar un sorteo de esa cuenta (#718)", () => {
+  /** La página con Ana adentro, su sorteo por guardar y, desde `salir`, su Salir en otra pestaña. */
+  async function conAnaPorGuardar() {
+    const p = puente();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    const g = await import("../ui/grabacion-en-curso");
+    const tapada = await import("../ui/cuenta-tapada");
+    g.esperaGuardarse(7n, TK);
+    const salir = (): void => {
+      localStorage.removeItem("tinkazo.ingreso.sesion.mainnet");
+      tapada.mirarSiLaCuentaYaSalio(() => true);
+    };
+    return { p, g, salir };
+  }
+  const linea = (): string => document.getElementById("llave-espera")?.textContent ?? "";
+
+  it("volver a la pestaña, a la tecla o a la lista no saca a esa cuenta, y con el sorteo guardado sí", async () => {
+    const { p, g, salir } = await conAnaPorGuardar();
+    salir();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new CustomEvent("tinkazo:paso", { detail: { paso: 1 } }));
+    document.getElementById("btn-freeze")?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await e.releer(p, true);
+    await calma();
+    expect(p.sesion).not.toBeNull();
+    expect(linea()).not.toContain("Tu sesión terminó");
+    g.yaNoEsperaGuardarse(7n);
+    await e.releer(p, true);
+    expect(p.sesion).toBeNull();
+  });
+
+  it("si el Salir llega mientras se lee su estado y el servicio ya no la reconoce, tampoco", async () => {
+    const { p, salir } = await conAnaPorGuardar();
+    h.vencida = true;
+    h.alLeer = salir;
+    await e.releer(p, true);
+    expect(h.lecturas).toBeGreaterThan(1);
+    expect(p.sesion).not.toBeNull();
+    expect(linea()).not.toContain("Tu sesión terminó");
+  });
+
+  it("si nadie tocó Salir y la sesión venció, sale como siempre: con ella ya no se guarda nada", async () => {
+    const { p } = await conAnaPorGuardar();
+    vi.spyOn(Date, "now").mockReturnValue(SESION.vence + 1_000);
+    (await import("../ui/grabacion-en-curso")).esperaGuardarse(7n, TK);
+    await e.releer(p, true);
+    expect(p.sesion).toBeNull();
+    expect(linea()).toContain("Tu sesión terminó");
+  });
+});
+
 describe("el momento del sorteo no se interrumpe", () => {
   it("una lectura durante el sello no saca ni repinta: espera a la lista siguiente", async () => {
     const p = puente();

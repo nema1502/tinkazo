@@ -20,19 +20,25 @@ import {
   type CuentaSoltada,
   type SesionBorrada,
   SE_CERRO_EL_PROVEEDOR,
+  alApartarLaCuenta,
   alMirarLaCuentaAbierta,
   alSoltarLaCuenta,
   almacenSinLoAnotado,
+  apartarElCliente,
+  avisarCuandoNadieLaConserve,
   borrarLasSesionesQueSeCerraron,
+  cerrarLoApartado,
   cumplirElSalirPendiente,
   esperaUnSalir,
+  estaApartado,
   haySesionDelKitGuardada,
+  loApartado,
   oirElSalirPendiente,
   oyeElCierreLaHerramienta,
   salirPendiente,
   sesionesQueSeCerraron,
 } from "./pollar-guardado";
-import { latirLaMarca, mirarSiEstaOcupada } from "./pollar-ocupada";
+import { actualizarLaMarca, latirLaMarca, marcarMientrasSeAvisa, mirarLaCuentaDeLaMarca, mirarSiEstaOcupada, otraPestanaConLaCuenta } from "./pollar-ocupada";
 import type { SignedTx, WalletAdapter } from "./wallet";
 import { contarVentanaDeGoogle, marcarEntrada, tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "../ui/contadores";
@@ -1584,6 +1590,8 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 /** Cuánto se espera, al cerrar sesión, a sacar este navegador de la cuenta, y a una confirmación que esté en curso. */
 export const TOPE_SACAR_NAVEGADOR_MS = 10_000;
 export const TOPE_CONFIRMACION_EN_CURSO_MS = 20_000;
+/** Cuánto vale, para las otras pestañas, una entrada con el correo que espera el código: después quedó abandonada (`entrandoAhora`). */
+export const ESPERA_DEL_CODIGO_MS = 10 * 60_000;
 /** Cuánto se espera a que la sesión de Pollar quede verificada para entregar su token (`tokenDeSesion`), y hasta cuándo en total: `pollar-config.ts`. */
 export { TOPE_TOKEN_MS, VENTANA_TOKEN_MS };
 
@@ -1841,6 +1849,10 @@ class PollarWallet implements SubmittingWallet {
   #ventana: Window | null = null;
   /** La entrada con Google en curso: un segundo toque se suma a ella (`connect`). */
   #entrando: Promise<string> | null = null;
+  /** Los pedidos de un código al correo en curso: hasta que el kit dice en qué paso está, nadie más sabe que alguien está entrando. */
+  #pidiendoElCodigo = 0;
+  /** Cuándo se pidió o se escribió un código por última vez: pasado `ESPERA_DEL_CODIGO_MS`, esa entrada quedó abandonada. */
+  #ultimoPasoDelCodigo = 0;
   /** Qué hacer apenas la ventana de Google queda abierta (lo arma `connect`): la página de una campaña suelta su marca. */
   #alAbrirLaVentana: (() => void) | null = null;
   /** Las transacciones que la persona acaba de pedir firmar (el XDR, y cuántas veces): lo único que se confirma. */
@@ -2552,8 +2564,11 @@ class PollarWallet implements SubmittingWallet {
     if (this.#esperaUnSalir()) return Promise.reject(new Error(ENTRADA_ESPERA_UN_SALIR));
     const entrada = this.#entrarConGoogle(avisos).finally(() => {
       if (this.#entrando === entrada) this.#entrando = null;
+      if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
     });
     this.#entrando = entrada;
+    // Las otras pestañas se enteran de que alguien está entrando: un Salir no borra la llave que esta entrada va a usar (#718).
+    if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
     return entrada;
   }
 
@@ -2717,6 +2732,18 @@ class PollarWallet implements SubmittingWallet {
    */
   async sendEmailCode(email: string): Promise<void> {
     if (this.#esperaUnSalir()) throw new Error(ENTRADA_ESPERA_UN_SALIR);
+    this.#pidiendoElCodigo++;
+    if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
+    try {
+      await this.#pedirElCodigo(email);
+    } finally {
+      this.#pidiendoElCodigo--;
+      this.#ultimoPasoDelCodigo = Date.now();
+      if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
+    }
+  }
+
+  async #pedirElCodigo(email: string): Promise<void> {
     const client = await this.#ensureClient();
     // La marca del correo se pone recién cuando la cuenta llega (`verifyEmailCode`): pedir un código y no usarlo no cambia
     // por dónde entró la sesión que ya está abierta.
@@ -2737,6 +2764,8 @@ class PollarWallet implements SubmittingWallet {
    */
   async verifyEmailCode(code: string): Promise<string> {
     if (this.#esperaUnSalir()) throw new Error(ENTRADA_ESPERA_UN_SALIR);
+    this.#ultimoPasoDelCodigo = Date.now();
+    if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
     const client = await this.#ensureClient();
     const lista = waitForWallet(client, 60_000, true);
     client.verifyEmailCode(code);
@@ -2981,6 +3010,9 @@ class PollarWallet implements SubmittingWallet {
    * `como.soloSiEsUna` (un Salir anotado que se cumple en esta pestaña): con `borradas`, suelta solo si la sesión de la página es una de
    * `sesiones`. `como.sinBorrar` (la pestaña de un Salir que espera a otra ocupada): sin `borradas`, no borra lo guardado y deja la
    * marca de que este navegador se sumó, para el cierre que viene después.
+   *
+   * La cuenta que la página conservaba aparte de lo guardado (`apartarDeLoGuardado`) se le avisa al proveedor también sin `borradas`, con
+   * la sesión como quedó en su última renovación: la pestaña donde se tocó Salir puede haberse cerrado, y la que ella borró ya no sirve.
    */
   soltarLaCuenta(sesiones: readonly string[], borradas: readonly SesionBorrada[] | null, tope = TOPE_CONFIRMACION_EN_CURSO_MS, como: ComoSeSuelta = {}): CuentaSoltada | CuentaOcupada | null {
     const client = this.#client;
@@ -2994,6 +3026,7 @@ class PollarWallet implements SubmittingWallet {
       if (enCurso.length > 0) return { termina: Promise.allSettled(enCurso).then(() => undefined) };
     }
     const cuenta = this.address;
+    const apartada = loApartado(client);
     const pago = this.#pagandoConLaCuenta?.promesa ?? null;
     const confirmacion = this.#confirmacion;
     // De qué sesión es la marca de que este navegador se sumó en esta pestaña. La marca vieja, sin sesión, no es de ninguna.
@@ -3019,6 +3052,8 @@ class PollarWallet implements SubmittingWallet {
       // Si el kit de esta pestaña volvió a guardar una de las sesiones cerradas antes de soltarse, no queda. Con un Salir que espera,
       // esa sesión sigue en uso en otra pestaña: no se toca.
       if (como.sinBorrar !== true) borrarLasSesionesQueSeCerraron(sesiones);
+      if (apartada && como.sinBorrar !== true) avisarCuandoNadieLaConserve([apartada]);
+      else if (apartada) actualizarLaMarca();
       return { cuenta, cierre: Promise.resolve(false) };
     }
     const cierre = (async (): Promise<boolean> => {
@@ -3027,9 +3062,10 @@ class PollarWallet implements SubmittingWallet {
       const sumoEnMedio = confirmacion ? (await conTope(confirmacion, tope).catch(() => undefined)) === true : false;
       // Nadie entró después, ni en esta página ni en otra pestaña: la llave del navegador es la misma para quien entre, y sacarla le
       // sacaría el aparato a esa sesión nueva.
-      const nadieEntro = (): boolean => this.#client === null && !haySesionDelKitGuardada();
+      const nadieEntro = (): boolean => this.nadieEntro();
       const sacarDe = (id: string | null): (() => boolean) | null => (id !== null && (id === sumadaEn || (sumoEnMedio && id === sesion)) ? nadieEntro : null);
-      const propia = borradas.find((b) => b.id === sesion) ?? null;
+      const guardada = borradas.find((b) => b.id === sesion) ?? null;
+      const propia = apartada?.id === sesion ? apartada : guardada;
       // La misma clase del kit que ya tenía la página.
       const clase = client.constructor as ClaseDelKit;
       const topeDelPaso = Math.min(tope, TOPE_SACAR_NAVEGADOR_MS);
@@ -3042,9 +3078,11 @@ class PollarWallet implements SubmittingWallet {
         await conTope(Promise.resolve().then(() => client.logout()), topeDelPaso).catch(() => undefined);
         await borrarLaLlaveDelCierre(client, nadieEntro, topeDelPaso);
       }
-      for (const otra of borradas) if (otra !== propia && (await cerrarConUnClienteAparte(otra, sacarDe(otra.id), topeDelPaso, clase, nadieEntro))) dejo = true;
+      for (const otra of borradas) if (otra !== guardada && (await cerrarConUnClienteAparte(otra, sacarDe(otra.id), topeDelPaso, clase, nadieEntro))) dejo = true;
       return dejo;
     })().catch(() => false);
+    // La marca de la que se conservaba aparte dura hasta el final del aviso (`avisarCuandoNadieLaConserve`).
+    if (apartada) marcarMientrasSeAvisa(apartada.id, cierre);
     return { cuenta, cierre };
   }
 
@@ -5356,6 +5394,44 @@ class PollarWallet implements SubmittingWallet {
     return this.#pagandoConLaCuenta !== null || this.#intento !== null || this.#activandoUsdc !== null || this.#confirmacion !== null || this.#esperadas.size > 0;
   }
 
+  /**
+   * ¿Nadie entró ni está entrando en este navegador? Ni en esta página, con una sesión abierta o una entrada en curso, con Google o con
+   * el correo, ni en otra pestaña, con su sesión guardada o con su marca (`pollar-ocupada.ts`): entrando, o con la cuenta que conserva
+   * para terminar un sorteo, que firma sus pedidos con la misma llave. Un cliente armado sin nadie adentro (para una cotización, o
+   * porque la página mira la cuenta) no cuenta: nadie entró. Lo mira el cierre de Salir antes de borrar la llave o de sacar este navegador (#655).
+   */
+  nadieEntro(): boolean {
+    if (this.#entrando !== null || this.#pidiendoElCodigo > 0 || haySesionDelKitGuardada() || otraPestanaConLaCuenta()) return false;
+    return this.#client === null || sinNadieAdentro(this.#client);
+  }
+
+  /**
+   * Alguien está entrando en esta página, con Google o con el correo, y todavía no hay ninguna sesión. Lo dice la marca de la pestaña. Una
+   * pestaña que quedó olvidada esperando el código deja de decirlo a los 10 minutos: si no, un Salir en otra nunca podría sacar este
+   * navegador de la cuenta. Si después escriben el código, lo vuelve a decir.
+   */
+  get entrandoAhora(): boolean {
+    if (this.#entrando !== null || this.#pidiendoElCodigo > 0) return true;
+    if (Date.now() - this.#ultimoPasoDelCodigo > ESPERA_DEL_CODIGO_MS) return false;
+    return this.#client !== null && !sinNadieAdentro(this.#client) && sesionDelCliente(this.#client) === null;
+  }
+
+  /** La sesión que esta página conserva aparte de lo guardado (`apartarDeLoGuardado`), o `null`. */
+  get sesionAparte(): string | null {
+    return this.#client !== null && estaApartado(this.#client) ? this.#sesionDeLaPagina(this.#client) : null;
+  }
+
+  /**
+   * Un Salir ya borró lo guardado y esta página sigue con la cuenta para terminar el sorteo que ya estaba sellado (#718): su cliente deja
+   * de oír el navegador y de escribir en él. Así no toma la cuenta de quien entre después en otra pestaña, ni le pisa lo guardado cuando
+   * renueva la suya (`apartarElCliente`). Con una entrada en curso no se toca: esa cuenta tiene que quedar guardada.
+   */
+  apartarDeLoGuardado(sesiones: readonly string[]): void {
+    const client = this.#client;
+    if (!client || this.#entrando !== null || this.#pidiendoElCodigo > 0 || !this.tieneAbierta(sesiones)) return;
+    apartarElCliente(client);
+  }
+
   /** Con el ingreso propio, un Salir anotado que espera a otra pestaña frena la entrada con la cuenta del proveedor (#655). */
   #esperaUnSalir(): boolean {
     return (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esperaUnSalir();
@@ -5652,8 +5728,10 @@ if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_
   alSoltarLaCuenta((sesiones, borradas, como) => pollarWallet.soltarLaCuenta(sesiones, borradas, undefined, como));
   // Un Salir anotado no suelta la cuenta de esta página con la herramienta en el momento del sorteo (`pollar-guardado.ts`).
   alMirarLaCuentaAbierta((sesiones) => pollarWallet.tieneAbierta(sesiones));
+  alApartarLaCuenta((sesiones) => pollarWallet.apartarDeLoGuardado(sesiones));
   // Un pago, una activación, sumar este navegador o una firma en curso ocupan la pestaña: un Salir en otra espera (`pollar-ocupada.ts`).
   mirarSiEstaOcupada(() => pollarWallet.ocupadaAhora);
+  mirarLaCuentaDeLaMarca(() => pollarWallet.sesionAparte, () => pollarWallet.entrandoAhora);
   oirElCierreSinLaHerramienta();
   // Un Salir anotado que espera a una pestaña ocupada: esta página también lo cumple cuando todas quedan libres.
   oirElSalirPendiente();
@@ -5690,6 +5768,7 @@ function oirElCierreSinLaHerramienta(): void {
 
 /** Suelta un cliente del kit sin cerrar su sesión: deja de oír el almacén y de renovar. Nunca falla. */
 function soltarElCliente(client: PollarClient): void {
+  cerrarLoApartado(client);
   try {
     client.destroy();
   } catch {
@@ -5714,6 +5793,19 @@ function sesionDeQuienSalio(client: PollarClient): boolean {
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
   const id = sesionDelCliente(client);
   return id !== null && (salirPendiente().includes(id) || sesionesQueSeCerraron().includes(id));
+}
+
+/**
+ * Un cliente armado sin nadie adentro ni entrando. Una entrada que falló tampoco cuenta, salvo la del código del correo, que se puede
+ * volver a escribir (el kit guarda de qué entrada es). Si no se puede saber, hay alguien.
+ */
+function sinNadieAdentro(client: PollarClient): boolean {
+  try {
+    const a = client.getAuthState() as { step?: unknown; clientSessionId?: unknown };
+    return a.step === "idle" || (a.step === "error" && (a.clientSessionId ?? null) === null);
+  } catch {
+    return false;
+  }
 }
 
 /** La sesión del kit que tiene el cliente (`clientSessionId`), o `null` si no tiene ninguna. */
@@ -5813,7 +5905,8 @@ async function cerrarConUnClienteAparte(c: SesionBorrada, sacar: (() => boolean)
 export async function cerrarSesionesBorradas(borradas: readonly SesionBorrada[], tope = TOPE_SACAR_NAVEGADOR_MS, clase?: ClaseDelKit): Promise<void> {
   // Si este navegador se sumó en esta pestaña a una de esas sesiones, se lo saca de esa cuenta, y solo entonces se borra la marca.
   const sumadaEn = leerMarca(MARCAS_DE_LA_CUENTA.inscrito);
-  const nadieEntro = (): boolean => !haySesionDelKitGuardada();
+  // Con la misma regla que `soltarLaCuenta`: quien está entrando en esta página todavía no tiene nada guardado (#718).
+  const nadieEntro = (): boolean => pollarWallet.nadieEntro();
   for (const c of borradas) {
     const deLaMarca = c.id === sumadaEn;
     const quedo = await cerrarConUnClienteAparte(c, deLaMarca ? nadieEntro : null, tope, clase, nadieEntro);

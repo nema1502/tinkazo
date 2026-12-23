@@ -4,6 +4,7 @@ import { comisionDelBuild } from "../stellar/comision-config";
 import { eventoDelBuild } from "../stellar/evento-config";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { DepsDeComision, PedidoDePagoDeComision, ResultadoDelPagoDeComision } from "./campana-comision";
+import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 
 /**
  * Lo de verdad del cobro de una campaña: la red principal, la cuenta de Google que vota a mano, el servicio de comisiones y
@@ -15,6 +16,8 @@ const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart
 
 /** El pago con la cuenta de Google, por el camino del retiro: una transacción con dos pagos (el cobro y el costo exacto). */
 async function pagarConLaCuenta(p: PedidoDePagoDeComision): Promise<ResultadoDelPagoDeComision> {
+  // La cuenta de quien ya salió en otra pestaña no paga nada (#718): queda solo para terminar el sorteo ya sellado.
+  if (laCuentaYaSalio()) return { tipo: "ahora-no" };
   const [mandar, pollar, sdk] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-pollar"), import("@stellar/stellar-sdk")]);
   const sitio = mandar.depsDelSitio();
   // El costo que vale es el de la configuración: si no es el del cobro, o no es una cuenta de Google, no se paga.
@@ -66,8 +69,10 @@ async function porteroDeLaComision(cuenta: string, costo: bigint): Promise<"atie
  * Entrar con otra cuenta desde el panel de la campaña. Con una cuenta del proveedor abierta (Google o correo), primero se
  * cierra esa sesión: si no, elegir Google devolvía la misma cuenta de antes y el panel volvía a ofrecer cargar y pagar con la
  * cuenta de correo. Con las demás billeteras se abre la ventana como siempre. `abrir` es la ventana de entrar (`openPicker`).
+ * Con la cuenta de quien ya salió en otra pestaña no se cierra nada y se dice qué hacer (#718): el sorteo sellado se guarda con ella.
  */
 export async function cambiarDeCuentaReal(abrir: () => Promise<void>): Promise<void> {
+  if (tocaronLaCuentaQueSalio()) return;
   const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
   const w = activeWallet();
   if (w !== null && submitsItself(w)) {
@@ -137,7 +142,11 @@ export function depsDeComisionReales(): DepsDeComision {
       // Llegó, y entonces solo se vuelve a ofrecer si el listado consistente de la cuenta no muestra el pago.
       return (await pruebaDeSecuencia(origen, ahora, nota)).tipo === "al-dia";
     },
-    cargar: (cuenta, alCerrar, falta) => void import("./pagar-premio").then((m) => m.cargarEnSaldo(cuenta, alCerrar, falta)),
+    cargar: (cuenta, alCerrar, falta) => {
+      // A la cuenta de quien ya salió no se le carga nada: se dice qué hacer (#718).
+      if (tocaronLaCuentaQueSalio()) return;
+      void import("./pagar-premio").then((m) => m.cargarEnSaldo(cuenta, alCerrar, falta));
+    },
     candado: async (nombre, f) => {
       const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
       return locks ? locks.request(nombre, { mode: "exclusive" }, f) : f();
@@ -145,6 +154,8 @@ export function depsDeComisionReales(): DepsDeComision {
     cuentaLista: async (alRevisar) => {
       // El cobro solo existe en la red principal: fuera de ahí no se baja nada.
       if (network.name !== "mainnet") return "lista";
+      // El toque de pagar con la cuenta de quien ya salió: se dice qué hacer, y no sigue (#718).
+      if (tocaronLaCuentaQueSalio()) return "no";
       const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
       let abrio = false;
       // Mientras se revisa la cuenta en la red, el botón de pagar se apaga y lo dice, como al sellar.

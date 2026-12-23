@@ -91,6 +91,22 @@ describe("Recibir mi premio", () => {
     expect(`${location.search}${location.hash}`).toBe("?red=oficial");
   });
 
+  it("si en otra pestaña ya salieron de esa cuenta, no dice de quién es: solo el principio y el final de la dirección (#718)", async () => {
+    llaveDelCelular(SALA);
+    const { mirarSiLaCuentaYaSalio } = await import("./cuenta-tapada");
+    mirarSiLaCuentaYaSalio(() => true);
+    try {
+      respuestas = [await libre()];
+      const fin = cobrarElPremio(SALA, CUENTA, CLAVE);
+      await vi.waitFor(() => expect(texto()).toBe("El premio de Ana Quispe va a tu cuenta GAAA…AAAA."));
+      respuestas = [conCuenta()];
+      await tocar("si");
+      await fin;
+    } finally {
+      mirarSiLaCuentaYaSalio(() => false);
+    }
+  });
+
   it("sin poder decir de quién es el premio no ofrece guardarla con un toque: lo avisa, y se manda la dirección o se vuelve a empezar", async () => {
     llaveDelCelular(SALA);
     const vacio = await cifrarEquipo(CLAVE, { nombre: " ", integrantes: [] });

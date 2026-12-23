@@ -6,6 +6,8 @@ import { canonicalList } from "../../protocol/canonical";
 import { app } from "../../state";
 import { textoDeLaTecla } from "../boton-de-sellar";
 import { lugarDelNombre } from "../columnas";
+import { CUENTA_TAPADA } from "../cuenta-tapada";
+import { diceLoDeAntes } from "../tecla-cerrada";
 import { escribir, latir } from "../movimiento";
 import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
 import { FICHA_MOMENTOS } from "./bandera";
@@ -353,7 +355,7 @@ function armar(): boolean {
 function atarElFreno(tecla: HTMLElement, mesa: HTMLElement, freno: HTMLElement, deshacer: Array<() => void>): void {
   tecla.setAttribute("aria-describedby", [tecla.getAttribute("aria-describedby"), freno.id].filter(Boolean).join(" "));
   const alTocar = (e: Event): void => {
-    if (tecla.dataset.frenoMesa !== "1" || !(e.target instanceof Element) || !tecla.contains(e.target)) return;
+    if (tecla.dataset.frenoMesa !== "1" || diceLoDeAntes(tecla) || !(e.target instanceof Element) || !tecla.contains(e.target)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const n = Number(freno.dataset.renglon) || 1;
@@ -381,14 +383,15 @@ function pintarElFreno(l: LecturaDeMomentos): void {
   armado.freno.dataset.renglon = String(razon ? (armado.premios.renglonDelFreno(l.nombres) ?? 1) : 1);
   if (!tecla) return;
   // `aria-disabled` también lo usa la tecla sin cuenta (su toque abre la ventana de entrar): se pone solo si no estaba, y se saca
-  // solo si lo puso el freno.
-  if (razon && tecla.dataset.frenoMesa !== "1") {
+  // solo si lo puso el freno. Cuando la tecla guarda el sorteo de antes de quien ya salió (#718), los premios de esta lista no la frenan.
+  const frena = razon !== null && !diceLoDeAntes(tecla);
+  if (frena && tecla.dataset.frenoMesa !== "1") {
     tecla.dataset.frenoMesa = "1";
     if (!tecla.hasAttribute("aria-disabled")) {
       tecla.setAttribute("aria-disabled", "true");
       tecla.dataset.frenoAria = "1";
     }
-  } else if (!razon && tecla.dataset.frenoMesa === "1") {
+  } else if (!frena && tecla.dataset.frenoMesa === "1") {
     delete tecla.dataset.frenoMesa;
     if (tecla.dataset.frenoAria === "1") tecla.removeAttribute("aria-disabled");
     delete tecla.dataset.frenoAria;
@@ -1119,6 +1122,9 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   const alPaso = (): void => queueMicrotask(pintar);
   document.addEventListener("tinkazo:paso", alPaso);
   quitar.push(() => document.removeEventListener("tinkazo:paso", alPaso));
+  // La tecla pasó a guardar el sorteo de antes de quien ya salió, o volvió a la de siempre: se mira con la tecla ya escrita.
+  document.addEventListener(CUENTA_TAPADA, alPaso);
+  quitar.push(() => document.removeEventListener(CUENTA_TAPADA, alPaso));
   const nombres = document.getElementById("names");
   if (nombres) {
     // Los avisos de la lista se escriben en el mismo toque que los nombres: se mira después, con todo ya escrito.

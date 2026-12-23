@@ -160,6 +160,9 @@ vi.mock("../stellar/pollar-guardado", async (orig) => {
     alMirarLaCuentaAbierta: (f: Parameters<typeof o.alMirarLaCuentaAbierta>[0]) => (f === h.tieneAbierta ? o.alMirarLaCuentaAbierta(f) : undefined),
   };
 });
+// Lo de `pollar-guardado.ts` viene sin recargar desde la primera prueba, y sus marcas también: así la página y él miran las mismas, como
+// en el sitio, y la marca de esta pestaña no parece la de otra.
+vi.mock("../stellar/pollar-ocupada", async (orig) => ({ ...(await orig<typeof import("../stellar/pollar-ocupada")>()) }));
 vi.mock("../stellar/seals", () => ({ sealsOfAccount: async () => null }));
 vi.mock("./freeze", () => ({ refreshFreezeLabel: () => undefined }));
 vi.mock("./anchor", () => ({ precalentarSello: () => undefined }));
@@ -273,6 +276,8 @@ async function cargar(): Promise<Ui> {
   // La billetera simulada del proveedor ya bajada y registrada, como la de verdad. Bajarla antes también evita que la primera
   // importación desde la página, si corre sola esta prueba, traiga la de verdad.
   await import("../stellar/wallet-pollar");
+  // La página baja Mis sorteos por su cuenta, sin que nadie la espere: si la última prueba termina antes, la corrida falla al cerrarse.
+  await import("./history");
   (await import("../stellar/pollar-guardado")).alSoltarLaCuenta(h.soltar);
   // Y dice si tiene abierta una de las sesiones de un Salir anotado, como la de verdad.
   const guardado = await import("../stellar/pollar-guardado");
@@ -594,6 +599,39 @@ describe("Salir de la sesión propia cierra también la cuenta del proveedor gua
     expect(localStorage.getItem("tinkazo.pollar.salir-pendiente")).toBeNull();
     await vi.waitFor(() => expect(h.terminados).toBe(1));
     expect(document.querySelector(".wallet-notice")?.textContent ?? "").not.toBe(t("salirEsperaOtraPestana"));
+  });
+
+  it("si la otra lo cumple y conserva la cuenta para su sorteo sellado, la línea de esta pestaña sigue hasta que la suelta", async () => {
+    const { t } = await import("../i18n");
+    const { APARTE, EN_REPOSO, LATIDO_MS } = await import("../stellar/pollar-ocupada");
+    const { SALIR_PENDIENTE } = await import("../stellar/pollar-guardado");
+    const ui = await conLasDos();
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    const linea = (): string => document.querySelector(".wallet-notice")?.textContent ?? "";
+    localStorage.setItem(OCUPADA, EN_REPOSO + String(Date.now()));
+    await ui.cerrarSesion();
+    expect(linea()).toBe(t("salirEsperaOtraPestana"));
+    // El latido de la línea se corre a mano: lo demás sigue con su reloj.
+    const latidos: Array<() => void> = [];
+    const deSiempre = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number) => {
+      if (ms !== LATIDO_MS) return deSiempre(f, ms);
+      latidos.push(f);
+      return 0;
+    }) as unknown as typeof setTimeout);
+    // A los 15 minutos la otra aparta la cuenta, borra lo guardado y el Salir queda cumplido.
+    localStorage.setItem(OCUPADA, `${APARTE}${Date.now()}:de-ana`);
+    localStorage.removeItem(FILA_DEL_KIT);
+    localStorage.removeItem(SALIR_PENDIENTE);
+    window.dispatchEvent(new StorageEvent("storage", { key: SALIR_PENDIENTE, newValue: null }));
+    await vi.waitFor(() => expect(latidos).toHaveLength(1));
+    expect(linea()).toBe(t("salirEsperaOtraPestana"));
+    latidos.splice(0)[0]?.();
+    expect(linea()).toBe(t("salirEsperaOtraPestana"));
+    // Termina su sorteo y la suelta.
+    localStorage.removeItem(OCUPADA);
+    latidos.splice(0)[0]?.();
+    expect(linea()).toBe("");
   });
 
   it("si la pestaña de Salir se cierra mientras espera, la página que se abre después lo cumple", async () => {
@@ -1051,9 +1089,6 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       // El show se cierra y queda el resultado: la página está quieta, y ahí se cierra todo junto.
       document.body.removeAttribute("data-show");
       document.dispatchEvent(new Event(AVISO_QUIETA));
-      // En la página, la marca de esta pestaña se va con ese aviso y avisa que quedó libre, y lo anotado se cumple. Acá lo guardado
-      // viene sin recargar desde la primera prueba (`importOriginal`) y oye otra copia de las marcas: el segundo aviso hace lo mismo.
-      document.dispatchEvent(new Event(AVISO_QUIETA));
       await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
       expect(h.cierresDeLaGuardada).toBe(1);
       await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
@@ -1063,6 +1098,702 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       app.drawn = null;
       document.body.removeAttribute("data-show");
     }
+  });
+
+  it("con una tercera pestaña ocupada, esta suelta la cuenta y se pinta sin ella, y lo guardado queda para la ocupada", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+    // Lo que oye del almacén se prueba en `pollar-salir-pendiente.test.ts`: acá ese oyente es el de la primera prueba, que ya se sacó.
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(h.abierta).toBe(false);
+    expect(h.soltadas).toBe(1);
+    expect(h.cierres + h.cierresDeLaGuardada).toBe(0);
+    expect(document.querySelector(".cuenta-chip")?.textContent ?? "").not.toContain("Ana");
+    expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+    // La ocupada termina: se cumple, y no queda nada esperando.
+    localStorage.removeItem(OCUPADA);
+    window.dispatchEvent(new StorageEvent("storage", { key: OCUPADA, newValue: null }));
+    await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
+    expect(localStorage.getItem(PENDIENTE)).toBeNull();
+  });
+
+  /** Si alguien está mirando esta pestaña. */
+  const mirada = (si: boolean): void => void Object.defineProperty(document, "visibilityState", { value: si ? "visible" : "hidden", configurable: true });
+  afterEach(() => mirada(true));
+
+  /** Ana selló una lista con la cuenta del proveedor en esta pestaña y nadie la sortea. Adelanta el reloj con `pasan`. */
+  async function conUnaListaSellada(aLaVista = false): Promise<{ ui: Ui; pasan: (ms: number) => void; soltarla: () => void }> {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { app } = await import("../state");
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    app.frozen = { names: ["Ana", "Beto"] } as unknown as typeof app.frozen;
+    h.momento = true;
+    // Salir se toca en otra pestaña: a esta, casi siempre, en ese momento no la mira nadie.
+    mirada(aLaVista);
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    const deVerdad = Date.now.bind(Date);
+    let corrido = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => deVerdad() + corrido);
+    return {
+      ui,
+      pasan: (ms) => {
+        corrido += ms;
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+      },
+      soltarla: () => {
+        app.frozen = null;
+        h.momento = false;
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+      },
+    };
+  }
+
+  it("con una lista sellada, la cabecera dice que la cuenta sigue sin cerrar, sin de quién es ni cómo abrirla, y el sorteo sigue con esa cuenta", async () => {
+    const { t } = await import("../i18n");
+    const { app } = await import("../state");
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    try {
+      expect(chip()?.textContent).toContain("Ana");
+      const panel = chip();
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      expect(chip()?.querySelector(".cc-t")?.textContent).toBe(t("cuentaSinCerrar"));
+      expect(chip()?.querySelector(".cc-corta")?.textContent).toBe(t("cuentaSinCerrarCorta"));
+      // El resto de la página se entera también: cuántos le quedan y Sumar sorteos se van, y con esa cuenta no se empieza nada nuevo.
+      const tapa = await import("./cuenta-tapada");
+      expect(tapa.laCuentaEstaTapada()).toBe(true);
+      expect(tapa.laCuentaYaSalio()).toBe(true);
+      expect(t("cuentaSinCerrar")).not.toBe(t("cuentaSalio"));
+      expect(chip()?.matches("button, a")).toBe(false);
+      expect(document.getElementById("wallet-box")?.innerHTML).not.toContain(G);
+      // Un botón de antes tampoco abre el panel, con el panel ya bajado: no alcanza con que tarde.
+      await import("./account");
+      panel?.click();
+      await calma();
+      expect(document.querySelector(".acct-body")).toBeNull();
+      const avisos = (): string[] => [...document.querySelectorAll(".wallet-notice")].map((n) => n.textContent ?? "");
+      const deAntes = avisos();
+      // A los 15 minutos se borra lo guardado, y ese sorteo conserva su cuenta: se guarda con la que lo selló.
+      pasan(15 * 60_000);
+      void (await import("../stellar/pollar-guardado")).cumplirElSalirCuandoSePueda();
+      await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
+      pasan(60 * 60_000);
+      await calma();
+      expect(localStorage.getItem(PENDIENTE)).toBeNull();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(ui.canAnchor()).toBe(true);
+      expect(h.abierta).toBe(true);
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      // La pantalla no cambia: la lista sigue sellada, sin avisos nuevos ni ventanas.
+      expect(app.frozen?.names).toEqual(["Ana", "Beto"]);
+      expect(avisos().filter((a) => !deAntes.includes(a))).toEqual([]);
+      expect(h.ventanas).toBe(1);
+    } finally {
+      soltarla();
+    }
+    // Con el sorteo terminado, la suelta y ofrece Entrar.
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(h.abierta).toBe(false);
+    expect(chip()?.dataset.estado).toBe("fuera");
+    const { laCuentaEstaTapada, laCuentaYaSalio } = await import("./cuenta-tapada");
+    expect(laCuentaEstaTapada()).toBe(false);
+    expect(laCuentaYaSalio()).toBe(false);
+  });
+
+  it("en el momento del sorteo la cabecera no cambia, ni al repintarse: recién cuando se cierra el resultado", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const { app } = await import("../state");
+    const { ui, soltarla } = await conUnaListaSellada();
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    const sello = {};
+    try {
+      marcarEnMarcha(sello);
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      const deAntes = chip()?.textContent;
+      expect(deAntes).toContain("Ana");
+      // El show corre, y algo de la página vuelve a pintar la cabecera.
+      app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+      document.body.setAttribute("data-show", "");
+      soltarLaMarcha(sello);
+      ui.initWalletUI();
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      await calma();
+      expect(chip()?.textContent).toBe(deAntes);
+      expect(chip()?.dataset.estado).toBe("dentro");
+      // Ya se sabe que esa persona salió, pero en la pantalla no se tapa nada todavía.
+      const { laCuentaEstaTapada, laCuentaYaSalio } = await import("./cuenta-tapada");
+      expect(laCuentaEstaTapada()).toBe(false);
+      expect(laCuentaYaSalio()).toBe(true);
+    } finally {
+      soltarLaMarcha(sello);
+      app.drawn = null;
+      document.body.removeAttribute("data-show");
+      soltarla();
+    }
+    await vi.waitFor(() => expect(chip()?.dataset.estado).toBe("fuera"), { timeout: 5_000 });
+  });
+
+  it("con la lista sellada a la vista de alguien, mirar otra ventana un rato no cambia la cabecera. Sin tocarla 15 minutos sí, y ya no vuelve atrás", async () => {
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { pasan, soltarla } = await conUnaListaSellada(true);
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    const sello = {};
+    try {
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      expect(chip()?.dataset.estado).toBe("dentro");
+      // Mira otra ventana y vuelve a sortear: delante suyo no cambió nada.
+      mirada(false);
+      window.dispatchEvent(new Event("visibilitychange"));
+      pasan(60_000);
+      mirada(true);
+      window.dispatchEvent(new Event("visibilitychange"));
+      expect(chip()?.dataset.estado).toBe("dentro");
+      mirada(false);
+      window.dispatchEvent(new Event("visibilitychange"));
+      pasan(15 * 60_000);
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      // Vuelven a mirarla y sortean: el nombre de quien salió no reaparece.
+      mirada(true);
+      window.dispatchEvent(new Event("visibilitychange"));
+      marcarEnMarcha(sello);
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+    } finally {
+      soltarLaMarcha(sello);
+      soltarla();
+    }
+  });
+
+  it("si la lista sellada queda a la vista y en 15 minutos nadie toca nada, la cabecera deja de mostrar de quién era la cuenta", async () => {
+    const { pasan, soltarla } = await conUnaListaSellada(true);
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    try {
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      pasan(14 * 60_000);
+      expect(chip()?.dataset.estado).toBe("dentro");
+      pasan(60_000);
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      expect(chip()?.textContent).not.toContain("Ana");
+      // Y ya no vuelve atrás porque alguien la toque.
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      pasan(1);
+      expect(chip()?.dataset.estado).toBe("cerrada");
+    } finally {
+      soltarla();
+    }
+    await vi.waitFor(() => expect(chip()?.dataset.estado).toBe("fuera"));
+  });
+
+  it("con la lista sellada a la vista de alguien que la usa, tampoco cambia sola a los 15 minutos, cuando el Salir se cumple", async () => {
+    const { ui, pasan, soltarla } = await conUnaListaSellada(true);
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    try {
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      pasan(10 * 60_000);
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      pasan(5 * 60_000);
+      void (await import("../stellar/pollar-guardado")).cumplirElSalirCuandoSePueda();
+      await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
+      window.dispatchEvent(new StorageEvent("storage", { key: SE_CERRO, newValue: localStorage.getItem(SE_CERRO) }));
+      ui.initWalletUI();
+      await calma();
+      expect(chip()?.dataset.estado).toBe("dentro");
+      expect(chip()?.textContent).toContain("Ana");
+    } finally {
+      soltarla();
+    }
+    await vi.waitFor(() => expect(chip()?.dataset.estado).toBe("fuera"));
+  });
+
+  it("tocar la cuenta en pleno sorteo no cambia la cabecera ni abre nada", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const { soltarla } = await conUnaListaSellada(true);
+    await import("./account");
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    const sello = {};
+    try {
+      marcarEnMarcha(sello);
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      const deAntes = chip()?.textContent;
+      chip()?.click();
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      await calma();
+      expect(chip()?.dataset.estado).toBe("dentro");
+      expect(chip()?.textContent).toBe(deAntes);
+      expect(document.querySelector(".acct-body")).toBeNull();
+    } finally {
+      soltarLaMarcha(sello);
+      soltarla();
+    }
+  });
+
+  it("si tocan la cuenta antes de que la cabecera cambie, ese toque lo dice y no abre el panel", async () => {
+    const { soltarla } = await conUnaListaSellada(true);
+    await import("./account");
+    try {
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      document.querySelector<HTMLElement>(".cuenta-chip")?.click();
+      await calma();
+      expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("cerrada");
+      expect(document.querySelector(".acct-body")).toBeNull();
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("una pestaña que dormía con su lista sellada y no se enteró del Salir ya no muestra de quién era la cuenta cuando vuelven a ella", async () => {
+    const { soltarla } = await conUnaListaSellada(true);
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    try {
+      // El Salir se anotó sin que esta pestaña lo oyera: se entera al volver.
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      expect(chip()?.dataset.estado).toBe("dentro");
+      window.dispatchEvent(new Event("visibilitychange"));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      expect(chip()?.textContent).not.toContain("Ana");
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("si vuelven a la pestaña en pleno sorteo, la cabecera no cambia", async () => {
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const { soltarla } = await conUnaListaSellada(true);
+    const sello = {};
+    try {
+      marcarEnMarcha(sello);
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new Event("visibilitychange"));
+      expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("dentro");
+    } finally {
+      soltarLaMarcha(sello);
+      soltarla();
+    }
+  });
+
+  it("tocar un botón de Mis sorteos o Sumar sorteos con la cuenta todavía a la vista no la usa: dice qué hacer, y la cabecera se tapa", async () => {
+    const { t } = await import("../i18n");
+    const { tocaronLaCuentaQueSalio } = await import("./cuenta-tapada");
+    const { soltarla } = await conUnaListaSellada(true);
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    const aviso = (): string => document.querySelector(".wallet-notice")?.textContent ?? "";
+    let bajadas = 0;
+    const csv = document.createElement("button");
+    csv.addEventListener("click", () => void bajadas++);
+    // Ver el comprobante solo abre una página: no usa la cuenta.
+    let vistos = 0;
+    const comprobante = document.createElement("a");
+    comprobante.addEventListener("click", () => void vistos++);
+    document.getElementById("sec-history")?.append(csv, comprobante);
+    try {
+      // Sin ningún Salir, los botones hacen lo de siempre y nada avisa.
+      csv.click();
+      expect(bajadas).toBe(1);
+      expect(tocaronLaCuentaQueSalio()).toBe(false);
+      expect(aviso()).not.toBe(t("cuentaCerradaEnOtra"));
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      expect(chip()?.dataset.estado).toBe("dentro");
+      comprobante.click();
+      expect(vistos).toBe(1);
+      expect(chip()?.dataset.estado).toBe("dentro");
+      csv.click();
+      expect(bajadas).toBe(1);
+      expect(aviso()).toBe(t("cuentaCerradaEnOtra"));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      // Sumar sorteos pregunta por acá (`cuenta-lista-flujo.ts`), y contesta lo mismo.
+      document.querySelector(".wallet-notice")?.remove();
+      expect(tocaronLaCuentaQueSalio()).toBe(true);
+      expect(aviso()).toBe(t("cuentaCerradaEnOtra"));
+    } finally {
+      document.querySelector(".wallet-notice")?.remove();
+      soltarla();
+    }
+  });
+
+  it.each(["data-compartir", "data-evento", "data-evento-compartir", "data-compartir-enlace", "data-amigo-mandar", "data-amigo-copiar"])(
+    "mandar o copiar un enlace de Mis sorteos (%s) no usa la cuenta: anda igual, sin aviso y sin que la cabecera cambie",
+    async (atributo) => {
+      const { t } = await import("../i18n");
+      const { soltarla } = await conUnaListaSellada(true);
+      let mandados = 0;
+      const mandar = document.createElement("button");
+      mandar.setAttribute(atributo, "0");
+      mandar.append(document.createElement("span"));
+      mandar.addEventListener("click", () => void mandados++);
+      document.getElementById("sec-history")?.append(mandar);
+      try {
+        localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+        mandar.querySelector("span")?.click();
+        expect(mandados).toBe(1);
+        expect(document.querySelector(".wallet-notice")?.textContent ?? "").not.toBe(t("cuentaCerradaEnOtra"));
+        expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("dentro");
+      } finally {
+        soltarla();
+      }
+    },
+  );
+
+  it("el panel de la cuenta abierto se cierra, pero no mientras se la está usando", async () => {
+    const { mirarSiEstaOcupada } = await import("../stellar/pollar-ocupada");
+    const { soltarla } = await conUnaListaSellada();
+    let pagando = true;
+    mirarSiEstaOcupada(() => pagando);
+    try {
+      document.querySelector<HTMLElement>(".cuenta-chip")?.click();
+      await vi.waitFor(() => expect(document.querySelector(".acct-body")).not.toBeNull(), { timeout: 10_000 });
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      await calma();
+      expect(document.querySelector(".acct-body")).not.toBeNull();
+      pagando = false;
+      await vi.waitFor(() => expect(document.querySelector(".acct-body")).toBeNull(), { timeout: 10_000 });
+    } finally {
+      pagando = false;
+      soltarla();
+    }
+  });
+
+  it("con el resultado cerrado, conserva la cuenta entre un reintento y otro hasta que el sorteo queda guardado, también pasados los 15 minutos", async () => {
+    const { esperaGuardarse, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+    const { app } = await import("../state");
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    const marcas = (): string[] => Object.keys(localStorage).filter((k) => k.startsWith("tinkazo.pollar.ocupada.")).map((k) => localStorage.getItem(k) ?? "");
+    try {
+      app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+      // El primer intento de guardarlo empezó y no pudo: no hay ninguna firma en curso, y falta el siguiente.
+      esperaGuardarse(7n);
+      expect(marcas()).toEqual([expect.stringMatching(/^reposo:/)]);
+      localStorage.setItem(PENDIENTE, JSON.stringify({ en: Date.now(), sesiones: [h.sesion] }));
+      const guardado = await import("../stellar/pollar-guardado");
+      void guardado.cumplirElSalirCuandoSePueda();
+      pasan(60_000);
+      await calma();
+      expect(h.abierta).toBe(true);
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+      // A los 15 minutos del Salir se borra lo guardado, así otra persona puede entrar, y el reintento sigue con la cuenta en memoria.
+      pasan(13 * 60_000);
+      esperaGuardarse(7n);
+      pasan(60_000);
+      void guardado.cumplirElSalirCuandoSePueda();
+      await vi.waitFor(() => expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull());
+      await calma();
+      expect(h.abierta).toBe(true);
+      expect(ui.currentSession()?.address).toBe(G);
+      yaNoEsperaGuardarse(7n);
+      await vi.waitFor(() => expect(ui.currentSession()).toBeNull(), { timeout: 5_000 });
+      expect(h.abierta).toBe(false);
+    } finally {
+      yaNoEsperaGuardarse(7n);
+      app.drawn = null;
+      soltarla();
+    }
+  });
+
+  it("si otra pestaña ya cerró esa sesión, también la conserva hasta que el sorteo queda guardado", async () => {
+    const { esperaGuardarse, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+    const { app } = await import("../state");
+    const { ui, soltarla } = await conUnaListaSellada();
+    try {
+      app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+      esperaGuardarse(7n);
+      seSalioEnOtraPestana();
+      await calma();
+      expect(h.soltadas).toBe(0);
+      expect(ui.currentSession()?.address).toBe(G);
+      yaNoEsperaGuardarse(7n);
+      await vi.waitFor(() => expect(h.soltadas).toBe(1), { timeout: 5_000 });
+      expect(ui.currentSession()).toBeNull();
+    } finally {
+      yaNoEsperaGuardarse(7n);
+      app.drawn = null;
+      soltarla();
+    }
+  });
+
+  it("con la página quieta, el panel de la cuenta abierto se cierra cuando la cuenta sale", async () => {
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    document.querySelector<HTMLElement>(".cuenta-chip")?.click();
+    await vi.waitFor(() => expect(document.querySelector(".acct-body")).not.toBeNull(), { timeout: 10_000 });
+    // La página dormía cuando se tocó Salir: se entera al volver, y suelta la cuenta en el acto.
+    guardarQueSeSalio();
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector(".acct-body")).toBeNull());
+  });
+
+  it("si otra pestaña ya cerró esa sesión, la lista sellada tampoco la deja a la vista, y se sortea con ella", async () => {
+    const { ui, soltarla } = await conUnaListaSellada();
+    try {
+      seSalioEnOtraPestana();
+      await calma();
+      expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("cerrada");
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(h.soltadas).toBe(0);
+    } finally {
+      soltarla();
+    }
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(h.soltadas).toBe(1);
+  });
+
+  describe("con la sesión propia adentro", () => {
+    const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+    /** En otra pestaña se toca Salir, o entra otra persona: la sesión guardada cambia y esta lo oye. */
+    const enOtraPestana = (guardada: string | null): void => {
+      if (guardada === null) localStorage.removeItem(CLAVE_PROPIA);
+      else localStorage.setItem(CLAVE_PROPIA, guardada);
+      window.dispatchEvent(new StorageEvent("storage", { key: CLAVE_PROPIA, newValue: guardada }));
+    };
+
+    /** Ana entró con el Google de Tinkazo y selló una lista que todavía no sorteó. */
+    async function conLaPropiaSellada(aLaVista = false): Promise<{ ui: Ui; pasan: (ms: number) => void; soltarla: () => void }> {
+      const { AVISO_QUIETA } = await import("../ingreso/tecla");
+      const { app } = await import("../state");
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Ana", "a")));
+      const ui = await cargar();
+      expect(ui.currentSession()?.label).toBe("Tinkazo");
+      expect(chip()?.textContent).toContain("Ana");
+      app.frozen = { names: ["Ana", "Beto"] } as unknown as typeof app.frozen;
+      h.momento = true;
+      mirada(aLaVista);
+      const deVerdad = Date.now.bind(Date);
+      let corrido = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => deVerdad() + corrido);
+      return {
+        ui,
+        pasan: (ms) => {
+          corrido += ms;
+          document.dispatchEvent(new Event(AVISO_QUIETA));
+        },
+        soltarla: () => {
+          app.frozen = null;
+          app.drawn = null;
+          h.momento = false;
+          document.body.removeAttribute("data-show");
+          document.dispatchEvent(new Event(AVISO_QUIETA));
+        },
+      };
+    }
+
+    it("con la lista sellada, la cabecera deja de mostrar de quién es, nada de esa cuenta se abre ni se usa, y el sorteo la conserva", async () => {
+      const { t } = await import("../i18n");
+      const { laCuentaEstaTapada, tocaronLaCuentaQueSalio } = await import("./cuenta-tapada");
+      const { ui, soltarla } = await conLaPropiaSellada();
+      const deAntes = chip();
+      try {
+        enOtraPestana(null);
+        expect(chip()?.dataset.estado).toBe("cerrada");
+        expect(chip()?.querySelector(".cc-t")?.textContent).toBe(t("cuentaSinCerrar"));
+        expect(document.getElementById("wallet-box")?.textContent).not.toContain("Ana");
+        expect(laCuentaEstaTapada()).toBe(true);
+        await import("../ingreso/cuenta");
+        deAntes?.click();
+        await calma();
+        expect(document.querySelector(".in-cuenta")).toBeNull();
+        expect(tocaronLaCuentaQueSalio()).toBe(true);
+        // La lista sellada se sortea con esa cuenta.
+        expect(ui.currentSession()?.label).toBe("Tinkazo");
+        expect(h.salidas).toBe(0);
+      } finally {
+        soltarla();
+      }
+      expect(ui.currentSession()).toBeNull();
+      expect(chip()?.dataset.estado).toBe("fuera");
+    });
+
+    it("a la vista de alguien no cambia sola, y si nadie la toca se tapa a los 15 minutos", async () => {
+      const { pasan, soltarla } = await conLaPropiaSellada(true);
+      try {
+        enOtraPestana(null);
+        pasan(14 * 60_000);
+        expect(chip()?.dataset.estado).toBe("dentro");
+        pasan(60_000);
+        expect(chip()?.dataset.estado).toBe("cerrada");
+      } finally {
+        soltarla();
+      }
+    });
+
+    it("Tu cuenta abierta con su nombre y su correo se cierra al taparse", async () => {
+      const { soltarla } = await conLaPropiaSellada();
+      try {
+        chip()?.click();
+        await vi.waitFor(() => expect(document.querySelector(".in-cuenta")).not.toBeNull(), { timeout: 10_000 });
+        enOtraPestana(null);
+        expect(document.querySelector(".in-cuenta")).toBeNull();
+      } finally {
+        soltarla();
+      }
+    });
+
+    it("sale con el resultado cerrado y todos los lugares a la vista, sin esperar la lista siguiente. En el show y entre un premio y otro, nada cambia", async () => {
+      const { AVISO_QUIETA } = await import("../ingreso/tecla");
+      const { app } = await import("../state");
+      const { ui, soltarla } = await conLaPropiaSellada(true);
+      const mirar = (): void => void document.dispatchEvent(new Event(AVISO_QUIETA));
+      try {
+        app.drawn = { winners: [0, 1], revelados: 1 } as unknown as typeof app.drawn;
+        document.body.setAttribute("data-show", "");
+        enOtraPestana(null);
+        mirar();
+        expect(chip()?.dataset.estado).toBe("dentro");
+        // Se cerró el primer premio y falta mostrar el otro.
+        document.body.removeAttribute("data-show");
+        mirar();
+        expect(ui.currentSession()?.label).toBe("Tinkazo");
+        expect(chip()?.dataset.estado).toBe("dentro");
+        app.drawn = { winners: [0, 1], revelados: 2 } as unknown as typeof app.drawn;
+        mirar();
+        expect(ui.currentSession()).toBeNull();
+        expect(app.frozen).not.toBeNull();
+      } finally {
+        soltarla();
+      }
+    });
+
+    it("mientras ese sorteo se está guardando la conserva, ya tapada, y sale cuando termina", async () => {
+      const { AVISO_QUIETA } = await import("../ingreso/tecla");
+      const { app } = await import("../state");
+      const { unaGrabacionALaVez } = await import("./grabacion-en-curso");
+      const { ui, soltarla } = await conLaPropiaSellada(true);
+      let guardado: () => void = () => undefined;
+      const grabando = unaGrabacionALaVez(7n, () => new Promise<void>((r) => (guardado = r)));
+      try {
+        app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+        enOtraPestana(null);
+        expect(ui.currentSession()?.label).toBe("Tinkazo");
+        expect(chip()?.dataset.estado).toBe("cerrada");
+        guardado();
+        await grabando;
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+        expect(ui.currentSession()).toBeNull();
+      } finally {
+        guardado();
+        soltarla();
+      }
+    });
+
+    it("entre un reintento y otro también la conserva, y sale cuando queda guardado", async () => {
+      const { esperaGuardarse, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+      const { app } = await import("../state");
+      const { ui, pasan, soltarla } = await conLaPropiaSellada(true);
+      try {
+        app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+        esperaGuardarse(7n);
+        enOtraPestana(null);
+        // Cada minuto un intento, más allá de los 15 minutos: mientras haya un intento reciente, la cuenta sigue.
+        for (let i = 0; i < 20; i++) {
+          pasan(60_000);
+          esperaGuardarse(7n);
+        }
+        expect(ui.currentSession()?.label).toBe("Tinkazo");
+        expect(chip()?.dataset.estado).toBe("cerrada");
+        yaNoEsperaGuardarse(7n);
+        await vi.waitFor(() => expect(ui.currentSession()).toBeNull(), { timeout: 5_000 });
+      } finally {
+        yaNoEsperaGuardarse(7n);
+        soltarla();
+      }
+    });
+
+    it("el sorteo que otra persona dejó sin guardar en esta pestaña no retiene a quien entró después", async () => {
+      const { esperaGuardarse, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+      const { app } = await import("../state");
+      const { ui, soltarla } = await conLaPropiaSellada(true);
+      try {
+        app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+        esperaGuardarse(7n, `tk:${"b".repeat(64)}`);
+        enOtraPestana(null);
+        await vi.waitFor(() => expect(ui.currentSession()).toBeNull(), { timeout: 5_000 });
+      } finally {
+        yaNoEsperaGuardarse(7n);
+        soltarla();
+      }
+    });
+
+    it("no la conserva para siempre: 15 minutos después del último intento sale, aunque una grabación no termine nunca", async () => {
+      const { esperaGuardarse, unaGrabacionALaVez, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+      const { app } = await import("../state");
+      const { ui, pasan, soltarla } = await conLaPropiaSellada(true);
+      let terminar: () => void = () => undefined;
+      try {
+        app.drawn = { winners: [0] } as unknown as typeof app.drawn;
+        esperaGuardarse(7n);
+        void unaGrabacionALaVez(7n, () => new Promise<void>((r) => (terminar = r)));
+        enOtraPestana(null);
+        pasan(14 * 60_000);
+        expect(ui.currentSession()?.label).toBe("Tinkazo");
+        pasan(60_000);
+        await vi.waitFor(() => expect(ui.currentSession()).toBeNull(), { timeout: 5_000 });
+      } finally {
+        terminar();
+        yaNoEsperaGuardarse(7n);
+        soltarla();
+      }
+    });
+
+    it("Tu cuenta abierta se cierra también si la página está quieta y la cuenta sale en el acto", async () => {
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Ana", "a")));
+      const ui = await cargar();
+      chip()?.click();
+      await vi.waitFor(() => expect(document.querySelector(".in-cuenta")).not.toBeNull(), { timeout: 10_000 });
+      enOtraPestana(null);
+      expect(ui.currentSession()).toBeNull();
+      expect(document.querySelector(".in-cuenta")).toBeNull();
+    });
+
+    it("si la misma persona vuelve a entrar en otra pestaña, su cuenta vuelve a verse y no sale", async () => {
+      const { ui, soltarla } = await conLaPropiaSellada();
+      const deAna = localStorage.getItem(CLAVE_PROPIA);
+      try {
+        enOtraPestana(null);
+        expect(chip()?.dataset.estado).toBe("cerrada");
+        enOtraPestana(deAna);
+        expect(chip()?.dataset.estado).toBe("dentro");
+        expect(chip()?.textContent).toContain("Ana");
+      } finally {
+        soltarla();
+      }
+      expect(ui.currentSession()?.name).toBe("Ana");
+    });
+
+    it("si el navegador no la dejó guardar, o si venció, nadie tocó Salir: la cuenta sigue a la vista", async () => {
+      const { AVISO_QUIETA } = await import("../ingreso/tecla");
+      const { laCuentaYaSalio } = await import("./cuenta-tapada");
+      const { soltarla } = await conLaPropiaSellada();
+      try {
+        localStorage.setItem(CLAVE_PROPIA, JSON.stringify({ ...sesionDe("Ana", "a"), vence: Date.now() - 1 }));
+        expect(laCuentaYaSalio()).toBe(false);
+        // Nora entra y su sesión no se pudo guardar: vale solo en esta página.
+        localStorage.removeItem(CLAVE_PROPIA);
+        h.puente?.ponerSesion(sesionDe("Nora", "c"), true);
+        document.dispatchEvent(new Event(AVISO_QUIETA));
+        expect(laCuentaYaSalio()).toBe(false);
+        expect(chip()?.textContent).toContain("Nora");
+      } finally {
+        soltarla();
+      }
+    });
   });
 
   it("entrar con el proveedor mientras espera lo dice, con una frase y sin ventana", async () => {

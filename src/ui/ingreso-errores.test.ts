@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { avisarError } from "../errores/aviso";
 import { errorDeCodigo } from "./ingreso-errores";
+
+vi.mock("../errores/aviso", async (orig) => ({ ...(await orig<typeof import("../errores/aviso")>()), avisarError: vi.fn() }));
 
 describe("errores de ingreso: evidencia antes de atribuir una causa", () => {
   it("conserva código inválido y vencido sin inventar otra causa", () => {
@@ -40,6 +43,14 @@ describe("errores de ingreso: evidencia antes de atribuir una causa", () => {
   it.each([new Error("boom"), {}, null, "rechazo"])("un fallo desconocido ofrece reintento y otra vía: %s", (e) => {
     expect(errorDeCodigo(e, "enviar")).toBe(T.es.loginSendFailed);
     expect(errorDeCodigo(e, "verificar")).toBe(T.es.loginFailed);
+  });
+  it.each(["enviar", "verificar"] as const)("con un Salir que espera a otra pestaña, dice qué esperar y no lo cuenta como falla del ingreso: %s", (paso) => {
+    vi.mocked(avisarError).mockClear();
+    expect(errorDeCodigo(new Error("salir-pendiente"), paso)).toBe(T.es.entrarEsperaUnSalir);
+    expect(avisarError).not.toHaveBeenCalled();
+    // Una falla de verdad sí se cuenta.
+    errorDeCodigo(new Error("boom"), paso);
+    expect(avisarError).toHaveBeenCalledTimes(1);
   });
   it("solo un error de red reconocido habla de conexión", () => {
     expect(errorDeCodigo(new TypeError("Failed to fetch"), "enviar")).toBe(T.es.loginConexion);

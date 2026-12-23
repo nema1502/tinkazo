@@ -597,9 +597,12 @@ export function initSiguiente(opciones: { segundos: () => number }): void {
     // Un clic en el de verdad: hace lo mismo, con el mismo permiso del gesto.
     const real = observado;
     if (!real || real.disabled) return;
+    const foco = document.activeElement;
     real.click();
-    // La barra se va al apretarlo y el foco no puede quedar en el aire: va al botón de verdad.
-    real.focus({ preventScroll: true });
+    // La barra se va al apretarlo y el foco no puede quedar en el aire: va al botón de verdad, salvo que ese toque ya lo haya llevado a
+    // donde sigue la persona.
+    const ahora = document.activeElement;
+    if (ahora === foco || ahora === document.body || ahora === null) real.focus({ preventScroll: true });
   });
   addEventListener("scroll", () => (ultimoScroll = performance.now()), { passive: true });
   moBoton = new MutationObserver(render);
