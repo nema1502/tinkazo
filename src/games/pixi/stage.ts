@@ -15,6 +15,8 @@ import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-ho
 import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
 import { registerSkip, releaseScreen, takeOverScreen, winnerNames } from "../overlay";
+import { AMARILLO, caraDelShow, conMundo, mirarElResalte, RESALTE as YELLOW } from "../cara";
+import { FONT, MONO, placaDelShow } from "../placas";
 import { Camera } from "./camera";
 import { Gobernador, ajustesDe, aprender, dibujaPorSoftware, esPorPlaca, nivelInicial, nivelMedido, type Nivel } from "./calidad";
 import { guardiaNombre, meter } from "./encuadre";
@@ -77,7 +79,8 @@ export function medidasContador(k: number): { fuente: number; alto: number; aire
 }
 export { LEGIBLE, letraMinima, letraSala } from "./letra";
 export const CREAM = 0xf6efe2;
-export const YELLOW = 0xffc629;
+/** Lo que se resalta en un juego. Con la cara nueva del show (`../cara.ts`) va en claro: el amarillo es solo de quien ganó. */
+export { YELLOW };
 
 /**
  * El contorno de un texto claro que va suelto sobre la escena, donde lo de
@@ -140,8 +143,7 @@ export class PixiInitError extends Error {
   }
 }
 
-export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
-export const MONO = "ui-monospace, Consolas, monospace";
+export { FONT, MONO };
 
 /**
  * El tamaño de los chips con nombre, sobre el de 12 px de letra en una
@@ -210,6 +212,8 @@ export interface PixiStage {
   /** El 3D cayó al 2D en medio del show (`tres/salida-2d.ts`): la corona que todavía no se armó vuelve al foco del 2D. */
   focoDel2D(): void;
   face(name: string): Texture;
+  /** El personaje de una persona para ponerlo al lado de su nombre, con la cara nueva del show. Sin ella, `null`. */
+  figura?(name: string): Texture | null;
   text(s: string, style: TextStyleOptions): Text;
   /**
    * Un chip con la cara y el nombre, anclado por la izquierda al medio.
@@ -500,13 +504,14 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
  * gestos), en píxeles de la ventana. Se leen del CSS (`env(safe-area-inset-*)`),
  * que solo vale algo con `viewport-fit=cover` (index.html).
  */
+/** `--reserva-abajo`: lo que la página deja siempre a la vista debajo del juego, como el nombre de quien mira en su celular. */
 export function leerZonaSegura(): { top: number; right: number; bottom: number; left: number } {
   const cero = { top: 0, right: 0, bottom: 0, left: 0 };
   if (typeof document === "undefined" || !document.body) return cero;
   const sonda = document.createElement("div");
   sonda.style.cssText =
     "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
-    "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+    "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) calc(env(safe-area-inset-bottom,0px) + var(--reserva-abajo,0px)) env(safe-area-inset-left,0px)";
   document.body.appendChild(sonda);
   const cs = getComputedStyle(sonda);
   const z = {
@@ -517,6 +522,13 @@ export function leerZonaSegura(): { top: number; right: number; bottom: number; 
   };
   sonda.remove();
   return z;
+}
+
+/** Avisa cuando hay que volver a leerla: cambió la pantalla, o lo que la página reserva abajo con el juego ya andando. */
+export function alCambiarLaZonaSegura(hacer: () => void): () => void {
+  const cuando = ["resize", "orientationchange", "tinkazo:reserva"];
+  for (const e of cuando) addEventListener(e, hacer);
+  return () => cuando.forEach((e) => removeEventListener(e, hacer));
 }
 
 /** Hasta dónde crece a lo ancho la ficha de un nombre antes de pasar a dos renglones, en unidades de su letra (12). */
@@ -535,6 +547,7 @@ export interface MountOptions {
 
 export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => void, opts: MountOptions = {}): Promise<PixiStage | null> {
   if (skipMotion()) return null;
+  mirarElResalte();
   const ov = $("stadium");
   const base = $<HTMLCanvasElement>("race-canvas");
   const commentEl = $("commentary");
@@ -567,11 +580,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   };
   setPickSeed(rng);
 
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches
+  // Con la cara nueva (`../cara.ts`) el show siempre es de noche, y ninguna persona va de amarillo antes de que alguien gane.
+  const mundo = conMundo();
+  const dark = mundo || (matchMedia("(prefers-color-scheme: dark)").matches
     ? document.documentElement.dataset.theme !== "light"
-    : document.documentElement.dataset.theme === "dark";
+    : document.documentElement.dataset.theme === "dark");
   const cs = getComputedStyle(document.documentElement);
-  const P = LCOLORS.map((v) => hex(cs.getPropertyValue(v)));
+  const P = LCOLORS.filter((v) => !mundo || v !== "--yellow").map((v) => hex(cs.getPropertyValue(v)));
 
   const app = new Application();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -702,7 +717,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     shown = true;
     ov.style.display = "block";
     document.body.style.overflow = "hidden";
-    takeOverScreen(ov);
+    // La escena de quien ganó va por encima del estadio, en la página: si hay que pedir la pantalla completa, es de la página entera.
+    takeOverScreen(mundo ? document.documentElement : ov);
     registerSkip(onSkip);
   };
 
@@ -726,10 +742,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     return (name) => {
       let tx = memo.get(name);
       if (!tx) {
-        const c = document.createElement("canvas");
-        c.width = c.height = lado;
-        const cx = c.getContext("2d");
+        // Con la cara nueva, la persona en vez del emblema.
+        const suyo = caraDelShow()?.retrato(name, lado);
+        const c = suyo ?? document.createElement("canvas");
+        const cx = suyo ? null : c.getContext("2d");
         if (cx) {
+          c.width = c.height = lado;
           cx.fillStyle = avatarColor(name);
           cx.fillRect(0, 0, lado, lado);
           drawAvatar(cx, name, m, m, 7 * celda);
@@ -762,8 +780,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // juego no pone nada importante debajo. Vale cero donde no hay muesca, así que
   // en una computadora el diseño es el de siempre.
   let seguro = leerZonaSegura();
-  addEventListener("resize", () => (seguro = leerZonaSegura()));
-  addEventListener("orientationchange", () => (seguro = leerZonaSegura()));
+  const dejarLaZona = alCambiarLaZonaSegura(() => (seguro = leerZonaSegura()));
   const top = (): number => (innerWidth <= 520 ? 100 : 82) + seguro.top;
   const bottom = (): number => (innerWidth <= 520 ? 118 : 106) + seguro.bottom;
   const letra = (px: number): number => px * Math.min(2, u()) * (compartir ? 1.2 : 1);
@@ -884,12 +901,25 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     });
   };
 
+  /** El personaje de una persona para su rótulo, sin fondo. Uno por persona. */
+  const rotulosDe = new Map<string, Texture>();
+  const figuraDelRotulo = (name: string): Texture | null => {
+    let tx = rotulosDe.get(name);
+    if (tx) return tx;
+    const c = caraDelShow()?.figura(name, 76);
+    if (!c) return null;
+    tx = new Texture({ source: new CanvasSource({ resource: c, autoGenerateMipmaps: true, scaleMode: "linear" }) });
+    rotulosDe.set(name, tx);
+    texturas.push(tx);
+    return tx;
+  };
+
   const chip = (name: string, scale = 1, faceOf = name, textura: Texture | null = null, conCara = true, completo = false): Container => {
     const k = u() * scale * CHIP_SCALE * (compartir ? 1.2 : 1);
     const c = new Container();
     chipsVivos.add(c);
     dueno.set(c, [name, faceOf]);
-    const label = text(name, { fontSize: 12 * k, fontWeight: "800", fill: INK });
+    const label = text(name, { fontSize: 12 * k, fontWeight: "800", fill: mundo ? CREAM : INK });
     rotulos?.set(label, { rol: completo ? "puente" : "chip", original: faceOf });
     // En los renglones que haga falta, sin cortar el nombre ni achicarlo. El completo (el puente hasta el cartel) tiene todo el
     // ancho; el del juego, lo que mide una ficha de unas veinte letras.
@@ -900,12 +930,18 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     }, 1);
     label.text = a.lineas.join("\n");
     const alto = a.lineas.length > 1 ? Math.max(22 * k, label.height + 7 * k) : 22 * k;
-    const av = new Sprite(textura ?? face(faceOf));
+    const rotulo = mundo && !textura ? figuraDelRotulo(faceOf) : null;
+    const av = new Sprite(textura ?? rotulo ?? face(faceOf));
     av.width = av.height = 16 * k;
     av.position.set(5 * k, 3 * k);
+    // La persona asoma por arriba del rótulo, parada en su borde.
+    if (rotulo) {
+      av.width = av.height = 24 * k;
+      av.position.set(0, alto - 24 * k);
+    }
     label.position.set((conCara ? 25 : 7) * k, 3.5 * k);
     const w = label.width + (conCara ? 32 : 14) * k;
-    const bgc = new Graphics()
+    const bgc = mundo ? placaDelShow(new Graphics(), 0, 0, w, alto, 7 * k, 1.5 * k) : new Graphics()
       .roundRect(3 * k, 3 * k, w, alto, 5 * k)
       .fill(INK)
       .roundRect(0, 0, w, alto, 5 * k)
@@ -926,14 +962,19 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   };
   /** Ya se vio el cartel de quien gana en este show. */
   let coronaVista = false;
+  /** Quien ganó se ve en la escena de la cara nueva (`../cara.ts`) y no en el cartel del estadio. */
+  let enLaEscena = false;
   /** El momento decisivo que dijo el juego (`decisivoEn`), en su propio reloj. */
   let decisivo: { reloj: () => number; desde: number } | null = null;
 
   let rafId = 0;
   let dead = false;
+  /** El mundo se ve detrás del título (cara nueva) y el juego todavía no larga. */
+  let previo = false;
+  let porDecir: [msg: string, heat: number, grito: boolean] | null = null;
   let loopFn: ((dt: number, now: number) => void) | null = null;
   const resizers: (() => void)[] = [];
-  const cleaners: (() => void)[] = [];
+  const cleaners: (() => void)[] = [dejarLaZona];
   const crowns: Crown[] = [];
   const onResize = (): void => {
     app.renderer.resize(innerWidth, innerHeight);
@@ -1042,6 +1083,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   const relevo = relevoDelEstadio(ov, dark, beacon.randomness);
   /** Las vistas de foco ya armadas sobre el 3D: si el 3D cae al 2D, pasan al foco del 2D (`focoDel2D`). */
   const focosTres: FocoVista[] = [];
+  /** Dónde está quien gana en la pantalla, según el juego (`ganadorEn`): de ahí sale en la escena de la cara nueva. */
+  let ganadorAhora: (() => { x: number; y: number; w: number; h: number } | null) | null = null;
+  const enSuLugar = (): { x: number; y: number; r: number } | null => {
+    const b = ganadorAhora?.();
+    return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2, r: Math.max(b.w, b.h) / 2 } : null;
+  };
   /** La superficie del cartel en pantalla, el puente con el nombre completo y si el cartel ya lo muestra legible (`despejarGanador`). */
   let fondoGanador: () => { x: number; y: number; w: number; h: number } | null = () => null;
   let nombrePrevio: Container | null = null, textoGanador = "";
@@ -1237,7 +1284,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         .roundRect(-pw / 2 + 10 * k, -ph / 2 + 10 * k, pw, ph, 14 * k)
         .fill(INK)
         .roundRect(-pw / 2, -ph / 2, pw, ph, 14 * k)
-        .fill(YELLOW)
+        .fill(AMARILLO)
         .stroke({ width: 5 * k, color: INK });
       plate.addChild(bgp);
       const x0 = -pw / 2 + (big && !caraArriba ? 112 : 28) * k;
@@ -1366,17 +1413,22 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         lastPlaca = placa;
         lastFoco = foco;
         root.visible = true;
-        plate.visible = placa && (conGolpe ? tg >= 0 : tp >= 0);
+        // Con la cara nueva, en el mismo cuadro en que salía el cartel se abre la escena de quien ganó, desde donde estaba.
+        const saleElCartel = placa && (conGolpe ? tg >= 0 : tp >= 0);
         // La primera vez que se ve el cartel de quien gana: la hora queda anotada y la sala se entera (`en-hora.ts`).
-        if (plate.visible && !coronaVista) {
+        if (saleElCartel && !coronaVista) {
           coronaVista = true;
           mark("corona", String(Date.now()));
           avisarCorona();
           relevo.coronar();
+          const r = view.getBoundingClientRect(), suyo = foco ?? enSuLugar();
+          enLaEscena = caraDelShow()?.corona({ nombres: all, personas: winners, hace: Math.max(0, conGolpe ? tg : tp) * pace,
+            desde: suyo ? { x: r.left + (suyo.x * r.width) / Math.max(1, sw()), y: r.top + (suyo.y * r.height) / Math.max(1, sh()), r: suyo.r } : null }) ?? false;
         }
+        plate.visible = saleElCartel && !enLaEscena;
         // `?auditar=`: cuándo cae cada parte del golpe (la luz, el cartel), en segundos del reloj de la página: lo lee `scripts/medir-drama-carrera.mjs`.
         if (params.get("auditar")) {
-          if (plate.visible) anotarGolpe("cartel");
+          if (saleElCartel) anotarGolpe("cartel");
           if (foco && T && tr >= T.golpe) anotarGolpe("luz");
         }
         tl.time(Math.max(0, tp));
@@ -1416,7 +1468,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           beep(note(7 - 2 * i), 0.6, "triangle", 0.04);
         });
         // El cartel queda anotado para el auditor exigente, en píxeles del lienzo.
-        if (placa && tp > 0.6) {
+        if (placa && !enLaEscena && tp > 0.6) {
           const b = plate.getBounds();
           const res = app.renderer.resolution;
           view.dataset.cartel = [b.x, b.y, b.width, b.height].map((v) => Math.round(v * res)).join(",");
@@ -1426,7 +1478,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         // el ruido se pierde en Zoom).
         const k = u();
         const W = sw(), H = sh();
-        const n = aj.papeles;
+        // Los papelitos de la cara nueva son de su escena, que tapa el juego.
+        const n = enLaEscena ? 0 : aj.papeles;
         while (tiras.length < n) {
           const s = new Sprite(Texture.WHITE);
           s.anchor.set(0.5);
@@ -1463,6 +1516,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         const sx = plate.scale.x;
         const sy = plate.scale.y;
         plate.scale.set(1);
+        // También con la cara nueva: si su escena no llega a abrirse, en el golpe sale este cartel.
         app.renderer.generateTexture(plate).destroy(true);
         plate.scale.set(sx, sy);
         // El foco: sus texturas y sus formas, dibujadas una vez en el aire para
@@ -1772,6 +1826,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       return b ? b.y + b.h : null;
     },
     ganadorEn(fn, cuerpo, estado) {
+      ganadorAhora = fn;
       const T = (window as unknown as { __tinkazo?: { ganador: unknown; cuerpoGanador: unknown; estadoGanador: unknown } }).__tinkazo;
       if (T) {
         T.ganador = fn;
@@ -1785,6 +1840,11 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     color: (k) => P[((k % P.length) + P.length) % P.length] ?? 0xe93d9c,
     say(msg, heat = 0, grito = false) {
+      // Antes de largar, con el título todavía arriba: lo que el juego dice en su primer cuadro espera a que empiece.
+      if (previo) {
+        porDecir = [msg, heat, grito];
+        return;
+      }
       // Fixture explícito de auditoría: nunca se instala en un sorteo normal.
       const fixture = auditaCon("camara")
         ?(window as unknown as { __auditarGanador?: { relator: (msg: string, heat: number) => string } }).__auditarGanador : null;
@@ -1808,7 +1868,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       focoTres = false;
       for (const f of focosTres) f.usar2D();
     },
-    face, text, chip, tags, batch, breath, mark, crown, palabra,
+    face, figura: figuraDelRotulo, text, chip, tags, batch, breath, mark, crown, palabra,
     onResize: (fn) => resizers.push(fn),
     rearmar: () => repaint(true),
     onCleanup: (fn) => cleaners.push(fn),
@@ -1826,6 +1886,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       const enElMinimo = (): boolean => document.getElementById("tres-canvas")?.dataset.calidad === "minima";
       let prev = 0;
       let start = -1;
+      /** Lo que ya se vio del mundo antes de largar: lo que se mueve solo (las hojas, las luces) sigue y no salta. */
+      let antes = 0;
       let cuadroAuditoria = 0;
       /** Lo que se llevó el código del juego en el cuadro anterior: ver `Gobernador`. */
       let codigo = 0;
@@ -1838,6 +1900,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       let tJuego = 0;
       const mitad = largoNominal() / 2;
       const enElDecisivo = (): boolean => (decisivo ? decisivo.reloj() >= decisivo.desde : mitad > 0 && tJuego >= mitad);
+      /** Cuánto le falta para eso, en segundos de juego. */
+      const faltaParaElDecisivo = (): number => (decisivo ? decisivo.desde - decisivo.reloj() : mitad - tJuego);
       if (reloj) {
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
@@ -1858,17 +1922,17 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           const primero = !reloj.estado.arranco;
           reloj.cuadro(now, (d, t) => {
             if (dead) return false;
-            loopFn?.(d, t);
+            loopFn?.(d, t + antes);
             tJuego += d;
             return !dead;
-          }, enElDecisivo);
+          }, enElDecisivo, faltaParaElDecisivo);
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));
         } else {
           // Un cuadro lento se reparte en varios pasos: el show dura lo mismo en todos los aparatos (`cuadros-parejos.ts`).
           darLosPasos(pasos, (d) => {
-            if (!dead) loopFn?.(d / pace, (now - start) / 1000);
+            if (!dead) loopFn?.(d / pace, (now - start) / 1000 + antes);
           });
         }
         if (dead) return;
@@ -1882,7 +1946,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         }
         guardia();
         if (ninoPedido) letrasNino();
-        app.renderer.render(app.stage);
+        // Con la escena de quien ganó ya encima, el juego sigue contando su tiempo pero no se dibuja.
+        if (!caraDelShow()?.tapaElJuego()) app.renderer.render(app.stage);
         if (auditaCon("camara")) {
           (window as unknown as { __auditarGanador?: { frame: (cuadro: number, timestamp: number) => void } })
             .__auditarGanador?.frame(++cuadroAuditoria, now);
@@ -1903,8 +1968,49 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         }
         if (cuadroOCierre(cuadro, now, () => stage.cleanup()) && !dead) rafId = requestAnimationFrame(loop);
       };
+      /**
+       * La cara nueva: mientras la sala lee el título, el mundo del juego ya se ve detrás, vivo y parado en su primer instante.
+       * El reloj del juego no corre (`dt` en cero), nada suena y nada se dice hasta que larga, así que el show dura lo mismo.
+       */
+      const mostrarElMundo = (): void => {
+        previo = true;
+        // Detrás del título va el mundo solo: ni contador ni listas de un juego que todavía no empezó.
+        hud.renderable = false;
+        ov.classList.add("st-previo");
+        ov.style.display = "block";
+        document.body.style.overflow = "hidden";
+        let desde = -1;
+        const cuadroPrevio = (now: number): void => {
+          if (!previo || dead) return;
+          if (desde < 0) {
+            desde = now;
+            caraDelShow()?.mundoListo();
+          }
+          antes = (now - desde) / 1000;
+          // Callado solo el juego: la cuenta de la tarjeta (3, 2, 1) sí suena.
+          callarEfectos(true);
+          try {
+            loopFn?.(0, antes);
+          } finally {
+            callarEfectos(false);
+          }
+          guardia();
+          app.renderer.render(app.stage);
+          rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup()));
+        };
+        rafId = requestAnimationFrame(cuadroPrevio);
+      };
       const arrancar = (): void => {
+        if (previo) {
+          previo = false;
+          hud.renderable = true;
+          cancelAnimationFrame(rafId);
+          ov.classList.remove("st-previo");
+        }
         show();
+        caraDelShow()?.arranca();
+        if (porDecir) stage.say(...porDecir);
+        porDecir = null;
         rafId = requestAnimationFrame(loop);
       };
       // Con la tarjeta de "cómo se juega" arriba, lo caro se paga mientras la
@@ -1912,8 +2018,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // juego corre recién cuando la tarjeta termina.
       warmUp();
       const gate = takeShowGate();
-      if (gate) void gate.then(() => (dead ? undefined : arrancar()));
-      else arrancar();
+      if (gate) {
+        void gate.then(() => (dead ? undefined : arrancar()));
+        if (caraDelShow() && !dead) mostrarElMundo();
+      } else arrancar();
     },
     cleanup() {
       if (dead) return;
@@ -1939,6 +2047,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       }, 0);
       base.style.visibility = "";
       commentEl.classList.remove("grito");
+      ov.classList.remove("st-previo");
       releaseScreen();
       ov.style.display = "none";
       document.body.style.overflow = "";

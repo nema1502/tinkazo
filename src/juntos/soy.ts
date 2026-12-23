@@ -1,0 +1,213 @@
+import { buscar, normalizar } from "../buscar";
+import { esc } from "../dom";
+import { t } from "../i18n";
+import { mensajeDeAusencia } from "../lista-avisar";
+import { mandarTexto } from "../ui/mandar";
+
+/**
+ * ¿Sos vos?: quien mira le dice a su celular cuál de la lista es, y si sale, su celular festeja.
+ *
+ * Se busca escribiendo, nunca bajando por la lista. Queda guardado solo en este celular: no se le manda a nadie, la sala no
+ * lo ve y no agrega a nadie al sorteo. Se olvida cuando la noche termina, al abrir otra, o pasadas `DURA_MS`. Tampoco prueba nada, porque cualquiera puede elegir cualquier nombre: por eso no hay
+ * un botón de reclamar ni un código, y el festejo manda a hablar con quien organiza. Se puede saltear.
+ */
+
+const GUARDADO = "tinkazo.juntos.soy";
+/** Cuántos nombres se ofrecen como mucho: con más, se pide escribir un poco más. */
+export const OFRECER = 5;
+/** Lo que dura una noche (`sala.ts`, `VIVE_MS`). */
+const DURA_MS = 12 * 60 * 60_000;
+
+/** Lo que recuerda este celular: quién es, o que solo quiere mirar (null). Es de esa noche: en otro enlace se pregunta de nuevo. */
+export interface Recuerdo {
+  noche: string;
+  nombre: string | null;
+}
+
+export function recordado(noche: string): Recuerdo | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
+    if (!r) return null;
+    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre };
+    olvidarQuienSoy();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Borra de este celular el nombre elegido. */
+export function olvidarQuienSoy(): void {
+  try {
+    localStorage.removeItem(GUARDADO);
+  } catch {
+    /* sin almacenamiento, no quedó nada */
+  }
+}
+
+export function recordar(r: Recuerdo): void {
+  try {
+    localStorage.setItem(GUARDADO, JSON.stringify({ ...r, t: Date.now() }));
+  } catch {
+    /* sin almacenamiento, dura lo que la página */
+  }
+}
+
+/** Los nombres distintos que coinciden con lo escrito, y cuántos son en total. */
+export function coincidencias(nombres: readonly string[], escrito: string): { ofrecer: string[]; total: number } {
+  if (escrito.trim().length < 2) return { ofrecer: [], total: 0 };
+  const unicos = [...new Set(buscar(nombres, escrito).map((p) => nombres[p - 1] as string))];
+  return { ofrecer: unicos.slice(0, OFRECER), total: unicos.length };
+}
+
+/** El nombre sin el número que lo distingue de otro igual: "Ana Quispe (2)" es Ana Quispe. */
+function sinNumero(nombre: string): string {
+  const partes = normalizar(nombre).split(" ");
+  const ultima = partes[partes.length - 1] ?? "";
+  if (partes.length > 1 && /^[(#]?[0-9]{1,3}[)]?$/.test(ultima)) partes.pop();
+  return partes.join(" ");
+}
+
+/** Cuántos de la lista se llaman igual que `nombre`, contándolo: sin mirar tildes, mayúsculas ni el número que los separa. */
+export function tocayos(nombres: readonly string[], nombre: string): number {
+  const yo = sinNumero(nombre);
+  return new Set(nombres.filter((n) => sinNumero(n) === yo)).size;
+}
+
+/* ------------------------------------------------------------------ lo que se ve */
+
+export interface CajaDeSoy {
+  el: HTMLElement;
+  /** Vuelve a pintar con la lista de ahora. */
+  poner: (nombres: readonly string[]) => void;
+  /** Ya eligió quién es, y está en esta lista. */
+  encontrado: () => boolean;
+  /** Está escribiendo su nombre, o lo dejó escrito a medias. */
+  escribiendo: () => boolean;
+  /** Durante la cuenta queda solo el saludo, sin ningún botón. */
+  soloSaludo: (si: boolean) => void;
+}
+
+/**
+ * La caja de la espera. Tres estados: preguntar, ya me encontré y solo miro. `alElegir` avisa cada cambio. Mientras alguien
+ * escribe no se rehace aunque la lista cambie: no se pierde lo escrito ni se cierra el teclado. `sePuedeArreglar`: la lista
+ * todavía está abierta, así que quien no aparece le puede avisar a quien organiza, en un toque y con el mensaje escrito.
+ */
+export function cajaDeSoy(noche: string, alElegir: (nombre: string | null) => void, sePuedeArreglar: () => boolean = () => false): CajaDeSoy {
+  const el = document.createElement("div");
+  el.className = "jv-soy";
+  let nombres: readonly string[] = [];
+  let r = recordado(noche);
+  let abierta = false;
+  let pintado = "";
+  let quieta = false;
+
+  const elegir = (nombre: string | null): void => {
+    r = { noche, nombre };
+    recordar(r);
+    abierta = false;
+    alElegir(nombre);
+    pintar();
+    el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  };
+  /** Pone el contenido solo si cambió: el lector de pantalla no lo vuelve a leer y el foco no se pierde. */
+  const poner = (html: string): boolean => {
+    if (pintado === html) return false;
+    pintado = html;
+    el.innerHTML = html;
+    return true;
+  };
+  const ofrecer = (escrito: string): void => {
+    const caja = el.querySelector<HTMLElement>(".jv-soy-ops");
+    const linea = el.querySelector<HTMLElement>(".jv-soy-linea");
+    if (!caja || !linea) return;
+    const c = coincidencias(nombres, escrito);
+    caja.replaceChildren(
+      ...c.ofrecer.map((n) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "jv-soy-op";
+        b.textContent = t("jvEsteSoyYo").replace("{nombre}", () => n);
+        b.addEventListener("click", () => elegir(n));
+        return b;
+      }),
+    );
+    if (c.total === 0 && escrito.trim().length >= 3 && sePuedeArreglar()) {
+      const avisar = document.createElement("button");
+      avisar.type = "button";
+      avisar.className = "ghost";
+      avisar.dataset.avisar = "";
+      avisar.textContent = t("listaAvisar");
+      avisar.addEventListener("click", () => {
+        void mandarTexto(mensajeDeAusencia(escrito)).then((r) => {
+          if (r === "copy") linea.textContent = t("listaAvisarCopiado");
+        });
+      });
+      caja.append(avisar);
+    }
+    linea.textContent = escrito.trim().length < 2 ? "" : c.total === 0 ? t("jvNadie") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
+  };
+  const elMio = (): string | null => (r?.nombre != null && nombres.includes(r.nombre) ? r.nombre : null);
+  function pintar(): void {
+    el.hidden = nombres.length === 0;
+    const encontrado = elMio();
+    if (encontrado !== null && !abierta) {
+      const iguales = tocayos(nombres, encontrado);
+      const puesto = poner(
+        `<p class="jv-soy-hola"></p>` +
+          `<p class="jv-soy-linea">${esc(iguales > 1 ? t("jvDosIguales").replace("{n}", String(iguales)) : t("jvHolaB"))}</p>` +
+          (quieta ? "" : `<button type="button" class="ghost" data-otro>${esc(t("jvNoSoyYo"))}</button>`),
+      );
+      // El nombre viene de la lista de la sala: entra siempre como texto.
+      const hola = el.querySelector<HTMLElement>(".jv-soy-hola");
+      const saludo = t("jvHola").replace("{nombre}", () => encontrado);
+      if (hola && hola.textContent !== saludo) hola.textContent = saludo;
+      if (puesto) el.querySelector("[data-otro]")?.addEventListener("click", abrir);
+      return;
+    }
+    if (r && !abierta) {
+      // Solo mira, o su nombre ya no está en la lista (ya ganó): puede buscarse cuando quiera.
+      if (poner(`<button type="button" class="ghost" data-buscar data-ico="lupa">${esc(t("jvBuscarme"))}</button>`)) el.querySelector("[data-buscar]")?.addEventListener("click", abrir);
+      return;
+    }
+    const puesto = poner(
+      `<label class="jv-soy-t" for="jv-soy-q">${esc(t("jvSosVos"))}</label>` +
+        `<input id="jv-soy-q" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="search" maxlength="80" placeholder="${esc(t("jvSosVosPh"))}" />` +
+        `<div class="jv-soy-ops"></div>` +
+        `<p class="jv-soy-linea" role="status"></p>` +
+        `<button type="button" class="ghost" data-mirar>${esc(t("jvSoloMirar"))}</button>`,
+    );
+    const q = el.querySelector<HTMLInputElement>("input");
+    if (!puesto) {
+      if (q?.value) ofrecer(q.value);
+      return;
+    }
+    q?.addEventListener("input", () => ofrecer(q.value));
+    // Con un solo nombre que coincide, la tecla de buscar del teclado lo elige.
+    q?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const c = coincidencias(nombres, q.value);
+      if (c.total === 1) elegir(c.ofrecer[0] as string);
+    });
+    el.querySelector("[data-mirar]")?.addEventListener("click", () => elegir(null));
+  }
+  function abrir(): void {
+    abierta = true;
+    pintar();
+    el.querySelector<HTMLElement>("input")?.focus();
+  }
+  return {
+    el,
+    poner: (n) => {
+      nombres = n;
+      pintar();
+    },
+    encontrado: () => elMio() !== null && !abierta,
+    escribiendo: () => {
+      const q = el.querySelector<HTMLInputElement>("input");
+      return !!q && el.isConnected && (q.value.trim() !== "" || document.activeElement === q);
+    },
+    soloSaludo: (si) => (quieta = si),
+  };
+}

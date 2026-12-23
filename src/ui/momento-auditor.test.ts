@@ -275,7 +275,15 @@ describe("lo que imprime el auditor", () => {
     const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
     expect(codigo).not.toMatch(/\$\{\s*JSON\.stringify/);
     expect(codigo).not.toMatch(/page\.(eval|waitFor)\(/);
-    expect(codigo).toMatch(/Runtime\.callFunctionOn/);
+    expect(codigo).toMatch(/import \{[^}]*\benLaPagina\b[^}]*\} from "\.\/browser\.mjs"/);
+    // La función que los pasa la comparten los guiones: tiene que usar los argumentos de DevTools, sin armar código.
+    const comun = readFileSync(join(process.cwd(), "scripts/lib/browser.mjs"), "utf8");
+    const desde = comun.indexOf("export async function enLaPagina(");
+    expect(desde).toBeGreaterThan(-1);
+    const cuerpo = comun.slice(desde, comun.indexOf("\n}", desde));
+    expect(cuerpo).toMatch(/Runtime\.callFunctionOn/);
+    expect(cuerpo).toMatch(/arguments: args\.map\(/);
+    expect(cuerpo).not.toMatch(/JSON\.stringify|\$\{\s*fn/);
   });
 
   it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {

@@ -1,0 +1,9 @@
+/* La gente que llega y se acomoda (`grupo.ts`), en la pantalla grande y en el celular de quien solo mira. */
+.vg-f { position: absolute; left: 0; top: 0; transition: transform .38s cubic-bezier(.2, .8, .2, 1), width .3s, height .3s; }
+.vg-cuerpo { width: 100%; height: 100%; transform-origin: 50% 100%; }
+.vg-cuerpo > svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; animation: vg-respira 1.8s steps(2) var(--pes, 0s) infinite; }
+@keyframes vg-respira { 50% { transform: scaleY(.965); } }
+@media (prefers-reduced-motion: reduce) {
+  .vg-f { transition: none; }
+  .vg-cuerpo > svg { animation: none; }
+}

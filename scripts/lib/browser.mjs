@@ -386,3 +386,19 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
     },
   };
 }
+
+/**
+ * Corre `fn` en la página con `args` como argumentos (DevTools los pasa como valores, `Runtime.callFunctionOn` sobre `window`)
+ * y devuelve lo que devuelve. Ningún valor se pega adentro de un código: `fn` tiene que bastarse sola, sin nada de afuera.
+ */
+export async function enLaPagina(page, fn, ...args) {
+  const objectGroup = "auditoria-momento";
+  try {
+    const { result: ventana } = await page.send("Runtime.evaluate", { expression: "window", objectGroup });
+    const r = await page.send("Runtime.callFunctionOn", { functionDeclaration: fn.toString(), objectId: ventana.objectId, arguments: args.map((value) => ({ value })), returnByValue: true, awaitPromise: true, objectGroup });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  } finally {
+    await page.send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => undefined);
+  }
+}

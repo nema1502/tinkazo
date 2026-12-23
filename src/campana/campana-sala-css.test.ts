@@ -267,7 +267,7 @@ describe("el panel de quien organiza", () => {
     expect(inicio).toBeGreaterThan(-1);
     const regla = css.slice(inicio, css.indexOf("}", inicio));
     for (const id of [
-      "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", "#btn-sala", "#btn-ensayo", "#btn-interactivos",
+      "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", "#btn-sala", "#btn-invitar", "#btn-ensayo", "#btn-interactivos",
       "#freeze-hint", "#names", "#rules-pre-row", "#turnos-opcion", "#btn-varias", "#como-panel",
       "#sec-participants > .head",
     ]) {

@@ -80,10 +80,11 @@ function enLaPantalla(el: Element): boolean {
 
 /**
  * Si el resultado en grande se puede desplazar: la lista de ganadores no entra y hay más para bajar. Un píxel de más por el
- * redondeo no cuenta. Ahí Avance de página es de la persona, que lee la lista (`.pantalla-body` o la pantalla entera).
+ * redondeo no cuenta. Ahí Avance de página es de la persona, que lee la lista (`.pantalla-body`, la pantalla entera o, con la cara nueva del
+ * show, la lista de adentro).
  */
 function desborda(): boolean {
-  for (const el of document.querySelectorAll<HTMLElement>(".sala.pantalla .pantalla-body, .sala.pantalla")) {
+  for (const el of document.querySelectorAll<HTMLElement>(".sala.pantalla :is(.pantalla-body, .sg-tabla, #winner-cards), .sala.pantalla")) {
     if (el.scrollHeight > el.clientHeight + 1) return true;
   }
   return false;
@@ -102,9 +103,9 @@ export function botonDelPresentador(): HTMLButtonElement | null {
   let boton: HTMLButtonElement | null = null;
   let suVentana: Element | null = null;
   if (ahora === "grande") {
-    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`); sin ellos es Otro premio y no lleva la marca.
+    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`, o el de la página si está ahí, `show/show.ts`); sin ellos es Otro premio y no lleva la marca.
     suVentana = document.querySelector(".sala.pantalla");
-    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig") ?? null;
+    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig, #btn-again-sin.primary, #sg-ver-todos") ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else if (ahora === "pagina") {
     // Con lugares por mostrar, Siguiente premio es la acción principal de la página (`showAgain` en `draw.ts`).
