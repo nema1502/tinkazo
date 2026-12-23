@@ -1,0 +1,59 @@
+/*
+  El kit de marca. Dónde va cada pieza lo sigue diciendo `src/marca.css`: acá va cómo se ve, con el nombre de la página adelante para
+  ganarle: esa hoja va después de esta, y con el mismo peso gana la suya. Los logos y los stickers no se tocan: solo el marco que los muestra.
+*/
+.s-entrada.s-kit-entrada { min-height: 0; }
+.s-entrada.s-kit-entrada .s-dentro { padding-bottom: 40px; }
+.s-entrada.s-kit-entrada > .s-atras::before { background: rgba(var(--s-velo), .74); }
+.s-entrada.s-kit-entrada .s-bajada { padding: 0; background: none; font-size: 19px; font-weight: 600; line-height: 1.42; color: var(--ink2); }
+.s-acciones { display: grid; gap: 14px; margin-top: 24px; max-width: 560px; }
+.s-acciones > .s-boton { width: 100%; }
+.s-lamina { border-radius: 24px; overflow: hidden; box-shadow: 0 9px 0 var(--s-canto); }
+.s-lamina img { display: block; width: 100%; height: auto; }
+.s-indice { display: flex; flex-wrap: wrap; gap: 12px 10px; width: 100%; max-width: 1200px; margin: 0 auto; padding: 14px 18px 0; }
+.s-indice a { display: inline-flex; align-items: center; min-height: 50px; padding: 6px 17px 8px; border-radius: 14px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
+.s-indice a:active { transform: translateY(5px); box-shadow: none; }
+
+.s-kit .marca { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 18px 90px; }
+.s-kit .marca section { margin: 72px 0 0; }
+.s-kit .marca h2 { font-size: clamp(33px, 8vw, 54px); letter-spacing: -.045em; line-height: 1.02; text-wrap: balance; }
+.s-kit .marca h3 { font-size: clamp(25px, 6vw, 32px); font-weight: 900; letter-spacing: -.035em; line-height: 1.1; }
+.s-kit .marca h4 { font-size: 22px; letter-spacing: -.02em; }
+.s-kit .marca :is(p, li, dd, dt) { font-size: 18px; line-height: 1.5; }
+.s-kit .marca .marca-nota { font-size: 17px; }
+.s-kit .marca :is(h2, h3) + p { margin-top: 12px; }
+.s-kit .marca h3 { margin: 38px 0 14px; }
+.s-kit .marca .kicker { display: inline-block; }
+.s-kit .marca .sticker { display: inline-block; padding: 5px 14px 7px; border-radius: 12px; background: #17c3b2; color: #191919; font-size: 17px; font-weight: 900; }
+.s-kit .marca :is(a.mini, button.mini, .marca-qr figcaption a, .marca-dir a, .marca-nota a, .marca-sp-datos a) { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 7px 16px 9px; border: 0; border-radius: 14px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; }
+.s-kit .marca :is(a.mini, button.mini, .marca-qr figcaption a, .marca-dir a, .marca-nota a, .marca-sp-datos a):active { transform: translateY(5px); box-shadow: none; }
+.s-kit .marca a.mini.solid { background: var(--s-titulo); color: var(--s-trazo); box-shadow: 0 5px 0 var(--s-canto-chip); }
+.s-kit .marca-sp-datos > div { align-items: center; }
+.s-kit .marca a.mini.marca-zip-btn { min-height: 60px; font-size: 20px; }
+.s-kit .marca-vista { outline: 2px solid var(--line); outline-offset: -2px; border: 0; border-radius: 22px; box-shadow: 0 6px 0 var(--s-canto); overflow: hidden; }
+.s-kit .marca-par figcaption, .s-kit .marca-col figcaption { font-size: 18px; }
+.s-kit .marca :is(.marca-descargas, .marca-col) .mini { font-size: 16px; padding-inline: 10px; }
+.s-kit .marca .marca-descargas { gap: 14px 12px; }
+/* Tres logos por fila también en el celular: el nombre del archivo entra en su columna. */
+@media (max-width: 760px) { .s-kit .marca .marca-lg-grid .marca-descargas .mini { font-size: 14px; padding-inline: 2px; } }
+.s-kit :is(.marca-sp, .marca-tipo, .marca-evento) { border: 0; border-radius: 28px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
+.s-kit .marca-frase-caja { border: 0; border-radius: 28px; box-shadow: 0 8px 0 #b98a10; }
+.s-kit :is(.marca-df-afiche, .marca-qr img, .marca-qr-tar img) { border: 0; border-radius: 18px; box-shadow: 0 6px 0 var(--s-canto); overflow: hidden; }
+.s-kit .marca-df-org { border: 0; border-radius: 12px; }
+.s-kit .marca :is(.marca-qr-fila, p.marca-qr-regla, .cr-guion) { border: 0; border-radius: 18px; background: var(--s-panel); box-shadow: 0 5px 0 var(--s-canto); }
+.s-kit .marca h5.marca-estilo { border: 0; border-radius: 11px; box-shadow: none; }
+.s-kit .marca-sp { padding: 24px 20px 32px; }
+.s-kit :is(.marca-texto, .marca-copia) { border: 0; border-radius: 20px; background: var(--field); }
+.s-kit .marca-paleta button { border: 0; border-radius: 18px; background: var(--s-panel); box-shadow: 0 6px 0 var(--s-canto); font-size: 17px; }
+.s-kit .marca-color { border: 2px solid var(--line); border-radius: 12px; }
+@media (min-width: 900px) {
+  .s-entrada.s-kit-entrada .s-dentro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 56px; }
+  .s-entrada.s-kit-entrada .s-titulo { font-size: clamp(48px, 4.8vw, 80px); }
+  .s-lamina { transform: rotate(1.2deg); }
+  .s-acciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .s-acciones > :is(.s-tecla, :last-child) { grid-column: 1 / -1; }
+  .s-kit .marca, .s-indice { padding-inline: 34px; }
+  .s-kit .marca { padding-bottom: 120px; }
+  .s-kit .marca section { margin-top: 110px; }
+  .s-kit .marca-sp { padding: 34px 36px 44px; }
+}

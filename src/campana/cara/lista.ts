@@ -8,7 +8,7 @@ import "../../premios-vivos/premios-vivos.css";
 import { clave, type Clave } from "../../personajes/clave";
 import { clavesDeLista } from "../../personajes/lista";
 import { nombreDePersona } from "../../participaciones";
-import { cuadrosDe, deNoche, persona } from "./figuras";
+import { cuadrosDe, deNoche, persona, quienEs } from "./figuras";
 import { premio } from "./premio";
 
 /** El nombre de un renglón, sin lo que la página le agrega (repetido, su cabina). */
@@ -29,7 +29,7 @@ function figurasDeLaLista(lista: HTMLElement): (li: Element) => Clave | null {
   let claves = new Map<Element, Clave | null>();
   const poner = (li: Element): void => {
     if (li.querySelector(".cara-p")) return;
-    const el = persona(cuadrosDe(claves.get(li) ?? null, "chico", undefined), "chico", "lst-cara");
+    const el = persona(cuadrosDe(quienEs(claves.get(li) ?? null), "chico", undefined), "lst-cara");
     el.setAttribute("aria-hidden", "true");
     // Va al final y la hoja la pone adelante, en un lugar que ya estaba guardado: el nombre sigue siendo lo primero, y nada se corre.
     li.append(el);
@@ -74,7 +74,7 @@ export function vestirLaLista(lista: HTMLElement): void {
       const quien = suya ? de(suya) : clave(campo.value), llave = [quien, suya !== null, deNoche()].join("|");
       if (llave === antes) return;
       antes = llave;
-      lugar.replaceChildren(persona(cuadrosDe(quien, "grande", ...(suya ? ["saluda" as const, undefined] : [undefined])), "grande", suya ? "cara-yo" : "lst-nace"));
+      lugar.replaceChildren(persona(cuadrosDe(quienEs(quien), "grande", ...(suya ? ["saluda" as const, undefined] : [undefined])), suya ? "cara-yo" : "lst-nace"));
     };
     mirar();
     // Después de que la página buscó: su oyente se puso antes que este.

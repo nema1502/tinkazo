@@ -33,6 +33,16 @@ export const TEXTOS_SITIO = {
     // Precios
     sArmarCampana: "Armá tu campaña",
     sQueQueda: "Qué queda de tu sorteo y por cuánto tiempo",
+    // Sorteo para meetup
+    sGuia: "La guía, en cinco pasos",
+    // Las fotos de las puertas de entrada: lo que se ve en cada una
+    sAltCarrera: "Las llamas de la carrera, listas en la línea de largada",
+    sPieCarrera: "La carrera de llamas, uno de los juegos que podés elegir.",
+    sAltToborochi: "Un toborochi, el árbol de tronco ancho y con espinas, lleno de flores rosadas",
+    sAltGuajojo: "Un grupo de personas en el monte frente al Guajojó, un pájaro de ojos enormes parado en un tronco",
+    // La página que no existe
+    sNoEstaT: "Esta página no existe",
+    sNoEstaB: "Si te pasaron un comprobante, abrí el enlace completo, tal cual te llegó: lo que va después del # es el sorteo.",
     // Comprobar
     sP1: "La lista se cerró antes",
     sP2: "El azar es público",
@@ -78,6 +88,13 @@ export const TEXTOS_SITIO = {
     sFinT: "Who wins today?",
     sArmarCampana: "Build your campaign",
     sQueQueda: "What is left of your draw and for how long",
+    sGuia: "The guide, in five steps",
+    sAltCarrera: "The llamas of the race, ready at the starting line",
+    sPieCarrera: "The llama race, one of the games you can choose.",
+    sAltToborochi: "A toborochi, the tree with a wide, thorny trunk, full of pink flowers",
+    sAltGuajojo: "A group of people in the woods facing the Guajojo, a bird with huge eyes standing on a tree trunk",
+    sNoEstaT: "This page doesn't exist",
+    sNoEstaB: "If someone sent you a receipt, open the full link exactly as it arrived: everything after the # is the draw.",
     sP1: "The list closed first",
     sP2: "The randomness is public",
     sP3: "Your device redid it and it matches",

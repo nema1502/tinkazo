@@ -1,22 +1,30 @@
-# Los dibujos de los premios
+# Los premios de vinilo
 
-Cada premio tiene su dibujo: una cosita de 16 por 16 cuadritos, con dos ojos que parpadean. El código está en `src/premios-vivos/`. Lo usan el viaje en micro (`?espera=micro`), la foto que se comparte (`src/foto/figurantes.ts`) y el sitio con la cara nueva ([sitio.md](sitio.md)). Son cincuenta y dos, en cinco estantes, y la caja sorpresa es la de todo lo que no se reconoce.
+Cada premio es un juguete de la misma caja que los muñecos: gordo, brillante y con carita, con los ojos que parpadean. Son cincuenta y dos, en cinco estantes, y la caja sorpresa es la de todo lo que no se reconoce. Los usan la herramienta nueva (`?mundo=1`), el show, el viaje en micro (`?espera=micro`), el sitio con la cara nueva ([sitio.md](sitio.md)), el blog, la foto que se comparte (`src/foto/figurantes.ts`) y el video.
 
-El dibujo es una etiqueta. No promete nada, no mueve plata y no entra en lo que se sella ni en el comprobante: ahí va el nombre del premio, tal como lo escribió la persona. Qué dibujo le toca se decide en su aparato, sin red.
+El premio es una etiqueta. No promete nada, no mueve plata y no entra en lo que se sella ni en el comprobante: ahí va el nombre del premio, tal como lo escribió la persona. Cuál le toca se decide en su aparato, sin red.
+
+Cada uno existe dos veces, y las dos salen del mismo molde:
+
+- **En 3D**, para los juegos: `crearPremio` en `src/games/tres/premios/premios.ts`. Se moldea con código, con el vinilo de la gente (`src/games/tres/gente/`), y lo bajan solo los juegos.
+- **En imagen**, para todo lo demás: `public/premios/<cual>.webp`, de 256 por 256, sacada del molde con `node scripts/premios-a-imagen.mjs`. La página no abre 3D para mostrar una taza.
 
 ## Cómo se suma uno
 
-1. **Dibujalo** en `src/premios-vivos/dibujos.ts`: 16 renglones de 16 letras. Cada letra es un color de `PALETA`, en minúscula el claro y en mayúscula su sombra, que va a la derecha y abajo. El punto no pinta nada. El contorno es `k`, y el borde claro de afuera se agrega solo.
-2. **Ponele los ojos:** cada uno son dos `e`, una arriba de la otra, y los dos van a la misma altura. A los costados va un color y no el contorno, porque de ahí sale el párpado. La boca son dos `k` más abajo.
-3. **Sumá su renglón** en `src/premios-vivos/catalogo.ts`, en el estante que le toca: el nombre en español y en inglés y, después de la barra, las otras palabras con que la gente lo escribe. Las reglas están arriba de ese archivo.
-4. **Agregá dos o tres ejemplos** en `src/premios-vivos/ejemplos.json`, escritos como los escribe la gente.
-5. **Miralo** a 44 y a 58 píxeles, sin el nombre al lado, de noche y de día. Si alguien que no sabe qué es no lo reconoce, se redibuja.
+1. **Moldealo** en el archivo de su estante, en `src/games/tres/premios/` (`merch.ts`, `tecno.ts`, `salidas.ts` o `casa.ts`), con las piezas de `molde.ts`: cajas, bolas, tubos, tornos, placas y calcos que se apoyan solos sobre lo que ya está. Los colores salen de `C`. Todo gordo y de bordes suaves, nada finito. No importa el tamaño ni dónde queda: se acomoda solo.
+2. **Ponele la carita** al final, con `m.carita(x, y)`, de frente y donde entre bien.
+3. **Sacá las imágenes** con `node scripts/premios-a-imagen.mjs` (usa ffmpeg con libwebp y no abre un navegador). Escribe también `src/premios-vivos/dibujos.ts`, que es la lista de los que hay, y no se edita a mano. Con uno ya hecho alcanza con nombrarlo: `node scripts/premios-a-imagen.mjs taza`.
+4. **Sumá su renglón** en `src/premios-vivos/catalogo.ts`, en el estante que le toca: el nombre en español y en inglés y, después de la barra, las otras palabras con que la gente lo escribe. Las reglas están arriba de ese archivo.
+5. **Agregá dos o tres ejemplos** en `src/premios-vivos/ejemplos.json`, escritos como los escribe la gente.
+6. **Miralo** a 40 píxeles y a tamaño real, sin el nombre al lado, de noche y de día. Si alguien que no sabe qué es no lo reconoce en un segundo, se exagera lo que lo hace distinto: el asa de la taza, las dos ruedas de la bici.
 
-Las pruebas miran lo demás: las medidas, las letras, los ojos, que no haya dos iguales, que el borde se distinga (3 a 1) en los fondos de noche y de día, que cada palabra encuentre su dibujo y que todo pese menos de 9 KB comprimido.
+Las pruebas miran lo demás: que cada uno tenga menos de 3.000 triángulos, mida lo mismo que todos y esté apoyado, que su imagen pese menos de 12 KB y sea la de su molde de ahora, que los moldes juntos pesen menos de 26 KB comprimidos, que cada palabra encuentre su premio y que lo que baja la página pese menos de 9 KB.
 
-Bajan aparte y con la página quieta, y la foto los baja recién al compartir, así que no le suman peso a lo que se abre primero. La del celular de quien participa no la tiene que traer: si un cambio la mete en lo que esa página baja al abrir, `pnpm check:peso-participar` la cuenta contra su tope.
+Si se rehace alguna, la dirección de todas cambia (`HUELLA`, en `dibujos.ts`): nadie se queda con la que tenía guardada.
 
-## Qué dibujo sale
+Las imágenes no van en ningún paquete de código: cada una baja cuando se la ve. En la portada, que comparte su página con la herramienta, esperan a estar por verse (`premiosAlAcercarse`). Mientras no llegó, o si no llega, en su lugar se ve su silueta, del mismo color y de su mismo tamaño, así que nada salta ni queda un hueco.
+
+## Qué premio sale
 
 `cualPremio` busca lo que se regala. Al sumar palabras, ante la duda va la caja sorpresa: es mejor que mostrarle un celular a quien va a recibir una funda.
 
@@ -28,12 +36,14 @@ Bajan aparte y con la página quieta, y la foto los baja recién al compartir, a
 ## Lo que no va
 
 - Dibujos de alcohol, tabaco, armas ni juego por plata. Las palabras más comunes del alcohol, el tabaco y el juego por plata están en `SIN_DIBUJO`, y con ellas "Botella de vino" y "Boleto de rifa" son la caja sorpresa. No es un filtro: si el premio es otra cosa y solo las nombra, sale su dibujo, y "Cena con vino" es la cena. De las armas no hay lista. Solas no se reconocen, y lo que no se reconoce es la caja sorpresa.
-- Amarillo, que en Tinkazo es solo de quien ganó.
-- Logos de otros, tampoco redibujados. La moneda del USDC es nuestra, turquesa y con el signo de dólar, y del otro lado lleva una estrella de cuatro puntas con su órbita ([marca.md](marca.md), Marcas de otros).
+- El dorado entero, que en Tinkazo es solo de quien ganó. Un detalle sí: el borde de una moneda, la llama de una vela.
+- Marcas, ni en la consola, ni en el celular, ni en la tarjeta de regalo.
+- Logos de otros, tampoco redibujados. La moneda del USDC es nuestra: verde agua y dorada, con el signo de dólar en relieve y, del otro lado, la llama de Tinkazo ([marca.md](marca.md), Marcas de otros).
 
 ## Cómo se usa
 
-- `premioSvg` da el texto para la página y `premios-vivos.css` lo hace parpadear. Con movimiento reducido queda quieto y completo. El tamaño lo pone la pantalla, y con `--pv-pausa` cada uno parpadea a su tiempo.
-- `pintarPremio` lo pinta en un lienzo, para la foto y el video, con los ojos abiertos o cerrados.
+- `premioSvg` da el texto para la página y `premios-vivos.css` lo hace parpadear. Con movimiento reducido queda quieto y completo. El tamaño lo pone la pantalla, y con `--pv-pausa` cada uno parpadea a su tiempo. `fundirPremios` hace que entren con un fundido.
+- `pintarPremio` lo pinta en un lienzo, para la foto, el video y el show, con los ojos abiertos o cerrados. Antes hay que traer las imágenes con `cargarPremios`, que se espera como mucho tres segundos desde que se las pidió y nunca falla. Donde el dibujo queda a la vista, `cuandoLlegue` avisa cuando la imagen llegó tarde, para completarlo.
+- `crearPremio` lo da en 3D. El cero está abajo, por donde se lo agarra: `sala.sostener(i, premio.malla)` y la pose `gana`, y va en alto entre las dos manos.
 - `ESTANTES` y `nombreDe` arman el catálogo, y `cualPremio` da el dibujo de lo que se escribe.
 - `conMonto` escribe el nombre de los cuatro que llevan un número (USDC, vale, efectivo y descuento), en bolivianos en español y en dólares en inglés.

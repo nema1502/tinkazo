@@ -1,25 +1,26 @@
 /**
- * El premio como SVG, para la página. No toca el DOM: devuelve el texto, que sale entero de los dibujos y nunca lleva adentro lo
+ * El premio como SVG, para la página. No toca el DOM: devuelve el texto, que sale entero de la lista de la casa y nunca lleva adentro lo
  * que escribió la persona. Su nombre se escribe al lado, y por eso el dibujo va escondido para el lector de pantalla.
  *
- * Los ojos parpadean y la moneda gira con `premios-vivos.css`. Sin esa hoja, o con movimiento reducido, el dibujo queda quieto y
- * completo.
+ * El lugar está reservado desde el principio y nada salta: mientras la imagen no llegó, o si no llega, se ve la silueta de su color. Los
+ * ojos parpadean y la moneda gira con `premios-vivos.css`. Sin esa hoja, o con menos movimiento, queda quieto y completo.
  */
 
-import { BORDE, PALETA, type Dibujo } from "./dibujos";
-import { LADO, trazos, type Pintable, type Tramo } from "./grilla";
+import type { Dibujo, Pintable } from "./dibujos";
+import { CUADRO, imagenDe, LADO, OJOS } from "./imagen";
 
-const camino = (tramos: readonly Tramo[], paso = 1, desde = 0): string => tramos.map(([x, y, ancho]) => `M${desde + x * paso} ${desde + y * paso}h${ancho * paso}v${paso}h-${ancho * paso}z`).join("");
-const capa = (tramos: readonly Tramo[]): string => Object.entries(PALETA).map(([letra, color]) => [color, camino(tramos.filter((t) => t[3] === letra))]).map(([color, d]) => (d ? `<path fill="${color}" d="${d}"/>` : "")).join("");
-
-/** Un dibujo quieto con sus dos capas: los ojos abiertos y, encima, los párpados. El borde sale medio cuadrito del marco. */
+/**
+ * Un premio quieto, con los ojos abiertos y, encima y escondidos, los ojos cerrados. El recorte de los ojos lleva sus medidas en `style`:
+ * la hoja de una pantalla que estira todos sus dibujos (la del viaje en micro) les gana a los atributos y dibujaba la imagen entera encima.
+ */
 export function dibujoSvg(cual: Pintable, clase = "pv"): string {
-  const t = trazos(cual);
-  return `<svg class="${clase}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LADO} ${LADO}" overflow="visible" shape-rendering="crispEdges" aria-hidden="true">` +
-    `<path fill="${BORDE}" d="${camino(t.borde, 0.5, -1)}"/>${capa(t.dibujo)}<g class="pv-parpados" opacity="0">${capa(t.parpados)}</g></svg>`;
+  const { src, color, silueta, x, y, ancho, alto } = imagenDe(cual), imagen = `<image href="${src}" width="${LADO}" height="${OJOS + alto}"/>`;
+  return `<svg class="${clase}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LADO} ${LADO}" aria-hidden="true">` +
+    `<path class="pv-silueta" transform="scale(${LADO / CUADRO})" fill="${color}" fill-rule="evenodd" stroke="${color}" stroke-width="2" stroke-linejoin="round" d="${silueta}"/>${imagen}` +
+    `<svg class="pv-parpados" style="width:${ancho}px;height:${alto}px;overflow:hidden" opacity="0" x="${x}" y="${y}" width="${ancho}" height="${alto}" viewBox="0 ${OJOS} ${ancho} ${alto}">${imagen}</svg></svg>`;
 }
 
-const ESTRELLA = `<svg class="pv-estrella" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="${PALETA.w}" stroke="${BORDE}" stroke-width=".5" d="M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z"/></svg>`;
+const ESTRELLA = `<svg class="pv-estrella" viewBox="-5 -5 10 10" aria-hidden="true"><path fill="#fff6e9" stroke="#6c4ce0" stroke-width=".7" stroke-linejoin="round" d="M0-4Q.7-.7 4 0 .7.7 0 4-.7.7-4 0-.7-.7 0-4z"/></svg>`;
 
 /** El premio listo para la página: su dibujo o, si es USDC, la moneda con sus dos caras y tres estrellas alrededor. */
 export function premioSvg(cual: Dibujo): string {

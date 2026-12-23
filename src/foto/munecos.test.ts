@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cuaderno, TrazoDePrueba, type Pintada } from "../ayuda-de-pruebas-figura";
+import type { Figura, Plan } from "./medir";
+
+/** Quiénes salen como muñeco en la foto: todos o ninguno. El estudio es de mentira y dice qué se le pidió. */
+const banco = vi.hoisted(() => ({ van: true, faltan: new Set<string>(), pedidos: [] as { clave: string; op: { pose: string; oro: boolean; lado: number; vista: string; ya: boolean } }[] }));
+vi.mock("../games/tres/gente/aparato", () => ({ vanLosRetratos: () => banco.van }));
+vi.mock("../personajes/retrato", () => ({
+  pedirRetratos: async ([clave]: string[], op: { pose: string; oro: boolean; lado: number; vista: string; ya: boolean }) => {
+    banco.pedidos.push({ clave: clave as string, op });
+    return [banco.faltan.has(clave as string) ? null : Object.assign(document.createElement("canvas"), { width: op.lado, height: op.lado })];
+  },
+}));
+
+const ana: Figura = { tipo: "figura", nombre: "Ana Quispe", x: 500, y: 700, celda: 8, nivel: "grande", gesto: "gana", tono: "gana", premio: "Una taza" };
+const beto: Figura = { tipo: "figura", nombre: "Beto Rojas", x: 100, y: 700, celda: 6, nivel: "chico", gesto: 0, tono: "publico" };
+const plan = (...piezas: Figura[]): Plan => ({ w: 1080, h: 1080, piezas });
+
+/** Un pincel que anota: las figuras se pintan con sus trazos, y los muñecos copiando su lienzo. */
+const pincel = (): { c: CanvasRenderingContext2D; copias: { lado: number; x: number; y: number; mide: number }[]; trazos: readonly Pintada[] } => {
+  const copias: { lado: number; x: number; y: number; mide: number }[] = [];
+  const { c, pintadas } = cuaderno();
+  Object.assign(c, { fillRect() {}, drawImage: (r: HTMLCanvasElement, x: number, y: number, mide: number) => void copias.push({ lado: r.width, x, y, mide }) });
+  return { c, copias, trazos: pintadas };
+};
+
+let crearFigurantes: typeof import("./figurantes").crearFigurantes;
+beforeEach(async () => {
+  Object.assign(banco, { van: true, faltan: new Set(), pedidos: [] });
+  vi.resetModules();
+  vi.stubGlobal("Path2D", TrazoDePrueba);
+  HTMLCanvasElement.prototype.getContext = (() => ({ drawImage() {}, fillRect() {} })) as never;
+  ({ crearFigurantes } = await import("./figurantes"));
+});
+
+describe("los muñecos de la foto", () => {
+  it("quien ganó va entero, en dorado y con las manos en alto, y el dorado no es de nadie más", async () => {
+    const f = crearFigurantes("es");
+    await f.preparar?.(plan(ana, beto));
+    expect(banco.pedidos.map((p) => [p.op.pose, p.op.oro, p.op.vista, p.op.ya])).toEqual([["gana", true, "entero", true], ["quieto", false, "entero", true]]);
+    const p = pincel();
+    f.figura(p.c, { ...ana, premio: undefined } as never);
+    expect(p.copias).toHaveLength(1);
+    // Pisa donde se apoyaba su figura, centrado en el mismo lugar.
+    const [m] = p.copias;
+    expect((m?.x ?? 0) + (m?.mide ?? 0) / 2).toBeCloseTo(ana.x, 3);
+    expect((m?.y ?? 0) + (m?.mide ?? 0)).toBeGreaterThan(ana.y - 6 * ana.celda);
+    expect((m?.y ?? 0) + (m?.mide ?? 0)).toBeLessThan(ana.y + ana.celda);
+  });
+
+  it("si falta uno van todos con su figura: nunca mitad y mitad", async () => {
+    const f = crearFigurantes("es");
+    await f.preparar?.(plan(ana));
+    banco.faltan.add(banco.pedidos[0]?.clave ?? "");
+    vi.resetModules();
+    const otra = (await import("./figurantes")).crearFigurantes("es"), p = pincel();
+    await otra.preparar?.(plan(ana, beto));
+    otra.figura(p.c, beto);
+    expect(p.copias).toHaveLength(0);
+    expect(p.trazos.length).toBeGreaterThan(10);
+  });
+
+  it("donde no van no se pide nada, y las tres fotos del mismo sorteo usan los mismos", async () => {
+    banco.van = false;
+    await crearFigurantes("es").preparar?.(plan(ana));
+    expect(banco.pedidos).toEqual([]);
+    banco.van = true;
+    for (let i = 0; i < 3; i++) await crearFigurantes("es").preparar?.(plan(ana, beto));
+    expect(banco.pedidos).toHaveLength(2);
+  });
+
+  it("quien está en una fila de atrás pisa un escalón que llega hasta la placa", async () => {
+    const atras: Figura = { ...beto, y: 600, hasta: 700, tono: "fondo" }, f = crearFigurantes("es");
+    await f.preparar?.(plan(atras));
+    const cajas: number[][] = [], p = pincel();
+    p.c.fillRect = (...a: number[]) => void cajas.push(a);
+    f.figura(p.c, atras);
+    expect(cajas.some(([, y = 0, , h = 0]) => y < 600 && y + h === 700)).toBe(true);
+  });
+});

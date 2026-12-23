@@ -92,7 +92,7 @@
 .s-busca { max-width: 1200px; }
 .s-campo { display: flex; align-items: flex-end; height: 76px; margin-top: 24px; border-radius: 20px; background: var(--s-panel); box-shadow: inset 0 0 0 2px var(--line), 0 6px 0 var(--s-canto); overflow: hidden; }
 .s-campo:focus-within { box-shadow: inset 0 0 0 4px var(--ink), 0 6px 0 var(--s-canto); }
-#s-buscado { flex: none; width: 66px; height: 66px; margin-left: 10px; --fig: #f6efe2; --fig-medio: #bda98b; --fig-detalle: #171126; --fig-borde: #171126; }
+#s-buscado { flex: none; width: 66px; height: 66px; margin-left: 10px; }
 #s-buscado svg { display: block; width: 100%; height: 100%; }
 #s-buscado.vacia { opacity: .28; }
 .s-campo input { flex: 1; min-width: 0; height: 76px; padding: 0 16px; border: 0; background: none; font-size: 23px; font-weight: 800; outline: 0; -webkit-appearance: none; appearance: none; }
@@ -101,8 +101,9 @@
 .s-lista-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: 26px; }
 .s-lista-t h3 { font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
 .names { position: relative; display: flex; flex-wrap: wrap; gap: 8px; max-height: 330px; margin-top: 14px; padding: 4px 4px 14px; overflow: auto; }
-.names i { display: inline-flex; align-items: flex-end; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 46px; overflow-wrap: anywhere; --fig: #f6efe2; --fig-medio: #bda98b; --fig-detalle: #171126; --fig-borde: #171126; }
+.names i { display: inline-flex; align-items: flex-end; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 46px; overflow-wrap: anywhere; }
 .names i > img { align-self: center; width: 26px; height: 26px; }
+/* Su renglón es del color de la letra, así que el contorno va del color de la página: con el de los demás, el pelo se perdía. */
 .names i.match { background: var(--ink); color: var(--paper); }
 .names small { font-size: 16px; }
 .s-carita { flex: none; width: 40px; height: 40px; }

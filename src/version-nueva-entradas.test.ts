@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 describe("el alcance del aviso en las entradas", () => {
   it("cada página del build importa el módulo", () => {
     const config = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8");
-    const paginas = [...config.matchAll(/resolve\(__dirname, "([^"]+\.html)"\)/g)].map((m) => m[1] as string);
+    const paginas = [...config.matchAll(/resolve\(__dirname, "([^"]+\.html)"\)/g)].map((m) => m[1] as string).filter((p) => p !== "404.html");
     expect(paginas.length).toBeGreaterThan(5);
     for (const pagina of paginas) {
       const fuente = readFileSync(new URL(`../${pagina}`, import.meta.url), "utf8");
@@ -20,6 +20,12 @@ describe("el alcance del aviso en las entradas", () => {
         expect(codigo, `${entrada} no importa el aviso de versión nueva`).toMatch(/version-nueva/);
       }
     }
+  });
+
+  it("la página que no existe no lo necesita: no baja nada por su cuenta después de abrirse", () => {
+    // Lo único que llega tarde es la lista de los idiomas, y esa carga es opcional: si falla, no despierta el aviso.
+    expect(readFileSync(new URL("./sitio/no-esta.ts", import.meta.url), "utf8")).not.toMatch(/\bimport\(/);
+    expect(readFileSync(new URL("./idioma.ts", import.meta.url), "utf8")).toContain('cargaOpcional(import("./ui/idiomas"))');
   });
 });
 
