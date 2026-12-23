@@ -6,7 +6,7 @@
 import qrcode from "qrcode-generator";
 import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Contexto } from "../en-el-build";
-import { conPremio, cuadritos, dibujosDeLaGente, estrellas, fotoDelMundo, gente, hechoConStellar, mundo, papelitos, pie, premio, rayos, tx, txHtml, type Textos } from "../piezas";
+import { conPremio, cuadritos, estrellas, fotoDelMundo, gente, hechoConStellar, mundo, papelitos, pie, premio, rayos, tx, txHtml, type Textos } from "../piezas";
 
 /** Los siete juegos del selector, con su clave en el diccionario. */
 export const JUEGOS: readonly (readonly [id: string, clave: string])[] = [
@@ -36,7 +36,7 @@ const entrar = (t: Textos): string => `<div class="hero-ctas"><a class="primary 
 const terminos = (t: Textos): string => txHtml(t, "p", "entrarTerminos", "hero-terminos");
 
 /** Quien ganó en una pantalla chica: la de la sala y la del celular muestran lo mismo. */
-const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores", "termo", { oro: true, aparte: "nora-gana.svg" })}<b>Nora Flores</b>`;
+const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores", "termo", { oro: true, muestra: "más abajo" })}<b>Nora Flores</b>`;
 
 const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}&amp;lead=3">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
 
@@ -88,7 +88,7 @@ export function portada(html: string, c: Contexto): string {
   <section class="s-seccion s-para" id="para-quien">
     ${tx(t, "h2", "sParaT", "s-titulo")}
     <ul>${uso("credencial", 1)}${uso("libro", 2)}${uso("torta", 3)}${uso("bolsa", 4)}</ul>
-    <article class="s-panel s-empresa" data-campana-enlace><div class="s-encima">${conPremio("Rosa Poma", "usdc", { aparte: "rosa.svg" })}</div><div>${tx(t, "h3", "sEmpresaT")}${tx(t, "p", "sEmpresaB")}${tx(t, "a", "ptEmpresaA", "s-boton", ' href="/crear-campana.html"')}</div></article>
+    <article class="s-panel s-empresa" data-campana-enlace><div class="s-encima">${conPremio("Rosa Poma", "usdc", { muestra: "más abajo" })}</div><div>${tx(t, "h3", "sEmpresaT")}${tx(t, "p", "sEmpresaB")}${tx(t, "a", "ptEmpresaA", "s-boton", ' href="/crear-campana.html"')}</div></article>
   </section>
   <section class="s-seccion s-preguntas" id="preguntas">
     ${tx(t, "h2", "faqT", "s-titulo")}
@@ -107,7 +107,6 @@ export function portada(html: string, c: Contexto): string {
   const suelto = (href: string, k: string, mas = ""): string => tx(t, "a", k, `s-solo-portada${mas}`, ` href="${href}"`);
   const menu = '<div class="mas-lista" id="mas-lista">';
   return `${html.slice(0, desde)}${nueva}${html.slice(hasta)}`
-    .replace("<body>", () => `<body>\n${dibujosDeLaGente()}`)
     .replace("<header>", '<header class="s-cab">')
     .replace(menu, () => `${menu}\n          ${suelto("/#sortear", "navSortear", " s-angosta")}\n          ${suelto("/#mis-sorteos", "navMis", " s-angosta")}\n          ${suelto("/precios.html", "navPrecios")}\n          ${suelto("/sorteo-verificable.html", "sComprobar")}`)
     .replace(/<footer>[\s\S]*?<\/footer>/, () => pie(t, "inicio"))

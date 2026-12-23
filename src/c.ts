@@ -78,6 +78,11 @@ async function intentar(): Promise<void> {
     // El enlace del QR de espectadores que puede cambiar (la sala cambió el juego con el QR a la vista): la vista lo
     // vuelve a leer antes del show, así que lleva su referencia y su contador en el fragmento, que no sale del navegador.
     const hash = r.cambia && destino.hash.startsWith("#espectador=") ? `${destino.hash}.${id}.${clave}.${r.n ?? 0}` : destino.hash;
+    // La pizarra de la noche (`juntos/`): la página la lee sola, con el id y la clave de este enlace en el fragmento.
+    if (destino.hash === "#juntos") {
+      location.replace(`${destino.pathname}${preferencias()}#juntos=${id}.${clave}`);
+      return;
+    }
     location.replace(`${destino.pathname}${preferencias(requestedMode(destino.search))}${hash}`);
     return;
   }

@@ -2,6 +2,8 @@
  * Lo que se mueve en el sitio nuevo. Nada nace escondido: la página se lee entera sin este código. Lo que entra al bajar se esconde
  * recién acá, y solo lo que todavía está debajo de lo que se ve.
  */
+import { fundirPremios } from "../premios-vivos/vivos";
+
 const quieto = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** La cabecera toma fondo cuando la página baja, para que se lea encima de todo. */
@@ -28,4 +30,5 @@ function asomarAlBajar(): void {
 }
 
 cabeceraAlBajar();
+fundirPremios(document);
 asomarAlBajar();

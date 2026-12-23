@@ -1,0 +1,17 @@
+/* Los costos: los dos caminos, uno al lado del otro, y la lista plegada. Corrige lo que trae escrito la página. */
+.s-costos .cos-como { max-width: 44em; margin-top: 16px; font-size: 18px; }
+.s-costos .block { box-shadow: 0 7px 0 var(--s-canto); }
+.s-costos .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; margin-bottom: 22px; }
+.s-costos .cos-dl { font-size: 18px; gap: 12px 18px; }
+.s-costos .cos-dl dd { color: var(--ink); }
+.s-costos .block .nota { background: var(--field); box-shadow: none; }
+.s-costos .notas-largas > .nota { display: block; }
+.s-costos .notas-largas > .nota > h3 + * { margin-top: 10px; }
+.s-costos .cos-lista { display: grid; gap: 10px; max-width: none; margin: 4px 0 24px; }
+.s-costos .cos-lista > li { padding: 0; border: 0; }
+.s-costos .cos-lista details { border: 0; border-radius: 16px; background: var(--field); }
+.s-costos details.tecnico .cos-lista summary { min-height: 54px; padding: 8px 18px; font-size: 18px; font-weight: 800; }
+.s-costos .cos-detalle { padding: 0 18px 18px; font-size: 17px; }
+.s-costos .cos-detalle p { margin: 0; font-size: 17px; }
+.s-costos .cos-hash, .s-costos .cos-hash a { font-size: 16px; }
+@media (min-width: 900px) { .s-costos .notas-largas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

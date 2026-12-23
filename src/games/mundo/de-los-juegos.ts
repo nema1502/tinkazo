@@ -104,6 +104,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
       },
       lineas: lineasDe(plan),
       ...(plan.marcadorApagado !== undefined ? { sinContador: plan.marcadorApagado } : {}),
+      ...(plan.alCoronar?.golpeEn !== undefined ? { golpeEn: plan.alCoronar.golpeEn } : {}),
     };
   } catch (e) {
     // El plan no bajó (se cortó la conexión justo): la ronda propia, que ya está acá.

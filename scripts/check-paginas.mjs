@@ -211,8 +211,9 @@ try {
       // las del medio de una página larga nunca entraban en pantalla.
       // Hasta 90 pantallas: la página de marca mide unas 44 en un celular, y con 40
       // las imágenes del final quedaban sin pedir y se contaban como rotas.
+      // De un salto y no deslizando: con el desplazamiento suave de la hoja, en una máquina lenta cada paso quedaba corto.
       for (let i = 0; i < 90; i++) {
-        const fin = await page.eval("window.scrollBy(0, window.innerHeight); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
+        const fin = await page.eval("window.scrollBy({ top: window.innerHeight, behavior: 'instant' }); window.innerHeight + window.scrollY >= document.body.scrollHeight - 2");
         await sleep(120);
         if (fin === true || fin === "true") break;
       }
@@ -254,7 +255,7 @@ try {
       if (r.colgadas > 0) {
         console.log(`  ! ${p}.html ${tema} ${como}: entró el reintento, ${r.colgadas} de ${r.total} imágenes seguían sin terminar (${r.cualesColgadas})`);
         for (let i = 0; i < 90; i++) {
-          const inicio = await page.eval("window.scrollBy(0, -window.innerHeight); window.scrollY <= 0");
+          const inicio = await page.eval("window.scrollBy({ top: -window.innerHeight, behavior: 'instant' }); window.scrollY <= 0");
           await sleep(120);
           if (inicio === true || inicio === "true") break;
         }

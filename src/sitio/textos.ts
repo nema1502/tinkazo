@@ -33,6 +33,11 @@ export const TEXTOS_SITIO = {
     // Precios
     sArmarCampana: "Armá tu campaña",
     sQueQueda: "Qué queda de tu sorteo y por cuánto tiempo",
+    // Sorteo para meetup
+    sGuia: "La guía, en cinco pasos",
+    // La página que no existe
+    sNoEstaT: "Esta página no existe",
+    sNoEstaB: "Si te pasaron un comprobante, abrí el enlace completo, tal cual te llegó: lo que va después del # es el sorteo.",
     // Comprobar
     sP1: "La lista se cerró antes",
     sP2: "El azar es público",
@@ -78,6 +83,9 @@ export const TEXTOS_SITIO = {
     sFinT: "Who wins today?",
     sArmarCampana: "Build your campaign",
     sQueQueda: "What is left of your draw and for how long",
+    sGuia: "The guide, in five steps",
+    sNoEstaT: "This page doesn't exist",
+    sNoEstaB: "If someone sent you a receipt, open the full link exactly as it arrived: everything after the # is the draw.",
     sP1: "The list closed first",
     sP2: "The randomness is public",
     sP3: "Your device redid it and it matches",

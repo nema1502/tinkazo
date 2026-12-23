@@ -818,6 +818,9 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   // Lo que dice la lista al entrar: si mientras se lee su cuenta la persona la cambia, nada se le abre encima.
   const lista = fotoDeLaLista();
   p.ponerSesion(s, true);
+  // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
+  // del sorteo (la lista sellada, la espera, el show) no sale nada encima.
+  if (!enElMomento()) document.dispatchEvent(new Event("tinkazo:entro"));
   void despuesDeEntrar(p, s, true, lista);
 }
 

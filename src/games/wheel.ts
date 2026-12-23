@@ -176,7 +176,7 @@ export function wheelSpin(
     flashK = 1;
     cur = winnerIdx;
     curSmooth = winnerIdx;
-    say(T[getLang()].cWin(winnersLabel(names, winners), winners.length > 1), 1);
+    say(T[getLang()].cWheelWin(winnersLabel(names, winners), winners.length > 1), 1);
     fanfare();
     // A 180 y 340 ms los adornos caían dentro de la fanfarria, que suena al
     // doble de volumen: estaban escritos y no se oían. Después del acorde sí.
@@ -232,7 +232,7 @@ export function wheelSpin(
   function sayIfDue(w: number): void {
     const cues: [number, () => void][] = [
       [0.05, () => say(t("cWheelBuild"), 0.1)],
-      [0.7, () => say(T[getLang()].cWheelSplit(segs, rep), 0.15)],
+      [0.7, () => say(T[getLang()].cWheelSplit(), 0.15)],
       [T_WIND, () => say(t("cWheelCharge"), 0.3)],
       [T_SPIN, () => say(t("cWheelGo"), 0.45)],
       [3.4, () => say(t("cWheelFast"), 0.5)],

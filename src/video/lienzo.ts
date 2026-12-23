@@ -1,6 +1,6 @@
 /** Las piezas con que se pinta el video: el fondo, los rayos, los papelitos, los carteles y la letra. Todo sale de la hora. */
 
-import type { Pintable } from "../premios-vivos/grilla";
+import type { Pintable } from "../premios-vivos/dibujos";
 import { pintarPremio } from "../premios-vivos/lienzo";
 import { acomodar, FUENTE, RENGLON, type Acomodado, type Lugar } from "./letra";
 import type { Medida, Pincel } from "./tipos";
