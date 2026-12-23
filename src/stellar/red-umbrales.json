@@ -8,8 +8,8 @@
     "amarilloXlm": 5,
     "_topePortero": "El portero de Prueba paga hasta 1 XLM por transacción (TOPE_TX_STROOPS en workers/patrocinio). Cuando rige él, el rojo del costo es este, con margen, y no el de Pollar: así la caja roja sale antes del toque y no después de que el portero diga que no. Solo en testnet: en mainnet el rojo ya está por debajo de su tope. Si el portero cambia su tope, este cambia con él: scripts/lib/umbrales-red.test.mjs frena si queda por encima del 90 % del suyo.",
     "topePorteroXlm": 0.9,
-    "_estado": "Estado vivo de Soroban en testnet (objetivo 7.000 MB): un solo nivel, el rojo a 6.000 MB.",
-    "estadoMb": [{ "name": "rojo", "mb": 6000 }]
+    "_estado": "Estado vivo de Soroban en testnet (objetivo 11.000 MB): un solo nivel, el rojo a 9.400 MB.",
+    "estadoMb": [{ "name": "rojo", "mb": 9400 }]
   },
   "mainnet": {
     "_tope": "Max fee previsto para la app de Pollar en mainnet: 1 XLM.",
