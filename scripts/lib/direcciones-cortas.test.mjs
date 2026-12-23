@@ -13,7 +13,11 @@ const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const vercel = leerVercel(join(raiz, "vercel.json"));
 
 /** Las que no se indexan pero se abren a mano o se dicen en voz alta. */
-const TAMBIEN = ["verificar"];
+const TAMBIEN = [
+  "verificar",
+  // Sin esto las toma la regla de los nombres, y contestan que ese evento no existe.
+  "confirmar", "costos", "crear-campana", "equipos", "escucha", "evento", "lista", "participar",
+];
 const cortas = [...paginasPublicas(raiz).filter((f) => f !== "index.html").map((f) => f.replace(/\.html$/, "")), ...TAMBIEN].sort();
 
 /** Los nombres que lleva la regla de las direcciones cortas. */

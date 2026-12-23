@@ -370,3 +370,15 @@ describe("el aviso en «Se te acabaron»", () => {
     cerrarLaVentana();
   });
 });
+
+describe("la compuerta, si el servicio no deja sellar", () => {
+  it("sin lugar hoy dice eso, y si no contesta, lo de siempre", async () => {
+    const { mostrarSinPatrocinio } = await import("./red");
+    for (const [motivo, dice] of [["sin-lugar", "sin-lugar"], ["sin-respuesta", "cerrado"]]) {
+      vi.mocked(mostrarSinPatrocinio).mockClear();
+      h.accesos = [{ que: "cerrado", motivo } as Acceso];
+      expect(await accesoParaSellar(1)).toBe(false);
+      expect(mostrarSinPatrocinio).toHaveBeenCalledWith({ motivo: dice });
+    }
+  });
+});

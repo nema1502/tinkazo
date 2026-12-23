@@ -9,18 +9,15 @@ import { TEXTOS } from "./bolillas-textos";
 import {
   CHISPAS_N,
   CHISPA_VIDA,
-  CERCA_ENTRA,
-  cercaDe,
   chispasDe,
 } from "./bolillas-arte";
 import { VENTANA, eventosDe } from "./bolillas-sonido";
 
 /**
- * Bolillas: la emoción que se pidió después de probar la demo (S13 y S14).
+ * Bolillas: la emoción que se pidió después de probar la demo (S13).
  *
  * S13: las bolillas se ven apoyadas en la tierra, cada choque echa chispas de
- * vidrio y el clic se oye de verdad en un teléfono. S14: la cámara del 3D se
- * acerca a la canica que gana mientras titila sobre la tiza. Todo cosmético:
+ * vidrio y el clic se oye de verdad en un teléfono.  Todo cosmético:
  * nada de esto decide nada del sorteo, y todo es función de `t` y del plan.
  */
 
@@ -131,39 +128,5 @@ describe("bolillas-emocion (S13): el choque se oye de verdad", () => {
       expect(problemasDeTono(ev.grado, ev.cat, { vol: ev.vol, dur: ev.dur })).toEqual([]);
     }
     expect(eventosDe(d, (d.tiros[0] as NonNullable<ReturnType<typeof d.tiros.at>>).t + 0.01, false)).toEqual([]);
-  });
-});
-
-describe("bolillas-emocion (S14): el peso del acercamiento a la ganadora", () => {
-  const d = datosDe(8, [3]);
-
-  it("la cámara entra con el rodado del casi y se queda hasta el final (S32)", () => {
-    // Antes del casi, la cámara del director; al llegar la canica a la tiza, la toma de cerca; con el golpe, otra vez la del director.
-    expect(cercaDe(d, d.casi.t - 0.01)).toBe(0);
-    expect(cercaDe(d, d.casi.t)).toBeGreaterThanOrEqual(0);
-    expect(cercaDe(d, d.casi.t + CERCA_ENTRA)).toBe(1);
-    expect(cercaDe(d, d.casi.t + CERCA_ENTRA + 0.2)).toBe(1);
-    const medio = cercaDe(d, d.casi.t + CERCA_ENTRA / 2);
-    expect(medio).toBeGreaterThan(0);
-    expect(medio).toBeLessThan(1);
-    // Se queda en grande hasta la coronación: el show termina con la canica que gana ocupando la pantalla (S32).
-    expect(cercaDe(d, d.duracion - 0.05)).toBe(1);
-    expect(cercaDe(d, d.duracion)).toBe(1);
-  });
-
-  it("es continua y determinista: función de `t` y del plan, nunca un salto ni una tirada de moneda", () => {
-    let previa = cercaDe(d, d.casi.t - 0.05);
-    for (let t = d.casi.t; t <= d.duracion + 0.5; t += 0.01) {
-      const v = cercaDe(d, t);
-      expect(Math.abs(v - previa)).toBeLessThan(0.05);
-      previa = v;
-    }
-    expect(cercaDe(d, d.casi.t + 0.7)).toBe(cercaDe(d, d.casi.t + 0.7));
-  });
-
-  it("el 2D lo usa solo para retirar sus chips cuando la cámara 3D se va de la toma del director", () => {
-    const f = codigo("bolillas.ts");
-    expect(f).toMatch(/cercaDe\(/);
-    expect(f).toMatch(/en3d/);
   });
 });

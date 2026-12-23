@@ -17,8 +17,8 @@ import type { Camara2D } from "./tipos";
 
 /** Campo de visión vertical: lente larga, como pide el estilo (de 32 a 40 grados). */
 export const FOV = (36 * Math.PI) / 180;
-/** Cuánto mira desde arriba en los palos, en radianes (unos 9 grados): el piso se ve lo justo para el montón. */
-export const ELEVACION = 0.16;
+/** Cuánto mira desde arriba en los palos, en radianes (unos 5 grados): se ve el cielo, y el piso, lo justo para el montón. */
+export const ELEVACION = 0.09;
 /** El giro de entrada: la cámara arranca un poco a la izquierda y vuelve a 0 en `ENTRADA_S` segundos. */
 export const AZIMUT_ENTRADA = 0.05;
 export const ENTRADA_S = 3;
@@ -44,7 +44,7 @@ export function aPantalla(cam: Camara2D, w: number, h: number, x: number, y: num
 
 /**
  * Cuánto mira desde arriba la cámara en este cuadro. Sale de lo que el director ya hizo (el acercamiento, la rotura, la
- * corona), nunca de quién gana: en los palos 9 grados; cuando el director se acerca a la rajadura, sube un poco para
+ * corona), nunca de quién gana: en los palos 5 grados; cuando el director se acerca a la rajadura, sube un poco para
  * verla de frente y de arriba; rota la piñata baja con el caramelo hasta el piso, y con el cartel queda apenas por
  * debajo (un contrapicado leve).
  */
@@ -110,48 +110,24 @@ export function proyectar(pose: Pose3D, w: number, h: number, p: readonly [numbe
 
 export type { Caja } from "./pinata-3d-tipos";
 
-/**
- * Una pieza puesta en el escenario: dónde (en unidades del escenario), cómo gira (los ángulos de `rotation.set(0, giroY,
- * giroZ)` de three.js, en su orden XYZ) y de qué tamaño (`scale.setScalar(tam)`).
- */
-export interface Pieza3D { x: number; y: number; z: number; giroY: number; giroZ: number; tam: number }
+/** Lo que ocupa alguien parado con los brazos en alto y la estrella arriba, en unidades del muñeco: medio ancho, alto y medio fondo. */
+export const CON_LA_ESTRELLA = { medio: 21, alto: 84, fondo: 12 } as const;
 
 /**
- * El primer plano del final se mide en el 3D solo en el celular apaisado: la misma pantalla del acercamiento del 2D
- * (más ancha que alta y con el lado corto de 520 px o menos). En retrato y en la pantalla grande queda el de antes.
+ * La caja en la pantalla de alguien con su estrella en alto: las ocho esquinas de lo que ocupa, llevadas al mundo de three.js con
+ * `alMundo` y proyectadas con `proyectar`. Null si alguna queda detrás de la cámara.
  */
-export const primerPlano = (w: number, h: number): boolean => w > h && h <= 520;
-
-/**
- * La caja en la pantalla de una pieza tal como la dibuja three.js con esta pose: cada punto de su silueta (`puntos`, de a
- * tres, en unidades de la pieza, agrandados `k` veces como su contorno), girado, escalado, llevado al escenario (que
- * está en `y = base.y` y mide `base.s` por unidad) y proyectado con `proyectar`. Null si algún punto queda detrás de la
- * cámara.
- */
-export function cajaEnPantalla(
-  pose: Pose3D, w: number, h: number, base: { y: number; s: number }, pieza: Pieza3D, puntos: ArrayLike<number>, k = 1,
-): Caja | null {
-  const cy = Math.cos(pieza.giroY), sy = Math.sin(pieza.giroY);
-  const cz = Math.cos(pieza.giroZ), sz = Math.sin(pieza.giroZ);
-  const t = pieza.tam * k;
-  const p: V3 = [0, 0, 0];
+export function cajaDePersona(pose: Pose3D, w: number, h: number, en: { x: number; y: number; z: number; esc: number }, alMundo: (x: number, y: number, z: number) => [number, number, number]): Caja | null {
+  const { medio, alto, fondo } = CON_LA_ESTRELLA;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i + 2 < puntos.length; i += 3) {
-    const ax = puntos[i]! * t, ay = puntos[i + 1]! * t, az = puntos[i + 2]! * t;
-    // Primero el giro en el plano (z) y después el de su eje vertical (y), como la matriz de three.js con orden XYZ.
-    const bx = ax * cz - ay * sz, by = ax * sz + ay * cz;
-    const ox = bx * cy + az * sy, oz = -bx * sy + az * cy;
-    p[0] = (pieza.x + ox) * base.s;
-    p[1] = base.y + (pieza.y + by) * base.s;
-    p[2] = (pieza.z + oz) * base.s;
-    const q = proyectar(pose, w, h, p);
+  for (const sx of [-medio, medio]) for (const y of [0, alto]) for (const sz of [-fondo, fondo]) {
+    const q = proyectar(pose, w, h, alMundo(en.x + sx * en.esc, en.y + y * en.esc, en.z + sz * en.esc));
     if (!q) return null;
-    if (q.x < x0) x0 = q.x;
-    if (q.x > x1) x1 = q.x;
-    if (q.y < y0) y0 = q.y;
-    if (q.y > y1) y1 = q.y;
+    x0 = Math.min(x0, q.x);
+    x1 = Math.max(x1, q.x);
+    y0 = Math.min(y0, q.y);
+    y1 = Math.max(y1, q.y);
   }
-  if (x0 > x1) return null;
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
@@ -219,15 +195,6 @@ export class Proyector {
     fuera[1] = yPlano;
     fuera[2] = this.oz + this.dz * k;
     return fuera;
-  }
-
-  /**
-   * Cuánto hay que estirar en vertical una figura plana (el chico) puesta en el plano de la piñata para que en la pantalla
-   * conserve las proporciones del 2D: una tarjeta vertical vista desde arriba se acorta por el coseno del ángulo del rayo.
-   */
-  estiramiento(x: number, y: number): number {
-    this.rayo(x, y);
-    return Math.hypot(this.dy, this.dz) / Math.max(1e-6, Math.abs(this.dz));
   }
 
   /** Cuánto mide hacia adelante de la cámara un punto del 3D. */

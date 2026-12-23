@@ -67,6 +67,8 @@ export interface Relojes {
   /** La hora de la ronda según este aparato, en segundos (el reloj de pared con el desfase medido). */
   horaDeLaRonda?: () => number;
   signal?: AbortSignal;
+  /** Cuándo llegó de verdad la respuesta de `url`, en el reloj monótono, o null si no se sabe. Sin decirlo, lo que anotó el navegador. */
+  cuandoLlego?: (url: string) => Promise<number | null>;
 }
 
 interface Pedido {
@@ -82,8 +84,51 @@ const relojMonotono = (): number => performance.now();
 /** En las pruebas nadie sale a la red sin pedirlo: sin un `fetch` propio, no hay ancla ni medida (quien llama sigue como siempre). */
 const enPruebas = (): boolean => import.meta.env?.MODE === "test";
 
+/** Cuándo terminó de llegar cada respuesta del servicio, según el navegador. */
+const anotadas = new Map<string, number>();
+let anotador: PerformanceObserver | null = null;
+
+/**
+ * La hora de llegada que anota el navegador, que no espera a la página. Con la página ocupada (la herramienta arma el lugar del juego, o
+ * el show prepara sus figuras) el código se entera de la respuesta segundos después: la sala se creía a horario con el reloj atrasado,
+ * les escribía a los celulares una hora corrida, y ellos mostraban a quien ganó antes que ella. Donde no se puede saber, queda la hora
+ * en que se enteró el código, como siempre.
+ */
+function loQueAnotoElNavegador(): (url: string) => Promise<number | null> {
+  const guardar = (l: PerformanceEntryList): void => {
+    for (const e of l) if (new URL(e.name).origin === RELAY_QUE_RETIENE) anotadas.set(e.name, (e as PerformanceResourceTiming).responseEnd);
+  };
+  try {
+    if (!anotador && typeof PerformanceObserver === "function") {
+      anotador = new PerformanceObserver((l) => guardar(l.getEntries()));
+      anotador.observe({ type: "resource" });
+    }
+  } catch {
+    anotador = null;
+  }
+  return async (url) => {
+    if (!anotador) return null;
+    guardar(anotador.takeRecords());
+    // El aviso del navegador puede venir en el turno que sigue.
+    if (!anotadas.has(url)) await dormirDeVerdad(0);
+    guardar(anotador.takeRecords());
+    const fin = anotadas.get(url) ?? null;
+    anotadas.delete(url);
+    return fin;
+  };
+}
+
+type Pide = Required<Pick<Relojes, "fetchFn" | "ahora" | "cuandoLlego">> & Pick<Relojes, "signal">;
+const conQuePedir = (op: Relojes): Pide => ({
+  fetchFn: op.fetchFn ?? fetch,
+  ahora: op.ahora ?? relojMonotono,
+  // Con un reloj de mentira, lo que anotó el navegador es de otro reloj.
+  cuandoLlego: op.cuandoLlego ?? (op.ahora ? async () => null : loQueAnotoElNavegador()),
+  ...(op.signal ? { signal: op.signal } : {}),
+});
+
 /** Un pedido al servicio que retiene, con su hora de salida y de llegada. null si no contestó. */
-async function pedir(url: string, ronda: number | "latest", r: Required<Pick<Relojes, "fetchFn" | "ahora">> & Pick<Relojes, "signal">): Promise<Pedido | null> {
+async function pedir(url: string, ronda: number | "latest", r: Pide): Promise<Pedido | null> {
   const ctl = new AbortController();
   const corta = (): void => ctl.abort();
   r.signal?.addEventListener("abort", corta, { once: true });
@@ -93,9 +138,11 @@ async function pedir(url: string, ronda: number | "latest", r: Required<Pick<Rel
     // Suelto, nunca como método de `r`: el `fetch` del navegador falla si `this` es otro objeto (Illegal invocation).
     const pedirAlServicio = r.fetchFn;
     const res = await pedirAlServicio(url, { cache: "no-store", signal: ctl.signal });
-    const llegada = r.ahora();
-    if (!res.ok) return { estado: res.status, firma: null, ronda: null, enviado, llegada };
+    const seEntero = r.ahora();
+    if (!res.ok) return { estado: res.status, firma: null, ronda: null, enviado, llegada: seEntero };
     const cuerpo: unknown = await res.json();
+    const anotada = await r.cuandoLlego(url);
+    const llegada = anotada !== null && anotada > enviado && anotada < seEntero ? anotada : seEntero;
     const n = ronda === "latest" ? rondaDe(cuerpo) : ronda;
     return { estado: res.status, firma: n !== null ? readRound(cuerpo, n) : null, ronda: n, enviado, llegada };
   } catch {
@@ -110,7 +157,7 @@ const urlDe = (ronda: number): string => roundEndpoint(RELAY_QUE_RETIENE, ronda,
 const urlUltima = (): string => `${RELAY_QUE_RETIENE}/${QUICKNET.chainHash}/public/latest`;
 
 /** La ida y vuelta hasta el servicio, con dos rondas ya nacidas (la segunda va por la conexión ya abierta). */
-async function idaYVuelta(round: number, r: Required<Pick<Relojes, "fetchFn" | "ahora">> & Pick<Relojes, "signal">): Promise<number | null> {
+async function idaYVuelta(round: number, r: Pide): Promise<number | null> {
   let mejor: number | null = null;
   for (const vieja of [round - 3, round - 2]) {
     const p = await pedir(urlDe(vieja), vieja, r);
@@ -127,7 +174,7 @@ async function idaYVuelta(round: number, r: Required<Pick<Relojes, "fetchFn" | "
  */
 export async function anclaDeLaRonda(round: number, op: Relojes = {}): Promise<Ancla | null> {
   if (!op.fetchFn && enPruebas()) return null;
-  const r = { fetchFn: op.fetchFn ?? fetch, ahora: op.ahora ?? relojMonotono, ...(op.signal ? { signal: op.signal } : {}) };
+  const r = conQuePedir(op);
   const dormir = op.dormir ?? dormirDeVerdad;
   const hora = op.horaDeLaRonda ?? horaDeLaRondaAhora;
   const nace = roundTime(round);
@@ -208,6 +255,8 @@ interface Medida {
   comprobado: boolean;
   /** Desde esta llegada (reloj monótono, ms), la hora de la ronda es por lo menos `hora` (segundos). */
   piso: { llegada: number; hora: number } | null;
+  /** La ida y vuelta de esa medida (ms). */
+  idaYVuelta?: number;
 }
 
 let medida: Medida = { desfase: 0, comprobado: false, piso: null };
@@ -216,6 +265,12 @@ let medida: Medida = { desfase: 0, comprobado: false, piso: null };
 export const desfaseDeLaRonda = (): number => medida.desfase;
 /** Si la hora de la ronda se midió con un pedido retenido. */
 export const relojComprobado = (): boolean => medida.comprobado;
+/**
+ * Lo que puede ir atrasada la hora medida, en ms: lo que tarda en volver la respuesta, la mitad de la ida y vuelta. Con un
+ * wifi lento la sala cree que es más temprano, y la hora que les escribe a los celulares (`juntos/sala.ts`) sale corrida.
+ * null sin medida comprobada.
+ */
+export const atrasoDeLaMedida = (): number | null => (medida.comprobado && medida.idaYVuelta !== undefined ? medida.idaYVuelta / 2 : null);
 /** La hora de la ronda según este aparato, en segundos. */
 export function horaDeLaRonda(pared: () => number = () => Date.now() / 1000): number {
   return pared() + medida.desfase;
@@ -243,6 +298,14 @@ export function partirDelDesfase(desfase: number | null): void {
   medida = { ...medida, desfase, comprobado: false };
 }
 
+/**
+ * El aparato durmió o le cambiaron la hora: la medida de antes ya no vale, y si la que sigue no sale (sin internet al
+ * despertar), tampoco vuelve a valer. El piso se queda: nunca pone a nadie delante.
+ */
+export function olvidarLaMedida(): void {
+  medida = { ...medida, comprobado: false };
+}
+
 /** Para las pruebas: el reloj sin medir, y sin anclas pedidas. */
 export function olvidarElReloj(): void {
   medida = { desfase: 0, comprobado: false, piso: null };
@@ -256,7 +319,7 @@ export function olvidarElReloj(): void {
  */
 export async function medirElReloj(op: Relojes & { pared?: () => number } = {}): Promise<{ comprobado: boolean }> {
   if (!op.fetchFn && enPruebas()) return { comprobado: medida.comprobado };
-  const r = { fetchFn: op.fetchFn ?? fetch, ahora: op.ahora ?? relojMonotono, ...(op.signal ? { signal: op.signal } : {}) };
+  const r = conQuePedir(op);
   const pared = op.pared ?? (() => Date.now() / 1000);
   const ultima = await pedir(urlUltima(), "latest", r);
   if (!ultima || ultima.estado !== 200 || ultima.ronda === null) return { comprobado: medida.comprobado };
@@ -264,11 +327,12 @@ export async function medirElReloj(op: Relojes & { pared?: () => number } = {}):
   const ref = ultima.llegada - ultima.enviado;
   for (const siguiente of [L + 1, L + 2]) {
     const p = await pedir(urlDe(siguiente), siguiente, r);
-    const enPared = pared();
+    // La hora de pared en que llegó, no la de ahora.
+    const enPared = pared() - (p ? r.ahora() - p.llegada : 0) / 1000;
     if (!p || p.estado !== 200 || !p.firma) break;
     if (p.llegada - p.enviado > ref + RETENIDO_SI_TARDA_MAS_MS) {
       const hora = roundTime(siguiente);
-      medida = { desfase: hora + AVISO_Y_VUELTA_S - enPared, comprobado: true, piso: { llegada: p.llegada, hora } };
+      medida = { desfase: hora + AVISO_Y_VUELTA_S - enPared, comprobado: true, piso: { llegada: p.llegada, hora }, idaYVuelta: ref };
       return { comprobado: true };
     }
   }

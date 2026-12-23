@@ -1,0 +1,94 @@
+/* La foto de la noche (#773): el escenario con todos los que ganaron. Va con ganaron.ts. Lo que se mueve solo es transform y opacity. El
+   amarillo es de quien gana: en un orden de turnos no está. */
+body[data-mundo] :is(.sala.sg-todos:not(.sg-amigo), #_#_) { background: #0e0a18; }
+.sg-todos > :is(.sg-titulo, .sg-tabla) { position: relative; z-index: 4; }
+body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) { color: var(--sg-oro); text-shadow: 0 .07em 0 #7a5410, 0 .2em .6em rgb(255 210 77 / .35); }
+body[data-mundo] :is(.sg-todos .sg-entre, #_#_) { text-shadow: 0 0 .4em #0e0a18; }
+
+.sg-noche, .sg-mundo, .sg-disparo { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sg-mundo { inset: -3%; background: center / cover no-repeat; filter: brightness(.5) saturate(1.15); }
+.sg-noche::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(14 10 24 / .78), rgb(14 10 24 / .12) 32%, rgb(14 10 24 / .24) 58%, #0e0a18 92%); }
+.sg-rayos { position: absolute; left: 50%; top: 46%; width: 210vmax; height: 210vmax; margin: -105vmax 0 0 -105vmax; background: repeating-conic-gradient(rgb(255 210 77 / .13) 0 11.5deg, transparent 0 25.714deg); border-radius: 50%; animation: sg-gira 44s linear infinite; }
+@keyframes sg-gira { to { transform: rotate(360deg); } }
+.sg-halo { position: absolute; left: 50%; top: 46%; width: 130vmin; height: 130vmin; margin: -65vmin 0 0 -65vmin; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 210 77 / .42), rgb(255 210 77 / .14) 48%, rgb(255 210 77 / 0)); animation: sg-late 1.3s ease-in-out infinite; }
+@keyframes sg-late { 50% { transform: scale(1.08); opacity: .8; } }
+.sg-luz { position: absolute; top: -6vh; width: 34vmax; height: 104vh; transform-origin: 50% 0; background: linear-gradient(rgb(255 236 180 / .3), rgb(255 236 180 / .05) 78%, rgb(255 236 180 / 0)); clip-path: polygon(46% 0, 54% 0, 94% 100%, 6% 100%); animation: sg-barre 5.2s ease-in-out infinite alternate; }
+.sg-luz-1 { left: -4vmax; }
+.sg-luz-2 { left: calc(50% - 17vmax); animation-duration: 6.8s; animation-delay: -2s; animation-direction: alternate-reverse; }
+.sg-luz-3 { right: -4vmax; animation-duration: 5.9s; animation-delay: -3s; animation-direction: alternate-reverse; }
+@keyframes sg-barre { from { transform: rotate(-15deg); } to { transform: rotate(13deg); } }
+.sg-papel { position: absolute; top: -24px; animation: sg-papel var(--s) linear var(--r) infinite; }
+@keyframes sg-papel { 25% { transform: translate(var(--dx), 27vh) rotate(140deg) scaleX(-1); } 50% { transform: translateY(54vh) rotate(260deg); } 75% { transform: translate(calc(var(--dx) * -1), 81vh) rotate(400deg) scaleX(-1); } 100% { transform: translateY(110vh) rotate(520deg); } }
+.sg-disparo { z-index: 30; background: #fff; opacity: 0; }
+
+/* El resto de la gente, a oscuras, adelante de todo: atrás de los botones. */
+.sg-gente { --fig-aire: #171126; --fig-lejos: .6; position: absolute; z-index: 3; left: -12px; right: -12px; bottom: 0; height: 74px; pointer-events: none; }
+.sg-gente i { position: absolute; animation: sg-ola 1.6s ease-in-out var(--o) infinite; }
+.sg-gente canvas { position: absolute; left: 21%; bottom: 0; width: 58%; height: 58%; }
+@keyframes sg-ola { 0%, 14%, 60%, 100% { transform: translateY(22%); } 34% { transform: none; } }
+
+/* ---------- Arriba de los bloques ---------- */
+.sg-bloques:not(.sg-en-lista) { display: block; overflow: visible; margin: 1vh 0 0; padding: 0; }
+.sg-bloques:not(.sg-en-lista) > li { position: absolute; display: block; min-height: 0; padding: 0; background: none; box-shadow: none; animation: none; translate: -50% 0; cursor: pointer; }
+.sg-bloques { --fig-brillo: none; --fig-brillo-2: none; }
+.sg-bloques:not(.sg-en-lista) .sg-quien { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--alto) - 2px); width: var(--fg); height: var(--fg); margin: 0 0 0 calc(var(--fg) / -2); animation: none; }
+/* El muñeco es la cabeza y los hombros: mide y se mete atrás del bloque como en la escena de una persona, y el premio queda en alto. */
+.sg-bloques .sg-quien > canvas { position: absolute; left: 18.3%; bottom: -3.7%; width: 63.4%; height: 63.4%; }
+.sg-bloques .sg-quien:has(> canvas) .sg-cosa { left: 32%; top: 8%; width: 36%; height: 36%; }
+/* El dorado va de cuerpo entero y levanta su premio con una mano, al costado (`EN_ALTO`). */
+.sg-bloques .sg-quien.sg-alza > canvas { left: -1.3%; bottom: -2%; width: 84%; height: 84%; }
+.sg-bloques .sg-quien.sg-alza .sg-cosa { left: 54.7%; top: 17%; width: 35%; height: 35%; }
+.sg-bloques:not(.sg-en-lista) .sg-quien > canvas { transform-origin: 50% 100%; animation: sg-baila 1.12s cubic-bezier(.4, 0, .6, 1) var(--d) infinite; }
+@keyframes sg-baila { 0%, 100% { transform: rotate(-2.6deg) scale(1.01, .98); } 25%, 75% { transform: translateY(-3.4%) scale(.985, 1.025); } 50% { transform: rotate(2.6deg) scale(1.01, .98); } }
+.sg-bloques .sg-quien .sg-cosa { position: absolute; }
+/* Hasta que llega su muñeco, el premio ocupa su lugar, grande y con su resplandor, y después pasa a su mano. */
+.sg-bloques .sg-vacio .sg-cosa { left: 11%; top: 24%; width: 78%; height: 78%; background: radial-gradient(closest-side, rgb(255 210 77 / .55), rgb(255 210 77 / 0)); }
+.sg-bloques .sg-quien:not(.sg-vacio) .sg-regalo { display: none; }
+/* En la lista, el lugar sin nada va al final del renglón. Con su premio, o en dos columnas, queda adelante: ahí llega su muñeco y el nombre no se corre. */
+:not(.sg-dos) > li > .sg-vacio:empty { order: 9; }
+@media (prefers-reduced-motion: no-preference) { .sg-bloques .sg-cosa { transition: left .35s, top .35s, width .35s, height .35s; } }
+.sg-bloques .sg-quien .sg-cosa > * { animation: sg-alto .56s cubic-bezier(.4, 0, .6, 1) var(--d) infinite alternate; }
+@keyframes sg-alto { from { transform: translateY(5%) rotate(-7deg); } to { transform: translateY(-8%) rotate(7deg); } }
+.sg-bloques:not(.sg-en-lista) .sg-dice { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; min-width: 0; height: var(--alto, auto); padding: .5em .3em .4em; border-radius: .5em .5em 0 0; background: linear-gradient(#3a2c52, #241a36 72%); box-shadow: inset 0 5px 0 var(--sg-oro), 0 0 0 2px #0f0a1c; text-align: center; }
+.sg-bloques:not(.sg-en-lista) .sg-dice > b { line-height: 1.06; text-wrap: balance; }
+.sg-bloques:not(.sg-en-lista) .sg-premio { color: var(--sg-oro); font-weight: 800; font-size: max(16px, .86em); }
+.sg-bloques:not(.sg-en-lista) em { font-size: 16px; }
+.sg-mayor { --fig-brillo: #665334; --fig-brillo-2: #be9c42; }
+.sg-bloques:not(.sg-en-lista) .sg-mayor .sg-dice { background: linear-gradient(var(--sg-oro), #e0a32a 86%); color: #191919; box-shadow: inset 0 5px 0 #fff1b8, 0 0 0 2px #0f0a1c, 0 0 60px rgb(255 210 77 / .4); }
+.sg-bloques:not(.sg-en-lista) .sg-mayor :is(.sg-premio, em) { color: #4a3003; }
+/* No está: al pie de cada bloque. Con varias filas, o en el celular, sale al tocar a la persona, y con el teclado al llegar a ella. */
+.sg-bloques:not(.sg-en-lista) .sg-ausente { margin: auto auto 0; padding-top: 6px; }
+body[data-mundo] :is(.sg-bloques:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_) { padding: 0 12px; background: rgb(15 10 28 / .5); color: #f6efe2; box-shadow: none; font-size: 16px; }
+.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) { position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; margin: 0; padding: 0; translate: -50% 0; border-radius: 14px; }
+.sg-varias-filas:not(.sg-en-lista) li:not(.sg-tocado, :focus-within) .sg-ausente { opacity: 0; pointer-events: none; }
+.sg-bloques:not(.sg-en-lista) .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; flex-wrap: wrap; justify-content: center; width: max(100%, 230px); margin: 0; padding: 12px; border-radius: 18px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .6), inset 0 0 0 1.5px #5a4c74; }
+body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_#_) { background: var(--sg-tinta); color: #191919; box-shadow: 0 4px 0 rgb(15 10 28 / .6); }
+.sg-bloques li:has(.ausente-q) { z-index: 20 !important; }
+
+/* La lista, sobre la misma escena. Cada renglón mide lo que lleva adentro (`show.css`), también con su pregunta abierta: si no entran, se recorre. */
+.sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) li { background: rgb(42 32 64 / .93); }
+.sg-en-lista .sg-quien { position: relative; width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
+.sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques, .sg-turnos) .sg-premio, .sg-en-lista .sg-premio { color: var(--sg-oro) !important; }
+@media (min-width: 700px) { .sg-gente { height: 13vh; } }
+@media (max-width: 699px) {
+  .sg-todos .sg-abajo .hero-terminos { align-self: center; }
+}
+@media (max-width: 359px) {
+  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
+  /* Entre el QR y la X entra entero. */
+  body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 96px; }
+  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_) { padding: 0 56px 0 106px; font-size: 27px; }
+}
+/* Bajita: el título, los botones y lo que se lee van en un renglón cada uno, y el resto es de quienes ganaron. */
+@media (max-height: 520px) {
+  /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
+  .sg-con-qr .sg-bloques:not(.sg-en-lista) { margin-left: calc(var(--sg-lq) + 14px); }
+  body[data-mundo] :is(.sala.sg-todos:not(.sg-amigo), #_#_) { padding-top: 8px; padding-bottom: 12px; }
+  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
+  body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }
+  .sg-todos .sg-entre { display: inline; margin-left: .6em; }
+  .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
+  .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
+  .sg-gente { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sg-gente i { transform: translateY(12%); } }

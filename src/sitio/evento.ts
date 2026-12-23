@@ -4,6 +4,7 @@
  */
 import { conSalida } from "../carga-con-salida";
 import { texto } from "../idioma";
+import { listaDelSorteo } from "../lista-cerrada";
 import { icono } from "./iconos";
 import "./movimiento";
 import { sinFlecha } from "./textos";
@@ -43,7 +44,11 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   figuras.dataset.cuantos = String(Math.min(3, nombres.length));
   // Los dibujos bajan recién con una tarjeta a la vista. Todo sale de la casa: el nombre y el premio solo eligen cuáles.
   const premio = cabeza.querySelector("h2")?.textContent ?? "";
-  if (nombres.length) void conSalida(import("./figuras"), (f) => void (figuras.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(premio), estado === "ok")), () => undefined);
+  const deLaLista = listaDelSorteo(lugar) ?? nombres;
+  if (nombres.length) void conSalida(import("./figuras"), async (f) => {
+    const de = await f.conLaLista(deLaLista);
+    await f.ponerGanadores(figuras, nombres, nombres.map(() => f.dibujoDelPremio(premio)), estado === "ok", de, () => figuras.isConnected);
+  }, () => void (figuras.dataset.cuantos = "0"));
   const marca = document.createElement("span");
   marca.className = "s-estado";
   marca.setAttribute("aria-hidden", "true");
@@ -72,10 +77,20 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   titulo.addEventListener("click", () => elegidos.set(lugar, !detalle.open));
 }
 
+/** Los muñecos, sin que nadie los espere. */
+const traerlos = (): void => void conSalida(import("./figuras"), (f) => f.yaSeVio(), () => undefined);
+/** Lo que se espera el veredicto con todos los sorteos ya mirados, en ms: si la red no contesta por otros sellos, la gente aparece igual. */
+const TOPE_DEL_VEREDICTO_MS = 5000;
+let tope = 0;
+
 function pintar(): void {
-  document.querySelectorAll<HTMLElement>("#ev-lista > .ev-sorteo").forEach(vestir);
-  const escena = $("s-escena"), caja = $("ev-veredicto");
-  if (escena && caja) escena.dataset.estado = ["ok", "partial", "bad"].find((e) => caja.classList.contains(e)) ?? "working";
+  const tarjetas = [...document.querySelectorAll<HTMLElement>("#ev-lista > .ev-sorteo")];
+  tarjetas.forEach(vestir);
+  const escena = $("s-escena"), caja = $("ev-veredicto"), dicho = ["ok", "partial", "bad"].find((e) => caja?.classList.contains(e));
+  if (escena && caja) escena.dataset.estado = dicho ?? "working";
+  // Los muñecos bajan recién con el veredicto dicho: lo que se comprueba no espera a nadie.
+  if (dicho && tarjetas.length) traerlos();
+  else if (tarjetas.length && tarjetas.every((x) => x.dataset.estado !== "working")) tope ||= window.setTimeout(traerlos, TOPE_DEL_VEREDICTO_MS);
   // Si algo no cuadra la página pide no compartirlo: entonces tampoco ofrece mandarlo.
   document.querySelector(".s-barra")?.classList.toggle("s-sin-mandar", escena?.dataset.estado === "bad");
 }

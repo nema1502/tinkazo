@@ -9,7 +9,7 @@
 .campana-grande [hidden] { display: none !important; }
 
 /* Con el panel de la campaña en pantalla, el cuadro de la lista de siempre no estorba: queda solo el panel y su principal. */
-body:has(#cpo-panel) :is(#origenes, #mas-formas, #lista-cab, #ta, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }
+body:has(#cpo-panel) :is(#origenes, #mas-formas, #lista-cab, #ta, .cuadro, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }
 /* Sin el cuadro tampoco va Otro nombre, que baja de renglón en él. */
 body:has(#cpo-panel) #btn-otro-nombre { display: none !important; }
 /* Elegir, vista previa, inscripción abierta y confirmar: lo único que hay para tocar es el panel. Sin el editor de la lista debajo
@@ -52,7 +52,7 @@ body:has(#cpo-panel:is([data-vista="tus"], [data-vista="seguir"], [data-vista="t
    cuanto sabe que el panel se va a montar (`ui/campana-arranque.ts`) y lo saca cuando el panel ya está o no se pudo montar.
    Es lo mismo que se esconde mientras el panel carga. */
 html[data-campana] body:not(:has(#cpo-panel)) :is(
-    #origenes, #mas-formas, #lista-cab, #ta, #lista-cuenta, #lista-cuenta-nota, #btn-otro-nombre, #btn-stand, #mas-opciones, #premio-campo,
+    #origenes, #mas-formas, #lista-cab, #ta, .cuadro, #lista-cuenta, #lista-cuenta-nota, #btn-otro-nombre, #btn-stand, #mas-opciones, #premio-campo,
     #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #tecla-terminos, #freeze-hint, #sec-participants > .head,
     #btn-ensayo, #btn-interactivos, #cupo-linea, #gate, #turnos-opcion, #como-panel, #siguiente
   ) {
@@ -62,7 +62,7 @@ html[data-campana] body:not(:has(#cpo-panel)) :is(
    estado del sello y la aceptación de los términos, que llevan los errores). Sin los nombres, el stand, el ejemplo, los juegos
    interactivos, la lista en grande, las bases, el selector de modo ni el título Participantes: la acción principal es una sola. */
 body:has(#cpo-panel:is([data-vista="cerrada"], [data-vista="sellada"], [data-vista="sorteada"])) :is(
-    #btn-stand, #mas-opciones, #premio-campo, #ganadores-control, #btn-sala, #btn-ensayo, #btn-interactivos, #freeze-hint,
+    #btn-stand, #mas-opciones, #premio-campo, #ganadores-control, #btn-sala, #btn-invitar, #btn-ensayo, #btn-interactivos, #freeze-hint,
     #names, #rules-pre-row, #turnos-opcion, #btn-varias, #como-panel, #sec-participants > .head
   ) {
   display: none !important;
@@ -95,6 +95,8 @@ body:has(#cpo-panel[data-borrador][data-vista="previa"]) #sec-participants { mar
 }
 /* El aviso de la campaña por activar en Prueba (campana-pendiente.ts): el mismo aire bajo la cabecera. */
 .cpo-panel.cpo-pendiente { margin-top: 28px; }
+/* Con la portada nueva la cabecera va fija encima de la página: el aviso empieza debajo de ella. */
+body:not([data-vista="app"]):has(.s-cab) .cpo-panel.cpo-pendiente { margin-top: calc(106px + env(safe-area-inset-top, 0px)); }
 @media (min-width: 700px) { .cpo-panel.cpo-pendiente { max-width: 640px; margin-inline: auto; } }
 /* Mientras falta pagar el servicio, el premio grande no se muestra: debajo del título se leería como lo que falta pagar. */
 .cpo-panel[data-comision]:not([data-comision="pagada"]) > .cpo-previa { display: none; }

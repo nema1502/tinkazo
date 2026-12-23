@@ -1,0 +1,49 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { conGratisMes, fechaDeLosTerminos, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { DIA_DEL_EVENTO_COMO_UNO, EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
+import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+
+/**
+ * La hora desde la que un evento entero cuenta como uno se escribe en un solo lugar (`evento-desde.ts`). Los documentos y los textos que
+ * la dicen con palabras tienen que decir la misma: si la hora cambia, esta prueba nombra cuáles quedaron atrás.
+ */
+
+const enBolivia = (op: Intl.DateTimeFormatOptions, idioma = "es-BO"): string => new Intl.DateTimeFormat(idioma, { timeZone: "America/La_Paz", ...op }).format(new Date(EVENTO_COMO_UNO_DESDE_S * 1000));
+/** "23 de diciembre de 2026" */
+const DIA = enBolivia({ day: "numeric", month: "long", year: "numeric" });
+const HORA = enBolivia({ hour: "2-digit", minute: "2-digit", hour12: false });
+
+describe("la hora desde la que un evento entero cuenta como uno", () => {
+  it("es una hora de verdad, en segundos", () => {
+    expect(Number.isInteger(EVENTO_COMO_UNO_DESDE_S)).toBe(true);
+    expect(DIA).toMatch(/^\d{1,2} de [a-z]+ de 2\d{3}$/);
+  });
+
+  it.each(["docs/protocolo.md", "docs/amenazas.md", "docs/evento.md"])("%s dice el mismo día y la misma hora", (f) => {
+    expect(readFileSync(f, "utf8")).toContain(`${DIA} a las ${HORA} de Bolivia`);
+  });
+
+  it("los Términos valen desde ese día y lo dicen primero, con la regla escrita, en los dos idiomas", () => {
+    const en = enBolivia({ day: "numeric", month: "long", year: "numeric" }, "en-US");
+    expect(fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO)).toEqual({ es: DIA, en });
+    const primera = {
+      es: `Vigentes desde el ${DIA}, cuando sumamos el evento entero que cuenta como uno solo. El `,
+      en: `In effect since ${en}, when we added whole events that count as one. On `,
+    };
+    const html = readFileSync("terminos.html", "utf8");
+    const fuente = readFileSync("src/i18n.ts", "utf8");
+    for (const l of ["es", "en"] as const) {
+      // La misma frase que arma el sitio cuando se suma otra cosa, en cada lugar donde está escrita.
+      expect(vigenciaDeLosTerminos(l, [{ sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO }, { sumado: "errores", fecha: "2026-12-16" }]).startsWith(primera[l]), l).toBe(true);
+      expect(String(TEXTOS_MODO_OFICIAL[l].tmMore4).startsWith(primera[l]), l).toBe(true);
+      expect(fuente, l).toContain(`tmMore4: "${primera[l]}`);
+      expect(String(T[l].tmUnoA).startsWith(l === "es" ? `Desde el ${DIA}, un evento es` : `Since ${en}, an event is`), l).toBe(true);
+      // Con el gratis por mes prendido, lo de esta fecha sigue primero.
+      expect(conGratisMes(String(TEXTOS_MODO_OFICIAL[l].tmMore4), l, 5).startsWith(primera[l]), l).toBe(true);
+    }
+    expect(html).toContain(`<li data-i="tmMore4">${primera.es}`);
+    expect(html).toContain(`<p data-i="tmUnoA">Desde el ${DIA}, un evento es`);
+  });
+});

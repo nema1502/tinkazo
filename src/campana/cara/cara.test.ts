@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
 /** La gente y los premios del celular: acompañan a la pantalla y no la cambian. */
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asentar, prepararCelular, propio, SESION } from "../celular-falso";
 import type { DepsDelCelular } from "../celular";
 import { setLang } from "../../idioma";
+import { GRUPO } from "../../sitio/muestras";
+import { losMunecos } from "./bajar";
 import { cuantaGente, escenaDe, vestir } from "./cara";
 import { montarCelular } from "./celular";
 import { estado } from "./estado";
+import { EN_LA_IMAGEN, type Gesto } from "./figuras";
 import { festejar } from "./festejo";
 
-/** Lo pintado: los colores que tocó cada lienzo. */
-const pintados = new Set<string>();
-HTMLCanvasElement.prototype.getContext = (() => ({
-  fillRect() {
-    pintados.add(this.fillStyle);
-  },
-  fillStyle: "",
-})) as never;
+/** Los muñecos que se pidieron, y cómo contesta quien los hace. */
+let pedidos: { quien: string; gesto: Gesto }[] = [], contesta: (quien: string, gesto: Gesto) => Promise<string | null>;
+/** El dibujo de alguien, sin su nombre adentro: así se nota si alguien lo escribe en otro lado. */
+const dibujoDe = (quien: string, gesto: Gesto): string => `data:image/webp;base64,${[...`${quien}${gesto}`].map((l) => l.charCodeAt(0).toString(36)).join("")}`;
+vi.mock("./bajar", () => ({
+  losMunecos: vi.fn(async () => ({
+    traerAQuien: (quien: string, gesto: Gesto) => {
+      pedidos.push({ quien, gesto });
+      return contesta(quien, gesto);
+    },
+  })),
+}));
 
 /** Monta el celular con la cara: las mismas respuestas de mentira de siempre, por el camino nuevo. */
 async function montar(cambios: Partial<DepsDelCelular> = {}): Promise<{ raiz: HTMLElement; vista: { pintar(): void } }> {
@@ -32,7 +40,28 @@ async function montar(cambios: Partial<DepsDelCelular> = {}): Promise<{ raiz: HT
   return { raiz, vista };
 }
 
+/** Alguien que recién llega: la página todavía no sabe de nadie, ni tiene su dibujo hecho. */
+async function sinNadie(): Promise<void> {
+  await montar();
+  pedidos = [];
+}
+
+describe("la gente de atrás en la cuenta regresiva", () => {
+  it("salta entera: lo que la funde con el piso no le corta la cabeza ni el gorro", () => {
+    const css = readFileSync("src/campana/cara/cara.css", "utf8"), regla = /\.cara-atras \{([^}]*)\}/.exec(css)?.[1] ?? "", salto = Number(/cara-salta \{[^@]*translateY\(-([\d.]+)%\)/.exec(css)?.[1]);
+    const alto = Number(/ 0 100% \/ 100% (\d+)%/.exec(regla)?.[1]);
+    expect(salto).toBeGreaterThan(0);
+    // La caja de la máscara sigue para arriba más de lo que saltan, y afuera de la fila no recorta.
+    expect(alto - 100).toBeGreaterThan(salto);
+    expect(regla).toContain("no-clip");
+    // Los de adelante bajan lo que saltan: la fila mide el 46 % del lugar.
+    expect(Number(/\.cara-empieza \.cara-gente \{ bottom: -([\d.]+)%/.exec(css)?.[1])).toBeGreaterThan(salto * 0.46);
+  });
+});
+
 const cara = (raiz: ParentNode): HTMLElement | null => raiz.querySelector(".cara");
+/** Qué se ve en el lugar de la persona: su silueta, o la imagen de su muñeco. */
+const seVe = (raiz: ParentNode): string[] => [...(raiz.querySelector(".cara-yo")?.children ?? [])].map((x) => (x instanceof HTMLImageElement ? x.src : x.tagName.toLowerCase()));
 const sinLaCara = (raiz: HTMLElement): string => {
   const copia = raiz.cloneNode(true) as HTMLElement;
   copia.querySelectorAll(".cara").forEach((x) => x.remove());
@@ -44,7 +73,8 @@ const gano = { sesion: async () => SESION, yo: async () => ({ ...propio("sortead
 
 beforeEach(() => {
   sessionStorage.clear();
-  pintados.clear();
+  pedidos = [];
+  contesta = async (quien, gesto) => dibujoDe(quien, gesto);
   estado.deps = null;
   estado.nombre = null;
   estado.total = 0;
@@ -69,18 +99,57 @@ describe("qué se dibuja en cada pantalla", () => {
   ] as const)("en %s está la persona, y lo escrito queda igual que sin la cara", async (escena, cambios) => {
     const { raiz } = await montar(cambios);
     expect(escenaDe(raiz)?.escena).toBe(escena);
-    expect(cara(raiz)?.querySelectorAll(".cara-yo canvas").length).toBeGreaterThan(0);
+    expect(cara(raiz)?.querySelectorAll(".cara-yo")).toHaveLength(1);
     const conCara = sinLaCara(raiz);
     const { raiz: deSiempre } = await prepararCelular(cambios);
     expect(conCara).toBe(deSiempre.innerHTML);
   });
 
-  it("el amarillo es solo de quien ganó", async () => {
+  it("primero se ve la silueta y después su muñeco, y nunca la figura dibujada", async () => {
+    await sinNadie();
+    let llega: (dibujo: string | null) => void = () => undefined;
+    contesta = () => new Promise((listo) => (llega = listo));
+    const { raiz } = await montar(adentro);
+    expect(seVe(raiz)).toEqual(["svg"]);
+    expect(raiz.querySelectorAll(".cara-yo svg path")).toHaveLength(1);
+    llega(dibujoDe("ana", "saluda"));
+    await asentar();
+    expect(seVe(raiz)).toContain(dibujoDe("ana", "saluda"));
+    await vi.waitFor(() => expect(seVe(raiz)).toEqual([dibujoDe("ana", "saluda")]));
+  });
+
+  it("si el muñeco no llega nunca, queda la silueta y la pantalla es la misma", async () => {
+    await sinNadie();
+    contesta = () => new Promise(() => undefined);
+    const { raiz } = await montar(adentro), antes = sinLaCara(raiz);
+    await asentar();
+    expect(seVe(raiz)).toEqual(["svg"]);
+    expect(sinLaCara(raiz)).toBe(antes);
+    await sinNadie();
+    vi.mocked(losMunecos).mockResolvedValueOnce(null);
+    const { raiz: otra } = await montar(gano);
+    expect(seVe(otra)).toEqual(["svg"]);
+  });
+
+  it("el dorado es solo de quien ganó, y se pide recién ahí", async () => {
+    await sinNadie();
     await montar(adentro);
-    expect(pintados.size).toBeGreaterThan(0);
-    expect([...pintados]).not.toContain("#ffc629");
-    await montar(gano);
-    expect([...pintados]).toContain("#ffc629");
+    await asentar();
+    // Quieta queda hecha para la cuenta regresiva.
+    expect(pedidos).toEqual([{ quien: SESION.nombre, gesto: "saluda" }, { quien: SESION.nombre, gesto: "quieto" }]);
+    pedidos = [];
+    const { raiz } = await montar(gano);
+    await asentar();
+    expect(pedidos.map((p) => p.gesto)).toEqual(["gana"]);
+    expect(seVe(raiz)).toContain(dibujoDe(SESION.nombre ?? "", "gana"));
+  });
+
+  it("antes de anotarse no se baja nada de los muñecos", async () => {
+    vi.mocked(losMunecos).mockClear();
+    await montar();
+    await asentar();
+    expect(losMunecos).not.toHaveBeenCalled();
+    expect(pedidos).toEqual([]);
   });
 
   it("un aviso no lleva a nadie: queda la llama", async () => {
@@ -131,39 +200,73 @@ describe("repintar no la hace nacer de nuevo", () => {
 describe("el nombre no se guarda ni llega a la página como código", () => {
   it("en la pestaña queda el dibujo y nunca el nombre, y al usar otra cuenta se borra", async () => {
     await montar({ sesion: async () => ({ cuenta: SESION.cuenta, nombre: "Nora Beltrana" }) });
+    await asentar();
     const guardado = Object.values({ ...sessionStorage }).join(" ");
-    expect(guardado).toMatch(/[0-4]{40}/);
+    expect(guardado).toContain("data:image/webp;base64,");
     expect(guardado.toLowerCase()).not.toMatch(/nora|beltrana/);
     await montar();
     expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
   });
 
   it("quien recarga se sigue viendo, aunque la página ya no sepa su nombre", async () => {
+    await sinNadie();
     await montar({ sesion: async () => SESION });
-    const [llave = ""] = Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."));
-    const suyo = sessionStorage.getItem(llave);
+    await asentar();
+    const [llave = ""] = Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara.")), suyo = sessionStorage.getItem(llave);
     vi.resetModules();
     const otra = await import("./cara");
     const { raiz } = await montar(adentro);
     estado.nombre = null;
     cara(raiz)?.remove();
+    pedidos = [];
     otra.vestir(raiz);
-    expect(cara(raiz)?.querySelectorAll(".cara-yo canvas")).toHaveLength(2);
+    // De entrada, sin silueta ni espera.
+    expect(seVe(raiz)).toEqual([dibujoDe(SESION.nombre ?? "", "saluda")]);
+    await asentar();
+    expect(pedidos).toEqual([]);
     expect(sessionStorage.getItem(llave)).toBe(suyo);
   });
 
-  it("un dibujo guardado que no lo es se ignora", async () => {
-    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify([["<img src=x>"], ["012/01"], [7]]));
+  it("si al recargar es otra persona, no ve los dibujos de quien estaba: se hacen los suyos", async () => {
+    await sinNadie();
+    await montar({ sesion: async () => SESION });
+    await asentar();
+    vi.resetModules();
+    const otra = await import("./cara"), { estado: nuevo } = await import("./estado");
+    const { raiz } = await montar(adentro);
+    cara(raiz)?.remove();
+    nuevo.nombre = "Beto Rojas";
+    pedidos = [];
+    otra.vestir(raiz);
+    expect(seVe(raiz)).toEqual(["svg"]);
+    await asentar();
+    expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "saluda"));
+  });
+
+  it("la figura dibujada, de donde no hay WebGL, no queda guardada: al recargar se vuelve a mirar si ya hay", async () => {
+    await sinNadie();
+    contesta = async () => "data:image/svg+xml,%3Csvg%3E";
+    const { raiz } = await montar(adentro);
+    await asentar();
+    expect(seVe(raiz)).toContain("data:image/svg+xml,%3Csvg%3E");
+    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
+  });
+
+  it("un dibujo guardado que no es una imagen se ignora", async () => {
+    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify({ saluda: "https://afuera.example/x.png", quieto: "javascript:alert(1)", gana: 7 }));
     vi.resetModules();
     const otra = await import("./cara");
+    contesta = async () => null;
     const { raiz } = await montar(adentro);
     cara(raiz)?.remove();
     otra.vestir(raiz);
     expect(raiz.querySelector("img")).toBeNull();
-    expect(cara(raiz)?.querySelector(".cara-yo")).not.toBeNull();
+    expect(seVe(raiz)).toEqual(["svg"]);
   });
 
   it("un nombre raro no se vuelve código", async () => {
+    await sinNadie();
+    contesta = async () => null;
     const { raiz } = await montar({ sesion: async () => ({ cuenta: SESION.cuenta, nombre: "<img src=x onerror=alert(1)>" }) });
     expect(raiz.querySelector("img")).toBeNull();
     expect(cara(raiz)?.querySelector(".cara-yo")).not.toBeNull();
@@ -196,6 +299,24 @@ describe("el celular con la cara es el de siempre", () => {
     vestir(raiz);
     expect(estado.nombre).toBe(SESION.nombre);
     expect(escenaDe(raiz)?.escena).toBe("hola");
+  });
+});
+
+describe("la fila de los que ya están", () => {
+  it("van juntos: de uno a otro no hay más que el ancho de una figura", () => {
+    // Un celular de 390 por 844: la gente mide el 46 % de un lugar de 270, y el margen sale del ancho.
+    const alto = 270 * 0.46, margen = Number(/\.cara-fila \.cara-p \{ flex: none; margin: 0 -([\d.]+)%/.exec(readFileSync("src/campana/cara/cara.css", "utf8"))?.[1]);
+    const paso = alto - (2 * margen * 390) / 100;
+    expect(paso).toBeLessThan(alto * 0.9);
+    expect(paso).toBeGreaterThan(alto * 0.7);
+  });
+
+  it("son los muñecos de muestra del sitio, y la hoja sabe cuántos hay en la imagen", async () => {
+    expect(EN_LA_IMAGEN).toBe(GRUPO.length);
+    expect(readFileSync("src/campana/cara/cara.css", "utf8")).toContain(`.cara-p.cara-otra { background: url("/gente/grupo.webp") calc(var(--k) * 100% / ${GRUPO.length - 1}) 0 / ${GRUPO.length}00% 100% no-repeat`);
+    const { raiz } = await montar(), van = [...raiz.querySelectorAll<HTMLElement>(".cara-otra")].map((x) => x.style.getPropertyValue("--k"));
+    expect(new Set(van).size).toBe(GRUPO.length);
+    expect(raiz.querySelector(".cara-otra")?.childElementCount).toBe(0);
   });
 });
 

@@ -1,0 +1,205 @@
+/* Las ventanas de la herramienta con la cara nueva (#773): el marco, que es uno solo. Papel de día y noche de noche, sube desde abajo en
+   el celular y va al costado en la compu, con la equis siempre arriba a la derecha y la acción principal abajo. Lo de adentro de cada una
+   está en contenido.css. Todo cuelga de `body[data-ventanas]`, que pone vestir.ts: sin él, las ventanas son las de siempre.
+   Los colores llevan los nombres de siempre (--card, --ink...), así lo que ya estaba dibujado adentro toma los nuevos sin tocarlo. */
+body[data-ventanas] {
+  --vn-panel: #fffaf2; --vn-suave: #f1e6d3; --vn-suave-2: #e8dac1; --vn-hundido: #ffffff; --vn-linea: #e6dac4; --vn-borde: #8a8172; --vn-canto: #d3c4a8;
+  --vn-tinta: #191919; --vn-tinta-2: #4b4437; --vn-apagado: #6b655b; --vn-boton: #241a36; --vn-boton-letra: #fffaf2; --vn-boton-canto: #0d0817;
+  --vn-magenta: #e93d9c; --vn-magenta-canto: #9c1f63; --vn-piso: #f7d9ea; --vn-piso-2: #e3d6fb; --vn-velo: rgb(12 8 22 / .5);
+  /* El celular acostado: lo de adentro no queda debajo de la muesca ni de las esquinas. Al costado y en alto, la ventana ya no llega al borde. */
+  --vn-izq: env(safe-area-inset-left, 0px); --vn-der: env(safe-area-inset-right, 0px);
+  --vn-rebote: cubic-bezier(.34, 1.56, .64, 1);
+}
+body[data-ventanas="noche"] {
+  --vn-panel: #221a33; --vn-suave: #322843; --vn-suave-2: #43365a; --vn-hundido: #171126; --vn-linea: #3f3452; --vn-borde: #8d84a0; --vn-canto: #1a1328;
+  --vn-tinta: #f6efe2; --vn-tinta-2: #cfc6b4; --vn-apagado: #a59eae; --vn-boton: #f6efe2; --vn-boton-letra: #171126; --vn-boton-canto: #8f8672;
+  --vn-magenta: #ff5cb3; --vn-magenta-canto: #a52f6e; --vn-piso: #4a2350; --vn-piso-2: #33255c;
+}
+
+/* ---------------------------------------------------------------- lo que toma los colores nuevos */
+body[data-ventanas] :is(.modal-back, .cuenta-lista, .momento-menu, .wallet-notice, .lv-velo, .jv-invitar, .espectador-qr, .ji-capa) {
+  --paper: var(--vn-panel); --card: var(--vn-panel); --field: var(--vn-suave); --ink: var(--vn-tinta); --ink2: var(--vn-tinta-2); --muted: var(--vn-apagado); --line: var(--vn-linea);
+  --magenta: var(--vn-magenta); --bw: 0px; --sh: none; --sh-sm: none; --f-tono: var(--vn-suave); --f-tono2: var(--vn-suave-2); --f-linea: var(--vn-linea); --t-canto: var(--vn-magenta-canto); --t-esquina: 14px;
+}
+
+/* ---------------------------------------------------------------- el marco */
+body[data-ventanas] .modal-back { --modal-pad: 0px; justify-content: center; align-items: flex-end; padding: 0; overflow: hidden; background: var(--vn-velo); }
+body[data-ventanas] .modal-back > .modal-card,
+body[data-ventanas] .cuenta-lista {
+  position: relative; display: flex; flex-direction: column; gap: 0; box-sizing: border-box; width: 100%; max-width: none; max-height: 92vh; max-height: 92dvh; margin: 0; padding: 0 var(--vn-der) 0 var(--vn-izq);
+  border: 0; border-radius: 26px 26px 0 0; background: var(--vn-panel); color: var(--vn-tinta); box-shadow: 0 -12px 50px rgb(0 0 0 / .4); font-size: 17px; line-height: 1.4; overflow: hidden; outline: 0;
+}
+/* Preparar el aparato y el paso de la cuenta no traen un velo: se lo hace su sombra. */
+body[data-ventanas] .cuenta-lista { position: fixed; inset: auto 0 0; height: auto; min-height: min(560px, 92dvh); box-shadow: 0 0 0 200vmax var(--vn-velo), 0 -12px 50px rgb(0 0 0 / .4); }
+@media (prefers-reduced-motion: no-preference) {
+  body[data-ventanas] :is(.modal-back > .modal-card, .cuenta-lista) { animation: vn-sube 320ms var(--vn-rebote) both; }
+  body[data-ventanas] .modal-back { animation: vn-aparece 180ms linear both; }
+}
+@keyframes vn-sube { from { transform: translateY(60%); opacity: .4; } }
+@keyframes vn-entra { from { transform: translateX(46%) rotate(2deg); opacity: 0; } }
+@keyframes vn-aparece { from { background-color: transparent; } }
+
+/* La cabeza: el título y la equis, siempre en el mismo lugar. */
+body[data-ventanas] .modal-back .modal-card > .acct-head { min-height: 66px; padding: 10px 14px 8px 18px; border: 0; gap: 10px; }
+body[data-ventanas] .modal-card > .acct-head > :is(.acct-x, .hoja-volver) { align-self: flex-start; }
+body[data-ventanas] .modal-card > .acct-head > .hoja-volver { width: 48px; height: 48px; margin: 0; border-radius: 13px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] .modal-card :is(.dlg-h, #imp-title), body[data-ventanas] .modo-card > h3 { margin: 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+body[data-ventanas] :is(.modal-card.hoja .acct-x, .acct-x, .login-x, .imp-x, .vn-x, .ji-panel-cerrar.mini) {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta);
+  box-shadow: 0 4px 0 var(--vn-canto); cursor: pointer; transform: none; transition: transform 90ms linear, box-shadow 90ms linear; --ico-lado: 22px;
+}
+body[data-ventanas] :is(.acct-x, .login-x, .imp-x, .vn-x):hover { background: var(--vn-suave-2); transform: none; box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] :is(.acct-x, .login-x, .imp-x, .vn-x):active { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] :is(.acct-x, .login-x) svg { width: 22px; height: 22px; }
+body[data-ventanas] .modal-card.login > .login-x { position: absolute; z-index: 2; top: 9px; right: calc(14px + var(--vn-der)); }
+
+/* El cuerpo se recorre, y el pie queda con la acción a la vista. */
+body[data-ventanas] .modal-card > :is(.acct-body, .login-body) { flex: 1 1 auto; min-height: 0; padding: 6px 18px 16px; gap: 14px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--vn-borde) transparent; }
+body[data-ventanas] .modal-card > .dlg-pie { gap: 10px; padding: 10px 18px max(20px, env(safe-area-inset-bottom)); border: 0; background: none; }
+body[data-ventanas] .modal-card > .dlg-pie:empty { padding-block: 0 6px; }
+/* Con poco alto (acostado, o la letra al 200 %), una línea de estado larga se recorre en su lugar: arriba queda sitio para el código y la dirección. */
+@media (max-height: 480px) { body[data-ventanas] .modal-card > .dlg-pie { gap: 8px; padding-block: 6px max(10px, env(safe-area-inset-bottom)); } body[data-ventanas] .modal-card > .dlg-pie > .dlg-estado { align-items: flex-start; max-height: 3.5em; overflow-y: auto; } }
+body[data-ventanas] .modal-card > .acct-foot { justify-content: center; padding: 4px 18px max(12px, env(safe-area-inset-bottom)); border: 0; background: none; }
+
+/* ---------------------------------------------------------------- los botones */
+/* La acción principal: una sola, magenta y abajo. */
+body[data-ventanas] .modal-card:not(:has(.dlg-main)) > .dlg-pie .mini.solid,
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .login-go, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla) {
+  display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 62px; margin: 0 0 7px; padding: 8px 18px; border: 0; border-radius: 17px; cursor: pointer;
+  background: var(--vn-magenta); color: #191919; box-shadow: 0 7px 0 var(--vn-magenta-canto), 0 16px 34px rgb(255 92 179 / .24); font: inherit; font-size: 22px; font-weight: 900; line-height: 1.12; letter-spacing: -.015em; text-align: center; text-decoration: none; transform: none;
+  transition: transform 70ms linear, box-shadow 70ms linear;
+}
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .login-go, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla):active:not(:disabled) { transform: translateY(6px); box-shadow: 0 1px 0 var(--vn-magenta-canto); }
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .login-go, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-tinta-2); box-shadow: none; cursor: default; }
+/* La tecla de la hoja se apaga sin `disabled`: con un motivo, mientras lee, o con `aria-disabled`. */
+body[data-ventanas] .dlg-card.hoja :is(.tecla[aria-disabled="true"]:not([aria-busy="true"]), .tecla.tecla-motivo, .tecla[data-accion="leyendo"]) { background: var(--vn-suave); color: var(--vn-tinta-2); box-shadow: none; transform: none; cursor: default; }
+/* Lo segundo, de tono, y lo de volver, un botón sin caja: nunca un texto subrayado. */
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .login-opt, .login-otras, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro, .rearmar-archivo) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; box-sizing: border-box; min-height: 50px; padding: 6px 16px; border: 0; border-radius: 14px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto);
+  font: inherit; font-size: 17px; font-weight: 800; line-height: 1.15; letter-spacing: 0; text-align: center; text-decoration: none; text-transform: none; cursor: pointer; transform: none; transition: transform 90ms linear, box-shadow 90ms linear; --ico-lado: 21px;
+}
+/* Con `:where`, pesa lo mismo que la de arriba: los que van llenos (el de Google, lo prendido) siguen llenos con el mouse encima. */
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .login-opt, .login-otras, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):where(:hover:not(:disabled)) { background: var(--vn-suave-2); }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .login-opt, .login-otras, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] .modal-back .acct-body .mini.solid { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
+/* El monto que quedó elegido, al mandar o retirar. */
+body[data-ventanas] .modal-back .saldo-montos .mini[aria-pressed="true"] { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
+/* Lo apagado no tiene canto, así no parece que se pueda apretar. */
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .login-opt, .login-otras, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-apagado); box-shadow: none; cursor: default; }
+/* Mientras se manda ya no se cambia, y se sigue viendo cuál quedó. Pesa lo mismo que lo apagado: va después. */
+body[data-ventanas] .modal-back .saldo-montos .mini[aria-pressed="true"]:disabled { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: none; }
+body[data-ventanas] .modal-card > .dlg-pie > :is(.login-modo:not(.in-probar), .mini, .ghost) { width: 100%; }
+body[data-ventanas] .modal-card > .dlg-pie > div { display: flex; flex-direction: column; gap: 10px; }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.acct-out, .cl-texto, .acct-copy, .login-link, .saldo-link) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; margin: 0; padding: 4px 16px; border: 0; border-radius: 13px; background: none; color: var(--vn-tinta-2); font: inherit; font-size: 17px; font-weight: 800; text-decoration: none; cursor: pointer; }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.acct-out, .cl-texto, .acct-copy, .login-link, .saldo-link):hover { background: var(--vn-suave); color: var(--vn-tinta); }
+body[data-ventanas] :is(.modal-back, .cuenta-lista, .momento-menu) :focus-visible { outline: 3px solid var(--vn-tinta); outline-offset: 3px; box-shadow: none; }
+/* La ventana y su título reciben el foco para que el lector los diga: no son botones. */
+body[data-ventanas] :is(.modal-back > .modal-card, .cuenta-lista :is(.cl-titulo, h2, h3)):is(:focus, :focus-visible) { outline: 0; }
+
+/* Lo que se escribe o se elige de una lista. */
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  box-sizing: border-box; min-height: 56px; padding: 8px 14px; border: 0; border-radius: 15px; background: var(--vn-hundido); color: var(--vn-tinta); box-shadow: inset 0 0 0 2px var(--vn-borde); font-size: 18px; font-weight: 700;
+}
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):focus-visible { outline: 0; box-shadow: inset 0 0 0 3px var(--vn-tinta); }
+body[data-ventanas] .modal-back textarea { flex: none; min-height: 132px; margin-top: 6px; font-weight: 600; }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) input::placeholder { color: var(--vn-apagado); opacity: 1; font-weight: 600; }
+
+/* ---------------------------------------------------------------- tu personaje */
+.vn-escena {
+  position: relative; flex: none; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; height: clamp(150px, 26vh, 230px); margin: 4px 0 0; border-radius: 22px; overflow: hidden; isolation: isolate; }
+.vn-escena::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 46%, var(--vn-piso), transparent 62%), linear-gradient(var(--vn-suave), var(--vn-piso-2)); }
+/* El dibujo cede su lugar: si lo que hay que leer o tocar no entra, es lo único que se achica, y con menos de 56 px, donde ya
+   no se ve a nadie, no queda nada. Tu cuenta se recorre siempre: ahí tu personaje se achica y no se va. */
+:is(.modal-back, .cuenta-lista) .vn-escena { flex: 0 999 auto; min-height: 0; container-type: size; }
+.modal-back .vn-escena[data-vn="yo"] { min-height: clamp(84px, 30vh - 92px, 150px); }
+@container (max-height: 55px) { .vn-escena > *, .vn-escena::before, .vn-escena::after { display: none; } }
+.vn-escena::before, .vn-foco { content: ""; position: absolute; left: 50%; bottom: -34%; width: 150%; aspect-ratio: 1.9; margin-left: -75%; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 255 255 / .34), transparent); }
+.vn-escena > * { position: relative; }
+.vn-persona { position: relative; flex: none; height: 94%; aspect-ratio: 1; transform-origin: 50% 100%; }
+.vn-persona > .fig { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; }
+.vn-escena .vn-alza { height: 100%; }
+.vn-lleva { position: absolute; }
+.vn-lleva > * { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.vn-lleva > .vn-llave { width: 118%; margin: -6% 0 0 -9%; }
+/* El muñeco lo levanta con una mano, al costado (`EN_ALTO`). */
+.vn-alza:has(> canvas) > .vn-lleva { left: 54.7% !important; top: 17% !important; width: 35% !important; }
+.vn-escena > .pv { height: min(112px, 72%); width: auto; aspect-ratio: 1; margin-bottom: min(26px, 5%); }
+.vn-cara { display: block; flex: none; position: relative; }
+.vn-cara > .fig { display: block; width: 100%; height: 100%; }
+.vn-cara > .fig + .fig { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .vn-escena:not([data-ya]) .vn-persona { animation: vn-asoma 560ms var(--vn-rebote) 90ms both; }
+  .vn-escena .vn-persona > .fig { animation: vn-respira 1.7s ease-in-out infinite; }
+  .vn-lleva { animation: vn-alza 1.1s cubic-bezier(.4, 0, .6, 1) infinite alternate; }
+  .vn-escena[data-vn="esperando"] .vn-lleva { animation: vn-late 620ms ease-in-out infinite alternate; }
+  .vn-escena > .pv { animation: vn-alza 1.3s ease-in-out infinite alternate; }
+}
+@keyframes vn-asoma { from { transform: translateY(92%); } 60% { transform: translateY(-4%) scale(.97, 1.04); } 80% { transform: scale(1.03, .97); } }
+@keyframes vn-respira { 50% { transform: translateY(-1.6px) scaleY(1.012); } }
+@keyframes vn-alza { from { transform: rotate(-5deg); } to { transform: translateY(-4%) rotate(5deg); } }
+@keyframes vn-late { from { transform: scale(.92); } to { transform: scale(1.1); } }
+
+/* El saludo al entrar. */
+.vn-saludo {
+  position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-start; gap: 2vh; overflow: hidden; background: radial-gradient(circle at 50% 70%, var(--vn-piso), transparent 60%), var(--vn-panel); color: var(--vn-tinta); cursor: pointer; }
+.vn-saludo .vn-persona { width: min(92vw, 58vh); height: auto; }
+.vn-hola { position: relative; display: flex; flex-direction: column; max-width: 92vw; margin: 0; font-size: min(22vw, 128px, calc(150vw / var(--largo, 6))); font-weight: 900; line-height: 1; letter-spacing: -.045em; text-align: center; overflow-wrap: anywhere; }
+.vn-hola span { font-size: .42em; letter-spacing: -.02em; color: var(--vn-tinta-2); }
+.vn-hola strong { font-size: .5em; font-weight: 900; color: var(--vn-tinta-2); }
+.vn-hola strong:empty { display: none; }
+.vn-se-va { background: none; transition: background-color 240ms linear; pointer-events: none; }
+.vn-se-va :is(.vn-hola, .vn-foco) { opacity: 0; transition: opacity 180ms linear; }
+@media (prefers-reduced-motion: no-preference) {
+  .vn-saludo { animation: vn-luz 200ms linear both; }
+  .vn-saludo .vn-persona { animation: vn-asoma 560ms var(--vn-rebote) both; }
+  .vn-hola > * { animation: vn-letra 340ms var(--vn-rebote) both; }
+  .vn-hola b { animation-delay: 190ms; }
+  .vn-hola strong { animation-delay: 270ms; }
+}
+@keyframes vn-luz { from { opacity: 0; } }
+@keyframes vn-letra { from { transform: translateY(22px) scale(.6); opacity: 0; } }
+@media (orientation: landscape) { .vn-saludo { flex-direction: row; align-items: flex-end; justify-content: center; } .vn-saludo .vn-persona { width: min(46vw, 88vh); } .vn-hola { align-self: center; max-width: 48vw; text-align: left; font-size: min(11vw, 150px, calc(72vw / var(--largo, 6))); } }
+
+/* ---------------------------------------------------------------- la tablet y la compu */
+@media (min-width: 700px) {
+  body[data-ventanas] { --vn-izq: 0px; --vn-der: 0px; }
+  body[data-ventanas] :is(.modal-back, .modal-back:has(> .dlg-card.hoja)) { justify-content: flex-end; align-items: stretch; padding: 82px max(22px, env(safe-area-inset-right, 0px)) 22px 22px; background: rgb(12 8 22 / .34); }
+  body[data-ventanas] .modal-back > .modal-card:is(.modal-card, .dlg-card.hoja) { width: 470px; max-width: none; height: 100%; max-height: none; border-radius: 26px; box-shadow: 0 18px 60px rgb(0 0 0 / .42); }
+  body[data-ventanas] .cuenta-lista { inset: 82px max(22px, env(safe-area-inset-right, 0px)) 22px auto; width: 470px; min-height: 0; max-height: none; border-radius: 26px; box-shadow: 0 0 0 200vmax rgb(12 8 22 / .34); }
+  body[data-ventanas] .modal-back .modal-card > .acct-head { padding: 14px 20px 8px 24px; }
+  body[data-ventanas] .modal-card.login > .login-x { top: 15px; right: calc(20px + var(--vn-der)); }
+  body[data-ventanas] .modal-card > :is(.acct-body, .login-body) { padding-inline: 24px; }
+  body[data-ventanas] .modal-card > :is(.dlg-pie, .acct-foot) { padding-inline: 24px; }
+  .vn-escena { height: clamp(150px, 30vh, 300px); }
+}
+@media (min-width: 700px) and (prefers-reduced-motion: no-preference) { body[data-ventanas] :is(.modal-back > .modal-card, .cuenta-lista) { animation-name: vn-entra; } }
+/* Muy bajita (el celular acostado, el 200 %, el teclado abierto): la ventana es la pantalla entera y el dibujo deja el lugar. */
+@media (max-height: 480px) {
+  body[data-ventanas] :is(.modal-back, .modal-back:has(> .dlg-card.hoja)) { padding: 0; }
+  body[data-ventanas] .modal-back > .modal-card:is(.modal-card, .dlg-card.hoja), body[data-ventanas] .cuenta-lista { inset-block: 0; height: 100%; max-height: none; border-radius: 0; }
+  body[data-ventanas] .modal-back .modal-card > .acct-head { min-height: 58px; padding-block: 5px; }
+  body[data-ventanas] .modal-card.login > .login-x { top: 5px; }
+  :is(.modal-back, .cuenta-lista) .vn-escena { display: none; }
+  :is(.hist-card, #hist-vacio) .vn-escena.vn-escena { height: 120px; }
+  body[data-ventanas] :is(.modal-back :is(.dlg-main, .login-go, .imp-use), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla) { min-height: 50px; font-size: 19px; }
+  body[data-ventanas] .modal-card > .dlg-pie { padding-block: 6px 10px; }
+}
+@media (max-height: 480px) and (min-width: 700px) {
+  body[data-ventanas] { --vn-der: env(safe-area-inset-right, 0px); }
+  body[data-ventanas] :is(.modal-back > .modal-card, .modal-back > .dlg-card.hoja.hoja, .cuenta-lista) { inset-inline: auto 0; width: calc(540px + var(--vn-der)); }
+}
+@media (max-width: 359px) { body[data-ventanas] .modal-card :is(.dlg-h, #imp-title) { font-size: 22px; } }
+/* Otra forma de sellar (src/ingreso/ingreso.css, #694): el texto es lo único que la explica y abajo hay tres botones. Con poca altura se
+   recorre la ventana entera, y del pie queda pegada solo la principal: lo que baja son los otros botones, de 50 px cada uno con su aire. */
+@media (max-height: 620px) {
+  body[data-ventanas] .modal-back > .modal-card:has(.in-otra) { overflow: hidden auto; }
+  body[data-ventanas] .modal-card:has(.in-otra) > .dlg-cuerpo { flex: 1 0 auto; overflow: visible; }
+  body[data-ventanas] .modal-card:has(.in-otra) > .dlg-pie { position: sticky; bottom: -60px; background: var(--vn-panel); }
+  body[data-ventanas] .modal-card:has(.in-otra) > .dlg-pie:has(> :nth-child(3)) { bottom: -120px; }
+  body[data-ventanas] .modal-card:has(.in-otra) > .dlg-pie:has(> .login-modo:focus-visible) { bottom: 0; }
+}
+@media (max-width: 699px) and (max-height: 620px) and (min-height: 481px) {
+  /* Un celular chico: la ventana toma todo el alto, y el dibujo no le saca el lugar a lo que se lee. */
+  body[data-ventanas] :is(.modal-back > .modal-card, .cuenta-lista) { max-height: 100dvh; }
+  .vn-escena { height: 84px; }
+}

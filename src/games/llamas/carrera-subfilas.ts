@@ -1,4 +1,4 @@
-import { TAM3D, ZC } from "./carrera-3d-mapa";
+import { PISA, TAM3D, ZC } from "./carrera-3d-mapa";
 import { RECTA } from "./carrera-base";
 import { CUERPO } from "./carrera-marcha";
 import { ENSANCHE } from "./carrera-obstaculos";
@@ -37,10 +37,10 @@ import { hashDe, hashTexto, sembrar } from "../pixi/kit/azar";
  */
 
 /**
- * Cuánto se corre cada subfila de la línea de la fila, en medios anchos del cuerpo del 3D: δ = SUBFILA × 13 × esc × TAM3D / ZC, en el
+ * Cuánto se corre cada subfila de la línea de la fila, en medios anchos del cuerpo del 3D: δ = SUBFILA × 14,5 × esc × TAM3D / ZC, en el
  * fondo del mundo 2D. En 0 apaga las subfilas: todos los signos dan 0 y la carrera queda como sin ellas.
  */
-export const SUBFILA = 1.2;
+export const SUBFILA = 1.1;
 /** El aire que se suma al largo de la llama para decir que dos de una fila se juntan, como fracción del largo. */
 export const AIRE_SUBFILA = 0.1;
 /** Las muestras del plan por segundo. */
@@ -58,10 +58,8 @@ export const PASO_V0 = 1 / 120;
  * nadie corre en la subfila de la que se echa: se queda en la suya y no se abre, y no hay costuras con la fila vecina.
  */
 export const ABRE_DESDE = 3;
-/** El largo de la llama del 3D en el dibujo (la cola a 36 y la nariz a 38), en píxeles cuando su tamaño vale 1, antes de `TAM3D`. */
+/** Desde dónde dos de una fila van en lados opuestos, en píxeles del dibujo: con `AIRE_SUBFILA`, el largo de la llama. */
 const LARGO_DIBUJO = 74;
-/** El medio ancho del cuerpo de la llama del 3D en el dibujo, en píxeles cuando su tamaño vale 1, antes de `TAM3D`. */
-const MEDIO_DIBUJO = 13;
 /** Cuántos segundos antes de abrirse la recta se empalma el puntaje de las finalistas con la recta (`EMPALME` de `carrera-orden.ts`). */
 const EMPALME_S = 1;
 /**
@@ -102,7 +100,7 @@ export interface MuestrasPlan {
 
 /** El medio ancho del cuerpo de la llama del 3D de tamaño `esc`, en el fondo del mundo 2D (píxeles). */
 export function medioAncho3D(esc: number): number {
-  return (MEDIO_DIBUJO * esc * TAM3D) / ZC;
+  return (PISA.medio * esc * TAM3D) / ZC;
 }
 
 /** Cuánto se corre cada subfila de la línea de su fila, en píxeles del fondo del mundo 2D, para una llama de tamaño `esc`. */

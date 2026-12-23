@@ -204,6 +204,14 @@ describe("el código que corre adentro de la página", () => {
     expect(ctx.__legible.muestras).toBe(5);
   });
 
+  it("con la capa de los nombres que siguen a cada muñeco en el 3D, las demás no se corren de nombre", () => {
+    const ctx = pagina();
+    ctx.__app = { stage: { children: [caja(), caja(), caja(texto("Ya se eligió", 30)), { ...caja(texto("Ana", 20)), label: "etiquetas" }, caja(texto("Nora", 30)), caja(texto("GANA Ana", 40))] } };
+    ctx.__legible.muestrear();
+    const capa = (s) => ctx.__legible.resumen().find((x) => x.s === s)?.capa;
+    expect(["Ya se eligió", "Ana", "Nora", "GANA Ana"].map(capa)).toEqual(["hud", "nombres", "nombres", "podio"]);
+  });
+
   it("cuenta cuántas muestras un texto se leyó chico, y no las de lo que se achica hasta desaparecer", () => {
     const ctx = pagina();
     // Secundario de 28: 20 px es chico (cuenta); 6 px es una carta que se da vuelta o un nombre que entra (no cuenta); 30 se lee.

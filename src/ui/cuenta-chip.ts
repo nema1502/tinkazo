@@ -1,4 +1,3 @@
-import { avatar } from "../avatar";
 import { esc } from "../dom";
 import { CLAVES_DE_VIA, tituloDelChip, type EstadoCuenta } from "./cuenta-estado";
 
@@ -30,12 +29,14 @@ export interface OpcionesDelChip {
   enlace?: string;
   /** Lo que se lee como nombre cuando la página no sabe quién es (las de lectura no guardan nada de quien entró). */
   titulo?: string;
+  /** El dibujo de una dirección, para una cuenta sin foto ni nombre. Sin él (con la cara nueva y en las páginas de lectura) va el ícono de una persona. */
+  dibujo?: (direccion: string) => string;
   /** Acaba de entrar: aparece con un pulso corto. */
   recien?: boolean;
 }
 
-/** Una persona, para "Entrar" y para la cara de una página que no sabe quién es. */
-const PERSONA =
+/** Una persona, para "Entrar", para la cara de una página que no sabe quién es y, con la cara nueva, para una cuenta sin foto ni nombre. */
+export const PERSONA =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 
 /** Un candado abierto: la cuenta anterior que sigue sin cerrar. No es la silueta de Entrar. */
@@ -48,8 +49,11 @@ const VISTO =
 
 type Dentro = Extract<EstadoCuenta, { estado: "dentro" }>;
 
-/** La cara: la foto de la cuenta; sin foto, la letra del nombre; sin letra, el dibujo de la casa (el de las personas de la lista). */
-function cara(e: Dentro): HTMLElement {
+/**
+ * La cara: la foto de la cuenta; sin foto, la letra del nombre; sin letra, el dibujo de su dirección. Con la cara nueva, en lugar de ese
+ * dibujo va el ícono de una persona, hasta que baja el personaje de quien entró (`ventanas/vestir.ts`).
+ */
+function cara(e: Dentro, dibujo: OpcionesDelChip["dibujo"]): HTMLElement {
   const marco = document.createElement("span");
   marco.className = "cc-cara";
   const poner = (): void => {
@@ -60,11 +64,11 @@ function cara(e: Dentro): HTMLElement {
       letra.setAttribute("aria-hidden", "true");
       letra.textContent = e.inicial;
       marco.prepend(letra);
-    } else if (e.direccion) {
+    } else if (e.direccion && dibujo) {
       const img = document.createElement("img");
       img.className = "hello-face";
       img.alt = "";
-      img.src = avatar(e.direccion, 56);
+      img.src = dibujo(e.direccion);
       marco.prepend(img);
     } else {
       const icono = document.createElement("span");
@@ -145,7 +149,7 @@ export function crearChip(e: EstadoCuenta, o: OpcionesDelChip): HTMLElement {
   const larga = tx(via.larga);
   // La cuenta de prueba y Freighter ya se llaman por su vía: no se repite debajo.
   const repite = nombre === larga;
-  el.appendChild(cara(e));
+  el.appendChild(cara(e, o.dibujo));
   const txt = document.createElement("span");
   txt.className = repite ? "cc-txt sin-via" : "cc-txt";
   // Cuando el nombre es la propia vía ("Cuenta de prueba") lleva las dos versiones, la larga y la corta ("Prueba"), y el CSS

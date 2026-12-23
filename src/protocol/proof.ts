@@ -12,6 +12,7 @@
 
 import "../version-nueva";
 import type { TandasDeLaNoche } from "./noche";
+import { MAX_WINNERS } from "./select";
 
 /** Versión del formato. Sube si cambia la forma, no si cambia el contenido. */
 export const PROOF_VERSION = 2;
@@ -65,6 +66,12 @@ export interface Proof {
    */
   sinSello?: boolean;
   /**
+   * Cuántas personas ganaron un sorteo sin anclar (protocolo §8). Con sello ese dato lo guarda el contrato y manda él;
+   * sin sello no hay contrato, y sin este campo la verificación no sabe cuántos lugares rehacer. Opcional: un entero de
+   * 1 a la cantidad de participantes (tope `MAX_WINNERS`). No cambia la huella, la ronda ni quién sale en cada lugar.
+   */
+  numWinners?: number;
+  /**
    * Las tandas hermanas: los sellos del mismo evento, con el de este comprobante, en el orden en que se sellaron
    * (`noche.ts`, protocolo §7.4). Va fuera de lo que se comprueba: no cambia la huella, la ronda ni quién gana. La
    * página no le cree: busca en la red los sellos de esa cuenta esa noche y cuenta solo los que son suyos. Opcional:
@@ -110,14 +117,21 @@ export function conHashesValidos<T extends { stx?: unknown; dtx?: unknown }>(x: 
   return { ...resto, ...(s ? { stx: s } : {}), ...(d ? { dtx: d } : {}) } as unknown as T;
 }
 
+/** El mismo objeto con `numWinners` solo si es un entero de 1 a la cantidad de participantes; si no, se descarta. */
+function conGanadoresValidos<T extends object>(x: T): T {
+  const { numWinners: k, ...resto } = x as { numWinners?: unknown; names?: unknown };
+  const tope = Array.isArray(resto.names) ? Math.min(resto.names.length, MAX_WINNERS) : 0;
+  return (typeof k === "number" && Number.isInteger(k) && k >= 1 && k <= tope ? { ...resto, numWinners: k } : resto) as unknown as T;
+}
+
 /**
  * Lo que un comprobante deja pasar al armarse o leerse: los hashes de transacción
- * bien formados (`conHashesValidos`) y la marca `sinSello` solo si es `true`
- * (`conMarcaValida`). Todo lo demás va tal cual. Las tandas hermanas (`noche`) no
+ * bien formados (`conHashesValidos`), la marca `sinSello` solo si es `true`
+ * (`conMarcaValida`) y `numWinners` solo si entra en la lista. Todo lo demás va tal cual. Las tandas hermanas (`noche`) no
  * se tocan acá: al leer un enlace pasan por `conNocheSegun`.
  */
 export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSello?: unknown }>(x: T): T {
-  return conMarcaValida(conHashesValidos(x));
+  return conGanadoresValidos(conMarcaValida(conHashesValidos(x)));
 }
 
 /**

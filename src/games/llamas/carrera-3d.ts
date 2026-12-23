@@ -1,24 +1,38 @@
 import {
-  BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
-  Euler, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
+  BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Euler, Fog, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh,
+  MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Sprite,
+  SpriteMaterial, Texture, Vector3, WebGLRenderer,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
-import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D } from "../tres/calidad";
+import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D, type Ajustes3D } from "../tres/calidad";
+import type { ConFiesta } from "../tres/fiesta";
+import { crearFiesta } from "../tres/fiesta/escena";
 import { medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
 import { crearNavidad3D } from "./carrera-navidad-3d";
-import { LLAMA_ALTO } from "./carrera-forma";
+import { Cajas, armarBanderines, armarCampo, armarCharcos, armarPirca, geoRoca, type Campo3D } from "./carrera-3d-altiplano";
+import { COSTADO, DE_PIE, alCostadoDeLaMeta, alCostadoDelPorton, armarAndenes, fondoDe, ocupa } from "./carrera-3d-costado";
+import { armarArco, armarIglesia, calDeLadoALado, crearCinta, hocicoDe, rayaDeCal, type ArcoDeFiesta } from "./carrera-3d-fiesta";
+import { SE_ASOMA, crearJinetes, ladosDeFrente, type Jinetes3D, type PlanDeLaGente } from "./carrera-3d-jinetes";
+import { aguantarMoldes, soltarLoAdelantado } from "./carrera-3d-antes";
+import { crearTropilla, forma, type GorroLlama, type RigLlama } from "./carrera-3d-llama";
+import { crearPolvo, type Corre } from "./carrera-3d-polvo";
+import { crearTelon3D } from "./carrera-3d-telon";
+import { cintaEn, type Hocico } from "./carrera-cinta";
+import { LLAMA_ALTO, LLAMA_HOCICO } from "./carrera-forma";
+import { nitidez } from "../../ui/show/ritmo";
 import {
-  TAM3D, ZC, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, finishPostOpacity, MARCA_ALTO, PUNTOS_LLAMA,
-  type CajaPantalla3D, type Entrada3D, type Fabrica3D, type Geometria3D, type OpcionesFabrica3D, type Pantalla3D, type SolidoDibujado, type Vista3D,
+  ALTO_CON_OREJAS, TAM3D, ZC, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, finishPostOpacity, MARCA_ALTO, PUNTOS_LLAMA,
+  type CajaPantalla3D, type Corredora3D, type Entrada3D, type Fabrica3D, type Geometria3D, type OpcionesFabrica3D, type Pantalla3D, type Quienes3D, type SolidoDibujado, type Vista3D,
 } from "./carrera-3d-mapa";
 import { sinAzarDeTres } from "./carrera-3d-ids";
 import { crearEfectos3D } from "./carrera-3d-obstaculos";
 import { crearLider3D, modoLider } from "./carrera-3d-lider";
+import { crearFoto3D, type Foto3D } from "./foto-de-llegada-3d";
 import { luzDe } from "./carrera-luz";
-import { PIEDRITA_COLOR } from "./carrera-piedritas";
+import { motionReduced } from "../../state";
 import type { Momento } from "./llama";
+import { FESTEJA, GIRO_MAX, brincoEn, nuevaPostura, postura, type Postura } from "./llama-marcha";
 import { posturaObstaculo } from "./llama-obstaculos";
 
 /**
@@ -43,8 +57,24 @@ const hash = (a: number, b = 0): number => {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 };
 
+/** Desde dónde y hasta dónde se va perdiendo lo lejano en la bruma, y cuánto abarca la sombra de verdad alrededor de lo que se mira. */
+const NIEBLA = [110, 360] as const;
+const ALCANCE = 30;
+/** El ancho del letrero de la salida. */
+const LETRERO = 6.8;
+/** En la toma de frente, cuánto suben el travesaño y el letrero de la meta: abajo quedan los renglones con los nombres, que encima de los tejidos se leen mal. */
+const SUBE_ARCO = { acostada: { viga: 0.8, letrero: 0 }, parada: { viga: 2.1, letrero: 1.3 } } as const;
+/** En la foto, qué tan arriba empieza el letrero de la meta y cuánto mide como mucho, en fracción del alto de la pantalla: abajo empiezan las cabezas. Y hasta dónde llega a lo ancho. */
+const LETRERO_FOTO = { arriba: 0.015, alto: 0.085, derecha: 0.98 } as const;
+/** De frente, cuánto aire deja el letrero a cada lado, en fracción del ancho. */
+const AIRE_LETRERO = 0.04;
+
+/** Hasta dónde llega el hocico de una llama parada, en unidades de su dibujo. */
+const HOCICO_PARADA = 37.8;
+/** Desde cuándo y hasta cuándo se acomoda cada llama para que su hocico dibujado llegue justo adonde dice la cuenta, en segundos respecto del cruce. */
+const SE_ACOMODA = [-1.2, -0.15] as const;
+
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-const GRIS = new Color(0x9d9aa8);
 
 /** Lo que se tira al cerrar: geometrías, materiales y texturas creadas acá. */
 class Basura {
@@ -58,6 +88,9 @@ class Basura {
     this.cosas.length = 0;
   }
 }
+
+/** Qué parte del pasto y las matas va, según el equipo. En los que dibujan sin placa, muy poco: ahí cada vértice cuesta. */
+const poblado = (particulas: number): number => (particulas < 0.25 ? 1.6 * particulas : Math.min(1, 0.3 + particulas * 0.9));
 
 function lienzo(w: number, h: number): CanvasRenderingContext2D | null {
   if (typeof document === "undefined") return null;
@@ -77,28 +110,12 @@ const hex = (c: number): string => `#${c.toString(16).padStart(6, "0")}`;
 
 /* ================================================================= la llama */
 
-interface PataRig {
-  cadera: Group;
-  rodilla: Group;
-}
-
-interface LlamaRig {
-  raiz: Group;
-  cuerpo: Group;
-  cuello: Group;
-  orejas: Mesh[];
-  cola: Group;
-  patas: PataRig[];
-  pelaje: MeshLambertMaterial;
-  pelajeLejos: MeshLambertMaterial;
-  mantaMat: MeshLambertMaterial;
-  mantaBase: Color;
-  base: Color;
-  baseLejos: Color;
+/** Las articulaciones de una llama (`carrera-3d-llama.ts`), con su aviso y su postura. */
+interface LlamaRig extends RigLlama {
   aviso: Sprite;
   avisoMat: SpriteMaterial;
-  /** La altura de la cabeza, en unidades del dibujo. */
-  cabeza: number;
+  /** La de este cuadro: se reusa, para no crear nada en cada uno. */
+  postura: Postura;
 }
 
 function formaDelGorro(b: Basura): ConeGeometry {
@@ -108,7 +125,7 @@ function formaDelGorro(b: Basura): ConeGeometry {
     const t = p.getY(i) + 0.5;
     const giro = Math.PI * t;
     const ancho = p.getX(i) * 10;
-    p.setXYZ(i, ancho * Math.cos(giro) - 23 * t, (ancho + 10) * Math.sin(giro) - 3 * t, p.getZ(i) * 8);
+    p.setXYZ(i, 4 + ancho * Math.cos(giro) - 23 * t, 46 + (ancho + 10) * Math.sin(giro) - 3 * t, p.getZ(i) * 8);
   }
   return cono;
 }
@@ -137,25 +154,12 @@ function tejido(b: Basura): MeshBasicMaterial {
 }
 
 interface Piezas {
-  gorro: { forma: ConeGeometry; lana: MeshBasicMaterial; borde: BufferGeometry; crema: MeshLambertMaterial } | null;
-  esfera: SphereGeometry;
-  cilindro: CylinderGeometry;
-  caja: BoxGeometry;
-  cono: ConeGeometry;
-  sombra: CircleGeometry;
+  gorro: GorroLlama | null;
   tinta: MeshLambertMaterial;
-  hocico: MeshLambertMaterial;
-  sombraMat: MeshBasicMaterial;
-  avisos: { "!": Texture | null; "?!": Texture | null; zZ: Texture | null };
+  avisos: { "!": Texture | null; "?!": Texture | null };
 }
 
 function crearPiezas(b: Basura, navidad = false): Piezas {
-  const sombra = b.add(new CircleGeometry(1, 18));
-  sombra.rotateX(-Math.PI / 2);
-  const cilindro = b.add(new CylinderGeometry(1, 1, 1, 7, 1));
-  const esfera = b.add(new SphereGeometry(1, 10, 8));
-  const cono = b.add(new ConeGeometry(1, 1, 5, 1));
-  cono.translate(0, 0.5, 0);
   const aviso = (txt: string, fondo: number): Texture | null => {
     const cx = lienzo(128, 128);
     if (!cx) return null;
@@ -172,18 +176,12 @@ function crearPiezas(b: Basura, navidad = false): Piezas {
   };
   return {
     gorro: navidad ? {
-      forma: formaDelGorro(b), lana: tejido(b), borde: bordeYPompon(b, cilindro, esfera), crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })),
+      forma: formaDelGorro(b), lana: tejido(b), borde: bordeYPompon(b, b.add(new CylinderGeometry(1, 1, 1, 7, 1)), b.add(new SphereGeometry(1, 10, 8))),
+      crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })),
     } : null,
-    esfera,
-    cilindro,
-    caja: b.add(new BoxGeometry(1, 1, 1)),
-    cono,
-    sombra,
     tinta: b.add(new MeshLambertMaterial({ color: 0x16161f })),
-    hocico: b.add(new MeshLambertMaterial({ color: 0x3a2a22 })),
-    sombraMat: b.add(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })),
     // Las marcas de los obstáculos van en crema con borde de tinta: el amarillo es de quien va adelante.
-    avisos: { "!": aviso("!", MARCA_COLOR), "?!": aviso("?!", MARCA_COLOR), zZ: aviso("zZ", 0xf3ead8) },
+    avisos: { "!": aviso("!", MARCA_COLOR), "?!": aviso("?!", MARCA_COLOR) },
   };
 }
 
@@ -192,152 +190,36 @@ const MARCA_COLOR = 0xf3ead8;
 /** Dónde va la marca, en unidades del dibujo de la llama: delante de la cara, a la altura de los ojos, y no encima de la cabeza, donde se apoya la ficha. */
 const MARCA_LUGAR = { x: 60, y: 92 };
 
-const oscurecer = (c: number, f: number): number => {
-  const r = Math.min(255, ((c >> 16) & 255) * f), g = Math.min(255, ((c >> 8) & 255) * f), b = Math.min(255, (c & 255) * f);
-  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
-};
-
-/** Una llama de pocos polígonos, mirando a +x, con los pies en y = 0 y medida en unidades del dibujo (`LLAMA_ALTO` de alto). */
-function crearLlama3D(P: Piezas, b: Basura, color: { pelaje: number; manta: number }): LlamaRig {
-  const base = new Color(color.pelaje);
-  const baseLejos = new Color(oscurecer(color.pelaje, 0.72));
-  const pelaje = b.add(new MeshLambertMaterial({ color: base, flatShading: true }));
-  const pelajeLejos = b.add(new MeshLambertMaterial({ color: baseLejos, flatShading: true }));
-  const manta = b.add(new MeshLambertMaterial({ color: color.manta, flatShading: true }));
-  const raya = b.add(new MeshLambertMaterial({ color: 0xffc629, flatShading: true }));
-  const raiz = new Group();
-  const sombra = new Mesh(P.sombra, P.sombraMat);
-  sombra.scale.set(26, 1, 12);
-  sombra.position.y = 0.4;
-  raiz.add(sombra);
-  const cuerpo = new Group();
-  raiz.add(cuerpo);
-
-  const pieza = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, sx: number, sy: number, sz: number): Mesh => {
-    const m = new Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.scale.set(sx, sy, sz);
-    return m;
-  };
-
-  // El torso, la manta de colores y la cola.
-  cuerpo.add(pieza(P.esfera, pelaje, 0, 36, 0, 25, 14, 12.5));
-  cuerpo.add(pieza(P.caja, manta, 0, 47.5, 0, 30, 3, 21));
-  cuerpo.add(pieza(P.caja, manta, 0, 40, 11.2, 30, 15, 2));
-  cuerpo.add(pieza(P.caja, manta, 0, 40, -11.2, 30, 15, 2));
-  cuerpo.add(pieza(P.caja, raya, 0, 43, 11.6, 30, 2.4, 1.4));
-  cuerpo.add(pieza(P.caja, raya, 0, 43, -11.6, 30, 2.4, 1.4));
-  const cola = new Group();
-  cola.position.set(-24, 40, 0);
-  cola.add(pieza(P.esfera, pelaje, -4, -1, 0, 7, 6, 6));
-  cuerpo.add(cola);
-
-  // Las patas: cadera y rodilla, en dos partes. Las de ese lado de la pista, más oscuras.
-  const patas: PataRig[] = [];
-  const pata = (x: number, z: number, lejos: boolean): void => {
-    const mat = lejos ? pelajeLejos : pelaje;
-    const cadera = new Group();
-    cadera.position.set(x, 30, z);
-    cadera.add(pieza(P.cilindro, mat, 0, -8.5, 0, 3.6, 17, 3.6));
-    const rodilla = new Group();
-    rodilla.position.set(0, -15, 0);
-    rodilla.add(pieza(P.cilindro, mat, 0, -8, 0, 3, 16, 3));
-    rodilla.add(pieza(P.caja, P.tinta, 0.8, -15.5, 0, 7, 3.4, 5));
-    cadera.add(rodilla);
-    cuerpo.add(cadera);
-    patas.push({ cadera, rodilla });
-  };
-  pata(-12, -6.5, true);
-  pata(15, -6.5, true);
-  pata(-16, 6.5, false);
-  pata(11, 6.5, false);
-
-  // El cuello, la cabeza, el hocico y las orejas.
-  const cuello = new Group();
-  cuello.position.set(16, 42, 0);
-  cuello.add(pieza(P.cilindro, pelaje, 0.5, 18, 0, 5.8, 36, 5.8));
-  cuello.add(pieza(P.esfera, pelaje, 6, 38, 0, 11.5, 8.5, 7.5));
-  cuello.add(pieza(P.esfera, P.hocico, 14.5, 36, 0, 6, 4.8, 4.8));
-  cuello.add(pieza(P.esfera, P.tinta, 8, 41, 6.2, 1.9, 1.9, 1.9));
-  cuello.add(pieza(P.esfera, P.tinta, 8, 41, -6.2, 1.9, 1.9, 1.9));
-  const orejas: Mesh[] = [];
-  for (const [x, z, f] of [[1, 3.2, 1], [5, -3.2, 0.92]] as const) {
-    const o = pieza(P.cono, f === 1 ? pelaje : pelajeLejos, x, 43, z, 3.6, 12 * f, 3.4);
-    cuello.add(o);
-    orejas.push(o);
-  }
-  if (P.gorro) {
-    const { forma, lana, borde, crema } = P.gorro;
-    // Las orejas quedan adentro del gorro: no se dibujan, y así la llama con gorro cuesta lo mismo que sin él.
-    for (const o of orejas) o.visible = false;
-    cuello.add(pieza(forma, lana, 4, 46, 0, 1, 1, 1), pieza(borde, crema, 0, 0, 0, 1, 1, 1));
-  }
-  cuerpo.add(cuello);
-
-  // El aviso de los sustos y del descanso ("!", "?!", "zZ"), siempre mirando a la cámara.
-  const avisoMat = b.add(new SpriteMaterial({ map: null, transparent: true, depthTest: false, fog: false }));
+/** El aviso de los sustos ("!", "?!"), siempre mirando a la cámara. */
+function crearAviso(raiz: Group): { aviso: Sprite; avisoMat: SpriteMaterial } {
+  const avisoMat = new SpriteMaterial({ map: null, transparent: true, depthTest: false, fog: false });
   const aviso = new Sprite(avisoMat);
   aviso.position.set(MARCA_LUGAR.x, MARCA_LUGAR.y, 0);
   aviso.scale.set(MARCA_ALTO, MARCA_ALTO, 1);
   aviso.renderOrder = 10;
   aviso.visible = false;
   raiz.add(aviso);
-
-  return { raiz, cuerpo, cuello, orejas, cola, patas, pelaje, pelajeLejos, mantaMat: manta, mantaBase: new Color(color.manta), base, baseLejos, aviso, avisoMat, cabeza: LLAMA_ALTO };
+  return { aviso, avisoMat };
 }
 
-/** La postura: la de `llama.ts` (la misma cuenta, con los ángulos espejados porque acá y es para arriba). */
-function poner(r: LlamaRig, P: Piezas, ph: number, speed: number, m: Momento): void {
-  const sw = 0.55;
-  let lean = speed > 1.25 ? 0.07 : 0;
-  let plegada = 0;
-  let legA = [Math.sin(ph) * sw, Math.sin(ph + 0.9) * sw, Math.sin(ph + Math.PI) * sw, Math.sin(ph + Math.PI + 0.9) * sw];
-  let cuelloRot = Math.sin(ph * 2) * 0.05;
-  let cuelloGiro = 0;
-  let aviso: "!" | "?!" | "zZ" | null = null;
-  if (m?.kind === "plantada") {
-    legA = [0.25, -0.35, 0.25, -0.35];
-    lean = -0.1;
-    cuelloRot = -0.25;
-    aviso = "!";
-  } else if (m?.kind === "tropiezo") lean = 0.35 * Math.sin(Math.PI * Math.min(1, m.p * 1.4));
-  else if (posturaObstaculo(m)) {
-    const o = posturaObstaculo(m);
-    // El 3D usa los ángulos del 2D de siempre (patas hacia atrás positivas): se invierten.
-    if (o?.patas) legA = o.patas.map((a) => -a);
-    lean = o?.lean ?? lean;
-    cuelloRot = o?.cuelloRot ?? cuelloRot;
-    cuelloGiro = o?.cuelloGiro ?? 0;
-    if (o?.aviso) aviso = o.aviso;
-  } else if (m?.kind === "escupida") cuelloRot = -0.35 * Math.sin(Math.PI * m.p);
-  else if (m?.kind === "escupido") {
-    lean = -0.12 * Math.sin(Math.PI * m.p * 3);
-    aviso = "?!";
-  } else if (m?.kind === "echada") {
-    plegada = Math.min(1, m.p);
-    cuelloRot = -0.1;
-    if (m.p >= 1) aviso = "zZ";
-  }
-  const fases = [ph, ph + 0.9, ph + Math.PI, ph + Math.PI + 0.9];
-  const rigida = m?.kind === "plantada" || posturaObstaculo(m)?.rigida === true || speed < 0.1;
+/** El aviso de la llama según lo que le pasa. */
+const avisoDe = (m: Momento): "!" | "?!" | null => (m?.kind === "plantada" ? "!" : posturaObstaculo(m)?.aviso ?? null);
+
+/** Lleva a la llama a su postura de este cuadro (`llama-marcha.ts`). */
+function poner(r: LlamaRig, P: Piezas, c: Corredora3D, t: number): void {
+  const p = postura(c.andar, c.momento, t, c.semilla, r.postura, { frena: c.frena });
   r.patas.forEach((l, i) => {
-    const a = plegada ? lerp(legA[i] ?? 0, i % 2 ? 1.25 : -1.25, plegada) : (legA[i] ?? 0);
-    const k = plegada ? plegada * (i % 2 ? -1.9 : 1.9) : rigida ? 0 : Math.max(0, -Math.cos(fases[i] ?? 0)) * (i % 2 === 0 ? 1.05 : 0.8);
-    l.cadera.rotation.z = -a;
-    l.rodilla.rotation.z = -k;
-    l.cadera.scale.y = 1 - 0.3 * plegada;
+    l.cadera.rotation.z = p.cadera[i] as number;
+    l.rodilla.rotation.z = p.rodilla[i] as number;
   });
-  r.cuerpo.rotation.z = -lean;
-  r.cuerpo.position.y = plegada ? -15 * plegada : speed > 0.1 ? Math.abs(Math.sin(ph)) * 4 : 0;
-  r.cuello.rotation.z = -cuelloRot;
-  // Quien escupe mira a la vecina: el cuello gira de costado y vuelve a mirar al frente en cada cuadro sin giro.
-  r.cuello.rotation.y = cuelloGiro;
-  r.orejas[0]?.rotation.set(0, 0, Math.sin(ph * 2 + 1) * 0.25);
-  r.orejas[1]?.rotation.set(0, 0, Math.sin(ph * 2 + 2) * 0.25);
-  r.cola.rotation.z = Math.sin(ph * 2) * 0.4;
-  r.pelaje.color.copy(r.base).lerp(GRIS, plegada);
-  r.pelajeLejos.color.copy(r.baseLejos).lerp(GRIS, plegada);
-  const tex = aviso ? P.avisos[aviso] : null;
+  r.cuerpo.position.set(p.cuerpoX, p.cuerpoY, 0);
+  r.cuerpo.rotation.z = p.cuerpoRot;
+  r.cuello.rotation.set(0, p.cuelloGiro * 0.6, p.cuello);
+  r.cabeza.rotation.set(0, p.cuelloGiro * 0.6, p.cabeza);
+  r.orejas[0].rotation.set(0.2, 0, p.orejas[0]);
+  r.orejas[1].rotation.set(-0.2, 0, p.orejas[1]);
+  r.cola.rotation.z = p.cola;
+  const aviso = avisoDe(c.momento), tex = aviso ? P.avisos[aviso] : null;
   r.aviso.visible = !!tex;
   if (tex) {
     r.avisoMat.map = tex;
@@ -347,6 +229,10 @@ function poner(r: LlamaRig, P: Piezas, ph: number, speed: number, m: Momento): v
 }
 
 /* ================================================================= la vista */
+
+/** De frente, cuánto ladea el cuello hacia adentro cada llama. En una pantalla parada los carriles van más juntos, y con más tocaba a quien monta al lado. */
+const LADEA = 0.18;
+const LADEA_PARADA = 0.09;
 
 interface Colocada {
   rig: LlamaRig;
@@ -404,8 +290,13 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     o.alNoAlcanzar(motivo, gobernador.nivel);
   };
   const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
+  /** Lo que se dibuja en este equipo: la sombra de verdad, cuántas matas y cuánto polvo. Cambia si el gobernador baja de nivel. */
+  let ajustes: Ajustes3D = caja ? caja.ajustes : arranque.ajustes;
+  let aplicarAjustes = (): void => {};
   const gobernador = new Gobernador3D(arranque.nivel, (n) => {
     const a = ajustes3D(n, equipo);
+    ajustes = a;
+    aplicarAjustes();
     canvas.dataset.calidad = n;
     renderer.setPixelRatio(a.pixelRatio);
     if (W && H) renderer.setSize(W, H, false);
@@ -419,6 +310,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
+  // El telón cuelga de la cámara: por eso ella también va en la escena.
+  escena.add(camara);
   const basura = new Basura();
   const piezas = crearPiezas(basura, o.navidad);
   // El árbol, las luces de la tribuna y la nieve (`carrera-navidad-3d.ts`): detrás de la pista, donde no corre nadie.
@@ -427,40 +320,159 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   const luz = luzDe(o.tema);
   // El color del horizonte: donde el cielo y la niebla se juntan.
   const HORIZONTE = new Color(luz.horizonte);
-  escena.fog = new Fog(HORIZONTE, 110, 650);
-  escena.add(new HemisphereLight(luz.hemi.cielo, luz.hemi.suelo, luz.hemi.fuerza));
+  escena.fog = new Fog(HORIZONTE, NIEBLA[0], NIEBLA[1]);
+  const cieloLuz = new HemisphereLight(luz.hemi.cielo, luz.hemi.suelo, luz.hemi.fuerza);
+  escena.add(cieloLuz);
   const sol = new DirectionalLight(luz.luzSol.color, luz.luzSol.fuerza);
   const solDesde = luz.luzSol.desde;
   sol.position.set(...solDesde);
   escena.add(sol);
   escena.add(sol.target);
+  const telon = crearTelon3D(basura, o.tema);
+  camara.add(telon.grupo);
+  const polvo = crearPolvo(basura, o.tema);
+  escena.add(...polvo.puntos);
+  /** La hora del juego, para lo que se mece con el viento. Con movimiento reducido, nada se mece. */
+  const viento = { value: 0 }, quieto = motionReduced();
 
   let fijo: Group | null = null;
   let fijoBasura = new Basura();
   /** La unidad de la pantalla con que se armó el mundo: para pasar lo dibujado al mundo 2D. */
   let uMundo = 1;
-  /** Las cuatro esquinas de las letras de cada letrero (SALIDA y META), en el mundo: de ahí sale su caja en la pantalla (`letreros`). */
-  let letrerosMundo: Vector3[][] = [];
+  /** Dónde está la meta en el mundo 3D: cuánto va de la carrera, para que la montaña se corra de a poco. */
+  let metaMundo = 0;
+  /** Cada letrero (SALIDA y META) y las cuatro esquinas de sus letras en su propio plano: de ahí sale su caja en la pantalla (`letreros`), también cuando se da vuelta. */
+  let letrerosMundo: { malla: Mesh; esquinas: Vector3[] }[] = [];
   /** Los materiales de los postes de la meta: en el cruce se apagan un poco para no tapar el cuerpo que cruza. */
   let postesMeta: MeshLambertMaterial[] = [];
   /** Los postes del portón de la recta que quedan en el camino de alguna finalista, con su bola: bajan al piso antes de que se abra la recta. */
   let postesPorton: { poste: Mesh; bola: Mesh }[] = [];
   /** Cuándo se abre la recta en este mundo: de ahí sale el alto de los postes del portón. */
   let tAbrePorton = Infinity;
-  let cielo: Mesh | null = null;
-  let tribuna: { malla: InstancedMesh; base: { x: number; y: number; z: number; ph: number }[]; dummy: Object3D } | null = null;
+  let campo: Campo3D | null = null;
+  /** De dónde a dónde van los andenes de la meta, y dónde quedan las cabezas de la última fila. */
+  let andenesMundo = { x0: 0, x1: 0, z: 0, y: 0 };
+  /** Dónde se queda cada uno en este mundo. */
+  let lugares: PlanDeLaGente | null = null;
   const llamas = new Map<number, Colocada>();
   const grupoLlamas = new Group();
+  // Sus matrices se calculan una sola vez por cuadro, antes de pasarlas a la placa.
+  grupoLlamas.matrixWorldAutoUpdate = false;
   escena.add(grupoLlamas);
+  const [solX, solY, solZ] = solDesde, alRas = Math.hypot(solX, solZ);
+  const tropilla = crearTropilla(basura, { dx: -solX / alRas, dz: -solZ / alRas, largo: Math.min(1.5, alRas / solY), fuerza: o.tema === "claro" ? 0.3 : 0.36 }, piezas.gorro, ajustes.particulas <= 0.25);
+  escena.add(tropilla.grupo);
+  const conGente = (quienes: Quienes3D): Jinetes3D => crearJinetes(escena, quienes, ajustes.particulas <= 0.25, { tela: tropilla.tela, manta: (p) => o.colores(p).manta }, !!o.chica);
+  let jinetes = o.quienes ? conGente(o.quienes) : null;
+  aplicarAjustes = () => {
+    const mapa = !caja && ajustes.sombras === "mapa";
+    renderer.shadowMap.enabled = mapa;
+    renderer.shadowMap.type = PCFShadowMap;
+    sol.castShadow = mapa;
+    if (mapa) {
+      sol.shadow.mapSize.set(2048, 2048);
+      Object.assign(sol.shadow.camera, { left: -ALCANCE, right: ALCANCE, top: ALCANCE, bottom: -ALCANCE, near: 1, far: 260 });
+      sol.shadow.camera.updateProjectionMatrix();
+      sol.shadow.bias = -0.0006;
+      sol.shadow.intensity = o.tema === "claro" ? 0.62 : 0.72;
+    } else sol.shadow.map?.dispose();
+    tropilla.sombraDeVerdad(mapa);
+    tropilla.liviana(ajustes.particulas <= 0.25);
+    jinetes?.liviana(ajustes.particulas <= 0.25);
+    campo?.densidad(poblado(ajustes.particulas));
+  };
+  aplicarAjustes();
   // Los obstáculos de la recta que se mueven: piedras, polvo, rayas de viento y pasto (`carrera-3d-obstaculos.ts`).
   const efectos3D = crearEfectos3D(escena, basura);
   // La piedrita del tropiezo, que sale despedida: una pieza aparte que se pone en cada cuadro, apoyada en el piso como las fijas.
-  const piedritaTropiezo = new Mesh(basura.add(new IcosahedronGeometry(1, 0)), basura.add(new MeshLambertMaterial({ color: PIEDRITA_COLOR, flatShading: true })));
+  const piedritaTropiezo = new Mesh(basura.add(geoRoca()), basura.add(new MeshLambertMaterial({ color: 0xc9b2a6, vertexColors: true })));
   piedritaTropiezo.visible = false;
   escena.add(piedritaTropiezo);
 
   /* -------------------------------------------------------- lo fijo del mundo */
+  let geometriaDeAhora: Geometria3D;
+  /**
+   * El arco de la meta, que cambia con la toma (`ponerArco`): los postes, la viga y el letrero, y dónde van en la toma de costado. `ancho` es lo que hay
+   * de una llama de la orilla al poste para que quepa quien la monta, inclinado hacia afuera.
+   */
+  let arco: (ArcoDeFiesta & { letrero: Mesh | null; x: number; alto: number; zA: number; zB: number; orillaA: number; orillaB: number; ancho: number; mundoA: number; mundoB: number }) | null = null;
+  /** Cuánto baja, se achica y se adelanta el letrero en la foto, para que entre entero y ni la viga lo tape. */
+  let letreroFoto = { baja: 0, k: 1, adelanta: 0 };
+  /** Cuánto queda del letrero de la meta: con el golpe se va de una, que ahí va el título de quien ganó, y mientras está la tarjeta del juego, que se lee encima, no sale. */
+  let quedaLetrero = 1;
+  /**
+   * Pone el arco como lo pide la toma. De frente la pista se angosta y las llamas no: los postes se abren lo que hace falta para que no queden encima de nadie,
+   * el letrero se da vuelta para que se lea y la viga sube para dejarles el lugar a los nombres.
+   */
+  function ponerArco(a: Entrada3D["angosta"], corona: number): void {
+    if (!arco) return;
+    const { postes, viga, letrero, x, alto, ancho } = arco, k = a?.k ?? 1, sube = a ? SUBE_ARCO[H > W ? "parada" : "acostada"] : { viga: 0, letrero: 0 }, en = (z: number): number => (a ? a.z + (z - a.z) * k : z);
+    // Del mundo al grupo angostado, que se achica alrededor de `a.z`.
+    const local = (z: number): number => (a ? a.z + (z - a.z) / k : z);
+    const zA = local(a ? Math.min(en(arco.zA), en(arco.orillaA) - ancho) : arco.zA), zB = local(a ? Math.max(en(arco.zB), en(arco.orillaB) + ancho) : arco.zB);
+    for (const [i, p] of postes.entries()) {
+      p.scale.set(0.07, alto + sube.viga, 0.18);
+      p.position.set(x, (alto + sube.viga) / 2, i ? zB : zA);
+    }
+    viga.scale.z = (zB - zA) / (arco.zB - arco.zA);
+    viga.position.set(x, alto - 0.55 + sube.viga, (zA + zB) / 2);
+    arco.adornar(zA, zB, alto - 0.55 + sube.viga, k);
+    [arco.mundoA, arco.mundoB] = [en(zA), en(zB)];
+    if (!letrero) return;
+    // Después del golpe vuelve de a poco a su lugar: quien saltó el show termina viendo lo mismo.
+    const foto = corona < 0 ? 0 : 1 - MathUtils.smoothstep(corona, 0, 0.8), achica = lerp(1, letreroFoto.k, foto);
+    letrero.rotation.y = a ? Math.PI / 2 : 0;
+    letrero.scale.set((achica * quedaLetrero) / k, achica * quedaLetrero, 1);
+    letrero.position.set(x, alto + 1.8 + sube.letrero - letreroFoto.baja * foto, (arco.zA + arco.zB) / 2 + letreroFoto.adelanta * foto);
+  }
+  /** En la foto la cámara se acerca a las narices y el letrero quedaba cortado por arriba: baja y se achica lo justo para entrar entero encima de las cabezas, delante de la viga. */
+  function encuadrarLetrero(): void {
+    const l = letrerosMundo.find((q) => q.malla === arco?.letrero);
+    if (!arco?.letrero || !l) return;
+    const mide = (): { arriba: number; abajo: number; izquierda: number; derecha: number } => {
+      ponerArco(null, 0);
+      l.malla.updateWorldMatrix(true, false);
+      const xs: number[] = [], ys: number[] = [];
+      for (const q of l.esquinas) {
+        v.copy(q).applyMatrix4(l.malla.matrixWorld).project(camara);
+        xs.push((v.x + 1) / 2);
+        ys.push((1 - v.y) / 2);
+      }
+      return { arriba: Math.min(...ys), abajo: Math.max(...ys), izquierda: Math.min(...xs), derecha: Math.max(...xs) };
+    };
+    letreroFoto = { baja: 0, k: 1, adelanta: 0 };
+    const antes = mide(), medio = (antes.izquierda + antes.derecha) / 2, corto = antes.arriba < LETRERO_FOTO.arriba;
+    letreroFoto.k = Math.min(1, (LETRERO_FOTO.derecha - medio) / (antes.derecha - medio), corto ? LETRERO_FOTO.alto / (antes.abajo - antes.arriba) : 1);
+    if (!corto) return;
+    letreroFoto.adelanta = (arco.zB - arco.zA) / 2 + 0.45;
+    const adelante = mide();
+    letreroFoto.k *= Math.min(1, LETRERO_FOTO.alto / (adelante.abajo - adelante.arriba));
+    // Lo que falta, en varias vueltas: con la cámara inclinada, bajar en el mundo no es exacto en la pantalla.
+    const porAlto = 2 * Math.tan((camara.fov * Math.PI) / 360) * camara.position.distanceTo(l.malla.position);
+    for (let i = 0; i < 4; i++) letreroFoto.baja += (LETRERO_FOTO.arriba - mide().arriba) * porAlto;
+  }
+  /** De frente, el letrero entra entero a lo ancho: con pocas llamas la cámara está cerca y en un celular parado se cortaba. */
+  function letreroDeFrente(): void {
+    const l = letrerosMundo.find((q) => q.malla === arco?.letrero);
+    if (!l) return;
+    const lados = (): [number, number] => {
+      l.malla.updateWorldMatrix(true, false);
+      const xs = l.esquinas.map((q) => (v.copy(q).applyMatrix4(l.malla.matrixWorld).project(camara).x + 1) / 2);
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    let [a, b] = lados();
+    const cabe = Math.min(1, (1 - 2 * AIRE_LETRERO) / Math.max(1e-6, b - a));
+    l.malla.scale.x *= cabe;
+    l.malla.scale.y *= cabe;
+    [a, b] = lados();
+    const corre = a < AIRE_LETRERO ? AIRE_LETRERO - a : b > 1 - AIRE_LETRERO ? 1 - AIRE_LETRERO - b : 0;
+    if (!corre) return;
+    l.malla.position.z += 1;
+    const porUno = lados()[0] - a;
+    l.malla.position.z += (Math.abs(porUno) > 1e-6 ? corre / porUno : 0) - 1;
+  }
   function armarMundo(g: Geometria3D): void {
+    geometriaDeAhora = g;
     if (fijo) {
       escena.remove(fijo);
       fijoBasura.vaciar();
@@ -472,71 +484,40 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     postesPorton = [];
     tAbrePorton = g.tAbre;
     uMundo = g.u;
+    metaMundo = g.metaX * escala3D(g.u);
     fijo = new Group();
     escena.add(fijo);
-    tribuna = null;
     const s = escala3D(g.u);
     const X = (px: number): number => px * s;
     const Z = (py: number): number => py * s * ZC;
     const mat = (c: number, extra: { flat?: boolean } = {}): MeshLambertMaterial => B.add(new MeshLambertMaterial({ color: c, flatShading: extra.flat ?? true }));
-    const geoCaja = B.add(new BoxGeometry(1, 1, 1));
-    const geoCil = B.add(new CylinderGeometry(1, 1, 1, 8, 1));
-    const caja = (c: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Mesh => {
-      const m = new Mesh(geoCaja, mat(c));
-      m.scale.set(Math.max(0.01, x1 - x0), Math.max(0.01, y1 - y0), Math.max(0.01, z1 - z0));
-      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const cajas = new Cajas();
+    /** Una caja que va junto con las demás, en un solo dibujo. */
+    const caja = (c: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => cajas.caja(c, x0, x1, y0, y1, z0, z1);
+    const geoPalo = B.add(new CylinderGeometry(1, 1, 1, 8, 1));
+    /** Un palo que después se mueve o se apaga: va suelto. */
+    const palo = (c: number, x: number, z: number, radio: number, alto: number): Mesh => {
+      const m = new Mesh(geoPalo, mat(c));
+      m.scale.set(radio, alto, radio);
+      m.position.set(x, alto / 2, z);
       fijo?.add(m);
       return m;
     };
     const u = g.u;
-    const xMin = X(g.F0 - g.corral - 900 * u), xMax = X(g.metaX + 1500 * u);
-    const zTop = Z(g.y0 - 24 * u), zBot = Z(g.y1 + 700 * u);
+    // El borde de la pista, detrás de todos los cuerpos: ahí van las piedras blancas, la soga y, más atrás, la gente en sus andenes.
+    const zTop = Math.min(Z(g.y0 - 24 * u), Z(g.bordePista.arriba)), zBot = Z(g.y1 + 700 * u);
+    // Donde se sientan quienes ya no corren: al lado del portón y al lado de la meta (`carrera-3d-costado.ts`).
+    const picnic = g.picnic, porton = alCostadoDelPorton(g, zTop, Math.min(COSTADO, picnic?.turnos.length ?? 0)), meta = alCostadoDeLaMeta(g, zTop, Math.min(COSTADO, picnic?.mantas.length ?? 0), o.navidad ? 40 : 12), andenes = [porton, meta].filter((a) => a !== null);
+    lugares = picnic ? { picnic, s, porton: porton?.lugares.slice(0, COSTADO) ?? [], meta: meta?.lugares.slice(0, COSTADO) ?? [] } : null;
+    jinetes?.acomodar(lugares);
+    // La iglesia del pueblo, al lado de donde se junta la gente y sin taparla.
+    const xIglesia = meta ? meta.x0 - 6 : X(g.metaX) - 5;
+    campo = armarCampo(fijo, B, g, { tema: o.tema, zTop, zBot, andenes: andenes.filter((a) => a.pisos).map((a) => ({ x0: a.x0, x1: a.x1, fondo: fondoDe(a, zTop) })), ocupado: (x, z) => Math.abs(x - xIglesia) < 5.4 || andenes.some((a) => !a.pisos && ocupa(a, x, z)), reloj: viento, chico: !!o.chica });
+    campo.densidad(poblado(ajustes.particulas));
 
-    // El cielo: una cúpula con degradé que acompaña a la cámara.
+    // Lo que decora el lodo y el viento sale de un hash del lugar; las rocas y las matas vienen en la lista (`g.rocas`).
     {
-      const geo = B.add(new SphereGeometry(2600, 24, 14));
-      const pos = geo.getAttribute("position");
-      const cols: number[] = [];
-      const zen = new Color(luz.cenit), med = new Color(luz.medio), alto = new Color(luz.alto), hor = HORIZONTE;
-      const c = new Color();
-      for (let i = 0; i < pos.count; i++) {
-        const k = Math.max(0, Math.min(1, pos.getY(i) / 2600));
-        if (k < 0.2) c.copy(hor).lerp(alto, k / 0.2);
-        else if (k < 0.5) c.copy(alto).lerp(med, (k - 0.2) / 0.3);
-        else c.copy(med).lerp(zen, (k - 0.5) / 0.5);
-        cols.push(c.r, c.g, c.b);
-      }
-      geo.setAttribute("color", new Float32BufferAttribute(cols, 3));
-      const m = new Mesh(geo, B.add(new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false })));
-      m.renderOrder = -10;
-      cielo = m;
-      fijo.add(m);
-      // El sol: bajo y en el fondo al atardecer; de día, alto y a la izquierda.
-      const sc = new Mesh(B.add(new SphereGeometry(60, 18, 12)), B.add(new MeshBasicMaterial({ color: luz.solDisco, fog: false })));
-      sc.position.set(X(g.metaX) * 0.75, o.tema === "claro" ? 620 : 90, Z(g.y0) - 1500);
-      fijo.add(sc);
-    }
-
-    // El suelo: la base oscura de todo el paisaje y, encima, una franja por terreno.
-    const base = new Mesh(B.add(new PlaneGeometry(xMax - xMin + 4000, 5000)), mat(luz.base, { flat: false }));
-    base.rotation.x = -Math.PI / 2;
-    base.position.set((xMin + xMax) / 2, -0.05, zTop - 1500 + 2500);
-    fijo.add(base);
-    const zonaMedia = (zTop + zBot) / 2;
-    for (const z of g.zonas) {
-      const a = Math.max(xMin, X(z.desde)), b = Math.min(xMax, X(z.hasta));
-      if (b <= a) continue;
-      const m = new Mesh(B.add(new PlaneGeometry(b - a, zBot - zTop)), mat(z.color, { flat: false }));
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((a + b) / 2, 0, zonaMedia);
-      fijo.add(m);
-      // Una franja oscura en el borde de atrás, como en el 2D.
-      caja(0x14141f, a, b, 0, 0.12, zTop, zTop + 0.5);
-    }
-
-    // Lo que decora cada terreno: el lodo y las rayas de viento salen de un hash del lugar; las piedras y las matas vienen en la lista (`g.rocas`).
-    {
-      const lista: Record<string, { x: number; z: number; r: number; e: number }[]> = { barro: [], viento: [] };
+      const lista: Record<string, { x: number; z: number; r: number }[]> = { barro: [], viento: [] };
       const T = 150 * u;
       g.zonas.forEach((z, zi) => {
         const a = Math.max(g.F0 - g.corral - 400 * u, z.desde), b = Math.min(g.metaX + 400 * u, z.hasta);
@@ -544,85 +525,23 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
           for (let m = 0; m < 4; m++) {
             const px = i * T + hash(i * 31 + m, zi * 7 + 1) * T;
             if (px < a || px > b) continue;
-            const py = lerp(g.y0, g.y1 + 30 * u, hash(i * 17 + m, zi * 5 + 3));
-            lista[z.tipo]?.push({ x: X(px), z: Z(py), r: hash(i * 13 + m, zi * 3 + 9), e: z.acento });
+            lista[z.tipo]?.push({ x: X(px), z: Z(lerp(g.y0, g.y1 + 30 * u, hash(i * 17 + m, zi * 5 + 3))), r: hash(i * 13 + m, zi * 3 + 9) });
           }
         }
       });
-      const instanciar = (geo: BufferGeometry, color: number, items: { x: number; z: number; r: number }[], f: (it: { x: number; z: number; r: number }, d: Object3D) => void, flat = true): void => {
-        if (!items.length) return;
-        const im = new InstancedMesh(geo, mat(color, { flat }), items.length);
-        const d = new Object3D();
-        items.forEach((it, j) => {
-          d.rotation.set(0, 0, 0);
-          d.scale.set(1, 1, 1);
-          f(it, d);
-          d.updateMatrix();
-          im.setMatrixAt(j, d.matrix);
-        });
-        im.instanceMatrix.needsUpdate = true;
-        fijo?.add(im);
-      };
-      const ico = B.add(new IcosahedronGeometry(1, 0));
-      const cono = B.add(new ConeGeometry(1, 1, 5));
-      const disco = B.add(new CylinderGeometry(1, 1, 1, 10));
-      // Una instancia por roca y por mata de la lista: el tamaño y el giro salen de la elipse y del alto de cada una. La roca (un icosaedro de
-      // radio 1) va con el centro en el piso: asoma justo su alto y apoya en el piso su elipse entera, la misma que mide el auditor de sólidos.
-      // Antes iba medio alto más arriba y se veía una vez y media más alta que lo que la lista decía (las del borde de atrás, más altas que una
-      // llama). El cono de la mata mide 1 de alto y va con la base en el piso.
-      const instanciarLista = (geo: BufferGeometry, color: number, tipo: "roca" | "mata"): void => {
-        const items = g.rocas.filter((r) => r.tipo === tipo);
-        if (!items.length) return;
-        const im = new InstancedMesh(geo, mat(color, { flat: true }), items.length);
-        im.userData.tipo = tipo;
-        const dd = new Object3D();
-        items.forEach((it, j) => {
-          dd.rotation.set(0, it.giro, 0);
-          dd.position.set(it.x * s, tipo === "roca" ? 0 : (it.alto * s) / 2, it.y * s * ZC);
-          dd.scale.set(it.a * s, it.alto * s, it.b * s * ZC);
-          dd.updateMatrix();
-          im.setMatrixAt(j, dd.matrix);
-        });
-        im.instanceMatrix.needsUpdate = true;
-        fijo?.add(im);
-      };
-      instanciarLista(ico, luz.acento.piedras, "roca");
-      instanciarLista(cono, luz.acento.cuesta, "mata");
-      // Las piedritas que se saltan: apoyadas en el piso, con su huella entera abajo y su alto justo (la mitad de abajo queda enterrada).
-      {
-        const items = g.rocas.filter((r) => r.tipo === "piedrita");
-        if (items.length) {
-          const im = new InstancedMesh(ico, mat(PIEDRITA_COLOR, { flat: true }), items.length);
-          im.userData.tipo = "piedrita";
-          const dd = new Object3D();
-          items.forEach((it, j) => {
-            dd.rotation.set(0, it.giro, 0);
-            dd.position.set(it.x * s, 0, it.y * s * ZC);
-            dd.scale.set(it.a * s, it.alto * s, it.b * s * ZC);
-            dd.updateMatrix();
-            im.setMatrixAt(j, dd.matrix);
-          });
-          im.instanceMatrix.needsUpdate = true;
-          fijo?.add(im);
-        }
-      }
-      instanciar(disco, luz.charco, lista.barro ?? [], (it, d) => {
-        d.position.set(it.x, 0.06, it.z);
-        d.scale.set(1.4 + it.r * 1.6, 0.1, 0.8 + it.r * 0.9);
-      });
-      instanciar(geoCaja, 0xffffff, lista.viento ?? [], (it, d) => {
-        d.position.set(it.x, 0.1 + it.r * 0.2, it.z);
-        d.scale.set(1.8 + it.r * 2.6, 0.06, 0.1);
-      });
+      armarCharcos(fijo, B, lista.barro ?? [], o.tema === "claro" ? 0x7c5a3c : 0x5a342b, luz.agua);
+      for (const it of lista.viento ?? []) caja(0xffffff, it.x - 0.9 - it.r * 1.3, it.x + 0.9 + it.r * 1.3, 0.07 + it.r * 0.2, 0.13 + it.r * 0.2, it.z - 0.05, it.z + 0.05);
     }
 
-    // Los carriles de la recta: rayas blancas, desde un poco antes de los portones hasta la meta.
+    armarIglesia(fijo, B, o.tema, xIglesia, campo.altura(xIglesia, campo.borde(xIglesia) + 2.6), campo.borde(xIglesia) + 2.6);
+
+    // Los carriles de la recta: el camino de tierra marcado con cal, desde un poco antes de los portones hasta la meta.
+    const cal = o.tema === "claro" ? 0xfffaf0 : 0xf4e4d6;
     {
       const aR = X(Math.max(g.Xs - 160 * u, g.F0)), bR = X(g.metaX);
       const alto = (g.carY1 - g.carY0) / Math.max(1, g.carN);
       for (let j = 0; j <= g.carN; j++) {
-        const z = Z(g.carY0 + j * alto);
-        caja(0xf4efe6, aR, bR, 0, 0.1, z - 0.13, z + 0.13);
+        rayaDeCal(cajas, cal, aR, bR, Z(g.carY0 + j * alto), j * 7);
       }
     }
 
@@ -638,196 +557,106 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       }
     }
 
-    // Postes con su banderita, uno cada 0,2 anchos de pantalla, en el borde de atrás de la pista.
-    {
-      const gap = g.pasoPostes;
-      for (let i = Math.max(0, Math.floor((g.F0 - 400 * u) / gap)); g.F0 + i * gap < g.metaX - 40 * u; i++) {
-        const px = g.F0 + i * gap + gap * 0.5;
-        const zona = g.zonas.find((q) => px >= q.desde && px < q.hasta);
-        const x = X(px);
-        const poste = new Mesh(geoCil, mat(0x16161f));
-        poste.scale.set(0.12, 2.6, 0.12);
-        poste.position.set(x, 1.3, zTop + 0.6);
-        fijo.add(poste);
-        const bandera = new Mesh(B.add(triangulo(1.5, 0.9)), B.add(new MeshLambertMaterial({ color: zona?.acento ?? 0xffc629, side: DoubleSide, flatShading: true })));
-        bandera.position.set(x + 0.06, 2.55, zTop + 0.6);
-        fijo.add(bandera);
-      }
-    }
+    // Los postes del borde de atrás, uno cada 0,2 anchos de pantalla, con la soga y sus banderines.
+    armarBanderines(fijo, B, g, zTop - 0.05, viento, g.rotuloSalida && g.w >= g.h ? LETRERO + 1.4 : -Infinity);
 
-    // La salida: línea a cuadros y, atrás, el corral con su cerca.
+    /** El arco de la meta pasa por encima de la llama más alta, también cuando la que gana salta debajo. */
+    const alturaDelArco = Math.max(153 * u, g.altoLlama + 30 * u) * s;
+    // La salida: una raya de cal y, atrás, el corral con su cerca.
     {
       const zA = Z(g.bordeCorral.arriba), zB = Z(g.bordeCorral.abajo);
-      const filas = 14;
-      const ancho = (zB - zA) / filas;
-      for (let i = 0; i < filas; i++) caja(i % 2 ? 0x16161f : 0xffffff, -0.45, 0.45, 0, 0.12, zA + i * ancho, zA + (i + 1) * ancho);
+      calDeLadoALado(cajas, cal, -0.2, 0.4, zA, zB, 1);
       const x0 = X(-g.corral);
-      for (const z of [zA, zB]) {
-        caja(0x8a6238, x0, 0, 1.1, 1.4, z - 0.1, z + 0.1);
-        caja(0x8a6238, x0, 0, 0.5, 0.8, z - 0.1, z + 0.1);
-        for (let px = -g.corral; px <= 0; px += 70 * u) caja(0x6b4a2c, X(px) - 0.1, X(px) + 0.1, 0, 1.6, z - 0.12, z + 0.12);
-      }
+      // Atrás, un muro de pirca. Adelante, apenas una hilera de piedras: algo más alto se vería cruzado delante de las llamas de esa fila,
+      // aunque no las toque.
+      armarPirca(fijo, B, o.tema, x0, 0, zA, 1.45, 0.3, !!o.chica);
+      armarPirca(fijo, B, o.tema, x0, 0, zB, 0.42, 0.3, !!o.chica);
       if (g.conPorton) {
         const x = X(g.gateX);
-        for (const z of [zA, zB]) caja(0x6b4a2c, x - 0.2, x + 0.2, 0, 2.2, z - 0.2, z + 0.2);
+        for (const [z, alto] of [[zA, 2.2], [zB, 0.8]] as const) caja(0x6b4a2c, x - 0.2, x + 0.2, 0, alto, z - 0.2, z + 0.2);
       }
       if (g.conPortonesRecta) {
         const x = X(g.Xs);
         const alto = (g.carY1 - g.carY0) / Math.max(1, g.carN);
         for (let j = 0; j <= g.carN; j++) {
           const z = Z(g.carY0 + j * alto);
-          const poste = caja(0x16161f, x - 0.1, x + 0.1, 0, 1.3, z - 0.1, z + 0.1);
-          const bola = new Mesh(B.add(new SphereGeometry(0.28, 8, 6)), mat(0xffc629));
+          const poste = palo(0x4a3224, x, z, 0.1, 1.3);
+          const bola = new Mesh(B.add(new SphereGeometry(0.28, 8, 6)), mat(0xf0388f));
           bola.position.set(x, 1.5, z);
           fijo.add(bola);
           // Bajan los que quedan en el camino de alguna finalista: todos menos el del borde de arriba, que ninguna cruza.
-          if (j > 0) postesPorton.push({ poste, bola });
+          if (j > 0) {
+            poste.userData.aparte = bola.userData.aparte = true;
+            postesPorton.push({ poste, bola });
+          }
         }
       }
-      rotulo(g.rotuloSalida, 0xf3ead8, X(26 * u) + 2.6, 2.2, (zA + zB) / 2 - 1, 5.2, 1.3);
+      // El letrero de la largada, en alto y detrás de la pista, con sus dos postes: antes flotaba en el medio y las llamas lo atravesaban, y un poste
+      // de este lado se vería cruzado delante de ellas.
+      if (g.rotuloSalida) {
+        // En la pantalla acostada va bajo y pasando la raya, donde todavía no hay nadie: en alto lo tapaba la cinta de arriba.
+        const parada = g.h > g.w, z = zA - 0.8, y = parada ? alturaDelArco * 0.92 : 1.75, medio = parada ? 0 : LETRERO / 2 + 0.6;
+        const x0 = medio - LETRERO / 2, x1 = medio + LETRERO / 2;
+        for (const x of [x0, x1]) caja(0x6b4a2c, x - 0.13, x + 0.13, 0, y + 1.7, z - 0.13, z + 0.13);
+        for (const yy of [y, y + 1.55]) caja(0x8a6238, x0 - 0.3, x1 + 0.3, yy, yy + 0.16, z - 0.1, z + 0.1);
+        caja(0x3b2438, x0, x1, y + 0.16, y + 1.55, z - 0.05, z + 0.05);
+        rotulo(g.rotuloSalida, 0xf3ead8, medio, y + 0.86, z + 0.09, LETRERO - 0.6, 1.5);
+      }
     }
 
-    // La meta: línea a cuadros, dos postes, una viga a cuadros y el cartel.
+    // La meta: el arco de la fiesta, forrado en aguayos, con su cartel, y la raya de cal que tocan los hocicos.
     {
       const xm = X(g.metaX);
       const zA = Z(g.bordeMeta.arriba), zB = Z(g.bordeMeta.abajo);
-      const filas = 14;
-      const ancho = (zB - zA) / filas;
-      for (let i = 0; i < filas; i++) {
-        caja(i % 2 ? 0x16161f : 0xffffff, xm - 0.5, xm, 0, 0.13, zA + i * ancho, zA + (i + 1) * ancho);
-        caja(i % 2 ? 0xffffff : 0x16161f, xm, xm + 0.5, 0, 0.13, zA + i * ancho, zA + (i + 1) * ancho);
-      }
-      const alto = 190 * u * s;
+      calDeLadoALado(cajas, cal, xm, 0.42, zA, zB, 2);
+      const alto = alturaDelArco + 1.1;
       // Los postes van finos: en la llegada la cámara mira la línea de costado desde su mismo plano, y el poste de este lado, ancho, quedaba
       // justo sobre la línea en la pantalla y tapaba la nariz que la cruzaba. En el instante del cruce además se apagan un poco.
-      for (const z of [zA - 0.5, zB + 0.5]) {
-        const poste = caja(0x16161f, xm - 0.06, xm + 0.06, 0, alto, z - 0.18, z + 0.18);
-        const materialPoste = B.add(new MeshLambertMaterial({ color: 0x16161f, transparent: true, opacity: 1 }));
-        poste.material = materialPoste;
-        postesMeta.push(materialPoste);
-      }
-      const viga = caja(0xffffff, xm - 0.15, xm + 0.15, alto - 1.1, alto, zA - 0.5, zB + 0.5);
-      viga.material = B.add(new MeshLambertMaterial({ map: cuadros(Math.max(4, Math.round((zB - zA) / 0.7)), 2, B), flatShading: true }));
-      rotulo(g.rotuloMeta, 0xffc629, xm, alto + 1.8, (zA + zB) / 2, Math.max(7, (zB - zA) * 0.5), 2.2);
+      const antes = fijo.children.length, suyo = armarArco(fijo, B, xm, zB - zA + 1, !!o.chica);
+      postesMeta = suyo.materiales;
+      // En crema: el amarillo es de quien gana.
+      const letrero = rotulo(g.rotuloMeta, 0xfff3df, xm, alto + 1.8, (zA + zB) / 2, Math.max(7, (zB - zA) * 0.5), 2.2);
+      // El video del sorteo mira al ras del piso y de cerca: ahí el arco taparía a las que corren (`src/video/camara.ts`).
+      for (const x of fijo.children.slice(antes)) x.userData.fueraDelVideo = true;
+      arco = { ...suyo, mundoA: zA - 0.5, mundoB: zB + 0.5, letrero, x: xm, alto, zA: zA - 0.5, zB: zB + 0.5, orillaA: Z(g.carY0 + (0.9 * (g.carY1 - g.carY0)) / Math.max(1, g.carN)), orillaB: Z(g.carY1), ancho: (g.altoLlama / ALTO_CON_OREJAS) * s * SE_ASOMA + 0.4 };
+      letreroFoto = { baja: 0, k: 1, adelanta: 0 };
+      ponerArco(null, -1);
     }
 
-    // La tribuna del estadio, atrás de la meta, con la gente que salta con la hora del juego.
-    {
-      const xm = X(g.metaX);
-      const x0 = xm - 70, x1 = xm + 38;
-      const tiers = 4;
-      const baseZ = zTop - 4;
-      const dummy = new Object3D();
-      const base: { x: number; y: number; z: number; ph: number }[] = [];
-      for (let k = 0; k < tiers; k++) {
-        const z0 = baseZ - k * 3.2 - 3.2, z1 = baseZ - k * 3.2;
-        caja(luz.tribuna[k % 2] as number, x0, x1, 0, 1.6 + k * 1.5, z0, z1);
-        const filas = Math.floor((x1 - x0) / 1.15);
-        for (let i = 0; i < filas; i++) {
-          if (hash(i * 5 + k, 77) < 0.12) continue;
-          base.push({ x: x0 + 0.6 + i * 1.15 + (hash(i, k) - 0.5) * 0.3, y: 1.6 + k * 1.5 + 0.55, z: (z0 + z1) / 2, ph: hash(i, k * 9 + 3) * 6.28 });
-        }
-      }
-      const colores = [0xff4d4d, 0xffc629, 0x2f9e44, 0x4d7cff, 0xf3ead8, 0xd96aa7, 0x7ad0e8];
-      const malla = new InstancedMesh(geoCaja, B.add(new MeshLambertMaterial({ flatShading: true })), base.length);
-      base.forEach((p, i) => {
-        dummy.position.set(p.x, p.y, p.z);
-        dummy.scale.set(0.7, 1.05, 0.7);
-        dummy.updateMatrix();
-        malla.setMatrixAt(i, dummy.matrix);
-        malla.setColorAt(i, new Color(colores[Math.floor(hash(i, 5) * colores.length)] ?? 0xffffff));
-      });
-      malla.instanceMatrix.needsUpdate = true;
-      if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
-      fijo.add(malla);
-      tribuna = { malla, base, dummy };
-      fiesta?.armar(fijo, B, { tribuna: { x0, x1, frente: baseZ, pisos: tiers }, zPista: zTop, xMeta: xm });
+    // Los andenes de tierra y piedra: ahí se sientan, en su aguayo, quienes ya no corren.
+    for (const a of andenes) armarAndenes(cajas, a, { tierra: luz.tribuna, piedra: o.tema === "claro" ? 0xa79f97 : 0x9a8189 });
+    andenesMundo = { x0: 0, x1: 0, z: 0, y: 0 };
+    if (meta) {
+      const xm = X(g.metaX), { x0, x1, pisos, frente: baseZ, alto, sube, hondo } = meta;
+      andenesMundo = { x0, x1, z: baseZ - (pisos - 0.5) * hondo, y: alto + (pisos - 1) * sube + 0.7 * DE_PIE };
+      fiesta?.armar(fijo, B, { tribuna: { x0, x1, frente: baseZ, pisos, alto, sube }, zPista: zTop, xMeta: xm });
       if (o.navidad) {
         const c = lienzo(400, 160);
         if (c) {
           guirnalda(c);
           const mapa = texturaDe(c, B);
           mapa.wrapS = RepeatWrapping;
-          // Sobre el frente de la primera grada, que mide 1,6 de alto: más grande tapaba a la gente y, en el primer plano del final,
+          // Sobre el frente de la primera grada, que mide 1 de alto: más grande tapaba a la gente y, en el primer plano del final,
           // ponía una estrella más grande que la cabeza de quien gana justo detrás de ella.
-          const alto = 1.5;
+          const alto = 1;
           mapa.repeat.x = Math.round((x1 - x0) / (alto * 2.5));
           const ramas = new Mesh(B.add(new PlaneGeometry(x1 - x0, alto)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
-          ramas.position.set((x0 + x1) / 2, 0.85, baseZ + 0.1);
+          ramas.position.set((x0 + x1) / 2, 0.52, baseZ + 0.1);
           fijo.add(ramas);
         }
       }
     }
 
-    // Los cerros del fondo.
-    {
-      const geo = B.add(new ConeGeometry(1, 1, 6));
-      const m1 = mat(luz.cerros[0]), m2 = mat(luz.cerros[1]), nieve = mat(0xf4f7fb);
-      for (let i = 0; i < 26; i++) {
-        const r = hash(i, 11);
-        const h = 50 + r * 120;
-        const m = new Mesh(geo, i % 2 ? m1 : m2);
-        const ancho = 80 + hash(i, 12) * 120, fondo = 70 + hash(i, 13) * 80;
-        m.scale.set(ancho, h, fondo);
-        m.position.set(lerp(xMin, xMax, (i + hash(i, 14) * 0.6) / 26), h / 2 - 2, zTop - 420 - hash(i, 15) * 380);
-        fijo.add(m);
-        // De día, las cumbres altas llevan nieve: un cerro chico encima, con la misma punta y un poco más ancho para que no se pise.
-        if (luz.nieve && h > 110) {
-          const c = new Mesh(geo, nieve);
-          c.scale.set(ancho * 0.38, h * 0.3, fondo * 0.38);
-          c.position.set(m.position.x, m.position.y + h / 2 - (h * 0.3) / 2, m.position.z);
-          fijo.add(c);
-        }
-      }
-    }
-
-    // De día, matas de pasto detrás de la pista, sobre el suelo de más allá: sin ellas esa franja de arriba es un color liso. Sin azar:
-    // el lugar y el tamaño de cada una salen de un hash de su número.
-    if (luz.matas !== null) {
-      const xm = X(g.metaX);
-      const lugares: { x: number; z: number; r: number }[] = [];
-      for (let i = 0; i < 1200; i++) {
-        const x = lerp(xMin, xMax, hash(i, 41));
-        // La tribuna ocupa el fondo de la meta.
-        if (x > xm - 80 && x < xm + 48) continue;
-        lugares.push({ x, z: zTop - 8 - hash(i, 43) * 110, r: hash(i, 47) });
-      }
-      const matas = new InstancedMesh(B.add(new ConeGeometry(1, 1, 5)), mat(luz.matas), lugares.length);
-      const d = new Object3D();
-      lugares.forEach((l, j) => {
-        d.position.set(l.x, 0.6 + l.r * 0.5, l.z);
-        d.scale.set(0.5 + l.r * 0.4, 1.2 + l.r * 1.1, 0.5 + l.r * 0.4);
-        d.updateMatrix();
-        matas.setMatrixAt(j, d.matrix);
-      });
-      matas.instanceMatrix.needsUpdate = true;
-      matas.frustumCulled = false;
-      fijo.add(matas);
-    }
+    cajas.armar(fijo, B);
 
     /* -- ayudas de arriba -- */
-    function triangulo(w: number, h: number): BufferGeometry {
-      const geo = new BufferGeometry();
-      geo.setAttribute("position", new Float32BufferAttribute([0, 0, 0, w, -h * 0.4, 0, 0, -h, 0], 3));
-      geo.computeVertexNormals();
-      return geo;
-    }
-    function cuadros(nx: number, ny: number, bs: Basura): Texture {
-      const cx = lienzo(nx * 16, ny * 16);
-      const t = cx ? texturaDe(cx, bs) : null;
-      if (cx) {
-        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-          cx.fillStyle = (i + j) % 2 ? "#16161f" : "#ffffff";
-          cx.fillRect(i * 16, j * 16, 16, 16);
-        }
-        if (t) t.needsUpdate = true;
-      }
-      return t ?? new Texture();
-    }
-    function rotulo(txt: string, color: number, x: number, y: number, z: number, ancho: number, alto: number): void {
+    function rotulo(txt: string, color: number, x: number, y: number, z: number, ancho: number, alto: number): Mesh | null {
       const cx = lienzo(512, Math.round(512 * (alto / ancho)));
-      if (!cx || !fijo) return;
-      cx.font = `900 ${Math.round(cx.canvas.height * 0.62)}px system-ui, sans-serif`;
+      if (!cx || !fijo) return null;
+      const letra = (alto: number): string => `900 ${Math.round(alto)}px system-ui, sans-serif`;
+      cx.font = letra(cx.canvas.height * 0.62);
+      // Un cartel largo se achica hasta entrar en su tabla.
+      cx.font = letra(cx.canvas.height * 0.62 * Math.min(1, 460 / Math.max(1, cx.measureText(txt).width)));
       cx.textAlign = "center";
       cx.textBaseline = "middle";
       cx.lineJoin = "round";
@@ -837,8 +666,9 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       cx.fillStyle = hex(color);
       cx.fillText(txt, 256, cx.canvas.height * 0.54);
       const t = texturaDe(cx, B);
-      const m = new Mesh(B.add(new PlaneGeometry(ancho, alto)), B.add(new MeshBasicMaterial({ map: t, transparent: true, side: DoubleSide })));
+      const m = new Mesh(B.add(new PlaneGeometry(ancho, alto)), B.add(new MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.1, side: DoubleSide })));
       m.position.set(x, y, z);
+      m.userData.que = "letrero";
       fijo.add(m);
       // Lo que ocupan las letras con su borde (el lienzo es más ancho y más alto que ellas): es lo que las fichas de nombre no pueden tapar.
       const med = cx.measureText(txt);
@@ -846,23 +676,61 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       const mx = (Math.min(256, med.width / 2 + borde) / 512) * ancho;
       const arriba = Math.max(0, hc * 0.54 - (med.actualBoundingBoxAscent || hc * 0.31) - borde);
       const abajo = Math.min(hc, hc * 0.54 + (med.actualBoundingBoxDescent || hc * 0.31) + borde);
-      const ya = y + alto * (0.5 - arriba / hc), yb = y + alto * (0.5 - abajo / hc);
-      letrerosMundo.push([new Vector3(x - mx, ya, z), new Vector3(x + mx, ya, z), new Vector3(x - mx, yb, z), new Vector3(x + mx, yb, z)]);
+      const ya = alto * (0.5 - arriba / hc), yb = alto * (0.5 - abajo / hc);
+      letrerosMundo.push({ malla: m, esquinas: [new Vector3(-mx, ya, 0), new Vector3(mx, ya, 0), new Vector3(-mx, yb, 0), new Vector3(mx, yb, 0)] });
+      return m;
     }
   }
   armarMundo(o.geometria());
+  /** La cinta del arco, que cambia de forma: va suelta en la escena. */
+  const cinta = crearCinta(escena, basura, !!o.chica);
+  // En el video el arco no se ve, y la cinta quedaría atada a nada.
+  for (const x of cinta.mallas) x.userData.fueraDelVideo = true;
   const lider = crearLider3D(modoLider(), {
     escena, basura, tinta: piezas.tinta,
     duenia: (persona) => llamas.get(persona)?.rig,
   });
+
+  /** La fiesta de quien ganó, en este mundo (`tres/fiesta.ts`): si ya empezó y a qué hora. */
+  let enFiesta = false, desdeFiesta: number | null = null;
+  // Sin `conSuGente`: la fiesta pone a todos alrededor de quien ganó, con la cara a la vista, y acá cada uno deja su llama o su aguayo (`seQuedaAca`).
+  const suFiesta: ConFiesta = {
+    fiesta() {
+      enFiesta = true;
+      const alto = 3;
+      return {
+        // Pasando la meta, en el medio de la pista: atrás quedan los andenes, el arco y la montaña. La meta cambia de lugar si se gira el
+        // celular con el estadio abierto: la tarima va con ella.
+        get lugar() {
+          const g = geometriaDeAhora, s = escala3D(g.u);
+          return { x: g.metaX * s + 3.6 * alto, y: 0, z: ((g.bordeMeta.arriba + g.bordeMeta.abajo) / 2) * s * ZC, giro: 0, alto };
+        },
+        // Lo que entra sin llegar a las llamas, que quedan en la meta.
+        ancho: 2 * (3.6 * alto - 1),
+        // Quien gana no lleva nada en la cabeza: la cinta de la meta, atada como vincha, quedaba debajo del sombrero o del pelo y se veía como una
+        // mancha. Del cielo no cae nada: el papel picado es de la piñata.
+        cae: "nada",
+        ...(jinetes ? { gente: { donde: (persona) => jinetes?.donde(persona, llamas.get(persona)?.rig) ?? null, sacar: (persona) => jinetes?.sacar(persona) } } : {}),
+      };
+    },
+  };
+  // La arma la misma pieza que en los demás juegos (`tres/fiesta/`). En una caja de la página nadie gana.
+  const festejo = caja ? null : crearFiesta({ escena, camara, get ajustes() { return ajustes3D(gobernador.nivel, equipo); } }, suFiesta);
 
   /* ------------------------------------------------------------- el cuadro */
   const v = new Vector3();
   const auditoria = o.auditar ? { cuadros: 0, intervalos: [] as number[], cpu: [] as number[], ultima: 0, t: 0, horas: [] as number[], puestos: [] as { persona: number; x: number; z: number }[], lider: null as null | { persona: number; pie: { x: number; y: number }; aro: { x: number; y: number } | null; caja: { x0: number; x1: number; y0: number; y1: number }; w: number; h: number } } : null;
   if (auditoria) (window as unknown as { __tres: typeof auditoria }).__tres = auditoria;
 
+  const borde3 = new Vector3();
   let desvio = 0;
   let tPrevio = 0;
+  /** La foto de llegada: se arma la primera vez que hace falta. */
+  let foto3D: Foto3D | null = null;
+  let cuadrosTranquilos = 0;
+  // Sin suavizado en un equipo justo: la foto sale con grano, y son cuatro veces menos memoria.
+  const nuevaFoto = (): Foto3D => crearFoto3D(renderer, !!renderer.getContextAttributes()?.antialias && ajustes.particulas > 0.25);
+  let enCalma = false;
 
   function frame(e: Entrada3D): void {
     sinAzarDeTres(() => cuadro(e));
@@ -870,61 +738,97 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
 
   function cuadro(e: Entrada3D): void {
     const reloj = performance.now();
-    medidor.tic(reloj);
+    if (festejo?.tranquila()) medidor.pausa();
+    else medidor.tic(reloj);
     const t0 = auditoria ? reloj : 0;
-    if (e.w !== W || e.h !== H) {
-      W = e.w;
-      H = e.h;
+    const { w, h } = festejo?.medida() ?? e;
+    if (w !== W || h !== H) {
+      W = w;
+      H = h;
       renderer.setSize(W, H, false);
       camara.aspect = W / H;
     }
+    // La fiesta queda abierta varios minutos: pasado lo mejor, los píxeles que se pintan tienen un tope.
+    enCalma ||= festejo?.tranquila() === true;
+    if (enCalma) {
+      const pr = nitidez(W, H, ajustes3D(gobernador.nivel, equipo).pixelRatio);
+      if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
+    }
     const s = escala3D(e.u);
+    if (enFiesta && desdeFiesta === null) desdeFiesta = e.t;
+    const tauDeFiesta = desdeFiesta === null ? -1 : Math.max(0, e.t - desdeFiesta);
+    // La hora del juego recién corre cuando la tarjeta se va: hasta ahí es cero.
+    quedaLetrero = tauDeFiesta >= 0 ? 0 : o.chica ? 1 : MathUtils.smoothstep(e.t, 0, quieto ? 0.01 : 0.4);
+
+    if (fijo) {
+      fijo.scale.z = e.angosta?.k ?? 1;
+      fijo.position.z = e.angosta ? e.angosta.z * (1 - e.angosta.k) : 0;
+      ponerArco(e.angosta, e.corona);
+    }
 
     // Las llamas: se crean cuando aparecen y se tiran cuando se van.
     const vistas = new Set<number>();
     let escSum = 0;
+    const corren: Corre[] = [], hocicos: Hocico[] = [], lados = e.angosta ? ladosDeFrente(e.gente.filter((c) => c.momento?.kind !== "echada")) : null;
+    // En la foto la primera es la que se ve primera: el hocico dibujado, que sube y baja con el paso, llega justo adonde dice la cuenta.
+    const acomoda = MathUtils.smoothstep(e.corona, ...SE_ACOMODA), delPaso = acomoda * (1 - MathUtils.smoothstep(e.corona, 0, 0.5));
+    // Quienes ya se encendieron en la foto llevan su walqa. Hasta ese momento nadie la tiene a la vista.
+    const encendidas = e.encendidas ?? (e.corona > 0 || (e.foto?.gana ?? 0) > 0 ? [e.campeona] : []);
     for (const c of e.gente) {
       vistas.add(c.persona);
       let l = llamas.get(c.persona);
       if (!l) {
-        const rig = crearLlama3D(piezas, basura, o.colores(c.persona));
+        const huesos = tropilla.crear(o.colores(c.persona));
+        const rig: LlamaRig = { ...huesos, ...crearAviso(huesos.raiz), postura: nuevaPostura() };
         grupoLlamas.add(rig.raiz);
         l = { rig, cabeza: new Vector3(), pie: new Vector3(), vista: false };
         llamas.set(c.persona, l);
       }
-      const p = colocar(c, e.u);
+      const p = colocar(c, e.u), suya = tauDeFiesta >= 0 && encendidas.includes(c.persona);
+      // En la fiesta la llama de quien ganó sigue saltando, sola: quien la montaba ya corre a la tarima.
+      if (suya) p.y = brincoEn(tauDeFiesta).sube * Math.max(0, 1 - tauDeFiesta / FESTEJA) * 20 * e.u * s;
+      if (e.angosta) p.z = e.angosta.z + (p.z - e.angosta.z) * e.angosta.k;
       l.rig.raiz.visible = true;
       l.rig.raiz.position.set(p.x, p.y, p.z);
       l.rig.raiz.scale.setScalar(p.escala);
-      poner(l.rig, piezas, c.fase, c.velocidad, c.momento);
+      poner(l.rig, piezas, suya ? { ...c, momento: { kind: "festejo", p: tauDeFiesta } } : c, quieto ? 0 : e.t);
+      // De frente el paso no se ve: se ve el vaivén del cuerpo y de la cabeza.
+      const vaiven = e.angosta ? c.andar.fase * Math.PI * 2 : 0;
+      l.rig.raiz.rotation.x = Math.sin(vaiven) * 0.055;
+      l.rig.raiz.rotation.y = -Math.max(-GIRO_MAX, Math.min(GIRO_MAX, c.andar.vira));
+      // La llama lleva la cabeza para el costado de adentro y quien la monta se asoma por el de afuera (`ladosDeFrente`): si no, el cuello le tapaba media cara.
+      const adentro = -(e.h > e.w ? LADEA_PARADA : LADEA) * (lados?.get(c.persona) ?? 0);
+      l.rig.cuello.rotation.x = e.angosta ? Math.sin(vaiven + 0.8) * -0.06 + adentro : 0;
+      l.rig.cabeza.rotation.x = -0.6 * adentro;
+      if (e.angosta) {
+        // Corriendo a fondo, con el cuello estirado hacia la meta: así se ve la cara de quien la monta.
+        l.rig.cuello.rotation.z -= 0.3;
+        l.rig.cabeza.rotation.z += 0.26;
+      }
+      l.rig.walqa.rotation.z = 0.12 - 0.72 * (l.rig.cuello.rotation.z + l.rig.cuerpo.rotation.z) + (quieto ? 0 : 0.05 * Math.sin(e.t * 9 + c.semilla * 9));
+      l.rig.conWalqa = encendidas.includes(c.persona);
+      if (acomoda > 0 && c.momento?.kind !== "echada") {
+        l.rig.raiz.updateMatrixWorld(true);
+        const h = hocicoDe(l.rig, v), parada = p.x + HOCICO_PARADA * p.escala, corre = acomoda * ((c.x + LLAMA_HOCICO * c.esc) * s - parada) + delPaso * (parada - h.x);
+        p.x += corre;
+        l.rig.raiz.position.x = p.x;
+        if (e.corona <= 0) hocicos.push({ x: h.x + corre, y: h.y, z: h.z });
+        else if (c.persona === e.campeona) hocicos.push({ x: geometriaDeAhora.metaX * s, y: 78 * p.escala, z: p.z });
+      }
       l.pie.set(p.x, p.y, p.z);
-      l.cabeza.set(p.x + 6 * p.escala, p.y + l.rig.cabeza * p.escala, p.z);
+      l.cabeza.set(p.x + 6 * p.escala, p.y + LLAMA_ALTO * p.escala, p.z);
       escSum += c.esc;
+      corren.push({ persona: c.persona, x: p.x, y: p.y, z: p.z, escala: p.escala, velocidad: c.momento?.kind === "echada" ? 0 : c.velocidad });
     }
     for (const [persona, l] of [...llamas]) {
       if (vistas.has(persona)) continue;
       grupoLlamas.remove(l.rig.raiz);
-      l.rig.pelaje.dispose();
-      l.rig.pelajeLejos.dispose();
       l.rig.avisoMat.dispose();
       llamas.delete(persona);
     }
 
     // Quien va adelante en este momento: la marca que se eligió con `?lider=` (por defecto, el aro dorado).
     lider.frame(e, s);
-
-    // La tribuna salta con la hora: más cuando termina.
-    if (tribuna) {
-      const fiesta = e.corona >= 0 ? 1 : 0.35;
-      const d = tribuna.dummy;
-      tribuna.base.forEach((p, i) => {
-        d.position.set(p.x, p.y + Math.max(0, Math.sin(e.t * 6 + p.ph)) * 0.4 * fiesta, p.z);
-        d.scale.set(0.7, 1.05, 0.7);
-        d.updateMatrix();
-        tribuna?.malla.setMatrixAt(i, d.matrix);
-      });
-      tribuna.malla.instanceMatrix.needsUpdate = true;
-    }
 
     efectos3D.frame(e.efectos, e.u);
     piedritaTropiezo.visible = !!e.piedrita;
@@ -934,9 +838,11 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       piedritaTropiezo.rotation.set(0, e.piedrita.giro, 0);
     }
 
+    if (arco) cinta.cuadro({ zA: arco.mundoA, zB: arco.mundoB, alto: LLAMA_ALTO * TAM3D * (geometriaDeAhora.escRecta ?? 0.8) * s, hocicos, desde: e.corona, t: quieto ? 0 : e.t }, cintaEn(geometriaDeAhora));
     // Los postes de la meta se apagan un poco solo en el instante del cruce, para que no tapen el cuerpo que cruza.
     const opacidadPoste = finishPostOpacity(e.corona);
     for (const materialPoste of postesMeta) materialPoste.opacity = opacidadPoste;
+    for (const deArriba of arco?.deArriba ?? []) deArriba.opacity = W >= H && !e.angosta ? opacidadPoste : 1;
 
     // Los postes de adentro del portón ya están en el piso cuando se abre la recta: es función de la hora y nada más.
     const altoPorton = altoPostePorton(e.t, tAbrePorton);
@@ -952,7 +858,10 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     const pose = e.pose ?? camara3D(e.cam, e.w, e.h, e.u, esc);
     camara.fov = (pose.fov * 180) / Math.PI;
     camara.position.set(...pose.pos);
-    camara.up.set(Math.sin(pose.giro), Math.cos(pose.giro), 0);
+    if (pose.corre) camara.setViewOffset(W, H, -pose.corre * W, 0, W, H);
+    else if (camara.view?.enabled) camara.clearViewOffset();
+    // Siempre derecha: la inclinación del director del 2D acá torcía el horizonte.
+    camara.up.set(0, 1, 0);
     camara.lookAt(pose.mira[0], pose.mira[1], pose.mira[2]);
     camara.updateProjectionMatrix();
     camara.updateMatrixWorld();
@@ -961,7 +870,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     let objetivo = 0;
     const duenia = e.borla ? llamas.get(e.borla.duenia) : undefined;
     // Con la cámara del director 3D no hace falta: ella encuadra al grupo; el corrimiento que traía de antes se apaga despacio.
-    if (!e.pose && W < H && duenia) {
+    const sigue = e.sigue ?? 1;
+    if (!e.pose && W < H && duenia && sigue > 0) {
       const r = duenia.rig.raiz, k = r.scale.x;
       const xs = PUNTOS_LLAMA.map(([dx, dy, dz]) => {
         v.set(r.position.x + dx * k, r.position.y + dy * k, r.position.z + dz * k).project(camara);
@@ -970,7 +880,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       const px = corrimientoLider(Math.min(...xs), Math.max(...xs), W, H);
       // Píxeles a unidades del mundo a la distancia de la llama.
       const dist = camara.position.distanceTo(r.position);
-      objetivo = (px * 2 * dist * Math.tan((camara.fov * Math.PI) / 360)) / H;
+      objetivo = (sigue * px * 2 * dist * Math.tan((camara.fov * Math.PI) / 360)) / H;
     }
     const dt = Math.max(0, Math.min(0.25, e.t - tPrevio));
     tPrevio = e.t;
@@ -983,6 +893,12 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       camara.lookAt(pose.mira[0] + v.x, pose.mira[1] + v.y, pose.mira[2] + v.z);
       camara.updateMatrixWorld();
     }
+    // La cámara de la foto es la única que corre el encuadre: con ella quieta, el letrero se acomoda a lo que se ve.
+    if (pose.corre && e.corona === 0) {
+      encuadrarLetrero();
+      ponerArco(null, e.corona);
+    }
+    if (e.angosta) letreroDeFrente();
     // Las marcas de los obstáculos ("!", "?!") nunca miden en la pantalla menos que un nombre (`escalaMarca`).
     if (e.marcaMin) {
       for (const l of llamas.values()) {
@@ -996,12 +912,46 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
         l.rig.aviso.scale.y *= f;
       }
     }
-    cielo?.position.copy(camara.position);
+    const giro = Math.atan2(camara.position.x - pose.mira[0] , camara.position.z - pose.mira[2]);
+    const t3 = quieto ? 0 : e.t;
+    viento.value = t3;
+    tropilla.hora(t3);
+    telon.cuadro(t3, camara, dondeTerminaElCampo(giro), giro, metaMundo > 0 ? Math.max(0, Math.min(1, camara.position.x / metaMundo)) : 0);
+    // El polvo de los que llegan cubre el cambio de un grupo por otro.
+    const relevo = geometriaDeAhora.relevos?.find((r) => e.t > r.t - 1 && e.t < r.entran + 1) ?? null;
+    polvo.cuadro(t3, (H * renderer.getPixelRatio()) / (2 * Math.tan((camara.fov * Math.PI) / 360)), pose.mira, corren, ajustes.particulas, relevo && { tau: e.t < relevo.t ? e.t - relevo.t : Math.max(0, e.t - relevo.entran), x0: relevo.x0 * s, x1: relevo.x1 * s, z0: relevo.y0 * s * ZC, z1: relevo.y1 * s * ZC });
+    grupoLlamas.updateMatrixWorld(true);
+    for (const [persona, l] of llamas) l.rig.sinAguayo = jinetes?.tendio(persona, e.t) ?? false;
+    tropilla.volcar([...llamas.values()].map((l) => l.rig));
+    jinetes?.cuadro({
+      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
+    });
     sol.target.position.set(pose.mira[0], 0, pose.mira[2]);
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
 
     fiesta?.cuadro(e.t, camara);
-    renderer.render(escena, camara);
+    // La fiesta pone lo suyo antes de elegir cómo se pinta: acá se entera el juego de que ya empezó.
+    const deshacer = festejo?.cuadro(pose);
+    // La fiesta es a todo color: la foto termina con el golpe.
+    if (e.foto && !enFiesta) {
+      foto3D ??= nuevaFoto();
+      const ganan = encendidas.flatMap((persona) => llamas.get(persona)?.rig ?? []);
+      foto3D.pintar(escena, camara, e.foto, ganan.length ? {
+        piezas: [tropilla.grupo, ...(jinetes?.mallas ?? [])],
+        dibujar: (pintar) => tropilla.sola(ganan, () => (jinetes ? jinetes.sola(encendidas, pintar) : pintar())),
+      } : undefined, [cieloLuz, sol]);
+    } else {
+      // Lo que la foto necesita se prepara apenas la cámara corta a la vista de frente, tres segundos antes: en el cruce no se arma nada.
+      if (e.angosta) (foto3D ??= nuevaFoto()).preparar(escena, camara);
+      else {
+        foto3D?.olvidar();
+        // Con la final ya largada y lejos de la recta, los programas de la foto se arman de a uno, cada pocos cuadros.
+        if (e.t >= (e.horas[0] ?? Infinity) && ++cuadrosTranquilos % 4 === 0) (foto3D ??= nuevaFoto()).adelantar(escena, camara);
+      }
+      renderer.render(escena, camara);
+    }
+    deshacer?.();
+    if (festejo?.armando()) medidor.saltar();
     if (noAlcanza) avisar("lento");
 
     if (auditoria) {
@@ -1030,6 +980,23 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     }
   }
 
+  /** A qué altura de la pantalla (de -1 a 1) se termina el campo delante de la cámara: ahí se apoya el telón. */
+  function dondeTerminaElCampo(giro: number): number {
+    if (!campo) return 0;
+    const c = camara.position, dx = -Math.sin(giro), dz = -Math.cos(giro);
+    // Hasta el borde de atrás o el de un costado, el que quede antes en la dirección en que mira.
+    let hasta = dz < -0.05 ? (campo.borde(c.x) - c.z) / dz : Infinity;
+    if (dx < -0.05) hasta = Math.min(hasta, (campo.xMin - c.x) / dx);
+    else if (dx > 0.05) hasta = Math.min(hasta, (campo.xMax - c.x) / dx);
+    if (!Number.isFinite(hasta)) hasta = 200;
+    borde3.set(c.x + dx * hasta, 0.2, c.z + dz * hasta).project(camara);
+    const campoY = borde3.y;
+    // Detrás de los andenes, el telón se apoya en las cabezas de la gente: si no, tapaban la montaña.
+    const { x0, x1, z, y } = andenesMundo, x = c.x + (dx * (z - c.z)) / Math.min(-0.05, dz), k = Math.max(0, Math.min(1, (x - x0) / 12 + 0.5)) * Math.max(0, Math.min(1, (x1 - x) / 12 + 0.5));
+    borde3.set(x, y, z).project(camara);
+    return Math.max(-0.4, Math.min(0.78, campoY + Math.max(0, borde3.y - 0.07 - campoY) * k * k * (3 - 2 * k)));
+  }
+
   function pantallaDe(persona: number): Pantalla3D | null {
     const l = llamas.get(persona);
     if (!l || W === 0) return null;
@@ -1044,10 +1011,11 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   function letreros(): CajaPantalla3D[] {
     const cajas: CajaPantalla3D[] = [];
     if (W === 0) return cajas;
-    for (const esquinas of letrerosMundo) {
+    for (const { malla, esquinas } of letrerosMundo) {
+      malla.updateWorldMatrix(true, false);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, detras = false;
       for (const p of esquinas) {
-        v.copy(p).project(camara);
+        v.copy(p).applyMatrix4(malla.matrixWorld).project(camara);
         if (v.z > 1) detras = true;
         const x = ((v.x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
         x0 = Math.min(x0, x);
@@ -1088,6 +1056,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   }
 
   return {
+    ...(festejo ? { festejo } : {}),
     frame,
     pantallaDe,
     letreros,
@@ -1095,18 +1064,30 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     reconstruir(g: Geometria3D) {
       sinAzarDeTres(() => armarMundo(g));
     },
+    ...suFiesta,
+    montar(quienes) {
+      // Primero la gente nueva y después se suelta la de antes: con una sala viva, lo ya moldeado (cuerpos, caras y pelos) se vuelve a usar. Al revés se
+      // modelaba todo de cero con cada letra que cambiaba en la lista, y la página se trababa un cuarto de segundo.
+      const antes = jinetes;
+      jinetes = sinAzarDeTres(() => conGente(quienes));
+      jinetes.acomodar(lugares);
+      antes?.destruir();
+    },
     destruir() {
+      // Los moldes aguantan un rato: el show que sigue, o la largada que se vuelve a armar con otra lista, son de la misma gente.
+      aguantarMoldes();
+      if (!caja) soltarLoAdelantado();
       // Antes de soltar el contexto a propósito, que también avisa la pérdida.
       soltarVigia();
       medidor.soltar();
       avisado = true;
-      for (const l of llamas.values()) {
-        l.rig.pelaje.dispose();
-        l.rig.pelajeLejos.dispose();
-        l.rig.avisoMat.dispose();
-      }
+      festejo?.soltar();
+      for (const l of llamas.values()) l.rig.avisoMat.dispose();
+      tropilla.destruir();
+      jinetes?.destruir();
       llamas.clear();
       lider.destruir();
+      foto3D?.destruir();
       fijoBasura.vaciar();
       basura.vaciar();
       if (caja) {

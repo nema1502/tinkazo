@@ -120,6 +120,16 @@ export function sesionPropia(red: RedDelIngreso, ahora: number, almacen?: Almace
   return o;
 }
 
+/** Si lo que había guardado era una sesión bien hecha que ya venció: no se fue nadie, se terminó sola. */
+export function eraVencida(texto: string | null, ahora: number): boolean {
+  try {
+    const o = JSON.parse(texto ?? "null") as unknown;
+    return esSesionPropia(o) && o.vence - MARGEN_PARA_USARLA_MS <= ahora;
+  } catch {
+    return false;
+  }
+}
+
 /** Olvida la sesión de `red`. */
 export function olvidarSesionPropia(red: RedDelIngreso, almacen?: AlmacenDelIngreso | null): void {
   try {

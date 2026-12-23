@@ -25,6 +25,14 @@ export const SHOW = ".espera, .game-card, .cortina, .pantalla, #stadium";
 export const ESCRIBE_EL_SHOW = "#commentary, #commentary-sr, #lore-box .lore-q";
 
 /**
+ * Los botones que la escena de quien ganó (`src/ui/show/show.ts`) trae con el resultado: cerrarla, el premio que sigue, ver a todos,
+ * compartir, el QR y No está. Son los únicos que pueden llegar mientras se arma. Un botón nuevo ahí se suma a esta lista a propósito,
+ * después de preguntarse si alguien lo tiene que ver mientras la sala mira quién ganó.
+ */
+export const DEL_RESULTADO =
+  "[data-cerrar], .sg-qr, #sg-ver-todos, #btn-again-sin, #btn-proof, #btn-again-nueva, #btn-whatsapp, #btn-otro-juego, .sg-ausente button";
+
+/**
  * Lo que ofrece comprar, pagar, un cupón, un plan o más sorteos, en los dos idiomas. La fuente de la expresión, para que el
  * auditor la lleve a la página.
  */
@@ -82,7 +90,7 @@ export function todos(sel, desde = document) {
 
 /**
  * Si el elemento se ve: está en la página y ni él ni nadie arriba está escondido (`hidden`, `display`, `visibility`) ni tiene
- * `aria-hidden="true"` por encima. Con `medir` también tiene que ocupar lugar: en un navegador de verdad sí, en jsdom no se
+ * `aria-hidden="true"` por encima, ni es lo de adentro de un `details` cerrado (mide, y no se ve). Con `medir` también tiene que ocupar lugar: en un navegador de verdad sí, en jsdom no se
  * puede. Sube también por los shadow roots, hasta la página.
  */
 export function seVe(el, medir = false) {
@@ -94,6 +102,8 @@ export function seVe(el, medir = false) {
   for (let e = el; e; e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null) {
     if (e.hidden) return false;
     if (e !== el && e.getAttribute("aria-hidden") === "true") return false;
+    const caja = e.parentElement;
+    if (caja && caja.tagName === "DETAILS" && !caja.open && e.tagName !== "SUMMARY") return false;
     const estilo = getComputedStyle(e);
     if (estilo.display === "none" || estilo.visibility === "hidden") return false;
   }

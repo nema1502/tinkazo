@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 /** La lista para buscarse con su gente: el dibujo sigue a lo que la página encuentra, y no cambia lo que dice. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { usarTextos } from "../../idioma";
 import { paginaConLaCara } from "./en-el-build";
-import { clavesDeLosRenglones, SIN_REPETIR, vestirLaLista } from "./lista";
+import { SIN_REPETIR } from "../../quien-es-quien";
+import { clavesDeLosRenglones, vestirLaLista } from "./lista";
 import { clave } from "../../personajes/clave";
 import { clavesDeLista } from "../../personajes/lista";
 
-HTMLCanvasElement.prototype.getContext = (() => ({ fillRect() {}, fillStyle: "" })) as never;
+/** Lo que la lista le pide a quien hace los muñecos. */
+const munecos = { acercar: vi.fn(), alejar: vi.fn(), traerEntero: vi.fn(async (quien: string, gesto: string): Promise<string | null> => `data:image/webp;base64,${gesto}${quien.length}`) };
+vi.mock("./bajar", () => ({ losMunecos: async () => munecos }));
 
 const NOMBRES = ["Ana Vargas", "Beto Rojas", "Nora <b>Paz</b>"];
 const lista = (): HTMLElement => document.getElementById("l-lista") as HTMLElement;
@@ -32,6 +35,8 @@ function escribir(texto: string, ...encontrados: number[]): void {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
   usarTextos({ es: {}, en: {} });
   const pagina = new DOMParser().parseFromString(paginaConLaCara(readFileSync("lista.html", "utf8"), "lista.html"), "text/html");
   document.body.replaceChildren(...pagina.querySelectorAll("main"));
@@ -45,7 +50,7 @@ describe("la lista para buscarse con la cara nueva", () => {
     expect(lista().querySelectorAll(".lst-cara")).toHaveLength(3);
     expect([...lista().children].map((li) => li.textContent)).toEqual(NOMBRES);
     expect(lista().querySelector("b")).toBeNull();
-    expect(document.querySelectorAll("#l-premio-row .cara-premio svg")).toHaveLength(1);
+    expect(document.querySelectorAll("#l-premio-row .cara-premio > svg")).toHaveLength(1);
   });
 
   it("la persona se dibuja mientras escribe, y saluda cuando se encuentra", () => {
@@ -58,7 +63,6 @@ describe("la lista para buscarse con la cara nueva", () => {
     expect(naciendo).not.toBe(hueco);
     escribir("Beto Rojas", 1);
     expect(yo()?.className).toContain("cara-yo");
-    expect(yo()?.querySelectorAll("canvas")).toHaveLength(2);
     // Escribir de nuevo lo mismo no la hace nacer otra vez.
     const quieta = yo();
     escribir("beto rojas", 1);
@@ -88,6 +92,41 @@ describe("la lista para buscarse con la cara nueva", () => {
     await Promise.resolve();
     expect(lista().querySelectorAll(".lst-cara")).toHaveLength(3);
     expect(document.querySelectorAll(".lst-yo")).toHaveLength(1);
+  });
+
+  it("cada quien empieza con su silueta, y pide su muñeco solo quien está por verse", async () => {
+    let mira: (vistos: { target: Element; isIntersecting: boolean }[]) => void = () => undefined;
+    const observados: Element[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(f: typeof mira) { mira = f; }
+      observe(x: Element): void { observados.push(x); }
+      disconnect(): void { observados.length = 0; }
+    });
+    llenar();
+    vestirLaLista(lista());
+    expect(observados).toHaveLength(3);
+    expect(lista().querySelector(".lst-cara")).toBeNull();
+    const [ana, beto] = [...lista().children] as [Element, Element];
+    mira([{ target: ana, isIntersecting: true }, { target: beto, isIntersecting: false }]);
+    await vi.waitFor(() => expect(munecos.acercar).toHaveBeenCalledTimes(1));
+    expect(munecos.acercar).toHaveBeenCalledWith(ana.querySelector(".lst-cara"), clavesDeLista(NOMBRES)[0]);
+    expect(ana.querySelectorAll(".lst-cara svg path")).toHaveLength(1);
+    expect(beto.querySelector(".lst-cara")).toBeNull();
+    // Al alejarse suelta el suyo.
+    mira([{ target: ana, isIntersecting: false }]);
+    await vi.waitFor(() => expect(munecos.alejar).toHaveBeenCalledWith(ana.querySelector(".lst-cara")));
+  });
+
+  it("mientras la persona escribe se ve la silueta, y su muñeco se pide recién cuando deja de escribir", async () => {
+    llenar();
+    vestirLaLista(lista());
+    for (const x of ["B", "Be", "Bet"]) escribir(x);
+    expect(yo()?.querySelectorAll("svg path")).toHaveLength(1);
+    expect(munecos.traerEntero).not.toHaveBeenCalled();
+    escribir("Beto Rojas", 1);
+    await vi.waitFor(() => expect(munecos.traerEntero).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(munecos.traerEntero.mock.calls[0]?.slice(0, 2)).toEqual([clavesDeLista(NOMBRES)[1], "saluda"]);
+    await vi.waitFor(() => expect(yo()?.querySelector("img")?.src).toContain("saluda"));
   });
 
   it("sin nombres que buscar no se dibuja a nadie", () => {

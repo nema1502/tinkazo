@@ -100,6 +100,7 @@ export const NOMBRES_ESCUCHA: Readonly<Record<string, { es: string; en: string }
   oruro: { es: "La Entrada", en: "La Entrada" },
   guajojo: { es: "Guajojó", en: "Guajojó" },
   toborochi: { es: "El Toborochi", en: "The Toborochi" },
+  bolillas: { es: "Bolillas", en: "Bolillas" },
   // Los que salieron del selector y siguen abriendo con ?demo=.
   stellar: { es: "Constelación Stellar", en: "Stellar Constellation" },
   ledger: { es: "Cierre de Libro", en: "Ledger Close" },

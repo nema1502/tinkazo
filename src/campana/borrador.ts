@@ -14,7 +14,7 @@ type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** La clave donde crear-campana.html deja el borrador y donde el panel lo busca. */
 export const CLAVE_DEL_BORRADOR = "tinkazo.campana.borrador";
 
-/** La cuenta a la que se anotó el borrador. La lee también `campana-arranque.ts` sin traer este módulo (una prueba las ata). */
+/** La cuenta a la que se anotó el borrador. La lee también `campana-borrador-aqui.ts` sin traer este módulo (una prueba las ata). */
 export const CLAVE_DE_LA_CUENTA_DEL_BORRADOR = "tinkazo.campana.borrador.cuenta";
 
 /** Lo más pesado que se guarda: una campaña de verdad pesa menos de 90.000 bytes. */

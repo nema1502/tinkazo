@@ -2,17 +2,17 @@
  * La gente y los premios en el celular de quien participa (#773). Se paran sobre el cartel de cada pantalla, que ya está escrita y
  * anda sola: esto mira qué pantalla quedó a la vista y le agrega su dibujo. No cambia un texto, un botón ni una consulta.
  *
- * El personaje sale del nombre con que la persona entró. En la pestaña queda guardado el dibujo, nunca el nombre, para que quien
+ * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Primero se ve su silueta: el muñeco baja aparte, con la
+ * página quieta (`munecos.ts`), y si no llega nada cambia. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
  * recarga siga viéndose. Al usar otra cuenta se borra.
  */
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
 import { getLang } from "../../idioma";
-import { clave } from "../../personajes/clave";
-import type { Grilla } from "../../personajes/figuras";
 import { textoDelPremio } from "../formato";
+import { losMunecos } from "./bajar";
 import { estado, siguioGanando } from "./estado";
-import { adorno, ADORNOS, cuadrosDe, deNoche, persona, tonosDe, type Cuadros } from "./figuras";
+import { adorno, ADORNOS, ponerDibujo, silueta, type Gesto } from "./figuras";
 import { premio } from "./premio";
 
 /** Lo que muestra una pantalla sobre su cartel. */
@@ -34,68 +34,93 @@ export function escenaDe(raiz: ParentNode): { escena: Escena; cartel: HTMLElemen
 
 /* ------------------------------------------------ quién es la persona */
 
-/** Los cuadros de la persona: quieta, saludando, con un parpadeo y con los brazos arriba. */
-interface Yo {
-  readonly quieta: Cuadros;
-  readonly saluda: Cuadros;
-  readonly gana: Cuadros;
-}
-
 const LLAVE = `tinkazo.cara.${new URLSearchParams(location.search).get("s") ?? "demo"}`;
-let yo: Yo | null = null;
+/** Sus dibujos ya hechos, uno por gesto. Son imágenes: no dicen su nombre, ni sale su nombre de ahí. */
+type Dibujos = Partial<Record<Gesto, string>>;
+/** Los de la persona de ahora. Sin leer todavía, `null`. */
+let suyos: Dibujos | null = null;
+/** Su nombre, mientras la página está abierta. Quién es su personaje lo sabe lo que baja después (`munecos.ts`). */
 let deQuien: string | null = null;
+/** De quién eran los que había en la pestaña. Es un número: no dice el nombre, y alcanza para no mostrarle a nadie los de otra cuenta. */
+let eranDe: number | null = null;
+const marcaDe = (nombre: string): number => [...nombre].reduce((n, c) => (Math.imul(n, 31) + (c.codePointAt(0) ?? 0)) | 0, 7);
 
-const enTexto = (cuadros: Cuadros): string[] => cuadros.map((g) => g.map((fila) => fila.join("")).join("/"));
-/** Un dibujo guardado, si de verdad lo es: filas iguales de cuadritos del 0 al 4. */
-function deTexto(v: unknown): Grilla | null {
-  if (typeof v !== "string" || v.length > 20_000 || !/^[0-4]+(?:\/[0-4]+)*$/.test(v)) return null;
-  const filas = v.split("/");
-  return filas.every((f) => f.length === filas[0]?.length) ? filas.map((f) => [...f].map(Number)) : null;
-}
+/** Lo que se guarda es su muñeco. La figura dibujada, de donde no hay WebGL, no: al recargar se vuelve a mirar si ya hay. */
+const ES_UN_MUNECO = /^data:image\/(?:webp|png);base64,/;
 
 function guardar(): void {
   try {
-    if (yo) sessionStorage.setItem(LLAVE, JSON.stringify([yo.quieta, yo.saluda, yo.gana].map(enTexto)));
+    const van = Object.entries(suyos ?? {}).filter(([, d]) => ES_UN_MUNECO.test(d));
+    if (van.length && deQuien) sessionStorage.setItem(LLAVE, JSON.stringify({ ...Object.fromEntries(van), de: marcaDe(deQuien) }));
     else sessionStorage.removeItem(LLAVE);
   } catch {
-    /* Sin almacenamiento, quien recarga ve a la gente sin su figura. */
+    /* Sin almacenamiento, quien recarga ve su silueta hasta que la página sepa de nuevo quién es. */
   }
 }
 
-function recordada(): Yo | null {
+/** Los de antes de recargar. Lo guardado que no es una imagen no es de nadie: así se olvida también lo de una versión anterior. */
+function recordados(): Dibujos {
   try {
-    const guardado: unknown = JSON.parse(sessionStorage.getItem(LLAVE) ?? "null");
-    if (!Array.isArray(guardado)) return null;
-    const [quieta, saluda, gana] = guardado.map((c) => (Array.isArray(c) ? c.map(deTexto).filter((g) => g !== null) : []));
-    return quieta?.length && saluda?.length && gana?.length ? { quieta, saluda, gana } : null;
+    const de = JSON.parse(sessionStorage.getItem(LLAVE) ?? "null") as Record<string, unknown> | null, van: Dibujos = {};
+    for (const gesto of ["saluda", "quieto", "gana"] as const) {
+      const d = de?.[gesto];
+      if (typeof d === "string" && ES_UN_MUNECO.test(d)) van[gesto] = d;
+    }
+    eranDe = typeof de?.de === "number" ? de.de : null;
+    return van;
   } catch {
-    return null;
+    return {};
   }
 }
 
-/** Los cuadros de una clave. Sin nombre es el hueco neutro, que no se confunde con nadie. */
-const dibujar = (quien: ReturnType<typeof clave>): Yo => ({
-  quieta: cuadrosDe(quien, "grande", undefined, "parpadea"),
-  saluda: cuadrosDe(quien, "grande", "saluda", undefined),
-  gana: cuadrosDe(quien, "grande", "gana"),
-});
-
-/** La persona de ahora. Quien está por anotarse todavía no es nadie: lo de antes se olvida. */
-function quienSoy(escena: Escena): Yo {
+/** Mira quién es la persona de ahora y da sus dibujos. Quien está por anotarse todavía no es nadie: lo de antes se olvida. */
+function losSuyos(escena: Escena): Dibujos {
   if (escena === "previa") {
-    yo = null;
+    suyos = {};
     deQuien = null;
     guardar();
-    return dibujar(null);
+    return suyos;
   }
-  const quien = clave(estado.nombre);
-  if (quien && quien !== deQuien) {
-    deQuien = quien;
-    yo = dibujar(quien);
-    guardar();
-  }
-  return (yo ??= recordada()) ?? dibujar(null);
+  const quien = estado.nombre?.trim() || null;
+  suyos ??= recordados();
+  // Otra persona empieza de cero. También la que entró desde otra pestaña del mismo celular: lo guardado en esta era de quien estaba.
+  if (quien && quien !== deQuien && (deQuien || eranDe !== marcaDe(quien))) suyos = {};
+  deQuien = quien ?? deQuien;
+  return suyos;
 }
+
+/** Qué hace la persona en cada escena: en las demás espera quieta. */
+const GESTOS: Readonly<Partial<Record<Escena, Gesto>>> = { hola: "saluda", adentro: "saluda", gano: "gana" };
+
+/** Su muñeco en su lugar: el que ya está hecho, o el que se trae mientras se ve su silueta. */
+function vestirA(yo: HTMLElement, escena: Escena): void {
+  const son = losSuyos(escena), gesto = GESTOS[escena] ?? "quieto", hecho = son[gesto], otro = son.saluda ?? son.quieto;
+  if (hecho || otro) void ponerDibujo(yo, (hecho ?? otro) as string, true);
+  const quien = deQuien, van: Gesto[] = [gesto];
+  // Quieta va a hacer falta en la cuenta regresiva: queda hecha desde antes, y ahí no se trabaja.
+  if (gesto === "saluda") van.push("quieto");
+  if (quien) void traer(yo, quien, van.filter((g) => !son[g]), gesto);
+}
+
+/** Para quién y para qué lugar se está trayendo: no se pide dos veces lo mismo. */
+const trayendo = new WeakMap<HTMLElement, string>();
+async function traer(yo: HTMLElement, quien: string, van: readonly Gesto[], aLaVista: Gesto): Promise<void> {
+  if (!van.length || trayendo.get(yo) === quien) return;
+  trayendo.set(yo, quien);
+  const sigue = (): boolean => deQuien === quien && !!puesta?.el.contains(yo), m = await losMunecos(ocupada);
+  for (const gesto of van) {
+    const dibujo = m && sigue() ? await m.traerAQuien(quien, gesto, sigue) : null;
+    if (!dibujo || deQuien !== quien || !suyos) continue;
+    suyos[gesto] = dibujo;
+    guardar();
+    if (gesto === aLaVista && sigue()) void ponerDibujo(yo, dibujo);
+  }
+  // No llegó: se prueba de nuevo la próxima vez que la página pinte algo.
+  if (!suyos?.[aLaVista]) trayendo.delete(yo);
+}
+
+/** Con la persona escribiendo (su código, su correo) no se dibuja a nadie. */
+const ocupada = (): boolean => document.activeElement instanceof HTMLInputElement;
 
 /* ------------------------------------------------ las piezas de la escena */
 
@@ -148,25 +173,24 @@ function papelitos(): HTMLSpanElement {
 /* ------------------------------------------------ vestir la pantalla */
 
 /** Lo último que se vistió: si la pantalla se repinta con lo mismo, vuelve el mismo dibujo y no nace de nuevo. */
-let puesta: { llave: string; el: HTMLElement; cuantos: number } | null = null;
+let puesta: { llave: string; el: HTMLElement; yo: HTMLElement | null; cuantos: number } | null = null;
 
-function armar(escena: Escena, cartel: HTMLElement, soy: Yo): HTMLElement {
-  const el = caja(`cara cara-${escena}`, gente(0, 0));
+function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<typeof puesta> {
+  const el = caja(`cara cara-${escena}`, gente(0, 0)), yo = escena === "previa" ? null : silueta("cara-yo"), conPremio = !yo || escena === "gano";
   el.setAttribute("aria-hidden", "true");
-  const yoCon = (cuadros: Cuadros, gana = false): HTMLSpanElement => persona(cuadros, "grande", "cara-yo", tonosDe(gana));
-  if (escena === "previa") el.append(caja("cara-centro", premio(premioEscrito(cartel))));
-  else if (escena === "gano") el.append(caja("cara-centro", yoCon(soy.gana, true), premio(premioEscrito(cartel))));
-  else el.append(caja("cara-centro", yoCon(escena === "hola" || escena === "adentro" ? soy.saluda : soy.quieta)));
-  return el;
+  el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(conPremio ? [premio(premioEscrito(cartel))] : [])));
+  return { llave, el, yo, cuantos: 0 };
 }
 
 /** Le pone su dibujo a lo que está a la vista. Se puede llamar las veces que haga falta. */
 export function vestir(raiz: HTMLElement): void {
   const hay = escenaDe(raiz);
   if (!hay || hay.escena === "nada") return;
-  const { escena, cartel } = hay, soy = quienSoy(escena), cuantos = cuantaGente(escena, estado.total);
-  const llave = [escena, deQuien ?? "-", yo === null, premioEscrito(cartel), getLang(), deNoche()].join("|");
-  if (puesta?.llave !== llave) puesta = { llave, el: armar(escena, cartel, soy), cuantos: 0 };
+  const { escena, cartel } = hay, antes = deQuien, cuantos = cuantaGente(escena, estado.total);
+  losSuyos(escena);
+  const llave = [escena, premioEscrito(cartel), getLang()].join("|");
+  if (puesta?.llave !== llave || (antes && antes !== deQuien)) puesta = armar(escena, cartel, llave);
+  if (puesta.yo) vestirA(puesta.yo, escena);
   if (puesta.cuantos !== cuantos) {
     puesta.el.querySelector(".cara-gente")?.replaceWith(gente(cuantos, puesta.cuantos));
     puesta.cuantos = cuantos;
@@ -191,5 +215,4 @@ export function montarLaCara(raiz: HTMLElement): void {
   };
   mirar();
   ojo.observe(raiz, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
-  if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)")?.addEventListener?.("change", mirar);
 }

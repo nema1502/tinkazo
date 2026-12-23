@@ -58,13 +58,13 @@ async function archivoDe(dist, ruta) {
  * Las redirecciones de `vercel.json`, una por cada ruta que nombran: `{ estado, destino }` por ruta. Como en Vercel, van antes
  * de buscar el archivo, `permanent: false` contesta 307 y lo que va después del `?` pasa al destino. Se entiende solo lo que
  * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite, o un
- * archivo que cambió de nombre (`/og-verificar.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
+ * archivo que cambió de nombre (`/og-verificar.jpg`, `/blog/luma.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
  * una regla que esta lectura no entiende.
  */
 export function redireccionesDe(vercel) {
   const salida = new Map();
   for (const r of vercel.redirects ?? []) {
-    if (/^\/[a-z0-9-]+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
+    if (/^(?:\/[a-z0-9-]+)+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
       if (!salida.has(r.source)) salida.set(r.source, { estado: r.statusCode, destino: r.destination });
       continue;
     }
@@ -133,8 +133,10 @@ export async function servirComoVercel({ dist, vercel, puerto = 0, host = "127.0
       res.writeHead(estado, { "content-type": TIPOS[extname(archivo).toLowerCase()] ?? "application/octet-stream", "content-length": cuerpo.length });
       res.end(req.method === "HEAD" ? undefined : cuerpo);
     } catch (e) {
+      // El detalle es para quien corre el guion y queda en su consola. Por la red sale siempre el mismo texto.
+      console.error("el servidor de las pruebas no pudo contestar:", e);
       res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-      res.end(String(e));
+      res.end("no se pudo contestar");
     }
   };
   const servidor = tls ? crearHttps(tls, manejar) : createServer(manejar);

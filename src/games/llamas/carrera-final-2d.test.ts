@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cabe, centrar, crecer, dentro, unir, type Caja, type Zona } from "../pixi/encuadre";
-import { tiemposFoco } from "../pixi/foco";
+import { FOTO } from "./foto-de-llegada";
 import { tamanoLetra } from "../pixi/kit/nombres";
 import type { Vista } from "../pixi/kit/tipos";
 import { LLEGADA_ANTES, cajaFinal2D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Puesto } from "./carrera-camara";
@@ -20,13 +20,12 @@ import { RECTA, planCarrera, type Datos } from "./carrera-show";
  * izquierda del celular se mide como uno de ocho letras.
  *
  * Con la misma corrida se mira también la señal de cámara del auditor de delatores (`senalCamara` en `scripts/lib/delatores-senales.mjs`,
- * la regla "ultimo"): qué nombre queda más cerca del centro de la pantalla en el último cuadro antes del golpe.
+ * la regla "ultimo"): qué nombre queda más cerca del centro de la pantalla en el último cuadro antes de la meta.
  *
  * Esa última prueba es un modelo de la geometría, no el auditor con navegador, y tiene tres límites que midió el revisor:
  * (a) vale para 8 personas; con 12 y 18, en ventanas de 1280x720, 1366x768 y 1024x768, el mismo modelo se aparta del azar (por ejemplo 53 de 300
  * con 12, cuando el azar da 39,7) y eso queda como pregunta abierta para quien dirige;
- * (b) corta 0,1 s antes del golpe y no ve el tramo entre el golpe y el cartel, que es donde el auditor con navegador da RECHAZADO, porque ahí la
- * ficha de quien gana ya se escondió a propósito;
+ * (b) corta medio segundo antes de la meta, cuando la llegada pareja recién se decide;
  * (c) no modela `resolverFichas`, el deslizamiento ni el recorte en los bordes.
  * La ronda en que quien gana no tiene ficha en pantalla se cuenta, como la cuenta el auditor: no acierta y pesa 1 sobre el número de fichas.
  */
@@ -52,7 +51,8 @@ interface Final {
   /** El puesto de quien gana en el corte (1 es la primera). */
   puesto: number;
   /**
-   * Las fichas de nombre en la pantalla en el último cuadro a 0,1 s del golpe o antes: persona y centro de la ficha, donde la pone `ubicarFicha`
+   * Las fichas de nombre en la pantalla en el último cuadro a medio segundo de la meta o antes. Desde ahí la que va a ganar mete el hocico,
+   * y en la foto de llegada no hay nombres: persona y centro de la ficha, donde la pone `ubicarFicha`
    * sin correrla (arriba de la cabeza o, si el carril no da el alto, a la izquierda del cuerpo, con un nombre de ocho letras). Solo las que
    * tienen el centro adentro de la pantalla, como las cuenta el auditor.
    */
@@ -77,7 +77,7 @@ function correrFinal(d: Datos, P: Pantalla): Final {
   const zona: Zona = { x0: 0, y0: hudDe(P).bajo, x1: P.w, y1: P.bottom };
   const metaX = RECTA * P.w + LLAMA_HOCICO * carr.esc;
   const tF = d.tCrown - LLEGADA_ANTES;
-  const tGolpe = d.tCrown + tiemposFoco(d.final.story.arc).golpe;
+  const tGolpe = d.tCrown + FOTO.golpe;
   const en = (t: number): Puesto[] => puestosDe(d, carr, P, 0, t);
   const de = (ps: readonly Puesto[], q: number): Puesto => ps[d.lanes.indexOf(q)] as Puesto;
   const izq = carr.arriba ? 0 : (nombrePx * 0.6 * 8 * 1.25 + nombrePx) * 1.12;
@@ -126,7 +126,7 @@ function correrFinal(d: Datos, P: Pantalla): Final {
     cam.z += (v.z * (1 + RESPIRA) - cam.z) * paso;
     if (t < tF) continue;
     const z = cam.z * (1 + EMPUJE);
-    if (t <= tGolpe - 0.1) {
+    if (t <= d.tCrown - 0.5) {
       const ancho = izq / 1.12;
       r.fichas = en(t)
         .map((p) => {
@@ -192,7 +192,7 @@ describe("el 2D en los últimos 3 s: el nombre del centro de la pantalla no dela
   const VENTANAS: Record<string, Pantalla> = { "1280x720": pantallaDe(1280, 720), "16:9": pantallaDe(1920, 1080) };
   const RONDAS = Array.from({ length: 300 }, (_, i) => i + 1);
   for (const [nombre, P] of Object.entries(VENTANAS)) {
-    it(`${nombre}, 8 personas: a 0,1 s del golpe, quien gana es el nombre del centro tan seguido como daría el azar`, () => {
+    it(`${nombre}, 8 personas: a medio segundo de la meta, quien gana es el nombre del centro tan seguido como daría el azar`, () => {
       // Lo que mide `senalCamara`: el nombre más cercano al centro, si está a menos de 0,22 del lado corto de la pantalla; la apuesta acierta
       // si es el de quien gana, y por azar acertaría 1 de cada tantos nombres como se ven.
       const radio = 0.22 * Math.min(P.w, P.h);

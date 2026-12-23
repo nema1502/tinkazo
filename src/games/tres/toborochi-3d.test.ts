@@ -3,14 +3,15 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "../pixi/kit/azar";
-import type { Contexto } from "../pixi/kit/tipos";
-import { geoDe, puntoDe, type Geo, type Pant } from "../pixi/toborochi-arbol";
-import { planToborochi, vientoEn } from "../pixi/toborochi-plan";
+import type { Contexto, Kit } from "../pixi/kit/tipos";
+import { resolverToma } from "../pixi/kit/director";
+import { conMarcador, enElPiso, geoDe, puntoDe, ramitaDe, rondaDe, type Geo, type Pant } from "../pixi/toborochi-arbol";
+import { finalDe, lugarFinal, planToborochi, vientoEn } from "../pixi/toborochi-plan";
 import { TEXTOS } from "../pixi/toborochi-textos";
 import { aplicarPose, crearMapa, poseCamara } from "./camara";
 import { compararPuestos, ordenPor, type Puesto2D } from "./prueba";
 import {
-  FOV, PROF_COPA, aMundo, azimutEn, camaraParaMotor, distanciaDe, elevacionEn, entradaVacia, perfilEn, profMax, profundidadDe,
+  FOV, PROF_COPA, aMundo, azimutEn, camaraParaMotor, distanciaDe, elevacionEn, entradaVacia, perfilEn, porLaMirada, profMax, profundidadDe,
 } from "./toborochi-3d-mapa";
 
 /**
@@ -127,6 +128,103 @@ describe("el 3D dibuja las posiciones del plan 2D", () => {
   });
 });
 
+describe("el colibrí en su rama", () => {
+  it("se trae más cerca por la línea de la mirada: se ve en el mismo lugar y del mismo tamaño, y queda delante de quien baja", () => {
+    for (const p of PANTALLAS) for (const n of [12, 40]) for (const zoom of [1, 1.4]) {
+      const g = geoDe(p, n), r = ramitaDe(g), cam = { x: r.x - 40, y: r.y + 30, zoom, rot: 0, sacudonX: 0, sacudonY: 0 }, perfil = perfilEn({ t: 5, tau: -1, tQuedan0: Infinity, geo: g, cam });
+      const c = new PerspectiveCamera(), s = crearMapa(perfil, p.k).s;
+      aplicarPose(c, poseCamara(camaraParaMotor(cam), g.h, p.k, perfil), g.w / g.h);
+      const M = aMundo(g, distanciaDe(g.h), r.x, r.y, 0), ojo = [c.position.x / s, c.position.y / s, c.position.z / s] as const;
+      const ve = (X: number, Y: number, Z: number): Vector3 => new Vector3(X * s, Y * s, Z * s).project(c);
+      for (const delante of [3 * g.r, 6 * g.r]) {
+        const q = porLaMirada(ojo, [M.X, M.Y, 0.4 * g.r], delante), antes = ve(M.X, M.Y, 0.4 * g.r), ahora = ve(q.X, q.Y, q.Z);
+        expect(q.Z).toBeGreaterThanOrEqual(delante - 1e-6);
+        expect(Math.abs(ahora.x - antes.x)).toBeLessThan(1e-6);
+        expect(Math.abs(ahora.y - antes.y)).toBeLessThan(1e-6);
+        expect(ahora.z).toBeLessThan(antes.z);
+        // De alto mide lo mismo: su figura se achica lo que se acerca.
+        const alto = (x: number, y: number, z: number, m: number): number => ve(x, y + r.s * m, z).y - ve(x, y, z).y;
+        expect(alto(q.X, q.Y, q.Z, q.mide) / alto(M.X, M.Y, 0.4 * g.r, 1)).toBeCloseTo(1, 2);
+      }
+      // Sin nadie en el aire, queda en su lugar.
+      expect(porLaMirada(ojo, [M.X, M.Y, 0.4 * g.r], -Infinity)).toEqual({ X: M.X, Y: expect.closeTo(M.Y, 6), Z: expect.closeTo(0.4 * g.r, 6), mide: 1 });
+    }
+  });
+
+  it("la escena lo pone delante de quien baja con lo que dice la gente", () => {
+    expect(fuente("toborochi-3d.ts")).toMatch(/porLaMirada\(\[ojo\.x \/ s, ojo\.y \/ s, ojo\.z \/ s\], \[M\.X, M\.Y, z\], gente\.adelante\(\)\)/);
+  });
+});
+
+describe("al final entran todos en la pantalla", () => {
+  const TODAS: Pant[] = [...PANTALLAS, { w: 1366, h: 768, k: 1.07, top: 82, bottom: 640 }, { w: 844, h: 390, k: 0.54, top: 60, bottom: 330 }, { w: 1024, h: 768, k: 1.07, top: 82, bottom: 640 }];
+  it("con la cámara de verdad, desde que quedan las últimas y en el silencio con el cartel: de la flor de más arriba a los pies de la fila de adelante", () => {
+    for (const p of TODAS) for (const n of [2, 5, 12, 18, 24, 40, 60, 200]) for (const cartel of [0, 0.27 * p.h]) {
+      const plan = planToborochi(contexto(n, [n - 1], n)), d = plan.datos, g = geoDe(conMarcador(p, n), n), caso = `${p.w} por ${p.h} con ${n}${cartel ? ", con el cartel" : ""}`;
+      const k = { pantalla: () => ({ ...p, retrato: p.h > p.w }), S: { placaBajo: () => cartel } } as unknown as Kit, t = cartel ? d.tPico : d.tQuedan0 + 4;
+      const v = resolverToma(plan.momentos.tension.toma(k, t), { w: p.w, h: p.h, zona: { x0: 0, x1: p.w, y0: p.top, y1: p.bottom } });
+      const cam = { x: v.x, y: v.y, zoom: v.z, rot: 0, sacudonX: 0, sacudonY: 0 }, perfil = perfilEn({ t, tau: -1, tQuedan0: d.tQuedan0, geo: g, cam });
+      const c = new PerspectiveCamera(), s = crearMapa(perfil, p.k).s;
+      aplicarPose(c, poseCamara(camaraParaMotor(cam), p.h, p.k, perfil), p.w / p.h);
+      const ve = (X: number, Y: number, Z: number): { x: number; y: number } => {
+        const q = new Vector3(X * s, Y * s, Z * s).project(c);
+        return { x: ((q.x + 1) / 2) * p.w, y: ((1 - q.y) / 2) * p.h };
+      };
+      const r = g.r * enElPiso(g, n - 2), libre = (q: { x: number; y: number }, que: string): void => {
+        expect(q.x, `${caso}, ${que}`).toBeGreaterThan(-1);
+        expect(q.x, `${caso}, ${que}`).toBeLessThan(p.w + 1);
+        expect(q.y, `${caso}, ${que}`).toBeGreaterThan((cartel || p.top * 0.6) - 1);
+        expect(q.y, `${caso}, ${que}`).toBeLessThan(p.h + 1);
+      };
+      for (const l of rondaDe(g, n - 2)) {
+        const M = aMundo(g, distanciaDe(g.h), l.x, l.y, 0);
+        for (const lado of [-1, 1]) libre(ve(M.X + lado * r, 0, M.Z), "en la ronda");
+      }
+      const R = finalDe(d, g).r;
+      for (const i of d.arriba) {
+        const q = lugarFinal(d, g, i);
+        for (const lado of [-1, 1]) libre(ve(q.x + lado * R, g.suelo - q.y + R, 0), "arriba");
+      }
+      expect(v.z, caso).toBeGreaterThan(0.5);
+    }
+  });
+});
+
+describe("en la ronda se le ve la cara a cada quien", () => {
+  /** Qué parte de la cara le tapan a quien peor se ve, con la cámara de verdad: la flor de sombrero, la cabeza y el cuerpo de quien está adelante. */
+  const peorCara = (g: Geo, u: number, cuantos: number, cam: Parameters<typeof camaraParaMotor>[0], t: number, tQuedan0: number): number => {
+    const D = distanciaDe(g.h), r = g.r * enElPiso(g, cuantos), perfil = perfilEn({ t, tau: -1, tQuedan0, geo: g, cam }), c = new PerspectiveCamera(), s = crearMapa(perfil, u).s, N = 9;
+    aplicarPose(c, poseCamara(camaraParaMotor(cam), g.h, u, perfil), g.w / g.h);
+    const ve = (X: number, Y: number, Z: number): { x: number; y: number } => {
+      const v = new Vector3(X * s, Y * s, Z * s).project(c);
+      return { x: ((v.x + 1) / 2) * g.w, y: ((1 - v.y) / 2) * g.h };
+    };
+    const donde = rondaDe(g, cuantos).map((l) => aMundo(g, D, l.x, l.y, 0));
+    const tapan = donde.map((b) => {
+      const flor = ve(b.X, 2.05 * r, b.Z), cabeza = ve(b.X, 1.35 * r, b.Z);
+      return { Z: b.Z, flor, cabeza, R: ve(b.X + 0.85 * r, 2.05 * r, b.Z).x - flor.x, Rc: ve(b.X + 0.55 * r, 1.35 * r, b.Z).x - cabeza.x, pies: ve(b.X, 0, b.Z).y };
+    });
+    return Math.max(0, ...donde.map((a, i) => {
+      let van = 0;
+      for (let k = 0; k < N * N; k++) {
+        const q = ve(a.X + (((k % N) + 0.5) / N - 0.5) * 0.84 * r, (0.95 + (0.8 * (Math.floor(k / N) + 0.5)) / N) * r, a.Z);
+        if (tapan.some((b, j) => j !== i && b.Z > a.Z && (Math.hypot(q.x - b.flor.x, (q.y - b.flor.y) / 0.8) < b.R || Math.hypot(q.x - b.cabeza.x, q.y - b.cabeza.y) < b.Rc || (Math.abs(q.x - b.cabeza.x) < 0.4 * b.R && q.y > b.cabeza.y && q.y < b.pies)))) van++;
+      }
+      return van / N / N;
+    }));
+  };
+  const MEDIDAS: Pant[] = [...PANTALLAS, { w: 320, h: 640, k: 0.71, top: 100, bottom: 522 }, { w: 1024, h: 768, k: 0.8, top: 82, bottom: 648 }, { w: 900, h: 800, k: 0.7, top: 82, bottom: 680 }];
+  it("de 3 a 40 personas al pie del árbol, en celular, casi cuadrada, 4:3, compu y tele: a nadie le tapan más de un cuarto de la cara, ni la mitad en la toma del final", () => {
+    for (const p of MEDIDAS) for (const n of [5, 8, 10, 12, 14, 16, 18, 24, 32, 40]) {
+      const g = geoDe(conMarcador(p, n), n), plan = planToborochi(contexto(n, [n - 1], n)), d = plan.datos, kit = { pantalla: () => ({ ...p, retrato: p.h > p.w }), S: { placaBajo: () => 0 } } as unknown as Kit;
+      const v = resolverToma(plan.momentos.tension.toma(kit, d.tQuedan0 + 4), { w: p.w, h: p.h, zona: { x0: 0, x1: p.w, y0: p.top, y1: p.bottom } });
+      const quieta = { x: g.cx, y: (g.top + g.bottom) / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 }, final = { ...quieta, x: v.x, y: v.y, zoom: v.z };
+      expect(peorCara(g, p.k, n - 2, quieta, 10, Infinity), `${p.w} por ${p.h} con ${n}`).toBeLessThan(0.25);
+      expect(peorCara(g, p.k, n - 2, final, d.tQuedan0 + 4, d.tQuedan0), `${p.w} por ${p.h} con ${n}, al final`).toBeLessThan(0.45);
+    }
+  });
+});
+
 describe("la profundidad no hace más grande a nadie", () => {
   for (const [w, h] of [[1366, 768], [1920, 1080], [390, 844]] as const) {
     it(`a ${w} por ${h}, con 30 personas, la flor más grande en pantalla mide menos de un 10 % más que la más chica`, () => {
@@ -156,8 +254,8 @@ describe("la cámara 3D no sabe quién gana", () => {
     const g = geoDe(PANTALLAS[0]!, 18);
     const cam = { x: g.cx, y: 300, zoom: 1.4, rot: 0, sacudonX: 0, sacudonY: 0 };
     for (const t of [0, 1.2, 3, 8, 14, 20]) {
-      const a = entradaVacia(18, g, true);
-      const b = entradaVacia(18, g, true);
+      const a = entradaVacia(18, g);
+      const b = entradaVacia(18, g);
       Object.assign(a, { t, cam, tQuedan0: 12, ganador: -1 });
       Object.assign(b, { t, cam, tQuedan0: 12, ganador: -1 });
       expect(perfilEn(a)).toEqual(perfilEn(b));
@@ -216,7 +314,7 @@ describe("lo liviano no trae three.js ni el motor", () => {
 
   it("la entrada vacía trae un arreglo de flores por persona y ningún ganador", () => {
     const g = geoDe(PANTALLAS[0]!, 30);
-    const e = entradaVacia(30, g, true);
+    const e = entradaVacia(30, g);
     expect(e.flores).toHaveLength(30);
     expect(e.ganador).toBe(-1);
     expect(e.tau).toBe(-1);
