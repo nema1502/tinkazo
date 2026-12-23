@@ -42,8 +42,8 @@ beforeEach(() => {
 });
 
 describe("qué juegos tienen captura, por el catálogo", () => {
-  it("los siete juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
-    expect(CON_CAPTURA).toHaveLength(7);
+  it("los ocho juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
+    expect(CON_CAPTURA).toHaveLength(8);
     for (const game of CON_CAPTURA) {
       expect(tieneCaptura(game), game).toBe(true);
       expect(existsSync(`public/juegos/selector/${game}.webp`), `${game}.webp`).toBe(true);
@@ -72,7 +72,7 @@ describe("qué juegos tienen captura, por el catálogo", () => {
       document.body.innerHTML = html;
       const div = opcionesDe(CON_CAPTURA.map((game) => fila({ game })));
       const botones = [...div.querySelectorAll("button")];
-      expect(botones, escena).toHaveLength(7);
+      expect(botones, escena).toHaveLength(8);
       for (const b of botones) {
         expect(b.className, `${escena}: ${b.dataset.game}`).toContain("con-captura");
         expect(b.querySelectorAll("img"), `${escena}: ${b.dataset.game}`).toHaveLength(2);
@@ -223,7 +223,7 @@ describe("la grilla compacta del panel", () => {
     expect(css.indexOf(".espera-juego-op.con-captura .sel-osc {")).toBeGreaterThan(css.indexOf(".espera-juego-op.con-captura .sel-img {"));
   });
 
-  it("en una pantalla apaisada son cuatro columnas: siete juegos son cuatro y tres al centro, y entran sin recorrerse", () => {
+  it("en una pantalla apaisada son cuatro columnas: ocho juegos son dos filas de cuatro, y entran sin recorrerse", () => {
     const apaisada = "@media (min-width: 900px) and (orientation: landscape) {";
     expect(css).toContain(apaisada);
     const regla = css.slice(css.indexOf(apaisada), css.indexOf(apaisada) + 400);
@@ -459,7 +459,7 @@ describe("la vista previa en movimiento del panel de elección", () => {
     const cargar = vi.fn();
     registrarVistasPrevias(cargar);
     for (const game of SELECTOR) expect(m.previaDe(game)?.game, game).toBe(game);
-    for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "autos", "amigo", "bolillas", "fantasma"]) expect(m.previaDe(game), game).toBeNull();
+    for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "autos", "amigo", "fantasma"]) expect(m.previaDe(game), game).toBeNull();
     expect(cargar).not.toHaveBeenCalled();
   });
 

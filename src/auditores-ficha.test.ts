@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { conParametros, pedirFicha } from "../scripts/lib/ficha.mjs";
+import { conParametros, fichaPedida, pedirFicha } from "../scripts/lib/ficha.mjs";
 
 /** Los auditores con `--ficha momentos` (`scripts/lib/ficha.mjs`): miran la mesa por momentos, y sin él lo de siempre. */
 describe("los auditores con --ficha momentos", () => {
@@ -24,6 +24,16 @@ describe("los auditores con --ficha momentos", () => {
     pedirFicha(["--ficha", "momentos"], entorno);
     expect(entorno.TINKAZO_EXTRA).toBe("a=1&ficha=momentos");
     expect(() => pedirFicha(["--ficha", "mesa"], entorno)).toThrow(/No existe la ficha/);
+  });
+
+  it("--ficha mundo abre la pantalla del mundo, y corta en un auditor que no la sabe mirar", () => {
+    const entorno: Record<string, string | undefined> = {};
+    // No son los momentos: quien pregunta por ellos sigue de largo.
+    expect(pedirFicha(["--ficha", "mundo"], entorno, ["momentos", "mundo"])).toBe(false);
+    expect(entorno.TINKAZO_EXTRA).toBe("mundo=1");
+    expect(fichaPedida(["--ficha", "mundo"])).toBe("mundo");
+    expect(fichaPedida([])).toBe("");
+    expect(() => pedirFicha(["--ficha", "mundo"], {})).toThrow(/no mira la ficha mundo/);
   });
 
   it("el medidor de palabras dice lo que no midió con la mesa, y solo la compu tiene un tope propio, escrito en docs/ux.md", () => {

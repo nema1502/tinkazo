@@ -130,7 +130,12 @@ afterEach(() => {
 
 describe("la cuenta de quien ya salió en otra pestaña (#718)", () => {
   /** Las líneas y los botones del cupo que se ven ahora. */
-  const aLaVista = (): string[] => [...document.querySelectorAll<HTMLElement>("[id^=cupo-]")].filter((el) => el.style.display !== "none").map((el) => el.id);
+  const aLaVista = (): string[] => {
+    const todas = [...document.querySelectorAll<HTMLElement>("[id^=cupo-]")], seVen = todas.filter((el) => el.style.display !== "none").map((el) => el.id);
+    // La hoja de estilos las cuenta por su marca.
+    expect(todas.filter((el) => !el.hasAttribute("data-fuera")).map((el) => el.id)).toEqual(seVen);
+    return seVen;
+  };
 
   it("tapada la cuenta, se van cuántos le quedan y Sumar sorteos, también al repintar, y al destaparla vuelven", async () => {
     const { taparLaCuenta } = await import("./cuenta-tapada");

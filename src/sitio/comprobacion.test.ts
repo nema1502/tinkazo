@@ -52,7 +52,8 @@ describe("el comprobante", () => {
   it("la fiesta y el oro esperan a los otros sellos de la lista, que la pueden desmentir", async () => {
     escribir("ok", TODO, ["Ana Vargas"], "Termo");
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(1));
-    expect([escena(), pruebas()]).toEqual(["working", ["ok", "ok", "ok"]]);
+    // Las tres marcas también esperan: una verde que después se saca dice dos cosas distintas.
+    expect([escena(), pruebas()]).toEqual(["working", ["working", "working", "working"]]);
     expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     // Llegan, y la misma lista tenía otro sello: el amarillo no pasó antes por la fiesta, y lo dice la marca de la lista.
     llegaronLosSellos(true);
@@ -61,6 +62,22 @@ describe("el comprobante", () => {
     expect([pruebas(), dice("s-p1")]).toEqual([["pending", "ok", "ok"], tx("sP1Otra")]);
     expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     llegaronLosSellos(false);
+  });
+
+  it("apenas se terminó de mirar que no hay otros sellos, la fiesta sale: no espera el tope", async () => {
+    escribir("ok", TODO, ["Ana Vargas"], "Termo");
+    await vi.waitFor(() => expect(escena()).toBe("working"));
+    document.body.dataset.sellos = "mirados";
+    const desde = performance.now();
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["ok", "ok", "ok", "ok"]));
+    expect(performance.now() - desde).toBeLessThan(1_000);
+    delete document.body.dataset.sellos;
+    await vi.waitFor(() => expect(escena()).toBe("working"));
+    // Quien mira los sellos lo avisa al terminar, encuentre otros o no, y si no hacía falta mirarlos, en el acto.
+    const comprueba = readFileSync(resolve("src/verify.ts"), "utf8");
+    expect(comprueba).toContain('document.body.dataset.sellos = "mirados"');
+    expect(comprueba).toMatch(/void cargarSellos\(proof\)\.finally\(mirados\);\s+else mirados\(\);/);
+    expect(comprueba).toContain("if (primeraVez) delete document.body.dataset.sellos;");
   });
 
   it("con todo comprobado hay fiesta, y quien ganó va en oro con su premio", async () => {
@@ -164,6 +181,17 @@ describe("la página del evento", () => {
     // El comprobante queda a la vista, y lo que falla ya viene abierto.
     expect(cartas.every((c) => c.querySelector(":scope > .row a") !== null)).toBe(true);
     expect(cartas.map((c) => c.querySelector("details")?.open)).toEqual([false, false, true, true, false, true]);
+  });
+
+  it("con un detalle abierto, la tarjeta de al lado no se estira", () => {
+    const hoja = readFileSync(resolve("src/sitio/evento.css"), "utf8");
+    expect(hoja).toMatch(/\.s-camino:has\(\.s-mas\[open\]\) \{ align-items: start; \}/);
+    document.body.insertAdjacentHTML("beforeend", '<div class="s-camino" id="dos"><details class="s-mas"></details></div>');
+    const dos = $("dos"), abierta = (): boolean => dos.matches(".s-camino:has(.s-mas[open])");
+    expect(abierta()).toBe(false);
+    dos.querySelector("details")?.setAttribute("open", "");
+    expect(abierta()).toBe(true);
+    dos.remove();
   });
 
   it("lo que la persona abrió o cerró queda así cuando termina de revisarse otro sorteo", async () => {

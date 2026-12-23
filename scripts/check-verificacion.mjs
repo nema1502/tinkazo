@@ -33,6 +33,7 @@
 
 import { launch, sleep } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
+import { EJEMPLO_DE_ANTES } from "../src/ejemplo.ts";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => {
@@ -72,12 +73,8 @@ const FALSO = {
   id: "278",
 };
 
-/** La lista de ejemplo del sitio (src/state.ts, SAMPLE). */
-const EJEMPLO = [
-  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas",
-  "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce",
-  "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
-];
+/** La lista de ejemplo de antes: con esa se selló el #165, y Comprobar la tiene que seguir reconociendo como ejemplo. */
+const EJEMPLO = EJEMPLO_DE_ANTES;
 
 /** El #165 de testnet, de verdad: lo selló y lo sorteó la QA de flujo el 4 de octubre de 2026. */
 const LEGITIMO = {

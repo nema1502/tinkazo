@@ -283,6 +283,7 @@ describe("el botón de pasar a Oficial en el resultado", () => {
     reveal(names, winners, beacon, "00".repeat(32));
     await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
     expect(document.getElementById("btn-again-sin")?.style.display).toBe("none");
+    expect(document.getElementById("btn-again-sin")?.hasAttribute("data-fuera")).toBe(true);
     expect(boton().style.display).toBe("none");
     expect(document.getElementById(confirma()?.id ?? "x")?.hidden ?? true).toBe(true);
   });

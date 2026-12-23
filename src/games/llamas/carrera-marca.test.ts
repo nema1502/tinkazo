@@ -261,7 +261,7 @@ describe("la carrera de siempre: lo que se lee y lo que se ve dicen lo mismo", (
     expect(fallas).toEqual([]);
   });
 
-  it("QUEDAN no pasa de 8 a 1 de golpe: se apaga desde T-3 (cuando las fichas quedan iguales) y vuelve con el golpe", () => {
+  it("QUEDAN no pasa de 8 a 1 de golpe: se apaga desde T-3 (cuando las fichas quedan iguales) y ya no vuelve", () => {
     for (const n of TAMANOS) {
       const plan = planDe(n, 1);
       expect(plan.marcadorApagado).toBeCloseTo(plan.datos.tCrown - CINTA_SIN_SENALAR, 9);

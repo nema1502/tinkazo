@@ -1,11 +1,12 @@
 import { entradaDe, clavesDe } from "../games/pixi/kit/catalogo";
-import { girosDeLaRuleta } from "../games/pixi/ruleta-giros";
+import { flechasDeLaRuleta } from "../games/pixi/ruleta-giros";
 import { hasWebGL } from "../games/webgl";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
+import { pantallaDelShow } from "./show/enganche";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -52,7 +53,13 @@ export const REGLA_ORDEN: Partial<Record<Game, string>> = {
  * dice: con tres premios, "gana el último que sigue bailando" era mentira para
  * el segundo y el tercero.
  */
-export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany" };
+export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", pinata: "gcPinataMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany", trompo: "gcTrompoMany" };
+
+/**
+ * La regla cuando hay tantos premios como personas, en los que ahí cuentan otra cosa: en el Guajojó la noche va hasta la última
+ * persona en vela y quien se duerme antes también se lleva el suyo, así que "ganan quienes se quedan en vela" no era verdad.
+ */
+export const PARA_TODOS: Partial<Record<Game, string>> = { guajojo: "gcGuajojoTodos" };
 
 /**
  * La regla de cada juego en una ronda del stand: quién sale. Ahí nadie gana ni se lleva un premio y no hay número público.
@@ -62,12 +69,13 @@ export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", quien
 export const REGLA_STAND: Partial<Record<Game, string>> = {
   race: "gcStandRace", chovena: "gcStandChovena", trompo: "gcStandTrompo", pinata: "gcStandPinata", oruro: "gcStandOruro",
   wheel: "gcStandWheel", teleferico: "gcStandTeleferico", sapo: "gcStandSapo", guajojo: "gcStandGuajojo", toborochi: "gcStandToborochi",
-  tombola: "gcStandTombola",
+  bolillas: "gcStandBolillas", tombola: "gcStandTombola",
 };
 
 /** Los que cuentan a cada persona que sale, en una ronda del stand. Los demás cuentan a la primera y suman la nota general. */
 export const VARIOS_STAND: Partial<Record<Game, string>> = {
-  sapo: "gcStandSapoMany", teleferico: "gcStandTelefericoMany", chovena: "gcStandChovenaMany", guajojo: "gcStandGuajojoMany", toborochi: "gcStandToborochiMany",
+  sapo: "gcStandSapoMany", teleferico: "gcStandTelefericoMany", chovena: "gcStandChovenaMany", guajojo: "gcStandGuajojoMany", toborochi: "gcStandToborochiMany", trompo: "gcStandTrompoMany",
+  bolillas: "gcStandBolillasMany", pinata: "gcStandPinataMany",
 };
 
 /** Los que tienen captura en public/juegos, para el fondo. */
@@ -85,11 +93,15 @@ export const claveRegla = (g: Game): string => REGLA[g] ?? clavesDe(g).regla;
  * ("gcRaceMany") en letra grande, la carrera con dos premios o más entre ellas. Sin ella, la tarjeta cae a la regla
  * de siempre con la nota general de varios premios (`gcPrizesNote`).
  */
-const claveVarios = (g: Game): string | undefined => {
-  const clave = VARIOS[g] ?? (entradaDe(g) ? clavesDe(g).varios : undefined);
+const claveVarios = (g: Game, alcanzaParaTodos: boolean): string | undefined => {
+  const clave = (alcanzaParaTodos ? PARA_TODOS[g] : undefined) ?? VARIOS[g] ?? (entradaDe(g) ? clavesDe(g).varios : undefined);
   return clave !== undefined && typeof T[getLang()][clave] === "string" ? clave : undefined;
 };
 const tieneCaptura = (g: Game): boolean => CAPTURA.has(g) || entradaDe(g)?.captura === true;
+/** Los que salieron del selector sin una captura chica. */
+const SIN_CHICA = new Set<Game>(["luz", "tombola", "pasanaku", "stellar", "quien", "trueque"]);
+/** La captura del fondo: la chica, porque va tan borrosa que no se nota, y pesa la cuarta parte justo cuando el juego está bajando. */
+export const fondoDe = (g: Game): string => `/juegos/${SIN_CHICA.has(g) ? g : `portada/${g}-360`}.webp`;
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
@@ -106,14 +118,23 @@ export interface GameCard {
 }
 
 /**
- * La regla de la ruleta cuando gira una vez por premio (issue 424): con el motor nuevo, fuera del stand y de un orden, y
- * con varios premios entre más personas. Con dos o tres, que gira por cada uno; con más, que gira para los tres primeros.
- * Si no encadena, ninguna: la de siempre. Cuenta los giros como la rueda (`wheel.ts`): sin la cadena en el show
- * (`encadena`, el celular de quien mira en el sorteo normal), gira una vez.
+ * La regla de la ruleta cuando da varios premios en un solo giro: con el motor nuevo, fuera del stand y de un orden, y con
+ * varios premios entre más personas. Con una flecha por premio, una luz para cada uno, y si no alcanzan, tres para los tres
+ * primeros. Cuenta las flechas como la rueda (`wheel.ts`): si el show da un solo premio (`juntos` en falso, el celular de
+ * quien mira en el sorteo normal), ninguna de las dos: la de siempre.
  */
-function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean, encadena: boolean): string | undefined {
-  if (game !== "wheel" || orden || stand || !motorNuevo || (encadena ? girosDeLaRuleta(prizes, people, false) : 1) < 2) return undefined;
-  return prizes <= 3 ? "gcWheelMany" : "gcWheelPodio";
+function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean, juntos: boolean): string | undefined {
+  if (game !== "wheel" || orden || stand || !motorNuevo || (juntos ? flechasDeLaRuleta(prizes, people, false) : 1) < 2) return undefined;
+  return flechasDeLaRuleta(prizes, people, false) >= prizes ? "gcWheelMany" : "gcWheelPodio";
+}
+
+/**
+ * La regla de la ruleta en un aparato sin WebGL: ahí el show es el mundo en una imagen (`games/mundo`), donde no hay rueda ni luz y la
+ * gente va saliendo. Con el motor anterior, en un orden y en el stand, la que ya tiene.
+ */
+function reglaSinRueda(game: Game, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean): string | undefined {
+  if (game !== "wheel" || orden || stand || !motorNuevo || hasWebGL()) return undefined;
+  return prizes > 1 ? "gcWheelMundoMany" : "gcWheelMundo";
 }
 
 /**
@@ -126,10 +147,12 @@ export function claveReglaDelSorteo(game: Game, people: number, prizes: number, 
   if (orden) return REGLA_ORDEN[game] ?? "gcOrdenGeneral";
   // En el stand nadie gana: con varios que salen, la de varios si el juego la tiene; si no, la de la ronda o la general.
   if (stand) return (prizes > 1 ? VARIOS_STAND[game] : undefined) ?? REGLA_STAND[game] ?? "gcStandGeneral";
+  const sinRueda = reglaSinRueda(game, prizes, orden, stand, !esElMotorAnterior());
+  if (sinRueda) return sinRueda;
   const reglaRueda = game === "wheel" && prizes > 1
     ? reglaDeLaRueda(game, people, prizes, false, false, motorNuevoDeLaHerramienta(), true)
     : undefined;
-  const varios = prizes > 1 ? (reglaRueda ?? claveVarios(game)) : undefined;
+  const varios = prizes > 1 ? (reglaRueda ?? claveVarios(game, prizes >= people)) : undefined;
   return varios ?? claveRegla(game);
 }
 
@@ -137,10 +160,8 @@ export function claveReglaDelSorteo(game: Game, people: number, prizes: number, 
  * Si la ruleta se juega con el motor nuevo: la misma regla que el resto de la herramienta (`state.ts` y `games/engine.ts`),
  * WebGL y `?motor=clasico`. Sin dirección (pruebas de Node) manda solo WebGL.
  */
-function motorNuevoDeLaHerramienta(): boolean {
-  const motor = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("motor");
-  return motor !== "clasico" && hasWebGL();
-}
+const motorNuevoDeLaHerramienta = (): boolean => !esElMotorAnterior() && hasWebGL();
+const esElMotorAnterior = (): boolean => typeof location !== "undefined" && new URLSearchParams(location.search).get("motor") === "clasico";
 
 /**
  * El show de un solo lugar de un sorteo con varios (issue #630): su número de lugar, de cuántos premios es el sorteo y
@@ -153,6 +174,19 @@ export interface PlacaDelLugar {
   yaGanaron: readonly string[];
   /** Cuántos más ganaron antes de esos, que la tarjeta cuenta sin nombrar (y 3 más). */
   masYaGanaron?: number;
+  /**
+   * El show es de varios premios juntos (#809), y este es el de cada uno que gana, en orden. La tarjeta dice cuántos ganan en este
+   * juego y qué se sortea. `lugar` no cuenta.
+   */
+  premios?: readonly string[];
+}
+
+/** Los premios de un show con varios, cortos para la tarjeta: cada uno una vez, con cuántos hay si son más, y hasta cuatro. */
+export function premiosDeLaTarjeta(premios: readonly string[]): { lista: string[]; mas: number } {
+  const cuantos = new Map<string, number>();
+  for (const p of premios) if (p.trim()) cuantos.set(p.trim(), (cuantos.get(p.trim()) ?? 0) + 1);
+  const todos = [...cuantos].map(([p, n]) => (n > 1 && cuantos.size > 1 ? `${p} x${n}` : p)), van = todos.slice(0, todos.length > 4 ? 3 : 4);
+  return { lista: van, mas: [...cuantos.values()].slice(van.length).reduce((s, n) => s + n, 0) };
 }
 
 /** El contenido de la tarjeta para un juego. */
@@ -162,22 +196,25 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
   const enElStand = stand && !orden;
   // El lugar del show, con su número (el del comprobante) y el premio. Nunca en un orden ni en el stand.
   const deLugar = placa && placa.total > 1 && !orden && !enElStand ? placa : null;
+  const juntos = deLugar?.premios ? premiosDeLaTarjeta(deLugar.premios) : null;
   // La regla es la de este show: con los premios de a uno el show juega un solo lugar, así que manda `prizes` (1) y no
   // el total del sorteo. El rótulo de abajo dice de cuántos premios es el sorteo y cuál es este lugar.
   const varios = !orden && prizes > 1
     ? enElStand
       ? VARIOS_STAND[game]
-      : reglaDeLaRueda(game, people, prizes, orden, stand, motorNuevo, encadena) ?? claveVarios(game)
+      : reglaSinRueda(game, prizes, orden, stand, motorNuevo) ?? reglaDeLaRueda(game, people, prizes, orden, stand, motorNuevo, encadena) ?? claveVarios(game, prizes >= people)
     : undefined;
   // Lo único que la tarjeta suma a la regla: con varios premios, en un juego que cuenta solo el primero, que el
   // cartel del final los muestra a todos. El pelotón, las tandas, la clasificatoria y cuántas personas y premios son
   // se fueron (regla de letra, 26 de octubre de 2026): la sala los ve en el juego, y la tarjeta se lee en tres segundos.
   const nota = enElStand ? L.gcStandNota : L.gcPrizesNote;
-  const extras = [!orden && prizes > 1 && !varios ? nota(prizes) : ""].filter(Boolean);
-  const regla = orden ? REGLA_ORDEN[game] ?? "gcOrdenGeneral" : varios ?? (enElStand ? REGLA_STAND[game] ?? "gcStandGeneral" : claveRegla(game));
+  // Con varios premios juntos, cuántos ganan ya lo dice el renglón de los premios.
+  const extras = [!orden && prizes > 1 && !varios && !juntos ? nota(prizes) : ""].filter(Boolean);
+  const regla = orden ? REGLA_ORDEN[game] ?? "gcOrdenGeneral" : varios ?? reglaSinRueda(game, prizes, orden, stand, motorNuevo) ?? (enElStand ? REGLA_STAND[game] ?? "gcStandGeneral" : claveRegla(game));
   // La línea de abajo no se ve (styles.css) pero la lee el lector de pantalla: en el stand no hay número público.
   const honesta = orden ? "gcHonestOrden" : enElStand ? "standBanda" : "gcHonest";
-  const rotuloPremio = deLugar ? L.premioDeTotal(deLugar.lugar, deLugar.total) : t("cortinaSe");
+  if (juntos) premio = L.losPremios(juntos.lista, juntos.mas);
+  const rotuloPremio = juntos ? L.gananEnEsteJuego(deLugar?.premios?.length ?? prizes) : deLugar ? L.premioDeTotal(deLugar.lugar, deLugar.total) : t("cortinaSe");
   const ya = deLugar && deLugar.yaGanaron.length ? `<p class="gc-ya">${esc(L.yaGanaron(deLugar.yaGanaron, deLugar.masYaGanaron ?? 0))}</p>` : "";
   return (
     `<p class="gc-kicker">${esc(t("gcKicker"))}</p>` +
@@ -188,7 +225,7 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
     // "1 premio" sin decir cuál (revisión del experto en sorteos).
     (premio || deLugar
       ? orden
-        ? `<p class="gc-premio"><span>${esc(t("cortinaSeOrden"))}</span></p>`
+        ? `<p class="gc-premio gc-orden"><span>${esc(t("cortinaSeOrden"))}</span></p>`
         : `<p class="gc-premio"><span>${esc(rotuloPremio)}</span>${premio ? ` ${esc(premio)}` : ""}</p>`
       : "") +
     ya +
@@ -230,7 +267,7 @@ export function showGameCard(
   stand = false,
   /** Si lo juega el motor nuevo: con el de antes, la ruleta gira una sola vez aunque haya varios premios. */
   motorNuevo = true,
-  /** Si el show encadena los giros de la ruleta (`hayCadenaEnElShow`): el celular de quien mira en el sorteo normal, no. */
+  /** Si el show da todos los premios juntos (`hayCadenaEnElShow`): el celular de quien mira en el sorteo normal, no. */
   encadena = true,
   /** El show de un solo lugar de un sorteo con varios (issue #630): Premio 2 de 3 y quienes ya ganaron. */
   placa?: PlacaDelLugar,
@@ -247,7 +284,8 @@ export function showGameCard(
   const total = CARD_SECONDS + cuenta;
   el.style.setProperty("--gc-ms", `${total * 1000}ms`);
   const fondo = (g: Game): void => {
-    if (tieneCaptura(g)) el.style.setProperty("--gc-img", `url("/juegos/${g}.webp")`);
+    el.dataset.juego = g;
+    if (tieneCaptura(g)) el.style.setProperty("--gc-img", `url("${fondoDe(g)}")`);
     else el.style.removeProperty("--gc-img");
   };
   fondo(game);
@@ -261,6 +299,8 @@ export function showGameCard(
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
   document.body.appendChild(el);
+  // Con la pantalla del mundo (`show/`), la misma tarjeta con la cara nueva. Sus tiempos no cambian.
+  pantallaDelShow()?.tarjeta(el, premio, placa?.premios);
   // Si la espera era el viaje en micro, el micro se va y deja ver la tarjeta, que ya está puesta y contando.
   llegarAlJuego();
   // El foco a la tarjeta: con el foco en un botón de atrás, Enter o espacio
@@ -426,6 +466,7 @@ export function showGameCard(
     const c = el.querySelector(".gc-caja");
     if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena, placa);
     fondo(g);
+    pantallaDelShow()?.tarjeta(el, premio, placa?.premios);
   };
   return { ready, hide, update };
 }

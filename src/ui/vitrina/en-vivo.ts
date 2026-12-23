@@ -2,8 +2,8 @@ import { LCOLORS, auditaCon, params, type Game } from "../../state";
 import { entorno3D } from "../../games/engine";
 import { formasDeNombres } from "../../games/formas-de-nombre";
 import { cargaDeLaLargada } from "../../games/largadas/indice";
-import type { Largada, Zona } from "../../games/largadas/tipos";
-import { figurasPara } from "../../games/largadas/topes";
+import type { GenteLista, Largada, Zona } from "../../games/largadas/tipos";
+import { distintasPara, figurasPara, personajesPara } from "../../games/largadas/topes";
 import { temporadaDe } from "../../games/temporada";
 import type { Caja3D } from "../../games/tres/caja";
 import { entornoDelEquipo3D, nivelInicial3D } from "../../games/tres/calidad";
@@ -19,7 +19,8 @@ import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
  * usa. Quien quiera la vitrina con su 3D en otro lugar llama a `montarVitrina` y a su `desmontar`, y nada más.
  *
  * - **Primero la imagen.** La portada ya está en la carta. Con la página quieta se baja three.js y la largada del juego, y el
- *   3D aparece encima con un fundido cuando ya dibujó su primer cuadro. Si algo falla en el camino, queda la imagen.
+ *   3D aparece encima con un fundido cuando ya dibujó su primer cuadro, o cuando terminó de armarse si lo hace de a pedazos. Si
+ *   algo falla en el camino, queda la imagen.
  * - **Un solo lienzo** para toda la vitrina, que pasa de un juego a otro. Al cambiar, el último cuadro se va con su carta.
  * - **Se pausa** con la página escondida, fuera de la vista, con una ventana abierta, mientras se escribe en una
  *   pantalla que se toca, y al minuto sin tocar nada, con la última imagen puesta.
@@ -47,6 +48,8 @@ export interface OpcionesEnVivo {
   alSellar?: (fn: (enCurso: boolean) => void) => () => void;
   /** Corre `f` con la página quieta. Devuelve cómo cancelarlo. */
   quieta: (f: () => void) => () => void;
+  /** Dónde van las figuras, para quien no es una carta (la pantalla del mundo). Sin decirlo, entre las flechas y arriba del nombre. */
+  figuras?: (w: number, h: number) => Zona;
 }
 
 export interface EnVivo {
@@ -62,6 +65,11 @@ export interface EnVivo {
 const DESPUES_DEL_CAMBIO_MS = 480;
 /** Lo que se espera desde la última letra escrita para rearmar la largada con la gente nueva. */
 const DESPUES_DE_ESCRIBIR_MS = 500;
+/**
+ * Y si solo cambió un nombre, con la misma cantidad: vestir de nuevo a la gente frena la página un momento, así que se espera a que
+ * se termine de corregir. Con el cursor todavía en la lista, más. El nombre escrito se pone al día en el acto.
+ */
+const DESPUES_DE_UN_NOMBRE_MS = 2500, CORRIGIENDO_MS = 6000;
 /** Cada cuánto se mira si terminó una pausa que nadie avisa (una ventana abierta, el teclado del celular). */
 const MIRAR_MS = 500;
 /** Lo que se lee la frase de cómo se gana antes de dejarle el lugar al juego. */
@@ -100,6 +108,9 @@ function colores(): number[] {
   return LCOLORS.map((v) => Number.parseInt(cs.getPropertyValue(v).trim().replace("#", ""), 16)).filter((c) => Number.isFinite(c));
 }
 
+/** El cursor está en un lugar donde se escribe. */
+const escribiendo = (): boolean => document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"])') ?? false;
+
 /** Hay algo encima (una ventana abierta), o se está escribiendo en una pantalla que se toca. */
 function algoEncima(): boolean {
   // Una ventana cerrada puede quedar armada en la página: cuenta solo la que ocupa lugar.
@@ -116,17 +127,24 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let juego: Game | null = null;
   let lienzo: Caja3D | null = null;
   let largada: Largada | null = null;
+  /** La gente de lo que se ve, si el juego la hace antes. Queda hecha mientras la escena viva: al corregir un nombre se hace una sola. */
+  let suGente: GenteLista | null = null;
   /** Con qué se armó lo que se ve: el juego, el tema y cuántas figuras. */
   let armada = "";
+  /** Lo mismo sin los nombres. */
+  let escenaArmada = "";
   /** La lista, como se leyó la última vez: se lee una vez por cambio, no en cada pregunta. */
   let gente: readonly string[] = [];
   /** Los nombres de la lista en su forma corta, y en la más corta. */
   let cortos: string[][] = [];
   let clavesDeNombres = "";
+  /** La lista entera, para el juego que muestra la cara de cada persona. */
+  let clavesDeCaras = "";
   /** Cada pedido nuevo deja sin efecto a los que todavía están bajando. */
   let pedido = 0;
   let reloj = 0;
   let relojDeSoltar = 0;
+  let relojDeLaGente = 0;
   let cancelarQuieta = (): void => undefined;
   let cuadroPedido = 0;
   let mirada = 0;
@@ -139,8 +157,16 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let lugarParaNombres = true;
   /** Hay un montaje pedido que todavía no terminó. */
   let enCamino = false;
+  /** Con qué gente se pidió el último montaje. */
+  let pedida = "";
+  /** Y con qué lista entera. */
+  let listaPedida = "";
+  /** Con qué lista entera está vestida la gente de la escena que se ve. No siempre es la que se pidió: un montaje puede no llegar. */
+  let listaVestida = "";
   /** Con esto ya se miró y quedó la imagen: no se vuelve a probar hasta que cambie algo. */
   let quedoLaImagen = "";
+  /** El último cuadro de la escena de antes, encima mientras se arma la que la reemplaza. */
+  let foto: HTMLCanvasElement | null = null;
   let relojDeLaFrase = 0;
   const ritmo = new RitmoDeLaVitrina();
   const fuera = new AbortController();
@@ -153,8 +179,10 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   fichas.className = "vit-nombres";
   sobre.append(fichas);
 
-  /** Con más gente que figuras la escena es la misma: cada persona que se suma no la vuelve a armar. */
-  const claveDe = (g: Game): string => [g, tema(), figurasPara(g, gente.length)].join("|");
+  /** Con más gente de la que se ve la escena es la misma: cada persona que se suma no la vuelve a armar. */
+  const claveDe = (g: Game): string => JSON.stringify([escenaDe(g), ...personajesPara(g, gente)]);
+  const laLista = (): string => gente.join("\n");
+  const escenaDe = (g: Game): string => JSON.stringify([g, tema(), distintasPara(g, gente.length)]);
   /** Con lo que se ve ahora ya se miró, y quedó la imagen. */
   const quedaLaImagen = (): boolean => juego !== null && quedoLaImagen === claveDe(juego);
   const sePuede = (): boolean => vivo && !sellando && !noAlcanza && carta !== null && juego !== null && !op.bloqueada();
@@ -164,6 +192,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Dónde pueden ir las figuras: entre las flechas y arriba del nombre del juego, lo que hoy ocupa de verdad en la carta. */
   function zonas(w: number, h: number): { figuras: Zona; libre: Zona; flechas: Zona[] } {
+    if (op.figuras) return { figuras: op.figuras(w, h), libre: { x0: 0, y0: 0, x1: w, y1: h }, flechas: [] };
     const r = caja.getBoundingClientRect();
     const deLaCarta = (el: Element | null | undefined): Zona | null => {
       const q = el?.getBoundingClientRect();
@@ -173,8 +202,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     const nombre = deLaCarta(carta?.querySelector(".vit-nombre"));
     const pie = Math.max(h * 0.4, Math.min(h, nombre ? h - 46 - (nombre.y1 - nombre.y0) - 8 : h * 0.66));
     const costado = Math.min(w * 0.2, flechas.length ? Math.max(...flechas.map((f) => f.x1 - f.x0)) + 14 : 12);
-    // Con nombres, arriba queda lugar para la ficha de quien está más atrás.
-    const arriba = cortos.length > 0 && lugarParaNombres ? 32 : 12;
+    // Con nombres, arriba queda lugar para la ficha de quien está más atrás. Donde no hay figuras que nombrar (la ruleta) no hace falta.
+    const arriba = cortos.length > 0 && lugarParaNombres && largada?.figuras !== 0 ? 32 : 12;
     return { figuras: { x0: costado, y0: arriba, x1: w - costado, y1: pie }, libre: { x0: 6, y0: 4, x1: w - 6, y1: pie }, flechas };
   }
 
@@ -197,7 +226,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   /** Los nombres se acomodan una vez por armado, por tamaño y por lista: no siguen el vaivén. */
   function ponerNombres(): void {
     const clave = `${armada}|${medida}|${clavesDeNombres}`;
-    if (!largada || !zona || clave === conNombres) return;
+    if (!largada || !zona || foto || clave === conNombres) return;
     conNombres = clave;
     const c = document.createElement("canvas").getContext("2d");
     if (c) c.font = `800 ${LETRA_DEL_NOMBRE}px ${getComputedStyle(caja).fontFamily}`;
@@ -205,7 +234,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     const puestas = c
       ? fichasDeNombres({ formas: cortos, figuras: l.figuras, cabeza: (i) => l.cabeza(i), medir: (s) => c.measureText(s).width, libre: zona.libre, obstaculos: zona.flechas })
       : [];
-    if (puestas.length === 0 && cortos.length > 0 && lugarParaNombres) {
+    if (puestas.length === 0 && cortos.length > 0 && lugarParaNombres && l.figuras > 0) {
       // No entran todos: van sin nombres, y las figuras usan también ese lugar.
       lugarParaNombres = false;
       zona = null;
@@ -269,7 +298,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let cuadros = 0;
   function paso(ahora: number): void {
     cuadroPedido = 0;
-    if (!largada || !sePuede() || !op.seVe() || dormida()) return;
+    // Con la carta ya fuera de la página (Sorprendeme pasa los juegos de largo) no se dibuja para nadie.
+    if (!largada || !carta?.isConnected || !sePuede() || !op.seVe() || dormida()) return;
     // Una ventana que se abre o el teclado del celular no avisan: se mira cada tanto, y en pausa, dos veces por segundo.
     if (++cuentaDePasos % 12 === 0 && algoEncima()) {
       mirada = window.setTimeout(volverAMirar, MIRAR_MS);
@@ -290,6 +320,40 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     ultimo = ahora;
     cuadros++;
     dibujar();
+    // Mientras se arma, un cuadro largo no dice que el aparato no alcanza.
+    if (leFalta()) ritmo.pausa();
+    else aparecer();
+  }
+  /** Si a la escena todavía le falta un pedazo. La que no se pudo armar se suelta, y queda la imagen. */
+  function leFalta(): boolean {
+    try {
+      return largada?.falta?.() ?? false;
+    } catch (err) {
+      console.warn("[vitrina] queda la imagen", err);
+      dejarLaImagen();
+      return true;
+    }
+  }
+  /** La escena ya está entera: el 3D aparece encima de la imagen. */
+  function aparecer(): void {
+    if (!largada || leFalta()) return;
+    if (foto) {
+      quitarLaFoto();
+      ponerNombres();
+    }
+    if (caja.classList.contains("vit-viva")) return;
+    bajarElNombre();
+    caja.classList.add("vit-viva");
+    requestAnimationFrame(() => {
+      if (caja.classList.contains("vit-viva")) sobre.classList.add("listo");
+    });
+  }
+  /** Con la escena quieta (en pausa o dormida), termina de armarla igual, de a un cuadro. */
+  function terminar(): void {
+    if (!largada || cuadroPedido || !sePuede()) return;
+    dibujar();
+    if (leFalta()) requestAnimationFrame(terminar);
+    else aparecer();
   }
   function volverAMirar(): void {
     mirada = 0;
@@ -298,6 +362,28 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   }
 
   /* ------------------------------------------------------------ armar y desarmar */
+  /**
+   * Cuando se suma o se va alguien la escena se arma otra vez, y si es de a pedazos la portada volvía a taparla con cada nombre. En la misma
+   * carta queda la foto de la escena de antes, con sus nombres, hasta que la nueva está entera.
+   */
+  function sacarLaFoto(): void {
+    if (!caja.classList.contains("vit-viva") || sobre.parentElement !== carta) return quitarLaFoto();
+    if (foto || !lienzo || !largada?.falta) return;
+    const c = document.createElement("canvas"), pinta = c.getContext("2d");
+    c.width = lienzo.canvas.width;
+    c.height = lienzo.canvas.height;
+    if (!pinta || !c.width || !c.height) return;
+    // El lienzo del 3D no guarda lo que dibujó: la copia sale en el mismo turno que el cuadro.
+    dibujar();
+    pinta.drawImage(lienzo.canvas, 0, 0);
+    lienzo.canvas.after(c);
+    foto = c;
+  }
+  function quitarLaFoto(): void {
+    foto?.remove();
+    foto = null;
+  }
+
   /** Suelta algo sin que un error suyo frene lo que sigue: lo primero es devolver el contexto, y que la vitrina siga andando. */
   function soltarSinFrenar(cosa: { soltar(): void } | null): void {
     try {
@@ -309,6 +395,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   function soltarLaLargada(): void {
     const l = largada;
     largada = null;
+    clearTimeout(relojDeLaGente);
     soltarSinFrenar(l);
   }
 
@@ -318,6 +405,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     sobre.classList.remove("listo");
     sobre.remove();
     caja.classList.remove("vit-viva");
+    quitarLaFoto();
     ponerLaFrase();
     fichas.replaceChildren();
     soltarLaLargada();
@@ -328,6 +416,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     conNombres = "";
     medida = "";
     zona = null;
+    suGente?.soltar();
+    suGente = null;
   }
 
   /** Suelta todo y deja la imagen, sin volver a probar hasta que cambie algo. */
@@ -352,9 +442,28 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     cancelarQuieta();
   }
 
+  /** Cambió la gente de la escena que se ve. */
+  function programarPorLaGente(g: Game): void {
+    if (escenaArmada !== escenaDe(g)) {
+      programar(DESPUES_DE_ESCRIBIR_MS);
+      return;
+    }
+    anotarGente();
+    if (!cuadroPedido && op.seVe()) dibujar();
+    if (!enCamino || pedida !== claveDe(g)) programar(escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS);
+  }
+
+  /** La gente de la escena quedó vestida con otra lista: se viste otra vez, si no se está haciendo ya. */
+  function vestirSiHaceFalta(): void {
+    if (!largada || !suGente || listaVestida === laLista() || (enCamino && listaPedida === laLista())) return;
+    programar(escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS);
+  }
+
   function programar(espera: number): void {
     cancelar();
     if (!sePuede()) return;
+    pedida = juego ? claveDe(juego) : "";
+    listaPedida = laLista();
     enCamino = true;
     const mio = pedido;
     reloj = window.setTimeout(() => {
@@ -388,13 +497,44 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       desarmar();
       return;
     }
-    const [{ crearCaja3D }, { largada: armar }] = await Promise.all([import("../../games/tres/caja"), cargar()]);
+    const [{ crearCaja3D }, modulo] = await Promise.all([import("../../games/tres/caja"), cargar()]);
+    if (mio !== pedido || !sePuede()) return;
+    // Lo pesado se hace de a poco, con la imagen puesta: de una vez trababa la página medio segundo.
+    if (modulo.antes) await modulo.antes(op.nombres());
     // Mientras bajaba se tocó Sellar, se pasó a otro juego o la vitrina se fue: no se monta.
     if (mio !== pedido || !sePuede() || !carta) return;
     const { w, h } = tamano();
     if (w < 40 || h < 40) return;
+    // Mientras se hace la gente sigue a la vista lo de antes.
+    const vale = (): boolean => mio === pedido && sePuede();
+    let lista: GenteLista | null = null;
+    if (modulo.preparar) {
+      gente = op.nombres();
+      for (let hecha = ""; vale() && (!lista || hecha !== laLista());) {
+        hecha = laLista();
+        // Lo hecho para la lista de antes se suelta recién con lo nuevo en la mano: casi todos son los mismos.
+        const nueva = await modulo.preparar(gente, vale);
+        lista?.soltar();
+        lista = nueva;
+        if (!lista) break;
+        // Mientras se hacía pudo cambiar algún nombre: la escena no se arma con una lista sin preparar.
+        gente = op.nombres();
+      }
+    }
+    const seVenIgual = !!lista && !!largada && lista.viste === suGente?.viste && escenaArmada === escenaDe(g);
+    if (mio !== pedido || !sePuede() || !carta || seVenIgual) {
+      lista?.soltar();
+      if (seVenIgual && mio === pedido) {
+        armada = claveDe(g);
+        listaVestida = laLista();
+      }
+      return;
+    }
     parar();
+    sacarLaFoto();
     soltarLaLargada();
+    suGente?.soltar();
+    suGente = lista;
     if (!lienzo) {
       lienzo = crearCaja3D(window.devicePixelRatio || 1);
       if (!lienzo) {
@@ -411,10 +551,10 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       }, { signal: fuera.signal });
       sobre.prepend(este.canvas);
     }
-    gente = op.nombres();
+    if (!lista) gente = op.nombres();
     anotarGente();
-    largada = armar({
-      caja: lienzo, tema: tema(), personas: gente.length, colores: colores(),
+    largada = modulo.largada({
+      caja: lienzo, tema: tema(), personas: gente.length, colores: colores(), nombres: gente,
       navidad: temporadaDe(roundAt(Math.floor(Date.now() / 1000))) === "navidad",
     });
     if (!largada) {
@@ -424,6 +564,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       return;
     }
     armada = claveDe(g);
+    listaVestida = laLista();
+    escenaArmada = escenaDe(g);
     medida = "";
     zona = null;
     lugarParaNombres = true;
@@ -431,16 +573,41 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       sobre.classList.remove("listo");
       carta.querySelector(".vit-marco")?.after(sobre);
     }
+    if (leFalta() && !foto) {
+      // Otro juego en la misma carta, que se arma de a pedazos: mientras, se ve la portada.
+      sobre.classList.remove("listo");
+      caja.classList.remove("vit-viva");
+    }
     dibujar();
-    bajarElNombre();
-    caja.classList.add("vit-viva");
-    requestAnimationFrame(() => sobre.classList.add("listo"));
+    aparecer();
     ultimoToque = performance.now();
     seguir();
   }
 
+  /** La escena que muestra a toda la lista la rearma cuando se dejó de escribir, no con cada nombre. La de figuras le cambia la cara a una, en el acto. */
+  function pasarLaGente(enElActo = false): void {
+    clearTimeout(relojDeLaGente);
+    if (!largada?.gente) return;
+    if (enElActo && !sellando) return largada.gente(gente);
+    relojDeLaGente = window.setTimeout(() => {
+      // Con Sellar en curso no se trabaja: si el toque termina sin sello, se hace después.
+      if (sellando) return pasarLaGente();
+      largada?.gente?.(gente);
+      if (!cuadroPedido && op.seVe()) dibujar();
+      // Lo que tardó en armarse no es que el aparato no alcance.
+      ultimo = 0;
+      ritmo.pausa();
+    }, DESPUES_DE_ESCRIBIR_MS);
+  }
+
   /** Los nombres cortos de la lista, si cambió. Con más gente que figuras no hace falta ni armarlos. */
   function anotarGente(): void {
+    // Un juego con tope mira solo a quienes dibuja. El que no tiene figuras (la rueda, la piñata) mira la lista entera.
+    const tope = juego ? figurasPara(juego, gente.length) : 0, caras = (tope ? gente.slice(0, tope) : gente).join("\n");
+    if (caras !== clavesDeCaras) {
+      clavesDeCaras = caras;
+      pasarLaGente(tope > 0);
+    }
     const clave = gente.length > 14 ? "muchos" : gente.join("\n");
     if (clave === clavesDeNombres) return;
     clavesDeNombres = clave;
@@ -463,7 +630,11 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       relojDeSoltar = window.setTimeout(() => {
         if (sellando || op.bloqueada()) desarmar();
       }, 0);
-    } else if (largada && juego && armada === claveDe(juego)) seguir();
+    } else if (largada && juego && armada === claveDe(juego)) {
+      seguir();
+      // El toque canceló lo que se estaba haciendo: si era ropa nueva, se retoma.
+      vestirSiHaceFalta();
+    }
     else if (!quedaLaImagen()) programar(DESPUES_DEL_CAMBIO_MS);
   };
   const dejarDeOir = op.alSellar?.(alTocarSellar);
@@ -484,7 +655,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   const ojoDelTamano = typeof ResizeObserver === "function"
     ? new ResizeObserver(() => {
         const { w, h } = tamano();
-        if (largada && !cuadroPedido && sePuede() && `${w}x${h}` !== medida) dibujar();
+        if (largada && !cuadroPedido && sePuede() && `${w}x${h}` !== medida) terminar();
       })
     : null;
   ojoDelTamano?.observe(caja);
@@ -511,6 +682,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         parar();
         t = hora;
         dibujar();
+        for (let k = 0; k < 999 && largada?.falta?.(); k++) dibujar();
         return lienzo?.canvas.toDataURL("image/png") ?? "";
       },
       lugares: () => Array.from({ length: largada?.figuras ?? 0 }, (_, i) => (largada?.lugar ? largada.lugar(i) : largada?.cabeza(i)) ?? null),
@@ -544,10 +716,12 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
           return;
         }
         bajarElNombre();
-        if (armada !== claveDe(g)) programar(DESPUES_DE_ESCRIBIR_MS);
+        if (armada !== claveDe(g)) programarPorLaGente(g);
         else {
           anotarGente();
-          if (!cuadroPedido) dibujar();
+          if (!cuadroPedido && op.seVe()) dibujar();
+          // Quien no entra en la escena también cuenta para cómo se viste el resto.
+          vestirSiHaceFalta();
         }
         return;
       }
@@ -565,6 +739,13 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       if (!vivo) return;
       if (!op.seVe()) parar();
       else if (largada) {
+        // Mientras no se veía pudo cambiar la gente: ese armado no se hizo.
+        gente = op.nombres();
+        if (juego && armada !== claveDe(juego)) programarPorLaGente(juego);
+        else {
+          anotarGente();
+          vestirSiHaceFalta();
+        }
         seguir();
         void mirarLaBateria();
       } else if (sePuede() && !quedaLaImagen()) programar(DESPUES_DEL_CAMBIO_MS);

@@ -1,13 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
-import { clave } from "../personajes/clave";
-import type { Gesto } from "../personajes/piezas";
+import { medidas } from "../personajes/figuras";
 import { LUGAR } from "../personajes/poses";
-import { figuraSvg } from "../personajes/svg";
 import { DIBUJOS, type Dibujo } from "../premios-vivos/dibujos";
 import { dibujoSvg } from "../premios-vivos/svg";
-import { svgDeLlama, type PoseDeLlama } from "../ui/llama-poses";
-import { trazosDeLaGrilla } from "./pixeles";
+import { POSES, svgDeLlama, type PoseDeLlama } from "../ui/llama-lanuda";
+import { archivoDelBlog, CUADRADO, DEL_BLOG } from "../sitio/muestras";
+import { cosaSvg } from "./cosas/cosas";
 
 /**
  * El blog (`tinkazo.app/blog` y, en inglés, `tinkazo.app/en/blog`), armado desde archivos de texto con el mismo armado del sitio.
@@ -53,6 +52,8 @@ export interface Entrada {
   readonly actualizado: string;
   /** El dibujo de su tarjeta en la lista, sin letras, de 1200 por 630, en `public/`. */
   readonly portada: string;
+  /** Una o dos guías para seguir leyendo, por su nombre de archivo. Solo se ven con la cara nueva. */
+  readonly hermanas: readonly string[];
   readonly es: Dicho;
   readonly en: Dicho;
   /** El contenido, entero en cada idioma. */
@@ -96,10 +97,12 @@ export function leerEntrada(archivo: string, fuente: string): Entrada {
   const actualizado = fecha("actualizado");
   if (actualizado < publicado) fallar(archivo, "actualizado es anterior a publicado");
   const portada = cadena(datos, "portada", "");
+  const hermanas = (datos.hermanas ?? []) as readonly string[];
+  if (!Array.isArray(hermanas) || hermanas.length > 2 || hermanas.some((h) => typeof h !== "string") || new Set(hermanas).size !== hermanas.length) fallar(archivo, 'hermanas va como ["luma"], con una o dos guías distintas');
   const cuerpo = separarIdiomas(archivo, dibujar(archivo, fuente.slice(bloque[0].length).trim()));
   if (cuerpo.es.split("<h1").length !== 2) fallar(archivo, "lleva un solo h1");
   for (const img of cuerpo.es.matchAll(/<img\b[^>]*>/g)) if (!/\salt="/.test(img[0])) fallar(archivo, `una imagen no tiene alt: ${img[0].slice(0, 80)}`);
-  return { ruta, publicado, actualizado, portada, es: dicho("es"), en: dicho("en"), cuerpo };
+  return { ruta, publicado, actualizado, portada, hermanas, es: dicho("es"), en: dicho("en"), cuerpo };
 }
 
 /**
@@ -139,20 +142,38 @@ export function separarIdiomas(archivo: string, html: string): Record<Idioma, st
 
 const limpio = (t: string): string => t.replace(/\s+/g, " ").trim();
 
-const GESTOS: readonly string[] = ["saluda", "gana", "parpadea"];
+/** Los cerros del fondo: dos filas y el piso, con los colores de su escena (`blog.css`). */
+const PAISAJE =
+  '<svg class="bl-paisaje" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+  '<path class="c1" d="M-20 440V262C70 176 150 118 250 138S400 262 510 238 650 74 780 58 950 196 1050 188 1150 150 1220 168V440z"/>' +
+  '<path class="c2" d="M-20 440V330C110 262 250 236 390 276S640 352 790 308 1040 240 1220 292V440z"/>' +
+  '<path class="c3" d="M-20 440V372C190 344 400 346 610 360S1000 374 1220 350V440z"/></svg>';
+
+const GESTOS: readonly string[] = ["saluda", "gana"];
+
+function retratoDelBlog(archivo: string, nombre: string, gesto: string): string {
+  const gestos = DEL_BLOG[nombre];
+  if (!gestos || (gesto && !(gestos as readonly string[]).includes(gesto))) fallar(archivo, `falta la imagen de ${nombre}${gesto ? ` con el gesto ${gesto}` : ""}: se suma en src/sitio/muestras.ts`);
+  // Quien gana va en el cuadrado con lugar para lo que sostiene, medido en sus cuadritos.
+  const { ancho, alto } = medidas("grande", "gana"), [x, y, lado] = gesto === "gana" ? [(ancho - CUADRADO) / 2, alto - CUADRADO, CUADRADO] : [0, 0, 48];
+  return `<svg class="fig" viewBox="${x} ${y} ${lado} ${lado}" aria-hidden="true"><image href="${archivoDelBlog(nombre, gesto)}" x="${x}" y="${y}" width="${lado}" height="${lado}"/></svg>`;
+}
 
 /**
  * Los dibujos de la casa, escritos como un elemento en la entrada y puestos como SVG al armar:
  *
- * - `<dibujo-persona nombre="Ana" gesto="saluda">`: el personaje de ese nombre (docs/personajes.md). Con `gesto="gana"` sostiene su
+ * - `<dibujo-persona nombre="Ana" gesto="saluda">`: el retrato de su muñeco, de los que hay en `src/sitio/muestras.ts`. Con `gesto="gana"` sostiene su
  *   `premio`, uno de los de docs/premios-vivos.md: las manos arriba sin nada se leen como alguien que se rinde.
  * - `<dibujo-llama pose="anima">`: la llama que acompaña, en una de sus poses.
- * - `<dibujo-pixeles>` con una grilla de letras adentro: una cosa de cuadritos (`pixeles.ts`).
+ * - `<dibujo-cosa cual="lista">`: una cosa de vinilo, de las del blog o de los premios (`cosas/cosas.ts`).
+ * - `<dibujo-paisaje>`: los cerros del fondo, que toman los colores de su escena.
  *
  * Los demás atributos (`class`, `x`, `y`, `width`, `height`) pasan al SVG, así un dibujo entra suelto en la página o adentro de otro.
  */
 export function dibujar(archivo: string, html: string): string {
-  return html.replace(/<dibujo-([a-z]+)([^>]*)>([^<]*)<\/dibujo-\1>/g, (_todo, cual: string, atributos: string, adentro: string) => {
+  // Lo que lleva la llama va en el lomo de esa pose (`.bl-llama .bl-cosa`): en las demás le quedaría delante del cuello o en el aire.
+  for (const [, pose] of html.matchAll(/\bbl-llama\b[^>]*>\s*<dibujo-llama[^>]*\bpose="([a-z]*)"[^>]*>\s*<\/dibujo-llama>\s*<dibujo-cosa\b/g)) if (pose !== "anima") fallar(archivo, `la llama lleva algo en el lomo solo con pose="anima", y acá va con ${pose}`);
+  const puesto = html.replace(/<dibujo-([a-z]+)([^>]*)>\s*<\/dibujo-\1>/g, (_todo, cual: string, atributos: string) => {
     const attrs = new Map([...atributos.matchAll(/([a-z-]+)="([^"]*)"/g)].map((m) => [m[1] as string, m[2] as string]));
     const sacar = (nombre: string): string => {
       const v = attrs.get(nombre) ?? "";
@@ -161,29 +182,35 @@ export function dibujar(archivo: string, html: string): string {
     };
     let svg = "";
     if (cual === "persona") {
-      const quien = clave(sacar("nombre"));
+      const nombre = sacar("nombre");
       const gesto = sacar("gesto");
-      if (!quien) fallar(archivo, "una persona dibujada no dice su nombre");
+      if (!nombre) fallar(archivo, "una persona dibujada no dice su nombre");
       if (gesto && !GESTOS.includes(gesto)) fallar(archivo, `no hay un gesto ${gesto}`);
       const premio = sacar("premio");
       if ((gesto === "gana") !== premio in DIBUJOS) fallar(archivo, "quien gana sostiene un premio de los que hay, y los demás ninguno");
-      svg = figuraSvg(quien, sacar("chica") ? "chico" : "grande", (gesto || undefined) as Gesto | undefined);
+      svg = retratoDelBlog(archivo, nombre, gesto);
       if (premio) {
         const { x, y, lado } = LUGAR.grande;
         svg = svg.replace(/<\/svg>$/, `${dibujoSvg(premio as Dibujo, "premio").replace("<svg ", `<svg x="${x}" y="${y}" width="${lado}" height="${lado}" `)}</svg>`);
       }
     } else if (cual === "llama") {
       const pose = sacar("pose");
-      if (!["saluda", "anima", "espera", "festeja", "preocupa"].includes(pose)) fallar(archivo, `la llama no tiene una pose ${pose}`);
-      svg = svgDeLlama(pose as PoseDeLlama);
-    } else if (cual === "pixeles") {
-      svg = trazosDeLaGrilla(adentro);
+      if (!(POSES as readonly string[]).includes(pose)) fallar(archivo, `la llama no tiene una pose ${pose}`);
+      svg = svgDeLlama(pose as PoseDeLlama, "grande");
+    } else if (cual === "cosa") {
+      const cosa = sacar("cual");
+      svg = cosaSvg(cosa) ?? fallar(archivo, `no hay una cosa ${cosa}`);
+    } else if (cual === "paisaje") {
+      svg = PAISAJE;
     } else fallar(archivo, `no hay un dibujo ${cual}`);
     const clase = attrs.get("class");
     attrs.delete("class");
     const puestos = [...attrs].map(([n, v]) => ` ${n}="${v}"`).join("");
     return svg.replace(/^<svg class="([^"]*)"/, (_m, propia: string) => `<svg class="${propia}${clase ? ` ${clase}` : ""}"${puestos}`);
   });
+  const crudo = /<dibujo-[^>]*>?/.exec(puesto)?.[0];
+  if (crudo) fallar(archivo, `${limpio(crudo)} quedó sin dibujar: se cierra con su etiqueta y no lleva nada adentro`);
+  return puesto;
 }
 
 /* ------------------------------------------------------------ las páginas */
@@ -345,16 +372,17 @@ const ESTILO =
 /**
  * Pone el enlace al blog en Más y en el pie de las páginas que llevan el pie completo (la portada y las de lectura). No toca
  * las demás: ni la del celular de quien participa, ni la del comprobante. Con `suya`, la página es del blog en ese idioma: lleva
- * un solo enlace, que la marca.
+ * un solo enlace, que la marca. Una con la cara nueva ya trae el suyo a la vista en su pie, y su hoja sabe cuál se ve: ahí va solo en Más.
  */
 export function conElEnlaceAlBlog(html: string, suya: Idioma | null = null): string {
   const pie = /(<a href="\/sorteo-para-eventos\.html"[^>]*data-i="navEventos">[^<]*<\/a>)(\s*)/;
   if (!pie.test(html)) return html;
   const enlaces = (suya ? [suya] : IDIOMAS).map((i) => `<a href="${direccionDe("index", i)}" hreflang="${i}"${suya ? ' aria-current="page"' : ""}>Blog</a>`);
-  const conPie = html.replace(pie, (_m, eventos: string, aire: string) => `${eventos}${aire}${enlaces.join(aire)}${aire}`).replace("</head>", `${ESTILO}\n</head>`);
+  const nueva = html.includes('<footer class="s-pie">');
+  const conPie = nueva ? html : html.replace(pie, (_m, eventos: string, aire: string) => `${eventos}${aire}${enlaces.join(aire)}${aire}`).replace("</head>", `${ESTILO}\n</head>`);
   const conMas = conPie.replace(/(<div class="mas-lista"[^>]*>[^]*?)(\s*<\/div>)/, (_m, lista: string, cierre: string) => `${lista}${enlaces.map((e) => `\n          ${e}`).join("")}${cierre}`);
   // La página actual no puede quedar escondida en el plegado.
-  return suya ? conMas.replace('<details class="pies-mas">', '<details class="pies-mas" open>') : conMas;
+  return suya && !nueva ? conMas.replace('<details class="pies-mas">', '<details class="pies-mas" open>') : conMas;
 }
 
 /** El mapa del sitio con cada dirección del blog, su par en el otro idioma y el día de su último cambio. */

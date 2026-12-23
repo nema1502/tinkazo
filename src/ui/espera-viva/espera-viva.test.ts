@@ -258,6 +258,21 @@ describe("los dibujos se bajan aparte", () => {
     expect(nodo(m.puntosDeEspera()).querySelector(".ea-tejido")).not.toBeNull();
   });
 
+  it("con la llama se adelantan también sus imágenes, antes de la espera, y con otra versión no se piden", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { set src(v: string) { pedidas.push(v); } });
+    try {
+      await (await conDireccion("?espera=tejido")).precargarEsperaViva();
+      expect(pedidas).toEqual([]);
+      const m = await conDireccion("?espera=llama");
+      await m.precargarEsperaViva();
+      expect(pedidas).toHaveLength(2);
+      expect([...nodo(m.puntosDeEspera()).querySelectorAll("image")].map((i) => i.getAttribute("href"))).toEqual(pedidas);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sin versión elegida no se adelantan", async () => {
     const m = await conDireccion("?lang=es");
     await m.precargarEsperaViva();

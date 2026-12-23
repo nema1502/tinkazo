@@ -90,15 +90,22 @@ export interface Medible {
  * Le pasa al gobernador el tiempo entre un dibujo y el siguiente, solo con la pestaña a la vista. Los cuadros lentos
  * con la pestaña a la vista cuentan todos, también los de varios cientos de milisegundos: son justo los del aparato que
  * más necesita bajar de calidad. Con la pestaña escondida no mide, y al esconderse o volver le avisa con `pausa` y no cuenta el
- * hueco. `tic` va una vez por cuadro dibujado, con `performance.now()`.
+ * hueco. `tic` va una vez por cuadro dibujado, con `performance.now()`, y `pausa` en lugar de `tic` mientras no hay que medir. `saltar`, al terminar un
+ * cuadro que además hizo otra cosa: ese no cuenta, y el que sigue sí.
  */
-export function medirCuadros(g: Medible, vis: Visibilidad = visibilidadDeLaPagina()): { tic(ahora: number): void; soltar(): void } {
+export function medirCuadros(g: Medible, vis: Visibilidad = visibilidadDeLaPagina()): { tic(ahora: number): void; pausa(): void; saltar(): void; soltar(): void } {
   let ultimo: number | null = null;
   const soltar = vis.alCambiar(() => {
     ultimo = null;
     g.pausa();
   });
   return {
+    pausa() {
+      if (ultimo === null) return;
+      ultimo = null;
+      g.pausa();
+    },
+    saltar: () => void (ultimo = null),
     tic(ahora) {
       if (vis.oculta()) {
         ultimo = null;

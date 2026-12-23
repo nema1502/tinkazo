@@ -44,6 +44,7 @@ let cargandoViaje: Promise<void> | null = null;
  */
 let micro: typeof import("./micro/index") | null = null;
 let cargandoMicro: Promise<void> | null = null;
+let tocoSellar = false;
 /** El viaje de cada capa abierta, y lo último que se supo de cuánto falta. */
 const viajes = new Map<HTMLElement, ViajeEnMicro>();
 const faltaEn = new WeakMap<HTMLElement, number>();
@@ -95,6 +96,7 @@ function cargarMicro(): Promise<void> {
   cargandoMicro ??= import("./micro/index")
     .then((m) => {
       micro = m;
+      if (tocoSellar) m.frenarElAdelanto();
       m.adelantar();
     })
     .catch(() => undefined);
@@ -134,6 +136,12 @@ export function precargarEsperaViva(): Promise<void> {
   if (version === "micro") return cargarMicro();
   if (version === "viaje") return cargarViaje();
   return version ? cargarEsperaViva() : Promise.resolve();
+}
+
+/** Se tocó Sellar: lo que la espera todavía estaba adelantando se frena, y la red queda para el sello y el juego. También si el micro llega después. */
+export function frenarElAdelanto(): void {
+  tocoSellar = true;
+  micro?.frenarElAdelanto();
 }
 
 /** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión que se vea, nunca. */

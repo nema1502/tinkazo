@@ -16,24 +16,25 @@
 .s-quien { position: relative; display: grid; min-width: 0; }
 .s-cara { display: grid; justify-items: center; padding: 14px 0 4px; }
 .s-cara > * { display: none; }
-.s-cara .s-cuadritos { width: 190px; height: 190px; margin: 0; }
+.s-cara .s-icono { width: 190px; height: 190px; margin: 0; }
 .s-cb[data-estado="working"] .s-cara-duda, .s-cb[data-estado="duda"] .s-cara-duda, .s-cb[data-estado="partial"] .s-cara-casi, .s-cb[data-estado="bad"] .s-cara-mal { display: block; }
-.s-cb[data-estado="working"] .s-cara .s-cuadritos { animation: s-flota 1.6s ease-in-out infinite; }
+.s-cb[data-estado="working"] .s-cara .s-icono { animation: s-flota 1.6s ease-in-out infinite; }
 /* Con quien ganó a la vista, la duda no lo tapa. */
 #sec-result[style*="block"] { display: block; }
 .s-quien:has(#sec-result[style*="block"]) .s-cara { display: none; }
 #sec-result { min-width: 0; }
 .s-ganadores { display: flex; justify-content: center; margin-bottom: -16px; }
-.s-ganadores .s-alza { width: min(74vw, 330px); }
-.s-ganadores[data-cuantos="2"] .s-alza { width: min(46vw, 260px); margin: 0 -4px; }
-.s-ganadores[data-cuantos="3"] .s-alza { width: min(37vw, 220px); margin: 0 -10px; }
+/* Mientras se arma la gente, su lugar ya está: lo de abajo no salta. */
+.s-ganadores[data-cuantos]:empty::before { content: ""; aspect-ratio: 1; }
+.s-ganadores .s-alza, .s-ganadores:empty::before { width: min(74vw, 330px); }
+.s-ganadores[data-cuantos="2"] .s-alza, .s-ganadores[data-cuantos="2"]:empty::before { width: min(46vw, 260px); margin: 0 -4px; }
+.s-ganadores[data-cuantos="3"] .s-alza, .s-ganadores[data-cuantos="3"]:empty::before { width: min(37vw, 220px); margin: 0 -10px; }
 .s-ganadores[data-cuantos="0"] { display: none; }
 .s-placa { position: relative; z-index: 2; padding: 18px 20px 22px; border-radius: 24px; background: #ffd24d; color: #191919; box-shadow: 0 9px 0 #a87b12; }
 .s-cb:not([data-estado="ok"]) .s-placa { background: var(--s-panel); color: var(--ink); box-shadow: 0 9px 0 var(--s-canto); }
 .s-placa-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; font-size: 20px; font-weight: 800; }
 .s-placa .kicker { color: inherit; font-size: 16px; opacity: .82; }
 .winner-card { margin-top: 8px; }
-.winner-card > img { display: none; }
 .winner-name { font-size: clamp(34px, 10.4vw, 62px); font-weight: 900; letter-spacing: -.05em; line-height: .98; overflow-wrap: anywhere; }
 .winner-card:nth-last-of-type(n + 2) .winner-name, .winner-card ~ .winner-card .winner-name { font-size: clamp(25px, 6.6vw, 36px); }
 .winner-card ~ .winner-card { margin-top: 12px; padding-top: 12px; border-top: 2px solid rgba(25, 25, 25, .16); }
@@ -47,10 +48,10 @@
 
 .s-pruebas { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .s-prueba { display: grid; grid-template-columns: 56px minmax(0, 1fr) 46px; align-items: center; gap: 13px; min-height: 78px; padding: 9px 15px 9px 12px; border-radius: 20px; background: var(--s-panel); box-shadow: 0 6px 0 var(--s-canto); }
-.s-prueba .s-cuadritos { width: 54px; height: 54px; margin: 0; }
+.s-prueba .s-icono { width: 54px; height: 54px; margin: 0; }
 .s-prueba b { font-size: 20px; font-weight: 900; letter-spacing: -.02em; line-height: 1.14; }
 .s-marca-ok { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: var(--s-boton); color: #191919; }
-.s-marca-ok > * { display: none; width: 28px; height: 28px; stroke-width: 3.6; }
+.s-prueba .s-marca-ok > * { display: none; width: 28px; height: 28px; stroke-width: 3.6; }
 .s-prueba[data-estado="ok"] .s-marca-ok { background: #17c3b2; animation: s-pum .32s var(--s-rebote) both; }
 .s-prueba[data-estado="bad"] .s-marca-ok { background: #ff6a4d; }
 .s-prueba[data-estado="pending"] .s-marca-ok { background: #ff8b3d; }
@@ -64,8 +65,9 @@
 .s-acciones .s-boton { padding-inline: 10px; font-size: 17px; }
 #v-hash { overflow-wrap: anywhere; }
 @media (max-width: 359px) { .s-acciones { grid-template-columns: minmax(0, 1fr); } }
-#confianza { max-width: 1164px; margin: 24px auto 0; border-radius: 18px; }
-@media (max-width: 1200px) { #confianza { width: calc(100% - 36px); } }
+/* Con `.sitio` adelante: la hoja de la propia pregunta (`src/ui/confianza.css`) llega después y la dejaba pegada al borde izquierdo. */
+.sitio #confianza { max-width: 1164px; margin: 24px auto 0; border-radius: 18px; }
+@media (max-width: 1200px) { .sitio #confianza { width: calc(100% - 36px); } }
 
 /* Los premios que se pagan (`src/ui/panel-ganadores.ts`): cada quien con su premio y cómo está el pago. */
 .gan-premio { font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
@@ -92,7 +94,7 @@
 .s-busca { max-width: 1200px; }
 .s-campo { display: flex; align-items: flex-end; height: 76px; margin-top: 24px; border-radius: 20px; background: var(--s-panel); box-shadow: inset 0 0 0 2px var(--line), 0 6px 0 var(--s-canto); overflow: hidden; }
 .s-campo:focus-within { box-shadow: inset 0 0 0 4px var(--ink), 0 6px 0 var(--s-canto); }
-#s-buscado { flex: none; width: 66px; height: 66px; margin-left: 10px; --fig: #f6efe2; --fig-medio: #bda98b; --fig-detalle: #171126; --fig-borde: #171126; }
+#s-buscado { flex: none; width: 66px; height: 66px; margin-left: 10px; }
 #s-buscado svg { display: block; width: 100%; height: 100%; }
 #s-buscado.vacia { opacity: .28; }
 .s-campo input { flex: 1; min-width: 0; height: 76px; padding: 0 16px; border: 0; background: none; font-size: 23px; font-weight: 800; outline: 0; -webkit-appearance: none; appearance: none; }
@@ -101,8 +103,8 @@
 .s-lista-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: 26px; }
 .s-lista-t h3 { font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
 .names { position: relative; display: flex; flex-wrap: wrap; gap: 8px; max-height: 330px; margin-top: 14px; padding: 4px 4px 14px; overflow: auto; }
-.names i { display: inline-flex; align-items: flex-end; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 46px; overflow-wrap: anywhere; --fig: #f6efe2; --fig-medio: #bda98b; --fig-detalle: #171126; --fig-borde: #171126; }
-.names i > img { align-self: center; width: 26px; height: 26px; }
+.names i { display: inline-flex; align-items: flex-end; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 46px; overflow-wrap: anywhere; }
+/* Su renglón es del color de la letra, así que el contorno va del color de la página: con el de los demás, el pelo se perdía. */
 .names i.match { background: var(--ink); color: var(--paper); }
 .names small { font-size: 16px; }
 .s-carita { flex: none; width: 40px; height: 40px; }
@@ -119,15 +121,15 @@
   .s-quien { grid-row: 1 / 3; align-self: center; }
   .verdict { grid-column: 2; }
   .s-lado { grid-column: 2; }
-  .s-cara .s-cuadritos { width: 300px; height: 300px; }
-  .s-ganadores .s-alza { width: min(33vw, 48vh, 460px); }
-  .s-ganadores[data-cuantos="2"] .s-alza { width: min(21vw, 340px); }
-  .s-ganadores[data-cuantos="3"] .s-alza { width: min(16vw, 270px); }
+  .s-cara .s-icono { width: 300px; height: 300px; }
+  .s-ganadores .s-alza, .s-ganadores:empty::before { width: min(33vw, 48vh, 460px); }
+  .s-ganadores[data-cuantos="2"] .s-alza, .s-ganadores[data-cuantos="2"]:empty::before { width: min(21vw, 340px); }
+  .s-ganadores[data-cuantos="3"] .s-alza, .s-ganadores[data-cuantos="3"]:empty::before { width: min(16vw, 270px); }
   .s-placa { padding: 22px 28px 28px; }
   .winner-name { font-size: clamp(44px, 4.8vw, 80px); }
   .winner-card:nth-last-of-type(n + 2) .winner-name, .winner-card ~ .winner-card .winner-name { font-size: clamp(28px, 2.6vw, 42px); }
   .s-prueba { min-height: 92px; grid-template-columns: 70px minmax(0, 1fr) 54px; }
-  .s-prueba .s-cuadritos { width: 66px; height: 66px; } .s-prueba b { font-size: 23px; } .s-marca-ok { width: 54px; height: 54px; }
+  .s-prueba .s-icono { width: 66px; height: 66px; } .s-prueba b { font-size: 23px; } .s-marca-ok { width: 54px; height: 54px; }
 }
 
 /* El enlace no trae ningún sorteo: sin nada que marcar ni donde buscarse. */
