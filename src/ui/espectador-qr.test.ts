@@ -299,6 +299,18 @@ describe("el tamaño del enlace", () => {
     expect(datosDelEnlace(new URL(enlaceEspectador({ ...datos(), c: 2 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toBeNull();
   });
 
+  it("todos en un juego viaja aparte de una campaña: la sala lo dice en su tarjeta, y el celular también (#809)", () => {
+    const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
+    const base = { juego: "race" as const, ritmo: "normal" as const, premios: 3, red: "testnet" as const, contrato: CONTRATO_PRUEBA, unShow: true };
+    const juntos = datosDeLaEspera({ ...f, enUnJuego: true }, base);
+    expect(juntos).toMatchObject({ c: 1, u: 1 });
+    expect(datosDelEnlace(new URL(enlaceEspectador(juntos as DatosEspectador, "https://tinkazo.app")).hash)).toMatchObject({ c: 1, u: 1 });
+    expect(datosDeLaEspera({ ...f, enUnJuego: false }, base)?.u).toBeUndefined();
+    // Lo que no se entiende no rompe el enlace: el juego sale igual, con todos.
+    expect(datosDelEnlace(new URL(enlaceEspectador({ ...juntos, u: 4 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toMatchObject({ c: 1 });
+    expect(datosDelEnlace(new URL(enlaceEspectador({ ...juntos, u: 4 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)?.u).toBeUndefined();
+  });
+
   it("con varios premios de a uno, el enlace de la espera lleva la marca de que la sala escribe los lugares (issue 627)", () => {
     const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
     const base = { juego: "race" as const, ritmo: "normal" as const, red: "testnet" as const, contrato: CONTRATO_PRUEBA };

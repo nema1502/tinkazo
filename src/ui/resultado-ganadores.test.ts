@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { seCuentaPorPersona } from "../participaciones";
 import { MAX_WINNERS } from "../protocol/select";
+import { app } from "../state";
 import { MAX_TARJETAS, alTocarAusente, enLista, htmlDeGanadores } from "./resultado-ganadores";
 
 /**
@@ -148,6 +149,31 @@ describe("«No está» en un renglón de la lista", () => {
     alTocarAusente(toque(caja.querySelector("button")), alConfirmar);
     alTocarAusente(toque(caja.querySelector("[data-ausente-si]")), alConfirmar);
     expect(alConfirmar).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it("la pregunta dice de quién es y qué se sortea de nuevo, en los dos idiomas", () => {
+    const names = ["Ana", "Beto <b>", "Caro (1/2)", "Caro (2/2)"], prize = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Polera";
+    const preguntar = (k: number, premio: string, winners: number[], revelados = winners.length): string | null | undefined => {
+      Object.assign(app, { frozen: { names, prize: premio, numWinners: winners.length }, drawn: { winners, revelados } });
+      const c = document.createElement("div");
+      c.innerHTML = htmlDeGanadores({ names, winners, prize: premio, reemplazo: true, avatar });
+      document.body.replaceChildren(c);
+      alTocarAusente(toque(c.querySelector(`.ausente[data-k="${k}"] button`)), vi.fn());
+      return c.querySelector(".ausente-q")?.textContent;
+    };
+    try {
+      expect(preguntar(1, prize, [0, 1, 2])).toBe("¿No está Beto <b>? Se sortea de nuevo: Termo.");
+      expect(preguntar(0, "Termo", [0, 1])).toBe("¿No está Ana? Se sortea de nuevo: Termo.");
+      expect(preguntar(0, "", [0])).toBe("¿No está Ana? Se sortea de nuevo su premio.");
+      // Quien salió dos veces se va con sus dos premios. Mientras falte salir alguno, no se adelanta.
+      expect(preguntar(0, prize, [2, 0, 3])).toBe("¿No está Caro? Se sortean de nuevo sus 2 premios: Bici, Polera.");
+      expect(preguntar(2, prize, [2, 0, 3], 1)).toBe("¿No está Caro? Se sortea de nuevo: Polera.");
+      setLang("en");
+      expect(preguntar(1, prize, [0, 1, 2])).toBe("Is Beto <b> not here? Drawn again: Termo.");
+      expect(preguntar(0, "", [0])).toBe("Is Ana not here? Their prize is drawn again.");
+    } finally {
+      Object.assign(app, { frozen: null, drawn: null });
+    }
   });
 
   it("en una tarjeta, «Cancelar» vuelve al botón largo de siempre", () => {

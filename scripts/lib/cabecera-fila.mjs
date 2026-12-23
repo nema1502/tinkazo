@@ -433,3 +433,76 @@ export function evaluarListaMas(m, minimo = RELLENO_LISTA_MAS_PX) {
   }
   return { ok: true, detalle: `la lista de Más conserva ${minimo} px de relleno en sus ${m.items.length} renglones con ${m.ancho} px de ancho` };
 }
+
+/**
+ * Los anchos que se miran de la cabecera del sitio nuevo: los celulares de 320 a 430 px (por debajo de 375 px el logo va sin su
+ * palabra), la tableta, y la compu a los dos lados de 1280 px, donde los enlaces salen de Más a la fila.
+ */
+export const ANCHOS_CABECERA_NUEVA = [320, 360, 390, 430, 768, 1101, 1279, 1280, 1366, 1500];
+
+/** Las letras del peor caso en la cabecera nueva: la ancha y la del sistema agrandada al 130 %, en todo lo que se toca. */
+export const PREPARACIONES_CABECERA_NUEVA = [
+  { nombre: "letra ancha", preparar: FORZAR_LETRA_ANCHA, marca: "ancha" },
+  {
+    nombre: "letra del sistema al 130 %",
+    preparar: `(() => {
+  const todos = [...document.querySelectorAll('header.s-cab a, header.s-cab button')];
+  const medidas = todos.map((el) => parseFloat(getComputedStyle(el).fontSize) || 16);
+  todos.forEach((el, i) => el.style.setProperty('font-size', medidas[i] * 1.3 + 'px', 'important'));
+  return todos.length;
+})()`,
+    marca: "x130",
+  },
+];
+
+/**
+ * Lo que se mide de la cabecera nueva: cada cosa que se ve y se toca en la fila (el logo, los enlaces o el botón de Más, el idioma,
+ * la marca del modo y la cuenta), con su caja y su nombre. Si está el botón de Más, después lo abre con un toque y mide sus renglones.
+ */
+export const SONDA_CABECERA_NUEVA = `JSON.stringify((() => {
+  const cab = document.querySelector('header.s-cab');
+  if (!cab) return null;
+  const ve = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const caja = (el) => {
+    const r = el.getBoundingClientRect();
+    return { nombre: ((el.textContent || '').replace(/\\s+/g, ' ').trim() || el.getAttribute('aria-label') || el.className || '').slice(0, 40), arriba: r.top, abajo: r.bottom, izquierda: r.left, derecha: r.right };
+  };
+  const boton = cab.querySelector('.mas-btn');
+  const conMas = !!boton && ve(boton);
+  const fila = [...cab.querySelectorAll('a, button')].filter((el) => ve(el) && !(conMas && el.closest('.mas-lista'))).map(caja);
+  const ancho = document.documentElement.clientWidth;
+  const scrollAncho = document.documentElement.scrollWidth;
+  if (conMas && boton.getAttribute('aria-expanded') !== 'true') boton.click();
+  const lista = conMas ? [...cab.querySelectorAll('.mas-lista a')].filter(ve).map(caja) : [];
+  return { ancho, scrollAncho, conMas, fila, lista, logo: !!cab.querySelector('.wordmark') && ve(cab.querySelector('.wordmark')), idioma: [...cab.querySelectorAll('.langs button')].some(ve), cuenta: [...cab.querySelectorAll('.cuenta-chip')].some(ve) };
+})())`;
+
+/**
+ * Evalúa la cabecera nueva. Falla, con el motivo en claro, si falta el logo, el idioma o la cuenta, si algo cayó a otra fila, si dos
+ * cosas se pisan, si algo se sale de la pantalla o la página se recorre de costado, o si algo de la fila o un renglón de Más mide
+ * menos de 44 px para tocar.
+ * @returns {{ ok: boolean, detalle: string }}
+ */
+export function evaluarCabeceraNueva(m, margen = MARGEN_FILA_PX) {
+  if (!m) return { ok: false, detalle: "no se encontró la cabecera nueva" };
+  for (const [cual, dicho] of [["logo", "el logo"], ["idioma", "el botón del idioma"], ["cuenta", "la cuenta"]]) {
+    if (!m[cual]) return { ok: false, detalle: `falta ${dicho} en la cabecera con ${m.ancho} px de ancho` };
+  }
+  if (m.scrollAncho > m.ancho + 1) return { ok: false, detalle: `la página se recorre de costado: mide ${m.scrollAncho} px con una pantalla de ${m.ancho} px` };
+  const orden = [...m.fila].sort((a, b) => a.izquierda - b.izquierda);
+  const altura = centro(orden[0]);
+  for (const [i, c] of orden.entries()) {
+    if (Math.abs(centro(c) - altura) > margen) return { ok: false, detalle: `"${c.nombre}" cayó a otra fila con ${m.ancho} px de ancho` };
+    if (c.izquierda < -0.5 || c.derecha > m.ancho + 0.5) return { ok: false, detalle: `"${c.nombre}" se sale de la pantalla de ${m.ancho} px (va de ${Math.round(c.izquierda)} a ${Math.round(c.derecha)})` };
+    const [w, h] = [c.derecha - c.izquierda, c.abajo - c.arriba];
+    if (w < 43.5 || h < 43.5) return { ok: false, detalle: `"${c.nombre}" mide ${Math.round(w)} x ${Math.round(h)} px con ${m.ancho} px de ancho (el mínimo es de 44)` };
+    const antes = orden[i - 1];
+    if (antes && antes.derecha > c.izquierda + 0.5) return { ok: false, detalle: `"${antes.nombre}" pisa ${Math.round(antes.derecha - c.izquierda)} px a "${c.nombre}" con ${m.ancho} px de ancho` };
+  }
+  if (m.conMas) {
+    if (m.lista.length === 0) return { ok: false, detalle: `Más no mostró ningún renglón con un toque, con ${m.ancho} px de ancho` };
+    const mal = m.lista.find((c) => c.abajo - c.arriba < 43.5 || c.izquierda < 0 || c.derecha > m.ancho);
+    if (mal) return { ok: false, detalle: `en la lista de Más, "${mal.nombre}" mide menos de 44 px de alto o se sale de la pantalla de ${m.ancho} px` };
+  }
+  return { ok: true, detalle: `${orden.length} cosas en una fila con ${m.ancho} px de ancho${m.conMas ? ` y ${m.lista.length} renglones en Más` : ""}` };
+}

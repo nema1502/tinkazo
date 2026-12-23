@@ -1,6 +1,8 @@
 # Trompo
 
-El juego de patio. Un ruedo de tiza en el suelo, cada participante tira su trompo adentro y bailan. Después empiezan los choques: los trompos se sacan del ruedo o se quedan sin cuerda y se caen, hasta que quedan dos en un mano a mano. Gana el último que sigue bailando.
+El juego de patio. **Que tu trompo no deje de bailar.** Cada persona de la lista tira su trompo a un ruedo de tiza y se queda con la piola en la mano. Después empiezan los choques. A quien le sacan el suyo, o se le acaba la cuerda, lo pesca con la piola, se lo guarda contra el pecho y hace girar la piola arriba de su cabeza, como una cinta. Quedan dos en un mano a mano, y el último que baila sube girando a la palma de su dueño.
+
+Lo que un chico ve sin leer: en el ruedo giran los trompos y, alrededor, las cintas de quienes ya guardaron el suyo. Siempre están todos. Gana el trompo que sigue girando.
 
 **Identificador:** `trompo` · **Probalo:** [tinkazo.app/?demo=trompo](https://tinkazo.app/?demo=trompo) · **Agregado:** 28 de septiembre de 2026 · **Para cuántas personas en el selector:** de 2 a 14, ideal de 5 a 14 (`RANGOS` en `src/ui/recomendar.ts`; el código manda: este documento decía 200)
 
@@ -12,9 +14,9 @@ También es el primero que nació directamente en el motor nuevo, con la cámara
 
 ## La mecánica
 
-**El tiro.** Los trompos entran desde abajo, en arco, de a uno y en un orden sembrado, y caen al ruedo girando. El contador de arriba a la izquierda dice cuántos hay en el ruedo («QUEDAN 12 DE 18», con una marca por persona debajo).
+**El tiro.** Cada trompo sale de la mano de su dueño, de a uno y en un orden sembrado, con la piola atrás, y cae al ruedo girando. El contador de arriba a la izquierda dice cuántos siguen («QUEDAN 12 DE 18», con una marca por persona debajo). Aparece cuando cayeron todos: antes, contando mientras caían, parecía que ya había salido gente.
 
-**El baile.** Cada trompo deambula con su propio vaivén y se empuja con los vecinos. Cuando dos se rozan fuerte suena un toque. La tiza los contiene: nadie sale sin que lo saquen.
+**El baile.** La sala grita «¡QUE BAILEN!» y cada quien sigue al suyo con la mirada. Cada trompo deambula con su propio vaivén y se empuja con los vecinos. Cuando dos se rozan fuerte suena un toque. La tiza los contiene: nadie sale sin que lo saquen.
 
 **Los choques.** Los que salen lo hacen en un orden sembrado. Cada golpe tiene un trompo que lo da, el más cercano que esté libre:
 1. Lo acecha y se acomoda del lado de adentro del ruedo.
@@ -22,15 +24,15 @@ También es el primero que nació directamente en el motor nuevo, con la cámara
 3. Embiste.
 
 El golpe pasa cuando los dos se tocan de verdad, nunca antes ni a distancia. Hay tres maneras de salir:
-- **Sacado**, la mitad: vuela girando fuera de la tiza, pica dos veces en el piso levantando tierra y queda acostado. El relator lo llama "¡Picazo de X!", una palabra prestada: en Tarija, en el juego de la moneda, el picazo es el golpe de la púa contra la moneda, no contra otro trompo (El País, 2021). Acá se toma para el golpe entre trompos y no pretende ser el nombre de ese golpe.
-- **De refilón**, tres de cada diez: el golpe entra torcido, el trompo no sale pero queda cabeceando y se acuesta.
-- **Sin cuerda**, el resto: cabecea cada vez más fuerte y se viene abajo solo.
+- **Sacado**, la mitad: sale volando de la tiza.
+- **De refilón**, tres de cada diez: el golpe entra torcido, el trompo no sale pero queda cabeceando.
+- **Sin cuerda**, el resto: cabecea cada vez más fuerte.
 
-Los dos últimos antes del mano a mano salen siempre sacados. Los que salieron se apagan antes de los dos segundos, para no tapar a los que siguen.
+Los dos últimos antes del mano a mano salen siempre sacados. A todos los trae la piola de su dueño, por arriba de la gente, en menos de 1,1 segundos de juego: ninguno queda tirado y nadie se va. El camino es una cuenta de dónde y con qué velocidad salió (`trompo-historia.ts`): la física no se entera. Pescarlo con la piola y recibirlo en la mano es de verdad. Pelear de a muchos, las cintas y el remolino del final son nuestros.
 
 **La física.** El contacto es el de dos masas con rebote: el que embiste pesa más, así que el otro sale disparado y él sigue un poco, frenado. El giro desvía el golpe de costado, como pasa con dos trompos de verdad. Los roces que no están en el guion también rebotan y se desvían, y los fuertes sacan chispas. Nadie atraviesa a nadie: tres pasadas de separación por paso de física, cinco con más de cuarenta personas.
 
-**El mano a mano.** Quedan dos y se miden: dan vueltas uno alrededor del otro. Antes de cada choque se echan atrás y embisten a la vez, y chocan tres veces. Después del último choque, la rival se queda sin cuerda y se cae.
+**El mano a mano.** Quedan dos y se miden: dan vueltas uno alrededor del otro. Antes de cada choque se echan atrás y embisten a la vez, y chocan tres veces. Después del último choque cabecean los dos igual, y recién a los 0,45 segundos se sabe: uno vuelve a la mano de su dueño y el otro se endereza y baila **sedita**, tan parejo que las rayas se le hacen anillos. Hasta ahí, el relator, la cámara, los rótulos, el contador y los gestos de sus dueños son los mismos para los dos.
 
 **La duda del mano a mano.** En cada choque menos el último, cabecea uno de los dos, al azar y sembrado: se inclina fuerte un instante, la sala oye "¡Cabecea el de X!" y después "¡Y sigue bailando!". Así que el que más cabecea no siempre es el que pierde, y nadie sabe quién va a caer hasta el último choque. En la tapada la línea no nombra a nadie y la cámara no va a ninguno de los dos: si fuera solo a la rival, el que mira la cámara sería el que pierde. Y los dos se cansan igual: a medida que pasa el mano a mano los dos cabecean un poco más, no solo la rival.
 
@@ -42,6 +44,10 @@ Los dos últimos antes del mano a mano salen siempre sacados. Los que salieron s
 - **La estela** de imágenes del que embiste o sale volando.
 - **La inclinación** del que toma impulso y embiste.
 - **El último choque del mano a mano:** cámara lenta al 30% durante 0,6 s, con líneas de velocidad en los bordes.
+
+**El final.** Quien ganó salta al medio del ruedo, adelante de todos, y la piola le sube el trompo a las palmas en alto, sin que deje de girar. La cámara baja hasta su pecho, y de ahí nacen seis cintas que suben en remolino hasta el cielo. Después, el silencio, y con el cartel, dueño y trompo son de oro.
+
+**Con varios premios** (dos o más, y menos que personas) el juego termina con todos los que ganan bailando, en lo mismo que dura con uno. Llegan al final ellos y una persona más. En cada choque van todos al centro y se tocan con sus vecinos, como una flor que se cierra y se abre. Después cabecean todos, uno vuelve a la mano, y los demás suben: con dos o tres, de a uno, del último premio al primero. Hasta diez, en una ola que termina en el primero. Con más, o si gana más de la mitad, los demás juntos y después los tres primeros.
 
 ## Lo que el ruedo hace a propósito
 
@@ -74,23 +80,40 @@ En segundos de juego, con 18 participantes y sin estirar.
 | Tramo | Qué pasa |
 |---|---|
 | 0,0 – 2,2 s | El tiro. "¡Tiren los trompos!" |
-| 2,2 – 4,6 s | El baile. "¡Cómo bailan!" |
+| 2,2 – 4,6 s | El baile. «¡QUE BAILEN!» |
 | 4,6 – 12,3 s | Los choques |
-| 12,3 – 16,9 s | El mano a mano: tres choques, y la rival se cae |
-| 16,9 s | El cartel, con la ganadora bailando debajo, más grande y con un brillo. La caja de abajo lo cuenta con el trompo ("¡X sigue bailando!", "¡El ruedo es de X!", "¡Nadie tumba a X!"), corto para que en un celular entre en un renglón: hasta el 21 de octubre de 2026 decía "¡GANA X!" debajo del "GANA" del cartel |
+| 12,3 – 16,9 s | El mano a mano: tres choques. A los 16,0 cabecean los dos, a los 16,45 se sabe y a los 16,6 el trompo sube a la palma |
+| 16,9 s | El cartel, con quien ganó y su trompo, los dos de oro. La caja de abajo lo cuenta con el trompo ("¡X sigue bailando!", "¡Baila en la palma de X!"): hasta el 21 de octubre de 2026 decía "¡GANA X!" debajo del "GANA" del cartel |
 
 A eso se suman las paradas de los golpes y la cámara lenta del último choque, un segundo en total. El juego las declara en `setGameLength`, así que el show sigue durando lo que eligió el organizador.
+
+## El lugar
+
+Desde el 22 de diciembre de 2026 se juega en la cancha de tierra de un barrio de La Paz y El Alto (`src/games/tres/trompo-3d*.ts`):
+
+- **Atrás:** el Illimani con sus tres picos (el Sur es el más alto), la ladera llena de casas de ladrillo visto y calamina, un cholet, el muro pintado con rayas de aguayo, el arco, los postes con sus cables, dos volantines y el teleférico que cruza despacio.
+- **La luz** acompaña al juego (`trompo-3d-hora.ts`): en el tema oscuro va de la hora de oro a la primera hora azul, y en el claro, de la tarde a la hora de oro. Es el mismo lugar, y el sol viene del mismo lado. Las ventanas quedan como empiezan.
+- **Los trompos:** de madera torneada, con la punta de metal y los surcos de la piola a la vista. Van pintados con el color de cada persona, rayas de aguayo (cuatro pintas) y un remolino en la tapa, que al girar da vueltas de verdad. La púa levanta polvo, y el que se cae queda apoyado en la púa y el hombro.
+- **La gente:** hasta 14, el tope del selector, están todos los de la lista y nadie más, con el muñeco que tienen en la lista. La ropa, la piola, el trompo y el rótulo de cada quien son del mismo color. Todos se ven desde el primer cuadro y hasta el final, con la cara a la vista: con más de 14 se paran más chicos en unas gradas de barro (`trompo-3d-gradas.ts`), y una prueba cuenta, con 2, 5, 12, 18, 24, 40 y 60 personas y en cuatro pantallas, que nadie quede tapado ni cortado. Con más de 60 se paran sesenta, y los trompos de quienes no entran vuelven al filo del muro del fondo. El botón de los trompos es de madera, porque el dorado es solo de quien gana.
+- **Las piolas:** una sola cinta por persona, con la curva hecha en la placa de video: tendida, girando o en remolino. Todas son un solo dibujo (`trompo-3d-piola.ts`).
+- **Quién sabe qué:** `trompo-3d-gente.ts` no sabe quién gana. El final vive en `trompo-3d-golpe.ts`, y el juego le dice quién es recién cuando ya se vio.
+- **La fiesta** de quien ganó sigue en la misma cancha, en el medio del ruedo, con las cintas girando.
+
+Todo sale de cuentas: no baja ninguna imagen ni ningún modelo. En un equipo justo va lo mismo con menos casas y sin texturas en el piso.
 
 ## La cámara
 
 Sobre el ruedo al tirar. En los golpes grandes **llega antes que el golpe**: encuadra a los dos mientras el que pega toma impulso, y el golpe cae en el cuadro. Llegar después era mostrar un trompo que ya se iba. Después sigue al que sacan hasta la tiza. En el mano a mano queda pegada, se cierra un poco antes de cada choque, se mete más en la cámara lenta y se acerca al que cabecea. En un celular, el zoom se achica hasta que los dos trompos entren enteros.
+
+En 3D mira de abajo, a la altura de quien está parado al lado del ruedo (`trompo-3d-mira.ts`). La imagen va corrida para abajo sin inclinar nada: el horizonte queda derecho y en el mismo lugar de la pantalla con cualquier acercamiento, y siempre se ve el cielo. En los golpes no se acerca más de 1,3 veces (1,15 en una pantalla parada), así entran el golpe y la ronda de gente, y encuadra a todos los que siguen bailando enteros. Para el final baja hasta el pecho de quien ganó.
 
 ## El sonido
 
 - **El tiro:** una nota por trompo que cae, con tope.
 - **Los roces:** un toque corto cuando dos se rozan, como mucho uno cada tercio de segundo.
 - **Los golpes:** en capas, el chasquido de la madera y el cuerpo. En los grandes se suma un retumbe. En la gresca, como mucho uno cada décima de segundo.
-- **Los que caen:** un golpe sordo cuando el sacado pica en el piso o cuando el que se quedó sin cuerda se acuesta.
+- **La piola:** un silbido corto cuando engancha a un trompo. Y cuando le llega a la mano a su dueño, una nota: cada una más alta que la de antes, así la ronda arma una melodía que sube.
+- **El final:** cinco notas que bajan mientras cabecean todos, una nota finita cuando el que sigue se endereza, y silencio hasta el cartel.
 - **El mano a mano:** un golpe grande en cada choque.
 - **El cabeceo del susto:** una alarma corta.
 
@@ -118,5 +141,7 @@ El auditor de choques es de este juego. Con `?auditar=choques` el trompo anota c
 - que haya paradas y cámara lenta donde van, sin amontonarse;
 - que la ganadora nunca salga, que la rival salga última y que cada uno salga en su ventana;
 - que la misma semilla anote los mismos golpes.
+
+Con varios premios se corre aparte: `node scripts/audit-choques.mjs --gente 14 --premios 2,3,5,13`. Al final tienen que quedar bailando todos los que ganan y nadie más.
 
 La primera vez que corrió encontró que los golpes de refilón nunca tocaban: apuntaban a un punto a 2,1 radios del otro. También encontró que las embestidas llegaban lentas y que en un ruedo lleno quedaban trompos encimados hasta la mitad del diámetro.

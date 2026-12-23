@@ -34,6 +34,7 @@
  * Uso:
  *   pnpm preview &
  *   node scripts/audit-choques.mjs [--base http://localhost:4173] [--semillas 8]
+ *   node scripts/audit-choques.mjs --gente 14 --premios 2,3,5,13   con varios premios: al final bailan todos los que ganan
  */
 import { createHash } from "node:crypto";
 import { launch } from "./lib/browser.mjs";
@@ -71,10 +72,10 @@ const TURBO = `(() => {
 
 const semilla = (i) => createHash("sha256").update(`semilla-${i}`).digest("hex");
 
-async function correr(browser, { seed, gente = 0 }) {
+async function correr(browser, { seed, gente = 0, premios = 1 }) {
   const page = await browser.open("about:blank");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO });
-  const url = `${base}/?pose=trompo&motor=${motor}&pace=normal&auditar=choques&semilla=${semilla(seed)}${gente ? `&n=${gente}` : ""}`;
+  const url = `${base}/?pose=trompo&motor=${motor}&pace=normal&auditar=choques&semilla=${semilla(seed)}${gente ? `&n=${gente}` : ""}${premios > 1 ? `&nw=${premios}` : ""}`;
   await page.send("Page.navigate", { url });
   const ok = await page.waitFor("window.__choques && window.__choques.done", 90_000);
   const log = ok.ok ? JSON.parse(await page.eval("JSON.stringify(window.__choques)")) : null;
@@ -118,8 +119,10 @@ function medir(log) {
   });
   const ultimo = log.outs.at(-1);
   const rivalUltima = log.planned.length === 0 || (ultimo && ultimo.idx === log.rival);
-  const ganadoraSale = log.outs.some((o) => o.idx === log.winner);
-  const soloElla = log.aliveAtCrown.length === 1 && log.aliveAtCrown[0] === log.winner;
+  // Con varios premios (`ganan`), al final bailan todos los que ganan y nadie más.
+  const ganan = log.ganan ?? [log.winner];
+  const ganadoraSale = log.outs.some((o) => ganan.includes(o.idx));
+  const soloElla = log.aliveAtCrown.length === ganan.length && ganan.every((i) => log.aliveAtCrown.includes(i));
   return {
     golpes: golpes.length, sacan: golpes.filter((e) => e.tipo === "saca").length, duelos: duelos.length,
     sinTocar, forzados, duelosMal, alReves, adentro, sinDato, pegadas, fueraDeHora,
@@ -133,8 +136,12 @@ function medir(log) {
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9451), width: 1280, height: 720 });
 try {
   const corridas = [];
-  for (let i = 1; i <= SEMILLAS; i++) corridas.push({ nombre: `semilla ${i}`, seed: i });
-  for (const gente of [2, 3, 60, 200]) corridas.push({ nombre: `con ${gente}`, seed: 1, gente });
+  const premios = opt("--premios", "").split(",").map(Number).filter((k) => k > 1), personas = Number(opt("--gente", "14"));
+  if (premios.length) for (const k of premios) for (let i = 1; i <= SEMILLAS; i++) corridas.push({ nombre: `ganan ${k}, semilla ${i}`, seed: i, gente: personas, premios: k });
+  else {
+    for (let i = 1; i <= SEMILLAS; i++) corridas.push({ nombre: `semilla ${i}`, seed: i });
+    for (const gente of [2, 3, 60, 200]) corridas.push({ nombre: `con ${gente}`, seed: 1, gente });
+  }
 
   const medidas = [];
   for (const c of corridas) {
@@ -179,13 +186,13 @@ try {
       `${m.ganadoraSale ? "la sacaron · " : ""}${m.soloElla ? "" : `quedan ${r.log.aliveAtCrown.length} · `}${m.rivalUltima ? "" : "la rival no salió última"}`,
     );
     check("cada uno sale en su ventana", m.fueraDeHora.length === 0, m.fueraDeHora.length ? `${m.fueraDeHora.length} fuera de hora` : "");
-    if (r.log.n >= 4) check("hay golpes que sacan", m.sacan >= 1, `${m.sacan}`);
+    if (r.log.n >= 4 && r.log.planned.length > 1) check("hay golpes que sacan", m.sacan >= 1, `${m.sacan}`);
   }
 
   // La misma semilla, otra vez: los mismos golpes, número por número.
   console.log("\nreproducible");
-  const otra = await correr(browser, { seed: 1 });
-  const primera = medidas.find((x) => x.nombre === "semilla 1");
+  const otra = await correr(browser, corridas[0]);
+  const primera = medidas.find((x) => x.nombre === corridas[0].nombre);
   check(
     "la misma semilla anota los mismos golpes",
     !!otra.log && !!primera && JSON.stringify(otra.log) === JSON.stringify(primera.log),
@@ -193,7 +200,7 @@ try {
   );
 
   // Que los arcos que se auditaron cubran los cuatro, o casi.
-  const arcos = new Set(medidas.filter((x) => !x.gente).map((x) => x.log.arc));
+  const arcos = new Set(medidas.filter((x) => !x.gente || x.premios).map((x) => x.log.arc));
   check("las semillas cubren al menos tres arcos", arcos.size >= 3, [...arcos].join(", "));
 } finally {
   await browser.close();

@@ -1,7 +1,7 @@
 /** Las piezas con que se pinta el video: el fondo, los rayos, los papelitos, los carteles y la letra. Todo sale de la hora. */
 
-import type { Pintable } from "../premios-vivos/grilla";
-import { pintarPremio } from "../premios-vivos/lienzo";
+import type { Pintable } from "../premios-vivos/dibujos";
+import { pintarPremio, premioListo } from "../premios-vivos/lienzo";
 import { acomodar, FUENTE, RENGLON, type Acomodado, type Lugar } from "./letra";
 import type { Medida, Pincel } from "./tipos";
 
@@ -103,16 +103,26 @@ export function parrafo(c: Pincel, { px, lineas }: Acomodado, x: number, y: numb
 
 /* ------------------------------------------------------------------- el premio */
 
-const premios = new Map<string, HTMLCanvasElement>();
-/** El premio en su propio lienzo, para estirarlo y girarlo sin que se le vean las costuras. Se pinta una vez. */
+const premios = new Map<string, { readonly lienzo: HTMLCanvasElement; readonly entero: boolean }>();
+/**
+ * El premio en su propio lienzo, para estirarlo y girarlo sin que se le vean las costuras. Se pinta una vez y, si salió con su silueta
+ * porque la imagen no había llegado, otra cuando llega.
+ */
 export function premioSuelto(cual: Pintable, lado: number, ojos: "abiertos" | "cerrados" = "abiertos"): HTMLCanvasElement {
   const llave = `${cual} ${lado} ${ojos}`, hay = premios.get(llave);
-  if (hay) return hay;
-  const { lienzo, c } = lienzoNuevo(lado, lado);
-  pintarPremio(c, cual, 0, 0, lado, ojos);
+  if (hay && (hay.entero || !premioListo(cual))) return hay.lienzo;
+  const { lienzo, c } = lienzoNuevo(lado, lado), entero = pintarPremio(c, cual, 0, 0, lado, ojos);
   if (premios.size > 60) premios.clear();
-  premios.set(llave, lienzo);
+  premios.set(llave, { lienzo, entero });
   return lienzo;
+}
+
+/** Copia un premio donde el dibujo está estirado. Va suave, porque es una imagen: las personas, que son de cuadritos, van netas. */
+export function ponerPremio(c: Pincel, premio: HTMLCanvasElement, x: number, y: number): void {
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(premio, x, y);
+  c.imageSmoothingEnabled = false;
 }
 
 /* ------------------------------------------------------------------- el fondo */

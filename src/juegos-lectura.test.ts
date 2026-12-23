@@ -200,6 +200,8 @@ describe("la página de juegos", () => {
     expect((T.es.jgRaceB as string).trim(), "es.jgRaceB").not.toBe("");
     expect((T.en.jgRaceB as string).trim(), "en.jgRaceB").not.toBe("");
     expect(page.querySelector('[data-i="jgRaceB"]')?.textContent).toBe(T.es.jgRaceB);
+    // Y el de los demás: sin JavaScript, la página cuenta lo mismo.
+    for (const [key] of games) expect(page.querySelector(`[data-i="jg${key}B"]`)?.textContent, `jg${key}B`).toBe((T.es as Record<string, unknown>)[`jg${key}B`]);
     // Ninguna tarjeta de Juegos usa la insignia de los pasos.
     expect(page.querySelector(".juego .num")).toBeNull();
   });
