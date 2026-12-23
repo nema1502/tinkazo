@@ -1,0 +1,209 @@
+import { InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene, ShaderMaterial, Vector3, type BufferGeometry, type Material, type Object3D } from "three";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { writeStory } from "../drama";
+import { azarDe, sembrar } from "../pixi/kit/azar";
+import type { Contexto } from "../pixi/kit/tipos";
+import { planBolillas, type Datos } from "../pixi/bolillas-plan";
+import type { Gente } from "./gente/gente";
+import type { Ajustes3D, Nivel3D } from "./calidad";
+import type { Motor3D } from "./motor";
+
+/**
+ * Bolillas en 3D en cada aparato, con el mundo de verdad y un motor sin placa: que se vea a todos, que nada se vuelva a armar porque
+ * cambió el tamaño o la calidad, y que lo que se suelta se suelte entero. Lo que tarda se mide con `scripts/medir-3d.mjs`.
+ */
+
+/** Las salas de gente que se armaron, cuántas personas tiene cada una y cuántas veces subió algo a la placa. */
+const salas: { gente: Gente; subidas: number; viva: boolean }[] = [];
+vi.mock("./gente/gente", async (original) => {
+  const real = await original<typeof import("./gente/gente")>();
+  return {
+    ...real,
+    crearGente: (...a: Parameters<typeof real.crearGente>): Gente => {
+      const gente = real.crearGente(...a), sala = { gente, subidas: 0, viva: true }, { fin, destruir } = gente;
+      gente.fin = () => { sala.subidas++; fin(); };
+      gente.destruir = () => { sala.viva = false; destruir(); };
+      salas.push(sala);
+      return gente;
+    },
+  };
+});
+const { fabrica } = await import("./bolillas-3d");
+const { moldesGuardados } = await import("./gente/gente");
+const { Basura } = await import("./motor");
+type Entrada = import("./bolillas-3d").EntradaBolillas;
+
+function datosDe(n: number, premios: number, s = 5): Datos {
+  const rng = sembrar(s), ronda = String(s).padStart(8, "0").repeat(8);
+  const ctx: Contexto = {
+    nombres: Array.from({ length: n }, (_, i) => `Persona ${i + 1}`), ganadores: Array.from({ length: premios }, (_, i) => (s + i) % n), ronda, rng, idioma: "es",
+    txt: (clave) => clave, azar: (e) => azarDe(ronda, e), historia: (actores, ganador) => writeStory(rng, actores, ganador),
+  };
+  return planBolillas(ctx).datos;
+}
+
+const ajustes = (nivel: Nivel3D): Ajustes3D => ({ nivel, pixelRatio: 1, sombras: nivel === "alta" ? "mapa" : nivel === "media" ? "ovalo" : "no", particulas: 1, antialias: true });
+
+/** La vista sobre un motor que hace todo menos dibujar. */
+function montar(nivel: Nivel3D, d: Datos) {
+  const escena = new Scene(), camara = new PerspectiveCamera(), basura = new Basura(), oyentes: ((a: Ajustes3D) => void)[] = [];
+  let ahora = ajustes(nivel), w = 1366, h = 768;
+  const motor = {
+    escena, camara, basura, tema: "oscuro", auditoria: null, get ajustes() { return ahora; }, alCambiarNivel: (fn: (a: Ajustes3D) => void) => void oyentes.push(fn), tamano: () => ({ w, h }),
+    proyectar: () => null, pantalla: () => null,
+    cuadro: (_e: unknown, _perfil: unknown, dibujar: (mapa: unknown, pose: unknown) => void) => dibujar({}, { pos: [0, 10, 10], mira: [0, 0, 0], fov: 0.8, giro: 0 }),
+  } as unknown as Motor3D;
+  const vista = fabrica(motor, { tema: "oscuro", auditar: false });
+  const e: Entrada = { t: 0, w, h, u: 1, cam: { x: 0, y: 0, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 }, plan: d, mapeo: { cx: 0, cy: 0, e: 100 }, nombres: Array.from({ length: d.n }, (_, i) => `Persona ${i + 1}`), tr: 0, top: 60, bottom: 655 };
+  return {
+    vista, escena, basura,
+    cuadro(t: number, tr = 0) { vista.frame(Object.assign(e, { t, tr, w, h, bottom: h - 113 })); },
+    tamano(a: number, b: number) { [w, h] = [a, b]; },
+    baja(n: Nivel3D) { ahora = ajustes(n); for (const fn of oyentes) fn(ahora); },
+  };
+}
+const vivas = () => salas.filter((x) => x.viva);
+/** Cuántos muñecos están en la escena. */
+const seVen = (escena: Scene): number => vivas().reduce((a, x) => { let esta = false; escena.traverse((o) => { esta ||= o === x.gente.malla; }); return a + (esta ? x.gente.cuantos : 0); }, 0);
+const mallas = (o: Object3D): Mesh<BufferGeometry, Material>[] => { const out: Mesh<BufferGeometry, Material>[] = []; o.traverse((x) => { if (x instanceof Mesh) out.push(x); }); return out; };
+/** Las canicas: la malla de copias con el remolino. */
+const canicas = (escena: Scene) => mallas(escena).find((x) => x instanceof InstancedMesh && x.material instanceof ShaderMaterial && x.material.fragmentShader.includes("refract")) as InstancedMesh<BufferGeometry, ShaderMaterial>;
+
+beforeEach(() => { for (const x of vivas()) x.gente.destruir(); salas.length = 0; });
+
+describe("todos se ven", () => {
+  it("con hasta sesenta en la lista, cada persona tiene su muñeco en cualquier aparato, y sigue ahí hasta el final", () => {
+    for (const n of [2, 12, 18, 40, 60]) for (const nivel of ["alta", "minima"] as const) {
+      const d = datosDe(n, 1), m = montar(nivel, d);
+      for (const [t, tr] of [[0, 0], [d.tTroya + 1, 0], [d.duracion, 2]] as const) {
+        m.cuadro(t, tr);
+        expect(seVen(m.escena), `${n} en ${nivel}, segundo ${t}`).toBe(n);
+      }
+      m.vista.destruir();
+    }
+  });
+
+  it("con más, las que el aparato aguanta, y siempre las doce que juegan en el círculo", () => {
+    const cuantas = (nivel: Nivel3D): number => {
+      const m = montar(nivel, datosDe(200, 2));
+      m.cuadro(0);
+      const n = seVen(m.escena);
+      m.vista.destruir();
+      return n;
+    };
+    expect([cuantas("alta"), cuantas("media")]).toEqual([200, 200]);
+    expect([cuantas("baja"), cuantas("minima")]).toEqual([108, 60]);
+    // El bloque de quien no se dibuja tampoco está: ni entero ni como una lámina.
+    const m = montar("minima", datosDe(200, 2)), lugar = new Matrix4(), mide = new Vector3();
+    m.cuadro(0);
+    const bloques = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.type === "BoxGeometry") as InstancedMesh;
+    let enteros = 0, vacios = 0;
+    for (let i = 0; i < bloques.count; i++) {
+      bloques.getMatrixAt(i, lugar);
+      mide.set(...([0, 4, 8] as const).map((k) => Math.hypot(lugar.elements[k] as number, lugar.elements[k + 1] as number, lugar.elements[k + 2] as number)) as [number, number, number]);
+      if (Math.min(mide.x, mide.y, mide.z) > 0.01) enteros++;
+      else if (mide.length() < 1e-6) vacios++;
+    }
+    expect([enteros, enteros + vacios]).toEqual([12 + 48 + 12, 212]);
+    m.vista.destruir();
+  });
+});
+
+describe("lo que se mueve en cada cuadro", () => {
+  it("con doscientas personas ningún cuadro mueve a todas las gradas, y lo que no se movió no vuelve a subir a la placa", () => {
+    for (const [nivel, tope] of [["media", 12], ["baja", 6]] as const) {
+      const d = datosDe(200, 1), m = montar(nivel, d);
+      m.cuadro(1);
+      const gradas = vivas().filter((x) => x.gente.cuantos !== 12);
+      let peor = 0, todas = 0;
+      for (let f = 1; f <= 60; f++) {
+        const antes = gradas.map((x) => x.subidas);
+        m.cuadro(1 + f / 60);
+        const van = gradas.filter((x, i) => x.subidas > (antes[i] as number)).length;
+        peor = Math.max(peor, van);
+        todas += van;
+      }
+      expect(peor, nivel).toBe(1);
+      expect(todas / gradas.length, nivel).toBeLessThan(tope);
+      m.vista.destruir();
+    }
+  });
+});
+
+describe("otra pantalla u otra calidad", () => {
+  it("con otro tamaño no se vuelve a armar nada, y al girar el celular los moldes de la gente no se hacen de nuevo", () => {
+    const m = montar("media", datosDe(12, 1));
+    m.cuadro(1);
+    const antes = salas.length, moldes = moldesGuardados(), [hacia] = [canicas(m.escena)];
+    m.tamano(1300, 700);
+    m.cuadro(1.1);
+    expect([salas.length, canicas(m.escena)]).toEqual([antes, hacia]);
+    m.tamano(390, 844);
+    let menos = Infinity;
+    const vieja = vivas()[0] as (typeof salas)[number], { destruir } = vieja.gente;
+    vieja.gente.destruir = () => { destruir(); menos = moldesGuardados(); };
+    m.cuadro(1.2);
+    expect(salas.length).toBeGreaterThan(antes);
+    expect(vivas()).toHaveLength(antes);
+    expect(menos).toBeGreaterThanOrEqual(moldes);
+    m.vista.destruir();
+  });
+
+  it("al girar, el Tunupa y la isla se acomodan a la pantalla nueva", () => {
+    const m = montar("media", datosDe(8, 1)), cielo = () => mallas(m.escena).find((x) => x.material instanceof ShaderMaterial && x.material.uniforms.uJunta) as Mesh<BufferGeometry, ShaderMaterial>;
+    const isla = () => mallas(m.escena).find((x) => x.scale.x === 17) as Mesh;
+    m.cuadro(1);
+    const ancha = [cielo().material.uniforms.uJunta?.value, isla().position.x];
+    m.tamano(390, 844);
+    m.cuadro(1.1);
+    expect(cielo().material.uniforms.uJunta?.value).toBe(2);
+    expect(Math.abs(isla().position.x)).toBeLessThan(Math.abs(ancha[1] as number) * 0.6);
+    m.tamano(844, 390);
+    m.cuadro(1.2);
+    expect([cielo().material.uniforms.uJunta?.value, isla().position.x]).toEqual(ancha);
+    m.vista.destruir();
+  });
+
+  it("si el aparato baja de nivel en el medio, se simplifica lo que hay sin armarlo otra vez y sin sacar a nadie", () => {
+    const m = montar("alta", datosDe(60, 1));
+    m.cuadro(1);
+    const antes = salas.length, ronda = vivas().find((x) => x.gente.cuantos === 12)?.gente as Gente, puntos = () => ronda.malla.geometry.drawRange.count, c = canicas(m.escena), caras = () => c.geometry.index?.count ?? 0;
+    const [gente, vidrio, programa] = [puntos(), caras(), c.material];
+    expect(c.material.uniforms.uFina?.value).toBe(1);
+    m.baja("baja");
+    m.cuadro(1.1);
+    expect(salas).toHaveLength(antes);
+    expect(seVen(m.escena)).toBe(60);
+    expect(puntos()).toBeLessThan(gente / 2);
+    expect(caras()).toBeLessThan(vidrio / 2);
+    expect(c.material).toBe(programa);
+    expect(c.material.uniforms.uFina?.value).toBe(0);
+    m.vista.destruir();
+  });
+
+  it("si las sombras pasan a óvalos en el medio, entra la de cada uno", () => {
+    const d = datosDe(12, 1), m = montar("alta", d), enSal = () => mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, t = (d.tiros.at(-1)?.t ?? 0) - 0.5;
+    const ovalos = (): number => { const f = enSal().geometry.getAttribute("forma"); let n = 0; for (let i = 0; i < enSal().count; i++) if (f.getX(i) === 2) n++; return n; };
+    m.cuadro(t);
+    expect(ovalos()).toBe(0);
+    for (const nivel of ["media", "baja", "minima"] as const) {
+      m.baja(nivel);
+      m.cuadro(t);
+      expect(ovalos(), nivel).toBe(12);
+    }
+    m.vista.destruir();
+  });
+
+  it("lo que se reemplaza se suelta entero: las canicas, su forma y sus programas", () => {
+    const m = montar("media", datosDe(12, 1)), sueltos: string[] = [];
+    m.cuadro(1);
+    const c = canicas(m.escena);
+    c.geometry.addEventListener("dispose", () => sueltos.push("forma"));
+    c.material.addEventListener("dispose", () => sueltos.push("programa"));
+    m.tamano(390, 844);
+    m.cuadro(1.1);
+    expect(sueltos.sort()).toEqual(["forma", "programa"]);
+    expect(canicas(m.escena)).not.toBe(c);
+    m.vista.destruir();
+  });
+});

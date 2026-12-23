@@ -745,6 +745,8 @@
   #winner-box.es-amigo :is(.verify, #lore-box, #leyenda-box, #motion-note, .grande-row, #lugares-fijos, #lugar-actual) {
     display: none !important;
   }
+  /* Un Amigo secreto no se mira en vivo (src/juntos/sala.ts): verlo sería ver el reparto entero. */
+  html[data-modo-lista="amigo"] #btn-invitar { display: none !important; }
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
@@ -1096,7 +1098,7 @@
   }
   .espera-cinta { display: flex; gap: 10px; width: max-content; animation: espera-cinta var(--dur, 30s) linear infinite; }
   .espera-cinta.al-reves { animation-direction: reverse; }
-  .espera-cinta span {
+  .espera-cinta > span {
     padding: 5px 12px; border: 2px solid var(--ink); background: var(--card); box-shadow: var(--sh-sm);
     font-weight: 800; font-size: clamp(14px, 1.7vw, 24px); white-space: nowrap;
   }
@@ -3290,7 +3292,7 @@
   .espera-top .sticker { font-size: clamp(16px, 1.7vw, 32px); letter-spacing: 0.04em; padding: 8px 16px; }
   .espera-top .ghost { min-height: 48px; font-size: 16px; }
   .espera-t { font-size: calc(clamp(22px, 2.8vw, 44px) * var(--ajuste, 1)); }
-  .espera-cinta span { font-size: calc(clamp(20px, 2.6vw, 40px) * var(--ajuste, 1)); padding: calc(6px * var(--ajuste, 1)) 16px; }
+  .espera-cinta > span { font-size: calc(clamp(20px, 2.6vw, 40px) * var(--ajuste, 1)); padding: calc(6px * var(--ajuste, 1)) 16px; }
   /* Si ni achicada entra (`ajustar`, espera.ts): se quitan cintas de nombres, que son decoración. */
   .espera[data-apretada] .espera-cinta:nth-child(n+3), .espera[data-apretada="2"] .espera-cinta:nth-child(n+2) { display: none; }
   .espera-pie { font-size: calc(clamp(18px, 2.2vw, 34px) * var(--ajuste, 1)); color: var(--ink2); font-weight: 700; }
@@ -3451,7 +3453,7 @@
     .espera-ensayo { font-size: clamp(14px, 3.4vh, 20px); padding: 2px 10px; }
     .espera-reloj { font-size: clamp(34px, min(9vw, 18vh), 120px); }
     .espera-t { font-size: clamp(16px, 4vh, 28px); }
-    .espera-cinta span { font-size: clamp(16px, 4.4vh, 28px); padding: 2px 12px; }
+    .espera-cinta > span { font-size: clamp(16px, 4.4vh, 28px); padding: 2px 12px; }
     .espera-nombres { gap: 6px; margin: 2px 0; }
     .espera-pie { font-size: clamp(14px, 3.4vh, 22px); }
     .espera-nadie { font-size: clamp(16px, 3.6vh, 24px); }
@@ -3562,8 +3564,8 @@
      Tiene su fila al final de la caja: sin ella, al esconderse Empieza en el aviso subía a ese lugar, arriba de todo. */
 
   /* La cinta de la espera: cada nombre con su cara. */
-  .espera-cinta span { display: inline-flex; align-items: center; gap: 0.5em; }
-  .espera-cinta span img { width: 1.5em; height: 1.5em; flex: none; image-rendering: pixelated; border: 2px solid var(--ink); background: #fff; }
+  .espera-cinta > span { display: inline-flex; align-items: center; gap: 0.5em; }
+  .espera-cinta > span img { width: 1.5em; height: 1.5em; flex: none; image-rendering: pixelated; border: 2px solid var(--ink); background: #fff; }
 
   /* Un boton con hidden se esconde aunque la regla de button.ghost le ponga display. */
   button[hidden], a[hidden] { display: none !important; }

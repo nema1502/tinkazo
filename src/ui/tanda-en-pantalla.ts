@@ -3,7 +3,7 @@ import type { Beacon, Frozen } from "../state";
 
 /**
  * Lo que la pantalla del sorteo hace solo con una tanda de un evento de la v3 (issue 763). Va aparte de `draw.ts` porque un sorteo de
- * la v2 no lo usa: baja con el toque de Sortear, mientras llega el número, y la herramienta no lo pide al abrir.
+ * la v2 no lo usa: baja al cerrar la lista de una tanda (`bajar-la-tanda.ts`), y la herramienta no lo pide al abrir.
  */
 
 /** Quiénes ganan la tanda, por su puesto en la lista de la pantalla. `cambio` es lo que cambia en la lista cerrada si un premio quedó sin dueño. */

@@ -320,8 +320,9 @@ html.lv-abierta { overflow: hidden; }
 .tablero .espera-pie { color: var(--muted); font-weight: 700; }
 .tablero .espera-nombres { left: -40px; right: -40px; display: grid; gap: 12px; justify-items: center; overflow: hidden; }
 .tablero .espera-cinta { display: flex; gap: 10px; width: max-content; animation: none; }
-.tablero .espera-cinta span { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border: 2px solid var(--ink); background: var(--card); font-size: 30px; font-weight: 800; white-space: nowrap; }
+.tablero .espera-cinta > span { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border: 2px solid var(--ink); background: var(--card); font-size: 30px; font-weight: 800; white-space: nowrap; }
 .tablero .espera-cinta img { width: 40px; height: 40px; border: 2px solid #191919; }
+.tablero .espera-cinta .cara-persona { width: 40px; height: 40px; }
 /* El viaje: abre en el lugar de la espera y viaja a su esquina cuando arranca el show. */
 .tablero > .esquina .lg { transform-origin: 0 0; z-index: 2; }
 .abriendo.viaja .tablero > .esquina .lg { transform: var(--viaje); }

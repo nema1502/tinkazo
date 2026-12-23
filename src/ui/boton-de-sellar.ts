@@ -52,12 +52,19 @@ export function ponerLoQueDestraba(f: (() => string | null) | null): void {
   loQueDestraba = f ?? ((): null => null);
 }
 
+/** Cómo dice la pantalla del mundo (#773) lo de sellar: Sortear entre 25. Sin el mundo, lo dice la mesa. */
+let comoLoDiceElMundo: ((lineas: number, clase: ClaseDeLista) => string) | null = null;
+export function ponerComoLoDiceElMundo(f: typeof comoLoDiceElMundo): void {
+  comoLoDiceElMundo = f;
+}
+
 function teclaDeMomentos(clave: string): string | null {
   if (!conMomentos()) return null;
   if (clave === "sigEntrarSellar") return t(clave);
   if (clave !== "freeze") return null;
   const destraba = loQueDestraba();
   if (destraba !== null) return t(destraba);
+  if (comoLoDiceElMundo !== null) return comoLoDiceElMundo(cuenta.lineas, cuenta.clase);
   return t(TEXTOS_DE_LA_MESA[cuenta.clase]).replace("{n}", String(cuenta.lineas));
 }
 
