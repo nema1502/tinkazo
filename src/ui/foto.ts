@@ -77,7 +77,7 @@ async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Pla
   const figurantes = await traerFigurantes(d.idioma);
   const { foto, logo, cerrar } = await abrir(d);
   try {
-    return lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
+    return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
   } finally {
     cerrar();
   }
@@ -124,8 +124,8 @@ export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, en
   const foto: Foto = { ...resto, logo: suyo.width / Math.max(1, suyo.height) };
   const qr = await qrDe(enlace);
   return {
-    cuadrada: lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
-    vertical: lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
+    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
+    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
   };
 }
 

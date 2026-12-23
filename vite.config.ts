@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
@@ -38,7 +39,7 @@ import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
-import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
@@ -230,10 +231,13 @@ function caraNueva(): Plugin[] {
   const SIN_HOJA = "\0tinkazo-sin-la-hoja-de-siempre.css", MUNDOS = resolve(__dirname, "src/sitio/mundos");
   const FOTOS = readdirSync(MUNDOS).filter((f) => f.endsWith(".webp"));
   let entorno: Record<string, string> = {}, prendido = false;
+  const loQueTrae = (ruta: string): Buffer => readFileSync(ruta.startsWith("mundos/") ? resolve(MUNDOS, basename(ruta)) : resolve(__dirname, "public", ruta));
+  const marca = (ruta: string): string => createHash("sha256").update(loQueTrae(ruta)).digest("hex").slice(0, 8);
   return [{
     name: "tinkazo:la-hoja-del-blog",
     // El blog se escribe en su propio paso (`blog`), después del de abajo: recién ahí se le puede dar la hoja que ya no viene con el código.
-    transformIndexHtml: { order: "pre", handler: (html, ctx) => (prendido && idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.paginaDeSiempre(html)) : html) },
+    // Sus figuras llevan la marca de lo que traen con la cara nueva y sin ella: las dos muestran las mismas.
+    transformIndexHtml: { order: "pre", handler: (html, ctx) => (idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.conVersion(prendido ? c.paginaDeSiempre(html) : html, marca)) : html) },
   }, {
     name: "tinkazo:la-hoja-primero",
     transformIndexHtml: {
@@ -244,7 +248,7 @@ function caraNueva(): Plugin[] {
     name: "tinkazo:cara-nueva",
     enforce: "pre",
     config(_config, { mode }) {
-      const problemas = problemasDelSitioNuevo(loadEnv(mode, __dirname, ["VITE_"]));
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), problemas = [...problemasDelSitioNuevo(env), ...problemasDeLasTres(env)];
       if (problemas.length) throw new Error(problemas.join("\n"));
     },
     configResolved(c) {
@@ -270,19 +274,13 @@ function caraNueva(): Plugin[] {
         // La prueba de la llave vive en su carpeta y no usa nada del sitio.
         if (relative(__dirname, ctx.filename) !== archivo) return html;
         const cara = await caraDelSitio();
-        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
+        if (!cara.tieneCaraNueva(archivo)) return cara.paginaDeSiempre(html, archivo);
+        const nueva = cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html;
+        return cara.conVersion(nueva, marca);
       },
     },
     // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.
     configureServer(servidor) {
-      if (prendido) servidor.middlewares.use("/figuras", (pedido, respuesta, sigue) => {
-        void caraDelSitio().then(({ FIGURAS_APARTE, figuraAparte }) => {
-          const figura = basename((pedido.url ?? "").split("?")[0] ?? "");
-          if (!(figura in FIGURAS_APARTE)) return void sigue();
-          respuesta.setHeader("Content-Type", "image/svg+xml");
-          respuesta.end(figuraAparte(figura));
-        });
-      });
       if (prendido) servidor.middlewares.use("/mundos", (pedido, respuesta, sigue) => {
         const foto = FOTOS.find((f) => f === basename((pedido.url ?? "").split("?")[0] ?? ""));
         if (!foto) return void sigue();
@@ -290,10 +288,8 @@ function caraNueva(): Plugin[] {
         respuesta.end(readFileSync(resolve(MUNDOS, foto)));
       });
     },
-    async generateBundle(_salida, bundle) {
+    generateBundle(_salida, bundle) {
       if (prendido) {
-        const { FIGURAS_APARTE, figuraAparte } = await caraDelSitio();
-        for (const figura of Object.keys(FIGURAS_APARTE)) this.emitFile({ type: "asset", fileName: `figuras/${figura}`, source: figuraAparte(figura) });
         for (const foto of FOTOS) this.emitFile({ type: "asset", fileName: `mundos/${foto}`, source: readFileSync(resolve(MUNDOS, foto)) });
         return;
       }

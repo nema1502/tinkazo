@@ -125,7 +125,7 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
     }
   });
 
-  it("las caídas de la piñata, de a una, de a varias y con \"y tantos más\"", () => {
+  it("quienes atajan su dulce en la piñata, de a una, de a varias y con \"y tantos más\"", () => {
     for (const s of variantes("cPinOutMany", [["Ana Vargas", "Diego Rojas"]])) expect(s).toMatch(MARCADORES.cPinOut);
     for (const s of variantes("cPinOutMore", ["Ana Vargas", 3])) expect(s).toMatch(MARCADORES.cPinOut);
     for (const s of variantes("cPinAlmost", ["Ana Vargas"])) expect(s).not.toMatch(MARCADORES.cPinOut);
@@ -133,6 +133,9 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
       expect(s).toMatch(MARCADORES.cPinLast);
       expect(s).not.toMatch(MARCADORES.cPinOut);
     }
+    // Con varias estrellas la línea no nombra a nadie: no dice quiénes siguen.
+    expect(T.es.cPinLastMany(4, 3)).not.toMatch(MARCADORES.cPinLast);
+    expect(T.es.cPinBreakMany).toMatch(MARCADORES.cPinBreak);
   });
 
   it("Oruro: el susto y la caída con cada prenda, y la parada falsa de una fraternidad", () => {
@@ -218,12 +221,12 @@ describe("quién sigue en juego", () => {
     expect(senales(tr, "teleferico").senales["nombra-primero"]).toBeUndefined();
   });
 
-  it("en la piñata sale el que nombran al caer, aunque todos los nombres estén a la vista", () => {
-    // Todos en la columna de adentro; el 0 y el 5 caen a los 6 y a los 12; el 2,
+  it("en la piñata ya tiene su dulce quien nombran al atajarlo, aunque todos los nombres estén a la vista", () => {
+    // Todos con su nombre; el 0 y el 5 atajan a los 6 y a los 12; el 2,
     // que gana, se asoma a los 20,5.
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Cayó el caramelo de María Quispe!"], [12, "¡Se cayeron los caramelos de Diego Rojas y Ana Vargas!"], [20.5, "¿Se queda Lucía Flores?"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡María Quispe lo atajó!"], [12, "¡Dulces para Diego Rojas y Ana Vargas!"], [20.5, "¡Casi lo ataja Lucía Flores!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect([...afueraPinata(P)]).toEqual([[0, 6], [5, 12], [4, 12]]);
@@ -234,10 +237,10 @@ describe("quién sigue en juego", () => {
     expect(senales(tr, "pinata").senales.asoma["el-nombrado"]).toEqual({ acierta: true, azar: 1 / 5 });
   });
 
-  it("en la piñata, cuando el relator dice quiénes quedan, los demás ya cayeron aunque no los haya nombrado", () => {
+  it("en la piñata, cuando el relator dice quiénes faltan, los demás ya tienen su dulce aunque no los haya nombrado", () => {
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Cayeron el caramelo de María Quispe y 3 más!"], [20, "¡Adentro solo Lucía Flores y Pablo Gutiérrez!"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡Dulces para María Quispe y 3 más!"], [20, "¡Faltan Lucía Flores y Pablo Gutiérrez!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect(P.vivos(25)).toEqual([2, 7]);

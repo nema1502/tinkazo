@@ -43,6 +43,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Lo que hay en la escena sin 3D, con los retratos ya hechos de quienes se diga. */
+const banco = vi.hoisted(() => ({ hechos: new Set<string>() }));
+vi.mock("../../personajes/retrato", async (de) => ({ ...(await de<object>()), retratoListo: (k: string | null) => (k !== null && banco.hechos.has(k) ? document.createElement("canvas") : null) }));
+
 const estadio = (): HTMLElement => document.getElementById("stadium") as HTMLElement;
 const nombresALaVista = (): string[] => [...document.querySelectorAll(".mundo-p:not(.mundo-sale) .mundo-nombre")].map((e) => (e.textContent ?? "").replace(/\s+/g, " "));
 
@@ -75,6 +79,33 @@ describe("mundoShow", () => {
     expect(document.getElementById("race-canvas")?.style.visibility).toBe("");
     correr(2);
     expect(listo).toBe(1);
+  });
+
+  it("van todos con su muñeco o todos con su figura, con el personaje que les da la pantalla del show", async () => {
+    const [{ mundoShow }, { ponerCaraDelShow }, { clave }, { skipGame }] = await Promise.all([import("./index"), import("../cara"), import("../../personajes/clave"), import("../overlay")]);
+    document.body.dataset.mundo = "1";
+    const copias: unknown[] = [], suya = (n: string): ReturnType<typeof clave> => clave(`${n} del show`);
+    HTMLCanvasElement.prototype.getContext = (() => new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => o[k] ?? (k === "drawImage" ? (que: unknown) => void copias.push(que) : k === "measureText" ? (t: string) => ({ width: t.length * 10 }) : () => undefined),
+      set: (o, k: string, v) => ((o[k] = v), true),
+    })) as never;
+    ponerCaraDelShow({ clave: suya, corona: () => false, tapaElJuego: () => false, figura: () => null, retrato: () => null, mundoListo: () => undefined, arranca: () => undefined });
+    try {
+      for (const falta of [true, false]) {
+        banco.hechos = new Set(NOMBRES.slice(falta ? 1 : 0).map((n) => String(suya(n))));
+        copias.length = 0;
+        await mundoShow("sapo", NOMBRES, [2], beacon, () => undefined);
+        correr(0.5);
+        expect(copias.length > 0, `falta uno: ${falta}`).toBe(!falta);
+        skipGame();
+        skipGame();
+        correr(8);
+      }
+    } finally {
+      ponerCaraDelShow(null);
+      delete document.body.dataset.mundo;
+      banco.hechos.clear();
+    }
   });
 
   it("saltar lleva derecho a quien ganó, y cierra igual", async () => {
@@ -136,6 +167,8 @@ describe("mundoShow", () => {
     expect(listo).toBe(0);
     expect(document.querySelector(".mundo-ganador")).toBeNull();
     expect(nombresALaVista().length).toBeGreaterThan(1);
+    // Corona a su propio tiempo: ni la sala ni el celular dan por hecho que van a la par.
+    expect(hora.estadoDelShow()?.aSuTiempo).toBe(true);
     hora.soltarElFinal();
     correr(15);
     expect(listo).toBe(1);

@@ -27,6 +27,7 @@ Por eso el 3D hereda la justicia, el ritmo y los auditores sin tocarlos: si en e
 | `motor.ts` | Carga three.js (con `import`, solo desde el módulo `-3d`), crea el renderer debajo del lienzo de PixiJS, sigue el tamaño, la calidad, `destruir()`. `definir3D(fabrica)`. | **Nunca** (trae three.js) |
 | `escena.ts` | Cielo por tema (día y atardecer), luces, niebla, suelo, `esparcirPorHash`, `SombrasDeContacto`, `Rafagas` (polvo, chispas) y `PapelPicado`. | Nunca |
 | `figuras.ts` | `pieza`, `Geometrias`, `Materiales`, `Instancias` (200 iguales de una vez), `crearPersona`. | Nunca |
+| [`gente/`](gente/README.md) | La gente de la lista en 3D: `crearGente`, `posar`, `sostener`, y lo que lleva en la mano. Es la única manera de poner una persona en un juego. | Nunca |
 | `prueba.ts` | `compararPuestos`: la prueba de igualdad de posiciones 2D y 3D. | Solo en pruebas |
 
 La regla de oro del peso: **el archivo de tu juego en 2D no importa `motor.ts`, `escena.ts` ni `figuras.ts`**, ni `three`. Solo `tipos.ts`, `enchufe.ts` y `etiquetas-pixi.ts`. Una prueba (`tres.test.ts`) lo vigila. three.js viaja en un trozo aparte (`three`, unos 124 kB comprimidos) que `vite.config.ts` comparte entre todos los juegos: se baja una vez por sesión y solo con el 3D prendido.

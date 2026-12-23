@@ -3,8 +3,9 @@
 import type { Clave } from "../personajes/clave";
 import { altoConBorde, medidas } from "../personajes/figuras";
 import { lienzoDeFigura } from "../personajes/lienzo";
-import { TONOS, type Tonos } from "../personajes/tonos";
+import { AIRE_DEL_LUGAR, TONOS, type Tonos } from "../personajes/tonos";
 import { azar } from "./lienzo";
+import { CUERPO, pararMuneco, type Munecos } from "./munecos";
 import type { Pincel } from "./tipos";
 
 /** Dónde se para la gente, en píxeles. `arriba` es hasta dónde se asoma la última fila. */
@@ -17,11 +18,11 @@ export interface Tribuna {
   readonly medio?: number;
 }
 
-/** De adelante para atrás, cada fila más apagada: lo que cuenta está arriba. */
+/** De adelante para atrás, cada fila con sus colores más apagados: lo que cuenta está arriba. */
 const FILAS: readonly Tonos[] = [
   TONOS.oscuro,
-  { ...TONOS.oscuro, principal: "#b5aeab", medio: "#85766a", sombra: "#9d9592" },
-  { ...TONOS.oscuro, principal: "#756f77", medio: "#5a4d52", sombra: "#676069" },
+  { ...TONOS.oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.3] },
+  { ...TONOS.oscuro, aire: [AIRE_DEL_LUGAR.noche, 0.55] },
 ];
 /** La ola: a qué altura lleva los brazos cada uno mientras festeja. */
 const OLA = [1, 0.5, 0, 0.5] as const;
@@ -31,7 +32,7 @@ const QUIETA = medidas("chico");
  * Arma el público, con la primera fila apoyada abajo y las de atrás asomadas por encima. Va en el orden de la
  * lista y no dice nada de quién ganó. `salvo`: quienes ya están en otro lugar del cuadro.
  */
-export function gente(caras: readonly (Clave | null)[], z: Tribuna, celda: number, salvo: Iterable<number> = []): (c: Pincel, t: number, salto: number, baja?: number) => void {
+export function gente(caras: readonly (Clave | null)[], z: Tribuna, celda: number, salvo: Iterable<number> = [], munecos: Munecos | null = null): (c: Pincel, t: number, salto: number, baja?: number) => void {
   const { medio = 0 } = z, cada = (QUIETA.ancho + 1) * celda, alto = QUIETA.alto * celda, caben = medio ? 2 * Math.ceil((z.ancho / 2 - medio) / cada) : Math.ceil(z.ancho / cada) + 1, fuera = new Set([...salvo].map((i) => caras[i]));
   // Quien está dos veces en la lista se ve una sola.
   const quienes = [...new Set(caras)].filter((k) => !fuera.has(k)), cuantas = Math.min(FILAS.length, Math.max(1, Math.ceil(quienes.length / caben)));
@@ -46,6 +47,12 @@ export function gente(caras: readonly (Clave | null)[], z: Tribuna, celda: numbe
         const pasa = salto < 0 ? -1 : t - salto - azar(i + f * 40, 51) * 0.16, vuela = pasa > 0 && pasa < 0.42;
         const salta = vuela ? Math.sin((pasa / 0.42) * Math.PI) * 4 : Math.abs(Math.sin(t * (2.2 + azar(i, 52)) + i * 1.7)) * 1.4;
         const festeja = pasa > 0 && pasa < 1.1 + azar(i, 53) * 0.8, brazos = festeja ? OLA[(i + f + Math.floor(t * 5)) % OLA.length] ?? 0 : 0;
+        // El muñeco va de cuerpo entero y con la cabeza del tamaño de la de su figura: los de adelante pisan justo debajo del cuadro.
+        const muneco = munecos?.delPublico(k, brazos, FILAS[f]?.aire);
+        if (muneco) {
+          pararMuneco(c, muneco, x, y0 + (8 - salta) * celda, ((QUIETA.alto + 8) * celda) / CUERPO.manos);
+          return;
+        }
         const gesto = brazos ? { sube: brazos, cara: "rie" as const } : undefined, lado = altoConBorde("chico", gesto) * celda;
         // Un cuadrito más abajo que el piso: al saltar no se le ve el borde de abajo.
         c.drawImage(lienzoDeFigura(k, lado, { nivel: "chico", gesto, tonos: FILAS[f] }), Math.round(x - lado / 2), Math.round(y0 + 4 * celda - Math.round(salta) * celda - lado));

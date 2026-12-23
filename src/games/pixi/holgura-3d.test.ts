@@ -25,7 +25,7 @@ describe("3D clearance slack", () => {
     expect(src("./sapo.ts")).toMatch(/S\.despejarGanador\(caja, HOLGURA_3D\);/);
     expect(src("./sapo.ts")).toMatch(/if \(!v3\) S\.despejarGanador\(cuerpo\);/);
     expect(src("./pinata.ts")).toMatch(/S\.despejarGanador\(v3\.cajaParaDespejar\(e\) \?\? caja2D\(\), HOLGURA_3D\);/);
-    expect(src("./pinata.ts")).toMatch(/if \(!despejaEl3D\(\)\) S\.despejarGanador\(caja2D\(\)\);/);
+    expect(src("./pinata.ts")).toMatch(/if \(!v3 && alMedioVa\(\)\) S\.despejarGanador\(caja2D\(\)\);/);
     expect(src("./wheel.ts")).toMatch(/S\.despejarGanador\(selectedBody\(false\)\);/);
   });
 });
