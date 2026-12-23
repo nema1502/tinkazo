@@ -25,6 +25,7 @@ import { esDeRed } from "../stellar/errores";
 import { CLAVE_CANJES_SIN_RESPUESTA, TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
 import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
 import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
+import { alTeclado } from "./al-teclado";
 import { ocultarCorreo } from "./cuenta-estado";
 import { contarPasoOficial } from "./contadores";
 import {
@@ -3101,7 +3102,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (ev.key !== "Tab") return;
-    const items = [...raiz.querySelectorAll<HTMLElement>(FOCO)].filter((el) => !el.closest("[hidden]"));
+    const items = alTeclado(raiz, FOCO);
     const primero = items[0];
     const ultimo = items[items.length - 1];
     if (!primero || !ultimo) return;

@@ -78,3 +78,23 @@ export function cerrarAlTocarElFondo(ventana: HTMLElement, cerrar: () => void, o
     empezo = termino = null;
   };
 }
+
+/**
+ * Lo mismo para los botones de una ventana que se abre debajo del dedo: el segundo toque de un doble toque no aprieta el que quedó
+ * ahí. Se llama al abrirla, y a lo que devuelve cuando los botones cambian con un toque.
+ */
+export function frenarElSegundoToque(botones: HTMLElement): () => void {
+  let abierta = performance.now();
+  let desde = ultimo;
+  botones.addEventListener("click", (e) => {
+    const cerca = desde === null || Math.hypot(e.clientX - desde.x, e.clientY - desde.y) <= CERCA_PX;
+    const recien = Math.min(e.timeStamp, performance.now()) - abierta < MARGEN_DEL_DOBLE_CLIC_MS;
+    if (e.detail < 2 && !(e.detail === 1 && cerca && recien)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  return () => {
+    abierta = performance.now();
+    desde = ultimo;
+  };
+}

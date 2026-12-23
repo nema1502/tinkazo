@@ -94,7 +94,7 @@ describe("la carrera de llamas: quien se queda a descansar", () => {
 
   it("el relator de la carrera, en cada variante", () => {
     const { carEcha } = TEXTOS_CARRERA.en as unknown as { carEcha: (n: string, v: number) => string };
-    expect([0, 1, 2].map((v) => carEcha("Ana", v))).toEqual(["Ana lies down to rest!", "Ana lies down!", "Ana rests a while!"]);
+    expect([0, 1, 2].map((v) => carEcha("Ana", v))).toEqual(["Ana stops for a picnic!", "Ana spreads a blanket!", "Ana sits down to eat!"]);
   });
 
   it("los tropiezos y los piques del comentario", () => {
@@ -185,7 +185,8 @@ describe("el tope de personas de cada juego: lo que dice la recomendación", () 
     }
     const largo = (j: string) => (en as unknown as Record<string, (n: number, min: number, max: number) => string>)[`rec.${j}.largo`]!(250, 2, 200);
     expect(largo("race")).toBe("With 250, that is more than the 200 the race can take.");
-    expect(largo("bolillas")).toBe("With 250, it isn't offered: the circle holds up to 200.");
+    // El círculo lleva doce canicas: con más, la tanda previa tacha nombres. El tope de 200 es de la lista, no del círculo.
+    expect(largo("bolillas")).toBe("With 250, it isn't offered: it goes up to 200.");
     expect(largo("chovena")).toBe("With 250, it isn't offered: it needs one wheel per crew. The maximum is 200.");
     expect(largo("wheel")).toBe("With 250, the wheel can't be read: it goes up to 200 names.");
     expect(largo("pinata")).toBe("With 250, the piñata can't be read: it goes up to 200 names.");

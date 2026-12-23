@@ -1,4 +1,4 @@
-import { envolverConAviso, nombresDelJuego } from "./nombres";
+import { cuantosSeNombran, envolverConAviso, nombresDelJuego, planNombres } from "./nombres";
 import { $ } from "../dom";
 import { LCOLORS, drawAvatar, paceFactor, skipMotion, type Beacon } from "../state";
 import { esSoloMirar } from "../solo-mirar";
@@ -400,15 +400,21 @@ export function winnerNames(names: string[], winners: readonly number[]): string
 
 /** Hasta cuántas letras dice el relator a varios con su nombre entero: unos tres renglones de un celular. */
 const LARGO_DEL_RELATO = 70;
+/** Y a muchos con el nombre y el primer apellido: uno más. */
+const LARGO_DE_MUCHOS = 100;
 
 /**
- * Los ganadores en una línea, para el narrador. Van enteros; si son varios y todos juntos no entran en su caja, van como en el
- * juego, porque tapaba el cartel, que es el que los muestra enteros siempre.
+ * Los ganadores en una línea, para el narrador: hasta diez, todos (`cuantosSeNombran`). Van enteros; si son varios y todos juntos
+ * no entran en su caja, van como en el juego, y si son muchos, con la inicial del apellido: tapaba el cartel, que es el que los
+ * muestra enteros siempre.
  */
-export function winnersLabel(names: string[], winners: readonly number[], max = 3): string {
+export function winnersLabel(names: string[], winners: readonly number[]): string {
   let all = winnerNames(names, winners);
+  const max = cuantosSeNombran(all.length);
+  const largo = (): number => all.slice(0, max).join(", ").length;
   if (all.length <= 1) return all[0] ?? "";
-  if (all.slice(0, max).join(", ").length > LARGO_DEL_RELATO) all = winnerNames(nombresDelJuego(names), winners);
+  if (largo() > LARGO_DEL_RELATO) all = winnerNames(nombresDelJuego(names), winners);
+  if (max > 3 && largo() > LARGO_DE_MUCHOS) all = winnerNames(planNombres(names).formas.map((f) => f[1]), winners);
   if (all.length <= max) return nameList(all);
   return nameList(all.slice(0, max), all.length - max);
 }

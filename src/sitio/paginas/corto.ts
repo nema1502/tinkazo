@@ -8,7 +8,7 @@ export const corto: Pagina = ({ t }) => ({
   main: `
   <div class="s-esc">${mundoAtras("pinata")}
     <div class="s-dentro">
-      <div class="s-encima">${conPremio("Paola Torrez", "sorpresa")}</div>
+      <div class="s-encima">${conPremio("Paola Torrez", "sorpresa", { muestra: "a la vista" })}</div>
       <section class="verdict c-abre" id="c-estado">
         ${tx(t, "p", "cKicker", "kicker")}
         <h1 id="c-titulo">Abriendo el comprobante…</h1>

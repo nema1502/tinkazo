@@ -23,6 +23,11 @@ export const NO_CUENTA = [
   ".varias-num",
   // La hoja plegada de la mesa por momentos (`?ficha=momentos`): los tres primeros nombres de la lista.
   ".mesa-plegada-nombres",
+  // La pantalla del mundo (#773): los renglones de Tu gente, los letreros con el premio y a quién le tocó, los premios de los estantes
+  // (como los que se proponían en `#prize-chips`) y, en la escena, los nombres y los premios de cada quien.
+  ".mu-renglones", ".mu-premio:not(.mu-mas) .mu-n", ".mu-premio .mu-de-que", ".mu-cosas", ".mu-quien-n", ".mu-quien-p", ".sg-premio",
+  // Los nombres que pasan en el viaje de la espera en grande, y los que quedan escritos con el movimiento reducido.
+  ".mi-globo", ".mi-lista",
 ];
 
 /** Lo único que puede ir subrayado en todo el producto: la palabra términos, en el renglón de entrar. */
@@ -116,10 +121,18 @@ export const sonda = (noCuenta = NO_CUENTA) => `(() => {
     const maquina = !!enlace && /mono/i.test(getComputedStyle(enlace).fontFamily + ' ' + enlace.className);
     salida.push({ donde: camino(el), texto: texto.trim().replace(/\\s+/g, ' '), color: estilo.color, borde: estilo.borderTopWidth !== '0px' ? estilo.borderTopColor : '', bordes: bordesDe(el, estilo), subrayado: raya, maquina, ficha: !!el.closest('#sec-participants'), terminos: !!el.closest('.hero-terminos, .login-terminos') });
   };
+  // Un título que se anima letra por letra se lee entero: la primera letra lleva la palabra y las demás no se cuentan de nuevo.
+  const letra = (el) => el.children.length === 0 && [...el.textContent.trim()].length <= 1;
+  const deLetras = (el) => { const p = el.parentElement; return p && p.children.length > 1 && letra(el) && [...p.children].every(letra) && /^[\\p{L}\\s]+$/u.test(p.textContent) ? p : null; };
   const andar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = andar.nextNode(); n; n = andar.nextNode()) {
     const el = n.parentElement;
     if (!el || !n.nodeValue.trim() || fuera(el)) continue;
+    const suelta = deLetras(el);
+    if (suelta) {
+      if ([...suelta.children].find((x) => x.textContent.trim()) === el) anotar(el, suelta.textContent, el.getBoundingClientRect(), getComputedStyle(el));
+      continue;
+    }
     const r = document.createRange(); r.selectNodeContents(n);
     const caja = [...r.getClientRects()].find((c) => c.width > 1 && c.bottom > 0 && c.top < innerHeight) || r.getBoundingClientRect();
     anotar(el, n.nodeValue, caja, getComputedStyle(el));
@@ -129,7 +142,8 @@ export const sonda = (noCuenta = NO_CUENTA) => `(() => {
     for (const p of ['::before', '::after']) {
       const s = getComputedStyle(el, p);
       const m = /^"(.*)"$/.exec(s.content);
-      if (m && m[1].trim() && s.display !== 'none') anotar(el, m[1], el.getBoundingClientRect(), s);
+      // La copia de una letra para su sombra no es otra letra.
+      if (m && m[1].trim() && s.display !== 'none' && !(deLetras(el) && m[1].trim() === el.textContent.trim())) anotar(el, m[1], el.getBoundingClientRect(), s);
     }
   }
   for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {

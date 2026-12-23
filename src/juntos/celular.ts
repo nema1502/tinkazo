@@ -1,0 +1,1181 @@
+import "./juntos.css";
+import { conSusEstilos } from "../carga-con-salida";
+import { esc } from "../dom";
+import { getLang, setLang, t, type Lang } from "../i18n";
+import { LCOLORS, app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, setShowJunto, type Beacon } from "../state";
+import { setSoloMirar } from "../solo-mirar";
+import { isMuted, silenciarPorAhora } from "../sound";
+import { vibrar } from "../vibrar";
+import { CUENTA_DE_LA_SALA_S, LECTURA_DE_LA_TARJETA_S, arranqueDelShow } from "../arranque-del-show";
+import { skipGame } from "../games/overlay";
+import { estadoDelShow, ponerElHorario, soltarElFinal, type EstadoDelShow } from "../games/en-hora";
+import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
+import { select } from "../protocol/select";
+import { verifyRoundAsync } from "../protocol/firma";
+import { horaDeLaRonda, medirElReloj, olvidarLaMedida, relojComprobado } from "../reloj-de-la-ronda";
+import { contratoOficial } from "../stellar/oficiales";
+import { abrirLaComprobacion, cerrarLaComprobacion } from "../campana/comprobar-abrir";
+import { esLineaDePersona } from "../campana/forma-persona";
+import { paraMostrar, ponerEtiquetas } from "../equipos/etiquetas";
+import { nombreDePersona, seCuentaPorPersona } from "../participaciones";
+import { modesVisible } from "../modos/bandera";
+import { isTurnOrder } from "../modos/turnos";
+import { isSecretSanta } from "../modos/amigo";
+import { mantenerDespierta, soltarDespierta } from "../ui/despierta";
+import type { ParaComprobar } from "../campana/comprobar-panel";
+import type { ShowALaPar } from "../ui/draw";
+import { fijarVersionDelEnlace, precargarEsperaViva, puntosDeEspera } from "../ui/espera-viva/index";
+import { avisarEnlaceRoto, compartirElSorteo, enlaceDelComprobante, nombresDeGanadores, traerBeacon } from "../ui/espectador";
+import { EsAmigoSecreto, NoCoincide, mirarUnaVez, type Leer } from "../ui/espectador-cadena";
+import type { DatosEspectador } from "../ui/espectador-enlace";
+import { conTarjeta, segundosDelJuego } from "../ui/espectador-regla";
+import { premioDeLugarEn } from "../ui/lugares-de-meta";
+import { lugaresVistos } from "../ui/orden-de-premios";
+import { papelPicado } from "../ui/papel-picado";
+import { crearCaras, type Caras } from "./caras";
+import { leerHoja, listaDe, pizarraDe, type Donde, type Leida, type Lista, type Pizarra } from "./pizarra";
+import { DETRAS_DE_LA_SALA_MS, pausaDeLectura } from "./ritmo";
+import { anotarQueSalio, cajaDeSoy, olvidarQuienSoy, recordado } from "./soy";
+
+export { dondeDelFragmento } from "./pizarra";
+
+/**
+ * La noche en vivo, en el celular de quien mira: entra una vez y se queda todo el evento.
+ *
+ * Lee la pizarra de la sala (`pizarra.ts`) cada pocos segundos (`ritmo.ts`) y muestra en qué va: la espera, la cuenta, cada
+ * premio con su juego y quién salió (`caras.ts`). Todo sale de la última pizarra leída y nada de lo que se perdió en el
+ * medio: quien se quedó sin internet, bloqueó el teléfono o llegó tarde lee una vez y está donde está la sala.
+ *
+ * - **Arranca a la vez.** La pizarra dice a qué hora empieza cada show, en la hora de la ronda pública, que este celular mide
+ *   aunque su reloj esté corrido (`reloj-de-la-ronda.ts`). El primero sale solo, a la hora que ya se sabe desde que se cerró
+ *   la lista, si el reloj está medido. Sin medir no hay cuenta ni primer show por las suyas: espera a que la sala avise que
+ *   empieza, y el final espera a que lo muestre. Va medio segundo detrás de la sala (`DETRAS_DE_LA_SALA_MS`), y si entra tarde
+ *   se pone al día (`en-hora.ts`).
+ * - **Nunca se adelanta.** Con la lista y el número, el celular sabe quién gana antes de que termine el juego. Por eso
+ *   retiene el final hasta que la pizarra dice que ya lo mostró. Si al llegar ahí dice que la sala va a horario (y entonces
+ *   va delante), y la leyó recién, sigue de largo. Sin internet en ese momento, espera.
+ * - **No manda nada.** Ni quién es, ni que está mirando, ni nada que la sala tenga que esperar.
+ *
+ * El número lo trae él mismo y comprueba su firma. El que viene en la pizarra es para cuando no lo puede traer, y se comprueba
+ * igual. Quién ganó lo calcula con el protocolo. Que el sorteo sea el que quedó sellado lo mira una vez en la cadena.
+ */
+
+/** Para las pruebas: las lecturas, el azar, el reloj y la cadena sin red. */
+export interface Opciones {
+  leer?: typeof leerHoja;
+  azar?: () => number;
+  medir?: () => Promise<unknown>;
+  comprobado?: () => boolean;
+  cadena?: Leer;
+  traer?: (round: number) => Promise<Beacon>;
+  /** El módulo del show (`ui/draw.ts`), que baja aparte. */
+  show?: () => Promise<Pick<typeof import("../ui/draw"), "showALaPar" | "verDeNuevo">>;
+  /** La ventana de Comprobar yo, que baja al tocar. */
+  comprobar?: () => Promise<Pick<typeof import("../campana/comprobar-panel"), "abrirPanel">>;
+  /** Otra cara para lo mismo (`mundo/cara.ts`). */
+  vestido?: Vestido;
+}
+
+/** Por qué el enlace no abre: llegó cortado, la noche ya no está, o lo que contesta no se entiende (el wifi de un local, otra llave). */
+export type PorQueNoAbre = "incompleto" | "no-esta" | "no-se-entiende";
+
+/**
+ * Quien viste la noche de otra manera: trae su capa ya puesta en la página y dice cómo se ve cada cosa. Qué pasa y a qué hora se
+ * sigue decidiendo acá.
+ */
+export interface Vestido {
+  /** Con su `.jv-cuerpo`, su `.jv-red`, su `.jv-sonido` y su `.en-vivo`. */
+  capa: HTMLElement;
+  caras: (el: HTMLElement) => Caras;
+  soy: typeof cajaDeSoy;
+  /** Llegó una pizarra nueva. */
+  alLeer: (p: Pizarra) => void;
+  /** Si acá se le puede preguntar quién es, y los nombres a la vista: null si la lista todavía no llegó. */
+  ponerSoy: (si: boolean, nombres: readonly string[] | null) => void;
+  /** El enlace no abre, y por qué: no se arregla igual. */
+  roto: (porque?: PorQueNoAbre) => void;
+  /** La noche terminó sin nada que mostrar, y la persona toca seguir. */
+  irse: () => void;
+}
+
+/**
+ * Con el show en marcha y la sala ya terminada, si falta más que esto se corta: la sala lo saltó. Cuando la sala muestra quién
+ * gana, a su juego todavía le queda el cartel, unos segundos: con menos que eso el celular va a la par, y ve su final.
+ */
+const CORTAR_SI_FALTA_MS = 8_000;
+/** Lo que se espera a la medida del reloj antes de arrancar un show. Sin ella, el final espera a que la sala lo muestre. */
+const ESPERAR_EL_RELOJ_MS = 7_000;
+/**
+ * Lo más que falta para un show que la sala ya anunció: su tarjeta y su cuenta. Con el reloj sin medir, una hora más lejos
+ * que esto es el reloj corrido de este celular, y no se espera.
+ */
+const ANUNCIO_MAX_MS = (LECTURA_DE_LA_TARJETA_S + CUENTA_DE_LA_SALA_S) * 1000;
+/** Con la última lectura más vieja que esto no se sabe si la sala sigue a horario: el final espera. */
+const RECIEN_LEIDO_MS = 6_000;
+/** La sala empezó más tarde (o antes) de lo que este celular calculó: con más que esto, se corrige con el show en marcha. */
+const CORREGIR_MS = 300;
+/**
+ * La hora de un show pasó hace más que esto y la pizarra sigue diciendo que está por salir o que corre: la compu de la sala se
+ * apagó, o siguió en otra. Un juego dura bastante menos. No se espera un final que no va a llegar.
+ */
+const CALLADA_MS = 5 * 60_000;
+/** Lecturas seguidas en que el servicio dice que la pizarra no está: la sala terminó la noche y la borró. */
+const YA_NO_ESTA = 2;
+/** Dicho que terminó se sigue mirando un rato, por si no era cierto: si la pizarra vuelve, la noche sigue. */
+const TERMINADA_CADA_MS = 20_000;
+const TERMINADA_HASTA_MS = 5 * 60_000;
+/**
+ * Una pizarra que nació hace más que esto ya no puede cambiar: el servicio deja seis horas, y antes de eso la sala se muda a
+ * otra y lo dice. Es el doble, por las dudas. Las dos horas son la de la ronda: la fecha de un aparato puede estar mal.
+ */
+const YA_NO_CAMBIA_MS = 12 * 60 * 60_000;
+/** Lo mismo cuando el reloj no se pudo medir: la fecha de este celular puede estar corrida un día. */
+const SIN_MEDIR_MS = 48 * 60 * 60_000;
+/** Lecturas seguidas que no se entienden, sin haber leído nunca la pizarra, para decir que el enlace está roto. */
+const NO_SE_ENTIENDE = 3;
+/** La pantalla queda prendida mientras puede pasar algo: sin novedades en este rato, se deja apagar. */
+const DESPIERTA_MS = 30 * 60_000;
+/** Al volver a la página se lee en el acto, pero no más de una vez cada tanto. */
+const VOLVER_A_LEER_MS = 1_500;
+/** Entre que llega una lectura y sale la otra pasa por lo menos esto. */
+const LEER_ENSEGUIDA_MS = 500;
+/** Cada cuánto se vuelve a medir el reloj con la página a la vista, y al volver de un rato dormido. */
+const MEDIR_CADA_MS = 15 * 60_000;
+/** Y con el reloj sin medir, bastante antes: más de lo que tarda una medida entera en darse por vencida. */
+const MEDIR_OTRA_VEZ_MS = 20_000;
+const MEDIR_AL_VOLVER_MS = 60_000;
+/** Cuánto se separan el reloj de pared y el monótono para saber que el teléfono durmió o le cambiaron la hora. */
+const SE_CORRIO_MS = 1_000;
+/** La lectura de la cadena sale repartida en este rato, para que cien celulares del mismo wifi no la pidan juntos. */
+const CADENA_EN_MS = 25_000;
+/** Cuántas mudanzas de pizarra se siguen, como mucho. */
+const MUDANZAS = 20;
+
+type Numero = { beacon: Beacon; winners: number[] };
+
+interface Sorteo {
+  clave: string;
+  round: number;
+  lista: Lista;
+  huella: string;
+  /** Lo mismo que dice el enlace de un sorteo suelto: con eso se arma el comprobante y se comparte. */
+  datos: DatosEspectador;
+  orden: boolean;
+  deAUno: boolean;
+  /** El número comprobado, con quiénes ganaron. */
+  numero: Promise<Numero>;
+  resultado: Numero | null;
+  /** Llegó un número por la pizarra. */
+  llego: (firma: string) => void;
+  /** La sala ya empezó a mostrarlo. */
+  salaEmpezo: boolean;
+  /** Cuántos shows de este sorteo ya se ven acá. */
+  vistos: number;
+  /** Cuántos lugares se habían visto cuando la sala sacó juntos los que faltaban. Null si no los sacó juntos. */
+  juntosDesde: number | null;
+  /** El último show que arrancó acá. */
+  jugado: number;
+  /** Cuántos premios propios ya se festejaron. */
+  festejado: number;
+  /** La sala lo soltó o se cortó con él a medias: si lo retoma, el juego sale con su aviso y no por las suyas. */
+  seCorto: boolean;
+  /** Lo sellado no es lo que dice la pizarra. */
+  noCoincide: boolean;
+}
+
+interface Corriendo {
+  n: number;
+  show: ShowALaPar | null;
+  /** Cuándo empieza y cuándo termina el juego, en el reloj monótono, o null si todavía no arrancó. */
+  inicio: number;
+  termina: number | null;
+  retenido: boolean;
+  /** Su hora se calculó con el reloj medido, el de este celular y el de la sala. */
+  deFiar: boolean;
+  /** El estado que dejó el show anterior: mientras siga siendo ese, el de este todavía no arrancó. */
+  delAnterior: EstadoDelShow | null;
+}
+
+/** Para las pruebas: cierra la vista abierta. */
+let cerrarLaVista: () => void = () => undefined;
+export const cerrarJuntos = (): void => cerrarLaVista();
+
+/** Abre la noche. Devuelve false si el enlace llegó roto o si ya hay una vista abierta. */
+export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opciones = {}): boolean {
+  if (!desde) {
+    avisarEnlaceRoto(lang);
+    return false;
+  }
+  if (document.querySelector(".espectador")) return false;
+  setLang(lang);
+  const estabaCallada = isMuted();
+  silenciarPorAhora(true);
+  setSoloMirar(true);
+  setCadenaEnElShow(false);
+  document.getElementById("st-skip")?.setAttribute("hidden", "");
+  const leer = op.leer ?? leerHoja;
+  const azar = op.azar ?? Math.random;
+  const comprobado = op.comprobado ?? relojComprobado;
+  const bajarElShow = op.show ?? (() => import("../ui/draw"));
+  const ahoraMs = (): number => horaDeLaRonda() * 1000;
+  /** Una hora de la ronda (ms) en el reloj monótono de este celular. */
+  const enMonotono = (h: number): number => performance.now() + h - ahoraMs();
+  /** La noche es la del primer enlace, aunque la pizarra se mude: con eso se recuerda quién sos. */
+  const noche = desde.id;
+
+  const vestido = op.vestido;
+  const capa = vestido?.capa ?? document.createElement("div");
+  capa.classList.add("espera", "espectador", "juntos");
+  if (!vestido) {
+    capa.setAttribute("role", "dialog");
+    capa.setAttribute("aria-modal", "true");
+    capa.setAttribute("aria-label", t("espVistaEspectador"));
+    capa.tabIndex = -1;
+    capa.innerHTML =
+      `<div class="espera-top"><span class="sticker en-vivo">${esc(t("espVistaEspectador"))}</span>` +
+      `<div class="espera-top-acc"><button class="ghost jv-sonido" type="button" data-ico="volumen">${esc(t("jvSonidoSi"))}</button></div></div>` +
+      `<p class="jv-red" role="status" hidden>${esc(t("jvSinRed"))}</p>` +
+      `<div class="jv-cuerpo"></div>`;
+    document.body.appendChild(capa);
+    capa.focus({ preventScroll: true });
+  }
+  const caras = (vestido?.caras ?? crearCaras)(capa.querySelector<HTMLElement>(".jv-cuerpo") as HTMLElement);
+  /** Lo que hacen los botones de lo que salió. Se oyen desde acá: con otra cara pueden llegar a la página un momento después. */
+  let alTocar: { otraVez: () => void; compartir: (b: HTMLButtonElement) => void; comprobar: (b: HTMLButtonElement) => void } | null = null;
+  caras.el.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("[data-otra-vez], [data-compartir], [data-comprobar]");
+    if (b?.hasAttribute("data-otra-vez")) alTocar?.otraVez();
+    else if (b?.hasAttribute("data-compartir")) alTocar?.compartir(b);
+    else if (b) alTocar?.comprobar(b);
+  });
+  const avisoDeRed = capa.querySelector<HTMLElement>(".jv-red") as HTMLElement;
+  const sonido = capa.querySelector<HTMLButtonElement>(".jv-sonido") as HTMLButtonElement;
+  sonido.addEventListener("click", () => {
+    silenciarPorAhora(!isMuted());
+    sonido.textContent = t(isMuted() ? "jvSonidoSi" : "jvSonidoNo");
+    // Para quien lo dibuja con un parlante: va con lo que quedó, en el mismo toque.
+    sonido.toggleAttribute("data-suena", !isMuted());
+  });
+  const recuerdo = recordado(noche);
+  let yo = recuerdo?.nombre ?? null;
+  /** Los nombres propios que este celular ya vio salir en la noche: a quien ganó lo suelen sacar de la lista que sigue. */
+  const yaSalieron = new Set(yo !== null && recuerdo?.salio ? [yo] : []);
+  /** El sorteo desde cuya comprobación se fue a buscar en la lista: al encontrarse, se le contesta en qué renglón está. */
+  let seBuscaPara = "";
+  const soy = (vestido?.soy ?? cajaDeSoy)(
+    noche,
+    (n) => {
+      yo = n;
+      const de = seBuscaPara;
+      seBuscaPara = "";
+      if (caras.el.dataset.cara !== "salio") return;
+      // Se buscó con el resultado a la vista: si ya había salido, se entera acá.
+      const festejo = festejarLoQueSeVe();
+      // Quien salió tiene su festejo a la vista: ahí no se le pone nada encima.
+      if (n !== null && !festejo && de !== "" && de === sorteo?.clave) caras.el.querySelector<HTMLElement>("[data-comprobar]")?.click();
+    },
+    () => pizarra?.x === "e",
+  );
+  let festejarLoQueSeVe: () => boolean = () => false;
+
+  let cerrada = false;
+  let donde: Donde = desde;
+  let mudanzas = 0;
+  let pizarra: Pizarra | null = null;
+  /** La primera que se leyó: el show que ya decía pudo empezar hace rato. Uno que apareció después, no. */
+  let alEntrar: Pizarra | null = null;
+  /** El contador de la última pizarra: nunca se vuelve a una anterior. */
+  let contador = 0;
+  /** Cuándo cambió por última vez (reloj monótono). */
+  let cambio = performance.now();
+  let fallas = 0;
+  /** Cuándo salió la última lectura que se entendió (reloj monótono): lo que trae es de ahí o de un poco después. */
+  let leida = Number.NEGATIVE_INFINITY;
+  let lista: { h: string; lista: Lista } | null = null;
+  let bajandoLista = "";
+  let sorteo: Sorteo | null = null;
+  let corriendo: Corriendo | null = null;
+  /** Se puede calcular a qué hora empieza algo: el reloj ya se midió, o se esperó lo suficiente. */
+  let hayHora = false;
+  /** Y la medida salió bien. */
+  let relojMedido = false;
+  /** La medida terminó, bien o mal. */
+  let yaSeMidio = false;
+  /** La sala volvió a escribir desde que se la mira: está viva, diga lo que diga la fecha de este aparato. */
+  let viva = false;
+  let darElReloj: () => void = () => undefined;
+  const relojListo = new Promise<void>((r) => (darElReloj = r));
+  /** La sala terminó la noche, y cuándo se supo (reloj monótono). */
+  let terminada = false;
+  let terminadaEn = 0;
+  /** Cada show que arranca o se corta cambia el turno: lo que llega de uno anterior no hace nada. */
+  let turno = 0;
+
+  /* ---------------------------------------------------------------- lo que se ve */
+
+  const juegoDeAhora = (): string => (pizarra ? juegoQueSeJuega(pizarra.g, pizarra.q, pizarra.w) : app.game);
+  const linea = (clave: string): void => caras.linea("linea", t(clave), juegoDeAhora());
+  /** Los nombres como los ve la sala, uno por persona. */
+  const nombresALaVista = (l: Lista): string[] => {
+    const n = paraMostrar(l.n);
+    return seCuentaPorPersona(l.n, modesVisible()) ? n.map(nombreDePersona) : n;
+  };
+  /** Con un premio por lugar, el texto sellado los trae todos con su rótulo: en la espera van uno al lado del otro. */
+  const loQueSeSortea = (p: Pizarra): string | null => {
+    const sueltos = Array.from({ length: p.w }, (_, k) => premioDeLugarEn(p.z ?? "", k + 1)).filter((x): x is string => !!x);
+    return sueltos.length ? sueltos.join(", ") : (p.z ?? null);
+  };
+  /** ¿Sos vos?, en su lugar. Con una lista de cuentas sin nombre no hay a quién buscar. */
+  const ponerSoy = (si: boolean): void => {
+    const lugar = caras.lugarDeSoy();
+    if (!lugar) return;
+    const hay = si && !!lista && lista.lista.n.every((x) => !esLineaDePersona(x) || lista?.lista.e?.some(([c]) => c === x));
+    if (vestido) {
+      vestido.ponerSoy(si, lista ? (hay ? nombresALaVista(lista.lista) : []) : null);
+      return;
+    }
+    if (!hay || !lista) {
+      soy.el.remove();
+      return;
+    }
+    if (soy.el.parentElement !== lugar) lugar.replaceChildren(soy.el);
+    soy.poner(nombresALaVista(lista.lista));
+  };
+  const cintasDeAhora = (): { h: string; n: readonly string[] } | null => (lista ? { h: lista.h, n: lista.lista.n } : null);
+
+  const verLaEspera = (p: Pizarra, cortada: boolean): void => {
+    caras.espera({ cortada, seSortea: loQueSeSortea(p), orden: isTurnOrder(p.q, p.w, p.z ?? ""), personas: p.q, nombres: cintasDeAhora() });
+    // Con un sorteo a medias tampoco se pregunta nada nuevo: queda el saludo de quien ya se encontró.
+    if (cortada && lista) soy.poner(nombresALaVista(lista.lista));
+    soy.soloSaludo(cortada);
+    ponerSoy(!cortada || soy.encontrado());
+  };
+  /** El sorteo en que alguien quedó escribiendo su nombre cuando se cerró la lista. */
+  let terminaDeBuscarse = "";
+  const verLaCuenta = (p: Pizarra, s: Sorteo): void => {
+    // Cerrada la lista no se pregunta nada nuevo. Quien ya se encontró ve su saludo, y quien estaba escribiendo termina.
+    const foco = document.activeElement;
+    const campo = foco instanceof HTMLInputElement && soy.el.contains(foco) ? foco : null;
+    if (caras.el.dataset.cara === "espera" && soy.escribiendo()) terminaDeBuscarse = s.clave;
+    // Sin medir el reloj no se sabe cuánto falta: un celular corrido minutos diría Ya casi, o nada, por un buen rato.
+    const falta = relojMedido ? Math.max(0, Math.ceil(roundTime(s.round) - ahoraMs() / 1000)) : null;
+    caras.cuenta({
+      clave: s.clave,
+      seSortea: loQueSeSortea(p),
+      orden: s.orden,
+      falta,
+      ronda: s.round,
+      juego: juegoDeAhora(),
+      loLanzaAMano: p.u !== 1,
+      nombres: { h: s.huella, n: s.lista.n },
+    });
+    if (lista) soy.poner(nombresALaVista(lista.lista));
+    soy.soloSaludo(soy.encontrado());
+    ponerSoy(soy.encontrado() || terminaDeBuscarse === s.clave);
+    // Al cambiar de cara la caja se movió: el teclado sigue abierto donde estaba.
+    if (campo?.isConnected && document.activeElement !== campo) campo.focus({ preventScroll: true });
+  };
+
+  /** Lo que salió: lo que la sala ya mostró de este sorteo, y qué sigue. */
+  const verLoQueSalio = (s: Sorteo): void => {
+    const r = s.resultado;
+    if (!r) return;
+    const total = s.deAUno ? s.datos.w : 1;
+    const vistos = Math.min(s.vistos, total);
+    const faltan = total - vistos;
+    const lugares = s.deAUno ? lugaresVistos(s.datos.w, vistos, s.datos.z ?? "") : r.winners.map((_, k) => k);
+    if (s.deAUno && app.drawn) app.drawn.revelados = vistos;
+    const nombres = nombresDeGanadores(s.datos, r.winners);
+    const premioDe = (k: number): string => (s.orden ? "" : (premioDeLugarEn(s.datos.z ?? "", k + 1) ?? ""));
+    const nueva = caras.salio({
+      clave: `${s.clave}:${vistos}`,
+      quienes: lugares.map((k) => ({ nombre: nombres[k] ?? "", premio: premioDe(k) })),
+      // Si la sala se recargó a mitad de los premios, los que faltan ya no salen acá.
+      sigue: terminada ? t("jvTermino") : faltan <= 0 ? t("jvOtro") : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
+      terminado: faltan <= 0,
+    });
+    // Con todo mostrado, quien no se buscó antes se puede buscar para el sorteo que sigue.
+    if (faltan <= 0) {
+      soy.soloSaludo(false);
+      if (lista) soy.poner(nombresALaVista(lista.lista));
+      // A quien ya se encontró no se le repite el saludo. Si se encuentra acá, le contesta en el mismo lugar.
+      ponerSoy(!terminada && (soy.el.isConnected || !soy.encontrado()));
+    }
+    if (!nueva) return;
+    festejarLoQueSeVe = () => festejar(s, lugares, premioDe);
+    festejarLoQueSeVe();
+    if (faltan > 0) return;
+    // El comprobante se arma ya: el toque abre la pestaña sin esperar nada, que es cuando el navegador la deja abrir.
+    let comprobante = "";
+    if (app.drawn) void enlaceDelComprobante(s.datos, app.drawn).then((e) => (comprobante = e));
+    alTocar = {
+      otraVez() {
+        setSoloMirar(false);
+        document.getElementById("st-skip")?.removeAttribute("hidden");
+        void bajarElShow().then((m) => m.verDeNuevo());
+      },
+      compartir(b) {
+        if (!app.drawn) return;
+        const aviso = caras.el.querySelector<HTMLElement>(".espectador-aviso");
+        if (aviso) aviso.textContent = "";
+        compartirElSorteo(s.datos, app.drawn, () => conSusEstilos(import("../ui/compartir")), b).catch(() => {
+          if (aviso?.isConnected) aviso.textContent = t("espCompartirFallo");
+        });
+      },
+      comprobar(boton) {
+        const aviso = caras.el.querySelector<HTMLElement>(".espectador-aviso");
+        if (aviso) aviso.textContent = "";
+        boton.parentElement?.querySelector("[data-detalles]")?.remove();
+        void abrirLaComprobacion(boton, paraComprobar(s, r, comprobante), op.comprobar).then((abrio) => {
+          if (abrio || !aviso?.isConnected) return;
+          aviso.textContent = t("jvComprobarFallo");
+          if (!comprobante.includes("#")) return;
+          // Hay navegadores que no vuelven a pedir lo que falló hasta recargar: el comprobante entero queda a mano.
+          const otro = document.createElement("button");
+          otro.type = "button";
+          otro.className = boton.className;
+          otro.dataset.detalles = "";
+          // Con el zoom al 200 % en un celular de los botones queda solo el dibujo.
+          otro.dataset.ico = "registro";
+          otro.textContent = t("jvDetalles");
+          otro.addEventListener("click", () => window.open(comprobante, "_blank", "noopener"));
+          boton.after(otro);
+        });
+      },
+    };
+  };
+
+  /** Lo que se coteja al tocar Comprobar yo: la lista y quiénes salieron acá, contra lo que quedó grabado. Con el nombre que eligió, su lugar. */
+  const paraComprobar = (s: Sorteo, r: Numero, comprobante: string): ParaComprobar => {
+    const lineas = s.lista.n;
+    const nombres = nombresALaVista(s.lista);
+    const suyas = yo === null ? [] : lineas.filter((_, i) => nombres[i] === yo);
+    // Quien ya salió en otro sorteo de la noche y no está en esta lista no tiene nada que reclamar.
+    const yaSalio = yo !== null && suyas.length === 0 && yaSalieron.has(yo);
+    // El nombre de una lista anterior que en esta ya no está: se dice, no se calla.
+    const persona = yo === null || yaSalio ? null : (suyas[0] ?? yo);
+    return {
+      idioma: getLang(),
+      quien: yaSalio ? "ya-salio" : persona !== null ? "nombre" : lineas.every((l) => esLineaDePersona(l) && !s.lista.e?.some(([c]) => c === l)) ? "anonima" : "sin-decir",
+      // Si el comprobante no se pudo armar, esa dirección lleva al número crudo, que no le dice nada a nadie.
+      detalles: comprobante.includes("#") ? comprobante : null,
+      consulta: () => ({
+        red: s.datos.net,
+        contrato: s.datos.k,
+        sorteo: s.datos.i,
+        ronda: s.round,
+        lista: lineas,
+        ganadoras: r.winners.map((i) => lineas[i] ?? ""),
+        persona,
+        suyas,
+      }),
+      buscarme: () => (!terminada && soy.el.isConnected && !soy.el.hidden ? () => {
+        seBuscaPara = s.clave;
+        soy.buscar();
+      } : null),
+      figura: async () => (yo === null ? null : (await import("./figura")).figuraDe(yo, paraMostrar(lineas))),
+    };
+  };
+
+  /** Si salió el nombre que eligió este celular, lo festeja: una vez por premio. Devuelve si salió. */
+  const festejar = (s: Sorteo, lugares: readonly number[], premioDe: (k: number) => string): boolean => {
+    if (yo === null || !s.resultado) return false;
+    const nombres = nombresALaVista(s.lista);
+    const mios = lugares.filter((k) => nombres[s.resultado?.winners[k] ?? -1] === yo);
+    if (!mios.length) return false;
+    if (s.orden) {
+      caras.mio({ titulo: t("jvTurno").replace("{n}", String((mios[0] ?? 0) + 1)), premio: "", linea: "" });
+      return false;
+    }
+    yaSalieron.add(yo);
+    anotarQueSalio(noche, yo);
+    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (s.datos.z ?? ""), linea: t("jvSalisteB") });
+    if (vestido || mios.length <= s.festejado) return true;
+    s.festejado = mios.length;
+    vibrar("cartel");
+    papelPicado(s.round + mios.length, LCOLORS.map((c) => `var(${c})`));
+    return true;
+  };
+
+  /** La línea que tapa el estadio mientras retiene su final o se pone al día: un cuadro quieto no se estudia. */
+  let telon: HTMLElement | null = null;
+  const tapar = (clave: string): void => {
+    if (!telon) {
+      telon = document.createElement("div");
+      telon.className = "cortina espectador-telon";
+      document.body.appendChild(telon);
+    }
+    telon.innerHTML = `<p class="cortina-t" role="status">${esc(t(clave))}</p>${puntosDeEspera(juegoDeAhora())}`;
+  };
+  const destapar = (): void => {
+    telon?.remove();
+    telon = null;
+  };
+  // El estadio va debajo de esta capa: mientras está arriba, la capa se corre.
+  const estadio = document.getElementById("stadium");
+  const correr = (): void => {
+    capa.classList.toggle("detras", estadio?.style.display === "block");
+  };
+  const obs = estadio ? new MutationObserver(correr) : null;
+  if (estadio) obs?.observe(estadio, { attributes: true, attributeFilter: ["style"] });
+
+  /* ---------------------------------------------------------------- el sorteo */
+
+  /** El show que se cortó termina de cerrarse. El que sigue espera: dos estadios a la vez se quitarían la hora. */
+  let cerrandose: Promise<unknown> = Promise.resolve();
+  /** Corta el show que corre, que no llegó a mostrar a nadie: si la sala lo vuelve a anunciar, vuelve a salir. */
+  const cortarElShow = (): void => {
+    turno++;
+    const c = corriendo;
+    corriendo = null;
+    if (c && sorteo) sorteo.jugado = Math.min(sorteo.jugado, c.n - 1);
+    if (c?.show) cerrandose = Promise.resolve(c.show.cancelar());
+    setShowJunto(null);
+    destapar();
+    correr();
+  };
+
+  /** El número de un sorteo: el que trae este celular o el que viene en la pizarra, el primero que llegue con su firma bien. */
+  const pedirElNumero = (round: number, sigue: () => boolean, deLaPizarra: Promise<string>): Promise<Beacon> => {
+    const propio = async (): Promise<Beacon> => {
+      // Con el reloj corrido y sin medir, lo pediría minutos antes o después de que nazca.
+      await relojListo;
+      // Repartidos en un segundo: cien celulares del mismo wifi no lo piden en el mismo instante.
+      const falta = roundTime(round) * 1000 + 200 + azar() * 1_000 - ahoraMs();
+      if (falta > 0) await new Promise((r) => window.setTimeout(r, falta));
+      for (;;) {
+        try {
+          return await (op.traer ?? ((r: number) => traerBeacon(r, () => undefined)))(round);
+        } catch (e) {
+          if (!sigue()) throw e;
+          await new Promise((r) => window.setTimeout(r, 2_000 + azar() * 1_000));
+        }
+      }
+    };
+    const deLaSala = deLaPizarra.then(async (firma): Promise<Beacon> => {
+      const bien = await verifyRoundAsync(round, firma).catch(() => false);
+      // Si no da, queda el propio.
+      if (!bien) return new Promise<never>(() => undefined);
+      return { round, randomness: bytesToHex(randomnessOf(firma)), signature: firma };
+    });
+    return Promise.race([propio(), deLaSala]);
+  };
+
+  /** Un sorteo que este celular todavía no tenía: pide su número, y mira una vez que sea el sellado. */
+  const empezarSorteo = (p: Pizarra, l: { h: string; lista: Lista }): Sorteo => {
+    // Quien estaba viendo de nuevo el anterior pasa a este.
+    if (!corriendo && estadio?.style.display === "block") skipGame();
+    cortarElShow();
+    // Otro sorteo: la comprobación del anterior no queda encima de lo que sigue, aunque acá no llegue a correr su show.
+    cerrarLaComprobacion();
+    const d = p.d as NonNullable<Pizarra["d"]>;
+    const orden = isTurnOrder(l.lista.n.length, p.w, p.z ?? "");
+    let llego: (firma: string) => void = () => undefined;
+    const deLaPizarra = new Promise<string>((r) => (llego = r));
+    const s: Sorteo = {
+      clave: `${d.net}:${d.k}:${d.i}`,
+      round: d.r,
+      lista: l.lista,
+      huella: l.h,
+      datos: { r: d.r, g: p.g, p: p.p, w: p.w, n: l.lista.n, net: d.net, k: d.k, i: d.i, h: 1, ...(p.z ? { z: p.z } : {}), ...(l.lista.e ? { e: l.lista.e, q: l.lista.q ?? 0 } : {}) },
+      orden,
+      deAUno: p.o === 1 && p.w > 1 && !orden,
+      numero: pedirElNumero(d.r, () => !cerrada && sorteo === s, deLaPizarra).then((beacon) => {
+        s.resultado = { beacon, winners: select(hexToBytes(beacon.randomness), hexToBytes(s.huella), s.lista.n.length, s.datos.w) };
+        return s.resultado;
+      }),
+      resultado: null,
+      llego,
+      salaEmpezo: false,
+      vistos: 0,
+      juntosDesde: null,
+      jugado: 0,
+      festejado: 0,
+      seCorto: false,
+      noCoincide: false,
+    };
+    ponerEtiquetas(new Map(l.lista.e ?? []), l.lista.q ? "personas" : "equipos");
+    app.frozen = null;
+    app.drawn = null;
+    s.numero.then(
+      () => {
+        if (sorteo === s) decidir();
+      },
+      () => undefined,
+    );
+    const contrato = contratoOficial(d.net, d.k);
+    if (contrato) {
+      const sellado = { contrato, id: d.i, listHash: s.huella, count: s.lista.n.length, numWinners: p.w, round: d.r, ...(p.z ? { premio: p.z } : {}) };
+      window.setTimeout(() => {
+        if (cerrada || sorteo !== s) return;
+        void mirarUnaVez(sellado, op.cadena).catch((e: unknown) => {
+          if (cerrada || sorteo !== s || !(e instanceof NoCoincide || e instanceof EsAmigoSecreto)) return;
+          s.noCoincide = true;
+          cortarElShow();
+          decidir();
+        });
+      }, azar() * CADENA_EN_MS);
+    }
+    return s;
+  };
+
+  /** El resultado queda en la página como en la sala: de ahí lo leen el juego, Ver de nuevo y Compartir. */
+  const ponerResultado = (s: Sorteo): void => {
+    const r = s.resultado;
+    if (!r) return;
+    if (app.drawn?.beacon !== r.beacon) {
+      app.frozen = { names: s.lista.n, listHash: s.huella, ts: roundTime(s.round), at: "-", prize: s.datos.z ?? "", round: s.round };
+      app.drawn = { beacon: r.beacon, winners: r.winners };
+    }
+    // Cómo salieron: todos en un juego, los que faltaban juntos o de a uno. Ver de nuevo repite esos mismos shows, y la ruleta gira
+    // una vez por cada premio que salió junto.
+    const enUnJuego = s.datos.w > 1 && !s.deAUno && !s.orden;
+    if (app.frozen) app.frozen.enUnJuego = enUnJuego;
+    setCadenaEnElShow(enUnJuego || s.juntosDesde !== null);
+    if (app.drawn && s.deAUno) app.drawn.revelados = Math.max(1, s.vistos);
+    if (app.drawn && s.juntosDesde !== null) app.drawn.juntosDesde = s.juntosDesde;
+  };
+
+  /** El show `n` de este sorteo, que empieza a la hora `hora` (ms de la ronda). */
+  const largar = async (s: Sorteo, n: number, hora: number): Promise<void> => {
+    const p = pizarra as Pizarra;
+    if (estadio?.style.display === "block") skipGame();
+    // El show que empieza no compite con nada: si quedó abierta la comprobación del anterior, se cierra.
+    cerrarLaComprobacion();
+    const este = ++turno;
+    s.jugado = n;
+    corriendo = { n, show: null, inicio: 0, termina: null, retenido: false, deFiar: false, delAnterior: null };
+    // Empieza el juego: el teclado de quien estaba escribiendo se cierra.
+    if (soy.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    setSoloMirar(true);
+    document.getElementById("st-skip")?.setAttribute("hidden", "");
+    app.game = p.g;
+    forzarRitmo(p.p);
+    s.datos.g = p.g;
+    s.datos.p = p.p;
+    const cuenta = conCuenta(p.p);
+    let darHora: (h: { terminaEn: number }) => void = () => undefined;
+    const resultado = new Promise<{ terminaEn: number }>((r) => (darHora = r));
+    // La sala saca juntos este premio y los que faltan: el celular juega el mismo show, con los mismos ganadores.
+    const todos = s.deAUno && p.j?.n === n && p.j.f !== undefined && n < s.datos.w;
+    if (todos) s.juntosDesde = n - 1;
+    const enElShow = todos ? s.datos.w - n + 1 : s.deAUno || s.orden ? 1 : s.datos.w;
+    const comun = { personas: s.lista.n.length, premios: s.datos.w, orden: s.orden, resultado, deAUno: s.deAUno, premio: s.datos.z ?? "", antes: n - 1, ...(enElShow > 1 ? { todos: true } : {}) };
+    const dura = (): number => segundosDelJuego(paceSeconds(p.p), cuenta) * 1000;
+    const recien = performance.now() + ANUNCIO_MAX_MS;
+    /** Los dos relojes están medidos: el de este celular, y el de la sala cuando escribió su hora. */
+    const deFiar = (): boolean => relojMedido && !(pizarra?.j?.n === n && pizarra.j.d === 1);
+    /** Este show ya estaba en la pizarra al entrar: no se sabe cuándo se anunció. */
+    const yaEstaba = alEntrar?.x === "j" && alEntrar.j?.n === n && alEntrar.d?.i === p.d?.i;
+    /**
+     * La hora de arranque en el reloj monótono de este celular. Con un reloj sin medir se cuenta como recién anunciado, que
+     * nunca es antes que la sala: uno adelantado unos segundos haría pasar por empezado un show que todavía no salió. La
+     * escrita vale solo para quien entró con el show ya dicho, si es de uno que puede estar corriendo ahora.
+     */
+    const inicioDe = (h: number): number => {
+      const en = enMonotono(h);
+      return deFiar() || (yaEstaba && en <= recien && en + dura() >= performance.now()) ? en + DETRAS_DE_LA_SALA_MS : recien + DETRAS_DE_LA_SALA_MS;
+    };
+    const daParaLaTarjeta = (h: number): boolean => conTarjeta(inicioDe(h) - performance.now(), cuenta);
+    linea("cortinaNumero");
+    let show: ShowALaPar | null = null;
+    try {
+      await cerrandose;
+      const { showALaPar } = await bajarElShow();
+      if (este !== turno) return;
+      // La ruleta lleva una flecha por premio, como en la sala, y dura lo que dura allá. Con el show de antes ya cerrado, que lo suelta.
+      setCadenaEnElShow(enElShow > 1);
+      setShowJunto(todos ? { ganan: enElShow, juegan: s.lista.n.length - n + 1 } : null);
+      // Antes del número, la tarjeta sale igual que en la sala: no dice quién gana. Solo la del primero: la de los que siguen
+      // dice quiénes ya ganaron y juega sin ellos, y eso se sabe recién con el número.
+      if (n === 1 && !s.resultado && daParaLaTarjeta(hora)) {
+        show = showALaPar(comun);
+        if (corriendo) corriendo.show = show;
+      }
+      await s.numero;
+      if (este !== turno) return;
+      ponerResultado(s);
+      // Mientras llegaba el número, la sala pudo escribir su hora de verdad.
+      const deLaSala = pizarra?.x === "j" && pizarra.j?.n === n ? pizarra.j.t : hora;
+      show ??= showALaPar({ ...comun, conTarjeta: daParaLaTarjeta(deLaSala) });
+      const inicio = inicioDe(deLaSala);
+      const c: Corriendo = { n, show, inicio, termina: inicio + dura(), retenido: false, deFiar: deFiar(), delAnterior: estadoDelShow() };
+      corriendo = c;
+      darHora({ terminaEn: inicio });
+      show.jugar(
+        {
+          horario: { inicio, retener: true, alcanzar: true, sigueSolo: () => corriendo === c && vaALaPar(c) },
+          avisos: {
+            alRetener: () => {
+              c.retenido = true;
+              if (corriendo === c) tapar("espEsperaLaSala");
+            },
+            alSoltar: () => {
+              c.retenido = false;
+              destapar();
+            },
+            alPonerseAlDia: (en) => {
+              if (corriendo !== c) return;
+              if (en) tapar("espPonerAlDia");
+              else if (!c.retenido) destapar();
+            },
+          },
+        },
+        (conShow) => {
+          if (este !== turno) return;
+          corriendo = null;
+          // También si no se llegó a ver (sin movimiento, o el juego no arrancó): lo que se promete vuelve a ser lo del resultado.
+          setShowJunto(null);
+          destapar();
+          correr();
+          // Se vio el cartel: la sala ya lo mostró o va delante. Sin show (menos movimiento, sin motor), se espera a la sala.
+          if (conShow) s.vistos = Math.max(s.vistos, todos ? s.datos.w : n);
+          decidir();
+        },
+      );
+      soltarSiSePuede();
+    } catch (e) {
+      console.warn("[tinkazo] el show del celular no arrancó", e);
+      show?.cancelar();
+      if (este !== turno) return;
+      corriendo = null;
+      setShowJunto(null);
+      destapar();
+      decidir();
+    }
+  };
+
+  /** Cuántos shows de este sorteo ya mostró la sala, según la pizarra. */
+  const mostradosPorLaSala = (s: Sorteo): number => {
+    const p = pizarra;
+    if (!p) return 0;
+    if (p.d && `${p.d.net}:${p.d.k}:${p.d.i}` === s.clave) return p.m ?? 0;
+    // La sala ya espera otro sorteo: no puede pasar a otro sin haber mostrado todos los premios de uno que empezó. De uno que
+    // no empezó (soltó la lista), o si su página se recargó en el medio, no se sabe, y acá no se muestra nada.
+    return p.x === "e" && s.salaEmpezo ? s.datos.w : 0;
+  };
+
+  /**
+   * La sala dijo que va a horario y eso todavía vale, se leyó recién, y la hora de este show es de fiar: el celular va detrás.
+   * Con un premio lo dice en `p`, y con varios juntos en `f`, que en 1 es una hora pasada: esos esperan a la sala.
+   * Con la hora pasada no: la pizarra de una sala que se apagó dice lo mismo para siempre. Si acá va el mundo sin WebGL tampoco:
+   * corona a su propio tiempo, que puede ser antes que la sala.
+   */
+  const vaALaPar = (c: Corriendo): boolean => {
+    const j = pizarra?.x === "j" ? pizarra.j : undefined;
+    return !!j && j.n === c.n && ahoraMs() <= Math.max(j.p ?? 0, j.f ?? 0) && c.deFiar && !estadoDelShow()?.aSuTiempo && performance.now() - leida <= RECIEN_LEIDO_MS;
+  };
+
+  /** La sala cambió de juego o de duración y acá corre el de antes, que muestra quién gana en otro momento. */
+  const cambioElJuego = (p: Pizarra): boolean => {
+    const s = sorteo;
+    if (!corriendo || !s || !p.d || `${p.d.net}:${p.d.k}:${p.d.i}` !== s.clave) return false;
+    if (p.x !== "s" && !(p.x === "j" && p.j?.n === corriendo.n)) return false;
+    return p.g !== s.datos.g || p.p !== s.datos.p;
+  };
+
+  /** La sala dejó de escribir con un show anunciado: ya tendría que haber terminado hace rato. */
+  const seCallo = (p: Pizarra): boolean => {
+    // Tiene que decirlo recién: con el teléfono dormido o sin internet la que está atrasada es la de acá.
+    if (performance.now() - leida > RECIEN_LEIDO_MS) return false;
+    const j = p.x === "j" ? p.j : undefined;
+    // Sin lanzarlo sola, quien organiza se puede tomar su tiempo.
+    if (!j && !(p.x === "s" && p.u === 1 && p.d)) return false;
+    const hora = j ? j.t : roundTime(p.d?.r ?? 0) * 1000;
+    // Sin los dos relojes medidos esa hora no dice nada: se cuenta desde lo último que cambió acá.
+    return (relojMedido && j?.d !== 1 ? ahoraMs() - hora : performance.now() - cambio) > CALLADA_MS;
+  };
+
+  /**
+   * El show que corre salió a la hora que este celular calculó, y la sala empezó a otra: su número tardó, o se lanzó más
+   * tarde. Se corrige sin cortarlo, para no ir delante.
+   */
+  const corregirLaHora = (): void => {
+    const c = corriendo;
+    const j = pizarra?.x === "j" ? pizarra.j : undefined;
+    if (!c || c.termina === null || !j || j.n !== c.n || j.d === 1 || !c.deFiar || !relojMedido) return;
+    const inicio = enMonotono(j.t) + DETRAS_DE_LA_SALA_MS;
+    if (Math.abs(inicio - c.inicio) <= CORREGIR_MS) return;
+    c.termina += inicio - c.inicio;
+    c.inicio = inicio;
+    ponerElHorario(inicio);
+  };
+
+  /**
+   * Con la cara del mundo, este show ya pasó su momento decisivo sin esperar a la sala: el celular va medio segundo detrás, y el
+   * aviso le puede llegar justo antes de que se vea quién gana. Si la sala ya va por el que sigue, no se la hace esperar.
+   */
+  const yaPasoElFinal = (c: Corriendo): boolean => {
+    const e = estadoDelShow();
+    return !!vestido && !!e && e !== c.delAnterior && (e.falta ?? 1) <= 0 && !(pizarra?.x === "j" && (pizarra.j?.n ?? 0) > c.n);
+  };
+
+  /**
+   * Suelta el final del show que corre si la sala ya lo mostró. Que vaya a horario lo mira el juego al llegar a su final
+   * (`sigueSolo`), y acá solo si ya estaba esperando: hasta ese momento la sala se puede desdecir.
+   */
+  const soltarSiSePuede = (): void => {
+    const c = corriendo;
+    const s = sorteo;
+    if (!c || !s || c.termina === null) return;
+    const mostro = mostradosPorLaSala(s) >= c.n;
+    if (!mostro && !(c.retenido && vaALaPar(c))) return;
+    // Esperaba a la sala justo antes de quién gana: lo que sigue es lo mejor del juego, y no se corta.
+    const enElFinal = c.retenido || yaPasoElFinal(c);
+    soltarElFinal();
+    // La sala lo saltó: no tiene sentido seguir mirando un juego que allá ya terminó.
+    if (mostro && !enElFinal && c.termina - performance.now() > CORTAR_SI_FALTA_MS) {
+      cortarElShow();
+      s.vistos = Math.max(s.vistos, c.n);
+    }
+  };
+
+  /** Entre sorteo y sorteo. Lo que salió queda a la vista hasta el que sigue: quien ganó lo está mostrando. */
+  const decidirSinSorteo = (p: Pizarra): void => {
+    const s = sorteo;
+    // La página de la sala se recargó en el medio: lo que no mostró hasta acá no se sabe, tampoco cuando siga con otra cosa.
+    if (s && p.x === "c") {
+      s.salaEmpezo = false;
+      s.seCorto = true;
+    }
+    const mostrados = s ? mostradosPorLaSala(s) : 0;
+    if (corriendo) {
+      if (mostrados >= corriendo.n) return;
+      // La sala soltó la lista o se recargó a mitad del juego: no lo mostró, y acá tampoco.
+      cortarElShow();
+    }
+    if (s && !s.noCoincide) {
+      s.vistos = Math.max(s.vistos, mostrados);
+      if (s.vistos > 0 && s.resultado) {
+        ponerResultado(s);
+        verLoQueSalio(s);
+        return;
+      }
+    }
+    verLaEspera(p, p.x === "c");
+  };
+
+  /** Mira la pizarra y lo que hay acá, y hace lo que falta. Se puede llamar en cualquier momento. */
+  function decidir(): void {
+    if (!pizarra || cerrada || terminada) return;
+    // Se sigue leyendo: si la sala vuelve a escribir, se sigue donde esté.
+    if (seCallo(pizarra)) pizarra = { ...pizarra, x: "c" };
+    const p = pizarra;
+    // Primero esto: el final que se suelta abajo es el del juego que ve la sala. El nuevo sale más abajo, a su hora.
+    if (cambioElJuego(p)) cortarElShow();
+    corregirLaHora();
+    soltarSiSePuede();
+    if (p.x === "e" || p.x === "c") {
+      decidirSinSorteo(p);
+      return;
+    }
+    if (!lista || lista.h !== p.l?.h) {
+      if (!corriendo) linea("jvAbriendo");
+      return;
+    }
+    // Un Amigo secreto no se mira: el orden que saldría es el reparto entero.
+    if (isSecretSanta(lista.lista.n.length, p.w, p.z ?? "") || p.w > lista.lista.n.length) {
+      verLaEspera({ x: "e", q: 0, w: 1, g: p.g, p: p.p }, false);
+      return;
+    }
+    const d = p.d as NonNullable<Pizarra["d"]>;
+    if (sorteo?.clave !== `${d.net}:${d.k}:${d.i}`) sorteo = empezarSorteo(p, lista);
+    const s = sorteo;
+    // La sala se recargó sin saber que sus premios salían todos en un juego, y va de a uno: el celular también. Si estaba en el juego
+    // que los junta, lo corta, porque su final nombra a quienes la sala todavía no mostró.
+    const deAUno = p.o === 1 && p.w > 1 && !s.orden;
+    if (deAUno !== s.deAUno) {
+      if (corriendo) cortarElShow();
+      s.deAUno = deAUno;
+      s.jugado = s.vistos;
+    }
+    if (p.y !== undefined) s.juntosDesde = p.y;
+    if (p.x !== "s") s.salaEmpezo = true;
+    if (p.b) s.llego(p.b);
+    if (s.noCoincide) {
+      caras.aviso(t("espNoCoincide"));
+      return;
+    }
+    if (corriendo) return;
+    // Un show que la sala ya empezó y este celular todavía no.
+    if (p.x === "j" && p.j && p.j.n > s.jugado && p.j.n > s.vistos) {
+      if (!hayHora) {
+        linea("cortinaNumero");
+        return;
+      }
+      s.vistos = Math.max(s.vistos, p.j.n - 1);
+      void largar(s, p.j.n, p.j.t);
+      return;
+    }
+    // El primero, solo: la hora se sabe desde que se cerró la lista, y la sala lo lanza sin que nadie toque nada.
+    // Con el reloj sin medir no: podría creer que ya es la hora minutos antes de que nazca el número. Sale con el aviso.
+    if (p.x === "s" && p.u === 1 && s.jugado === 0 && relojMedido && !s.seCorto) {
+      const a = arranqueDelShow(s.round, conCuenta(p.p));
+      if (ahoraMs() >= a.tarjeta * 1000 + DETRAS_DE_LA_SALA_MS) {
+        void largar(s, 1, a.juego * 1000);
+        return;
+      }
+    }
+    s.vistos = Math.max(s.vistos, mostradosPorLaSala(s));
+    if (s.jugado > s.vistos) {
+      // Acá terminó sin show, y la sala todavía no lo mostró.
+      linea(s.orden ? "espMiraLaSalaOrden" : "espMiraLaSala");
+    } else if (s.vistos === 0) {
+      // Mientras se mide, que es un momento, la cuenta no sale: diría una cosa y enseguida otra.
+      if (hayHora || caras.el.dataset.cara === "cuenta") verLaCuenta(p, s);
+      else linea("jvAbriendo");
+    }
+    else if (!s.resultado) linea("jvAbriendo");
+    else {
+      ponerResultado(s);
+      verLoQueSalio(s);
+    }
+  }
+
+  /* ---------------------------------------------------------------- las lecturas */
+
+  let leyendo = false;
+  let noEsta = 0;
+  let noSeEntiende = 0;
+  let ultima = Number.NEGATIVE_INFINITY;
+  let proxima = 0;
+
+  const bajarLaLista = async (l: NonNullable<Pizarra["l"]>): Promise<void> => {
+    if (lista?.h === l.h || bajandoLista === l.h) return;
+    bajandoLista = l.h;
+    const r = await leer({ id: l.i, clave: l.k }).catch(() => null);
+    if (bajandoLista === l.h) bajandoLista = "";
+    if (cerrada) return;
+    const nueva = r && typeof r !== "string" ? listaDe(r.contenido, l.h) : null;
+    // Si no es la de esa huella (la sala la está cambiando), la próxima pizarra trae la que vale.
+    if (!nueva || pizarra?.l?.h !== l.h) return;
+    lista = { h: l.h, lista: nueva };
+    if (!corriendo) ponerEtiquetas(new Map(nueva.e ?? []), nueva.q ? "personas" : "equipos");
+    decidir();
+  };
+
+  /**
+   * El enlace de otro día, o el de una sala que siguió en otra compu: nada de lo que se espera va a llegar. Con un resultado
+   * a la vista no hace falta decir nada. Se sabe recién con el reloj medido: antes, la fecha de este celular puede ser otra. Si no se
+   * pudo medir se espera bastante más, y con la sala escribiendo no se dice nunca. Una hoja que no trae su hora cuenta desde su ronda.
+   */
+  const quedoVieja = (r: Exclude<Leida, string | null>): boolean => {
+    const p = pizarraDe(r.contenido);
+    if (!p || p.n || p.x === "m" || !(relojMedido || (yaSeMidio && !viva))) return false;
+    const nacio = typeof r.desde === "number" ? r.desde : p.d ? roundTime(p.d.r) * 1000 : null;
+    return nacio !== null && ahoraMs() - nacio > (relojMedido ? YA_NO_CAMBIA_MS : SIN_MEDIR_MS);
+  };
+
+  const programar = (): void => {
+    window.clearTimeout(proxima);
+    if (cerrada || document.visibilityState === "hidden") return;
+    if (terminada) {
+      if (performance.now() - terminadaEn < TERMINADA_HASTA_MS) proxima = window.setTimeout(() => void leerAhora(), TERMINADA_CADA_MS);
+      return;
+    }
+    const p = pizarra;
+    const pausa = pausaDeLectura(
+      {
+        fase: p?.x ?? "e",
+        faltan: p?.o === 1 && (p.m ?? 0) < p.w,
+        rapido: p ? !conCuenta(p.p) : false,
+        sinCambios: performance.now() - cambio,
+        trasElNumero: p?.d ? ahoraMs() / 1000 - roundTime(p.d.r) : null,
+        fallas,
+      },
+      azar,
+    );
+    // El ritmo va de lectura a lectura: con una red lenta, lo que tardó la última no se suma a la pausa.
+    const ms = fallas ? pausa : Math.max(LEER_ENSEGUIDA_MS, pausa - (performance.now() - ultima));
+    proxima = window.setTimeout(() => void leerAhora(), ms);
+  };
+  async function leerAhora(): Promise<void> {
+    if (leyendo || cerrada) return;
+    leyendo = true;
+    ultima = performance.now();
+    window.clearTimeout(proxima);
+    let otraYa = false;
+    try {
+      const r = await leer(donde).catch(() => null);
+      if (cerrada) return;
+      noSeEntiende = r === "no-se-entiende" ? noSeEntiende + 1 : 0;
+      if (!pizarra && (r === "no-esta" || noSeEntiende >= NO_SE_ENTIENDE)) {
+        cerrar();
+        if (vestido) vestido.roto(r === "no-esta" ? "no-esta" : "no-se-entiende");
+        else avisarEnlaceRoto(lang);
+        return;
+      }
+      // Terminó solo si lo dice el servicio. Lo que no se entiende (una página del wifi en el medio) es como no tener internet.
+      noEsta = r === "no-esta" ? noEsta + 1 : 0;
+      if (r && typeof r !== "string" && contador > 0 && r.n > contador) viva = true;
+      if (terminada) {
+        if (!r || typeof r === "string" || quedoVieja(r)) return;
+        seguirLaNoche();
+      }
+      if (noEsta >= YA_NO_ESTA) {
+        terminar();
+        return;
+      }
+      if (!r || typeof r === "string") {
+        fallas++;
+        // Una lectura suelta que falla no se dice: con dos seguidas, sí, y el sorteo que corre sigue igual.
+        avisoDeRed.hidden = fallas < 2;
+        return;
+      }
+      fallas = 0;
+      leida = ultima;
+      avisoDeRed.hidden = true;
+      const p = pizarraDe(r.contenido);
+      if (p?.n && mudanzas < MUDANZAS) {
+        mudanzas++;
+        donde = { id: p.n.i, clave: p.n.k };
+        contador = 0;
+        viva = false;
+        otraYa = true;
+        return;
+      }
+      if (p && r.n > contador) {
+        contador = r.n;
+        cambio = performance.now();
+        pizarra = p;
+        alEntrar ??= p;
+        fijarVersionDelEnlace(p.a);
+        vestido?.alLeer(p);
+      }
+      if (quedoVieja(r)) {
+        terminar();
+        return;
+      }
+      if (pizarra?.l) void bajarLaLista(pizarra.l);
+      decidir();
+    } catch (e) {
+      console.warn("[tinkazo] la noche en vivo", e);
+    } finally {
+      leyendo = false;
+      if (otraYa) void leerAhora();
+      else programar();
+    }
+  }
+
+  /* ---------------------------------------------------------------- volver, dormir, salir */
+
+  let medido = performance.now();
+  let paredMenosMonotono = Date.now() - performance.now();
+  const seCorrio = (): boolean => Math.abs(Date.now() - performance.now() - paredMenosMonotono) > SE_CORRIO_MS;
+  let medicion = 0;
+  const medir = (): void => {
+    if (seCorrio()) {
+      // Durmió, o le cambiaron la hora: la medida de antes ya no vale, tampoco si la de ahora no sale.
+      olvidarLaMedida();
+      hayHora = false;
+      relojMedido = false;
+      yaSeMidio = false;
+    }
+    const esta = ++medicion;
+    medido = performance.now();
+    paredMenosMonotono = Date.now() - performance.now();
+    const seguir = (): void => {
+      if (cerrada || esta !== medicion) return;
+      hayHora = true;
+      darElReloj();
+      decidir();
+    };
+    const tope = window.setTimeout(seguir, ESPERAR_EL_RELOJ_MS);
+    void (op.medir ?? (() => medirElReloj()))()
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(tope);
+        if (esta === medicion) {
+          relojMedido = comprobado();
+          yaSeMidio = true;
+        }
+        seguir();
+      });
+  };
+  const alVolver = (): void => {
+    if (document.visibilityState === "hidden") {
+      window.clearTimeout(proxima);
+      return;
+    }
+    if (performance.now() - medido > MEDIR_AL_VOLVER_MS || seCorrio()) medir();
+    if (performance.now() - ultima >= VOLVER_A_LEER_MS) void leerAhora();
+    else programar();
+  };
+  const alVolverLaRed = (): void => void leerAhora();
+  const enVivo = capa.querySelector<HTMLElement>(".en-vivo") as HTMLElement;
+  /** La pizarra volvió: el servicio había contestado mal un rato, y la noche sigue donde está la sala. */
+  const seguirLaNoche = (): void => {
+    terminada = false;
+    capa.querySelector(".espera-top")?.prepend(enVivo);
+    sonido.hidden = false;
+  };
+  /** La sala terminó la noche y borró su pizarra. Lo que salió queda a la vista, con su comprobante. */
+  const terminar = (): void => {
+    terminada = true;
+    terminadaEn = performance.now();
+    // El nombre que eligió era para esta noche: no queda en un celular que puede ser prestado.
+    olvidarQuienSoy();
+    avisoDeRed.hidden = true;
+    cortarElShow();
+    // Ya no hay nada en vivo ni que suene.
+    enVivo.remove();
+    sonido.hidden = true;
+    if (sorteo && !sorteo.noCoincide && sorteo.vistos > 0 && sorteo.resultado) {
+      verLoQueSalio(sorteo);
+      return;
+    }
+    caras.aviso(t("jvTermino"));
+    const ir = document.createElement("button");
+    ir.type = "button";
+    ir.className = "primary espera-accion";
+    ir.textContent = t("espIrALaPagina");
+    ir.addEventListener("click", () => {
+      if (vestido) return vestido.irse();
+      history.replaceState(null, "", location.pathname + location.search);
+      cerrar();
+    });
+    caras.el.append(ir);
+  };
+  let despierta = true;
+  const tic = window.setInterval(() => {
+    const queda = !terminada && (corriendo !== null || performance.now() - cambio < DESPIERTA_MS);
+    if (queda !== despierta) {
+      despierta = queda;
+      if (queda) mantenerDespierta("juntos");
+      else soltarDespierta("juntos");
+    }
+    if (document.visibilityState !== "hidden" && !corriendo && (seCorrio() || performance.now() - medido > (relojMedido ? MEDIR_CADA_MS : MEDIR_OTRA_VEZ_MS))) medir();
+    if (pizarra?.x === "s" && !corriendo) decidir();
+  }, 250);
+  document.addEventListener("visibilitychange", alVolver);
+  addEventListener("focus", alVolver);
+  addEventListener("online", alVolverLaRed);
+  function cerrar(): void {
+    if (cerrada) return;
+    cerrada = true;
+    cerrarLaComprobacion();
+    cortarElShow();
+    window.clearInterval(tic);
+    window.clearTimeout(proxima);
+    document.removeEventListener("visibilitychange", alVolver);
+    removeEventListener("focus", alVolver);
+    removeEventListener("online", alVolverLaRed);
+    obs?.disconnect();
+    soltarDespierta("juntos");
+    fijarVersionDelEnlace(null);
+    setSoloMirar(false);
+    // El silencio era de esta vista: lo que siga en la página suena como estaba.
+    silenciarPorAhora(estabaCallada);
+    capa.remove();
+  }
+  cerrarLaVista = cerrar;
+
+  linea("jvAbriendo");
+  mantenerDespierta("juntos");
+  // Los dibujos de la espera y el sorteo entero bajan ya, mientras espera: con la sala llena el wifi se pone lento después.
+  void precargarEsperaViva();
+  void bajarElShow().catch(() => undefined);
+  medir();
+  void leerAhora();
+  return true;
+}

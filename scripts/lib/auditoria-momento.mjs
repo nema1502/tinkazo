@@ -26,13 +26,19 @@
  * en un solo renglón. Todo tiene que dar cero. Si no, sale con 1 y dice qué fue y cuándo; si un recorrido se corta, dice también
  * lo que apareció hasta ahí. Deja capturas en `--out`.
  *
+ * Con `--ficha mundo` recorre lo mismo en la pantalla del mundo (#773): la tecla que lanza el juego es la de la página, y el resultado en
+ * grande es la escena de quien ganó, que en el segundo recorrido también se cierra. La orden exacta:
+ *
+ *   VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 pnpm build && pnpm preview &
+ *   CDP_PORT=9684 node scripts/audit-flujo.mjs --ficha mundo --momento --base http://localhost:4173
+ *
  * Usa la cuenta de prueba y la testnet de verdad: corre en esta máquina, con su propio Chrome (`CDP_PORT`). Al terminar cierra
  * ese Chrome con todos sus procesos por su número (en Windows, `taskkill /PID <n> /T /F`), nunca por su nombre.
  */
 import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { launch, sleep } from "./browser.mjs";
+import { enLaPagina, launch, sleep } from "./browser.mjs";
 import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./entrar.mjs";
 import {
   ESCRIBE_EL_SHOW,
@@ -136,10 +142,13 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
     for (const d of [...subarboles, ...propios]) { const p = d.closest && d.closest('.pantalla'); if (p) pantallas.add(p); }
     for (const g of pantallas) {
       if (!seVeMedida(g)) continue;
-      if (!m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVeMedida(el)); }
+      // La escena de quien ganó (#773) llega en dos golpes: primero el nombre, y con el resultado guardado sus botones, juntos. Lo que
+      // trae se anota con los dos. Un aviso encima no vale en ninguno.
+      const armandose = g.matches('.sg') && !g.matches('.sg-lista');
+      if (!armandose && !m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVeMedida(el)); }
       for (const el of g.querySelectorAll("[role='alert'], " + TOCABLE)) {
         if (m.anotadas.has(el) || !seVeMedida(el)) continue;
-        if (el.getAttribute('role') !== 'alert' && m.traia.get(el) === true) continue;
+        if (el.getAttribute('role') !== 'alert' && (armandose || m.traia.get(el) === true)) continue;
         m.anotadas.add(el);
         anotar('aviso-en-grande', nombre(el));
       }
@@ -233,22 +242,6 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
 const esCodigo = (r) => r.type === "Script" || /\.(m?js|wasm)(\?|#|$)/.test(r.url ?? "");
 /** Los destinos de DevTools que son código aparte de la página. */
 const WORKERS = new Set(["worker", "shared_worker", "service_worker"]);
-
-/**
- * Corre `fn` en la página con `args` como argumentos (DevTools los pasa como valores, `Runtime.callFunctionOn` sobre `window`)
- * y devuelve lo que devuelve. Ningún valor se pega adentro de un código: `fn` tiene que bastarse sola, sin nada de afuera.
- */
-async function enLaPagina(page, fn, ...args) {
-  const objectGroup = "auditoria-momento";
-  try {
-    const { result: ventana } = await page.send("Runtime.evaluate", { expression: "window", objectGroup });
-    const r = await page.send("Runtime.callFunctionOn", { functionDeclaration: fn.toString(), objectId: ventana.objectId, arguments: args.map((value) => ({ value })), returnByValue: true, awaitPromise: true, objectGroup });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-    return r.result.value;
-  } finally {
-    await page.send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => undefined);
-  }
-}
 
 /** Un clic de verdad (el gesto que pide la pantalla completa) en el centro del elemento, después de traerlo a la vista. */
 async function clicReal(page, sel) {
@@ -390,15 +383,18 @@ function vigilar(page, port) {
 }
 
 /** Abre la herramienta con la cuenta de prueba y la lista de ejemplo, ya con la red lenta. */
-async function abrirConLaLista(browser, base, lang, grande) {
+async function abrirConLaLista(browser, { base, lang, conMundo }, grande) {
   const page = await browser.open("about:blank");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1362, height: 632, deviceScaleFactor: 1, mobile: false, screenWidth: 1362, screenHeight: 632 });
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: GUARDIA_EN_LA_PAGINA });
   await page.send("Network.enable");
+  // Con el movimiento reducido no hay show, que es la mitad de lo que se mira: hay máquinas que lo piden de fábrica.
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await page.send("Page.navigate", { url: `${base}/?theme=dark&lang=${lang}&red=prueba&grande=${grande ? 1 : 0}#sortear` });
   await esperar(page, "cargar la página", () => document.readyState === "complete" && !!window.__momento);
   const modo = await enLaPagina(page, () => String(sessionStorage.getItem("tinkazo.red")));
   if (modo !== "prueba") throw new Error(`el sitio no abrió en modo de prueba (tinkazo.red=${modo})`);
+  if (conMundo) await esperar(page, "la pantalla del mundo", () => document.body.hasAttribute("data-mundo-vivo"), 20_000);
   await conectarCuentaDePrueba(page);
   // La red del evento, lenta, desde antes de cargar la lista y tocar Sellar.
   await page.send("Network.emulateNetworkConditions", RED_LENTA);
@@ -462,20 +458,33 @@ const saltarElShow = (page) => tocar(page, "#st-skip");
 /** El estadio del show a la vista. */
 const hayShow = () => document.getElementById("stadium").style.display === "block";
 
+/** La lista cerrada. En la pantalla del mundo lo dice el cuerpo de la página: la sección de antes no se ve nunca. */
+const listaCerrada = () => (document.body.hasAttribute("data-mundo-vivo") ? document.body.hasAttribute("data-mundo-despues") : getComputedStyle(document.getElementById("sec-frozen")).display !== "none");
+
+/** El resultado en grande, completo: en la escena de quien ganó, cuando ya están sus botones. */
+const resultadoEnGrande = () => !!document.querySelector(".pantalla:not(.sg), .sg.sg-lista");
+
+/** La tecla de lanzar encendida. En el mundo es la misma tecla de la página, cuando dice Ver el juego. */
+const sePuedeLanzar = () => {
+  const t = document.getElementById("mundo-sigue");
+  return document.body.hasAttribute("data-mundo-vivo") ? !!t && !t.disabled && /^(Ver el juego|Watch the game)$/.test(t.textContent.trim()) : !document.getElementById("btn-draw").disabled;
+};
+
 /** Recorrido 1: Sellar con la espera en grande, hasta cerrar el resultado en grande. */
 async function conLaGrande(browser, o, foto) {
-  const page = await abrirConLaLista(browser, o.base, o.lang, true);
+  const page = await abrirConLaLista(browser, o, true);
   const devtools = vigilar(page, o.cdpPort);
   try {
     return await armadoHastaElFinal(page, devtools, async () => {
       await clicReal(page, "#btn-freeze");
-      await esperar(page, "el sello y la espera en grande", () => !!document.querySelector(".espera") && getComputedStyle(document.getElementById("sec-frozen")).display !== "none", o.selloMax);
+      await esperar(page, "el sello", listaCerrada, o.selloMax);
+      await esperar(page, "la espera en grande", () => !!document.querySelector(".espera"));
       await foto(page, "1-espera-en-grande");
       await esperar(page, "el show, que arranca solo desde la espera", hayShow, 180_000);
       await sleep(2500);
       await foto(page, "1-show");
       await saltarElShow(page);
-      await esperar(page, "el resultado en grande", () => !!document.querySelector(".pantalla"));
+      await esperar(page, "el resultado en grande", resultadoEnGrande);
       // El anuncio: lo que la sala mira mientras se guarda.
       await sleep(6000);
       await foto(page, "1-resultado-en-grande");
@@ -491,15 +500,15 @@ async function conLaGrande(browser, o, foto) {
 
 /** Recorrido 2: Sellar sin la espera en grande y Lanzar el sorteo desde la página, hasta el anuncio. */
 async function desdeLaPagina(browser, o, foto) {
-  const page = await abrirConLaLista(browser, o.base, o.lang, false);
+  const page = await abrirConLaLista(browser, o, false);
   const devtools = vigilar(page, o.cdpPort);
   try {
     return await armadoHastaElFinal(page, devtools, async () => {
       await clicReal(page, "#btn-freeze");
-      await esperar(page, "el sello", () => getComputedStyle(document.getElementById("sec-frozen")).display !== "none", o.selloMax);
-      await esperar(page, "que nazca la ronda", () => !document.getElementById("btn-draw").disabled, 180_000);
+      await esperar(page, "el sello", listaCerrada, o.selloMax);
+      await esperar(page, "que nazca la ronda", sePuedeLanzar, 180_000);
       await foto(page, "2-ronda-lista");
-      await clicReal(page, "#btn-draw");
+      await clicReal(page, o.conMundo ? "#mundo-sigue" : "#btn-draw");
       await esperar(page, "el show", hayShow);
       await sleep(2500);
       await saltarElShow(page);
@@ -508,6 +517,10 @@ async function desdeLaPagina(browser, o, foto) {
       await foto(page, "2-resultado");
       // Como en el recorrido 1: el anuncio dura hasta que la grabación dice en qué quedó.
       await aguardar(page, grabacionTerminada, 60_000);
+      // En el mundo quien ganó siempre queda en grande: el momento termina cuando se cierra.
+      if (!o.conMundo) return;
+      await clicReal(page, ".pantalla [data-cerrar]");
+      await esperar(page, "cerrar el resultado en grande", () => !document.querySelector(".pantalla"));
     });
   } finally {
     devtools.desarmar();
