@@ -40,6 +40,7 @@ Los colores, la tecla, los botones y los paneles son clases de `piezas.css` (`s-
 
 ## El día que se prenda para todos
 
-- La portada nueva baja menos que la de hoy al abrirse, contando las fotos. Pero `scripts/peso-paginas.mjs` no cuenta fotos: suma código, estilos y HTML, y ahí pesa unos 12 KB más, porque comparte página con la herramienta y lleva las dos hojas. Con las banderas de producción pasa su tope. Antes de prenderla se saca de `src/styles.css` lo que era solo de la portada anterior y se vuelve a medir.
-- Las demás páginas bajan bastante menos que hoy: conviene anotar sus medidas nuevas.
-- Con la variable en la CI, `scripts/probar-sitio.mjs` corre junto a `pnpm check:paginas`.
+- Van juntas `VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO`: una publicación de producción con una o dos de las tres no sale. La CI arma el sitio con las tres y le mide el peso, la política de contenido y lo que lee un buscador.
+- La portada nueva baja menos que la de hoy al abrirse, contando las fotos. Pero `scripts/peso-paginas.mjs` no cuenta fotos: suma código, estilos y HTML, y ahí pesa unos 12 KB más, porque comparte página con la herramienta y lleva las dos hojas. Por eso tiene su propia medida, en `MEDIDAS_CARA_NUEVA`. El día que se retire la portada anterior, se saca de `src/styles.css` lo que era solo de ella y se vuelve a medir.
+- Las demás páginas bajan bastante menos que hoy, y también tienen su medida ahí.
+- Las fotos y las figuras no llevan código en el nombre y el navegador las guarda un día. El armado les pone al final una marca de lo que traen (`conVersion`), así un dibujo que cambia se pide de nuevo ese mismo día.

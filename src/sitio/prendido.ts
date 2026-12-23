@@ -25,6 +25,18 @@ export async function conElEntorno<R>(env: Entorno, proceso: Record<string, stri
   }
 }
 
-/** Lo que frena el armado: un valor que no es 1 ni 0. */
+/** Lo que frena el armado: un valor que no es 1 ni 0, en el sitio o en la herramienta. */
 export const problemasDelSitioNuevo = (env: Entorno): string[] =>
-  ["", "0", "1"].includes(env.VITE_SITIO_NUEVO ?? "") ? [] : ["VITE_SITIO_NUEVO va en 1 o en 0."];
+  ["VITE_SITIO_NUEVO", "VITE_MUNDO"].filter((k) => !["", "0", "1"].includes(env[k] ?? "")).map((k) => `${k} va en 1 o en 0.`);
+
+/** Las tres que cambian de cara el sitio, la herramienta y el celular de quien participa. */
+const LAS_TRES = ["VITE_SITIO_NUEVO", "VITE_MUNDO", "VITE_ANOTARSE_NUEVO"] as const;
+/**
+ * En una publicación de producción van las tres o ninguna, para que nadie vea dos caras según por dónde entró. En una vista previa, en
+ * la revisión automática y en esta máquina cada una se puede mirar sola.
+ */
+export function problemasDeLasTres(env: Entorno): string[] {
+  if (env.VERCEL_ENV !== "production") return [];
+  const sin = LAS_TRES.filter((k) => env[k] !== "1");
+  return sin.length === 0 || sin.length === LAS_TRES.length ? [] : [`${LAS_TRES.join(", ")} se prenden y se apagan juntas en producción. Falta poner en 1: ${sin.join(", ")}.`];
+}
