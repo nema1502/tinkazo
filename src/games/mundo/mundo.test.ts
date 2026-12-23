@@ -136,6 +136,8 @@ describe("mundoShow", () => {
     expect(listo).toBe(0);
     expect(document.querySelector(".mundo-ganador")).toBeNull();
     expect(nombresALaVista().length).toBeGreaterThan(1);
+    // Corona a su propio tiempo: ni la sala ni el celular dan por hecho que van a la par.
+    expect(hora.estadoDelShow()?.aSuTiempo).toBe(true);
     hora.soltarElFinal();
     correr(15);
     expect(listo).toBe(1);

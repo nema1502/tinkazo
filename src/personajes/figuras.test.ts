@@ -4,7 +4,7 @@ import { clave, type Clave } from "./clave";
 import { CARAS } from "./dibujos";
 import { armar, elegir, grilla, hueco, MEDIDAS, medidas, nivelPara, PIEZAS, posar, type Eleccion, type Grilla, type Momento, type Nivel } from "./figuras";
 import { leerNombre } from "./genero";
-import { GORRO, NO_VAN, SE_LEE, type Expresion } from "./motor";
+import { GORRO, LLEVA, NO_VAN, SE_LEE, type Expresion } from "./motor";
 import vectores from "./vectores.json";
 
 const NIVELES: readonly Nivel[] = ["chico", "grande"];
@@ -172,7 +172,7 @@ describe("la figura de un nombre", () => {
 
   it("nunca junta dos piezas que se leen mal", () => {
     for (let i = 0; i < 20_000; i++) {
-      const e = elegir(de(`n${i}`)), conLentes = !!CARAS[e.cara]?.[2];
+      const e = elegir(de(`n${i}`)), conLentes = !!CARAS[e.cara]?.split(" ")[2];
       expect(`${e.pelo} ${e.cuerpo}`).not.toMatch(NO_VAN);
       // El pelo claro con lentes se leía como canas, y eso ya dice algo de la persona.
       if (conLentes && e.tonoPelo === "claro") expect(e.pelo).toMatch(GORRO);
@@ -252,6 +252,12 @@ describe("los vectores", () => {
 
   it("ninguna pieza cambió de dibujo ni de lugar", () => {
     expect(huellaDeTodas((e, nivel) => EXPRESIONES.map((gesto) => armar(e, nivel, gesto)))).toBe(vectores.piezas);
+  });
+
+  // Una trenza llega a un costado de la grilla y la mano que saluda al otro: son las únicas que tocan los dos bordes a la vez.
+  it("ni saludando con trenzas, con cada cabeza, cada ropa y cada cosa que se lleva", () => {
+    const todas = PIEZAS.cabezas.flatMap((cabeza) => PIEZAS.cuerpos.flatMap((cuerpo) => (LLEVA[cuerpo] ?? ["nada"]).flatMap((detalle) => PIEZAS.poses.map((pose) => texto(armar({ ...BASE, pelo: "trenzas", cabeza, cuerpo, detalle, pose }, "grande", "saluda"))))));
+    expect(huella(todas.join("\n\n"))).toBe(vectores.trenzas);
   });
 
   it("ninguna pose cambió de dibujo", () => {
