@@ -873,6 +873,29 @@ describe("en otra pestaña se tocó Salir y falta guardar un sorteo de esa cuent
 });
 
 describe("el momento del sorteo no se interrumpe", () => {
+  it("entrar avisa para el saludo, y con un sorteo en marcha no: nada se pone encima", async () => {
+    let avisos = 0;
+    const oir = (): void => void avisos++;
+    document.addEventListener("tinkazo:entro", oir);
+    try {
+      await entrar(puente());
+      expect(avisos).toBe(1);
+      document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+      const p = puente();
+      e.abrirLaVentana(p);
+      await calma();
+      document.querySelector(".in-ventana")?.remove();
+      tecla.anotarSelloEnCurso(true);
+      h.opciones?.alEntrar(ENTRADA);
+      await calma();
+      expect(p.sesion).not.toBeNull();
+      expect(avisos).toBe(1);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+      document.removeEventListener("tinkazo:entro", oir);
+    }
+  });
+
   it("una lectura durante el sello no saca ni repinta: espera a la lista siguiente", async () => {
     const p = puente();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
@@ -1527,6 +1550,71 @@ describe("el cupón del enlace con la sesión propia", () => {
     expect(h.cupones).toEqual([]);
   });
 
+  it("quien tocó Tengo un cupón en Prueba llega a Oficial con la caja abierta, una sola vez, y el pedido no vuelve", async () => {
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: C, dueno: marcaPara(TK) }]));
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const { hayPedidoDePasoDelCupon, pedirPasoDelCupon } = await import("../ui/cupon-paso");
+    pedirPasoDelCupon(false);
+    e.retomar(puente());
+    await calma();
+    expect(h.cupones).toEqual([0]);
+    expect(hayPedidoDePasoDelCupon()).toBe(false);
+  });
+
+  it("con la lista ya escrita, que pasa a Oficial con quien la armó, la caja del cupón se abre igual y nada más se ofrece encima", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<textarea id="ta">Ana\nBeto</textarea>');
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const { hayPedidoDePasoDelCupon, pedirPasoDelCupon } = await import("../ui/cupon-paso");
+    pedirPasoDelCupon(false);
+    e.retomar(puente());
+    await calma();
+    expect(h.cupones).toEqual([0]);
+    expect(hayPedidoDePasoDelCupon()).toBe(false);
+    // Preparar el aparato no lo pidió nadie: con la lista a medio armar sigue esperando.
+    expect(h.preparar).not.toHaveBeenCalled();
+  });
+
+  it("un cupón que llegó en el enlace, sin que nadie lo haya tocado, no se abre encima de la lista que se está armando", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<textarea id="ta">Ana\nBeto</textarea>');
+    sessionStorage.setItem("tinkazo.cupon", CUPON);
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(h.cupones).toEqual([]);
+  });
+
+  it("si lo pidió en Prueba y el servicio no atiende el cupón ahora, lo dice una vez y el pedido no vuelve en cada carga", async () => {
+    h.atiendeCupon = false;
+    const { hayPedidoDePasoDelCupon, pedirPasoDelCupon } = await import("../ui/cupon-paso");
+    pedirPasoDelCupon(false);
+    await entrar(puente());
+    expect(h.cupones).toEqual([]);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Ahora no se puede usar un cupón. Probá de nuevo más tarde.");
+    expect(hayPedidoDePasoDelCupon()).toBe(false);
+  });
+
+  it("Tengo un cupón de la ventana del modo abre la caja, y si el servicio no lo atiende lo dice", async () => {
+    await entrar(puente());
+    tecla.hacerDeLaTecla("abrir-cupon");
+    await calma();
+    expect(h.cupones).toEqual([1]);
+    h.atiendeCupon = false;
+    tecla.hacerDeLaTecla("abrir-cupon");
+    await calma();
+    expect(h.cupones).toEqual([1]);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Ahora no se puede usar un cupón. Probá de nuevo más tarde.");
+  });
+
+  it("Tengo un cupón nunca se abre en el momento del sorteo", async () => {
+    await entrar(puente());
+    tecla.anotarSelloEnCurso(true);
+    tecla.hacerDeLaTecla("abrir-cupon");
+    await calma();
+    expect(h.cupones).toEqual([]);
+    tecla.anotarSelloEnCurso(false);
+  });
+
   it("nunca en el momento del sorteo: con un sello en curso, espera a la lista siguiente", async () => {
     sessionStorage.setItem("tinkazo.cupon", CUPON);
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
@@ -1542,7 +1630,7 @@ describe("el cupón del enlace con la sesión propia", () => {
 
 describe("la vuelta 1 de la tercera tanda de la revisión", () => {
   const linea = (): string | null | undefined => document.getElementById("llave-espera")?.textContent;
-  const tocar = (toque: "recibir-del-mes" | "abrir-preparar" | "abrir-sumar"): void => tecla.hacerDeLaTecla(toque);
+  const tocar = (toque: "recibir-del-mes" | "abrir-preparar" | "abrir-sumar" | "abrir-cupon"): void => tecla.hacerDeLaTecla(toque);
 
   it("Recibir mis sorteos del mes dice que espera, no pide dos veces, y al volver dice cómo salió", async () => {
     let soltar: (r: string) => void = () => undefined;
@@ -1577,7 +1665,7 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     expect(linea()).toBe(texto);
   });
 
-  it.each(["recibir-del-mes", "abrir-preparar", "abrir-sumar"] as const)("si lo de la llave no está, %s no queda mudo: la línea dice que no se pudo", async (toque) => {
+  it.each(["recibir-del-mes", "abrir-preparar", "abrir-sumar", "abrir-cupon"] as const)("si lo de la llave no está, %s no queda mudo: la línea dice que no se pudo", async (toque) => {
     await entrar(puente());
     h.sinLlave = true;
     tocar(toque);

@@ -40,6 +40,22 @@ describe("la guardia que el auditor mete en la página", () => {
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["ventana-de-la-pagina", expect.stringContaining("modal-back")]]);
   });
 
+  it("la escena de quien ganó llega en dos golpes: sus botones valen con el resultado, y un aviso encima o un botón de después no", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML("beforeend", `<div class="sala pantalla sg"><h2>Ana</h2></div>`);
+    await calma();
+    const escena = document.querySelector(".sg") as HTMLElement;
+    escena.insertAdjacentHTML("beforeend", `<button id="siguiente-premio">Siguiente</button><button id="cerrar">Cerrar</button>`);
+    escena.classList.add("sg-lista");
+    await calma();
+    escena.insertAdjacentHTML("beforeend", `<p role="alert" id="aviso">Algo pasó</p><button id="tarde">Preparar este aparato</button>`);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("#aviso")],
+      ["aviso-en-grande", expect.stringContaining("#tarde")],
+    ]);
+  });
+
   it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
     document.body.innerHTML = `<button>Cerrar</button><p>¿Estás en la lista?</p>`;
     momento().armar(REGLAS_DEL_MOMENTO);
@@ -272,10 +288,17 @@ describe("lo que imprime el auditor", () => {
   });
 
   it("no arma código para la página pegando valores adentro: los pasa como argumentos", () => {
-    const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
+    const leer = (f: string): string => readFileSync(join(process.cwd(), "scripts", "lib", f), "utf8");
+    const codigo = leer("auditoria-momento.mjs");
     expect(codigo).not.toMatch(/\$\{\s*JSON\.stringify/);
     expect(codigo).not.toMatch(/page\.(eval|waitFor)\(/);
-    expect(codigo).toMatch(/Runtime\.callFunctionOn/);
+    expect(codigo).toMatch(/import \{ enLaPagina, [^}]+\} from "\.\/browser\.mjs"/);
+    // La función que los pasa la usan todos los recorridos, y vive con lo del navegador.
+    const pasa = readFileSync(join(process.cwd(), "scripts/lib/browser.mjs"), "utf8").split("export async function enLaPagina")[1] ?? "";
+    expect(pasa).toContain("Runtime.callFunctionOn");
+    expect(pasa).not.toContain("JSON.stringify");
+    // El recorrido de la pantalla del mundo usa la misma ayuda.
+    expect(leer("flujo-mundo.mjs")).not.toMatch(/\$\{\s*JSON\.stringify/);
   });
 
   it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {

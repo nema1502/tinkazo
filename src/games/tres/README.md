@@ -27,6 +27,9 @@ Por eso el 3D hereda la justicia, el ritmo y los auditores sin tocarlos: si en e
 | `motor.ts` | Carga three.js (con `import`, solo desde el módulo `-3d`), crea el renderer debajo del lienzo de PixiJS, sigue el tamaño, la calidad, `destruir()`. `definir3D(fabrica)`. | **Nunca** (trae three.js) |
 | `escena.ts` | Cielo por tema (día y atardecer), luces, niebla, suelo, `esparcirPorHash`, `SombrasDeContacto`, `Rafagas` (polvo, chispas) y `PapelPicado`. | Nunca |
 | `figuras.ts` | `pieza`, `Geometrias`, `Materiales`, `Instancias` (200 iguales de una vez), `crearPersona`. | Nunca |
+| [`gente/`](gente/README.md) | La gente de la lista en 3D: `crearGente`, `posar`, `sostener`, y lo que lleva en la mano. Es la única manera de poner una persona en un juego. | Nunca |
+| `fiesta.ts` | El contrato con la fiesta de quien ganó: dónde va la tarima, qué recibe quien gana, qué cae del cielo y qué hace tu mundo desde el golpe. | Nunca |
+| `fiesta/` | La fiesta: los pasos (`pasos.ts`, puro), la escena (`escena.ts`), el premio hecho objeto (`cosas.ts`), y cómo el juego se queda vivo cuando el estadio cierra (`huesped.ts`, `puente.ts`). | No (la usa el enchufe) |
 | `prueba.ts` | `compararPuestos`: la prueba de igualdad de posiciones 2D y 3D. | Solo en pruebas |
 
 La regla de oro del peso: **el archivo de tu juego en 2D no importa `motor.ts`, `escena.ts` ni `figuras.ts`**, ni `three`. Solo `tipos.ts`, `enchufe.ts` y `etiquetas-pixi.ts`. Una prueba (`tres.test.ts`) lo vigila. three.js viaja en un trozo aparte (`three`, unos 124 kB comprimidos) que `vite.config.ts` comparte entre todos los juegos: se baja una vez por sesión y solo con el 3D prendido.
@@ -186,7 +189,7 @@ Creá `const et = new Etiquetas3D(S)` una vez (paso 4, si hay `v3`) y en cada cu
 et.poner(quienes.map((i) => ({ id: i, nombre: names[i]!, prioridad: i === nombra ? PRIORIDAD_SIEMPRE : 0 })), (id) => v3.pantallaDe(id), todas);
 ```
 
-Las fichas son las de siempre (`S.chip`), con la letra legible de la casa. `repartirEtiquetas` las reparte: manda la de más `prioridad` (quien va adelante, quien nombra el relator), después la más cercana a la cámara; cada una prueba arriba de su cabeza y, si choca con otra ficha o con la cara de otra figura, un escalón más arriba, uno más abajo o corrida de lado; si ni así cabe, ese cuadro no se muestra. `todas` son los `id` de las figuras sin ficha cuya cara tampoco se tapa. `S.tags` (el de los juegos del 2D) sigue sirviendo si tu cámara es `perfilFiel`: la guardia de nombres del estadio ya lo respeta.
+Las fichas son las de siempre (`S.chip`), con la letra legible de la casa. `repartirEtiquetas` las reparte: manda la de más `prioridad` (quien va adelante, quien nombra el relator), después la más cercana a la cámara; cada una prueba arriba de su cabeza y, si choca con otra ficha o con la cara de otra figura, un escalón más arriba, uno más abajo o corrida de lado; si ni así cabe, ese cuadro no se muestra. Las de `PRIORIDAD_SIEMPRE` se muestran igual, se quedan en el lugar del cuadro anterior mientras sirva y al lado del borde se corren lo justo. `todas` son los `id` de las figuras sin ficha cuya cara tampoco se tapa. `S.tags` (el de los juegos del 2D) sigue sirviendo si tu cámara es `perfilFiel`: la guardia de nombres del estadio ya lo respeta.
 
 `pantallaDe(id)` de tu vista: `motor.pantalla([x, yCabeza, z], [x, 0, z])`, con la última posición 3D de la figura `id`.
 
@@ -225,3 +228,28 @@ Y una prueba de que tu vista usa el mapa de la casa (que `mapa.a3D` es lo que se
 ## Cómo se prueba a mano
 
 `pnpm dev` y `http://localhost:5173/?demo=trompo&motor=3d` (o `?pose=trompo&motor=3d&auditar=3d` para la escena fija). Sin `motor=3d`, un juego se ve en 3D solo si está en la lista de `ofrecidos.ts` (los aprobados: ahí es lo que ve todo aparato con WebGL, sin interruptor); los demás, en PixiJS. `?calidad=minima` muestra lo que ve un equipo sin placa de video. Para que tu juego entre a la lista, hace falta que gane la comparación a ciegas y que pase la medida de rendimiento (`scripts/medir-3d.mjs`). El modo para compartir recorta partículas y abre como mucho en el nivel medio.
+
+## La fiesta de quien ganó
+
+Con el golpe, el mundo no se va: el estadio se cierra y la vista queda viva atrás de la placa con el nombre. La cámara viaja a una tarima, quien ganó sube, se pone de oro y ataja su premio, y la gente de la lista festeja. **Un juego que no dice nada ya la tiene.** Para hacerla suya, la vista suma `fiesta`:
+
+```ts
+const vista: Vista3D<Entrada> & ConFiesta = {
+  frame, pantallaDe, destruir,
+  conSuGente: true,
+  fiesta: () => ({
+    lugar: { x: 0, y: 0, z: 9, giro: 0, alto: 2.2 },
+    obsequio: (k) => ({ cosa: coronas[k], donde: "cabeza" }),
+    gente: { donde: lugarDe, sacar: esconder },
+    pintar: (tau) => prenderLaCiudad(tau),
+    cae: (tau) => llover(tau),
+  }),
+};
+```
+
+- **`lugar.giro` elige qué se ve atrás:** la cámara se para enfrente de quien ganó. Buscá lo mejor de tu mundo y dejá lugar libre alrededor.
+- **`fiesta` se llama una sola vez, en el golpe.** Nada de lo que haga falta se arma ahí, y nada de antes dice quién ganó.
+- **Nadie está dos veces.** Si tu juego dibuja gente que no son los muñecos de la lista, ponele a cada malla o grupo el nombre `PERSONA_DE_ANTES` (`figuras.ts`): la fiesta la esconde, con su sombra y lo que lleve.
+- **`frame` sigue llegando después de que el juego terminó,** con tu última entrada y `t` que avanza. No guardes en la entrada nada que necesite al estadio.
+- **Todo es función de `tau`,** los segundos desde el golpe: la misma hora pinta lo mismo, en la sala y en el celular de quien mira.
+- En un aparato que ya iba a los saltos, o si se pierde la placa, sigue la escena en cuadritos (`src/ui/show/escena.ts`).
