@@ -156,49 +156,64 @@ function textoPlano(f: Frases): string {
   return [f.saludo, "", f.lista, "", `${f.boton}:`, ENLACE_OFICIAL, "", f.gratis, "", f.ajeno].join("\n");
 }
 
-/** Los colores del tema claro de la marca (`docs/marca.md`), con tinta sobre el amarillo del botón. */
-const TINTA = "#191919";
-const TINTA_2 = "#4b4437";
-const PAPEL = "#fff6e9";
-const MAGENTA = "#e93d9c";
-const AMARILLO = "#ffc629";
+/**
+ * Cómo se ven los correos. Todo va en cada etiqueta, porque muchos lectores borran la hoja de estilos: sin ella queda la carta clara, que
+ * se lee entera. La hoja suma una sola cosa, los colores de la noche para quien lee en oscuro. No hay ninguna imagen: la marca es de letras
+ * y la tecla es un enlace con fondo, así que con las imágenes bloqueadas se ve igual.
+ */
+const NOCHE_DEL_CORREO =
+  "@media (prefers-color-scheme: dark) { .t, .c, .e { color: #fff6e9 !important } .t { background: #171126 !important } " +
+  ".c { background: #221a33 !important } .c { border-color: #0f0a1c !important } .m { background: #32264a !important } " +
+  ".k { color: #d8cfe6 !important } .e { background: #322843 !important } }";
+export const PARRAFO = "font-size:17px;line-height:1.5;margin:0 0 16px;";
+/** La única acción de la carta. */
+const TECLA =
+  "display:inline-block;padding:16px 20px 14px;background:#ff5cb3;color:#191919;border-bottom:6px solid #9c1f63;border-radius:16px;" +
+  "font-size:18px;line-height:1.2;font-weight:900;text-align:center;text-decoration:none;";
+/** La dirección escrita, para quien no puede tocar la tecla: se toca igual, y no va azul ni subrayada. */
+export const DIRECCION =
+  "display:inline-block;padding:10px 14px;background:#f4ead9;color:#191919;border-radius:12px;font-weight:bold;text-decoration:none;word-break:break-all;";
 
-/** Una tarjeta del correo, en un idioma. Todo lo que cambia va escapado. */
-function tarjeta(idioma: IdiomaDelCorreo, f: Frases, separada: boolean): string {
-  const parrafo = "font-size:17px;line-height:1.5;margin:0 0 16px;";
-  const caja =
-    `max-width:480px;margin:${separada ? "24px" : "0"} auto 0;background:#ffffff;border:3px solid ${TINTA};` +
-    `border-radius:12px;box-shadow:6px 6px 0 ${TINTA};padding:24px;`;
-  const boton =
-    `display:inline-block;padding:16px 28px;background:${AMARILLO};color:${TINTA};border:3px solid ${TINTA};border-radius:10px;` +
-    `box-shadow:3px 3px 0 ${TINTA};font-size:18px;font-weight:bold;text-decoration:none;`;
-  // La cifra de sorteos va en negrita: es lo que la persona busca con la vista.
-  const lista = escaparHtml(f.lista).replace(escaparHtml(f.cuantos), `<strong>${escaparHtml(f.cuantos)}</strong>`);
+/** Una carta: la marca arriba y lo que dice abajo, en su idioma. Lo que va adentro ya viene escapado. */
+export function carta(idioma: IdiomaDelCorreo, adentro: readonly string[], separada = false): string {
   return [
-    `<div lang="${idioma}" style="${caja}">`,
-    `  <p style="margin:0 0 20px;font-size:28px;font-weight:900;letter-spacing:0.02em;">TINKA<span style="color:${MAGENTA};">ZO</span></p>`,
-    `  <p style="${parrafo}">${escaparHtml(f.saludo)}</p>`,
-    `  <p style="${parrafo}">${lista}</p>`,
-    `  <p style="margin:24px 0;"><a href="${escaparHtml(ENLACE_OFICIAL)}" style="${boton}">${escaparHtml(f.boton)}</a></p>`,
-    `  <p style="font-size:15px;line-height:1.5;margin:0 0 12px;">${escaparHtml(f.gratis)}</p>`,
-    `  <p style="font-size:14px;line-height:1.5;margin:0;color:${TINTA_2};">${escaparHtml(f.ajeno)}</p>`,
+    `<div lang="${idioma}" class="c" style="max-width:480px;margin:${separada ? "24px" : "0"} auto 0;background:#ffffff;color:#191919;border-bottom:8px solid #dccfb8;border-radius:24px;overflow:hidden;">`,
+    '  <p class="m" style="margin:0;padding:15px 24px 14px;background:#171126;color:#fff6e9;font-size:26px;line-height:1.2;font-weight:900;letter-spacing:0.02em;">TINKA<span style="color:#ff5cb3;">ZO</span></p>',
+    '  <div style="padding:24px 24px 10px;">',
+    ...adentro.map((l) => `    ${l}`),
+    "  </div>",
     "</div>",
   ].join("\n");
 }
 
-function paginaHtml(idioma: IdiomaDelCorreo, asunto: string, tarjetas: string[]): string {
+/** Las palabras de la bienvenida, en su carta. Todo lo que cambia va escapado. */
+function tarjeta(idioma: IdiomaDelCorreo, f: Frases, separada: boolean): string {
+  // La cifra de sorteos va en negrita: es lo que la persona busca con la vista.
+  const lista = escaparHtml(f.lista).replace(escaparHtml(f.cuantos), `<strong>${escaparHtml(f.cuantos)}</strong>`);
+  return carta(idioma, [
+    `<p style="${PARRAFO}">${escaparHtml(f.saludo)}</p>`,
+    `<p style="${PARRAFO}">${lista}</p>`,
+    `<p style="margin:24px 0;"><a href="${escaparHtml(ENLACE_OFICIAL)}" style="${TECLA}">${escaparHtml(f.boton)}</a></p>`,
+    `<p style="font-size:16px;line-height:1.5;margin:0 0 12px;">${escaparHtml(f.gratis)}</p>`,
+    `<p class="k" style="font-size:15px;line-height:1.5;margin:0 0 14px;color:#4b4437;">${escaparHtml(f.ajeno)}</p>`,
+  ], separada);
+}
+
+/** La página entera de un correo, con sus cartas. */
+export function paginaHtml(idioma: IdiomaDelCorreo, asunto: string, cartas: readonly string[]): string {
   return [
     "<!doctype html>",
     `<html lang="${idioma}">`,
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="color-scheme" content="light">',
-    '<meta name="supported-color-schemes" content="light">',
+    '<meta name="color-scheme" content="light dark">',
+    '<meta name="supported-color-schemes" content="light dark">',
     `<title>${escaparHtml(asunto)}</title>`,
+    `<style>${NOCHE_DEL_CORREO}</style>`,
     "</head>",
-    `<body style="margin:0;padding:24px 16px;background:${PAPEL};font-family:Arial,Helvetica,sans-serif;color:${TINTA};">`,
-    ...tarjetas,
+    '<body class="t" style="margin:0;padding:24px 14px;background:#fff6e9;font-family:Arial,Helvetica,sans-serif;color:#191919;">',
+    ...cartas,
     "</body>",
     "</html>",
   ].join("\n");

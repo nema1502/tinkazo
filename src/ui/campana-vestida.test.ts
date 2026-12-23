@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * La cara nueva del panel de una campaña: agrega dibujos y nada más. Lo que el panel dice y lo que se puede tocar tiene que ser lo mismo
+ * con ella y sin ella, en cada vista. Sin el mundo y sin el sitio con la cara nueva, no baja.
+ */
+vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
+
+import { type CaraDelPanel, caraDelPanel, ponerCaraDelPanel } from "../campana/cara-del-panel";
+import { leerCampana } from "../campana/modelo";
+import { ponerPaso, reiniciarElPuente } from "../campana/puente";
+import { guardarOrg } from "../sala/campana-org";
+import { type Mundo, type Panel, SALA, abrirInscripcion, alta, boton, campanaDeArchivo, cerrarTodos, mundo, nuevoPanel, suelta, vistaDe } from "./campana-sala-mundo";
+import { montarPanelDeCampana } from "./campana-sala";
+import "./campana-vestida";
+
+const vestida = caraDelPanel() as CaraDelPanel;
+const GENTE = ["Quinua Uno", "Quinua Dos", "Quinua Tres"];
+const dibujos = (e: Element): Element[] => [...e.querySelectorAll('[class^="cv-"], [class*=" cv-"]')];
+
+/** Lo que lee y toca una persona, sin los dibujos. */
+function loQueDice(raiz: Element): string[] {
+  const copia = raiz.cloneNode(true) as Element;
+  for (const d of dibujos(copia)) d.remove();
+  return [copia.textContent ?? "", ...[...copia.querySelectorAll("button, a, input")].map((b) => `${b.outerHTML}`)];
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="lista-cab"></div><div id="origenes"></div>';
+  ponerCaraDelPanel(null);
+  reiniciarElPuente();
+});
+afterEach(() => {
+  cerrarTodos();
+  vi.unstubAllEnvs();
+  delete document.body.dataset.mundo;
+});
+
+async function conGente(cara: CaraDelPanel | null): Promise<{ m: Mundo; p: Panel }> {
+  ponerCaraDelPanel(cara);
+  const m = mundo(), p = nuevoPanel(m);
+  await abrirInscripcion(m, p);
+  for (const [i, nombre] of GENTE.entries()) await alta(m, i + 1, nombre);
+  await suelta(6);
+  return { m, p };
+}
+
+async function yaSorteada(cara: CaraDelPanel | null): Promise<Panel> {
+  ponerCaraDelPanel(cara);
+  const m = mundo(), leida = leerCampana(JSON.parse(JSON.stringify(campanaDeArchivo({ premios: ["400000000", "400000000"] }))));
+  if (!leida.ok) throw new Error(leida.campo);
+  m.deps.campanaDeSala = async () => leida.campana;
+  guardarOrg(m.almacen, { sala: SALA, fase: "sorteada" });
+  m.sala.fase = "sorteada";
+  const p = nuevoPanel(m);
+  await vi.waitFor(() => expect(vistaDe(p)).toBe("sorteada"));
+  await suelta(3);
+  ponerPaso({ paso: "resultado", otraBilletera: false, enMano: true, filas: GENTE.slice(0, 2).map((nombre, i) => ({ cuenta: `c${i}`, nombre, avisada: false, alta: "esperando" })) });
+  await suelta(6);
+  return p;
+}
+
+describe("sin la cara nueva", () => {
+  it("el panel sale sin un solo dibujo", async () => {
+    const { p } = await conGente(null);
+    expect(vistaDe(p)).toBe("abierta");
+    expect(dibujos(p.raiz)).toEqual([]);
+  });
+
+  it("no baja si falta el mundo o si el sitio se armó sin la cara nueva", () => {
+    const codigo = readFileSync("src/ui/campana-arranque.ts", "utf8");
+    expect(codigo).toContain('import.meta.env.VITE_SITIO_NUEVO === "1" && document.body.dataset.mundo === "1" ? conTope(cargaOpcional(import("./campana-vestida")))');
+    expect(codigo.match(/campana-vestida/g)).toHaveLength(1);
+  });
+
+  it("su hoja no toca nada que no esté en el mundo", () => {
+    const hoja = readFileSync("src/campana/campana-vestida.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const regla of hoja.matchAll(/(?:^|[{}])\s*([^@{}]*(?:\.cpo-|\bheader\b|#sec-participants|\.campana-grande\.sala|button)[^{}]*)\{/g)) {
+      for (const parte of (regla[1] ?? "").split(/,(?![^(]*\))/)) expect(parte.trim()).toMatch(/^(?::root\S* )?body\[data-mundo\]|\.cv-|\.s-ganan/);
+    }
+  });
+});
+
+describe("con la cara nueva", () => {
+  it("con la inscripción abierta dice y ofrece lo mismo, y cada persona tiene su dibujo", async () => {
+    const antes = loQueDice((await conGente(null)).p.raiz);
+    cerrarTodos();
+    const { p } = await conGente(vestida);
+    expect(loQueDice(p.raiz)).toEqual(antes);
+    expect(p.raiz.querySelectorAll("#cpo-ul > .cpo-fila > .cv-cara svg")).toHaveLength(GENTE.length);
+    expect(p.raiz.querySelectorAll(".cv-gente > .cv-p svg")).toHaveLength(GENTE.length);
+  });
+
+  it("quien llega entra primero, de un salto, y quien ya estaba no se dibuja de nuevo", async () => {
+    const { m, p } = await conGente(vestida);
+    const estaban = [...p.raiz.querySelectorAll(".cv-gente > .cv-p")];
+    await alta(m, 4, "Quinua Cuatro");
+    await suelta(6);
+    const hay = [...p.raiz.querySelectorAll<HTMLElement>(".cv-gente > .cv-p")];
+    // La caja muestra una o dos filas: lo que va primero es lo que se ve.
+    expect(hay[0]?.dataset.de).toBe("Quinua Cuatro");
+    expect(hay[0]?.className).toContain("cv-llega");
+    expect(hay.slice(1)).toEqual(estaban);
+  });
+
+  it("con más gente de la que entra, quien llega salta sola, sale la más vieja y las demás son las mismas", () => {
+    const capa = document.createElement("div");
+    capa.innerHTML = '<p class="cg-cuenta"></p>';
+    const hay = (): HTMLElement[] => [...capa.querySelectorAll<HTMLElement>(".cv-p")];
+    vestida.grande(capa, 80);
+    const antes = hay();
+    vestida.grande(capa, 81);
+    expect(hay()).toHaveLength(60);
+    expect(hay().slice(1)).toEqual(antes.slice(0, 59));
+    expect(hay().filter((e) => e.classList.contains("cv-llega")).map((e) => e.dataset.de)).toEqual(["Persona 81"]);
+    // Si alguien se va, vuelve a entrar al fondo quien no cabía, sin saltar y sin mover a nadie.
+    vestida.grande(capa, 80);
+    expect(hay().slice(0, 59)).toEqual(antes.slice(0, 59));
+    expect(hay().at(-1)?.dataset.de).toBe("Persona 21");
+    expect(hay().some((e) => e.classList.contains("cv-llega"))).toBe(false);
+  });
+
+  it("la cara que llega tarde se pone sola, sin tocar nada", async () => {
+    const m = mundo();
+    montarPanelDeCampana(m.deps, true);
+    const raiz = document.querySelector("#cpo-panel") as HTMLElement;
+    expect(dibujos(raiz)).toEqual([]);
+    ponerCaraDelPanel(vestida);
+    expect(raiz.querySelectorAll(".cv-escena .s-alza")).toHaveLength(1);
+  });
+
+  it("un botón apagado se ve apagado, también el principal y los de cada fila", () => {
+    const hoja = readFileSync("src/campana/campana-vestida.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const deBotones = [...hoja.matchAll(/([^{}]*\bbutton[^{}]*)\{([^{}]*)\}/g)].map(([, cual = "", como = ""]) => ({ cual: cual.trim(), como }));
+    const apagado = deBotones.filter((r) => r.cual.includes("button:disabled"));
+    expect(apagado).toHaveLength(1);
+    expect(apagado[0]?.como).toMatch(/background: var\(--field\); color: var\(--muted\); box-shadow: none;.*cursor: not-allowed/);
+    // Le gana a cualquier otra regla de botón del panel: pesa un id más que la que más pesa.
+    const ids = (cual: string): number => Math.max(...[...cual.matchAll(/:not\(((?:#_)+)\)/g)].map((x) => (x[1] ?? "").length / 2), 0);
+    const demas = deBotones.filter((r) => r !== apagado[0]).map((r) => ids(r.cual));
+    expect(ids(apagado[0]?.cual ?? "")).toBeGreaterThan(Math.max(...demas));
+  });
+
+  it("en la pantalla grande, Mandar y Copiar van como los demás botones", () => {
+    const hoja = readFileSync("src/campana/campana-vestida.css", "utf8");
+    const como = /body\[data-mundo\] \.campana-grande \.cpo-enlace-qr button:not\(#_#_\) \{([^}]*)\}/.exec(hoja)?.[1] ?? "";
+    for (const x of ["border: 0", "border-radius: 15px", "background: var(--s-boton)", "box-shadow: 0 5px 0 var(--s-canto-boton)"]) expect(como).toContain(x);
+  });
+
+  it("todo lo que agrega está escondido para el lector de pantalla y no lleva ningún nombre", async () => {
+    const { p } = await conGente(vestida);
+    for (const d of dibujos(p.raiz).filter((e) => !e.parentElement?.closest('[aria-hidden="true"]'))) {
+      expect(d.getAttribute("aria-hidden")).toBe("true");
+      expect(d.textContent).toBe("");
+    }
+  });
+
+  it("antes de abrir va una persona por premio, con lo suyo en alto", async () => {
+    ponerCaraDelPanel(vestida);
+    const m = mundo(), p = nuevoPanel(m);
+    expect(p.raiz.querySelectorAll(".cv-escena .s-alza")).toHaveLength(1);
+    boton(p, "Elegir el archivo");
+    const quieta = p.raiz.querySelector(".cv-escena .s-alza");
+    p.pintar();
+    expect(p.raiz.querySelector(".cv-escena .s-alza")).toBe(quieta);
+  });
+
+  it("el dorado es de quienes ganaron, y el panel dice lo mismo que sin ella", async () => {
+    const antes = loQueDice((await yaSorteada(null)).raiz);
+    cerrarTodos();
+    reiniciarElPuente();
+    const p = await yaSorteada(vestida);
+    expect(loQueDice(p.raiz)).toEqual(antes);
+    expect(p.raiz.querySelectorAll(".cv-escena .s-oro")).toHaveLength(2);
+    expect(p.raiz.querySelectorAll("#cpo-ganadoras .cv-cara")).toHaveLength(2);
+    expect((await conGente(vestida)).p.raiz.querySelector(".s-oro")).toBeNull();
+  });
+
+  it("la pantalla grande dibuja cuánta gente hay sin nada que salga de sus nombres", () => {
+    const capa = document.createElement("div");
+    capa.innerHTML = '<p class="cg-cuenta"></p>';
+    vestida.grande(capa, 0);
+    expect(capa.querySelector<HTMLElement>(".cv-gente")?.hidden).toBe(true);
+    vestida.grande(capa, 5);
+    expect([...capa.querySelectorAll<HTMLElement>(".cv-p")].map((e) => e.dataset.de)).toEqual([5, 4, 3, 2, 1].map((n) => `Persona ${n}`));
+    vestida.grande(capa, 900);
+    expect(capa.querySelectorAll(".cv-p")).toHaveLength(60);
+    expect(readFileSync("src/ui/campana-grande.ts", "utf8")).toContain("caraDelPanel()?.grande(capa, d.total)");
+  });
+});
