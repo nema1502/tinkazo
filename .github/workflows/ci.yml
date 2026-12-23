@@ -183,6 +183,25 @@ jobs:
         run: VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-nueva
       - name: Peso de la página del celular con la cara nueva
         run: node scripts/peso-participar.mjs --dist dist-cara-nueva --cara-nueva
+      # La cara nueva entera, como se publica, y con los nombres de los enlaces (VITE_NOMBRES): las variables juntas cambian el
+      # HTML, las hojas y los textos de casi todas las páginas. Con cada una sola no se ve lo que una le hace a la otra: la hoja de la
+      # herramienta volvía a la página del celular.
+      - name: Armado con la cara nueva entera
+        run: VITE_NOMBRES=1 VITE_SITIO_NUEVO=1 VITE_MUNDO=1 VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-entera
+      - name: Peso y política de contenido con la cara nueva entera
+        run: |
+          node scripts/peso-participar.mjs --dist dist-cara-entera --cara-nueva
+          node scripts/peso-paginas.mjs dist-cara-entera --cara-nueva
+          node scripts/check-politica-de-guiones.mjs dist-cara-entera
+          node scripts/check-armado.mjs dist-cara-entera
+      # Los nombres de los enlaces solos (VITE_NOMBRES, issue 535), que se pueden prender antes que la cara nueva: suman una página, que
+      # tiene que cumplir la política de contenido, y no pueden sumarle nada a la del celular.
+      - name: Armado, peso y política de contenido con los nombres de los enlaces
+        run: |
+          VITE_NOMBRES=1 pnpm exec vite build --outDir dist-nombres
+          node scripts/peso-participar.mjs --dist dist-nombres
+          node scripts/peso-paginas.mjs dist-nombres
+          node scripts/check-politica-de-guiones.mjs dist-nombres
       # La portada y las páginas de lectura también tienen tope: lo que pesaban al anotarlo más un 3 % (scripts/lib/peso-paginas.mjs).
       - name: Peso de la portada y las páginas de lectura
         run: node scripts/peso-paginas.mjs
