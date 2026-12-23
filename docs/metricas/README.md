@@ -118,6 +118,39 @@ Las medianas van por camino y por quién mandó el sorteo (`regimenes`): hasta e
 
 **Las selladoras y el código de la cuenta de la llave de `caminos.json` ya son los reales** (las selladoras de la red principal desde el 20 de diciembre de 2026). El `costos-mainnet.json` versionado se generó otra vez con ellas el 21 de diciembre de 2026, y una prueba (`src/costos-vista.test.ts`) falla si la configuración es real y el archivo dice que se hizo con la de prueba. A esa fecha ningún sello salió por la llave en la red principal, así que sigue en cero. Cuando salgan, los sellos con la llave se clasifican solos en la próxima corrida. Si algún día vuelve a haber un bloque marcado `prueba: true`, el guion lo ignora y avisa. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
 
+## La línea de base: lo que costaba antes de la llave
+
+`linea-de-base-mainnet.json` es la foto de lo que costaba un sorteo en la red principal antes del primer sello con la llave. Está cortada en el ledger 66140950, el 22 de diciembre de 2026 a las 23:22 en Bolivia (23 de diciembre, 03:22 UTC). Contra ese archivo se compara lo que cueste con la llave, así que **no se cambia nunca**. Lo que se actualiza es `costos-mainnet.json`.
+
+**Qué entra.** Cada sello desde el 30 de noviembre de 2026 por el camino `firma-de-hoy`: lo firma quien organiza con la firma conjunta del proveedor de billeteras, y el sorteo lo manda nuestro servidor. Son 13, del 13 al 25, cada uno con los hashes de sus transacciones, las comisiones, los créditos y las horas.
+
+**Qué no entra en las medianas.** Los sorteos 16 y 20 están en la lista, pero quedaron sellados y sin sortear: pagaron el sello y no tienen comisión del sorteo. Las medianas salen de los otros 11.
+
+| Mediana de los 11 | Stroops | XLM |
+|---|---|---|
+| Comisión del sello | 814 082 | 0,0814082 |
+| Comisión del sorteo | 669 474 | 0,0669474 |
+| Las dos juntas | 1 483 556 | 0,1483556 |
+
+A eso se suman 20 créditos del proveedor por sorteo, por la misma regla de arriba: no están en la red y son un máximo.
+
+**Qué se contó aparte.** Un sello que falla también paga, y Horizon no lo muestra si no se le pide (`include_failed=true`). Entre lo que pagaron las cuentas del servicio no hubo ninguno en esos días. Sellos con la llave que salieron bien había 0, y entre los que pagó el servicio tampoco había fallidos. Uno que falló y pagó otra cuenta, por ejemplo la de quien organiza, no se vería: no gasta número en el contrato.
+
+**Lo que no se ve en la red.** La firma conjunta: la cuenta de quien organiza figura con una sola firma. Alguien que selló con su propia billetera, con la comisión pagada por el servicio, cuenta igual.
+
+Para comprobarla, sin cuenta ni llave:
+
+```bash
+pnpm install
+node scripts/metricas-cadena.mjs --comprobar-linea-de-base
+```
+
+Lee Horizon hasta ese corte, vuelve a armar la foto y compara sorteo por sorteo: hashes, comisiones, créditos, horas y medianas. Si algo no coincide dice qué y sale con 1. De la red salen los hashes, las comisiones y las horas. Hay dos cosas que no puede volver a leer ahí y que quedaron fijas en `scripts/lib/linea-de-base.mjs`: la cantidad de sellos hasta el corte, que es la que dio el contrato el día de la foto, y la regla de los créditos, que es la de `caminos.json` ese día.
+
+Los sellos nuevos no la cambian, porque el contrato numera por orden de llegada y lo que vino después del corte no se mira. El Horizon público guarda alrededor de un año: cuando ya no tenga el primer sello del contrato, del 11 de noviembre de 2026, la orden dice que no se pudo comprobar, y cada hash se sigue pudiendo buscar en un servidor con más historia.
+
+El archivo lo escribió `--linea-de-base`, que sirve una sola vez: si ya existe, sale con error y no lo toca. Una prueba (`scripts/lib/linea-de-base.test.mjs`) falla si alguien le cambia algo.
+
 ## Por qué Node y no otra cosa
 
 El script es JavaScript de Node con el SDK de Stellar que el sitio ya usa. Alcanza: son unos 2 000 eventos y unas 2 000 transacciones por corrida, que baja en un par de minutos con 3 o 4 pedidos a la vez, y no hace falta un indexador propio ni una base de datos. Si algún día el volumen de mainnet lo supera, la salida es un indexador sobre Galexie o Hubble, y los totales que se verifican con este script no cambian.
