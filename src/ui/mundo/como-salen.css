@@ -1,0 +1,25 @@
+/* Cómo salen los premios (#809): dos tarjetas entre la lista y Listo, siempre a la vista. Los colores son los de mundo.css. Van una al
+   lado de la otra si las palabras de las dos entran enteras. Con letra grande o zoom, una debajo de la otra. */
+/* Primero se achica la lista. Con letra muy grande en un celular corto guarda este lugar, y las tarjetas se recorren. */
+.mu-ventana .mu-v-cuerpo:has(+ .mu-salen:not([hidden])) { flex-shrink: 9999; min-height: 120px; }
+.mu-v-cuerpo:has(+ .mu-salen) + .mu-salen { flex-shrink: 1; }
+.mu-salen { flex: none; min-height: 90px; display: flex; flex-wrap: wrap; gap: 10px; margin: 0 -14px 6px; padding: 12px 14px 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--mu-borde) transparent; border-top: 2px solid var(--mu-linea); }
+.mu-sale { position: relative; flex: 1 1 0; display: flex; align-items: center; gap: 9px; min-width: min-content; max-width: 100%; min-height: 80px; padding: 7px 8px 8px; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-canto); text-align: left; transition: transform 90ms linear, box-shadow 90ms linear; }
+.mu-sale:hover { background: var(--mu-suave-2); }
+.mu-sale:active { transform: translateY(4px); box-shadow: none; }
+.mu-sale[aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-sale-dibujo { flex: none; display: flex; gap: 5px; width: 72px; height: 60px; }
+.mu-pantallita { position: relative; flex: 1; min-width: 0; height: 50px; }
+.mu-pantallita img { width: 100%; height: 100%; border-radius: 9px; object-fit: cover; }
+.mu-pantallita + .mu-pantallita img, .mu-pantallita:has(+ .mu-pantallita) img { border-radius: 6px; }
+.mu-pantallita-p { position: absolute; inset: auto -4px -10px; display: flex; justify-content: center; }
+.mu-pantallita-p .mu-cosa { flex: none; width: 25px; height: 25px; margin: 0 -1px; }
+.mu-sale-dice { flex: 1; min-width: min-content; display: grid; gap: 4px; }
+.mu-sale-dice b { font-size: 16px; font-weight: 900; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+.mu-sale-dice small { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; --ico-lado: 17px; }
+.mu-salen-que { flex: 1 0 100%; margin: 0; font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; text-wrap: balance; }
+@media (min-width: 700px) { .mu-salen { margin-inline: -20px; padding-inline: 20px; } .mu-sale-dice b { font-size: 17px; } }
+@media (max-width: 389px) { .mu-sale { gap: 7px; } .mu-sale-dibujo { width: 44px; } .mu-pantallita-p .mu-cosa { width: 20px; height: 20px; margin: 0 -4px; } }
+@media (max-width: 359px) { .mu-salen { gap: 6px; margin-inline: -10px; padding-inline: 6px; } .mu-sale { gap: 6px; padding-inline: 6px; } .mu-sale-dice small { --ico-lado: 14px; gap: 3px; letter-spacing: -.03em; } }
+@media (max-height: 480px) { .mu-salen { min-height: 56px; margin-bottom: 2px; padding-top: 6px; } .mu-sale { min-height: 52px; padding-block: 4px 5px; } .mu-sale-dibujo { height: 44px; } .mu-pantallita { height: 36px; } }
+@media (forced-colors: active) { .mu-sale[aria-pressed="true"] { outline: 3px solid; } }

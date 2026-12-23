@@ -187,7 +187,7 @@ describe("los pasos", () => {
     llenarHastaElFinal();
     for (const n of [1, 2, 3, 4, 5, 6]) {
       clic(`ccp-ir-${n}`);
-      expect(document.querySelectorAll("button.primary"), `paso ${n}`).toHaveLength(1);
+      expect(document.querySelectorAll(".primary"), `paso ${n}`).toHaveLength(1);
       expect(document.querySelector(".ccp-paso-de")?.textContent).toBe(`${n} de 6`);
     }
   });
@@ -1130,11 +1130,11 @@ describe("el último paso", () => {
     expect(document.querySelectorAll(".ccp-lineas p")).toHaveLength(1);
   });
 
-  it("Descargar va solo en su fila, y Ver cómo queda va dentro del paso y no en la barra", () => {
+  it("Mandar y Descargar van en su fila, y Ver cómo queda va dentro del paso y no en la barra", () => {
     crear();
     llenarHastaElFinal();
     const fila = q(".ccp-botones");
-    expect([...fila.children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...fila.children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(existe(".ccp-accion #ccp-ver-vista")).toBe(false);
     expect(existe(".ccp-cuerpo #ccp-ver-vista")).toBe(true);
   });
@@ -1187,7 +1187,7 @@ describe("el último paso", () => {
     expect(linea()).not.toContain(".json");
   });
 
-  it("antes de bajar el principal es Descargar, y después pasa a ser Compartir", async () => {
+  it("con la hoja de compartir el principal es mandarla, como dice el título, antes y después de bajarla", async () => {
     const compartidos: File[] = [];
     crear({
       compartir: {
@@ -1199,8 +1199,10 @@ describe("el último paso", () => {
       },
     });
     llenarHastaElFinal();
-    expect(q("#ccp-descargar").classList.contains("primary")).toBe(true);
-    expect(q("#ccp-compartir").classList.contains("primary")).toBe(false);
+    expect(titulo()).toBe("Mandala a Tinkazo");
+    expect(texto(".ccp-botones .primary")).toBe("Mandar a Tinkazo");
+    expect(q("#ccp-descargar").classList.contains("primary")).toBe(false);
+    expect(q("#ccp-compartir").classList.contains("primary")).toBe(true);
     clic("ccp-descargar");
     await asentar();
     expect(q("#ccp-compartir").classList.contains("primary")).toBe(true);
@@ -1223,11 +1225,25 @@ describe("el último paso", () => {
     expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-compartir", "ccp-descargar"]);
   });
 
-  it("sin compartir muestra hola@tinkazo.app con el asunto y el cuerpo", () => {
-    crear();
+  it("sin compartir, Mandar a Tinkazo baja la campaña y abre el correo escrito con el mismo toque", async () => {
+    const m = crear();
     llenarHastaElFinal();
+    const mandar = q<HTMLAnchorElement>("#ccp-mandar");
+    expect(mandar.textContent).toBe("Mandar a Tinkazo");
+    expect(mandar.classList.contains("primary")).toBe(true);
+    expect(existe("#ccp-correo")).toBe(false);
+    const toque = new MouseEvent("click", { bubbles: true, cancelable: true });
+    // jsdom no abre un correo: alcanza con que nadie frene el toque.
+    let frenado = true;
+    document.addEventListener("click", (e) => { frenado = e.defaultPrevented; e.preventDefault(); }, { once: true });
+    mandar.dispatchEvent(toque);
+    await asentar();
+    expect(frenado).toBe(false);
+    expect(m.bajadas).toHaveLength(1);
+    expect(linea()).toBe("Listo. Mandásela a Tinkazo para que la active.");
     const correo = q<HTMLAnchorElement>("#ccp-correo");
     expect(correo.textContent).toBe("O mandala a hola@tinkazo.app");
+    expect(correo.getAttribute("href")).toBe(mandar.getAttribute("href"));
     expect(correo.getAttribute("href")).toBe(
       `mailto:hola@tinkazo.app?subject=${encodeURIComponent("Campaña alcancia-andina-k3f9-2026-11-19-1000")}` +
         `&body=${encodeURIComponent("Hola, quiero activar mi campaña. Adjunto la que bajé de la página.")}`,
@@ -1359,8 +1375,8 @@ describe("las piezas puras de la página", () => {
     for (const c of casos) expect(accionesDelFinal(c).filter((a) => a.principal)).toHaveLength(1);
     expect(accionesDelFinal({ compartir: true, activar: true, descargada: false })[0]).toEqual({ id: "activar", principal: true });
     expect(accionesDelFinal({ compartir: false, activar: false, descargada: false })).toEqual([
-      { id: "descargar", principal: true },
-      { id: "correo", principal: false },
+      { id: "mandar", principal: true },
+      { id: "descargar", principal: false },
     ]);
     expect(accionesDelFinal({ compartir: true, activar: false, descargada: true })).toEqual([
       { id: "compartir", principal: true },

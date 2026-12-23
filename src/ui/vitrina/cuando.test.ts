@@ -29,7 +29,7 @@ describe("cuándo va el 3D en la vitrina", () => {
     expect(con(x)).toBe(porque);
   });
 
-  it("un juego sin su 3D o sin largada se queda con su imagen (la ruleta)", () => {
+  it("un juego sin su 3D o sin largada se queda con su imagen", () => {
     expect(porQueLaImagen(BUENO, { ofrecido: false, conLargada: true })).toBe("juego");
     expect(porQueLaImagen(BUENO, { ofrecido: true, conLargada: false })).toBe("juego");
   });

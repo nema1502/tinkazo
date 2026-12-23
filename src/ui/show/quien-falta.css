@@ -1,0 +1,44 @@
+/* No está, uno solo para todos los que ganaron (quien-falta.ts). Solo cuando el de cada quien está escondido, o en el celular. */
+.sg-falta { display: none; }
+.sg-todos:has(.sg-varias-filas:not(.sg-en-lista)) .sg-falta { display: block; }
+.sg-falta-panel { position: absolute; z-index: 7; left: 0; bottom: calc(100% + 14px); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: max-content; min-width: min(100%, 320px); max-width: min(100%, 560px); max-height: 62vh; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
+.sg-falta-t { margin: 0; color: var(--sg-tinta); font: 800 max(18px, calc(var(--sg-alto) * .3))/1.2 var(--sg-letra); }
+.sg-falta-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; min-height: 0; margin: -4px; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+body[data-mundo] :is(.sg-falta-lista button, #_#_#_) { display: block; width: 100%; min-height: 48px; padding: 6px 14px; box-shadow: none; font-size: 17px; line-height: 1.2; text-align: left; white-space: normal; }
+.sg-falta-lista :is(b, small) { min-width: 0; font: inherit; overflow-wrap: anywhere; }
+.sg-falta-lista small { font-size: 16px; font-weight: 700; color: var(--sg-tinta-2); }
+body[data-mundo] :is(.sg-falta-panel > .sg-falta-no, #_#_#_) { min-height: 48px; box-shadow: none; }
+/* La pregunta va adentro del panel, no en otro encima. */
+.sg-abajo .sg-falta-panel .sg-ausente { position: static; flex-wrap: wrap; width: auto; margin: 0; padding: 0; background: none; box-shadow: none; border: 0; }
+@media (max-width: 699px), (max-height: 520px) {
+  .sg-todos .sg-falta { display: block; }
+  /* En la lista queda uno solo, el de abajo: así entran diez. */
+  .sg-todos:has(.sg-falta) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) .sg-ausente:not(:has(.ausente-q)) { display: none; }
+  .sg-dos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 6px; }
+  .sg-dos li { flex-wrap: nowrap; gap: 5px; min-height: 0; padding: 3px 5px 3px 2px; }
+  .sg-dos .sg-quien { width: 38px; height: 38px; margin: 0; }
+  .sg-dos .sg-dice { flex: 1 1 0; min-width: 0; }
+  /* Quien queda sola en el último renglón lo usa entero: así entra también a quién reemplaza. */
+  .sg-dos li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 699px) {
+  /* Los tres en un renglón, como con una sola persona. */
+  .sg-todos .sg-abajo:has(.sg-falta) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; }
+  .sg-todos .sg-abajo:has(.sg-falta) #mas-resultado { grid-column: auto; }
+  body[data-mundo] :is(.sg-todos .sg-abajo:has(.sg-falta) :is(#again-acciones > button:not(.primary), .sg-falta > button, #mas-resultado > summary), #_#_#_) { flex-direction: column; gap: 4px; width: 100%; height: 100%; min-height: 60px; padding: 6px 2px; font-size: 16px; letter-spacing: -.03em; white-space: normal; text-align: center; }
+  .sg-falta-panel { width: 100%; max-width: 100%; }
+  /* El premio va al costado de la figura, casi encima: el lugar es para el nombre, que así no se parte en el medio de una palabra. */
+  .sg-dos li > .sg-cosa { z-index: 1; align-self: flex-end; width: 24px; height: 24px; margin-left: -19px; }
+}
+/* Acostado, el QR mide más que el título: la lista empieza a su lado y no le tapa el nombre a nadie. */
+@media (max-height: 520px) {
+  .sg-falta-panel { width: 560px; max-height: 74vh; }
+  .sg-dos { gap: 4px 6px; }
+  .sg-dos li { padding-block: 1px; }
+  .sg-dos .sg-dice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; }
+  .sg-con-qr:not(.sg-al-pie) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) { margin-left: calc(var(--sg-lq) + 8px); }
+}
+/* En un celular corto el panel llega hasta arriba: mientras se elige, ni el QR ni la X le tapan la pregunta o los nombres. Se sale con Cancelar. */
+@media (max-width: 699px) and (max-height: 700px) {
+  body[data-mundo] :is(.sg.sg:has(.sg-falta-panel) :is(.sg-qr, .sg-x), #_#_#_) { visibility: hidden; }
+}

@@ -1,6 +1,6 @@
 import { ARCS } from "../../drama";
 import { cabe, centrar, dentro, unir, crecer, type Zona } from "../encuadre";
-import { latidosFoco, tiemposFoco } from "../foco";
+import { latidosFoco, tiemposDelGolpe } from "../foco";
 import { acotar } from "./azar";
 import type { Arc, Camara, Caja, FocoPunto, Kit, Momentos, Plan, PlanoToma, Toma, Vista } from "./tipos";
 
@@ -91,10 +91,10 @@ export interface Cronograma {
   placaEn: number;
 }
 
-type PlanMinimo = Pick<Plan<unknown>, "duracion" | "arco" | "respiro"> & { momentos: Pick<Momentos, "presentacion" | "tension"> };
+type PlanMinimo = Pick<Plan<unknown>, "duracion" | "arco" | "respiro" | "alCoronar"> & { momentos: Pick<Momentos, "presentacion" | "tension"> };
 
 export function cronograma(plan: PlanMinimo, pace = 1): Cronograma {
-  const foco = tiemposFoco(plan.arco);
+  const foco = tiemposDelGolpe(plan.arco, plan.alCoronar?.golpeEn);
   const respiro = plan.respiro ?? plan.duracion;
   const empujeDesde = Math.max(plan.momentos.tension.desde, plan.duracion - SABOR[plan.arco].empujeDur);
   return {

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { usarTextos } from "../../idioma";
 import { paginaConLaCara } from "./en-el-build";
-import { clavesDeLosRenglones, SIN_REPETIR, vestirLaLista } from "./lista";
+import { SIN_REPETIR } from "../../quien-es-quien";
+import { clavesDeLosRenglones, vestirLaLista } from "./lista";
 import { clave } from "../../personajes/clave";
 import { clavesDeLista } from "../../personajes/lista";
 
@@ -45,7 +46,7 @@ describe("la lista para buscarse con la cara nueva", () => {
     expect(lista().querySelectorAll(".lst-cara")).toHaveLength(3);
     expect([...lista().children].map((li) => li.textContent)).toEqual(NOMBRES);
     expect(lista().querySelector("b")).toBeNull();
-    expect(document.querySelectorAll("#l-premio-row .cara-premio svg")).toHaveLength(1);
+    expect(document.querySelectorAll("#l-premio-row .cara-premio > svg")).toHaveLength(1);
   });
 
   it("la persona se dibuja mientras escribe, y saluda cuando se encuentra", () => {

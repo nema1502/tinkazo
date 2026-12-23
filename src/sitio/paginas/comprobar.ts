@@ -4,11 +4,11 @@
  */
 import { figuraSvg } from "../../personajes/svg";
 import type { Pagina } from "../en-el-build";
-import { cuadritos, icono, papelitos, rayos, tx } from "../piezas";
+import { deVinilo, icono, papelitos, rayos, tx } from "../piezas";
 
 export const comprobar: Pagina = ({ t }) => {
   const prueba = (n: 1 | 2 | 3, dibujo: "candado" | "estrella" | "celular"): string =>
-    `<li class="s-prueba" id="s-p${n}">${cuadritos(dibujo)}${tx(t, "b", `sP${n}`)}<span class="s-marca-ok" aria-hidden="true">${icono("listo")}${icono("mal")}${icono("menos")}</span></li>`;
+    `<li class="s-prueba" id="s-p${n}">${deVinilo(dibujo)}${tx(t, "b", `sP${n}`)}<span class="s-marca-ok" aria-hidden="true">${icono("listo")}${icono("mal")}${icono("menos")}</span></li>`;
   const tecnico = (k: string, id: string, cuerpo: string, mas = "", lado = ""): string => `<section class="s-tecnico" id="${id}"${mas}><div class="head">${tx(t, "h3", k)}${lado}</div><div class="body">${cuerpo}</div></section>`;
   const afuera = ' target="_blank" rel="noopener"';
   return {
@@ -27,7 +27,7 @@ export const comprobar: Pagina = ({ t }) => {
         <div class="row" id="finish-box" style="display:none">${tx(t, "button", "vFinish", "primary s-tecla", ' id="btn-finish"')}<span class="note" id="finish-note"></span></div>
       </section>
       <div class="s-quien">
-        <div class="s-cara" aria-hidden="true"><div class="s-cara-casi">${cuadritos("casi")}</div><div class="s-cara-duda">${cuadritos("duda")}</div><div class="s-cara-mal">${cuadritos("mal")}</div></div>
+        <div class="s-cara" aria-hidden="true"><div class="s-cara-casi">${deVinilo("casi")}</div><div class="s-cara-duda">${deVinilo("duda")}</div><div class="s-cara-mal">${deVinilo("mal")}</div></div>
         <section id="sec-result" style="display:none">
           <div class="s-ganadores" id="s-ganadores" aria-hidden="true"></div>
           <div class="s-placa"><p class="s-placa-t">${tx(t, "span", "vResult", "", ' id="v-result-t"')} <span class="kicker" id="v-round"></span></p><div id="v-winners"></div></div>

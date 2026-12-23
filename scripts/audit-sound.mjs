@@ -25,7 +25,7 @@
  *   node scripts/audit-sound.mjs todos
  *   node scripts/audit-sound.mjs race --sonido pasos:b,musica:a   # la carrera con esas candidatas (src/sonidos/carrera.ts)
  *   node scripts/audit-sound.mjs race --consulta "pistasdesde=http://127.0.0.1:8796/&auditar=1"   # con su música de archivo
- *   node scripts/audit-sound.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta gira por cada uno
+ *   node scripts/audit-sound.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta lleva una flecha por cada uno
  */
 
 import { launch } from "./lib/browser.mjs";
@@ -51,7 +51,7 @@ const sonidoCarrera = opt("--sonido", "");
 // reproductor de pistas: si la pista sonó o si cayó a la de osciladores.
 const consulta = opt("--consulta", "").replace(/^[?&]+/, "");
 // Con `--nw 3`, la escena fija con tres premios en un solo show (`?pose=<juego>&nw=3`), en vez de la demo, que los muestra
-// de a uno: la ruleta gira una vez por premio (issue 424) y lo que suena es la cadena entera.
+// de a uno: la ruleta lleva una flecha por premio y suenan los tinkazos de todos.
 const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 if (motor !== "clasico") process.env.TINKAZO_GPU = "1";
 const lista = juegosDe(pedido);

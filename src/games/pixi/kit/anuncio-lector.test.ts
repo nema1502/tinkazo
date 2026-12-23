@@ -41,6 +41,10 @@ describe("el ganador, anunciado a los lectores de pantalla en el golpe", () => {
     expect(crear).toMatch(/saltarFn = \(\): void => \{[\s\S]*?corona\(\);/);
   });
 
+  it("con varios premios también calla si el cartel los escribe a todos juntos, y si no, los dice", () => {
+    expect(crear).toMatch(/const callaAlCoronar = !!plan\.alCoronar\?\.sinAnuncio && \(ganadores\.length === 1 \|\| !!plan\.alCoronar\.renglonesJuntos\);/);
+  });
+
   for (const nueva of [false, true]) {
     for (const n of [8, 20, 40]) {
       it(`la carrera ${nueva ? "nueva" : "de siempre"} con ${n} y un premio: la caja calla y el anuncio nombra a quien gana`, () => {

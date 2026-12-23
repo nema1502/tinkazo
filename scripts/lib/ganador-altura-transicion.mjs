@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { comprobarMuestra, comprobarSecuencia, esNombreDelCartel, nombreFinalDe, comprobarAccesoPublico, RELATOR_ORIGINAL, PROVENIENCIA, comprobarNombreFinal } from './ganador-altura-comprobaciones.mjs';
+import { CIERRAN_CALLADOS, comprobarMuestra, comprobarSecuencia, esNombreDelCartel, nombreFinalDe, comprobarAccesoPublico, RELATOR_ORIGINAL, PROVENIENCIA, comprobarNombreFinal } from './ganador-altura-comprobaciones.mjs';
 import { conMotor, motorEfectivo, motorEnPagina } from './ganador-altura-opciones.mjs';
 import { LIMITE_MS, crearEsperas, progresoEnPagina, sondeo } from './ganador-altura-esperas.mjs';
 
@@ -93,21 +93,24 @@ function instalar(opciones, comprobar, delCartel, capturaFinal, nombreFinal, mot
         visitar(app.stage);
         const resultado = window.__altura.leerResultado();
         resultadoInicial ??= JSON.parse(JSON.stringify(resultado));
-        const m = { cuadro, timestamp, lecturaPostRender: performance.now(), encuadre: aud.encuadreGanador ?? null,
+        // En el 3D el nombre de quien gana va en su ficha (`fichaGanadora`), que no es un chip del estadio. Se mide mientras se lee.
+        const fg = motorVisible() === '3d' ? aud.fichaGanadora?.() : null;
+        const letra = fg?.raiz?.children?.find(n => typeof n.text === 'string' && n.visible && n.text);
+        const m = { cierraCallado: opciones.cierraCallado, cuadro, timestamp, enFicha: !!fg, ficha: fg?.visible && fg.alfa >= 0.05 ? { caja: cliente(fg.caja), alfa: fg.alfa, letraCSS: letra ? tipografia(letra).letraCSS : 0, texto: letra?.text ?? '' } : null, lecturaPostRender: performance.now(), encuadre: aud.encuadreGanador ?? null,
           tiempo: estado.tiempo, tiempoCamara: aud.camara.tiempo, estado,
           corona, placaVisible: !!corona?.placaVisible, cuerpo: cliente(aud.cuerpoGanador?.()),
           cartel: cliente(aud.superficieCartel?.()), nombres, minimoLetra: window.__altura.letraMinima(),
           relator: rect(document.getElementById('commentary')),
           frase: document.getElementById('commentary')?.textContent,
-          fixture: opciones.relator === 'original' && (fixture.aplicado || corona?.placaVisible) ? fixture.texto : null, viewport: { w: innerWidth, h: innerHeight },
+          fixture: opciones.relator === 'original' && (fixture.aplicado || corona?.placaVisible) && document.getElementById('commentary')?.textContent.trim() ? fixture.texto : null, viewport: { w: innerWidth, h: innerHeight },
           canvas: { css, cssCompatible, transform: estilo.transform, screen: { w: screen.width, h: screen.height }, backing: { w: cv.width, h: cv.height }, dpr: devicePixelRatio },
           controles: ['st-skip', 'st-sound'].map(accesible),
           resultadoIgual: JSON.stringify(resultado) === JSON.stringify(resultadoInicial),
           observador: { inicio: inicioObservador, copias: [] } };
         m.comprobaciones = comprobar(m);
         m.comprobaciones.push({ nombre: 'relator no mutado entre fixture, encuadre y observación',
-          ok: !!m.encuadre && m.encuadre.frase === m.frase && m.encuadre.timestamp <= m.lecturaPostRender
-            && (!fixture.aplicado || fixture.timestamp <= m.encuadre.timestamp) },
+          ok: (m.cierraCallado && !m.encuadre && !m.frase?.trim()) || (!!m.encuadre && m.encuadre.frase === m.frase && m.encuadre.timestamp <= m.lecturaPostRender
+            && (!fixture.aplicado || fixture.timestamp <= m.encuadre.timestamp)) },
           { nombre: 'resultado sembrado invariante', ok: m.resultadoIgual },
           { nombre: 'mapeo CSS/Pixi sin bordes, padding ni transformación CSS no soportada', ok: cssCompatible });
         muestras.push(m);
@@ -135,6 +138,12 @@ function instalar(opciones, comprobar, delCartel, capturaFinal, nombreFinal, mot
   };
 }
 
+/** La lista que se carga: los seis de siempre o, con `--personas N`, N nombres distintos armados con ellos. */
+export function listaDeNombres(modo, personas = 6) {
+  const base = (modo === 'largos' ? LARGOS : 'María\nMax\nAna\nCarlos\nLucía\nRodrigo').split('\n');
+  return Array.from({ length: personas }, (_, i) => i < base.length ? base[i] : `${base[i % base.length]} ${Math.floor(i / base.length) + 1}`).join('\n');
+}
+
 const LARGOS = 'María Fernanda Guadalupe Quispe Mamani Zu\nMaximiliano Alexander Constantino Rosario\nAna María de los Ángeles Condori Flores\nCarlos Alberto Gutiérrez Fernández\nLucía Alejandra Mendoza Vargas\nRodrigo Sebastián Flores Mamani';
 
 // La barra puede aparecer tras el scroll o estar terminando su salida. Solo DOM real,
@@ -158,9 +167,9 @@ function interfazResultadoEstable() {
   });
 }
 
-export async function auditarTransicion(page, { base, out, juego, vista, relator, nombres, lang, movimiento, motor = '2d' }) {
-  const prefijo = `transicion-${juego}-${vista}-${lang}-${movimiento}-${nombres}-${relator}-${motor}`;
-  await page.addInitScript({ content: `(${instalar})(${JSON.stringify({ relator, frase: RELATOR_ORIGINAL })}, ${comprobarMuestra}, ${esNombreDelCartel}, ${valorCapturaFinal}, ${nombreFinalDe}, ${motorEnPagina});` });
+export async function auditarTransicion(page, { base, out, juego, vista, relator, nombres, lang, movimiento, motor = '2d', personas = 6 }) {
+  const prefijo = `transicion-${juego}-${vista}-${lang}-${movimiento}-${nombres}${personas === 6 ? '' : personas}-${relator}-${motor}`;
+  await page.addInitScript({ content: `(${instalar})(${JSON.stringify({ cierraCallado: CIERRAN_CALLADOS.includes(juego), relator, frase: RELATOR_ORIGINAL })}, ${comprobarMuestra}, ${esNombreDelCartel}, ${valorCapturaFinal}, ${nombreFinalDe}, ${motorEnPagina});` });
   // Cada espera de 40 s deja inicio/fin, sondeos y el último cuadro: un timeout se distingue de un cuelgue.
   const esperas = crearEsperas();
   const pagina = nombre => () => page.evaluate(progresoEnPagina, nombre);
@@ -188,7 +197,7 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
       window.__altura.leerResultado = () => ({ winners: app.drawn?.winners, beacon: app.drawn?.beacon,
         names: app.frozen?.names, listHash: app.frozen?.listHash, round: app.frozen?.round });
     });
-    await page.locator('#ta').fill(nombres === 'largos' ? LARGOS : 'María\nMax\nAna\nCarlos\nLucía\nRodrigo');
+    await page.locator('#ta').fill(listaDeNombres(nombres, personas));
     await page.evaluate(j => {
       document.querySelector('#sec-participants .body').classList.remove('locked');
       document.querySelector('#btn-freeze').removeAttribute('aria-disabled');
@@ -203,7 +212,8 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
       // Interacción real de teclado: la regla existente mantiene accesibles los
       // controles con foco. No se cambian clases ni se pulsa Sonido/Saltar.
       await page.locator('#st-sound').focus();
-      await esperas.esperar('placa', LIMITE_MS, ms => page.waitForFunction(sondeo('placa', () => window.__altura.hayPlaca()),
+      // Con más de 30 personas el juego tiene además las clasificatorias: dura más que el límite de siempre.
+      await esperas.esperar('placa', personas > 30 ? 3 * LIMITE_MS : LIMITE_MS, ms => page.waitForFunction(sondeo('placa', () => window.__altura.hayPlaca()),
         undefined, { timeout: ms, polling: 100 }), pagina('placa'));
       await capturar('entrada-pagina');
       await esperas.esperar('estadio oculto', LIMITE_MS,
@@ -255,7 +265,7 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
     if (movimiento !== 'reduce') {
       comprobaciones.push({ nombre: 'resultado invariante al finalizar', ok: JSON.stringify(traza.resultadoInicial) === JSON.stringify(final.resultado) });
       if (relator === 'original') {
-        comprobaciones.push({ nombre: 'fixture original aplicado sin azar', ok: traza.fixture.aplicado });
+        comprobaciones.push({ nombre: 'fixture original aplicado sin azar', ok: traza.fixture.aplicado || (CIERRAN_CALLADOS.includes(juego) && ms.length > 0 && ms.every(m => !m.frase?.trim())) });
         if (juego === 'teleferico' && vista === '1024x560') {
           const h = ms.findLast(m => m.timestamp - traza.fixture.timestamp > 350);
           comprobaciones.push({ nombre: 'rect original del relator reproducido', ok: !!h && h.frase === RELATOR_ORIGINAL
@@ -310,7 +320,7 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
     traza = await page.evaluate(() => window.__altura?.datos()).catch(e => ({ error: String(e) }));
     if (traza) {
       traza.capturasPagina = capturas;
-      traza.configuracion = { juego, vista, relator, nombres, lang, movimiento, motor };
+      traza.configuracion = { juego, vista, relator, nombres, personas, lang, movimiento, motor };
       traza.esperas = esperas.registros;
       traza.motor = motorDe(traza);
     }
@@ -320,6 +330,6 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
         delete p.imagen;
       }
     }
-    await writeFile(join(out, `${prefijo}.json`), JSON.stringify(traza, null, 2));
+    await writeFile(join(out, `${prefijo}.json`), JSON.stringify(traza ?? null, null, 2));
   }
 }

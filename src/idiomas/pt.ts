@@ -88,17 +88,17 @@ export const PT: Readonly<Record<string, string>> = {
   // Los tres pasos.
   howTitle: "Como funciona?",
   s1t: "Traga a sua lista",
-  s1c: "Cole os nomes ou envie o CSV do Luma.",
+  s1c: "Cole os nomes ou envie a lista do Luma.",
   pasoMas: "Mais detalhes",
   s1b: "Você cola os nomes, ou envia o arquivo do Luma ou do Excel. Os participantes não instalam nada nem criam conta, e para conferir o resultado também não precisam de nada. Só é preciso entrar com o Google em dois casos: para cadastrar a sua equipe em um evento com cupom (o cupom vai para essa conta) e para participar da campanha de uma empresa (cada pessoa participa uma única vez).",
   s2t: "Sele a lista",
   s2b: "Ela fica fechada antes do sorteio: ninguém consegue mudar nada sem que se perceba.",
   s3t: "Escolha o jogo",
-  s3b: "Sete jogos para o show: todos dão o mesmo ganhador.",
+  s3b: "Oito jogos para o show: todos dão o mesmo ganhador.",
 
   // El show.
   pjKicker: "O show",
-  pjT: "Sete jogos. Nenhum decide nada.",
+  pjT: "Oito jogos. Nenhum decide nada.",
   pjB: "Feitos na Bolívia. Toque em um e veja o sorteio com uma lista de exemplo, sem conta. Todos mostram o mesmo resultado: muda o show, não quem ganha.",
   pjVer: "Ver demo",
   gameRace: "Corrida de lhamas",
@@ -108,6 +108,7 @@ export const PT: Readonly<Record<string, string>> = {
   gameWheel: "Roleta",
   gameGuajojo: "Guajojó",
   gameToborochi: "O Toborochi",
+  gameBolillas: "Bolillas",
 
   // Por qué creerle.
   confKicker: "Por que confiar",
@@ -122,7 +123,7 @@ export const PT: Readonly<Record<string, string>> = {
   usosKicker: "Para quem",
   usosT: "Para quando alguém precisa sortear.",
   uso1t: "Meetups e comunidades",
-  uso1b: "O sorteio do final, com o projetor e todo mundo olhando. Você envia o CSV do Luma e sorteia só entre quem veio.",
+  uso1b: "O sorteio do final, com o projetor e todo mundo olhando. Você envia a lista do Luma e sorteia só entre quem veio.",
   uso2t: "Aulas e oficinas",
   uso2b: "Quem apresenta primeiro, quem leva o livro. Sem ninguém dizer que você escolheu do seu jeito.",
   uso3t: "Equipes de trabalho",
@@ -132,7 +133,7 @@ export const PT: Readonly<Record<string, string>> = {
 
   // Las preguntas. La del costo no está acá: ver FRASES_DEL_COSTO.
   faqKicker: "Perguntas",
-  faqT: "O que todo mundo pergunta.",
+  faqT: "O que todo mundo pergunta",
   faq1q: "Alguém paga para participar?",
   faq1a: "Não. Nunca cobramos de quem participa, e os termos proíbem usar o Tinkazo em sorteios com entrada paga.",
   faq2q: "Os participantes precisam instalar algo?",
