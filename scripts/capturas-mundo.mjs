@@ -21,7 +21,8 @@ const FOTOS = {
   wheel: { en: 4, n: 12 },
   // Quienes caminan entran por abajo: se guarda lo de arriba.
   guajojo: { en: 0.5, corte: [118, 0, 1044, 587] },
-  toborochi: { en: 6 },
+  // Antes de que se abran las flores, que es cuando aparece la gente: el árbol solo.
+  toborochi: { en: 0.05 },
   bolillas: { en: 6, n: 8 },
 };
 const args = process.argv.slice(2);

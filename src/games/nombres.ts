@@ -77,6 +77,12 @@ export function planNombres(nombres: readonly string[]): PlanNombres {
 export const nombresDelJuego = (nombres: readonly string[]): string[] => planNombres(nombres).formas.map((f) => f[2]);
 
 /**
+ * A cuántos de los que ganaron se nombra, en el cartel y en el relator: hasta diez, a todos. Con más, a los tres primeros y
+ * cuántos más hay, y el resultado los nombra a todos.
+ */
+export const cuantosSeNombran = (ganadores: number): number => (ganadores > 10 ? 3 : Math.max(0, ganadores));
+
+/**
  * El nivel que le toca a un pelotón de `quedan` personas, solo por cantidad: hasta 12, el nombre y el primer apellido; hasta
  * 20, el nombre y la inicial; con más, el emblema. No baja nunca cuando queda menos gente. El entero es de quien gana.
  */

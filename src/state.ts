@@ -174,7 +174,7 @@ const CARRERA_PREMIOS = 8;
 /**
  * El Sapo tiene doce agujeros: con más nombres juega una clasificatoria hasta
  * doce finalistas (`games/pixi/qualifier.ts`). Solo no puede con más de doce
- * ganadores, y ahí el sorteo pasa a la carrera.
+ * ganadores, y ahí el sorteo pasa a la ruleta.
  */
 export { SAPO_MAX } from "./games/pixi/sapo-plan";
 import { SAPO_MAX as SAPO_CAP } from "./games/pixi/sapo-plan";
@@ -184,7 +184,8 @@ import { SAPO_MAX as SAPO_CAP } from "./games/pixi/sapo-plan";
  * otro que sí, y siempre uno que se ve en 3D. La ruleta pasados WHEEL_MAX no se
  * juega: el selector ya cambió el juego al sellar (`juegoPorDefecto`,
  * `ui/recomendar.ts`), y acá queda la red para quien llegue por otro camino. El Sapo con más de SAPO_MAX ganadores,
- * a la carrera. No altera quién ganó: el juego solo narra.
+ * a la ruleta, que cuenta cualquier cantidad de premios (en la carrera corren ocho); y con más gente de la que entra en la
+ * ruleta, a la piñata, que no tiene tope. No altera quién ganó: el juego solo narra.
  *
  * `names` y `winners` son opcionales: el Sapo mira cuántos ganadores hay.
  */
@@ -192,7 +193,7 @@ export function playableGame(game: Game, people: number, _names?: readonly strin
   // La ruleta con más gente, a la carrera, donde hoy pasan todos por tandas. Con más premios que carriles en su recta final,
   // a la piñata, que no tiene tope. Hasta el pedido 773 iba a la tómbola, que se dibuja en dos dimensiones.
   if (game === "wheel" && people > WHEEL_MAX) return (winners?.length ?? 1) > CARRERA_PREMIOS ? "pinata" : "race";
-  if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return "race";
+  if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return people > WHEEL_MAX ? "pinata" : "wheel";
   return game;
 }
 
@@ -209,7 +210,7 @@ export function classicPlayable(game: Game, n: number): Game {
 /**
  * El juego que de verdad se juega con esta cantidad de personas y de premios: el del motor nuevo (`pixi`) o el del de
  * respaldo. Recibe la cantidad de premios y nunca el resultado: en la espera todavía no hay ganadores, y el sapo con más
- * premios de los que entran pasa a la carrera igual. Lo usan el show y la espera, que anuncia en su llegada (#626) el
+ * premios de los que entran pasa a la ruleta igual. Lo usan el show y la espera, que anuncia en su llegada (#626) el
  * juego que se va a ver en ese aparato.
  */
 export function juegoQueSeJuega(game: Game, people: number, prizes: number, pixi: boolean = motorNuevo()): Game {

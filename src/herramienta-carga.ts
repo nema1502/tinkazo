@@ -61,14 +61,15 @@ export function entraDirecto(search: string, hash: string): boolean {
 
 if (typeof location !== "undefined" && entraDirecto(location.search, location.hash)) void cargarEstilosDeLaHerramienta();
 
-/** Al pasar el mouse o el foco por algo que abre la herramienta, las hojas empiezan a bajar. */
-export function adelantarLaCarga(cargar: Cargar = cargarDeVerdad): void {
+/** Al pasar el mouse o el foco por algo que abre la herramienta, las hojas empiezan a bajar, y con ellas lo que pida `ademas`. */
+export function adelantarLaCarga(cargar: Cargar = cargarDeVerdad, ademas: () => void = () => undefined): void {
   const mirar = (e: Event): void => {
     if (!(e.target instanceof Element) || !e.target.closest(ABRE_LA_HERRAMIENTA)) return;
     document.removeEventListener("pointerover", mirar);
     document.removeEventListener("focusin", mirar);
     // Si no llegan, es que se publicó otra versión: el aviso sale igual, desde la portada.
     void cargarEstilosDeLaHerramienta(cargar);
+    ademas();
   };
   document.addEventListener("pointerover", mirar, { passive: true });
   document.addEventListener("focusin", mirar);

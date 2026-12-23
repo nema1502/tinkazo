@@ -68,41 +68,44 @@ function precargarElMundo(juego: Game): Promise<void> {
  * El mundo sin WebGL se pide primero, y no espera al 3D ni depende de él: hace falta justo cuando el 3D no termina de bajar.
  *
  * `prizes`: de cuántos premios es el sorteo. Con muchos, el sapo y la ruleta pasan a otro juego, y hay que bajar ese.
+ *
+ * `nombres`: la lista ya cerrada, si se sabe. Con ella el juego en 3D va armando a su gente de a poco, con la página quieta.
  */
-export function preloadGame(game: Game, people: number, prizes: number): void {
+export function preloadGame(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
   // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra.
   const g: Game = juegoQueSeJuega(game, people, prizes, true);
   // La pista de música del juego, si tiene y está prendida (`src/sonidos/pistas-enganche.ts`). Sin la bandera, nada.
   precargarPista(g);
   if (!motorNuevo()) return;
   void precargarElMundo(g);
-  if (pedidos.has(g)) return;
+  if (pedidos.has(g) && !nombres) return;
   pedidos.add(g);
   if (!usePixi()) return;
   conSalida(
     import("./pixi"),
-    (m) => m.preloadPixi(g),
+    (m) => m.preloadPixi(g, nombres),
     () => pedidos.delete(g),
   ).catch(() => pedidos.delete(g));
 }
 
 /** Cuánto se espera, como mucho, a que la página se aquiete: una que nunca para (una animación) baja igual. */
 const PLAZO_DE_REPOSO = 3000;
-let enReposo: { game: Game; people: number; prizes: number } | null = null;
+let enReposo: { game: Game; people: number; prizes: number; nombres: readonly string[] | undefined } | null = null;
 
 /**
  * Lo mismo, pero apenas hay lista y con la página quieta: no le saca la conexión ni el procesador a quien está escribiendo
  * nombres. Si el juego o la cantidad de gente cambian antes de que se aquiete, valen los últimos.
  */
-export function precargarConLista(game: Game, people: number, prizes: number): void {
-  if (people < 2 || pedidos.has(juegoQueSeJuega(game, people, prizes, true))) return;
+export function precargarConLista(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
+  if (people < 2 || (!nombres && pedidos.has(juegoQueSeJuega(game, people, prizes, true)))) return;
   const yaEspera = enReposo !== null;
-  enReposo = { game, people, prizes };
+  // Un pedido del mismo juego sin la lista no borra la que ya vino.
+  enReposo = { game, people, prizes, nombres: nombres ?? (enReposo?.game === game && enReposo.people === people ? enReposo.nombres : undefined) };
   if (yaEspera) return;
   const bajar = (): void => {
     const ultimo = enReposo;
     enReposo = null;
-    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes);
+    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes, ultimo.nombres);
   };
   const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout?: number }) => number };
   if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(bajar, { timeout: PLAZO_DE_REPOSO });

@@ -9,7 +9,8 @@ import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
 import { getLang } from "../../idioma";
 import { clave } from "../../personajes/clave";
-import type { Grilla } from "../../personajes/figuras";
+import { PARTES, type Grilla } from "../../personajes/figuras";
+import { conTinta, tintaDe } from "../../personajes/partes";
 import { textoDelPremio } from "../formato";
 import { estado, siguioGanando } from "./estado";
 import { adorno, ADORNOS, cuadrosDe, deNoche, persona, tonosDe, type Cuadros } from "./figuras";
@@ -45,17 +46,25 @@ const LLAVE = `tinkazo.cara.${new URLSearchParams(location.search).get("s") ?? "
 let yo: Yo | null = null;
 let deQuien: string | null = null;
 
-const enTexto = (cuadros: Cuadros): string[] => cuadros.map((g) => g.map((fila) => fila.join("")).join("/"));
-/** Un dibujo guardado, si de verdad lo es: filas iguales de cuadritos del 0 al 4. */
-function deTexto(v: unknown): Grilla | null {
-  if (typeof v !== "string" || v.length > 20_000 || !/^[0-4]+(?:\/[0-4]+)*$/.test(v)) return null;
-  const filas = v.split("/");
-  return filas.every((f) => f.length === filas[0]?.length) ? filas.map((f) => [...f].map(Number)) : null;
+/** Los colores de alguien: los de siempre y los de quien ganó. */
+type Paletas = readonly [string[], string[]];
+
+/** Un dibujo para guardar: en cada cuadrito, cuál de sus colores va, o un punto donde no hay nada. */
+const enTexto = (g: Grilla): string => (PARTES.get(g)?.celdas ?? g).map((fila) => fila.map((v) => (v ? tintaDe(v).toString(36) : ".")).join("")).join("/");
+/** Un dibujo guardado, si de verdad lo es: filas iguales de cuadritos, con los colores de su dueña. */
+function deTexto(v: unknown, paletas: Paletas): Grilla | null {
+  if (typeof v !== "string" || v.length > 20_000 || !/^[.\da-g]+(?:\/[.\da-g]+)*$/.test(v)) return null;
+  const filas = v.split("/"), celdas = filas.map((f) => [...f].map((c) => (c === "." ? 0 : conTinta(1, parseInt(c, 36)))));
+  if (filas.some((f) => f.length !== filas[0]?.length)) return null;
+  PARTES.set(celdas, { celdas, paleta: (oro) => paletas[oro ? 1 : 0] });
+  return celdas;
 }
+const sonColores = (v: unknown): v is string[] => Array.isArray(v) && v.length === 17 && v.every((c) => /^#[\da-f]{6}$/.test(String(c)));
 
 function guardar(): void {
   try {
-    if (yo) sessionStorage.setItem(LLAVE, JSON.stringify([yo.quieta, yo.saluda, yo.gana].map(enTexto)));
+    const suya = yo?.quieta[0] && PARTES.get(yo.quieta[0]);
+    if (yo && suya) sessionStorage.setItem(LLAVE, JSON.stringify([[suya.paleta(), suya.paleta(true)], ...[yo.quieta, yo.saluda, yo.gana].map((c) => c.map(enTexto))]));
     else sessionStorage.removeItem(LLAVE);
   } catch {
     /* Sin almacenamiento, quien recarga ve a la gente sin su figura. */
@@ -64,9 +73,9 @@ function guardar(): void {
 
 function recordada(): Yo | null {
   try {
-    const guardado: unknown = JSON.parse(sessionStorage.getItem(LLAVE) ?? "null");
-    if (!Array.isArray(guardado)) return null;
-    const [quieta, saluda, gana] = guardado.map((c) => (Array.isArray(c) ? c.map(deTexto).filter((g) => g !== null) : []));
+    const [paletas, ...cuadros] = JSON.parse(sessionStorage.getItem(LLAVE) ?? "[]") as unknown[][];
+    if (!sonColores(paletas?.[0]) || !sonColores(paletas[1])) return null;
+    const suyas: Paletas = [paletas[0], paletas[1]], [quieta, saluda, gana] = cuadros.map((c) => c.map((v) => deTexto(v, suyas)).filter((g) => g !== null));
     return quieta?.length && saluda?.length && gana?.length ? { quieta, saluda, gana } : null;
   } catch {
     return null;

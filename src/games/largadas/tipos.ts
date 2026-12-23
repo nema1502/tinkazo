@@ -23,6 +23,8 @@ export interface OpcionesLargada {
   tema: "claro" | "oscuro";
   /** Cuántas personas hay en la lista. 0 si todavía está vacía. */
   personas: number;
+  /** Los nombres de la lista, en su orden, para el juego que dibuja a cada persona con su personaje. Vacía o sin decirlo, va gente de muestra. */
+  nombres?: readonly string[];
   /** Los colores de la casa: el de la persona i es `colores[i % colores.length]`, como en el show. */
   colores: readonly number[];
   /** La temporada de los juegos (los gorros y las luces de la carrera), la misma que tendría el show de ahora. */
@@ -48,9 +50,17 @@ export interface Largada {
 /** Arma la largada, o devuelve null si el 3D no arranca. */
 export type ArmarLargada = (o: OpcionesLargada) => Largada | null;
 
+/** La gente de una lista ya hecha: cómo va vestida, y con qué soltarla. Lo hecho no se hace de nuevo mientras alguien lo tenga. */
+export interface GenteLista {
+  readonly viste: string;
+  soltar(): void;
+}
+
 /** Lo que exporta cada archivo de esta carpeta. */
 export interface ModuloLargada {
   largada: ArmarLargada;
+  /** El juego que viste a cada persona la hace antes de armar, de a poco y mientras `sigue`: así no frena la página. */
+  preparar?(nombres: readonly string[], sigue: () => boolean): Promise<GenteLista>;
 }
 
 /** Con la lista vacía se ve una largada con esta gente, sin nombres. */
