@@ -13,9 +13,9 @@ import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
 import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
-import { SAMPLE, avatar } from "./state";
-import { canonicalList, listHash } from "./protocol/canonical";
-import { QUICKNET, bytesToHex, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
+import { avatar } from "./state";
+import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
+import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
@@ -769,7 +769,7 @@ async function cargarNoche(proof: Proof, r: Revision, delContrato: { todos: Chai
           return l.ok ? N.selloDelHistorial(l.sello) : null;
         },
       },
-      { ignorar: new Set([bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))))]), hermanas },
+      { ignorar: HUELLAS_DE_EJEMPLO, hermanas },
     );
     const sola = noches[0];
     if (!sola) {
@@ -837,8 +837,7 @@ function pintarSellos(): void {
   const self = found.raffles.find((r) => r.id === mine);
   // La lista de ejemplo la sella cualquiera que prueba el sitio con su
   // cuenta: que se repita no dice nada, y alarmar por eso sería mentir.
-  const ejemplo = bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))));
-  if (self && self.listHash === ejemplo) {
+  if (self && HUELLAS_DE_EJEMPLO.has(self.listHash)) {
     $("v-seals-since").textContent = t("vSealsAll");
     $("v-seals-list").innerHTML = "";
     $("v-seals-why").textContent = t("vSealsEjemplo");

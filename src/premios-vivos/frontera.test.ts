@@ -17,7 +17,7 @@ const codigo = (f: string): string => leer(f).replace(/\/\*[\s\S]*?\*\//g, "").r
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["catalogo.ts", "cual.ts", "dibujos.ts", "grilla.ts", "lienzo.ts", "montos.ts", "svg.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["catalogo.ts", "cual.ts", "dibujos.ts", "imagen.ts", "lienzo.ts", "montos.ts", "svg.ts", "vivos.ts"]);
   });
 
   it.each(ARCHIVOS)("%s no importa nada del sitio, salvo el tipo del idioma", (archivo) => {
@@ -28,8 +28,11 @@ describe("la frontera del módulo", () => {
   });
 
   // Seguido de un punto, un paréntesis o un corchete: «crypto» y «console» también son palabras con que se escribe un premio.
+  // El lienzo pide una sola cosa, la imagen de un premio de la lista, y tiene un tope para esperarla.
   it.each(ARCHIVOS)("%s no usa red, memoria del navegador, reloj, azar ni la página", (archivo) => {
-    expect(codigo(archivo)).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|navigator|location|localStorage|sessionStorage|indexedDB|globalThis|window|document|postMessage|Date|performance|crypto|setTimeout|setInterval|console)\s*[.(?[]|\bMath\s*\.\s*random\b/);
+    const src = archivo === "lienzo.ts" ? codigo(archivo).replace("setTimeout(r, plazo)", "") : codigo(archivo);
+    if (archivo === "lienzo.ts") expect(src).toContain("img.src = imagenDe(cual).src;");
+    expect(src).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|navigator|location|localStorage|sessionStorage|indexedDB|globalThis|window|document|postMessage|Date|performance|crypto|setTimeout|setInterval|console)\s*[.(?[]|\bMath\s*\.\s*random\b/);
   });
 });
 
@@ -54,7 +57,7 @@ describe("la hoja de estilos", () => {
 });
 
 /** Lo que usa una página, que arrastra el módulo entero. */
-const LO_QUE_SE_USA = { "catalogo.ts": "ESTANTES, nombreDe", "cual.ts": "cualPremio", "montos.ts": "conMonto, etiquetaDeMonto, llevaMonto, montoDe, MONTOS", "svg.ts": "premioSvg, dibujoSvg", "lienzo.ts": "pintarPremio" };
+const LO_QUE_SE_USA = { "catalogo.ts": "ESTANTES, nombreDe", "cual.ts": "cualPremio", "montos.ts": "conMonto, etiquetaDeMonto, llevaMonto, montoDe, MONTOS", "svg.ts": "premioSvg, dibujoSvg", "lienzo.ts": "pintarPremio, cargarPremios", "vivos.ts": "fundirPremios" };
 
 describe("el peso", () => {
   it("el módulo entero, con su hoja de estilos, pesa menos de 9 KB comprimido", async () => {
@@ -73,7 +76,7 @@ describe("el peso", () => {
     const partes = (Array.isArray(salida) ? salida : [salida]).flatMap((s) => ("output" in s ? s.output : []));
     const armado = partes.flatMap((p) => (p.type === "chunk" ? [p.code] : [])).join(""), estilos = partes.flatMap((p) => (p.type === "asset" && p.fileName.endsWith(".css") ? [String(p.source)] : [])).join("");
     // Que traiga de verdad los dibujos, las palabras y los estilos: un trozo vacío también pesaría poco.
-    expect(armado).toContain("kPwPwPwPwwwPPk");
+    expect(armado).toContain("#ea7d42");
     expect(armado).toContain("cachucha");
     expect(estilos).toContain("pv-parpados");
     const js = gzipSync(armado, { level: 9 }).length, hoja = gzipSync(estilos, { level: 9 }).length;

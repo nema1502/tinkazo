@@ -11,14 +11,14 @@ import { sinFlecha } from "../textos";
 const COMILLAS = '"';
 
 /** Un pedazo entre dos marcas, sin ellas, o un error si la página cambió de forma. */
-function entre(html: string, desde: string, hasta: string): string {
+export function entre(html: string, desde: string, hasta: string): string {
   const a = html.indexOf(desde), b = html.indexOf(hasta, a + desde.length);
   if (a < 0 || b < 0) throw new Error(`La página ya no trae ${desde}`);
   return html.slice(a + desde.length, b);
 }
 
 /** La clave de lo primero que lleva esa marca: el rótulo, el titular o la bajada de la página. */
-function claveDe(html: string, marca: string): string {
+export function claveDe(html: string, marca: string): string {
   const etiqueta = entre(html, marca, ">"), k = /data-i="([^"]+)"/.exec(etiqueta)?.[1];
   if (!k) throw new Error(`Lo que lleva ${marca} ya no tiene su texto`);
   return k;
@@ -42,7 +42,7 @@ export function abrirMoldes(html: string, c: Contexto): string {
 }
 
 /** El contenido de hoy sin su entrada y sin los estilos escritos a mano, que eran los del aspecto anterior. */
-function contenido(c: Contexto): string {
+export function contenido(c: Contexto): string {
   const main = entre(c.deHoy, "<main>", "</main>"), fin = main.indexOf("</section>") + "</section>".length;
   return sinFlecha(abrirMoldes(main.slice(fin), c))
     .replace(/ style="[^"]*"/g, "")
@@ -56,9 +56,11 @@ interface Cara {
   readonly figura: string;
   /** Lo que se le cambia al contenido, si algo. */
   readonly arreglo?: (html: string, t: Textos) => string;
+  /** Su código, si no es el de todas las de lectura. */
+  readonly guiones?: readonly string[];
 }
 
-const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Cara): Pagina => (c) => {
+export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"] }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -68,12 +70,12 @@ const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Ca
     <div class="s-dentro"><div class="s-dice">${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}sticker${COMILLAS}`), "s-rotulo")}${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}lead${COMILLAS}`), "lead s-bajada")}</div><div class="s-figura">${figura}</div></div>
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
-    guiones: ["/src/sitio/lectura.ts"],
+    guiones,
     hojas: ["/src/sitio/lectura.css"],
   };
 };
 
-const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa);
+export const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa, { muestra: "a la vista" });
 
 /** Cada juego con su foto en 3D y su botón para verlo. */
 function losJuegos(html: string, t: Textos): string {

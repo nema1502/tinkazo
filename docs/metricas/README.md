@@ -38,7 +38,7 @@ Testnet es el ensayo: cualquiera puede sellar en el contrato, y los auditores y 
 
 - `todas`: todo lo que hay en la cadena.
 - `sinInternas`: sin las cuentas de `docs/cuentas-internas.json` (la de despliegue, las del equipo; solo direcciones con la etiqueta «interna», sin nombres de personas).
-- `sinInternasNiEjemplo`: además, sin los sellos de la lista de ejemplo del sitio (la de `docs/vectors.json`). Es lo que sellan las pruebas, y como usan una cuenta nueva por corrida no se pueden descontar por cuenta. **Es una cota de arriba del uso real, no su medida**: quedan pruebas manuales con otras listas.
+- `sinInternasNiEjemplo`: además, sin los sellos de la lista de ejemplo del sitio (la de `src/ejemplo.ts` y la de antes, que es la de `docs/vectors.json`). Es lo que sellan las pruebas, y como usan una cuenta nueva por corrida no se pueden descontar por cuenta. **Es una cota de arriba del uso real, no su medida**: quedan pruebas manuales con otras listas.
 
 Con esto, las cuentas internas que faltan se agregan a `docs/cuentas-internas.json` en el commit en que se las reconoce, y los números se recalculan hacia atrás. El archivo también cuenta aparte lo descontado (`cuentasInternas`, `listasDeEjemplo`), para que se vea cuánto es.
 

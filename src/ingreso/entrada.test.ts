@@ -819,6 +819,29 @@ describe("la sesión propia vence con la página abierta", () => {
 });
 
 describe("el momento del sorteo no se interrumpe", () => {
+  it("entrar avisa para el saludo, y con un sorteo en marcha no: nada se pone encima", async () => {
+    let avisos = 0;
+    const oir = (): void => void avisos++;
+    document.addEventListener("tinkazo:entro", oir);
+    try {
+      await entrar(puente());
+      expect(avisos).toBe(1);
+      document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+      const p = puente();
+      e.abrirLaVentana(p);
+      await calma();
+      document.querySelector(".in-ventana")?.remove();
+      tecla.anotarSelloEnCurso(true);
+      h.opciones?.alEntrar(ENTRADA);
+      await calma();
+      expect(p.sesion).not.toBeNull();
+      expect(avisos).toBe(1);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+      document.removeEventListener("tinkazo:entro", oir);
+    }
+  });
+
   it("una lectura durante el sello no saca ni repinta: espera a la lista siguiente", async () => {
     const p = puente();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { BOTON_APAGADO_JS, detalleDelBoton } from "./lib/juegos.mjs";
+import { SAMPLE } from "../src/ejemplo.ts";
 
 const args = process.argv.slice(2);
 const game = args.find((a) => !a.startsWith("--"));
@@ -38,13 +39,6 @@ const lead = opt("--lead", "3");
 const motor = opt("--motor", "");
 if (motor !== "clasico") process.env.TINKAZO_GPU = "1";
 const conMotor = motor ? `&motor=${motor}` : "";
-
-/** Lista de ejemplo del sitio, en el mismo orden. Debe coincidir con src/state.ts. */
-const SAMPLE = [
-  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas",
-  "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce",
-  "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
-];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -444,10 +438,10 @@ async function relatoDeLaEscena(browser, url) {
 }
 
 /**
- * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, del 1.º al 3.º, y cada premio cierra
- * con su marca ("¡El premio 2 es para Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho y con
- * sesenta personas): cada ganador nombrado en su giro y en orden, y la línea del cartel final con los tres. Y en el sorteo
- * normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
+ * Con varios premios en un solo show la ruleta gira una sola vez, con una flecha por premio, y al trabarse cada uno tiene su
+ * tinkazo, del último lugar al primero ("¡Premio 2: Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho
+ * y con sesenta personas): cada ganador nombrado en su tinkazo y en ese orden, y la línea del cartel final con los tres. Y en
+ * el sorteo normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
  * anterior la ruleta gira una vez y el cartel nombra a todos.
  */
 async function ruletaConVariosPremios(browser) {
@@ -468,9 +462,9 @@ async function ruletaConVariosPremios(browser) {
       );
       continue;
     }
-    const enOrden = donde.every((x) => x >= 0) && donde[0] < donde[1] && donde[1] < donde[2] && final > donde[2];
+    const enOrden = donde.every((x) => x >= 0) && donde[2] < donde[1] && donde[1] < donde[0] && final > donde[0];
     check(
-      `con tres premios y ${quien}, la ruleta nombra a cada uno en su giro, en orden, y el cartel a los tres`,
+      `con tres premios y ${quien}, la ruleta nombra a cada uno en su tinkazo, del último lugar al primero, y el cartel a los tres`,
       r.cerro && enOrden && r.excepciones.length === 0,
       donde.every((x) => x >= 0)
         ? `${donde.map((x) => `"${r.lineas[x].slice(0, 44)}"`).join(" | ")} · final ${final >= 0 ? `"${r.lineas[final].slice(0, 48)}"` : "sin los tres"}`

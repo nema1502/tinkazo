@@ -11,24 +11,30 @@ import type { Arc, Caja, Contexto, Kit, LineaGuion, Momentos, Plan, Respuestas, 
 /**
  * Guajojó: el plan, puro.
  *
- * Un sendero del monte de noche. Todos caminan mientras canta el guajojó; cuando
- * calla, quedan quietos. Se abren sus dos ojos amarillos, la mirada barre el
- * sendero, y al que no le alcanza el freno pisa una ramita (¡crac!) y se sienta
- * en la hinchada. Gana quien llega de pie al amanecer.
+ * La noche en vela. Cada quien llega al curichi con su vela y se queda en su hoja
+ * de victoria. El canto del guajojó da sueño: con cada verso, quienes siguen en
+ * vela saltan a la hoja que sigue, más cerca del ave. Cuando calla abre sus dos
+ * ojos amarillos, la mirada pasa por las caras a ver quién sigue en vela, y a
+ * alguien se le cierran los ojos: se le apaga la vela, se acurruca en su hoja y
+ * las luciérnagas lo tapan. La última persona en vela ve amanecer, y el guajojó
+ * vuela para ella.
  *
  * Esto es lo único que sabe lo que va a pasar y cuándo. El ganador llega dado
- * (`ctx.ganadores`) y el plan solo lo cuenta: nunca se sienta, y la última quieta
- * es la elegida, pero la sala no lo sabe porque la mirada, los tambaleos y el
- * orden en que cae cada uno salen del azar de la ronda, no de quién gana. Sin
- * DOM, sin reloj y sin `Math.random`: se prueba en Node.
+ * (`ctx.ganadores`) y el plan solo lo cuenta: nunca se duerme, pero la sala no lo
+ * sabe porque la mirada, los cabeceos y el orden en que se duerme cada uno salen
+ * del azar de la ronda, no de quién gana. Sin DOM, sin reloj y sin
+ * `Math.random`: se prueba en Node.
  *
- * Los lugares son del sendero, no de la pantalla: `x` de -1 a 1 a lo ancho y `z`
+ * Con varios premios la noche termina cuando quedan en vela quienes ganan
+ * (`enVela`), en los mismos segundos: ver `plumaDe`.
+ *
+ * Los lugares son del camino al ave, no de la pantalla: `x` de -1 a 1 a lo ancho y `z`
  * de 0 (la largada, cerca) a 1 (el palo, lejos). La escena los proyecta con
  * `proyectar`, y la cámara del kit encuadra esa proyección.
  *
  * Los giros de los cuatro arcos:
- * - **susto**: en el penúltimo silencio la mirada se detiene en la ganadora, que
- *   tambalea y aguanta.
+ * - **susto**: en el penúltimo silencio la mirada se detiene en la ganadora (o en
+ *   una de las que ganan), que cabecea y aguanta.
  * - **remontada**: sale última y en el último canto pasa a todos.
  * - **duelo**: un silencio más, con la rival adelante hasta el final.
  * - **tapada**: el canto corto (dos notas) y cae una tanda grande.
@@ -45,9 +51,9 @@ export const Z_PALO = 1.06;
 export const Z_META = 0.97;
 /** Dónde esperan los dos últimos, a cada lado del palo. */
 export const Z_ULTIMOS = 0.74;
-/** Cuánto sigue arrastrando los pies el que no alcanza a frenar. */
+/** Cuánto se va de lado a quien se le cierran los ojos. */
 const ARRASTRE = 0.028;
-/** Cuánto lleva sentarse. */
+/** Cuánto lleva acurrucarse. */
 export const T_SIENTA = 0.28;
 
 /* ------------------------------------------------------------------- tipos */
@@ -76,7 +82,7 @@ export interface Tambaleo {
 
 export interface Ciclo {
   c: number;
-  /** El último silencio: quedan la ganadora y la rival, y solo cae la rival. */
+  /** El último silencio: quedan quienes ganan y la rival, y solo cae la rival. */
   ultimo: boolean;
   /** Un silencio de práctica: nadie se sienta. */
   practica: boolean;
@@ -87,7 +93,7 @@ export interface Ciclo {
   tSil0: number;
   tCrac0: number;
   t1: number;
-  /** Quienes caen en este crac, en el orden en que pisan la ramita, y la hora de cada uno. */
+  /** A quiénes se les apaga la vela en este silencio, en orden, y la hora de cada uno. */
   victimas: number[];
   tCae: number[];
   /** Las notas que baja el canto (de tres a cinco). */
@@ -105,12 +111,14 @@ export interface Datos {
   ganador: number;
   rival: number;
   ganadores: readonly number[];
+  /** Quiénes llegan en vela al amanecer, en el orden de los premios: quien gana y, con varios premios, todos los que ganan. */
+  enVela: readonly number[];
   arco: Arc;
   ciclos: Ciclo[];
   tLista0: number;
   tLista1: number;
   tAmanecer0: number;
-  /** Cuándo se sienta cada uno (Infinity si nunca), y en qué ciclo. */
+  /** Cuándo se duerme cada uno (Infinity si nunca), y en qué ciclo. */
   sienta: number[];
   cicloDe: number[];
   /** Dónde largan y hacia dónde van, por persona. */
@@ -124,9 +132,8 @@ export interface Datos {
   tamb: Tambaleo[][];
   /** De a ocho, el orden en que se muestran en la lista. */
   orden: number[];
-  /** Los dos últimos: sus lugares a cada lado del palo. */
-  xGanador: number;
-  xRival: number;
+  /** El lugar, de lado a lado, adonde van en los últimos cantos quienes llegan al último silencio. Los demás no tienen. */
+  xFinal: (number | undefined)[];
 }
 
 /* ---------------------------------------------------------------- utilidades */
@@ -226,6 +233,9 @@ export function cajaDeCuerpo(g: Geo, x: number, z: number): Caja {
 /** Cuánto camina de 0 a 1 en un canto, con arranque y freno. */
 const paso = (f: number): number => suave(f);
 
+/** Con una sola persona en vela, al amanecer se acerca a los pies del palo. Si ganan varias no se mueve ninguna: la que caminara sería la primera. */
+const caminaAlPalo = (d: Datos, i: number, t: number): boolean => i === d.ganador && d.enVela.length === 1 && t > d.tAmanecer0;
+
 /** Dónde está la persona `i` a lo largo del sendero en el segundo `t`. */
 export function zDe(d: Datos, i: number, t: number): number {
   let z = d.z0[i] as number;
@@ -241,20 +251,20 @@ export function zDe(d: Datos, i: number, t: number): number {
       return z + ARRASTRE * (1 - Math.exp(-3 * (Math.min(t, ts) - c.tSil0)));
     }
   }
-  if (i === d.ganador && t > d.tAmanecer0) return entre(z, Z_META, suave((t - d.tAmanecer0) / T_AMANECER));
+  if (caminaAlPalo(d, i, t)) return entre(z, Z_META, suave((t - d.tAmanecer0) / T_AMANECER));
   return z;
 }
 
-/** Dónde está de lado a lado. Los dos últimos van a su lugar junto al palo, y los que se sientan van a la hinchada. */
+/** Dónde está de lado a lado. Quienes llegan al último silencio van a su lugar junto al palo, y los que se sientan van a la hinchada. */
 export function xDe(d: Datos, i: number, t: number): number {
   const base = d.x0[i] as number;
   const ult = d.ciclos[d.ciclos.length - 1] as Ciclo;
   const pen = d.ciclos[Math.max(0, d.ciclos.length - 2)] as Ciclo;
   let x = base;
-  if (i === d.ganador || i === d.rival) {
-    const destino = i === d.ganador ? d.xGanador : d.xRival;
+  const destino = d.xFinal[i];
+  if (destino !== undefined) {
     x = entre(base, destino, suave((t - pen.t0) / Math.max(0.1, ult.tSil0 - pen.t0)));
-    if (i === d.ganador && t > d.tAmanecer0) x = entre(x, 0, suave((t - d.tAmanecer0) / T_AMANECER));
+    if (caminaAlPalo(d, i, t)) x = entre(x, 0, suave((t - d.tAmanecer0) / T_AMANECER));
   }
   const ts = d.sienta[i] as number;
   if (t > ts) {
@@ -265,8 +275,8 @@ export function xDe(d: Datos, i: number, t: number): number {
   return x;
 }
 
-/** Cuánto tambalea, de 0 a 1: sube rápido cuando lo alcanza la mirada, y se afloja al aguantar. */
-export function swayDe(d: Datos, i: number, t: number): number {
+/** Cuánto cabecea, de 0 a 1: los ojos se le cierran cuando la alcanza la mirada, y al aguantar se despabila. Igual a quien se duerme que a quien no. */
+export function cabeceoDe(d: Datos, i: number, t: number): number {
   let s = 0;
   for (const e of d.tamb[i] ?? []) {
     if (t < e.t0 || t > e.t1 + 0.45) continue;
@@ -274,6 +284,12 @@ export function swayDe(d: Datos, i: number, t: number): number {
     const baja = t > e.t1 ? 1 - suave((t - e.t1) / 0.4) : 1;
     s = Math.max(s, sube * baja);
   }
+  return s;
+}
+
+/** Lo que se mueve en el 2D: el cabeceo, y un poco más en quien se está por dormir. */
+export function swayDe(d: Datos, i: number, t: number): number {
+  let s = cabeceoDe(d, i, t);
   // El que no alcanza a frenar viene tambaleando desde que se calló el canto.
   const ts = d.sienta[i] as number;
   const c = d.ciclos[d.cicloDe[i] as number];
@@ -338,7 +354,55 @@ export function tandaDeLista(d: Datos, t: number): number[] {
   return d.orden.filter((_, j) => j % B === b);
 }
 
+/**
+ * Cuándo recibe su pluma de oro quien ganó el premio `j` (de 0 en adelante). El primer premio siempre es el golpe, el último y el más
+ * grande, y nada se alarga: las demás caen antes, mientras amanece, del último lugar al segundo.
+ *
+ * - con dos o tres, a tres cuartos de segundo una de otra;
+ * - de cuatro a diez, en una ola;
+ * - con más, o si gana más de la mitad de la gente, primero todas las demás juntas y después la tercera y la segunda.
+ *
+ * En ese orden, la del primero es la que falta: es como se cuenta un podio, y para entonces ya no queda en vela nadie que no gane.
+ *
+ * Es la hora del juego, o `null` si cae con el golpe.
+ */
+export function plumaDe(d: Pick<Datos, "enVela" | "tAmanecer0" | "n">, j: number): number | null {
+  const k = d.enVela.length, fin = d.tAmanecer0 + T_AMANECER;
+  if (j === 0) return null;
+  if (k <= 3) return fin - 0.75 * j;
+  if (k > 10 || k > d.n / 2) return fin - (j < 3 ? 0.45 * j : 1.3);
+  return fin - 0.3 - 0.13 * (j - 1);
+}
+
 /* ------------------------------------------------------------------ el plan */
+/** El soplo que apaga una vela: un aire corto y una nota baja que se va. */
+function soplo(k: Kit, vol: number, corre = 0): void {
+  k.sonido.viento(0.32, 0.3, 41 + corre);
+  k.sonido.tono(7 - corre, "evento", { dur: 0.22, timbre: "sine", vol });
+}
+
+/**
+ * El último silencio cuando ganan varias personas: la mirada pasa por todas las que siguen en vela, de una punta a la otra, se detiene
+ * lo mismo en cada una y todas cabecean igual. Recién después va a quien se duerme (si le tocó el final, ahí se queda). Dura lo de
+ * siempre, y a quién le toca primero lo sortea la ronda.
+ */
+function repasarATodas(ci: Ciclo, orden: readonly number[], x: (i: number) => number, rival: number): void {
+  const s = ci.tSil0, cada = 2.85 / orden.length, viaja = 0.45 * cada, tCae = ci.tCrac0 + 0.1;
+  let desde = 0;
+  orden.forEach((i, j) => {
+    const a = s + 0.05 + j * cada, llega = a + viaja, cae = i === rival && j === orden.length - 1;
+    ci.mirada.push({ t0: a, t1: llega, x0: desde, x1: x(i) }, { t0: llega, t1: cae ? ci.t1 : a + cada, x0: x(i), x1: x(i) });
+    ci.tambaleos.push({ quien: i, t0: llega, t1: cae ? tCae : llega + 0.6, cae });
+    desde = x(i);
+  });
+  if (orden[orden.length - 1] !== rival) {
+    ci.mirada.push({ t0: s + 2.9, t1: s + 3.25, x0: desde, x1: x(rival) }, { t0: s + 3.25, t1: ci.t1, x0: x(rival), x1: x(rival) });
+    ci.tambaleos.push({ quien: rival, t0: s + 3.25, t1: tCae, cae: true });
+  }
+  ci.primero = orden[0] as number;
+  ci.destacado = { quien: ci.primero, t: s + 0.05 + viaja + 0.1 };
+}
+
 type Evento = { desde: number; tipo: TipoPaso; quien?: number };
 
 /**
@@ -365,18 +429,26 @@ export function decisivoDelGuajojo(d: Pick<Datos, "ciclos" | "n" | "arco">, gana
 export function planGuajojo(ctx: Contexto): Plan<Datos> {
   const n = ctx.nombres.length;
   const ganador = ctx.ganadores[0] ?? 0;
+  // Con varios premios ganan los últimos que quedan en vela, todos juntos. Si alcanza para todos (o es un orden de turnos), la noche
+  // se cuenta hasta la última persona, y quien se duerme antes también se lleva lo suyo.
+  const juntos = ctx.ganadores.length > 1 && new Set(ctx.ganadores).size < n && !esResultadoDeTurnos();
+  const enVela = juntos ? [...ctx.ganadores] : [ganador];
+  // Con quién se cuenta el giro de la ronda (el susto, el medio de la tapada). Si ganan varias personas la sortea entre ellas, sin
+  // mirar qué premio es de cuál: la noche es la misma aunque los premios se repartan al revés, y así nada adelanta quién es la primera.
+  const deLaHistoria = juntos ? ([...enVela].sort((a, b) => a - b)[Math.floor(ctx.azar("historia") * enVela.length)] as number) : ganador;
   // La historia del director de emoción: su arco da el sabor de la cámara y del foco.
   // El plan la pide acá, antes de gastar el azar en otra cosa: así el orden es siempre el mismo.
-  const historia = ctx.historia(Math.max(2, n), ganador % Math.max(2, n));
+  const historia = ctx.historia(Math.max(2, n), deLaHistoria % Math.max(2, n));
   const arco = historia.arc;
   const rng = ctx.rng;
-
-  // La rival: con varios premios, la segunda premiada (se sienta con premio); si no, la de la historia.
-  const rival = n < 2 ? ganador : ctx.ganadores[1] !== undefined ? ctx.ganadores[1] : historia.rival === ganador ? (ganador + 1) % n : historia.rival % n;
+  // Quien se duerme al último: alguien sin premio si ganan varios; si no, la segunda premiada o la de la historia.
+  const propuesta = n < 2 ? ganador : !juntos && ctx.ganadores[1] !== undefined ? ctx.ganadores[1] : historia.rival === ganador ? (ganador + 1) % n : historia.rival % n;
+  let rival = propuesta;
+  if (juntos) while (enVela.includes(rival)) rival = (rival + 1) % n;
 
   /* ------------------------------------------------- quién cae y cuándo */
   const resto = mezclar(
-    Array.from({ length: n }, (_, i) => i).filter((i) => i !== ganador && i !== rival),
+    Array.from({ length: n }, (_, i) => i).filter((i) => i !== rival && !enVela.includes(i)),
     rng,
   );
   const NC = silenciosPara(n) + (arco === "duelo" && n > 2 ? 1 : 0);
@@ -390,11 +462,11 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   const cicloDe: number[] = Array.from({ length: n }, () => -1);
   const tamb: Tambaleo[][] = Array.from({ length: n }, () => []);
 
-  // Los lugares de la largada: la ganadora en el medio del grupo con la tapada.
+  // Los lugares de la largada: la de la historia en el medio del grupo con la tapada.
   const orden = Array.from({ length: n }, (_, i) => i).sort((a, b) => ctx.azar(`orden:${a}`) - ctx.azar(`orden:${b}`));
   if (arco === "tapada" && n > 2) {
-    orden.splice(orden.indexOf(ganador), 1);
-    orden.splice(Math.floor(orden.length / 2), 0, ganador);
+    orden.splice(orden.indexOf(deLaHistoria), 1);
+    orden.splice(Math.floor(orden.length / 2), 0, deLaHistoria);
   }
   const filas = n <= 6 ? 1 : n <= 24 ? 3 : n <= 60 ? 5 : 9;
   const x0 = Array.from({ length: n }, () => 0);
@@ -406,8 +478,14 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   });
   // La ganadora y la rival, al final, quedan a cada lado del palo; de qué lado, lo sortea la ronda.
   const ladoG = ctx.azar("lado") < 0.5 ? -1 : 1;
-  const xGanador = 0.4 * ladoG;
-  const xRival = -0.4 * ladoG;
+  const xFinal: (number | undefined)[] = Array.from({ length: n }, () => undefined);
+  xFinal[rival] = -0.4 * ladoG;
+  xFinal[ganador] = 0.4 * ladoG;
+  // Si ganan varias, todas las que llegan al último silencio se reparten a lo ancho, en el orden en que ya estaban.
+  const finalistas = [...new Set([...enVela, rival])];
+  const enFila = juntos ? [...finalistas].sort((a, b) => (x0[a] as number) - (x0[b] as number) || a - b) : [];
+  const mitad = Math.min(0.84, 0.2 * (enFila.length - 1)), filasAlFinal = Math.min(4, Math.ceil(enFila.length / 8));
+  enFila.forEach((i, j) => (xFinal[i] = -mitad + (2 * mitad * j) / (enFila.length - 1)));
 
   /* ----------------------------------------------------------- los ciclos */
   const ciclos: Ciclo[] = [];
@@ -445,12 +523,13 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
       // Desde el primer canto el grupo se acerca al palo: lo que falta se ve en el sendero, no solo en el contador.
       const f = 0.28 + (0.72 * (c + 1)) / (NC + 1.1);
       let g = (pace[i] as number) * f;
-      if (i === ganador || i === rival) {
+      const alFinal = juntos ? enFila.indexOf(i) : -1, zFinal = alFinal < 0 ? Z_ULTIMOS : Z_ULTIMOS - 0.06 * (alFinal % filasAlFinal);
+      if (i === ganador || i === rival || alFinal >= 0) {
         const comun = arco === "remontada" ? 0.9 * Math.pow(f, 1.9) : arco === "duelo" ? 0.97 * f : 0.92 * f;
-        g = Math.min(comun * (i === delante ? 1.05 : 0.95), Z_ULTIMOS - 0.03);
+        g = Math.min(comun * (juntos ? 0.95 + 0.1 * ctx.azar(`delante:${i}`) : i === delante ? 1.05 : 0.95), zFinal - 0.03);
+        // Los últimos llegan juntos a sus lugares junto al palo.
+        if (c === NC - 1) g = zFinal;
       }
-      // Los dos últimos llegan juntos a sus lugares junto al palo.
-      if ((i === ganador || i === rival) && c === NC - 1) g = Z_ULTIMOS;
       (meta[i] as number[]).push(Math.max(g, (z0[i] as number) + 0.02));
     }
   }
@@ -462,8 +541,8 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
 
   /* ----------------------------------- la mirada, los tambaleos y los cracs */
   const datos: Datos = {
-    n, ganador, rival, ganadores: ctx.ganadores, arco, ciclos, tLista0, tLista1, tAmanecer0, sienta, cicloDe, x0, z0, meta, xHinchada,
-    tamb, orden: orden.slice(0, Math.min(n, 64)), xGanador, xRival,
+    n, ganador, rival, ganadores: ctx.ganadores, enVela, arco, ciclos, tLista0, tLista1, tAmanecer0, sienta, cicloDe, x0, z0, meta, xHinchada,
+    tamb, orden: orden.slice(0, Math.min(n, 64)), xFinal,
   };
   const eventos: Evento[] = [{ desde: 0, tipo: "empezo" }];
   const sustoEn = Math.max(0, NC - 2);
@@ -477,12 +556,15 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
     const b1 = ci.tCrac0 - 0.1;
     const xAt = (i: number): number => xDe(datos, i, ci.tSil0);
 
-    if (ci.ultimo) {
+    if (ci.ultimo && juntos) {
+      repasarATodas(ci, dir > 0 ? enFila : [...enFila].reverse(), (i) => xFinal[i] as number, rival);
+      ci.tCae = [ci.tCrac0 + 0.1];
+    } else if (ci.ultimo) {
       // Los dos últimos, quietos junto al palo: la mirada va a uno, después al otro, y cae la rival.
       // A quién mira primero lo sortea la ronda en todos los arcos: si el susto empezara siempre por la ganadora, el último que se nombra solo sería ella.
       const empieza = ctx.azar("primero") < 0.5 ? ganador : rival;
       ci.primero = empieza;
-      const xg = xGanador, xr = xRival;
+      const xg = xFinal[ganador] as number, xr = xFinal[rival] as number;
       const s = ci.tSil0;
       const aGanador = (a: number, b: number, hold: number): Tambaleo => ({ quien: ganador, t0: s + a, t1: s + b + hold, cae: false });
       if (empieza === ganador) {
@@ -517,11 +599,11 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
       const x1b = 1.1 * dir;
       const llega = (x: number): number => b0 + ((x - x0b) / (x1b - x0b)) * (b1 - b0);
       const vict = [...ci.victimas].sort((a, b) => (xAt(a) - xAt(b)) * dir);
-      // Con la ganadora en vilo (el susto) la mirada se detiene en ella, tambalea y sigue.
+      // Con alguien que gana en vilo (el susto) la mirada se detiene en ella, tambalea y sigue.
       const conSusto = arco === "susto" && ci.c === sustoEn && !ci.practica;
       const hold = 0.75;
-      const xw = xAt(ganador);
-      // Cuándo llega la mirada a un lugar: lo que está más allá de la ganadora la alcanza después de que se detuvo en ella.
+      const xw = xAt(deLaHistoria);
+      // Cuándo llega la mirada a un lugar: lo que está más allá de ella la alcanza después de que se detuvo en ella.
       const llegaCon = (x: number): number => llega(x) + (conSusto && (x - xw) * dir > 0 ? hold : 0);
       if (conSusto) {
         const tw = llega(xw);
@@ -530,8 +612,8 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
           { t0: tw, t1: tw + hold, x0: xw, x1: xw },
           { t0: tw + hold, t1: b1 + hold, x0: xw, x1: x1b },
         ];
-        ci.tambaleos.push({ quien: ganador, t0: tw, t1: tw + hold, cae: false });
-        ci.destacado = { quien: ganador, t: tw + 0.1 };
+        ci.tambaleos.push({ quien: deLaHistoria, t0: tw, t1: tw + hold, cae: false });
+        ci.destacado = { quien: deLaHistoria, t: tw + 0.1 };
       } else ci.mirada = [{ t0: b0, t1: b1, x0: x0b, x1: x1b }];
       // Cuándo cae cada uno: en el orden de la mirada, apilados al principio del crac.
       const sep = Math.min(0.12, 0.55 / Math.max(1, vict.length - 1));
@@ -542,11 +624,11 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
       });
       ci.victimas = vict;
       // Algunos de los que se salvan también tambalean: así tambalear no delata a quien cae, ni a quien gana.
-      const salvos = vivos.filter((i) => !vict.includes(i) && i !== ganador);
+      const salvos = vivos.filter((i) => !vict.includes(i) && i !== deLaHistoria);
       const quiere = Math.min(salvos.length, n <= 8 ? 1 : Math.min(6, Math.round(vivos.length * 0.35)));
       const elegidos = mezclar(salvos, rng).slice(0, quiere);
-      // La ganadora tambalea con la misma chance que los demás que se salvan.
-      if (!conSusto && vivos.includes(ganador) && rng() < quiere / Math.max(1, salvos.length + 1)) elegidos.push(ganador);
+      // Ella tambalea con la misma chance que los demás que se salvan.
+      if (!conSusto && vivos.includes(deLaHistoria) && rng() < quiere / Math.max(1, salvos.length + 1)) elegidos.push(deLaHistoria);
       for (const i of elegidos) {
         const ta = llegaCon(xAt(i));
         ci.tambaleos.push({ quien: i, t0: ta, t1: ta + 0.6, cae: false });
@@ -558,7 +640,7 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
       }
       // La práctica: la mirada pasa, todos aguantan y nadie se sienta; sin tambaleos no habría nada que mirar.
       if (ci.practica && ci.tambaleos.length === 0 && vivos.length > 0) {
-        const i = vivos.find((v) => v !== ganador) ?? (vivos[0] as number);
+        const i = vivos.find((v) => v !== deLaHistoria) ?? (vivos[0] as number);
         const ta = llegaCon(xAt(i));
         ci.tambaleos.push({ quien: i, t0: ta, t1: ta + 0.7, cae: false });
         ci.destacado = { quien: i, t: ta + 0.1 };
@@ -598,19 +680,19 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
     const cal = 0.2 + 0.5 * (ci.c / Math.max(1, NC - 1));
     // Del tercer canto en adelante cambia la frase: el ciclo 2 no repite lo que ya se dijo en el 1. El último canto dice que
     // quedan los dos últimos (es verdad desde el crac de antes): su silencio es el de la palabra de la sala, como todos.
-    decir(ci.t0 + 0.05, ci.ultimo ? "ultimos" : ci.c === 0 ? "canta" : ci.c === 1 ? "cantaOtra" : "cantaMas", { calor: cal });
-    // El silbo, y las notas que bajan; la grave es "¡quietos!".
+    decir(ci.t0 + 0.05, ci.ultimo ? (juntos ? "ultimosVarios" : "ultimos") : ci.c === 0 ? "canta" : ci.c === 1 ? "cantaOtra" : "cantaMas", { calor: cal });
+    // El silbo, y las notas que bajan; en la grave se calla.
     guion.push({ t: ci.t0 + 0.05, hacer: (k) => k.sonido.tono(14, "evento", { dur: 0.55, timbre: "sine", vol: 0.06 }) });
     for (let j = 0; j < ci.notas; j++) {
       const grado = [12, 11, 9, 7, 5][j] as number;
       const tn = ci.t0 + (ci.corto ? 0.65 : 0.7) + j * (ci.corto ? 0.4 : 0.32);
       guion.push({ t: tn, hacer: (k) => k.sonido.tono(grado, "evento", { dur: 0.22, timbre: "sine", vol: j === ci.notas - 1 ? 0.055 : 0.045 }) });
     }
-    // Los pasos: se oyen mientras caminan.
+    // Los saltos de hoja en hoja: se oyen mientras canta.
     for (let j = 0; ci.t0 + 0.2 + j * 0.5 < ci.tSil0 - 0.15; j++) guion.push({ t: ci.t0 + 0.2 + j * 0.5, hacer: (k) => k.sonido.tono(3 + (j % 2), "fondo", { dur: 0.06, vol: 0.022 }) });
-    // La palabra de la sala: «¡QUIETOS!» grande en la escena cada vez que calla el ave, la misma en todos los silencios, y no
-    // el nombre de quien se sienta después. Nombra lo que pasa en el juego: lo que haga la sala no cambia nada.
-    decir(ci.tSil0 + 0.02, "quietos", { calor: cal + 0.1, prioridad: PRIORIDAD.importante, palabra: true });
+    // La palabra de la sala: «¡DESPIERTOS!» grande en la escena cada vez que calla el ave, la misma en todos los silencios, y no
+    // el nombre de quien se duerme después. La sala le grita a su gente que no se duerma: lo que haga no cambia nada.
+    decir(ci.tSil0 + 0.02, "despiertos", { calor: cal + 0.1, prioridad: PRIORIDAD.importante, palabra: true });
     guion.push({ t: ci.tSil0 + 0.02, hacer: (k) => { k.sonido.tono(15, "evento", { dur: 0.25, timbre: "sine", vol: 0.05 }); k.sonido.despues(110, () => k.sonido.tono(17, "evento", { dur: 0.25, timbre: "sine", vol: 0.045 })); } });
     // El latido del silencio.
     for (let j = 0; ci.tSil0 + 0.5 + j * 0.75 < ci.tCrac0; j++) guion.push({ t: ci.tSil0 + 0.5 + j * 0.75, hacer: (k) => k.sonido.tono(3, "fondo", { dur: 0.1, timbre: "sine", vol: 0.03 }) });
@@ -627,21 +709,21 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
         hacer: (k) => k.sonido.tono(13, "evento", { dur: 0.12, timbre: "square", vol: 0.05 }),
       });
     }
-    // El crac: el primero que pisa la ramita, o todos los que caen.
+    // A alguien se le apaga la vela: el primero lleva su nombre, y con muchos se cuenta de una vez.
     ci.victimas.forEach((i, j) => {
       const tc = ci.tCae[j] as number;
       if (j === 0) {
-        const textos = ci.ultimo && ctx.ganadores.length > 1 && !esResultadoDeTurnos() ? ctx.txt("conPremio") : ci.victimas.length > 3 ? ctx.txt("varios") : ctx.txt("crac", nom(i));
+        const textos = ci.ultimo && !juntos && ctx.ganadores.length > 1 && !esResultadoDeTurnos() ? ctx.txt("conPremio") : ci.victimas.length > 3 ? ctx.txt("varios") : ctx.txt("duerme", nom(i));
         guion.push({
           t: tc, texto: textos, calor: cal + 0.3, prioridad: PRIORIDAD.importante, hecho: { tipo: "salio", quien: i },
-          hacer: (k) => { k.sonido.tono(8, "evento", { dur: 0.05, timbre: "square", vol: 0.055 }); k.sonido.salida(); },
+          hacer: (k) => { soplo(k, 0.05); k.sonido.salida(); },
         });
       } else if (j < 4 || j % 3 === 0) {
-        guion.push({ t: tc, hacer: (k) => k.sonido.tono(8 + (j % 3), "evento", { dur: 0.05, timbre: "square", vol: 0.04 }) });
+        guion.push({ t: tc, hacer: (k) => soplo(k, 0.036, j % 3) });
       }
     });
   }
-  // El amanecer: la ganadora camina sola al palo.
+  // El amanecer: el ave alza vuelo.
   guion.push({ t: tAmanecer0 + 0.1, texto: ctx.txt("amanece"), calor: 0.9, prioridad: PRIORIDAD.importante, hacer: (k) => k.sonido.escalera([5, 7, 9, 12, 14], 180) });
   for (let j = 0; tAmanecer0 + 0.6 + j * 0.6 < duracion - 0.2; j++) guion.push({ t: tAmanecer0 + 0.6 + j * 0.6, hacer: (k) => k.sonido.tic(j) });
   const ultimoCiclo = ciclos[ciclos.length - 1] as Ciclo;
@@ -650,7 +732,7 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   const marcador = (tt: number): number => (tt >= duracion ? 1 : quedanEn(datos, tt));
   const respuestas = (tt: number): Respuestas => {
     const ult = [...eventos].filter((e) => e.desde <= tt).at(-1) ?? (eventos[0] as Evento);
-    const vivos = tt >= duracion ? [ganador] : enPieEn(datos, tt);
+    const vivos = tt >= duracion ? [...enVela] : enPieEn(datos, tt);
     // Dónde están los que siguen: su medio en la pantalla de siempre.
     const g = geoDe({ w: 1280, h: 720, k: 1, top: 82, bottom: 614 });
     let sx = 0, sy = 0;
@@ -692,7 +774,7 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   const momentos: Momentos = {
     presentacion: { hasta: tLista1, toma: planoEntero(mundo) },
     tomas,
-    // La tensión mira a los dos últimos y al palo, no a quien gana solo: es lo que se decide.
+    // La tensión mira a todos los que quedan y al palo, no a quien gana solo: es lo que se decide.
     tension: {
       // Un rato después de que cae el último de los otros, para que ese crac no quede fuera de cuadro.
       desde: ultimoCiclo.t0 + 0.6,
@@ -700,19 +782,22 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
         (k, tt) => {
           const g = geo(k);
           const q = (i: number): Caja => cajaDeCuerpo(g, xDe(datos, i, tt), zDe(datos, i, tt));
-          // Hasta que cae la rival, los dos; después, quien llega al palo, con el palo.
-          return tt < ultimoCiclo.tCrac0 + 0.3 ? [q(ganador), q(rival), elPalo(k)] : [q(ganador), elPalo(k)];
+          // Hasta que cae la rival, todos; después, quienes siguen en vela, con el palo.
+          return [...(tt < ultimoCiclo.tCrac0 + 0.3 ? finalistas : enVela).map(q), elPalo(k)];
         },
         { margen: 10, zoomMax: 1.6, ritmo: 2.5 },
       ),
     },
     // El palo está en todo cuadro: ahí se mira y ahí llega quien gana.
     meta: (k) => elPalo(k),
-    // Dónde queda quien gana en la pantalla cuando llega al palo.
+    // Dónde queda quien gana en la pantalla cuando amanece.
     foco: (k) => {
+      // Con el 3D, donde lo dibujó su cámara.
+      const en3D = (k.escena as { focoEn3D?: () => { x: number; y: number; r: number } | null } | undefined)?.focoEn3D?.();
+      if (en3D) return en3D;
       const p = k.pantalla();
       const g = geoDe(p);
-      const q = proyectar(g, 0, Z_META);
+      const q = proyectar(g, xDe(datos, ganador, duracion), zDe(datos, ganador, duracion));
       const s = k.cam.toScreen(q.x, q.y - g.cuerpo * q.s * 0.55, p.w, p.h);
       const z = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
       return { x: s.x, y: s.y, r: Math.max(36 * p.k, g.cuerpo * q.s * 0.9) * z };
@@ -729,11 +814,12 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
     // en 1. Si no, el crac de la rival lo pasaba a 1 tres segundos antes del cartel y el cartel solo confirmaba.
     marcadorApagado: ultimoCiclo.tSil0,
     // La coronación de la carrera: el cartel dice quién gana y entra con el golpe, y el relator no repite el nombre encima.
-    // El silencio sin latidos espera a que se escuche.
-    alCoronar: { sinAnuncio: true, cartelConGolpe: true },
+    // Sin penumbra ni rayos: el sol que sale, el ave y la pluma ya dicen dónde mirar. El silencio sin latidos espera a que se escuche.
+    alCoronar: { sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, destello: 0.2, ...(juntos ? { renglonesJuntos: true } : {}) },
     respuestas,
     momentos,
     guion,
+    quedanAlFinal: enVela.length,
     // Lo que promete «Normal» no depende del arco: sale de la cantidad de gente (`guajojo-duracion.ts`), y el estiramiento absorbe el duelo.
     normal: n >= 2 ? normalGuajojo(n) : Math.min(TOPE_NORMAL, Math.round(duracion + FIJOS + TARJETA)),
     marcas: { guajojo: `${n}/${NC}` },
