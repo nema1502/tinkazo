@@ -10,7 +10,7 @@
 
 import { clave, SEPARADOR, type Clave } from "./clave";
 import { APELLIDO_PRIMERO, EN_DUDA, leerFila } from "./genero";
-import { armar, elegir, type Eleccion } from "./motor";
+import { elegir, seVe, type Eleccion } from "./motor";
 
 /** Una vuelta ya probada de un nombre. */
 interface Intento {
@@ -37,7 +37,7 @@ export function clavesDeLista(nombres: readonly (string | null | undefined)[]): 
   return claves.map((k, i) => {
     if (k === null) return null;
     const n = lugar++, final = formatos[i] as string;
-    // Quien se llama igual que otro prueba lo mismo: lo que ya se armó no se arma de nuevo.
+    // Quien se llama igual que otro prueba lo mismo: lo que ya se eligió no se elige de nuevo.
     const suyos = probados.get(k + final) ?? [];
     probados.set(k + final, suyos);
     for (let vuelta = 0; ; vuelta++) {
@@ -45,7 +45,7 @@ export function clavesDeLista(nombres: readonly (string | null | undefined)[]): 
       if (intento.tomado && vuelta < VUELTAS) continue;
       const veces = pelos.get(intento.pelo) ?? 0;
       if (vuelta < VUELTAS_CON_VARIEDAD && (veces > 1 + n / 25 || (n < 60 && ropas.has(intento.ropa)))) continue;
-      const dibujo = armar(intento.eleccion, "chico").join("");
+      const dibujo = seVe(intento.eleccion);
       intento.tomado = true;
       if (vuelta < VUELTAS && dibujos.has(dibujo)) continue;
       dibujos.add(dibujo);
@@ -69,16 +69,16 @@ function formatosDe(nombres: readonly (string | null | undefined)[], claves: rea
   const total = claves.filter((k) => k !== null).length;
   const enMayusculas = nombres.map((nombre) => (nombre ?? "") === (nombre ?? "").toUpperCase());
   const mezclada = claves.some((k, i) => k !== null && !enMayusculas[i]);
-  const votos = { comunes: 0, enMayusculas: 0 };
+  const votos = [0, 0];
   // Un curso en mayúsculas pegado junto con la profe vota aparte: los adultos no le dan vuelta la lista a nadie.
-  const grupos = claves.map((k, i): keyof typeof votos | null => {
-    if (k === null) return null;
-    const fila = leerFila(k), grupo = mezclada && enMayusculas[i] && fila.palabras.length > 1 ? "enMayusculas" : "comunes";
-    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo] += fila.voto;
+  const grupos = claves.map((k, i) => {
+    if (k === null) return 0;
+    const fila = leerFila(k), grupo = +(mezclada && !!enMayusculas[i] && fila.palabras.length > 1);
+    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo]! += fila.voto;
     return grupo;
   });
   return grupos.map((grupo) => {
-    const suma = grupo ? votos[grupo] : 0;
+    const suma = votos[grupo]!;
     // Hace falta más de una fila de cada cuatro para el apellido primero, y más de una de cada ocho para el nombre primero.
     if (suma > 1 + total / 4) return SEPARADOR + APELLIDO_PRIMERO;
     return suma < -3 - total / 8 ? "" : SEPARADOR + EN_DUDA;

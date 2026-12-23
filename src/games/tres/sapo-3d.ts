@@ -1,16 +1,26 @@
 import {
-  BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, HemisphereLight,
-  InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry,
-  SRGBColorSpace, TorusGeometry, Vector3,
+  BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, CustomBlending, DoubleSide, Float32BufferAttribute, GreaterDepth, Group,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshMatcapMaterial, Object3D, OneMinusSrcAlphaFactor, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SrcAlphaFactor, SRGBColorSpace,
+  TorusGeometry, Vector3, type Material,
 } from "three";
-import { crearAmbiente } from "./escena";
-import { crearGeometrias, Instancias, Materiales, pieza } from "./figuras";
+import { crearGeometrias, Instancias, pieza } from "./figuras";
 import { hash } from "./ids";
-import { MOMENTOS_MONEDA, type Toma } from "../pixi/sapo-plan";
-import { AFTER_FINAL } from "../pixi/sapo-tiempos";
+import { CORONILLA, fiestaDeLaFuente, gestoDeCorona, lugarEnLaFuente, SALTO_A_LA_FUENTE, SUBIDA, tamDeLaFuente, tamDeRanita, type LugarEnLaFuente } from "../pixi/sapo-coro";
+import type { Toma } from "../pixi/sapo-plan";
 import { aplicarPose, perfilFiel, poseCamara, type Mapa, type PerfilMapa, type Pose3D } from "./camara";
-import { definir3D } from "./motor";
-import type { Camara2D, EntradaBase, Fabrica3D, Lanzador, SenalMano } from "./tipos";
+import type { ConFiesta } from "./fiesta";
+import { definir3D, type Basura } from "./motor";
+import { bulto, CABLE_Z, esculpir, fundir, Fusion, inflar, lienzo, Lustres, luzEn, tubo } from "./sapo-3d-luz";
+import { AGUA_Y, armarFuente, BORDE_Y } from "./sapo-3d-fuente";
+import { armarPublico, type ListaDelPatio, type Publico } from "./sapo-3d-gente";
+import { medioDelFondo } from "./sapo-3d-lugares";
+import { armarLluvia, type CuantoLlueve, type Onda } from "./sapo-3d-lluvia";
+import { armarPatio, PISO_Y, TAPIA_Y } from "./sapo-3d-patio";
+import { armarPerro } from "./sapo-3d-perro";
+import { armarRana } from "./sapo-3d-rana";
+import { geoCorona, parpadeo, Ranitas, type GestoDibujado } from "./sapo-3d-ranitas";
+import { cerrarTextura, grano, hex, pintarAguayo, TAMANOS, type Tamanos, texturaBlanda, texturaHoyo, texturaVeta, vetas } from "./sapo-3d-texturas";
+import type { Camara2D, EntradaBase, Fabrica3D, Lanzador, SenalMano, Vista3D } from "./tipos";
 
 /**
  * El sapo en 3D. El 2D (`pixi/sapo.ts`) decide todo: los tiros, dónde cae cada argolla y cuándo, quién gana. Esta vista
@@ -20,6 +30,9 @@ import type { Camara2D, EntradaBase, Fabrica3D, Lanzador, SenalMano } from "./ti
  * Todo el cajón vive en un grupo (`mundo`) medido en unidades de la mesa (la rana mide 0,34; la tapa, 3,2): el grupo se
  * lleva al lugar del 2D con la cuenta de la casa (`mapa.a3D`), así los agujeros caen donde el 2D los puso y las fichas
  * de nombre, que siguen siendo de PixiJS, se apoyan en el borde de cada aro con la misma proyección que ve la cámara.
+ *
+ * El lugar es el patio de una casa vieja, de noche con sus focos o de día con sol (`sapo-3d-patio.ts` y `sapo-3d-cielo.ts`) y la rana
+ * es de bronce (`sapo-3d-rana.ts`).
  */
 
 /* ===================================================================== lo que el 2D le pasa */
@@ -44,7 +57,7 @@ export interface CajaPantalla {
   h: number;
 }
 
-export type EstadoArgolla = "mano" | "vuelo" | "rueda" | "baile" | "hunde" | "boca-entra" | "boca-sale" | "oculta";
+export type EstadoArgolla = "mano" | "vuelo" | "rueda" | "baile" | "hunde" | "boca-entra" | "boca-sale" | "corona" | "oculta";
 
 export interface ArgollaSapo {
   estado: EstadoArgolla;
@@ -63,6 +76,10 @@ export interface ArgollaSapo {
   ultima: boolean;
   /** El centro del agujero en cuyo borde baila, o null. */
   borde: PuntoMesa | null;
+  /** Apoyada en la cabeza de una ranita, a punto de quedarse o de saltar a otra. */
+  posada?: boolean;
+  /** `corona`: el agujero de la ranita que la tiene puesta. */
+  agujero?: number;
   /**
    * El suspenso del borde: la 2D lo marca (`ruedaEnElAro`) cuando esta argolla hace el momento de rodar en el
    * borde del agujero. Opcional: sin la marca el 3D no inventa nada, y la ganadora jamás lo lleva.
@@ -79,8 +96,55 @@ export interface AgujeroSapo {
   lit: number;
 }
 
+/** Lo que hace este cuadro la ranita de un agujero (`pixi/sapo-coro.ts`). */
+export interface RanitaDeLaMesa {
+  color: number;
+  /** Sigue en la mesa. La que ya saltó a la fuente no se dibuja acá. */
+  esta: boolean;
+  sube: number;
+  baja: number;
+  garganta: number;
+  ojos: number;
+  boca: number;
+  mira: PuntoMesa | null;
+  menea: number;
+  /** La luz de su garganta, de 0 a 1. */
+  luz: number;
+  /** Con la corona puesta, a qué hora le cayó a ella. */
+  cayo?: number;
+}
+
+/** Una ranita que se fue a la fuente. */
+export interface RanitaDeLaFuente {
+  color: number;
+  /** Cuándo salta, y desde dónde: un punto de la pantalla (el lugar de su nombre) o su agujero. */
+  sale: number;
+  desde: { pantalla: PuntoMesa } | { agujero: number };
+  /** Cuánto canta ahora, de 0 a 1. */
+  canta: number;
+  /** Cuánto se levanta en un salto de alegría, de 0 a 1. */
+  salta: number;
+}
+
+/** El coro de la lluvia: las ranitas, la gente que las mira y lo que llueve. */
+export interface CoroSapo {
+  /** Una por agujero. */
+  mesa: readonly RanitaDeLaMesa[];
+  /** Las que están en la fuente o van para allá, en el orden en que salen, y cuántas van a ser. */
+  fuente: readonly RanitaDeLaFuente[];
+  total: number;
+  /** La gente: la lista entera, desde cuándo cantan las ranitas ahora (-1, si están calladas) y cuándo vuelan las doce a la mesa. */
+  publico: (ListaDelPatio & { canta: number; vuelan: number }) | null;
+  /** Cada croar de una ranita con su corona: cuál y cuándo. */
+  croares: readonly { agujero: number; t: number }[];
+  cielo: CuantoLlueve;
+  /** Cuándo se largó la lluvia, o -1. */
+  llueveDesde: number;
+}
+
 export interface EntradaSapo extends EntradaBase {
   puente: Puente;
+  coro: CoroSapo;
   /** Dónde está la mesa en el mundo 2D: el centro, los píxeles por unidad de la mesa y el aplastamiento vertical. */
   mesa: { cx: number; cy: number; sc: number; tilt: number };
   /** Los agujeros, la rana y la tapa, en unidades de la mesa (`holeLayout`). */
@@ -101,6 +165,8 @@ export interface EntradaSapo extends EntradaBase {
     mira: PuntoMesa | null;
     /** Quieta del todo: el silencio de antes de que caiga la última argolla. */
     quieta: boolean;
+    /** Canta con la boca encendida, de 0 a 1. */
+    luz?: number;
   };
   /** Lo que la mano lleva lanzando: visible, dónde está y el impulso de siempre, más la señal de la mano (
    * `SenalMano` en `tipos.ts`): la flexión de los dedos y la fase del lanzamiento que calcula el 2D. */
@@ -143,7 +209,7 @@ export const ACENTOS: Record<"claro" | "oscuro", readonly [number, number, numbe
 };
 
 /** La cámara, en radianes. */
-const FOV = (32 * Math.PI) / 180;
+const FOV = (36 * Math.PI) / 180;
 
 /** La altura de la rana en `(x, z)`: la del cuerpo, para que una argolla que cae encima no la atraviese. */
 export function alturaRana(x: number, z: number, fr: number): number {
@@ -197,8 +263,9 @@ export function poseArgolla(a: ArgollaSapo, br: number, fr: number, mano: readon
     }
     case "vuelo": {
       const f = a.u;
-      inc = 0.1 + 0.4 * Math.sin(Math.PI * f);
-      rumbo = f * 13;
+      // Apoyada en una cabeza se bambolea, como si no se decidiera.
+      inc = a.posada ? 0.16 + 0.12 * Math.sin(a.edad * 16) : 0.1 + 0.4 * Math.sin(Math.PI * f);
+      rumbo = a.posada ? a.edad * 9 : f * 13;
       gira = f * 20;
       // Sale de la mano y no de la tapa: la altura de la mano se apaga en el primer cuarto del vuelo.
       const deLaMano = (mano[1] - 0.02) * Math.pow(Math.max(0, 1 - f * 3), 2);
@@ -231,6 +298,11 @@ export function poseArgolla(a: ArgollaSapo, br: number, fr: number, mano: readon
       y = centroSobre(piso, r, inc) - 0.6 * salida3(a.u);
       visible = visible && a.u < 1;
       piso = -1;
+      break;
+    }
+    case "corona": {
+      // Ya está puesta: la corona la dibuja su propia malla, en la cabeza de su ranita.
+      visible = false;
       break;
     }
     case "boca-entra": {
@@ -332,6 +404,24 @@ export function teeterSapo(p: PoseArgolla, a: ArgollaSapo, br: number): PoseArgo
   return { ...p, x, z, y, inclina: inc, rumbo: p.rumbo + teta * 1.5, gira: p.gira + 2.5 * onda, bajo };
 }
 
+/** Lo que ocupa la rana sobre la tapa, con sus manos y sus patas abiertas: medio ancho y medio fondo. */
+export const HUELLA_RANA = { x: 0.475, z: 0.37 } as const;
+
+/**
+ * Corre lo justo a una argolla que en el dibujo tocaría a la rana: la deja al lado, en la misma dirección. `x` y `z` ya son del mundo
+ * parejo (con lo hondo de la mesa), `r` es el radio de la argolla y `alto` cuánto está levantada: en el aire no hace falta, y al
+ * bajar se corre de a poco, sin saltos. Es solo dibujo: el lugar del 2D, y con él quién gana, no cambia.
+ */
+export function alLadoDeLaRana(x: number, z: number, r: number, alto: number): { x: number; z: number } {
+  const cerca = 1 - suave(alto / 0.4), d = Math.hypot(x, z);
+  if (cerca <= 0) return { x, z };
+  const ux = d > 1e-6 ? x / d : 0, uz = d > 1e-6 ? z / d : 1;
+  const libre = 1 / Math.hypot(ux / (HUELLA_RANA.x + r), uz / (HUELLA_RANA.z + r));
+  if (d >= libre) return { x, z };
+  const q = d + (libre - d) * cerca;
+  return { x: ux * q, z: uz * q };
+}
+
 /**
  * Dónde queda el grupo de la mesa en el mundo 3D: la cuenta de la casa (`mapa.a3D`) lleva el centro de la mesa del 2D, y la
  * escala pasa de unidades de la mesa a unidades del mundo (en profundidad, con el aplastamiento del 2D deshecho por `zc`).
@@ -344,10 +434,10 @@ export function lugarDelMundo(mapa: Mapa, mesa: { cx: number; cy: number; sc: nu
 /** La elevación de la cámara que corresponde al aplastamiento del 2D (`tilt`): en un celular, algo menos alta que de frente. */
 export const elevacionDe = (tilt: number): number => (tilt > 0.8 ? 1.1 : Math.asin(Math.min(0.999, Math.max(0.2, tilt))));
 
-/** Cuánto se acerca o se aleja la cámara respecto de lo que encuadra el 2D, por pantalla: con perspectiva la fila de adelante se agranda y el cajón se salía por abajo. */
+/** Cómo se corrige la cámara. Cuánto se acerca o se aleja respecto de lo que encuadra el 2D, por pantalla: con perspectiva la fila de adelante se agranda y el cajón se salía por abajo. */
 const AJUSTE = {
-  ancho: { acerca: 1.14, levanta: 0, zc: 1, pie: -14 },
-  celular: { acerca: 1.04, levanta: 0, zc: 1, pie: 0 },
+  ancho: { acerca: 1.22, levanta: -0.15, zc: 0.95, pie: -14, cielo: 26 },
+  celular: { acerca: 1.04, levanta: -0.28, zc: 1.05, pie: 0, cielo: 20 },
 };
 
 /** El perfil de cámara del sapo. Conserva las proporciones del piso del 2D (`zc = 1 / sin(elevación)`) salvo lo que dice `AJUSTE`. */
@@ -357,6 +447,13 @@ export const perfilSapo = (tilt: number, delta = 0): PerfilMapa => {
   const f = perfilFiel(base, { fov: FOV, acerca: a.acerca, tam: 1, altoMira: 0, pieMira: a.pie });
   return { ...f, zc: f.zc * a.zc, elevacion: base + delta };
 };
+
+/**
+ * El perfil con que se dibuja: la mesa va un poco más abajo del centro, para que arriba entren la tapia y el cielo. Ese corrimiento
+ * mide lo mismo en la pantalla con cualquier acercamiento (`zoom`): de cerca no se lleva la mesa.
+ */
+export const conCielo = (p: PerfilMapa, tilt: number, zoom: number): PerfilMapa =>
+  ({ ...p, pieMira: p.pieMira - (tilt > 0.8 ? AJUSTE.celular : AJUSTE.ancho).cielo / Math.max(1, zoom) });
 
 /**
  * Lo más que se acerca la cámara 3D, en vez de los 1,45 a 1,6 del director del 2D. En 2D el acercamiento recorta la mesa en
@@ -384,12 +481,18 @@ export function deltaCamara(t: number, tension: number, golpe: number): number {
   return entra + empuje + contra;
 }
 
-/** Cuánto baja la luz del mundo con el golpe (1: normal). Baja en 0,25 s y vuelve a un poco más de la mitad mientras dura el cartel. */
-export function luzDelGolpe(t: number, golpe: number): number {
-  if (golpe < 0 || t < golpe) return 1;
-  const a = t - golpe;
-  const baja = 1 - 0.5 * suave(a / 0.25);
-  return a < 0.25 ? baja : baja + 0.18 * suave((a - 0.25) / 1.2);
+/**
+ * Con el golpe, el patio se mira desde donde se lo miró todo el juego: la cámara deshace lo que bajó con la emoción. Más baja, la
+ * cabeza de la rana tapaba el agujero de atrás justo cuando era el de quien gana.
+ */
+export const alzaDelGolpe = (t: number, golpe: number): number => (golpe >= 0 ? 0.12 * suave((t - golpe) / 0.6) : 0);
+
+/**
+ * La luz del mundo con la lluvia (1: la de siempre). Nunca baja: hasta el 22 de diciembre de 2026 el golpe apagaba la escena a la mitad
+ * y era el cuadro más oscuro del juego. Ahora los focos suben y se quedan así.
+ */
+export function luzDelGolpe(t: number, llueve: number): number {
+  return llueve < 0 || t < llueve ? 1 : 1 + 0.25 * suave((t - llueve) / 0.5);
 }
 
 /** La tapa salta un 2 % de su alto cuando cae la última argolla (en unidades de la mesa). */
@@ -427,6 +530,8 @@ export function aroDestacado(e: Pick<EntradaSapo, "trazo" | "agujeros" | "t" | "
     bajo = Math.min(bajo, 0.02 - 0.2 * R * 1.3);
     alto = Math.max(alto, 0.02 + 0.2 * R * 1.3);
   }
+  // Y la ranita que está adentro, con su corona.
+  alto = Math.max(alto, 2.6 * R);
   return { x: h.x, z: h.y, radio, bajo: bajo + sube, alto: alto + sube };
 }
 
@@ -495,12 +600,13 @@ export function encajarAntes(cam: Camara2D, medir: (c: Camara2D) => CajaPantalla
  * - `seguir`: mientras la argolla vuela la cámara baja, gira hacia el lado de la mano (se ve el tiro desde quien tira)
  *   y se arrima a la argolla; con el golpe vuelve a la del director. Antes la cámara no se movía con el tiro y no
  *   emocionaba (pedido del 6 de noviembre de 2026).
- * - `moneda`: la última argolla. La cámara se va detrás de ella desde la suelta, la sigue con zoom y la ve entrar.
+ * - `ultima`: la última argolla. La cámara mira al sapo del medio, más baja y más cerca, con todas las ranitas en cuadro: no sigue a
+ *   la argolla, así no dice nada. Recién cuando cae va de frente a quien se quedó con ella.
  *
  * El 2D marca la última argolla con `ultima` (es `final` en `tiemposDeTiros`, el último tiro del plan): por las
  * pruebas del plan, ese tiro es siempre el acierto del último premio.
  */
-export const tomaDeArgolla = (a: ArgollaSapo): Toma => (a.ultima ? "moneda" : "seguir");
+export const tomaDeArgolla = (a: ArgollaSapo): Toma => (a.ultima ? "ultima" : "seguir");
 
 /**
  * Cuánto se mueve la cámara con la toma `seguir`, en el punto más cercano: cuánto baja y cuánto gira hacia la mano
@@ -509,7 +615,7 @@ export const tomaDeArgolla = (a: ArgollaSapo): Toma => (a.ultima ? "moneda" : "s
  * salgan de cuadro (lo cuida la prueba con una cámara de three.js).
  */
 export const SEGUIR = {
-  ancho: { baja: 0.16, gira: 0.2, sigue: 0.3, acerca: 0.1 },
+  ancho: { baja: 0.11, gira: 0.2, sigue: 0.3, acerca: 0.1 },
   celular: { baja: 0.18, gira: 0.1, sigue: 0.15, acerca: 0.04 },
 } as const;
 /** La parte del vuelo en que la cámara entra al tiro, y los segundos que tarda en volver después del golpe (el 2D lo suelta a los 0,8). */
@@ -523,7 +629,7 @@ const esCelular = (tilt: number): boolean => tilt > 0.8;
  * la argolla que escupe no la vuelve a acercar. Con la última argolla en juego no hace nada: esa tiene su propia toma.
  */
 export function cercaniaDelTiro(argollas: readonly ArgollaSapo[], golpes: readonly { t: number; punto: PuntoMesa }[], t: number): { cerca: number; foco: PuntoMesa | null } {
-  if (argollas.some((a) => tomaDeArgolla(a) === "moneda")) return { cerca: 0, foco: null };
+  if (argollas.some((a) => tomaDeArgolla(a) === "ultima")) return { cerca: 0, foco: null };
   let cerca = 0;
   let foco: PuntoMesa | null = null;
   const tomar = (c: number, p: PuntoMesa): void => {
@@ -558,65 +664,51 @@ export function perfilDelTiro(p: PerfilMapa, cerca: number, tilt: number): Perfi
   return { ...p, elevacion: p.elevacion - k.baja * cerca, azimut: p.azimut + k.gira * cerca };
 }
 
-/** Cuánto se queda la cámara de la moneda sobre el agujero después de que la argolla cae, y lo que tarda en volver a la del director (antes de la corona). */
-const SOSTIENE = 0.8;
-const SUELTA = AFTER_FINAL - SOSTIENE - 0.3;
+/** Lo que tarda en llegar de frente a quien se quedó con la argolla. */
+const VA_DE_FRENTE = 0.6;
 
 /**
- * La toma `moneda`: cuánto manda (0, la del director; 1, la de la argolla), qué argolla sigue y por qué parte del vuelo
- * va (`s`, 1 cuando ya cayó). Entra en la suelta (`MOMENTOS_MONEDA.vuela`), se queda mientras se hunde y suelta antes
- * de la corona. La mano todavía no es la toma: el 2D la manda sin `ultima`.
+ * La toma `ultima`: cuánto se arrima al sapo del medio mientras la última argolla anda por el aire (`cerca`, de 0 a 1) y cuánto va de
+ * frente a la coronada (`frente`), que es 0 hasta que la argolla cayó. No recibe hacia dónde va la argolla.
  */
-export function pesoMoneda(argollas: readonly ArgollaSapo[]): { peso: number; argolla: ArgollaSapo | null; s: number } {
-  const a = argollas.find((x) => tomaDeArgolla(x) === "moneda" && (x.estado === "vuelo" || x.estado === "hunde"));
-  if (!a) return { peso: 0, argolla: null, s: 0 };
-  if (a.estado === "vuelo") return { peso: suave(a.u / MOMENTOS_MONEDA.vuela), argolla: a, s: a.u };
-  return { peso: 1 - suave((a.edad - SOSTIENE) / SUELTA), argolla: a, s: 1 };
+export function pesoDeLaUltima(argollas: readonly ArgollaSapo[]): { cerca: number; frente: number; agujero: number } {
+  const a = argollas.find((x) => tomaDeArgolla(x) === "ultima");
+  if (!a) return { cerca: 0, frente: 0, agujero: -1 };
+  if (a.estado !== "corona") return { cerca: suave(a.u / 0.22), frente: 0, agujero: -1 };
+  return { cerca: 1, frente: suave(a.edad / VA_DE_FRENTE), agujero: a.agujero ?? -1 };
 }
 
+/** Cuánto baja y cuánto se arrima la cámara mientras la última argolla anda por el aire. */
+export const ULTIMA = { baja: 0.1, acerca: 1.12 } as const;
+export const camaraDeLaUltima = (cam: Camara2D, cerca: number): Camara2D => (cerca <= 0 ? cam : { ...cam, zoom: cam.zoom * (1 + (ULTIMA.acerca - 1) * cerca) });
+export const perfilDeLaUltima = (p: PerfilMapa, cerca: number): PerfilMapa => (cerca <= 0 ? p : { ...p, elevacion: p.elevacion - ULTIMA.baja * cerca });
+
 /**
- * La cámara de la última argolla, en el mundo 3D: detrás de ella (del lado de la mano), un poco arriba y al costado
- * contrario del brazo, mirando adelante y abajo, hacia donde va. Con el vuelo se acerca y cierra el campo; en `entra`
- * baja la mirada hasta el agujero y lo ve de arriba mientras la argolla se hunde. Nunca baja de la tapa ni atraviesa
- * la rana. `p` es la pose de la argolla (`poseArgolla`), `mano` dónde está la mano en la mesa y `aspecto` el de la
- * pantalla: en un celular angosto se aleja un poco más para que el agujero entre de costado a costado.
+ * De frente a la que tiene la corona: se la ve entera, con su cara, y atrás el patio con la lluvia, la gente y la fuente. Queda en la
+ * mitad de abajo del cuadro, porque arriba va el cartel. Si el sapo del medio quedaría adelante, la cámara lo mira desde más arriba y
+ * apenas de costado. `R` es el radio de su agujero, `hondo` cuánto se estira la mesa a lo hondo y `golpe`, los segundos desde el cartel
+ * (o -1): ahí se arrima un poco más.
  */
-export function poseMoneda(
-  a: ArgollaSapo, s: number, p: { x: number; y: number; z: number }, mano: PuntoMesa, fr: number, lugar: { px: number; pz: number; K: number; Kz: number }, aspecto: number,
-): Pose3D {
-  const vuela = suave(s / MOMENTOS_MONEDA.entra);
-  const entra = suave((s - MOMENTOS_MONEDA.entra) / (1 - MOMENTOS_MONEDA.entra));
-  // El rumbo: de la mano a la argolla sobre la tapa. Un empujón chico hacia la rana le da rumbo en la suelta, cuando
-  // la argolla todavía está en la mano; después no se nota. Con el rebote en el labio el rumbo gira sin saltar.
-  const lm = Math.hypot(mano.x, mano.y) || 1;
-  let dx = a.suelo.x - mano.x - (mano.x / lm) * 0.05, dz = a.suelo.y - mano.y - (mano.y / lm) * 0.05;
-  const ld = Math.hypot(dx, dz) || 1;
-  dx /= ld;
-  dz /= ld;
-  // Al costado contrario del brazo, que entra desde la derecha.
-  let ox = dz, oz = -dx;
-  if (ox > 0) {
-    ox = -ox;
-    oz = -oz;
-  }
-  const lejos = Math.min(1.7, Math.max(1, 1 / Math.sqrt(Math.max(0.2, aspecto))));
-  const y = Math.max(TAPA_Y, p.y);
-  const atras = (1.25 - 0.1 * vuela - 0.35 * entra) * lejos;
-  const sube = (0.42 + 0.33 * entra) * lejos;
-  const costado = 0.14 * (1 - entra) * lejos;
-  const adelante = 0.6 * (1 - entra) * lejos;
-  const bajaMira = 0.2 * (1 - entra) * lejos;
-  const cx = p.x - dx * atras + ox * costado, cz = p.z - dz * atras + oz * costado;
-  const cy = Math.max(y + sube, 0.25, alturaRana(cx, cz, fr) + 0.2);
-  const mx = p.x + dx * adelante, mz = p.z + dz * adelante, my = Math.max(0, y - bajaMira);
-  const { px, pz, K, Kz } = lugar;
+export function poseCoronada(h: PuntoMesa, R: number, tam: number, lugar: { px: number; pz: number; K: number; Kz: number }, aspecto: number, golpe = -1): Pose3D {
+  const { px, pz, K, Kz } = lugar, z = (h.y * Kz) / K, atras = detrasDelSapo(h, Kz / K), az = rumboDeFrente(h, Kz / K);
+  const parada = aspecto < 0.8, alto = 2.5 * R * tam, elev = 0.3 + 0.38 * atras;
+  const lejos = Math.min(4.4, Math.max(2.9, (parada ? 10 : 8.2) * alto)) * (parada ? 1.18 : 1.12) * (1 - 0.14 * suave(golpe / 0.35));
+  const mira = [h.x, 0.28 * lejos * (parada ? 0.62 : 0.5), z] as const;
   return {
-    pos: [px + K * cx, K * cy, pz + Kz * cz],
-    mira: [px + K * mx, K * my, pz + Kz * mz],
-    fov: ((46 - 4 * vuela - 8 * entra) * Math.PI) / 180,
+    pos: [px + K * (mira[0] + Math.sin(az) * Math.cos(elev) * lejos), K * (mira[1] + Math.sin(elev) * lejos), pz + K * (mira[2] + Math.cos(az) * Math.cos(elev) * lejos)],
+    mira: [px + K * mira[0], K * mira[1], pz + K * mira[2]],
+    fov: FOV,
     giro: 0,
   };
 }
+
+/** Cuánto le queda el sapo del medio adelante a quien mira de frente a esa ranita, de 0 a 1. */
+export function detrasDelSapo(h: PuntoMesa, hondo: number): number {
+  const z = h.y * hondo;
+  return suave((1 - Math.abs(Math.atan2(h.x, -z)) / 0.75) * 1.4);
+}
+/** De qué lado la mira la cámara, en radianes, y hacia ahí mira ella: a las de atrás, un poco del costado que tienen libre. */
+export const rumboDeFrente = (h: PuntoMesa, hondo: number): number => (h.x > 0.05 ? 0.3 : -0.3) * detrasDelSapo(h, hondo);
 
 /** De la cámara `a` a la `b` con peso `w` (0: `a`; 1: `b`), en línea recta: sin saltos. */
 export function mezclarPose(a: Pose3D, b: Pose3D, w: number): Pose3D {
@@ -678,147 +770,114 @@ export const franjaAguayo = (tema: "claro" | "oscuro", i: number): number => {
   const col = ACENTOS[tema];
   return col[((i % col.length) + col.length) % col.length] as number;
 };
-const PISO: Record<"claro" | "oscuro", [number, number]> = { claro: [0xe8d6b8, 0xdcc6a0], oscuro: [0x3b2a3a, 0x4a3849] };
-/** La pared de ladrillos de atrás, la del 2D, en el tono del tema (ladrillo, junta). */
-const PARED: Record<"claro" | "oscuro", [number, number]> = { claro: [0xecdcb9, 0xd7c196], oscuro: [0x2c2147, 0x1b1432] };
 const AMARILLO = 0xffc629;
-/** La rana: más clara que la madera para que sea lo primero que se ve (el 2D la separa con su brillo). */
-const RANA = 0x5cb746;
-const RANA_OSC = 0x3d7a24;
-const GARGANTA = 0xc9e8a0;
-const MARFIL = 0xfff3cf;
-const LENGUA = 0xe0707a;
-/** Las manchas del lomo y el labio, el brillo de la cabeza, el iris, los cachetes. */
-const RANA_CLARO = 0x9ade6b;
-const IRIS = 0x4f9d3a;
-const RUBOR = 0xf08c84;
-const PIEL = 0xdba27f;
-const PIEL_OSC = 0xc08a68;
+/** La mano que tira: la piel, las uñas y el puño de la camisa. */
+const PIEL = 0xd99a72;
+const UNIA = 0xf0c4a8;
 const PUNIO = 0xf6efe2;
 
-const hex = (n: number): string => `#${n.toString(16).padStart(6, "0")}`;
-
-function lienzo(w: number, h: number): CanvasRenderingContext2D | null {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return c.getContext("2d");
-}
-
-/** La madera de la tapa: vetas, la guarda de triángulos de colores en los bordes de adelante y atrás, y el borde de tinta. */
-function texturaTapa(tema: "claro" | "oscuro", ancho: number, fondo: number): CanvasTexture | null {
-  const cx = lienzo(512, 512);
+/**
+ * La cara de la tapa: tablas viejas con sus vetas y sus nudos, gastadas donde caen las argollas, la guarda de triángulos de los
+ * acentos en los bordes de adelante y atrás, y la luz de los focos (o del sol) ya puesta.
+ */
+function texturaTapa(b: Basura, tema: "claro" | "oscuro", ancho: number, fondo: number, { tapa: L, aniso }: Tamanos): CanvasTexture | null {
+  const cx = lienzo(L, L);
   if (!cx) return null;
-  const W = 512, H = 512;
-  cx.fillStyle = hex(MADERA[tema]);
-  cx.fillRect(0, 0, W, H);
-  // Las tablas: bandas horizontales con el tono de cada una (la misma madera siempre, con su variación de tono).
-  const filas = 6;
+  const e = L / 1024, noche = tema === "oscuro", filas = 7, alto = L / filas;
   for (let f = 0; f < filas; f++) {
+    // Cada tabla con el tono de la suya, sus vetas y una rendija a la siguiente.
     cx.fillStyle = hex(colorTabla(tema, f));
-    cx.fillRect(0, (f * H) / filas, W, H / filas);
+    cx.fillRect(0, f * alto, L, alto + 1);
+    cx.fillStyle = `rgba(255,150,70,${0.06 + 0.2 * hash(f, 151)})`;
+    cx.fillRect(0, f * alto, L, alto);
+    vetas(cx, 0, f * alto, L, alto, f + 20, noche ? "#2a1206" : "#4a2609", Math.round(17 + 6 * hash(f, 152)), f % 3 === 1 ? 2 : 1);
+    cx.fillStyle = "rgba(22,8,4,0.7)";
+    cx.fillRect(0, f * alto - 1.5 * e, L, 3 * e);
+    cx.fillStyle = "rgba(255,220,170,0.16)";
+    cx.fillRect(0, f * alto + 2 * e, L, 1.5 * e);
+    // Los clavos de cada punta.
+    for (const x of [0.06, 0.94]) {
+      cx.fillStyle = "rgba(20,10,8,0.7)";
+      cx.beginPath();
+      cx.arc(x * L, (f + 0.5) * alto, 4.5 * e, 0, 6.3);
+      cx.fill();
+      cx.fillStyle = "rgba(255,226,180,0.5)";
+      cx.beginPath();
+      cx.arc(x * L - 1.2 * e, (f + 0.5) * alto - 1.6 * e, 1.7 * e, 0, 6.3);
+      cx.fill();
+    }
   }
-  // Las vetas: líneas a lo ancho, con una ondulación que sale de un hash (la misma madera siempre).
-  for (let i = 1; i < 14; i++) {
-    const y = (i * H) / 14;
-    cx.strokeStyle = tema === "oscuro" ? "rgba(22,22,31,0.16)" : "rgba(25,25,25,0.14)";
-    cx.lineWidth = 1.5 + hash(i, 3) * 2.5;
+  // Lo gastado: un anillo más claro donde caen casi todas, y las marcas redondas de los golpes de siempre.
+  const gasta = cx.createRadialGradient(L / 2, L / 2, L * 0.1, L / 2, L / 2, L * 0.44);
+  gasta.addColorStop(0, "rgba(255,206,140,0)");
+  gasta.addColorStop(0.62, noche ? "rgba(255,196,120,0.2)" : "rgba(255,226,176,0.26)");
+  gasta.addColorStop(1, "rgba(255,206,140,0)");
+  cx.fillStyle = gasta;
+  cx.fillRect(0, 0, L, L);
+  for (let i = 0; i < 46; i++) {
+    const a = hash(i, 161) * 6.28, r = (0.16 + 0.26 * hash(i, 162)) * L, x = L / 2 + Math.cos(a) * r, y = L / 2 + Math.sin(a) * r, q = (9 + 15 * hash(i, 163)) * e, d = hash(i, 164) * 6.28;
+    cx.lineWidth = (1 + 1.6 * hash(i, 165)) * e;
+    cx.strokeStyle = "rgba(38,16,6,0.42)";
     cx.beginPath();
-    cx.moveTo(6, y);
-    for (let x = 6; x <= W - 6; x += 32) cx.lineTo(x, y + (hash(i, x) - 0.5) * 5);
+    cx.arc(x, y, q, d, d + 0.9 + 1.4 * hash(i, 166));
+    cx.stroke();
+    cx.strokeStyle = "rgba(255,222,170,0.3)";
+    cx.beginPath();
+    cx.arc(x + 1.4 * e, y + 1.8 * e, q, d, d + 0.8 + 1.2 * hash(i, 166));
     cx.stroke();
   }
   // La guarda: triángulos de los cinco acentos, mirando hacia adentro, en el borde de adelante y el de atrás.
-  const banda = 30, paso = banda * 1.7;
-  const aspecto = ancho / fondo;
-  for (let x = 6, k = 0; x < W - 8; x += paso, k++) {
+  const borde = (CAJON_MESA.bordeGrosor / fondo) * L, banda = 40 * e, aspecto = ancho / fondo, cuantos = 21, paso = (L - 2 * borde) / cuantos;
+  for (let k = 0; k < cuantos; k++) {
+    const x = borde + k * paso;
     cx.fillStyle = hex(franjaAguayo(tema, k));
-    cx.beginPath();
-    cx.moveTo(x, 6);
-    cx.lineTo(x + paso / 2, 6 + banda * aspecto);
-    cx.lineTo(Math.min(W - 6, x + paso), 6);
-    cx.fill();
-    cx.beginPath();
-    cx.moveTo(x, H - 6);
-    cx.lineTo(x + paso / 2, H - 6 - banda * aspecto);
-    cx.lineTo(Math.min(W - 6, x + paso), H - 6);
-    cx.fill();
-  }
-  cx.strokeStyle = hex(INK[tema]);
-  cx.lineWidth = 8;
-  cx.strokeRect(4, 4, W - 8, H - 8);
-  const t = new CanvasTexture(cx.canvas);
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-/**
- * La tela del aguayo: rayas verticales de los cinco acentos del tema, para la faja del canto de la mesa y la banda del
- * frente del cajón. La misma tela para las dos, un solo dibujo más en el presupuesto.
- */
-function texturaAguayo(tema: "claro" | "oscuro"): CanvasTexture | null {
-  const col = ACENTOS[tema];
-  const cx = lienzo(col.length * 8, 16);
-  if (!cx) return null;
-  col.forEach((color, i) => {
-    cx.fillStyle = hex(color);
-    cx.fillRect(i * 8, 0, 8, 16);
-  });
-  const t = new CanvasTexture(cx.canvas);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = RepeatWrapping;
-  t.repeat.set(3, 1);
-  return t;
-}
-
-/**
- * El piso del patio: tablones a lo ancho, del color del tema. Solo hay juntas horizontales: con la cámara de frente no
- * se cierran en diagonal hacia el fondo, que era lo que cansaba la vista.
- */
-function texturaPiso(tema: "claro" | "oscuro"): CanvasTexture | null {
-  const cx = lienzo(64, 128);
-  if (!cx) return null;
-  const [base, tablon] = PISO[tema];
-  cx.fillStyle = hex(base);
-  cx.fillRect(0, 0, 64, 128);
-  cx.fillStyle = hex(tablon);
-  cx.fillRect(0, 0, 64, 62);
-  cx.fillStyle = tema === "oscuro" ? "rgba(22,22,31,0.35)" : "rgba(25,25,25,0.16)";
-  cx.fillRect(0, 62, 64, 3);
-  cx.fillRect(0, 126, 64, 2);
-  const t = new CanvasTexture(cx.canvas);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(1, 30);
-  t.anisotropy = 4;
-  return t;
-}
-
-/** La pared de ladrillos de atrás del cajón: la del 2D, con hileras corridas y juntas. Cada celda de la textura mide 3,6 unidades de la mesa. */
-function texturaPared(tema: "claro" | "oscuro"): CanvasTexture | null {
-  const cx = lienzo(512, 512);
-  if (!cx) return null;
-  const [ladrillo, junta] = PARED[tema];
-  cx.fillStyle = hex(junta);
-  cx.fillRect(0, 0, 512, 512);
-  const cols = 6, filas = 12, w = 512 / cols, h = 512 / filas;
-  for (let f = 0; f < filas; f++) {
-    const corrido = f % 2 ? w / 2 : 0;
-    for (let c = -1; c < cols; c++) {
-      // Un poco de variación de tono por ladrillo, que sale de un hash (la misma pared siempre).
-      const v = (hash(f * 13 + c, 7) - 0.5) * (tema === "oscuro" ? 0.12 : 0.08);
-      cx.fillStyle = hex(ladrillo);
-      cx.fillRect(c * w + corrido + 3, f * h + 3, w - 6, h - 6);
-      cx.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
-      cx.fillRect(c * w + corrido + 3, f * h + 3, w - 6, h - 6);
+    for (const [y, s] of [[borde + 6 * e, 1], [L - borde - 6 * e, -1]] as const) {
+      cx.beginPath();
+      cx.moveTo(x + 3 * e, y);
+      cx.lineTo(x + paso / 2, y + s * banda * aspecto);
+      cx.lineTo(x + paso - 3 * e, y);
+      cx.fill();
     }
   }
+  // La pintura vieja se saltó: la madera asoma entre los triángulos.
+  for (let i = 0; i < 150; i++) {
+    const y = i % 2 ? borde + hash(i, 171) * banda : L - borde - hash(i, 171) * banda;
+    cx.fillStyle = hex(colorTabla(tema, i));
+    cx.globalAlpha = 0.75;
+    cx.fillRect(borde + hash(i, 172) * (L - 2 * borde), y, (3 + 11 * hash(i, 173)) * e, (1 + 2.4 * hash(i, 174)) * e);
+  }
+  cx.globalAlpha = 1;
+  grano(cx, L, L, 14, 22, 31);
+  // La luz: de noche los focos la bañan desde atrás y las esquinas se pierden; de día, el sol parejo con las esquinas apenas más tibias.
+  const luz = cx.createRadialGradient(L / 2, L * (noche ? 0.36 : 0.42), L * 0.06, L / 2, L * 0.48, L * 0.78);
+  luz.addColorStop(0, noche ? "rgba(255,150,64,0.62)" : "rgba(255,240,206,0.34)");
+  luz.addColorStop(0.45, noche ? "rgba(255,130,56,0.2)" : "rgba(255,236,200,0.12)");
+  luz.addColorStop(1, "rgba(255,150,70,0)");
+  cx.globalCompositeOperation = "screen";
+  cx.fillStyle = luz;
+  cx.fillRect(0, 0, L, L);
+  cx.globalCompositeOperation = "multiply";
+  const cierra = cx.createRadialGradient(L / 2, L * 0.44, L * 0.3, L / 2, L * 0.48, L * 0.8);
+  cierra.addColorStop(0, "#ffffff");
+  cierra.addColorStop(1, noche ? "#6b4038" : "#c9ad98");
+  cx.fillStyle = cierra;
+  cx.fillRect(0, 0, L, L);
+  // La sombra del marco sobre las tablas.
+  cx.fillStyle = noche ? "rgba(120,70,60,0.55)" : "rgba(170,120,90,0.55)";
+  for (const [x, y, w, h] of [[borde, borde, L - 2 * borde, 9 * e], [borde, borde, 9 * e, L - 2 * borde], [L - borde - 6 * e, borde, 6 * e, L - 2 * borde], [borde, L - borde - 5 * e, L - 2 * borde, 5 * e]] as const) cx.fillRect(x, y, w, h);
+  cx.globalCompositeOperation = "source-over";
+  return cerrarTextura(b, cx, false, aniso);
+}
+
+/** La tela del aguayo con los acentos del tema: el camino que cuelga de la mesa y el puño de quien tira. */
+function texturaAguayo(tema: "claro" | "oscuro", { aniso }: Tamanos): CanvasTexture | null {
+  const cx = lienzo(512, 128);
+  if (!cx) return null;
+  pintarAguayo(cx, 512, 128, ACENTOS[tema], tema === "oscuro" ? "#a81e5e" : "#d02a7a");
   const t = new CanvasTexture(cx.canvas);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.anisotropy = 4;
+  t.anisotropy = aniso;
   return t;
 }
 
@@ -832,7 +891,7 @@ class Astillas {
   static readonly POR = 8;
   static readonly MAX = 5;
 
-  constructor(padre: Object3D, geo: BoxGeometry, mat: MeshLambertMaterial, basura: { add<T extends { dispose(): void }>(x: T): T }) {
+  constructor(padre: Object3D, geo: BoxGeometry, mat: Material, basura: Basura) {
     this.malla = new InstancedMesh(geo, mat, Astillas.POR * Astillas.MAX);
     this.malla.count = 0;
     this.malla.frustumCulled = false;
@@ -840,18 +899,17 @@ class Astillas {
     padre.add(this.malla);
   }
 
-  /** Registra un golpe una sola vez (por su hora y lugar). */
+  /** Registra un golpe una sola vez (por su hora). */
   nuevo(t: number, x: number, z: number, fuerza: number): void {
-    const k = Math.round(t * 1000) * 7 + this.vistos.size;
     const clave = Math.round(t * 1000);
     if (this.vistos.has(clave)) return;
     this.vistos.add(clave);
-    void k;
     this.eventos.push({ t0: t, x, z, fuerza, serie: this.serie++ });
     if (this.eventos.length > Astillas.MAX) this.eventos.shift();
   }
 
-  actualizar(t: number, cuantas: number): void {
+  /** `hondo`: cuánto se estira la mesa a lo hondo, porque el lugar del golpe viene en las medidas del 2D. */
+  actualizar(t: number, cuantas: number, hondo: number): void {
     const d = this.d;
     let n = 0;
     for (const e of this.eventos) {
@@ -863,7 +921,7 @@ class Astillas {
         const v = (0.25 + 0.5 * hash(e.serie * 17 + j, 32)) * e.fuerza;
         const vy = (0.9 + 0.9 * hash(e.serie * 17 + j, 33)) * e.fuerza;
         const avance = (1 - Math.exp(-5 * edad)) / 5;
-        d.position.set(e.x + Math.cos(a) * v * avance * 3, Math.max(0.01, 0.03 + vy * edad - 2.6 * edad * edad), e.z + Math.sin(a) * v * avance * 3);
+        d.position.set(e.x + Math.cos(a) * v * avance * 3, Math.max(0.01, 0.03 + vy * edad - 2.6 * edad * edad), e.z * hondo + Math.sin(a) * v * avance * 3);
         d.rotation.set(edad * (5 + 6 * hash(j, 34)), edad * (4 + 5 * hash(j, 35)), 0);
         d.scale.setScalar(1 - edad / 0.7);
         d.updateMatrix();
@@ -875,407 +933,444 @@ class Astillas {
   }
 }
 
-const SUBE = new Vector3(0, 1, 0);
-/** Un punto fuera de toda pantalla: donde va el nombre de un agujero que la cámara de la moneda deja detrás. */
-const FUERA = { x: -1e4, y: -1e4 };
+/** Lo que hace una ranita este cuadro. Desde el golpe la coronada se mueve sola con la hora: la fiesta de quien ganó sigue acá aunque el juego ya haya terminado. */
+export const enLaFiesta = (r: RanitaDeLaMesa, t: number, golpe: number): RanitaDeLaMesa => (golpe >= 0 && r.cayo !== undefined ? { ...r, ...gestoDeCorona(r.cayo, t, golpe) } : r);
 
-const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
-  const tema = o.tema;
+const SUBE = new Vector3(0, 1, 0);
+/** Un punto fuera de toda pantalla: donde va el nombre de un agujero que la cámara del final deja detrás. */
+const FUERA = { x: -1e4, y: -1e4 };
+/** Cuánto lugar hay entre el borde de atrás de la mesa y la pared, donde se para la gente. */
+const DETRAS = 1.45;
+/** Cuánto crece la mano respecto de sus medidas, para que la argolla le quepa entre los dedos. */
+const MANO = 1.4;
+/** Cuántas argollas puede haber a la vez: con varios premios sale un puñado. */
+const MAX_ARGOLLAS = 14;
+/** Cuántas ranitas entran en la fuente y a su alrededor. */
+const MAX_FUENTE = 240;
+/** El radio y el lugar de la pila en el patio: a la derecha de la mesa o, en un celular parado, adelante. */
+export const PILA = { ancho: { x: 3.2, z: 2.1, r: 0.8 }, parado: { x: -0.85, z: 7.0, r: 0.76 } } as const;
+/** Dónde duerme el perro. */
+const PERRO = { ancho: { x: -2.86, z: 2.45 }, parado: { x: 0.72, z: 7.7 } } as const;
+/** Y dónde, cuando la gente ya ocupa su lugar de siempre: adelante de la pila. */
+const PERRO_CON_GENTE = { ancho: { x: 2.78, z: 3.44 }, parado: { x: 1.22, z: 7.75 } } as const;
+/** Si una ranita puede sentarse en ese lugar del piso, en las medidas del patio. */
+export function pisoLibre(x: number, z: number, parado: boolean): boolean {
+  if (parado) return Math.abs(x) < 1.75 && z > 6.1 && z < 9 && Math.hypot(x - PERRO_CON_GENTE.parado.x, (z - PERRO_CON_GENTE.parado.z) * 1.15) > 0.72;
+  return x > 1.98 && x < 6.2 && z > 1.3 && z < 5.2 && !(x > 4.3 && z < 1.85) && Math.hypot(x - PERRO_CON_GENTE.ancho.x, (z - PERRO_CON_GENTE.ancho.z) * 1.15) > 0.72;
+}
+
+export const fabricaSapo: Fabrica3D<EntradaSapo> = (motor, o) => {
+  const tema = o.tema, noche = tema === "oscuro";
   const B = motor.basura;
   const g = crearGeometrias(B);
-  const mat = new Materiales(B);
+  // El metal, la piel y la tela llevan el brillo pintado: la escena no prende ninguna luz (`sapo-3d-luz.ts`).
+  const nivel0 = motor.ajustes.nivel, chica = nivel0 === "baja" || nivel0 === "minima", tamanos = TAMANOS[nivel0];
+  const mat = new Lustres(B, tema, tamanos.bola);
   const tinta = INK[tema];
-  // El sol, más de frente que de arriba: la cara de la rana que mira a la cámara es la más clara de la escena.
-  const amb = crearAmbiente(motor, { solDesde: [-45, 72, 95], nieblaCerca: 90, nieblaLejos: 260 });
-  // El piso cubre toda la vista: el cielo no se ve y no hace falta pintarlo.
-  amb.cielo.visible = false;
-  motor.renderer.setClearColor(PISO[tema][0]);
-  const hemi = motor.escena.children.find((c): c is HemisphereLight => c.type === "HemisphereLight");
-  // El sombreado plano de three.js reparte la luz entre pi: con las de la carrera (1,35 y 1,9) el sapo salía a 0,8 de su color.
-  // Acá, a poco más de 1, el color de la marca llega entero y la cara al sol queda por encima.
-  const hemi0 = tema === "claro" ? 1.75 : 1.55;
-  const sol0 = tema === "claro" ? 3 : 2.7;
-  if (hemi) hemi.intensity = hemi0;
-  amb.sol.intensity = sol0;
+  motor.renderer.setClearColor(noche ? 0x1a1d4c : 0xa9d9ee);
 
   const mundo = new Group();
   motor.escena.add(mundo);
   const tintaBack = B.add(new MeshBasicMaterial({ color: tinta, side: BackSide }));
-  const tintaPlana = B.add(new MeshBasicMaterial({ color: tinta }));
-  /** El contorno de tinta de la casa: la misma pieza, de atrás hacia adelante y un poco más grande. */
-  const contorno = (m: Mesh, grosor = 1.07): Mesh => {
-    const h = new Mesh(m.geometry, tintaBack);
-    h.position.copy(m.position);
-    h.rotation.copy(m.rotation);
-    h.scale.copy(m.scale).multiplyScalar(grosor);
-    m.parent?.add(h);
-    return h;
+  /** El contorno de tinta de la casa: la misma pieza inflada, vista de atrás. */
+  const contorno = (m: Mesh, grosor: number): void => void m.add(new Mesh(B.add(inflar(m.geometry, grosor)), tintaBack));
+
+  /* ---------------------------------------------------------------- el patio */
+  const texVeta = texturaVeta(B, tamanos);
+  const patio = armarPatio(motor, tema, texVeta);
+  mundo.add(patio.grupo);
+  motor.escena.add(patio.cielo);
+  // El perro duerme donde lo deje ver la pantalla: al costado de la mesa o, en un celular parado, adelante.
+  const perro = armarPerro(B, mat, tintaBack, tema, !chica);
+  perro.grupo.scale.setScalar(1.05);
+  patio.grupo.add(perro.grupo);
+  // La pila de piedra, con las ranitas que ya no están en la mesa, y la lluvia que traen entre todas.
+  const fuente = armarFuente(B, tema, chica, PILA.ancho.r, PILA.ancho), lluvia = armarLluvia(B, tema, nivel0);
+  patio.grupo.add(fuente.grupo, lluvia.grupo);
+  patio.cielo.add(lluvia.cielo);
+  // Si el aparato no da abasto en medio del show, lo que más cuesta de la escena se aligera en el acto, sin rearmarla.
+  motor.alCambiarNivel((a) => {
+    lluvia.aligerar(a.nivel);
+    patio.aligerar(a.particulas);
+  });
+  // Los muñecos se arman con la primera lista que llega, y la de un show no cambia.
+  let publico: Publico | null = null;
+  /** Los materiales de la mesa, que se apagan con el golpe junto con el patio, y su color de siempre. */
+  const apagables: { color: Color; base: Color }[] = [];
+  const apaga = <M extends MeshBasicMaterial>(m: M): M => {
+    apagables.push({ color: m.color, base: m.color.clone() });
+    return B.add(m);
   };
 
-  /* ---------------------------------------------------------------- el patio y el cajón */
-  const tableR = 1.55;
-  const ancho = anchoCajon(tableR), fondo = fondoCajon(tableR);
-  const losa = CAJON_MESA.losa, cuerpoAlto = CAJON_MESA.cuerpoAlto;
-  const texPiso = texturaPiso(tema);
-  if (texPiso) B.add(texPiso);
-  const piso = new Mesh(B.add(new PlaneGeometry(60, 60)), B.add(new MeshLambertMaterial({ map: texPiso, color: texPiso ? 0xffffff : PISO[tema][0] })));
-  piso.rotation.x = -Math.PI / 2;
-  piso.position.y = -losa - cuerpoAlto;
-  mundo.add(piso);
-
-  // La pared de ladrillos pegada al fondo del cajón, como el cajón del 2D contra su pared: las hileras quedan horizontales.
-  const alturaPared = 9, zPared = -(fondo * 0.97) / 2 - 0.5;
-  const texPared = texturaPared(tema);
-  if (texPared) {
-    B.add(texPared);
-    texPared.repeat.set(40 / 3.6, alturaPared / 3.6);
-  }
-  const pared = new Mesh(B.add(new PlaneGeometry(40, alturaPared)), B.add(new MeshLambertMaterial({ map: texPared, color: texPared ? 0xffffff : PARED[tema][0] })));
-  pared.position.set(0, -losa - cuerpoAlto + alturaPared / 2, zPared);
-  mundo.add(pared);
-
-  // La guirnalda de banderines: una cuerda que cuelga entre los dos extremos de la pared y triángulos de los cinco acentos.
-  const NB = 17, NC = 18;
-  const trianguloGeo = new BufferGeometry();
+  // La guirnalda de banderines, un poco más abajo que la de los focos: una cuerda y triángulos de los cinco acentos.
+  const NB = 23, NC = 24;
+  const trianguloGeo = B.add(new BufferGeometry());
   trianguloGeo.setAttribute("position", new Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0, -1, 0], 3));
-  trianguloGeo.computeVertexNormals();
-  B.add(trianguloGeo);
-  const banderines = new Instancias(trianguloGeo, B.add(new MeshLambertMaterial({ color: 0xffffff, side: DoubleSide })), NB, B);
-  const cuerdas = new Instancias(g.caja, tintaPlana, NC, B);
-  const xG0 = -(ancho * 0.97) / 2 - 0.3, xG1 = (ancho * 0.97) / 2 + 0.3, yAlto = 0.95, caida = 0.34;
-  const yCuerda = (u: number): number => yAlto - caida * 4 * u * (1 - u);
-  const ladoBanderin = 0.26;
+  const banderines = new Instancias(trianguloGeo, apaga(new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide })), NB, B);
+  const cuerdas = new Instancias(g.caja, B.add(new MeshBasicMaterial({ color: tinta })), NC, B);
+  const xG0 = -2.35, xG1 = 2.35, zG = CABLE_Z - 0.02;
+  const yCuerda = (u: number): number => 1.3 - 0.46 * 4 * u * (1 - u);
+  const luzB = new Color(), haciaSala = new Vector3(0, 0.2, 0.98);
   for (let i = 0; i < NB; i++) {
-    const u = (i + 0.5) / NB;
-    banderines.poner(i, xG0 + (xG1 - xG0) * u, yCuerda(u) - 0.01, zPared + 0.04, ladoBanderin, ladoBanderin * 1.15, 1, 0, ACENTOS[tema][i % 5]);
+    const u = (i + 0.5) / NB, x = xG0 + (xG1 - xG0) * u, l = luzEn(tema, x, yCuerda(u) - 0.1, zG, haciaSala, luzB);
+    banderines.poner(i, x, yCuerda(u), zG, 0.185, 0.2, 1, 0, new Color(ACENTOS[tema][i % 5]).multiply(l).multiplyScalar(noche ? 0.85 : 0.95).getHex());
   }
   for (let i = 0; i < NC; i++) {
-    const ua = i / NC, ub = (i + 1) / NC;
-    const ax = xG0 + (xG1 - xG0) * ua, bx = xG0 + (xG1 - xG0) * ub;
-    const ay = yCuerda(ua), by = yCuerda(ub);
-    const o = new Object3D();
-    o.position.set((ax + bx) / 2, (ay + by) / 2, zPared + 0.04);
-    o.rotation.z = Math.atan2(by - ay, bx - ax);
-    o.scale.set(Math.hypot(bx - ax, by - ay) + 0.01, 0.022, 0.022);
-    o.updateMatrix();
-    cuerdas.malla.setMatrixAt(i, o.matrix);
+    const ua = i / NC, ub = (i + 1) / NC, ax = xG0 + (xG1 - xG0) * ua, bx = xG0 + (xG1 - xG0) * ub, ay = yCuerda(ua), by = yCuerda(ub);
+    const h = new Object3D();
+    h.position.set((ax + bx) / 2, (ay + by) / 2, zG);
+    h.rotation.z = Math.atan2(by - ay, bx - ax);
+    h.scale.set(Math.hypot(bx - ax, by - ay) + 0.01, 0.014, 0.014);
+    h.updateMatrix();
+    cuerdas.ponerMatriz(i, h.matrix);
   }
   banderines.malla.userData.figura = "guirnalda";
   banderines.usar(NB);
   cuerdas.usar(NC);
-  banderines.fin();
   cuerdas.fin();
-  mundo.add(banderines.malla, cuerdas.malla);
+  patio.grupo.add(banderines.malla, cuerdas.malla);
 
-  // La sombra dura del cajón en el piso: un rectángulo de tinta corrido a la derecha y adelante.
-  const sombraCajon = new Mesh(B.add(new PlaneGeometry(ancho * 1.0, fondo * 1.0)), B.add(new MeshBasicMaterial({ color: tinta, transparent: true, opacity: 0.32, depthWrite: false })));
-  sombraCajon.rotation.x = -Math.PI / 2;
-  sombraCajon.position.set(0.22, -losa - cuerpoAlto + 0.004, 0.2);
-  mundo.add(sombraCajon);
-
-  // El cuerpo, de madera rústica como la tapa, y las cuatro patas gruesas del canto que bajan hasta el piso.
-  const cuerpoMat = mat.plano(colorTabla(tema, 0));
-  const cuerpo = pieza(g.caja, cuerpoMat, 0, -losa - cuerpoAlto / 2, 0, ancho * 0.97, cuerpoAlto, fondo * 0.97);
-  mundo.add(cuerpo);
-  contorno(cuerpo, 1.012);
-  const patas = new Instancias(g.caja, mat.plano(colorTabla(tema, 3)), 4, B);
-  const gp = CAJON_MESA.pataGrosor;
-  let iPata = 0;
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    patas.poner(iPata++, sx * (ancho / 2 - gp / 2), -losa - cuerpoAlto / 2, sz * (fondo / 2 - gp / 2), gp, cuerpoAlto + losa, gp);
+  /* ---------------------------------------------------------------- la mesa */
+  // Todo lo que es de la tapa se estira a lo hondo lo que diga la cámara (`mesa.scale.z`); lo que está vivo, no.
+  const mesa = new Group(), vivos = new Group();
+  mundo.add(mesa, vivos);
+  const tableR = 1.55;
+  const ancho = anchoCajon(tableR), fondo = fondoCajon(tableR);
+  const losa = CAJON_MESA.losa, cuerpoAlto = CAJON_MESA.cuerpoAlto, gp = CAJON_MESA.pataGrosor, gb = CAJON_MESA.bordeGrosor;
+  const lejos = fondo / 2 + DETRAS;
+  const madera = new Fusion(tema), en = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(x, y, z);
+  const tabla = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, gana = 1): void => {
+    madera.sumar(new BoxGeometry(w, h, d, Math.max(1, Math.round(w / 0.4)), Math.max(1, Math.round(h / 0.3)), Math.max(1, Math.round(d / 0.4))), { color, m: en(x, y, z), z0: lejos, uv: 0.62, gana: gana * (noche ? 1.55 : 0.95), relleno: noche ? 0.42 * gana : 0, apoyo: { y: PISO_Y, alto: 0.5, cuanto: 0.55 } });
+  };
+  const frente = (fondo * 0.97) / 2;
+  tabla(ancho * 0.97, cuerpoAlto - 0.14, fondo * 0.97, 0, -losa - (cuerpoAlto - 0.14) / 2, 0, colorTabla(tema, 0));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) tabla(gp, cuerpoAlto + losa, gp, sx * (ancho / 2 - gp / 2), -(cuerpoAlto + losa) / 2, sz * (fondo / 2 - gp / 2), colorTabla(tema, 3), 1.15);
+  // El marco: cuatro vigas gruesas alrededor de la tapa, un pelo más altas que las tablas.
+  const bh = losa + 0.024, by = -losa / 2 + 0.012;
+  for (const s of [-1, 1]) {
+    tabla(ancho + 0.02, bh, gb, 0, by, s * (fondo / 2 - gb / 2 + 0.01), colorTabla(tema, 1), 1.5);
+    tabla(gb, bh, fondo - gb * 2 + 0.02, s * (ancho / 2 - gb / 2 + 0.01), by, 0, colorTabla(tema, 1), 1.5);
   }
-  patas.usar(4);
-  patas.fin();
-  mundo.add(patas.malla);
-  // Los cinco cajoncitos del frente, con sus pomos amarillos.
-  const cajones = new Instancias(g.caja, mat.plano(CAJON[tema]), 5, B);
-  const pomos = new Instancias(g.esfera, mat.plano(AMARILLO), 5, B);
-  const zFrente = (fondo * 0.97) / 2;
+  // Los cinco cajoncitos del frente, donde caen las argollas, con su marco y su pomo de bronce.
+  const paso = (ancho * 0.97) / 5, yCajon = -losa - cuerpoAlto * 0.46;
   for (let i = 0; i < 5; i++) {
-    const x = -ancho * 0.97 / 2 + ((i + 0.5) * ancho * 0.97) / 5;
-    cajones.poner(i, x, -losa - cuerpoAlto * 0.5, zFrente + 0.006, (ancho * 0.97) / 5 * 0.72, cuerpoAlto * 0.56, 0.03);
-    pomos.poner(i, x, -losa - cuerpoAlto * 0.5, zFrente + 0.03, 0.028, 0.028, 0.028);
+    const x = (i - 2) * paso;
+    tabla(paso * 0.82, cuerpoAlto * 0.62, 0.03, x, yCajon, frente + 0.006, colorTabla(tema, 3), 0.75);
+    tabla(paso * 0.72, cuerpoAlto * 0.5, 0.04, x, yCajon, frente + 0.018, CAJON[tema], 1.5);
   }
-  cajones.usar(5);
+  mesa.add(new Mesh(madera.geometria(B), apaga(new MeshBasicMaterial({ vertexColors: true, map: texVeta }))));
+  const pomos = new Instancias(B.add(new SphereGeometry(1, 14, 10)), mat.plano(AMARILLO), 5, B);
+  for (let i = 0; i < 5; i++) pomos.poner(i, (i - 2) * paso, yCajon, frente + 0.062, 0.034, 0.034, 0.034);
   pomos.usar(5);
-  cajones.fin();
   pomos.fin();
-  mundo.add(cajones.malla, pomos.malla);
-
-  // La tapa: la losa de madera y, arriba, la cara pintada con las vetas y la guarda.
-  const tapa = new Group();
-  mundo.add(tapa);
-  const losaMesh = pieza(g.caja, mat.plano(colorTabla(tema, 2)), 0, -losa / 2, 0, ancho, losa, fondo);
-  tapa.add(losaMesh);
-  contorno(losaMesh, 1.01);
-  const texTapa = texturaTapa(tema, ancho, fondo);
-  if (texTapa) B.add(texTapa);
-  const cara = new Mesh(
-    B.add(new PlaneGeometry(ancho, fondo)),
-    B.add(new MeshLambertMaterial(texTapa ? { map: texTapa } : { color: MADERA[tema] })),
-  );
-  cara.rotation.x = -Math.PI / 2;
-  cara.position.y = 0.0015;
-  tapa.add(cara);
-  // El marco rústico: cuatro vigas gruesas alrededor del canto, un pelo más altas que el tablón y colgando por debajo.
-  const marco = new Instancias(g.caja, mat.plano(colorTabla(tema, 1)), 4, B);
-  const gb = CAJON_MESA.bordeGrosor, bh = losa + 0.012;
-  marco.poner(0, 0, -losa / 2 + 0.006, fondo / 2 - gb / 2, ancho, bh, gb);
-  marco.poner(1, 0, -losa / 2 + 0.006, -fondo / 2 + gb / 2, ancho, bh, gb);
-  marco.poner(2, -ancho / 2 + gb / 2, -losa / 2 + 0.006, 0, gb, bh, fondo - gb * 2);
-  marco.poner(3, ancho / 2 - gb / 2, -losa / 2 + 0.006, 0, gb, bh, fondo - gb * 2);
-  marco.usar(4);
-  marco.fin();
-  tapa.add(marco.malla);
-  // La faja del aguayo colgada del canto de adelante: rayas de los cinco acentos sobre la madera (y un recodo de la
-  // misma tela pintado en el borde de arriba del frente del cajón). Una sola tela, dos piezas.
-  const texAguayo = texturaAguayo(tema);
+  mesa.add(pomos.malla);
+  // La cara pintada va antes que las sombras, y las sombras antes que todo lo demás: ver `sombra`.
+  const texTapa = texturaTapa(B, tema, ancho, fondo, tamanos);
+  const cara = new Mesh(B.add(new PlaneGeometry(ancho, fondo).rotateX(-Math.PI / 2)), apaga(new MeshBasicMaterial(texTapa ? { map: texTapa, color: noche ? 0xffd8ac : 0xffeed8 } : { color: MADERA[tema] })));
+  cara.renderOrder = -3;
+  mesa.add(cara);
+  // El camino de aguayo que cuelga del borde de adelante, con su caída y sus flecos.
+  const texAguayo = texturaAguayo(tema, tamanos);
   if (texAguayo) B.add(texAguayo);
-  const matFaja = B.add(new MeshLambertMaterial(texAguayo ? { map: texAguayo } : { color: franjaAguayo(tema, 1) }));
-  const fajaAlto = cuerpoAlto * 0.34;
-  tapa.add(pieza(g.caja, matFaja, 0, 0.012 - (fajaAlto + 0.012) / 2, fondo / 2 + 0.006, ancho * 0.46, fajaAlto + 0.012, 0.03));
-  mundo.add(pieza(g.caja, matFaja, 0, -losa - 0.045, (fondo * 0.97) / 2 + 0.012, ancho * 0.97, 0.07, 0.02));
+  const matFaja = apaga(new MeshBasicMaterial({ map: texAguayo, color: noche ? 0xffd9b4 : 0xffffff, side: DoubleSide }));
+  const faja = new PlaneGeometry(ancho * 0.52, 0.56, 24, 8), pf = faja.getAttribute("position");
+  for (let i = 0; i < pf.count; i++) {
+    const v = 0.28 - pf.getY(i), x = pf.getX(i);
+    // Arriba se acuesta sobre el marco; de ahí para abajo cuelga, con unas ondas suaves.
+    if (v < 0.14) pf.setXYZ(i, x, 0.03, fondo / 2 + 0.028 - (0.14 - v));
+    else pf.setXYZ(i, x, 0.03 - (v - 0.14), fondo / 2 + 0.034 + 0.02 * Math.sin(x * 9) * Math.min(1, (v - 0.14) * 4));
+  }
+  mesa.add(new Mesh(B.add(faja), matFaja));
+  const flecos = new Instancias(g.caja, apaga(new MeshBasicMaterial({ color: 0xffffff })), 40, B);
+  for (let i = 0; i < 40; i++) {
+    const x = -ancho * 0.26 + ((i + 0.5) * ancho * 0.52) / 40;
+    flecos.poner(i, x, -0.43, fondo / 2 + 0.034 + 0.02 * Math.sin(x * 9), 0.018, 0.09, 0.012, 0, franjaAguayo(tema, i));
+  }
+  flecos.usar(40);
+  flecos.fin();
+  mesa.add(flecos.malla);
+
+  /* ---------------------------------------------------------------- las sombras */
+  const blanda = texturaBlanda(B), aro = texturaBlanda(B, true);
+  const manto = B.add(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
+  /**
+   * Una sombra sobre la tapa. Va apenas por debajo de las tablas y se dibuja solo donde ellas la tapan, justo después de la tapa y antes
+   * que todo lo demás: así se corta en el borde de la mesa en vez de quedar flotando en el aire.
+   */
+  const sombra = (textura: CanvasTexture | null, opacidad: number): Mesh => {
+    const m = B.add(new MeshBasicMaterial({ color: noche ? 0x14060c : 0x2c1410, map: textura, opacity: textura ? opacidad : 0, depthWrite: false, depthFunc: GreaterDepth, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor }));
+    const x = new Mesh(manto, m);
+    x.position.y = -0.012;
+    x.renderOrder = -2;
+    vivos.add(x);
+    return x;
+  };
+  /** Hacia dónde se corre la sombra por cada unidad de altura: los focos están atrás, y el sol, adelante a la izquierda. */
+  const CORRE = noche ? ([0.06, 0.4] as const) : ([0.42, -0.3] as const);
+  // La del cajón, en el piso.
+  const sombraCajon = new Mesh(manto, B.add(new MeshBasicMaterial({ color: noche ? 0x0c0614 : 0x3a2030, map: blanda, transparent: true, opacity: noche ? 0.92 : 0.6, depthWrite: false })));
+  sombraCajon.scale.set(ancho * 0.98, 1, fondo * 1.02);
+  sombraCajon.position.set(noche ? 0 : 0.6, PISO_Y + 0.008, noche ? 0.45 : -0.2);
+  sombraCajon.visible = !!blanda;
+  sombraCajon.renderOrder = 1;
+  mesa.add(sombraCajon);
+
+  const sombraPerro = new Mesh(manto, sombraCajon.material);
+  sombraPerro.scale.set(0.95, 1, 0.72);
+  sombraPerro.renderOrder = 1;
+  sombraPerro.userData.fija = true;
+  patio.grupo.add(sombraPerro);
 
   /* ---------------------------------------------------------------- los agujeros */
   const MAX_AG = 12;
-  const discos = new Instancias(B.add(new CircleGeometry(1, 20).rotateX(-Math.PI / 2)), B.add(new MeshBasicMaterial({ color: 0x140f0a })), MAX_AG, B);
-  tapa.add(discos.malla);
-  const toroAro = B.add(new TorusGeometry(1, 0.13, 5, 20).rotateX(Math.PI / 2));
-  const aros = new Instancias(toroAro, B.add(new MeshLambertMaterial({ color: 0xffffff, flatShading: true })), MAX_AG, B);
+  const discos = new Instancias(B.add(new CircleGeometry(1, 28).rotateX(-Math.PI / 2)), B.add(new MeshBasicMaterial({ map: texturaHoyo(B, tema) })), MAX_AG, B);
+  mesa.add(discos.malla);
+  const toroAro = B.add(new TorusGeometry(1, 0.13, chica ? 6 : 8, chica ? 22 : 32).rotateX(Math.PI / 2));
+  const aros = new Instancias(toroAro, mat.de("esmalte", 0xffffff, { propio: "aro" }), MAX_AG, B);
   aros.malla.userData.figura = "agujero";
-  tapa.add(aros.malla);
-  const anilloGanador = new Mesh(B.add(new TorusGeometry(1, 0.2, 5, 22).rotateX(Math.PI / 2)), B.add(new MeshBasicMaterial({ color: AMARILLO })));
+  mesa.add(aros.malla);
+  const anilloGanador = new Mesh(B.add(new TorusGeometry(1, 0.2, 10, 40).rotateX(Math.PI / 2)), mat.plano(AMARILLO));
   anilloGanador.visible = false;
-  tapa.add(anilloGanador);
+  mesa.add(anilloGanador);
+
+  /* ---------------------------------------------------------------- las ranitas */
+  const detalleDe = (n: typeof nivel0): 0 | 1 | 2 => (n === "alta" ? 0 : n === "media" ? 1 : 2), detalle = detalleDe(nivel0);
+  const enMesa = new Ranitas(B, mat, "mesa", detalle, MAX_AG);
+  enMesa.malla.userData.figura = "ranita";
+  vivos.add(enMesa.malla);
+  let enFuente: Ranitas | null = null;
+  const coronas = new InstancedMesh(B.add(geoCorona(!chica)), mat.de("esmalte", 0xffcf3a, { propio: "corona" }), MAX_AG);
+  // Oro que brilla de noche: la banda es casi plana y con el metal de las argollas se veía marrón.
+  (coronas.material as MeshMatcapMaterial).color.setRGB(1.3, 0.84, 0.1);
+  coronas.frustumCulled = false;
+  coronas.count = 0;
+  B.add({ dispose: () => coronas.dispose() });
+  vivos.add(coronas);
 
   /* ---------------------------------------------------------------- la rana */
-  const rana = new Group();
-  rana.userData.figura = "rana";
-  tapa.add(rana);
   const fr = 0.34;
-  const cuerpoR = pieza(g.esfera, mat.plano(RANA), 0, 0.62 * fr, -0.25 * fr, 0.95 * fr, 0.62 * fr, 0.8 * fr);
-  rana.add(cuerpoR);
-  contorno(cuerpoR, 1.06);
-  // Las manchas del lomo y el brillo de la cabeza van apoyadas en el cuerpo (la misma cuenta que `alturaRana`): no lo cambian.
-  const manchas = new Instancias(g.esfera, mat.plano(RANA_OSC), 5, B);
-  const MANCHAS = [[0, -0.6, 0.15], [-0.34, -0.78, 0.12], [0.34, -0.78, 0.12], [-0.78, -0.6, 0.09], [0.78, -0.6, 0.09]] as const;
-  MANCHAS.forEach(([x, z, r], i) => manchas.poner(i, x * fr, alturaRana(x * fr, z * fr, fr) - 0.025 * fr, z * fr, r * fr, 0.06 * fr, r * 0.85 * fr));
-  manchas.usar(MANCHAS.length);
-  manchas.fin();
-  rana.add(manchas.malla);
-  const brillo = pieza(g.esfera, mat.plano(RANA_CLARO), -0.32 * fr, alturaRana(-0.32 * fr, 0.12 * fr, fr) - 0.02 * fr, 0.12 * fr, 0.2 * fr, 0.05 * fr, 0.12 * fr);
-  rana.add(brillo);
-  // Los dedos de las patas de adelante, tres por pata, con su tinta.
-  const dedosRana = new Instancias(g.esfera, mat.plano(RANA_OSC), 6, B);
-  const dedosTinta = new Instancias(g.esfera, tintaBack, 6, B);
-  // El párpado: media esfera de bronce que baja sobre el ojo cuando parpadea.
-  const mediaEsfera = B.add(new SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2));
-  const parpados: Mesh[] = [];
-  for (const sx of [-1, 1]) {
-    const pata = pieza(g.esfera, mat.plano(RANA_OSC), sx * 0.8 * fr, 0.28 * fr, -0.3 * fr, 0.42 * fr, 0.3 * fr, 0.55 * fr);
-    rana.add(pata);
-    contorno(pata, 1.08);
-    const delantera = pieza(g.esfera, mat.plano(RANA_OSC), sx * 0.5 * fr, 0.17 * fr, 0.42 * fr, 0.2 * fr, 0.17 * fr, 0.3 * fr);
-    rana.add(delantera);
-    contorno(delantera, 1.1);
-    for (let d = -1; d <= 1; d++) {
-      const i = (sx < 0 ? 0 : 3) + d + 1;
-      const x = (sx * 0.5 + d * 0.12) * fr, z = (0.68 - Math.abs(d) * 0.04) * fr;
-      dedosRana.poner(i, x, 0.06 * fr, z, 0.075 * fr, 0.06 * fr, 0.09 * fr, d * 0.35);
-      dedosTinta.poner(i, x, 0.06 * fr, z, 0.075 * fr * 1.25, 0.06 * fr * 1.25, 0.09 * fr * 1.2, d * 0.35);
-    }
-    // El zócalo del ojo: bronce, para que el ojo nazca de la cabeza y no parezca pegado encima.
-    const zocalo = pieza(g.esfera, mat.plano(RANA), sx * 0.5 * fr, 0.92 * fr, -0.3 * fr, 0.36 * fr, 0.26 * fr, 0.36 * fr);
-    rana.add(zocalo);
-    contorno(zocalo, 1.08);
-    // Los ojos: grandes, claros y sobre la cabeza, para que la rana mire a la cámara (con el color del cuerpo parecía una tortuga).
-    const ojo = pieza(g.esfera, mat.plano(MARFIL), sx * 0.5 * fr, 1.08 * fr, -0.28 * fr, 0.33 * fr, 0.33 * fr, 0.33 * fr);
-    rana.add(ojo);
-    contorno(ojo, 1.1);
-    const parpado = pieza(mediaEsfera, mat.plano(RANA), sx * 0.5 * fr, 1.08 * fr, -0.28 * fr, 0.345 * fr, 0.345 * fr, 0.345 * fr);
-    rana.add(parpado);
-    parpados.push(parpado);
-    // Los cachetes, al costado de la boca.
-    const cachete = pieza(g.esfera, mat.plano(RUBOR), sx * 0.6 * fr, 0.8 * fr, 0.3 * fr, 0.12 * fr, 0.08 * fr, 0.08 * fr);
-    rana.add(cachete);
-    // Las narinas, dos puntos de tinta arriba de la boca.
-    rana.add(pieza(g.esfera, tintaPlana, sx * 0.13 * fr, 1.0 * fr, 0.36 * fr, 0.04 * fr, 0.03 * fr, 0.03 * fr));
-  }
-  dedosRana.usar(6);
-  dedosTinta.usar(6);
-  dedosRana.fin();
-  dedosTinta.fin();
-  rana.add(dedosTinta.malla, dedosRana.malla);
-  // El iris verde, la pupila y el brillo del ojo: los tres se cierran con el parpadeo.
-  const irises = [-1, 1].map((sx) => {
-    const p = pieza(g.esfera, mat.plano(IRIS), sx * 0.5 * fr, 1.26 * fr, -0.06 * fr, 0.23 * fr, 0.23 * fr, 0.12 * fr);
-    rana.add(p);
-    return p;
-  });
-  const pupilas = [-1, 1].map((sx) => {
-    const p = pieza(g.esfera, tintaPlana, sx * 0.5 * fr, 1.27 * fr, -0.03 * fr, 0.17 * fr, 0.17 * fr, 0.13 * fr);
-    rana.add(p);
-    return p;
-  });
-  const blanco = B.add(new MeshBasicMaterial({ color: 0xffffff }));
-  const destellos = [-1, 1].map((sx) => {
-    const p = pieza(g.esfera, blanco, (sx * 0.5 - 0.06) * fr, 1.34 * fr, 0.08 * fr, 0.05 * fr, 0.05 * fr, 0.03 * fr);
-    rana.add(p);
-    return p;
-  });
-  const garganta = pieza(g.esfera, mat.plano(GARGANTA), 0, 0.42 * fr, 0.33 * fr, 0.55 * fr, 0.34 * fr, 0.36 * fr);
-  rana.add(garganta);
-  // El labio: un borde de bronce oscuro detrás de la boca, que la acompaña cuando se abre.
-  const labio = pieza(g.esfera, mat.plano(RANA_OSC), 0, 0.72 * fr, 0.48 * fr, 0.6 * fr, 0.1 * fr, 0.16 * fr);
-  rana.add(labio);
-  const boca = pieza(g.esfera, tintaPlana, 0, 0.72 * fr, 0.5 * fr, 0.55 * fr, 0.06 * fr, 0.16 * fr);
-  rana.add(boca);
-  const lengua = pieza(g.esfera, mat.plano(LENGUA), 0, 0.7 * fr, 0.5 * fr, 0.27 * fr, 0.12 * fr, 0.12 * fr);
-  lengua.visible = false;
-  rana.add(lengua);
-  // La sombra de contacto: dura, más oscura y corrida a la derecha y adelante, para despegar a la rana de la madera.
-  const sombraRana = new Mesh(B.add(new CircleGeometry(1, 20).rotateX(-Math.PI / 2)), B.add(new MeshBasicMaterial({ color: tinta, transparent: true, opacity: 0.55, depthWrite: false })));
-  sombraRana.scale.set(1.3 * fr, 1, 1.05 * fr);
-  sombraRana.position.set(0.09, 0.004, -0.02);
-  tapa.add(sombraRana);
+  const rana = armarRana(B, mat, tintaBack, tema, fr, !chica);
+  rana.grupo.userData.figura = "rana";
+  vivos.add(rana.grupo);
+  const sombraRana = sombra(blanda, 0.95);
+  sombraRana.scale.set(1.75 * fr, 1, 1.5 * fr);
+  sombraRana.position.set(CORRE[0] * 0.3, -0.012, CORRE[1] * 0.3 + 0.02);
 
   /* ---------------------------------------------------------------- la mano */
-  // Una mano derecha, palma abajo, que pellizca la argolla: el dorso, cuatro dedos que se curvan hacia la mesa y el pulgar
-  // por debajo del lado de adentro. Solo es dibujo: dónde está y cómo se mueve lo decide el cuadro con lo que manda el 2D.
+  // Una mano derecha, palma abajo, que lleva la argolla entre el pulgar y los dedos. Solo es dibujo: dónde está y cómo se mueve lo
+  // decide el cuadro con lo que manda el 2D.
   const mano = new Group();
-  tapa.add(mano);
-  const piel = mat.plano(PIEL);
-  const pielOsc = mat.plano(PIEL_OSC);
-  const palma = pieza(g.esfera, piel, 0, 0.012, 0.005, 0.08, 0.045, 0.085);
+  vivos.add(mano);
+  const piel = mat.de("piel", PIEL), unia = mat.de("esmalte", UNIA);
+  const DEDOS = [[-0.052, 0.94, 0.1], [-0.018, 1.08, 0.02], [0.017, 1.02, -0.05], [0.05, 0.82, -0.15]] as const;
+  const palma = new Mesh(B.add(esculpir(fundir(0.035,
+    bulto(0, 0, -0.005, 0.078, 0.034, 0.078), bulto(0.004, 0.002, 0.07, 0.046, 0.034, 0.06), bulto(-0.056, -0.01, 0.018, 0.036, 0.03, 0.05),
+    ...DEDOS.map(([x]) => bulto(x, 0.012, -0.066, 0.021, 0.022, 0.022))), [0, 0, 0], 0.22, 30, 20)), piel);
   mano.add(palma);
-  contorno(palma, 1.1);
-  // Índice, medio, anular y meñique: el del medio es el más largo; las puntas bajan hacia la mesa. Cada dedo vive en
-  // un grupo con su pivote en el nudillo: así se curva con la flexión que manda el 2D, y en reposo (rotación 0)
-  // la pose es la de siempre.
+  contorno(palma, 0.0055);
+  // Índice, medio, anular y meñique. Cada dedo vive en un grupo con su pivote en el nudillo: así se curva con la flexión que manda el
+  // 2D, y en reposo (rotación 0) queda apenas caído, como una mano suelta.
   const dedos: { g: Group; peso: number }[] = [];
   const PESO_DEDO = [1.05, 1, 0.95, 0.85]; // el meñique cierra menos
-  let idDedo = 0;
-  for (const [dx, largo, gira] of [[-0.05, 0.036, 0.12], [-0.017, 0.044, 0.03], [0.017, 0.041, -0.04], [0.05, 0.031, -0.14]] as const) {
+  // Los cuatro son el mismo dedo, más corto o más largo: tres dibujos (la piel, su contorno y las uñas) y no doce.
+  const formaDedo = B.add(tubo([[0, 0, 0.012], [0, 0.004, -0.036], [0, -0.008, -0.074], [0, -0.034, -0.104]], (u) => 0.0195 - 0.0045 * u, 10, 9));
+  const cuatro = (geo: BufferGeometry, m: Material): InstancedMesh => {
+    const x = new InstancedMesh(geo, m, DEDOS.length);
+    x.frustumCulled = false;
+    B.add({ dispose: () => x.dispose() });
+    mano.add(x);
+    return x;
+  };
+  const pielDedos = cuatro(formaDedo, piel), tintaDedos = cuatro(B.add(inflar(formaDedo, 0.005)), tintaBack), unias = cuatro(g.esfera, unia);
+  const enElDedo = DEDOS.map(([, largo]) => pieza(g.esfera, unia, 0, -0.018, -0.106 * largo, 0.0105, 0.0055, 0.013));
+  DEDOS.forEach(([dx, largo, gira], i) => {
     const dedoG = new Group();
-    dedoG.position.set(dx, -0.004, -0.055);
-    const dedo = pieza(g.esfera, piel, 0, 0, -0.007 - largo * 0.75, 0.019, 0.018, largo);
-    dedo.rotation.set(-0.55, gira, 0);
+    dedoG.position.set(dx, 0.004, -0.066);
+    const dedo = new Group(), una = enElDedo[i] as Mesh;
+    dedo.rotation.y = gira;
+    dedo.scale.set(1, 1, largo);
+    una.rotation.x = -0.9;
+    una.position.z /= largo;
+    una.scale.z /= largo;
     dedoG.add(dedo);
-    contorno(dedo, 1.15);
-    mano.add(dedoG);
-    dedos.push({ g: dedoG, peso: PESO_DEDO[idDedo++] ?? 1 });
-    // El nudillo, apenas más oscuro, donde el dedo sale del dorso: él no gira, gira el dedo.
-    mano.add(pieza(g.esfera, pielOsc, dx, 0.03, -0.055, 0.017, 0.012, 0.015));
-  }
+    dedo.add(una);
+    dedos.push({ g: dedoG, peso: PESO_DEDO[i] ?? 1 });
+  });
+  /** Pone los cuatro dedos como quedaron sus nudillos. */
+  const ponerDedos = (): void => {
+    dedos.forEach(({ g: dedoG }, i) => {
+      dedoG.updateMatrixWorld(true);
+      pielDedos.setMatrixAt(i, (dedoG.children[0] as Group).matrixWorld);
+      tintaDedos.setMatrixAt(i, (dedoG.children[0] as Group).matrixWorld);
+      unias.setMatrixAt(i, (enElDedo[i] as Mesh).matrixWorld);
+    });
+    for (const x of [pielDedos, tintaDedos, unias]) x.instanceMatrix.needsUpdate = true;
+  };
   const pulgarG = new Group();
-  pulgarG.position.set(-0.072, -0.01, -0.03);
+  pulgarG.position.set(-0.066, -0.012, 0.0);
   mano.add(pulgarG);
-  const pulgar = pieza(g.esfera, piel, 0, 0, 0, 0.02, 0.019, 0.042);
-  pulgar.rotation.set(-0.35, -0.65, 0);
+  const pulgar = new Mesh(B.add(tubo([[0.01, 0, 0.02], [-0.026, -0.006, -0.02], [-0.026, -0.016, -0.062], [-0.004, -0.028, -0.092]], (u) => 0.024 - 0.006 * u, 10, 9)), piel);
   pulgarG.add(pulgar);
-  contorno(pulgar, 1.15);
+  contorno(pulgar, 0.005);
   // El brazo entra desde abajo a la derecha de la pantalla (hacia la cámara y a la derecha). La muñeca va entre
   // la palma y el antebrazo: se echa atrás recogiendo el impulso y arrea el látigo adelante en la suelta.
   const munecaG = new Group();
+  munecaG.position.set(0.004, 0.002, 0.085);
   mano.add(munecaG);
-  const dirBrazo = new Vector3(0.55, 0.04, 0.83).normalize();
+  const dirBrazo = new Vector3(0.5, 0.05, 0.86).normalize();
   const antebrazo = new Group();
   munecaG.add(antebrazo);
-  const qBrazo = new Quaternion().setFromUnitVectors(SUBE, dirBrazo);
-  antebrazo.quaternion.copy(qBrazo);
-  // La muñeca y el antebrazo, que se ensancha hacia el codo (un cono truncado: más fino en la mano).
-  const conoBrazo = B.add(new CylinderGeometry(1.3, 1, 1, 8, 1));
-  const muneca = pieza(conoBrazo, piel, 0, 0.13, 0, 0.038, 0.26, 0.038);
-  antebrazo.add(muneca);
-  contorno(muneca, 1.1);
-  antebrazo.add(pieza(g.esfera, piel, 0, 0.02, 0, 0.044, 0.04, 0.044));
-  const matManga = new MeshLambertMaterial({ color: 0xe93d9c, flatShading: true });
-  B.add(matManga);
-  // Los pliegues de la manga, del mismo color un poco más oscuro.
-  const matPliegue = B.add(new MeshLambertMaterial({ color: 0xa82a70, flatShading: true }));
-  const manga = pieza(g.cilindro, matManga, 0, 1.9, 0, 0.065, 3.4, 0.065);
-  antebrazo.add(manga);
-  const mangaHull = pieza(g.cilindro, tintaBack, 0, 1.9, 0, 0.074, 3.42, 0.074);
-  antebrazo.add(mangaHull);
-  for (const y of [0.42, 0.6]) antebrazo.add(pieza(g.cilindro, matPliegue, 0, y, 0, 0.069, 0.03, 0.069));
-  // El puño crema de la manga, para que la mano se separe del brazo turquesa; ensanchado hacia la mano y con un botón arriba.
-  const punio = pieza(B.add(new CylinderGeometry(1, 1.12, 1, 8, 1)), mat.plano(PUNIO), 0, 0.27, 0, 0.074, 0.08, 0.074);
-  antebrazo.add(punio);
-  contorno(punio, 1.12);
-  // Lo que en el antebrazo mira hacia arriba (el brazo está acostado): ahí va el botón, a la vista de la cámara.
-  const arribaBrazo = SUBE.clone().applyQuaternion(qBrazo.clone().invert());
-  const boton = pieza(g.esfera, mat.plano(AMARILLO), arribaBrazo.x * 0.085, 0.27, arribaBrazo.z * 0.085, 0.014, 0.014, 0.014);
-  antebrazo.add(boton);
-  contorno(boton, 1.3);
+  antebrazo.quaternion.setFromUnitVectors(SUBE, dirBrazo);
+  /** El contorno de todo el brazo, junto. */
+  const filos = new Fusion(tema);
+  const tramo = (y0: number, y1: number, r: (u: number) => number, m: Material, filo = 0.006, tramos = 6, lados = 14): Mesh => {
+    const x = new Mesh(B.add(tubo([[0, y0, 0], [0, (y0 + y1) / 2, 0], [0, y1, 0]], r, lados, tramos)), m);
+    antebrazo.add(x);
+    filos.sumar(inflar(x.geometry, filo), { luz: false, color: 0 });
+    return x;
+  };
+  tramo(-0.02, 0.2, (u) => 0.036 + 0.006 * u, piel);
+  // El puño de la camisa, la vuelta de aguayo y la manga del color de quien tira, con sus pliegues.
+  tramo(0.16, 0.2, () => 0.056, mat.de("piel", PUNIO));
+  const matAguayo = mat.de("piel", 0xffffff, { map: texAguayo, propio: "aguayo" });
+  tramo(0.23, 0.4, (u) => 0.066 + 0.004 * Math.sin(u * 3.1), matAguayo);
+  const matManga = mat.de("piel", 0xe93d9c, { propio: "manga" });
+  tramo(0.4, 3.9, (u) => 0.066 + 0.05 * Math.min(1, u * 2.4) + 0.0045 * Math.sin(u * 118) * Math.max(0.25, 1 - u * 5), matManga, 0.007, chica ? 24 : 80, chica ? 9 : 14);
+  antebrazo.add(new Mesh(filos.geometria(B), tintaBack));
+  const sombraMano = sombra(blanda, 0.75), sombraBrazo = sombra(blanda, 0.7);
 
   /* ---------------------------------------------------------------- las argollas */
-  const toroArgolla = B.add(new TorusGeometry(TORO_R, TORO_T, 5, 12).rotateX(Math.PI / 2));
+  const toroArgolla = B.add(new TorusGeometry(TORO_R, TORO_T, chica ? 8 : 12, chica ? 22 : 36).rotateX(Math.PI / 2));
   const matArgolla = mat.plano(AMARILLO);
-  const matAnillo = matArgolla;
-  const toroAnillo = B.add(new TorusGeometry(1, 0.05, 4, 22).rotateX(Math.PI / 2));
-  const ellas = Array.from({ length: 4 }, () => {
-    const grupo = new Group();
-    const toro = new Mesh(toroArgolla, matArgolla);
-    const casco = new Mesh(toroArgolla, tintaBack);
-    casco.scale.setScalar(1.13);
-    const anillo = new Mesh(toroAnillo, matAnillo);
-    const anilloTinta = new Mesh(toroAnillo, tintaBack);
-    anillo.visible = anilloTinta.visible = false;
-    grupo.add(casco, toro, anillo, anilloTinta);
-    grupo.userData.figura = "argolla";
-    grupo.visible = false;
-    tapa.add(grupo);
-    const sombra = new Mesh(B.add(new CircleGeometry(1, 16).rotateX(-Math.PI / 2)), B.add(new MeshBasicMaterial({ color: tinta, transparent: true, opacity: 0.38, depthWrite: false })));
-    sombra.visible = false;
-    tapa.add(sombra);
-    return { grupo, toro, casco, anillo, anilloTinta, sombra };
-  });
-  const astillas = new Astillas(tapa, B.add(new BoxGeometry(0.035, 0.012, 0.018)), mat.plano(tema === "oscuro" ? 0xc79a62 : 0xe0b27a), B);
+  const cascoArgolla = B.add(inflar(toroArgolla, 0.075));
+  const toroAnillo = B.add(new TorusGeometry(1, 0.045, 7, 44).rotateX(Math.PI / 2));
+  /** Todas las argollas en tres dibujos: el metal, su contorno y el aro nítido del último tiro. Y otro para sus sombras. */
+  const juego = (geo: BufferGeometry, m: Material): InstancedMesh => {
+    const x = new InstancedMesh(geo, m, MAX_ARGOLLAS);
+    x.count = 0;
+    x.frustumCulled = false;
+    B.add({ dispose: () => x.dispose() });
+    vivos.add(x);
+    return x;
+  };
+  const toros = juego(toroArgolla, matArgolla), cascos = juego(cascoArgolla, tintaBack), anillos = juego(toroAnillo, matArgolla);
+  toros.userData.figura = "argolla";
+  const molde = sombra(aro, 0.85), sombras = juego(manto, molde.material as Material);
+  vivos.remove(molde);
+  sombras.renderOrder = -2;
+  const astillas = new Astillas(vivos, B.add(new BoxGeometry(0.035, 0.012, 0.018)), apaga(new MeshBasicMaterial({ color: noche ? 0xe8b06a : 0xe0b27a })), B);
 
   /* ---------------------------------------------------------------- por cuadro */
   let K = 1, Kz = 1, px = 0, pz = 0;
   let ultimosAgujeros: readonly PuntoMesa[] = [];
   let radioAro = 0.15;
-  const q = new Quaternion();
-  const n = new Vector3();
-  motor.alCambiarNivel((a) => {
-    sombraCajon.visible = a.sombras !== "no";
-  });
+  const n = new Vector3(), v = new Vector3(), w = new Vector3();
+  const banderin = new Object3D(), cosa = new Object3D(), fijaEnY = new Quaternion();
+  const ondas: Onda[] = [];
+  /** Los lugares de la fuente, que se arman una vez por tamaño de lista y por pantalla. */
+  let lugares: { clave: string; en: LugarEnLaFuente[] } = { clave: "", en: [] };
+  const lugarDe = (k: number, total: number, parado: boolean): LugarEnLaFuente => {
+    const clave = `${total}|${parado}`, p = PILA[parado ? "parado" : "ancho"];
+    if (lugares.clave !== clave) lugares = { clave, en: Array.from({ length: total }, (_, i) => lugarEnLaFuente(i, total, (x, z) => pisoLibre(p.x + x * p.r, p.z + z * p.r, parado))) };
+    return lugares.en[k] ?? { x: 0, z: 1.34, donde: "piso" };
+  };
+  /** El filo de la tapia, en el mundo. El cielo se apoya ahí mire quien mire: el juego o la fiesta de quien ganó. */
+  let borde: readonly [number, number, number] = [0, 0, 0];
+  motor.escena.onBeforeRender = (_r, _e, camara) => patio.seguir(camara.position.x, camara.position.y, camara.position.z, borde);
+  const gesto: { -readonly [K in keyof GestoDibujado]: GestoDibujado[K] } = { sube: 1, baja: 0, garganta: 0, ojos: 1, boca: 0, mira: [0, 0], luz: 0 };
 
-  return {
+  /** Dónde está el patio en el mundo, para la fiesta. */
+  let zDelPatio = 0;
+  const vista: Vista3D<EntradaSapo> & ConFiesta = {
+    conSuGente: true,
+    /**
+     * La fiesta de quien ganó, en este mismo patio y bajo la misma lluvia: adelante de la mesa, con el sapo cantando, la pila llena de
+     * ranitas y la gente atrás. Se lleva puesta la corona de su ranita.
+     */
+    fiesta: ({ retrato }) => {
+      const alPatio = (x: number, z: number, giro: number, alto: number) => ({ x: px + K * x, y: K * PISO_Y, z: pz + K * (zDelPatio + z), giro, alto: K * alto });
+      return {
+        lugar: retrato ? alPatio(0, 9.6, 0, 1.9) : alPatio(0, 6.7, 0, 2),
+        ancho: K * (retrato ? 6 : 11),
+        // Lo que cae acá es la lluvia, y la pinta el cuadro del patio con la hora.
+        cae: "nada",
+        obsequio: () => {
+          const cosa = new Group(), corona = new Mesh(coronas.geometry, coronas.material);
+          corona.scale.set(10.5, 9, 10.5);
+          corona.position.y = 15.5;
+          corona.rotation.x = -0.08;
+          cosa.add(corona);
+          return { cosa, donde: "cabeza" };
+        },
+        gente: {
+          donde: (persona) => {
+            const p = publico?.donde(persona);
+            return p ? { ...alPatio(p.x, p.z, p.mira, p.alto) } : null;
+          },
+          sacar: (persona) => publico?.sacar(persona),
+        },
+      };
+    },
     frame(e) {
       const m = e.mesa;
       // La toma `seguir` de cada tiro: baja, gira hacia la mano y se arrima a la argolla, sobre la cámara del director.
       const tiro = cercaniaDelTiro(e.argollas, e.golpes, e.t);
-      const perfil = perfilDelTiro(perfilSapo(m.tilt, deltaCamara(e.t, e.tension, e.golpe)), tiro.cerca, m.tilt);
       const ajustar = (c: Camara2D): Camara2D => camaraDelSapo(c, e.w, e.h, ZOOM_MAX, e.primerPlano ?? 0);
+      // La toma de la última argolla: se arrima al sapo del medio, y recién cuando cayó va de frente a la coronada.
+      const ultima = pesoDeLaUltima(e.argollas), arrima = ultima.cerca * (1 - (e.primerPlano ?? 0));
+      const perfil = conCielo(perfilDeLaUltima(perfilDelTiro(perfilSapo(m.tilt, deltaCamara(e.t, e.tension, e.golpe) + alzaDelGolpe(e.t, e.golpe)), tiro.cerca, m.tilt), arrima), m.tilt, ajustar(e.cam).zoom);
       // El aro destacado, con lo que este cuadro le dibuja, y dónde queda el grupo de la mesa: lo que mide el despeje.
-      const aro = aroDestacado(e);
+      const aroD = aroDestacado(e);
       const lugar = lugarDelMundo(motor.mapa(e.u, perfil), m);
       // La toma manda sobre la cámara del director; con el primer plano, el despeje del cartel y el relator va antes de
       // dibujar: la cámara que dibuja es la despejada.
-      const cam = encajarAntes(camaraDelTiro(ajustar(e.cam), tiro.cerca, tiro.foco, m), (c) => (aro ? cajaDeAro(aro, lugar, proyectorDe(c, e.w, e.h, e.u, perfil)) : null), e.encajar, ajustar);
-      // La toma `moneda` de la última argolla: reemplaza la pose al final del cuadro, mezclada con la del director.
-      const moneda = pesoMoneda(e.argollas);
+      const cam = encajarAntes(camaraDeLaUltima(camaraDelTiro(ajustar(e.cam), tiro.cerca, tiro.foco, m), arrima), (c) => (aroD ? cajaDeAro(aroD, lugar, proyectorDe(c, e.w, e.h, e.u, perfil)) : null), e.encajar, ajustar);
+      const deFrente = ultima.frente * (1 - (e.primerPlano ?? 0)), parado = e.h > e.w;
       // La cuenta de la casa fija el lugar del mundo 2D en el 3D; la elevación base mantiene el piso con las proporciones del 2D.
       motor.cuadro({ ...e, cam }, perfil, (mapa, pose) => {
         ({ px, pz, K, Kz } = lugarDelMundo(mapa, m));
+        // El mundo es parejo; lo hondo de la mesa sigue la cuenta del 2D, y las cosas vivas toman de ahí su lugar sin deformarse.
+        const hondo = Kz / K;
         mundo.position.set(px, 0, pz);
-        mundo.scale.set(K, K, Kz);
+        mundo.scale.setScalar(K);
+        mesa.scale.z = hondo;
+        const zPared = -(fondo / 2) * hondo - DETRAS;
+        patio.grupo.position.z = zDelPatio = zPared;
         const tz = e.trazo;
         ultimosAgujeros = tz.holes;
         radioAro = tz.holeR;
-        const luz = luzDelGolpe(e.t, e.golpe);
-        if (hemi) hemi.intensity = hemi0 * (0.45 + 0.55 * luz);
-        amb.sol.intensity = sol0 * (0.35 + 0.65 * luz);
+        const coro = e.coro, luz = luzDelGolpe(e.t, coro.llueveDesde);
+        for (const a of apagables) a.color.copy(a.base).multiplyScalar(0.35 + 0.65 * luz);
+        patio.cuadro(e.t, luz);
+        perro.cuadro(e.t, coro.llueveDesde, luz);
+        const aLoAncho = e.w / m.sc;
+        const cual = parado ? "parado" : "ancho";
+        const cama = ((coro.publico?.nombres.length ?? 0) > (parado ? 12 : 6) ? PERRO_CON_GENTE : PERRO)[cual];
+        perro.grupo.position.set(cama.x, PISO_Y, cama.z);
+        perro.grupo.visible = sombraPerro.visible = aLoAncho > (parado ? 4.2 : 5.2);
+        sombraPerro.position.set(perro.grupo.position.x + (noche ? -0.03 : 0.1), PISO_Y + 0.006, perro.grupo.position.z + (noche ? 0.12 : 0.02));
+        rana.apagar(luz);
+        for (let i = 0; i < NB; i++) {
+          // Los banderines se mecen con el aire, en ola.
+          const u = (i + 0.5) / NB;
+          banderin.position.set(xG0 + (xG1 - xG0) * u, yCuerda(u) - 0.005, zG + 0.012);
+          banderin.rotation.set(0.28 * Math.sin(e.t * 1.7 - i * 0.55) + 0.1 * Math.sin(e.t * 3.1 + i), 0, Math.atan((yCuerda(u + 0.02) - yCuerda(u - 0.02)) / (0.04 * (xG1 - xG0))));
+          banderin.scale.set(0.185, 0.2, 1);
+          banderin.updateMatrix();
+          banderines.ponerMatriz(i, banderin.matrix);
+        }
+        banderines.fin();
 
         // La tapa salta un 2 % de su alto cuando cae la última argolla.
-        tapa.position.y = saltoTapa(e.t, e.adentro);
+        mesa.position.y = vivos.position.y = saltoTapa(e.t, e.adentro);
 
         // Los agujeros.
         discos.usar(tz.holes.length);
         aros.usar(tz.holes.length);
         anilloGanador.visible = false;
+        const tam = tamDeRanita(parado), R = tz.holeR * tam, enFiesta = e.golpe >= 0 && e.adentro >= 0 ? e.t - e.golpe : -1;
+        ondas.length = 0;
+        let nr = 0;
         for (let s = 0; s < tz.holes.length; s++) {
           const h = tz.holes[s] as PuntoMesa;
           const ag = e.agujeros[s] as AgujeroSapo;
@@ -1290,114 +1385,236 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
             anilloGanador.position.set(h.x, 0.02, h.y);
             anilloGanador.scale.set(tz.holeR * 1.1 * k, tz.holeR * 1.3, tz.holeR * 1.1 * k);
           }
+          // Su ranita, asomada: gira el cuerpo hacia lo que mira, y con los ojos lo que falta.
+          const suya = coro.mesa[s], g = suya && enLaFiesta(suya, e.t, e.golpe);
+          if (!g?.esta) continue;
+          let yaw = 0, my = 0;
+          if (ag.lit > 0 && e.argollas.some((a) => a.ultima && a.agujero === s)) yaw = rumboDeFrente(h, hondo) / 0.8;
+          else if (g.mira) {
+            const dx = g.mira.x - h.x, dz = (g.mira.y - h.y) * hondo;
+            yaw = Math.max(-1.15, Math.min(1.15, Math.atan2(dx, dz + 0.9)));
+            my = 0.6;
+          }
+          cosa.position.set(h.x, 0, h.y * hondo);
+          cosa.rotation.set(0, yaw * 0.8, g.menea);
+          cosa.scale.setScalar(R);
+          cosa.updateMatrix();
+          gesto.sube = g.sube;
+          gesto.baja = g.baja;
+          gesto.garganta = g.garganta;
+          gesto.ojos = g.ojos * parpadeo(s, e.t);
+          gesto.boca = g.boca;
+          gesto.mira = [Math.max(-1, Math.min(1, yaw * 0.9)), my];
+          gesto.luz = g.luz;
+          enMesa.poner(nr++, cosa.matrix, g.color, gesto);
         }
+        enMesa.usar(nr);
         discos.fin();
         aros.fin();
 
+        // La fuente, y quienes cantan desde ahí.
+        const pila = PILA[cual], agranda = pila.r / PILA.ancho.r, cantan = coro.fuente.reduce((a, f) => a + f.canta, 0) / Math.max(1, coro.fuente.length);
+        fuente.grupo.position.set(pila.x, PISO_Y, pila.z);
+        fuente.grupo.scale.setScalar(agranda);
+        fuente.grupo.visible = aLoAncho > (parado ? 2.5 : 4.6);
+        fuente.cuadro(e.t, luz, Math.min(1, cantan * 1.6));
+        if (coro.fuente.length) {
+          // Se arman cuando salta la primera: con la calidad de ese momento, que puede ser menos que la del principio.
+          if (!enFuente) {
+            const fino = detalleDe(motor.ajustes.nivel);
+            enFuente = new Ranitas(B, mat, "fuente", coro.total <= 24 ? fino : coro.total <= 80 && fino === 0 ? 1 : 2, MAX_FUENTE);
+          }
+          if (!enFuente.malla.parent) patio.grupo.add(enFuente.malla);
+          const suTam = tamDeLaFuente(coro.total) * pila.r;
+          // Por dónde mira la cámara el lugar de un nombre, para que la ranita salga de ahí.
+          let rayo: ((p: PuntoMesa) => void) | null = null;
+          coro.fuente.forEach((f, k) => {
+            if (k >= MAX_FUENTE) return;
+            const alegre = enFiesta >= 0 ? fiestaDeLaFuente(k, enFiesta) : f;
+            const l = lugarDe(k, coro.total, parado), x = e.t - f.sale, u = Math.min(1, Math.max(0, x / SALTO_A_LA_FUENTE));
+            const y = PISO_Y + (l.donde === "agua" ? AGUA_Y * pila.r + suTam * 0.02 : l.donde === "borde" ? BORDE_Y * pila.r + suTam * 0.32 : suTam * 0.32);
+            v.set(pila.x + l.x * pila.r, y, pila.z + l.z * pila.r);
+            const flota = l.donde === "agua" ? 1 : 0;
+            v.y += flota * suTam * 0.14 * Math.sin(e.t * 2.2 + k * 1.9) + alegre.salta * suTam * 1.1;
+            let crece = 1, inclina = flota * 0.1 * Math.sin(e.t * 1.7 + k), gira = 0.5 * (hash(k, 541) - 0.5) - l.x * 0.35, estira = 0;
+            if (u < 1) {
+              if ("agujero" in f.desde) {
+                const h = tz.holes[f.desde.agujero] as PuntoMesa;
+                w.set(h.x, 0.05, h.y * hondo - zPared);
+              } else {
+                if (!rayo) {
+                  aplicarPose(camaraPrevia, pose, e.w / Math.max(1, e.h));
+                  const de = new Vector3(...pose.pos), eje = new Vector3(...pose.mira).sub(de), lejos = eje.length() * 0.62;
+                  eje.normalize();
+                  rayo = (p) => {
+                    w.set((p.x / e.w) * 2 - 1, 1 - (p.y / e.h) * 2, 0.5).unproject(camaraPrevia).sub(de);
+                    w.multiplyScalar(lejos / Math.max(1e-6, w.dot(eje))).add(de);
+                    w.set((w.x - px) / K, w.y / K, (w.z - pz) / K - zPared);
+                  };
+                }
+                rayo(f.desde.pantalla);
+              }
+              // De frente a la sala, apenas volcada hacia adonde va: lo que se ve es su cara, no su espalda.
+              gira = 0.7 * Math.sign(v.x - w.x);
+              const alza = 0.55 + 0.25 * Math.hypot(v.x - w.x, v.z - w.z) * 0.4;
+              v.set(w.x + (v.x - w.x) * u, w.y + (v.y - w.y) * u + 4 * alza * u * (1 - u), w.z + (v.z - w.z) * u);
+              // La que sale de su nombre crece de golpe. La que salta de la mesa va de su tamaño al de la fuente.
+              crece = "agujero" in f.desde ? 1 + (Math.min(1.6, R / suTam) - 1) * (1 - u) : (0.35 + 0.65 * suave(x / 0.14)) * (1 + 0.5 * (1 - u));
+              inclina = -0.35 + 0.95 * u;
+              estira = Math.sin(Math.PI * u);
+            } else if (l.donde === "agua" && x < SALTO_A_LA_FUENTE + 0.8) {
+              // Plop.
+              const q = (x - SALTO_A_LA_FUENTE) / 0.8;
+              v.y -= suTam * 0.7 * Math.exp(-q * 5) * Math.cos(q * 14);
+              ondas.push({ x: v.x, y: PISO_Y + AGUA_Y * pila.r + 0.012, z: v.z, r: suTam * (0.8 + 2.6 * q), alfa: 0.9 * (1 - q), oro: 0 });
+            }
+            cosa.position.copy(v);
+            cosa.rotation.set(inclina * (u < 1 ? 1 : 0.4), gira, u < 1 ? 0 : inclina * 0.6);
+            cosa.scale.set(suTam * crece * (1 - 0.12 * estira), suTam * crece * (1 + 0.16 * estira), suTam * crece);
+            cosa.updateMatrix();
+            gesto.sube = 1;
+            gesto.baja = 0;
+            gesto.garganta = alegre.canta;
+            gesto.ojos = parpadeo(k + 5, e.t);
+            gesto.boca = 0.6 * alegre.canta;
+            gesto.mira = [Math.max(-1, Math.min(1, (-pila.x - l.x) * 0.25)), 0.35];
+            gesto.luz = 0;
+            (enFuente as Ranitas).poner(k, cosa.matrix, f.color, gesto);
+          });
+          enFuente.usar(Math.min(MAX_FUENTE, coro.fuente.length));
+        } else enFuente?.usar(0);
+        if (enFuente) enFuente.malla.visible = fuente.grupo.visible;
+
+        // Cada croar con corona cruza la mesa como una onda de luz.
+        // Con muchas a la vez cada una alumbra menos: juntas, lo mismo que una.
+        const alumbra = 1 / Math.sqrt(Math.max(1, coro.croares.filter((c) => e.t - c.t < 1.1).length));
+        for (const c of coro.croares) {
+          const h = tz.holes[c.agujero], q = (e.t - c.t) / 1.1;
+          if (h && q >= 0 && q < 1) for (const atras of [0, 0.16]) if (q > atras) ondas.push({ x: h.x, y: 0.035, z: h.y * hondo - zPared, r: 0.2 + 3.1 * salida3(q - atras), alfa: 0.85 * alumbra * (1 - q) ** 1.3 * (atras ? 0.5 : 1), oro: 1 });
+        }
+        lluvia.cuadro(e.t, coro.cielo, ondas);
+
+        // La gente, alrededor de la mesa y en las gradas.
+        if (coro.publico) {
+          if (!publico) {
+            publico = armarPublico(motor, coro.publico, tema, PISO_Y);
+            patio.grupo.add(publico.grupo);
+          }
+          const sigue = e.argollas.find((a) => a.estado !== "mano" && a.estado !== "oculta");
+          publico.cuadro({ t: e.t, golpes: e.golpes, canta: coro.publico.canta, adentro: e.adentro, vuelan: coro.publico.vuelan }, { parado, medio: medioDelFondo(aLoAncho, parado) },
+            sigue ? [sigue.suelo.x, 0.2 + sigue.alto, sigue.suelo.y * hondo - zPared] : [0, 0.3, -zPared], luz);
+        }
+
         // La rana.
         const r = e.rana;
-        const abre = r.boca;
-        boca.scale.set(0.55 * fr * (0.7 + 0.3 * abre), (0.06 + 0.3 * abre) * fr * 0.9, 0.16 * fr);
-        boca.position.y = (0.7 + 0.04 * abre) * fr;
-        lengua.visible = abre > 0.55;
-        lengua.scale.set(0.27 * fr, 0.12 * fr * abre, 0.12 * fr);
-        garganta.scale.set(0.55 * fr * r.garganta, 0.34 * fr * r.garganta, 0.36 * fr * r.garganta);
-        for (const p of pupilas) p.scale.y = 0.17 * fr * Math.max(0.15, r.ojo);
-        for (const p of irises) p.scale.y = 0.23 * fr * Math.max(0.15, r.ojo);
-        for (const p of destellos) p.visible = r.ojo > 0.5;
-        // El párpado: abierto queda echado atrás sobre la coronilla del ojo; al parpadear baja y tapa la pupila.
-        const cierra = Math.min(1, Math.max(0, (1 - r.ojo) / 0.85));
-        for (const p of parpados) p.rotation.x = -1.35 + 1.85 * cierra;
-        labio.scale.set(boca.scale.x * 1.1, boca.scale.y + 0.05 * fr, 0.16 * fr);
-        labio.position.y = boca.position.y;
+        rana.poner(enFiesta >= 0 ? { ...r, boca: 0.72 + 0.28 * Math.sin(e.t * 9), garganta: 1 + 0.1 * Math.max(0, Math.sin(e.t * 9)) } : r);
         const atras = r.labio >= 0 && r.labio < 0.6 ? -0.14 * Math.sin((Math.PI * r.labio) / 0.6) : 0;
         let giro = 0;
         if (r.mira && e.golpe >= 0) {
           const ang = Math.atan2(r.mira.x, Math.max(0.2, r.mira.y + 1.5));
           giro = Math.max(-0.5, Math.min(0.5, ang)) * suave((e.t - e.golpe) / 0.5);
         }
-        rana.rotation.set(atras, giro, 0);
+        rana.grupo.rotation.set(atras, giro, 0);
 
-        // La mano.
+        // La mano: la argolla está donde el 2D dice que está la mano, y la mano la agarra desde atrás.
         const mn = e.mano;
         mano.visible = mn.visible;
-        const hy = 0.13 - 0.07 * mn.swing;
-        mano.position.set(mn.punto.x, hy, mn.punto.y + 0.09 * mn.swing);
-        mano.rotation.set(0.15 * mn.swing, 0, 0);
         // En el celular la mesa mide menos píxeles por unidad y la mano y el brazo se perdían: se agrandan lo que hace falta.
-        mano.scale.setScalar(Math.max(1, Math.min(1.9, 190 / m.sc)));
+        const crece = Math.max(1, Math.min(1.6, 190 / m.sc));
+        const hy = 0.2 - 0.07 * mn.swing, hz = (mn.punto.y + 0.09 * mn.swing) * hondo;
+        mano.position.set(mn.punto.x + 0.03 * crece, hy + 0.055 * crece, hz + 0.23 * crece);
+        mano.rotation.set(0.15 * mn.swing, 0.1, 0);
+        mano.scale.setScalar(MANO * crece);
         matManga.color.setHex(mn.manga);
-        matPliegue.color.setHex(mn.manga).multiplyScalar(0.72);
         // Los dedos se curvan con la flexión que manda el 2D (o con el impulso, si no hay señal) y la muñeca
         // arrea el látigo en la suelta. Con las señales en reposo las rotaciones quedan en 0: la pose de siempre.
         const agarra = agarraDe(mn.flex, mn.fase, mn.swing);
-        for (const d of dedos) d.g.rotation.x = -1.05 * agarra * d.peso;
-        pulgarG.rotation.x = -0.75 * agarra;
+        for (const d of dedos) d.g.rotation.x = 0.35 - 0.6 * agarra * d.peso;
+        ponerDedos();
+        pulgarG.rotation.x = 0.1 - 0.2 * agarra;
         munecaG.rotation.x = munecaDe(mn.fase, mn.swing);
+        sombraMano.visible = sombraBrazo.visible = mn.visible;
+        sombraMano.position.set(mano.position.x + CORRE[0] * 0.25 + 0.03, -0.012, mano.position.z + CORRE[1] * 0.25 - 0.06 * crece);
+        sombraMano.scale.set(0.2 * crece, 1, 0.24 * crece);
+        sombraBrazo.position.set(sombraMano.position.x + 0.42 * crece, -0.012, sombraMano.position.z + 0.75 * crece);
+        sombraBrazo.rotation.y = Math.atan2(dirBrazo.x, dirBrazo.z);
+        sombraBrazo.scale.set(0.17 * crece, 1, 0.8 * crece);
 
         // Las argollas.
-        const manoMundo: [number, number, number] = [mn.punto.x, hy, mn.punto.y + 0.09 * mn.swing];
+        const manoMundo: [number, number, number] = [mn.punto.x + 0.03, hy, mn.punto.y + 0.09 * mn.swing + 0.02];
         const bocaMundo: [number, number, number] = [0, 0.72 * fr, 0.5 * fr];
         const brArgolla = e.radio;
-        ellas.forEach((el, i) => {
-          const a = e.argollas[i];
-          if (!a) {
-            el.grupo.visible = false;
-            el.sombra.visible = false;
+        let na = 0, ns = 0, ni = 0, nc = 0;
+        const ellas = e.argollas.slice(0, MAX_ARGOLLAS);
+        ellas.forEach((a) => {
+          if (a.estado === "corona") {
+            // La argolla se abre, le salen cinco puntas y queda puesta. Va con su cabeza: sube, baja y se menea con ella.
+            const h = tz.holes[a.agujero ?? -1], suya = coro.mesa[a.agujero ?? -1], g = suya && enLaFiesta(suya, e.t, e.golpe);
+            if (!h || !g || nc >= MAX_AG) return;
+            const abre = suave((a.edad - 0.05) / 0.3), r0 = Math.min(brArgolla, R * 0.66), r = r0 + (R * 0.7 - r0) * abre;
+            cosa.position.set(h.x - Math.sin(g.menea) * R * CORONILLA, R * (CORONILLA + (g.sube - 1) * SUBIDA) - R * 0.02, h.y * hondo - R * 0.12);
+            cosa.rotation.set(-0.14, a.edad * 0.25 * (1 - abre), g.menea);
+            cosa.scale.set(r, r * (0.35 + 0.65 * abre + 0.25 * Math.sin(Math.PI * abre)), r);
+            cosa.updateMatrix();
+            coronas.setMatrixAt(nc++, cosa.matrix);
             return;
           }
           const p = teeterSapo(poseArgolla(a, brArgolla, fr, manoMundo, bocaMundo), a, brArgolla);
-          el.grupo.visible = p.visible;
-          if (!p.visible) {
-            el.sombra.visible = false;
-            return;
-          }
-          el.grupo.position.set(p.x, p.y, p.z);
+          if (!p.visible) return;
+          // La que cae o rueda cerca de la rana pasa al lado, nunca a través.
+          const suelta = !a.ultima && (a.estado === "vuelo" || a.estado === "rueda" || a.estado === "baile");
+          const donde = suelta ? alLadoDeLaRana(p.x, p.z * hondo, brArgolla * p.esc, p.y - brArgolla * TORO_T) : { x: p.x, z: p.z * hondo };
           n.set(Math.sin(p.inclina) * Math.cos(p.rumbo), Math.cos(p.inclina), Math.sin(p.inclina) * Math.sin(p.rumbo));
-          q.setFromUnitVectors(SUBE, n);
-          el.grupo.quaternion.copy(q);
-          el.grupo.scale.setScalar(brArgolla * p.esc);
-          el.toro.rotation.y = p.gira;
-          el.casco.rotation.y = p.gira;
-          const conAro = a.ultima && (a.estado === "mano" || a.estado === "vuelo");
-          el.anillo.visible = el.anilloTinta.visible = false;
-          if (conAro) {
-            // El aro nítido del último tiro, como en el 2D: plano y apoyado alrededor de la argolla.
-            el.anillo.visible = true;
-            el.anillo.scale.setScalar(1.6);
+          cosa.position.set(donde.x, p.y, donde.z);
+          cosa.quaternion.setFromUnitVectors(SUBE, n);
+          cosa.scale.setScalar(brArgolla * p.esc);
+          cosa.updateMatrix();
+          toros.setMatrixAt(na, cosa.matrix);
+          cascos.setMatrixAt(na++, cosa.matrix);
+          // El aro nítido del último tiro, como en el 2D: plano y apoyado alrededor de la argolla.
+          if (a.ultima && a.estado === "vuelo") {
+            cosa.scale.multiplyScalar(1.6);
+            cosa.updateMatrix();
+            anillos.setMatrixAt(ni++, cosa.matrix);
           }
-          // La sombra sobre la tapa: sale de un sol fijo, igual para todos los tiros.
+          // La sombra sobre la tapa: sale de una luz fija, igual para todos los tiros.
           const sobreTapa = a.estado === "vuelo" || a.estado === "rueda" || a.estado === "baile" || a.estado === "boca-sale" || a.estado === "mano";
-          el.sombra.visible = sobreTapa && a.alfa > 0.05;
-          if (el.sombra.visible) {
-            const alto = Math.max(0, p.y - brArgolla * TORO_T);
-            const k = 1 - Math.min(0.45, alto * 0.45);
-            // Muy arriba la sombra se borra: tan corrida del aro, sería una mancha de nadie en la madera.
-            const borra = Math.min(1, Math.max(0, (1.15 - alto) / 0.25));
-            (el.sombra.material as MeshBasicMaterial).opacity = 0.38 * borra;
-            if (borra === 0) el.sombra.visible = false;
-            el.sombra.position.set(a.suelo.x + alto * 0.45 + 0.012, TAPA_Y + 0.001, a.suelo.y + alto * 0.3 + 0.012);
-            el.sombra.scale.set(brArgolla * 1.05 * k, 1, brArgolla * 1.05 * k);
+          const alto = Math.max(0, p.y - brArgolla * TORO_T);
+          // Muy arriba la sombra se borra: tan corrida de la argolla, sería una mancha de nadie en la madera.
+          const borra = Math.min(1, Math.max(0, (1.15 - alto) / 0.25));
+          if (sobreTapa && a.alfa > 0.05 && borra > 0 && aro) {
+            const k = brArgolla * p.esc * 1.45 * (1 + Math.min(0.5, alto * 0.4)) * borra;
+            cosa.position.set(donde.x + alto * CORRE[0] + 0.008, -0.012, donde.z + alto * CORRE[1] + 0.008);
+            cosa.quaternion.copy(fijaEnY);
+            cosa.scale.set(k, 1, k);
+            cosa.updateMatrix();
+            sombras.setMatrixAt(ns++, cosa.matrix);
           }
         });
+        for (const [x, cuantas] of [[toros, na], [cascos, na], [anillos, ni], [sombras, ns], [coronas, nc]] as const) {
+          x.count = cuantas;
+          x.instanceMatrix.needsUpdate = true;
+        }
 
         // Las astillas.
-        for (const gp of e.golpes) astillas.nuevo(gp.t, gp.punto.x, gp.punto.y, gp.fuerza);
-        astillas.actualizar(e.t, motor.ajustes.particulas);
+        for (const golpeado of e.golpes) astillas.nuevo(golpeado.t, golpeado.punto.x, golpeado.punto.y, golpeado.fuerza);
+        astillas.actualizar(e.t, motor.ajustes.particulas, hondo);
 
-        // La cámara de la última argolla: el motor aplica la pose después de este dibujo (como en el guajojo).
-        if (moneda.peso > 0 && moneda.argolla) {
-          const pa = poseArgolla(moneda.argolla, brArgolla, fr, manoMundo, bocaMundo);
-          Object.assign(pose, mezclarPose(pose, poseMoneda(moneda.argolla, moneda.s, pa, mn.punto, fr, { px, pz, K, Kz }, e.w / Math.max(1, e.h)), moneda.peso));
+        // De frente a la coronada: el motor aplica la pose después de este dibujo.
+        const suyo = tz.holes[ultima.agujero];
+        if (deFrente > 0 && suyo) {
+          Object.assign(pose, mezclarPose(pose, poseCoronada(suyo, tz.holeR, tam, { px, pz, K, Kz }, e.w / Math.max(1, e.h), e.golpe >= 0 ? e.t - e.golpe : -1), deFrente));
         }
-        amb.seguir(pose);
+        // El horizonte va siempre derecho: la inclinación del director no pasa al patio.
+        pose.giro = 0;
+        borde = [px, K * (TAPIA_Y + 0.13), pz + K * zPared];
       });
-      // Lo que el 2D usa para anclar sus nombres, medallas y el foco a lo que la cámara 3D ve. Con la cámara de la moneda
-      // un agujero puede quedar detrás de ella: su nombre va fuera de la pantalla y no vuelve al lugar de la cámara 2D.
-      const enMoneda = moneda.peso > 0;
-      e.puente.aPantalla = (p, alto = 0) => motor.proyectar(px + K * p.x, K * alto, pz + Kz * p.y) ?? (enMoneda ? FUERA : null);
+      // Lo que el 2D usa para anclar sus nombres, medallas y el foco a lo que la cámara 3D ve. Con la cámara de frente a
+      // la coronada un agujero puede quedar detrás de ella: su nombre va fuera de la pantalla y no vuelve al lugar de la cámara 2D.
+      const cerca = deFrente > 0;
+      e.puente.aPantalla = (p, alto = 0) => motor.proyectar(px + K * p.x, K * alto, pz + Kz * p.y) ?? (cerca ? FUERA : null);
       // Y la caja del aro destacado medida con la cámara que lo dibujó de verdad (no con el contorno 2D, que no se ve).
-      e.puente.destacada = () => (aro ? cajaDeAro(aro, lugar, (x, y, z) => motor.proyectar(x, y, z)) : null);
+      e.puente.destacada = () => (aroD ? cajaDeAro(aroD, lugar, (x, y, z) => motor.proyectar(x, y, z)) : null);
     },
     pantallaDe(id) {
       // El agujero `id`: el centro de su aro en la pantalla y lo que mide de ancho.
@@ -1408,12 +1625,14 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
       return c && b ? { x: c.x, y: c.y, alto: Math.abs(b.x - c.x) * 2 } : null;
     },
     destruir() {
-      motor.escena.remove(mundo);
+      motor.escena.onBeforeRender = () => undefined;
+      motor.escena.remove(mundo, patio.cielo);
     },
   };
+  return vista;
 };
 
-export const montaje = definir3D(fabrica);
+export const montaje = definir3D(fabricaSapo);
 
 /** Lo que `registro.ts` busca: no hace falta editar ningún otro archivo para que el sapo aparezca en 3D. */
 export const lanzador3D = async (): Promise<Lanzador> => {

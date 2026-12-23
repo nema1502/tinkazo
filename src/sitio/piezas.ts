@@ -10,6 +10,7 @@ import { LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
+import { archivoDeQuienLevanta, GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./muestras";
 
 export { icono, type Icono } from "./iconos";
 
@@ -57,52 +58,41 @@ export function cuadritos(cual: keyof typeof CUADRITOS): string {
 
 /* ---------- La gente ---------- */
 
-/** De donde salen las figuras de muestra. No son personas: son las semillas de diecisiete dibujos, y ningún nombre va en la página. */
-const SEMILLAS = "Ana Flores,Beto Rojas,Carla Vargas,Diego Cruz,Elena Condori,Hugo Choque,Isabel Arce,Jorge Rocha,Nora Salazar,Luis Calle,Lucía Paredes,Omar Ortiz,Olga Huanca,Pablo Ríos,Paola Torrez,Rosa Poma,Yolanda Tarqui".split(",");
-const deMuestra = (i: number): Clave | null => clave(SEMILLAS[i % SEMILLAS.length] ?? "");
-
-/** Los dibujos de la gente, una sola vez por página: cada grupo los usa sin repetirlos. Va al principio del cuerpo. */
-export function dibujosDeLaGente(cuantos = SEMILLAS.length): string {
-  const simbolos = Array.from({ length: cuantos }, (_, i) => {
-    const svg = figuraSvg(deMuestra(i), "chico"), marco = /viewBox="([^"]+)"/.exec(svg)?.[1] ?? "0 0 20 20";
-    return `<symbol id="s-p${i}" viewBox="${marco}">${svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"))}</symbol>`;
-  });
-  return `<svg class="s-dibujos" width="0" height="0" aria-hidden="true">${simbolos.join("")}</svg>`;
-}
-
 /**
  * Un grupo parado en filas, de atrás hacia adelante. Cuántas entran por fila lo decide la hoja: en una pantalla angosta los últimos de
- * cada fila no se muestran. Necesita `dibujosDeLaGente` en la misma página.
+ * cada fila no se muestran. Son los muñecos de muestra (`muestras.ts`), todos en una sola imagen, que pone la hoja.
  */
 export function gente(filas: readonly number[], clase = ""): string {
   let n = 0;
   const cuerpo = filas.map((cuantos, f) => {
-    const personas = Array.from({ length: cuantos }, () => `<svg class="s-p" style="--n:${n % 7}" shape-rendering="crispEdges"><use href="#s-p${n++ % SEMILLAS.length}"/></svg>`).join("");
+    const personas = Array.from({ length: cuantos }, () => `<i class="s-p" style="--n:${n % 7};--k:${n++ % GRUPO.length}"></i>`).join("");
     return `<div class="s-fila" data-fila="${filas.length - 1 - f}">${personas}</div>`;
   });
   return `<div class="s-gente${clase ? ` ${clase}` : ""}" aria-hidden="true">${cuerpo.join("")}</div>`;
 }
 
 /**
- * Las figuras grandes de más abajo en la portada, que ya pesa lo de la herramienta: van en su archivo y bajan al acercarse. El armado
- * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro, que son los de `piezas.css`.
+ * Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. Quien es de muestra
+ * (`muestras.ts`) va con su muñeco, en una imagen: la que no está a la vista al abrir baja al acercarse. Los demás son personas de un sorteo, y van con su figura.
  */
-export const FIGURAS_APARTE: Readonly<Record<string, readonly [quien: string, oro: boolean]>> = { "nora-gana.svg": ["Nora Flores", true], "rosa.svg": ["Rosa Poma", false] };
-export function figuraAparte(archivo: string): string {
-  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false], tonos = { principal: "#f6efe2", medio: "#bda98b", sombra: "#f6efe2", detalle: "#171126", borde: "#171126" };
-  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...tonos, principal: "#ffd24d", medio: "#dd9a22", sombra: "#ffd24d" } : tonos);
-}
-
-/** Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. `aparte`, su archivo. */
-export function conPremio(quien: string | Clave | null, premio: Dibujo, { oro = false, aparte = "" }: { oro?: boolean; aparte?: string } = {}): string {
+export function conPremio(quien: string | Clave | null, premio: Dibujo, { oro = false, muestra }: { oro?: boolean; muestra?: "a la vista" | "más abajo" } = {}): string {
   const { ancho, alto } = medidas("grande", "gana"), lado = LADO_DE_POSE.grande, { x, y, lado: hueco } = LUGAR.grande;
   const pc = (v: number): string => `${((v / lado) * 100).toFixed(2)}%`;
-  const figura = aparte ? `<img class="fig" src="/figuras/${aparte}" width="94" height="94" alt="" loading="lazy" decoding="async" />` : figuraSvg(typeof quien === "string" ? clave(quien) : quien, "grande", oro ? "gana" : { sube: 1 });
+  if (muestra && LEVANTAN[quien ?? ""]?.oro !== oro) throw new Error(`falta la imagen de ${quien} (src/sitio/muestras.ts)`);
+  const figura = muestra
+    ? `<img class="fig" src="${archivoDeQuienLevanta(quien ?? "")}" width="${LADO_DE_QUIEN_LEVANTA}" height="${LADO_DE_QUIEN_LEVANTA}" alt=""${muestra === "más abajo" ? ' loading="lazy"' : ""} decoding="async" />`
+    : figuraSvg(typeof quien === "string" ? clave(quien) : quien, "grande", oro ? "gana" : { sube: 1 });
   return `<div class="s-alza${oro ? " s-oro" : ""}" aria-hidden="true">${figura}<div class="s-lleva" style="left:${pc((lado - ancho) / 2 + x)};top:${pc(lado - alto + y)};width:${pc(hueco)}">${premioSvg(premio)}</div></div>`;
 }
 
 /** Un premio suelto, que flota. */
 export const premio = (cual: Dibujo, clase = "", estilo = ""): string => `<span class="s-premio${clase ? ` ${clase}` : ""}"${estilo ? ` style="${estilo}"` : ""} aria-hidden="true">${premioSvg(cual)}</span>`;
+
+/**
+ * Los premios de un HTML, para que cada uno pida su imagen recién al acercarse (`movimiento.ts`). Un dibujo adentro de un SVG no sabe
+ * esperar solo, como una foto. Mientras tanto se ve su silueta. El HTML lleva cuál es, y no una dirección: la arma quien lo trae.
+ */
+export const premiosAlAcercarse = (html: string): string => html.replaceAll('<image href="/premios/', '<image data-dibujo="');
 
 /* ---------- La fiesta ---------- */
 
@@ -141,9 +131,14 @@ export function mundo(cual: Mundo, { primero = false }: { primero?: boolean } = 
     `<source srcset="${f("alto", true)}" media="(prefers-color-scheme: light) and (max-width: 760px)" /><source srcset="${f("ancho", true)}" media="(prefers-color-scheme: light)" /><source srcset="${f("alto", false)}" media="(max-width: 760px)" />` +
     `<img src="${f("ancho", false)}" width="1600" height="900" alt="" ${primero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'} /></picture></div>`;
 }
-/** El mismo mundo un paso atrás, desenfocado, para leer encima. Va en chico: desenfocado, el tamaño no se nota. */
-export const mundoAtras = (cual: string): string =>
-  `<div class="s-fondo s-atras" aria-hidden="true"><picture><source srcset="/mundos/${cual}-chica-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}-chica.webp" width="400" height="320" alt="" fetchpriority="high" /></picture></div>`;
+/** Lo que baja quien no va a ver una foto: un punto vacío, escrito acá mismo. Escondida con la hoja, se bajaba igual. */
+const NADA = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+/**
+ * El mismo mundo un paso atrás, desenfocado, para leer encima. Va en chico: desenfocado, el tamaño no se nota. Con `soloAncho`, el de una
+ * página que en el celular no lo muestra: ahí no se baja, y en lo demás no le gana el turno a la foto principal.
+ */
+export const mundoAtras = (cual: string, { soloAncho = false }: { soloAncho?: boolean } = {}): string =>
+  `<div class="s-fondo s-atras" aria-hidden="true"><picture>${soloAncho ? `<source srcset="${NADA}" media="(max-width: 759px)" />` : ""}<source srcset="/mundos/${cual}-chica-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}-chica.webp" width="400" height="320" alt=""${soloAncho ? "" : ' fetchpriority="high"'} /></picture></div>`;
 
 /** La foto de un juego en 3D, para una tarjeta. Lo que es lo dice su nombre, escrito al lado. */
 export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?: string; primero?: boolean } = {}): string =>
@@ -151,15 +146,15 @@ export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?
 
 /* ---------- La cabecera, el pie y los botones ---------- */
 
-export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "";
+export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "eventos" | "clase" | "meetup" | "ruleta" | "marca" | "";
 
 export const marca = (): string => `<a class="wordmark s-marca" href="/" aria-label="Tinkazo"><span class="s-ficha" aria-hidden="true">${LLAMA}</span><span class="wm-text">Tinka<b>zo</b></span></a>`;
 
 /** Un enlace del menú o del pie, escrito como en las demás páginas: el armado busca así el de los eventos para poner al lado el del blog. */
 const enlace = (t: Textos, href: string, k: string, aqui: boolean, mas = ""): string => `<a href="${href}"${aqui ? ' aria-current="page"' : ""}${mas} data-i="${k}">${seguro(t(k))}</a>`;
 
-/** La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. */
-export function cabecera(t: Textos, aqui: Aqui, lado = ""): string {
+/** La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. Sin `conEmpresas`, igual que el pie. */
+export function cabecera(t: Textos, aqui: Aqui, lado = "", conEmpresas = true): string {
   // Un solo botón, el mismo de las demás páginas: `iniciarSelector` lo busca por su id y la lista baja al tocarlo.
   const idiomas = `<nav class="langs" aria-label="idioma"><button id="l-btn" class="s-idioma" type="button" aria-haspopup="menu" aria-expanded="false" data-i-aria="langBtn" aria-label="${seguro(t("langBtn"))}">es</button></nav>`;
   return `<header class="s-cab"><div class="bar">${marca()}
@@ -171,17 +166,20 @@ export function cabecera(t: Textos, aqui: Aqui, lado = ""): string {
         ${enlace(t, "/como-funciona.html", "navComo", aqui === "como")}
         ${enlace(t, "/precios.html", "navPrecios", aqui === "precios")}
         ${enlace(t, "/sorteo-verificable.html", "sComprobar", aqui === "verificable")}
-        ${enlace(t, "/crear-campana.html", "navEmpresasC", false, " data-campana-enlace")}
+        ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresasC", false, " data-campana-enlace") : ""}
       </div></div></nav>
     ${lado ? `<div class="header-lado">${idiomas}${lado}</div>` : idiomas}
   </div></header>`;
 }
 
-/** El pie: lleva a todas las páginas, con las menos buscadas plegadas. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
+/** La de una página a la que nada lleva: el nombre y nada más. */
+export const cabeceraSuelta = (): string => `<header class="s-cab"><div class="bar">${marca()}</div></header>`;
+
+/** El pie: lleva a todas las páginas, con las menos buscadas plegadas, y abiertas si la de ahora está entre ellas, así se ve y se anuncia. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
 export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
   const mas: readonly [string, string, Aqui][] = [
-    ["historia", "navHistoria", "historia"], ["marca", "navMarca", ""], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", ""],
-    ["sorteo-en-clase", "navClase", ""], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", ""], ["sorteo-para-eventos", "navEventos", ""],
+    ["historia", "navHistoria", "historia"], ["marca", "navMarca", "marca"], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", "meetup"],
+    ["sorteo-en-clase", "navClase", "clase"], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", "ruleta"], ["sorteo-para-eventos", "navEventos", "eventos"],
   ];
   const afuera = ' target="_blank" rel="noopener"';
   return `<footer class="s-pie"><div class="bar">${tx(t, "span", "footL")}
@@ -192,7 +190,7 @@ export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
       ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresas", false, " data-campana-enlace") : ""}
       ${enlace(t, "/terminos.html", "navTerminos", aqui === "terminos")}
       ${enlace(t, "https://tally.so/r/KpzoAA", "navFeedback", false, `${afuera} data-feedback="pie"`)}
-      <details class="pies-mas">${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
+      <details class="pies-mas"${mas.some(([, , cual]) => cual !== "" && cual === aqui) ? " open" : ""}>${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
         ${mas.map(([pagina, k, cual]) => enlace(t, `/${pagina}.html`, k, cual !== "" && cual === aqui)).join("\n        ")}
         ${enlace(t, "https://github.com/nema1502/tinkazo", "navCodigo", false, afuera)}
         ${enlace(t, "https://www.instagram.com/tinkazo.app/", "navInstagram", false, afuera)}

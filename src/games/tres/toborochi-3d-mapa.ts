@@ -1,3 +1,4 @@
+import type { Clave } from "../../personajes/clave";
 import type { Geo } from "../pixi/toborochi-arbol";
 import { perfil, type PerfilMapa } from "./camara";
 import type { EntradaBase } from "./tipos";
@@ -34,8 +35,22 @@ export interface FlorE {
   suelo: boolean;
   /** Cuánto de su caída hizo, de 0 a 1 (0 si todavía está en el árbol). */
   cae: number;
-  /** Cuánto brilla, de 0 a 1: la que se va con premio mientras cae y la que se enciende con el golpe. */
+  /** Cuánto brilla, de 0 a 1: la que se enciende cuando el colibrí toma de ella. */
   brillo: number;
+  /** Dónde estaría en la copa en este cuadro, aunque ya se haya soltado: de ahí sale su bajada. */
+  ox: number;
+  oy: number;
+  /** Dónde pisa su persona en la ronda, al pie del árbol. Se llena recién cuando se suelta. */
+  px: number;
+  py: number;
+  /** Hace cuántos segundos aterrizó. */
+  hace: number;
+  /** Cuánto cuelga su persona de un pétalo, de 0 (sentada) a 1. */
+  cuelga: number;
+  /** Cuánto se paró a festejar en su flor, de 0 a 1. Es 0 hasta que el colibrí toma de ella. */
+  gana: number;
+  /** Cuánto saluda, de 0 a 1: la nombran en la brisa del principio. */
+  saluda: number;
   /** Su lugar en la copa unitaria: de ahí sale su profundidad. */
   u: number;
   v: number;
@@ -56,8 +71,10 @@ export interface ColibriE {
   visible: boolean;
   x: number;
   y: number;
-  /** 1 mira a la derecha, -1 a la izquierda. */
-  mira: 1 | -1;
+  /** 1 mira a la derecha, -1 a la izquierda, y en el medio se está dando vuelta. */
+  mira: number;
+  /** 1 quieto en su rama, 0 en el aire. */
+  posado: number;
   /** Cuántos píxeles mide una unidad del dibujo del colibrí. */
   escala: number;
   /** 0 quieto, 1 aleteo a pleno. */
@@ -70,8 +87,10 @@ export interface ColibriE {
 export interface EntradaToborochi extends EntradaBase {
   geo: Geo;
   n: number;
-  /** Con más de 64 no hay caras ni contorno en cada flor. */
-  conCara: boolean;
+  /** La persona de cada flor, en el orden de la lista. Vacío, solo las flores. */
+  claves: readonly Clave[];
+  /** Quienes siguen en el árbol al final, por su puesto en la lista. Es solo para armar sus muñecos con el mundo: no se dibuja nada con esto antes. */
+  quedan: readonly number[];
   flores: FlorE[];
   ramas: RamaE[];
   colibri: ColibriE;
@@ -88,18 +107,21 @@ export interface EntradaToborochi extends EntradaBase {
   tPico: number;
   /** Quién gana, recién cuando cae el golpe (-1 antes). */
   ganador: number;
+  /** De qué flor está tomando el colibrí en el silencio (-1 hasta que mete el pico en la última). */
+  elige: number;
+  /** Cuántos premios hay, desde que el colibrí levanta vuelo (0 antes). */
+  premios: number;
+  /** Hasta dónde llega la luz adentro del tronco, de 0 a 1 (`luzDelArbol`). */
+  luz: number;
+  /** Cuánto se apaga todo lo demás en el silencio, de 0 a 1. */
+  apaga: number;
 }
 
-/** Lo que `pantallaDe` devuelve para una flor: donde apoya su nombre, y dónde y cómo cae su cara. */
+/** Lo que `pantallaDe` devuelve para una persona: (x, y) es su punto más alto, con su flor, y `alto` lo que mide de arriba abajo. */
 export interface PantallaFlor {
-  /** (x, y) es el punto de arriba de la flor, y `alto` lo que mide de arriba abajo. */
   x: number;
   y: number;
   alto: number;
-  /** Cuánto mira a la cámara, de -1 (de espaldas) a 1 (de frente). */
-  mira: number;
-  /** La cara: su matriz en la pantalla (para `setFromMatrix` de PixiJS, con la imagen de 1 por 1 y centrada). */
-  m: { a: number; b: number; c: number; d: number; tx: number; ty: number };
 }
 
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -160,9 +182,9 @@ export function elevacionEn(t: number, tau: number): number {
   return 0.17 * (1 - suave(t / 2.6)) - 0.07 * suave(tau / 0.6);
 }
 
-/** El giro de la cámara alrededor del árbol: desde «quedan dos», cinco grados hacia un lado fijo (el mismo siempre). */
+/** El giro de la cámara alrededor del árbol: desde «quedan dos», dos grados y medio hacia un lado fijo (el mismo siempre). */
 export function azimutEn(t: number, tQuedan0: number): number {
-  return 0.085 * suave((t - tQuedan0) / 2.2);
+  return 0.045 * suave((t - tQuedan0) / 2.2);
 }
 
 /** El perfil de la cámara de este cuadro: mira a la altura que el director mira, a la distancia que encuadra lo mismo. */
@@ -186,7 +208,7 @@ export function camaraParaMotor(c: EntradaBase["cam"]): EntradaBase["cam"] {
 }
 
 /** Una entrada vacía, con los arreglos ya armados: el 2D la llena en cada cuadro sin crear nada. */
-export function entradaVacia(n: number, geo: Geo, conCara: boolean): EntradaToborochi {
+export function entradaVacia(n: number, geo: Geo, claves: readonly Clave[] = []): EntradaToborochi {
   return {
     t: 0,
     w: geo.w,
@@ -195,10 +217,11 @@ export function entradaVacia(n: number, geo: Geo, conCara: boolean): EntradaTobo
     cam: { x: geo.w / 2, y: (geo.top + geo.bottom) / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 },
     geo,
     n,
-    conCara,
-    flores: Array.from({ length: n }, () => ({ x: 0, y: 0, rot: 0, escala: 0, suelo: false, cae: 0, brillo: 0, u: 0, v: 0, rx: Number.NaN, ry: Number.NaN })),
+    claves,
+    quedan: [],
+    flores: Array.from({ length: n }, () => ({ x: 0, y: 0, rot: 0, escala: 0, suelo: false, cae: 0, brillo: 0, ox: 0, oy: 0, px: 0, py: 0, hace: 0, cuelga: 0, gana: 0, saluda: 0, u: 0, v: 0, rx: Number.NaN, ry: Number.NaN })),
     ramas: [],
-    colibri: { visible: false, x: 0, y: 0, mira: 1, escala: 10, aleteo: 0, prof: 0 },
+    colibri: { visible: false, x: 0, y: 0, mira: 1, posado: 0, escala: 10, aleteo: 0, prof: 0 },
     viento: 0,
     frente: -1,
     olaJ: -1,
@@ -207,5 +230,44 @@ export function entradaVacia(n: number, geo: Geo, conCara: boolean): EntradaTobo
     tQuedan0: Number.POSITIVE_INFINITY,
     tPico: Number.POSITIVE_INFINITY,
     ganador: -1,
+    elige: -1,
+    premios: 0,
+    luz: 0,
+    apaga: 0,
+  };
+}
+
+/** Qué parte de la bajada va en `v`, de 0 a 1: la flor hace de paracaídas, así que baja pareja, y solo arranca y toca el piso con suavidad. */
+export function bajada(v: number): number {
+  const x = c01(v), A = 0.16, B = 0.22, V = 1 / (1 - (A + B) / 2);
+  if (x < A) return (V * x * x) / (2 * A);
+  if (x <= 1 - B) return V * (x - A / 2);
+  return 1 - (V * (1 - x) * (1 - x)) / (2 * B);
+}
+
+/** La fiesta del golpe a la hora `tau` (los segundos desde que cae, o menos de cero si todavía no). */
+export interface FiestaE {
+  /** Cuánto se encendió la copa, de 0 a 1. */
+  copa: number;
+  /** Los segundos que llevan abriéndose los frutos. */
+  frutos: number;
+  /** Cuánto festejan los que bajaron, de 0 a 1. */
+  festejan: number;
+  /** El sombrero de la persona `i`: cuánto subió, en radios de flor, y cuánto giró. Sube y vuelve a su cabeza. */
+  sombrero(i: number): { alto: number; vuelta: number };
+}
+const QUIETO = { alto: 0, vuelta: 0 };
+export function fiestaEn(tau: number): FiestaE {
+  const hay = tau >= 0;
+  return {
+    copa: hay ? suave(tau / 0.3) : 0,
+    frutos: hay ? Math.max(0, tau - 0.12) : 0,
+    festejan: hay ? suave(tau / 0.3) : 0,
+    sombrero(i) {
+      const h = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, va = tau - 0.04 - 0.3 * h, dura = 1.25 + 0.35 * h;
+      if (va <= 0) return QUIETO;
+      const u = (va % dura) / dura;
+      return { alto: (1.1 + 0.9 * h) * 4 * u * (1 - u), vuelta: u * Math.PI * 2 * (h > 0.5 ? 1 : -1) };
+    },
   };
 }

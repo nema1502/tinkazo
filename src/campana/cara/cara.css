@@ -3,14 +3,14 @@
 .cara-gano { height: var(--alto, var(--lugar)); }
 .cara-centro { position: absolute; left: 50%; bottom: 0; display: block; height: 100%; transform: translateX(-50%); }
 .cara-p { position: relative; display: block; height: 100%; transform-origin: 50% 100%; }
-.cara-p canvas { display: block; width: auto; height: 100%; image-rendering: pixelated; }
+.cara-p canvas { display: block; width: auto; height: 100%; }
 .cara-p canvas + canvas { position: absolute; left: 0; bottom: 0; }
 
 /* Los que ya están, más lejos y más apagados. */
 .cara-gente { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 46%; }
 .cara-fila { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; height: 100%; }
-.cara-fila .cara-p { flex: none; margin: 0 -1.2%; filter: brightness(.86); animation: cara-respira 1.9s steps(2) calc(var(--n) * -.31s) infinite; }
-.cara-atras { bottom: 48%; height: 88%; }
+.cara-fila .cara-p { flex: none; margin: 0 -2.7%; filter: brightness(.86); animation: cara-respira 1.9s ease-in-out calc(var(--n) * -.31s) infinite; }
+.cara-atras { bottom: 48%; height: 88%; mask: linear-gradient(#000 72%, #0000); }
 .cara-atras .cara-p { filter: brightness(.7); }
 .cara-fila .cara-llega { animation: cara-sube .5s var(--rebote) both; }
 @keyframes cara-respira { 50% { transform: translateY(2px); } }
@@ -33,7 +33,7 @@
 .cara-premio { display: block; height: 72%; margin-top: 4%; aspect-ratio: 1; animation: cara-flota 3.2s ease-in-out infinite; }
 .cara-premio > * { display: block; width: 100%; height: 100%; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }
-.cara-gano .cara-premio { position: absolute; left: 32%; top: 1%; width: 36%; height: auto; margin: 0; }
+.cara-gano .cara-premio { position: absolute; left: 32%; top: 5%; width: 36%; height: auto; margin: 0; }
 .cara-gano .cara-yo { animation: cara-sube .62s var(--rebote) both, cara-festeja 1s ease-in-out .7s infinite; }
 @keyframes cara-festeja { 50% { transform: translateY(3%); } }
 

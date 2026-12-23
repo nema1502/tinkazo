@@ -1,0 +1,38 @@
+/* La carta del juego y la tira para cambiarlo (#773). De noche son los colores del show, y en la ventana de los premios, los suyos.
+   Van en la pantalla de quien ganó, donde los botones llevan la ropa del escenario: por eso los selectores pesan. */
+.cj-carta, .cj-tira { --cj-panel: #221a33; --cj-suave: #322843; --cj-suave-2: #43365a; --cj-canto: #0f0a1c; --cj-borde: #5a4c74; --cj-tinta: #f6efe2; --cj-si: #f6efe2; --cj-si-letra: #171126; }
+.mu-ventana :is(.cj-carta, .cj-tira) { --cj-panel: var(--mu-panel); --cj-suave: var(--mu-suave); --cj-suave-2: var(--mu-suave-2); --cj-canto: var(--mu-canto); --cj-borde: var(--mu-borde); --cj-tinta: var(--mu-tinta); --cj-si: var(--mu-boton); --cj-si-letra: var(--mu-boton-letra); }
+[data-ico="cambiar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'><path d='M3 8.5h17M15.5 4l4.5 4.5M21 15.5H4M8.5 20L4 15.5'/></svg>"); }
+.cj-cla, .mu-ventana .cj-osc { display: none; }
+.mu-ventana .cj-cla { display: block; }
+body[data-mu-noche] .mu-ventana .cj-osc { display: block; }
+body[data-mu-noche] .mu-ventana .cj-cla { display: none; }
+
+body[data-mundo] :is(.cj-carta, #_#_#_) { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(var(--cj-alto) * .2); width: auto; min-width: 0; height: var(--cj-alto); min-height: var(--cj-alto); padding: calc(var(--cj-alto) * .09) calc(var(--cj-alto) * .3) calc(var(--cj-alto) * .09) calc(var(--cj-alto) * .09); border: 0; border-radius: calc(var(--cj-alto) * .26); background: var(--cj-suave); color: var(--cj-tinta); font-size: max(16px, calc(var(--cj-alto) * .31)); font-weight: 900; line-height: 1.05; letter-spacing: -.015em; text-align: left; white-space: normal; cursor: pointer; transform-origin: 50% 50%; }
+body[data-mundo] :is(.cj-carta, #_#_#_):hover { background: var(--cj-suave-2); }
+body[data-mundo] :is(.cj-carta:disabled, #_#_#_) { cursor: default; opacity: 1; }
+.cj-carta img { flex: none; width: auto; height: 100%; aspect-ratio: 3 / 2; border-radius: calc(var(--cj-alto) * .19); object-fit: cover; }
+.cj-carta b { flex: 1 1 auto; min-width: 0; font: inherit; text-wrap: balance; }
+.cj-cambia { flex: none; display: grid; place-items: center; --ico-lado: max(20px, calc(var(--cj-alto) * .38)); animation: cj-invita .7s cubic-bezier(.34, 1.56, .64, 1) 1.1s 1; }
+@keyframes cj-invita { 0% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
+.cj-carta[data-elegida] .cj-cambia { animation: none; }
+
+.cj-tira { position: absolute; z-index: 8; display: flex; gap: 10px; max-width: 100%; padding: 12px; border-radius: 20px; background: var(--cj-panel); color: var(--cj-tinta); box-shadow: inset 0 0 0 1.5px var(--cj-borde), 0 7px 0 var(--cj-canto), 0 24px 60px rgb(0 0 0 / .5); overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cj-borde) transparent; outline: none; }
+body[data-mundo] :is(.cj-tira .cj-op, #_#_#_) { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; width: var(--cj-ancho, 112px); min-width: 0; height: auto; min-height: 0; padding: 6px 6px 8px; border: 0; border-radius: 15px; background: none; color: var(--cj-tinta); box-shadow: none; font-size: var(--cj-letra, 16px); font-weight: 800; line-height: 1.08; letter-spacing: -.02em; text-align: center; white-space: normal; cursor: pointer; }
+body[data-mundo] :is(.cj-tira .cj-op, #_#_#_):hover { background: var(--cj-suave); }
+body[data-mundo] :is(.cj-tira .cj-op, #_#_#_):active { transform: scale(.95); }
+body[data-mundo] :is(.cj-tira .cj-op, #_#_#_):focus-visible { outline: 3px solid var(--cj-tinta); outline-offset: -3px; }
+.cj-op img { width: 100%; aspect-ratio: 3 / 2; border-radius: 10px; object-fit: cover; }
+.cj-op b { max-width: 100%; font: inherit; hyphens: manual; }
+body[data-mundo] :is(.cj-tira .cj-azar, #_#_#_) { justify-content: center; background: var(--cj-suave); --ico-lado: 32px; }
+body[data-mundo] :is(.cj-tira:not(.cj-pasea) [aria-pressed="true"], .cj-tira .cj-pasa, #_#_#_) { background: var(--cj-si); color: var(--cj-si-letra); }
+
+/* En la ventana de los premios: la carta va debajo del nombre y la tira se abre encima de lo que sigue. */
+.mu-tarjeta > .cj-carta { --cj-alto: 48px; grid-column: 2 / -1; margin: 0 0 4px 4px; }
+body[data-mundo] :is(.mu-tarjeta > .cj-carta, #_#_#_) { background: var(--mu-panel); box-shadow: 0 3px 0 var(--mu-canto); }
+body[data-mundo] :is(.cj-tira, #_#_#_):focus { outline: none; }
+body[data-mundo] :is(.mu-ventana .cj-tira .cj-op, #_#_#_) { padding: 5px 2px 7px; letter-spacing: -.045em; }
+.mu-ventana .cj-tira { left: 14px; right: 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; --cj-ancho: auto; }
+@media (max-width: 359px) { .mu-ventana .cj-tira { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mu-ventana .cj-azar { grid-column: span 2; } }
+@media (prefers-reduced-motion: reduce) { .cj-cambia { animation: none; } }
+@media (forced-colors: active) { .cj-op[aria-pressed="true"], .cj-tira { outline: 2px solid; } }
