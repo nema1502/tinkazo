@@ -482,9 +482,11 @@ function textoDeListo(datos: DatosDelEnvio): string {
  * Quien ganó puede cambiar su cuenta mientras el premio esté libre. Por eso apartar lleva la cuenta que esta ventana muestra: si ya no
  * es esa, no se manda nada y la ventana muestra la nueva. Debajo de la cuenta dice de dónde vino y con qué letras compararla, y
  * Descartar esta cuenta la saca, para que quien ganó deje otra.
+ *
+ * `alSoltar` avisa una vez que esta ventana ya no usa la cuenta: al cerrarse o, si se cerró con un envío saliendo, cuando ese envío termina.
  */
 export function abrirMandar(
-  o: { address: string; saldo: bigint; llega?: bigint; para?: string; enSala?: PremioParaMandar },
+  o: { address: string; saldo: bigint; llega?: bigint; para?: string; enSala?: PremioParaMandar; alSoltar?: () => void },
   parcial: Partial<DepsDeMandar> = {},
 ): void {
   if (!mandarPermitido()) return;
@@ -520,10 +522,13 @@ export function abrirMandar(
   /** La cuenta que dejó quien ganó según la sala, o `null`, y la línea que dice de dónde vino. */
   let dejada = o.enSala?.destino ?? null;
   let deDonde = o.enSala?.deDonde ?? "";
+  /** Un envío que todavía necesita la cuenta de la página. */
+  let mandando = false;
   const d = abrirDialogo({
     titulo: t("saldoMandarBtn"),
     onCerrar: () => {
       estado.abierta = false;
+      if (!mandando) o.alSoltar?.();
     },
   });
   const linea = lineaDeEstado();
@@ -959,6 +964,7 @@ export function abrirMandar(
     const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota };
     const costo = costoVigente();
     let cambio = false;
+    mandando = true;
     try {
       // Con el premio puesto se mandan varios seguidos. Si el anterior todavía puede entrar, este no se prepara ni se manda:
       // así un premio nunca se da por mandado con el resultado de otro. El botón queda para probar más tarde.
@@ -968,6 +974,8 @@ export function abrirMandar(
       } else if (estado.abierta) decir(t(otro === null ? "saldoMandarNoSalio" : "saldoMandarOcupado"), true);
     } finally {
       estado.enviando = false;
+      mandando = false;
+      if (!estado.abierta) o.alSoltar?.();
     }
     if (cambio && estado.abierta) return mostrarElCambio();
     pintar();

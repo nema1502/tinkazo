@@ -105,6 +105,13 @@ describe("cuándo se puede mandar un premio desde el panel", () => {
     expect(await mandarPremioReal().puede()).toBe(false);
   });
 
+  it("con la sesión de Google vencida no: la billetera sigue puesta, pero ya no firma", async () => {
+    h.billetera = { ...deGoogle(), sesionPerdida: () => true };
+    expect(await mandarPremioReal().puede()).toBe(false);
+    expect(await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P." })).toBe("sin-cuenta");
+    expect(h.abiertas).toEqual([]);
+  });
+
   it("con una cuenta que entró con correo no: se mira igual que para cobrar el servicio", async () => {
     h.billetera = { ...deGoogle(), label: "Email" };
     expect(await mandarPremioReal().puede()).toBe(false);
@@ -127,6 +134,12 @@ describe("abrir Mandar con el premio puesto", () => {
     expect(r).toBe("abierta");
     expect(h.llamadas).toEqual(["marca:marca-del-retiro", `saldo:mainnet:${CUENTA}`, "abrir"]);
     expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P." }]);
+  });
+
+  it("la ventana recibe a quién avisarle cuando suelta la cuenta", async () => {
+    const alSoltar = (): void => undefined;
+    await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P.", alSoltar });
+    expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P.", alSoltar }]);
   });
 
   it("con otro envío en camino no abre nada ni lee el saldo: dice que está ocupada", async () => {

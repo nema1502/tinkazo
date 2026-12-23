@@ -245,6 +245,15 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAntesCerrada: "Quienes se anotaron antes salen con su número.",
     // Con la cuenta de quien ganó llegando sola a su fila (issue 584).
     cpoMandaConCuenta: "Mirá el código en el celular de quien ganó, compará sus letras con las de su fila y tocá Mandar. Si falta su cuenta, pedile que toque Recibir mi premio.",
+    // Cuando la sesión de la página no es la de la cuenta que paga, y cuando ya no queda ninguno por mandar.
+    cpoMandaFaltaCuenta: "Mirá el código en el celular de quien ganó. Para mandar su premio, elegí la cuenta de Google con que pagaste.",
+    cpoMandaMira: "Mirá en cada fila cómo va su premio.",
+    cpoMandaTodos: "Todos los premios ya salieron.",
+    cpoMandarFaltaCuenta: "Para mandarlo falta la cuenta con que pagaste.",
+    cpoElegirCuenta: "Elegir mi cuenta de Google",
+    cpoElegirLaQuePago: "Para mandar el premio, elegí la cuenta con que pagaste.",
+    cpoCuentaNoAbrio: "Tu cuenta de Google no se abrió. Elegila para mandar el premio.",
+    cpoCuentaTarda: "Tu cuenta de Google tarda en abrir. Probá de nuevo o elegila.",
     cpoCuentaLista: "Cuenta lista",
     cpoCuentaDeDonde: "La dejó desde su celular, a las {hora}. Letras: {letras}",
     cpoCuentaFalta: "Falta su cuenta",
@@ -554,6 +563,15 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAntesCerrada: "People who signed up earlier show with their number.",
     // With the winner's account reaching their row by itself (issue 584).
     cpoMandaConCuenta: "Check the code on the winner's phone, compare their letters with the ones in their row and tap Send. If their account is missing, ask them to tap Get my prize.",
+    // When the page's session is not the paying account, and when no prize is left to send.
+    cpoMandaFaltaCuenta: "Check the code on the winner's phone. To send their prize, choose the Google account you paid with.",
+    cpoMandaMira: "Check in each row how its prize is going.",
+    cpoMandaTodos: "All the prizes were sent.",
+    cpoMandarFaltaCuenta: "To send it you need the account you paid with.",
+    cpoElegirCuenta: "Choose my Google account",
+    cpoElegirLaQuePago: "To send the prize, choose the account you paid with.",
+    cpoCuentaNoAbrio: "Your Google account didn't open. Choose it to send the prize.",
+    cpoCuentaTarda: "Your Google account is slow to open. Try again or choose it.",
     cpoCuentaLista: "Account ready",
     cpoCuentaDeDonde: "Left from their phone, at {hora}. Letters: {letras}",
     cpoCuentaFalta: "Account missing",

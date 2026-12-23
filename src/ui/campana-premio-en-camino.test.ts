@@ -53,7 +53,7 @@ async function mundo(premios: PremioEnSala[], dice: Comprobado = { como: "en-cam
     lista.replaceChildren(
       ...m.premios.map((_x, i) => {
         const li = document.createElement("li");
-        const { partes, libre: si } = m.p.fila(i, "Ana P.");
+        const { partes, libre: si } = m.p.fila(i, "Ana P.", true);
         li.append(...partes);
         if (si) li.append("[Mandar]");
         return li;
@@ -221,7 +221,7 @@ describe("la fila de un premio en camino (issue 804)", () => {
     tocar(m, "Comprobar si llegó");
     await dice(m, "Volvé a probar a las 21:41.");
     m.ahora += 60_000;
-    const { partes } = m.p.fila(0, "Ana P.");
+    const { partes } = m.p.fila(0, "Ana P.", true);
     expect(partes.map((x) => x.textContent).join(" ")).toContain("Ya podés tocar Comprobar si llegó.");
   });
 

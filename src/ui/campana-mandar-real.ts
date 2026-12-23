@@ -23,13 +23,15 @@ async function cuentaQueManda(): Promise<string | null> {
   const [{ mandarPermitido }, { activeWallet }] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-lite")]);
   if (!mandarPermitido()) return null;
   if ((await depsDeComisionReales().billetera()) !== "google") return null;
-  return activeWallet()?.address ?? null;
+  const w = activeWallet() as { address: string | null; sesionPerdida?: () => boolean } | null;
+  // Con la sesión vencida la billetera sigue puesta, pero ya no firma: la fila ofrece entrar de nuevo antes del toque.
+  return w?.sesionPerdida?.() === true ? null : (w?.address ?? null);
 }
 
 export function mandarPremioReal(): DepsDeMandarPremio {
   return {
     puede: async () => (await cuentaQueManda().catch(() => null)) !== null,
-    abrir: async ({ llega, para, enSala }) => {
+    abrir: async ({ llega, para, enSala, alSoltar }) => {
       if (tocaronLaCuentaQueSalio()) return "sin-cuenta";
       const [mandar, pollar, { saldoDeLaCuenta }] = await Promise.all([import("./mandar-usdc"), import("../stellar/wallet-pollar"), import("./pagar-premio")]);
       // Primero la marca: con un envío que todavía puede entrar no se abre nada, ni se lee el saldo.
@@ -47,7 +49,7 @@ export function mandarPremioReal(): DepsDeMandarPremio {
       // El saldo se lee ahora y no se supone: la ventana decide con él si el premio se puede mandar o cuánto falta.
       const saldo = await saldoDeLaCuenta(network.name, cuenta);
       if (saldo === null) return "sin-lectura";
-      mandar.abrirMandar({ address: cuenta, saldo, llega, para, ...(enSala === undefined ? {} : { enSala }) });
+      mandar.abrirMandar({ address: cuenta, saldo, llega, para, ...(enSala === undefined ? {} : { enSala }), ...(alSoltar === undefined ? {} : { alSoltar }) });
       return "abierta";
     },
   };

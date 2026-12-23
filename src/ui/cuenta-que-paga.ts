@@ -39,6 +39,11 @@ export interface LaQuePaga {
   esLaRetomada?(cuenta: string): boolean;
   /** Si la cuenta de la página es esta, retomada para pagar: de qué persona de la sesión propia (su clave). Si no, null. */
   deQuien?(cuenta: string): string | null;
+  /**
+   * La persona va a elegir su cuenta en Google: la que quedó guardada en este navegador se cierra antes. Si no, el proveedor devuelve
+   * esa misma cuenta sin preguntar, y en una compu compartida puede ser de otra persona. La cuenta que está en la página no se toca.
+   */
+  soltar?(): void;
 }
 
 let laQuePaga: LaQuePaga = { hay: () => false, retomar: async () => null };
@@ -63,6 +68,15 @@ export function volverALaPropia(): void {
     laQuePaga.volver?.();
   } catch {
     /* queda la cuenta que paga, como antes */
+  }
+}
+
+/** Cierra la cuenta guardada antes de elegir otra, así Google siempre pregunta (`LaQuePaga.soltar`). Nunca lanza. */
+export function soltarLaGuardada(): void {
+  try {
+    laQuePaga.soltar?.();
+  } catch {
+    /* queda guardada, como antes */
   }
 }
 

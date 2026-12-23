@@ -193,10 +193,10 @@ function redDe(x: unknown): Red {
  * Dónde dice el verify por dónde entró la persona, y cómo dice que es Google. Es el único lugar donde viven las dos
  * cosas. Lo que se sabe: el campo existe, y con una cuenta de correo vale `email` en minúsculas (medido el 18 de noviembre
  * de 2026). La lista de usuarios de la herramienta de gestión del proveedor escribe las vías en mayúsculas (`GOOGLE`,
- * `EMAIL`), o sea que el proveedor escribe la misma vía de dos formas según por dónde se la pregunte. Lo que todavía no se
- * sabe: qué escribe el verify con una cuenta de Google. Por eso `viaDe` compara sin importar mayúsculas ni espacios
- * alrededor, y nada más. Mientras no se mida con una respuesta de verdad, la sala de las campañas rechaza a todos si el campo
- * no viene o dice otra cosa, que es lo seguro. Para corregirlo se cambia esta constante y nada más.
+ * `EMAIL`), o sea que el proveedor escribe la misma vía de dos formas según por dónde se la pregunte. Por eso `viaDe` compara sin
+ * importar mayúsculas ni espacios alrededor, y nada más. Con una cuenta de Google, lo que escribe el verify lo cuentan las altas en
+ * `viasDeLaSesion` de `/estado`. La sala rechaza lo que no viene o dice otra cosa, que es lo seguro: al activar una campaña y al
+ * anotarse en una de cuentas. En una de personas lee el token de Google y no mira esto. Para corregirlo se cambia esta constante y nada más.
  */
 export const VIA_DE_LA_SESION = { campo: "authProvider", google: "google" } as const;
 

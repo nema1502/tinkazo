@@ -149,9 +149,12 @@ describe("una campaña de personas: la previa", () => {
     const { mundo } = await montarPersona();
     const reglas = texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
     expect(reglas).toContain(
-      "Si ganás, Alcancía Andina te manda los dólares digitales después del sorteo, a la dirección que le pases. Esta misma página te dice cómo. Recibirlos es gratis.",
+      "Si ganás, Alcancía Andina te manda los dólares digitales después del sorteo. Esta misma página te dice cómo recibirlos gratis.",
     );
     expect(reglas).not.toContain("te entrega el premio después del sorteo");
+    // Nadie pasa una dirección: su cuenta llega sola a la fila de quien organiza (#584).
+    expect(reglas).not.toContain("dirección");
+    expect(TEXTOS_CAMPANA.en.cpSiGanasDolares).toBe("If you win, {empresa} sends you the digital dollars after the draw. This same page shows you how to receive them for free.");
   });
 
   it("con premio en mano, las reglas dicen que quien organiza lo entrega después del sorteo", async () => {
@@ -159,7 +162,7 @@ describe("una campaña de personas: la previa", () => {
     const { mundo } = await montarPersona({ campana: enMano });
     const reglas = texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
     expect(reglas).toContain("Si ganás, Alcancía Andina te entrega el premio después del sorteo. Recibirlo es gratis.");
-    expect(reglas).not.toContain("a la dirección que le pases");
+    expect(reglas).not.toContain("te manda los dólares digitales");
   });
 
   it("al entrar con Google muestra Hola con el nombre y no anota hasta que toca Acepto y me anoto", async () => {

@@ -4,7 +4,7 @@ import { CLAVES_DE_LAS_BASES, basesAutomaticas, type DatosDeLasBases } from "./b
 
 /**
  * Las bases que se escriben solas en una campaña de personas con el premio en dólares: se entra con la cuenta de Google, el premio
- * es en dólares digitales, quien gana muestra su código y lo recibe en la dirección que indique. No hablan de una cuenta de
+ * es en dólares digitales, quien gana muestra su código y la marca se lo manda. No hablan de una cuenta de
  * Tinkazo, de los 7 días ni de retirar. Las de una campaña de cuentas y las de premio en mano no cambian.
  */
 
@@ -31,7 +31,7 @@ describe("las bases de una campaña de personas con el premio en dólares", () =
       "Participar es gratis y es una vez por persona, entrando con tu cuenta de Google.",
       "Para participar hay que estar en el evento. Seguir a Alcancía Andina en sus redes es un pedido y no cambia quién gana.",
       "Se sortean 3 premios de 40 dólares digitales entre todas las personas anotadas. El sorteo es a las 18:30 y cualquiera puede comprobar el resultado.",
-      "Quien gana le muestra su código a Alcancía Andina el día del evento y le pasa la dirección donde recibe dólares digitales. Alcancía Andina le manda el premio ahí. Si no se presenta ese día, Alcancía Andina decide qué hacer con el premio.",
+      "Quien gana le muestra su código a Alcancía Andina el día del evento y Alcancía Andina le manda los dólares digitales. La página del sorteo le dice cómo recibirlos. Si no se presenta ese día, Alcancía Andina decide qué hacer con el premio.",
       "Recibir el premio es gratis.",
       dic("es", "ccBase6Mano"),
       "Alcancía Andina pone los premios y responde por ellos. Tinkazo es la herramienta que hace el sorteo.",
@@ -44,7 +44,7 @@ describe("las bases de una campaña de personas con el premio en dólares", () =
       "Taking part is free, once per person, signing in with your Google account.",
       "To take part you must be at the event.",
       "One prize of 40 digital dollars is drawn among everyone signed up. The draw is at 18:30 and anyone can check the result.",
-      "The winner shows their code to Alcancía Andina on the day of the event and gives them the address where they receive digital dollars. Alcancía Andina sends the prize there. If the winner doesn't come forward that day, Alcancía Andina decides what to do with the prize.",
+      "The winner shows their code to Alcancía Andina on the day of the event and Alcancía Andina sends them the digital dollars. The draw page shows them how to receive them. If the winner doesn't come forward that day, Alcancía Andina decides what to do with the prize.",
       "Receiving the prize is free.",
       dic("en", "ccBase6Mano"),
       "Alcancía Andina provides the prizes and answers for them. Tinkazo is the tool that runs the draw.",
@@ -90,13 +90,13 @@ describe("las bases de una campaña de personas con el premio en dólares", () =
     }
   });
 
-  it("el renglón de la entrega dice dirección y no cuenta, y nombra a la marca las tres veces", () => {
+  it("el renglón de la entrega no pide una dirección ni una cuenta, dice dónde se ve cómo recibirlo, y nombra a la marca las tres veces", () => {
     const b = basesAutomaticas(datos({ marca: "JBL y Compañía" }), dic);
     const [es, en] = [b.es.split("\n")[3] ?? "", b.en.split("\n")[3] ?? ""];
-    expect(es).toContain("la dirección donde recibe dólares digitales");
-    expect(en).toContain("the address where they receive digital dollars");
-    expect(es).not.toMatch(/cuenta/iu);
-    expect(en).not.toMatch(/account/iu);
+    expect(es).toContain("La página del sorteo le dice cómo recibirlos.");
+    expect(en).toContain("The draw page shows them how to receive them.");
+    expect(es).not.toMatch(/cuenta|dirección/iu);
+    expect(en).not.toMatch(/account|address/iu);
     expect(es.split("JBL y Compañía")).toHaveLength(4);
     expect(en.split("JBL y Compañía")).toHaveLength(4);
     expect(`${b.es}\n${b.en}`).not.toMatch(/\{\w+\}/u);
@@ -148,10 +148,10 @@ describe("las claves nuevas del armador", () => {
   it("dicen esto, en español y en inglés", () => {
     const { es, en } = TEXTOS_CREAR_CAMPANA;
     expect(es.ccBase4Persona).toBe(
-      "Quien gana le muestra su código a {marca} el día del evento y le pasa la dirección donde recibe dólares digitales. {marca} le manda el premio ahí. Si no se presenta ese día, {marca} decide qué hacer con el premio.",
+      "Quien gana le muestra su código a {marca} el día del evento y {marca} le manda los dólares digitales. La página del sorteo le dice cómo recibirlos. Si no se presenta ese día, {marca} decide qué hacer con el premio.",
     );
     expect(en.ccBase4Persona).toBe(
-      "The winner shows their code to {marca} on the day of the event and gives them the address where they receive digital dollars. {marca} sends the prize there. If the winner doesn't come forward that day, {marca} decides what to do with the prize.",
+      "The winner shows their code to {marca} on the day of the event and {marca} sends them the digital dollars. The draw page shows them how to receive them. If the winner doesn't come forward that day, {marca} decides what to do with the prize.",
     );
     expect(es.ccCostoEnvios).toBe("Envío de los premios");
     expect(en.ccCostoEnvios).toBe("Sending the prizes");

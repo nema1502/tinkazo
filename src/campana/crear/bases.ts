@@ -27,16 +27,31 @@ export interface DatosDeLasBases {
   premioEnMano?: string | null;
   /**
    * Solo en una campaña de personas con el premio en dólares: la gente se anota con Google y quien organiza le manda el premio a
-   * cada persona que gana, a la dirección que le pase. Las bases lo dicen y no hablan de una cuenta de Tinkazo, de un plazo para
+   * cada persona que gana. Las bases lo dicen y no hablan de una cuenta de Tinkazo, de un plazo para
    * recibirlo ni de retirar. Con el premio escrito mandan las de premio en mano.
    */
   personas?: true;
+  /** Con `personas`: el renglón de la entrega va como se escribía antes (`ENTREGA_DE_ANTES`), para reconocer las bases ya armadas. */
+  entregaDeAntes?: true;
   /**
    * Solo en una campaña de personas que dice hasta cuántas personas se anotan: las bases lo dicen en un renglón propio, el
    * tercero. Sin él, los renglones de siempre.
    */
   aforo?: number;
 }
+
+/**
+ * El renglón de la entrega de una campaña de personas con dólares hasta diciembre de 2026, cuando quien ganaba pasaba su dirección. No se
+ * escribe en campañas nuevas: sirve para que las bases de las que ya se armaron no pasen por escritas a mano.
+ */
+const ENTREGA_DE_ANTES: Record<Lang, string> = {
+  es: "Quien gana le muestra su código a {marca} el día del evento y le pasa la dirección donde recibe dólares digitales. {marca} le manda el premio ahí. Si no se presenta ese día, {marca} decide qué hacer con el premio.",
+  en: "The winner shows their code to {marca} on the day of the event and gives them the address where they receive digital dollars. {marca} sends the prize there. If the winner doesn't come forward that day, {marca} decides what to do with the prize.",
+};
+
+/** Si el texto de una campaña ya armada lleva ese renglón, en cualquiera de los dos idiomas. */
+export const llevaLaEntregaDeAntes = (texto: string): boolean =>
+  texto.includes("y le pasa la dirección donde recibe dólares digitales.") || texto.includes("gives them the address where they receive digital dollars.");
 
 /** Busca el texto de una clave en un idioma: la página pasa el de su diccionario. */
 export type Diccionario = (idioma: Lang, clave: string) => string;
@@ -94,14 +109,14 @@ function renglonesSinTamano(d: DatosDeLasBases, dic: Diccionario, idioma: Lang):
       dicho("ccBase8"),
     ];
   }
-  // Personas con el premio en dólares: el premio llega entero a la dirección que indique quien gana, así que recibirlo es gratis y
+  // Personas con el premio en dólares: el premio llega entero a la cuenta de quien gana, así que recibirlo es gratis y
   // no hay costo de retirar que decir. Lo que guarda Tinkazo es lo mismo que en toda campaña de personas.
   if (d.personas) {
     return [
       dicho("ccBase1"),
       d.conRedes ? dicho("ccBase2Redes") : dicho("ccBase2Sin"),
       d.ganan === 1 ? dicho("ccBase3Uno") : dicho("ccBase3Varios"),
-      dicho("ccBase4Persona"),
+      d.entregaDeAntes ? sustituir(ENTREGA_DE_ANTES[idioma], valores) : dicho("ccBase4Persona"),
       dicho("ccBase5"),
       dicho("ccBase6Mano"),
       dicho("ccBase7"),

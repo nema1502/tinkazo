@@ -409,7 +409,7 @@ describe("cuánto se le pregunta a la sala", () => {
     // La primera, pedida antes, contesta recién ahora: no trae de vuelta lo de antes.
     respuestas[0]?.([{ estado: "mandado" }]);
     await suelta(6);
-    expect(p.fila(0, "Ana").libre).toBe(true);
+    expect(p.fila(0, "Ana", true).libre).toBe(true);
     respuestas[2]?.([{ cuenta: DE_ANA }]);
     expect(await otra).toMatchObject({ destino: DE_ANA });
     p.detener();

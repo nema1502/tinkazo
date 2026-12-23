@@ -451,7 +451,7 @@ describe("donde no corresponde no aparece nada", () => {
 });
 
 describe("los textos de Ganaste con dólares", () => {
-  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdLinea", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
+  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
 
   it("son diez, con las mismas claves en los dos idiomas", () => {
     expect(Object.keys(ES)).toEqual(CLAVES);
@@ -466,7 +466,6 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
       gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
       gdAbrir: "Abrir Tinkazo",
-      gdLinea: "Tocá Recibir mi premio y tu cuenta le llega sola a quien organiza.",
       gdRecibir: "Recibir mi premio",
       gdOtraApp: "Quiero recibirlo en otra app",
       gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
@@ -478,7 +477,6 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
       gdPaso3: "In your account, tap Copy and give that address to the organizer.",
       gdAbrir: "Open Tinkazo",
-      gdLinea: "Tap Get my prize and your account reaches the organizer by itself.",
       gdRecibir: "Get my prize",
       gdOtraApp: "I want it in another app",
       gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
@@ -544,10 +542,11 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
       expect(a?.textContent).toBe(textos.gdRecibir);
       expect(a?.getAttribute("href")).toBe("/?red=oficial&premio=1&cobrar=AbCd1234");
       expect([a?.target, a?.rel]).toEqual(["_blank", "noopener noreferrer"]);
-      expect(acciones[0]?.querySelector("p")?.textContent).toBe(textos.gdLinea);
+      // En la barra pegada abajo va solo el botón: con algo más tapa el código, que es lo que se le muestra a quien organiza.
+      expect([...(acciones[0]?.children ?? [])]).toEqual([a]);
       const otra = raiz.querySelectorAll<HTMLDetailsElement>("details");
       expect(otra).toHaveLength(1);
-      expect(a?.nextElementSibling).toBe(otra[0]);
+      expect(acciones[0]?.nextElementSibling).toBe(otra[0]);
       expect(otra[0]?.open).toBe(false);
       expect([otra[0]?.querySelector("summary")?.textContent, otra[0]?.querySelector("p")?.textContent]).toEqual([textos.gdOtraApp, textos.gdOtraAppPaso]);
       expect(raiz.textContent).not.toContain(textos.gdDireccion);

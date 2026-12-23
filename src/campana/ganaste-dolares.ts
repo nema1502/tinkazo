@@ -157,8 +157,7 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
     if (raiz.querySelector("#cmp-estado > .cmp-accion")) return;
     const accion = document.createElement("div");
     accion.className = "cmp-accion";
-    const linea = parrafo(tx("gdLinea"));
-    linea.dataset.cmpDolares = "";
+    accion.dataset.cmpDolares = "";
     const recibir = document.createElement("a");
     recibir.className = "primary";
     recibir.href = destinoDeCobrar(deps.sala, deps.enlace());
@@ -168,8 +167,9 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
     recibir.textContent = tx("gdRecibir");
     const otraApp = crearPlegado(tx("gdOtraApp"), memoria);
     otraApp.append(parrafo(tx("gdOtraAppPaso")));
-    accion.append(linea, recibir, otraApp);
-    (bloque.closest("#cmp-estado") ?? bloque).append(accion);
+    // La barra queda pegada abajo: solo lleva el botón. Con algo más tapaba, en un celular chico, el código que se muestra en el stand.
+    accion.append(recibir);
+    (bloque.closest("#cmp-estado") ?? bloque).append(accion, otraApp);
     return;
   }
   const direccion = parrafo(tx("gdDireccion"));
