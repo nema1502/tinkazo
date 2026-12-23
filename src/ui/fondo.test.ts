@@ -190,7 +190,7 @@ describe("las ventanas del sitio", () => {
     const fuentes = new Map(archivos.map((f) => [f, readFileSync(join(raiz, f), "utf8")]));
     const usan = archivos.filter((f) => fuentes.get(f)?.includes("cerrarAlTocarElFondo("));
     expect(usan.sort()).toEqual(
-      ["ui/account.ts", "ui/dialogo.ts", "ui/importer.ts", "ui/logo-ventana.ts", "ui/modo-ui.ts", "ui/momentos/menu-centrado.ts", "ui/momentos/momentos.ts", "ui/momentos/ventana-varias.ts", "ui/pantalla-compartir.ts", "ui/wallet-ui.ts"].sort(),
+      ["campana/comprobar-panel.ts", "ui/account.ts", "ui/dialogo.ts", "ui/importer.ts", "ui/logo-ventana.ts", "ui/modo-ui.ts", "ui/momentos/menu-centrado.ts", "ui/momentos/momentos.ts", "ui/momentos/ventana-varias.ts", "ui/mundo/ventana.ts", "ui/pantalla-compartir.ts", "ui/wallet-ui.ts"].sort(),
     );
     const porSuCuenta = archivos.filter((f) => /\be(?:v)?\.target\s*[!=]==\s*(?:back|fondo|velo|dlg|dialogo|menu|ventana)\b/.test(fuentes.get(f) ?? ""));
     expect(porSuCuenta).toEqual([]);

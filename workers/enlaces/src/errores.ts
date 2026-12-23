@@ -102,7 +102,7 @@ export const CODIGOS = {
   "LLAVE-06": { clase: "grave", claves: ["llF5TituloCelular", "llF5TituloCompu"] },
   "LLAVE-07": { clase: "nuestro", claves: ["llAyudaTitulo", "llErrCuenta"] },
   "LLAVE-08": { clase: "nuestro", claves: ["llRegaloError"] },
-  "VER-01": { clase: "pasajero", claves: ["vChainNotConfirmed", "evTituloSinRed"] },
+  "VER-01": { clase: "pasajero", claves: ["vChainNotConfirmed", "evTituloSinRed", "sinLeer"] },
   "SITIO-01": { clase: "nuestro", claves: [] },
   "SITIO-02": { clase: "nuestro", claves: [] },
   "SITIO-03": { clase: "nuestro", claves: [] },
