@@ -137,7 +137,13 @@ El sello impide cambiar la lista **después**. No impide que se arme mal **desde
 
 El contrato v3 ([protocolo-v3.md](protocolo-v3.md)) tiene un contrato oficial en la red de prueba desde el 22 de diciembre de 2026, y ninguno en la principal. Esto es lo que cierra, lo que abre y lo que sigue abierto. Los pasos con que se mira cada cosa están en su §13.2.
 
-**Lo que esta tabla dice de la página de comprobar todavía no está a la vista de nadie.** El recibo ya se arma y se revisa (`src/recibo-v3`), y el de una noche de verdad en la red de prueba da verde, y rojo si se le cambia algo ([deployments.md](deployments.md#la-noche-en-la-red-de-prueba)). Pero ninguna página lee la v3, y el sitio todavía no abre eventos v3. Hasta que eso esté, «se ve», «a la vista» y «cubierto al comprobar» valen para quien haga la cuenta por su lado, con la especificación.
+**Qué de esta tabla ya mira la página.** `verificar.html` comprueba el recibo de un evento v3 ([recibo-v3.md](recibo-v3.md#la-página-que-comprueba)): rehace cada tanda y le pregunta a la red por sus transacciones, el código del contrato, el cierre, otra apertura del mismo número y otro evento con la misma lista. Todavía no mira tres cosas, y ahí «se ve» y «a la vista» valen para quien haga la cuenta por su lado, con la especificación:
+
+- la hora de los bloques de al lado de cada sello y quién los propuso (la fila del validador que atrasa la hora),
+- cuánto después del número se declaró una ausencia, y con qué cuenta se declaró o se retiró a alguien. Que pasó sí lo muestra,
+- lo que ya no está en los avisos de la red, que duran unos 7 días. En un evento más viejo no puede buscar otra apertura ni otro evento con la misma lista: lo dice en el mismo verde. Con la clave durable no nombra otra apertura, porque no puede haberla.
+
+El sitio todavía no abre eventos v3: los que hay se jugaron con `scripts/noche-v3.mjs`, en la red de prueba.
 
 | Amenaza | Estado | Por qué |
 |---|---|---|
