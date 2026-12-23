@@ -181,6 +181,12 @@ export interface Env {
    * Solo se lee con `GRATIS_MES=1`.
    */
   GRATIS_MES_TOPE?: string;
+  /**
+   * El evento entero cuenta como un solo sorteo oficial (`eventos.ts`): solo `1` lo prende (y solo en mainnet con `ALTAS`), con los
+   * topes de 12 sellos por día y 60 por mes de cada persona. `0` o vacía: cada sello gasta lo suyo, como siempre. Un evento que ya
+   * estaba abierto al apagarla sigue hasta su hora 12, porque ya se pagó.
+   */
+  EVENTO_CUENTA_UNO?: string;
   /** Los sorteos oficiales que recibe quien organiza una campaña al pagar su comisión (de 1 a 10). Vacía: 3. */
   ORGANIZADORA_SORTEOS?: string;
   /** Cuántos días valen esos sorteos (de 1 a 30). Vacía: 7. */
@@ -368,6 +374,10 @@ export interface Config {
    * primer regalo no cuenta. Un ajuste en caliente lo reemplaza.
    */
   gratisMesTope: number;
+  /** El evento entero cuenta como un solo sorteo oficial (`EVENTO_CUENTA_UNO=1`, en mainnet con `ALTAS`). */
+  eventoCuentaUno: boolean;
+  /** La variable está prendida pero las tablas de los eventos no se pudieron crear: vale la regla de antes (`segunSusTablas`). */
+  eventoSinTablas?: true;
   /**
    * Lo que da el acceso automático de quien organiza una campaña (`POST /v1/alta/organizadora`): cuántos sorteos, por cuántos días,
    * y cuántas cuentas se admiten en 24 horas. Null fuera de mainnet, sin ALTAS o con una variable mal escrita: la ruta no atiende.
@@ -694,6 +704,14 @@ function soloDigitos(s: string | undefined, porDefecto: number): { valor: number
   return /^\d{1,15}$/.test(t) ? { valor: Number(t), mal: false } : { valor: porDefecto, mal: true };
 }
 
+/**
+ * La configuración con el evento que cuenta como uno según sus tablas: si no se pudieron crear, la regla no existe para nadie. Es el
+ * único lugar que lo decide, para lo que se cuenta, los topes, el estado de cada cuenta y Precios: nunca dice eventos quien cuenta sorteos.
+ */
+export function segunSusTablas(cfg: Config, listos: boolean): Config {
+  return cfg.eventoCuentaUno && !listos ? { ...cfg, eventoCuentaUno: false, eventoSinTablas: true } : cfg;
+}
+
 export function leerConfig(env: Partial<Env>): Config {
   const red: NombreRed = env.RED === "mainnet" ? "mainnet" : "testnet";
   const d = deployments[red] as { contractId?: string; networkPassphrase?: string } | null;
@@ -890,6 +908,7 @@ export function leerConfig(env: Partial<Env>): Config {
     reservaRegalo: reservaRegalo.valor,
     gratisMes,
     gratisMesTope: gratisMes && gratisMesTope.mal ? 0 : gratisMesTope.valor,
+    eventoCuentaUno: altas && prende(env.EVENTO_CUENTA_UNO),
     organizadoras: altas && !organizadorasMal ? { sorteos: orgSorteos.valor, dias: orgDias.valor, porDia: orgPorDia.valor } : null,
     correoBienvenida: pideCorreo && correoDe !== null,
     correoDe,

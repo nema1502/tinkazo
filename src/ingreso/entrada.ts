@@ -29,9 +29,10 @@ import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
 import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { despuesDeSellar, leerEvento } from "../evento-cuenta";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
-import { marcarPrimerOficial } from "../ui/modo-ui";
+import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
@@ -227,7 +228,8 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   const antesDeSaber = misCuentas(red, persona, almacen()).cuentas.length;
   anotarMisCuentas(red, persona, r.estado.llaves.filter((x) => x.estado !== "creando" && x.estado !== "rechazada").map((x) => x.cuenta), almacen());
   const deOtroAparato = misCuentas(red, persona, almacen()).cuentas.length > antesDeSaber;
-  anotarDelMomento({ quedan: r.estado.sorteos.quedan, delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
+  anotarDelMomento({ quedan: r.estado.sorteos.quedan, evento: leerEvento(r.estado.evento), delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
+  avisarDelEvento();
   // La línea de que la cuenta tardaba (o de que se estaba retomando, o de que no se pudo) ya no dice la verdad.
   sacarLaLinea("inRetomandoTarda");
   sacarLaLinea("inRetomandoLinea");
@@ -372,11 +374,21 @@ function vigilar(p: PuenteDelSitio): void {
 /** La línea de junto a la tecla dice que no hay red: al volver, se saca (si sigue diciendo eso). */
 let avisoSinRed = false;
 
-/** Descuenta un sorteo de lo leído, si se sabía cuántos quedaban: nunca frena de más, y la lectura siguiente lo corrige. */
+/** La página se entera de lo que se supo del evento de hoy: la línea junto a la tecla lo dice (`ui/cupo-patrocinio.ts`). */
+const avisarDelEvento = (): void => void document.dispatchEvent(new CustomEvent("tinkazo:evento"));
+
+/**
+ * Descuenta un sorteo de lo leído, si se sabía cuántos quedaban: nunca frena de más, y la lectura siguiente lo corrige. Si el servicio
+ * cuenta el evento entero como uno, descuenta lo que gastó ese sello, que puede ser nada.
+ */
 function descontarUno(p: PuenteDelSitio): void {
   const persona = p.persona();
   const e = persona ? estadoDe({ red: p.red(), sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: true, ganadores: 1 }) : null;
-  if (persona && e && e.quedan !== null) anotarDelMomento({ quedan: Math.max(0, e.quedan - 1), de: persona });
+  if (!persona || !e || e.quedan === null) return;
+  if (!e.evento) return anotarDelMomento({ quedan: Math.max(0, e.quedan - 1), de: persona });
+  const premios = app.frozen?.numWinners ?? 1;
+  anotarDelMomento({ ...despuesDeSellar(e.evento, e.quedan, premios), de: persona });
+  avisarDelEvento();
 }
 
 /**
@@ -587,6 +599,8 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
     "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p))),
+    // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
+    "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     releer: () => void releer(p, true, true),
   });
 }

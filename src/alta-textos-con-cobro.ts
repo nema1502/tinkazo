@@ -290,6 +290,8 @@ export const TEXTOS_COBRO: Textos = {
     prPaqTerminos: "Qué comprás y cómo pedir una devolución",
     // La fila de la venta por unidad: el precio de cada sorteo y cuántos se compran de una vez, como los da el servidor.
     prPaqUnidadT: "Cada sorteo que organizás",
+    // La misma fila cuando el servicio cuenta el evento entero como uno.
+    prPaqEventoT: "Cada evento, con todos sus premios",
     prPaqUnidadPrecio: "{usdc} dólares digitales",
     prPaqUnidadPrecio1: "Un dólar digital",
     prPaqRango: "Comprás de {minimo} a {maximo}.",
@@ -323,6 +325,7 @@ export const TEXTOS_COBRO: Textos = {
     prPaqSinRespuesta: "We can't show the prices right now. Try again later.",
     prPaqTerminos: "What you buy and how to ask for a refund",
     prPaqUnidadT: "Each draw you run",
+    prPaqEventoT: "Each event, with all its prizes",
     prPaqUnidadPrecio: "{usdc} digital dollars",
     prPaqUnidadPrecio1: "One digital dollar",
     prPaqRango: "You buy from {minimo} to {maximo}.",

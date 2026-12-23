@@ -59,8 +59,9 @@ export type ResultadoDelEnvio =
   /**
    * No se selló: el portero dijo que no, o entró y falló. La lista sigue igual. `regalo`: se quedó sin sorteos oficiales y el
    * portero dice que los gratis están para pedir. `reintentarEn` (`ip`): hasta cuándo el portero frena los intentos seguidos, en ms.
+   * `liberaEn` (`cupo-mes`): cuándo vuelve el tope de sellos de la persona, en ms.
    */
-  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado; regalo?: true; reintentarEn?: number }
+  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado; regalo?: true; reintentarEn?: number; liberaEn?: number }
   /** No entró ni puede entrar (la firma venció sin que el portero la recibiera). La lista sigue igual. */
   | { tipo: "no-entro"; sello: SelloFirmado }
   /** A la ronda le quedan menos de 55 s: no se manda nada más (F6). */
@@ -251,7 +252,8 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
       if (!r.pudoSalir) {
         const regalo = r.motivo === "sin-sorteos" && r.cuerpo.regalo === true ? { regalo: true as const } : {};
         const hasta = r.motivo === "ip" ? Number((r.cuerpo as { reintentarEn?: unknown }).reintentarEn) : Number.NaN;
-        return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello, ...regalo, ...(Number.isFinite(hasta) ? { reintentarEn: hasta } : {}) };
+        const vuelve = r.motivo === "cupo-mes" ? Number((r.cuerpo as { liberaEn?: unknown }).liberaEn) : Number.NaN;
+        return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello, ...regalo, ...(Number.isFinite(hasta) ? { reintentarEn: hasta } : {}), ...(Number.isFinite(vuelve) ? { liberaEn: vuelve } : {}) };
       }
     }
     // Pudo haber salido (un corte, un 500, un 502 sin saber, una respuesta fuera del contrato): se pregunta antes de nada.

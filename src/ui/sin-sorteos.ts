@@ -380,7 +380,8 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
         await mostrarSinPatrocinio({ motivo: "cupo-cuenta", que: "sellos", ...(a.liberaEn !== undefined ? { liberaEn: a.liberaEn } : {}) });
         return false;
       case "cerrado":
-        await mostrarSinPatrocinio({ motivo: "cerrado" });
+        // El servicio anda y no tiene lugar hoy: se dice eso, y no que no contesta.
+        await mostrarSinPatrocinio({ motivo: a.motivo === "sin-lugar" ? "sin-lugar" : "cerrado" });
         return false;
     }
   }

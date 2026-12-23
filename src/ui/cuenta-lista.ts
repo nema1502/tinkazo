@@ -61,6 +61,7 @@ import { recordarMedio } from "./medio-de-pago";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { SIN_RESPUESTA, cancelo, codigoMalo, conTope, mailOk, noPermitido } from "./proteger-cuenta";
 import { avisarError } from "../errores/aviso";
+import { contarSegunPrecios } from "./evento-segun-precios";
 
 /**
  * «Dejá tu cuenta lista»: el paso a pantalla completa y obligatorio del modo Oficial.
@@ -1780,7 +1781,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (st.corre === null) armarLento();
     pintar();
     // Lo que se vende, a la par del acceso: la caja no ofrece un paquete que el servidor no vende ahora.
-    const ofertaLeida = leerLaOferta();
+    // Con las palabras de los precios (sorteos o eventos): una cuenta nueva todavía no tiene de dónde saberlo.
+    const ofertaLeida = Promise.all([leerLaOferta(), conTopeSimple(contarSegunPrecios(() => !cerrado), TOPE_LECTURA_MS).catch(() => false)]);
     let r: ResultadoDeAlta<EstadoDeAlta>;
     try {
       r = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);

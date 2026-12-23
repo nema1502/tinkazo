@@ -52,6 +52,7 @@ import { claveNombre } from "./gamecard";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { claveDeLaEspera } from "./pasos";
 import { pintarEspera, precargarEsperaViva } from "./espera-viva/index";
+import { AVISO_CAMBIO_SOLO } from "../evento-cuenta";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
 import { ponerPremio, recordarPremio } from "./premios";
@@ -1105,6 +1106,11 @@ export function refreshFreezeLabel(): void {
   }
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+// Se cerró el evento de hoy, volvió el tope con la página quieta o cambió cuántos ganan (`cupo-patrocinio.ts`): la tecla lo dice antes
+// del toque. Nunca con un sello en curso.
+document.addEventListener(AVISO_CAMBIO_SOLO, () => {
+  if (!sellandoYa) refreshFreezeLabel();
+});
 
 /**
  * Lo que el toque de Sellar va a necesitar, bajado y leído con la página quieta (#576, `docs/ux.md`, principio 9): la espera en
