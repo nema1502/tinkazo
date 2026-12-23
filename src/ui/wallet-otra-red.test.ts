@@ -160,6 +160,27 @@ describe("con el modo Oficial, la billetera en la otra red", () => {
     expect(aviso()).not.toBeNull();
   });
 
+  it("con una ventana del mundo abierta, el aviso sale adentro, y al cerrarla queda en la página", async () => {
+    const { ui } = await conFreighter();
+    aviso()?.remove();
+    const ventana = document.createElement("dialog");
+    ventana.setAttribute("open", "");
+    document.body.append(ventana);
+    // Fuera del mundo, donde siempre.
+    await ui.frenarPorOtraRed();
+    expect(ventana.contains(aviso())).toBe(false);
+    aviso()?.remove();
+    document.body.setAttribute("data-mundo-vivo", "");
+    try {
+      await ui.frenarPorOtraRed();
+      expect(aviso()?.parentElement).toBe(ventana);
+      ventana.removeAttribute("open");
+      await vi.waitFor(() => expect(aviso()?.parentElement).toBe(document.body));
+    } finally {
+      document.body.removeAttribute("data-mundo-vivo");
+    }
+  });
+
   it("si ya la cambió, sigue sin frenar, deja sellar y el aviso de otra red se va", async () => {
     const { ui } = await conFreighter();
     expect(aviso()).not.toBeNull();

@@ -1,10 +1,10 @@
-import { avatarTinta } from "../../avatar";
 import { onLangChange, t } from "../../i18n";
 import { modesVisible } from "../../modos/bandera";
 import { contar } from "../../participaciones";
 import { canonicalList } from "../../protocol/canonical";
 import { app } from "../../state";
 import { textoDeLaTecla } from "../boton-de-sellar";
+import { dibujoDeLaHoja, vestirCaras } from "../cara-de-persona";
 import { lugarDelNombre } from "../columnas";
 import { CUENTA_TAPADA } from "../cuenta-tapada";
 import { diceLoDeAntes } from "../tecla-cerrada";
@@ -171,8 +171,10 @@ let conIdioma = false;
 
 const conBandera = (): boolean => document.body.dataset.ficha === FICHA_MOMENTOS;
 const enElStand = (): boolean => document.body.dataset.stand === "1";
-/** ¿La hoja y la mesa van juntas? Sin `matchMedia` (las pruebas), como en el celular. */
-const unaPantalla = (): boolean => typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches;
+/** El stand con la cara de siempre no usa la mesa. En la pantalla del mundo (#773) sí: es el mismo lugar (`../mundo/stand.ts`). */
+const standSinMesa = (): boolean => enElStand() && document.body.dataset.mundo !== "1";
+/** ¿La hoja y la mesa van juntas? En la pantalla del mundo (#773), siempre. Sin `matchMedia` (las pruebas), como en el celular. */
+const unaPantalla = (): boolean => document.body.dataset.mundo === "1" || (typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches);
 const modoDelSorteo = (): string => document.getElementById("modo-botones")?.dataset.modo ?? "sorteo";
 
 /** Lo que todavía no es de un momento: el panel de una campaña o el registro de equipos a la vista. Ahí la ficha es la de siempre. */
@@ -376,7 +378,8 @@ function atarElFreno(tecla: HTMLElement, mesa: HTMLElement, freno: HTMLElement, 
 function pintarElFreno(l: LecturaDeMomentos): void {
   if (!armado) return;
   const tecla = document.getElementById("btn-freeze");
-  const razon = modoDelSorteo() === "sorteo" && !l.sellada && !l.revelado && hayMesa(l) ? armado.premios.freno(l.nombres) : null;
+  // En el stand no hay premios: nada frena por ellos.
+  const razon = !enElStand() && modoDelSorteo() === "sorteo" && !l.sellada && !l.revelado && hayMesa(l) ? armado.premios.freno(l.nombres) : null;
   const texto = razon ? `${razon}.` : "";
   if (armado.freno.textContent !== texto) armado.freno.textContent = texto;
   // El renglón que frena, para llevar el foco ahí si igual se toca la tecla.
@@ -452,9 +455,7 @@ function pintarLaPlegada(nombres: readonly string[]): void {
       b.type = "button";
       b.className = "mesa-plegada-renglon";
       rotularRenglon(b, nombre);
-      const dibujo = document.createElement("span");
-      dibujo.className = "columna-dibujo";
-      dibujo.append(avatarTinta(nombre));
+      const dibujo = dibujoDeLaHoja(nombre);
       const n = document.createElement("span");
       n.className = "columna-nombre";
       n.textContent = nombre;
@@ -463,6 +464,7 @@ function pintarLaPlegada(nombres: readonly string[]): void {
       return li;
     }),
   );
+  vestirCaras(ol, () => nombres);
   // Al llegar los nombres, los renglones de la hoja plegada se escriben como los de la hoja. Al abrir, no.
   const viejos = new Set((antes ?? "").split("\n"));
   if (antes !== undefined) escribir([...ol.querySelectorAll<HTMLLIElement>("li")].filter((li) => !viejos.has(li.dataset.nombre ?? "")), "escribir");
@@ -899,7 +901,7 @@ function pintarLaTecla(): void {
   ajustarLaLinea();
   // El Listo: con todo en orden la tecla se enciende con su aro. Nunca con la lista cerrada.
   const l = leer();
-  const enciende = ico === "candado" && clave === "freeze" && !(tecla as HTMLButtonElement).disabled && tecla.dataset.frenoMesa !== "1" && hayMesa(l) && !l.sellada && !l.revelado;
+  const enciende = ico === "candado" && (clave === "freeze" || clave === "standEmpezar") && !(tecla as HTMLButtonElement).disabled && tecla.dataset.frenoMesa !== "1" && hayMesa(l) && !l.sellada && !l.revelado;
   if (tecla.classList.contains("lista") !== enciende) tecla.classList.toggle("lista", enciende);
 }
 
@@ -928,8 +930,11 @@ function pintar(): void {
   pintarElTitulo(l.nombres);
   pintarLaLista(l, m, juntas);
   pintarElModo();
-  if (m === "mesa" && antes !== "mesa") a.premios.cargar(l.nombres);
-  a.premios.pintar(l.nombres);
+  // El stand no tiene premios, y sus renglones moverían cuántos salen, que ahí se recuerda de una ronda a la otra.
+  if (!enElStand()) {
+    if (m === "mesa" && antes !== "mesa") a.premios.cargar(l.nombres);
+    a.premios.pintar(l.nombres);
+  }
   pintarLaPlegada(nombresDeLaLista());
   pintarElFreno(l);
   rescatarElFoco();
@@ -952,7 +957,9 @@ function pintar(): void {
 /** Al llegar a un momento por pedido de la persona: el foco va a su título y el lector oye dónde está, una vez. */
 function llegar(m: Momento, anuncio?: string): void {
   if (!armado) return;
-  armado.titulos[m].focus({ preventScroll: true });
+  // En la pantalla del mundo el título de la mesa solo lo oye el lector (#773): el foco va al nombre del juego, que se ve. Nunca a Sortear.
+  const juego = m === "mesa" ? document.querySelector<HTMLButtonElement>("body[data-mundo-vivo] .mu-ver:not(:disabled)") : null;
+  (juego ?? armado.titulos[m]).focus({ preventScroll: true });
   const aviso = document.getElementById("sig-aviso");
   if (!aviso) return;
   aviso.textContent = anuncio ?? anuncioDe(m, { ...leer(), en: m }, t);
@@ -1065,7 +1072,7 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   const ubicar = (): void => {
     const foco = document.activeElement;
     const estaba = armado !== null;
-    if (enElStand() || hayAlgoAparte()) desarmar();
+    if (standSinMesa() || hayAlgoAparte()) desarmar();
     else if (armar()) pintar();
     if (estaba === (armado !== null) || !(foco instanceof HTMLElement) || foco === document.body) return;
     const reemplazo = foco.id === "btn-mas-formas" ? lugarDeMasFormas() : null;
@@ -1083,7 +1090,7 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
     onLangChange(() => pintar());
   }
   const mo = new MutationObserver(ubicar);
-  mo.observe(document.body, { attributes: true, attributeFilter: ["data-stand"] });
+  mo.observe(document.body, { attributes: true, attributeFilter: ["data-stand", "data-mundo"] });
   quitar.push(() => mo.disconnect());
   const sec = document.getElementById("sec-participants");
   if (sec) {

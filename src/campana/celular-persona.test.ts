@@ -11,6 +11,7 @@ import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular
 import { campanaDeEjemplo } from "./ejemplo";
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
+import type { ParaComprobar } from "./comprobar-panel";
 import { TEXTOS_CAMPANA } from "./textos";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
@@ -543,6 +544,52 @@ describe("una campaña de personas: el resultado", () => {
     expect(mundo.raiz.querySelectorAll("#cmp-estado button")).toHaveLength(0);
     expect(texto(mundo, "#cmp-estado") ?? "").not.toContain("Recibir mi premio");
     expect(recibir).not.toHaveBeenCalled();
+  });
+
+  it("puede cotejar las líneas publicadas sin revelar una cuenta ni cambiar el código", async () => {
+    const abrirPanel = vi.fn((_: ParaComprobar) => () => undefined);
+    const { mundo } = await montarPersona({
+      ...sorteada(true),
+      yo: async () => ({ ...propio("sorteada"), gano: true, codigo: "1234", sorteo: "7", ronda: 1000 }),
+      resultado: async () => ({ ganadoras: [LINEA], comprobante: "/verificar.html#abc" }),
+      bajarComprobacion: async () => ({ abrirPanel }),
+    }, adentro());
+    const boton = () => mundo.raiz.querySelector<HTMLButtonElement>("[data-comprobar]");
+    await mundo.volver();
+    expect(abrirPanel).not.toHaveBeenCalled();
+    boton()!.click();
+    await asentar();
+    const para = abrirPanel.mock.calls[0]?.[0];
+    expect(para?.quien).toBe("anonima");
+    expect(para?.consulta()).toMatchObject({ persona: null, ganadoras: [LINEA] });
+    expect(texto(mundo, "#cmp-estado")).toContain("1234");
+    expect(texto(mundo, "#cmp-estado")).not.toContain(LINEA);
+  });
+
+  it.each(["red", null] as const)("si el pedido del resultado falla (%s) coteja con la lista de antes, y sin ninguna queda el enlace", async (falla) => {
+    const abrirPanel = vi.fn((_: ParaComprobar) => () => undefined);
+    const comprobante = "/verificar.html#abc";
+    const resultado = vi.fn(async (): ReturnType<DepsDelCelular["resultado"]> => ({ ganadoras: [LINEA], comprobante }));
+    const montar = (memoria: Storage) => montarPersona({ ...sorteada(false), resultado, bajarComprobacion: async () => ({ abrirPanel }) }, memoria);
+    const { mundo } = await montar(adentro());
+    const boton = () => mundo.raiz.querySelector<HTMLButtonElement>("[data-comprobar]");
+    expect(boton()).not.toBeNull();
+    resultado.mockResolvedValue(falla);
+    const antes = resultado.mock.calls.length;
+    await mundo.volver();
+    await mundo.disparar(15_000);
+    expect(resultado.mock.calls.length).toBeGreaterThan(antes);
+    boton()!.click();
+    await asentar();
+    expect(abrirPanel.mock.calls[0]?.[0].consulta()).toMatchObject({ ganadoras: [LINEA] });
+
+    // Al recargar, el recuerdo trae el comprobante y nunca se leyó quiénes salieron.
+    const memoria = adentro();
+    guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "sorteada", resultado: "otra", comprobante, guardado: AHORA });
+    const otra = (await montar(memoria)).mundo;
+    expect(texto(otra, "#cmp-estado h1")).toBe("Salió otra persona.");
+    expect(otra.raiz.querySelector("[data-comprobar]")).toBeNull();
+    expect(otra.raiz.querySelector(`#cmp-estado a[href="${comprobante}"]`)).not.toBeNull();
   });
 
   it("quien no ganó ve que salió otra persona, con la forma de siempre", async () => {

@@ -3,25 +3,27 @@ import { musicHold } from "../../music";
 import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
-import { entradaVacia, type EntradaGuajojo, type PersonaG } from "../tres/guajojo-3d-mapa";
+import { ID_AVE, entradaVacia, type EntradaGuajojo } from "../tres/guajojo-3d-mapa";
 import { anchoMarcador, crearJuego, hashDe, medidasMarcador, reservaDeMarcas, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { MARCADOR } from "./kit/marcador";
 import { mountPixi } from "./stage";
 import {
-  T_AMANECER, Z_META, Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, geoDe, miradaDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
+  Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, geoDe, miradaDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
   type Ciclo, type Datos, type Geo,
 } from "./guajojo-plan";
+import { albaDe, llenarEntrada, ojosDe, oscuroDe } from "./guajojo-entrada";
+import { DURA_TURNO, cajaDeCabezaDelAve, elAveSeTapa, turnosDeLaNoche, type TurnosDeNombres } from "./guajojo-nombres";
 import { TEXTOS } from "./guajojo-textos";
 
 /**
  * Guajojó: la escena.
  *
- * Un sendero del monte de noche, visto desde atrás del grupo. Al fondo, el palo
- * seco donde está el guajojó: de día es la punta de un palo, de noche abre dos
- * ojos amarillos. Mientras canta se camina; cuando calla, quietos, y la mirada
- * barre el sendero. Al que no le alcanza el freno pisa una ramita y se sienta en
- * la hinchada. Gana quien llega de pie al amanecer.
+ * La noche en vela, en el curichi: al fondo, el tronco seco donde está el guajojó,
+ * que parece una rama hasta que abre dos ojos amarillos. Cada quien tiene su vela.
+ * El canto da sueño, y a quien se le cierran los ojos se le apaga la vela, se
+ * acurruca y las luciérnagas lo tapan. La última persona en vela ve amanecer, y el
+ * guajojó vuela para ella y le deja una pluma de oro.
  *
  * Todo lo que no es dibujo lo hace el kit (`./kit`): el montaje, la cámara con
  * sus cinco arcos, el foco de quien gana, los subtítulos con cola, el contador
@@ -30,15 +32,15 @@ import { TEXTOS } from "./guajojo-textos";
  * segundo `t`: la misma ronda dibuja los mismos cuadros, y saltar da lo mismo que
  * mirar. La leyenda del guajojó no se cuenta acá: va en la tarjeta de después.
  *
- * El ave es un palo seco que abre los ojos, como es de verdad: sin alas ni pico de
- * caricatura. La noche es de medios tonos para que no se queme en un proyector;
- * solo brillan los ojos y los farolitos.
+ * Lo que se ve de verdad es el 3D (`../tres/guajojo-3d.ts`), que dibuja la noche
+ * entera. El dibujo de acá es el respaldo de un equipo que se quedó sin él: cuenta
+ * lo mismo a la misma hora, con las mismas palabras.
  */
 
 const INK = 0x1a1330;
 const TINTA_NOCHE = 0x0a0d24;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-/** Cuánto dura a la vista el nombre de quien se acaba de sentar (con el fundido al final). */
+/** Cuánto dura a la vista el nombre de quien se acaba de dormir (con el fundido al final). */
 const T_NOMBRE = 1.8;
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (v: number): number => {
@@ -68,7 +70,7 @@ interface Persona {
 
 interface Escena {
   raiz: Container;
-  /** Cielo, cerros, árboles, sendero: lo que no se mueve, con un tinte que se oscurece al callar. */
+  /** Cielo, copas, orilla y agua: lo que no se mueve, con un tinte que se oscurece al callar. */
   fijo: Container;
   cielo: Graphics;
   sol: Graphics;
@@ -77,9 +79,10 @@ interface Escena {
   haz: Graphics;
   gente: Container;
   bichos: Graphics;
-  ramitas: Graphics;
+  /** El humo de las velas que se apagan y las luciérnagas que tapan a quien duerme. */
+  sueno: Graphics;
   personas: Persona[];
-  /** Los nombres de los que acaban de sentarse, grandes y pegados a donde pasó. */
+  /** Los nombres de quienes acaban de dormirse, grandes y pegados a donde pasó. */
   chips: Map<number, Container>;
   capaChips: Container;
   /** Cómo se llama cada uno en las fichas: el nombre y el primer apellido. */
@@ -88,8 +91,10 @@ interface Escena {
   v3: Vista3D<EntradaGuajojo> | null;
   entrada3: EntradaGuajojo | null;
   tCorona: number | null;
-  /** Qué ciclos ya dieron su sacudón de cámara. */
-  craqueados: Set<number>;
+  /** Los nombres de cada turno: se eligen una vez, así no titilan. Son de esta pantalla (`noche` cambia con ella). */
+  turnos?: { noche: EntradaGuajojo["noche"]; son: TurnosDeNombres };
+  /** Dónde está quien gana en la pantalla del 3D: lo pide el foco del plan. */
+  focoEn3D(): { x: number; y: number; r: number } | null;
   musica: boolean;
 }
 
@@ -160,7 +165,7 @@ function volverA2D(k: Kit): void {
   k.S.rearmar?.();
 }
 
-/** La definición del juego. Con `tres` (el 3D) el lienzo queda transparente y el sendero lo dibuja three.js; el 2D sigue decidiendo todo. */
+/** La definición del juego. Con `tres` (el 3D) el lienzo queda transparente y el curichi lo dibuja three.js; el 2D sigue decidiendo todo. */
 const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> => ({
   id: "guajojo",
   textos: TEXTOS,
@@ -186,7 +191,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     const cielo = new Graphics();
     const sol = new Graphics();
     fijo.addChild(cielo, sol);
-    // Los cerros y los árboles del horizonte, en dos capas.
+    // Las copas del horizonte, en dos capas.
     const lejos = new Graphics();
     const cerros: number[] = [-W, g.yH + 2];
     for (let i = 0; i <= 40; i++) cerros.push(-W + (i / 40) * W * 3, g.yH - (0.03 + 0.07 * hashDe(i, 31)) * g.alto);
@@ -194,24 +199,23 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     lejos.poly(cerros).fill(noche ? 0x151b3b : 0x3a2e63);
     for (let i = 0; i < 26; i++) arbol(lejos, -W * 0.4 + (i / 25) * W * 1.8 + hashDe(i, 3) * 40, g.yH + 4, g.alto * (0.12 + 0.08 * hashDe(i, 4)), noche ? 0x0f1430 : 0x2b2250);
     fijo.addChild(lejos);
-    // El suelo y el sendero, en perspectiva.
+    // El agua quieta, en perspectiva, con las hojas de victoria por donde se llega al ave.
     const suelo = new Graphics();
-    suelo.rect(-W, g.yH, W * 3, p.h * 3).fill(noche ? 0x14301f : 0x2f5236);
-    const a = proyectar(g, -1.0, -0.22), b = proyectar(g, 1.0, -0.22), c = proyectar(g, 1.0, 1.1), e = proyectar(g, -1.0, 1.1);
-    suelo.poly([a.x, a.y, b.x, b.y, c.x, c.y, e.x, e.y]).fill(noche ? 0x4a4338 : 0x7b6650);
-    // Los bordes del sendero y las matas, que se agrandan al acercarse.
+    suelo.rect(-W, g.yH, W * 3, p.h * 3).fill(noche ? 0x12324a : 0x7a5a86);
+    const a = proyectar(g, -1.25, -0.22), b = proyectar(g, 1.25, -0.22), c = proyectar(g, 1.25, 1.1), e = proyectar(g, -1.25, 1.1);
+    suelo.poly([a.x, a.y, b.x, b.y, c.x, c.y, e.x, e.y]).fill(noche ? 0x0b2236 : 0x5c4574);
+    // Los juncos de la orilla, que se agrandan al acercarse.
     for (let i = 0; i < 70; i++) {
       const z = hashDe(i, 41) * 1.05 - 0.08;
       const lado = i % 2 ? 1 : -1;
-      const q = proyectar(g, lado * (1.02 + 0.35 * hashDe(i, 42)), z);
+      const q = proyectar(g, lado * (1.27 + 0.35 * hashDe(i, 42)), z);
       const h = g.cuerpo * q.s * (0.16 + 0.16 * hashDe(i, 43));
       suelo.poly([q.x - h * 0.9, q.y, q.x - h * 0.3, q.y - h * 1.2, q.x, q.y - h * 0.5, q.x + h * 0.4, q.y - h * 1.4, q.x + h, q.y]).fill(noche ? 0x0d2a1a : 0x254a2d);
     }
-    // Ramitas caídas en el sendero: se ven y se oyen cuando se pisan.
-    for (let i = 0; i < 26; i++) {
-      const q = proyectar(g, (hashDe(i, 51) - 0.5) * 1.7, hashDe(i, 52) * 0.9);
-      const l = g.cuerpo * q.s * (0.1 + 0.1 * hashDe(i, 53));
-      suelo.moveTo(q.x - l, q.y).lineTo(q.x + l, q.y - l * 0.3).stroke({ width: Math.max(1, 2 * q.s * p.k), color: noche ? 0x2a2018 : 0x4a3626, alpha: 0.9 });
+    for (let i = 0; i < 60; i++) {
+      const q = proyectar(g, ((i % 9) / 8 - 0.5) * 2.1 + 0.12 * (Math.floor(i / 9) % 2), 0.02 + (Math.floor(i / 9) / 7) * 0.96);
+      const l = g.cuerpo * q.s * 0.24;
+      suelo.ellipse(q.x, q.y, l, l * 0.3).fill(noche ? 0x2c6b4a : 0x5d8a5a).stroke({ width: Math.max(1, 2 * q.s * p.k), color: noche ? 0x7fb08a : 0xd9a0a8, alpha: 0.6 });
     }
     // Los árboles de al lado, grandes y oscuros, que enmarcan.
     const marco = new Graphics();
@@ -227,8 +231,8 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     const bichos = new Graphics();
     const gente = new Container();
     gente.sortableChildren = true;
-    const ramitas = new Graphics();
-    raiz.addChild(fijo, palo, haz, gente, ramitas, ojos, bichos);
+    const sueno = new Graphics();
+    raiz.addChild(fijo, palo, haz, gente, sueno, ojos, bichos);
     haz.blendMode = "add";
     bichos.blendMode = "add";
 
@@ -242,25 +246,33 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     const capaChips = new Container();
     S.hud.addChild(capaChips);
     k.cam.cut(p.w / 2, (p.top + p.bottom) / 2, 1);
-    // El 3D (si está prendido y arrancó): el fondo y el sendero del 2D se apagan, y la cámara y los nombres siguen siendo los de siempre.
+    // El 3D (si está prendido y arrancó): el dibujo del 2D se apaga, y la cámara y los nombres siguen siendo los de siempre.
     const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
       raiz.visible = false;
       S.bg.visible = false;
     }
-    const entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, completa, Array.from({ length: d.n }, (_, i) => S.color(i))) : null;
+    const entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, Array.from({ length: d.n }, (_, i) => S.color(i)), k.nombres, d.ciclos.length) : null;
     const esc: Escena = {
-      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, ramitas, personas, chips: new Map(), capaChips, cortos: nombresDelJuego(k.nombres), v3, entrada3,
-      tCorona: previa?.tCorona ?? null, craqueados: previa?.craqueados ?? new Set(), musica: previa?.musica ?? false,
+      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, sueno, personas, chips: new Map(), capaChips, cortos: nombresDelJuego(k.nombres), v3, entrada3,
+      tCorona: previa?.tCorona ?? null, musica: previa?.musica ?? false,
+      focoEn3D() {
+        const q = this.v3?.pantallaDe(d.ganador);
+        // De la punta de la pluma a la hoja: el medio del cuerpo queda un poco más abajo de la mitad.
+        return q ? { x: q.x, y: q.y + q.alto * 0.66, r: Math.max(36 * p.k, q.alto * 0.42) } : null;
+      },
     };
     if (!previa) S.onCleanup(() => musicHold(false));
-    // Para el auditor de delatores (`?auditar=`): el brillo del farolito de cada persona. Si el de quien gana se distingue, la delata.
-    if (new URLSearchParams(location.search).get("auditar")) (window as unknown as { __faroles: () => number[] }).__faroles = () => esc.personas.map((pe) => pe.luz.alpha);
+    // Para el auditor de delatores (`?auditar=`): el brillo de la vela de cada persona, como se la dibujó en este cuadro, en 3D o en el
+    // respaldo. Si el de quien gana se distingue, la delata.
+    if (new URLSearchParams(location.search).get("auditar")) (window as unknown as { __faroles: () => number[] }).__faroles = () => (esc.v3 && esc.entrada3 ? esc.entrada3.gente.map((q) => q.brilla) : esc.personas.map((pe) => pe.luz.alpha));
     dibujarPalo(esc, g);
-    // Para el auditor de emoción: dónde queda quien gana en la pantalla, a los pies del palo.
+    // Para el auditor de emoción: dónde queda quien gana en la pantalla, al pie del ave.
     S.ganadorEn(() => {
-      const c = cajaDeCuerpo(g, 0, Z_META);
+      const q = esc.v3?.pantallaDe(d.ganador);
+      if (q) return { x: q.x - q.alto * 0.2, y: q.y + q.alto * 0.42, w: q.alto * 0.4, h: q.alto * 0.58 };
+      const c = cajaDeCuerpo(g, xDe(d, d.ganador, plan.duracion), zDe(d, d.ganador, plan.duracion));
       const z = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x;
       const s = k.cam.toScreen(c.x, c.y, p.w, p.h);
       return { x: s.x, y: s.y, w: c.w * z, h: c.h * z };
@@ -279,12 +291,9 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     const tau = e.tCorona === null ? -1 : t - e.tCorona;
     const { fase, ciclo } = faseDe(d, t);
 
-    // El silencio oscurece el monte: solo quedan los ojos y los farolitos.
+    // El silencio oscurece el monte: solo quedan los ojos y las velas.
     const callado = fase === "silencio" || (fase === "crac" && ciclo !== null);
-    const ult = ciclo?.ultimo === true;
-    const oscuro = ciclo && (fase === "silencio" || fase === "crac")
-      ? suave((t - ciclo.tSil0) / 0.35) * (1 - suave((t - (ciclo.t1 - 0.5)) / 0.5)) * (ult ? 0.5 : 0.36)
-      : 0;
+    const oscuro = oscuroDe(ciclo, fase, t);
     // La música se calla mientras el guajojó mira y vuelve en el uno del compás.
     const quiereCalla = callado && !k.coronado;
     if (quiereCalla !== e.musica) {
@@ -299,7 +308,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
 
     /* ------------------------------------------------------------- el cielo */
     // Antes del amanecer, el cielo; con el golpe, sale el sol.
-    const alba = tau >= 0 ? suave(tau / 1.8) : 0.5 * suave((t - d.tAmanecer0) / T_AMANECER);
+    const alba = albaDe(d, t, tau);
     const yH = g.yH;
     const bandas: [number, number, number][] = noche
       ? [[0x070a22, 0x5a6fb5, 0], [0x0e1438, 0xb8708d, 0.3], [0x1b2150, 0xf2a2a0, 0.5], [0x2f3470, 0xffd27a, 0.7]]
@@ -344,7 +353,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       const x = xDe(d, i, t);
       const sent = sentadaDe(d, i, t);
       const q = proyectar(g, x, z);
-      // La hinchada se acomoda en los costados de la pantalla, de a varios en fila, cada uno en su profundidad.
+      // Quienes duermen se acomodan en los costados de la pantalla, de a varios en fila, cada uno en su profundidad.
       const ts = d.sienta[i] as number;
       let sx = q.x;
       let sy = q.y;
@@ -364,10 +373,10 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       const marcha = Math.min(1, v / 0.05) * (1 - sent);
       const ph = z * 80;
       const sw = swayDe(d, i, t);
-      // El hincha se levanta con el amanecer, uno tras otro.
+      // Quien duerme se levanta con el amanecer, uno tras otro.
       const para = arriba ? suave((tau - 0.15 - 0.35 * hashDe(i, 17)) / 0.35) : 0;
       const sentado = sent * (1 - para);
-      const ganaEsta = i === d.ganador;
+      const ganaEsta = d.enVela.includes(i);
       let salto = 0;
       if (arriba && (para > 0.99 || ganaEsta)) salto = Math.abs(Math.sin(tau * 6.5 + hashDe(i, 18) * 6)) * 0.14;
       // Las piernas: alternadas al caminar, y una levantada al tambalear.
@@ -389,43 +398,23 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
         pe.brazoI.rotation = Math.sin(t * 5 + i) * 0.3;
         pe.brazoD.rotation = -Math.sin(t * 5 + i) * 0.3;
       }
-      if (e.entrada3) {
-        // Lo que el 3D viste: las mismas posiciones y los mismos ángulos que ya puso el 2D.
-        const o = e.entrada3.gente[i] as PersonaG;
-        o.x = x;
-        o.z = z;
-        o.piernaI = pe.piernaI.rotation;
-        o.piernaD = pe.piernaD.rotation;
-        o.escPiernaI = pe.piernaI.scale.y;
-        o.torsoRot = pe.torso.rotation;
-        o.torsoDy = pe.torso.y + 0.5;
-        o.brazoI = pe.brazoI.rotation;
-        o.brazoD = pe.brazoD.rotation;
-        o.sentado = sentado;
-      }
-      // El farolito de quien gana brilla igual que el de los demás de pie hasta que la ronda se corona: con más brillo desde el arranque, la sala
+      // La vela de quien gana brilla igual que la de los demás en vela hasta que la ronda se corona: con más brillo desde el arranque, la sala
       // aprendía el final mirando el más claro. En la final de tres, los que siguen en juego brillan igual entre sí.
-      pe.luz.alpha = (arriba && ganaEsta) || (hubo.has(i) && enPie.length <= 3) ? 1 : sentado > 0.5 ? 0.55 : 0.8;
+      pe.luz.alpha = (arriba && ganaEsta) || (hubo.has(i) && enPie.length <= 3) ? 1 : sentado > 0.5 ? 0 : 0.8;
       pe.luz.position.set(0.2, -0.42 + 0.3 * sentado - salto);
+      pe.farol.alpha = 1 - 0.7 * sentado;
       pe.sombra.alpha = 1 - 0.3 * sentado;
     }
 
     /* ----------------------------------------- el palo, los ojos y la mirada */
     const m = miradaDe(d, t);
-    if (e.entrada3) {
-      e.entrada3.cracs.length = 0;
-      e.entrada3.mira = null;
-    }
-    // En la llamada el ave abre los ojos un instante: enseña la regla antes de que empiece el canto.
-    const guino = t > 0.8 && t < 2.1 ? Math.sin((Math.PI * (t - 0.8)) / 1.3) * 0.9 : 0;
-    const ab = tau >= 0 ? 0 : m ? m.abierto : guino;
+    const ab = tau >= 0 ? 0 : ojosDe(d, t);
     e.haz.clear();
     dibujarOjos(e, g, ab, m ? m.x : 0);
     if (m && ab > 0.02 && tau < 0) {
-      // La mirada: un cono desde los ojos hasta el lugar del sendero que mira.
+      // La mirada: un cono desde los ojos hasta el lugar que mira.
       const zs = enPie.length ? enPie.map((i) => zDe(d, i, t)).sort((a, b) => a - b) : [0.5];
       const zMed = ciclo?.ultimo ? Z_ULTIMOS : Math.max(0.12, Math.min(0.85, zs[Math.floor(zs.length / 2)] as number));
-      if (e.entrada3) e.entrada3.mira = { x: m.x, z: zMed };
       const spot = proyectar(g, m.x, zMed);
       const ancho = g.mitad * spot.s * 0.17;
       const caja = cajaDelPalo(g);
@@ -436,7 +425,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       e.haz.ellipse(spot.x, spot.y, ancho * 1.4, ancho * 0.45).fill({ color: 0xffe27a, alpha: 0.2 * ab });
     }
 
-    /* ------------------------------------------------ luciérnagas y ramitas */
+    /* ------------------------------------- luciérnagas, humo y mantas */
     e.bichos.clear();
     const bichos = d.n > 64 ? 14 : 26;
     for (let i = 0; i < bichos; i++) {
@@ -448,28 +437,22 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       const r = (1.3 + 1.6 * q.s) * p.k;
       e.bichos.circle(bx, by, r * 3.2).fill({ color: 0xc8ff5a, alpha: 0.1 * pulso * (1 - alba)}).circle(bx, by, r).fill({ color: 0xeaff9a, alpha: 0.9 * pulso * (1 - alba) });
     }
-    e.ramitas.clear();
-    if (ciclo && fase !== "canto") {
-      for (let j = 0; j < ciclo.victimas.length; j++) {
-        const dt = t - (ciclo.tCae[j] as number);
-        if (dt < 0 || dt > 0.55 || j > 30) continue;
-        const i = ciclo.victimas[j] as number;
-        e.entrada3?.cracs.push({ x: xDe(d, i, ciclo.tCae[j] as number), z: zDe(d, i, t), dt, i });
-        const q = proyectar(g, xDe(d, i, ciclo.tCae[j] as number), zDe(d, i, t));
-        const l = g.cuerpo * q.s * 0.2;
-        const f = 1 - dt / 0.55;
-        // La ramita que se parte y las chispas del crac.
-        e.ramitas.moveTo(q.x - l * (1 + dt * 2), q.y - l * 0.2).lineTo(q.x - l * 0.1, q.y).moveTo(q.x + l * 0.1, q.y).lineTo(q.x + l * (1 + dt * 2), q.y - l * 0.3).stroke({ width: Math.max(1.5, 3 * q.s * p.k), color: 0xd9b27a, alpha: f });
-        for (let r = 0; r < 6; r++) {
-          const an = (r / 6) * Math.PI * 2 + hashDe(i, r);
-          const r0 = l * (0.4 + 2 * dt), r1 = l * (0.9 + 3 * dt);
-          e.ramitas.moveTo(q.x + Math.cos(an) * r0, q.y - l * 0.4 + Math.sin(an) * r0 * 0.6).lineTo(q.x + Math.cos(an) * r1, q.y - l * 0.4 + Math.sin(an) * r1 * 0.6).stroke({ width: Math.max(1, 2 * q.s * p.k), color: 0xffffff, alpha: f * 0.9 });
-        }
+    e.sueno.clear();
+    for (let i = 0; i < d.n; i++) {
+      const hace = t - (d.sienta[i] as number), pe = e.personas[i] as Persona;
+      if (hace < 0 || tau > 0.6) continue;
+      const x = pe.raiz.x, y = pe.raiz.y, l = pe.raiz.scale.y;
+      // El hilo de humo de su vela.
+      if (hace < 1.6) for (let j = 0; j < 7; j++) {
+        const f = j / 7, sube = Math.min(1, hace / 0.8);
+        if (f < sube) e.sueno.circle(x + l * (0.24 + 0.09 * Math.sin(f * 7 - t * 2)), y - l * (0.3 + 0.8 * f), l * (0.025 + 0.05 * f)).fill({ color: 0xc8d6ec, alpha: 0.5 * (1 - f) * (1 - hace / 1.6) });
       }
-      // En el primer crac de cada silencio, la cámara pega un golpe.
-      if (fase === "crac" && ciclo.victimas.length && t >= (ciclo.tCae[0] as number) && !e.craqueados.has(ciclo.c)) {
-        e.craqueados.add(ciclo.c);
-        k.cam.punch(ciclo.ultimo ? 0.06 : 0.035).shake((ciclo.ultimo ? 7 : 4) * p.k);
+      // Las luciérnagas que lo tapan como una manta.
+      const tapa = suave((hace - 0.5) / 1.1), cuantas = d.n > 40 ? 5 : 12;
+      for (let j = 0; j < cuantas; j++) {
+        const an = Math.PI * (1 + hashDe(i * 13 + j, 73)), rr = l * 0.3 * Math.sqrt(hashDe(i * 13 + j, 74)) + (1 - tapa) * l * 1.4;
+        const late = 0.45 + 0.55 * Math.abs(Math.sin(t * (0.9 + hashDe(j, 75)) + i + j));
+        e.sueno.circle(x + Math.cos(an) * rr, y - l * 0.02 + Math.sin(an) * rr * 0.9, l * 0.03).fill({ color: 0xd6ff7a, alpha: tapa * late });
       }
     }
 
@@ -477,22 +460,14 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     if (e.v3 && e.entrada3) {
       const en = e.entrada3;
       Object.assign(en, entradaBase(S, t));
-      en.geo = g;
-      en.alba = alba;
-      en.oscuro = oscuro;
-      en.ultimo = ult;
-      en.tau = tau;
-      // Quién gana se sabe recién con el golpe.
-      en.ganador = tau >= 0 ? d.ganador : -1;
-      en.ojos = ab;
-      en.pupila = m ? m.x : 0;
+      llenarEntrada(en, d, t, tau, (i) => xDe(d, i, t));
       e.v3.frame(en);
     }
     nombres(k, d, e, g, t, fase, ciclo, enPie);
   },
 
-  // La palabra de la sala («¡QUIETOS!»): aparece con los ojos del ave, al lado del palo, sin tapar el palo ni a nadie de los
-  // que siguen de pie (en el 3D, donde los dibujó su cámara).
+  // La palabra de la sala («¡DESPIERTOS!»): aparece con los ojos del ave, a su lado, sin taparla ni tapar a nadie de quienes siguen en
+  // vela (en el 3D, donde los dibujó su cámara).
   palabra(k, plan, e, t) {
     const d = plan.datos;
     const p = k.pantalla();
@@ -502,7 +477,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       const s = k.cam.toScreen(c.x, c.y, p.w, p.h);
       return { x: s.x, y: s.y, w: c.w * zc, h: c.h * zc };
     };
-    const palo = enPantalla(cajaDelPalo(g));
+    const palo = cajaDelAve(e) ?? enPantalla(cajaDelPalo(g));
     const duras: Caja[] = [palo];
     for (const i of enPieEn(d, t)) {
       const q = e.v3?.pantallaDe(i);
@@ -573,7 +548,16 @@ function dibujarOjos(e: Escena, g: Geo, abierto: number, mira: number): void {
   }
 }
 
-/** Los nombres: la lista de a ocho, los que siguen en el canto, y el de quien se acaba de sentar, pegado a donde pasó. */
+/** La cabeza del ave en la pantalla del 3D: ahí no va ningún nombre ni ninguna palabra. */
+function cajaDelAve(e: Escena): Caja | null {
+  const q = e.v3?.pantallaDe(ID_AVE);
+  return q ? cajaDeCabezaDelAve(q) : null;
+}
+
+/** Hasta cuántas personas se cuida que ningún nombre le tape la cara a nadie. Con más, las caras son muy chicas. */
+const CON_CARA = 24;
+
+/** Los nombres: la lista de a ocho, los que siguen en el canto, y el de quien se acaba de dormir, pegado a donde pasó. */
 function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, ciclo: Ciclo | null, enPie: number[]): void {
   const { S } = k;
   const p = k.pantalla();
@@ -591,33 +575,43 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
     });
   }
   let quienes: number[] = [];
+  /** Cuánto se corre cada nombre para no taparle la cara a otra persona, en píxeles. */
+  const corre = new Map<number, { x: number; y: number }>();
+  // Ningún nombre tapa la cara del ave ni el contador.
+  const reserva = reservaDeMarcas(k.nombres.length, S.u(), p.w);
+  // El contador lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas: se reserva lo que miden de verdad, desde donde
+  // el kit lo pone (`S.top() + 10u`, con su sombra), y no una altura de ojo.
+  const contador = { x: 0, y: S.top() + MARCADOR.y * S.u(), width: MARCADOR.x * S.u() + Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), k.nombres.length, { de: k.txt("marcadorDe"), cuantos: k.nombres.length }), S.u()) + 5 * S.u(), reserva.ancho), height: medidasMarcador(S.u()).alto + 5 * S.u() + reserva.alto };
   if (fase === "llamada" || fase === "lista") quienes = tandaDeLista(d, t);
-  // Al amanecer la ganadora camina sola al palo, con su nombre: la sala no la mira a ciegas.
-  else if (fase === "amanecer") quienes = [d.ganador];
+  // Al amanecer, el nombre de quienes llegaron en vela: la sala no los mira a ciegas. Con el golpe, el de una sola persona ya está en el cartel.
+  // Hasta el golpe van en el orden de la lista y no en el de los premios.
+  else if (fase === "amanecer") quienes = k.coronado ? (d.enVela.length === 1 ? [] : d.enVela.slice(0, 10)) : [...d.enVela].sort((a, b) => a - b).slice(0, 10);
   else {
-    // Hasta doce de los que siguen, rotando cada rato para que todos aparezcan.
+    // Hasta ocho de quienes siguen en vela, rotando cada rato para que todos aparezcan.
     const vivos = enPie.filter((i) => !recientes.has(i));
     const tope = ciclo?.ultimo ? 2 : p.retrato ? 5 : 8;
     const B = Math.max(1, Math.ceil(vivos.length / tope));
-    const turno = Math.floor(t / 0.9) % B;
-    quienes = vivos.filter((_, j) => j % B === turno);
-    if (ciclo?.ultimo) quienes = [d.ganador, d.rival].filter((i) => !recientes.has(i));
+    const turno = Math.floor(t / DURA_TURNO);
+    quienes = vivos.filter((_, j) => j % B === turno % B);
+    // Con hasta 24 personas se les ve la cara a todas: en cada turno van los nombres que no tapan a nadie, y a todas les toca.
+    const noche = e.v3 && d.n <= CON_CARA && !ciclo?.ultimo ? e.entrada3?.noche : null;
+    if (noche) {
+      if (e.turnos?.noche !== noche) e.turnos = { noche, son: turnosDeLaNoche(d, noche, e.cortos, { w: p.w, h: p.h, u: S.u(), tope, piso: p.bottom, contador: { x: contador.x, y: contador.y, w: contador.width, h: contador.height } }) };
+      const van = e.turnos.son.en(turno).filter((q) => enPie.includes(q.i));
+      for (const q of van) corre.set(q.i, { x: q.corre, y: q.baja });
+      quienes = van.map((q) => q.i);
+    }
+    if (ciclo?.ultimo) quienes = enPie.filter((i) => !recientes.has(i)).slice(0, 8);
   }
-  // Ningún nombre tapa los ojos del palo ni el contador.
-  const palo = cajaDelPalo(g);
+  const palo = cajaDelPalo(g), ave = cajaDelAve(e);
   const zc = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x;
   const pa = k.cam.toScreen(palo.x, palo.y, p.w, p.h);
-  const reserva = reservaDeMarcas(k.nombres.length, S.u(), p.w);
   const evitar = [
-    // Con el 3D, desde la corona el palo ya cerró los ojos y la cámara baja: la ficha de quien gana tiene que quedar sobre ella, no escondida por la caja del palo del 2D.
-    { x: pa.x, y: pa.y, width: e.v3 && k.coronado ? 0 : palo.w * zc, height: palo.h * zc * 0.55 },
-    // El contador lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas: se reserva lo que miden de verdad, desde donde
-    // el kit lo pone (`S.top() + 10u`, con su sombra), y no una altura de ojo.
-    { x: 0, y: S.top() + MARCADOR.y * S.u(), width: MARCADOR.x * S.u() + Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), k.nombres.length, { de: k.txt("marcadorDe"), cuantos: k.nombres.length }), S.u()) + 5 * S.u(), reserva.ancho), height: medidasMarcador(S.u()).alto + 5 * S.u() + reserva.alto },
+    ave ? { x: ave.x, y: ave.y, width: elAveSeTapa(fase, k.coronado) ? ave.w : 0, height: ave.h } : { x: pa.x, y: pa.y, width: palo.w * zc, height: palo.h * zc * 0.55 },
+    contador,
   ];
-  // El que acaba de sentarse: su nombre crece un rato donde pasó, sin tapar el contador ni pisar a otro.
+  // Quien acaba de dormirse: su nombre crece un rato donde pasó, sin tapar el contador ni pisar a otro.
   for (const c of e.chips.values()) c.visible = false;
-  const contador = evitar[1] as { x: number; y: number; width: number; height: number };
   const puestos: { x: number; y: number; w: number; h: number }[] = [];
   for (const i of recientes) {
     let c = e.chips.get(i);
@@ -651,7 +645,10 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
     puestos.push({ x: cx, y: cy, w: c.width, h: c.height });
     c.position.set(cx, cy);
   }
-  // Las etiquetas de los que siguen tampoco pisan los nombres de los que se sientan.
+  // Las etiquetas de quienes siguen tampoco pisan los nombres de quienes se duermen.
   for (const o of puestos) evitar.push({ x: o.x, y: o.y, width: o.w, height: o.h });
-  S.tags(k.nombres as string[], quienes, sobreLaCabeza, evitar);
+  S.tags(k.nombres as string[], quienes, (i) => {
+    const q = sobreLaCabeza(i), c = corre.get(i);
+    return q && c ? { x: q.x + c.x, y: q.y + c.y } : q;
+  }, evitar);
 }

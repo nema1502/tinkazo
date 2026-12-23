@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarioDePalos, horasDeLaPalabra, planPalos } from "./pinata-plan";
+import { AL_FRENTE, AL_FRENTE_PARADA, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, palosDeBase, planPalos, quienesCaen } from "./pinata-plan";
 
 const sueltan = (ps: ReturnType<typeof planPalos>): number[] => ps.filter((p) => !p.miss).map((p) => p.take);
 const fallos = (ps: ReturnType<typeof planPalos>): number => ps.filter((p) => p.miss).length;
@@ -100,5 +100,124 @@ describe("la palabra de la sala de la piñata: «¡DALE, DALE, DALE!» en dos mo
 
   it("sin palos no hay palabra", () => {
     expect(horasDeLaPalabra([])).toEqual([]);
+  });
+});
+
+/** Un azar sembrado (mulberry32), que cuenta cuántas veces se lo pidió. */
+function azar(semilla: number): { rng: () => number; pedidos: () => number } {
+  let a = semilla >>> 0, pedidos = 0;
+  return {
+    pedidos: () => pedidos,
+    rng: () => {
+      pedidos++;
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+  };
+}
+
+describe("quiénes atajan su dulce con los palos y quiénes quedan para el final", () => {
+  /** El orden de antes, escrito como estaba en el juego: con un solo premio no cambia ni un pedido de azar. */
+  const comoAntes = (n: number, gana: number, rival: number, rng: () => number): { caen: number[]; ultima: number } => {
+    const ultima = n >= 2 ? (rival === gana ? (gana + 1) % n : rival % n) : gana;
+    const rest = Array.from({ length: n }, (_, i) => i).filter((i) => i !== gana && i !== ultima);
+    for (let i = rest.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [rest[i], rest[j]] = [rest[j] as number, rest[i] as number];
+    }
+    return { caen: rest.reverse(), ultima };
+  };
+
+  it("con un premio salen en el mismo orden de siempre, con los mismos pedidos de azar", () => {
+    for (const n of [1, 2, 3, 12, 60, 200]) for (let s = 1; s <= 12; s++) {
+      const a = azar(s * 7919 + n), b = azar(s * 7919 + n), gana = (s * 31) % n, rival = (s * 17) % n;
+      expect(quienesCaen(n, [gana], rival, a.rng)).toEqual(comoAntes(n, gana, rival, b.rng));
+      expect(a.pedidos()).toBe(b.pedidos());
+      expect(palosDeBase(n, Math.max(0, n - 2), 1)).toBe(Math.min(9, Math.max(5, 5 + Math.floor(n / 6))));
+    }
+  });
+
+  it("con varios, nadie que se lleva una estrella ataja un dulce antes, y queda una persona más que las estrellas", () => {
+    for (const n of [3, 5, 12, 60, 200]) for (const k of [2, 3, 5, 10, 40]) {
+      if (k > n) continue;
+      const premiados = Array.from({ length: k }, (_, i) => (i * 7 + 2) % n).filter((x, i, xs) => xs.indexOf(x) === i);
+      const { caen, ultima } = quienesCaen(n, premiados, premiados[0] as number, azar(n + k).rng);
+      for (const i of premiados) expect(caen).not.toContain(i);
+      expect(caen).not.toContain(ultima);
+      if (premiados.length < n) {
+        expect(premiados).not.toContain(ultima);
+        expect(caen.length).toBe(n - premiados.length - 1);
+      } else expect(ultima).toBe(premiados[0]);
+    }
+  });
+
+  it("nunca dura más que con una sola estrella, sean cuantas sean", () => {
+    const fin = (n: number, k: number, rem: boolean): number => {
+      const { caen } = quienesCaen(n, Array.from({ length: k }, (_, i) => i), 0, azar(1).rng);
+      return calendarioDePalos(caen, palosDeBase(n, caen.length, k), rem, 3).fin;
+    };
+    for (let n = 3; n <= 200; n++) for (const rem of [false, true]) {
+      const uno = fin(n, 1, rem);
+      for (let k = 2; k <= Math.min(60, n); k++) expect(fin(n, k, rem), `${n} personas, ${k} estrellas`).toBeLessThanOrEqual(uno + 1e-9);
+    }
+  });
+});
+
+describe("la cuenta de cuántas personas faltan", () => {
+  it("baja también con cada estrella que llega, y termina en una", () => {
+    // Quedan cuatro personas y hay tres estrellas: dicen lo mismo la cuenta y las marcas de abajo.
+    expect([0, 1, 2, 3].map((llegaron) => cuantasFaltan(4, llegaron))).toEqual([4, 3, 2, 1]);
+    expect(cuantasFaltan(0, 0)).toBe(1);
+    expect(cuantasFaltan(2, 5)).toBe(1);
+  });
+});
+
+describe("con la piñata abierta, quien ya es de oro lleva su nombre", () => {
+  it.each([4, 5, 8, 12, 24])("con %i premios, en cada momento hasta el cartel", (K) => {
+    const premiados = Array.from({ length: K }, (_, j) => 30 - j), faltan = [...premiados, 2], cartel = 35, llega = antesDelCartel(K, 60).map((s) => cartel - s);
+    for (let t = cartel - 4.4; t <= cartel; t += 0.05) {
+      const van = conSuNombre(faltan, premiados, llega, t), oro = premiados.filter((_, j) => t >= (llega[j] as number));
+      expect(van.filter((x) => x.deOro).map((x) => x.quien).sort()).toEqual([...oro].sort());
+      // Mientras entren, todas las del frente: ninguna se distingue por no tenerlo.
+      if (faltan.length <= AL_FRENTE) expect(van).toHaveLength(faltan.length);
+      // Con la pantalla parada no entran todas, y quien ya es de oro lo lleva igual.
+      const parada = conSuNombre(faltan, premiados, llega, t, AL_FRENTE_PARADA);
+      expect(parada.map((x) => x.quien).sort()).toEqual([...oro].sort());
+    }
+  });
+});
+
+describe("cuándo llega la estrella de cada premio", () => {
+  it("una, con el cartel. Dos o tres, de la última a la primera", () => {
+    expect(antesDelCartel(1, 12)).toEqual([0]);
+    expect(antesDelCartel(2, 12)).toEqual([0, 0.4]);
+    expect(antesDelCartel(3, 12)).toEqual([0, 0.4, 0.8]);
+  });
+
+  it("de cuatro a diez, una ola pareja en el último segundo", () => {
+    for (let k = 4; k <= 10; k++) {
+      const h = antesDelCartel(k, 60);
+      expect(h[0]).toBe(0);
+      expect(h[k - 1]).toBe(1);
+      h.slice(1).forEach((x, i) => expect(x - (h[i] as number)).toBeCloseTo(1 / (k - 1), 9));
+    }
+  });
+
+  it("más de diez, o más de la mitad de la gente: las tres primeras y el resto junto, un poco antes", () => {
+    expect(antesDelCartel(12, 60)).toEqual([0, 0.4, 0.8, ...Array(9).fill(1.2)]);
+    expect(antesDelCartel(5, 8)).toEqual([0, 0.4, 0.8, 1.2, 1.2]);
+  });
+
+  it("al medio corren las últimas, en el orden de la lista. Si son más de once, las tres primeras y la del último dulce", () => {
+    for (const parada of [false, true]) {
+      expect(correnAlMedio([7], 2, parada)).toEqual([2, 7]);
+      expect(correnAlMedio([9, 4, 1], 6, parada)).toEqual([1, 4, 6, 9]);
+      expect(correnAlMedio(Array.from({ length: 12 }, (_, i) => 20 - i), 3, parada)).toEqual([3, 18, 19, 20]);
+    }
+    expect(correnAlMedio([5, 4, 3, 2, 1], 6, false)).toEqual([1, 2, 3, 4, 5, 6]);
+    // En un celular no entran tantas una al lado de la otra: cada quien en su grada.
+    expect(correnAlMedio([5, 4, 3, 2, 1], 6, true)).toEqual([]);
   });
 });

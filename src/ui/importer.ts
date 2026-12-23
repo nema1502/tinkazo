@@ -1,7 +1,7 @@
 import { filtroDeBusqueda } from "../buscar";
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
-import { avatar } from "../state";
+import { caraHtml, conPersonas, vestirCaras } from "./cara-de-persona";
 import { cerrarAlTocarElFondo } from "./fondo";
 import {
   type Built,
@@ -93,7 +93,7 @@ export function initialState(table: Table, fileName: string, atajo?: Preset): Im
   };
 }
 
-/** Más filas que esto y no se dibujan las caras: cada una es un lienzo. */
+/** Más filas que esto y no se dibujan los emblemas. Las personas sí: cada una se dibuja recién cuando su fila está por verse. */
 const MAX_FACES = 400;
 
 /** Los estados de inscripción de Luma, con su traducción. */
@@ -251,7 +251,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   };
 
   const renderRows = (): void => {
-    const faces = tb.rows.length <= MAX_FACES;
+    const faces = conPersonas() || tb.rows.length <= MAX_FACES;
     const rep = dupeRows();
     const notes = mailNotes(tb, ecol, built.dupes);
     const needle = filtroDeBusqueda(search);
@@ -294,7 +294,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
         ? `<small class="imp-was">${note ? `${esc(t(note === "same" ? "impMailSame" : "impMailOther"))}: ` : ""}` +
           `<span class="mono">${esc(masked)}</span></small>`
         : "";
-      const face = faces && shown.length >= 2 ? `<img src="${avatar(shown, 36)}" alt="" />` : `<i class="imp-noface"></i>`;
+      const face = faces && shown.length >= 2 ? caraHtml(shown, 36) : `<i class="imp-noface"></i>`;
       html.push(
         `<li class="${on ? "on" : "off"}"><label><input type="checkbox" data-row="${i}"${on ? " checked" : ""} />` +
         `${face}<span class="imp-name"><span class="n">${esc(shown || "—")}</span>${was}${mail}</span>` +
@@ -304,6 +304,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     // Sin coincidencias, los títulos de grupo solos no dicen nada.
     if (!html.some((h) => !h.includes("imp-group"))) html.length = 0;
     list.innerHTML = html.length ? html.join("") : `<li class="imp-empty note">${esc(t("impEmpty"))}</li>`;
+    vestirCaras(list, () => built.names);
   };
 
   /* ------------------------------------------------ quién queda afuera */
@@ -451,6 +452,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     built = buildList(tb, s.nameCol, s.picked, listOpts(s));
     box.closest("li")?.classList.toggle("on", box.checked);
     box.closest("li")?.classList.toggle("off", !box.checked);
+    vestirCaras(list, () => built.names);
     renderOut();
     renderFix();
     renderFoot();

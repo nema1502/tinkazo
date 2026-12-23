@@ -69,6 +69,20 @@
   body[data-vista="app"] main #sec-participants .lista-cuenta { margin: 0; font-size: 20px; font-weight: 400; color: var(--ink2); line-height: 1.2; }
   body[data-vista="app"] main #sec-participants .lista-cuenta .cuenta-num { font-size: inherit; font-weight: 700; }
   body[data-vista="app"] main #sec-participants .lista-cab #btn-sala { margin-left: auto; }
+  /* Que lo vean en su celular se dice con palabras donde hay lugar: un dibujo solo no cuenta que se puede mandar. Las palabras
+     son siempre esas: si hay algo que avisar lo dice la marca del botón (juntos/invitar.css) y, adentro, la invitación. */
+  body[data-vista="app"] main #sec-participants .lista-cab #btn-invitar > span { display: none; }
+  @media (min-width: 1200px) {
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar { width: auto; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar[hidden] { display: none; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar > span { display: inline; font-size: 16px; font-weight: 800; }
+  }
+  /* En un celular angosto, cuántos hay baja debajo del nombre y los dos botones quedan juntos a la derecha. */
+  @media (max-width: 375px) {
+    body[data-vista="app"] main #sec-participants .lista-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; }
+    body[data-vista="app"] main #sec-participants .lista-cab > :is(#btn-sala, #btn-invitar) { grid-row: 1 / span 2; }
+    body[data-vista="app"] main #sec-participants .lista-cab > .lista-cuenta { grid-column: 1; grid-row: 2; }
+  }
   /* El cuadro, como una hoja rayada: un nombre por renglón se entiende mirándolo. */
   body[data-vista="app"] main #sec-participants .cuadro { position: relative; display: flex; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #ta {
@@ -197,19 +211,19 @@
     content: attr(data-modo); padding: 3px 9px; border-radius: 7px; background: var(--orange); color: var(--on-accent); border: 1.5px solid var(--on-accent); font-size: 16px; font-weight: 800; line-height: 1.2;
   }
   body[data-vista="app"] main #sec-participants .tecla-cupo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  body[data-vista="app"] main #sec-participants .tecla-cupo:has(> :not([style*="none"])) { margin: 0 0 10px; }
+  body[data-vista="app"] main #sec-participants .tecla-cupo:has(> :not([data-fuera])) { margin: 0 0 10px; }
   body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea { flex: 0 1 auto; margin: 0; padding: 5px 12px; background: var(--f-tono); border: 0; border-radius: 9px; font-size: 16px; font-weight: 700; color: var(--ink); }
   /* Cuántos sorteos quedan, en dos o tres palabras. La frase entera la lee el lector de pantalla y sale al pasar el mouse. */
   body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta] { font-size: 0; }
   body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta]::before { content: attr(data-corta); font-size: 16px; line-height: 1.4; }
   /* Con Sumar sorteos al lado, un solo botón: el más y cuántos quedan. La etiqueta sigue ahí para el lector de pantalla. */
-  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta]:has(+ .cupo-sumar[data-corta]:not([style*="none"])) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta]:has(+ .cupo-sumar[data-corta]:not([data-fuera])) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .tecla-cupo .cupo-sumar[data-corta] { font-size: 0; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .tecla-cupo .cupo-sumar[data-corta]::after { content: attr(data-corta); font-size: 17px; line-height: 1.2; }
 
   @media (max-width: 899px) {
     /* En el celular la hoja llega casi al borde, y la tecla, al borde. */
-    body[data-vista="app"][data-tab="nuevo"] main:has(#sec-participants:not([style*="none"])) { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+    body[data-vista="app"][data-tab="nuevo"] main:has(#sec-participants) { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
   }
   @media (max-width: 480px) {
     body[data-vista="app"] main #sec-participants .modo-botones { gap: 0; }
@@ -444,6 +458,8 @@
   /* Los juegos en una grilla pareja que ocupa el ancho de la hoja: todas las filas arrancan en el mismo borde. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42%), 1fr)); justify-content: stretch; max-width: none; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick button { width: auto; min-width: 0; }
+  /* Ocho juegos: dos filas de cuatro, sin una fila coja. */
+  @media (min-width: 900px) { body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   body[data-vista="app"][data-tab="nuevo"] main .gamepick .rec-tag { position: absolute; top: 14px; right: 14px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: var(--card); color: var(--ink); font-size: 16px; line-height: 1; }
   body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on { border-color: transparent; background: var(--f-tono2); }
   body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on::after {
@@ -487,7 +503,7 @@
   body[data-vista="app"][data-tab="nuevo"] main #grab-estado a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 6px; padding: 4px 12px; background: var(--f-tono); border-radius: 10px; color: var(--ink); text-decoration: none; }
   @media (min-width: 900px) {
     body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]) main { max-width: 960px; }
-    body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box:has(#qr-box:not([style*="none"])) { position: relative; padding-right: 250px; }
+    body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box:has(#qr-box:not([data-fuera])) { position: relative; padding-right: 250px; }
     body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box .verify { position: absolute; top: 24px; right: 8px; margin: 0; }
     body[data-vista="app"][data-tab="nuevo"] main #again-acciones { grid-template-columns: 1.4fr 1fr; }
     body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row { grid-template-columns: repeat(2, 1fr); }
@@ -551,6 +567,8 @@
     display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; background: var(--ink); color: var(--card); border: 0; border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
     font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; pointer-events: none;
   }
+  /* Con una ventana del mundo abierta va adentro, abajo de todo y sin tapar nada (ui/donde-avisar.ts). */
+  body[data-mundo-vivo] dialog[open] > .wallet-notice.wallet-notice { flex: none; position: static; transform: none; width: auto; max-width: none; margin: 12px 0 0; }
   @media (min-width: 1101px) { body[data-vista="app"] .wallet-notice.arriba { top: 84px; left: auto; right: max(24px, calc((100vw - 1220px) / 2 + 24px)); transform: none; } }
 
   /* La barra de lo que sigue es solo su botón: el paso lo lee el lector de pantalla. */
@@ -601,7 +619,7 @@
   }
   body[data-vista="app"] .espera button:not(.primary):not(.espera-juego-op):hover { background: var(--f-tono2); }
   body[data-vista="app"] .espera button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
-  body[data-vista="app"] .espera .espera-cinta span { border: 1px solid var(--f-linea); border-radius: 12px; box-shadow: none; }
+  body[data-vista="app"] .espera .espera-cinta > span { border: 1px solid var(--f-linea); border-radius: 12px; box-shadow: none; }
   body[data-vista="app"] .espera .espera-prueba { border: 0; border-radius: 8px; box-shadow: none; letter-spacing: 0; text-transform: none; }
   body[data-vista="app"] .espera .espera-qr img { border: 0; border-radius: 12px; box-shadow: none; }
   /* Nadie sabe quién gana todavía: lo dice el candado con cuántos, y la frase la lee el lector de pantalla. */
@@ -613,7 +631,7 @@
   body[data-vista="app"] .espera .espera-premio b { background: var(--f-tono); color: var(--ink); border-radius: 8px; padding: 0 0.25em; }
   body[data-vista="app"] .espera .espera-pie[data-n] { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-size: 0; --ico-lado: 28px; }
   body[data-vista="app"] .espera .espera-pie[data-n]::after { content: attr(data-n); font-size: calc(clamp(24px, 2.4vw, 38px) * var(--ajuste, 1)); font-weight: 900; line-height: 1.2; }
-  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption { display: flex; justify-content: center; font-size: 0; --ico-lado: 34px; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-weight: 800; --ico-lado: 34px; }
   body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption[hidden] { display: none; }
   body[data-vista="app"] .espera .espera-juegos-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -905,7 +923,7 @@ body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] #btn-fre
    (cuándo vencen, los premios que no alcanzan, los del mes, si Recibirlos no salió) quedan a la vista. */
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar { display: none; }
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo:has(> #cupo-linea[data-corta][data-en-la-ficha]):not(:has(> :not(#cupo-linea, #cupo-linea + #cupo-sumar, [style*="none"]))) { margin: 0; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo:has(> #cupo-linea[data-corta][data-en-la-ficha]):not(:has(> :not(#cupo-linea, #cupo-linea + #cupo-sumar, [data-fuera]))) { margin: 0; }
 body[data-vista="app"] main #sec-participants .mesa-linea { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
 /* La región está siempre, vacía y sin alto: así el lector anuncia lo que se escribe en ella. */
 body[data-vista="app"] main #sec-participants .mesa-linea:empty { position: absolute; margin: 0; padding: 0; border: 0; }
@@ -977,6 +995,8 @@ body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sort
 body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sorteo"]) #premio-campo[hidden] { display: block !important; }
 body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sorteo"]) .premio-fila[hidden] { display: flex !important; }
 body[data-vista="app"] main #sec-participants #momento-mesa .amigo-privacidad-fila { margin: 0 0 10px; }
+/* Con la cara nueva es una placa suelta, no un renglón: mide lo que dice. */
+body[data-mundo-vivo] main #sec-participants #momento-mesa .amigo-privacidad-fila { width: fit-content; margin-inline: auto !important; }
 
 /* Desde 900 px, y en un celular acostado o a 200 %: una sola pantalla. La hoja a la izquierda, siempre a la vista, y con dos
    nombres la mesa a la derecha. Sin nombres la derecha es la vitrina grande, la pantalla de título. La hoja no se recorre por

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import ventanas from "../scripts/marca/videos/ventanas.json";
 import { T } from "./i18n";
 import {
@@ -24,6 +24,7 @@ import {
   urlKit,
 } from "./marca-creadores";
 import { TEXTOS_CREADORES } from "./marca-creadores-textos";
+import { SELECTOR } from "./ui/recomendar";
 
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 // Lo mismo que acepta el Worker (workers/musica/src/kit.ts) como nombre de archivo del kit.
@@ -64,7 +65,9 @@ describe("el kit para creadores", () => {
     for (const lang of ["es", "en"] as const) {
       const hoy = TEXTOS_CREADORES[lang].crB, listo = TEXTOS_CREADORES[lang].crBListo;
       // Sin clips publicados, la bajada no promete clips para bajar: dice que llegan pronto.
-      expect(hoy).toMatch(lang === "es" ? /llegan pronto/ : /coming soon/);
+      expect(hoy).toMatch(lang === "es" ? /Los clips verticales llegan pronto/ : /The vertical clips are coming soon/);
+      // El logo animado no muestra ningún juego: se baja siempre.
+      expect(hoy).toMatch(lang === "es" ? /hoy tenés un logo animado/ : /today you get an animated logo/);
       expect(hoy).not.toMatch(lang === "es" ? /acá tenés un clip|Todo se baja/ : /here is a vertical clip|All free to download/);
       expect(listo).toMatch(lang === "es" ? /clip vertical de cada juego/ : /vertical clip of every game/);
       // Paso 1: sin clips, grabar la pantalla; con clips, bajar el clip.
@@ -72,7 +75,8 @@ describe("el kit para creadores", () => {
       expect(pasosActuales(true)[0]?.[lang]).toBe(PASOS_CAPCUT[0]?.[lang]);
       expect(pasosActuales(false)).toHaveLength(PASOS_CAPCUT.length);
       // Sin clips, ningún paso manda a bajar algo que todavía no está.
-      for (const p of pasosActuales(false)) expect(p.es).not.toMatch(/Bajá el clip|poné el logo de cierre|elegí el clip/);
+      for (const p of pasosActuales(false)) expect(p.es).not.toMatch(/Bajá el clip|elegí el clip|logo animado de cierre llega/);
+      expect(pasosActuales(false)[7]).toBe(PASOS_CAPCUT[7]);
     }
   });
 
@@ -123,6 +127,20 @@ describe("el kit para creadores", () => {
     expect(html).not.toContain("m.tinkazo.app");
   });
 
+  it("en el sitio nuevo los clips de los juegos de antes no se ofrecen: cada guion lleva a su ejemplo", async () => {
+    vi.stubEnv("VITE_SITIO_NUEVO", "1");
+    vi.resetModules();
+    try {
+      const kit = await import("./marca-creadores");
+      expect(kit.KIT_PUBLICADO).toBe(false);
+      expect(kit.pasosActuales()).toBe(kit.PASOS_SIN_CLIPS);
+      expect(kit.guionComoTexto(kit.GUIONES[0]!, "es")).toContain("tinkazo.app/?demo=");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("el logo animado trae entrada y cierre (en los dos idiomas) con fondo oscuro, claro, verde y transparente", () => {
     expect(LOGOS_ANIMADOS).toHaveLength(12);
     for (const fondo of ["oscuro", "claro", "verde", "alfa"]) {
@@ -145,7 +163,82 @@ describe("el kit para creadores", () => {
   });
 });
 
+describe("lo que se baja en el sitio nuevo", () => {
+  it("los logos animados y los subtítulos están, y los clips de los juegos de antes no", async () => {
+    vi.stubEnv("VITE_SITIO_NUEVO", "1");
+    vi.resetModules();
+    // jsdom no trae sus tipos: acá alcanza con una página.
+    const { JSDOM } = (await import("jsdom" as string)) as { JSDOM: new (html: string) => { window: { document: Document } } };
+    const doc = new JSDOM(leer("marca.html")).window.document;
+    vi.stubGlobal("document", doc);
+    try {
+      (await import("./marca-creadores-ui")).iniciarCreadores();
+      const baja = (caja: string): string[] => [...doc.querySelectorAll<HTMLAnchorElement>(`${caja} a[href*="/kit/"]`)].map((a) => a.href.split("/kit/")[1] ?? "");
+      expect(doc.getElementById("cr-descargas")!.hidden).toBe(false);
+      expect(baja("#cr-logos").length).toBeGreaterThanOrEqual(8);
+      expect(doc.querySelector("[data-i=crLogosT]")!.closest("[hidden]")).toBeNull();
+      expect(doc.querySelector("[data-i=crClipsT]")!.closest("[hidden]")).not.toBeNull();
+      expect(baja("#cr-clips")).toEqual([]);
+      // Los subtítulos salen de la página, con los textos de hoy: los publicados son de la versión de antes y no hay de Bolillas.
+      expect(baja("#cr-guiones")).toEqual([]);
+      const subtitulos = [...doc.querySelectorAll<HTMLAnchorElement>('#cr-guiones a[download$=".srt"]')];
+      expect(subtitulos).toHaveLength(SELECTOR.length * 2);
+      const bolillas = subtitulos.find((a) => a.download === "tinkazo-subtitulos-bolillas-es.srt")!;
+      expect(decodeURIComponent(bolillas.href)).toContain("Cada canica es una persona");
+      expect([...doc.querySelectorAll(".cr-nombre")].map((e) => e.textContent)).toContain("Bolillas");
+      expect(doc.querySelector("[data-i=crB]")).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});
+
+describe("los guiones del sitio nuevo", () => {
+  it("son los juegos del selector, ninguno manda a una demo que no esté, y cada uno está entero", async () => {
+    vi.stubEnv("VITE_SITIO_NUEVO", "1");
+    vi.resetModules();
+    try {
+      const kit = await import("./marca-creadores");
+      expect(kit.GUIONES.map((g) => g.juego).sort()).toEqual([...SELECTOR].sort());
+      for (const g of kit.GUIONES) {
+        const texto = kit.guionComoTexto(g, "es");
+        const demos = [...texto.matchAll(/\?demo=([a-z]+)/g)].map((m) => m[1]!);
+        expect(demos.length, g.juego).toBeGreaterThan(0);
+        for (const demo of demos) expect(SELECTOR, demo).toContain(demo);
+        expect(g.pantalla[0]).toMatchObject({ desde: 0, es: g.gancho.es, en: g.gancho.en });
+        let fin = 0;
+        for (const l of g.pantalla) {
+          expect(l.desde, `${g.juego} ${l.es}`).toBeGreaterThanOrEqual(fin);
+          expect(l.hasta).toBeGreaterThan(l.desde);
+          expect(Math.max(l.es.length, l.en.length), `${g.juego}: ${l.es}`).toBeLessThanOrEqual(70);
+          fin = l.hasta;
+        }
+        const todo = [g.titulo, g.gancho, g.voz, g.cierre, g.toque, ...g.momentos, ...g.pantalla].flatMap((x) => [x.es, x.en]).join(" ");
+        expect(todo, g.juego).not.toMatch(PROHIBIDAS);
+        expect(todo, g.juego).not.toMatch(/;|«|»|casi|almost/);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("la página no escribe a mano cuántos guiones hay", () => {
+    for (const t of [...Object.values(TEXTOS_CREADORES.es), ...Object.values(TEXTOS_CREADORES.en)]) expect(t).not.toMatch(/(diez|ocho|ten|eight) (guiones|scripts|ready scripts)/i);
+  });
+});
+
 describe("los guiones", () => {
+  it("el del Guajojó no enseña la regla de antes: nadie camina, ni se queda quieto, ni pisa una rama", () => {
+    const g = GUIONES.find((x) => x.juego === "guajojo")!;
+    const es = [g.titulo.es, g.gancho.es, g.voz.es, g.toque.es, ...g.momentos.map((m) => m.es), ...g.pantalla.map((l) => l.es)].join(" ");
+    const en = [g.titulo.en, g.gancho.en, g.voz.en, g.toque.en, ...g.momentos.map((m) => m.en), ...g.pantalla.map((l) => l.en)].join(" ");
+    expect(es).not.toMatch(/quiet[oa]|crac|rama|sendero|camin|se sienta|escuch/i);
+    expect(en).not.toMatch(/\bstill\b|freeze|crack|branch|trail|walk|sits|hear/i);
+  });
+
   it("cada uno trae gancho en los dos primeros segundos, texto en pantalla ordenado y dentro del clip, y todo en es y en", () => {
     for (const g of GUIONES) {
       const clip = CLIPS.find((c) => c.juego === g.juego);

@@ -495,7 +495,7 @@ describe("el resumen de una campaña de personas con dólares", () => {
     crear({ modo: CON_DOLARES, envio: 0.5, activar: undefined });
     llenar();
     expect(costos()).toEqual(["En total 120 dólares digitales (3 por 40)"]);
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 });
 
@@ -753,7 +753,7 @@ describe("un archivo abierto manda sobre el modo", () => {
     expect(existe("#ccp-monto-40")).toBe(false);
     expect(q<HTMLInputElement>("#ccp-premio-mano").value).toBe("");
     clic("ccp-ir-6");
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 
   it("uno de cuentas sigue de cuentas: sin identidad, sin envío, sin renglón del modo y con hasta 10 personas", async () => {
@@ -777,7 +777,7 @@ describe("un archivo abierto manda sobre el modo", () => {
     expect(renglones()).toHaveLength(4);
     expect(existe(".ccp-resumen-modo")).toBe(false);
     // Sigue de cuentas, y una campaña de cuentas ya no se ofrece activar: solo se baja.
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect("identidad" in ultimoMensaje().campana).toBe(false);
     clic("ccp-descargar");
     await asentar();
@@ -797,7 +797,7 @@ describe("un archivo abierto manda sobre el modo", () => {
     expect(existe("#ccp-monto-40")).toBe(false);
     clic("ccp-ir-6");
     expect(titulo()).toBe("Mandala a Tinkazo");
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(document.body.textContent).not.toMatch(/Servicio de Tinkazo|Envío de los premios|Total a poner|dólares/u);
     expect(texto(".ccp-resumen-modo")).toBe("La gente se anota sin cuenta y el premio se entrega en mano.");
     clic("ccp-descargar");
@@ -836,7 +836,7 @@ describe("lo que pide la dirección con los dos interruptores prendidos", () => 
     crear({ modo: EN_MANO, identidad: "persona", ...COBRO });
     llenarEnMano();
     expect(titulo()).toBe("Mandala a Tinkazo");
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(document.body.textContent).not.toMatch(/Servicio de Tinkazo|Envío de los premios|Total a poner/u);
     expect(texto(".ccp-resumen-modo")).toBe("La gente se anota sin cuenta y el premio se entrega en mano.");
     clic("ccp-descargar");
@@ -950,7 +950,7 @@ describe("una campaña de cuentas no se ofrece activar", () => {
     crear({ modo: DE_CUENTAS, ...COBRO });
     llenar();
     expect(existe("#ccp-activar")).toBe(false);
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(activadas).toEqual([]);
   });
 
@@ -962,7 +962,7 @@ describe("una campaña de cuentas no se ofrece activar", () => {
     await asentar();
     clic("ccp-ir-6");
     expect(existe("#ccp-activar")).toBe(false);
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 
   it("uno de personas con montos abierto igual sigue ofreciendo Activar mi campaña", async () => {

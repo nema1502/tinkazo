@@ -2,7 +2,8 @@ import { esc } from "../dom";
 import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
 import { getLang, onLangChange, t } from "../i18n";
-import { app, avatar, currentPace, juegoQueSeJuega, type Game } from "../state";
+import { caraHtml, vestirCaras } from "./cara-de-persona";
+import { app, currentPace, juegoQueSeJuega, type Frozen, type Game } from "../state";
 import { beep, note } from "../sound";
 import { RANGOS, SELECTOR, cabenLosPremios, rangoParaLeer } from "./recomendar";
 import { entradaDe } from "../games/pixi/kit/catalogo";
@@ -12,6 +13,7 @@ import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos"
 import { claveDeLaEspera } from "./pasos";
 import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera, vestirEspera } from "./espera-viva/index";
 import { logoDelMicro } from "./espera-viva/logo-del-micro";
+import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
@@ -19,7 +21,7 @@ import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
 import { presentarTeaser } from "./games-teaser";
-import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
+import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml, ponerQrEnLaEspera } from "./espectador-enlace";
 import { esAmigoSecreto } from "../modos/amigo";
 import { esOrdenDeTurnos } from "../modos/turnos";
 import { numeroALaVista } from "../sorteo-clave";
@@ -27,6 +29,7 @@ import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
 import { PASE_SALIDA_MS, pasoDelPase } from "./espera-pase";
+import { premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -143,7 +146,7 @@ export function cintas(lista: readonly string[]): string {
     const una = Array.from({ length: vueltas(fila.length) }, () => fila).flat();
     // Dos copias seguidas: la cinta corre media vuelta y empieza de nuevo sin salto.
     // Cada nombre con su cara: la sala se busca en la cinta (el dibujo es el de toda la herramienta).
-    const chips = [...una, ...una].map((n) => `<span><img src="${avatar(n.entero, 56)}" alt="" />${esc(n.corto)}</span>`).join("");
+    const chips = [...una, ...una].map((n) => `<span>${caraHtml(n.entero, 56)}${esc(n.corto)}</span>`).join("");
     const dur = Math.max(22, una.length * 2.2);
     html += `<div class="espera-cinta${f % 2 ? " al-reves" : ""}" style="--dur:${dur.toFixed(1)}s" aria-hidden="true">${chips}</div>`;
   }
@@ -180,10 +183,12 @@ function ajustar(capa: HTMLElement): void {
     let noEntra = 1;
     capa.style.setProperty("--ajuste", entra.toFixed(3));
     if (sobra()) return false;
+    // Con un píxel de más ya sale la barra de desplazamiento: se tolera solo si ni al tamaño más chico se va.
+    const justo = capa.scrollHeight <= capa.clientHeight;
     for (let i = 0; i < 7; i++) {
       const medio = (entra + noEntra) / 2;
       capa.style.setProperty("--ajuste", medio.toFixed(3));
-      if (sobra()) noEntra = medio;
+      if (justo ? capa.scrollHeight > capa.clientHeight : sobra()) noEntra = medio;
       else entra = medio;
     }
     capa.style.setProperty("--ajuste", entra.toFixed(3));
@@ -259,7 +264,7 @@ function panelDeJuegosHtml(juegos: OpcionDeJuego[], personas: number): string {
 }
 
 /** La pareja de capturas de un juego, la misma del selector (`botones-kit.ts`): una por tema, oscura y clara. */
-const capturasDe = (game: string): string[] => [`/juegos/selector/${game}.webp`, `/juegos/selector/${game}-light.webp`];
+const capturasDe = (game: string): string[] => ["", "-light"].map((tema) => `/juegos/selector/${game}${tema}.webp${import.meta.env.VITE_FOTOS ?? ""}`);
 
 /**
  * ¿Hay captura del juego? Se sabe por el catálogo y no por el markup del selector, que cambia de forma (botones, tarjetas)
@@ -555,6 +560,25 @@ export function opcionesHtml(juegos: OpcionDeJuego[]): string {
     .join("");
 }
 
+/** Lo más que la espera aguarda el enlace de la noche: si el servicio está lento, muestra el de este sorteo. */
+const ESPERAR_LA_NOCHE_MS = 4_000;
+
+/** El QR de la noche en la espera (`juntos/`), o false si acá va el de este sorteo. Nunca lanza. */
+async function qrDeLaNoche(capa: HTMLElement): Promise<boolean> {
+  try {
+    const m = await import("../juntos/sala");
+    let tope = 0;
+    const tarde = new Promise<null>((r) => (tope = window.setTimeout(() => r(null), ESPERAR_LA_NOCHE_MS)));
+    const enlace = await Promise.race([m.pedirElEnlace(undefined, true), tarde]).finally(() => window.clearTimeout(tope));
+    return enlace !== null && (await ponerQrEnLaEspera(capa, enlace));
+  } catch {
+    return false;
+  }
+}
+
+/** Con la pantalla del mundo los premios se cuentan en el orden en que salen, como en la escena. Sin ella, el texto sellado tal cual. */
+const premioALaVista = (f: Frozen): string => (seCuentaComoSalen(f) ? premiosEnElOrdenQueSalen(f.prize, getLang()) : f.prize);
+
 /**
  * Abre la espera en grande. `segundos` es la misma cuenta del botón de sortear.
  * Devuelve si la abrió: con el número ya nacido, o con una abierta, no.
@@ -596,7 +620,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     (f.prize
       ? orden
         ? `<p class="espera-premio">${esc(t("cortinaSeOrden"))}</p>`
-        : `<p class="espera-premio">${esc(t("cortinaSe"))} <b>${esc(f.prize)}</b></p>`
+        : `<p class="espera-premio">${esc(t("cortinaSe"))} <b>${esc(premioALaVista(f))}</b></p>`
       : "") +
     // Lo que falta, con palabras y sin reloj (`claveDeLaEspera`): lo escribe el tic de más abajo.
     `<div class="espera-reloj"></div>` +
@@ -630,14 +654,33 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   // Cuando ya se dibujó, la capa vuelve a medir: el relleno de arriba cuenta con la barra que creció (logo.css).
   const logo = piezaEnGrande("espera", () => void (back.isConnected && ajusta()));
   if (logo) back.querySelector(".espera-top")?.prepend(logo);
+  vestirCaras(back.querySelector(".espera-nombres"), () => paraMostrar(f.names));
   // El viaje en micro (`?espera=micro`, #773) va detrás de esta capa. Con otra versión de la espera, o sin ninguna, nada.
   vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro() }));
+  /** Salió el QR de este sorteo: queda hasta que se sortea. La sala ya lo está escaneando, y el de la noche va en el que sigue. */
+  let quedaElDelSorteo = false;
   /**
    * El QR del espectador (`espectador-enlace.ts`), con lo de ahora: el juego, el ritmo y, si ya está sellado en
    * Stellar, la red y el número del sorteo. Se rearma si cambia el juego desde la espera o si el sello entra tarde.
    */
   const armarQr = (): void => {
     if (!conEspectador || !app.frozen || !back.isConnected) return;
+    // El enlace de la noche (`juntos/`): un solo QR para todo el evento. Si no se puede (sin sello todavía, una campaña, el
+    // servicio no contesta), el de este sorteo, como siempre.
+    if (quedaElDelSorteo || app.frozen.raffleId === undefined || sinSelloAhora(app.frozen)) {
+      armarQrDelSorteo();
+      return;
+    }
+    void qrDeLaNoche(back).then((listo) => {
+      if (listo) ajusta();
+      else if (back.isConnected) {
+        quedaElDelSorteo = true;
+        armarQrDelSorteo();
+      }
+    });
+  };
+  const armarQrDelSorteo = (): void => {
+    if (!app.frozen) return;
     // El sello todavía se está reintentando: si entra, la sala va a esperar lo grabado, y un enlace sin el número del
     // sorteo dejaría al celular adelantarse. Hasta saberlo, no hay QR (`alSello` lo arma cuando entra).
     if (sinSelloAhora(app.frozen)) {
@@ -652,8 +695,9 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       contrato: network.contractId,
       equipo: nombreDelEquipo,
       personas: etiquetasSonDePersonas(),
-      // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana): el celular también los encadena.
-      unShow: sorteoDeCampana(app.frozen.raffleId, app.frozen.listHash),
+      // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana), y un sorteo con todos en un juego también
+      // (`como-salen.ts`): el celular hace lo mismo.
+      unShow: app.frozen.enUnJuego === true || sorteoDeCampana(app.frozen.raffleId, app.frozen.listHash),
       // La misma espera animada en el celular que en la sala.
       espera: esperaElegida(),
     });
@@ -672,6 +716,9 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     });
   };
   armarQr();
+  const alMudar = (): void => {
+    if (!quedaElDelSorteo) armarQr();
+  };
   /**
    * La presentación de la lista sellada durante la cuenta (issue #78): una
    * tarjeta por persona, con el gancho visual del juego elegido. Sale solo de
@@ -722,7 +769,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     const clave = listo ? "espStickerYa" : claveDelCartel;
     if (sticker) sticker.textContent = t(clave);
     back.setAttribute("aria-label", t(clave));
-    if (premioLinea) premioLinea.innerHTML = orden ? esc(t("cortinaSeOrden")) : `${esc(t("cortinaSe"))} <b>${esc(f.prize)}</b>`;
+    if (premioLinea) premioLinea.innerHTML = orden ? esc(t("cortinaSeOrden")) : `${esc(t("cortinaSe"))} <b>${esc(premioALaVista(f))}</b>`;
   });
 
   /**
@@ -745,6 +792,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     document.removeEventListener("tinkazo:sello", alSello);
     document.removeEventListener("tinkazo:cambio-con-qr", alCambiar);
     document.removeEventListener("tinkazo:ritmo", alCambiar);
+    document.removeEventListener("tinkazo:juntos-enlace", alMudar);
     back.remove();
     if (abierta === yo) abierta = null;
     if (alShow) return;
@@ -752,6 +800,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     const draw = document.getElementById("btn-draw") as HTMLButtonElement | null;
     const volverA = draw && !draw.disabled ? draw : document.getElementById("btn-espera");
     if (volverA && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
+    // Con la pantalla del mundo esos dos siguen en la página, escondidos: el que se ve y los toca es su tecla.
+    else enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
   };
   /** La persona se fue de la vista grande (Escape, "Volver a la página", salir de la pantalla completa): no se le vuelve a forzar. */
   const salir = (): void => {
@@ -832,6 +882,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   };
   document.addEventListener("tinkazo:cambio-con-qr", alCambiar);
   document.addEventListener("tinkazo:ritmo", alCambiar);
+  document.addEventListener("tinkazo:juntos-enlace", alMudar);
 
   /* ------------------------------------------------------------- el azar */
   /** El temporizador de la ruleta, y si está corriendo: un toque más no la arranca de nuevo, y cerrarla la para. */

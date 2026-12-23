@@ -739,20 +739,27 @@ export interface PedidoMusica {
  * tensión sale de `nivel`.
  */
 export function tocarMusicaEn(ctx: BaseAudioContext, destino: AudioNode, o: PedidoMusica): void {
+  musicaPorPartes(ctx, destino, o)(Infinity);
+}
+
+/** Lo mismo, de a poco: cada llamada suma los pasos que faltan hasta ese segundo. Suena igual que de una vez, y quien compone algo largo tarda mucho menos. */
+export function musicaPorPartes(ctx: BaseAudioContext, destino: AudioNode, o: PedidoMusica): (hasta: number) => void {
   const s = armarSesion(ctx, destino, o.seed, "andino", o.perfil, 0, o.perfil?.trim ?? 1, o.parlanteChico);
   s.next = 0.05;
   s.started = 0;
   const fin = Math.min(o.segundos, o.hastaGolpe ?? Infinity);
-  while (s.next < fin) {
-    s.level = o.nivel(s.next);
-    if (o.soloBomboDesde !== undefined && s.next >= o.soloBomboDesde && s.soloBombo < 0) s.soloBombo = s.next;
-    const sixteenth = beatLength(s) / 4;
-    if (s.soloBombo >= 0) pasoDelFinal(s, s.next, s.step);
-    else if (s.perfil && !s.perfil.legado) playStepCarrera(s, s.next, s.step);
-    else playStep(s, s.next, s.step);
-    s.next += sixteenth;
-    s.step++;
-  }
+  return (hasta) => {
+    while (s.next < Math.min(fin, hasta)) {
+      s.level = o.nivel(s.next);
+      if (o.soloBomboDesde !== undefined && s.next >= o.soloBomboDesde && s.soloBombo < 0) s.soloBombo = s.next;
+      const sixteenth = beatLength(s) / 4;
+      if (s.soloBombo >= 0) pasoDelFinal(s, s.next, s.step);
+      else if (s.perfil && !s.perfil.legado) playStepCarrera(s, s.next, s.step);
+      else playStep(s, s.next, s.step);
+      s.next += sixteenth;
+      s.step++;
+    }
+  };
 }
 
 /** La banda de la carrera para las piezas de efecto (el golpe, el festejo, el bombo del final): los mismos instrumentos, en su propio bus. */
@@ -836,11 +843,11 @@ export interface IdentidadDelJuego {
 const vueltas = (de: number, a: number): readonly (readonly AcordeId[])[] => VUELTAS_PENTATONICAS.slice(de, a);
 
 /**
- * Los siete juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
+ * Los ocho juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
  * primero en `IDENTIDADES`. Después siguen los que salieron del selector y abren con `?demo=` (la chovena, el
  * teleférico y La Entrada el 8 de diciembre de 2026, y los de antes).
  */
-export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
+export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
 /**
  * La identidad de cada juego: el mismo huayño de banda con distinta cara. La carrera lleva el huayño del altiplano
@@ -856,6 +863,8 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
   wheel: { juego: "wheel", bpm: [90, 96, 103], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.4 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "zampoña"] },
   guajojo: { juego: "guajojo", bpm: [84, 94, 104], umbrales: [0.36, 0.66], capas: { bombo: 0.8, bajo: 0.9, charango: 0.8, zampona: 0.9, caja: 0.5, palmas: 0.3 }, charango: "esparcido", zamponaDesde: 0.5, vueltas: vueltas(1, 3), ritmos: ["taquirari"], instrumentos: ["quena", "guitarra", "bombo"] },
   toborochi: { juego: "toborochi", bpm: [92, 104, 118], umbrales: [0.32, 0.62], capas: { bombo: 0.8, bajo: 0.8, charango: 1.1, zampona: 0.8, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.5, vueltas: vueltas(2, 4), ritmos: ["taquirari", "chovena"], instrumentos: ["guitarra", "charango", "quena"] },
+  // Bolillas: el patio de las canicas, con la caja y las palmas de un juego de chicos. Es una candidata, como las demás.
+  bolillas: { juego: "bolillas", bpm: [96, 108, 122], umbrales: [0.32, 0.62], capas: { bombo: 0.9, bajo: 0.9, charango: 0.9, zampona: 0.7, caja: 1, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.56, vueltas: vueltas(0, 2), ritmos: ["taquirari"], instrumentos: ["guitarra", "charango", "bombo"] },
   chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
   teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
   oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },

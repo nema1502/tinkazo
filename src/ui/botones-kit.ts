@@ -25,7 +25,7 @@ export function crearBotonesDelKit(doc: Document = document): HTMLButtonElement[
       for (const [clase, sufijo] of [["sel-osc", ""], ["sel-cla", "-light"]] as const) {
         const img = doc.createElement("img");
         img.className = `sel-img ${clase}`;
-        img.src = `/juegos/selector/${j.id}${sufijo}.webp`;
+        img.src = `/juegos/selector/${j.id}${sufijo}.webp${import.meta.env.VITE_FOTOS ?? ""}`;
         img.width = 320;
         img.height = 180;
         img.alt = "";

@@ -42,16 +42,21 @@ export interface DatosDeFoto extends Omit<Foto, "empresa" | "logo"> {
 
 /** Lo que se esperan los personajes. Con mala señal la foto no se frena por ellos: sale con la llama en el lugar de quien ganó. */
 const PLAZO_DE_LOS_PERSONAJES = 4_000;
+/**
+ * Lo que se esperan las imágenes de los premios, con los personajes ya acá: Mandar está apagado mientras tanto. La que no llegó sale con
+ * su silueta. Y nunca más que lo que quede del plazo de los personajes: con mala señal nadie espera las dos cosas.
+ */
+const PLAZO_DE_LOS_PREMIOS = 800;
 let bajando: Promise<typeof import("../foto/figurantes") | undefined> | null = null;
 
 /** Los personajes y los premios dibujados. Bajan recién al compartir, una sola vez. Si no llegan, la próxima foto los vuelve a pedir. */
-export async function traerFigurantes(idioma: Lang): Promise<Figurantes | null> {
+export async function traerFigurantes(idioma: Lang, plazo?: number): Promise<Figurantes | null> {
   bajando ??= cargaOpcional(import("../foto/figurantes")).then((m) => {
     if (!m) bajando = null;
     return m;
   });
   const m = await Promise.race([bajando, new Promise<undefined>((r) => setTimeout(r, PLAZO_DE_LOS_PERSONAJES, undefined))]);
-  return m?.crearFigurantes(idioma) ?? null;
+  return m?.crearFigurantes(idioma, plazo) ?? null;
 }
 
 /**
@@ -72,12 +77,24 @@ async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSou
   return { foto: { ...foto, ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
 }
 
+/** Todos los premios que pueden salir dibujados en la foto. */
+const losPremios = ({ premio, filas }: Pick<Foto, "premio" | "filas">): string[] =>
+  [premio, ...filas.flatMap((f) => [f.premio, ...(f.quienes ?? []).map((q) => q.premio)])].filter((p): p is string => !!p?.trim());
+
+/** Quien dibuja lo de esta foto, con las imágenes de sus premios si llegaron a tiempo. Pedirlo antes de la foto adelanta la espera. */
+export async function traerDibujos(d: DatosDeFoto, plazo?: number): Promise<Figurantes | null> {
+  const desde = performance.now(), figurantes = await traerFigurantes(d.idioma, plazo);
+  const queda = Math.min(PLAZO_DE_LOS_PREMIOS, PLAZO_DE_LOS_PERSONAJES - (performance.now() - desde));
+  await Promise.race([figurantes?.premios?.(losPremios(d)), new Promise((r) => setTimeout(r, Math.max(0, queda)))]);
+  return figurantes;
+}
+
 /** La foto pintada, y el logo cerrado en cuanto ya no hace falta, también si algo falla. */
 async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Plan, qr: Imagenes["qr"] = null): Promise<HTMLCanvasElement> {
-  const figurantes = await traerFigurantes(d.idioma);
+  const figurantes = await traerDibujos(d);
   const { foto, logo, cerrar } = await abrir(d);
   try {
-    return lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
+    return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
   } finally {
     cerrar();
   }
@@ -118,14 +135,15 @@ export function fotoParaBajar(d: DatosDeFoto): Promise<Blob | null> {
  * cuadrada lleva el QR de `enlace`, como la que se manda.
  */
 export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, enlace: string): Promise<{ cuadrada: HTMLCanvasElement; vertical: HTMLCanvasElement }> {
-  const { empresa: _empresa, logo: _logo, idioma, ...resto } = d;
-  const figurantes = await traerFigurantes(idioma);
+  const { empresa: _empresa, logo: _logo, idioma: _idioma, ...resto } = d;
+  // Nadie está por mandarla: se espera a que los muñecos estén, para no mostrar un cartel que después es otro.
+  const figurantes = await traerDibujos(d, 8_000);
   const suyo = await conSuPlaca(logo);
   const foto: Foto = { ...resto, logo: suyo.width / Math.max(1, suyo.height) };
   const qr = await qrDe(enlace);
   return {
-    cuadrada: lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
-    vertical: lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
+    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
+    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
   };
 }
 

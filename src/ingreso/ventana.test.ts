@@ -5,6 +5,7 @@ import type { OpcionesDelIngreso } from "../llave/ingreso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana } from "./ventana";
 import { conOido, perfilDelToken } from "./perfil";
 import type { EntornoDeAbrir } from "../ui/abrir-afuera";
+import { CLAVE_PASO_CUPON } from "../stellar/cupon-paso-guardado";
 
 /** Los avisos con código de soporte que pidió la ventana: la clave y el lugar. */
 const avisos = vi.hoisted(() => [] as [string, string][]);
@@ -61,6 +62,19 @@ describe("la ventana de entrar", () => {
     expect(document.querySelector(".login-terminos a")?.getAttribute("href")).toBe("/terminos.html");
     expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Más formas de entrar"]);
     expect(f.opciones().proposito).toBe("entrar");
+  });
+
+  it("si se tocó Tengo un cupón, dice para qué se entra", () => {
+    sessionStorage.setItem(CLAVE_PASO_CUPON, "1");
+    const titulo = (modo: "entrar" | "renovar"): string => {
+      const v = abrirVentanaDeEntrar({ modo, llave: llaveFalsa().llave, alEntrar: () => undefined, otrasFormas: () => undefined }), dice = document.querySelector(".dlg-h")?.textContent ?? "";
+      v.cerrar();
+      return dice;
+    };
+    expect(titulo("entrar")).toBe("Entrá para usar tu cupón");
+    expect(titulo("renovar")).toBe("Confirmá que sos vos");
+    sessionStorage.removeItem(CLAVE_PASO_CUPON);
+    expect(titulo("entrar")).toBe("Entrá con tu cuenta de Google");
   });
 
   it("al entrar entrega la sesión, con el nombre que dio Google si el token no se leyó, y se cierra", () => {

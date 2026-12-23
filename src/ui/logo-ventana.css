@@ -320,8 +320,9 @@ html.lv-abierta { overflow: hidden; }
 .tablero .espera-pie { color: var(--muted); font-weight: 700; }
 .tablero .espera-nombres { left: -40px; right: -40px; display: grid; gap: 12px; justify-items: center; overflow: hidden; }
 .tablero .espera-cinta { display: flex; gap: 10px; width: max-content; animation: none; }
-.tablero .espera-cinta span { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border: 2px solid var(--ink); background: var(--card); font-size: 30px; font-weight: 800; white-space: nowrap; }
+.tablero .espera-cinta > span { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border: 2px solid var(--ink); background: var(--card); font-size: 30px; font-weight: 800; white-space: nowrap; }
 .tablero .espera-cinta img { width: 40px; height: 40px; border: 2px solid #191919; }
+.tablero .espera-cinta .cara-persona { width: 40px; height: 40px; }
 /* El viaje: abre en el lugar de la espera y viaja a su esquina cuando arranca el show. */
 .tablero > .esquina .lg { transform-origin: 0 0; z-index: 2; }
 .abriendo.viaja .tablero > .esquina .lg { transform: var(--viaje); }
@@ -339,6 +340,7 @@ html.lv-abierta { overflow: hidden; }
 .tablero .pantalla-ganadores { font-size: var(--letra); display: flex; flex-direction: column; align-items: flex-start; }
 .tablero .pantalla-ganador { position: relative; display: flex; align-items: center; gap: 0.24em; background: var(--yellow, #ffd24d); color: #191919; border: 4px solid #191919; box-shadow: 8px 8px 0 #191919; padding: 0.16em 0.3em; transform: rotate(-1.5deg); }
 .tablero .pantalla-ganador img { width: 1.1em; height: auto; border: 3px solid #191919; background: #fff; flex: none; }
+.tablero .pantalla-ganador > .cara-persona { width: 1.3em; height: 1.3em; }
 .tablero .pantalla-nombre { font-size: 1em; font-weight: 900; line-height: 1.08; letter-spacing: -0.02em; }
 .tablero .pantalla-premio { font-size: 0.3em; font-weight: 800; margin-top: 0.12em; }
 /* El logo en su propio renglón, arriba del nombre y a su altura, como en pantalla.ts. La tarjeta, a todo el ancho. */
@@ -359,6 +361,10 @@ html.lv-abierta { overflow: hidden; }
 .tablero .foto-caja { position: relative; }
 .tablero .historia .foto-caja { position: absolute; left: 0; top: 0; }
 .tablero .foto-c { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; }
+/* La foto se está dibujando: un brillo que pasa, encima de lo que haya. */
+.dibujando .foto-caja::after { content: ""; position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, .34) 50%, rgba(255, 255, 255, 0) 70%) 0 0 / 250% 100%; animation: lv-dibujando 1.3s linear infinite; }
+@keyframes lv-dibujando { from { background-position: 100% 0; } to { background-position: -66% 0; } }
+@media (prefers-reduced-motion: reduce) { .dibujando .foto-caja::after { background: rgba(255, 255, 255, .16); animation: none; } }
 .tablero .lg-foto { position: absolute; z-index: 1; }
 .tablero .historia { background: #0c0916; border-radius: 40px; border: 10px solid #191919; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); overflow: hidden; }
 
@@ -376,3 +382,27 @@ html.lv-abierta { overflow: hidden; }
 .tablero .t-comp .kicker { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
 .tablero .logo-franja { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #fff; border: 3px solid #191919; box-shadow: 5px 5px 0 #191919; color: #191919; }
 .tablero .logo-franja .firma { color: #4a3f55; }
+
+/* Con la cara nueva: la escena de quien ganó, siempre de noche, y el celular que comprueba. */
+.tablero .noche { inset: 0; overflow: hidden; background: radial-gradient(circle at 50% 38%, #4a3b46 0, #2c2145 34%, #171126 72%); }
+.tablero .noche > * { position: absolute; }
+.tablero .rayos { left: 50%; top: 40%; width: 2600px; height: 2600px; transform: translate(-50%, -50%); fill: #ffd24d; opacity: 0.14; }
+.tablero .festeja { top: 392px; width: 300px; filter: brightness(0.55) saturate(0.8); }
+.tablero .muneco { position: relative; }
+.tablero .muneco img { width: 100%; }
+/* El archivo del premio trae abajo un retazo con los ojos cerrados: va solo el cuadrado de arriba. */
+.tablero .muneco .premio { position: absolute; left: 35%; top: -13%; width: 30%; aspect-ratio: 1; object-fit: cover; object-position: top; }
+.tablero .placa { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 34px 48px 40px; border-radius: 40px; background: #ffd24d; color: #191919; box-shadow: 0 14px 0 #a87b12; }
+.tablero .placa .qr { flex: none; border: 0; border-radius: 16px; }
+.tablero .placa-premio { font-size: 48px; font-weight: 800; }
+.tablero .placa-nombre { font-size: 124px; font-weight: 900; line-height: 1.02; letter-spacing: -0.035em; }
+.tablero.gana .arriba .firma { color: #cfc6b4; }
+.tablero .t-nuevo { background: #171126; color: #f6efe2; }
+.tablero .t-nuevo .marca-tk span { color: #ff5cb3; }
+.tablero .veredicto-n span { display: block; margin-top: 12px; font-size: 26px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+.tablero .veredicto-n { padding: 0 18px 20px; border-radius: 22px; background: #221a33; box-shadow: 0 7px 0 #0e0a19; }
+.tablero .veredicto-n b { display: inline-block; margin-top: -20px; padding: 8px 18px 11px; border-radius: 13px; background: #17c3b2; color: #191919; box-shadow: 0 5px 0 #0b7a70; font-size: 30px; font-weight: 900; transform: rotate(-2deg); }
+.tablero .t-nuevo .placa { padding: 16px 20px 22px; border-radius: 24px; box-shadow: 0 9px 0 #a87b12; }
+.tablero .t-nuevo .placa-premio { font-size: 22px; }
+.tablero .t-nuevo .placa-nombre { font-size: 44px; }
+.tablero .t-nuevo .logo-franja { border: 0; border-radius: 18px; box-shadow: 0 6px 0 #cfc6b4; }

@@ -1,0 +1,264 @@
+import "./ganaron.css";
+import { conLargo } from "../../dom";
+import { getLang } from "../../i18n";
+import type { Clave } from "../../personajes/clave";
+import { copiaDelRetrato, retratoNitido } from "../../personajes/retrato";
+import { figuraSvg } from "../../personajes/svg";
+import { TONOS_DE_LA_FILA, TONOS_DE_LA_PAGINA, TONOS_DE_LA_PAGINA_GANA } from "../../personajes/tonos";
+import { cualPremio } from "../../premios-vivos/cual";
+import { premioSvg } from "../../premios-vivos/svg";
+import type { Game } from "../../state";
+import { acomodar } from "../mundo/acomodar";
+import { animar, azar, dibujar, nodo, quieto, REBOTE } from "../mundo/piezas";
+import { SELECTOR } from "../recomendar";
+import { vanLosMunecos } from "./muneco";
+import { ts } from "./textos";
+
+/**
+ * La foto de la noche (#773): todos los que ganaron arriba del escenario, cada quien con su premio en alto y su nombre en el frente
+ * de su bloque. El premio mayor va en el medio y más arriba, el mundo del juego atrás y el resto de la gente adelante, a oscuras.
+ * Suben de a uno, a cada quien le cae su premio, dispara la cámara y se quedan bailando.
+ *
+ * Con más gente de la que entra arriba de bloques, la misma escena lleva una lista que se recorre. En un orden de turnos van en fila
+ * y con su número, sin premio y sin el amarillo, que es de quien gana. El orden de la lista en la página es el de los premios: es el
+ * que oye el lector. Dónde se para cada quien es solo cómo se ve.
+ */
+export interface Ganador {
+  readonly nombre: string;
+  readonly clave: Clave | null;
+  readonly premio: string;
+  /** Su lugar, contando desde cero. */
+  readonly lugar: number;
+  /** A quién reemplaza. */
+  readonly enLugarDe?: string;
+  /** Se llevó el premio mayor de la noche. */
+  readonly mayor?: boolean;
+  /** Su puesto en la lista de este show. */
+  readonly persona?: number;
+}
+
+/** El número que separa a dos que se llaman igual no queda solo en otro renglón: va con su última palabra. */
+export function conSuNumero(nombre: string): (string | HTMLElement)[] {
+  const partes = nombre.split(" ");
+  if (partes.length < 3 || !/^\(?\d+\)?$/.test(partes[partes.length - 1] as string)) return [nombre];
+  return [`${partes.slice(0, -2).join(" ")} `, nodo("i", "sg-junto", partes.slice(-2).join(" "))];
+}
+type NoEsta = ((k: number) => HTMLElement | null) | null;
+
+/** Hasta cuántos van arriba de su bloque. Con más, la lista. */
+const TOPE_DE_BLOQUES = 24;
+/** Lo que mide de ancho la pregunta de No está (ganaron.css). */
+const PREGUNTA = 230;
+/** Lo mínimo para que un nombre se lea y una cara se reconozca, en px. */
+const ANCHO_MINIMO = 96, FIGURA_MINIMA = 76;
+
+/** `enElMundo`: el podio está en 3D y acá va solo la lista, sin bloques (`podio.ts`). También la del celular (`juntos/mundo/gano.ts`). */
+export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: boolean; noEsta?: NoEsta; enElMundo?: boolean } = {}): HTMLOListElement {
+  const enBloques = !op.turnos && !op.enElMundo && ganadores.length <= TOPE_DE_BLOQUES, lista = nodo("ol", `sg-tabla${op.turnos ? " sg-turnos" : enBloques ? " sg-bloques" : ""}`);
+  // El orden importa: el lector dice el número de cada renglón.
+  lista.setAttribute("role", "list");
+  // Todos con su muñeco, o todos con su figura.
+  const munecos = vanLosMunecos(ganadores.map((g) => g.clave));
+  for (const [i, g] of ganadores.entries()) {
+    const li = nodo("li"), figura = nodo("span", "sg-quien"), dice = nodo("div", "sg-dice");
+    li.style.setProperty("--i", String(Math.min(i, 24)));
+    li.style.setProperty("--d", `${(-azar() * 1.1).toFixed(2)}s`);
+    // De qué lugar es este renglón: con quienes ganaron antes en la lista, no es su posición.
+    li.dataset.k = String(g.lugar);
+    if (g.mayor ?? g.lugar === 0) li.dataset.mayor = "";
+    const muneco = munecos ? copiaDelRetrato(g.clave, retratoNitido(g.clave)) : null;
+    if (muneco) figura.append(muneco);
+    else dibujar(figura, figuraSvg(g.clave, enBloques ? "grande" : "chico", enBloques ? "gana" : undefined, op.turnos ? TONOS_DE_LA_PAGINA : TONOS_DE_LA_PAGINA_GANA));
+    if (op.turnos) {
+      const n = nodo("span", "sg-n", String(g.lugar + 1));
+      n.setAttribute("aria-hidden", "true");
+      li.append(n, figura);
+      dice.append(nodo("span", "sr-only", ts("turno", { n: g.lugar + 1 })));
+    } else {
+      li.append(figura);
+      if (g.premio) {
+        const cosa = nodo("span", "sg-cosa");
+        dibujar(cosa, premioSvg(cualPremio(g.premio, getLang())));
+        (enBloques ? figura : li).append(cosa);
+      }
+    }
+    // La clase de siempre: con ella los controles y la sala leen quiénes salieron.
+    const suyo = nodo("b", "pantalla-nombre");
+    suyo.append(...conSuNumero(g.nombre));
+    dice.append(conLargo(suyo));
+    if (g.premio && !op.turnos) dice.append(nodo("span", "sg-premio", g.premio));
+    if (g.enLugarDe) dice.append(nodo("em", "", ts("enLugarDe", { nombre: g.enLugarDe })));
+    li.append(dice);
+    lista.append(li);
+  }
+  ponerNoEsta(lista, op.noEsta ?? null);
+  // Tocar a alguien lo hace saltar, y con poco lugar muestra su No está.
+  if (enBloques) lista.addEventListener("click", (e) => {
+    const li = (e.target as Element).closest("li");
+    if (!li || (e.target as Element).closest("button")) return;
+    for (const x of lista.children) x.classList.toggle("sg-tocado", x === li && !x.classList.contains("sg-tocado"));
+    void animar(li.querySelector(".sg-quien"), [{ transform: "none" }, { transform: "scale(1.08, .88)", offset: 0.2 }, { transform: "translateY(-14%) rotate(5deg)", offset: 0.55 }, { transform: "scale(1.06, .9)", offset: 0.85 }, { transform: "none" }], 520, { fill: "none" });
+  });
+  return lista;
+}
+
+/** El botón de No está de cada quien. En el golpe del juego todavía no va: se suma cuando el resultado ya se puede tocar. */
+export function ponerNoEsta(lista: Element | null, noEsta: NoEsta): void {
+  if (!noEsta || !lista || lista.querySelector(".ausente")) return;
+  for (const li of lista.children) {
+    const falta = noEsta(Number((li as HTMLElement).dataset.k));
+    if (falta) (lista.classList.contains("sg-bloques") ? li.querySelector(".sg-dice") : li)?.append(falta);
+  }
+}
+
+/* --------------------------------------------------------------- el escenario */
+const PAPELES = ["#ffd24d", "#fff6e9", "#ffd24d", "#ff5cb3", "#22cdbb", "#9b7bff", "#ff8b3d"];
+
+/** Hasta cuántos del resto de la gente van adelante, y en un celular. */
+export const ADELANTE = 60, ADELANTE_CHICO = 26;
+
+/** Lo de atrás y lo de adelante: el mundo del juego, los rayos, las luces que barren, los papelitos y la gente a oscuras. */
+export function vestirLaNoche(raiz: HTMLElement, op: { juego: Game; otros: readonly (Clave | null)[]; turnos: boolean; muneco?: ((clave: Clave | null, lado: number) => HTMLCanvasElement | null) | null }): void {
+  const atras = nodo("div", "sg-noche"), mundo = nodo("div", "sg-mundo"), chico = innerWidth < 700;
+  atras.setAttribute("aria-hidden", "true");
+  // La foto grande del juego y, si no llegó a bajar, la que ya trajo la tarjeta.
+  if (SELECTOR.includes(op.juego)) mundo.style.backgroundImage = `url("/juegos/mundo/${op.juego}.webp${import.meta.env.VITE_FOTOS ?? ""}"), url("/juegos/portada/${op.juego}.webp${import.meta.env.VITE_FOTOS ?? ""}")`;
+  atras.append(mundo);
+  if (!op.turnos) atras.append(nodo("div", "sg-rayos"), nodo("div", "sg-halo"));
+  atras.append(...["1", "2", "3"].map((n) => nodo("i", `sg-luz sg-luz-${n}`)));
+  if (!quieto()) for (let i = 0; i < (chico ? 34 : 70); i++) {
+    const p = nodo("i", "sg-papel"), mide = (): string => `${8 + Math.round(azar() * 9)}px`;
+    p.style.cssText = `left:${(azar() * 100).toFixed(1)}%;width:${mide()};height:${mide()};background:${PAPELES[i % PAPELES.length]};--s:${(2.8 + azar() * 3).toFixed(2)}s;--r:${(2.1 + azar() * 3).toFixed(2)}s;--dx:${Math.round(azar() * 60 - 30)}px`;
+    atras.append(p);
+  }
+  const gente = nodo("div", "sg-gente"), otros = op.otros.slice(0, chico ? ADELANTE_CHICO : ADELANTE);
+  gente.setAttribute("aria-hidden", "true");
+  const { celda, lugares } = acomodar(otros.length, innerWidth + 24, chico ? 74 : innerHeight * 0.13, 2.4);
+  otros.forEach((clave, i) => {
+    const l = lugares[i], f = nodo("i");
+    if (!l) return;
+    f.style.cssText = `left:${l.x - celda * 10}px;top:${l.y - celda * 18}px;width:${celda * 36}px;height:${celda * 36}px;--o:${(0.3 + (l.x / innerWidth) * 1.2).toFixed(2)}s`;
+    const muneco = op.muneco?.(clave, celda * 21);
+    if (muneco) f.append(muneco);
+    // Festejan con los brazos en alto y con sus colores, a oscuras: el dorado es de quien ganó.
+    else dibujar(f, figuraSvg(clave, "chico", { sube: 1 }, TONOS_DE_LA_FILA));
+    gente.append(f);
+  });
+  raiz.prepend(atras);
+  raiz.append(gente);
+}
+
+/* ------------------------------------------------------- dónde va cada quien */
+/** Cuántas filas dejan a cada quien lo más grande posible, y cuánto mide su figura. */
+export function filasDeLaFoto(n: number, W: number, H: number, letrero: number): { filas: number; ancho: number; alto: number; figura: number } {
+  let mejor = { filas: 1, ancho: 0, alto: H, figura: 0 };
+  for (let filas = 1; filas <= 4; filas++) {
+    if (filas > 1 && n < filas * 2) break;
+    // Quien se lleva el premio mayor es un poco más grande, y su fila le hace lugar.
+    const ancho = Math.min(W / (Math.ceil(n / filas) + 0.2), W < 700 ? 230 : 330), alto = H / filas, figura = Math.min(ancho * 1.42, (alto - letrero) / 1.12);
+    if (figura > mejor.figura * 1.06) mejor = { filas, ancho, alto, figura };
+  }
+  return mejor;
+}
+
+/** Del medio hacia afuera: la primera persona al medio. */
+export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
+  const salen: T[] = [];
+  todos.forEach((x, i) => (i % 2 ? salen.push(x) : salen.unshift(x)));
+  return salen;
+}
+
+/** Acomoda la tabla en su lugar. Devuelve cuánto dura la entrada, si es la primera vez. */
+export function acomodarLaTabla(lista: HTMLOListElement): void {
+  const chico = innerWidth < 700, W = lista.clientWidth, H = lista.clientHeight, lis = [...lista.children] as HTMLElement[];
+  const letra = (px: number): void => lista.style.setProperty("--l", `${px}px`);
+  if (lista.classList.contains("sg-bloques") && W > 0) {
+    lista.classList.remove("sg-en-lista");
+    // Se arma una vez con lo que ocuparía el letrero, se mide el de verdad y se acomoda con eso.
+    let q = filasDeLaFoto(lis.length, W, H, 90);
+    // En una pantalla parada cada quien tiene poco ancho: con la letra según el alto, los nombres se partían a la mitad.
+    letra(chico ? 17 : Math.round(Math.max(18, Math.min(30, innerHeight * 0.027, q.ancho * 0.17))));
+    lista.classList.toggle("sg-varias-filas", q.filas > 1 || chico);
+    const mayor = lis.length > 1 && new Set(lis.map((li) => li.querySelector(".sg-premio")?.textContent ?? "")).size > 1 ? lis.find((li) => li.dataset.mayor !== undefined) : undefined;
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      for (const li of lis) {
+        li.style.width = `${Math.floor(q.ancho * (li === mayor ? 1.12 : 0.94))}px`;
+        li.style.setProperty("--alto", "auto");
+      }
+      q = filasDeLaFoto(lis.length, W, H, Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight)));
+    }
+    const letrero = Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight));
+    if (q.ancho >= ANCHO_MINIMO && q.figura >= FIGURA_MINIMA) {
+      // El premio mayor, en la fila de atrás y al medio. Las filas de adelante llevan a los que sobran.
+      const enOrden = mayor ? [mayor, ...lis.filter((li) => li !== mayor)] : lis, base = Math.floor(lis.length / q.filas), sobran = lis.length % q.filas;
+      let desde = 0;
+      for (let fila = 0; fila < q.filas; fila++) {
+        const van = base + (fila >= q.filas - sobran ? 1 : 0), puestos = delMedioHaciaAfuera(enOrden.slice(desde, desde + van)), medio = puestos.indexOf(enOrden[desde] as HTMLElement);
+        desde += van;
+        puestos.forEach((li, i) => {
+          const esMayor = li === mayor, lejos = Math.abs(i - medio), sube = q.filas > 1 ? letrero + (esMayor ? 14 : 0) : Math.max(letrero, Math.min(H - q.figura * 1.14, H * (chico ? 0.36 : 0.3)) - lejos * H * 0.045);
+          li.classList.toggle("sg-mayor", esMayor);
+          const x = Math.round(W / 2 + (i - (van - 1) / 2) * q.ancho), mitad = Math.max(PREGUNTA, q.ancho * (esMayor ? 1.12 : 0.94)) / 2;
+          li.style.left = `${x}px`;
+          // Quien está en la punta tiene poco lugar al costado: su pregunta se corre hacia adentro y entra entera.
+          li.style.setProperty("--corre", `${Math.round(Math.max(0, mitad - x) || Math.min(0, W - mitad - x))}px`);
+          li.style.bottom = `${Math.round((q.filas - 1 - fila) * q.alto)}px`;
+          li.style.zIndex = String(2 + fila * 3 + (esMayor ? 1 : 0));
+          li.style.setProperty("--alto", `${Math.round(sube)}px`);
+          li.style.setProperty("--fg", `${Math.round(q.figura * (esMayor ? 1.12 : 1))}px`);
+        });
+      }
+      return;
+    }
+    lista.classList.add("sg-en-lista");
+    for (const li of lis) for (const p of ["left", "bottom", "width", "z-index", "--alto", "--fg", "--corre"]) li.style.removeProperty(p);
+  }
+  lista.classList.remove("sg-apretada", "sg-dos");
+  const piso = chico ? 18 : Math.max(18, Math.round(innerHeight * 0.026));
+  letra(letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), piso, (px) => {
+    letra(px);
+    return lista.scrollHeight <= lista.clientHeight + 1;
+  }));
+  // Diez nombres largos en un celular: renglones más bajos antes que esconder a alguien abajo.
+  const sobra = (): boolean => lista.scrollHeight > lista.clientHeight + 1;
+  if (sobra()) lista.classList.add("sg-apretada");
+  if (sobra()) letra(16);
+  // En un celular chico, de a dos por renglón.
+  if (sobra() && (chico || innerHeight <= 520)) lista.classList.add("sg-dos");
+  // Si ni así entra, se recorre: achicar la letra no sirvió de nada.
+  if (sobra()) letra(piso);
+}
+
+/** Suben de a uno, del último premio al mayor, a cada quien le cae el suyo y al final dispara la cámara. */
+export function subirAlEscenario(raiz: HTMLElement, lista: HTMLOListElement): void {
+  const suben = lista.matches(".sg-bloques:not(.sg-en-lista)") && !quieto() ? ([...lista.children] as HTMLElement[]).reverse() : [];
+  if (!suben.length) return;
+  const cada = Math.min(210, 1500 / suben.length), W = lista.clientWidth || 1, H = innerHeight;
+  let fin = 0;
+  suben.forEach((li, i) => {
+    const ultimo = i === suben.length - 1 && suben.length > 1, t = 200 + i * cada + (ultimo ? 380 : 0), lado = (parseFloat(li.style.left) - W / 2) / W;
+    void animar(li.querySelector(".sg-dice"), [{ transform: "translateY(130%)" }, { transform: "translateY(-5%)", offset: 0.75 }, { transform: "none" }], 380, { delay: Math.max(0, t - 180) });
+    void animar(li.querySelector(".sg-quien"), [{ transform: `translate(${lado * 260}px, ${H * 0.55}px) scale(.8)`, opacity: 0 }, { transform: `translate(${lado * 90}px, -${ultimo ? 80 : 44}px) scale(.95, 1.08)`, opacity: 1, offset: 0.6 }, { transform: "scale(1.1, .84)", opacity: 1, offset: 0.84 }, { transform: "none", opacity: 1 }], ultimo ? 680 : 520, { delay: t, easing: "ease-out" });
+    void animar(li.querySelector(".sg-cosa"), [{ transform: `translateY(-${H * 0.75}px) rotate(-220deg)` }, { transform: "translateY(8%) scale(1.16, .8)", offset: 0.74 }, { transform: "translateY(-8%) scale(.95, 1.07)", offset: 0.88 }, { transform: "none" }], 480, { delay: t + (ultimo ? 560 : 420), easing: "cubic-bezier(.5,0,.7,1)" });
+    fin = t + (ultimo ? 1040 : 900);
+  });
+  const disparo = nodo("div", "sg-disparo");
+  raiz.append(disparo);
+  void animar(disparo, [{ opacity: 0 }, { opacity: 0.9, offset: 0.12 }, { opacity: 0 }], 620, { delay: fin, fill: "none", easing: "ease-out" }).then(() => disparo.remove());
+  void animar(lista, [{ transform: "scale(1.04)" }, { transform: "none" }], 420, { delay: fin, fill: "none", easing: REBOTE });
+}
+
+/**
+ * La letra más grande con que la tabla entra entera en su lugar, entre `piso` y `tope`. `cabe` prueba una letra. Si ni con el piso
+ * entra, la tabla se recorre con el dedo.
+ */
+export function letraDeLaTabla(tope: number, piso: number, cabe: (px: number) => boolean): number {
+  if (cabe(tope)) return tope;
+  let a = piso, b = tope;
+  while (b - a > 1) {
+    const m = Math.floor((a + b) / 2);
+    if (cabe(m)) a = m;
+    else b = m;
+  }
+  return a;
+}

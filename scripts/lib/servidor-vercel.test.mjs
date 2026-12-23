@@ -109,6 +109,7 @@ describe("redireccionesDe", () => {
   it("un archivo que cambió de nombre va al nuevo con el código que dice, y convive con las direcciones cortas", () => {
     const todas = redireccionesDe(vercel);
     expect(todas.get("/og-verificar.jpg")).toEqual({ estado: 301, destino: "/og-enlace.jpg" });
+    expect(todas.get("/blog/luma.jpg")).toEqual({ estado: 301, destino: "/blog/guia-luma.jpg" });
     expect(todas.get("/precios")).toEqual({ estado: 307, destino: "/precios.html" });
   });
 
