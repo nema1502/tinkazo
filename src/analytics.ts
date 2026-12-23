@@ -24,7 +24,7 @@ const SCRIPT = "/_vercel/insights/script.js";
 export function cleanUrl(url: string): string {
   try {
     const u = new URL(url);
-    return u.origin + (u.pathname.startsWith("/c/") ? "/c/" : u.pathname);
+    return u.origin + (/^\/[cv]\//.exec(u.pathname)?.[0] ?? u.pathname);
   } catch {
     return "";
   }

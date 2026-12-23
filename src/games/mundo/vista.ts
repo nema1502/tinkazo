@@ -3,11 +3,12 @@ import { getLang, t as frase } from "../../i18n";
 import type { Clave } from "../../personajes/clave";
 import { grilla, medidas, nivelPara, type Gesto } from "../../personajes/figuras";
 import { pintarFigura } from "../../personajes/lienzo";
-import { clavesDeLista } from "../../personajes/lista";
+import { retratoListo } from "../../personajes/retrato";
 import { TONOS, TONOS_GANA } from "../../personajes/tonos";
 import { esResultadoDeTurnos } from "../../modos/turnos";
 import { enStand } from "../../ensayo-modo";
-import { envolver, nombresDelJuego } from "../nombres";
+import { clavesDeLasLineas } from "../../quien-es-quien";
+import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
 import { hashDe } from "../pixi/kit/azar";
 import { rotuloDelPanel } from "../pixi/rotulo";
 import { acomodar, cuantasEntran, pantallaDelMundo, ROTULO, rotulosDe, type Pantalla, type Rotulos } from "./acomodar";
@@ -42,10 +43,12 @@ export interface OpcionesDelMundo {
   ganadores: readonly number[];
   oscuro: boolean;
   semilla: number;
+  /** En el juego donde quien sale no se va: el color que queda a sus pies (`Ronda.pinta`). */
+  pinta?: (persona: number) => string;
 }
 
-/** Cuántos nombres muestra el cartel. Los demás se cuentan, y la lista entera sale en el resultado. */
-const EN_CARTEL = 5;
+/** Cuántos nombres de un orden de turnos muestra el cartel. Los demás se cuentan, y la lista entera sale en el resultado. */
+const TURNOS_EN_CARTEL = 5;
 
 const nodo = <K extends keyof HTMLElementTagNameMap>(tag: K, clase: string, texto?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -54,20 +57,28 @@ const nodo = <K extends keyof HTMLElementTagNameMap>(tag: K, clase: string, text
   return e;
 };
 
-/** El personaje de una persona en un lienzo propio de `lado` píxeles. Se pinta a mano: no depende de que el navegador baje nada. */
-function personaje(quien: Clave | null, lado: number, gana: boolean, oscuro: boolean, gesto?: Gesto): HTMLCanvasElement {
+/** El personaje de una persona en un lienzo propio de `lado` píxeles, con su muñeco si `munecos`. Se pinta a mano: no depende de que el navegador baje nada. */
+function personaje(quien: Clave | null, lado: number, gana: boolean, oscuro: boolean, munecos: boolean, gesto?: Gesto): HTMLCanvasElement {
   const px = Math.max(20, Math.round(lado * Math.min(2, window.devicePixelRatio || 1)));
   const lienzo = nodo("canvas", "mundo-fig");
   lienzo.width = lienzo.height = px;
   const c = lienzo.getContext("2d");
-  if (c) pintarFigura(c, grilla(quien, nivelPara(px, gesto), gesto), 0, 0, px, (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"]);
+  const r = c && munecos ? retratoListo(quien) : null;
+  if (c && r) {
+    // La herramienta ya lo había hecho: el 3D anda en este aparato, y lo que no llegó fue el juego. En el podio deja el aire de los brazos.
+    const mide = gana ? px * 0.8 : px;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(r, (px - mide) / 2, px - mide, mide, mide);
+  } else if (c) pintarFigura(c, grilla(quien, nivelPara(px, gesto), gesto), 0, 0, px, (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"]);
   return lienzo;
 }
 
 export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
   const formas = nombresDelJuego(o.nombres);
   /** El mismo personaje que esta persona tiene en la lista y en el resultado. */
-  const quienes = clavesDeLista(o.nombres);
+  const quienes = clavesDeLasLineas(o.nombres);
+  /** Van todos con su muñeco, o todos con su figura: con unos sí y otros no, alguien se destaca antes de que nadie gane. */
+  const munecos = quienes.some((k) => k !== null) && quienes.every((k) => k === null || retratoListo(k) !== null);
   const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}`);
   capa.setAttribute("aria-hidden", "true");
   const fondo = nodo("img", "mundo-fondo");
@@ -133,7 +144,10 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     ultimo = p;
     if (coronado) return;
     const s = pantalla();
-    const visibles = losQueSeVen(p.siguen, cuantasEntran(s, deTodos));
+    const caben = cuantasEntran(s, deTodos), ven = losQueSeVen(p.siguen, caben), sigue = new Set(p.siguen);
+    // Donde quien sale se queda, los lugares que sobran son para ellos: la escena termina más llena de color, no más vacía.
+    const quedaron = o.pinta ? seVen(o.nombres.map((_, i) => i).filter((i) => !sigue.has(i)), caben - ven.length, o.semilla) : [];
+    const visibles = quedaron.length ? [...ven, ...quedaron].sort((a, b) => a - b) : ven;
     const llave = `${s.w}x${s.h}|${p.siguen.length}|${visibles.join(",")}|${p.adelante ?? ""}|${(p.dudan ?? []).join(",")}|${p.sinContador ? 1 : 0}`;
     if (llave === antes) return;
     antes = llave;
@@ -165,7 +179,7 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
       const talla = `${lado}|${Math.round(f.ancho)}`;
       if (q.talla !== talla) {
         q.talla = talla;
-        q.cuerpo.replaceChildren(personaje(quienes[i] ?? null, lado, false, o.oscuro));
+        q.cuerpo.replaceChildren(personaje(quienes[i] ?? null, lado, false, o.oscuro, munecos));
         q.cuerpo.style.width = q.cuerpo.style.height = `${lado}px`;
         rotular(q.nombre, formas[i] ?? "", f.ancho, f.letra);
       }
@@ -173,6 +187,10 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
       q.caja.style.zIndex = String(Math.round(l.y));
       q.caja.classList.toggle("mundo-duda", dudan.has(i));
       q.caja.classList.toggle("mundo-va", p.adelante === i);
+      if (o.pinta) {
+        q.caja.style.setProperty("--pinta", o.pinta(i));
+        q.caja.classList.toggle("mundo-pinto", !sigue.has(i));
+      }
     });
   }
 
@@ -195,12 +213,18 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     const s = pantalla();
     const ganadores = o.ganadores.filter((i) => o.nombres[i]);
     const ganan = ganadores.map((i) => o.nombres[i] as string);
+    if (o.pinta && ganadores.length) {
+      // Con el golpe, el piso entero toma los colores de quienes ganaron.
+      const c = ganadores.slice(0, 3).map(o.pinta);
+      piso.style.setProperty("--gana", [...c, c.at(-1)].join(", "));
+      piso.classList.add("mundo-piso-pinto");
+    }
     const podio = nodo("div", "mundo-podio"), rayos = nodo("div", "mundo-rayos"), figuras = nodo("div", "mundo-figuras"), cartel = nodo("div", "mundo-cartel");
-    const aLaVista = ganan.slice(0, EN_CARTEL);
+    const nombra = esResultadoDeTurnos() ? Math.min(TURNOS_EN_CARTEL, ganan.length) : cuantosSeNombran(ganan.length), aLaVista = ganan.slice(0, nombra);
     // El festejo levanta los brazos: su cuadro trae aire alrededor, y el cuerpo tiene que medir lo mismo que sin él.
     const aire = medidas("grande", "gana").alto / medidas("grande").alto;
-    const lado = Math.min(s.h * (ganan.length > 1 ? 0.24 : 0.34), (s.w * (ganan.length > 1 ? 0.8 : 0.88)) / Math.max(1, aLaVista.length)) * aire;
-    ganadores.slice(0, EN_CARTEL).forEach((i) => figuras.append(personaje(quienes[i] ?? null, lado, true, o.oscuro, "gana")));
+    const lado = Math.min(s.h * (nombra > 4 && s.h < 480 ? 0.12 : ganan.length > 1 ? 0.24 : 0.34), (s.w * (ganan.length > 1 ? 0.8 : 0.88)) / Math.max(1, aLaVista.length)) * aire;
+    ganadores.slice(0, nombra).forEach((i) => figuras.append(personaje(quienes[i] ?? null, lado, true, o.oscuro, munecos, "gana")));
     for (const f of figuras.children) {
       const e = f as HTMLElement;
       e.style.width = e.style.height = `${Math.round(lado)}px`;
@@ -209,7 +233,12 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     }
     cartel.append(nodo("span", "mundo-gana", rotuloDelPanel(getLang(), ganan.length, { stand: enStand(), turnos: esResultadoDeTurnos() })));
     aLaVista.forEach((n, i) => cartel.append(nodo("b", ganan.length > 1 ? "mundo-uno-de-varios" : "mundo-ganador", ganan.length > 1 ? `${i + 1}. ${n}` : n)));
-    if (ganan.length > EN_CARTEL) cartel.append(nodo("span", "mundo-mas", `+${ganan.length - EN_CARTEL}`));
+    if (ganan.length > nombra) cartel.append(nodo("span", "mundo-mas", `+${ganan.length - nombra}`));
+    // Con más de cuatro, acostado, van en dos columnas: la primera entera y después la otra.
+    if (nombra > 4) {
+      cartel.classList.add("mundo-muchos");
+      cartel.style.setProperty("--renglones", String(Math.ceil((nombra - 1) / 2)));
+    }
     podio.append(figuras, cartel);
     const papel = nodo("div", "mundo-papel");
     for (let i = 0; i < 28; i++) {
@@ -238,12 +267,15 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     entrarElPodio();
   };
   addEventListener("resize", alCambiar);
+  // Lo que la página deja libre debajo del juego creció, o se achicó.
+  addEventListener("tinkazo:reserva", alCambiar);
   return {
     poner,
     palabra,
     coronar,
     soltar() {
       removeEventListener("resize", alCambiar);
+      removeEventListener("tinkazo:reserva", alCambiar);
       for (const q of personas.values()) clearTimeout(q.seFue);
       personas.clear();
       donde.classList.remove("mundo-corona");

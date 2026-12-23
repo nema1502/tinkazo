@@ -53,6 +53,22 @@ export interface ParaCompartir {
   alt?: string;
   /** Cuántos nombres abre ese enlace. Sin este dato, o con 0, no hay nada que decir. */
   nombres?: number;
+  /** El enlace que va en un QR para comprobarlo. Vacío si no hay uno solo que lo abra entero. */
+  qr?: string;
+}
+
+/** Lo que recibe el video del mismo sorteo para montarse en esta pantalla (`video/panel.ts`). */
+export interface PuenteDelVideo {
+  dlg: HTMLDialogElement;
+  caja: HTMLElement;
+  lang: Lang;
+  /** Lo que se comparte, cuando esté. Null si no se pudo preparar. */
+  listo: Promise<ParaCompartir | null>;
+  /** Se abrió para el video. */
+  enVideo: boolean;
+  alCompartir: (canal: Canal) => void;
+  /** Vuelve a abrir esta misma pantalla en el video. */
+  reabrir: () => void;
 }
 
 export interface Paquete {
@@ -63,7 +79,9 @@ export interface Paquete {
    * cuadrada, y si no la baja. Lo usa la campaña: su botón compartía o bajaba la foto con un toque, y sigue así. La pantalla queda
    * abierta detrás, con la historia y lo demás.
    */
-  alAbrir?: "mandar";
+  alAbrir?: "mandar" | "video";
+  /** Suma Foto o Video (#748), si este sorteo tiene video y el aparato lo puede armar. Sin él, la pantalla es la de siempre. */
+  video?: Promise<((puente: PuenteDelVideo) => void) | null> | null;
   /** Arma lo que se comparte. Puede tardar unos segundos: la pantalla ya está abierta. */
   preparar: () => Promise<ParaCompartir>;
   alCompartir?: (canal: Canal) => void;
@@ -89,7 +107,7 @@ function cad(lang: Lang, clave: string): string {
 }
 
 /** Baja un archivo, como enlace temporal. */
-function descargar(f: File): void {
+export function descargar(f: File): void {
   const enlace = document.createElement("a");
   enlace.href = URL.createObjectURL(f);
   enlace.download = f.name;
@@ -99,7 +117,7 @@ function descargar(f: File): void {
   setTimeout(() => URL.revokeObjectURL(enlace.href), 30_000);
 }
 
-const sePuedeCompartir = (datos: ShareData): boolean => {
+export const sePuedeCompartir = (datos: ShareData): boolean => {
   try {
     return typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare(datos);
   } catch {
@@ -108,7 +126,7 @@ const sePuedeCompartir = (datos: ShareData): boolean => {
 };
 
 /** Cómo terminó la hoja de compartir: salió, la cerraron, ya había otra abierta, o el navegador no dejó. */
-async function porLaHoja(datos: ShareData): Promise<"salio" | "cerrada" | "otra-abierta" | "no-dejo"> {
+export async function porLaHoja(datos: ShareData): Promise<"salio" | "cerrada" | "otra-abierta" | "no-dejo"> {
   try {
     await navigator.share(datos);
     return "salio";
@@ -116,6 +134,27 @@ async function porLaHoja(datos: ShareData): Promise<"salio" | "cerrada" | "otra-
     const nombre = e instanceof DOMException ? e.name : "";
     return nombre === "AbortError" ? "cerrada" : nombre === "InvalidStateError" ? "otra-abierta" : "no-dejo";
   }
+}
+
+/**
+ * Abre la hoja con un plazo: `alSoltar` corre una sola vez, cuando termina, al volver a la página o cuando pasa `PLAZO_DE_LA_HOJA`,
+ * porque hay teléfonos que no avisan que se cerró. `fin` dice cómo terminó, aunque llegue tarde.
+ */
+export function hojaConPlazo(datos: ShareData, alSoltar: () => void): { fin: ReturnType<typeof porLaHoja>; soltar: () => void } {
+  let suelta = false;
+  const alVolver = (): void => {
+    if (document.visibilityState === "visible") soltar();
+  };
+  const soltar = (): void => {
+    if (suelta) return;
+    suelta = true;
+    clearTimeout(reloj);
+    document.removeEventListener("visibilitychange", alVolver);
+    alSoltar();
+  };
+  const reloj = setTimeout(soltar, PLAZO_DE_LA_HOJA);
+  document.addEventListener("visibilitychange", alVolver);
+  return { fin: porLaHoja(datos).finally(soltar), soltar };
 }
 
 const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -234,9 +273,6 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   let ocupada = false;
   let intento = 0;
   let soltar: () => void = () => undefined;
-  const alVolver = (): void => {
-    if (document.visibilityState === "visible") soltar();
-  };
 
   /**
    * Abre la hoja con estos datos. Devuelve si hay que seguir por el otro camino: `false` si salió, si la cerraron o si ya hay un
@@ -245,18 +281,14 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   const intentarLaHoja = async (datos: ShareData): Promise<boolean> => {
     const este = ++intento;
     ocupada = true;
-    const reloj = setTimeout(() => soltar(), PLAZO_DE_LA_HOJA);
-    soltar = () => {
+    const hoja = hojaConPlazo(datos, () => {
       if (intento !== este) return;
       ocupada = false;
       verVertical(false);
-      clearTimeout(reloj);
-      document.removeEventListener("visibilitychange", alVolver);
-    };
-    document.addEventListener("visibilitychange", alVolver);
-    const fin = await porLaHoja(datos);
+    });
+    soltar = hoja.soltar;
+    const fin = await hoja.fin;
     if (intento !== este) return false;
-    soltar();
     if (fin === "salio") p.alCompartir?.("native");
     return fin === "no-dejo" && dlg.isConnected;
   };
@@ -376,10 +408,18 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     caja.innerHTML = `<div class="pco-espera pco-sin-foto"><i data-ico="sinfoto" aria-hidden="true"></i><span class="sr-only">${esc(cad(lang, "cmpSinFoto"))}</span></div>`;
   };
 
+  const preparado = p.preparar();
+  void p.video?.then((montar) => {
+    if (!dlg.isConnected) return;
+    montar?.({
+      dlg, caja: q(".pco-caja"), lang, listo: preparado.catch(() => null), enVideo: p.alAbrir === "video",
+      alCompartir: (canal) => p.alCompartir?.(canal), reabrir: () => abrirPantallaDeCompartir({ ...p, alAbrir: "video" }, lang),
+    });
+  }, () => undefined);
   void (async () => {
     let listo: ParaCompartir;
     try {
-      listo = await p.preparar();
+      listo = await preparado;
     } catch {
       // Sin nada que compartir: los botones quedan apagados y se dice.
       if (dlg.isConnected) {
@@ -433,9 +473,9 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       ve.hidden = false;
       for (const x of [mandarB, copiarB]) x.setAttribute("aria-describedby", ve.id);
     }
-    // Si nadie movió el foco, va a la acción principal.
+    // Si nadie movió el foco, va a la acción principal. En el video no está a la vista: el foco lo lleva su panel.
     const a = document.activeElement;
-    if (a === dlg || a === q("[data-cerrar]") || a === document.body) mandarB.focus({ preventScroll: true });
+    if (!dlg.classList.contains("pco-en-video") && (a === dlg || a === q("[data-cerrar]") || a === document.body)) mandarB.focus({ preventScroll: true });
     // Lo del botón que la abrió, sin otro toque: la hoja en un celular que comparte, y si no, la foto se baja. Si la hoja no deja (el
     // permiso del toque puede vencer mientras se dibujan las fotos), también se baja: el toque nunca se queda sin respuesta.
     if (p.alAbrir === "mandar" && mandar) {

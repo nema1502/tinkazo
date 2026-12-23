@@ -21,6 +21,12 @@ describe("el código del mundo", () => {
     for (const j of ["sapo", "trompo", "pinata", "wheel"]) expect(readFileSync(new URL(`../pixi/${j}.ts`, DIR), "utf8"), j).toMatch(/^ {2}exponerNino\(\{$/m);
   });
 
+  it("con muchos ganadores, cuántos más va debajo de las dos columnas y no en una tercera", () => {
+    const css = readFileSync(new URL("mundo.css", DIR), "utf8"), regla = css.slice(css.indexOf(".mundo-muchos > .mundo-mas {")).split("}")[0];
+    expect(regla).toContain("grid-column: 1 / 3");
+    expect(regla).toContain("grid-row: calc(var(--renglones, 5) + 3)");
+  });
+
   it("cada juego del selector tiene su imagen, de noche y de día", () => {
     const hay = new Set(readdirSync(new URL("../../../public/juegos/mundo/", import.meta.url)));
     for (const j of MUNDOS) for (const oscuro of [true, false]) expect(hay.has(imagenDelMundo(j, oscuro).split("/").pop() as string), `${j} ${oscuro}`).toBe(true);

@@ -2,6 +2,7 @@ import { getLang, T, t as frase } from "../../i18n";
 import type { Beacon, Game } from "../../state";
 import { writeStory } from "../drama";
 import { azarDe, semillaDe } from "../pixi/kit/azar";
+import type { Datos as DatosDeBolillas } from "../pixi/bolillas-plan";
 import type { Contexto, Plan, Textos } from "../pixi/kit/tipos";
 import { conTope, TOPE_DEL_PLAN } from "../tope-del-3d";
 import { rondaPropia, type LineaDelMundo, type Ronda } from "./ronda";
@@ -16,29 +17,42 @@ import { textosDeLaRonda } from "./textos";
 interface ConPlan {
   plan(ctx: Contexto): Plan<unknown>;
   textos: Textos;
+  /** El color de cada persona, si en este juego quien sale se queda y pinta (`Ronda.pinta`). */
+  pinta?(datos: unknown): (persona: number) => string;
 }
 
-const PLANES: Partial<Record<Game, () => Promise<ConPlan>>> = {
-  race: async () => {
+const PLANES = new Map<Game, () => Promise<ConPlan>>([
+  ["race", async () => {
     const [m, x] = await Promise.all([import("../llamas/carrera-show"), import("../llamas/carrera-textos")]);
     return { plan: (ctx) => m.planCarrera(ctx), textos: x.TEXTOS_CARRERA };
-  },
-  guajojo: async () => {
+  }],
+  ["guajojo", async () => {
     const [m, x] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos")]);
     return { plan: m.planGuajojo, textos: x.TEXTOS };
-  },
-  toborochi: async () => {
+  }],
+  ["toborochi", async () => {
     const [m, x] = await Promise.all([import("../pixi/toborochi-plan"), import("../pixi/toborochi-textos")]);
     return { plan: m.planToborochi, textos: x.TEXTOS };
-  },
-  bolillas: async () => {
-    const [m, x] = await Promise.all([import("../pixi/bolillas-plan"), import("../pixi/bolillas-textos")]);
-    return { plan: m.planBolillas, textos: x.TEXTOS };
-  },
+  }],
+  ["bolillas", async () => {
+    const [m, x, a] = await Promise.all([import("../pixi/bolillas-plan"), import("../pixi/bolillas-textos"), import("../pixi/bolillas-arte")]);
+    // Los colores de la canica de cada quien, los mismos del 3D.
+    const pinta = (d: unknown) => (i: number): string => `#${a.coloresCanica(a.vidrioDePersona(d as DatosDeBolillas, i)).base.toString(16).padStart(6, "0")}`;
+    return { plan: m.planBolillas, textos: x.TEXTOS, pinta };
+  }],
+]);
+
+/** El plan de un juego, si lo tiene aparte. El nombre del juego puede llegar de afuera (el celular lo lee de la sala): solo vale lo que está en el mapa. */
+const planDe = (game: Game): (() => Promise<ConPlan>) | null => {
+  const traer = PLANES.get(game);
+  return typeof traer === "function" ? traer : null;
 };
 
 /** Baja el plan del juego, si lo tiene aparte. Nunca falla: el show lo vuelve a pedir. */
-export const precargarRonda = (game: Game): Promise<void> => (PLANES[game]?.() ?? Promise.resolve()).then(() => undefined, () => undefined);
+export const precargarRonda = (game: Game): Promise<void> => {
+  const traer = planDe(game);
+  return (traer ? traer() : Promise.resolve()).then(() => undefined, () => undefined);
+};
 
 /** El mismo contexto que le arma `crearJuego` (`pixi/kit/crear.ts`) al plan: con la misma ronda, el mismo plan. */
 function contexto(id: string, textos: Textos, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number): Contexto {
@@ -70,7 +84,7 @@ const lineasDe = (plan: Plan<unknown>): LineaDelMundo[] =>
 export async function rondaDelJuego(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number, tope: number = TOPE_DEL_PLAN): Promise<Ronda> {
   const semilla = semillaDe(beacon.randomness);
   const propia = (): Ronda => rondaPropia(nombres.length, ganadores, semilla, textosDeLaRonda(getLang()));
-  const traer = PLANES[game];
+  const traer = planDe(game);
   if (!traer || nombres.length < 2) return propia();
   try {
     const m = await conTope(traer(), tope, null);
@@ -103,7 +117,9 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
         return quien !== undefined && siguen(t).includes(quien) ? quien : null;
       },
       lineas: lineasDe(plan),
+      ...(m.pinta ? { pinta: m.pinta(plan.datos) } : {}),
       ...(plan.marcadorApagado !== undefined ? { sinContador: plan.marcadorApagado } : {}),
+      ...(plan.alCoronar?.golpeEn !== undefined ? { golpeEn: plan.alCoronar.golpeEn } : {}),
     };
   } catch (e) {
     // El plan no bajó (se cortó la conexión justo): la ronda propia, que ya está acá.

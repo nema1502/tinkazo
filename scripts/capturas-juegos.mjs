@@ -203,6 +203,9 @@ try {
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO });
     await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&theme=${tema}&motor=${motor}${limpia || sinNombres ? "&auditar=camara" : ""}` });
     if (limpia) {
+      // Recién cuando la página nueva tiene su `head`: inyectarlo antes fallaba a veces en el segundo tema (el documento
+      // todavía era el anterior o no tenía `head`) y la captura clara no salía.
+      await page.waitFor(`location.href.startsWith(${JSON.stringify(base)}) && !!document.head`, 20_000);
       await page.eval(`(() => { const e = document.createElement("style"); e.textContent = ".st-top, .commentary { visibility: hidden !important; }"; document.head.appendChild(e); })()`);
     }
     for (const en of ens) {

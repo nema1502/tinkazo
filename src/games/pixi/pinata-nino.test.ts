@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { problemasDeRespuestas, type PlanDeRespuestas } from "./kit/respuestas";
-import { ASOMA_DESPUES, SENTIDO_PINATA, respuestasPinata, type PlanDeLaPinata } from "./pinata-nino";
+import { ANTES_DEL_GOLPE, ASOMA_DESPUES, SENTIDO_PINATA, respuestasPinata, type PlanDeLaPinata } from "./pinata-nino";
 import { calendarioDePalos } from "./pinata-plan";
 
 const T_HANG = 3.0;
@@ -85,19 +85,22 @@ describe("las respuestas de la piñata", () => {
     }
   });
 
-  it("la rival y quien gana siguen adentro hasta la rotura, y con ella cae la rival", () => {
+  it("la del último dulce y quien gana siguen juntas hasta el golpe: cuando la piñata se abre todavía no se sabe", () => {
     for (let semilla = 1; semilla <= 6; semilla++) {
       const p = pinata(18, semilla, "duelo");
-      const antes = respuestasPinata(p, p.tRotura - 0.01).adelante.quienes;
-      expect(antes).toContain(p.ganador);
-      expect(antes).toContain(p.rival);
-      const despues = respuestasPinata(p, p.tRotura + 0.01);
+      for (const t of [p.tRotura - 0.01, p.tRotura + 0.01, p.tRotura + 1, p.tCartel - ANTES_DEL_GOLPE - 0.01]) {
+        const siguen = respuestasPinata(p, t).adelante.quienes;
+        expect(siguen, `${t}`).toHaveLength(2);
+        expect(siguen).toContain(p.ganador);
+        expect(siguen).toContain(p.rival);
+      }
+      const despues = respuestasPinata(p, p.tCartel - ANTES_DEL_GOLPE + 0.01);
       expect(despues.adelante.quienes).toEqual([p.ganador]);
-      expect(despues.paso).toMatchObject({ tipo: "salio", quien: p.rival, desde: p.tRotura });
+      expect(despues.paso).toMatchObject({ tipo: "salio", quien: p.rival });
     }
   });
 
-  it("un palo que suelta caramelos es una salida con el primero que cayó; un palo al aire no cambia nada", () => {
+  it("un palo que suelta dulces es una salida con quien atajó primero; un palo al aire no cambia nada", () => {
     const p = pinata(18, 11, "tapada");
     const primero = p.palos.find((s) => !s.miss);
     const aire = p.palos.find((s) => s.miss);
@@ -109,7 +112,7 @@ describe("las respuestas de la piñata", () => {
     }
   });
 
-  it("en el susto, un caramelo se asoma: es el ganador o la rival, y sigue adentro", () => {
+  it("en el susto, un dulce se asoma: es de una de las dos últimas, y vuelve a entrar", () => {
     const vistos = new Set<number>();
     for (let semilla = 1; semilla <= 20; semilla++) {
       const p = pinata(18, semilla, "susto");
@@ -125,9 +128,9 @@ describe("las respuestas de la piñata", () => {
     expect(vistos.size).toBeGreaterThan(1);
   });
 
-  it("hay tantos palos que sueltan como cayeron: con dos personas, ninguna sale hasta la rotura", () => {
+  it("hay tantos palos que sueltan como cayeron: con dos personas, las dos siguen hasta el golpe", () => {
     const p = pinata(2, 4, "remontada");
-    for (let t = 0; t < p.tRotura; t += 0.1) expect(respuestasPinata(p, t).adelante.quienes).toHaveLength(2);
-    expect(respuestasPinata(p, p.tRotura + 0.1).adelante.quienes).toEqual([p.ganador]);
+    for (let t = 0; t < p.tCartel - ANTES_DEL_GOLPE; t += 0.1) expect(respuestasPinata(p, t).adelante.quienes).toHaveLength(2);
+    expect(respuestasPinata(p, p.tCartel).adelante.quienes).toEqual([p.ganador]);
   });
 });
