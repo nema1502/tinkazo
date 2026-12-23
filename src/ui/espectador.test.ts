@@ -55,7 +55,7 @@ vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "http://sala.test" }))
 // El diálogo de compartir (`compartir.ts`) pinta la foto: en la prueba, un PNG que no toca el canvas.
 vi.mock("./foto", () => {
   const png = async (): Promise<Blob> => new Blob(["png"], { type: "image/png" });
-  return { fotoParaMandar: png, fotoParaBajar: png, fotoParaHistoria: png, traerFigurantes: async () => null };
+  return { fotoParaMandar: png, fotoParaBajar: png, fotoParaHistoria: png, traerDibujos: async () => null };
 });
 vi.mock("../sala/participante", async (orig) => ({
   ...(await orig<typeof import("../sala/participante")>()),
@@ -282,7 +282,11 @@ describe("la espera del espectador", () => {
     const probar = capa().querySelector<HTMLButtonElement>(".espera-accion");
     expect(probar?.textContent).toBe(T.es.espProbar);
     expect(capa().textContent).not.toContain(T.es.drawRetry);
+    // Mientras espera ese toque no pasa nada: la pantalla se puede apagar. Al probar de nuevo, no.
+    const { despiertaPedida } = await import("./despierta");
+    expect(despiertaPedida()).toBe(false);
     probar?.click();
+    expect(despiertaPedida()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchRound).toHaveBeenCalledTimes(2);
     // Con el número, la cadena desde su margen, y lo grabado con su momento más.

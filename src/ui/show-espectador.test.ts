@@ -96,7 +96,46 @@ beforeEach(() => {
   history.replaceState(null, "", "/");
 });
 
+describe("la pantalla nueva del show que termina de bajar tarde", () => {
+  it("con premios por mostrar espera al último, y recién ahí se pone", async () => {
+    const montarElShow = vi.fn();
+    vi.doMock("./show/show", () => ({ montarElShow }));
+    try {
+      await prepararEstado("Una pizza", [2, 0]);
+      const { app } = await import("../state"), { precargarElShow } = await import("./show/enganche");
+      await import("./draw");
+      await import("./show/show");
+      Object.assign(app.drawn as object, { revelados: 1 });
+      document.body.dataset.mundo = "1";
+      const puesta = precargarElShow();
+      await new Promise((listo) => setTimeout(listo, 60));
+      expect(montarElShow).not.toHaveBeenCalled();
+      Object.assign(app.drawn as object, { revelados: 2 });
+      await puesta;
+      expect(montarElShow).toHaveBeenCalledTimes(1);
+    } finally {
+      delete document.body.dataset.mundo;
+      vi.doUnmock("./show/show");
+    }
+  });
+});
+
 describe("el show de la vista de espectador", () => {
+  it("la pantalla nueva del show no le guarda lugar al resultado: el celular muestra el suyo", async () => {
+    await prepararEstado();
+    const { ponerPantallaDelShow } = await import("./show/enganche"), { showDelEspectador } = await import("./draw");
+    const empieza = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ empieza, termina: () => undefined, tarjeta: () => undefined } as never);
+    try {
+      showDelEspectador(null)?.jugar(() => undefined);
+      expect(empieza).toHaveBeenCalledWith(expect.objectContaining({ ganadores: [2], sinResultado: true }));
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("sin cadena juega enseguida con los ganadores y la ronda que ya decidió el número, sin sortear ni grabar", async () => {
     await prepararEstado();
     const { showDelEspectador } = await import("./draw");

@@ -1,32 +1,36 @@
-import { Container, Graphics, Matrix, Sprite } from "pixi.js";
+import { Container, Graphics, Sprite } from "pixi.js";
+import { clave, type Clave } from "../../personajes/clave";
+import { clavesDeLista } from "../../personajes/lista";
 import { musicHold } from "../../music";
+import { paceFactor } from "../../state";
 import { formasDesde, nivelDeTodos, pideCara, type Formas, type Nivel } from "../nombres";
 import { INK, anchoMarcador, crearJuego, hashDe, planNombres, reservaDeMarcas, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador, type PlanNombres } from "./kit";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { PRIORIDAD_SIEMPRE } from "../tres/etiquetas";
 import { Etiquetas3D } from "../tres/etiquetas-pixi";
 import type { Montaje3D, Pantalla3D, Vista3D } from "../tres/tipos";
-import { entradaVacia, type EntradaToborochi, type FlorE, type PantallaFlor } from "../tres/toborochi-3d-mapa";
+import { bajada, entradaVacia, type EntradaToborochi, type FlorE } from "../tres/toborochi-3d-mapa";
+import { latidosFoco } from "./foco";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { mountPixi } from "./stage";
-import { anchoAprox, casilla, conMarcador, geoDe, puntoDe, rejillaDe, type Geo, type Lugar, type Rejilla } from "./toborochi-arbol";
-import { T_QUEDAN, T_SILENCIO, T_TRASIEGO, apartadoEn, bajaEn, cajaDeFinalista, enElArbolEn, faseDe, frenteEn, hiloEn, nubladoEn, planToborochi, tPosa, tiembla, vientoEn, type Datos, type Visita } from "./toborochi-plan";
+import { anchoAprox, casilla, conMarcador, enElPiso, geoDe, ladoDelContador, puntoDe, ramitaDe, rejillaDe, rondaDe, tamanoDelAve, type Geo, type Lugar, type LugarEnLaRonda, type Rejilla } from "./toborochi-arbol";
+import { T_QUEDAN, T_SILENCIO, apartadoEn, bajaEn, cajaDeFinalista, crecenEn, enElArbolEn, faseDe, frenteEn, hiloEn, luzDelArbol, nombradasAlFinal, nombresFijos, nubladoEn, planToborochi, subeEn, tPosa, tiembla, vientoEn, type Datos, type Visita } from "./toborochi-plan";
 import { TEXTOS } from "./toborochi-textos";
 
 /**
  * El Toborochi: la escena.
  *
  * Un toborochi en flor, sin hojas, en una mañana de mayo (tema claro) o al atardecer (tema oscuro). Cada persona es una
- * flor en la punta de una rama, con su cara; el nombre aparece de a ocho en la brisa del principio y en cada calma, y
- * viaja con la flor cuando el surazo la suelta hasta quedar escrito en la alfombra del suelo. Cuando quedan dos, un
- * colibrí las visita y se posa en la elegida.
+ * flor en la copa, y en el 3D está sentada en ella; el nombre aparece de a ocho en la brisa del principio y en cada calma, y
+ * viaja con la flor cuando el surazo la suelta hasta quedar en la ronda, al pie del árbol. El colibrí espera en su rama todo el
+ * juego: cuando quedan dos va de una a la otra, y toma de la que ya era la suya.
  *
  * Todo lo que no es dibujo lo hace el kit (`./kit`): el montaje, la cámara, el foco de quien gana, los subtítulos, el
  * contador y el cierre. Lo que decide qué pasa y cuándo lo hace el plan (`toborochi-plan.ts`); acá se dibuja como función
  * del segundo `t`: la misma ronda dibuja los mismos cuadros, y saltar da lo mismo que mirar. La leyenda no se cuenta acá.
  *
  * Nada de lo que se ve distingue a quien gana antes de tiempo: el viento dobla la copa entera, las que tiemblan se
- * sortean entre todas, el colibrí visita a las dos, y la cámara encuadra a las dos.
+ * sortean entre todas, el colibrí visita a las dos, y la cámara mira el árbol entero.
  */
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
@@ -47,7 +51,7 @@ function mezcla(a: number, b: number, k: number): number {
 const ROSAS = [0xff80b8, 0xff97c6, 0xf56aab];
 const ROSA_BORDE = 0xc23a78;
 const CREMA = 0xfff4d6;
-/** La pasada del colibrí al empezar, en segundos de juego: termina cuando entran los primeros nombres. */
+/** La pasada del colibrí al empezar, en segundos de juego: cruza la copa y se posa en su rama cuando entran los primeros nombres. */
 const T_PASADA: [number, number] = [0.5, 2.5];
 
 interface Flor {
@@ -85,12 +89,14 @@ interface Escena {
   /** Por persona, el puesto en que llegó a la alfombra. */
   puesto: number[];
   nubes: Graphics;
-  /** La vista 3D de debajo (`src/games/tres/README.md`), o null en el 2D de siempre; lo que se le pasa en cada cuadro; las caras de PixiJS encima de las flores en 3D. */
+  /** La vista 3D de debajo (`src/games/tres/README.md`), o null en el 2D de siempre, y lo que se le pasa en cada cuadro. */
   v3: Vista3D<EntradaToborochi> | null;
   entrada3: EntradaToborochi | null;
-  capaCaras: Container | null;
-  caras: Container[];
-  /** Con el 3D, los nombres de las flores los reparte el kit (que no se pisen ni tapen la cara de otra flor). */
+  /** El lugar de cada persona al pie del árbol. Quien no baja no tiene. */
+  ronda: (LugarEnLaRonda | null)[];
+  /** Ya sonaron los frutos que se abren. */
+  sonoFiesta: boolean;
+  /** Con el 3D, los nombres los reparte el kit (que no se pisen ni tapen la cara de otra persona). */
   et3: Etiquetas3D | null;
 }
 
@@ -266,7 +272,7 @@ function pintarTronco(raiz: Container, g: Geo, dark: boolean): void {
 /* ------------------------------------------------------------- las posiciones */
 
 /** Dónde está la flor `i` en el segundo `t`, ya doblada por el viento. */
-function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: { x: number; y: number }): { x: number; y: number; rot: number; escala: number; suelo: boolean; cae: number } {
+function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: { x: number; y: number }): { x: number; y: number; ox: number; oy: number; rot: number; escala: number; suelo: boolean; cae: number; cuelga: number } {
   const l = d.lugar[i] as Lugar;
   const base = puntoDe(g, l);
   // La copa entera se dobla con el viento, más arriba más: igual para todas.
@@ -282,30 +288,20 @@ function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: {
     y += Math.cos(t * 27 + i) * g.r * 0.16 * tr;
     rot += Math.sin(t * 26 + i) * 0.5 * tr;
   }
-  // Una que cuelga de un hilo, o que se engancha más abajo.
-  const h = hiloEn(d, i, t);
-  if (h > 0) {
-    y += h * g.r * 1.2 + Math.sin(t * 12) * h * g.r * 0.12;
-    rot += Math.sin(t * 9) * 0.4 * h;
-  }
-  const b = bajaEn(d, i, t);
+  // Una que cuelga de un pétalo y trepa, o que baja un tramo y se sienta más abajo.
+  const h = hiloEn(d, i, t), b = bajaEn(d, i, t);
+  if (h > 0) rot += Math.sin(t * 9) * 0.3 * h;
   if (b > 0) y += b * (d.engancha?.dv ?? 0) * g.copa.alto;
+  const cuelga = Math.max(h, b > 0 && b < 1 ? Math.sin(Math.PI * Math.sqrt(Math.min(1, b))) : 0);
   const tc = d.tCae[i] as number;
   // Florece: las flores se abren de abajo hacia afuera, una tras otra, en los primeros segundos.
   const abre = suave((t - (0.1 + 1.3 * l.v)) / 0.8);
-  if (t < tc) return { x, y, rot, escala: abre, suelo: false, cae: 0 };
-  // Cae: aletea de lado a lado, más hacia donde sopla el viento, y queda tendida en la alfombra.
+  if (t < tc) return { x, y, ox: x, oy: y, rot, escala: abre, suelo: false, cae: 0, cuelga };
+  // Baja como un paracaídas: pareja, hamacándose, hasta su lugar en la ronda.
   const dur = d.durCaida[i] as number;
   const f = c01((t - tc) / dur);
-  // Cae justo debajo del chip de su casilla: el nombre y la flor tendida quedan juntos.
-  const aterriza = destino.y;
-  const premio = d.causa[i] === "premio";
-  const deriva = destino.x - x;
-  const ease = f * f * 0.75 + f * 0.25;
-  const xf = x + deriva * f + Math.sin(f * 7.5 + i) * g.r * (premio ? 0.5 : 0.9) * (1 - 0.4 * f);
-  const yf = lerp(y, aterriza, ease);
-  const gira = Math.sin(f * 9 + i) * 0.9 * (1 - f);
-  return { x: xf, y: yf, rot: gira, escala: lerp(1, 0.78, f), suelo: f >= 1, cae: f };
+  const xf = lerp(x, destino.x, f) + Math.sin(f * 7.5 + i) * g.r * 0.7 * (1 - f), yf = lerp(y, destino.y, bajada(f));
+  return { x: xf, y: yf, ox: x, oy: y, rot: Math.sin(f * 6 + i) * 0.5 * (1 - f), escala: lerp(1, enElPiso(g, d.n - d.arriba.length), f), suelo: f >= 1, cae: f, cuelga: 0 };
 }
 
 /* ------------------------------------------------------------- el colibrí */
@@ -341,104 +337,102 @@ function hacerColibri(): { raiz: Container; alas: Graphics[] } {
 interface PoseColibri {
   x: number;
   y: number;
-  /** 1 mira a la derecha, -1 a la izquierda. */
-  mira: 1 | -1;
+  /** 1 mira a la derecha, -1 a la izquierda, y en el medio se da vuelta. */
+  mira: number;
   escala: number;
   /** 0 quieto, 1 aleteo a pleno. */
   aleteo: number;
   visible: boolean;
-  /** Cuánto adelante de la flor vuela, en radios de flor (para el 3D; igual para las dos visitas). */
+  /** Cuánto adelante de la flor vuela, en radios de flor (para el 3D; igual para todas las visitas). */
   prof: number;
+  /** 1 quieto en su rama. */
+  posado: number;
 }
 
-/** `ven` es lo que se ve del mundo de la escena en este cuadro, de lado a lado, con la cámara donde esté. */
-function poseColibri(d: Datos, g: Geo, t: number, posDe: (i: number) => { x: number; y: number }, ven: { x0: number; x1: number }): PoseColibri {
-  const s = Math.min(40 * g.k, Math.max(7 * g.k, g.r * 0.6));
-  const oculto: PoseColibri = { x: 0, y: 0, mira: 1, escala: s, aleteo: 0, visible: false, prof: 0 };
-  // La pasada del principio: antes de que lleguen los nombres, el colibrí cruza la copa y se asoma a las flores que se abren. Es el que va
-  // a elegir; no mira a nadie en particular (el mismo vuelo en todas las rondas), así que no delata a nadie.
-  if (t >= T_PASADA[0] && t < T_PASADA[1]) {
-    const u = (t - T_PASADA[0]) / (T_PASADA[1] - T_PASADA[0]);
-    const y0 = g.copa.base - g.copa.alto * 0.62;
-    // Cruza de izquierda a derecha, baja a mirar una flor del medio (se frena ahí) y sigue.
-    const x = lerp(-g.w * 0.06, g.w * 1.06, u + 0.09 * Math.sin(u * Math.PI * 2));
-    const y = y0 + Math.sin(u * Math.PI * 2) * g.copa.alto * 0.1 - Math.sin(u * Math.PI) * g.copa.alto * 0.12;
-    return { x, y, mira: 1, escala: s, aleteo: 1, visible: true, prof: 2 };
+/**
+ * El vuelo del colibrí. Espera en su rama, a la vista, desde que cruza la copa al empezar hasta que quedan las últimas. `r` es lo que
+ * miden las flores en este cuadro y `ven` lo que se ve del mundo de la escena, de lado a lado, con la cámara donde esté.
+ */
+function poseColibri(d: Datos, g: Geo, t: number, tau: number, r: number, posDe: (i: number) => { x: number; y: number }, ven: { x0: number; x1: number }): PoseColibri {
+  // Con varios en un celular va más chico y a la altura de los pies: no le tapa la cara al de al lado.
+  const juntos = g.retrato && d.ganan.length > 2, s = tamanoDelAve(g) * (juntos && t >= d.tColibri0 ? lerp(1, 0.62, suave((t - d.tColibri0) / 0.5)) : 1), rama = ramitaDe(g);
+  // Posado mira hacia el árbol, nunca a alguien.
+  const enSuRama: PoseColibri = { x: rama.x, y: rama.y, mira: -1, escala: rama.s, aleteo: 0, visible: true, prof: 1, posado: 1 };
+  // La pasada del principio: cruza la copa, se asoma a las flores que se abren y se posa. Es el mismo vuelo en todas las rondas.
+  if (t < T_PASADA[0]) return { ...enSuRama, visible: false };
+  if (t < T_PASADA[1]) {
+    const u = (t - T_PASADA[0]) / (T_PASADA[1] - T_PASADA[0]), v = suave((u - 0.62) / 0.38), a = Math.min(1, u / 0.8);
+    const x = lerp(-g.w * 0.06, g.cx + g.copa.ancho * 0.42, a), y = g.copa.base - g.copa.alto * (0.62 + 0.12 * Math.sin(a * Math.PI) - 0.1 * Math.sin(a * Math.PI * 2));
+    return { x: lerp(x, rama.x, v), y: lerp(y, rama.y, v) - Math.sin(v * Math.PI) * g.copa.alto * 0.05, mira: 1 - 2 * suave((u - 0.72) / 0.2), escala: lerp(s, rama.s, v), aleteo: 1 - suave((u - 0.9) / 0.1), visible: true, prof: 2, posado: suave((u - 0.86) / 0.14) };
   }
-  // El colibrí lejano de la primera calma: un punto verde que cruza el horizonte de un lado al otro.
+  // En la primera calma da una vuelta frente a la copa, sin parar en nadie, y vuelve a su rama.
   if (d.lejos && t >= d.lejos[0] && t < d.lejos[1] && t < d.tColibri0) {
-    const u = (t - d.lejos[0]) / (d.lejos[1] - d.lejos[0]);
-    return { x: lerp(-g.w * 0.05, g.w * 1.05, u), y: g.top + (g.suelo - g.top) * (0.14 + 0.05 * Math.sin(u * 9)), mira: 1, escala: s * 0.45, aleteo: 1, visible: true, prof: -7 };
+    const u = (t - d.lejos[0]) / (d.lejos[1] - d.lejos[0]), an = suave(u) * Math.PI * 2, sale = Math.min(1, u * 7, (1 - u) * 7);
+    // Una elipse que empieza y termina en la rama: sube por la derecha, cruza por arriba hacia la izquierda y vuelve por abajo.
+    const cy = g.copa.base - g.copa.alto * 0.36, rx = rama.x - (g.cx - g.copa.ancho * 0.2), ry = rama.y - cy;
+    return { x: rama.x - (rx * (1 - Math.cos(an))) / 2, y: rama.y - ry * (1 - Math.cos(an)) * 0.5 - Math.sin(an) * g.copa.alto * 0.24, mira: Math.cos(Math.min(Math.PI, Math.max(0, (u - 0.42) / 0.16) * Math.PI)) * -1 * (u > 0.9 ? lerp(1, -1, suave((u - 0.9) / 0.1)) : 1), escala: lerp(rama.s, s, sale), aleteo: sale, visible: true, prof: 2.4, posado: 1 - sale };
   }
-  if (t < d.tColibri0) return oculto;
+  if (t < d.tColibri0) return enSuRama;
   // Si el lado de afuera no tiene lugar (un celular, una flor pegada al borde), se suspende del otro: nunca se corta.
   const vs = d.visitas.map((v): Visita => {
-    const fx = posDe(v.quien).x;
-    const afuera = fx + v.lado * (g.r * 0.95 + 4.6 * s);
+    const afuera = posDe(v.quien).x + v.lado * (r * 0.95 + 4.6 * s);
     return afuera < 0 || afuera > g.w ? { ...v, lado: (v.lado > 0 ? -1 : 1) as 1 | -1 } : v;
   });
-  // Con la cámara acercada, el borde del cuadro queda más cerca que el de la escena: el colibrí se achica lo justo para que entre
-  // entero del lado de afuera de su flor (cola incluida), y nunca menos de la mitad.
+  // Si el borde del cuadro queda cerca, el colibrí se achica lo justo para que entre entero del lado de afuera de su flor (cola
+  // incluida), y nunca menos de la mitad.
   const tam = (v: Visita): number => {
-    const fx = posDe(v.quien).x;
-    const lugar = (v.lado > 0 ? ven.x1 - fx : fx - ven.x0) - 5 * g.k;
-    return Math.max(s * 0.5, Math.min(s, (lugar - g.r * 0.95) / 4.05));
+    const fx = posDe(v.quien).x, lugar = (v.lado > 0 ? ven.x1 - fx : fx - ven.x0) - 5 * g.k;
+    return Math.max(s * 0.5, Math.min(s, (lugar - r * 0.95) / 4.05));
   };
-  const punto = (v: Visita, sv: number, extra = 0): { x: number; y: number } => {
+  /** Suspendido al lado de la flor y, con `mete` en 1, con la punta del pico adentro: en el pétalo de arriba, que la cara queda a la vista. */
+  const punto = (v: Visita, sv: number, mete = 0): { x: number; y: number } => {
     const f = posDe(v.quien);
-    return { x: f.x + v.lado * (g.r * 0.95 + 2.3 * sv + extra), y: f.y - g.r * 0.08 };
+    return { x: f.x + v.lado * (r * lerp(1, 0.5, mete) + 2.45 * sv), y: f.y + r * (juntos ? 0.3 : -lerp(0.34, 0.42, mete)) };
   };
-  const primero = vs[0] as Visita;
-  const s0 = tam(primero);
-  const p0 = punto(primero, s0);
-  // Entra por el costado de afuera de la primera, desde arriba.
+  const primero = vs[0] as Visita, s0 = tam(primero), p0 = punto(primero, s0, Number.isFinite(primero.toma) ? 1 : 0);
+  // Levanta vuelo de su rama y va a la primera, por arriba.
   if (t < primero.llega) {
-    const u = suave((t - d.tColibri0) / (primero.llega - d.tColibri0));
-    const ini = { x: p0.x + primero.lado * g.w * 0.6, y: p0.y - (g.suelo - g.top) * 0.22 };
-    return { x: lerp(ini.x, p0.x, u), y: lerp(ini.y, p0.y, u) - Math.sin(u * Math.PI) * g.r * 0.9, mira: (primero.lado > 0 ? -1 : 1) as 1 | -1, escala: lerp(s, s0, u), aleteo: 1, visible: true, prof: lerp(-5, 1.2, u) };
+    const u = (t - d.tColibri0) / (primero.llega - d.tColibri0), v = suave(u), llega = -primero.lado;
+    const alto = Math.max(g.r * 1.2, Math.abs(p0.y - rama.y) * 0.3);
+    // Entra a la flor desde afuera: primero se abre hacia ese lado y después llega.
+    const abre = Math.sin(v * Math.PI) * primero.lado * r * 1.6;
+    return { x: lerp(rama.x, p0.x, v) + abre, y: lerp(rama.y, p0.y, v) - Math.sin(v * Math.PI) * alto, mira: lerp(-1, llega, suave((u - 0.55) / 0.25)), escala: lerp(rama.s, s0, v), aleteo: Math.min(1, u * 6), visible: true, prof: lerp(2, 1.2, v), posado: 1 - suave(u / 0.18) };
   }
   for (let m = 0; m < vs.length; m++) {
-    const v = vs[m] as Visita;
-    const ultima = m === vs.length - 1;
-    const miraA = (v.lado > 0 ? -1 : 1) as 1 | -1;
-    const sv = tam(v);
-    const pa = punto(v, sv);
+    const v = vs[m] as Visita, ultima = m === vs.length - 1, miraA = -v.lado, sv = tam(v);
+    // Con varios premios toma de cada flor apenas llega, y sigue.
+    const rapida = Number.isFinite(v.toma), mete = rapida ? 1 : 0;
+    const pa = punto(v, sv, mete);
     // Suspendido frente a la flor, con el vaivén de un colibrí.
-    if (t < v.sale) {
-      return { x: pa.x + Math.sin(t * 5 + m) * sv * 0.06, y: pa.y + Math.sin(t * 11 + m) * sv * 0.1, mira: miraA, escala: sv, aleteo: 1, visible: true, prof: 1.2 };
-    }
+    if (t < v.sale) return { x: pa.x + Math.sin(t * 5 + m) * sv * 0.06, y: pa.y + Math.sin(t * 11 + m) * sv * 0.1, mira: miraA, escala: sv, aleteo: 1, visible: true, prof: 1.2, posado: 0 };
     if (ultima) {
-      // Calla el zumbido y mete el pico: se acerca despacio hasta que la punta toca el centro.
-      const u = suave((t - v.sale) / T_SILENCIO);
-      const f = posDe(v.quien);
-      const dentro = { x: f.x + v.lado * (g.r * 0.2 + 2.3 * sv), y: f.y - g.r * 0.02 };
-      // Del lado de afuera la cola ocupa 0,2 r + 4,05 s: si no entra, también se achica.
-      const lugar = (v.lado > 0 ? ven.x1 - f.x : f.x - ven.x0) - 5 * g.k;
-      const sf = Math.max(sv * 0.5, Math.min(sv, (lugar - g.r * 0.2) / 4.05));
-      const df = { x: f.x + v.lado * (g.r * 0.2 + 2.3 * sf), y: dentro.y };
-      return { x: lerp(pa.x, df.x, u), y: lerp(pa.y, df.y, u), mira: miraA, escala: lerp(sv, sf, u), aleteo: t >= d.tPico ? 0.12 : 1 - 0.85 * u, visible: true, prof: lerp(1.2, 0, u) };
+      // Calla el zumbido y mete el pico despacio. Con el golpe retrocede, volando para atrás como solo él sabe, y se lo ve entero. En un celular
+      // parado sube, porque al costado está la otra persona.
+      const u = suave((t - v.sale) / T_SILENCIO), de = punto(v, sv), a = punto(v, sv, 1), atras = tau >= 0 ? suave(tau / 0.5) : 0;
+      const lugar = (v.lado > 0 ? ven.x1 - a.x : a.x - ven.x0) - 2.4 * sv, sale = Math.min(r * 0.9 + sv * 0.8, Math.max(0, lugar));
+      return {
+        x: lerp(de.x, a.x, u) + v.lado * sale * (g.retrato ? 0.1 : 1) * atras + Math.sin(t * 5) * sv * 0.08 * atras, y: lerp(de.y, a.y, u) - r * (g.retrato ? 1.7 : 0.55) * atras + Math.sin(t * 7) * sv * 0.1 * atras,
+        mira: miraA, escala: sv, aleteo: Math.max(atras, 1 - 0.85 * u), visible: true, prof: 1.2, posado: 0,
+      };
     }
     const sig = vs[m + 1] as Visita;
     if (t < sig.llega) {
       // Retrocede (vuela para atrás, mirando a la que deja) y se va a la otra por arriba.
-      const u = c01((t - v.sale) / T_TRASIEGO);
-      const ss = tam(sig);
-      const pb = punto(sig, ss);
-      const ctrl = { x: pa.x + v.lado * (g.r * 2.4 + 3 * sv), y: Math.min(pa.y, pb.y) - g.r * 1.8 - 2 * sv };
-      const a = (1 - u) * (1 - u);
-      const b = 2 * u * (1 - u);
-      const c = u * u;
-      const mira = u < 0.5 ? miraA : ((sig.lado > 0 ? -1 : 1) as 1 | -1);
-      return { x: a * pa.x + b * ctrl.x + c * pb.x, y: a * pa.y + b * ctrl.y + c * pb.y, mira, escala: lerp(sv, ss, u), aleteo: 1, visible: true, prof: a * 1.2 + b * -1.6 + c * 1.2 };
+      const u = c01((t - v.sale) / (sig.llega - v.sale)), ss = tam(sig), pb = punto(sig, ss, Number.isFinite(sig.toma) ? 1 : 0);
+      const ctrl = { x: rapida ? (pa.x + pb.x) / 2 : pa.x + v.lado * (r * 1.4 + 2 * sv), y: Math.min(pa.y, pb.y) - r * (rapida ? 0.6 : 1.3) - sv };
+      const a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+      return { x: a * pa.x + b * ctrl.x + c * pb.x, y: a * pa.y + b * ctrl.y + c * pb.y, mira: lerp(miraA, -sig.lado, suave((u - 0.35) / 0.3)), escala: lerp(sv, ss, u), aleteo: 1, visible: true, prof: 1.2 + b * 1.4, posado: 0 };
     }
   }
-  return oculto;
+  return enSuRama;
 }
 
 /* ------------------------------------------------------------- los nombres */
 
-/** Dónde queda tendida la flor `i`: debajo de su casilla, en la parte de abajo de la alfombra. */
+/** Dónde llega la persona `i`: a su lugar en la ronda. En el 2D, su flor queda tendida debajo de su casilla. */
 function destinoDe(e: Escena, d: Datos, g: Geo, i: number): { x: number; y: number } {
+  const suyo = e.v3 ? e.ronda[i] : null;
+  if (suyo) return suyo;
   const c = casilla(e.rejilla, (e.puesto[i] as number) % e.rejilla.cap);
   return { x: c.x + (hashDe(i, 4) - 0.5) * e.rejilla.colW * 0.35, y: g.alfombra.y + g.alfombra.h * (0.76 + 0.2 * hashDe(i, 3)) };
 }
@@ -498,7 +492,6 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     raiz.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const c of previa?.chips.values() ?? []) c.destroy({ children: true });
     previa?.capaChips.destroy({ children: true });
-    previa?.capaCaras?.destroy({ children: true });
     previa?.et3?.destruir();
     pintarCielo(S.bg, p.w, p.h, g, S.dark);
     const nubes = new Graphics();
@@ -517,14 +510,14 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       raiz, g, suelo, ramas, flores: [], aire, remolino, colibri, alas, capaChips: new Container(), chips: new Map(),
       tCorona: previa?.tCorona ?? null, sacudidas: previa?.sacudidas ?? new Set(), musica: previa?.musica ?? false, ramaFin: [], sinBlur: previa?.sinBlur ?? false,
       formas: planNombres(k.nombres as string[]), nivel: 3, rejilla: { cols: 1, rows: 1, cap: 1, colW: 100, rowH: 30, x: 0, y: 0 }, puesto: [], nubes,
-      v3: null, entrada3: null, capaCaras: null, caras: [], et3: null,
+      v3: null, entrada3: null, ronda: [], sonoFiesta: previa?.sonoFiesta ?? false, et3: null,
     };
     esc.ramaFin = Array.from({ length: d.dis.ramas }, (_, r) => Math.max(...d.lugar.map((l, i) => (l.rama === r ? (d.tCae[i] as number) : -Infinity))));
     pintarSuelo(esc, S.dark);
     pintarTronco(raiz, g, S.dark);
     raiz.addChild(ramas, florRaiz, aire, colibri, remolino);
 
-    // El 3D (si está prendido y arrancó): el fondo y el árbol del 2D se apagan; las caras pasan a una capa propia que sigue a cada flor.
+    // El 3D (si está prendido y arrancó): el fondo y el árbol del 2D se apagan. En cada flor va su persona, con su muñeco.
     const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
@@ -542,24 +535,9 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     esc.et3 = v3 ? new Etiquetas3D(S) : null;
     // Las fichas viven en el HUD, como las del 2D: ahí las miran los auditores de identidad y de letra.
     if (esc.et3) S.hud.addChild((esc.et3 as unknown as { capa: Container }).capa);
-    esc.entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, g, conCara) : null;
-    if (v3 && conCara) {
-      const capa = new Container();
-      const i0 = S.app.stage.children.indexOf(S.scene);
-      S.app.stage.addChildAt(capa, i0 >= 0 ? i0 + 1 : S.app.stage.children.length);
-      for (let i = 0; i < d.n; i++) {
-        const c = new Container();
-        const sp = new Sprite(k.figura(i));
-        sp.anchor.set(0.5);
-        sp.width = 1;
-        sp.height = 1;
-        c.addChild(sp);
-        c.visible = false;
-        capa.addChild(c);
-        esc.caras.push(c);
-      }
-      esc.capaCaras = capa;
-    }
+    esc.entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, g, personas(k.nombres)) : null;
+    // En el orden de la lista: del primer lugar no dice nada.
+    if (esc.entrada3) esc.entrada3.quedan = [...d.arriba].sort((a, b) => a - b);
     // La alfombra: el nombre que entra en la casilla, y cuántas casillas hay.
     const letra = k.letra("nombre");
     const colW = p.retrato ? p.w * 0.46 : Math.max(150 * p.k, p.w * 0.15);
@@ -571,9 +549,11 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     esc.puesto = new Array<number>(d.n).fill(0);
     const orden = Array.from({ length: d.n }, (_, i) => i).filter((i) => Number.isFinite(d.tCae[i])).sort((a, b) => tPosa(d, a) - tPosa(d, b) || a - b);
     orden.forEach((i, r) => (esc.puesto[i] = r));
+    esc.ronda = lugaresEnLaRonda(d, g);
     S.hud.addChild(esc.capaChips);
-    // Los chips de las que caen se arman ahora y no a mitad del show: nada se crea por cuadro y la misma ronda dibuja lo mismo.
-    for (const i of orden) chipDe(k, esc, i).visible = false;
+    // Los nombres de las que caen se arman ahora y no a mitad del show: nada se crea por cuadro y la misma ronda dibuja lo mismo.
+    if (esc.et3) esc.et3.poner(orden.map((i) => fichaDe(k, esc, i, 0)), () => ({ x: p.w / 2, y: p.h / 2, alto: 10 }));
+    else for (const i of orden) chipDe(k, esc, i).visible = false;
     // Para el auditor de emoción: la flor de quien gana, entera, en la pantalla de ese cuadro.
     S.ganadorEn(() => {
       if (esc.v3) {
@@ -620,17 +600,30 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
 
     // El cielo: se nubla de a poco y se aclara con el golpe. Solo el cielo; las flores no se tocan.
     // En el silencio del colibrí el cielo se va oscureciendo de a poco: así el golpe no es un salto de claro a oscuro y a claro (un destello), sino un cielo que ya venía apagándose y se aclara.
+    const latidos = latidosDelSilencio(plan.arco, t - plan.duracion);
     const dimSilencio = 0.85 * suave((t - (d.tQuedan0 + T_QUEDAN)) / Math.max(0.5, d.tPico - d.tQuedan0 - T_QUEDAN));
     const nube = Math.max(nubladoEn(d, t), dimSilencio) * (tau >= 0 ? 1 - suave((tau - 0.5) / 2.4) : 1);
     if (en) en.nube = nube;
     if (!e.v3) e.nubes.clear().rect(0, 0, p.w, g.suelo).fill({ color: S.dark ? 0x2b2542 : 0x6c7893, alpha: nube * 0.7 });
 
+    // A los siete décimos del golpe los frutos sueltan su algodón.
+    if (tau >= 0 && !e.sonoFiesta) {
+      e.sonoFiesta = true;
+      k.sonido.despues(700, () => k.sonido.escalera([12, 14, 15, 17, 19], 60));
+    }
+
     /* ----------------------------------------------------- las flores */
+    const crece = crecenEn(d, g, t), nombradas = quienesSeNombran(k, d, t, fase);
     const pos = new Array<ReturnType<typeof dondeEsta>>(d.n);
     for (let i = 0; i < d.n; i++) {
       const q = dondeEsta(d, g, i, t, w, destinoDe(e, d, g, i));
-      // Desde «quedan dos» las dos finalistas se separan, una a cada lado, si estaban muy juntas (`apartadoEn`).
-      q.x += apartadoEn(d, g, i, t);
+      // Desde «quedan dos» las que siguen crecen y se hacen lugar, todas lo mismo.
+      const dx = apartadoEn(d, g, i, t), dy = subeEn(d, g, i, t);
+      q.x += dx;
+      q.y += dy;
+      q.ox += dx;
+      q.oy += dy;
+      if (q.cae <= 0) q.escala *= crece;
       pos[i] = q;
     }
     const posDe = (i: number): { x: number; y: number } => pos[i] as { x: number; y: number };
@@ -644,20 +637,14 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       let rot = q.rot;
       let luz = 0;
       f.brillo.clear();
-      const gana = i === d.ganador;
-      if (tau >= 0 && (gana || (d.rivalGana && i === d.rival))) {
-        // La flor se enciende: crece, late y suelta luz dorada.
-        const u = suave(tau / 0.4);
-        luz = u * (gana ? 1 : 0.55);
-        const pulso = 1 + 0.06 * Math.sin(tau * 7) * u;
-        esc *= (1 + (gana ? 0.4 : 0.22) * u) * pulso;
-        const alfa = (gana ? 0.22 : 0.16) * u;
+      const primera = i === d.ganador, desde = primera ? tau : t - (d.tPremio[i] as number), gana = desde > 0 ? Math.min(1, desde / 0.32) : 0;
+      if (gana > 0) {
+        // La flor se enciende: crece apenas, late y suelta luz dorada.
+        const u = suave(gana), pulso = 1 + 0.03 * Math.sin(desde * 7) * u;
+        luz = u;
+        esc *= (1 + (primera ? 0.12 : 0.05) * u) * pulso;
+        const alfa = (primera ? 0.22 : 0.16) * u;
         f.brillo.circle(0, 0, g.r * 3.2).fill({ color: 0xffd36a, alpha: alfa * 0.35 }).circle(0, 0, g.r * 2.1).fill({ color: 0xffe08a, alpha: alfa * 0.6 }).circle(0, 0, g.r * 1.35).fill({ color: 0xfff1b8, alpha: alfa });
-        rot += Math.sin(tau * 5) * 0.05;
-      } else if (d.causa[i] === "premio" && q.cae > 0 && q.cae < 1) {
-        // Se va con premio: un brillo dorado que la acompaña hasta el suelo.
-        luz = 0.7 * (1 - q.cae);
-        f.brillo.circle(0, 0, g.r * 1.9).fill({ color: 0xffd36a, alpha: 0.4 * (1 - q.cae) });
       }
       f.raiz.scale.set(esc);
       f.raiz.rotation = q.suelo ? 0 : rot;
@@ -666,7 +653,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       f.raiz.alpha = q.suelo ? 0.92 : 1;
       // La flor que gana pasa adelante de todas recién cuando el colibrí mete el pico, nunca en una visita: antes, con las dos
       // muy juntas, quedaba detrás de la rival y apagada en el golpe.
-      f.raiz.zIndex = q.suelo ? 0 : gana && t >= d.tPico ? 2 : 1;
+      f.raiz.zIndex = q.suelo ? 0 : primera && t >= d.tPico ? 2 : 1;
       if (en) {
         const o = en.flores[i] as FlorE;
         const lg = d.lugar[i] as Lugar;
@@ -677,6 +664,15 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
         o.suelo = q.suelo;
         o.cae = q.cae;
         o.brillo = luz;
+        o.gana = gana;
+        o.ox = q.ox;
+        o.oy = q.oy;
+        o.cuelga = q.cuelga;
+        o.saluda = fase === "tandas" && nombradas.includes(i) ? 1 : Math.max(0, o.saluda - 0.08);
+        const suyo = q.cae > 0 ? destinoDe(e, d, g, i) : null;
+        o.px = suyo?.x ?? 0;
+        o.py = suyo?.y ?? 0;
+        o.hace = q.suelo ? t - tPosa(d, i) : 0;
         o.u = lg.u;
         o.v = lg.v;
         o.rx = Number.NaN;
@@ -764,7 +760,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     /* -------------------------------------------------------- el colibrí */
     const z0 = k.cam.toScreen(0, 0, p.w, p.h).x;
     const zz = Math.max(0.05, k.cam.toScreen(1, 0, p.w, p.h).x - z0);
-    const pc = poseColibri(d, g, t, posDe, { x0: -z0 / zz, x1: (p.w - z0) / zz });
+    const pc = poseColibri(d, g, t, tau, g.r * crece, posDe, { x0: -z0 / zz, x1: (p.w - z0) / zz });
     if (en) {
       const cb = en.colibri;
       cb.visible = pc.visible;
@@ -774,6 +770,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       cb.escala = pc.escala;
       cb.aleteo = pc.aleteo;
       cb.prof = pc.prof;
+      cb.posado = pc.posado;
     }
     e.colibri.visible = pc.visible;
     if (pc.visible) {
@@ -808,19 +805,21 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     if (e.v3 && en) {
       en.geo = g;
       en.n = d.n;
-      en.conCara = d.n <= 64;
       en.tau = tau;
       en.tQuedan0 = d.tQuedan0;
       en.tPico = d.tPico;
       en.ganador = tau >= 0 ? d.ganador : -1;
+      en.elige = t >= d.tPico ? d.ganador : -1;
+      en.premios = t >= d.tColibri0 ? d.ganan.length : 0;
+      en.luz = luzDelArbol(d, t, latidos, tau >= 0);
+      en.apaga = suave((t - d.tPico) / 0.22) * (tau >= 0 ? 1 - suave(tau / 0.35) : 1);
       e.v3.frame(en);
-      ponerCaras(e, d.n);
     }
-    nombres(k, d, e, g, t, fase, pos);
+    nombres(k, d, e, g, t, fase, pos, nombradas, pc);
   },
 
-  // La palabra de la sala («¿SERÁ ANA?»), en cada visita del colibrí: arriba, entre las dos finalistas, sin tapar a ninguna
-  // de las dos, ni el lugar donde se suspende el colibrí al lado de cada una. Las dos visitas la ponen en el mismo lugar.
+  // La palabra de la sala («¿SERÁ ANA?»), en cada visita del colibrí: arriba, entre las que quedan, sin tapar a ninguna, ni el
+  // lugar donde se suspende el colibrí al lado de cada una. Todas las visitas la ponen en el mismo lugar.
   palabra(k, plan, e, t) {
     const d = plan.datos;
     const p = k.pantalla();
@@ -832,9 +831,9 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     };
     const duras: Caja[] = [];
     const xs: number[] = [];
-    const ave = Math.min(40 * g.k, Math.max(7 * g.k, g.r * 0.6));
-    for (const q of d.ganador === d.rival ? [d.ganador] : [d.ganador, d.rival]) {
-      const lado = q === d.ganador ? d.ladoGanador : -d.ladoGanador;
+    const ave = tamanoDelAve(g);
+    for (const q of d.arriba.slice(0, 10)) {
+      const lado = d.visitas.find((v) => v.quien === q)?.lado ?? 1;
       const pf = e.v3?.pantallaDe(q);
       // En el 3D, (x, y) es el punto de arriba de la flor y `alto` lo que mide: su caja con un décimo de aire. Con más, la palabra
       // de la segunda visita salía más chica que la de la primera, porque la cámara ya se había arrimado.
@@ -845,7 +844,13 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       duras.push({ x: lado > 0 ? flor.x + flor.w : flor.x - ancho, y: flor.y + flor.h / 2 - 1.8 * ave * zc, w: ancho, h: 3.6 * ave * zc });
       xs.push(flor.x + flor.w / 2);
     }
-    return { duras, centro: { x: xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length), y: arribaDeLaEscena(k) } };
+    // Las caras de la ronda tampoco se tapan: la palabra va en el hueco entre la copa y las cabezas, o arriba si ahí entra mejor.
+    for (let i = 0; i < d.n && d.n <= 64; i++) {
+      const q = (d.tCae[i] as number) < t ? e.v3?.pantallaDe(i) : null;
+      if (q) duras.push({ x: q.x - q.alto * 0.22, y: q.y + q.alto * 0.2, w: q.alto * 0.44, h: q.alto * 0.4 });
+    }
+    const pie = k.cam.toScreen(g.cx, g.copa.base + (g.suelo - g.copa.base) * 0.2, p.w, p.h);
+    return { duras, centro: p.retrato ? { x: xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length), y: arribaDeLaEscena(k) } : { x: pie.x, y: pie.y } };
   },
 });
 
@@ -861,110 +866,131 @@ export const toborochiPixi = crearJuego<Datos, Escena>(definicion());
 const anfitrion3D: Anfitrion = { ...anfitrionTinkazo, montar: (baliza, listo, alSaltar, o) => mountPixi(baliza, listo, alSaltar, { music: o.musica, transparente: true }) };
 export const toborochiPixi3D = (tres: Montaje3D<EntradaToborochi>): Lanzador => crearJuego<Datos, Escena>(definicion(tres), anfitrion3D);
 
-/** Las caras de las flores, de PixiJS, sobre el centro de cada flor del 3D: como la flor, se achican y giran con ella, y se apagan de espaldas. */
-const mCara = new Matrix();
-function ponerCaras(e: Escena, n: number): void {
-  if (!e.v3 || !e.caras.length) return;
-  for (let i = 0; i < n; i++) {
-    const c = e.caras[i] as Container;
-    const p = e.v3.pantallaDe(i) as PantallaFlor | null;
-    if (!p || p.mira < 0.1 || p.alto < 4) {
-      c.visible = false;
-      continue;
-    }
-    c.visible = true;
-    c.alpha = suave((p.mira - 0.1) / 0.3);
-    mCara.set(p.m.a, p.m.b, p.m.c, p.m.d, p.m.tx, p.m.ty);
-    c.setFromMatrix(mCara);
+/** La persona de cada flor. Un nombre en blanco también tiene la suya. */
+const personas = (nombres: readonly string[]): Clave[] => clavesDeLista(nombres).map((c, i) => c ?? (clave(`persona ${i + 1}`) as Clave));
+
+/** El lugar de cada persona en la ronda: el más cercano a donde cae, entre los que le tocan a su ráfaga, de atrás para adelante. */
+function lugaresEnLaRonda(d: Datos, g: Geo): (LugarEnLaRonda | null)[] {
+  const salida = new Array<LugarEnLaRonda | null>(d.n).fill(null), todos = rondaDe(g, d.tCae.filter((c) => Number.isFinite(c)).length);
+  let van = 0;
+  for (const o of d.olas) {
+    const suyos = todos.slice(van, van + o.cae.length).sort((a, b) => a.x - b.x || a.fila - b.fila);
+    van += o.cae.length;
+    [...o.cae].sort((a, b) => puntoDe(g, d.lugar[a] as Lugar).x - puntoDe(g, d.lugar[b] as Lugar).x || a - b).forEach((q, m) => (salida[q] = suyos[m] ?? null));
   }
+  return salida;
+}
+
+/** Cuántos latidos del silencio ya sonaron, de 0 a 1, `hace` segundos del juego después de que el colibrí mete el pico. Con cada uno la luz sube. */
+function latidosDelSilencio(arco: Parameters<typeof latidosFoco>[0], hace: number): number {
+  const real = hace * paceFactor(), horas = latidosFoco(arco);
+  return hace <= 0 ? 0 : horas.reduce((a, h) => a + suave((real - h) / 0.2), 0) / horas.length;
 }
 
 /* ------------------------------------------------------------------------ los nombres */
 
-function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, pos: ReturnType<typeof dondeEsta>[]): void {
-  const { S } = k;
-  const p = k.pantalla();
-  const alto = (i: number): { x: number; y: number } | null => {
-    // Con el 3D, la flor cae donde la dibujó la cámara de three.js (que mira lo mismo que el director).
-    if (e.v3) {
-      const pf = e.v3.pantallaDe(i);
-      return pf ? { x: pf.x, y: pf.y + pf.alto * 0.07 } : null;
-    }
-    const q = pos[i] as ReturnType<typeof dondeEsta>;
-    return k.cam.toScreen(q.x, q.y - g.r * 0.9, p.w, p.h);
-  };
-  /* Los de a ocho en la brisa; hasta ocho de las que quedan en cada calma y hasta seis durante las ráfagas (cinco y tres en un celular), para saber quién sigue. */
-  let quienes: number[] = [];
-  // En un celular entran menos nombres a la vez: de a cuatro en la brisa y en las calmas y tres en las ráfagas (con cinco se pisaban entre ellos).
-  const chico = p.retrato;
-  if (fase === "tandas" && d.tTandas) quienes = S.batch(d.n, t, d.tTandas[0], d.tTandas[1], undefined, chico ? 4 : 8);
-  else if (fase === "calma" || fase === "ola") {
-    const vivos = enElArbolEn(d, t).filter((i) => !(k.coronado));
-    quienes = vivos
+/**
+ * A quiénes de los que siguen en el árbol se nombra: de a ocho en la brisa, hasta ocho en cada calma y hasta seis durante las
+ * ráfagas (cuatro, cuatro y tres en un celular, donde con cinco se pisaban), y al final a las que quedan.
+ */
+function quienesSeNombran(k: Kit, d: Datos, t: number, fase: string): readonly number[] {
+  const chico = k.pantalla().retrato;
+  if (fase === "tandas" && d.tTandas) return k.S.batch(d.n, t, d.tTandas[0], d.tTandas[1], undefined, chico ? 4 : 8);
+  if (k.coronado) return [];
+  if (fase === "calma" || fase === "ola") {
+    return enElArbolEn(d, t)
       .map((i) => ({ i, h: hashDe(i, 61) }))
       .sort((a, b) => a.h - b.h || a.i - b.i)
       .slice(0, fase === "calma" ? (chico ? 4 : 8) : chico ? 3 : 6)
       .map((x) => x.i);
-  } else if ((fase === "quedan" || fase === "colibri") && !d.sinNombres && !k.coronado) quienes = [d.ganador, d.rival];
-  // El contador de arriba a la izquierda no se tapa.
-  // El contador lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas: se reserva lo que miden.
-  const reserva = reservaDeMarcas(d.n, S.u(), p.w);
-  const contador = { x: 0, y: S.top() - 4 * p.k, width: Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), d.n, { de: k.txt("marcadorDe"), cuantos: d.n }), S.u()), reserva.ancho), height: 74 * p.k + reserva.alto + (chico ? 20 * p.k : 0) };
+  }
+  return fase === "quedan" || fase === "colibri" ? nombradasAlFinal(d, t) : [];
+}
+
+const fichaDe = (k: Kit, e: Escena, i: number, prioridad: number): { id: number; nombre: string; entero: string; prioridad: number } => ({ id: i, nombre: e.formas.formas[i]?.[2] ?? "", entero: k.nombres[i] ?? "", prioridad });
+/** Cuántos nombres de la ronda se leen a la vez, y en un celular. */
+const EN_LA_RONDA: readonly [number, number] = [28, 12];
+
+function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, pos: ReturnType<typeof dondeEsta>[], quienes: readonly number[], ave: PoseColibri): void {
+  const { S } = k;
+  const p = k.pantalla();
+  // El contador de arriba a la izquierda no se tapa: lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas.
+  const lado = ladoDelContador(p, d.n), reserva = reservaDeMarcas(d.n, S.u(), p.w, lado?.ancho, lado?.filas);
+  const contador = { x: 0, y: S.top() - 4 * p.k, width: Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), d.n, { de: k.txt("marcadorDe"), cuantos: d.n }), S.u()), reserva.ancho), height: 74 * p.k + reserva.alto + (p.retrato ? 20 * p.k : 0) };
+  for (const c of e.chips.values()) c.visible = false;
   if (e.v3 && e.et3) {
-    // Con el 3D: el kit reparte las fichas. La cara de cada flor (el centro, un poco más ancho) y el contador son lugares que ninguna ficha tapa.
-    const vp = e.v3;
-    const FALSA = 100000;
-    const cuadro = contador.height / 0.32;
-    const tramos = Math.max(1, Math.ceil(contador.width / (0.56 * cuadro * 0.8)));
-    const falsas: Pantalla3D[] = Array.from({ length: tramos }, (_, j) => ({ x: contador.x + ((j + 0.5) * contador.width) / tramos, y: contador.y + 0.02 * cuadro, alto: cuadro }));
-    const pantallaChip = (id: number): Pantalla3D | null => {
-      if (id >= FALSA) return falsas[id - FALSA] ?? null;
-      const pf = vp.pantallaDe(id);
-      return pf ? { x: pf.x, y: pf.y + 0.26 * pf.alto, alto: 1.5 * pf.alto } : null;
-    };
-    const finales = fase === "quedan" || fase === "colibri";
-    const caras: number[] = d.n <= 64 ? Array.from({ length: d.n }, (_, i) => i).filter((i) => (d.tCae[i] as number) > t) : [];
-    for (let j = 0; j < falsas.length; j++) caras.push(FALSA + j);
-    e.et3.poner(quienes.map((i) => ({ id: i, nombre: e.formas.formas[i]?.[2] ?? "", entero: k.nombres[i] ?? "", prioridad: finales ? PRIORIDAD_SIEMPRE : 0 })), pantallaChip, caras);
-  } else S.tags(k.nombres as string[], quienes, alto, [contador]);
+    nombresEn3D(k, d, e, t, fase, quienes, ave, contador);
+    return;
+  }
+  S.tags(k.nombres as string[], [...quienes], (i) => {
+    const q = pos[i] as ReturnType<typeof dondeEsta>;
+    return k.cam.toScreen(q.x, q.y - g.r * 0.9, p.w, p.h);
+  }, [contador]);
 
   /* Los nombres de las que caen y los de la alfombra. */
-  const vivosEnElSuelo: number[] = [];
   let aterrizadas = 0;
   for (let i = 0; i < d.n; i++) if (Number.isFinite(d.tCae[i]) && t >= tPosa(d, i)) aterrizadas++;
-  for (const c of e.chips.values()) c.visible = false;
   for (let i = 0; i < d.n; i++) {
     if (!Number.isFinite(d.tCae[i]) || t < (d.tCae[i] as number)) continue;
     const q = pos[i] as ReturnType<typeof dondeEsta>;
     const slot = casillaDe(e, i);
-    const aterrizo = t >= tPosa(d, i);
-    if (aterrizo) {
+    if (t >= tPosa(d, i)) {
       // Sigue en la alfombra mientras no la pise otra: se muestran las últimas que entran en la rejilla.
       if ((e.puesto[i] as number) < aterrizadas - e.rejilla.cap) continue;
       const c = chipDe(k, e, i);
-      c.visible = true;
-      // Al empezar «quedan» las de la alfombra se apagan sin alfa: la ficha sigue opaca (con alfa quedaba gris sobre gris y
-      // con las ramas cruzando la letra) y se oscurece hasta irse.
+      // Al empezar «quedan» las de la alfombra se oscurecen y se van. Siempre opacas: con alfa era gris sobre gris.
       const f = suave((t - d.tQuedan0) / 0.5);
+      c.visible = f <= 0.97;
       c.alpha = 1;
       const gris = Math.round(255 - 95 * f);
       c.tint = (gris << 16) | (gris << 8) | gris;
-      if (f > 0.97) c.visible = false;
       c.position.set(slot.x - c.width / 2, slot.y - c.height / 2);
-      vivosEnElSuelo.push(i);
     } else if (d.vuelo[i]) {
       const c = chipDe(k, e, i);
-      const f = q.cae;
-      const pf = e.v3 ? e.v3.pantallaDe(i) : null;
-      const s = pf ? { x: pf.x, y: pf.y - pf.alto * 0.05 } : k.cam.toScreen(q.x, q.y - g.r * 1.1, p.w, p.h);
+      const s = k.cam.toScreen(q.x, q.y - g.r * 1.1, p.w, p.h);
       // Va con la flor y, al final de la caída, se acomoda en su casilla.
-      const m = suave((f - 0.7) / 0.3);
-      const x = lerp(s.x - c.width / 2, slot.x - c.width / 2, m);
-      const y = lerp(s.y - c.height / 2, slot.y - c.height / 2, m);
+      const m = suave((q.cae - 0.7) / 0.3);
       c.visible = true;
-      // Opaca desde el primer cuadro: con alfa, sobre las ramas, era gris sobre gris y la letra se cruzaba con ellas.
       c.alpha = 1;
-      c.position.set(Math.max(4 * p.k, Math.min(p.w - c.width - 4 * p.k, x)), Math.max(S.top() + 2 * p.k, y));
+      c.position.set(Math.max(4 * p.k, Math.min(p.w - c.width - 4 * p.k, lerp(s.x, slot.x, m) - c.width / 2)), Math.max(S.top() + 2 * p.k, lerp(s.y, slot.y, m) - c.height / 2));
     }
   }
+}
+
+/**
+ * Con el 3D el kit reparte las fichas sobre cada persona: ninguna tapa una cara, el contador ni al colibrí. Manda quien viene
+ * bajando, después quienes siguen en el árbol y después la ronda, primero quien acaba de aterrizar.
+ */
+function nombresEn3D(k: Kit, d: Datos, e: Escena, t: number, fase: string, quienes: readonly number[], ave: PoseColibri, contador: { x: number; y: number; width: number; height: number }): void {
+  const vista = e.v3 as Vista3D<EntradaToborochi>, p = k.pantalla(), finales = fase === "quedan" || fase === "colibri";
+  const siempre = nombresFijos(d.arriba.length, p.retrato);
+  const fichas = quienes.map((i, m) => fichaDe(k, e, i, fase === "tandas" || (finales && m < siempre) ? PRIORIDAD_SIEMPRE : 1000 - m));
+  if (!k.coronado && t < d.tQuedan0 + 0.5) {
+    const bajaron = Array.from({ length: d.n }, (_, i) => i).filter((i) => (d.tCae[i] as number) <= t);
+    for (const i of bajaron) if (t < tPosa(d, i) && d.vuelo[i]) fichas.push(fichaDe(k, e, i, 2000 - (d.tCae[i] as number)));
+    bajaron.filter((i) => t >= tPosa(d, i)).sort((a, b) => tPosa(d, b) - tPosa(d, a) || a - b).slice(0, EN_LA_RONDA[p.retrato ? 1 : 0]).forEach((i, m) => fichas.push(fichaDe(k, e, i, 900 - m)));
+  }
+  // Lo que ninguna ficha tapa: el contador, el colibrí y la cara de cada persona.
+  const FALSA = 100000, cuadro = contador.height / 0.32, tramos = Math.max(1, Math.ceil(contador.width / (0.56 * cuadro * 0.8)));
+  // Con el colibrí volando el contador está apagado: su lugar queda libre.
+  const fijas: Pantalla3D[] = Array.from({ length: fase === "colibri" ? 0 : tramos }, (_, j) => ({ x: contador.x + ((j + 0.5) * contador.width) / tramos, y: contador.y + 0.02 * cuadro, alto: cuadro }));
+  if (ave.visible) {
+    const z = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x, s = ave.escala * z, c = k.cam.toScreen(ave.x, ave.y, p.w, p.h);
+    for (const lado of [-1, 1]) fijas.push({ x: c.x + lado * 1.1 * s + ave.mira * 0.4 * s, y: c.y - 0.8 * s, alto: 5 * s });
+  }
+  // A quien está sentado en la copa el nombre le va a los pies, como un cartelito en su flor: arriba taparía la cara del vecino. A
+  // quien baja, a la ronda y a las del final, arriba. Las caras van aparte, también la propia.
+  const CARA = 200000, alto = e.rejilla.rowH;
+  const donde = (cual: number): Pantalla3D | null => {
+    if (cual >= CARA) {
+      const q = vista.pantallaDe(cual - CARA);
+      return q ? { x: q.x, y: q.y + 0.12 * q.alto, alto: 1.1 * q.alto } : null;
+    }
+    if (cual >= FALSA) return fijas[cual - FALSA] ?? null;
+    const q = vista.pantallaDe(cual);
+    return q ? { x: q.x, y: Math.max(k.S.top(), q.y) + (!finales && (d.tCae[cual] as number) > t ? 0.62 * q.alto + alto : 0.05 * q.alto), alto: q.alto } : null;
+  };
+  const caras = (d.n <= 64 ? Array.from({ length: d.n }, (_, i) => i) : quienes).map((i) => CARA + i);
+  for (let j = 0; j < fijas.length; j++) caras.push(FALSA + j);
+  (e.et3 as Etiquetas3D).poner(fichas, donde, caras);
 }

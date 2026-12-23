@@ -13,9 +13,8 @@ Todas están en `src/sitio/piezas.ts` y devuelven texto. Ninguna página copia u
 | `cabecera` y `pie` | Los mismos en todas las páginas. El pie lleva a todas las públicas |
 | `tx` y `txHtml` | Un texto del diccionario en su etiqueta, que cambia de idioma solo |
 | `mundo`, `mundoAtras` y `fotoDelMundo` | La foto de un juego en 3D: a pantalla completa, un paso atrás o en una tarjeta. De noche y de día |
-| `gente` | Un grupo en filas. Pide `conGente` en la página, con cuántos dibujos distintos usa, que van una sola vez |
-| `conPremio` | Alguien con lo suyo en alto. `oro` es de quien ganó y de nadie más |
-| `FIGURAS_APARTE` | Las figuras grandes de más abajo en la portada: van en su archivo y bajan al acercarse |
+| `gente` | Un grupo en filas, con los muñecos de muestra (`muestras.ts`). Son una sola imagen, `public/gente/grupo.webp` |
+| `conPremio` | Alguien con lo suyo en alto. `oro` es de quien ganó y de nadie más. Con `muestra` va el muñeco, en una imagen: `"más abajo"` baja al acercarse, y `"a la vista"`, con la página. Una persona de un sorteo va con su figura. Las imágenes las hace `node scripts/retratos-del-sitio.mjs` |
 | `premio`, `cuadritos`, `icono` | Los dibujos sueltos |
 | `rayos`, `papelitos`, `estrellas` | La fiesta, solo con algo comprobado |
 
@@ -32,6 +31,14 @@ Los colores, la tecla, los botones y los paneles son clases de `piezas.css` (`s-
 - Con algo que no cuadra se ve cuál es, y no se ofrece mandarlo.
 - Los textos nuevos van en `textos.ts`, en los dos idiomas. Los demás son los del diccionario, con las mismas palabras.
 
+## Las páginas que abre cada uno
+
+- **Las puertas de entrada** (`paginas/puertas.ts`): eventos, clase, meetup, ruleta y sorteo verificable, para quien llega de un buscador. Arriba, lo que vino a buscar, su botón y el juego que mejor lo cuenta. Su foto dice en `textos.ts` lo que se ve en ella: si cambia la foto, se cambia el texto. Lo demás es el contenido de su archivo, en su orden.
+- **Su botón puede llevar un juego elegido:** `/?juego=wheel#sortear` abre la herramienta con la ruleta puesta (`juego-pedido.ts`). Es lo mismo que tocarla en el selector y se cambia igual. Vale una vez: sale de la dirección al abrir, así recargar no vuelve a cambiar el juego. Con una lista ya cerrada, con un juego que la persona ya eligió, con `?demo=` o con uno que no se ofrece, no pasa nada.
+- **Lo que se abre con un enlace** (`paginas/desde-un-enlace.ts`): el registro de un equipo, el Amigo secreto y la página que no existe. Esta última vive en `public/404.html` y con la variable se arma como las demás. No cuenta la visita ni lee la cuenta: una dirección mal escrita puede decir cualquier cosa.
+- **Las demás** (`paginas/otras.ts`): los costos, el kit de marca y la mesa donde se elige la música, que va suelta, sin menú ni pie.
+- La guía para un evento y sus tarjetas se imprimen igual que con la cara de antes: las medidas del papel están al final de `puertas.css`.
+
 ## Sumar una página
 
 1. Escribila en `src/sitio/paginas/` y agregala a `PAGINAS`. Si solo se lee, alcanza con un renglón en `lectura.ts`.
@@ -40,6 +47,7 @@ Los colores, la tecla, los botones y los paneles son clases de `piezas.css` (`s-
 
 ## El día que se prenda para todos
 
-- La portada nueva baja menos que la de hoy al abrirse, contando las fotos. Pero `scripts/peso-paginas.mjs` no cuenta fotos: suma código, estilos y HTML, y ahí pesa unos 12 KB más, porque comparte página con la herramienta y lleva las dos hojas. Con las banderas de producción pasa su tope. Antes de prenderla se saca de `src/styles.css` lo que era solo de la portada anterior y se vuelve a medir.
-- Las demás páginas bajan bastante menos que hoy: conviene anotar sus medidas nuevas.
-- Con la variable en la CI, `scripts/probar-sitio.mjs` corre junto a `pnpm check:paginas`.
+- Van juntas `VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO`: una publicación de producción con una o dos de las tres no sale. La CI arma el sitio con las tres y le mide el peso, la política de contenido y lo que lee un buscador.
+- La portada nueva baja menos que la de hoy al abrirse, contando las fotos. Pero `scripts/peso-paginas.mjs` no cuenta fotos: suma código, estilos y HTML, y ahí pesa unos 12 KB más, porque comparte página con la herramienta y lleva las dos hojas. Por eso tiene su propia medida, en `MEDIDAS_CARA_NUEVA`. El día que se retire la portada anterior, se saca de `src/styles.css` lo que era solo de ella y se vuelve a medir.
+- Las demás páginas bajan bastante menos que hoy, y también tienen su medida ahí.
+- Las fotos y las figuras no llevan código en el nombre y el navegador las guarda un día. El armado les pone al final una marca de lo que traen (`conVersion`), así un dibujo que cambia se pide de nuevo ese mismo día.

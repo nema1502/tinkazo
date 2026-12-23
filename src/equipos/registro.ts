@@ -214,7 +214,10 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (h1) h1.textContent = vista === "estado" ? q("eqp-estado-t").textContent : tx("eqpTitulo");
     // Si la sala no contestó, se puede probar de nuevo sin recargar la página.
     reintentar.textContent = tx("eqpReintentar");
-    reintentar.hidden = vista !== "error";
+    // Con un enlace incompleto o un registro terminado, probar de nuevo daría lo mismo: ahí lo que sigue es salir.
+    reintentar.hidden = vista !== "error" || !deps.sala || !deps.activo || claveError === "eqpCerrada";
+    ir.textContent = tx("confirmarIr");
+    ir.hidden = vista !== "error" || claveError === "eqpRed";
     reintentar.disabled = cargando;
     const volver = q("eqp-volver-cuenta");
     volver.hidden = vista !== "cuenta";
@@ -656,7 +659,13 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   reintentar.className = "ghost eqp-btn";
   reintentar.hidden = true;
   reintentar.addEventListener("click", () => void cargar());
-  raiz.querySelector(".eqp-tarjeta")?.append(reintentar);
+  /** Por dónde seguir cuando acá no hay nada que anotar. */
+  const ir = document.createElement("a");
+  ir.id = "eqp-ir";
+  ir.className = "ghost eqp-btn";
+  ir.href = "/";
+  ir.hidden = true;
+  raiz.querySelector(".eqp-tarjeta")?.append(reintentar, ir);
   // Desde el navegador de una app, Google no deja entrar: debajo del aviso, Abrir en el navegador en un toque.
   const abrirAfuera = deps.enApp ? montarAbrirEnEquipos(q("eqp-en-app"), deps.abrir) : null;
 

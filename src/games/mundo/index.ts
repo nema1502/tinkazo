@@ -8,7 +8,7 @@ import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-ho
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
 import { cuadroOCierre } from "../pixi/cuadro-seguro";
-import { tiemposFoco } from "../pixi/foco";
+import { tiemposDelGolpe } from "../pixi/foco";
 import { showDeNoche } from "../tema-del-show";
 import { topeDelPlan } from "../tope-del-3d";
 import { precargarRonda, rondaDelJuego } from "./de-los-juegos";
@@ -39,7 +39,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   // El horario se toma antes de esperar el plan: lo que se lo espera sale de lo que falta para la hora de la sala.
   const conHora = tomarHorario();
   const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(conHora?.horario));
-  const F = tiemposFoco(ronda.arco);
+  const F = tiemposDelGolpe(ronda.arco, ronda.golpeEn);
   setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
   const ritmo = paceFactor();
 
@@ -129,7 +129,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     coronar();
   };
 
-  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos }) : null;
+  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos, aSuTiempo: true }) : null;
   if (reloj) {
     const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
     document.addEventListener("visibilitychange", visible);
