@@ -47,7 +47,8 @@ describe("los textos del ingreso propio", () => {
 
   it("en voseo", () => {
     const tu = /\b(confirma|elige|prueba|espera|escribe|puedes|eres|tienes|intenta|vuelve|copia|abre|entra)\b/iu;
-    for (const k of CLAVES) expect(ES[k], k).not.toMatch(tu);
+    // En Prueba es el nombre del modo, no una orden.
+    for (const k of CLAVES) expect(ES[k].replace(/\ben Prueba\b/g, ""), k).not.toMatch(tu);
   });
 
   it("el español pasa el glosario de español neutral", async () => {

@@ -34,6 +34,15 @@ describe("el arranque conecta las animaciones de atención", () => {
   });
 });
 
+describe("el juego que sigue baja antes del sello", () => {
+  it("con la lista, al elegirlo y también cuando cambian los premios, que le pasan el turno a otro", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+    expect(main).toMatch(/new MutationObserver\(bajarElJuego\)\.observe\(\$\("names"\)/);
+    expect(main).toContain('document.addEventListener("tinkazo:juego", bajarElJuego)');
+    expect(main).toContain('$("nw").addEventListener("change", bajarElJuego)');
+  });
+});
+
 describe("el arranque abre el modo espectador", () => {
   const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
 
@@ -60,6 +69,11 @@ describe("la demostración acepta la cantidad de personas", () => {
     expect(demo).toContain('cantidadDeLaDemo(params.get("n"))');
     expect(demo).toMatch(/setList\(nombresDeEjemplo\(/);
     expect(demo).toContain("loadSample()");
+  });
+
+  it("con varios premios sale uno por juego, y con uno solo no se toca nada", () => {
+    expect(demo).toContain('if (nw > 1) elegirComoSalen("deAUno");');
+    expect(demo.indexOf("elegirComoSalen")).toBeLessThan(demo.indexOf("await freeze()"));
   });
 
   it("la escena fija arma su lista con la misma función", () => {

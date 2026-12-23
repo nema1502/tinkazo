@@ -33,7 +33,7 @@
  * Uso:
  *   pnpm preview &
  *   node scripts/audit-rigor.mjs [juego|todos] [--base http://localhost:4173]
- *        [--nw 3]  la escena fija con varios premios en un solo show (la ruleta gira una vez por premio)
+ *        [--nw 3]  la escena fija con varios premios en un solo show (la ruleta gira una vez, con una flecha por premio)
  *        [--huellas carpeta/{juego}.json [--comparar otra/{juego}.json]]  las huellas cuadro por cuadro, y contra las de otra versión
  */
 import { createHash } from "node:crypto";
@@ -90,20 +90,26 @@ const NORMAL_CARRERA = { 9: 39, 10: 41, 11: 44, 12: 48, 13: 51, 14: 53, 15: 55, 
  */
 const NORMAL_GUAJOJO = { 2: 27, 3: 32, 8: 38, 18: 40, 30: 48, 200: 55 };
 /**
- * La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º (`girosDeLaRuleta` en
- * `src/games/pixi/ruleta-giros.ts`), y suma estos segundos reales a lo de todos (`extraRuleta`). Una prueba
- * (`src/duraciones.test.ts`) compara esta tabla con la función, así que no se puede despegar.
+ * El Toborochi apunta a `PACES`, pero con mucha gente no entra en Rápido y entre dos o tres no llega a tanto: promete lo que dura de verdad
+ * (`segundosToborochi` en `src/duraciones.ts`). Una prueba (`src/duraciones.test.ts`) compara esta tabla con la función.
  */
-const EXTRA_RULETA = { 2: 13.8, 3: 25.4 };
-/** Cuántas veces gira la ruleta con `nw` premios entre `gente` personas, fuera del stand. */
-const girosDeLaRuleta = (nw, gente) => (!(nw >= 2) || nw >= gente ? 1 : Math.min(Math.floor(nw), 3));
+const TOBOROCHI = { rapido: { 18: 21, 30: 25, 60: 31, 200: 27 }, normal: { 2: 35 }, epico: { 2: 35, 3: 44 } };
+/**
+ * La ruleta con varios premios en un solo show gira una sola vez, con una flecha por premio (`flechasDeLaRuleta` en
+ * `src/games/pixi/ruleta-giros.ts`), y suma estos segundos reales a lo de todos (`extraRuleta`), por cantidad de flechas. Una
+ * prueba (`src/duraciones.test.ts`) compara esta tabla con la función, así que no se puede despegar.
+ */
+const EXTRA_RULETA = { 2: 0.8, 3: 1.6, 4: 1.6, 5: 1.6, 6: 1.6, 7: 1.6, 8: 1.6, 9: 1.6, 10: 1.6 };
+/** Cuántas flechas lleva la ruleta con `nw` premios entre `gente` personas, fuera del stand. */
+const flechasDeLaRuleta = (nw, gente) => (!(nw >= 2) || nw >= gente ? 1 : nw > 3 && (nw > 10 || nw > gente / 2) ? 3 : Math.floor(nw));
 /** Lo que promete cada posición del selector con `gente` personas y `nw` premios en este juego. */
 function prometido(juego, pace, gente, premios = 1) {
   if (juego === "wheel" && motor !== "clasico") {
-    const giros = girosDeLaRuleta(premios, gente);
-    if (giros > 1) return Math.round(PACES[pace] + EXTRA_RULETA[giros]);
+    const flechas = flechasDeLaRuleta(premios, gente);
+    if (flechas > 1) return Math.round(PACES[pace] + EXTRA_RULETA[flechas]);
   }
   const normal = juego === "race" ? NORMAL_CARRERA[gente] : juego === "guajojo" ? NORMAL_GUAJOJO[gente] : undefined;
+  if (juego === "toborochi") return TOBOROCHI[pace]?.[gente] ?? PACES[pace];
   if (!normal) return PACES[pace];
   return pace === "normal" ? normal : pace === "rapido" ? Math.max(20, Math.round(normal * 0.9)) : Math.round(normal * 1.18);
 }
@@ -267,7 +273,8 @@ const PRELUDIO = `(() => {
       }
       if (visible && (tk.frames - tk.f0) % ${CADA} === 0) {
         // El lienzo que se ve: el del motor nuevo si está, el de siempre si no.
-        const cv = st.querySelector('#pixi-canvas') || st.querySelector('canvas');
+        // Con la cara nueva del show, la escena de quien ganó, que tapa el juego.
+        const cv = document.querySelector('.sg-gano .sg-lienzo') || st.querySelector('#pixi-canvas') || st.querySelector('canvas');
         if (cv && cv.width > 0) {
           const { s } = huella(cv);
           tk.muestras.push({ f: tk.frames, h: s });
@@ -304,8 +311,8 @@ const check = (name, ok, detail = "") => {
 const semillaN = opt("--semilla", "");
 const semilla = semillaN ? createHash("sha256").update(`semilla-${semillaN}`).digest("hex") : "";
 /**
- * `--nw N`: la escena fija con N premios en un solo show (`&nw=`): la ruleta gira una vez por premio, del 1.º al 3.º
- * (issue 424), y la promesa del selector suma lo que dura eso.
+ * `--nw N`: la escena fija con N premios en un solo show (`&nw=`): la ruleta gira una sola vez, con una flecha por
+ * premio, y la promesa del selector suma lo que duran los tinkazos de más.
  */
 const premiosPedidos = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 /**
@@ -692,7 +699,7 @@ async function auditar(browser, juego) {
       `con ${gente}: cierra, se mueve, fluye y el cartel se lee`,
       x.cerro && rx.peorQuieto <= 4 && rx.hueco <= 4 && fx.fps >= 30 && !!cx && cx.tinta >= 0.045 && x.excepciones.length + x.errores.length === 0,
       cx
-        ? `quieto ${rx.peorQuieto.toFixed(1)} s · hueco ${rx.hueco.toFixed(1)} s · ${fx.fps.toFixed(0)} cps · tinta ${(cx.tinta * 100).toFixed(1)}%`
+        ? `quieto ${rx.peorQuieto.toFixed(1)} s desde los ${rx.dondeQuieto.toFixed(1)} · hueco ${rx.hueco.toFixed(1)} s · ${fx.fps.toFixed(0)} cps · tinta ${(cx.tinta * 100).toFixed(1)}%`
         : `no se encontró el cartel${x.excepciones[0] ? ` · ${x.excepciones[0].slice(0, 80)}` : ""}`,
     );
   }

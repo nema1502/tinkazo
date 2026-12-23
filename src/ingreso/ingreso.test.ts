@@ -232,6 +232,25 @@ describe("el momento del sorteo: la tecla lo dice antes del toque, y el toque ha
     }
   });
 
+  it("contando el evento entero como uno, el que entra en el de hoy se sella sin que quede ninguno, y el que no entra lo dice la tecla", () => {
+    const evento = { prendida: true, horas: 12, tandas: 8, premios: 50, lugar: true, abierto: { termina: Date.now() + 3_600_000, lleva: 1, quedan: 7 }, usa: [{ hasta: 40, usa: 0 }, { hasta: 300, usa: 1 }], cortesia: 0, tope: { quedan: 11, max: 12, vuelve: null } };
+    expect(teclaAntesDelToque({ ...BASE, quedan: 0, ganadores: 40, evento })).toBe("sellar");
+    expect(teclaAntesDelToque({ ...BASE, quedan: 0, ganadores: 41, evento })).toBe("sumar");
+    expect(teclaAntesDelToque({ ...BASE, quedan: 0, ganadores: 41, delMes: true, evento })).toBe("recibir-del-mes");
+    expect(teclaAntesDelToque({ ...BASE, quedan: 1, ganadores: 41, evento })).toBe("sellar");
+    // Con las tandas de más, pasa igual.
+    expect(teclaAntesDelToque({ ...BASE, quedan: 0, ganadores: 41, evento: { ...evento, cortesia: 1 } })).toBe("sellar");
+    // El tope de la persona no se arregla sumando: se dice antes del toque, y la tecla lleva a Prueba. Cuando vuelve, sella.
+    for (const quedan of [0, 5]) {
+      expect(teclaAntesDelToque({ ...BASE, quedan, evento: { ...evento, lugar: false } })).toBe("en-prueba");
+      const lleno = { ...BASE, quedan, evento: { ...evento, tope: { quedan: 0, max: 12, vuelve: Date.now() + 3_600_000 } } };
+      expect(teclaAntesDelToque(lleno)).toBe("en-prueba");
+      expect(teclaAntesDelToque({ ...lleno, sinGrabar: true })).toBeNull();
+      expect(teclaAntesDelToque({ ...lleno, evento: { ...lleno.evento, tope: { ...lleno.evento.tope, vuelve: Date.now() - 1 } } })).toBe("sellar");
+    }
+    expect(toqueDe("en-prueba")).toBe("abrir-prueba");
+  });
+
   it("en la demo, el ensayo y el stand, que no graban nada, la tecla es la de siempre", () => {
     expect(teclaAntesDelToque({ ...BASE, llave: false, sinGrabar: true })).toBeNull();
     expect(teclaAntesDelToque({ ...BASE, sesion: "ninguna", sinGrabar: true })).toBeNull();

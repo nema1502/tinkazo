@@ -77,6 +77,12 @@ export function planNombres(nombres: readonly string[]): PlanNombres {
 export const nombresDelJuego = (nombres: readonly string[]): string[] => planNombres(nombres).formas.map((f) => f[2]);
 
 /**
+ * A cuántos de los que ganaron se nombra, en el cartel y en el relator: hasta diez, a todos. Con más, a los tres primeros y
+ * cuántos más hay, y el resultado los nombra a todos.
+ */
+export const cuantosSeNombran = (ganadores: number): number => (ganadores > 10 ? 3 : Math.max(0, ganadores));
+
+/**
  * El nivel que le toca a un pelotón de `quedan` personas, solo por cantidad: hasta 12, el nombre y el primer apellido; hasta
  * 20, el nombre y la inicial; con más, el emblema. No baja nunca cuando queda menos gente. El entero es de quien gana.
  */
@@ -218,10 +224,10 @@ export interface Ajuste {
 }
 
 /** Lo que no puede quedar al final de un renglón: «María de / la Vega» se lee mal, «María / de la Vega» no. Ni el número de un premio. */
-const CUELGA = /(?<=^| )(de|del|la|las|los|el|y|e|da|do|dos|das|van|von|der|san|santa|and|of|the|\d+\.) /giu;
+const CUELGA = /(^| )((?:(?:de|del|la|las|los|el|y|e|da|do|dos|das|van|von|der|san|santa|and|of|the|\d+\.) )+)/giu;
 const PEGADO = "\u00a0";
 /** El texto con esas palabras pegadas a la que sigue, con un espacio que no se parte; y al revés. */
-const pegar = (t: string): string => t.replace(CUELGA, `$1${PEGADO}`);
+const pegar = (t: string): string => t.replace(CUELGA, (_, antes: string, van: string) => antes + van.replaceAll(" ", PEGADO));
 const soltar = (t: string): string => t.replaceAll(PEGADO, " ");
 
 /**

@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import jsQR from "jsqr";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { T } from "./i18n";
+import { TEXTOS_JUNTOS } from "./juntos/textos";
+import { TEXTOS_VIVO } from "./juntos/mundo/textos";
+import { TEXTOS as MUNDO } from "./ui/mundo/textos";
 
 vi.mock("./pagina", () => ({}));
 afterEach(() => vi.unstubAllGlobals());
@@ -88,6 +92,20 @@ describe("organizer kit public navigation and paper contract", () => {
     expect(html).toContain("<strong>Nunca uses el ejemplo ni el ensayo como el sorteo de verdad.</strong>");
     expect(html).toContain("<strong>Never use the sample or the rehearsal as the real draw.</strong>");
     expect(html).not.toMatch(/sorteo oficial|official draw/i);
+  });
+  it("names the buttons with the words the tool shows today, in both languages", () => {
+    for (const [l, premio, viejos] of [
+      ["es", "Polera", ["Más formas", "Pegar lista", "Ver la lista en grande", "Sellar los", "Siguiente premio", "Revisar la red", "En grande", "Lanzar el sorteo", "con Google y sortear"]],
+      ["en", "T-shirt", ["More ways", "Paste list", "Show the list full screen", "Seal the 25", "Next prize", "Check the network", "Full screen</strong>", "Run the draw</strong>", "with Google and draw"]],
+    ] as const) {
+      const guia = html.split(`<div class="kit-language" lang="${l}">`)[1]!.split(l === "es" ? '<div class="kit-language" lang="en">' : '<section id="kit-tarjetas"')[0]!;
+      const t = T[l], mundo = MUNDO[l];
+      for (const boton of [
+        t.ctaHero, mundo.traer, t.momDesdeLuma, t.srcLuma, t.lumaSubir, t.momOpPegar, t.momMasPremio, TEXTOS_VIVO[l].vvPantalla!, mundo.detalles, TEXTOS_JUNTOS[l].jvInvitar!,
+        mundo.sortearEntre.replace("{n}", "25"), t.navSortear, mundo.elQueSigue.replace("{premio}", premio), mundo.verElJuego, t.cmpMandar,
+      ]) expect(guia, `${l}: ${boton}`).toContain(`<strong>${boton}</strong>`);
+      for (const viejo of viejos) expect(guia, `${l}: ${viejo}`).not.toContain(viejo);
+    }
   });
   it("keeps the existing SEO heading, names and explanation text", () => {
     expect(html).toContain('data-i="meetH1">Sorteo para tu meetup, en pantalla grande');

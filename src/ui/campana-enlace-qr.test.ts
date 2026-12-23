@@ -14,6 +14,9 @@ const DOS: EnlaceParaMandar = { url: "https://ejemplo.invalid/participar.html?p=
 const mensajeDe = (e: EnlaceParaMandar): string =>
   `Anotate en el sorteo de ${e.empresa} antes de las ${e.hora}. Después este enlace deja de funcionar: ${e.url}`;
 
+const n = vi.hoisted(() => ({ poner: vi.fn() }));
+vi.mock("../nombre/en-campana", () => ({ ponerEnCampana: n.poner }));
+
 const h = { tactil: false, conPestana: true };
 const abiertas: string[] = [];
 const compartir = vi.fn<(d: ShareData) => Promise<void>>();
@@ -39,8 +42,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function armar(alSalir = vi.fn()) {
+function armar(alSalir = vi.fn(), conNombre = false) {
   const e = crearEnlaceDelQr({
+    conNombre,
     tx: (clave) => TEXTOS_SALA_CAMPANA.es[clave] ?? String(T.es[clave]),
     esperar: (f, ms) => {
       const x = { f, ms, activa: true };
@@ -128,6 +132,25 @@ describe("copiar el enlace del QR", () => {
     await vi.waitFor(() => expect(e.copiar.textContent).toBe("Copiado ✓"));
     expect(copiarEn).toHaveBeenCalledWith(DOS.url);
     expect(document.querySelector("a")?.textContent).toBe(DOS.url);
+  });
+
+  it("si la dirección con nombre llega justo después de copiar, el Copiado sigue a la vista con lo que se copió", async () => {
+    let nombre: string | null = null;
+    vi.stubEnv("VITE_NOMBRES", "1");
+    n.poner.mockReturnValue({ vigente: () => (nombre ? { url: nombre, hora: "14:20" } : null), alMandar: () => undefined, mirar: () => undefined });
+    const e = armar(vi.fn(), true);
+    await vi.waitFor(() => expect(n.poner).toHaveBeenCalled());
+    e.copiar.click();
+    await vi.waitFor(() => expect(e.copiar.textContent).toBe("Copiado ✓"));
+    nombre = "https://ejemplo.invalid/acme";
+    e.pintar(ahora);
+    expect([e.copiar.textContent, document.querySelector("a")?.textContent]).toEqual(["Copiado ✓", UNO.url]);
+    expect(document.querySelector(".cpo-enlace-qr > span")?.textContent).toContain(UNO.hora);
+    // Pasados los dos segundos, el nombre, con su hora.
+    esperas[0]!.f();
+    expect([e.copiar.textContent, document.querySelector("a")?.textContent]).toEqual(["Copiar", nombre]);
+    expect(document.querySelector(".cpo-enlace-qr > span")?.textContent).toContain("14:20");
+    vi.unstubAllEnvs();
   });
 
   it("si venció justo antes del toque, el bloque se va y no se copia ni se manda un enlace muerto", () => {

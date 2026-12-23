@@ -46,8 +46,9 @@ describe("costos.html entra al sitio solo con la llave, sin enlaces y sin que lo
   });
 
   it("ningún código del sitio ni página de public/ la enlaza ni nombra su clave del pie", () => {
-    // Menos lo suyo (costos*.ts) y las pruebas, que la nombran para comprobar justamente esto.
-    const codigo = archivosDe("src").filter((r) => r.endsWith(".ts") && !r.endsWith(".test.ts") && !/\/costos[^/]*\.ts$/.test(r));
+    // Menos lo suyo (costos*.ts), las pruebas, que la nombran para comprobar justamente esto, y la lista de las páginas que se
+    // arman con la cara nueva: corre al armar, no llega al navegador, y que ninguna la enlace lo mira `src/sitio/puertas.test.ts`.
+    const codigo = archivosDe("src").filter((r) => r.endsWith(".ts") && !r.endsWith(".test.ts") && !/\/costos[^/]*\.ts$/.test(r) && r !== "src/sitio/en-el-build.ts");
     expect(codigo.length).toBeGreaterThan(100);
     const publicas = archivosDe("public").filter((r) => r.endsWith(".html"));
     expect(publicas.length).toBeGreaterThan(0);

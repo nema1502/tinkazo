@@ -70,3 +70,23 @@ it("abrir la espera registra la vista previa de cada juego del selector, y el pa
   expect(miradas.map((tarjeta) => tarjeta.dataset.game)).toEqual([...SELECTOR]);
   expect(document.querySelector(".espera-juegos canvas")).toBeNull();
 });
+
+it("con la cara nueva, el panel de Cambiar se queda con la foto en 3D de cada juego: no monta el dibujo plano de antes", async () => {
+  vi.stubEnv("VITE_MUNDO", "1");
+  try {
+    const m = await import("./espera");
+    const { SELECTOR } = await import("./recomendar");
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = { names: ["Ana", "Beto", "Cami", "Dani"], listHash: "ab", ts: 1, at: "", prize: "Un premio", round: 1 };
+    app.game = "race";
+    const juegos = SELECTOR.map((game, i) => ({ game, nombre: game, rango: "2–50", recomendado: false, elegido: i === 0 }));
+    expect(m.mostrarEspera(() => 30, { sortear: vi.fn(), aMano: () => false, graba: false, juegos: () => juegos, elegirJuego: vi.fn(), premios: () => 1 })).toBe(true);
+    (document.querySelector(".espera [data-juego]") as HTMLButtonElement).click();
+    for (const game of SELECTOR) expect(m.previaDe(game), game).toBeNull();
+    expect(miradas).toEqual([]);
+    expect(document.querySelectorAll(".espera-juegos img").length).toBeGreaterThanOrEqual(SELECTOR.length);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

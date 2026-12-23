@@ -1,212 +1,269 @@
 import {
-  BoxGeometry, Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
-  RepeatWrapping,
+  AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
+  Object3D, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, type Material,
 } from "three";
 import { hash } from "./ids";
-import { coloresPicos, hex, textura, type Ctx } from "./pinata-3d-piezas";
+import { COLORES_FOCOS, TORTA, moldeDeLaCasa, moldeDeLaTorta, moldeDelPiso, pintarLadrillos } from "./pinata-3d-casa";
+import { estrellas, lucesDeLejos, moldeDeLejos, moldeDelCielo, moldeDeNubes, moldeDeTorre } from "./pinata-3d-lejos";
+import { HORAS, conAire, rgb, type Relojes } from "./pinata-3d-molde";
+import { pintarBrillo, pintarNube, pintarPicado } from "./pinata-3d-papel";
+import { coloresPicos, textura, type Ctx } from "./pinata-3d-piezas";
 import type { EntradaPinata } from "./pinata-3d-tipos";
 
 /**
- * El patio de la fiesta, de la pared al piso: la pared lisa, el piso de baldosas que se va hacia la cámara, tres
- * guirnaldas de papel picado con la flor calada que se mecen apenas, y de noche una hilera de foquitos tibios. Es lo que
- * el 2D dibujaba en `wall`, `garland` y el fondo.
+ * El patio de la fiesta: el cielo de la tarde, los cerros y los techos de Sucre, la casa de arcos blancos, la mesa con la torta y,
+ * arriba, las tiras de papel picado y los focos de colores. Las piezas se arman en `pinata-3d-casa.ts` y `pinata-3d-lejos.ts` con la
+ * luz ya puesta. Acá se las dibuja, se cuelga lo que depende de la pantalla y se mueve el aire.
  *
- * Todo en píxeles del dibujo del 2D (el escenario se escala una vez). Las banderitas y los foquitos son una sola malla
- * cada una: las llamadas de dibujo no crecen con nada.
+ * Todo va en un grupo que mide un píxel de un diseño de 720 de alto por unidad: al cambiar la pantalla cambia la escala y no se
+ * rearma nada.
  */
 
-const GRANDE = 60000;
-const BANDERINES = 22;
-const FILAS = 3;
-const TRAMOS = 24;
-const FOQUITOS = 14;
+const TIRAS = 3;
+const BANDERINES = 44;
+const CABLES = 2;
+const FOQUITOS = 26;
+const ANCHO = 2480;
+/** De la primera a la última tira, hacia atrás. La más cercana ya queda detrás de la piñata, se meza como se meza. */
+const Z_TIRA = [-150, -300, -480] as const;
+const Z_CABLE = [-225, -430] as const;
+/** Cuánto mide en el mundo de three.js un punto de `d` unidades de diámetro: la placa no cuenta la lente. */
+const tamPunto = (d: number): number => d / 30 / Math.tan((18 * Math.PI) / 180);
 
 export interface Patio {
-  /** La pared queda atrás de la piñata: a cuántos radios, para que las guirnaldas entren en el medio. */
-  actualizar(e: EntradaPinata): void;
+  /** Cuelga lo que depende de la pantalla y pone la luz del momento: 1 es la de siempre, y apenas menos mientras bailan las estrellas. */
+  actualizar(e: EntradaPinata, luz: number): void;
+  /** El grupo del patio, en sus unidades, para sumarle la gente. */
+  readonly grupo: Group;
 }
 
-export function crearPatio(c: Ctx): Patio {
-  const { B, tema, escenario, mat } = c;
-  const oscuro = tema === "oscuro";
-  // Los colores del 2D (`build`): la pared del fondo y las baldosas.
-  const colorPared = oscuro ? 0x2a1d33 : 0xf7d9b5;
-  const colorBaldosa = oscuro ? 0x3b2630 : 0xe9ab86;
-  const colorZocalo = oscuro ? 0x1e1527 : 0xe7b98e;
+export function crearPatio(c: Ctx, r: Relojes): Patio {
+  const { B, tema, escenario } = c, noche = tema === "oscuro", h = HORAS[tema];
+  const grupo = new Group();
+  escenario.add(grupo);
+  /** Lo que se apaga cuando la luz baja, con su color de siempre. */
+  const conLuz: { m: MeshBasicMaterial | PointsMaterial; c: Color; minimo: number }[] = [];
+  const luzDe = <M extends MeshBasicMaterial | PointsMaterial>(m: M, minimo = 0): M => {
+    B.add(m as Material);
+    conLuz.push({ m, c: m.color.clone(), minimo });
+    return m;
+  };
+  const poner = (g: BufferGeometry, m: Material, orden: number, padre: Group = grupo): Mesh => {
+    const x = new Mesh(B.add(g), m);
+    x.renderOrder = orden;
+    x.frustumCulled = false;
+    padre.add(x);
+    return x;
+  };
 
-  const plano = B.add(new PlaneGeometry(1, 1));
-  const suelo = B.add(new PlaneGeometry(1, 1));
-  suelo.rotateX(-Math.PI / 2);
-
-  const pared = new Mesh(plano, B.add(new MeshLambertMaterial({ color: colorPared, depthWrite: false })));
-  pared.scale.set(GRANDE, 24000, 1);
-  const zocalo = new Mesh(plano, B.add(new MeshLambertMaterial({ color: colorZocalo, depthWrite: false })));
-  // La pared y el piso se pintan de fondo y no escriben profundidad: el chico, que en el 2D pisa las baldosas por debajo de
-  // la línea del piso, no queda hundido en ellas.
-  pared.renderOrder = -5;
-  zocalo.renderOrder = -4;
-  escenario.add(pared, zocalo);
-
-  // El piso: una baldosa de 2 por 2 que se repite, con la juntura oscura del 2D.
-  const baldosas = textura(c, 256, 256, (cx) => {
-    cx.fillStyle = hex(colorBaldosa);
-    cx.fillRect(0, 0, 256, 256);
-    const sombra = [0.0, 0.05, 0.03, 0.08];
-    for (let i = 0; i < 4; i++) {
-      cx.fillStyle = `rgba(0,0,0,${sombra[i]})`;
-      cx.fillRect((i % 2) * 128, Math.floor(i / 2) * 128, 128, 128);
-    }
-    cx.fillStyle = "rgba(0,0,0,0.20)";
-    cx.fillRect(0, 0, 256, 3);
-    cx.fillRect(0, 0, 3, 256);
-    cx.fillRect(0, 125, 256, 3);
-    cx.fillRect(125, 0, 3, 256);
-  });
-  if (baldosas) {
-    baldosas.wrapS = baldosas.wrapT = RepeatWrapping;
-    baldosas.anisotropy = Math.min(4, c.motor.renderer.capabilities.getMaxAnisotropy());
+  /* ------------------------------------------------------------------ el cielo y lo que queda lejos */
+  // Todo lo de lejos gira junto alrededor de quien mira: en una pantalla parada, el sol queda justo detrás de la piñata.
+  const lejos = new Group(), fondo = new Group();
+  lejos.position.z = 950;
+  fondo.position.z = -950;
+  lejos.add(fondo);
+  grupo.add(lejos);
+  poner(moldeDelCielo(tema).geometria(), luzDe(new MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }), 0.5), -9, fondo);
+  const nube = textura(c, 512, 128, (cx) => pintarNube(cx, 512, 128, h.nube, h.nubeLuz));
+  if (nube) {
+    const g = moldeDeNubes(), uv: number[] = [];
+    for (let i = 0; i < g.triangulos / 2; i++) uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    const geo = g.geometria();
+    geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    poner(geo, luzDe(new MeshBasicMaterial({ map: nube, transparent: true, depthWrite: false, fog: false, opacity: 0.8 }), 0.5), -8, fondo);
   }
-  const piso = new Mesh(suelo, B.add(new MeshLambertMaterial({ color: baldosas ? 0xffffff : colorBaldosa, map: baldosas, depthWrite: false })));
-  piso.renderOrder = -4;
-  escenario.add(piso);
+  const brillo = textura(c, 128, 128, pintarBrillo);
+  const puntos = (pos: number[], color: number, tam: number, padre: Group, orden: number, minimo = 0.3): Points<BufferGeometry, PointsMaterial> => {
+    const g = B.add(new BufferGeometry());
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    const p = new Points(g, luzDe(new PointsMaterial({ color, size: tam, sizeAttenuation: false, map: brillo, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false }), minimo));
+    p.renderOrder = orden;
+    p.frustumCulled = false;
+    padre.add(p);
+    return p;
+  };
+  if (noche) puntos(estrellas(), 0xfff2dc, 5, fondo, -8);
+  const matFijo = luzDe(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }));
+  poner(moldeDeLejos(tema).geometria(), matFijo, -6, fondo);
+  if (noche) puntos(lucesDeLejos(), 0xffc06a, 6, fondo, 2);
+  const torre = poner(moldeDeTorre(tema).geometria(), matFijo, -4);
 
-  // Las guirnaldas: banderitas de papel picado en una sola malla, con la flor calada.
-  const flor = textura(c, 64, 80, (cx) => {
-    cx.fillStyle = "#fff";
-    cx.beginPath();
-    cx.moveTo(2, 2);
-    cx.lineTo(62, 2);
-    cx.lineTo(62, 78);
-    cx.lineTo(47, 68);
-    cx.lineTo(32, 78);
-    cx.lineTo(17, 68);
-    cx.lineTo(2, 78);
-    cx.closePath();
-    cx.fill();
-    cx.globalCompositeOperation = "destination-out";
-    for (const [dx, dy] of [[0, -9], [9, 0], [0, 9], [-9, 0]] as const) {
-      cx.beginPath();
-      cx.arc(32 + dx, 38 + dy, 6.5, 0, Math.PI * 2);
-      cx.fill();
-    }
-    for (const dx of [-17, 17]) {
-      cx.beginPath();
-      cx.arc(32 + dx, 62, 4.5, 0, Math.PI * 2);
-      cx.fill();
-    }
-  });
-  const geoBandera = B.add(new PlaneGeometry(1, 1));
+  /* ------------------------------------------------------------------ el piso y la casa */
+  const ladrillos = textura(c, 512, 512, pintarLadrillos);
+  if (ladrillos) {
+    ladrillos.wrapS = ladrillos.wrapT = RepeatWrapping;
+    ladrillos.anisotropy = Math.min(8, c.motor.renderer.capabilities.getMaxAnisotropy());
+  }
+  const { molde, uv } = moldeDelPiso(tema), geoPiso = molde.geometria();
+  geoPiso.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  // El piso va después de lo de lejos, que sigue por debajo de él, y antes que todo lo demás. No escribe profundidad: el chico, que pisa los ladrillos más acá de su línea, no queda
+  // hundido en ellos.
+  poner(geoPiso, luzDe(new MeshBasicMaterial({ vertexColors: true, map: ladrillos, fog: false, depthWrite: false })), -3);
+  const matAire = luzDe(conAire(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }), r));
+  poner(moldeDeLaCasa(tema).geometria(), matAire, 0);
+  const torta = poner(moldeDeLaTorta(tema).geometria(), matAire, 0);
+
+  /* ------------------------------------------------------------------ el papel picado */
+  const picado = textura(c, 512, 160, (cx) => pintarPicado(cx, 512, 160));
+  const geoBandera = B.add(new PlaneGeometry(1, 1, 1, 4));
   geoBandera.translate(0, -0.5, 0);
-  const banderas = new InstancedMesh(
-    geoBandera,
-    B.add(new MeshBasicMaterial({ map: flor, alphaTest: 0.5, side: DoubleSide, transparent: false })),
-    BANDERINES * FILAS,
-  );
-  banderas.frustumCulled = false;
-  B.add({ dispose: () => banderas.dispose() });
-  const picos = coloresPicos(tema);
-  const col = new Color();
-  for (let r = 0; r < FILAS; r++) for (let i = 0; i < BANDERINES; i++) banderas.setColorAt(r * BANDERINES + i, col.setHex(picos[(i + r * 2) % 7] as number));
-  if (banderas.instanceColor) banderas.instanceColor.needsUpdate = true;
-  // El hilo de cada guirnaldas: tramos de caja finos.
-  const hilos = new InstancedMesh(B.add(new BoxGeometry(1, 1, 1)), c.tinta, FILAS * TRAMOS);
-  hilos.frustumCulled = false;
-  B.add({ dispose: () => hilos.dispose() });
-  banderas.userData.figura = "guirnalda";
-  escenario.add(banderas, hilos);
-
-  // Los foquitos de la noche: esferas facetadas con un emisivo bajo, que iluminan sin brillar.
-  const foquitos = oscuro
-    ? new InstancedMesh(
-      B.add(new IcosahedronGeometry(1, 0)),
-      B.add(new MeshLambertMaterial({ color: 0xffd9a0, emissive: 0xffb870, emissiveIntensity: 0.45, flatShading: true })),
-      FOQUITOS,
-    )
-    : null;
-  if (foquitos) {
-    foquitos.frustumCulled = false;
-    B.add({ dispose: () => foquitos.dispose() });
-    escenario.add(foquitos);
+  const matPicado = luzDe(new MeshBasicMaterial({ map: picado, alphaTest: 0.5, side: DoubleSide, fog: false }));
+  matPicado.onBeforeCompile = (s) => {
+    s.uniforms.uT = r.t;
+    // Cada papel usa uno de los cuatro dibujos, y se mece de abajo: el hilo lo sujeta de arriba.
+    s.vertexShader = `uniform float uT;\n${s.vertexShader
+      .replace("#include <uv_vertex>", `#include <uv_vertex>
+#ifdef USE_MAP
+  vMapUv = vec2((vMapUv.x + mod(float(gl_InstanceID), 4.0)) * 0.25, vMapUv.y);
+#endif`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+  {
+    float cae = -position.y, fase = float(gl_InstanceID) * 1.7;
+    float viento = sin(uT * 0.8 + instanceMatrix[3].x * 0.006) * 0.5 + 0.5;
+    transformed.z += cae * cae * (0.1 + 0.34 * viento) * sin(uT * 2.1 + fase) + cae * 0.3 * viento;
+    transformed.x += cae * 0.07 * sin(uT * 1.5 + fase * 0.7 + cae * 2.0);
+  }`)}`;
+  };
+  matPicado.customProgramCacheKey = () => "pinata-picado";
+  const banderas = new InstancedMesh(geoBandera, matPicado, BANDERINES * TIRAS);
+  const picos = coloresPicos(tema), col = new Color(), blanco = new Color(0xffffff);
+  for (let f = 0; f < TIRAS; f++) for (let i = 0; i < BANDERINES; i++) {
+    banderas.setColorAt(f * BANDERINES + i, col.setHex(picos[(i + f * 2) % 7] as number).multiplyScalar((noche ? 0.62 : 0.76) * (0.92 + 0.16 * hash(i, f + 300))));
   }
-  void mat;
+  banderas.userData.figura = "guirnalda";
+  banderas.renderOrder = 1;
 
+  /* ------------------------------------------------------------------ los focos de colores */
+  const focos = new InstancedMesh(B.add(new IcosahedronGeometry(1, 2)), luzDe(new MeshBasicMaterial({ fog: false }), 0.6), CABLES * FOQUITOS);
+  for (let i = 0; i < CABLES * FOQUITOS; i++) focos.setColorAt(i, col.setHex(COLORES_FOCOS[i % 5]!).lerp(blanco, noche ? 0.45 : 0.2));
+  for (const x of [banderas, focos]) {
+    x.frustumCulled = false;
+    B.add({ dispose: () => x.dispose() });
+    if (x.instanceColor) x.instanceColor.needsUpdate = true;
+    grupo.add(x);
+  }
+  // El resplandor de cada foco. De día están prendidos, pero apenas se nota.
+  const posBrillo = new Float32BufferAttribute(new Float32Array(CABLES * FOQUITOS * 3), 3), geoBrillo = B.add(new BufferGeometry());
+  geoBrillo.setAttribute("position", posBrillo);
+  geoBrillo.setAttribute("color", new Float32BufferAttribute(Array.from({ length: CABLES * FOQUITOS }, (_, i) => rgb(COLORES_FOCOS[i % 5]!)).flat(), 3));
+  const resplandor = new Points(geoBrillo, luzDe(new PointsMaterial({
+    size: tamPunto(noche ? 118 : 60), vertexColors: true, map: brillo, transparent: true, opacity: noche ? 0.8 : 0.25, depthWrite: false, blending: AdditiveBlending, fog: false,
+  }), 0.5));
+  resplandor.frustumCulled = false;
+  resplandor.renderOrder = 3;
+  grupo.add(resplandor);
+
+  // Los hilos del papel y los cables de los focos: una cinta finita cada uno.
+  const TRAMOS = 96, posHilos = new Float32BufferAttribute(new Float32Array((TIRAS + CABLES) * TRAMOS * 18), 3), geoHilos = B.add(new BufferGeometry());
+  geoHilos.setAttribute("position", posHilos);
+  const hilos = new Mesh(geoHilos, luzDe(new MeshBasicMaterial({ color: noche ? 0x2a1c38 : 0x6b5648, side: DoubleSide, fog: false })));
+  hilos.frustumCulled = false;
+  hilos.userData.figura = "guirnalda";
+  grupo.add(hilos);
+
+  /* ------------------------------------------------------------------ el aire */
+  // Lucecitas que flotan despacio, y mixtura que sigue cayendo.
+  const N_AIRE = 46, posAire: number[] = [], faseAire: number[] = [];
+  for (let i = 0; i < N_AIRE; i++) {
+    posAire.push(-760 + 1520 * hash(i, 401), 40 + 330 * hash(i, 402), -420 + 620 * hash(i, 403));
+    faseAire.push(8 + 18 * hash(i, 404), 6.2832 * hash(i, 405));
+  }
+  const motas = puntos(posAire, noche ? 0xffc27a : 0xffe9bd, 9, grupo, 4, 0.5);
+  motas.geometry.setAttribute("aire", new Float32BufferAttribute(faseAire, 2));
+  conAire(motas.material, r);
+  motas.material.opacity = noche ? 0.55 : 0.4;
+
+  const N_MIX = 70, matMix = luzDe(new MeshBasicMaterial({ side: DoubleSide, fog: false }));
+  matMix.onBeforeCompile = (s) => {
+    s.uniforms.uT = r.t;
+    s.vertexShader = `uniform float uT;\n${s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+  {
+    float i = float(gl_InstanceID), f = fract(sin(i * 12.9898) * 43758.5453), g = uT * (1.6 + f * 1.4) + i;
+    float y = 470.0 - mod(uT * (26.0 + 22.0 * f) + i * 71.0, 470.0);
+    transformed = vec3(position.x, position.y * cos(g), position.y * sin(g));
+    transformed.xy = mat2(cos(i), sin(i), -sin(i), cos(i)) * transformed.xy;
+    transformed += vec3(sin(uT * 0.7 + i) * 16.0, y, cos(uT * 0.5 + i) * 10.0);
+  }`)}`;
+  };
+  matMix.customProgramCacheKey = () => "pinata-mixtura";
+  const mixtura = new InstancedMesh(B.add(new PlaneGeometry(5.4, 5.4)), matMix, N_MIX);
   const d = new Object3D();
-  let clave = "";
-  // Dónde cuelga cada banderita (arriba, centro) y su vaivén propio.
-  const fijas: { x: number; y: number; z: number; fase: number; fw: number; fh: number }[] = [];
+  for (let i = 0; i < N_MIX; i++) {
+    d.position.set(-700 + 1400 * hash(i, 411), 0, -400 + 470 * hash(i, 412));
+    d.updateMatrix();
+    mixtura.setMatrixAt(i, d.matrix);
+    mixtura.setColorAt(i, col.setHex(COLORES_FOCOS[i % 5]!));
+  }
+  mixtura.frustumCulled = false;
+  mixtura.renderOrder = 2;
+  B.add({ dispose: () => mixtura.dispose() });
+  grupo.add(mixtura);
+
+  let clave = "", luzAntes = NaN;
+  /** Cuánto cuelga un hilo en `x`: tramos de `largo`, corridos para que ningún nudo caiga sobre la piñata. */
+  const caida = (x: number, largo: number, corre: number, panza: number): number => {
+    const u = ((((x + corre) / largo) % 1) + 1) % 1;
+    return 4 * panza * u * (1 - u);
+  };
+
+  const colgar = (e: EntradaPinata): void => {
+    const m = e.mundo, k = m.k, parada = e.w < e.h;
+    grupo.scale.setScalar(k);
+    grupo.position.set(e.w / 2, 0, 0);
+    lejos.rotation.y = parada ? 0.2 : 0;
+    torre.position.x = parada ? 262 : 905;
+    torta.position.x = parada ? TORTA.angosta : TORTA.ancha;
+    // Arriba de la piñata, como siempre.
+    const arriba = (m.piso - Math.max(m.top + 8 * k, m.restY - 1.75 * m.R - 150 * k)) / k;
+    const altura = (tira: number, x: number): number => arriba - 6 * tira - caida(x, 640, 150 + 210 * tira, 44 + 8 * tira);
+    const cable = (n: number, x: number): number => arriba - 34 - 14 * n - caida(x, 820, 300 + 390 * n, 58);
+    const paso = ANCHO / BANDERINES;
+    for (let f = 0; f < TIRAS; f++) for (let i = 0; i < BANDERINES; i++) {
+      const x = -ANCHO / 2 + (i + 0.5) * paso;
+      d.position.set(x, altura(f, x), Z_TIRA[f]!);
+      d.rotation.set(0, 0, Math.atan2(altura(f, x + 8) - altura(f, x - 8), 16));
+      d.scale.set(paso * 0.93, 62, 62);
+      d.updateMatrix();
+      banderas.setMatrixAt(f * BANDERINES + i, d.matrix);
+    }
+    banderas.instanceMatrix.needsUpdate = true;
+    d.rotation.set(0, 0, 0);
+    for (let n = 0; n < CABLES; n++) for (let i = 0; i < FOQUITOS; i++) {
+      const x = -ANCHO / 2 + ((i + 0.5) / FOQUITOS) * ANCHO, j = n * FOQUITOS + i, y = cable(n, x) - 9;
+      d.position.set(x, y, Z_CABLE[n]!);
+      d.scale.set(6.4, 8, 6.4);
+      d.updateMatrix();
+      focos.setMatrixAt(j, d.matrix);
+      posBrillo.setXYZ(j, x, y, Z_CABLE[n]! + 6);
+    }
+    focos.instanceMatrix.needsUpdate = posBrillo.needsUpdate = true;
+    let v = 0;
+    for (let n = 0; n < TIRAS + CABLES; n++) {
+      const y = (x: number): number => (n < TIRAS ? altura(n, x) : cable(n - TIRAS, x));
+      const z = n < TIRAS ? Z_TIRA[n]! : Z_CABLE[n - TIRAS]!, g = n < TIRAS ? 1.1 : 1.6;
+      for (let i = 0; i < TRAMOS; i++) {
+        const a = -ANCHO / 2 + (i / TRAMOS) * ANCHO, b = -ANCHO / 2 + ((i + 1) / TRAMOS) * ANCHO, ya = y(a), yb = y(b);
+        for (const [px, py] of [[a, ya - g], [b, yb - g], [b, yb + g], [a, ya - g], [b, yb + g], [a, ya + g]] as const) posHilos.setXYZ(v++, px, py, z);
+      }
+    }
+    posHilos.needsUpdate = true;
+  };
 
   return {
-    actualizar(e) {
-      const m = e.mundo;
-      const R = m.R, k = m.k;
-      const zPared = -3.2 * R;
-      // Cada dato del patio: si cambia el tamaño de la pantalla, se rearma.
-      const nueva = `${e.w}|${e.h}|${k}|${R}|${m.top}|${m.restY}|${m.piso}`;
-      pared.position.set(e.w / 2, 12000 - 3000, zPared);
-      zocalo.scale.set(GRANDE, 70 * k, 1);
-      zocalo.position.set(e.w / 2, 35 * k, zPared + 1);
-      const fondo = 6000;
-      piso.scale.set(GRANDE, 1, fondo - zPared);
-      piso.position.set(e.w / 2, 0, (fondo + zPared) / 2);
-      if (baldosas) baldosas.repeat.set(GRANDE / (96 * k), (fondo - zPared) / (96 * k));
-
+    grupo,
+    actualizar(e, luz) {
+      const m = e.mundo, nueva = `${e.w}|${e.h}|${m.k}|${m.R}|${m.top}|${m.restY}|${m.piso}`;
       if (nueva !== clave) {
         clave = nueva;
-        fijas.length = 0;
-        // Las tres guirnaldas de arriba de la piñata, como en el 2D, pero más anchas: con perspectiva la cámara ve de más.
-        const arriba = Math.max(m.top + 8 * k, m.restY - 1.75 * R - 150 * k);
-        let h = 0;
-        for (let fila = 0; fila < FILAS; fila++) {
-          const y0 = arriba + fila * 38 * k;
-          const sag = (26 + fila * 8) * k;
-          const z = -(1.1 + 0.18 * fila) * R;
-          const x0 = -0.35 * e.w, ancho = 1.7 * e.w;
-          for (let i = 0; i < BANDERINES; i++) {
-            const f = (i + 0.5) / BANDERINES;
-            fijas.push({
-              x: x0 + f * ancho,
-              y: m.piso - (y0 + Math.sin(f * Math.PI) * sag),
-              z,
-              fase: hash(i, fila + 40) * 6.28,
-              fw: 34 * k,
-              fh: 36 * k * 1.12,
-            });
-          }
-          for (let t = 0; t < TRAMOS; t++) {
-            const fa = t / TRAMOS, fb = (t + 1) / TRAMOS;
-            const ax = x0 + fa * ancho, bx = x0 + fb * ancho;
-            const ay = m.piso - (y0 + Math.sin(fa * Math.PI) * sag), by = m.piso - (y0 + Math.sin(fb * Math.PI) * sag);
-            d.position.set((ax + bx) / 2, (ay + by) / 2, z);
-            d.rotation.set(0, 0, Math.atan2(by - ay, bx - ax));
-            d.scale.set(Math.hypot(bx - ax, by - ay) + 1, 2 * k, 2 * k);
-            d.updateMatrix();
-            hilos.setMatrixAt(h++, d.matrix);
-          }
-        }
-        hilos.instanceMatrix.needsUpdate = true;
-        if (foquitos) {
-          for (let i = 0; i < FOQUITOS; i++) {
-            const f = (i + 0.5) / FOQUITOS;
-            d.position.set(-0.3 * e.w + f * 1.6 * e.w, m.piso - (arriba + 4 * k + Math.sin(f * Math.PI * 3) * 6 * k), zPared + 8 * k);
-            d.rotation.set(0, 0, 0);
-            d.scale.setScalar(6.5 * k);
-            d.updateMatrix();
-            foquitos.setMatrixAt(i, d.matrix);
-          }
-          foquitos.instanceMatrix.needsUpdate = true;
-        }
+        colgar(e);
       }
-      // El vaivén suave del papel, función de la hora del juego.
-      for (let i = 0; i < fijas.length; i++) {
-        const b = fijas[i]!;
-        d.position.set(b.x, b.y, b.z);
-        d.rotation.set(Math.sin(e.t * 1.1 + b.fase) * 0.16, Math.sin(e.t * 0.7 + b.fase * 1.7) * 0.1, 0);
-        d.scale.set(b.fw, b.fh, 1);
-        d.updateMatrix();
-        banderas.setMatrixAt(i, d.matrix);
+      if (luz !== luzAntes) {
+        luzAntes = luz;
+        for (const x of conLuz) x.m.color.copy(x.c).multiplyScalar(x.minimo + (1 - x.minimo) * luz);
       }
-      banderas.count = fijas.length;
-      banderas.instanceMatrix.needsUpdate = true;
+      const cuanto = c.motor.ajustes.particulas;
+      mixtura.count = Math.round(N_MIX * Math.min(1, 0.25 + cuanto));
+      motas.geometry.setDrawRange(0, Math.round(N_AIRE * Math.min(1, 0.2 + cuanto)));
     },
   };
 }

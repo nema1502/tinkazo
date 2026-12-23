@@ -299,7 +299,7 @@ function listaDeLaSiguiente(nombres: readonly string[]): string {
 }
 
 /** Frena el arranque automático y esconde su control: la persona tomó la lista o salió del stand. */
-function frenarArranque(): void {
+export function frenarArranque(): void {
   // La espera terminó por una decisión de quien atiende: la herramienta vuelve a verse y a moverse con normalidad.
   delete document.body.dataset.standArrancando;
   if (!arranque) return;
@@ -310,7 +310,7 @@ function frenarArranque(): void {
 
 /** Un diálogo abierto manda: ninguna ronda empieza detrás de una decisión que todavía no se tomó. */
 function hayDialogoAbierto(): boolean {
-  return document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+  return document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]') !== null;
 }
 
 /** Otra ronda arranca sola: aprieta Empezar la ronda, que cuenta Arranca en 3 y larga. Cambiar la lista la frena. */
