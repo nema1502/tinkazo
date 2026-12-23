@@ -76,10 +76,10 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
   const conNombre = ["Ana Vargas"];
   const casos = {
     cStart: [], cLast: [], cFoto: [],
-    cSapLast: [], cSapNear: conNombre, cSapMissBy: conNombre,
+    cSapCount: [], cSapLast: [], cSapNear: conNombre, cSapMissBy: conNombre,
     cWheelOn: conNombre, cWheelFalse: conNombre, cWheelMoved: [], cWheelLast: [],
     cTomDoor: [], cTomFake: ["7"], cTomBack: [], cTomBall: ["7"],
-    cTroWobble: conNombre, cTroEdge: conNombre, cTroSpent: conNombre,
+    cTroWobble: conNombre, cTroEdge: conNombre, cTroBoth: [true],
     cPinOut: conNombre, cPinAlmost: conNombre, cPinBreak: [],
     cOruArriveFrat: ["los", "Diablos de Oruro"],
     cChoOut: conNombre, cChoWobble: conNombre, cChoHold: conNombre, cChoBack: conNombre,
@@ -100,8 +100,17 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
     expect(TEXTOS.es.colibri).toMatch(MARCADORES.tobColibri);
     expect(TEXTOS.es.hilo("Ana Vargas")).toMatch(MARCADORES.tobHilo);
     expect(TEXTOS.es.engancha("Ana Vargas")).toMatch(MARCADORES.tobEngancha);
-    expect(TEXTOS.es.conPremio("Ana Vargas")).toMatch(MARCADORES.tobPremio);
-    expect(TEXTOS.es.conPremio("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
+    expect(TEXTOS.es.gana("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
+  });
+
+  it("la de Bolillas coincide con lo que dice el juego, y ninguna otra línea suya la imita", async () => {
+    const { TEXTOS } = await import("../../src/games/pixi/bolillas-textos.ts");
+    expect(TEXTOS.es.ultimo).toMatch(MARCADORES.bolUltimo);
+    for (const [clave, dice] of Object.entries(TEXTOS.es)) {
+      if (clave === "ultimo") continue;
+      const lineas = typeof dice === "function" ? [0, 1, 2].map((k) => dice("Ana Vargas", "azul", k)) : [dice];
+      for (const linea of lineas) expect(linea).not.toMatch(MARCADORES.bolUltimo);
+    }
   });
 
   it("las bajadas del teleférico, de a uno y de a varios, sin confundirse con la puerta ni con un grupo entero", () => {
@@ -118,14 +127,13 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
 
   it("las que llevan un número", () => {
     for (const n of [2, 8, 12]) {
-      expect(T.es.cSapCount(n)).toMatch(MARCADORES.cSapCount);
       expect(T.es.cTroCount(n)).toMatch(MARCADORES.cTroCount);
       for (const f of [1, 3]) expect(T.es.cOruGo(n, f)).toMatch(MARCADORES.cOruGo);
       expect(T.es.cChoCount(n)).toMatch(MARCADORES.cChoCount);
     }
   });
 
-  it("las caídas de la piñata, de a una, de a varias y con \"y tantos más\"", () => {
+  it("quienes atajan su dulce en la piñata, de a una, de a varias y con \"y tantos más\"", () => {
     for (const s of variantes("cPinOutMany", [["Ana Vargas", "Diego Rojas"]])) expect(s).toMatch(MARCADORES.cPinOut);
     for (const s of variantes("cPinOutMore", ["Ana Vargas", 3])) expect(s).toMatch(MARCADORES.cPinOut);
     for (const s of variantes("cPinAlmost", ["Ana Vargas"])) expect(s).not.toMatch(MARCADORES.cPinOut);
@@ -133,6 +141,9 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
       expect(s).toMatch(MARCADORES.cPinLast);
       expect(s).not.toMatch(MARCADORES.cPinOut);
     }
+    // Con varias estrellas la línea no nombra a nadie: no dice quiénes siguen.
+    expect(T.es.cPinLastMany(4, 3)).not.toMatch(MARCADORES.cPinLast);
+    expect(T.es.cPinBreakMany).toMatch(MARCADORES.cPinBreak);
   });
 
   it("Oruro: el susto y la caída con cada prenda, y la parada falsa de una fraternidad", () => {
@@ -173,7 +184,7 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
   it("no se confunden entre sí donde importa", () => {
     expect("¡Se tambalea!").not.toMatch(MARCADORES.cTroWobble);
     expect("¡María Quispe y Diego Rojas se soltaron!").not.toMatch(MARCADORES.cChoOut);
-    expect("¡Tiro!").not.toMatch(MARCADORES.cSapLast);
+    expect("¡Ahí va la argolla!").not.toMatch(MARCADORES.cSapLast);
   });
 });
 
@@ -218,12 +229,12 @@ describe("quién sigue en juego", () => {
     expect(senales(tr, "teleferico").senales["nombra-primero"]).toBeUndefined();
   });
 
-  it("en la piñata sale el que nombran al caer, aunque todos los nombres estén a la vista", () => {
-    // Todos en la columna de adentro; el 0 y el 5 caen a los 6 y a los 12; el 2,
+  it("en la piñata ya tiene su dulce quien nombran al atajarlo, aunque todos los nombres estén a la vista", () => {
+    // Todos con su nombre; el 0 y el 5 atajan a los 6 y a los 12; el 2,
     // que gana, se asoma a los 20,5.
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Cayó el caramelo de María Quispe!"], [12, "¡Se cayeron los caramelos de Diego Rojas y Ana Vargas!"], [20.5, "¿Se queda Lucía Flores?"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡María Quispe lo atajó!"], [12, "¡Dulces para Diego Rojas y Ana Vargas!"], [20.5, "¡Casi lo ataja Lucía Flores!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect([...afueraPinata(P)]).toEqual([[0, 6], [5, 12], [4, 12]]);
@@ -234,10 +245,10 @@ describe("quién sigue en juego", () => {
     expect(senales(tr, "pinata").senales.asoma["el-nombrado"]).toEqual({ acierta: true, azar: 1 / 5 });
   });
 
-  it("en la piñata, cuando el relator dice quiénes quedan, los demás ya cayeron aunque no los haya nombrado", () => {
+  it("en la piñata, cuando el relator dice quiénes faltan, los demás ya tienen su dulce aunque no los haya nombrado", () => {
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Cayeron el caramelo de María Quispe y 3 más!"], [20, "¡Adentro solo Lucía Flores y Pablo Gutiérrez!"], [26, "¡SE ROMPIÓ!"]],
+      subs: [[6, "¡Dulces para María Quispe y 3 más!"], [20, "¡Faltan Lucía Flores y Pablo Gutiérrez!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect(P.vivos(25)).toEqual([2, 7]);
@@ -257,7 +268,7 @@ describe("quién sigue en juego", () => {
 
 describe("cuándo pasa un momento", () => {
   const tr = traza({
-    subs: [[1, "¡ALLÁ VAN!"], [4, "¡Tiro!"], [6, "¡Último tiro!"], [8, "¡Este es el bueno!"], [31, "¡ES PARA Lucía Flores!"]],
+    subs: [[1, "¡ALLÁ VAN!"], [4, "¡Ojos arriba!"], [6, "¡La última argolla!"], [8, "¡La última argolla!"], [31, "¡ES PARA Lucía Flores!"]],
     marks: [[0, "arco", "duelo"], [7.5, "mitad", "3"]],
   });
   const P = preparar(tr);
@@ -504,7 +515,7 @@ describe("las señales de cada juego", () => {
       traza({
         ganador: 3,
         pos: () => ronda,
-        subs: [[1, "¡8 agujeros, uno por nombre!"], [8, "¡Casi cae en el de Lucía Flores!"], [12, "¡Bailó en el borde de Ana Vargas!"], [15, "¡Último tiro!"]],
+        subs: [[1, "¡Cada ranita es de alguien!"], [8, "¡Casi corona a la de Lucía Flores!"], [12, "¡Casi corona a la de Ana Vargas!"], [15, "¡La última argolla!"]],
       }),
       { corte: { clave: "cSapLast" } },
     );
@@ -515,7 +526,7 @@ describe("las señales de cada juego", () => {
   });
 
   it("la ruleta: el gajo que sigue al último nombrado", () => {
-    const P = preparar(traza({ subs: [[20, "¡Ahora Jorge Mamani!"], [22, "¿Se queda en Jorge Mamani?"], [24, "¡NO ERA! ¡UN GAJO MÁS!"]] }), JUEGOS.wheel);
+    const P = preparar(traza({ subs: [[20, "¡Hola, Jorge Mamani!"], [22, "¿Se queda con Jorge Mamani?"], [24, "¡UY, SIGUE!"]] }), JUEGOS.wheel);
     const g = senalesRuleta(P).gajo;
     expect(g["el-siguiente"]).toEqual({ acierta: true, azar: 1 / 8 });
     expect(g["el-nombrado"].acierta).toBe(false);
@@ -686,7 +697,7 @@ describe("El Guajojó: el farolito", () => {
 describe("El Toborochi: la flor que nombra el relator", () => {
   // Los ocho nombres quedan a la vista todo el show (los que cayeron, en la alfombra); el juego anota quiénes siguen.
   const conSiguen = (siguen, quien, ganador = 2) => {
-    const tr = traza({ ganador, pos: todosEnFila, subs: [[12, `¡${NOMBRES[quien]} se agarró más abajo!`], [20, "¡Llega el colibrí!"]] });
+    const tr = traza({ ganador, pos: todosEnFila, subs: [[12, `¡${NOMBRES[quien]} se agarró más abajo!`], [20, "¡Vuela el colibrí!"]] });
     tr.siguen = siguen;
     return tr;
   };
@@ -714,9 +725,21 @@ describe("El Toborochi: la flor que nombra el relator", () => {
   it("nombrar cuando ya quedan solo las dos se cuenta aparte, y con dos personas no hay nada que medir", () => {
     const P = preparar(conSiguen([[0, 0, 1, 2, 3, 4, 5, 6, 7], [11, 2, 4]], 4), JUEGOS.toborochi);
     expect(senalesFinalista(P)["engancha-finalista"]).toEqual({ "la-nombrada": null, "solo-dos": { acierta: true, azar: 0.01 } });
-    const dos = traza({ nombres: NOMBRES.slice(0, 2), ganador: 1, subs: [[12, "¡Jorge Mamani se agarró más abajo!"], [20, "¡Llega el colibrí!"]] });
+    const dos = traza({ nombres: NOMBRES.slice(0, 2), ganador: 1, subs: [[12, "¡Jorge Mamani se agarró más abajo!"], [20, "¡Vuela el colibrí!"]] });
     dos.siguen = [[0, 0, 1]];
     expect(senalesFinalista(preparar(dos, JUEGOS.toborochi))).toEqual({});
+  });
+});
+
+describe("el trompo: el nombre vuelve con su trompo a la mano", () => {
+  it("quien ya salió no cuenta como en juego, aunque su nombre se lea y el relator lo nombre", () => {
+    const tr = traza({ ganador: 2, pos: todosEnFila, subs: [[8, `¡${NOMBRES[0]} lo pescó!`], [20, "¡Cabecean los dos!"]] });
+    tr.siguen = [[0, 0, 1, 2, 3, 4, 5, 6, 7], [7.9, 1, 2, 3, 4, 5, 6, 7]];
+    expect(preparar(tr, JUEGOS.trompo).vivos(8)).not.toContain(0);
+    expect(senales(tr, "trompo").senales["nombra-primero"]).toBeUndefined();
+    // Sin lo que anota el juego parecía que nombrarlo primero lo hacía perder.
+    delete tr.siguen;
+    expect(senales(tr, "trompo").senales["nombra-primero"].el).toEqual({ acierta: false, azar: 1 / 8 });
   });
 });
 
@@ -742,6 +765,7 @@ describe("los juegos", () => {
     expect(grabarPara("otro")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: false });
     expect(grabarPara("guajojo")).toEqual({ numeros: false, trazos: [], escena: false, faroles: true, siguen: false });
     expect(grabarPara("toborochi")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: true });
+    expect(grabarPara("trompo")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: true });
   });
 
   it("todas las señales de una semilla, con el arco y el corte", () => {

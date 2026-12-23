@@ -30,6 +30,7 @@ import {
   type Falta,
 } from "./armar";
 import { basesAutomaticas, basesFinales, llevaLaEntregaDeAntes, type DatosDeLasBases } from "./bases";
+import { caraDelCreador } from "./cara";
 import { UNIDADES_POR_DOLAR } from "./constantes";
 import { costoDeLaCampana, type ComisionDelArmado } from "./costo";
 import {
@@ -1252,9 +1253,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
+    caraDelCreador()?.falta(falta.donde, barra.querySelector(".ccp-error")?.textContent ?? "");
     const destino = document.getElementById(falta.donde ?? "") ?? document.getElementById("ccp-hoy");
     destino?.setAttribute("aria-invalid", "true");
-    destino?.focus();
+    // La ventana de los premios ya dejó el foco adentro, en algo que se puede tocar.
+    if (!destino?.contains(document.activeElement)) destino?.focus();
     const errorDeHora = document.querySelector<HTMLElement>(".ccp-error-hora");
     if (errorDeHora) llevarALaVista(errorDeHora);
   }
@@ -1763,6 +1766,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         montos.id = "ccp-monto";
         montos.tabIndex = -1;
       }
+      caraDelCreador()?.paso(f.paso, seccion, f);
     });
   }
 

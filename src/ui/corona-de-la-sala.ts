@@ -45,6 +45,8 @@ export interface OpcionesDeLaCorona {
    * marca, y un enlace cuenta como marcado si ya dice esos lugares o más. Sin esto, solo la marca, como siempre.
    */
   lugares?: number;
+  /** Si los últimos salieron juntos, cuántos lugares se habían visto hasta ahí (`y` en `espectador-enlace.ts`). Va con `lugares`. */
+  juntosDesde?: number;
 }
 
 /**
@@ -83,7 +85,7 @@ export async function marcarLaCorona(sello: ConClave, op: OpcionesDeLaCorona = {
         break;
       }
       // Los lugares nunca bajan: si el enlace ya dice más (otra pestaña), queda lo que dice.
-      const conLugares = lugares === undefined ? {} : { l: Math.min(datos.w, Math.max(lugares, datos.l ?? 1)) };
+      const conLugares = lugares === undefined ? {} : { l: Math.min(datos.w, Math.max(lugares, datos.l ?? 1)), ...(op.juntosDesde !== undefined ? { y: op.juntosDesde } : {}) };
       // Con la versión con la que nació: un celular con la página de antes que ya abrió un enlace de la versión 1 la sigue
       // leyendo, con los lugares y la marca (`enlaceEspectador`, issue #641).
       const r = await actualizar(

@@ -31,6 +31,8 @@ export interface EntradaTarjeta {
   pxMinimo: number;
   /** Cuánto de la pantalla puede ocupar, de 0 a 1 (0,25 en el celular). */
   tope?: number;
+  /** Lo más alta que puede ser sin meterse debajo del relato. Sin decirlo, cualquiera. */
+  alto?: number;
 }
 
 export interface DisenoTarjeta {
@@ -125,6 +127,14 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
   return { cols, filas, px, corto, anchoCol, renglones, rotulos, lineaH, padX, padY, gap, w, h, parte: (w * h) / (e.w * e.h) };
 }
 
+/** Cuánto se mete debajo del relato. */
+const sePasa = (e: EntradaTarjeta, d: DisenoTarjeta): number => (e.alto === undefined ? 0 : Math.max(0, d.h - e.alto));
+/** Si `a` va mejor que `b`: primero que entre a lo alto, aunque con más columnas ocupe un poco más, y después la que menos ocupa. */
+const conviene = (e: EntradaTarjeta, a: DisenoTarjeta, b: DisenoTarjeta, por = 0): boolean => {
+  const pa = sePasa(e, a), pb = sePasa(e, b);
+  return Math.abs(pa - pb) > 1e-9 ? pa < pb : a.parte < b.parte - por;
+};
+
 /**
  * La letra más grande que deje la tarjeta bajo el tope, con el apellido de todos y después con la inicial de todos. La primera que llega
  * al tope; si ninguna, la más chica que se pudo armar (`null` si no se pudo armar ninguna sin partir una palabra).
@@ -138,11 +148,11 @@ function buscar(e: EntradaTarjeta, tope: number, partiendo: boolean): DisenoTarj
       let mejor: DisenoTarjeta | null = null;
       for (let cols = 1; cols <= Math.min(COLUMNAS_MAX, Math.max(1, textos.length)); cols++) {
         const d = disenar(e, textos, px, cols, corto, partiendo);
-        if (d && (!mejor || d.parte < mejor.parte - 1e-9)) mejor = d;
+        if (d && (!mejor || conviene(e, d, mejor, 1e-9))) mejor = d;
       }
       if (mejor) {
-        if (mejor.parte <= tope) return mejor;
-        if (!mejorDeTodas || mejor.parte < mejorDeTodas.parte) mejorDeTodas = mejor;
+        if (mejor.parte <= tope && sePasa(e, mejor) === 0) return mejor;
+        if (!mejorDeTodas || conviene(e, mejor, mejorDeTodas)) mejorDeTodas = mejor;
       }
       if (px <= e.pxMinimo + 1e-9) break;
       px = Math.max(e.pxMinimo, px * BAJA_LETRA);
@@ -161,9 +171,9 @@ export function tarjetaRetrato(e: EntradaTarjeta): DisenoTarjeta {
   for (const partiendo of [false, true]) {
     const d = buscar(e, tope, partiendo);
     if (!d) continue;
-    if (d.parte <= tope) return d;
+    if (d.parte <= tope && sePasa(e, d) === 0) return d;
     // Ninguna llega al tope: la más chica que se pudo armar, y se sigue por si partiendo una palabra sí llega.
-    if (!masChica || d.parte < masChica.parte) masChica = d;
+    if (!masChica || conviene(e, d, masChica)) masChica = d;
   }
   // Una columna a la letra mínima: lo único que no puede fallar.
   return masChica ?? disenar(e, e.cortos, e.pxMinimo, 1, true, true);

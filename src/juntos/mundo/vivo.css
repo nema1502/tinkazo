@@ -1,0 +1,240 @@
+/* El celular de quien sigue el sorteo, dentro del mundo (#773, #775): la entrada, tu personaje, el viaje, el juego con tu nombre abajo
+   y tu fiesta. Es lo primero que baja (`src/vivo.ts`), así que no depende de ninguna otra hoja, y todo cuelga de `#vivo` para que las
+   que llegan después no le cambien nada. Lo que se mueve solo es transform u opacity.
+   Un color, un significado: magenta la única acción y el borde del escenario, el claro lo que se toca, amarillo quien ganó. */
+body.pagina-viva {
+  --vv-base: #fff6e9; --vv-panel: #fffaf2; --vv-suave: #f1e6d3; --vv-canto: #cdbd9f; --vv-tinta: #191919; --vv-tinta-2: #4b4437; --vv-campo: #fff;
+  --vv-magenta: #ff5cb3; --vv-magenta-canto: #a52f6e; --vv-noche: #171126; --vv-crema: #f6efe2; --vv-crema-2: #dcd3c2;
+  --vv-velo: linear-gradient(rgb(255 246 233 / .93), rgb(255 246 233 / .8) 46%, rgb(255 246 233 / .93));
+  --vv-letra: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --vv-rebote: cubic-bezier(.34, 1.56, .64, 1);
+  --fig-borde: #171126;
+  margin: 0; min-height: 100vh; min-height: 100dvh; overflow: hidden; background: var(--vv-noche); color: var(--vv-tinta);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body.pagina-viva {
+    --vv-base: #171126; --vv-panel: #221a33; --vv-suave: #322843; --vv-canto: #0f0a1c; --vv-tinta: #f6efe2; --vv-tinta-2: #d9d0bf; --vv-campo: #171126;
+    --vv-velo: linear-gradient(rgb(23 17 38 / .84), rgb(23 17 38 / .62) 46%, rgb(23 17 38 / .92));
+    --fig-borde: #8673bd;
+  }
+}
+html[data-theme="dark"] body.pagina-viva {
+  --vv-base: #171126; --vv-panel: #221a33; --vv-suave: #322843; --vv-canto: #0f0a1c; --vv-tinta: #f6efe2; --vv-tinta-2: #d9d0bf; --vv-campo: #171126;
+  --vv-velo: linear-gradient(rgb(23 17 38 / .84), rgb(23 17 38 / .62) 46%, rgb(23 17 38 / .92));
+  --fig-borde: #8673bd;
+}
+.pagina-viva .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.pagina-viva #stadium:not([style*="block"]) { display: none; }
+
+#vivo#vivo { position: static; display: block; width: auto; height: auto; min-height: 0; max-width: none; margin: 0; padding: 0; overflow: visible; background: none; color: var(--vv-tinta); font: 500 18px/1.35 var(--vv-letra); text-align: left; letter-spacing: 0; -webkit-tap-highlight-color: transparent; }
+#vivo#vivo::before, #vivo#vivo::after { content: none; }
+#vivo, #vivo * { box-sizing: border-box; }
+#vivo [hidden] { display: none !important; }
+#vivo :is(h1, p, ul, ol, li, b, strong, small, em, span) { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; }
+#vivo ul { list-style: none; }
+#vivo :is(button, input) { margin: 0; font-family: inherit; letter-spacing: 0; text-transform: none; }
+#vivo :focus-visible { outline: 3px solid var(--vv-tinta); outline-offset: 3px; box-shadow: none; }
+#vivo :is(.vv-fig, .vv-yo, .vv-cosa) { display: block; flex: none; }
+#vivo :is(.vv-fig, .vv-yo, .vv-cosa) > * { display: block; width: 100%; height: 100%; }
+
+/* ---------- El lugar ---------- */
+#vivo .vv-fondo { position: fixed; inset: 0; z-index: 60; overflow: hidden; background: var(--vv-base); }
+#vivo .vv-fondo :is(picture, .vv-foto) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+#vivo .vv-foto { object-fit: cover; object-position: 50% 60%; filter: blur(2px) saturate(.95); scale: 1.04; }
+/* Quieta: moverla con su desenfoque sería dibujar la pantalla entera sin parar toda la espera. */
+#vivo .vv-foto.vv-entra { animation: vv-aparece .6s ease-out both; }
+@keyframes vv-aparece { from { opacity: 0; } }
+#vivo .vv-fondo::after { content: ""; position: absolute; inset: 0; background: var(--vv-velo); }
+/* Con tu personaje parado ahí ya es de noche, como en el show. */
+#vivo:not([data-cara="quien"], [data-busca]) .vv-fondo::after { background: linear-gradient(rgb(23 17 38 / .82), rgb(23 17 38 / .3) 52%, rgb(23 17 38 / .9)); }
+#vivo:not([data-cara="quien"], [data-busca]) { color: var(--vv-crema); --vv-tinta: #f6efe2; --vv-tinta-2: #dcd3c2; --vv-suave: #322843; --vv-canto: #0f0a1c; --vv-panel: #221a33; --fig-borde: #8673bd; }
+#vivo.con-micro[data-cara="viaje"] .vv-fondo { display: none; }
+
+/* ---------- Arriba ---------- */
+#vivo#vivo > .espera-top { position: fixed; z-index: 75; top: max(12px, env(safe-area-inset-top, 0px)); left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); display: flex; flex-flow: row nowrap; align-items: center; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 0; background: none; pointer-events: none; }
+#vivo#vivo .en-vivo { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 6px; border: 0; border-radius: 12px; background: #171126; color: #f6efe2; box-shadow: none; font: 800 16px/1.2 var(--vv-letra); text-transform: none; transform: none; }
+/* Con un aviso, el lugar es suyo. */
+#vivo#vivo .espera-top:has(.jv-red:not([hidden])) .en-vivo, #vivo#vivo[data-cara="aviso"] > .espera-top { display: none; }
+/* En una pantalla acostada el nombre del lugar va arriba a la izquierda: lo demás se corre a la derecha. */
+@media (min-width: 560px) and (min-aspect-ratio: 1/1) {
+  #vivo#vivo.con-micro[data-cara="viaje"] > .espera-top { justify-content: flex-end; }
+  #vivo#vivo.con-micro[data-cara="viaje"] .jv-sonido { margin-left: 0; }
+}
+#vivo .en-vivo::before { content: ""; width: 10px; height: 10px; border: 0; border-radius: 3px; background: #17c3b2; animation: vv-late 1.6s steps(2) infinite; }
+@keyframes vv-late { 50% { opacity: .35; } }
+#vivo#vivo .jv-red { flex: 0 1 auto; min-width: 0; padding: 7px 12px; border: 0; border-radius: 12px; background: #f6efe2; color: #171126; font: 800 16px/1.2 var(--vv-letra); }
+/* El sonido: el dibujo de un parlante, tachado mientras está callado. El nombre del botón sigue ahí para el lector. */
+#vivo#vivo .jv-sonido { position: relative; flex: none; width: 48px; height: 48px; min-width: 48px; min-height: 48px; margin-left: auto; padding: 0; border: 0; border-radius: 14px; background: #171126; color: #f6efe2; box-shadow: none; font-size: 0; cursor: pointer; pointer-events: auto; }
+#vivo .jv-sonido::before { content: ""; position: absolute; inset: 11px; width: auto; height: auto; background: currentColor; -webkit-mask: var(--vv-parlante) center / contain no-repeat; mask: var(--vv-parlante) center / contain no-repeat; --vv-parlante: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9.5h3.5L12 5.500v13L7.500 14.500H4zM16 9.500l5 5M21 9.500l-5 5'/></svg>"); }
+#vivo .jv-sonido[data-suena]::before { --vv-parlante: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9.500h3.500L12 5.500v13L7.500 14.500H4zM15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11'/></svg>"); }
+
+/* ---------- Lo que se toca ---------- */
+#vivo#vivo :is(.vv-tecla, .espera-accion) { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; padding: 8px 18px 10px; border: 0; border-radius: 18px; background: var(--vv-magenta); color: #171126; box-shadow: 0 7px 0 var(--vv-magenta-canto); font: 900 22px/1.15 var(--vv-letra); text-align: center; cursor: pointer; transition: transform 80ms linear, box-shadow 80ms linear; --ico-lado: 26px; }
+#vivo#vivo :is(.vv-tecla, .espera-accion):active { transform: translateY(6px); box-shadow: 0 1px 0 var(--vv-magenta-canto); }
+#vivo#vivo .vv-boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 6px 16px 8px; border: 0; border-radius: 15px; background: var(--vv-suave); color: var(--vv-tinta); box-shadow: 0 5px 0 var(--vv-canto); font: 800 17px/1.15 var(--vv-letra); text-align: center; cursor: pointer; transition: transform 80ms linear, box-shadow 80ms linear; }
+#vivo#vivo .vv-boton:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--vv-canto); }
+
+/* ---------- ¿Quién sos? ---------- */
+#vivo#vivo > .jv-cuerpo { position: fixed; inset: 0; z-index: 66; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: auto; min-width: 0; padding: calc(max(12px, env(safe-area-inset-top, 0px)) + 64px) max(18px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; text-align: left; }
+#vivo .vv-t { max-width: 560px; font-size: clamp(38px, 12.4vw, 60px); font-weight: 900; line-height: 1; letter-spacing: -.045em; }
+#vivo > .jv-cuerpo > .vv-t { width: 100%; margin: 0 auto; }
+#vivo:not([data-cara="quien"], [data-busca]) > .jv-cuerpo > .vv-t { display: none; }
+#vivo .jv-soy-lugar { display: none; }
+#vivo:is([data-cara="quien"], [data-busca]) .jv-soy-lugar { display: flex; flex: 1; width: 100%; max-width: 560px; margin: 0 auto; }
+#vivo#vivo .jv-soy { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; }
+#vivo .vv-campo { display: flex; align-items: flex-end; gap: 12px; flex: none; height: 84px; padding: 0 14px 0 10px; border-radius: 20px; background: var(--vv-campo); box-shadow: inset 0 0 0 3px var(--vv-tinta), 0 7px 0 var(--vv-canto); overflow: hidden; cursor: text; }
+#vivo .vv-campo .vv-fig { width: 78px; height: 78px; transform-origin: 50% 100%; animation: vv-respira 1.8s steps(2) infinite; }
+#vivo .vv-campo .vv-nadie { opacity: .5; }
+/* El muñeco entra encima de la figura, en el mismo lugar (`ui/mundo/retratos.ts`). */
+#vivo .mu-cambia { position: relative; }
+#vivo .mu-cambia > .mu-retrato { position: absolute; inset: 0; }
+@keyframes vv-respira { 50% { transform: scaleY(.965); } }
+#vivo#vivo .vv-campo input { flex: 1; align-self: stretch; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--vv-tinta); outline: 0; box-shadow: none; font-size: 24px; font-weight: 800; -webkit-user-select: text; user-select: text; }
+#vivo .vv-campo input::placeholder { color: var(--vv-tinta-2); opacity: .8; }
+#vivo .vv-campo:focus-within { box-shadow: inset 0 0 0 4px var(--vv-magenta), 0 7px 0 var(--vv-canto); }
+#vivo .jv-soy-ops { display: grid; gap: 10px; }
+#vivo .jv-soy-ops:empty { display: none; }
+#vivo#vivo .jv-soy-op { display: flex; align-items: flex-end; gap: 12px; width: 100%; min-height: 74px; padding: 5px 16px 0 10px; border: 0; border-radius: 18px; background: var(--vv-suave); color: var(--vv-tinta); box-shadow: 0 6px 0 var(--vv-canto); text-align: left; white-space: normal; cursor: pointer; }
+#vivo#vivo .jv-soy-op:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--vv-canto); }
+#vivo .jv-soy-op .vv-fig { width: 69px; height: 69px; }
+#vivo .jv-soy-op b { align-self: center; padding-bottom: 4px; min-width: 0; font-size: 21px; font-weight: 900; line-height: 1.12; overflow-wrap: break-word; }
+/* Si es uno solo, es la acción. */
+#vivo#vivo .jv-soy-op:only-child { background: var(--vv-magenta); color: #171126; box-shadow: 0 7px 0 var(--vv-magenta-canto); --fig-borde: #171126; }
+#vivo .jv-soy-linea { font-size: 18px; font-weight: 700; color: var(--vv-tinta); text-wrap: balance; }
+#vivo .jv-soy-linea:empty { display: none; }
+#vivo .jv-soy > [data-mirar] { margin-top: auto; }
+#vivo#vivo .jv-soy:not([data-estado="pregunta"]) > :is(.vv-campo, .jv-soy-ops, .jv-soy-linea, [data-mirar]),
+#vivo#vivo .jv-soy:not([data-estado="hola"]) > [data-otro], #vivo#vivo .jv-soy:not([data-estado="mira"]) > [data-buscar], #vivo#vivo .jv-soy[data-quieta] > [data-otro] { display: none; }
+/* Mientras no escribe, los premios esperan en el medio. */
+#vivo[data-cara="quien"] .vv-premios { left: 0; right: 0; top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 52px + 8vh); display: flex; justify-content: center; gap: 22px; }
+#vivo[data-cara="quien"] .vv-premios li, #vivo[data-cara="quien"] .vv-cosa { width: min(19vw, 96px); }
+#vivo[data-cara="quien"] .vv-cosa { height: min(19vw, 96px); }
+#vivo[data-cara="quien"] > .jv-cuerpo:has(.jv-soy-op, input:focus) .vv-premios { display: none; }
+@media (max-height: 520px) { #vivo[data-cara="quien"] .vv-premios { display: none; } }
+/* Se buscó con otra cosa a la vista: la pregunta la tapa entera, y vuelve. */
+#vivo[data-busca] { --vv-escena: none; }
+#vivo[data-busca] .vv-escena { display: none; }
+/* Quien estaba escribiendo cuando se cerró la lista lo termina, arriba del viaje. */
+/* El micro mide lo que ocupa cada cosa: sin nada que preguntar, lo único abajo es el pie. */
+#vivo#vivo[data-cara="viaje"] > .jv-cuerpo:not(:has(.jv-soy-lugar[data-va] > .jv-soy[data-estado="pregunta"])) { display: none; }
+#vivo#vivo[data-cara="viaje"] > .jv-cuerpo { bottom: auto; }
+#vivo#vivo > .espera-reloj { position: fixed; left: 0; bottom: 0; }
+#vivo[data-cara="viaje"] .jv-soy-lugar[data-va]:has(.jv-soy[data-estado="pregunta"]) { display: flex; width: 100%; max-width: 560px; margin: 0 auto; }
+
+/* ---------- Tu personaje ---------- */
+#vivo .vv-escena { display: contents; }
+#vivo .vv-dice-hola { display: grid; gap: 12px; width: 100%; max-width: 900px; margin: 0 auto; }
+#vivo .vv-dice-hola h1 { font-size: clamp(34px, 10.6vw, 72px); font-weight: 900; line-height: .98; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
+#vivo .vv-dice-hola .jv-soy-hola { font-size: clamp(42px, 15.4vw, 92px); }
+#vivo .jv-soy-hola small { display: block; margin-bottom: 4px; font-size: .42em; font-weight: 800; letter-spacing: -.01em; color: var(--vv-crema-2); }
+#vivo .jv-soy-hola b { display: block; }
+#vivo .jv-soy-hola span { color: var(--vv-crema-2); font-size: .74em; }
+#vivo .vv-nota { max-width: 21em; font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--vv-crema); text-wrap: balance; }
+#vivo .vv-nota b { font-weight: 900; }
+#vivo .vv-yo { position: absolute; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); width: min(104vw, 54vh); height: min(104vw, 54vh); margin-left: calc(min(104vw, 54vh) / -2); transform-origin: 50% 100%; cursor: pointer; }
+#vivo .vv-yo > .fig { transform-origin: 50% 100%; animation: vv-respira 1.8s steps(2) infinite; }
+#vivo[data-cara="linea"] .vv-yo { bottom: 0; }
+#vivo .vv-premios { position: absolute; z-index: 1; right: 14px; top: 41%; display: grid; gap: 8px; }
+#vivo .vv-premios li { position: relative; width: 58px; animation: vv-flota 2.8s ease-in-out infinite; }
+#vivo .vv-premios li:nth-child(2n) { animation-delay: -1.3s; }
+#vivo .vv-premios li:nth-child(3n) { animation-delay: -2s; }
+@keyframes vv-flota { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: translateY(-8px) rotate(2.5deg); } }
+#vivo .vv-cosa { width: 58px; height: 58px; }
+#vivo .vv-premios em { position: absolute; right: -4px; top: -6px; padding: 0 6px 1px; border-radius: 8px; background: #f6efe2; color: #171126; font-size: 16px; font-weight: 900; font-style: normal; }
+#vivo .vv-premio-n { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#vivo .vv-barra { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; min-height: calc(74px + env(safe-area-inset-bottom, 0px)); padding: 0 20px env(safe-area-inset-bottom, 0px); background: var(--vv-magenta); color: #171126; box-shadow: 0 -8px 0 var(--vv-magenta-canto); }
+#vivo .vv-cuantos { display: inline-flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; --ico-lado: 28px; }
+#vivo .vv-cuantos b { display: inline-block; }
+#vivo .vv-cuantos i { display: inline-flex; }
+#vivo .vv-barra strong { margin-left: auto; font-size: 25px; font-weight: 900; letter-spacing: -.02em; text-align: right; }
+#vivo .vv-grupo { position: absolute; left: 14px; right: 14px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); height: 34vh; }
+/* No soy yo y Buscarme, al lado del parlante: a mano y sin tapar nada. */
+#vivo:is([data-cara="hola"], [data-cara="mira"]) .jv-soy-lugar[data-va] { position: fixed; z-index: 76; top: max(12px, env(safe-area-inset-top, 0px)); right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px); left: auto; display: block; width: auto; max-width: none; margin: 0; }
+#vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .jv-soy { width: auto; }
+#vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .jv-soy-lugar .vv-boton { min-height: 48px; padding: 4px 12px 5px; border-radius: 14px; background: #171126; box-shadow: none; font-size: 16px; }
+
+/* ---------- El pie: quién sos, siempre a la vista ---------- */
+#vivo > .vv-pie { position: fixed; z-index: 75; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-end; gap: 10px; max-width: 560px; min-height: 66px; max-height: 46vh; margin: 0 auto; padding: 0 16px 0 8px; border-radius: 18px; background: #f6efe2; color: #171126; box-shadow: 0 6px 0 #8f8672; overflow: hidden; pointer-events: none; animation: vv-sube .38s var(--vv-rebote) both; --fig-borde: #171126; }
+/* El micro lo mide para no quedar debajo: ahí ya está en su lugar. */
+#vivo[data-cara="viaje"] > .vv-pie { animation: none; }
+@keyframes vv-sube { from { transform: translateY(96px); } }
+#vivo .vv-pie .vv-fig { width: 66px; height: 66px; }
+#vivo .vv-pie :is(b, .vv-dice) { align-self: center; padding: 4px 0 6px; font-size: 19px; font-weight: 900; line-height: 1.08; overflow-wrap: break-word; }
+#vivo .vv-pie b { flex: 0 1 auto; min-width: min-content; max-width: 62%; }
+#vivo .vv-pie .vv-dice { flex: 0 1 auto; min-width: min-content; margin-left: auto; overflow-wrap: normal; font-size: 17px; font-weight: 800; text-align: right; text-wrap: balance; }
+#vivo .vv-pie .vv-dice:empty { display: none; }
+#vivo .vv-pie.vv-sin-nombre { width: fit-content; min-width: 200px; min-height: 56px; padding: 0 20px; justify-content: center; }
+#vivo .vv-pie.vv-sin-nombre :is(.vv-fig, b) { display: none; }
+#vivo .vv-pie.vv-sin-nombre .vv-dice { flex: none; margin: auto; text-align: center; font-size: 19px; }
+
+#vivo[data-cara="aviso"] .vv-dice-hola h1 { font-size: clamp(30px, 8.6vw, 52px); line-height: 1.04; }
+#vivo#vivo[data-cara="aviso"] :is(.vv-tecla, .espera-accion) { max-width: 560px; margin: auto auto 0; }
+
+
+/* ---------- Acostado, y con la letra muy grande ---------- */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+  #vivo#vivo > .jv-cuerpo { padding-top: calc(max(8px, env(safe-area-inset-top, 0px)) + 54px); gap: 10px; }
+  #vivo .vv-campo { height: 66px; }
+  #vivo .vv-campo .vv-fig { width: 62px; height: 62px; }
+  #vivo .vv-dice-hola { width: 56%; margin: 0; }
+  #vivo .vv-dice-hola h1 { font-size: clamp(26px, 11vh, 46px); }
+  #vivo .vv-dice-hola .jv-soy-hola { font-size: clamp(34px, 13vh, 60px); }
+  #vivo .vv-yo { left: auto; right: 5vw; bottom: 54px; margin: 0; width: 76vh; height: 76vh; }
+  #vivo .vv-premios { right: auto; left: 18px; top: auto; bottom: 74px; display: flex; gap: 14px; }
+  #vivo .vv-cosa, #vivo .vv-premios li { width: 46px; }
+  #vivo .vv-cosa { height: 46px; }
+  #vivo .vv-barra { min-height: 54px; }
+  #vivo .vv-grupo { left: 50%; bottom: 48px; height: 62vh; }
+  #vivo > .vv-pie { bottom: 5px; min-height: 48px; max-width: 480px; box-shadow: 0 4px 0 #8f8672; }
+  #vivo .vv-pie .vv-fig { width: 50px; height: 50px; }
+  #vivo .vv-pie :is(b, .vv-dice) { font-size: 16px; }
+}
+@media (min-width: 700px) and (min-height: 561px) {
+  #vivo .vv-yo { width: min(70vw, 60vh); height: min(70vw, 60vh); margin-left: calc(min(70vw, 60vh) / -2); }
+  #vivo .vv-premios { right: 6vw; }
+  #vivo .vv-cosa, #vivo .vv-premios li { width: 84px; }
+  #vivo .vv-cosa { height: 84px; }
+}
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (min-height: 561px) {
+  #vivo .vv-dice-hola { width: 34vw; margin: 0 0 0 5vw; }
+}
+@media (max-height: 640px) and (max-aspect-ratio: 1/1) {
+  #vivo .vv-dice-hola { gap: 6px; }
+  #vivo .vv-dice-hola .jv-soy-hola { font-size: clamp(36px, 13vw, 60px); }
+  #vivo .vv-yo { width: min(94vw, 45vh); height: min(94vw, 45vh); margin-left: calc(min(94vw, 45vh) / -2); }
+  #vivo .vv-cosa, #vivo .vv-premios li { width: 44px; }
+  #vivo .vv-cosa { height: 44px; }
+}
+/* Con el zoom al 200 % en un celular. */
+@media (max-width: 260px) {
+  #vivo:not([data-cara="quien"]) .vv-premios { display: none; }
+  #vivo#vivo .espera-top .jv-red { font-size: 14px; }
+  #vivo .vv-campo, #vivo#vivo .jv-soy-op { gap: 6px; padding-left: 4px; padding-right: 8px; }
+  #vivo .vv-campo .vv-fig, #vivo .jv-soy-op .vv-fig { width: 48px; height: 48px; }
+  #vivo#vivo .vv-campo input { font-size: 19px; }
+  #vivo .jv-soy-op b { font-size: 18px; }
+  #vivo .vv-dice-hola .jv-soy-hola { font-size: 30px; }
+  #vivo .vv-nota { font-size: 16px; }
+  #vivo .vv-yo { width: 34vh; height: 34vh; margin-left: -17vh; }
+  #vivo .vv-barra { padding-inline: 10px; }
+  #vivo .vv-barra strong { font-size: 18px; }
+  #vivo .vv-cuantos { font-size: 20px; --ico-lado: 20px; }
+}
+@media (max-width: 430px) {
+  #vivo .vv-pie.vv-largo { display: grid; grid-template: minmax(5px, 1fr) auto auto minmax(6px, 1fr) / auto 1fr; gap: 0 8px; }
+  #vivo .vv-pie.vv-largo .vv-fig { grid-row: 1 / -1; align-self: end; }
+  #vivo .vv-pie.vv-largo :is(b, .vv-dice) { grid-column: 2; min-width: 0; max-width: none; margin: 0; padding: 0; text-align: left; }
+  #vivo .vv-pie.vv-largo b { grid-row: 2; font-size: 17px; }
+  #vivo .vv-pie.vv-largo .vv-dice { grid-row: 3; font-size: 15px; }
+}
+@media (max-width: 260px) {
+  #vivo > .vv-pie:not(.vv-sin-nombre) { display: grid; align-content: center; padding-block: 6px 8px; }
+  #vivo .vv-pie:not(.vv-sin-nombre) .vv-fig { display: none; }
+  #vivo .vv-pie:not(.vv-sin-nombre) :is(b, .vv-dice) { grid-column: 1 / -1; min-width: 0; max-width: none; margin: 0; padding: 0; text-align: left; }
+}
+@media (max-width: 359px) { #vivo .vv-pie:not(.vv-largo) :is(b, .vv-dice) { font-size: 17px; } #vivo > .vv-pie { gap: 7px; padding-right: 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  #vivo *, #vivo *::before, #vivo *::after, .pagina-viva .mi-gente[data-yo]::after { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  #vivo :is(.vv-tecla, .vv-boton, .jv-soy-op, .vv-campo, .vv-pie, .vv-barra, .jv-sonido) { border: 2px solid ButtonText !important; }
+}

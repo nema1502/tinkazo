@@ -219,13 +219,14 @@ export function quitarLogoDelResultado(): void {
 export function piezaEnGrande(
   lugar: "lista" | "espera" | "gano" | "ganoCel",
   alAbrir: () => void,
-  op: { logo?: Logo | null; tope?: () => number; enTarjeta?: boolean; alFallar?: () => void } = {},
-): (HTMLElement & { medir?: () => void }) | null {
+  op: { logo?: Logo | null; tope?: () => number; enTarjeta?: boolean; alFallar?: () => void; papel?: string } = {},
+): (HTMLElement & { medir?: () => void; soltar?: () => void }) | null {
   const logo = op.logo === undefined ? logoDelSorteo() : op.logo;
   if (!logo) return null;
   // Estas pantallas siguen al tema: lo que el logo tiene detrás es el papel, claro u oscuro, y se mira otra vez al cambiarlo.
   // Adentro de la tarjeta de quien gana, el amarillo, y sin Hecho con: ese queda solo, arriba a la izquierda (`hechoConTinkazo`).
-  const papel = (): string => getComputedStyle(document.documentElement).getPropertyValue("--paper").trim() || "#fff6e9";
+  // La escena de quien ganó (`show/`) es siempre de noche y dice el suyo (`papel`).
+  const papel = (): string => op.papel ?? (getComputedStyle(document.documentElement).getPropertyValue("--paper").trim() || "#fff6e9");
   const extra = { ...(op.tope ? { tope: op.tope } : {}), ...(op.alFallar ? { alFallar: op.alFallar } : {}) };
   // En la espera la barra de arriba es fija y crece con el logo: la capa le reserva su alto (`--alto-barra`, logo.css), así
   // la barra nunca pisa el primer renglón. La barra también cambia de alto por otras cosas (otro idioma, otro juego, el sello
@@ -251,7 +252,8 @@ export function piezaEnGrande(
   );
   const medir = (): void => (pieza.isConnected ? (pieza.medir?.(), reservar()) : removeEventListener("resize", medir));
   addEventListener("resize", medir);
-  return pieza;
+  // Quien la saca de la página la puede soltar ya. Si no, se suelta sola con el próximo cambio de tamaño.
+  return Object.assign(pieza, { soltar: () => removeEventListener("resize", medir) });
 }
 
 /** La llama de Tinkazo, la misma de la cabecera del show: marcado fijo, nunca algo que venga de afuera. */

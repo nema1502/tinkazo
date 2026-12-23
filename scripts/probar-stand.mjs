@@ -41,7 +41,7 @@ const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const rondas = Number(opt("--rondas", "5"));
 const salida = opt("--captura", "");
 const salen = Math.max(1, Math.min(10, Number(opt("--salen", "1")) || 1));
-const JUEGOS = ["g-race", "g-sapo", "g-trompo", "g-pinata", "g-wheel", "g-guajojo", "g-toborochi"];
+const JUEGOS = ["g-race", "g-sapo", "g-trompo", "g-pinata", "g-wheel", "g-guajojo", "g-toborochi", "g-bolillas"];
 const NOMBRES = Array.from({ length: 14 }, (_, i) => ["Ana", "Beto", "Carla", "Dani", "Eli", "Fede", "Gaby", "Hugo", "Iris", "Jose", "Kari", "Lucho", "Mara", "Nico"][i]).join("\n");
 
 /** Lo que el stand no dice: ganar, premio ni sello. Palabras enteras, para no tomar «llegan». */
