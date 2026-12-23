@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { contraste, numero } from "../../../ayuda-de-pruebas-color";
+import { carroceria, PINTURAS, VENTANILLA } from "./bus";
 import { lugarDelNombre, montarViaje, premiosDe, SALIDA_MS, type DatosDelMicro, type Viaje } from "./index";
 import { clavesDeLista } from "../../../personajes/lista";
 import { figuraSvg } from "../../../personajes/svg";
@@ -74,6 +76,14 @@ describe("el viaje en la página", () => {
       expect(medio - 85).toBeGreaterThanOrEqual(0);
       expect(medio + 85).toBeLessThanOrEqual(198);
       expect(Math.abs(pico)).toBeLessThanOrEqual(85 - 16);
+    }
+  });
+
+  it("la gente se separa del vidrio de su ventanilla: el pelo castaño no se pierde en lo oscuro", () => {
+    const borde = /\.mi-gente \{[^}]*--fig-borde: (#[0-9a-f]{6})/.exec(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8"))?.[1];
+    for (const pintura of PINTURAS) {
+      const vidrio = carroceria(pintura, null).find(([x, y, ancho]) => x === VENTANILLA.x && y === VENTANILLA.y && ancho === VENTANILLA.ancho)?.[4];
+      expect(contraste(numero(borde), numero(vidrio))).toBeGreaterThanOrEqual(3);
     }
   });
 

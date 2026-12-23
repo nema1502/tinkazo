@@ -1,0 +1,220 @@
+// @vitest-environment jsdom
+/** Armar una campaña con la cara nueva: la página armada, la ventana del premio y lo que no cambia sin ella. */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { caraDelCreador, ponerCaraDelCreador } from "../campana/crear/cara";
+import { formularioInicial, type FormularioDeCampana } from "../campana/crear/estado";
+import { montarCreador, type Creador, type DepsDelCreador } from "../campana/crear/panel";
+import { TEXTOS_CAMPANA } from "../campana/textos";
+import { TEXTOS_CREAR_CAMPANA } from "../campana/textos-crear";
+import { T } from "../i18n";
+import { paginaNueva } from "./en-el-build";
+import { TEXTOS_SITIO } from "./textos";
+
+const hoja = readFileSync("src/sitio/crear.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const dice = (k: string): string => String(TEXTOS_CREAR_CAMPANA.es[k] ?? TEXTOS_CAMPANA.es[k] ?? T.es[k as keyof typeof T.es] ?? k);
+const abiertos: Creador[] = [];
+const guardado: string[] = [];
+
+/** El creador de verdad, con lo de afuera de mentira. `enMano`: el premio se escribe y se entrega en el evento. */
+function creador(cambios: Partial<FormularioDeCampana> = {}, enMano = false): HTMLElement {
+  const raiz = document.createElement("div"), f = { ...formularioInicial("America/La_Paz", "abcd"), nombre: "Alcancía Andina", paso: 2 as const, visitado: 2 as const, ...cambios };
+  document.body.append(raiz);
+  const almacen = { getItem: () => JSON.stringify(f), setItem: (_k: string, v: string) => void guardado.push(v), removeItem: () => undefined } as unknown as Storage;
+  const nada = (): void => undefined;
+  const deps: DepsDelCreador = {
+    tx: dice, dic: (_l, k) => dice(k), idioma: () => "es", ahora: () => Date.UTC(2026, 11, 20, 15), zona: "America/La_Paz", almacen, demo: false, sufijo: () => "abcd",
+    achicar: async () => null, leerArchivo: async () => "", validar: async () => ({ ok: true }) as never, descargar: nada, compartir: null, costo: () => null, origen: "https://tinkazo.app", tema: null,
+    modo: { nueva: enMano ? "personas-en-mano" : "personas-dolares", archivoConDolares: true },
+    cuadro: nada, esperar: (f2) => { f2(); return nada; }, escala: () => nada,
+  };
+  abiertos.push(montarCreador(raiz, deps));
+  return raiz;
+}
+const $ = <E extends HTMLElement = HTMLElement>(q: string): E => {
+  const e = document.querySelector<E>(q);
+  if (!e) throw new Error(`no está ${q}`);
+  return e;
+};
+const ventana = (): HTMLDialogElement => $<HTMLDialogElement>("#cr-ventana");
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.open = false; };
+  Element.prototype.scrollIntoView = () => undefined;
+  guardado.length = 0;
+  vi.resetModules();
+});
+afterEach(() => {
+  for (const c of abiertos.splice(0)) c.desmontar();
+  ponerCaraDelCreador(null);
+  document.body.innerHTML = "";
+});
+/** Prende la cara. El módulo se registra al cargar, y acá se carga una vez por prueba. */
+async function prender(): Promise<void> {
+  vi.doMock("../campana/crear/cara", () => ({ ponerCaraDelCreador, caraDelCreador }));
+  const { usarTextos } = await import("../idioma");
+  usarTextos({ es: { ...T.es, ...TEXTOS_SITIO.es }, en: { ...T.en, ...TEXTOS_SITIO.en } });
+  await import("./crear");
+}
+
+describe("la página armada", () => {
+  const original = readFileSync(resolve("crear-campana.html"), "utf8"), es = { ...T.es, ...TEXTOS_SITIO.es };
+  const doc = new DOMParser().parseFromString(paginaNueva("crear-campana.html", original, { VITE_SITIO_NUEVO: "1" }, es) ?? "", "text/html");
+
+  it("conserva todo lo que busca el código que arma la campaña, y la cara llega antes que él", () => {
+    for (const id of ["ccp", "ccp-aviso", "cmp-ejemplo", "l-btn"]) expect(doc.getElementById(id), id).not.toBeNull();
+    expect(doc.getElementById("cmp-ejemplo")?.hidden).toBe(true);
+    expect([...doc.querySelectorAll("script[src]")].map((s) => s.getAttribute("src"))).toEqual(["/src/sitio/crear.ts", "/src/crear-campana.ts"]);
+  });
+
+  it("no trae la hoja de siempre", () => {
+    expect([...doc.querySelectorAll("link[rel=stylesheet]")].map((l) => l.getAttribute("href"))).not.toContain("/src/styles.css");
+  });
+});
+
+describe("sin la cara nueva", () => {
+  it("nadie la puso, y el paso del premio es el de siempre: los montos a la vista y ninguna ventana", () => {
+    expect(caraDelCreador()).toBeNull();
+    const raiz = creador();
+    expect(raiz.querySelector(".ccp-cuerpo > #ccp-monto")).not.toBeNull();
+    expect(raiz.querySelector("dialog, .cr-escena, #cr-elegir, [data-paso]")).toBeNull();
+  });
+});
+
+describe("el premio en dólares", () => {
+  beforeEach(prender);
+
+  it("se elige en su ventana, y al elegir se cierra y cada persona que gana tiene el suyo", () => {
+    creador();
+    expect(ventana().open).toBe(false);
+    expect($("#cr-elegir").textContent).toBe("Elegir el premio");
+    $("#cr-elegir").click();
+    expect(ventana().open).toBe(true);
+    $("#ccp-monto-40").click();
+    expect(ventana().open).toBe(false);
+    expect($("#cr-elegir").textContent).toContain("40 dólares digitales");
+    expect(document.activeElement?.id).toBe("cr-elegir");
+    $("#ccp-ganan-mas").click();
+    $("#ccp-ganan-mas").click();
+    expect(document.querySelectorAll(".cr-ganan .s-alza")).toHaveLength(3);
+    expect(JSON.parse(guardado.at(-1) ?? "{}")).toMatchObject({ monto: 40, ganan: 3 });
+  });
+
+  it("Otro sigue en la misma ventana, con su contador, y Listo la cierra", () => {
+    creador({ monto: 20 });
+    $("#cr-elegir").click();
+    $("#ccp-otro").click();
+    expect(ventana().open).toBe(true);
+    expect(ventana().contains($("#ccp-otro-mas"))).toBe(true);
+    $("#ccp-otro-mas").click();
+    expect(ventana().open).toBe(true);
+    $(".cr-listo").click();
+    expect(ventana().open).toBe(false);
+    expect(document.activeElement?.id).toBe("cr-elegir");
+  });
+
+  it("seguir sin premio abre la ventana donde se elige, y no pasa de paso", () => {
+    creador();
+    $("#ccp-seguir").click();
+    expect(ventana().open).toBe(true);
+    expect($("#ccp-titulo").textContent).toBe("El premio");
+    expect($(".ccp-error").textContent).toBe("Elegí cuánto se lleva cada persona.");
+  });
+
+  it("todos los montos de siempre siguen, con el mismo nombre", () => {
+    creador();
+    expect([...ventana().querySelectorAll(".ccp-monto")].map((b) => b.textContent)).toEqual(["5", "10", "20", "40", "50", "100", "200", "Otro"]);
+  });
+});
+
+describe("el premio en mano", () => {
+  beforeEach(prender);
+
+  it("se toca un dibujo y queda escrito, y también se puede escribir otro", () => {
+    creador({}, true);
+    $("#cr-elegir").click();
+    const mochila = [...document.querySelectorAll<HTMLButtonElement>(".cr-cosa")].find((b) => b.textContent === "Mochila");
+    mochila?.click();
+    expect(ventana().open).toBe(false);
+    expect($<HTMLInputElement>("#ccp-premio-mano").value).toBe("Mochila");
+    expect(JSON.parse(guardado.at(-1) ?? "{}").premioEnMano).toBe("Mochila");
+    // Los dólares digitales no se entregan en mano.
+    expect([...document.querySelectorAll(".cr-cosa")].map((b) => b.textContent)).not.toContain("USDC");
+  });
+});
+
+describe("la ventana de los premios", () => {
+  beforeEach(prender);
+  const marcadas = (): string[] => [...document.querySelectorAll('.cr-cosa[aria-pressed="true"]')].map((b) => b.textContent ?? "");
+
+  it("en mano, al volver a abrirla está marcado lo que dice el campo ahora", () => {
+    creador({}, true);
+    $("#cr-elegir").click();
+    expect(marcadas()).toEqual([]);
+    [...document.querySelectorAll<HTMLButtonElement>(".cr-cosa")].find((b) => b.textContent === "Mochila")?.click();
+    $("#cr-elegir").click();
+    expect(marcadas()).toEqual(["Mochila"]);
+    expect(document.activeElement?.textContent).toBe("Mochila");
+    $(".cr-listo").click();
+    // Y si después se escribe otra cosa, ya no queda ninguno.
+    const campo = $<HTMLInputElement>("#ccp-premio-mano");
+    campo.value = "Una torta";
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    $("#cr-elegir").click();
+    expect(marcadas()).toEqual([]);
+  });
+
+  it("en un navegador sin ventanas propias también se abre y se cierra", () => {
+    const p = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+    delete p.showModal;
+    delete p.close;
+    const abre = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "open");
+    // Ahí el elemento es uno cualquiera: no hay `open`, solo el atributo.
+    Object.defineProperty(HTMLDialogElement.prototype, "open", { configurable: true, get: () => undefined });
+    try {
+      creador({ monto: 20 });
+      expect(ventana().hasAttribute("open")).toBe(false);
+      $("#cr-elegir").click();
+      expect(ventana().hasAttribute("open")).toBe(true);
+      $(".cr-listo").click();
+      expect(ventana().hasAttribute("open")).toBe(false);
+    } finally {
+      if (abre) Object.defineProperty(HTMLDialogElement.prototype, "open", abre);
+    }
+    expect(hoja).toContain(".cr-ventana:not([open]) { display: none; }");
+  });
+});
+
+describe("la hoja", () => {
+  it("la página mide lo que se ve: la barra con Seguir no queda debajo de la del navegador", () => {
+    // `body.sitio` pide 100vh de alto mínimo, que en el celular es más que lo visible, y acá la página no se corre.
+    expect(readFileSync("src/sitio/base.css", "utf8")).toMatch(/body\.sitio \{[^}]*min-height: 100vh/);
+    expect(hoja).toMatch(/\.s-crear \{[^}]*height: 100dvh; overflow: hidden;/);
+    expect(hoja).toMatch(/body\.sitio\.s-crear \{ min-height: 0; \}/);
+  });
+
+  it("en la compu, Ver cómo queda y Volver no están: el celular de la gente ya se ve al lado", () => {
+    const compu = hoja.slice(hoja.indexOf("@media (min-width: 900px) {"));
+    const esconde = compu.indexOf(".s-crear .ccp-ver-vista, .s-crear .ccp-volver { display: none; }");
+    expect(esconde).toBeGreaterThan(0);
+    // Mismo peso que la que los muestra, así que tiene que ir después, y nadie los vuelve a mostrar.
+    expect(compu.slice(esconde + 70)).not.toMatch(/ccp-(?:ver-vista|volver|secundario)[^{}]*\{[^}]*display/);
+    expect(hoja.slice(0, hoja.indexOf(compu))).toMatch(/\.s-crear \.ccp-secundario,[^{]*\{\s*display: inline-flex/);
+  });
+});
+
+describe("la marca", () => {
+  beforeEach(prender);
+
+  it("el cartel dice el nombre mientras se escribe, siempre como texto", () => {
+    creador({ paso: 1, nombre: "" });
+    expect($(".cr-letrero").textContent).toBe("Tu marca");
+    const campo = $<HTMLInputElement>("#ccp-nombre");
+    campo.value = "<b>Café</b>";
+    campo.dispatchEvent(new Event("input"));
+    expect($(".cr-letrero").textContent).toBe("<b>Café</b>");
+    expect($(".cr-letrero").querySelector("b")).toBeNull();
+  });
+});
