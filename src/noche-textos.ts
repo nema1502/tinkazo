@@ -3,11 +3,10 @@ import type { Lang, Textos } from "./idioma";
 /**
  * Los textos de la noche completa a la vista (#667, `noche-bandera.ts`), aparte del diccionario grande.
  *
- * Hasta que se prenda para todos, la noche va detrás de `?noche=1`, y sin la bandera las páginas de lectura no tienen que
- * bajar nada de ella: ni su código ni sus textos. Por eso estas claves no van en el bloque de textos de cada página
- * (`textosPorPagina` en `vite.config.ts` las saca): bajan con el código de la noche (`noche-pagina.ts`), que las suma al
- * diccionario de la página al cargarse (`sumarTextosDeLaNoche`). La herramienta no usa ninguna y no las tiene en `i18n.ts`:
- * así no bajan con ella, con la bandera o sin ella.
+ * La noche baja con `import()`, y apagada (`?noche=0`) las páginas de lectura no bajan nada de ella: ni su código ni sus textos.
+ * Por eso estas claves no van en el bloque de textos de cada página (`textosPorPagina` en `vite.config.ts` las saca): bajan con el
+ * código de la noche (`noche-pagina.ts`), que las suma al diccionario de la página al cargarse (`sumarTextosDeLaNoche`). La
+ * herramienta no usa ninguna y no las tiene en `i18n.ts`: así no bajan con ella.
  */
 export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
   es: {
@@ -33,6 +32,7 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     nocheOtraParteUna: "Otro sorteo de esa noche va en otra parte de este evento. Para verlo, pedí las otras partes.",
     nocheOtrasPartes: "{n} sorteos de esa noche van en otras partes de este evento. Para verlos, pedí las otras partes.",
     nocheSinComprobar: "El sorteo de las {h} está en este evento, pero no pudimos comprobarlo. Al recargar la página se vuelve a intentar.",
+    nocheNoCuadra: "El sorteo de las {h} está en este evento y no cuadra. Su tarjeta dice por qué.",
     nocheParteSinOtras: "Este enlace es una parte del evento y no nombra a las otras. Un sorteo de esa noche puede estar en otra parte: pedí todas las partes.",
     nocheEntraron: "Desde la tanda anterior entraron {n}: {nombres}.",
     nocheSalieron: "Salieron {n}: {nombres}.",
@@ -47,8 +47,8 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     nocheLarga: "Este evento tiene demasiados sorteos para que cada comprobante nombre a los demás.",
     nocheOjo: "Ojo:",
     nocheHoraOtroDia: "{h} del {d}",
-    evTituloNoche: "Cuadran, pero hay otro sorteo de esa noche que no está",
-    evDetalleNoche: "La misma cuenta hizo otro sorteo esa noche y no está en este evento. Puede ser otro evento de la misma cuenta. Si no lo es, es la forma de probar varias veces y mostrar solo el resultado que conviene. Pedí los comprobantes de todos.",
+    evTituloNoche: "Los sorteos cuadran. Esta cuenta hizo otro ese día",
+    evDetalleNoche: "No está en este enlace, y puede ser de otro evento de la misma cuenta. Abajo dice a qué hora fue. Para verlo, pedile su enlace a quien organiza.",
     evTituloMirandoNoche: "Los sorteos cuadran. Falta mirar esa noche",
     evTituloParteSola: "Los sorteos cuadran. Faltan las otras partes del evento",
     evDetalleParteSola: "Este enlace es una parte del evento y no nombra a las otras. La misma cuenta hizo otro sorteo esa noche, y puede estar en otra parte. Pedí todas las partes para verlo.",
@@ -79,6 +79,7 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     nocheOtraParteUna: "Another draw from that night is in another part of this event. To see it, ask for the other parts.",
     nocheOtrasPartes: "{n} draws from that night are in other parts of this event. To see them, ask for the other parts.",
     nocheSinComprobar: "The draw at {h} is in this event, but we couldn't check it. Reloading the page tries again.",
+    nocheNoCuadra: "The {h} draw is in this event and does not add up. Its card says why.",
     nocheParteSinOtras: "This link is one part of the event and doesn't name the others. A draw from that night may be in another part: ask for all the parts.",
     nocheEntraron: "Since the previous draw, {n} joined: {nombres}.",
     nocheSalieron: "{n} left: {nombres}.",
@@ -93,14 +94,30 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     nocheLarga: "This event has too many draws for each receipt to name the others.",
     nocheOjo: "Heads up:",
     nocheHoraOtroDia: "{h} on {d}",
-    evTituloNoche: "They add up, but another draw from that night isn't here",
-    evDetalleNoche: "The same account ran another draw that night and it isn't in this event. It may be another event of the same account. If it isn't, it is how someone tries several times and shows only the result that suits them. Ask for the receipts of all of them.",
+    evTituloNoche: "The draws add up. This account ran another one that day",
+    evDetalleNoche: "It isn't in this link, and it may belong to another event of the same account. Its time is below. To see it, ask whoever runs the event for its link.",
     evTituloMirandoNoche: "The draws add up. Still checking that night",
     evTituloParteSola: "The draws add up. The other parts of the event are missing",
     evDetalleParteSola: "This link is one part of the event and doesn't name the others. The same account ran another draw that night, and it may be in another part. Ask for all the parts to see it.",
     evDetalleOtrasPartes: "This link is one part of the event and says that another draw from that night is in another part. It can't be seen from here. Ask for all the parts to see it.",
     evTituloNocheSinMirar: "The draws add up. We couldn't check that night",
     evDetalleNocheSinMirar: "We couldn't tell whether the same account ran other draws that night. Try again in a while. If you need to be sure, ask for the receipts of all of them.",
+  },
+};
+
+/**
+ * Lo que dice el veredicto de la página del evento cuando la noche no se miró, porque la dirección la apaga (`?noche=0`) o porque su
+ * código no bajó. Estos sí van en el bloque de textos de esa página (`vite.config.ts` los suma al diccionario de las páginas): hacen
+ * falta justo cuando los de arriba no llegaron.
+ */
+export const TEXTOS_SIN_LA_NOCHE: Record<Lang, Record<string, string>> = {
+  es: {
+    evTituloSinNoche: "Los sorteos cuadran. Falta mirar esa noche",
+    evDetalleSinNoche: "Esta vez no miramos si la misma cuenta hizo otros sorteos esa noche. Recargá la página y, si sigue igual, pedí el enlace del evento de nuevo.",
+  },
+  en: {
+    evTituloSinNoche: "The draws add up. That night still needs a look",
+    evDetalleSinNoche: "This time we didn't check whether the same account ran other draws that night. Reload the page and, if it stays the same, ask for the event link again.",
   },
 };
 

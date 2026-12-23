@@ -304,6 +304,27 @@ describe("la ficha del modo y su ventana", () => {
     expect(apagan).toHaveLength(1);
     expect(apagan[0]).toContain("#cupo-linea[data-corta][data-en-la-ficha] + #cupo-sumar {");
     expect(deLaMesa.find((r) => r.includes("clip-path"))).toContain("> #cupo-linea[data-corta][data-en-la-ficha] {");
+    // Con eventos por vencer esta semana la línea vuelve a la vista, después de la que la recorta, y dice cuándo vencen.
+    const seVen = css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha][data-vence] { position: static; width: auto; height: auto;");
+    expect(seVen).toBeGreaterThan(css.indexOf("> #cupo-linea[data-corta][data-en-la-ficha] {"));
+    expect(css).toContain("> #cupo-linea[data-corta][data-en-la-ficha][data-vence]::before { content: attr(data-vence); }");
+  });
+
+  it("en el mundo la ficha dice solo el modo, así que la línea se lee entera junto a la tecla", () => {
+    const css = leer("src/ficha.css").replace(/\r\n/g, "\n");
+    const [ficha, linea, dice, aire] = css.slice(css.indexOf("body[data-mundo-vivo] header #mesa-ficha-modo.es-oficial small {")).split("\n");
+    // Recortada y no apagada: el lector la sigue oyendo.
+    expect(ficha).toContain("clip-path: inset(50%)");
+    expect(ficha).not.toContain("display: none");
+    expect(linea).toContain("body[data-mundo-vivo]");
+    expect(linea).toContain("> #cupo-linea[data-corta][data-en-la-ficha] { position: static; width: auto; height: auto;");
+    expect(linea).toContain("clip-path: none;");
+    // Entera: qué hace este sorteo, cuándo vencen y cuántos entran, y no solo lo que la ficha no sabe.
+    expect(dice).toContain("body[data-mundo-vivo]");
+    expect(dice).toContain("[data-en-la-ficha]::before { content: attr(data-corta); }");
+    expect(aire).toContain("{ margin: 0 0 10px; }");
+    // Va después de las reglas de la mesa, que si no ganan ellas.
+    expect(css.indexOf("body[data-mundo-vivo] header #mesa-ficha-modo.es-oficial small {")).toBeGreaterThan(css.indexOf("[data-en-la-ficha][data-vence]::before { content: attr(data-vence); }"));
   });
 
   it("si los sorteos no alcanzan para todos los premios, la barra lo dice cuando la tecla no se ve, sin apagarla", async () => {
@@ -386,6 +407,25 @@ describe("la ficha del modo y su ventana", () => {
     $("mesa-modo-ventana-oficial").click();
     expect(h.pasos).toEqual(["pasar mainnet con cupón", "pasar mainnet"]);
     expect(guardados).toBe(2);
+  });
+
+  it("con el Google de Tinkazo, Tengo un cupón va por su camino y Sumar sorteos no se ofrece", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      modulo = await montar({ cuenta: { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" } });
+      // Después de montar: `montar` olvida los módulos, y la acción tiene que quedar en el mismo que usa la ventana.
+      (await import("../../ingreso/tecla")).ponerAcciones({ "abrir-cupon": () => void h.pasos.push("cupón propio") });
+      $("mesa-ficha-modo").click();
+      expect($("mesa-modo-ventana-sumar").hidden).toBe(true);
+      expect($("mesa-modo-ventana-cupon").hidden).toBe(false);
+      $("mesa-modo-ventana-cupon").click();
+      expect($("mesa-modo-ventana").hasAttribute("open")).toBe(false);
+      await new Promise((r) => setTimeout(r, 0));
+      // Ni la hoja ni el paso de la cuenta del proveedor, que con esta cuenta dirían que no cargaron.
+      expect(h.pasos).toEqual(["cupón propio"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("con un sello en curso o sin sortear, la otra tarjeta queda apagada y se dice por qué", async () => {
@@ -784,5 +824,29 @@ describe("la cabecera", () => {
     const css = leer("src/ficha.css");
     const seccion = css.slice(css.indexOf("la mesa por momentos (#626) */"));
     expect(seccion).not.toContain("var(--yellow)");
+  });
+});
+
+describe("la línea de las bases sigue a los premios", () => {
+  const linea = async (): Promise<string> => {
+    await new Promise((r) => setTimeout(r, 0));
+    $("mesa-ficha-bases").click();
+    const dice = $($("mesa-bases").getAttribute("aria-describedby") ?? "").textContent ?? "";
+    ($("mesa-bases") as HTMLDialogElement).removeAttribute("open");
+    return dice;
+  };
+
+  it("con los premios que escribe otra pantalla, de a uno y sacando uno, los nombra todos", async () => {
+    modulo = await montar();
+    const { escribirLosRenglones } = await import("./premios-filas");
+    const poner = (...premios: string[]): void => escribirLosRenglones(premios.map((premio) => ({ premio, cuantos: 1 })), $<HTMLInputElement>("prize"), $<HTMLInputElement>("nw"));
+    poner("Termo");
+    expect(await linea()).toBe("Sorteo de Termo entre 10 personas. Gana 1.");
+    poner("Termo", "Bici");
+    expect(await linea()).toBe("Sorteo de Termo, Bici entre 10 personas. Ganan 2.");
+    poner("Termo", "Bici", "Libro");
+    expect(await linea()).toBe("Sorteo de Termo, Bici, Libro entre 10 personas. Ganan 3.");
+    poner("Termo", "Libro");
+    expect(await linea()).toBe("Sorteo de Termo, Libro entre 10 personas. Ganan 2.");
   });
 });

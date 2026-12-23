@@ -309,7 +309,7 @@ describe("los archivos con el primer cobro", () => {
     expect(existe("#ccp-pasar-modo")).toBe(false);
     clic("ccp-ir-6");
     expect(q("#ccp-titulo").textContent).toBe("Mandala a Tinkazo");
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
     clic("ccp-descargar");
     await asentar();
     expect(bajadas.pop()).toBe(firmado);
@@ -406,7 +406,7 @@ describe("con el segundo cobro, la campaña de personas con dólares", () => {
     hastaElPaso3();
     expect(existe("#ccp-aforo")).toBe(false);
     delPaso3AlFinal();
-    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 
   it("una campaña de cuentas no pide tamaño", () => {

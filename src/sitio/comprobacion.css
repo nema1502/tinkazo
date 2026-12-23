@@ -41,7 +41,9 @@ details.tecnico:not(.s-panel) > summary { display: inline-flex; align-items: cen
 .s-comprobar button.ghost, .s-evento button.ghost, .s-comprobar a.ghost, .s-evento a.ghost { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 6px 17px; border: 0; border-radius: 14px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
 .s-comprobar button.primary:not(.s-tecla):not(.pco-mandar), .s-comprobar a.primary, .s-evento button.primary:not(.s-tecla):not(.pco-mandar) { display: inline-flex; align-items: center; min-height: 56px; padding: 8px 20px; border: 0; border-radius: 16px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; text-decoration: none; }
 button:disabled { opacity: .55; cursor: default !important; }
-.logo-franja { max-width: 1200px; margin: 22px auto 0; padding: 0 18px; }
+/* Con `.sitio` adelante: la hoja del logo (`src/logo.css`) baja recién si el enlace trae uno, al final de todo, con el borde y la sombra de antes. */
+.sitio .logo-franja { max-width: 1164px; margin: 22px auto 0; padding: 16px 20px; border: 0; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
+@media (max-width: 1200px) { .sitio .logo-franja { width: calc(100% - 36px); } }
 /* Los premios de una campaña y lo de esa noche los agrega el código, con su propia sección. */
 .s-bloque, #sec-premios, #ev-noche > .ev-noche { max-width: 1164px; margin: 30px auto 0; padding: 26px 22px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
 #sec-premios:empty { display: none; }

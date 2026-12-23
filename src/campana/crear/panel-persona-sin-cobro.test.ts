@@ -105,7 +105,7 @@ describe("el armador con una campaña de personas y el cobro prendido", () => {
     crear({ identidad: "persona" });
     llenarHastaElFinal();
     expect(document.querySelector("#ccp-activar")).toBeNull();
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(q("#ccp-titulo").textContent).toBe("Mandala a Tinkazo");
     expect(activadas).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe("el armador con una campaña de personas y el cobro prendido", () => {
     llenarHastaElFinal();
     expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 });
 
@@ -164,7 +164,7 @@ describe("el cobro sigue a la campaña abierta y no a la dirección", () => {
     await asentar();
     clic("ccp-ir-6");
     expect(document.querySelector("#ccp-activar")).toBeNull();
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(q("#ccp-titulo").textContent).toBe("Mandala a Tinkazo");
     expect(document.body.textContent).not.toContain("Servicio de Tinkazo");
     expect(document.body.textContent).not.toContain("Total a poner");
@@ -178,7 +178,7 @@ describe("el cobro sigue a la campaña abierta y no a la dirección", () => {
     elegirArchivo(deCuentas);
     await asentar();
     clic("ccp-ir-6");
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
     expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
   });

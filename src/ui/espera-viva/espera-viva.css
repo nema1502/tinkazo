@@ -133,49 +133,42 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze > .e
 }
 .espera-viva[data-fase="casi"] .ea-llama::before { opacity: 0.75; animation-duration: 0.7s; }
 .espera-viva[data-lugar="boton"] .ea-llama::before { display: none; }
-.ea-trota, .ea-salta { position: absolute; bottom: 6%; left: calc(50% - 45cqh); width: 90cqh; height: 90cqh; transform-origin: 50% 100%; transition: opacity 0.2s; }
+/* El piso de su imagen está a 12 de 138 desde abajo. La sombra es de la imagen y no salta con ella. */
+.ea-trota, .ea-salta { position: absolute; bottom: calc(6% - 9cqh); left: calc(50% - 52cqh); width: 104cqh; height: 104cqh; transition: opacity 0.2s; }
+.ea-llama .ll-cuerpo { transform-origin: 50% 91%; }
 .ea-llama svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ea-salta { opacity: 0; }
-.ea-trota { animation: ea-trote 0.36s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-.ea-pata { transform-box: fill-box; transform-origin: 50% 0; animation: ea-pata 0.36s ease-in-out infinite; }
-.ea-pata-b { animation-delay: -0.18s; }
+.ea-trota .ll-cuerpo { animation: ea-trote 0.36s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .ea-piso {
   position: absolute; left: 0; right: 0; bottom: 6%; height: max(2px, 3cqh); overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
 }
 .ea-piso i { width: calc(100% + 48cqh); height: 100%; background: repeating-linear-gradient(90deg, var(--ink) 0 14cqh, transparent 14cqh 24cqh); animation: ea-corre 0.5s linear infinite; }
-.ea-sombra {
-  position: absolute; bottom: 3%; left: calc(50% - 30cqh); width: 60cqh; height: 8cqh; border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 24%, transparent);
-  animation: ea-sombra 0.18s ease-in-out infinite alternate;
-}
 .ea-polvo i {
   position: absolute; bottom: 7%; left: calc(50% - 40cqh); width: 12cqh; height: 12cqh; border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 30%, transparent); opacity: 0;
   animation: ea-polvo 0.72s ease-out infinite; animation-delay: calc(var(--i) * 240ms);
 }
-.espera-viva[data-fase="casi"] .ea-trota { opacity: 0; animation: none; }
-.espera-viva[data-fase="casi"] .ea-salta { opacity: 1; animation: ea-salto 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) infinite; }
+.espera-viva[data-fase="casi"] .ea-trota { opacity: 0; }
+.espera-viva[data-fase="casi"] .ea-trota .ll-cuerpo { animation: none; }
+.espera-viva[data-fase="casi"] .ea-salta { opacity: 1; }
+.espera-viva[data-fase="casi"] .ea-salta .ll-cuerpo { animation: ea-salto 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) infinite; }
 .espera-viva[data-fase="casi"] .ea-polvo { opacity: 0; }
 .espera-viva[data-fase="casi"] .ea-piso i { animation: none; }
-.espera-viva[data-fase="casi"] .ea-sombra { animation: ea-sombra-salto 0.7s cubic-bezier(0.3, 0.6, 0.4, 1) infinite; }
 @keyframes ea-trote {
   0%, 50%, 100% { transform: translateY(0) rotate(0); }
   25% { transform: translateY(-7%) rotate(-3deg); }
   75% { transform: translateY(-7%) rotate(2deg); }
 }
-@keyframes ea-pata { 0%, 100% { transform: rotate(28deg); } 50% { transform: rotate(-28deg); } }
 @keyframes ea-corre { to { transform: translateX(-24cqh); } }
-@keyframes ea-sombra { to { transform: scaleX(0.84); opacity: 0.7; } }
 @keyframes ea-polvo { 0% { transform: translate(0, 0) scale(0.3); opacity: 0.8; } 100% { transform: translate(-28cqh, -10cqh) scale(1.3); opacity: 0; } }
 @keyframes ea-salto {
   0%, 100% { transform: translateY(0) scale(1.08, 0.9); }
   15% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-38%) scale(0.96, 1.04); }
+  50% { transform: translateY(-22%) scale(0.96, 1.04); }
   85% { transform: translateY(0) scale(1); }
 }
-@keyframes ea-sombra-salto { 0%, 15%, 85%, 100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(0.55); opacity: 0.45; } }
 
 /* ------------------------------------------------------------------ la señal que llega */
 

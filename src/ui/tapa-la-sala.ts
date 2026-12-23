@@ -1,6 +1,6 @@
 /**
  * Lo que tapa la página para la sala: la espera en grande, la tarjeta del juego, la cortina del número, la lista o el
- * resultado en grande y la pantalla del stand. Todo eso se cuelga del cuerpo de la página. El estadio no: es fijo y se
+ * resultado en grande, la lista con la cara del mundo (`.vp`) y la pantalla del stand. Todo eso se cuelga del cuerpo de la página. El estadio no: es fijo y se
  * muestra con su estilo, y lo mira `laSalaMira`.
  *
  * Una sola lista para todo el sitio: lo que no se abre solo encima de la sala (`cuenta-lista-flujo.ts`), lo que cierra Tu
@@ -10,7 +10,7 @@
  * (`capaEnCamino`). Con wifi lento eso tarda más que la espera de la página quieta, y lo que espera al cierre del anuncio
  * saldría en ese hueco, justo antes de que se abra encima.
  */
-export const TAPA_LA_SALA = ".espera, .game-card, .cortina, .sala, .stand-sala.grande, body[data-sala-en-camino]";
+export const TAPA_LA_SALA = ".espera, .game-card, .cortina, .sala, .vp, .stand-sala.grande, body[data-sala-en-camino]";
 
 /** La marca del cuerpo mientras una capa para la sala viene en camino (`capaEnCamino`). */
 export const SALA_EN_CAMINO = "data-sala-en-camino";

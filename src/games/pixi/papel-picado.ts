@@ -25,6 +25,9 @@ export interface Tira {
   reves: boolean;
 }
 
+/** Cuántas tiras caen: las que da el equipo, o ninguna si las pone la escena de quien ganó o si el juego pide `sinPapelitos`. */
+export const cuantasTiras = (delEquipo: number, enLaEscena: boolean, pide: { readonly sinPapelitos?: boolean } = {}): number => (enLaEscena || pide.sinPapelitos ? 0 : delEquipo);
+
 /** Un azar que depende solo de sus argumentos (el mismo de `stage.ts`). */
 const h = (a: number, b: number): number => {
   let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);

@@ -393,6 +393,23 @@ describe("con la lista sellada", () => {
     expect(document.activeElement).toBe($("momento-mesa-t"));
     expect($("sig-aviso").textContent).toBe("Paso 2 de 2. Tu sorteo. 9 personas. Al sellar empieza la espera en grande.");
   });
+
+  it("en la pantalla del mundo el foco va al nombre del juego, que se ve, y no al título que solo oye el lector", async () => {
+    modulo = await montarEnLaHoja();
+    estado = { ...estado, sellada: true };
+    modulo.refrescarMomentos();
+    const juego = document.createElement("button");
+    juego.className = "mu-ver";
+    document.body.append(juego);
+    document.body.setAttribute("data-mundo-vivo", "");
+    estado = { ...estado, sellada: false, nombres: 9 };
+    $("sig-aviso").textContent = "";
+    modulo.refrescarMomentos();
+    expect(document.activeElement).toBe(juego);
+    expect($("sig-aviso").textContent).toContain("9 personas");
+    document.body.removeAttribute("data-mundo-vivo");
+    juego.remove();
+  });
 });
 
 describe("lo que todavía no es de un momento deja la ficha de siempre", () => {

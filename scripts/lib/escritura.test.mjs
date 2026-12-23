@@ -426,4 +426,10 @@ describe("las exclusiones del repositorio", () => {
     }
     expect(() => aplicarExclusiones([], exclusiones)).not.toThrow();
   });
+
+  it("en el Guajojó solo quedan afuera los programas de la placa de video: el resto de cada archivo se mira", () => {
+    const suyas = exclusiones.filter((e) => /tres\/guajojo-3d/.test(e.archivo));
+    expect(suyas.length).toBeGreaterThan(0);
+    for (const e of suyas) expect(String(e.contiene ?? ""), e.archivo).toMatch(/^(?:varying |uniform float)/);
+  });
 });

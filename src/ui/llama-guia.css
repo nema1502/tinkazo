@@ -18,8 +18,8 @@
 .llg-paso {
   font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.3; color: var(--ink2);
 }
-/* La caja de la llama asoma un poco por arriba del camino: lo de arriba de la caja es aire para el salto y el papel picado. */
-.llg-camino { position: relative; height: calc(var(--llg-alto) * 0.86 + 4px); }
+/* Entra la llama en dos patas sin tocar el paso escrito arriba. El salto y el papel picado asoman un poco. */
+.llg-camino { position: relative; height: calc(var(--llg-alto) * 0.92 + 8px); }
 .llg-via { position: absolute; left: 0; right: 20px; bottom: 6px; height: 4px; background: var(--ink); }
 .llg-hecho {
   position: absolute; left: 0; bottom: 6px; height: 4px; background: var(--magenta);
@@ -36,11 +36,14 @@
 .llg-llama {
   position: absolute; width: var(--llg-alto); height: var(--llg-alto); margin-left: calc(var(--llg-alto) / -2);
   left: var(--llg-lugar);
-  /* Las patas (y = 24 en una caja de 37 que termina en 26) apoyan arriba de la línea. */
-  bottom: calc(10px - var(--llg-alto) * 2 / 37);
+  /* Las patas apoyan arriba de la línea: en su imagen el piso está a 12 de 138, desde abajo. */
+  bottom: calc(10px - var(--llg-alto) * 12 / 138);
   transition: left 600ms steps(6, end);
 }
-.llg-svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; }
+.llg .llg-svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; overflow: visible; }
+/* Lo que se mueve es la llama: su sombra queda en el piso. Las medidas son del cuadro de su imagen. */
+.llg .ll-cuerpo { transform-origin: 50% 91%; animation: llg-respira 3.2s ease-in-out infinite; }
+@keyframes llg-respira { 50% { transform: scale(1.012, 0.982); } }
 .llg-globo {
   position: relative; margin: 12px 0 0; padding: 10px 12px;
   background: var(--card); color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
@@ -61,39 +64,29 @@
 .llg.sin-camino .llg-globo { flex: 1; min-width: 0; margin: 0; }
 .llg.sin-camino .llg-globo::before { top: calc(50% - 8px); left: -9px; transform: rotate(-45deg); transition: none; }
 
-/* Lo que hace cada pose. Al trote: un saltito cada 2,5 s. Echada: mueve una oreja cada 4 s y los tres puntos laten. */
-.llg[data-pose="anima"] .llg-svg { animation: llg-salto 2.5s ease-in-out infinite; }
+/* Lo que hace cada pose. Respiran todas. Al trote: un saltito cada 2,5 s. Echada: tres puntos laten a su lado. */
+.llg[data-pose="anima"] .ll-cuerpo { animation: llg-salto 2.5s ease-in-out infinite; }
 @keyframes llg-salto {
   0%, 76%, 100% { transform: translateY(0); }
   84% { transform: translateY(-9%); }
   92% { transform: translateY(0); }
   96% { transform: translateY(-3%); }
 }
-.ll-a-oreja { transform-box: fill-box; transform-origin: 50% 100%; animation: llg-oreja 4s ease-in-out infinite; }
-@keyframes llg-oreja {
-  0%, 86%, 100% { transform: rotate(0); }
-  90% { transform: rotate(-28deg); }
-  94% { transform: rotate(0); }
-  97% { transform: rotate(-14deg); }
+.llg[data-pose="espera"] .llg-llama::after {
+  content: ""; position: absolute; right: -8%; top: 20%; width: 30px; height: 7px;
+  background: radial-gradient(circle closest-side, var(--ink) 92%, transparent) 0 0 / 10px 7px repeat-x; animation: llg-punto 1.5s ease-in-out infinite;
 }
-.ll-a-punto1, .ll-a-punto2, .ll-a-punto3 { animation: llg-punto 1.5s ease-in-out infinite; }
-.ll-a-punto2 { animation-delay: 0.25s; }
-.ll-a-punto3 { animation-delay: 0.5s; }
-@keyframes llg-punto {
-  0%, 60%, 100% { opacity: 0.25; }
-  30% { opacity: 1; }
-}
-/* Al aparecer: saluda moviendo la pata dos veces, y el festejo da dos saltos. Después queda quieta. */
-.ll-a-pata { transform-box: fill-box; transform-origin: 50% 0; }
-.llg-entra[data-pose="saluda"] .ll-a-pata { animation: llg-saluda 0.45s ease-in-out 2; }
-@keyframes llg-saluda { 50% { transform: rotate(-24deg); } }
-.llg-entra[data-pose="festeja"] .llg-svg { animation: llg-festeja 0.5s ease-out 2; }
+@keyframes llg-punto { 50% { opacity: 0.25; } }
+/* Al aparecer: saluda con todo el cuerpo dos veces, y el festejo da dos saltos. Después queda quieta. */
+.llg-entra[data-pose="saluda"] .ll-cuerpo { animation: llg-saluda 0.5s ease-in-out 2; }
+@keyframes llg-saluda { 50% { transform: rotate(-5deg); } }
+.llg-entra[data-pose="festeja"] .ll-cuerpo { animation: llg-festeja 0.5s ease-out 2; }
 @keyframes llg-festeja {
   0%, 100% { transform: translateY(0); }
   45% { transform: translateY(-16%); }
 }
 /* Mientras camina de un lugar a otro: al trote, a los saltitos. */
-.llg.llg-camina .llg-svg { animation: llg-trote 200ms steps(2, end) 3; }
+.llg.llg-camina .ll-cuerpo { animation: llg-trote 200ms steps(2, end) 3; }
 @keyframes llg-trote { 50% { transform: translateY(-5%); } }
 
 /* El papel picado del festejo, una sola vez: sale de arriba de la llama y vuela detrás de ella, sin taparla. */
@@ -127,7 +120,7 @@
 
 /* Quien pidió menos movimiento: la pose de la pantalla, quieta. Sin caminar, sin saltos y sin papel picado. */
 @media (prefers-reduced-motion: reduce) {
-  .llg, .llg * { animation: none !important; transition: none !important; }
+  .llg, .llg *, .llg *::after { animation: none !important; transition: none !important; }
   .llg-papel { display: none; }
 }
-.llg[data-quieta], .llg[data-quieta] * { animation: none !important; transition: none !important; }
+.llg[data-quieta], .llg[data-quieta] *, .llg[data-quieta] *::after { animation: none !important; transition: none !important; }

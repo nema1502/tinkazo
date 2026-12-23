@@ -53,13 +53,10 @@ import { emitirJson } from "./lib/resumen.mjs";
 import { bordeSeCome, comprobacionesDePantalla, esContorno, hayHallazgo } from "./lib/pantalla-comprobaciones.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
 import { direccionDePantalla } from "./lib/pantalla-direccion.mjs";
+import { SAMPLE } from "../src/ejemplo.ts";
 
 /** Los nombres de la escena fija (`?pose=`), para reconocer los que se ven como nombres. */
-const NOMBRES = [
-  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas",
-  "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce",
-  "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
-];
+const NOMBRES = SAMPLE;
 const args = process.argv.slice(2);
 const opt = (name, def) => {
   const i = args.indexOf(name);
@@ -153,7 +150,7 @@ const MEDIR = `(() => {
     return null;
   };
   const textos = [], trazos = [];
-  const podio = app.stage.children[4];
+  const podio = app.stage.children.filter((c) => c.label !== "etiquetas")[4];
   const visit = (node, enPodio, alfaPadre) => {
     if (!node.visible || !node.renderable) return;
     const a = alfaPadre * node.alpha;
@@ -186,6 +183,8 @@ const MEDIR = `(() => {
   };
   for (const ch of app.stage.children) visit(ch, ch === podio, 1);
   const cv = document.getElementById('pixi-canvas');
+  // Con la cara nueva del show, la escena de quien ganó tapa el juego: lo que quedó debajo ya no lo ve nadie.
+  if (document.querySelector('.sg-gano')) textos.length = trazos.length = 0;
   return { textos, trazos, cartel: cv ? cv.dataset.cartel || '' : '' };
 })()`;
 
