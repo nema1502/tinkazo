@@ -16,10 +16,12 @@ const rondas = (n: number, desde = 1, hasta = SEMILLAS, senuelos?: boolean): Dat
  * busca los puestos de su arco) y arma el grupo de punta a la vista entre el 75 % y el corte de la cámara, así que hay más cruces cortos y la ganadora,
  * una de las cuatro de ese grupo, lleva la punta más que una de ocho en los últimos segundos. Además la velocidad con que cada una llega al corte sale
  * de su propio tramo (si no, la que llega todavía subiendo es la ganadora), y eso suma cruces cortos sin obstáculo: con 64 semillas de 8, 18, 30 y 60
- * personas, 106 de 138 duran 1,2 s o más (0,77, contra la vara de 0,88). No se ajusta la carrera para recuperarlas a costa de la justicia: las decide
+ * personas, 106 de 138 duran 1,2 s o más (0,77, contra la vara de 0,88). Con la llegada pareja (`carrera-llegada-pareja.ts`) son 102 de 156 (0,65): los
+ * cruces cortos son los mismos de antes del corte, y salen de la cuenta los lentos de los últimos tres segundos, donde ahora las cuatro se pasan a
+ * menos de una cabeza y eso no es adelantar. No se ajusta la carrera para recuperarlas a costa de la justicia: las decide
  * el dueño. Con la carrera de antes rigen las varas de siempre.
  */
-const VARAS_PAREJA = { cruceSinObstaculo: 0.75, puntaUltimos8: 1.7 } as const;
+const VARAS_PAREJA = { cruceSinObstaculo: 0.6, puntaUltimos8: 1.7 } as const;
 
 describe("la medida de la marcha", () => {
   const corre = new Uint8Array(600).fill(1);

@@ -400,6 +400,49 @@ describe("la tecla de quien ya tiene la llave", () => {
   });
 });
 
+describe("lo que el toque va a necesitar", () => {
+  it("quien verifica el número se baja con la página quieta y la lista lista, una sola vez: al sellar no se baja nada (#705)", async () => {
+    const hechos: string[] = [];
+    class Hilo {
+      constructor(url: URL) {
+        hechos.push(url.pathname);
+      }
+      terminate(): void {}
+    }
+    vi.stubGlobal("Worker", Hilo);
+    try {
+      const { f } = await preparar({ quedan: 4 });
+      expect(hechos).toHaveLength(1);
+      expect(hechos[0]).toContain("bls.worker");
+      f.refreshFreezeLabel();
+      expect(hechos).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sin conexión no se pide: un archivo que no baja no se vuelve a intentar. Al volver la red se pide con la pintada que sigue", async () => {
+    let hechos = 0;
+    vi.stubGlobal("Worker", class {
+      constructor() {
+        hechos++;
+      }
+      terminate(): void {}
+    });
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const { f } = await preparar({ quedan: 4 });
+      expect(hechos).toBe(0);
+      red.mockReturnValue(true);
+      f.refreshFreezeLabel();
+      expect(hechos).toBe(1);
+    } finally {
+      red.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("con la bandera apagada, como hoy", () => {
   it("la tecla no cambia y el toque sigue a la llave", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "");

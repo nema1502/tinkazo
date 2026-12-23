@@ -1,6 +1,6 @@
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
-import { app, avatar, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
+import { app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { beep, note } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -8,14 +8,16 @@ import { PROOF_VERSION, proofUrl, type Proof } from "../protocol/proof";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
+import { caraDeRenglon, vestirCaras } from "./cara-de-persona";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
 import { fijarVersionDelEnlace, llegarAlJuego, pintarEspera, precargarEsperaViva, puntosDeEspera, vestirEspera } from "./espera-viva/index";
+import { conMundo } from "./espera-viva/eleccion";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
 import { servicioDeSala } from "../sala/cliente";
-import { nombreLimpio, revisarNombre } from "../sala/filtro";
+import { nombreLimpio, comprobarNombre } from "../sala/filtro";
 import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
 import {
   anotarseEnSala,
@@ -54,10 +56,12 @@ import {
 } from "./espectador-regla";
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
-import { lugaresVistos } from "./orden-de-premios";
+import { lugaresVistos, premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
+import { mantenerDespierta, soltarDespierta } from "./despierta";
+import { vieneUnShow } from "./show/enganche";
 
 export { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
@@ -173,7 +177,7 @@ export interface OpcionesDeLaVista {
 }
 
 /** Obtiene la ronda, verifica su firma y arma el beacon: el mismo camino de la sala (`resolveBeacon` en `draw.ts`). */
-async function traerBeacon(round: number, onAttempt: (attempt: number, total: number) => void): Promise<Beacon> {
+export async function traerBeacon(round: number, onAttempt: (attempt: number, total: number) => void): Promise<Beacon> {
   const { signature } = await fetchRound(round, { onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
   if (!(await verifyRoundAsync(round, signature))) throw new Error("bad-signature");
   return { round, randomness: bytesToHex(randomnessOf(signature)), signature };
@@ -182,19 +186,16 @@ async function traerBeacon(round: number, onAttempt: (attempt: number, total: nu
 /**
  * Suma a la lista de Lo que salió los lugares de `vistos` (posiciones de `winners`, desde cero) que todavía no tiene, cada
  * uno en su puesto: arriba de los de lugar más bajo. Los que ya estaban no se tocan, así el lector de pantalla anuncia
- * solo los que llegan (issue #630).
+ * solo los que llegan (issue #630). `quien`: cómo se la leyó en el juego, que es de donde sale su cara.
  */
-function ponerLugaresNuevos(lista: HTMLElement, vistos: readonly number[], nombre: (k: number) => string): void {
+function ponerLugaresNuevos(lista: HTMLElement, vistos: readonly number[], nombre: (k: number) => string, quien: (k: number) => string | undefined): void {
   const yaEstan = new Set([...lista.children].map((li) => Number((li as HTMLElement).dataset.lugar)));
   for (const k of vistos) {
     if (yaEstan.has(k)) continue;
     const n = nombre(k);
     const li = document.createElement("li");
     li.dataset.lugar = String(k);
-    const img = document.createElement("img");
-    img.src = avatar(n, 56);
-    img.alt = "";
-    li.append(img, n);
+    li.append(caraDeRenglon(n, quien(k)), n);
     const despues = [...lista.children].find((x) => Number((x as HTMLElement).dataset.lugar) > k);
     lista.insertBefore(li, despues ?? null);
   }
@@ -206,7 +207,7 @@ function ponerLugaresNuevos(lista: HTMLElement, vistos: readonly number[], nombr
  * cuenta sí, y es la que gana. De una persona de una campaña de personas va su nombre, si el enlace lo trae, y si no su lugar
  * en la lista: nunca un trozo de su línea.
  */
-function nombresDeGanadores(datos: DatosEspectador, winners: readonly number[]): string[] {
+export function nombresDeGanadores(datos: Pick<DatosEspectador, "n">, winners: readonly number[]): string[] {
   // Con los modos a la vista en este sitio (la bandera de la versión), la misma lectura que la pantalla de la sala.
   const porPersona = seCuentaPorPersona(datos.n, modesVisible());
   return winners.map((i) => {
@@ -230,7 +231,7 @@ function mismoSorteo(a: DatosEspectador, b: DatosEspectador): boolean {
  * vivo el enlace se verifica igual. Cuando ese estado vence, solo el enlace de quien organiza se sigue verificando por
  * el historial de la red.
  */
-async function enlaceDelComprobante(datos: DatosEspectador, d: NonNullable<(typeof app)["drawn"]>): Promise<string> {
+export async function enlaceDelComprobante(datos: DatosEspectador, d: NonNullable<(typeof app)["drawn"]>): Promise<string> {
   // Un orden de turnos sin sello no tiene comprobante; pero un espectador siempre mira un sorteo sellado: no pasa.
   if (ordenSinComprobante(datos.n.length, d.winners.length, datos.z ?? "", false)) return "";
   const proof: Proof = {
@@ -265,7 +266,7 @@ let alCerrarAnterior: ((e: Event) => void) | null = null;
  * que falta, y el mensaje y la foto salen del mismo camino de siempre (`abrirSorteo`). Al cerrar, la vista en vivo sigue
  * como estaba.
  */
-async function compartirElSorteo(
+export async function compartirElSorteo(
   datos: DatosEspectador,
   d: NonNullable<(typeof app)["drawn"]>,
   cargar: () => Promise<typeof import("./compartir")>,
@@ -347,7 +348,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // Los dibujos de la espera elegida, antes de que empiece la espera del celular.
   void precargarEsperaViva();
   // El juego que va a mostrar la sala, en 3D también acá: se baja ahora, mientras se espera el número.
-  void import("../games/engine").then((m) => m.precargarConLista(datos.g, datos.n.length, datos.w)).catch(() => undefined);
+  void import("../games/engine").then((m) => m.precargarConLista(datos.g, datos.n.length, datos.w, paraMostrar(datos.n))).catch(() => undefined);
   const aLaPar = datos.h === 1;
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");
@@ -357,6 +358,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // Solo con la marca de que la sala escribe los lugares (`l`, que pone desde la espera): un enlace de una sala con el sitio
   // de antes no la trae, y ahí el celular muestra todos al final, como antes.
   const deAUno = aLaPar && datos.w > 1 && !orden && datos.c !== 1 && datos.l !== undefined;
+  /** Lo que la tarjeta y el show dicen de esos premios, si quien organiza eligió sacarlos todos en un juego (#809). */
+  const juntos = datos.u === 1 && datos.w > 1 && !orden ? { todos: true } : {};
   // El show sale con el mismo ritmo y el mismo juego que el de la sala, sin cambiar el ritmo guardado de este navegador.
   forzarRitmo(datos.p);
   app.game = datos.g;
@@ -365,10 +368,13 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   setSoloMirar(true);
   // Con varios premios, la sala los muestra de a uno (un giro de la ruleta por show), salvo que el enlace diga que van
   // todos en un solo show (una campaña): el celular hace lo mismo que la sala (issue 424).
-  setCadenaEnElShow(datos.c === 1);
+  // Y si los que faltaban ya salieron juntos (`y`), Ver de nuevo los repite así, con una flecha por premio. El show de un solo lugar
+  // sigue con una.
+  setCadenaEnElShow(datos.c === 1 || datos.y !== undefined);
   document.getElementById("st-skip")?.setAttribute("hidden", "");
   // Los equipos con cupón se ven por su nombre, como en la sala: la lista sellada son cuentas.
   if (datos.e) ponerEtiquetas(new Map(datos.e), datos.q ? "personas" : "equipos");
+  vieneUnShow(datos.n);
   const sorteo: SorteoDelEnlace = {
     contrato,
     id: datos.i,
@@ -382,6 +388,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const regla = reglaDelShow(true);
   const objetivo = horaDeBuscarElNumero(datos.r, true);
 
+  // En el orden en que salen, como los dice la sala. Con lo sellado se compara `datos.z`, que no cambia.
+  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnElOrdenQueSalen(datos.z, getLang()) : (datos.z ?? "");
   const capa = document.createElement("div");
   capa.className = "espera espectador";
   capa.setAttribute("role", "dialog");
@@ -395,7 +403,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     (hayModoOficial && datos.net === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
     `</div>` +
     `<p class="espera-lectura">${esc(t("espLectura"))}</p>` +
-    (datos.z ? `<p class="espera-premio">${orden ? esc(t("cortinaSeOrden")) : `${esc(t("cortinaSe"))} <b>${esc(datos.z)}</b>`}</p>` : "") +
+    (datos.z ? `<p class="espera-premio">${orden ? esc(t("cortinaSeOrden")) : `${esc(t("cortinaSe"))} <b>${esc(premios)}</b>`}</p>` : "") +
     `<div class="espera-reloj"></div>` +
     // Lo que pasa cuando nace el número: la línea de lo que se espera, el error con su reintento o el resultado.
     `<div class="espera-sigue" hidden></div>` +
@@ -404,7 +412,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     `<p class="espera-nadie">${esc(t(orden ? "espNadieSinGanador" : "espNadie"))}</p>` +
     `<p class="espera-id mono">${esc(t("waitIdPagina").replace("{n}", datos.i))}</p>`;
   document.body.appendChild(capa);
+  vestirCaras(capa.querySelector(".espera-nombres"), () => paraMostrar(datos.n));
   capa.focus({ preventScroll: true });
+  // La pantalla del celular no se apaga mientras espera: la espera dura casi un minuto y, dormido, se pierde el arranque.
+  mantenerDespierta("espectador");
   // El mismo viaje en micro que la sala (#773), con lo que ya trae el enlace.
   vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z }));
 
@@ -466,6 +477,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /** Sale de la vista a la herramienta limpia: sin la lista ni el resultado de este sorteo en la memoria de la página. */
   const salir = (): void => {
     fijarVersionDelEnlace(null);
+    soltarDespierta("espectador");
     cortarLaCadena();
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);
@@ -491,6 +503,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /** Lo que salió, con un modo de volver a verlo. */
   const terminar = (): void => {
     fase = "fin";
+    // Con lugares que faltan sigue esperando a la sala: la pantalla se queda prendida mientras los mira (`mirarLosLugares`).
+    if (faltanLugares() === 0 || !ref) soltarDespierta("espectador");
     // Sin show no hubo tarjeta que cerrara el viaje: lo que salió se lee sobre la capa de siempre.
     llegarAlJuego();
     destapar();
@@ -562,7 +576,9 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     // Solo los lugares nuevos: los que ya estaban quedan, y el lector de pantalla anuncia nada más que el que llegó. Cada
     // uno en su puesto, del 1 para abajo: con premios distintos la sala los muestra del último al primero (issue #630), y
     // el que llega va arriba de los que ya estaban.
-    ponerLugaresNuevos(lista, lugaresVistos(d.winners.length, vistos, datos.z ?? ""), (k) => nombresDeGanadores(datos, [d.winners[k] as number])[0] ?? "");
+    const enElJuego = paraMostrar(datos.n);
+    ponerLugaresNuevos(lista, lugaresVistos(d.winners.length, vistos, datos.z ?? ""), (k) => nombresDeGanadores(datos, [d.winners[k] as number])[0] ?? "", (k) => enElJuego[d.winners[k] as number]);
+    vestirCaras(lista, () => enElJuego);
     const faltan = faltanLugares();
     const promete = ref ? prometiendo : false;
     const linea = sigue?.querySelector<HTMLElement>(".espectador-sigue > span");
@@ -611,6 +627,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const d = app.drawn;
       if (!d || d.revelados === undefined || fase !== "fin") return;
       d.revelados = d.winners.length;
+      soltarDespierta("espectador");
       pintarLugares();
       // El botón se fue: el foco no se pierde, pasa a lo que sigue (también donde tocar un botón no le da el foco).
       seguirConElFoco();
@@ -672,6 +689,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /** No se pudo mostrar: el motivo y, si sirve, volver a probar. */
   const fallar = (clave: string, reintentable: boolean): void => {
     fase = "fallo";
+    // Acá ya no pasa nada: la pantalla se puede apagar. Volver a probar la pide de nuevo.
+    soltarDespierta("espectador");
     window.clearInterval(timer);
     destapar();
     // Un enlace que no es el sorteo grabado no deja a la vista lo que trae (otro premio, otros nombres).
@@ -683,17 +702,27 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         (reintentable ? `<button class="primary espera-accion" type="button">${esc(t("espProbar"))}</button>` : ""),
     );
     const b = sigue?.querySelector<HTMLButtonElement>(".espera-accion");
-    b?.addEventListener("click", () => void (aLaPar ? alaPar() : nacio()));
+    b?.addEventListener("click", () => {
+      mantenerDespierta("espectador");
+      void (aLaPar ? alaPar() : nacio());
+    });
     b?.focus({ preventScroll: true });
   };
 
+  /** Los que faltaban salieron juntos en la sala: Ver de nuevo repite ese mismo juego, con una flecha por premio en la ruleta. */
+  const salieronJuntos = (desde: number | undefined): void => {
+    if (!deAUno || desde === undefined || !app.drawn) return;
+    app.drawn.juntosDesde = desde;
+    setCadenaEnElShow(true);
+  };
   /** Los ganadores, calculados acá con el protocolo, quedan en la página como en la sala. */
   const fijarResultado = (beacon: Beacon): number[] => {
     const hash = bytesToHex(listHash(datos.n));
     const winners = select(hexToBytes(beacon.randomness), hexToBytes(hash), datos.n.length, datos.w);
-    app.frozen = { names: datos.n, listHash: hash, ts: roundTime(datos.r), at: "-", prize: datos.z ?? "", round: datos.r };
+    app.frozen = { names: datos.n, listHash: hash, ts: roundTime(datos.r), at: "-", prize: datos.z ?? "", round: datos.r, ...(juntos.todos ? { enUnJuego: true } : {}) };
     // De a uno, los lugares que la sala ya mostró: el primero, o los que dice el enlace (el QR del resultado los lleva).
     app.drawn = { beacon, winners, ...(deAUno ? { revelados: Math.min(winners.length, Math.max(1, datos.l ?? 1)) } : {}) };
+    salieronJuntos(datos.y);
     return winners;
   };
 
@@ -830,6 +859,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     // Una vista que ya no está en la página no lee nada: los lugares del sorteo son de la que está a la vista.
     if (mirandoLosLugares || faltanLugares() === 0 || !ref || !capa.isConnected) return;
     mirandoLosLugares = true;
+    mantenerDespierta("espectador");
     const este = intento;
     const azar = op.azar ?? Math.random;
     let esperado = 0;
@@ -860,6 +890,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         if (este !== intento || fase !== "fin" || !d || d.revelados === undefined || !capa.isConnected) return;
         if (nuevos?.l !== undefined && mismoSorteo(datos, nuevos) && nuevos.l > d.revelados) {
           d.revelados = Math.min(nuevos.l, d.winners.length);
+          salieronJuntos(nuevos.y);
+          if (faltanLugares() === 0) soltarDespierta("espectador");
           esperado = 0;
           pausa = MIRAR_LA_SALA_MS;
           prometiendo = true;
@@ -874,6 +906,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       if (este === intento && fase === "fin" && faltanLugares() > 0) prometer(false);
     } finally {
       mirandoLosLugares = false;
+      // Ya no espera nada de la sala: la pantalla se puede apagar.
+      if (este === intento && fase === "fin") soltarDespierta("espectador");
     }
   };
   /** La lectura que quedó para dentro de un rato, porque la persona volvió enseguida de la última. Null si no hay. */
@@ -961,7 +995,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const { showALaPar } = await import("./draw");
       const tarde = hora() >= roundTime(datos.r);
       // Con el número ya nacido no hay tarjeta: se decide cuando se sepa cuánto falta para el juego.
-      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno, premio: datos.z ?? "" });
+      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno, premio: datos.z ?? "", ...juntos });
       showActual = show;
       // El número: con el pedido que espera su nacimiento. Si no, como siempre, apenas nace.
       const ancla = await pedirAncla().catch(() => null);
@@ -988,7 +1022,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       let grabadoEn: number | null = null;
       // Quien llega con el número ya nacido: con lugar para la cuenta, la tarjeta; si no, se pone al día sin ella.
       if (!show) {
-        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()), deAUno, premio: datos.z ?? "" });
+        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()), deAUno, premio: datos.z ?? "", ...juntos });
         showActual = show;
       }
       darHora({ terminaEn: inicio });
@@ -1208,6 +1242,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     intento++;
     cortarLaCadena();
     fase = "fallo";
+    soltarDespierta("espectador");
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);
     showActual?.cancelar();
@@ -1311,6 +1346,44 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
 export function avisarEnlaceRoto(lang: Lang = getLang()): void {
   if (document.querySelector(".espectador")) return;
   setLang(lang);
+  // Con la pantalla del mundo, el mismo aviso de quien llega a anotarse con un enlace roto.
+  if (conMundo() && !document.getElementById("vivo")) return void avisoVestido();
+  avisoDeSiempre();
+}
+
+/** Lo que se espera a que baje la pantalla del mundo antes de decirlo con el aviso de siempre. */
+const PLAZO_DEL_AVISO_MS = 6_000;
+
+/**
+ * La página se corre como al llegar a anotarse, así lo de atrás no queda a la vista ni al alcance del teclado y del lector, y el foco va al
+ * título del aviso. Si la descarga se cuelga, sale el de siempre, y el vestido lo releva cuando llega.
+ */
+async function avisoVestido(): Promise<void> {
+  const tarde = window.setTimeout(() => {
+    if (document.querySelector("#vivo, body > .espera")) return;
+    document.querySelector(".pv-viene")?.remove();
+    avisoDeSiempre();
+  }, PLAZO_DEL_AVISO_MS);
+  try {
+    const { abrirAlParticipante, correrLaPagina } = await import("./participante-arranque");
+    correrLaPagina();
+    await abrirAlParticipante(async () => null);
+  } catch {
+    avisoDeSiempre();
+  }
+  window.clearTimeout(tarde);
+  // El aviso entra después de su pase de cuadritos: se espera a su título para darle el foco.
+  const suTitulo = (): HTMLElement | null => document.getElementById("vivo")?.querySelector(".vv-dice-hola")?.querySelector("h1") ?? null;
+  for (let i = 0; i < 40 && document.getElementById("vivo") && !suTitulo(); i++) await new Promise((r) => window.setTimeout(r, 100));
+  const titulo = suTitulo();
+  if (!titulo) return;
+  document.querySelector(".espectador-roto")?.remove();
+  titulo.tabIndex = -1;
+  titulo.focus();
+}
+
+function avisoDeSiempre(): void {
+  if (document.querySelector(".espectador")) return;
   const capa = document.createElement("div");
   capa.className = "espera espectador espectador-roto";
   capa.setAttribute("role", "dialog");
@@ -1326,6 +1399,8 @@ export function avisarEnlaceRoto(lang: Lang = getLang()): void {
   const seguir = (): void => {
     removeEventListener("keydown", tecla);
     history.replaceState(null, "", location.pathname + location.search);
+    // Con la página ya corrida para la pantalla del mundo atrás no queda nada: se carga de verdad, y la bajada colgada se corta.
+    if (document.body.dataset.participa !== undefined) return location.reload();
     capa.remove();
   };
   const tecla = (e: KeyboardEvent): void => {
@@ -1540,7 +1615,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
         aviso.textContent = t("jiPTarde");
         return;
       }
-      const revisado = revisarNombre(input.value);
+      const revisado = comprobarNombre(input.value);
       if (revisado.estado === "descartar") {
         if (revisado.motivo === "largo") {
           // No se corta en silencio: el campo queda con lo que entra, sin partir una palabra, y se dice. El segundo toque lo manda.

@@ -1,6 +1,8 @@
-import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRuleta } from "./duraciones";
+import { flechasDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosPinata, segundosRuleta, segundosToborochi, segundosTrompo } from "./duraciones";
+import { SAMPLE } from "./ejemplo";
 import { enStand } from "./ensayo-modo";
 import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
+import { motorPedido } from "./games/permite3d";
 import { hasWebGL } from "./games/webgl";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
@@ -90,6 +92,11 @@ export interface Frozen {
    * lista ni en el comprobante. Si este navegador no tiene ese logo, no hay logo.
    */
   logo?: string;
+  /**
+   * Todos los premios salen en un solo juego (`ui/como-salen.ts`), decidido al sellar. Es presentación, como el juego: no entra en lo
+   * sellado ni en el comprobante. Sin esto van como siempre: de a uno, o no había qué elegir (un solo premio, un orden de turnos).
+   */
+  enUnJuego?: boolean;
 }
 
 export interface Drawn {
@@ -125,6 +132,11 @@ export interface Drawn {
    * sala ya vio.
    */
   revelados?: number;
+  /**
+   * Cuántos lugares había visto la sala cuando salieron, en un solo juego, todos los que faltaban. Con esto Ver de nuevo repite los
+   * mismos shows. Sin esto, cada lugar tuvo el suyo.
+   */
+  juntosDesde?: number;
 }
 
 /** Estado de la pantalla principal. Un solo sorteo por carga de página. */
@@ -148,8 +160,8 @@ export interface LugarDelShow {
   /** De cuántos lugares es el sorteo, para la placa («Premio 1 de 3»). */
   total?: number;
   /**
-   * El lugar (desde 1) de cada uno de `anteriores`, en el mismo orden: la medalla de la ruleta lleva ese número. Con el
-   * orden del último al primero (issue #630) quien ya ganó tiene un lugar mayor que el del show. Sin esto, 1, 2 y así.
+   * El número de premio de cada uno de `anteriores`, en el mismo orden: el de su medalla en la ruleta (`numeroDelPremio`).
+   * Sin esto, 1, 2 y así.
    */
   lugares?: readonly number[];
 }
@@ -158,6 +170,17 @@ export function setLugarDelShow(v: LugarDelShow | null): void {
   lugarEnShow = v;
 }
 export const lugarDelShow = (): LugarDelShow | null => lugarEnShow;
+
+/** El número de premio de cada uno de los que ganan en este show, en su orden: el que dicen la tarjeta y la lista (`orden-de-premios.ts`). */
+let numerosEnShow: readonly number[] | null = null;
+export function setNumerosDelShow(v: readonly number[] | null): void {
+  numerosEnShow = v;
+}
+/**
+ * El número de premio de quien gana en el puesto `i` (desde cero) del show que corre: el del cartel, la medalla de la ruleta y la argolla
+ * del sapo. Si antes ya salieron dos y ahora los que faltaban, sigue esa cuenta.
+ */
+export const numeroDelPremio = (i: number): number => numerosEnShow?.[i] ?? i + 1;
 
 /** Variables CSS de la paleta, en el orden que usan carriles y gajos. */
 export const LCOLORS = ["--magenta", "--orange", "--teal", "--purple", "--yellow"] as const;
@@ -174,17 +197,25 @@ const CARRERA_PREMIOS = 8;
 /**
  * El Sapo tiene doce agujeros: con más nombres juega una clasificatoria hasta
  * doce finalistas (`games/pixi/qualifier.ts`). Solo no puede con más de doce
- * ganadores, y ahí el sorteo pasa a la carrera.
+ * ganadores, y ahí el sorteo pasa a la ruleta.
  */
 export { SAPO_MAX } from "./games/pixi/sapo-plan";
 import { SAPO_MAX as SAPO_CAP } from "./games/pixi/sapo-plan";
+
+/**
+ * Bolillas cuenta hasta once premios: el círculo lleva doce canicas, y con once premios queda una sola que sacar (es
+ * `CANICAS_MAX - 1` de `games/pixi/bolillas-plan.ts` y el `premios` de su rango en el catálogo; una prueba compara los
+ * tres, y el plan no se importa acá porque no viaja en este trozo). Con más, el sorteo pasa a la ruleta.
+ */
+export const BOLILLAS_PREMIOS = 11;
 
 /**
  * El juego que de verdad se cuenta: si el elegido no aguanta tantos nombres,
  * otro que sí, y siempre uno que se ve en 3D. La ruleta pasados WHEEL_MAX no se
  * juega: el selector ya cambió el juego al sellar (`juegoPorDefecto`,
  * `ui/recomendar.ts`), y acá queda la red para quien llegue por otro camino. El Sapo con más de SAPO_MAX ganadores,
- * a la carrera. No altera quién ganó: el juego solo narra.
+ * a la ruleta, que cuenta cualquier cantidad de premios (en la carrera corren ocho); y con más gente de la que entra en la
+ * ruleta, a la piñata, que no tiene tope. Lo mismo Bolillas con más de BOLILLAS_PREMIOS. No altera quién ganó: el juego solo narra.
  *
  * `names` y `winners` son opcionales: el Sapo mira cuántos ganadores hay.
  */
@@ -192,12 +223,19 @@ export function playableGame(game: Game, people: number, _names?: readonly strin
   // La ruleta con más gente, a la carrera, donde hoy pasan todos por tandas. Con más premios que carriles en su recta final,
   // a la piñata, que no tiene tope. Hasta el pedido 773 iba a la tómbola, que se dibuja en dos dimensiones.
   if (game === "wheel" && people > WHEEL_MAX) return (winners?.length ?? 1) > CARRERA_PREMIOS ? "pinata" : "race";
-  if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return "race";
+  if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return people > WHEEL_MAX ? "pinata" : "wheel";
+  // La carrera con más premios que carriles en su recta final, igual: alguien que se quedó en el camino no puede aparecer ganando.
+  if (game === "race" && (winners?.length ?? 1) > CARRERA_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
+  // Bolillas con más premios que canicas para sacar, igual.
+  if (game === "bolillas" && (winners?.length ?? 1) > BOLILLAS_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
   return game;
 }
 
-/** Si se juega el juego elegido: siempre, con WebGL o sin él (`games/mundo/`), salvo que se pida el motor anterior (`?motor=clasico`). */
-export const motorNuevo = (): boolean => params.get("motor") !== "clasico";
+/** Lo que vale de `?motor=` en esta página: los dibujos de antes, solo para probar (`motorPedido`). */
+export const elMotor = (): string | null => motorPedido(params, location.hostname);
+
+/** Si se juega el juego elegido: siempre, con WebGL o sin él (`games/mundo/`), salvo que un auditor pida el motor anterior (`?motor=clasico`). */
+export const motorNuevo = (): boolean => elMotor() !== "clasico";
 
 /** Lo que de verdad juega el motor anterior (`?motor=clasico`, para los auditores): el resto lo cuenta como la carrera. */
 export function classicPlayable(game: Game, n: number): Game {
@@ -209,7 +247,7 @@ export function classicPlayable(game: Game, n: number): Game {
 /**
  * El juego que de verdad se juega con esta cantidad de personas y de premios: el del motor nuevo (`pixi`) o el del de
  * respaldo. Recibe la cantidad de premios y nunca el resultado: en la espera todavía no hay ganadores, y el sapo con más
- * premios de los que entran pasa a la carrera igual. Lo usan el show y la espera, que anuncia en su llegada (#626) el
+ * premios de los que entran pasa a la ruleta igual. Lo usan el show y la espera, que anuncia en su llegada (#626) el
  * juego que se va a ver en ese aparato.
  */
 export function juegoQueSeJuega(game: Game, people: number, prizes: number, pixi: boolean = motorNuevo()): Game {
@@ -278,8 +316,25 @@ export function forceMotion(on: boolean): void {
   motionForced = on;
 }
 
+let miraEnSuCelular = false;
+
+/**
+ * El show que viene es el del celular de quien mira o participa (`showALaPar` y `showDelEspectador`, en `ui/draw.ts`), y no el de la
+ * sala. Quien toca Sortear en esta misma página lo devuelve a la sala.
+ */
+export function setMiraEnSuCelular(si: boolean): void {
+  miraEnSuCelular = si;
+}
+
+/**
+ * Con la cara nueva, el show de la sala se juega siempre, también en una compu con las animaciones apagadas (muy común en las laptops
+ * flojas): tocar Sortear es pedirlo, la sala está mirando y tiene su botón de Saltar. Lo que se calma solo (`motionReduced`) sigue
+ * calmado. En su propio celular, quien mira ve lo que eligió para su aparato: el resultado, a la hora de la sala.
+ */
+const laSalaLoJuega = (): boolean => import.meta.env.VITE_MUNDO === "1" && !miraEnSuCelular;
+
 /** El juego se salta por la preferencia del sistema, y no por `?instant=1`. */
-export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced;
+export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced && !laSalaLoJuega();
 
 /** Si los juegos deben saltarse su animación y entregar el resultado de una. */
 export const skipMotion = (): boolean => instantMode || skippedForReducedMotion();
@@ -464,9 +519,9 @@ export function setPremiosEnShow(n: number | (() => number)): void {
 const premiosDelShow = (): number => Math.max(1, typeof premiosEnShow === "function" ? premiosEnShow() : premiosEnShow);
 
 /**
- * Si un show con varios premios puede encadenar giros de la ruleta (issue 424). El celular de quien mira lo apaga salvo
- * que el enlace diga que la sala muestra todos los premios en un solo show (`espectador.ts`): en el sorteo de a un premio
- * la sala gira una vez por show, y el celular también, como antes. Al cerrar la vista vuelve a prenderse.
+ * Si un show con varios premios los da todos en la misma ruleta, con una flecha por premio. El celular de quien mira lo apaga
+ * salvo que el enlace diga que la sala muestra todos los premios en un solo show (`espectador.ts`): en el sorteo de a un
+ * premio la sala ve uno por show, y el celular también. Al cerrar la vista vuelve a prenderse.
  */
 let cadenaEnElShow = true;
 export function setCadenaEnElShow(si: boolean): void {
@@ -475,13 +530,39 @@ export function setCadenaEnElShow(si: boolean): void {
 export const hayCadenaEnElShow = (): boolean => cadenaEnElShow;
 
 /**
- * Ver de nuevo en curso (`draw.ts`): repite los lugares que la sala ya vio, con un giro de la ruleta por cada uno, y la
+ * Ver de nuevo en curso (`draw.ts`): repite los lugares que la sala ya vio, con una flecha de la ruleta por cada uno, y la
  * duración que se promete es la de esos.
  */
 let repeticion = false;
 export function setRepeticion(si: boolean): void {
   repeticion = si;
 }
+
+/**
+ * Cuántos ganan y cuántos juegan en el show que corre, si salen juntos los premios que faltaban: ni uno ni todos. Lo pone quien
+ * lanza el show (`draw.ts`, el celular que mira) y lo saca al terminar. Con `null` manda el resultado.
+ */
+let showJunto: { ganan: number; juegan: number } | null = null;
+export function setShowJunto(s: { ganan: number; juegan: number } | null): void {
+  showJunto = s;
+}
+
+/** El sorteo que se está armando, con cómo van a salir sus premios: el juego, cuánta gente (`null` si todavía no hay) y cuántos premios en ese juego. */
+export interface SorteoPorArmar {
+  readonly juego: Game;
+  readonly personas: number | null;
+  readonly premios: number;
+  /** Cada premio va en su juego: lo que dura es lo del primero, y después vienen los demás. */
+  readonly porPremio?: boolean;
+  /** Con cada premio en su juego, cuáles son, del primer lugar al último. */
+  readonly juegos?: readonly Game[];
+}
+let porArmar: (() => SorteoPorArmar | null) | null = null;
+/** Lo dice quien deja elegir cómo salen los premios (`ui/mundo/premios.ts`): así la duración promete lo mismo en todos lados antes de sellar. */
+export function setSorteoPorArmar(fn: (() => SorteoPorArmar | null) | null): void {
+  porArmar = fn;
+}
+export const sorteoPorArmar = (): SorteoPorArmar | null => porArmar?.() ?? null;
 
 /** El factor por el que se multiplica el tiempo del juego en curso. */
 export const paceFactor = (): number => {
@@ -504,30 +585,51 @@ export const currentPace = (): Pace => ritmo();
  * que está preparando un evento y quiere saber cuánto va a durar la pantalla.
  */
 export const paceSeconds = (p: Pace): number => {
-  // La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º, y promete lo que eso suma
-  // (issue 424, `ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
+  const d = app.drawn;
+  const premios = showJunto ? showJunto.ganan : (d ? (d.revelados !== undefined ? (repeticion ? Math.max(1, d.revelados) : 1) : d.winners.length) : premiosDelShow());
+  const armado = d || app.frozen || showJunto || premios > 1 ? null : porArmar?.();
+  if (armado) return segundosDelShow(p, armado.juego, armado.personas, armado.premios);
+  // El juego se decide con la lista entera y con todos los premios, aunque este show dé uno solo (`playGame`, draw.ts).
+  const todos = app.frozen?.names.length ?? null;
+  const juego = juegoQueSeJuega(app.game, todos ?? 2, d?.winners.length ?? app.frozen?.numWinners ?? premios);
+  return segundosDelShow(p, juego, showJunto?.juegan ?? todos, premios);
+};
+
+/** Si lo que dice `paceSeconds` es lo de un solo premio y después vienen otros, cada uno en su juego. Con el sello, lo que se decidió al sellar. */
+export const duraPorPremio = (): boolean => !showJunto && !repeticion && (app.frozen ? app.frozen.enUnJuego === false : porArmar?.()?.porPremio === true);
+
+/**
+ * Lo que dura un show de `pedido` con esa gente y esos premios. Sin gente todavía (`null`), lo que promete para cualquiera. Es el tiempo
+ * del juego que de verdad se juega (`juegoQueSeJuega`): el sapo con más premios de los que entran sale en la ruleta, y dura lo de ella.
+ */
+export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number): number {
+  const juego = juegoQueSeJuega(pedido, personas ?? 2, premios);
+  // La ruleta con varios premios en un solo show gira una sola vez y suma lo que duran los tinkazos de más
+  // (`ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
   // Siguiente premio, o los que ya vio si es Ver de nuevo), o antes de sortear, los que dice quien sabe que van todos
   // juntos (el ensayo, una campaña). El motor anterior gira una vez (con `?motor=clasico` o sin WebGL: si el motor nuevo
   // no arranca por otra cosa, `draw.ts` cae al anterior y esto promete de más), el stand también, y el celular sin la
   // marca de la cadena (`hayCadenaEnElShow`).
-  if (app.game === "wheel" && app.frozen && params.get("motor") !== "clasico" && !enStand() && cadenaEnElShow && hasWebGL()) {
-    const d = app.drawn;
-    const premios = d ? (d.revelados !== undefined ? (repeticion ? Math.max(1, d.revelados) : 1) : d.winners.length) : premiosDelShow();
-    const giros = girosDeLaRuleta(premios, app.frozen.names.length, enStand());
-    if (giros > 1) return segundosRuleta(PACES[p], giros) + (conCuenta(p) ? CUENTA_SECONDS : 0);
+  if (juego === "wheel" && personas !== null && motorNuevo() && !enStand() && cadenaEnElShow && hasWebGL()) {
+    const flechas = flechasDeLaRuleta(premios, personas, enStand());
+    if (flechas > 1) return segundosRuleta(PACES[p], flechas) + (conCuenta(p) ? CUENTA_SECONDS : 0);
   }
+  // El Toborochi apunta a lo de siempre y no siempre llega: con mucha gente no entra en Rápido. Se dice lo que va a durar.
+  if (juego === "toborochi" && personas !== null) return segundosToborochi(PACES[p], personas) + (conCuenta(p) ? CUENTA_SECONDS : 0);
+  // La Piñata y el Trompo, con poca gente, tampoco llegan.
+  if ((juego === "pinata" || juego === "trompo") && personas !== null) return (juego === "pinata" ? segundosPinata : segundosTrompo)(PACES[p], personas, premios) + (conCuenta(p) ? CUENTA_SECONDS : 0);
   // La carrera de hasta 30 promete según cuánta gente corre; el resto, lo de siempre.
   // (El motor anterior, con `?motor=clasico`, no tiene pelotón: ahí vale lo de todos.)
   const propio =
-    app.frozen && params.get("motor") !== "clasico"
-      ? app.game === "race"
-        ? normalCarrera(app.frozen.names.length)
-        : app.game === "guajojo"
-          ? normalGuajojo(app.frozen.names.length)
+    personas !== null && motorNuevo()
+      ? juego === "race"
+        ? normalCarrera(personas)
+        : juego === "guajojo"
+          ? normalGuajojo(personas)
           : null
       : null;
   return (propio !== null ? segundosDe(p, propio) : PACES[p]) + (conCuenta(p) ? CUENTA_SECONDS : 0);
-};
+}
 
 /**
  * "¡Cuenten conmigo!": el 3, 2, 1 que cuenta la sala entera al final de la
@@ -559,11 +661,7 @@ export function setPace(p: Pace): void {
   }
 }
 
-export const SAMPLE = [
-  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas",
-  "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce",
-  "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
-];
+export { SAMPLE };
 
 /**
  * Una lista de ejemplo de `cantidad` personas: los nombres de ejemplo, y con la segunda vuelta en adelante

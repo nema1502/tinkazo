@@ -318,12 +318,26 @@
   text-wrap: balance;
 }
 
-/* El adorno de los avisos: la llama de la casa, con el color del texto. */
+/* La llama que acompaña los avisos, con su silueta abajo mientras la imagen no llega. Las siluetas las escribe `scripts/llama-a-imagen.mjs`. */
 .cmp-llama {
+  --i: url(/llama/espera.webp?v=d9088a);
+  --s: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cpath fill='%23ecdfcb' stroke='%238f7a5f' stroke-width='2' stroke-linejoin='round' d='M81 41l2 3-2 2-1 6 3 0 2 3 0 4-1 0 1 7-2 2 0 23 2 1 0 6 1 0-1 6 1 2 3 0 2 2 0 3-9 1-2 2-9-1-1 2-3 0-1-3-3 0-1 2-1-1-6 1 0-2-6 1-3-3-4-1 0-3 2-1 0-4-3 0-2 2 0-4-2-1-1-3 5-5 0-2 6 0 0-2 3 0 0-1 16 1 0 1 4-1 3-20-3-5-1-10 1 1 8-1 1-9zM65 45l4 2 0 4-4-2z'/%3E%3C/svg%3E");
+  --l: clamp(120px, 40vw, 176px);
   flex: none;
-  width: clamp(72px, 26vw, 112px);
-  height: auto;
-  fill: currentColor;
+  width: var(--l);
+  height: var(--l);
+  /* Arriba de las orejas y debajo del piso la imagen tiene aire. */
+  margin: calc(var(--l) * -.24) 0 calc(var(--l) * -.06);
+  background: var(--i) center / contain no-repeat, var(--s) center / contain no-repeat;
+}
+
+.cmp-alerta .cmp-llama {
+  --i: url(/llama/preocupa.webp?v=d9088a);
+  --s: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cpath fill='%23ecdfcb' stroke='%238f7a5f' stroke-width='2' stroke-linejoin='round' d='M102 37l1 0 0 5-2 1-1 0 0-3 1 0zM82 43l6 2 1 2 8 0 0-1 1 0 2 4-3 1 0-1-2 0 0-1-3 0-1 6-3 1-1 5-1 0-1 2-5 1 0 2-2 1 0 2-4 3-1 5-3 0 2 12-1 0 0 2-1 0 0 8-2 1 0 12 1 0 0 2-3 0 0-13-1 0 0-1-3 0 0 1-2 1 0 11 1 0 0 2-2 1 0-4-1 0 0-10-2-1 0-4-1 0-1-5-3 0-1 2-2 0 0 4-2 1 0 7 1 6-2 0 0-4-1 0 1-6-1 0 0-4-2-1 0-4-3 0 0 5-2 1 0 3-1 0 0 9 1 0 0 2-2 0 0-4-1 0 0-1 1 0 0-6-1 0 0-3-1 0 0-5-2-1 0-3-2 0 1-7-4-1 0-2-1 0 0-4 1 0 1-6 6-1 2-3 3 0 0-1 14 1 0 1 10 0 2-3 2 0 1-2 2 0 1-3 2 0 0-1 3-2 1-9-6 1-1-3 1 0 0-1 6 1 0-1 6 0z'/%3E%3C/svg%3E");
+}
+
+.cmp-cargando .cmp-llama {
+  --i: none;
 }
 
 /* Un aviso de problema no usa el color de fiesta de la empresa: queda en el fondo neutro. */
@@ -819,6 +833,24 @@ a.cmp-suave {
   text-decoration: underline;
 }
 
+/* Comprobar yo es un botón que se ve como botón, con la tinta fija del bloque de color. Si su ventana no bajó, el comprobante que queda
+   al lado se ve igual. */
+.cmp-hero > .cmp-de-texto[data-comprobar],
+[data-comprobar] + .cmp-de-texto {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 2px solid;
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.cmp-hero > .cmp-de-texto[data-comprobar],
+.cmp-hero > [data-comprobar] + .cmp-de-texto {
+  color: var(--cmp-tinta);
+}
+
 /* Los pedidos de la empresa. */
 .cmp-pasos {
   display: flex;
@@ -1052,7 +1084,7 @@ a.cmp-suave {
   }
 
   .cmp-llama {
-    width: 64px;
+    --l: 104px;
   }
 }
 
@@ -1307,7 +1339,7 @@ a.cmp-suave {
   }
 
   .cmp-llama {
-    width: 64px;
+    --l: 104px;
   }
 
   .cmp-grande {

@@ -5,6 +5,7 @@ import { onLangChange, texto as t } from "./idioma";
 import { abrir, dejarLogoEntrante, type Abierto } from "./enlace-corto";
 import { requestedMode } from "./modos/bandera";
 import { nocheALaVista } from "./noche-bandera";
+import { mundoActivo } from "./ui/mundo/bandera";
 
 /**
  * La página de un enlace corto: `tinkazo.app/c/<id>#<clave>`. En Vercel la sirve
@@ -58,9 +59,9 @@ function preferencias(modo?: string | null): string {
   if (lang === "es" || lang === "en") sigue.set("lang", lang);
   if (tema === "light" || tema === "dark") sigue.set("theme", tema);
   if (modo) sigue.set("modo", modo);
-  // La noche completa a la vista (`?noche=1`) sigue también por el enlace corto: sin ella, quien la prende llegaría a
-  // la página de siempre sin saberlo. Sin el parámetro, la dirección queda como antes.
-  if (nocheALaVista(location.search)) sigue.set("noche", "1");
+  // La noche completa a la vista apagada (`?noche=0`) sigue también por el enlace corto: sin eso, quien la apaga llegaría a la página
+  // con la noche prendida. Sin el parámetro, la dirección queda como antes.
+  if (!nocheALaVista(location.search)) sigue.set("noche", "0");
   const o = q.get("o");
   sigue.set("o", o === "qr" || o === "video" ? o : "short");
   return `?${sigue.toString()}`;
@@ -78,6 +79,16 @@ async function intentar(): Promise<void> {
     // El enlace del QR de espectadores que puede cambiar (la sala cambió el juego con el QR a la vista): la vista lo
     // vuelve a leer antes del show, así que lleva su referencia y su contador en el fragmento, que no sale del navegador.
     const hash = r.cambia && destino.hash.startsWith("#espectador=") ? `${destino.hash}.${id}.${clave}.${r.n ?? 0}` : destino.hash;
+    // La pizarra de la noche (`juntos/`): la página la lee sola, con el id y la clave de este enlace en el fragmento.
+    if (destino.hash === "#juntos") {
+      // Con la pantalla del mundo, su página del celular (`vivo.html`).
+      if (mundoActivo()) {
+        location.replace(`/v/${id}${preferencias()}#${clave}`);
+        return;
+      }
+      location.replace(`${destino.pathname}${preferencias()}#juntos=${id}.${clave}`);
+      return;
+    }
     location.replace(`${destino.pathname}${preferencias(requestedMode(destino.search))}${hash}`);
     return;
   }

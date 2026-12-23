@@ -30,7 +30,6 @@ export interface Llama {
   /** El "!" de los sustos: arriba de la cabeza. */
   marca: Text;
   /** Las "zZ" de quien descansa: la escena las agranda para que se vean desde el fondo. */
-  zz: Graphics;
   /** Pone la postura. `ph` es la fase del paso; `speed` 1 es ir al ritmo del grupo. */
   pose(ph: number, speed: number, momento: Momento): void;
 }
@@ -42,10 +41,6 @@ export const oscurecer = (c: number, f: number): number => {
   return (Math.round(Math.min(255, r)) << 16) | (Math.round(Math.min(255, g)) << 8) | Math.round(Math.min(255, b));
 };
 
-const mezcla = (a: number, b: number, k: number): number => {
-  const ch = (s: number): number => Math.round(lerp((a >> s) & 255, (b >> s) & 255, k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-};
 
 export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navidad?: boolean }): Llama {
   const fur = o.pelaje;
@@ -55,10 +50,6 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navid
   root.addChild(body);
   const polvo = new Graphics();
   root.addChild(polvo);
-  // Las "zZ" de quien descansa: la echada queda echada, y se nota que está tranquila.
-  const zz = new Graphics();
-  zz.position.set(40, -98);
-  root.addChild(zz);
   // Una pata en dos partes, con la rodilla en el medio: se dobla al ir hacia adelante y se estira al apoyar.
   const pata = (x: number, lejos: boolean): { hip: Container; knee: Container } => {
     const col = lejos ? oscurecer(fur, 0.72) : fur;
@@ -109,7 +100,6 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navid
   return {
     root,
     marca,
-    zz,
     pose(ph, speed, m) {
       const sw = 0.55;
       let lean = speed > 1.25 ? 0.07 : 0;
@@ -118,7 +108,6 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navid
       let cuelloRot = Math.sin(ph * 2) * 0.05;
       marca.visible = false;
       polvo.clear();
-      zz.clear();
       if (m?.kind === "plantada") {
         legA = [0.25, -0.35, 0.25, -0.35];
         lean = -0.1;
@@ -141,16 +130,9 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navid
         marca.visible = true;
         marca.text = "?!";
       } else if (m?.kind === "echada") {
-        // Se echa: baja el cuerpo, pliega las patas, se pone gris y levanta polvo. Queda así.
+        // Se echa: baja el cuerpo, pliega las patas, con sus colores, y levanta polvo. Queda así.
         plegada = Math.min(1, m.p);
         cuelloRot = -0.1;
-        if (m.p >= 1) {
-          const flota = (Math.sin(ph * 0.35) + 1) / 2;
-          for (const [x, y, e] of [[-8, 8 - 6 * flota, 1], [8, -10 - 8 * flota, 1.45]] as const) {
-            zz.moveTo(x - 5 * e, y - 5 * e).lineTo(x + 5 * e, y - 5 * e).lineTo(x - 5 * e, y + 5 * e).lineTo(x + 5 * e, y + 5 * e).stroke({ width: 5 * e, color: INK, join: "round", cap: "round" });
-            zz.moveTo(x - 5 * e, y - 5 * e).lineTo(x + 5 * e, y - 5 * e).lineTo(x - 5 * e, y + 5 * e).lineTo(x + 5 * e, y + 5 * e).stroke({ width: 2.4 * e, color: CREAM, join: "round", cap: "round" });
-          }
-        }
         if (m.p < 1) {
           const a = 0.5 * (1 - m.p);
           for (let i = 0; i < 5; i++) polvo.circle(-26 + i * 14, -3 - m.p * 10 * (i % 2 + 1), 5 + m.p * 9 + i).fill({ color: 0xd9cdb4, alpha: a });
@@ -165,7 +147,6 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navid
       });
       body.rotation = lean;
       body.y = plegada ? 15 * plegada : speed > 0.1 ? -Math.abs(Math.sin(ph)) * 4 : 0;
-      body.tint = mezcla(0xffffff, 0x9d9aa8, plegada);
       cuello.rotation = cuelloRot;
       orejaI.rotation = Math.sin(ph * 2 + 1) * 0.25;
       orejaD.rotation = Math.sin(ph * 2 + 2) * 0.25;

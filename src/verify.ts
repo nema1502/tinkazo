@@ -13,12 +13,14 @@ import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
 import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
-import { SAMPLE, avatar } from "./state";
-import { canonicalList, listHash } from "./protocol/canonical";
-import { QUICKNET, bytesToHex, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
+import { contarLaListaCerrada } from "./lista-cerrada";
+import { avatar } from "./state";
+import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
+import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
-import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
+import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
+import { contratoV3Activo } from "./stellar/v3/bandera";
 import { hayModoOficial, network, shortAddress, txUrl, urlForMode } from "./stellar/config";
 import { cargaOpcional } from "./carga-opcional";
 import { mandandoConFicha } from "./ui/marca-del-camino";
@@ -41,6 +43,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 // Solo la bandera: el panel de ganadores y sus textos se cargan únicamente si está prendida.
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
+import { cuantosGanaron } from "./ui/varios-sin-sello";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
@@ -59,18 +62,18 @@ import { conSalida } from "./carga-con-salida";
  * Todo pasa en el navegador de quien abre el enlace. Los nombres no viajan a
  * ningún servidor: el fragmento de una URL no se envía.
  *
- * La noche completa a la vista (qué tanda es y los otros sorteos de la misma cuenta esa noche) va detrás de `?noche=1`
- * hasta que se prenda para todos (`noche-bandera.ts`). Sin la bandera la página es la de antes: no lee la noche, no la
- * pinta, y las tandas hermanas que traiga el comprobante se ignoran.
+ * Muestra también la noche completa: qué tanda es y los otros sorteos de la misma cuenta esa noche, sin cambiar el veredicto.
+ * Apagada con `?noche=0` (`noche-bandera.ts`), la página es la de antes: no lee la noche, no la pinta, y las tandas hermanas
+ * que traiga el comprobante se ignoran.
  */
 
-/** La noche completa a la vista, solo con `?noche=1` hasta que se prenda para todos (`noche-bandera.ts`). */
+/** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
 const conNoche = nocheALaVista();
-/** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` sin la bandera, o mientras no llegan. */
+/** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` con la noche apagada, o mientras no llegan. */
 let laNoche: LaNoche | null = null;
 /**
- * La bajada de ese código, solo con la bandera: sin ella la página no pide nada de la noche. Si no se pudo bajar, `null`, y
- * la página sigue como sin la bandera.
+ * La bajada de ese código: con la noche apagada la página no pide nada de ella. Si no se pudo bajar, `null`, y la página sigue
+ * igual que con la noche apagada.
  */
 const cargaDeLaNoche: Promise<LaNoche | null> | null = conNoche
   ? conSalida(
@@ -267,6 +270,52 @@ export function alCambiarElFragmento(hash: string, recargar: () => void): void {
   if (/^#[zr]./.test(hash)) recargar();
 }
 
+/** Un navegador de hace unos años no abre un enlace comprimido, y eso no es culpa del enlace. */
+function sabeDescomprimir(): boolean {
+  try {
+    return new DecompressionStream("deflate-raw") !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿El enlace trae el recibo de un evento con varios sorteos (docs/recibo-v3.md)? Se reconoce por su versión, sin mirar ninguna
+ * bandera. Un comprobante de un sorteo nunca llega acá: se pregunta solo si no se pudo leer como uno.
+ */
+async function traeUnEvento(fragmento: string): Promise<boolean> {
+  // Sin poder descomprimir no se sabe qué trae. Lo que comprueba un evento ya dice que el navegador es viejo.
+  if (/^#?z./.test(fragmento) && !sabeDescomprimir()) return true;
+  try {
+    const { v } = (await decodeFragment(fragmento)) as { v?: unknown };
+    return typeof v === "number" && v >= 3;
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que comprueba un evento baja aparte (`verify-v3.ts`): quien abre el comprobante de un sorteo no baja nada de eso. */
+function abrirElEvento(): Promise<void> {
+  return conSalida(
+    import("./verify-v3"),
+    (m) => m.abrirEvento(location.hash, enlaceVerificado),
+    () => {
+      // Ya terminó, sin poder mirar: no queda nada en curso, ni se sabe nada de la lista.
+      document.body.dataset.evento = "listo";
+      verdict("partial", "vCannotFinish", t("vEventoSinBajar"));
+      $("verdict-kicker").textContent = t("vEventoRotulo");
+    },
+  );
+}
+
+/**
+ * Sin ningún enlace no hay nada que comprobar, y quien tiene la foto de un evento lo puede buscar por su número. Solo con la
+ * bandera que prende esos eventos: sin ella nadie tiene un número que buscar.
+ */
+function ofrecerLaSala(): void {
+  if (contratoV3Activo(network.name) && location.hash.length < 2) void conSalida(import("./verify-v3"), (m) => m.ofrecerLaSala(), () => undefined);
+}
+
 async function main(): Promise<void> {
   let proof: Proof | null = null;
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
@@ -299,7 +348,9 @@ async function main(): Promise<void> {
   try {
     proof = await decodeProof(location.hash, conNoche);
   } catch {
+    if (await traeUnEvento(location.hash)) return abrirElEvento();
     fail("vNoProof", t("vNoProofDetail"));
+    ofrecerLaSala();
     return;
   }
   // Un comprobante anclado: se abrió. Uno sin anclar (la demo, el modo libre) no es un sorteo y no se cuenta.
@@ -322,7 +373,8 @@ async function main(): Promise<void> {
   }
   set("vCheckRound", "working");
 
-  const revision = await revisarComprobante(proof, DEPENDENCIAS, { k: 1 });
+  // Cuántos ganaron un sorteo sin sello (protocolo §8). Con sello manda lo sellado y esto no se mira.
+  const revision = await revisarComprobante(proof, DEPENDENCIAS, { k: cuantosGanaron(proof) });
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
   contar(proof, revision);
@@ -512,6 +564,7 @@ function pintarSinSello(proof: Proof, r: Revision): void {
 function contar(proof: Proof, r: Revision): void {
   const primeraVez = !contado;
   contado = true;
+  if (primeraVez) delete document.body.dataset.sellos;
   const sello = r.registro?.sello ?? null;
   // El sello de la transacción, si es el testigo porque el contrato ya no guarda el sorteo.
   const delHistorial = r.fuente === "historial" && r.historial?.ok ? r.historial.sello : null;
@@ -555,7 +608,8 @@ function contar(proof: Proof, r: Revision): void {
       // cosas es culpa del organizador: nada de "Algo no cuadra".
       const sale = roundTime(r.ronda);
       if (Number.isFinite(sale) && sale > Math.floor(Date.now() / 1000)) {
-        verdict("partial", "vVerdictWaiting", t("vVerdictWaitingDetail").replace("{h}", hora(sale)));
+        // "05:49 p. m." ya trae su punto: la oración cierra con uno solo.
+        verdict("partial", "vVerdictWaiting", t("vVerdictWaitingDetail").replace("{h}", hora(sale)).replace("..", "."));
         if (primeraVez) contarFin("yellow");
       } else {
         verdict("working", "vCannotFinish", t("vRoundUnreachable"));
@@ -611,7 +665,12 @@ function contar(proof: Proof, r: Revision): void {
     // lista sellada más de una vez, el verde baja a amarillo (`pintarSellos`).
     // Con el sello del historial no se traen: se leen del estado del contrato, que ya no
     // tiene este sorteo, y "hay uno solo" sin haber podido mirar sería peor que callar.
-    if (atestiguado && !delHistorial) void cargarSellos(proof);
+    // Terminado de mirar, haya otros o no, lo oye la cara de la página (`sitio/comprobar.ts`), que no festeja antes.
+    const mirados = (): void => {
+      if (actual?.proof === proof) document.body.dataset.sellos = "mirados";
+    };
+    if (atestiguado && !delHistorial) void cargarSellos(proof).finally(mirados);
+    else mirados();
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
     // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
@@ -707,7 +766,7 @@ async function cargarSellos(proof: Proof): Promise<void> {
     const found = await sealsOf(proof);
     if (!found || found.raffles.length === 0) return nocheSinMirar();
     sellos = { proof, found };
-    // Con la bandera, el texto de por qué se muestran los sellos es el de la noche: se espera a que bajen sus textos.
+    // El texto de por qué se muestran los sellos es el de la noche: se espera a que bajen sus textos.
     if (cargaDeLaNoche) await cargaDeLaNoche;
     pintarSellos();
     if (actual) void cargarNoche(proof, actual.r, { todos: found.raffles, truncated: found.truncated });
@@ -729,7 +788,7 @@ let nocheHtml = "";
 
 /**
  * No se pudo leer la noche de un sorteo atestiguado: se dice en su línea, sin color. Solo si el comprobante dice ser
- * una tanda de un evento: de un sorteo suelto no se esperaba nada de la noche, y callar es como antes. Sin la bandera, nada.
+ * una tanda de un evento: de un sorteo suelto no se esperaba nada de la noche, y callar es como antes. Con la noche apagada, nada.
  */
 function nocheSinMirar(): void {
   if (!cargaDeLaNoche) return;
@@ -745,7 +804,7 @@ function nocheSinMirar(): void {
  * historial de la red (`noche-buscar.ts`). Si el comprobante trae sus tandas hermanas, dice qué tanda es contando solo
  * las que son de verdad de esa cuenta. Todo sin color y sin tocar el veredicto: las hermanas las escribe quien arma el
  * enlace y nada las ata, así que no pueden poner ni sacar un amarillo (`lineasDeLaNoche`). El amarillo de un sorteo
- * que falta es de la página del evento. Si no se pudo leer, se dice. Sin la bandera no lee nada: las tandas hermanas
+ * que falta es de la página del evento. Si no se pudo leer, se dice. Apagada no lee nada: las tandas hermanas
  * que traiga el comprobante se ignoran.
  */
 async function cargarNoche(proof: Proof, r: Revision, delContrato: { todos: ChainRaffle[]; truncated: boolean } | null): Promise<void> {
@@ -769,7 +828,7 @@ async function cargarNoche(proof: Proof, r: Revision, delContrato: { todos: Chai
           return l.ok ? N.selloDelHistorial(l.sello) : null;
         },
       },
-      { ignorar: new Set([bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))))]), hermanas },
+      { ignorar: HUELLAS_DE_EJEMPLO, hermanas },
     );
     const sola = noches[0];
     if (!sola) {
@@ -799,7 +858,7 @@ function ponerNoche(caja: HTMLElement, html: string): void {
   caja.innerHTML = html;
 }
 
-/** Pinta la noche: la tanda, si es una, y lo que hizo la misma cuenta esa noche. Sin la bandera, nada. */
+/** Pinta la noche: la tanda, si es una, y lo que hizo la misma cuenta esa noche. Con la noche apagada, nada. */
 function pintarNoche(): void {
   const N = laNoche;
   if (!N) return;
@@ -837,8 +896,7 @@ function pintarSellos(): void {
   const self = found.raffles.find((r) => r.id === mine);
   // La lista de ejemplo la sella cualquiera que prueba el sitio con su
   // cuenta: que se repita no dice nada, y alarmar por eso sería mentir.
-  const ejemplo = bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))));
-  if (self && self.listHash === ejemplo) {
+  if (self && HUELLAS_DE_EJEMPLO.has(self.listHash)) {
     $("v-seals-since").textContent = t("vSealsAll");
     $("v-seals-list").innerHTML = "";
     $("v-seals-why").textContent = t("vSealsEjemplo");
@@ -889,7 +947,7 @@ function pintarSellos(): void {
     .join("");
   // Con un solo sello no hay nada que sospechar, y conviene decirlo. Y si la
   // lista se repite, eso va primero. Con la noche a la vista, el texto de siempre
-  // promete también la noche. Sin la bandera, el de siempre.
+  // promete también la noche. Con la noche apagada, el de siempre.
   const porQue = laNoche ? "vSealsWhyNoche" : "vSealsWhy";
   $("v-seals-why").textContent = fuera.length
     ? t("vSealsElsewhereWhy")
@@ -1124,6 +1182,9 @@ async function preguntarHastaPoder(preguntar: () => Promise<boolean>, otraVez: r
   await una();
 }
 
+/** El sitio con la cara nueva: la página ya viene armada con la suya (`sitio/paginas/comprobar.ts`). */
+const conCaraNueva = (): boolean => document.body.classList.contains("s-comprobar");
+
 export function renderList(proof: Proof): void {
   // Una línea de persona nunca se ve tal cual: la lista, la cara y la cuenta trabajan con su lugar.
   const sellada = Array.isArray(proof.names) ? proof.names.map(String) : [];
@@ -1144,8 +1205,11 @@ export function renderList(proof: Proof): void {
     personas === participaciones
       ? `${names.length} ${t("kEntries")}`
       : t("vCuentaPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
+  // Con la cara nueva, el lugar de su personaje: lo dibuja `sitio/comprobar.ts`, que lo saca de la lista tal como se selló.
+  contarLaListaCerrada(() => sellada);
+  const cara = (n: string): string => (conCaraNueva() ? `<span class="s-carita" aria-hidden="true"></span>` : `<img src="${avatar(n, 44)}" alt="" loading="lazy" />`);
   const fila = (p: number): string =>
-    `<i data-p="${p + 1}"><img src="${avatar(names[p] ?? "", 44)}" alt="" loading="lazy" />${esc(names[p] ?? "")}</i>`;
+    `<i data-p="${p + 1}">${cara(names[p] ?? "")}${esc(names[p] ?? "")}</i>`;
   // Quien tiene varias participaciones aparece una sola vez, con todas las suyas juntas (los sufijos
   // «(1/3)» se agrupan por persona) y con cuántas tiene. Si la lista no es un reparto entero, no se
   // inventa nada: cada línea queda tal cual, como llegó en la lista sellada.
@@ -1154,7 +1218,7 @@ export function renderList(proof: Proof): void {
       ? agruparPorPersona(names).flatMap((g) =>
           g.coherente && g.puestos.length > 1
             ? [
-                `<i data-p="${g.puestos.map((p) => p + 1).join(" ")}"><img src="${avatar(g.nombre, 44)}" alt="" loading="lazy" />${esc(g.nombre)} ` +
+                `<i data-p="${g.puestos.map((p) => p + 1).join(" ")}">${cara(g.nombre)}${esc(g.nombre)} ` +
                   `<small>${esc(t("vEntriesDe").replace("{k}", String(g.puestos.length)))}</small></i>`,
               ]
             : g.puestos.map((p) => fila(p)),
@@ -1233,7 +1297,7 @@ export function renderResult(
   const mostrar = (linea: string, i: number): string => (esLineaDePersona(linea) ? lugarDeLaLista(i) : reparto && cierraComoReparto(names) ? nombreDePersona(linea) : linea);
   $("v-winners").innerHTML = turnos
     ? htmlDeTurnos(names, winners, { titulo: false, sinSufijos: reparto })
-    : htmlDeLosGanadores(names, winners, premio, avatar, reparto);
+    : htmlDeLosGanadores(names, winners, premio, conCaraNueva() ? null : avatar, reparto);
   $("v-proof").textContent =
     `round=${r.ronda}, signature=${signature.slice(0, 20)}…, randomness=${randomness.slice(0, 20)}…, winners=[${winners.join(",")}]${extra.fromChain ? ", on-chain ✓" : ""}`;
   $<HTMLAnchorElement>("v-drand").href = roundUrl(r.ronda);

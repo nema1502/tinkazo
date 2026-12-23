@@ -1,3 +1,6 @@
+/** Los juegos que al coronar vacían la caja del relator (`alCoronar.sinAnuncio` en su plan): el cartel dice solo quién gana. */
+export const CIERRAN_CALLADOS = ['race', 'guajojo', 'toborochi'];
+
 /** Sin dependencias: la misma función corre en Vitest y después de cada render. */
 export function comprobarMuestra(m) {
   const checks = [], eps = 1e-4;
@@ -9,7 +12,9 @@ export function comprobarMuestra(m) {
   const viewport = { x: 0, y: 0, ...m.viewport };
   const cajas = [['cuerpo', m.cuerpo], ...(m.placaVisible ? [['cartel', m.cartel]] : []),
     ...m.nombres.map((n, i) => [`nombre ${i}`, n.caja])];
-  add('relator medible', medible(m.relator));
+  // Un juego que cierra en silencio no muestra al relator: sin frase no hay caja que medir. A los demás se les exige siempre.
+  const callado = m.cierraCallado === true && !m.relator && m.frase !== undefined && !String(m.frase).trim();
+  add('relator medible', medible(m.relator) || callado);
   for (const [nombre, b] of cajas) {
     add(`${nombre} medible`, medible(b));
     add(`${nombre} entero en viewport`, dentro(b, viewport));
@@ -22,7 +27,17 @@ export function comprobarMuestra(m) {
     const distancia = m.cuerpo.y - m.cartel.y - m.cartel.h;
     add('cuerpo separado del cartel', !horizontal(m.cuerpo, m.cartel) || distancia >= 4 - eps, { distancia, minimo: 4, coinciden: horizontal(m.cuerpo, m.cartel) });
   }
-  add('nombre presente', m.nombres.length > 0);
+  // La ficha con el nombre de quien gana en el 3D (la carrera): se ve entera y, con el cartel puesto, no le tapa el cuerpo ni se mete
+  // debajo de él. Antes del cartel la carrera recién termina y la ficha se está corriendo.
+  if (m.ficha) {
+    const f = m.ficha.caja, ambos = (a, b) => Math.min(Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    add('ficha medible', medible(f));
+    add('ficha entera en viewport', dentro(f, viewport));
+    if (medible(f) && m.placaVisible && medible(m.cuerpo)) add('ficha sin tapar el cuerpo', ambos(f, m.cuerpo) <= 1, { tapa: Math.max(0, ambos(f, m.cuerpo)), maximo: 1 });
+    if (medible(f) && m.placaVisible && medible(m.cartel)) add('ficha separada del cartel', ambos(f, m.cartel) <= 1, { tapa: Math.max(0, ambos(f, m.cartel)), maximo: 1 });
+    if (medible(f) && medible(m.relator)) add('ficha separada del relator', ambos(f, m.relator) <= 1, { tapa: Math.max(0, ambos(f, m.relator)), maximo: 1 });
+  }
+  add('nombre presente', m.nombres.length > 0 || !!m.ficha);
   const normal = s => s.replace(/\s+/g, ' ').trim();
   m.nombres.forEach((n, i) => {
     add(`nombre ${i} completo`, !!normal(n.original) && normal(n.texto).includes(normal(n.original)), n.rol ? { rol: n.rol } : {});
@@ -34,8 +49,14 @@ export function comprobarMuestra(m) {
     }
   });
   // Misma regla y medio píxel de redondeo que seLee() en letra.ts; no cambia el margen geométrico.
+  // Con el nombre en la ficha del 3D: se lee en ella, o en el cartel una vez que terminó de entrar (crece desde cero en 0,3 s).
+  // Mientras el cartel no terminó de entrar, la ficha alcanza con leerse. Después el nombre entero está en uno de los dos.
+  const cartelEntro = !!m.placaVisible && !(m.corona?.tiempoCartel < 0.45), ganan = (m.corona?.nombres ?? []).map(normal).filter(Boolean);
+  const fichaSeLee = !!m.ficha && m.ficha.alfa >= 0.5 && m.ficha.letraCSS >= m.minimoLetra - 0.5;
+  const fichaEntera = ganan.length > 0 && ganan.every(n => normal(m.ficha?.texto ?? '').includes(n));
+  const enFicha = m.enFicha && Number.isFinite(m.minimoLetra) && ((fichaSeLee && (!cartelEntro || fichaEntera)) || (m.placaVisible && !cartelEntro));
   const originales = [...new Set(m.nombres.map(n => normal(n.original)))];
-  add('nombre completo legible', Number.isFinite(m.minimoLetra) && m.minimoLetra > 0 && originales.length > 0
+  add('nombre completo legible', enFicha || Number.isFinite(m.minimoLetra) && m.minimoLetra > 0 && originales.length > 0
     && originales.every(original => m.nombres.some(n => normal(n.original) === original
       && normal(n.texto).includes(original) && Number.isFinite(n.letraCSS) && n.letraCSS >= m.minimoLetra - 0.5)),
     { minimo: m.minimoLetra, redondeo: 0.5 });

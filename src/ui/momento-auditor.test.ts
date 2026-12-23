@@ -11,7 +11,7 @@ import { VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
  * workers y cambios de página), un mismo hecho visto por varios lados va en un renglón, y su Chrome se cierra por su número.
  */
 
-type Momento = { armar(reglas?: unknown): void; desarmar(): Array<{ que: string; detalle: string; ms: number }> };
+type Momento = { armar(reglas?: unknown): void; desarmar(): Array<{ que: string; detalle: string; ms: number }>; eventos: unknown[] };
 const momento = (): Momento => (window as unknown as { __momento: Momento }).__momento;
 /** Los avisos del observador llegan en una microtarea: se espera a que pasen. */
 const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -38,6 +38,37 @@ describe("la guardia que el auditor mete en la página", () => {
     document.body.insertAdjacentHTML("beforeend", `<div class="pantalla" role="dialog"><div class="modal-back"><div role="dialog">Adentro</div></div></div>`);
     await calma();
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["ventana-de-la-pagina", expect.stringContaining("modal-back")]]);
+  });
+
+  it("la escena de quien ganó llega en dos golpes: sus botones valen con el resultado, y un aviso encima o un botón de después no", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML("beforeend", `<div class="sala pantalla sg"><h2>Ana</h2></div>`);
+    await calma();
+    const escena = document.querySelector(".sg") as HTMLElement;
+    escena.insertAdjacentHTML("beforeend", `<button id="btn-again-sin">Siguiente</button><button data-cerrar>Cerrar</button>`);
+    escena.classList.add("sg-lista");
+    await calma();
+    escena.insertAdjacentHTML("beforeend", `<p role="alert" id="aviso">Algo pasó</p><button id="tarde">Preparar este aparato</button>`);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("#aviso")],
+      ["aviso-en-grande", expect.stringContaining("#tarde")],
+    ]);
+  });
+
+  it("un botón que no es del resultado se anota aunque llegue mientras la escena se arma, o junto con los suyos", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML("beforeend", `<div class="sala pantalla sg"><h2>Ana</h2></div>`);
+    const escena = document.querySelector(".sg") as HTMLElement;
+    escena.insertAdjacentHTML("beforeend", `<button id="mientras">Guardar mi cuenta</button><button id="sg-ver-todos">Ver a todos</button>`);
+    await calma();
+    escena.insertAdjacentHTML("beforeend", `<button id="junto">Preparar este aparato</button><button class="sg-qr">QR</button>`);
+    escena.classList.add("sg-lista");
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("#mientras")],
+      ["aviso-en-grande", expect.stringContaining("#junto")],
+    ]);
   });
 
   it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
@@ -103,6 +134,18 @@ describe("la guardia que el auditor mete en la página", () => {
       ["pregunta", expect.stringContaining("#en-la-espera")],
       ["pregunta", expect.stringContaining("#en-la-grande")],
     ]);
+  });
+
+  it("lo de adentro de Más cerrado no se ve, aunque cambie, y si se abre se anota", async () => {
+    document.body.innerHTML = `<div class="pantalla"><details id="mas"><summary>Más</summary><div><a href="#" id="registro" hidden>Registro</a></div></details></div>`;
+    momento().armar(REGLAS_DEL_MOMENTO);
+    await calma();
+    (document.getElementById("registro") as HTMLElement).hidden = false;
+    await calma();
+    expect(momento().eventos).toEqual([]);
+    (document.getElementById("mas") as HTMLDetailsElement).open = true;
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["aviso-en-grande", expect.stringContaining("#registro")]]);
   });
 
   it("lo que está bajo un aria-hidden no se ve, y al sacarlo se anota", async () => {
@@ -272,10 +315,21 @@ describe("lo que imprime el auditor", () => {
   });
 
   it("no arma código para la página pegando valores adentro: los pasa como argumentos", () => {
-    const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
+    const leer = (f: string): string => readFileSync(join(process.cwd(), "scripts", "lib", f), "utf8");
+    const codigo = leer("auditoria-momento.mjs");
     expect(codigo).not.toMatch(/\$\{\s*JSON\.stringify/);
     expect(codigo).not.toMatch(/page\.(eval|waitFor)\(/);
-    expect(codigo).toMatch(/Runtime\.callFunctionOn/);
+    expect(codigo).toMatch(/import \{[^}]*\benLaPagina\b[^}]*\} from "\.\/browser\.mjs"/);
+    // La función que los pasa la comparten los guiones: tiene que usar los argumentos de DevTools, sin armar código.
+    const comun = readFileSync(join(process.cwd(), "scripts/lib/browser.mjs"), "utf8");
+    const desde = comun.indexOf("export async function enLaPagina(");
+    expect(desde).toBeGreaterThan(-1);
+    const cuerpo = comun.slice(desde, comun.indexOf("\n}", desde));
+    expect(cuerpo).toMatch(/Runtime\.callFunctionOn/);
+    expect(cuerpo).toMatch(/arguments: args\.map\(/);
+    expect(cuerpo).not.toMatch(/JSON\.stringify|\$\{\s*fn/);
+    // El recorrido de la pantalla del mundo usa la misma ayuda.
+    expect(leer("flujo-mundo.mjs")).not.toMatch(/\$\{\s*JSON\.stringify/);
   });
 
   it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {

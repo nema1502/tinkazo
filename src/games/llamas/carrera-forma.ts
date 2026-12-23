@@ -47,8 +47,8 @@ export interface Pantalla {
 }
 
 export interface Hud {
-  /** La cinta del camino, arriba. */
-  cinta: { x0: number; x1: number; y: number; h: number };
+  /** La cinta del camino, arriba, y el radio de la cara que la recorre. */
+  cinta: { x0: number; x1: number; y: number; h: number; cara: number };
   /** Hasta dónde llega la parte alta (marcador y cinta): debajo empieza la pista. */
   bajo: number;
 }
@@ -59,13 +59,11 @@ const ANCHO_MARCADOR = 215;
 export function hudDe(p: Pantalla): Hud {
   const k = p.u;
   const marc = medidasMarcador(k);
-  const h = Math.max(32, 0.055 * p.h);
-  if (!p.retrato) {
-    const y = p.top + 10 * k + (marc.alto - h) / 2;
-    return { cinta: { x0: (22 + ANCHO_MARCADOR) * k, x1: p.w - 22 * k, y: Math.max(p.top + 4 * k, y), h }, bajo: p.top + 10 * k + Math.max(marc.alto, h) };
-  }
-  const y = p.top + 10 * k + marc.alto + 8 * k;
-  return { cinta: { x0: 12 * k, x1: p.w - 12 * k, y, h }, bajo: y + h };
+  // Fina y pegada arriba, al lado del marcador, para que se vea la montaña. Lo que se le reserva a la parte alta sigue siendo lo de una cinta entera: de ahí
+  // sale por dónde corre cada una, y eso no se mueve.
+  const entera = Math.max(32, 0.055 * p.h), h = entera / 3, cara = entera * 0.46;
+  const cinta = { x0: (22 + ANCHO_MARCADOR) * k, x1: p.w - (p.retrato ? 12 : 22) * k, y: p.top + 6 * k + cara - h / 2, h, cara };
+  return { cinta, bajo: p.retrato ? p.top + 18 * k + marc.alto + entera : p.top + 10 * k + Math.max(marc.alto, entera) };
 }
 
 /** Cuánto sobresale por arriba del primer renglón el fondo del cartel de nombres, en unidades `u` (`disponerCartel`). */
@@ -244,4 +242,20 @@ export function carrilesDe(p: Pantalla, n: number, nombrePx: number): Carriles {
     altoFila = banda / n;
   }
   return { arriba, n, altoFila, alto, esc, largo: LLAMA_LARGO * esc, y0, y1, altoNombre, yPie: (c) => y0 + (c + 1) * altoFila - 2 * k };
+}
+
+/** El aire que deja la última de la fila hasta el borde izquierdo en la largada, en fracción del ancho: la perspectiva la corre para afuera. */
+const AIRE_ULTIMA = 0.17;
+/**
+ * La cámara de la largada, que tiene que mostrar a cada persona con su llama. Sin tarjeta arriba (acostada) mira el corral a `camX`; si la fila es tan
+ * larga que la última (`atras`) queda afuera, se corre y se aleja lo justo. En un celular parado la tarjeta ocupa el cielo hasta `yTop`: el corral baja
+ * y se achica para quedar entero debajo, no menos de 0,6.
+ */
+export function vistaDelCorral(P: Pantalla, forma: Pick<Forma, "y0" | "y1">, o: { camX: number; atras: number; yTop: number | null }): { x: number; y: number; z: number } {
+  if (o.yTop === null) {
+    const falta = Math.max(0, o.camX - (o.atras + (0.5 - AIRE_ULTIMA) * P.w)), z = Math.max(0.86, 1 - (0.9 * falta) / P.w);
+    return { x: falta ? Math.min(o.camX, o.atras + ((0.5 - AIRE_ULTIMA) * P.w) / z) : o.camX, y: P.h / 2, z };
+  }
+  const z = Math.max(0.6, Math.min(1, (P.bottom - o.yTop) / (forma.y1 - forma.y0 + 20 * P.u)));
+  return { x: o.camX, y: forma.y0 - 14 * P.u - (o.yTop - P.h / 2) / z, z };
 }

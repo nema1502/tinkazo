@@ -81,6 +81,20 @@ export function cuantasEntran(p: Pantalla, r: Rotulos = ROTULO): number {
   return Math.min(48, col * filas);
 }
 
+/** La foto de la pista (`public/juegos/mundo/race.webp`): su forma, y a qué altura empieza la tierra. */
+const FOTO = { forma: 16 / 9, tierra: 0.41 };
+/** Cuánto más alta que la pantalla va esa foto, y cuánto se acerca como mucho. Lo primero también lo mira `mundo.css`. */
+const ALTO_DE_LA_FOTO = 1.12, CERCA = 1.12;
+
+/**
+ * Cómo mira la cámara de la carrera. Con pocas llamas se ve el nevado entero. Con muchas, baja y se acerca lo justo para que la fila de atrás
+ * también corra por la tierra, y nadie quede parado en el cielo. `pisa`: a qué altura tiene los pies esa fila, en píxeles.
+ */
+export function encuadre(p: Pick<Pantalla, "w" | "h">, pisa: number): { baja: number; cerca: number } {
+  const alto = ALTO_DE_LA_FOTO * p.h, sobra = alto - p.h, tierra = Math.max(alto, p.w / FOTO.forma) * (1 - FOTO.tierra), falta = alto - tierra - pisa;
+  return falta > sobra ? { baja: sobra, cerca: Math.min(CERCA, (p.h - pisa) / tierra) } : { baja: Math.max(0, falta), cerca: 1 };
+}
+
 /** La formación de `m` personas: la cantidad de filas que deja las figuras más grandes. */
 export function acomodar(m: number, p: Pantalla, r: Rotulos = ROTULO): Formacion {
   const letra = letraDelNombre(p);

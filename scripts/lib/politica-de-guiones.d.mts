@@ -8,6 +8,9 @@ export interface VercelJson {
 /** El `vercel.json` leído. */
 export declare function leerVercel(ruta: string): VercelJson;
 
+/** El `source` de una regla de `vercel.json` como expresión regular, igual que la compila Vercel. */
+export declare function rutaDeVercel(source: string): RegExp;
+
 /** Las políticas de contenido que llegan a una ruta: tiene que haber exactamente una. */
 export declare function politicasDe(vercel: VercelJson, ruta: string): string[];
 

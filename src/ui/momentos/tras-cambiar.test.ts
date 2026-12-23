@@ -131,4 +131,39 @@ describe("el foco tras cambiar la lista, con la herramienta por momentos (#644)"
     await vi.waitFor(() => expect(document.activeElement).toBe($("btn-pegar")));
     expect($("btn-pegar").closest("[hidden]")).toBeNull();
   });
+
+  describe("en la pantalla del mundo, donde lo de los momentos está tapado", () => {
+    /** Tu gente, con sus controles, y lo de los momentos escondido por la hoja de estilos. */
+    async function enElMundo(sinVer: string[] = []): Promise<Awaited<ReturnType<typeof montar>>> {
+      const m = await montar();
+      document.body.dataset.mundoVivo = "";
+      document.body.insertAdjacentHTML("beforeend", `<input id="mundo-nombre"><button id="mundo-pegar">Pegar</button><button class="mu-cuantas">3</button>`);
+      for (const id of ["ta", "btn-pegar", "btn-freeze", "momento-lista-seguir", ...sinVer]) $(id).style.display = "none";
+      return m;
+    }
+    afterEach(() => void delete document.body.dataset.mundoVivo);
+
+    it("Empezar con otra lista va a escribir el primer nombre, y en el celular a Pegar, que no abre el teclado", async () => {
+      const { tc } = await enElMundo();
+      tc.enfocarTrasEmpezar($("ta") as HTMLTextAreaElement);
+      await vi.waitFor(() => expect(document.activeElement).toBe($("mundo-nombre")));
+      tactil();
+      tc.enfocarTrasEmpezar($("ta") as HTMLTextAreaElement);
+      await vi.waitFor(() => expect(document.activeElement).toBe($("mundo-pegar")));
+    });
+
+    it("Recuperar y Devolver van a lo que se ve, con la nota atada solo a ese", async () => {
+      const { tc } = await enElMundo(["mundo-pegar", "btn-recuperar"]);
+      const nota = $("again-note"), cuantas = document.querySelector(".mu-cuantas") as HTMLElement;
+      nota.textContent = "Ana Rojas salió de la lista.";
+      nota.style.display = "block";
+      tc.enfocarConLaNota();
+      await vi.waitFor(() => expect(document.activeElement).toBe(cuantas));
+      expect(cuantas.getAttribute("aria-describedby")).toContain("again-note");
+      expect($("mundo-pegar").getAttribute("aria-describedby")).toBeNull();
+      nota.style.display = "none";
+      tc.soltarLaNota();
+      expect(cuantas.getAttribute("aria-describedby")).toBeNull();
+    });
+  });
 });

@@ -4,11 +4,11 @@ import { musicBreath, musicCue, startMusic, stopMusic } from "../../music";
 import { beep, callarEfectos, fanfare, note, sonidoDelJuego } from "../../sound";
 import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
 import { darLosPasos, Repartidor } from "../cuadros-parejos";
-import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
 import { cuadroOCierre } from "../pixi/cuadro-seguro";
-import { tiemposFoco } from "../pixi/foco";
+import { tiemposDelGolpe } from "../pixi/foco";
 import { showDeNoche } from "../tema-del-show";
 import { topeDelPlan } from "../tope-del-3d";
 import { precargarRonda, rondaDelJuego } from "./de-los-juegos";
@@ -36,10 +36,11 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   const semilla = semillaDe(beacon.randomness);
   const rng = sembrar(semilla);
   setPickSeed(rng);
-  // El horario se toma antes de esperar el plan: lo que se lo espera sale de lo que falta para la hora de la sala.
+  // Lo que se espera el plan sale de lo que falta para la hora de la sala. El horario se toma recién después: la hora que se
+  // corrige o el cierre que se pide en esa espera (`en-hora.ts`) no se pierden.
+  const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(horarioPedido()));
   const conHora = tomarHorario();
-  const ronda = await rondaDelJuego(game, nombres, ganadores, beacon, rng, topeDelPlan(conHora?.horario));
-  const F = tiemposFoco(ronda.arco);
+  const F = tiemposDelGolpe(ronda.arco, ronda.golpeEn);
   setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
   const ritmo = paceFactor();
 
@@ -52,7 +53,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   for (const k of ["cartel", "mitad", "arranco", "corona", "retenido"]) delete lienzo.dataset[k];
   estadio.dataset.motor = "mundo";
   estadio.dataset.juego = game;
-  const mundo = crearMundo(estadio, { juego: game, nombres, ganadores, oscuro, semilla });
+  const mundo = crearMundo(estadio, { juego: game, nombres, ganadores, oscuro, semilla, ...(ronda.pinta ? { pinta: ronda.pinta } : {}), ...(ronda.duermen ? { duermen: true } : {}) });
   mundo.poner({ siguen: ronda.siguen(0) });
   startMusic(parseInt(beacon.randomness.slice(8, 16), 16));
   sonidoDelJuego(game, false);
@@ -117,6 +118,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
       quedaban = quedan;
       return;
     }
+    if (!espera && ronda.espera) decir(ronda.espera, 0.3);
     espera += dt * ritmo;
     if (espera >= F.golpe) coronar();
     if (espera >= WINNER_HOLD + F.placa) cerrar();
@@ -129,7 +131,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     coronar();
   };
 
-  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos }) : null;
+  const reloj = conHora ? relojDelShow(conHora.horario, { ritmo, avisos: conHora.avisos, callar: callarEfectos, aSuTiempo: true }) : null;
   if (reloj) {
     const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
     document.addEventListener("visibilitychange", visible);

@@ -201,7 +201,8 @@ describe("el cableado del cierre de la carrera", () => {
   // Con la copia de Windows los renglones terminan en \r\n: las expresiones aceptan los dos finales.
   it("trasCorona despeja: la definición la declara y la escena la lleva a despejarGanadora", () => {
     expect(carrera).toMatch(/trasCorona\(_k, _plan, escena, t\) \{\s*escena\.despejar\(t\);\s*\}/);
-    expect(carrera).toMatch(/\r?\n {4}despejar: despejarGanadora,\r?\n/);
+    // Recién con el golpe: en la foto de llegada acomodar a la ganadora diría quién es.
+    expect(carrera).toContain("if (k.coronado) despejarGanadora(horaDeLaEscena(t, d.tCrown, golpeDe(t)));");
   });
 
   it("despejarGanadora despeja una vez por cuadro, con la ganadora de la carrera, y no hay otro despeje en la carrera", () => {
@@ -228,18 +229,18 @@ describe("el cableado del cierre de la carrera", () => {
     expect(carrera).toMatch(/function saltoEn\(s: number\): number \{\s*return saltoActualEn\(s, P\.u\);\s*\}/);
   });
 
-  it("desde la corona la ficha de la ganadora no se calla por pisar a otra: manda más que todas", () => {
+  it("desde el golpe la ficha de la ganadora no se calla por pisar a otra: manda más que todas", () => {
     expect(carrera).toContain("function resolverFichas(fichas: Ficha[], nombrados: ReadonlySet<number>, ganadora = -1): void {");
     expect(carrera).toContain("const manda = (f: Ficha): number => (f.soyLider || f.q === ganadora ? 5 : nombrados.has(f.q) ? 4 : f.estilo === \"echada\" ? 2 : 1);");
-    // Solo se le pasa la ganadora desde la corona; antes, la ficha manda lo de siempre.
-    expect(carrera).toContain("resolverFichas(fichas, nombrados, corona >= 0 ? d.campeona : -1);");
+    // Solo se le pasa la ganadora desde el golpe; antes, la ficha manda lo de siempre.
+    expect(carrera).toContain("resolverFichas(fichas, nombrados, k.coronado ? d.campeona : -1);");
     expect(carrera.split("resolverFichas(").length - 1).toBe(2);
   });
 
   it("el lugar del nombre se mide al ubicar la ficha, antes de que resolverFichas la apague, y solo de la ganadora", () => {
     const ubicar = carrera.indexOf("ubicarFicha(et, p, arriba, comp, vz, soyLider);");
     const sitio = carrera.indexOf("if (q === d.campeona) sitioFichaGanadora = sitioDeFicha(et, comp);");
-    const resolver = carrera.indexOf("resolverFichas(fichas, nombrados, corona");
+    const resolver = carrera.indexOf("resolverFichas(fichas, nombrados, k.coronado");
     expect(ubicar).toBeGreaterThan(0);
     expect(sitio).toBeGreaterThan(ubicar);
     expect(resolver).toBeGreaterThan(sitio);

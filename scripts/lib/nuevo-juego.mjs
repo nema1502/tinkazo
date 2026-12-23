@@ -227,9 +227,32 @@ function hayBateria(raiz, id) {
 }
 
 /**
+ * Lo que un juego dejó listo para cuando se encienda: `scripts/encendidos/<id>.json`, una lista de cambios de texto
+ * (`{ archivo, antes, despues }`) con su botón, sus fichas, sus filas y lo que cuenta los juegos del selector. Cada `antes`
+ * tiene que estar una sola vez en su archivo. Si alguno ya no está (el sitio cambió), va a `faltan` y no se escribe nada.
+ */
+export function cambiosDelEncendido(raiz, id) {
+  const ruta = join(raiz, `scripts/encendidos/${id}.json`);
+  if (!existsSync(ruta)) return null;
+  const textos = new Map();
+  const faltan = [];
+  for (const { archivo, antes, despues } of JSON.parse(leer(ruta))) {
+    if (!textos.has(archivo)) textos.set(archivo, existsSync(join(raiz, archivo)) ? leer(join(raiz, archivo)) : "");
+    const texto = textos.get(archivo);
+    // Los cambios se guardan con saltos de Unix. En una copia con saltos de Windows se buscan y se escriben así.
+    const conSaltos = (s) => (texto.includes("\r\n") ? s.replaceAll("\n", "\r\n") : s);
+    const partes = texto.split(conSaltos(antes));
+    if (partes.length !== 2) faltan.push(`en ${archivo} no está una sola vez: ${antes.trim().slice(0, 80)}`);
+    else textos.set(archivo, partes.join(conSaltos(despues)));
+  }
+  return { textos, faltan };
+}
+
+/**
  * Enciende el juego: lo pone en el selector. Solo con su captura, la historia
- * sin borrador, el rango y la batería guardada en JSON. Después quedan a mano
- * la ficha de `juegos.html` y la fila de `docs/juegos.md`.
+ * sin borrador, el rango y la batería guardada en JSON. Si el juego dejó sus
+ * cambios listos (`cambiosDelEncendido`), los aplica en el mismo paso. Si no,
+ * quedan a mano su botón, la ficha de `juegos.html` y la fila de `docs/juegos.md`.
  */
 export function encender({ raiz = RAIZ, id, dryRun = false }) {
   if (!/^[a-z]{3,12}$/.test(String(id ?? ""))) throw new Error("el id son de 3 a 12 letras minúsculas");
@@ -255,9 +278,25 @@ export function encender({ raiz = RAIZ, id, dryRun = false }) {
   if (/borrador:\s*true/.test(bloque)) faltan.push("la historia sigue en borrador: escribila con una fuente primaria verificada y sacale borrador: true");
   if (!/rango:\s*\{[^}]*(?:maximo|minimo)/.test(bloque)) faltan.push("falta el rango de personas");
   if (!hayBateria(raiz, id)) faltan.push("falta la batería guardada en JSON en docs/capturas/auditorias (node scripts/audit-todo.mjs --json)");
+  const listos = cambiosDelEncendido(raiz, id);
+  if (listos?.faltan.length) faltan.push(...listos.faltan.map((x) => `scripts/encendidos/${id}.json quedó viejo: ${x}`));
   if (faltan.length) throw new Error(`todavía no se puede encender "${id}":\n  - ${faltan.join("\n  - ")}`);
   const nuevo = bloque.replace(/selector:\s*false/, "selector: true").replace(/captura:\s*false/, "captura: true");
-  if (!dryRun) writeFileSync(join(raiz, CATALOGO), cat.replace(m[0], () => m[1] + nuevo + m[3]));
+  if (!dryRun) {
+    writeFileSync(join(raiz, CATALOGO), cat.replace(m[0], () => m[1] + nuevo + m[3]));
+    for (const [archivo, texto] of listos?.textos ?? []) writeFileSync(join(raiz, archivo), texto);
+  }
+  if (listos) {
+    return {
+      id,
+      siguientes: [
+        `Se cambiaron ${listos.textos.size} archivos más: su botón, su tarjeta de la portada, su ficha, sus filas y los textos que cuentan los juegos.`,
+        "Corré node scripts/fechas-del-mapa.mjs: cambió el texto de la portada y de juegos.html, y su fecha va en el mapa del sitio.",
+        "Corré pnpm typecheck, pnpm test, pnpm build, pnpm check:paginas y pnpm check:lore, y miralo en la portada, en el selector y en juegos.html.",
+        `Borrá scripts/encendidos/${id}.json en el mismo cambio: ya cumplió.`,
+      ],
+    };
+  }
   return {
     id,
     siguientes: [

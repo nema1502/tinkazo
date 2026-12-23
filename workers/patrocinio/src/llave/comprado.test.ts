@@ -20,7 +20,7 @@ import { ES_PERSONA_DE_LA_LLAVE, REF_DEL_REGALO_DE_LA_LLAVE } from "./mismo-corr
 import { ES_PERSONA, Personas, REF_REGALO_LLAVE, huellaDeCorreo, personaDe } from "./personas";
 import { emitirSesion } from "./sesion";
 import { crearTablasDeLlave } from "./tablas-llave";
-import { AJUSTES_LLAVE } from "./topes-llave";
+import { AJUSTES_LLAVE, limitesDeTitular } from "./topes-llave";
 
 const CLAVES = { sesion: "s".repeat(32), persona: "p".repeat(32), correo: "c".repeat(40) };
 const IP = "10.1.1.1";
@@ -686,6 +686,28 @@ describe("la orden y el pago con la llave", () => {
     e.m.cupos.fijarAjuste(AJUSTE_VENTA_PAUSADA, "1", e.m.hora());
     expect(await e.orden(beto, "p10")).toEqual({ estado: 503, cuerpo: { motivo: "venta-pausada" } });
     expect(e.anotado.filter(([ev]) => ev === "llave-orden").map(([, d]) => d?.resultado)).toEqual(["nueva", "pausa", "pausa", "nueva", "bolsa", "venta-pausada"]);
+  });
+
+  it("con el evento contado como uno, tampoco vende si lo apartado llenó la bolsa: ni la oferta, ni una orden, ni lo que llegó de más", async () => {
+    const e = montar({ PRECIOS: "sorteo:0.50:1:365", EVENTO_CUENTA_UNO: "1" }, { porUnidad: true });
+    expect(e.cfg.eventoCuentaUno).toBe(true);
+    const [ana, beto, caro] = [await e.entra("ana"), await e.entra("beto"), await e.entra("caro")];
+    const id = ((await e.orden(caro, "sorteo", 2)).cuerpo as { orden: { id: string } }).orden.id;
+    e.m.cupos.otorgar({ usuario: ana.persona, cuenta: null, origen: "gratis", ref: "llave-gratis:ana", sorteos: 3, dias: 30, pagador: "portero" }, e.m.hora());
+    const lim = limitesDeTitular(e.cfg, (k) => e.m.cupos.ajuste(k));
+    const c = StrKey.encodeContract(Buffer.alloc(32, 7));
+    expect(e.m.cupos.reservar({ hash: "a".repeat(64), cuenta: c, metodo: "seal", estimado: XLM, vence: Math.floor(e.m.hora() / 1000) + 240, ganadores: 1, titular: ana.persona }, e.m.hora(), lim)).toMatchObject({ ok: true });
+    expect((await e.llamar("comprado", "", null)).cuerpo).toMatchObject({ venta: true });
+    // Lo gastado deja lugar para otro sello igual: lo que llena la bolsa es lo que quedó apartado para la tanda que sigue.
+    e.m.cupos.fijarAjuste(AJUSTES_LLAVE.bolsaSello, String(3 * XLM), e.m.hora());
+    expect(e.m.cupos.gastoDeBolsa("sello", e.m.hora())).toBeLessThanOrEqual(1.5 * XLM);
+    expect((await e.llamar("comprado", "", null)).cuerpo).toMatchObject({ venta: false });
+    expect(await e.orden(beto, "sorteo", 1)).toEqual({ estado: 503, cuerpo: { motivo: "bolsa" } });
+    e.m.h.sumar({ monto: "3.0000000", nota: `tk:o:${id}` });
+    expect(await e.pago(caro, id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 2 } } });
+    expect(e.derechosDe(caro.persona).filter((d) => d.ref.startsWith("conv:"))).toEqual([]);
+    // A quien tiene su lugar apartado sí se le vende: lo puede usar.
+    expect(await e.orden(ana, "sorteo", 1)).toMatchObject({ estado: 200 });
   });
 
   it("el primer paquete no es para la llave; un producto que no se vende tampoco; la cantidad solo va con el de por unidad", async () => {

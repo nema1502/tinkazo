@@ -966,7 +966,7 @@ Resultado (2026-10-02): los dos juegos que quedaron afuera en la 10.13 se redise
 - **aguantar un meetup de 30 a 50 personas**;
 - **no tener nada que se lea como apuesta**.
 
-**La clasificatoria** (`qualifier.ts`, compartida): en la mesa del sapo entran doce agujeros. Con más nombres aparecen todos en una grilla y se tachan en una a tres oleadas hasta que quedan doce, siempre con los ganadores adentro. La pantalla se mueve desde el primer cuadro.
+**La clasificatoria** (`qualifier.ts`, compartida): en la mesa del sapo entran doce agujeros. Con más nombres aparecen todos en una grilla y saltan a la fuente del patio en una a tres oleadas, hasta que quedan doce en la mesa, siempre con los ganadores adentro. La pantalla se mueve desde el primer cuadro.
 
 **El Sapo**, rediseñado en dos pasadas de la revisión visual:
 - La mesa ya no es un óvalo de paño verde con una moneda dorada, que se leía como póker: es el cajón de madera con la rana.

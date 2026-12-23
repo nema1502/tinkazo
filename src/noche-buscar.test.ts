@@ -305,7 +305,7 @@ describe("lo que hacen las páginas con la noche", () => {
   });
 
   it("Esa noche avisa al lector de pantalla cuando aparece o cambia, sin repetir lo mismo", () => {
-    // Escondida en el HTML hasta que se prenda para todos: con `?noche=1`, la página la muestra vacía antes de llenarla.
+    // Nace escondida en el HTML: la página la muestra vacía antes de llenarla, así el lector de pantalla la anuncia.
     expect(readFileSync("evento.html", "utf8")).toContain('<div id="ev-noche" role="status" aria-live="polite" hidden></div>');
     expect(readFileSync("verificar.html", "utf8")).toContain('<div id="v-noche" role="status" aria-live="polite" hidden></div>');
     expect(evento).toContain('if (laNoche) $("ev-noche").hidden = false;');

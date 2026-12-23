@@ -14,6 +14,7 @@
 import { avisarError } from "../errores/aviso";
 import { ponerIconoDeAbrir } from "../ui/abrir-afuera";
 import { chooseLang, getLang, onLangChange, t } from "../i18n";
+import { alTeclado } from "../ui/al-teclado";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { CODIGO_DEL_FALLO } from "./fallos";
@@ -282,7 +283,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
       return;
     }
     if (ev.key !== "Tab") return;
-    const items = [...raiz.querySelectorAll<HTMLElement>(FOCO)].filter((el) => !el.closest("[hidden]"));
+    const items = alTeclado(raiz, FOCO);
     const primero = items[0];
     const ultimo = items[items.length - 1];
     if (!primero || !ultimo) return;

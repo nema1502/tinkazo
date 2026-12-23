@@ -44,6 +44,7 @@ let cargandoViaje: Promise<void> | null = null;
  */
 let micro: typeof import("./micro/index") | null = null;
 let cargandoMicro: Promise<void> | null = null;
+let tocoSellar = false;
 /** El viaje de cada capa abierta, y lo último que se supo de cuánto falta. */
 const viajes = new Map<HTMLElement, ViajeEnMicro>();
 const faltaEn = new WeakMap<HTMLElement, number>();
@@ -90,14 +91,22 @@ function cargarViaje(): Promise<void> {
   return cargandoViaje;
 }
 
-/** Baja el micro, una sola vez por página: si no baja, la espera es la de siempre y no se insiste en pleno sorteo. */
+/**
+ * Baja el micro, una vez. Si no baja, la espera de ahora es la de siempre y no se insiste en pleno sorteo: se vuelve a probar recién en
+ * la siguiente, con el mismo tope de intentos.
+ */
 function cargarMicro(): Promise<void> {
+  if (!cargandoMicro && fallidas >= INTENTOS_DE_LA_ESPERA) return Promise.resolve();
   cargandoMicro ??= import("./micro/index")
     .then((m) => {
       micro = m;
+      if (tocoSellar) m.frenarElAdelanto();
       m.adelantar();
     })
-    .catch(() => undefined);
+    .catch(() => {
+      fallidas += 1;
+      cargandoMicro = null;
+    });
   return cargandoMicro;
 }
 
@@ -134,6 +143,12 @@ export function precargarEsperaViva(): Promise<void> {
   if (version === "micro") return cargarMicro();
   if (version === "viaje") return cargarViaje();
   return version ? cargarEsperaViva() : Promise.resolve();
+}
+
+/** Se tocó Sellar o Sortear: lo que la espera todavía estaba adelantando se frena, y la red queda para el sello y el juego. También si el micro llega después. */
+export function frenarElAdelanto(): void {
+  tocoSellar = true;
+  micro?.frenarElAdelanto();
 }
 
 /** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión que se vea, nunca. */

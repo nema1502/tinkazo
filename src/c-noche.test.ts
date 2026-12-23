@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * El enlace corto (`c.ts`) lleva a la página del evento o del comprobante con lo que la persona eligió en la dirección.
- * La noche completa a la vista (`?noche=1`) también sigue: sin ella, quien la prende llegaría a la página de siempre sin
- * saberlo. Sin el parámetro, la dirección de destino es la de siempre. Sin red: el servicio de enlaces cortos, la
- * cabecera y la página son de mentira.
+ * La noche completa a la vista apagada (`?noche=0`) también sigue: sin eso, quien la apaga llegaría a la página con la noche
+ * prendida. Sin el parámetro, la dirección de destino es la de siempre. Sin red: el servicio de enlaces cortos, la cabecera
+ * y la página son de mentira.
  */
 
 vi.mock("./pagina", () => ({}));
@@ -45,12 +45,12 @@ describe("el enlace corto y la noche completa a la vista", () => {
     expect(await destinoDe("?lang=xx&o=qr")).toBe("/evento.html?o=qr#zABC");
   });
 
-  it("con ?noche=1, la bandera llega a la página de destino", async () => {
-    expect(await destinoDe("?noche=1")).toBe("/evento.html?noche=1&o=short#zABC");
-    expect(await destinoDe("?lang=en&noche=1&o=qr")).toBe("/evento.html?lang=en&noche=1&o=qr#zABC");
+  it("con ?noche=0, la página de destino también la trae apagada", async () => {
+    expect(await destinoDe("?noche=0")).toBe("/evento.html?noche=0&o=short#zABC");
+    expect(await destinoDe("?lang=en&noche=0&o=qr")).toBe("/evento.html?lang=en&noche=0&o=qr#zABC");
   });
 
-  it("con otro valor, la bandera no sigue", async () => {
-    expect(await destinoDe("?noche=0")).toBe("/evento.html?o=short#zABC");
+  it("con otro valor, el parámetro no sigue: la noche ya está prendida", async () => {
+    expect(await destinoDe("?noche=1")).toBe("/evento.html?o=short#zABC");
   });
 });
