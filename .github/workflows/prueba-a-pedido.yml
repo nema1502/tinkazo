@@ -1,0 +1,67 @@
+# Corre una sola orden de pruebas sobre el commit de esta etiqueta. La etiqueta se borra al terminar.
+# Las acciones van fijadas por SHA, los mismos de ci.yml.
+name: Prueba a pedido
+
+on:
+  push:
+    tags: ['prueba/**']
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  prueba:
+    name: Prueba a pedido ${{ matrix.parte }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - id: almacen
+        run: echo "ruta=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # Solo lee la caché de la rama principal: una etiqueta de prueba no guarda nada.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.almacen.outputs.ruta }}
+          key: node-cache-Linux-x64-pnpm-prueba
+          restore-keys: node-cache-Linux-x64-pnpm-
+      - run: rm -f .github/workflows/prueba-a-pedido.yml && mkdir -p .tmp-agente && if [ -d prueba-a-pedido ]; then cp -r prueba-a-pedido/. .tmp-agente/ && rm -rf prueba-a-pedido; fi && pnpm install --frozen-lockfile
+      - name: La orden
+        env:
+          ORDEN: "pnpm exec vitest run src/comprobar-v3/leer.test.ts --maxWorkers=4"
+          PARTE: ${{ matrix.parte }}
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+        run: |
+          set +e
+          echo "@@EMPIEZA@@"
+          touch .tmp-agente/.inicio
+          bash -c "$ORDEN" 2>&1
+          echo "@@CODIGO@@ $?"
+          mkdir -p vuelve/tmp vuelve/armado
+          (cd .tmp-agente && find . -type f -newer .inicio ! -name .inicio -size -20M -exec cp --parents {} ../vuelve/tmp/ \;)
+          # Lo que el armado copió tal cual de public/ (60 MB de imágenes y videos) no viaja: se repone allá de la copia.
+          for d in dist*; do [ -d "$d" ] && [ -d public ] && (cd "$d" && find . -type f | while read -r f; do if cmp -s "$f" "../public/$f"; then rm -f "$f"; echo "$f"; fi; done) > "vuelve/iguales-$d.txt"; done
+          find . -maxdepth 1 -type d -name 'dist*' -exec mv {} vuelve/armado/ \;
+          find vuelve -type f | head -1 | grep -q . && echo hay > hay-vuelta || true
+          echo "hay=$(cat hay-vuelta 2>/dev/null || echo no)" >> "$GITHUB_ENV"
+      - if: ${{ env.hay == 'hay' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vuelve-${{ matrix.parte }}
+          path: vuelve
+          include-hidden-files: true
+          retention-days: 1

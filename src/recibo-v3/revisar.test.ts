@@ -347,6 +347,32 @@ describe("un recibo falso cae por su paso y por ningún otro", () => {
     expect(colores({ estado: n.estado() })).toEqual(["verde", "amarillo"]);
   });
 
+  it("un cierre que no existe corta la revisión, y no tapa lo que está mal en lo demás", () => {
+    const n = noche();
+    const inventado = { hash: "ab".repeat(32) };
+    const mirar = (cambios: Partial<Recibo>, testigos: Partial<Testigos> = {}): string[] => {
+      const r = revisarRecibo(n.recibo({ cierre: inventado, ...cambios }), n.testigos(testigos));
+      return [r.color, ...r.problemas.map((p) => `${p.paso} ${p.tipo} ${p.parte} ${p.detalle}`)];
+    };
+    // Solo, falta: no lo tiene nadie. Que la red diga que cerró no lo contradice.
+    expect(mirar({})).toEqual(["amarillo"]);
+    expect(mirar({}, { estado: n.estado(), avisos: n.avisos })).toEqual(["amarillo"]);
+    // Las tandas se rehicieron todas: a un nombre agregado no lo selló ninguna.
+    expect(mirar({ lista: [...n.lista, "Juan Pérez"] })).toEqual(["rojo", "4 lista-cantidad null 13"]);
+    // Con una tanda de menos, la red cuenta las que hubo.
+    const corto = { tandas: n.tandas.slice(0, 2), lista: n.lista.slice(0, 12) };
+    expect(mirar(corto, { estado: n.estado() })).toEqual(["rojo", "9 mas-tandas null 3"]);
+    expect(mirar(corto, { avisos: n.avisos })).toEqual(["rojo", "9 mas-tandas null 3"]);
+  });
+
+  it("si la revisión se paró antes, un nodo que cuenta menos tandas no contradice: no se sabe si ya vio las otras", () => {
+    const n = noche();
+    const estado = n.estado();
+    const atrasado = { ...estado, evento: estado.evento && { ...estado.evento, closed: false, batches: 1 } };
+    const r = revisarRecibo(conTanda(n.recibo({ cierre: null }), 2, { sello: { hash: "ab".repeat(32) } }), n.testigos({ estado: atrasado }));
+    expect(r).toMatchObject({ color: "amarillo", problemas: [], faltas: [{ tipo: "sin-sobre", parte: 2 }] });
+  });
+
   it("hay uno por cada cosa que da rojo", () => {
     const vistos = new Set([...FALSOS.map(([, tipo]) => tipo), "fuera-de-orden", "lista-no-canonica", "dos-premios", "misma-persona"]);
     expect(Object.keys(PASO).filter((t) => !vistos.has(t))).toEqual([]);

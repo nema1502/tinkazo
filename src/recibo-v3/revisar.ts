@@ -56,9 +56,11 @@ export function revisarRecibo(recibo: Recibo, testigos: Testigos): Revision {
   if (r === null) return terminar(null);
   const { red } = r;
 
-  // 4. La lista. Si el evento no se rehízo hasta el final, las líneas que sobran pueden ser de las tandas que faltan.
+  // 4. La lista. Con todas las tandas rehechas se comprueba entera, también si el cierre no se pudo: una línea de más no la selló nadie.
+  // Si se paró antes, o si el cierre dice que hubo más tandas, las que sobran pueden ser de las que faltan.
   const selladas = red.batches[red.batches.length - 1]?.count ?? 0;
-  const lista = r.entero ? recibo.lista : recibo.lista.slice(0, selladas);
+  const estanTodas = red.batches.length === recibo.tandas.length && !a.problemas.some((p) => p.tipo === "mas-tandas");
+  const lista = estanTodas ? recibo.lista : recibo.lista.slice(0, selladas);
   const sales = new Map<number, string>();
   recibo.tandas.forEach((t, i) => {
     if (i > 0 && t.sal !== null) sales.set(i + 1, t.sal);
@@ -91,7 +93,7 @@ export function revisarRecibo(recibo: Recibo, testigos: Testigos): Revision {
   }
 
   // 9 y 10. El cierre, y lo que la red todavía tiene.
-  const cruce = cruzar(r, a, { avisos: testigos.avisos ?? [], estado: testigos.estado ?? null, salaDelRecibo: recibo.sala });
+  const cruce = cruzar(r, a, { avisos: testigos.avisos ?? [], estado: testigos.estado ?? null, recibo });
   const fin = r.entero ? endNotice(red) : null;
   // Sin el cierre nunca es verde: quien organiza todavía puede anotar que alguien no estaba. Si la red sabe que sigue abierto, se dice.
   if (fin && cruce.sigueAbierto) avisos.push({ amarillo: true, tipo: "sigue-abierto", puedeHaberMas: fin.moreBatches });
