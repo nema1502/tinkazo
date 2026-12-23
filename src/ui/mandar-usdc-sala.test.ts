@@ -365,7 +365,7 @@ describe("un premio que quizás ya se pagó por fuera de la sala", () => {
     abrir(m);
     await listo();
     principal().click();
-    await hasta(`Ya mandaste 40 dólares digitales a ${OTRA.slice(0, 4)}…${OTRA.slice(-4)} el `);
+    await hasta(`Ya mandaste 40,00 dólares digitales a ${OTRA.slice(0, 4)}…${OTRA.slice(-4)} el `);
     expect(pregunta()).toContain("¿Era este premio?");
     expect(pedidos).toEqual([{ origen: YO, destino: SUYA, llega: 40n * D, desde: 1_766_000_000, sabidos: [DE_OTRO] }]);
     expect(m.pasos).toEqual([]);

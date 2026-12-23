@@ -38,6 +38,12 @@ const FUERA_DE_LA_ENTRADA = [
   "src/campana/google.ts",
   "src/campana/aislar.ts",
   "src/campana/pantallas-persona.ts",
+  // La ventana de Comprobar yo, con lo que coteja y lo que lee: baja al tocar.
+  "src/campana/comprobar-panel.ts",
+  "src/campana/comprobar.ts",
+  "src/campana/comprobar-registro.ts",
+  "src/campana/comprobar-tanda.ts",
+  "src/campana/textos-comprobar.ts",
   // La demostración y la vista para armar campañas.
   "src/campana/demostracion.ts",
   "src/campana/ejemplo.ts",

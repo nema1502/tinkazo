@@ -51,6 +51,11 @@ export interface PedidoLlave<R extends RutaLlave = RutaLlave> {
   anfitrion: string;
   /** La dirección de quien pide, solo para los frenos por grupo (que guardan un HMAC del grupo, nunca la dirección). */
   ip: string;
+  /**
+   * Solo en `estado`, con `?evento=1`: el sitio entiende el evento que cuenta como uno. Un sitio de antes no lo pide, y su lectura no
+   * acepta un campo que no conoce: a ese se le contesta como siempre.
+   */
+  evento?: true;
 }
 
 /** Las tres claves de la identidad, como las lee el objeto de sus variables. Ninguna se guarda ni se anota. */
@@ -282,6 +287,7 @@ export async function atenderLlave(
       return json(await emitirDesafio(proposito, reloj(), env.SESION_SECRETO ?? ""), 200, cabeceras);
     }
     const pedidoLlave: PedidoLlave = { ruta: encabezado.ruta, pedido: cuerpo.pedido, sesion: encabezado.sesion, anfitrion: url.hostname, ip };
+    if (encabezado.ruta === "estado" && url.searchParams.get("evento") === "1") pedidoLlave.evento = true;
     // Lo que se atiende (14): lo que este nodo recuerda, sin llegar al objeto cada vez.
     const r = encabezado.ruta === "comprado" ? await loCompradoDe(() => objeto()(pedidoLlave), reloj) : await objeto()(pedidoLlave);
     return json(r.cuerpo, r.estado, cabeceras);

@@ -2,19 +2,23 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
-import { losPremiosVanDeAUno } from "./premios-de-a-uno";
+import { laListaDeLaPantallaEs } from "../sorteo-clave";
+import { losPremiosVanDeAUno, puedenIrDeAUno } from "./premios-de-a-uno";
 
 /**
  * La regla de los premios de a uno (`premios-de-a-uno.ts`), una sola para el sorteo y para la vitrina de juegos. El sorteo
  * tiene que decidir exactamente lo mismo que antes de tenerla, en todos los casos, y la vitrina, lo mismo que el sorteo.
  */
 
+// Acá, sin todos en un juego (`como-salen.ts`), que tiene su propia prueba: con eso apagado nada cambia.
+vi.mock("./como-salen", () => ({ salenJuntos: () => false }));
 const modo = vi.hoisted(() => ({ ensayo: false, stand: false }));
 vi.mock("../ensayo-modo", () => ({ enEnsayo: () => modo.ensayo, enStand: () => modo.stand }));
 
 afterEach(() => {
   modo.ensayo = false;
   modo.stand = false;
+  laListaDeLaPantallaEs(() => null);
 });
 
 /** La cuenta que hacía `sortear` en draw.ts antes de usar la función, copiada tal cual, con el orden y el Amigo secreto del sello. */
@@ -105,6 +109,13 @@ describe("los premios de a uno, una sola regla", () => {
     modo.ensayo = false;
     modo.stand = true;
     expect(losPremiosVanDeAUno(base)).toBe(false);
+  });
+
+  it("la tanda de un evento de la v3 nunca es un orden de turnos ni un Amigo secreto: sus premios también pueden ir de a uno", () => {
+    const todos = { personas: 3, premios: 3, premio: "Amigo secreto", turnos: false, deCampana: false }, turnos = { ...todos, premio: "Turnos", turnos: true };
+    for (const s of [todos, turnos]) expect([puedenIrDeAUno(s), losPremiosVanDeAUno(s)]).toEqual([false, false]);
+    laListaDeLaPantallaEs(() => ({ v3: { evento: "ab", tanda: 1 } }));
+    for (const s of [todos, turnos]) expect([puedenIrDeAUno(s), losPremiosVanDeAUno(s)]).toEqual([true, true]);
   });
 
   it("el sorteo y la vitrina la usan, cada uno con lo suyo: el sello en draw.ts y lo que se sellaría en ficha.ts", () => {

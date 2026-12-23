@@ -10,46 +10,39 @@
 <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -4 26 30"><g fill="%23e93d9c"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></g></svg>' />
 <style>
   /* La vuelta de la verificación de identidad. Suelta a propósito: Vercel la sirve tal cual, sin pasar por Vite, y no
-     carga nada del sitio ni del proveedor (así nunca hay dos copias del sitio con la misma sesión). Los colores son los
-     de src/styles.css (docs/marca.md). */
-  :root { --paper: #fff6e9; --card: #ffffff; --ink: #191919; --ink2: #4b4437; --magenta: #e93d9c; --teal: #00a896; --yellow: #ffc629; color-scheme: light; }
-  :root[data-theme="dark"] { --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --magenta: #ff5cb3; --teal: #17c3b2; --yellow: #ffd24d; color-scheme: dark; }
+     carga nada del sitio ni del proveedor (así nunca hay dos copias del sitio con la misma sesión). Los colores y la forma
+     de las piezas son los de src/sitio/base.css: sin borde, con las esquinas redondas y su canto de color abajo. */
+  :root { --paper: #fff6e9; --card: #ffffff; --ink: #191919; --ink2: #4b4437; --magenta: #e93d9c; --canto-magenta: #a81f6c; --teal: #00a896; --suave: #f1e7d6; --canto: #dccfb8; color-scheme: light; }
+  :root[data-theme="dark"] { --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --magenta: #ff5cb3; --canto-magenta: #a62e73; --teal: #17c3b2; --suave: #32284a; --canto: #0f0a1c; color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --magenta: #ff5cb3; --teal: #17c3b2; --yellow: #ffd24d; color-scheme: dark; }
+    :root:not([data-theme="light"]) { --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --magenta: #ff5cb3; --canto-magenta: #a62e73; --teal: #17c3b2; --suave: #32284a; --canto: #0f0a1c; color-scheme: dark; }
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { overflow-x: hidden; }
   body {
-    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px 16px;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 32px 16px;
     background: var(--paper); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  main {
-    width: 100%; max-width: 440px; text-align: center; padding: 32px 24px 28px;
-    background: var(--card); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink);
-  }
-  .llama { width: 96px; height: auto; overflow: visible; filter: drop-shadow(4px 4px 0 var(--ink)); }
-  .llama g { fill: var(--magenta); }
-  .listo { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: 18px auto 0; background: var(--teal); border: 3px solid var(--ink); }
-  .listo svg { width: 24px; height: 24px; }
+  main { width: 100%; max-width: 440px; text-align: center; padding: 34px 24px 32px; background: var(--card); border-radius: 26px; box-shadow: 0 9px 0 var(--canto); }
+  /* La llama que acompaña, con su silueta abajo mientras la imagen no llega. La silueta la escribe `scripts/llama-a-imagen.mjs`. */
+  .llama { width: 176px; height: 176px; margin: -20px auto -12px; background: url(/llama/festeja.webp?v=d9088a) center / contain no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cpath fill='%23ecdfcb' stroke='%238f7a5f' stroke-width='2' stroke-linejoin='round' d='M65 5l2 2-2 3 0 7 4 0 0 2 2 1-1 2 1 9-2 1 0 10 1 0 0 5 1 0 0 6 3 2 0 2 3 0 2-4 0-5 2 1-1 5-3 4 0 5 3 0 2-2 6 0 1-2 4-2 1-3 2 2-4 4-5 2 0 3-2 0-1 3-2 0 0 5-2 0-1 4-6 2 0 3-4 0 0 2-2 0 0 4-4-1 0 4-2 1 1 5-3 2-2 11 1 1-3 1 2-14-2-4-3 0-1 7-3 1-2 3-1 9-3 0 1-5 2-2 0-4 1 0 0-3-1 0 1-9-2-4-2-1-10 1 0-7 3-3 3 0 2-4 8-8 2 0 6-7 2 0 0-28-2-1 0-3-1 0-1-9 9-2 0-8zM49 11l3 1 0 3 2 1-1 1-1-2-4-1z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .listo { display: inline-grid; place-items: center; width: 52px; height: 52px; margin: 18px auto 0; background: var(--teal); border-radius: 50%; }
+  .listo svg { width: 28px; height: 28px; }
   h1 { font-size: clamp(28px, 7vw, 38px); font-weight: 900; letter-spacing: -0.02em; line-height: 1.1; margin-top: 14px; }
   p { font-size: 18px; color: var(--ink2); line-height: 1.5; margin-top: 12px; }
   p strong { color: var(--ink); }
-  .volver {
-    display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 22px; padding: 0 20px;
-    background: var(--magenta); color: #191919; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
-    font-size: 18px; font-weight: 900; text-decoration: none;
-  }
-  .volver:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
-  .volver:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
+  a { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  a:active { transform: translateY(6px); box-shadow: none; }
+  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+  .volver { min-height: 62px; margin-top: 24px; padding: 8px 20px; border-radius: 18px; background: var(--magenta); color: #191919; box-shadow: 0 7px 0 var(--canto-magenta); font-size: 21px; font-weight: 900; }
   .pies { display: flex; justify-content: center; }
-  .pies a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--ink); font-size: 16px; font-weight: 700; text-underline-offset: 3px; }
-  .pies a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
+  .pies a { min-height: 50px; padding: 6px 18px; border-radius: 15px; background: var(--suave); color: var(--ink); box-shadow: 0 5px 0 var(--canto); font-size: 17px; font-weight: 800; }
 </style>
 </head>
 <body>
 <main>
-  <svg class="llama" viewBox="-2 -4 26 30" aria-hidden="true"><g><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></g></svg>
-  <div class="listo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#191919" stroke-width="3.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <div class="llama" aria-hidden="true"></div>
+  <div class="listo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#191919" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
   <h1 id="titulo">Terminaste esta parte</h1>
   <p id="texto">Volvé a la página de Tinkazo y tocá <strong>Ya terminé</strong>.</p>
   <a class="volver" id="volver" href="/">Volver a Tinkazo</a>

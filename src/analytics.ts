@@ -19,12 +19,14 @@ const SCRIPT = "/_vercel/insights/script.js";
 /**
  * La dirección hasta la ruta: lo que va después (`?…`, `#…`) no sale. Un
  * enlace corto (`/c/<id>`) se cuenta como `/c/`: su id no tiene por qué
- * quedar anotado en ningún lado.
+ * quedar anotado en ningún lado. Una dirección con nombre (`/<nombre>`), como
+ * `/n/`: el nombre abre un evento y lo eligió otra persona. Las páginas
+ * llevan punto en su ruta, menos las de esta lista.
  */
 export function cleanUrl(url: string): string {
   try {
     const u = new URL(url);
-    return u.origin + (u.pathname.startsWith("/c/") ? "/c/" : u.pathname);
+    return u.origin + u.pathname.replace(/^\/([cv])\/.*/, "/$1/").replace(/^\/(?!(en|blog|prueba|c|v|vivo)\/?$)[^/.]+[/.]?$/, "/n/");
   } catch {
     return "";
   }

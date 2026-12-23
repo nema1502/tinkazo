@@ -86,6 +86,14 @@
  *
  * Con `--ficha momentos`, cualquiera de los recorridos mira la mesa por momentos en lugar de la ficha de siempre.
  *
+ * Con `--ficha mundo` (#773) el recorrido, los anchos de celular, la red que falla y `--momento` miran la pantalla del mundo, que tiene
+ * su propia lista de comprobaciones: ver `scripts/lib/flujo-mundo.mjs`. Un sitio armado con `VITE_MUNDO=1` abre siempre esa pantalla, y
+ * la de antes se mira en uno armado sin la variable. La orden exacta, de la cara nueva entera y de una pantalla a la vez:
+ *   VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 pnpm build && pnpm preview &
+ *   CDP_PORT=9684 node scripts/audit-flujo.mjs --ficha mundo --base http://localhost:4173 --temas dark --vistas celular --anchos none
+ *   CDP_PORT=9684 node scripts/audit-flujo.mjs --ficha mundo --base http://localhost:4173 --solo-anchos
+ *   CDP_PORT=9684 node scripts/audit-flujo.mjs --ficha mundo --base http://localhost:4173 --momento
+ *
  * Un Chrome a la vez y con su propio puerto: CDP_PORT=<puerto> node ...
  * Sale con código 1 si algo falla.
  */
@@ -103,12 +111,15 @@ import {
   motivoDeLugarIncorrecto,
   motivoDeTarjetasIncorrectas,
 } from "./lib/flujo-lugares.mjs";
-import { A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
+import { A_LA_MESA_JS, fichaPedida, pedirFicha } from "./lib/ficha.mjs";
+import { SELLADA_JS, recorridosDelMundo } from "./lib/flujo-mundo.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
 // `--ficha momentos`: la mesa por momentos (`?ficha=momentos`). Después de cargar la lista, en el celular se toca Seguir.
-pedirFicha(args);
+// `--ficha mundo`: la pantalla del mundo (`?mundo=1`), con su recorrido propio.
+pedirFicha(args, process.env, ["momentos", "mundo"]);
+const conMundo = fichaPedida(args) === "mundo";
 const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
@@ -154,7 +165,7 @@ if (args.includes("--llave")) {
 // aparece nada nuevo. Su propio recorrido, con la red lenta: ver `scripts/lib/auditoria-momento.mjs`.
 if (args.includes("--momento")) {
   const { auditarElMomento } = await import("./lib/auditoria-momento.mjs");
-  const codigo = await auditarElMomento({ base, out: opt("--out", "docs/capturas/flujo-momento"), lang, cdpPort: Number(process.env.CDP_PORT || 9222), selloMax });
+  const codigo = await auditarElMomento({ base, out: opt("--out", "docs/capturas/flujo-momento"), lang, cdpPort: Number(process.env.CDP_PORT || 9222), selloMax, conMundo });
   process.exit(codigo);
 }
 
@@ -200,8 +211,9 @@ const REAL = {
   // Con la lista vacía, "Pegar lista" (desde el 22 de octubre de 2026, diseño del onboarding).
   vacia: "#btn-pegar",
   lista: "#btn-freeze",
-  espera: "#btn-draw",
-  ronda: "#btn-draw",
+  // En el mundo la tecla que se ve es otra, y toca el botón de siempre, que ahí está escondido.
+  espera: conMundo ? "#mundo-sigue" : "#btn-draw",
+  ronda: conMundo ? "#mundo-sigue" : "#btn-draw",
   resultado: "#btn-again-sin",
   comprobante: "#btn-proof",
   siguiente: "#btn-freeze",
@@ -231,7 +243,8 @@ const MEDIR = (selReal) => `JSON.stringify((() => {
   const cab = document.querySelector('header');
   const arriba = cab && getComputedStyle(cab).position === 'sticky' ? Math.round(cab.getBoundingClientRect().bottom) : 0;
   const real = document.querySelector(${JSON.stringify(selReal)});
-  const barra = document.getElementById('siguiente');
+  // En el mundo no hay barra: su tecla está siempre a la vista.
+  const barra = document.body.hasAttribute('data-mundo-vivo') ? null : document.getElementById('siguiente');
   const sigBtn = document.getElementById('sig-btn');
   const pasos = [...document.querySelectorAll('#pasos li')].map((li) => ({ n: Number(li.dataset.paso), actual: li.classList.contains('actual'), hecho: li.classList.contains('hecho'), aria: li.getAttribute('aria-current'), marca: (li.querySelector('.p-n') || {}).textContent || '', texto: (li.querySelector('.p-t') || {}).textContent || '' }));
   // "Pegar lista" es la principal con la lista vacía y vuelve a ser un origen con la lista cargada; "Cómo se usa" no tiene
@@ -530,8 +543,9 @@ const MEDIR_RED = `JSON.stringify((() => {
   const cab = document.querySelector('header');
   const arriba = cab && getComputedStyle(cab).position === 'sticky' ? Math.round(cab.getBoundingClientRect().bottom) : 0;
   const bar = document.getElementById('siguiente');
-  const abajo = bar.classList.contains('on') ? Math.round(bar.getBoundingClientRect().top) : innerHeight;
   const f = document.getElementById('btn-freeze');
+  // En el mundo no hay barra: lo que dice la red va arriba de la tecla.
+  const abajo = document.body.hasAttribute('data-mundo-vivo') ? Math.round(f.getBoundingClientRect().top) : bar.classList.contains('on') ? Math.round(bar.getBoundingClientRect().top) : innerHeight;
   return {
     visible: cs.display !== 'none',
     texto: (c.textContent || '').trim().slice(0, 240),
@@ -539,7 +553,7 @@ const MEDIR_RED = `JSON.stringify((() => {
     top: Math.round(r.top), bottom: Math.round(r.bottom), arriba, abajo,
     boton: (f.textContent || '').trim(),
     botones: [...c.querySelectorAll('button')].map((b) => (b.textContent || '').trim()),
-    sellada: getComputedStyle(document.getElementById('sec-frozen')).display !== 'none',
+    sellada: ${SELLADA_JS},
   };
 })())`;
 
@@ -653,6 +667,12 @@ async function cajaYAccionAlaVista(page, quien, ctx) {
   await sleep(600);
   await quieto(page);
   const msg = JSON.parse(await page.eval(MEDIR_RED));
+  if (delMundo) {
+    const seLee = msg.visible && msg.top >= msg.arriba - 1 && msg.bottom <= msg.abajo + 1;
+    check(`${quien}: lo que dice la red se ve en la pantalla`, seLee, seLee ? `"${msg.texto.slice(0, 70)}"` : `queda en ${msg.top}–${msg.bottom}, la pantalla útil va de ${msg.arriba} a ${msg.abajo}`);
+    await delMundo.mirar(page, quien);
+    return { msg };
+  }
   const seVe = msg.visible && msg.top >= msg.arriba - 1 && msg.bottom <= msg.abajo + 1;
   check(`${quien}: lo que dice la red se ve en la pantalla`, seVe, seVe ? `"${msg.texto.slice(0, 70)}"` : `queda en ${msg.top}–${msg.bottom}, la pantalla útil va de ${msg.arriba} a ${msg.abajo}`);
   const m = await medir(page, REAL.lista);
@@ -711,7 +731,7 @@ async function falloDelSello(browser, vista, tema, completo) {
     if (completo) {
       // La red vuelve: a los 15 s la app vuelve a probar sola y, como la persona había apretado "Sellar la lista", sella.
       await page.send("Fetch.disable");
-      const sello = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", selloMax);
+      const sello = await page.waitFor(SELLADA_JS, selloMax);
       check(`${quien}: al volver la red, sella sola`, sello.ok, sello.ok ? `en ${(sello.elapsed / 1000).toFixed(0)} s` : `no selló en ${Math.round(selloMax / 1000)} s`);
     }
   } finally {
@@ -730,7 +750,7 @@ async function primerRpcCortado(browser, vista, tema) {
   try {
     await interceptar(page, ["*soroban-testnet.stellar.org*"], () => "fallar");
     await pulsar(page, { etiqueta, tema, celular }, REAL.lista, "sellar con el primer RPC caído");
-    const sello = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", selloMax);
+    const sello = await page.waitFor(SELLADA_JS, selloMax);
     check(`${quien}: sella igual, por el segundo`, sello.ok, sello.ok ? `en ${(sello.elapsed / 1000).toFixed(0)} s` : `no selló en ${Math.round(selloMax / 1000)} s`);
     const caja = JSON.parse(await page.eval(MEDIR_RED));
     check(`${quien}: no avisó nada de la red`, !caja.visible || !TEXTO.sinRpc.test(caja.texto), caja.texto.slice(0, 80));
@@ -891,7 +911,7 @@ async function porteroCalladoAlSortear(browser, vista, tema, completo) {
     const pendiente = await page.waitFor("!!document.querySelector('#pendiente [data-retomar-pendiente]')", 20000);
     hayFalla(!pendiente.ok, "Mis sorteos no ofreció retomar el sorteo sellado");
     await page.eval("document.querySelector('#pendiente [data-retomar-pendiente]').click(); true");
-    const listo = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none' && !document.getElementById('btn-draw').disabled", 20000);
+    const listo = await page.waitFor(`${SELLADA_JS} && !document.getElementById('btn-draw').disabled`, 20000);
     hayFalla(!listo.ok, "el sorteo retomado no quedó listo para lanzar");
     await quieto(page);
     const consultasAntes = pedidos.cupo;
@@ -980,6 +1000,7 @@ const leerGrande = (sel) => `JSON.stringify((() => {
  * resultado espera la ronda de 90 s: va solo en la primera pantalla. No manda nada: `sendTransaction` está cortado.
  */
 async function seguirSinSelloDeVerdad(page, ctx, completo, quien) {
+  if (delMundo) return delMundo.sinSello(page, ctx, completo, quien, { honesto, diceSinSello: DICE_SIN_SELLO });
   const { etiqueta, tema } = ctx;
   await pulsar(page, ctx, REAL.lista, "seguir sin sello (para seguir de verdad)");
   const confirma = await page.waitFor(`/Seguir igual|Continue anyway/.test(document.getElementById('btn-freeze').textContent)`, 10000);
@@ -1492,6 +1513,9 @@ async function anchosDeCelular(browser, ancho) {
   }
 }
 
+/** Con `--ficha mundo`, los recorridos de esa pantalla, con las ayudas de este auditor. */
+const delMundo = conMundo ? recorridosDelMundo({ base, outDir, lang, temas, selloMax, check, info, hayFalla, quieto, exigirModoPrueba, conectarCuentaDePrueba, sinTildes }) : null;
+
 async function main() {
   await mkdir(outDir, { recursive: true });
   console.log(`\nAuditando el flujo contra ${base}`);
@@ -1508,7 +1532,7 @@ async function main() {
           // Un Chrome nuevo por recorrido: cada uno es una persona que llega por primera vez, con su cuenta de prueba.
           const browser = await launch({ width: vista[1], height: vista[2] });
           try {
-            const r = await recorrer(browser, vista, tema, caso);
+            const r = await (delMundo?.recorrer ?? recorrer)(browser, vista, tema, caso);
             if (r.ok) {
               check(`${vista[0]} ${tema}${caso === "sin-resto" ? " (sin resto)" : ""}: sin excepciones`, r.page.exceptions.length === 0, r.page.exceptions.slice(0, 2).join(" | "));
               hecho = true;
@@ -1570,7 +1594,7 @@ async function main() {
   for (const ancho of soloFallos ? [] : anchos) {
     const browser = await launch({ width: ancho, height: 740 });
     try {
-      await anchosDeCelular(browser, ancho);
+      await (delMundo?.anchosDeCelular ?? anchosDeCelular)(browser, ancho);
     } finally {
       await browser.close();
     }

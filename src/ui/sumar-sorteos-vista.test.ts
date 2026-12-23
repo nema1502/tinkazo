@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { ponerPorEvento } from "../evento-cuenta";
 import type { Oferta } from "../stellar/alta-oferta";
 import { varsDelTotal } from "../stellar/alta-oferta";
 import { type DesdeDeLaHoja, type EntradaDeLaHoja, QR_MUY_PRONTO, TOPE_DE_PALABRAS, contarPalabras, vistaDeLaHoja, vistaDelQr } from "./sumar-sorteos-vista";
@@ -95,6 +96,33 @@ describe("la tabla de la hoja", () => {
     expect(v.aLaVista).toEqual(["Sumar sorteos", "Tus 5 del mes", "Dólares digitales", "0,50 dólares", "1 sorteo", "Tengo un cupón", "QR de tu banco", "Muy pronto", "Dame mis 5 sorteos"]);
     const en = vistaDeLaHoja({ ...entrada("cuenta", "unidad", true, true, false, false, "en"), elegida: "dolares", cantidad: 7 });
     expect(en.aLaVista).toEqual(["Add draws", "Your 5 this month", "Digital dollars", "US$3.50", "7 draws", "I have a coupon", "Your bank's QR", "Coming soon", "Pay US$3.50"]);
+  });
+
+  describe("con el evento entero contando como uno", () => {
+    afterEach(() => ponerPorEvento(false));
+
+    it("lo que se pide y lo que se compra son eventos, en los dos idiomas", () => {
+      ponerPorEvento(true);
+      expect(vistaDeLaHoja(entrada("cuenta", "unidad", true, true, false, false, "es")).aLaVista).toEqual(["Sumar eventos", "Tus 5 del mes", "Dólares digitales", "0,50 dólares", "1 evento", "Tengo un cupón", "QR de tu banco", "Muy pronto", "Dame mis 5 eventos"]);
+      const en = vistaDeLaHoja({ ...entrada("cuenta", "unidad", true, true, false, false, "en"), cantidad: 7 });
+      expect(en.aLaVista).toEqual(["Add events", "Your 5 this month", "Digital dollars", "US$3.50", "7 events", "I have a coupon", "Your bank's QR", "Coming soon", "Get my 5 events"]);
+    });
+
+    it("ninguna vista cuenta sorteos ni pasa de 25 palabras, en todas las combinaciones", () => {
+      ponerPorEvento(true);
+      for (const { e, caso } of todas()) {
+        const v = vistaDeLaHoja(e);
+        expect(contarPalabras(v.aLaVista), caso).toBeLessThanOrEqual(TOPE_DE_PALABRAS);
+        // Sortear en Prueba es otra cosa: no cuenta nada.
+        const prueba = v.alternativas.find((a) => a.accion === "prueba")?.texto;
+        for (const x of v.aLaVista.filter((y) => y !== prueba)) expect(x, caso).not.toMatch(/\bsorteos?\b|\bdraws?\b/iu);
+      }
+      for (const idioma of ["es", "en"] as const) {
+        const v = vistaDelQr(idioma);
+        expect(contarPalabras(v.aLaVista), idioma).toBeLessThanOrEqual(TOPE_DE_PALABRAS);
+        expect(v.aLaVista.join(" "), idioma).not.toMatch(/\bsorteos?\b|\bdraws?\b/iu);
+      }
+    });
   });
 
   it("lo que cuesta en la fila es lo que dice la tecla, para 1, 2, 7 y 50, en los dos idiomas", () => {

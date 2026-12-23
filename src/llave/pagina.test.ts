@@ -1,8 +1,9 @@
 import { webcrypto } from "node:crypto";
 import { Address, xdr } from "@stellar/stellar-sdk/base";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
+import { hablarDeEventos } from "../evento-textos";
 import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
 import type { Camino } from "./camino";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
@@ -183,6 +184,8 @@ interface OpcionesDelMundo {
   aparatoSinMirar?: boolean;
   /** Lo que el servicio dice de los topes de preparar aparatos. */
   topes?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
+  /** Lo que el servicio dice del evento de hoy, si cuenta el evento entero como uno. */
+  evento?: Record<string, unknown>;
   /** La sesión con la que la persona acaba de entrar, si todavía sirve para crear (#792). */
   sesionReciente?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["sesionReciente"];
 }
@@ -247,6 +250,7 @@ function mundo(o: OpcionesDelMundo = {}) {
           cupoMes: { sellos: 0, max: 20, liberaEn: T0 },
           regalo: { estado: libro.regalo, ...(libro.renovacion ? { renovacion: true } : {}) },
           topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null, ...libro.topes },
+          ...(o.evento ? { evento: o.evento } : {}),
         });
       }
       case "regalo":
@@ -438,6 +442,18 @@ const principal = (): HTMLButtonElement | null => {
   return b && !b.hidden ? b : null;
 };
 const LISTA = { huella: new Uint8Array(32).fill(7), huellaHex: "07".repeat(32), cantidad: 20, ganadores: 1, meta: "Una mochila" };
+/** Lo que contesta el servicio a quien tiene un evento abierto hace unas horas: hasta 49 premios más entran en él sin gastar. */
+const EVENTO_ABIERTO = {
+  prendida: true,
+  horas: 12,
+  tandas: 8,
+  premios: 50,
+  abierto: { faltaMs: 5 * 3_600_000, lleva: 1, quedan: 7 },
+  usa: [{ hasta: 49, usa: 0 }, { hasta: 300, usa: 1 }],
+  cortesia: 2,
+  lugar: true,
+  tope: { quedan: 11, max: 12, faltaMs: null },
+};
 /** Lo que sabe la página de una persona con Google en la red de prueba. */
 const DATOS_LLAVE: DatosDeLaPagina = { ingreso: "google", redDeLaPagina: "testnet", cuentaDelProveedorActiva: false, yaSello: false };
 
@@ -762,6 +778,28 @@ describe("el sello con la llave y sus finales", () => {
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
   });
 
+  it("contando por evento, el tope de la persona dice cuándo vuelve y el botón vuelve a la lista", async () => {
+    hablarDeEventos(true);
+    try {
+      const { m, fin } = await sellado({ guion: { sellar: ["cupo-mes"] } });
+      expect(fin).toEqual({ tipo: "fallo", fallo: "F4b-mes", hasta: T0 + 1 });
+      m.lp.mostrarFallo("F4b-mes", m.acciones, { hasta: m.reloj.t + 2 * 3_600_000 });
+      expect(armazon()?.textContent).toContain("Podés volver a sellar ");
+      expect(armazon()?.textContent).not.toContain("de otra forma");
+      expect(principal()?.textContent).toBe("Volver a la lista");
+      principal()?.dispatchEvent(clic());
+      expect(armazon()).toBeNull();
+      expect(m.otras).toEqual([]);
+      // El del mes vuelve justo al empezar un mes: ese no frena la otra forma de sellar.
+      const mes = new Date(m.reloj.t);
+      m.lp.mostrarFallo("F4b-mes", m.acciones, { hasta: Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1) });
+      expect(principal()?.textContent).toBe("Volver a la lista");
+      expect(armazon()?.textContent).toContain("Sellar de otra forma");
+    } finally {
+      hablarDeEventos(false);
+    }
+  });
+
   it("cancelar el desbloqueo es F1: Probar de nuevo es el botón grande a la primera y a la quinta, y la otra forma queda de texto (#792)", async () => {
     const { m, fin } = await sellado({ autenticador: { falla: { get: "NotAllowedError" } } });
     expect(fin).toEqual({ tipo: "fallo", fallo: "F1" });
@@ -916,8 +954,9 @@ describe("el sello con la llave y sus finales", () => {
 });
 
 describe("los fallos al preparar el aparato", () => {
-  async function prepararCon(o: OpcionesDelMundo) {
+  async function prepararCon(o: OpcionesDelMundo, premios?: number) {
     const m = mundo(o);
+    if (premios !== undefined) m.acciones.premios = () => premios;
     m.lp.abrirAparato(m.acciones);
     await calma();
     m.entregar();
@@ -1088,6 +1127,41 @@ describe("los fallos al preparar el aparato", () => {
     expect(m.otras).toEqual([{ cupon: true }]);
   });
 
+  describe("sin ningún evento más, con el servicio contando el evento entero como uno", () => {
+    beforeEach(() => void hablarDeEventos(true));
+    afterEach(() => void hablarDeEventos(false));
+
+    it("con el último abierto, un segundo aparato sigue hasta Sellar la lista: sin Te quedaste sin eventos y sin contar los que quedan", async () => {
+      for (const evento of [EVENTO_ABIERTO, { ...EVENTO_ABIERTO, usa: [{ hasta: 300, usa: 1 }] }]) {
+        const m = await prepararCon({ quedan: 0, regalo: "otro-camino", evento });
+        await calma(100);
+        expect(pantalla()).toBe("P3");
+        expect(armazon()?.textContent).not.toContain("Te quedaste sin eventos");
+        expect(armazon()?.textContent).not.toMatch(/Tenés (\d+|1) evento/u);
+        expect(principal()?.textContent).toBe("Sellar la lista");
+        expect(m.otras).toEqual([]);
+        pantallaAbierta()?.cerrar();
+      }
+    });
+
+    it("con el último abierto y una lista que no entra en él, lo dice antes del toque", async () => {
+      await prepararCon({ quedan: 0, regalo: "otro-camino", evento: EVENTO_ABIERTO }, 60);
+      expect(pantalla()).toBe("F8");
+      expect(armazon()?.textContent).toContain("Te quedaste sin eventos");
+      expect(principal()?.textContent).toBe("Usar un cupón");
+    });
+
+    it("sin ninguno abierto, o con uno que ya terminó, F8 como siempre", async () => {
+      const nuevo = { usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0 };
+      for (const evento of [{ ...EVENTO_ABIERTO, ...nuevo, abierto: null }, { ...EVENTO_ABIERTO, ...nuevo, abierto: { faltaMs: 0, lleva: 1, quedan: 7 } }]) {
+        await prepararCon({ quedan: 0, regalo: "otro-camino", evento });
+        expect(pantalla()).toBe("F8");
+        expect(armazon()?.textContent).toContain("Te quedaste sin eventos");
+        pantallaAbierta()?.cerrar();
+      }
+    });
+  });
+
   it("con el regalo para dar, P3 dice los sorteos que trajo", async () => {
     const m = await prepararCon({ quedan: 0, regalo: "disponible" });
     expect(pantalla()).toBe("P3");
@@ -1147,6 +1221,23 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
     expect(lugar.querySelector(".ll-panel-aparatos")?.textContent).toBe("Tus aparatos: Este celular.");
     expect(lugar.querySelector(".ll-panel-premios")?.textContent).toBe("Los premios en dólares van por tu cuenta de siempre.");
     lugar.remove();
+  });
+
+  it("sin ningún evento más y con el de hoy abierto, dice que sigue abierto; cuando termina, que no le quedan", async () => {
+    try {
+      const abierto = await conElPanel({ quedan: 0, regalo: "otro-camino", evento: EVENTO_ABIERTO });
+      expect(abierto.lugar.querySelector(".ll-panel-sorteos")?.textContent).toBe("Tu evento de hoy sigue abierto.");
+      // El mismo panel, vuelto a abrir a la noche.
+      const cerrado = { ...EVENTO_ABIERTO, abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0 };
+      const terminado = await conElPanel({ semilla: "a-la-noche", quedan: 1, evento: cerrado });
+      terminado.m.libro.quedan = 0;
+      terminado.m.lp.panel(terminado.lugar, terminado.m.acciones);
+      await calma();
+      expect([...terminado.lugar.querySelectorAll(".ll-panel-sorteos")].at(-1)?.textContent).toBe("No te quedan eventos.");
+      for (const { lugar } of [abierto, terminado]) lugar.remove();
+    } finally {
+      hablarDeEventos(false);
+    }
   });
 
   it("Ya no uso este aparato pide Google otra vez, marca la cuenta y este aparato deja de sellar", async () => {
@@ -2444,6 +2535,22 @@ describe("preparar al entrar con el ingreso propio (#557)", () => {
       expect(listo).toHaveBeenCalledTimes(1);
       expect(pantalla()).not.toBe("P3");
       expect(sellar).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("con el último evento abierto y ninguno más, preparado al entrar: la pantalla se cierra sola y no anota que se quedó sin", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo({ quedan: 0, regalo: "otro-camino", evento: EVENTO_ABIERTO });
+      const listo = vi.fn();
+      m.lp.prepararConSesion?.({ ...m.acciones, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBeUndefined();
+      expect(listo.mock.calls).toEqual([[null]]);
     } finally {
       vi.unstubAllEnvs();
     }

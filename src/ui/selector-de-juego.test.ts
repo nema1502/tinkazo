@@ -10,7 +10,7 @@ import { t } from "../i18n";
  * - sellar en el ensayo no pide la pantalla completa ni abre la espera en grande (en un sorteo de verdad, sí).
  */
 
-const h = vi.hoisted(() => ({ ensayo: false, pedir: vi.fn(), nombres: ["Ana", "Beto"] }));
+const h = vi.hoisted(() => ({ ensayo: false, pedir: vi.fn(), nombres: ["Ana", "Beto"], juegos: [] as { game: string; fits: boolean }[], pedidos: [] as unknown[][] }));
 
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
@@ -53,7 +53,7 @@ vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: (...a: unknown[])
 vi.mock("../games/engine", () => ({ preloadGame: () => undefined }));
 vi.mock("../games/pixi/kit/catalogo", () => ({ JUEGOS: [] }));
 vi.mock("./premios", () => ({ ponerPremio: () => undefined, recordarPremio: () => undefined }));
-vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: () => "race", rangoParaLeer: () => [0, 0], rangoVisible: () => [0, 0], recomendar: () => ({ games: [] }) }));
+vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: () => "race", rangoParaLeer: () => [0, 0], rangoVisible: () => [0, 0], recomendar: (...a: unknown[]) => (h.pedidos.push(a), { games: h.juegos }) }));
 vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
@@ -73,6 +73,7 @@ const RESULTADO = { beacon: { round: 1, randomness: "00", signature: "00" }, win
 beforeEach(() => {
   vi.resetModules();
   h.ensayo = false;
+  h.juegos = [];
   h.pedir.mockReset();
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
@@ -95,6 +96,43 @@ describe("el selector de juegos", () => {
     pintarNotaDelJuego();
     expect(nota().hidden).toBe(true);
     expect(alVer).not.toHaveBeenCalled();
+  });
+
+  it("junto al botón dice el juego que se va a ver: con más premios que carriles la carrera pasa a la ruleta, y se sabe antes de sortear", async () => {
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = { names: Array.from({ length: 30 }, (_, i) => `Persona ${i}`), listHash: "ab", ts: 1, at: "", prize: "", round: 77, numWinners: 8 };
+    const { elegirJuego, pintarJuego } = await import("./freeze"), dice = () => document.getElementById("juego-actual")?.textContent;
+    elegirJuego("race");
+    expect(dice()).toBe("race");
+    app.frozen = { ...app.frozen, numWinners: 9 };
+    pintarJuego();
+    expect(dice()).toBe("wheel");
+    expect(app.game).toBe("race");
+  });
+
+  it("en la espera, con nueve premios, la carrera no se ofrece y queda marcada la que sale", async () => {
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = { names: Array.from({ length: 30 }, (_, i) => `Persona ${i}`), listHash: "ab", ts: 1, at: "", prize: "", round: 77, numWinners: 9 };
+    h.juegos = ["race", "wheel", "pinata"].map((game) => ({ game, fits: true }));
+    const { juegosParaElegir } = await import("./freeze"), dice = () => juegosParaElegir().map((o) => [o.game, o.elegido]);
+    app.game = "race";
+    expect(dice()).toEqual([["wheel", true], ["pinata", false]]);
+    app.frozen = { ...app.frozen, numWinners: 8 };
+    expect(dice()).toEqual([["race", true], ["wheel", false], ["pinata", false]]);
+  });
+
+  it("en la espera de un orden de turnos la recomendación lo sabe, y con premios no", async () => {
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = { names: ["Ana", "Beto", "Nora"], listHash: "ab", ts: 1, at: "", prize: "Turnos de octubre", round: 77, numWinners: 3 };
+    const { juegosParaElegir } = await import("./freeze");
+    juegosParaElegir();
+    expect(h.pedidos.at(-1)).toEqual([3, 3, true]);
+    app.frozen = { ...app.frozen, prize: "Tres poleras" };
+    juegosParaElegir();
+    expect(h.pedidos.at(-1)).toEqual([3, 3, false]);
   });
 
   it("con el sorteo mirándose en celulares desde el QR, el juego se cambia igual y el cambio queda anotado", async () => {

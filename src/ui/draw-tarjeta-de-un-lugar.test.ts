@@ -11,6 +11,8 @@ import type { Game } from "../state";
  */
 
 const h = vi.hoisted(() => ({ pixi: true }));
+// La tarjeta es la del aparato con placa: sin ella la ruleta juega en el mundo dibujado y dice otra regla (gamecard-varios.test.ts).
+vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
 vi.mock("../protocol/quicknet", async (orig) => ({ ...(await orig<typeof import("../protocol/quicknet")>()), fetchRound: async () => null }));
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
@@ -62,6 +64,7 @@ vi.mock("../enlace-corto", () => ({
 }));
 
 const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva"];
+const PREMIOS = "1.er premio: Bici, 2.º premio: Gorra, 3.er premio: Taza, 4.º premio: Libro, 5.º premio: Lápiz";
 const BEACON = { round: 777, randomness: "ab".repeat(32), signature: "cd".repeat(48) };
 
 beforeEach(() => {
@@ -77,6 +80,7 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   document.body.innerHTML = "";
+  delete document.body.dataset.mundo;
   document.body.style.overflow = "";
 });
 
@@ -103,6 +107,22 @@ async function tarjetaDelLugar2(juego: Game, pixi: boolean): Promise<{ regla: st
   };
 }
 
+/** El celular de quien se sumó tarde, a la par de la sala: la tarjeta cuenta el orden en que salen, como la de ella. */
+describe("la tarjeta del celular, con la pantalla del mundo", () => {
+  it.each([[0, 1], [2, 3]] as const)("si la sala ya mostró %i, dice Premio %i de 5", async (antes, va) => {
+    h.pixi = true;
+    const { app } = await import("../state");
+    app.game = "race";
+    app.frozen = { names: [...NOMBRES, "Fito", "Gaby"], listHash: "00".repeat(32), ts: 1, at: "", prize: PREMIOS, round: 777, numWinners: 5 } as never;
+    app.drawn = { beacon: BEACON, winners: [2, 0, 4, 1, 3], revelados: antes || 1 } as never;
+    document.body.dataset.mundo = "1";
+    const { showALaPar } = await import("./draw");
+    showALaPar({ personas: 7, premios: 5, orden: false, resultado: new Promise(() => undefined), deAUno: true, premio: PREMIOS, antes });
+    // Salen del último lugar al primero.
+    expect(document.querySelector(".game-card .gc-premio")?.textContent).toBe(`${T.es.premioDeTotal(va, 5)} ${["Lápiz", "Libro", "Taza"][antes]}`);
+  });
+});
+
 describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
   it.each([
     ["la carrera con el motor nuevo", "race", true, "gcRace"],
@@ -118,7 +138,7 @@ describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
     expect(v.ya).toBe(T.es.yaGanaron(["Carla"], 0));
   });
 
-  it("con más premios de los que entran en el sapo, el show de cada lugar es la carrera que anunciaron la espera y la tarjeta", async () => {
+  it("con más premios de los que entran en el sapo, el show de cada lugar es la ruleta que anunciaron la espera y la tarjeta", async () => {
     h.pixi = true;
     const { app } = await import("../state");
     const nombres = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
@@ -127,7 +147,7 @@ describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
     app.drawn = { beacon: BEACON, winners: Array.from({ length: 13 }, (_, i) => i), revelados: 1 } as never;
     const { siguientePremio } = await import("./draw");
     siguientePremio();
-    expect(document.querySelector(".game-card .gc-regla")?.textContent).toBe(T.es.gcRace);
-    expect((app as { drawn: { juego?: string } | null }).drawn?.juego).toBe("race");
+    expect(document.querySelector(".game-card .gc-regla")?.textContent).toBe(T.es.gcWheel);
+    expect((app as { drawn: { juego?: string } | null }).drawn?.juego).toBe("wheel");
   });
 });

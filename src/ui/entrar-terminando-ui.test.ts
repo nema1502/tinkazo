@@ -181,6 +181,25 @@ describe("la ventana de entrar que abrió Cambiar de cuenta del sorteo de antes 
   });
 });
 
+describe("la ventana de entrar después de Tengo un cupón", () => {
+  const titulo = (): string => document.querySelector(".modal-card.login")?.textContent ?? "";
+  it("dice para qué se entra", async () => {
+    const { ui, t } = await cargar();
+    (await import("./cupon-paso")).pedirPasoDelCupon(true);
+    await ui.openPicker({ otras: true });
+    expect(titulo()).toContain("Entrá para usar tu cupón");
+    expect(titulo()).not.toContain(t("loginTitle"));
+  });
+
+  it("sin ese pedido dice lo de siempre", async () => {
+    const { ui, t } = await cargar();
+    (await import("./cupon-paso")).consumirPasoDelCupon();
+    await ui.openPicker({ otras: true });
+    expect(titulo()).toContain(t("loginTitle"));
+    expect(titulo()).not.toContain("Entrá para usar tu cupón");
+  });
+});
+
 describe("la puerta mientras se termina de entrar", () => {
   it("dice Terminando de entrar y ofrece Cancelar. Cancelar para al SDK y la puerta vuelve a como estaba, sin error", async () => {
     const { ui, t } = await cargar();

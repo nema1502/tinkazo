@@ -143,12 +143,12 @@ describe("Mandar sin el premio puesto es la ventana de siempre", () => {
   it("el monto inicial es todo el saldo, están los cuatro botones y nadie pregunta por otro envío, ni al mandar", async () => {
     const m = mundo({ enCamino: true });
     abrirMandar({ address: YO, saldo: SALDO }, m);
-    expect(cifra("monto")).toBe("121,5 dólares digitales");
+    expect(cifra("monto")).toBe("121,50 dólares digitales");
     expect(hayBotonesDeMonto()).toEqual([true, true, true, true]);
     expect(cifra("para")).toBeNull();
     await pegarLaDireccion();
     principal().click();
-    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 121,5 dólares digitales."));
+    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 121,50 dólares digitales."));
     expect(m.preparados[0]?.monto).toBe(SALDO);
     expect(m.preguntas).toBe(0);
     expect(m.orden).toEqual(["preparar", "enviar"]);
@@ -172,7 +172,7 @@ describe("Mandar sin el premio puesto es la ventana de siempre", () => {
     abrirMandar({ address: YO, saldo: SALDO, para: "Ana P." }, mundo());
     expect(cifra("para")).toBeNull();
     expect(document.querySelector(".dlg-cuerpo")?.textContent ?? "").not.toContain("Ana P.");
-    expect(cifra("monto")).toBe("121,5 dólares digitales");
+    expect(cifra("monto")).toBe("121,50 dólares digitales");
     expect(hayBotonesDeMonto()).toEqual([true, true, true, true]);
   });
 });
@@ -183,7 +183,7 @@ describe("Mandar con el premio puesto", () => {
     await vi.waitFor(() => expect(tresNumeros()).toEqual(CON_EL_PREMIO));
     expect(hayBotonesDeMonto()).toEqual([false, false, false, false]);
     expect(document.querySelector(".saldo-montos")).toBeNull();
-    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 121,5 dólares digitales.");
+    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 121,50 dólares digitales.");
     // Sin dirección todavía, Mandar está apagado y la línea no dice nada.
     expect(principal().textContent).toBe(t("saldoMandarOk"));
     expect(principal().disabled).toBe(true);
@@ -209,7 +209,7 @@ describe("Mandar con el premio puesto", () => {
     let saberQueHay: (c: CostoDelRetiro | null) => void = () => undefined;
     const m = mundo({ costo: () => new Promise((resolver) => (saberQueHay = resolver)) });
     abrirConPremio(m);
-    expect(cifra("monto")).toBe("40 dólares digitales");
+    expect(cifra("monto")).toBe("40,00 dólares digitales");
     tocar("pegar-dir");
     await vi.waitFor(() => expect(cifra("dir")).toBe(OTRA));
     // Hasta saber si hay costo no se manda nada.
@@ -224,24 +224,24 @@ describe("Mandar con el premio puesto", () => {
     const m = conCosto({ portapapeles: COBROS });
     abrirConPremio(m);
     await pegarLaDireccion();
-    expect(cifra("monto")).toBe("40 dólares digitales");
+    expect(cifra("monto")).toBe("40,00 dólares digitales");
     expect(cifra("sale")).toBeNull();
     await pegarOtro(m, "pegar-dir", OTRA);
     await vi.waitFor(() => expect(tresNumeros()).toEqual(CON_EL_PREMIO));
     await pegarOtro(m, "pegar-dir", COBROS);
-    await vi.waitFor(() => expect(cifra("monto")).toBe("40 dólares digitales"));
+    await vi.waitFor(() => expect(cifra("monto")).toBe("40,00 dólares digitales"));
   });
 
   it("sin costo, sale el premio justo, sin botones de monto", async () => {
     const m = mundo();
     abrirConPremio(m);
     await pegarLaDireccion();
-    expect(cifra("monto")).toBe("40 dólares digitales");
+    expect(cifra("monto")).toBe("40,00 dólares digitales");
     expect(tresNumeros()).toEqual([null, null, null]);
     expect(hayBotonesDeMonto()).toEqual([false, false, false, false]);
-    expect(estado()).toBe(`Vas a mandar 40 dólares digitales a ${cortaDe(OTRA)}.`);
+    expect(estado()).toBe(`Vas a mandar 40,00 dólares digitales a ${cortaDe(OTRA)}.`);
     principal().click();
-    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 40 dólares digitales."));
+    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 40,00 dólares digitales."));
     expect(m.preparados).toHaveLength(1);
     expect(m.preparados[0]?.monto).toBe(PREMIO);
     expect("costo" in (m.preparados[0] as object)).toBe(false);
@@ -303,7 +303,7 @@ describe("con el premio puesto y el saldo corto", () => {
     expect(principal().disabled).toBe(true);
     expect(document.querySelector('[data-mandar="pegar-dir"]')).toBeNull();
     expect(tresNumeros()).toEqual([null, null, null]);
-    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 40 dólares digitales.");
+    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 40,00 dólares digitales.");
     principal().click();
     await Promise.resolve();
     expect(m.preparados).toEqual([]);
@@ -335,7 +335,7 @@ describe("con el premio puesto y el saldo corto", () => {
     document.body.innerHTML = "";
     abrirConPremio(mundo(), { saldo: PREMIO });
     await pegarLaDireccion();
-    expect(cifra("monto")).toBe("40 dólares digitales");
+    expect(cifra("monto")).toBe("40,00 dólares digitales");
   });
 
   it("en inglés", async () => {
