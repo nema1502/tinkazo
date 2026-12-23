@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   fallos: [] as string[],
   historia: vi.fn(),
   primerOficial: vi.fn(),
+  practicar: vi.fn(() => true),
   /** El almacén de la pestaña no deja guardar la sesión de la llave. */
   pestanaBloqueada: false,
   /** La sesión de la llave en el almacén de la pestaña. */
@@ -102,7 +103,7 @@ vi.mock("../llave/carga", () => ({
   }),
 }));
 vi.mock("../llave/dispositivo", () => ({ revisarAparato: async () => h.aparato }));
-vi.mock("../ui/modo-ui", () => ({ marcarPrimerOficial: () => h.primerOficial() }));
+vi.mock("../ui/modo-ui", () => ({ marcarPrimerOficial: () => h.primerOficial(), practicarEnPrueba: () => h.practicar() }));
 vi.mock("../ui/history", () => ({ renderHistory: (q: string) => h.historia(q) }));
 vi.mock("../ui/llave-sello", () => ({
   laLlave: () =>
@@ -195,6 +196,7 @@ beforeEach(async () => {
   h.fallos = [];
   h.historia.mockReset();
   h.primerOficial.mockReset();
+  h.practicar.mockReset().mockReturnValue(true);
   h.pestanaBloqueada = false;
   h.enLaPestana = null;
   h.vencida = false;
@@ -1521,6 +1523,23 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     tocar("recibir-del-mes");
     await calma();
     expect(linea()).toBe(texto);
+  });
+
+  it("con el tope de sorteos lleno la tecla dice Sortear en Prueba y su toque pasa a Prueba. Si no se puede, no queda muda", async () => {
+    await entrar(puente());
+    const evento = { prendida: true, horas: 12, tandas: 8, premios: 50, lugar: true, abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0, tope: { quedan: 0, max: 12, vuelve: Date.now() + 3_600_000 } };
+    tecla.anotarDelMomento({ quedan: 4, evento, leida: true, de: TK });
+    const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
+    const datos = { red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: true, ganadores: 1 };
+    expect(tecla.teclaDe(datos)).toBe("en-prueba");
+    tecla.pintarLaTecla(btn, "en-prueba", "es");
+    expect(btn.textContent).toBe("Sortear en Prueba");
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    expect(h.practicar).toHaveBeenCalledTimes(1);
+    expect(linea()).toBeUndefined();
+    h.practicar.mockReturnValue(false);
+    tecla.tocarLaTecla(datos);
+    expect(linea()).toBe("No pudimos abrir esto. Revisá tu conexión y probá de nuevo.");
   });
 
   it.each(["recibir-del-mes", "abrir-preparar", "abrir-sumar"] as const)("si lo de la llave no está, %s no queda mudo: la línea dice que no se pudo", async (toque) => {

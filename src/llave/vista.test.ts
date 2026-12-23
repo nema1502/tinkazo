@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cuandoVuelve } from "../evento-cuando";
 import type { ResultadoDePreparar } from "./aparato";
 import { CODIGOS_DE_CEREMONIA } from "./ceremonia";
 import { MOTIVOS } from "./contrato-portero";
@@ -231,6 +232,20 @@ describe("la vista de cada pantalla", () => {
     });
     // Otro fallo no cambia por esto.
     expect(vistaDe({ p: "fallo", fallo: "F1", repetido: false, copiar: "no-abrio" }, "es", "celular").principal).toMatchObject({ accion: "probar-de-nuevo" });
+  });
+});
+
+describe("el tope de sorteos de la persona (F4b-mes)", () => {
+  it("si se sabe cuándo vuelve lo dice, y no manda a sellar de otra forma, que tampoco puede", () => {
+    const faltaMs = 40 * 86_400_000;
+    const v = vistaDe({ p: "fallo", fallo: "F4b-mes", repetido: false, faltaMs }, "es", "celular");
+    expect(v.lineas).toEqual([`La lista no se selló. Podés volver a sellar ${cuandoVuelve(Date.now() + faltaMs, "es")}.`]);
+    expect(v.principal).toEqual({ accion: "volver-a-la-lista", texto: "Volver a la lista" });
+    expect(v.secundario).toBeNull();
+    const en = vistaDe({ p: "fallo", fallo: "F4b-mes", repetido: false, faltaMs }, "en", "compu");
+    expect(en.lineas.join(" ")).toContain(`You can seal again ${cuandoVuelve(Date.now() + faltaMs, "en")}.`);
+    // Sin la hora, la de siempre.
+    expect(vistaDe({ p: "fallo", fallo: "F4b-mes", repetido: false }, "es", "celular")).toMatchObject({ principal: { accion: "otra-forma" }, lineas: [expect.stringContaining("Podés sellar de otra forma.")] });
   });
 });
 

@@ -46,7 +46,7 @@ import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { marcarToqueQueEspera } from "./toque-que-espera";
-import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
+import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { conSalida } from "../carga-con-salida";
@@ -1660,6 +1660,12 @@ async function seguir(
   if (fin.fallo === "F5b-perdida") {
     decirLlavePerdida(lp, acciones, btn, quien);
     return;
+  }
+  // El tope de la persona se llenó desde otro aparato: la tecla lo vuelve a leer, y al volver a la lista ya dice Sortear en Prueba. Con el
+  // sello todavía en curso no se lee nada (`releer`): se pide cuando la página queda quieta, que es apenas termina este toque.
+  if (fin.fallo === "F4b-mes" && fin.hasta !== undefined) {
+    if (tocoSellar()) document.addEventListener(AVISO_QUIETA, () => hacerDeLaTecla("releer"), { once: true });
+    else hacerDeLaTecla("releer");
   }
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
 }

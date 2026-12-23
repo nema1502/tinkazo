@@ -89,6 +89,23 @@ describe("con la compra en el build", () => {
     expect(JSON.stringify(init.headers ?? {})).not.toMatch(/Authorization/i);
   });
 
+  it("si el servicio cuenta el evento entero como uno, los paquetes fijos también dicen eventos", async () => {
+    document.body.innerHTML = cuerpo("precios.html");
+    const evento = { horas: 12, tandas: 8, tandasSinLlave: 2, premios: 50 };
+    await montarCobro({ pago: true, fetch: servidor({ ...VENTA, evento }), url: PORTERO });
+    expect(filas()).toEqual(["Tu primer paquete 3 eventos por 4 dólares Para usar en 90 días. Tu cuenta queda activada sin costo extra.", "Sumar eventos 10 eventos por 10 dólares Para usar en 365 días."]);
+    setLang("en");
+    expect(filas()[1]).toBe("Add events 10 events for US$10 To use within 365 days.");
+    // Una regla que no se entiende no cambia nada: ni acá ni en el resto de la página.
+    setLang("es");
+    document.body.innerHTML = cuerpo("precios.html");
+    await montarCobro({ pago: true, fetch: servidor({ ...VENTA, evento: { horas: 12 } }), url: PORTERO });
+    expect(filas()[1]).toContain("Sumar sorteos 10 sorteos oficiales");
+    document.body.innerHTML = cuerpo("precios.html");
+    await montarCobro({ pago: true, fetch: servidor({ red: "mainnet", pago: true, alta: null, paquetes: [], evento }), url: PORTERO });
+    expect(nota()).toBe("Ahora no hay eventos a la venta.");
+  });
+
   it("cada número que se ve sale del servidor, con coma en español y punto en inglés", async () => {
     document.body.innerHTML = cuerpo("precios.html");
     await montarCobro({ pago: true, fetch: servidor({ red: "mainnet", pago: true, alta: null, paquetes: [{ id: "p7", usdc: "7.5", sorteos: 7, dias: 45 }, { id: "p1", usdc: "1", sorteos: 1, dias: 1 }] }), url: PORTERO });

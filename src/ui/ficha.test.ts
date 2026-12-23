@@ -399,7 +399,9 @@ describe("la hoja de la ficha", () => {
 
   it("con Sumar sorteos al lado, lo que queda va adentro del botón: un solo botón, la etiqueta queda para el lector de pantalla", () => {
     // La etiqueta se esconde a la vista sin salir del árbol de accesibilidad, solo si el botón que la sigue la lleva.
-    expect(css).toMatch(/\.cupo-linea\[data-corta\]:has\(\+ \.cupo-sumar\[data-corta\]:not\(\[style\*="none"\]\)\) \{[^}]*clip-path: inset\(50%\)/);
+    expect(css).toMatch(/\.cupo-linea\[data-corta\]:not\(\[data-caben\]\):has\(\+ \.cupo-sumar\[data-corta\]:not\(\[style\*="none"\]\)\) \{[^}]*clip-path: inset\(50%\)/);
+    // Con cuántos sorteos entran, la línea se sigue viendo y dice solo eso: el botón no lo repite.
+    expect(css).toMatch(/\.cupo-linea\[data-corta\]\[data-caben\]::before \{ content: attr\(data-caben\); \}/);
     // El botón dice cuántos quedan con el más delante, y su nombre para el lector sigue siendo Sumar sorteos.
     expect(css).toMatch(/\.cupo-sumar\[data-corta\] \{[^}]*font-size: 0/);
     expect(css).toMatch(/\.cupo-sumar\[data-corta\]::after \{[^}]*content: attr\(data-corta\)/);

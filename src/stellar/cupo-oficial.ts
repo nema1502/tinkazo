@@ -1,5 +1,6 @@
 import { sorteosDelSello } from "./acceso-oficial";
-import { type EstadoDelPatrocinio, fechaOCercana } from "./patrocinador";
+import { conCuandoVuelve } from "../evento-cuando";
+import type { EstadoDelPatrocinio } from "./patrocinador";
 
 /**
  * Lo que se le dice a la persona de sus sorteos oficiales (diseño del cobro por uso, sección 6.4): cuántos le quedan, el
@@ -62,7 +63,7 @@ export function lineaDelCupoOficial(estado: EstadoDelPatrocinio | null, idioma: 
   if (estado?.rige === "portero" && estado.cupo.sellos.quedan <= 0) {
     // Sin el tope no hay número que decir: ante la duda, ninguna línea (la caja de la red ya explica el caso).
     if (estado.cupo.sellos.max <= 0) return null;
-    return poner(decir("cupoOfTopeMes"), { max: estado.cupo.sellos.max, fecha: fechaOCercana(estado.cupo.liberaEn, idioma, decir("errAnchor.cupoPronto")) });
+    return poner(conCuandoVuelve(decir("cupoOfTopeMes"), estado.cupo.liberaEn, idioma === "en" ? "en" : "es", decir("errAnchor.cupoPronto")), { max: estado.cupo.sellos.max });
   }
   const quedan = cuantosQuedan(s.quedan, decir, o.pago === true && s.quedan <= POCOS_SORTEOS);
   const vence = cuandoVencen(s, idioma, decir);

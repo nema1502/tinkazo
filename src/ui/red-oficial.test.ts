@@ -14,9 +14,10 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const LIBERA = Date.UTC(2026, 11, 1);
 
-const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false }));
+const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false, practicar: vi.fn(() => true) }));
 
 vi.mock("./wallet-ui", () => ({ canAnchor: () => true, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H" }) }));
+vi.mock("./modo-ui", () => ({ practicarEnPrueba: () => h.practicar() }));
 vi.mock("./anchor", () => ({ limpiarDetalle: () => undefined }));
 vi.mock("./detalle-error", () => ({ ponerDetalle: () => undefined }));
 vi.mock("./siguiente", () => ({ verError: () => undefined }));
@@ -72,6 +73,13 @@ const oficial = (sellos: number, acceso: boolean, quedan: number): EstadoDelPatr
   oficial: { acceso, sorteos: { quedan, proximoVence: null } },
 });
 
+/** Lo mismo, con el servicio que cuenta el evento entero como uno: con lugar para otro sello hoy, o sin él. */
+const conEvento = (lugar: boolean): EstadoDelPatrocinio => {
+  const e = oficial(9, true, 5) as Extract<EstadoDelPatrocinio, { rige: "portero" }>;
+  const evento = { prendida: true, horas: 12, tandas: 2, premios: 50, abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0, lugar, tope: { quedan: 9, max: 12, vuelve: null } };
+  return { ...e, oficial: { ...e.oficial, evento } } as EstadoDelPatrocinio;
+};
+
 const caja = (): HTMLElement => document.getElementById("red-estado") as HTMLElement;
 const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
 const visible = (): boolean => caja().style.display === "block";
@@ -86,6 +94,7 @@ beforeEach(async () => {
   h.consultas = 0;
   h.cobro = true;
   h.sinChequeo = false;
+  h.practicar.mockClear();
   r = await import("./red");
   sellar.mockClear();
   r.iniciarRed({ sellar });
@@ -207,5 +216,26 @@ describe("el chequeo de fondo con el cobro por uso apagado (VITE_ALTA sin prende
     await hayListaYMira();
     expect(visible()).toBe(true);
     expect(caja().dataset.caso).toBe("sin-patrocinio");
+  });
+});
+
+// Al final del archivo: cada prueba deja su página escuchando, y esta cambia lo que se sabe de la cuenta con la página quieta.
+describe("contando el evento entero como uno", () => {
+  it("si el servicio se queda sin lugar con la página quieta, la caja lo dice y la tecla pasa a Prueba. Con lugar otra vez, se va", async () => {
+    h.estado = conEvento(true);
+    await hayListaYMira();
+    expect(visible()).toBe(false);
+    h.estado = conEvento(false);
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
+    await vi.waitFor(() => expect(visible()).toBe(true), { timeout: 4000, interval: 20 });
+    expect(caja().textContent).toContain("Hoy ya hubo muchos sorteos y ahora no entra otro.");
+    expect(boton().textContent).toContain("Sortear en Prueba");
+    expect(r.alApretarSellar()).toBe(true);
+    expect(h.practicar).toHaveBeenCalledTimes(1);
+    expect(sellar).not.toHaveBeenCalled();
+    h.estado = conEvento(true);
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
+    await vi.waitFor(() => expect(visible()).toBe(false), { timeout: 4000, interval: 20 });
+    expect(r.hayAccionDeRed()).toBe(false);
   });
 });
