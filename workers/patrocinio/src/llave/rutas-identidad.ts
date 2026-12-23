@@ -182,7 +182,8 @@ const entrar: ManejadorLlave = async (p, c) => {
  * conciliador: si esa escritura falla, contesta igual, con el regalo cerrado (`Personas.hayRegalosSinConciliar`).
  *
  * Con el gratis por mes suma `gratisMes` (el mes del portero y lo que falta para que cambie, como `/v1/alta/estado`) y, en el
- * regalo, `renovacion` si lo que le toca a la persona es el de un mes siguiente al primero.
+ * regalo, `renovacion` si lo que le toca a la persona es el de un mes siguiente al primero. Con el evento que cuenta como uno, y solo
+ * a quien pide `?evento=1`, suma `evento`.
  */
 const estado: ManejadorLlave = async (p, c) => {
   const s = await sesionDe(p.sesion, c);
@@ -194,11 +195,14 @@ const estado: ManejadorLlave = async (p, c) => {
   if (!v.ok) return v.respuesta;
   const persona = v.fila.persona;
   const ajuste = ajustesDe(c);
-  const cupo = c.cupos.consultar(persona, ahora, limitesDeTitular(c.cfg, ajuste));
+  const lim = limitesDeTitular(c.cfg, ajuste);
+  const cupo = c.cupos.consultar(persona, ahora, lim);
   const q = c.cupos.quedanDeLaBolsa(persona, ahora);
   const t = topesDeCrear(personas.filasParaTopes(persona), ahora);
   const regalo = personas.estadoDelRegalo({ persona, huella: v.fila.huella_correo, ...reglasDelRegalo(c, grupo) }, ahora);
   const renovacion = c.cfg.gratisMes && regalo !== "dado" && personas.tieneRegalo(persona);
+  // El evento de hoy, solo si el sitio lo entiende (`?evento=1`) y hay algo que decir.
+  const evento = p.evento === true ? c.cupos.eventoDe({ cuenta: "", titular: persona }, ahora, lim) : null;
   // Las cuentas de antes, solo si hay algo que decir y sus tablas están.
   const antes = unionesListas(c.tablas) ? new Uniones(c.sql).antesDe(persona, v.fila.huella_correo) : null;
   const cuerpo: RespuestaEstado = {
@@ -209,6 +213,7 @@ const estado: ManejadorLlave = async (p, c) => {
     topes: { activas: t.activas, maxActivas: t.maxActivas, puedeCrear: t.puedeCrear, proximaEn: t.proximaEn },
     ...(c.cfg.gratisMes ? { gratisMes: mesDelGratis(ahora) } : {}),
     ...(antes ? { antes } : {}),
+    ...(evento ? { evento } : {}),
   };
   return { estado: 200, cuerpo: { ...cuerpo } };
 };

@@ -8,6 +8,7 @@
  * (`lista`). Los de guardar la llave (`sinLista`) no hablan de ninguna lista: no hubo sello (#656). Nada técnico a la vista: los
  * textos viven en `textos.ts` y su prueba los vigila.
  */
+import { cuandoVuelve } from "../evento-cuando";
 import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
@@ -354,6 +355,11 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
           principal: { accion: "otra-forma", texto: tx(TEXTO_DE_LA_ACCION["otra-forma"]) },
           secundario: { accion: "probar-de-nuevo", texto: tx(TEXTO_DE_LA_ACCION["probar-de-nuevo"]) },
         };
+      }
+      // El tope de sorteos de la persona con su hora. Es de la persona: de otra forma tampoco puede, y la tecla ya ofrece Prueba.
+      if (pantalla.fallo === "F4b-mes" && pantalla.faltaMs !== undefined && pantalla.faltaMs > 0) {
+        const linea = tx("llF4bMesCuando").replace("{cuando}", cuandoVuelve(Date.now() + pantalla.faltaMs, idioma));
+        return { ...v, lineas: [`${tx("llNoSeSello")} ${linea}`], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") }, secundario: null };
       }
       // F3-incierto con lo que falta para poder saberlo, en palabras simples.
       return pantalla.fallo === "F3-incierto" && pantalla.faltaMs !== undefined ? { ...v, lineas: [lineaDelIncierto(pantalla.faltaMs, idioma)] } : v;

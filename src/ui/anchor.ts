@@ -948,8 +948,8 @@ async function errorDelAncla(e: unknown, paso?: PasoDelError, ganadores?: number
     if (!texto || texto === clave || (alGuardar && tipo === "unknown")) return { texto: t(alGuardar ? "grabNoSePudo" : "errAnchor.unknown"), clave: tipo };
     // El cupo dice cuándo vuelve; si el día no es uno que se pueda decir, "primero del mes que viene".
     if (esNoDelPortero(e) && texto.includes("{fecha}")) {
-      const { fechaOCercana } = await import("../stellar/patrocinador");
-      texto = texto.split("{fecha}").join(fechaOCercana((e as unknown as { liberaEn?: unknown }).liberaEn, getLang(), t("errAnchor.cupoPronto")));
+      const { conCuandoVuelve } = await import("../evento-cuando");
+      texto = conCuandoVuelve(texto, (e as unknown as { liberaEn?: unknown }).liberaEn, getLang(), t("errAnchor.cupoPronto"));
     }
     const dicho = texto.split("{fecha}").join(t("errAnchor.cupoPronto")).split("{tope}").join(String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
     // Con el sorteo sin guardar, no se pierde: queda en Mis sorteos para guardarlo después (el del tope del mes ya lo dice).

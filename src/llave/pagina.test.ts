@@ -3,6 +3,7 @@ import { Address, xdr } from "@stellar/stellar-sdk/base";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
+import { hablarDeEventos } from "../evento-textos";
 import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
 import type { Camino } from "./camino";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
@@ -760,6 +761,23 @@ describe("el sello con la llave y sus finales", () => {
     const { m, fin } = await sellado({ guion: { sellar: [caso] } });
     expect(fin).toEqual({ tipo: "fallo", fallo });
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
+  });
+
+  it("contando por evento, el tope de la persona dice cuándo vuelve y el botón vuelve a la lista", async () => {
+    hablarDeEventos(true);
+    try {
+      const { m, fin } = await sellado({ guion: { sellar: ["cupo-mes"] } });
+      expect(fin).toEqual({ tipo: "fallo", fallo: "F4b-mes", hasta: T0 + 1 });
+      m.lp.mostrarFallo("F4b-mes", m.acciones, { hasta: m.reloj.t + 2 * 3_600_000 });
+      expect(armazon()?.textContent).toContain("Podés volver a sellar ");
+      expect(armazon()?.textContent).not.toContain("de otra forma");
+      expect(principal()?.textContent).toBe("Volver a la lista");
+      principal()?.dispatchEvent(clic());
+      expect(armazon()).toBeNull();
+      expect(m.otras).toEqual([]);
+    } finally {
+      hablarDeEventos(false);
+    }
   });
 
   it("cancelar el desbloqueo es F1: Probar de nuevo es el botón grande a la primera y a la quinta, y la otra forma queda de texto (#792)", async () => {

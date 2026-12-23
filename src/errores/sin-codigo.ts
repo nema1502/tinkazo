@@ -32,7 +32,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
      eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon eqpErrOcupada
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
-  ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
+  ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos porteroSinLugar cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
   ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer`),
   ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),

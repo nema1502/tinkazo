@@ -1661,6 +1661,8 @@ async function seguir(
     decirLlavePerdida(lp, acciones, btn, quien);
     return;
   }
+  // El tope de la persona se llenó desde otro aparato: la tecla lo vuelve a leer, y al volver a la lista ya dice Sortear en Prueba.
+  if (fin.fallo === "F4b-mes" && fin.hasta !== undefined) hacerDeLaTecla("releer");
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
 }
 

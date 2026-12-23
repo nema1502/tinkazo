@@ -207,7 +207,7 @@ const orden: ManejadorLlave = async (p, c) => {
       freno: () => {
         if (d.fueraDelPiloto()) return "fuera-del-piloto";
         if (enPausa(c)) frenado.por = "pausa";
-        else if (c.cupos.gastoDeBolsa("sello", ahora) >= limitesDeTitular(c.cfg, ajuste).topeGeneral) frenado.por = "bolsa";
+        else if (c.cupos.sinLugarParaVender(persona, ahora, limitesDeTitular(c.cfg, ajuste))) frenado.por = "bolsa";
         return frenado.por ? "altas-pausadas" : null;
       },
     },
@@ -275,7 +275,7 @@ const comprado: ManejadorLlave = (_p, c) => {
   const ajuste = (clave: string) => c.cupos.ajuste(clave);
   const abierta =
     libre && !!d.cobros && !!d.destino && !!d.lector && d.ventaAbierta() && ajuste(AJUSTE_VENTA_PAUSADA) !== "1" && !d.fueraDelPiloto() && vendibleConLaLlave(c.cfg.precios).length > 0;
-  const venta = abierta && c.cupos.gastoDeBolsa("sello", c.reloj()) < limitesDeTitular(c.cfg, ajuste).topeGeneral;
+  const venta = abierta && !c.cupos.sinLugarParaVender(null, c.reloj(), limitesDeTitular(c.cfg, ajuste));
   // `bolsa` (#570): este portero junta los sorteos de una persona y los de sus cuentas de antes unidas en una sola bolsa, que se
   // usa desde los dos caminos. Solo si unir puede salir de verdad (`porQueNoSeUne`), con la columna del pagador (sin ella no hay
   // bolsa) y sin la llave ni las altas en pausa: con eso el sitio ofrece la llave también a quien ya usaba su cuenta del

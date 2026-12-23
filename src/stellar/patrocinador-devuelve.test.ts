@@ -146,6 +146,18 @@ describe("lo que el portero dice del sello que falló (devolucionDeEsteIntento)"
     }
   });
 
+  it("contando por evento, el que no había gastado nada también está resuelto, y contando sorteos nunca se dice que volvió uno", async () => {
+    const f = () => contesta(200, { ...CUPO, devuelve: true, devuelto: false, sinNadaQueDevolver: true });
+    const { ponerPorEvento } = await import("../evento-cuenta");
+    expect((await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: f() }))?.devuelto).toBe(false);
+    ponerPorEvento(true);
+    try {
+      expect((await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: f() }))?.devuelto).toBe(true);
+    } finally {
+      ponerPorEvento(false);
+    }
+  });
+
   it("si no llega o llega un no (429, 500, 503, un cuerpo ilegible), es null y queda la promesa de antes de esa cuenta", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     const caido = vi.fn(async () => {
