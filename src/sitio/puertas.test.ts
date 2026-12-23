@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { JUEGOS } from "./paginas/portada";
+import { TEXTOS_COSTOS } from "../costos-textos";
+import { T } from "../i18n";
+import { paginaNueva, PAGINAS } from "./en-el-build";
+import type { Entorno } from "./prendido";
+import { sinFlecha, TEXTOS_SITIO } from "./textos";
+
+/**
+ * Las páginas que quedaban con la cara de antes. Lo que más importa: que ninguna pierda una palabra de las de hoy sin que se note, que
+ * lo que hay que tocar esté primero, y que lo que su código busca siga en su lugar.
+ */
+const ENV: Entorno = { VITE_SITIO_NUEVO: "1" };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
+const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
+const leer = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
+const nueva = (archivo: string): Document => {
+  const html = paginaNueva(archivo, deHoy(archivo), ENV, es);
+  if (html === null) throw new Error(`${archivo} no tiene su cara nueva`);
+  return leer(html);
+};
+const claveDe = (x: Element): string => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "";
+const claves = (d: ParentNode): string[] => [...d.querySelectorAll("[data-i], [data-i-html]")].map(claveDe);
+const llano = (v: string): string => sinFlecha(v.replace(/\s+/g, " ").trim());
+
+const PUERTAS = ["sorteo-para-eventos.html", "sorteo-en-clase.html", "sorteo-para-meetup.html", "ruleta-de-nombres.html", "sorteo-verificable.html"];
+
+describe.each(PUERTAS)("%s, la puerta de quien busca", (archivo) => {
+  it("dice todo lo de hoy, con las mismas palabras y en el mismo orden", () => {
+    const hoy = leer(deHoy(archivo)).querySelector("main") as Element, ahora = nueva(archivo).querySelector("main") as Element;
+    // Volver a sortear era un renglón al pie que llevaba a la portada: ahí va ahora el botón de sortear.
+    // La foto de eventos cambió, y lo que decía de la de antes ya no se ve en la nueva.
+    const esperadas = claves(hoy).filter((k) => k !== "backHome" && k !== "sorEvImgCap");
+    expect(esperadas.length).toBeGreaterThan(20);
+    expect(esperadas.filter((k) => !claves(ahora).includes(k))).toEqual([]);
+    for (const k of esperadas) {
+      const de = (raiz: Element): string => llano(raiz.querySelector(`[data-i="${k}"], [data-i-html="${k}"]`)?.textContent ?? "");
+      expect(de(ahora), k).toBe(de(hoy));
+    }
+    const orden = (raiz: Element): string[] => [...raiz.querySelectorAll("h2[data-i], h3[data-i]")].map(claveDe).filter((k) => esperadas.includes(k));
+    expect(orden(ahora)).toEqual(orden(hoy));
+  });
+
+  it("lleva a todos los lugares a los que llevaba, con sus mismas anclas", () => {
+    const hoy = leer(deHoy(archivo)), ahora = nueva(archivo), destinos = (d: Document): Set<string | null> => new Set([...d.querySelectorAll("main a")].map((a) => a.getAttribute("href")));
+    const sigue = destinos(ahora);
+    expect([...destinos(hoy)].filter((h) => h !== "/" && h !== "/#sortear" && !sigue.has(h))).toEqual([]);
+    expect([...hoy.querySelectorAll("main [id]")].map((x) => x.id).filter((id) => !ahora.getElementById(id))).toEqual([]);
+  });
+
+  it("arriba va lo que vino a buscar, su botón antes que ninguno y su juego", () => {
+    const doc = nueva(archivo), entrada = doc.querySelector(".s-puerta") as Element, teclas = entrada.querySelectorAll(".s-tecla");
+    expect(entrada.querySelector("h1")?.textContent).toBe(leer(deHoy(archivo)).querySelector("h1")?.textContent);
+    expect(teclas).toHaveLength(1);
+    expect(entrada.querySelector("a")).toBe(teclas[0]);
+    const foto = entrada.querySelector<HTMLImageElement>(".s-ventana img");
+    expect(foto?.getAttribute("fetchpriority")).toBe("high");
+    expect(foto?.alt.length).toBeGreaterThan(5);
+    // El botón abre la herramienta, y si elige un juego es el de la foto y uno de los que se ofrecen.
+    const adonde = new URL(teclas[0]?.getAttribute("href") ?? "", "https://sitio.example.org"), juego = adonde.searchParams.get("juego");
+    expect([adonde.pathname, adonde.hash]).toEqual(["/", "#sortear"]);
+    if (juego !== null) {
+      expect(JUEGOS.map(([id]) => id)).toContain(juego);
+      expect(foto?.getAttribute("src")).toBe(`/mundos/${juego}.webp`);
+    }
+    // El de abajo hace lo mismo.
+    expect(new Set([...doc.querySelectorAll("main .s-tecla")].map((a) => a.getAttribute("href"))).size).toBe(1);
+  });
+
+  it("la foto dice lo que se ve en ella, en los dos idiomas, y no solo el nombre del juego", () => {
+    const foto = nueva(archivo).querySelector<HTMLImageElement>(".s-ventana img"), k = foto?.getAttribute("data-i-alt") ?? "";
+    expect(foto?.alt).toBe(es[k]);
+    for (const dice of [es[k], en[k]]) expect(String(dice).split(" ").length, k).toBeGreaterThan(5);
+    // Las llamas esperan la largada: ni pantalla, ni sala, ni nombres.
+    if (foto?.getAttribute("src") === "/mundos/race.webp") expect(`${foto.alt} ${nueva(archivo).querySelector("figcaption")?.textContent ?? ""}`).not.toMatch(/pantalla|sala/i);
+  });
+
+  it("en el celular el fondo, que no se ve, no se baja ni le gana el turno a la foto", () => {
+    const fondo = nueva(archivo).querySelector(".s-puerta > .s-atras picture") as Element, primera = fondo.querySelector("source");
+    expect([primera?.getAttribute("media"), primera?.getAttribute("srcset")?.slice(0, 15)]).toEqual(["(max-width: 759px)", "data:image/gif;"]);
+    expect(fondo.querySelector("img")?.hasAttribute("fetchpriority")).toBe(false);
+  });
+
+  it("su lugar en el pie queda marcado y a la vista", () => {
+    const aca = nueva(archivo).querySelectorAll('.s-pie a[aria-current="page"]');
+    expect([...aca].map((a) => a.getAttribute("href"))).toEqual([`/${archivo}`]);
+    expect(aca[0]?.closest("details")?.hasAttribute("open")).toBe(true);
+  });
+});
+
+it("la de la ruleta y la de clase abren con la ruleta", () => {
+  for (const archivo of ["ruleta-de-nombres.html", "sorteo-en-clase.html"]) expect(nueva(archivo).querySelector(".s-puerta .s-tecla")?.getAttribute("href"), archivo).toBe("/?juego=wheel#sortear");
+});
+
+it("la de comprobar lleva al mismo sorteo de verdad que la portada", () => {
+  const real = leer(deHoy("index.html")).querySelector('[data-i="confReal"]')?.getAttribute("href");
+  expect(real).toMatch(/^\/verificar\.html#/);
+  expect([...nueva("sorteo-verificable.html").querySelectorAll(".s-puerta a")].map((a) => a.getAttribute("href"))).toContain(real);
+});
+
+it("si una de esas páginas cambia de forma, el armado se frena en vez de perder algo", () => {
+  const armar = (archivo: string, de: string, a: string): (() => unknown) => () => paginaNueva(archivo, deHoy(archivo).replace(de, a), ENV, es);
+  expect(armar("sorteo-en-clase.html", "<article><h3", "<div><h3")).toThrow("tarjetas");
+  expect(armar("sorteo-en-clase.html", 'data-i="backHome"', 'data-i="otra"')).toThrow("vuelta a la portada");
+});
+
+it("la llama que se repite en las tarjetas de mesa no ocupa lugar: con un renglón de más se imprimían en dos hojas", () => {
+  const molde = nueva("sorteo-para-meetup.html").querySelector(".s-contenido symbol#kit-llama")?.closest("svg");
+  expect(molde?.getAttribute("style")).toBe("position:absolute");
+  // Los demás estilos escritos a mano eran del aspecto de antes.
+  for (const archivo of [...PUERTAS, "seguridad.html"]) expect(nueva(archivo).querySelectorAll(".s-contenido > section[style], .s-contenido :is(p, ul, .row, .notas)[style]").length, archivo).toBe(0);
+});
+
+describe("lo que se abre desde el celular", () => {
+  it.each(["equipos.html", "confirmar.html", "costos.html", "marca.html", "escucha.html"])("%s conserva cada lugar donde escribe su código y cada texto de hoy", (archivo) => {
+    const hoy = leer(deHoy(archivo)), ahora = nueva(archivo), ids = [...hoy.querySelectorAll("main [id]")].map((x) => x.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.filter((id) => ahora.querySelectorAll(`[id="${id}"]`).length !== 1)).toEqual([]);
+    expect(claves(hoy.querySelector("main") as Element).filter((k) => !claves(ahora).includes(k))).toEqual([]);
+    // Su código es el de hoy y va primero.
+    const guion = hoy.querySelector("script[type=module]")?.getAttribute("src");
+    expect(ahora.querySelector("script[type=module]")?.getAttribute("src")).toBe(guion);
+  });
+
+  it("el registro de un equipo es el de hoy, con sus campos en el mismo orden y nada escondido de más", () => {
+    const forma = (d: Document): string[] => [...d.querySelectorAll("main :is(section, form, input, button, label, small, a, h1, h2, p)[id], main label")].map((x) => `${x.tagName} ${x.id || x.getAttribute("for") || ""} ${String(x.hasAttribute("hidden"))}`);
+    expect(forma(nueva("equipos.html"))).toEqual(forma(leer(deHoy("equipos.html"))));
+  });
+
+  it("el aviso del registro está siempre para el lector de pantalla: escondido mientras no dice nada, no se anunciaba", () => {
+    expect(nueva("equipos.html").getElementById("eqp-msg")?.getAttribute("aria-live")).toBe("polite");
+    expect(readFileSync(resolve("src/sitio/desde-un-enlace.css"), "utf8")).not.toMatch(/eqp-msg[^{]*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/);
+  });
+
+  it("en el Amigo secreto las dos partes nacen escondidas, y cada una tiene su titular", () => {
+    const doc = nueva("confirmar.html");
+    for (const id of ["c-error", "c-ok"]) {
+      const parte = doc.getElementById(id) as HTMLElement;
+      expect(parte.hidden, id).toBe(true);
+      expect(parte.querySelectorAll('h1, [role="heading"][aria-level="1"]'), id).toHaveLength(1);
+    }
+  });
+
+  it("la página que no existe dice qué pasó y lleva a sortear, a comprobar y a la portada", () => {
+    const doc = nueva("404.html"), salidas = [...doc.querySelectorAll("main a")].map((a) => a.getAttribute("href"));
+    expect(salidas).toEqual(["/#sortear", "/sorteo-verificable.html", "/"]);
+    // Lo que decía y a dónde llevaba sigue estando: el aviso del enlace cortado, y las tres páginas en el menú y en el pie.
+    for (const l of ["es", "en"] as const) expect(llano(deHoy("404.html"))).toContain(TEXTOS_SITIO[l].sNoEstaB);
+    for (const p of ["juegos", "como-funciona", "precios"]) expect(doc.querySelector(`.s-pie a[href="/${p}.html"]`), p).not.toBeNull();
+    expect(doc.head.querySelector("style")).toBeNull();
+    expect(doc.documentElement.dataset.tituloClave).toBe("sNoEstaT");
+    // Una dirección mal escrita puede decir cualquier cosa: su código no la cuenta ni lee la cuenta de nadie.
+    expect(readFileSync(resolve("src/sitio/no-esta.ts"), "utf8")).not.toMatch(/analytics|"\.\.\/pagina"/);
+  });
+
+  it("la mesa de la música sigue suelta: sin menú, sin pie y sin nada que la muestre en un buscador", () => {
+    const doc = nueva("escucha.html");
+    expect([...doc.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/"]);
+    expect(doc.querySelector("footer, .s-pie, .topnav")).toBeNull();
+    expect(doc.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+  });
+
+  it("a los costos y a la mesa de la música no lleva ninguna página, y los costos siguen fuera de los buscadores", () => {
+    expect(nueva("costos.html").head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+    for (const archivo of ["index.html", ...Object.keys(PAGINAS)]) expect([...nueva(archivo).querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "").filter((h) => /costos|escucha/.test(h)), archivo).toEqual([]);
+  });
+
+  it("el kit de marca lleva a las mismas descargas, con el mismo nombre de archivo y en el mismo orden", () => {
+    const bajan = (d: Document): string[] => [...d.querySelectorAll("main a[download]")].map((a) => ["href", "download", "data-href", "data-download"].map((x) => a.getAttribute(x) ?? "").join(" "));
+    expect(bajan(nueva("marca.html")).length).toBeGreaterThan(100);
+    expect(bajan(nueva("marca.html"))).toEqual(bajan(leer(deHoy("marca.html"))));
+    const fotos = (d: Document): string[] => [...d.querySelectorAll("main img")].map((i) => i.getAttribute("src") ?? "").filter((s) => !s.startsWith("/mundos/"));
+    expect(fotos(nueva("marca.html"))).toEqual(fotos(leer(deHoy("marca.html"))));
+  });
+});

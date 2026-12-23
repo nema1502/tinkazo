@@ -267,7 +267,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
         const otraVez = o.otraVezLaLlave;
         const probar = document.createElement("button");
         probar.type = "button";
-        probar.className = "login-modo";
+        probar.className = "login-modo in-probar";
         probar.textContent = tx("inProbar");
         probar.addEventListener("click", () => {
           probar.remove();
@@ -291,7 +291,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
     // Probar de nuevo va con los botones, fuera de la línea que se anuncia, y uno solo.
     const otra = document.createElement("button");
     otra.type = "button";
-    otra.className = "login-modo";
+    otra.className = "login-modo in-probar";
     otra.textContent = tx("inProbar");
     const probar = (): void => {
       aviso.replaceChildren();

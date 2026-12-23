@@ -1,7 +1,7 @@
 import "./styles.css";
 import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
-import { adelantarLaCarga, cargarEstilosDeLaHerramienta } from "./herramienta-carga";
+import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
@@ -18,13 +18,15 @@ import { initPlegables } from "./ui/plegable";
 import { iniciarCupo } from "./ui/cupo-patrocinio";
 import { iniciarCupon } from "./ui/cupon-enlace-entorno";
 import { alApretarSellar, iniciarRed } from "./ui/red";
+import { seTocoSellar } from "./ui/logo-a-tiempo";
+import { hayToqueQueEspera } from "./ui/toque-que-espera";
 import { montarPremios } from "./ui/premios";
 import { montarAvisoDePlata } from "./ui/premio-plata";
 import { montarGanadores, ponerGanadores } from "./ui/ganadores";
 import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
 import { MAX_WINNERS } from "./protocol/select";
 import { network } from "./stellar/config";
-import { ingresoPropioEn } from "./ingreso/tecla";
+import { enElMomento, ingresoPropioEn } from "./ingreso/tecla";
 import { direccionAlEntrar, portadaSinPrometerGoogle } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
 import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
@@ -64,9 +66,13 @@ import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
 import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
-import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
+import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
+import { adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
+import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
+import { esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
+import { hayNocheGuardada } from "./juntos/carga";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -82,7 +88,18 @@ if (params.get("lavado") === "1") document.documentElement.dataset.lavado = "1";
 // al construir, la página lleva `data-ficha="momentos"`. Apagada por defecto: sin el parámetro no toca nada.
 // El movimiento de la herramienta (#626): las escuchas del toque y del corte, solo con la bandera, así sin ella la página no
 // suma ninguna escucha. Con `?instant=1` o `?movimiento=0`, nada se mueve.
-if (aplicarFichaMomentos()) iniciarMovimiento();
+// La pantalla del mundo (#773): con `?mundo=1` o `VITE_MUNDO=1`. Se arma encima de la mesa por momentos, así que la prende también.
+const conMundo = aplicarMundo();
+if (aplicarFichaMomentos() || conMundo) iniciarMovimiento();
+// Baja aparte, solo con su bandera y al abrirse la herramienta: se arma más abajo, con la mesa lista.
+const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;
+// Las ventanas con la cara nueva (#773): con el mundo, o con la portada nueva (`src/sitio/paginas/portada.ts`). En la portada también se
+// abre Entrar, así que bajan apenas la página queda en calma. Si no llegan, son las de siempre.
+if (conMundo || document.querySelector(".s-portada")) {
+  // Desde el toque de Sellar hasta la lista siguiente, lo que está a la vista no cambia de cara (docs/ux.md, principio 9).
+  const enPlenoSorteo = (): boolean => app.frozen !== null || seTocoSellar() || hayToqueQueEspera() || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enElMomento());
+  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo })), entraDirecto(location.search, location.hash));
+}
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
 recordarOrigen();
@@ -177,11 +194,17 @@ document.addEventListener("tinkazo:adelantar", () => void draw({ adelantado: tru
 // La lista a la vista de la sala, antes de sellar: el blindaje contra inflarla.
 $("btn-ver-en-vivo").addEventListener("click", () => void import("./ui/pantalla").then((m) => m.abrirQrDelEspectador()));
 $("btn-sala").addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista()));
+// Que lo vean en su celular (`juntos/invitar.ts`): el enlace de todo el evento, en grande y para mandar, antes de sortear.
+const invitar = $("btn-invitar");
+invitar.addEventListener("click", () => void import("./juntos/invitar").then((m) => m.invitarAMirar(invitar)));
 const salaSellada = $("btn-sala-sellada");
 salaSellada.addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista(salaSellada)));
 // Precargada con la página quieta: si se publica una versión nueva con la
 // pestaña abierta, o se corta el wifi, el botón igual abre (QA, 16 de octubre).
-setTimeout(() => void import("./ui/sala").catch(() => undefined), 4000);
+setTimeout(() => {
+  void import("./ui/sala").catch(() => undefined);
+  void import("./juntos/invitar").catch(() => undefined);
+}, 4000);
 $("btn-reverify").addEventListener("click", () => void reverify());
 $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
@@ -317,6 +340,24 @@ iniciarFicha();
 // las piezas de siempre. Sin la bandera no hace nada.
 ponerPaginaDeLaMesa({ cuenta: currentSession, otraRed: billeteraEnOtraRed, guardar: guardarBorrador });
 montarMomentos();
+if (elMundo) {
+  // La pantalla del mundo. Si no llega queda la mesa, que hace todo lo mismo, y si tarda, hasta que la persona salga de ella.
+  document.addEventListener(SIN_EL_MUNDO, refrescarMomentos);
+  void elMundo
+    .then((m) => cuandoVaElMundo(() => {
+      m.montarMundo({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
+      // La pantalla del show, apenas está el mundo: cuanto antes baja, menos puede quedar bajando cuando alguien toca Sortear. Va acá
+      // adentro porque un mundo que llegó tarde se arma recién cuando la persona sale de la mesa, y antes de eso no se pide.
+      void precargarElShow();
+    }))
+    .catch((e: unknown) => {
+      console.warn("[mundo] queda la mesa", e);
+      quedaLaMesa();
+    })
+    .finally(mundoListo);
+}
+// Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
+if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());
 initLumaAyuda();
@@ -384,7 +425,7 @@ function initVistas(): void {
   setVista(deApp ? "app" : "portada");
   porHash();
   // Desde la portada, las hojas de la herramienta empiezan a bajar al pasar por un botón que la abre.
-  if (body.dataset.vista !== "app") adelantarLaCarga();
+  if (body.dataset.vista !== "app") adelantarLaCarga(undefined, adelantarElMundo);
   addEventListener("hashchange", () => void porHash());
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());
@@ -570,6 +611,7 @@ function avisarQueYaEntro(): void {
 const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", ...JUEGOS.map((j): Game => j.id)])];
 
 async function autoDemo(mode: string): Promise<void> {
+  await esperarElShow();
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con
   // listas chicas y grandes sin cuenta. Sin `?n=`, o con uno que no sirve, la lista es la de siempre.
   const cantidad = cantidadDeLaDemo(params.get("n"));
@@ -580,6 +622,9 @@ async function autoDemo(mode: string): Promise<void> {
   const nw = Number(params.get("nw"));
   const sel = document.getElementById("nw");
   if (Number.isInteger(nw) && nw >= 1 && nw <= MAX_WINNERS && sel instanceof HTMLInputElement) ponerGanadores(nw);
+  // En la pantalla del mundo cada quien levanta lo que ganó: el ejemplo también tiene su premio.
+  const premio = document.getElementById("prize");
+  if (document.body.dataset.mundo === "1" && premio instanceof HTMLInputElement && !premio.value.trim()) premio.value = t("demoPremio");
   await freeze();
   setGame((GAMES.find((g) => g === mode) ?? "race") as Game);
   // La ronda objetivo todavía no existe: esperar la cuenta regresiva.
@@ -600,6 +645,8 @@ async function autoDemo(mode: string): Promise<void> {
  * los mismos y se cuenta lo mismo que en un sorteo de verdad con ese número.
  */
 async function poseScene(): Promise<void> {
+  // Las capturas de la escena fija la quieren con su cara: se le da más tiempo, y si no llega va la de siempre.
+  await esperarElShow(10_000);
   const fakeBeacon = { round: 32254977, randomness: "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829", signature: "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac" };
   // `?semilla=<64 hex>` cambia la semilla de la escena fija: con una sola, el
   // director de emoción escribía siempre la misma historia y no había forma de
@@ -636,7 +683,8 @@ async function poseScene(): Promise<void> {
   // Para los auditores: la lista y los ganadores de esta escena, tal cual.
   (window as unknown as { __pose?: { names: string[]; winners: number[] } }).__pose = { names: L, winners: W3 };
   const cual = params.get("pose") ?? "1";
-  const nada = (): void => {};
+  // Al terminar no hay resultado: con la pantalla nueva del show (`ui/show/`), su escena se va con el juego.
+  const nada = (): void => pantallaDelShow()?.termina();
   // La escena fija, con lo mismo que ve la gente. El motor anterior, solo con `?motor=clasico`.
   if (motorNuevo()) {
     const juego = (cual === "1" ? "race" : cual) as Game;
@@ -715,6 +763,13 @@ if (location.hash.startsWith("#espectador=")) {
     if (datos) m.abrirEspectador(datos, getLang());
     else m.avisarEnlaceRoto(getLang());
   });
+}
+// La noche en vivo (`juntos/`): el enlace para todo el evento, en el celular de quien mira. Y del lado de la sala, si esta
+// página se recargó en pleno evento, retoma la misma pizarra. Se baja aparte y solo cuando hace falta.
+if (location.hash.startsWith("#juntos=")) {
+  void import("./juntos/celular").then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
+} else if (hayNocheGuardada() && !location.hash.startsWith("#espectador=") && !location.hash.startsWith("#participante=")) {
+  void import("./juntos/sala").then((m) => m.retomarLaNoche()).catch(() => undefined);
 }
 // La vista del participante (juegos interactivos): el QR de la sala llega a esta misma página con el
 // id y la clave en el fragmento, y abre la vista de solo-lectura con su resultado personal. Se baja
