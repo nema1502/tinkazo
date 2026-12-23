@@ -4,6 +4,7 @@
  */
 import { conSalida } from "../carga-con-salida";
 import { texto } from "../idioma";
+import { listaDelSorteo } from "../lista-cerrada";
 import { icono } from "./iconos";
 import "./movimiento";
 import { sinFlecha } from "./textos";
@@ -43,7 +44,7 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   figuras.dataset.cuantos = String(Math.min(3, nombres.length));
   // Los dibujos bajan recién con una tarjeta a la vista. Todo sale de la casa: el nombre y el premio solo eligen cuáles.
   const premio = cabeza.querySelector("h2")?.textContent ?? "";
-  if (nombres.length) void conSalida(import("./figuras"), (f) => void (figuras.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(premio), estado === "ok")), () => undefined);
+  if (nombres.length) void conSalida(import("./figuras"), (f) => void (figuras.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(premio), estado === "ok", listaDelSorteo(lugar) ?? undefined)), () => undefined);
   const marca = document.createElement("span");
   marca.className = "s-estado";
   marca.setAttribute("aria-hidden", "true");

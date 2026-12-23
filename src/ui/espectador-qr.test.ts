@@ -299,6 +299,18 @@ describe("el tamaño del enlace", () => {
     expect(datosDelEnlace(new URL(enlaceEspectador({ ...datos(), c: 2 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toBeNull();
   });
 
+  it("todos en un juego viaja aparte de una campaña: la sala lo dice en su tarjeta, y el celular también (#809)", () => {
+    const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
+    const base = { juego: "race" as const, ritmo: "normal" as const, premios: 3, red: "testnet" as const, contrato: CONTRATO_PRUEBA, unShow: true };
+    const juntos = datosDeLaEspera({ ...f, enUnJuego: true }, base);
+    expect(juntos).toMatchObject({ c: 1, u: 1 });
+    expect(datosDelEnlace(new URL(enlaceEspectador(juntos as DatosEspectador, "https://tinkazo.app")).hash)).toMatchObject({ c: 1, u: 1 });
+    expect(datosDeLaEspera({ ...f, enUnJuego: false }, base)?.u).toBeUndefined();
+    // Lo que no se entiende no rompe el enlace: el juego sale igual, con todos.
+    expect(datosDelEnlace(new URL(enlaceEspectador({ ...juntos, u: 4 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toMatchObject({ c: 1 });
+    expect(datosDelEnlace(new URL(enlaceEspectador({ ...juntos, u: 4 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)?.u).toBeUndefined();
+  });
+
   it("con varios premios de a uno, el enlace de la espera lleva la marca de que la sala escribe los lugares (issue 627)", () => {
     const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
     const base = { juego: "race" as const, ritmo: "normal" as const, red: "testnet" as const, contrato: CONTRATO_PRUEBA };
@@ -309,6 +321,17 @@ describe("el tamaño del enlace", () => {
     // Una campaña muestra todos en un solo show, y con un premio no hay lugares que seguir.
     expect(datosDeLaEspera(f, { ...base, premios: 3, unShow: true })?.l).toBeUndefined();
     expect(datosDeLaEspera(f, { ...base, premios: 1 })?.l).toBeUndefined();
+  });
+
+  it("desde cuándo salieron juntos los que faltaban viaja con los lugares, y lo que no se entiende se ignora sin romper el enlace", () => {
+    const y = (extra: Record<string, unknown>): unknown => {
+      const leido = datosDelEnlace(new URL(enlaceEspectador({ ...datos(), w: 3, ...extra } as DatosEspectador, "https://tinkazo.app")).hash);
+      expect(leido).not.toBeNull();
+      return leido?.y;
+    };
+    expect(y({ l: 3, y: 1 })).toBe(1);
+    expect(y({ l: 3, y: 2 })).toBe(2);
+    for (const roto of [{ l: 3, y: 3 }, { l: 3, y: 0 }, { l: 3, y: "1" }, { l: 3, y: 1.5 }, { l: 1, y: 1 }, { y: 1 }]) expect(y(roto), JSON.stringify(roto)).toBeUndefined();
   });
 
   it("un enlace de una sala anterior, con etiquetas y sin marca, se lee sin marca: no se sabe de qué son", () => {

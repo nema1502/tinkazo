@@ -385,6 +385,41 @@ describe("la marca de que el panel viene (para que el editor no se pinte antes)"
   });
 });
 
+describe("la cara nueva del panel", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_SITIO_NUEVO", "1");
+    document.body.dataset.mundo = "1";
+    history.replaceState(null, "", "/?campana=1");
+  });
+  afterEach(() => {
+    vi.doUnmock("./campana-vestida");
+    delete document.body.dataset.mundo;
+  });
+
+  it("si llega a tiempo, el panel se monta ya vestido", async () => {
+    const orden: string[] = [];
+    vi.doMock("./campana-vestida", () => (orden.push("cara"), {}));
+    h.montar.mockImplementation(() => orden.push("panel"));
+    await arrancar();
+    await vi.waitFor(() => expect(orden).toEqual(["cara", "panel"]), { timeout: 20_000 });
+  });
+
+  it("si no llega nunca, el panel se monta igual y el editor no queda escondido", async () => {
+    let soltar = (): void => undefined;
+    vi.doMock("./campana-vestida", () => new Promise((r) => { soltar = () => r({}); }));
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+    await vi.waitFor(() => expect(document.documentElement.dataset.campana).toBeUndefined());
+    soltar();
+  });
+
+  it("si falla, el panel se monta igual", async () => {
+    vi.doMock("./campana-vestida", () => { throw new Error("no bajó"); });
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+  });
+});
+
 describe("el borrador de otra cuenta", () => {
   const BORRADOR = JSON.stringify({ evento: "panaderia-la-estrella-x", empresa: { nombre: "Panadería La Estrella" } });
 

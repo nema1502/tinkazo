@@ -81,6 +81,9 @@ export const COMPLETO: Readonly<TiemposGiro> = Object.freeze({
  * (`ruleta-giros.ts`). En segundos reales, iguales en los tres ritmos: carga, a fondo, frena con clics, último tramo con
  * nombres, se traba o amaga, traba y marca. Arranca con el anuncio de su premio, de 0 a 0,8 s.
  *
+ * Desde diciembre de 2026 la ruleta gira una sola vez, con una flecha por premio, y ningún show usa este giro ni el que sigue. Quedan
+ * porque las pruebas de movimiento de `wheel-motion.ts` miden con ellos los casos más apretados.
+ *
  * El diseño los ponía así: último tramo a los 4,9, se traba a los 7,9 y amaga 0,6 s. La prueba de movimiento
  * (`wheel-motion.test.ts`) y la de delatores (`wheel-lugares.test.ts`) los midieron y se ajustaron sin pasar de 11,6 s:
  *

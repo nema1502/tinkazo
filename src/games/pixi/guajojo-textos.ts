@@ -6,53 +6,60 @@ import type { Textos } from "./kit";
  * diccionario del sitio para que el juego viaje solo. Una clave en un idioma y
  * no en el otro la atrapa la prueba del plan (`guajojo-plan.test.ts`).
  *
+ * La historia: cada quien tiene su vela y hay que quedarse en vela. El canto da
+ * sueño. A quien se le cierran los ojos se le apaga la vela y duerme en su hoja;
+ * la última persona en vela ve volar al guajojó. Es una historia de Tinkazo, no
+ * una tradición: por eso ninguna línea dice «dicen que».
+ *
  * La regla del niño: seis palabras o menos, un nombre por línea y ningún número
  * (los números van en el marcador). El ritmo lo llevan el cuerpo y el sonido.
  *
- * Nunca: eliminado, perdió, muerte ni agüero. Quien se sienta no pierde, escucha;
- * el final es el amanecer. La leyenda no se cuenta durante el show: solo el juego.
+ * Nunca: eliminado, perdió, muerte ni agüero. Quien se duerme no pierde: descansa.
+ * De nadie se dice dormido ni dormida: «se durmió» le queda bien a cualquier nombre.
  *
- * En una ronda del stand nadie se lleva un premio: quien se sienta último también sale. La frase se elige al
+ * En una ronda del stand nadie se lleva un premio: quien se duerme último también sale. La frase se elige al
  * decirla (un `get`), no al cargar el archivo, porque el stand se prende y se apaga en la pestaña.
  */
 export const TEXTOS = {
   es: {
-    intro: "¡Cae el sol en el monte!",
-    lista: "¡Salen los caminantes!",
+    intro: "¡Cae la noche en el curichi!",
+    lista: "¡Cada quien con su vela!",
     busquen: "¡Busquen su nombre!",
-    canta: "¡Canta el guajojó!",
-    cantaOtra: "¡Vuelve a cantar!",
-    cantaMas: "¡Canta más cerca!",
+    canta: "¡Canta, y su canto da sueño!",
+    cantaOtra: "¡Otra vez! ¡No se duerman!",
+    cantaMas: "Ese canto da un sueñito...",
     /** La palabra de la sala, cada vez que calla el ave: se ve grande en la escena. */
-    quietos: "¡QUIETOS!",
-    ultimos: "¡Quedan los dos últimos!",
-    enUnPie: () => "¡Alguien en un pie!",
-    aguanta: () => "¡Uno aguantó!",
-    alguien: "¿Quién aguanta?",
-    crac: (n: string) => `¡Crac! Te escuchó, ${n}`,
-    varios: "¡Crac! ¡Se sientan varios!",
+    despiertos: "¡DESPIERTOS!",
+    ultimos: "¡Quedan dos en vela!",
+    ultimosVarios: "¡Quedan los últimos en vela!",
+    enUnPie: () => "¡Alguien cabecea!",
+    aguanta: () => "¡Un bostezo gigante, y aguanta!",
+    alguien: "¿Quién se queda en vela?",
+    duerme: (n: string) => `Shhh... ¡${n} se durmió!`,
+    varios: "Shhh... ¡se durmieron varios!",
     get conPremio() {
-      return enStand() ? "¡Se sienta, y también sale!" : "¡Se sienta, pero con premio!";
+      return enStand() ? "¡Se duerme, y también sale!" : "¡Se duerme, pero con premio!";
     },
-    amanece: "¡Amanece!",
+    amanece: "¡Amanece! ¡Alza vuelo el guajojó!",
   },
   en: {
-    intro: "The sun sets on the forest!",
-    lista: "The walkers step out!",
+    intro: "Night falls on the pond!",
+    lista: "Everyone brings a candle!",
     busquen: "Find your name!",
-    canta: "The guajojó sings!",
-    cantaOtra: "It sings again!",
-    cantaMas: "It sings closer!",
-    quietos: "FREEZE!",
-    ultimos: "The last two remain!",
-    enUnPie: () => "Someone on one foot!",
-    aguanta: () => "One held on!",
-    alguien: "Who holds on?",
-    crac: (n: string) => `Snap! It heard you, ${n}`,
-    varios: "Snap! Several sit down!",
+    canta: "It sings, and you get sleepy!",
+    cantaOtra: "Again! Don't fall asleep!",
+    cantaMas: "That song is so cozy...",
+    despiertos: "STAY AWAKE!",
+    ultimos: "Only two are still awake!",
+    ultimosVarios: "The last ones still awake!",
+    enUnPie: () => "Someone is nodding off!",
+    aguanta: () => "A giant yawn, but still awake!",
+    alguien: "Who will stay awake?",
+    duerme: (n: string) => `Shhh... ${n} fell asleep!`,
+    varios: "Shhh... several fell asleep!",
     get conPremio() {
-      return enStand() ? "Sits down, and is picked too!" : "Sits down, but with a prize!";
+      return enStand() ? "Falls asleep, and is picked too!" : "Falls asleep, but with a prize!";
     },
-    amanece: "Dawn breaks!",
+    amanece: "Dawn! The Guajojo takes flight!",
   },
 } satisfies Textos;

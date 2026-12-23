@@ -62,11 +62,16 @@ export interface DatosEspectador {
    */
   h?: 1;
   /**
-   * 1 si la sala muestra todos los premios en un solo show (una campaña): con la ruleta gira una vez por premio, y el
+   * 1 si la sala muestra todos los premios en un solo show (una campaña): con la ruleta lleva una flecha por premio, y el
    * celular también (issue 424). Sin esto (el sorteo de a un premio, que la sala muestra con Siguiente premio, o un enlace
    * de una sala anterior), el celular gira una vez, como la sala en cada show.
    */
   c?: 1;
+  /**
+   * 1 si esos premios en un solo show los eligió quien organiza (`como-salen.ts`, #809), y no es una campaña: la tarjeta de la sala
+   * dice cuántos ganan en ese juego, y la del celular también. Va siempre con `c`. Un celular con el sitio de antes la ignora.
+   */
+  u?: 1;
   /**
    * 1 si la sala ya mostró quién gana y el sorteo espera que quien organiza lo guarde (con la billetera propia, su toque
    * después del anuncio). Lo agrega la sala a su enlace en ese momento (`corona-de-la-sala.ts`, issue 573): el celular que
@@ -80,6 +85,11 @@ export interface DatosEspectador {
    * a escribir. Sin esto (una sala con el sitio de antes), el celular muestra todos al final, como antes.
    */
   l?: number;
+  /**
+   * Cuántos lugares había visto la sala cuando salieron juntos los que faltaban (`Drawn.juntosDesde`): con eso Ver de nuevo repite en el
+   * celular los mismos shows que en la sala. Va siempre con `l`. Sin esto, o en un celular con el sitio de antes, de a uno.
+   */
+  y?: number;
   /**
    * La versión de la espera animada que ve la sala (`espera-viva/eleccion.ts`, #626), así el celular ve la misma. Viaja
    * en su propio campo porque `v` es la versión del formato. Un celular que no la conoce la ignora y queda como antes.
@@ -197,7 +207,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
     if (j.v !== VERSION && j.v !== VERSION_DEL_ULTIMO_AL_PRIMERO) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -215,8 +225,11 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (z) datos.z = z;
     if (h === 1) datos.h = 1;
     if (c === 1) datos.c = 1;
+    if (c === 1 && u === 1) datos.u = 1;
     if (f === 1) datos.f = 1;
     if (l !== undefined) datos.l = l;
+    // Solo cambia cómo se repite: si no es una cantidad posible se ignora, y el enlace se abre igual.
+    if (l !== undefined && Number.isInteger(y) && (y as number) >= 1 && (y as number) < l) datos.y = y as number;
     // La versión de la espera: si no es una que se conoce, se ignora y el enlace se abre igual.
     if (typeof a === "string" && VERSIONES_DEL_ENLACE.includes(a)) datos.a = a;
     if (e !== undefined) {
@@ -285,8 +298,8 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
     i: String(numero),
     // La sala sigue la línea de tiempo común: el celular juega a la par.
     h: 1,
-    // Con todos los premios en un solo show, el celular también los encadena (la ruleta gira una vez por premio).
-    ...(d.unShow && d.premios > 1 ? { c: 1 as const } : {}),
+    ...(d.unShow && d.premios > 1 ? { c: 1 as const, ...(f.enUnJuego ? { u: 1 as const } : {}) } : {}),
+    // Con todos los premios en un solo show, el celular también los encadena (la ruleta lleva una flecha por premio).
   };
   // Con varios premios de a uno, la marca de que esta sala escribe los lugares que va mostrando (`l`, issue 627): el
   // celular va de a uno solo con ella. Sin la marca (una sala con el sitio de antes), muestra todos al final.
@@ -305,10 +318,14 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
 
 /* ------------------------------------------------------------------ el QR */
 
-/** El lado del QR de la espera: lo que deja la pantalla, para que se lea desde las sillas. */
+/**
+ * El lado del QR de la espera: lo que deja la pantalla, para que se lea desde las sillas. Un tercio del alto: en una pantalla
+ * de 1920 por 1080 mide 367 px, y en una de 4K crece con ella. Hasta el 22 de diciembre de 2026 medía 225 y se leía solo desde
+ * la primera fila.
+ */
 export function ladoDelQr(ancho: number, alto: number): number {
   if (ancho <= 700) return Math.round(Math.min(ancho * 0.46, 220));
-  return Math.round(Math.max(150, Math.min(alto * 0.24, ancho * 0.16, 300)));
+  return Math.round(Math.max(150, Math.min(alto * 0.34, ancho * 0.2)));
 }
 
 /** Los estados del QR de la espera: preparando el enlace corto, listo, o no salió (con su botón para probar de nuevo). */
@@ -451,6 +468,23 @@ export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspecta
   ponerEstado(figura, "listo");
   if (anterior) anterior.hidden = !quedanViejos;
   return corto;
+}
+
+/**
+ * Pone en la espera un enlace ya hecho: el de la noche (`juntos/sala.ts`), que es el mismo en todos los sorteos. Devuelve si
+ * quedó a la vista.
+ */
+export async function ponerQrEnLaEspera(capa: HTMLElement, corto: string): Promise<boolean> {
+  const figura = capa.querySelector<HTMLElement>(".espera-qr");
+  const img = figura?.querySelector("img");
+  if (!(figura && img instanceof HTMLImageElement) || !capa.isConnected) return false;
+  // Ya está: cambiar de juego no toca el QR, porque la pizarra se escribe aparte.
+  if (figura.dataset.enlace === corto && figura.dataset.estado === "listo") return true;
+  figura.dataset.pedido = corto;
+  if (!(await pintarQr(img, corto, ladoDelQr(innerWidth, innerHeight))) || figura.dataset.pedido !== corto) return false;
+  figura.dataset.enlace = corto;
+  ponerEstado(figura, "listo");
+  return true;
 }
 
 /** Esconde el QR del espectador (todavía no se sabe si el sorteo queda sellado): nada que escanear. */

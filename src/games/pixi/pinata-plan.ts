@@ -11,6 +11,9 @@
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+/** Cuántas personas dice la cuenta que faltan: baja también con cada estrella que llega, y nunca llega a cero. */
+export const cuantasFaltan = (sinLoSuyo: number, estrellasQueLlegaron: number): number => Math.max(1, sinLoSuyo - estrellasQueLlegaron);
+
 export interface Palo {
   /** `true`: el palo pega al aire (un fallo, sin nadie que caiga). */
   miss: boolean;
@@ -95,4 +98,62 @@ export function horasDeLaPalabra(palos: readonly PaloConHora[]): number[] {
   const ante = golpes.length >= 3 ? (golpes[golpes.length - 3] as { i: number }).i : -1;
   const tramo = ante >= 0 ? palos[ante + 1] : undefined;
   return tramo && tramo.at - 0.3 - t0 >= 1.4 ? [t0, tramo.at - 0.3] : [t0];
+}
+
+/** A quiénes sueltan los palos, y quién se queda con el último dulce. */
+export interface QuienesCaen {
+  /** En el orden en que caen. */
+  caen: number[];
+  /** El último dulce: sale con las estrellas. Igual a quien gana si todos se llevan una. */
+  ultima: number;
+}
+
+/**
+ * Los palos sueltan los dulces de todos menos de quienes se llevan una estrella y de quien se queda con el último dulce, que salen juntos
+ * cuando la piñata se abre. `rival` es la del relato: si se lleva una estrella, la que sigue en la lista. El orden sale de `rng`.
+ */
+export function quienesCaen(n: number, premiados: readonly number[], rival: number, rng: () => number): QuienesCaen {
+  const primera = premiados[0] ?? 0, con = new Set(premiados.length ? premiados : [0]);
+  let ultima = primera;
+  for (let k = 0; k < n; k++) {
+    const i = (rival + k) % Math.max(1, n);
+    if (con.has(i)) continue;
+    ultima = i;
+    break;
+  }
+  const resto = Array.from({ length: n }, (_, i) => i).filter((i) => !con.has(i) && i !== ultima);
+  for (let i = resto.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [resto[i], resto[j]] = [resto[j] as number, resto[i] as number];
+  }
+  return { caen: resto.reverse(), ultima };
+}
+
+/**
+ * Cuántos palos sueltan con mucha gente. Con varias estrellas caen menos dulces, y si alcanzan para tantos palos no se suma ninguno al
+ * aire: así el juego nunca dura más que con una sola.
+ */
+export function palosDeBase(n: number, caen: number, estrellas: number): number {
+  const base = clamp(5 + Math.floor(n / 6), 5, 9);
+  return estrellas > 1 && caen > 3 ? Math.min(base, caen) : base;
+}
+
+/**
+ * Cuánto antes del cartel llega la estrella de cada premio, en segundos y en el orden de los premios. La primera, con el cartel. Dos o
+ * tres, de la última a la primera. De cuatro a diez, una ola pareja en el último segundo. Más de diez, o más de la mitad de la gente:
+ * las tres primeras, y el resto junto un poco antes.
+ */
+export function antesDelCartel(estrellas: number, n: number): number[] {
+  const deAUna = estrellas <= 3 || estrellas > 10 || estrellas > n / 2;
+  return Array.from({ length: Math.max(1, estrellas) }, (_, j) => (deAUna ? (j < 3 ? 0.4 * j : 1.2) : j / (estrellas - 1)));
+}
+
+/**
+ * Quiénes corren al medio cuando la piñata se abre: las últimas personas. Si son más de once, las de los tres primeros premios y la del
+ * último dulce. En una pantalla parada (`parada`) entran cuatro: con más, cada quien se queda en su grada y las estrellas bajan ahí.
+ */
+export function correnAlMedio(premiados: readonly number[], ultima: number, parada: boolean): number[] {
+  const muchas = premiados.length > 10;
+  if (parada && !muchas && premiados.length > 3) return [];
+  return [...new Set([...(muchas ? premiados.slice(0, 3) : premiados), ultima])].sort((a, b) => a - b);
 }

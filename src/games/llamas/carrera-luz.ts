@@ -2,10 +2,10 @@
  * La luz de la carrera: de qué color es el cielo, el piso y los cerros según el tema de la página, para el 2D
  * (`carrera.ts`) y para el 3D (`carrera-3d.ts`). Puro, sin DOM ni three.js, para probarlo en Node.
  *
- * - **Claro: día en el altiplano.** Mediodía, cielo celeste claro, sol alto a la izquierda, pasto ocre verdoso, pista de
- *   tierra roja, cerros con nieve al fondo, tribuna de colores.
- * - **Oscuro: el atardecer de siempre** (cielo `#1d2248` a naranja, sol bajo), sin cambios: la noche de estadio con torres
- *   de luz es de después del primer sorteo en mainnet (`docs/motores.md`).
+ * - **Claro: las ocho de la mañana en el altiplano.** Cielo celeste claro, sol bajo a la izquierda, sombras largas, paja dorada, camino de tierra y,
+ *   en el 3D, el Illimani nevado al fondo y las gradas de adobe.
+ * - **Oscuro: el atardecer** (cielo `#1d2248` a naranja, sol bajo). En el 3D el sol se pone detrás de quien mira y enciende
+ *   la nieve del Illimani.
  *
  * El tema solo cambia colores y luces. Las llamas, los obstáculos, el reloj y el orden de llegada salen del plan
  * (`carrera-show.ts`), que no lee el tema: la misma ronda cuenta la misma carrera de día y de noche.
@@ -23,15 +23,10 @@ export interface LuzCarrera {
   tema: TemaCarrera;
   /** El cielo del 2D, en franjas de arriba abajo. */
   franjas: readonly number[];
-  /** El cielo del 3D: del cenit al horizonte (el horizonte es también el color de la niebla). */
-  cenit: number;
-  medio: number;
-  alto: number;
+  /** La bruma del 3D, donde lo lejano se pierde. El cielo y la montaña tienen su paleta en `carrera-3d-telon.ts`, y el campo, en `carrera-3d-altiplano.ts`. */
   horizonte: number;
   /** El sol del 2D: color, opacidad, y dónde está en la pantalla (fracción del ancho y del alto). */
   sol: { color: number; alfa: number; x: number; y: number; halo: boolean };
-  /** El sol del 3D: el color del disco. */
-  solDisco: number;
   /** Los cerros: dos tonos que se alternan. Con `nieve`, las cumbres altas llevan un casquete blanco. */
   cerros: readonly [number, number];
   nieve: boolean;
@@ -40,14 +35,12 @@ export interface LuzCarrera {
   acento: Readonly<Record<ZonaDeSuelo, number>>;
   /** Los charcos de lodo del barro (manchas más oscuras que el piso). */
   charco: number;
-  /** Las matas de pasto que salpican el suelo de más allá de la pista, en el 3D (`null`: ninguna, como al atardecer). */
-  matas: number | null;
-  /** Lo que se ve más allá de la pista en el 3D. */
-  base: number;
+  /** El agua de los charcos en el 3D: el cielo que se refleja. */
+  agua: number;
   /** Las luces del 3D: la hemisférica (cielo, suelo, fuerza) y el sol (color, fuerza, de dónde cae respecto de lo que se mira). */
   hemi: { cielo: number; suelo: number; fuerza: number };
   luzSol: { color: number; fuerza: number; desde: readonly [number, number, number] };
-  /** La tribuna del 3D: el cemento de las gradas, de a dos tonos. */
+  /** Las gradas del 3D: el adobe, de a dos tonos. */
   tribuna: readonly [number, number];
   /** Qué tan opacas son las fichas de nombre (tinta con letra crema) sobre el piso: de día el piso es claro y la ficha tiene que tapar más. */
   fichaAlfa: number;
@@ -57,19 +50,18 @@ export interface LuzCarrera {
 const OSCURO: LuzCarrera = {
   tema: "oscuro",
   franjas: [0x1d2248, 0x2d2c5e, 0x4b3b6e, 0x7b4a73, 0xb06a6a, 0xe0956a],
-  cenit: 0x1d2248, medio: 0x4b3b6e, alto: 0x7b4a73, horizonte: 0xd98a64,
+  horizonte: 0xd98a64,
   sol: { color: 0xffe9a8, alfa: 0.9, x: 0.82, y: 0.2, halo: false },
-  solDisco: 0xffe9a8,
   cerros: [0x3a3566, 0x2d2a52],
   nieve: false,
-  terreno: { corral: 0x8a6a4a, cuesta: 0x6b8f3f, barro: 0x6a4a32, piedras: 0x7a7a84, viento: 0xb4c49a, recta: 0xa05d48 },
+  terreno: { corral: 0x8a6a4a, cuesta: 0x6b8f3f, barro: 0x6a4a32, piedras: 0x7a7a84, viento: 0xb4c49a, recta: 0x94653f },
   acento: { corral: 0xd9b36b, cuesta: 0x2f9e44, barro: 0xa86f3f, piedras: 0xcfd2dc, viento: 0x7ad0e8, recta: 0xffc629 },
   charco: 0x3e2a1c,
-  matas: null,
-  base: 0x5a4a6e,
-  hemi: { cielo: 0xcfd4ff, suelo: 0x6a5a58, fuerza: 1.35 },
-  luzSol: { color: 0xffe2b8, fuerza: 1.9, desde: [-60, 90, 70] },
-  tribuna: [0x2f2f44, 0x3a3a4e],
+  agua: 0x8c6482,
+  // El sol se pone detrás de quien mira, bajo y a la izquierda: dora las caras de las llamas y estira las sombras.
+  hemi: { cielo: 0xe2c6dc, suelo: 0xb88468, fuerza: 1.95 },
+  luzSol: { color: 0xffc48c, fuerza: 3.3, desde: [-82, 52, 62] },
+  tribuna: [0xa5664a, 0x8f5540],
   // Antes 0,62 y 0,78. Con la pantalla lavada de un proyector, la letra crema sobre la ficha al 62 % bajaba de 4,5 a 1 sobre
   // el piso claro del viento (3,3) y sobre el horizonte del cielo (3,6): con 0,82 la peor queda en 4,5.
   fichaAlfa: 0.82,
@@ -84,20 +76,18 @@ const OSCURO: LuzCarrera = {
 const CLARO: LuzCarrera = {
   tema: "claro",
   franjas: [0x5aa6df, 0x78b8e6, 0x9ccbea, 0xbcdcee, 0xdcecef, 0xfff0d6],
-  cenit: 0x5aa6df, medio: 0x9ccbea, alto: 0xcfe6ee, horizonte: 0xfff0d6,
+  horizonte: 0xfff0d6,
   sol: { color: 0xfffbe6, alfa: 1, x: 0.17, y: 0.13, halo: true },
-  solDisco: 0xfffbe6,
   cerros: [0x9db3cf, 0xb8a27a],
   nieve: true,
-  terreno: { corral: 0xc9a56e, cuesta: 0xa3aa5c, barro: 0x946d4a, piedras: 0xaaa59b, viento: 0xd9c38f, recta: 0xc2705a },
+  terreno: { corral: 0xc9a56e, cuesta: 0xa3aa5c, barro: 0x946d4a, piedras: 0xaaa59b, viento: 0xd9c38f, recta: 0xb5804f },
   acento: { corral: 0xe3c88f, cuesta: 0x5f8a38, barro: 0x6e4a2e, piedras: 0x7a756c, viento: 0x00a896, recta: 0xffc629 },
   charco: 0x6e4d2e,
-  matas: 0x7d8f3c,
-  base: 0xb9aa7e,
+  agua: 0x8fb7c2,
   // Blanco cálido arriba y tierra abajo: con el celeste de la otra paleta el piso rojo viraba al rosa.
-  hemi: { cielo: 0xf6f4ee, suelo: 0xcdb48e, fuerza: 1.35 },
-  luzSol: { color: 0xfff2da, fuerza: 1.7, desde: [-30, 140, 40] },
-  tribuna: [0xb8b1a3, 0xa7a091],
+  hemi: { cielo: 0xf1f4f8, suelo: 0xdcc6a2, fuerza: 1.7 },
+  luzSol: { color: 0xffe6b8, fuerza: 2.7, desde: [-86, 62, 58] },
+  tribuna: [0xd2a27a, 0xbf8d66],
   fichaAlfa: 0.88,
   fichaEchadaAlfa: 0.95,
 };

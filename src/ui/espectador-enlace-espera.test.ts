@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { VERSIONES_DE_ESPERA } from "./espera-viva/eleccion";
-import { VERSIONES_DEL_ENLACE, datosDeLaEspera, datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
+import { VERSIONES_DEL_ENLACE, datosDeLaEspera, datosDelEnlace, enlaceEspectador, ladoDelQr, type DatosEspectador } from "./espectador-enlace";
 import type { Frozen } from "../state";
 
 /**
@@ -51,5 +53,24 @@ describe("la versión de la espera en el enlace", () => {
     expect(datosDeLaEspera(f, { ...base, espera: "viaje" })?.a).toBe("viaje");
     expect(datosDeLaEspera(f, { ...base, espera: null })?.a).toBeUndefined();
     expect(datosDeLaEspera(f, base)?.a).toBeUndefined();
+  });
+});
+
+describe("el QR de la espera se lee desde las sillas", () => {
+  it("mide un tercio del alto de la pantalla y crece con ella, también en 4K", () => {
+    expect(ladoDelQr(1920, 1080)).toBe(367);
+    expect(ladoDelQr(3840, 2160)).toBe(734);
+    expect(ladoDelQr(1280, 720)).toBe(245);
+  });
+
+  it("en un celular, sin pantalla, no tapa la espera", () => {
+    expect(ladoDelQr(390, 844)).toBe(179);
+  });
+
+  it("su frase se ve: la hoja de la herramienta no la deja en letra cero", () => {
+    const hoja = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
+    const regla = hoja.split("\n").find((l) => l.includes(".espera-qr figcaption {")) ?? "";
+    expect(regla).not.toBe("");
+    expect(regla).not.toContain("font-size: 0");
   });
 });
