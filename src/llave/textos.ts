@@ -9,6 +9,7 @@
  * vista; en voseo; sin punto y coma, rayas largas, comillas angulares, punto medio ni flechas; el español pasa el glosario
  * de español neutral; y el inglés va solo en ASCII, con tres puntos en vez del carácter de los puntos suspensivos.
  */
+import { hablaDeEventos } from "../evento-cuenta";
 
 const ES = {
   // P0a: la persona confirma que es ella con su cuenta de Google, en un toque aparte, antes de preparar el aparato.
@@ -141,6 +142,7 @@ const ES = {
   llF4bTitulo: "Por ahora no podemos sellar más así",
   llF4bMesTitulo: "Llegaste al tope de sellos de este mes",
   llF4bLinea: "Podés sellar de otra forma.",
+  llF4bMesCuando: "Podés volver a sellar {cuando}.",
   llF4cTitulo: "Ya preparaste varios aparatos",
   llF4cLinea: "Usá uno de ellos. Mientras tanto podés sellar de otra forma.",
   llF5TituloCelular: "No pudimos comprobar tu celular",
@@ -187,6 +189,7 @@ const ES = {
   llPanelSorteos1: "Tenés 1 sorteo oficial para sellar así.",
   llPanelSorteosN: "Tenés {n} sorteos oficiales para sellar así.",
   llPanelSorteos0: "No te quedan sorteos oficiales para sellar así.",
+  llPanelEventoAbierto: "Tu evento de hoy sigue abierto.",
   llPanelVer: "Ver mis sorteos oficiales",
   llPanelPremios: "Los premios en dólares van por tu cuenta de siempre.",
   llPanelAparatos: "Tus aparatos",
@@ -319,6 +322,7 @@ const EN: Record<keyof typeof ES, string> = {
   llF4bTitulo: "We can't seal more this way right now",
   llF4bMesTitulo: "You reached this month's sealing limit",
   llF4bLinea: "You can seal another way.",
+  llF4bMesCuando: "You can seal again {cuando}.",
   llF4cTitulo: "You already set up several devices",
   llF4cLinea: "Use one of them. Meanwhile you can seal another way.",
   llF5TituloCelular: "We couldn't verify your phone",
@@ -360,6 +364,7 @@ const EN: Record<keyof typeof ES, string> = {
   llPanelSorteos1: "You have 1 official draw to seal this way.",
   llPanelSorteosN: "You have {n} official draws to seal this way.",
   llPanelSorteos0: "You have no official draws left to seal this way.",
+  llPanelEventoAbierto: "Today's event is still open.",
   llPanelVer: "See my official draws",
   llPanelPremios: "Prizes in dollars go through your usual account.",
   llPanelAparatos: "Your devices",
@@ -382,5 +387,45 @@ export const TEXTOS_LLAVE: { readonly es: Readonly<Record<keyof typeof ES, strin
 
 export type ClaveDeLaLlave = keyof typeof ES;
 
+/** Las que cuentan sorteos oficiales, dichas en eventos: si el servicio cuenta el evento entero como uno (`src/evento-textos.ts`). */
+export const CON_EVENTOS_LLAVE: Readonly<Record<"es" | "en", Partial<Record<ClaveDeLaLlave, string>>>> = {
+  es: {
+    llP3Sorteos1: "Tenés 1 evento.",
+    llP3SorteosN: "Tenés {n} eventos.",
+    llF4bMesTitulo: "Llegaste al tope de sorteos por ahora",
+    llF8Titulo: "Te quedaste sin eventos",
+    llRecibir: "Recibir mis eventos gratis",
+    llRegaloError: "No pudimos darte tus eventos gratis. Probá de nuevo.",
+    llRegaloLleno: "Ahora no hay eventos gratis para dar.",
+    llRegaloYa: "Los eventos gratis de este mes ya los recibiste.",
+    llRegaloYaUno: "Tus eventos gratis ya los recibiste.",
+    llRegaloOtro: "Tus eventos gratis ya los recibiste con otra cuenta.",
+    llRegaloOtroMes: "Tus eventos gratis llegan por tu otra cuenta. Los de cada mes se piden desde esa cuenta.",
+    llPanelSorteos1: "Te queda 1 evento.",
+    llPanelSorteosN: "Te quedan {n} eventos.",
+    llPanelSorteos0: "No te quedan eventos.",
+    llPanelVer: "Ver mis eventos",
+    llAjenoLinea: "Si se selló, aparece en Mis sorteos cuando vuelvas a abrir la página. Si no, y había gastado un evento, te lo devolvemos. Si tarda más de un día, escribinos a hola@tinkazo.app.",
+  },
+  en: {
+    llP3Sorteos1: "You have 1 event.",
+    llP3SorteosN: "You have {n} events.",
+    llF4bMesTitulo: "You reached the limit of draws for now",
+    llF8Titulo: "You're out of events",
+    llRecibir: "Get my free events",
+    llRegaloError: "We couldn't give you your free events. Try again.",
+    llRegaloLleno: "There are no free events to give right now.",
+    llRegaloYa: "You already got this month's free events.",
+    llRegaloYaUno: "You already got your free events.",
+    llRegaloOtro: "You already got your free events with another account.",
+    llRegaloOtroMes: "Your free events come through your other account. Ask for each month's events from that account.",
+    llPanelSorteos1: "You have 1 event left.",
+    llPanelSorteosN: "You have {n} events left.",
+    llPanelSorteos0: "You have no events left.",
+    llPanelVer: "See my events",
+    llAjenoLinea: "If it was, it shows up in My draws when you open the page again. If not, and it used an event, we'll give it back. If it takes more than a day, write to us at hola@tinkazo.app.",
+  },
+};
+
 /** El texto de una clave en el idioma de la página. */
-export const textoDeLaLlave = (clave: ClaveDeLaLlave, idioma: "es" | "en"): string => TEXTOS_LLAVE[idioma][clave];
+export const textoDeLaLlave = (clave: ClaveDeLaLlave, idioma: "es" | "en"): string => (hablaDeEventos() ? CON_EVENTOS_LLAVE[idioma][clave] : undefined) ?? TEXTOS_LLAVE[idioma][clave];

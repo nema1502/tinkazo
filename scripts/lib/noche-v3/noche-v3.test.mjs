@@ -1,11 +1,12 @@
 // Lo de la noche en la red de prueba (scripts/noche-v3.mjs) que se puede probar sin la red: que no empiece en otra, que las llaves no
 // caigan en un repositorio, que algo que falla pero cambia el evento dé rojo, y que el recibo de una noche de verdad siga dando lo mismo.
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUELLA_DEL_V3 } from "../huella-v3.mjs";
 import * as S from "./aplicacion.ts";
-import { Noche, almacen } from "./noche.mjs";
+import { Noche, almacen, gente } from "./noche.mjs";
 import { CALLADOS, CAMBIOS, revisar } from "./recibo.mjs";
 import { FRASE_DE_PRUEBA, Freno, carpetaAfuera, porQueNo } from "./red.mjs";
 
@@ -44,6 +45,21 @@ describe("dónde quedan las llaves", () => {
     expect(() => carpetaAfuera(".")).toThrow(Freno);
     expect(() => carpetaAfuera(join("scripts", "todavia", "no", "existe"))).toThrow(/repositorio/);
     expect(() => carpetaAfuera(join(base, "a", "b"), { hay: (x) => x === join(base, ".git") })).toThrow(/repositorio/);
+  });
+  it("tampoco por un enlace que lleva adentro de uno", () => {
+    const afuera = mkdtempSync(join(tmpdir(), "noche-"));
+    try {
+      // En Windows es una unión de carpetas, que no pide permisos.
+      symlinkSync(resolve("scripts"), join(afuera, "atajo"), "junction");
+      expect(() => carpetaAfuera(join(afuera, "atajo"))).toThrow(/repositorio/);
+      expect(() => carpetaAfuera(join(afuera, "atajo", "todavia", "no", "existe"))).toThrow(/repositorio/);
+      // Un enlace que lleva a otro lado vale, y devuelve la carpeta de verdad.
+      mkdirSync(join(afuera, "buena"));
+      symlinkSync(join(afuera, "buena"), join(afuera, "otro"), "junction");
+      expect(carpetaAfuera(join(afuera, "otro", "llaves"))).toBe(carpetaAfuera(join(afuera, "buena", "llaves")));
+    } finally {
+      rmSync(afuera, { recursive: true, force: true });
+    }
   });
   it("afuera, sí", () => {
     expect(carpetaAfuera(join(base, "a"), { hay: () => false })).toBe(join(base, "a"));
@@ -85,6 +101,17 @@ describe("lo que tiene que fallar", () => {
     const n = conLaRed({ antes: [], despues: [] });
     await expect(n.rechaza("algo", n.ajena, "seal", {}, "NotOperator")).rejects.toThrow(/no está en la red/);
   });
+});
+
+it("cada corrida juega con su propia lista: con la misma, comprobar una noche diría que se usó en otro evento", () => {
+  const [una, otra] = [gente(), gente()];
+  expect(una(1, 60)).toHaveLength(60);
+  expect(new Set([...una(1, 60), ...otra(1, 60)]).size).toBe(120);
+  // En una misma corrida, la persona 61 no es ninguna de las de antes, y la 1 es siempre la misma.
+  expect(una(1, 2)).toEqual(una(1, 3).slice(0, 2));
+  expect(una(1, 60)).not.toContain(una(61, 61)[0]);
+  // El nombre no se lee como una participación ni como alguien que volvió.
+  for (const nombre of una(1, 60)) expect(nombre).toMatch(/^Persona \d+ n[0-9a-f]{8}$/);
 });
 
 it("cada escritura del evento se avisa, para que una corrida cortada no pierda el secreto", async () => {

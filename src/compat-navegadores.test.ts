@@ -359,6 +359,17 @@ describe("los métodos que los Safari viejos no traen", () => {
     expect(usosProhibidos("const a = /(?<!x)y/g;")).toEqual([]);
   });
 
+  it("lo que abre un enlace con nombre y lo que baja el celular que sigue la noche tampoco miran hacia atrás: en un iPhone viejo no cargarían", () => {
+    for (const entrada of ["n.ts", "vivo.ts", "juntos/mundo/noche.ts"]) {
+      const { archivos } = alAbrir(entrada);
+      const encontrados = archivos.flatMap((ruta) =>
+        soloCodigo(readFileSync(ruta, "utf8"), true, true).split("\n").flatMap((linea, i) => (MIRA_HACIA_ATRAS.buscar.test(linea) ? [`${relative(SRC, ruta).split(sep).join("/")}:${i + 1}`] : [])),
+      );
+      expect(archivos.length, entrada).toBeGreaterThan(3);
+      expect(encontrados, `${entrada}: usa ${MIRA_HACIA_ATRAS.usar}`).toEqual([]);
+    }
+  });
+
   it("lo que se baja al abrir la herramienta y la página del celular no llega al SDK de Stellar, ni de un import en otro: son casi 700 KB", () => {
     for (const entrada of ["main.ts", "participar.ts", "stellar/wallet-lite.ts"]) {
       const { archivos, paquetes } = alAbrir(entrada);

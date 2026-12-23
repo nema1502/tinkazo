@@ -149,6 +149,8 @@ function deLaPublicacion(): { v: string; p: string } {
 function pasoALaVista(pagina: string): string {
   const seVe = (id: string): boolean => document.getElementById(id)?.style.display === "block";
   if (pagina === "index") return seVe("stadium") ? "show" : seVe("winner-box") ? "resultado" : "otro";
+  // El celular de quien sigue el sorteo (`vivo.html`): el juego y, después, lo que salió.
+  if (pagina === "vivo") return seVe("stadium") ? "show" : document.querySelector('.jv-cuerpo[data-cara="salio"]') ? "resultado" : "otro";
   return pagina === "participar" ? "anotarse" : pagina === "verificar" || pagina === "evento" ? "verificar" : "otro";
 }
 

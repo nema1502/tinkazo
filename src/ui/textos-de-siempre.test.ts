@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
+import { TEXTOS_VIVO } from "../juntos/mundo/textos";
+import { TEXTOS_JUNTOS } from "../juntos/textos";
+import { TEXTOS as MUNDO } from "./mundo/textos";
 
 /**
  * Dos textos de la herramienta de siempre, que se ven sin bandera.
@@ -14,25 +17,15 @@ describe("el botón de la lista en grande", () => {
     expect(T.en.salaBtn).toBe("Show the list full screen");
   });
 
-  it("la guía del meetup lo nombra con el texto exacto del botón en cada idioma", () => {
+  it("la guía del meetup nombra los botones de la herramienta de hoy, con su texto exacto, en cada idioma", () => {
     const guia = readFileSync(new URL("../../sorteo-para-meetup.html", import.meta.url), "utf8");
-    expect(guia).toContain(`<strong>${T.es.salaBtn}</strong>`);
-    expect(guia).toContain(`<strong>${T.en.salaBtn}</strong>`);
-    // Ningún nombre viejo del botón queda en la guía.
-    for (const viejo of ["Mostrar la lista en grande", "Show the list on the big screen", "Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"]) {
-      expect(guia).not.toContain(viejo);
+    for (const l of ["es", "en"] as const) {
+      const botones = [MUNDO[l].traer, MUNDO[l].detalles, T[l].momDesdeLuma, T[l].momOpPegar, TEXTOS_VIVO[l].vvPantalla, TEXTOS_JUNTOS[l].jvInvitar];
+      for (const boton of botones) expect(guia).toContain(`<strong>${boton}</strong>`);
     }
-  });
-
-  it("la guía del meetup dice dónde está cada botón con el nombre que se ve: el ícono junto a La lista y el pliegue Opciones", () => {
-    const guia = readFileSync(new URL("../../sorteo-para-meetup.html", import.meta.url), "utf8");
-    // Ver la lista en grande es un botón de solo ícono: la guía dice dónde está, junto al título de la lista.
-    expect(guia).toContain(`junto a <strong>${T.es.laLista}</strong>`);
-    expect(guia).toContain(`next to <strong>${T.en.laLista}</strong>`);
-    // El pliegue se llama Opciones: Más opciones no existe en la pantalla.
-    expect(guia).toContain(`en <strong>${T.es.masOpciones}</strong>`);
-    expect(guia).toContain(`in <strong>${T.en.masOpciones}</strong>`);
-    expect(guia).not.toMatch(/Más opciones|More options/);
+    // Ningún botón de la herramienta de antes queda en la guía.
+    const viejos = ["Mostrar la lista en grande", "Show the list on the big screen", "Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"];
+    for (const viejo of [...viejos, T.es.salaBtn, T.en.salaBtn, "Pegar lista", "Más opciones", "More options"]) expect(guia).not.toContain(viejo);
   });
 });
 

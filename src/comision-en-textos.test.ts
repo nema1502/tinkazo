@@ -213,8 +213,8 @@ describe("cuándo van encima del diccionario", () => {
 
   it("el gratis por mes con la comisión configurada sigue diciendo la comisión, y cabe en 160 caracteres", async () => {
     const t = await diccionario({ ...CON_COMISION, ...GRATIS_MES });
-    expect(t.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.");
-    expect(t.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
+    expect(t.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión.");
+    expect(t.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers can run them for free up to 5 times a month, and campaigns with prizes pay a fee.");
     for (const l of ["es", "en"] as const) expect(largo(t[l].descPrecios), l).toBeLessThanOrEqual(160);
     // El HTML de producción con el gratis por mes dice lo mismo que el diccionario.
     const precios = conGratisMesEnLaPagina(HOY["precios.html"], 5);
@@ -226,7 +226,7 @@ describe("cuándo van encima del diccionario", () => {
     const t = await diccionario(GRATIS_MES);
     const precios = conGratisMesEnLaPagina(sinLaComisionEnLaPagina({}, "precios.html", HOY["precios.html"]).html, 5);
     expect(t.es.descPrecios).toBe(
-      "Participar y comprobar es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.",
+      "Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis 5 veces cada mes, mientras haya lugar. Para más, usá un cupón.",
     );
     expect(meta(precios, "description")).toBe(t.es.descPrecios);
     expect(meta(precios, "og:description")).toBe(t.es.descPrecios);

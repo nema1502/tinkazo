@@ -1,0 +1,552 @@
+import type { Clave } from "../../personajes/clave";
+import { TROFEO } from "../../personajes/poses";
+import { semilla } from "../../personajes/semilla";
+import type { Dibujo } from "../../premios-vivos/dibujos";
+import { cargarPremios, cuandoLlegue, pintarPremio } from "../../premios-vivos/lienzo";
+import { acomodar } from "../mundo/acomodar";
+import { ANTES_DEL_PREMIO, disponer, letras, type Disposicion, type Medir } from "./disposicion";
+import { BAJO_LA_PLACA, CHICO, DORADO, GRANDE as BUSTO, LE_SOBRA, SE_HUNDE, type MunecosDelFinal } from "./munecos-del-final";
+import { redondo } from "./redondo";
+
+/**
+ * La escena de quien ganó (#773), pintada en un lienzo para un instante dado: la persona sale del golpe del juego, crece, levanta
+ * los brazos y su premio le cae en las manos, el nombre entra letra por letra y los demás hacen la ola. Después sigue bailando.
+ *
+ * Las personas son sus muñecos y nadie más. Mientras el de quien ganó no está, o si acá no se puede hacer, su premio cae grande arriba de
+ * la placa, y pasa a su mano cuando llega. Nadie se ve de una manera y después de otra.
+ *
+ * Es una función de la hora y nada más: no mira ningún reloj, no usa azar y no guarda nada de un cuadro para el otro. La misma
+ * hora pinta siempre lo mismo, en la página y en un video. Los botones y el QR no están acá: van en la página, donde se tocan.
+ *
+ * El amarillo es solo de quien ganó.
+ */
+
+export interface DatosDeGano {
+  /** El nombre entero, como se muestra. */
+  readonly nombre: string;
+  readonly clave: Clave | null;
+  readonly premio: { readonly dibujo: Dibujo; readonly nombre: string } | null;
+  /** Ganó, en el idioma de la página. */
+  readonly rotulo: string;
+  /** Lo que se le dice en grande a quien mira, si es quien ganó. En la sala no va. */
+  readonly titular?: string;
+  /** 1 de 3, si son varios premios. */
+  readonly cual: string;
+  /** Los demás, sin quien ganó. */
+  readonly otros: readonly (Clave | null)[];
+  /** Con USDC, el cielo. */
+  readonly cielo: boolean;
+  /** Si el nombre le deja su lugar al QR. */
+  readonly conQr: boolean;
+  /** Un ejemplo lo dice arriba: en el celular parado la persona le deja lugar. */
+  readonly ejemplo: boolean;
+  /** Con el logo de quien organiza, que en el celular parado va arriba de la persona. */
+  readonly logo?: boolean;
+  /** Entre cuántos salió. En el celular parado va en la placa, debajo del nombre. En las demás pantallas, al lado del QR. */
+  readonly entre: string;
+  /** Cuánto ocupa desde abajo lo que la página pone encima, si ya lo midió. Sin esto, lo que reserva `disposicion.ts`. */
+  readonly abajo?: number;
+  /** Cómo está la pantalla, si la escena ocupa solo una parte. Sin decirlo, sale de sus medidas. */
+  readonly retrato?: boolean;
+  /** La fiesta sigue en el mundo del juego. */
+  readonly enElMundo?: boolean;
+  /** Los muñecos que ya están. Sin esto, la escena va sin gente y con el premio en el medio. */
+  readonly munecos?: MunecosDelFinal | null;
+}
+
+/** Dónde va cada cosa, con todo lo que ocupa lugar: la escena y quien quiera saber hasta dónde llega la placa. */
+export const dondeVa = (d: DatosDeGano, W: number, H: number, medir: Medir): Disposicion =>
+  disponer({ nombre: d.nombre, conQr: d.conQr, pie: d.entre, ejemplo: d.ejemplo, retrato: d.retrato, abajo: d.abajo, titular: d.titular, logo: d.logo === true, enElMundo: d.enElMundo, premio: d.premio && { rotulo: d.rotulo, nombre: d.premio.nombre, cual: d.cual } }, W, H, medir);
+
+/** Los segundos de cada momento, desde el golpe. El nombre se lee entero antes de los siete décimos, como el cartel de antes. */
+export const MOMENTOS = { abre: 0.36, letras: 0.1, nombre: 0.62, salta: 0.36, crece: 0.74, brazos: 0.94, premio: 1.3, baila: 1.36 } as const;
+/** Desde acá el dibujo tapa todo lo de atrás. */
+export const TAPA_S = MOMENTOS.abre;
+
+/** Cuántas personas se dibujan alrededor. Con más gente se eligen repartidas por la lista. */
+const TOPE_DE_GENTE = 64;
+const NOCHE = "#171126", TINTA = "#191919", ORO = "#ffd24d", CANTO = "#a87b12";
+const PAPELES = [ORO, "#fff6e9", ORO, "#ff5cb3", "#22cdbb", "#9b7bff", "#ff8b3d"];
+export const LETRA = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+const entre = (a: number, b: number, k: number): number => a + (b - a) * k;
+const tope = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
+/** Cuánto pasó de un tramo, de 0 a 1. */
+const va = (t: number, de: number, a: number): number => tope((t - de) / (a - de));
+const llega = (x: number): number => 1 - (1 - x) ** 3;
+const cae = (x: number): number => x * x * (1.4 - 0.4 * x);
+const suave = (x: number): number => x * x * (3 - 2 * x);
+const resto = (a: number, b: number): number => ((a % b) + b) % b;
+
+type Lienzo = CanvasRenderingContext2D;
+
+/** Lo que ocupa quien gana, en celdas. */
+const GRANDE = { ancho: 76, alto: 92 } as const;
+/** El lado del premio en su lienzo: el que va en una mano, y el que va grande en el medio. */
+const EN_LA_MANO = 384, EN_EL_MEDIO = 768;
+/** Lo que cae si no hay un premio con nombre. */
+const REGALO: Dibujo = "sorpresa";
+
+interface Alguien {
+  readonly muneco: HTMLCanvasElement;
+  /** El medio y el pie, desde la esquina de la tarima. */
+  readonly x: number;
+  readonly y: number;
+  readonly celda: number;
+  /** Cuándo le llega la ola. */
+  readonly ola: number;
+  /** Desde qué segundo del golpe está, si su muñeco llegó con la escena a la vista. */
+  readonly desde: number | undefined;
+}
+
+export interface Escena {
+  readonly d: DatosDeGano;
+  readonly W: number;
+  readonly H: number;
+  readonly donde: Disposicion;
+  readonly premio: HTMLCanvasElement | null;
+  readonly premioGuina: HTMLCanvasElement | null;
+  readonly gente: readonly Alguien[];
+  /** Un azar que sale del nombre: el mismo en cada cuadro y en cada aparato. */
+  readonly azar: (i: number) => number;
+}
+
+/** Los demás van con sus colores, en penumbra: cuanto más lejos, más perdidos en la noche. */
+const LEJOS = [0.12, 0.3, 0.46, 0.6] as const;
+
+/** Los que se dibujan de una lista larga, repartidos y en su orden. */
+export function repartidos<T>(todos: readonly T[], cuantos: number): T[] {
+  return todos.length <= cuantos ? [...todos] : Array.from({ length: cuantos }, (_, i) => todos[Math.floor((i * todos.length) / cuantos)] as T);
+}
+
+/** Los demás que se llegan a ver, con la pantalla parada o acostada. */
+export const losQueSeVen = <T>(otros: readonly T[]): T[] => repartidos(otros, TOPE_DE_GENTE);
+
+/** El premio en su propio lienzo. Si su imagen todavía no llegó sale la silueta, y se completa sola en el mismo lienzo, tarde lo que tarde. */
+function dibujoDelPremio(cual: Dibujo, ojos: "abiertos" | "cerrados", lado: number): HTMLCanvasElement {
+  const lienzo = document.createElement("canvas"), c = lienzo.getContext("2d");
+  lienzo.width = lienzo.height = lado;
+  const pintar = (): boolean => {
+    c?.clearRect(0, 0, lado, lado);
+    return !c || pintarPremio(c, cual, 0, 0, lado, ojos);
+  };
+  if (!pintar()) void cuandoLlegue(cual).then((llego) => llego && pintar());
+  // En el medio se lo ve grande: cuando llega su imagen nítida, la toma.
+  if (lado > EN_LA_MANO) void cargarPremios([cual], undefined, true).then(pintar);
+  return lienzo;
+}
+
+/** El muñeco de uno de los demás, si ya está. */
+const munecoDe = (d: DatosDeGano, p: Parada): HTMLCanvasElement | null => d.munecos?.gente(p.clave, p.celda * CHICO, LEJOS[p.tono] ?? 0) ?? null;
+
+type Parada = Omit<Alguien, "muneco" | "desde"> & { readonly clave: Clave | null; readonly tono: number };
+
+/** Dónde se para cada una de las demás personas. */
+function pararLaGente(d: DatosDeGano, { tarima, figura, retrato, escala }: Disposicion): Parada[] {
+  const otros = repartidos(losQueSeVen(d.otros), retrato ? 26 : TOPE_DE_GENTE);
+  const ancho = retrato ? tarima.w * 0.45 : (tarima.w - figura * GRANDE.ancho * 0.8) / 2, alto = tarima.h * (retrato ? 0.6 : 0.58);
+  const gente: Parada[] = [];
+  [0, 1].forEach((lado) => {
+    const suyos = otros.filter((_, i) => i % 2 === lado);
+    if (!suyos.length) return;
+    const { celda, lugares } = acomodar(suyos.length, ancho / escala, alto / escala);
+    suyos.forEach((clave, i) => {
+      const l = lugares[i];
+      if (!l) return;
+      const x = (lado ? tarima.w - ancho : 0) + (l.x + celda * 8) * escala, lejos = Math.abs(x - tarima.w / 2) / (tarima.w / 2);
+      gente.push({ clave, tono: Math.min(3, Math.round(l.fila * 0.8 + lejos * 1.4)), x, y: tarima.h - alto + (l.y + celda * 18) * escala, celda: celda * escala, ola: lejos * 0.7 });
+    });
+  });
+  return gente;
+}
+
+/**
+ * Lo que cuesta de la escena, en pedazos chicos: quien los corre de a uno mientras el juego anda no traba ningún cuadro, y en el
+ * golpe `armarEscena` encuentra a cada quien ya copiado.
+ */
+export const pedazosDeLaEscena = (d: DatosDeGano, W: number, H: number, medir: Medir): (() => void)[] =>
+  pararLaGente(d, dondeVa(d, W, H, medir)).map((p) => () => void munecoDe(d, p));
+
+/** Arma la escena para un tamaño de pantalla. Lo que se dibuja sale todo de acá y de la hora. */
+export function armarEscena(d: DatosDeGano, W: number, H: number, medir: Medir): Escena {
+  const donde = dondeVa(d, W, H, medir), base = semilla(d.nombre), alMedio = !d.enElMundo && !d.munecos?.gana, cual = d.premio?.dibujo ?? (alMedio ? REGALO : null), lado = alMedio ? EN_EL_MEDIO : EN_LA_MANO;
+  return {
+    d, W, H, donde,
+    // En el mundo del juego la gente está en 3D. Acá va solo quien ya tiene su muñeco.
+    gente: (d.enElMundo ? [] : pararLaGente(d, donde)).flatMap((p) => {
+      const muneco = munecoDe(d, p);
+      return muneco ? [{ x: p.x, y: p.y, celda: p.celda, ola: p.ola, muneco, desde: p.clave === null ? undefined : d.munecos?.llegaron.get(p.clave) }] : [];
+    }),
+    premio: cual && dibujoDelPremio(cual, "abiertos", lado),
+    premioGuina: cual && dibujoDelPremio(cual, "cerrados", lado),
+    azar: (i) => ((Math.imul(base ^ (i * 0x9e3779b1), 0x85ebca6b) >>> 9) % 10007) / 10007,
+  };
+}
+
+/** Pinta una imagen con su pie en `x, y`, estirada desde ahí. */
+function parada(c: Lienzo, img: HTMLCanvasElement, x: number, y: number, lado: number, sx = 1, sy = 1, giro = 0): void {
+  c.save();
+  c.translate(x, y);
+  if (giro) c.rotate(giro);
+  c.scale(sx, sy);
+  c.drawImage(img, -lado / 2, -lado, lado, lado);
+  c.restore();
+}
+
+/* ---------------------------------------------------------------- el fondo */
+function pintarFondo(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
+  const { W, H, d } = e, vmax = Math.max(W, H), vmin = Math.min(W, H), cx = W / 2;
+  const g = c.createRadialGradient(cx, H * 0.34, 0, cx, H * 0.34, vmax * 0.8);
+  for (const [k, color] of d.cielo ? [[0, "#1f3b6e"], [0.62, "#10142e"], [1, "#0b0a1c"]] as const : [[0, "#2c2145"], [0.6, NOCHE], [1, "#0f0a1c"]] as const) g.addColorStop(k, color);
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  const luz = quieta ? 1 : va(t, MOMENTOS.abre - 0.1, MOMENTOS.crece);
+  if (d.cielo) pintarCielo(c, e, t, luz, quieta);
+  // Los rayos, que giran despacio.
+  const giro = quieta ? 0.1 : (t / 44) * Math.PI * 2;
+  c.save();
+  c.translate(cx, H * 0.36);
+  c.rotate(giro);
+  c.globalAlpha = 0.14 * luz;
+  c.fillStyle = d.cielo ? "#9fd8ff" : ORO;
+  c.beginPath();
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    c.moveTo(0, 0);
+    c.lineTo(Math.cos(a) * vmax * 1.2, Math.sin(a) * vmax * 1.2);
+    c.lineTo(Math.cos(a + 0.2) * vmax * 1.2, Math.sin(a + 0.2) * vmax * 1.2);
+  }
+  c.fill();
+  c.restore();
+  const late = quieta ? 0 : (1 - Math.cos((t / 1.3) * Math.PI * 2)) / 2, r = vmin * 0.6 * (1 + late * 0.1);
+  const halo = c.createRadialGradient(cx, H * 0.38, 0, cx, H * 0.38, r), tono = d.cielo ? "127,211,255" : "255,210,77";
+  halo.addColorStop(0, `rgba(${tono},.5)`);
+  halo.addColorStop(0.48, `rgba(${tono},.16)`);
+  halo.addColorStop(1, `rgba(${tono},0)`);
+  c.globalAlpha = luz * (1 - late * 0.22);
+  c.fillStyle = halo;
+  c.fillRect(cx - r, H * 0.38 - r, 2 * r, 2 * r);
+  c.globalAlpha = 1;
+}
+
+/** Dos constelaciones que se dibujan, estrellas que titilan y tres fugaces: el guiño a la red donde vive el premio. */
+const HILOS = [[[8, 22], [17, 11], [27, 20], [36, 9]], [[64, 10], [73, 21], [83, 12], [92, 24], [84, 40], [94, 54]]] as const;
+function pintarCielo(c: Lienzo, e: Escena, t: number, luz: number, quieta: boolean): void {
+  const { W, H, azar, donde: { escala } } = e;
+  const cruz = (x: number, y: number, r: number): void => {
+    c.fillRect(x - r, y - r * 0.28, 2 * r, r * 0.56);
+    c.fillRect(x - r * 0.28, y - r, r * 0.56, 2 * r);
+  };
+  c.fillStyle = "#ffffff";
+  for (let i = 0; i < 70; i++) {
+    const lado = (1 + Math.floor(azar(i * 3 + 2) * 3)) * 2 * escala;
+    c.globalAlpha = luz * (quieta || resto(t + azar(i) * 2.6, 2.6) < 1.3 ? 0.9 : 0.3);
+    c.fillRect(azar(i * 3) * W, azar(i * 3 + 1) * H, lado, lado);
+  }
+  const dibujado = quieta ? 1 : llega(va(t, 0.7, 2.6));
+  c.strokeStyle = "#bfe6ff";
+  c.lineWidth = 1.5 * escala;
+  for (const hilo of HILOS) {
+    c.globalAlpha = 0.7 * luz;
+    c.beginPath();
+    const tramos = (hilo.length - 1) * dibujado;
+    hilo.forEach(([x, y], i) => {
+      if (i === 0) return c.moveTo((x * W) / 100, (y * H) / 100);
+      const k = tope(tramos - i + 1), [px, py] = hilo[i - 1] as readonly [number, number];
+      if (k > 0) c.lineTo((entre(px, x, k) * W) / 100, (entre(py, y, k) * H) / 100);
+    });
+    c.stroke();
+    c.globalAlpha = luz;
+    for (const [x, y] of hilo) cruz((x * W) / 100, (y * H) / 100, 7 * escala);
+  }
+  if (!quieta) for (let i = 0; i < 3; i++) {
+    const p = resto(t - 1.4 - i * 2.1, 6.2) / 0.68;
+    if (p > 1 || t < 1.4 + i * 2.1) continue;
+    const x = (0.62 - i * 0.22) * W - p * 0.46 * W, y = (0.08 + i * 0.13) * H + p * 0.24 * H, largo = 150 * escala;
+    const cola = c.createLinearGradient(x, y, x + largo, y - largo * 0.52);
+    cola.addColorStop(0, "rgba(255,255,255,.95)");
+    cola.addColorStop(1, "rgba(255,255,255,0)");
+    c.globalAlpha = Math.min(1, (1 - p) * 2);
+    c.strokeStyle = cola;
+    c.lineWidth = 3 * escala;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + largo, y - largo * 0.52);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+
+/* ----------------------------------------------------------------- la gente */
+/** La ola: a cada quien le llega a su tiempo, y salta. Cuánto sube, en partes de su alto. */
+export function ola(t: number): number {
+  const p = t < 0 ? 0 : resto(t, 1.6) / 1.6;
+  return p < 0.12 || p > 0.6 ? 0 : p < 0.32 ? 0.22 * suave(va(p, 0.12, 0.32)) : p < 0.48 ? entre(0.22, 0.04, suave(va(p, 0.32, 0.48))) : 0.04 * (1 - va(p, 0.48, 0.6));
+}
+
+/** Lo que tarda en verse quien llega con la escena a la vista. */
+const FUNDE = 0.3;
+function pintarGente(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
+  const { tarima } = e.donde, sube = quieta ? 1 : llega(va(t, 0.04, MOMENTOS.crece));
+  for (const p of e.gente) {
+    const alto = p.celda * 18, y = tarima.y + p.y + (1 - sube) * (tarima.h * 0.7 + alto);
+    if (!quieta && p.desde !== undefined) c.globalAlpha = va(t, p.desde, p.desde + FUNDE);
+    parada(c, p.muneco, tarima.x + p.x, y - (quieta ? 0 : ola(t - 1 - p.ola)) * alto, p.celda * CHICO);
+    c.globalAlpha = 1;
+  }
+}
+
+/* ---------------------------------------------------------------- quien ganó */
+interface Golpe { readonly x: number; readonly y: number; readonly r: number }
+
+/** Dónde está, cuánto mide y con qué cuadro va quien ganó en un instante. Puro. */
+export function pasoDeQuienGana(e: Pick<Escena, "donde">, t: number, desde: Golpe | null, quieta = false): { x: number; y: number; sx: number; sy: number; giro: number; cuadro: number } {
+  const { tarima, figura } = e.donde, x = tarima.x + tarima.w / 2, y = tarima.y + tarima.h, alto = GRANDE.alto * figura;
+  if (quieta) return { x, y, sx: 1, sy: 1, giro: 0, cuadro: 4 };
+  const { salta, crece, brazos, baila } = MOMENTOS;
+  if (t >= baila) {
+    const p = resto(t - baila, 1.12) / 1.12, dos = (1 - Math.cos(p * Math.PI * 4)) / 2, entra = va(t, baila, baila + 0.5);
+    return { x, y: y - alto * 0.036 * dos * entra, sx: 1 + (0.02 - 0.035 * dos) * entra, sy: 1 + (-0.02 + 0.045 * dos) * entra, giro: -0.045 * Math.cos(p * Math.PI * 2) * entra, cuadro: p % 0.5 < 0.25 ? 4 : 5 };
+  }
+  // Sale del golpe del juego, chiquita y con cara de sorpresa, y vuela en arco hasta su lugar.
+  const chica = desde ? tope((desde.r * 2) / (54 * figura), 0.14, 0.5) : 0.24;
+  if (t < salta) {
+    const k = suave(va(t, 0.02, salta)), x0 = desde?.x ?? x, y0 = (desde?.y ?? y) + (desde?.r ?? 0);
+    return { x: entre(x0, x, k), y: entre(y0, y, k) - Math.sin(Math.PI * k) * alto * 0.08, sx: chica, sy: chica, giro: Math.sin(Math.PI * k) * 0.12, cuadro: 0 };
+  }
+  // Se agacha, salta y crece en el aire.
+  const k = va(t, salta, crece), k2 = va(t, crece, crece + 0.12);
+  if (t < crece) {
+    const baja = k < 0.24 ? k / 0.24 : 1 - va(k, 0.24, 0.5), talla = entre(chica, 0.96, llega(va(k, 0.2, 1)));
+    return { x, y: y - alto * 0.1 * Math.sin(Math.PI * va(k, 0.24, 1)), sx: talla * (1 + 0.14 * baja), sy: talla * (1 - 0.2 * baja), giro: 0, cuadro: 0 };
+  }
+  const aplasta = Math.sin(Math.PI * k2), i = 1 + Math.floor(va(t, crece, brazos) * 3.999);
+  return { x, y, sx: entre(0.96, 1, k2) * (1 + 0.08 * aplasta), sy: entre(0.96, 1, k2) * (1 - 0.1 * aplasta), giro: 0, cuadro: Math.min(4, i) };
+}
+
+function pintarQuienGana(c: Lienzo, e: Escena, t: number, desde: Golpe | null, quieta: boolean): void {
+  const { figura: u, tarima } = e.donde, p = pasoDeQuienGana(e, t, desde, quieta), m = e.d.munecos, oro = m?.dorados, U = (DORADO * u) / TROFEO.cuadro, { salta, brazos, premio, baila } = MOMENTOS;
+  /** Cuánto pasó desde que llegó el dorado, de 0 a 1. */
+  const llego = (dura: number): number => (!oro ? 0 : quieta ? 1 : va(t, oro.desde, oro.desde + dura));
+  // Sin el muñeco de siempre, el premio está en el medio y pasa a la mano cuando llega el dorado.
+  const alMedio = !m?.gana, enMano = alMedio ? suave(llego(0.45)) : 1;
+  c.save();
+  // El muñeco se corre un poco a la izquierda, como en la foto: en un celular parado, lo que levanta también entra.
+  c.translate(p.x - (e.d.premio ? TROFEO.corre * U * (alMedio ? enMano : quieta ? 1 : va(t, 0, salta)) : 0), p.y);
+  c.rotate(p.giro);
+  c.scale(p.sx, p.sy);
+  c.translate(0, SE_HUNDE * u);
+  // El de siempre y, cuando llega, el dorado con los brazos en alto, con un fundido corto.
+  const img = oro?.cuadros[p.cuadro === 5 ? 1 : 0], k = img ? llego(0.2) : 0, busto = BUSTO * u;
+  if (m?.gana && k < 1) c.drawImage(m.gana, -busto / 2, -busto, busto, busto);
+  if (img && k > 0) {
+    c.globalAlpha = k;
+    const suyo = DORADO * u, alto = suyo * (1 - LE_SOBRA);
+    c.drawImage(img, 0, 0, img.width, img.height * (1 - LE_SOBRA), -suyo / 2, BAJO_LA_PLACA * u - alto, suyo, alto);
+    c.globalAlpha = 1;
+  }
+  // Los brazos del muñeco llegan con el dorado: hasta ahí no hay mano que lo sostenga.
+  const cuando = alMedio ? brazos - 0.1 : (oro?.desde ?? Infinity), toca = cuando + premio - brazos + 0.02;
+  if (e.premio && (quieta ? cuando < Infinity : t >= cuando)) {
+    // Cae de arriba de todo, gira, y rebota donde queda.
+    const k = quieta ? 1 : va(t, cuando, toca), bota = quieta ? 0 : Math.sin(Math.PI * va(t, toca, toca + 0.2));
+    const sigue = quieta ? 0 : va(t, baila, baila + 0.5), s = Math.cos((resto(t - baila, 1.12) / 1.12) * Math.PI * 2) * sigue;
+    // Grande y parado en la placa, o en la palma de una mano, al costado de la cara (`TROFEO`). El regalo no es de nadie: se va cuando ella llega.
+    const grande = Math.min(tarima.h * 0.92, tarima.w * 0.8), deMano = e.d.premio ? enMano : 0, lado = entre(grande, TROFEO.lado * U, deMano);
+    const pisa = entre(grande * 0.04 - SE_HUNDE * u, BAJO_LA_PLACA * u + (LE_SOBRA * TROFEO.cuadro - TROFEO.y - TROFEO.pisa) * U, deMano);
+    if (!e.d.premio) c.globalAlpha = 1 - enMano;
+    c.translate(TROFEO.x * U * deMano, pisa - (1 - cae(k)) * e.H * 0.75 + s * 0.06 * TROFEO.lado * U);
+    c.rotate((1 - k) * -3.4 + s * -0.12);
+    c.scale((1 + 0.12 * bota) * entre(1.3, 1, k), (1 - 0.16 * bota) * entre(1.3, 1, k));
+    const guina = !quieta && resto(t, 4.4) > 4.18 ? e.premioGuina : e.premio;
+    c.drawImage(guina ?? e.premio, -lado / 2, -lado, lado, lado);
+  }
+  c.restore();
+}
+
+/* ---------------------------------------------------------- papelitos y brillos */
+function pintarPapeles(c: Lienzo, e: Escena, t: number): void {
+  const { W, H, azar, donde: { escala, retrato } } = e, n = retrato ? 36 : 66;
+  for (let i = 0; i < n; i++) {
+    const dura = 2.6 + azar(i * 5) * 2.8, sale = 0.5 + azar(i * 5 + 1) * 2.4;
+    if (t < sale) continue;
+    const p = resto(t - sale, dura) / dura, g = azar(i * 5 + 2), corre = (azar(i * 5 + 3) * 60 - 30) * escala;
+    const w = (8 + g * 9) * escala, h = (8 + azar(i * 5 + 4) * 9) * escala, ancho = w * Math.cos(p * Math.PI * 4);
+    c.save();
+    c.translate(azar(i * 7 + 1) * W + corre * Math.sin(p * Math.PI * 2), -24 * escala + p * 1.12 * H);
+    c.rotate(p * 9);
+    c.fillStyle = PAPELES[i % PAPELES.length] as string;
+    c.fillRect(-ancho / 2, -h / 2, ancho, h);
+    c.restore();
+  }
+}
+
+function pintarBrillos(c: Lienzo, e: Escena, t: number): void {
+  const { azar, donde: { tarima, figura, escala, retrato } } = e, w = GRANDE.ancho * figura, h = GRANDE.alto * figura;
+  c.fillStyle = "#fffbe8";
+  for (let i = 0; i < (retrato ? 6 : 10); i++) {
+    const p = resto(t - 1 - i * 0.23, 1.7) / 1.7;
+    if (t < 1 + i * 0.23 || p > 0.7) continue;
+    const a = azar(i + 300) * Math.PI * 2, r = 13 * escala * (p < 0.4 ? (p / 0.4) * 1.1 : 1.1 * (1 - va(p, 0.4, 0.7)));
+    c.save();
+    c.translate(tarima.x + tarima.w / 2 + Math.cos(a) * w * (0.3 + azar(i + 320) * 0.28), tarima.y + tarima.h - h * 0.56 - Math.sin(a) * h * 0.36);
+    c.rotate(p * 2.2);
+    c.fillRect(-r, -r * 0.16, 2 * r, r * 0.32);
+    c.fillRect(-r * 0.16, -r, r * 0.32, 2 * r);
+    c.restore();
+  }
+}
+
+/* ------------------------------------------------------------------ la placa */
+function caja(c: Lienzo, x: number, y: number, w: number, h: number, r: number): void {
+  c.beginPath();
+  redondo(c, x, y, w, h, r);
+  c.fill();
+}
+
+function recortar(c: Lienzo, texto: string, ancho: number): string {
+  if (c.measureText(texto).width <= ancho) return texto;
+  const l = letras(texto);
+  while (l.length > 1 && c.measureText(`${l.join("").trimEnd()}\u2026`).width > ancho) l.pop();
+  return `${l.join("").trimEnd()}\u2026`;
+}
+
+function pintarPlaca(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
+  const { d, donde } = e, { placa, escala: k, padX, padY, g1, g2, renglones, anchoLibre } = donde;
+  const entra = quieta ? 1 : llega(va(t, 0, 0.3)), y0 = placa.y + (1 - entra) * (e.H - placa.y + 20 * k), r = donde.radio;
+  c.save();
+  c.translate(0, y0 - placa.y);
+  c.fillStyle = "rgba(255,210,77,.13)";
+  caja(c, placa.x - 12 * k, placa.y - 8 * k, placa.w + 24 * k, placa.h + 34 * k, r + 12 * k);
+  c.fillStyle = CANTO;
+  caja(c, placa.x, placa.y + donde.canto, placa.w, placa.h, r);
+  c.fillStyle = ORO;
+  caja(c, placa.x, placa.y, placa.w, placa.h, r);
+  // Qué ganó.
+  c.fillStyle = TINTA;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  const base = placa.y + padY + g1 * 0.95;
+  let x = placa.x + padX;
+  c.font = `900 ${g1}px ${LETRA}`;
+  c.fillText(d.rotulo, x, base);
+  x += c.measureText(d.rotulo).width + g1 * ANTES_DEL_PREMIO.trasElRotulo;
+  if (d.premio && e.premio) {
+    const lado = g1 * ANTES_DEL_PREMIO.dibujo;
+    c.drawImage(e.premio, x, placa.y + padY - g1 * 0.17, lado, lado);
+    x += lado + g1 * ANTES_DEL_PREMIO.trasElDibujo;
+    if (donde.premio) {
+      const { renglones: suyos, px, y } = donde.premio;
+      c.font = `900 ${px}px ${LETRA}`;
+      suyos.forEach((r, i) => c.fillText(recortar(c, r, anchoLibre), placa.x + padX, y + i * px * 1.15));
+      c.font = `900 ${g1}px ${LETRA}`;
+      x -= c.measureText(" ").width;
+    } else {
+      const deEsto = d.cual ? c.measureText(` ${d.cual}`).width : 0;
+      // Por si la letra de verdad mide un pelo más que lo calculado.
+      const nombre = recortar(c, d.premio.nombre, placa.x + padX + anchoLibre - x - deEsto);
+      c.fillText(nombre, x, base);
+      x += c.measureText(nombre).width;
+    }
+  }
+  if (d.cual) {
+    c.font = `700 ${g1}px ${LETRA}`;
+    c.fillStyle = "rgba(25,25,25,.84)";
+    c.fillText(` ${d.cual}`, x, base);
+    c.fillStyle = TINTA;
+  }
+  if (donde.pie) {
+    c.font = `700 ${donde.pie.px}px ${LETRA}`;
+    c.fillText(d.entre, placa.x + padX, donde.pie.y);
+  }
+  // El nombre, letra por letra. Ya puesto va de un trazo, con sus letras acomodadas por la fuente.
+  c.font = `900 ${g2}px ${LETRA}`;
+  let puestas = 0;
+  const todas = renglones.reduce((s, l) => s + letras(l).length, 0), cada = Math.min(0.026, (MOMENTOS.nombre - MOMENTOS.letras - 0.22) / Math.max(1, todas - 1));
+  renglones.forEach((renglon, i) => {
+    const y = donde.nombreY + i * g2 * 0.97, x0 = placa.x + padX;
+    if (quieta || t >= MOMENTOS.nombre) return c.fillText(renglon, x0, y);
+    let antes = "";
+    for (const letra of letras(renglon)) {
+      const p = va(t, MOMENTOS.letras + puestas++ * cada, MOMENTOS.letras + 0.22 + (puestas - 1) * cada), lx = x0 + c.measureText(antes).width, an = c.measureText(letra).width;
+      antes += letra;
+      if (p <= 0) continue;
+      const q = p < 0.7 ? 1 - p / 0.7 : 0, s = 1 + q * 0.8 - (p > 0.7 ? 0.06 * Math.sin(Math.PI * va(p, 0.7, 1)) : 0);
+      c.save();
+      c.globalAlpha = Math.min(1, p * 2.4);
+      // Las del segundo renglón caen de más cerca: no pasan por encima del primero.
+      c.translate(lx + an / 2, y - g2 * 0.36 - q * g2 * (i ? 0.4 : 1.1));
+      c.rotate(q * 0.16);
+      c.scale(s, s);
+      c.fillText(letra, -an / 2, g2 * 0.36);
+      c.restore();
+    }
+  });
+  c.restore();
+}
+
+/** Lo que se le dice a quien mira y ganó: llega de un salto cuando su nombre ya está puesto. */
+function pintarTitular(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
+  const { titular } = e.donde, p = quieta ? 1 : va(t, MOMENTOS.nombre, MOMENTOS.nombre + 0.42);
+  if (!titular || !e.d.titular || p <= 0) return;
+  const s = p < 0.6 ? 0.4 + (p / 0.6) * 0.72 : 1 + 0.12 * (1 - suave(va(p, 0.6, 1)));
+  c.save();
+  c.globalAlpha = Math.min(1, p * 3);
+  c.translate(titular.x, titular.y - titular.px * 0.34);
+  c.scale(s, s);
+  c.font = `900 ${titular.px}px ${LETRA}`;
+  c.textAlign = "center";
+  c.textBaseline = "alphabetic";
+  c.lineJoin = "round";
+  c.lineWidth = titular.px * 0.2;
+  c.strokeStyle = NOCHE;
+  c.strokeText(e.d.titular, 0, titular.px * 0.34);
+  c.fillStyle = ORO;
+  c.fillText(e.d.titular, 0, titular.px * 0.34);
+  c.restore();
+}
+
+/**
+ * Pinta la escena a los `t` segundos del golpe. `desde` es dónde estaba la persona en el juego: de ahí se abre la escena y de ahí
+ * sale ella. Con `quieta`, la escena completa y sin movimiento, para quien pidió menos animación.
+ */
+export function pintarGano(c: Lienzo, e: Escena, t: number, op: { desde?: Golpe | null; quieta?: boolean; enElMundo?: boolean } = {}): void {
+  const { W, H } = e, quieta = op.quieta === true, desde = op.desde ?? null;
+  c.clearRect(0, 0, W, H);
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  // La fiesta está en el mundo del juego, debajo de este lienzo: acá va solo la placa, con un poco de noche atrás de los botones.
+  if (op.enElMundo) {
+    const { y } = e.donde.placa, k = quieta ? 1 : va(t, 0, 0.4), noche = c.createLinearGradient(0, y - H * 0.06, 0, H);
+    noche.addColorStop(0, "rgba(23,17,38,0)");
+    noche.addColorStop(0.5, `rgba(23,17,38,${0.62 * k})`);
+    noche.addColorStop(1, `rgba(23,17,38,${0.92 * k})`);
+    c.fillStyle = noche;
+    c.fillRect(0, y - H * 0.06, W, H);
+    pintarPlaca(c, e, t, quieta);
+    pintarTitular(c, e, t, quieta);
+    return;
+  }
+  c.save();
+  if (!quieta && t < MOMENTOS.abre && desde) {
+    // La escena se abre desde donde estaba quien ganó: el juego sigue alrededor hasta que lo tapa.
+    const k = cae(va(t, 0, MOMENTOS.abre)), lejos = Math.hypot(Math.max(desde.x, W - desde.x), Math.max(desde.y, H - desde.y));
+    c.beginPath();
+    c.arc(desde.x, desde.y, entre(desde.r, lejos + 4, k), 0, Math.PI * 2);
+    c.clip();
+  }
+  const golpe = quieta ? 0 : Math.sin(Math.PI * va(t, MOMENTOS.premio - 0.08, MOMENTOS.premio + 0.18)) * 0.03;
+  if (golpe > 0) {
+    c.translate(W / 2, H / 2);
+    c.scale(1 + golpe, 1 + golpe);
+    c.translate(-W / 2, -H / 2);
+  }
+  pintarFondo(c, e, t, quieta);
+  pintarGente(c, e, t, quieta);
+  if (!quieta) pintarPapeles(c, e, t);
+  c.restore();
+  if (quieta || t >= 0) pintarQuienGana(c, e, t, desde, quieta);
+  if (!quieta) pintarBrillos(c, e, t);
+  pintarPlaca(c, e, t, quieta);
+  pintarTitular(c, e, t, quieta);
+}

@@ -23,6 +23,11 @@ const h = vi.hoisted(() => ({
   /** Si el sorteo es de una campaña (`sorteo-de-campana.ts`), y con qué se preguntó. */
   campana: false,
   preguntas: [] as unknown[][],
+  /** El enlace de la noche, si hay. */
+  noche: null as string | null | Promise<string | null>,
+  atrasados: false,
+  /** Con qué se pidió. */
+  pedida: [] as unknown[],
 }));
 vi.mock("./sorteo-de-campana", () => ({
   sorteoDeCampana: (...a: unknown[]) => {
@@ -30,6 +35,14 @@ vi.mock("./sorteo-de-campana", () => ({
     return h.campana;
   },
 }));
+
+// El enlace de la noche (`juntos/`): sin él, la espera arma el QR de este sorteo, como siempre.
+vi.mock("../juntos/sala", () => ({
+  pedirElEnlace: async (...a: unknown[]) => ((h.pedida = a), h.noche),
+  enlaceDeLaNoche: () => (typeof h.noche === "string" ? h.noche : null),
+  vanAtrasados: () => h.atrasados,
+}));
+vi.mock("./qr", () => ({ pintarQr: async () => true }));
 
 vi.mock("../sound", () => ({ beep: () => undefined, note: (n: number) => n }));
 vi.mock("./vista-grande", () => ({ rechazarGrande: () => undefined }));
@@ -83,6 +96,12 @@ interface Abierta {
   panel: HTMLElement;
 }
 
+/** La espera pregunta primero por el enlace de la noche, que baja aparte: hasta saberlo no elige qué QR arma. */
+const elegirElQr = async (): Promise<void> => {
+  await vi.dynamicImportSettled();
+  await vi.advanceTimersByTimeAsync(0);
+};
+
 /**
  * Prende la ronda (`app.frozen`) y abre la espera con un `Sorteo` de prueba y el panel de juegos abierto. `premios`: cuántos
  * se sortean. `extra.nombres`: la gente de la lista. `extra.juegos`: los juegos que ofrece el panel.
@@ -99,6 +118,7 @@ async function abrirEspera(premios = 1, extra: { nombres?: string[]; juegos?: ty
   });
   const sortear = vi.fn();
   mostrarEspera(() => 30, { sortear, aMano: () => false, graba: false, juegos: (() => juegos(extra.juegos)) as never, elegirJuego, premios: () => premios });
+  await elegirElQr();
   // La espera trae su botón de "Cambiar de juego": el toque abre el panel.
   (document.querySelector(".espera [data-juego]") as HTMLButtonElement).click();
   const panel = document.querySelector(".espera-juegos") as HTMLElement;
@@ -138,6 +158,31 @@ afterEach(() => {
   Element.prototype.getBoundingClientRect = rectOriginal;
   delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   document.body.innerHTML = "";
+});
+
+/** Con la pantalla del mundo (#773) los botones de la página están escondidos: al cerrar la espera sigue la tecla del mundo. */
+describe("cerrar la espera con la pantalla del mundo", () => {
+  const cerrar = (): void => void dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  const poner = (tecla: string): void => {
+    document.body.insertAdjacentHTML("beforeend", `<section style="display:none"><button id="btn-draw" disabled></button><button id="btn-espera"></button></section><button id="mundo-abrir-detalles"></button>${tecla}`);
+  };
+  it("el foco va a la tecla que se ve", async () => {
+    poner('<button id="mundo-sigue"></button>');
+    const { panel } = await abrirEspera();
+    // El primer Escape cierra los juegos; el segundo, la espera.
+    cerrar();
+    expect(panel.hidden).toBe(true);
+    cerrar();
+    expect(document.querySelector(".espera")).toBeNull();
+    expect(document.activeElement?.id).toBe("mundo-sigue");
+  });
+  it("y si la tecla está apagada, a Detalles", async () => {
+    poner('<button id="mundo-sigue" disabled></button>');
+    await abrirEspera();
+    cerrar();
+    cerrar();
+    expect(document.activeElement?.id).toBe("mundo-abrir-detalles");
+  });
 });
 
 const resaltadas = (panel: HTMLElement): string[] =>
@@ -1034,6 +1079,7 @@ describe("el QR del espectador durante la espera", () => {
     // Se elige otro juego: queda elegido y el QR se vuelve a publicar con él, para el mismo sello.
     const otro = panel.querySelector<HTMLButtonElement>('.espera-juego-op:not([aria-pressed="true"])');
     otro?.click();
+    await elegirElQr();
     expect(elegirJuego).toHaveBeenCalledWith(otro?.dataset.game);
     const { app } = await import("../state");
     app.game = otro?.dataset.game as never;
@@ -1049,9 +1095,130 @@ describe("el QR del espectador durante la espera", () => {
     const { setPace } = await import("../state");
     setPace("rapido");
     document.dispatchEvent(new CustomEvent("tinkazo:ritmo"));
+    await elegirElQr();
     expect(h.armarQr.mock.calls.length).toBe(antes + 1);
     expect((h.armarQr.mock.calls.at(-1) as unknown as [HTMLElement, Record<string, unknown>])[1]).toMatchObject({ p: "rapido" });
     setPace("normal");
+  });
+
+  it("con el enlace de la noche, el QR es ese y cambiar de juego no lo toca", async () => {
+    h.noche = "https://tinkazo.app/c/Noche001#" + "k".repeat(22);
+    try {
+      await abrirEspera(1, { raffleId: 42n });
+      const figura = document.querySelector<HTMLElement>(".espera .espera-qr");
+      expect(figura?.dataset.enlace).toBe(h.noche);
+      expect(figura?.dataset.estado).toBe("listo");
+      // Nadie lo pidió: la noche que abre cuenta los sorteos, y no la lista que se arma después (`juntos/sala.ts`).
+      expect(h.pedida[1]).toBe(true);
+      // Tampoco pasado el plazo de la noche que todavía no existe: hasta el 23 de diciembre de 2026 lo cambiaba por el de este sorteo.
+      for (const pasan of [0, 3_000]) {
+        await vi.advanceTimersByTimeAsync(pasan);
+        document.dispatchEvent(new CustomEvent("tinkazo:ritmo"));
+        await elegirElQr();
+        expect(figura?.dataset.enlace).toBe(h.noche);
+        expect(pedidos()).toHaveLength(0);
+      }
+      // Y si la noche se muda, va su enlace nuevo.
+      h.noche = "https://tinkazo.app/c/Noche002#" + "k".repeat(22);
+      document.dispatchEvent(new CustomEvent("tinkazo:juntos-enlace"));
+      await elegirElQr();
+      expect(figura?.dataset.enlace).toBe(h.noche);
+      expect(pedidos()).toHaveLength(0);
+    } finally {
+      h.noche = null;
+    }
+  });
+
+  /** El turno con el que se armó el QR del sorteo: qué contestó, o que todavía no. */
+  const turnoDelSorteo = (): { va: boolean | null } => {
+    const dado = { va: null as boolean | null };
+    void (h.armarQr.mock.calls.at(-1) as unknown as [unknown, unknown, unknown, Promise<boolean>])[3].then((v) => (dado.va = v));
+    return dado;
+  };
+  const NOCHE = "https://tinkazo.app/c/Noche001#" + "k".repeat(22);
+
+  it.each([
+    ["la primera noche llega a 1 s: va ella y el del sorteo no se dibuja", 1_000, false],
+    ["llega a 5 s: a los 2,5 s va el del sorteo, y la noche no lo cambia", 5_000, true],
+    ["no llega nunca: a los 2,5 s va el del sorteo", null, true],
+  ])("%s", async (_que, llegaA, vaElDelSorteo) => {
+    let llega: (e: string) => void = () => undefined;
+    h.noche = new Promise((r) => (llega = r));
+    h.pedida = [];
+    try {
+      await abrirEspera(1, { raffleId: 42n });
+      // El del sorteo se prepara a la vez que se pide la noche, y espera su turno.
+      expect(pedidos()).toHaveLength(1);
+      expect(h.pedida[1]).toBe(true);
+      const turno = turnoDelSorteo();
+      const figura = document.querySelector<HTMLElement>(".espera .espera-qr");
+      if (llegaA === 1_000) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        llega(NOCHE);
+        await elegirElQr();
+        expect(turno.va).toBe(false);
+        expect(figura?.dataset.enlace).toBe(NOCHE);
+        // La que nació recién también queda: cambiar de juego un rato después no pide el del sorteo.
+        h.noche = NOCHE;
+        await vi.advanceTimersByTimeAsync(3_000);
+        document.dispatchEvent(new CustomEvent("tinkazo:ritmo"));
+        await elegirElQr();
+        expect(figura?.dataset.enlace).toBe(NOCHE);
+        expect(pedidos()).toHaveLength(1);
+        return;
+      }
+      await vi.advanceTimersByTimeAsync(2_400);
+      expect(turno.va).toBeNull();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(turno.va).toBe(vaElDelSorteo);
+      if (llegaA !== null) {
+        await vi.advanceTimersByTimeAsync(llegaA - 2_500);
+        llega(NOCHE);
+      }
+      // Tampoco si la noche se muda o se cambia la duración: ese QR es el de este sorteo hasta que sale.
+      document.dispatchEvent(new CustomEvent("tinkazo:juntos-enlace"));
+      document.dispatchEvent(new CustomEvent("tinkazo:ritmo"));
+      await elegirElQr();
+      expect(figura?.dataset.enlace).toBeUndefined();
+    } finally {
+      h.noche = null;
+    }
+  });
+
+  it("con la noche atrasada va el de este sorteo, y si se atrasa con la espera abierta también pasa a él", async () => {
+    const { CAMBIO_EL_AVISO } = await vi.importActual<typeof import("../juntos/sala")>("../juntos/sala");
+    h.noche = "https://tinkazo.app/c/Noche001#" + "k".repeat(22);
+    try {
+      await abrirEspera(1, { raffleId: 42n });
+      const figura = document.querySelector<HTMLElement>(".espera .espera-qr");
+      expect(figura?.dataset.enlace).toBe(h.noche);
+      // Sin red el del sorteo tampoco sale: queda el de la noche, y sigue al volver la señal.
+      h.atrasados = true;
+      document.dispatchEvent(new CustomEvent(CAMBIO_EL_AVISO));
+      await elegirElQr();
+      expect(pedidos()).toHaveLength(1);
+      expect(h.armarQr.mock.calls.at(-1)?.[4]).toBe(true);
+      expect([figura?.dataset.enlace, figura?.dataset.estado]).toEqual([h.noche, "listo"]);
+      h.atrasados = false;
+      document.dispatchEvent(new CustomEvent(CAMBIO_EL_AVISO));
+      await elegirElQr();
+      expect(figura?.dataset.enlace).toBe(h.noche);
+      expect(pedidos()).toHaveLength(1);
+      h.atrasados = true;
+      h.armarQr.mockResolvedValueOnce("https://tinkazo.app/c/AbCd1234#" + "k".repeat(22));
+      document.dispatchEvent(new CustomEvent(CAMBIO_EL_AVISO));
+      await elegirElQr();
+      expect(pedidos()).toHaveLength(2);
+      // El del sorteo ya salió: se queda, aunque la noche se ponga al día. El dibujo de mentira no lo anota en el lugar.
+      delete figura!.dataset.enlace;
+      h.atrasados = false;
+      document.dispatchEvent(new CustomEvent(CAMBIO_EL_AVISO));
+      await elegirElQr();
+      expect(figura?.dataset.enlace).toBeUndefined();
+    } finally {
+      h.noche = null;
+      h.atrasados = false;
+    }
   });
 
   it("mientras llega el enlace corto, el lugar del QR dice que se está preparando y no dibuja nada", async () => {
@@ -1075,6 +1242,7 @@ describe("el QR del espectador durante la espera", () => {
     f.raffleId = 42n;
     delete f.sinSello;
     document.dispatchEvent(new CustomEvent("tinkazo:sello"));
+    await elegirElQr();
     expect(pedidos()).toHaveLength(1);
     expect(pedidos()[0]?.datos).toMatchObject({ i: "42" });
   });

@@ -2,9 +2,10 @@ import { getLang, T, t as frase } from "../../i18n";
 import type { Beacon, Game } from "../../state";
 import { writeStory } from "../drama";
 import { azarDe, semillaDe } from "../pixi/kit/azar";
+import type { Datos as DatosDeBolillas } from "../pixi/bolillas-plan";
 import type { Contexto, Plan, Textos } from "../pixi/kit/tipos";
 import { conTope, TOPE_DEL_PLAN } from "../tope-del-3d";
-import { rondaPropia, type LineaDelMundo, type Ronda } from "./ronda";
+import { rondaPropia, T_DUDA, type LineaDelMundo, type Ronda } from "./ronda";
 import { SIN_SENALAR_S } from "./siguen";
 import { textosDeLaRonda } from "./textos";
 
@@ -16,29 +17,42 @@ import { textosDeLaRonda } from "./textos";
 interface ConPlan {
   plan(ctx: Contexto): Plan<unknown>;
   textos: Textos;
+  /** El color de cada persona, si en este juego quien sale se queda y pinta (`Ronda.pinta`). */
+  pinta?(datos: unknown): (persona: number) => string;
+  /** Quien sale se queda dormido en su lugar (`Ronda.duermen`). */
+  duermen?: boolean;
 }
 
-const PLANES: Partial<Record<Game, () => Promise<ConPlan>>> = {
-  race: async () => {
+const PLANES = new Map<Game, () => Promise<ConPlan>>([
+  ["race", async () => {
     const [m, x] = await Promise.all([import("../llamas/carrera-show"), import("../llamas/carrera-textos")]);
     return { plan: (ctx) => m.planCarrera(ctx), textos: x.TEXTOS_CARRERA };
-  },
-  guajojo: async () => {
+  }],
+  ["guajojo", async () => {
     const [m, x] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos")]);
-    return { plan: m.planGuajojo, textos: x.TEXTOS };
-  },
-  toborochi: async () => {
+    return { plan: m.planGuajojo, textos: x.TEXTOS, duermen: true };
+  }],
+  ["toborochi", async () => {
     const [m, x] = await Promise.all([import("../pixi/toborochi-plan"), import("../pixi/toborochi-textos")]);
     return { plan: m.planToborochi, textos: x.TEXTOS };
-  },
-  bolillas: async () => {
-    const [m, x] = await Promise.all([import("../pixi/bolillas-plan"), import("../pixi/bolillas-textos")]);
-    return { plan: m.planBolillas, textos: x.TEXTOS };
-  },
+  }],
+  ["bolillas", async () => {
+    const [m, x, a] = await Promise.all([import("../pixi/bolillas-plan"), import("../pixi/bolillas-textos"), import("../pixi/bolillas-arte")]);
+    return { plan: m.planBolillas, textos: x.TEXTOS, pinta: (d) => a.pintaDe(d as DatosDeBolillas) };
+  }],
+]);
+
+/** El plan de un juego, si lo tiene aparte. El nombre del juego puede llegar de afuera (el celular lo lee de la sala): solo vale lo que está en el mapa. */
+const planDe = (game: Game): (() => Promise<ConPlan>) | null => {
+  const traer = PLANES.get(game);
+  return typeof traer === "function" ? traer : null;
 };
 
 /** Baja el plan del juego, si lo tiene aparte. Nunca falla: el show lo vuelve a pedir. */
-export const precargarRonda = (game: Game): Promise<void> => (PLANES[game]?.() ?? Promise.resolve()).then(() => undefined, () => undefined);
+export const precargarRonda = (game: Game): Promise<void> => {
+  const traer = planDe(game);
+  return (traer ? traer() : Promise.resolve()).then(() => undefined, () => undefined);
+};
 
 /** El mismo contexto que le arma `crearJuego` (`pixi/kit/crear.ts`) al plan: con la misma ronda, el mismo plan. */
 function contexto(id: string, textos: Textos, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number): Contexto {
@@ -62,24 +76,43 @@ function contexto(id: string, textos: Textos, nombres: string[], ganadores: read
   };
 }
 
-/** Las líneas del guion que dicen algo. Lo que una línea hace (un sonido, un sacudón de la cámara) es de la escena, que acá no hay. */
-const lineasDe = (plan: Plan<unknown>): LineaDelMundo[] =>
-  plan.guion.filter((l) => l.texto !== undefined && l.t < plan.duracion).map((l) => ({ t: l.t, texto: l.texto as string | (() => string), calor: l.calor ?? 0.3, ...(l.palabra ? { palabra: true } : {}) }));
+/** Cada cuánto se busca la última salida de un plan, en segundos: lo mismo que se le pregunta mientras corre. */
+const PASO_S = 0.1;
+/**
+ * Desde cuándo un plan deja a la vista solo a quienes ganaron, y quiénes estaban justo antes. En el 3D ese rato tiene su escena (el ave
+ * que alza vuelo, la canica que titila en la tiza). Acá no hay nada de eso: se veía a quien ganó 3 o 4 segundos antes del golpe. Null si
+ * eso no pasa, o si ganan todos.
+ */
+function laUltimaSalida(siguen: (t: number) => readonly number[], ganadores: readonly number[], duracion: number): { t: number; estaban: readonly number[] } | null {
+  const hayOtra = (quienes: readonly number[]): boolean => quienes.some((i) => !ganadores.includes(i));
+  for (let k = Math.ceil(duracion / PASO_S) - 1; k >= 0; k--) {
+    const quienes = siguen(k * PASO_S);
+    if (hayOtra(quienes)) return (k + 1) * PASO_S < duracion ? { t: (k + 1) * PASO_S, estaban: quienes } : null;
+  }
+  return null;
+}
+
+/**
+ * Las líneas del guion que dicen algo. Lo que una línea hace (un sonido, un sacudón de la cámara) es de la escena, que acá no hay.
+ * `hasta`: desde ahí no se dice quién sale. Esa persona sigue a la vista hasta el golpe, y nombrarla diría quién ganó.
+ */
+const lineasDe = (plan: Plan<unknown>, hasta: number): LineaDelMundo[] =>
+  plan.guion.filter((l) => l.texto !== undefined && l.t < plan.duracion && !(l.hecho?.tipo === "salio" && l.t >= hasta - 2 * PASO_S)).map((l) => ({ t: l.t, texto: l.texto as string | (() => string), calor: l.calor ?? 0.3, ...(l.palabra ? { palabra: true } : {}) }));
 
 /** `tope`: cuánto se espera el plan, en ms (`topeDelPlan`). Ya se pidió antes (`precargarRonda`). Si no llega, la ronda propia. */
 export async function rondaDelJuego(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number, tope: number = TOPE_DEL_PLAN): Promise<Ronda> {
   const semilla = semillaDe(beacon.randomness);
   const propia = (): Ronda => rondaPropia(nombres.length, ganadores, semilla, textosDeLaRonda(getLang()));
-  const traer = PLANES[game];
+  const traer = planDe(game);
   if (!traer || nombres.length < 2) return propia();
   try {
     const m = await conTope(traer(), tope, null);
     if (!m) return propia();
-    const plan = m.plan(contexto(game, m.textos, nombres, ganadores, beacon, rng));
+    const ctx = contexto(game, m.textos, nombres, ganadores, beacon, rng), plan = m.plan(ctx);
     const carrera = plan.siguen !== undefined;
     // Las dos últimas horas preguntadas: en cada cuadro se pregunta por ahora y por un rato después (`dudanEn`).
     const vistos = new Map<number, readonly number[]>();
-    const siguen = plan.siguen ?? ((t: number): readonly number[] => {
+    const delPlan = plan.siguen ?? ((t: number): readonly number[] => {
       // El plan arma su respuesta cada vez: alcanza con preguntarle diez veces por segundo.
       const en = Math.floor(t * 10) / 10;
       let v = vistos.get(en);
@@ -90,6 +123,10 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
       }
       return v;
     });
+    // La última salida no se ve hasta el golpe, igual que en la ronda propia. El Toborochi con varios premios lo cuenta su relator
+    // («¡Ganan quienes siguen arriba!»): es parte de su historia.
+    const ultima = game === "toborochi" && ganadores.length > 1 ? null : laUltimaSalida(delPlan, ganadores, plan.duracion);
+    const siguen = ultima ? (t: number): readonly number[] => (t >= ultima.t - PASO_S / 2 && t < plan.duracion ? ultima.estaban : delPlan(t)) : delPlan;
     return {
       duracion: plan.duracion,
       normal: plan.normal ?? null,
@@ -102,8 +139,14 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
         const quien = plan.respuestas(t).adelante.quienes[0];
         return quien !== undefined && siguen(t).includes(quien) ? quien : null;
       },
-      lineas: lineasDe(plan),
+      lineas: lineasDe(plan, ultima?.t ?? Number.POSITIVE_INFINITY),
+      ...(ultima ? { tiemblanDesde: ultima.t - T_DUDA } : {}),
+      ...(m.pinta ? { pinta: m.pinta(plan.datos) } : {}),
+      ...(m.duermen ? { duermen: true } : {}),
       ...(plan.marcadorApagado !== undefined ? { sinContador: plan.marcadorApagado } : {}),
+      ...(plan.alCoronar?.golpeEn !== undefined ? { golpeEn: plan.alCoronar.golpeEn } : {}),
+      // La carrera espera el golpe con su foto de llegada, que en una imagen no se ve.
+      ...(carrera ? { espera: ctx.txt("carFoto") } : {}),
     };
   } catch (e) {
     // El plan no bajó (se cortó la conexión justo): la ronda propia, que ya está acá.

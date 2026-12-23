@@ -20,12 +20,13 @@ describe("3D clearance slack", () => {
     expect(stage).toMatch(/relator\.top - r\.top - 4 - holgura - reservaPop/);
   });
 
-  // The llama race is not part of this change yet, so only the Sapo and Piñata callers exist.
+  // The llama race is not part of this change yet, so only the Piñata caller exists.
   it("is asked by the 3D callers only", () => {
-    expect(src("./sapo.ts")).toMatch(/S\.despejarGanador\(caja, HOLGURA_3D\);/);
-    expect(src("./sapo.ts")).toMatch(/if \(!v3\) S\.despejarGanador\(cuerpo\);/);
+    // Sapo keeps its final close-up in 2D only: in 3D the whole party stays in frame.
+    expect(src("./sapo.ts")).not.toContain("HOLGURA_3D");
+    expect(src("./sapo.ts")).toMatch(/S\.despejarGanador\(cuerpo\);/);
     expect(src("./pinata.ts")).toMatch(/S\.despejarGanador\(v3\.cajaParaDespejar\(e\) \?\? caja2D\(\), HOLGURA_3D\);/);
-    expect(src("./pinata.ts")).toMatch(/if \(!despejaEl3D\(\)\) S\.despejarGanador\(caja2D\(\)\);/);
+    expect(src("./pinata.ts")).toMatch(/if \(!v3 && alMedioVa\(\)\) S\.despejarGanador\(caja2D\(\)\);/);
     expect(src("./wheel.ts")).toMatch(/S\.despejarGanador\(selectedBody\(false\)\);/);
   });
 });

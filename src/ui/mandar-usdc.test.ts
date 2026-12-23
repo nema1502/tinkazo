@@ -147,8 +147,8 @@ afterEach(() => vi.restoreAllMocks());
 describe("la ventana de Mandar", () => {
   it("abre con el saldo y Todo elegido; sin dirección, Mandar está apagado", () => {
     abrir(mundo());
-    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 12,5 dólares digitales.");
-    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,5 dólares digitales");
+    expect(document.querySelector(".saldo-total")?.textContent).toBe("Tenés 12,50 dólares digitales.");
+    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,50 dólares digitales");
     expect(principal().textContent).toBe(t("saldoMandarOk"));
     expect(principal().disabled).toBe(true);
   });
@@ -156,7 +156,7 @@ describe("la ventana de Mandar", () => {
   it("Pegar dirección mira la cuenta y, si puede recibir, dice cuánto y a quién", async () => {
     await conDestino(mundo());
     expect(document.querySelector('[data-mandar="dir"]')?.textContent).toBe(OTRA);
-    expect(estado()).toBe(`Vas a mandar 12,5 dólares digitales a ${OTRA.slice(0, 4)}…${OTRA.slice(-4)}.`);
+    expect(estado()).toBe(`Vas a mandar 12,50 dólares digitales a ${OTRA.slice(0, 4)}…${OTRA.slice(-4)}.`);
   });
 
   it("si la cuenta de destino no puede recibir, lo dice y no deja mandar", async () => {
@@ -188,7 +188,7 @@ describe("la ventana de Mandar", () => {
     expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("7,25 dólares digitales");
     tocar("todo");
     tocar("mas");
-    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,5 dólares digitales");
+    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,50 dólares digitales");
   });
 
   it("Mandar arma el pago a esa cuenta por ese monto y, mandado, lo dice y solo deja cerrar", async () => {
@@ -224,9 +224,9 @@ describe("la ventana de Mandar", () => {
     tocar("mitad");
     m.portapapeles = "999";
     tocar("pegar-nota");
-    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,5 dólares digitales");
+    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,50 dólares digitales");
     terminar("listo");
-    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 12,5 dólares digitales."));
+    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 12,50 dólares digitales."));
     expect(document.querySelector('[data-mandar="nota"]')?.textContent).toBe(t("saldoMandarSinNota"));
   });
 
@@ -236,7 +236,7 @@ describe("la ventana de Mandar", () => {
     m.portapapeles = "4455";
     tocar("pegar-nota");
     await vi.waitFor(() => expect(document.querySelector('[data-mandar="nota"]')?.textContent).toBe("4455"));
-    expect(estado()).toContain("Vas a mandar 12,5 dólares digitales");
+    expect(estado()).toContain("Vas a mandar 12,50 dólares digitales");
   });
 
   it("si queda en camino, dice que no lo mande de nuevo y no deja mandar otra vez", async () => {
@@ -247,7 +247,7 @@ describe("la ventana de Mandar", () => {
     expect(estado()).toBe(t("saldoMandarEnCurso"));
     expect(m.enviados).toHaveLength(1);
     tocar("mitad");
-    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,5 dólares digitales");
+    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,50 dólares digitales");
   });
 
   it("si no salió, lo dice y deja probar de nuevo", async () => {
@@ -306,7 +306,7 @@ describe("la ventana de Mandar", () => {
     setLang("en");
     await conDestino(mundo());
     expect(principal().textContent).toBe("Send");
-    expect(estado()).toBe(`You're going to send 12.5 digital dollars to ${OTRA.slice(0, 4)}…${OTRA.slice(-4)}.`);
+    expect(estado()).toBe(`You're going to send 12.50 digital dollars to ${OTRA.slice(0, 4)}…${OTRA.slice(-4)}.`);
   });
 });
 
@@ -391,17 +391,17 @@ describe("la ventana de Mandar con el costo del retiro", () => {
 
   it("sin costo configurado, la ventana es la de hoy y no muestra ningún costo", async () => {
     await conDestino(mundo({ costo: async () => null }));
-    expect(cifra("monto")).toBe("12,5 dólares digitales");
+    expect(cifra("monto")).toBe("12,50 dólares digitales");
     for (const k of ["sale", "costo", "llega"]) expect(cifra(k), k).toBeNull();
     expect(document.querySelector('[data-mandar="mitad"]')).not.toBeNull();
-    expect(estado()).toBe(`Vas a mandar 12,5 dólares digitales a ${cortaDe(OTRA)}.`);
+    expect(estado()).toBe(`Vas a mandar 12,50 dólares digitales a ${cortaDe(OTRA)}.`);
   });
 
   it("sin costo configurado, Mandar pide un solo pago sin costo y dice lo de siempre", async () => {
     const m = mundo({ costo: async () => null });
     await conDestino(m);
     principal().click();
-    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 12,5 dólares digitales."));
+    await vi.waitFor(() => expect(estado()).toBe("Listo: mandaste 12,50 dólares digitales."));
     expect(m.preparados).toHaveLength(1);
     expect("costo" in (m.preparados[0] as object)).toBe(false);
     expect(m.enviados).toHaveLength(1);
@@ -548,9 +548,9 @@ describe("la ventana de Mandar con el costo del retiro", () => {
   it("pagar a la propia cuenta del costo no cobra costo: vuelve la ventana de siempre", async () => {
     const m = conCosto({ portapapeles: COBROS });
     await conDestino(m);
-    expect(cifra("monto")).toBe("12,5 dólares digitales");
+    expect(cifra("monto")).toBe("12,50 dólares digitales");
     expect(cifra("sale")).toBeNull();
-    expect(estado()).toBe(`Vas a mandar 12,5 dólares digitales a ${cortaDe(COBROS)}.`);
+    expect(estado()).toBe(`Vas a mandar 12,50 dólares digitales a ${cortaDe(COBROS)}.`);
     principal().click();
     await vi.waitFor(() => expect(m.preparados).toHaveLength(1));
     expect("costo" in (m.preparados[0] as object)).toBe(false);
@@ -812,7 +812,7 @@ describe("lo que no se pudo comprobar", () => {
     await vi.waitFor(() => expect(estado()).toBe(`${t("saldoMandarNoCoincide")} ${t("cofirmaEscribinos")}`));
     expect(principal().textContent).toBe(t("acctClose"));
     tocar("mitad");
-    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,5 dólares digitales");
+    expect(document.querySelector('[data-mandar="monto"]')?.textContent).toBe("12,50 dólares digitales");
     expect(m.enviados).toHaveLength(1);
   });
 

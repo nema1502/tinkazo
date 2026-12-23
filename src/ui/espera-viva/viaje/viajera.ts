@@ -1,13 +1,12 @@
 /**
  * La viajera del viaje (#626): la llama del logo, en magenta, con su borde y su sombra dura, sin cara ni ropa y mirando a
- * la derecha. La geometría es la de `llama-poses.ts`.
+ * la derecha.
  *
  * Trota en dos cuadros quietos que se turnan cada 0,18 s, en una tira que salta con `steps()` dentro de una ventana
  * recortada: nada se mueve adentro del SVG. En la llegada se planta y saluda, también en dos cuadros (la pata arriba y la
  * pata abajo). Nunca festeja: el papel picado es de quien gana.
  */
 
-import { CAJA } from "../../llama-poses";
 import { P, caja, figura, svg, type Trazo } from "./dibujo";
 
 /** Un rectángulo de la grilla del logo girado `g` grados sobre (cx, cy). */
@@ -25,6 +24,9 @@ function girado(x: number, y: number, w: number, h: number, g: number, cx: numbe
   ).flatMap(([px, py]) => [cx + (px - cx) * c - (py - cy) * s, cy + (px - cx) * s + (py - cy) * c]);
   return P(...pts);
 }
+
+/** El lugar que ocupa la llama en la grilla del logo, con el aire del salto. El piso está en 24. */
+const CAJA = { x: -6, y: -11, ancho: 37, alto: 37 } as const;
 
 /** El cuerpo de la llama sin las patas: cola, cuerpo, cuello, cabeza y oreja, como en el logo. */
 const CUERPO: Trazo[] = [girado(0, 9, 3, 4, -30, 3, 11), girado(2, 11, 16, 7, 0, 0, 0), girado(15, 2, 4, 11, 0, 0, 0), girado(14, -1, 8, 4, 0, 0, 0), girado(20, -3, 2, 3, 0, 0, 0)];

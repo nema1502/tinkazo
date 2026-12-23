@@ -48,6 +48,12 @@ export function nombreDePersona(linea: string): string {
   return leerSufijo(linea)?.base ?? linea.trim();
 }
 
+/** Los lugares de quienes ganaron. Con `juntas`, cada persona una vez aunque haya ganado con varias participaciones. */
+export function unaVezCadaUno(ganaron: readonly string[], juntas: boolean): number[] {
+  const quienes = juntas ? ganaron.map(nombreDePersona) : ganaron;
+  return ganaron.flatMap((n, k) => (n && quienes.indexOf(quienes[k] ?? "") === k ? [k] : []));
+}
+
 export interface LineaLeida {
   /** Lo que va antes de la primera coma, recortado: es el nombre que se sella. */
   nombre: string;

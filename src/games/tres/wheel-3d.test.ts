@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { Group, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { aplicarPose } from "./camara";
-import { COMPLETO, TIEMPOS_LUGAR, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND } from "../pixi/wheel-beats";
+import { COMPLETO, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND } from "../pixi/wheel-beats";
+import { FINAL_DE_UNO, T_TINC } from "../pixi/wheel-historia";
 import { planWheelMotion } from "../pixi/wheel-motion";
 import { letraMinima } from "../pixi/letra";
 import type { EntradaBase } from "./tipos";
 import { escala3D } from "./camara";
 import {
-  AUMENTO_LETRA, Z_MEDALLA, Z_MEDALLA_ENCIMA, anguloCamara, aMundoRueda, brilloDeGajo, corona, dibujoDeMarcas, gajoBajoLaFlecha3D, luzDelMundo,
+  AUMENTO_LETRA, Z_MEDALLA, Z_MEDALLA_ENCIMA, anguloCamara, aMundoRueda, brilloDeGajo, corona, dibujoDeMarcas, gajoBajoLaFlecha3D,
   medirNombres, poseRueda, rotacionDisco, type NombreParaMedir,
 } from "./wheel-3d";
 
@@ -20,6 +21,7 @@ import {
 
 const dosD = readFileSync(new URL("../pixi/wheel.ts", import.meta.url), "utf8");
 const tresD = readFileSync(new URL("./wheel-3d.ts", import.meta.url), "utf8");
+const plano = readFileSync(new URL("./wheel-3d-plano.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 /** Un rng sembrado y simple (mulberry32), como el de wheel-motion.test.ts. */
 function rngOf(seed: number): () => number {
@@ -54,9 +56,14 @@ describe("la ruleta en 3D usa las cuentas del 2D", () => {
     const lineas = dosD.split(/\r?\n/).filter((l) => /^\s*import\s/.test(l) && /tres\//.test(l));
     expect(lineas.length).toBeGreaterThan(0);
     for (const l of lineas) {
+      // El plano son cuentas: no trae nada del 3D (abajo se mira).
+      if (/tres\/wheel-3d-plano"/.test(l)) continue;
       if (/tres\/(wheel-3d|tipos)/.test(l)) expect(l).toMatch(/^\s*import\s+type\b/);
-      else expect(l).toContain("tres/enchufe");
+      // Los cartelitos son de PixiJS: tampoco traen three.js.
+      else expect(l).toMatch(/tres\/(enchufe|etiquetas|etiquetas-pixi)"/);
     }
+    const delPlano = [...plano.matchAll(/^import\s.*from "([^"]+)"/gm)].map((m) => m[1]);
+    expect(delPlano).toEqual(["../pixi/letra", "../pixi/wheel-lugares", "../pixi/wheel-luz", "../pixi/wheel-nombres", "../wheel-layout"]);
   });
 
   it("la vista 3D no usa Math.random ni recibe a quien gana antes del golpe", () => {
@@ -172,44 +179,27 @@ describe("la cámara 3D", () => {
   });
 });
 
-describe("la luz y la corona", () => {
-  it("la luz baja al 35 % en 0,25 s del golpe y vuelve al 60 %; antes del golpe no se mueve", () => {
-    expect(luzDelMundo(0)).toBe(1);
-    expect(luzDelMundo(T_CROWN - 0.001)).toBe(1);
-    expect(luzDelMundo(T_CROWN + 0.25)).toBeCloseTo(0.35, 12);
-    expect(luzDelMundo(T_CROWN + 3)).toBeCloseTo(0.6, 12);
+describe("la corona y la cámara del final", () => {
+  const GRADO = Math.PI / 180;
+  it("los gajos salen recién con el cartel, también si con varios premios el cartel va más tarde", () => {
     expect(corona(T_SETTLE)).toBe(0);
     expect(corona(T_CROWN + 0.5)).toBe(1);
+    expect(corona(T_CROWN + 1, 40)).toBe(0);
+    expect(corona(40.5, 40)).toBe(1);
   });
 
-  it("con la cadena, la luz baja recién con el cartel de todos, no en la marca del primer premio", () => {
-    const tc = 40;
-    expect(luzDelMundo(T_CROWN + 1, tc)).toBe(1);
-    expect(corona(T_CROWN + 1, tc)).toBe(0);
-    expect(luzDelMundo(tc + 0.25, tc)).toBeCloseTo(0.35, 12);
-    expect(corona(tc + 0.5, tc)).toBe(1);
-    // Antes de saber cuándo sale el cartel (el primer cuadro de la cadena), nada se apaga.
-    expect(luzDelMundo(T_CROWN + 1, Infinity)).toBe(1);
-    expect(corona(T_CROWN + 1, Infinity)).toBe(0);
-  });
-});
-
-describe("con la cadena, la cámara sigue el reloj de cada giro", () => {
-  const GRADO = Math.PI / 180;
-  it("el giro que sigue arranca de frente, como quedó el anterior en su marca, y sube mientras carga", () => {
-    const finDelPrimero = anguloCamara(30, { hora: T_CROWN + 3, tramos: COMPLETO, sigue: false }).el;
-    const arranque = anguloCamara(30, { hora: 0, tramos: TIEMPOS_LUGAR, sigue: true }).el;
-    expect(finDelPrimero).toBeCloseTo(4 * GRADO, 9);
-    expect(arranque).toBeCloseTo(finDelPrimero, 9);
-    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.wind, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(6 * GRADO, 9);
-    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.hold, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(12 * GRADO, 9);
-    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.marca + 1, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(4 * GRADO, 9);
+  it("con el tinkazo la cámara se abre alzada ocho grados, y con el cartel vuelve a mirar de frente, a la hora que sea", () => {
+    expect(anguloCamara(T_HOLD).el).toBeCloseTo(12 * GRADO, 9);
+    expect(anguloCamara(T_TINC).el).toBeCloseTo(12 * GRADO, 9);
+    expect(anguloCamara(T_CROWN - 0.01).el).toBeCloseTo(8 * GRADO, 9);
+    expect(anguloCamara(T_CROWN + 0.7).el).toBeCloseTo(4 * GRADO, 9);
+    const tarde = { tinkazos: [T_TINC, T_TINC + 1], corona: T_CROWN + 1 };
+    expect(anguloCamara(T_CROWN + 0.9, { hora: T_CROWN + 0.9, tramos: COMPLETO }, tarde).el).toBeCloseTo(8 * GRADO, 9);
+    expect(anguloCamara(T_CROWN + 1.7, { hora: T_CROWN + 1.7, tramos: COMPLETO }, tarde).el).toBeCloseTo(4 * GRADO, 9);
   });
 
-  it("sin giro es el primero en la hora del show, como siempre", () => {
-    for (const t of [0, 0.6, T_WIND, 6, T_BRAKE, T_HOLD, T_CROWN, T_CROWN + 1]) {
-      expect(anguloCamara(t)).toEqual(anguloCamara(t, { hora: t, tramos: COMPLETO, sigue: false }));
-    }
+  it("sin decir las horas son las de un premio, como siempre", () => {
+    for (const t of [0, 0.6, T_WIND, 6, T_BRAKE, T_HOLD, T_CROWN, T_CROWN + 1]) expect(anguloCamara(t)).toEqual(anguloCamara(t, { hora: t, tramos: COMPLETO }, FINAL_DE_UNO));
   });
 });
 

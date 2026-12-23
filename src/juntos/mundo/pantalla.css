@@ -1,0 +1,254 @@
+/* La pantalla que se proyecta antes de empezar (`pantalla.ts`, #775). De día en papel y de noche en el cielo del show. Magenta la
+   única acción, claro lo que se toca. Todo crece con el alto: se lee desde el fondo de la sala. Va encima del resultado en grande (62), y
+   debajo de la espera (65), la tarjeta (66) y la cortina (70): lo del sorteo sale siempre adelante. */
+.vp {
+  --vp-base: #fff6e9; --vp-tinta: #191919; --vp-tinta-2: #4b4437; --vp-suave: #f1e6d3; --vp-canto: #cdbd9f; --vp-panel: #fffaf2;
+  --vp-velo: linear-gradient(to top, rgb(255 246 233 / .96) 4%, rgb(255 246 233 / .1) 42%), linear-gradient(100deg, rgb(255 246 233 / .94), rgb(255 246 233 / .74) 62%);
+  --vp-margen: 5vw;
+  position: fixed; inset: 0; z-index: 64; overflow: hidden; background: var(--vp-base); color: var(--vp-tinta);
+  /* Donde entra todo no se corre ni desde adentro: con `hidden` solo, al volver del zoom al doble podía quedar corrida. */
+  overflow: clip;
+  --vp-letra: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-family: var(--vp-letra); font-weight: 700; letter-spacing: 0; text-align: left;
+}
+.vp[data-noche] {
+  --vp-base: #171126; --vp-tinta: #f6efe2; --vp-tinta-2: #dcd3c2; --vp-suave: #322843; --vp-canto: #0f0a1c; --vp-panel: #221a33;
+  --vp-velo: linear-gradient(to top, rgb(23 17 38 / .96) 4%, rgb(23 17 38 / 0) 42%), linear-gradient(100deg, rgb(23 17 38 / .88), rgb(23 17 38 / .4) 62%);
+}
+.vp, .vp * { box-sizing: border-box; }
+.vp [hidden] { display: none !important; }
+.vp :is(h2, p, ul, li, b, em, span) { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; color: inherit; }
+.vp ul { list-style: none; }
+.vp :focus-visible { outline: 3px solid var(--vp-tinta); outline-offset: 3px; box-shadow: none; }
+.vp-fondo, .vp-fondo img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.vp-fondo img { object-fit: cover; object-position: 50% 62%; filter: blur(3px) saturate(.95); scale: 1.04; animation: vp-camara 34s ease-in-out infinite; }
+@keyframes vp-camara { 50% { transform: scale(1.1) translateX(-1.4%); } }
+.vp-fondo::after { content: ""; position: absolute; inset: 0; background: var(--vp-velo); }
+
+.vp-dice { position: absolute; left: var(--vp-margen); right: calc(var(--vp-margen) + 40vw); top: max(7vh, 74px); }
+.vp-evento { display: flex; align-items: center; gap: 2vh; min-height: 48px; }
+.vp .vp-evento input { width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--vp-tinta-2); box-shadow: none; font: 800 max(20px, 3.8vh)/1.15 var(--vp-letra); text-overflow: ellipsis; }
+.vp .vp-evento input::placeholder { color: var(--vp-tinta-2); opacity: .8; }
+.vp h2 { margin: .6vh 0 0; font-size: min(10.5vh, 6.6vw); font-weight: 900; line-height: .98; letter-spacing: -.045em; text-wrap: balance; }
+.vp-premios { display: flex; flex-wrap: wrap; gap: 1.6vh 2.2vh; margin-top: 3.2vh !important; --vp-lado: 13vh; }
+.vp-premios[data-n="1"] { --vp-lado: 21vh; }
+.vp-premios[data-n="2"] { --vp-lado: 17vh; }
+.vp-premios:is([data-n="5"], [data-n="6"]) { --vp-lado: 9.6vh; }
+.vp-premios li { position: relative; width: calc(var(--vp-lado) * 1.42); text-align: center; }
+.vp-cosa { display: block; width: var(--vp-lado); height: var(--vp-lado); margin: 0 auto !important; animation: vp-flota 3s ease-in-out infinite; }
+.vp-premios li:nth-child(2n) .vp-cosa { animation-delay: -1.4s; }
+.vp-premios li:nth-child(3n) .vp-cosa { animation-delay: -2.2s; }
+@keyframes vp-flota { 0%, 100% { transform: rotate(-2deg); } 50% { transform: translateY(-7%) rotate(2deg); } }
+.vp-cosa > * { display: block; width: 100%; height: 100%; }
+.vp-premios em { position: absolute; right: 0; top: 0; min-width: 5.2vh; padding: 0 .9vh .3vh !important; border-radius: 1.1vh; background: var(--vp-tinta); color: var(--vp-base) !important; font-size: max(17px, 3vh) !important; font-style: normal !important; font-weight: 900 !important; line-height: 1.35 !important; text-align: center; }
+.vp-premio-n { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: .6vh !important; font-size: max(17px, 2.8vh) !important; font-weight: 800 !important; line-height: 1.12 !important; overflow-wrap: anywhere; }
+.vp-premios .vp-mas { width: auto; align-self: center; font-size: max(17px, 3vh); font-weight: 800; }
+
+.vp-qr { position: absolute; z-index: 6; right: var(--vp-margen); top: max(12vh, 78px); width: 36vw; display: grid; justify-items: center; gap: 1.6vh; text-align: center; }
+.vp-qr img { display: block; border-radius: 2vh; background: #fff; image-rendering: pixelated; box-shadow: 0 1.4vh 0 var(--vp-canto); animation: vp-late 3.2s ease-in-out infinite; }
+@keyframes vp-late { 50% { transform: scale(1.012); } }
+.vp-qr p { font-size: max(18px, 3.2vh); font-weight: 900; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.vp-qr img + p { margin-top: 1.2vh; }
+.vp-qr .vp-estado:empty, .vp-qr p:empty, .vp-qr[data-sin-qr] img + p { display: none; }
+.vp .vp-a-mano { width: 100%; min-height: 48px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; background: var(--vp-panel); color: var(--vp-tinta); font: 700 16px/1.2 var(--vp-letra); }
+.vp .vp-enlace { display: inline-block; max-width: 100%; min-height: 48px; margin: 0; padding: .5vh 1.8vh .8vh; border: 0; border-radius: 1.4vh; background: var(--vp-tinta); color: var(--vp-base); box-shadow: none; font: 800 max(16px, 2.3vh)/1.25 var(--vp-letra); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; cursor: pointer; }
+
+/* Cada mitad entera en su renglón, si no entran las dos juntas. */
+.vp .vp-enlace span { display: inline-block; max-width: 100%; }
+
+/* El nombre del enlace y cuántos entraron (`nombre/`), debajo del QR, con los colores de esta pantalla. Sus renglones son los de la lista en
+   grande (`.sala-nom`), y lo que acá se hereda se les devuelve. */
+.vp-nom { --ink: var(--vp-tinta); --ink2: var(--vp-tinta-2); --card: var(--vp-panel); --field: var(--vp-panel); width: 100%; }
+.vp-nom .nom { justify-content: center; justify-items: center; }
+.vp .vp-nom p.nom-placa { padding: 6px 16px 8px; color: #191919; }
+.vp .vp-nom p.nom-placa.borrador { color: var(--ink); }
+.vp .vp-nom .nom-entra { font-size: max(15px, 2vh); font-weight: 800; }
+.vp .vp-nom .nom-dir { display: inline-block; font-size: clamp(17px, calc(150cqi / var(--letras, 24)), 56px); font-weight: 900; line-height: 1.12; }
+.vp .vp-nom .nom-dir b { font-weight: 900; }
+.vp .vp-nom p.nom-cuantos { font-size: max(20px, 3.2vh); }
+.vp .vp-nom p.nom-estado { font-size: 17px; }
+.vp .vp-nom p.nom-sabe { font-size: 16px; }
+/* Sus botones, con la cara de los demás de esta pantalla: elegir el nombre es la tecla. */
+.vp .vp-nom .nom button { min-height: 50px; margin: 0; padding: 4px 18px 6px; border: 0; border-radius: 14px; background: var(--vp-suave); color: var(--vp-tinta); box-shadow: 0 4px 0 var(--vp-canto); font: 800 17px/1.15 var(--vp-letra); letter-spacing: 0; text-transform: none; }
+.vp .vp-nom .nom button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--vp-canto); }
+.vp .vp-nom .nom button[data-nom-usar] { background: #ff5cb3; color: #171126; box-shadow: 0 4px 0 #a52f6e; }
+.vp .vp-nom .nom button:disabled { opacity: .55; cursor: default; }
+/* En la lista en grande el nombre se elige en una hoja aparte. Acá se elige en su lugar, que queda para eso solo. */
+.vp .vp-nom .nom[data-paso="elige"] { position: static; width: 100%; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; }
+/* Mientras se elige el nombre hay una sola cosa para hacer. */
+.vp:has(.vp-nom [data-paso="elige"]) .vp-qr > :not(.vp-nom) { display: none; }
+/* Lo que se baja recorta lo que sale de su borde: el marco del campo y la sombra de los botones entran en estos seis. */
+.vp:has(.vp-nom [data-paso="elige"]) .vp-qr { max-height: calc(100% - max(12vh, 78px) - 16px); padding: 0 6px 6px; overflow-y: auto; }
+@media (max-aspect-ratio: 1/1) {
+  .vp:has(.vp-nom [data-paso="elige"]) :is(.vp-dice, .vp-gente, .vp-tecla, .vp-nota) { display: none; }
+  .vp:has(.vp-nom [data-paso="elige"]) .vp-qr { left: 12px; right: 12px; top: calc(max(14px, env(safe-area-inset-top, 0px)) + 64px); max-height: calc(100% - 92px); }
+}
+
+.vp-gente { position: absolute; left: var(--vp-margen); right: var(--vp-margen); bottom: 0; height: 29vh; }
+.vp-cuantos { position: absolute; left: 0; bottom: 4.6vh; width: 25vh; font-size: max(20px, 3.6vh); font-weight: 800; line-height: 1; color: var(--vp-tinta-2); }
+.vp-cuantos b { display: block; margin-bottom: .5vh; color: var(--vp-tinta); font-size: 14vh; font-weight: 900; line-height: .86; letter-spacing: -.05em; transform-origin: 0 100%; }
+/* Entre ellos se tapan. Lo que se lee va siempre adelante. */
+.vp-grupo { isolation: isolate; position: absolute; left: 27vh; right: 0; top: 0; bottom: -1vh; }
+
+/* Lo que se toca, en una fila de derecha a izquierda. Si no entra en una, baja a la otra: nada se pisa. */
+.vp-mandos { position: absolute; z-index: 8; left: 16px; right: max(16px, env(safe-area-inset-right, 0px)); top: max(14px, env(safe-area-inset-top, 0px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 12px; pointer-events: none; }
+.vp-mandos > * { flex: none; pointer-events: auto; }
+.vp .vp-boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 50px; min-height: 50px; margin: 0; padding: 4px 16px 6px; border: 0; border-radius: 14px; background: var(--vp-suave); color: var(--vp-tinta); box-shadow: 0 4px 0 var(--vp-canto); font: 800 17px/1.15 var(--vp-letra); letter-spacing: 0; text-transform: none; cursor: pointer; --ico-lado: 22px; }
+.vp .vp-boton.vp-x { padding: 0; }
+.vp .vp-boton:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--vp-canto); }
+.vp .vp-tecla { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; margin: 0; padding: 4px 20px 6px; border: 0; border-radius: 15px; background: #ff5cb3; color: #171126; box-shadow: 0 5px 0 #a52f6e; font: 900 19px/1.15 var(--vp-letra); letter-spacing: 0; text-transform: none; cursor: pointer; --ico-lado: 24px; }
+.vp .vp-tecla:active { transform: translateY(4px); box-shadow: 0 1px 0 #a52f6e; }
+.vp .vp-tecla:disabled { opacity: .55; cursor: default; }
+.vp .vp-nota { margin: 0 0 6px; font-size: 16px; line-height: 1.25; color: var(--vp-tinta-2); text-wrap: balance; }
+/* Lo que hay que saber se queda: los celulares atrasados o el enlace que cambió. */
+.vp .vp-nota[data-aviso] { width: fit-content; padding: 8px 14px 10px !important; border-radius: 13px; background: var(--vp-suave); color: var(--vp-tinta) !important; font-weight: 800 !important; }
+
+/* ---------- Con la lista a la vista: los nombres ocupan todo lo que hay, y el QR queda al lado ---------- */
+.vp[data-lista] .vp-gente { display: none; }
+.vp[data-lista] .vp-dice { right: calc(var(--vp-margen) + 28vw); bottom: 3vh; display: flex; flex-direction: column; }
+.vp[data-lista] h2 { font-size: min(7.4vh, 4.6vw); }
+.vp[data-lista] .vp-qr { width: 26vw; }
+.vp-lista { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 1.4vh; }
+.vp .vp-cuenta { font-size: max(20px, 3.6vh); font-weight: 900; line-height: 1.15; }
+.vp .vp-huella { margin: .4vh 0 1.2vh; font-size: max(16px, 2.2vh); color: var(--vp-tinta-2); }
+.vp .vp-huella b { padding: 0 .4em .1em; border-radius: .4em; background: var(--vp-tinta); color: var(--vp-base); font-family: ui-monospace, Consolas, monospace; font-weight: 700; }
+.vp-nombres { flex: 1 1 0; min-height: 0; margin: 0; padding: 1.2vh 1.6vh 1.2vh 2.7em; column-width: 10.5em; column-gap: 2.7em; overflow-y: auto; overscroll-behavior: contain; border-radius: 2vh; background: var(--vp-panel); font-weight: 800; line-height: 1.45; }
+/* En un teléfono, de arriba para abajo con el dedo. */
+.vp-nombres[data-corre] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); align-content: start; columns: auto; }
+.vp-nombres li { break-inside: avoid; overflow-wrap: anywhere; }
+.vp-nombres li::marker { color: var(--vp-tinta-2); font-weight: 700; }
+.vp .vp-nombres em { display: inline-block; padding: 0 .5em .1em; border-radius: .5em; background: var(--vp-tinta); color: var(--vp-base); font-size: max(14px, .72em); line-height: 1.35; }
+.vp .vp-pie { margin-top: 1.4vh; font-size: max(17px, 2.6vh); font-weight: 800; line-height: 1.2; }
+.vp .vp-pie[data-sin-sello] { width: fit-content; padding: 8px 14px 10px; border-radius: 13px; background: var(--vp-tinta); color: var(--vp-base); }
+
+/* Proyectada, sin nadie tocando nada: queda solo lo que mira la sala. */
+@media (min-width: 700px) {
+  .vp :is(.vp-mandos, .vp-tecla), .vp .vp-nota:not([data-aviso]), .vp .vp-evento[data-vacio] input { transition: opacity .3s; }
+  .vp[data-quieta] { cursor: none; }
+  .vp[data-quieta] :is(.vp-mandos, .vp-tecla, .vp-nota:not([data-aviso])), .vp[data-quieta] :is(.vp-evento[data-vacio] input, .vp-nom [data-paso] button) { opacity: 0; pointer-events: none; }
+}
+
+/* Parada: el celular de quien organiza, o una tele vertical. */
+@media (max-aspect-ratio: 1/1) {
+  .vp { --vp-margen: 18px; }
+  .vp-dice, .vp[data-lista] .vp-dice { right: 18px; top: calc(max(14px, env(safe-area-inset-top, 0px)) + 58px); }
+  .vp[data-lista] .vp-dice { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .vp[data-lista] h2 { font-size: min(8vw, 5vh); }
+  .vp[data-lista] .vp-qr { display: none; }
+  .vp-nombres { padding-left: 2.6em; border-radius: 16px; }
+  .vp-evento { min-height: 44px; }
+  .vp h2 { font-size: min(11.4vw, 6.4vh); }
+  .vp-premios, .vp-premios[data-n] { gap: 4px 8px; margin-top: 1vh !important; --vp-lado: min(17vw, 8.4vh); }
+  .vp-premios[data-n="1"] { --vp-lado: min(26vw, 11vh); }
+  /* Los que entran en un renglón, y cuántos más hay. */
+  .vp-premios[data-n]:has(.vp-mas) { flex-wrap: nowrap; --vp-lado: min(14vw, 7.5vh); }
+  .vp-premio-n { -webkit-line-clamp: 1; font-size: max(16px, 1.8vh) !important; }
+  .vp-qr { left: 18px; right: 18px; top: var(--vp-qr-arriba, 38vh); width: auto; gap: 1vh; }
+  .vp-qr[data-justo] .vp-enlace { display: none; }
+  .vp-qr p { font-size: max(18px, 2.2vh); }
+  .vp-qr img + p { margin-top: 1vh; }
+  .vp .vp-enlace { font-size: max(16px, 1.7vh); }
+  .vp-gente { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); height: 13vh; }
+  .vp-cuantos { width: 24vw; bottom: 1vh; font-size: max(17px, 1.7vh); }
+  .vp-cuantos b { font-size: min(15vw, 8vh); }
+  .vp-grupo { left: 25vw; bottom: 0; }
+  .vp-mandos { left: 18px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); align-content: flex-start; align-items: flex-start; }
+  /* La pregunta de terminar va donde estaba Mandar, con las dos respuestas del mismo tamaño. */
+  .vp[data-seguro] .vp-mandos > :is([data-terminar], [data-dejarlo]) { position: absolute; bottom: 0; width: calc(50% - 5px); min-height: 62px; }
+  .vp[data-seguro] .vp-mandos > [data-terminar] { left: 0; }
+  .vp[data-seguro] .vp-mandos > [data-dejarlo] { right: 0; }
+  .vp .vp-tecla { position: absolute; left: 0; right: 2px; bottom: 0; min-height: 62px; font-size: 22px; box-shadow: 0 7px 0 #a52f6e; }
+  /* Lo que hay que saber va pegado a Mandar, y la gente le deja su lugar. */
+  .vp .vp-nota { position: fixed; z-index: 7; left: 18px; right: 18px; width: auto; margin: 0; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); font-size: 15px; }
+  .vp .vp-nota[data-aviso] { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); width: auto; font-size: 16px; }
+  .vp:has(.vp-nota:not([hidden], [data-aviso])) .vp-gente { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
+  .vp[data-lista]:has(.vp-nota:not([hidden])) .vp-dice { bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
+  /* El enlace también se copia desde acá, con su dibujo: escrito no entra al lado de lo demás. */
+  .vp .vp-boton[data-copiar] { gap: 0; padding: 0; font-size: 0; }
+}
+/* En uno muy bajo, la gente y el margen de arriba le dejan lugar al QR. */
+@media (max-aspect-ratio: 1/1) and (max-height: 600px) {
+  .vp-dice { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 48px); }
+  .vp-gente { height: 9vh; }
+  .vp-cuantos { bottom: 0; } .vp-cuantos b { font-size: 5.4vh; }
+  .vp .vp-nota:not([data-aviso]) { font-size: 14px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  /* Con lo que hay que saber a la vista, el lugar de la gente es del QR y de lo que dice debajo. */
+  .vp:has(.vp-nota:not([hidden], [data-aviso])) .vp-gente { height: 0; overflow: hidden; }
+}
+/* En uno angosto, Mandar va sin su dibujo cuando no es la acción principal: así entra en la fila con copiar y cerrar. */
+@media (max-aspect-ratio: 1/1) and (max-width: 350px) {
+  .vp-mandos { gap: 8px; }
+  .vp .vp-boton[data-mandar] { padding-inline: 8px; }
+  .vp .vp-boton[data-mandar]::before { display: none; }
+}
+/* Con el zoom al doble no entra todo de una vez: una cosa debajo de la otra, lo que se toca primero, y se baja con el dedo. */
+@media (max-aspect-ratio: 1/1) and (max-width: 260px) {
+  .vp { overflow-y: auto; }
+  .vp-fondo { position: fixed; }
+  .vp > :is(.vp-dice, .vp-qr, .vp-mandos) { position: relative; inset: auto !important; width: auto !important; margin: 14px 18px; }
+  .vp { display: flex; flex-direction: column; }
+  .vp-mandos { order: -1; flex: none; }
+  .vp .vp-mandos > .vp-tecla { position: static; order: 1; flex: 1 0 100%; min-width: 0; font-size: 20px; }
+  .vp .vp-mandos > .vp-boton:not(.vp-x) { flex: 0 1 auto; max-width: 100%; }
+  .vp[data-seguro] .vp-mandos > :is([data-terminar], [data-dejarlo]) { position: static; width: 100%; }
+  .vp > .vp-gente { display: none; }
+  .vp-qr img { max-width: 100%; height: auto; }
+  .vp .vp-nota, .vp .vp-nota[data-aviso] { position: static; margin: 0 0 10px; }
+  .vp[data-lista] .vp-dice, .vp[data-lista] .vp-lista { display: block; }
+  .vp[data-lista] .vp-nombres { overflow: visible; }
+}
+/* Una laptop con el zoom al doble queda muy baja: tampoco entra todo, y se baja con la rueda o con el dedo. */
+@media (min-aspect-ratio: 1/1) and (max-height: 380px) {
+  .vp { overflow-y: auto; overscroll-behavior: contain; }
+  .vp-fondo { position: fixed; }
+  .vp-grupo { bottom: 0; }
+}
+/* Un celular chico: el enlace escrito no entra, y Mandar al grupo hace lo mismo. */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) { .vp .vp-enlace { display: none; } }
+/* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar. */
+@media (max-aspect-ratio: 1/1) { .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) and (min-width: 261px) {
+  .vp:has(.vp-nom .nom) .vp-premios { display: none; }
+  .vp:has(.vp-nom .nom) .vp-gente { height: 0; overflow: hidden; }
+  .vp .vp-nom .nom-dir { font-size: 17px; }
+}
+/* Acostado y bajo: el celular de quien organiza de costado. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .vp-dice { top: 72px; }
+  .vp-qr { top: 72px; gap: 8px; }
+  .vp[data-lista] .vp-evento, .vp-dice:has(.vp-nota[data-aviso]:not([hidden])) .vp-evento { display: none; }
+  .vp[data-lista] h2 { font-size: 24px; }
+  .vp-qr p { font-size: 17px; }
+  .vp .vp-enlace { display: none; }
+  .vp-premios, .vp-premios[data-n] { --vp-lado: 13vh; }
+  .vp-premio-n { -webkit-line-clamp: 1; }
+  .vp-gente { right: calc(var(--vp-margen) + 38vw); height: 26vh; }
+  .vp .vp-pie { margin-top: 6px; }
+  /* Al lado de lo que se toca, arriba. Con una cosa más en esa fila no entra, y va en el lugar del nombre del evento. */
+  .vp .vp-nota:not([data-aviso]) { position: fixed; top: 14px; left: var(--vp-margen); width: calc(95vw - 300px); max-height: 52px; font-size: 14px; line-height: 1.2; }
+  .vp[data-lista] .vp-boton[data-copiar] { gap: 0; padding: 0; font-size: 0; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) and (max-width: 700px) {
+  .vp .vp-dice:has(.vp-nota:not([hidden])) .vp-evento, .vp:has([data-terminar]:not([hidden])) .vp-dice:has(.vp-nota:not([hidden])) .vp-evento { display: none; }
+  .vp .vp-nota:not([data-aviso]) { position: static; width: auto; max-height: none; margin: 0 0 4px; }
+  /* Son cuatro cosas en la fila: Mandar, si no es la principal, va con su dibujo. */
+  .vp .vp-boton[data-mandar] { gap: 0; padding: 0; font-size: 0; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) and (max-width: 960px) {
+  .vp:has([data-terminar]:not([hidden])) .vp-evento { display: none; }
+  .vp:has([data-terminar]:not([hidden])) .vp-nota:not([data-aviso]) { position: static; width: auto; max-height: none; margin: 0 0 4px; }
+}
+/* Acostado y bajo con el nombre: copiar va con su dibujo, para que la nota entre a su lado, y lo de debajo del QR se junta. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .vp:has(.vp-nom .nom) .vp-boton[data-copiar] { gap: 0; padding: 0; font-size: 0; }
+  .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { width: calc(95vw - 370px); }
+  .vp:has(.vp-nom .nom) .vp-qr { top: 68px; gap: 4px; }
+  .vp .vp-nom, .vp .vp-nom .nom { gap: 2px; }
+  .vp .vp-nom p.nom-placa { padding: 2px 12px 4px; }
+  .vp .vp-nom .nom-dir { font-size: 17px; }
+  .vp .vp-nom .nom-entra { line-height: 1.1; }
+  .vp .vp-nom p.nom-cuantos { font-size: 17px; }
+}
+/* Angosto, el enlace escrito al lado de la lista se parte en pedazos: el QR y Mandar hacen lo mismo. */
+@media (max-width: 1100px) { .vp[data-lista] .vp-enlace { display: none; } }
+@media (prefers-reduced-motion: reduce) { .vp *, .vp-fondo img { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .vp :is(button, input) { border: 2px solid ButtonText; } }

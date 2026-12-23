@@ -5,6 +5,11 @@ import type { MotivoSalida } from "./salida-2d";
 export interface Rearmable {
   /** El estadio ya cerró: no hay nada que rearmar. */
   cerrado(): boolean;
+  /**
+   * Se perdió con la fiesta de quien ganó en este mundo (`fiesta/huesped.ts`): la suelta y devuelve `true`. No se rearma nada, y la pantalla
+   * de quien ganó sigue en su escena de siempre. Puede pasar con el estadio ya cerrado.
+   */
+  enSuFiesta?(): boolean;
   soltar(): void;
   /** Arma otra vista en un lienzo nuevo. `false`, o un error, si no arranca. `veniaDe`: la calidad de la que se perdió. */
   armar(veniaDe?: Nivel3D): boolean;
@@ -30,7 +35,7 @@ export function rearmarUnaVez(o: Rearmable): (motivo?: MotivoSalida, nivel?: Niv
     }
   };
   return (_motivo, nivel) => queueMicrotask(() => {
-    if (o.cerrado()) return;
+    if (o.enSuFiesta?.() || o.cerrado()) return;
     intentar(() => (o.soltar(), true), "no se soltó bien");
     const otraVez = !rearmada && intentar(() => o.armar(nivel), "no volvió a arrancar");
     rearmada = true;

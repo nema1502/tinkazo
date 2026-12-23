@@ -10,10 +10,25 @@
  * 1. `permite3D`: ¿este navegador da WebGL? Es la única pregunta.
  * 2. `quiere3D`: ¿se pidió el 3D? Los juegos de la lista (`JUEGOS_CON_3D`), siempre. `?motor=` queda para probar y para los
  *    auditores: `3d` lo pide en cualquier juego con versión, y cualquier otro valor (`clasico`, `2d`, `pixi`) es el dibujo
- *    en dos dimensiones, que nadie más ve.
+ *    en dos dimensiones, que nadie más ve: fuera de una prueba, un enlace con eso abre el juego de siempre (`motorPedido`).
  */
 export interface Entorno3D {
   webgl: boolean;
+}
+
+/** Esta misma compu: ahí corren los auditores y quien desarrolla. */
+const DE_ESTA_COMPU: readonly (string | undefined)[] = ["localhost", "127.0.0.1", "[::1]"];
+
+/** Si la página se abrió para probarla: en esta compu, o con `?auditar=`, que es lo que piden los auditores. */
+export const esDePrueba = (q: URLSearchParams, sitio: string | undefined): boolean => DE_ESTA_COMPU.includes(sitio) || !!q.get("auditar");
+
+/**
+ * Lo que vale de `?motor=`. Es el único lugar que lo lee. Los dibujos de antes (`clasico`, `2d`, `pixi`) son solo para probar: en el sitio,
+ * con cualquier sorteo, un enlace que los pida es como uno que no pide nada. Así nadie llega a la carrera vieja. `3d` vale en todos lados.
+ */
+export function motorPedido(q: URLSearchParams, sitio: string | undefined): string | null {
+  const motor = q.get("motor");
+  return motor === "3d" || esDePrueba(q, sitio) ? motor || null : null;
 }
 
 /** La misma regla para todos los juegos y todos los aparatos. */
@@ -51,7 +66,7 @@ export function conSalidaA2D(_motor: string | null): boolean {
 }
 
 export interface Pedido3D {
-  /** `?motor=` de la dirección, si está. */
+  /** Lo que vale de `?motor=` (`motorPedido`), si está. */
   motor: string | null;
   /** `ofrece3D` de este juego: tiene versión en 3D y está en la lista. */
   ofrecido: boolean;
