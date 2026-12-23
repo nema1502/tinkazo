@@ -1,0 +1,111 @@
+import { hash } from "../ids";
+import { ALTO_DE_ALGUIEN, BAJO, FOV, type Lugar, type Podio } from "./pasos";
+
+/**
+ * Dónde se para la gente en la fiesta: **todos los que jugaron, con la cara a la vista**. Van a los costados de quien ganó y, si no
+ * entran, en gradas. Cuando son muchos se achican un poco y la cámara se aleja otro poco, lo que menos le quite a quien ganó.
+ *
+ * Todo se piensa como se ve: en las unidades del muñeco sobre el plano de la tarima, y de ahí a su lugar de verdad, más atrás.
+ */
+export interface Grada {
+  readonly x: number;
+  readonly ancho: number;
+  readonly y: number;
+  readonly z: number;
+  readonly fondo: number;
+  readonly grosor: number;
+}
+export interface Tribuna {
+  readonly lugares: readonly (Lugar & { readonly giro: number; readonly talla: number; readonly fila: number })[];
+  /**
+   * Los escalones: de dónde a dónde van, su altura, su fondo y cuánto baja la tabla. Atrás de quien ganó es fina, para que se vea el
+   * mundo, y con un podio de varias filas va entera: entre un escalón y otro quedaba un agujero.
+   */
+  readonly gradas: readonly Grada[];
+  /** Cuánto se ve de alto, de lo más bajo a lo más alto. */
+  readonly alto: number;
+  /** Cuánto se ve a lo ancho, en el plano de la tarima. */
+  readonly ancho: number;
+}
+
+/** Lo que mide alguien de su talla: medio ancho con el gorro, desde dónde y hasta dónde va su cara, y hasta dónde llega el gorro. */
+const LADO = 16.5, CARA = [30, 55] as const, MEDIA_CARA = 11, GORRO = 58;
+/** Lo que ocupa quien ganó con los brazos en alto, y de dónde a dónde va su premio, al costado de su cabeza. */
+const BRAZOS = 25, PREMIO = [14, 40] as const;
+/** Cuánto hay de una fila a la de atrás. */
+const FONDO = 27;
+
+const suma = (de: number, hasta: number, paso: number): number[] => Array.from({ length: Math.max(0, Math.floor((hasta - de) / paso + 1e-6) + 1) }, (_, i) => de + i * paso);
+
+/** Los lugares para `n` con una talla y una distancia de cámara, o `null` si no entran. */
+function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquina }: Pedido): Tribuna | null {
+  // `lejos`, de la cámara a la tarima.
+  const ancho = Math.min(alto * aspecto, tope), lejos = (alto * ventana) / (2 * Math.tan(FOV / 2)), medio = alto / 2 - BAJO, sube = Math.tan(elevacion), techo = alto - BAJO - 3;
+  // Hasta dónde llega el cartel de arriba a la izquierda, sobre el plano de la tarima. La cámara deja un 3 % de aire.
+  const cartel = esquina && esquina.ancho > 0 && esquina.alto > 0 ? { x: ((esquina.ancho - 0.5) * alto * aspecto) / 0.97, y: medio + ((0.5 - esquina.alto) * alto) / 0.97 } : null;
+  const lugares: { x: number; y: number; z: number; giro: number; talla: number; fila: number }[] = [], gradas: Grada[] = [];
+  let visto = 0;
+  for (let fila = 0; lugares.length < n; fila++) {
+    const z = -6 - fila * FONDO * talla, f = lejos / (lejos - z), t = talla * f;
+    // Donde se ven sus pies: la fila de atrás asoma la cara por encima de los gorros de la de adelante.
+    if (fila) visto += 28 * t;
+    if (visto + GORRO * t > techo) return null;
+    const cara = [visto + CARA[0] * t, visto + CARA[1] * t] as const, borde = ancho / 2 - LADO * t, cada = 2 * LADO * t;
+    const tapa = (x: number): boolean => (!!cartel && x - MEDIA_CARA * t < cartel.x && cara[1] > cartel.y) || podio.some((p) => {
+      const cruza = (izquierda: number, derecha: number, de: number, a: number): boolean => x - p.x > izquierda - MEDIA_CARA * t && x - p.x < derecha + MEDIA_CARA * t && cara[1] > de && cara[0] < a;
+      return cruza(-BRAZOS, BRAZOS, 0, p.y + ALTO_DE_ALGUIEN + 9) || (conPremio && cruza(...PREMIO, p.y + 40, p.y + ALTO_DE_ALGUIEN + 18));
+    });
+    // Del medio hacia afuera, y las filas intercaladas.
+    const corre = fila % 2 ? cada / 2 : 0, derecha = suma(corre, borde, cada), xs = [...derecha, ...derecha.filter((x) => x > 0).map((x) => -x)].filter((x) => !tapa(x)).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+    const y = fila ? Math.max(0, medio + (visto - medio) / f + z * sube) : 0;
+    visto = medio + (y - medio - z * sube) * f;
+    const van = xs.slice(0, n - lugares.length);
+    for (const x of van) {
+      const X = x / f, j = lugares.length;
+      lugares.push({ x: X + 2.5 * talla * (hash(j, 74) - 0.5), y, z: z + 3 * talla * (hash(j, 75) - 0.5), giro: Math.atan2(-X, 210 - z) * 1.1, talla, fila });
+    }
+    if (y > 0) for (const lado of [-1, 0, 1]) {
+      const suyos = van.filter((x) => (Math.abs(x) < BRAZOS + cada / 2 ? 0 : Math.sign(x)) === lado).map((x) => x / f);
+      if (!suyos.length) continue;
+      const de = Math.min(...suyos) - LADO * talla, a = Math.max(...suyos) + LADO * talla;
+      gradas.push({ x: (de + a) / 2, ancho: a - de, y, z: z - 1, fondo: FONDO * talla, grosor: lado || podio.some((p) => p.z) ? y : Math.min(y, 7) });
+    }
+    if (fila > 24) return null;
+  }
+  return { lugares, gradas, alto, ancho: alto * aspecto };
+}
+
+export interface Pedido {
+  /** Lo que se ve de alto con el podio solo. */
+  readonly base: number;
+  /** Cuánto se ve a lo ancho por cada unidad de alto, en el lugar libre de la pantalla. */
+  readonly aspecto: number;
+  /** Cuántas veces entra ese lugar libre en el alto de la pantalla. */
+  readonly ventana: number;
+  /** Cuánto lugar hay de verdad a lo ancho en ese mundo. */
+  readonly tope: number;
+  readonly elevacion: number;
+  readonly podio: readonly Podio[];
+  readonly conPremio: boolean;
+  /** Lo que un cartel de la pantalla tapa arriba a la izquierda, en partes del lugar libre: ahí no va la cara de nadie. */
+  readonly esquina?: { readonly ancho: number; readonly alto: number } | null;
+  /** Lo que ocupa el podio a lo ancho. */
+  readonly minimo: number;
+}
+
+/** La tribuna de `n` personas. */
+export function tribunaDe(n: number, o: Pedido): Tribuna {
+  let mejor: Tribuna | null = null, vale = -1;
+  for (let zoom = Math.max(1, o.minimo / (o.base * o.aspecto)); zoom < 3.2; zoom *= 1.06) for (let talla = 1; talla > 0.36; talla -= 0.05) {
+    const suya = talla ** 0.6 / zoom;
+    if (suya <= vale) break;
+    const t = probar(n, talla, o.base * zoom, o);
+    if (!t) continue;
+    // Pocos en lo alto de una grada se ven solos: con poca gente es mejor alejarse y que estén abajo, al lado.
+    const v = suya * (1 - (0.8 * Math.max(0, ...t.lugares.map((l) => l.fila))) / (n + 2));
+    if (v <= vale) continue;
+    mejor = t;
+    vale = v;
+  }
+  return mejor ?? { lugares: [], gradas: [], alto: o.base, ancho: o.base * o.aspecto };
+}

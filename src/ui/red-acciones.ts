@@ -1,3 +1,4 @@
+import { hablaDeEventos, loDeEstaTanda } from "../evento-cuenta";
 import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, RESERVA_BASE_XLM, nivelYCaso, saldoQueHaceFalta, umbralesDe } from "../stellar/chequeo-red";
 import type { NetworkName } from "../stellar/config";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
@@ -20,10 +21,11 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
  */
 
 /**
+ * `en-prueba` existe solo cuando el servicio dice que hoy no le entra otro sorteo: pasa a Prueba con la lista puesta.
  * `usar-cupon` existe solo con el cobro por uso del modo Oficial y una cuenta sin acceso: vuelve a sellar con el paso de
  * la cuenta abierto en el campo del cupón (`sin-sorteos.ts`).
  */
-export type AccionRed = "sellar" | "reintentar" | "sellar-con-mi-cuenta" | "cargar-saldo" | "mirar-saldo" | "seguir-sin-sello" | "usar-cupon";
+export type AccionRed = "sellar" | "reintentar" | "sellar-con-mi-cuenta" | "cargar-saldo" | "mirar-saldo" | "seguir-sin-sello" | "usar-cupon" | "en-prueba";
 
 export interface ContextoDelPanel {
   red: NetworkName;
@@ -90,6 +92,8 @@ export const TEXTO_DE_ACCION = (a: AccionRed, red: NetworkName): string => {
       return "redAccSinSello";
     case "usar-cupon":
       return "cupoOfUsarCupon";
+    case "en-prueba":
+      return "pagoSortearEnPrueba";
   }
 };
 
@@ -102,6 +106,7 @@ export const NOMBRE_DE_ACCION: Record<AccionRed, string> = {
   "mirar-saldo": "mirar-saldo",
   "seguir-sin-sello": "seguir-sin-sello",
   "usar-cupon": "usar-cupon",
+  "en-prueba": "en-prueba",
 };
 
 const FRASE_AMARILLA: Record<CasoRed, string> = {
@@ -134,6 +139,8 @@ export function fraseDelPatrocinio(p: DetalleDelPatrocinio | undefined, puedePag
     case "ajena":
       if (conCobroPorUso) return "errAnchor.porteroSinAlta";
       return puedePagar ? "errAnchor.porteroAjenaPropia" : "errAnchor.porteroAjena";
+    case "sin-lugar":
+      return "errAnchor.porteroSinLugar";
     default:
       return "errAnchor.porteroFondo";
   }
@@ -155,6 +162,9 @@ export function fraseDelPatrocinio(p: DetalleDelPatrocinio | undefined, puedePag
 export function patrocinioQueFrena(estado: EstadoDelPatrocinio, conCobroPorUso = false): DetalleDelPatrocinio | null {
   if (estado.rige === "pollar") return null;
   if (estado.rige === "cerrado") return { motivo: "cerrado" };
+  // Contando el evento entero como uno, el servicio dice también si hoy le entra otro sello: si no, se frena antes del toque.
+  const evento = conCobroPorUso && estado.oficial?.acceso ? estado.oficial.evento : null;
+  if (evento && loDeEstaTanda(evento, 1, 1).que === "sin-lugar") return { motivo: "sin-lugar" };
   if (estado.cupo.sellos.quedan > 0) {
     const sorteos = estado.cupo.sorteos;
     if (sorteos.max > 0 && sorteos.quedan <= 0) return { motivo: "cupo-cuenta", que: "sorteos", liberaEn: estado.cupo.liberaEn };
@@ -162,7 +172,7 @@ export function patrocinioQueFrena(estado: EstadoDelPatrocinio, conCobroPorUso =
   }
   const oficial = estado.oficial;
   if (conCobroPorUso && oficial && !(oficial.acceso && (oficial.sorteos?.quedan ?? 0) > 0)) return null;
-  return { motivo: "cupo-cuenta", que: "sellos", liberaEn: estado.cupo.liberaEn };
+  return { motivo: "cupo-cuenta", que: "sellos", liberaEn: estado.cupo.liberaEn, ...(evento?.prendida ? { porEvento: true as const } : {}) };
 }
 
 const sinPanel = (): Panel => ({
@@ -260,6 +270,8 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
       // Con el cobro por uso, una cuenta sin acceso al modo Oficial tiene otra cosa que hacer antes que seguir sin sello:
       // usar un cupón, que abre el paso de la cuenta en su campo. Sin firma: la compuerta del sello vuelve a preguntar.
       if (c.cobroPorUso === true && d.patrocinio?.motivo === "ajena") return { ...propia, principal: "usar-cupon", secundarias: ["seguir-sin-sello"] };
+      // El servicio no tiene lugar para otro sorteo hoy: hay algo que hacer ya, que es sortear en Prueba. Volver a probar queda al lado.
+      if (d.patrocinio?.motivo === "sin-lugar") return { ...propia, principal: "en-prueba", secundarias: ["reintentar"] };
       const esDeLaCuenta = d.patrocinio?.motivo === "cupo-cuenta" || d.patrocinio?.motivo === "ajena";
       if (!esDeLaCuenta) {
         if (testnetConGrifo || puedePagar) return { ...propia, principal: "reintentar", secundarias: ["sellar-con-mi-cuenta", "seguir-sin-sello"], cargaPrevia: testnetConGrifo && !puedePagar };
@@ -267,6 +279,8 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
       }
       if (testnetConGrifo) return { ...propia, principal: "sellar-con-mi-cuenta", secundarias: ["seguir-sin-sello"], cargaPrevia: !puedePagar };
       if (puedePagar) return { ...propia, principal: "sellar-con-mi-cuenta", secundarias: ["seguir-sin-sello"] };
+      // Contando por evento, el tope de sorteos dice cuándo vuelve y lleva a Prueba, igual que la tecla y que el servicio sin lugar.
+      if (d.patrocinio?.que === "sellos" && (d.patrocinio.porEvento || hablaDeEventos())) return { ...propia, principal: "en-prueba" };
       return { ...propia, principal: "seguir-sin-sello" };
     }
     case "protocolo":
@@ -281,7 +295,7 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
  * Las frases rojas que ya dicen que hoy no se puede sellar: con "Hoy no se puede sellar:" delante quedaban
  * repetidas ("Hoy no se puede sellar: Hoy sellar cuesta más…", "…: Tu cuenta no tiene saldo para sellar.").
  */
-const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoOficial", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta"]);
+const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoOficial", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta", "errAnchor.porteroSinLugar"]);
 
 /** Lo que dice el botón "¿La red está bien?": la clave, la frase del caso si es rojo y la segunda frase si la hay. */
 export function respuestaDelBoton(d: Diagnostico, p: Panel): { clave: string; motivo?: string; aparte?: string; nivel: Nivel } {

@@ -125,6 +125,20 @@ export async function leerEvento(red: RedV3, id: string): Promise<LecturaDeEvent
   return { bloque, evento, tandas };
 }
 
+/** Los eventos de esos números que siguen en el estado, sin sus tandas y en un solo pedido: la red admite hasta 200 entradas. */
+export async function leerEventos(red: RedV3, ids: readonly string[]): Promise<Map<string, EventoV3>> {
+  const numeros = new Map(ids.map((id) => [claveDeEvento(red.contractId, id), id]));
+  const { entradas } = await leerEntradas(red, [...numeros.keys()]);
+  const eventos = new Map<string, EventoV3>();
+  for (const [llave, entrada] of entradas) {
+    const id = numeros.get(llave);
+    if (id === undefined) continue;
+    const { campos, otros } = abrirEntrada(EVENTO, entrada);
+    eventos.set(id, { ...(campos as Leidos<CamposDelEvento>), otros, viveHasta: entrada.viveHasta });
+  }
+  return eventos;
+}
+
 /**
  * El evento, las tandas que se pidan y el número de secuencia de una cuenta, en un solo pedido. Que salgan del mismo bloque es lo
  * que deja decidir: si ahí la cuenta ya usó la secuencia de un pedido y el evento sigue igual, ese pedido no entra más.

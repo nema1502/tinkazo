@@ -46,7 +46,7 @@ vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
-import { app } from "../state";
+import { app, hayCadenaEnElShow, setCadenaEnElShow } from "../state";
 import { t } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
 import { ESCRITURAS_POR_ENLACE, REESCRIBIR_HASTA_MS } from "./espectadores-de-la-sala";
@@ -121,6 +121,7 @@ beforeEach(() => {
   app.frozen = null;
   app.drawn = null;
   app.game = "race";
+  setCadenaEnElShow(true);
 });
 
 afterEach(() => {
@@ -192,6 +193,38 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     const leidas = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(releer.mock.calls.length).toBe(leidas);
+  });
+
+  it("si la sala sacó juntos los que faltaban, Ver de nuevo los repite juntos, y si salieron de a uno, no", async () => {
+    abrir(datos(), { ref, releer: releerSala({ y: 1 }) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(app.drawn).toMatchObject({ revelados: 1 });
+    expect(app.drawn?.juntosDesde).toBeUndefined();
+    // La ruleta de un solo premio, con una flecha. La de los que salieron juntos, con una por cada uno.
+    expect(hayCadenaEnElShow()).toBe(false);
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
+    expect(hayCadenaEnElShow()).toBe(true);
+  });
+
+  it("dos lugares nuevos en una sola lectura no quieren decir que salieron juntos: el celular pudo estar dormido", async () => {
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(app.drawn?.revelados).toBe(3);
+    expect(app.drawn?.juntosDesde).toBeUndefined();
+    expect(hayCadenaEnElShow()).toBe(false);
+  });
+
+  it("quien escanea el QR del resultado también sabe cuáles salieron juntos", async () => {
+    abrir(datos({ l: 3, y: 1, f: 1 }), { ref: null });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
+    expect(hayCadenaEnElShow()).toBe(true);
   });
 
   it("los lugares de un enlace de otro sorteo no cuentan", async () => {
@@ -309,6 +342,34 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(releer.mock.calls.length).toBe(leidas);
   });
 
+  it("la pantalla se queda prendida mientras espera a la sala, y se suelta cuando ya no espera nada", async () => {
+    const { despiertaPedida } = await import("./despierta");
+    const alFinal = async (op: OpcionesDeLaVista): Promise<void> => {
+      document.querySelector(".espectador")?.remove();
+      vi.setSystemTime(NACE - 30_000);
+      abrir(datos(), op);
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      alTerminar?.(true);
+      await vi.advanceTimersByTimeAsync(1);
+    };
+    // Espera a la sala: prendida. El servicio dice que el enlace ya no cambia: se suelta.
+    await alFinal({ ref, releer: releerSala() });
+    expect(despiertaPedida()).toBe(true);
+    cambia = false;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(despiertaPedida()).toBe(false);
+    // Sin un enlace que releer no hay nada que esperar.
+    cambia = true;
+    await alFinal({ ref: null });
+    expect(despiertaPedida()).toBe(false);
+    // Ver todos: ya están todos a la vista.
+    await alFinal({ ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS + 60_000);
+    expect(despiertaPedida()).toBe(true);
+    verTodos()?.click();
+    expect(despiertaPedida()).toBe(false);
+  });
+
   it("si ya supo antes del show que el enlace no cambia, no lo promete ni un momento (issue 632)", async () => {
     cambia = false;
     abrir(datos(), { ref, releer: releerSala() });
@@ -412,6 +473,25 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
   });
 
+  it("si la sala sacó juntos los que faltaban, Ver de nuevo los repite juntos: con la vista abierta y con el QR del resultado", async () => {
+    abrir(datos(), { ref, releer: releerSala({ l: 3, y: 1 }) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(app.drawn?.juntosDesde).toBeUndefined();
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
+    const { showsVistos } = await import("./orden-de-premios");
+    expect(showsVistos(3, app.drawn?.revelados, "Una polera", app.drawn?.juntosDesde)).toEqual([[0], [1, 2]]);
+  });
+
+  it("quien llega cuando ya salieron juntos lo sabe por el enlace del QR", async () => {
+    abrir(datos({ l: 3, f: 1, y: 1 }), { ref: null });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
+  });
+
   it("un enlace de una sala con el sitio de antes (sin la marca l) muestra todos al final, como antes", async () => {
     const { l: _sinMarca, ...deAntes } = datos();
     abrir(deAntes, { ref: null });
@@ -501,6 +581,13 @@ describe("el enlace y la sala", () => {
     expect(datosDelEnlace(ruta(datos({ l: 4 })).slice(1))).toBeNull();
     expect(datosDelEnlace(ruta(datos({ l: 0 })).slice(1))).toBeNull();
     expect(datosDelEnlace(ruta(datos({ l: 1.5 })).slice(1))).toBeNull();
+    // Cuántos se vieron antes de los que salieron juntos: juntos son dos o más. Si no cierra se ignora, y el enlace se abre igual.
+    expect(datosDelEnlace(ruta(datos({ l: 3, y: 1 })).slice(1))?.y).toBe(1);
+    for (const mal of [{ l: 3, y: 2 }, { l: 3, y: 0 }, { l: 3, y: 0.5 }, { l: undefined, y: 1 }]) {
+      const d = datosDelEnlace(ruta(datos(mal)).slice(1));
+      expect(d).not.toBeNull();
+      expect(d).not.toHaveProperty("y");
+    }
   });
 
   // Que la sala escribe cada lugar en los enlaces recién con su show terminado y el lugar a la vista lo comprueba

@@ -1,6 +1,7 @@
 import { type Disposicion, type EstadoEnPantalla, type FilaDePantalla, deLaPagina, disposicion, filasDePantalla, regresiva } from "../equipos/pantalla-stand";
 import type { Evidencias } from "../equipos/estado";
 import type { Equipo, ModoEquipos } from "../equipos/modelo";
+import { caraDelRegistro } from "../equipos/cara-del-registro";
 
 /**
  * La pantalla del stand, para el proyector (Space Apps, 14 de noviembre de 2026): el QR para anotar al equipo en
@@ -99,6 +100,8 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   let pararPaginas: (() => void) | null = null;
   let estuvoEnPantalla = false;
   let disp: Disposicion | null = null;
+  /** Los equipos de la última pintada, por su número: de ahí sale la gente de cada tarjeta, si la pantalla va con la cara nueva. */
+  let porNumero: ReadonlyMap<number, Equipo> = new Map();
 
   const fmt = (clave: string, vars: Record<string, string | number>): string =>
     Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(clave));
@@ -152,6 +155,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
       marca.textContent = tx("eqStRepetido");
       li.append(marca);
     }
+    caraDelRegistro()?.tarjeta(li, porNumero.get(f.n));
     return li;
   }
 
@@ -175,6 +179,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
     q("#stp-vacia").hidden = filas.length > 0;
     ol.hidden = filas.length === 0;
     const { min, max } = letras();
+    porNumero = new Map(d.equipos.map((e) => [e.n, e]));
     acomodar(filas, min, max, lugar());
   }
 
@@ -212,6 +217,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
     const alto = Math.max(0, ...[...ol.children].map((li) => li.getBoundingClientRect().height));
     ol.style.gridAutoRows = alto > 0 ? `${Math.ceil(alto)}px` : "";
     ol.replaceChildren(...deLaPagina(filas, disp?.porPagina ?? Math.max(1, filas.length), pagina).map(tarjeta));
+    caraDelRegistro()?.pagina(raiz, [...porNumero.values()]);
     const p = q("#stp-pagina");
     const paginas = disp?.paginas ?? 1;
     p.hidden = paginas <= 1;

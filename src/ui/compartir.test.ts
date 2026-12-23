@@ -7,6 +7,7 @@ import { EVENTO_PRESUPUESTO_CARACTERES, decodeEvento, encodeEvento, eventoUrl, t
 import { OTRAS_PARTES_MAX } from "../protocol/noche";
 import { decodeFragment, encodeFragment, PROOF_VERSION, type Proof } from "../protocol/proof";
 import { mensajeDeSorteo } from "../modos/mensajes";
+import { imagenDe } from "../premios-vivos/imagen";
 import { altDeLaFoto, fotoDeEvento, fotoDeSorteo, nombresALaVista, paqueteDeEvento, prepararEvento, prepararSorteo } from "./compartir";
 
 // Con el servicio caído, el sitio avisa de la falla con un archivo que baja aparte: acá no hay a quién avisarle, y podía terminar de
@@ -18,6 +19,31 @@ const corto = "https://tinkazo.app/c/Ab3dE6gH#AAAAAAAAAAAAAAAAAAAAAA";
 const BASE = "https://tinkazo.app";
 const lista = (lang: "es" | "en", nombres: string[]): string =>
   new Intl.ListFormat(lang === "es" ? "es" : "en", { type: "conjunction" }).format(nombres);
+
+describe("lo que se dibuja en la foto", () => {
+  it("empieza a bajar mientras se arma el enlace, sin que nadie pida la foto todavía", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { pedidas.push(this.src); return Promise.resolve(); } });
+    try {
+      await prepararSorteo({ ganadores: ["Ana"], total: 5, personas: 5, premio: "Una taza", enlace }, "es", { corto: false });
+      await vi.waitFor(() => expect(pedidas).toEqual([imagenDe("taza").src]), { timeout: 20_000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 30_000);
+
+  it("en un evento, igual: quien lo abre desde Mis sorteos no tiene ninguna bajada", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { pedidas.push(this.src); return Promise.resolve(); } });
+    try {
+      const uno: SorteoDelEvento = { v: PROOF_VERSION, names: ["Ana", "Beto"], round: 32_000_000, prize: "Una bici", signature: "ab".repeat(48), ganadores: ["Ana"] };
+      await prepararEvento("Meetup", [uno], "es", { corto: false, base: BASE });
+      await vi.waitFor(() => expect(pedidas).toEqual([imagenDe("bici").src]), { timeout: 20_000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 30_000);
+});
 
 describe("con varias participaciones por persona, la foto dice cuántas personas", () => {
   // Lo que sale de una lista sellada de 2 personas y 5 participaciones.
@@ -73,6 +99,15 @@ describe("quien salió más de una vez, junto por persona", () => {
   it("la foto del evento hace lo mismo con un reparto entero", () => {
     const sorteo = { prize: "Polera", ganadores: lineas, names: ["Ana (1/2)", "Ana (2/2)", "Beto (1/1)"] };
     expect(fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: sorteo.names }]).filas[0]?.nombre).toBe("Ana (2 veces) y Beto");
+  });
+
+  it("en la foto del evento cada persona se busca en la lista por su nombre solo: es el mismo dibujo del show, y no el de otra línea", () => {
+    const names = ["Ana (1/2)", "Ana (2/2)", "Beto (1/2)", "Beto (2/2)"], uno = { ...sorteoGrande(1, 3), prize: "Polera", ganadores: ["Ana (2/2)"], names };
+    const f = fotoDeEvento("es", "Meetup", [uno]), gente = ["Ana", "Ana", "Beto", "Beto"];
+    expect(f.gente).toEqual(gente);
+    expect(f.filas[0]?.quienes).toEqual([{ nombre: "Ana", premio: "Polera", gente }]);
+    // Una lista que no es un reparto va tal cual.
+    expect(fotoDeEvento("es", "Meetup", [{ ...uno, ganadores: ["Ana"], names: ["Ana", "Beto (1/2)", "Nora"] }]).gente).toEqual(["Ana", "Beto (1/2)", "Nora"]);
   });
 
   it("la marca se quita una sola vez: un nombre que ya termina en «(1/2)» no la pierde otra vez", () => {
@@ -253,7 +288,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
       contract: contrato,
       id: String(i + 1),
     }));
-    vi.stubGlobal("location", { search: "?noche=1" });
+    vi.stubGlobal("location", { search: "" });
     try {
       const r = await paqueteDeEvento("Meetup", muchos, "es", BASE);
       expect(r?.partes.length).toBeGreaterThan(1);
@@ -285,8 +320,14 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     }
   }, LENTA);
 
-  it("sin la bandera ninguna parte nombra a las otras: cada enlace es el de siempre, sin un carácter de más", async () => {
-    const r = await paqueteDeEvento("Meetup", anclados, "es", BASE);
+  it("con `?noche=0` ninguna parte nombra a las otras: cada enlace es el de siempre, sin un carácter de más", async () => {
+    vi.stubGlobal("location", { search: "?noche=0" });
+    let r: Awaited<ReturnType<typeof paqueteDeEvento>>;
+    try {
+      r = await paqueteDeEvento("Meetup", anclados, "es", BASE);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     const partes = r?.partes ?? [];
     expect(partes.length).toBeGreaterThan(1);
     for (const p of partes) {
@@ -297,8 +338,8 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
       expect(Object.keys(crudo).sort()).toEqual(["kind", "sorteos", "titulo", "v"]);
       for (const s of crudo.sorteos) expect(s).not.toHaveProperty("noche");
     }
-    // La bandera sale de la dirección de la herramienta: con `?noche=1`, las nombra.
-    vi.stubGlobal("location", { search: "?noche=1" });
+    // La forma de apagarla sale de la dirección de la herramienta: sin nada en ella, las nombra.
+    vi.stubGlobal("location", { search: "" });
     try {
       const prendida = await paqueteDeEvento("Meetup", anclados, "es", BASE);
       const ev = await decodeEvento(prendida?.partes[0]?.enlace.split("#")[1] ?? "", true);

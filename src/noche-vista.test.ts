@@ -193,6 +193,9 @@ describe("la tanda y quién entró", () => {
       expect(t("nocheFalta")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
       expect(t("nocheFaltaSinNumero")).toMatch(t === es ? /Puede ser de otro evento/ : /may belong to another event/);
       expect(t("evTituloNoche")).not.toMatch(/falta|missing/i);
+      // Se lee tranquilo: ni el titular ni el detalle dicen para qué lo habría hecho.
+      expect(`${t("evTituloNoche")} ${t("evDetalleNoche")}`).not.toMatch(/conviene|escond|trampa|varias veces|\bpero\b|suits|hid|cheat|several times|\bbut\b/i);
+      expect(t("evTituloNoche")).toMatch(t === es ? /otro ese día/ : /another one that day/);
     }
   });
 

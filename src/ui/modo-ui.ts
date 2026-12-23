@@ -1,4 +1,5 @@
-import { t } from "../i18n";
+import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
+import { getLang, t } from "../i18n";
 import { app } from "../state";
 import { changeMode, hayModoOficial, modeNameKey, network, type NetworkName } from "../stellar/config";
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
@@ -205,10 +206,14 @@ export function confirmarPrimerSelloOficial(): Promise<boolean> {
  */
 function decirElRegalo(cuerpo: HTMLElement): void {
   void import("../stellar/alta-oferta")
-    .then((m) => m.regaloAbierto())
+    .then(async (m) => ({ n: await m.regaloAbierto(), porEvento: await m.comoCuentaElServicio() }))
     .then(
-      (n) => {
-        if (n > 0 && cuerpo.isConnected) cuerpo.textContent = t("modeOfficialBodyRegalo").replace("{n}", String(n));
+      async ({ n, porEvento }) => {
+        if (n <= 0) return;
+        // Desde Prueba las palabras de la página no cambian: solo esta frase, que habla de Oficial, dice eventos si así cuenta el servicio.
+        const enEventos = porEvento ? await import("../evento-textos") : null;
+        const dice = !enEventos ? t("modeOfficialBodyRegalo") : gratisMesEnElBuild() ? enEventos.REGALO_DEL_MES_EN_EVENTOS[getLang()] : enEventos.PALABRAS_DEL_EVENTO[getLang()].modeOfficialBodyRegalo;
+        if (cuerpo.isConnected) cuerpo.textContent = String(dice).replace("{n}", String(n));
       },
       () => undefined,
     );

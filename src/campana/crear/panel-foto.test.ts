@@ -161,8 +161,8 @@ describe("el botón de compartir", () => {
     expect(boton.classList.contains("primary")).toBe(false);
     expect(existe(".ccp-cuerpo #ccp-foto")).toBe(true);
     expect(existe(".ccp-accion #ccp-foto")).toBe(false);
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
-    expect(document.querySelectorAll("button.primary")).toHaveLength(1);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
+    expect(document.querySelectorAll(".primary")).toHaveLength(1);
   });
 
   it("va en el renglón de la marca, después del nombre, así se ve sin bajar: el resumen sigue en cuatro renglones", () => {

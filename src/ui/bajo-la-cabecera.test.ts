@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ponerBajoLaCabecera } from "./bajo-la-cabecera";
+
+/** Lo que se agrega debajo de la cabecera nueva, que es fija: tiene su lugar, y en la herramienta va arriba de la tecla. */
+const leer = (f: string): string => readFileSync(join(process.cwd(), f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const turno = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+const linea = (id: string): HTMLElement => Object.assign(document.createElement("aside"), { id, innerHTML: "<button>Entrar</button>" });
+
+beforeEach(() => {
+  document.body.removeAttribute("data-mundo-vivo");
+  document.body.innerHTML = '<header class="s-cab"></header><main><div id="tecla"><p class="mu-nota"></p></div></main>';
+});
+
+describe("una línea debajo de la cabecera", () => {
+  it("en la página va justo después de la cabecera", () => {
+    ponerBajoLaCabecera(linea("una"));
+    expect(document.querySelector("header")?.nextElementSibling?.id).toBe("una");
+  });
+
+  it("en la herramienta, que tapa la página entera, va arriba de la tecla, y se muda sola en los dos sentidos sin soltar el foco", async () => {
+    const una = linea("una");
+    ponerBajoLaCabecera(una);
+    una.querySelector("button")?.focus();
+    document.body.setAttribute("data-mundo-vivo", "");
+    await turno();
+    expect(document.getElementById("tecla")?.firstElementChild).toBe(una);
+    expect(una.contains(document.activeElement)).toBe(true);
+    document.body.removeAttribute("data-mundo-vivo");
+    await turno();
+    expect(document.querySelector("header")?.nextElementSibling).toBe(una);
+  });
+
+  it("la que ya se sacó no vuelve", async () => {
+    const una = linea("una");
+    ponerBajoLaCabecera(una);
+    una.remove();
+    document.body.setAttribute("data-mundo-vivo", "");
+    await turno();
+    expect(document.getElementById("una")).toBeNull();
+  });
+});
+
+describe("la cabecera fija deja lugar", () => {
+  const marco = leer("src/sitio/marco.css");
+  it("a lo que venga justo después, sea lo que sea, con el alto de cada tamaño", () => {
+    const alto = [...marco.matchAll(/\.s-cab \.bar \{[^}]*?\bheight: (\d+)px/g)].map(([, px]) => px);
+    const lugar = [...marco.matchAll(/\.s-cab \+ :not\(main\) \{ margin-top: calc\((\d+)px/g)].map(([, px]) => px);
+    expect(alto).toEqual(["66", "78"]);
+    expect(lugar).toEqual(alto);
+  });
+
+  it("quien pone algo después de la cabecera es una de las líneas conocidas: una nueva se mira antes en un navegador", () => {
+    const conocidas = ["src/ui/bajo-la-cabecera.ts", "src/ui/sin-cuenta-franja.ts", "src/ui/wallet-ui.ts"];
+    const todos = Object.keys(import.meta.glob("../**/*.ts")).map((f) => f.replace(/^\.\.\//, "src/").replace(/^\.\//, "src/ui/")).filter((f) => !f.endsWith(".test.ts"));
+    expect(todos.length).toBeGreaterThan(300);
+    expect(todos.filter((f) => /\bcabecera\.after\(/.test(leer(f))).sort()).toEqual(conocidas);
+  });
+
+  it("el cupón y el premio pasan por acá", () => {
+    for (const f of ["src/ui/cupon-enlace-entorno.ts", "src/ingreso/premio.ts"]) expect(leer(f), f).toMatch(/insertar: ponerBajoLaCabecera\b|\bponerBajoLaCabecera\(/);
+  });
+
+  it("en la herramienta la línea del cupón se ve arriba de la tecla", () => {
+    expect(leer("src/ui/cupon-franja.css")).toContain("#tecla#tecla > :is(#cupon-franja, #in-premio)");
+  });
+});

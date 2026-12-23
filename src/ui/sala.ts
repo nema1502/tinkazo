@@ -1,9 +1,12 @@
+import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
 import { previewUrl } from "../protocol/proof";
 import { repetidos } from "../buscar";
+import { conMundo } from "../games/cara";
+import { siguePudiendo } from "../juntos/a-tiempo";
 import { app } from "../state";
 import { parseNames } from "./participants";
 import { pintarQr } from "./qr";
@@ -15,6 +18,7 @@ import { etiquetaDe } from "../equipos/etiquetas";
 import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
 import { copiarTexto, mandarTexto } from "./mandar";
+import { nombresActivo } from "../nombre/bandera";
 
 /**
  * La lista a la vista de la sala, antes de sellar.
@@ -37,7 +41,7 @@ import { copiarTexto, mandarTexto } from "./mandar";
  * veían cuarenta y dos (revisiones del 16 de octubre de 2026). Las columnas
  * se miden en em, así que crecen con la letra.
  */
-function encajar(ol: HTMLElement): void {
+export function encajar(ol: HTMLElement): void {
   const entra = (): boolean => ol.scrollHeight <= ol.clientHeight + 1 && ol.scrollWidth <= ol.clientWidth + 1;
   // La regla de la letra de la sala (docs/marca.md): 2,6 % del alto, 28 px en 1080. Si con ella entran todos, la
   // lista usa la más grande que entre; si no (200 personas), baja hasta que entren, como siempre.
@@ -62,6 +66,14 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   if (names.length < 2) return;
   // El contador del embudo (src/contar.ts): que se mostró, nada de la lista.
   contar("list_shown", {});
+  if (conMundo()) {
+    const aTiempo = siguePudiendo();
+    const grande = await conSalida(conSusEstilos(import("../juntos/mundo/pantalla")), (m) => m, () => null);
+    // Mientras bajaba se tocó Sellar o Sortear, o ya sale el juego.
+    if (!aTiempo()) return;
+    if (grande) return grande.abrirPantalla(desde ?? null, { lista: true });
+    // No bajó: la lista no necesita internet, y sale la de siempre, que ya está acá.
+  }
   const prize = sellada ? sellada.prize : ((document.getElementById("prize") as HTMLInputElement | null)?.value.trim() ?? "");
   const hash = sellada ? sellada.listHash : bytesToHex(listHash(names));
   const rep = repetidos(names);
@@ -92,6 +104,8 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `<div><span class="sticker">${esc(titulo)}</span>` +
     `<h2>${esc(cuenta)}</h2>` +
     `<p class="sala-huella mono">${esc(t("salaHuella"))} <b>${esc(hash.slice(0, 12))}</b>…</p></div>` +
+    // La dirección con nombre y cuántos entraron van arriba: el recuadro del QR queda entero, que se escanea desde las sillas.
+    (nombresActivo() ? `<div class="sala-nom"></div>` : "") +
     `<button class="ghost" type="button" data-cerrar>${esc(t("salaCerrar"))}</button>` +
     `</div>` +
     `<div class="sala-body">` +
@@ -117,11 +131,21 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   };
   ajustar();
   addEventListener("resize", ajustar);
+  // La placa del nombre y cuántos entraron aparecen después y agrandan la barra de arriba: con menos lugar, la letra se mide otra vez.
+  const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(ajustar) : null;
+  if (ol) mirador?.observe(ol);
+
+  /** Pone el enlace de la noche, y otra vez si cambia: el de antes ya no se actualiza. Hasta que el QR de la lista esté, nada. */
+  let elDeLaNoche: () => void = () => undefined;
+  const alCambiarElEnlace = (): void => elDeLaNoche();
+  document.addEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
 
   const cerrar = (): void => {
     back.remove();
+    document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
+    mirador?.disconnect();
     // El foco vuelve al botón que la abrió, y no al cuerpo de la página.
     (abrio?.isConnected ? abrio : document.getElementById("btn-sala"))?.focus({ preventScroll: true });
   };
@@ -142,13 +166,14 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   // Con los modos a la vista y un reparto, el celular cuenta igual que el proyector: la página de la lista no
   // conoce la bandera de quien organiza y lee el modo de la dirección. Sin los modos, el enlace queda como siempre.
   if (modos && seCuentaPorPersona(names, true)) enlace.searchParams.set("modo", "varias");
-  const url = enlace.toString();
+  let url = enlace.toString();
   // Para mandarlo al grupo del evento, si alguien no puede escanear: en un toque, el menú del teléfono o WhatsApp con el
   // mensaje escrito (docs/ux.md, principio 10). Si solo se pudo copiar, lo dice. Si no salió nada, el enlace queda a la
   // vista y elegido, nunca en un prompt del navegador.
+  let mensaje = "salaMandarMsg";
   const mandar = back.querySelector<HTMLButtonElement>("[data-mandar]");
   mandar?.addEventListener("click", () => {
-    void mandarTexto(t("salaMandarMsg").replace("{enlace}", () => url)).then((r) => {
+    void mandarTexto(t(mensaje).replace("{enlace}", () => url)).then((r) => {
       if (r === "native" || r === "whatsapp") mandar.textContent = t("salaEnviado");
       else if (r === "copy") mandar.textContent = t("salaCopiado");
       else if (r === null) enlaceAMano(mandar, url);
@@ -165,9 +190,56 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   back.dataset.url = url;
   const img = back.querySelector<HTMLImageElement>(".sala-qr img");
   const listo = img ? await pintarQr(img, url, Math.min(260, innerWidth * 0.2)) : false;
+  // El enlace de la noche (`juntos/`) reemplaza al de la lista en cuanto está: en el mismo enlace cada quien se busca y
+  // después ve el sorteo. Uno solo para mandar y para escanear. Si no sale, queda el de la lista, como siempre.
+  elDeLaNoche = (): void =>
+    void ponerElDeLaNoche(back, (conNombre) => {
+      url = conNombre;
+      mensaje = "jvMandarMsg";
+      ajustar();
+    });
+  elDeLaNoche();
   // Sin QR, Mandar al grupo se queda: es la otra forma de llegar a la lista.
   if (!listo) back.querySelectorAll(".sala-qr img, .sala-qr p").forEach((e) => e.remove());
   ajustar();
+}
+
+/**
+ * Pone el QR de la noche en el recuadro de la lista en grande. Si acá no se sigue en vivo o no salió, queda el de la lista. `alCambiar`: lo
+ * que hay que mandar desde ahora. Se avisa apenas el QR es el de la noche, y otra vez si se le pone o se le saca un nombre.
+ */
+async function ponerElDeLaNoche(back: HTMLElement, alCambiar: (url: string) => void): Promise<void> {
+  try {
+    const m = await import("../juntos/sala");
+    if (!m.sePuedeSeguir()) return;
+    const enlace = await m.pedirElEnlace();
+    const caja = back.querySelector<HTMLElement>(".sala-qr");
+    if (!enlace || !caja || !back.isConnected) return;
+    let img = caja.querySelector("img");
+    let pie = caja.querySelector<HTMLElement>("p");
+    // Con una lista muy larga, el QR de la lista no entraba y se había ido: el de la noche entra siempre.
+    if (!img) {
+      img = document.createElement("img");
+      img.alt = "";
+      caja.prepend(img);
+    }
+    if (!pie) {
+      pie = document.createElement("p");
+      img.after(pie);
+    }
+    const lado = Math.max(200, Math.min(innerWidth * 0.24, innerHeight * 0.44));
+    if (!(await pintarQr(img, enlace, lado))) return;
+    pie.textContent = t("jvSalaQr");
+    back.dataset.url = enlace;
+    alCambiar(enlace);
+    // La dirección con nombre para quien la escribe a mano, y cuántos ya entraron (`nombre/en-la-noche.ts`).
+    const arriba = nombresActivo() ? back.querySelector(".sala-nom") : null;
+    if (!arriba) return;
+    const n = await import("../nombre/en-la-noche").catch(() => null);
+    if (n && back.isConnected) n.ponerEnLaLista(arriba, () => back.isConnected, (conNombre) => alCambiar(conNombre ?? back.dataset.url ?? enlace));
+  } catch {
+    /* sin el en vivo queda el enlace de la lista */
+  }
 }
 
 /** El enlace en un campo debajo del botón, ya elegido, para copiarlo a mano: uno solo, aunque se toque de nuevo. */

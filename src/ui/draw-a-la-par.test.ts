@@ -196,6 +196,121 @@ describe("la sala lanzada desde la espera, a la hora del ancla", () => {
   });
 });
 
+describe("con el enlace de la noche, cada show va a una hora que se les dice a los celulares", () => {
+  const avisos = { empieza: vi.fn(), mostro: vi.fn() };
+  const conNoche = async (): Promise<void> => {
+    avisos.empieza.mockReset();
+    avisos.mostro.mockReset();
+    (await import("../juntos/puente")).escucharAlSorteo(avisos);
+  };
+
+  it("lanzado desde la espera, avisa la hora del ancla, y que mostró recién cuando se ve quién gana", async () => {
+    const { app } = await sellar();
+    await conNoche();
+    const { draw } = await import("./draw");
+    const sorteo = draw({ adelantado: true });
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    expect(avisos.empieza).toHaveBeenCalledWith(app.frozen, 1, 54_400);
+    expect(avisos.mostro).not.toHaveBeenCalled();
+    h.fin?.();
+    await vi.waitFor(() => expect(avisos.mostro).toHaveBeenCalledWith(app.frozen, 1));
+    await sorteo;
+  });
+
+  it("si se corta antes de tener resultado, no dice que mostró a nadie", async () => {
+    await sellar();
+    await conNoche();
+    // Un número que no se puede leer: el sorteo se corta y el botón queda para probar de nuevo.
+    h.ancla = { llegada: 50_000, retenido: true, idaYVuelta: 80, firma: "no es una firma" };
+    const { draw } = await import("./draw");
+    await draw({ adelantado: true });
+    expect(document.querySelector<HTMLButtonElement>("#btn-draw")?.disabled).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.juego).not.toHaveBeenCalled();
+    expect(avisos.mostro).not.toHaveBeenCalled();
+  });
+
+  it("lanzado con el botón también tiene hora: la misma tarjeta entera y la misma cuenta", async () => {
+    await sellar();
+    await conNoche();
+    const { draw } = await import("./draw");
+    const antes = performance.now();
+    const sorteo = draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    const inicio = (h.horario.mock.calls.at(-1)?.[0] as { inicio: number }).inicio;
+    expect(await h.espera).toEqual({ terminaEn: inicio });
+    // 3,5 s de lectura desde que abrió la tarjeta, y 3 de cuenta.
+    expect(inicio - antes).toBeGreaterThanOrEqual(6_500);
+    expect(inicio - antes).toBeLessThan(9_000);
+    h.fin?.();
+    await sorteo;
+  });
+
+  it("Siguiente premio avisa su hora en el mismo toque, y lo que mostró cuando termina", async () => {
+    const { app } = await sellar();
+    await conNoche();
+    const { draw, siguientePremio } = await import("./draw");
+    const sorteo = draw({ adelantado: true });
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    h.fin?.();
+    await sorteo;
+    const antes = performance.now();
+    siguientePremio();
+    const [sello, n, inicio] = avisos.empieza.mock.calls.at(-1) as [unknown, number, number];
+    expect(sello).toBe(app.frozen);
+    expect(n).toBe(2);
+    expect(inicio - antes).toBeGreaterThanOrEqual(6_500);
+    expect(inicio - antes).toBeLessThan(7_500);
+    expect(h.horario).toHaveBeenLastCalledWith({ inicio }, expect.objectContaining({ alCoronar: expect.any(Function) }));
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    expect(avisos.mostro).not.toHaveBeenCalledWith(app.frozen, 2);
+    h.fin?.();
+    expect(avisos.mostro).toHaveBeenLastCalledWith(app.frozen, 2);
+  });
+
+  it("sin él, Siguiente premio va como siempre, sin hora fija", async () => {
+    await sellar();
+    const { draw, siguientePremio } = await import("./draw");
+    const sorteo = draw({ adelantado: true });
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    h.fin?.();
+    await sorteo;
+    siguientePremio();
+    expect(h.horario).toHaveBeenLastCalledWith(null, undefined);
+  });
+
+  it("si avisar falla, el sorteo ni se entera", async () => {
+    await sellar();
+    (await import("../juntos/puente")).escucharAlSorteo({
+      empieza: () => {
+        throw new Error("sin internet");
+      },
+      mostro: () => {
+        throw new Error("sin internet");
+      },
+    });
+    const { draw } = await import("./draw");
+    const sorteo = draw({ adelantado: true });
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([ESPERADOS[0]]));
+    h.fin?.();
+    await sorteo;
+    expect(document.getElementById("winner-box")?.style.display).toBe("block");
+  });
+
+  it("el celular juega el show que sigue sin quienes ya ganaron, con el lugar de la sala", async () => {
+    const { app } = await sellar();
+    app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS], revelados: 1 };
+    const { showALaPar } = await import("./draw");
+    const s = showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true, antes: 1 });
+    expect(h.tarjetas.at(-1)?.[12]).toMatchObject({ lugar: 2, total: 3, yaGanaron: [V.list[ESPERADOS[0] as number]] });
+    s.jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    // El juego recibe la lista sin quien ya ganó: el puesto del que sigue se corre con ella.
+    const esperado = (ESPERADOS[1] as number) - ((ESPERADOS[0] as number) < (ESPERADOS[1] as number) ? 1 : 0);
+    expect(h.juego).toHaveBeenCalledWith([esperado]);
+  });
+});
+
 describe("cuándo graba la sala", () => {
   it("sin celulares mirando, como siempre: mientras juega", async () => {
     await sellar();
@@ -305,6 +420,24 @@ describe("el show del celular a la par (showALaPar)", () => {
     });
   }
 
+  it("cortar un show avisa recién cuando el estadio se cerró: hasta ahí no puede salir otro", async () => {
+    const state = await sellar();
+    state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS] };
+    const { showALaPar } = await import("./draw");
+    const o = { personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined) };
+    // Sin haber jugado no hay nada que esperar.
+    await showALaPar(o).cancelar();
+    const s = showALaPar(o);
+    s.jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+    await vi.waitFor(() => expect(h.fin).not.toBeNull());
+    const cerrado = vi.fn();
+    void Promise.resolve(s.cancelar()).then(cerrado);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cerrado).not.toHaveBeenCalled();
+    h.fin?.();
+    await vi.waitFor(() => expect(cerrado).toHaveBeenCalledTimes(1));
+  });
+
   /**
    * La tarjeta dice lo que la rueda va a hacer (issue 424): el celular de quien mira, sin la marca de que la sala muestra
    * todos en un solo show, gira una vez aunque haya tres premios, y la tarjeta tiene que saberlo. La sala siempre encadena.
@@ -357,6 +490,27 @@ describe("el show del celular a la par (showALaPar)", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([ESPERADOS[2]]));
     expect(h.juego).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(lugar).toEqual({ lugar: 3, anteriores: [], total: 3 }));
+  });
+
+  it("antes de que nazca el número, la tarjeta del celular ya nombra los premios que trae el enlace", async () => {
+    const state = await sellar();
+    state.app.frozen = null;
+    const premio = "1.er premio: Bici, 2.º premio: Parlante, 3.er premio: Polera";
+    const { showALaPar } = await import("./draw");
+    showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), premio, todos: true });
+    expect(h.tarjetas[0]?.[2]).toBe(3);
+    expect(h.tarjetas[0]?.[12]).toEqual({ lugar: 0, total: 3, yaGanaron: [], premios: ["Bici", "Parlante", "Polera"] });
+    // De a uno, el premio de su lugar.
+    showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), premio, deAUno: true });
+    expect(h.tarjetas[1]?.[5]).toBe("Polera");
+  });
+
+  it("con premios iguales, si los que faltan no incluyen el primero, la tarjeta se entera", async () => {
+    const state = await sellar();
+    state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS] };
+    const { showALaPar } = await import("./draw");
+    showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true, todos: true, antes: 1, premio: "Polera" });
+    expect(h.tarjetas[0]?.[12]).toMatchObject({ lugar: 0, total: 3, sinElPrimero: true });
   });
 
   it("sin los premios de a uno (una campaña), la tarjeta y el juego llevan los tres lugares, como siempre", async () => {

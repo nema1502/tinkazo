@@ -26,6 +26,9 @@ export interface DepsDelAviso {
 
 export { DIRECCION_DE_LA_CAMPANA };
 
+/** Lo primero de la portada, la de hoy o la nueva: con la campaña por activar se esconde, porque competía con su botón. */
+const PORTADA = ".hero-portada, .s-hero";
+
 /** El nombre de la empresa que dice el borrador, o `null` si no se lee. */
 export function empresaDelBorrador(crudo: string): string | null {
   try {
@@ -65,7 +68,7 @@ export function pintarAvisoEnPrueba(doc: Document, d: DepsDelAviso): { raiz: HTM
   const dejar = doc.createElement("button");
   dejar.type = "button";
   dejar.className = "enlace";
-  const portada = doc.querySelector<HTMLElement>(".hero-portada");
+  const portada = doc.querySelector<HTMLElement>(PORTADA);
   dejar.addEventListener("click", () => {
     borrarBorrador(d.almacen);
     raiz.remove();
@@ -110,7 +113,7 @@ export function avisarEnPrueba(): void {
     const puesto = document.getElementById("cpo-pendiente");
     if (!hay && puesto) {
       puesto.remove();
-      const portada = document.querySelector<HTMLElement>(".hero-portada");
+      const portada = document.querySelector<HTMLElement>(PORTADA);
       if (portada) portada.style.display = "";
     } else if (hay && !puesto) {
       const nuevo = pintarAvisoEnPrueba(document, deps);

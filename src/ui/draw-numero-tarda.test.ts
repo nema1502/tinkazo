@@ -27,7 +27,10 @@ const h = vi.hoisted(() => ({
   verError: vi.fn(),
   drawOnChain: vi.fn(),
   avisarError: vi.fn(),
+  frenar: vi.fn(),
 }));
+
+vi.mock("./espera-viva/index", async (orig) => ({ ...(await orig<typeof import("./espera-viva/index")>()), frenarElAdelanto: h.frenar }));
 
 vi.mock("../errores/aviso", () => ({ avisarError: h.avisarError }));
 
@@ -115,6 +118,7 @@ beforeEach(() => {
   h.juego.mockReset();
   h.verError.mockReset();
   h.avisarError.mockReset();
+  h.frenar.mockReset();
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
@@ -122,6 +126,16 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("al tocar Sortear", () => {
+  it("con la lista ya sellada al abrir, lo que se adelantaba para la espera se frena en el mismo toque", async () => {
+    h.fetchRound.mockReturnValue(new Promise(() => undefined));
+    const { draw } = await sellar();
+    expect(h.frenar).not.toHaveBeenCalled();
+    void draw();
+    expect(h.frenar).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("el número del sorteo que tarda", () => {

@@ -6,7 +6,7 @@ import { casosDeCampana, casosDeResultado, type Extras } from "../foto/casos-de-
 import { aLaMitad, LienzoDePrueba, pixelesDe, type Pixeles } from "../foto/lienzo-de-prueba";
 import { logoEnLaCuadrada, logoEnLaVertical, PIE_DE_LA_VERTICAL } from "../foto/lugar-del-logo";
 import { proporcionLibre } from "../logo-apoyo";
-import { fotoParaBajar, fotoParaHistoria, fotoParaMandar, fotosDeMuestra } from "./foto";
+import { fotoParaBajar, fotoParaHistoria, fotoParaMandar, fotosDeMuestra, traerDibujos, traerFigurantes } from "./foto";
 
 /**
  * Lo que lleva el QR de cada foto, leído con un lector de verdad de la foto achicada a la mitad, como la deja un chat. La que se
@@ -146,7 +146,14 @@ describe("el logo de la empresa se suelta en cuanto la foto está pintada", () =
   function conLogos(): { width: number; height: number; cerrado: number }[] {
     const abiertos: { width: number; height: number; cerrado: number; datos: Uint8ClampedArray; close: () => void }[] = [];
     vi.stubGlobal("createImageBitmap", async () => {
-      const b = { width: 30, height: 10, cerrado: 0, datos: new Uint8ClampedArray(30 * 10 * 4), close: () => void b.cerrado++ };
+      const b = {
+        width: 30, height: 10, cerrado: 0, close: () => void b.cerrado++,
+        // Como en el navegador: pintar uno ya cerrado falla, y la foto no sale.
+        get datos(): Uint8ClampedArray {
+          if (b.cerrado) throw new Error("el logo ya estaba cerrado");
+          return new Uint8ClampedArray(30 * 10 * 4);
+        },
+      };
       abiertos.push(b);
       return b;
     });
@@ -171,6 +178,48 @@ describe("el logo de la empresa se suelta en cuanto la foto está pintada", () =
     if (!resultado || !campana) throw new Error("sin casos");
     expect([await fotoParaBajar(resultado.foto), await fotoDeCampanaPng(campana, "vertical")]).toEqual([null, null]);
     expect(abiertos.map((b) => b.cerrado)).toEqual([1, 1]);
+  });
+});
+
+describe("las imágenes de los premios no hacen esperar a quien manda", () => {
+  afterEach(() => vi.useRealTimers());
+  const uno = (casos[0] as (typeof casos)[number])[1].foto;
+
+  it("si no llegan, la foto las suelta en menos de un segundo", async () => {
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { return new Promise(() => undefined); } });
+    // Los personajes ya están acá: lo único que falta son las imágenes.
+    expect(await traerFigurantes("es")).not.toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const listo = vi.fn();
+    void traerDibujos(uno).then(listo);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(listo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(listo).toHaveBeenCalledTimes(1);
+  });
+
+  it("con los personajes tardando, entre las dos cosas no pasa de lo que ya se esperaba por ellos", async () => {
+    vi.resetModules();
+    let bajo = (): void => undefined, pedidas = (): void => undefined;
+    const llego = new Promise<void>((r) => (bajo = r)), sePidieron = new Promise<void>((r) => (pedidas = r));
+    vi.doMock("../foto/figurantes", async () => {
+      await llego;
+      return { crearFigurantes: () => ({ premios: () => (pedidas(), new Promise(() => undefined)) }) };
+    });
+    try {
+      const { traerDibujos: traer } = await import("./foto"), listo = vi.fn();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      void traer(uno).then(listo);
+      await vi.advanceTimersByTimeAsync(3_700);
+      bajo();
+      await sePidieron;
+      expect(listo).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(listo).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock("../foto/figurantes");
+      vi.resetModules();
+    }
   });
 });
 

@@ -63,7 +63,7 @@ export const CLAVES_DE_JUEGO = {
 };
 
 /** Los juegos donde nadie «sale»: se queda de pie quien aguanta. */
-export const DE_PIE = ["guajojo", "toborochi", "pinata", "sapo", "quien", "trueque"];
+export const DE_PIE = ["guajojo", "toborochi", "pinata", "sapo", "quien", "trueque", "bolillas"];
 
 /** Dónde empieza el diccionario en inglés de `src/i18n.ts` y dónde termina. */
 const INICIO_EN = "  en: {";
