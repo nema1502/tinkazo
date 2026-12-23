@@ -34,6 +34,15 @@ describe("el arranque conecta las animaciones de atención", () => {
   });
 });
 
+describe("el juego que sigue baja antes del sello", () => {
+  it("con la lista, al elegirlo y también cuando cambian los premios, que le pasan el turno a otro", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+    expect(main).toMatch(/new MutationObserver\(bajarElJuego\)\.observe\(\$\("names"\)/);
+    expect(main).toContain('document.addEventListener("tinkazo:juego", bajarElJuego)');
+    expect(main).toContain('$("nw").addEventListener("change", bajarElJuego)');
+  });
+});
+
 describe("el arranque abre el modo espectador", () => {
   const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
 

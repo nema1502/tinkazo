@@ -40,6 +40,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("en qué paso estaba el celular de quien sigue el sorteo", () => {
+  it("el juego, lo que salió, o ninguno de los dos", async () => {
+    document.head.innerHTML = '<meta name="version" content="abc1234 vivo">';
+    const { avisar } = await cargar("https://tinkazo.app/v/Abcd1234");
+    const pasos = [
+      '<main id="vivo"><div class="jv-cuerpo" data-cara="espera"></div></main><div id="stadium" style="display:none"></div>',
+      '<main id="vivo"><div class="jv-cuerpo" data-cara="espera"></div></main><div id="stadium" style="display:block"></div>',
+      '<main id="vivo"><div class="jv-cuerpo" data-cara="salio"></div></main><div id="stadium" style="display:none"></div>',
+    ];
+    pasos.forEach((html, i) => {
+      document.body.innerHTML = html;
+      avisar((["SITIO-01", "SITIO-02", "SITIO-03"] as const)[i] ?? "SITIO-01", "", new Error("x"));
+    });
+    expect(enviados.map((b) => (JSON.parse(b) as { s: string }).s)).toEqual(["otro", "show", "resultado"]);
+  });
+});
+
 describe("una vez por error y con tope", () => {
   it("el mismo error doce veces es un aviso, también después de recargar", async () => {
     const { avisar } = await cargar();

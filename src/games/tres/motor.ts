@@ -2,6 +2,8 @@ import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "
 import type { Caja3D } from "./caja";
 import { Gobernador3D, ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Ajustes3D, type Nivel3D } from "./calidad";
 import { aplicarPose, crearMapa, poseCamara, type Mapa, type PerfilMapa } from "./camara";
+import type { ConFiesta } from "./fiesta";
+import { crearFiesta, type FiestaDelMundo } from "./fiesta/escena";
 import { sinAzarDeTres } from "./ids";
 import { medirCuadros, vigilarContexto, type MotivoSalida } from "./salida-2d";
 import type { EntradaBase, Fabrica3D, Montaje3D, Pantalla3D } from "./tipos";
@@ -73,6 +75,8 @@ export interface Motor3D {
   pantalla(cabeza: readonly [number, number, number], pie: readonly [number, number, number]): Pantalla3D | null;
   /** Un punto 3D en la pantalla, en píxeles (x, y) y profundidad (z, menor es más cerca). Null si está detrás de la cámara. */
   proyectar(x: number, y: number, z: number): { x: number; y: number; z: number } | null;
+  /** La fiesta de quien ganó (`fiesta/`) pone lo suyo antes de dibujar cada cuadro, con la cámara ya puesta. */
+  festejar(fiesta: Pick<FiestaDelMundo, "cuadro" | "medida" | "tranquila">): void;
   /** Cuánto mide la pantalla del 3D ahora. */
   tamano(): { w: number; h: number };
   /** Suelta la basura, el renderer y el contexto. Lo llama `definir3D` al destruir la vista. */
@@ -169,6 +173,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
   if (auditoria) (window as unknown as { __tres: Auditoria3D }).__tres = auditoria;
 
   let W = 0, H = 0;
+  let fiesta: Parameters<Motor3D["festejar"]>[0] | null = null;
   const v = new Vector3();
   const mapas = new Map<string, Mapa>();
   const mapa = (u: number, p: PerfilMapa): Mapa => {
@@ -197,17 +202,23 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     tamano: () => ({ w: W, h: H }),
     cuadro(e, perfil, dibujar) {
       const t0 = performance.now();
-      medidor.tic(t0);
-      if (e.w !== W || e.h !== H) {
-        W = e.w;
-        H = e.h;
+      // La fiesta larga va a propósito con menos cuadros: no es que el aparato no llegue.
+      if (fiesta?.tranquila()) medidor.pausa();
+      else medidor.tic(t0);
+      // En la fiesta el juego ya no se entera de que la pantalla cambió: la medida la dice ella.
+      const { w, h } = fiesta?.medida() ?? e;
+      if (w !== W || h !== H) {
+        W = w;
+        H = h;
         renderer.setSize(W, H, false);
       }
       const pose = poseCamara(e.cam, e.h, e.u, perfil);
       sinAzarDeTres(() => {
         dibujar(mapa(e.u, perfil), pose);
         aplicarPose(camara, pose, W / Math.max(1, H));
+        const deshacer = fiesta?.cuadro(pose);
         if (!perdido) renderer.render(escena, camara);
+        deshacer?.();
       });
       if (auditoria) {
         const ahora = performance.now();
@@ -218,6 +229,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         auditoria.t = e.t;
       }
     },
+    festejar: (f) => void (fiesta = f),
     proyectar(x, y, z) {
       v.set(x, y, z).project(camara);
       if (v.z > 1) return null;
@@ -260,12 +272,17 @@ export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje
     if (!motor) return null;
     try {
       const vista = sinAzarDeTres(() => fabrica(motor, o));
+      // En una caja de la página nadie gana.
+      const festejo = o.caja ? null : crearFiesta(motor, vista as ConFiesta);
+      if (festejo) motor.festejar(festejo);
       return {
+        ...(festejo ? { festejo } : {}),
         frame: (e) => vista.frame(e),
         pantallaDe: (id) => vista.pantallaDe(id),
         reconstruir: () => sinAzarDeTres(() => vista.reconstruir?.()),
         destruir() {
           try {
+            festejo?.soltar();
             vista.destruir();
           } finally {
             motor.destruir();

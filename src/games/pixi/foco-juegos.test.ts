@@ -15,7 +15,7 @@ describe("los juegos que coronan con foco", () => {
     const src = readFileSync(new URL(`./${juego}.ts`, import.meta.url), "utf8");
 
     it(`${juego}: arma la corona con foco y le pasa dónde está quien gana`, () => {
-      expect(src).toMatch(/S\.crown\(names, winners, true\)/);
+      expect(src).toMatch(/S\.crown\(names, winners, true(?:, undefined, \{ sinPenumbra: true, destello: 0\.\d+, renglonesJuntos: true \})?\)/);
       expect(src).toMatch(/\.at\(tAll - [A-Za-z_.]*T_CROWN, true, foco[A-Za-z]+\(/);
     });
 

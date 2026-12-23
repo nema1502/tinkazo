@@ -42,7 +42,7 @@ const PUBLICAS: Record<string, string> = {
 };
 
 /** Las de uso interno: no van al mapa del sitio y llevan noindex. */
-const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
+const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "vivo.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
 
 /** Las páginas nuevas, con el título y el h1 que se pidieron para cada una. */
 const NUEVAS: Record<string, { titulo: string; h1: string }> = {
@@ -697,6 +697,15 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(vite).toMatch(/\bc:\s*resolve\(__dirname,\s*"c\.html"\)/);
     expect(vite).toMatch(/configurePreviewServer/);
     expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"c",/);
+  });
+
+  it("el celular que sigue el sorteo (/v/:id) también: se sirve, no se indexa y sin escribir lo que va en el enlace", () => {
+    expect(vercel.rewrites).toContainEqual({ source: "/v/:id", destination: "/vivo.html" });
+    expect(vercel.headers?.find((x) => x.source === "/v/(.*)")?.headers).toContainEqual({ key: "X-Robots-Tag", value: "noindex" });
+    expect(leer("vivo.html")).not.toContain("og:url");
+    expect(leer("vivo.html")).toContain(`<meta property="og:image" content="${BASE}/og-enlace.jpg" />`);
+    expect(T.es.vvTitulo).toBe(leer("vivo.html").match(/<title>([^<]*)</)?.[1]);
+    expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"vivo",/);
   });
 
   it("la vista previa de WhatsApp es genérica: el título, la imagen del sitio y nada del sorteo", () => {

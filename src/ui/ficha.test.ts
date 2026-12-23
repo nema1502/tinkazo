@@ -869,10 +869,10 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     await conVitrina();
     escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
     expect(app.game).toBe("sapo");
-    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 7));
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 8));
     escena().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(app.game).toBe("race");
-    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 7));
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 8));
   });
 
   it("al dar la vuelta, del primero al último, la carta entra del lado de la flecha que se tocó", async () => {

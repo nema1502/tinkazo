@@ -1,4 +1,5 @@
-import { BackSide, BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, type Scene } from "three";
+import { BackSide, BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Sprite, SpriteMaterial, type Scene } from "three";
+import { manchaBlanda } from "./carrera-3d-llama";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TAM3D, ZC, escala3D, type Efecto3D } from "./carrera-3d-mapa";
 
@@ -64,18 +65,20 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
   const matPiedra = basura.add(new MeshLambertMaterial({ color: 0x8d8478, flatShading: true }));
   const geoEsfera = basura.add(new SphereGeometry(1, 8, 6));
   const geoCaja = basura.add(new BoxGeometry(1, 1, 1));
-  // Las hojas que vuela la ráfaga: un elipsoide achatado, plano como una hoja, en dos verdes (nada de conos ni de paja beige).
-  const geoHoja = basura.add(new SphereGeometry(0.5, 6, 4));
-  const matPasto = basura.add(new MeshLambertMaterial({ color: 0x6fae4a, flatShading: true }));
-  const matPasto2 = basura.add(new MeshLambertMaterial({ color: 0x86bd55, flatShading: true }));
+  // Lo que vuela la ráfaga es paja brava, la que crece al lado de la pista: briznas largas y finas, en dos tonos secos.
+  const geoHoja = basura.add(new SphereGeometry(0.5, 5, 4));
+  const matPasto = basura.add(new MeshLambertMaterial({ color: 0xd9a94c, flatShading: true }));
+  const matPasto2 = basura.add(new MeshLambertMaterial({ color: 0xf0cd7c, flatShading: true }));
 
   const piedras = Array.from({ length: PIEDRAS }, () => {
     const m = new Mesh(geoPiedra, matPiedra);
     grupo.add(m);
     return m;
   });
+  // El polvo, blando: una mancha que se pierde en el borde y mira siempre a la cámara.
+  const mancha = manchaBlanda(basura);
   const polvos = Array.from({ length: POLVO }, () => {
-    const m = new Mesh(geoEsfera, basura.add(new MeshBasicMaterial({ color: 0xd9cdb4, transparent: true, opacity: 0, depthWrite: false })));
+    const m = new Sprite(basura.add(new SpriteMaterial({ color: 0xe6cfae, transparent: true, opacity: 0, depthWrite: false, ...(mancha ? { map: mancha } : {}) })));
     grupo.add(m);
     return m;
   });
@@ -101,7 +104,7 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
   const todas = [...piedras, ...polvos, ...rayas, ...pastos, ...gotas.flatMap((g) => [g.borde, g.centro])];
   for (const m of todas) m.visible = false;
 
-  const poner = (m: Mesh, x: number, y: number, z: number, esc: number): void => {
+  const poner = (m: Mesh | Sprite, x: number, y: number, z: number, esc: number): void => {
     m.visible = true;
     m.position.set(x, y, z);
     m.scale.setScalar(esc);
@@ -121,8 +124,8 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
       const puff = (x: number, y: number, z: number, radio: number, opacidad: number): void => {
         const m = polvos[iPolvo++];
         if (!m) return;
-        poner(m, x, y, z, radio);
-        (m.material as MeshBasicMaterial).opacity = Math.max(0, opacidad);
+        poner(m, x, y, z, radio * 2.4);
+        m.material.opacity = Math.max(0, opacidad);
       };
       for (const f of efectos) {
         if (f.tipo === "piedras" && f.piedras) {
@@ -167,8 +170,8 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
             const fase = (hash(f.id * 19 + i, 7) + f.s * 1.8) % 1;
             const hoja = 1.7 * (0.4 + env);
             poner(m, xc - ancho / 2 + fase * ancho, 0.4 + Math.sin(fase * Math.PI) * (1.5 + 2 * hash(i, f.id)), zA + hash(f.id * 23 + i, 3) * (zB - zA) + f.lado * fase * 2, 1);
-            // Larga, angosta y casi sin espesor: una hoja que da vueltas en el aire.
-            m.scale.set(hoja * 0.5, hoja * 0.05, hoja * 0.2);
+            // Larga y fina: una brizna que da vueltas en el aire.
+            m.scale.set(hoja * 0.62, hoja * 0.045, hoja * 0.06);
             m.rotation.set(fase * 14 + i, fase * 9, fase * 11);
           }
           for (let i = 0; i < 5; i++) {
@@ -176,7 +179,8 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
             puff(xc - ancho / 2 + fase * ancho, 0.35 + 0.5 * hash(i, f.id), zA + hash(f.id * 31 + i, 1) * (zB - zA), 0.8 + 1.4 * hash(i + 5, f.id), 0.28 * env);
           }
         } else if (f.tipo === "escupida" && f.boca && f.cara) {
-          const alto = LLAMA_ALTO * s * TAM3D;
+          // Del tamaño de las llamas que se ven: con la cámara de cerca, una gota de la medida de siempre era más grande que una cabeza.
+          const alto = LLAMA_ALTO * s * TAM3D * ((f.boca.esc + f.cara.esc) / 2);
           const ponerGota = (i: number, x: number, y: number, z: number, r: number): void => {
             const g = gotas[i];
             if (!g) return;

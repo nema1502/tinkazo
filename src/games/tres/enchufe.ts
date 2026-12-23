@@ -1,7 +1,11 @@
 import { auditaCon } from "../../state";
+import { caraDelShow } from "../cara";
 import { pasoIntermedio } from "../en-hora";
+import { mostrarAlVideo } from "../para-el-video";
 import { camaraDeEscena } from "./camara";
 import type { Nivel3D } from "./calidad";
+import { hospedar } from "./fiesta/huesped";
+import { cerrarLaFiesta } from "./fiesta/puente";
 import { rearmarUnaVez } from "./rearmar";
 import type { EntradaBase, Montaje3D, Vista3D } from "./tipos";
 
@@ -55,7 +59,10 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
       console.warn("[3d] no se soltó bien", err);
     }
   };
+  const fiesta = hospedar<E>({ vista: () => vista, soltar });
   const armar = (veniaDe?: Nivel3D): boolean => {
+    // La del premio anterior suelta su contexto: nunca hay dos a la vez.
+    cerrarLaFiesta();
     try {
       vista = montaje(S.view, { tema: S.dark ? "oscuro" : "claro", auditar: auditaCon("3d"), alNoAlcanzar: perdida, veniaDe });
     } catch (err) {
@@ -64,7 +71,7 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
     }
     return vista !== null;
   };
-  const perdida = rearmarUnaVez({ cerrado: () => cerrado, soltar, armar, sinRemedio: () => S.sin3D?.() });
+  const perdida = rearmarUnaVez({ cerrado: () => cerrado, enSuFiesta: () => fiesta.seCayo(), soltar, armar, sinRemedio: () => S.sin3D?.() });
   armar();
   if (!vista) {
     if (S.app) S.app.renderer.background.alpha = 1;
@@ -72,12 +79,13 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
   }
   S.onCleanup(() => {
     cerrado = true;
-    soltar();
+    if (!fiesta.seQueda()) soltar();
   });
+  mostrarAlVideo((persona) => vista?.pantallaDe(persona) ?? null);
   // Un cuadro lento se reparte en varios pasos del juego (`cuadros-parejos.ts`, `en-hora.ts`): el 3D se dibuja una vez por
   // cuadro, en el último. Todo lo demás de la vista (lo propio de cada juego, como las cajas de la piñata) pasa igual.
   const frame = (e: E): void => {
-    if (!pasoIntermedio()) vista?.frame(e);
+    if (fiesta.llega(e) && !pasoIntermedio() && !caraDelShow()?.tapaElJuego()) vista?.frame(e);
   };
   // Sin vista (se perdió y ahora dibuja el mundo), lo que quede preguntando no ve a nadie.
   const nada = (): null => null;

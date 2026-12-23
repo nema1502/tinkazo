@@ -14,9 +14,10 @@ export const JUEGOS = {
   wheel: ["src/games/wheel*", "src/games/pixi/wheel*"],
   teleferico: ["src/games/pixi/cablecar*"],
   oruro: ["src/games/pixi/oruro*"],
-  // Estos dos se arman sobre el kit: lo que cambia ahí cambia lo que se ve.
+  // Estos tres se arman sobre el kit: lo que cambia ahí cambia lo que se ve.
   guajojo: ["src/games/pixi/guajojo*", "src/games/pixi/kit/*"],
   toborochi: ["src/games/pixi/toborochi*", "src/games/pixi/kit/*"],
+  bolillas: ["src/games/pixi/bolillas*", "src/games/pixi/kit/*"],
 };
 
 const esPrueba = (ruta) => /\.test\.[mc]?[jt]s$/.test(ruta);
