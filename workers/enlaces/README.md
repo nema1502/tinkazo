@@ -18,8 +18,10 @@ Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.ap
 | `POST /v1?cambia=1` | Lo mismo, para un enlace que se puede reescribir: el del QR de espectadores. Responde `201 {"id", "borrar", "cambia": true, "version": "\"1\""}`. El servicio de antes no mira el `?cambia=1` y no lo dice: así la sala sabe si puede reescribirlo |
 | `GET /v1/<id>` | Devuelve los mismos bytes, desde cualquier origen. Uno que puede cambiar suma `X-Enlace-Cambia: 1`, su versión en `ETag` y `Cache-Control: no-cache`; los demás, `max-age=300` como siempre |
 | `PUT /v1/<id>` con `Authorization: Bearer <borrar>` y, si se quiere, `If-Match: <versión>` | Reescribe los bytes de un enlace que nació para cambiar. `204` con la versión nueva en `ETag`; `412` si la versión pedida ya no es la que está; `409` si no nació para cambiar o pasaron más de 6 horas desde que se creó; `429` pasadas 50 reescrituras, o el cupo de 300 por hora por dirección o de 20.000 por día; `401`, `403`, `404`, `411` y `413` como el alta |
-| `DELETE /v1/<id>` con `Authorization: Bearer <borrar>` | Lo borra con el permiso de ese enlace. El navegador que lo creó lo guarda en silencio; la interfaz ya no lo usa |
+| `DELETE /v1/<id>` con `Authorization: Bearer <borrar>` | Lo borra con el permiso de ese enlace. El navegador que lo creó lo guarda en silencio. La interfaz lo usa solo para las hojas del en vivo |
 | `DELETE /v1/<id>` con `Authorization: Bearer <ADMIN_TOKEN>` | Lo borra Tinkazo, a pedido. Existe solo si el Worker tiene el secreto `ADMIN_TOKEN`, de 32 caracteres o más; se compara en tiempo constante |
+| `GET /v1/<id>/cuantos` con `Authorization: Bearer <borrar>` | `{"n"}`: cuántos celulares lo están leyendo (ver [Cuántos ya entraron](#cuántos-ya-entraron)) |
+| `/v1/nombres/<pedir>` | Los nombres de los enlaces (ver [Los nombres](#los-nombres)) |
 | `GET /<id>` | Redirige a `https://tinkazo.app/c/<id>`; el navegador conserva el fragmento |
 
 Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día. Con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` (la cuenta ya está en Workers Paid).
@@ -42,16 +44,79 @@ a cualquier origen, como está pensada: lo que guarda está cifrado.
 
 ## Reescribir el enlace del QR de espectadores
 
-Desde el 16 de noviembre de 2026 (escrito y probado con `wrangler dev`, todavía sin desplegar). Con el QR de espectadores de la espera en grande a la vista, quien organiza puede cambiar el juego. La sala reescribe su propio enlace con el juego nuevo, cifrado con la misma clave, y los celulares que ya escanearon lo vuelven a leer antes del show (`src/enlace-corto.ts`, `actualizarCorto` y `releerCorto`). El QR no cambia y el servicio sigue sin ver nada:
+Desde el 16 de noviembre de 2026, en producción desde el 25 de noviembre. Con el QR de espectadores de la espera en grande a la vista, quien organiza puede cambiar el juego. La sala reescribe su propio enlace con el juego nuevo, cifrado con la misma clave, y los celulares que ya escanearon lo vuelven a leer antes del show (`src/enlace-corto.ts`, `actualizarCorto` y `releerCorto`). El QR no cambia y el servicio sigue sin ver nada:
 
 - **Solo cambia un enlace que nació para cambiar.** Un comprobante no puede cambiar nunca: con una reescritura libre, quien armó uno podría cambiarlo por el de otro sorteo después de compartirlo. Un `PUT` a un enlace creado sin `?cambia=1` contesta `409`. Y la página del enlace corto (`src/c.ts`) no abre un comprobante ni un evento desde un enlace que puede cambiar: lo dice como un enlace roto.
 - **Con el permiso de ese enlace**, el mismo que sirve para borrarlo, y desde los mismos orígenes que el alta.
 - **Sin pisar una versión más nueva.** La sala manda la versión que tiene anotada en `If-Match`; un reintento lento u otra pestaña con una versión vieja reciben `412`. Dentro de lo cifrado va además un contador, y el celular nunca vuelve a uno menor.
-- **Todas las versiones de un enlace miden lo mismo.** La página rellena el contenido hasta un múltiplo de 256 bytes antes de cifrarlo: el servicio no puede saber, por el largo, qué juego se eligió.
+- **Todas las versiones de un enlace miden lo mismo.** La página rellena el contenido hasta un múltiplo de 256 bytes antes de cifrarlo: el servicio no puede saber, por el largo, qué juego se eligió. Lo que sí se ve es cuándo se reescribe y cuántas veces: el servicio cuenta las versiones, y la de `ETag` la lee cualquiera que tenga el id, sin la clave. No dice qué cambió.
 - **Vence y tiene tope.** Se reescribe hasta 6 horas después de creado y hasta 50 veces (`src/reescribir.ts`), con 300 reescrituras por hora por dirección y 20.000 por día en total. Reescribir no hace crecer lo guardado.
 - **La migración:** las columnas `cambia`, `version` y `cambios` se suman a la tabla de enlaces al despertar cada objeto. Los enlaces de antes quedan sin poder cambiar.
 
-Mientras no se despliegue, el sitio anda igual: el servicio de hoy crea el enlace como siempre, la sala no intenta reescribirlo y, si se cambia el juego con el QR a la vista, arma un QR nuevo para quienes escanean después.
+Desde el 22 de diciembre de 2026 lo usa también **la pizarra de la noche** (`src/juntos/`): un solo enlace para todo el evento, con dos hojas que se reescriben, la pizarra y la lista. No cambia nada de este servicio. Antes de llegar a los topes (46 cambios o cinco horas y media), la sala abre otra pizarra y deja escrito en la primera dónde sigue: el QR de la pared no cambia. Con la página cerrada más de seis horas ya no se puede, y nace un enlace nuevo. Una lista que cambia sin parar gasta menos de 200 de las 300 reescrituras por hora de su conexión, porque los borradores se van espaciando. El servicio tampoco vence estas hojas: las borra la página que las creó, y nadie más tiene el permiso. Manda el `DELETE` de cada una cuando quien organiza termina el en vivo o a las doce horas del último sorteo (si estaba cerrada, la próxima vez que se abre en ese navegador), y el de una lista que ya no se usa, en el momento. Si ese navegador no vuelve a abrir Tinkazo, quedan guardadas. Para borrarlas a pedido alcanza con el id del enlace: la clave de la lista está solo adentro de la pizarra, así que sin ella nadie más la puede abrir. El largo de la hoja de la lista crece de a dobles desde 4 KB: el servicio ve de qué tamaño es la lista, más o menos, y no cuánta gente hay. Un celular con la página a la vista lee unas 700 veces en una hora de evento. Con 300 celulares son unas 60 lecturas por segundo en promedio y unas 100 en el pico, mientras puede empezar un premio, todas al objeto que guarda esa pizarra (`node scripts/carga-juntos.mjs`, contra un servicio local). Una pizarra no se guarda en ninguna caché y leerla no tiene tope por dirección: cada lectura es un pedido y una fila leída. Esas más de 200.000 lecturas de una hora pasan los 100.000 pedidos por día del plan gratis, así que cuentan con el plan de pago que la cuenta ya tiene.
+
+## Los nombres
+
+Un enlace puede llevar un nombre: `tinkazo.app/devfest` en vez de `tinkazo.app/c/Ab3dE6gH#…` (issue 535). Sirve para la noche en vivo y la página de un evento. En el sitio, detrás de `VITE_NOMBRES`. A una campaña no se le ofrece: su dirección trae la clave que abre los nombres de quienes se anotan, y con un nombre fácil de adivinar esa clave quedaría al alcance de quien tenga esta base.
+
+**El servicio no sabe qué nombre guarda.** El enlace de siempre lleva su clave después del `#`, que no llega a ningún servidor. Un nombre no tiene `#`, así que el navegador saca de él dos cosas distintas (`src/nombre/clave.ts`, PBKDF2 con 600.000 vueltas y HKDF): `<pedir>`, 32 bytes con que lo pide, y la clave con que abre lo guardado. Acá llega y se guarda solo la primera, y al lado, cifrado con la segunda, adónde lleva. Todo lo guardado mide lo mismo.
+
+| Pedido | Qué hace |
+| --- | --- |
+| `GET /v1/nombres/<pedir>` | Los bytes cifrados, o `404`. Con `X-Nombre-Dado: 1` si Tinkazo se lo dio a una marca |
+| `GET /v1/nombres/<pedir>/libre` | `{"libre": true}` o `{"libre": false}`, y nada más: lo mismo para uno en uso que para uno que descansa. Con `?e=<enlace>`, y solo si Tinkazo lo guardó para ese enlace, dice además `"dado": true` |
+| `POST /v1/nombres/<pedir>` con `{"e", "p", "d"}` | Lo toma para el enlace `e`, con su permiso `p`. `201 {"permiso"}`, el del nombre. `409` si no está libre. Si el enlace llevaba otro, se cambia en el mismo pedido y, si el nuevo no sale, el de antes queda. Repetido para el mismo enlace vuelve a salir bien, con un permiso nuevo: así se recupera uno cuya respuesta se perdió |
+| `PUT /v1/nombres/<pedir>` con el permiso del nombre y `{"e", "p", "d"}` | Lo lleva a otro enlace. `204` |
+| `DELETE /v1/nombres/<pedir>` con el permiso del nombre | Lo deja. `204` |
+| `DELETE /v1/nombres/<pedir>?como=` con `ADMIN_TOKEN` | Lo saca Tinkazo: `descansa` (sin nada es esto), `reserva` o `libre`. Con `?como=reserva&para=<enlace>` queda guardado para ese enlace, y solo ese lo puede tomar. `204` |
+
+**De quién es y cuánto dura.** De quien tiene el permiso del enlace al que lleva, uno por enlace. Dura treinta días desde la última vez que alguien entró con su enlace todavía vivo, y se anota una vez por día como mucho. Uno que se dejó, o que venció, descansa treinta días antes de ser de otra persona, para que quien lo tenía anotado no termine en el evento de un desconocido. Siempre, también el que se dejó al minuto: ya se pudo dictar o proyectar. Quien lo dejó, o lo cambió por otro, lo puede volver a usar mientras descansa, con el permiso que le quedó en su navegador: cambiarlo no lo pierde. El que sacó Tinkazo no se recupera.
+
+**Qué se borra y cuándo.** Lo cifrado, que es adónde lleva, se borra al dejarlo o al vencer, aunque nadie lo vuelva a pedir: cada objeto tiene una alarma para cuando vence el primero. Mientras descansa queda una huella de su permiso y de qué enlace era, y después nada. Si se borra el enlace, no queda anotado qué nombre llevaba. El nombre de una noche que terminó sigue contestando hasta que vence, para que la página diga que ese evento ya terminó y no que nunca existió. Si el borrado se pidió por correo, se va también adónde llevaba el nombre.
+
+**Cada error dice qué pasó** (`nombre-no-existe`, `nombre-ajeno`, `enlace-no-existe`, `enlace-ajeno`): el sitio tira un permiso solo con uno de los dos primeros. Un `404` sin ese motivo, como el que contesta una versión que no conoce los nombres, no le hace perder a nadie el suyo.
+
+**Los topes** (`PEDIDOS_POR_ENLACE` y `TOPES_DE_NOMBRES` en [`src/nombres.ts`](src/nombres.ts)). Por enlace, 12 nombres nuevos pedidos cada treinta días, estén libres o no, y aparte 12 cambios a uno que ya se tenía. Uno que se dejó se guarda treinta días, y guardarlo más pide volver a él, que se cuenta: con un solo enlace nunca hay más que unas decenas guardados, por más meses que se insista, ni se le termina el cupo a un wifi entero. Confirmar el que lleva no cuenta, y lo que rechaza otro tope, tampoco. Pasado el suyo contesta `cupo-enlace`, con lo que falta en `Retry-After`, y el sitio ofrece los que ya usó. Por conexión y, en IPv6, por /48: 20 nombres pedidos por día, 60 preguntas de si está libre por hora y 1.000 por hora de nombres que no existen, ajenos que se quieran mover o dejar, o pedidos con un enlace que no es de quien pide. Y 2.000 tomados por día entre todos, tantos como los enlaces que se pueden crear: ese cupo cuenta solo los que de verdad se tomaron, y se gasta recién después de comprobar que el enlace es de quien pide. Confirmar un nombre o llevarlo a otro enlace gasta las reescrituras de la conexión, y cuando no quedan, 20 por hora propias de ese enlace, que nadie puede gastar sin su permiso. Esas también cuentan en el tope de reescrituras del día, que es de todos. Quedan anotados, así que no vuelven a cero cuando el objeto se duerme. El intento de abrir uno se gasta antes de mirar y se devuelve si existe: muchos pedidos a la vez no pasan todos. Lo que una conexión ya abrió sigue abriendo en ella por una hora, también sin intentos.
+
+**Qué queda de la dirección de quien pide.** La dirección no se escribe. Va una huella hecha con una clave al azar que cambia cada día, y esa clave está en la misma base: quien tenga la base entera puede probar direcciones hasta dar con las de ese día. Dice qué conexión pidió, preguntó o falló, y cuántas veces, sin decir qué nombre. La clave se borra con el primer pedido del día siguiente, y desde ahí las huellas de ayer no se pueden rehacer. Si nadie pide nada, queda hasta que alguien pida.
+
+**Lo que no cubre, y se dice:**
+
+- **Un nombre fácil se adivina.** Quien lo sabe o lo acierta, entra. Por eso, en una noche en vivo, el celular que entra por un nombre no ve pasar la lista mientras espera y la persona escribe su nombre y su apellido para encontrarse. Es una cortesía de la pantalla y no un candado: el celular baja la lista entera, porque el juego la necesita, y quien abre la dirección con el final cambiado en otra pestaña, o mira adentro de la página, la lee. Dura hasta el resultado: con el resultado cualquiera lo puede comprobar, y comprobarlo muestra la lista. El nombre de un evento abre su página, con quién ganó y la lista desde el principio. Las dos cosas se le dicen a quien organiza cuando lo elige. Para una lista que no puede ver cualquiera va el QR o el enlace entero, que no se adivinan.
+- **Quien se lleve la base puede probar nombres.** Cada prueba cuesta 600.000 vueltas, y eso frena poco: la cuenta es la misma para todos los nombres, así que una lista de palabras se prepara una sola vez y sirve para la base entera. Con una placa de video, cien mil palabras son cuestión de minutos. Con cada acierto sale el enlace y su clave, y con eso la lista de esa noche, si no se borró, o la dirección de la campaña. Un nombre que está en un diccionario no esconde nada de quien tenga la base. Y sin adivinar nada, la base ya dice a qué enlace lleva cada nombre, y por cómo es ese enlace, si es una noche en vivo, un evento o una campaña.
+- **Lo borrado tarda en irse del todo.** Cloudflare guarda treinta días de historia de cada base para poder recuperarla. En ese tiempo, quien maneje la cuenta de Cloudflare puede volver a un momento anterior, con los nombres que se sacaron, las huellas de cada día y la clave con que se hicieron.
+- **Se puede averiguar qué nombres existen.** Preguntar si uno está libre es justamente eso. Los topes lo hacen lento desde una conexión.
+- **El que sirve el sitio ve la dirección que se pide**, como en cualquier página: `tinkazo.app/devfest` llega a Vercel. Con esa dirección, quien vea el registro puede entrar como cualquiera que la sepa. La base de este servicio no la dice, pero se puede adivinar.
+- **Con varios enlaces propios se puede gastar el cupo de nombres nuevos de un wifi.** Son 20 por día, y cada enlace gasta hasta 12. Con el cupo gastado, desde ese wifi no se pone un nombre nuevo hasta el día siguiente. Los que ya están puestos siguen, se confirman y se llevan a otra noche, y con los datos del celular se puede poner uno: la página lo dice, y lo que rechazó ese wifi no le gastó al enlace los suyos. Gastar las preguntas de si está libre no frena a nadie: la página lo pide igual y el servicio contesta. Subir ese cupo para quien trae un enlace propio dejaría juntar nombres a quien cree muchos.
+- **Quien prueba nombres desde el wifi de un salón** gasta los 1.000 intentos de esa conexión. El nombre que alguien ya abrió desde ese wifi en la última hora sigue abriendo para todos. La pantalla de quien organiza cuenta como una de esas veces: mientras tiene abierta la invitación o la lista en grande, le confirma el nombre al servicio al abrirla y cada diez minutos. El de un evento no tiene esa confirmación. Si quien organiza está en otra red y nadie lo abrió antes desde el wifi, no abre hasta la hora siguiente, y la página manda a entrar con el QR, que anda igual, o con los datos del celular.
+
+**Las reglas** de qué nombre vale (páginas del sitio, marcas grandes, malas palabras) las cumple el sitio, al elegirlo y al abrirlo (`src/nombre/reglas.ts`): el servicio no las puede mirar. Uno guardado por fuera de la página no abre en ningún lado. Una marca que prueba que es suya se le da a mano, atada a su enlace, así nadie más lo puede tomar en el medio:
+
+1. La marca lo escribe en Tinkazo y toca Escribirnos. El correo llega con el nombre y, al lado, el enlace para el que lo quiere, sin su clave.
+2. Comprobar que quien escribe es la marca.
+3. Guardárselo a ese enlace. Dura treinta días, y se repite si hace falta más:
+
+   ```bash
+   curl -i -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" "https://c.tinkazo.app/v1/nombres/$(node nombre.mjs banco-tal)?como=reserva&para=<enlace>"
+   ```
+
+4. Avisarle que lo elija otra vez, en el mismo lugar. Ahora la página se lo deja usar, y abre para todos.
+
+Desde ahí es suyo como cualquier otro, y lo puede llevar a su próximo evento. Si lo deja o vence, hay que volver a dárselo. El repositorio no dice qué marcas lo tienen. Para que nadie lo use, tampoco una marca, va `?como=reserva` sin `para`.
+
+**Sacar uno a pedido**, por ejemplo si se hace pasar por otro. Deja de abrir en diez segundos como mucho (es lo que cada lugar donde corre el servicio recuerda un nombre recién abierto, y lo mismo tarda en verse uno que se llevó a otro enlace) y descansa treinta días:
+
+```bash
+curl -i -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" "https://c.tinkazo.app/v1/nombres/$(node nombre.mjs devfest)"
+```
+
+## Cuántos ya entraron
+
+Quien organiza ve cuántos celulares siguen la noche, para saber cuándo arrancar (issue 751). Cada celular elige al azar una marca de doce letras para esa noche y la manda con cada lectura (`GET /v1/<id>?a=<marca>`). El objeto que guarda el enlace junta las marcas distintas de la última hora, en memoria: no escribe nada, no anota ninguna dirección y la marca no se repite de una noche a otra. Si el objeto se apaga, el número se rehace con las lecturas que siguen. Son celulares y no personas, y es una hora y no un momento porque un celular con la pantalla apagada no lee: con un rato corto, el número bajaba mientras la gente esperaba.
+
+**La memoria de un segundo.** Las lecturas con marca salen de una memoria de un segundo en cada lugar donde corre el servicio (`src/seguidas.ts`). Dos mil celulares leyendo cada tres segundos son unas 670 lecturas por segundo, y al objeto le llega cerca de una por segundo de cada lugar. Un celular puede leer algo de hace un segundo. Las lecturas sin marca, que son todas las del sitio sin la bandera, van al objeto como siempre.
+
+**Es una guía y no una prueba.** Quien tiene el enlace puede inventar marcas. Hay un tope de 5.000 por enlace y 40.000 por objeto, y ninguna decisión del sorteo mira este número.
 
 ## Borrar a pedido
 
@@ -87,7 +152,9 @@ npx wrangler@4 deploy
 ADMIN_TOKEN=<el secreto> node probar.mjs https://c.tinkazo.app
 ```
 
-`probar.mjs` crea un enlace, lo lee, prueba los límites, la redirección y el borrado con el permiso del enlace, y no deja nada guardado. Con `ADMIN_TOKEN` en el entorno prueba también el borrado a pedido; sin él, lo saltea. Del contador prueba lo que se rechaza y la lectura; en local, además, suma conteos de prueba y los lee de vuelta (contra producción no: quedarían en los números públicos), y con `--tope` (después de la dirección) el tope por dirección y por hora, que deja esa dirección una hora sin contar.
+Para ver el sitio entero contra este código, sin wrangler: `node scripts/probar-nombres.mjs`, desde la raíz.
+
+`probar.mjs` crea un enlace, lo lee, prueba los límites, la redirección, los nombres, el conteo y el borrado con el permiso del enlace, y no deja nada guardado. Con `ADMIN_TOKEN` en el entorno prueba también el borrado a pedido; sin él, lo saltea. Del contador prueba lo que se rechaza y la lectura; en local, además, suma conteos de prueba y los lee de vuelta (contra producción no: quedarían en los números públicos), y con `--tope` (después de la dirección) el tope por dirección y por hora, que deja esa dirección una hora sin contar.
 
 La dirección `c.tinkazo.app` es un registro AAAA a `100::` con el proxy de Cloudflare, creado el 21 de octubre de 2026; el sitio sigue en Vercel y su DNS no cambió.
 
@@ -124,6 +191,7 @@ Cuando algo falla en el sitio, la página avisa sola (issue 525): qué código, 
 Espera la palabra de quien mantiene el proyecto. El servicio va antes que el vigilante. El sitio puede salir antes que los dos: mientras tanto muestra el código de cada error y, con el `404` del servicio de antes, no insiste.
 
 1. **Este servicio**, con su secreto nuevo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`, `npx wrangler@4 deploy` y `npx wrangler@4 secret put ERRORES_TOKEN`. Comprobar que un enlace de antes abre, que `curl -s -o /dev/null -w "%{http_code}" https://c.tinkazo.app/v1/errores` da `401` y que `node probar.mjs` pasa.
+   Lo mismo cada vez que la lista de páginas (`PAGINAS`, en `src/errores.ts`) suma una, como `vivo`: primero este servicio y después el sitio. Al revés, los avisos de esa página vuelven con `400` y se pierden.
 2. **El vigilante**, con el mismo secreto ([docs/operacion.md](../../docs/operacion.md), El vigilante). Después, `ERRORES_TOKEN=<el secreto> node scripts/errores.mjs --probar`: el correo tiene que llegar en diez minutos.
 3. **El sitio**, con los Términos en la misma publicación. Si sube otro día que el 16 de diciembre de 2026, se cambia `FECHA_DEL_AVISO_DE_ERRORES` (`src/errores/fecha.ts`), la fecha en `tmErrores` y `tmMore4` (`src/i18n.ts`, `src/i18n-modo-oficial.ts` y `terminos.html`, una prueba dice cuál falta) y se corre `node scripts/fechas-del-mapa.mjs`.
 

@@ -7,7 +7,8 @@ import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
-import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
+import { type EstadoDelPatrocinio, estadoDelPatrocinio, ultimoEstado } from "../stellar/patrocinador";
+import { conCuandoVuelve } from "../evento-cuando";
 import { fondosDeLaCuenta } from "../stellar/reserva-de-la-cuenta";
 import {
   PAUSA_SIN_SABER_MS,
@@ -33,6 +34,7 @@ import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sella
 import { ingresoPropioEn } from "../ingreso/tecla";
 import { seTocoSellar } from "./logo-a-tiempo";
 import { avisarError } from "../errores/aviso";
+import { practicarEnPrueba } from "./modo-ui";
 
 /**
  * La red, a la vista antes de sellar.
@@ -488,11 +490,14 @@ function aplicarAlBoton(): void {
   alApretar = vista.tipo === "confirmar" ? () => void seguirSinSello() : () => hacer(accion);
 }
 
-/** Los huecos de las frases: el día en que vuelve el cupo y cuánto saldo falta. */
-const huecosDe = (p: Panel): Record<string, string> => ({
-  fecha: fechaOCercana(p.liberaEn, getLang(), t("errAnchor.cupoPronto")),
-  ...(p.faltan !== undefined ? { n: p.faltan.toLocaleString(getLang() === "en" ? "en-US" : "es-BO", { minimumFractionDigits: 1 }) } : {}),
-});
+/** Una frase con sus huecos: cuándo vuelve el cupo y cuánto saldo falta. */
+const conHuecos = (clave: string, p: Panel): string =>
+  conCuandoVuelve(
+    decir(clave, p.faltan !== undefined ? { n: p.faltan.toLocaleString(getLang() === "en" ? "en-US" : "es-BO", { minimumFractionDigits: 1 }) } : {}),
+    p.liberaEn,
+    getLang(),
+    t("errAnchor.cupoPronto"),
+  );
 
 /** La caja de fondos ya está a la vista, con la misma dirección (`wallet-ui.ts`). */
 const seVeLaCajaDeFondos = (): boolean => {
@@ -504,14 +509,14 @@ const seVeLaCajaDeFondos = (): boolean => {
 function frase(p: Panel, d: Diagnostico, modo: "panel" | "respuesta"): string {
   if (modo === "respuesta") {
     const r = respuestaDelBoton(d, p);
-    const base = r.clave === "redRoja" ? decir("redRoja", { motivo: fraseDelCaso(p) }) : decir(r.clave, huecosDe(p));
+    const base = r.clave === "redRoja" ? decir("redRoja", { motivo: fraseDelCaso(p) }) : conHuecos(r.clave, p);
     return r.aparte ? `${base} ${t(r.aparte)}` : base;
   }
   return `${fraseDelCaso(p)}${p.aparte ? ` ${t(p.aparte)}` : ""}`;
 }
 function fraseDelCaso(p: Panel): string {
   // El mismo texto cuenta atrás cuando la app vuelve a probar sola.
-  return p.frase === "redSinRpc" ? decir("redSinRpc", { t: mmss(restan) }) : decir(p.frase, huecosDe(p));
+  return p.frase === "redSinRpc" ? decir("redSinRpc", { t: mmss(restan) }) : conHuecos(p.frase, p);
 }
 
 const ICONO = { verde: "✓", amarillo: "!", rojo: "✕" } as const;
@@ -830,6 +835,10 @@ function hacer(a: AccionRed): void {
         anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a], final: `error: ${e instanceof Error ? e.message.slice(0, 60) : "?"}` });
         if (tipoDeVista() === "ocupado") volver("");
       });
+      return;
+    case "en-prueba":
+      // La lista viaja con la persona. Si justo ahora no se puede cambiar, se vuelve a mirar: el toque nunca queda mudo.
+      if (!practicarEnPrueba()) void volverAMirar("manual");
       return;
     case "seguir-sin-sello":
       // Pide confirmar: sin sello, ese sorteo no se podrá comprobar. Nunca de un solo toque.
@@ -1223,11 +1232,13 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
     const estado = detalle?.estado;
     const oficial = estado && estado.rige !== "cerrado" ? estado.oficial : undefined;
     if (!oficial) return;
-    const firma = JSON.stringify([detalle?.cuenta ?? "", oficial.acceso, oficial.sorteos?.quedan ?? null]);
+    const firma = JSON.stringify([detalle?.cuenta ?? "", oficial.acceso, oficial.sorteos?.quedan ?? null, oficial.evento?.lugar ?? true]);
     const antes = oficialVisto;
     oficialVisto = firma;
     if (antes === undefined || antes === firma) return;
     chequeo.olvidar();
+    // El servicio se quedó sin lugar con la página quieta: la caja lo dice antes del toque.
+    if (oficial.evento?.lugar === false && vista.tipo === "nada") programar();
     if ((vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.caso === "sin-patrocinio") {
       ver({ tipo: "nada" });
       programar();

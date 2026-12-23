@@ -1,3 +1,4 @@
+import { leerNumerosDelEvento } from "../evento-cuenta";
 import { network } from "./config";
 import { formaDePortero } from "./alta-build";
 import { ALFABETO } from "./cupon-codigo";
@@ -237,6 +238,8 @@ export interface PreciosDeAlta {
    * o con algo que no se entiende, no viene: los precios se leen igual.
    */
   bienvenida?: number;
+  /** Solo cuando el servidor cuenta el evento entero como uno (`EVENTO_CUENTA_UNO`): lo que se compra son eventos. */
+  porEvento?: true;
 }
 
 export type EstadoDeApertura = "pedido" | "abierta" | "no-hace-falta";
@@ -785,6 +788,8 @@ function leerPrecios(x: Record<string, unknown>): PreciosDeAlta | null {
     ...(recargo ? { recargoQr: recargo } : {}),
     ...(bienvenida ? { bienvenida } : {}),
     ...(unidad ? { unidad } : {}),
+    // El evento entero cuenta como uno: un dato de más, como el regalo.
+    ...(leerNumerosDelEvento(x.evento) ? { porEvento: true } : {}),
   };
 }
 

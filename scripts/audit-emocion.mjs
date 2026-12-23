@@ -44,7 +44,7 @@
  * `--vista 390x844` mira el show en la pantalla de un celular parado (por defecto, la
  * ventana de 1280x720): el golpe tiene que llegar también ahí. `--solo-zoom` se salta las
  * dieciséis semillas de los arcos y mira nada más el zoom y el cuadro del golpe (unos
- * minutos para los siete juegos en lugar de media hora).
+ * minutos para los juegos del selector en lugar de media hora).
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -60,7 +60,7 @@ import { HUECO_BANDA, HUECO_MAXIMO, SILENCIO_BANDA, SOLO_ATENCION, fallasDeRitmo
  * el pico del zoom tiene que caer en el golpe, que es el instante en que sale el
  * cartel. Los demás todavía no lo tienen y no se miran.
  */
-// Los doce que todavía abren (los siete del selector y los cinco que salieron) tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
+// Los que todavía abren (los ocho del selector y los cinco que salieron) tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
 // el director de cámara hace el golpe (`kit/director.ts`).
 const CON_ZOOM = [...new Set([...CON_ZOOM_TODOS, ...juegosDelKit()])];
 const args = process.argv.slice(2);
@@ -89,8 +89,8 @@ const ritmoPersonas = Number(opt("--personas", "18"));
 // `--motor clasico` mide los juegos del motor anterior. El nuevo usa la placa de video.
 const motor = opt("--motor", "");
 /**
- * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una vez por premio (issue 424): los
- * arcos de cada semilla son los del primer giro, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.
+ * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una sola vez, con una flecha por
+ * premio: los arcos de cada semilla son los de siempre, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.
  */
 const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 const conPremios = premiosEnShow > 1 ? `&nw=${premiosEnShow}` : "";
@@ -195,8 +195,9 @@ try {
       if (juego === "toborochi" && ok.ok) primeras.push(Number(await page.eval("document.getElementById('race-canvas').dataset.primera || '-1'")));
       if (CON_ZOOM.includes(juego) && ok.ok) {
         // El golpe lo anota el juego al salir el cartel, y el pico del zoom lo
-        // anota el escenario. Los dos están en la hora de la cámara.
-        const g = await page.waitFor("document.getElementById('race-canvas').dataset.golpe", 30_000);
+        // anota el escenario. Los dos están en la hora de la cámara. Sin placa de video la carrera entera tarda más de medio minuto en
+        // dibujarse aun en turbo: se la espera, y lo que se pide es lo mismo.
+        const g = await page.waitFor("document.getElementById('race-canvas').dataset.golpe", 90_000);
         if (g.ok) {
           const golpe = Number(await page.eval("document.getElementById('race-canvas').dataset.golpe"));
           const pico = Number(await page.eval("document.getElementById('race-canvas').dataset.zoomPico || '-1'"));

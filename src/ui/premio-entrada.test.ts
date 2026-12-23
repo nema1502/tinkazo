@@ -23,6 +23,8 @@ function mundo(o: { pide?: boolean; sesion?: string | null; sala?: boolean } = {
     permitir: marcar("permitir", (_cuenta: string | null) => undefined),
     abrir: marcar("abrir", (_cuenta: string) => undefined),
     quitarDeLaDireccion: marcar("quitarDeLaDireccion"),
+    entrar: vi.fn(),
+    retoma: vi.fn(() => Promise.resolve()),
   } satisfies DepsDelPremio;
   return { deps, llamadas, llega: (cuenta: string | null) => aviso?.(cuenta) };
 }

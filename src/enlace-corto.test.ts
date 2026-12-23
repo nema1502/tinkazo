@@ -541,4 +541,13 @@ describe("enlace corto: el QR del resultado en grande", () => {
     expect(T.en.tmCortoB).toContain("at the end of a draw started from the wait on the big screen");
     expect(readFileSync("terminos.html", "utf8")).toContain("al final de un sorteo que arrancó desde la espera en grande");
   });
+
+  it("los términos dicen qué copia de la lista queda para los celulares: la de la espera y la de invitar, y no la de la lista en grande", () => {
+    expect(T.es.tmCortoB).toContain("Cuando se abre la espera de un sorteo sellado, o si invitás a verlo en vivo, queda igual una copia de la lista");
+    expect(T.es.tmCortoB).toContain("Sin un en vivo abierto, la lista en grande no deja ninguna copia");
+    expect(T.en.tmCortoB).toContain("When the wait of a sealed draw opens, or if you invite people to watch live, a copy of the list is also kept");
+    expect(T.en.tmCortoB).toContain("With no live view open, showing the list full screen keeps no copy");
+    // La página trae el mismo texto que el diccionario.
+    expect(readFileSync("terminos.html", "utf8")).toContain(`<p data-i="tmCortoB">${T.es.tmCortoB}</p>`);
+  });
 });

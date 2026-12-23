@@ -1,5 +1,6 @@
 import { precargarPista } from "../sonidos/pistas-enganche";
-import { juegoQueSeJuega, motorNuevo, params, type Game } from "../state";
+import { laListaCerrada } from "../lista-cerrada";
+import { elMotor, juegoQueSeJuega, motorNuevo, type Game } from "../state";
 import { permite3D, quiere3D, type Entorno3D } from "./permite3d";
 import { showDeNoche } from "./tema-del-show";
 import { ofrece3D } from "./tres/ofrecidos";
@@ -12,7 +13,8 @@ import { conSalida } from "../carga-con-salida";
  * - En 3D, en todo aparato con WebGL (`usa3D`). Lo que cambia de un equipo a otro es la calidad (`tres/calidad.ts`).
  * - Sin WebGL, o si el 3D no llegó a bajar, en el mundo del juego hecho con una imagen y las personas de la lista (`mundo/`).
  *
- * El dibujo en dos dimensiones de PixiJS y el motor anterior siguen en el código solo detrás de `?motor=`, para los auditores.
+ * El dibujo en dos dimensiones de PixiJS y el motor anterior siguen en el código solo detrás de `?motor=`, para los auditores: en el
+ * sitio, ese parámetro no lleva a ellos (`motorPedido`, en `permite3d.ts`).
  */
 export function usePixi(): boolean {
   return motorNuevo() && hasWebGL();
@@ -24,7 +26,7 @@ export function usePixi(): boolean {
  * lo apaga: solo para probar. La regla vive en `quiere3D` y `permite3D` (`permite3d.ts`).
  */
 export function usa3D(juego: Game): boolean {
-  return quiere3D({ motor: params.get("motor"), ofrecido: ofrece3D(juego) }) && permite3D({ webgl: hasWebGL() });
+  return quiere3D({ motor: elMotor(), ofrecido: ofrece3D(juego) }) && permite3D({ webgl: hasWebGL() });
 }
 
 /** Lo que la vitrina de juegos mira de más antes de bajar el 3D para una carta. El show no lo mira. */
@@ -60,6 +62,15 @@ function precargarElMundo(juego: Game): Promise<void> {
   return import("./mundo").then((m) => m.precargarMundo(juego, deNoche)).catch(() => void (mundoPedido = ""));
 }
 
+let antesDeLaCarrera: Promise<typeof import("./llamas/carrera-3d-antes")> | null = null;
+/** Con la lista ya cerrada, la carrera en 3D va moldeando a su gente en los ratos libres (`carrera-3d-antes.ts`). Con otro juego, suelta lo que hizo. */
+function adelantarLaCarrera(juego: Game, nombres: readonly string[]): void {
+  if (juego !== "race") return void antesDeLaCarrera?.then((m) => m.soltarLoAdelantado(), () => undefined);
+  if (nombres.length < 2 || !usa3D(juego)) return;
+  antesDeLaCarrera ??= import("./llamas/carrera-3d-antes");
+  antesDeLaCarrera.then((m) => m.adelantar(nombres)).catch(() => void (antesDeLaCarrera = null));
+}
+
 /**
  * Baja el motor y el juego elegido sin arrancarlos: no crea nada, no toca el sorteo, y si falla no pasa nada, porque el show lo
  * vuelve a pedir. Antes se bajaba recién al tocar Sortear, con la sala mirando. Se baja una sola vez por página, también con
@@ -68,41 +79,45 @@ function precargarElMundo(juego: Game): Promise<void> {
  * El mundo sin WebGL se pide primero, y no espera al 3D ni depende de él: hace falta justo cuando el 3D no termina de bajar.
  *
  * `prizes`: de cuántos premios es el sorteo. Con muchos, el sapo y la ruleta pasan a otro juego, y hay que bajar ese.
+ *
+ * `nombres`: la lista ya cerrada, si se sabe. Con ella el juego en 3D va armando a su gente de a poco, con la página quieta.
  */
-export function preloadGame(game: Game, people: number, prizes: number): void {
+export function preloadGame(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
   // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra.
   const g: Game = juegoQueSeJuega(game, people, prizes, true);
   // La pista de música del juego, si tiene y está prendida (`src/sonidos/pistas-enganche.ts`). Sin la bandera, nada.
   precargarPista(g);
   if (!motorNuevo()) return;
   void precargarElMundo(g);
-  if (pedidos.has(g)) return;
+  adelantarLaCarrera(g, nombres ?? laListaCerrada() ?? []);
+  if (pedidos.has(g) && !nombres) return;
   pedidos.add(g);
   if (!usePixi()) return;
   conSalida(
     import("./pixi"),
-    (m) => m.preloadPixi(g),
+    (m) => m.preloadPixi(g, nombres),
     () => pedidos.delete(g),
   ).catch(() => pedidos.delete(g));
 }
 
 /** Cuánto se espera, como mucho, a que la página se aquiete: una que nunca para (una animación) baja igual. */
 const PLAZO_DE_REPOSO = 3000;
-let enReposo: { game: Game; people: number; prizes: number } | null = null;
+let enReposo: { game: Game; people: number; prizes: number; nombres: readonly string[] | undefined } | null = null;
 
 /**
  * Lo mismo, pero apenas hay lista y con la página quieta: no le saca la conexión ni el procesador a quien está escribiendo
  * nombres. Si el juego o la cantidad de gente cambian antes de que se aquiete, valen los últimos.
  */
-export function precargarConLista(game: Game, people: number, prizes: number): void {
-  if (people < 2 || pedidos.has(juegoQueSeJuega(game, people, prizes, true))) return;
+export function precargarConLista(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
+  if (people < 2 || (!nombres && pedidos.has(juegoQueSeJuega(game, people, prizes, true)))) return;
   const yaEspera = enReposo !== null;
-  enReposo = { game, people, prizes };
+  // Un pedido del mismo juego sin la lista no borra la que ya vino.
+  enReposo = { game, people, prizes, nombres: nombres ?? (enReposo?.game === game && enReposo.people === people ? enReposo.nombres : undefined) };
   if (yaEspera) return;
   const bajar = (): void => {
     const ultimo = enReposo;
     enReposo = null;
-    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes);
+    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes, ultimo.nombres);
   };
   const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout?: number }) => number };
   if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(bajar, { timeout: PLAZO_DE_REPOSO });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Material, Mesh, PerspectiveCamera, Scene, Texture, Vector3, type BufferGeometry, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { avatarColor } from "../../avatar";
+import { ponerCaraDelShow, type CaraDelShow } from "../cara";
 import { ajusteGanador } from "../pixi/ganador-altura";
 import { T_CROWN } from "../pixi/wheel-beats";
 import { aplicarPose, camaraDeEscena, crearMapa, type PerfilMapa, type Pose3D } from "./camara";
@@ -122,6 +123,24 @@ const disco = (): LienzoFalso => lienzos.find((l) => l.trazos.textos.length + l.
 describe("las caras en los gajos del disco", () => {
   const A = TAU / SEGS;
   const Rd = RADIO_GAJOS * R;
+
+  it("con la cara nueva del show, todos los gajos comparten un solo lienzo para su cara", () => {
+    vi.stubGlobal("document", { createElement: () => new LienzoFalso(), body: { dataset: { mundo: "1" } } });
+    const pedidas: [string, unknown][] = [];
+    ponerCaraDelShow({ retrato: (n: string, _lado: number, en: unknown) => (pedidas.push([n, en]), en) } as unknown as CaraDelShow);
+    try {
+      const vista = vistaDe(motorDePrueba().motor), gajos = Array.from({ length: SEGS }, (_, j) => ({ color: 0x6c4ce0, nombre: "", cara: nombre(j) }));
+      vista.frame(entrada({ gajos }));
+      const antes = lienzos.length;
+      vista.frame(entrada({ gajos, version: 2 }));
+      expect(pedidas.map(([n]) => n)).toEqual([...gajos, ...gajos].map((g) => g.cara));
+      expect(pedidas[0]?.[1]).toBeInstanceOf(LienzoFalso);
+      expect(new Set(pedidas.map(([, en]) => en)).size).toBe(1);
+      expect(lienzos).toHaveLength(antes);
+    } finally {
+      ponerCaraDelShow(null);
+    }
+  });
 
   it("un gajo sin nombre que lleva cara la muestra grande, en el medio del gajo y con la frente hacia afuera", () => {
     const { motor } = motorDePrueba();

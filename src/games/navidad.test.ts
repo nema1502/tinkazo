@@ -81,7 +81,8 @@ describe("la Navidad es solo dibujo", () => {
     expect(ruleta.match(/coronaDeRamas\)/g)).toHaveLength(1);
     expect(ruleta).toMatch(/if \(navidad\) \{\s+const corona = adorno\(1024, 1024, coronaDeRamas\);/);
     expect(ruleta).toContain("radio = (on ? 3.6 : 2.8) * (navidad ? 1.5 : 1) * u");
-    expect(ruleta3D).toContain("if (version === -1 && e.navidad) vestirDeNavidad();");
+    expect(ruleta3D).toMatch(/if \(version === -1 && e\.navidad\) \{\s+vestirDeNavidad\(\);/);
+    expect(ruleta3D.match(/vestirDeNavidad\(\)/g)).toHaveLength(1);
     expect(carrera3D).toContain("gorro: navidad ?");
     expect(carrera3D).toMatch(/if \(o\.navidad\) \{\s+const c = lienzo\(400, 160\);/);
   });

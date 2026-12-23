@@ -1,19 +1,26 @@
 /**
  * El kit para creadores de contenido (TikTok, Reels, Shorts): un clip vertical por juego, el logo animado
- * y diez guiones con su guía de CapCut. Son datos, sin DOM: `marca.ts` los pinta en marca.html, los
+ * y un guion por juego con su guía de CapCut. Son datos, sin DOM: `marca.ts` los pinta en marca.html, los
  * guiones se bajan como texto y subtítulos desde acá, y `scripts/marca/videos/guiones.mjs` arma los
  * archivos .txt y .srt del kit con estos mismos datos.
  *
  * Los videos NO viven en el repositorio: se graban con `scripts/marca/videos/` y se sirven desde
- * `workers/musica` (ruta pública /kit/). Mientras `KIT_PUBLICADO` sea `false` la página no muestra
- * ningún enlace de descarga: se cambia a `true` el día que los archivos estén subidos.
+ * `workers/musica` (ruta pública /kit/). El logo animado se baja siempre: no muestra ningún juego. Los clips y lo que va
+ * con ellos (`KIT_PUBLICADO`), solo mientras muestren los juegos como son.
  */
 
 export type Idioma = "es" | "en";
 export type Bi = Record<Idioma, string>;
 
-/** `true` desde el 4 de noviembre de 2026, cuando los videos quedaron en m.tinkazo.app/kit/. Con `false` la página no muestra ningún enlace de descarga. */
-export const KIT_PUBLICADO = true;
+/**
+ * Si hay clips para bajar. Los que están en m.tinkazo.app/kit/ desde el 4 de noviembre de 2026 muestran los juegos de antes: el sitio nuevo
+ * no los ofrece hasta que se graben otra vez, y mientras tanto cada guion lleva al ejemplo de su juego para grabar la pantalla. Con `false`
+ * la página no ofrece los clips ni los guiones que los nombran, y sí el logo animado. Con los clips nuevos subidos, vuelve a ser `true` siempre.
+ */
+export const KIT_PUBLICADO: boolean = import.meta.env?.VITE_SITIO_NUEVO !== "1";
+const SITIO_NUEVO = !KIT_PUBLICADO;
+/** Los juegos que salieron del selector: con la cara nueva abren con el dibujo de antes, así que no se ofrece grabarlos. */
+const SOLO_DE_ANTES: readonly string[] = ["chovena", "oruro", "teleferico"];
 /** De dónde se baja cada archivo cuando el kit está publicado. */
 export const KIT_BASE = "https://m.tinkazo.app/kit/";
 export const WEB = "tinkazo.app";
@@ -112,17 +119,14 @@ export const PASOS_CAPCUT: readonly Bi[] = [
 
 /**
  * El primer paso mientras los clips no se pueden bajar: grabar la pantalla con el ejemplo del juego. Con el kit
- * publicado, el primer paso es bajar el clip (PASOS_CAPCUT[0]).
+ * publicado, el primer paso es bajar el clip (PASOS_CAPCUT[0]). El logo de cierre se baja en los dos casos.
  */
 export const PASO_GRABAR: Bi = {
-  es: "Todavía no hay clips para bajar: grabá la pantalla del celular con el ejemplo del juego (cada guion trae su enlace, como tinkazo.app/?demo=race para la carrera) y recortá el final, del último tramo al cartel del ganador. Si hacés un sorteo de verdad con tu lista, grabá ese: el nombre que sale es de tu gente.",
-  en: "There are no clips to download yet: screen-record the game's example on your phone (each script has its link, like tinkazo.app/?demo=race for the race) and keep the ending, from the last stretch to the winner's banner. If you run a real draw with your own list, record that one: the name that comes up belongs to your people.",
+  es: "Todavía no hay clips para bajar: grabá la pantalla del celular con el ejemplo del juego (cada guion trae su enlace, como tinkazo.app/?demo=race para la carrera) y recortá el final, del último tramo al cartel del ganador. Si hacés un sorteo de verdad con tu lista, grabá ese: el nombre que sale es de tu gente. Bajá también el logo de cierre, que está en la página de marca de Tinkazo.",
+  en: "There are no clips to download yet: screen-record the game's example on your phone (each script has its link, like tinkazo.app/?demo=race for the race) and keep the ending, from the last stretch to the winner's banner. If you run a real draw with your own list, record that one: the name that comes up belongs to your people. Download the closing logo too, from the Tinkazo brand page.",
 };
 
-/**
- * Los pasos mientras no hay clips para bajar: se arma con la grabación de pantalla y se cierra con texto, porque el
- * logo animado de cierre llega con los clips. Del cuarto al séptimo y el último son los mismos de PASOS_CAPCUT.
- */
+/** Los pasos mientras no hay clips para bajar: se arma con la grabación de pantalla. Del cuarto en adelante son los mismos de PASOS_CAPCUT. */
 export const PASOS_SIN_CLIPS: readonly Bi[] = [
   PASO_GRABAR,
   {
@@ -133,12 +137,7 @@ export const PASOS_SIN_CLIPS: readonly Bi[] = [
     es: "Cortá la grabación: tocá la línea de tiempo, ubicá el cursor y usá Dividir. Dejá unos 12 segundos, del último tramo al cartel del ganador, y sacá lo que no es del juego.",
     en: "Trim the recording: tap the timeline, place the cursor and use Split. Keep about 12 seconds, from the last stretch to the winner's banner, and cut anything that is not the game.",
   },
-  ...PASOS_CAPCUT.slice(3, 7),
-  {
-    es: "Cierre: dejá quieto un segundo el cartel del ganador (tocá el último cuadro y después Congelar) y sumá un texto con tinkazo.app y @tinkazo.app. El logo animado de cierre llega con los clips.",
-    en: "Closing: hold the winner's banner still for one second (tap the last frame and then Freeze) and add a text with tinkazo.app and @tinkazo.app. The animated closing logo comes with the clips.",
-  },
-  ...PASOS_CAPCUT.slice(8),
+  ...PASOS_CAPCUT.slice(3),
 ];
 
 /** Los pasos que se muestran hoy: dependen de si los clips ya se pueden bajar. */
@@ -164,6 +163,8 @@ export interface Momento {
 
 export interface Guion {
   juego: string;
+  /** El nombre del juego, para el que todavía no tiene clip (de ahí sale en los demás). */
+  nombre?: Bi;
   titulo: Bi;
   /** El gancho: lo que se lee en los dos primeros segundos. */
   gancho: Bi;
@@ -182,7 +183,7 @@ export interface Guion {
 /** Cuánto dura el cierre con la dirección y la cuenta, después del clip. */
 export const SEG_CIERRE = 3.2;
 
-export const GUIONES: readonly Guion[] = [
+const TODOS_LOS_GUIONES: readonly Guion[] = [
   {
     juego: "race",
     titulo: { es: "Ocho llamas, una sola cruza primero", en: "Eight llamas, only one crosses first" },
@@ -254,13 +255,13 @@ export const GUIONES: readonly Guion[] = [
     titulo: { es: "Dos trompos y uno solo sigue bailando", en: "Two spinning tops and only one keeps dancing" },
     gancho: { es: "Quedan dos trompos. Solo uno sigue bailando.", en: "Two tops left. Only one keeps spinning." },
     voz: {
-      es: "Un ruedo, un trompo por persona. Chocan, se tumban entre ellos y al final queda uno solo girando.",
-      en: "One ring, one top per person. They crash, knock each other out, and in the end only one is left spinning.",
+      es: "En la cancha de tierra del barrio, cada persona tira su trompo con su piola. Chocan, se sacan del ruedo y al final queda uno solo bailando.",
+      en: "On the neighborhood dirt court, every person throws their own top with its string. The tops crash, knock each other out of the ring, and only one keeps spinning.",
     },
     momentos: [
-      { t: "0 a 4", es: "Dos trompos se buscan y chocan en el ruedo.", en: "Two tops find each other and crash in the ring." },
-      { t: "4 a 9", es: "Uno se tambalea, parece que cae, y no cae.", en: "One wobbles, looks like it will fall, and does not." },
-      { t: "9 a 12", es: "Se apaga el otro trompo y sale el cartel: el último en pie.", en: "The other top stops and the banner appears: the last one standing." },
+      { t: "0 a 4", es: "Cae la tarde y los dos últimos trompos se buscan y chocan en el ruedo de tiza.", en: "The sun goes down and the last two tops find each other and crash in the chalk ring." },
+      { t: "4 a 9", es: "Uno cabecea fuerte, parece que cae, y se endereza.", en: "One wobbles hard, looks like it will fall, and straightens up." },
+      { t: "9 a 12", es: "Quien ganó salta al medio, sube su trompo a las palmas sin que deje de girar y las cintas van al cielo.", en: "The winner jumps to the middle, lifts the still spinning top onto their palms and ribbons swirl up to the sky." },
     ],
     pantalla: [
       { desde: 0, hasta: 2.2, es: "Quedan dos trompos. Solo uno sigue bailando.", en: "Two tops left. Only one keeps spinning." },
@@ -274,68 +275,68 @@ export const GUIONES: readonly Guion[] = [
   },
   {
     juego: "sapo",
-    titulo: { es: "El juego de las ferias, con tu nombre en cada agujero", en: "The fair game, with your name in every hole" },
-    gancho: { es: "El juego de las ferias, con un nombre en cada agujero.", en: "The fair game, with a name in every hole." },
+    titulo: { es: "La última argolla corona a una ranita", en: "The last ring crowns one little frog" },
+    gancho: { es: "Cada ranita es una persona. ¿A quién corona la argolla?", en: "Every little frog is a person. Who gets the crown?" },
     voz: {
-      es: "Es el sapo de las ferias de toda la vida, pero cada agujero lleva el nombre de alguien. Último tiro, ¿en cuál entra?",
-      en: "It is the classic fair frog toss, but every hole carries somebody's name. Last throw: which hole does it land in?",
+      es: "Toda la lista está en el patio: cada persona es una ranita que canta para que llueva. La última argolla salta de cabeza en cabeza, y a quien le queda de corona, canta y llueve para todas.",
+      en: "The whole list is in the courtyard: every person is a little frog singing for rain. The last ring hops from head to head, and whoever it crowns sings, and it rains for everyone.",
     },
     momentos: [
-      { t: "0 a 5", es: "Una mano tira la argolla: pega en la madera, baila en un borde y sale.", en: "A hand throws the ring: it hits the wood, dances on a rim and bounces out." },
-      { t: "5 a 8", es: "La última argolla entra al agujero y el aro se enciende.", en: "The last ring drops into the hole and its rim lights up." },
-      { t: "8 a 12", es: "El nombre de ese agujero crece y sale el cartel.", en: "The name on that hole grows and the banner appears." },
+      { t: "0 a 5", es: "Las ranitas cantan asomadas a la mesa y las argollas pegan en la madera, bailan en un borde y se van.", en: "The little frogs sing from the table while the rings hit the wood, dance on a rim and bounce away." },
+      { t: "5 a 8", es: "La última argolla salta de cabeza en cabeza, cada vez más despacio.", en: "The last ring hops from head to head, slower and slower." },
+      { t: "8 a 12", es: "Queda de corona en una ranita, se larga a llover y el cartel dice su nombre.", en: "It stays on one frog as a crown, the rain starts and the banner says the name." },
     ],
     pantalla: [
-      { desde: 0, hasta: 2.2, es: "El juego de las ferias, con un nombre en cada agujero.", en: "The fair game, with a name in every hole." },
-      { desde: 2.5, hasta: 5, es: "Último tiro…", en: "Last throw…" },
-      { desde: 5.2, hasta: 8.7, es: "¡ADENTRO!", en: "RIGHT IN!" },
+      { desde: 0, hasta: 2.2, es: "Cada ranita es una persona. ¿A quién corona la argolla?", en: "Every little frog is a person. Who gets the crown?" },
+      { desde: 2.5, hasta: 5, es: "Queda la última argolla…", en: "One ring left…" },
+      { desde: 5.2, hasta: 8.7, es: "¿En qué cabeza se queda?", en: "Which head will keep it?" },
     ],
-    cierre: { es: "El sapo de siempre, para sortear en grupo. tinkazo.app y @tinkazo.app.", en: "The classic frog toss, for drawing in a group. tinkazo.app and @tinkazo.app." },
-    toque: { es: "Dejá un segundo de silencio antes del cartel ¡ADENTRO! y subí la voz justo ahí: es el golpe del video.", en: "Leave one second of silence before the RIGHT IN! banner and raise your voice right there: it is the punch of the video." },
+    cierre: { es: "Un juego de patio para sortear en grupo. tinkazo.app y @tinkazo.app.", en: "A backyard game turned into a group draw. tinkazo.app and @tinkazo.app." },
+    toque: { es: "Dejá un segundo de silencio justo antes de la corona y subí el sonido de la lluvia cuando cae: es el golpe del video.", en: "Leave one second of silence right before the crown and turn up the rain when it falls: it is the punch of the video." },
     hashtags: "#tinkazo #sorteo #bolivia #sapo #ferias",
   },
   {
     juego: "guajojo",
-    titulo: { es: "Si el guajojó te escucha, quedate quieto", en: "If the guajojó hears you, stand still" },
-    gancho: { es: "Si canta, caminás. Si calla, quieto.", en: "If it sings, you walk. If it stops, freeze." },
+    titulo: { es: "Canta el guajojó: ¿quién llega al amanecer?", en: "The guajojó sings: who makes it to dawn?" },
+    gancho: { es: "Canta de noche. ¿Quién llega al amanecer?", en: "It sings at night. Who makes it to dawn?" },
     voz: {
-      es: "En el monte, de noche, el pájaro canta y todos caminan. Cuando calla, nadie se mueve. Quedan dos: ¿quién aguanta?",
-      en: "In the forest at night the bird sings and everybody walks. When it goes quiet, nobody moves. Two are left: who holds on?",
+      es: "En el monte, de noche, canta el guajojó. Cuando calla, abre los ojos y mira. Quedan dos: ¿quién llega al amanecer?",
+      en: "In the forest, at night, the guajojó sings. When it goes quiet, it opens its eyes and looks. Two are left: who makes it to dawn?",
     },
     momentos: [
-      { t: "0 a 2", es: "Quedan los dos últimos en el sendero, cada uno en un pie.", en: "The last two stand on the trail, each on one foot." },
-      { t: "2 a 6", es: "El guajojó mira, se oye un crac y uno se sienta.", en: "The guajojó looks, a crack is heard and one sits down." },
-      { t: "6 a 12", es: "Amanece: sale el sol y el cartel dice quién llegó de pie.", en: "Dawn breaks: the sun comes up and the banner says who made it standing." },
+      { t: "0 a 2", es: "Quedan las dos últimas personas frente al guajojó.", en: "The last two people stand in front of the guajojó." },
+      { t: "2 a 6", es: "El guajojó abre los ojos, mira a una y a la otra, y queda una sola.", en: "The guajojó opens its eyes, looks at one and then the other, and only one is left." },
+      { t: "6 a 12", es: "Amanece: sale el sol y el cartel dice quién llegó.", en: "Dawn breaks: the sun comes up and the banner says who made it." },
     ],
     pantalla: [
-      { desde: 0, hasta: 2.2, es: "Si canta, caminás. Si calla, quieto.", en: "If it sings, you walk. If it stops, freeze." },
-      { desde: 2.5, hasta: 5, es: "Quedan dos. ¿Quién aguanta?", en: "Two left. Who holds on?" },
-      { desde: 5.2, hasta: 6.9, es: "¡CRAC! Te escuchó.", en: "CRACK! It heard you." },
+      { desde: 0, hasta: 2.2, es: "Canta de noche. ¿Quién llega al amanecer?", en: "It sings at night. Who makes it to dawn?" },
+      { desde: 2.5, hasta: 5, es: "Quedan dos. El guajojó los mira.", en: "Two left. The guajojó looks at them." },
+      { desde: 5.2, hasta: 6.9, es: "¡Queda una sola persona!", en: "Only one left!" },
       { desde: 7.1, hasta: 8.6, es: "Amanece…", en: "Dawn…" },
     ],
     cierre: { es: "Un juego del oriente para sortear. tinkazo.app y @tinkazo.app.", en: "A game from the lowlands for drawing. tinkazo.app and @tinkazo.app." },
-    toque: { es: "Bajá la música a casi cero cuando el pájaro calla y subila de golpe en el crac. Sin música se siente igual de bien.", en: "Drop the music to almost nothing when the bird goes quiet and bring it back on the crack. It feels just as good without music." },
+    toque: { es: "Dejá la música muy bajita cuando el pájaro calla y subila de golpe cuando queda una sola persona. Sin música se siente igual de bien.", en: "Keep the music very low when the bird goes quiet and bring it back when only one is left. It feels just as good without music." },
     hashtags: "#tinkazo #sorteo #bolivia #guajojo #santacruz",
   },
   {
     juego: "toborochi",
-    titulo: { es: "El árbol panzón soltó todas sus flores menos dos", en: "The potbellied tree let go of every flower but two" },
-    gancho: { es: "El árbol panzón de Santa Cruz soltó todas sus flores menos dos.", en: "Santa Cruz's potbellied tree dropped all its flowers but two." },
+    titulo: { es: "El viento baja a la gente del toborochi", en: "The wind brings people down from the toborochi" },
+    gancho: { es: "La gente baja del toborochi. ¿A quién busca el colibrí?", en: "People float off the tree. Who is the hummingbird after?" },
     voz: {
-      es: "Cada persona es una flor del toborochi. El viento tumba las que sobran y llega un colibrí a elegir entre las dos últimas.",
-      en: "Every person is a flower on the toborochi. The wind knocks down the extras and a hummingbird comes to choose between the last two.",
+      es: "En Santa Cruz hay un toborochi en flor, y cada persona de la lista está sentada en su flor. El surazo las va soltando, bajan como en paracaídas, y el colibrí encuentra la flor que gana.",
+      en: "In Santa Cruz a toborochi tree is in bloom, and every person on the list sits on a flower. The south wind lets them go, they float down like parachutes, and the hummingbird finds the winning flower.",
     },
     momentos: [
-      { t: "0 a 2", es: "Quedan dos flores en la copa del toborochi.", en: "Two flowers are left in the toborochi's crown." },
-      { t: "2 a 7", es: "Llega el colibrí, duda frente a una flor, va a la otra, vuelve.", en: "The hummingbird arrives, hesitates at one flower, goes to the other, comes back." },
-      { t: "7 a 11.5", es: "Se posa: la flor se enciende y los pétalos suben en remolino con el cartel.", en: "It lands: the flower lights up and petals swirl up with the banner." },
+      { t: "0 a 2", es: "El árbol panzón está en flor, y quedan pocas personas sentadas arriba.", en: "The potbellied tree is in bloom, and only a few people are still sitting up there." },
+      { t: "2 a 7", es: "El surazo las baja colgadas de su flor, y desde el pasto alientan con la flor de sombrero.", en: "The south wind brings them down hanging from their flowers, and they cheer from the grass wearing them as hats." },
+      { t: "7 a 11.5", es: "El colibrí encuentra una flor, la luz del tronco sube a la copa y sale el cartel.", en: "The hummingbird finds one flower, the light climbs from the trunk to the crown and the banner appears." },
     ],
     pantalla: [
-      { desde: 0, hasta: 2.2, es: "El árbol panzón de Santa Cruz soltó todas sus flores menos dos.", en: "Santa Cruz's potbellied tree dropped all its flowers but two." },
-      { desde: 2.5, hasta: 4.4, es: "Llega el colibrí…", en: "The hummingbird arrives…" },
-      { desde: 4.6, hasta: 8.1, es: "¿En cuál se posa?", en: "Which one does it land on?" },
+      { desde: 0, hasta: 2.2, es: "La gente baja del toborochi. ¿A quién busca el colibrí?", en: "People float off the tree. Who is the hummingbird after?" },
+      { desde: 2.5, hasta: 4.4, es: "Quedan pocos en la copa…", en: "Only a few left up there…" },
+      { desde: 4.6, hasta: 8.1, es: "¿En qué flor se posa?", en: "Which flower will it pick?" },
     ],
-    cierre: { es: "Una flor por persona. tinkazo.app y @tinkazo.app.", en: "One flower per person. tinkazo.app and @tinkazo.app." },
+    cierre: { es: "Cada persona en su flor, y cualquiera puede comprobar quién ganó. tinkazo.app y @tinkazo.app.", en: "Every person on a flower, and anyone can check who won. tinkazo.app and @tinkazo.app." },
     toque: { es: "Si ponés música, que sea suave y sin letra: el zumbido del colibrí ya es el sonido del clip.", en: "If you add music, keep it soft and without lyrics: the hummingbird's buzz is already the clip's sound." },
     hashtags: "#tinkazo #sorteo #bolivia #toborochi #santacruz",
   },
@@ -405,7 +406,36 @@ export const GUIONES: readonly Guion[] = [
     toque: { es: "Poné un sonido suave de viento de altura de fondo y bajalo cuando se abre la puerta.", en: "Add a soft high-altitude wind sound in the background and lower it when the door opens." },
     hashtags: "#tinkazo #sorteo #bolivia #teleferico #lapaz",
   },
+  {
+    juego: "bolillas",
+    nombre: { es: "Bolillas", en: "Marbles" },
+    titulo: { es: "La última canica pinta todo el Salar", en: "The last marble paints the whole salt flat" },
+    gancho: { es: "Cada canica es una persona. ¿Cuál queda en el círculo?", en: "Every marble is a person. Which one stays in the circle?" },
+    voz: {
+      es: "Atardece en el Salar de Uyuni. Cada persona tira su canica a un círculo de tiza y, por turnos, una saca a otra. La que sale pinta la sal con su color, y la última pinta todo el Salar.",
+      en: "Sunset on the Uyuni salt flat. Everyone throws a marble into a chalk circle and, in turns, one knocks another out. Each one that leaves paints the salt, and the last one paints it all.",
+    },
+    momentos: [
+      { t: "0 a 4", es: "Las canicas chocan en el círculo y la que sale vuelve a la mano de su dueño.", en: "The marbles crash in the circle and the one knocked out goes back to its owner's hand." },
+      { t: "4 a 9", es: "Cada color se abre en la sal como un vitral, mientras el sol va bajando.", en: "Each color opens on the salt like stained glass while the sun goes down." },
+      { t: "9 a 12", es: "La última canica atrapa el último rayo, pinta todo el Salar y sale el cartel.", en: "The last marble catches the last ray, paints the whole salt flat and the banner appears." },
+    ],
+    pantalla: [
+      { desde: 0, hasta: 2.2, es: "Cada canica es una persona. ¿Cuál queda en el círculo?", en: "Every marble is a person. Which one stays in the circle?" },
+      { desde: 2.5, hasta: 5, es: "Quien sale deja su color en la sal", en: "Whoever leaves paints the salt" },
+      { desde: 5.2, hasta: 8.7, es: "¿Quién atrapa el último rayo?", en: "Who catches the last ray?" },
+    ],
+    cierre: { es: "Un juego de patio en el Salar, para sortear en grupo. tinkazo.app y @tinkazo.app.", en: "A schoolyard game on the salt flat, for a group draw. tinkazo.app and @tinkazo.app." },
+    toque: { es: "Poné un toque de vidrio en cada choque y bajá la música cuando quedan dos: el silencio ayuda.", en: "Add a little glass clink on every hit and lower the music when two are left: the quiet helps." },
+    hashtags: "#tinkazo #sorteo #bolivia #bolillas #uyuni",
+  },
 ];
+
+/**
+ * Los guiones que se ven: en el sitio nuevo, uno por juego del selector. La página de antes sigue con los diez que tienen clip grabado
+ * (Bolillas no lo tiene todavía).
+ */
+export const GUIONES: readonly Guion[] = TODOS_LOS_GUIONES.filter((g) => (SITIO_NUEVO ? !SOLO_DE_ANTES.includes(g.juego) : CLIPS.some((c) => c.juego === g.juego)));
 
 // ───────────────────────── Lo que se baja: el guion como texto y como subtítulos ─────────────────────────
 

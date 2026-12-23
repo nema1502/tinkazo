@@ -1,14 +1,14 @@
 # Quien gana, a la vista: Piñata y Teleférico
 
 En la coronación de la Piñata y del Teleférico, el cuerpo de quien gana (el
-caramelo, la cabina) y su nombre completo no quedan tapados por el cartel
+persona con su estrella en alto, la cabina) y su nombre completo no quedan tapados por el cartel
 GANA ni por la caja del relator. Se mide en el cuadro que se dibuja, no en
 una estimación fija.
 
 ## Qué hace el motor
 
 - **El cuerpo real.** El juego le pasa al estadio la caja del dibujo de quien
-  gana, ya con balanceo y cámara: el `Graphics` del caramelo ganador en la
+  gana, ya con balanceo y cámara: la persona con su estrella en alto en la
   Piñata y `cabina.body` en el Teleférico. No usa el círculo del foco ni el halo.
 - **Después del cartel de este cuadro.** `despejarGanador()` corre después de
   que el cartel se acomoda en ese mismo cuadro y usa el borde de abajo real de
@@ -26,8 +26,8 @@ una estimación fija.
   (`snapshot`/`restore`) sin tocar objetivos, ritmo, reloj ni física. El foco se
   vuelve a pintar sobre la nueva posición (`Crown.enfocar`), sin repetir
   eventos ni adelantar el tiempo.
-- **El nombre completo hasta que el cartel lo muestra.** Desde que el caramelo
-  toca el piso (Piñata) o desde el foco (Teleférico), un chip con el nombre
+- **El nombre completo hasta que el cartel lo muestra.** Desde el golpe
+  (Piñata) o desde el foco (Teleférico), un chip con el nombre
   entero, partido en renglones si hace falta y nunca bajo la letra mínima, va
   justo encima del cuerpo, en una franja que se le reserva. Se va cuando el
   nombre del cartel ya se lee a la letra mínima. En la Piñata reemplaza al chip
@@ -50,9 +50,9 @@ duraciones ni el ritmo del show.
 
 ### Con el 3D (por defecto en los juegos de la lista, `?motor=3d` en los demás)
 
-- **Piñata:** el 3D pone el caramelo en el lugar y con el tamaño que decide el
-  2D, y su cámara sale de la escena 2D. El ajuste se mide sobre el caramelo 2D
-  (que en 3D no se dibuja) y el 3D lo sigue.
+- **Piñata:** el 3D mide a la persona con su estrella tal como la va a dibujar,
+  con la cámara del cuadro y antes de dibujarlo (`cajaParaDespejar`), en todas
+  las pantallas. La cámara sale de la escena 2D, así que el ajuste la mueve.
 - **Teleférico:** el 3D dibuja la cabina más grande desde el golpe y la del 2D
   está apagada, así que su caja no es la que se ve. En 3D el ajuste no se
   aplica: el cartel y el foco siguen como antes.
@@ -99,8 +99,9 @@ viewport, no teléfonos físicos.
 
 | Opción | Valores |
 | --- | --- |
-| `--vistas` | `1024x521,1024x560,1024x600` y vecinos 520/522/599/601; anchos de celular |
+| `--vistas` | `1024x521,1024x560,1024x600` y vecinos 520/522/599/601; anchos de celular; con `--motor 3d` suma `844x390,896x414`, el celular apaisado |
 | `--nombres` | `largos`, `cortos` |
+| `--personas` | de 2 a 200 (6): cuántas en la lista |
 | `--lang` | `es`, `en`; en inglés va con `--relator natural` |
 | `--relator` | `original`, `natural` |
 | `--movimiento` | `normal`, `reduce` |
@@ -118,6 +119,11 @@ canvas `#tres-canvas` visible. `--fase estadio` siempre usa `motor=pixi` y no
 acepta `--motor 3d`. Los archivos de cada corrida llevan el motor en el nombre
 (`transicion-…-original-2d.json`), así una corrida en 2D y otra en 3D no se
 pisan.
+
+En 3D el nombre de quien gana en la carrera va en la ficha de su llama
+(`fichaGanadora`), que no es un chip del estadio. El auditor la mide mientras
+se lee: entera en la pantalla y, con el cartel puesto, sin tapar el cuerpo de la
+llama ni tocar el cartel ni el relator.
 
 ### Las esperas de 40 s
 

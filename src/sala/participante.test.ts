@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { seguirVivo, SONDEO_PARTICIPANTE_MS } from "./participante";
+import { PLAZO_DE_LA_SALA_MS } from "../con-espera";
+import { anotarseEnSala, seguirVivo, SONDEO_PARTICIPANTE_MS } from "./participante";
 
 /**
  * El sondeo de la sala desde el celular: mientras falta la ronda consulta cada 3 s, pero deja de
@@ -222,5 +223,67 @@ describe("el sondeo del participante", () => {
     red.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(2_000);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** El wifi de un salón lleno puede aceptar el pedido y no contestar nunca, o cortarse a la mitad de la respuesta. */
+describe("con una red que acepta y no contesta", () => {
+  const nunca = (): Promise<Response> => new Promise(() => undefined);
+  const aMedias = async (status = 200): Promise<Response> => new Response(new ReadableStream({ start() {} }), { status });
+  const CLAVE = "c".repeat(22);
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([["no contesta", nunca], ["contesta a medias", () => aMedias(201)], ["dice que no, a medias", () => aMedias(409)]])("si %s, sumarse suelta a los 8 s y dice lo mismo que sin señal", async (_que, contesta) => {
+    const f = vi.fn((..._a: unknown[]) => contesta()), dio = vi.fn();
+    void anotarseEnSala(SALA, CLAVE, "Ana", SERVICIO, { fetch: f as never }).then(dio);
+    await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_SALA_MS - 1_000);
+    expect(dio).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(dio).toHaveBeenCalledWith({ ok: false, motivo: "red" });
+    expect((f.mock.calls[0]?.[1] as RequestInit).signal?.aborted, "el pedido se corta: no queda abierto").toBe(true);
+  });
+
+  it("un alta que llegó y cuya respuesta se perdió se repite: es el mismo celular, y queda anotado una vez", async () => {
+    // La sala reconoce al celular por su llave: 201 la primera vez, 200 las demás.
+    const sala = new Map<string, number>();
+    let sePierde = true;
+    const f = vi.fn(async (_u: unknown, init?: RequestInit) => {
+      const { llave } = JSON.parse(String(init?.body)) as { llave: string }, estaba = sala.has(llave);
+      if (!estaba) sala.set(llave, sala.size + 1);
+      return sePierde ? nunca() : respuesta({ n: sala.get(llave) }, estaba ? 200 : 201);
+    });
+    const primero = anotarseEnSala("Perdida1", CLAVE, "Ana", SERVICIO, { fetch: f as never });
+    await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_SALA_MS);
+    expect(await primero).toEqual({ ok: false, motivo: "red" });
+    sePierde = false;
+    expect(await anotarseEnSala("Perdida1", CLAVE, "Ana", SERVICIO, { fetch: f as never })).toEqual({ ok: true, n: 1 });
+    expect(sala.size).toBe(1);
+  });
+
+  it.each([["no contesta", nunca], ["contesta a medias", () => aMedias()]])("si la sala %s, el sondeo lo dice a los 8 s, vuelve a preguntar solo, y al contestar sigue", async (_que, contesta) => {
+    let cuelga = true;
+    const f = vi.fn((..._a: unknown[]) => (cuelga ? contesta() : Promise.resolve(respuesta({ hay: 0, estado: "cerrada", ronda: null, ns: [], nombres: [] }))));
+    const alReconectando = vi.fn(), alReconecto = vi.fn(), alCierre = vi.fn(), alVencida = vi.fn();
+    const s = seguirVivo(SALA, CLAVE, SERVICIO, { alNombre: vi.fn(), alReconectando, alReconecto, alCierre, alVencida }, { fetch: f as never });
+    await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_SALA_MS);
+    expect(alReconectando).toHaveBeenCalledWith(1);
+    expect(f).toHaveBeenCalledTimes(1);
+    cuelga = false;
+    await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(alReconecto).toHaveBeenCalledTimes(1);
+    expect(alCierre).toHaveBeenCalledTimes(1);
+    expect(alVencida, "una red colgada no dice que la sala se cerró").not.toHaveBeenCalled();
+    s.parar();
+  });
+
+  it("con todo contestando a tiempo no queda ningún reloj de más", async () => {
+    const f = vi.fn(async () => respuesta({ n: 3 }, 201));
+    await anotarseEnSala(SALA, CLAVE, "Ana", SERVICIO, { fetch: f as never });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

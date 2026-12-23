@@ -5,6 +5,8 @@
  * (`main.ts`, con la captura de la portada) sin arrastrar una a la otra.
  */
 
+const CLARO = "prefers-color-scheme: light";
+
 /**
  * Fija el tema y deja cada captura pidiendo la versión del tema.
  *
@@ -20,14 +22,19 @@ export function fijarElTema(forzado: string | null): void {
   if (forzado !== "light" && forzado !== "dark") return;
   document.documentElement.dataset.theme = forzado;
   document.querySelectorAll<HTMLPictureElement>("picture").forEach((picture) => {
-    const source = picture.querySelector<HTMLSourceElement>('source[media*="prefers-color-scheme"]');
+    const sources = [...picture.querySelectorAll("source")];
     const img = picture.querySelector("img");
-    if (!source || !img) return;
-    // Las capturas por hoy solo traen versión clara: la clara vive en el
-    // `<source>` y la oscura es el `img` de base.
-    const pedida = forzado === "light" ? (source.srcset.split(",")[0]?.trim().split(/\s+/)[0] ?? "") : (img.getAttribute("src") ?? "");
+    if (!img || !sources.some((s) => s.media.includes(CLARO))) return;
+    // La clara vive en un `<source>` y la oscura en los demás o en el `img` de base. Con una versión parada y otra acostada
+    // (los mundos de `src/sitio/piezas.ts`), va la primera de ese tema que entra en esta pantalla, como la elegiría el navegador.
+    const va = sources.find((s) => {
+      const resto = s.media.replace(/\(prefers-color-scheme: light\)(?: and )?/, "");
+      return s.media.includes(CLARO) === (forzado === "light") && (!resto || matchMedia(resto).matches);
+    });
+    // Hasta el primer espacio: el punto vacío de esas páginas es una dirección con una coma adentro, y cortada ahí quedaba rota.
+    const pedida = va ? va.srcset.trim().split(/\s/)[0]?.replace(/,$/, "") : img.getAttribute("src");
     if (!pedida) return;
-    source.remove();
+    for (const s of sources) s.remove();
     img.src = pedida;
   });
 }

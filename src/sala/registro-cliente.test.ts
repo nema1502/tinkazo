@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CARACTERES_EQUIPO, MAX_CUERPO_EQUIPO } from "../../workers/sala/src/logica";
 import { Keypair } from "@stellar/stellar-sdk";
+import { PLAZO_DE_LA_SALA_MS } from "../con-espera";
 import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "./equipos";
 
 /**
@@ -86,5 +87,28 @@ describe("poner la cuenta a un equipo anotado sin cuenta", () => {
     const config = { modo: "cupon", evento: "feria", cuenta: G1 };
     expect(await leerPublico("s", "i", con(200, { config, equipos: 2, sinCuenta: true }))).toEqual({ ok: true, config, equipos: 2, sinCuenta: true });
     expect(await leerPublico("s", "i", con(200, { config, equipos: 2 }))).toEqual({ ok: true, config, equipos: 2 });
+  });
+});
+
+/** El celular del encargado con una red que acepta el pedido y no contesta, o que se corta a la mitad de la respuesta. */
+describe("con una red que acepta y no contesta", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it.each<[string, number, (dep: { fetch: never }) => Promise<unknown>, unknown]>([
+    ["cómo es el registro", 200, (dep) => leerPublico("s", "i", dep), { ok: false, motivo: "red" }],
+    ["anotar el equipo", 201, (dep) => anotarEquipoEnSala("s", "i", G1, "d", "L".repeat(22), dep), { ok: false, motivo: "red" }],
+    ["anotar el equipo, y dice que no", 409, (dep) => anotarEquipoEnSala("s", "i", G1, "d", "L".repeat(22), dep), { ok: false, motivo: "red" }],
+    ["en qué punto está", 200, (dep) => leerEstadoDeEquipo("s", "i", G1, dep), "red"],
+  ])("%s (%i): a los 8 s vale lo mismo que sin red, y el pedido no queda abierto", async (_que, status, pedir, sinRed) => {
+    for (const contesta of [() => new Promise<Response>(() => undefined), async () => new Response(new ReadableStream({ start() {} }), { status })]) {
+      const f = vi.fn((..._a: unknown[]) => contesta()), dio = vi.fn();
+      void pedir({ fetch: f as never }).then(dio);
+      await vi.advanceTimersByTimeAsync(PLAZO_DE_LA_SALA_MS - 1);
+      expect(dio).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(dio).toHaveBeenCalledWith(sinRed);
+      expect((f.mock.calls[0]?.[1] as RequestInit).signal?.aborted).toBe(true);
+    }
   });
 });

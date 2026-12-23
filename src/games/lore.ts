@@ -117,6 +117,17 @@ export const LORE: Record<string, Lore[]> = {
   ],
   race: [
     {
+      // "El 'apthapi' es la costumbre de compartir alimentos entre los miembros
+      //  de una comunidad, entre amigos o familiares" y "Los comunarios tienden
+      //  en el piso aguayos, los tejidos típicos andinos de colores". La carrera
+      //  y la cinta son nuestras: la tarjeta cuenta solo la costumbre.
+      q: "loreApthapiQ",
+      a: "loreApthapiA",
+      href: "https://www.lostiempos.com/tendencias/cocina/20190504/preparan-apthapi-mas-grande-del-mundo-oruro",
+      src: "Los Tiempos y EFE, 2019",
+      hue: "magenta",
+    },
+    {
       // "The Japanese soroban is the smallest and simplest abacus. Developed
       //  in the 14th century and still in use today, its design is compact and
       //  minimalist, focused on doing the essentials, and doing them well."
@@ -217,6 +228,19 @@ export const LORE: Record<string, Lore[]> = {
       href: "https://www.inah.gob.mx/foto-del-dia/acolman-cuatro-siglos-de-posadas-y-tradicionales-pinatas",
       src: "Acolman (inah.gob.mx)",
       hue: "magenta",
+    },
+  ],
+  sapo: [
+    {
+      // "Una isla boliviana quiere convertirse en santuario para la rana del Titicaca" (EFE, 13 de abril de 2019): las ranas
+      //  "atraen la lluvia", y "cuando falta agua en el lugar los pobladores hacen un ritual con música autóctona y bailes para
+      //  hacer «cantar» a unas cuantas ranas para que atraigan la lluvia a la isla", contó el Sullka Mallku de la isla. El coro y la
+      //  corona del juego son de Tinkazo: la tarjeta no los da por costumbre.
+      q: "loreSapoQ",
+      a: "loreSapoA",
+      href: "https://www.lostiempos.com/tendencias/interesante/20190413/isla-boliviana-quiere-convertirse-santuario-rana-del-titicaca",
+      src: "Los Tiempos y EFE (lostiempos.com)",
+      hue: "teal",
     },
   ],
   totora: [

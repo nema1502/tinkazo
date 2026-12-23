@@ -2,6 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { huellaLogo, validarLogo, type Logo } from "./logo";
 import { requestedMode } from "./modos/bandera";
 import { avisarError } from "./errores/aviso";
+import { conEspera } from "./con-espera";
 
 /**
  * El enlace corto de un comprobante: `tinkazo.app/c/<id>#<clave>`.
@@ -62,6 +63,8 @@ const ES_CLAVE = /^[A-Za-z0-9_-]{22}$/;
 const ES_RUTA = /^\/(?:verificar|evento)\.html(?:\?modo=(?:turnos|varias))?#[A-Za-z0-9_-]{2,}$/;
 /** La vista de espectador vive en la página de la herramienta, con todo el enlace en el fragmento (`ui/espectador.ts`). */
 const ES_RUTA_ESPECTADOR = /^\/#espectador=[A-Za-z0-9_-]+$/;
+/** La pizarra de la noche (`juntos/pizarra.ts`): lleva a la herramienta, que la vuelve a leer con el id y la clave del enlace. */
+export const RUTA_JUNTOS = "/#juntos";
 const GUARDADOS = "tinkazo.cortos";
 const MAX_GUARDADOS = 300;
 
@@ -90,13 +93,13 @@ export type Abierto = { ruta: string; corto: Corto; logo?: Logo; cambia?: boolea
 
 /* ------------------------------------------------------------------ formato */
 
-const b64url = (bytes: Uint8Array): string => {
+export const b64url = (bytes: Uint8Array): string => {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
-const deB64url = (s: string): Uint8Array<ArrayBuffer> => {
+export const deB64url = (s: string): Uint8Array<ArrayBuffer> => {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
@@ -104,7 +107,7 @@ const deB64url = (s: string): Uint8Array<ArrayBuffer> => {
 
 /** Una ruta a la que puede llevar un enlace corto: un comprobante, un evento o la vista de espectador. */
 export function esRuta(u: unknown): u is string {
-  return typeof u === "string" && (ES_RUTA.test(u) || ES_RUTA_ESPECTADOR.test(u));
+  return typeof u === "string" && (ES_RUTA.test(u) || ES_RUTA_ESPECTADOR.test(u) || u === RUTA_JUNTOS);
 }
 
 /** La ruta y el fragmento de un enlace largo de Tinkazo, o null si no es un comprobante ni un evento. */
@@ -142,22 +145,7 @@ export async function descifrar(bytes: Uint8Array<ArrayBuffer>, clave: Uint8Arra
   return new TextDecoder().decode(claro);
 }
 
-/**
- * Corre `hacer` con un tiempo límite: al vencer, corta el pedido y falla,
- * aunque quien contesta (en las pruebas, un `fetch` falso) no escuche la señal.
- */
-async function conEspera<T>(ms: number, hacer: (senal: AbortSignal) => Promise<T>): Promise<T> {
-  const ctl = new AbortController();
-  const vence = new Promise<never>((_, rechazar) => {
-    ctl.signal.addEventListener("abort", () => rechazar(new Error("corto-espera")), { once: true });
-  });
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    return await Promise.race([hacer(ctl.signal), vence]);
-  } finally {
-    clearTimeout(t);
-  }
-}
+export { conEspera };
 
 /* ------------------------------------------------- lo que recuerda este equipo */
 
@@ -400,10 +388,12 @@ export async function abrir(id: string, secreto: string, op: Opciones = {}): Pro
     if (j.v !== VERSION || !esRuta(j.u)) return { error: "roto" };
     // Un enlace que puede cambiar es solo el de la vista de espectador: si llevara a un comprobante o a un evento, quien
     // lo armó podría cambiarlo después de compartirlo por el de otro sorteo. No se abre.
-    if (cambia && !ES_RUTA_ESPECTADOR.test(j.u)) return { error: "roto" };
+    if (cambia && !ES_RUTA_ESPECTADOR.test(j.u) && j.u !== RUTA_JUNTOS) return { error: "roto" };
     // El logo, si viene bien: un `l` roto se ignora y el comprobante abre igual.
     const logo = j.l === undefined ? null : (validarLogo(j.l)?.logo ?? null);
     const corto: Corto = { corto: `${op.origen ?? location.origin}/c/${id}#${secreto}`, id, borrar: "" };
+    // La pizarra dice siempre lo mismo de su ruta y cambia por dentro: no hay nada que recordar para volver a compartirlo.
+    if (j.u === RUTA_JUNTOS) return cambia ? { ruta: j.u, corto, cambia: true, n: contadorDe(j.n) } : { error: "roto" };
     try {
       // Con el logo registrado, el corto queda recordado con su llave: compartir desde la página de comprobar da este mismo.
       ponerLogoDeRuta(j.u, logo);
@@ -425,12 +415,13 @@ const HOLGURA = 64;
 const largoEnBytes = (texto: string): number => new TextEncoder().encode(texto).length;
 /**
  * El largo fijo del contenido: todas las versiones de un enlace miden lo mismo, así el servicio no ve, por el largo,
- * qué juego se eligió (el nombre del juego cambia el largo) ni cuándo cambió el estado. Si una versión no entra en el
- * largo de antes, pasa al siguiente múltiplo.
+ * qué juego se eligió (el nombre del juego cambia el largo) ni en qué va el sorteo. Lo que sí se ve es cuándo se escribe y
+ * cuántas veces: el servicio cuenta las versiones, y se las dice a quien lee el enlace. Si una versión no entra en el largo
+ * de antes, pasa al siguiente múltiplo.
  */
-const largoFijo = (texto: string, antes = 0): number => (antes >= largoEnBytes(texto) ? antes : Math.ceil((largoEnBytes(texto) + HOLGURA) / RELLENO) * RELLENO);
+export const largoFijo = (texto: string, antes = 0): number => (antes >= largoEnBytes(texto) ? antes : Math.ceil((largoEnBytes(texto) + HOLGURA) / RELLENO) * RELLENO);
 /** El texto con espacios al final hasta el largo fijo: `JSON.parse` no los mira. */
-const rellenar = (texto: string, largo: number): string => texto + " ".repeat(Math.max(0, largo - largoEnBytes(texto)));
+export const rellenar = (texto: string, largo: number): string => texto + " ".repeat(Math.max(0, largo - largoEnBytes(texto)));
 const contadorDe = (n: unknown): number => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0);
 
 /** El enlace corto del QR de espectadores, con lo que hace falta para reescribirlo. */

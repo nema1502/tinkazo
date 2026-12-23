@@ -3,8 +3,8 @@
  * con textos de premio, y deja el permiso del paso a nombre de esa cuenta. Sin DOM ni red: lo que toca la página llega por
  * `DepsDelPremio` (las reales salen de `campana-arranque.ts`, las pruebas pasan las suyas).
  *
- * Sin sesión no abre ninguna ventana ni empuja nada: la portada ya muestra su botón de entrar con Google, que abre Google
- * con el toque de la persona, y cuando llega la sesión se abre el saldo.
+ * Sin sesión no abre ninguna ventana sola: la portada dice que ganó, con un botón que abre el ingreso de la cuenta donde llega el premio
+ * (`noticia-del-premio.ts`), y cuando llega la sesión se abre el saldo.
  */
 export interface DepsDelPremio {
   /** Esta página recibió la entrada del premio y puede atenderla (`pideElPremioAqui`). */
@@ -20,6 +20,10 @@ export interface DepsDelPremio {
   permitir: (cuenta: string | null) => void;
   abrir: (cuenta: string) => void;
   quitarDeLaDireccion: () => void;
+  /** Entra por donde llega el premio. Se llama dentro del toque. */
+  entrar: () => void;
+  /** Se cumple cuando la sesión guardada ya volvió o no va a volver: antes no se sabe si hace falta pedir que entre. */
+  retoma: () => Promise<void>;
 }
 
 /**
@@ -36,15 +40,36 @@ function lineaDelPremio(si: boolean): void {
     .catch(() => undefined);
 }
 
+/** Sin sesión: pone (o saca) la noticia de la portada. Lee la sesión al llegar la pieza, así una que entró mientras bajaba no la ve. */
+function noticiaDelPremio(d: DepsDelPremio, recibir: (() => void) | null, yaLoVio = false): void {
+  void import("./noticia-del-premio")
+    .then((m) => (recibir !== null && d.cuentaDeLaSesion() === null ? m.decirQueGano(recibir, yaLoVio) : m.sacarLoDeQuienGano()))
+    .catch(() => undefined);
+}
+
 export function arrancarPremio(d: DepsDelPremio): void {
   if (!d.pideElPremio()) return;
   // Una recarga no vuelve a abrir la ventana sola: `premio` sale de la dirección y queda `red`. Todo va en el mismo turno
   // y sin esperar nada, así que el flujo de la cuenta no ve un hueco entre la dirección limpia y el permiso.
   d.quitarDeLaDireccion();
   let abierta: string | null = null;
+  /** La ventana del premio ya se abrió en esta página: al salir, la noticia no dice que falta recibirlo. */
+  let seAbrio = false;
   /** Con el ingreso propio: el permiso se apagó porque entró la sesión propia, no otra cuenta ni una salida. */
   let apagadoPorLaPropia = false;
+  /** Volvió a pedir su premio después de salir: la cuenta que llegue vale como la primera. */
+  let pideOtraVez = false;
+  const recibir = (): void => {
+    pideOtraVez = abierta !== null;
+    d.esperarla();
+    d.entrar();
+  };
   const alCambiar = (cuenta: string | null): void => {
+    noticiaDelPremio(d, cuenta === null ? recibir : null, seAbrio);
+    if (pideOtraVez && cuenta !== null) {
+      pideOtraVez = false;
+      abierta = null;
+    }
     // Con la sesión propia adentro, una línea dice dónde llega el premio, con el botón que abre esa cuenta. Con otra cuenta, se va.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) lineaDelPremio(abierta === null && esClavePropia(cuenta));
     // Ya abierto con la cuenta que ganó, la sesión propia apaga el permiso, y si vuelve esa misma cuenta, lo recupera: es la misma
@@ -68,11 +93,14 @@ export function arrancarPremio(d: DepsDelPremio): void {
     // después, y la persona llega al paso por Tus dólares).
     abierta = cuenta;
     d.permitir(cuenta);
-    if (!d.nadaSeAbreSolo()) d.abrir(cuenta);
+    if (d.nadaSeAbreSolo()) return;
+    seAbrio = true;
+    d.abrir(cuenta);
   };
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esClavePropia(d.cuentaDeLaSesion())) lineaDelPremio(true);
   const ya = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esClavePropia(d.cuentaDeLaSesion()) ? null : d.cuentaDeLaSesion();
   if (ya) alCambiar(ya);
   else d.esperarla();
   d.alEntrar(alCambiar);
+  if (d.cuentaDeLaSesion() === null) void d.retoma().then(() => noticiaDelPremio(d, recibir, seAbrio));
 }

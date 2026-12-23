@@ -121,7 +121,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Con la herramienta nueva adentro: sin estas tres, la interfaz y la prueba de humo mirarían la de antes.
       - run: pnpm build
+        env:
+          VITE_MUNDO: '1'
+          VITE_SITIO_NUEVO: '1'
+          VITE_ANOTARSE_NUEVO: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sitio-dist
@@ -209,6 +214,11 @@ jobs:
           - id: humo-toborochi
             nombre: prueba de humo de toborochi
             comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=toborochi&instant=1&lead=3" --timeout 120000'
+            navegador: true
+            experimental: false
+          - id: humo-bolillas
+            nombre: prueba de humo de bolillas
+            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=bolillas&instant=1&lead=3" --timeout 120000'
             navegador: true
             experimental: false
           - id: interfaz

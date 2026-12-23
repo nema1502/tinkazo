@@ -4,6 +4,7 @@ import { COSAS } from "../../premios-vivos/catalogo";
 import { cualPremio } from "../../premios-vivos/cual";
 import type { Dibujo } from "../../premios-vivos/dibujos";
 import { premioSvg } from "../../premios-vivos/svg";
+import { fundirPremios } from "../../premios-vivos/vivos";
 
 const DIBUJOS = Object.keys(COSAS) as Dibujo[];
 
@@ -12,6 +13,7 @@ export function premio(escrito: string): HTMLSpanElement {
   const suyo = cualPremio(escrito, getLang()), el = document.createElement("span");
   el.className = "cara-premio";
   el.setAttribute("aria-hidden", "true");
+  fundirPremios(el);
   el.innerHTML = premioSvg(DIBUJOS.find((d) => d === suyo) ?? "sorpresa");
   return el;
 }
