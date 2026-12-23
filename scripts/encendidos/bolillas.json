@@ -1,0 +1,542 @@
+[
+ {
+  "archivo": "README.es.md",
+  "antes": "w.** Uno de siete juegos a pa",
+  "despues": "w.** Uno de ocho juegos a pa"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "Siete juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D (seis de los siete",
+  "despues": "Ocho juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D (siete de los ocho"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "le importe. Siete juegos, cas",
+  "despues": "le importe. Ocho juegos, cas"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "sa en la flor elegida |\n",
+  "despues": "sa en la flor elegida |\n| Bolillas | Canicas en un círculo de tiza, al atardecer en el Salar de Uyuni: por turnos una empuja a otra, la que sale vuelve a la mano de su dueño y pinta la sal, y la última que queda pinta el Salar entero |\n"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "l celular. Seis de los siete (todos meno",
+  "despues": "l celular. Siete de los ocho (todos meno"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "tor lo comprueba en los siete |\n",
+  "despues": "tor lo comprueba en los ocho |\n"
+ },
+ {
+  "archivo": "README.es.md",
+  "antes": "jo|toborochi` (los que s",
+  "despues": "jo|toborochi|bolillas` (los que s"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "w.** One of seven full-screen",
+  "despues": "w.** One of eight full-screen"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "Seven animated reveals | Live | Deterministic: the same round tells the same story on any device, in 3D (six of the seven",
+  "despues": "Eight animated reveals | Live | Deterministic: the same round tells the same story on any device, in 3D (seven of the eight"
+ },
+ {
+  "archivo": "README.md",
+  "antes": " room care. Seven reveals, mo",
+  "despues": " room care. Eight reveals, mo"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "n the selected flower |\n",
+  "despues": "n the selected flower |\n| Bolillas | Marbles in a chalk circle, at sunset on the Uyuni salt flat: taking turns, one pushes another past the line, that one goes back to its owner's hand and paints the salt, and the last one inside paints the whole flat |\n"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "phone too. Six of the seven (all but th",
+  "despues": "phone too. Seven of the eight (all but th"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "uditor checks it in all seven |\n",
+  "despues": "uditor checks it in all eight |\n"
+ },
+ {
+  "archivo": "README.md",
+  "antes": "jo|toborochi` (the games",
+  "despues": "jo|toborochi|bolillas` (the games"
+ },
+ {
+  "archivo": "docs/amenazas.md",
+  "antes": "e corre los siete juegos del ",
+  "despues": "e corre los ocho juegos del "
+ },
+ {
+  "archivo": "docs/architecture.md",
+  "antes": "siete en el selector desde el 8 de diciembre de 2026 (eran",
+  "despues": "ocho en el selector desde fines de diciembre de 2026, con Bolillas (eran siete desde el 8 de diciembre,"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "siete del selector (`race`, `sapo`, `trompo`, `pinata`, `wheel`, `guajojo`, `toborochi",
+  "despues": "ocho del selector (`race`, `sapo`, `trompo`, `pinata`, `wheel`, `guajojo`, `toborochi`, `bolillas"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "siete: desde el 2 de noviembre de 2026 con el Guajojó y El Toborochi eran diez, y el 8 de diciembre salieron la chovena, el teleférico y La Entrada). `tombola`, `pasanaku` y `stellar` se piden por nombre o con `pnpm audit:todo --todos-los-juegos`. Pantalla, de paso, se salteaba El Trueque; ese día pasó a mirarlo y, desde el 26 de octubre de 2026, con El Trueque fuera del selector, también se pide por nombre. **«doce»** (`audit-rigor.mjs doce`, `audit-legible.mjs doce`, y así en emoción, identidad, mezcla, sonido, pantalla y delatores) mira los siete",
+  "despues": "ocho, con Bolillas: desde el 2 de noviembre de 2026 con el Guajojó y El Toborochi eran diez, y el 8 de diciembre salieron la chovena, el teleférico y La Entrada). `tombola`, `pasanaku` y `stellar` se piden por nombre o con `pnpm audit:todo --todos-los-juegos`. Pantalla, de paso, se salteaba El Trueque; ese día pasó a mirarlo y, desde el 26 de octubre de 2026, con El Trueque fuera del selector, también se pide por nombre. **«doce»** (`audit-rigor.mjs doce`, `audit-legible.mjs doce`, y así en emoción, identidad, mezcla, sonido, pantalla y delatores) mira los ocho"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "quedan en siete: 49 y 56.\n",
+  "despues": "quedan en siete: 49 y 56, y con Bolillas son ocho: 56 y 64.\n"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "siete del selector, en su orden: los de la auditoría de juegos que siguen, de las salas chicas a las grandes, y al final el Guajojó y El Toborochi (entraron el 2 de noviembre de 2026, después de pasar la batería, la prueba de justicia y la prueba del niño",
+  "despues": "ocho del selector, en su orden: los de la auditoría de juegos que siguen, de las salas chicas a las grandes, y al final el Guajojó y El Toborochi (entraron el 2 de noviembre de 2026, después de pasar la batería, la prueba de justicia y la prueba del niño), y Bolillas, que entró a fines de diciembre de 2026 ([issue 72](https://github.com/nema1502/tinkazo/issues/72)"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "rí que se posa en una |\n",
+  "despues": "rí que se posa en una |\n| Bolillas | `bolillas` | Kit de juegos (`crearJuego`), en 3D donde el equipo puede y en PixiJS donde no | 200, ideal de 5 a 12, y hasta once premios. Con más de doce, antes pintan por grupos hasta que quedan doce canicas | [bolillas.md](juegos/bolillas.md): atardece en el Salar de Uyuni, y cada canica guarda un color: por turnos una saca a otra, la que sale vuelve a su dueño y pinta la sal, y la última atrapa el último rayo de sol y pinta el Salar entero |\n"
+ },
+ {
+  "archivo": "docs/juegos.md",
+  "antes": "Bolillas ([bolillas.md](juegos/bolillas.md)), con todo listo menos la mirada de quien mantiene el proyecto",
+  "despues": "ninguno por ahora"
+ },
+ {
+  "archivo": "docs/juegos/bolillas.md",
+  "antes": "Estado: **apagado en el select",
+  "despues": "Estado: **en el select"
+ },
+ {
+  "archivo": "docs/marca.md",
+  "antes": "## Los siete juegos\n",
+  "despues": "## Los ocho juegos\n"
+ },
+ {
+  "archivo": "docs/marca.md",
+  "antes": "s muestra. Seis salen de la",
+  "despues": "s muestra. Siete salen de la"
+ },
+ {
+  "archivo": "docs/marca.md",
+  "antes": "olibrí se posa en una |\n",
+  "despues": "olibrí se posa en una |\n| Bolillas | La sal rosada del atardecer, el círculo de tiza magenta y canicas de vidrio de doce colores | Cada canica pinta la sal con su color: gana la última en el círculo, que pinta todo el Salar |\n"
+ },
+ {
+  "archivo": "docs/motores.md",
+  "antes": "or (hoy son siete), cada text",
+  "despues": "or (hoy son ocho), cada text"
+ },
+ {
+  "archivo": "docs/ux.md",
+  "antes": "sello). Los siete juegos no s",
+  "despues": "sello). Los ocho juegos no s"
+ },
+ {
+  "archivo": "docs/ux.md",
+  "antes": "ores de los siete juegos. El ",
+  "despues": "ores de los ocho juegos. El "
+ },
+ {
+  "archivo": "index.html",
+  "antes": "ata-i=\"s3b\">Siete juegos para",
+  "despues": "ata-i=\"s3b\">Ocho juegos para"
+ },
+ {
+  "archivo": "index.html",
+  "antes": "ata-i=\"pjT\">Siete juegos. Nin",
+  "despues": "ata-i=\"pjT\">Ocho juegos. Nin"
+ },
+ {
+  "archivo": "index.html",
+  "antes": "Toborochi</span><span class=\"pj-ver\" data-i=\"pjVer\">Ver demo</span></a>\n",
+  "despues": "Toborochi</span><span class=\"pj-ver\" data-i=\"pjVer\">Ver demo</span></a>\n      <a href=\"/?demo=bolillas&amp;lead=3\"><span class=\"pj-caja\"><img class=\"pj-img pj-osc\" src=\"/juegos/portada/bolillas.webp\" srcset=\"/juegos/portada/bolillas-360.webp 360w, /juegos/portada/bolillas.webp 640w\" sizes=\"(max-width: 759px) calc(50vw - 46px), 246px\" width=\"640\" height=\"360\" alt=\"\" loading=\"lazy\" decoding=\"async\" /><img class=\"pj-img pj-cla\" src=\"/juegos/portada/bolillas-light.webp\" srcset=\"/juegos/portada/bolillas-360-light.webp 360w, /juegos/portada/bolillas-light.webp 640w\" sizes=\"(max-width: 759px) calc(50vw - 46px), 246px\" width=\"640\" height=\"360\" alt=\"\" loading=\"lazy\" decoding=\"async\" /></span><span data-i=\"gameBolillas\">Bolillas</span><span class=\"pj-ver\" data-i=\"pjVer\">Ver demo</span></a>\n"
+ },
+ {
+  "archivo": "index.html",
+  "antes": "borochi</span></button>\n",
+  "despues": "borochi</span></button>\n        <button id=\"g-bolillas\"><img class=\"sel-img sel-osc\" src=\"/juegos/selector/bolillas.webp\" width=\"320\" height=\"180\" alt=\"\" loading=\"lazy\" decoding=\"async\" /><img class=\"sel-img sel-cla\" src=\"/juegos/selector/bolillas-light.webp\" width=\"320\" height=\"180\" alt=\"\" loading=\"lazy\" decoding=\"async\" /><span data-i=\"gameBolillas\">Bolillas</span></button>\n"
+ },
+ {
+  "archivo": "juegos.html",
+  "antes": "=\"jgKicker\">Siete juegos</spa",
+  "despues": "=\"jgKicker\">Ocho juegos</spa"
+ },
+ {
+  "archivo": "juegos.html",
+  "antes": "        <p data-i=\"jgToborochiB\">El toborochi en flor, el árbol de Santa Cruz. Los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. El colibrí se posa en quien gana. Hasta doscientas.</p>\n      </div>\n    </article>\n",
+  "despues": "        <p data-i=\"jgToborochiB\">El toborochi en flor, el árbol de Santa Cruz. Los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. El colibrí se posa en quien gana. Hasta doscientas.</p>\n      </div>\n    </article>\n    <article class=\"juego juego-franja\" style=\"--juego-color: var(--teal)\">\n      <picture>\n        <source srcset=\"/juegos/bolillas-light.webp\" media=\"(prefers-color-scheme: light)\" />\n        <img src=\"/juegos/bolillas.webp\" width=\"900\" height=\"506\" loading=\"lazy\" alt=\"Bolillas\" />\n      </picture>\n      <div class=\"juego-txt\">\n        <h2 data-i=\"jgBolillasN\">Bolillas</h2>\n        <p data-i=\"jgBolillasB\">Atardece en el Salar de Uyuni. Cada quien tira su canica a un círculo de tiza y, por turnos, una saca a otra. La que sale vuelve a la mano de su dueño y pinta la sal con su color. Gana la última en el círculo, que pinta todo el Salar. Con más de doce, primero pintan por grupos hasta que quedan doce. Hasta doscientas.</p>\n      </div>\n    </article>\n"
+ },
+ {
+  "archivo": "ruleta-de-nombres.html",
+  "antes": "uegosT\">Los siete juegos</a>\n",
+  "despues": "uegosT\">Los ocho juegos</a>\n"
+ },
+ {
+  "archivo": "scripts/lib/bateria-recortes.test.mjs",
+  "antes": "desde el 8 de diciembre de 2026 también salieron la chovena, el teleférico y La Entrada: quedan siete",
+  "despues": "el 8 de diciembre de 2026 también salieron la chovena, el teleférico y La Entrada, y a fin de mes entró Bolillas: quedan ocho"
+ },
+ {
+  "archivo": "scripts/lib/bateria-recortes.test.mjs",
+  "antes": "SELECTOR).toHaveLength(7);\n",
+  "despues": "SELECTOR).toContain(\"bolillas\");\n    expect(SELECTOR).toHaveLength(8);\n"
+ },
+ {
+  "archivo": "scripts/lib/bateria-recortes.test.mjs",
+  "antes": "siete (SELECTOR.length: desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada",
+  "despues": "ocho (SELECTOR.length: desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada, y a fin de mes con\n  // Bolillas"
+ },
+ {
+  "archivo": "scripts/lib/bateria-recortes.test.mjs",
+  "antes": "49 escenas de juego sin la mezcla, y de 97 a 56 con ella (con los siete",
+  "despues": "56 escenas de juego sin la mezcla, y de 97 a 64 con ella (con los ocho"
+ },
+ {
+  "archivo": "scripts/lib/bateria-recortes.test.mjs",
+  "antes": "49);\n    expect(escenasDespues(planDe({ noche: true }))).toBe(56",
+  "despues": "56);\n    expect(escenasDespues(planDe({ noche: true }))).toBe(64"
+ },
+ {
+  "archivo": "scripts/lib/juegos.mjs",
+  "antes": "siete del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron\n * el 2 de noviembre de 2026). De pie y El Trueque salieron el 26 de octubre de 2026, y la chovena, el teleférico y La\n * Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande, o la sala ve comparsas y no\n *",
+  "despues": "ocho del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron\n * el 2 de noviembre de 2026, y Bolillas a fines de diciembre de 2026). De pie y El Trueque salieron el 26 de octubre de 2026,\n * y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande,\n * o la sala ve comparsas y no"
+ },
+ {
+  "archivo": "scripts/lib/juegos.mjs",
+  "antes": ", \"guajojo\", \"toborochi\"];\n",
+  "despues": ", \"guajojo\", \"toborochi\", \"bolillas\"];\n"
+ },
+ {
+  "archivo": "scripts/lib/juegos.mjs",
+  "antes": "doce que hoy se pueden abrir y se auditan por completo: los siete",
+  "despues": "que hoy se pueden abrir y se auditan por completo: los ocho"
+ },
+ {
+  "archivo": "scripts/lib/juegos.mjs",
+  "antes": "siete; `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más\n * dos y se pedían con «diez»; hasta el 8 de diciembre, diez del selector más dos). Siguen siendo doce: lo que salió del\n * selector entró acá, así que el nombre no cambió",
+  "despues": "ocho; `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más\n * dos y se pedían con «diez»; hasta el 8 de diciembre, diez del selector más dos). Desde fines de diciembre de 2026, con\n * Bolillas, son trece: el pedido se sigue llamando \"doce\", porque así lo conocen los auditores y la batería"
+ },
+ {
+  "archivo": "scripts/lib/juegos.test.mjs",
+  "antes": "siete del selector\", () => {\n    expect(SELECTOR).toHaveLength(7",
+  "despues": "ocho del selector\", () => {\n    expect(SELECTOR).toHaveLength(8"
+ },
+ {
+  "archivo": "scripts/lib/juegos.test.mjs",
+  "antes": "expect(LOS_DOCE).toHaveLength(12",
+  "despues": "// El pedido «doce» son trece desde que entró Bolillas (diciembre de 2026): los ocho y los cinco que salieron.\n    expect(LOS_DOCE).toHaveLength(13"
+ },
+ {
+  "archivo": "scripts/lib/resumen.test.mjs",
+  "antes": "siete del selector, sin ninguno de los que salieron\", () => {\n    expect(SELECTOR).toHaveLength(7",
+  "despues": "ocho del selector, sin ninguno de los que salieron\", () => {\n    expect(SELECTOR).toHaveLength(8"
+ },
+ {
+  "archivo": "scripts/lib/resumen.test.mjs",
+  "antes": "expect(LOS_DOCE).toHaveLength(12",
+  "despues": "// Son trece desde que entró Bolillas (diciembre de 2026): el pedido conserva su nombre.\n    expect(LOS_DOCE).toHaveLength(13"
+ },
+ {
+  "archivo": "scripts/lib/resumen.test.mjs",
+  "antes": "t(LOS_DOCE).size).toBe(12);\n",
+  "despues": "t(LOS_DOCE).size).toBe(13);\n"
+ },
+ {
+  "archivo": "scripts/lib/resumen.test.mjs",
+  "antes": "    juegosDe(\"todos\").pop();\n    expect(SELECTOR).toHaveLength(7);\n",
+  "despues": "    juegosDe(\"todos\").pop();\n    expect(SELECTOR).toHaveLength(8);\n"
+ },
+ {
+  "archivo": "scripts/probar-stand.mjs",
+  "antes": "-guajojo\", \"g-toborochi\"];\n",
+  "despues": "-guajojo\", \"g-toborochi\", \"g-bolillas\"];\n"
+ },
+ {
+  "archivo": "sorteo-en-clase.html",
+  "antes": "uegosT\">Los siete juegos</a>\n",
+  "despues": "uegosT\">Los ocho juegos</a>\n"
+ },
+ {
+  "archivo": "sorteo-para-eventos.html",
+  "antes": "uegosT\">Los siete juegos</a>\n",
+  "despues": "uegosT\">Los ocho juegos</a>\n"
+ },
+ {
+  "archivo": "sorteo-para-meetup.html",
+  "antes": "uegosT\">Los siete juegos</a>\n",
+  "despues": "uegosT\">Los ocho juegos</a>\n"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "    s3b: \"Siete juegos para",
+  "despues": "    s3b: \"Ocho juegos para"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "siete juegos\",\n    masJuegosB: \"Carrera de llamas, trompo, piñata, el sapo, la ruleta, el Guajojó y El Toborochi",
+  "despues": "ocho juegos\",\n    masJuegosB: \"Carrera de llamas, trompo, piñata, el sapo, la ruleta, el Guajojó, El Toborochi y Bolillas"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "    pjT: \"Siete juegos. Nin",
+  "despues": "    pjT: \"Ocho juegos. Nin"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": " jgKicker: \"Siete juegos\",\n",
+  "despues": " jgKicker: \"Ocho juegos\",\n"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "    s3b: \"Seven games for t",
+  "despues": "    s3b: \"Eight games for t"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "seven reveals\",\n    masJuegosB: \"Llama race, spinning tops, piñata, Sapo, the wheel, Guajojó and The Toborochi",
+  "despues": "eight reveals\",\n    masJuegosB: \"Llama race, spinning tops, piñata, Sapo, the wheel, Guajojó, The Toborochi and Bolillas"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": "    pjT: \"Seven reveals. No",
+  "despues": "    pjT: \"Eight reveals. No"
+ },
+ {
+  "archivo": "src/i18n.ts",
+  "antes": " jgKicker: \"Seven reveals\",\n",
+  "despues": " jgKicker: \"Eight reveals\",\n"
+ },
+ {
+  "archivo": "src/juegos-lectura.test.ts",
+  "antes": "siete del selector (desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada",
+  "despues": "ocho del selector (desde el 8 de diciembre de 2026 sin la chovena, el teleférico ni La Entrada, y a fin de mes con Bolillas"
+ },
+ {
+  "archivo": "src/juegos-lectura.test.ts",
+  "antes": "\"toborochi\", \"magenta\"],\n",
+  "despues": "\"toborochi\", \"magenta\"], [\"Bolillas\", \"bolillas\", \"teal\"],\n"
+ },
+ {
+  "archivo": "src/juegos-lectura.test.ts",
+  "antes": "siete nombres como títulos, sin la insignia de los pasos\", () => {\n    expect(cards).toHaveLength(7",
+  "despues": "ocho nombres como títulos, sin la insignia de los pasos\", () => {\n    expect(cards).toHaveLength(8"
+ },
+ {
+  "archivo": "src/music.test.ts",
+  "antes": "  it(\"los siete juegos del ",
+  "despues": "  it(\"los ocho juegos del "
+ },
+ {
+  "archivo": "src/music.test.ts",
+  "antes": "7);\n    expect(selector).toEqual(expect.arrayContaining([\"guajojo\", \"toborochi",
+  "despues": "8);\n    expect(selector).toEqual(expect.arrayContaining([\"guajojo\", \"toborochi\", \"bolillas"
+ },
+ {
+  "archivo": "src/music.test.ts",
+  "antes": "S).slice(0, 7)).toEqual(s",
+  "despues": "S).slice(0, 8)).toEqual(s"
+ },
+ {
+  "archivo": "src/music.ts",
+  "antes": " * Los siete juegos del ",
+  "despues": " * Los ocho juegos del "
+ },
+ {
+  "archivo": "src/music.ts",
+  "antes": ", \"guajojo\", \"toborochi\"];\n",
+  "despues": ", \"guajojo\", \"toborochi\", \"bolillas\"];\n"
+ },
+ {
+  "archivo": "src/portada-puertas.test.ts",
+  "antes": ".s3b).toBe(\"Siete juegos para",
+  "despues": ".s3b).toBe(\"Ocho juegos para"
+ },
+ {
+  "archivo": "src/portada-puertas.test.ts",
+  "antes": ".s3b).toBe(\"Seven games for t",
+  "despues": ".s3b).toBe(\"Eight games for t"
+ },
+ {
+  "archivo": "src/sin-jerga-a-la-vista.test.ts",
+  "antes": "ortada dice siete juegos, que",
+  "despues": "ortada dice ocho juegos, que"
+ },
+ {
+  "archivo": "src/sin-jerga-a-la-vista.test.ts",
+  "antes": "7);\n    expect(String(T.es.pjT)).toMatch(/^Siete juegos/);\n    expect(String(T.en.pjT)).toMatch(/^Seven",
+  "despues": "8);\n    expect(String(T.es.pjT)).toMatch(/^Ocho juegos/);\n    expect(String(T.en.pjT)).toMatch(/^Eight"
+ },
+ {
+  "archivo": "src/ui/espera-panel.test.ts",
+  "antes": "siete juegos del selector la tienen, y la pareja de archivos existe de verdad\", () => {\n    expect(CON_CAPTURA).toHaveLength(7",
+  "despues": "ocho juegos del selector la tienen, y la pareja de archivos existe de verdad\", () => {\n    expect(CON_CAPTURA).toHaveLength(8"
+ },
+ {
+  "archivo": "src/ui/espera-panel.test.ts",
+  "antes": "s, escena).toHaveLength(7);\n",
+  "despues": "s, escena).toHaveLength(8);\n"
+ },
+ {
+  "archivo": "src/ui/espera-panel.test.ts",
+  "antes": "siete juegos son cuatro y tres al cen",
+  "despues": "ocho juegos son dos filas de cua"
+ },
+ {
+  "archivo": "src/ui/espera-panel.test.ts",
+  "antes": ", \"amigo\", \"bolillas\", \"fantasma\"]) ",
+  "despues": ", \"amigo\", \"fantasma\"]) "
+ },
+ {
+  "archivo": "src/ui/ficha.test.ts",
+  "antes": "tring(T.es.jgSapoN), 2, 7));\n",
+  "despues": "tring(T.es.jgSapoN), 2, 8));\n"
+ },
+ {
+  "archivo": "src/ui/ficha.test.ts",
+  "antes": "tring(T.es.jgRaceN), 1, 7));\n",
+  "despues": "tring(T.es.jgRaceN), 1, 8));\n"
+ },
+ {
+  "archivo": "src/ui/gamecard-varios.test.ts",
+  "antes": "siete del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */\nconst SIETE: readonly Game[] = [\"race\", \"trompo\", \"pinata\", \"wheel\", \"sapo\", \"guajojo\", \"toborochi",
+  "despues": "ocho del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */\nconst OCHO: readonly Game[] = [\"race\", \"trompo\", \"pinata\", \"wheel\", \"sapo\", \"guajojo\", \"toborochi\", \"bolillas"
+ },
+ {
+  "archivo": "src/ui/gamecard-varios.test.ts",
+  "antes": "t<Game>([...SIETE, ...FUERA, ",
+  "despues": "t<Game>([...OCHO, ...FUERA, "
+ },
+ {
+  "archivo": "src/ui/gamecard-varios.test.ts",
+  "antes": "siete del selector están entre los que se recorren, y también los que salieron\", () => {\n    for (const juego of SIETE",
+  "despues": "ocho del selector están entre los que se recorren, y también los que salieron\", () => {\n    for (const juego of OCHO"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "los siete que quedan el 8 de diciembre de 2026 (salieron la chovena, el teleférico y La Entrada), con el Guajojó y El Toborochi al final, de las salas chicas a las grandes\", () => {\n    expect([...SELECTOR]).toEqual([\"race\", \"sapo\", \"trompo\", \"pinata\", \"wheel\", \"guajojo\", \"toborochi",
+  "despues": "ocho desde fines de diciembre de 2026 (el 8 salieron la chovena, el teleférico y La Entrada): el Guajojó, El Toborochi y Bolillas al final\", () => {\n    expect([...SELECTOR]).toEqual([\"race\", \"sapo\", \"trompo\", \"pinata\", \"wheel\", \"guajojo\", \"toborochi\", \"bolillas"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "o\", \"trompo\", \"guajojo\", \"toborochi\"],\n",
+  "despues": "o\", \"trompo\", \"guajojo\", \"toborochi\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "n el Guajojó y El Toborochi\", () => {\n",
+  "despues": "n el Guajojó, El Toborochi y Bolillas\", () => {\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "    expect(grupos(2)).toEqual({\n      encajan: [\"sapo\", \"race\", \"trompo\", \"guajojo\", \"toborochi\"],\n",
+  "despues": "    expect(grupos(2)).toEqual({\n      encajan: [\"sapo\", \"race\", \"trompo\", \"guajojo\", \"toborochi\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "        encajan: [\"sapo\", \"race\", \"trompo\", \"guajojo\", \"toborochi\"],\n",
+  "despues": "        encajan: [\"sapo\", \"race\", \"trompo\", \"guajojo\", \"toborochi\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "a no está en su ideal (clasificator",
+  "despues": " Bolillas ya no están en su ideal (tanda prev"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "    expect(grupos(16)).toEqual({\n      encajan: [\"race\", \"guajojo\", \"toborochi\", \"sapo\"],\n",
+  "despues": "    expect(grupos(16)).toEqual({\n      encajan: [\"race\", \"guajojo\", \"toborochi\", \"sapo\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "    expect(grupos(30)).toEqual({\n      encajan: [\"race\", \"guajojo\", \"toborochi\", \"sapo\"],\n",
+  "despues": "    expect(grupos(30)).toEqual({\n      encajan: [\"race\", \"guajojo\", \"toborochi\", \"sapo\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "jan: [\"race\", \"guajojo\", \"toborochi\"],\n",
+  "despues": "jan: [\"race\", \"guajojo\", \"toborochi\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": " sus tandas) y El Toborochi\", () => {\n",
+  "despues": " sus tandas), El Toborochi y Bolillas\", () => {\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "an: [\"race\", \"toborochi\"],\n",
+  "despues": "an: [\"race\", \"toborochi\", \"bolillas\"],\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": " y El Toborochi, sin puntaje, van al final de los recomendados cuando no están en su ideal\", () => {\n    const sinPuntaje = [\"guajojo\", \"toborochi",
+  "despues": ", El Toborochi y Bolillas, sin puntaje, van al final de los recomendados cuando no están en su ideal\", () => {\n    const sinPuntaje = [\"guajojo\", \"toborochi\", \"bolillas"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "64\", toborochi: \"2–200\",\n",
+  "despues": "64\", toborochi: \"2–200\", bolillas: \"2–200\",\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "hasta doce, el resto cua",
+  "despues": "hasta doce, Bolillas hasta once, el resto cua"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "apo\", 13)).toBe(false);\n",
+  "despues": "apo\", 13)).toBe(false);\n    expect(cabenLosPremios(\"bolillas\", 11)).toBe(true);\n    expect(cabenLosPremios(\"bolillas\", 12)).toBe(false);\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "g === \"sapo\") continue;\n",
+  "despues": "g === \"sapo\" || g === \"bolillas\") continue;\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "      expect(cabenLosPremios(g, MAX_WINNERS), g).toBe(true);\n    }\n",
+  "despues": "      expect(cabenLosPremios(g, MAX_WINNERS), g).toBe(true);\n    }\n  });\n\n  it(\"Bolillas con doce premios o más no encaja y dice por qué: en el círculo caben once premios y una canica más\", () => {\n    const bolillas = recomendar(20, 12).games.find((r) => r.game === \"bolillas\") as Recomendacion;\n    expect(bolillas).toMatchObject({ fits: false, note: \"rec.bolillas.premios\", args: [20, 12, 11] });\n    expect((T.es[\"rec.bolillas.premios\"] as (...a: number[]) => string)(20, 12, 11)).toBe(\"Con 12 premios no entra: en el círculo caben 11 premios y una canica más.\");\n    expect((T.en[\"rec.bolillas.premios\"] as (...a: number[]) => string)(20, 12, 11)).toContain(\"12 prizes\");\n    expect(recomendar(20, 11).games.find((r) => r.game === \"bolillas\")?.fits).toBe(true);\n"
+ },
+ {
+  "archivo": "src/ui/recomendar.test.ts",
+  "antes": "ace\", \"sapo\"] as const) ",
+  "despues": "ace\", \"sapo\", \"bolillas\"] as const) "
+ },
+ {
+  "archivo": "src/ui/selector-turnos.test.ts",
+  "antes": ", \"guajojo\", \"toborochi\"];\n",
+  "despues": ", \"guajojo\", \"toborochi\", \"bolillas\"];\n"
+ },
+ {
+  "archivo": "src/ui/selector-turnos.test.ts",
+  "antes": "ta\", \"toborochi\", \"race\"];\n",
+  "despues": "ta\", \"toborochi\", \"race\", \"bolillas\"];\n"
+ },
+ {
+  "archivo": "src/ui/selector-turnos.test.ts",
+  "antes": "po\", \"toborochi\", \"race\"]) {\n",
+  "despues": "po\", \"toborochi\", \"race\", \"bolillas\"]) {\n"
+ },
+ {
+  "archivo": "src/ui/selector-turnos.test.ts",
+  "antes": " \"toborochi\"]) expect(bo",
+  "despues": " \"toborochi\", \"bolillas\"]) expect(bo"
+ },
+ {
+  "archivo": "src/ui/selector-turnos.test.ts",
+  "antes": ", \"guajojo\", \"toborochi\"]) {\n",
+  "despues": ", \"guajojo\", \"toborochi\", \"bolillas\"]) {\n"
+ },
+ {
+  "archivo": "src/ui/vitrina/textos.test.ts",
+  "antes": "(SELECTOR).toHaveLength(7);\n",
+  "despues": "(SELECTOR).toHaveLength(8);\n"
+ }
+]

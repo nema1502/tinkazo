@@ -15,9 +15,9 @@ const NOMBRES = ["Ana", "Beto", "Cami", "Dani", "Eva"];
 const prohibido = (lang: "es" | "en"): RegExp =>
   lang === "es" ? /\b(?:ganar|gana|ganador|ganadora|ganadores|ganadoras|premio|premios)\b/i : /\b(?:win|wins|winner|winners|prize|prizes)\b/i;
 
-function abrir(orden: boolean): HTMLElement {
+function abrir(orden: boolean, premio = "Termo"): HTMLElement {
   app.drawn = null;
-  app.frozen = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: orden ? "Turnos" : "Termo", round: 1 };
+  app.frozen = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: orden ? "Turnos" : premio, round: 1 };
   const abierta = mostrarEspera(() => 30, {
     sortear: vi.fn(),
     aMano: () => false,
@@ -85,6 +85,22 @@ describe("la espera en grande con un orden de turnos", () => {
     expect(espera.getAttribute("aria-label")).toBe("Todavía nadie sabe quién gana");
     expect(espera.querySelector(".espera-premio")?.textContent).toBe("Se sortea Termo");
     expect(espera.querySelector(".espera-premio b")?.textContent).toBe("Termo");
+  });
+
+  it("con la pantalla del mundo los premios se leen en el orden en que salen, y sin ella como se sellaron", () => {
+    const prize = "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo";
+    const lee = (): string | undefined => document.querySelector(".espera-premio")?.textContent ?? undefined;
+    abrir(false, prize);
+    expect(lee()).toBe(`Se sortea ${prize}`);
+    document.querySelector<HTMLButtonElement>(".espera [data-volver]")?.click();
+    document.body.innerHTML = "";
+    document.body.dataset.mundo = "1";
+    abrir(false, prize);
+    expect(lee()).toBe("Se sortea Termo, Polera y Bici");
+    setLang("en");
+    expect(lee()).toContain("Termo, Polera, and Bici");
+    expect(app.frozen?.prize).toBe(prize);
+    delete document.body.dataset.mundo;
   });
 });
 

@@ -33,7 +33,7 @@
       ]
     },
     {
-      "source": "/(mundos|figuras)/(.*)",
+      "source": "/(mundos|gente|lugares|micro|premios)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

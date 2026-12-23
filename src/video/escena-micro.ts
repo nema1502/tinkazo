@@ -7,12 +7,12 @@
 import type { Clave } from "../personajes/clave";
 import { lienzoDeFigura } from "../personajes/lienzo";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { pintarPremio } from "../premios-vivos/lienzo";
-import { ALTO_MICRO, ANCHO_MICRO, BULTOS, carroceria, flecos, letrero, llama, LOGO_STELLAR, PINTURAS, rueda, RUEDAS, SUELO, TECHO, VENTANILLA, VOLANTE } from "../ui/espera-viva/micro/bus";
-import type { Px } from "../ui/espera-viva/micro/dibujo";
-import { ALTO, ANCHO, LUGAR, type Vivo } from "../ui/espera-viva/micro/lugares";
-import { POR_MICRO, rutaDe } from "../ui/espera-viva/micro/ruta";
+import { ALTO_MICRO, ANCHO_MICRO, BORDE_DE_LA_GENTE, VENTANILLA } from "../ui/espera-viva/micro/bus";
+import { ALTO, ANCHO, CABLE, filaDe, fotoDe, hojaDe, LUGAR, SALE, siluetaDe, type Vivo } from "../ui/espera-viva/micro/lugares";
+import { POR_MICRO, rutaDe, type LugarId } from "../ui/espera-viva/micro/ruta";
 import { medirLugar, cartel, COLOR, entre01, escribir, lienzoNuevo, llega, medidor, mezcla, rebota, suave } from "./lienzo";
+import { hacerMicros } from "./micros";
+import { ponerMuneco, type Munecos } from "./munecos";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Medida, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -21,38 +21,74 @@ const SEGUNDOS = 6.5;
 const MICROS = 4;
 /** Lo que corre cada plano, en cuadritos por segundo. */
 const CORRE = { lejos: 3.5, medio: 14 };
-/** El gorrito y la bufanda de cada llama. */
-const ABRIGOS = [["#6c4ce0", "#ff5cb3"], ["#22cdbb", "#ff8b3d"], ["#ff5cb3", "#22cdbb"], ["#ff8b3d", "#6c4ce0"]] as const;
-/** El aire que se le deja al micro arriba, para lo que lleva en el techo, en cuadritos. */
-const ARRIBA = 10;
+/** Lo que mide cada quien en su ventanilla, y cuánto le queda abajo del marco, en unidades del micro: como en la espera. */
+const GENTE = { lado: VENTANILLA.ancho * 1.06, abajo: VENTANILLA.alto * 0.22 };
+/** El lado de quien va sentado y el de quien se asoma, en píxeles: cada figura se hace de su tamaño justo, así no se achica ni se agranda. */
+const SENTADA = 76, ASOMADA = 95;
+/** Lo que dura un aleteo entero, como en `micro.css`. */
+const ALETEO = 0.62;
 
-function pintarEn(c: Pincel, px: readonly Px[], celda: number, x0 = 0, y0 = 0): void {
-  for (const [x, y, w, h, color] of px) {
-    c.fillStyle = color;
-    c.fillRect(Math.round((x + x0) * celda), Math.round((y + y0) * celda), Math.round(w * celda), Math.round(h * celda));
-  }
-}
-function pintar(px: readonly Px[], ancho: number, alto: number, celda: number, arriba = 0): HTMLCanvasElement {
-  const { lienzo, c } = lienzoNuevo(ancho * celda, (alto + arriba) * celda);
-  pintarEn(c, px, celda, 0, arriba);
-  return lienzo;
-}
-
-/** El logo oficial de Stellar, tal como sale de su archivo. Si no baja, su cartel no va vacío: va sin logo y sin nada escrito. */
-async function logoDeStellar(): Promise<HTMLImageElement | null> {
+/** Una imagen ya lista para pintar, o nada si no baja. */
+async function imagen(src: string): Promise<HTMLImageElement | null> {
   const img = new Image();
-  img.src = "/terceros/stellar/stellar-logo-blanco-511x128.webp";
+  img.src = src;
   return img.decode().then(() => img, () => null);
 }
 
+/* ------------------------------------------------------------------ el lugar */
+
+/** Un pedazo de la hoja del lugar (`hojas.ts`), en unidades de la tira, a `e` píxeles cada una y desde la fila `arriba` de su caja. */
+function pedazo(foto: HTMLImageElement, [columna, fila, ancho, alto]: readonly [number, number, number, number], e: number, arriba = 0): HTMLCanvasElement {
+  const { lienzo, c } = lienzoNuevo(Math.round(ancho * e), Math.round((arriba + alto) * e)), k = foto.naturalWidth / ANCHO;
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(foto, columna * k, fila * k, ancho * k, alto * k, 0, arriba * e, ancho * e, alto * e);
+  return lienzo;
+}
+/** Un plano entero. Si la imagen del lugar no bajó va su silueta, como en la espera. */
+function plano(id: LugarId, cual: "lejos" | "medio", foto: HTMLImageElement | null, e: number): HTMLCanvasElement {
+  const [fila, desde] = hojaDe(id)[cual];
+  if (foto) return pedazo(foto, [0, fila, ANCHO, ALTO - desde], e, desde);
+  const { lienzo, c } = lienzoNuevo(ANCHO * e, ALTO * e), { colores, trazo } = siluetaDe(id, cual), tono = c.createLinearGradient(0, 0, 0, ALTO);
+  colores.forEach((color, i) => tono.addColorStop((i + 0.5) / colores.length, color));
+  c.scale(e, e);
+  c.fillStyle = tono;
+  c.fill(new Path2D(trazo));
+  return lienzo;
+}
+/** La luz del faro: angosta donde nace y ancha donde llega. */
+function haz(ancho: number, alto: number, derecha: boolean): HTMLCanvasElement {
+  const { lienzo, c } = lienzoNuevo(ancho, alto), nace = derecha ? 0 : ancho, llegaA = ancho - nace, luz = c.createLinearGradient(nace, 0, llegaA, 0);
+  luz.addColorStop(0, "rgba(255,240,200,.72)");
+  luz.addColorStop(1, "rgba(255,240,200,0)");
+  c.fillStyle = luz;
+  c.beginPath();
+  c.moveTo(nace, alto * 0.45);
+  c.lineTo(nace, alto * 0.55);
+  c.lineTo(llegaA, alto);
+  c.lineTo(llegaA, 0);
+  c.fill();
+  return lienzo;
+}
+/** Los cuadros de algo que se mueve, y lo que mide. Sin la imagen no va: es un detalle. */
+function cuadrosDe(id: LugarId, v: Vivo, foto: HTMLImageElement | null, e: number): { v: Vivo; ancho: number; alto: number; cuadros: HTMLCanvasElement[] } {
+  const enLaHoja = v.cosa ? hojaDe(id).cosas[v.cosa] : undefined;
+  if (!enLaHoja) return { v, ancho: v.ancho ?? 0, alto: v.alto ?? 0, cuadros: [haz((v.ancho ?? 0) * e, (v.alto ?? 0) * e, v.clase.includes("derecha"))] };
+  const [columna, fila, ancho, alto, cuantos] = enLaHoja;
+  return { v, ancho, alto, cuadros: foto ? Array.from({ length: cuantos }, (_, i) => pedazo(foto, [columna + i * (ancho + 1), fila, ancho, alto], e)) : [] };
+}
+
 /** Lo que se mueve en un lugar, dibujado en su segundo `t` como lo mueve la espera con su hoja de estilos (`micro.css`). */
-function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x0: number, y0: number, e: number, t: number, ancho: number): void {
+function pintarVivo(c: Pincel, { v, ancho: anchoDe, alto: altoDe, cuadros }: ReturnType<typeof cuadrosDe>, x0: number, y0: number, e: number, t: number, ancho: number, fila = 0): void {
   const va = t + (v.va ?? 0), k = (va % v.dura) / v.dura, ola = Math.sin(k * Math.PI * 2), hace = (que: string): boolean => v.clase.split(" ").includes(que);
-  const caja = cuadros[hace("aletea") ? Math.floor(t / 0.18) % cuadros.length : 0];
+  const caja = cuadros[hace("aletea") ? Math.floor((t / ALETEO) * cuadros.length) % cuadros.length : 0];
   if (!caja) return;
-  const w = v.ancho * e, h = v.alto * e, cruza = hace("cruza") || hace("vuelve"), paso = hace("vuelve") ? 1 - k : k;
+  const w = anchoDe * e, h = altoDe * e, cruza = hace("cruza") || hace("vuelve"), paso = hace("vuelve") ? 1 - k : k;
   c.save();
-  c.translate(Math.round(cruza ? mezcla(-124 * e, ancho + 12 * e, paso) : x0 + v.x * e), Math.round(y0 + v.y * e));
+  // Gira y se estira: es una imagen, y va suave. El resto del video va con los bordes duros.
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.translate(Math.round(x0 + v.x * e + (cruza ? mezcla(SALE * e, ancho + (12 + fila) * e, paso) : 0)), Math.round(y0 + v.y * e));
   if (hace("prende")) c.globalAlpha = k < 0.05 ? k / 0.05 : k < 0.12 ? 1 : entre01(1 - (k - 0.12) / 0.1);
   else if (hace("haz")) {
     const abre = (1 - Math.cos(k * Math.PI * 2)) / 2, desde = hace("derecha") ? 0 : w;
@@ -70,44 +106,39 @@ function pintarVivo(c: Pincel, v: Vivo, cuadros: readonly HTMLCanvasElement[], x
   c.restore();
 }
 
-export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[]): Promise<Escena> {
-  const lugar = LUGAR[rutaDe(s.ronda.round)[0] ?? "uyuni"], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
+export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readonly (Clave | null)[], cortos: readonly string[], dibujos: readonly Dibujo[], munecos: Munecos | null = null): Promise<Escena> {
+  const id = rutaDe(s.ronda.round)[0] ?? "uyuni", lugar = LUGAR[id], vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma];
   const u = 5, e = vertical ? 8 : 5, calle = vertical ? 960 : 596, pasoDeMicro = (ANCHO_MICRO + 8) * u, seVen = m.ancho / e;
-  const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), stellar = await logoDeStellar();
+  const cuantos = Math.min(MICROS, Math.max(1, Math.ceil(s.participantes.length / POR_MICRO))), [micros, foto] = await Promise.all([hacerMicros(cuantos, lugar.nombre, dibujos, u), imagen(fotoDe(id, true))]);
   // Lo que hay que ver de cada plano queda al medio a la mitad del viaje.
-  const planos = ([["lejos", lugar.focoLejos], ["medio", lugar.foco]] as const).map(([capa, foco]) => ({ capa, desde: foco - seVen / 2 - CORRE[capa] * SEGUNDOS * 0.5, lienzo: pintar(lugar[capa](), ANCHO, ALTO, e) }));
-  const vivos = lugar.vivos().map((v) => ({ v, cuadros: v.cuadros.map((px) => pintar(px, v.ancho, v.alto, e)) })), hilos = [...new Set(vivos.flatMap(({ v }) => (v.clase.includes("cable") ? [v.y] : [])))];
-  const ruedas = pintar(rueda(), 38, 19, u);
-  const pintarLlama = (c: Pincel, i: number, x: number, y: number): void => {
-    const [gorro, bufanda] = ABRIGOS[i % ABRIGOS.length] ?? ABRIGOS[0];
-    pintarEn(c, llama(gorro, bufanda), u, x, y);
+  const planos = ([["lejos", lugar.focoLejos], ["medio", lugar.foco]] as const).map(([capa, foco]) => ({ capa, desde: foco - seVen / 2 - CORRE[capa] * SEGUNDOS * 0.5, lienzo: plano(id, capa, foto, e) }));
+  const vivos = lugar.vivos().map((v) => cuadrosDe(id, v, foto, e)), fila = filaDe(lugar.vivos()), hilos = [...new Set(vivos.flatMap(({ v }) => (v.clase.includes("cable") ? [v.y + CABLE] : [])))];
+  const deCadaUno = new Map<string, HTMLCanvasElement>();
+  const cara = (n: number, lado: number): HTMLCanvasElement => {
+    const muneco = munecos?.cara(caras[n] ?? null);
+    if (!muneco) return lienzoDeFigura(caras[n] ?? null, lado, { nivel: "chico", tonos: { borde: BORDE_DE_LA_GENTE } });
+    let suya = deCadaUno.get(`${n}|${lado}`);
+    if (!suya) {
+      const { lienzo, c } = lienzoNuevo(lado, lado);
+      ponerMuneco(c, muneco, 0, 0, lado);
+      deCadaUno.set(`${n}|${lado}`, (suya = lienzo));
+    }
+    return suya;
   };
-  const micros = Array.from({ length: cuantos }, (_, i) => {
-    const color = PINTURAS[i % PINTURAS.length] as (typeof PINTURAS)[number], { lienzo: caja, c } = lienzoNuevo(ANCHO_MICRO * u, (ALTO_MICRO + ARRIBA) * u);
-    // Los premios van al medio del techo, y los bultos completan.
-    const carga = [...new Set(dibujos)].slice(0, TECHO.cuantos), desde = Math.floor((TECHO.cuantos - carga.length) / 2), lado = 18 * Math.floor((TECHO.lado * u) / 16);
-    for (let j = 0; j < TECHO.cuantos; j++) {
-      const premio = carga[j - desde], x = TECHO.x + j * TECHO.paso, y = TECHO.y + ARRIBA;
-      if (premio) pintarPremio(c, premio, x * u + (TECHO.lado * u - lado) / 2, (y + TECHO.lado + 1) * u - lado, lado);
-      else pintarEn(c, (BULTOS[(i + j) % BULTOS.length] ?? (() => []))(), u, x, y);
+  /** Cada quien en su ventanilla del micro `i`, con la punta del micro en `x, y`. Quien se asoma va aparte. */
+  const sentar = (c: Pincel, i: number, x: number, y: number, t: number, asomada?: number): void => {
+    for (let v = 0; v < POR_MICRO; v++) {
+      const n = i * POR_MICRO + v;
+      if (n === asomada || n >= s.participantes.length) continue;
+      const dx = x + (VENTANILLA.x + v * VENTANILLA.paso) * u, dy = y + VENTANILLA.y * u, baja = (1 + Math.sin(t * 2.6 + n * 1.7)) * 0.3 * u;
+      c.save();
+      c.beginPath();
+      c.rect(dx, dy, VENTANILLA.ancho * u, VENTANILLA.alto * u);
+      c.clip();
+      c.drawImage(cara(n, SENTADA), Math.round(dx - ((GENTE.lado - VENTANILLA.ancho) / 2) * u), Math.round(dy + (VENTANILLA.alto + GENTE.abajo - GENTE.lado) * u + baja));
+      c.restore();
     }
-    // La carga va por detrás de la chapa y del letrero.
-    pintarEn(c, [...carroceria(color, null), ...letrero(lugar.nombre)], u, 0, ARRIBA);
-    if (stellar) {
-      c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
-      c.drawImage(stellar, LOGO_STELLAR.x * u, (LOGO_STELLAR.y + ARRIBA) * u, LOGO_STELLAR.ancho * u, LOGO_STELLAR.alto * u);
-      c.imageSmoothingEnabled = false;
-    }
-    c.save();
-    c.beginPath();
-    c.rect(VOLANTE.x * u, (VOLANTE.y + ARRIBA) * u, VOLANTE.ancho * u, VOLANTE.alto * u);
-    c.clip();
-    pintarLlama(c, i, VOLANTE.x - 2, VOLANTE.y + ARRIBA);
-    c.restore();
-    return { caja, cortina: pintar(flecos(color.cortina), ANCHO_MICRO, ALTO_MICRO, u) };
-  });
-  const cara = (n: number): HTMLCanvasElement => lienzoDeFigura(caras[n] ?? null, 19 * u, { nivel: "chico" });
+  };
 
   return {
     segundos: SEGUNDOS,
@@ -121,12 +152,12 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
         const corre = (((desde + t * CORRE[capa]) % ANCHO) + ANCHO) % ANCHO;
         for (let x = Math.round(-corre * e); x < m.ancho; x += lienzo.width) {
           c.drawImage(lienzo, x, arriba);
-          for (const { v, cuadros } of vivos) if (v.capa === capa) pintarVivo(c, v, cuadros, x, arriba, e, t, m.ancho);
+          for (const vivo of vivos) if (vivo.v.capa === capa) pintarVivo(c, vivo, x, arriba, e, t, m.ancho);
         }
-        c.fillStyle = COLOR.noche;
+        c.fillStyle = "#6f68ad";
         if (capa === "lejos") for (const y of hilos) c.fillRect(0, Math.round(arriba + y * e), m.ancho, 3);
       }
-      for (const { v, cuadros } of vivos) if (v.capa === "aire") pintarVivo(c, v, cuadros, 0, arriba, e, t, m.ancho);
+      for (const vivo of vivos) if (vivo.v.capa === "aire") pintarVivo(c, vivo, 0, arriba, e, t, m.ancho, fila);
       const [cerca, lejos, raya] = lugar.calle, piso = c.createLinearGradient(0, calle, 0, m.alto);
       piso.addColorStop(0, cerca);
       piso.addColorStop(1, lejos);
@@ -137,14 +168,25 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
       const cadaUno = (SEGUNDOS - 0.9) / cuantos, va = Math.min(cuantos - 1, Math.floor(t / cadaUno)), dentro = t - va * cadaUno;
       const mira = va + (va < cuantos - 1 ? suave((dentro - cadaUno + 0.45) / 0.45) : 0), entra = (1 - llega(t / 0.7)) * -m.ancho * 0.9;
       const sale = Math.max(0, t - (SEGUNDOS - 0.75)) ** 2 * m.ancho * 3.4, y = calle - (ALTO_MICRO - 9) * u;
-      const seVe = micros.map((x, i) => ({ ...x, i, x: Math.round(m.ancho / 2 - (ANCHO_MICRO * u) / 2 + (i - mira) * pasoDeMicro + entra + sale) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
-      if (lugar.espejo) for (const { caja, x } of seVe) {
-        // El suelo es agua quieta: el micro se refleja.
+      const seVe = micros.capas.map(([atras, delante, enElAgua], i) => ({ atras, delante, enElAgua, i, x: Math.round(m.ancho / 2 - (ANCHO_MICRO * u) / 2 + (i - mira) * pasoDeMicro + entra + sale) })).filter(({ x }) => x < m.ancho && x > -ANCHO_MICRO * u);
+      if (lugar.espejo) {
+        // La orilla se funde con el agua: no se ve dónde termina la imagen del lugar.
+        const orilla = c.createLinearGradient(0, calle - 26 * e, 0, calle);
+        orilla.addColorStop(0, `${cerca}00`);
+        orilla.addColorStop(1, cerca);
+        c.fillStyle = orilla;
+        c.fillRect(0, calle - 26 * e, m.ancho, 26 * e);
+      }
+      if (lugar.espejo) for (const { atras, enElAgua, i, x } of seVe) {
+        // El suelo es agua quieta: se reflejan el micro y su gente.
         c.save();
         c.globalAlpha = 0.34;
         c.translate(x, y + (ALTO_MICRO - 1) * u);
         c.scale(1, -1);
-        c.drawImage(caja, 0, -ALTO_MICRO * u - ARRIBA * u);
+        micros.poner(c, atras, 0, -ALTO_MICRO * u);
+        sentar(c, i, 0, -ALTO_MICRO * u, t);
+        micros.poner(c, enElAgua, 0, -ALTO_MICRO * u);
+        micros.ruedas(c, 0, -ALTO_MICRO * u, t);
         c.restore();
       } else {
         c.fillStyle = "rgba(10,6,20,.28)";
@@ -152,37 +194,33 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
         c.fillStyle = raya;
         for (let x = -((t * 620) % 200); x < m.ancho; x += 200) c.fillRect(Math.round(x), calle + 17 * u, 100, u * 2);
       }
-      for (const { caja, cortina, i, x } of seVe) {
-        const salta = Math.round(t * 11 + i * 3) % 5 === 0 ? -u : 0;
-        c.fillStyle = "rgba(10,6,20,.42)";
-        c.fillRect(x + 6 * u, y + (ALTO_MICRO - 3) * u, 114 * u, u * 2);
-        c.drawImage(caja, x, y - ARRIBA * u + salta);
+      for (const { atras, delante, i, x } of seVe) {
+        const salta = Math.round((Math.sin(t * 9 + i * 2) - 1) * 0.35 * u);
+        // La sombra se apaga hacia los bordes, como en la espera.
+        c.save();
+        c.translate(x + 63 * u, y + (ALTO_MICRO - 1) * u);
+        c.scale(1, 0.055);
+        const sombra = c.createRadialGradient(0, 0, 0, 0, 0, 66 * u);
+        for (const [donde, cuanto] of [[0, 0.5], [0.62, 0.36], [1, 0]] as const) sombra.addColorStop(donde, `rgba(20,10,32,${cuanto})`);
+        c.fillStyle = sombra;
+        c.fillRect(-66 * u, -66 * u, 132 * u, 132 * u);
+        c.restore();
+        micros.poner(c, atras, x, y + salta);
         const asientos = Array.from({ length: POR_MICRO }, (_, v) => i * POR_MICRO + v), saludan = asientos.filter((n) => n < s.participantes.length);
         const turno = i === va ? Math.floor((dentro - 0.35) / ((cadaUno - 0.8) / Math.max(1, saludan.length))) : -1;
         const asomada = saludan[turno];
-        for (const n of asientos) {
-          if (n === asomada) continue;
-          const v = n % POR_MICRO, dx = x + (VENTANILLA.x + v * VENTANILLA.paso) * u, dy = y + VENTANILLA.y * u + salta, baja = Math.round(t * 2.2 + n) % 3 ? 0 : u;
-          c.save();
-          c.beginPath();
-          c.rect(dx, dy, VENTANILLA.ancho * u, VENTANILLA.alto * u);
-          c.clip();
-          c.translate(dx, dy + baja);
-          // En los asientos libres va una llama.
-          if (n < s.participantes.length) c.drawImage(cara(n), -2 * u, -2 * u);
-          else pintarLlama(c, n, 0, 1);
-          c.restore();
-        }
-        c.drawImage(cortina, x, y + salta);
-        for (const donde of RUEDAS) c.drawImage(ruedas, (Math.floor(t * 12) % 2) * 19 * u, 0, 19 * u, 19 * u, x + (donde - 9) * u, y + (SUELO - 9) * u, 19 * u, 19 * u);
+        sentar(c, i, x, y + salta, t, asomada);
+        micros.poner(c, delante, x, y + salta);
+        micros.stellar(c, i, x, y + salta);
+        micros.ruedas(c, x, y, t);
         if (asomada === undefined) continue;
         const v = asomada % POR_MICRO, nace = rebota((dentro - 0.35 - turno * ((cadaUno - 0.8) / saludan.length)) / 0.18);
-        const lado = 19 * u, dx = x + (VENTANILLA.x + v * VENTANILLA.paso - 2) * u, dy = y + (VENTANILLA.y + VENTANILLA.alto) * u + salta - Math.round(lado * nace);
+        const lado = ASOMADA, dx = Math.round(x + (VENTANILLA.x + v * VENTANILLA.paso + (VENTANILLA.ancho - lado / u) / 2) * u), dy = y + (VENTANILLA.y + VENTANILLA.alto) * u + salta - Math.round(lado * nace);
         c.save();
         c.beginPath();
         c.rect(dx - 8 * u, 0, lado + 16 * u, y + (VENTANILLA.y + VENTANILLA.alto) * u + salta);
         c.clip();
-        c.drawImage(cara(asomada), dx, dy);
+        c.drawImage(cara(asomada, lado), dx, Math.round(dy));
         c.restore();
         globo(c, textos.hola(cortos[asomada] ?? ""), dx + lado / 2, dy - 14, m, nace);
       }
@@ -190,7 +228,8 @@ export async function escenaDelMicro(s: SorteoDelVideo, m: Medida, caras: readon
       escribir(c, lineas[0] ?? "", 56, m.arriba + px * mezcla(0.4, 0.86, llega(t / 0.35)), px, { borde: COLOR.noche });
     },
     soltar() {
-      for (const l of [...planos.map((p) => p.lienzo), ...vivos.flatMap((v) => v.cuadros), ...micros.flatMap((x) => [x.caja, x.cortina]), ruedas]) l.width = l.height = 0;
+      for (const l of [...planos.map((p) => p.lienzo), ...vivos.flatMap((v) => v.cuadros)]) l.width = l.height = 0;
+      micros.soltar();
     },
   };
 }

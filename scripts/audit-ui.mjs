@@ -50,17 +50,21 @@ import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
 import { teclaConNombres } from "./lib/textos-de-la-tecla.mjs";
 import {
   ANCHOS_CABECERA,
+  ANCHOS_CABECERA_NUEVA,
   ANCHOS_CELULAR,
   ANCHOS_CELULAR_SIN_FILA,
   FORZAR_LETRA_ANCHA,
   PAGINA_DE_LECTURA,
+  PREPARACIONES_CABECERA_NUEVA,
   PREPARACIONES_DE_LETRA,
   SESION_GUARDADA_JS,
+  SONDA_CABECERA_NUEVA,
   SONDA_EMPRESAS_EN_MAS,
   SONDA_FILA_CABECERA,
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
   cuentaAbiertaJs,
+  evaluarCabeceraNueva,
   evaluarEmpresasEnMas,
   evaluarFilaCabecera,
   evaluarFilaCelular,
@@ -813,6 +817,18 @@ const SONDA_CHIP = `JSON.stringify((() => {
   };
 })())`;
 
+/** Si el sitio que se mira lleva la cabecera nueva: se pregunta una vez, en la portada. */
+async function tieneCabeceraNueva(browser) {
+  const c = await browser.open("about:blank");
+  try {
+    await c.send("Page.navigate", { url: `${base}/` });
+    await c.waitFor("document.readyState === 'complete' && !!document.querySelector('header')", 20000);
+    return (await c.eval("!!document.querySelector('header.s-cab')")) === true;
+  } finally {
+    await c.send("Page.close").catch(() => undefined);
+  }
+}
+
 /** Lo común a los tres estados: está, arriba a la derecha y en la fila del logo, de 44 px, sin salirse ni agrandar la página. */
 function chequearChip(pre, c, p) {
   check(`${pre}: la cuenta se ve en la cabecera`, c.hay);
@@ -1131,13 +1147,43 @@ async function run() {
         }
       }
     }
+    // La cabecera del sitio nuevo (<header class="s-cab">) es otra: el logo, los enlaces o el botón de Más, un solo botón del idioma y
+    // la cuenta, siempre en una fila. Se mide en la portada y en una página de lectura, del celular más angosto a la compu, con las
+    // mismas letras del peor caso. Las comprobaciones de más abajo son de la cabecera de antes y se corren solo cuando está ella.
+    const conCabeceraNueva = !soloPantalla || soloPantalla === "cabecera" ? await tieneCabeceraNueva(browser) : false;
+    if (conCabeceraNueva) {
+      for (const [ruta, quien] of [["/?red=oficial", "la portada"], [`/${PAGINA_DE_LECTURA}?red=prueba`, PAGINA_DE_LECTURA]]) {
+        for (const idioma of ["es", "en"]) {
+          for (const ancho of ANCHOS_CABECERA_NUEVA) {
+            for (const { nombre, preparar, marca } of [{ nombre: "su letra", preparar: "true", marca: "normal" }, ...PREPARACIONES_CABECERA_NUEVA]) {
+              const c = await browser.open("about:blank");
+              const movil = ancho < 760;
+              try {
+                await c.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: 800, deviceScaleFactor: movil ? 2 : 1, mobile: movil, screenWidth: ancho, screenHeight: 800 });
+                await sinSesionGuardada(c);
+                const tema = idioma === "es" ? "dark" : "light";
+                await c.send("Page.navigate", { url: `${base}${ruta}&theme=${tema}&lang=${idioma}` });
+                await c.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded' && !!document.querySelector('header.s-cab .cuenta-chip')", 20000);
+                await c.eval(preparar);
+                await sleep(400);
+                const r = evaluarCabeceraNueva(JSON.parse(await c.eval(SONDA_CABECERA_NUEVA)));
+                check(`cabecera nueva de ${quien} ${ancho} px ${idioma} con ${nombre}: una sola fila, sin pisarse y con dónde tocar`, r.ok, r.detalle);
+                await c.screenshot(join(outDir, `ui-cabecera-nueva-${ruta.startsWith("/?") ? "portada" : "lectura"}-${ancho}-${idioma}-${marca}.png`));
+              } finally {
+                await c.send("Page.close").catch(() => undefined);
+              }
+            }
+          }
+        }
+      }
+    }
     // La cabecera de escritorio en una sola fila, en el modo Oficial (la marca más ancha), con las campañas abiertas, con la letra
     // ancha del peor caso y con la cuenta abierta (la de quien organiza, que es la más ancha), en español y en inglés, en los cuatro
     // saltos de la cabecera (1101, 1200, 1280 y 1440 px). Con cinco entradas en la fila, el grupo de la derecha (idioma, marca y cuenta)
     // cayó a una segunda fila y nada lo avisó. La cuenta abierta se arma a mano (cuentaAbiertaJs) porque en modo Oficial no hay forma
     // de abrir una sesión de verdad sin Google: es una estimación del ancho, y la medida con la sesión real la hace audit-flujo.mjs.
     // La evaluación vive en `lib/cabecera-fila.mjs`, con su prueba.
-    if (!soloPantalla || soloPantalla === "cabecera") {
+    if (!conCabeceraNueva && (!soloPantalla || soloPantalla === "cabecera")) {
       for (const tema of ["dark", "light"]) {
         for (const idioma of ["es", "en"]) {
           for (const ancho of ANCHOS_CABECERA) {
@@ -1171,7 +1217,7 @@ async function run() {
     // 150 % (los saltos de Android), en español y en inglés, y también por debajo de 412 px, donde Empresas vive dentro de Más. La
     // flecha de Más no puede quedar pegada al borde ni empujar la página de costado. Empresas puede achicarse con puntos suspensivos:
     // es lo que la fila hace cuando no hay lugar. Las mismas letras miden la fila del celular de la página de lectura, más abajo.
-    if (!soloPantalla || soloPantalla === "cabecera") {
+    if (!conCabeceraNueva && (!soloPantalla || soloPantalla === "cabecera")) {
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
           for (const { nombre, preparar, marca } of PREPARACIONES_DE_LETRA) {
@@ -1202,7 +1248,7 @@ async function run() {
     // saltos y con la letra ancha, que el idioma y la cuenta queden en la fila del logo con su aire y que Empresas diga el nombre
     // de su ancho. En el celular, en los mismos anchos y con las mismas letras, lo mismo que en la portada. Y por debajo de 412 px,
     // en la portada y en la página, que Empresas siga dentro de Más. La evaluación vive en `lib/cabecera-fila.mjs`, con su prueba.
-    if (!soloPantalla || soloPantalla === "cabecera") {
+    if (!conCabeceraNueva && (!soloPantalla || soloPantalla === "cabecera")) {
       const LISTO = "document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'";
       const abrir = async (ruta, ancho, movil, antes) => {
         const c = await browser.open("about:blank");

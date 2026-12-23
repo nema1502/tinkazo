@@ -7,7 +7,7 @@ Se arma en el aparato de quien lo pide, después del sorteo. Ni un cuadro ni un 
 ## Las tres escenas
 
 1. **Qué se sortea** (2,4 s, `escena-premio.ts`): el premio cae sobre su podio y, recién con el golpe, aparecen el nombre del evento y entre cuántas personas es. Con varios, caen hasta tres.
-2. **El final del juego** (cerca de 7 s, `escena-juego.ts`): los últimos segundos del show en 3D, con el nombre y la cara de cada quien. Si no se puede, el viaje en micro de la espera (`escena-micro.ts`), con el mismo micro y los mismos lugares. Nunca un juego en 2D.
+2. **El final del juego** (cerca de 7 s, `escena-juego.ts`): los últimos segundos del show en 3D, con el nombre y la cara de cada quien. Si no se puede, el viaje en micro de la espera (`escena-micro.ts`), con el mismo micro y los mismos lugares. Si la imagen del lugar no baja, va su silueta. Nunca un juego en 2D.
 3. **Quien ganó** (5 s, `escena-gana.ts`): levanta su premio con los dos brazos, su nombre bien grande y, al rato, Comprobalo vos con el QR. Siempre dice si fue Oficial o Prueba. Con varios van todos juntos, hasta ocho con su figura.
 
 Cada persona tiene la misma cara que en la herramienta: sale de la lista entera (`caras.ts`), con las figuras y los brazos de [personajes.md](personajes.md).

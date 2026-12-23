@@ -15,27 +15,38 @@
 .mi-cielo { bottom: var(--calle); }
 .mi-paisaje { position: absolute; left: 0; right: 0; bottom: var(--calle); height: calc(var(--e) * 120); }
 .mi-plano { position: absolute; left: 0; bottom: 0; width: calc(var(--e) * 640); height: 100%; will-change: transform; animation: mi-anda 28s linear infinite; }
-.mi-plano > svg { position: absolute; inset: 0; }
+/* El plano mide dos tiras y corre una. Lo suyo sigue una más, para la pantalla que muestra más de una a la vez. */
+.mi-plano > svg { position: absolute; left: 0; top: 0; width: 150%; height: 100%; }
+/* La imagen del lugar es una sola hoja (`hojas.ts`): cada caja muestra su pedazo, y los planos la repiten a lo ancho. Hasta que llega se
+   ven las siluetas, y después entra con un fundido. */
+.mi-plano > b { position: absolute; left: 0; bottom: 0; width: 150%; }
+.mi-vivo > b { display: block; height: 100%; }
+:is(.mi-plano, .mi-vivo) > b { background-image: var(--foto, none); background-size: calc(var(--e) * 320) auto; opacity: 0; transition: opacity .4s; }
+.mi-lugar[data-foto] :is(.mi-plano, .mi-vivo) > b { opacity: 1; }
+.mi-plano > svg { transition: opacity .2s .4s; }
+.mi-lugar[data-foto] .mi-plano > svg { opacity: 0; }
 .mi-lejos { animation-duration: 96s; animation-delay: var(--x-lejos, 0s); }
 .mi-medio { animation-delay: var(--x-medio, 0s); }
 @keyframes mi-anda { to { transform: translate3d(-50%, 0, 0); } }
-.mi-hilo { position: absolute; left: 0; right: 0; height: max(2px, calc(var(--e) * .6)); background: #171126; }
+.mi-hilo { position: absolute; left: 0; right: 0; height: max(2px, calc(var(--e) * .5)); border-radius: 99px; background: #6f68ad; }
 
 .mi-calle { position: absolute; left: 0; right: 0; bottom: 0; height: var(--calle); box-shadow: inset 0 calc(var(--u) * 1.6) 0 rgba(10, 6, 20, .28); }
 .mi-calle::after { content: ""; position: absolute; left: 0; bottom: calc(var(--suelo) - var(--u) * 5); width: calc(100% + var(--u) * 40); height: calc(var(--u) * 2); background: repeating-linear-gradient(90deg, var(--raya) 0 calc(var(--u) * 14), transparent 0 calc(var(--u) * 28)); opacity: .75; animation: mi-raya .6s linear infinite; }
 @keyframes mi-raya { to { transform: translate3d(calc(var(--u) * -28), 0, 0); } }
 .mi-lugar[data-espejo] .mi-calle { box-shadow: none; }
-.mi-lugar[data-espejo] .mi-calle::after { height: calc(var(--u) * 1); opacity: .5; bottom: calc(var(--suelo) - var(--u) * 7); }
+/* En el agua no hay rayas de calle: unos brillos sueltos dicen que se avanza. Y la orilla se funde: no se ve dónde termina la imagen. */
+.mi-lugar[data-espejo] .mi-calle::after { height: calc(var(--u) * .7); opacity: .7; bottom: calc(var(--suelo) - var(--u) * 7); background: repeating-linear-gradient(90deg, transparent 0, var(--raya) calc(var(--u) * 5), transparent calc(var(--u) * 10) calc(var(--u) * 17), var(--raya) calc(var(--u) * 19), transparent calc(var(--u) * 21) calc(var(--u) * 28)); }
+.mi-lugar[data-espejo] .mi-calle::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: calc(var(--e) * 26); background: linear-gradient(transparent, var(--orilla)); }
 
 /* ---------- Lo suyo que se mueve ---------- */
 .mi-vivo { position: absolute; }
 .mi-aletea { overflow: hidden; }
-.mi-aletea > svg { width: 200%; animation: mi-cuadros .36s steps(2) infinite; }
+.mi-aletea > b { animation: mi-cuadros .62s var(--cuadros) infinite; }
 @keyframes mi-cuadros { to { transform: translateX(-100%); } }
 .mi-cruza { animation: mi-cruza var(--dura) linear var(--va) infinite; }
 .mi-vuelve { animation: mi-cruza var(--dura) linear var(--va) infinite reverse; }
-@keyframes mi-cruza { from { transform: translate3d(calc(var(--e) * -124), 0, 0); } to { transform: translate3d(calc(100vw + var(--e) * 12), 0, 0); } }
-.mi-prende { opacity: 0; animation: mi-prende var(--dura) steps(6) var(--va) infinite; }
+@keyframes mi-cruza { from { transform: translate3d(calc(var(--e) * -132), 0, 0); } to { transform: translate3d(calc(100vw + var(--e) * (12 + var(--fila, 0))), 0, 0); } }
+.mi-prende { opacity: 0; animation: mi-prende var(--dura) ease-in-out var(--va) infinite; }
 @keyframes mi-prende { 0%, 22%, 100% { opacity: 0; } 5%, 12% { opacity: 1; } }
 .mi-flota { transform-origin: 50% 90%; animation: mi-flota var(--dura) ease-in-out var(--va) infinite; }
 @keyframes mi-flota { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(calc(var(--e) * 1.5)) rotate(3deg); } }
@@ -43,8 +54,8 @@
 @keyframes mi-mece { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 .mi-flamea { transform-origin: 50% 0; animation: mi-flamea var(--dura) ease-in-out var(--va) infinite; }
 @keyframes mi-flamea { 0%, 100% { transform: skewX(-7deg) scaleY(1); } 50% { transform: skewX(9deg) scaleY(.9); } }
-.mi-haz { transform-origin: 100% 50%; animation: mi-haz var(--dura) ease-in-out var(--va) infinite; }
-.mi-derecha { transform-origin: 0 50%; }
+.mi-haz { background: linear-gradient(270deg, rgba(255, 240, 200, .72), transparent); clip-path: polygon(100% 45%, 100% 55%, 0 100%, 0 0); transform-origin: 100% 50%; animation: mi-haz var(--dura) ease-in-out var(--va) infinite; }
+.mi-derecha { background: linear-gradient(90deg, rgba(255, 240, 200, .72), transparent); clip-path: polygon(0 45%, 0 55%, 100% 100%, 100% 0); transform-origin: 0 50%; }
 @keyframes mi-haz { 0%, 100% { transform: scaleX(0); opacity: 0; } 50% { transform: none; opacity: 1; } }
 
 /* ---------- La fila de micros ---------- */
@@ -60,25 +71,45 @@
 [data-cerca] .mi-carga { animation: mi-carga .46s ease-in-out infinite; }
 [data-cerca] .mi-carga:nth-child(2n) { animation-delay: -.23s; }
 @keyframes mi-carga { 0%, 100% { transform: rotate(-3deg); } 50% { transform: translateY(calc(var(--u) * -2)) rotate(3deg); } }
-.mi-gente { position: absolute; overflow: hidden; transform-origin: 50% 100%; --fig: #f6efe2; --fig-medio: #bda98b; --fig-sombra: #dcd0bb; --fig-detalle: #171126; --fig-borde: #171126; }
-.mi-gente > .fig { transform-origin: 50% 100%; inset: auto; left: -3%; bottom: -22%; width: 106%; height: auto; }
-.mi-gente > .mi-llama { inset: auto; left: 6%; bottom: -8%; width: 88%; height: auto; }
-[data-cerca] .mi-gente > svg { animation: mi-respira 1.5s steps(2) infinite; }
-[data-cerca] .mi-gente:nth-of-type(2n) > svg { animation-delay: -.7s; }
+/* Detrás hay un asiento violeta y la sombra de adentro, en los dos temas: el contorno va lila claro, que se separa de los dos. */
+.mi-gente { position: absolute; overflow: hidden; border-radius: calc(var(--u) * 3.4); transform-origin: 50% 100%; --fig-borde: #d9ceff; }
+:is(.mi-gente, .mi-asoma) > .fig { position: absolute; transform-origin: 50% 100%; inset: auto; left: -3%; bottom: -22%; width: 106%; height: auto; }
+[data-cerca] .mi-gente > * { animation: mi-respira 1.5s ease-in-out infinite; }
+[data-cerca] .mi-gente:nth-of-type(2n) > * { animation-delay: -.7s; }
 @keyframes mi-respira { 50% { transform: translateY(6%); } }
-.mi-gente[data-hola] { overflow: visible; z-index: 3; }
-.mi-micro .mi-gente[data-hola] > .fig { animation: mi-asoma .9s cubic-bezier(.3, 1.5, .5, 1) both; }
-@keyframes mi-asoma { 0%, 100% { transform: none; } 20%, 80% { transform: translateY(-24%) scale(1.36); } 40% { transform: translateY(-24%) scale(1.36) rotate(-5deg); } 60% { transform: translateY(-24%) scale(1.36) rotate(5deg); } }
+/* Quien saluda se agacha en su asiento, y su copia sale por la ventanilla: va delante de la chapa y se corta al ras del antepecho (`saludo.ts`). */
+.mi-micro .mi-gente[data-hola] > .fig { animation: mi-agacha .9s ease-in both; }
+@keyframes mi-agacha { 0%, 100% { transform: none; } 9%, 93% { transform: translateY(92%); } }
+.mi-asoma { position: absolute; z-index: 3; clip-path: inset(-300% -80% 0); --fig-borde: #d9ceff; }
+.mi-asoma > .fig { animation: mi-asoma .9s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes mi-asoma { 0%, 7%, 95%, 100% { transform: translateY(92%); } 25%, 82% { transform: translateY(-24%) scale(1.36); } 44% { transform: translateY(-24%) scale(1.36) rotate(-5deg); } 63% { transform: translateY(-24%) scale(1.36) rotate(5deg); } }
 /* El logo de Stellar es su archivo: va a su proporción, sin filtros ni efectos. */
 .mi-stellar { position: absolute; display: block; }
-.mi-placa { position: absolute; background: #fff6e9; overflow: hidden; }
-.mi-placa canvas { position: absolute; left: 3%; top: 7%; width: 94%; height: 86%; object-fit: contain; }
-.mi-rueda { position: absolute; width: calc(var(--u) * 19); height: calc(var(--u) * 19); overflow: hidden; }
-.mi-rueda > svg { inset: 0 auto 0 0; width: 200%; animation: mi-cuadros .16s steps(2) infinite; }
-.mi-humo { position: absolute; left: calc(var(--u) * -4); bottom: calc(var(--u) * 8); width: calc(var(--u) * 7); height: calc(var(--u) * 7); background: #f6efe2; opacity: 0; animation: mi-humo 1.2s steps(6) infinite; }
+/* Un pedazo de una de sus hojas (`imagenes.ts`), en su lugar. */
+.mi-hoja { position: absolute; background-repeat: no-repeat; background-size: calc(var(--u) * 134) auto; }
+.mi-placa, .mi-placa-lisa { position: absolute; border-radius: calc(var(--u) * 2.8); }
+.mi-placa-lisa { background: #fff6e9; }
+/* El esmalte de la placa, adentro de su marco, cuando el logo pide otro color que la crema (`logo-del-micro.ts`). */
+.mi-placa::before { content: ""; position: absolute; inset: calc(var(--u) * .58) calc(var(--u) * .65) calc(var(--u) * .88); border-radius: calc(var(--u) * 1.5); background: var(--placa, transparent); }
+.mi-placa-sombra { background-size: calc(var(--u) * 98) auto; filter: drop-shadow(0 calc(var(--u) * .7) calc(var(--u) * .5) rgba(42, 24, 64, .4)); }
+.mi-placa canvas { position: absolute; inset: calc(var(--u) * .9) calc(var(--u) * .65); width: calc(100% - var(--u) * 1.3); height: calc(100% - var(--u) * 1.8); object-fit: contain; }
+/* Lo de abajo de la chapa toma el color de la calle: así el micro está en ese lugar y no pegado encima. */
+.mi-aire { position: absolute; background: linear-gradient(transparent 58%, var(--aire, transparent)); opacity: .42; }
+.mi-sombra { position: absolute; left: calc(var(--u) * -3); top: calc(var(--u) * 69); width: calc(var(--u) * 134); height: calc(var(--u) * 11); background: radial-gradient(calc(var(--u) * 10) calc(var(--u) * 1.5) at 20.9% 70%, rgba(20, 10, 32, .6), rgba(20, 10, 32, 0)), radial-gradient(calc(var(--u) * 10) calc(var(--u) * 1.5) at 77.6% 70%, rgba(20, 10, 32, .6), rgba(20, 10, 32, 0)), radial-gradient(closest-side, rgba(42, 24, 64, .62), rgba(42, 24, 64, .4) 62%, rgba(42, 24, 64, 0)); }
+/* Lo que alumbran los faros: un haz que se abre y se apaga. */
+.mi-luz { opacity: var(--faros, 1); position: absolute; left: calc(var(--u) * 122); top: calc(var(--u) * 26); width: calc(var(--u) * 66); height: calc(var(--u) * 52); background: radial-gradient(ellipse 100% 92% at 0 47%, rgba(255, 236, 170, .62), rgba(255, 233, 168, .22) 45%, rgba(255, 233, 168, 0) 78%); clip-path: polygon(0 41%, 100% 0, 100% 100%, 0 54%); }
+/* La rueda gira lo que avanza la calle: una vuelta es lo que mide su goma. La luz no gira con ella. */
+.mi-rueda { position: absolute; }
+.mi-rueda::before { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(circle, #fff0dc 0 48%, #2a1f45 50%); }
+.mi-gira { animation: mi-gira 1.2s linear infinite; }
+@keyframes mi-gira { to { transform: rotate(360deg); } }
+.mi-humo { position: absolute; left: calc(var(--u) * -7); bottom: calc(var(--u) * 5); width: calc(var(--u) * 8); height: calc(var(--u) * 8); border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, #f3ead9 45%, #cdbccf); opacity: 0; animation: mi-humo 1.2s linear infinite; }
 .mi-humo + .mi-humo { animation-delay: -.6s; }
 @keyframes mi-humo { from { transform: scale(.3); opacity: .5; } to { transform: translate(calc(var(--u) * -26), calc(var(--u) * -12)) scale(1.3); opacity: 0; } }
-.mi-reflejo { position: absolute; left: 0; right: 0; top: calc(100% - var(--u) * 1); height: 100%; transform: scaleY(-1); opacity: .34; }
+.mi-reflejo { position: absolute; left: 0; right: 0; top: calc(100% - var(--u) * 1); height: 100%; transform: scaleY(-1); opacity: .34; animation: mi-refleja .3s .32s ease-out backwards; }
+/* El reflejo aparece cuando el agua ya pasó por debajo del micro: en la calle del lugar que se va no hay nada que refleje. */
+@keyframes mi-refleja { from { opacity: 0; } }
+.mi-sin-letras { position: absolute; border-radius: calc(var(--u) * 3); background: currentColor; box-shadow: 0 0 calc(var(--u) * 1.5) currentColor; }
 
 /* El saludo: el nombre, arriba de quien se asoma. --corre lo mete en la pantalla si la ventanilla está en la punta. */
 .mi-globo { position: absolute; z-index: 4; bottom: calc(var(--u) * 67); width: max-content; max-width: calc(100vw - 20px); padding: .12em .6em .22em; border-radius: .5em; background: #fff6e9; color: #171126; font-size: clamp(20px, 3.6vh, 44px); font-weight: 900; line-height: 1.25; letter-spacing: -.01em; white-space: nowrap; animation: mi-globo .9s cubic-bezier(.3, 1.5, .5, 1) both; }
@@ -88,10 +119,11 @@
 
 /* Con mucha gente cada saludo es de otro micro: llega más rápido, y el nombre sale recién cuando ya está casi al medio. */
 .mi[data-rapida] .mi-fila { transition-duration: .42s; }
-.mi[data-rapida] .mi-globo, .mi[data-rapida] .mi-micro .mi-gente[data-hola] > .fig { animation-duration: .7s; animation-delay: .2s; }
+.mi[data-rapida] .mi-globo, .mi[data-rapida] :is(.mi-gente[data-hola], .mi-asoma) > .fig { animation-duration: .7s; animation-delay: .2s; }
 
 /* El nombre del lugar, como el de un nivel. El contorno va en una copia de atrás, así se ve igual en todos los navegadores. */
 .mi-nombre { position: absolute; left: max(16px, 4vw, env(safe-area-inset-left, 0px)); top: var(--tope); color: #fffaf0; font-size: clamp(34px, min(12vh, 12vw), 132px); font-weight: 900; line-height: 1; letter-spacing: -.04em; white-space: nowrap; }
+.mi[data-justo] .mi-nombre { font-size: min(clamp(30px, 10vw, 60px), var(--cabe, 60px)); }
 .mi-nombre span { position: relative; isolation: isolate; display: inline-block; white-space: pre; animation: mi-letra .42s cubic-bezier(.3, 1.6, .5, 1) calc(var(--i) * 30ms + .2s) both; }
 .mi-nombre span::before { content: attr(data-l); position: absolute; left: 0; top: 0; z-index: -1; color: #171126; -webkit-text-stroke: .2em #171126; text-shadow: 0 .08em 0 #171126; }
 @keyframes mi-letra { from { transform: translateY(40%) scale(.3); opacity: 0; } }
@@ -113,11 +145,11 @@
 .mi[data-quieto] *, .mi[data-quieto] *::before, .mi[data-quieto] *::after { animation: none !important; transition: none !important; }
 .mi[data-quieto] :is(.mi-haz, .mi-humo) { display: none; }
 .mi[data-quieto] .mi-cruza { transform: translate3d(46vw, 0, 0); }
-.mi[data-quieto] .mi-vuelve { transform: translate3d(12vw, 0, 0); }
+.mi[data-quieto] .mi-vuelve { transform: translate3d(64vw, 0, 0); }
 .mi[data-quieto] .mi-plano { transform: translate3d(var(--quieto-en, 0), 0, 0); }
 /* En un equipo justo se queda sin humo, sin faro y con el brinco solo en el micro del medio. */
 .mi[data-liviano] :is(.mi-humo, .mi-haz) { display: none; }
-.mi[data-liviano] .mi-micro:not([data-cerca]) :is(.mi-brinco, .mi-rueda > svg) { animation: none; }
+.mi[data-liviano] .mi-micro:not([data-cerca]) :is(.mi-brinco, .mi-gira) { animation: none; }
 
 /* ---------- Lo que se lee encima. Es la espera de siempre, con las mismas palabras: acá solo cambia dónde va y cómo se ve ---------- */
 .espera.con-micro {
@@ -152,7 +184,7 @@ body .espera.con-micro > .espera-qr img { box-sizing: border-box; width: var(--l
 body .espera.con-micro > .espera-qr[data-estado="listo"] figcaption:not([hidden]) { display: block; max-width: var(--lado-qr, 200px); color: #fffaf0; font-size: clamp(17px, 3vh, 38px); font-weight: 900; line-height: 1.1; letter-spacing: -.02em; text-align: center; text-wrap: balance; }
 body .espera.con-micro > .espera-qr figcaption::before { display: none; }
 .espera.con-micro.espectador .espera-top .sticker { padding: 6px 14px; border: 0; border-radius: 12px; box-shadow: none; font-size: clamp(14px, 1.7vw, 26px); }
-.espera.con-micro[data-qr-justo] > .espera-qr { padding: 6px; border-radius: 14px; }
+.espera.con-micro[data-qr-justo] > .espera-qr { box-sizing: border-box; max-width: 52vw; padding: 6px; border-radius: 14px; }
 body .espera.con-micro[data-qr-justo] > .espera-qr[data-estado="listo"] > :not(img) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .espera.con-micro > .espera-qr :is(.espera-qr-estado, .espera-qr-anterior) { font-size: clamp(14px, 2.2vh, 20px); }
 .espera.con-micro > .espera-top > .logo-espera { padding: 8px 14px 8px 8px; border-radius: 16px; background: #171126; }

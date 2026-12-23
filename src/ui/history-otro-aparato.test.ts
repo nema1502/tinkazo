@@ -115,6 +115,54 @@ describe("Mis sorteos en el segundo aparato", () => {
     await hasta(() => expect(vacia()).toBe("Todavía no hay sorteos."));
   });
 
+  it("si ni siquiera baja el código que pregunta, tampoco queda buscando para siempre", async () => {
+    vi.stubEnv("VITE_LLAVE", "");
+    vi.doMock("../stellar/seals", () => {
+      throw new Error("no bajó");
+    });
+    try {
+      const hist = await import("./history");
+      const { anotarSinRespuesta } = await import("../ingreso/las-de-antes");
+      anotarSinRespuesta(TK);
+      hist.renderHistory(TK);
+      expect(vacia()).toBe("Buscando tus sorteos…");
+      await hasta(() => expect(vacia()).toBe("Todavía no hay sorteos."));
+    } finally {
+      vi.doUnmock("../stellar/seals");
+    }
+  });
+
+  it("si la primera pregunta falla y mientras tanto llegaron las cuentas de sus otros aparatos, pregunta otra vez con ellas", async () => {
+    const hist = await import("./history");
+    let falla: () => void = () => undefined;
+    let fallaLaOtra: () => void = () => undefined;
+    // La primera pregunta sale con una cuenta ya sabida, y queda en camino.
+    const { anotarMisCuentas } = await import("../llave/sin-resolver");
+    const { network } = await import("../stellar/config");
+    anotarMisCuentas(network.name, TK, [OTRA], localStorage);
+    h.cadena = new Promise<void>((r) => (falla = r));
+    h.caida = true;
+    hist.renderHistory(TK);
+    await hasta(() => expect(h.preguntas).toEqual([[OTRA]]));
+    await contesta([OTRA, C]);
+    expect(h.preguntas).toHaveLength(1);
+    // Falla, y sale otra con las dos cuentas. Mientras esa está en camino la pantalla sigue buscando: nunca dice que no hay.
+    const dichos = new Set<string | null>();
+    const mira = new MutationObserver(() => dichos.add(vacia()));
+    mira.observe(document.getElementById("hist-ninguno") as HTMLElement, { childList: true, characterData: true, subtree: true });
+    h.cadena = new Promise<void>((r) => (fallaLaOtra = r));
+    falla();
+    await hasta(() => expect(h.preguntas).toHaveLength(2));
+    expect([...(h.preguntas[1] ?? [])].sort()).toEqual([C, OTRA].sort());
+    expect(vacia()).toBe("Buscando tus sorteos…");
+    mira.disconnect();
+    expect(dichos.has("Todavía no hay sorteos.")).toBe(false);
+    // Falla también, con las mismas cuentas: no insiste sola, y deja de decir que los busca.
+    fallaLaOtra();
+    await hasta(() => expect(vacia()).toBe("Todavía no hay sorteos."));
+    expect(h.preguntas).toHaveLength(2);
+  });
+
   it("en un armado sin el ingreso propio tampoco: si la cadena no contesta, deja de decir que los busca", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "");
     h.caida = true;

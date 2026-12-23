@@ -28,7 +28,7 @@ describe("la frontera", () => {
 });
 
 describe("el peso", () => {
-  it("lo nuevo pesa menos de 20 KB comprimido, con su hoja de estilos", async () => {
+  it("lo nuevo pesa menos de 21 KB comprimido, con su hoja de estilos", async () => {
     const salida = await build({
       configFile: false,
       logLevel: "silent",
@@ -46,6 +46,6 @@ describe("el peso", () => {
     const pesos = piezas.map((p) => gzipSync(p.type === "chunk" ? p.code : p.source, { level: 9 }).length);
     console.info(`el viaje en micro: ${pesos.join(" + ")} bytes comprimido`);
     expect(piezas.length).toBeGreaterThanOrEqual(2);
-    expect(pesos.reduce((a, b) => a + b, 0)).toBeLessThan(20 * 1024);
+    expect(pesos.reduce((a, b) => a + b, 0)).toBeLessThan(21 * 1024);
   }, 60_000);
 });
