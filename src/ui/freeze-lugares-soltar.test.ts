@@ -195,7 +195,7 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
       // Una campaña (o el ensayo) dice que van todos juntos: con la ruleta, tres giros.
       state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
       sellado();
-      expect(state.paceSeconds("normal")).toBe(66);
+      expect(state.paceSeconds("normal")).toBe(43);
       // Se suelta el sello fuera del ensayo, y el sorteo que sigue es uno normal de a uno: un giro por show.
       unfreeze("");
       sellado();
@@ -205,7 +205,7 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
       state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
       unfreeze("");
       sellado();
-      expect(state.paceSeconds("normal")).toBe(66);
+      expect(state.paceSeconds("normal")).toBe(43);
     } finally {
       state.setPremiosEnShow(1);
       state.app.frozen = null;

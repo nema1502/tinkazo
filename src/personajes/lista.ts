@@ -12,6 +12,15 @@ import { clave, SEPARADOR, type Clave } from "./clave";
 import { APELLIDO_PRIMERO, EN_DUDA, leerFila } from "./genero";
 import { armar, elegir, type Eleccion } from "./motor";
 
+/**
+ * Hasta cuántas personas se cuida que no haya dos iguales: hace falta mirar la lista entera, y con miles cada nombre que entra se
+ * hacía esperar. Con más, dos iguales no se notan y cada quien tiene la figura de su nombre.
+ */
+const SIN_REPETIR = 300;
+
+/** La clave con que se ve a cada persona en una pantalla, sean cuantas sean: la misma en la lista y en los juegos. */
+export const clavesParaVer = (nombres: readonly (string | null | undefined)[]): (Clave | null)[] => (nombres.length > SIN_REPETIR ? nombres.map((n) => clave(n)) : clavesDeLista(nombres));
+
 /** Una vuelta ya probada de un nombre. */
 interface Intento {
   readonly clave: Clave;
@@ -69,16 +78,16 @@ function formatosDe(nombres: readonly (string | null | undefined)[], claves: rea
   const total = claves.filter((k) => k !== null).length;
   const enMayusculas = nombres.map((nombre) => (nombre ?? "") === (nombre ?? "").toUpperCase());
   const mezclada = claves.some((k, i) => k !== null && !enMayusculas[i]);
-  const votos = { comunes: 0, enMayusculas: 0 };
+  const votos = [0, 0];
   // Un curso en mayúsculas pegado junto con la profe vota aparte: los adultos no le dan vuelta la lista a nadie.
-  const grupos = claves.map((k, i): keyof typeof votos | null => {
-    if (k === null) return null;
-    const fila = leerFila(k), grupo = mezclada && enMayusculas[i] && fila.palabras.length > 1 ? "enMayusculas" : "comunes";
-    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo] += fila.voto;
+  const grupos = claves.map((k, i) => {
+    if (k === null) return 0;
+    const fila = leerFila(k), grupo = +(mezclada && !!enMayusculas[i] && fila.palabras.length > 1);
+    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo]! += fila.voto;
     return grupo;
   });
   return grupos.map((grupo) => {
-    const suma = grupo ? votos[grupo] : 0;
+    const suma = votos[grupo]!;
     // Hace falta más de una fila de cada cuatro para el apellido primero, y más de una de cada ocho para el nombre primero.
     if (suma > 1 + total / 4) return SEPARADOR + APELLIDO_PRIMERO;
     return suma < -3 - total / 8 ? "" : SEPARADOR + EN_DUDA;

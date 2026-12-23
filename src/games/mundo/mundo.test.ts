@@ -118,6 +118,21 @@ describe("mundoShow", () => {
     expect(listo).toBe(1);
   });
 
+  it("la carrera, que espera el golpe con su foto de llegada, dice qué está pasando y no nombra a nadie, termine como termine la recta", async () => {
+    const { mundoShow } = await import("./index");
+    for (const azar of ["5ab3c1d2", "1c0ffee0", "9d41e7b3", "07f2a6c8"]) {
+      let listo = 0, dicho = "";
+      await mundoShow("race", NOMBRES, [2], { ...beacon, randomness: azar.repeat(8) }, () => listo++);
+      for (let t = 0; t < 90 && !document.querySelector(".mundo-ganador"); t += 0.1) {
+        dicho = document.getElementById("commentary")?.textContent ?? "";
+        correr(0.1);
+      }
+      expect(dicho, azar).toBe("¡Foto finish!");
+      correr(8);
+      expect(listo).toBe(1);
+    }
+  });
+
   it("con movimiento reducido no hay show: va al resultado", async () => {
     reducido = true;
     const { mundoShow } = await import("./index");
@@ -136,6 +151,8 @@ describe("mundoShow", () => {
     expect(listo).toBe(0);
     expect(document.querySelector(".mundo-ganador")).toBeNull();
     expect(nombresALaVista().length).toBeGreaterThan(1);
+    // Corona a su propio tiempo: ni la sala ni el celular dan por hecho que van a la par.
+    expect(hora.estadoDelShow()?.aSuTiempo).toBe(true);
     hora.soltarElFinal();
     correr(15);
     expect(listo).toBe(1);

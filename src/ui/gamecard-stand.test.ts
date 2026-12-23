@@ -13,7 +13,7 @@ import { showGameCard } from "./gamecard";
  */
 
 /** Los diez del selector y la tómbola. */
-const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "tombola"];
+const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "bolillas", "tombola"];
 
 /** Lo que el stand no dice: ganar, premio, sello ni número público. */
 const PROHIBIDO = /\bgan\p{L}*|premio|sell|n[uú]mero p[uú]blico|\bwin(s|ner|ners|ning)?\b|prize|seal|public number/iu;
@@ -68,24 +68,31 @@ describe("la tarjeta de cómo se juega en el stand", () => {
 
   it("dice quién sale, con una persona: la regla de cada juego con la palabra sale", () => {
     setLang("es");
-    expect(leer("race", 1, true).regla).toBe("Sale la primera llama que cruza la meta.");
+    expect(leer("race", 1, true).regla).toBe("Sale la primera llama que llega a la fiesta.");
     expect(leer("wheel", 1, true).regla).toBe("Sale el gajo que queda bajo la flecha.");
-    expect(leer("trompo", 1, true).regla).toBe("Los trompos chocan y se sacan. Sale el último que baila.");
+    expect(leer("trompo", 1, true).regla).toBe("Que tu trompo no deje de bailar: sale el último.");
     setLang("en");
-    expect(leer("race", 1, true).regla).toBe("The first llama across the finish line is picked.");
-    expect(leer("sapo", 1, true).regla).toBe("The hole where the last ring drops is picked.");
+    expect(leer("race", 1, true).regla).toBe("The first llama to reach the party is picked.");
+    expect(leer("sapo", 1, true).regla).toBe("The frog that keeps the ring is picked and brings the rain.");
+  });
+
+  it("en Bolillas salir es irse del círculo: quien sale sorteado es quien se queda, y la regla no lo dice al revés", () => {
+    for (const [l, cuantas, regla] of [["es", 1, "Queda la última canica en el círculo, y pinta todo el Salar."], ["es", 3, "Quedan las últimas canicas en el círculo."], ["en", 1, "The last marble in the circle is picked, and paints the whole salt flat."]] as const) {
+      setLang(l);
+      expect(leer("bolillas", cuantas, true).regla).toBe(regla);
+    }
   });
 
   it("con varias personas, los juegos que cuentan a cada una lo dicen, y los que cuentan a la primera suman la nota", () => {
     setLang("es");
     // Cuentan a cada una: su regla de varias, sin nota.
-    for (const juego of ["sapo", "teleferico", "chovena", "guajojo", "toborochi"] as const) {
+    for (const juego of ["sapo", "teleferico", "chovena", "guajojo", "toborochi", "trompo"] as const) {
       const v = leer(juego, 3, true);
       expect(v.extras, juego).toEqual([]);
       expect(v.regla, juego).not.toBe(leer(juego, 1, true).regla);
     }
     // Cuentan a la primera: la regla de siempre del juego y una nota con cuántas salen.
-    for (const juego of ["race", "trompo", "pinata", "oruro", "wheel"] as const) {
+    for (const juego of ["race", "pinata", "oruro", "wheel"] as const) {
       const v = leer(juego, 3, true);
       expect(v.regla, juego).toBe(leer(juego, 1, true).regla);
       expect(v.extras, juego).toEqual(["Salen 3 personas: el juego cuenta a la primera y el cartel del final las muestra a todas."]);
@@ -121,7 +128,9 @@ describe("la tarjeta de cómo se juega en el stand", () => {
     expect(v.regla).toMatch(/gana/i);
     expect(v.honesta).toBe(T.es.gcHonest);
     // Un juego que cuenta el primer premio suma la nota. (La ruleta ya no: con varios premios gira por cada uno, issue 424.)
-    expect(leer("trompo", 3, false).extras[0]).toBe(T.es.gcPrizesNote(3));
+    expect(leer("oruro", 3, false).extras[0]).toBe(T.es.gcPrizesNote(3));
+    // El trompo termina con todos los que ganan bailando: lo dice su regla.
+    expect(leer("trompo", 3, false)).toMatchObject({ regla: T.es.gcTrompoMany, extras: [] });
   });
 
   it("cada regla del stand existe en español y en inglés, sin punto y coma, punto medio ni comillas angulares", () => {

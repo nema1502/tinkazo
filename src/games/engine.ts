@@ -1,5 +1,5 @@
 import { precargarPista } from "../sonidos/pistas-enganche";
-import { juegoQueSeJuega, motorNuevo, params, type Game } from "../state";
+import { app, juegoQueSeJuega, motorNuevo, params, type Game } from "../state";
 import { permite3D, quiere3D, type Entorno3D } from "./permite3d";
 import { showDeNoche } from "./tema-del-show";
 import { ofrece3D } from "./tres/ofrecidos";
@@ -60,6 +60,15 @@ function precargarElMundo(juego: Game): Promise<void> {
   return import("./mundo").then((m) => m.precargarMundo(juego, deNoche)).catch(() => void (mundoPedido = ""));
 }
 
+let antesDeLaCarrera: Promise<typeof import("./llamas/carrera-3d-antes")> | null = null;
+/** Con la lista ya cerrada, la carrera en 3D va moldeando a su gente en los ratos libres (`carrera-3d-antes.ts`). Con otro juego, suelta lo que hizo. */
+function adelantarLaCarrera(juego: Game, nombres: readonly string[]): void {
+  if (juego !== "race") return void antesDeLaCarrera?.then((m) => m.soltarLoAdelantado(), () => undefined);
+  if (nombres.length < 2 || !usa3D(juego)) return;
+  antesDeLaCarrera ??= import("./llamas/carrera-3d-antes");
+  antesDeLaCarrera.then((m) => m.adelantar(nombres)).catch(() => void (antesDeLaCarrera = null));
+}
+
 /**
  * Baja el motor y el juego elegido sin arrancarlos: no crea nada, no toca el sorteo, y si falla no pasa nada, porque el show lo
  * vuelve a pedir. Antes se bajaba recién al tocar Sortear, con la sala mirando. Se baja una sola vez por página, también con
@@ -69,13 +78,14 @@ function precargarElMundo(juego: Game): Promise<void> {
  *
  * `prizes`: de cuántos premios es el sorteo. Con muchos, el sapo y la ruleta pasan a otro juego, y hay que bajar ese.
  */
-export function preloadGame(game: Game, people: number, prizes: number): void {
+export function preloadGame(game: Game, people: number, prizes: number, nombres: readonly string[] = app.frozen?.names ?? []): void {
   // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra.
   const g: Game = juegoQueSeJuega(game, people, prizes, true);
   // La pista de música del juego, si tiene y está prendida (`src/sonidos/pistas-enganche.ts`). Sin la bandera, nada.
   precargarPista(g);
   if (!motorNuevo()) return;
   void precargarElMundo(g);
+  adelantarLaCarrera(g, nombres);
   if (pedidos.has(g)) return;
   pedidos.add(g);
   if (!usePixi()) return;
@@ -88,21 +98,21 @@ export function preloadGame(game: Game, people: number, prizes: number): void {
 
 /** Cuánto se espera, como mucho, a que la página se aquiete: una que nunca para (una animación) baja igual. */
 const PLAZO_DE_REPOSO = 3000;
-let enReposo: { game: Game; people: number; prizes: number } | null = null;
+let enReposo: { game: Game; people: number; prizes: number; nombres: readonly string[] | undefined } | null = null;
 
 /**
  * Lo mismo, pero apenas hay lista y con la página quieta: no le saca la conexión ni el procesador a quien está escribiendo
  * nombres. Si el juego o la cantidad de gente cambian antes de que se aquiete, valen los últimos.
  */
-export function precargarConLista(game: Game, people: number, prizes: number): void {
+export function precargarConLista(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
   if (people < 2 || pedidos.has(juegoQueSeJuega(game, people, prizes, true))) return;
   const yaEspera = enReposo !== null;
-  enReposo = { game, people, prizes };
+  enReposo = { game, people, prizes, nombres };
   if (yaEspera) return;
   const bajar = (): void => {
     const ultimo = enReposo;
     enReposo = null;
-    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes);
+    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes, ultimo.nombres);
   };
   const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout?: number }) => number };
   if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(bajar, { timeout: PLAZO_DE_REPOSO });

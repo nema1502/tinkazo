@@ -6,7 +6,7 @@ import { seriesDelShow } from "./carrera-marcha-datos";
 import { ENSANCHE, VENTANAS_C } from "./carrera-obstaculos";
 import { ctxDe } from "./carrera-prueba";
 import { planCarrera, type Datos } from "./carrera-show";
-import { TAM3D, ZC } from "./carrera-3d-mapa";
+import { PISA, TAM3D, ZC } from "./carrera-3d-mapa";
 import { crearVistaObstaculos } from "./carrera-obstaculos-vista";
 import { formaDelGrupo } from "./carrera-filas";
 import { ABRE_DESDE, FRENADO, medioAncho3D, velocidadAlEcharse } from "./carrera-subfilas";
@@ -206,12 +206,39 @@ describe("la echada se abre hacia su lado", () => {
         const tr = crearTrayectorias(d, geo);
         const dos = 2 * medioAncho3D(geo.forma.esc);
         const abre = tr.apertura();
+        // En el celular parado las filas son de una o dos: nadie corre en la subfila de la que se echa y no se abre.
+        if (d.gente.every((p) => d.gente.filter((q) => tr.filaDe(q) === tr.filaDe(p)).length < ABRE_DESDE)) continue;
         // De la de su subfila (en δ) a la echada abierta, y de la echada a la subfila más cercana de la fila vecina.
         expect(abre - tr.delta(), `${w}x${h} con ${n}`).toBeGreaterThanOrEqual(PASA * dos - 1e-9);
         expect(geo.forma.altoFila - abre - tr.delta(), `${w}x${h} con ${n}`).toBeGreaterThanOrEqual(PASA * dos - 1e-9);
       }
     }
   });
+
+  it("las que corren pasan al lado de las que descansan, sin meterse en su lana ni en la de quien las monta", () => {
+    // Con las medidas de la llama de verdad. Antes pasaba casi en todas las echadas: ocho veces por ronda con treinta personas.
+    let echadas = 0;
+    const mal: string[] = [];
+    for (const [w, h] of [[1366, 768], [844, 390], [390, 844]] as const) for (const n of [14, 18, 24, 30]) for (const semilla of [1, 2, 3, 4, 5, 6]) {
+      const d = planCarrera(ctxDe(n, semilla)).datos, tr = crearTrayectorias(d, geometria(d, pantallaDe(w, h)));
+      for (const e of d.tiempos.echadas) {
+        echadas++;
+        const tocan = new Set<number>();
+        for (let t = e.t + 0.5; t < d.tCarriles; t += 0.1) {
+          const a = tr.posicion(e.quien, t), L = a.esc * TAM3D;
+          for (const q of d.gente) {
+            if (q === e.quien || (d.tiempos.cae.get(q) ?? Infinity) <= t) continue;
+            const b = tr.posicion(q, t);
+            if (Math.abs(a.x - b.x) < 0.95 * (PISA.atras + PISA.adelante) * L && Math.abs(a.y - b.y) < 2 * medioAncho3D(a.esc)) tocan.add(q);
+          }
+        }
+        if (tocan.size) mal.push(`${w}x${h} con ${n}, ronda ${semilla}: ${[...tocan]} por dentro de ${e.quien}`);
+      }
+    }
+    expect(echadas).toBeGreaterThan(900);
+    // En una fila muy llena, alguna vez dos no tienen por dónde: que siga siendo rarísimo.
+    expect(mal.length, mal.join(" | ")).toBeLessThanOrEqual(0.01 * echadas);
+  }, 30_000);
 
   it("al echarse no salta la velocidad: sale con la suya y frena parejo, con uno de los frenados", () => {
     let echadas = 0;

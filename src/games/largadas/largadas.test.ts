@@ -22,16 +22,21 @@ const vistaFalsa = () => ({
   destruir: () => undefined,
 });
 vi.mock("../llamas/carrera-3d", () => ({ crearVista3D: () => vistaFalsa() }));
+vi.mock("../llamas/carrera-3d-antes", () => ({ prepararLargada: () => Promise.resolve() }));
 vi.mock("../tres/trompo-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/sapo-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/pinata-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/guajojo-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/toborochi-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/bolillas-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/wheel-3d", () => ({ montaje: () => vistaFalsa() }));
 
 const ZONA: Zona = { x0: 66, y0: 12, x1: 294, y1: 165 };
 const CAJA = { canvas: {} } as unknown as Caja3D;
 const COLORES = [0xe93d9c, 0xff7a1a, 0x00a896, 0x6c4ce0, 0xffc629];
-const JUEGOS = ["carrera", "trompo", "sapo", "pinata", "guajojo", "toborochi"] as const;
+const JUEGOS = ["carrera", "trompo", "sapo", "pinata", "guajojo", "toborochi", "ruleta", "bolillas"] as const;
+/** En la piñata la gente son los caramelos de adentro, y en la ruleta, los gajos. */
+const SIN_FIGURAS = new Set<string>(["pinata", "ruleta"]);
 const cargar = async (j: (typeof JUEGOS)[number]): Promise<ArmarLargada> => (await import(`./${j}.ts`)).largada as ArmarLargada;
 const armar = async (j: (typeof JUEGOS)[number], personas: number): Promise<Largada> => (await cargar(j))({ caja: CAJA, tema: "oscuro", personas, colores: COLORES }) as Largada;
 const HORAS = [0, 0.7, 3.1, 9.4, 26, 61.3];
@@ -67,7 +72,7 @@ describe.each(JUEGOS)("la largada de %s", (juego) => {
 
   it("dice dónde está cada figura en cada hora, aunque su nombre no entre: así se mira que nadie avance", async () => {
     const l = await armar(juego, 6);
-    expect(l.figuras).toBe(juego === "pinata" ? 0 : 6);
+    expect(l.figuras).toBe(SIN_FIGURAS.has(juego) ? 0 : 6);
     for (const t of HORAS) {
       l.cuadro(t, 360, 250, ZONA);
       for (let i = 0; i < l.figuras; i++) expect(l.lugar ? l.lugar(i) : l.cabeza(i), `${i} a la hora ${t}`).not.toBeNull();
@@ -83,17 +88,23 @@ describe.each(JUEGOS)("la largada de %s", (juego) => {
       for (const clave of ["ganadora", "ganador", "campeona", "tau", "golpe", "adentro", "rotura"]) if (clave in e) expect(e[clave], clave).toBe(-1);
       if ("corona" in e) expect(e.corona).toBeLessThanOrEqual(0);
       expect(e.borla ?? null).toBeNull();
+      // La ruleta: ningún gajo que gana, los foquitos sin prenderse todos y el cartel que no sale nunca.
+      expect([e.ganan ?? null, e.encendidos ?? false, e.marcas ?? null, e.tCorona ?? Infinity]).toEqual([null, false, null, Infinity]);
       for (const lista of ["impactos", "polvos", "golpes", "efectos", "cracs", "car"]) if (lista in e) expect(e[lista], lista).toEqual([]);
       for (const a of (e.agujeros as { lit: number }[] | undefined) ?? []) expect(a.lit).toBe(0);
       for (const a of (e.argollas as { ultima: boolean; estado: string }[] | undefined) ?? []) expect([a.ultima, a.estado]).toEqual([false, "rueda"]);
       for (const f of (e.flores as { suelo: boolean; cae: number; brillo: number; escala: number }[] | undefined) ?? []) expect([f.suelo, f.cae, f.brillo, f.escala]).toEqual([false, 0, 0, 1]);
-      for (const p of (e.gente as { sentado?: number; velocidad?: number; momento?: unknown }[] | undefined) ?? []) expect([p.sentado ?? 0, p.velocidad ?? 0, p.momento ?? null]).toEqual([0, 0, null]);
+      for (const p of (e.gente as { sentado?: number; velocidad?: number; momento?: { kind: string } | null }[] | undefined) ?? []) {
+        // Lo único que puede pasar es un saltito en su lugar.
+        const kind = p.momento?.kind ?? null;
+        expect([p.sentado ?? 0, p.velocidad ?? 0, kind === "brinco" ? null : kind]).toEqual([0, 0, null]);
+      }
     }
   });
 
   it("dibuja una figura por persona hasta su tope, y con la lista vacía hay gente igual", async () => {
     const vacia = await armar(juego, 0);
-    if (juego === "pinata") return expect(vacia.figuras).toBe(0);
+    if (SIN_FIGURAS.has(juego)) return expect(vacia.figuras).toBe(0);
     expect(vacia.figuras).toBeGreaterThanOrEqual(5);
     for (const n of [2, 3, 8, 12]) expect((await armar(juego, n)).figuras, String(n)).toBe(n);
     const muchas = (await armar(juego, 200)).figuras;
@@ -121,8 +132,9 @@ describe("cada una en su lugar", () => {
       const r = reposo(i, t);
       expect(r.salto).toBeGreaterThanOrEqual(0);
       expect(r.salto).toBeLessThanOrEqual(SALTO);
-      // Las patas quedan casi quietas: la fase apenas se mueve.
-      expect(Math.abs(r.fase + 0.45)).toBeLessThanOrEqual(0.161);
+      // En el aire solo mientras dura el saltito: con las cuatro juntas, arriba en el medio y en el piso al empezar y al terminar.
+      if (r.brinca === null) expect(r.salto).toBe(0);
+      else expect(r.salto).toBeCloseTo(SALTO * Math.sin(Math.PI * r.brinca), 9);
     }
     const l = await armar("carrera", 9);
     const lugares = new Set<string>();
@@ -134,15 +146,14 @@ describe("cada una en su lugar", () => {
   });
 
   it("ninguna pezuña queda bajo el piso ni flotando, y con dos filas cada una va por su carril", async () => {
-    const { apoyo, lugarDeSalida, TOPE_LLAMAS } = await import("./carrera");
-    // La pezuña es una caja de 7 por 3,4 en la punta de una pata que gira desde la cadera (`crearLlama3D`), agrandada 1,45.
-    const masBaja = (fase: number): number => Math.min(...[0, 0.9, Math.PI, Math.PI + 0.9].flatMap((d) => {
-      const a = -0.55 * Math.sin(fase + d);
-      return [-2.7, 4.3].map((x) => 1.45 * (30 + x * Math.sin(a) - 32.2 * Math.cos(a)));
-    }));
-    for (let f = -0.65; f <= -0.25; f += 0.01) {
-      expect(masBaja(f) + apoyo(f), f.toFixed(2)).toBeGreaterThanOrEqual(-1e-9);
-      expect(masBaja(f) + apoyo(f), f.toFixed(2)).toBeLessThan(1.5);
+    const { lugarDeSalida, TOPE_LLAMAS } = await import("./carrera"), { postura, QUIETA } = await import("../llamas/llama-marcha");
+    for (let t = 0; t < 20; t += 0.13) for (const y of postura(QUIETA, null, t, 0.3).cascoY) expect(Math.abs(y), `${t}`).toBeLessThan(1e-6);
+    // En el saltito, contando lo que sube el cuerpo entero: ninguna se hunde, y en lo más alto están las cuatro en el aire.
+    const { SALTO: sube } = await import("./carrera");
+    for (let p = 0; p <= 1; p += 0.02) {
+      const pies = postura(QUIETA, { kind: "brinco", p }, 3, 0.3).cascoY.map((y) => y + (sube / 1.45) * Math.sin(Math.PI * p));
+      for (const y of pies) expect(y, `${p}`).toBeGreaterThan(-0.5);
+      if (p > 0.35 && p < 0.65) for (const y of pies) expect(y, `${p}`).toBeGreaterThan(5);
     }
     for (let n = 9; n <= TOPE_LLAMAS; n++) {
       const adelante = new Set(Array.from({ length: Math.ceil(n / 2) }, (_, i) => lugarDeSalida(i, n).y));
@@ -151,7 +162,7 @@ describe("cada una en su lugar", () => {
   });
 
   it("el nombre de una llama se apoya donde llega su cabeza en lo más alto del saltito: el mismo lugar salte o no", async () => {
-    const { reposo, apoyo, SALTO, MAS_ALTO, ALTO_LLAMA } = await import("./carrera");
+    const { reposo, SALTO, ENVION, ALTO_LLAMA } = await import("./carrera"), { postura, QUIETA: parada } = await import("../llamas/llama-marcha");
     // Una llama vista desde el costado: la cabeza sube con su salto y el alto no cambia.
     const ALTO = 80;
     pantalla = (i) => {
@@ -164,17 +175,25 @@ describe("cada una en su lugar", () => {
       l.cuadro(t, 360, 250, ZONA);
       for (let i = 0; i < 6; i++) {
         salto = Math.max(salto, reposo(i, t).salto);
-        expect(reposo(i, t).salto + apoyo(reposo(i, t).fase)).toBeLessThanOrEqual(MAS_ALTO);
-        expect(l.cabeza(i)?.y).toBeCloseTo(60 - (MAS_ALTO * ALTO) / ALTO_LLAMA, 6);
+        expect(l.cabeza(i)?.y).toBeCloseTo(60 - ((SALTO + ENVION) * ALTO) / ALTO_LLAMA, 6);
         expect(l.lugar?.(i)?.y as number).toBeGreaterThanOrEqual((l.cabeza(i)?.y as number) - 1e-6);
       }
     }
+    // Y el cuerpo que se empina en el aire no lleva la cabeza más arriba que eso: dónde queda la punta de las orejas, siguiendo los huesos.
+    const orejas = (q: ReturnType<typeof postura>): number => 16 * Math.sin(q.cuerpoRot) + 42 * Math.cos(q.cuerpoRot) + q.cuerpoY + 50 * Math.cos(q.cuerpoRot + q.cuello);
+    let quieta = 0, brinca = 0;
+    for (let t = 0; t < 12; t += 0.17) {
+      quieta = Math.max(quieta, orejas(postura(parada, null, t, 0.3)));
+      for (let p = 0; p <= 1; p += 0.02) brinca = Math.max(brinca, orejas(postura(parada, { kind: "brinco", p }, t, 0.3)));
+    }
+    expect(brinca).toBeGreaterThan(quieta);
+    expect((brinca - quieta) * 1.45).toBeLessThanOrEqual(ENVION);
     // En ese rato hubo saltos de verdad.
     expect(salto).toBeGreaterThan(SALTO * 0.9);
   });
 
   it("en Navidad el nombre se apoya arriba de la punta del gorro, y la escena le deja ese lugar", async () => {
-    const { GORRO, MAS_ALTO, ALTO_LLAMA } = await import("./carrera");
+    const { GORRO, SALTO, ENVION, ALTO_LLAMA } = await import("./carrera");
     const conCarrera = async (navidad: boolean) => {
       const l = (await cargar("carrera"))({ caja: CAJA, tema: "oscuro", personas: 3, colores: COLORES, navidad }) as Largada;
       l.cuadro(1, 360, 250, ZONA);
@@ -189,7 +208,7 @@ describe("cada una en su lugar", () => {
     expect(GORRO).toBeGreaterThan(102 / 92 - 1);
     expect(con.l.lugar?.(1)?.y).toBeCloseTo(y - alto * GORRO, 6);
     // Lo que todavía puede subir desde donde está en este cuadro.
-    const falta = MAS_ALTO - ((recibido.at(-1)?.gente as { salto: number }[])[1]?.salto ?? 0);
+    const falta = SALTO + ENVION - ((recibido.at(-1)?.gente as { salto: number }[])[1]?.salto ?? 0);
     expect(con.l.cabeza(1)?.y).toBeCloseTo(y - alto * (GORRO + falta / ALTO_LLAMA), 6);
     expect(sin.l.lugar?.(1)?.y).toBe(y);
     // Con más alto que mostrar, la cámara se aleja: si no, los nombres no entrarían en la carta.
@@ -214,26 +233,26 @@ describe("cada una en su lugar", () => {
     }
   });
 
-  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega al palo del chico", async () => {
+  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega a donde la busca quien pega", async () => {
     const { alturaDeLaArgolla, ojoDeLaRana } = await import("./sapo");
-    const { lugarDeLaPinata, LUGAR_DEL_CHICO } = await import("./pinata");
+    const { lugarDeLaPinata, BUSCA } = await import("./pinata");
     for (let t = 0; t < 40; t += 0.03) {
       // Con los ojos, la rana llega a 0,48.
       expect(alturaDeLaArgolla(t)).toBeGreaterThan(1);
       expect(ojoDeLaRana(t)).toBeGreaterThanOrEqual(0.149);
-      // El palo mide unos 115 por la escala del chico, desde la mano: apunta para arriba y no pasa de acá.
+      // Quien pega se para a un palo de `BUSCA`. Que la punta no toque la piñata entera se mide en `pinata-3d.test.ts`.
       const p = lugarDeLaPinata(t);
-      expect(p.x - 78 * 1.35).toBeGreaterThan(LUGAR_DEL_CHICO + (20 + 115 * Math.cos(0.88)) * 1.25);
+      expect(p.x).toBeGreaterThan(BUSCA + 30);
       expect(Math.abs(p.x)).toBeLessThan(25);
     }
   });
 
   it("quienes esperan al Guajojó tienen su lugar, y las flores se mecen sin caerse", async () => {
-    const { lugarEnElSendero } = await import("./guajojo");
+    const { lugarEnElAgua } = await import("./guajojo");
     for (let n = 2; n <= 12; n++) {
-      const ls = Array.from({ length: n }, (_, i) => lugarEnElSendero(i, n));
-      for (const l of ls) expect(Math.abs(l.x)).toBeLessThanOrEqual(0.7);
-      ls.forEach((a, i) => ls.slice(i + 1).forEach((b) => expect(a.z !== b.z || Math.abs(a.x - b.x) > 0.2, `${n}`).toBe(true)));
+      // En el orden de la lista, de izquierda a derecha. La hoja de cada quien la cuida la prueba del 3D.
+      const ls = Array.from({ length: n }, (_, i) => lugarEnElAgua(i, n));
+      ls.forEach((x, i) => expect(Math.abs(x) <= 0.85 && (i === 0 || x > (ls[i - 1] as number)), `${n}`).toBe(true));
     }
     const { flor, brisa, TOPE_FLORES } = await import("./toborochi");
     const { disposicion, geoDe, puntoDe } = await import("../pixi/toborochi-arbol");
@@ -246,6 +265,88 @@ describe("cada una en su lugar", () => {
       }
     }
     for (let t = 0; t < 30; t += 0.1) expect(brisa(t).fuerza).toBeLessThan(0.3);
+  });
+});
+
+describe("la largada de Bolillas", () => {
+  it("nadie tiró todavía, cada quien tiene a su personaje, y todos entran en la carta en cualquier forma", async () => {
+    const { antesDeEmpezar, tomaDeLaCarta, TOPE_BOLILLAS, RESPIRA } = await import("./bolillas");
+    const { enPantalla, esParada, puestosEnRonda } = await import("../tres/bolillas-3d-mira");
+    for (const [w, h] of [[390, 462], [360, 250], [994, 768], [1280, 720], [1920, 1080]] as const) {
+      const zona: Zona = { x0: w * 0.1, y0: h * 0.12, x1: w * 0.9, y1: h * 0.72 };
+      for (let n = 2; n <= TOPE_BOLILLAS; n++) {
+        const toma = tomaDeLaCarta(w, h, zona, n);
+        for (const q of puestosEnRonda(n, esParada({ w, h }))) for (const alto of [0, q.alto * (1 + RESPIRA)]) {
+          const s = enPantalla(toma, { w, h }, [q.x, q.y + alto, q.z]);
+          expect(s.x).toBeGreaterThan(zona.x0 - 1);
+          expect(s.x).toBeLessThan(zona.x1 + 1);
+          expect(s.y).toBeGreaterThan(zona.y0 - 1);
+          expect(s.y).toBeLessThan(zona.y1 + 1);
+        }
+        const d = antesDeEmpezar(n);
+        expect([d.ganadores, d.tiros, d.oleadas]).toEqual([[], [], []]);
+      }
+    }
+    const nombres = ["Ana", "Beto", "Nora"], l = (await cargar("bolillas"))({ caja: CAJA, tema: "oscuro", personas: 3, colores: COLORES, nombres }) as Largada;
+    l.cuadro(1, 360, 250, ZONA);
+    expect(recibido.at(-1)?.nombres).toEqual(nombres);
+    const { personajesPara } = await import("./topes");
+    expect(personajesPara("bolillas", nombres)).toEqual(nombres);
+    expect(personajesPara("race", nombres)).toEqual([]);
+  });
+});
+
+describe("la ruleta", () => {
+  it("da vueltas siempre igual de despacio, sin frenar nunca, y la flecha apenas se dobla con cada perno", async () => {
+    const { PASEO, paseo } = await import("./ruleta");
+    for (let t = 0; t < 60; t += 0.05) {
+      expect(paseo(t + 0.05, 24).angulo - paseo(t, 24).angulo).toBeCloseTo(PASEO * 0.05, 9);
+      expect(Math.abs(paseo(t, 24).paleta)).toBeLessThanOrEqual(0.2);
+    }
+  });
+
+  it("en los gajos van todos con su nombre o todos con su cara, en el orden de la lista y con el color de cada uno", async () => {
+    const armarla = await cargar("ruleta"), nombres = ["Ana Flores", "Beto Rojas", "Carla Quispe", "Diego Paz", "Elena Vargas"];
+    const l = armarla({ caja: CAJA, tema: "claro", personas: 5, nombres, colores: COLORES }) as Largada;
+    l.cuadro(1, 360, 250, ZONA);
+    const gajos = recibido.at(-1)?.gajos as { color: number; nombre: string; cara?: string }[];
+    expect(gajos).toHaveLength(25);
+    gajos.forEach((g, j) => expect([g.color, g.cara]).toEqual([COLORES[j % 5], nombres[j % 5]]));
+    expect(new Set(gajos.map((g) => g.nombre === "")).size).toBe(1);
+    // Otra lista con la misma cantidad cambia las caras.
+    l.gente?.([...nombres].reverse());
+    l.cuadro(2, 360, 250, ZONA);
+    expect((recibido.at(-1)?.gajos as { cara: string }[])[0]?.cara).toBe("Elena Vargas");
+    expect(recibido.at(-1)?.gente).toEqual([...nombres].reverse());
+  });
+
+  it("con la lista vacía hay gente de muestra, y la misma escena sirve para cualquier cantidad", async () => {
+    const l = (await cargar("ruleta"))({ caja: CAJA, tema: "claro", personas: 0, nombres: [], colores: COLORES }) as Largada;
+    const gajos = (): unknown[] => {
+      l.cuadro(1, 360, 250, ZONA);
+      return recibido.at(-1)?.gajos as unknown[];
+    };
+    expect(gajos()).toHaveLength(24);
+    expect(recibido.at(-1)?.gente).toHaveLength(6);
+    // La gente de muestra no es nadie: no lleva nombre.
+    expect((gajos() as { nombre: string }[]).every((g) => g.nombre === "")).toBe(true);
+    for (const [n, segs] of [[5, 25], [18, 18], [40, 24]] as const) {
+      l.gente?.(Array.from({ length: n }, (_, i) => `Persona ${i + 1}`));
+      expect(gajos(), String(n)).toHaveLength(segs);
+      expect(recibido.at(-1)?.gente).toHaveLength(n);
+      expect([l.figuras, l.cabeza(0)]).toEqual([0, null]);
+    }
+  });
+
+  it("la rueda entera, con su flecha, entra en la parte libre de la carta y de la pantalla de la herramienta", async () => {
+    const { lugarDeLaRueda } = await import("./ruleta");
+    const cajas: [number, number, Zona][] = [
+      [360, 250, ZONA], [994, 768, { x0: 70, y0: 154, x1: 924, y1: 614 }], [1920, 1080, { x0: 134, y0: 216, x1: 1786, y1: 864 }], [390, 462, { x0: 10, y0: 166, x1: 380, y1: 370 }], [390, 700, { x0: 10, y0: 252, x1: 380, y1: 560 }],
+    ];
+    for (const [w, h, z] of cajas) {
+      const { R, cx, cy } = lugarDeLaRueda(w, h, z);
+      expect([cx - R > z.x0, cx + R < z.x1, cy - R * 1.1 > z.y0 - 1, cy + R < z.y1], `${w}x${h}`).toEqual([true, true, true, true]);
+    }
   });
 });
 
@@ -270,20 +371,21 @@ describe("la cámara fija", () => {
     const { CON_LARGADA } = await import("./indice");
     expect(CON_LARGADA).toHaveLength(JUEGOS.length);
     for (const g of CON_LARGADA) {
-      const archivo = g === "race" ? "carrera" : (g as (typeof JUEGOS)[number]);
+      const archivo = g === "race" ? "carrera" : g === "wheel" ? "ruleta" : (g as (typeof JUEGOS)[number]);
       for (const n of [2, 5, 11, 12, 13, 14, 15, 39, 40, 41, 300]) expect(figurasPara(g, n), `${g} con ${n}`).toBe((await armar(archivo, n)).figuras);
       // Con la lista vacía va gente de muestra: no es la misma escena que con esa cantidad de verdad.
       expect(figurasPara(g, 0), g).toBe(0);
       expect(figurasPara(g, 1), g).toBe(0);
     }
-    expect(figurasPara("wheel", 30)).toBe(0);
+    expect(figurasPara("quien", 30)).toBe(0);
   });
 
-  it("solo los juegos con su show en 3D tienen largada, y la ruleta, que todavía no la tiene, va con su imagen", async () => {
+  it("solo los juegos con su show en 3D tienen largada, y uno que no la tiene va con su imagen", async () => {
     const { CON_LARGADA, cargaDeLaLargada } = await import("./indice");
     const { JUEGOS_CON_3D } = await import("../tres/ofrecidos");
     for (const g of CON_LARGADA) expect(JUEGOS_CON_3D, g).toContain(g);
-    expect(cargaDeLaLargada("wheel")).toBeNull();
+    expect(typeof cargaDeLaLargada("wheel")).toBe("function");
+    expect(cargaDeLaLargada("luz")).toBeNull();
     expect(cargaDeLaLargada("constructor" as never)).toBeNull();
     expect(typeof cargaDeLaLargada("race")).toBe("function");
   });

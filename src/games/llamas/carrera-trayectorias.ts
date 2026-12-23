@@ -1,6 +1,6 @@
 import type { Caminata } from "./carrera-caminata";
 import { filaDeRango } from "./carrera-caminata";
-import { TAM3D } from "./carrera-3d-mapa";
+import { BRAZOS_AL_COSTADO, PISA, TAM3D } from "./carrera-3d-mapa";
 import { ECHADA_DUR, type Carriles, type Forma } from "./carrera-forma";
 import { CARRIL_DURA } from "./carrera-marcha";
 import { ENSANCHE } from "./carrera-obstaculos";
@@ -141,16 +141,14 @@ const suave5 = (v: number): number => {
 };
 
 /**
- * Cuánto se abre la echada desde la línea de su fila, en píxeles. Sin subfilas, 0,45 de fila, como siempre. Con subfilas, lo justo para
- * que la de su misma subfila pase al lado (δ más casi dos medios anchos), sin acercarse a la subfila más cercana de la fila vecina, y
- * repartiendo el aire por igual entre la de su subfila y la costura con la fila vecina cuando la fila es ancha: así, en el proyector y en
- * el escritorio, dos echadas de filas vecinas abiertas una hacia la otra tampoco se tocan.
+ * Cuánto se abre la echada desde la línea de su fila, en píxeles. Sin subfilas, 0,45 de fila, como siempre. Con subfilas, lo que hace
+ * falta para que la de su misma subfila pase al lado sin tocarla a ella ni a quien saluda desde su lomo. Nunca más de media fila: ahí queda
+ * justo en el medio, a la misma distancia de la subfila más cercana de la fila vecina. Dos echadas de filas vecinas que se abren una hacia
+ * la otra no entran las dos: de que no pase se ocupan las costuras (`acomodarCosturas`).
  */
 export function aperturaEchada(esc: number, altoFila: number, subfila: number = SUBFILA): number {
   if (!subfila) return ECHADA_COSTADO * altoFila;
-  const dos = 2 * medioAncho3D(esc);
-  const dl = deltaSubfila(esc, subfila);
-  return Math.min(altoFila - dl - PASA * dos, Math.max(dl + PASA * dos, (altoFila + dl) / 3));
+  return Math.min(altoFila / 2, deltaSubfila(esc, subfila) + medioAncho3D(esc) * (1 + BRAZOS_AL_COSTADO / PISA.medio));
 }
 
 /** Si dos echadas de filas vecinas, abiertas una hacia la otra, se tocarían: la fila es angosta para las dos aperturas. */
@@ -187,7 +185,7 @@ interface Caja {
 }
 const cajaDe = (x: number, y: number, esc: number): Caja => {
   const m = medioAncho3D(esc);
-  return { x0: x - 36 * esc * TAM3D, x1: x + 38 * esc * TAM3D, y0: y - m, y1: y + m };
+  return { x0: x - PISA.atras * esc * TAM3D, x1: x + PISA.adelante * esc * TAM3D, y0: y - m, y1: y + m };
 };
 /** Cuánto se enciman dos cajas: el área común sobre el área de la más chica. */
 const encimadas = (a: Caja, b: Caja): number => {

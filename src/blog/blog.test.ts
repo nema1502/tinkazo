@@ -62,6 +62,24 @@ describe("cómo se escribe una entrada", () => {
     for (const s of [ana, llama, cosa]) expect(s?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("quien gana lleva el resplandor que le da la página, y nadie más", () => {
+    const de = (gesto: string, premio = ""): string => dibujar("x.html", `<dibujo-persona nombre="Ana"${gesto}${premio}></dibujo-persona>`);
+    for (const variable of ["--fig-brillo", "--fig-brillo-2"]) {
+      expect(de(' gesto="gana"', ' premio="sorpresa"')).toContain(`stroke="var(${variable},none)"`);
+      for (const gesto of ["", ' gesto="saluda"']) expect(de(gesto)).not.toContain(variable);
+    }
+  });
+
+  it("los colores que una entrada le da a una figura son de los que la figura lee", () => {
+    const lee = dibujar("x.html", '<dibujo-persona nombre="Ana" gesto="gana" premio="sorpresa"></dibujo-persona>');
+    for (const [donde, css] of [["blog.css", leer("src/blog/blog.css")], ...ARCHIVOS.map((a) => [a, leer(`blog/${a}`)])]) {
+      const sobran = [...new Set([...(css ?? "").matchAll(/(--fig[a-z0-9-]*)\s*:/g)].map((m) => m[1] as string))].filter((v) => !lee.includes(`var(${v},`));
+      expect(sobran, donde).toEqual([]);
+    }
+    // Y quien gana en la guía de Luma trae los dos pasos del resplandor.
+    expect(leer("blog/luma.html")).toMatch(/\.oro \{[^}]*--fig-brillo:[^}]*--fig-brillo-2:/);
+  });
+
   it("una grilla de cuadritos con filas de distinto largo o con una letra que no es un color no pasa", () => {
     expect(trazosDeLaGrilla("kk\nkk")).toContain("M0 0h2v1H0z");
     expect(() => trazosDeLaGrilla("kk\nk")).toThrow(/distinto largo/);

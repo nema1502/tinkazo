@@ -23,6 +23,11 @@ export interface OpcionesLargada {
   tema: "claro" | "oscuro";
   /** Cuántas personas hay en la lista. 0 si todavía está vacía. */
   personas: number;
+  /**
+   * La lista, en su orden, para el juego que muestra la cara de cada persona. No dice nada del sorteo: es la misma que se ve en la
+   * herramienta. Sin ella, o vacía, va gente de muestra.
+   */
+  nombres?: readonly string[];
   /** Los colores de la casa: el de la persona i es `colores[i % colores.length]`, como en el show. */
   colores: readonly number[];
   /** La temporada de los juegos (los gorros y las luces de la carrera), la misma que tendría el show de ahora. */
@@ -41,6 +46,8 @@ export interface Largada {
   cabeza(i: number): Pantalla3D | null;
   /** Dónde cayó la figura `i` aunque su nombre no entre, para el auditor. Sin decirlo, lo mismo que `cabeza`. */
   lugar?(i: number): Pantalla3D | null;
+  /** Cambió la lista con la misma cantidad de gente: se vuelven a pintar las caras, sin rearmar la escena. */
+  gente?(nombres: readonly string[]): void;
   /** Suelta la escena. El contexto queda para el juego que sigue. */
   soltar(): void;
 }
@@ -51,6 +58,8 @@ export type ArmarLargada = (o: OpcionesLargada) => Largada | null;
 /** Lo que exporta cada archivo de esta carpeta. */
 export interface ModuloLargada {
   largada: ArmarLargada;
+  /** Lo pesado de armar, hecho antes en los ratos libres de la página. Mientras tanto queda la imagen. */
+  antes?(nombres: readonly string[]): Promise<void>;
 }
 
 /** Con la lista vacía se ve una largada con esta gente, sin nombres. */

@@ -75,7 +75,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
   try {
     const m = await conTope(traer(), tope, null);
     if (!m) return propia();
-    const plan = m.plan(contexto(game, m.textos, nombres, ganadores, beacon, rng));
+    const ctx = contexto(game, m.textos, nombres, ganadores, beacon, rng), plan = m.plan(ctx);
     const carrera = plan.siguen !== undefined;
     // Las dos últimas horas preguntadas: en cada cuadro se pregunta por ahora y por un rato después (`dudanEn`).
     const vistos = new Map<number, readonly number[]>();
@@ -104,6 +104,9 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
       },
       lineas: lineasDe(plan),
       ...(plan.marcadorApagado !== undefined ? { sinContador: plan.marcadorApagado } : {}),
+      ...(plan.alCoronar?.golpeEn !== undefined ? { golpeEn: plan.alCoronar.golpeEn } : {}),
+      // La carrera espera el golpe con su foto de llegada, que en una imagen no se ve.
+      ...(carrera ? { espera: ctx.txt("carFoto") } : {}),
     };
   } catch (e) {
     // El plan no bajó (se cortó la conexión justo): la ronda propia, que ya está acá.
