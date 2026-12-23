@@ -275,7 +275,11 @@ describe("lo que imprime el auditor", () => {
     const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
     expect(codigo).not.toMatch(/\$\{\s*JSON\.stringify/);
     expect(codigo).not.toMatch(/page\.(eval|waitFor)\(/);
-    expect(codigo).toMatch(/Runtime\.callFunctionOn/);
+    expect(codigo).toMatch(/import \{ enLaPagina, [^}]+\} from "\.\/browser\.mjs"/);
+    // La función que los pasa la usan todos los recorridos, y vive con lo del navegador.
+    const pasa = readFileSync(join(process.cwd(), "scripts/lib/browser.mjs"), "utf8").split("export async function enLaPagina")[1] ?? "";
+    expect(pasa).toContain("Runtime.callFunctionOn");
+    expect(pasa).not.toContain("JSON.stringify");
   });
 
   it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {
