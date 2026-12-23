@@ -8,14 +8,18 @@ export const BASE = ["María Quispe Mamani", "Jorge Mamani", "Lucía Flores", "C
 export const nombresDe = (n: number): string[] => Array.from({ length: n }, (_, i) => `${BASE[i % BASE.length]}${i >= BASE.length ? ` ${Math.floor(i / BASE.length) + 1}` : ""}`);
 export const hex = (s: number): string => Array.from({ length: 16 }, (_, i) => ((s * 2654435761 + i * 40503) >>> 0).toString(16).padStart(8, "0")).join("").slice(0, 128);
 
-export function ctxDe(n: number, semilla: number, idioma: "es" | "en" = "es"): Contexto {
+export function ctxDe(n: number, semilla: number, idioma: "es" | "en" = "es", premios = 1): Contexto {
   const ronda = hex(semilla);
   const nombres = nombresDe(n);
   const rng = sembrar(parseInt(ronda.slice(0, 8), 16));
   const dic = TEXTOS_CARRERA[idioma];
-  const gana = Math.floor(azarDe(ronda, "ganadora") * n);
+  const ganadores = [Math.floor(azarDe(ronda, "ganadora") * n)];
+  for (let i = 1; ganadores.length < Math.min(premios, n); i++) {
+    const g = Math.floor(azarDe(ronda, `ganadora ${i}`) * n);
+    if (!ganadores.includes(g)) ganadores.push(g);
+  }
   return {
-    nombres, ganadores: [gana], ronda, rng, idioma,
+    nombres, ganadores, ronda, rng, idioma,
     txt: (clave, ...args) => {
       const v = dic[clave];
       return typeof v === "function" ? v(...args) : (v ?? clave);

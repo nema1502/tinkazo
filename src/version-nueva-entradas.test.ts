@@ -6,20 +6,29 @@ import { describe, expect, it } from "vitest";
  * herramienta, verificar y las de lectura. Cada entrada del build importa el
  * módulo (`src/version-nueva.ts`), que es lo único que esas páginas suman.
  */
+/** El celular de quien sigue el sorteo baja lo primero sin nada más: lo importa lo que viene enseguida. */
+const LO_IMPORTA_DESPUES: Readonly<Record<string, string>> = { "src/vivo.ts": "src/juntos/mundo/noche.ts" };
+
 describe("el alcance del aviso en las entradas", () => {
   it("cada página del build importa el módulo", () => {
     const config = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8");
-    const paginas = [...config.matchAll(/resolve\(__dirname, "([^"]+\.html)"\)/g)].map((m) => m[1] as string);
+    const paginas = [...config.matchAll(/resolve\(__dirname, "([^"]+\.html)"\)/g)].map((m) => m[1] as string).filter((p) => p !== "404.html");
     expect(paginas.length).toBeGreaterThan(5);
     for (const pagina of paginas) {
       const fuente = readFileSync(new URL(`../${pagina}`, import.meta.url), "utf8");
       const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => m[1] as string);
       expect(entradas, `${pagina} no tiene entrada`).not.toEqual([]);
       for (const entrada of entradas) {
-        const codigo = readFileSync(new URL(`../${entrada}`, import.meta.url), "utf8");
+        const codigo = readFileSync(new URL(`../${LO_IMPORTA_DESPUES[entrada] ?? entrada}`, import.meta.url), "utf8");
         expect(codigo, `${entrada} no importa el aviso de versión nueva`).toMatch(/version-nueva/);
       }
     }
+  });
+
+  it("la página que no existe no lo necesita: no baja nada por su cuenta después de abrirse", () => {
+    // Lo único que llega tarde es la lista de los idiomas, y esa carga es opcional: si falla, no despierta el aviso.
+    expect(readFileSync(new URL("./sitio/no-esta.ts", import.meta.url), "utf8")).not.toMatch(/\bimport\(/);
+    expect(readFileSync(new URL("./idioma.ts", import.meta.url), "utf8")).toContain('cargaOpcional(import("./ui/idiomas"))');
   });
 });
 

@@ -13,6 +13,8 @@ interface LargadaFalsa {
   personas: number;
   cuadros: number[];
   suelta: boolean;
+  /** Las listas con que se le cambió la gente, sin armarla otra vez. */
+  gente: string[][];
 }
 let largadas: LargadaFalsa[];
 let cajas: Array<{ canvas: HTMLCanvasElement; suelta: boolean }>;
@@ -54,9 +56,9 @@ vi.mock("../../games/largadas/indice", () => ({
           intentos++;
           if (falla) throw new Error("no se pudo armar");
           if (sinVista) return null;
-          const l: LargadaFalsa = { juego, personas: o.personas, cuadros: [], suelta: false };
+          const l: LargadaFalsa = { juego, personas: o.personas, cuadros: [], suelta: false, gente: [] };
           largadas.push(l);
-          return { figuras: o.personas, cuadro: (t: number) => void l.cuadros.push(t), cabeza: (i: number) => ({ x: 60 + i * 90, y: 60, alto: 40 }), soltar: () => { l.suelta = true; if (sueltaMal) throw new Error("no se pudo soltar"); } };
+          return { figuras: o.personas, cuadro: (t: number) => void l.cuadros.push(t), cabeza: (i: number) => ({ x: 60 + i * 90, y: 60, alto: 40 }), gente: (nombres: readonly string[]) => void l.gente.push([...nombres]), soltar: () => { l.suelta = true; if (sueltaMal) throw new Error("no se pudo soltar"); } };
         },
       };
     },
@@ -138,6 +140,26 @@ async function armar(x: Partial<OpcionesEnVivo> = {}) {
   return { caja, carta, primera, v, estado, sellar, mostrar: (g: Game, c = primera): void => v.mostrar(c, g) };
 }
 
+describe("quién va en cada figura", () => {
+  it("con más gente que figuras, cambiar a alguien de las que se ven le cambia la cara, y a los demás no los mira", async () => {
+    const { mostrar, estado } = await armar(), lista = Array.from({ length: 20 }, (_, i) => `Persona ${i}`);
+    estado.nombres = [...lista];
+    mostrar("race");
+    await pasar(900);
+    expect(largadas).toHaveLength(1);
+    estado.nombres = lista.map((x, i) => (i === 2 ? "Nora" : x));
+    mostrar("race");
+    await pasar(300);
+    expect(largadas[0]?.gente.map((g) => g[2])).toEqual(["Nora"]);
+    // La número quince no tiene figura.
+    estado.nombres = estado.nombres.map((x, i) => (i === 14 ? "Hugo" : x));
+    mostrar("race");
+    await pasar(300);
+    expect(largadas[0]?.gente).toHaveLength(1);
+    expect(largadas).toHaveLength(1);
+  });
+});
+
 describe("el juego en vivo en la carta", () => {
   it("primero queda la imagen, y con la página quieta el 3D aparece encima ya dibujado", async () => {
     const { mostrar, primera, caja } = await armar();
@@ -190,6 +212,39 @@ describe("el juego en vivo en la carta", () => {
     expect(largadas.map((l) => l.juego)).toEqual(["race", "sapo"]);
     expect(cajas).toHaveLength(1);
     expect(otra.querySelector("canvas")).toBe(cajas[0]?.canvas);
+  });
+
+  it("con una ventana encima se para, y vuelve solo cuando se cierra, sin que nadie le avise", async () => {
+    const { mostrar } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa, ventana = document.createElement("div");
+    ventana.setAttribute("aria-modal", "true");
+    ventana.getClientRects = () => [{}] as unknown as DOMRectList;
+    document.body.append(ventana);
+    await pasar(1000);
+    l.cuadros.length = 0;
+    await pasar(3000);
+    expect(l.cuadros).toEqual([]);
+    ventana.remove();
+    await pasar(1000);
+    expect(l.cuadros.length).toBeGreaterThan(5);
+  });
+
+  it("si la carta salió de la página sin otra en su lugar, deja de dibujar", async () => {
+    const { mostrar, primera, carta } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa;
+    primera.remove();
+    await pasar(50);
+    l.cuadros.length = 0;
+    await pasar(1000);
+    expect(l.cuadros).toEqual([]);
+    expect(pasos.size).toBe(0);
+    mostrar("sapo", carta());
+    await pasar(800);
+    expect(largadas[1]?.cuadros.length).toBeGreaterThan(0);
   });
 
   it("pasar rápido por varios juegos monta solo el último", async () => {
@@ -360,6 +415,17 @@ describe("el juego en vivo en la carta", () => {
     expect(largadas.map((l) => l.personas)).toEqual([11, 12, 5]);
   });
 
+  it("con los mismos, no se arma de nuevo. Con otros nombres sí, aunque lleven una barra", async () => {
+    const { mostrar, estado } = await armar();
+    // Escritas una detrás de la otra con una barra en el medio, las dos listas dicen lo mismo.
+    for (const [nombres, van] of [[["Ana|Beto", "Rosa"], 1], [["Ana|Beto", "Rosa"], 1], [["Ana", "Beto|Rosa"], 2]] as const) {
+      estado.nombres = [...nombres];
+      mostrar("bolillas");
+      await pasar(1000);
+      expect(largadas).toHaveLength(van);
+    }
+  });
+
   it("cada cambio de la lista se lee una sola vez", async () => {
     const nombres = vi.fn(() => ["Ana", "Beto", "Nora"]);
     const { mostrar } = await armar({ nombres });
@@ -384,7 +450,31 @@ describe("el juego en vivo en la carta", () => {
     expect(primera.querySelector("canvas")).toBeNull();
   });
 
-  it("la ruleta queda con su imagen, y el lienzo del juego de antes se suelta", async () => {
+  it("la gente que llegó con una ventana encima se ve al cerrarla, y mientras tanto no se dibuja nada", async () => {
+    const { mostrar, v, estado } = await armar();
+    mostrar("race");
+    await pasar(700);
+    estado.seVe = false;
+    v.mirar();
+    largadas[0]?.cuadros.splice(0);
+    estado.nombres = [...estado.nombres, "Carla", "Diego"];
+    mostrar("race");
+    await pasar(1500);
+    expect(largadas.map((l) => l.personas)).toEqual([3]);
+    expect(largadas[0]?.cuadros).toEqual([]);
+    // La misma gente y la misma carta: tampoco.
+    estado.nombres = estado.nombres.slice(0, 3);
+    mostrar("race");
+    expect(largadas[0]?.cuadros).toEqual([]);
+    estado.nombres = [...estado.nombres, "Carla", "Diego"];
+    estado.seVe = true;
+    v.mirar();
+    await pasar(1500);
+    expect(largadas.map((l) => l.personas)).toEqual([3, 5]);
+    expect(largadas[1]?.cuadros.length).toBeGreaterThan(0);
+  });
+
+  it("un juego sin largada queda con su imagen, y el lienzo del juego de antes se suelta", async () => {
     const { mostrar, carta, caja } = await armar();
     mostrar("race");
     await pasar(700);

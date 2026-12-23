@@ -141,9 +141,8 @@ export function noche(W: number, H: number, x: number, y: number, piso: number, 
     // Uno cortado por el borde parece una mancha.
     if (px < 30 || px > W - 30 || libres.some((c) => seTocan(c, { x: px - 34, y: py - 34, w: 68, h: 68 }))) continue;
     if (estrella) {
-      // Una estrella es una cruz de cuadritos, como las que giran con la moneda.
-      const l = i % 4 ? 5 : 8;
-      papeles.push({ tipo: "caja", x: px - l, y: py, w: 3 * l, h: l, color: COLOR.crema }, { tipo: "caja", x: px, y: py - l, w: l, h: 3 * l, color: COLOR.crema });
+      // Lisas y de cuatro puntas, como las que giran con la moneda.
+      papeles.push({ tipo: "estrella", x: px, y: py, radio: i % 4 ? 11 : 17, color: COLOR.crema });
     } else papeles.push({ tipo: "papel", x: px, y: py, w, h, giro, color: PAPELES[i % PAPELES.length] ?? COLOR.crema });
   }
   return [

@@ -23,7 +23,7 @@ export const PANTALLAS_SOLIDOS = [[1366, 768], [1920, 1080], [844, 390], [390, 8
 export async function cargarSolidos({ raiz = process.cwd() } = {}) {
   const { runnerImport } = await import("vite");
   const cargar = async (ruta) => (await runnerImport(resolve(raiz, ruta), { configFile: false, logLevel: "silent" })).module;
-  const [show, trayectorias, rocas, forma, marcha, obstaculos, base, mapa, caminata, filas, vista, piedritas, tarjeta, letra, nombres] = await Promise.all([
+  const [show, trayectorias, rocas, forma, marcha, obstaculos, base, mapa, caminata, filas, vista, piedritas, tarjeta, letra, nombres, bordes] = await Promise.all([
     cargar("src/games/llamas/carrera-show.ts"),
     cargar("src/games/llamas/carrera-trayectorias.ts"),
     cargar("src/games/llamas/carrera-rocas.ts"),
@@ -39,8 +39,9 @@ export async function cargarSolidos({ raiz = process.cwd() } = {}) {
     cargar("src/games/llamas/carrera-tarjeta.ts"),
     cargar("src/games/pixi/kit/nombres.ts"),
     cargar("src/games/nombres.ts"),
+    cargar("src/games/llamas/carrera-bordes.ts"),
   ]);
-  return { planCarrera: show.planCarrera, ...trayectorias, ...rocas, ...forma, CUERPO: marcha.CUERPO, CARRIL_DURA: marcha.CARRIL_DURA, ENSANCHE: obstaculos.ENSANCHE, RECTA: base.RECTA, TAM3D: mapa.TAM3D, ZC: mapa.ZC, altoPostePorton: mapa.altoPostePorton, ...caminata, formaDelGrupo: filas.formaDelGrupo, crearVistaObstaculos: vista.crearVistaObstaculos, sembrarPiedritas: piedritas.sembrarPiedritas, descartarPiedritas: piedritas.descartarPiedritas, cajaDePatas: piedritas.cajaDePatas, crucesDe: piedritas.crucesDe, elegirTropiezo: piedritas.elegirTropiezo, victimaDelTropiezo: piedritas.victimaDelTropiezo, paresDelTropiezo: piedritas.paresDelTropiezo, piedritaEn: piedritas.piedritaEn, TROPIEZO_CABEZA: piedritas.TROPIEZO_CABEZA, alfabetico: base.alfabetico, tarjetaRetrato: tarjeta.tarjetaRetrato, minimoPx: letra.minimoPx, tamanoLetra: letra.tamanoLetra, planNombres: nombres.planNombres };
+  return { planCarrera: show.planCarrera, bordesDelMundo: bordes.bordesDelMundo, ...trayectorias, ...rocas, ...forma, CUERPO: marcha.CUERPO, CARRIL_DURA: marcha.CARRIL_DURA, ENSANCHE: obstaculos.ENSANCHE, RECTA: base.RECTA, TAM3D: mapa.TAM3D, ZC: mapa.ZC, altoPostePorton: mapa.altoPostePorton, ...caminata, formaDelGrupo: filas.formaDelGrupo, crearVistaObstaculos: vista.crearVistaObstaculos, sembrarPiedritas: piedritas.sembrarPiedritas, descartarPiedritas: piedritas.descartarPiedritas, cajaDePatas: piedritas.cajaDePatas, crucesDe: piedritas.crucesDe, elegirTropiezo: piedritas.elegirTropiezo, victimaDelTropiezo: piedritas.victimaDelTropiezo, paresDelTropiezo: piedritas.paresDelTropiezo, piedritaEn: piedritas.piedritaEn, TROPIEZO_CABEZA: piedritas.TROPIEZO_CABEZA, alfabetico: base.alfabetico, tarjetaRetrato: tarjeta.tarjetaRetrato, minimoPx: letra.minimoPx, tamanoLetra: letra.tamanoLetra, planNombres: nombres.planNombres };
 }
 
 /**
@@ -261,10 +262,9 @@ export function medirRondaSolidos(M, d, W, H, ronda = 0, info = null, { motor = 
     const altoFilaCarr = (carr.y1 - carr.y0) / Math.max(1, carr.n);
     for (let j = 0; j <= carr.n; j++) postes.push({ forma: "caja", x0: Xs - 3 * u, x1: Xs + 3 * u, y0: carr.y0 + j * altoFilaCarr - 2.5 * u, y1: carr.y0 + j * altoFilaCarr + 2.5 * u, z0: 0, z1: 39 * u, interno: j > 0 });
   }
-  const cercas = [
-    { forma: "caja", x0: -1e6, x1: 0, y0: forma.y0 - 14 * u - 2.5 * u, y1: forma.y0 - 14 * u + 2.5 * u, z0: 0, z1: 48 * u },
-    { forma: "caja", x0: -1e6, x1: 0, y0: forma.y1 + 8 * u - 2.5 * u, y1: forma.y1 + 8 * u + 2.5 * u, z0: 0, z1: 48 * u },
-  ];
+  // Lo que bordea el camino, donde lo pone la escena (`carrera-bordes.ts`): la cerca del corral y, de la largada a la meta, la fila de piedras y la soga.
+  const b = M.bordesDelMundo?.({ d, grupo: forma, corre: Math.max(tr.delta?.() ?? 0, tr.apertura?.() ?? 0), tanda: d.tandas.length ? ub.formaArena : null, carr, Xs, u });
+  const cercas = (b ? [[b.bordeCorral.arriba, 0], [b.bordeCorral.abajo, 0], [b.bordePista.arriba, 1e9]] : []).map(([y, x1]) => ({ forma: "caja", x0: -1e6, x1, y0: y - 6 * u, y1: y + 6 * u, z0: 0, z1: 48 * u }));
   const vallas = (d.final.obstaculos ?? []).filter((o) => o.tipo === "salto").map((o) => ({
     x: Xs + o.valla * M.RECTA * W, malas: new Set(o.malas), llegan: o.llegan,
     solido: { forma: "caja", x0: Xs + o.valla * M.RECTA * W - 3.9 * u, x1: Xs + o.valla * M.RECTA * W + 3.9 * u, y0: carr.y0, y1: carr.y1, z0: 0, z1: 0.34 * carr.altoFila },
@@ -475,7 +475,7 @@ function medirTandas(M, d, ub, cam, motor, ronda, filas, episodio) {
     const echadas = [];
     for (const p of todas) {
       const k = tandaDe.get(p);
-      const e = enTanda(d.tandas[k], p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1]);
+      const e = enTanda(d.tandas[k], p, t, ub.formaArena, ub.arenaX, cam, d.tandas[k - 1], k === d.tandas.length - 1);
       if (e.que === "oculta") continue;
       const h = huellaDe(M, motor, e.esc);
       const c = { x: e.x, y: e.y, atras: h.atras, adelante: h.adelante, medio: h.medio, z0: 0, z1: h.alto };

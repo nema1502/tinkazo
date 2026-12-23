@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, tropiezos } from "../permite3d";
 import { ESPERA_CONTEXTO, medirCuadros, recordarTropiezo, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
@@ -45,6 +45,19 @@ function pestanaFalsa(oculta = false): Visibilidad & { esconder(): void; mostrar
     oyentes: () => fns.size,
   };
 }
+
+describe("medirCuadros: lo que no hay que medir", () => {
+  it("la fiesta larga va con menos cuadros a propósito, y al volver ese rato no cuenta como un cuadro lento", () => {
+    const g = { cuadro: vi.fn(), pausa: vi.fn() }, m = medirCuadros(g, pestanaFalsa());
+    m.tic(0);
+    m.tic(16);
+    for (let i = 0; i < 5; i++) m.pausa();
+    expect(g.pausa).toHaveBeenCalledOnce();
+    m.tic(30_000);
+    m.tic(30_016);
+    expect(g.cuadro.mock.calls).toEqual([[16], [16]]);
+  });
+});
 
 const perdida = (): Event => new Event("webglcontextlost", { cancelable: true });
 const vuelta = (): Event => new Event("webglcontextrestored");
