@@ -1,7 +1,8 @@
 import { crearVista3D } from "../llamas/carrera-3d";
 import { LLAMA_ALTO } from "../llamas/carrera-forma";
-import { ZC, escala3D, type Corredora3D, type Entrada3D, type Geometria3D, type Pose3D } from "../llamas/carrera-3d-mapa";
+import { ZC, escala3D, type Corredora3D, type Entrada3D, type Geometria3D, type Pose3D, type Quienes3D } from "../llamas/carrera-3d-mapa";
 import { luzDe } from "../llamas/carrera-luz";
+import { QUIETA } from "../llamas/llama-marcha";
 import { hash } from "../tres/ids";
 import type { Pantalla3D } from "../tres/tipos";
 import { camaraFija, union, type Mira } from "./encuadre";
@@ -37,38 +38,36 @@ export function lugarDeSalida(i: number, n: number): { x: number; y: number } {
   return { x: FRENTE - (atras ? FILA : 0), y: ((primera - 1) / 2 - k) * carrilDe(n) };
 }
 
+/** Quiénes montan mientras la lista está vacía. */
+const DE_EJEMPLO = ["Ana", "Beto", "Nora", "Tito", "Rosa", "Hugo"] as const;
+
 /** Lo más alto que salta una llama en su lugar, en píxeles del dibujo. */
 export const SALTO = 15;
+/** Lo que la cabeza sube además por el envión del cuerpo, que se empina en el aire (`brinco`, `llamas/llama-marcha.ts`), en los mismos píxeles. */
+export const ENVION = 2.5;
 /** Lo que el gorro de Navidad pasa por arriba de las orejas, contra el alto de la llama (`formaDelGorro`, `llamas/carrera-3d.ts`). */
 export const GORRO = 0.12;
-/** Cómo está la llama `i` a la hora `t`: su saltito, y la fase que mueve el cuello, las orejas y la cola. Nunca avanza. */
-export function reposo(i: number, t: number): { salto: number; fase: number } {
+/** El saltito de la llama `i` a la hora `t`: cuánto sube y, mientras está en el aire, cuánto lleva (de 0 a 1). Nunca avanza. */
+export function reposo(i: number, t: number): { salto: number; brinca: number | null } {
   const ciclo = 5 + 4 * hash(i, 71);
   const u = ((t / ciclo + hash(i, 72)) % 1) * ciclo;
   // Un saltito de medio segundo, y a veces dos seguidos.
   const doble = hash(i, 73) > 0.5;
   const v = u < 0.45 ? u / 0.45 : doble && u < 0.9 ? (u - 0.45) / 0.45 : -1;
-  return { salto: v < 0 ? 0 : SALTO * Math.sin(Math.PI * v), fase: -0.45 + 0.16 * Math.sin(t * (1.5 + 0.7 * hash(i, 74)) + 6.28 * hash(i, 75)) };
+  return v < 0 ? { salto: 0, brinca: null } : { salto: SALTO * Math.sin(Math.PI * v), brinca: v };
 }
-
-/** Lo que agranda el 3D a cada llama. */
-const TAMANO = 1.45;
-/** Cuánto sube la llama para que ninguna pezuña quede bajo el piso: la pata mide 32,2 de la cadera a la suela, y la cadera está a 30. */
-export const apoyo = (fase: number): number => Math.max(...[0, 0.9, Math.PI, Math.PI + 0.9].map((d) => {
-  const a = 0.55 * Math.sin(fase + d);
-  return TAMANO * (32.2 * Math.cos(a) + 4.3 * Math.abs(Math.sin(a)) - 30);
-}));
-/** Lo más alto que llega una llama: su saltito, más lo que la sube el apoyo de las pezuñas (3,6 como mucho). */
-export const MAS_ALTO = SALTO + 3.6;
 
 const FOV = (30 * Math.PI) / 180;
 const ELEVACION = 0.2;
 /** Con dos filas se mira de un poco más arriba: así la de adelante no le tapa la cara a la de atrás. */
 const ELEVACION_DOS_FILAS = 0.36;
-const AZIMUT = 1.02;
+const AZIMUT_ANCHA = 1.02, AZIMUT_PARADA = 0.66;
 
 /** La cámara fija: de frente y de costado, con la mira en el centro del grupo. */
-function poseDe(m: Mira, h: number, elevacion: number): Pose3D {
+function poseDe(m: Mira, w: number, h: number, elevacion: number): Pose3D {
+  // En una caja parada se mira más de costado y más de arriba: la fila va en diagonal y las llamas entran más grandes.
+  const parada = h > w * 1.15, AZIMUT = parada ? AZIMUT_PARADA : AZIMUT_ANCHA;
+  if (parada) elevacion += 0.12;
   const s = escala3D(1);
   const dist = ((h / m.zoom) * s) / (2 * Math.tan(FOV / 2));
   const ce = Math.cos(elevacion), se = Math.sin(elevacion), ca = Math.cos(AZIMUT), sa = Math.sin(AZIMUT);
@@ -85,7 +84,8 @@ function pista(tema: "claro" | "oscuro", n: number): Geometria3D {
   const medio = ((filas - 1) / 2) * carrilDe(n) + CARRIL * 1.1;
   return {
     w: 1280, h: 720, u: 1, F0: FRENTE, Xs: 0, metaX: 3000, gateX: -900, y0: -medio, y1: medio, carY0: -medio, carY1: medio, carN: filas,
-    bordeCorral: { arriba: -medio - 14, abajo: medio + 8 }, bordeMeta: { arriba: -medio - 14, abajo: medio + 8 },
+    bordeCorral: { arriba: -medio - 14, abajo: medio + 8 }, bordeMeta: { arriba: -medio - 14, abajo: medio + 8 }, bordePista: { arriba: -medio - 14, abajo: medio + 8 },
+    altoLlama: ALTO_LLAMA,
     zonas: [
       { desde: -1e9, hasta: 0, tipo: "corral", color: luz.terreno.corral, acento: luz.acento.corral },
       { desde: 0, hasta: 1e9, tipo: "recta", color: luz.terreno.recta, acento: luz.acento.recta },
@@ -96,24 +96,27 @@ function pista(tema: "claro" | "oscuro", n: number): Geometria3D {
 
 export const largada: ArmarLargada = (o) => {
   const n = cuantas(o.personas, TOPE_LLAMAS);
+  const quienes = (nombres: readonly string[]): Quienes3D => ({ nombres: Array.from({ length: n }, (_, i) => nombres[i] ?? DE_EJEMPLO[i % DE_EJEMPLO.length] ?? ""), grupos: [Array.from({ length: n }, (_, i) => i)], afuera: [] });
   const vista = crearVista3D({
     navidad: o.navidad ?? false,
     lienzoPixi: o.caja.canvas,
     geometria: () => pista(o.tema, n),
     colores: (persona) => ({ pelaje: PELAJES_DE_LA_LARGADA[persona % PELAJES_DE_LA_LARGADA.length] ?? 0xf3ead8, manta: o.colores[persona % o.colores.length] ?? 0xe93d9c }),
     auditar: false,
+    // Con la lista vacía, la misma largada con gente de ejemplo, sin nombres.
+    quienes: quienes(o.personas < 2 ? [] : o.nombres ?? []),
     tema: o.tema,
     caja: o.caja,
   });
-  const gente: Corredora3D[] = Array.from({ length: n }, (_, persona) => ({ persona, ...lugarDeSalida(persona, n), salto: 0, esc: 1, velocidad: 0, momento: null, fase: 0 }));
+  const gente: Corredora3D[] = Array.from({ length: n }, (_, persona) => ({ persona, ...lugarDeSalida(persona, n), salto: 0, esc: 1, velocidad: 0, momento: null, andar: QUIETA, semilla: hash(persona, 76) }));
   const e: Entrada3D = { t: 0, w: 0, h: 0, u: 1, cam: { x: 0, y: 0, zoom: 1, rot: 0 }, pose: null, gente, borla: null, campeona: -1, corona: -1, efectos: [], horas: [], piedrita: null };
   const poner = (t: number, w: number, h: number, m: Mira, quietas = false): void => {
     for (const c of gente) {
       const r = reposo(c.persona, t);
-      c.salto = (quietas ? 0 : r.salto) + apoyo(r.fase);
-      c.fase = r.fase;
+      c.salto = quietas ? 0 : r.salto;
+      c.momento = quietas || r.brinca === null ? null : { kind: "brinco", p: r.brinca };
     }
-    Object.assign(e, { t, w, h, pose: poseDe(m, h, enLaPrimera(n) < n ? ELEVACION_DOS_FILAS : ELEVACION) });
+    Object.assign(e, { t, w, h, pose: poseDe(m, w, h, enLaPrimera(n) < n ? ELEVACION_DOS_FILAS : ELEVACION) });
     vista.frame(e);
   };
   /** La llama en la pantalla desde lo más alto que se ve de ella: las orejas, o la punta del gorro. */
@@ -123,7 +126,7 @@ export const largada: ArmarLargada = (o) => {
     return p && { ...p, y: p.y - p.alto * gorro };
   };
   /** Lo que ocupa en la pantalla, con el lugar de su saltito arriba, y su ancho visto de frente. */
-  const arriba = Math.max(0.16, gorro + MAS_ALTO / ALTO_LLAMA);
+  const arriba = Math.max(0.16, gorro + (SALTO + ENVION) / ALTO_LLAMA);
   const cajaDe = (i: number): Zona | null => {
     const p = vista.pantallaDe(i);
     return p ? { x0: p.x - p.alto * 0.34, y0: p.y - p.alto * arriba, x1: p.x + p.alto * 0.34, y1: p.y + p.alto * 1.04 } : null;
@@ -138,9 +141,12 @@ export const largada: ArmarLargada = (o) => {
     // El nombre se apoya donde llega la cabeza en lo más alto del saltito, salte o no en este cuadro: así nunca se le mete debajo.
     cabeza: (i) => {
       const p = puntaDe(i);
-      return p && { ...p, y: p.y - (p.alto * (MAS_ALTO - (gente[i]?.salto ?? 0))) / ALTO_LLAMA };
+      return p && { ...p, y: p.y - (p.alto * (SALTO + ENVION - (gente[i]?.salto ?? 0))) / ALTO_LLAMA };
     },
     lugar: puntaDe,
+    gente: (nombres) => {
+      if (nombres.length >= 2) vista.montar?.(quienes(nombres));
+    },
     soltar: () => vista.destruir(),
   };
 };

@@ -46,15 +46,22 @@ describe("diccionario", () => {
     expect(T.en.cuentaViaPruebaC).not.toBe(T.en.modeTest);
   });
 
-  it("Sapo: the drop line names the prize, never the co-winner, the tally counts, 'almost' and the frog's lip exist", () => {
-    // Al caer el co-ganador la línea dice su número de premio: no hay nombre que decir.
-    expect(T.es.cSapDone(2)).toMatch(/premio 2/i);
-    expect(T.en.cSapDone(2)).toMatch(/prize 2/i);
+  it("Sapo: con varios premios dice cuántas argollas van y que hay coronas, y el gajo de la ruleta sigue contando", () => {
+    expect(T.es.cSapVan(3)).toBe("¡Van 3 argollas juntas!");
+    expect(T.en.cSapVan(3)).toBe("3 rings at once!");
     expect(T.es.cSapTally(1, 2)).toBe("Premio 1 de 2");
     expect(T.en.cSapTally(1, 2)).toBe("Prize 1 of 2");
-    for (const k of ["cSapAlmost", "cSapLip"]) {
-      expect(T.es[k]).toBeTruthy();
-      expect(T.en[k]).toBeTruthy();
+    for (const k of ["cSapAlmost", "cSapCoronadas", "cSapLlueva", "cSapLlueve", "cSapSalta", "cSapSeQueda", "cSapTrago"]) {
+      expect(T.es[k], k).toBeTruthy();
+      expect(T.en[k], k).toBeTruthy();
+    }
+  });
+
+  it("Sapo: el relator nunca dice que alguien gana, porque el stand lo lee igual", () => {
+    for (const l of ["es", "en"] as const) {
+      const textos = Object.entries(T[l]).filter(([k]) => /^(cSap(?!Next|Tally)|cQual)/.test(k)).flatMap(([, v]) => (typeof v === "function" ? [String((v as (x: unknown) => string)("Ana")), String((v as (x: unknown) => string)(3))] : Array.isArray(v) ? v : [v as string]));
+      expect(textos.length).toBeGreaterThan(20);
+      for (const x of textos) expect(x).not.toMatch(/gana|win|prize|premio/i);
     }
   });
 

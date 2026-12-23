@@ -54,6 +54,8 @@ const check = (name, ok, detail = "") => {
   console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
 };
 
+const LLEGO_LA_TARJETA = "document.getElementById('lore-box')?.style.display === 'block'";
+
 /** Lee del DOM todo lo que la auditoría necesita. */
 const READ_STATE = `JSON.stringify({
   winners: [...document.querySelectorAll('.winner-name')].map(e => e.textContent),
@@ -94,6 +96,8 @@ async function run() {
     check("el sorteo termina y muestra un ganador", drew.ok, `${(drew.elapsed / 1000).toFixed(1)} s`);
     if (!drew.ok) return;
 
+    // La tarjeta de historia baja aparte y llega un instante después del nombre: se la espera, y si no llega, falla abajo.
+    await page.waitFor(LLEGO_LA_TARJETA, 20_000);
     const s = JSON.parse(await page.eval(READ_STATE));
 
     // -------------------------------------- 2. el juego no decide el ganador
@@ -325,6 +329,7 @@ async function run() {
     // ------------------------------------------------------- 8. en inglés
     const en = await browser.open(`${url}&lang=en&instant=1`);
     const enOk = await en.waitFor("document.querySelectorAll('.winner-name').length > 0", 240_000);
+    await en.waitFor(LLEGO_LA_TARJETA, 20_000);
     const enState = JSON.parse(await en.eval(READ_STATE));
     const enOption = enState.options.find((o) => o.id === `g-${game}`);
     check("el sorteo también corre en inglés", enOk.ok);
@@ -444,10 +449,10 @@ async function relatoDeLaEscena(browser, url) {
 }
 
 /**
- * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, del 1.º al 3.º, y cada premio cierra
- * con su marca ("¡El premio 2 es para Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho y con
- * sesenta personas): cada ganador nombrado en su giro y en orden, y la línea del cartel final con los tres. Y en el sorteo
- * normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
+ * Con varios premios en un solo show la ruleta gira una sola vez, con una flecha por premio, y al trabarse cada uno tiene su
+ * tinkazo, del último lugar al primero ("¡Premio 2: Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho
+ * y con sesenta personas): cada ganador nombrado en su tinkazo y en ese orden, y la línea del cartel final con los tres. Y en
+ * el sorteo normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
  * anterior la ruleta gira una vez y el cartel nombra a todos.
  */
 async function ruletaConVariosPremios(browser) {
@@ -468,9 +473,9 @@ async function ruletaConVariosPremios(browser) {
       );
       continue;
     }
-    const enOrden = donde.every((x) => x >= 0) && donde[0] < donde[1] && donde[1] < donde[2] && final > donde[2];
+    const enOrden = donde.every((x) => x >= 0) && donde[2] < donde[1] && donde[1] < donde[0] && final > donde[0];
     check(
-      `con tres premios y ${quien}, la ruleta nombra a cada uno en su giro, en orden, y el cartel a los tres`,
+      `con tres premios y ${quien}, la ruleta nombra a cada uno en su tinkazo, del último lugar al primero, y el cartel a los tres`,
       r.cerro && enOrden && r.excepciones.length === 0,
       donde.every((x) => x >= 0)
         ? `${donde.map((x) => `"${r.lineas[x].slice(0, 44)}"`).join(" | ")} · final ${final >= 0 ? `"${r.lineas[final].slice(0, 48)}"` : "sin los tres"}`

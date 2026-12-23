@@ -1,4 +1,5 @@
-import { BackSide, BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, type Scene } from "three";
+import { BackSide, BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Sprite, SpriteMaterial, type Scene } from "three";
+import { manchaBlanda } from "./carrera-3d-llama";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TAM3D, ZC, escala3D, type Efecto3D } from "./carrera-3d-mapa";
 
@@ -74,8 +75,10 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
     grupo.add(m);
     return m;
   });
+  // El polvo, blando: una mancha que se pierde en el borde y mira siempre a la cámara.
+  const mancha = manchaBlanda(basura);
   const polvos = Array.from({ length: POLVO }, () => {
-    const m = new Mesh(geoEsfera, basura.add(new MeshBasicMaterial({ color: 0xd9cdb4, transparent: true, opacity: 0, depthWrite: false })));
+    const m = new Sprite(basura.add(new SpriteMaterial({ color: 0xe6cfae, transparent: true, opacity: 0, depthWrite: false, ...(mancha ? { map: mancha } : {}) })));
     grupo.add(m);
     return m;
   });
@@ -101,7 +104,7 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
   const todas = [...piedras, ...polvos, ...rayas, ...pastos, ...gotas.flatMap((g) => [g.borde, g.centro])];
   for (const m of todas) m.visible = false;
 
-  const poner = (m: Mesh, x: number, y: number, z: number, esc: number): void => {
+  const poner = (m: Mesh | Sprite, x: number, y: number, z: number, esc: number): void => {
     m.visible = true;
     m.position.set(x, y, z);
     m.scale.setScalar(esc);
@@ -121,8 +124,8 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
       const puff = (x: number, y: number, z: number, radio: number, opacidad: number): void => {
         const m = polvos[iPolvo++];
         if (!m) return;
-        poner(m, x, y, z, radio);
-        (m.material as MeshBasicMaterial).opacity = Math.max(0, opacidad);
+        poner(m, x, y, z, radio * 2.4);
+        m.material.opacity = Math.max(0, opacidad);
       };
       for (const f of efectos) {
         if (f.tipo === "piedras" && f.piedras) {
@@ -176,7 +179,8 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
             puff(xc - ancho / 2 + fase * ancho, 0.35 + 0.5 * hash(i, f.id), zA + hash(f.id * 31 + i, 1) * (zB - zA), 0.8 + 1.4 * hash(i + 5, f.id), 0.28 * env);
           }
         } else if (f.tipo === "escupida" && f.boca && f.cara) {
-          const alto = LLAMA_ALTO * s * TAM3D;
+          // Del tamaño de las llamas que se ven: con la cámara de cerca, una gota de la medida de siempre era más grande que una cabeza.
+          const alto = LLAMA_ALTO * s * TAM3D * ((f.boca.esc + f.cara.esc) / 2);
           const ponerGota = (i: number, x: number, y: number, z: number, r: number): void => {
             const g = gotas[i];
             if (!g) return;

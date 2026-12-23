@@ -27,6 +27,9 @@ export interface Tribuna3D {
   x1: number;
   frente: number;
   pisos: number;
+  /** El alto del primer piso y cuánto sube cada uno. Sin decirlo, 1,6 y 1,5. */
+  alto?: number;
+  sube?: number;
 }
 
 export interface Navidad3D {
@@ -43,7 +46,7 @@ const PINO = 0x0b9389;
 const TRONCO = 0x6b4a2c;
 const ESTRELLA = 0xffc629;
 const PISO_FONDO = 3.2;
-const altoPiso = (k: number): number => 1.6 + k * 1.5;
+const altoPiso = (tr: Tribuna3D, k: number): number => (tr.alto ?? 1.6) + k * (tr.sube ?? 1.5);
 
 
 function formaDeEstrella(r: number): Shape {
@@ -188,7 +191,7 @@ transformed.z = uZPista - ${f(cerca)} - ${f(lejos - cerca)} * position.z;`;
       // verdad (en el 3D la y crece hacia arriba: la caída va en negativo). El cable no se dibuja: desde la pista no se veía y era un
       // dibujo más en cada cuadro.
       const { piso, porTramo: POR_TRAMO } = LUCES_TRIBUNA;
-      const yCable = altoPiso(piso) - 0.05, caida = LUCES_TRIBUNA.caida;
+      const yCable = altoPiso(tr, piso) - 0.05, caida = LUCES_TRIBUNA.caida;
       const zt = tr.frente - piso * PISO_FONDO + 0.08;
       const tramos = Math.max(4, Math.round((tr.x1 - tr.x0) / LUCES_TRIBUNA.paso));
       const paso = (tr.x1 - tr.x0) / tramos;

@@ -240,14 +240,14 @@ Los del selector, en su orden. Cada uno tiene su color dominante, útil si una d
 | Trompo | Tierra, con trompos de los cinco | El ruedo de tiza: chocan y se caen hasta el mano a mano |
 | Piñata | Los cinco, en conos | Cada palo tira caramelos; el último que queda adentro gana |
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
-| Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
-| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
+| Guajojó | Azul de noche en el agua, con la luna, las velas y los ojos amarillos del ave | La noche en vela: el canto da sueño, a quien se duerme lo tapan las luciérnagas, y a la última persona en vela le cae una pluma de oro |
+| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo suelta flores, bajan como paracaídas y el colibrí encuentra la suya |
 
 ## Lo boliviano
 
 Entra por la función, nunca por la decoración. Si el elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra.
 
-Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. El aguayo, el teleférico (con sus cabinas en los colores de las diez líneas de La Paz y El Alto), la entrada del Carnaval de Oruro y la rueda de la chovena salieron del selector: siguen abriendo con `?demo=`, y el teleférico, La Entrada y la chovena están en observación (issue 333). Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
+Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que da sueño y va apagando las velas. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. El aguayo, el teleférico (con sus cabinas en los colores de las diez líneas de La Paz y El Alto), la entrada del Carnaval de Oruro y la rueda de la chovena salieron del selector: siguen abriendo con `?demo=`, y el teleférico, La Entrada y la chovena están en observación (issue 333). Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
 
 **Lo que no va:** wiphalas, cholitas, el Illimani, Tiwanaku, ni la palabra "Bolivia" escrita en pantalla. El pie de página dice "Hecho en Bolivia" con el nombre de quien lo hizo, y con eso alcanza. La portada lo dice además una vez, en una frase de la sección de los juegos: quien busca sorteos desde Bolivia tiene que encontrarla.
 

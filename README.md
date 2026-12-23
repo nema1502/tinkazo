@@ -134,9 +134,9 @@ Fairness is math. The reveal is what makes a room care. Seven reveals, most of t
 | Spinning Tops | The schoolyard game: tops thrown into a chalk ring clash and knock each other out, down to a head-to-head |
 | Sapo | The frog toss from fairs and patios: a hole for each name around the frog. Rings hit, dance on a rim and roll out, and the last one drops into the selected name's hole. With more than twelve people, names are crossed out in waves until twelve are left |
 | Pinata | The seven-pointed star from the posadas: every swing knocks names out, and the last candy inside is the one selected |
-| Guajojo | A forest trail at night: while the guajojo sings, everyone walks. When it goes quiet, they freeze, and whoever snaps a twig sits down. The one still standing at dawn is selected |
-| Toborochi | The toborochi in bloom, the tree of Santa Cruz: names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain. Then a hummingbird lands on the selected flower |
-| Wheel | The classic, readable even with two people. When all the prizes go in one show (a company campaign, or a practice run with the sample list), it spins once for each of the first three, and each prize leaves a medal on its slice |
+| Guajojo | A night on a pond in the eastern lowlands, and everyone has a candle. The song of the night bird makes them sleepy: when someone falls asleep their candle goes out and the fireflies tuck them in. The last one awake at dawn is selected, and the bird leaves them a golden feather |
+| Toborochi | The toborochi in bloom, the tree of Santa Cruz: everyone sits on their own flower. The south wind sets them loose and they float down like parachutes, until only the last ones remain. Then the hummingbird finds the selected one |
+| Wheel | The classic, readable even with two people. When all the prizes go in one show (a company campaign, or a practice run with the sample list), it spins just once with one pointer per prize, and each one lights up a piece of the city |
 
 While the room waits for the public number, each game in the selector shows an eight-second moving preview, so the organizer can still pick or switch. No preview shows a winner: no llama reaches the finish line and the wheel never quite stops.
 

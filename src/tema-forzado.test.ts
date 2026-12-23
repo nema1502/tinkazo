@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fijarElTema } from "./tema-forzado";
 
 /**
@@ -38,6 +38,18 @@ describe("el tema forzado en la captura de la portada", () => {
     fijarElTema("sepia");
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(document.querySelector("picture source")).not.toBeNull();
+  });
+
+  it.each([
+    ["light", true, "alto-light"], ["light", false, "ancho-light"], ["dark", true, "alto"], ["dark", false, "ancho"],
+  ] as const)("con una foto parada y otra acostada, en %s va la de ese tema y la de esta pantalla (celular: %s)", async (tema, celular, cual) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 760px)" ? celular : false }));
+    const { mundo } = await import("./sitio/piezas");
+    document.body.innerHTML = mundo("race");
+    fijarElTema(tema);
+    vi.unstubAllGlobals();
+    expect(document.querySelectorAll("picture source")).toHaveLength(0);
+    expect(document.querySelector("img")?.getAttribute("src")).toBe(`/mundos/race-${cual}.webp`);
   });
 
   it("la herramienta lo usa con la captura de la portada, y las páginas de lectura el mismo", () => {

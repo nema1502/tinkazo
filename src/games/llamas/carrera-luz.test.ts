@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { AMARILLO, CLARO, resalte } from "../cara";
 import { ctxDe } from "./carrera-prueba";
 import { planCarrera } from "./carrera-show";
 import { FICHA_ECHADA, LAVADO, contraste, lavar, luminancia, luzDe, sobre, type ZonaDeSuelo } from "./carrera-luz";
@@ -51,7 +52,10 @@ describe("el contraste de lo que se lee, con y sin la pantalla lavada de un proy
     const stage = leer("../pixi/stage.ts");
     expect(stage).toContain("export const INK = 0x191919;");
     expect(stage).toContain("export const CREAM = 0xf6efe2;");
-    expect(stage).toContain("export const YELLOW = 0xffc629;");
+    // Con la cara nueva del show lo que se resalta va en la crema: el amarillo queda para quien ganó.
+    expect(stage).toContain("RESALTE as YELLOW");
+    expect([AMARILLO, CLARO]).toEqual([0xffc629, 0xf6efe2]);
+    expect(resalte()).toBe(AMARILLO);
   });
 
   it("el filtro de `?lavado=1` de la hoja de estilos es el que modela `lavar`", () => {
@@ -140,8 +144,9 @@ describe("el plan no lee el tema: la misma ronda cuenta la misma carrera de día
   it("el 3D recibe el tema y lo usa solo para colores y luces: ninguna posición sale de `luz`", () => {
     const tres = leer("./carrera-3d.ts");
     expect(tres).toContain("luzDe(o.tema)");
-    // La luz entra por estos usos y ningún otro: color, niebla, hemisférica, sol, base, tribuna y cerros.
+    // La luz entra por estos usos y ningún otro: la bruma, la hemisférica, el sol, los charcos y las gradas. El cielo, la montaña y el
+    // campo tienen su paleta en sus archivos.
     const usos = [...tres.matchAll(/(?<![-\w])luz\.([a-zA-Z]+)/g)].map((m) => m[1]);
-    expect(new Set(usos)).toEqual(new Set(["horizonte", "hemi", "luzSol", "cenit", "medio", "alto", "solDisco", "base", "tribuna", "cerros", "nieve", "acento", "charco", "matas"]));
+    expect(new Set(usos)).toEqual(new Set(["horizonte", "hemi", "luzSol", "agua", "tribuna"]));
   });
 });

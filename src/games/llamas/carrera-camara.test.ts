@@ -2,19 +2,20 @@ import { readFileSync } from "node:fs";
 import { gsap } from "gsap";
 import { describe, expect, it } from "vitest";
 import { segundosDe } from "../../duraciones";
-import { tiemposFoco } from "../pixi/foco";
+import { tiemposDelGolpe } from "../pixi/foco";
 import type { Plan } from "../pixi/kit";
 import { tamanoLetra } from "../pixi/kit/nombres";
 import {
-  ACERCA_FINAL_2D, ALTO_FESTEJO, DUR_ACERCA_2D, LLEGADA_ANTES, FOTO_DESPUES, GIRO_MAX, GIRO_PICO, RAMPA_CARTEL, VIAJE_MAX, ZOOM_FOTO_MAX, ZOOM_MAX, ZOOM_PICO,
+  ACERCA_FINAL_2D, ALTO_FESTEJO, DUR_ACERCA_2D, CORRE_FOTO, LLEGADA_ANTES, GIRO_MAX, GIRO_PICO, RAMPA_CARTEL, ZOOM_MAX, ZOOM_PICO,
   ampliacionDe, anguloEntre, cajaEnPantalla, cajaFinal2D, crearCamara3D, ejeDe, proyectar, zoomDeCaja, zoomFinal2D, type Plano, type Puesto,
 } from "./carrera-camara";
-import { PANTALLAS, correr, puestosDe, type Corrida, type Cuadro, type Hueco } from "./carrera-camara-prueba";
+import { PANTALLAS, correr, pantallaDe, puestosDe, type Corrida, type Cuadro, type Hueco } from "./carrera-camara-prueba";
 import { TAM3D, ZC, camara3D, escala3D, type Pose3D } from "./carrera-3d-mapa";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TARJETA } from "./carrera-base";
 import { LLAMA_HOCICO, carrilesDe } from "./carrera-forma";
 import { ctxDe } from "./carrera-prueba";
+import { FOTO } from "./foto-de-llegada";
 import { RECTA, planCarrera, type Datos } from "./carrera-show";
 
 /**
@@ -116,7 +117,7 @@ describe("los topes de movimiento de la cámara", () => {
         }
         expect(giroMax).toBeLessThanOrEqual(GIRO_MAX);
         expect(zoomMax).toBeLessThanOrEqual(ZOOM_MAX);
-        expect(fotoMax).toBeLessThanOrEqual(ZOOM_FOTO_MAX);
+        expect(fotoMax, "en la foto la cámara está quieta").toBe(0);
         // Los cambios de plano van con el pico que se fijó (el resto del margen es para lo que corre a la vez).
         expect(giroMax).toBeLessThanOrEqual(GIRO_PICO + 1e-3);
         expect(zoomMax).toBeLessThanOrEqual(ZOOM_PICO + 1e-3);
@@ -135,28 +136,11 @@ describe("los topes de movimiento de la cámara", () => {
     }
   });
 
-  it("en el proyector la cámara no corta nunca (de la base al festejo es un solo viaje); en el celular, solo al festejo (donde el viaje esconde a la ganadora detrás del pelotón)", () => {
+  it("los cortes son los declarados: de frente a tres segundos de la meta, la foto en el cruce y, en el celular, el festejo", () => {
     for (const pantalla of ["proyector", "celular"] as const) {
-      const r = resumen(18, 2, pantalla);
-      expect(r.cortes.map((c) => c.plano)).toEqual(pantalla === "proyector" ? [] : ["festejo"]);
-      if (pantalla === "celular") expect((r.cortes[0] as { plano: Plano; t: number }).t).toBeCloseTo(r.tGolpe, 1);
-    }
-  });
-
-  it("en la llegada la cámara viaja, no salta: la posición de la cámara se mueve menos que el tope del riel", () => {
-    for (const pantalla of ["proyector", "celular"] as const) {
-      for (const n of [8, 18]) {
-        const c = entera(n, 3, pantalla);
-        const hl = LLAMA_ALTO * c.carr.esc * escala3D(c.P.u) * TAM3D;
-        const llegada = c.cuadros.filter((f) => f.plano === "llegada" || (f.plano === "recta" && f.t >= c.d.tCrown - LLEGADA_ANTES - 0.5));
-        expect(llegada.length).toBeGreaterThan(150);
-        let viaje = 0;
-        for (let i = 1; i < llegada.length; i++) {
-          const a = llegada[i - 1] as Cuadro, b = llegada[i] as Cuadro;
-          viaje = Math.max(viaje, Math.hypot(b.pose.pos[0] - a.pose.pos[0], b.pose.pos[1] - a.pose.pos[1], b.pose.pos[2] - a.pose.pos[2]) / (b.t - a.t));
-        }
-        expect(viaje / hl, `${pantalla}, ${n} personas: alturas de llama por segundo`).toBeLessThanOrEqual(VIAJE_MAX);
-      }
+      const r = resumen(18, 2, pantalla), horas = [r.d.tCrown - LLEGADA_ANTES, r.d.tCrown, r.tGolpe];
+      expect(r.cortes.map((c) => c.plano)).toEqual(["llegada", "foto", "festejo"].slice(0, pantalla === "proyector" ? 2 : 3));
+      r.cortes.forEach((c, i) => expect(c.t).toBeCloseTo(horas[i] as number, 1));
     }
   });
 });
@@ -237,31 +221,53 @@ describe("la cámara no delata y es la misma ronda cuadro por cuadro", () => {
     }
   });
 
-  it("la llegada termina en T mirando la línea de costado, quieta hasta la foto, y la foto sigue de ahí sin corte", () => {
-    for (const pantalla of ["proyector", "celular"] as const) {
-      for (const semilla of SEMILLAS.slice(0, 3)) {
-        const c = entera(18, semilla, pantalla);
-        const s = escala3D(c.P.u);
-        const llegada = c.cuadros.filter((f) => f.plano === "llegada");
-        expect(llegada.length).toBeGreaterThan(150);
-        for (const f of llegada) expect(f.corte).toBe(false);
-        // De T a la foto la cámara no se mueve: las llamas pararon en la línea y se ve quién tiene la nariz adelante.
-        const quieta = llegada.filter((f) => f.t >= c.d.tCrown);
-        expect(quieta.length).toBeGreaterThan(10);
-        const enT = (quieta[0] as Cuadro).pose;
-        for (const f of quieta) expect(f.pose).toEqual(enT);
-        // Perpendicular a la línea y en su plano: la meta cae en el centro de la pantalla, vertical, en el carril de adelante y en el de atrás.
-        for (const y of [c.carr.y0, c.carr.y1]) expect(proyectar(enT, c.P.w, c.P.h, [c.metaX * s, 0, y * s * ZC]).x).toBeCloseTo(c.P.w / 2, 6);
-        // La foto arranca donde quedó la llegada.
-        const foto = c.cuadros.find((f) => f.plano === "foto") as Cuadro;
-        expect(foto.corte).toBe(false);
-        expect(anguloEntre(ejeDe(foto.pose), ejeDe(enT))).toBeLessThan(1e-6);
-        expect(Math.abs(ampliacionDe(foto.pose) - ampliacionDe(enT))).toBeLessThan(0.02);
+  it("de frente no se puede decir cuál va adelante: las cuatro que pelean miden lo mismo, y la cámara no se mueve", () => {
+    for (const pantalla of ["proyector", "celular"] as const) for (const semilla of SEMILLAS) {
+      const c = entera(18, semilla, pantalla), llegada = c.cuadros.filter((f) => f.plano === "llegada"), pose = (llegada[0] as Cuadro).pose;
+      expect(llegada.length).toBeGreaterThan(150);
+      const grupo = c.d.final.marcha?.grupoT3 as number[];
+      for (const f of llegada) {
+        expect(f.pose).toEqual(pose);
+        if (f.t < c.d.tCrown - 1.5) continue;
+        const altos = grupo.map((k) => (f.altos[k] as { alto: number }).alto), mayor = Math.max(...altos);
+        // La cercana se ve apenas más grande que la lejana: menos de tres de cada cien. Los carriles de las puntas miden lo mismo que los del medio.
+        expect((mayor - Math.min(...altos)) / mayor, `${pantalla}, semilla ${semilla}, ${(c.d.tCrown - f.t).toFixed(2)} s antes`).toBeLessThan(0.03);
       }
     }
   });
 
-  it("la llegada no mira quién va adelante: a T mira la línea, estén donde estén las finalistas", () => {
+  it("de frente entran las cuatro que pelean, y la pista angostada no junta a dos llamas", () => {
+    for (const pantalla of ["proyector", "celular"] as const) for (const n of [2, 3, 8, 18]) for (const semilla of SEMILLAS.slice(0, 3)) {
+      const c = entera(n, semilla, pantalla), s = escala3D(c.P.u), cam = crearCamara3D(configDe(c)), t = c.d.tCrown - 1;
+      const en = cam.cuadro({ t, puestos: c.puestosEn(t), puestosEn: c.puestosEn, base: (c.cuadros[0] as Cuadro).pose, ganadora: -1, golpeEn: null });
+      const { z, k } = en.angosta as { z: number; k: number };
+      expect(k).toBeLessThanOrEqual(1);
+      const puestos = c.puestosEn(t), alto = LLAMA_ALTO * c.carr.esc * s * TAM3D;
+      const zs = puestos.map((p) => z + (p.y * s * ZC - z) * k);
+      // El cuerpo mide 25 de ancho por 92 de alto.
+      for (let i = 1; i < zs.length; i++) expect(Math.abs((zs[i] as number) - (zs[i - 1] as number))).toBeGreaterThan(alto * (25 / 92) * 1.3);
+      for (const i of c.d.final.marcha?.grupoT3 as number[]) {
+        const p = proyectar(en.pose, c.P.w, c.P.h, [(puestos[i] as Puesto).x * s, alto, zs[i] as number]);
+        expect(p.x).toBeGreaterThan(0);
+        expect(p.x).toBeLessThan(c.P.w);
+      }
+    }
+  });
+
+  it("la foto es de costado y en el plano de la línea: la meta cae vertical en todos los carriles, a la derecha del centro", () => {
+    for (const pantalla of ["proyector", "celular"] as const) for (const semilla of SEMILLAS.slice(0, 3)) {
+      const c = entera(18, semilla, pantalla), s = escala3D(c.P.u), foto = c.cuadros.filter((f) => f.plano === "foto");
+      expect(foto.length).toBeGreaterThan(90);
+      const { pose } = foto[0] as Cuadro;
+      for (const f of foto) expect(f.pose).toEqual(pose);
+      for (const y of [c.carr.y0, c.carr.y1]) expect(proyectar(pose, c.P.w, c.P.h, [c.metaX * s, 0, y * s * ZC]).x).toBeCloseTo(c.P.w * (0.5 + CORRE_FOTO), 6);
+      // En la foto, la nariz de más a la derecha es la de quien ganó, esté en el carril que esté.
+      const narices = (foto[0] as Cuadro).puestos.map((p) => proyectar(pose, c.P.w, c.P.h, [(p.x + LLAMA_HOCICO * p.esc) * s, 0.4 * LLAMA_ALTO * p.esc * s * TAM3D, p.y * s * ZC]).x);
+      expect(narices.indexOf(Math.max(...narices))).toBe(c.d.lanes.indexOf(c.d.campeona));
+    }
+  });
+
+  it("la foto no mira quién va adelante: está en la línea, estén donde estén las finalistas", () => {
     const c = entera(8, 2, "proyector");
     const enT = c.cuadros.find((f) => f.t >= c.d.tCrown) as Cuadro;
     const con = (puestos: Puesto[]) => crearCamara3D(configDe(c)).cuadro({ t: enT.t, puestos, base: (c.cuadros[0] as Cuadro).pose, ganadora: 0, golpeEn: null }).pose;
@@ -367,7 +373,7 @@ describe("la cámara no depende de los cuadros: en una hora de la grilla es la m
       }
       // Las horas de los hitos son las nominales, no las de un cuadro.
       expect(base.hitos.llegada).toBeCloseTo(base.d.tCrown - LLEGADA_ANTES, 12);
-      expect(base.hitos.foto).toBeCloseTo(base.d.tCrown + Math.min(FOTO_DESPUES, (base.tGolpe - base.d.tCrown) * 0.5), 12);
+      expect(base.hitos.foto).toBeCloseTo(base.d.tCrown, 12);
     });
   }
 
@@ -483,11 +489,42 @@ describe("el golpe y el festejo dejan la cabeza de la ganadora debajo del cartel
   }
 });
 
+describe("en el cierre la ganadora entra entera entre el cartel y el piso, parada y acostada la pantalla", () => {
+  // Dónde termina el cartel con su rebote de entrada (y el nombre, cuando va encima de la llama), en fracción del alto, medido en el navegador.
+  for (const [w, h, cartel] of [[320, 568, 0.44], [375, 667, 0.44], [414, 896, 0.42], [844, 390, 0.42], [896, 414, 0.42], [1440, 900, 0.47]] as const) {
+    it(`${w}x${h}: de la cabeza en lo alto del salto a los pies, desde que el cartel está entero`, () => {
+      const P = pantallaDe(w, h), bajo = cartel * h, piso = P.bottom - 4 * P.u, salto = 20 * P.u;
+      let medidos = 0, chica = Infinity, afuera = 0;
+      for (const semilla of [1, 2, 3, 4]) {
+        const sin = correr(18, semilla, P, 4, 60, [], bajo, salto), con = correr(18, semilla, P, 4, 60, [], bajo, salto, piso);
+        const gan = con.d.lanes.indexOf(con.d.campeona), golpe = (con.cuadros.find((f) => f.t >= con.tGolpe) as Cuadro).t;
+        con.cuadros.forEach((f, i) => {
+          if (f.t < golpe) expect(f.pose).toEqual((sin.cuadros[i] as Cuadro).pose);
+          if (f.plano !== "festejo" || f.t - golpe < RAMPA_CARTEL) return;
+          const c = f.puestos[gan] as Puesto, donde = `semilla ${semilla}, ${(f.t - golpe).toFixed(2)} s después del golpe`;
+          const pieDe = (q: Cuadro): number => { const b = cajaEnPantalla(q.pose, P.w, P.h, P.u, { ...c, salto: 0 }); return b.y + b.alto; };
+          expect(cajaEnPantalla(f.pose, P.w, P.h, P.u, c).y, donde).toBeGreaterThanOrEqual(bajo - 0.5);
+          expect(pieDe(f), donde).toBeLessThanOrEqual(piso + 1);
+          if (pieDe(sin.cuadros[i] as Cuadro) > piso + 1) afuera++;
+          chica = Math.min(chica, cajaEnPantalla(f.pose, P.w, P.h, P.u, { ...c, salto: 0 }).alto / (piso - bajo));
+          medidos++;
+        });
+      }
+      expect(medidos).toBeGreaterThan(100);
+      // Acostada, sin el piso los pies quedaban detrás del relator; y con él la llama llena la banda, no queda perdida en el medio.
+      if (h < 500) {
+        expect(afuera).toBeGreaterThan(0);
+        expect(chica).toBeGreaterThan(0.5);
+      }
+    });
+  }
+});
+
 describe("el despeje del cartel termina cuando el cartel entra con el golpe, también al saltar la animación", () => {
   // Cuándo está entero el cartel, contado desde el golpe, leído de `stage.ts`: con `cartelConGolpe` su línea de tiempo va `entraCartel` adelante del
-  // golpe y la escala arranca en `entraCartel`, así que crece desde el golpe con su curva; está entero la primera vez que la curva llega a 1.
+  // golpe y la escala arranca en `entraCartel`, así que crece desde el golpe con su curva; está entero la primera vez que la curva llega a 1. Con muchos nombres entra de otra forma (`muchos`): acá gana una.
   const fuente = readFileSync(new URL("../pixi/stage.ts", import.meta.url), "utf8");
-  const escala = /\.fromTo\(plate\.scale, \{ x: 0, y: 0 \}, \{ x: 1, y: 1, duration: ([\d.]+), ease: "([^"]+)" \}, entraCartel\)/.exec(fuente);
+  const escala = /\.fromTo\(plate\.scale, \{ x: 0, y: 0 \}, \{ x: 1, y: 1, duration: (?:muchos \? [\d.]+ : )?([\d.]+), ease: (?:muchos \? "[^"]+" : )?"([^"]+)" \}, entraCartel\)/.exec(fuente);
   const entero = ((): number => {
     if (!escala) return NaN;
     const dur = Number(escala[1]);
@@ -518,7 +555,7 @@ describe("el despeje del cartel termina cuando el cartel entra con el golpe, tam
           // El primer cuadro y la hora del golpe salen de la ronda como en `correr`, sin correr la cámara una vez más.
           const d = planCarrera(ctxDe(n, semilla)).datos;
           const t0 = Math.ceil(Math.max(0, d.tAbre - 2) * 60 - 1e-9) / 60;
-          const tGolpe = d.tCrown + tiemposFoco(d.final.story.arc).golpe;
+          const tGolpe = d.tCrown + FOTO.golpe;
           // Saltar lleva el reloj justo al golpe (`crear.ts`): un cuadro largo desde el primero hasta el golpe.
           const huecos: Hueco[] = saltada ? [{ desde: t0, dur: Math.ceil((tGolpe - t0) * 60 - 1e-9) / 60 }] : [];
           const con = correr(n, semilla, P, 2, 60, huecos, bajo, salto * P.u);
@@ -555,7 +592,7 @@ describe("la hora del golpe en la cámara es la del juego, con el ritmo, en cual
    */
   const factorDe = (ritmo: Ritmo, plan: Plan<Datos>): number => {
     const meta = segundosDe(ritmo, plan.normal as number);
-    const util = Math.max(4, meta - (ESPERA + tiemposFoco(plan.arco).placa) - TARJETA);
+    const util = Math.max(4, meta - (ESPERA + tiemposDelGolpe(plan.arco, FOTO.golpe).placa) - TARJETA);
     return Math.max(0.55, Math.min(2.2, util / plan.duracion));
   };
   /** Cuánto dura cada cuadro de la pantalla, en segundos reales, desde el segundo (el primero arranca el reloj con `dt = 0`). Desfasada, el segundo llega a un tercio de cuadro. */
@@ -588,8 +625,8 @@ describe("la hora del golpe en la cámara es la del juego, con el ritmo, en cual
     const P = PANTALLAS.proyector;
     const carr = carrilesDe(P, d.lanes.length, tamanoLetra("nombre", P.u));
     const metaX = RECTA * P.w + LLAMA_HOCICO * carr.esc;
-    const F = tiemposFoco(plan.arco);
-    const tGolpe = d.tCrown + tiemposFoco(d.final.story.arc).golpe / factor;
+    const F = tiemposDelGolpe(plan.arco, plan.alCoronar?.golpeEn);
+    const tGolpe = d.tCrown + FOTO.golpe / factor;
     const cam = crearCamara3D({ marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX, carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc } });
     const puestosEn = (t: number): Puesto[] => puestosDe(d, carr, P, 0, t);
     const base = camara3D({ x: -0.2 * P.w, y: P.h / 2, zoom: 1, rot: 0 }, P.w, P.h, P.u, carr.esc);
@@ -644,9 +681,9 @@ describe("la hora del golpe en la cámara es la del juego, con el ritmo, en cual
     });
   }
 
-  it("la carrera arma la cámara con la hora del golpe del juego: lo que tarda el foco dividido por el ritmo", () => {
+  it("la carrera arma la cámara con la hora del golpe del juego: lo que dura la foto dividido por el ritmo", () => {
     const fuente = readFileSync(new URL("./carrera.ts", import.meta.url), "utf8");
-    expect(fuente).toContain("tGolpe: d.tCrown + tiemposFoco(d.final.story.arc).golpe / paceFactor()");
+    expect(fuente).toContain("const tGolpe = d.tCrown + (d.nueva ? tiemposFoco(d.final.story.arc).golpe : FOTO.golpe) / paceFactor();");
   });
 });
 
