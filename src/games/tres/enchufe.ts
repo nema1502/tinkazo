@@ -1,4 +1,5 @@
 import { auditaCon } from "../../state";
+import { caraDelShow } from "../cara";
 import { pasoIntermedio } from "../en-hora";
 import { camaraDeEscena } from "./camara";
 import type { Nivel3D } from "./calidad";
@@ -77,7 +78,7 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
   // Un cuadro lento se reparte en varios pasos del juego (`cuadros-parejos.ts`, `en-hora.ts`): el 3D se dibuja una vez por
   // cuadro, en el último. Todo lo demás de la vista (lo propio de cada juego, como las cajas de la piñata) pasa igual.
   const frame = (e: E): void => {
-    if (!pasoIntermedio()) vista?.frame(e);
+    if (!pasoIntermedio() && !caraDelShow()?.tapaElJuego()) vista?.frame(e);
   };
   // Sin vista (se perdió y ahora dibuja el mundo), lo que quede preguntando no ve a nadie.
   const nada = (): null => null;
