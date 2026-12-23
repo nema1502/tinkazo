@@ -70,6 +70,16 @@ export function ritmoSinSaltos(ritmo: number, zoom: number, destino: number, esc
   return frenado > 0 ? -Math.log(1 - frenado) / dt : 0;
 }
 
+/**
+ * Cómo queda un gajo en la corona, `e` de 0 a 1: el de quien gana sale y queda prendido, y los demás se apagan. La rueda gira tres
+ * veces como mucho y el cartel nombra hasta a diez: `gana` vale para todos, también para quien no tuvo su giro. `recien`, el del
+ * último giro, que ya había salido. `apagado`, el de quien ganó antes.
+ */
+export function gajoEnLaCorona(g: { gana: boolean; recien: boolean; apagado: boolean }, e: number): { afuera: number; alfa: number } {
+  if (!g.gana) return { afuera: 0, alfa: Math.min(g.apagado ? 0.45 : 1, 1 - 0.55 * e) };
+  return { afuera: g.recien ? 1 : e, alfa: g.apagado && !g.recien ? 0.45 + 0.55 * e : 1 };
+}
+
 /** Dónde va cada medalla, como fracción del radio, y su radio: los mismos de `wheel.ts`. */
 export const MEDALLA_EN = 0.94;
 export const radioDeMedalla = (R: number, u: number): number => Math.max(R * 0.07, 11 * u, 9);

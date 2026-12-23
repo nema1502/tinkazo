@@ -9,7 +9,7 @@
  * 2. **piso**: cuánto flota o se hunde lo que está parado, contra el piso que tiene debajo;
  * 3. **sombra**: que cada figura parada tenga la suya en los pies, y que no haya una sombra de nadie;
  * 4. **borde**: que ninguna figura quede cortada por el borde de la carta;
- * 5. **tapa**: que una figura no le tape la cabeza a la de atrás (o la cara a la flor de al lado, o el agujero a su dueño).
+ * 5. **tapa**: que una figura no le tape la cabeza a la de atrás (o la cara a la flor de al lado, o a la ranita de atrás).
  *
  * Las figuras se reconocen por la marca `userData.figura` que les pone cada juego. Las llamas, por su grupo.
  *
@@ -24,11 +24,12 @@
 import { spawn } from "node:child_process";
 import { launch, sleep } from "./lib/browser.mjs";
 import { adentroDe, cajaDe, contornoDe, cuantoSeMeten, seTocan, unirCajas } from "./lib/cuerpos.mjs";
+import { SELECTOR } from "./lib/juegos.mjs";
 
 const args = process.argv.slice(2);
 const opt = (nombre, def) => (args.includes(nombre) ? (args[args.indexOf(nombre) + 1] ?? def) : def);
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
-const juegos = opt("--juegos", "race,sapo,trompo,pinata,guajojo,toborochi").split(",");
+const juegos = opt("--juegos", SELECTOR.join(",")).split(",");
 const cuantos = opt("--n", "0,2,5,12,25,60").split(",").map(Number);
 const tamanos = opt("--tamanos", "390x462,994x768,1280x720,1920x1080").split(",").map((t) => t.split("x").map(Number));
 const temas = opt("--temas", "dark").split(",");
@@ -39,11 +40,11 @@ export const TOPES = { choque: 0.01, piso: 0.02, tapa: 0.4, borde: 1.5 };
 /** Lo que está parado en el piso, y tiene que tener su sombra. */
 const PARADAS = new Set(["llama", "trompo", "persona", "publico", "chico", "tronco"]);
 /** Lo que no puede quedar tapado, y qué parte de arriba es la que importa. */
-const A_LA_VISTA = { llama: 0.3, trompo: 0.35, persona: 0.3, flor: 1, agujero: 1, rana: 1, pinata: 1, chico: 0.4 };
+const A_LA_VISTA = { llama: 0.3, trompo: 0.35, persona: 0.3, flor: 1, ranita: 0.5, rana: 1, pinata: 1, chico: 0.4 };
 /** Lo que por naturaleza llega de un borde al otro. */
 const SIN_BORDE = new Set(["guirnalda"]);
-/** Lo que es una sola cosa: el tronco entra en su copa. */
-const JUNTAS = new Set(["copa|tronco"]);
+/** Lo que es una sola cosa: el tronco entra en su copa y la ranita, en su agujero. */
+const JUNTAS = new Set(["copa|tronco", "agujero|ranita"]);
 
 /** Corre en la página: los puntos de cada pieza de cada figura, el piso debajo de lo que está parado y las sombras. */
 function mirarLaEscena(paradas) {
@@ -91,6 +92,31 @@ function mirarLaEscena(paradas) {
       for (let i = 0; i < p.length; i += 3) for (let e = 0; e < 3; e++) r[i + e] = m[e] * p[i] + m[4 + e] * p[i + 1] + m[8 + e] * p[i + 2] + m[12 + e];
       return r;
     };
+    /**
+     * La gente de vinilo es una sola malla y sus huesos los mueve la placa (`src/games/tres/gente/vinilo.ts`): acá se hace la misma cuenta.
+     * Cada persona es una figura, y cada hueso, una pieza.
+     */
+    const gente = (o, datos, tipo) => {
+      const g = o.geometry, pos = g.getAttribute("position").array, hueso = g.getAttribute("hueso").array, quien = g.getAttribute("quien").array, ind = g.index.array;
+      let personas = 0;
+      for (const q of quien) personas = Math.max(personas, q + 1);
+      const fila = datos.length / personas, usados = new Set(ind.subarray(0, Math.min(ind.length, g.drawRange.count))), piezas = new Map();
+      for (const i of usados) {
+        const f = quien[i] * fila, k = hueso[4 * i + 2] / 255, a = f + hueso[4 * i] * 12, b = f + hueso[4 * i + 1] * 12;
+        if (!datos[a] && !datos[a + 1] && !datos[a + 2]) continue;
+        const p = [0, 4, 8].map((e) => [0, 1, 2, 3].reduce((s, c) => s + (datos[a + e + c] * (1 - k) + datos[b + e + c] * k) * (c < 3 ? pos[3 * i + c] : 1), 0));
+        const llave = quien[i] + "|" + hueso[4 * i];
+        if (!piezas.has(llave)) piezas.set(llave, []);
+        piezas.get(llave).push(...p);
+      }
+      for (const [llave, p] of piezas) {
+        const v = mover(p, o.matrixWorld.elements), clave = tipo + " " + (Number(llave.split("|")[0]) + 1);
+        // Quien quedaría cortado por el borde no se dibuja: está reducido a un punto.
+        if (Math.hypot(...[0, 1, 2].map((e) => { const l = v.filter((_, i) => i % 3 === e); return Math.max(...l) - Math.min(...l); })) < 1e-3) continue;
+        if (!figuras.has(clave)) figuras.set(clave, { tipo, clave, piezas: [], piso: null });
+        figuras.get(clave).piezas.push(v.map((x) => Math.round(x * 1e5) / 1e5));
+      }
+    };
     const figuras = new Map(), suelos = [], sombras = [], quienes = new Map();
     const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
     escena.traverse((o) => {
@@ -99,6 +125,8 @@ function mirarLaEscena(paradas) {
       const veces = o.isInstancedMesh ? o.count : 1;
       const matriz = (i) => (o.isInstancedMesh ? M(o.matrixWorld.elements, [...o.instanceMatrix.array.slice(i * 16, i * 16 + 16)]) : o.matrixWorld.elements);
       if (!nitida) {
+        // La de algo fijo del lugar (una maceta, un poste) ya tiene dueño y no es de ninguna figura: su vista la marca con `fija`.
+        if (o.userData.fija) return;
         // Una sombra: chata, transparente y casi negra.
         const c = mat.color;
         if (c && c.r + c.g + c.b < 0.12) for (let i = 0; i < veces; i++) {
@@ -115,6 +143,10 @@ function mirarLaEscena(paradas) {
         return;
       }
       const tipo = dueno.userData.figura;
+      if (mat.userData?.datos && o.geometry.getAttribute("quien")) {
+        gente(o, mat.userData.datos, tipo);
+        return;
+      }
       for (let i = 0; i < veces; i++) {
         let id = i;
         if (dueno !== o || !o.isInstancedMesh) {
@@ -211,7 +243,7 @@ export function medir({ figuras, sombras, vp, w, h }) {
     f.piezas.forEach((p, i) => f.vistas[i].forEach((q, k) => {
       if (p[k * 3 + 1] < desde) return;
       miradas++;
-      if (figuras.some((o) => o !== f && !(o.tipo === "copa") && o.contornos.some((c) => c.cerca < q[2] * 0.998 && q[0] > c.x[0] && q[0] < c.x[1] && adentroDe(q, c.c)))) tapadas++;
+      if (figuras.some((o) => o !== f && !(o.tipo === "copa") && !JUNTAS.has([o.tipo, f.tipo].sort().join("|")) && o.contornos.some((c) => c.cerca < q[2] * 0.998 && q[0] > c.x[0] && q[0] < c.x[1] && adentroDe(q, c.c)))) tapadas++;
     }));
     anotar("tapa", miradas ? tapadas / miradas : 0, f.clave);
   }

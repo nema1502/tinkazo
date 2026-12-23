@@ -1,0 +1,47 @@
+/*
+  La mesa y la puerta, para leerse a dos metros (src/kit-de-lejos.ts). Solo en papel y solo con la cara nueva. Negro sobre blanco, sin
+  fondos ni grises: nada que una impresora mala se coma. El QR no se toca, y nada se le acerca: su archivo trae cuatro módulos en blanco.
+*/
+.kit-puerta { display: none; }
+@media print {
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta) { background: #fff; color: #000; border: 0; border-radius: 0; box-shadow: none; }
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta):not(#_) :is(h3, p, span, b, a) { color: #000; max-width: none; }
+  /* Los pasos los cuenta el QR: de lejos no se leen, y le sacan lugar a lo que sí. */
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta) :is(ol, .kit-card-qr > div > p:last-child) { display: none; }
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta) .kit-blank { border-bottom: 1mm solid #000; }
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta):not(#_) h3 { font-weight: 900; letter-spacing: -.02em; line-height: 1; }
+  body.kit-lejos.kit-lejos :is(.kit-card, .kit-puerta):not(#_) :is(p, .kit-prize) { font-weight: 700; line-height: 1.12; }
+
+  /* La mesa: dos por hoja, con una línea para cortar entre las dos. */
+  body.kit-lejos.kit-lejos .kit-card { grid-template-columns: minmax(0, 1fr) 78mm; column-gap: 8mm; padding: 6mm; border: .6mm solid #000; }
+  body.kit-lejos.kit-lejos .kit-card .kit-card-brand { font-size: 24pt; margin-bottom: 4mm; }
+  body.kit-lejos.kit-lejos .kit-card .kit-card-columns { display: flex; flex-direction: column; justify-content: space-between; gap: 5mm; }
+  body.kit-lejos.kit-lejos .kit-card:not(#_) h3 { margin: 0 0 3mm; font-size: 30pt; }
+  body.kit-lejos.kit-lejos .kit-card:not(#_) [lang="en"] h3 { font-size: 24pt; }
+  body.kit-lejos.kit-lejos .kit-card:not(#_) .kit-card-language p { margin: 2mm 0 0; font-size: 18pt; }
+  body.kit-lejos.kit-lejos .kit-card .kit-card-qr { align-items: center; justify-content: center; text-align: center; }
+  body.kit-lejos.kit-lejos .kit-card .kit-card-qr img { width: 78mm; height: 78mm; }
+  body.kit-lejos.kit-lejos .kit-card:not(#_) .kit-card-qr p { margin: 0 0 1mm; font-size: 14pt; font-weight: 900; }
+  body.kit-lejos.kit-lejos .kit-card .kit-paper-url { font-size: 10pt; }
+
+  /* La puerta: una sola, a página entera. */
+  html[data-kit-print="door"] body.kit-lejos .kit-print-brand { display: none; }
+  html[data-kit-print="door"] body.kit-lejos main:not(#_) section:not(#kit-tarjetas) { display: none !important; }
+  html[data-kit-print="door"] body.kit-lejos main:not(#_) #kit-tarjetas { display: block !important; margin: 0; padding: 0 !important; }
+  html[data-kit-print="door"] body.kit-lejos .kit-card-sheet { display: none; }
+  html[data-kit-print="door"] body.kit-lejos .kit-puerta { display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; width: 190mm; height: 274mm; text-align: center; break-inside: avoid; }
+  .kit-puerta .kit-card-brand { justify-content: center; gap: 4mm; margin: 0; font-size: 34pt; line-height: 1; }
+  .kit-puerta .kit-llama { width: 14mm; height: 16mm; }
+  .kit-puerta .kit-card-columns { display: block; width: 100%; }
+  body.kit-lejos.kit-lejos .kit-puerta:not(#_) h3 { margin: 0 0 4mm; font-size: 50pt; text-wrap: balance; }
+  body.kit-lejos.kit-lejos .kit-puerta:not(#_) [lang="en"] h3 { margin-top: 5mm; font-size: 32pt; }
+  body.kit-lejos.kit-lejos .kit-puerta:not(#_) .kit-card-language p { margin: 2mm 0 0; font-size: 26pt; }
+  body.kit-lejos.kit-lejos .kit-puerta:not(#_) [lang="en"] p { font-size: 22pt; }
+  /* En la puerta el premio se escribe una vez, con marcador. */
+  .kit-puerta [lang="en"] .kit-prize { display: none; }
+  .kit-puerta .kit-prize .kit-blank { height: 14mm; }
+  .kit-puerta .kit-card-qr { display: block; margin: 0; }
+  .kit-puerta .kit-card-qr img { width: 128mm; height: 128mm; margin: 0 auto; }
+  body.kit-lejos.kit-lejos .kit-puerta:not(#_) .kit-card-qr p { margin: 0; font-size: 26pt; font-weight: 900; }
+  .kit-puerta .kit-paper-url { font-size: 12pt; }
+}

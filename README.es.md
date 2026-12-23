@@ -62,7 +62,7 @@ sequenceDiagram
 1. **Sellar.** La lista se normaliza y se resume con SHA-256. El contrato anota, entre otras cosas, la huella, la cantidad de personas, cuántos ganan y una ronda **futura** de drand, y rechaza una ronda a menos de treinta segundos.
 2. **Esperar el número.** [drand](https://drand.love) quicknet, el faro público de aleatoriedad de la League of Entropy (Cloudflare, Protocol Labs, la EPFL y otros), publica una ronda firmada cada tres segundos. Nadie, ni quien organiza ni Tinkazo, puede conocerla ni elegirla antes.
 3. **Sortear.** `draw` verifica la firma BLS12-381 de la ronda **dentro del contrato**, deriva la semilla y elige a los ganadores de forma determinista. No le pide permiso a nadie: si quien organiza desaparece en medio del evento, cualquiera lo finaliza y el ganador es el mismo.
-4. **El show.** Uno de siete juegos a pantalla completa cuenta el resultado. Cuando arranca la animación, el ganador ya está fijado: el juego solo lo relata.
+4. **El show.** Uno de ocho juegos a pantalla completa cuenta el resultado. Cuando arranca la animación, el ganador ya está fijado: el juego solo lo relata.
 5. **Revisar.** El comprobante es un enlace. Quien lo abre ve a la página rehacer el sorteo desde cero y recibe un veredicto: verde si el contrato atestigua la lista, amarillo si el sorteo no se ancló, rojo con el motivo si algo no cuadra. Si sorteaste varias veces en el mismo evento, el [enlace de evento](docs/evento.md) los junta en una sola página.
 
 La selección completa es una especificación normativa, el [protocolo v2](docs/protocolo.md), con vectores de prueba que comparten el contrato en Rust y el cliente en TypeScript ([docs/vectors.json](docs/vectors.json)). Cualquiera puede reimplementarlo y llegar a los mismos ganadores.
@@ -106,7 +106,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 | Importar de Luma | En producción | Se suelta el export de invitados y se elige quién entra: los que hicieron check-in, los aprobados o a mano |
 | Página de verificación | En producción | Rehace cualquier sorteo en el navegador desde su comprobante ([Comprobar un sorteo](#comprobar-un-sorteo)) |
 | Guía para organizar | En producción | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), en español y en inglés, con tarjetas para imprimir y dejar en las mesas ([docs/kit-organizador.md](docs/kit-organizador.md)) |
-| Siete juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D (seis de los siete, donde el equipo lo aguanta) o en 2D |
+| Ocho juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D en todo aparato con WebGL |
 | Protocolo v2 | Especificado | [docs/protocolo.md](docs/protocolo.md) y vectores que las dos implementaciones tienen que pasar |
 | Controles de calidad | Tests en la CI, auditores antes de la revisión | La CI corre más de 35.000 tests del sitio, sus servicios y sus herramientas, y más de 170 de los contratos, con rondas reales de quicknet entre ellos. Los 27 auditores de [`scripts/`](scripts) (abajo) revisan el sitio y sus juegos |
 
@@ -121,10 +121,10 @@ Probado con mil participantes (el 22 de septiembre, con el motor anterior): el s
 
 ## El show
 
-La justicia es matemática. El show es lo que hace que a la sala le importe. Siete juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
+La justicia es matemática. El show es lo que hace que a la sala le importe. Ocho juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
 
 <div align="center">
-<img src="docs/capturas/readme/partidas-es.webp" alt="Los siete juegos del selector: carrera de llamas, sapo, trompo, piñata, ruleta, Guajojó y El Toborochi" width="860">
+<img src="docs/capturas/readme/partidas-es.webp" alt="Los ocho juegos del selector: carrera de llamas, sapo, trompo, piñata, ruleta, Guajojó, El Toborochi y Bolillas" width="860">
 </div>
 
 | Juego | Qué es |
@@ -132,16 +132,17 @@ La justicia es matemática. El show es lo que hace que a la sala le importe. Sie
 | Carrera de llamas | Salen todas juntas, se van echando de a una en el camino y hasta ocho llegan a la recta final. Con más de 30, corren por tandas. Sale elegida la primera que cruza la meta |
 | Trompo | El juego de patio: los trompos se tiran al ruedo de tiza, chocan y se sacan hasta el mano a mano |
 | Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana. Las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido. Con más de doce personas, los nombres se tachan en oleadas hasta que quedan doce |
-| Piñata | La estrella de siete picos de las posadas: con cada palo caen nombres, y sale elegido el último caramelo que quedaba adentro |
-| Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan. Cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
-| Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. Ahí un colibrí se posa en la flor elegida |
-| Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo con la lista de ejemplo), gira una vez por cada uno de los tres primeros, y cada premio deja una medalla en su gajo |
+| Piñata | La estrella de siete picos de las posadas: con cada palo alguien se lleva su dulce, y sale elegido quien agarra la estrella del final |
+| Guajojó | Una noche en un curichi del oriente, y cada quien tiene su vela. El canto del guajojó da sueño: a quien se duerme se le apaga la vela y las luciérnagas lo tapan. Sale elegida la última persona en vela al amanecer, y el guajojó le deja una pluma de oro |
+| Toborochi | El toborochi en flor, el árbol de Santa Cruz: cada persona está sentada en su flor. El surazo las va soltando y bajan como en paracaídas, hasta que quedan las últimas. Ahí el colibrí encuentra la elegida |
+| Bolillas | Canicas en un círculo de tiza, al atardecer en el Salar de Uyuni: por turnos una empuja a otra, la que sale vuelve a la mano de su dueño y pinta la sal, y la última que queda pinta el Salar entero |
+| Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo con la lista de ejemplo), gira una sola vez con una flecha por premio, y cada una prende un pedazo de la ciudad |
 
 Mientras la sala espera el número público, cada juego del selector muestra una vista previa en movimiento de ocho segundos, para elegirlo o cambiarlo ahí mismo. Ninguna muestra un ganador: ninguna llama llega a la meta y la ruleta nunca termina de frenar.
 
 **Ninguno decide nada.** Un *director de emoción* escribe la historia de cada sorteo con la misma ronda. En la carrera una llama se planta, otra tropieza y dos se escupen. La ruleta a veces se para del todo en un nombre y después se queda o avanza uno o dos gajos. En el trompo, a uno lo mandan contra la tiza y vuelve. El final no se adivina, y un auditor comprueba en dieciséis semillas por juego que la historia no delata al ganador.
 
-Un director de cámara filma cada juego como una transmisión: sigue a la punta, se mete en el susto, va en cámara lenta en la foto final, sacude en los choques y, cuando sale quien gana, lo deja a la vista debajo del cartel, también en el celular. Seis de los siete (todos menos la ruleta, por ahora) se ven siempre en 3D con three.js, sin interruptor. El 2D sobre PixiJS queda solo como respaldo automático: en los equipos que no aguantan el 3D (sin placa de video, con ahorro de datos, con conexión lenta, los celulares más justos) y en medio del show si el 3D no alcanza ni en su calidad más baja, y entonces el mismo show sigue en 2D y ese navegador abre los siguientes en 2D por un día. La ruleta sigue en 2D hasta que su versión en 3D pase el auditor de identificación. En un equipo sin WebGL toma la posta el motor anterior: el sorteo nunca se queda en blanco.
+Un director de cámara filma cada juego como una transmisión: sigue a la punta, se mete en el susto, va en cámara lenta en la foto final, sacude en los choques y, cuando sale quien gana, lo deja a la vista debajo del cartel, también en el celular. Los ocho se ven siempre en 3D con three.js, sin interruptor, en todo aparato con WebGL. Un equipo justo (sin placa de video, con poca memoria) ve el mismo show con menos detalle, y si se pone lento en el medio, el detalle baja solo. En un equipo sin WebGL, el show es una imagen del mundo de cada juego con las personas de la lista adentro: el sorteo nunca se queda en blanco.
 
 La música sigue la tensión y se calla un respiro justo antes de cada ganador. En la carrera de llamas y en la piñata es una pista del servicio de música propio de Tinkazo, cortada en partes que el show encadena, de la entrada al festejo. Los otros cinco suenan con música andina con beat, generada en el navegador, que también entra cuando una pista no llega. Unos subtítulos cortos cuentan cada momento en pantalla, y después del ganador una tarjeta cuenta un pedazo de la historia con su fuente primaria.
 
@@ -159,7 +160,7 @@ En un sorteo de verdad, la espera también muestra un QR. Quien lo escanea ve en
 | Cambiar la lista después de sellar | Cambia la huella, y la que vale quedó anotada antes de la semilla |
 | Retener un resultado que no gustó | `draw` no pide permiso: cualquiera lo finaliza y el ganador es el mismo |
 | Sortear dos veces | El contrato guarda el primer resultado y rechaza otro |
-| Que el juego muestre otro ganador | Los juegos reciben el ganador ya decidido, y un auditor lo comprueba en los siete |
+| Que el juego muestre otro ganador | Los juegos reciben el ganador ya decidido, y un auditor lo comprueba en los ocho |
 | Tomar el contrato | No tiene administrador, no se actualiza y no guarda fondos |
 
 **Lo que queda abierto, y lo que hay contra eso**
@@ -260,7 +261,7 @@ cargo test --workspace
 cargo build --release --target wasm32v1-none -p tinkazo-raffle
 ```
 
-Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial, y el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi` (los que salieron del selector, entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=2d` o `?motor=3d` (el 2D o el 3D, el 3D solo donde el equipo lo aguanta), `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía, y `?grifo=1` lo vuelve a prender).
+Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial, y el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi|bolillas` (los que salieron del selector, entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=2d` o `?motor=3d` (el 2D o el 3D, el 3D solo donde el equipo lo aguanta), `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía, y `?grifo=1` lo vuelve a prender).
 
 ## El repositorio
 

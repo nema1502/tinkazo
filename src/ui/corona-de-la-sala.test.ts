@@ -96,6 +96,15 @@ describe("con los premios de a uno, la sala escribe cuántos lugares ya mostró 
     expect(nunca).not.toHaveBeenCalled();
   });
 
+  it("si los que faltaban salieron juntos, también escribe desde cuándo, para que el celular los repita igual", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...TRES, f: 1, l: 1 }), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    expect(await marcarLaCorona(SELLO, { releer, actualizar, lugares: 3, juntosDesde: 1 })).toBe(1);
+    const [, enlace] = actualizar.mock.calls[0] as unknown as [unknown, string];
+    expect(datosDelEnlace(new URL(enlace).hash)).toMatchObject({ f: 1, l: 3, y: 1 });
+  });
+
   it("con muchos premios, la última escritura que deja el servicio queda para el último lugar", async () => {
     // Con dos escrituras que le quedan, el lugar del medio se escribe.
     anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, n: ESCRITURAS_POR_ENLACE - 1 });

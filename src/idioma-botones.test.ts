@@ -13,7 +13,7 @@ import { T } from "./i18n";
  */
 
 /** Las páginas de la raíz que no llevan cabecera ni, por lo tanto, botón de idioma. */
-const SIN_CABECERA = ["escucha.html"];
+const SIN_CABECERA = ["escucha.html", "vivo.html"];
 
 const leer = (pagina: string): Document => new DOMParser().parseFromString(readFileSync(pagina, "utf8"), "text/html");
 

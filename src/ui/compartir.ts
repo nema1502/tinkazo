@@ -12,9 +12,10 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { ES_CUENTA } from "../equipos/modelo";
 import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
-import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerFigurantes } from "./foto";
+import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
-import { abrirPantallaDeCompartir, type Canal, type ParaCompartir } from "./pantalla-compartir";
+import { abrirPantallaDeCompartir, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
+import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
 import type { CampanaEnLaFoto } from "./campana-en-la-foto";
 import { type ConOrden, enOrdenDeSalida } from "./agrupar";
@@ -250,6 +251,11 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
   };
 }
 
+/** Si la lista de ese sorteo se lee por persona, con el nombre sin el número de cada vez. */
+const esPorPersona = (s: SorteoDelEvento): boolean => !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
+/** La gente de un sorteo, con los nombres como van los de quienes ganaron: de ahí sale el dibujo de cada persona, el mismo del show. */
+const genteDelEvento = (s: SorteoDelEvento, porPersona = esPorPersona(s)): string[] => (porPersona ? s.names.map(nombreDePersona) : s.names);
+
 /**
  * Lo que va en la foto de un evento: su nombre, el rótulo Ganaron (o Ganó, si es una sola persona) y un renglón por sorteo, en el
  * orden en que salieron: quién ganó y debajo qué. Con el rótulo la foto dice que son quienes ganaron aunque llegue sola, sin el
@@ -280,8 +286,8 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
     filas: enOrden.map((s) => {
       // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento.
       const personas = personasDelOrden(s);
-      const porPersona = !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
-      const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
+      const porPersona = esPorPersona(s);
+      const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores, gente = genteDelEvento(s, porPersona);
       // Quien salió más de una vez va una sola vez, con su cuenta, como en el mensaje del evento.
       const mostrados = porPersona && personas === null ? withRepeatCounts(lang, ganadores) : ganadores;
       const cuantas = mostrados.length;
@@ -293,7 +299,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
       // Una sola persona va siempre con el nombre como se anotó.
       // Se dibuja a quien ganó. En un orden de turnos nadie ganó, y en un Amigo secreto el orden no se cuenta.
-      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), gente: s.names }));
+      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), gente }));
       const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, nombresBreves(mostrados)), cuantasPersonas(cuantas)];
       return {
         nombre,
@@ -308,7 +314,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
     idioma: lang,
     ...(deTurnos.every(Boolean) ? { enCrema: true } : {}),
     // Con un solo sorteo, su gente es el público. Con varios, no hay lugar.
-    ...(solo && enOrden[0]?.names ? { gente: enOrden[0].names } : {}),
+    ...(solo && enOrden[0]?.names ? { gente: genteDelEvento(enOrden[0]) } : {}),
     fecha: fechaCorta(lang, enOrden.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
     entre: rellenar(cad(lang, n === 1 ? "evUnSorteo" : "evNSorteos"), { n }),
   };
@@ -360,6 +366,7 @@ function aLaPantalla(l: Listo, lang: Lang): ParaCompartir {
     enlace: l.enlaces ?? l.enlace,
     archivo: l.archivo,
     nombres: l.nombres,
+    qr: l.conQr ? l.enlace : "",
     alt: altDeLaFoto(lang, l.foto),
     // De a una, y cada una se entrega apenas está: Mandar no espera a las que no manda.
     fotos: () => {
@@ -390,15 +397,23 @@ interface OpcionesDelSorteo {
   corto?: boolean;
   /** Busca la marca de la empresa, si el sorteo es de su campaña. Si no sale, el mensaje y la foto van sin ella. */
   campana?: () => Promise<CampanaEnLaFoto | null>;
+  /** Los videos que se pueden pedir de este sorteo (#748), con el módulo ya bajado. */
+  video?: (m: ModuloDelVideo) => VideosPosibles;
+  /** Se abre directo en el video. */
+  alAbrir?: "video";
 }
+
+type VideosPosibles = Parameters<ModuloDelVideo["paraLaPantalla"]>[0];
+/** Foto o Video para la pantalla de compartir. Null si el video no va en este armado. */
+const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined): Paquete["video"] => (posibles ? (bajarElVideo()?.then((m) => m.paraLaPantalla(posibles(m))) ?? null) : null);
 
 /** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
 export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> {
   // El logo va dentro del enlace corto, cifrado; el largo y el comprobante no lo llevan.
   // Sin logo también: uno que se quitó después de sellar no puede seguir viajando en el corto.
   ponerLogoDeRuta(rutaDe(d.enlace), d.logo);
-  // Los personajes empiezan a bajar mientras se arma el enlace.
-  void traerFigurantes(lang);
+  // Los personajes y las imágenes de los premios empiezan a bajar mientras se arma el enlace.
+  void traerDibujos(fotoDeSorteo(lang, d));
   // Un orden de turnos sin sello no tiene enlace que acortar.
   const amigo = isSecretSanta(d.total, d.ganadores.length, d.premio);
   // El de un Amigo secreto abre el reparto entero: no va nunca, ni en el mensaje ni en la foto.
@@ -423,6 +438,8 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
   abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "cmpSorteo"),
+      video: conVideo(op.video),
+      ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
       preparar: async () => aLaPantalla(await prepararSorteo(d, lang, op), lang),
       alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
     },
@@ -471,7 +488,14 @@ function modoVariasDelEnlace(enlace: string): boolean {
 /** Desde Mis sorteos: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
 export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
-  abrirSorteo({ ...datosDeComprobante(comprobante, enlace, ganadores), ...(logo ? { logo } : {}) }, lang);
+  const datos = datosDeComprobante(comprobante, enlace, ganadores);
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}) }, lang, { video: (m) => m.videosDelComprobante(comprobante, ganadores, comoSeLee(comprobante.names, modoVariasDelEnlace(enlace))) });
+}
+
+/** Cómo se lee cada línea de una lista y cuántas personas son, con la regla de todos. */
+function comoSeLee(names: readonly string[], conModo: boolean): { mostrar: (linea: string) => string; personas: number } {
+  const porPersona = seCuentaPorPersona(names, conModo);
+  return { mostrar: (linea) => (porPersona ? nombreDePersona(linea) : linea), personas: contarPersonas(names, porPersona).personas };
 }
 
 /* -------------------------------------------------------------------- evento */
@@ -589,6 +613,8 @@ export async function prepararEvento(
     nombres: nombresALaVista([...new Set(sorteos.flatMap((s) => s.names))]),
     archivo: archivoDe(undefined, sorteos.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
   };
+  // Lo que se dibuja en la foto baja mientras se arma el enlace, como en un sorteo.
+  void traerDibujos(comun.foto);
   const conQr = cuantosSinSello(sorteos) < sorteos.length;
   if (op.corto !== false) {
     const largo = await eventoUrl(titulo, sorteos, op.base);
@@ -615,6 +641,7 @@ export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[]
   abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "histGrupoCompartir"),
+      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn()))),
       preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo }), lang),
       alCompartir: () => contar("share", { channel: "event" }),
     },

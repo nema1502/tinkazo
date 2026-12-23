@@ -2,11 +2,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error El predicado del auditor se ejecuta también como JavaScript en WebKit.
-import { comprobarMuestra, nombreFinalDe } from "../../../scripts/lib/ganador-altura-comprobaciones.mjs";
+import { CIERRAN_CALLADOS, comprobarMuestra, nombreFinalDe } from "../../../scripts/lib/ganador-altura-comprobaciones.mjs";
 // @ts-expect-error Opciones del auditor, JavaScript sin tipos.
 import { AYUDA, conMotor, leerOpciones, motorEfectivo, motorEnPagina } from "../../../scripts/lib/ganador-altura-opciones.mjs";
 // @ts-expect-error Telemetría del auditor, JavaScript sin tipos.
 import { LIMITE_MS, crearEsperas, progresoEnPagina, sondeo } from "../../../scripts/lib/ganador-altura-esperas.mjs";
+// @ts-expect-error Recorrido del auditor, JavaScript sin tipos.
+import { listaDeNombres } from "../../../scripts/lib/ganador-altura-transicion.mjs";
 
 type Check = { nombre: string; ok: boolean; rol?: string };
 const GANADORA = "María Fernanda Guadalupe Quispe Mamani Zu";
@@ -50,6 +52,38 @@ describe("solo las superficies del nombre final cuentan", () => {
     { texto: ANA, rotulo: { rol: "chip", original: ANA }, caja: caja(120, 395) },
     { texto: ANA, rotulo: null, caja: caja(120, 395) },
   ];
+
+  // El 3D de la carrera: el nombre va en la ficha de la llama, que no es un chip del estadio.
+  const nombresDeFicha = (m: ReturnType<typeof muestra>, ficha: { x: number; y: number; w: number; h: number }) =>
+    (comprobarMuestra({ ...m, ficha: { caja: ficha, alfa: 1 } }) as Check[]).filter((c) => !c.ok).map((c) => c.nombre);
+  it("la ficha del 3D se mide: al costado o encima pasa, y falla si tapa el cuerpo, si cae debajo del cartel o si sale cortada", () => {
+    const m = { ...muestra(), cuerpo: caja(100, 260, 180, 100) };
+    expect(nombresDeFicha(m, caja(110, 220, 160, 38))).toEqual([]);
+    expect(nombresDeFicha(m, caja(300, 280))).toEqual([]);
+    expect(nombresDeFicha(m, caja(110, 240, 160, 38))).toEqual(["ficha sin tapar el cuerpo"]);
+    expect(nombresDeFicha(m, caja(110, 180, 160, 38))).toEqual(["ficha separada del cartel"]);
+    expect(nombresDeFicha(m, caja(950, 280))).toEqual(["ficha entera en viewport"]);
+    expect(nombresDeFicha(m, caja(300, 380))).toEqual(["ficha separada del relator"]);
+  });
+  it("un cierre en silencio no tiene relator que medir, y con la ficha del 3D el nombre se lee en ella hasta que el cartel terminó de entrar", () => {
+    const callada = { ...muestra(), cierraCallado: true, relator: null, frase: "", nombres: [], placaVisible: false, cartel: null, enFicha: true };
+    const fallas = (m: object) => (comprobarMuestra(m) as Check[]).filter((c) => !c.ok).map((c) => c.nombre);
+    const ficha = { caja: caja(300, 240), alfa: 1, letraCSS: 20 };
+    expect(fallas({ ...callada, ficha })).toEqual([]);
+    // En un juego que sí habla, un relator que no aparece es una falla. Quién calla lo dice su plan.
+    for (const cierraCallado of [false, undefined]) expect(fallas({ ...callada, cierraCallado, ficha })).toEqual(["relator medible"]);
+    const planes: Record<string, string> = { race: "../llamas/carrera-show.ts", guajojo: "guajojo-plan.ts", toborochi: "toborochi-plan.ts", sapo: "sapo.ts", trompo: "trompo.ts", pinata: "pinata.ts", wheel: "wheel.ts" };
+    for (const [juego, archivo] of Object.entries(planes)) expect(/sinAnuncio: true/.test(readFileSync(new URL(`./${archivo}`, import.meta.url), "utf8")), juego).toBe(CIERRAN_CALLADOS.includes(juego));
+    expect(fallas({ ...callada, ficha: { ...ficha, letraCSS: 9 } })).toEqual(["nombre completo legible"]);
+    expect(fallas({ ...callada, ficha, frase: "Gana Ana" })).toEqual(["relator medible"]);
+    expect(fallas({ ...callada, enFicha: false, ficha: null })).toEqual(["nombre presente", "nombre completo legible"]);
+    const entra = { ...muestra(), enFicha: true, ficha: null, nombres: [{ ...muestra().nombres[0], letraCSS: 8 }] };
+    expect(fallas({ ...entra, corona: { tiempoCartel: 0.2 } })).toEqual([]);
+    expect(fallas({ ...entra, corona: { tiempoCartel: 0.8 } })).toEqual(["nombre completo legible"]);
+  });
+  it("sin ficha (el 2D y los demás juegos) no se agrega ninguna comprobación", () => {
+    expect((comprobarMuestra(muestra()) as Check[]).some((c) => c.nombre.startsWith("ficha"))).toBe(false);
+  });
 
   it("la ruleta con gajos y otra María junto al relator no genera comprobaciones de nombre falsas", () => {
     const m = muestra();
@@ -99,6 +133,17 @@ describe("--motor 2d|3d", () => {
     expect(leerOpciones(["--motor", "3d", "--fase", "estadio-lista"]).motor).toBe("3d");
     expect(() => leerOpciones(["--motor", "webgl"])).toThrow("--motor: valor no válido webgl");
     expect(() => leerOpciones(["--motor", "3d"])).toThrow("--fase estadio fuerza motor=pixi; --motor 3d requiere estadio-lista o resultado");
+  });
+  it("en 3D mira también el celular apaisado, y la lista puede tener de 2 a 200 personas", () => {
+    expect(leerOpciones(["--motor", "3d", "--fase", "estadio-lista"]).vistas).toEqual(["1024x521", "1024x560", "1024x600", "390x560", "844x390", "896x414"]);
+    expect(leerOpciones(["--motor", "3d", "--fase", "estadio-lista", "--vistas", "320x568"]).vistas).toEqual(["320x568"]);
+    expect(leerOpciones([]).personas).toBe(6);
+    expect(leerOpciones(["--fase", "estadio-lista", "--comprobar", "--personas", "200"]).personas).toBe(200);
+    expect(() => leerOpciones(["--fase", "estadio-lista", "--comprobar", "--personas", "1"])).toThrow("--personas: un número de 2 a 200");
+    for (const n of [2, 6, 60, 200]) {
+      const lista = (listaDeNombres("largos", n) as string).split("\n");
+      expect(new Set(lista).size).toBe(n);
+    }
   });
   it("preserva los valores por defecto y los errores existentes", () => {
     const o = leerOpciones([]);

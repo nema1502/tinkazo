@@ -1,0 +1,174 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { altoDelLogo, disponer, LETRA_DEL_QR, letraDelQr, renglonesDelNombre, type Medir } from "./disposicion";
+
+/** Una letra gruesa mide algo más de media altura. Alcanza para comprobar que todo entra. */
+const medir: Medir = (texto, px) => [...texto].reduce((s, c) => s + (/[ilj.,' ]/.test(c) ? 0.3 : /[mwMW]/.test(c) ? 0.92 : 0.62), 0) * px;
+
+const PANTALLAS: readonly [string, number, number][] = [
+  ["celular chico", 320, 568], ["celular", 390, 844], ["celular bajo", 360, 640], ["celular acostado", 844, 390], ["celular chico acostado", 568, 320],
+  ["tableta parada", 768, 1024], ["tableta", 1024, 768], ["laptop", 1366, 768], ["laptop con zoom", 683, 384], ["televisor", 1920, 1080], ["4K", 3840, 2160],
+];
+const NOMBRES = ["Ñ", "Ana Paz", "Ana Lucía Quispe Rojas", "María Fernanda Guadalupe Quispe Mamani Zurita", "Maximiliano_Alexander_Constantino_Rosario", "José de la Cruz y de los Santos del Valle Alto Montes de Oca"];
+
+describe("dónde va cada cosa en la escena de quien ganó", () => {
+  for (const [cual, W, H] of PANTALLAS) for (const conQr of [true, false]) it(`${cual} de ${W} por ${H}${conQr ? ", con el QR" : ""}: todo entra y nada se pisa`, () => {
+    for (const nombre of NOMBRES) {
+      const pie = "Salieron entre 2000 personas", d = disponer({ nombre, conQr, pie }, W, H, medir), { placa, botones, tarima, qr } = d;
+      const dice = `${nombre} en ${W}x${H}`;
+      // El nombre va entero, en sus renglones y adentro de la placa.
+      expect(d.renglones.join("").split(" ").join(""), dice).toBe(nombre.split(" ").join(""));
+      for (const r of d.renglones) expect(medir(r, d.g2), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+      expect(d.nombreY + (d.renglones.length - 1) * d.g2 * 0.97, dice).toBeLessThanOrEqual(placa.y + placa.h);
+      expect(d.nombreY - d.g2 * 0.75, dice).toBeGreaterThanOrEqual(placa.y + d.padY + d.g1 * 0.9);
+      // Entre cuántos salió, en el celular parado: debajo del nombre, sin pisarlo y adentro de la placa.
+      expect(d.pie !== null, dice).toBe(d.retrato);
+      if (d.pie) {
+        expect(d.pie.y - d.pie.px * 0.8, dice).toBeGreaterThan(d.nombreY + (d.renglones.length - 1) * d.g2 * 0.97);
+        expect(d.pie.y, dice).toBeLessThan(placa.y + placa.h);
+        expect(medir(pie, d.pie.px), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+      }
+      // La placa entra en la pantalla y deja libres los botones.
+      expect(placa.x, dice).toBeGreaterThanOrEqual(0);
+      expect(placa.x + placa.w, dice).toBeLessThanOrEqual(W);
+      expect(placa.y + placa.h + d.canto, dice).toBeLessThanOrEqual(botones.y);
+      expect(botones.y + botones.alto, dice).toBeLessThanOrEqual(H);
+      // La persona, con los brazos y el premio arriba, no se corta.
+      expect(tarima.y, dice).toBeGreaterThanOrEqual(0);
+      expect(d.figura * 92, dice).toBeLessThanOrEqual(tarima.h);
+      expect(d.figura * 76, dice).toBeLessThanOrEqual(W);
+      expect(d.figura, dice).toBeGreaterThan(0.9);
+      if (qr) {
+        expect(qr.x + qr.w, dice).toBeLessThanOrEqual(placa.x + placa.w);
+        expect(qr.y + qr.h, dice).toBeLessThanOrEqual(placa.y + placa.h);
+        expect(placa.x + d.padX + d.anchoLibre, dice).toBeLessThanOrEqual(qr.x);
+      }
+    }
+  });
+
+  it("si lo de abajo ocupa más de lo que la escena reserva, el nombre sube y nada lo tapa", () => {
+    for (const [cual, W, H] of PANTALLAS) for (const nombre of NOMBRES) {
+      const abajo = Math.round(H * 0.42), d = disponer({ nombre, conQr: false, pie: "Salió entre 18 personas", abajo }, W, H, medir), dice = `${cual}, ${nombre}`;
+      expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(H - abajo);
+      expect(d.placa.y, dice).toBeGreaterThan(0);
+      expect(d.tarima.y, dice).toBeGreaterThanOrEqual(0);
+      // Si ocupa menos, todo queda como estaba.
+      expect(disponer({ nombre, conQr: false, abajo: 10 }, W, H, medir)).toEqual(disponer({ nombre, conQr: false }, W, H, medir));
+    }
+  });
+
+  it("en el mundo del juego la placa se achica, pero al lado del QR siempre queda lugar para Comprobalo y entre cuántos salió", () => {
+    for (const [cual, W, H] of PANTALLAS.filter(([, w, a]) => w > a)) for (const nombre of ["Ñ", "Ana Paz", "Ana Lucía Quispe Rojas"]) for (const premio of [null, { rotulo: "Ganó", nombre: "Entrada doble al concierto", cual: "1 de 3" }]) {
+      const d = disponer({ nombre, conQr: true, enElMundo: true, premio }, W, H, medir), libre = d.anchoLibre - Math.max(...d.renglones.map((r) => medir(r, d.g2)));
+      // Solo un nombre que ya usa toda la pantalla se queda sin ese lugar.
+      if (d.placa.w < W - 2 * d.lado - 1) expect(libre, `${nombre} en ${cual}`).toBeGreaterThan(letraDelQr(H) * LETRA_DEL_QR);
+      expect(d.placa.w).toBeLessThanOrEqual(W - 2 * d.lado + 0.01);
+    }
+    const suya = disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true }, 1920, 1080, medir).placa.w;
+    expect(suya).toBeLessThan(1500);
+  });
+
+  it("con la pantalla acostada dice qué tapan arriba el aviso del ejemplo y el logo", () => {
+    const de = (o: object, W = 1366, H = 768) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir).esquina;
+    expect(de({})).toBeNull();
+    expect(de({ ejemplo: true })).toMatchObject({ x: 0, y: 0 });
+    expect(de({ ejemplo: true })!.w).toBeGreaterThan(1366 * 0.38);
+    expect(de({ ejemplo: true, logo: true })!.h).toBeGreaterThan(de({ logo: true })!.h);
+    // Parada ya se le guarda el lugar arriba de todo.
+    expect(de({ ejemplo: true }, 390, 844)).toBeNull();
+  });
+
+  it("un nombre común se lee desde el fondo de la sala: más grande que el cartel de antes", () => {
+    for (const [, W, H] of PANTALLAS.slice(7)) {
+      const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true }, W, H, medir);
+      expect(d.g2 / H).toBeGreaterThan(0.075);
+      expect(d.g1 / H).toBeGreaterThanOrEqual(0.0259);
+    }
+    expect(disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true }, 390, 844, medir).g2).toBeGreaterThanOrEqual(40);
+  });
+
+  it("una palabra larguísima sigue en el renglón de abajo antes que quedar ilegible, y las demás no se cortan", () => {
+    const usuario = "Maximiliano_Alexander_Constantino_Rosario";
+    for (const [, W, H] of PANTALLAS) expect(disponer({ nombre: usuario, conQr: false }, W, H, medir).g2, `${W}x${H}`).toBeGreaterThanOrEqual(18);
+    const d = disponer({ nombre: usuario, conQr: false }, 390, 844, medir);
+    expect(d.renglones.length).toBeGreaterThan(1);
+    expect(d.renglones.join("")).toBe(usuario);
+    // Se corta donde ya tenía una raya, si hay una cerca.
+    for (const r of d.renglones.slice(0, -1)) expect(r.endsWith("_"), r).toBe(true);
+    // Un nombre de verdad entra entero en cada pantalla.
+    for (const [, W, H] of PANTALLAS) {
+      const suyo = disponer({ nombre: "María Fernanda García-Echeverría", conQr: true }, W, H, medir);
+      expect(suyo.renglones.join(" "), `${W}x${H}`).toBe("María Fernanda García-Echeverría");
+    }
+  });
+
+  it("un usuario larguísimo no queda en un renglón diminuto si en dos se lee bastante más grande", () => {
+    const usuario = "Maximiliano_Alexander_Constantino_Rosario_X";
+    const acostado = disponer({ nombre: usuario, conQr: true }, 844, 390, medir);
+    expect(acostado.renglones).toHaveLength(2);
+    expect(acostado.renglones.join("")).toBe(usuario);
+    expect(acostado.g2 / 390).toBeGreaterThan(0.075);
+    // Cortarlo para ganar un pelo no vale: queda como se escribe.
+    expect(renglonesDelNombre("Constantinopolitanamente", 400, 62, 45, medir).renglones).toEqual(["Constantinopolitanamente"]);
+  });
+
+  it("lo que se lleva se lee entero: si no entra al lado de Ganó, baja a su renglón", () => {
+    const de = (nombre: string) => ({ rotulo: "Ganó", nombre, cual: "1 de 3" });
+    expect(disponer({ nombre: "Ana Paz", conQr: true, premio: de("Termo") }, 390, 844, medir).premio).toBeNull();
+    for (const [cual, W, H] of PANTALLAS) for (const nombre of ["Entrada doble al concierto", "Un fin de semana para dos en las termas con desayuno"]) {
+      for (const quien of NOMBRES) {
+        const d = disponer({ nombre: quien, conQr: true, pie: "Salió entre 18 personas", premio: de(nombre) }, W, H, medir), dice = `${nombre}, ${quien}, ${cual}`;
+        expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+        expect(d.tarima.y, dice).toBeGreaterThanOrEqual(0);
+        expect(d.figura, dice).toBeGreaterThan(0.9);
+        if (d.qr) {
+          expect(d.qr.y, dice).toBeGreaterThanOrEqual(d.placa.y);
+          expect(d.qr.y + d.qr.h, dice).toBeLessThanOrEqual(d.placa.y + d.placa.h);
+        }
+        if (!d.premio) continue;
+        const { renglones, px, y } = d.premio;
+        expect(renglones.join(" "), dice).toBe(nombre);
+        expect(px, dice).toBeGreaterThanOrEqual(16);
+        for (const r of renglones) expect(medir(r, px), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+        // Entre Ganó y el nombre, sin pisar a ninguno.
+        expect(y - px * 0.75, dice).toBeGreaterThanOrEqual(d.placa.y + d.padY + d.g1 * 0.95);
+        expect(y + (renglones.length - 1) * px * 1.15, dice).toBeLessThanOrEqual(d.nombreY - d.g2 * 0.7);
+      }
+    }
+  });
+
+  it("con el logo de quien organiza, en el celular parado el premio que levanta queda debajo", () => {
+    for (const [cual, W, H] of PANTALLAS.filter(([, w, a]) => a > w)) for (const ejemplo of [false, true]) {
+      const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true, logo: true, ejemplo, pie: "Salió entre 18 personas" }, W, H, medir);
+      // Con el aviso de ejemplo arriba, el logo va debajo de él (show.css).
+      const abajoDelLogo = (ejemplo ? 84 : 14) + altoDelLogo(H) + 3 + 17;
+      expect(d.tarima.y, cual).toBeGreaterThanOrEqual(abajoDelLogo - 0.5);
+      expect(d.figura, cual).toBeGreaterThan(0.9);
+    }
+  });
+
+  it("lo que se le dice en grande a quien ganó entra entero, arriba de la persona y sin pisar lo de los costados", () => {
+    const celulares: [string, number, number][] = [["chico", 320, 568], ["común", 390, 844], ["grande", 412, 915], ["al doble", 195, 422], ["acostado", 568, 320], ["acostado común", 844, 390], ["tableta", 820, 1180]];
+    for (const [cual, W, H] of celulares) for (const titular of ["¡Ganaste!", "You won!"]) for (const nombre of NOMBRES) for (const abajo of [0, H * 0.35, H * 0.52]) {
+      const d = disponer({ nombre, conQr: false, titular, abajo, premio: { rotulo: "Ganaste", nombre: "Termo", cual: "" } }, W, H, medir), dice = `${cual}, ${titular}, ${nombre}, ${abajo}`;
+      const { titular: s } = d;
+      if (!s) throw new Error(dice);
+      expect(s.x - medir(titular, s.px) / 2, dice).toBeGreaterThanOrEqual(0);
+      expect(s.x + medir(titular, s.px) / 2, dice).toBeLessThanOrEqual(W);
+      expect(s.y - s.px * 0.76, dice).toBeGreaterThanOrEqual(0);
+      expect(s.y, dice).toBeLessThanOrEqual(d.tarima.y + 0.5);
+      // Se lee de un vistazo. En 195 de ancho todo se ve al doble: diecinueve son treinta y ocho en el vidrio.
+      expect(s.px, dice).toBeGreaterThanOrEqual(W < 260 ? 19 : 30);
+    }
+    expect(disponer({ nombre: "Ana Paz", conQr: false }, 390, 844, medir).titular).toBeNull();
+  });
+
+  it("con todo igual, el nombre se parte parejo y en pocos renglones", () => {
+    expect(renglonesDelNombre("Ana Lucía Quispe Rojas", 700, 140, 100, medir).renglones).toEqual(["Ana Lucía", "Quispe Rojas"]);
+    expect(renglonesDelNombre("Ana Paz", 700, 140, 100, medir).renglones).toEqual(["Ana Paz"]);
+    // En el celular, un nombre de cuatro palabras va en dos renglones: un tercero apenas agranda la letra.
+    expect(renglonesDelNombre("Carla Beatriz Mendoza Rivera", 330, 200, 64, medir).renglones).toEqual(["Carla Beatriz", "Mendoza Rivera"]);
+    // Con cinco, el tercero la agranda mucho y vale la pena.
+    expect(renglonesDelNombre("Jorge Mario Vaca Diez Arze", 330, 200, 64, medir).renglones).toHaveLength(3);
+  });
+});

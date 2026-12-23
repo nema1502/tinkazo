@@ -47,14 +47,30 @@ const TIEMPOS: Record<Arc, TiemposFoco> = {
 export const tiemposFoco = (arco: Arc | undefined): TiemposFoco => TIEMPOS[arco ?? "remontada"] ?? TIEMPOS.remontada;
 
 /**
+ * Los tiempos cuando el juego pone el golpe a su hora (`golpeEn`, en segundos reales desde que corona): la carrera, que entre la meta y el golpe tiene su
+ * foto de llegada. La placa sigue al golpe como siempre. Sin `golpeEn`, los del arco.
+ */
+export function tiemposDelGolpe(arco: Arc | undefined, golpeEn?: number): TiemposFoco {
+  const t = tiemposFoco(arco);
+  return golpeEn === undefined ? t : { golpe: golpeEn, placa: golpeEn + t.placa - t.golpe };
+}
+
+/**
+ * En qué segundo del foco se está. Con `golpeEn`, hasta el golpe no hay foco: la penumbra y el hilo de luz de antes del golpe caen sobre quien gana, y
+ * dirían quién es con la foto todavía en la pantalla.
+ */
+export const horaDelFoco = (arco: Arc | undefined, tr: number, golpeEn?: number): number => (golpeEn === undefined ? tr : tr < golpeEn ? 0 : tr - golpeEn + tiemposFoco(arco).golpe);
+
+/**
  * Los latidos del silencio: unos golpes graves y suaves, en segundos reales
  * desde que corona, que le dan cuerpo a la espera. Con el susto y la tapada,
  * dos ("lub-dub"); con la remontada y el duelo, uno. Son lo único que suena
- * entre el corte de la música y el golpe.
+ * entre el corte de la música y el golpe. Si el juego pone el golpe a su hora
+ * (`golpeEn`), van pegados a ese golpe.
  */
-export function latidosFoco(arco: Arc | undefined): number[] {
-  const { golpe } = tiemposFoco(arco);
-  return golpe >= 0.8 ? [golpe - 0.5, golpe - 0.25] : [golpe - 0.27];
+export function latidosFoco(arco: Arc | undefined, golpeEn?: number): number[] {
+  const { golpe } = tiemposDelGolpe(arco, golpeEn);
+  return (tiemposFoco(arco).golpe >= 0.8 ? [golpe - 0.5, golpe - 0.25] : [golpe - 0.27]).filter((t) => t > 0);
 }
 
 /** El máximo de oscuridad de cada arco, de 0 a 1: la tapada se apaga del todo. */
@@ -93,6 +109,9 @@ export interface EstadoFoco {
   /** El latido de la luz después del golpe: 1 es lo normal. */
   pulso: number;
 }
+
+/** El destello más fuerte de cada arco: el duelo es el flash de la foto y el susto, una exhalación. */
+const DESTELLO_MAX: Record<Arc, number> = { remontada: 0.5, susto: 0.75, duelo: 1, tapada: 0.6 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const outCubic = (v: number): number => 1 - Math.pow(1 - clamp01(v), 3);
@@ -166,8 +185,7 @@ export function estadoFoco(arco: Arc | undefined, tr: number): EstadoFoco {
   const suben = a === "remontada" && !silencio ? outCubic(dg / 0.35) * (1 - clamp01((dg - 0.5) / 0.6)) : 0;
 
   // El destello: el susto lo suelta como una exhalación, el duelo es el flash de la foto.
-  const maxD = a === "duelo" ? 1 : a === "susto" ? 0.75 : a === "tapada" ? 0.6 : 0.5;
-  const destello = silencio ? 0 : maxD * Math.pow(1 - clamp01(dg / (a === "duelo" ? 0.3 : 0.4)), 2);
+  const destello = silencio ? 0 : DESTELLO_MAX[a] * Math.pow(1 - clamp01(dg / (a === "duelo" ? 0.3 : 0.4)), 2);
 
   // La foto del duelo: el marco entra de golpe y la rival aparece un instante después.
   const marco = a === "duelo" && !silencio ? clamp01(dg / 0.12) * (1 - clamp01((dg - 1.5) / 0.5)) : 0;
@@ -177,6 +195,25 @@ export function estadoFoco(arco: Arc | undefined, tr: number): EstadoFoco {
   const pulso = silencio ? 1 : 1 + 0.045 * Math.sin(2 * Math.PI * dg * 1.4) * clamp01(dg / 0.5);
 
   return { silencio, oscuro, luz, cono, onda, onda2, rayos, giro, suben, destello, marco, marcoRival, pulso };
+}
+
+/** Lo que un juego cambia del foco: ver `OpcionesCorona` (`stage.ts`). */
+export interface OpcionesFoco {
+  sinPenumbra?: boolean;
+  destello?: number;
+  golpeEn?: number;
+}
+
+/**
+ * El foco `tr` segundos reales después de coronar, como lo pide el juego. `sinPenumbra` saca todo lo que tapa la escena o cae
+ * sobre quien gana (la capa oscura, la luz, el cono y los rayos) y deja las ondas, el destello y la foto del duelo. `destello`
+ * es lo más blanca que se pone la pantalla. Sin pedir nada, `estadoFoco` tal cual.
+ */
+export function focoDelJuego(arco: Arc | undefined, tr: number, o: OpcionesFoco = {}): EstadoFoco {
+  const e = estadoFoco(arco, horaDelFoco(arco, tr, o.golpeEn));
+  if (!o.sinPenumbra && o.destello === undefined) return e;
+  const destello = o.destello === undefined ? e.destello : (e.destello / DESTELLO_MAX[arco ?? "remontada"]) * clamp01(o.destello);
+  return { ...e, destello, ...(o.sinPenumbra ? { oscuro: 0, luz: 0, cono: 0, rayos: 0, suben: 0 } : {}) };
 }
 
 /** Un rectángulo en píxeles de pantalla. */

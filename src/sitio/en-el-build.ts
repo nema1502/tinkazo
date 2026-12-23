@@ -14,14 +14,17 @@ import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
-import { cabecera, dibujosDeLaGente, pie, type Aqui, type Textos } from "./piezas";
-export { FIGURAS_APARTE, figuraAparte } from "./piezas";
+import { cabecera, cabeceraSuelta, pie, type Aqui, type Textos } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
 import { corto } from "./paginas/corto";
+import { costos, escucha, kitDeMarca } from "./paginas/otras";
+import { confirmar, equipos, noEsta } from "./paginas/desde-un-enlace";
+import { crearCampana } from "./paginas/crear-campana";
 import { evento } from "./paginas/evento";
 import { LECTURA } from "./paginas/lectura";
 import { portada } from "./paginas/portada";
 import { precios } from "./paginas/precios";
+import { PUERTAS } from "./paginas/puertas";
 import type { Entorno } from "./prendido";
 import { sinFlecha } from "./textos";
 
@@ -45,13 +48,17 @@ export interface PaginaArmada {
   /** Los módulos y las hojas de la página, en orden. */
   readonly guiones: readonly string[];
   readonly hojas: readonly string[];
-  /** Con un grupo de gente: cuántos dibujos distintos van al principio. */
-  readonly conGente?: number;
+  /** La página de hoy trae escritos los estilos de su aspecto anterior, que acá sobran. */
+  readonly sinSusEstilos?: boolean;
+  /** El título en los dos idiomas, si la página de hoy no lo dice. */
+  readonly titulo?: string;
+  /** Una mesa de trabajo, a la que nada lleva: va con su nombre arriba y nada más, sin menú ni pie. */
+  readonly suelta?: boolean;
 }
 export type Pagina = (c: Contexto) => PaginaArmada;
 
 /** Las páginas que ya tienen su cara nueva, por el nombre de su archivo. */
-export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, ...LECTURA };
+export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": precios, "verificar.html": comprobar, "evento.html": evento, "c.html": corto, "crear-campana.html": crearCampana, ...LECTURA, ...PUERTAS, "equipos.html": equipos, "confirmar.html": confirmar, "404.html": noEsta, "costos.html": costos, "marca.html": kitDeMarca, "escucha.html": escucha };
 
 /** Si esa página ya tiene su cara nueva. La portada va aparte: comparte su página con la herramienta. */
 export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
@@ -74,6 +81,8 @@ export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>
 
 /** Las hojas de todas las páginas nuevas, antes que la propia. */
 const HOJAS = ["/src/sitio/base.css", "/src/sitio/marco.css", "/src/sitio/piezas.css", "/src/premios-vivos/premios-vivos.css"];
+/** La hoja de estilo pide el dibujo del grupo por acá: la página le pone la marca de lo que trae (`conVersion`), y la hoja sola no podría. */
+const DEL_GRUPO = `<style>:root{--grupo:url("/gente/grupo.webp")}</style>`;
 const hoja = (ruta: string): string => `<link rel="stylesheet" href="${ruta}" />`;
 
 const HOJAS_DE_LA_PORTADA = [...HOJAS.filter((h) => !h.endsWith("/base.css")), "/src/sitio/portada.css"];
@@ -90,35 +99,54 @@ export function sinComentarios(html: string): string {
   return salida + html.slice(desde);
 }
 
+/** La cabeza sin los estilos que traía escritos. */
+function sinEstilos(cabeza: string): string {
+  const a = cabeza.indexOf("<style>"), b = cabeza.indexOf("</style>", a);
+  if (a < 0 || b < 0) throw new Error("La página ya no trae sus estilos escritos.");
+  return cabeza.slice(0, a).trimEnd() + cabeza.slice(b + "</style>".length);
+}
+
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
   const html = sinComentarios(conLaCuentaDelPremio(env, original));
   if (archivo === "index.html") {
-    return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n</head>`);
+    return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   }
   const armar = PAGINAS[archivo];
   if (!armar) return null;
   const cuerpo = html.indexOf("<body"), fin = html.lastIndexOf("</body>");
   if (cuerpo < 0 || fin < 0 || !html.includes("</head>")) throw new Error(`${archivo} no tiene la forma de una página: falta su cuerpo o su cabeza.`);
   const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
-  const cabeza = html.slice(0, cuerpo).replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n</head>`);
+  const suya = p.sinSusEstilos ? sinEstilos(html.slice(0, cuerpo)) : html.slice(0, cuerpo), conTitulo = p.titulo ? suya.replace('<html lang="es"', () => `<html lang="es" data-titulo-clave="${p.titulo ?? ""}"`) : suya;
+  const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
+  // La entrada de las empresas va donde ya iba: esas páginas dicen en `data-campanas` si las campañas están abiertas, y las demás no.
+  const conEmpresas = c.deHoy.includes("data-campana-enlace");
   return `${cabeza}<body class="sitio ${p.clase}">
-${p.conGente ? dibujosDeLaGente(p.conGente) : ""}
-${cabecera(c.t, p.aqui)}
+${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", conEmpresas)}
 <main>${p.main}
 </main>
-${pie(c.t, p.aqui, c.deHoy.includes("data-campana-enlace"))}
+${p.suelta ? "" : pie(c.t, p.aqui, conEmpresas)}
 ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 </body>
 </html>
 `;
 }
 
+/**
+ * Las fotos y las figuras con una marca de lo que traen adentro. Su nombre no cambia y el navegador las guarda un día: así, el día que
+ * cambia un dibujo, la página pide el nuevo y no el que ya tenía.
+ */
+export const conVersion = (html: string, de: (ruta: string) => string): string =>
+  html.replace(/"\/((?:mundos|gente)\/[\w-]+\.webp)"/g, (_, ruta: string) => `"/${ruta}?v=${de(ruta)}"`);
+
 /** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
-const SIN_LA_HOJA = ["escucha.html"];
-/** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
-export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
+const SIN_LA_HOJA = ["escucha.html", "vivo.html"];
+/**
+ * Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. Las de quien participa con su
+ * cara nueva llegan marcadas con `data-cara` (`src/campana/cara/en-el-build.ts`), traen su propia hoja y no bajan la de la herramienta.
+ */
+export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) || html.includes(' data-cara="1"') ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
 /**
  * Esa hoja, delante de las demás en la página ya armada. Pedida desde el HTML, Vite la deja al final, y así le ganaba a la hoja propia de
  * cada página, que va después y la corrige.

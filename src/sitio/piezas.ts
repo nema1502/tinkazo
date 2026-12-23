@@ -5,13 +5,17 @@
  *
  * Un dibujo siempre va escondido para el lector de pantalla: lo que dice está escrito al lado.
  */
+import type { IconoDeVinilo } from "../iconos-vivos/dibujos";
+import { iconoSvg } from "../iconos-vivos/svg";
 import { clave, type Clave } from "../personajes/clave";
 import { LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
+import { archivoDeQuienLevanta, GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./muestras";
 
 export { icono, type Icono } from "./iconos";
+export type { IconoDeVinilo };
 
 /** Lo que una pieza necesita de la página: sus textos en español, que es como sale el HTML. */
 export interface Textos {
@@ -31,78 +35,60 @@ export const txHtml = (t: Textos, etiqueta: string, k: string, clase = "", mas =
 /** La llama de la casa. */
 export const LLAMA = `<svg viewBox="-0.5 -2.5 23 27" aria-hidden="true"><path d="M2 11h16v7H2zM15 3h4v10h-4zM14 0h8v4h-8zM20-2h2v3h-2zM3 18h2.5v6H3zM8 18h2.5v6H8zM12.500 18H15v6h-2.500zM16 18h2.500v6H16zM0 9h3v4H0z"/></svg>`;
 
-/** Dibujos de cuadritos: las tres cosas que hacen justo a un sorteo, y las tres caras de uno que no salió redondo: a medias, sin poder mirarlo y mal. */
-const CUADRITOS = {
-  candado: "....kkkkkkkk.... ...kwwwwwwwsk... ..kwwkkkkkkwsk.. ..kwsk....kwsk.. ..kwsk....kwsk.. .kkkkkkkkkkkkkk. .kttttttttttTTk. .ktttttttttttTk. .kttkttttttkTTk. .kttkttttttkTTk. .ktttttkkttttTk. .kttttkkkktttTk. .ktttttkkttttTk. .kttttttttttTTk. .kTTTTTTTTTTTTk. .kkkkkkkkkkkkkk.",
-  estrella: ".......kk....... ......kwwk...... ......kwwk...... .....kwwwwk..... .....kwwwwk..... kkkkkwwwwwwkkkkk kcwwwwwwwwwwwwck .kcwwkwwwwkwwck. ..kcwkwwwwkwck.. ...kwwwwwwwwk... ...kwwwkkwwwk... ..kwwwwwwwwwwk.. ..kwwwcccwwwwk.. .kwwcckkkkccwwk. .kcckk....kkcck. .kkk........kkk.",
-  celular: "...kkkkkkkkkk... ..knnnnkknnnnk.. ..kkkkkkkkkkkk.. ..kbbbbbbbbbbk.. ..kbbbbbbbbbbk.. ..kbbkbbbbkbbk.. ..kbbkbbbbkbbk.. ..kbbbbbbbbbbk.. ..kbbkbbbbkbbk.. ..kbbbkkkkbbbk.. ..kbbbbbbbbbbk.. ..kbbbbbbbbbbk.. ..kkkkkkkkkkkk.. ..knnnnkknnnnk.. ...kkkkkkkkkk... ................",
-  casi: "................ .....kkkkkk..... ...kkoooooOkk... ..koooooooooOk.. ..koooooooooOk.. .koookooookoOOk. .koookooookoOOk. .koookooookoOOk. .kooooooooooOOk. .kooooooooooOOk. .koookkkkkkoOOk. .kooooooooooOOk. ..koooooooooOk.. ..koooooooOOOk.. ...kkOOOOOOkk... .....kkkkkk.....",
-  duda: "................ .....kkkkkk..... ...kknnnnnNkk... ..knnnnnnnnnnNk.. ..knnnnkknnnnNk.. .knnnnknnnnknNNk .knnnkknnnnnknNk .knnnnnnnnnnknNk .knnnnnnnkkknnNk .knnnnnnnknnnnNk ..knnnnnnnnnnnNk ..knnnnkknnnnnNk ...kknnnnknnNkk. ....kkkkkkkkkk.. ................ ................",
-  mal: "................ ..kkk......kkk.. .krrRk....krrRk. .krrrRk..krrrRk. ..krrrRkkrrrRk.. ...krrrRrrrRk... ....krrrrrrRk... .....krrrrRk.... .....krrrrRk.... ....krrrrrrRk... ...krrrRrrrRk... ..krrrRkkrrrRk.. .krrrRk..krrrRk. .krrRk....krrRk. ..kkk......kkk.. ................",
-} as const;
-const TINTAS: Readonly<Record<string, string>> = { k: "#171126", w: "#fff6e9", s: "#d3c3a6", t: "#22cdbb", T: "#0e8f83", c: "#7fd3ff", n: "#a39ab4", b: "#9fd8ff", o: "#ff8b3d", O: "#c9601a", r: "#ff6a4d", R: "#c03a22", N: "#6f6684" };
-export function cuadritos(cual: keyof typeof CUADRITOS): string {
-  const trazos = new Map<string, string>();
-  CUADRITOS[cual].split(" ").forEach((fila, y) => {
-    for (let x = 0; x < fila.length; ) {
-      const letra = fila[x] ?? ".";
-      let ancho = 1;
-      while (fila[x + ancho] === letra) ancho++;
-      if (TINTAS[letra]) trazos.set(letra, `${trazos.get(letra) ?? ""}M${x} ${y}h${ancho}v1h-${ancho}z`);
-      x += ancho;
-    }
-  });
-  return `<svg class="s-cuadritos" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${[...trazos].map(([l, d]) => `<path fill="${TINTAS[l] ?? ""}" d="${d}"/>`).join("")}</svg>`;
-}
+/**
+ * Un icono de vinilo (`src/games/tres/iconos/`): las tres cosas que hacen justo a un sorteo, y las tres caras de uno que no salió redondo.
+ * Pide su imagen recién al acercarse, y el que no se ve no la pide. Mientras tanto va su silueta, en su mismo lugar.
+ */
+export const deVinilo = (cual: IconoDeVinilo): string => premiosAlAcercarse(iconoSvg(cual, "s-icono"));
 
 /* ---------- La gente ---------- */
 
-/** De donde salen las figuras de muestra. No son personas: son las semillas de diecisiete dibujos, y ningún nombre va en la página. */
-const SEMILLAS = "Ana Flores,Beto Rojas,Carla Vargas,Diego Cruz,Elena Condori,Hugo Choque,Isabel Arce,Jorge Rocha,Nora Salazar,Luis Calle,Lucía Paredes,Omar Ortiz,Olga Huanca,Pablo Ríos,Paola Torrez,Rosa Poma,Yolanda Tarqui".split(",");
-const deMuestra = (i: number): Clave | null => clave(SEMILLAS[i % SEMILLAS.length] ?? "");
-
-/** Los dibujos de la gente, una sola vez por página: cada grupo los usa sin repetirlos. Va al principio del cuerpo. */
-export function dibujosDeLaGente(cuantos = SEMILLAS.length): string {
-  const simbolos = Array.from({ length: cuantos }, (_, i) => {
-    const svg = figuraSvg(deMuestra(i), "chico"), marco = /viewBox="([^"]+)"/.exec(svg)?.[1] ?? "0 0 20 20";
-    return `<symbol id="s-p${i}" viewBox="${marco}">${svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"))}</symbol>`;
-  });
-  return `<svg class="s-dibujos" width="0" height="0" aria-hidden="true">${simbolos.join("")}</svg>`;
-}
-
 /**
  * Un grupo parado en filas, de atrás hacia adelante. Cuántas entran por fila lo decide la hoja: en una pantalla angosta los últimos de
- * cada fila no se muestran. Necesita `dibujosDeLaGente` en la misma página.
+ * cada fila no se muestran. Son los muñecos de muestra (`muestras.ts`), todos en una sola imagen, que pone la hoja.
  */
 export function gente(filas: readonly number[], clase = ""): string {
   let n = 0;
   const cuerpo = filas.map((cuantos, f) => {
-    const personas = Array.from({ length: cuantos }, () => `<svg class="s-p" style="--n:${n % 7}" shape-rendering="crispEdges"><use href="#s-p${n++ % SEMILLAS.length}"/></svg>`).join("");
+    const personas = Array.from({ length: cuantos }, () => `<i class="s-p" style="--n:${n % 7};--k:${n++ % GRUPO.length}"></i>`).join("");
     return `<div class="s-fila" data-fila="${filas.length - 1 - f}">${personas}</div>`;
   });
   return `<div class="s-gente${clase ? ` ${clase}` : ""}" aria-hidden="true">${cuerpo.join("")}</div>`;
 }
 
 /**
- * Las figuras grandes de más abajo en la portada, que ya pesa lo de la herramienta: van en su archivo y bajan al acercarse. El armado
- * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro, que son los de `piezas.css`.
+ * Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. Quien es de muestra
+ * (`muestras.ts`) va con su muñeco, en una imagen: la que no está a la vista al abrir baja al acercarse. Los demás son personas de un sorteo, y van con su figura.
  */
-export const FIGURAS_APARTE: Readonly<Record<string, readonly [quien: string, oro: boolean]>> = { "nora-gana.svg": ["Nora Flores", true], "rosa.svg": ["Rosa Poma", false] };
-export function figuraAparte(archivo: string): string {
-  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false], tonos = { principal: "#f6efe2", medio: "#bda98b", sombra: "#f6efe2", detalle: "#171126", borde: "#171126" };
-  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...tonos, principal: "#ffd24d", medio: "#dd9a22", sombra: "#ffd24d" } : tonos);
-}
-
-/** Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. `aparte`, su archivo. */
-export function conPremio(quien: string | Clave | null, premio: Dibujo, { oro = false, aparte = "" }: { oro?: boolean; aparte?: string } = {}): string {
+export function conPremio(quien: string | Clave | null, premio: Dibujo, { oro = false, muestra, de }: { oro?: boolean; muestra?: "a la vista" | "más abajo"; de?: Clave | null } = {}): string {
   const { ancho, alto } = medidas("grande", "gana"), lado = LADO_DE_POSE.grande, { x, y, lado: hueco } = LUGAR.grande;
   const pc = (v: number): string => `${((v / lado) * 100).toFixed(2)}%`;
-  const figura = aparte ? `<img class="fig" src="/figuras/${aparte}" width="94" height="94" alt="" loading="lazy" decoding="async" />` : figuraSvg(typeof quien === "string" ? clave(quien) : quien, "grande", oro ? "gana" : { sube: 1 });
+  if (muestra && LEVANTAN[quien ?? ""]?.oro !== oro) throw new Error(`falta la imagen de ${quien} (src/sitio/muestras.ts)`);
+  const figura = muestra
+    ? `<img class="fig" src="${archivoDeQuienLevanta(quien ?? "")}" width="${LADO_DE_QUIEN_LEVANTA}" height="${LADO_DE_QUIEN_LEVANTA}" alt=""${muestra === "más abajo" ? ' loading="lazy"' : ""} decoding="async" />`
+    : figuraSvg(de !== undefined ? de : typeof quien === "string" ? clave(quien) : quien, "grande", oro ? "gana" : { sube: 1 });
   return `<div class="s-alza${oro ? " s-oro" : ""}" aria-hidden="true">${figura}<div class="s-lleva" style="left:${pc((lado - ancho) / 2 + x)};top:${pc(lado - alto + y)};width:${pc(hueco)}">${premioSvg(premio)}</div></div>`;
+}
+
+/** A quién se dibuja con un premio cuando todavía no ganó nadie. No son personas: son las semillas de diez dibujos. */
+const QUIENES_GANAN = "Carla Vargas,Hugo Choque,Elena Condori,Omar Ortiz,Rosa Poma,Diego Cruz,Lucía Paredes,Pablo Ríos,Isabel Arce,Jorge Rocha".split(",");
+/**
+ * Tantas personas como premios, cada una con el suyo en alto: hasta cinco en una fila y hasta diez en dos. Sin premio elegido va la caja
+ * sorpresa, apagada. Con `quienes`, las de verdad, que ya ganaron: solo ellas van en `oro`.
+ */
+export function ganan(cuantas: number, premio: Dibujo | null, { quienes = QUIENES_GANAN, oro = false }: { quienes?: readonly string[]; oro?: boolean } = {}): string {
+  const van = quienes.slice(0, Math.min(cuantas, 10)), porFila = van.length > 5 ? Math.ceil(van.length / 2) : Math.max(1, van.length);
+  return `<div class="s-ganan${premio === null ? " s-sin-elegir" : ""}" data-filas="${van.length > 5 ? 2 : 1}" style="--n:${porFila}" aria-hidden="true">${van.map((quien) => conPremio(quien, premio ?? "sorpresa", { oro })).join("")}</div>`;
 }
 
 /** Un premio suelto, que flota. */
 export const premio = (cual: Dibujo, clase = "", estilo = ""): string => `<span class="s-premio${clase ? ` ${clase}` : ""}"${estilo ? ` style="${estilo}"` : ""} aria-hidden="true">${premioSvg(cual)}</span>`;
+
+/**
+ * Los premios y los iconos de un HTML, para que cada uno pida su imagen recién al acercarse (`movimiento.ts`). Un dibujo adentro de un SVG no sabe
+ * esperar solo, como una foto. Mientras tanto se ve su silueta. El HTML lleva cuál es, y no una dirección: la arma quien lo trae.
+ */
+export const premiosAlAcercarse = (html: string): string => html.replaceAll('<image href="/premios/', '<image data-dibujo="').replaceAll('<image href="/iconos/', '<image data-icono="');
 
 /* ---------- La fiesta ---------- */
 
@@ -122,7 +108,7 @@ export function papelitos(cuantos = 28): string {
   return `<div class="s-papelitos" aria-hidden="true">${cada.join("")}</div>`;
 }
 
-/** Un cielo de noche, con estrellas quietas de cuadritos. */
+/** Un cielo de noche, con estrellas quietas. */
 export function estrellas(cuantas = 40): string {
   const cada = Array.from({ length: cuantas }, (_, i) => `<i style="left:${((i + 1) * 61) % 100}%;top:${((i + 1) * 37) % 100}%;--t:${2 + ((i * 2) % 5)}px"></i>`);
   return `<div class="s-estrellas" aria-hidden="true">${cada.join("")}</div>`;
@@ -141,9 +127,14 @@ export function mundo(cual: Mundo, { primero = false }: { primero?: boolean } = 
     `<source srcset="${f("alto", true)}" media="(prefers-color-scheme: light) and (max-width: 760px)" /><source srcset="${f("ancho", true)}" media="(prefers-color-scheme: light)" /><source srcset="${f("alto", false)}" media="(max-width: 760px)" />` +
     `<img src="${f("ancho", false)}" width="1600" height="900" alt="" ${primero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'} /></picture></div>`;
 }
-/** El mismo mundo un paso atrás, desenfocado, para leer encima. Va en chico: desenfocado, el tamaño no se nota. */
-export const mundoAtras = (cual: string): string =>
-  `<div class="s-fondo s-atras" aria-hidden="true"><picture><source srcset="/mundos/${cual}-chica-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}-chica.webp" width="400" height="320" alt="" fetchpriority="high" /></picture></div>`;
+/** Lo que baja quien no va a ver una foto: un punto vacío, escrito acá mismo. Escondida con la hoja, se bajaba igual. */
+const NADA = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+/**
+ * El mismo mundo un paso atrás, desenfocado, para leer encima. Va en chico: desenfocado, el tamaño no se nota. Con `soloAncho`, el de una
+ * página que en el celular no lo muestra: ahí no se baja, y en lo demás no le gana el turno a la foto principal.
+ */
+export const mundoAtras = (cual: string, { soloAncho = false }: { soloAncho?: boolean } = {}): string =>
+  `<div class="s-fondo s-atras" aria-hidden="true"><picture>${soloAncho ? `<source srcset="${NADA}" media="(max-width: 759px)" />` : ""}<source srcset="/mundos/${cual}-chica-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}-chica.webp" width="400" height="320" alt=""${soloAncho ? "" : ' fetchpriority="high"'} /></picture></div>`;
 
 /** La foto de un juego en 3D, para una tarjeta. Lo que es lo dice su nombre, escrito al lado. */
 export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?: string; primero?: boolean } = {}): string =>
@@ -151,15 +142,15 @@ export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?
 
 /* ---------- La cabecera, el pie y los botones ---------- */
 
-export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "";
+export type Aqui = "inicio" | "juegos" | "como" | "precios" | "verificable" | "terminos" | "seguridad" | "historia" | "eventos" | "clase" | "meetup" | "ruleta" | "marca" | "";
 
 export const marca = (): string => `<a class="wordmark s-marca" href="/" aria-label="Tinkazo"><span class="s-ficha" aria-hidden="true">${LLAMA}</span><span class="wm-text">Tinka<b>zo</b></span></a>`;
 
 /** Un enlace del menú o del pie, escrito como en las demás páginas: el armado busca así el de los eventos para poner al lado el del blog. */
 const enlace = (t: Textos, href: string, k: string, aqui: boolean, mas = ""): string => `<a href="${href}"${aqui ? ' aria-current="page"' : ""}${mas} data-i="${k}">${seguro(t(k))}</a>`;
 
-/** La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. */
-export function cabecera(t: Textos, aqui: Aqui, lado = ""): string {
+/** La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. Sin `conEmpresas`, igual que el pie. */
+export function cabecera(t: Textos, aqui: Aqui, lado = "", conEmpresas = true): string {
   // Un solo botón, el mismo de las demás páginas: `iniciarSelector` lo busca por su id y la lista baja al tocarlo.
   const idiomas = `<nav class="langs" aria-label="idioma"><button id="l-btn" class="s-idioma" type="button" aria-haspopup="menu" aria-expanded="false" data-i-aria="langBtn" aria-label="${seguro(t("langBtn"))}">es</button></nav>`;
   return `<header class="s-cab"><div class="bar">${marca()}
@@ -171,17 +162,20 @@ export function cabecera(t: Textos, aqui: Aqui, lado = ""): string {
         ${enlace(t, "/como-funciona.html", "navComo", aqui === "como")}
         ${enlace(t, "/precios.html", "navPrecios", aqui === "precios")}
         ${enlace(t, "/sorteo-verificable.html", "sComprobar", aqui === "verificable")}
-        ${enlace(t, "/crear-campana.html", "navEmpresasC", false, " data-campana-enlace")}
+        ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresasC", false, " data-campana-enlace") : ""}
       </div></div></nav>
     ${lado ? `<div class="header-lado">${idiomas}${lado}</div>` : idiomas}
   </div></header>`;
 }
 
-/** El pie: lleva a todas las páginas, con las menos buscadas plegadas. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
+/** La de una página a la que nada lleva: el nombre y nada más. */
+export const cabeceraSuelta = (): string => `<header class="s-cab"><div class="bar">${marca()}</div></header>`;
+
+/** El pie: lleva a todas las páginas, con las menos buscadas plegadas, y abiertas si la de ahora está entre ellas, así se ve y se anuncia. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. */
 export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
   const mas: readonly [string, string, Aqui][] = [
-    ["historia", "navHistoria", "historia"], ["marca", "navMarca", ""], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", ""],
-    ["sorteo-en-clase", "navClase", ""], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", ""], ["sorteo-para-eventos", "navEventos", ""],
+    ["historia", "navHistoria", "historia"], ["marca", "navMarca", "marca"], ["seguridad", "navSeguridad", "seguridad"], ["sorteo-para-meetup", "navMeetup", "meetup"],
+    ["sorteo-en-clase", "navClase", "clase"], ["sorteo-verificable", "navVerif", "verificable"], ["ruleta-de-nombres", "navRuleta", "ruleta"], ["sorteo-para-eventos", "navEventos", "eventos"],
   ];
   const afuera = ' target="_blank" rel="noopener"';
   return `<footer class="s-pie"><div class="bar">${tx(t, "span", "footL")}
@@ -192,7 +186,7 @@ export function pie(t: Textos, aqui: Aqui, conEmpresas = true): string {
       ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresas", false, " data-campana-enlace") : ""}
       ${enlace(t, "/terminos.html", "navTerminos", aqui === "terminos")}
       ${enlace(t, "https://tally.so/r/KpzoAA", "navFeedback", false, `${afuera} data-feedback="pie"`)}
-      <details class="pies-mas">${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
+      <details class="pies-mas"${mas.some(([, , cual]) => cual !== "" && cual === aqui) ? " open" : ""}>${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
         ${mas.map(([pagina, k, cual]) => enlace(t, `/${pagina}.html`, k, cual !== "" && cual === aqui)).join("\n        ")}
         ${enlace(t, "https://github.com/nema1502/tinkazo", "navCodigo", false, afuera)}
         ${enlace(t, "https://www.instagram.com/tinkazo.app/", "navInstagram", false, afuera)}

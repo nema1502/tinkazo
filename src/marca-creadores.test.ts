@@ -146,6 +146,14 @@ describe("el kit para creadores", () => {
 });
 
 describe("los guiones", () => {
+  it("el del Guajojó no enseña la regla de antes: nadie camina, ni se queda quieto, ni pisa una rama", () => {
+    const g = GUIONES.find((x) => x.juego === "guajojo")!;
+    const es = [g.titulo.es, g.gancho.es, g.voz.es, g.toque.es, ...g.momentos.map((m) => m.es), ...g.pantalla.map((l) => l.es)].join(" ");
+    const en = [g.titulo.en, g.gancho.en, g.voz.en, g.toque.en, ...g.momentos.map((m) => m.en), ...g.pantalla.map((l) => l.en)].join(" ");
+    expect(es).not.toMatch(/quiet[oa]|crac|rama|sendero|camin|se sienta|escuch/i);
+    expect(en).not.toMatch(/\bstill\b|freeze|crack|branch|trail|walk|sits|hear/i);
+  });
+
   it("cada uno trae gancho en los dos primeros segundos, texto en pantalla ordenado y dentro del clip, y todo en es y en", () => {
     for (const g of GUIONES) {
       const clip = CLIPS.find((c) => c.juego === g.juego);

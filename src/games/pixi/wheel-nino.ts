@@ -1,5 +1,5 @@
 import type { Respuestas } from "./kit/respuestas";
-import { T_CROWN, T_HOLD, T_LOCK, T_WIND, type TiemposGiro } from "./wheel-beats";
+import { T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_WIND } from "./wheel-beats";
 
 /**
  * Las respuestas de la prueba del niño para la ruleta (`kit/respuestas.ts`).
@@ -87,62 +87,33 @@ export function respuestasRuleta(p: PlanDeLaRuleta, t: number): Respuestas {
   };
 }
 
-/** Un giro de la cadena, con sus tramos y cuándo arranca en la hora del show. */
-export interface GiroEnCadena extends PlanDeLaRuleta {
-  tiempos: Readonly<TiemposGiro>;
-  /** Cuándo arranca, en la hora del show (segundos de juego). */
-  desde: number;
-  /** Segundos del reloj del giro por segundo de juego: 1 en el primero, el factor del ritmo en los que siguen. */
-  escala: number;
+/** Lo que hace falta además cuando hay varios premios en un solo giro. */
+export interface VariosPremios {
+  /** A cuántos gajos de la flecha de arriba está cada una, a la hora `t`. */
+  corren(t: number): readonly number[];
+  /** Quién gana cada premio con flecha, del primero al último, y cuándo es su tinkazo, en la hora del show. */
+  premios: readonly { persona: number; tinkazo: number }[];
+  corona: number;
 }
 
 /**
- * Las respuestas de la ruleta cuando gira una vez por premio (issue 424), en la hora del show (segundos de juego). El
- * giro en curso responde como uno solo, en su propio reloj, con dos diferencias: en su marca gana quien gana ese premio
- * (`gano`), y hasta que el giro siguiente empieza a girar, lo último que pasó sigue siendo esa marca. Con la corona,
- * adelante van todos los que giraron, y gana el primero, que es el que el cartel pone primero. El progreso es el del
- * show entero hasta la corona (`corona`), y solo sube.
+ * Las respuestas con varios premios: el mismo giro, con una flecha por premio. Adelante van quienes tienen una encima. Trabada la rueda,
+ * cada tinkazo dice quién ganó, del último lugar al primero, y con el cartel van todos y gana el primero, que es el que el cartel pone
+ * primero.
  */
-export function respuestasDeLaCadena(giros: readonly GiroEnCadena[], corona: number, t: number): Respuestas {
-  const tt = Math.max(0, t);
-  const ganadores = giros.map((g) => g.ganador).filter((x, i, a) => a.indexOf(x) === i);
-  const progreso = Math.min(1, tt / corona);
-  if (tt >= corona) {
-    return { adelante: { quienes: ganadores, lugar: "arriba" }, hacia: SENTIDO_RULETA, progreso: 1, progresoVisible: true, paso: { tipo: "gano", quien: ganadores[0] ?? 0, desde: corona } };
+export function respuestasDeVarios(p: PlanDeLaRuleta, v: VariosPremios, t: number): Respuestas {
+  const tt = Math.max(0, t), una = respuestasRuleta(p, Math.min(tt, T_CROWN - 1e-6)), ganadores = v.premios.map((x) => x.persona).filter((x, i, a) => a.indexOf(x) === i);
+  const comun = { hacia: SENTIDO_RULETA, progreso: Math.min(1, tt / v.corona), progresoVisible: una.progresoVisible ?? false };
+  if (tt >= v.corona) return { ...comun, adelante: { quienes: ganadores, lugar: "arriba" }, paso: { tipo: "gano", quien: p.ganador, desde: v.corona } };
+  if (tt >= T_LOCK) {
+    const dado = v.premios.filter((x) => tt >= x.tinkazo).sort((a, b) => b.tinkazo - a.tinkazo)[0];
+    return { ...comun, adelante: { quienes: ganadores, lugar: "arriba" }, paso: dado ? { tipo: "gano", quien: dado.persona, desde: dado.tinkazo } : { tipo: "freno", quien: p.ganador, desde: T_LOCK } };
   }
-  let i = 0;
-  while (i + 1 < giros.length && tt >= (giros[i + 1] as GiroEnCadena).desde) i++;
-  const g = giros[i] as GiroEnCadena;
-  const ti = g.tiempos;
-  const local = Math.max(0, (tt - g.desde) * g.escala);
-  /** Una hora del giro, en la hora del show. */
-  const enShow = (l: number): number => g.desde + l / g.escala;
-  const unidad = (k: number): number[] => {
-    const s = mod(k, g.segs);
-    return g.grupos ? [...(g.grupos[s] ?? [])] : [mod(s, g.n)];
-  };
-  const bajoLaFlecha = (hora: number): { seg: number; f: number } => {
-    const s = mod(g.startSeg + g.mov.pos(hora), g.segs);
-    const seg = Math.floor(s);
-    return { seg, f: s - seg };
-  };
-  let quienes: number[];
-  if (local >= ti.marca) quienes = [g.ganador];
-  else {
-    const ahora = bajoLaFlecha(local);
-    quienes = unidad(ahora.seg);
-    if (ahora.f < CERCA_DEL_BORDE) quienes = quienes.concat(unidad(ahora.seg - 1));
-    else if (ahora.f > 1 - CERCA_DEL_BORDE) quienes = quienes.concat(unidad(ahora.seg + 1));
-    quienes = quienes.filter((x, j, a) => a.indexOf(x) === j);
+  if (tt < T_CREEP) return { ...una, ...comun };
+  const quienes = [...una.adelante.quienes];
+  for (const corre of v.corren(tt).slice(1)) {
+    const s = mod(Math.floor(p.startSeg + p.mov.pos(tt) + corre), p.segs);
+    quienes.push(...(p.grupos ? (p.grupos[s] ?? []) : [mod(s, p.n)]));
   }
-  const anterior = i > 0 ? (giros[i - 1] as GiroEnCadena) : null;
-  let paso: Respuestas["paso"];
-  if (local >= ti.marca) paso = { tipo: "gano", quien: g.ganador, desde: enShow(ti.marca) };
-  else if (local >= ti.lock) paso = { tipo: "freno", quien: g.ganador, desde: enShow(ti.lock) };
-  else if (g.falsa && local >= ti.hold) paso = { tipo: "casi", quien: unidad(bajoLaFlecha(ti.hold).seg)[0] ?? 0, desde: enShow(ti.hold) };
-  else if (local < ti.wind) {
-    // Mientras se anuncia el premio que sigue, lo último que pasó es la marca del anterior.
-    paso = anterior ? { tipo: "gano", quien: anterior.ganador, desde: anterior.desde + anterior.tiempos.marca / anterior.escala } : { tipo: "empezo", desde: 0 };
-  } else paso = tt - enShow(ti.wind) > VENTANA ? { tipo: "nada", desde: enShow(ti.wind) } : { tipo: "empezo", desde: enShow(ti.wind) };
-  return { adelante: { quienes, lugar: "arriba" }, hacia: SENTIDO_RULETA, progreso, progresoVisible: local >= ti.hold, paso };
+  return { ...una, ...comun, adelante: { quienes: quienes.filter((x, i, a) => a.indexOf(x) === i), lugar: "arriba" } };
 }

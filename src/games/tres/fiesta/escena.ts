@@ -1,0 +1,564 @@
+import { DirectionalLight, Fog, Group, HemisphereLight, Matrix4, Object3D, PerspectiveCamera, Vector3, type Light, type Scene } from "three";
+import { clave, type Clave } from "../../../personajes/clave";
+import type { Dibujo } from "../../../premios-vivos/dibujos";
+import type { Ajustes3D } from "../calidad";
+import { aplicarPose, type Pose3D } from "../camara";
+import { DE_FIESTA, type ConFiesta, type MundoDeFiesta, type ObsequioDeFiesta } from "../fiesta";
+import { ALTO, crearGente, guardarMoldes, piezasQueFaltan, posar, yaMoldeada, type Distancia, type Gente } from "../gente/gente";
+import type { Cosa } from "../gente/utileria";
+import type { Abrazo } from "../gente/poses";
+import { PERSONA_DE_ANTES } from "../figuras";
+import { hash, sinAzarDeTres } from "../ids";
+import { crearPremio, LADO_DEL_PREMIO } from "../premios/premios";
+import { ADELANTE, agarreDe, crearFocos, crearGradas, crearHaces, crearPapeles, crearPisadas, crearSol, crearTarima, gemela } from "./cosas";
+import { lugarPorDefecto, type MedioDelMundo } from "./lugares";
+import { aparece, BAJO, gestoDe, llegada, llegaQuienGana, luzDe, PASOS, pasoDeQuienGana, podiosDe, SEPARA, separaDe, suave, subeLaTarima, subenLasGradas, tomaDe, viaje, type Lugar, type Podio } from "./pasos";
+import type { Encuadre, EnPantalla, QuienFesteja } from "./puente";
+import { tribunaDe, type Tribuna } from "./tribuna";
+
+/**
+ * La fiesta de quien ganó, en el mundo del juego (#773). Se mete en el cuadro del motor después de que el juego acomodó lo suyo: pone
+ * a la gente, mueve la cámara y sube la luz. No arma otro lienzo ni otro contexto, y no guarda nada de un cuadro al otro: la misma
+ * hora pinta lo mismo.
+ */
+
+/** Lo que la fiesta usa del motor de un juego. */
+export interface Mesa {
+  readonly escena: Scene;
+  readonly camara: PerspectiveCamera;
+  readonly ajustes: Pick<Ajustes3D, "nivel" | "particulas" | "sombras">;
+}
+
+export interface FiestaDelMundo {
+  /**
+   * Lo que es igual para todos, antes de que se juegue. `premios`, uno por cada quien que gana en este show, aunque sean iguales, y
+   * `null` si no tiene nombre. Acá solo se anota: se arma de a poco en los cuadros del juego, para no trabar ninguno.
+   */
+  preparar(gente: readonly (Clave | null)[], premios: readonly (Dibujo | null)[]): void;
+  /** El golpe: desde acá la cámara y la luz son de la fiesta. */
+  empezar(ganan: readonly QuienFesteja[], juego: string): void;
+  /** Los de toda la noche. */
+  reunir(ganan: readonly QuienFesteja[]): void;
+  /** La hora y el lugar del próximo cuadro. */
+  hora(tau: number, en: Encuadre): void;
+  /**
+   * Con el mundo ya acomodado: pone todo y la cámara. Devuelve lo que hay que deshacer después de dibujar. `medio`, el del mundo del
+   * juego en su piso, que no se mueve con la cámara: de ahí sale dónde va la tarima si el juego no lo dice.
+   */
+  cuadro(pose: Pose3D, medio?: MedioDelMundo): (() => void) | null;
+  podios(alLlegar?: boolean): EnPantalla[];
+  /** Cuánto mide la pantalla, si la fiesta ya empezó. */
+  medida(): { readonly w: number; readonly h: number } | null;
+  /** Ya pasó lo mejor: desde acá va con menos cuadros por segundo, y medirlos no dice nada del aparato. */
+  tranquila(): boolean;
+  /** En el último cuadro se armó algo de la fiesta, o la placa lo vio por primera vez: lo que tardó no dice nada del aparato. */
+  armando(): boolean;
+  soltar(): void;
+}
+
+/**
+ * Cuánta gente alrededor, y cuántas luces y papeles, según lo que aguanta el aparato. **Hasta sesenta están todos, siempre**: en uno
+ * justo se simplifica el muñeco y cambia de postura menos veces por segundo, pero no se saca a nadie.
+ */
+const CUANTO = {
+  alta: { gente: 100, porSegundo: 60, haces: 5, papeles: 420 },
+  media: { gente: 72, porSegundo: 30, haces: 4, papeles: 240 },
+  baja: { gente: 60, porSegundo: 12, haces: 2, papeles: 110 },
+  minima: { gente: 60, porSegundo: 8, haces: 0, papeles: 40 },
+} as const;
+const HUECO = clave("Tinkazo") as Clave;
+const TOPE_DE_PODIO = 24;
+/** Hasta cuántos en el podio van con todo el detalle: con más se los ve más chicos. */
+const DE_CERCA = 8;
+/** Cuántos milisegundos de un cuadro del juego se usan para ir armando la fiesta. */
+const POR_CUADRO = 4;
+/** Cuántas piezas se moldean de antemano como mucho: con una lista larguísima, las que falten se hacen después del golpe. */
+const TOPE_DE_PIEZAS = 240;
+/** Si una pieza de cerca tarda más que esto, en milisegundos, en este aparato no hay ratos libres donde entre. */
+const PIEZA_CARA = 12;
+/** Si la fiesta arranca con esta hora o más, el movimiento está apagado: se dibuja una sola vez y no hay cuadros para ir armando. */
+const DE_UNA_S = 1.3;
+/** Cuánto se suben los colores del premio: es lo primero que se tiene que entender, también en un patio de noche. */
+const BRILLA = 1.7;
+/** Cuánto más arriba van las manos para que el premio no se apoye en la cabeza, y cuánto aprietan. */
+const DESPEGA = 5, APRIETA = 1.2;
+
+/** Lo que se arma una vez y se repite (`gemela`). */
+type Pieza = Cosa & { alDia?(): void };
+
+interface Festeja {
+  readonly quien: QuienFesteja;
+  readonly podio: Podio;
+  readonly de: Lugar & { readonly giro: number; readonly tam: number };
+  /** No estaba en la escena del juego: aparece creciendo. */
+  readonly nuevo: boolean;
+  readonly premio: Pieza | null;
+  /** Por dónde lo agarra con las dos manos. `null` si una la ocupa lo de su historia. */
+  readonly agarre: ReturnType<typeof agarreDe> | null;
+  readonly obsequio: ObsequioDeFiesta | null;
+  readonly tarima: Pieza | null;
+}
+/**
+ * Algo que falta armar. Si el golpe llega antes, las `luces` se hacen ahí, del `podio previo` se hace solo lo que toca, y la `gente`
+ * sigue en los cuadros que vienen: el del golpe no carga con todo.
+ */
+interface Tarea {
+  readonly de: "luces" | "podio previo" | "gente" | "piezas" | "podio";
+  readonly hace: () => void;
+}
+
+export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
+  const grupo = new Group(), sueltan = new Set<{ dispose(): void }>();
+  /** Lo que aguanta el aparato ahora: baja en el medio del juego si no llega. */
+  const n = (): (typeof CUANTO)[keyof typeof CUANTO] => CUANTO[mesa.ajustes.nivel];
+  const guardar = <T extends { dispose(): void }>(x: T): T => {
+    sueltan.add(x);
+    return x;
+  };
+  grupo.visible = false;
+  mesa.escena.add(grupo);
+  let gente: Gente | null = null, todas: Clave[] = [], claves: Clave[] = [], deNivel = mesa.ajustes.nivel, preparada = false, calentar = 0, tareas: Tarea[] = [];
+  /** Lo que se hace solo si al aparato le sobra tiempo. */
+  let sobran: (() => void)[] = [], rato = 0, armo = false;
+  /** Si la gente se terminó de armar después del golpe, cuánto más tarde llega. */
+  let demora = 0;
+  const premios = new Map<Dibujo, Pieza[]>();
+  let haces: ReturnType<typeof crearHaces> | null = null, papeles: ReturnType<typeof crearPapeles> | null = null, sol: ReturnType<typeof crearSol> | null = null, focos: ReturnType<typeof crearFocos> | null = null, pisadas: ReturnType<typeof crearPisadas> | null = null, gradas: ReturnType<typeof crearGradas> | null = null;
+  const tarimas: Pieza[] = [];
+
+  let mundo: MundoDeFiesta | null = null, quienes: Gente | null = null, festejan: Festeja[] = [], juegoEs = "", pendiente: readonly QuienFesteja[] | null = null, ganaron: readonly QuienFesteja[] = [], recien = false;
+  /** El juego dijo su lugar, y dónde quedó la tarima. */
+  let loDijo = false, plantada = "";
+  /** Si la pantalla está parada, como un celular, y cómo estaba cuando se armó el podio. */
+  const esParada = (): boolean => !!en && en.H > en.W * 1.05;
+  let parado = false;
+  /** A quiénes ya no dibuja el juego. */
+  const sacados = new Set<number>();
+  /** Cuánto lugar tiene cada quien en el podio. */
+  let separa: number = SEPARA;
+  let tau = 0, en: Encuadre | null = null, desdeLaFiesta = false, viejos: Object3D[] = [];
+  let pantalla: EnPantalla[] = [];
+  const m = new Matrix4(), v = new Vector3(), luces: { luz: Light; era: number }[] = [];
+
+  /** Un premio para alguien: el que ya está armado si nadie lo tiene, u otro igual. */
+  const unPremio = (cual: Dibujo, usados: Set<Cosa>): Pieza => {
+    const hay = premios.get(cual) ?? [];
+    let suyo = hay.find((c) => !usados.has(c));
+    if (!suyo) {
+      // Los iguales comparten su forma: se moldea una sola vez.
+      suyo = guardar(hay[0] ? gemela(hay[0]) : crearPremio(cual, BRILLA));
+      premios.set(cual, [...hay, suyo]);
+      agarreDe(suyo);
+      grupo.add(suyo.malla);
+    }
+    usados.add(suyo);
+    return suyo;
+  };
+  /** Lo que ya está armado del podio. Si se saltó el juego puede faltar alguna tarima del medio. */
+  const cosasDelPodio = (): Pieza[] => [...tarimas.filter(Boolean), ...[...premios.values()].flat()];
+  const unaTarima = (i: number): Pieza => {
+    // La primera es la grande, para quien gana solo. Las demás, del podio de varios.
+    const hay = tarimas[i];
+    if (hay) return hay;
+    const nueva = guardar(i > 1 ? gemela(unaTarima(1)) : crearTarima(i ? 20.5 : 31, i ? 20 : 11));
+    tarimas[i] = nueva;
+    grupo.add(nueva.malla);
+    return nueva;
+  };
+
+  const anotar = (de: Tarea["de"], ...hacen: (() => void)[]): void => {
+    // Las piezas de los demás esperan a todo lo otro.
+    const espera = de === "piezas" ? -1 : tareas.findIndex((t) => t.de === "piezas");
+    tareas.splice(espera < 0 ? tareas.length : espera, 0, ...hacen.map((hace) => ({ de, hace })));
+  };
+  /** Se dibuja una vez donde nadie lo ve: los sombreadores y las mallas ya están en la placa cuando llega el golpe. */
+  const calienta = (): void => void (mundo || (calentar = 1));
+  /** La luz de atrás va sobre el mundo, y todos los de la fiesta, sobre ella. */
+  const adelante = (): void => grupo.traverse((o) => void (o.renderOrder || (o.renderOrder = ADELANTE)));
+  /** La gente que mira, según lo que aguanta el aparato. Si bajó en el medio del juego se arma otra, más liviana, y mientras tanto queda la de antes. */
+  const laGente = (): void => {
+    const { nivel } = mesa.ajustes, tope = n().gente, van = todas.length <= tope ? todas : Array.from({ length: tope }, (_, i) => todas[Math.floor((i * todas.length) / tope)] as Clave);
+    const distancia: Distancia = nivel === "alta" || (nivel === "media" && van.length <= 40) ? "lejos" : "muylejos", vieja = gente;
+    deNivel = nivel;
+    tareas = tareas.filter((t) => t.de !== "gente");
+    if (vista.conSuGente || !van.length) return;
+    // Desde ya se sabe quiénes van: la cámara y las gradas les guardan el lugar aunque lleguen después del golpe.
+    if (!vieja) claves = van;
+    anotar("gente", ...piezasQueFaltan(van, distancia), () => {
+      if (vieja) {
+        vieja.destruir();
+        sueltan.delete(vieja);
+      }
+      claves = van;
+      gente = guardar(crearGente(van, { distancia }));
+      grupo.add(gente.malla);
+      if (!mundo) return;
+      demora = Math.max(0, tau - 0.3);
+      tribuna = null;
+      adelante();
+    }, calienta);
+  };
+
+  const preparar: FiestaDelMundo["preparar"] = (todos, cuales) => {
+    if (preparada) return;
+    preparada = true;
+    todas = todos.filter((c): c is Clave => c !== null);
+    guardar(guardarMoldes());
+    anotar("luces", () => {
+      haces = guardar(crearHaces(n().haces));
+      sol = guardar(crearSol(118));
+      focos = guardar(crearFocos());
+      pisadas = guardar(crearPisadas(CUANTO.alta.gente + TOPE_DE_PODIO));
+      gradas = guardar(crearGradas(40));
+      grupo.add(gradas.malla, haces.grupo, sol.malla, focos.malla, pisadas.malla);
+    });
+    // Todo lo del podio, uno por cada quien que gana: cuántos son se sabe desde antes, y no dice quién es cada uno.
+    const usados = new Set<Cosa>(), suben = Math.min(cuales.length, TOPE_DE_PODIO);
+    anotar("podio previo", ...cuales.slice(0, suben).map((cual) => () => void (cual && unPremio(cual, usados))), ...Array.from({ length: suben > 1 ? suben + 1 : 1 }, (_, i) => () => void unaTarima(i)));
+    laGente();
+    if (!todas.length || vista.conSuGente) anotar("podio previo", calienta);
+    // Y las piezas con que cualquiera de la lista subiría al podio. Son las mismas gane quien gane. Las de cerca cuestan cuatro veces
+    // más y casi ninguna se usa: solo en un aparato que va sobrado, y en sus ratos libres. En los demás, después del golpe.
+    anotar("piezas", ...piezasQueFaltan(todas, "lejos").slice(0, TOPE_DE_PIEZAS));
+    if (mesa.ajustes.nivel === "alta" && suben <= DE_CERCA) sobran = piezasQueFaltan(todas, "cerca").slice(0, TOPE_DE_PIEZAS);
+    enRatosLibres();
+  };
+  const sinRatosLibres = (): void => {
+    if (rato) cancelIdleCallback(rato);
+    rato = 0;
+    sobran = [];
+  };
+  const enRatosLibres = (): void => {
+    if (!sobran.length || typeof requestIdleCallback !== "function") return;
+    let caras = 0;
+    rato = requestIdleCallback(function sigue(queda) {
+      rato = 0;
+      if (mesa.ajustes.nivel !== "alta") sobran = [];
+      while (!tareas.length && sobran.length && queda.timeRemaining() > PIEZA_CARA / 2) {
+        const antes = performance.now();
+        sinAzarDeTres(sobran.shift() as () => void);
+        // La primera paga lo suyo. Con otra así, no hay lugar.
+        if (performance.now() - antes > PIEZA_CARA && ++caras > 1) sobran = [];
+      }
+      if (sobran.length) rato = requestIdleCallback(sigue);
+    });
+  };
+  /** Un poco de lo que falta: al menos una cosa, y las que entren en un pedacito del cuadro. */
+  const armarUnPoco = (): void => {
+    armo = true;
+    const hasta = performance.now() + POR_CUADRO;
+    do tareas.shift()?.hace();
+    while (tareas.length && performance.now() < hasta);
+  };
+
+  /** De un lugar del mundo a uno de la tarima. */
+  const alPie = (x: number, y: number, z: number): Vector3 => v.set(x, y, z).applyMatrix4(m.copy(grupo.matrixWorld).invert());
+
+  /** Los muñecos del podio, con lo que lleva cada uno. */
+  const vestirElPodio = (distancia: Distancia): void => {
+    if (quienes) {
+      quienes.destruir();
+      sueltan.delete(quienes);
+    }
+    const suyos = quienes = guardar(crearGente(festejan.map((f) => f.quien.clave ?? HUECO), { distancia }));
+    grupo.add(suyos.malla);
+    festejan.forEach(({ obsequio, agarre }, i) => {
+      if (obsequio) suyos.sostener(i, obsequio.cosa, obsequio.donde);
+      if (!agarre) return;
+      // Las manos se abren a su medida. El premio lo mueve la fiesta, que lo hace caer.
+      const entreLasManos = new Object3D();
+      entreLasManos.userData.abraza = { medio: agarre.medio - APRIETA, baja: agarre.baja + DESPEGA } satisfies Abrazo;
+      suyos.sostener(i, entreLasManos);
+    });
+    adelante();
+  };
+  /**
+   * Pone la tarima donde dice el mundo. Si se gira el celular con el estadio abierto, el juego arma otra vez el suyo y su medio cambia
+   * de lugar: la tarima va con él.
+   */
+  const plantar = (): void => {
+    if (!mundo) return;
+    const { x, y, z, giro, alto } = mundo.lugar, donde = [x, y, z, giro, alto].join();
+    if (donde === plantada) return;
+    plantada = donde;
+    grupo.position.set(x, y, z);
+    grupo.rotation.y = giro;
+    grupo.scale.setScalar(alto / ALTO);
+    grupo.updateMatrixWorld(true);
+    tribuna = null;
+  };
+
+  const acomodar = (ganan: readonly QuienFesteja[]): void => {
+    if (!mundo) return;
+    const { lugar, sinTarima } = mundo, van = ganan.slice(0, TOPE_DE_PODIO), solo = van.length === 1, esc = lugar.alto / ALTO, usados = new Set<Cosa>();
+    for (const c of cosasDelPodio()) c.malla.visible = false;
+    for (const f of festejan) if (f.obsequio) f.obsequio.cosa.visible = false;
+    // Si solo giró la pantalla, cada quien sigue viniendo de donde venía.
+    const antes = new Map(festejan.map((f) => [f.quien, f]));
+    parado = esParada();
+    const podios = podiosDe(van.length, parado ? 4 : 8, (separa = separaDe(van.length, parado)));
+    festejan = van.map((quien, i): Festeja => {
+      const era = antes.get(quien), podio = podios[i] as Podio, suyo = era || desdeLaFiesta || quien.persona < 0 ? null : (mundo?.gente?.donde(quien.persona) ?? null), cual = quien.persona < 0 ? 500 + i : quien.persona, lado = hash(cual, 77) < 0.5 ? -1 : 1;
+      let de: Festeja["de"];
+      if (era) de = era.de;
+      else if (suyo) {
+        const p = alPie(suyo.x, suyo.y, suyo.z);
+        de = { x: p.x, y: p.y, z: p.z, giro: suyo.giro - lugar.giro, tam: suyo.alto / ALTO / esc };
+      } else if (desdeLaFiesta) de = { ...podio, giro: 0, tam: 1 };
+      // Aparece al lado de su podio y no entre la cámara y la tarima, que al principio está cerca: taparía todo de espaldas.
+      else de = solo ? { x: lado * (46 + 6 * hash(cual, 78)), y: 0, z: 6, giro: -lado * 0.5, tam: 1 } : { x: podio.x + separa / 2, y: 0, z: podio.z + 17, giro: -0.5, tam: 1 };
+      // Desde acá lo dibuja la fiesta, y nadie está dos veces: tampoco los de los premios de antes, que miraban con la gente.
+      if (quien.persona >= 0 && !sacados.has(quien.persona)) {
+        sacados.add(quien.persona);
+        mundo?.gente?.sacar(quien.persona);
+      }
+      const premio = quien.premio ? unPremio(quien.premio, usados) : null, tarima = sinTarima && solo ? null : unaTarima(solo ? 0 : i + 1), obsequio = era ? era.obsequio : (mundo?.obsequio?.(i) ?? null);
+      if (tarima) {
+        tarima.malla.visible = true;
+        tarima.malla.position.set(podio.x, podio.y - (solo ? 11 : 20), podio.z);
+      }
+      if (obsequio) obsequio.cosa.visible = false;
+      return { quien, podio, de, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, agarre: premio && obsequio?.donde !== "habil" ? agarreDe(premio) : null, obsequio, tarima };
+    });
+    // Con todo el detalle si sus piezas ya están. Si no, entran con menos y se cambian en los cuadros que siguen: el del golpe no espera.
+    const suyas = festejan.map((f) => f.quien.clave ?? HUECO), detalle = mesa.ajustes.nivel !== "baja" && van.length <= DE_CERCA, ya = yaMoldeada(suyas, "cerca"), otras = tareas.filter((t) => t.de !== "podio");
+    vestirElPodio(detalle && ya ? "cerca" : "lejos");
+    tareas = [];
+    if (detalle && !ya) anotar("podio", ...piezasQueFaltan(suyas, "cerca"), () => vestirElPodio("cerca"));
+    tareas.push(...otras);
+    tribuna = null;
+    focos?.poner(festejan.flatMap((f) => (f.tarima ? [{ ...f.podio, radio: solo ? 31 : 20.5 }] : [])));
+  };
+
+  /** El podio con el premio arriba: lo que la cámara muestra entero aunque no haya nadie más. */
+  const delPodio = (): { alto: number; ancho: number } => {
+    const medio = Math.max(...festejan.map((f) => Math.abs(f.podio.x)));
+    return { alto: Math.max(...festejan.map((f) => f.podio.y)) + BAJO + ALTO + 13 + (festejan.some((f) => f.premio) ? LADO_DEL_PREMIO : 6), ancho: festejan.length === 1 ? 74 : 2 * medio + separa + 8 };
+  };
+  /** Dónde se para cada quien en esta pantalla. Se vuelve a pensar solo si cambió la pantalla o el podio. */
+  let tribuna: Tribuna | null = null, para = "", quedan: number[] = [];
+  const ultimas: number[] = [];
+  const laTribuna = (e: Encuadre): Tribuna => {
+    const { W, H, libre, tapa } = e, clave = [W, H, libre.w, libre.h, tapa?.w ?? 0, tapa?.h ?? 0].map(Math.round).join();
+    if (tribuna && para === clave) return tribuna;
+    const ganaron = new Set(festejan.map((f) => f.quien.clave)), esc = mundo ? mundo.lugar.alto / ALTO : 1, { alto, ancho } = delPodio(), ventana = H / (libre.h * 0.97);
+    quedan = claves.map((_, i) => i).filter((i) => !ganaron.has(claves[i] ?? null));
+    tribuna = tribunaDe(quedan.length, {
+      base: alto, minimo: ancho, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: mundo?.ancho ? mundo.ancho / esc : Infinity,
+      elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, podio: festejan.map((f) => f.podio), conPremio: festejan.some((f) => f.premio),
+      esquina: tapa ? { ancho: (tapa.x + tapa.w - libre.x) / libre.w, alto: (tapa.y + tapa.h - libre.y) / libre.h } : null,
+    });
+    para = clave;
+    ultimas.length = 0;
+    gradas?.poner(tribuna.gradas);
+    for (let i = 0; i < (gente?.cuantos ?? 0); i++) gente?.poner(i, 0, 0, 0, 0, 0);
+    return tribuna;
+  };
+
+  const ponerLaGente = (e: Encuadre): number => {
+    const { lugares } = laTribuna(e), { porSegundo } = n(), sube = desdeLaFiesta ? 1 : subenLasGradas(tau);
+    if (gradas) gradas.malla.scale.y = Math.max(0.001, sube);
+    if (!gente) return 0;
+    lugares.forEach((l, j) => {
+      const i = quedan[j];
+      if (i === undefined || !gente) return;
+      // Cada quien cambia de postura en su momento, y en un aparato justo, menos veces: la hora de cada uno va de a saltos chicos.
+      const suya = tau < 1.4 + demora ? tau : Math.floor(tau * porSegundo + hash(i, 87)) / porSegundo;
+      if (ultimas[i] === suya) return;
+      ultimas[i] = suya;
+      const llega = desdeLaFiesta || l.fila ? { x: l.x, z: l.z, giro: l.giro, corre: 0 } : llegada(i, l, suya - demora), g = gestoDe(i, suya - 1), tam = desdeLaFiesta ? 1 : aparece(suya - demora, i), y = l.y * sube;
+      gente.poner(i, llega.x, y, llega.z, llega.giro, l.talla * tam);
+      if (llega.corre > 0.5) posar(gente, "corre", suya, i);
+      else posar(gente, g.pose, suya, i, { desde: g.desde, k: g.k });
+      pisadas?.poner(j, llega.x, y, llega.z, 13 * l.talla * tam);
+    });
+    gente.fin();
+    return lugares.length;
+  };
+
+  const ponerAQuienGana = (sombras: number): void => {
+    if (!quienes) return;
+    const alta = festejan.length === 1 ? 11 : 20, falta = (alta + 3) * (1 - (desdeLaFiesta ? 1 : subeLaTarima(tau)));
+    for (const f of festejan) if (f.tarima) f.tarima.malla.position.y = f.podio.y - alta - falta;
+    if (focos) focos.malla.position.y = -falta;
+    festejan.forEach((f, i) => {
+      const tarde = desdeLaFiesta ? 0 : Math.min(i, 6) * 0.12, t = desdeLaFiesta ? tau + PASOS.baila + 0.2 : tau, p = pasoDeQuienGana(t, f.de, f.podio, tarde), k = suave(Math.max(0, Math.min(1, t / PASOS.cae))), tam = (f.de.tam + (1 - f.de.tam) * k) * (f.nuevo ? llegaQuienGana(t) : 1);
+      quienes?.poner(i, p.x, p.y, p.z, p.giro, tam);
+      if (quienes) posar(quienes, p.pose, t, i, { ...(p.desde ? { desde: p.desde } : {}), ...(p.k === undefined ? {} : { k: p.k }), ...(p.avance === undefined ? {} : { avance: p.avance }) });
+      quienes?.ganar(i, p.oro);
+      if (f.obsequio) f.obsequio.cosa.visible = f.obsequio.yaLoTiene === true || t - tarde >= PASOS.cae;
+      pisadas?.poner(sombras + i, p.x, t - tarde > PASOS.cae ? f.podio.y : f.de.y, p.z, 14);
+      if (!f.premio) return;
+      const malla = f.premio.malla, manos = v.setFromMatrixPosition(quienes!.agarre(i, "manos", m));
+      malla.visible = t - tarde > PASOS.oro - 0.24;
+      // En el aire gira; en las manos se hamaca con quien lo levanta.
+      const alto = Math.max(0, p.premio), caer = 190 * alto * alto + 190 * 0.25 * alto, alza = p.pose === "gana" ? 1 : p.desde === "gana" ? 1 - (p.k ?? 1) : 0, arriba = f.agarre ? -alza * (1.6 + f.agarre.baja) : 1.5 * alza;
+      const x = manos.x, y = manos.y, z = manos.z;
+      // Lo de su historia ocupa una mano: el premio se corre hacia la otra.
+      const corre = f.obsequio?.donde === "habil" ? 7 * Math.sign(x - v.setFromMatrixPosition(quienes!.agarre(i, "habil", m)).x) : 0;
+      const medio = f.agarre ? f.agarre.centro * alza : 0, fondo = f.agarre ? f.agarre.fondo * alza : 0;
+      malla.position.set(x + corre - medio * Math.cos(p.giro) - fondo * Math.sin(p.giro), y + 1.6 + arriba + caer, z + (f.agarre ? 1 - alza : 1) + medio * Math.sin(p.giro) - fondo * Math.cos(p.giro));
+      malla.rotation.set(0, p.giro + p.vuelta + (p.premio > 0 ? 0 : (f.agarre ? 0.06 : 0.2) * Math.sin(t * 2.3 + i)), (p.premio > 0 ? 0.5 * alto : (f.agarre ? 0.03 : 0.07) * Math.sin(t * 3 + 1 + i)));
+      const golpe = Math.max(0, 1 - Math.abs(t - tarde - PASOS.ataja) / 0.16);
+      malla.scale.set(1 + 0.16 * golpe, 1 - 0.2 * golpe, 1 + 0.16 * golpe);
+    });
+    quienes.fin();
+    pisadas?.fin(sombras + festejan.length);
+  };
+
+  /** Dónde cae cada podio en la pantalla. `lugar`, de la tarima al mundo de esa cámara. */
+  const proyectar = (cam: PerspectiveCamera, lugar: Matrix4): EnPantalla[] => {
+    const { W, H } = en ?? { W: 1, H: 1 }, cae = (x: number, p: Podio): Vector3 => v.set(x, p.y, p.z).applyMatrix4(lugar).project(cam);
+    return festejan.map(({ podio: p }) => {
+      const x = ((cae(p.x, p).x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
+      return { x, y, ancho: Math.abs(((cae(p.x + separa / 2, p).x + 1) / 2) * W - x) * 2 };
+    });
+  };
+  const camaraDe = (t: number, e: Encuadre): ReturnType<typeof tomaDe> =>
+    // En un podio de varios la cámara casi no gira: cada nombre se queda al pie del suyo.
+    tomaDe(t, e, laTribuna(e), { elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, vuelta: Math.min(mundo?.vuelta ?? DE_FIESTA.vuelta, festejan.length > 1 ? 0.07 : Infinity) });
+
+  return {
+    preparar,
+    empezar(ganan, juego) {
+      if (!preparada) preparar([], ganan.map((g) => g.premio));
+      // Si se saltó el juego, faltan cosas. Ahora van solo las luces: el premio y la tarima de quien ganó se arman con él, y la gente,
+      // en los cuadros que siguen. La más liviana que se estaba armando ya no: queda la que hay.
+      const faltan = tareas;
+      tareas = faltan.filter((t) => t.de === "piezas" || (t.de === "gente" && !gente));
+      sinAzarDeTres(() => faltan.forEach((t) => void (t.de === "luces" && t.hace())));
+      sinRatosLibres();
+      calentar = 0;
+      recien = true;
+      juegoEs = juego;
+      pendiente = ganan;
+      desdeLaFiesta = false;
+    },
+    reunir(ganan) {
+      pendiente = ganan;
+      desdeLaFiesta = recien = true;
+    },
+    hora(t, e) {
+      tau = t;
+      en = e;
+    },
+    cuadro(pose, medio = { x: pose.mira[0], z: pose.mira[2] }) {
+      armo = false;
+      if (!mundo && !pendiente && preparada) {
+        if (deNivel !== mesa.ajustes.nivel) laGente();
+        if (tareas.length) armarUnPoco();
+      }
+      if (calentar) {
+        calentar--;
+        armo = true;
+        grupo.visible = true;
+        grupo.position.set(0, -5000, 0);
+        return () => void (grupo.visible = false);
+      }
+      // Giró el celular: los que entran en una fila son otros.
+      if (!pendiente && festejan.length > 1 && parado !== esParada()) pendiente = ganaron;
+      if (pendiente && en) sinAzarDeTres(() => {
+        const ganan = (ganaron = pendiente as readonly QuienFesteja[]);
+        armo = true;
+        if (!mundo) {
+          const suyo = vista.fiesta?.({ ganadores: ganan.map((g) => g.persona), retrato: esParada() }) ?? null;
+          loDijo = suyo !== null;
+          mundo = suyo ?? lugarPorDefecto(juegoEs, medio);
+          plantar();
+          grupo.visible = true;
+          // La gente de antes, la que era toda igual, no está en la fiesta de nadie.
+          mesa.escena.traverse((o) => void (o.name === PERSONA_DE_ANTES && viejos.push(o)));
+          mesa.escena.traverse((o) => void ((o instanceof HemisphereLight || o instanceof DirectionalLight) && luces.push({ luz: o, era: 0 })));
+        }
+        if (mundo.cae === "mistura" && !papeles) {
+          papeles = guardar(crearPapeles(n().papeles));
+          grupo.add(papeles.malla);
+        }
+        acomodar(ganan);
+        pendiente = null;
+        if (recien && tau >= DE_UNA_S) while (tareas[0] && tareas[0].de !== "piezas") tareas.shift()?.hace();
+        recien = false;
+      });
+      // Lo del podio y la gente que falte, de a poco. Las piezas de los demás, cuando la cámara ya llegó: sirven para cuando estén todos
+      // juntos.
+      else if (mundo && tareas.length && (tareas[0]?.de !== "piezas" || tau > 3)) sinAzarDeTres(armarUnPoco);
+      if (!mundo || !en) return null;
+      if (!loDijo) mundo = lugarPorDefecto(juegoEs, medio);
+      plantar();
+      for (const o of viejos) o.visible = false;
+      for (const c of cosasDelPodio()) c.alDia?.();
+      mundo.pintar?.(tau);
+      const { lugar } = mundo, t = desdeLaFiesta ? tau + 3 : tau;
+      const toma = camaraDe(t, en);
+      ponerAQuienGana(ponerLaGente(en));
+      const entra = suave(Math.min(1, Math.max(0, (t - 0.1) / 0.9)));
+      haces?.pintar(t, entra, n().haces);
+      papeles?.pintar(t, Math.min(560, laTribuna(en).ancho * 1.25));
+      if (typeof mundo.cae === "function") mundo.cae(tau);
+      const primero = festejan[0];
+      if (primero) sol?.malla.position.set(primero.podio.x, primero.podio.y + 44, primero.podio.z - 26);
+      sol?.pintar(t, entra * (festejan.length > 1 ? 0.4 : 0.55));
+      focos?.pintar(t, entra);
+      // La cámara viaja desde donde la tenía el juego, sin ningún corte.
+      const k = viaje(t), a = (p: Lugar): readonly [number, number, number] => {
+        v.set(p.x, p.y, p.z).applyMatrix4(grupo.matrixWorld);
+        return [v.x, v.y, v.z];
+      }, mezcla = (x: readonly [number, number, number], y: readonly [number, number, number]): [number, number, number] => [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
+      const suya: Pose3D = { pos: mezcla(pose.pos, a(toma.pos)), mira: mezcla(pose.mira, a(toma.mira)), fov: pose.fov + (toma.fov - pose.fov) * k, giro: pose.giro * (1 - k) }, cam = mesa.camara;
+      // Un juego puede tener el lente corrido o cerrado sobre una parte: de ahí sale, y al terminar el cuadro queda como estaba.
+      const suLente = cam.view?.enabled ? { ...cam.view } : null, f = suLente ? en.W / Math.max(1, suLente.width) : 1, d = (de: number, a: number): number => de + (a - de) * k;
+      aplicarPose(cam, suya, en.W / Math.max(1, en.H));
+      cam.setViewOffset(d((suLente?.fullWidth ?? en.W) * f, en.W), d((suLente?.fullHeight ?? en.H) * f, en.H), d((suLente?.offsetX ?? 0) * f, -toma.corre[0]), d((suLente?.offsetY ?? 0) * f, -toma.corre[1]), en.W, en.H);
+      // Con mucha gente la cámara mira de más lejos que en el juego, y la niebla de ese mundo apagaba a todos. Empieza detrás de ellos.
+      const niebla = mesa.escena.fog instanceof Fog ? mesa.escena.fog : null, era = niebla && { cerca: niebla.near, lejos: niebla.far };
+      if (niebla) {
+        const corre = Math.max(0, cam.position.distanceTo(grupo.position) + 140 * grupo.scale.x - niebla.near) * k;
+        niebla.near += corre;
+        niebla.far += corre;
+      }
+      const fuerza = luzDe(t);
+      for (const l of luces) {
+        l.era = l.luz.intensity;
+        l.luz.intensity *= fuerza;
+        // La sombra cae donde está la fiesta.
+        if (l.luz instanceof DirectionalLight && l.luz.castShadow) {
+          v.copy(l.luz.position).sub(l.luz.target.position);
+          l.luz.target.position.set(lugar.x, lugar.y, lugar.z);
+          l.luz.position.copy(l.luz.target.position).add(v);
+          l.luz.target.updateMatrixWorld();
+        }
+      }
+      cam.updateMatrixWorld();
+      pantalla = proyectar(cam, grupo.matrixWorld);
+      return () => {
+        for (const l of luces) l.luz.intensity = l.era;
+        if (niebla && era) {
+          niebla.near = era.cerca;
+          niebla.far = era.lejos;
+        }
+        if (suLente) cam.setViewOffset(suLente.fullWidth, suLente.fullHeight, suLente.offsetX, suLente.offsetY, suLente.width, suLente.height);
+        else cam.clearViewOffset();
+      };
+    },
+    medida: () => (mundo && en ? { w: en.W, h: en.H } : null),
+    tranquila: () => mundo !== null && tau > 4.8,
+    armando: () => armo,
+    podios(alLlegar = false) {
+      if (!alLlegar || !en || !mundo) return [...pantalla];
+      const { fov, pos, mira, corre } = camaraDe(1.2, en), cam = new PerspectiveCamera();
+      aplicarPose(cam, { fov, pos: [pos.x, pos.y, pos.z], mira: [mira.x, mira.y, mira.z], giro: 0 }, en.W / Math.max(1, en.H));
+      cam.setViewOffset(en.W, en.H, -corre[0], -corre[1], en.W, en.H);
+      return proyectar(cam, new Matrix4());
+    },
+    soltar() {
+      mundo = en = pendiente = null;
+      calentar = 0;
+      tareas = [];
+      sinRatosLibres();
+      grupo.removeFromParent();
+      for (const x of sueltan) x.dispose();
+      sueltan.clear();
+      if (mesa.camara.view) mesa.camara.clearViewOffset();
+    },
+  };
+}

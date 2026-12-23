@@ -106,7 +106,7 @@ describe("la vitrina de juegos", () => {
     expect(actual()).toBe("wheel");
     expect(caja.dataset.juego).toBe("wheel");
     expect(de(".vit-actual .vit-nombre").textContent).toBe("Ruleta");
-    expect(de(".vit-actual .vit-frase").textContent).toBe("Gana el gajo que queda bajo la flecha.");
+    expect(de(".vit-actual .vit-frase").textContent).toBe("La luz pasa por todos. Gana quien se queda con la luz.");
     const imgs = [...caja.querySelectorAll<HTMLImageElement>(".vit-actual img")].map((i) => i.getAttribute("src"));
     expect(imgs).toEqual(["/juegos/portada/wheel.webp", "/juegos/portada/wheel-light.webp"]);
     expect(caja.getAttribute("role")).toBe("group");
@@ -423,11 +423,14 @@ describe("la vitrina de juegos", () => {
     sorteo = { personas: 8, premios: 1, turnos: false, stand: true };
     v.refrescar();
     expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandSapo));
-    // Un juego que no cuenta a cada uno que sale dice la de su ronda.
+    // La piñata tiene una estrella por cada uno que sale.
     sorteo = { personas: 8, premios: 3, turnos: false, stand: true };
+    poner("pinata");
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandPinataMany));
     poner("trompo");
     v.refrescar();
-    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandTrompo));
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandTrompoMany));
     // Fuera del stand, la de siempre.
     sorteo = { personas: 8, premios: 1, turnos: false };
     v.refrescar();

@@ -1,0 +1,558 @@
+// @vitest-environment node
+import { Color, DirectionalLight, Fog, Group, HemisphereLight, Object3D, PerspectiveCamera, Scene, Triangle, Vector3, type BufferAttribute, type InstancedMesh, type Material, type Mesh } from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clave, type Clave } from "../../../personajes/clave";
+import { DIBUJOS, type Dibujo } from "../../../premios-vivos/dibujos";
+import type { Pose3D } from "../camara";
+import type { ConFiesta, MundoDeFiesta } from "../fiesta";
+import { PERSONA_DE_ANTES } from "../figuras";
+import { elegirMuneco } from "../gente/a-medida";
+import { HUESO } from "../gente/cosas";
+import { moldesGuardados } from "../gente/gente";
+import { FILA } from "../gente/vinilo";
+import { crearFocos, crearPapeles } from "./cosas";
+import { crearPremio, LADO_DEL_PREMIO } from "../premios/premios";
+import { crearFiesta, type FiestaDelMundo } from "./escena";
+import { PASOS } from "./pasos";
+
+const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Iván", "Olga"].map((n) => clave(n) as Clave);
+const POSE: Pose3D = { pos: [0, 10, 30], mira: [0, 2, 0], fov: 0.6, giro: 0.1 };
+const EN = { W: 1366, H: 768, libre: { x: 20, y: 10, w: 1326, h: 430 } };
+
+/** Cada prueba suelta lo suyo: los moldes se comparten entre todas las que estén vivas. */
+const abiertas: FiestaDelMundo[] = [];
+afterEach(() => {
+  for (const f of abiertas.splice(0)) f.soltar();
+  vi.restoreAllMocks();
+});
+
+function sala(vista: ConFiesta = {}): { escena: Scene; camara: PerspectiveCamera; fiesta: FiestaDelMundo; sol: DirectionalLight; pinta: (tau: number) => void; suyo: () => Group; ajustes: { nivel: "alta" | "media" | "baja"; particulas: number; sombras: "ovalo" }; arma: () => void } {
+  const escena = new Scene(), camara = new PerspectiveCamera(36, 1366 / 768, 0.5, 4000), sol = new DirectionalLight(new Color(1, 1, 1), 2);
+  escena.add(sol, sol.target, new HemisphereLight(0xffffff, 0x000000, 1));
+  const ajustes: ReturnType<typeof sala>["ajustes"] = { nivel: "media", particulas: 0.5, sombras: "ovalo" }, fiesta = crearFiesta({ escena, camara, ajustes }, vista);
+  abiertas.push(fiesta);
+  return { escena, camara, fiesta, sol, ajustes, arma: () => {
+    // El juego corre y la fiesta se arma de a poco: de sobra para todo.
+    for (let i = 0; i < 700; i++) fiesta.cuadro(POSE)?.();
+  }, suyo: () => escena.children.find((o) => o instanceof Group) as Group, pinta: (tau) => {
+    fiesta.hora(tau, EN);
+    fiesta.cuadro(POSE)?.();
+  } };
+}
+
+describe("la fiesta en el mundo del juego", () => {
+  it("antes del golpe no se ve nada, y lo que se arma es igual para todos", () => {
+    const { fiesta, suyo, arma } = sala();
+    fiesta.preparar(NOMBRES, ["termo"]);
+    // Un cuadro lejos de la cámara para que la placa ya la conozca, y después nada.
+    arma();
+    expect(suyo().visible).toBe(false);
+    expect(fiesta.cuadro(POSE)).toBeNull();
+    const cosas = suyo().children.length;
+    fiesta.cuadro(POSE);
+    expect(suyo().children).toHaveLength(cosas);
+    // El muñeco de quien ganó se arma con el golpe.
+    fiesta.empezar([{ persona: 2, clave: NOMBRES[2]!, premio: "termo" }], "sapo");
+    fiesta.hora(0, EN);
+    fiesta.cuadro(POSE);
+    expect(suyo().visible).toBe(true);
+    expect(suyo().children.length).toBeGreaterThan(cosas);
+  });
+
+  it("en el golpe la cámara está donde la tenía el juego, y viaja sin saltos", () => {
+    const { fiesta, camara, pinta } = sala();
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "sapo");
+    pinta(0);
+    expect(camara.position.toArray().map((v) => Math.round(v * 1000) / 1000)).toEqual(POSE.pos);
+    let antes = camara.position.clone(), total = 0;
+    const pasos: number[] = [];
+    for (let t = 1 / 60; t < 1.5; t += 1 / 60) {
+      pinta(t);
+      pasos.push(camara.position.distanceTo(antes));
+      total += pasos.at(-1) as number;
+      antes = camara.position.clone();
+    }
+    expect(Math.max(...pasos)).toBeLessThan(total * 0.08);
+  });
+
+  it("si el juego tenía el lente cerrado sobre una parte, sale de ahí, y se lo deja como estaba", () => {
+    const { fiesta, camara } = sala();
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "guajojo");
+    camara.setViewOffset(2732, 1536, 400, 300, 1366, 768);
+    fiesta.hora(0, EN);
+    const deshacer = fiesta.cuadro(POSE);
+    expect(camara.view).toMatchObject({ fullWidth: 2732, fullHeight: 1536, offsetX: 400, offsetY: 300, width: 1366, height: 768 });
+    deshacer?.();
+    fiesta.hora(3, EN);
+    fiesta.cuadro(POSE)?.();
+    expect(camara.view).toMatchObject({ fullWidth: 2732, offsetX: 400 });
+    camara.clearViewOffset();
+    fiesta.cuadro(POSE)?.();
+    expect(camara.view?.enabled ?? false).toBe(false);
+  });
+
+  it("a la misma hora pinta lo mismo, aunque en el medio haya pintado otra", () => {
+    const { fiesta, camara, pinta, suyo } = sala();
+    fiesta.preparar(NOMBRES, ["bici"]);
+    fiesta.cuadro(POSE)?.();
+    fiesta.empezar([{ persona: 1, clave: NOMBRES[1]!, premio: "bici" }], "trompo");
+    const foto = (): string => {
+      const v: number[] = [...camara.matrixWorld.elements, ...camara.projectionMatrix.elements];
+      suyo().traverse((o) => v.push(...o.matrix.elements, o.visible ? 1 : 0));
+      return v.map((x) => x.toFixed(5)).join();
+    };
+    pinta(3.2);
+    suyo().updateMatrixWorld(true);
+    const una = foto();
+    pinta(0.4);
+    pinta(8);
+    pinta(3.2);
+    suyo().updateMatrixWorld(true);
+    expect(foto()).toBe(una);
+  });
+
+  it("sube la luz solo mientras dibuja", () => {
+    const { fiesta, sol } = sala();
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "sapo");
+    for (let i = 0; i < 5; i++) {
+      fiesta.hora(3 + i, EN);
+      const deshacer = fiesta.cuadro(POSE);
+      expect(sol.intensity).toBeGreaterThan(2.1);
+      deshacer?.();
+      expect(sol.intensity).toBe(2);
+    }
+  });
+
+  it("el mundo dice dónde, saca a quien ganó de su gente, le entrega lo suyo y pinta con la hora", () => {
+    const pintar = vi.fn(), cae = vi.fn(), sacar = vi.fn(), corona = new Object3D();
+    const suya: MundoDeFiesta = {
+      lugar: { x: 5, y: 1, z: 2, giro: 0.5, alto: 3 }, pintar, cae,
+      gente: { donde: () => ({ x: 8, y: 1, z: 2, giro: 0, alto: 3 }), sacar },
+      obsequio: () => ({ cosa: corona, donde: "cabeza" }),
+    }, pedido = vi.fn(() => suya);
+    const { fiesta, pinta, suyo } = sala({ fiesta: pedido, conSuGente: true });
+    fiesta.preparar(NOMBRES, []);
+    fiesta.cuadro(POSE)?.();
+    expect(pedido).not.toHaveBeenCalled();
+    fiesta.empezar([{ persona: 3, clave: NOMBRES[3]!, premio: null }], "sapo");
+    pinta(0);
+    expect(pedido).toHaveBeenCalledExactlyOnceWith({ ganadores: [3], retrato: false });
+    expect(sacar).toHaveBeenCalledExactlyOnceWith(3);
+    expect(suyo().position.toArray()).toEqual([5, 1, 2]);
+    expect(corona.visible).toBe(false);
+    pinta(PASOS.cae + 0.1);
+    expect(corona.visible).toBe(true);
+    expect(pintar).toHaveBeenLastCalledWith(PASOS.cae + 0.1);
+    expect(cae).toHaveBeenLastCalledWith(PASOS.cae + 0.1);
+    expect(pedido).toHaveBeenCalledOnce();
+    // Al juntar a los de toda la noche, el mundo tampoco dibuja a los de antes, que miraban con la gente.
+    fiesta.reunir([{ persona: 3, clave: NOMBRES[3]!, premio: null }, { persona: 1, clave: NOMBRES[1]!, premio: null }]);
+    pinta(0);
+    expect(sacar.mock.calls).toEqual([[3], [1]]);
+  });
+
+  it("con varios premios, en el golpe solo se arma quien ganó: tarimas y premios ya estaban, uno por cada uno", () => {
+    const { fiesta, pinta, suyo, arma } = sala();
+    fiesta.preparar(NOMBRES, ["termo", "termo", "bici"]);
+    arma();
+    const antes = suyo().children.length;
+    fiesta.empezar([0, 1, 2].map((persona) => ({ persona, clave: NOMBRES[persona]!, premio: persona < 2 ? "termo" : "bici" })), "sapo");
+    pinta(2);
+    expect(suyo().children.length - antes).toBe(1);
+    // Cada quien tiene el suyo, y los iguales comparten la forma.
+    const vistos = suyo().children.filter((o) => o.visible && (o as Mesh).geometry), formas = new Set(vistos.map((o) => (o as Mesh).geometry));
+    expect(vistos.length - formas.size).toBeGreaterThanOrEqual(3);
+  });
+
+  /** Cuántos puntos tiene lo que se dibuja de quienes ganaron: con más detalle son más. */
+  const puntosDe = (o: Object3D | undefined): number => (o as Mesh).geometry.getAttribute("position").count;
+  /** Los grupos de muñecos: los premios y las tarimas son del mismo vinilo, y no tienen cabeza. */
+  const deGente = (suyo: () => Group): Object3D[] => suyo().children.filter((o) => (o as Mesh).geometry?.hasAttribute("quien") && (o as Mesh).geometry.getAttribute("hueso").array.some((h, i) => i % 4 === 0 && h === HUESO.cabeza));
+  const delPodio = (suyo: () => Group, antes: ReadonlySet<Object3D>): Object3D[] => deGente(suyo).filter((o) => !antes.has(o));
+
+  it("se arma de a poco en los cuadros del juego: ninguno carga con todo, y si se salta el juego la fiesta está entera igual", () => {
+    // Cada cosa que se hace le cuesta 1 ms a este reloj.
+    let ahora = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => ahora++);
+    const { fiesta, suyo } = sala();
+    fiesta.preparar(NOMBRES, ["termo", "bici"]);
+    // Con preparar todavía no se hizo nada.
+    expect(suyo().children).toHaveLength(0);
+    expect(moldesGuardados()).toBe(0);
+    let cuadros = 0, antes = 0;
+    for (; cuadros < 200; cuadros++) {
+      fiesta.cuadro(POSE)?.();
+      expect(moldesGuardados() - antes).toBeLessThanOrEqual(5);
+      if (cuadros > 3 && moldesGuardados() === antes) break;
+      antes = moldesGuardados();
+    }
+    expect(cuadros).toBeGreaterThan(5);
+    fiesta.soltar();
+    expect(moldesGuardados()).toBe(0);
+  });
+
+  it("si se salta el juego apenas empezó, el golpe carga solo con quien ganó, y la gente llega en los cuadros que siguen", () => {
+    let ahora = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => ahora++);
+    const { fiesta, suyo, pinta, camara } = sala(), grupos = (): number => deGente(suyo).length;
+    fiesta.preparar(NOMBRES, ["termo", "bici"]);
+    fiesta.cuadro(POSE)?.();
+    fiesta.empezar([0, 1].map((persona) => ({ persona, clave: NOMBRES[persona]!, premio: persona ? "bici" : "termo" })), "sapo");
+    pinta(0);
+    // Quienes ganaron, sus premios y sus tarimas están. La gente, todavía no.
+    expect(fiesta.podios()).toHaveLength(2);
+    expect(grupos()).toBe(1);
+    const moldes = moldesGuardados();
+    let cuadros = 0, t = 0;
+    for (; grupos() < 2 && cuadros < 100; cuadros++) pinta((t += 1 / 60));
+    expect(moldesGuardados()).toBeGreaterThan(moldes);
+    expect(cuadros).toBeGreaterThan(2);
+    expect(grupos()).toBe(2);
+    // Llegó creciendo, y la cámara ya le guardaba el lugar: no salta.
+    const antes = camara.position.clone();
+    pinta(t);
+    expect(camara.position.distanceTo(antes)).toBeLessThan(0.01);
+    pinta(4);
+    expect(suyo().visible).toBe(true);
+  });
+
+  it("con el movimiento apagado se dibuja una sola vez: está todo desde ese cuadro, y quien ganó, con todo el detalle", () => {
+    const { fiesta, suyo, pinta } = sala();
+    fiesta.preparar(NOMBRES, ["termo"]);
+    fiesta.empezar([{ persona: 2, clave: NOMBRES[2]!, premio: "termo" }], "sapo");
+    pinta(3.1);
+    const suyos = deGente(suyo);
+    expect(suyos).toHaveLength(2);
+    expect(Math.max(...suyos.map((o) => puntosDe(o) / new Set((o as Mesh).geometry.getAttribute("quien").array).size))).toBeGreaterThan(3000);
+  });
+
+  it("en el juego no se moldea a nadie de cerca, salvo en los ratos libres de un aparato que va sobrado", () => {
+    const libres: IdleRequestCallback[] = [], rato = { didTimeout: false, timeRemaining: () => 12 }, corre = (): number => {
+      let n = 0;
+      for (; libres.length && n < 300; n++) libres.shift()?.(rato);
+      return n;
+    };
+    vi.stubGlobal("requestIdleCallback", (f: IdleRequestCallback) => libres.push(f));
+    vi.stubGlobal("cancelIdleCallback", () => void libres.splice(0));
+    try {
+      const cuantos = (nivel: "alta" | "media", libre: number): number => {
+        rato.timeRemaining = () => libre;
+        const { fiesta, ajustes, arma } = sala();
+        ajustes.nivel = nivel;
+        fiesta.preparar(NOMBRES, ["termo"]);
+        // Mientras quedan cosas de la fiesta por armar, los ratos libres no se usan.
+        const antes = moldesGuardados();
+        libres.slice(0, 1).forEach((f) => (libres.shift(), f(rato)));
+        expect(moldesGuardados()).toBe(antes);
+        arma();
+        if (libre > 6) corre();
+        else for (let i = 0; i < 20; i++) libres.shift()?.(rato);
+        const hay = moldesGuardados();
+        fiesta.soltar();
+        libres.length = 0;
+        return hay;
+      };
+      const media = cuantos("media", 12);
+      expect(cuantos("alta", 2)).toBeLessThanOrEqual(media);
+      expect(cuantos("alta", 12)).toBeGreaterThan(media);
+      // Donde una pieza tarda más que un cuadro, se deja de intentar.
+      let ahora = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => (ahora += 20));
+      expect(cuantos("alta", 12)).toBeLessThanOrEqual(media + 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("avisa en qué cuadros estuvo armando, para que no se los cuenten al aparato", () => {
+    const { fiesta, arma, pinta } = sala();
+    fiesta.preparar(NOMBRES, ["termo"]);
+    fiesta.cuadro(POSE)?.();
+    expect(fiesta.armando()).toBe(true);
+    arma();
+    fiesta.cuadro(POSE)?.();
+    expect(fiesta.armando()).toBe(false);
+    fiesta.empezar([{ persona: 1, clave: NOMBRES[1]!, premio: "termo" }], "sapo");
+    pinta(0);
+    expect(fiesta.armando()).toBe(true);
+    for (let i = 1; i < 60; i++) pinta(i / 60);
+    expect(fiesta.armando()).toBe(false);
+  });
+
+  it("si el mundo del juego se arma otra vez en otro lugar, la tarima va con él, lo diga el juego o no", () => {
+    let x = 5;
+    const suya = sala({ fiesta: () => ({ get lugar() { return { x, y: 0, z: 1, giro: 0, alto: 3 }; } }) });
+    suya.fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "race");
+    suya.pinta(1);
+    expect(suya.suyo().position.x).toBe(5);
+    x = 40;
+    suya.pinta(1.1);
+    expect(suya.suyo().position.x).toBe(40);
+    const otra = sala(), pinta = (medio: { x: number; z: number }): number => {
+      otra.fiesta.hora(1, EN);
+      otra.fiesta.cuadro(POSE, medio)?.();
+      return otra.suyo().position.x;
+    };
+    otra.fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "sapo");
+    expect([pinta({ x: 21, z: 12 }), pinta({ x: 8, z: 12 })]).toEqual([21, 8]);
+  });
+
+  it("en el golpe no se moldea a nadie si las piezas de cerca ya estaban, gane quien gane", () => {
+    const libres: IdleRequestCallback[] = [];
+    vi.stubGlobal("requestIdleCallback", (f: IdleRequestCallback) => libres.push(f));
+    vi.stubGlobal("cancelIdleCallback", () => void libres.splice(0));
+    const { fiesta, suyo, pinta, arma, ajustes } = sala();
+    ajustes.nivel = "alta";
+    fiesta.preparar(NOMBRES, ["termo"]);
+    arma();
+    for (let i = 0; libres.length && i < 300; i++) libres.shift()?.({ didTimeout: false, timeRemaining: () => 40 });
+    vi.unstubAllGlobals();
+    const antes = new Set(suyo().children), moldes = moldesGuardados();
+    fiesta.empezar([{ persona: 4, clave: NOMBRES[4]!, premio: "termo" }], "sapo");
+    pinta(0);
+    expect(moldesGuardados()).toBe(moldes);
+    // Y con todo el detalle: 8.000 triángulos y no 1.300.
+    expect(puntosDe(delPodio(suyo, antes)[0])).toBeGreaterThan(3000);
+    fiesta.reunir(NOMBRES.map((c, persona) => ({ persona, clave: c, premio: null })));
+    pinta(0);
+    expect(moldesGuardados()).toBe(moldes);
+  });
+
+  it("si las piezas de quien ganó no están, entra con menos detalle y se cambia en los cuadros que siguen", () => {
+    let ahora = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (ahora += 10));
+    const { fiesta, suyo, pinta } = sala();
+    fiesta.preparar(NOMBRES, ["termo"]);
+    fiesta.empezar([{ persona: 2, clave: NOMBRES[2]!, premio: "termo" }], "sapo");
+    const antes = new Set(suyo().children);
+    pinta(0);
+    const deLejos = puntosDe(delPodio(suyo, antes)[0]);
+    expect(deLejos).toBeLessThan(2000);
+    for (let i = 1; i < 6; i++) pinta(i / 60);
+    expect(delPodio(suyo, antes)).toHaveLength(1);
+    expect(puntosDe(delPodio(suyo, antes)[0])).toBeGreaterThan(deLejos * 2);
+  });
+
+  it("sin premio escrito, las tarimas de todos los que ganan también estaban antes del golpe", () => {
+    const { fiesta, suyo, pinta, arma } = sala();
+    fiesta.preparar(NOMBRES, [null, null, null, null]);
+    arma();
+    const antes = suyo().children.length;
+    fiesta.empezar([0, 1, 2, 3].map((persona) => ({ persona, clave: NOMBRES[persona]!, premio: null })), "sapo");
+    pinta(1);
+    expect(suyo().children.length - antes).toBe(1);
+  });
+
+  it("si la calidad bajó durante el juego, la fiesta va con lo que el aparato aguanta ahora", () => {
+    const muchos = Array.from({ length: 90 }, (_, i) => clave(`Ana P${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + ((i / 26) | 0))}`) as Clave);
+    const { fiesta, suyo, pinta, arma, ajustes } = sala({ fiesta: () => ({ lugar: { x: 0, y: 0, z: 0, giro: 0, alto: 3 }, cae: "mistura" }) });
+    const gente = (): number[] => suyo().children.filter((o) => (o as Mesh).geometry?.hasAttribute("quien")).map((o) => new Set((o as Mesh).geometry.getAttribute("quien").array).size);
+    ajustes.nivel = "alta";
+    fiesta.preparar(muchos, []);
+    arma();
+    expect(Math.max(...gente())).toBe(90);
+    ajustes.nivel = "baja";
+    arma();
+    expect(Math.max(...gente())).toBe(60);
+    fiesta.empezar([{ persona: 0, clave: muchos[0]!, premio: null }], "pinata");
+    pinta(2);
+    const papeles = suyo().children.find((o) => (o as InstancedMesh).geometry?.type === "PlaneGeometry" && (o as InstancedMesh).isInstancedMesh) as InstancedMesh;
+    expect(papeles.count).toBe(110);
+    const haces = suyo().children.find((o) => !(o as Mesh).isMesh && o.children.length === 5) as Object3D;
+    expect(haces.children.filter((o) => o.visible)).toHaveLength(2);
+  });
+
+  it("si se gira el celular, el podio de muchos se arma como en uno que ya estaba así", () => {
+    const parada = { W: 390, H: 844, libre: { x: 0, y: 90, w: 390, h: 340 } }, seis = NOMBRES.map((c, persona) => ({ persona, clave: c, premio: null }));
+    const lugares = (girar: boolean): number[] => {
+      const { fiesta, pinta } = sala();
+      fiesta.empezar(seis, "sapo");
+      if (girar) pinta(2);
+      fiesta.hora(4, parada);
+      fiesta.cuadro(POSE)?.();
+      const p = fiesta.podios().map((q) => Math.round(q.x));
+      fiesta.soltar();
+      return p;
+    };
+    expect(lugares(true)).toEqual(lugares(false));
+  });
+
+  it("la tarima queda en el mismo lugar del mundo aunque la cámara del juego ya se haya movido", () => {
+    for (const juego of ["sapo", "wheel", "trompo", "pinata", "guajojo", "toborochi", "bolillas"]) {
+      const donde = [POSE, { ...POSE, mira: [9, 4, -3] as [number, number, number] }].map((pose) => {
+        const { fiesta, suyo } = sala();
+        fiesta.cuadro(pose, { x: 21, z: 12 });
+        fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], juego);
+        fiesta.hora(0, EN);
+        fiesta.cuadro(pose, { x: 21, z: 12 });
+        const p = suyo().position.toArray();
+        fiesta.soltar();
+        return p;
+      });
+      expect(donde[1], juego).toEqual(donde[0]);
+    }
+  });
+
+  it("quien ganó no pasa entre la cámara y la tarima: sale de al lado", () => {
+    for (let persona = 0; persona < 6; persona++) {
+      const { fiesta, suyo, pinta } = sala();
+      fiesta.empezar([{ persona, clave: NOMBRES[persona]!, premio: null }], "sapo");
+      for (const t of [0.05, 0.2, 0.4, 0.6]) {
+        pinta(t);
+        const gana = suyo().children.filter((o) => (o as Mesh).geometry?.hasAttribute("quien")).at(-1) as Mesh, cuerpo = puntos(gana, () => true);
+        // La tarima llega hasta 31.
+        expect(Math.max(...cuerpo.map((p) => p.z)), `${persona} a los ${t}`).toBeLessThan(31);
+      }
+      fiesta.soltar();
+    }
+  });
+
+  it("la gente que era toda igual no está: ahí van los muñecos de la lista", () => {
+    const { fiesta, escena, pinta } = sala(), vieja = new Object3D();
+    vieja.name = PERSONA_DE_ANTES;
+    escena.add(vieja);
+    pinta(0);
+    expect(vieja.visible).toBe(true);
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "guajojo");
+    pinta(0);
+    expect(vieja.visible).toBe(false);
+  });
+
+  it("la niebla de ese mundo no apaga a nadie, aunque la cámara mire de más lejos que en el juego", () => {
+    const { fiesta, escena, camara, suyo } = sala(), niebla = new Fog(0x000000, 5, 30);
+    escena.fog = niebla;
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "wheel");
+    fiesta.hora(0, EN);
+    let deshacer = fiesta.cuadro(POSE);
+    expect(niebla.near).toBeCloseTo(5);
+    deshacer?.();
+    fiesta.hora(3, EN);
+    deshacer = fiesta.cuadro(POSE);
+    expect(niebla.near).toBeGreaterThan(camara.position.distanceTo(suyo().position));
+    deshacer?.();
+    expect([niebla.near, niebla.far]).toEqual([5, 30]);
+  });
+
+  /** Los puntos de un muñeco que van con alguno de esos huesos, donde los dibuja la placa. */
+  const puntos = (m: Mesh, de: (h: number) => boolean): Vector3[] => {
+    const { datos } = (m.material as Material).userData as { datos: Float32Array }, p = m.geometry.getAttribute("position"), h = m.geometry.getAttribute("hueso").array, q = m.geometry.getAttribute("quien");
+    const van: Vector3[] = [];
+    for (let i = 0; i < p.count; i++) {
+      // Cada punto va con dos huesos, y con cuánto de cada uno. Los de la cara que hoy no se ven están en cero.
+      const [a, b, k] = [h[4 * i]!, h[4 * i + 1]!, h[4 * i + 2]! / 255], fila = q.getX(i) * FILA * 4, en = (c: number): number => datos[fila + a * 12 + c]! * (1 - k) + datos[fila + b * 12 + c]! * k;
+      if (!de(k > 0.5 ? b : a) || !en(0) && !en(1) && !en(2)) continue;
+      const f = (r: number): number => en(4 * r) * p.getX(i) + en(4 * r + 1) * p.getY(i) + en(4 * r + 2) * p.getZ(i) + en(4 * r + 3);
+      van.push(new Vector3(f(0), f(1), f(2)));
+    }
+    return van;
+  };
+  it("las dos manos agarran el premio de verdad, y el premio no se apoya en la cabeza", () => {
+    // Alguien con cada peinado y cada gorro que sobresale, y del premio más angosto al más ancho, con los redondos y los torcidos.
+    const gorros = ["sombrero", "boina", "chulo", "trenzas", "auriculares"], gente = Array.from({ length: 4000 }, (_, i) => clave(`${i % 2 ? "Ana" : "Carlos"} P${i.toString(26).replace(/\d/g, (x) => "qrstuvwxyz"[+x]!)}`) as Clave);
+    for (const quien of gorros) for (const premio of ["lapicera", "pizza", "taza", "laptop", "lentes"] as Dibujo[]) {
+      const { fiesta, pinta, suyo, arma } = sala(), c = gente.find((k) => elegirMuneco(k).pelo === quien) as Clave;
+      expect(c, quien).toBeTruthy();
+      fiesta.preparar([c], [premio]);
+      arma();
+      const antes = new Set(suyo().children);
+      fiesta.empezar([{ persona: 0, clave: c, premio }], "sapo");
+      for (const t of [2.2, 3.1, PASOS.baila + 4.6]) {
+        pinta(t);
+        suyo().updateMatrixWorld(true);
+        const gana = suyo().children.find((o) => !antes.has(o)) as Mesh, cosa = suyo().children.find((o) => antes.has(o) && o.visible && (o as Mesh).geometry?.hasAttribute("hueso") && o.position.y > 40) as Mesh;
+        cosa.updateMatrix();
+        // Su forma cerca de las manos, por triángulos: en un molde liso los puntos están lejos entre sí.
+        const p = cosa.geometry.getAttribute("position"), orden = cosa.geometry.index as BufferAttribute, suyos: Vector3[] = [], caras: Triangle[] = [];
+        for (let i = 0; i < orden.count; i += 3) {
+          const [a, b, d] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, orden.getX(i + k))) as [Vector3, Vector3, Vector3];
+          if (Math.min(a.y, b.y, d.y) > 16) continue;
+          suyos.push(...[a, b, d].map((q) => q.applyMatrix4(cosa.matrix)));
+          caras.push(new Triangle(a, b, d));
+        }
+        const toca = new Vector3();
+        for (const mano of [HUESO.mano, HUESO.mano + 3]) {
+          const cerca = Math.min(...puntos(gana, (h) => h === mano).filter((_, i) => i % 3 === 0).map((a) => caras.reduce((m, c) => (c.a.distanceToSquared(a) > 400 ? m : Math.min(m, a.distanceToSquared(c.closestPointToPoint(a, toca)))), Infinity)));
+          expect(Math.sqrt(cerca), `${quien}, ${premio}, a los ${t}`).toBeLessThan(1.2);
+        }
+        const coronilla = Math.max(...puntos(gana, (h) => h === HUESO.cabeza || h === HUESO.pelo).map((a) => a.y));
+        expect(Math.min(...suyos.map((b) => b.y)) - coronilla, `${quien}, ${premio}, a los ${t}`).toBeGreaterThan(0.4);
+      }
+      fiesta.soltar();
+    }
+  });
+
+  it("junta a los de toda la noche en el podio, y dice dónde quedó cada uno", () => {
+    const { fiesta, pinta } = sala();
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: "termo" }], "sapo");
+    pinta(4);
+    fiesta.reunir(NOMBRES.map((c, persona) => ({ persona, clave: c, premio: "termo" as Dibujo })));
+    pinta(0);
+    const p = fiesta.podios();
+    expect(p).toHaveLength(NOMBRES.length);
+    const xs = p.map((q) => q.x).sort((a, b) => a - b);
+    xs.slice(1).forEach((x, i) => expect(x - (xs[i] as number)).toBeGreaterThan((p[0]?.ancho ?? 0) * 0.8));
+    expect(xs[0]).toBeGreaterThan(0);
+    expect(xs.at(-1)).toBeLessThan(EN.W);
+  });
+
+  it("en el golpe ya sabe dónde va a quedar cada podio: la letra de los nombres se elige una sola vez", () => {
+    const { fiesta, pinta } = sala();
+    fiesta.empezar(NOMBRES.slice(0, 3).map((c, persona) => ({ persona, clave: c, premio: null })), "sapo");
+    pinta(0);
+    const luego = fiesta.podios(true);
+    pinta(1.4);
+    fiesta.podios().forEach((p, i) => {
+      expect(Math.abs(p.x - luego[i]!.x)).toBeLessThan(6);
+      expect(Math.abs(p.y - luego[i]!.y)).toBeLessThan(12);
+      expect(Math.abs(p.ancho / luego[i]!.ancho - 1)).toBeLessThan(0.05);
+    });
+  });
+
+  it("dice cuánto mide la pantalla recién cuando es suya, y cuándo va más tranquila", () => {
+    const { fiesta, pinta } = sala();
+    fiesta.preparar(NOMBRES, []);
+    fiesta.cuadro(POSE)?.();
+    expect(fiesta.medida()).toBeNull();
+    expect(fiesta.tranquila()).toBe(false);
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: null }], "sapo");
+    pinta(1);
+    expect(fiesta.medida()).toEqual({ w: EN.W, h: EN.H });
+    expect(fiesta.tranquila()).toBe(false);
+    pinta(9);
+    expect(fiesta.tranquila()).toBe(true);
+  });
+
+  it("al soltarla no queda nada suyo", () => {
+    const { fiesta, escena, pinta } = sala();
+    const antes = escena.children.length - 1;
+    fiesta.preparar(NOMBRES, ["taza"]);
+    fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: "taza" }], "sapo");
+    pinta(2);
+    fiesta.soltar();
+    expect(escena.children).toHaveLength(antes);
+    expect(fiesta.cuadro(POSE)).toBeNull();
+  });
+});
+
+describe("lo que se arma antes del golpe", () => {
+  it("ya lleva sus colores: en el golpe la placa no arma ningún sombreador nuevo", () => {
+    for (const { malla, dispose } of [crearFocos(), crearPapeles(10)]) {
+      expect(malla.instanceColor).not.toBeNull();
+      dispose();
+    }
+  });
+});
+
+describe("el premio hecho objeto", () => {
+  it("todos llenan su lugar, apoyan en las manos y tienen volumen", () => {
+    for (const cual of Object.keys(DIBUJOS) as Dibujo[]) {
+      const { malla, destruir } = crearPremio(cual);
+      malla.geometry.computeBoundingBox();
+      const { min, max } = malla.geometry.boundingBox!;
+      expect(min.y, cual).toBeCloseTo(0, 1);
+      expect(Math.max(max.y - min.y, max.x - min.x), cual).toBeCloseTo(LADO_DEL_PREMIO, 0);
+      expect(max.z - min.z, cual).toBeGreaterThan(3);
+      destruir();
+    }
+  });
+});
