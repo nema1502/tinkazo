@@ -267,7 +267,8 @@ const PRELUDIO = `(() => {
       }
       if (visible && (tk.frames - tk.f0) % ${CADA} === 0) {
         // El lienzo que se ve: el del motor nuevo si está, el de siempre si no.
-        const cv = st.querySelector('#pixi-canvas') || st.querySelector('canvas');
+        // Con la cara nueva del show, la escena de quien ganó, que tapa el juego.
+        const cv = document.querySelector('.sg-gano .sg-lienzo') || st.querySelector('#pixi-canvas') || st.querySelector('canvas');
         if (cv && cv.width > 0) {
           const { s } = huella(cv);
           tk.muestras.push({ f: tk.frames, h: s });

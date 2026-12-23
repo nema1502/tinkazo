@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { CREAM, INK, type Estadio } from "./anfitrion";
+import { CREAM, INK, cajaDelContador, conMundo, letraDelContador, placaDelShow, resalte, textoDelContador, type Estadio } from "./anfitrion";
 import { MARCADOR, disposicionDeMarcas, medidasMarcador, reservaDeMarcas, textoMarcador } from "./marcador";
 
 /**
@@ -18,11 +18,8 @@ export interface MarcadorVista {
   alfa(a: number): void;
 }
 
-const MONO = "ui-monospace, Consolas, monospace";
-
 /** Lo último que se dibujó en cada fila de marcas, para no repintar un cuadro igual al anterior. */
 const ultimaFila = new WeakMap<Graphics, string>();
-const ENCENDIDA = 0xffc629;
 const APAGADA = 0x7a6d96;
 
 /**
@@ -50,11 +47,12 @@ export function pintarMarcas(g: Graphics, o: { total: number; quedan: number; k:
   if (ultimaFila.get(g) !== clave) {
     ultimaFila.set(g, clave);
     const { ancho, alto, d, paso, pad, cols } = disp;
-    g.clear().rect(5 * k, y + 5 * k, ancho, alto).fill(INK).rect(0, y, ancho, alto).fill(0x221a33).stroke({ width: 3 * k, color: INK });
+    if (conMundo()) placaDelShow(g.clear(), 0, y, ancho, alto, 9 * k, 1.5 * k);
+    else g.clear().rect(5 * k, y + 5 * k, ancho, alto).fill(INK).rect(0, y, ancho, alto).fill(0x221a33).stroke({ width: 3 * k, color: INK });
     for (let i = 0; i < o.total; i++) {
       const cx = pad + paso / 2 + (i % cols) * paso;
       const cy = y + pad + paso / 2 + Math.floor(i / cols) * paso;
-      if (i < quedan) g.circle(cx, cy, d / 2).fill(ENCENDIDA).stroke({ width: Math.max(1, d * 0.08), color: 0xfff1b8 });
+      if (i < quedan) g.circle(cx, cy, d / 2).fill(resalte()).stroke({ width: Math.max(1, d * 0.08), color: 0xfff1b8 });
       else g.circle(cx, cy, d / 2 - 1).stroke({ width: Math.max(1.5, d * 0.1), color: APAGADA, alpha: 0.7 });
     }
   }
@@ -69,7 +67,7 @@ export interface TotalDelMarcador {
 
 export function crearMarcadorVista(S: Estadio, rotulo: () => string, total?: TotalDelMarcador): MarcadorVista {
   const caja = new Graphics();
-  const texto = S.text("", { fontFamily: MONO, fontSize: MARCADOR.fuente, fontWeight: "700", fill: CREAM });
+  const texto = S.text("", { fontFamily: letraDelContador(), fontSize: MARCADOR.fuente, fontWeight: "700", fill: CREAM });
   texto.anchor.set(0.5);
   const marcas = new Graphics();
   const raiz = new Container();
@@ -87,7 +85,7 @@ export function crearMarcadorVista(S: Estadio, rotulo: () => string, total?: Tot
     texto.text = ultimo;
     const bw = texto.width + m.aire;
     texto.position.set(bw / 2, m.alto / 2);
-    caja.clear().rect(5 * k, 5 * k, bw, m.alto).fill(INK).rect(0, 0, bw, m.alto).fill(0x221a33).stroke({ width: 3 * k, color: INK });
+    cajaDelContador(caja, bw, m.alto, k);
     raiz.position.set(MARCADOR.x * k, S.top() + MARCADOR.y * k);
     if (total) pintarMarcas(marcas, { total: total.cuantos, quedan, k, w: S.sw() });
     avisar();
@@ -109,7 +107,7 @@ export function crearMarcadorVista(S: Estadio, rotulo: () => string, total?: Tot
 
   return {
     pintar(n) {
-      const s = textoMarcador(rotulo(), n, total ? { de: total.de(), cuantos: total.cuantos } : undefined);
+      const s = textoDelContador(textoMarcador(rotulo(), n, total ? { de: total.de(), cuantos: total.cuantos } : undefined));
       if (s === ultimo) return;
       ultimo = s;
       quedan = n;

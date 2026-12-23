@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+// El nombre de un evento en la pantalla de compartir y el de una campaña al lado de su enlace, contra el código del servicio.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
+import { T } from "../i18n";
+import type { SorteoDelEvento } from "../protocol/evento";
+import { type EnlaceParaMandar, crearEnlaceDelQr } from "../ui/campana-enlace-qr";
+import { prepararEvento } from "../ui/compartir";
+import { servicioDeVerdad } from "./ayuda-de-pruebas";
+import { abrirNombre } from "./red";
+import { abrir, olvidarMemoria } from "../enlace-corto";
+import { ponerNombre } from "./mio";
+
+vi.mock("../ui/foto", async (orig) => ({ ...(await orig<typeof import("../ui/foto")>()), traerFigurantes: async () => undefined }));
+
+let s: Awaited<ReturnType<typeof servicioDeVerdad>>;
+let dia = Date.UTC(2029, 0, 1);
+const mandado = vi.fn();
+beforeEach(async () => {
+  dia += 40 * 86_400_000;
+  vi.spyOn(Date, "now").mockReturnValue(dia);
+  localStorage.clear();
+  olvidarMemoria();
+  document.body.replaceChildren();
+  s = await servicioDeVerdad();
+  mandado.mockReset();
+  vi.stubGlobal("fetch", s.fetch);
+  // El Blob de jsdom no se puede comprimir: el enlace del evento va sin comprimir, que también vale.
+  vi.stubGlobal("CompressionStream", undefined);
+  vi.stubGlobal("open", (u: string) => (mandado(decodeURIComponent(u)), { opener: null }));
+  vi.stubEnv("VITE_NOMBRES", "1");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const sorteo = (n: number): SorteoDelEvento => ({ v: 1, listHash: "ab".repeat(32), names: ["Ana", "Beto", "Cami"], prize: `Premio ${n}`, round: 1_000 + n, sealedAt: 1_790_000_000 + n, id: String(n), ganadores: ["Ana"] }) as unknown as SorteoDelEvento;
+
+describe("el nombre de un evento", () => {
+  it("sin nombre se manda el enlace corto de siempre, y con nombre, la dirección. El QR sigue con el enlace", async () => {
+    const sin = await prepararEvento("DevFest", [sorteo(1)], "es");
+    expect(sin.enlace).toMatch(/\/c\/[0-9A-Za-z]{8}#/);
+    expect(sin.mensaje).toContain(sin.enlace);
+    const n = sin.nombre;
+    if (!n) throw new Error("falta con qué ponerle un nombre");
+    expect(n.sugerido).toBe("DevFest");
+    expect(await ponerNombre(n.de, "devfest", n.enlace)).toBe("listo");
+    const con = await prepararEvento("DevFest", [sorteo(1)], "es");
+    expect(con.mensaje).toContain(`${location.origin}/devfest`);
+    expect(con.mensaje).not.toContain("/c/");
+    expect([con.enlaces, con.enlace]).toEqual([`${location.origin}/devfest`, sin.enlace]);
+  });
+
+  it("si se le suma un sorteo, la misma dirección abre el evento de ahora", async () => {
+    const uno = await prepararEvento("DevFest", [sorteo(1)], "es");
+    if (!uno.nombre) throw new Error("falta");
+    expect(await ponerNombre(uno.nombre.de, "devfest", uno.nombre.enlace)).toBe("listo");
+    const dos = await prepararEvento("DevFest", [sorteo(1), sorteo(2)], "es");
+    expect(dos.enlace).not.toBe(uno.enlace);
+    expect(dos.enlaces).toBe(`${location.origin}/devfest`);
+    s.desde("181.2.2.2");
+    const d = await abrirNombre("devfest");
+    if ("error" in d) throw new Error(d.error);
+    expect(d.id).toBe(dos.enlace.split("/c/")[1]?.slice(0, 8));
+    expect(await abrir(d.id, d.clave)).toMatchObject({ ruta: expect.stringMatching(/^\/evento\.html#/) });
+  });
+
+  it("con la bandera apagada no hay nada nuevo ni ningún pedido de más", async () => {
+    vi.stubEnv("VITE_NOMBRES", "");
+    const listo = await prepararEvento("Feria", [sorteo(1)], "es");
+    expect(listo.nombre).toBeUndefined();
+    expect(s.pedidos.some((p) => p.includes("nombres"))).toBe(false);
+  });
+});
+
+describe("el nombre de una campaña", () => {
+  const url = (pase: string): string => `${location.origin}/participar.html?c=cafe-del-centro-k7m2&s=aB3dE6gH&p=${pase}&red=prueba#jDOoY026Kq3n2x37-FP-3g`;
+  let ahora: EnlaceParaMandar | null;
+  const armar = (conNombre: boolean) => {
+    const donde = document.createElement("div");
+    document.body.append(donde);
+    const e = crearEnlaceDelQr({ tx: (k) => TEXTOS_SALA_CAMPANA.es[k] ?? String(T.es[k as keyof typeof T.es] ?? k), esperar: () => () => undefined, vigente: () => ahora, poner: (b) => donde.append(b), conNombre });
+    e.pintar(ahora);
+    return e;
+  };
+  beforeEach(() => void (ahora = { url: url("pase0000uno1"), empresa: "Café del Centro", hora: "14:16" }));
+
+  it("se escribe solo con la marca, y lo que se manda es la dirección, con la hora hasta la que sirve", async () => {
+    const e = armar(true);
+    await vi.waitFor(() => expect(document.querySelector("[data-nom-poner]")).toBeTruthy());
+    document.querySelector<HTMLButtonElement>("[data-nom-poner]")?.click();
+    expect(document.querySelector<HTMLInputElement>(".nom input")?.value).toBe("Café del Centro");
+    expect(document.querySelector(".nom label")?.textContent).toBe("Nombre de tu marca");
+    document.querySelector<HTMLButtonElement>("[data-nom-usar]")?.click();
+    await vi.waitFor(() => expect(document.querySelector(".cpo-enlace-qr a")?.textContent).toBe(`${location.origin}/cafe-del-centro`));
+    // Pasa el tiempo y el pase es otro: al mandar, la dirección lleva el de ahora.
+    ahora = { url: url("pase0000dos2"), empresa: "Café del Centro", hora: "14:18" };
+    e.pintar(ahora);
+    document.querySelector<HTMLButtonElement>(".cpo-enlace-mandar")?.click();
+    expect(mandado.mock.calls[0]?.[0]).toContain(`${location.origin}/cafe-del-centro`);
+    expect(mandado.mock.calls[0]?.[0]).toContain("14:18");
+    expect(mandado.mock.calls[0]?.[0]).not.toContain("participar.html");
+    await vi.waitFor(() => expect(s.pedidos.some((p) => p.startsWith("PUT /v1/nombres"))).toBe(true));
+    s.desde("181.2.2.3");
+    vi.mocked(Date.now).mockReturnValue(dia + 60_000);
+    await vi.waitFor(async () => expect(await abrirNombre("cafe-del-centro")).toMatchObject({ campana: new URL(url("pase0000dos2")).pathname + new URL(url("pase0000dos2")).search + "#jDOoY026Kq3n2x37-FP-3g" }));
+  });
+
+  it("sin mandarlo de nuevo no se renueva: la dirección vence con su pase, como el enlace de hoy", async () => {
+    const e = armar(true);
+    await vi.waitFor(() => expect(document.querySelector("[data-nom-poner]")).toBeTruthy());
+    document.querySelector<HTMLButtonElement>("[data-nom-poner]")?.click();
+    document.querySelector<HTMLButtonElement>("[data-nom-usar]")?.click();
+    await vi.waitFor(() => expect(document.querySelector("[data-nom-cambiar]")).toBeTruthy());
+    const antes = s.pedidos.length;
+    for (const p of ["pase0000dos2", "pase0000tre3"]) e.pintar((ahora = { url: url(p), empresa: "Café del Centro", hora: "14:20" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.pedidos.length).toBe(antes);
+    s.desde("181.2.2.4");
+    expect(await abrirNombre("cafe-del-centro")).toMatchObject({ campana: expect.stringContaining("p=pase0000uno1") });
+  });
+
+  it("en la pantalla que mira la sala no se elige ningún nombre", async () => {
+    armar(false);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.querySelector(".nom")).toBeNull();
+    expect(document.querySelector(".cpo-enlace-qr a")?.textContent).toBe(url("pase0000uno1"));
+  });
+});
