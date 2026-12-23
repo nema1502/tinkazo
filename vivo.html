@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es" data-titulo-clave="vvTitulo" data-desc-clave="vvDesc">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<title>Un sorteo en vivo en Tinkazo</title>
+<meta name="description" content="Entrá y miralo desde tu celular, al mismo tiempo que la sala." />
+<meta name="robots" content="noindex" />
+<meta property="og:title" content="Un sorteo en vivo en Tinkazo" />
+<meta property="og:description" content="Entrá y miralo desde tu celular, al mismo tiempo que la sala." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Tinkazo" />
+<meta property="og:image" content="https://tinkazo.app/og-enlace.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Tinkazo" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fff6e9" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171126" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+</head>
+<!-- El celular de quien sigue el sorteo, con la cara del mundo (src/vivo.ts). Se llega por /v/<id>#<clave>. Primero esto, que pesa
+     poco: la foto del lugar y el campo. Lo demás baja mientras la persona escribe su nombre. -->
+<body class="pagina-viva" data-mundo="1">
+<main id="vivo" data-cara="quien">
+  <div class="vv-fondo" aria-hidden="true"><picture><source media="(prefers-color-scheme: light)" srcset="/juegos/portada/race-360-light.webp" /><img class="vv-foto" src="/juegos/portada/race-360.webp" alt="" fetchpriority="high" /></picture></div>
+  <div class="espera-top">
+    <span class="en-vivo" data-i="espVistaEspectador">En vivo</span>
+    <p class="jv-red" role="status" data-i="jvSinRed" hidden>Sin internet. Seguimos probando.</p>
+    <button class="jv-sonido" type="button" data-i="jvSonidoSi" hidden>Prender el sonido</button>
+  </div>
+  <div class="jv-cuerpo" data-cara="abriendo">
+    <h1 class="vv-t" data-i="vvQuien">¿Quién sos?</h1>
+    <div class="vv-escena"></div>
+    <div class="jv-soy-lugar">
+      <div class="jv-soy" data-estado="pregunta">
+        <label class="vv-campo"><span class="vv-fig vv-nadie" aria-hidden="true"></span><span class="sr-only" data-i="vvTuNombre">Tu nombre</span><input id="jv-soy-q" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="search" maxlength="80" placeholder="Tu nombre" data-i-ph="vvTuNombre" /></label>
+        <div class="jv-soy-ops"></div>
+        <p class="jv-soy-linea" role="status"></p>
+        <button class="vv-boton" type="button" data-mirar data-i="jvSoloMirar">Solo quiero mirar</button>
+        <button class="vv-boton" type="button" data-otro data-i="jvNoSoyYo">No soy yo</button>
+        <button class="vv-boton" type="button" data-buscar data-i="jvBuscarme">Buscarme en la lista</button>
+      </div>
+    </div>
+  </div>
+  <div class="vv-pie" hidden><span class="vv-fig" aria-hidden="true"></span><b></b><span class="vv-dice" role="status"></span></div>
+</main>
+
+<!-- Estadio fullscreen -->
+<div class="stadium" id="stadium">
+  <canvas id="race-canvas"></canvas>
+  <div class="st-top">
+    <span class="st-brand"><span class="wm-llama" aria-hidden="true"><svg viewBox="-1 -3 24 28"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg></span><span>Tinka<b>zo</b></span></span>
+    <span class="st-round mono" id="st-round"></span>
+    <div class="st-actions">
+      <button id="st-sound">SONIDO: ON</button>
+      <button id="st-skip" data-i="skip">Saltar</button>
+    </div>
+  </div>
+  <div class="commentary" id="commentary" role="status" aria-live="polite"></div>
+  <!-- Para lectores de pantalla: quién gana, cuando la caja del relator queda vacía a propósito en el golpe. -->
+  <p class="sr-only" id="commentary-sr" role="status" aria-live="polite"></p>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="llama">
+      <rect x="2" y="11" width="16" height="7"/>
+      <rect x="15" y="3" width="4" height="10"/>
+      <rect x="14" y="0" width="8" height="4"/>
+      <rect x="20" y="-2" width="2" height="3"/>
+      <rect x="3" y="18" width="2.5" height="6"/>
+      <rect x="8" y="18" width="2.5" height="6"/>
+      <rect x="12.5" y="18" width="2.5" height="6"/>
+      <rect x="16" y="18" width="2.5" height="6"/>
+      <rect x="0" y="9" width="3" height="4"/>
+    </g>
+  </defs>
+</svg>
+<!-- Lo que el show busca en la herramienta al cerrarse. -->
+<div id="sec-draw" hidden></div>
+
+<script type="module" src="/src/vivo.ts"></script>
+</body>
+</html>

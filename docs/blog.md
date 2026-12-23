@@ -50,7 +50,7 @@ De cada archivo salen dos páginas, y ninguna trae el texto de la otra. Es así 
 
 | Se escribe | Sale |
 |---|---|
-| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El personaje de ese nombre. El gesto es `saluda`, `gana` o `parpadea`, o ninguno. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
+| `<dibujo-persona nombre="Ana" gesto="saluda"></dibujo-persona>` | El retrato de su muñeco, de los que hay hechos en `src/sitio/muestras.ts`. El gesto es `saluda` o `gana`, o ninguno, y para uno nuevo se suma ahí y se corre `node scripts/retratos-del-sitio.mjs`. Quien gana lleva además su `premio`, como `premio="sorpresa"`, porque las manos arriba sin nada parecen de alguien que se rinde |
 | `<dibujo-llama pose="anima"></dibujo-llama>` | La llama, en `saluda`, `anima`, `espera`, `festeja` o `preocupa` |
 | `<dibujo-pixeles>` con una grilla de letras | Una cosa hecha de cuadritos. Las letras son los colores de `src/blog/pixeles.ts` |
 

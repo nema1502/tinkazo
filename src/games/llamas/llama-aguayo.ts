@@ -13,7 +13,7 @@ import { oscurecer, type Llama, type Momento } from "./llama";
  * (172 de alto) y se escala a 0,535 adentro, así que las cajas, los nombres y la cámara no cambian.
  *
  * Tiene las mismas poses que la de siempre (la escena le habla igual): correr, plantarse con el "!", tropezar, escupir, ser escupida con el
- * "?!", echarse (patas plegadas, gris, polvo, "zZ") y festejar. Todo es función de la fase del paso y del momento: sin azar ni reloj propio.
+ * "?!", echarse (patas plegadas y polvo) y festejar. Todo es función de la fase del paso y del momento: sin azar ni reloj propio.
  * Las partes que se mueven son contenedores con una sola figura dibujada una vez; en cada cuadro solo cambian ángulos.
  */
 
@@ -21,10 +21,6 @@ import { oscurecer, type Llama, type Momento } from "./llama";
 const E = 0.535;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-const mezcla = (a: number, b: number, k: number): number => {
-  const ch = (s: number): number => Math.round(lerp((a >> s) & 255, (b >> s) & 255, k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-};
 
 /** Un polígono con su sombra de tinta corrida, como el tejido sobre una tela oscura. */
 function forma(g: Graphics, pts: readonly number[], fill: number, sombra = true): void {
@@ -51,9 +47,6 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
   root.addChild(body);
   const polvo = new Graphics();
   root.addChild(polvo);
-  const zz = new Graphics();
-  zz.position.set(62, -66);
-  root.addChild(zz);
 
   // Todo el dibujo vive en unidades de boceto, dentro de `rig`, que lo escala y lo corre un poco hacia adelante para que la cola y el hocico
   // caigan donde caían los de la llama de siempre.
@@ -136,17 +129,14 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
   const orejaD = new Container();
   orejaD.position.set(42 - 37, -152 + 102);
   orejaD.addChild(new Graphics().poly([-5, 0, -4, -15, 0, -19, 4, -15, 5, 0]).fill(oscuro));
-  // El ojo, redondo y grande, con un brillo; cerrado, una raya. La sonrisa son dos bloques de tinta.
-  const ojoAbierto = new Graphics();
-  ojoAbierto.circle(...(H([47, -132]) as [number, number]), 8).fill(0xffffff);
-  ojoAbierto.circle(...(H([49, -132]) as [number, number]), 4.8).fill(INK);
-  ojoAbierto.circle(...(H([51, -134.5]) as [number, number]), 1.9).fill(0xffffff);
-  const ojoCerrado = new Graphics();
-  ojoCerrado.rect(...(H([41, -132]) as [number, number]), 12, 3).fill(INK);
-  ojoCerrado.visible = false;
+  // El ojo, redondo y grande, con un brillo. La sonrisa son dos bloques de tinta.
+  const ojo = new Graphics();
+  ojo.circle(...(H([47, -132]) as [number, number]), 8).fill(0xffffff);
+  ojo.circle(...(H([49, -132]) as [number, number]), 4.8).fill(INK);
+  ojo.circle(...(H([51, -134.5]) as [number, number]), 1.9).fill(0xffffff);
   const sonrisa = new Graphics();
   sonrisa.rect(...(H([60, -124]) as [number, number]), 6, 2).fill(INK).rect(...(H([66, -126]) as [number, number]), 2, 2).fill(INK);
-  cuello.addChild(orejaD, cuelloG, orejaI, ojoAbierto, ojoCerrado, sonrisa);
+  cuello.addChild(orejaD, cuelloG, orejaI, ojo, sonrisa);
   if (o.navidad) cuello.addChild(gorro(0, -48, 1.65));
   rig.addChild(cuello);
 
@@ -159,7 +149,6 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
   return {
     root,
     marca,
-    zz,
     pose(ph: number, speed: number, m: Momento): void {
       let lean = speed > 1.25 ? 0.07 : 0;
       let plegada = 0;
@@ -169,7 +158,6 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
       let cuelloRot = Math.sin(ph * 2) * 0.05;
       marca.visible = false;
       polvo.clear();
-      zz.clear();
       if (m?.kind === "plantada") {
         ang = [0.25, -0.35, 0.25, -0.35];
         lean = -0.1;
@@ -192,16 +180,9 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
         marca.visible = true;
         marca.text = "?!";
       } else if (m?.kind === "echada") {
-        // Se echa: baja el cuerpo, pliega las patas, se pone gris y levanta polvo. Queda así, con los ojos cerrados y las "zZ".
+        // Se echa: baja el cuerpo, pliega las patas, con sus colores, y levanta polvo. Queda así, mirando a las que siguen.
         plegada = Math.min(1, m.p);
         cuelloRot = -0.1;
-        if (m.p >= 1) {
-          const flota = (Math.sin(ph * 0.35) + 1) / 2;
-          for (const [x, y, e] of [[-8, 8 - 6 * flota, 1], [8, -10 - 8 * flota, 1.45]] as const) {
-            zz.moveTo(x - 5 * e, y - 5 * e).lineTo(x + 5 * e, y - 5 * e).lineTo(x - 5 * e, y + 5 * e).lineTo(x + 5 * e, y + 5 * e).stroke({ width: 5 * e, color: INK, join: "round", cap: "round" });
-            zz.moveTo(x - 5 * e, y - 5 * e).lineTo(x + 5 * e, y - 5 * e).lineTo(x - 5 * e, y + 5 * e).lineTo(x + 5 * e, y + 5 * e).stroke({ width: 2.4 * e, color: CREAM, join: "round", cap: "round" });
-          }
-        }
         if (m.p < 1) {
           const a = 0.5 * (1 - m.p);
           for (let i = 0; i < 5; i++) polvo.circle(-26 + i * 14, -3 - m.p * 10 * (i % 2 + 1), 5 + m.p * 9 + i).fill({ color: 0xd9cdb4, alpha: a });
@@ -224,10 +205,6 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number;
       cuello.rotation = cuelloRot;
       cuello.x = 37 - 4 * plegada;
       cuello.y = -88 + 12 * plegada;
-      ojoAbierto.visible = plegada < 0.5;
-      ojoCerrado.visible = plegada >= 0.5;
-      sonrisa.visible = plegada < 0.5;
-      body.tint = mezcla(0xffffff, 0x9d9aa8, plegada);
       orejaI.rotation = Math.sin(ph * 2 + 1) * 0.25;
       orejaD.rotation = Math.sin(ph * 2 + 2) * 0.25;
       cola.rotation = Math.sin(ph * 2) * 0.4;

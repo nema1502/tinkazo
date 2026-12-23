@@ -162,11 +162,11 @@ describe("el flujo de auditores a pedido: quién corre cuándo", () => {
     expect(t["datos-a-medias"]).not.toContain("actions/checkout");
   });
 
-  it("la corrida normal sigue igual: construye con la caché, sube el sitio y la matriz tiene sus quince auditores", () => {
+  it("la corrida normal sigue igual: construye con la caché, sube el sitio y la matriz tiene sus dieciséis auditores", () => {
     expect(t.construir).toMatch(/^\s*cache: pnpm$/m);
     expect(t.construir).toContain("pnpm build");
     expect(t.construir).toMatch(/name: sitio-dist/);
-    expect(t.auditar.match(/^ {10}- id: /gm)).toHaveLength(15);
+    expect(t.auditar.match(/^ {10}- id: /gm)).toHaveLength(16);
     expect(flujo).toMatch(/^ {2}pull_request:\n {4}paths:\n {6}- \.github\/workflows\/auditores\.yml$/m);
   });
 });
