@@ -23,7 +23,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "vite";
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { servicioLocal } from "./lib/servicio-enlaces-local.mjs";
 
 const args = process.argv.slice(2);
@@ -99,15 +99,17 @@ async function esperar(p, que, expresion, ms = 60_000) {
   }
   return r.elapsed;
 }
-const texto = (p, sel) => p.eval(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
+const texto = (p, sel) => enLaPagina(p, (s) => document.querySelector(s)?.textContent ?? "", sel);
 
 try {
   /* ---------------------------------------------------------------- la sala, con su lista */
   const sala = await ventana({ ancho: 1366, alto: 768, nombre: "sala" });
   await sala.send("Page.navigate", { url: `${base}/?lang=es&theme=light#sortear` });
   await esperar(sala, "la herramienta", `document.body.dataset.vista === "app" && document.getElementById("btn-invitar")`, 120_000);
+  // La mesa de la cara nueva baja aparte y acomoda este botón al llegar.
+  if (process.env.VITE_MUNDO === "1") await esperar(sala, "la mesa", `document.body.hasAttribute("data-mundo-vivo")`, 60_000);
   await sleep(2_000);
-  await sala.eval(`(async () => { const m = await import("/src/ui/participants.ts"); m.setList(${JSON.stringify(NOMBRES.join("\n"))}); const s = await import("/src/state.ts"); s.app.game = ${JSON.stringify(juego)}; s.setPace(${JSON.stringify(ritmo)}); })()`);
+  await enLaPagina(sala, async (lista, cual, paso) => { const m = await import("/src/ui/participants.ts"); m.setList(lista); const s = await import("/src/state.ts"); s.app.game = cual; s.setPace(paso); }, NOMBRES.join("\n"), juego, ritmo);
   await esperar(sala, "el botón de invitar", `!document.getElementById("btn-invitar").hidden`, 10_000);
   // Con la hoja puesta, no solo sin el atributo: una cabecera escondida se lo llevaba puesto y el toque por código andaba igual.
   const seToca = `(() => { const b = document.getElementById("btn-invitar"); if (!b.checkVisibility({ visibilityProperty: true })) return false; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
@@ -146,12 +148,11 @@ try {
   check("con el reloj corrido cuatro minutos, el celular sabe la hora", reloj.ok && Math.abs(reloj.error) < 1_500, `se corre ${reloj.error} ms de la hora de esta compu`);
 
   /* ---------------------------------------------------------------- tres premios */
-  await sala.eval(`(async () => {
+  await enLaPagina(sala, async (nombres, prize, falta) => {
     const [{ resumeFrozen }, { listHash }, q] = await Promise.all([import("/src/ui/freeze.ts"), import("/src/protocol/canonical.ts"), import("/src/protocol/quicknet.ts")]);
-    const nombres = ${JSON.stringify(NOMBRES)};
     const ahora = Math.floor(Date.now() / 1000);
-    resumeFrozen({ names: nombres, listHash: q.bytesToHex(listHash(nombres)), sealedAt: ahora, prize: ${JSON.stringify(PREMIOS)}, round: q.targetRound(ahora, ${falta}), numWinners: 3, id: "999999999" });
-  })()`);
+    resumeFrozen({ names: nombres, listHash: q.bytesToHex(listHash(nombres)), sealedAt: ahora, prize, round: q.targetRound(ahora, falta), numWinners: 3, id: "999999999" });
+  }, NOMBRES, PREMIOS, falta);
   await esperar(sala, "el botón de la espera en grande", `document.getElementById("btn-espera")?.offsetParent || (document.body.hasAttribute("data-mundo-despues") && document.getElementById("mundo-sigue")?.checkVisibility())`, 15_000);
   // Con la mesa nueva el botón de la página está escondido y lo toca su tecla.
   await sala.eval(`(document.getElementById("btn-espera").offsetParent ? document.getElementById("btn-espera") : document.getElementById("mundo-sigue")).click()`);
@@ -192,7 +193,7 @@ try {
       await esperar(sala, `Siguiente premio (${n})`, `document.querySelector(${JSON.stringify(SIGUIENTE)})?.checkVisibility()`, 60_000);
       await sleep(3_000);
       if (n === 2) await cel.foto("5-lo-que-salio");
-      await sala.eval(`document.querySelector(${JSON.stringify(SIGUIENTE)}).click()`);
+      await enLaPagina(sala, (s) => document.querySelector(s).click(), SIGUIENTE);
     }
     await esperar(sala, `el show ${n} en la sala`, `window.__shows?.length >= ${n}`, (n === 1 ? falta + 30 : 60) * 1000);
     if (n === 2) {
@@ -240,7 +241,7 @@ try {
   await sleep(800);
   await sala.foto("4-resultado");
   await cel.foto("6-los-tres");
-  const deLaSala = await sala.eval(`[...document.querySelectorAll(${JSON.stringify(GANADORES)})].map((x) => x.textContent.trim())`);
+  const deLaSala = await enLaPagina(sala, (s) => [...document.querySelectorAll(s)].map((x) => x.textContent.trim()), GANADORES);
   const delCelular = await cel.eval(`[...document.querySelectorAll(".juntos .espectador-ganadores li span")].map((x) => x.firstChild.textContent.trim())`);
   check("los dos muestran lo mismo", JSON.stringify(deLaSala) === JSON.stringify(delCelular), delCelular.join(", "));
   const gano = delCelular.includes("Inés Roca");
@@ -268,13 +269,12 @@ try {
     await sala.eval(`document.getElementById("mundo-sigue").click()`);
     await esperar(sala, "la mesa para otro sorteo", `!document.body.hasAttribute("data-mundo-despues")`, 15_000);
   }
-  await sala.eval(`(async () => {
+  await enLaPagina(sala, async (nombres) => {
     location.hash = "#sortear";
     const [{ resumeFrozen }, { listHash }, q] = await Promise.all([import("/src/ui/freeze.ts"), import("/src/protocol/canonical.ts"), import("/src/protocol/quicknet.ts")]);
-    const nombres = ${JSON.stringify(NOMBRES.slice(3))};
     const ahora = Math.floor(Date.now() / 1000);
     resumeFrozen({ names: nombres, listHash: q.bytesToHex(listHash(nombres)), sealedAt: ahora, prize: "Un libro", round: q.targetRound(ahora, 40), numWinners: 1, id: "999999998" });
-  })()`);
+  }, NOMBRES.slice(3));
   const tardo = await esperar(cel, "el sorteo que sigue", `document.querySelector(".juntos .jv-cuerpo")?.dataset.cara === "cuenta" && document.querySelector(".jv-que")?.textContent.includes("Un libro")`, 25_000);
   check("el sorteo que sigue aparece solo en el mismo celular", true, `${(tardo / 1000).toFixed(1)} s`);
   await cel.foto("8-otro-sorteo");

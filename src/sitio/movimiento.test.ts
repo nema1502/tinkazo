@@ -33,6 +33,17 @@ describe("los premios de la portada", () => {
   it("en un navegador que no avisa, bajan todas", async () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     await import("./movimiento");
+    // La misma dirección que lleva el dibujo cuando no espera.
+    document.body.innerHTML += premio("torta");
+    expect(pedidas().slice(0, 2)).toEqual(pedidas().slice(4));
     expect(pedidas().every((h) => h?.startsWith("/premios/"))).toBe(true);
+  });
+
+  it("lo que diga la página no sale nunca de la carpeta de los premios", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    document.querySelector("image")?.setAttribute("data-dibujo", "../../otro.sitio/x?a=1#b.webp?v=1&c=2");
+    await import("./movimiento");
+    const url = new URL(pedidas()[0] ?? "", "https://ejemplo.test/");
+    expect([url.origin, url.pathname.startsWith("/premios/"), url.pathname.split("/").length, url.hash]).toEqual(["https://ejemplo.test", true, 3, ""]);
   });
 });

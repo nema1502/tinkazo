@@ -32,9 +32,11 @@ function asomarAlBajar(): void {
 /** Los premios que esperan (`premiosAlAcercarse`, en `piezas.ts`): cada uno pide su imagen un poco antes de verse, y el escondido nunca. */
 function traerPremiosAlAcercarse(): void {
   const traer = (caja: Element): void => {
-    for (const img of caja.querySelectorAll("image[data-href]")) {
-      img.setAttribute("href", img.getAttribute("data-href") ?? "");
-      img.removeAttribute("data-href");
+    for (const img of caja.querySelectorAll("image[data-dibujo]")) {
+      // Lo que dice la página es solo cuál y de qué versión: la dirección es siempre de la carpeta de los premios.
+      const [cual = "", version = ""] = (img.getAttribute("data-dibujo") ?? "").split(".webp?v=");
+      img.setAttribute("href", `/premios/${encodeURIComponent(cual)}.webp?v=${encodeURIComponent(version)}`);
+      img.removeAttribute("data-dibujo");
     }
   };
   if (typeof IntersectionObserver !== "function") return traer(document.body);
@@ -44,7 +46,7 @@ function traerPremiosAlAcercarse(): void {
       mira.unobserve(v.target);
     }
   }, { rootMargin: "400px" });
-  for (const caja of document.querySelectorAll(".s-premio, .s-lleva")) if (caja.querySelector("image[data-href]")) mira.observe(caja);
+  for (const caja of document.querySelectorAll(".s-premio, .s-lleva")) if (caja.querySelector("image[data-dibujo]")) mira.observe(caja);
 }
 
 cabeceraAlBajar();

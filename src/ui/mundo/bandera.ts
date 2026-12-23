@@ -13,8 +13,11 @@
 
 const CLAVE = "tinkazo.mundo";
 
-/** Lo más que la herramienta queda sin verse esperando el mundo. Después se ve la mesa, que hace todo lo mismo. */
-export const TOPE_DEL_MUNDO_MS = 2000;
+/**
+ * Lo más que la herramienta queda sin verse esperando el mundo. Después se ve la mesa, que hace todo lo mismo. Con dos segundos, una sala
+ * con internet lento hacía toda la noche con la cara de antes: quien ya está en la mesa no cambia. Si no baja, no se espera el tope.
+ */
+export const TOPE_DEL_MUNDO_MS = 8000;
 
 /** La mesa quedó a la vista porque el mundo tardó. */
 let tarda = false;

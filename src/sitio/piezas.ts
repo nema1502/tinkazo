@@ -90,9 +90,9 @@ export const premio = (cual: Dibujo, clase = "", estilo = ""): string => `<span 
 
 /**
  * Los premios de un HTML, para que cada uno pida su imagen recién al acercarse (`movimiento.ts`). Un dibujo adentro de un SVG no sabe
- * esperar solo, como una foto. Mientras tanto se ve su silueta.
+ * esperar solo, como una foto. Mientras tanto se ve su silueta. El HTML lleva cuál es, y no una dirección: la arma quien lo trae.
  */
-export const premiosAlAcercarse = (html: string): string => html.replaceAll('<image href="/premios/', '<image data-href="/premios/');
+export const premiosAlAcercarse = (html: string): string => html.replaceAll('<image href="/premios/', '<image data-dibujo="');
 
 /* ---------- La fiesta ---------- */
 

@@ -101,7 +101,9 @@ describe("la bandera del mundo", () => {
       expect(pone).toContain("animation: mundo-esta 1ms .3s backwards;");
     }
     expect(espera).toContain("@keyframes mundo-esta { 0%, 100% { opacity: 0; } }");
-    expect(TOPE_DEL_MUNDO_MS).toBeLessThanOrEqual(2000);
+    // Con internet lento el mundo tarda más de dos segundos, y quien ya está en la mesa se queda toda la noche con la cara de antes.
+    expect(TOPE_DEL_MUNDO_MS).toBeGreaterThanOrEqual(6000);
+    expect(TOPE_DEL_MUNDO_MS).toBeLessThanOrEqual(8000);
     vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS);
     expect(seVe("main")).toBe("visible");
   });

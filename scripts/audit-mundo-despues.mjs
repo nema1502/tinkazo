@@ -19,7 +19,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 
 const opt = (nombre, def) => {
   const i = process.argv.indexOf(`--${nombre}`);
@@ -78,7 +78,7 @@ async function abrir(vista, ruta, nombre) {
       if (!(await page.waitFor(expresion, ms)).ok) throw new Error(`no llegó ${que}`);
     },
     async tocar(selector) {
-      if (!(await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e?.click(); return !!e; })()`))) throw new Error(`no está ${selector}`);
+      if (!(await enLaPagina(page, (s) => { const e = document.querySelector(s); e?.click(); return !!e; }, selector))) throw new Error(`no está ${selector}`);
       await sleep(900);
     },
     async mirar(paso, tecla = null) {
@@ -132,10 +132,10 @@ async function sellar(p) {
 async function evento(vista) {
   const p = await abrir(vista, `/?mundo=1&instant=1&lead=30&lang=es&theme=${TEMA}#sortear`, "evento");
   await p.hasta("document.body.hasAttribute('data-mundo-vivo')", "la mesa");
-  await p.page.eval(`(() => { const ta = document.getElementById("ta"); ta.value = ${JSON.stringify(GENTE.join("\n"))}; ta.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await enLaPagina(p.page, (lista) => { const ta = document.getElementById("ta"); ta.value = lista; ta.dispatchEvent(new Event("input", { bubbles: true })); }, GENTE.join("\n"));
   await p.tocar("#mundo-premio-mas");
   for (const premio of PREMIOS) {
-    await p.page.eval(`(() => { const e = document.getElementById("mundo-premio-nombre"); e.value = ${JSON.stringify(premio)}; e.form.requestSubmit(); return true; })()`);
+    await enLaPagina(p.page, (dice) => { const e = document.getElementById("mundo-premio-nombre"); e.value = dice; e.form.requestSubmit(); }, premio);
     await sleep(700);
   }
   await p.tocar("dialog[open] .mu-cerrar");

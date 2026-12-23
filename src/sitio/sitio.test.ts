@@ -47,7 +47,7 @@ describe("los premios de la portada", () => {
   it("ninguno se pide al abrir: la página comparte su HTML con la herramienta, y muchos están abajo o escondidos", () => {
     const zona = leer(nueva("index.html")).querySelector(".s-portada") as Element, imagenes = [...zona.querySelectorAll("image")];
     expect(imagenes.length).toBeGreaterThan(15);
-    for (const i of imagenes) expect([i.getAttribute("href"), i.getAttribute("data-href")?.startsWith("/premios/")]).toEqual([null, true]);
+    for (const i of imagenes) expect([i.getAttribute("href"), /^[a-z0-9-]+\.webp\?v=\w+$/.test(i.getAttribute("data-dibujo") ?? "")]).toEqual([null, true]);
     // Cada uno tiene debajo su silueta y arriba la caja que se mira para traerlo.
     for (const i of imagenes) expect(i.closest(".s-premio, .s-lleva")?.querySelector(".pv-silueta")).not.toBeNull();
   });
