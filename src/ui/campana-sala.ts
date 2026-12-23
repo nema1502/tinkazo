@@ -1,4 +1,5 @@
 import "../campana/campana-sala.css";
+import { alLlegarLaCara, caraDelPanel } from "../campana/cara-del-panel";
 import { campanasActivo } from "../campana/bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import {
@@ -4359,6 +4360,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pintarGanadoras();
     pintarTus();
     pintarTusBuscar();
+    caraDelPanel()?.panel(raiz, {
+      campana,
+      lista: visibles().map((f) => ({ n: f.n, nombre: f.revisar ? null : f.nombre })),
+      ganadoras: () => {
+        const paso = pasoDelPuente();
+        return paso.paso === "resultado" ? paso.filas.map((g) => g.nombre) : [];
+      },
+    });
   }
 
   /* --- lo que se toca --- */
@@ -4558,5 +4567,6 @@ export function montarPanelDeCampana(deps: DepsDelPanelDeCampana = depsReales(),
   const panel = crearPanelDeCampana(deps);
   (document.getElementById("lista-cab") ?? origenes).before(panel.raiz);
   onLangChange(() => panel.pintar());
+  alLlegarLaCara(() => panel.pintar());
 }
 

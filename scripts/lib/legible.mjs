@@ -91,6 +91,7 @@ export const PAGINAS = [
   ["verificar", "/verificar.html#{LIBRE}"],
   ["evento", "/evento.html#{EVENTO}"],
   ["c", "/c.html"],
+  ["vivo", "/vivo.html"],
 ];
 
 /** Las pantallas de `docs/ux.md` y los anchos de celular que no cubren: [nombre, ancho, alto, celular]. */

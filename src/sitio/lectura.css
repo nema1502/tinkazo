@@ -86,7 +86,7 @@ details .linea > li { box-shadow: none; background: var(--field); }
 @media (min-width: 900px) {
   .s-entrada .s-dentro { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 60px; }
   .s-figura { display: block; width: min(24vw, 320px); }
-  .s-figura .s-cuadritos { width: 100%; height: auto; margin: 0; animation: s-flota 4s ease-in-out infinite; }
+  .s-figura .s-icono { width: 100%; height: auto; margin: 0; animation: s-flota 4s ease-in-out infinite; }
   .s-entrada .s-titulo { font-size: clamp(54px, 5.4vw, 88px); }
   .s-contenido { padding: 0 34px 120px; }
   .s-contenido > section { margin-top: 96px; }
@@ -110,4 +110,4 @@ details .linea > li { box-shadow: none; background: var(--field); }
   .juego-txt p { font-size: 20px; }
   .block { padding: 38px 36px 40px; }
 }
-@media (prefers-reduced-motion: reduce) { .s-figura .s-cuadritos { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .s-figura .s-icono { animation: none; } }

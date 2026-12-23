@@ -517,7 +517,7 @@ const suave = (v: number): number => {
   return x * x * (3 - 2 * x);
 };
 
-/** Cuánto sigue a la vista la que no pasó, echada en su lugar, después de que termina su tanda, en segundos. */
+/** Cuánto sigue en su lugar la que no pasó, después de que termina su tanda, en segundos: ahí entra la que sigue y ella ya está al costado del camino. */
 export const ECHADA_VISIBLE = 1.2;
 /** Cuánto antes del cartel de su tanda aparece cada una en su lugar, en segundos. */
 export const ANTES_DEL_CARTEL = 0.2;
@@ -538,17 +538,18 @@ export type EnTanda =
 /**
  * Dónde está `persona` de la tanda `h` a la hora `t`, antes de la salida del grupo: la cuenta que dibuja la escena (`carrera.ts`) y que miden
  * las pruebas y el auditor de sólidos. Espera en su lugar de la tanda; si no pasa, se echa ahí cuando se cierra el portón (`desde` es esa hora) y
- * se va un poco después de que termina su tanda; si pasa, sale por el portón a su hora y camina a su lugar en el corral (`caminata`). Las tandas
+ * se va un poco después de que termina su tanda (al costado del camino, y la `ultima` se queda); si pasa, sale por el portón a su hora y camina a su lugar en el corral (`caminata`). Las tandas
  * usan los mismos lugares: con `previa` (la tanda de antes), cada una aparece cuando ya se fueron las echadas de la anterior (`apareceTanda`) y,
  * con la caminata, cuando las que pasaron ya salieron de esos lugares (`Caminata.aparece`).
  */
-export function enTanda(h: Tanda, persona: number, t: number, arena: Pick<Forma, "slot" | "yPie" | "esc">, arenaX: number, caminata: Caminata | null, previa?: Tanda): EnTanda {
-  if (t < (caminata ? caminata.aparece(h, previa) : apareceTanda(h, previa))) return { que: "oculta" };
+export function enTanda(h: Tanda, persona: number, t: number, arena: Pick<Forma, "slot" | "yPie" | "esc">, arenaX: number, caminata: Caminata | null, previa?: Tanda, ultima = false): EnTanda {
+  // Las de la primera están en su lugar desde el principio: nadie llega de la nada.
+  if (previa && t < (caminata ? caminata.aparece(h, previa) : apareceTanda(h, previa))) return { que: "oculta" };
   const s = arena.slot(caminata ? caminata.puesto(persona) : h.miembros.indexOf(persona));
   const lugar = { x: arenaX - s.dx, y: arena.yPie(s.fila), esc: arena.esc, avance: 0 };
   const j = h.pasan.indexOf(persona);
   if (j < 0) {
-    if (t >= h.tFin + ECHADA_VISIBLE) return { que: "oculta" };
+    if (!ultima && t >= h.tFin + ECHADA_VISIBLE) return { que: "oculta" };
     if (t >= h.tCierra) return { que: "echada", ...lugar, desde: h.tCierra };
     return { que: "espera", ...lugar, desde: h.t0 };
   }

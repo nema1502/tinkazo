@@ -51,14 +51,14 @@ const resolver = (desde: string, spec: string): string | null => {
   return null;
 };
 /** Lo que alcanzan unos archivos, por imports estáticos y por `import()`. */
-const alcanzados = (entradas: string[]): Set<string> => {
+const alcanzados = (entradas: string[], losDe: (codigo: string) => string[] = importsDeCodigo): Set<string> => {
   const vistos = new Set<string>();
   const pendientes = [...entradas];
   while (pendientes.length) {
     const f = pendientes.pop() as string;
     if (vistos.has(f)) continue;
     vistos.add(f);
-    for (const i of importsDeCodigo(leer(f))) {
+    for (const i of losDe(leer(f))) {
       const r = resolver(f, i);
       if (r) pendientes.push(r);
     }
@@ -90,9 +90,25 @@ describe("solo la herramienta alcanza la llave", () => {
     const malas: string[] = [];
     for (const html of paginas) {
       if (rel(html) === "index.html") continue;
-      for (const f of alcanzados(entradasDe(html))) if (f.startsWith(carpeta + sep)) malas.push(`${rel(html)} alcanza ${rel(f)}`);
+      // El celular de quien sigue el sorteo corre el mismo show que la herramienta, así que por un import() llega a todo, como
+      // cuando esa vista vivía en index.html. Se cuida que no lo baje al abrir (`esElCelularQueMira`, vite.config.ts).
+      for (const f of alcanzados(entradasDe(html), rel(html) === "vivo.html" ? estaticos : undefined)) if (f.startsWith(carpeta + sep)) malas.push(`${rel(html)} alcanza ${rel(f)}`);
     }
     expect(malas).toEqual([]);
+  });
+
+  it("el celular de quien sigue el sorteo, ya abierto, trae solo estos archivos sueltos de la llave y del ingreso, nunca su módulo", () => {
+    // Lo que baja al abrir la noche: la vista, el show con su pantalla y la espera. Los trae el código del sorteo, que comparte con la
+    // herramienta, y ninguno abre una sesión ni una llave al cargarse. Uno más acá es algo más que baja con datos: se mira antes.
+    const src = join(raiz, "src"), noche = join(src, "juntos", "mundo", "noche.ts");
+    expect(leer(join(src, "vivo.ts"))).toContain('import("./juntos/mundo/noche")');
+    expect(leer(join(src, "juntos", "celular.ts"))).toContain('import("../ui/draw")');
+    const trae = alcanzados([noche, join(src, "ui", "draw.ts"), join(src, "ui", "show", "show.ts")], estaticos);
+    expect([...trae].map(rel).filter((f) => /^src\/(?:llave|ingreso)\//.test(f)).sort()).toEqual([
+      ...["bandera", "las-de-antes", "momento", "por-el-proveedor", "sesion-propia", "tecla", "textos"].map((f) => `src/ingreso/${f}.ts`),
+      ...["bandera", "dueno", "espera", "rp", "sin-resolver"].map((f) => `src/llave/${f}.ts`),
+    ]);
+    for (const f of ["modulo.ts", "modulo-principal.ts", "modulo-de-prueba.ts", "ingreso.ts"]) expect(trae.has(join(carpeta, f)), f).toBe(false);
   });
 
   it("la herramienta sí la alcanza, y el módulo solo por el import() de carga.ts", () => {

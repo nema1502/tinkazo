@@ -48,6 +48,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
+import { juegosDe } from "./lib/juegos.mjs";
 import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { servirComoVercel } from "./lib/servidor-vercel.mjs";
 
@@ -62,7 +63,7 @@ const solo = new Set(opcion("--solo", "paginas,juegos,flujos,frenos").split(",")
 const salida = opcion("--out", "");
 if (salida) mkdirSync(resolve(salida), { recursive: true });
 const comoProduccion = args.includes("--como-produccion");
-const JUEGOS = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
+const JUEGOS = juegosDe("todos");
 
 if (!existsSync(join(dist, "index.html"))) {
   console.error(`No hay sitio armado en ${dist}: corré pnpm build antes.`);
@@ -320,6 +321,7 @@ async function principal() {
         await recorrer(browser, `página ${ruta}`, `${base}${ruta}${consulta}`, { pasos: bajarHastaElFinal });
       }
       await recorrer(browser, "enlace corto /c/abc123", `${base}/c/abc123`);
+      await recorrer(browser, "sorteo en vivo /v/abc123", `${base}/v/abc123`);
       await recorrer(browser, "una dirección que no existe", `${base}/no-existe`);
       await recorrer(browser, "portada en celular", `${base}/`, { celular: true, pasos: bajarHastaElFinal });
       await recorrer(browser, "página del celular en celular", `${base}/participar.html?demo=campana`, { celular: true, espera: 5000 });
