@@ -42,7 +42,8 @@ export function htmlDeLosGanadores(
   names: readonly string[],
   winners: readonly number[],
   premio: string,
-  avatar: (nombre: string, px: number) => string,
+  /** Sin él, la tarjeta va sin dibujo: con la cara nueva, quien ganó va aparte con su personaje. */
+  avatar: ((nombre: string, px: number) => string) | null,
   porPersona = false,
 ): string {
   // Una línea de persona se nombra siempre por el lugar, también si la lista fuera un orden de turnos.
@@ -57,7 +58,7 @@ export function htmlDeLosGanadores(
     .map((i) => {
       const name = mostrar(names[i] ?? "", i);
       return `<div class="winner-card">
-        <img src="${avatar(name, 128)}" alt="" />
+        ${avatar ? `<img src="${avatar(name, 128)}" alt="" />` : ""}
         <div>
           <p class="winner-name">${esc(name)}</p>
           ${premio ? `<p class="winner-prize">${esc(t("winsPrize"))} ${esc(premio)}</p>` : ""}

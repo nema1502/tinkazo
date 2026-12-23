@@ -1,43 +1,59 @@
-/** Con qué se pinta cada tono de una figura. */
+/** Con qué se pinta una figura, además de los colores de esa persona, que salen de `paleta.ts`. */
 export interface Tonos {
-  /** La cara y lo claro. */
-  readonly principal: string;
-  /** El pelo, la ropa y las sombras. */
-  readonly medio: string;
-  /** El costado de la cara que no recibe la luz. Es el mismo para todos: sale de la luz y no del nombre. */
-  readonly sombra: string;
-  /** Los ojos y las líneas. */
-  readonly detalle: string;
   /** El contorno, por afuera de la figura. */
   readonly borde: string;
+  /** En dorado, que en Tinkazo es solo de quien ganó. Lo pide quien dibuja, con el resultado a la vista. */
+  readonly oro?: boolean;
   /** El resplandor de quien ganó, en dos pasos: el de afuera, ancho y tenue, y el de adentro. Sin decirlo no se pinta. */
   readonly brillo?: readonly [afuera: string, adentro: string];
+  /** Quien está lejos se pierde en el aire del lugar: de qué color es, y cuánto, de 0 a 1. Los colores siguen siendo los suyos. */
+  readonly aire?: readonly [color: string, cuanto: number | string];
 }
+
+/** Los ojos y las líneas, siempre iguales: así la cara se lee igual de día, de noche y en dorado. */
+export const LINEA = "#171126";
+
+/** Quien no tiene un nombre que mostrar: una silueta lisa y lila, que no es el color de nadie. */
+export const HUECO = "#9d8cc4";
+
+/** La misma silueta cuando ganó: del dorado de la ropa de quien gana. */
+export const HUECO_ORO = "#ffcc00";
+
+/**
+ * De qué color es el aire de un lugar, de noche y de día: en él se pierden las filas de atrás. Son los únicos dos, para la herramienta,
+ * el show, la foto y el video. La hoja del sitio (`src/sitio/piezas.css`) los repite, y una prueba mira que sean estos.
+ */
+export const AIRE_DEL_LUGAR = { noche: "#171126", dia: "#cbbce4" } as const;
+
+/** Un color corrido hacia otro. */
+export const mezclar = (de: string, a: string, cuanto: number): string =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(de.slice(i, i + 2), 16) * (1 - cuanto) + parseInt(a.slice(i, i + 2), 16) * cuanto).toString(16).padStart(2, "0")).join("")}`;
+
+/** Un color, ya perdido en el aire de quien está lejos. */
+export const lejos = (color: string, { aire }: Tonos): string => (aire ? mezclar(color, aire[0], +aire[1]) : color);
 
 /**
  * Los que toma el SVG que va escrito en la página: salen de sus variables, así que siguen al tema. Sin `--fig-borde` no hay
- * contorno, sin `--fig-sombra` la cara queda de un solo tono y sin `--fig-brillo` no hay resplandor.
+ * contorno, y sin `--fig-lejos` nadie se pierde en el aire.
  */
 export const TONOS_DE_LA_PAGINA: Tonos = {
-  principal: "var(--fig,currentColor)",
-  medio: "var(--fig-medio,#bda98b)",
-  sombra: "var(--fig-sombra,var(--fig,currentColor))",
-  detalle: "var(--fig-detalle,#171126)",
   borde: "var(--fig-borde,none)",
-  brillo: ["var(--fig-brillo,none)", "var(--fig-brillo-2,none)"],
+  aire: ["var(--fig-aire,none)", "var(--fig-lejos,0)"],
 };
-
-/** Colores fijos, para donde no llegan las variables de la página: un lienzo o una imagen aparte. */
-export const TONOS: Readonly<Record<"oscuro" | "claro", Tonos>> = {
-  oscuro: { principal: "#f6efe2", medio: "#bda98b", sombra: "#dcd0bb", detalle: "#171126", borde: "#171126" },
-  claro: { principal: "#fffaf2", medio: "#a48d6f", sombra: "#d6c9b7", detalle: "#1d1729", borde: "#1d1729" },
-};
+/** Los mismos para quien ganó. Con el gesto de ganar suman el resplandor, si la página le da color con `--fig-brillo` y `--fig-brillo-2`. */
+export const TONOS_DE_LA_PAGINA_GANA: Tonos = /* @__PURE__ */ (() => ({ ...TONOS_DE_LA_PAGINA, oro: true, brillo: ["var(--fig-brillo,none)", "var(--fig-brillo-2,none)"] }) as const)();
 
 /**
- * Los de quien gana, con el gesto de ganar: la misma figura en amarillo, que en Tinkazo es solo suyo. El detalle y el contorno
- * no cambian, así la cara se lee igual. Los pide quien dibuja, con el resultado a la vista.
+ * Colores fijos, para donde no llegan las variables de la página: un lienzo o una imagen aparte. De noche el contorno es claro: con
+ * uno oscuro, el pelo castaño se perdía en el fondo. En el dorado vuelve a ser oscuro, que ahí separa del resplandor.
  */
+export const TONOS: Readonly<Record<"oscuro" | "claro", Tonos>> = {
+  oscuro: { borde: "#8673bd" },
+  claro: { borde: LINEA },
+};
+
+/** Los de quien gana, con el gesto de ganar. */
 export const TONOS_GANA: Readonly<Record<"oscuro" | "claro", Tonos>> = /* @__PURE__ */ (() => ({
-  oscuro: { ...TONOS.oscuro, principal: "#ffd24d", medio: "#dd9a22", sombra: "#f0b93a", brillo: ["#665334", "#be9c42"] },
-  claro: { ...TONOS.claro, principal: "#ffc629", medio: "#d98e0a", sombra: "#eead1b", brillo: ["#ffe8af", "#ffd872"] },
+  oscuro: { ...TONOS.claro, oro: true, brillo: ["#665334", "#be9c42"] },
+  claro: { ...TONOS.claro, oro: true, brillo: ["#ffe8af", "#ffd872"] },
 }) as const)();

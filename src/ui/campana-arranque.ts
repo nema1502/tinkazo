@@ -1,6 +1,7 @@
 import { seVeDesde } from "../campana/de-quien";
 import { claveDeCobrar, cuentaDelPremioActiva, salaDeCobrar } from "../campana/cuenta-del-premio";
 import { cuentaConectada, hayCampanaActiva } from "../campana/en-curso";
+import { cargaOpcional } from "../carga-opcional";
 import { t } from "../i18n";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
 import { atenderVentanaDeGoogle, cerrarVentana, pintarCapa } from "./campana-ventana";
@@ -18,6 +19,10 @@ function olvidarQueVaASortear(): void {
     /* sin almacenamiento, no hay marca */
   }
 }
+
+/** Cuánto espera el panel a su cara nueva, como mucho. Son dibujos: con la red lenta del evento, el panel sale igual y ella se pone al llegar. */
+const TOPE_DE_LA_CARA_MS = 1_500;
+const conTope = (carga: Promise<unknown>): Promise<unknown> => Promise.race([carga, new Promise((r) => setTimeout(r, TOPE_DE_LA_CARA_MS))]);
 
 /** Lo que la entrada del premio le pide a la página. */
 function depsReales(): DepsDelPremio {
@@ -96,7 +101,10 @@ export function arrancar(): void {
   const porActivar = !["demo", "pose", "instant"].some((k) => params.has(k)) && hayBorrador();
   const enOficial = network.name === "mainnet";
   const avisa = porActivar && !enOficial && hayModoOficial;
-  if (avisa) void import("./campana-pendiente").then((m) => m.avisarEnPrueba()).catch(() => undefined);
+  // Con el mundo y el sitio con la cara nueva, el panel y el aviso llegan vestidos: la cara baja junto con ellos. Si no baja, quedan
+  // como siempre, y si tarda no la esperan. Sin la variable, el armado no la trae.
+  const vestir = (): Promise<unknown> => (import.meta.env.VITE_SITIO_NUEVO === "1" && document.body.dataset.mundo === "1" ? conTope(cargaOpcional(import("./campana-vestida"))) : Promise.resolve());
+  if (avisa) void Promise.all([import("./campana-pendiente"), vestir()]).then(([m]) => m.avisarEnPrueba()).catch(() => undefined);
   const conCampana = params.has("campana");
   // Quien organiza ve su campaña sin tocar nada, con o sin sesión: la dirección del panel y una campaña por activar abren la
   // herramienta. En Prueba con un borrador no: el aviso de la portada lleva a la campaña en el modo oficial.
@@ -106,8 +114,8 @@ export function arrancar(): void {
     // (`campana-sala.css`). La marca se saca en cuanto el panel está o no se pudo montar, para que el editor nunca quede escondido.
     const viene = !params.has("demo");
     if (viene) document.documentElement.dataset.campana = "";
-    void import("./campana-sala")
-      .then((m) => m.montarPanelDeCampana())
+    void Promise.all([import("./campana-sala"), vestir()])
+      .then(([m]) => m.montarPanelDeCampana())
       .catch(() => undefined)
       .finally(() => {
         if (viene) delete document.documentElement.dataset.campana;

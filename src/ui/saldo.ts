@@ -570,7 +570,9 @@ function datosParaRecibir(v: Ventana): string {
 }
 
 /** Cuánto mide el QR: lo más grande que deja ver también la dirección y el botón sin recorrer, en celular y en laptop. */
-function anchoDelQr(): number {
+function anchoDelQr(cuerpo: HTMLElement): number {
+  // Con la cara nueva va arriba, al lado del título y la línea, que necesitan 200 px. Con 135, cada cuadrito mide 3 px y se lee de la pantalla.
+  if (document.body.dataset.ventanas) return Math.max(135, Math.min(cuerpo.clientWidth - 262, Math.round(window.innerHeight * 0.24)));
   const w = window.innerWidth;
   const h = window.innerHeight;
   if (w >= 900) return Math.max(176, Math.min(Math.round(h * 0.4), 320));
@@ -625,7 +627,7 @@ function pintar(v: Ventana): void {
   const copiarBtn = v.d.cuerpo.querySelector<HTMLButtonElement>('[data-saldo="copiar"]');
   copiarBtn?.addEventListener("click", () => void copiar(copiarBtn, v.cuenta, t("acctCopy")));
   const qr = v.d.cuerpo.querySelector<HTMLImageElement>('[data-saldo="qr"]');
-  if (qr) void pintarQr(qr, v.cuenta, anchoDelQr()).then((ok) => ok || qr.remove());
+  if (qr) void pintarQr(qr, v.cuenta, anchoDelQr(v.d.cuerpo)).then((ok) => ok || qr.remove());
 
   v.boton.textContent = p.principal.texto;
   v.boton.disabled = false;

@@ -6,23 +6,15 @@
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
 import { clave, type Clave } from "../../personajes/clave";
-import { clavesDeLista } from "../../personajes/lista";
-import { nombreDePersona } from "../../participaciones";
+import { clavesDeLasLineas } from "../../quien-es-quien";
 import { cuadrosDe, deNoche, persona } from "./figuras";
 import { premio } from "./premio";
 
 /** El nombre de un renglón, sin lo que la página le agrega (repetido, su cabina). */
 const nombreDe = (li: Element): string => (li.firstChild?.nodeType === Node.TEXT_NODE ? (li.firstChild.textContent ?? "") : "").trim();
 
-/** Con más gente que esta, cada figura sale de su nombre y nada más, como en la pantalla grande: así una lista larga no traba el celular. */
-export const SIN_REPETIR = 300;
-
 /** La figura de cada renglón. Quien está dos veces es una sola persona, y se ve igual las dos. */
-export function clavesDeLosRenglones(nombres: readonly string[]): (Clave | null)[] {
-  const unicos = [...new Set(nombres)], claves = unicos.length > SIN_REPETIR ? unicos.map((n) => clave(n)) : clavesDeLista(unicos);
-  const de = new Map(unicos.map((n, i) => [n, claves[i] ?? null]));
-  return nombres.map((n) => de.get(n) ?? null);
-}
+export const clavesDeLosRenglones = (nombres: readonly string[]): (Clave | null)[] => clavesDeLasLineas(nombres);
 
 /** Pone a cada persona su figura recién cuando su renglón está por verse: una lista puede tener dos mil. */
 function figurasDeLaLista(lista: HTMLElement): (li: Element) => Clave | null {
@@ -42,7 +34,7 @@ function figurasDeLaLista(lista: HTMLElement): (li: Element) => Clave | null {
   }, { rootMargin: "300px" }) : null;
   const leer = (): void => {
     ojo?.disconnect();
-    const filas = [...lista.children], quienes = clavesDeLosRenglones(filas.map((li) => nombreDePersona(nombreDe(li))));
+    const filas = [...lista.children], quienes = clavesDeLosRenglones(filas.map(nombreDe));
     claves = new Map(filas.map((li, i) => [li, quienes[i] ?? null]));
     for (const li of filas) if (ojo) ojo.observe(li);
     else poner(li);

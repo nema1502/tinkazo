@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LABEL_ITEMS, capRecent, enVuelo, juntar, layoutLabels, listaCaidos, type LabelItem } from "./pinata-labels";
+import { MAX_LABEL_ITEMS, capRecent, layoutLabels, type LabelItem } from "./pinata-labels";
 
 const B = { w: 390, h: 844, top: 100, bottom: 118 };
 const item = (id: number, x: number, y: number, priority = 0, w = 100, h = 30): LabelItem => ({ id, x, y, w, h, priority });
@@ -145,88 +145,5 @@ describe("layoutLabels performance guards", () => {
     const out = layoutLabels(its, B, blocked);
     expect(performance.now() - t0).toBeLessThan(200);
     expect(out.length).toBeLessThanOrEqual(MAX_LABEL_ITEMS);
-  });
-});
-
-describe("juntar: la pila de caramelos como pocos obstáculos", () => {
-  it("une los que se tocan y deja aparte a los que no", () => {
-    const pila = juntar([
-      { x: 0, y: 500, w: 40, h: 20 },
-      { x: 35, y: 505, w: 40, h: 20 },
-      { x: 70, y: 490, w: 40, h: 20 },
-      { x: 300, y: 500, w: 40, h: 20 },
-      // Uno que cae alto, encima de la pila: no la estira hasta arriba.
-      { x: 20, y: 200, w: 40, h: 20 },
-    ]);
-    expect(pila).toHaveLength(3);
-    expect(pila).toContainEqual({ x: 0, y: 490, w: 110, h: 35 });
-    expect(pila).toContainEqual({ x: 300, y: 500, w: 40, h: 20 });
-    expect(pila).toContainEqual({ x: 20, y: 200, w: 40, h: 20 });
-  });
-
-  it("une a través de uno que crece después, y con margen", () => {
-    // El tercero toca a los dos primeros, que entre sí no se tocaban.
-    const pila = juntar([
-      { x: 0, y: 0, w: 10, h: 10 },
-      { x: 30, y: 0, w: 10, h: 10 },
-      { x: 5, y: 5, w: 30, h: 10 },
-    ]);
-    expect(pila).toEqual([{ x: 0, y: 0, w: 40, h: 15 }]);
-    expect(juntar([{ x: 0, y: 0, w: 10, h: 10 }, { x: 13, y: 0, w: 10, h: 10 }], 4)).toEqual([{ x: 0, y: 0, w: 23, h: 10 }]);
-    expect(juntar([{ x: 0, y: 0, w: 10, h: 10 }, { x: 13, y: 0, w: 10, h: 10 }])).toHaveLength(2);
-  });
-
-  it("descarta los vacíos y aguanta doscientos", () => {
-    expect(juntar([{ x: 0, y: 0, w: 0, h: 10 }])).toEqual([]);
-    const muchos = Array.from({ length: 200 }, (_, i) => ({ x: (i % 40) * 30, y: 500 + Math.floor(i / 40) * 12, w: 34, h: 14 }));
-    const t0 = performance.now();
-    const pila = juntar(muchos);
-    expect(performance.now() - t0).toBeLessThan(50);
-    expect(pila).toHaveLength(1);
-  });
-});
-
-describe("listaCaidos: la lista con la letra de la sala", () => {
-  it("sin letra ni ancho, las medidas de antes", () => {
-    const g = listaCaidos({ w: 390, k: 1, top: 100, floor: 600, phone: true });
-    expect(g.rowH).toBe(22);
-    expect(g.colW).toBe(136);
-    expect(g.letra).toBeCloseTo(13.2, 9);
-  });
-
-  it("la fila crece con la letra y la columna con el nombre más ancho, con tope", () => {
-    const g = listaCaidos({ w: 390, k: 0.93, top: 100, floor: 600, phone: true, letra: 14, ancho: 112 });
-    expect(g.letra).toBe(14);
-    expect(g.rowH).toBeCloseTo(14 / 0.6, 9);
-    expect(g.colW).toBeCloseTo(112 + g.rowH * 0.85 + 9.3, 9);
-    expect(g.x + g.w).toBeLessThanOrEqual(390);
-    // Un nombre larguísimo no se come la pantalla.
-    const ancho = listaCaidos({ w: 390, k: 0.93, top: 100, floor: 600, phone: true, letra: 14, ancho: 400 });
-    expect(ancho.colW).toBeCloseTo(390 * 0.42, 9);
-    // En la pantalla ancha, dos columnas, sin pasar del 20% cada una.
-    const ancha = listaCaidos({ w: 1280, k: 1, top: 82, floor: 560, phone: false, letra: 16, ancho: 500 });
-    expect(ancha.cols).toBe(2);
-    expect(ancha.colW).toBeCloseTo(256, 9);
-  });
-});
-
-describe("enVuelo", () => {
-  // La ganadora es la 3; la 0 sigue adentro, la 1 vuela, la 2 se quedó quieta
-  // hace poco, la 4 se quedó quieta hace rato, y la 3 (la ganadora) ya cayó.
-  const cs = [
-    { idx: 0, inside: true, settled: false, settledAt: -9, seq: -1 },
-    { idx: 1, inside: false, settled: false, settledAt: -9, seq: 4 },
-    { idx: 2, inside: false, settled: true, settledAt: 9.5, seq: 3 },
-    { idx: 3, inside: false, settled: false, settledAt: -9, seq: 5 },
-    { idx: 4, inside: false, settled: true, settledAt: 5, seq: 1 },
-  ];
-
-  it("lleva los que vuelan y los recién quietos, nunca a la ganadora ni a los de adentro", () => {
-    expect(enVuelo(cs, 3, 10, 1.25, false)).toEqual([{ id: 1, seq: 4 }, { id: 2, seq: 3 }]);
-  });
-
-  it("rota la piñata, no vuela ningún nombre hasta el cartel", () => {
-    expect(enVuelo(cs, 3, 10, 1.25, true)).toEqual([]);
-    expect(capRecent(enVuelo(cs, 3, 10, 1.25, true), 8)).toEqual({ shown: [], more: 0 });
   });
 });

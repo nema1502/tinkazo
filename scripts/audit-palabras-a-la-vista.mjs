@@ -2,7 +2,7 @@
  * El medidor de texto: cuántas palabras se ven en cada pantalla de la herramienta (docs/ux.md, "El presupuesto de texto").
  *
  *   CDP_PORT=9811 node scripts/audit-palabras-a-la-vista.mjs --base http://localhost:4173 \
- *     [--vistas celular,compu] [--idiomas es,en] [--temas claro,oscuro] [--sin-red] [--detalle] [--ficha momentos]
+ *     [--vistas celular,compu] [--idiomas es,en] [--temas claro,oscuro] [--sin-red] [--detalle] [--ficha momentos|mundo]
  *
  * Abre cada pantalla en Chrome y cuenta las palabras que de verdad se ven en la ventana, sin los nombres, el premio ni la
  * cabecera. Sale con 1 si alguna pasa su tope: 22 la ficha, vacía o lista, y 25 las demás. En todas avisa además si hay
@@ -20,11 +20,18 @@
  * juntas de la compu tienen su tope (`mesaJunta`). La lista cerrada en adelante no cambia con la ficha: eso lo mira sin el parámetro, y al
  * final este medidor dice qué no midió.
  *
+ * Con --ficha mundo mira la pantalla del mundo (#773), entera: vacía, con gente y con premios, sus ventanas (Tu gente, los premios, los
+ * juegos, Detalles, Oficial o Prueba y a quién le tocó) y todo lo que viene después de cerrar la lista, que ahí es la misma página. Además,
+ * el stand, los equipos con cupón, Mis sorteos y la ventana de entrar. La orden exacta:
+ *   VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 pnpm build && pnpm preview &
+ *   CDP_PORT=9811 node scripts/audit-palabras-a-la-vista.mjs --ficha mundo --base http://localhost:4173
+ *
  * La lista cerrada, la espera y el resultado se miran en el modo libre (sin cuenta y sin sellar en ninguna cadena), con el
  * número público de verdad: hace falta internet. Con --sin-red se miran solo las pantallas de antes de sellar.
  */
-import { launch, sleep } from "./lib/browser.mjs";
-import { A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
+import { A_LA_MESA_JS, fichaPedida, pedirFicha } from "./lib/ficha.mjs";
+import { sumarUnPremio } from "./lib/flujo-mundo.mjs";
 import { TOPES, resumir, sonda } from "./lib/palabras-a-la-vista.mjs";
 
 const args = process.argv.slice(2);
@@ -37,7 +44,9 @@ const idiomas = arg("idiomas", "es,en").split(",");
 const temas = arg("temas", "claro,oscuro").split(",");
 const detalle = args.includes("--detalle");
 /** `--ficha momentos`: la mesa por momentos, con sus pantallas y sus ventanas. Lo que cuenta es lo mismo. */
-const conMomentos = pedirFicha(args);
+const conMomentos = pedirFicha(args, process.env, ["momentos", "mundo"]);
+/** `--ficha mundo`: la pantalla del mundo. */
+const conMundo = fichaPedida(args) === "mundo";
 const sinRed = args.includes("--sin-red");
 const VISTAS = { celular: [390, 844, true], "celular-chico": [360, 640, true], tablet: [768, 1024, true], compu: [1440, 900, false], laptop: [1280, 720, false] };
 const vistas = arg("vistas", "celular,laptop").split(",");
@@ -66,6 +75,121 @@ async function medir(page, pantalla, tope, quien) {
   for (const s of r.subrayados) console.log(`        subrayado: ${s}`);
   for (const f of r.flechas) console.log(`        flecha: ${f}`);
   for (const m of r.maquina) console.log(`        enlace en letra de máquina: ${m}`);
+}
+
+/** Las pantallas del mundo, en el orden en que las ve una persona. En la compu la gente va al lado, y por eso su tope es el de la mesa junta. */
+async function medirElMundo({ abrir, quien, escribir, clic, junta }) {
+  const conNombres = junta ? TOPES.mesaJunta : TOPES.fichaLista;
+  const listo = async (page) => {
+    if (!(await page.waitFor("document.body.hasAttribute('data-mundo-vivo')", 20000)).ok) throw new Error("no se armó la pantalla del mundo");
+    await sleep(900);
+  };
+  const ventana = async (page, abre, nombre) => {
+    if (!(await enLaPagina(page, (s) => !!document.querySelector(s)?.checkVisibility(), abre))) return void omitidas.push(`${quien}: ${nombre}, porque ${abre} no se ve`);
+    await clic(page, abre);
+    if (!(await page.waitFor("!!document.querySelector('dialog[open], .modal-back')", 8000)).ok) throw new Error(`no se abrió ${nombre}`);
+    await sleep(500);
+    await medir(page, nombre, TOPES.demas, quien);
+    // Cada una se cierra con su propio botón.
+    await page.eval("(document.querySelector('dialog[open] .mu-cerrar') ?? document.querySelector('dialog[open] [id$=cerrar], .modal-back [data-close], .modal-back .modal-x'))?.click(); true");
+    if (!(await page.waitFor("!document.querySelector('dialog[open], .modal-back')", 4000)).ok) throw new Error(`no se cerró ${nombre}`);
+    await sleep(400);
+  };
+  let page = await abrir("/?red=prueba#sortear");
+  await listo(page);
+  await medir(page, "el mundo, vacío", TOPES.fichaVacia, quien);
+  await escribir(page, NOMBRES.join("\n"));
+  await sleep(500);
+  await medir(page, "el mundo, con gente", conNombres, quien);
+  await ventana(page, "#mundo-cuantas", "ventana Tu gente");
+  await clic(page, "#mundo-premio-mas");
+  await sleep(600);
+  await medir(page, "ventana de los premios, vacía", TOPES.demas, quien);
+  for (const premio of ["Un termo", "Una bici"]) {
+    await sumarUnPremio(page, premio);
+    await sleep(500);
+  }
+  await medir(page, "ventana de los premios, con dos", TOPES.demas, quien);
+  await clic(page, "dialog[open] .mu-tecla");
+  await sleep(700);
+  await medir(page, "el mundo, con gente y dos premios", conNombres, quien);
+  await ventana(page, "#mundo-juego", "ventana de los juegos");
+  await ventana(page, "#mundo-abrir-detalles", "ventana Detalles");
+  await ventana(page, "#mesa-ficha-modo", "ventana Oficial o Prueba");
+  for (const [boton, nombre] of [["#btn-turnos", "el mundo en Turnos"], ["#btn-amigo", "el mundo en Amigo secreto"]]) {
+    await clic(page, boton);
+    await sleep(600);
+    await medir(page, nombre, conNombres, quien);
+  }
+  await page.send("Page.close").catch(() => {});
+
+  for (const [ruta, nombre] of [["/?stand", "el stand"], ["/?equipos#sortear", "equipos con cupón"], ["/?red=prueba#mis-sorteos", "mis sorteos, sin cuenta"]]) {
+    page = await abrir(ruta);
+    await sleep(900);
+    await medir(page, nombre, TOPES.demas, quien);
+    await page.send("Page.close").catch(() => {});
+  }
+  page = await abrir("/?red=oficial#sortear");
+  await listo(page);
+  await escribir(page, NOMBRES.join("\n"));
+  await sleep(400);
+  await clic(page, "#btn-freeze");
+  if (!(await page.waitFor("document.querySelector('.modal-back')", 15000)).ok) throw new Error("no se abrió la ventana de la cuenta");
+  await medir(page, "entrar con la cuenta", TOPES.demas, quien);
+  await page.send("Page.close").catch(() => {});
+  if (sinRed) return;
+
+  page = await abrir("/?red=prueba&lead=30&instant=1&grande=0#sortear");
+  await listo(page);
+  await escribir(page, NOMBRES.join("\n"));
+  await clic(page, "#mundo-premio-mas");
+  await sleep(500);
+  for (const premio of ["Un termo", "Una bici"]) {
+    await sumarUnPremio(page, premio);
+    await sleep(500);
+  }
+  await clic(page, "dialog[open] .mu-tecla");
+  await sleep(600);
+  // Sin cuenta la tecla abre la entrada: el modo libre arma el mismo recorrido sin sellar en ninguna cadena.
+  await page.eval("sessionStorage.setItem('tinkazo.sin-cuenta', '1'); document.querySelector('#sec-participants .body').classList.remove('locked'); document.getElementById('btn-freeze').removeAttribute('aria-disabled'); document.getElementById('btn-freeze').click(); true");
+  if (!(await page.waitFor("document.body.hasAttribute('data-mundo-despues')", 20000)).ok) throw new Error("no se cerró la lista");
+  await sleep(1200);
+  if (!(await page.eval("!!document.querySelector('.espera')"))) await clic(page, "#mundo-sigue");
+  if (!(await page.waitFor("!!document.querySelector('.espera')", 8000)).ok) throw new Error("no se abrió la espera en grande");
+  await sleep(1500);
+  await medir(page, "la espera en grande", TOPES.demas, quien);
+  await clic(page, ".espera [data-volver]");
+  await sleep(700);
+  await medir(page, "la lista cerrada", TOPES.demas, quien);
+  await ventana(page, "#mundo-abrir-detalles", "ventana Detalles, con la lista cerrada");
+  const NACIO = "/^(Ver el juego|Watch the game)$/.test((document.getElementById('mundo-sigue')?.textContent || '').trim())";
+  if (!(await page.waitFor(NACIO, 90000)).ok) throw new Error("no llegó el número");
+  await medir(page, "el número listo", TOPES.demas, quien);
+  const gano = async (nombre) => {
+    await clic(page, "#mundo-sigue");
+    if (!(await page.waitFor("!!document.querySelector('.sg.sg-lista')", 60000)).ok) throw new Error(`no salió ${nombre}`);
+    await sleep(1500);
+    await medir(page, nombre, TOPES.demas, quien);
+  };
+  await gano("quien ganó, falta un premio");
+  await page.eval("(() => { const m = document.querySelector('.sg #mas-resultado'); if (m) m.open = true; return true; })()");
+  await sleep(400);
+  await medir(page, "quien ganó, con Más abierto", TOPES.demas, quien);
+  await clic(page, ".sg [data-cerrar]");
+  await sleep(900);
+  await medir(page, "de vuelta en la página, falta un premio", TOPES.demas, quien);
+  await ventana(page, "#mundo-salieron button", "ventana de a quién le tocó");
+  await gano("quien ganó, el último");
+  await clic(page, ".sg [data-cerrar]");
+  await sleep(900);
+  await medir(page, "de vuelta en la página, todo entregado", TOPES.demas, quien);
+  if (await page.eval("!!document.getElementById('mundo-lado-todos')?.checkVisibility()")) {
+    await clic(page, "#mundo-lado-todos");
+    if (!(await page.waitFor("!!document.querySelector('.sg .sg-tabla')", 20000)).ok) throw new Error("no se abrió la foto de todos");
+    await sleep(1200);
+    await medir(page, "todos juntos", TOPES.demas, quien);
+  } else omitidas.push(`${quien}: la foto de todos, porque Ver a todos no se ve`);
+  await page.send("Page.close").catch(() => {});
 }
 
 /** Las pantallas de la mesa por momentos, en el orden en que las ve una persona. */
@@ -109,6 +233,7 @@ async function medirMomentos(page, { quien, escribir, clic, junta }) {
   }
 }
 
+
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9222), width: 1440, height: 900 });
 try {
   for (const vista of vistas) {
@@ -120,6 +245,8 @@ try {
         const abrir = async (ruta) => {
           const page = await browser.open("about:blank");
           await page.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile, screenWidth: w, screenHeight: h });
+          // Como lo ve casi todo el mundo. Con el movimiento reducido hay pantallas que escriben otra cosa, y hay máquinas que lo piden de fábrica.
+          if (conMundo) await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
           if (mobile) await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }).catch(() => {});
           const [antes, ancla = ""] = ruta.split("#");
           await page.send("Page.navigate", { url: `${BASE}${antes}${antes.includes("?") ? "&" : "?"}lang=${lang}&theme=${tema === "oscuro" ? "dark" : "light"}${ancla ? `#${ancla}` : ""}` });
@@ -130,6 +257,14 @@ try {
         const escribir = (page, texto) => page.eval(`(() => { const t = document.getElementById('ta'); t.value = ${JSON.stringify(texto)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
         const clic = (page, sel) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('falta ${sel}'); e.click(); return true; })()`);
 
+        if (conMundo) {
+          // Una pantalla que se corta no tapa a las demás.
+          await medirElMundo({ abrir, quien, escribir, clic, junta: w >= 900 }).catch((e) => {
+            fallas++;
+            console.log(`  MAL el recorrido de ${quien} se cortó: ${e instanceof Error ? e.message : e}`);
+          });
+          continue;
+        }
         let page = await abrir("/?red=prueba#sortear");
         if (conMomentos) {
           await medirMomentos(page, { quien, escribir, clic, junta: w >= 900 });

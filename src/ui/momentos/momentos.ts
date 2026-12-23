@@ -1,10 +1,10 @@
-import { avatarTinta } from "../../avatar";
 import { onLangChange, t } from "../../i18n";
 import { modesVisible } from "../../modos/bandera";
 import { contar } from "../../participaciones";
 import { canonicalList } from "../../protocol/canonical";
 import { app } from "../../state";
 import { textoDeLaTecla } from "../boton-de-sellar";
+import { dibujoDeLaHoja, vestirCaras } from "../cara-de-persona";
 import { lugarDelNombre } from "../columnas";
 import { CUENTA_TAPADA } from "../cuenta-tapada";
 import { diceLoDeAntes } from "../tecla-cerrada";
@@ -171,8 +171,8 @@ let conIdioma = false;
 
 const conBandera = (): boolean => document.body.dataset.ficha === FICHA_MOMENTOS;
 const enElStand = (): boolean => document.body.dataset.stand === "1";
-/** ¿La hoja y la mesa van juntas? Sin `matchMedia` (las pruebas), como en el celular. */
-const unaPantalla = (): boolean => typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches;
+/** ¿La hoja y la mesa van juntas? En la pantalla del mundo (#773), siempre. Sin `matchMedia` (las pruebas), como en el celular. */
+const unaPantalla = (): boolean => document.body.dataset.mundo === "1" || (typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches);
 const modoDelSorteo = (): string => document.getElementById("modo-botones")?.dataset.modo ?? "sorteo";
 
 /** Lo que todavía no es de un momento: el panel de una campaña o el registro de equipos a la vista. Ahí la ficha es la de siempre. */
@@ -452,9 +452,7 @@ function pintarLaPlegada(nombres: readonly string[]): void {
       b.type = "button";
       b.className = "mesa-plegada-renglon";
       rotularRenglon(b, nombre);
-      const dibujo = document.createElement("span");
-      dibujo.className = "columna-dibujo";
-      dibujo.append(avatarTinta(nombre));
+      const dibujo = dibujoDeLaHoja(nombre);
       const n = document.createElement("span");
       n.className = "columna-nombre";
       n.textContent = nombre;
@@ -463,6 +461,7 @@ function pintarLaPlegada(nombres: readonly string[]): void {
       return li;
     }),
   );
+  vestirCaras(ol, () => nombres);
   // Al llegar los nombres, los renglones de la hoja plegada se escriben como los de la hoja. Al abrir, no.
   const viejos = new Set((antes ?? "").split("\n"));
   if (antes !== undefined) escribir([...ol.querySelectorAll<HTMLLIElement>("li")].filter((li) => !viejos.has(li.dataset.nombre ?? "")), "escribir");

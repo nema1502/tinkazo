@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { esSesionPropia, hacerDeLaTecla } from "../../ingreso/tecla";
 import { altaPagoActivo } from "../../stellar/alta-config";
 import { hayModoOficial, modeNameKey, network, type NetworkName } from "../../stellar/config";
 import { hayCuentaGuardada } from "../../stellar/cuenta-guardada";
@@ -14,7 +15,9 @@ import { crearMenuCentrado, ponerDato, renglonDeMenu, type MenuCentrado, type Re
  * porque la lista, los premios, el modo y el juego se guardan en la pestaña y vuelven al recargar. Pasar a Prueba sin una cuenta
  * guardada allá entra solo con la cuenta de prueba. Con un sello en curso o sin sortear las tarjetas quedan apagadas y se dice.
  *
- * Abajo, Sumar sorteos y Tengo un cupón, solo cuando sirven. Nada de esto decide quién gana.
+ * Abajo, Sumar sorteos y Tengo un cupón, solo cuando sirven. Con el Google de Tinkazo el cupón va a nombre de quien entró, por el
+ * camino del ingreso (`hacerDeLaTecla`), y Sumar sorteos no va: esa hoja es de la cuenta del proveedor, y ahí no podría hacer nada. Sin
+ * sorteos, la tecla ya dice Sumar sorteos. Nada de esto decide quién gana.
  */
 
 export interface VentanaDelModo {
@@ -92,6 +95,12 @@ export function crearVentanaDelModo(id: string): VentanaDelModo {
   sumar.addEventListener("click", () => conElFlujo((m) => m.abrirSumarSorteos()));
   cupon.addEventListener("click", () => {
     if (network.name === "mainnet") {
+      // El literal va acá mismo: sin la bandera, el armado no se lleva nada del ingreso.
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(paginaDeLaMesa().cuenta())) {
+        menu.cerrar();
+        hacerDeLaTecla("abrir-cupon");
+        return;
+      }
       conElFlujo((m) => m.abrirElCupon("ficha"));
       return;
     }
@@ -120,7 +129,7 @@ export function crearVentanaDelModo(id: string): VentanaDelModo {
     cuantos.hidden = cuantos.textContent === "";
     estado.textContent = puede ? "" : t("modeSwitchBlocked");
     const conCuenta = network.name === "mainnet" && paginaDeLaMesa().cuenta() !== null;
-    sumar.hidden = !(conCuenta && altaPagoActivo());
+    sumar.hidden = !(conCuenta && altaPagoActivo()) || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(paginaDeLaMesa().cuenta()));
     cupon.hidden = !puede || !(conCuenta || network.name === "testnet");
   };
   return {

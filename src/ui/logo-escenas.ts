@@ -1,4 +1,4 @@
-import { avatar } from "../avatar";
+import { caraHtml, vestirCaras } from "./cara-de-persona";
 import { esc } from "../dom";
 import { logoEnLaCuadrada, logoEnLaVertical, PIE_DE_LA_VERTICAL } from "../foto/lugar-del-logo";
 import { getLang, textos } from "../idioma";
@@ -65,7 +65,7 @@ export const BANDA_DEL_SHOW = { w: 260, h: BANDA - 1 };
 function pantalla(): [number, number, string] {
   const W = 1440, H = 810;
   const cinta = (desde: number): string =>
-    GENTE.slice(desde, desde + 7).map((n) => `<span><img src="${avatar(n, 40)}" alt="">${esc(n)}</span>`).join("");
+    GENTE.slice(desde, desde + 7).map((n) => `<span>${caraHtml(n, 40)}${esc(n)}</span>`).join("");
   const esquina = (escala: number): string =>
     `<div class="esquina" style="left:14px;top:8px;height:${(LUGARES.show.alto * SALA).toFixed(1)}px">${lg("show", escala)}${firma()}</div>`;
   return [W, H,
@@ -90,7 +90,7 @@ function gana(): [number, number, string] {
     `<div class="sala-f"></div><div class="arriba" style="left:48px;top:36px">${firma(true)}</div>` +
     `<span class="boton" style="right:48px;top:36px">${esc(tx("cerrar"))}</span>` +
     `<div class="pantalla-ganadores" style="left:48px;top:200px;width:1150px;--letra:${letra}px">` +
-    `<div class="pantalla-ganador"><img src="${avatar(GANA.join(" "), 160)}" alt="">` +
+    `<div class="pantalla-ganador">${caraHtml(GANA.join(" "), 160)}` +
     `<div><div class="pantalla-marca">${lg("gano", 1, Math.max(PISO_EN_TARJETA, letra * LOGO_EN_TARJETA))}</div>` +
     `<p class="pantalla-nombre">${nombreGana()}</p><p class="pantalla-premio">${esc(t("winsPrize"))} ${esc(tx("ePremio"))}</p></div></div></div>` +
     `<aside class="pantalla-qr" style="right:64px;top:190px;width:560px">${qr(500)}<p>${esc(t("pantallaQr"))}</p><p class="mono">tinkazo.app</p></aside>`,
@@ -167,6 +167,7 @@ export function armar(caja: CajaDeEscena, cual: Escena, banda = false): void {
   const [w, h, html] = HACER[cual]();
   caja.innerHTML = `<div class="tablero ${cual}" aria-hidden="true" data-pieza="${cual}" style="width:${w}px;height:${h}px">${html}</div>`;
   const tb = caja.firstElementChild as HTMLElement;
+  vestirCaras(tb, () => [...GENTE, GANA.join(" ")]);
   caja._visto = null;
   caja._fuente = undefined;
   caja._w = w;

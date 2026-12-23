@@ -1,0 +1,227 @@
+/* El video del sorteo en la pantalla de compartir (#748): Foto o Video arriba, y el video como un cine de noche, con quien ganó
+   festejando mientras se arma. El amarillo es solo de quien ganó y el magenta, de la acción principal y de lo que avanza. */
+[data-ico="video"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6.5h12.5v11H3zM15.5 11l5.5-3.5v9L15.5 13z'/></svg>"); }
+[data-ico="ver-video"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M7 4.5v15l12-7.5z'/></svg>"); }
+[data-ico="pausa"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'><path d='M8 5.5v13M16 5.5v13'/></svg>"); }
+[data-ico="mudo"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 9.5v5h4l5 4.5V5l-5 4.5zM16.5 9.5l5 5M21.5 9.5l-5 5'/></svg>"); }
+
+/* ---------- Foto o Video ---------- */
+.vd-que { position: absolute; z-index: 2; left: 16px; top: calc(8px + env(safe-area-inset-top, 0px)); display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--pco-tono); }
+.cmp-dlg .vd-que button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 104px; min-height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--ink); box-shadow: none; font-family: inherit; font-size: 17px; font-weight: 800; line-height: 1; cursor: pointer; transform: none; --ico-lado: 22px; }
+.cmp-dlg .vd-que button:hover { background: var(--pco-tono2); }
+.cmp-dlg .vd-que button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.pco-con-video .pco-foto { margin-top: 12px; }
+.pco-en-video :is(.pco-foto, .pco-lado, .pco-aviso) { display: none; }
+
+/* ---------- La pantalla del video ---------- */
+.vd-panel { flex: 1 1 auto; min-height: 0; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.vd-escena {
+  --fig: #ffd24d; --fig-medio: #dd9a22; --fig-sombra: #f0b93a; --fig-detalle: #171126; --fig-borde: #171126;
+  position: relative; flex: 1 1 170px; min-height: 150px; overflow: hidden; container-type: size; border-radius: 20px; background: radial-gradient(circle at 50% 42%, #3a2c5c, #171126 72%);
+}
+.vd-rayos { position: absolute; left: 50%; top: 46%; width: 180cqmax; height: 180cqmax; margin: -90cqmax 0 0 -90cqmax; background: repeating-conic-gradient(rgb(255 210 77 / .13) 0 9deg, transparent 9deg 25.7deg); -webkit-mask: radial-gradient(circle, #000 12%, transparent 58%); mask: radial-gradient(circle, #000 12%, transparent 58%); animation: vd-gira 44s linear infinite; }
+@keyframes vd-gira { to { transform: rotate(1turn); } }
+
+/* Lo que va saliendo, y después el video. */
+.vd-cine { position: absolute; inset: 0; margin: auto; width: min(94cqw, 94cqh * 9 / 16); aspect-ratio: 9 / 16; transform: scale(.2) rotate(-5deg); opacity: 0; transition: transform .5s cubic-bezier(.34, 1.56, .64, 1), opacity .18s linear; }
+[data-forma="horizontal"] .vd-cine { width: min(96cqw, 94cqh * 16 / 9); aspect-ratio: 16 / 9; }
+.vd-con-cuadros .vd-cine, [data-como="listo"] .vd-cine { transform: none; opacity: 1; }
+.vd-cine > :is(canvas, video) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: 14px; background: #171126; box-shadow: 0 0 0 3px #f6efe2, 0 14px 44px rgb(8 4 16 / .7); object-fit: cover; }
+.vd-cine > video { cursor: pointer; }
+.vd-controles { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.cmp-dlg .vd-control { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; min-width: 48px; min-height: 48px; margin: 0; padding: 0 14px; border: 0; border-radius: 14px; background: rgb(23 17 38 / .86); color: #f6efe2; box-shadow: none; font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1; cursor: pointer; transform: none; --ico-lado: 24px; }
+.cmp-dlg .vd-solo { justify-content: center; padding: 0; }
+.vd-solo span { display: none; }
+/* Acostado, sobra lugar debajo del video: los controles no tapan nada. */
+[data-forma="horizontal"] .vd-controles { bottom: auto; top: calc(100% + 14px); justify-content: center; }
+.cmp-dlg .vd-control:hover { background: #322843; }
+.cmp-dlg .vd-voz[aria-pressed="true"] { background: #f6efe2; color: #171126; }
+
+/* Quien ganó: en el medio hasta que sale el primer cuadro, y después al costado, bailando. */
+.vd-quienes { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.vd-gana { position: absolute; left: 50%; bottom: 0; width: min(74cqh, 78cqw); aspect-ratio: 1; margin-left: calc(min(74cqh, 78cqw) / -2); transform-origin: 50% 100%; transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+.vd-gana > i { position: absolute; display: block; }
+.vd-gana svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.vd-fig { inset: 0; transform-origin: 50% 100%; animation: vd-baila 1.12s ease-in-out infinite; }
+.vd-cosa { left: 31%; bottom: 60%; width: 38%; height: 38%; transform-origin: 50% 100%; animation: vd-mece 1.12s ease-in-out infinite; }
+@keyframes vd-baila { 0%, 100% { transform: rotate(-2.4deg) scale(1.01, .985); } 25%, 75% { transform: translateY(-3%) scale(.99, 1.02); } 50% { transform: rotate(2.4deg) scale(1.01, .985); } }
+@keyframes vd-mece { 0%, 100% { transform: translateX(-4%) rotate(-7deg); } 25%, 75% { transform: translateY(-14%); } 50% { transform: translateX(4%) rotate(7deg); } }
+[data-van="2"] .vd-gana { width: min(58cqh, 56cqw); margin-left: calc(min(58cqh, 56cqw) * -.94); }
+[data-van="2"] .vd-gana + .vd-gana { margin-left: calc(min(58cqh, 56cqw) * -.06); }
+[data-van="3"] .vd-gana { width: min(54cqh, 46cqw); margin-left: calc(min(54cqh, 46cqw) / -2); }
+[data-van="3"] .vd-gana:nth-child(1) { transform: translateX(-66%) scale(.9); }
+[data-van="3"] .vd-gana:nth-child(3) { transform: translateX(66%) scale(.9); }
+.vd-gana:nth-child(2) > i { animation-delay: -.37s; }
+.vd-gana:nth-child(3) > i { animation-delay: -.74s; }
+/* Con cuadros, cada quien se corre a una esquina y el video queda en el medio. */
+.vd-con-cuadros .vd-gana, .vd-con-cuadros [data-van="2"] .vd-gana, .vd-con-cuadros [data-van="3"] .vd-gana { width: min(40cqh, 42cqw); margin-left: 0; }
+.vd-con-cuadros .vd-gana:nth-child(1), .vd-con-cuadros [data-van="3"] .vd-gana:nth-child(1) { left: -2cqw; transform: none; }
+.vd-con-cuadros .vd-gana:nth-child(2) { left: auto; right: -2cqw; }
+.vd-con-cuadros .vd-gana:nth-child(3), .vd-con-cuadros [data-van="3"] .vd-gana:nth-child(3) { left: auto; right: -4cqw; bottom: 44cqh; transform: scale(.8); }
+[data-forma="horizontal"] .vd-con-cuadros .vd-gana { width: min(44cqh, 26cqw); }
+[data-como="listo"] .vd-quienes { display: none; }
+
+/* La tira: ocho lugares que se van llenando con cuadros de verdad. */
+.vd-tira { flex: none; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; padding: 11px 8px; border-radius: 12px; background: #171126; position: relative; }
+/* Los agujeritos de la película. */
+.vd-tira::before, .vd-tira::after { content: ""; position: absolute; left: 8px; right: 8px; height: 4px; background: repeating-linear-gradient(90deg, #4a3d66 0 7px, transparent 7px 15px); }
+.vd-tira::before { top: 3.5px; }
+.vd-tira::after { bottom: 3.5px; }
+.vd-tira canvas { display: block; width: 100%; height: 46px; border-radius: 5px; object-fit: cover; background: #2a2040; }
+.vd-tira canvas.vd-salio { animation: vd-cae .42s cubic-bezier(.34, 1.7, .64, 1) both; }
+@keyframes vd-cae { from { transform: translateY(-26px) scale(1.25) rotate(-6deg); } }
+.vd-tira canvas.vd-sigue { animation: vd-late .9s ease-in-out infinite; }
+@keyframes vd-late { 50% { background: #ff5cb3; transform: scale(.9); } }
+[data-como="listo"] .vd-tira, [data-como="fallo"] .vd-tira, [data-como="sin-verlo"] .vd-tira { display: none; }
+
+/* ---------- Los mandos ---------- */
+.vd-mandos { flex: none; display: grid; gap: 10px; }
+.vd-dice { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.15; letter-spacing: -.01em; text-align: center; text-wrap: balance; }
+.vd-dice.vd-cartel { padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--paper); font-size: 18px; }
+.vd-elige { display: grid; gap: 8px; }
+.vd-formas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vd-cuales { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 3px 16px; }
+.cmp-dlg.cmp-dlg .vd-mandos .vd-cuales { scrollbar-width: none; }
+.vd-cuales::-webkit-scrollbar { display: none; }
+.cmp-dlg :is(.vd-forma, .vd-cual, .vd-tono) { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; margin: 0; padding: 0 14px; border: 0; border-radius: 14px; background: var(--pco-tono); color: var(--ink); box-shadow: none; font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1.1; cursor: pointer; transform: none; --ico-lado: 24px; }
+.cmp-dlg :is(.vd-forma, .vd-cual, .vd-tono):hover { background: var(--pco-tono2); }
+.cmp-dlg :is(.vd-forma, .vd-cual)[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.vd-forma::before { content: ""; flex: none; box-sizing: border-box; width: 15px; height: 25px; border: 2.5px solid currentColor; border-radius: 4px; }
+.vd-forma-horizontal::before { width: 27px; height: 17px; }
+.cmp-dlg .vd-cual { flex: none; white-space: nowrap; }
+.vd-cara { position: relative; display: block; flex: none; width: 34px; height: 34px; align-self: flex-end; }
+.vd-cara > * { display: block; width: 100%; height: 100%; }
+.vd-cara > .mu-retrato { position: absolute; inset: 0; }
+.vd-cual[aria-pressed="true"] .vd-cara { --fig: #ffd24d; --fig-medio: #dd9a22; --fig-sombra: #f0b93a; --fig-detalle: #171126; }
+.vd-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cmp-dlg .vd-acciones .pco-mandar { grid-column: 1 / -1; }
+.cmp-dlg .vd-acciones .pco-mandar ~ .vd-tono { grid-column: 1 / -1; }
+.cmp-dlg .vd-acciones .vd-tono { min-height: 52px; }
+/* Solo, Cancelar ya está en el lugar donde se queda. */
+.vd-cancelar { grid-column: 2; }
+
+/* Con ancho de sobra, el cine a un lado y los mandos al otro. */
+@media (min-width: 1000px), (min-width: 560px) and (max-height: 520px), (min-width: 641px) and (max-height: 700px) {
+  .vd-que { left: auto; right: 44px; top: 76px; width: 340px; box-sizing: border-box; }
+  .pco-con-video .pco-foto { margin-top: 0; }
+  .pco-con-video:not(.pco-en-video) .pco-aviso { top: 140px; }
+  .vd-panel { grid-column: 1 / -1; align-self: stretch; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 340px; gap: 12px 44px; margin: 0; min-height: 0; }
+  .vd-panel[hidden] { display: none; }
+  .vd-escena { grid-area: 1 / 1; }
+  .vd-tira { grid-area: 2 / 1; }
+  .vd-panel:is([data-como="listo"], [data-como="fallo"], [data-como="sin-verlo"]) .vd-escena { grid-area: 1 / 1 / 3 / 2; }
+  .vd-mandos { grid-area: 1 / 2 / 3 / 3; align-self: center; gap: 16px; padding-top: 92px; }
+  .vd-cuales { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; margin: 0; padding: 3px; max-height: 170px; overflow: hidden auto; }
+  /* Si no entran todos, el último se desvanece y la barra queda a la vista: se nota que la lista sigue. */
+  .vd-cuales:has(> :nth-child(7)) { padding-bottom: 32px; -webkit-mask: linear-gradient(#000 calc(100% - 36px), transparent); mask: linear-gradient(#000 calc(100% - 36px), transparent); }
+  .cmp-dlg.cmp-dlg .vd-mandos .vd-cuales { scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+  .cmp-dlg .vd-cual { justify-content: flex-start; padding: 0 10px; white-space: normal; text-align: left; line-height: 1.1; }
+  .vd-cual span { margin-block: 6px; }
+  .vd-dice { font-size: 26px; }
+}
+/* Una ventana mediana y baja (el zoom, una compu chica): también lado a lado, con la ventana más ancha. */
+@media (min-width: 641px) and (max-width: 999px) and (min-height: 521px) and (max-height: 700px) {
+  .cmp-dlg.pco-con-video { width: calc(100vw - 48px); }
+  .pco-con-video .pco-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 28px; align-items: center; padding-bottom: 20px; }
+  .pco-con-video .pco-x { position: absolute; top: 14px; right: 18px; margin: 0; }
+  .pco-con-video .pco-foto { align-self: stretch; }
+  .pco-con-video .pco-espera { width: auto; height: 100%; }
+  .pco-con-video .pco-aviso { left: auto; right: 28px; width: 340px; }
+  .vd-panel { gap: 12px 28px; }
+}
+/* Con poca altura los mandos entran enteros: arrancan debajo de Foto o Video, que sube al lado de Cerrar, y Bajar va al lado de Mandar. */
+@media (min-width: 560px) and (max-height: 520px), (min-width: 641px) and (max-height: 700px) {
+  .vd-que { right: 80px; top: 12px; width: auto; }
+  .cmp-dlg .vd-que button { min-width: 84px; }
+  .vd-mandos { align-self: start; align-self: safe center; gap: 10px; padding-top: 58px; }
+  .pco-con-video:not(.pco-en-video) .pco-lado { padding-top: 58px; }
+  .pco-con-video:not(.pco-en-video) .pco-aviso { top: 72px; }
+  .vd-dice { font-size: 20px; }
+  .vd-dice.vd-cartel { padding: 9px 12px; font-size: 17px; }
+  .vd-panel .pco-ve { font-size: 16px; }
+  .vd-acciones:has(.pco-mandar ~ .vd-tono) { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-como="fallo"] .vd-acciones:has(.pco-mandar ~ .vd-tono) { grid-template-columns: 1fr 1fr; }
+  .cmp-dlg .vd-acciones :is(.pco-mandar:not(:only-child), .pco-mandar ~ .vd-tono) { grid-column: auto; min-height: 52px; margin: 0 0 5px; font-size: 18px; }
+  .cmp-dlg .vd-acciones .pco-mandar ~ .vd-tono { min-width: 116px; font-size: 16px; }
+}
+/* Más baja todavía, De quién muestra dos filas y lo demás sigue al deslizar. */
+@media (min-width: 641px) and (min-height: 521px) and (max-height: 599px) {
+  .vd-cuales { max-height: 138px; }
+  .vd-cuales:has(> :nth-child(5)) { padding-bottom: 28px; -webkit-mask: linear-gradient(#000 calc(100% - 30px), transparent); mask: linear-gradient(#000 calc(100% - 30px), transparent); }
+}
+/* El celular acostado o el zoom al 200 %: la forma va solo con su dibujo, al lado de De quién. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .vd-que { right: 76px; }
+  .vd-panel { grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 8px 24px; }
+  .vd-tira { display: none; }
+  .vd-escena { grid-area: 1 / 1 / 3 / 2; }
+  .vd-mandos { gap: 7px; padding-top: 56px; }
+  .vd-dice { font-size: 18px; }
+  .vd-elige:not(:has(.vd-cuales[hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .vd-elige:not(:has(.vd-cuales[hidden])) .vd-formas { gap: 4px; }
+  .cmp-dlg .vd-elige:not(:has(.vd-cuales[hidden])) .vd-forma { width: 48px; padding: 0; gap: 0; font-size: 0; }
+  .vd-cuales, .vd-cuales:has(> :nth-child(7)) { display: flex; overflow: auto hidden; padding: 3px; -webkit-mask: none; mask: none; }
+  .cmp-dlg.cmp-dlg .vd-mandos .vd-cuales { scrollbar-width: none; }
+  .cmp-dlg .vd-cual { white-space: nowrap; }
+  [data-forma="vertical"] .vd-control span { display: none; }
+  .cmp-dlg [data-forma="vertical"] .vd-control { justify-content: center; padding: 0; }
+}
+/* Un celular corto: con varios premios, la forma va al lado y solo con su dibujo, para que el video se vea. */
+@media (max-width: 640px) and (max-height: 700px) and (min-height: 521px) {
+  .vd-panel { gap: 7px; }
+  .vd-mandos { gap: 7px; }
+  .vd-dice { font-size: 18px; }
+  .vd-tira canvas { height: 30px; }
+  .vd-elige:not(:has(.vd-cuales[hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
+  .vd-elige:not(:has(.vd-cuales[hidden])) .vd-cuales { margin-right: 0; padding-right: 3px; }
+  .vd-elige:not(:has(.vd-cuales[hidden])) .vd-formas { gap: 4px; }
+  .cmp-dlg .vd-elige:not(:has(.vd-cuales[hidden])) .vd-forma { width: 48px; padding: 0; gap: 0; font-size: 0; }
+  .cmp-dlg .vd-acciones .vd-tono { min-height: 46px; }
+  .cmp-dlg .vd-mandos .pco-mandar { min-height: 52px; }
+  .vd-panel .pco-ve { font-size: 16px; }
+  [data-forma="vertical"] .vd-control span { display: none; }
+  .cmp-dlg [data-forma="vertical"] .vd-control { justify-content: center; padding: 0; }
+}
+@media (max-width: 359px) {
+  .vd-que { left: 12px; }
+  .cmp-dlg .vd-que button { min-width: 92px; padding: 0 8px; }
+  .cmp-dlg .vd-acciones .vd-tono { padding: 0 6px; letter-spacing: -.02em; }
+  .vd-dice { font-size: 20px; }
+}
+
+/* ---------- En la escena de quien ganó: con Video, lo que sigue no pasa a otra fila ---------- */
+.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-again-sin.ghost:not([style*="none"])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-retrato .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
+@media (max-width: 699px) {
+  .sg-todos .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
+  .sg-todos .sg-abajo:has(#btn-video):has(#btn-again-sin.ghost:not([style*="none"])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body[data-mundo] :is(.sg-todos .sg-abajo:has(#btn-video) :is(button, summary):not(.primary):not(#mas-resultado .row *), #_#_) { flex-direction: column; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px; letter-spacing: -.03em; line-height: 1.1; white-space: normal; text-align: center; }
+}
+
+/* ---------- La burbuja, mientras se sigue en la página: debajo de Cerrar, que crece con la pantalla ---------- */
+.vd-burbuja {
+  --fig: #ffd24d; --fig-medio: #dd9a22; --fig-sombra: #f0b93a; --fig-detalle: #171126; --fig-borde: #171126;
+  position: fixed; z-index: 64; right: max(10px, env(safe-area-inset-right, 0px)); top: calc(max(74px, 12px + 7vh) + env(safe-area-inset-top, 0px)); display: block; width: 76px; height: 76px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  background: #221a33; color: #f6efe2; box-shadow: 0 6px 0 #0f0a1c, 0 14px 30px rgb(8 4 16 / .5); cursor: pointer; transform: none; animation: vd-asoma .4s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+@keyframes vd-asoma { from { opacity: 0; transform: translateX(60px) scale(.5); } }
+.vd-burbuja > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.vd-aro { fill: none; stroke: #43365a; stroke-width: 7; stroke-dasharray: .72 .28; }
+.vd-aro-lleno { stroke: #ff5cb3; }
+.vd-burbuja > i { position: absolute; left: 10px; bottom: 10px; width: 56px; height: 56px; overflow: hidden; border-radius: 0 0 28px 28px; animation: vd-baila 1.12s ease-in-out infinite; transform-origin: 50% 100%; }
+.vd-burbuja > i svg { display: block; width: 100%; height: 100%; }
+.vd-burbuja > span { position: absolute; right: calc(100% + 10px); top: 50%; width: max-content; max-width: min(240px, 100vw - 234px); padding: 11px 15px; border-radius: 14px; background: #f6efe2; color: #171126; font-size: 17px; font-weight: 900; line-height: 1.15; transform: translateY(-50%); }
+.vd-burbuja > span:empty { display: none; }
+/* En el celular el cartel taparía lo que dice la escena: queda la marca, sobre el aro. */
+.vd-burbuja > .vd-marca { display: none; }
+@media (max-width: 699px) {
+  .vd-burbuja > span { display: none; }
+  .vd-burbuja.vd-ya > .vd-marca { position: absolute; left: -8px; bottom: -8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f6efe2; color: #171126; box-shadow: 0 0 0 3px #171126; --ico-lado: 22px; }
+}
+.vd-burbuja.vd-ya { animation: vd-asoma .4s cubic-bezier(.34, 1.56, .64, 1) both, vd-llama 1.4s ease-in-out .5s 3; }
+@keyframes vd-llama { 20%, 60% { transform: translateY(-9px); } 40% { transform: none; } }
+.vd-burbuja:focus-visible { outline: 3px solid #f6efe2; outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-panel *, .vd-burbuja, .vd-burbuja * { animation: none !important; transition: none !important; }
+}
