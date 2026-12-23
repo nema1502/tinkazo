@@ -345,6 +345,46 @@ export function marcaDeCorreoPrendida(env: VariablesDeCorreo): boolean {
   return env.CORREO_MARCA === "1" && correoPrendido(env);
 }
 
+/**
+ * Cómo se ven los correos, igual que los del otro servicio (`workers/patrocinio/src/correo-bienvenida.ts`), que no comparte su código con
+ * este. Todo va en cada etiqueta, porque muchos lectores borran la hoja de estilos: sin ella queda la carta clara, que se lee entera. La
+ * hoja suma una sola cosa, los colores de la noche. No hay ninguna imagen: la marca es de letras y la tecla es un enlace con fondo.
+ */
+const NOCHE_DEL_CORREO =
+  "@media (prefers-color-scheme: dark) { .t, .c, .e { color: #fff6e9 !important } .t { background: #171126 !important } " +
+  ".c { background: #221a33 !important } .c { border-color: #0f0a1c !important } .m { background: #32264a !important } " +
+  ".k { color: #d8cfe6 !important } .e { background: #322843 !important } }";
+const PARRAFO = "font-size:17px;line-height:1.5;margin:0 0 16px;";
+/** La única acción de la carta. */
+const TECLA =
+  "display:inline-block;padding:16px 20px 14px;background:#ff5cb3;color:#191919;border-bottom:6px solid #9c1f63;border-radius:16px;" +
+  "font-size:18px;line-height:1.2;font-weight:900;text-align:center;text-decoration:none;";
+/** La dirección escrita, para quien no puede tocar la tecla: se toca igual, y no va azul ni subrayada. */
+const DIRECCION =
+  "display:inline-block;padding:10px 14px;background:#f4ead9;color:#191919;border-radius:12px;font-weight:bold;text-decoration:none;word-break:break-all;";
+const CHICO = "font-size:14px;line-height:1.5;margin:0 0 16px;";
+
+/** La página entera de un correo: la marca arriba y lo que dice abajo. Lo que va adentro ya viene escapado. */
+function paginaHtml(idioma: IdiomaDelCorreo, asunto: string, adentro: readonly string[]): string {
+  return [
+    "<!doctype html>",
+    `<html lang="${idioma}">`,
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">',
+    `<title>${escaparHtml(asunto)}</title>`,
+    `<style>${NOCHE_DEL_CORREO}</style></head>`,
+    '<body class="t" style="margin:0;padding:24px 14px;background:#fff6e9;font-family:Arial,Helvetica,sans-serif;color:#191919;">',
+    '<div class="c" style="max-width:480px;margin:0 auto;background:#ffffff;color:#191919;border-bottom:8px solid #dccfb8;border-radius:24px;overflow:hidden;">',
+    '<p class="m" style="margin:0;padding:15px 24px 14px;background:#171126;color:#fff6e9;font-size:26px;line-height:1.2;font-weight:900;letter-spacing:0.02em;">TINKA<span style="color:#ff5cb3;">ZO</span></p>',
+    '<div style="padding:24px 24px 10px;">',
+    ...adentro,
+    "</div>",
+    "</div>",
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
 /** El asunto, el texto plano y el HTML. El HTML lleva todo escapado, sin imágenes de afuera y sin nada que rastree. */
 export function textoDelCorreo(idioma: IdiomaDelCorreo, datos: DatosDelTexto): ContenidoDelCorreo {
   const p = PALABRAS[idioma];
@@ -358,29 +398,15 @@ export function textoDelCorreo(idioma: IdiomaDelCorreo, datos: DatosDelTexto): C
   const ganaste = llenar(p.ganaste, { premio, empresa });
   const texto = [saludo, "", ganaste, "", pedido, datos.enlace, "", ayuda, "", p.cierre].join("\n");
   const enlace = escaparHtml(datos.enlace);
-  const parrafo = "font-size:17px;line-height:1.5;margin:0 0 16px;";
-  const chico = "font-size:14px;line-height:1.5;margin:0 0 16px;";
-  const boton =
-    "display:inline-block;padding:16px 28px;background:#1f1b16;color:#ffffff;font-size:18px;" +
-    "font-weight:bold;text-decoration:none;border-radius:10px;";
-  const html = [
-    "<!doctype html>",
-    `<html lang="${idioma}">`,
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escaparHtml(asunto)}</title></head>`,
-    '<body style="margin:0;padding:24px;background:#f6f4ef;font-family:Arial,Helvetica,sans-serif;color:#1f1b16;">',
-    '<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:24px;border-radius:12px;">',
-    `<p style="${parrafo}">${escaparHtml(saludo)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(ganaste)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(pedido)}</p>`,
-    `<p style="margin:24px 0;"><a href="${enlace}" style="${boton}">${escaparHtml(p.boton)}</a></p>`,
-    `<p style="${chico}word-break:break-all;"><a href="${enlace}" style="color:#1f1b16;">${enlace}</a></p>`,
-    `<p style="${chico}">${escaparHtml(ayuda)}</p>`,
-    `<p style="${chico}color:#5b554c;">${escaparHtml(p.cierre)}</p>`,
-    "</div>",
-    "</body>",
-    "</html>",
-  ].join("\n");
+  const html = paginaHtml(idioma, asunto, [
+    `<p style="${PARRAFO}">${escaparHtml(saludo)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(ganaste)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(pedido)}</p>`,
+    `<p style="margin:24px 0;"><a href="${enlace}" style="${TECLA}">${escaparHtml(p.boton)}</a></p>`,
+    `<p style="${CHICO}"><a href="${enlace}" class="e" style="${DIRECCION}">${enlace}</a></p>`,
+    `<p style="${CHICO}">${escaparHtml(ayuda)}</p>`,
+    `<p class="k" style="${CHICO}color:#4b4437;">${escaparHtml(p.cierre)}</p>`,
+  ]);
   return { asunto, texto, html };
 }
 
@@ -424,23 +450,12 @@ export function textoDelCorreoDeToma(idioma: IdiomaDelCorreo, datos: DatosDelAvi
   const saludo = nombre === "" ? p.saludoSinNombre : llenar(p.saludo, { nombre });
   const toma = llenar(p.toma, { empresa, hora });
   const texto = [saludo, "", toma, "", p.tomaSiNo, "", p.cierreToma].join("\n");
-  const parrafo = "font-size:17px;line-height:1.5;margin:0 0 16px;";
-  const chico = "font-size:14px;line-height:1.5;margin:0 0 16px;";
-  const html = [
-    "<!doctype html>",
-    `<html lang="${idioma}">`,
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escaparHtml(asunto)}</title></head>`,
-    '<body style="margin:0;padding:24px;background:#f6f4ef;font-family:Arial,Helvetica,sans-serif;color:#1f1b16;">',
-    '<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:24px;border-radius:12px;">',
-    `<p style="${parrafo}">${escaparHtml(saludo)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(toma)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(p.tomaSiNo)}</p>`,
-    `<p style="${chico}color:#5b554c;">${escaparHtml(p.cierreToma)}</p>`,
-    "</div>",
-    "</body>",
-    "</html>",
-  ].join("\n");
+  const html = paginaHtml(idioma, asunto, [
+    `<p style="${PARRAFO}">${escaparHtml(saludo)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(toma)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(p.tomaSiNo)}</p>`,
+    `<p class="k" style="${CHICO}color:#4b4437;">${escaparHtml(p.cierreToma)}</p>`,
+  ]);
   return { asunto, texto, html };
 }
 

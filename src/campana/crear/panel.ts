@@ -30,6 +30,7 @@ import {
   type Falta,
 } from "./armar";
 import { basesAutomaticas, basesFinales, type DatosDeLasBases } from "./bases";
+import { caraDelCreador } from "./cara";
 import { UNIDADES_POR_DOLAR } from "./constantes";
 import { costoDeLaCampana, type ComisionDelArmado } from "./costo";
 import {
@@ -1243,6 +1244,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
+    caraDelCreador()?.falta(falta.donde, barra.querySelector(".ccp-error")?.textContent ?? "");
     const destino = document.getElementById(falta.donde ?? "") ?? document.getElementById("ccp-hoy");
     destino?.setAttribute("aria-invalid", "true");
     destino?.focus();
@@ -1754,6 +1756,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         montos.id = "ccp-monto";
         montos.tabIndex = -1;
       }
+      caraDelCreador()?.paso(f.paso, seccion, f);
     });
   }
 

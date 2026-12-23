@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
@@ -38,7 +39,7 @@ import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
-import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado } from "./src/sitio/prendido";
+import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
@@ -244,7 +245,7 @@ function caraNueva(): Plugin[] {
     name: "tinkazo:cara-nueva",
     enforce: "pre",
     config(_config, { mode }) {
-      const problemas = problemasDelSitioNuevo(loadEnv(mode, __dirname, ["VITE_"]));
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), problemas = [...problemasDelSitioNuevo(env), ...problemasDeLasTres(env)];
       if (problemas.length) throw new Error(problemas.join("\n"));
     },
     configResolved(c) {
@@ -270,7 +271,10 @@ function caraNueva(): Plugin[] {
         // La prueba de la llave vive en su carpeta y no usa nada del sitio.
         if (relative(__dirname, ctx.filename) !== archivo) return html;
         const cara = await caraDelSitio();
-        return cara.tieneCaraNueva(archivo) ? cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html : cara.paginaDeSiempre(html, archivo);
+        if (!cara.tieneCaraNueva(archivo)) return cara.paginaDeSiempre(html, archivo);
+        const nueva = cara.paginaNueva(archivo, html, entorno, await textosParaLaCaraNueva()) ?? html;
+        const loQueTrae = (ruta: string): string | Buffer => (ruta.startsWith("figuras/") ? cara.figuraAparte(basename(ruta)) : readFileSync(resolve(MUNDOS, basename(ruta))));
+        return cara.conVersion(nueva, (ruta) => createHash("sha256").update(loQueTrae(ruta)).digest("hex").slice(0, 8));
       },
     },
     // Las fotos de los mundos viven con su código: viajan solo con la variable, y en desarrollo se sirven desde ahí.

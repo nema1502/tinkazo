@@ -8,6 +8,7 @@
 import { clave, type Clave } from "../personajes/clave";
 import { LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
+import { TONOS, TONOS_GANA } from "../personajes/tonos";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
 
@@ -85,12 +86,13 @@ export function gente(filas: readonly number[], clase = ""): string {
 
 /**
  * Las figuras grandes de más abajo en la portada, que ya pesa lo de la herramienta: van en su archivo y bajan al acercarse. El armado
- * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro, que son los de `piezas.css`.
+ * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro. El archivo es uno para los dos temas: quien no
+ * ganó va con el contorno lila, que se ve de día y de noche.
  */
 export const FIGURAS_APARTE: Readonly<Record<string, readonly [quien: string, oro: boolean]>> = { "nora-gana.svg": ["Nora Flores", true], "rosa.svg": ["Rosa Poma", false] };
 export function figuraAparte(archivo: string): string {
-  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false], tonos = { principal: "#f6efe2", medio: "#bda98b", sombra: "#f6efe2", detalle: "#171126", borde: "#171126" };
-  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...tonos, principal: "#ffd24d", medio: "#dd9a22", sombra: "#ffd24d" } : tonos);
+  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false];
+  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...TONOS_GANA.oscuro, brillo: undefined } : TONOS.oscuro);
 }
 
 /** Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. `aparte`, su archivo. */
@@ -99,6 +101,17 @@ export function conPremio(quien: string | Clave | null, premio: Dibujo, { oro = 
   const pc = (v: number): string => `${((v / lado) * 100).toFixed(2)}%`;
   const figura = aparte ? `<img class="fig" src="/figuras/${aparte}" width="94" height="94" alt="" loading="lazy" decoding="async" />` : figuraSvg(typeof quien === "string" ? clave(quien) : quien, "grande", oro ? "gana" : { sube: 1 });
   return `<div class="s-alza${oro ? " s-oro" : ""}" aria-hidden="true">${figura}<div class="s-lleva" style="left:${pc((lado - ancho) / 2 + x)};top:${pc(lado - alto + y)};width:${pc(hueco)}">${premioSvg(premio)}</div></div>`;
+}
+
+/** A quién se dibuja con un premio cuando todavía no ganó nadie. No son personas: son las semillas de diez dibujos. */
+const QUIENES_GANAN = "Carla Vargas,Hugo Choque,Elena Condori,Omar Ortiz,Rosa Poma,Diego Cruz,Lucía Paredes,Pablo Ríos,Isabel Arce,Jorge Rocha".split(",");
+/**
+ * Tantas personas como premios, cada una con el suyo en alto: hasta cinco en una fila y hasta diez en dos. Sin premio elegido va la caja
+ * sorpresa, apagada. Con `quienes`, las de verdad, que ya ganaron: solo ellas van en `oro`.
+ */
+export function ganan(cuantas: number, premio: Dibujo | null, { quienes = QUIENES_GANAN, oro = false }: { quienes?: readonly string[]; oro?: boolean } = {}): string {
+  const van = quienes.slice(0, Math.min(cuantas, 10)), porFila = van.length > 5 ? Math.ceil(van.length / 2) : Math.max(1, van.length);
+  return `<div class="s-ganan${premio === null ? " s-sin-elegir" : ""}" data-filas="${van.length > 5 ? 2 : 1}" style="--n:${porFila}" aria-hidden="true">${van.map((quien) => conPremio(quien, premio ?? "sorpresa", { oro })).join("")}</div>`;
 }
 
 /** Un premio suelto, que flota. */
