@@ -268,10 +268,10 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
     }
   });
 
-  it("los textos están en los dos idiomas, también el letrero de la meta (META / FINISH)", () => {
+  it("los textos están en los dos idiomas, también el letrero del arco, que dice lo mismo en los dos (FIESTA)", () => {
     expect(Object.keys(TEXTOS_CARRERA.en).sort()).toEqual(Object.keys(TEXTOS_CARRERA.es).sort());
-    expect(TEXTOS_CARRERA.es.carRotuloMeta).toBe("META");
-    expect(TEXTOS_CARRERA.en.carRotuloMeta).toBe("FINISH");
+    expect(TEXTOS_CARRERA.es.carRotuloMeta).toBe("FIESTA");
+    expect(TEXTOS_CARRERA.en.carRotuloMeta).toBe("FIESTA");
   });
 
   it("en un orden, la meta anuncia el turno uno sin hablar de ganar ni de premios", () => {
@@ -287,8 +287,9 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
     } finally {
       setResultadoDeTurnos(false);
     }
-    expect((TEXTOS_CARRERA.es.carMeta as () => string)()).toBe("¡Gana quien llegue a la meta!");
-    expect((TEXTOS_CARRERA.en.carMeta as () => string)()).toBe("Whoever reaches the finish wins!");
+    const es = TEXTOS_CARRERA.es.carMeta as (n?: number) => string, en = TEXTOS_CARRERA.en.carMeta as (n?: number) => string;
+    expect([es(), es(1), es(3)]).toEqual(["¡Quien llegue primero abre la fiesta!", "¡Quien llegue primero abre la fiesta!", "¡Ganan quienes lleguen primero!"]);
+    expect([en(), en(1), en(3)]).toEqual(["First one there opens the party!", "First one there opens the party!", "The first ones there win!"]);
   });
 
   it("el rótulo de quien va primera en el celular existe en los dos idiomas y es una sola palabra (ADELANTE / AHEAD)", () => {

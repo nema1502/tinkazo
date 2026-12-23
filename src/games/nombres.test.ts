@@ -5,13 +5,7 @@ import {
   type Nivel,
 } from "./nombres";
 import { NOMBRES_DIFICILES } from "./nombres-dificiles";
-
-/** Los de la escena fija (`SAMPLE` en state.ts, que no se puede importar en Node: lee `location`). */
-const SAMPLE = [
-  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas",
-  "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce",
-  "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
-];
+import { SAMPLE } from "../ejemplo";
 
 /** Los nombres de prueba: 1, 12 y 40 caracteres, con acentos, emojis y sin espacios. */
 const FIXTURES = [

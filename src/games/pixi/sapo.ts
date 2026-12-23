@@ -1,39 +1,53 @@
 import { Container, Graphics, Text } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
-import { paceFactor, setGameLength, type Beacon } from "../../state";
-import { beep, fanfare, note } from "../../sound";
+import { auditaCon, numeroDelPremio, paceFactor, setGameLength, type Beacon } from "../../state";
+import { beep, fanfare, hum, note, wind } from "../../sound";
 import { writeStory } from "../drama";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CONTADOR, medidasContador, CREAM, INK, MONO, YELLOW, mountPixi, type FocoAt, type PixiStage } from "./stage";
+import { AMARILLO, caraDelShow } from "../cara";
+import { cajaDelContador, letraDelContador, textoDelContador } from "../placas";
 import { tiemposFoco } from "./foco";
 import { colorDeNombre } from "./foco-vista";
 import { cabe, encuadrar, unir, type Caja, type Zona } from "./encuadre";
-import { sapoEstadoGanador, sapoFinalCloseUp, sapoFinalFrame, sapoPrimerPlano3D } from "./sapo-zoom-final";
+import { sapoEstadoGanador, sapoFinalCloseUp, sapoFinalFrame } from "./sapo-zoom-final";
 import { avatarColor } from "../../avatar";
+import { clave } from "../../personajes/clave";
+import { colorDePersona } from "../../personajes/color";
 import { formasDesde, nivelDeTodos, pideCara, planNombres, type Formas } from "../nombres";
 import { escalaChipLegible } from "./letra";
 import { assignSlots } from "./slots";
 import { planQualifier } from "./qualifier";
-import { HAND, MOUTH, SAPO_MAX, holeLayout, optsForArc, planThrows, type Point, type Throw } from "./sapo-plan";
-import { AFTER_MISS, AFTER_NEAR, BOCA_FLY, BOCA_IN, BOCA_SPIT, HANG_FINAL, HANG_FIRST, HANG_SMALL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, decisivoDelSapo, tiemposDeTiros } from "./sapo-tiempos";
+import { HAND, MOUTH, SAPO_MAX, azarDelCamino, caminoDeLaUltima, caminoDelPunado, enElCamino, holeLayout, optsForArc, planThrows, type EnElCamino, type PasoDelCamino, type Point, type Throw } from "./sapo-plan";
+import {
+  AL_AGUA, CROAC, LLUEVE, PASO_DEL_CORO, SALTO_A_LA_FUENTE, SILENCIO, ALTO_DE_CORONADA, alturaDeCabeza, contesta, creceLaCoronada, esperaDe, fiestaDeLaFuente, gestoDeCorona, gestoRanita, tamDeRanita, type GuionDelCoro,
+} from "./sapo-coro";
+import { AFTER_MISS, AFTER_NEAR, BOCA_FLY, BOCA_IN, BOCA_SPIT, HANG_FINAL, HANG_FIRST, HANG_SMALL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, decisivoDelSapo, finalDelSapo, notaDeLaCorona, tiemposDeTiros, tragoDelPunado } from "./sapo-tiempos";
+import { AL_LADO_CELULAR, anclaDelNombre, apartarDelMedio, nombreEnEl3D, acomodarFichas, picoDeLaFicha, puntoDelNombre, type LadoDeLaFicha, type Lugar } from "./sapo-fichas";
+import { cajaDeLaFuente, lugarDeLaFuente, pintarCoro, pintarLluvia, type EscenaDelCoro } from "./sapo-coro-2d";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas } from "./kit/marcador";
 import { FORMA_SAPO, respuestasSapo } from "./sapo-nino";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
-import type { Camara2D, Montaje3D, SenalMano, Vista3D } from "../tres/tipos";
-import type { AgujeroSapo, ArgollaSapo, EntradaSapo, EstadoArgolla, Puente } from "../tres/sapo-3d";
-import { HOLGURA_3D } from "./ganador-altura";
+import type { SenalMano } from "../tres/tipos";
+import type { AgujeroSapo, ArgollaSapo, CoroSapo, EstadoArgolla, MontajeSapo, Puente, RanitaDeLaFuente, RanitaDeLaMesa, VistaSapo } from "../tres/sapo-3d";
 
 /**
  * El sapo.
  *
  * El juego de las ferias y los patios de Perú, Bolivia y Colombia: un
- * cajón de madera pintado, con una rana de bronce encima y agujeros en la
+ * cajón de madera pintado, con un sapo de bronce encima y agujeros en la
  * tapa. Desde lejos se tiran argollas: unas pegan en la madera y se
- * van, otras bailan en el borde de un agujero y salen, y la última de cada
- * ganador cae en su agujero. Cada agujero lleva el nombre de alguien.
+ * van, otras bailan en el borde de un agujero y salen.
+ *
+ * Y cuenta una historia: las ranitas le cantan a la lluvia. Cada persona es
+ * una, del color de su cara. Doce cantan asomadas a los agujeros de la mesa y
+ * las demás saltan a la fuente del patio y cantan desde ahí. La última argolla
+ * va primero al sapo y salta de cabeza en cabeza: a quien le queda de corona
+ * infla la garganta, canta, y llueve para todas. Qué hace cada ranita lo dice
+ * `sapo-coro.ts`, que no sabe quién gana.
  *
  * El juego no decide nada. Los ganadores salen del protocolo antes de que
  * empiece, los tiros se planean desde sus agujeros (`sapo-plan.ts`, puro y
@@ -41,7 +55,7 @@ import { HOLGURA_3D } from "./ganador-altura";
  *
  * Aguanta cualquier cantidad de gente: en la mesa entran 12 agujeros, así que
  * con más nombres empieza con una clasificatoria (`qualifier.ts`). Aparecen
- * todos, se tachan en oleadas hasta que quedan 12 finalistas (siempre con los
+ * todos, saltan a la fuente en oleadas hasta que quedan 12 (siempre con los
  * ganadores adentro) y esos vuelan a sus agujeros. Con 12 o menos, los nombres
  * vuelan directo. Así la pantalla se mueve desde el primer cuadro.
  *
@@ -55,10 +69,10 @@ import { HOLGURA_3D } from "./ganador-altura";
 /** Lo lento del sapo vive en sapo-tiempos.ts (lo comparte con la prueba del niño). */
 /** Lo que tarda la mano en tomar impulso antes de soltar. */
 const WINDUP = 0.35;
+/** Cuánto de la pantalla ocupa como mucho la fila de marcas del contador, a lo ancho. */
+export const ANCHO_DE_MARCAS = 0.27;
 /** Lo que dura el látigo de soltar: la mano vuelve de su impulso y los dedos se relajan. */
 const LATIGO = 0.3;
-/** En el susto, qué parte del último vuelo llega hasta el labio de la rana. */
-const LABIO = 0.62;
 
 /** La rana verde de la casa: cuerpo, manchas y brillo, los mismos de la escena 3D. */
 export const RANA = 0x5cb746;
@@ -100,9 +114,12 @@ interface Toss {
   landed: boolean;
   /** La boca: si ya se escupió (el sonido y la frase salen una vez). */
   spat: boolean;
+  /** En un acierto, por dónde pasa la argolla hasta la cabeza de su ranita, y cuántos pasos de ese camino ya sonaron. */
+  camino: readonly PasoDelCamino[];
+  pasos: number;
 }
 
-export async function sapoPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: Montaje3D<EntradaSapo>): Promise<void> {
+export async function sapoPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: MontajeSapo): Promise<void> {
   let skipFn = (): void => {};
   const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres });
   if (!st) {
@@ -154,16 +171,14 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     S.cleanup();
     return;
   }
-  /** En el susto la rana deja de ser decoración: el último tiro pega en su labio y rebota al agujero. */
-  const labio = story.arc === "susto";
   /**
-   * El color de la cara de cada persona, para el aro de su agujero. El
-   * amarillo es de la argolla y del ganador: un aro amarillo desde el
-   * principio parecía ya elegido, así que esas caras llevan el aro crema.
+   * El color de cada persona: el de su ranita, el de su aro y, con la cara nueva, el de su rótulo y su ropa. Con los muñecos del 3D es siempre el de su muñeco. El amarillo es de
+   * la argolla y de quien gana: un aro amarillo desde el principio parecía ya elegido, así que sin muñecos y con la cara de siempre esos van en crema.
    */
   const colorDe = (i: number): number => {
+    if (tres || caraDelShow()) return parseInt(colorDePersona(clave(names[i])).slice(1), 16);
     const c = parseInt((avatarColor(names[i] ?? "") || "#ffc629").replace("#", ""), 16);
-    return c === YELLOW ? CREAM : c;
+    return c === AMARILLO ? CREAM : c;
   };
   /** El índice original de quien está en el agujero `s`. */
   const whoAt = (s: number): number => fin[plan.nameAt[s] as number] as number;
@@ -174,27 +189,33 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /** El agujero de cada participante original que llegó a la final. */
   const slotOfName = new Map<number, number>();
   for (let s = 0; s < holes; s++) slotOfName.set(whoAt(s), s);
-  /** El número de premio del turno `turn`: se tiran del último al primero. */
+  /** El número de premio del turno `turn`: caen del último al primero. */
   const premioDe = (turn: number): number => total - turn;
+  /** Por dónde pasa la última argolla. Con su propio azar: no cambia los tiros ni lo que dice el relator con esta semilla. */
+  const caminoUltima = total === 1 ? caminoDeLaUltima(n, plan.winnerSlots[0] as number, story.arc, azarDelCamino(beacon.randomness)) : null;
 
   /* ---------------------------------------------------------------- el guion */
-  const linea = tiemposDeTiros(throws, last, T_SEATED);
+  const linea = tiemposDeTiros(throws, last, T_SEATED, all);
   const tosses: Toss[] = throws.map((th, i) => ({
     th, i, name: prizes[th.turn] as number, slot: plan.winnerSlots[th.turn] as number, ...(linea.tiros[i] as (typeof linea.tiros)[number]),
-    announced: false, thrown: false, landed: false, spat: false,
+    announced: false, thrown: false, landed: false, spat: false, pasos: 0, camino: [],
   }));
+  const delPunado = tosses.filter((o) => o.th.kind === "hit");
+  delPunado.forEach((o, j) => {
+    const { traga, escupe } = tragoDelPunado(o.flight);
+    o.camino = caminoUltima ?? caminoDelPunado(o.slot, traga, escupe, j, delPunado.length);
+  });
   const T_CROWN = linea.corona;
   /** Cuándo cae la última argolla: ahí va el respiro de la música. */
   const T_LAND = (tosses[tosses.length - 1] as Toss).land;
+  /** Cuándo cayó la argolla de cada una de las que se oyen cantar (con más de tres premios, la última por todas), y desde cuándo gotea. */
+  const cantan = total <= 3 ? tosses.filter((o) => o.th.kind === "hit").map((o) => o.land).sort((a, b) => a - b) : [T_LAND], T_GOTAS = Math.min(...cantan);
   /** Desde cuándo sube el zoom de emoción: cuando tira la última argolla, hasta la corona. */
   const T_EMPUJE = (tosses[tosses.length - 1] as Toss).start;
   /** El foco de la coronación: cuándo golpea y cuándo sale el cartel (`foco.ts`). */
   const FOCO = tiemposFoco(story.arc);
   setGameLength(T_CROWN, WINNER_HOLD + FOCO.placa);
-  /**
-   * El momento decisivo (`decisivo.ts`): antes de la primera argolla que entra. Cada argolla que entra es un premio, y se
-   * tiran del último al primero: con un premio es el último tiro; con varios, la primera que entra ya nombra a alguien.
-   */
+  /** El momento decisivo (`decisivo.ts`): antes del último tiro. Con varios premios sus argollas salen todas juntas. */
   const DECISIVO = decisivoDelSapo(tosses.map((o) => ({ kind: o.th.kind, start: o.start })));
 
   /* ---------------------------------------------------------------- geometría */
@@ -212,13 +233,17 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    * es lo que mide a escala 1, en unidades de `S.u()`, igual que `anchoNombre`.
    */
   let sentados: (Container | undefined)[] = [];
-  let anchoSentado: number[] = [];
-  /** Cuánto se aparta de su agujero el nombre de arriba y el de abajo, al medio (`apartarDelMedio`). */
+  let anchoSentado: number[] = [], altoSentado: number[] = [];
+  /** Lo que dice ese chip, y si lleva la cara. */
+  let comoSeSento: ({ dice: string; cara: boolean; ancho?: number | undefined } | undefined)[] = [];
+  /** Cuánto se aparta de su agujero el nombre de arriba y el de abajo, al medio (`apartar`). */
   let aparta: number[] = [];
   /** Lo que mide el nombre de la persona `i` cuando se sienta: el compacto en un celular, el chip de siempre en una pantalla ancha. */
   const anchoDe = (i: number): number => (S.portrait() ? (anchoSentado[i] ?? anchoNombre[i] ?? 0) : (anchoNombre[i] ?? 0));
   /** Lo que mide de alto un chip a escala 1, con su sombra, en unidades de `S.u()`. */
   let altoNombre = 25;
+  /** El del nombre de la persona `i` cuando se sienta: en un celular, si va en dos renglones, es más alto que los demás. */
+  const altoDe = (i: number): number => (S.portrait() ? (altoSentado[i] ?? altoNombre) : altoNombre);
   const G = (): { w: number; h: number; k: number; cx: number; cy: number; sc: number; br: number; tilt: number } => {
     const w = S.sw(), h = S.sh(), k = S.u();
     const topY = S.top() + 54 * k, botY = h - S.bottom() - 6 * k;
@@ -231,16 +256,16 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       // costados volvían sobre su agujero. Se achica lo justo para que el más
       // largo entre afuera. Con la letra de la regla (17 px) el piso de dos
       // quintos del ancho ya no deja lugar a ningún nombre de un costado: la mesa
-      // puede bajar hasta un cuarto del ancho, y los nombres son compactos y se
-      // acortan para que no haga falta (`construirSentados`).
+      // puede bajar hasta un quinto del ancho, y los nombres son compactos y se
+      // acortan o van en dos renglones para que casi nunca haga falta (`construirSentados`).
       for (let s = 0; s < holes; s++) {
         const h = L.holes[s] as Point;
         const ux = h.x / (Math.hypot(h.x, h.y) || 1);
         if (Math.abs(ux) <= 0.35) continue;
         const W = anchoDe(whoAt(s)) * k * labelScale();
-        ancho = Math.min(ancho, (w / 2 - 6 * k - W) / (Math.abs(h.x) + L.holeR * 1.45 * Math.abs(ux)));
+        ancho = Math.min(ancho, (w / 2 - 6 * k - W) / (Math.abs(h.x) + L.holeR * AL_LADO_CELULAR * Math.abs(ux)));
       }
-      ancho = Math.max(ancho, (w * 0.26) / L.tableR);
+      ancho = Math.max(ancho, (w * 0.21) / L.tableR);
     }
     // La mitad del fondo de la tapa, en unidades de la mesa: en la pantalla
     // ancha el cajón creció, y el presupuesto de alto lo sigue.
@@ -256,46 +281,15 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   };
   let g = G();
   const P = (p: Point): Point => ({ x: g.cx + p.x * g.sc, y: g.cy + p.y * g.sc * g.tilt });
-  /** Dónde va el nombre de un agujero: afuera, del lado opuesto a la rana, pegado al aro. */
-  const labelAt = (s: number): Point => {
-    const h = L.holes[s] as Point;
-    const d = Math.hypot(h.x, h.y) || 1;
-    return { x: h.x + (h.x / d) * L.holeR * 1.45, y: h.y + (h.y / d) * L.holeR * 1.45 };
-  };
-  /**
-   * Cómo se ancla el chip del agujero `s`: por su borde de adentro. A la
-   * derecha de la rana el chip crece hacia la derecha, a la izquierda hacia
-   * la izquierda, y arriba y abajo se centra. Centrado, un chip ancho volvía
-   * sobre su propio agujero.
-   */
-  const anchorOf = (s: number): { ax: number; ay: number } => {
-    const h = L.holes[s] as Point;
-    const d = Math.hypot(h.x, h.y) || 1;
-    const ux = h.x / d, uy = h.y / d;
-    const aire = aparta[s] ?? 0;
-    return { ax: ux > 0.35 ? 0 : ux < -0.35 ? 1 : 0.5, ay: uy < -0.6 ? 1 + aire : uy > 0.6 ? -aire : 0.5 };
-  };
-  /**
-   * En un celular, el nombre de arriba y el de abajo, al medio, caían encima de los de sus vecinos y les tapaban la última letra:
-   * cuánto se aparta cada uno de su agujero, en altos de ficha, lo justo para quedar en otro renglón. Solo si se pisan.
-   */
-  function apartarDelMedio(): void {
+  /** Dónde va el nombre de un agujero, y por dónde se agarra (`sapo-fichas.ts`). */
+  const labelAt = (s: number): Point => puntoDelNombre(L.holes[s] as Point, L.holeR, S.portrait());
+  const anchorOf = (s: number): { ax: number; ay: number } => anclaDelNombre(L.holes[s] as Point, aparta[s]);
+  /** En un celular, el nombre de arriba y el de abajo se apartan si pisan a los de al lado. */
+  function apartar(): void {
     aparta = [];
     if (!S.portrait()) return;
-    const e = g.k * labelScale(), alto = (sentados.find(Boolean)?.height ?? altoNombre * g.k) * labelScale();
-    const caja = (s: number): { x0: number; x1: number; y0: number; y1: number; an: { ax: number; ay: number } } => {
-      const p = P(labelAt(s)), an = anchorOf(s), w = anchoDe(whoAt(s)) * e;
-      return { x0: p.x - w * an.ax, x1: p.x + w * (1 - an.ax), y0: p.y - alto * an.ay, y1: p.y + alto * (1 - an.ay), an };
-    };
-    const cajas = L.holes.map((_, s) => caja(s));
-    cajas.forEach((c, s) => {
-      if (c.an.ax !== 0.5 || c.an.ay === 0.5) return;
-      const arriba = c.an.ay === 1;
-      for (const v of cajas) {
-        if (v === c || v.x1 <= c.x0 || v.x0 >= c.x1 || v.y1 <= c.y0 || v.y0 >= c.y1) continue;
-        aparta[s] = Math.max(aparta[s] ?? 0, (arriba ? c.y1 - v.y0 : v.y1 - c.y0) / alto);
-      }
-    });
+    const e = g.k * labelScale();
+    aparta = apartarDelMedio(L.holes.map((_, s) => ({ ...P(labelAt(s)), ...anchorOf(s), w: anchoDe(whoAt(s)) * e, h: altoDe(whoAt(s)) * e })), altoNombre * e);
   }
   /**
    * La medida del cajón en pantalla: la tapa con su frente y sus patas. La usan
@@ -313,13 +307,20 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const m = medidasMesa();
     return { x: m.x0, y: m.y0, w: m.w, h: m.d + m.front };
   };
+  /**
+   * Un celular acostado: el contador mide un tercio del alto, y con su lugar reservado la mesa quedaba del tamaño de una estampilla.
+   * Ahí la mesa usa todo el alto, y el contador se aparta solo si una ficha le queda debajo.
+   */
+  const acostado = (): boolean => !S.portrait() && g.h <= 520;
   /** Lo que se ve del juego: debajo de la barra de arriba y encima del relator. */
-  const zonaJuego = (): Zona => ({ x0: 4 * g.k, y0: Math.max(S.top(), contadorBajo()), x1: g.w - 4 * g.k, y1: g.h - S.bottom() });
+  const zonaJuego = (): Zona => ({ x0: 4 * g.k, y0: acostado() ? S.top() : Math.max(S.top(), contadorBajo()), x1: g.w - 4 * g.k, y1: g.h - S.bottom() });
+  /** Lo ancho de la fila de marcas. En el 3D, a lo ancho, no pasa de la esquina: en dos filas si hace falta, para no taparle la cara a la gente. */
+  const anchoMarcas = (): number => (v3 && !S.portrait() ? g.w * ANCHO_DE_MARCAS : Infinity);
   /**
    * Hasta dónde llega el contador con su fila de marcas: el encuadre lo reserva, y el tablero (con los nombres de las esquinas)
    * empieza debajo. Antes el contador se apagaba cuando la cámara se acercaba, y con la cámara lejos tapaba la ficha de arriba.
    */
-  const contadorBajo = (): number => S.top() + 10 * g.k + medidasContador(g.k).alto + reservaDeMarcas(all, g.k, g.w).alto + 4 * g.k;
+  const contadorBajo = (): number => S.top() + 10 * g.k + medidasContador(g.k).alto + reservaDeMarcas(all, g.k, g.w, anchoMarcas()).alto + 4 * g.k;
   /** Debajo de donde sale el cartel del ganador, encima del relator y sin pegarse a los costados. */
   const zonaFinal = (): Zona => ({ x0: 8 * g.k, y0: S.placaBajo(winners.length) + 4 * g.k, x1: g.w - 8 * g.k, y1: g.h - S.bottom() - 6 * g.k });
 
@@ -333,13 +334,16 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   const fx = new Graphics();
   const tokG = new Graphics();
   const handG = new Graphics();
-  S.scene.addChild(boxG, winnerTargetG, frogG, fx, tokG, handG);
+  // Sin 3D, las ranitas, la fuente y la lluvia (`sapo-coro-2d.ts`). Con 3D no se pintan.
+  const coroG = new Graphics();
+  const lluviaG = new Graphics();
+  S.scene.addChild(boxG, winnerTargetG, frogG, coroG, fx, tokG, handG, lluviaG);
   const strikeG = new Graphics();
   const chipLayer = new Container();
   S.hud.addChild(chipLayer, strikeG);
   // El contador de la casa, como el de la piñata: arriba a la izquierda.
   const counterBox = new Graphics();
-  const counter = S.text("", { fontFamily: MONO, fontSize: CONTADOR.fuente, fontWeight: "700", fill: CREAM });
+  const counter = S.text("", { fontFamily: letraDelContador(), fontSize: CONTADOR.fuente, fontWeight: "700", fill: CREAM });
   counter.anchor.set(0.5);
   const counterG = new Container();
   const marcasG = new Graphics();
@@ -356,17 +360,26 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   // Detrás del chip de quien gana, un resplandor amarillo.
   const glowG = new Graphics();
   S.hud.addChildAt(glowG, 0);
-  const badgeLayer = new Container();
-  const badgeOf = new Map<number, Text>();
-  S.hud.addChild(badgeLayer);
 
   /* ------------------------------------------------------------------ el 3D (si hay) */
   // Con el 3D prendido, el cajón, la rana, la mano y las argollas los dibuja la vista 3D debajo de este lienzo, que queda
-  // transparente. Este archivo sigue decidiendo todo y le pasa lo que ya puso, cuadro a cuadro. Los nombres, las medallas
+  // transparente. Este archivo sigue decidiendo todo y le pasa lo que ya puso, cuadro a cuadro. Los nombres, los números
   // y el foco siguen siendo de acá y se anclan a donde la cámara 3D ve cada punto de la mesa (aPant).
   const puente: Puente = {};
-  let v3: Vista3D<EntradaSapo> | null = null;
-  v3 = enchufar3D(S, tres, volverA2D);
+  let v3: VistaSapo | null = null;
+  // El lienzo, la escena y los nombres van cada uno en su turno: los tres de corrido dejaban la página quieta más de medio segundo. Hasta acá nada
+  // escucha a la pantalla ni al botón de saltar, así que en el medio lo único que puede pasar es que el show se cierre.
+  let cerrado = false;
+  S.onCleanup(() => (cerrado = true));
+  if (tres?.respiro) {
+    await tres.respiro();
+    if (cerrado) return;
+  }
+  v3 = enchufar3D(S, tres, volverA2D) as VistaSapo | null;
+  if (tres?.respiro) {
+    await tres.respiro();
+    if (cerrado) return;
+  }
   const fxS = new Graphics();
   if (v3) {
     floor.visible = boxG.visible = frogG.visible = tokG.visible = handG.visible = false;
@@ -383,36 +396,25 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const s = v3 ? puente.aPantalla?.(p, alto) : null;
     if (s) return s;
     const q = P(p);
-    return cam.toScreen(q.x, q.y, g.w, g.h);
+    return cam.toScreen(q.x, q.y - alto * g.sc, g.w, g.h);
   };
 
-  /** Dónde está cada ficha de la mesa en la pantalla este cuadro, por agujero: para que la insignia no caiga encima de ninguna. */
+  /** Dónde está cada ficha de la mesa en la pantalla este cuadro, por agujero: el contador se aparta si una le queda debajo. */
   const fichas = new Map<number, { x0: number; y0: number; x1: number; y1: number }>();
-  const tocaFicha = (x: number, y: number, r: number): boolean => {
-    for (const f of fichas.values()) {
-      const dx = x - Math.max(f.x0, Math.min(x, f.x1)), dy = y - Math.max(f.y0, Math.min(y, f.y1));
-      if (dx * dx + dy * dy < r * r) return true;
-    }
-    return false;
-  };
-  /** El lugar más cercano a `p` donde la insignia (radio `r`) no tapa ninguna ficha: el suyo si ya está libre; si no, arriba, a un costado o abajo de la propia. */
-  const insigniaLibre = (p: { x: number; y: number }, r: number, slot: number): { x: number; y: number } => {
-    if (!tocaFicha(p.x, p.y, r)) return p;
-    const own = fichas.get(slot);
-    if (!own) return p;
-    const m = 2 * g.k;
-    const cand = [
-      { x: own.x1 - r, y: own.y0 - r - m },
-      { x: own.x1 + r + m, y: (own.y0 + own.y1) / 2 },
-      { x: own.x0 + r, y: own.y0 - r - m },
-      { x: own.x0 - r - m, y: (own.y0 + own.y1) / 2 },
-      { x: own.x1 - r, y: own.y1 + r + m },
-    ];
-    const dentro = (c: { x: number; y: number }): boolean => c.x >= r && c.x <= g.w - r && c.y >= S.top() + r && c.y <= g.h - S.bottom() - r;
-    return cand.find((c) => dentro(c) && !tocaFicha(c.x, c.y, r)) ?? cand.find((c) => dentro(c)) ?? p;
-  };
+  /** En qué orden se acomodan: las de las coronadas primero, desde el primer lugar, y después todas las demás. */
+  const premiadas = [...prizes].reverse().map((f) => fin[f] as number), enOrden = [...premiadas, ...names.map((_, i) => i).filter((i) => !premiadas.includes(i))];
+  /** Cuánto se ve la ficha de cada coronada, por agujero: la que deja de entrar se apaga de a poco. Y dónde está, para que no salte. */
+  const seVe = new Map<number, number>(), suLado = new Map<number, Point>();
+  /** Dónde le toca a cada una, contado desde su agujero: la ranita crece y la ficha no se corre. Y cuándo se sacó esa cuenta: diez veces por segundo alcanza. */
+  const suFicha = new Map<number, Point & { lado: LadoDeLaFicha }>();
+  let acomodadas = { t: -1, cuantas: 0 };
+  let dibujado = 0;
   /** Un chip por nombre de la lista original, con su cara. Los finalistas terminan siendo los nombres de los agujeros. */
   let chips: Container[] = [];
+  /** Con varios premios, la ficha de cada persona con premio lleva su número adentro. Sale recién con su corona. */
+  const conNumero = new Map<number, Container>();
+  /** Desde el cuarto premio, la ficha con el número solo, y cuáles van así porque con el nombre no entraban. */
+  const soloNumero = new Map<number, Container>(), conLoJusto = new Set<number>();
   /** Dónde estaba cada chip en la grilla de la clasificatoria (pantalla). */
   let gridAt: Point[] = [];
   let gridScale = 1;
@@ -431,11 +433,14 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /**
    * Los chips compactos de los nombres sentados (solo en un celular), a la letra de la regla: no más de un cuarto del ancho de
    * la pantalla. Todos con la misma forma, la que le entra al nombre típico de la mesa; al que no, la que sigue. Van sin cara,
-   * salvo dos que se leerían igual («María G.»): ahí la cara es lo que los separa.
+   * salvo dos que se leerían igual («María G.»): ahí la cara es lo que los separa. Nunca la inicial sola: con «R» nadie se
+   * encuentra. El que no entra ni con el nombre y la inicial va en dos renglones («Rodrigo» y «P. 6»).
    */
   function construirSentados(k: number): void {
     sentados = [];
     anchoSentado = [];
+    altoSentado = [];
+    comoSeSento = [];
     if (!S.portrait()) return;
     const tope = 0.27 * S.sw();
     const esc = labelScale();
@@ -448,10 +453,14 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     };
     const nivel = nivelDeTodos(enLaMesa.map((i) => formas[i] as Formas), tope, medir);
     for (const i of enLaMesa) {
-      for (const s of formasDesde(formas[i] as Formas, nivel)) {
+      const suyas = formas[i] as Formas, van = formasDesde(suyas, nivel).filter((s) => s !== suyas[0]);
+      // La más corta que igual dice quién es. Con ella, de última, dos renglones.
+      const corta = van[van.length - 1] ?? suyas[1];
+      for (const [s, ancho] of [...van.map((s) => [s] as const), [corta, (tope * 1.2) / esc] as const]) {
         sentados[i]?.destroy({ children: true });
-        const c = S.chip(s, 1, names[i] ?? "", null, pideCara(formas[i] as Formas, s));
+        const cara = pideCara(suyas, s), c = S.chip(s, 1, names[i] ?? "", null, cara, ancho);
         sentados[i] = c;
+        comoSeSento[i] = { dice: s, cara, ancho };
         if (c.width * esc <= tope * 1.2) break;
       }
     }
@@ -460,6 +469,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       c.visible = false;
       chipLayer.addChild(c);
       anchoSentado[i] = c.width / k;
+      altoSentado[i] = c.height / k;
     });
   }
 
@@ -485,8 +495,25 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     anchoNombre = chips.map((c) => c.width / k);
     altoNombre = (chips[0]?.height ?? 25 * k) / k;
     construirSentados(k);
+    conNumero.clear();
+    soloNumero.clear();
+    conLoJusto.clear();
+    if (total > 1) for (const o of tosses) {
+      if (o.th.kind !== "hit") continue;
+      // Con su nombre. Desde el cuarto premio, si no entra sin tapar a nadie, va solo el número: el cartel los dice todos.
+      const lugar = premioDe(o.th.turn), nombre = names[whoAt(o.slot)] ?? "";
+      // En un celular, tal como estaba sentado y con la misma letra: con el nombre largo no entraban las tres sin tapar caras.
+      const suyo = comoSeSento[whoAt(o.slot)], numero = numeroDelPremio(lugar - 1);
+      const c = suyo ? S.chip(`${numero}. ${suyo.dice}`, 1, nombre, null, suyo.cara, suyo.ancho) : S.chip(`${numero}. ${nameOfSlot(o.slot)}`, 1, nombre);
+      conNumero.set(o.slot, c);
+      if (lugar > 3) soloNumero.set(o.slot, S.chip(`${numero}`, 1, nombre, null, false));
+      for (const f of [c, soloNumero.get(o.slot)]) if (f) {
+        f.visible = false;
+        chipLayer.addChild(f);
+      }
+    }
     g = G();
-    apartarDelMedio();
+    apartar();
     // La grilla de la clasificatoria: todos los nombres a la vista, del tamaño
     // que entre. Las celdas miden lo que el chip más ancho y su alto de verdad:
     // con las de 150 por 30 de antes, los chips de letra legible se pisaban
@@ -501,6 +528,16 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       top = Math.max(top, atras + 8 * k);
       bottom = Math.min(bottom, delante - 8 * k);
       areaW = Math.min(areaW, 2 * L.tableR * g.sc);
+    }
+    // En el 3D, atrás de la mesa y a su izquierda está la gente: los nombres van debajo de sus caras, y a su lado. En un celular parado
+    // también dejan ver a quienes están junto a la pila, mientras entren sin achicarse.
+    if (v3) {
+      const parado = S.portrait();
+      top = Math.max(top, P({ x: 0, y: parado ? -1.38 : -1 }).y);
+      if (all > holes) {
+        if (!parado) areaW = Math.min(areaW, g.w * 0.68);
+        else if (all <= 24) bottom = Math.min(bottom, P({ x: 0, y: 2.45 }).y);
+      }
     }
     const areaH = Math.max(40, bottom - top);
     const cw = chips.reduce((m, c) => Math.max(m, c.width), 0) + 12 * k, ch = (chips[0]?.height ?? 40 * k) + 6 * k;
@@ -535,8 +572,6 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       const at = celda[i] ?? i;
       return { x: x0 + ((at % cols) + 0.5) * cw * gridScale, y: y0 + (Math.floor(at / cols) + 0.5) * ch * gridScale };
     });
-    badgeLayer.removeChildren().forEach((c) => c.destroy());
-    badgeOf.clear();
     counter.style.fontSize = medidasContador(k).fuente;
     counter.style.fill = CREAM;
     almost.style.fontSize = 26 * k;
@@ -557,6 +592,45 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /** El agujero aparece cuando su nombre llega. */
   const holeAt = (s: number): number => flyAt(s) + Q_FLY * 0.75;
 
+  /* ------------------------------------------------------------------ el coro */
+  const coro: GuionDelCoro = {
+    agujeros: L.holes,
+    nace: L.holes.map((_, s) => flyAt(s) + Q_FLY * 0.92),
+    baile: WOBBLE,
+    // Lo que las ranitas saben de cada tiro: nada de dónde cae el último.
+    tiros: tosses.filter((o) => o.th.kind !== "hit" || o.final).map((o) => ({
+      start: o.start, land: o.land, end: o.end, kind: o.th.kind,
+      ...(o.th.kind !== "hit" && !o.th.boca ? { pega: o.th.landing } : {}),
+      ...(o.th.rimSlot !== undefined ? { borde: o.th.rimSlot } : {}),
+      ...(o.th.boca ? { boca: { escupe: o.land + BOCA_SPIT, cae: o.land + BOCA_SPIT + BOCA_FLY, pega: o.th.boca.spit } } : {}),
+    })),
+  };
+  /** La altura de la cabeza de una ranita en puntas de pie: por ahí anda la última argolla. */
+  const cabezaAlto = (): number => alturaDeCabeza(L.holeR, S.portrait()) + (g.br / g.sc) * 0.25;
+  /** Cuánto creció a la hora `t` la ranita del agujero `s` con la argolla puesta (`creceLaCoronada`). */
+  const creceEn = (s: number, t: number, hasta = t): number => creceLaCoronada(s, hasta, tosses.filter((o) => o.th.kind === "hit" && t >= o.land).map((o) => ({ slot: o.slot, t: o.land })), L, S.portrait());
+  /** Dónde está en su camino la argolla de un acierto, en la hora `t`. */
+  const enCamino = (o: Toss, t: number): EnElCamino => enElCamino(o.camino, handPoint(), L, cabezaAlto(), clamp((t - o.start) / o.flight, 0, 1));
+  /** Quiénes se quedan en la mesa hasta el final, y cuándo salta a la fuente cada una de las demás. */
+  const coronadas = new Set(plan.winnerSlots);
+  // Primero las de al lado de la coronada: así ninguna le pasa por adelante cuando ya llueve.
+  const suHoyo = L.holes[plan.winnerSlots[last] as number] as Point, lejosDeElla = (s: number): number => Math.hypot((L.holes[s] as Point).x - suHoyo.x, (L.holes[s] as Point).y - suHoyo.y);
+  const sobran = L.holes.map((_, s) => s).filter((s) => !coronadas.has(s)).sort((a, b) => lejosDeElla(a) - lejosDeElla(b) || a - b);
+  const saltaAt = new Map(sobran.map((s, j) => [s, T_LAND + AL_AGUA[0] + ((AL_AGUA[1] - AL_AGUA[0] - SALTO_A_LA_FUENTE) * j) / Math.max(1, sobran.length - 1)]));
+  /** De quién es cada agujero. */
+  const enLaMesa = L.holes.map((_, s) => whoAt(s)).slice(0, n);
+  /** Las que se van a la fuente, en el orden en que salen: las de la clasificatoria y, con la corona ya puesta, las de la mesa. */
+  const alAgua: { quien: number; sale: number; agujero: number }[] = [
+    ...[...goneAt].map(([quien, at]) => ({ quien, sale: at + 0.05, agujero: -1 })).sort((a, b) => a.sale - b.sale),
+    ...sobran.map((s) => ({ quien: whoAt(s), sale: saltaAt.get(s) as number, agujero: s })),
+  ];
+  /** Dónde anda la argolla en juego sobre la madera, para que las ranitas se aparten. La última pasa por arriba: no cuenta. */
+  const enLaMadera = (t: number): { x: number; y: number; alto: number } | null => {
+    const o = tosses.find((x) => x.th.kind !== "hit" && t >= x.start && t < x.end);
+    if (!o) return null;
+    const k = tokenAt(o, t);
+    return k.alpha <= 0.02 || k.st === "oculta" ? null : { x: k.ground.x, y: k.ground.y, alto: k.height / g.sc };
+  };
   /* ------------------------------------------------------------------ movimiento */
   interface Tok {
     x: number; y: number; ground: Point; scale: number; alpha: number; height: number;
@@ -564,6 +638,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     st: EstadoArgolla; u: number; edad: number; borde: Point | null;
     /** La vuelta al aro ya elegida por el recorrido 2D, solo mientras baila. */
     suspenso?: boolean;
+    /** Apoyada en la cabeza de una ranita. */
+    posada?: boolean;
   }
 
   const arc = (a: Point, b: Point, f: number, apex: number): Point => ({
@@ -587,19 +663,13 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const land = P(o.th.landing);
     if (t < o.land) {
       const f = clamp((t - o.start) / o.flight, 0, 1);
-      const apex = g.sc * (o.final ? 0.95 : 0.7);
-      // El susto: el último tiro pega en el labio de la rana y rebota al agujero.
-      if (o.final && labio) {
-        const lab = { x: 0, y: L.frogR * 0.15 };
-        if (f < LABIO) {
-          const u = f / LABIO;
-          const q = arc(hand, P(lab), u, apex);
-          return { x: q.x, y: q.y, ground: { x: hp.x + (lab.x - hp.x) * u, y: hp.y + (lab.y - hp.y) * u }, scale: 1, alpha: 1, height: 4 * apex * u * (1 - u), st: "vuelo", u: f, edad: 0, borde: null };
-        }
-        const u = (f - LABIO) / (1 - LABIO);
-        const q = arc(P(lab), land, u, apex * 0.35);
-        return { x: q.x, y: q.y, ground: { x: lab.x + (o.th.landing.x - lab.x) * u, y: lab.y + (o.th.landing.y - lab.y) * u }, scale: 1, alpha: 1, height: 4 * apex * 0.35 * u * (1 - u), st: "vuelo", u: f, edad: 0, borde: null };
+      if (o.camino.length) {
+        // El acierto va por su camino: el sapo, y de cabeza en cabeza.
+        const c = enCamino(o, t), q = P(c), hondo = c.posada?.en === "boca";
+        const desde = c.toco ? o.start + o.flight * c.toco.u : o.start;
+        return { x: q.x, y: q.y - c.alto * g.sc, ground: { x: c.x, y: c.y }, scale: c.escala, alpha: hondo ? 0 : 1, height: c.alto * g.sc, st: hondo ? "oculta" : "vuelo", u: f, edad: t - desde, borde: null, posada: !!c.posada };
       }
+      const apex = g.sc * 0.7;
       const q = arc(hand, land, f, apex);
       const ground = { x: hp.x + (o.th.landing.x - hp.x) * f, y: hp.y + (o.th.landing.y - hp.y) * f };
       return { x: q.x, y: q.y, ground, scale: 1, alpha: 1, height: 4 * apex * f * (1 - f), st: "vuelo", u: f, edad: 0, borde: null };
@@ -630,8 +700,9 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     }
     const age = t - o.land;
     if (o.th.kind === "hit") {
-      const u = clamp(age / SINK, 0, 1);
-      return { x: land.x, y: land.y + g.br * 0.8 * u, ground: o.th.landing, scale: 1 - 0.85 * ease.outCubic(u), alpha: u >= 1 ? 0 : 1, height: 0, st: "hunde", u, edad: age, borde: null };
+      // Ya la tiene puesta quien se la quedó.
+      const u = clamp(age / SINK, 0, 1), h = L.holes[o.slot] as Point, q = P(h), crece = creceEn(o.slot, t), alta = cabezaAlto() * crece * g.sc;
+      return { x: q.x, y: q.y - alta, ground: h, scale: crece, alpha: 1, height: alta, st: "corona", u, edad: age, borde: null };
     }
     let gp: Point;
     let hop: number;
@@ -675,8 +746,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   };
 
   /* ------------------------------------------------------------------ el guion hablado */
-  let tAll = 0, tHold = 0, crowned = false, dead = false, introSaid = 0, labioSonado = false, croo = false, silbido = false;
-  S.decisivoEn(() => tAll, DECISIVO);
+  let tAll = 0, tHold = 0, crowned = false, dead = false, introSaid = 0, gota = false, cantaron = 0, lluvia = 0, notaCoro = -1, espera = -1;
+  S.decisivoEn(() => tAll, DECISIVO, finalDelSapo(tosses));
   const saidWave = new Set<number>();
   /**
    * Los premios que ya tuvieron su casi con nombre. El amague con nombre va una sola vez por premio: el segundo casi del
@@ -686,7 +757,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /** El empuje del zoom de emoción: una sola vez, desde que tira la última argolla. */
   let empujeDado = false;
 
-  const crownUI = S.crown(names, winners, true);
+  const crownUI = S.crown(names, winners, true, undefined, { sinPenumbra: true, destello: 0.2, renglonesJuntos: true });
   /** La hora en que salió el golpe de la corona (para el 3D), o -1. */
   let tGolpe = -1;
   function crown(): void {
@@ -696,32 +767,39 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     S.say(T[getLang()].cWin(winnersLabel(names, winners), winners.length > 1), 1);
     beep(note(0), 0.7, "sine", 0.09);
     fanfare();
+    // Canta otra vez, y ahora la lluvia se oye.
+    hum(note(3), 0.3, 0.05, 0.07);
+    wind(1.6, 0.05, 1500, 1200, 11);
     setTimeout(() => beep(note(17), 0.12, "triangle", 0.045), 520);
-    // El golpe del zoom de emoción: el acercamiento firme sobre el agujero del
-    // ganador, en el instante en que sale el cartel. Solo presentación.
-    // El primer plano del borde: el golpe grande sobre el agujero ganador, que la cámara no deja salir de cuadro (aim()).
+    // El golpe del zoom de emoción, en el instante en que sale el cartel. Solo presentación. Llega hasta donde nadie sale del
+    // cuadro: la mesa con las coronadas y la fuente (`laRonda`, en aim()).
     S.mark("golpe", cam.golpe(0.7, 0.5, 1.2).toFixed(3));
     cam.shake(10 * S.u());
   }
   skipFn = (): void => {
     if (crowned || dead) return;
-    for (const o of tosses) o.announced = o.thrown = o.landed = true;
+    for (const o of tosses) {
+      o.announced = o.thrown = o.landed = o.spat = true;
+      o.pasos = o.camino.length;
+    }
+    // Lo que el relator no llegó a decir ya no se dice: salía después, encima del nombre de quien ganó.
+    introSaid = Infinity;
+    waves.forEach((_, wi) => saidWave.add(wi));
+    gota = true;
+    cantaron = cantan.length;
+    lluvia = 9;
     // Saltar es ir al golpe: el silencio del foco no se espera.
     tAll = T_CROWN + FOCO.golpe / paceFactor();
     tHold = Math.max(tHold, FOCO.golpe);
     crown();
   };
 
-  /**
-   * El agujero más cerca de donde pegó la argolla, sin los que ya tienen
-   * medalla: el relator nombra a esa persona en cada tiro a la madera.
-   */
+  /** La ranita más cerca de donde pegó la argolla: el relator nombra a esa persona en cada tiro a la madera. */
   const cercano = (o: Toss): number => {
-    const ganados = new Set(tosses.filter((x) => x.th.kind === "hit" && x.i < o.i).map((x) => x.slot));
     let mejor = -1, d = Infinity;
     L.holes.forEach((h, s) => {
       const dd = Math.hypot(h.x - o.th.landing.x, h.y - o.th.landing.y);
-      if (!ganados.has(s) && dd < d) {
+      if (dd < d) {
         d = dd;
         mejor = s;
       }
@@ -733,6 +811,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     o.landed = true;
     const big = o.grand;
     const k = g.k;
+    // Las coronas que caen a la vez suenan y sacuden una sola vez.
+    const nota = o.th.kind === "hit" ? notaDeLaCorona(linea.tiros.map((x, i) => ({ kind: (throws[i] as Throw).kind, land: x.land })), o.i) : null;
     if (o.th.boca) {
       // Entra a la boca: el croar de la rana, y la frase va al escupir. No nombra a nadie.
       beep(note(4), 0.12, "triangle", 0.05);
@@ -771,18 +851,37 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         beep(note(7), 0.06, "square", 0.05);
         beep(note(5), 0.45, "triangle", 0.08);
         beep(note(0), 0.5, "triangle", 0.06);
-        [12, 9, 7].forEach((d, i) => setTimeout(() => beep(note(d), 0.07, "triangle", 0.045), 120 + i * 90));
-      } else {
-        beep(note(3), 0.2, "triangle", 0.05);
-        beep(note(3), 0.16, "sawtooth", 0.035);
+        [7, 9, 12].forEach((d, i) => setTimeout(() => beep(note(d), 0.07, "triangle", 0.045), 120 + i * 90));
+      } else if (nota !== null) {
+        // Las de los otros premios: su clonc, cada una más alta que la de antes.
+        beep(note(7), 0.05, "square", 0.035);
+        beep(note(nota), 0.22, "triangle", 0.05);
       }
-      cam.punch(o.final ? 0.1 : 0.05).shake((o.final ? 12 : 6) * k);
-      if (o.final) S.say(t("cSapIn"), 1);
-      // El co-ganador que entra sale con premio, y el relator dice el número del
-      // premio: nombrarlo acá lo anunciaba antes del final.
-      else S.say(T[getLang()].cSapDone(premioDe(o.th.turn)), 0.55);
+      if (o.final || nota !== null) cam.punch(o.final ? 0.1 : 0.05).shake((o.final ? 12 : 6) * k);
+      if (o.final) S.say(t(total > 1 ? "cSapCoronadas" : "cSapIn"), 1);
     }
   };
+
+  /** El coro en los parlantes: con cada espera entra una voz más. En la última, el canto de los chicos. */
+  function cantar(): void {
+    const e = esperaDe(coro, tAll);
+    if (!e || tAll >= e.hasta - (e.ultima ? SILENCIO : 0.1)) return;
+    if (e.vuelta !== espera) {
+      espera = e.vuelta;
+      notaCoro = -1;
+      if (e.ultima || e.vuelta === 0) S.palabra.decir(t("cSapLlueva"), tAll, e.ultima ? 0.85 : 0.4);
+    }
+    const paso = e.ultima ? 0.2 : PASO_DEL_CORO, i = Math.floor((tAll - e.desde) / paso);
+    if (i === notaCoro) return;
+    notaCoro = i;
+    if (e.ultima) {
+      const canto = [8, 8, 7, 8, 8, 7][i];
+      if (canto !== undefined) hum(note(canto), 0.19, 0.03, 0.05);
+      return;
+    }
+    const voces = Math.min(5, 2 + e.vuelta), v = i % (voces + 2);
+    if (v < voces) hum(note([5, 7, 8, 10, 12][v] as number), 0.16, 0.02, 0.035);
+  }
 
   function script(): void {
     const cues: [number, () => void][] = [
@@ -791,58 +890,50 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         [5, 7, 9].forEach((d, i) => setTimeout(() => beep(note(d), 0.12, "triangle", 0.04), 120 + i * 140));
       }],
       [T_FLY, () => {
-        S.say(T[getLang()].cSapCount(holes), 0.2);
+        S.say(t("cSapCount"), 0.2);
         for (let i = 0; i < 5; i++) setTimeout(() => beep(note(10 + (i % 3)), 0.04, "square", 0.025), 200 + i * 90);
       }],
     ];
     while (introSaid < cues.length && tAll >= (cues[introSaid] as [number, () => void])[0]) (cues[introSaid++] as [number, () => void])[1]();
-    // Cada oleada de la clasificatoria: el tachón suena y el relator cuenta cuántos quedan.
+    cantar();
+    // Cada oleada de la clasificatoria: las ranitas caen al agua y el relator cuenta cuántas quedan.
     waves.forEach((w, wi) => {
       const at = Q_SHOW + wi * Q_WAVE + 0.6;
       if (saidWave.has(wi) || tAll < at) return;
       saidWave.add(wi);
       const quedan = all - waves.slice(0, wi + 1).reduce((a, x) => a + x.length, 0);
       S.say(T[getLang()].cQualLeft(quedan), 0.25 + 0.15 * wi);
-      for (let i = 0; i < Math.min(6, 2 + w.length); i++) setTimeout(() => beep(note(3 - i), 0.05, "square", 0.03), i * 80);
-      cam.shake(3 * g.k);
+      for (let j = 0; j < Math.min(6, w.length); j++) {
+        setTimeout(() => beep(note(6 + j), 0.05, "sine", 0.04), j * 80);
+        setTimeout(() => beep(note(11 + j), 0.06, "sine", 0.04), j * 80 + 45);
+      }
     });
     for (const o of tosses) {
-      const firstOfTurn = o.i === 0 || (tosses[o.i - 1] as Toss).th.turn !== o.th.turn;
-      if (!o.announced && tAll >= o.start - 0.7) {
-        o.announced = true;
-        if (firstOfTurn && total > 1) {
-          S.say(T[getLang()].cSapNext(premioDe(o.th.turn), total), 0.3 + 0.5 * (o.th.turn / Math.max(1, last)));
-          beep(note(8 + (o.th.turn % 4)), 0.12, "sine", 0.04);
-        }
-        if (o.final) S.say(t("cSapLast"), 0.9);
-      }
-      // La rana croa mientras la mano levanta la última argolla. En la tapada,
-      // con pocos tiros y el reloj estirado casi al doble, quedaban 5 segundos
-      // sin un solo efecto entre el último "casi" y el tiro (auditor de sonido,
-      // 4 de octubre de 2026).
-      if (o.final && !croo && tAll >= o.start - 1.0) {
-        croo = true;
-        beep(note(2), 0.16, "triangle", 0.045);
-        setTimeout(() => beep(note(0), 0.2, "triangle", 0.04), 170);
+      // Una gota en la nariz del sapo, en medio del silencio.
+      if (o.final && !gota && tAll >= o.start - 0.5) {
+        gota = true;
+        beep(note(17), 0.1, "sine", 0.04);
       }
       if (!o.thrown && tAll >= o.start) {
         o.thrown = true;
-        beep(note(7), 0.1, "triangle", o.grand ? 0.045 : 0.03);
-        if (o.i === 0 || (o.grand && o.th.kind === "miss" && firstOfTurn)) S.say(t("cSapThrow"), 0.3);
+        if (o.th.kind !== "hit" || o.final) beep(note(7), 0.1, "triangle", o.grand ? 0.045 : 0.03);
+        if (o.i === 0) S.say(t("cSapThrow"), 0.3);
+        else if (o.final) S.say(total > 1 ? T[getLang()].cSapVan(total) : t("cSapLast"), 0.9);
       }
-      // Arriba del último vuelo, un silbido corto que sube. En el susto ahí
-      // suena el labio de la rana, así que no hace falta.
-      if (o.final && !labio && !silbido && tAll >= o.start + o.flight * 0.5) {
-        silbido = true;
-        beep(note(9), 0.09, "sine", 0.035);
-        setTimeout(() => beep(note(12), 0.12, "sine", 0.035), 110);
-      }
-      if (o.final && labio && !labioSonado && tAll >= o.start + o.flight * LABIO) {
-        labioSonado = true;
-        beep(note(12), 0.08, "square", 0.05);
-        beep(note(5), 0.12, "triangle", 0.04);
-        cam.punch(0.05).shake(5 * g.k);
-        S.say(t("cSapLip"), 0.95);
+      // Cada paso del camino de la última: pega en el sapo y salta de cabeza en cabeza, cada vez más alto.
+      const paso = o.camino[o.pasos];
+      if (paso && paso.u < 1 && tAll >= o.start + o.flight * paso.u && !o.landed) {
+        const van = o.pasos++;
+        if (paso.en === "cabeza") {
+          beep(note(10 + 2 * van), 0.07, "triangle", 0.05);
+          cam.punch(0.03).shake(2 * g.k);
+          if (van === 1) S.say(t(paso.hasta !== undefined ? "cSapSeQueda" : "cSapSalta"), 0.95);
+        } else if (o.final || total === 1) {
+          beep(note(12), 0.08, "square", 0.05);
+          beep(note(5), 0.12, "triangle", 0.04);
+          cam.punch(0.05).shake(5 * g.k);
+          if (paso.en === "boca" && total === 1) S.say(t("cSapTrago"), 0.95);
+        }
       }
       // La boca escupe la argolla sobre el aro: un golpe corto, y la frase una vez.
       if (o.th.boca && !o.spat && tAll >= o.land + BOCA_SPIT) {
@@ -852,6 +943,19 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         S.say(t("cSapMouth"), 0.65);
       }
       if (!o.landed && tAll >= o.land) onLand(o);
+    }
+    // La corona canta, caen seis gotas, y llueve.
+    // Con dos o tres premios canta cada una cuando le cae la suya, y las gotas empiezan con la primera.
+    if (cantaron < cantan.length && tAll >= (cantan[cantaron] as number) + CROAC) {
+      cantaron++;
+      hum(note(3), 0.3, 0.05, 0.07);
+    }
+    const x = tAll - T_LAND;
+    if (lluvia < 6 && tAll - T_GOTAS >= CROAC + 0.12 + lluvia * 0.09) beep(note(15 + ([0, 2, 1, 4, 3, 2][lluvia++] as number)), 0.05, "sine", 0.025);
+    if (lluvia === 6 && x >= LLUEVE) {
+      lluvia = 7;
+      wind(0.9, 0.025, 1500, 1200, 7);
+      S.say(t("cSapLlueve"), 1);
     }
   }
 
@@ -886,7 +990,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     for (let s = 0; s < holes; s++) {
       const i = whoAt(s);
       const e = ls * encogeSentado(s, i);
-      const w = (anchoDe(i) * g.k * e) / z, h = (altoNombre * g.k * e) / z;
+      const w = (anchoDe(i) * g.k * e) / z, h = (altoDe(i) * g.k * e) / z;
       const lp = P(labelAt(s));
       const an = anchorOf(s);
       cajas.push({ x: lp.x - w * an.ax, y: lp.y - h * an.ay, w, h });
@@ -902,45 +1006,36 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   };
 
   /**
-   * El agujero del ganador y su nombre, que el golpe de la cámara no puede sacar de cuadro ni dejar debajo del cartel. El
-   * nombre es de la interfaz y no crece con la cámara: en la escena mide lo que mide en la pantalla dividido por el
-   * acercamiento (igual que en `mesaConNombres`).
+   * El primer plano de quien ganó, desde que cae la última argolla: solo en un celular acostado sin 3D y con un premio. En el 3D la toma
+   * de la fiesta muestra a todos también ahí, y con varios premios un primer plano mostraba solo el primero.
    */
-  const cajaGanador = (): Caja => {
-    const ultimo = tosses[tosses.length - 1] as Toss;
-    const q = P(ultimo.th.landing);
-    const r = 90 * g.k;
-    const hoyo = { x: q.x - r, y: q.y - r, w: 2 * r, h: 2 * r };
-    const z = Math.max(0.3, cam.toScreen(1, 0, g.w, g.h).x - cam.toScreen(0, 0, g.w, g.h).x);
-    const i = whoAt(ultimo.slot);
-    const e = labelScale() * encogeSentado(ultimo.slot, i);
-    const w = (anchoDe(i) * g.k * e) / z, h = (altoNombre * g.k * e) / z;
-    const lp = P(labelAt(ultimo.slot)), an = anchorOf(ultimo.slot);
-    return unir([hoyo, { x: lp.x - w * an.ax, y: lp.y - h * an.ay, w, h }]);
-  };
-  /** Con la corona: debajo de donde sale el cartel y encima del relator. */
-  const zonaGanador = (): Zona => ({ x0: 4 * g.k, y0: S.placaBajo(winners.length) + 6 * g.k, x1: g.w - 4 * g.k, y1: g.h - S.bottom() });
-
+  const finalCloseUp = (): boolean => !v3 && total === 1 && sapoFinalCloseUp(g.w, g.h, S.portrait(), tAll >= T_LAND);
   /**
-   * El celular apaisado, desde que cae la última argolla, en el 2D y en el 3D. En el 3D la cámara suelta su tope
-   * (`primerPlano`) y el despeje se mide sobre el aro que dibuja la cámara 3D, antes de dibujarlo (`encajar3D`).
+   * El contorno pintado del aro elegido (la elipse exterior de 1,2 y la mitad del trazo amarillo de 6k) y su ranita con la argolla en la
+   * cabeza: con el aro solo, en un celular acostado la cara quedaba detrás del cartel.
    */
-  const finalCloseUp = (): boolean => sapoFinalCloseUp(g.w, g.h, S.portrait(), tAll >= T_LAND);
-  /** El contorno pintado del aro elegido: la elipse exterior de 1,2 y la mitad del trazo amarillo de 6k. */
-  const selectedTarget = (): Caja => {
-    const slot = (tosses[tosses.length - 1] as Toss).slot;
+  const selectedTarget = (slot = (tosses[tosses.length - 1] as Toss).slot): Caja => {
     const p = P(L.holes[slot] as Point);
     const rx = L.holeR * g.sc * 1.2 + 3 * g.k;
     const ry = L.holeR * g.sc * g.tilt * 1.2 + 3 * g.k;
-    return { x: p.x - rx, y: p.y - ry, w: 2 * rx, h: 2 * ry };
+    const crece = creceEn(slot, T_CROWN), medio = Math.max(rx, L.holeR * tamDeRanita(S.portrait()) * crece * g.sc), alta = Math.max(ry, cabezaAlto() * crece * g.sc + g.br * crece + 2 * g.k);
+    return { x: p.x - medio, y: p.y - alta, w: 2 * medio, h: alta + ry };
   };
+  /** La fuente del 2D, en la escena. */
+  const fuente2D = (): { x: number; y: number; r: number } => lugarDeLaFuente(mesa(), g.w, g.h - S.bottom(), S.portrait());
+  /**
+   * Lo que ningún golpe de la cámara saca del cuadro desde que cae la última argolla: la mesa con todas las coronadas y, sin 3D, la fuente
+   * con las que saltaron. En el 3D lo mismo lo cuida la toma de la fiesta (`sapo-3d-final.ts`).
+   */
+  const laRonda = (): Caja => unir([mesa(), ...[...coronadas].map((s) => selectedTarget(s)), ...(v3 ? [] : [cajaDeLaFuente(fuente2D(), alAgua.length)])]);
   /** `getBounds` trae la transformación real de la escena, con el sacudón y el encuadre local. */
   const selectedTargetOnScreen = (): Caja | null => {
     if (!finalCloseUp()) return null;
-    // En el 3D, el aro tal como lo dibujó la cámara 3D en este cuadro: el contorno 2D no se pinta.
-    if (v3) return puente.destacada?.() ?? null;
     const b = winnerTargetG.getBounds();
-    return b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
+    if (!(b.width > 0 && b.height > 0)) return null;
+    // Hasta la argolla de su cabeza, con la misma transformación.
+    const c = selectedTarget(), a = S.scene.toGlobal({ x: c.x, y: c.y }), z = S.scene.toGlobal({ x: c.x + c.w, y: c.y + c.h });
+    return unir([{ x: b.x, y: b.y, w: b.width, h: b.height }, { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y }]);
   };
 
   function aim(): void {
@@ -960,8 +1055,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const cuidar = S.portrait() && !crowned && tAll >= T_SEATED;
     const zEfectivo = Math.max(0.3, cam.toScreen(1, 0, g.w, g.h).x - cam.toScreen(0, 0, g.w, g.h).x);
     const primerPlano = finalCloseUp();
-    cam.proteger(primerPlano ? selectedTarget() : cuidar ? mesaConNombres(zEfectivo) : crowned ? cajaGanador() : null,
-      primerPlano ? zonaFinal() : crowned ? zonaGanador() : zonaJuego());
+    cam.proteger(primerPlano ? selectedTarget() : cuidar ? mesaConNombres(zEfectivo) : crowned ? laRonda() : null,
+      primerPlano || crowned ? zonaFinal() : zonaJuego());
     if (tAll >= ultimo.land) {
       // En el celular apaisado, el aro elegido de cerca (`sapo-zoom-final.ts`); en las demás pantallas, la mesa entera.
       // Desde que cae la última argolla, la mesa entera debajo de donde sale el
@@ -986,7 +1081,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         const w = (anchoNombre[quien] ?? 0) * g.k * sc + 14 * g.k, h = (ch.height / Math.max(1e-6, ch.scale.y)) * sc + 14 * g.k;
         chip = { x: lp.x, y: lp.y, w, h, ax: an.ax, ay: an.ay };
       }
-      const v = sapoFinalFrame({ table: mesa(), zone: zona, width: g.w, height: g.h,
+      const v = sapoFinalFrame({ table: laRonda(), zone: zona, width: g.w, height: g.h,
         portrait: S.portrait(), portraitLimit: tope, chip, target: selectedTarget(), closeUp: primerPlano });
       cam.lookAt(v.x, v.y, v.z, 3);
       return;
@@ -1000,12 +1095,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         z = close ? 1.25 : 1;
       } else if (cur.final) {
         if (tAll < cur.land) {
-          // Un acercamiento lento durante todo el último vuelo; en la tapada, recién en la segunda mitad.
+          // Un acercamiento lento, siempre al medio de la mesa: la cámara no sigue a la última argolla, así no dice adónde va.
           const f = clamp((tAll - cur.start) / cur.flight, 0, 1);
-          z = story.arc === "tapada" ? 1 + 0.6 * Math.max(0, f - 0.5) * 2 : 1 + 0.6 * f * f;
-          x = tok.x;
-          y = tok.y;
-          rate = 3 + 2 * f;
+          z = 1 + 0.12 * f * f;
+          rate = 3;
         } else {
           // El agujero de cerca y en la mitad de abajo: arriba entra el cartel del ganador.
           const q = P(cur.th.landing);
@@ -1048,25 +1141,19 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     cam.lookAt(v.x, v.y, z, rate);
   }
 
+  /** El sapo canta con la boca encendida desde que se larga la lluvia. */
+  const cantaElSapo = (): number => clamp((tAll - T_LAND - LLUEVE) / 0.2, 0, 1);
   /** La rana respira, parpadea y abre la boca cuando cae una argolla. */
   const croakAt = (): number => {
     let c = 0.1 + 0.06 * Math.max(0, Math.sin(tAll * 2.4));
-    const fin = tosses[tosses.length - 1];
-    if (labio && fin) {
-      const a = tAll - (fin.start + fin.flight * LABIO);
-      if (a >= 0 && a < 0.8) c = Math.max(c, 1 - a / 0.8);
+    // La última argolla: se la traga y la escupe, o le pega en la nariz.
+    for (const o of tosses) for (const p of o.camino) {
+      if (p.en === "cabeza") continue;
+      const a = tAll - (o.start + o.flight * p.u), dura = ((p.hasta ?? p.u) - p.u) * o.flight;
+      if (a >= -0.15 && a < dura + 0.5) c = Math.max(c, a < 0 ? 1 + a / 0.15 : a < dura - 0.12 && dura > 0 ? 0.25 : 1 - clamp((a - dura) / 0.5, 0, 1));
     }
-    // La rana se ríe con el golpe de la coronación, con la boca bien abierta.
-    const tGolpe = T_CROWN + FOCO.golpe / paceFactor();
-    if (tAll >= tGolpe) {
-      const a = tAll - tGolpe;
-      c = Math.max(c, clamp(1 - a / 2.4, 0, 1) * (0.8 + 0.2 * Math.sin(a * 18)));
-    }
-    for (const o of tosses) {
-      if (o.th.kind !== "hit" || tAll < o.land) continue;
-      const age = tAll - o.land;
-      c = Math.max(c, o.final ? clamp(1 - age / 2.2, 0, 1) * (0.75 + 0.25 * Math.sin(age * 16)) : clamp(1 - age / 0.9, 0, 1));
-    }
+    // Con la lluvia canta él también.
+    c = Math.max(c, cantaElSapo() * (0.78 + 0.22 * Math.sin(tAll * 13)));
     // La boca: se abre al tragar la argolla y se cierra después de escupirla.
     for (const o of tosses) {
       if (!o.th.boca || tAll < o.land) continue;
@@ -1278,31 +1365,71 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const out: ArgollaSapo[] = [];
     for (const o of tosses) {
       if (tAll < o.start - HANG_FIRST) continue;
-      const prevDone = o.i === 0 || (tosses[o.i - 1] as Toss).landed || tAll >= (tosses[o.i - 1] as Toss).end - 0.2;
+      const antes = tosses.filter((x) => x.i < o.i && x.start < o.start).pop(), prevDone = !antes || antes.landed || tAll >= antes.end - 0.2;
       if (tAll < o.start) {
-        // En la mano, esperando el tiro.
-        if (prevDone && o.start - tAll < (o.final ? HANG_FINAL : o.i === 0 ? HANG_FIRST : HANG_SMALL)) {
+        // En la mano, esperando el tiro. Del puñado de varios premios se ve una sola.
+        if (prevDone && (o.th.kind !== "hit" || o.final) && o.start - tAll < (o.final ? HANG_FINAL : o.i === 0 ? HANG_FIRST : HANG_SMALL)) {
           out.push({ estado: "mano", suelo: handPoint(), alto: 0, escala: 1, alfa: 1, u: 0, edad: 0, ultima: false, borde: null });
         }
         continue;
       }
-      if (tAll >= o.end && !(o.final && o.th.kind === "hit")) continue;
-      const tk = tokenAt(o, Math.min(tAll, o.end));
-      out.push({ estado: tk.st, suelo: tk.ground, alto: tk.height / g.sc, escala: tk.scale, alfa: tk.alpha, u: tk.u, edad: tk.edad, ultima: o.final, borde: tk.borde, suspenso: tk.suspenso });
+      if (tAll >= o.end && o.th.kind !== "hit") continue;
+      const tk = tokenAt(o, tAll);
+      out.push({ estado: tk.st, suelo: tk.ground, alto: tk.height / g.sc, escala: tk.scale, alfa: tk.alpha, u: tk.u, edad: tk.edad, ultima: o.final, borde: tk.borde, suspenso: tk.suspenso, ...(tk.posada ? { posada: true } : {}), ...(tk.st === "vuelo" && o.camino.length ? { camino: true } : {}), ...(tk.st === "corona" ? { agujero: o.slot } : {}) });
     }
     return out;
   }
 
-  /**
-   * El despeje del primer plano en el 3D: el estadio encaja la caja del aro (proyectada con la cámara 3D que va a dibujar)
-   * entre el cartel y el relator moviendo la escena; la cámara del 3D sale de la escena, así que se devuelve la nueva.
-   */
-  const encajar3D = (caja: Caja): Camara2D | null => {
-    const x = S.scene.position.x, y = S.scene.position.y, z = S.scene.scale.x;
-    S.despejarGanador(caja, HOLGURA_3D);
-    if (S.scene.position.x === x && S.scene.position.y === y && S.scene.scale.x === z) return null;
-    return entradaBase(S, tAll).cam;
-  };
+  /** Quiénes son y dónde van en el patio. */
+  const listaDelPatio = auditaCon("sin-gente") ? null : { nombres: names, mesa: enLaMesa, saltan: alAgua };
+  /** El coro este cuadro: qué hace cada ranita, quiénes están en la fuente y cuánto llueve. */
+  function coro3(): CoroSapo {
+    const e = esperaDe(coro, tAll), x = tAll - T_LAND, golpe = tGolpe >= 0 ? tAll - tGolpe : -1;
+    const puestas = tosses.filter((o) => o.th.kind === "hit" && tAll >= o.land);
+    const mira = puestas.length ? (L.holes[(puestas[puestas.length - 1] as Toss).slot] as Point) : null;
+    const vuela = tosses.find((o) => o.final && tAll >= o.start && tAll < o.land);
+    const sigue = vuela ? tokenAt(vuela, tAll).ground : null;
+    const mesa = L.holes.map((_, s): RanitaDeLaMesa => {
+      const suya = puestas.find((o) => o.slot === s), color = colorDe(whoAt(s));
+      if (suya) return { ...gestoDeCorona(suya.land, tAll, tGolpe), color, esta: true, cayo: suya.land, crece: creceEn(s, tAll) };
+      const q = gestoRanita(s, tAll, coro, enLaMadera);
+      // La argolla que pasa por su cabeza la hunde un poco. Es lo mismo para todas, se quede o no.
+      if (vuela) for (const p of vuela.camino) {
+        if (p.slot !== s || p.u >= 1) continue;
+        const a = tAll - (vuela.start + vuela.flight * p.u), dura = ((p.hasta ?? p.u) - p.u) * vuela.flight;
+        if (a >= 0 && a < dura + 0.28) q.sube -= a < dura ? 0.1 : 0.22 * Math.sin((Math.PI * (a - dura)) / 0.28);
+        if (dura > 0 && a >= 0 && a < dura) q.menea += 0.13 * Math.sin(a * 16);
+      }
+      const h = L.holes[s] as Point;
+      return { ...q, mira: mira ?? (sigue && Math.hypot(sigue.x - h.x, sigue.y - h.y) > 0.2 ? sigue : q.mira), color, esta: tAll >= (coro.nace[s] as number) && tAll < (saltaAt.get(s) ?? Infinity), luz: 0 };
+    });
+    const fuente = alAgua.filter((a) => tAll >= a.sale).map((a, k): RanitaDeLaFuente => {
+      const llego = tAll >= a.sale + SALTO_A_LA_FUENTE + 0.2;
+      const alegre = llego && (x >= AL_AGUA[1] || tAll < T_SEATED) ? Math.max(0, Math.sin((tAll - k * PASO_DEL_CORO) * 5.2)) * (x > 0 ? 0.95 : 0.7) : 0;
+      const fiesta = golpe >= 0 ? fiestaDeLaFuente(k, golpe) : null;
+      return {
+        color: colorDe(a.quien), sale: a.sale, desde: a.agujero >= 0 ? { agujero: a.agujero } : { pantalla: gridAt[a.quien] as Point },
+        canta: fiesta?.canta ?? Math.max(llego ? contesta(k, tAll, e) : 0, alegre), salta: fiesta?.salta ?? 0,
+      };
+    });
+    const suave = (v: number): number => ease.inOutCubic(clamp(v, 0, 1));
+    return {
+      mesa, fuente, total: alAgua.length,
+      publico: listaDelPatio && { ...listaDelPatio, vuelan: T_FLY, canta: e && tAll < e.hasta - (e.ultima ? SILENCIO : 0.05) ? e.desde : -1 },
+      croares: [
+        ...puestas.filter((o) => tAll >= o.land + CROAC).map((o) => ({ agujero: o.slot, t: o.land + CROAC })),
+        ...(tGolpe >= 0 ? [{ agujero: (tosses[tosses.length - 1] as Toss).slot, t: tGolpe }] : []),
+      ],
+      cielo: {
+        // Con cada espera se nubla un poco más. Primero caen unas gotas, y después llueve.
+        nublado: x >= 0 ? 0.62 + 0.38 * suave(x) : clamp((tAll - T_SEATED) / Math.max(1, T_LAND - T_SEATED), 0, 1) * 0.62,
+        llueve: 0.14 * suave((tAll - T_GOTAS - CROAC) / 0.25) + 0.86 * suave((x - LLUEVE) / 0.4),
+        mojado: suave((x - LLUEVE) / 0.9),
+        arcoiris: suave((x - LLUEVE - 0.35) / 0.8),
+      },
+      llueveDesde: x >= LLUEVE ? T_LAND + LLUEVE : -1,
+    };
+  }
 
   /** Pasa el cuadro al 3D: lo que el 2D ya puso, sin recalcular nada. */
   function frame3D(agujeros: AgujeroSapo[]): void {
@@ -1315,11 +1442,12 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       visible: !crowned, punto: hand, swing: impulsoMano(), manga: S.color(2), flex: flexMano(), fase: faseLanzamiento(),
     };
     const golpes = tosses
-      .filter((o) => !o.th.boca && tAll >= o.land && tAll - o.land < 0.8)
+      .filter((o) => !o.th.boca && o.th.kind !== "hit" && tAll >= o.land && tAll - o.land < 0.8)
       .map((o) => ({ t: o.land, punto: o.th.landing, fuerza: o.th.kind === "near" ? 0.6 : o.final ? 1 : 0.85 }));
     v3.frame({
       ...entradaBase(S, tAll),
       puente,
+      coro: coro3(),
       mesa: { cx: g.cx, cy: g.cy, sc: g.sc, tilt: g.tilt },
       trazo: { holes: L.holes, holeR: L.holeR, frogR: L.frogR, tableR: L.tableR },
       radio: g.br / g.sc,
@@ -1328,9 +1456,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         boca: croakAt(),
         ojo: ojoAbierto(),
         garganta: 1 + 0.06 * Math.max(0, Math.sin(tAll * 5)),
-        labio: labio && tAll >= ultimo.start + ultimo.flight * LABIO ? tAll - (ultimo.start + ultimo.flight * LABIO) : -1,
+        labio: pegaEnElSapo >= 0 && tAll >= pegaEnElSapo ? tAll - pegaEnElSapo : -1,
         mira: crowned ? (L.holes[ultimo.slot] as Point) : null,
         quieta: tAll >= T_LAND - 0.4 && tAll < T_LAND,
+        luz: cantaElSapo(),
       },
       mano: mn,
       argollas: argollas3(),
@@ -1338,36 +1467,75 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       tension: empujeDado ? clamp((tAll - T_EMPUJE) / Math.max(0.5, T_CROWN - T_EMPUJE), 0, 1) : 0,
       golpe: tGolpe,
       adentro: tAll >= ultimo.land ? ultimo.land : -1,
-      primerPlano: sapoPrimerPlano3D(finalCloseUp(), tAll - T_LAND),
-      encajar: finalCloseUp() ? encajar3D : undefined,
+      zona: zonaFinal(),
     });
   }
 
-  /** Los rayos del agujero ganador, en la pantalla, sobre lo que la cámara 3D ve (en el 2D van en la escena). */
-  function rayos3D(): void {
-    const fin = tosses[tosses.length - 1] as Toss;
-    const age = tAll - fin.land;
-    if (age < 0 || age >= 0.7) return;
-    const h = L.holes[fin.slot] as Point;
-    const c = aPant(h);
-    const ex = aPant({ x: h.x + L.holeR, y: h.y }), ey = aPant({ x: h.x, y: h.y + L.holeR });
-    const rx = Math.abs(ex.x - c.x), ry = Math.abs(ey.y - c.y);
-    const e = ease.outCubic(age / 0.7);
-    for (let r = 0; r < 12; r++) {
-      const a = (r / 12) * Math.PI * 2;
-      const r0 = 1.3 + 0.4 * e, r1 = 1.6 + 1.6 * e;
-      fxS.moveTo(c.x + Math.cos(a) * r0 * rx, c.y + Math.sin(a) * r0 * ry)
-        .lineTo(c.x + Math.cos(a) * r1 * rx, c.y + Math.sin(a) * r1 * ry)
-        .stroke({ width: 5 * g.k, color: YELLOW, alpha: 1 - age / 0.7, cap: "round" });
-    }
+  /** Cuándo pega la última argolla en la nariz del sapo, o -1 si se la traga. */
+  const pegaEnElSapo = ((): number => {
+    const o = tosses[tosses.length - 1] as Toss, p = o.camino[0];
+    return p?.en === "sapo" ? o.start + o.flight * p.u : -1;
+  })();
+
+  /** El coro en el 2D: la misma historia que cuenta el 3D, con lo mínimo. */
+  function drawCoro(): void {
+    const c = coro3();
+    const e: EscenaDelCoro = {
+      P, sc: g.sc, tilt: g.tilt, k: g.k, trazo: L, parado: S.portrait(), fuente: fuente2D(), ancho: g.w, alto: g.h, noche: S.dark,
+      aEscena: (p) => S.scene.toLocal(p), t: tAll,
+    };
+    pintarCoro(coroG, c, e);
+    pintarLluvia(lluviaG, c.cielo.llueve, e);
+  }
+
+  /** El tamaño de la ficha de una coronada: más grande que las de la mesa, o como ellas si son varias, para que entren todas. */
+  const escalaDeCoronada = (): number => (total > 1 ? labelScale() : S.portrait() ? 1.1 * labelScale() : 1.35);
+  /** Lo que ocupa en la pantalla la ranita coronada del agujero `s`, con su corona: a esta hora, o ya crecida del todo con `hasta` en Infinity. */
+  const cajaDeCoronada = (s: number, hasta = tAll): Lugar => {
+    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(S.portrait()) * creceEn(s, tAll, hasta), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
+    return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: aPant(h, ALTO_DE_CORONADA * r).y, y1: Math.max(a.y, b.y) + 4 * g.k };
+  };
+  /** Lo que ocupa una que sigue sentada, sin corona. */
+  const cajaDeSentada = (s: number): Lugar => {
+    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(S.portrait()), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
+    return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: aPant(h, 1.75 * r).y, y1: Math.max(a.y, b.y) };
+  };
+  /** La ranita del primer premio, con su corona, desde que la tiene: para el auditor del cartel. */
+  const coronadaEnPantalla = (): Caja | null => {
+    if (tAll < T_LAND) return null;
+    const c = cajaDeCoronada((tosses[tosses.length - 1] as Toss).slot);
+    return { x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0 };
+  };
+  /** Le busca lugar a la ficha de cada coronada, del primer puesto para abajo. La que quedó fuera de cuadro no va: sería el nombre de otra cosa. */
+  function acomodarCoronadas(lit: ReadonlyMap<number, number>, sentadas: readonly Lugar[]): void {
+    if (!lit.size || crowned || finalCloseUp() || (acomodadas.cuantas === lit.size && tAll >= acomodadas.t && tAll - acomodadas.t < 0.1)) return;
+    // Con la cámara ya quieta en la toma del final hay más lugar: una sola vez, la que iba con su número prueba otra vez con su nombre.
+    const quieta = T_LAND + 0.9;
+    if (tAll >= quieta && acomodadas.t < quieta) conLoJusto.clear();
+    acomodadas = { t: tAll, cuantas: lit.size };
+    const m = 7 * g.k, ve = { x0: 4 + m, x1: g.w - 4 - m, y0: S.top() + m, y1: g.h - S.bottom() - m }, e = escalaDeCoronada();
+    const suyas = premiadas.map((i) => ({ i, s: slotOfName.get(i) as number })).filter(({ s }) => lit.has(s)).map(({ i, s }) => {
+      const mide = (c: Container): { w: number; alto: number } => ({ w: (c.width / Math.max(1e-6, c.scale.x)) * e, alto: (c.height / Math.max(1e-6, c.scale.y)) * e }), corta = soloNumero.get(s);
+      const suya = mide(conNumero.get(s) ?? (chips[i] as Container)), q = nombreEnEl3D(L.holes[s] as Point, L.holeR, S.portrait()), p = aPant(q, q.alto), a = anchorOf(s);
+      return { s, rana: cajaDeCoronada(s, Infinity), ...suya, ...(sentadas.length ? { sitio: { x0: p.x - suya.w * a.ax, y0: p.y - suya.alto * a.ay } } : {}), antes: suFicha.get(s)?.lado, corta: corta && { ...mide(corta), ya: conLoJusto.has(s) } };
+    }).filter(({ rana: r }) => r.x1 > ve.x0 && r.x0 < ve.x1 && r.y1 > ve.y0 && r.y0 < ve.y1);
+    suFicha.clear();
+    acomodarFichas(suyas, 2 * m, ve, puente.caras?.() ?? [], sentadas).forEach((l, j) => {
+      const { s, rana } = suyas[j] as (typeof suyas)[number];
+      if (l?.corta) conLoJusto.add(s);
+      if (l) suFicha.set(s, { lado: l.lado, x: (l.x0 + l.x1 - rana.x0 - rana.x1) / 2, y: l.y1 - aPant(L.holes[s] as Point).y });
+    });
   }
 
   function draw(): void {
     const k = g.k;
+    coroG.clear();
+    lluviaG.clear();
     if (!v3) {
       drawBox();
       drawFrog();
       drawHand();
+      drawCoro();
     }
     winnerTargetG.clear();
     fx.clear();
@@ -1410,48 +1578,53 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     // El 3D dibuja la mesa antes que los nombres: ellos se anclan a donde su cámara ve cada aro.
     if (v3) {
       frame3D(ag3);
-      rayos3D();
     }
 
     // Los nombres: primero en la grilla de la clasificatoria, después volando a su agujero, y ahí se quedan.
     const ls = labelScale();
+    // Mientras falta la última, las demás siguen sentadas con su nombre: la ficha de una coronada no les va encima.
+    const sentadas = tAll < T_LAND + 0.35 ? L.holes.flatMap((_, s) => (lit.has(s) || !fichas.has(s) ? [] : [fichas.get(s) as Lugar, cajaDeSentada(s)])) : [];
     fichas.clear();
-    names.forEach((_, i) => {
+    const suSlot = (tosses[tosses.length - 1] as Toss).slot;
+    const paso = Math.max(0, tAll - dibujado) / 0.15;
+    dibujado = tAll;
+    acomodarCoronadas(lit, sentadas);
+    enOrden.forEach((i) => {
       const c = chips[i] as Container;
       const slot = slotOfName.get(i);
       const enter = clamp((tAll - (i / Math.max(1, all)) * 0.5) / 0.35, 0, 1);
       const grid = gridAt[i] as Point;
       if (slot === undefined) {
-        // Se va en su oleada: se tacha, cae y se apaga.
-        const at = goneAt.get(i) ?? 0;
-        const age = tAll - at;
-        c.visible = enter > 0 && age < 0.7;
+        // En su oleada, el nombre se encoge y de ahí sale su ranita, que salta a la fuente.
+        const age = tAll - (goneAt.get(i) ?? 0);
+        const queda = 1 - clamp(age / 0.16, 0, 1) ** 3;
+        c.visible = enter > 0 && queda > 0.02;
         if (!c.visible) return;
-        c.scale.set(gridScale * ease.outBack(enter));
-        c.alpha = clamp(1 - Math.max(0, age - 0.25) / 0.45, 0, 1);
-        const cy = grid.y + Math.max(0, age - 0.2) * 70 * k;
-        c.position.set(grid.x - c.width / 2, cy);
-        if (age > 0) {
-          const f = clamp(age / 0.18, 0, 1);
-          strikeG.moveTo(grid.x - c.width / 2, cy).lineTo(grid.x - c.width / 2 + c.width * f, cy).stroke({ width: 3 * k, color: 0xd52b1e, alpha: c.alpha });
-        }
+        c.scale.set(gridScale * ease.outBack(enter) * queda);
+        c.position.set(grid.x - c.width / 2, grid.y);
         return;
       }
-      const ganador = lit.get(slot) === 1;
+      const ganador = lit.has(slot);
       const sit = S.portrait() ? sentados[i] : undefined;
       // En el primer plano el nombre completo lo pone el estadio (`despejarGanador`) hasta que se lee el cartel: el chip
       // abreviado de la mesa no lo reemplaza.
-      if (finalCloseUp() || (crowned && !ganador)) {
+      // La que ya saltó a la fuente se lleva su nombre, y con el golpe se van también las fichas de las coronadas: manda el cartel.
+      const deNumero = soloNumero.get(slot), numerada = conLoJusto.has(slot) ? deNumero : conNumero.get(slot), laOtra = conLoJusto.has(slot) ? conNumero.get(slot) : deNumero;
+      if (laOtra) laOtra.visible = false;
+      if (finalCloseUp() || crowned || tAll >= (saltaAt.get(slot) ?? Infinity)) {
         c.visible = false;
         if (sit) sit.visible = false;
+        if (numerada) numerada.visible = false;
         return;
       }
-      const q = aPant(labelAt(slot));
+      const hoyo = L.holes[slot] as Point, sitio = nombreEnEl3D(hoyo, L.holeR, S.portrait());
+      const q = aPant(sitio, sitio.alto);
       const u = ease.inOutCubic(clamp((tAll - flyAt(slot)) / Q_FLY, 0, 1));
       // En un celular, ya sentado el nombre es el chip compacto; antes de sentarse, y el del ganador, el de siempre con su cara.
       const llegado = !!sit && !ganador && u >= 1;
-      const cc = llegado ? (sit as Container) : c;
+      const cc = llegado ? (sit as Container) : ganador && numerada ? numerada : c;
       if (sit) (llegado ? c : sit).visible = false;
+      if (cc === numerada) c.visible = false;
       cc.visible = enter > 0;
       // El que no entra entre su punto y el borde se achica, en vez de volver
       // sobre su agujero. Se mide sin zoom: con la cámara cerca se achicaban
@@ -1460,27 +1633,30 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       // vecino (el "Va" de la revisión visual del 21 de octubre de 2026).
       const an0 = anchorOf(slot);
       const encoge = ganador ? 1 : encogeSentado(slot, i);
-      // El ganador conserva la letra grande de antes: en horizontal, 1,45 sobre la base.
-      // En un celular el ganador va sobre su aro y no puede ser tan grande: con
-      // 1,1 no toca los aros de los vecinos.
-      const sc = (gridScale + ((ganador && !S.portrait() ? 1.45 : ls * encoge) - gridScale) * u) * (ganador ? (S.portrait() ? 1.1 : 1.3) : 1);
+      // La de la corona, un poco más grande, y separada: no la tapa.
+      const sc = (gridScale + ((ganador ? escalaDeCoronada() : ls * encoge) - gridScale) * u);
       cc.scale.set(sc * (u > 0 ? 1 : ease.outBack(enter)));
       let an = an0;
       let qx = q.x, qy = q.y;
-      if (ganador && S.portrait()) {
-        // En un celular el chip grande del ganador no entra al lado de su agujero, y
-        // debajo tapaba los aros de los dos vecinos (revisión visual, 20 de octubre
-        // de 2026). Va centrado sobre el aro de su propio agujero: ahí no cubre a nadie más.
-        const fin = tosses[tosses.length - 1] as Toss;
-        const f = ease.outCubic(clamp((tAll - fin.land) / 0.35, 0, 1));
-        const d = aPant(L.holes[slot] as Point);
-        qx = q.x + (d.x - q.x) * f;
-        qy = q.y + (d.y - q.y) * f;
-        an = { ax: an.ax + (0.5 - an.ax) * f, ay: an.ay + (0.5 - an.ay) * f };
+      if (ganador) {
+        // Pegada a su ranita, donde no le tape la cara a nadie ni pise a las otras (`acomodarFichas`).
+        const fin = tosses.find((o) => o.th.kind === "hit" && o.slot === slot) as Toss, f = ease.outCubic(clamp((tAll - fin.land) / 0.35, 0, 1));
+        const suya = cajaDeCoronada(slot), x = (suya.x0 + suya.x1) / 2, va = suFicha.get(slot), antes = suLado.get(slot);
+        if (va) {
+          // Si le toca correrse, se corre: no salta de un lado al otro.
+          const w = antes ? Math.min(1, paso) : 1, de = antes ?? va;
+          suLado.set(slot, { x: de.x + (va.x - de.x) * w, y: de.y + (va.y - de.y) * w });
+        }
+        const piso = aPant(hoyo).y, alLado = suLado.get(slot) ?? { x: 0, y: suya.y0 - 14 * k - piso }, visto = seVe.get(slot) ?? 1;
+        seVe.set(slot, visto + clamp((va ? 1 : 0) - visto, -paso, paso));
+        qx = q.x + (x + alLado.x - q.x) * f;
+        qy = q.y + (piso + alLado.y - q.y) * f;
+        an = { ax: an.ax + (0.5 - an.ax) * f, ay: an.ay + (1 - an.ay) * f };
       }
       // En la grilla va centrado; al llegar, anclado por su borde de adentro.
       const tx = qx - cc.width * an.ax, ty = qy + cc.height * (0.5 - an.ay);
-      const x = grid.x - cc.width / 2 + (tx - (grid.x - cc.width / 2)) * u, y = grid.y + (ty - grid.y) * u - Math.sin(Math.PI * u) * 40 * k;
+      const x = grid.x - cc.width / 2 + (tx - (grid.x - cc.width / 2)) * u;
+      const y = grid.y + (ty - grid.y) * u - Math.sin(Math.PI * u) * 40 * k;
       const xx = clamp(x, 4, Math.max(4, g.w - cc.width - 4));
       cc.position.set(xx, y);
       // La destacada va por encima de las vecinas: una ficha de al lado le tapaba la última letra.
@@ -1488,15 +1664,22 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       if (cc.visible && cc.alpha > 0) fichas.set(slot, { x0: xx, x1: xx + cc.width, y0: y - cc.height / 2, y1: y + cc.height / 2 });
       // Con la cámara cerca, el nombre que quedaría cortado contra el borde se
       // apaga en vez de arrastrarse encima de los agujeros o de la rana.
-      cc.alpha = ganador || u < 1 || (Math.abs(xx - x) < 6 * k && qx > 0 && qx < g.w) ? 1 : 0;
-      if (ganador) {
-        glowG.roundRect(cc.x - 7 * k, cc.y - cc.height / 2 - 7 * k, cc.width + 14 * k, cc.height + 14 * k, 10 * k).fill({ color: YELLOW, alpha: 0.9 });
+      const seApaga = ganador ? 1 : 1 - clamp((tAll - T_LAND - 0.12) / 0.25, 0, 1);
+      cc.alpha = seApaga * (ganador ? (seVe.get(slot) as number) : 1) * ((ganador && slot === suSlot) || u < 1 || (Math.abs(xx - x) < (llegado ? 12 : 6) * k && qx > 0 && qx < g.w) ? 1 : 0);
+      if (ganador && cc.alpha > 0 && cc.y + cc.height / 2 < g.h - S.bottom()) {
+        glowG.roundRect(cc.x - 7 * k, cc.y - cc.height / 2 - 7 * k, cc.width + 14 * k, cc.height + 14 * k, 10 * k).fill({ color: YELLOW, alpha: 0.9 * cc.alpha });
+        // Con varias coronadas, cada ficha dice de quién es: lleva un borde del color de su ranita y un pico que la señala.
+        if (total > 1) {
+          const caja = { x0: cc.x - 7 * k, x1: cc.x + cc.width + 7 * k, y0: cc.y - cc.height / 2 - 7 * k, y1: cc.y + cc.height / 2 + 7 * k }, pico = picoDeLaFicha(caja, cajaDeCoronada(slot), 7 * k);
+          if (pico) glowG.poly(pico.flatMap((p) => [p.x, p.y])).fill({ color: YELLOW, alpha: 0.9 * cc.alpha }).stroke({ width: 1.5 * k, color: INK, alpha: cc.alpha });
+          glowG.roundRect(caja.x0 + 2 * k, caja.y0 + 2 * k, caja.x1 - caja.x0 - 4 * k, caja.y1 - caja.y0 - 4 * k, 8 * k).fill({ color: colorDe(i), alpha: cc.alpha });
+        }
       }
     });
 
     for (const o of tosses) {
       if (tAll < o.start - HANG_FIRST) continue;
-      const prevDone = o.i === 0 || (tosses[o.i - 1] as Toss).landed || tAll >= (tosses[o.i - 1] as Toss).end - 0.2;
+      const antes = tosses.filter((x) => x.i < o.i && x.start < o.start).pop(), prevDone = !antes || antes.landed || tAll >= antes.end - 0.2;
       if (tAll < o.start) {
         // En la mano, esperando el tiro.
         if (!v3 && prevDone && o.start - tAll < (o.final ? HANG_FINAL : o.i === 0 ? HANG_FIRST : HANG_SMALL)) {
@@ -1509,10 +1692,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         }
         continue;
       }
-      if (tAll >= o.end && !(o.final && o.th.kind === "hit")) continue;
+      if (tAll >= o.end && o.th.kind !== "hit") continue;
       const tk = tokenAt(o, Math.min(tAll, o.end));
       if (tAll < o.land) {
-        if (v3) continue;
+        if (v3 || tk.alpha <= 0.01) continue;
         const sh = P(tk.ground);
         const sz = g.br * (1 - clamp(tk.height / (g.sc * 2), 0, 0.5));
         fx.ellipse(sh.x, sh.y + g.br * 0.5, sz, sz * g.tilt).fill({ color: INK, alpha: 0.35 });
@@ -1540,61 +1723,31 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     }
 
     // El contador de la casa: cuántos quedan en la clasificatoria, después los agujeros o el ganador de turno.
-    let turn = 0;
-    for (const o of tosses) if (tAll >= o.start - 0.7) turn = o.th.turn;
     const started = tAll >= (tosses[0] as Toss).start - 0.7;
     const quedan = all - waves.reduce((a, w, wi) => a + (tAll >= Q_SHOW + wi * Q_WAVE + 0.6 ? w.length : 0), 0);
-    // «QUEDAN 14 DE 18» (primero los de la clasificatoria, después los de la mesa, que bajan con cada medalla) y,
-    // debajo, una marca por persona: un chico cuenta las encendidas sin leer. Con varios premios el texto es el de la cuenta de premios.
-    const resueltos = tosses.reduce((a, o) => a + (o.th.kind === "hit" && !o.final && tAll >= o.land + SINK ? 1 : 0), 0);
-    const siguen = !started && tAll < T_FLY && all > holes ? quedan : Math.max(1, holes - resueltos);
-    counter.text = started && total > 1
-      ? T[getLang()].cSapTally(premioDe(turn), total).toUpperCase()
-      : `${t("marcadorQuedan")}  ${siguen} ${t("marcadorDe")} ${all}`;
+    // «QUEDAN 14 DE 18» (primero los de la clasificatoria, después las de la mesa) y, debajo, una marca por persona: un chico cuenta
+    // las encendidas sin leer.
+    // Con la última corona puesta, cada una que salta a la fuente se descuenta: al final quedan las que ganaron.
+    const enPie = L.holes.length - [...saltaAt.values()].filter((sale) => tAll >= sale).length;
+    const siguen = !started && tAll < T_FLY && all > holes ? quedan : enPie;
+    counter.text = textoDelContador(`${t(siguen === 1 ? "marcadorQueda" : "marcadorQuedan")}  ${siguen} ${t("marcadorDe")} ${all}`);
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
-    counterBox.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(0x221a33).stroke({ width: 3 * k, color: INK });
-    pintarMarcas(marcasG, { total: all, quedan: siguen, k, w: g.w });
+    cajaDelContador(counterBox, bw, bh, k);
+    pintarMarcas(marcasG, { total: all, quedan: siguen, k, w: g.w, anchoMax: anchoMarcas() });
     counterG.position.set(22 * k, S.top() + 10 * k);
     counterG.visible = !crowned && !finalCloseUp();
     // El encuadre le deja su lugar (`contadorBajo`) y ya no se apaga con el zoom: solo si una ficha le queda justo debajo, que
     // pasa con la cámara cerca o mientras va hacia el último agujero. El nombre de una persona importa más que la cuenta.
-    const cajaContador = { x0: 22 * k, y0: S.top() + 10 * k, x1: 22 * k + Math.max(bw, reservaDeMarcas(all, k, g.w).ancho) + 5 * k, y1: contadorBajo() };
+    const cajaContador = { x0: 22 * k, y0: S.top() + 10 * k, x1: 22 * k + Math.max(bw, reservaDeMarcas(all, k, g.w, anchoMarcas()).ancho) + 5 * k, y1: contadorBajo() };
     counterG.alpha = [...fichas.values()].some((f) => f.x1 > cajaContador.x0 && f.x0 < cajaContador.x1 && f.y1 > cajaContador.y0 && f.y0 < cajaContador.y1) ? 0 : 1;
 
-    // Los agujeros ya ocupados: una medalla con el orden (o una tilde con un solo ganador).
-    for (const o of tosses) {
-      if (o.th.kind !== "hit" || tAll < o.land + SINK || crowned) continue;
-      const hh = L.holes[o.slot] as Point;
-      const p = aPant({ x: hh.x + L.holeR * 0.95, y: hh.y - L.holeR * 1.1 }, 0.03);
-      const br = Math.max(9 * k, 12 * k);
-      // La insignia no va sobre ninguna ficha: si cae encima, se corre afuera, junto a la propia.
-      const q = insigniaLibre(p, br, o.slot);
-      p.x = q.x;
-      p.y = q.y;
-      strikeG.circle(p.x, p.y, br).fill(YELLOW).stroke({ width: 2 * k, color: INK });
-      if (total > 1) {
-        let b = badgeOf.get(o.th.turn);
-        if (!b) {
-          b = S.text(`${premioDe(o.th.turn)}`, { fontSize: br * 1.3, fontWeight: "900", fill: INK });
-          b.anchor.set(0.5);
-          badgeOf.set(o.th.turn, b);
-          badgeLayer.addChild(b);
-        }
-        b.position.set(p.x, p.y);
-      } else {
-        strikeG.moveTo(p.x - br * 0.45, p.y).lineTo(p.x - br * 0.1, p.y + br * 0.35).lineTo(p.x + br * 0.5, p.y - br * 0.35).stroke({ width: 2.5 * k, color: INK });
-      }
-    }
-    badgeLayer.visible = !crowned;
-
-    // "¡Casi!" al lado de la argolla que bailó en el borde. En la interfaz, para que no se borronee con la cámara.
+    // "¡Casi!" arriba de la ranita que tiene la argolla en su borde. En la interfaz, para que no se borronee con la cámara.
     almostG.alpha = 0;
     for (const o of tosses) {
       if (o.th.kind !== "near" || tAll < o.land || tAll >= o.land + AFTER_NEAR) continue;
       const age = tAll - o.land;
-      // Entre la argolla y la rana: afuera quedaba encima del nombre del vecino.
-      const q = aPant({ x: o.th.landing.x * 0.55, y: o.th.landing.y * 0.55 }, 0.05);
+      const q = aPant(L.holes[o.th.rimSlot as number] as Point, 0.36);
       almostG.position.set(q.x, q.y - 6 * k * ease.outCubic(clamp(age / 0.3, 0, 1)));
       almostG.rotation = -0.08;
       almostG.alpha = clamp(age / 0.15, 0, 1) * clamp((AFTER_NEAR - age) / 0.3, 0, 1);
@@ -1622,7 +1775,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       y1 = Math.max(y1, c.y + c.height / 2);
     }
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  }, selectedTargetOnScreen, () => sapoEstadoGanador(tAll, T_CROWN));
+  }, () => (v3 ? coronadaEnPantalla() : selectedTargetOnScreen()), () => sapoEstadoGanador(tAll, T_CROWN));
 
   // `?auditar=nino`: la prueba del niño (`scripts/audit-nino.mjs`) lee del plan quiénes siguen, adónde mirar, cuánto falta y qué pasó. Solo lee.
   const planNino = {
@@ -1636,6 +1789,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       ...(o.th.kind === "hit" ? { persona: whoAt(o.slot) } : {}),
       ...(o.th.kind === "near" && o.th.rimSlot !== undefined ? { borde: whoAt(o.th.rimSlot) } : {}),
     })),
+    alAgua: [...saltaAt].map(([s, at]) => ({ persona: whoAt(s), at })),
     duracion: T_CROWN + FOCO.golpe / paceFactor(),
   };
   exponerNino({
@@ -1644,7 +1798,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     t: () => tAll,
     verdad: () => {
       const r = respuestasSapo(planNino, tAll);
-      // Adónde mirar es lo que decide la cámara: la grilla de los nombres mientras se tachan, la argolla cuando vuela o baila, el agujero cuando entra, y si no la mesa.
+      // Adónde mirar es lo que decide la cámara: la grilla de los nombres mientras saltan a la fuente, la argolla cuando vuela o baila, el agujero cuando entra, y si no la mesa.
       let p: Point;
       const ultimo = tosses[tosses.length - 1] as Toss;
       const vuela = tosses.find((o) => tAll >= o.start && tAll < o.end);
@@ -1662,6 +1816,13 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     },
   });
 
+  // La gente, los programas de la placa y las texturas se arman antes de que el reloj corra, mientras la sala lee la tarjeta, y de a partes:
+  // todo junto en el primer cuadro dejaba la pantalla quieta justo al empezar.
+  if (v3?.preparar) {
+    await v3.preparar({ publico: listaDelPatio, total: alAgua.length });
+    await tres?.respiro?.();
+    if (cerrado) return;
+  }
   S.run((dt, now) => {
     tAll += dt;
     // El empuje del zoom de emoción: lento, desde la última argolla hasta la
@@ -1683,16 +1844,14 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     aim();
     cam.update(dt);
     cam.apply(S.scene, S.sw(), S.sh(), now);
-    // En el 3D el despeje del primer plano va dentro del cuadro 3D, antes de dibujar: el cartel ya tiene que tener la pose
-    // de este cuadro (el foco se vuelve a apuntar abajo, con lo que dibujó la cámara 3D).
-    const cerca3D = !!v3 && finalCloseUp();
-    if (cerca3D && tAll >= T_CROWN) crownUI.at(tAll - T_CROWN, true, focoDelAgujero());
     draw();
-    if (!cerca3D && tAll >= T_CROWN) crownUI.at(tAll - T_CROWN, true, focoDelAgujero());
+    const caras = S.palabra.viva(tAll) ? (puente.caras?.() ?? []).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0 })) : [];
+    S.palabra.cuadro(tAll, [...caras, ...(counterG.visible ? [{ x: 22 * g.k, y: S.top(), w: Math.max(counterG.width, reservaDeMarcas(all, g.k, g.w, anchoMarcas()).ancho), h: contadorBajo() - S.top() }] : [])], S.portrait() ? undefined : aPant({ x: 0, y: 0.4 }));
+    if (tAll >= T_CROWN) crownUI.at(tAll - T_CROWN, true, focoDelAgujero());
     const cuerpo = selectedTargetOnScreen();
     if (cuerpo) {
       // El cartel y el relator ya tienen la pose de este cuadro: el estadio reserva el nombre completo y solo achica si no cabe.
-      if (!v3) S.despejarGanador(cuerpo);
+      S.despejarGanador(cuerpo);
       if (tAll >= T_CROWN) crownUI.enfocar?.(focoDelAgujero());
     }
     if (tHold >= WINNER_HOLD + FOCO.placa) {

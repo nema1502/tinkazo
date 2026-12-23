@@ -9,6 +9,7 @@
  * Todo lo que falla (la búsqueda, el envío) se traga y deja solo un código fijo en el registro: quien gana se entera igual
  * por su celular, por la pantalla y por el aviso del stand.
  */
+import { DIRECCION, PARRAFO, TECLA, carta, paginaHtml } from "../../patrocinio/src/correo-bienvenida";
 import { POLLAR_SERVIDOR, haciaServidorFijo } from "../../patrocinio/src/servidores";
 import type { Fetch } from "../../patrocinio/src/servidores";
 import { SITIO, esCuentaValida } from "./logica";
@@ -345,6 +346,8 @@ export function marcaDeCorreoPrendida(env: VariablesDeCorreo): boolean {
   return env.CORREO_MARCA === "1" && correoPrendido(env);
 }
 
+const CHICO = "font-size:14px;line-height:1.5;margin:0 0 16px;";
+
 /** El asunto, el texto plano y el HTML. El HTML lleva todo escapado, sin imágenes de afuera y sin nada que rastree. */
 export function textoDelCorreo(idioma: IdiomaDelCorreo, datos: DatosDelTexto): ContenidoDelCorreo {
   const p = PALABRAS[idioma];
@@ -358,29 +361,15 @@ export function textoDelCorreo(idioma: IdiomaDelCorreo, datos: DatosDelTexto): C
   const ganaste = llenar(p.ganaste, { premio, empresa });
   const texto = [saludo, "", ganaste, "", pedido, datos.enlace, "", ayuda, "", p.cierre].join("\n");
   const enlace = escaparHtml(datos.enlace);
-  const parrafo = "font-size:17px;line-height:1.5;margin:0 0 16px;";
-  const chico = "font-size:14px;line-height:1.5;margin:0 0 16px;";
-  const boton =
-    "display:inline-block;padding:16px 28px;background:#1f1b16;color:#ffffff;font-size:18px;" +
-    "font-weight:bold;text-decoration:none;border-radius:10px;";
-  const html = [
-    "<!doctype html>",
-    `<html lang="${idioma}">`,
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escaparHtml(asunto)}</title></head>`,
-    '<body style="margin:0;padding:24px;background:#f6f4ef;font-family:Arial,Helvetica,sans-serif;color:#1f1b16;">',
-    '<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:24px;border-radius:12px;">',
-    `<p style="${parrafo}">${escaparHtml(saludo)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(ganaste)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(pedido)}</p>`,
-    `<p style="margin:24px 0;"><a href="${enlace}" style="${boton}">${escaparHtml(p.boton)}</a></p>`,
-    `<p style="${chico}word-break:break-all;"><a href="${enlace}" style="color:#1f1b16;">${enlace}</a></p>`,
-    `<p style="${chico}">${escaparHtml(ayuda)}</p>`,
-    `<p style="${chico}color:#5b554c;">${escaparHtml(p.cierre)}</p>`,
-    "</div>",
-    "</body>",
-    "</html>",
-  ].join("\n");
+  const html = paginaHtml(idioma, asunto, [carta(idioma, [
+    `<p style="${PARRAFO}">${escaparHtml(saludo)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(ganaste)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(pedido)}</p>`,
+    `<p style="margin:24px 0;"><a href="${enlace}" style="${TECLA}">${escaparHtml(p.boton)}</a></p>`,
+    `<p style="${CHICO}"><a href="${enlace}" class="e" style="${DIRECCION}">${enlace}</a></p>`,
+    `<p style="${CHICO}">${escaparHtml(ayuda)}</p>`,
+    `<p class="k" style="${CHICO}color:#4b4437;">${escaparHtml(p.cierre)}</p>`,
+  ])]);
   return { asunto, texto, html };
 }
 
@@ -424,23 +413,12 @@ export function textoDelCorreoDeToma(idioma: IdiomaDelCorreo, datos: DatosDelAvi
   const saludo = nombre === "" ? p.saludoSinNombre : llenar(p.saludo, { nombre });
   const toma = llenar(p.toma, { empresa, hora });
   const texto = [saludo, "", toma, "", p.tomaSiNo, "", p.cierreToma].join("\n");
-  const parrafo = "font-size:17px;line-height:1.5;margin:0 0 16px;";
-  const chico = "font-size:14px;line-height:1.5;margin:0 0 16px;";
-  const html = [
-    "<!doctype html>",
-    `<html lang="${idioma}">`,
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escaparHtml(asunto)}</title></head>`,
-    '<body style="margin:0;padding:24px;background:#f6f4ef;font-family:Arial,Helvetica,sans-serif;color:#1f1b16;">',
-    '<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:24px;border-radius:12px;">',
-    `<p style="${parrafo}">${escaparHtml(saludo)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(toma)}</p>`,
-    `<p style="${parrafo}">${escaparHtml(p.tomaSiNo)}</p>`,
-    `<p style="${chico}color:#5b554c;">${escaparHtml(p.cierreToma)}</p>`,
-    "</div>",
-    "</body>",
-    "</html>",
-  ].join("\n");
+  const html = paginaHtml(idioma, asunto, [carta(idioma, [
+    `<p style="${PARRAFO}">${escaparHtml(saludo)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(toma)}</p>`,
+    `<p style="${PARRAFO}">${escaparHtml(p.tomaSiNo)}</p>`,
+    `<p class="k" style="${CHICO}color:#4b4437;">${escaparHtml(p.cierreToma)}</p>`,
+  ])]);
   return { asunto, texto, html };
 }
 

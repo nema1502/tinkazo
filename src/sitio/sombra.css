@@ -1,0 +1,4 @@
+/* La sombra de quien todavía no bajó: el contorno de su muñeco, un poco más chico. */
+.s-viene { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 480'%3E%3Cg fill='%23887d9c' fill-opacity='.4'%3E%3Cpath d='M240 192c36 0 62 26 62 68 0 40-24 70-46 78h14c10 0 14 10 14 24v80h-14v30h-64v-30h-10v-80c0-14 4-24 14-24h14c-22-8-46-38-46-78 0-42 26-68 62-68z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23887d9c' stroke-opacity='.4' stroke-width='30' stroke-linejoin='round'%3E%3Cpath d='M170 206l-24 76 54 58M310 206l24 76-54 58'/%3E%3C/g%3E%3C/svg%3E") center / 100% no-repeat; }
+/* Si no llega a bajar, tampoco se ve el cuadro roto que pone el navegador. */
+.s-viene > img.fig { visibility: hidden; }

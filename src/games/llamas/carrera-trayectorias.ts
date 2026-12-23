@@ -1,6 +1,6 @@
 import type { Caminata } from "./carrera-caminata";
 import { filaDeRango } from "./carrera-caminata";
-import { TAM3D } from "./carrera-3d-mapa";
+import { BRAZOS_AL_COSTADO, PISA, TAM3D } from "./carrera-3d-mapa";
 import { ECHADA_DUR, type Carriles, type Forma } from "./carrera-forma";
 import { CARRIL_DURA } from "./carrera-marcha";
 import { ENSANCHE } from "./carrera-obstaculos";
@@ -127,6 +127,21 @@ export const FRENADOS: readonly number[] = [FRENADO, 1.6, 2.0, 2.4];
  * rozan un 8 %. Lo mismo la echada contra la subfila más cercana de la fila vecina.
  */
 export const PASA = 0.92;
+/**
+ * Qué parte de la apertura hace la que se echa, de toda a ninguna. Se abre menos solo cuando del otro lado de la fila ya hay una echada que se
+ * abrió hacia ella: las dos enteras no entran.
+ */
+export const ABRE_MENOS: readonly number[] = [1, 0.66, 0.33, 0];
+/** Cuántos segundos más tarde se abre, si nada de eso alcanza: primero le pasa al lado a la que ya descansa, y recién ahí se hace a un costado. */
+export const ABRE_TARDE: readonly number[] = [0.5, 0.9, 1.3, 1.7];
+/** Y en cuánto frena entonces: tiene que llegar más adelante que la otra. */
+const FRENA_LARGO: readonly number[] = [2.4, 2.8, 3.2, 3.6];
+/** Lo que puede elegir la que se echa: qué parte de la apertura hace, en cuánto frena y cuánto más tarde se abre. De lo de siempre a lo más raro. */
+type Opcion = readonly [abre: number, frenado: number, tarde: number];
+const OPCIONES: readonly Opcion[] = [
+  ...ABRE_MENOS.flatMap((k) => FRENADOS.map((f): Opcion => [k, f, 0])),
+  ...FRENA_LARGO.flatMap((f) => ABRE_TARDE.map((z): Opcion => [1, f, z])),
+];
 /** Cuánto se encima, como mucho, una echada al elegir su frenado: con más que esto (la huella del 3D) la opción toca a alguien. */
 const TOCA = 0.05;
 /** Cuántos segundos después de echarse se mira si la echada toca a alguien al elegir su frenado. */
@@ -141,16 +156,14 @@ const suave5 = (v: number): number => {
 };
 
 /**
- * Cuánto se abre la echada desde la línea de su fila, en píxeles. Sin subfilas, 0,45 de fila, como siempre. Con subfilas, lo justo para
- * que la de su misma subfila pase al lado (δ más casi dos medios anchos), sin acercarse a la subfila más cercana de la fila vecina, y
- * repartiendo el aire por igual entre la de su subfila y la costura con la fila vecina cuando la fila es ancha: así, en el proyector y en
- * el escritorio, dos echadas de filas vecinas abiertas una hacia la otra tampoco se tocan.
+ * Cuánto se abre la echada desde la línea de su fila, en píxeles. Sin subfilas, 0,45 de fila, como siempre. Con subfilas, lo que hace
+ * falta para que la de su misma subfila pase al lado sin tocarla a ella ni a quien saluda desde su lomo. Nunca más de media fila: ahí queda
+ * justo en el medio, a la misma distancia de la subfila más cercana de la fila vecina. Dos echadas de filas vecinas que se abren una hacia
+ * la otra no entran las dos: de que no pase se ocupan las costuras (`acomodarCosturas`).
  */
 export function aperturaEchada(esc: number, altoFila: number, subfila: number = SUBFILA): number {
   if (!subfila) return ECHADA_COSTADO * altoFila;
-  const dos = 2 * medioAncho3D(esc);
-  const dl = deltaSubfila(esc, subfila);
-  return Math.min(altoFila - dl - PASA * dos, Math.max(dl + PASA * dos, (altoFila + dl) / 3));
+  return Math.min(altoFila / 2, deltaSubfila(esc, subfila) + medioAncho3D(esc) * (1 + BRAZOS_AL_COSTADO / PISA.medio));
 }
 
 /** Si dos echadas de filas vecinas, abiertas una hacia la otra, se tocarían: la fila es angosta para las dos aperturas. */
@@ -187,7 +200,7 @@ interface Caja {
 }
 const cajaDe = (x: number, y: number, esc: number): Caja => {
   const m = medioAncho3D(esc);
-  return { x0: x - 36 * esc * TAM3D, x1: x + 38 * esc * TAM3D, y0: y - m, y1: y + m };
+  return { x0: x - PISA.atras * esc * TAM3D, x1: x + PISA.adelante * esc * TAM3D, y0: y - m, y1: y + m };
 };
 /** Cuánto se enciman dos cajas: el área común sobre el área de la más chica. */
 const encimadas = (a: Caja, b: Caja): number => {
@@ -216,6 +229,10 @@ interface Preparado {
   seAbre: Set<number>;
   /** Cuánto tarda en frenar cada echada. */
   frenado: Map<number, number>;
+  /** Qué parte de la apertura hace cada echada (`ABRE_MENOS`). */
+  abre: Map<number, number>;
+  /** Cuánto más tarde se abre cada echada (`ABRE_TARDE`). */
+  tarde: Map<number, number>;
 }
 
 /**
@@ -274,7 +291,7 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
         seEchan.forEach((p, k) => lado.set(p, f === forma.filas - 1 ? (k % 2 === 0 ? 1 : -1) : k % 2 === 0 ? -1 : 1));
       }
     }
-    const nuevo: Preparado = { forma, filaDeLugar, cuerpo, carr, subfila, F0, Xs, ancho, delta: s.delta, apertura: s.apertura, signo: s.signo, lado, seAbre, frenado: new Map() };
+    const nuevo: Preparado = { forma, filaDeLugar, cuerpo, carr, subfila, F0, Xs, ancho, delta: s.delta, apertura: s.apertura, signo: s.signo, lado, seAbre, frenado: new Map(), abre: new Map(), tarde: new Map() };
     // Queda guardado antes de elegir los frenados: lo que se calcula mientras tanto (la caminata, que pide los lugares del corral) ya lo ve.
     prep = nuevo;
     lista.push(nuevo);
@@ -294,6 +311,9 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
   /** El paso de las filas del grupo a los carriles de la recta. */
   const fraccionMovida = (t: number): number => suave5((t - d.tCarriles) / CARRIL_DURA);
 
+  /** Hasta dónde se corre desde la línea de su fila, sin el signo. */
+  const hastaDonde = (pr: Preparado, persona: number): number => (pr.seAbre.has(persona) ? lerp(pr.delta, pr.apertura, pr.abre.get(persona) ?? 1) : pr.delta);
+
   /**
    * Cuánto se corre al costado `persona` en `t` porque se va a echar (o ya se echó), desde donde va en su subfila: empieza antes de
    * echarse, dura 1,7 s con la subida suave, y la que viene atrás en su subfila le pasa al lado sin tocarla. Con subfilas se abre hacia su
@@ -301,10 +321,11 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
    */
   const corrimientoEchada = (pr: Preparado, persona: number, t: number): number => {
     const cae = caeDe(persona);
-    if (t < cae - ECHADA_ANTES) return 0;
+    const empieza = cae - ECHADA_ANTES + (pr.tarde.get(persona) ?? 0);
+    if (t < empieza) return 0;
     const desde = (pr.signo.get(persona) ?? 0) * pr.delta;
-    const hasta = (pr.lado.get(persona) ?? 1) * (pr.seAbre.has(persona) ? pr.apertura : pr.delta);
-    return (hasta - desde) * suave5((t - (cae - ECHADA_ANTES)) / ECHADA_ABRE);
+    const hasta = (pr.lado.get(persona) ?? 1) * hastaDonde(pr, persona);
+    return (hasta - desde) * suave5((t - empieza) / ECHADA_ABRE);
   };
 
   /**
@@ -373,7 +394,7 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
   /**
    * El frenado de cada echada, una vez por geometría y en el orden en que se echan: la primera de `FRENADOS` con la que, desde que empieza a
    * abrirse hasta `VENTANA_FRENO` s después de echarse, no toca a ninguna que corre ni a ninguna echada que ya eligió. Si ninguna queda
-   * libre, la que toca menos veces (y entre esas, la más corta). Mira la huella del 3D cada `PASO_FRENO` s.
+   * libre, se abre menos (`ABRE_MENOS`) o más tarde (`ABRE_TARDE`); si así tampoco, una vecina que ya eligió le hace lugar; y si no hay cómo, la que toca menos veces (y entre esas, la más corta). Mira la huella del 3D cada `PASO_FRENO` s.
    */
   function elegirFrenados(pr: Preparado): void {
     const caen = d.gente.filter((p) => Number.isFinite(caeDe(p))).sort((a, b) => caeDe(a) - caeDe(b) || a - b);
@@ -395,36 +416,74 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
       return c;
     };
     const filaDeP = new Map(d.gente.map((p) => [p, filaDe(p)] as const));
-    for (const p of caen) {
+    // Solo pueden tocarla las de su fila y las de las vecinas, y las finalistas que pasan a sus carriles.
+    const cercaDe = (p: number): number[] => {
+      const fp = filaDeP.get(p) as number;
+      return personas.filter((q) => q !== p && (d.lanes.includes(q) || Math.abs((filaDeP.get(q) ?? -9) - fp) <= 1));
+    };
+    /** Cuántas veces toca a alguien la echada `p` con lo que tiene elegido. */
+    const toques = (p: number, cerca: readonly number[]): number => {
       const cae = caeDe(p);
       const i0 = Math.max(0, Math.ceil((cae - ECHADA_ANTES - d.tSalida) / PASO_FRENO - 1e-9));
       const i1 = Math.floor((Math.min(cae + VENTANA_FRENO, tFin) - d.tSalida) / PASO_FRENO + 1e-9);
-      // Solo pueden tocarla las de su fila y las de las vecinas, y las finalistas que pasan a sus carriles.
-      const fp = filaDeP.get(p) as number;
-      const cerca = personas.filter((q) => q !== p && (d.lanes.includes(q) || Math.abs((filaDeP.get(q) ?? -9) - fp) <= 1));
-      let mejor = FRENADOS[0] as number;
-      let menos = Infinity;
-      for (const T of FRENADOS) {
-        pr.frenado.set(p, T);
-        let toca = 0;
-        for (let i = i0; i <= i1; i++) {
-          const t = d.tSalida + i * PASO_FRENO;
-          const pos = posicionEn(p, t, false);
-          const a = cajaDe(pos.x, pos.y, pos.esc);
-          for (const q of cerca) {
-            if (caeDe(q) <= t && !decidida.has(q)) continue;
-            const b = cajaEn(q, i);
-            if (b.x1 < a.x0 || b.x0 > a.x1) continue;
-            if (encimadas(a, b) > TOCA) toca++;
-          }
+      let toca = 0;
+      for (let i = i0; i <= i1; i++) {
+        const t = d.tSalida + i * PASO_FRENO;
+        const pos = posicionEn(p, t, false);
+        const a = cajaDe(pos.x, pos.y, pos.esc);
+        for (const q of cerca) {
+          if (caeDe(q) <= t && !decidida.has(q)) continue;
+          const b = cajaEn(q, i);
+          if (b.x1 < a.x0 || b.x0 > a.x1) continue;
+          if (encimadas(a, b) > TOCA) toca++;
         }
+      }
+      return toca;
+    };
+    const poner = (p: number, [abre, frenado, tarde]: Opcion): void => {
+      pr.abre.set(p, abre);
+      pr.frenado.set(p, frenado);
+      pr.tarde.set(p, tarde);
+    };
+    /** Deja elegida para `p` la primera opción que no toca a nadie, o la que toca menos, y dice cuántas veces toca. */
+    const elegir = (p: number, cerca: readonly number[]): number => {
+      let mejor = OPCIONES[0] as Opcion;
+      let menos = Infinity;
+      // La que no se abre solo elige su frenado.
+      for (const o of pr.seAbre.has(p) ? OPCIONES : OPCIONES.slice(0, FRENADOS.length)) {
+        poner(p, o);
+        const toca = toques(p, cerca);
         if (toca < menos) {
           menos = toca;
-          mejor = T;
+          mejor = o;
         }
         if (toca === 0) break;
       }
-      pr.frenado.set(p, mejor);
+      poner(p, mejor);
+      return menos;
+    };
+    /**
+     * Si `p` no tiene cómo quedar libre, una vecina que ya eligió se abre menos, siempre que así tampoco toque a nadie: a veces la primera
+     * se abrió sin que le hiciera falta y le dejó sin lugar a la segunda. Dice si alcanzó; si no, la vecina queda como estaba.
+     */
+    const haceLugar = (p: number, cerca: readonly number[]): boolean => {
+      for (const q of cerca) {
+        if (!decidida.has(q) || !pr.seAbre.has(q)) continue;
+        const antes: Opcion = [pr.abre.get(q) ?? 1, pr.frenado.get(q) ?? FRENADO, pr.tarde.get(q) ?? 0];
+        for (const k of ABRE_MENOS) {
+          if (k >= antes[0]) continue;
+          poner(q, [k, antes[1], antes[2]]);
+          guardadas.delete(q);
+          if (toques(q, cercaDe(q)) === 0 && elegir(p, cerca) === 0) return true;
+        }
+        poner(q, antes);
+        guardadas.delete(q);
+      }
+      return false;
+    };
+    for (const p of caen) {
+      const cerca = cercaDe(p);
+      if (elegir(p, cerca) > 0 && !haceLugar(p, cerca)) elegir(p, cerca);
       decidida.add(p);
     }
   }
@@ -478,7 +537,7 @@ export function crearTrayectorias(d: Datos, geo: GeometriaPista): Trayectorias {
     apertura: () => preparar().apertura,
     aperturaDe: (persona) => {
       const pr = preparar();
-      return pr.seAbre.has(persona) ? pr.apertura : pr.delta;
+      return hastaDonde(pr, persona);
     },
     bandas() {
       const pr = preparar();

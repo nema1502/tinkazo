@@ -143,6 +143,14 @@ const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLEle
 const telon = (): HTMLElement | null => document.querySelector(".espectador-telon");
 
 describe("el celular a la par de la sala", () => {
+  it("no deja que la pantalla se apague mientras espera, y la suelta al salir", async () => {
+    const { despiertaPedida } = await import("./despierta");
+    abrir(datos());
+    expect(despiertaPedida()).toBe(true);
+    dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(despiertaPedida()).toBe(false);
+  });
+
   it("abre su tarjeta a su hora, 1,2 s después que la de la sala, y no antes", async () => {
     abrir(datos());
     const tarjeta = horaDeLaTarjeta(R, true) * 1000;
@@ -225,15 +233,38 @@ describe("el celular a la par de la sala", () => {
     return { ...r, sello: { ...(r.sello as NonNullable<Registro["sello"]>), numWinners: 3 } };
   };
 
-  it("con la ruleta y tres premios de una campaña (el enlace con c), promete la duración de los tres giros (issue 424)", async () => {
-    // La sala muestra todos los premios en un solo show y con la ruleta gira una vez por cada uno, del 1.º al 3.º: el
+  it("con la ruleta y tres premios de una campaña (el enlace con c), promete lo que duran los tres tinkazos", async () => {
+    // La sala muestra todos los premios en un solo show y la ruleta lleva una flecha por cada uno: el
     // celular también. Su promesa es la que usa para esperar lo grabado y para Lo que salió (`paceSeconds`).
     abrir(datos({ g: "wheel", w: 3, c: 1 }), { leer: leerTres });
     await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
     expect(app.game).toBe("wheel");
     expect(app.drawn?.winners).toHaveLength(3);
     expect(hayCadenaEnElShow()).toBe(true);
-    expect(paceSeconds("normal")).toBe(66);
+    expect(paceSeconds("normal")).toBe(43);
+  });
+
+  it("todos en un juego (#809): la tarjeta y Ver de nuevo son los de la sala, y los de una campaña quedan como estaban", async () => {
+    abrir(datos({ w: 3, c: 1, u: 1 }), { leer: leerTres });
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    expect(h.showALaPar).toHaveBeenCalledWith(expect.objectContaining({ premios: 3, deAUno: false, todos: true }));
+    expect(app.frozen?.enUnJuego).toBe(true);
+  });
+
+  it("también si llega con el número ya nacido (#809)", async () => {
+    vi.setSystemTime(NACE + 1_000);
+    abrir(datos({ w: 3, c: 1, u: 1 }), { leer: leerTres });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.showALaPar).toHaveBeenCalledTimes(1);
+    expect(h.showALaPar).toHaveBeenCalledWith(expect.objectContaining({ todos: true }));
+  });
+
+  it("una campaña con sus premios en un show no dice que se eligieron juntos: su tarjeta es la de la sala (#809)", async () => {
+    abrir(datos({ w: 3, c: 1 }), { leer: leerTres });
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    expect(h.showALaPar).toHaveBeenCalledTimes(1);
+    expect((h.showALaPar.mock.calls[0]?.[0] as { todos?: boolean }).todos).toBeUndefined();
+    expect(app.frozen?.enUnJuego).toBeUndefined();
   });
 
   it("con la ruleta y tres premios del sorteo de a uno (el enlace sin c), un giro como la sala en cada show", async () => {

@@ -96,6 +96,15 @@ describe("con los premios de a uno, la sala escribe cuántos lugares ya mostró 
     expect(nunca).not.toHaveBeenCalled();
   });
 
+  it("si los que faltaban salieron juntos, también escribe desde cuándo, para que el celular los repita igual", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...TRES, f: 1, l: 1 }), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    expect(await marcarLaCorona(SELLO, { releer, actualizar, lugares: 3, juntosDesde: 1 })).toBe(1);
+    const [, enlace] = actualizar.mock.calls[0] as unknown as [unknown, string];
+    expect(datosDelEnlace(new URL(enlace).hash)).toMatchObject({ f: 1, l: 3, y: 1 });
+  });
+
   it("con muchos premios, la última escritura que deja el servicio queda para el último lugar", async () => {
     // Con dos escrituras que le quedan, el lugar del medio se escribe.
     anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, n: ESCRITURAS_POR_ENLACE - 1 });
@@ -243,6 +252,15 @@ describe("si una tanda no alcanza, la sala vuelve a probar mientras no se guarde
     expect(r.ahora()).toBeGreaterThan(MARCAR_HASTA_MS);
     // En cada vuelta, un solo pedido: insistir en el acto no sirve de nada.
     expect(actualizar).toHaveBeenCalledTimes(r.pausas.length + 1);
+  });
+
+  it("si los últimos salieron juntos, lo escribe con los lugares: Ver de nuevo del celular los repite juntos", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const escrito: string[] = [];
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...DATOS, w: 3, l: 1, f: 1 }), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async (_e: unknown, enlace: string) => (escrito.push(enlace), { ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    await seguirLosLugares(SELLO, 3, { releer, actualizar: actualizar as never, juntosDesde: 1, ...reloj() }).listo;
+    expect(datosDelEnlace(new URL(escrito[0] as string).hash)).toMatchObject({ l: 3, y: 1 });
   });
 
   it("si la hora no alcanza, deja de probar y lo anota (issue #632)", async () => {

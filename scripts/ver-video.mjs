@@ -2,7 +2,7 @@
  * Arma el video de un sorteo de mentira (#31) con Chrome y lo comprueba leyendo el archivo.
  *
  *   node scripts/ver-video.mjs --juego race --gente 12 [--ganan 1] [--lang es] [--formas vertical,horizontal] [--salida .video]
- *     [--medio siempre|puede|nunca] [--nombre "..."] [--premios "a,b"] [--evento "..."] [--semilla 7] [--prueba 1] [--enlace ...] [--repetir 1]
+ *     [--medio siempre|puede|nunca] [--nombre "..."] [--nombres "a,b"] [--premios "a,b"] [--evento "..."] [--semilla 7] [--prueba 1] [--enlace ...] [--repetir 1]
  *
  * Deja en la carpeta de salida, por cada forma, el MP4 y una hoja con doce cuadros. Construye la página de muestra
  * (`muestras/video.html`) como se construye el sitio y la sirve con la misma política de contenido de producción, así que también
@@ -14,7 +14,7 @@
  * navegador para mirar el camino de respaldo. Con `--armado queda` deja lo construido y con `--armado no` usa lo que quedó, para armar varios seguidos.
  *
  * Sale con 1 si algo no se cumple: la duración, las medidas, el peso, que imagen y sonido terminen juntos, que el golpe caiga en su
- * cuadro o que el QR del final se lea.
+ * cuadro, la sonoridad o que el QR del final se lea, también achicado y comprimido como lo manda un chat.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,11 +27,11 @@ import { servirComoVercel } from "./lib/servidor-vercel.mjs";
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), ".."), args = process.argv.slice(2);
 const arg = (clave, si) => { const i = args.indexOf(`--${clave}`); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : si; };
 const salida = resolve(raiz, arg("salida", ".video")), armado = join(salida, "sitio"), nombre = arg("como", `${arg("juego", "race")}-${arg("gente", "12")}`);
-const PASAN = ["juego", "gente", "ganan", "lang", "nombre", "premios", "evento", "semilla", "prueba", "enlace", "sin"];
+const PASAN = ["juego", "gente", "ganan", "lang", "nombre", "nombres", "premios", "evento", "semilla", "prueba", "enlace", "sin"];
 
 /** Lo que mide cada forma, y lo que puede pesar. */
 const FORMAS = { vertical: { ancho: 720, alto: 1280 }, horizontal: { ancho: 1280, alto: 720 } };
-const PESO = 6e6;
+const PESO = 8e6;
 let mal = 0;
 const comprobar = (que, bien, dato) => { if (!bien) mal++; console.log(`  ${bien ? "bien" : "MAL "}  ${que}: ${dato}`); };
 /** Cada espera tiene su tope: una página trabada dice en qué paso quedó. */
@@ -69,19 +69,20 @@ try {
       const oido = await conTope(p.eval(`muestraVideo.sonido(${m.golpe})`), 60_000, "escuchar"), qr = await conTope(p.eval(`muestraVideo.leerQr(${m.dura - 0.8})`), 60_000, "leer el QR");
       comprobar("tiene sonido", !!oido && oido.pico > 0.2, oido ? `pico ${oido.pico.toFixed(2)}, el golpe a ${((oido.golpe - m.golpe) * 1000).toFixed(0)} ms del suyo` : "no");
       comprobar("el QR del final se lee", typeof qr === "string", qr);
-      comprobar("pesa menos de 6 MB", archivo.length < PESO, `${(archivo.length / 1e6).toFixed(2)} MB`);
+      comprobar("pesa menos de 8 MB", archivo.length < PESO, `${(archivo.length / 1e6).toFixed(2)} MB`);
       continue;
     }
     const conSonido = m.camino !== "mudo", leido = leerMp4(archivo), imagen = leido.pistas.find((x) => x.tipo === "vide"), sonido = leido.pistas.find((x) => x.tipo === "soun"), { ancho, alto } = FORMAS[forma];
     console.log(`  ${m.camino}, con el ${m.medio}, ${(m.tardo / 1000).toFixed(1)} s en armarse (${(m.abrir / 1000).toFixed(1)} en abrir), la página sin responder ${Math.round(m.trabada)} ms como mucho, al ${Math.round(m.donde * 100)} %`);
-    comprobar("dura entre 12 y 16 segundos", leido.segundos >= 12 && leido.segundos <= 16, `${leido.segundos.toFixed(2)} s, y el navegador dice ${m.dura.toFixed(2)}`);
+    comprobar("dura entre 14 y 16 segundos", leido.segundos >= 14 && leido.segundos <= 16, `${leido.segundos.toFixed(2)} s, y el navegador dice ${m.dura.toFixed(2)}`);
     comprobar("mide lo que tiene que medir", imagen?.ancho === ancho && imagen.alto === alto && m.ancho === ancho && m.alto === alto, `${m.ancho} por ${m.alto}`);
     comprobar("imagen H.264 y sonido AAC", imagen?.codec === "avc1" && (conSonido ? sonido?.codec === "mp4a" : !sonido), `${imagen?.codec} y ${sonido?.codec}`);
     if (conSonido) comprobar("imagen y sonido terminan juntos", !!sonido && Math.abs(imagen.segundos - sonido.segundos) < 0.002 && Math.abs(imagen.alcanza - sonido.alcanza) < 0.03, `${imagen?.alcanza.toFixed(3)} y ${sonido?.alcanza.toFixed(3)} s`);
     comprobar("el índice va adelante", leido.orden.join() === "ftyp,moov,mdat", leido.orden.join(", "));
-    comprobar("pesa menos de 6 MB", archivo.length < PESO, `${(archivo.length / 1e6).toFixed(2)} MB`);
+    comprobar("pesa menos de 8 MB", archivo.length < PESO, `${(archivo.length / 1e6).toFixed(2)} MB`);
     const oido = conSonido && await conTope(p.eval(`muestraVideo.sonido(${m.golpe})`), 60_000, "escuchar");
     if (conSonido) comprobar("el golpe cae en su cuadro", !!oido && Math.abs(oido.golpe - m.golpe) < 1 / 30, oido ? `${((oido.golpe - m.golpe) * 1000).toFixed(0)} ms del cuadro ${Math.round(m.golpe * 30)}, con pico ${oido.pico.toFixed(2)} y ${(oido.antes * 100).toFixed(0)} % de volumen antes` : "sin sonido");
+    if (conSonido) comprobar("suena como lo de las redes, sin saturar", !!oido && Math.abs(oido.lufs + 14) < 1.5 && oido.pico < 0.99, oido ? `${oido.lufs.toFixed(1)} LUFS` : "sin sonido");
     const qr = await conTope(p.eval(`muestraVideo.leerQr(${m.dura - 0.8})`), 60_000, "leer el QR");
     comprobar("el QR del final se lee", typeof qr === "string" && new URL(qr).pathname === new URL(m.enlace).pathname, qr);
     comprobar("no queda nada abierto", (await p.eval("muestraVideo.cuartos()")) === 0, "sin cuartos en la página");

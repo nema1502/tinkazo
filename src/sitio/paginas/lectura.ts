@@ -5,20 +5,21 @@
  */
 import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Contexto, Pagina } from "../en-el-build";
-import { conPremio, cuadritos, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
+import { conPremio, deVinilo, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
+import { svgDeLlama } from "../../ui/llama-lanuda";
 import { sinFlecha } from "../textos";
 
 const COMILLAS = '"';
 
 /** Un pedazo entre dos marcas, sin ellas, o un error si la página cambió de forma. */
-function entre(html: string, desde: string, hasta: string): string {
+export function entre(html: string, desde: string, hasta: string): string {
   const a = html.indexOf(desde), b = html.indexOf(hasta, a + desde.length);
   if (a < 0 || b < 0) throw new Error(`La página ya no trae ${desde}`);
   return html.slice(a + desde.length, b);
 }
 
 /** La clave de lo primero que lleva esa marca: el rótulo, el titular o la bajada de la página. */
-function claveDe(html: string, marca: string): string {
+export function claveDe(html: string, marca: string): string {
   const etiqueta = entre(html, marca, ">"), k = /data-i="([^"]+)"/.exec(etiqueta)?.[1];
   if (!k) throw new Error(`Lo que lleva ${marca} ya no tiene su texto`);
   return k;
@@ -41,11 +42,14 @@ export function abrirMoldes(html: string, c: Contexto): string {
   return salida;
 }
 
-/** El contenido de hoy sin su entrada y sin los estilos escritos a mano, que eran los del aspecto anterior. */
-function contenido(c: Contexto): string {
+/**
+ * El contenido de hoy sin su entrada y sin los estilos escritos a mano, que eran los del aspecto anterior. El de un dibujo se queda: el
+ * molde de la llama de las tarjetas de mesa no ocupa lugar por el suyo, y con un renglón de más se imprimían en dos hojas.
+ */
+export function contenido(c: Contexto): string {
   const main = entre(c.deHoy, "<main>", "</main>"), fin = main.indexOf("</section>") + "</section>".length;
   return sinFlecha(abrirMoldes(main.slice(fin), c))
-    .replace(/ style="[^"]*"/g, "")
+    .replace(/(<svg [^>]*)? style="[^"]*"/g, (todo, dibujo?: string) => (dibujo ? todo : ""))
     .replaceAll('class="primary cta cta-pagina"', 'class="primary cta cta-pagina s-tecla"')
     .replaceAll('<details class="tecnico">', '<details class="tecnico s-panel">');
 }
@@ -56,9 +60,11 @@ interface Cara {
   readonly figura: string;
   /** Lo que se le cambia al contenido, si algo. */
   readonly arreglo?: (html: string, t: Textos) => string;
+  /** Su código, si no es el de todas las de lectura. */
+  readonly guiones?: readonly string[];
 }
 
-const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Cara): Pagina => (c) => {
+export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"] }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -68,12 +74,12 @@ const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Ca
     <div class="s-dentro"><div class="s-dice">${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}sticker${COMILLAS}`), "s-rotulo")}${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}${tx(t, "p", claveDe(deHoy, `class=${COMILLAS}lead${COMILLAS}`), "lead s-bajada")}</div><div class="s-figura">${figura}</div></div>
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
-    guiones: ["/src/sitio/lectura.ts"],
+    guiones,
     hojas: ["/src/sitio/lectura.css"],
   };
 };
 
-const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa);
+export const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa, { muestra: "a la vista" });
 
 /** Cada juego con su foto en 3D y su botón para verlo. */
 function losJuegos(html: string, t: Textos): string {
@@ -82,10 +88,17 @@ function losJuegos(html: string, t: Textos): string {
     .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}&amp;lead=3"`)}${cierre}`);
 }
 
+/** Donde se cuenta la llama, está la llama. */
+function conLaLlama(html: string): string {
+  const donde = /<article class="nota">(?=\s*<h3 data-i="hiLlamaT")/;
+  if (!donde.test(html)) throw new Error("historia.html ya no cuenta la llama donde va su dibujo.");
+  return html.replace(donde, () => `<article class="nota s-con-llama">${svgDeLlama("saluda", "grande")}`);
+}
+
 export const LECTURA: Readonly<Record<string, Pagina>> = {
   "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundoAtras("guajojo"), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos }),
-  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: cuadritos("estrella") }),
-  "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: cuadritos("candado") }),
-  "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "" }),
+  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella") }),
+  "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: deVinilo("candado") }),
+  "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "", arreglo: conLaLlama }),
   "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro") }),
 };

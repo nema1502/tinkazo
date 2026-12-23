@@ -6,12 +6,11 @@ import { validarGuion } from "./kit/guion";
 import { problemasDeMarcador } from "./kit/marcador";
 import { DIRECCIONES, problemasDeRespuestas } from "./kit/respuestas";
 import type { Contexto, Kit } from "./kit/tipos";
-import type { Pant } from "./toborochi-arbol";
 import {
-  OLA_EXTRA_MAX, SEPARACION, T_APARTE, T_GIRO, apartadoEn, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planToborochi, repartir, tPosa, vientoEn,
+  OLA_EXTRA_MAX, SEPARACION, T_APARTE, T_GIRO, apartadoEn, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planEnPlano, planToborochi, repartir, tPosa, vientoEn,
   type Datos,
 } from "./toborochi-plan";
-import { geoDe, puntoDe, type Lugar } from "./toborochi-arbol";
+import { conMarcador, geoDe, puntoDe, type Lugar, type Pant } from "./toborochi-arbol";
 import { TEXTOS } from "./toborochi-textos";
 import { marcarStand } from "../../ensayo-modo";
 
@@ -84,30 +83,17 @@ describe("El Toborochi: el plan", () => {
     }
   });
 
-  it("al final solo quedan las dos: todas las demás se fueron, y las dos no cayeron nunca", () => {
+  it("al final quedan las dos o, con varios premios, todas las que ganan: las demás bajaron, y ellas no cayeron nunca", () => {
     for (const n of LISTAS) {
       for (const gs of [ganadoresDe(n), [0, Math.min(n - 1, 1)], [0, 1, 2].filter((x) => x < n)]) {
         const p = plan(n, gs);
         const d = p.datos;
         const quedan = enElArbolEn(d, p.duracion);
-        expect(quedan.sort((a, b) => a - b), `con ${n}`).toEqual([d.ganador, d.rival].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b));
+        expect(quedan.sort((a, b) => a - b), `con ${n}`).toEqual([...new Set(gs.length > 1 ? gs : [d.ganador, d.rival])].sort((a, b) => a - b));
         expect(d.tCae[d.ganador]).toBe(Infinity);
         expect(d.tCae[d.rival]).toBe(Infinity);
       }
     }
-  });
-
-  it("los premios de más se van con premio, en una calma y nunca en una ráfaga", () => {
-    const p = plan(18, [3, 7, 10, 12]);
-    const d = p.datos;
-    expect(d.premios.sort((a, b) => a - b)).toEqual([10, 12]);
-    for (const q of d.premios) {
-      expect(d.causa[q]).toBe("premio");
-      const enCalma = d.calmas.some((c) => d.tCae[q]! >= c.t0 && d.tCae[q]! < c.t1);
-      expect(enCalma, `el premio ${q}`).toBe(true);
-    }
-    // Las ráfagas no se llevan a quienes ganan.
-    for (const o of d.olas) for (const q of [...d.premios, d.ganador, d.rival]) expect(o.cae).not.toContain(q);
   });
 
   it("cuántas se lleva cada ráfaga: con 18, 8, 5 y 3", () => {
@@ -231,9 +217,11 @@ describe("El Toborochi: el plan", () => {
       expect(p.marcadorApagado, `con ${n}`).toBe(p.datos.tColibri0);
       // Cuando empieza a apagarse todavía dice 2: nunca muestra 1 antes del golpe.
       expect(p.marcador(p.marcadorApagado as number)).toBe(Math.min(2, n));
-      expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true });
+      expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, sinOndas: true, destello: 0.2, sinPapelitos: true });
       // El silencio sin latidos espera a que se escuche.
       expect(p.alCoronar?.sinLatidos).toBeUndefined();
+      // En el dibujo plano nadie más pone la luz ni lo que vuela: van los de todos los juegos.
+      expect(planEnPlano(contexto(n, ganadoresDe(n), 7)).alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true });
     }
   });
 
@@ -355,18 +343,25 @@ describe("El Toborochi: el plan", () => {
     }
   });
 
-  it("la cámara reparte entre las dos finalistas hasta el golpe: se va sola a la ganadora recién en el pico, después del silencio del colibrí", () => {
+  it("la cámara mira el árbol entero desde que quedan dos hasta el final: nunca se acerca a una sola, ni antes ni después del pico", () => {
     for (const n of [8, 18, 60]) {
       for (const s of [3, 7, 11]) {
         const p = plan(n, [s % n], s);
         const d = p.datos;
         for (const pant of PANTALLAS) {
-          const kit = kitFalso(pant);
-          const dos = p.momentos.tension.toma(kit, d.tPico - 0.05) as { caja: { x: number; w: number } };
-          const una = p.momentos.tension.toma(kit, d.tPico) as { caja: { x: number; w: number } };
-          // Con las dos adentro la caja es al menos tan ancha como con una sola, y el ancho no depende de a quién se mira primero.
-          expect(dos.caja.w, `${n}/${s}`).toBeGreaterThanOrEqual(una.caja.w - 1e-9);
-          for (const t of [d.tQuedan0, d.tColibri0, d.tPico - 0.05]) expect(p.momentos.tension.toma(kit, t)).toEqual(dos);
+          const kit = kitFalso(pant), g = geoDe(conMarcador(pant, n), n);
+          const toma = p.momentos.tension.toma(kit, d.tPico) as { caja: { x: number; y: number; w: number; h: number } };
+          expect(toma.caja.w, `${n}/${s}`).toBeGreaterThanOrEqual(g.copa.ancho);
+          expect(toma.caja.y, `${n}/${s}`).toBeLessThanOrEqual(g.cima + 1e-9);
+          expect(toma.caja.y + toma.caja.h, `${n}/${s}`).toBeGreaterThanOrEqual(g.suelo);
+          // Se acomoda una sola vez, en el pico, para el cartel. Antes y después no se mueve, y siempre va centrada en el árbol.
+          const cajaEn = (t: number): typeof toma.caja => (p.momentos.tension.toma(kit, t) as typeof toma).caja, antes = cajaEn(d.tQuedan0);
+          for (const t of [d.tColibri0, d.tPico - 0.05]) expect(cajaEn(t)).toEqual(antes);
+          expect(cajaEn(d.tPico + 5)).toEqual(toma.caja);
+          for (const c of [antes, toma.caja]) {
+            expect(c.x + c.w / 2).toBeCloseTo(g.cx, 6);
+            expect(c.w).toBeGreaterThanOrEqual(g.copa.ancho);
+          }
         }
         // El silencio del colibrí (la última visita ya no se mueve) cae antes del pico.
         expect(d.tPico).toBeGreaterThan((d.visitas[d.visitas.length - 1] as { sale: number }).sale);
@@ -577,21 +572,17 @@ describe("El Toborochi: los textos", () => {
           }
         }
       }
-      expect(TEXTOS.es.ultima).toBe("Una sola sale.");
-      expect(TEXTOS.es.ultimaDos).toBe("Salen las dos.");
-      expect(TEXTOS.en.ultima).toBe("Only one is picked.");
-      expect(TEXTOS.en.ultimaDos).toBe("Both are picked.");
-      expect((TEXTOS.es.conPremio as (n: string) => string)("Ana")).toBe("¡Se va Ana, pero sale!");
-      expect((TEXTOS.en.conPremio as (n: string) => string)("Ana")).toBe("There goes Ana, picked too!");
+      expect(TEXTOS.es.ganan()).toBe("¡Salen quienes siguen arriba!");
+      expect(TEXTOS.en.ganan()).toBe("Everyone still up there is picked!");
+      expect(TEXTOS.es.gana("Ana")).toBe("¡Sale Ana!");
+      expect(TEXTOS.en.gana("Ana")).toBe("Ana is picked!");
     } finally {
       marcarStand(false);
     }
     // Fuera del stand, las frases de siempre.
-    expect(TEXTOS.es.ultima).toBe("Una sola se lleva el premio.");
-    expect(TEXTOS.es.ultimaDos).toBe("Las dos se llevan premio.");
-    expect(TEXTOS.en.ultima).toBe("Only one takes the prize.");
-    expect(TEXTOS.en.ultimaDos).toBe("Both of them take a prize.");
-    expect((TEXTOS.es.conPremio as (n: string) => string)("Ana")).toBe("¡Se va Ana, con premio!");
-    expect((TEXTOS.en.conPremio as (n: string) => string)("Ana")).toBe("There goes Ana, with a prize!");
+    expect(TEXTOS.es.ganan()).toBe("¡Ganan quienes siguen arriba!");
+    expect(TEXTOS.en.ganan()).toBe("Everyone still up there wins!");
+    expect(TEXTOS.es.gana("Ana")).toBe("¡Gana Ana!");
+    expect(TEXTOS.en.gana("Ana")).toBe("Ana wins!");
   });
 });

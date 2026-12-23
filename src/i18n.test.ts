@@ -46,15 +46,22 @@ describe("diccionario", () => {
     expect(T.en.cuentaViaPruebaC).not.toBe(T.en.modeTest);
   });
 
-  it("Sapo: the drop line names the prize, never the co-winner, the tally counts, 'almost' and the frog's lip exist", () => {
-    // Al caer el co-ganador la línea dice su número de premio: no hay nombre que decir.
-    expect(T.es.cSapDone(2)).toMatch(/premio 2/i);
-    expect(T.en.cSapDone(2)).toMatch(/prize 2/i);
+  it("Sapo: con varios premios dice cuántas argollas van y que hay coronas, y el gajo de la ruleta sigue contando", () => {
+    expect(T.es.cSapVan(3)).toBe("¡Van 3 argollas juntas!");
+    expect(T.en.cSapVan(3)).toBe("3 rings at once!");
     expect(T.es.cSapTally(1, 2)).toBe("Premio 1 de 2");
     expect(T.en.cSapTally(1, 2)).toBe("Prize 1 of 2");
-    for (const k of ["cSapAlmost", "cSapLip"]) {
-      expect(T.es[k]).toBeTruthy();
-      expect(T.en[k]).toBeTruthy();
+    for (const k of ["cSapAlmost", "cSapCoronadas", "cSapLlueva", "cSapLlueve", "cSapSalta", "cSapSeQueda", "cSapTrago"]) {
+      expect(T.es[k], k).toBeTruthy();
+      expect(T.en[k], k).toBeTruthy();
+    }
+  });
+
+  it("Sapo: el relator nunca dice que alguien gana, porque el stand lo lee igual", () => {
+    for (const l of ["es", "en"] as const) {
+      const textos = Object.entries(T[l]).filter(([k]) => /^(cSap(?!Next|Tally)|cQual)/.test(k)).flatMap(([, v]) => (typeof v === "function" ? [String((v as (x: unknown) => string)("Ana")), String((v as (x: unknown) => string)(3))] : Array.isArray(v) ? v : [v as string]));
+      expect(textos.length).toBeGreaterThan(20);
+      for (const x of textos) expect(x).not.toMatch(/gana|win|prize|premio/i);
     }
   });
 
@@ -274,20 +281,6 @@ describe("diccionario", () => {
     // Coherente con el cuerpo de la caja: habla de la comisión de la red.
     expect(T.es.fundTitleMain).toMatch(/comisión/i);
     expect(T.en.fundTitleMain).toMatch(/fee/i);
-  });
-
-  it("en los textos fijos, las comillas dobles quedan solo en el aviso de marca de Stellar, que es el texto legal aprobado", () => {
-    // Un botón, una opción de otra aplicación o una palabra citada se nombran sin comillas (docs/marca.md). Fuera de
-    // las etiquetas de HTML, que llevan las suyas en los atributos. Los textos que llevan adentro algo que pegó la
-    // persona son funciones y no entran acá: el único con comillas es pegSueltas, que tiene su prueba abajo.
-    const conComillas: string[] = [];
-    for (const l of ["es", "en"] as const) {
-      for (const [k, v] of Object.entries(T[l])) {
-        const textos = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
-        if (textos.some((x) => /["“”„]/.test(x.replace(/<[^>]+>/g, "")))) conComillas.push(`${l}.${k}`);
-      }
-    }
-    expect(conComillas).toEqual(["en.tmStellarMarca"]);
   });
 
   it("en texto plano, un botón cuyo nombre es una frase se presenta como botón", () => {

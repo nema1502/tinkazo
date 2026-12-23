@@ -1,0 +1,23 @@
+/* Lo que se ve recién después del resultado y no pesa en la pantalla del show: baja al montarlo, aparte (`show.ts`). */
+/* Amigo secreto: la lista es la de la página, con el enlace de cada persona. */
+body[data-mundo] :is(.sg-amigo #winner-cards, #_#_) { flex: 1; min-height: 0; overflow-y: auto; margin: 1vh 0; color: var(--sg-tinta); scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
+.sg-amigo #winner-lista-t { display: none; }
+body[data-mundo] :is(.sg-amigo :is(.note, .amigo-aviso), #_#_) { margin: 0 0 14px; font-size: clamp(16px, 2.2vh, 24px); color: var(--sg-tinta-2); background: none; border: 0; padding: 0; }
+body[data-mundo] :is(.sg-amigo .amigo-lista, #_#_) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; list-style: none; background: none; }
+body[data-mundo] :is(.sg-amigo .amigo-lista > li, #_#_) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 76px; padding: 6px 12px 6px 6px; border: 0; border-radius: 18px; background: #2a2040; color: var(--sg-tinta); box-shadow: 0 5px 0 var(--sg-canto); }
+.sg-amigo .sg-quien { width: 66px; height: 66px; align-self: flex-end; margin-bottom: -6px; }
+body[data-mundo] :is(.sg-amigo .winner-name, #_#_) { flex: 1; min-width: 7em; font-size: clamp(18px, 2.6vh, 28px); font-weight: 900; color: var(--sg-tinta); }
+body[data-mundo] :is(.sg-amigo #winner-cards button, .sg-amigo #amigo-aviso button, #_#_) { min-height: 48px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 4px 0 var(--sg-canto); font: 800 17px/1.1 var(--sg-letra); text-decoration: none; }
+
+/* El QR, agrandado con un toque: su selector le gana a los de cada disposición, sin importar en qué hoja va. */
+body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-index: 9; width: min(84vw, 78vh); height: min(84vw, 78vh); margin: calc(min(84vw, 78vh) / -2) 0 0 calc(min(84vw, 78vh) / -2); border-radius: 24px; box-shadow: 0 0 0 200vmax rgb(15 10 28 / .86); }
+
+/* El aviso de Compartir sale encima de los botones, como la pregunta de si no está: ni vacío ni con texto le saca el lugar a uno.
+   Se va solo, para no quedarse sobre el nombre de quien ganó. Tocar Compartir otra vez lo trae de nuevo si vuelve a fallar. */
+.sg-abajo #compartir-aviso { position: absolute; left: 0; bottom: calc(100% + 14px); max-width: 100%; margin: 0; }
+.sg-abajo #compartir-aviso:not(:empty) { padding: 14px 18px; border-radius: 20px; background: var(--sg-panel); color: var(--sg-tinta); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; font: 800 max(18px, calc(var(--sg-alto) * .3))/1.25 var(--sg-letra); animation: sg-avisa 9s linear both; }
+@keyframes sg-avisa { 0% { opacity: 0; } 2%, 96% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  /* No se mueve: aparece, y a los nueve segundos deja ver el nombre. */
+  .sg-abajo #compartir-aviso:not(:empty) { animation: sg-avisa 9s linear both !important; }
+}
