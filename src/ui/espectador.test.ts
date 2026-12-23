@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
  * El modo espectador (`espectador.ts`): quien escanea el QR de la espera abre el mismo enlace con la lista y la ronda,
@@ -55,7 +55,7 @@ vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "http://sala.test" }))
 // El diálogo de compartir (`compartir.ts`) pinta la foto: en la prueba, un PNG que no toca el canvas.
 vi.mock("./foto", () => {
   const png = async (): Promise<Blob> => new Blob(["png"], { type: "image/png" });
-  return { fotoParaMandar: png, fotoParaBajar: png, fotoParaHistoria: png, traerFigurantes: async () => null };
+  return { fotoParaMandar: png, fotoParaBajar: png, fotoParaHistoria: png, traerDibujos: async () => null };
 });
 vi.mock("../sala/participante", async (orig) => ({
   ...(await orig<typeof import("../sala/participante")>()),
@@ -247,6 +247,20 @@ describe("la espera del espectador", () => {
     expect(h.fetchRound).not.toHaveBeenCalled();
   });
 
+  it("con varios premios los dice en el orden en que salen, como la sala con la pantalla del mundo", () => {
+    const z = "1.er premio: Bici, 2.º premio: Termo";
+    abrir(datos({ w: 2, z }));
+    expect(capa().querySelector(".espera-premio b")?.textContent).toBe(z);
+    capa().remove();
+    document.body.dataset.mundo = "1";
+    try {
+      abrir(datos({ w: 2, z }));
+      expect(capa().querySelector(".espera-premio b")?.textContent).toBe("Termo y Bici");
+    } finally {
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("al nacer la ronda trae el número él mismo, lo verifica y lanza el show con los mismos ganadores que la sala", async () => {
     abrir(datos());
     await vi.advanceTimersByTimeAsync(HASTA_EL_SHOW);
@@ -282,7 +296,11 @@ describe("la espera del espectador", () => {
     const probar = capa().querySelector<HTMLButtonElement>(".espera-accion");
     expect(probar?.textContent).toBe(T.es.espProbar);
     expect(capa().textContent).not.toContain(T.es.drawRetry);
+    // Mientras espera ese toque no pasa nada: la pantalla se puede apagar. Al probar de nuevo, no.
+    const { despiertaPedida } = await import("./despierta");
+    expect(despiertaPedida()).toBe(false);
     probar?.click();
+    expect(despiertaPedida()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchRound).toHaveBeenCalledTimes(2);
     // Con el número, la cadena desde su margen, y lo grabado con su momento más.
@@ -650,6 +668,18 @@ describe("los equipos con cupón", () => {
     const final = capa().querySelector(".espectador-ganadores")?.textContent ?? "";
     expect(final).toBe(etiquetaConCuenta(gana));
     expect(final).toContain(gana.slice(0, 4));
+  });
+
+  it("al final, con la cara nueva, quien ganó es el que se vio en el juego", async () => {
+    onTestFinished(() => void vi.unstubAllEnvs());
+    vi.stubEnv("VITE_MUNDO", "1");
+    const cuentas = ["G" + "A".repeat(55), "G" + "B".repeat(55)], nombres = ["Las Wawas", "Los Cóndores"];
+    abrir(datos({ n: cuentas, e: [[cuentas[0]!, nombres[0]!], [cuentas[1]!, nombres[1]!]] }));
+    await vi.advanceTimersByTimeAsync(HASTA_EL_SHOW);
+    await vi.advanceTimersByTimeAsync(paceSeconds("normal") * 1000);
+    (h.jugar.mock.calls[0]?.[0] as () => void)();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capa().querySelector<HTMLElement>(".espectador-ganadores .cara-persona")?.dataset.cara).toBe(nombres[ganadores(cuentas)[0] ?? 0]);
   });
 });
 

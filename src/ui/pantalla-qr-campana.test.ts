@@ -51,7 +51,7 @@ vi.mock("./espectador", () => ({
 const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva", "Fede"];
 
 /** Abre el resultado en grande de un sorteo sellado con tres premios y toca el QR de quien mira. */
-async function tocarElQr(o: { guardado?: boolean; revelados?: number; premio?: string } = {}): Promise<Record<string, unknown> | null> {
+async function tocarElQr(o: { guardado?: boolean; revelados?: number; juntosDesde?: number; premio?: string } = {}): Promise<Record<string, unknown> | null> {
   vi.resetModules();
   document.body.innerHTML = "";
   h.datos = null;
@@ -61,7 +61,7 @@ async function tocarElQr(o: { guardado?: boolean; revelados?: number; premio?: s
   const { app } = await import("../state");
   app.game = "wheel";
   app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: o.premio ?? "Termo", round: 7, raffleId: 42n } as never;
-  app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5], ...(o.guardado ? { guardado: true } : {}), ...(o.revelados !== undefined ? { revelados: o.revelados } : {}) } as never;
+  app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5], ...(o.guardado ? { guardado: true } : {}), ...(o.revelados !== undefined ? { revelados: o.revelados } : {}), ...(o.juntosDesde !== undefined ? { juntosDesde: o.juntosDesde } : {}) } as never;
   // Con todos los lugares a la vista, el QR para ver en vivo ya no está en la pantalla grande: va en Más, con la misma función.
   const { abrirQrDelEspectador } = await import("./pantalla");
   abrirQrDelEspectador();
@@ -106,6 +106,11 @@ describe("el QR de quien mira desde el resultado en grande", () => {
     expect((await tocarElQr({ revelados: 2 }))?.l).toBe(2);
     // Sin la progresión de a uno, nada que decir: todos los lugares ya están a la vista.
     expect((await tocarElQr())?.l).toBeUndefined();
+  });
+
+  it("si los que faltaban salieron juntos, dice desde cuál: el celular los repite en un solo juego, como la sala", async () => {
+    expect(await tocarElQr({ revelados: 3, juntosDesde: 1 })).toMatchObject({ l: 3, y: 1 });
+    expect((await tocarElQr({ revelados: 3 }))?.y).toBeUndefined();
   });
 });
 

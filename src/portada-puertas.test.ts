@@ -244,9 +244,9 @@ describe("cada puerta dice lo que hace su botón, en los dos idiomas", () => {
 describe("los pasos 01 a 03 de la portada", () => {
   it("el paso 2 dice por qué es justo y el paso 3 habla del juego", () => {
     expect(T.es.s2b).toBe("Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.");
-    expect(T.es.s3b).toBe("Siete juegos para el show: todos dan el mismo ganador.");
+    expect(T.es.s3b).toBe("Ocho juegos para el show: todos dan el mismo ganador.");
     expect(T.en.s2b).toBe("It is locked before the draw: nobody can change it without it showing.");
-    expect(T.en.s3b).toBe("Seven games for the show: they all give the same winner.");
+    expect(T.en.s3b).toBe("Eight games for the show: they all give the same winner.");
   });
 
   it("cada uno trae un dibujo o una captura, un título y una línea", () => {
@@ -448,7 +448,7 @@ describe("la portada en el celular y en la laptop", () => {
 
   it("el texto de la tarjeta de ejemplo no baja de 16 px", () => {
     for (const sel of [".cp-nombres span", ".cp-rotulo", ".cp-premio span", ".cp-estado", ".cp-gente"]) {
-      const regla = css.match(new RegExp(`${sel.replace(/\./g, "\\.")} \\{[^}]*font-size: (\\d+)px`))?.[1];
+      const regla = css.match(new RegExp(`${sel.replace(/[.\\]/g, "\\$&")} \\{[^}]*font-size: (\\d+)px`))?.[1];
       expect(Number(regla), sel).toBeGreaterThanOrEqual(16);
     }
     expect(css).toMatch(/@media \(max-width: 359px\) \{ \.cp-nombres span \{ display: none; \} \}/);

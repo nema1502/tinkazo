@@ -67,7 +67,7 @@ const LEEME = {
   es: `KIT PARA CREADORES DE TINKAZO
 
 Clips verticales (1080 por 1920, 30 cuadros por segundo, sin música), un logo animado para abrir y cerrar
-(${SEG_CIERRE} segundos el cierre con tinkazo.app y @tinkazo.app), diez guiones y sus subtítulos.
+(${SEG_CIERRE} segundos el cierre con tinkazo.app y @tinkazo.app), ${GUIONES.length} guiones y sus subtítulos.
 
 Cómo usarlo
 1. Elegí un juego y abrí su guion (tinkazo-guion-<juego>-es.txt): trae el gancho, los momentos, el texto
@@ -93,7 +93,7 @@ https://tinkazo.app/marca.html   Instagram: @tinkazo.app
   en: `TINKAZO KIT FOR CREATORS
 
 Vertical clips (1080 by 1920, 30 frames per second, no music), an animated logo to open and close
-(the closer with tinkazo.app and @tinkazo.app runs ${SEG_CIERRE} seconds), ten scripts and their subtitles.
+(the closer with tinkazo.app and @tinkazo.app runs ${SEG_CIERRE} seconds), ${GUIONES.length} scripts and their subtitles.
 
 How to use it
 1. Pick a game and open its script (tinkazo-guion-<game>-en.txt): it has the hook, the moments, the on-screen

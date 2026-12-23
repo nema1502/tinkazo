@@ -1,0 +1,235 @@
+/*
+  La cara nueva del registro de equipos y de su pantalla del stand. Baja solo con el mundo prendido (src/ui/equipos-vestida.ts), encima de
+  equipos.css y de ficha.css, que siguen decidiendo qué se ve. Los colores son los de las piezas (src/sitio/piezas.css): magenta la única
+  acción, naranja lo que está en camino y verde el cupón, siempre con su palabra.
+*/
+
+/* ---------- El lugar: el mundo de atrás y la hoja, que es una sola ---------- */
+body[data-mundo]:has(:is(#equipos-panel:not([hidden]), .stp:not([hidden]))) { isolation: isolate; --eqv-foto: url("../sitio/mundos/race-chica-light.webp"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-mundo]:has(:is(#equipos-panel:not([hidden]), .stp:not([hidden]))) { --eqv-foto: url("../sitio/mundos/race-chica.webp"); } }
+:root[data-theme="dark"] body[data-mundo]:has(:is(#equipos-panel:not([hidden]), .stp:not([hidden]))) { --eqv-foto: url("../sitio/mundos/race-chica.webp"); }
+body[data-mundo][data-vista="app"]:has(#equipos-panel:not([hidden]))::before {
+  content: ""; position: fixed; z-index: -1; inset: -20px; filter: blur(5px); pointer-events: none;
+  background: linear-gradient(rgba(var(--s-velo), .56), rgba(var(--s-velo), .56)), var(--eqv-foto) center / cover no-repeat;
+}
+body[data-mundo][data-vista="app"] main #sec-participants.viendo-equipos:not(#_) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+body[data-mundo][data-vista="app"] main #sec-participants.viendo-equipos:not(#_) :is(.ficha-hoja, .ficha-lista) { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+body[data-mundo][data-vista="app"] main #sec-participants.viendo-equipos:not(#_) > .body { padding-inline: 0; }
+
+/* ---------- La hoja ---------- */
+body[data-mundo] #equipos-panel:not(#_#_) {
+  --eqv-aire: 16px; position: relative; max-width: 1240px; margin: 0 auto 26px; padding: var(--eqv-aire); border: 0; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); color: var(--ink);
+}
+body[data-mundo] #equipos-panel:not(#_#_) .eq-cab { margin: 0 0 8px; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-cab h3 { margin: 0; font-size: clamp(28px, 7.6vw, 38px); font-weight: 900; letter-spacing: -.035em; line-height: 1.02; text-wrap: balance; outline: none; }
+body[data-mundo] #equipos-panel:not(#_#_) .note { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
+
+/* Todos los botones son de vinilo y neutros. En color va uno solo, el que lleva `data-sigue`. */
+body[data-mundo] #equipos-panel:not(#_#_) button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; margin: 0 0 5px; padding: 6px 15px; border: 0; border-radius: 15px; outline: 0; background: var(--s-boton); color: var(--ink);
+  box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; letter-spacing: normal; line-height: 1.15; text-align: center; text-transform: none; transform: none;
+}
+body[data-mundo] #equipos-panel:not(#_#_) button:active { transform: translateY(4px); box-shadow: none; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-x { flex: none; width: 50px; padding: 0; }
+body[data-mundo] #equipos-panel:not(#_#_#_) button[data-sigue] {
+  min-height: 62px; margin: 0 0 7px; padding: 8px 20px; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla); font-size: 21px; font-weight: 900;
+}
+body[data-mundo] #equipos-panel:not(#_#_#_) button[data-sigue]:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--s-canto-tecla); }
+/* Lo apagado se ve apagado: sin color, sin canto y sin hundirse. */
+body[data-mundo] #equipos-panel:not(#_#_#_#_) button:disabled { background: var(--field); color: var(--muted); box-shadow: none; opacity: 1; transform: none; cursor: not-allowed; }
+body[data-mundo] #equipos-panel:not(#_#_#_#_) :is(button, a, input, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Los avisos, cada uno con su salida al lado. */
+body[data-mundo] #equipos-panel:not(#_#_) .eq-google { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; padding: 12px 14px; border: 0; border-radius: 17px; background: var(--field); box-shadow: inset 0 0 0 3px var(--ink); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-google .note { flex: 1 1 260px; color: var(--ink); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-google .row { gap: 8px 10px; margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) :is(#eq-error, #eq-progreso) { margin: 0 0 12px; padding: 11px 14px; border: 0; border-radius: 14px; background: var(--s-boton); color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1.35; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-error { box-shadow: inset 0 0 0 3px var(--ink); }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-progreso { margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-progreso a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 13px; border-radius: 12px; background: var(--s-panel); color: var(--ink); font-weight: 800; text-decoration: none; }
+
+/* Los campos */
+body[data-mundo] #equipos-panel:not(#_#_) .field { margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) .field label { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+body[data-mundo] #equipos-panel:not(#_#_) .field input { width: 100%; max-width: none; min-height: 52px; padding: 6px 14px; border: 0; border-radius: 14px; background: var(--field); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink2); font-size: 18px; }
+body[data-mundo] #equipos-panel:not(#_#_) .field small { margin-top: 6px; font-size: 16px; line-height: 1.35; color: var(--ink2); }
+
+/* ---------- Abrir el registro ---------- */
+body[data-mundo] #equipos-panel:not(#_#_) fieldset.eq-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 0; border: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-modo legend { padding: 0 0 12px; color: var(--ink); font-size: 20px; font-weight: 800; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-opcion { min-height: 108px; padding: 12px 10px; border-radius: 18px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); --ico-lado: 32px; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-opcion:has(input:checked) { background: var(--s-panel); box-shadow: inset 0 0 0 4px var(--ink), 0 5px 0 var(--s-canto-boton); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-opcion:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-opcion b { font-size: 20px; font-weight: 900; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-modo-linea { margin: 16px 0 0; color: var(--ink); font-size: 17px; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-mas { margin: 12px 0 0; padding: 0; border: 0; border-radius: 17px; background: var(--field); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-mas > summary { width: 100%; min-height: 52px; margin: 0; padding: 0 16px; border: 0; border-radius: 17px; background: none; box-shadow: none; color: var(--ink); font-size: 17px; font-weight: 800; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-mas .field { padding: 0 16px 16px; }
+body[data-mundo] #equipos-panel:not(#_#_#_) #eq-abrir { width: 100%; margin: 18px 0 7px; }
+.eqv-escena { display: block; overflow: hidden; margin: 12px 0 0; pointer-events: none; }
+.eqv-escena .s-ganan { --alto: clamp(100px, 22svh, 170px); }
+
+/* ---------- El registro abierto: lo que sigue arriba, el QR y los equipos ---------- */
+body[data-mundo] #equipos-panel:not(#_#_) #eq-sala:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  grid-template-areas: "cuenta" "resumen" "acc" "progreso" "entrar" "qr" "lado" "enlace" "hora" "nota" "estado" "equipos" "revisar";
+}
+/* Si lo que sigue es entrar con la cuenta, va antes que lo que todavía no se puede hacer. */
+body[data-mundo] #equipos-panel:not(#_#_):has(#eq-entrar[data-sigue]) #eq-sala:not([hidden]) { grid-template-areas: "cuenta" "resumen" "entrar" "progreso" "acc" "qr" "lado" "enlace" "hora" "nota" "estado" "equipos" "revisar"; }
+/* Sin equipos no hay a quién aceptar ni a quién darle: primero el QR y cómo mandarlo. */
+body[data-mundo] #equipos-panel[data-equipos="0"]:not(#_#_) #eq-sala:not([hidden]) { grid-template-areas: "cuenta" "resumen" "progreso" "qr" "lado" "enlace" "hora" "entrar" "acc" "nota" "estado" "equipos" "revisar"; }
+body[data-mundo] #equipos-panel:not(#_#_) :is(.ss-qr, .ss-lado) { display: contents; }
+body[data-mundo] #equipos-panel:not(#_#_) .ss-qr img { grid-area: qr; justify-self: center; width: min(62vw, 34svh, 300px) !important; padding: 0; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 0 0 10px #fff, 0 0 0 13px var(--s-canto), 0 14px 0 6px var(--s-canto); margin: 14px; }
+body[data-mundo] #equipos-panel:not(#_#_) .ss-estado { grid-area: estado; justify-self: start; max-width: 100%; margin: 0; padding: 5px 13px 6px; border: 0; border-radius: 12px; background: var(--s-boton); color: var(--ink); font-size: 16px; font-weight: 800; }
+body[data-mundo] #equipos-panel:not(#_#_) .ss-cuenta { grid-area: cuenta; margin: 0; font-size: clamp(27px, 7.4vw, 40px); font-weight: 900; letter-spacing: -.035em; line-height: 1.04; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-resumen { grid-area: resumen; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-resumen:empty { display: none; }
+body[data-mundo] #equipos-panel:not(#_#_) .ss-lado > .row { grid-area: lado; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) .ss-lado > .row > [data-sigue] { grid-column: 1 / -1; order: -1; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-enlace-ver { grid-area: enlace; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-hora { grid-area: hora; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-entrar-caja { grid-area: entrar; margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-acciones { grid-area: acc; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-acciones > button { flex: 1 1 auto; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-acciones > [data-sigue] { flex: 1 1 100%; order: -1; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-progreso { grid-area: progreso; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-sala > .note[data-eq] { grid-area: nota; color: var(--ink2); }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-equipos { grid-area: equipos; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar { grid-area: revisar; padding: 14px; border: 0; border-radius: 20px; background: var(--field); }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar h4 { margin: 0 0 4px; font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+
+/* ---------- Cada equipo, con su gente ---------- */
+.eqv-gente, .eqv-esperan { --f: 46px; --fig-borde: var(--s-borde-fig); display: flex; flex: none; pointer-events: none; }
+.eqv-p { display: block; flex: none; width: var(--f); height: var(--f); margin-left: calc(var(--f) * -.24); }
+.eqv-p:first-child { margin-left: 0; }
+.eqv-p > .fig { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Mientras los muñecos llegan, cada lugar es una sombra con su forma. Donde no van a llegar queda la figura en color. */
+.eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23171126' opacity='.2' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23fff' opacity='.24' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); } }
+:root[data-theme="dark"] .eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23fff' opacity='.24' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
+[data-vienen] .eqv-p:has(> svg.fig[shape-rendering]:only-child) { background: var(--sombra) center / 100% no-repeat; }
+[data-vienen] .eqv-p > svg.fig[shape-rendering]:only-child { visibility: hidden; }
+.eqv-esperan { --f: clamp(52px, 16vw, 76px); grid-area: equipos; justify-content: center; padding: 8px 0 0; color: var(--ink2); }
+/* Si el mundo no llegó, el registro es el de siempre: sus renglones no tienen lugar para la gente. */
+body:not([data-mundo]) :is(.eqv-escena, .eqv-gente, .eqv-esperan) { display: none; }
+
+body[data-mundo] #equipos-panel:not(#_#_) .eq-equipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; max-height: none; align-content: start; margin: 0; padding: 0; overflow: visible; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar .eq-equipos { margin-top: 12px; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-equipo { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 7px 10px; padding: 12px; border: 0; border-radius: 19px; background: var(--field); }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar .eq-equipo { background: var(--s-panel); }
+/* La gente y el estado, en el mismo renglón. Después el nombre del equipo, entero. */
+body[data-mundo] #equipos-panel:not(#_#_) .eq-cabeza { display: contents; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-chip { order: -1; margin-left: auto; padding: 4px 11px 5px; border: 0; border-radius: 11px; background: var(--s-boton); color: var(--ink); font-size: 16px; font-weight: 800; line-height: 1.15; text-align: center; }
+body[data-mundo] #equipos-panel:not(#_#_) .eqv-gente { order: -2; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-equipo:is([data-estado="aceptado"], [data-estado="sorteo"]) .eq-chip { background: var(--orange); color: var(--on-accent); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-equipo[data-estado="cupon"] .eq-chip { background: var(--teal); color: var(--on-accent); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-nombre { flex: 1 1 100%; font-size: 21px; font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-quienes { flex: 1 1 100%; margin: -3px 0 2px; font-size: 16px; line-height: 1.32; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-aviso { order: 1; flex: 1 1 100%; margin: 0; padding: 8px 11px; border-radius: 12px; background: var(--s-boton); color: var(--ink); font-size: 16px; line-height: 1.32; }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-cuenta { order: 2; display: inline-flex; align-items: center; min-height: 44px; padding: 3px 12px; border-radius: 12px; background: var(--s-panel); color: var(--ink); font-size: 16px; font-weight: 700; text-decoration: none; }
+body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar .eq-cuenta { background: var(--field); }
+body[data-mundo] #equipos-panel:not(#_#_) .eq-botones { order: 3; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 0 auto; }
+body[data-mundo] #equipos-panel:not(#_#_#_) .eq-equipo button { min-height: 44px; margin: 0; padding: 4px 13px; border-radius: 12px; box-shadow: none; font-size: 16px; }
+body[data-mundo] #equipos-panel:not(#_#_#_) .eq-equipo .eq-botones > button:not(:last-child) { background: var(--ink); color: var(--paper); }
+
+@media (min-width: 900px) {
+  body[data-mundo] #equipos-panel:not(#_#_) { --eqv-aire: 26px; }
+  body[data-mundo] #equipos-panel:not(#_#_) .eq-cab h3 { font-size: clamp(36px, 3.2vw, 50px); }
+  body[data-mundo] #equipos-panel:not(#_#_#_) button[data-sigue] { min-height: 66px; font-size: 24px; }
+  /* El QR y lo suyo a un lado. Al otro cuántos hay, lo que sigue y los equipos, que bajan sin mover nada. */
+  body[data-mundo] #equipos-panel:not(#_#_) #eq-sala:not([hidden]), body[data-mundo] #equipos-panel[data-equipos="0"]:not(#_#_) #eq-sala:not([hidden]), body[data-mundo] #equipos-panel:not(#_#_):has(#eq-entrar[data-sigue]) #eq-sala:not([hidden]) {
+    grid-template-columns: 330px minmax(0, 1fr) fit-content(370px); column-gap: 34px;
+    /* Lo que la lista mide de más va al final de la columna del QR (`aire`), y lo que el QR mide de más, a donde empieza la lista: entre
+       una cosa y la que sigue no se abre un hueco. */
+    grid-template-rows: repeat(5, minmax(min-content, 0)) auto auto auto auto auto 1fr auto;
+    grid-template-areas: "qr cuenta estado" "qr resumen resumen" "qr acc acc" "qr progreso progreso" "qr entrar entrar" "qr equipos equipos" "lado equipos equipos" "enlace equipos equipos" "hora equipos equipos" "nota equipos equipos" "aire equipos equipos" "revisar revisar revisar";
+  }
+  body[data-mundo] #equipos-panel:not(#_#_) .ss-estado { align-self: center; justify-self: end; }
+  body[data-mundo] #equipos-panel:not(#_#_) .ss-qr img { align-self: start; width: 304px !important; margin: 13px 13px 20px; }
+  body[data-mundo] #equipos-panel:not(#_#_) .eq-acciones > [data-sigue] { flex: 1 1 auto; }
+  body[data-mundo] #equipos-panel:not(#_#_) .eq-acciones > button { flex: 0 1 auto; }
+  .eqv-gente { --f: 50px; }
+  .eqv-esperan { --f: 104px; align-self: center; }
+}
+/* Una pregunta, y al lado para qué es. Con poco alto no hay dibujo, y tampoco se le guarda lugar. */
+@media (min-width: 900px) and (min-height: 481px) {
+  body[data-mundo] #equipos-panel:not(#_#_):has(#eq-config:not([hidden])) { max-width: 1100px; margin-top: 18px; padding: 30px; }
+  body[data-mundo] #equipos-panel:not(#_#_) #eq-config:not([hidden]) { position: relative; min-height: min(330px, calc(100svh - 260px)); padding-right: calc(44% + 24px); }
+  .eqv-escena { position: absolute; top: 0; overflow: hidden; right: 0; bottom: 0; display: grid; align-items: end; width: 44%; margin: 0; border-radius: 20px; background: var(--s-boton); }
+  .eqv-escena .s-ganan { width: 100%; padding: 0 18px; }
+  .eqv-escena .s-alza { margin: 0 -24%; }
+}
+@media (min-width: 900px) and (max-height: 480px) { .eqv-escena { display: none; } }
+/* Con poco alto (la letra al doble, un celular acostado) queda lo que se lee y lo que se toca. */
+@media (max-height: 480px) {
+  .eqv-escena { display: none; }
+  body[data-mundo] #equipos-panel:not(#_#_) { --eqv-aire: 12px; }
+  body[data-mundo] #equipos-panel:not(#_#_) .eq-cab h3 { font-size: 26px; }
+  body[data-mundo] #equipos-panel:not(#_#_) .ss-cuenta { font-size: 27px; }
+  body[data-mundo] #equipos-panel:not(#_#_) .eq-opcion { min-height: 64px; flex-direction: row; }
+  body[data-mundo] #equipos-panel:not(#_#_#_) button[data-sigue] { min-height: 54px; }
+  /* Una sola pregunta y su botón, que queda a mano mientras se ve. */
+  body[data-mundo] #equipos-panel:not(#_#_#_) #eq-abrir[data-sigue] { position: sticky; z-index: 2; bottom: 12px; }
+}
+@media (max-width: 899px) and (max-height: 480px) {
+  body[data-mundo] #equipos-panel:not(#_#_) .ss-qr img { width: min(60vw, 62svh, 260px) !important; }
+  /* Sin nadie anotado, lo que sigue es mostrar o mandar el enlace: va antes que el QR, para tenerlo a mano. */
+  body[data-mundo] #equipos-panel[data-equipos="0"]:not(#_#_#_):has(.ss-lado button[data-sigue]) #eq-sala:not([hidden]) { grid-template-areas: "cuenta" "resumen" "lado" "progreso" "qr" "enlace" "hora" "entrar" "acc" "nota" "estado" "equipos" "revisar"; }
+}
+/* ---------- La pantalla del stand: para el proyector, se lee desde el fondo ---------- */
+body[data-mundo] .stp { gap: 0 2.6vw; padding: 2.6vh 2.6vw; background: linear-gradient(rgba(var(--s-velo), .5), rgba(var(--s-velo), .5)), var(--eqv-foto) center / cover no-repeat; }
+/* El QR, en su hoja: es lo primero que se busca. */
+body[data-mundo] .stp-qr { gap: 2.2vh; padding: 2.4vh 1.6vw 3vh; margin-bottom: 1vh; border-radius: 3.4vh; background: var(--s-panel); box-shadow: 0 1vh 0 var(--s-canto); }
+body[data-mundo] .stp-t { font-size: max(26px, 6vh); letter-spacing: -.035em; line-height: 1.02; }
+body[data-mundo] .stp-img { width: min(60vh, 32vw) !important; padding: 1.4vh; border: 0; border-radius: 2.6vh; background: #fff; box-shadow: 0 0 0 max(3px, .5vh) var(--s-canto), 0 1.5vh 0 .2vh var(--s-canto); }
+body[data-mundo] .stp-ayuda { margin-top: 1vh; color: var(--ink); font-size: max(18px, 3.4vh); font-weight: 800; }
+body[data-mundo] .stp-lado { gap: 1.4vh; padding-bottom: .4vh; }
+/* La marca, con la llama de la casa. */
+body[data-mundo] .stp-marca { gap: .3em; font-size: max(20px, 4.6vh); letter-spacing: -.035em; }
+body[data-mundo] .stp-marca svg { display: none; }
+body[data-mundo] .stp-marca::before, body[data-mundo] .stp-vacia::before { content: ""; flex: none; width: 8.6vh; height: 8.6vh; background: url("./llama-saluda.webp") center bottom / contain no-repeat; }
+body[data-mundo] .stp-marca b { color: inherit; }
+body[data-mundo] .stp button.stp-cerrar { min-height: max(50px, 6.6vh); margin: 0 0 6px; padding: 0 1.2em; border: 0; border-radius: 2vh; background: var(--s-panel); color: var(--ink); box-shadow: 0 6px 0 var(--s-canto); font-size: max(17px, 2.6vh); font-weight: 800; letter-spacing: normal; text-transform: none; transform: none; }
+body[data-mundo] .stp button.stp-cerrar:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--s-canto); }
+body[data-mundo] .stp button.stp-cerrar:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* Cuántos tienen cupón y cuánto falta. */
+body[data-mundo] .stp-datos { gap: 2vh 1.2vw; margin-bottom: .4vh; }
+body[data-mundo] .stp-dato { flex: 1 1 0; padding: .7vh 1.2vw 1vh; border: 0; border-radius: 2.4vh; background: var(--s-panel); box-shadow: 0 .8vh 0 var(--s-canto); }
+body[data-mundo] .stp-cupones { flex-grow: 1.3; flex-flow: row wrap; align-items: baseline; align-content: center; gap: 0 .9vw; }
+body[data-mundo] .stp-num { font-size: max(30px, 7.4vh); letter-spacing: -.035em; }
+body[data-mundo] .stp-cupones span, body[data-mundo] .stp-reloj-t { font-size: max(17px, 3.4vh); }
+body[data-mundo] .stp-reloj { flex-flow: row wrap; align-items: baseline; align-content: center; gap: 0 1vw; background: var(--yellow); box-shadow: 0 .8vh 0 rgba(0, 0, 0, .28); }
+body[data-mundo] .stp-reloj[hidden] { display: none; }
+body[data-mundo] .stp-reloj .stp-num { font-size: max(26px, 6.4vh); }
+/* Los equipos: el nombre entero, y abajo su estado y su gente. De muchos se ven los que entran, sin cortar a nadie. */
+body[data-mundo] .stp-equipos { gap: .7vh 1vw; }
+body[data-mundo] .stp-equipo { gap: .12em; padding: .26em .5em .3em; border: 0; border-radius: .62em; background: var(--s-panel); }
+body[data-mundo] .stp-nombre { letter-spacing: -.02em; }
+body[data-mundo] .stp-chip { padding: .1em .5em .14em; border: 0; border-radius: .45em; }
+body[data-mundo] .stp-equipo[data-estado="anotado"] .stp-chip { background: var(--s-boton); }
+.eqv-pie { display: flex; align-items: center; gap: .3em .4em; width: 100%; min-width: 0; }
+body[data-mundo] .eqv-pie > .stp-chip { flex: none; }
+.eqv-stp-gente { --f: calc(var(--stp-letra) * 1.5); --fig-borde: var(--s-borde-fig); display: flex; flex: 1 1 0; justify-content: flex-end; min-width: 0; height: var(--f); overflow: hidden; }
+/* Si no entran uno al lado del otro se juntan, y nadie queda afuera. */
+.eqv-stp-gente > .eqv-p { flex: 0 1 var(--f); min-width: 0; margin-left: 0; margin-right: calc(var(--f) * -.14); }
+.eqv-stp-gente > .eqv-p > .fig { width: var(--f); max-width: none; }
+.eqv-stp-gente > .eqv-p:last-child { flex-shrink: 0; margin-right: 0; }
+body[data-mundo] .stp-vacia { display: flex; flex: 1; align-items: center; justify-content: center; gap: 2vw; margin: 0; font-size: max(24px, 6vh); font-weight: 900; letter-spacing: -.03em; line-height: 1.08; }
+body[data-mundo] .stp-vacia::before { width: 36vh; height: 36vh; }
+body[data-mundo] .stp-vacia[hidden] { display: none; }
+body[data-mundo] .stp-pagina { color: var(--ink); min-height: 1.1em; font-size: max(17px, 3.4vh); line-height: 1.1; }
+@media (max-aspect-ratio: 1/1) {
+  body[data-mundo] .stp { padding: 14px; gap: 14px 0; }
+  body[data-mundo] .stp-qr { gap: 14px; margin: 0; padding: 14px; border-radius: 22px; }
+  body[data-mundo] .stp-t { font-size: max(22px, 3vh); }
+  body[data-mundo] .stp-img { width: min(24vh, 40vw) !important; padding: 7px; border-radius: 14px; }
+  body[data-mundo] .stp-marca { font-size: 20px; }
+  body[data-mundo] .stp button.stp-cerrar { font-size: 17px; white-space: nowrap; }
+  body[data-mundo] .stp-marca::before { width: 54px; height: 54px; }
+  body[data-mundo] .stp-dato { padding: 9px 13px 11px; border-radius: 17px; }
+  body[data-mundo] .stp-num, body[data-mundo] .stp-reloj .stp-num { font-size: max(25px, 3.6vh); }
+  body[data-mundo] .stp-cupones span, body[data-mundo] .stp-reloj-t, body[data-mundo] .stp-pagina { font-size: 17px; }
+  body[data-mundo] .stp-vacia { flex-direction: column; font-size: 26px; text-align: center; }
+  body[data-mundo] .stp-vacia::before { width: 20vh; height: 20vh; }
+}
+@media (forced-colors: active) { body[data-mundo] #equipos-panel:not(#_#_) :is(.eq-equipo, .eq-opcion, button, .eq-chip) { border: 2px solid ButtonText; } body[data-mundo] .stp :is(.stp-equipo, .stp-dato, .stp-chip, .stp-cerrar) { border: 2px solid ButtonText; } }

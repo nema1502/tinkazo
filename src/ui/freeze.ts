@@ -13,7 +13,6 @@ import {
   conCuenta,
   currentPace,
   juegoQueSeJuega,
-  paceSeconds,
   params,
   setPremiosEnShow,
   type Game,
@@ -50,11 +49,17 @@ import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
+import { conMundo } from "../games/cara";
 import { preloadGame } from "../games/engine";
+import { paraMostrar } from "../equipos/etiquetas";
 import { claveNombre } from "./gamecard";
+import { duracionDicha, pintarRitmos } from "./duracion";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { claveDeLaEspera } from "./pasos";
-import { pintarEspera, precargarEsperaViva } from "./espera-viva/index";
+import { vieneUnShow } from "./show/enganche";
+import { frenarElAdelanto, pintarEspera, precargarEsperaViva } from "./espera-viva/index";
+import { AVISO_CAMBIO_SOLO } from "../evento-cuenta";
+import { teclaDelMes } from "../evento-textos";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
 import { ponerPremio, recordarPremio } from "./premios";
@@ -64,6 +69,9 @@ import { isTurnOrder } from "../modos/turnos";
 import { faltaResponderLasComas } from "./pregunta-comas";
 import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { losPremiosVanDeAUno, puedenIrDeAUno } from "./premios-de-a-uno";
+import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-salen";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
 import { logoParaSellar } from "../logo-guardado";
@@ -76,8 +84,10 @@ import { viaDe } from "./cuenta-estado";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { conectarJuegoDelBorrador } from "./juego-del-borrador";
+import { elegirEnLaEspera, empezarLosPremios, terminarLosPremios } from "./juego-por-premio";
 import { marcarTocoSellar } from "./logo-a-tiempo";
 import { hayToqueQueEspera, marcarToqueQueEspera } from "./toque-que-espera";
+import { avisarQueEmpiezaElJuego } from "./video/arranque";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
 import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
@@ -92,6 +102,8 @@ import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
 import { desplazamiento } from "./desplazamiento";
 import { conSalida } from "../carga-con-salida";
+import { esDeUnEvento } from "../sorteo-clave";
+import { adelantarLaTanda } from "./bajar-la-tanda";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de
@@ -166,6 +178,14 @@ export function elegirJuego(g: Game): void {
   }
   juegoAMano = true;
   setGame(g);
+  // Con la lista cerrada y los premios de a uno, vale desde el primero en adelante.
+  const f = app.frozen;
+  if (f) {
+    elegirEnLaEspera(f.prize, f.numWinners ?? premiosElegidos(f.names.length), g);
+    // Recién ahora se sabe con qué juego sale cada uno: lo que duran se dice de nuevo.
+    pintarRitmos();
+    pintarCabecera(f.names);
+  }
 }
 
 /**
@@ -196,10 +216,15 @@ function marcarJuego(g: Game): void {
   if (cambia) document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: g } }));
 }
 
-/** Baja el juego que va a mostrar el sorteo sellado, contando sus premios: con muchos, el sapo y la ruleta pasan a otro. */
+/**
+ * Baja el juego que va a mostrar el sorteo sellado, contando sus premios: con muchos, el sapo y la ruleta pasan a otro. Con los
+ * nombres, el 3D arma a su gente mientras se espera la ronda y no cuando empieza el show.
+ */
 function bajarElJuegoSellado(): void {
   const f = app.frozen;
-  if (f) preloadGame(app.game, f.names.length, f.numWinners ?? premiosElegidos(f.names.length));
+  if (f) preloadGame(app.game, f.names.length, f.numWinners ?? premiosElegidos(f.names.length), paraMostrar(f.names));
+  // Una tanda de un evento lleva además su propia cuenta: baja ahora y no en el toque de Sortear.
+  if (esDeUnEvento(f)) void adelantarLaTanda();
 }
 
 export function setGame(g: Game): void {
@@ -275,12 +300,19 @@ export function irAlSelectorParaOtro(): void {
  * El juego elegido, con su nombre, junto al botón de sortear: se ve sin bajar
  * hasta el selector. Lee el nombre del botón del selector, que es el que
  * traduce `data-i`; los juegos que ya no tienen botón (los que siguen
- * abriendo con `?demo=`) salen con el nombre de su tarjeta.
+ * abriendo con `?demo=`) salen con el nombre de su tarjeta. Con la lista
+ * cerrada dice el que se va a ver: con más premios de los que cuenta el
+ * elegido, el show pasa a otro (`playableGame`, state.ts).
  */
 export function pintarJuego(): void {
+  // Lo que dura depende del juego: con la lista sellada lo dicen el selector de duración y la línea de arriba.
+  pintarRitmos();
+  if (app.frozen) pintarCabecera(app.frozen.names);
   const el = document.getElementById("juego-actual");
   if (!el) return;
-  const nombre = document.querySelector(`#g-${app.game} span`)?.textContent || t(claveNombre(app.game));
+  const f = app.frozen, n = f?.names.length ?? 0;
+  const juego = f ? juegoQueSeJuega(app.game, n, f.numWinners ?? premiosElegidos(n)) : app.game;
+  const nombre = document.querySelector(`#g-${juego} span`)?.textContent || t(claveNombre(juego));
   if (el.textContent !== nombre) el.textContent = nombre;
   pintarNotaElegida();
   pintarNotaDelJuego();
@@ -520,7 +552,7 @@ export function pintarCabecera(names: readonly string[]): void {
   const premio = app.frozen?.prize ?? premioLeido();
   const turnos = isTurnOrder(n, premiosElegidos(n), premio);
   const cabeza = personas === n ? frase("recHead", [n]) : turnos ? frase("recHeadTurnos", [personas, n]) : frase("recHeadPart", [personas, n]);
-  el.textContent = `${cabeza}. ${t("paceLabel")}: ${nombre}, ${paceSeconds(p)} s`;
+  el.textContent = `${cabeza}. ${t("paceLabel")}: ${nombre}, ${duracionDicha(p)}`;
   el.style.display = "";
 }
 
@@ -603,14 +635,17 @@ const nombreDeJuego = (g: Game): string => document.querySelector(`#g-${g} span`
 /**
  * Los juegos que se pueden elegir desde la espera en grande: los del selector, en el orden en que los recomienda
  * esta cantidad de gente, sin los que no aplican (la ruleta con más de doscientos) ni los que ya no están en el selector.
+ * Con los premios del sello: el que no los puede contar no se ofrece (al sortear saldría otro) y el marcado es el que se va a ver.
  */
-function juegosParaElegir(): OpcionDeJuego[] {
+export function juegosParaElegir(): OpcionDeJuego[] {
   const f = app.frozen;
   if (!f) return [];
-  return recomendar(f.names.length)
+  const n = f.names.length, premios = f.numWinners ?? premiosElegidos(n), seVe = juegoQueSeJuega(app.game, n, premios);
+  // Si es un orden de turnos, se dice: las notas hablan de turnos y los juegos que no lo arman salen apagados.
+  return recomendar(n, premios, isTurnOrder(n, premios, f.prize))
     .games.filter((r) => {
       const b = document.getElementById(`g-${r.game}`) as HTMLButtonElement | null;
-      return !!b && !b.hidden && !b.disabled;
+      return !!b && !b.hidden && !b.disabled && juegoQueSeJuega(r.game, n, premios) === r.game;
     })
     .map((r) => ({ ...r, tope: r.fits === false ? limiteVisible(r.game, f.names.length) : null }))
     .map((r) => ({
@@ -619,7 +654,7 @@ function juegosParaElegir(): OpcionDeJuego[] {
       nombre: nombreDeJuego(r.game),
       rango: rangoVisible(r.game) ?? "",
       recomendado: r.fits === true,
-      elegido: r.game === app.game,
+      elegido: r.game === seVe,
       // Con esta cantidad de gente no encaja (el trompo con 18, La Entrada con 18): la tarjeta se ve apagada.
       encaja: r.fits !== false,
     }));
@@ -1109,12 +1144,19 @@ function pintarLaTeclaDeSiempre(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) {
     const datos = datosDeLaTecla();
     const tecla = teclaDe(datos);
-    pintarLaTecla(btn, tecla !== null && currentSession() !== null && algoDeLaListaSinResolver() ? null : tecla, getLang() === "en" ? "en" : "es");
+    const idioma = getLang() === "en" ? "en" : "es";
+    // Contando eventos, la de pedir los del mes dice cuántos son (Dame mis 5 eventos).
+    pintarLaTecla(btn, tecla !== null && currentSession() !== null && algoDeLaListaSinResolver() ? null : tecla, idioma, teclaDelMes(idioma));
     // La línea de la llave perdida sigue a la tecla recién pintada, y se va cuando el aparato vuelve a estar listo (#608).
-    ajustarLaLineaDePerdida(datos.llave, getLang() === "en" ? "en" : "es");
+    ajustarLaLineaDePerdida(datos.llave, idioma);
   }
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+// Se cerró el evento de hoy, volvió el tope con la página quieta o cambió cuántos ganan (`cupo-patrocinio.ts`): la tecla lo dice antes
+// del toque. Nunca con un sello en curso.
+document.addEventListener(AVISO_CAMBIO_SOLO, () => {
+  if (!sellandoYa) refreshFreezeLabel();
+});
 // La cuenta se tapó, o cambió lo que falta guardar con ella: la tecla dice otra cosa.
 if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") {
   document.addEventListener(CUENTA_TAPADA, refreshFreezeLabel);
@@ -1133,6 +1175,9 @@ function adelantarLoDelToque(): void {
   try {
     if (sellandoYa || app.frozen) return;
     if (!enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
+    // Quien verifica el número, con dos personas en la lista: la portada sola no lo baja, y al sellar ya está. Sin conexión no se pide:
+    // si no baja no se vuelve a intentar, y la firma se calcularía en la página. Queda para la pintada que sigue, o para el sello.
+    if (!enStand() && navigator.onLine !== false && parseNames().length >= 2) prepararFirma();
     // Sin sello (la demo, el ensayo, sin cuenta) no hay chequeo de la red que lea la hora: se pide ahora y el toque no la espera.
     if (!enStand() && (sinGrabar() || !canAnchor())) adelantarLaHora();
     if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
@@ -1430,6 +1475,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   }
   sellandoYa = true;
   marcarTocoSellar(true);
+  frenarElAdelanto();
   // Si este toque venía esperando para seguir solo, ya siguió: desde acá lo cubre el sello en curso.
   marcarToqueQueEspera(null);
   // Con el ingreso propio, el ingreso sabe que empezó el momento del sorteo: no ofrece ni cambia nada hasta la lista siguiente.
@@ -2873,6 +2919,8 @@ export function resumeFrozen(e: {
   organizer?: string;
 }): void {
   if (bytesToHex(listHash(e.names)) !== e.listHash || app.drawn) return;
+  // Vuelve la espera de este sorteo: el video que se estaba armando se deja y nada queda encima (#748).
+  if (import.meta.env.VITE_VIDEO_DESCARGA) avisarQueEmpiezaElJuego();
   const ta = $<HTMLTextAreaElement>("ta");
   ta.value = e.names.join("\n");
   ta.dispatchEvent(new Event("input"));
@@ -2916,6 +2964,8 @@ export function resumeFrozen(e: {
       if (network.name === "mainnet") void import("./grabar-sorteo").then((m) => m.esDeLaLlaveSegunLaRed(raffleId)).catch(() => undefined);
     }
   }
+  // Si sus premios salían todos en un juego, así lo esperan los celulares que ya lo miran.
+  retomarComoSalen(app.frozen);
   history.replaceState(null, "", "#sortear");
   dispatchEvent(new HashChangeEvent("hashchange"));
   showFrozen(e.names, e.listHash, raffleId);
@@ -2937,6 +2987,11 @@ export function unfreeze(lista: string): void {
   if (countdownTimer !== undefined) clearInterval(countdownTimer);
   countdownTimer = undefined;
   app.frozen = null;
+  // Si un premio salió con su propio juego, el sorteo que viene no lo hereda (`juego-por-premio.ts`).
+  const deTodos = terminarLosPremios();
+  if (deTodos && deTodos !== app.game) setGame(deTodos);
+  // Tampoco hereda cómo salían los premios de este (`como-salen.ts`).
+  olvidarComoSalen();
   cerrarLista(false);
   cuadroConLineas(false);
   // Después de soltar el sello, el contador de ganadoras vuelve a ser de quien sortea (el paso de la campaña lo vuelve a fijar).
@@ -2944,14 +2999,15 @@ export function unfreeze(lista: string): void {
   // Y la duración que se promete vuelve a ser la de un premio por show: la de la campaña (todos en un show) quedaba viva
   // y un sorteo normal de después prometía los giros de todos (issue 424). El ensayo la sigue diciendo hasta salir.
   if (!enEnsayo()) setPremiosEnShow(1);
-  ponerPremio("");
   // `ponerPremio` vacía solo el 1.er premio: los de los lugares siguientes se borran también, o el próximo sello los
-  // llevaba sin que nadie los volviera a escribir. (Las pruebas que reemplazan `premios.ts` no lo traen.)
+  // llevaba sin que nadie los volviera a escribir. Y se borran antes: `ponerPremio` avisa, y quien relee en ese momento no
+  // puede encontrar un premio viejo al lado de uno vacío, que frena la tecla. (Las pruebas que reemplazan `premios.ts` no lo traen.)
   try {
     premiosModulo.vaciarLugares?.();
   } catch {
     /* el módulo reemplazado no lo trae: no hay campos por lugar */
   }
+  ponerPremio("");
   $("sec-frozen").style.display = "none";
   $("wait-box").style.display = "none";
   $("btn-draw").classList.remove("lista");
@@ -2962,6 +3018,8 @@ export function unfreeze(lista: string): void {
   refreshFreezeLabel();
   // El resumen del CSV ya no aplica a la lista nueva: se esconde.
   setList(lista);
+  // La duración vuelve a ser la de la lista que se arma, y no la del sorteo que se soltó.
+  pintarRitmos();
   actualizarPaso();
 }
 
@@ -3037,10 +3095,27 @@ onLangChange(() => {
   pintarNumeroDelSorteo();
 });
 
+/**
+ * Con los premios de a uno y la pantalla del mundo, el primero sale con su juego si tiene uno (`juego-por-premio.ts`). Va antes de
+ * la espera, que lo anuncia, y antes de que un celular pregunte con qué se juega.
+ */
+function ponerJuegoDelPrimerPremio(f: NonNullable<typeof app.frozen>, personas: number): void {
+  terminarLosPremios();
+  const premios = f.numWinners ?? premiosElegidos(personas), turnos = isTurnOrder(personas, premios, f.prize);
+  const sorteo = { personas, premios, premio: f.prize, turnos, deCampana: sorteoDeCampana(f.raffleId, f.listHash) };
+  decidirComoSalen(f, puedenIrDeAUno(sorteo));
+  // Todos en un juego: la ruleta lleva una flecha por premio, y lo que se promete es eso.
+  if (f.enUnJuego) setPremiosEnShow(premios);
+  if (!conMundo() || !losPremiosVanDeAUno(sorteo)) return;
+  const g = empezarLosPremios(f.prize, premios, personas);
+  if (g !== app.game) setGame(g);
+}
+
 /** Lo que se ve con la lista ya sellada: los datos del sello, la espera y el selector de juego. */
 function showFrozen(names: string[], hash: string, raffleId: bigint | undefined): void {
   const f = app.frozen;
   if (!f) return;
+  vieneUnShow(names);
   const btn = $<HTMLButtonElement>("btn-freeze");
   // El cuadro, el premio, "Cuántos ganan" y los orígenes: lo que se ve es lo que se selló.
   cerrarLista(true);
@@ -3086,6 +3161,7 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
     $("wheel-cap").style.display = "block";
     if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? juegoQueSeJuega("wheel", names.length, premiosElegidos(names.length)));
   }
+  ponerJuegoDelPrimerPremio(f, names.length);
   pintarJuego();
   startCountdown();
   actualizarPaso();

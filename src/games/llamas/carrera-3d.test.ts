@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { permite3D } from "../permite3d";
 import { ACERCA, AIRE_LIDER, HOLGURA_LIDER, PORTON_BAJA_ANTES, PORTON_BAJA_DURA, PORTON_POSTE_ALTO, TAM3D, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, MARCA_ALTO, ZC, type Corredora3D } from "./carrera-3d-mapa";
+import { QUIETA } from "./llama-marcha";
 import { ctxDe } from "./carrera-prueba";
 import { RECTA, planCarrera } from "./carrera-show";
 
@@ -37,7 +38,7 @@ describe("el 3D dibuja las posiciones del plan 2D", () => {
           expect(d.q(t)).toBeCloseTo(q, 6);
           const puestos = d.lanes.map((persona, carril) => {
             const pq = d.final.pos(carril, q);
-            const c: Corredora3D = { persona, x: xDelDosD(pq, q, Xs, w), y: 300 + carril * 70, salto: 0, esc: 0.6, velocidad: 1, momento: null, fase: 0 };
+            const c: Corredora3D = { persona, x: xDelDosD(pq, q, Xs, w), y: 300 + carril * 70, salto: 0, esc: 0.6, velocidad: 1, momento: null, andar: QUIETA, semilla: 0.5 };
             return { carril, pq, p: colocar(c, u) };
           });
           for (const { carril, pq, p } of puestos) {
@@ -63,7 +64,7 @@ describe("el 3D dibuja las posiciones del plan 2D", () => {
   it("la altura y la profundidad salen de los píxeles del 2D, a la misma escala", () => {
     const u = 2;
     const s = escala3D(u);
-    const p = colocar({ persona: 3, x: 1000, y: 400, salto: 30, esc: 0.5, velocidad: 1, momento: null, fase: 0 }, u);
+    const p = colocar({ persona: 3, x: 1000, y: 400, salto: 30, esc: 0.5, velocidad: 1, momento: null, andar: QUIETA, semilla: 0.5 }, u);
     expect(p.x).toBeCloseTo(1000 * s, 9);
     expect(p.y).toBeCloseTo(30 * s, 9);
     expect(p.z).toBeCloseTo(400 * s * ZC, 9);

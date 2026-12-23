@@ -2,7 +2,7 @@ import { sinGrabar } from "../../ensayo-modo";
 import { t } from "../../i18n";
 import { hayModoOficial, modeNameKey, network } from "../../stellar/config";
 import { cuidarLaVuelta } from "./foco-de-vuelta";
-import { sorteosQueQuedan, sorteosQueUsa } from "./lo-que-queda";
+import { datoDelEvento, sorteosQueQuedan, sorteosQueUsa } from "./lo-que-queda";
 import { crearVentanaDeBases } from "./ventana-bases";
 import { crearVentanaDelModo } from "./ventana-modo";
 import { miniaturaDelLogo } from "./vitrina-mesa";
@@ -142,8 +142,8 @@ export function armarFichas(seccion: HTMLElement, lugar: HTMLElement, opcionesDe
    * La línea de cuántos quedan junto a la tecla (`../cupo-patrocinio.ts`) no se repite a la vista si la ficha ya dice Queda 1 sorteo o
    * Sin sorteos (src/ficha.css). El lector la sigue oyendo, con su vencimiento. Cualquier otro aviso de al lado queda a la vista.
    */
-  const noRepetirLaLinea = (dato: string): void => {
-    document.getElementById("cupo-linea")?.toggleAttribute("data-en-la-ficha", dato !== "" && (dato === t("cupoCorto0") || dato === t("momQueda1")));
+  const noRepetirLaLinea = (dato: string, delEvento = false): void => {
+    document.getElementById("cupo-linea")?.toggleAttribute("data-en-la-ficha", dato !== "" && (delEvento || dato === t("cupoCorto0") || dato === t("momQueda1")));
   };
   const pintarModo = (): void => {
     const dice = modoALaVista();
@@ -155,10 +155,12 @@ export function armarFichas(seccion: HTMLElement, lugar: HTMLElement, opcionesDe
     modo.boton.classList.toggle("es-prueba", !oficial);
     escribir(modo.palabra, nombre);
     const quedan = sorteosQueQuedan();
-    const dato = !oficial ? t("momPruebaDato") : quedan === null ? "" : quedan <= 0 ? t("cupoCorto0") : sorteosQueUsa(lectura.lineas) === 2 ? t("momUsa2") : quedan === 1 ? t("momQueda1") : "";
+    // Con el evento entero contado como uno, la ficha dice qué hace este sorteo: entra en el de hoy, o abre otro.
+    const delEvento = oficial ? datoDelEvento(lectura.lineas) : null;
+    const dato = !oficial ? t("momPruebaDato") : delEvento !== null ? delEvento : quedan === null ? "" : quedan <= 0 ? t("cupoCorto0") : sorteosQueUsa(lectura.lineas) === 2 ? t("momUsa2") : quedan === 1 ? t("momQueda1") : "";
     escribir(modo.dato, dato);
     modo.dato.hidden = dato === "";
-    noRepetirLaLinea(oficial && quedan !== null ? dato : "");
+    noRepetirLaLinea(oficial && quedan !== null ? dato : "", delEvento !== null);
     modo.boton.title = t(oficial ? "firstOfficialBody" : "modeTestBody");
   };
   const pintarLogo = (): void => {
@@ -195,11 +197,11 @@ export function armarFichas(seccion: HTMLElement, lugar: HTMLElement, opcionesDe
   const mo = new MutationObserver(pintar);
   const deSiempre = document.getElementById("logo-poner");
   if (deSiempre) mo.observe(deSiempre, { attributes: true, attributeFilter: ["class", "aria-label"], childList: true });
-  document.addEventListener("tinkazo:patrocinio", pintar);
+  for (const aviso of ["tinkazo:patrocinio", "tinkazo:evento"]) document.addEventListener(aviso, pintar);
 
   deshacer.push(() => {
     mo.disconnect();
-    document.removeEventListener("tinkazo:patrocinio", pintar);
+    for (const aviso of ["tinkazo:patrocinio", "tinkazo:evento"]) document.removeEventListener(aviso, pintar);
     ventanaDelModo.menu.cerrar();
     ventanaDeBases.menu.cerrar();
     noRepetirLaLinea("");

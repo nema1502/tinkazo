@@ -1,22 +1,26 @@
 // @vitest-environment jsdom
 /** La gente y los premios del celular: acompañan a la pantalla y no la cambian. */
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cuaderno, TrazoDePrueba, type Pintada } from "../../ayuda-de-pruebas-figura";
 import { asentar, prepararCelular, propio, SESION } from "../celular-falso";
 import type { DepsDelCelular } from "../celular";
 import { setLang } from "../../idioma";
+import { medidas } from "../../personajes/figuras";
+import { HUECO, HUECO_ORO, TONOS_GANA } from "../../personajes/tonos";
 import { cuantaGente, escenaDe, vestir } from "./cara";
 import { montarCelular } from "./celular";
 import { estado } from "./estado";
 import { festejar } from "./festejo";
 
-/** Lo pintado: los colores que tocó cada lienzo. */
-const pintados = new Set<string>();
-HTMLCanvasElement.prototype.getContext = (() => ({
-  fillRect() {
-    pintados.add(this.fillStyle);
-  },
-  fillStyle: "",
-})) as never;
+/** Lo pintado en cada lienzo, y los colores que se ven. */
+let hojas: Pintada[][] = [];
+const pintados = (): string[] => [...new Set(hojas.flat().map((p) => p.color))];
+HTMLCanvasElement.prototype.getContext = (() => {
+  const { c, pintadas } = cuaderno();
+  hojas.push(pintadas);
+  return c;
+}) as never;
 
 /** Monta el celular con la cara: las mismas respuestas de mentira de siempre, por el camino nuevo. */
 async function montar(cambios: Partial<DepsDelCelular> = {}): Promise<{ raiz: HTMLElement; vista: { pintar(): void } }> {
@@ -32,6 +36,17 @@ async function montar(cambios: Partial<DepsDelCelular> = {}): Promise<{ raiz: HT
   return { raiz, vista };
 }
 
+describe("la gente de atrás en la cuenta regresiva", () => {
+  it("salta entera: lo que la funde con el piso no le corta la cabeza ni el gorro", () => {
+    const css = readFileSync("src/campana/cara/cara.css", "utf8"), regla = /\.cara-atras \{([^}]*)\}/.exec(css)?.[1] ?? "", salto = Number(/cara-salta \{[^@]*translateY\(-([\d.]+)%\)/.exec(css)?.[1]);
+    const alto = Number(/ 0 100% \/ 100% (\d+)%/.exec(regla)?.[1]);
+    expect(salto).toBeGreaterThan(0);
+    // La caja de la máscara sigue para arriba más de lo que saltan, y afuera de la fila no recorta.
+    expect(alto - 100).toBeGreaterThan(salto);
+    expect(regla).toContain("no-clip");
+  });
+});
+
 const cara = (raiz: ParentNode): HTMLElement | null => raiz.querySelector(".cara");
 const sinLaCara = (raiz: HTMLElement): string => {
   const copia = raiz.cloneNode(true) as HTMLElement;
@@ -44,7 +59,8 @@ const gano = { sesion: async () => SESION, yo: async () => ({ ...propio("sortead
 
 beforeEach(() => {
   sessionStorage.clear();
-  pintados.clear();
+  hojas = [];
+  vi.stubGlobal("Path2D", TrazoDePrueba);
   estado.deps = null;
   estado.nombre = null;
   estado.total = 0;
@@ -77,10 +93,12 @@ describe("qué se dibuja en cada pantalla", () => {
 
   it("el amarillo es solo de quien ganó", async () => {
     await montar(adentro);
-    expect(pintados.size).toBeGreaterThan(0);
-    expect([...pintados]).not.toContain("#ffc629");
+    expect(pintados().length).toBeGreaterThan(0);
+    // El dorado de la ropa y el resplandor.
+    const dorados = [HUECO_ORO, TONOS_GANA.claro.brillo?.[1]];
+    for (const color of dorados) expect(pintados()).not.toContain(color);
     await montar(gano);
-    expect([...pintados]).toContain("#ffc629");
+    for (const color of dorados) expect(pintados()).toContain(color);
   });
 
   it("un aviso no lleva a nadie: queda la llama", async () => {
@@ -132,7 +150,7 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
   it("en la pestaña queda el dibujo y nunca el nombre, y al usar otra cuenta se borra", async () => {
     await montar({ sesion: async () => ({ cuenta: SESION.cuenta, nombre: "Nora Beltrana" }) });
     const guardado = Object.values({ ...sessionStorage }).join(" ");
-    expect(guardado).toMatch(/[0-4]{40}/);
+    expect(guardado).toMatch(/#[\da-f]{6}/);
     expect(guardado.toLowerCase()).not.toMatch(/nora|beltrana/);
     await montar();
     expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
@@ -147,13 +165,19 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     const { raiz } = await montar(adentro);
     estado.nombre = null;
     cara(raiz)?.remove();
+    const suyos = pintados();
+    expect(suyos).not.toContain(HUECO);
+    hojas = [];
     otra.vestir(raiz);
     expect(cara(raiz)?.querySelectorAll(".cara-yo canvas")).toHaveLength(2);
+    // Con sus colores, y no como la silueta de quien no tiene nombre.
+    expect(pintados().length).toBeGreaterThan(8);
+    expect(suyos).toEqual(expect.arrayContaining(pintados()));
     expect(sessionStorage.getItem(llave)).toBe(suyo);
   });
 
   it("un dibujo guardado que no lo es se ignora", async () => {
-    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify([["<img src=x>"], ["012/01"], [7]]));
+    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify([[["#123456"], ["url(x)"]], ["<img src=x>"], ["012/01"], [7]]));
     vi.resetModules();
     const otra = await import("./cara");
     const { raiz } = await montar(adentro);
@@ -196,6 +220,16 @@ describe("el celular con la cara es el de siempre", () => {
     vestir(raiz);
     expect(estado.nombre).toBe(SESION.nombre);
     expect(escenaDe(raiz)?.escena).toBe("hola");
+  });
+});
+
+describe("la fila de los que ya están", () => {
+  it("van juntos: de uno a otro no hay más que el ancho de una figura", () => {
+    // Un celular de 390 por 844: la gente mide el 46 % de un lugar de 270, y el margen sale del ancho.
+    const alto = 270 * 0.46, margen = Number(/\.cara-fila \.cara-p \{ flex: none; margin: 0 -([\d.]+)%/.exec(readFileSync("src/campana/cara/cara.css", "utf8"))?.[1]);
+    const { ancho, alto: suAlto } = medidas("chico"), paso = alto - (2 * margen * 390) / 100;
+    expect(paso).toBeLessThan((alto * ancho) / suAlto);
+    expect(paso).toBeGreaterThan(alto * 0.7);
   });
 });
 

@@ -1,5 +1,6 @@
 import { validarRondaDeSala } from "../../workers/sala/src/logica";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
+import { conEspera, PLAZO_DE_LA_SALA_MS } from "../con-espera";
 import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
@@ -71,10 +72,23 @@ function llaveDelCelular(id: string): string {
   return llave;
 }
 
+/** Si este celular ya mandó un nombre a esa sala, haya vuelto o no la respuesta: la llave se arma recién al mandarlo. */
+export function yaMandoSuNombre(id: string): boolean {
+  if (LLAVES.has(id)) return true;
+  try {
+    return localStorage.getItem(`tk-participante:${id}`) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * El nombre del participante, cifrado con la clave del QR: el servicio guarda bytes que no puede leer. Va con la huella
  * del nombre (para que no se repita en la sala) y la llave de este celular, que es lo que pide toda sala nueva. La sala
  * contesta 201 cuando entra y 200 cuando el mismo celular vuelve a mandar su nombre o lo corrige: las dos salen bien.
+ *
+ * Con una red que acepta y no contesta, a los 8 s vale lo mismo que sin red. El nombre pudo haber llegado igual: por eso se puede
+ * mandar otra vez sin quedar anotado dos veces.
  */
 export async function anotarseEnSala(id: string, clave: string, nombre: string, servicio: string, dep: Dependencias = {}): Promise<Anotacion> {
   const f = dep.fetch ?? fetch;
@@ -82,17 +96,20 @@ export async function anotarseEnSala(id: string, clave: string, nombre: string, 
   const h = await huellaNombre(clave, nombre);
   const llave = dep.llave ?? llaveDelCelular(id);
   try {
-    const r = await f(`${servicio}/v1/sala/${id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ d, h, llave }),
+    return await conEspera<Anotacion>(PLAZO_DE_LA_SALA_MS, async (signal) => {
+      const r = await f(`${servicio}/v1/sala/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ d, h, llave }),
+        signal,
+      });
+      if (r.status === 201 || r.status === 200) {
+        const { n } = (await r.json()) as { n: number };
+        return { ok: true, n };
+      }
+      const motivo = ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "otro";
+      return { ok: false, motivo };
     });
-    if (r.status === 201 || r.status === 200) {
-      const { n } = (await r.json()) as { n: number };
-      return { ok: true, n };
-    }
-    const motivo = ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "otro";
-    return { ok: false, motivo };
   } catch {
     return { ok: false, motivo: "red" };
   }
@@ -116,18 +133,20 @@ export interface Vivo {
 
 /**
  * Lo que hay en la sala ahora: un pedido, sin token. `"no-existe"` si la sala contesta que ya no está (se cerró o
- * venció), y `null` si el pedido falló de otra forma (sin red, un error del servicio, una respuesta que no se entiende):
- * eso puede pasar una vez y no dice que la sala se haya cerrado.
+ * venció), y `null` si el pedido falló de otra forma (sin red, sin respuesta a los 8 s, un error del servicio, una respuesta
+ * que no se entiende): eso puede pasar una vez y no dice que la sala se haya cerrado.
  */
 export async function leerVivo(id: string, desde: number, servicio: string, dep: Dependencias = {}): Promise<Vivo | "no-existe" | null> {
   try {
-    const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/vivo?desde=${desde}`);
-    if (r.status === 404 || r.status === 410) return "no-existe";
-    if (!r.ok) return null;
-    const v = (await r.json()) as Partial<Vivo>;
-    if (typeof v.hay !== "number" || (v.estado !== "abierta" && v.estado !== "cerrada") || !Array.isArray(v.nombres)) return null;
-    const ns = Array.isArray(v.ns) ? v.ns.filter((n): n is number => typeof n === "number") : null;
-    return { hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, nombres: v.nombres };
+    return await conEspera<Vivo | "no-existe" | null>(PLAZO_DE_LA_SALA_MS, async (signal) => {
+      const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/vivo?desde=${desde}`, { signal });
+      if (r.status === 404 || r.status === 410) return "no-existe";
+      if (!r.ok) return null;
+      const v = (await r.json()) as Partial<Vivo>;
+      if (typeof v.hay !== "number" || (v.estado !== "abierta" && v.estado !== "cerrada") || !Array.isArray(v.nombres)) return null;
+      const ns = Array.isArray(v.ns) ? v.ns.filter((n): n is number => typeof n === "number") : null;
+      return { hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, nombres: v.nombres };
+    });
   } catch {
     return null;
   }
@@ -372,7 +391,7 @@ export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
 
 /**
  * La lista que se selló, o `null` si la del celular no es esa. La pantalla lee cada nombre sin coma, sin punto y coma y sin
- * tabulador (`revisarNombre`), y un nombre que llegó con coma de una página del celular de antes se lee igual acá. Una
+ * tabulador (`comprobarNombre`), y un nombre que llegó con coma de una página del celular de antes se lee igual acá. Una
  * pantalla abierta desde antes de ese cambio selló los nombres tal cual (`tal`): el celular prueba también esa, y la huella
  * dice cuál es.
  */

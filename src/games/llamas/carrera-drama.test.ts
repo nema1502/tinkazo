@@ -5,6 +5,7 @@ import { qDeSegundos, segundosDeQ } from "./carrera-ritmo";
 import { PIEDRAS_TARDE_DESDE, VENTANAS_C, conObstaculos, finDelEfecto, ventanasC, type TipoObstaculo } from "./carrera-obstaculos";
 import { ctxDe } from "./carrera-prueba";
 import { capasDeLaRecta, carrilesTardePara, planCarrera } from "./carrera-show";
+import { conLlegadaPareja } from "./carrera-llegada-pareja";
 import { conTopeDeAceleracion } from "./carrera-tope";
 import { planRace, type Plan } from "./plan";
 
@@ -251,6 +252,7 @@ describe("los obstáculos", () => {
   it("las tardías (pulso corto) terminan antes de los tres segundos finales: medido sobre el lugar final, después del tope de aceleración", () => {
     // El fin de verdad de lo que hacen los obstáculos en un carril: la última hora en que el lugar final se aparta en más de una centésima de cuerpo de la
     // misma recta sin obstáculos y con el mismo tope. Y el fin antes del tope: lo mismo entre la recta con obstáculos y la marcha sola.
+    // Con la marcha pareja se compara hasta el corte: de ahí a la meta manda la llegada pareja (`carrera-llegada-pareja.ts`), que es otra cosa.
     const ultima = (a: Plan, b: Plan, k: number, foto: number, T: number): number => {
       let fin = -1;
       for (let t = 0; t <= T + 1e-9; t += 1 / 60) {
@@ -268,11 +270,12 @@ describe("los obstáculos", () => {
     for (const senuelos of [false, true]) for (const n of [8, 18, 60, 80, 130]) {
       for (let s = 1; s <= 60; s++) {
         const { marchada, conObs: crudo, final } = capasDeLaRecta(ctxDe(n, s), { senuelos });
-        const ref = conTopeDeAceleracion(marchada);
+        // La misma recta sin obstáculos, con todo lo que se le pone encima.
+        const ref = conTopeDeAceleracion(senuelos ? conLlegadaPareja(marchada, sembrar(1)) : marchada);
         const foto = final.foto, T = segundosDeQ(1, foto);
         const obs = final.obstaculos ?? [];
         for (let k = 0; k < final.lanes.length; k++) {
-          const real = ultima(final, ref, k, foto, T), antesDelTope = ultima(crudo, marchada, k, foto, T);
+          const real = ultima(final, ref, k, foto, senuelos ? T - 3 : T), antesDelTope = ultima(crudo, marchada, k, foto, T);
           if (real < 0) continue;
           medidas++;
           // El tope corre el fin un poco, nunca mucho.
@@ -290,7 +293,7 @@ describe("los obstáculos", () => {
               expect(real, `n=${n} semilla ${s} carril ${k}: la tardía termina a ${(T - real).toFixed(2)} s de la meta`).toBeLessThan(T - 3);
             }
           }
-          if (real >= T - 3) {
+          if (real >= T - 3 - (senuelos ? 1 / 30 : 0)) {
             // Lo único que llega a los tres segundos finales es, a veces, la valla de la ventana B mal saltada por este mismo carril (de antes de este
             // cambio: la valla se salta en la hora de cada una y su efecto dura cinco segundos y medio), y el fin cae dentro de ese efecto. Ninguna tardía.
             tarde++;

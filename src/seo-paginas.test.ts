@@ -90,7 +90,7 @@ describe("cada página que se indexa", () => {
     expect(meta(html, "og:locale:alternate")).toBe("en_US");
     expect(meta(html, "og:site_name")).toBe("Tinkazo");
     expect(meta(html, "og:url")).toBe(url);
-    expect(meta(html, "og:image")).toMatch(/^https:\/\/tinkazo\.app\/og\.jpg$/);
+    expect(meta(html, "og:image")).toMatch(/^https:\/\/tinkazo\.app\/og-juegos\.jpg$/);
     expect(html).toMatch(/<html lang="es"/);
   });
 

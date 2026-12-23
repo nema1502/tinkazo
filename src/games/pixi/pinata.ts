@@ -1,58 +1,55 @@
-import { LEGIBLE, escalaChipLegible } from "./letra";
 import { Container, Graphics, Sprite } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
-import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
-import { nombreEnCaja, nivelDeTodos, pideCara, planNombres, type Formas } from "../nombres";
-import { capRecent, conTitulo, enVuelo, juntar, layoutLabels, listaAdentro, listaCaidos, type LabelItem, type ListaGeo, type Rect } from "./pinata-labels";
-import { createPile, shouldSettle, type Pile } from "./pinata-monton";
-import { calendarioDePalos, horasDeLaPalabra } from "./pinata-plan";
+import { WINNER_HOLD, ease, winnersLabel } from "../overlay";
+import { nombreEnCaja, nivelDeTodos, planNombres } from "../nombres";
+import { capRecent, haciaAbajo, layoutLabels, type LabelItem, type Rect } from "./pinata-labels";
+import { AL_FRENTE, AL_FRENTE_PARADA, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, palosDeBase, quienesCaen } from "./pinata-plan";
+import { BAILE, MEDIO, TOPE_DE_LA_OLA, acercaHasta, aLasManos, clamp, enElAire, enElBaile, enElMedio, repartir, vueloDe, type Lugar, type Punto } from "./pinata-ronda";
 import { ASOMA_DESPUES, respuestasPinata } from "./pinata-nino";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas, textoMarcador } from "./kit/marcador";
+import { LEGIBLE, escalaChipLegible } from "./letra";
 import { CHIP_SCALE, medidasContador, CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
+import { cajaDelContador, letraDelContador, textoDelContador } from "../placas";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
-import type { Caja, Caramelo3D, EntradaPinata, MontajePinata3D, VistaPinata3D } from "../tres/pinata-3d-tipos";
+import type { Caja, EnPantalla, EntradaPinata, Luz3D, MontajePinata3D, Ronda3D, VistaPinata3D } from "../tres/pinata-3d-tipos";
 import { HOLGURA_3D } from "./ganador-altura";
 
 /**
- * Piñata.
+ * Piñata: un dulce para cada quien, y una estrella.
  *
- * La de las posadas y los cumpleaños: una estrella de siete picos colgada en
- * el patio, con papel picado arriba. Cada nombre es un caramelo adentro. Con
- * cada palo caen algunos, y los que caen quedan afuera. Al final la piñata se
- * rompe y el último caramelo, el que se quedó adentro hasta el final, es el
- * que gana, y baja despacio.
+ * La de las posadas y los cumpleaños, de siete picos, colgada en el patio. Adentro hay un dulce por persona menos uno: en su lugar hay una
+ * estrella, y tantas como premios. Con cada palo salen dulces a las manos de su gente: cada quien ataja el suyo, se le prende, y nadie se
+ * va. Las últimas personas quedan sin dulce hasta que la piñata se abre: la estrella y el último dulce suben al cielo, bajan bailando
+ * juntos, y recién en las manos se sabe quién se queda con cuál.
  *
- * El palo no decide nada: el orden en que caen los caramelos está sembrado
- * con la ronda, y la ganadora va primera en esa lista. Los arcos:
+ * El palo no decide nada: el orden en que salen los dulces está sembrado con la ronda (`pinata-plan.ts`). Los arcos:
  *
- * - **susto**: en los últimos palos se asoma por la rajadura uno de los dos
- *   caramelos que quedan hasta la rotura, y vuelve a entrar. La mitad de las
- *   veces es el ganador: si fuera siempre él, "¡Se agarra X!" lo anunciaba
- *   diez segundos antes del cartel (auditor de delatores, 21 de octubre de 2026).
+ * - **susto**: en los últimos palos se asoma por la rajadura el dulce de una de las últimas personas, y vuelve a entrar. La mitad de las
+ *   veces es quien gana: si fuera siempre, el casi lo anunciaba diez segundos antes del cartel (auditor de delatores, 21 de octubre de 2026).
  * - **remontada**: dos palos al aire antes de los últimos.
- * - **duelo**: quedan dos adentro hasta el golpe final, y cae la rival.
- * - **tapada**: nadie la nombra hasta que se rompe.
+ * - **duelo**: la espera más larga antes de que se abra.
+ * - **tapada**: nadie nombra a las últimas hasta que se abre.
  *
- * Desde el 29 de septiembre de 2026 cada palo se siente: una estrella donde
- * pega, papelitos que se desprenden, la piñata que se aplasta y rebota, y la
- * estela del palo. Los caramelos son más grandes, rebotan, ruedan y se apilan
- * en un montoncito que crece (antes quedaban todos en el piso, a una altura
- * al azar), y al romperse la olla se parte en pedazos que salen girando.
+ * Dónde se para cada quien, cómo vuela cada dulce y cómo bajan las luces está en `pinata-ronda.ts`, que es puro.
  */
 
 const DT = 1 / 120;
 const T_HANG = 3.0;
 const GRAV = 1500;
-/** Falling-candy name chips: how many get their own name, and how long they linger once settled. */
-const MAX_FLIGHT_LABELS = 8;
+/** Cuántos nombres de quienes acaban de atajar su dulce se ven a la vez, y cuánto se quedan. */
+const NOMBRES_A_LA_VEZ = 6;
 const LINGER = 1.25;
+/** Hasta cuántas personas entran esperando con su nombre en una pantalla ancha. */
+const CON_NOMBRE = 18;
+/** Hasta cuántas personas esperando tienen su nombre en el piso de una pantalla parada, en tres columnas. */
+const EN_EL_PISO = 15;
 /**
  * El chico del palo, en unidades de su dibujo: mide 137 de las zapatillas al
  * pelo y agarra el palo a la altura del pecho. El palo mide 115, lo que un
@@ -74,21 +71,12 @@ const SPIN_T1 = 2.15;
 const SPINS = 3;
 
 type Phase = "hang" | "hits" | "break" | "crown" | "dead";
-interface Candy {
-  idx: number; inside: boolean; x: number; y: number; vx: number; vy: number; rot: number; spin: number; settled: boolean; out: number; drawn: boolean;
-  /** Order in which it left the piñata (for "most recent first") and when it stopped moving. */
-  seq: number; settledAt: number;
-  /** Cuándo tocó el piso por primera vez (-1 si todavía no): se asienta a más tardar un rato después. */
-  touch: number;
-  /** El último tramo, cuando ya se asentó: rueda hasta su lugar en el montón y ahí se queda. */
-  slide: { t0: number; x0: number; y0: number; x1: number; y1: number } | null;
-}
-/** Lo que tarda en rodar a su lugar del montón, en segundos de juego: sin esto saltaba de columna. */
-const SLIDE = 0.18;
 interface Swing { at: number; miss: boolean; drop: number[]; done: boolean }
 
 export async function pinataPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: MontajePinata3D): Promise<void> {
   const winnerIdx = winners[0] ?? 0;
+  /** Quiénes se llevan una estrella, en el orden de los premios. */
+  const premiados = winners.length ? winners : [winnerIdx], K = premiados.length;
   let skipFn = (): void => {};
   const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres });
   if (!st) {
@@ -103,76 +91,60 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   const corto = (id: number): string => formas[id]?.[2] ?? "";
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
   S.mark("arco", story.arc);
-  const rivalIdx = n >= 2 ? (story.rival === winnerIdx ? (winnerIdx + 1) % n : story.rival % n) : winnerIdx;
+  // A quiénes sueltan los palos, y quién se queda con el último dulce: con las estrellas, sale cuando la piñata se abre.
+  const { caen: fallOrder, ultima: rivalIdx } = quienesCaen(n, premiados, story.rival, rng);
+  /** Las últimas personas, por su puesto en la lista: una más que las estrellas. */
+  const faltan = [...new Set([...premiados, rivalIdx])].sort((a, b) => a - b);
+  /** Quiénes corren al medio cuando se abre, según cómo esté la pantalla. */
+  const corre = { ancha: correnAlMedio(premiados, rivalIdx, false), parada: correnAlMedio(premiados, rivalIdx, true) }, corren = (): number[] => (S.sw() < S.sh() ? corre.parada : corre.ancha);
 
-  // El orden de caída: primero los del fondo de la lista, al final la rival.
-  const rest = names.map((_, i) => i).filter((i) => i !== winnerIdx && i !== rivalIdx);
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [rest[i], rest[j]] = [rest[j] as number, rest[i] as number];
-  }
-  const fallOrder = [...rest.reverse()];
-
-  // Los palos: al principio caen muchos, al final de a uno. La rival se queda
-  // adentro hasta la rotura. El calendario (cuántos sueltan y cuántos fallan)
-  // está en pinata-plan.ts: sin palos vacíos, también con poca gente. Los palos
-  // se apuran (de 1,9 a 0,75 s entre uno y otro): con un palo parejo cada 2,3 s
-  // reales la sala no sentía que la piñata estaba por ceder (7 de octubre de 2026).
-  const base = clamp(5 + Math.floor(n / 6), 5, 9);
-  const calendario = calendarioDePalos(fallOrder, base, story.arc === "remontada", T_HANG);
+  // Los palos: al principio caen muchos, al final de a uno. El calendario (cuántos sueltan y cuántos fallan) está en
+  // pinata-plan.ts: sin palos vacíos, también con poca gente. Los palos se apuran (de 1,9 a 0,75 s entre uno y otro): con un
+  // palo parejo cada 2,3 s reales la sala no sentía que la piñata estaba por ceder (7 de octubre de 2026).
+  const calendario = calendarioDePalos(fallOrder, palosDeBase(n, fallOrder.length, K), story.arc === "remontada", T_HANG);
   const swings: Swing[] = calendario.palos.map((p) => ({ ...p, done: false }));
   const tH = calendario.fin;
   const nHits = swings.filter((s) => !s.miss).length;
   const T_BREAK = tH + (story.arc === "duelo" ? 1.2 : 0.6);
-  // Rota la piñata, el cartel llega enseguida: el caramelo ganador cae más
-  // rápido y toca el piso un poco antes del cartel. Antes eran 3,6 s de
-  // caramelo flotando con el resultado ya sabido.
-  const T_CROWN = T_BREAK + 2.2;
+  // Del momento en que se abre al cartel: las luces suben, se quedan quietas, bajan bailando y van a sus manos.
+  const T_CROWN = T_BREAK + BAILE.cartel;
+  /** A qué hora llega la estrella de cada premio. */
+  const llegaEstrella = antesDelCartel(K, n).map((s) => T_CROWN - s);
   setGameLength(T_CROWN, WINNER_HOLD);
   const T_PEEK = swings.filter((s) => !s.miss).at(-2)?.at ?? T_BREAK - 1;
   // La palabra de la sala, «¡DALE, DALE, DALE!», en dos momentos fijos (`horasDeLaPalabra`): con el primer palo, donde antes
   // el relator cantaba una línea, y otra vez al entrar al último tramo.
   const [T_DALE = T_HANG + 0.2, T_DALE_FINAL = Infinity] = horasDeLaPalabra(calendario.palos);
 
-  const candies: Candy[] = names.map((_, i) => ({ idx: i, inside: true, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, settled: false, out: 0, drawn: false, seq: -1, settledAt: -9, touch: -1, slide: null }));
-  const winC = candies[winnerIdx] as Candy;
-  const rivC = candies[rivalIdx] as Candy;
-  // El que se asoma en el susto: la ganadora o la rival, mitad y mitad. Las
-  // dos siguen adentro hasta la rotura, así que asomarse no dice quién gana.
-  const peekIdx = story.arc === "susto" && rivalIdx !== winnerIdx && rng() < 0.5 ? rivalIdx : winnerIdx;
-  const peekC = candies[peekIdx] as Candy;
+  /** A qué hora salió el dulce de cada quien y a qué hora llega a sus manos: −1 si sigue adentro. */
+  const sale = names.map(() => -1), llega = names.map(() => -1);
+  // De quién es el dulce que se asoma en el susto: de una de las últimas personas, al azar. Todas siguen adentro hasta la
+  // rotura, así que asomarse no dice quién gana.
+  const peekIdx = K > 1 ? (faltan[Math.floor(rng() * faltan.length)] as number) : story.arc === "susto" && rivalIdx !== winnerIdx && rng() < 0.5 ? rivalIdx : winnerIdx;
 
   let phase: Phase = "hang";
   let tAll = 0, acc = 0, tHold = 0, saidUpTo = -1, lastOutSaid = -9, crackLevel = 0;
-  // El momento decisivo (`decisivo.ts`): la rotura, que deja caer a la rival. Hasta ahí quedan dos caramelos adentro, y
-  // el que se asoma en el susto es uno de los dos, mitad y mitad. Los otros premios caen sembrados con todos.
+  // El momento decisivo (`decisivo.ts`): un poco antes de que se abra. Hasta ahí falta una persona más que las estrellas, y
+  // quien se asoma en el susto es cualquiera de ellas.
   S.decisivoEn(() => tAll, momentoDecisivo(T_BREAK - 0.3));
-  let lastCreak = -9, creaks = 0, fallNote = 0, landed = false;
-  let theta = 0.34, omega = 0, peekSaid = false, lastSaid2 = false, crowned = false, brokeDone = false, rivalDropped = false, daleFinal = false;
-  const inside = (): Candy[] => candies.filter((c) => c.inside);
+  let lastCreak = -9, creaks = 0, fallNote = 0;
+  let theta = 0.34, omega = 0, peekSaid = false, lastSaid2 = false, crowned = false, brokeDone = false, daleFinal = false, cantaron = false;
+  /** Cuántas personas siguen sin su dulce. El último y las estrellas llegan con el golpe: hasta ahí, faltan todas las últimas. */
+  const quedan = (): number => n - fallen.length;
   /** Cuándo pegó el último palo y dónde, para la estrella y los papelitos. */
   const blows: { at: number; x: number; y: number; seed: number }[] = [];
   let lastBlow = -9;
-  /** Quién cayó y en qué orden: alimenta la tira de "cayeron hace poco". */
-  let dropSeq = 0;
+  /** Quiénes ya tienen su dulce, en el orden en que salieron. */
   const fallen: number[] = [];
   let said2At = -9;
+  /** Lo que suena y lo que se dice cuando el dulce llega a las manos, en su hora. */
+  let suenan: { at: number; n: number }[] = [];
+  let dice: { at: number; decir: () => void } | null = null;
   /** Por dónde van las vueltas que le dan al chico, de 0 a SPINS: arrancan despacio y frenan. */
   const spinAt = (t: number): number => SPINS * ease.inOutCubic(clamp((t - SPIN_T0) / (SPIN_T1 - SPIN_T0), 0, 1));
   const turnsAt = (t: number): number => Math.floor(spinAt(t));
   /** Cuántas vueltas ya sonaron. */
   let spinsDone = 0;
-  /** El tamaño de un caramelo: más grandes que antes, que se leían como puntitos. */
-  const candySize = (): number => clamp(Math.sqrt(1 / n) * 70 * S.u(), 12 * S.u(), 26 * S.u());
-  /**
-   * El montón del piso, de arena (`pinata-monton.ts`): el caramelo que se
-   * asienta rueda a la columna vecina más baja mientras la suya quede más alta
-   * que el talud, y sube su columna medio caramelo. Antes cada uno subía la
-   * suya uno entero y con doscientos quedaban torres de treinta caramelos, un
-   * bosque de columnas en el celular (revisión de juegos, 20 de octubre de 2026).
-   * Se arma con la pantalla, en `build`.
-   */
-  let monton: Pile = createPile(candySize(), 20 * S.u(), S.sw() - 20 * S.u());
 
   /* -------------------------------------------------------------- geometría */
   const G = (): { w: number; h: number; k: number; ax: number; ay: number; L: number; floor: number; R: number; ks: number; ky: number; handY: number; reach: number; restY: number } => {
@@ -219,21 +191,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   };
   /** Dónde está parado el chico (x del mundo), cuánto caminó y qué tan rápido va: las piernas se mueven con eso. */
   let kidX = NaN, kidWalk = 0, kidSpeed = 0;
-  /** Lo que `drawKid` puso en el cuadro (el ángulo del palo, el mareo, el paso): el 3D lo dibuja tal cual. */
-  const kidPose = { a: 0, dizzy: 0, gait: 0, amp: 0 };
+  /** Lo que `drawKid` puso en el cuadro (el mareo, el paso): el 3D lo dibuja tal cual. */
+  const kidPose = { dizzy: 0, gait: 0, amp: 0 };
   /** La vista 3D, si está prendida y arrancó. Con ella, el 2D apaga su fondo, su piso y sus figuras (`apagar2D`). */
   let v3: VistaPinata3D | null = null;
-  let winBig = 0;
-  /** El caramelo ganador del 2D (escondido con el 3D) en la pantalla: solo el caramelo y su contorno, sin halo ni chips. */
-  const caja2D = (): Caja => {
-    const b = winnerCandy.getBounds();
-    return { x: b.x, y: b.y, w: b.width, h: b.height };
-  };
-  /**
-   * Con el 3D en el celular apaisado, el despeje del cartel y del relator se mide sobre el caramelo que dibuja el 3D, con
-   * su cámara (`frame3D`). En el 2D, en retrato y en la pantalla grande, sobre el caramelo del 2D, como antes.
-   */
-  const despejaEl3D = (): boolean => !!v3 && v3.despejaDestacada(S.sw(), S.sh());
   /**
    * Dónde se para el chico para pegarle: a la izquierda de la piñata, a la
    * distancia justa para que el palo la alcance. `py` es la altura de la
@@ -276,100 +237,17 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       kidWalk += Math.abs(kidX - before);
       kidSpeed += (v - kidSpeed) * Math.min(1, dt * 10);
     }
-    const sz = candySize();
-    for (const c of candies) {
-      if (c.inside || c.settled) continue;
-      c.out += dt;
-      if (c.slide) {
-        // Ya se asentó: rueda hasta su lugar del montón, gira lo que avanza, y queda.
-        const s = c.slide;
-        const f = clamp((tAll - s.t0) / SLIDE, 0, 1);
-        const e = ease.inOutCubic(f);
-        const nx = s.x0 + (s.x1 - s.x0) * e;
-        c.rot += (nx - c.x) / Math.max(1, sz);
-        c.x = nx;
-        c.y = s.y0 + (s.y1 - s.y0) * e;
-        if (f >= 1) {
-          c.slide = null;
-          c.settled = true;
-          c.settledAt = tAll;
-        }
-        continue;
-      }
-      // El caramelo ganador baja despacio, pero llega al piso antes del cartel.
-      c.vy += GRAV * g.k * dt * (c === winC ? 0.32 : 1);
-      if (c === winC) c.vy = Math.min(c.vy, 300 * g.k);
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.rot += c.spin * dt;
-      // El piso es el montón: la columna donde cae.
-      const col = monton.colOf(c.x);
-      const ground = g.floor - sz * 0.62 - (c === winC ? 0 : monton.heightAt(col));
-      if (c.y >= ground) {
-        c.y = ground;
-        if (c.touch < 0) c.touch = tAll;
-        if (c === winC && !landed) {
-          // El golpe del ganador va en el primer toque, a la vista: esperar a
-          // que se aquietara lo hacía sonar con el cartel ya puesto.
-          landed = true;
-          beep(note(0), 0.25, "triangle", 0.07);
-          beep(note(10), 0.12, "triangle", 0.04);
-          cam.punch(0.05);
-        }
-        if (c.vy > 150 * g.k) {
-          // Rebota con lo que le queda, y el golpe lo hace girar.
-          c.vy *= -0.42;
-          c.vx *= 0.75;
-          c.spin = c.vx / Math.max(1, sz) + (hash(c.idx, 9) - 0.5) * 6;
-        } else {
-          c.vy = 0;
-          // En la ladera del montón resbala hacia el lado más bajo.
-          const slope = monton.heightAt(col - 1) - monton.heightAt(col + 1);
-          c.vx += slope * 6 * dt * g.k;
-          c.vx *= 0.9;
-          // Rueda: gira lo que avanza.
-          c.spin = c.vx / Math.max(1, sz);
-          // Se asienta cuando casi no se mueve, o a más tardar un rato después
-          // de tocar el piso: antes, en una ladera empinada, había caramelos que
-          // no se asentaban nunca y seguían con su nombre (pantalla-9).
-          if (shouldSettle(c.vx, g.k, tAll - c.touch)) {
-            if (c === winC) {
-              c.settled = true;
-              c.settledAt = tAll;
-            } else {
-              // Rueda a la columna más baja que el talud le deja, y reserva su
-              // lugar ya: el que cae detrás lo encuentra ocupado.
-              const spot = monton.settle(col, c.vx > 0 ? 1 : c.vx < 0 ? -1 : hash(c.idx, 11) < 0.5 ? -1 : 1);
-              const x1 = monton.centerOf(spot.col) + (hash(c.idx, 12) - 0.5) * sz * 0.5;
-              c.slide = { t0: tAll, x0: c.x, y0: c.y, x1, y1: g.floor - sz * 0.62 - spot.base };
-              c.vx = 0;
-            }
-          }
-        }
-      }
-      if (c.x < 20 * g.k || c.x > g.w - 20 * g.k) {
-        c.x = clamp(c.x, 20 * g.k, g.w - 20 * g.k);
-        c.vx *= -0.6;
-      }
-    }
   }
 
-  function drop(ids: number[], strong: boolean): void {
-    const p = pinPos();
-    const g = G();
-    if (ids.length) lastDropAt = tAll;
-    for (const id of ids) {
-      const c = candies[id] as Candy;
-      if (!c.inside) continue;
-      c.inside = false;
-      c.seq = dropSeq++;
-      if (c !== winC) fallen.push(id);
-      c.x = p.x + (hash(id, 1) - 0.5) * g.R * 0.8;
-      c.y = p.y + g.R * 0.5;
-      c.vx = (hash(id, 2) - 0.5) * (strong ? 900 : 520) * g.k;
-      c.vy = -(120 + hash(id, 4) * 260) * g.k;
-      c.spin = (hash(id, 5) - 0.5) * 18;
-    }
+  /** Salen los dulces de `ids`: cada uno por su lado de la piñata, hacia las manos de su persona. */
+  function drop(ids: readonly number[]): void {
+    ids.forEach((id, j) => {
+      if ((sale[id] as number) >= 0) return;
+      sale[id] = tAll;
+      llega[id] = tAll + vueloDe(hash(id, 21));
+      fallen.push(id);
+      if (j < 5) suenan.push({ at: llega[id] as number, n: 12 + (j % 5) });
+    });
   }
 
   function crown(): void {
@@ -389,25 +267,29 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   }
   skipFn = (): void => {
     if (phase === "crown" || phase === "dead") return;
-    for (const c of candies) if (c !== winC && c.inside) drop([c.idx], true);
+    // Saltado, todo queda como si ya hubiera pasado: cada quien con su dulce, y nada suena junto encima de la fanfarria.
+    for (const id of fallOrder) if ((sale[id] as number) < 0) {
+      sale[id] = T_CROWN - 3;
+      llega[id] = T_CROWN - 2.4;
+      fallen.push(id);
+    }
+    suenan = [];
+    dice = null;
     brokeDone = true;
-    rivalDropped = true;
-    // Saltado, el arpegio de la caída, el golpe del piso y las vueltas del
-    // chico no suenan todos juntos encima de la fanfarria.
-    landed = true;
-    fallNote = 8;
+    cantaron = true;
+    premioDicho = K;
+    fallNote = 7;
     spinsDone = SPINS;
-    const g = G();
-    winC.inside = false;
-    winC.x = g.w / 2;
-    winC.y = g.floor;
-    winC.settled = true;
     tAll = T_CROWN;
     phase = "crown";
     crown();
   };
+  /** Cuántas estrellas ya sonaron al llegar, de la última a la primera. */
+  let premioDicho = 0;
 
   function script(): void {
+    // Ya se dijo quién ganó: al saltar, lo que faltaba decir no se dice después.
+    if (crowned) return;
     const cues: [number, () => void][] = [
       [0.05, () => {
         S.say(t("cPinHang"), 0.1);
@@ -415,10 +297,11 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         [5, 7, 9].forEach((d, i) => setTimeout(() => beep(note(d), 0.12, "triangle", 0.04), 120 + i * 140));
       }],
       [1.3, () => {
-        S.say(T[getLang()].cPinCount(n), 0.15);
-        // Los caramelos traquetean adentro.
+        S.say(T[getLang()].cPinCount(Math.max(0, n - K), K), 0.15);
+        // Los dulces entran en remolino y traquetean adentro.
         for (let i = 0; i < 6; i++) setTimeout(() => beep(note(10 + (i % 3)), 0.04, "square", 0.025), 200 + i * 90);
       }],
+      // El tema de la estrella, cuando entra y la piñata se prende por adentro.
       [2.3, () => [9, 12].forEach((d, i) => setTimeout(() => beep(note(d), 0.1, "sine", 0.035), i * 120))],
       [T_DALE, () => S.palabra.decir(t("cPinDale"), tAll, 0.35)],
     ];
@@ -464,22 +347,22 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       setTimeout(() => beep(note(8 + (crackLevel % 4)), 0.06, "triangle", 0.035), 60);
       if (crackLevel >= nHits - 1) beep(note(0), 0.2, "triangle", 0.06);
       cam.punch(0.06).shake(8 * g.k);
-      drop(s.drop, crackLevel > nHits - 2);
+      drop(s.drop);
       for (let i = 0; i < Math.min(8, s.drop.length); i++) setTimeout(() => beep(note(10 + (i % 5)), 0.03, "triangle", 0.028), 90 + i * 40);
-      const left = inside().length;
+      const left = quedan();
       if (s.drop.length > 0 && tAll - lastOutSaid > 1.2) {
         lastOutSaid = tAll;
-        const nm = corto;
         const w = 0.5 + 0.2 * (1 - left / n);
-        // Uno: su nombre. Dos o tres: todos en una línea. Más: el primero y
-        // cuántos más. Si cae un co-ganador, no se lo nombra al salir: sale con su
-        // premio (sección 10 de la auditoría: la piñata no nombra a un co-ganador al salir).
-        const premiados = s.drop.filter((id) => winners.indexOf(id) > 0);
-        if (premiados.length) S.say(T[getLang()].cPinPrize(premiados.length), w);
-        else if (s.drop.length === 1) S.say(T[getLang()].cPinOut(nm(s.drop[0] as number)), w);
-        else if (s.drop.length <= 3) S.say(T[getLang()].cPinOutMany(s.drop.map(nm)), w);
-        else if (crackLevel === 1) S.say(t("cPinRain"), 0.45);
-        else S.say(T[getLang()].cPinOutMore(nm(s.drop[0] as number), s.drop.length - 1), w);
+        // Uno: su nombre. Dos o tres: todos en una línea. Más: el primero y cuántos más. Se dice cuando el dulce ya llega a las manos.
+        const quienes = s.drop, lluvia = crackLevel === 1 && quienes.length > 3;
+        const decir = (): void => {
+          if (lluvia) S.say(t("cPinRain"), 0.45);
+          else if (quienes.length === 1) S.say(T[getLang()].cPinOut(corto(quienes[0] as number)), w);
+          else if (quienes.length <= 3) S.say(T[getLang()].cPinOutMany(quienes.map(corto)), w);
+          else S.say(T[getLang()].cPinOutMore(corto(quienes[0] as number), quienes.length - 1), w);
+        };
+        if (lluvia) decir();
+        else dice = { at: tAll + 0.45, decir };
       }
       if (crackLevel === nHits - 1 && tAll - lastOutSaid > 0.8) {
         lastOutSaid = tAll;
@@ -490,20 +373,35 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       daleFinal = true;
       S.palabra.decir(t("cPinDale"), tAll, 0.6);
     }
+    if (dice && tAll >= dice.at) {
+      dice.decir();
+      dice = null;
+    }
+    suenan = suenan.filter((q) => {
+      if (tAll < q.at) return true;
+      beep(note(q.n), 0.12, "sine", 0.034);
+      return false;
+    });
     if (story.arc === "susto" && !peekSaid && tAll >= T_PEEK + 0.35) {
       peekSaid = true;
       S.say(T[getLang()].cPinAlmost(corto(peekIdx)), 0.8);
-      beep(note(14), 0.1, "square", 0.05);
-      setTimeout(() => beep(note(9), 0.12, "sine", 0.04), 110);
+      // El tema de la estrella vuelve, bajito: se la vio de cerca.
+      beep(note(9), 0.1, "sine", 0.024);
+      setTimeout(() => beep(note(12), 0.12, "sine", 0.024), 120);
     }
-    if (!lastSaid2 && inside().length === 2 && n > 2 && tAll >= T_HANG) {
+    if (!lastSaid2 && quedan() === faltan.length && n > faltan.length && tAll >= T_HANG) {
       lastSaid2 = true;
       said2At = tAll;
-      if (story.arc !== "tapada") S.say(T[getLang()].cPinLast(...enOrden(corto(winnerIdx), corto(rivalIdx))), 0.8);
+      if (story.arc !== "tapada") {
+        dice = null;
+        const D = T[getLang()];
+        S.say(faltan.length === 2 ? D.cPinLast(...enOrden(corto(winnerIdx), corto(rivalIdx))) : D.cPinLastMany(faltan.length, K), 0.8);
+      }
     }
     if (!brokeDone && tAll >= T_BREAK) {
       brokeDone = true;
-      S.say(t("cPinBreak"), 0.95, true);
+      dice = null;
+      S.say(t(K > 1 ? "cPinBreakMany" : "cPinBreak"), 0.95, true);
       // La rotura en capas: el golpe, la lluvia de caramelos y el papel. Antes
       // era una nota apenas más fuerte que un palo.
       beep(note(0), 0.45, "square", 0.09);
@@ -511,29 +409,26 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       for (let i = 0; i < 10; i++) setTimeout(() => beep(note(10 + (i % 5)), 0.04, "triangle", 0.03), i * 35);
       [15, 17, 18].forEach((d, i) => setTimeout(() => beep(note(d), 0.12, "triangle", 0.035), 120 + i * 60));
       cam.punch(0.12).shake(14 * G().k);
-      // La rival cae primero, rápido; la ganadora después, despacio.
-      if (rivC !== winC && rivC.inside) {
-        drop([rivalIdx], true);
-        rivalDropped = true;
-      }
     }
-    if (brokeDone && !winC.inside && !landed) {
-      // Mientras baja, un arpegio que sube: el que bajaba aflojaba la tensión
-      // justo antes del cartel. El golpe del piso va en `step`, en el primer toque.
+    if (brokeDone && !crowned) {
+      // Arriba de todo, el tema de la estrella, más agudo. Mientras bajan, un arpegio que sube y calla un instante antes del golpe.
+      if (!cantaron && tAll >= T_BREAK + BAILE.sube) {
+        cantaron = true;
+        [14, 17].forEach((q, i) => setTimeout(() => beep(note(q), 0.16, "sine", 0.07), i * 110));
+      }
       const want = Math.floor((tAll - T_BREAK - 0.35) / 0.22);
-      while (fallNote < want && fallNote < 8) {
+      while (fallNote < want && fallNote < 7) {
         beep(note(6 + fallNote), 0.14, "triangle", 0.03 + 0.003 * fallNote);
         fallNote++;
       }
-    }
-    if (brokeDone && winC.inside && tAll >= T_BREAK + 0.35) {
-      const p = pinPos();
-      winC.inside = false;
-      winC.x = p.x;
-      winC.y = p.y + G().R * 0.3;
-      winC.vx = 0;
-      winC.vy = -140 * G().k;
-      winC.spin = 2.5;
+      // Cada estrella que llega antes de la primera suena un escalón más arriba.
+      const ya = llegaEstrella.filter((h, j) => j > 0 && tAll >= h).length;
+      if (ya > premioDicho) {
+        beep(note(7 + Math.min(10, ya)), 0.3, "triangle", 0.07);
+        beep(note(11 + Math.min(8, ya)), 0.18, "sine", 0.07);
+        premioDicho = ya;
+        cam.punch(0.04);
+      }
     }
   }
 
@@ -556,11 +451,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   let kidLegR!: Graphics;
   let kidStick!: Graphics;
   let kidFx!: Graphics;
-  let candyG!: Graphics;
-  /** El caramelo de quien gana, aparte: su contorno es lo que `despejarGanador` separa del cartel y del relator. */
-  let winnerCandy!: Graphics;
-  let glow!: Graphics;
-  let pile!: Graphics;
+  /** Sin el 3D, la gente, sus dulces y las estrellas: la cara de cada quien sobre un cuerpo simple. */
+  let gente2D!: Graphics;
+  let faceLayer!: Container;
+  const caras2D = new Map<number, Sprite>();
   let counter!: ReturnType<PixiStage["text"]>;
   let counterBox!: Graphics;
   let counterMarcas!: Graphics;
@@ -568,44 +462,22 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   let counterRoot!: Container;
   let marcasH = 0;
   let chipLayer!: Container;
-  /**
-   * La lista de los caídos: una fila por nombre, la más nueva arriba a la
-   * izquierda, hasta `lista.cap`; el resto, un "+N". Se escribe solo cuando
-   * cambia (cada caída, y el resaltado de la última, 1,2 s).
-   */
-  /**
-   * La cara de cada caramelo: el avatar de su dueño, encima del caramelo. Se
-   * crea la primera vez que el caramelo se ve. Antes eran manchas de colores
-   * iguales, y con doscientos no se distinguía uno de otro.
-   */
-  let faceLayer!: Container;
-  const candyFaces = new Map<number, Sprite>();
-  type Fila = { c: Container; bg: Graphics; sq: Graphics; cara: Sprite; tx: ReturnType<PixiStage["text"]> };
-  /** Los que cayeron (a la derecha) y los que siguen adentro (a la izquierda, o en el mismo lugar en un celular): cada lista con su título. */
-  let lista!: ListaGeo;
-  /** Cada nombre como va en las listas, todos en la misma forma. */
-  let enLista: { texto: string; escala: number }[] = [];
-  /** A alguno no le alcanza lo que entra («María G.» tres veces): entonces todas las filas llevan la cara en lugar del color. */
-  let carasEnLista = false;
-  let listaRows: Fila[] = [];
-  let listaMore!: ReturnType<PixiStage["text"]>;
-  let listaTit!: ReturnType<PixiStage["text"]>;
-  let listaKey = "";
-  let listaAd!: ListaGeo;
-  let listaAdRows: Fila[] = [];
-  const listaPlacas = new Map<ReturnType<PixiStage["text"]>, Graphics>();
-  let listaAdTit!: ReturnType<PixiStage["text"]>;
-  /** Los rectángulos de las listas que se ven, para que los nombres que vuelan no las pisen. */
-  let listasVistas: Rect[] = [];
-  /** Cuándo cayó el último caramelo (para resaltarlo en la lista). */
-  let lastDropAt = -9;
-  const chipOf = new Map<number, Container>();
-  /** Tamaño de cada chip, medido una sola vez (medir un Container en cada frame sale caro). */
-  const chipDim = new Map<number, { w: number; h: number }>();
+  /** La ficha de cada persona, que se hace una vez, y su tamaño (medir un Container en cada cuadro sale caro). */
+  const fichas = new Map<number, { c: Container; w: number; h: number; conCara: boolean }>();
+  /** Cómo va cada nombre en las tres columnas del piso de una pantalla parada: todos en la misma forma. */
+  let enElPiso: string[] = [];
   let moreBadge!: Container;
   let moreBg!: Graphics;
   let moreTxt!: ReturnType<PixiStage["text"]>;
   let moreN = -1;
+  /** Dónde se para cada quien sin el 3D. */
+  let lugares2D = new Map<number, Lugar>();
+  /** En qué renglón va el nombre de cada quien, en zigzag. Sale de su lugar y no de quiénes quedan: un nombre no salta cuando se va el de al lado. */
+  const renglones = new Map<number, number>();
+  /** Quien pega: alguien de la lista, que sale de los nombres y nunca del resultado. */
+  const pega = n > 0 ? names.join("|").split("").reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7) % n : 0;
+  /** El color del dulce de cada quien. */
+  const colores = names.map((_, i) => S.color(i));
   const CONE = [0xe93d9c, 0xff7a1a, 0x00a896, 0x6c4ce0, 0xffc629, 0xe93d9c, 0x00a896];
 
   function makePinata(R: number): Container {
@@ -661,8 +533,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const g = G();
     const k = g.k;
     for (const c of [S.bg, S.scene, S.hud]) c.removeChildren().forEach((x) => x.destroy({ children: true }));
-    chipOf.clear();
-    chipDim.clear();
+    fichas.clear();
     moreN = -1;
     // El patio: la pared, el piso de baldosas y la luz de la fiesta.
     S.bg.addChild(new Graphics().rect(0, 0, g.w, g.h).fill(S.dark ? 0x2a1d33 : 0xf7d9b5));
@@ -675,24 +546,20 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     garland = new Graphics();
     rope = new Graphics();
     pieces = new Graphics();
-    candyG = new Graphics();
-    winnerCandy = new Graphics();
-    pile = new Graphics();
-    // El montón crece caramelo a caramelo y nunca se borra: en "auto", PixiJS
-    // lo deja de dibujar en lote al pasar los 400 vértices, y en el cuadro de ese
-    // cambio la placa llegó a dibujar una franja de colores desde el palo hasta
-    // una esquina (auditor exigente, 21 de octubre de 2026, a los 31 s). Siempre
-    // aparte, ese cambio no existe.
-    pile.context.batchMode = "no-batch";
-    glow = new Graphics();
+    gente2D = new Graphics();
+    lugares2D = repartir(n, pega, g.w < g.h, 48);
+    for (const lado of [-1, 1]) for (const fila of [0, 1]) {
+      const suyos = [...lugares2D].filter(([, l]) => l.fila === fila && Math.sign(l.x) === lado).sort((a, b) => Math.abs(a[1].x) - Math.abs(b[1].x));
+      suyos.forEach(([i], j) => renglones.set(i, j % 2));
+    }
     kid = makeKid();
     pin = makePinata(g.R);
     cracks = new Graphics();
     pin.addChild(cracks);
     fx = new Graphics();
     faceLayer = new Container();
-    candyFaces.clear();
-    S.scene.addChild(wall, garland, pile, glow, rope, pin, pieces, candyG, winnerCandy, faceLayer, kid, fx);
+    caras2D.clear();
+    S.scene.addChild(wall, garland, gente2D, faceLayer, rope, pin, pieces, kid, fx);
     flash = new Graphics().rect(0, 0, g.w, g.h).fill(0xffffff);
     flash.alpha = 0;
     // El papel picado: tres guirnaldas de banderitas caladas, justo arriba de
@@ -725,9 +592,9 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       }
       garland.poly(pts, false).stroke({ width: 2 * k, color: INK });
     }
-    // La interfaz: la cuenta y la lista de los que quedan adentro.
+    // La interfaz: la cuenta y las fichas con los nombres.
     counterBox = new Graphics();
-    counter = S.text("", { fontFamily: MONO, fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
+    counter = S.text("", { fontFamily: letraDelContador(), fontSize: medidasContador(k).fuente, fontWeight: "700", fill: S.dark ? CREAM : INK });
     counter.anchor.set(0.5);
     counterMarcas = new Graphics();
     counterRoot = new Container();
@@ -743,126 +610,48 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     moreBadge.visible = false;
     chipLayer.addChild(moreBadge);
     S.hud.addChild(flash, box, chipLayer);
-    // La lista de los caídos (ver `drawLista`): filas fijas, que se llenan solas,
-    // con la letra de lo que se lee desde el fondo y tan anchas como el nombre
-    // más largo de la lista.
-    const phone = g.w <= 520;
-    const letraLista = S.letra(LEGIBLE.sec);
-    const medida = S.text("", { fontSize: letraLista, fontWeight: "800" });
-    let anchoLista = 0;
-    const mide = (s: string): number => {
-      medida.text = s;
-      return medida.width;
-    };
-    // La forma de los nombres de las listas es una para todos: la que le entra al nombre típico en lo más ancha que puede ser la
-    // columna, que es lo que sobra de pedirla enorme.
-    const lugar = listaCaidos({ w: g.w, k, top: 0, floor: g.floor, phone, letra: letraLista, ancho: g.w });
-    const libre = lugar.colW - lugar.rowH * 0.85 - 10 * k;
-    const nivel = nivelDeTodos(formas, libre, mide);
-    enLista = formas.map((f) => nombreEnCaja(f, nivel, libre, mide));
-    carasEnLista = enLista.some((e, i) => pideCara(formas[i] as Formas, e.texto));
-    for (const e of enLista) anchoLista = Math.max(anchoLista, mide(e.texto) * e.escala);
-    medida.destroy();
-    // En un celular la fila de marcas ocupa casi todo el ancho de arriba y la columna de la derecha empieza debajo de ella.
+    // En un celular la fila de marcas ocupa casi todo el ancho de arriba.
     marcasH = reservaDeMarcas(n, k, g.w).alto;
-    lista = conTitulo(listaCaidos({ w: g.w, k, top: S.top() + (phone ? marcasH : 0), floor: g.floor, phone, letra: letraLista, ancho: anchoLista }));
-    // La de los que siguen adentro: en escritorio, del lado contrario, debajo del contador y de su fila de marcas; en un
-    // celular no hay lugar para las dos y va donde la de los caídos (se muestra una u otra).
-    listaAd = phone ? lista : listaAdentro({ w: g.w, k, floor: g.floor, letra: letraLista, ancho: anchoLista, abajoDe: S.top() + 10 * k + medidasContador(k).alto + marcasH });
-    const listaCont = new Container();
-    const filas = (geo: ListaGeo): Fila[] => {
-      const rows: Fila[] = [];
-      for (let i = 0; i < geo.cap; i++) {
-        const c = new Container();
-        const bg = new Graphics();
-        const sq = new Graphics();
-        const cara = new Sprite();
-        cara.anchor.set(0, 0.5);
-        cara.position.set(4, (geo.rowH - 3) / 2);
-        const tx = S.text("", { fontSize: geo.letra, fontWeight: "800", fill: S.dark ? CREAM : INK });
-        tx.anchor.set(0, 0.5);
-        tx.position.set(geo.rowH * 0.85, geo.rowH / 2);
-        c.addChild(bg, sq, cara, tx);
-        c.position.set(geo.x + (i % geo.cols) * geo.colW, geo.y + Math.floor(i / geo.cols) * geo.rowH);
-        c.visible = false;
-        listaCont.addChild(c);
-        rows.push({ c, bg, sq, cara, tx });
-      }
-      return rows;
-    };
-    listaRows = filas(lista);
-    listaAdRows = phone ? listaRows : filas(listaAd);
-    const titulo = (geo: ListaGeo): ReturnType<PixiStage["text"]> => {
-      const tx = S.text("", { fontSize: geo.letra, fontWeight: "900", fill: S.dark ? CREAM : INK });
-      tx.anchor.set(0, 0.5);
-      tx.position.set(geo.x + 4 * k, geo.y - geo.rowH / 2);
-      tx.visible = false;
-      // La placa del título: sobre los banderines del celular la letra sola daba 1,9 a 1.
-      const placa = new Graphics();
-      placa.visible = false;
-      listaPlacas.set(tx, placa);
-      listaCont.addChild(placa, tx);
-      return tx;
-    };
-    listaPlacas.clear();
-    listaTit = titulo(lista);
-    listaAdTit = phone ? listaTit : titulo(listaAd);
-    listaMore = S.text("", { fontFamily: MONO, fontSize: Math.max(18, LEGIBLE.sec) * k, fontWeight: "800", fill: S.dark ? CREAM : INK });
-    listaMore.position.set(lista.x + 4 * k, lista.y + lista.h + 4 * k);
-    listaCont.addChild(listaMore);
-    S.hud.addChild(listaCont);
-    listaKey = "";
-    listasVistas = [];
-    // El montón se vuelve a armar con la pantalla nueva, en el orden en que se
-    // asentaron: cada caramelo queda en el montón de esta pantalla, no donde
-    // estaba en la anterior.
-    monton = createPile(candySize(), 20 * k, g.w - 20 * k);
-    const sz = candySize();
-    for (const c of candies) {
-      if (c.slide) {
-        c.slide = null;
-        c.settled = true;
-        c.settledAt = tAll;
-      }
+    // Los nombres del piso van todos en la misma forma: la que le entra al nombre típico en un tercio del ancho.
+    if (S.portrait()) {
+      const e = k * CHIP_SCALE * Math.max(1, escalaChipLegible(k)), medida = S.text("", { fontSize: 12 * e, fontWeight: "800" });
+      const libre = g.w / 3 - 18 * e, mide = (s: string): number => {
+        medida.text = s;
+        return medida.width;
+      };
+      const nivel = nivelDeTodos(formas, libre, mide);
+      enElPiso = formas.map((f) => nombreEnCaja(f, nivel, libre, mide, 0.8).texto);
+      medida.destroy();
     }
-    for (const c of candies.filter((x) => x.settled && x !== winC).sort((a, b) => a.settledAt - b.settledAt || a.seq - b.seq)) {
-      const spot = monton.settle(monton.colOf(clamp(c.x, 20 * k, g.w - 20 * k)), hash(c.idx, 11) < 0.5 ? -1 : 1);
-      c.x = monton.centerOf(spot.col) + (hash(c.idx, 12) - 0.5) * sz * 0.5;
-      c.y = g.floor - sz * 0.62 - spot.base;
-    }
-    for (const c of candies) c.drawn = false;
     apagar2D();
   }
-  /** Con el 3D, el fondo, el patio, la piñata, el chico y los caramelos los dibuja el 3D; quedan en el 2D las caras, la estrella del golpe, las listas y los nombres. */
+  /** Con el 3D, el patio, la piñata y la gente los dibuja el 3D. Quedan en el 2D los nombres y el contador. */
   function apagar2D(): void {
     if (!v3) return;
     S.bg.visible = false;
-    // El caramelo ganador tampoco se dibuja, pero se sigue midiendo (`getBounds` no mira `renderable`): el 3D lo pone en el mismo lugar y tamaño.
-    for (const x of [wall, garland, rope, pin, pieces, candyG, winnerCandy, pile, glow, kid]) x.renderable = false;
+    for (const x of [wall, garland, rope, pin, pieces, gente2D, faceLayer, kid, fx]) x.renderable = false;
   }
   build();
-  const crownUI = S.crown(names, winners);
+  // Cada estrella ya le dio a su persona su golpe: el cartel escribe todos los nombres a la vez, y el destello es corto, para que se la vea.
+  const crownUI = S.crown(names, premiados, false, undefined, { renglonesJuntos: K > 1, destello: 0.35 });
   S.onResize(build);
-  v3 = enchufar3D(S, tres, volverA2D) as VistaPinata3D | null;
+  v3 = enchufar3D(S, tres) as VistaPinata3D | null;
   apagar2D();
-  /** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): el patio, la piñata, el chico y los caramelos del 2D vuelven en el mismo show. */
-  function volverA2D(): void {
-    v3 = null;
-    S.bg.visible = true;
-    for (const x of [wall, garland, rope, pin, pieces, candyG, winnerCandy, pile, glow, kid]) x.renderable = true;
-  }
+  /** El ancho y el alto de la pantalla en unidades del patio, y hasta cuánto se puede acercar la cámara para que entre toda la gente. */
+  const enPatio = (): { w: number; h: number; parada: boolean; todos: number } => {
+    const g = G(), w = g.w / g.k, h = g.h / g.k, parada = g.w < g.h;
+    return { w, h, parada, todos: parada ? acercaHasta(222, -122, w, h) : Math.min(acercaHasta(616, -215, w, h), acercaHasta(572, -287, w, h)) };
+  };
+  /** La altura del mundo 2D que queda a `Y` unidades del piso. */
+  const altura = (Y: number): number => G().floor - Y * G().k;
   /**
-   * La toma de la colgada: la piñata que sube y el chico al que le dan
-   * vueltas, los dos en cuadro; al final se arrima a la piñata, que es donde
-   * va a pegar. Mira la piñata colgada en su lugar, no la que sube: así se la
-   * ve entrar al cuadro.
+   * La toma de la colgada: la piñata que sube con su estrella encima, y quien pega dando vueltas. Mira la piñata colgada en su lugar, no la
+   * que sube: así se la ve entrar al cuadro.
    */
   function hangShot(t: number): { x: number; y: number; z: number } {
-    const g = G();
-    const f = ease.inOutCubic(clamp((t - 1.9) / (T_HANG - 1.9), 0, 1));
-    const mid = (g.ax + kidSpot(g.ax, g.restY)) / 2;
-    // Termina donde empieza la toma de los palos, para que el primero no la sacuda.
-    return { x: mid + (g.ax - mid) * 0.7 * f, y: g.restY + g.R * (0.55 + 0.25 * f), z: 1.12 + 0.08 * f };
+    const g = G(), e = enPatio(), f = ease.inOutCubic(clamp((t - 1.9) / (T_HANG - 1.9), 0, 1));
+    // Termina donde empieza la toma de los palos, para que el primero no la sacuda. Arranca un poco más arriba: la estrella es lo primero que se ve.
+    return { x: g.ax - 24 * g.k * (1 - f), y: altura((e.parada ? 128 : 176) - (e.parada ? 30 : 34) * f), z: Math.min(1.13 + 0.08 * f, e.todos) };
   }
   {
     const g = G();
@@ -871,70 +660,41 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     cam.cut(s.x, s.y, s.z);
   }
 
-  /** La cámara: los dos en la colgada, la piñata de cerca en los palos, más cerca en la rajadura, la rotura abierta y la ganadora. */
+  /** La cámara: el patio entero, con la piñata en el medio y la gente a los costados; las últimas al frente; las luces que suben; y quien gana. */
   function direct(): void {
-    const g = G();
-    const p = pinPos();
+    const g = G(), e = enPatio(), p = pinPos();
     if (phase === "hang") {
       const s = hangShot(tAll);
       cam.lookAt(s.x, s.y, s.z, 2.5);
     } else if (phase === "hits") {
-      const near = story.arc === "susto" && tAll >= T_PEEK && tAll < T_PEEK + 1.4;
-      // Cuando quedan dos adentro, la piñata de cerca: antes la cámara encuadraba
-      // el papel picado y dejaba la piñata cortada.
-      const dos = tAll - said2At < 1.4;
-      // Con dos, el chico tiene que entrar junto a la piñata: si no, la toma de cerca lo corta.
-      // El zoom baja solo hasta que entren los dos, de costado y de alto.
-      const left = kidX - 40 * g.ks, right = p.x + g.R * 1.75;
-      const topY = Math.min(p.y - g.R * 1.2, g.ky - 140 * g.ks), botY = Math.max(p.y + g.R * 1.2, g.ky + 4 * g.ks);
-      const bandH = g.h - S.bottom() - 6 * g.k - (S.top() + 6 * g.k);
-      const zDos = Math.max(0.8, Math.min(1.6, (g.w - 20 * g.k) / Math.max(1, right - left), bandH / Math.max(1, botY - topY)));
-      // Con dos personas no hay palos que suelten caramelos (nHits es cero): sin
-      // el tope, el acercamiento salía NaN y la escena quedaba vacía hasta la rotura.
-      const z = near ? 1.9 : dos ? zDos : 1.2 + 0.25 * (crackLevel / Math.max(1, nHits));
-      let x = p.x, y = p.y + g.R * (near ? 0.4 : 0.8);
-      if (dos && !near) {
-        x = (left + right) / 2;
-        // El par va al centro de la franja libre, entre la barra de arriba y el relator.
-        y = (topY + botY) / 2 - ((S.top() + g.h - S.bottom()) / 2 - g.h / 2) / zDos;
-      } else if (!near) {
-        // Que entre el chico: si mirando la piñata queda afuera, la mira se
-        // corre lo justo hacia él, sin sacar de cuadro la punta de la piñata.
-        // En un celular le pasaba con cada vaivén.
-        const half = g.w / (2 * z) - 10 * g.k;
-        x = Math.max(Math.min(x, kidX - 40 * g.ks + half), p.x + g.R * 1.75 - half);
-      }
-      // En un celular la cámara la sigue más de cerca: con el mismo retraso que
-      // en la pantalla grande, la piñata se le escapaba por el costado.
-      cam.lookAt(x, y, z, near || dos ? 5 : S.portrait() ? 4 : 2.5);
+      const near = story.arc === "susto" && tAll >= T_PEEK && tAll < T_PEEK + 1.4, alFrente = !e.parada && faltan.length <= 4 && tAll - said2At < 99 && lastSaid2;
+      // Sigue a la piñata apenas: un cuarto de su vaivén. Con más, cortaba a la gente de un costado y del otro.
+      const z = near ? 1.34 : Math.min(alFrente ? 1.12 : 1.21, e.todos);
+      cam.lookAt(g.ax + (near ? 0.6 : 0.25) * (p.x - g.ax), altura((e.parada ? 98 : 142) + (near ? 30 : 0)) + 0.25 * (p.y - g.restY), z, near ? 5 : 2.5);
     } else if (phase === "break") {
-      // Un poco por debajo del caramelo y más rápido: con la mira encima y a
-      // 2,2 la cámara se atrasaba y el caramelo bajaba hasta quedar detrás de
-      // los subtítulos.
-      if (!winC.inside) cam.lookAt(winC.x, winC.y + g.R * 0.3, 1.5, 4);
-      else cam.lookAt(p.x, p.y, 1.1, 2.5);
+      // Con las luces: hacia el cielo mientras suben, y cuando bajan, a las manos que las esperan.
+      const baja = tAll - T_BREAK > BAILE.quietas;
+      if (!baja) cam.lookAt(g.ax, altura(e.parada ? 185 : 228), Math.min(1.13, e.todos), 4.5);
+      else cam.lookAt(g.ax, altura(delFinal(e).y + 14), delFinal(e).z, 3);
     } else {
-      // Con tres premios el cartel de la corona es más alto: la escena baja un poco para que no tape la venda del chico.
-      const z = 1.3;
-      const baja = winners.length > 2 ? 60 * g.k : 0;
-      cam.lookAt(winC.x, winC.y - (g.h * 0.14 + baja) / z, z, 1.6);
+      const f = delFinal(e);
+      cam.lookAt(g.ax + f.x * g.k, altura(f.y), f.z, 2.4);
     }
   }
-
-  function drawCandy(gr: Graphics, x: number, y: number, s: number, rot: number, col: number, alpha: number): void {
-    const c = Math.cos(rot), sn = Math.sin(rot);
-    const P = (px: number, py: number): number[] => [x + px * c - py * sn, y + px * sn + py * c];
-    gr.poly([...P(-s * 1.05, 0), ...P(-s * 1.6, -s * 0.45), ...P(-s * 1.6, s * 0.45)]).fill({ color: col, alpha });
-    gr.poly([...P(s * 1.05, 0), ...P(s * 1.6, -s * 0.45), ...P(s * 1.6, s * 0.45)]).fill({ color: col, alpha });
-    gr.ellipse(x, y, s * 1.1, s * 0.72).fill({ color: col, alpha }).stroke({ width: Math.max(1, s * 0.18), color: INK, alpha });
-    gr.ellipse(x - s * 0.35 * c, y - s * 0.25, s * 0.28, s * 0.14).fill({ color: 0xffffff, alpha: 0.6 * alpha });
+  /** Si quien gana corrió al medio. Si se quedó en su lugar, la cámara no lo persigue: se ve el patio entero. */
+  const alMedioVa = (): boolean => corren().includes(winnerIdx);
+  /** La toma del final: con pocas estrellas, a quienes corrieron al medio. Con muchas, cada quien está en su lugar y se ve el patio entero. */
+  function delFinal(e: ReturnType<typeof enPatio>): { x: number; y: number; z: number } {
+    if (!corren().length || K > TOPE_DE_LA_OLA) return { x: 0, y: e.parada ? 118 : 142, z: Math.min(1.15, e.todos) };
+    const m = enElMedio(corren().length, e.parada);
+    return { x: 0, y: e.parada ? 128 : 146, z: Math.min(1.35, acercaHasta(m.ancho / 2 + 20, m.z, e.w, e.h)) };
   }
 
   /**
    * El chico y su palo. El palo sale de sus manos y mide siempre lo mismo: en
    * alto mientras le dan vueltas, atrás cuando toma impulso, en arco hasta la
    * piñata en cada golpe (ya se arrimó a donde la alcanza) y, rota la piñata,
-   * arriba. Antes el palo flotaba solo, sin brazos que lo agarraran.
+   * arriba.
    */
   function drawKid(p: { x: number; y: number }, broken: boolean): void {
     const g = G();
@@ -966,7 +726,6 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const up = -Math.PI / 2 + 0.3;
     const ready = ease.inOutCubic(clamp((tAll - (T_HANG - 0.2)) / 0.45, 0, 1));
     const a = broken ? -1.25 : up + (angle(f) - up) * ready;
-    kidPose.a = a;
     kidPose.dizzy = dizzy;
     kidPose.gait = gait;
     kidPose.amp = amp;
@@ -997,117 +756,13 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       .moveTo(2, -84).lineTo(HAND_X, HAND_Y).stroke({ width: 4, color: shirt, cap: "round" })
       .circle(HAND_X, HAND_Y, 3.6).fill(0xc68a5c).stroke({ width: 1.5, color: INK })
       .circle(h2x, h2y, 3.6).fill(0xc68a5c).stroke({ width: 1.5, color: INK });
-    // Mareado: tres estrellitas que le dan vueltas a la cabeza.
+    // Mareado: tres papelitos que le dan vueltas a la cabeza. La única estrella es la de adentro.
     if (dizzy > 0.05) {
       for (let i = 0; i < 3; i++) {
         const t = tAll * 7 + (i * 2 * Math.PI) / 3;
-        kidFx.star(-7 + Math.cos(t) * 20, -146 + Math.sin(t) * 6, 5, 5, 2.2).fill({ color: YELLOW, alpha: dizzy }).stroke({ width: 1.2, color: INK, alpha: dizzy });
+        kidFx.rect(-9 + Math.cos(t) * 20, -148 + Math.sin(t) * 6, 5, 4).fill({ color: CONE[i] as number, alpha: dizzy });
       }
     }
-  }
-
-  /** Pone la cara del caramelo sobre él (el avatar de su dueño, derecho aunque gire). */
-  function placeFace(c: Candy, s: number, alpha: number): void {
-    let sp = candyFaces.get(c.idx);
-    if (!sp) {
-      sp = new Sprite(S.face(names[c.idx] ?? ""));
-      sp.anchor.set(0.5);
-      faceLayer.addChild(sp);
-      candyFaces.set(c.idx, sp);
-    }
-    sp.visible = true;
-    sp.alpha = alpha;
-    sp.position.set(c.x, c.y);
-    sp.width = sp.height = s * 1.05;
-  }
-
-  /**
-   * Escribe la lista de los caídos cuando cambia: en cada caída, y para resaltar
-   * la última 1,2 s. Con doscientos, cada nombre que cae queda escrito hasta que
-   * otros tantos lo empujan; la tira de cinco nombres apagados no alcanzaba.
-   */
-  function drawLista(): void {
-    // Con el cartel del ganador, las listas se van: el cartel tiene el lugar.
-    if (phase === "crown" || phase === "dead") {
-      if (listaKey !== "oculta") {
-        listaKey = "oculta";
-        for (const r of [...listaRows, ...listaAdRows]) r.c.visible = false;
-        listaMore.visible = listaTit.visible = listaAdTit.visible = false;
-        for (const pl of listaPlacas.values()) pl.visible = false;
-        listasVistas = [];
-      }
-      return;
-    }
-    const len = fallen.length;
-    // Rota la piñata, sin resaltar: la rival en amarillo mientras baja el caramelo
-    // que gana se leía como la ganadora, y el amarillo es del cartel.
-    const hl = len > 0 && tAll - lastDropAt < 1.2 && !brokeDone;
-    // Quienes siguen adentro, por su puesto en la lista (no se barajan al caer otro). Con uno solo no hay lista:
-    // es la ganadora, y su nombre escrito antes del cartel la delataba.
-    const adentro = inside().map((c) => c.idx).sort((x, y) => x - y);
-    const verAdentro = adentro.length > 1 && adentro.length <= listaAd.cap && !brokeDone;
-    const phone = lista.phone;
-    // En un celular se muestra una de las dos (la de adentro mientras entre); en escritorio, las dos.
-    const verCaidos = !(phone && verAdentro);
-    const clave = `${verAdentro ? adentro.join(",") : "-"}|${verCaidos ? len : "-"}|${hl}`;
-    if (clave === listaKey) return;
-    listaKey = clave;
-    const fondo = S.dark ? 0x221a33 : 0xffffff;
-    const placaDe = (tx: ReturnType<PixiStage["text"]>): void => {
-      const pl = listaPlacas.get(tx);
-      if (!pl) return;
-      // Con aire de sobra: lo que rodea al texto a tres píxeles tiene que ser la placa y no el borde ni el papel picado de atrás.
-      const mx = Math.max(8, 8 * G().k), my = Math.max(6, 6 * G().k);
-      pl.clear().roundRect(tx.x - mx, tx.y - tx.height / 2 - my, tx.width + 2 * mx, tx.height + 2 * my, 4).fill(fondo).stroke({ width: 2, color: INK });
-      pl.visible = tx.visible;
-    };
-    const pintar = (rows: Fila[], geo: ListaGeo, ids: number[], resalta: boolean, apagada: boolean): void => {
-      rows.forEach((r, i) => {
-        const id = ids[i];
-        r.c.visible = id !== undefined;
-        if (id === undefined) return;
-        // El fondo de la fila es siempre opaco (en un celular dejaba ver el papel picado) y lo apagado es solo la letra. La fila
-        // resaltada va con tinta sin alfa: crema sobre mostaza daba 1,8 a 1.
-        const marcada = i === 0 && resalta;
-        r.c.alpha = 1;
-        r.tx.alpha = apagada && !marcada ? 0.78 : 1;
-        r.tx.style.fill = marcada || !S.dark ? INK : CREAM;
-        const enFila = enLista[id] ?? { texto: "", escala: 1 };
-        r.tx.text = enFila.texto;
-        r.tx.scale.set(enFila.escala);
-        r.bg.clear().roundRect(0, 0, geo.colW - 4, geo.rowH - 3, 4).fill(marcada ? YELLOW : fondo).stroke({ width: 2, color: INK });
-        r.sq.clear();
-        r.cara.visible = carasEnLista;
-        if (carasEnLista) {
-          r.cara.texture = S.face(names[id] ?? "");
-          r.cara.width = r.cara.height = geo.rowH * 0.85 - 8;
-        } else r.sq.rect(4, 4, geo.rowH * 0.3, geo.rowH - 11).fill(S.color(id));
-      });
-    };
-    // En un celular las dos listas comparten filas: se apagan todas y se pinta la que toca.
-    for (const r of listaRows) r.c.visible = false;
-    for (const r of listaAdRows) r.c.visible = false;
-    const vistas: Rect[] = [];
-    listaTit.visible = listaAdTit.visible = false;
-    for (const pl of listaPlacas.values()) pl.visible = false;
-    listaMore.visible = false;
-    if (verCaidos) {
-      pintar(listaRows, lista, fallen.slice(-lista.cap).reverse(), hl, true);
-      listaTit.text = t("cPinListaOut");
-      listaTit.visible = len > 0;
-      placaDe(listaTit);
-      listaMore.text = len > lista.cap ? `+${len - lista.cap}` : "";
-      listaMore.visible = true;
-      if (len > 0) vistas.push({ x: lista.x, y: lista.y - lista.rowH, w: lista.w, h: lista.h + lista.rowH });
-    }
-    if (verAdentro) {
-      pintar(listaAdRows, listaAd, adentro, false, false);
-      listaAdTit.text = t("cPinLeft");
-      listaAdTit.visible = true;
-      placaDe(listaAdTit);
-      vistas.push({ x: listaAd.x, y: listaAd.y - listaAd.rowH, w: listaAd.w, h: (Math.min(adentro.length, listaAd.cap) + 1) * listaAd.rowH });
-    }
-    listasVistas = vistas;
   }
 
   function draw(now: number): void {
@@ -1185,25 +840,11 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       }
     }
     drawKid(p, broken);
-    // El golpe: la estrella donde pega y los papelitos que se desprenden.
+    // El golpe: los papelitos que se desprenden.
     fx.clear();
     for (const b of blows) {
       const a = tAll - b.at;
       if (a < 0 || a > 0.9) continue;
-      if (a < 0.2) {
-        const sc = a < 0.05 ? ease.outBack(a / 0.05) : 1 - ease.inOutCubic((a - 0.05) / 0.15);
-        const R0 = g.R * 0.55 * sc;
-        if (R0 > 0.5) {
-          const star: number[] = [];
-          for (let i = 0; i < 16; i++) {
-            const ang = hash(b.seed, 3) * Math.PI + (i / 16) * Math.PI * 2;
-            const rr = i % 2 ? R0 * 0.42 : R0 * (0.85 + 0.3 * hash(b.seed, i));
-            star.push(b.x + Math.cos(ang) * rr, b.y + Math.sin(ang) * rr);
-          }
-          fx.poly(star).fill(YELLOW).stroke({ width: 2.5 * k, color: INK, join: "round" });
-          fx.circle(b.x, b.y, R0 * 0.24).fill(0xffffff);
-        }
-      }
       for (let i = 0; i < 12; i++) {
         const ang = -Math.PI * 0.2 - hash(b.seed, i + 20) * Math.PI * 1.1;
         const v = (160 + hash(b.seed, i + 40) * 280) * k;
@@ -1216,177 +857,219 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     // Al romperse, un destello de pantalla.
     const fa = tAll - T_BREAK;
     flash.alpha = broken && fa >= 0 && fa < 0.18 ? 0.35 * (1 - fa / 0.18) : 0;
-    // Los caramelos: los de afuera, cada uno con su color.
-    candyG.clear();
-    winnerCandy.clear();
-    glow.clear();
-    const sz = candySize();
-    for (const c of candies) {
-      if (c.inside || c === winC) continue;
-      // Los que ya quedaron quietos se dibujan una vez, en la capa del piso.
-      if (c.settled) {
-        if (!c.drawn) {
-          c.drawn = true;
-          drawCandy(pile, c.x, c.y, sz, c.rot, S.color(c.idx), 0.8);
-        }
-        placeFace(c, sz, 0.8);
-        continue;
-      }
-      drawCandy(candyG, c.x, c.y, sz, c.rot, S.color(c.idx), 1);
-      placeFace(c, sz, 1);
+    if (!v3) dibujarRonda();
+    if (phase === "crown") {
+      crownUI.at(tAll - T_CROWN);
+      if (!v3 && alMedioVa()) S.despejarGanador(caja2D());
     }
-    // El caramelo del susto se asoma por la rajadura y vuelve a entrar.
-    asoma3D.ver = false;
-    if (story.arc === "susto" && peekC.inside && tAll >= T_PEEK && tAll < T_PEEK + 1.2) {
-      const f = Math.sin(Math.PI * ((tAll - T_PEEK) / 1.2));
-      drawCandy(candyG, p.x + g.R * 0.2, p.y + g.R * (0.7 + 0.5 * f), sz * 1.4, 0.3 * Math.sin(now * 12), S.color(peekIdx), 1);
-      Object.assign(asoma3D, { ver: true, x: p.x + g.R * 0.2, y: p.y + g.R * (0.7 + 0.5 * f), tam: sz * 1.4, rot: 0.3 * Math.sin(tAll * 12), color: S.color(peekIdx) });
-    }
-    if (!winC.inside) {
-      const big = sz * (1.8 + (phase === "crown" ? 0.6 * ease.outBack(clamp((tAll - T_CROWN) * 2, 0, 1)) : 0));
-      winBig = big;
-      glow.circle(winC.x, winC.y, big * 2.4).fill({ color: YELLOW, alpha: 0.28 }).circle(winC.x, winC.y, big * 1.6).fill({ color: YELLOW, alpha: 0.3 });
-      drawCandy(winnerCandy, winC.x, winC.y, big, winC.rot, S.color(winnerIdx), 1);
-      placeFace(winC, big, 1);
-      // El cartel primero, en este mismo cuadro: el caramelo se separa de donde el cartel está ahora, no del anterior.
-      if (phase === "crown") crownUI.at(tAll - T_CROWN);
-      if (winC.touch >= 0 || phase === "crown") {
-        if (!despejaEl3D()) S.despejarGanador(caja2D());
-      }
-    } else if (phase === "crown") crownUI.at(tAll - T_CROWN);
-    drawLista();
-    drawLabels(p, g, sz);
-    // «QUEDAN 8 DE 18» y, debajo, una marca por persona: un chico cuenta las encendidas sin leer.
-    // Queda 1 hasta el golpe: en 0 el cartel aún no llegó y la cuenta decía "0 de 18" delante de quien gana.
-    const adentroAhora = Math.max(1, inside().length);
-    counter.text = textoMarcador(t("marcadorQuedan"), adentroAhora, { de: t("marcadorDe"), cuantos: n });
+    // «FALTAN 8 DE 18», porque acá nadie se va, y, debajo, una marca por persona: un chico cuenta las encendidas sin leer.
+    const sinDulce = cuantasFaltan(quedan(), brokeDone ? premioDicho : 0);
+    counter.text = textoDelContador(textoMarcador(t("marcadorFaltan"), sinDulce, { de: t("marcadorDe"), cuantos: n }));
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
-    counterBox.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
-    pintarMarcas(counterMarcas, { total: n, quedan: adentroAhora, k, w: g.w });
-    // Con el cartel, la cuenta se va, como en el sapo: "ADENTRO 0 / 18" ya no
-    // dice nada, y en un celular el cartel la tapaba a medias.
+    cajaDelContador(counterBox, bw, bh, k, S.dark ? 0x221a33 : 0xffffff);
+    pintarMarcas(counterMarcas, { total: n, quedan: sinDulce, k, w: g.w });
+    // Con el cartel, la cuenta se va: ya no dice nada, y en un celular el cartel la tapaba a medias.
     if (counter.parent) counter.parent.visible = phase !== "crown";
   }
 
-  /**
-   * Los nombres. Cada caramelo que salió y sigue en movimiento lleva su chip
-   * (los 8 más recientes; el resto, un "+N"); los que quedan adentro van en una
-   * columna lateral, y los caídos, en la lista de `drawLista`. La
-   * posición final la decide `layoutLabels`, que es pura: sin solapes y dentro
-   * de la pantalla.
-   */
-  const FLIGHT_KEY = (id: number): number => -1 - id;
-  function chipFor(key: number, id: number, scale: number): Container {
-    let ch = chipOf.get(key);
-    if (!ch) {
-      ch = S.chip(corto(id), scale, names[id] ?? "");
-      chipOf.set(key, ch);
-      chipLayer.addChild(ch);
-      chipDim.set(key, { w: ch.width, h: ch.height });
-    }
-    return ch;
+  /* ------------------------------------------------------------ la ronda sin el 3D */
+  /** Un punto del patio en el mundo 2D: lo de atrás, más chico y un poco más arriba. */
+  const plano = (p: Punto): { x: number; y: number; f: number } => {
+    const g = G(), f = 1100 / (1100 - p.z);
+    return { x: g.w / 2 + p.x * g.k * f, y: g.floor - (p.y * f - p.z * 0.09) * g.k, f };
+  };
+  /** Dónde está alguien en el patio sin el 3D: en su sitio, o en el medio con las últimas. */
+  function sitio2D(i: number): (Punto & { esc: number; fila: number }) | null {
+    const l = lugares2D.get(i), c = brokeDone ? corren().indexOf(i) : -1;
+    if (c < 0) return l ?? (i === pega ? { x: (kidX - G().ax) / G().k, y: 0, z: 0, esc: 2, fila: -1 } : null);
+    const e = enPatio(), m = enElMedio(corren().length, e.parada), a = { x: m.xs[c] as number, y: 0, z: m.z }, u = clamp((tAll - T_BREAK) / 0.85, 0, 1);
+    const de = l ?? { x: Math.sign(a.x || 1) * e.w * 0.6, y: 0, z: 0 };
+    return { ...enElAire(de, a, u, l ? 60 : 0), esc: m.esc, fila: -1 };
   }
-  const items: LabelItem[] = [];
-  const alphaOf = new Map<number, number>();
-  function drawLabels(p: { x: number; y: number }, g: ReturnType<typeof G>, sz: number): void {
-    const k = g.k;
-    for (const ch of chipOf.values()) ch.visible = false;
-    moreBadge.visible = false;
-    if (phase === "crown" || phase === "dead") return;
-    const phone = g.w <= 520;
-    // Relativos a la base legible (CHIP_SCALE). En un celular iban más grandes
-    // que en la pantalla ancha, y con la letra nueva los que vuelan ocupaban
-    // media pantalla y tapaban la piñata: ahora, apenas por encima de la base.
-    // Nunca por debajo de la regla de la letra de la sala (28 px en 1080, 16 en un celular): 0,85 y 0,9 daban 15,2 y 25,9.
-    const piso = escalaChipLegible(S.u());
-    const scaleFly = Math.max(phone ? 1 : 1.15, piso);
-    const bounds = { w: g.w, h: g.h, top: S.top(), bottom: S.bottom() };
-    items.length = 0;
-    alphaOf.clear();
-    const put = (key: number, x: number, y: number, priority: number, alpha: number, ignoreBlocked = false): void => {
-      const d = chipDim.get(key) as { w: number; h: number };
-      items.push({ id: key, x, y, w: d.w, h: d.h, priority, ignoreBlocked });
-      alphaOf.set(key, alpha);
+  const manos2D = (s: Punto & { esc: number }): Punto => ({ x: s.x, y: s.y + 26 * s.esc, z: s.z + 12 });
+  /** La gente con su cara, los dulces y las estrellas, en el mismo lugar y a la misma hora que en el 3D. */
+  function dibujarRonda(): void {
+    const g = G(), k = g.k, p = pinPos(), centro: Punto = { x: (p.x - g.ax) / k, y: (g.floor - p.y) / k, z: 0 }, L = lucesDe();
+    gente2D.clear();
+    for (const s of caras2D.values()) s.visible = false;
+    const dulce = (q: Punto, color: number, r: number): void => {
+      const a = plano(q);
+      gente2D.circle(a.x, a.y, r * k * a.f).fill(color).stroke({ width: 1.5 * k, color: INK });
     };
-    // Los que quedan adentro tienen su lista (`drawLista`), con el nombre de cada uno.
-    // La ganadora lleva su nombre recién con el golpe del piso: su caramelo toca
-    // el suelo y ahí se lee de quién es, un momento antes del cartel. Antes no
-    // lo llevaba nunca, y en la tapada con mucha gente su nombre no se leía
-    // hasta el cartel (auditor de identificación, 22 de octubre de 2026). Antes
-    // del golpe, no: mientras baja nadie la nombra, y la tapada sigue tapada
-    // hasta que se rompe la piñata.
-    // Desde el contacto, `despejarGanador` presenta el nombre completo y reserva
-    // su espacio hasta que sea legible en el cartel. No duplica el chip abreviado.
-    // Los que van cayendo (o acaban de quedarse quietos), cada uno con su nombre.
-    // Rota la piñata, ninguno hasta el cartel (`enVuelo`): el único nombre en la
-    // escena es el de la ganadora, desde el golpe del piso.
-    const flying = enVuelo(candies, winnerIdx, tAll, LINGER, brokeDone);
-    const cap = capRecent(flying, MAX_FLIGHT_LABELS);
-    cap.shown.forEach((id, rank) => {
-      const c = candies[id] as Candy;
-      const key = FLIGHT_KEY(id);
-      chipFor(key, id, scaleFly);
-      const q = cam.toScreen(c.x + sz * 1.2, c.y - sz * 1.6, g.w, g.h);
-      const left = c.settled ? LINGER - (tAll - c.settledAt) : 1;
-      put(key, q.x, q.y - (chipDim.get(key) as { h: number }).h / 2, 500 - rank, left < 0.35 ? Math.max(0, left / 0.35) : 1);
-    });
-    if (cap.more > 0) {
-      if (moreN !== cap.more) {
-        moreN = cap.more;
-        moreTxt.text = `+${cap.more}`;
-        const bh = 24 * k * scaleFly, bw = moreTxt.width + 18 * k;
-        moreTxt.position.set(9 * k, bh / 2);
-        moreBg.clear().roundRect(3 * k, 3 * k, bw, bh, 6 * k).fill(INK).roundRect(0, 0, bw, bh, 6 * k).fill(YELLOW).stroke({ width: 2 * k, color: INK });
+    const orden = [...new Set([...lugares2D.keys(), ...(brokeDone ? corren() : [])])].map((i) => ({ i, s: sitio2D(i) })).sort((a, b) => (a.s?.z ?? 0) - (b.s?.z ?? 0));
+    for (const { i, s } of orden) {
+      if (!s) continue;
+      const a = plano(s), e = s.esc * k * a.f, oro = L.some((l) => l.estrella && l.para === i && tAll >= l.llega);
+      gente2D.roundRect(a.x - 10 * e, a.y - 28 * e, 20 * e, 28 * e, 6 * e).fill(oro ? 0xffc629 : (colores[i] as number)).stroke({ width: 1.5 * k, color: INK });
+      let cara = caras2D.get(i);
+      if (!cara) {
+        cara = faceLayer.addChild(new Sprite(S.face(names[i] ?? "")));
+        cara.anchor.set(0.5);
+        caras2D.set(i, cara);
       }
-      const bw = moreTxt.width + 18 * k, bh = 24 * k * scaleFly;
-      items.push({ id: -100000, x: g.w - bw - 12 * k, y: S.top() + 56 * k, w: bw + 3 * k, h: bh + 3 * k, priority: 100 });
+      cara.visible = true;
+      cara.position.set(a.x, a.y - 40 * e);
+      cara.width = cara.height = 2 * MEDIO * 0.8 * e;
+      if ((sale[i] as number) < 0) continue;
+      const u = (tAll - (sale[i] as number)) / Math.max(1e-3, (llega[i] as number) - (sale[i] as number));
+      if (u < 1) dulce(enElAire(centro, manos2D(s), u), 0xfff0d6, 9);
+      else dulce(manos2D(s), colores[i] as number, 9);
     }
-    // La piñata y su colgada son un obstáculo: los nombres se corren de ella si pueden.
-    // Rota, el obstáculo es el caramelo ganador que baja: con mucha gente, los
-    // nombres de los últimos caídos lo tapaban justo cuando toca el piso.
-    const fuera = !winC.inside;
-    const ox = fuera ? winC.x : p.x, oy = fuera ? winC.y : p.y, oR = fuera ? sz * 1.8 * 1.6 : g.R * 1.75;
-    // Abajo, los flecos de los conos cuelgan más que las puntas.
-    const oAbajo = fuera ? oR : g.R * 1.95;
-    const a = cam.toScreen(ox - oR, oy - oR, g.w, g.h);
-    const b = cam.toScreen(ox + oR, oy + oAbajo, g.w, g.h);
-    const blocked: Rect[] = [{ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) }];
-    // Los caramelos de afuera tampoco se tapan, si hay lugar: el nombre de uno
-    // que caía se apoyaba encima de la pila del piso y tapaba las caras de los
-    // otros ("Ana Vargas" y "Diego Rojas" en la revisión visual del 21 de
-    // octubre de 2026). La pila va como unos pocos obstáculos, no uno por caramelo.
-    const caramelos: Rect[] = [];
-    for (const c of candies) {
-      if (c.inside || c === winC) continue;
-      const c0 = cam.toScreen(c.x - sz * 1.6, c.y - sz * 0.8, g.w, g.h);
-      const c1 = cam.toScreen(c.x + sz * 1.6, c.y + sz * 0.8, g.w, g.h);
-      caramelos.push({ x: c0.x, y: c0.y, w: c1.x - c0.x, h: c1.y - c0.y });
+    L.forEach((l, j) => {
+      const u = tAll - T_BREAK, s = l.para >= 0 ? sitio2D(l.para) : null, alto = g.w < g.h ? 330 : 400, bajo = g.w < g.h ? 210 : 258, ronda = enElBaile(j, L.length, u, centro, alto, bajo);
+      const q = s ? (tAll >= l.llega ? { x: s.x, y: s.y + 74 * s.esc, z: s.z } : aLasManos(ronda, manos2D(s), 1 + (tAll - l.llega) / BAILE.manos)) : ronda, a = plano(q);
+      if (l.estrella) gente2D.star(a.x, a.y, 5, 27 * k * a.f, 14 * k * a.f, tAll * 2).fill(0xffc629).stroke({ width: 2 * k, color: INK });
+      else dulce(q, tAll >= l.llega && l.para >= 0 ? (colores[l.para] as number) : 0xfff0d6, 14);
+    });
+  }
+  /** La caja de quien gana, con su estrella, en la pantalla. Sin el 3D. */
+  function caja2D(): Caja {
+    const g = G(), s = sitio2D(winnerIdx) ?? { x: 0, y: 0, z: 0, esc: 2, fila: 0 }, a = plano(s), e = s.esc * g.k * a.f;
+    const q = cam.toScreen(a.x - 21 * e, a.y - 84 * e, g.w, g.h), r = cam.toScreen(a.x + 21 * e, a.y, g.w, g.h);
+    return { x: q.x, y: q.y, w: r.x - q.x, h: r.y - q.y };
+  }
+  /** Dónde se ve a alguien en la pantalla: lo dice el 3D, y si no está, la cuenta de acá. */
+  function dondeSeVe(i: number): EnPantalla | null {
+    if (v3) return v3.dondeEsta(i);
+    const g = G(), s = sitio2D(i);
+    if (!s) return null;
+    const a = plano(s), pie = cam.toScreen(a.x, a.y, g.w, g.h), cabeza = cam.toScreen(a.x, a.y - 63 * s.esc * g.k * a.f, g.w, g.h);
+    return { x: pie.x, arriba: cabeza.y, pie: pie.y, fila: s.fila };
+  }
+
+  /* ------------------------------------------------------------------ los nombres */
+  // El nombre solo: la cara la tiene su muñeco. El que va lejos del suyo la lleva también, y así se sabe de quién es.
+  const ficha = (i: number, texto: string, escala: number, conCara = false): { c: Container; w: number; h: number } => {
+    let f = fichas.get(i);
+    if (f && conCara && !f.conCara) {
+      f.c.destroy({ children: true });
+      f = undefined;
     }
-    blocked.push(...juntar(caramelos, 4 * k));
-    // El chico también, de la cabeza a los pies: ahora se arrima a la piñata, y
-    // los nombres de los caramelos que le caen cerca le tapaban las piernas.
-    const k0 = cam.toScreen(kidX - 38 * g.ks, g.ky - 140 * g.ks, g.w, g.h);
-    const k1 = cam.toScreen(kidX + 26 * g.ks, g.ky + 4 * g.ks, g.w, g.h);
-    // El chico y la cuenta no se tapan nunca: si no hay lugar, el nombre no sale.
-    const kidRect = { x: Math.min(k0.x, k1.x), y: Math.min(k0.y, k1.y), w: Math.abs(k1.x - k0.x), h: Math.abs(k1.y - k0.y) };
-    const counterRect = { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counter.width + medidasContador(k).aire, reservaDeMarcas(n, k, g.w).ancho) + 5 * k, h: medidasContador(k).alto + 5 * k + marcasH };
-    // La lista de los caídos tampoco se tapa: los nombres en vuelo buscan otro lugar.
-    // La palabra de la sala tampoco, mientras se ve: quien cae ya está en la lista, y un nombre encima dejaba los dos sin leer.
-    const palabra = S.palabra.caja();
-    for (const o of layoutLabels(items, bounds, blocked, [counterRect, kidRect, ...listasVistas, ...(palabra ? [palabra] : [])])) {
-      if (o.id === -100000) {
+    if (!f) {
+      const c = chipLayer.addChild(S.chip(texto, escala, names[i] ?? "", null, conCara));
+      f = { c, w: c.width, h: c.height, conCara };
+      fichas.set(i, f);
+    }
+    return f;
+  };
+  /** La caja de quien pega con su palo, en la pantalla. */
+  const cajaDeQuienPega = (): Rect => {
+    const q = dondeSeVe(pega);
+    if (!q) return { x: 0, y: 0, w: 0, h: 0 };
+    const alto = Math.max(1, q.pie - q.arriba);
+    return { x: q.x - alto * 0.22, y: q.arriba, w: alto * 0.46, h: alto };
+  };
+  /** La caja de la piñata con sus picos y sus borlas, en la pantalla. */
+  const cajaDeLaPina = (): Rect => {
+    const g = G(), p = pinPos(), a = cam.toScreen(p.x - g.R * 1.75, p.y - g.R * 1.75, g.w, g.h), b = cam.toScreen(p.x + g.R * 1.75, p.y + g.R * 1.95, g.w, g.h);
+    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+  };
+  const items: LabelItem[] = [];
+  /**
+   * Los nombres los lleva quien espera su dulce: al pie de la fila de adelante y sobre la cabeza de la de atrás, en zigzag, para que entren
+   * todos. Quien lo ataja lo conserva un rato más. En una pantalla parada van en tres columnas, en el piso vacío. Las últimas personas
+   * llevan el suyo encima, y se les queda hasta el golpe: las dos lo tienen, y ninguno dice quién gana.
+   */
+  function nombrar(): void {
+    const g = G(), k = g.k, parada = g.w < g.h, phone = g.w <= 520;
+    for (const f of fichas.values()) f.c.visible = false;
+    moreBadge.visible = false;
+    if (phase === "dead") return;
+    items.length = 0;
+    const escala = Math.max(phone ? 1 : 1.05, escalaChipLegible(S.u())), alfa = new Map<number, number>();
+    const poner = (i: number, x: number, y: number, prioridad: number, a = 1, porArriba = false, texto = corto(i), vueltas?: number): void => {
+      const f = ficha(i, texto, escala);
+      items.push({ id: i, x: x - f.w / 2, y: porArriba ? y - f.h : y, w: f.w, h: f.h, priority: prioridad, ignoreBlocked: prioridad >= 500, ...(vueltas === undefined ? {} : { rings: vueltas }) });
+      alfa.set(i, a);
+    };
+    if (phase === "crown") {
+      // Con varias estrellas, cada quien que tiene una lleva su nombre. El de la primera lo pone el estadio.
+      if (K > 1 && K <= AL_FRENTE) premiados.slice(1).forEach((i, j) => {
+        const q = dondeSeVe(i);
+        if (q) poner(i, q.x, q.pie + 6 * k, 100 - j);
+      });
+    } else {
+      const ultimas = !brokeDone && faltan.length <= 4 && (lastSaid2 || n === faltan.length) && tAll >= T_HANG;
+      const queda = (i: number): number => ((sale[i] as number) < 0 ? 1 : clamp(((llega[i] as number) + LINGER - tAll) / 0.35, 0, 1));
+      // Con la piñata abierta, quien ya es de oro lleva siempre el suyo. A las demás del frente, si no entra al lado, no se lo aleja.
+      // Con la pantalla parada van todos al piso vacío, que encima le taparían la cara a alguien: primero los de adelante, cada uno a los
+      // pies del suyo, y debajo de esa fila los de atrás. Todos con su cara: a quien está al costado lo puede tapar quien pegó.
+      const aLosPies: LabelItem[] = [], deAtras: LabelItem[] = [], alPiso = brokeDone && parada;
+      const pies = alPiso ? names.reduce((y, _, i) => { const q = dondeSeVe(i); return q && q.fila <= 0 ? Math.max(y, q.pie) : y; }, 0) : 0;
+      for (const { quien, deOro } of brokeDone ? conSuNombre(faltan, premiados, llegaEstrella, tAll, parada ? AL_FRENTE_PARADA : AL_FRENTE) : ultimas ? faltan.map((i) => ({ quien: i, deOro: true })) : []) {
+        const q = dondeSeVe(quien);
+        if (!q) continue;
+        if (alPiso) {
+          const atras = q.fila > 0, f = ficha(quien, corto(quien), escala, true);
+          (atras ? deAtras : aLosPies).push({ id: quien, x: clamp(q.x - f.w / 2, 0, g.w - f.w), y: (atras ? pies : q.pie) + 6 * k, w: f.w, h: f.h, priority: atras ? 940 : 950, ignoreBlocked: true });
+          alfa.set(quien, 1);
+        } else poner(quien, q.x, q.arriba - 8 * k, deOro ? 900 : 800, 1, true, corto(quien), deOro || faltan.length <= 4 ? undefined : 2);
+      }
+      items.push(...haciaAbajo([...aLosPies, ...deAtras], 3 * k));
+      const resto = names.map((_, i) => i).filter((i) => !(ultimas && faltan.includes(i)) && queda(i) > 0 && !brokeDone);
+      if (parada) {
+        // Con poca gente, cada quien tiene su lugar en el piso. Con mucha, quienes acaban de atajar.
+        const pocos = n <= EN_EL_PISO, van = pocos ? resto : capRecent(resto.filter((i) => (sale[i] as number) >= 0).map((id) => ({ id, seq: fallen.indexOf(id) })), 9).shown;
+        const alto = ficha(0, enElPiso[0] ?? "", escala).h + 5 * k, filas = Math.ceil((pocos ? n : 9) / 3), y0 = g.h - S.bottom() - 2 * k - filas * alto;
+        van.forEach((i, j) => {
+          const c = pocos ? i : j;
+          poner(i, g.w * ((c % 3) + 0.5) / 3, y0 + Math.floor(c / 3) * alto, 500 - j, queda(i), false, enElPiso[i]);
+        });
+      } else {
+        const enFila = (f: number): { i: number; q: EnPantalla }[] => resto.map((i) => ({ i, q: dondeSeVe(i) })).filter((a): a is { i: number; q: EnPantalla } => a.q?.fila === f && a.i !== pega).sort((a, b) => a.q.x - b.q.x);
+        const renglon = (i: number): number => renglones.get(i) ?? 0;
+        // Del medio para afuera: si dos nombres del mismo renglón no entran, el de afuera se corre, y así cada uno sigue al pie del suyo.
+        const kid = cajaDeQuienPega();
+        for (const lado of [-1, 1]) for (const r of [0, 1]) {
+          let tope = lado < 0 ? kid.x - 4 * k : -Infinity;
+          for (const { i, q } of enFila(0).filter((a) => Math.sign(lugares2D.get(a.i)?.x ?? 1) === lado && renglon(a.i) === r).sort((a, b) => lado * (a.q.x - b.q.x))) {
+            const f = ficha(i, corto(i), escala), x = lado < 0 ? Math.max(f.w / 2, Math.min(q.x, tope - f.w / 2)) : Math.min(g.w - f.w / 2, Math.max(q.x, tope + f.w / 2));
+            tope = x + (lado * f.w) / 2 + lado * 4 * k;
+            poner(i, x, q.pie + 5 * k + r * (f.h + 3 * k), 600, queda(i));
+          }
+        }
+        // Con más gente de la que entra con su nombre, la fila de la banca lo lleva recién cuando ataja.
+        for (const { i, q } of enFila(1)) if (n <= CON_NOMBRE || (sale[i] as number) >= 0) poner(i, q.x, q.arriba + 4 * k - renglon(i) * (ficha(i, corto(i), escala).h + 3 * k), 550, queda(i), true);
+        // Quien pega lleva el suyo encima, y los de más atrás, recién cuando atajan.
+        const qp = resto.includes(pega) ? dondeSeVe(pega) : null;
+        if (qp) poner(pega, qp.x - 20 * k, qp.arriba - 6 * k, 640, queda(pega), true);
+        const lejos = resto.filter((i) => (sale[i] as number) >= 0 && i !== pega && (dondeSeVe(i)?.fila ?? 9) > 1), cap = capRecent(lejos.map((id) => ({ id, seq: fallen.indexOf(id) })), NOMBRES_A_LA_VEZ);
+        cap.shown.forEach((i, j) => {
+          const q = dondeSeVe(i);
+          if (q) poner(i, q.x, q.arriba - 3 * k, 300 - j, queda(i), true);
+        });
+        if (cap.more > 0) masDeEstos(cap.more, k, escala, g.w);
+      }
+    }
+    const contador = { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counter.width + medidasContador(k).aire, reservaDeMarcas(n, k, g.w).ancho) + 5 * k, h: medidasContador(k).alto + 5 * k + marcasH };
+    const palabra = S.palabra.caja(), duras = phase === "crown" ? [] : [contador, ...(brokeDone || parada ? [] : [cajaDeQuienPega()]), ...(palabra ? [palabra] : [])];
+    for (const o of layoutLabels(items, { w: g.w, h: g.h, top: S.top(), bottom: S.bottom() }, brokeDone ? [] : [cajaDeLaPina()], duras)) {
+      if (o.id === MAS) {
         moreBadge.visible = true;
         moreBadge.position.set(o.x, o.y);
         continue;
       }
-      const ch = chipOf.get(o.id);
-      const d = chipDim.get(o.id);
-      if (!ch || !d) continue;
-      ch.visible = true;
-      ch.alpha = alphaOf.get(o.id) ?? 1;
-      ch.position.set(o.x, o.y + d.h / 2);
+      const f = fichas.get(o.id);
+      if (!f) continue;
+      f.c.visible = true;
+      f.c.alpha = alfa.get(o.id) ?? 1;
+      f.c.position.set(o.x, o.y + f.h / 2);
     }
+  }
+  /** «+12»: cuántos más acaban de atajar su dulce y no entran con su nombre. */
+  const MAS = -100000;
+  function masDeEstos(cuantos: number, k: number, escala: number, w: number): void {
+    const bh = 24 * k * escala;
+    if (moreN !== cuantos) {
+      moreN = cuantos;
+      moreTxt.text = `+${cuantos}`;
+      const bw = moreTxt.width + 18 * k;
+      moreTxt.position.set(9 * k, bh / 2);
+      moreBg.clear().roundRect(3 * k, 3 * k, bw, bh, 6 * k).fill(INK).roundRect(0, 0, bw, bh, 6 * k).fill(YELLOW).stroke({ width: 2 * k, color: INK });
+    }
+    const bw = moreTxt.width + 18 * k;
+    items.push({ id: MAS, x: w - bw - 12 * k, y: S.top() + 56 * k, w: bw + 3 * k, h: bh + 3 * k, priority: 100 });
   }
 
   // `?auditar=nino`: la prueba del niño (`scripts/audit-nino.mjs`) lee del plan quiénes siguen adentro, cuánto falta y qué pasó. Solo lee.
@@ -1395,83 +1078,66 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     duracion: T_CROWN,
     t: () => tAll,
     verdad: () => {
-      // Adónde mirar: la piñata mientras sigue colgada, y el caramelo de quien gana cuando ya cayó. Lo decide la cámara, que el plan no conoce.
-      const q = winC.inside ? pinPos() : { x: winC.x, y: winC.y };
+      // Adónde mirar: la piñata mientras cuelga, y el medio, donde bajan las luces, cuando ya se abrió. Lo decide la cámara, que el plan no conoce.
+      const g = G(), q = brokeDone ? { x: g.ax, y: altura(120) } : pinPos();
       const s = cam.toScreen(q.x, q.y, S.sw(), S.sh());
       const asoma = story.arc === "susto" ? { idx: peekIdx, desde: T_PEEK + ASOMA_DESPUES } : null;
       return respuestasPinata({ n, ganador: winnerIdx, rival: rivalIdx, palos: swings, tRotura: T_BREAK, tCartel: T_CROWN, asoma }, tAll, lugarDe(s.x, s.y, S.sw(), S.sh()));
     },
   });
 
-  // Para el auditor de emoción: el caramelo ganador y su nombre, en la pantalla.
-  S.ganadorEn(() => {
-    if (winC.inside) return null;
-    const g = G();
-    const z = cam.toScreen(1, 0, g.w, g.h).x - cam.toScreen(0, 0, g.w, g.h).x;
-    const r = candySize() * 2.4 * z;
-    const s = cam.toScreen(winC.x, winC.y, g.w, g.h);
-    let x0 = s.x - r, y0 = s.y - r, x1 = s.x + r, y1 = s.y + r;
-    const ch = chipOf.get(FLIGHT_KEY(winnerIdx));
-    const d = chipDim.get(FLIGHT_KEY(winnerIdx));
-    if (ch && d && ch.visible && ch.alpha > 0.05) {
-      x0 = Math.min(x0, ch.x);
-      x1 = Math.max(x1, ch.x + d.w);
-      y0 = Math.min(y0, ch.y - d.h / 2);
-    }
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  }, () => {
-    if (winC.inside) return null;
-    // Solo el caramelo dibujado y su contorno: sin halo, chips ni otros caramelos. Con el 3D, el que se ve es el del 3D.
-    if (v3) return v3.cajaDestacada();
-    return caja2D();
-  }, () => ({ activa: winC.touch >= 0 || phase === "crown", tiempo: tAll, fase: phase }));
+  // Para el auditor de emoción y para la escena de quien ganó: dónde está, con su estrella, en la pantalla.
+  const deQuienGana = (): Caja | null => (phase !== "crown" ? null : v3 ? v3.cajaDestacada() : caja2D());
+  S.ganadorEn(deQuienGana, deQuienGana, () => ({ activa: phase === "crown", tiempo: tAll, fase: phase }));
 
   /* ---------------------------------------------------------------- el 3D */
-  // Lo que se le pasa a la vista en cada cuadro (`src/games/tres/pinata-3d.ts`): lo que este archivo ya calculó, en píxeles
-  // del mundo 2D. No lleva quién gana: la ganadora es un caramelo más hasta que se dibuja grande, después de la rotura.
-  const car3D: Caramelo3D[] = candies.map((_, i) => ({ dentro: true, x: 0, y: 0, rot: 0, color: S.color(i), tam: 0, ganadora: false }));
-  const asoma3D = { ver: false, x: 0, y: 0, tam: 0, rot: 0, color: 0 };
-  const mundo3D = { piso: 0, R: 0, k: 1, ks: 1, ky: 0, top: 0, restY: 0 };
+  /** Las luces de la rotura, con para quién es cada una recién cuando ya baja a sus manos: primero las estrellas, y el último dulce al final. */
+  function lucesDe(): Luz3D[] {
+    if (!brokeDone) return [];
+    const luz = (estrella: boolean, quien: number, hora: number): Luz3D => ({ estrella, llega: hora, para: tAll >= hora - BAILE.manos ? quien : -1 });
+    return [...premiados.map((i, j) => luz(true, i, llegaEstrella[j] ?? T_CROWN)), ...(premiados.includes(rivalIdx) ? [] : [luz(false, rivalIdx, T_CROWN)])];
+  }
+  /** El palo que está dando quien pega: el gesto dura un segundo, y al final, cuando van más seguidos, lo que hay entre uno y otro. */
+  const golpeDe = (t: number): EntradaPinata["chico"]["golpe"] => {
+    for (const [j, s] of swings.entries()) {
+      const hueco = Math.min(1, 0.96 * Math.min(s.at - (swings[j - 1]?.at ?? -9), (swings[j + 1]?.at ?? T_BREAK) - s.at)), avance = 0.5 + (t - s.at) / hueco;
+      if (avance > 0 && avance < 1) return { avance, hace: t - s.at, erra: s.miss };
+    }
+    // El último, el que la abre.
+    const avance = 0.5 + (t - T_BREAK) / 0.96;
+    return avance > 0 && avance < 1 && nHits >= 0 ? { avance, hace: t - T_BREAK, erra: false } : null;
+  };
+  const mundo3D = { piso: 0, R: 0, k: 1, ks: 1, top: 0, restY: 0 };
   const olla3D = { x: 0, y: 0, rot: 0, escX: 1, escY: 1, ver: true, grietas: 0 };
   const cuerda3D = { x: 0, y: 0 };
-  const chico3D = { x: 0, vueltas: 0, inclina: 0, paso: 0, amp: 0, palo: 0, mareo: 0, remera: S.color(3) };
+  // Lo que se le pasa a la vista en cada cuadro (`src/games/tres/pinata-3d.ts`). No lleva quién gana.
+  const ronda3D: Ronda3D = { nombres: names, colores, pega, estrellas: K, sale, llega, faltan: null, desde: 0, corren: [], luces: [], ritmo: paceFactor(), asoma: null };
   function frame3D(): void {
     if (!v3) return;
-    const g = G();
-    const p = pinPos();
-    const sz = candySize();
-    Object.assign(mundo3D, { piso: g.floor, R: g.R, k: g.k, ks: g.ks, ky: g.ky, top: S.top(), restY: g.restY });
+    const g = G(), p = pinPos();
+    Object.assign(mundo3D, { piso: g.floor, R: g.R, k: g.k, ks: g.ks, top: S.top(), restY: g.restY });
     Object.assign(olla3D, { x: p.x, y: p.y, rot: pin.rotation, escX: pin.scale.x, escY: pin.scale.y, ver: !brokeDone, grietas: crackLevel });
     cuerda3D.x = g.ax;
     cuerda3D.y = g.ay - 200 * g.k;
-    Object.assign(chico3D, { x: kidX, vueltas: tAll < SPIN_T0 ? 0 : spinAt(tAll), inclina: kid.rotation, paso: kidPose.gait, amp: kidPose.amp, palo: kidPose.a, mareo: kidPose.dizzy });
-    for (const c of candies) {
-      const o = car3D[c.idx] as Caramelo3D;
-      o.dentro = c.inside;
-      if (c.inside) continue;
-      o.x = c.x;
-      o.y = c.y;
-      o.rot = c.rot;
-      o.ganadora = c === winC;
-      o.tam = c === winC ? winBig : sz;
-    }
+    const asoma = story.arc === "susto" && !brokeDone && tAll >= T_PEEK && tAll < T_PEEK + 1.2 ? { quien: peekIdx, cuanto: Math.sin(Math.PI * ((tAll - T_PEEK) / 1.2)) } : null;
+    // Quiénes faltan se dice cuando ya se ve: cuando salió el último dulce que soltó un palo.
+    Object.assign(ronda3D, { faltan: lastSaid2 || brokeDone ? faltan : null, desde: lastSaid2 ? said2At : T_BREAK, corren: brokeDone ? corren() : [], luces: lucesDe(), asoma });
     const e: EntradaPinata = {
       ...entradaBase(S, tAll),
       fase: phase === "dead" ? "crown" : phase,
       mundo: mundo3D,
       olla: olla3D,
       cuerda: cuerda3D,
-      chico: chico3D,
-      car: car3D,
-      asoma: asoma3D,
+      chico: { busca: kidX + p.x - kidSpot(p.x, p.y), vueltas: tAll < SPIN_T0 ? 0 : spinAt(tAll), inclina: kid.rotation, paso: kidPose.gait, amp: kidPose.amp, mareo: kidPose.dizzy, golpe: golpeDe(tAll) },
+      ronda: ronda3D,
+      golpes: blows.filter((b) => tAll - b.at < 1.5).map((b) => ({ edad: tAll - b.at, x: b.x, y: b.y, semilla: b.seed })),
       rotura: brokeDone ? tAll - T_BREAK : -1,
       corona: tAll - T_CROWN,
     };
-    if (!winC.inside && (winC.touch >= 0 || phase === "crown") && despejaEl3D()) {
-      // El cartel ya está puesto (`draw`): se mide el caramelo como lo va a dibujar el 3D con esta cámara, se despeja, y
-      // el cuadro se dibuja con la cámara despejada. Si el 3D no lo ve, el caramelo del 2D, como antes. Dos veces: si el
-      // despeje achica la escena, la perspectiva del caramelo que gira no se achica igual, y la segunda medida lo
-      // termina de acomodar (si ya cabe, no mueve nada). Medir no dibuja: el cuadro se dibuja una sola vez.
+    if (phase === "crown" && alMedioVa()) {
+      // El cartel ya está puesto (`draw`): se mide a quien gana como lo va a dibujar el 3D con esta cámara, se despeja, y el cuadro se
+      // dibuja con la cámara despejada. Dos veces: si el despeje achica la escena, la perspectiva no se achica igual, y la segunda medida
+      // la termina de acomodar (si ya cabe, no mueve nada). Medir no dibuja: el cuadro se dibuja una sola vez.
       for (let paso = 0; paso < 2; paso++) {
         S.despejarGanador(v3.cajaParaDespejar(e) ?? caja2D(), HOLGURA_3D);
         e.cam = entradaBase(S, tAll).cam;
@@ -1480,24 +1146,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     v3.frame(e);
   }
 
-  /** Lo que la palabra de la sala no tapa, en píxeles de la pantalla: la piñata con sus picos, el chico con su palo, las listas y el contador. */
-  function cajasDeLaPalabra(): { x: number; y: number; w: number; h: number }[] {
-    const g = G();
-    const p = pinPos();
-    const z = cam.toScreen(1, 0, g.w, g.h).x - cam.toScreen(0, 0, g.w, g.h).x;
-    const enPantalla = (x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } => {
-      const s = cam.toScreen(x, y, g.w, g.h);
-      return { x: s.x, y: s.y, w: w * z, h: h * z };
-    };
-    const r = g.R * 1.9;
-    const chico = 175 * g.ks;
+  /** Lo que la palabra de la sala no tapa, en píxeles de la pantalla: la piñata con sus picos, quien pega con su palo y el contador. */
+  function cajasDeLaPalabra(): Rect[] {
     const cb = counterRoot.getBounds();
-    return [
-      enPantalla(p.x - r, p.y - r, 2 * r, 2 * r),
-      enPantalla(kidX - chico * 0.55, g.ky - chico, chico * 1.4, chico),
-      ...listasVistas,
-      { x: cb.x, y: cb.y, w: cb.width, h: cb.height },
-    ];
+    return [cajaDeLaPina(), cajaDeQuienPega(), { x: cb.x, y: cb.y, w: cb.width, h: cb.height }];
   }
 
   S.run((dt, now) => {
@@ -1513,8 +1165,6 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     if (acc > DT) acc = 0;
     S.breath(tAll, T_CROWN);
     if (phase === "crown") {
-      if (!rivalDropped && rivC !== winC && rivC.inside) drop([rivalIdx], true);
-      rivalDropped = true;
       crown();
       tHold += dt * paceFactor();
     }
@@ -1523,11 +1173,12 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     cam.apply(S.scene, S.sw(), S.sh(), now);
     draw(now);
     frame3D();
-    // La palabra de la sala, con la escena ya puesta: nunca tapa la piñata, al chico, las listas ni el contador.
-    // Las dos veces en el mismo lugar, donde entra grande: en un celular parado, en el piso, debajo de la piñata (arriba están el
-    // contador, la lista y los nombres que caen); en una pantalla ancha, a la derecha, debajo de la lista de los que cayeron.
+    // Con el cuadro ya puesto se sabe dónde está cada quien: los nombres van después.
+    nombrar();
+    // La palabra de la sala, con la escena ya puesta: nunca tapa la piñata, a quien pega ni el contador.
+    // Las dos veces en el mismo lugar, donde entra grande: en el piso vacío de adelante.
     const libre = S.sh() - S.bottom() - S.top();
-    const centro = S.portrait() ? { x: S.sw() / 2, y: S.top() + libre * 0.85 } : { x: S.sw() * 0.855, y: S.top() + libre * 0.72 };
+    const centro = S.portrait() ? { x: S.sw() / 2, y: S.top() + libre * 0.42 } : { x: S.sw() / 2, y: S.top() + libre * 0.89 };
     if (S.palabra.viva(tAll)) S.palabra.cuadro(tAll, cajasDeLaPalabra(), centro);
     else S.palabra.cuadro(tAll);
     if (tHold >= WINNER_HOLD) {

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leerVercel } from "./politica-de-guiones.mjs";
 import { redireccionesDe, servirComoVercel } from "./servidor-vercel.mjs";
 
@@ -96,6 +96,21 @@ describe("servirComoVercel", () => {
     expect(r.estado).toBe(404);
     expect(r.texto).toBe("<p>no existe</p>");
   });
+
+  it("si algo falla al contestar, da 500 con un texto fijo, y el error queda en la consola", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Un salto de línea adentro de una cabecera no se puede mandar: Node lanza un error que la nombra.
+    const roto = await servirComoVercel({ dist, vercel: { headers: [{ source: "/(.*)", headers: [{ key: "x-partida", value: "a\nb" }] }] } });
+    try {
+      const r = await fetch(`${roto.base}/`);
+      expect([r.status, r.headers.get("content-type"), await r.text()]).toEqual([500, "text/plain; charset=utf-8", "no se pudo contestar"]);
+      expect(consola).toHaveBeenCalledTimes(1);
+      expect(consola).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ code: "ERR_INVALID_CHAR" }));
+    } finally {
+      consola.mockRestore();
+      await roto.cerrar();
+    }
+  });
 });
 
 describe("redireccionesDe", () => {
@@ -109,6 +124,7 @@ describe("redireccionesDe", () => {
   it("un archivo que cambió de nombre va al nuevo con el código que dice, y convive con las direcciones cortas", () => {
     const todas = redireccionesDe(vercel);
     expect(todas.get("/og-verificar.jpg")).toEqual({ estado: 301, destino: "/og-enlace.jpg" });
+    expect(todas.get("/blog/luma.jpg")).toEqual({ estado: 301, destino: "/blog/guia-luma.jpg" });
     expect(todas.get("/precios")).toEqual({ estado: 307, destino: "/precios.html" });
   });
 

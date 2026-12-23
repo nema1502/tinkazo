@@ -32,8 +32,8 @@ it("pregunta, confirmación e incertidumbre ES/EN, con la pregunta prendida y lo
   for (const lang of ["es", "en"] as const) {
     expect(T[lang].tmTrust).not.toMatch(/apagado|se active|guardarán|\boff\b|turned on|will be stored/);
   }
-  expect(T.es.tmMore4).toMatch(new RegExp(`^Vigentes desde el ${DIA.es}, cuando sumamos la pregunta de si confiaste en el resultado`));
-  expect(T.en.tmMore4).toMatch(new RegExp(`^In effect since ${DIA.en}, when we added the question about whether you trusted the result`));
+  expect(T.es.tmMore4).toContain(`El ${DIA.es} habíamos sumado la pregunta de si confiaste en el resultado`);
+  expect(T.en.tmMore4).toContain(`On ${DIA.en} we had added the question about whether you trusted the result`);
 });
 it("terminos.html trae el mismo texto de la pregunta y la misma vigencia que el diccionario en español", () => {
   const html = readFileSync("terminos.html", "utf8");

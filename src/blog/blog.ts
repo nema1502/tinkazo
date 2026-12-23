@@ -1,5 +1,9 @@
 import "./blog.css";
 import { idiomaPreferido, onLangChange, setLang, type Lang } from "../idioma";
+import "../ui/imagen-caida";
+import { fundirPremios } from "../premios-vivos/vivos";
+
+fundirPremios(document);
 
 /**
  * Lo único que corre en una página del blog, además de lo de toda página de lectura.

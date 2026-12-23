@@ -1,3 +1,4 @@
+import { EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
 import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type TandasDeLaNoche } from "./protocol/noche";
 
 /**
@@ -11,7 +12,7 @@ import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type Tanda
  * lo que no está:
  *
  * - en amarillo, solo un sorteo que se hizo en el tramo del evento y no está en él
- * - sin color, un sorteo que se hizo horas antes o después de las tandas (puede ser otro evento)
+ * - sin color, un sorteo que se hizo fuera de ese tramo (puede ser otro evento)
  * - sin acusar, un sello que nunca se sorteó (pasa: una lista que se corrigió antes de sortear)
  * - como lo que es, un sello del que no se pudo saber si se sorteó
  *
@@ -27,11 +28,18 @@ import { NOCHE_MAX_TANDAS, type SorteoDeOtraParte, type TandaHermana, type Tanda
 export const NOCHE_HORAS = 12;
 export const NOCHE_SEGUNDOS = NOCHE_HORAS * 3600;
 /**
- * Lo que se mira antes del primer sello del evento para el amarillo: media hora. Un sorteo hecho justo antes de la
- * primera tanda es la jugada de siempre (sellar dos listas casi juntas y mostrar una). Uno de horas antes puede ser
- * otro evento de la misma cuenta ese día: se dice, sin color.
+ * Media hora. Es lo que se mira después del último sello del evento para el amarillo, y también antes del primero en un
+ * evento de cuando cada sello costaba el suyo: ahí un sorteo de horas antes ya se había pagado aparte.
  */
 export const MARGEN_DEL_EVENTO_S = 30 * 60;
+/**
+ * Lo que se mira antes del primer sello del evento para el amarillo. Desde que un evento entero cuenta como uno
+ * (`EVENTO_COMO_UNO_DESDE_S`), las 12 horas enteras: todo lo que una persona sella en ese rato puede costarle un solo
+ * sorteo, así que sellar desde las 7 y mostrar solo desde las 9 también sale gratis. Lo decide el primer sorteo que se
+ * muestra: un evento de antes sigue con la media hora, así que su enlace ya compartido dice lo mismo que decía abierto
+ * con `?noche=1`. Sin ese parámetro puede decir más que entonces, porque la noche no se miraba y ahora se mira sola.
+ */
+export const antesDelEvento = (primero: number): number => (primero >= EVENTO_COMO_UNO_DESDE_S ? NOCHE_SEGUNDOS : MARGEN_DEL_EVENTO_S);
 // El aviso de otra cuenta con la misma jugada vive aparte: la página del evento lo usa también sin la noche a la vista.
 export { RONDAS_CERCANAS, cercanosDe } from "./cercanos";
 
@@ -60,8 +68,9 @@ export interface Noche {
   /** Los sellos de la cuenta que están en el evento. */
   enElEvento: SelloDeLaNoche[];
   /**
-   * Se sortearon, no están en el evento y caen en su tramo: de media hora antes de la primera tanda a 12 horas
-   * después de ella (o a media hora después de la última, si el evento dura más). Esto es el amarillo.
+   * Se sortearon, no están en el evento y caen en su tramo: de 12 horas antes de la primera tanda (media hora, en un
+   * evento de antes: `antesDelEvento`) a 12 horas después de ella, o a media hora después de la última si el evento dura
+   * más. Esto es el amarillo.
    */
   escondidos: SelloDeLaNoche[];
   /** Se sortearon y no están en el evento, pero caen lejos de sus tandas: puede ser otro evento de la cuenta. Sin color. */
@@ -82,6 +91,8 @@ export interface Noche {
    * tampoco se dan por vistos: su tarjeta dice qué pasó. Sin color.
    */
   sinComprobar?: SelloDeLaNoche[];
+  /** Están entre los sorteos del enlace del evento y no cuadran (`conLosDelEnlace`): su tarjeta dice por qué. Sin color. */
+  noCuadran?: SelloDeLaNoche[];
 }
 
 /**
@@ -94,6 +105,8 @@ export interface SorteoDelEnlace {
   id?: string;
   contract?: string;
   stx?: string;
+  /** Se comprobó y no cuadra. */
+  mal?: boolean;
 }
 
 /** Cómo se reconoce un sello del evento: por su número, por su transacción o por la huella con la ronda. */
@@ -115,8 +128,8 @@ const porHora = (a: SelloDeLaNoche, b: SelloDeLaNoche): number => a.sealedAt - b
 
 /**
  * Lo que se mira de una cuenta (`desde` a `hasta`: de 12 horas antes del primer sello del evento a 12 horas después
- * del último) y el tramo del evento, donde un sorteo que falta es amarillo (`MARGEN_DEL_EVENTO_S` antes del primero, y
- * hasta 12 horas después del primero o media hora después del último, lo que caiga más tarde).
+ * del último) y el tramo del evento, donde un sorteo que falta es amarillo (`antesDelEvento` antes del primero, y hasta
+ * 12 horas después del primero o media hora después del último, lo que caiga más tarde).
  */
 export function ventanaDeLaNoche(delEvento: readonly Pick<SelloDeLaNoche, "sealedAt">[]): { desde: number; hasta: number; tramo: { desde: number; hasta: number } } {
   const horas = delEvento.map((s) => s.sealedAt);
@@ -125,7 +138,7 @@ export function ventanaDeLaNoche(delEvento: readonly Pick<SelloDeLaNoche, "seale
   return {
     desde: primero - NOCHE_SEGUNDOS,
     hasta: ultimo + NOCHE_SEGUNDOS,
-    tramo: { desde: primero - MARGEN_DEL_EVENTO_S, hasta: Math.max(primero + NOCHE_SEGUNDOS, ultimo + MARGEN_DEL_EVENTO_S) },
+    tramo: { desde: primero - antesDelEvento(primero), hasta: Math.max(primero + NOCHE_SEGUNDOS, ultimo + MARGEN_DEL_EVENTO_S) },
   };
 }
 
@@ -187,7 +200,8 @@ export function conOtrasPartes(n: Noche, otras: readonly SorteoDeOtraParte[]): N
  * La noche con los sorteos que muestra el enlace del evento y que no se pudieron comprobar. Un sello es del evento si es
  * uno de sus sorteos, por número, por transacción o por la huella con la ronda, no solo si se atestiguó: el que coincide
  * sale del amarillo y de lo demás y pasa a `sinComprobar`. No da verde ni pasa a `enElEvento`: cada sorteo se sigue
- * juzgando en su tarjeta, y uno con otra lista ya sale en rojo.
+ * juzgando en su tarjeta, y uno con otra lista ya sale en rojo. El que se comprobó y no cuadra va a `noCuadran`: de ese
+ * no se puede decir que no se pudo comprobar.
  */
 export function conLosDelEnlace(n: Noche, delEnlace: readonly SorteoDelEnlace[]): Noche {
   if (!delEnlace.length) return n;
@@ -196,13 +210,16 @@ export function conLosDelEnlace(n: Noche, delEnlace: readonly SorteoDelEnlace[])
   const quedan = (lista: SelloDeLaNoche[]): SelloDeLaNoche[] => lista.filter((s) => !nombrado(s));
   const movidos = [...n.escondidos, ...n.fuera, ...n.sinSortear, ...n.sinSaber].filter(nombrado);
   if (!movidos.length) return n;
+  const malas = new Set(delEnlace.filter((s) => s.mal).flatMap(clavesDe));
+  const noCuadra = (s: SelloDeLaNoche): boolean => clavesDe(s).some((c) => malas.has(c));
   return {
     ...n,
     escondidos: quedan(n.escondidos),
     fuera: quedan(n.fuera),
     sinSortear: quedan(n.sinSortear),
     sinSaber: quedan(n.sinSaber),
-    sinComprobar: [...(n.sinComprobar ?? []), ...movidos].sort(porHora),
+    sinComprobar: [...(n.sinComprobar ?? []), ...movidos.filter((s) => !noCuadra(s))].sort(porHora),
+    noCuadran: [...(n.noCuadran ?? []), ...movidos.filter(noCuadra)].sort(porHora),
   };
 }
 
@@ -239,6 +256,22 @@ export function veredictoDeLaNoche(noches: readonly Noche[], o: { sinMirar?: num
   if (noches.some((n) => n.escondidos.length > 0)) return "falta";
   if (noches.length === 0 || (o.sinMirar ?? 0) > 0) return "sin-mirar";
   return "completa";
+}
+
+/**
+ * Si todo lo que falta se selló después del último sorteo del enlace, en cada cuenta: entonces puede ser una tanda que se
+ * hizo después de armar el enlace. Cambia solo el texto del amarillo.
+ */
+export function faltanSoloDespues(noches: readonly Noche[]): boolean {
+  const conFalta = noches.filter((n) => n.escondidos.length > 0);
+  return (
+    conFalta.length > 0 &&
+    conFalta.every((n) => {
+      const delEnlace = [...n.enElEvento, ...(n.sinComprobar ?? []), ...(n.noCuadran ?? []), ...(n.enOtraParte ?? [])];
+      const ultimo = Math.max(...delEnlace.map((s) => s.sealedAt));
+      return delEnlace.length > 0 && n.escondidos.every((s) => s.sealedAt > ultimo);
+    })
+  );
 }
 
 /** El número de tanda de cada sorteo del evento, por cuenta y por la hora del sello. Sin cuenta, o solo, `null`. */
@@ -318,7 +351,7 @@ export function conHermanas(n: Noche, contrato: string | undefined, hermanas: re
 
 /** Todos los sellos de la cuenta en la noche, en el evento o no. */
 export const sellosDeLaNoche = (n: Noche): SelloDeLaNoche[] =>
-  [...n.enElEvento, ...(n.enOtraParte ?? []), ...(n.sinComprobar ?? []), ...n.escondidos, ...n.fuera, ...n.sinSortear, ...n.sinSaber].sort(porHora);
+  [...n.enElEvento, ...(n.enOtraParte ?? []), ...(n.sinComprobar ?? []), ...(n.noCuadran ?? []), ...n.escondidos, ...n.fuera, ...n.sinSortear, ...n.sinSaber].sort(porHora);
 
 /** Quién entró y quién salió de una tanda a la siguiente, nombre por nombre (una línea repetida cuenta cada vez). */
 export function cambiosEntreTandas(antes: readonly string[], ahora: readonly string[]): { entraron: string[]; salieron: string[] } {

@@ -2,6 +2,7 @@ import { parseModeValue } from "./stellar/modo-valor";
 import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
+import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
 
 /**
  * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
@@ -91,17 +92,17 @@ const CON_COBRO: Textos = {
     // La descripción de precios.html, para buscadores: de 140 a 160 caracteres, también con el gratis por mes.
     descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
     faq3a:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden usos en Oficial. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
     rulF3B:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. " +
       "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
     nextBody:
       "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
-    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
+    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden usos en Oficial, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
     // La página para meetups: la descripción dice que participar es gratis, no que todo lo es. La portada ya lo dice así siempre.
-    descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí el CSV de Luma. Participar es gratis.",
+    descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí la de Luma. Participar es gratis.",
     // El no del portero a una cuenta que todavía no se activó (la caja de la red, el error al sellar, Siguiente premio). Solo
     // del diccionario: no está en ninguna página. Con la compra abierta no se pide el cupón de un evento: la cuenta se
     // deja lista en su paso, con lo que dé en ese momento (el regalo de bienvenida, o un cupón si lo tiene).
@@ -115,16 +116,16 @@ const CON_COBRO: Textos = {
     prCardOrganizeLine: "Your first Live draws. After that, you pay for each one.",
     descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, they pay for each one they run.",
     faq3a:
-      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live uses left. In that mode, if you sign in with your own wallet, you pay it from your account.",
     rulF3B:
       "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. " +
       "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
     nextBody:
       "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
-    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
+    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live uses left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
-    descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
+    descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the one from Luma. Taking part is free.",
     "errAnchor.porteroSinAlta": "Your account doesn't have access to Live mode yet. Get it ready to run Live draws.",
   },
 };
@@ -142,21 +143,23 @@ export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son cuatro: la pregunta de si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso
- * de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las dos ya en el texto de hoy, el gratis por mes
- * (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
+ * que es el piso de la frase. Son cinco: el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
+ * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
+ * tres ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "pregunta" | "errores" | "gratis" | "compra";
+export type Sumado = "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
+    evento: "el evento entero que cuenta como uno solo",
     pregunta: "la pregunta de si confiaste en el resultado, después de comprobarlo",
     errores: "el aviso que la página nos manda sola cuando algo falla",
     gratis: "los sorteos oficiales gratis de cada mes",
     compra: "la compra de sorteos oficiales",
   },
   en: {
+    evento: "whole events that count as one",
     pregunta: "the question about whether you trusted the result, after checking it",
     errores: "the report the page sends us by itself when something fails",
     gratis: "free Live draws each month",
@@ -165,7 +168,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -248,20 +251,23 @@ function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[
 
 /**
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
- * fecha de los términos, con la compra, la pregunta de si confiaste en el resultado y el aviso de que algo falló, cada una
- * con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos siguen con la de hoy.
- * `fechaDeLaPregunta` y `fechaDelAviso` son los días de las otras dos, para probar el orden con otros.
+ * fecha de los términos, con la compra, el evento entero que cuenta como uno, la pregunta de si confiaste en el resultado y
+ * el aviso de que algo falló, cada una con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos
+ * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso` y `fechaDelEvento` son los días de las otras tres, para probar
+ * el orden con otros.
  */
 export function textosConCobro(
   fecha: string | null = FECHA_DEL_COBRO,
   fechaDeLaPregunta: string = FECHA_DE_LA_PREGUNTA,
   fechaDelAviso: string = FECHA_DEL_AVISO_DE_ERRORES,
+  fechaDelEvento: string = DIA_DEL_EVENTO_COMO_UNO,
 ): Textos {
   const f = fechaDeLosTerminos(fecha);
   const vigencia = (idioma: "es" | "en"): string =>
     vigenciaDeLosTerminos(idioma, [
       { sumado: "pregunta", fecha: fechaDeLaPregunta },
       { sumado: "errores", fecha: fechaDelAviso },
+      { sumado: "evento", fecha: fechaDelEvento },
       { sumado: "compra", fecha: fecha as string },
     ]) + COLA_DE_LA_VIGENCIA[idioma];
   return {
@@ -290,6 +296,8 @@ export const TEXTOS_COBRO: Textos = {
     prPaqTerminos: "Qué comprás y cómo pedir una devolución",
     // La fila de la venta por unidad: el precio de cada sorteo y cuántos se compran de una vez, como los da el servidor.
     prPaqUnidadT: "Cada sorteo que organizás",
+    // La misma fila cuando el servicio cuenta el evento entero como uno.
+    prPaqEventoT: "Cada evento, con todos sus premios",
     prPaqUnidadPrecio: "{usdc} dólares digitales",
     prPaqUnidadPrecio1: "Un dólar digital",
     prPaqRango: "Comprás de {minimo} a {maximo}.",
@@ -323,6 +331,7 @@ export const TEXTOS_COBRO: Textos = {
     prPaqSinRespuesta: "We can't show the prices right now. Try again later.",
     prPaqTerminos: "What you buy and how to ask for a refund",
     prPaqUnidadT: "Each draw you run",
+    prPaqEventoT: "Each event, with all its prizes",
     prPaqUnidadPrecio: "{usdc} digital dollars",
     prPaqUnidadPrecio1: "One digital dollar",
     prPaqRango: "You buy from {minimo} to {maximo}.",
@@ -384,7 +393,7 @@ export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string
     CON_COBRO.es.descPrecios as string,
   ],
   [
-    "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí el CSV de Luma. Es gratis.",
+    "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí la de Luma. Es gratis.",
     CON_COBRO.es.descMeetup as string,
   ],
   ["Nos ayudan a seguir ofreciendo Tinkazo gratis:", "Nos ayudan a mejorar Tinkazo:"],
@@ -415,7 +424,7 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /Today Tinkazo is free|Tinkazo is free today|free for everyone today|charges nothing for now/i,
   /sorteo verificable y gratis/,
   /número público\. Gratis\./,
-  /CSV de Luma\. Es gratis\./,
+  /subí la de Luma\. Es gratis\./,
   /seguir ofreciendo Tinkazo gratis/,
   /keep Tinkazo free/i,
   ...FRASES_DEL_CUPON_PARA_MAS,
@@ -619,6 +628,11 @@ type Cambios = { es: ReadonlyArray<readonly [string, string]>; en: ReadonlyArray
  * Las frases de hoy y las del gratis por mes con `n` sorteos, en el orden en que se cambian. Las de hoy están tal cual en el
  * diccionario y en el HTML. Las que prometen los sorteos de cada mes dicen que es mientras haya lugar: el portero tiene un
  * tope de personas por mes. La de la descripción de Precios cabe en los 160 caracteres de una descripción, y por eso dice hasta.
+ *
+ * Las que cuentan los gratis dicen cuántas veces, y no cuántos sorteos ni cuántos eventos: la portada, Cómo funciona, la
+ * ruleta y las descripciones de los buscadores van fijas y no le preguntan al portero si cuenta el evento entero como uno.
+ * Así son ciertas de las dos formas. Precios y Términos sí le preguntan, y ahí pasan a decir eventos
+ * (`evento-en-las-paginas.ts`).
  */
 export function cambiosDelGratisMes(n: number): Cambios {
   return {
@@ -627,9 +641,9 @@ export function cambiosDelGratisMes(n: number): Cambios {
       // con ellas pasaría de 160 caracteres con 10 sorteos. Con la comisión, la frase de más abajo.
       [
         "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Mirá qué incluye cada sorteo.",
-        `Participar y comprobar es gratis, siempre. Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.`,
+        `Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis ${n} veces cada mes, mientras haya lugar. Para más, usá un cupón.`,
       ],
-      ["Organizá tus primeros 3 sorteos oficiales gratis.", `Organizá ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
+      ["Organizá tus primeros 3 sorteos oficiales gratis.", `Organizá gratis ${n} veces cada mes, mientras haya lugar.`],
       [
         "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
         `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.`,
@@ -649,12 +663,12 @@ export function cambiosDelGratisMes(n: number): Cambios {
       // La descripción de Precios con la compra, como en inglés: en español la frase general ya cabe en los 160 caracteres.
       [
         "Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
-        `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar. Para más, paga cada uno que organiza.`,
+        `Quien organiza puede hacerlo gratis ${n} veces cada mes, mientras haya lugar. Para más, paga cada vez.`,
       ],
-      ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
+      ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza puede hacerlo gratis ${n} veces cada mes, mientras haya lugar.`],
       [
         "Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
-        `Quien organiza recibe hasta ${n} sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.`,
+        `Quien organiza puede hacerlo gratis hasta ${n} veces por mes, y las campañas con premios pagan una comisión.`,
       ],
       // La tarjeta Organizar con la compra (`CON_COBRO.prCardOrganizeLine`).
       ["Tus primeros sorteos oficiales. Después, pagás cada uno.", "Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pagás cada uno."],
@@ -662,9 +676,9 @@ export function cambiosDelGratisMes(n: number): Cambios {
     en: [
       [
         "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, use a coupon. See what each draw includes.",
-        `Taking part and checking a draw are always free. Organizers run ${n} Live draws for free every month, while there's room. For more, use a coupon.`,
+        `Taking part and checking a draw are always free. Organizers can run them for free ${n} times a month, while there's room. For more, use a coupon.`,
       ],
-      ["Run your first 3 Live draws for free.", `Run ${n} Live draws for free every month, while there's room.`],
+      ["Run your first 3 Live draws for free.", `Run your draws for free ${n} times a month, while there's room.`],
       [
         "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
         `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.`,
@@ -681,12 +695,12 @@ export function cambiosDelGratisMes(n: number): Cambios {
       // caracteres con 10 sorteos. Esta frase está solo ahí, así que sin la compra nada cambia.
       [
         "Organizers run their first 3 Live draws for free. For more, they pay for each one they run.",
-        `Organizers get ${n} free Live draws a month, while there's room. For more, they pay for each one they run.`,
+        `Organizers can run them for free ${n} times a month, while there's room. For more, they pay each time.`,
       ],
-      ["Organizers run their first 3 Live draws for free.", `Organizers run ${n} Live draws for free every month, while there's room.`],
+      ["Organizers run their first 3 Live draws for free.", `Organizers can run them for free ${n} times a month, while there's room.`],
       [
         "Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
-        `Organizers get up to ${n} free Live draws a month, and campaigns with prizes pay a fee.`,
+        `Organizers can run them for free up to ${n} times a month, and campaigns with prizes pay a fee.`,
       ],
       ["Your first Live draws. After that, you pay for each one.", "Live draws you ask for each month, while there's room. For more, you pay for each one."],
     ],
@@ -792,7 +806,7 @@ export function aplicarGratisMes(T: Record<"es" | "en", Record<string, unknown>>
 }
 
 /** Lo que dicen las páginas con el gratis por mes. No puede salir a producción sin `VITE_GRATIS_MES=1`. */
-export const FRASES_DEL_GRATIS_MES: readonly RegExp[] = [/sorteos oficiales gratis cada mes/i, /Live draws for free every month/i];
+export const FRASES_DEL_GRATIS_MES: readonly RegExp[] = [/sorteos oficiales gratis cada mes/i, /Live draws for free every month/i, /gratis (?:hasta )?\d+ veces (?:cada|por) mes/i, /for free (?:up to )?\d+ times a month/i];
 
 /**
  * Lo que frena la publicación de producción del gratis por mes a medio poner: `VITE_GRATIS_MES=1` sin `VITE_REGALO=1` (los

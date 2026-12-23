@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Account, Address, Keypair, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, Keypair, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import deployments from "../stellar/deployments.json";
 import { operacionV3, type Sello } from "../stellar/v3/argumentos";
 import ensayo from "../stellar/v3/fixtures/ensayo.json";
-import { CONTRATO, CUENTA, FRASE, aHex } from "./ayuda-de-pruebas";
+import { CONTRATO, CUENTA, FRASE, OTRO_CONTRATO, aHex } from "./ayuda-de-pruebas";
 import resultados from "./fixtures/resultados.json";
 import { hashDelResultado, leerResultado, leerSobre, resultadoDeLaRed } from "./sobres";
 
@@ -137,5 +137,8 @@ describe("un sello armado acá", () => {
     const grabar = operacionV3(CONTRATO, { metodo: "draw", id, args: { batch: 1, signature: new Uint8Array(96) } });
     expect(leer(grabar)?.llamada).toEqual({ metodo: "otra" });
     expect(Address.contract(new Uint8Array(32).fill(7)).toString()).toBe(CONTRATO);
+    // Se distingue la que llamó a otro contrato, que por dentro pudo llamar a este, de la que no llamó a ninguno.
+    expect(leer(operacionV3(OTRO_CONTRATO, { metodo: "draw", id, args: { batch: 1, signature: new Uint8Array(96) } }))).toMatchObject({ llamada: null, aUnContrato: true });
+    expect(leer(Operation.payment({ destination: quien.publicKey(), asset: Asset.native(), amount: "1" }))).toMatchObject({ llamada: null, aUnContrato: false });
   });
 });

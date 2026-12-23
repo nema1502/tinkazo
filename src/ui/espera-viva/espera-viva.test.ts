@@ -216,6 +216,27 @@ describe("los dibujos se bajan aparte", () => {
     }
   });
 
+  it("si el micro no bajó, la espera siguiente lo vuelve a pedir, y tampoco sin fin", async () => {
+    vi.resetModules();
+    let pedidos = 0;
+    vi.doMock("./micro/index", () => {
+      pedidos += 1;
+      throw new Error("sin red");
+    });
+    try {
+      history.replaceState(null, "", "/?espera=micro");
+      const m = await import("./index");
+      await m.precargarEsperaViva();
+      expect([pedidos, m.esperaVivaLista()]).toEqual([1, false]);
+      await m.precargarEsperaViva();
+      expect(pedidos).toBe(2);
+      for (let i = 0; i < m.INTENTOS_DE_LA_ESPERA + 5; i++) await m.precargarEsperaViva();
+      expect(pedidos).toBe(m.INTENTOS_DE_LA_ESPERA);
+    } finally {
+      vi.doUnmock("./micro/index");
+    }
+  });
+
   it("sin red no se pide sin fin: después de unos intentos queda la espera de siempre", async () => {
     vi.resetModules();
     let pedidos = 0;
@@ -256,6 +277,21 @@ describe("los dibujos se bajan aparte", () => {
     await m.precargarEsperaViva();
     expect(m.esperaVivaLista()).toBe(true);
     expect(nodo(m.puntosDeEspera()).querySelector(".ea-tejido")).not.toBeNull();
+  });
+
+  it("con la llama se adelantan también sus imágenes, antes de la espera, y con otra versión no se piden", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("Image", class { set src(v: string) { pedidas.push(v); } });
+    try {
+      await (await conDireccion("?espera=tejido")).precargarEsperaViva();
+      expect(pedidas).toEqual([]);
+      const m = await conDireccion("?espera=llama");
+      await m.precargarEsperaViva();
+      expect(pedidas).toHaveLength(2);
+      expect([...nodo(m.puntosDeEspera()).querySelectorAll("image")].map((i) => i.getAttribute("href"))).toEqual(pedidas);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sin versión elegida no se adelantan", async () => {
