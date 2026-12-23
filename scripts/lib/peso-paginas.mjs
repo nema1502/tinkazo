@@ -31,7 +31,29 @@ export const MEDIDAS = {
   "sorteo-para-eventos.html": 66357,
   "sorteo-para-meetup.html": 73719,
   "sorteo-verificable.html": 66128,
-  "terminos.html": 88010,
+  "terminos.html": 90754,
+};
+
+/**
+ * Lo mismo con la cara nueva entera (`VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO` en 1), que es otro HTML con otras hojas. La
+ * portada pesa más que la de siempre porque comparte página con la herramienta y lleva las dos hojas y los textos de las dos. Las de
+ * lectura pesan hasta un 40 % menos: por eso tienen su propia medida, que si no podrían engordar 25 KB sin que nadie se entere. Las que
+ * llegan de un buscador (`sorteo-*` y `ruleta-de-nombres`) siguen con la hoja de siempre y suman el código de la cara nueva.
+ */
+export const MEDIDAS_CARA_NUEVA = {
+  "como-funciona.html": 44264,
+  "historia.html": 39872,
+  "index.html": 665660,
+  "juegos.html": 41640,
+  "marca.html": 123582,
+  "precios.html": 41237,
+  "ruleta-de-nombres.html": 68860,
+  "seguridad.html": 43134,
+  "sorteo-en-clase.html": 67987,
+  "sorteo-para-eventos.html": 69369,
+  "sorteo-para-meetup.html": 77375,
+  "sorteo-verificable.html": 69163,
+  "terminos.html": 65960,
 };
 
 /** El tope de una página en bytes, o `null` si todavía no tiene medida anotada. */

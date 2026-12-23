@@ -1,14 +1,10 @@
-/** La cara de cada persona del sorteo: la misma que tiene en la herramienta y en la foto, porque sale de la lista entera. */
+/** La cara de cada persona del sorteo: la misma que tiene en la herramienta, en el juego y en la foto, porque sale de la lista entera. */
 
-import { clave, type Clave } from "../personajes/clave";
-import { clavesDeLista } from "../personajes/lista";
+import type { Clave } from "../personajes/clave";
+import { crearGentio } from "../ui/show/gentio";
 
-/** Hasta cuántas personas se cuida que no haya dos iguales. Con más, cada quien tiene la figura de su nombre. */
-const SIN_REPETIR = 300;
-
-/** Una por lugar de la lista. Quien está dos veces tiene la misma cara las dos. */
+/** Una por lugar de la lista. Quien está dos veces, o tiene varias participaciones, tiene la misma cara en todas: es lo que dice el show. */
 export function carasDe(participantes: readonly string[]): readonly (Clave | null)[] {
-  const unicos = [...new Set(participantes)], claves = unicos.length > SIN_REPETIR ? unicos.map((n) => clave(n)) : clavesDeLista(unicos);
-  const de = new Map(unicos.map((n, i) => [n, claves[i] ?? null]));
-  return participantes.map((n) => de.get(n) ?? null);
+  const g = crearGentio(participantes);
+  return participantes.map((n) => g.clave(n));
 }

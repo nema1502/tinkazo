@@ -47,10 +47,12 @@ import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
+import { conMundo } from "../games/cara";
 import { preloadGame } from "../games/engine";
 import { claveNombre } from "./gamecard";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { claveDeLaEspera } from "./pasos";
+import { vieneUnShow } from "./show/enganche";
 import { pintarEspera, precargarEsperaViva } from "./espera-viva/index";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
@@ -61,6 +63,8 @@ import { isTurnOrder } from "../modos/turnos";
 import { faltaResponderLasComas } from "./pregunta-comas";
 import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { losPremiosVanDeAUno } from "./premios-de-a-uno";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
 import { logoParaSellar } from "../logo-guardado";
@@ -73,6 +77,7 @@ import { viaDe } from "./cuenta-estado";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { conectarJuegoDelBorrador } from "./juego-del-borrador";
+import { elegirEnLaEspera, empezarLosPremios, terminarLosPremios } from "./juego-por-premio";
 import { marcarTocoSellar } from "./logo-a-tiempo";
 import { marcarToqueQueEspera } from "./toque-que-espera";
 import type { PaginaDelSello } from "./llave-sello";
@@ -89,6 +94,8 @@ import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
 import { desplazamiento } from "./desplazamiento";
 import { conSalida } from "../carga-con-salida";
+import { esDeUnEvento } from "../sorteo-clave";
+import { adelantarLaTanda } from "./bajar-la-tanda";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de
@@ -163,6 +170,9 @@ export function elegirJuego(g: Game): void {
   }
   juegoAMano = true;
   setGame(g);
+  // Con la lista cerrada y los premios de a uno, vale desde el primero en adelante.
+  const f = app.frozen;
+  if (f) elegirEnLaEspera(f.prize, f.numWinners ?? premiosElegidos(f.names.length), g);
 }
 
 /**
@@ -197,6 +207,8 @@ function marcarJuego(g: Game): void {
 function bajarElJuegoSellado(): void {
   const f = app.frozen;
   if (f) preloadGame(app.game, f.names.length, f.numWinners ?? premiosElegidos(f.names.length));
+  // Una tanda de un evento lleva además su propia cuenta: baja ahora y no en el toque de Sortear.
+  if (esDeUnEvento(f)) void adelantarLaTanda();
 }
 
 export function setGame(g: Game): void {
@@ -2916,6 +2928,9 @@ export function unfreeze(lista: string): void {
   if (countdownTimer !== undefined) clearInterval(countdownTimer);
   countdownTimer = undefined;
   app.frozen = null;
+  // Si un premio salió con su propio juego, el sorteo que viene no lo hereda (`juego-por-premio.ts`).
+  const deTodos = terminarLosPremios();
+  if (deTodos && deTodos !== app.game) setGame(deTodos);
   cerrarLista(false);
   cuadroConLineas(false);
   // Después de soltar el sello, el contador de ganadoras vuelve a ser de quien sortea (el paso de la campaña lo vuelve a fijar).
@@ -3016,10 +3031,24 @@ onLangChange(() => {
   pintarNumeroDelSorteo();
 });
 
+/**
+ * Con los premios de a uno y la pantalla del mundo, el primero sale con su juego si tiene uno (`juego-por-premio.ts`). Va antes de
+ * la espera, que lo anuncia, y antes de que un celular pregunte con qué se juega.
+ */
+function ponerJuegoDelPrimerPremio(f: NonNullable<typeof app.frozen>, personas: number): void {
+  terminarLosPremios();
+  if (!conMundo()) return;
+  const premios = f.numWinners ?? premiosElegidos(personas), turnos = isTurnOrder(personas, premios, f.prize);
+  if (!losPremiosVanDeAUno({ personas, premios, premio: f.prize, turnos, deCampana: sorteoDeCampana(f.raffleId, f.listHash) })) return;
+  const g = empezarLosPremios(f.prize, premios, personas);
+  if (g !== app.game) setGame(g);
+}
+
 /** Lo que se ve con la lista ya sellada: los datos del sello, la espera y el selector de juego. */
 function showFrozen(names: string[], hash: string, raffleId: bigint | undefined): void {
   const f = app.frozen;
   if (!f) return;
+  vieneUnShow(names);
   const btn = $<HTMLButtonElement>("btn-freeze");
   // El cuadro, el premio, "Cuántos ganan" y los orígenes: lo que se ve es lo que se selló.
   cerrarLista(true);
@@ -3065,6 +3094,7 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
     $("wheel-cap").style.display = "block";
     if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? juegoQueSeJuega("wheel", names.length, premiosElegidos(names.length)));
   }
+  ponerJuegoDelPrimerPremio(f, names.length);
   pintarJuego();
   startCountdown();
   actualizarPaso();

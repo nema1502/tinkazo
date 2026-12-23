@@ -75,6 +75,15 @@ describe("quien salió más de una vez, junto por persona", () => {
     expect(fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: sorteo.names }]).filas[0]?.nombre).toBe("Ana (2 veces) y Beto");
   });
 
+  it("en la foto del evento cada persona se busca en la lista por su nombre solo: es el mismo dibujo del show, y no el de otra línea", () => {
+    const names = ["Ana (1/2)", "Ana (2/2)", "Beto (1/2)", "Beto (2/2)"], uno = { ...sorteoGrande(1, 3), prize: "Polera", ganadores: ["Ana (2/2)"], names };
+    const f = fotoDeEvento("es", "Meetup", [uno]), gente = ["Ana", "Ana", "Beto", "Beto"];
+    expect(f.gente).toEqual(gente);
+    expect(f.filas[0]?.quienes).toEqual([{ nombre: "Ana", premio: "Polera", gente }]);
+    // Una lista que no es un reparto va tal cual.
+    expect(fotoDeEvento("es", "Meetup", [{ ...uno, ganadores: ["Ana"], names: ["Ana", "Beto (1/2)", "Nora"] }]).gente).toEqual(["Ana", "Beto (1/2)", "Nora"]);
+  });
+
   it("la marca se quita una sola vez: un nombre que ya termina en «(1/2)» no la pierde otra vez", () => {
     // «Grupo (1/2)» con tres participaciones se selló como «Grupo (1/2) (1/3)»; quien llama ya dejó «Grupo (1/2)».
     const doble = { ganadores: ["Grupo (1/2)", "Beto"], total: 5, personas: 3, premio: "", enlace };

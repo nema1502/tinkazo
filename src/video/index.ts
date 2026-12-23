@@ -11,7 +11,7 @@ import type { Dibujo } from "../premios-vivos/dibujos";
 import { elAparatoPuede } from "./aparato";
 import { carasDe } from "./caras";
 import { caminoDelVideo, conCodificador, conGrabador, FRECUENCIA, respirar, type Camino, type Trabajo } from "./codificar";
-import { escenaDeQuienGano } from "./escena-gana";
+import { CABEN, escenaDeQuienGano } from "./escena-gana";
 import { escenaDelJuego } from "./escena-juego";
 import { escenaDelMicro } from "./escena-micro";
 import { CAEN_EN, escenaDelPremio } from "./escena-premio";
@@ -19,6 +19,7 @@ import { guionDe } from "./guion";
 import { abrirElJuego } from "./juego";
 import { nombresCortos } from "./letra";
 import { COLOR, lienzoNuevo, suave, telon } from "./lienzo";
+import { munecosDe, type Munecos } from "./munecos";
 import { componer } from "./sonido";
 import { CUADROS_POR_SEGUNDO, MEDIDAS_DEL_VIDEO, type Escena, type Forma, type SorteoDelVideo } from "./tipos";
 import { saleEnElVideo } from "./trato";
@@ -54,19 +55,21 @@ export interface VideoArmado {
 const LADO_DEL_QR = 230;
 /** Qué parte del avance se lleva preparar todo, antes del primer cuadro. */
 const ABRIR = 0.12;
+/** De esa parte, dónde terminan los muñecos y dónde termina de abrirse el juego. */
+const CON_MUNECOS = 0.4, CON_JUEGO = 0.9;
 /** Cuántos cuadros del juego se miden antes de decidir si el aparato llega, y cuánto puede llevar cada uno. */
 const SE_MIDEN = 10;
 const TOPE_POR_CUADRO = 90;
 
 /** Lo más oscuro que ve quien no puede con el 3D es la noche del micro: nunca un juego en 2D. */
-async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, caras: ReturnType<typeof carasDe>, dibujos: readonly Dibujo[], enVivo: boolean): Promise<{ escena: Escena; medio: VideoArmado["medio"] }> {
+async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, caras: ReturnType<typeof carasDe>, dibujos: readonly Dibujo[], enVivo: boolean, munecos: Munecos | null): Promise<{ escena: Escena; medio: VideoArmado["medio"] }> {
   const m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], cortos = nombresCortos(s.participantes), modo = o.juego ?? "si puede";
-  const micro = async (): Promise<{ escena: Escena; medio: "micro" }> => ({ escena: await escenaDelMicro(s, m, caras, cortos, dibujos), medio: "micro" });
+  const micro = async (): Promise<{ escena: Escena; medio: "micro" }> => ({ escena: await escenaDelMicro(s, m, caras, cortos, dibujos, munecos), medio: "micro" });
   // Al grabar en vivo no se puede ir más lento que el reloj: el juego entero, con su codificación al lado, no entra en un teléfono.
   if (modo === "nunca" || (enVivo && modo !== "siempre")) return micro();
   try {
     if (!saleEnElVideo(s.juego) || (modo !== "siempre" && !(await elAparatoPuede(s.juego)))) return await micro();
-    const fuente = await abrirElJuego(s, m, { comoConPlaca: modo === "siempre", senal: o.senal, avance: (k) => o.alAvanzar?.(ABRIR * (0.25 + 0.6 * k)) });
+    const fuente = await abrirElJuego(s, m, { comoConPlaca: modo === "siempre", senal: o.senal, avance: (k) => o.alAvanzar?.(ABRIR * (CON_MUNECOS + (CON_JUEGO - CON_MUNECOS) * k)) });
     if (modo !== "siempre") {
       // Los primeros cuadros pagan el arranque: se miden repitiendo el mismo, sin mover el juego.
       const { lienzo: chico, c } = lienzoNuevo(8, 8), cero = performance.now();
@@ -82,7 +85,7 @@ async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, caras: Ret
         return await micro();
       }
     }
-    return { escena: escenaDelJuego(s, m, fuente, caras, cortos, dibujos), medio: "juego" };
+    return { escena: escenaDelJuego(s, m, fuente, caras, cortos, dibujos, munecos), medio: "juego" };
   } catch (e) {
     o.senal?.throwIfAborted();
     console.warn("[video] el juego no se pudo volver a jugar, va el micro", e);
@@ -96,16 +99,20 @@ export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): P
   if (!s.ganaron.length) throw new Error("sin nadie que haya ganado no hay video");
   const cero = performance.now(), m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], camino = await caminoDelVideo(m);
   if (!camino) throw new Error("este navegador no puede armar un video");
-  o.alAvanzar?.(ABRIR * 0.25);
+  o.alAvanzar?.(ABRIR * 0.05);
   const dibujos = s.ganaron.map((g) => g.dibujo ?? cualPremio(g.premio, s.idioma)), { lienzo, c } = lienzoNuevo(m.ancho, m.alto);
   const [{ qrLienzo }, { conOrigen }] = await Promise.all([import("../ui/qr"), import("../contar")]);
   // Con el enlace muy largo cada cuadrito mide menos de tres píxeles y ningún teléfono lo lee: entonces va la dirección escrita.
   const qr = await qrLienzo(conOrigen(s.enlace, "video"), LADO_DEL_QR, 1), seLee = qr !== null && qr.modulo >= 3 && qr.canvas.width <= LADO_DEL_QR;
   // Los premios distintos, en el orden en que se dieron: el podio no repite el mismo tres veces.
   const distintos = s.ganaron.length > 1 && new Set(dibujos).size > 1 ? [...new Set(dibujos)] : dibujos.slice(0, 1);
-  const caras = carasDe(s.participantes), premio = escenaDelPremio(s, m, caras, distintos), { escena: medio, medio: cual } = await escenaDelMedio(s, o, caras, dibujos, camino === "grabador");
+  const caras = carasDe(s.participantes), munecos = await munecosDe(caras, s.ganaron.slice(0, CABEN).map((g) => g.persona), {
+    siempre: o.juego === "siempre", senal: o.senal, alAvanzar: (k) => o.alAvanzar?.(ABRIR * (0.05 + (CON_MUNECOS - 0.05) * k)),
+  });
+  o.senal?.throwIfAborted();
+  const premio = escenaDelPremio(s, m, caras, distintos, munecos), { escena: medio, medio: cual } = await escenaDelMedio(s, o, caras, dibujos, camino === "grabador", munecos);
   o.alAvanzar?.(ABRIR);
-  const escenas = [premio, medio, escenaDeQuienGano(s, m, caras, dibujos, seLee ? qr : null)];
+  const escenas = [premio, medio, escenaDeQuienGano(s, m, caras, dibujos, seLee ? qr : null, munecos)];
   const guion = guionDe(escenas.map((e) => e.segundos)), { cuadros, segundos } = guion, [, desde = 0, golpe = 0] = guion.empieza;
 
   const trabajo: Trabajo = {

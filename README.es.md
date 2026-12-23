@@ -132,7 +132,7 @@ La justicia es matemática. El show es lo que hace que a la sala le importe. Sie
 | Carrera de llamas | Salen todas juntas, se van echando de a una en el camino y hasta ocho llegan a la recta final. Con más de 30, corren por tandas. Sale elegida la primera que cruza la meta |
 | Trompo | El juego de patio: los trompos se tiran al ruedo de tiza, chocan y se sacan hasta el mano a mano |
 | Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana. Las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido. Con más de doce personas, los nombres se tachan en oleadas hasta que quedan doce |
-| Piñata | La estrella de siete picos de las posadas: con cada palo caen nombres, y sale elegido el último caramelo que quedaba adentro |
+| Piñata | La estrella de siete picos de las posadas: con cada palo alguien se lleva su dulce, y sale elegido quien agarra la estrella del final |
 | Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan. Cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
 | Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. Ahí un colibrí se posa en la flor elegida |
 | Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo con la lista de ejemplo), gira una vez por cada uno de los tres primeros, y cada premio deja una medalla en su gajo |

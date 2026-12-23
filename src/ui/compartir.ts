@@ -250,6 +250,11 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
   };
 }
 
+/** Si la lista de ese sorteo se lee por persona, con el nombre sin el número de cada vez. */
+const esPorPersona = (s: SorteoDelEvento): boolean => !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
+/** La gente de un sorteo, con los nombres como van los de quienes ganaron: de ahí sale el dibujo de cada persona, el mismo del show. */
+const genteDelEvento = (s: SorteoDelEvento, porPersona = esPorPersona(s)): string[] => (porPersona ? s.names.map(nombreDePersona) : s.names);
+
 /**
  * Lo que va en la foto de un evento: su nombre, el rótulo Ganaron (o Ganó, si es una sola persona) y un renglón por sorteo, en el
  * orden en que salieron: quién ganó y debajo qué. Con el rótulo la foto dice que son quienes ganaron aunque llegue sola, sin el
@@ -280,8 +285,8 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
     filas: enOrden.map((s) => {
       // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento.
       const personas = personasDelOrden(s);
-      const porPersona = !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
-      const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
+      const porPersona = esPorPersona(s);
+      const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores, gente = genteDelEvento(s, porPersona);
       // Quien salió más de una vez va una sola vez, con su cuenta, como en el mensaje del evento.
       const mostrados = porPersona && personas === null ? withRepeatCounts(lang, ganadores) : ganadores;
       const cuantas = mostrados.length;
@@ -293,7 +298,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
       // Una sola persona va siempre con el nombre como se anotó.
       // Se dibuja a quien ganó. En un orden de turnos nadie ganó, y en un Amigo secreto el orden no se cuenta.
-      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), gente: s.names }));
+      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: n, premio: paraDibujar(premio), gente }));
       const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, nombresBreves(mostrados)), cuantasPersonas(cuantas)];
       return {
         nombre,
@@ -308,7 +313,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
     idioma: lang,
     ...(deTurnos.every(Boolean) ? { enCrema: true } : {}),
     // Con un solo sorteo, su gente es el público. Con varios, no hay lugar.
-    ...(solo && enOrden[0]?.names ? { gente: enOrden[0].names } : {}),
+    ...(solo && enOrden[0]?.names ? { gente: genteDelEvento(enOrden[0]) } : {}),
     fecha: fechaCorta(lang, enOrden.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
     entre: rellenar(cad(lang, n === 1 ? "evUnSorteo" : "evNSorteos"), { n }),
   };

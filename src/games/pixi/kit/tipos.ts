@@ -145,6 +145,8 @@ export interface Plan<P> {
   sentido: Direccion;
   /** Cuántos siguen en el segundo `t`: el único contador, arriba a la izquierda en todos los juegos (`marcador.ts`). */
   marcador(t: number): number;
+  /** Lo que dice el contador desde el golpe, si no es 1: con varios premios en un juego donde quienes ganan siguen en escena, cuántos ganan. */
+  quedanAlFinal?: number;
   /**
    * Desde qué segundo el contador se apaga (en 0,3 s) hasta el golpe, donde vuelve ya en 1. Para el juego cuyo final no saca de a una: en la
    * carrera las ocho corren hasta la meta y el número pasaba de 8 a 1 de golpe. Sin decir, el contador se ve siempre.
@@ -170,9 +172,14 @@ export interface Plan<P> {
    * nombre del cartel (con varios premios sí, y dice a todos); `sinMarcador`, en el celular, donde el cartel cae sobre el
    * contador de arriba, el contador se va al caer el golpe. `sinLatidos`: entre la meta y el golpe no suena nada, ni los
    * latidos del foco. `cartelConGolpe`: el cartel entra con el golpe y no un instante después (las dos, `OpcionesCorona`
-   * del estadio).
+   * del estadio). También del estadio: `golpeEn`, a cuántos segundos reales de coronar cae el golpe, si no es a los del arco (o
+   * en el acto, en un juego sin foco); `renglonesJuntos`, con varios premios los nombres del cartel entran todos con él;
+   * `sinPenumbra`, el golpe no apaga la escena ni le pone rayos; y `destello`, de 0 a 1, cuánto blanco lleva.
    */
-  alCoronar?: { sinAnuncio?: boolean; sinMarcador?: boolean; sinLatidos?: boolean; cartelConGolpe?: boolean };
+  alCoronar?: {
+    sinAnuncio?: boolean; sinMarcador?: boolean; sinLatidos?: boolean; cartelConGolpe?: boolean;
+    golpeEn?: number; renglonesJuntos?: boolean; sinPenumbra?: boolean; destello?: number;
+  };
   /** Lo propio del juego: el kit no lo mira. */
   datos: P;
 }

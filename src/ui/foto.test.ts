@@ -146,7 +146,14 @@ describe("el logo de la empresa se suelta en cuanto la foto está pintada", () =
   function conLogos(): { width: number; height: number; cerrado: number }[] {
     const abiertos: { width: number; height: number; cerrado: number; datos: Uint8ClampedArray; close: () => void }[] = [];
     vi.stubGlobal("createImageBitmap", async () => {
-      const b = { width: 30, height: 10, cerrado: 0, datos: new Uint8ClampedArray(30 * 10 * 4), close: () => void b.cerrado++ };
+      const b = {
+        width: 30, height: 10, cerrado: 0, close: () => void b.cerrado++,
+        // Como en el navegador: pintar uno ya cerrado falla, y la foto no sale.
+        get datos(): Uint8ClampedArray {
+          if (b.cerrado) throw new Error("el logo ya estaba cerrado");
+          return new Uint8ClampedArray(30 * 10 * 4);
+        },
+      };
       abiertos.push(b);
       return b;
     });

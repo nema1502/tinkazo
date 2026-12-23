@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Issue #102: «Siguiente premio» de a un lugar.
@@ -54,6 +54,8 @@ const h = vi.hoisted(() => ({
   webgl: false,
   /** Lo que promete cada show al arrancar (`paceSeconds`, en Normal). */
   promesas: [] as number[],
+  /** Lo que se cuenta (`contar.ts`). */
+  contar: vi.fn(),
 }));
 
 vi.mock("./anchor", () => ({
@@ -74,7 +76,7 @@ vi.mock("./sorteo-seguro", () => ({
   avisoDelReintento: () => "drawTry",
 }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
-vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
+vi.mock("../contar", () => ({ contar: (...a: unknown[]) => (h.contar(...a), false), contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
 vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
 vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
 vi.mock("../protocol/quicknet", async (orig) => ({
@@ -195,6 +197,7 @@ beforeEach(() => {
   localStorage.clear();
   h.webgl = false;
   h.promesas = [];
+  h.contar.mockReset();
   h.qr.mockReset();
   h.tarjeta.mockReset().mockReturnValue(null);
   h.fetchRound.mockReset().mockResolvedValue({ round: V.quicknet.round, signature: V.quicknet.signature });
@@ -1115,6 +1118,62 @@ describe("cada premio termina en grande (issue #630)", () => {
     await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
     await new Promise((r) => setTimeout(r, 0));
     expect(h.grande).not.toHaveBeenCalled();
+  });
+});
+
+describe("con la pantalla nueva del show (#773)", () => {
+  /** La pantalla del show, que puede no abrir su escena. */
+  async function conElShow(seAbre: boolean): Promise<void> {
+    document.body.dataset.mundo = "1";
+    (await import("./show/enganche")).ponerPantallaDelShow({ gente: () => () => true, tarjeta: () => undefined, empieza: () => undefined, termina: () => undefined, resultado: () => seAbre, noEstaba: () => undefined, amigo: () => false });
+  }
+  const qrGrandes = (): number => h.contar.mock.calls.filter(([que, con]) => que === "share" && (con as { channel?: string }).channel === "qr_big").length;
+  afterEach(() => {
+    delete document.body.dataset.mundo;
+  });
+
+  it("el QR a la vista se cuenta una sola vez, también si la escena no se abrió y va la pantalla grande de siempre", async () => {
+    for (const seAbre of [true, false]) {
+      h.contar.mockReset();
+      h.juego.mockReset();
+      await conElShow(seAbre);
+      await sellarCon(3, TRES);
+      await verShows(1);
+      await vi.waitFor(() => expect(h.grande).toHaveBeenCalledTimes(seAbre ? 0 : 1));
+      expect(qrGrandes()).toBe(1);
+    }
+  });
+
+  it("Siguiente premio tocado en la página no se trata como si viniera de la pantalla grande", async () => {
+    await conElShow(true);
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    await conElShow(false);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.grande).not.toHaveBeenCalled();
+    // Y si no sigue ningún show, no toca la pantalla completa.
+    (app.drawn as { noCoincide?: boolean }).noCoincide = true;
+    h.soltar.mockReset();
+    m.siguientePremio();
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("y desde la escena sí, sin bajar la pantalla grande que no va a usar", async () => {
+    await conElShow(true);
+    await sellarCon(3, TRES);
+    const { m } = await verShows(1);
+    await conElShow(false);
+    const { marcarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    marcarSiguienteEnGrande();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(h.grande).toHaveBeenCalledTimes(1));
+    expect(readFileSync(join(process.cwd(), "src/ui/draw.ts"), "utf8")).toContain('if (!pantallaLista && !pantallaDelShow()) void import("./pantalla")');
   });
 });
 

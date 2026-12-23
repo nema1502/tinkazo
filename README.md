@@ -133,7 +133,7 @@ Fairness is math. The reveal is what makes a room care. Seven reveals, most of t
 | Llama Race | They all start together, drop out one by one as they lie down along the track, and up to eight make it to the final straight. With more than 30, they run in heats. The first across the finish line is the one selected |
 | Spinning Tops | The schoolyard game: tops thrown into a chalk ring clash and knock each other out, down to a head-to-head |
 | Sapo | The frog toss from fairs and patios: a hole for each name around the frog. Rings hit, dance on a rim and roll out, and the last one drops into the selected name's hole. With more than twelve people, names are crossed out in waves until twelve are left |
-| Pinata | The seven-pointed star from the posadas: every swing knocks names out, and the last candy inside is the one selected |
+| Pinata | The seven-pointed star from the posadas: every swing drops a candy into someone's hands, and whoever catches the star at the end is selected |
 | Guajojo | A forest trail at night: while the guajojo sings, everyone walks. When it goes quiet, they freeze, and whoever snaps a twig sits down. The one still standing at dawn is selected |
 | Toborochi | The toborochi in bloom, the tree of Santa Cruz: names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain. Then a hummingbird lands on the selected flower |
 | Wheel | The classic, readable even with two people. When all the prizes go in one show (a company campaign, or a practice run with the sample list), it spins once for each of the first three, and each prize leaves a medal on its slice |

@@ -73,7 +73,7 @@ const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h }: Ca
   };
 };
 
-const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa);
+const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa, { muestra: "a la vista" });
 
 /** Cada juego con su foto en 3D y su botón para verlo. */
 function losJuegos(html: string, t: Textos): string {

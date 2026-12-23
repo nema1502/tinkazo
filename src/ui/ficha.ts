@@ -1,10 +1,10 @@
 import { type Game, WHEEL_MAX, app, juegoQueSeJuega, params } from "../state";
+import { SELECTOR, juegoPorDefecto, recomendar, limiteVisible } from "./recomendar";
+import { listaBloqueada, parseNames } from "./participants";
 import { T, getLang, t } from "../i18n";
-import { SELECTOR, juegoPorDefecto, limiteVisible, recomendar } from "./recomendar";
 import { claveNombre } from "./gamecard";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
-import { listaBloqueada, parseNames } from "./participants";
 import { actualizarPaso } from "./siguiente";
 import { conLaBandera } from "./momentos/en-la-mesa";
 import { vitrinaActiva } from "./vitrina/bandera";
@@ -233,6 +233,22 @@ function alCambiarElToque(fn: () => void): () => void {
   return () => dejar.forEach((f) => f());
 }
 
+/** Avisa cuando empieza y cuando termina el toque de Sellar, y enseguida si ya hay uno en curso. */
+export function oirElToqueDeSellar(fn: (enCurso: boolean) => void): () => void {
+  const dejar = alCambiarElToque(() => fn(toqueDeSellarEnCurso()));
+  if (toqueDeSellarEnCurso()) fn(true);
+  return dejar;
+}
+
+/** Por qué un juego no entra para esta lista, en pocas palabras: Hasta 14, o la nota del selector. */
+export function porQueNoEntra(g: Game, personas: number, juegos: ReturnType<typeof recomendar>["games"]): string | null {
+  const tope = limiteVisible(g, personas);
+  if (tope) return t(tope.clave).replace("{n}", String(tope.n));
+  const r = juegos.find((x) => x.game === g);
+  const nota = r?.note ? T[getLang()][r.note] : null;
+  return typeof nota === "function" ? (nota as (...a: number[]) => string)(...(r?.args ?? [])) : typeof nota === "string" ? nota : null;
+}
+
 /** Prende la vitrina si la bandera lo pide. Sin la bandera no hace nada y la ficha queda como siempre. */
 export function conectarVitrina(acciones: ElegirDeLaVitrina): void {
   elegirDeLaVitrina = vitrinaActiva() ? acciones : null;
@@ -270,13 +286,7 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   const entra = (g: Game): boolean => juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
   entraAhora = entra;
   recomendadoAhora = (g) => juegos.some((r) => r.game === g && r.fits === true && !r.apagado);
-  motivoAhora = (g) => {
-    const tope = limiteVisible(g, personas);
-    if (tope) return t(tope.clave).replace("{n}", String(tope.n));
-    const r = juegos.find((x) => x.game === g);
-    const nota = r?.note ? T[getLang()][r.note] : null;
-    return typeof nota === "function" ? (nota as (...a: number[]) => string)(...(r?.args ?? [])) : typeof nota === "string" ? nota : null;
-  };
+  motivoAhora = (g) => porQueNoEntra(g, personas, juegos);
   // En el stand la frase es la de quién sale, como la tarjeta de la ronda.
   sorteoAhora = { personas, premios, turnos, deAUno, stand: enStand() };
   let cambio = "";
@@ -330,11 +340,7 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
     recomendado: (g) => recomendadoAhora(g),
     motivo: (g) => motivoAhora(g),
     nombres: parseNames,
-    alSellar: (fn) => {
-      const dejar = alCambiarElToque(() => fn(toqueDeSellarEnCurso()));
-      if (toqueDeSellarEnCurso()) fn(true);
-      return dejar;
-    },
+    alSellar: oirElToqueDeSellar,
   });
   if (cambio) vitrina.decir(cambio);
 }

@@ -6,6 +6,7 @@ import {
 import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { avatarColor, drawAvatar } from "../../avatar";
+import { caraDelShow } from "../cara";
 import { aplicarPose, escala3D, perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
 import { hash } from "./ids";
@@ -936,6 +937,9 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
       lienzoCara = document.createElement("canvas");
       lienzoCara.width = lienzoCara.height = 256;
     }
+    // Con la cara nueva del show, la persona y no su emblema, en el mismo lienzo: con doscientos gajos no se crea uno por cada uno.
+    const suya = caraDelShow()?.retrato(nombre, 256, lienzoCara);
+    if (suya) return suya;
     const c = lienzoCara.getContext("2d");
     if (!c) return null;
     c.fillStyle = avatarColor(nombre);
