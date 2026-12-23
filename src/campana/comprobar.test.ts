@@ -1,0 +1,161 @@
+import { expect, it, vi } from "vitest";
+import { listHash } from "../protocol/canonical";
+import { encodeProof } from "../protocol/proof";
+import { bytesToHex, roundTime } from "../protocol/quicknet";
+import { contratosOficiales } from "../stellar/oficiales";
+import { comprobar, type Consulta } from "./comprobar";
+
+const contrato = contratosOficiales("testnet")[0]!;
+const cuentas = [`G${"A".repeat(55)}`, `G${"B".repeat(55)}`];
+const hash = "2".repeat(64);
+const round = 1000;
+const cierre = roundTime(round) - 30;
+async function caso(names = cuentas, id = "7") {
+  const base = {
+    organizer: cuentas[0]!, listHash: bytesToHex(listHash(names)), count: names.length, numWinners: 1, round, meta: "",
+  };
+  const comprobante = "/verificar.html#" + await encodeProof({
+    v: 2, names, net: contrato.red, contract: contrato.contractId, id, round, signature: "0".repeat(96), stx: hash,
+  });
+  const datos: Consulta = {
+    red: contrato.red, contrato: contrato.contractId, promo: null, comprobante,
+    sorteo: id, ronda: round, persona: names[1]!, ganadoras: [names[0]!],
+  };
+  const sello = { ...base, hash, hashInterior: hash, contractId: contrato.contractId, ledger: 123, closedAt: cierre };
+  const guardado = {
+    wasm: contrato.wasmSha256 as string | null, siguiente: Number(id) + 1,
+    sello: { ...base, id, drawn: true, sealedAt: cierre, sealedLedger: 123 },
+    resultado: { raffleId: id, round, drawnAt: cierre + 35, winners: [0], signature: "0".repeat(96), randomness: "0".repeat(64) },
+  };
+  const historial = vi.fn(async () => ({ ok: true as const, sello }));
+  const registro = vi.fn(async () => guardado as never);
+  return { datos, sello, guardado, historial, registro };
+}
+
+it("con una sola lectura dice las tres cosas, el lugar de la persona y cuánto pasó entre el sello y el número", async () => {
+  const c = await caso();
+  expect(await comprobar(c.datos, c)).toEqual({
+    estado: "bien", renglones: ["si", "si", "si"], personas: 2, lugar: 2, segundos: 30, puesto: null,
+  });
+  expect(c.registro).toHaveBeenCalledExactlyOnceWith(contrato, "7", 2);
+  // Sin promoción no hace falta la transacción, que baja la librería de Stellar.
+  expect(c.historial).not.toHaveBeenCalled();
+});
+
+it("a quien ganó le dice en qué puesto salió", async () => {
+  const c = await caso();
+  expect(await comprobar({ ...c.datos, persona: cuentas[0]!, gano: true }, c)).toMatchObject({ estado: "bien", lugar: 1, puesto: { n: 1, suplente: false } });
+});
+
+it("las líneas anónimas comprueban la lista y el resultado, sin decir nada de la persona", async () => {
+  const c = await caso([`p1:${"a".repeat(26)}`, `p1:${"b".repeat(25)}a`]);
+  expect(await comprobar({ ...c.datos, persona: null, gano: true }, c)).toMatchObject({ estado: "bien", personas: 2, lugar: null, puesto: null });
+  // Esa lista no es de cuentas: con una cuenta en la mano no se afirma nada.
+  expect((await comprobar(c.datos, c)).estado).toBe("sin-leer");
+});
+
+it("quien no está en la lista se entera, y el resultado se comprueba igual", async () => {
+  const c = await caso();
+  expect(await comprobar({ ...c.datos, persona: `G${"C".repeat(55)}` }, c)).toMatchObject({ estado: "fuera", renglones: ["si", "no-se-supo", "si"], lugar: null });
+});
+
+it("con la lista en la mano comprueba sin comprobante, por nombre", async () => {
+  const nombres = ["Ana", "Beto", "Nora"];
+  const c = await caso(nombres);
+  const datos: Consulta = { red: contrato.red, contrato: contrato.contractId, sorteo: "7", ronda: round, lista: nombres, persona: "Nora", ganadoras: ["Ana"] };
+  expect(await comprobar(datos, c)).toMatchObject({ estado: "bien", lugar: 3 });
+  // La misma persona con dos lugares: está, y no se elige uno.
+  expect(await comprobar({ ...datos, suyas: ["Beto", "Nora"] }, c)).toMatchObject({ estado: "bien", lugar: null });
+});
+
+it.each([
+  ["otro sorteo que el que dijo la sala", { sorteo: "8" }], ["otra ronda que la que dijo la sala", { ronda: 42 }],
+  ["un comprobante que no se entiende", { comprobante: "#no" }], ["un comprobante sin nada", { comprobante: "/verificar.html?demo=1" }],
+] as const)("con %s no se afirma nada ni se pide nada", async (_, cambio) => {
+  const c = await caso();
+  expect((await comprobar({ ...c.datos, ...cambio }, c)).estado).toBe("sin-leer");
+  expect(c.registro).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["otra ganadora de la misma lista", { ganadoras: [cuentas[1]!] }], ["una ganadora que no está en la lista", { ganadoras: [`G${"C".repeat(55)}`] }],
+  ["una ganadora de más", { ganadoras: cuentas }], ["ninguna ganadora", { ganadoras: [] }],
+  ["un ganaste que el resultado no dice", { gano: true }],
+] as const)("%s no es lo que quedó grabado", async (_, cambio) => {
+  const c = await caso();
+  expect(await comprobar({ ...c.datos, ...cambio }, c)).toMatchObject({ estado: "distinto", renglones: ["si", "si", "no"] });
+});
+
+it.each([["en la misma ronda", 0], ["después del número", 5], ["con menos de 30 segundos", -29]])("un sello %s no es de antes", async (_, s) => {
+  const c = await caso();
+  c.guardado.sello.sealedAt = roundTime(round) + s;
+  expect(await comprobar(c.datos, c)).toMatchObject({ estado: "distinto", renglones: ["no", "si", "si"], segundos: null });
+});
+
+it("otra lista que la sellada: no se dice ningún lugar ni nada del resultado", async () => {
+  const c = await caso();
+  c.guardado.sello.listHash = "ab".repeat(32);
+  expect(await comprobar(c.datos, c)).toMatchObject({ estado: "distinto", renglones: ["si", "no", "no-se-supo"], lugar: null });
+});
+
+it("con varios ganadores mira cada puesto: dos cambiados de lugar no coinciden", async () => {
+  const c = await caso();
+  c.guardado.sello.numWinners = 2;
+  c.guardado.resultado.winners = [0, 1];
+  c.datos.ganadoras = cuentas;
+  expect(await comprobar(c.datos, c)).toMatchObject({ estado: "bien", puesto: { n: 2 } });
+  c.datos.ganadoras = [cuentas[1]!, cuentas[0]!];
+  expect((await comprobar(c.datos, c)).estado).toBe("distinto");
+  // Dos puestos no pueden ser de la misma línea.
+  c.datos.ganadoras = [cuentas[0]!, cuentas[0]!];
+  c.guardado.resultado.winners = [0, 0];
+  expect((await comprobar(c.datos, c)).estado).toBe("distinto");
+});
+
+it("sellado y sin resultado todavía se está guardando, y no es que algo no coincida", async () => {
+  const c = await caso();
+  c.guardado.sello.drawn = false;
+  Object.assign(c.guardado, { resultado: null });
+  expect(await comprobar(c.datos, c)).toMatchObject({ estado: "pendiente", renglones: ["si", "si", "no-se-supo"] });
+});
+
+it("si el registro ya no lo tiene, no contesta o falla, no hay veredicto", async () => {
+  const c = await caso();
+  c.registro.mockRejectedValueOnce(new Error("rpc 429"));
+  expect((await comprobar(c.datos, c)).estado).toBe("sin-leer");
+  expect(c.registro).toHaveBeenCalledTimes(1);
+  Object.assign(c.guardado, { sello: null, resultado: null });
+  expect((await comprobar(c.datos, c)).estado).toBe("sin-leer");
+  c.guardado.wasm = null;
+  expect((await comprobar(c.datos, c)).estado).toBe("sin-leer");
+  // En esa dirección corre otro programa: eso sí se leyó, y no es el de Tinkazo.
+  c.guardado.wasm = "ab".repeat(32);
+  expect((await comprobar(c.datos, c)).estado).toBe("distinto");
+});
+
+it("no acepta la promoción del sorteo 22 para el 21", async () => {
+  const c = await caso(cuentas, "21");
+  const premio = {
+    contrato: "C" + "P".repeat(55), promocionId: "5", sorteoId: "22", deposito: "1", token: "USDC",
+    inKind: false, rulesHash: hash, listHash: c.sello.listHash, premios: [],
+  };
+  Object.assign(c.sello, { premio });
+  c.datos.promo = premio.promocionId;
+  expect(await comprobar(c.datos, c)).toMatchObject({ estado: "distinto", renglones: ["si", "si", "no"] });
+  premio.sorteoId = "21";
+  expect((await comprobar(c.datos, c)).estado).toBe("bien");
+  expect((await comprobar({ ...c.datos, promo: "23" }, c)).estado).toBe("distinto");
+  c.historial.mockResolvedValueOnce({ ok: false, error: "red-caida" } as never);
+  expect((await comprobar(c.datos, c)).estado).toBe("sin-leer");
+});
+
+it("si la persona cerró mientras leía, no sigue pidiendo", async () => {
+  const c = await caso();
+  const corte = new AbortController();
+  c.registro.mockImplementationOnce(async () => {
+    corte.abort();
+    return c.guardado as never;
+  });
+  expect((await comprobar({ ...c.datos, promo: "5", signal: corte.signal }, c)).estado).toBe("sin-leer");
+  expect(c.historial).not.toHaveBeenCalled();
+});

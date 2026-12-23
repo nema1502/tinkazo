@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { paginasPublicas } from "./paginas-publicas.mjs";
-import { MEDIDAS, informeDePeso, medirPaginas, pesoDe, problemasDePeso, topeDe } from "./peso-paginas.mjs";
+import { MEDIDAS, MEDIDAS_CARA_NUEVA, informeDePeso, medirPaginas, pesoDe, problemasDePeso, topeDe } from "./peso-paginas.mjs";
 import { comprimido } from "./peso-participar.mjs";
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -62,5 +62,6 @@ describe("el peso de las páginas públicas", () => {
 
   it("cada página pública de hoy tiene su medida, y ninguna sobra", () => {
     expect(Object.keys(MEDIDAS).sort()).toEqual(paginasPublicas(raiz));
+    expect(Object.keys(MEDIDAS_CARA_NUEVA).sort()).toEqual(paginasPublicas(raiz));
   });
 });

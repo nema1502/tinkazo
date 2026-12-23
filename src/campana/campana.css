@@ -819,6 +819,16 @@ a.cmp-suave {
   text-decoration: underline;
 }
 
+/* Comprobar yo es un botón que se ve como botón, con la tinta fija del bloque de color. */
+.cmp-hero > .cmp-de-texto[data-comprobar] {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--cmp-tinta);
+  border-radius: 12px;
+  color: var(--cmp-tinta);
+  text-decoration: none;
+}
+
 /* Los pedidos de la empresa. */
 .cmp-pasos {
   display: flex;
