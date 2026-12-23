@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * dibujar, sigue ahí: quien edita su logo ve dónde va, y no una caja vacía.
  */
 
-const h = vi.hoisted(() => ({ sale: true }));
+const h = vi.hoisted(() => ({ sale: true, frena: null as Promise<void> | null }));
 vi.mock("./foto", () => ({
   fotosDeMuestra: async () => {
+    await h.frena;
     if (!h.sale) throw new Error("no salió");
     return { cuadrada: document.createElement("canvas"), vertical: document.createElement("canvas") };
   },
@@ -39,6 +40,7 @@ async function escena(): Promise<{ poner: (con: boolean) => Promise<void>; hueco
 beforeEach(() => {
   vi.resetModules();
   h.sale = true;
+  h.frena = null;
 });
 
 describe("el hueco del logo en las fotos de la muestra", () => {
@@ -50,6 +52,20 @@ describe("el hueco del logo en las fotos de la muestra", () => {
     expect(e.huecos()).toEqual([false, false]);
     await e.poner(false);
     expect(e.huecos()).toEqual([true, true]);
+  });
+
+  it("mientras la foto se dibuja se ve que está en camino, y al terminar no queda nada encima, tampoco si no salió", async () => {
+    for (const sale of [true, false]) {
+      vi.resetModules();
+      h.sale = sale;
+      let seguir = (): void => undefined;
+      h.frena = new Promise((r) => (seguir = r));
+      const e = await escena(), lista = e.poner(true), caja = document.body.firstElementChild!;
+      expect(caja.classList.contains("dibujando")).toBe(true);
+      seguir();
+      await lista;
+      await vi.waitFor(() => expect(caja.classList.contains("dibujando")).toBe(false));
+    }
   });
 
   it("si la foto no se pudo dibujar, el hueco sigue a la vista", async () => {

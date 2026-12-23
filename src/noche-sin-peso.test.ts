@@ -8,9 +8,9 @@ import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
 import { CLAVES_DE_LA_NOCHE } from "./noche-vista";
 
 /**
- * Sin la bandera (`?noche=1`), la noche completa a la vista no pesa nada: las páginas que la usan (el evento, Comprobar y
+ * Apagada (`?noche=0`), la noche completa a la vista no pesa nada: las páginas que la usan (el evento, Comprobar y
  * Sorteo verificable) no bajan su código, su hoja de estilos ni sus textos, y la página del celular de quien se anota
- * tampoco. Todo eso baja con `import()` solo con la bandera prendida.
+ * tampoco. Todo eso baja con `import()`, después de lo que la persona ve primero.
  */
 
 const RAIZ = process.cwd();
@@ -158,8 +158,8 @@ describe("Sorteo verificable de verdad", () => {
 
   const n1 = (): HTMLElement | null => document.querySelector<HTMLElement>('li[data-i^="verifN1"]');
 
-  it("con la bandera dice lo de la noche, también al cambiar de idioma", async () => {
-    history.replaceState(null, "", "/sorteo-verificable.html?noche=1");
+  it("dice lo de la noche, también al cambiar de idioma", async () => {
+    history.replaceState(null, "", "/sorteo-verificable.html");
     await montarPagina("sorteo-verificable.html");
     const { listo } = await import("./sorteo-verificable");
     await listo;
@@ -170,8 +170,8 @@ describe("Sorteo verificable de verdad", () => {
     expect(n1()?.textContent).toBe(TEXTOS_DE_LA_NOCHE.en.verifN1Noche);
   }, 30_000);
 
-  it("sin la bandera dice lo de siempre, en los dos idiomas", async () => {
-    history.replaceState(null, "", "/sorteo-verificable.html");
+  it("apagada dice lo de siempre, en los dos idiomas", async () => {
+    history.replaceState(null, "", "/sorteo-verificable.html?noche=0");
     await montarPagina("sorteo-verificable.html");
     const { listo } = await import("./sorteo-verificable");
     await listo;

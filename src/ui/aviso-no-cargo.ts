@@ -1,12 +1,13 @@
 import { t } from "../i18n";
 import { avisarError } from "../errores/aviso";
+import { colgarElAviso } from "./donde-avisar";
 
 /**
  * El paso «Dejá tu cuenta lista» no se pudo bajar (el wifi de un evento cortó justo esa descarga). Sin esto, en modo
  * Oficial el botón de sellar o de sortear quedaba callado: volvía a su texto y no pasaba nada. El navegador recuerda
  * una descarga fallida hasta recargar, así que tocar de nuevo no sirve: el aviso lo dice y ofrece volver a cargar.
  *
- * Vive aparte y sin otras dependencias que los textos: lo usan `cuenta-lista-flujo.ts`, `freeze.ts`, `draw.ts` y
+ * Vive aparte y sin otras dependencias que los textos y dónde se cuelga: lo usan `cuenta-lista-flujo.ts`, `freeze.ts`, `draw.ts` y
  * `wallet-ui.ts`, también cuando lo que no bajó es el propio flujo.
  */
 export const CLASE_NO_CARGO = "cl-no-cargo";
@@ -69,7 +70,7 @@ export function avisarQueTarda(intento = 0): void {
   el.dataset.intento = String(intento);
   el.setAttribute("role", "status");
   conCerrar(el, t("clTarda"));
-  document.body.append(el);
+  colgarElAviso(el);
 }
 
 /** La descarga que tardaba llegó bien: el paso no se abre solo, y el aviso dice que ya se puede tocar Sellar. */
@@ -80,7 +81,7 @@ export function avisarQueListo(): void {
   el.className = `wallet-notice ${CLASE_CUENTA} ${CLASE_LISTO}`;
   el.setAttribute("role", "status");
   conCerrar(el, t("clListo"));
-  document.body.append(el);
+  colgarElAviso(el);
 }
 
 /**
@@ -101,7 +102,7 @@ export function avisarQueNoCargo(recargar: () => void = () => location.reload())
   otraVez.textContent = t("loginRecargar");
   otraVez.addEventListener("click", () => recargar());
   conCerrar(el, t("clNoCargo"), [otraVez]);
-  document.body.append(el);
+  colgarElAviso(el);
   avisarError("clNoCargo", "cuenta", undefined, el.querySelector("p") ?? el);
 }
 

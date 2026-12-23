@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import type { Game } from "../state";
 import { REGLA_ORDEN, showGameCard } from "./gamecard";
+
+// Con placa: sin ella la ruleta juega en el mundo dibujado y dice otra regla (gamecard-varios.test.ts).
+vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
 /** La tarjeta de un orden no presenta el turno 1 como un premio ni como alguien que ganó. */
 

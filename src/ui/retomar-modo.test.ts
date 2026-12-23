@@ -16,6 +16,8 @@ import { T } from "../i18n";
  *   juego y un sorteo sin sello salían con todos como ganadores.
  */
 
+const aviso = vi.hoisted(() => ({ viene: vi.fn() }));
+vi.mock("./show/enganche", async (de) => ({ ...(await de<object>()), vieneUnShow: aviso.viene }));
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
   cuentaPatrocinada: async () => true,
@@ -197,12 +199,14 @@ describe("retomar un sorteo sellado con el modo de la pantalla distinto", () => 
     delete document.documentElement.dataset.modoLista;
   });
 
-  it("el sorteo común de siempre se retoma igual que antes", async () => {
+  it("el sorteo común de siempre se retoma igual que antes, y avisa entre quiénes va a ser el juego", async () => {
     const m = await montar();
+    aviso.viene.mockClear();
     m.freeze.resumeFrozen(m.fila(nombres(8), "Termo", 2));
     expect(m.modo.modoTurnosActivo()).toBe(false);
     expect(campo().value).toBe("2");
     expect(premio().value).toBe("Termo");
+    expect(aviso.viene.mock.calls).toEqual([[nombres(8)]]);
     expect(titulo()).toBe("Participantes");
   });
 });

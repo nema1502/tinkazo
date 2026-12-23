@@ -42,8 +42,11 @@ export interface EntradaCatalogo {
   forma: Forma;
   /** ¿Se puede elegir en el selector? */
   selector: boolean;
-  /** Para cuántas personas anda el juego (`ui/recomendar.ts`). */
-  rango: { minimo?: number; ideal?: readonly [number, number]; maximo?: number };
+  /**
+   * Para cuántas personas anda el juego (`ui/recomendar.ts`), y hasta cuántos premios puede contar sin dejar a ninguno
+   * afuera de su historia (`premios`; sin él, cualquier cantidad).
+   */
+  rango: { minimo?: number; ideal?: readonly [number, number]; maximo?: number; premios?: number };
   /** Existe `public/juegos/<id>.webp`. */
   captura: boolean;
   historia?: HistoriaDelKit;
@@ -73,7 +76,7 @@ export const CATALOGO = [
   },
   // >>> kit:catalogo (scripts/nuevo-juego.mjs escribe entre estas marcas)
   // --- guajojo
-  // El Guajojó, el sendero del monte de noche. Nació apagado: abre con ?demo=guajojo y ?pose=guajojo, y entra al selector
+  // El Guajojó, la noche en vela en el curichi. Nació apagado: abre con ?demo=guajojo y ?pose=guajojo, y entra al selector
   // al pasar la batería y con el sí de quien mantiene el proyecto (node scripts/nuevo-juego.mjs --encender guajojo).
   {
     id: "guajojo",
@@ -152,18 +155,28 @@ export const CATALOGO = [
   },
   // --- /autos
   // --- bolillas
-  // Bolillas, la troya de Santa Cruz: la pegadora saca canicas del círculo de tiza de a una, y la última que
-  // queda adentro es quien ganó el sorteo. Nace apagado: abre con ?demo=bolillas y ?pose=bolillas, y entra al
-  // selector al pasar la batería y con el sí de quien mantiene el proyecto.
+  // Bolillas: canicas de vidrio en un círculo de tiza, en el Salar de Uyuni. Por turnos, una saca a otra, y la última que queda
+  // adentro es quien ganó el sorteo. En el selector desde el 23 de diciembre de 2026, como octavo juego.
+  // También abre con ?demo=bolillas y ?pose=bolillas.
   {
     id: "bolillas",
     cargar: () => import("../bolillas").then((m) => m.bolillasPixi),
     // La forma decide la pregunta propia de la prueba del niño: "carrera", "de-pie", "rueda" o "acumulacion".
     forma: "de-pie",
-    selector: false,
-    rango: { minimo: 2, ideal: [5, 12], maximo: 200 },
-    captura: false,
-    historia: { q: "loreBolillasQ", a: "loreBolillasA", href: "https://es.wikipedia.org/wiki/Canica", src: "es.wikipedia.org, Canica", hue: "teal", borrador: true },
+    selector: true,
+    // Hasta once premios: el círculo lleva doce canicas, y con once premios queda una sola que sacar.
+    rango: { minimo: 2, ideal: [5, 12], maximo: 200, premios: 11 },
+    captura: true,
+    // La fuente: "bolilla. I. 2. f. pl. Bo, Ar. Juego de niños que se hace con bolas pequeñas de barro, vidrio u otra
+    // materia dura. 3. f. Bo, Ar. Pequeña esfera, generalmente de vidrio, que se usa en este juego." (leído el 13 de
+    // diciembre de 2026). Las cuatro líneas de abajo van seguidas: `check-lore` las lee así (`scripts/lib/tarjetas.mjs`).
+    historia: {
+      q: "loreBolillasQ",
+      a: "loreBolillasA",
+      href: "https://www.asale.org/damer/bolilla",
+      src: "Diccionario de americanismos (asale.org)",
+      hue: "teal",
+    },
   },
   // --- /bolillas
   // --- amigo

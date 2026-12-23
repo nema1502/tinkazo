@@ -193,6 +193,11 @@ describe("con la llave prendida", () => {
     const ip = otraIp();
     await correr(m, pedido("estado", { ip }));
     expect(m.espia.mock.calls.at(-1)?.[0]).toEqual({ ruta: "estado", pedido: null, sesion: SESION, anfitrion: "127.0.0.1", ip });
+    // El sitio que entiende el evento que cuenta como uno lo pide en la dirección. Cualquier otra cosa se ignora, como siempre.
+    await correr(m, pedido("estado", { ip, consulta: "?evento=1" }));
+    expect(m.espia.mock.calls.at(-1)?.[0]).toEqual({ ruta: "estado", pedido: null, sesion: SESION, anfitrion: "127.0.0.1", ip, evento: true });
+    await correr(m, pedido("estado", { ip, consulta: "?evento=2&otra=1" }));
+    expect(m.espia.mock.calls.at(-1)?.[0]).not.toHaveProperty("evento");
     await correr(m, pedido("sello"));
     expect(m.espia.mock.calls.at(-1)?.[0].pedido).toEqual({ cuenta: C, nonce: "7" });
   });

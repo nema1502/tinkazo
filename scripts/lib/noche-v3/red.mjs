@@ -2,8 +2,8 @@
  * Con qué red habla la noche (scripts/noche-v3.mjs): la de prueba y ninguna otra. Se le pregunta a la red quién es antes de crear una
  * cuenta o mandar nada, y a su contrato v3 qué código corre.
  */
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { HUELLA_DEL_V3 } from "../huella-v3.mjs";
 
@@ -34,9 +34,17 @@ export async function codigoDe(rpc, contrato) {
   return executable.type === "contractExecutableWasm" ? Buffer.from(executable.wasmHash.toXdr()).toString("hex") : null;
 }
 
-/** Donde se guardan las llaves nunca puede ser un repositorio: ni este ni otro. Devuelve la carpeta, entera. */
-export function carpetaAfuera(carpeta, { hay = existsSync } = {}) {
-  const entera = resolve(carpeta);
+/** La carpeta sin enlaces en el medio. Si todavía no existe, se sigue desde la primera de arriba que sí. */
+function sinEnlaces(entera, { hay, real }) {
+  for (let d = entera; ; d = dirname(d)) {
+    if (hay(d)) return join(real(d), relative(d, entera));
+    if (dirname(d) === d) return entera;
+  }
+}
+
+/** Donde se guardan las llaves nunca puede ser un repositorio: ni este ni otro, tampoco por un enlace. Devuelve la carpeta de verdad. */
+export function carpetaAfuera(carpeta, { hay = existsSync, real = realpathSync } = {}) {
+  const entera = sinEnlaces(resolve(carpeta), { hay, real });
   for (let d = entera; ; d = dirname(d)) {
     if (hay(join(d, ".git"))) throw new Freno(`las llaves no se guardan adentro de un repositorio (${d})`);
     if (dirname(d) === d) return entera;

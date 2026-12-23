@@ -1,6 +1,6 @@
 /**
- * Pinta la sección "Para creadores" de marca.html: la guía de CapCut, los diez guiones y, cuando el kit
- * está publicado (`KIT_PUBLICADO`), la lista de clips y de logos animados con sus enlaces de descarga.
+ * Pinta la sección "Para creadores" de marca.html: la guía de CapCut, los guiones y los logos
+ * animados con sus enlaces de descarga, y los clips cuando se pueden bajar (`KIT_PUBLICADO`).
  * Los datos están en `marca-creadores.ts`; los rótulos fijos, en `marca-creadores-textos.ts` (por `data-i`).
  */
 import { type Lang, getLang, onLangChange, texto } from "./idioma";
@@ -14,6 +14,7 @@ import {
   archivoGuion,
   archivoSubtitulos,
   guionComoTexto,
+  subtitulosSrt,
   pasosActuales,
   urlEjemplo,
   urlKit,
@@ -53,7 +54,7 @@ function pintarGuion(g: Guion, lang: Lang, abierto: boolean, estado: HTMLElement
   d.open = abierto;
   const clip = CLIPS.find((c) => c.juego === g.juego);
   const resumen = el("summary");
-  resumen.append(el("span", "cr-nombre", clip?.nombre[lang] ?? g.juego), el("span", "cr-titulo", g.titulo[lang]));
+  resumen.append(el("span", "cr-nombre", clip?.nombre[lang] ?? g.nombre?.[lang] ?? g.juego), el("span", "cr-titulo", g.titulo[lang]));
   d.append(resumen);
   const cuerpo = el("div", "cr-cuerpo");
   cuerpo.append(bloque(texto("crGancho"), el("p", "cr-gancho", g.gancho[lang])));
@@ -88,8 +89,12 @@ function pintarGuion(g: Guion, lang: Lang, abierto: boolean, estado: HTMLElement
   if (KIT_PUBLICADO) {
     if (clip) acciones.append(enlace(urlKit(clip.archivo), texto("crClipBajar"), clip.archivo));
     acciones.append(enlace(urlKit(archivoGuion(g, lang)), texto("crBajarGuion"), archivoGuion(g, lang)));
-    acciones.append(enlace(urlKit(archivoSubtitulos(g, "es")), texto("crSubEs"), archivoSubtitulos(g, "es")));
-    acciones.append(enlace(urlKit(archivoSubtitulos(g, "en")), texto("crSubEn"), archivoSubtitulos(g, "en")));
+  }
+  // Los subtítulos no muestran ningún juego: se bajan siempre. Con la cara nueva salen de acá mismo, porque los publicados son los de antes.
+  for (const [idioma, rotulo] of [["es", "crSubEs"], ["en", "crSubEn"]] as const) {
+    const archivo = archivoSubtitulos(g, idioma);
+    const href = KIT_PUBLICADO ? urlKit(archivo) : `data:text/plain;charset=utf-8,${encodeURIComponent(subtitulosSrt(g, idioma))}`;
+    acciones.append(enlace(href, texto(rotulo), archivo));
   }
   cuerpo.append(acciones);
   d.append(cuerpo);
@@ -153,7 +158,6 @@ export function iniciarCreadores(): void {
     const estado = document.getElementById("cr-estado");
     for (const d of raiz.querySelectorAll<HTMLDetailsElement>("details.cr-guion")) if (d.open && d.dataset.juego) abiertos.add(d.dataset.juego);
     for (const d of raiz.querySelectorAll<HTMLDetailsElement>("details.cr-guion")) if (!d.open && d.dataset.juego) abiertos.delete(d.dataset.juego);
-    // Lo que se baja solo se ofrece cuando los archivos están publicados.
     // La bajada promete clips solo cuando se pueden bajar.
     const bajada = raiz.querySelector<HTMLElement>("[data-i=crB], [data-i=crBListo]");
     if (bajada && KIT_PUBLICADO) {
@@ -163,11 +167,11 @@ export function iniciarCreadores(): void {
     const aviso = document.getElementById("cr-aviso");
     if (aviso) aviso.hidden = KIT_PUBLICADO;
     const descargas = document.getElementById("cr-descargas");
-    if (descargas) descargas.hidden = !KIT_PUBLICADO;
-    if (KIT_PUBLICADO) {
-      pintarClips(lang);
-      pintarLogos();
-    }
+    if (descargas) descargas.hidden = false;
+    pintarLogos();
+    const deClips = document.getElementById("cr-de-clips");
+    if (deClips) deClips.hidden = !KIT_PUBLICADO;
+    if (KIT_PUBLICADO) pintarClips(lang);
     const pasos = document.getElementById("cr-pasos");
     if (pasos) {
       pasos.replaceChildren();

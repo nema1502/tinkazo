@@ -92,9 +92,9 @@ describe("compartir el evento", () => {
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
   });
 
-  it("con la noche a la vista, Compartir y Copiar enlace mandan la dirección sin la bandera y con todo lo demás", async () => {
+  it("con la noche apagada, Compartir y Copiar enlace mandan la dirección sin ese parámetro y con todo lo demás", async () => {
     const antes = location.href;
-    history.replaceState(null, "", "/evento.html?lang=en&noche=1&theme=dark#abc");
+    history.replaceState(null, "", "/evento.html?lang=en&noche=0&theme=dark#abc");
     try {
       const escrito: string[] = [];
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void escrito.push(s) } });
@@ -112,7 +112,7 @@ describe("compartir el evento", () => {
       await vi.waitFor(() => expect(abiertas).toHaveLength(1));
       const texto = decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "");
       expect(texto).toContain(`${location.origin}/evento.html?lang=en&theme=dark#abc`);
-      expect(texto).not.toContain("noche=1");
+      expect(texto).not.toContain("noche=");
     } finally {
       history.replaceState(null, "", antes);
     }

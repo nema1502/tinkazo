@@ -473,6 +473,16 @@ export function toggleSound(): void {
 }
 
 /**
+ * Prende o calla el sonido de esta página sin cambiar lo que este navegador recuerda. El celular de quien mira nace callado:
+ * en una sala con parlante, cien teléfonos sonando medio segundo detrás son un eco (`juntos/celular.ts`).
+ */
+export function silenciarPorAhora(si: boolean): void {
+  muted = si;
+  if (muted) pistaCallar();
+  soundLabel();
+}
+
+/**
  * Avisa qué juego va a sonar, para que el banco baje sus archivos mientras la sala lee la tarjeta de "cómo se
  * juega". Sin audio, con ahorro de datos o sin los archivos, suena lo de siempre. `reinicia` es `false` cuando el
  * juego ya fue elegido por el sorteo y solo se asegura que esté (el motor de los juegos lo llama otra vez al arrancar).

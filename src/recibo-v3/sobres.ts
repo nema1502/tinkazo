@@ -31,6 +31,8 @@ export interface SobreLeido {
   readonly hashes: readonly string[];
   /** La llamada, si es la operación de la transacción y va directo al contrato. `null` si vino de otra forma. */
   readonly llamada: LlamadaDelSobre | null;
+  /** Llama a algún contrato, a este o a otro que por dentro lo pudo llamar. Un pago no llama a ninguno. */
+  readonly aUnContrato: boolean;
   /** Campos que vinieron en los argumentos y esta versión no conoce. El contrato los ignora (§9.5). */
   readonly deMas: readonly string[];
 }
@@ -97,7 +99,7 @@ export function leerSobre(sobre: string, frase: string, contrato: string): Sobre
       const { contractAddress, functionName, args } = op.func.invokeContract;
       if (Address.fromScAddress(contractAddress).toString() === contrato) llamada = llamadaDe(functionName.toString(), args, deMas);
     }
-    return { hashes, llamada, deMas };
+    return { hashes, llamada, aUnContrato: interior.operations.some((o) => o.type === "invokeHostFunction"), deMas };
   } catch {
     return null;
   }

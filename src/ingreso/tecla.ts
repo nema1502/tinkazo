@@ -6,6 +6,7 @@
  * los sorteos que quedan, si eligió Ahora no) lo anota el ingreso (`entrada.ts`) al abrir la herramienta y al entrar. Las acciones
  * de cada tecla también las pone el ingreso: hasta que bajó, la tecla no ofrece nada que no pueda hacer.
  */
+import type { EventoDeHoy } from "../evento-cuenta";
 import { ingresoPropioALaVista } from "./bandera";
 import { redDeLaLlave } from "../llave/bandera";
 import { teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type TeclaDelMomento, type ToqueDelMomento } from "./momento";
@@ -21,10 +22,11 @@ export const ETIQUETA_PROPIA = "Tinkazo";
  * sesión): con otra persona adentro no valen, y la tecla no usa lo de nadie más. `fallo` es la persona cuya última lectura volvió
  * sin una respuesta firme. El aparato y la red son de la página.
  */
-const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null } = {
+const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; evento: EventoDeHoy | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null } = {
   aparato: "sin-mirar",
   tipo: null,
   quedan: null,
+  evento: null,
   delMes: false,
   ahoraNo: false,
   redCaida: false,
@@ -62,9 +64,12 @@ export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
 /** Los sorteos oficiales que le quedan a esa persona, como se leyeron con la página quieta, o null si no se sabe o son de otra. */
 export const loQueLeQueda = (persona: string): number | null => (lecturas.de === persona ? lecturas.quedan : null);
 
+/** El evento de hoy de esa persona, si el servicio cuenta el evento entero como uno, o null si no lo hace, no se sabe o es de otra. */
+export const eventoLeido = (persona: string): EventoDeHoy | null => (lecturas.de === persona ? lecturas.evento : null);
+
 /** Olvida lo que se supo de quien estaba adentro (Salir, o entra otra persona). Lo de la página queda. */
 export function olvidarLecturas(): void {
-  Object.assign(lecturas, { quedan: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });
+  Object.assign(lecturas, { quedan: null, evento: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });
 }
 
 /** Hay un sello en curso: desde el toque de Sellar hasta que termina, bien o mal. Lo anota `freeze.ts`. */
@@ -191,8 +196,10 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
  * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
  * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas. `ofrecer-otra-forma` es
  * Sellar de otra forma, después de un sello que no salió (#792): la misma ventana, sin preparar lo que ya está preparado.
+ * `abrir-cupon` es Tengo un cupón de la ventana Oficial o Prueba (`src/ui/momentos/ventana-modo.ts`): la caja del cupón, a nombre de
+ * quien entró.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma" | "abrir-cupon";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
@@ -235,6 +242,7 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     llave: d.llave,
     aparato: lecturas.aparato,
     quedan: suyas ? lecturas.quedan : null,
+    evento: suyas ? lecturas.evento : null,
     delMes: suyas && lecturas.delMes,
     ahoraNo: (suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona)),
     redCaida: lecturas.redCaida,
@@ -259,15 +267,18 @@ const TEXTO: Readonly<Partial<Record<TeclaDelMomento, ClaveDelIngreso>>> = {
   navegador: "inTeclaNavegador",
   "recibir-del-mes": "inTeclaRecibir",
   sumar: "inTeclaSumar",
+  "en-prueba": "inTeclaPrueba",
   retomando: "inTeclaRetomando",
   reintentar: "inProbar",
 };
 
 /**
  * Escribe la tecla. Entrar la escribe la página (Entrar para sellar, con su `aria-disabled`): acá solo las demás. Devuelve si la
- * escribió.
+ * escribió. `conCuantos` es lo que dice la de pedir los del mes con su número (Dame mis 5 eventos), y lo pasa quien pinta
+ * (`freeze.ts`): este archivo no importa esos textos, porque la herramienta sin la bandera también lo importa y el armado tiene que
+ * poder sacarlo.
  */
-export function pintarLaTecla(btn: HTMLElement, tecla: TeclaDelMomento | null, idioma: "es" | "en"): boolean {
+export function pintarLaTecla(btn: HTMLElement, tecla: TeclaDelMomento | null, idioma: "es" | "en", conCuantos: string | null = null): boolean {
   const clave = tecla === "preparar" && tipoDelAparato() === "compu" ? "inTeclaCompu" : tecla ? TEXTO[tecla] : undefined;
   // Retomando tu cuenta espera: lo sabe también quien no ve la tecla. Sin `aria-disabled`, que la página usa para Entrar para sellar.
   if (tecla === "retomando") btn.setAttribute("aria-busy", "true");
@@ -278,10 +289,19 @@ export function pintarLaTecla(btn: HTMLElement, tecla: TeclaDelMomento | null, i
   }
   const antes = btn.dataset.momento;
   btn.dataset.momento = tecla;
-  btn.textContent = textoDelIngreso(clave, idioma);
+  btn.textContent = (tecla === "recibir-del-mes" ? conCuantos : null) ?? textoDelIngreso(clave, idioma);
   // Quien no ve la tecla también se entera de que dejó de sellar y por qué: se dice una vez, al cambiar.
   if (antes !== tecla && tecla === "reintentar") anunciar(textoDelIngreso("inNoLeimos", idioma));
   return true;
+}
+
+/**
+ * Si la tecla que se ve lleva a sellar con la cuenta del proveedor (Elegir tu cuenta para sellar): lo que se leyó de quien está adentro
+ * con la llave no dice cuántos sorteos entran por ese camino.
+ */
+export function sellaConOtraCuenta(): boolean {
+  const momento = typeof document === "undefined" ? undefined : document.getElementById("btn-freeze")?.dataset.momento;
+  return momento === "proveedor" || momento === "campana";
 }
 
 /** Lo que se tarda en escribir el anuncio: una región viva que cambia junto con otro cambio de la página se pierde. */

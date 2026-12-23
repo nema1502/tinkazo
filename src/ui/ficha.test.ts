@@ -399,7 +399,9 @@ describe("la hoja de la ficha", () => {
 
   it("con Sumar sorteos al lado, lo que queda va adentro del botón: un solo botón, la etiqueta queda para el lector de pantalla", () => {
     // La etiqueta se esconde a la vista sin salir del árbol de accesibilidad, solo si el botón que la sigue la lleva.
-    expect(css).toMatch(/\.cupo-linea\[data-corta\]:has\(\+ \.cupo-sumar\[data-corta\]:not\(\[style\*="none"\]\)\) \{[^}]*clip-path: inset\(50%\)/);
+    expect(css).toMatch(/\.cupo-linea\[data-corta\]:not\(\[data-caben\]\):has\(\+ \.cupo-sumar\[data-corta\]:not\(\[data-fuera\]\)\) \{[^}]*clip-path: inset\(50%\)/);
+    // Con cuántos sorteos entran, la línea se sigue viendo y dice solo eso: el botón no lo repite.
+    expect(css).toMatch(/\.cupo-linea\[data-corta\]\[data-caben\]::before \{ content: attr\(data-caben\); \}/);
     // El botón dice cuántos quedan con el más delante, y su nombre para el lector sigue siendo Sumar sorteos.
     expect(css).toMatch(/\.cupo-sumar\[data-corta\] \{[^}]*font-size: 0/);
     expect(css).toMatch(/\.cupo-sumar\[data-corta\]::after \{[^}]*content: attr\(data-corta\)/);
@@ -869,10 +871,10 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     await conVitrina();
     escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
     expect(app.game).toBe("sapo");
-    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 7));
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 8));
     escena().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(app.game).toBe("race");
-    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 7));
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 8));
   });
 
   it("al dar la vuelta, del primero al último, la carta entra del lado de la flecha que se tocó", async () => {

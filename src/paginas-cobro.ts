@@ -1,6 +1,7 @@
 import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_COBRO } from "./alta-textos-con-cobro";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
+import { conPalabrasDeEvento } from "./evento-palabras";
 import { getLang, onLangChange, textos, type Lang } from "./idioma";
 import { type RecargoQr, precios } from "./stellar/alta-api";
 import { type Oferta, type ProductoALaVenta, SIN_OFERTA, montoVisible, ofertaDe, recargoQrDe, varsDelProducto } from "./stellar/alta-oferta";
@@ -58,7 +59,7 @@ const poner = (texto: string, vars: Record<string, string>): string => Object.en
  * Lo que dice la fila de la venta por unidad, con los números del servidor tal cual: el título, el precio de un sorteo en
  * dólares digitales y de cuántos a cuántos se compran (con el paso, si no es de a uno), con los días.
  */
-export function textosDeLaFilaPorUnidad(p: ProductoALaVenta, l: Lang): { titulo: string; precio: string; detalle: string } | null {
+export function textosDeLaFilaPorUnidad(p: ProductoALaVenta, l: Lang, porEvento = false): { titulo: string; precio: string; detalle: string } | null {
   const u = p.unidad;
   if (!u) return null;
   const t = TEXTOS_COBRO[l];
@@ -66,22 +67,24 @@ export function textosDeLaFilaPorUnidad(p: ProductoALaVenta, l: Lang): { titulo:
   const precio = monto === "1" ? (t.prPaqUnidadPrecio1 as string) : poner(t.prPaqUnidadPrecio as string, { usdc: monto });
   const rango = poner((u.paso === 1 ? t.prPaqRango : t.prPaqRangoPaso) as string, { minimo: String(u.minimo), maximo: String(u.maximo), paso: String(u.paso) });
   const vale = p.dias === 1 ? (t.prPaqDia1 as string) : poner(t.prPaqDias as string, { dias: String(p.dias) });
-  return { titulo: t.prPaqUnidadT as string, precio, detalle: `${rango} ${vale}` };
+  return { titulo: (porEvento ? t.prPaqEventoT : t.prPaqUnidadT) as string, precio, detalle: `${rango} ${vale}` };
 }
 
 /** Una fila de la lista: para qué es, los sorteos y el precio, y por cuántos días valen. Todo con `textContent`. */
-function fila(doc: Document, p: ProductoALaVenta, l: Lang): HTMLLIElement {
+function fila(doc: Document, p: ProductoALaVenta, l: Lang, porEvento: boolean): HTMLLIElement {
   const t = TEXTOS_COBRO[l];
-  const unidad = textosDeLaFilaPorUnidad(p, l);
+  // Con el evento contado como uno, lo que se compra son eventos, también en un paquete de cantidad fija.
+  const decir = (texto: string): string => (porEvento ? conPalabrasDeEvento(texto, l) : texto);
+  const unidad = textosDeLaFilaPorUnidad(p, l, porEvento);
   const li = doc.createElement("li");
   li.className = "nota";
   li.dataset.producto = p.id;
   const nombre = doc.createElement("h3");
-  nombre.textContent = unidad ? unidad.titulo : p.id === "alta" ? (TEXTOS_ALTA_PAGO[l].pagoTitulo as string) : (TEXTOS_ALTA[l].cupoOfSumar as string);
+  nombre.textContent = unidad ? unidad.titulo : p.id === "alta" ? (TEXTOS_ALTA_PAGO[l].pagoTitulo as string) : decir(TEXTOS_ALTA[l].cupoOfSumar as string);
   const precio = doc.createElement("p");
   const fuerte = doc.createElement("strong");
   fuerte.style.color = "var(--ink)";
-  fuerte.textContent = unidad ? unidad.precio : poner(t.prPaqPrecio as string, varsDelProducto(p, l));
+  fuerte.textContent = unidad ? unidad.precio : decir(poner(t.prPaqPrecio as string, varsDelProducto(p, l)));
   precio.append(fuerte);
   const dias = doc.createElement("p");
   const vale = p.dias === 1 ? (t.prPaqDia1 as string) : poner(t.prPaqDias as string, { dias: String(p.dias) });
@@ -115,7 +118,7 @@ function pintarLineaDelQr(lista: HTMLElement, estado: EstadoDeLaLista, recargo: 
 }
 
 /** La lista y su línea, en el idioma de la página. */
-function pintarLista(lista: HTMLElement, estado: EstadoDeLaLista, oferta: Oferta, recargo: RecargoQr | null = null): void {
+function pintarLista(lista: HTMLElement, estado: EstadoDeLaLista, oferta: Oferta, recargo: RecargoQr | null = null, porEvento = false): void {
   const doc = lista.ownerDocument;
   const l = getLang();
   let linea = lista.parentElement?.querySelector<HTMLElement>("[data-paquetes-nota]") ?? null;
@@ -125,9 +128,10 @@ function pintarLista(lista: HTMLElement, estado: EstadoDeLaLista, oferta: Oferta
     lista.after(linea);
   }
   const productos = [...(oferta.alta ? [oferta.alta] : []), ...oferta.paquetes];
-  lista.replaceChildren(...(estado === "vendiendo" ? productos.map((p) => fila(doc, p, l)) : []));
+  lista.replaceChildren(...(estado === "vendiendo" ? productos.map((p) => fila(doc, p, l, porEvento)) : []));
   lista.hidden = estado !== "vendiendo";
-  linea.textContent = estado === "nada" ? (TEXTOS_COBRO[l].prPaqNada as string) : estado === "sin-respuesta" ? (TEXTOS_COBRO[l].prPaqSinRespuesta as string) : "";
+  const nada = TEXTOS_COBRO[l].prPaqNada as string;
+  linea.textContent = estado === "nada" ? (porEvento ? conPalabrasDeEvento(nada, l) : nada) : estado === "sin-respuesta" ? (TEXTOS_COBRO[l].prPaqSinRespuesta as string) : "";
   linea.hidden = estado === "vendiendo";
   // Una sola línea a la vista: sin nada que comprar, la de cómo se compra sobra.
   const ayuda = lista.closest("section")?.querySelector<HTMLElement>('[data-i="prPaqAyuda"]');
@@ -159,6 +163,8 @@ export async function montarCobro(o: OpcionesDelCobro): Promise<EstadoDeLaLista 
   let estado: EstadoDeLaLista = "nada";
   let oferta: Oferta = SIN_OFERTA;
   let recargo: RecargoQr | null = null;
+  // Si el servicio cuenta el evento entero como uno, lo que se compra es un evento (`evento-en-las-paginas.ts` dice el resto).
+  let porEvento = false;
   if (o.pago) {
     const r = await precios({ url: o.url !== undefined ? o.url : configDelPortero({ red: "mainnet" }).url, ...(o.fetch ? { fetch: o.fetch } : {}) }).catch(() => null);
     if (!r?.ok) estado = "sin-respuesta";
@@ -166,10 +172,11 @@ export async function montarCobro(o: OpcionesDelCobro): Promise<EstadoDeLaLista 
       oferta = ofertaDe(r);
       estado = oferta.alta || oferta.paquetes.length ? "vendiendo" : "nada";
       recargo = recargoQrDe(r, o.qr === true);
+      porEvento = r.datos.porEvento === true;
     }
   }
   const repintar = (): void => {
-    for (const lista of listas) pintarLista(lista, estado, oferta, recargo);
+    for (const lista of listas) pintarLista(lista, estado, oferta, recargo, porEvento);
   };
   repintar();
   onLangChange(repintar);
