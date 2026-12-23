@@ -13,8 +13,8 @@ import { HORIZON_URLS } from "./stellar/config";
 /**
  * Comprobar de verdad (verificar.html con los textos del armado y `verify.ts`), con y sin la noche completa a la vista.
  * De mentira solo lo que sale a la red: la revisión del sorteo (que la cadena lo atestigua), los otros sellos de la
- * cuenta y cualquier pedido. Con `?noche=1` dice qué tanda es, y la noche nunca cambia el color del veredicto: las tandas
- * hermanas las escribe quien arma el enlace. Sin la bandera no baja ni lee nada de la noche.
+ * cuenta y cualquier pedido. Dice qué tanda es, y la noche nunca cambia el color del veredicto: las tandas hermanas las
+ * escribe quien arma el enlace. Apagada con `?noche=0`, no baja ni lee nada de la noche.
  */
 
 const h = vi.hoisted(() => ({
@@ -173,7 +173,7 @@ const TANDAS = [raffle(4, -1200), raffle(5, 0), raffle(6, 1200)];
 
 describe("Comprobar con la noche a la vista", () => {
   it("un comprobante con sus tandas hermanas dice qué tanda es: Tanda 2 de 3 de este evento", async () => {
-    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
     await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
     expect(noche().hidden).toBe(false);
     expect(noche().querySelectorAll("li.check.falta")).toHaveLength(0);
@@ -184,13 +184,13 @@ describe("Comprobar con la noche a la vista", () => {
 
   it("la noche no cambia el color del veredicto: con un sorteo escondido de la misma cuenta, el mismo que sin la bandera", async () => {
     const conEscondido = [...TANDAS, raffle(7, 2400)];
-    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: conEscondido });
+    await abrir({ consulta: "?noche=0", hermanas: ["4", "5", "6"], sellos: conEscondido });
     await vi.waitFor(conSellos, { timeout: 20_000 });
     const sinLaBandera = clase();
     expect(sinLaBandera).toMatch(/^verdict /);
 
     vi.resetModules();
-    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: conEscondido });
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: conEscondido });
     await vi.waitFor(() => expect(noche().textContent).toContain("#7"), { timeout: 20_000 });
     expect(clase()).toBe(sinLaBandera);
     // Lo de esa noche va sin color: en Comprobar nada dice que falta.
@@ -198,7 +198,7 @@ describe("Comprobar con la noche a la vista", () => {
   });
 
   it("cambia de idioma con la página abierta y la noche pasa al inglés", async () => {
-    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
     await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
     const { setLang } = await import("./idioma");
     setLang("en");
@@ -209,7 +209,7 @@ describe("Comprobar con la noche a la vista", () => {
 
 describe("Comprobar sin la bandera", () => {
   it("con un comprobante del historial que trae sus tandas, no lee el historial de ninguna cuenta ni pinta Esa noche", async () => {
-    await abrir({ consulta: "", hermanas: ["4", "5", "6"], delHistorial: true });
+    await abrir({ consulta: "?noche=0", hermanas: ["4", "5", "6"], delHistorial: true });
     await vi.waitFor(() => expect(clase()).toMatch(/^verdict (ok|partial)$/), { timeout: 20_000 });
     expect(aHorizon()).toEqual([]);
     expect(noche().hidden).toBe(true);
@@ -218,14 +218,14 @@ describe("Comprobar sin la bandera", () => {
     // Con la bandera, el mismo comprobante sí lee el historial de la cuenta: la prueba ve esos pedidos cuando los hay.
     vi.resetModules();
     pedidos = [];
-    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], delHistorial: true });
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], delHistorial: true });
     await vi.waitFor(() => expect(alHistorialDeCuentas().length).toBeGreaterThan(0), { timeout: 20_000 });
     // Y el mismo vigía de arriba los ve: lo que mira sin la bandera es todo Horizon, no solo las cuentas.
     expect(aHorizon().length).toBeGreaterThan(0);
   });
 
   it("dice qué tanda es solo con la bandera: sin ella, Esa noche queda escondida y vacía", async () => {
-    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await abrir({ consulta: "?noche=0", hermanas: ["4", "5", "6"], sellos: TANDAS });
     await vi.waitFor(conSellos, { timeout: 20_000 });
     expect(noche().hidden).toBe(true);
     expect(noche().innerHTML).toBe("");

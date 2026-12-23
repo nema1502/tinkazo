@@ -50,7 +50,7 @@
     /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
     /^(turnos|varias)$/i.test((pide.get("modo") || "").trim());
-  const [PAPEL, TINTA, ACENTO] = oscuro ? ["#171126", "#f6efe2", "#ff5cb3"] : ["#fff6e9", "#191919", "#e93d9c"];
+  const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
   estilo.textContent = `
 [data-carga]{background:${PAPEL}}
@@ -61,9 +61,9 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
 [data-directo] body:not([data-vista]) main::before{content:"${CARGANDO}";display:block;padding:25vh 20px;text-align:center;font-size:20px;animation:vigia .3s 1.5s both}
 @keyframes vigia{0%{opacity:0}}
 #aviso-carga{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:${PAPEL};color:${TINTA};font:700 20px/1.4 system-ui,sans-serif;text-align:center}
-#aviso-carga.abajo{inset:auto 12px 12px;max-width:560px;margin:auto;flex-flow:wrap;gap:12px 20px;padding:14px;font-size:16px;border:3px solid ${TINTA}}
+#aviso-carga.abajo{inset:auto 12px 12px;max-width:560px;margin:auto;flex-flow:wrap;gap:12px 20px;padding:16px 16px 20px;font-size:16px;background:${PANEL};border:2px solid #0000;border-radius:20px;box-shadow:0 6px 30px #0006}
 #aviso-carga p{margin:0}
-#aviso-carga button{min-height:48px;padding:0 28px;font:800 18px system-ui,sans-serif;color:#191919;background:${ACENTO};border:3px solid ${TINTA};border-radius:0;box-shadow:3px 3px 0 ${TINTA};cursor:pointer}
+#aviso-carga button{min-height:48px;padding:0 28px;font:800 18px system-ui,sans-serif;color:#191919;background:#ff5cb3;border:2px solid #0000;border-radius:16px;box-shadow:0 6px 0 #a52f6e;cursor:pointer}
 #aviso-carga button:focus-visible{outline:3px solid ${TINTA};outline-offset:5px}
 #aviso-carga button:disabled{opacity:.6}`;
   d.head.append(estilo);

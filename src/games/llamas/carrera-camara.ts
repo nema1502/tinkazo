@@ -17,26 +17,24 @@
  * - **base**: hasta que se abre la recta manda la cámara del director del 2D, traducida a perspectiva (`camara3D`).
  * - **recta**: de costado, un poco adelante y baja, sobre un riel junto a la pista: la cámara viaja con el grupo de punta (el
  *   promedio de las cinco de adelante, nunca una sola llama) sin girar. Las finalistas miden de 150 px de alto en 1080 (`ALTO_RECTA`).
- * - **llegada** (de T − 3 s a T + 0,4 s): sin corte, el riel se vuelve la vista de la foto. En los 3 s la cámara gira de a poco hasta quedar
- *   perpendicular a la línea, sube un poco, se acerca `ACERCA_LLEGADA` veces y su punto mirado pasa del riel (que sigue al grupo) a la línea
- *   de la meta: a T mira la línea, de costado, y las que pelean se ven correr hasta ella con su nombre, en el orden en que van. No apunta a
- *   nadie: el riel es el promedio del grupo y la línea es la línea. De T a T + 0,4 s queda quieta: las llamas paran en la línea y se ve quién
- *   tiene la nariz adelante. El plano de frente de antes (un corte a la cámara de la meta, con lente largo) aplastaba la distancia: el público
- *   veía a las ocho «en fila, quietas» y a la ganadora salir de la nada.
- * - **foto** (de T + 0,4 s al golpe): la misma vista, y un acercamiento de `ACERCA_LLEGADA` a `FOTO_A` veces sobre las narices que llega
- *   justo cuando cae el golpe. La línea cae vertical en el centro de la pantalla (la cámara está en su plano), así que la nariz que la pasó
- *   primero se ve pasada en cualquier carril.
+ * - **llegada** (de T − 3 s a T): de frente. Un corte lleva la cámara detrás de la meta, baja y con lente largo, quieta, mirando a todas venir
+ *   hacia la línea: se ven las cabezas juntas, y con el lente largo y la cámara a ras unas décimas de cuerpo no se notan, así que no se puede decir
+ *   cuál va adelante. No apunta a nadie: encuadra los carriles de todas.
+ *   Antes el riel giraba de costado hasta la línea y la que iba primera se veía llegar tres segundos antes.
+ * - **foto** (de T al golpe): otro corte, de costado y en el plano de la línea, quieta: la escena está congelada (`foto-de-llegada.ts`). La línea cae
+ *   vertical, así que la nariz que la pasó primero se ve pasada en cualquier carril. El encuadre va corrido (`CORRE_FOTO`): los cuerpos llenan la
+ *   pantalla y la línea queda a la derecha del centro.
  * - **festejo** (del golpe en adelante): desde el golpe, la cámara se acerca a la ganadora hasta que mide `ALTO_FESTEJO` de la
  *   pantalla (300 px en 1080), en el tercio de abajo (el cartel va arriba), y después gira muy despacio.
  *
- * Los topes de movimiento (los verifica `carrera-camara.test.ts` cuadro a cuadro, salvo el corte declarado del celular y la foto):
+ * Los topes de movimiento (los verifica `carrera-camara.test.ts` cuadro a cuadro, salvo los cortes declarados: el de frente, el de la foto y el del celular):
  *
  * - **Giro**: el eje óptico gira `GIRO_MAX` (30 grados por segundo) como mucho. Los cambios de plano que no son cortes se hacen con una
  *   curva suave (cero en los extremos, pico de 1,5 veces el promedio) que dura lo que hace falta para que el pico quede en `GIRO_PICO`
  *   (24 grados por segundo): el resto del margen es para el giro de las órbitas que corren a la vez. El riel de la recta no gira.
  * - **Acercamiento**: la ampliación en el punto mirado (1 / (distancia por tangente de la mitad del campo)) cambia `ZOOM_MAX` (1,5 veces por
- *   segundo) como mucho, con el mismo reparto: pico de `ZOOM_PICO` (1,38 veces por segundo) en los cambios. La foto es la excepción
- *   declarada (`ZOOM_FOTO_MAX`): son 0,6 s y es el plano que la dirección pide que se acerque.
+ *   segundo) como mucho, con el mismo reparto: pico de `ZOOM_PICO` (1,38 veces por segundo) en los cambios. La foto no se
+ *   mueve.
  * - **Sin sacudón, sin desenfoque**: la cámara 3D no recibe el sacudón del golpe del 2D.
  */
 
@@ -44,7 +42,9 @@ import { LLAMA_ALTO, LLAMA_COLA, LLAMA_HOCICO } from "./carrera-forma";
 import { TAM3D, ZC, escala3D, type Pose3D } from "./carrera-3d-mapa";
 import { cabe, crecer, unir, type Caja, type Zona } from "../pixi/encuadre";
 import { PASOS_POR_SEGUNDO, pasoDe } from "./carrera-fichas-mov";
-import { PUESTOS_AL_90 } from "./carrera-marcha";
+import { CUERPO, PUESTOS_AL_90 } from "./carrera-marcha";
+import { ENSANCHE } from "./carrera-obstaculos";
+import { RECTA } from "./carrera-base";
 
 export type V3 = [number, number, number];
 
@@ -57,12 +57,6 @@ export const ZOOM_MAX = Math.log(1.5);
 /** El pico que se permite un cambio de plano: deja el 20 % para lo que gira o se acerca a la vez. */
 export const GIRO_PICO = 24 * RAD;
 export const ZOOM_PICO = 0.32;
-/**
- * La foto es la excepción de la dirección ("salvo la foto"): un acercamiento de 1,2 a 1,7 veces en los 0,6 s entre T + 0,4 s y el golpe.
- * Su pico no pasa de 1,1 en logaritmo por segundo (3 veces por segundo); si el golpe cae antes de lo que pide la dirección (hoy el foco
- * más rápido llega a T + 0,5 s), el acercamiento se acorta para no pasar de ahí.
- */
-export const ZOOM_FOTO_MAX = 1.1;
 /** Lo más rápido que corre el punto mirado cuando va a buscar al grupo, en alturas de llama por segundo. */
 export const VIAJE_MAX = 7;
 /** El pico de la curva suave es 1,5 veces su velocidad media. */
@@ -71,24 +65,27 @@ const PICO_SUAVE = 1.5;
 export const GLIDE_MIN = 1.4;
 
 /* --------------------------------------------------------------- las medidas */
-/** Alto de las finalistas en la recta, como fracción del alto de la pantalla: 0,153 son 165 px en 1080 (la meta pide 150 de mediana). */
-export const ALTO_RECTA = 0.155;
+/**
+ * Alto de las finalistas en la recta, como fracción del alto de la pantalla: lo menos (156 px en 1080, y la meta pide 150 de mediana) y lo más. Entre
+ * uno y otro la cámara se acerca todo lo que puede mientras entren todos los carriles enteros entre la cinta de arriba y el relator (`acercaRecta`).
+ */
+export const ALTO_RECTA = 0.145;
+export const ALTO_RECTA_MAX = 0.3;
 /** Lo mismo en el celular, parado: 90 px en 844 (la meta pide 70). */
 export const ALTO_RECTA_CEL = 0.108;
-/**
- * Cuánto se acerca la cámara en la llegada (de T − 3 s a T), en veces la ampliación de la recta: a T las finalistas miden hasta 1,6 veces lo de la
- * recta (unos 265 px en 1080; la meta pide de 200 a 450 de mediana en los últimos 3 s) y la foto sigue desde ahí hasta `FOTO_A`. Con 1,5 la mediana
- * quedaba en 198 px con 8 personas y en 195 con 18 (`medir-escala-carrera`, 8-nov-2026). En el celular parado entra poco a lo ancho (390 px): menos.
- */
-export const ACERCA_LLEGADA = 1.6;
-export const ACERCA_LLEGADA_CEL = 1.3;
-/**
- * Lo que la llegada deja libre arriba (la cinta y el nombre sobre la cabeza) y abajo, como fracción del alto de la pantalla, para que a T las cuatro de
- * adelante entren enteras; en la foto el pie puede quedar un poco fuera (lo que importa son las narices).
- */
-export const MARGEN_LLEGADA_ARRIBA = 0.17;
-export const MARGEN_LLEGADA_ABAJO = 0.04;
-export const MARGEN_FOTO_ABAJO = -0.12;
+export const ALTO_RECTA_CEL_MAX = 0.19;
+/** Entre qué alturas de la pantalla tiene que caber la recta, y qué parte del ancho puede ocupar el grupo, que se estira desde el medio de las cinco de adelante, en cuerpos (`ESTIRA_RECTA`). */
+export const ZONA_RECTA = { arriba: 0.22, abajo: 0.85, ancho: 0.88 } as const;
+export const ZONA_RECTA_CEL = { arriba: 0.31, abajo: 0.86, ancho: 0.94 } as const;
+export const ESTIRA_RECTA = { atras: 2.2, adelante: 1 } as const;
+/** Cuánto se acerca la foto, en veces la ampliación de la recta, si las cuatro entran en la pantalla. */
+export const FOTO_A = 1.9;
+export const FOTO_A_CEL = 1.5;
+/** Lo que la foto deja libre arriba y abajo, como fracción del alto de la pantalla: entran enteras las de todos los carriles, de las orejas a los pies. */
+export const MARGEN_LLEGADA_ARRIBA = 0.14;
+export const MARGEN_FOTO_ABAJO = 0.02;
+/** Cuánto se corre el encuadre de la foto a la derecha, en fracción del ancho: la línea no va en el medio, y la cámara sigue en su plano. */
+export const CORRE_FOTO = 0.2;
 /**
  * A qué altura mira la vista de la línea, en altos de llama desde el suelo. A media altura (0,5) lo que limitaba el acercamiento era el borde de
  * abajo (la llama del carril más cercano, que se ve más grande y más abajo, sacaba los pies) y arriba sobraba lugar; además, las de punta que
@@ -101,11 +98,8 @@ export const ALTO_FESTEJO = 0.31;
 /** A qué altura de la pantalla va el centro de la ganadora en el festejo (el cartel queda arriba). */
 export const Y_FESTEJO = 0.66;
 
-/** Cuánto antes de T empieza la llegada (el viaje del riel a la vista de la foto), y cuánto después de T empieza el acercamiento de la foto, en segundos. */
+/** Cuánto antes de T se corta a la vista de frente, en segundos. */
 export const LLEGADA_ANTES = 3;
-export const FOTO_DESPUES = 0.4;
-/** Hasta cuánto se acerca la foto (veces la ampliación de la recta): empieza en `ACERCA_LLEGADA`. */
-export const FOTO_A = 1.7;
 /**
  * Cuánto antes de abrirse la recta empieza a bajar la cámara. El viaje de la base al riel (más baja y más cerca) dura de 1,4 a 2,4 s por los
  * topes de giro y de acercamiento: si empezara recién al abrirse, durante el primer segundo y medio de la recta las finalistas se verían
@@ -127,13 +121,21 @@ const TOLERA_GOLPE = 0.25;
  * corto (0,55) son 0,09 s de juego.
  */
 const TOLERA_GOLPE_ANTES = 0.1;
+/** Lo que mide un cuerpo de la marcha, en anchos de pantalla. */
+const CUERPO_ANCHO = CUERPO * ENSANCHE * RECTA;
 /** Cuántas de adelante marcan el centro del riel de la recta. */
 export const GRUPO_RIEL = 5;
 
 /** Cómo mira cada plano: el costado desde donde se mira (`yaw`, adelante es positivo), qué tan baja (`pitch`) y el campo vertical. */
-export const FOV_RECTA = 28 * RAD;
-export const YAW_RECTA = 0.34;
-export const PITCH_RECTA = 0.2;
+export const FOV_RECTA = 20 * RAD;
+/**
+ * Casi de costado y no tan baja: con la cámara más adelante (0,36) y a ras (0,17) las ocho se apilaban en diagonal, en cuatro de cada diez pares la que iba
+ * adelante se veía atrás, y a uno de cada cinco jinetes lo tapaba la llama del carril de al lado.
+ */
+export const YAW_RECTA = 0.16;
+export const PITCH_RECTA = 0.23;
+/** El celular parado mira casi derecho de costado: en una pantalla angosta, a la que va adelante se la ve adelante (antes, uno de cada cuatro pares salía al revés). */
+export const YAW_RECTA_CEL = 0.03;
 /**
  * La foto mira desde más arriba que la recta: con la cámara casi a ras (0,1) la llama del carril de adelante quedaba gigante y cortada tapando la línea, y los
  * carriles no se escalonaban; con 0,3 se ven de arriba y se distingue quién cruza. El lente es más largo (`FOV_FOTO`) para lo mismo: la cámara queda más lejos
@@ -141,14 +143,31 @@ export const PITCH_RECTA = 0.2;
  */
 export const PITCH_FOTO = 0.3;
 export const FOV_FOTO = 20 * RAD;
+/**
+ * La vista de frente: el lente (largo: aplasta la distancia), a qué altura mira y cuánto lugar deja a los costados de los carriles que encuadra, en
+ * carriles. `MIRA_FRENTE_Y`, a qué altura del alto de una llama va el centro de la pantalla.
+ */
+export const FOV_FRENTE = 15 * RAD;
+export const PITCH_FRENTE = 0.075;
+export const PITCH_FRENTE_CEL = 0.11;
+export const AIRE_FRENTE = 0.8;
+/**
+ * De frente la pista se ve más angosta: los carriles quedan a esta parte del alto de una llama uno de otro (en el celular parado, más juntos). Con su
+ * ancho de siempre las ocho entraban diminutas. Se angosta el mundo entero alrededor del medio de los carriles, con el corte, y las llamas no.
+ */
+export const CARRIL_FRENTE = 0.56;
+export const CARRIL_FRENTE_CEL = 0.47;
+export const MIRA_FRENTE_Y = 0.72;
+/** En el celular parado sobra alto: las llamas van más abajo del medio, en esta fracción de la pantalla, y arriba entran sus nombres. */
+export const BAJA_FRENTE_CEL = 0.21;
 export const YAW_FESTEJO = 0.5;
 export const PITCH_FESTEJO = 0.15;
 /**
  * En un celular parado la pantalla es alta y angosta: con la cámara baja, los ocho carriles quedaban en una franja de un cuarto del alto y abajo,
- * pista vacía (se vio en las tiras). Más alta, los carriles se abren hacia abajo y llenan la pantalla (el alto de las llamas no cambia: la
- * distancia se calcula con el ángulo).
+ * pista vacía (se vio en las tiras). Más alta, los carriles se abren hacia abajo y llenan la pantalla. Con 0,36 a uno de cada
+ * cinco jinetes lo tapaba la llama del carril de al lado. Más alta que esto, los carriles piden tanto lugar que las llamas quedan chicas.
  */
-export const PITCH_RECTA_CEL = 0.45;
+export const PITCH_RECTA_CEL = 0.42;
 export const PITCH_FOTO_CEL = 0.35;
 export const PITCH_FESTEJO_CEL = 0.28;
 /**
@@ -160,8 +179,8 @@ export const RAMPA_CARTEL = (0.9 * 0.55) / 4;
 /** El giro lento del festejo y hasta dónde llega, en radianes por segundo y en radianes. */
 export const GIRO_FESTEJO = 0.035;
 export const GIRO_FESTEJO_TOPE = 0.22;
-/** La cámara de la recta lleva el grupo a este tanto del ancho de la pantalla desde la izquierda (0,5 es el centro): deja aire adelante. */
-export const COLOCA_GRUPO = 0.44;
+/** Cuánto se corre el grupo del centro de la pantalla en la recta, en anchos: queda un poco más de aire adelante. */
+export const CORRE_RECTA = -0.02;
 
 /* ------------------------------------------------------------------ proyección */
 const suave = (v: number): number => {
@@ -189,7 +208,7 @@ export function proyectar(pose: Pose3D, W: number, H: number, p: V3): { x: numbe
   const cy = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
   const prof = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
   const foco = H / 2 / Math.tan(pose.fov / 2);
-  return { x: W / 2 + (cx / prof) * foco, y: H / 2 - (cy / prof) * foco, prof };
+  return { x: W * (0.5 + (pose.corre ?? 0)) + (cx / prof) * foco, y: H / 2 - (cy / prof) * foco, prof };
 }
 
 /** Una finalista tal como la deja la escena: dónde pisa en el mundo 2D (píxeles) y de qué tamaño. */
@@ -231,6 +250,8 @@ interface Orbita {
 }
 interface Mira extends Orbita {
   m: V3;
+  /** Cuánto se corre el encuadre a la derecha, en fracción del ancho. Sin decir, nada. */
+  corre?: number;
 }
 
 const orbita = (yaw: number, pitch: number, dist: number, fov: number): Orbita => ({ yaw, pitch, lDist: Math.log(dist), lTg: Math.log(Math.tan(fov / 2)) });
@@ -242,7 +263,7 @@ const lMag = (o: Orbita): number => -(o.lDist + o.lTg);
 /** La pose de three.js para una mira: la cámara a `dist` del punto mirado, del costado `yaw` (adelante es +x), a la altura `pitch`. */
 export function poseDe(m: Mira): Pose3D {
   const d = distDe(m), ce = Math.cos(m.pitch);
-  return { pos: [m.m[0] + d * Math.sin(m.yaw) * ce, m.m[1] + d * Math.sin(m.pitch), m.m[2] + d * Math.cos(m.yaw) * ce], mira: [m.m[0], m.m[1], m.m[2]], fov: fovDe(m), giro: 0 };
+  return { pos: [m.m[0] + d * Math.sin(m.yaw) * ce, m.m[1] + d * Math.sin(m.pitch), m.m[2] + d * Math.cos(m.yaw) * ce], mira: [m.m[0], m.m[1], m.m[2]], fov: fovDe(m), giro: 0, ...(m.corre ? { corre: m.corre } : {}) };
 }
 
 /** De una pose a su mira (la cámara que viene de la base, con el vertical arriba): para empezar un cambio de plano desde donde está. */
@@ -268,6 +289,14 @@ export function ampliacionDe(p: Pose3D): number {
   return -Math.log(d * Math.tan(p.fov / 2));
 }
 
+/** Lo que se fija una vez para el final: entre qué carriles se mira, la vista de frente (y lo que mide ahí un carril) y el acercamiento de la foto. */
+interface Final {
+  z: number;
+  frente: Mira;
+  carrilPx: number;
+  veces: number;
+}
+
 /* --------------------------------------------------------------- el director */
 export type Plano = "base" | "recta" | "llegada" | "foto" | "festejo";
 
@@ -279,7 +308,7 @@ export interface Marco {
 
 export interface ConfigCamara {
   marco: Marco;
-  /** Cuándo se abre la recta, cuándo cruza la ganadora (T) y cuándo cae el golpe si no se mueve (T + lo que tarda el foco dividido por el ritmo, como en `crear.ts`). */
+  /** Cuándo se abre la recta, cuándo cruza la ganadora (T) y cuándo cae el golpe si no se mueve (T + lo que dura la foto dividido por el ritmo, como en `crear.ts`). */
   tAbre: number;
   tCrown: number;
   tGolpe: number;
@@ -308,6 +337,18 @@ export interface EntradaCamara {
    * falta. Sin él no se despeja nada.
    */
   bajoCartel?: number;
+  /**
+   * El borde de abajo de lo que se ve, en píxeles (encima del relator). Con él, desde el golpe la ganadora entra entera entre el cartel y ese borde: en
+   * el celular apaisado la banda es más baja que la llama del festejo y la cámara se aleja lo justo.
+   */
+  pisoCierre?: number;
+}
+
+export interface Angosta {
+  z: number;
+  k: number;
+  /** Cuánto mide un carril en la pantalla cuando empieza la vista de frente, en píxeles: después solo crece. Con eso se reparten los nombres. */
+  carrilPx: number;
 }
 
 export interface SalidaCamara {
@@ -315,7 +356,9 @@ export interface SalidaCamara {
   plano: Plano;
   /** Este cuadro es un corte declarado (de un plano a otro sin viaje, o un salto del reloj): los auditores no lo cuentan como giro. */
   corte: boolean;
-  /** Este cuadro es el acercamiento de la foto (el único con tope de acercamiento más alto). */
+  /** De frente, cuánto se angosta la pista alrededor de `z` (el medio de los carriles, en el mundo 3D): `k` por su ancho. */
+  angosta?: Angosta;
+  /** Este cuadro es de la foto: la escena está congelada y la cámara, quieta. */
   foto: boolean;
 }
 
@@ -342,17 +385,18 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
   // El alto de una llama de las finalistas en el mundo 3D, y el centro de los carriles a lo ancho de la pista.
   const hl = LLAMA_ALTO * carriles.esc * s * TAM3D;
   const zLanes = ((carriles.y0 + carriles.y1) / 2) * s * ZC;
+  /** Lo que mide un carril a lo ancho, y cuánto se angosta la pista de frente. */
+  const CARRIL = ((carriles.y1 - carriles.y0) / Math.max(1, carriles.n)) * s * ZC;
+  const angosta = { z: zLanes, k: Math.min(1, ((retrato ? CARRIL_FRENTE_CEL : CARRIL_FRENTE) * hl) / CARRIL) };
   const x3 = (c: Puesto): number => (c.x + ((LLAMA_HOCICO + LLAMA_COLA) / 2) * c.esc) * s;
   const z3 = (c: Puesto): number => c.y * s * ZC;
   const nariz = (c: Puesto): number => (c.x + LLAMA_HOCICO * c.esc) * s;
   const altoRecta = retrato ? ALTO_RECTA_CEL : ALTO_RECTA;
-  const acercaLlegada = retrato ? ACERCA_LLEGADA_CEL : ACERCA_LLEGADA;
+  const acercaFoto = retrato ? FOTO_A_CEL : FOTO_A;
   /** Las horas nominales de los hitos: no dependen de los cuadros que haya habido. */
   const tRecta = tAbre - RECTA_ANTES;
   const tLlegada = tCrown - LLEGADA_ANTES;
-  // La foto dura desde T + 0,4 s hasta el golpe; si el golpe llega antes (el foco del arco más rápido), la foto empieza a la mitad.
-  const tFoto = Math.min(tCrown + FOTO_DESPUES, tCrown + (cfg.tGolpe - tCrown) * 0.5);
-  const tGolpeNominal = Math.max(tFoto + 0.05, cfg.tGolpe);
+  const tGolpeNominal = Math.max(tCrown + 0.05, cfg.tGolpe);
 
   /** La distancia a la que una llama de alto `hl` mide `frac` del alto de la pantalla, mirada desde la altura `pitch` con el campo `fov`. */
   const distPara = (frac: number, pitch: number, fov: number): number => (hl * Math.cos(pitch)) / (2 * frac * Math.tan(fov / 2));
@@ -363,10 +407,41 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
   const pitchFoto = retrato ? PITCH_FOTO_CEL : PITCH_FOTO;
   const fovFoto = retrato ? FOV_RECTA : FOV_FOTO;
   const pitchFestejo = retrato ? PITCH_FESTEJO_CEL : PITCH_FESTEJO;
-  const ORB_RECTA = orbita(YAW_RECTA, pitchRecta, distPara(altoRecta, pitchRecta, FOV_RECTA), FOV_RECTA);
+  const yawRecta = retrato ? YAW_RECTA_CEL : YAW_RECTA;
+  /**
+   * El plano de la recta de esta pantalla y esta cantidad de carriles: el mayor acercamiento con el que entran enteras la del carril del fondo (con su
+   * nombre encima) y la del de adelante, y cuánto por encima del suelo mira para dejarlas en el medio de lo que queda libre.
+   */
+  const acercaRecta = (): { orb: Orbita; y: number; coloca: number } => {
+    const zona = retrato ? ZONA_RECTA_CEL : ZONA_RECTA, fondo = carriles.y0 * s * ZC + CARRIL - zLanes, frente = carriles.y1 * s * ZC - zLanes, cuerpo = CUERPO_ANCHO * W * s, largo = (LLAMA_HOCICO - LLAMA_COLA) * carriles.esc * s * TAM3D;
+    const probar = (alto: number): { orb: Orbita; y: number; coloca: number; entra: boolean } => {
+      const orb = orbita(yawRecta, pitchRecta, distPara(alto, pitchRecta, FOV_RECTA), FOV_RECTA);
+      let y = 0.55 * hl, sobra = 0, ancho = 0, coloca = 0.5;
+      for (let i = 0; i < 5; i++) {
+        const pose = poseDe({ ...orb, m: [0, y, 0] }), en = (p: V3): { x: number; y: number } => proyectar(pose, W, H, p);
+        const cabeza = en([0, hl, fondo]).y / H - zona.arriba, pie = zona.abajo - en([0, 0, frente]).y / H;
+        const xs = [fondo, frente].flatMap((z) => [-ESTIRA_RECTA.atras * cuerpo - largo / 2, ESTIRA_RECTA.adelante * cuerpo + largo / 2].map((x) => en([x, 0.5 * hl, z]).x / W));
+        sobra = cabeza + pie;
+        ancho = Math.max(...xs) - Math.min(...xs);
+        coloca = 1 - (Math.max(...xs) + Math.min(...xs)) / 2 + CORRE_RECTA;
+        // Lo que falta de un lado se le saca al otro.
+        y += (((cabeza - pie) / 2) * hl) / alto * -1;
+      }
+      return { orb, y, coloca, entra: sobra >= 0 && ancho <= zona.ancho };
+    };
+    let lo = altoRecta, hi = retrato ? ALTO_RECTA_CEL_MAX : ALTO_RECTA_MAX;
+    if (!probar(lo).entra) return probar(lo);
+    if (probar(hi).entra) return probar(hi);
+    for (let i = 0; i < 14; i++) {
+      const alto = (lo + hi) / 2;
+      if (probar(alto).entra) lo = alto;
+      else hi = alto;
+    }
+    return probar(lo);
+  };
+  const { orb: ORB_RECTA, y: MIRA_RECTA_Y, coloca: COLOCA_GRUPO } = acercaRecta();
   /** Medio ancho de la pantalla a la distancia de la recta, en unidades 3D: para colocar el grupo. */
   const mediaAnchoRecta = (distDe(ORB_RECTA) * Math.tan(FOV_RECTA / 2) * W) / H;
-  const MIRA_Y = 0.55 * hl;
 
   /** El centro del grupo de punta: el promedio de los cuerpos de las `k` de adelante (por la nariz). Nunca una sola. */
   const centroDelGrupo = (puestos: readonly Puesto[], k: number): { x: number; z: number } => {
@@ -398,8 +473,10 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
 
   /* ------------------------------------------------------------ el riel */
   const H_PASO = 1 / PASOS_POR_SEGUNDO;
+  /** Lo que el filtro del riel se queda atrás del grupo, en segundos: apunta esa misma parte más adelante, y así el grupo queda en su lugar de la pantalla. */
+  const ATRASO = 0.7;
   /** Un pasa-bajos suave (0,7 s) y con tope de velocidad: el riel acompaña al grupo sin tirones. Los dos, por paso de la grilla. */
-  const FILTRO_RIEL = 1 - Math.exp(-H_PASO / 0.7);
+  const FILTRO_RIEL = 1 - Math.exp(-H_PASO / ATRASO);
   const TOPE_RIEL = VIAJE_MAX * hl * H_PASO;
   /** El primer paso de la grilla en que existe el riel: el de la hora en que empieza la recta. */
   const kRecta = pasoDe(tRecta);
@@ -412,11 +489,11 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
   /** Dónde quiere estar el riel: el punto mirado va delante del centro del grupo lo justo para que el grupo quede a `COLOCA_GRUPO` del ancho (deja aire adelante). */
   const objetivoRiel = (puestos: readonly Puesto[]): V3 => {
     const g = centroDelGrupo(puestos, GRUPO_RIEL);
-    return [g.x + (0.5 - COLOCA_GRUPO) * 2 * mediaAnchoRecta, MIRA_Y, zLanes];
+    return [g.x + (0.5 - COLOCA_GRUPO) * 2 * mediaAnchoRecta, MIRA_RECTA_Y, zLanes];
   };
   /** El riel en el paso `k + 1` a partir del que tiene en el paso `k`, con el objetivo de la hora de ese paso. */
   const pasoRiel = (r: V3, k: number, en: (t: number) => readonly Puesto[]): V3 => {
-    const objetivo = objetivoRiel(en((k + 1) * H_PASO));
+    const objetivo = objetivoRiel(en((k + 1) * H_PASO + ATRASO));
     const sale: V3 = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
       const d = ((objetivo[i] as number) - (r[i] as number)) * FILTRO_RIEL;
@@ -436,7 +513,7 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
     let a = rielA, b = rielB;
     if (!a || k < rielK || k - rielK > REHACE_PASOS) {
       rielK = Math.max(kRecta, k - REHACE_PASOS);
-      a = objetivoRiel(en(rielK * H_PASO));
+      a = objetivoRiel(en(rielK * H_PASO + ATRASO));
       b = null;
     }
     while (rielK < k) {
@@ -452,7 +529,12 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
   }
 
   /** La mira del riel de la recta: la órbita fija con el punto mirado en el riel. */
-  const miraRecta = (t: number, en: (t: number) => readonly Puesto[]): Mira => ({ ...ORB_RECTA, m: rielEn(t, en) });
+  const miraRecta = (t: number, en: (t: number) => readonly Puesto[]): Mira => {
+    const m = rielEn(t, en), ahora = en(t);
+    // Con poca gente largan más grandes y llegan a su tamaño al entrar en su carril: mientras tanto la cámara queda más lejos en la misma medida.
+    const mas = ahora.length ? Math.max(1, ahora.reduce((a, c) => a + c.esc, 0) / ahora.length / carriles.esc) : 1;
+    return { ...ORB_RECTA, lDist: ORB_RECTA.lDist + Math.log(mas), m: [m[0], m[1] * mas, m[2]] };
+  };
 
   /**
    * La vista de la foto, a `veces` la ampliación de la recta: de costado, perpendicular a la línea, mirando la línea misma a `MIRA_LINEA_Y` del alto
@@ -460,22 +542,18 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
    * centro de la pantalla en todos los carriles: una nariz que la pasó se ve pasada esté en el carril que esté (mirando un punto antes de la línea,
    * la perspectiva la inclinaba y una nariz del carril de atrás parecía más atrás de lo que iba).
    */
-  const miraSobreLaLinea = (veces: number, z: number): Mira => ({ ...orbita(0, pitchFoto, distPara(altoRecta, pitchFoto, fovFoto) / veces, fovFoto), m: [metaX3, MIRA_LINEA_Y * hl, z] });
+  const miraSobreLaLinea = (veces: number, z: number): Mira => ({ ...orbita(0, pitchFoto, distPara(altoRecta, pitchFoto, fovFoto) / veces, fovFoto), m: [metaX3, MIRA_LINEA_Y * hl, z], corre: CORRE_FOTO });
 
   /**
-   * Lo que fija la vista de la llegada y de la foto, con las finalistas tal como están en la hora nominal en que empieza la llegada (no en el cuadro
-   * que cayó primero): las cuatro de adelante (`grupoFinal2D`, las mismas que encuadra el 2D; la ganadora es una de ellas en todas las rondas y
-   * cae parejo entre las cuatro) marcan la profundidad que se mira, el medio entre sus carriles, y el acercamiento es el mayor que las deja a todas
-   * enteras en la pantalla a T (de la cabeza al pie, debajo de la cinta de arriba) hasta `ACERCA_LLEGADA`; el de la foto, el mayor que deja sus
-   * cabezas a la vista hasta `FOTO_A`. Con las cuatro en carriles vecinos se acerca todo; repartidas de punta a punta de la pista, menos. No mira
-   * quién va adelante: solo en qué carriles corren.
+   * Lo que fija la vista de frente y la de la foto, con las finalistas tal como están en la hora nominal del corte (no en el cuadro que cayó primero):
+   * entran todas, no solo las que pelean, así nadie que llega corriendo se queda afuera de su llegada y la meta queda en el medio. De frente, a lo ancho
+   * entran con aire. En la foto, el acercamiento es el mayor que las deja enteras hasta `FOTO_A`. No mira quién va adelante: solo en qué carriles corren.
    */
-  function fijarLlegada(puestos: readonly Puesto[]): { z: number; veces: number; vecesFoto: number } {
-    const grupo = new Set(grupoFinal2D(puestos.map((c) => ({ q: c.persona, nariz: nariz(c) }))));
-    const zs = puestos.filter((c) => grupo.has(c.persona)).map(z3);
+  function fijarLlegada(puestos: readonly Puesto[]): Final {
+    const zs = puestos.map(z3);
     const zMin = zs.length ? Math.min(...zs) : zLanes, zMax = zs.length ? Math.max(...zs) : zLanes;
     const z = (zMin + zMax) / 2;
-    /** ¿A `veces` entran la cabeza (con su nombre arriba) y el pie de una llama parada en la línea en los dos carriles extremos del grupo? */
+    /** ¿A `veces` entran la cabeza (con su nombre arriba) y el pie de una llama parada en la línea en los dos carriles de las puntas? */
     const caben = (veces: number, arriba: number, abajo: number): boolean => {
       const pose = poseDe(miraSobreLaLinea(veces, z));
       for (const zz of [zMin, zMax]) {
@@ -496,40 +574,25 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
       }
       return lo;
     };
-    const veces = mayor(acercaLlegada, MARGEN_LLEGADA_ARRIBA, MARGEN_LLEGADA_ABAJO);
-    return { z, veces, vecesFoto: Math.max(veces, mayor(FOTO_A, MARGEN_LLEGADA_ARRIBA, MARGEN_FOTO_ABAJO)) };
+    // De frente: a la distancia en que todos los carriles, con su aire, llenan el ancho (y en una pantalla baja, el alto de una llama con su nombre).
+    const mitad = Math.max(((zMax - zMin) / 2 + AIRE_FRENTE * CARRIL) * angosta.k * (H / W), 1.35 * hl);
+    const frente: Mira = { ...orbita(Math.PI / 2, retrato ? PITCH_FRENTE_CEL : PITCH_FRENTE, mitad / Math.tan(FOV_FRENTE / 2), FOV_FRENTE), m: [metaX3, MIRA_FRENTE_Y * hl + (retrato ? 2 * BAJA_FRENTE_CEL * mitad : 0), angosta.z + (z - angosta.z) * angosta.k] };
+    const vista = poseDe(frente), lejos = puestos.length ? Math.min(...puestos.map(x3)) : metaX3;
+    const carrilPx = Math.abs(proyectar(vista, W, H, [lejos, hl, angosta.z + CARRIL * angosta.k]).x - proyectar(vista, W, H, [lejos, hl, angosta.z]).x);
+    return { z, frente, carrilPx, veces: mayor(acercaFoto, MARGEN_LLEGADA_ARRIBA, MARGEN_FOTO_ABAJO) };
   }
-  /** La vista de la llegada de esta ronda, fijada la primera vez que hace falta (siempre con las finalistas de la hora nominal). */
-  let llegada: { z: number; veces: number; vecesFoto: number } | null = null;
-  const llegadaDe = (en: (t: number) => readonly Puesto[]): { z: number; veces: number; vecesFoto: number } => (llegada ??= fijarLlegada(en(tLlegada)));
+  /** Las dos vistas del final de esta ronda, fijadas la primera vez que hacen falta (siempre con las finalistas de la hora nominal). */
+  let llegada: Final | null = null;
+  const llegadaDe = (en: (t: number) => readonly Puesto[]): Final => (llegada ??= fijarLlegada(en(tLlegada)));
 
-  /**
-   * La llegada: del riel (tal como viene, con su órbita de la recta) a la vista de la foto, con la curva suave de los cambios de plano en los
-   * `LLEGADA_ANTES` segundos antes de T. Todo a la vez y sin corte: el costado, la altura, el lente, la distancia y el punto mirado, que pasa del
-   * riel (que sigue al grupo hasta la línea) a la línea. Desde T es la vista de la foto, quieta, hasta que empieza el acercamiento.
-   */
-  function miraLlegada(t: number, en: (t: number) => readonly Puesto[]): Mira {
-    const r = mezclar(t, miraRecta(t, en));
-    const ll = llegadaDe(en);
-    const f = miraSobreLaLinea(ll.veces, ll.z);
-    const k = suave((t - tLlegada) / LLEGADA_ANTES);
-    // Desde T, la vista de la foto tal cual (sin la cuenta de la mezcla, que deja restos de redondeo): quieta hasta que empieza el acercamiento.
-    if (k >= 1) return f;
-    return {
-      m: [lerp(r.m[0], f.m[0], k), lerp(r.m[1], f.m[1], k), lerp(r.m[2], f.m[2], k)],
-      yaw: lerp(r.yaw, f.yaw, k), pitch: lerp(r.pitch, f.pitch, k), lDist: lerp(r.lDist, f.lDist, k), lTg: lerp(r.lTg, f.lTg, k),
-    };
-  }
+  /** La llegada, de frente: la cámara quieta y ellas que vienen. */
+  const miraLlegada = (en: (t: number) => readonly Puesto[]): Mira => llegadaDe(en).frente;
 
-  /** La foto: la misma vista de la llegada y un acercamiento sobre las narices (hasta `FOTO_A` veces la recta) que llega con el golpe. */
-  function miraFoto(t: number, en: (t: number) => readonly Puesto[]): Mira {
+  /** La foto: de costado, en el plano de la línea, quieta. */
+  const miraFoto = (en: (t: number) => readonly Puesto[]): Mira => {
     const ll = llegadaDe(en);
-    const dur = Math.max(0.05, tGolpeNominal - tFoto);
-    const u = suave((t - tFoto) / dur);
-    // El pico de la curva suave es 1,5 veces la velocidad media: el acercamiento de la foto se acorta si la ventana es chica.
-    const sube = Math.min(Math.log(ll.vecesFoto / ll.veces), (ZOOM_FOTO_MAX * dur) / PICO_SUAVE);
-    return miraSobreLaLinea(Math.exp(Math.log(ll.veces) + sube * u), ll.z);
-  }
+    return miraSobreLaLinea(ll.veces, ll.z);
+  };
 
   /** El festejo: la ganadora a `ALTO_FESTEJO` en el tercio de abajo, vista de tres cuartos, y un giro lento. */
   function miraFestejo(puestos: readonly Puesto[], ganadora: number, t: number): Mira {
@@ -550,26 +613,40 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
    * (`bajo`, en píxeles), sube la cámara entera lo que haga falta para que baje en la pantalla. Es un desplazamiento de toda la mira sin girar: el eje y el acercamiento no cambian. Entra de a poco desde el golpe
    * (`RAMPA_CARTEL`) porque el cartel entra desde cero. Función de la hora y de las posiciones, como todo lo demás.
    */
-  function bajoElCartel(m: Mira, puestos: readonly Puesto[], ganadora: number, t: number, golpe: number | null, bajo: number | undefined): Mira {
+  function bajoElCartel(m: Mira, puestos: readonly Puesto[], ganadora: number, t: number, golpe: number | null, bajo: number | undefined, piso: number | undefined): Mira {
     const c = puestos.find((p) => p.persona === ganadora);
     if (bajo === undefined || !c || golpe === null) return m;
     // Subir la mira `dy` en el mundo baja a todo lo que está a la profundidad de la ganadora `dy por foco / prof` píxeles; con la perspectiva (la cabeza no está
     // a la misma profundidad que el centro) no es exacto, así que se corrige con lo que sigue faltando.
-    const sube = (dy: number): { falta: number; escala: number } => {
-      const pose = poseDe({ ...m, m: [m.m[0], m.m[1] + dy, m.m[2]] });
+    const mide = (dy: number, lejos: number): { falta: number; sobra: number; alto: number; escala: number } => {
+      const pose = poseDe({ ...m, lDist: m.lDist + lejos, m: [m.m[0], m.m[1] + dy, m.m[2]] });
       const cab = cajaEnPantalla(pose, W, H, u, c);
-      return { falta: bajo - cab.y, escala: cab.prof > 0 ? (2 * cab.prof * Math.tan(pose.fov / 2)) / H : 0 };
+      const enElPiso = cajaEnPantalla(pose, W, H, u, { ...c, salto: 0 }), pie = enElPiso.y + enElPiso.alto;
+      return { falta: bajo - cab.y, sobra: piso === undefined ? -Infinity : pie - piso, alto: pie - cab.y, escala: cab.prof > 0 ? (2 * cab.prof * Math.tan(pose.fov / 2)) / H : 0 };
     };
-    let dy = 0;
-    for (let i = 0; i < 4; i++) {
-      const r = sube(dy);
-      if (i === 0 && !(r.falta > 0)) return m;
-      if (!(r.escala > 0) || Math.abs(r.falta) < 0.01) break;
-      dy += r.falta * r.escala;
+    // Si no entra entre el cartel y el piso, primero se aleja lo justo.
+    let lejos = 0;
+    if (piso !== undefined && piso > bajo) {
+      for (let i = 0; i < 4; i++) {
+        const { alto } = mide(0, lejos);
+        if (!(alto > (piso - bajo) * (i ? 1.0005 : 1))) break;
+        lejos += Math.log(alto / (piso - bajo));
+      }
     }
-    if (!(dy > 0)) return m;
-    // Entra de a poco desde el golpe: el cartel entra desde cero y la cámara no salta.
-    return { ...m, m: [m.m[0], m.m[1] + dy * suave((t - golpe) / RAMPA_CARTEL), m.m[2]] };
+    // Baja en la pantalla si la cabeza queda detrás del cartel; si no, sube si pisa por debajo de lo que se ve.
+    let dy = 0;
+    const r0 = mide(0, lejos), baja = r0.falta > 0;
+    if (baja || r0.sobra > 0) {
+      for (let i = 0; i < 4; i++) {
+        const r = i ? mide(dy, lejos) : r0, falta = baja ? r.falta : -r.sobra;
+        if (!(r.escala > 0) || Math.abs(falta) < 0.01) break;
+        dy += falta * r.escala;
+      }
+    }
+    if (dy === 0 && lejos === 0) return m;
+    // Entra desde el golpe, sin saltar: arranca rápido y termina despacio, porque el cartel crece desde cero en el centro y la alcanzaba en los primeros cuadros.
+    const x = Math.min(1, Math.max(0, (t - golpe + 1 / PASOS_POR_SEGUNDO) / RAMPA_CARTEL)), k = x * (2 - x);
+    return { ...m, lDist: m.lDist + lejos * k, m: [m.m[0], m.m[1] + dy * k, m.m[2]] };
   }
 
   /** Empieza un cambio de plano suave desde donde está la cámara ahora hasta `hasta`. */
@@ -590,6 +667,7 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
     return {
       m: [lerp(d.m[0], hasta.m[0], k), lerp(d.m[1], hasta.m[1], k), lerp(d.m[2], hasta.m[2], k)],
       yaw: lerp(d.yaw, hasta.yaw, k), pitch: lerp(d.pitch, hasta.pitch, k), lDist: lerp(d.lDist, hasta.lDist, k), lTg: lerp(d.lTg, hasta.lTg, k),
+      corre: lerp(d.corre ?? 0, hasta.corre ?? 0, k),
     };
   }
 
@@ -603,13 +681,13 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
   const planoEn = (t: number, golpe: number | null): Plano => {
     if (t < tRecta) return "base";
     if (t < tLlegada) return "recta";
-    if (t < tFoto) return "llegada";
+    if (t < tCrown) return "llegada";
     if (golpe === null || t < golpe) return "foto";
     return "festejo";
   };
 
   return {
-    hitos: () => ({ llegada: tLlegada, foto: tFoto }),
+    hitos: () => ({ llegada: tLlegada, foto: tCrown }),
     cuadro(e) {
       const { t, puestos } = e;
       const en = e.puestosEn ?? (() => puestos);
@@ -642,8 +720,9 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
             corte = true;
           }
         } else if (quiero === "llegada" || quiero === "foto") {
-          // La llegada sigue del riel y la foto sigue de la llegada: función de la hora, sin corte (salvo que el reloj haya saltado).
-          corte = salto;
+          // Los dos son cortes: el de frente, a tres segundos de la meta, y el de la foto, en el cruce, con el obturador.
+          cambio = null;
+          corte = true;
         } else {
           // El festejo: viaje suave desde la foto (tal como termina) hasta la ganadora; si se saltó, directo. El giro lento empieza igual que si
           // el viaje se hubiera hecho (`cambioDur`): una cámara nueva, o la que salta, queda donde estaría la que siguió la ronda.
@@ -655,7 +734,7 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
             cambio = null;
             corte = true;
           } else {
-            empezar(tFestejo, miraFoto(tFestejo, en), miraFestejo(en(tFestejo), e.ganadora, tFestejo));
+            empezar(tFestejo, miraFoto(en), miraFestejo(en(tFestejo), e.ganadora, tFestejo));
             if (salto) {
               cambio = null;
               corte = true;
@@ -666,9 +745,9 @@ export function crearCamara3D(cfg: ConfigCamara): Camara3D {
 
       /* ---- la mira del plano ---- */
       if (plano === "recta") return salida(mezclar(t, miraRecta(t, en)), "recta", corte);
-      if (plano === "llegada") return salida(miraLlegada(t, en), "llegada", corte);
-      if (plano === "foto") return salida(miraFoto(t, en), "foto", corte, true);
-      return salida(bajoElCartel(mezclar(t, miraFestejo(puestos, e.ganadora, t)), puestos, e.ganadora, t, golpe, e.bajoCartel), "festejo", corte);
+      if (plano === "llegada") return { ...salida(miraLlegada(en), "llegada", corte), angosta: { ...angosta, carrilPx: llegadaDe(en).carrilPx } };
+      if (plano === "foto") return salida(miraFoto(en), "foto", corte, true);
+      return salida(bajoElCartel(mezclar(t, miraFestejo(puestos, e.ganadora, t)), puestos, e.ganadora, t, golpe, e.bajoCartel, e.pisoCierre), "festejo", corte);
     },
   };
 }

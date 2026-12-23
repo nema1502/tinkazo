@@ -6,7 +6,7 @@
 import { horaTexto, textoDelPremio } from "./formato";
 import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import { CLAVES_DE_PASO, type PasoDeCampana, type TipoDePaso } from "./modelo";
-import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
+import { caja, conDestacado, marcoDelAviso, marcaDeTilde, paraSeguir, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta } from "./celular";
 import type { Lang } from "../idioma";
@@ -440,20 +440,9 @@ export function pintarResultado(
 ): void {
   const raiz = seccion(raizPrincipal, "#cmp-estado", `${clase} cmp-solo`);
   if (!raiz) return;
-  const hero = caja(lineas.problema ? "cmp-izq cmp-hero cmp-alerta" : "cmp-izq cmp-hero");
-  if (lineas.rotulos) hero.append(rotulosChicos(lineas.rotulos));
-  hero.append(llama());
+  const hero = marcoDelAviso(raiz, accion, lineas.problema, lineas.rotulos);
   titulo(hero, lineas.titulo);
   for (const linea of lineas.apoyo) parrafo(hero, linea, "cmp-apoyo");
-  raiz.append(hero);
-  if (!accion) return;
-  const barra = caja("cmp-accion");
-  const enlace = document.createElement("a");
-  enlace.className = "primary";
-  enlace.href = accion.enlace;
-  enlace.textContent = accion.texto;
-  barra.append(enlace);
-  raiz.append(barra);
 }
 
 /**
@@ -470,6 +459,6 @@ export function pintarTerminoSinResultado(raizPrincipal: HTMLElement, deps: Deps
       rotulos: [sustituir(deps.tx("cpTitulo"), { empresa: deps.campana.empresa.nombre })],
       apoyo: [deps.tx("cpPreguntaEnStand")],
     },
-    null,
+    paraSeguir(deps.tx, null),
   );
 }

@@ -149,7 +149,7 @@ describe("el último paso con la activación a la vista", () => {
     llenarHastaElFinal();
     expect(titulo()).toBe("Mandala a Tinkazo");
     expect(existe("#ccp-activar")).toBe(false);
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
 
   it("la demostración no activa nada: no guarda nada", () => {

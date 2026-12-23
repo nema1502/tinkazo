@@ -476,6 +476,21 @@ describe("con el ingreso propio y la sesión propia, como en producción", () =>
     expect(btn.dataset.momento).toBeUndefined();
   });
 
+  it("con el tope de la persona lleno desde otro aparato: su cuenta se vuelve a leer cuando el sello ya terminó, no en el medio", async () => {
+    await conLaCuentaDeEsteAparato();
+    h.desenlace = { tipo: "fallo", fallo: "F4b-mes", hasta: Date.now() + 3_600_000 };
+    await conElIngreso();
+    const tecla = await import("../ingreso/tecla");
+    // La lectura de verdad (`entrada.ts`) no hace nada en el momento del sorteo: se anota en cuál se pidió.
+    const enElMomento: boolean[] = [];
+    tecla.ponerAcciones({ releer: () => void enElMomento.push(tecla.enElMomento()) });
+    await paginaQuieta("llave");
+    const r = await tocarSellar({ llavePreparada: true });
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual(["F4b-mes"]);
+    expect(enElMomento).toEqual([false]);
+  });
+
   it("la tecla decía Sellar y la llave se olvidó en otra pestaña justo antes del toque: el toque no abre preparar, la tecla cambia y dice por qué", async () => {
     await conLaCuentaDeEsteAparato();
     await conElIngreso();

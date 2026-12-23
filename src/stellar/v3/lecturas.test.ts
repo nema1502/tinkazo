@@ -5,7 +5,7 @@ import { crearRpcRed } from "../rpc-red";
 import { escribir } from "./codigo";
 import type { RedV3 } from "./contrato";
 import ensayo from "./fixtures/ensayo.json";
-import { leerAperturaHecha, leerEvento, leerTanda, mirarEvento } from "./lecturas";
+import { leerAperturaHecha, leerEvento, leerEventos, leerTanda, mirarEvento } from "./lecturas";
 
 const red: RedV3 = { red: "testnet", contractId: ensayo.contrato, passphrase: "x", rpc: crearRpcRed("testnet", ["https://rpc.example.org/"]) };
 
@@ -43,6 +43,14 @@ const nombreDe = (f: xdr.ScMapEntry): string => (f.key.type === "scvSymbol" ? f.
 const cambiando = (nombre: string, val: xdr.ScVal) => (filas: xdr.ScMapEntry[]): xdr.ScMapEntry[] => filas.map((f) => (nombreDe(f) === nombre ? fila(nombre, val) : f));
 
 describe("lo que el contrato v3 guarda de un evento", () => {
+  it("varios eventos en un solo pedido, sin sus tandas. El que ya no está no viene", async () => {
+    const pedidos = conEntradas(ensayo.getLedgerEntries.entries);
+    const eventos = await leerEventos(red, [ensayo.evento, "77".repeat(32)]);
+    expect(pedidos.map((k) => k.length)).toEqual([2]);
+    expect([...eventos.keys()]).toEqual([ensayo.evento]);
+    expect(eventos.get(ensayo.evento)).toEqual((await leerEvento(red, ensayo.evento)).evento);
+  });
+
   it("el evento de ensayo con sus tres tandas, en un solo pedido y con el bloque del que salió", async () => {
     const pedidos = conEntradas(ensayo.getLedgerEntries.entries);
     const { bloque, evento, tandas } = await leerEvento(red, ensayo.evento);

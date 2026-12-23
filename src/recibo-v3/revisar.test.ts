@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readRoundAt } from "../protocol/v3/ronda";
 import type { AvisoV3 } from "../stellar/v3/avisos";
 import { CUENTA, NADIE, Noche, OTRO_CONTRATO, RedDeMentira, T0, firmaDeMentira, programaDe, type TandaCorta } from "./ayuda-de-pruebas";
 import type { Recibo, TandaDelRecibo } from "./recibo";
@@ -347,6 +348,101 @@ describe("un recibo falso cae por su paso y por ningún otro", () => {
     expect(colores({ estado: n.estado() })).toEqual(["verde", "amarillo"]);
   });
 
+  it("un cierre que no existe corta la revisión, y no tapa lo que está mal en lo demás", () => {
+    const n = noche();
+    const inventado = { hash: "ab".repeat(32) };
+    const mirar = (cambios: Partial<Recibo>, testigos: Partial<Testigos> = {}): string[] => {
+      const r = revisarRecibo(n.recibo({ cierre: inventado, ...cambios }), n.testigos(testigos));
+      return [r.color, ...r.problemas.map((p) => `${p.paso} ${p.tipo} ${p.parte} ${p.detalle}`)];
+    };
+    // Solo, falta: no lo tiene nadie. Que la red diga que cerró no lo contradice.
+    expect(mirar({})).toEqual(["amarillo"]);
+    expect(mirar({}, { estado: n.estado(), avisos: n.avisos })).toEqual(["amarillo"]);
+    // Las tandas se rehicieron todas: a un nombre agregado no lo selló ninguna.
+    expect(mirar({ lista: [...n.lista, "Juan Pérez"] })).toEqual(["rojo", "4 lista-cantidad null 13"]);
+    // Con una tanda de menos, la red cuenta las que hubo.
+    const corto = { tandas: n.tandas.slice(0, 2), lista: n.lista.slice(0, 12) };
+    expect(mirar(corto, { estado: n.estado() })).toEqual(["rojo", "9 mas-tandas null 3"]);
+    expect(mirar(corto, { avisos: n.avisos })).toEqual(["rojo", "9 mas-tandas null 3"]);
+  });
+
+  it("una tanda inventada no pasa: un evento cerrado ya no suma tandas, y con saber cuántas tuvo alcanza", () => {
+    const n = noche();
+    const inventado = { hash: "ab".repeat(32) };
+    const deMas = { tandas: [...n.tandas, { sello: inventado, firma: null, etiquetas: ["5. Auto"], sal: null }], lista: [...n.lista, "Persona inventada"] };
+    const mirar = (cambios: Partial<Recibo>, testigos: Partial<Testigos>): string[] => {
+      const r = revisarRecibo(n.recibo({ ...deMas, ...cambios }), n.testigos(testigos));
+      return [r.color, ...r.problemas.map((p) => `${p.paso} ${p.tipo} ${p.parte} ${p.detalle}`)];
+    };
+    const sinElCierre = new Map([...n.historial].filter(([h]) => h !== n.cierre?.hash));
+    const estado = n.estado();
+    const rojo = ["rojo", "9 menos-tandas null 3"];
+    expect(mirar({}, { estado, historial: sinElCierre })).toEqual(rojo);
+    expect(mirar({ cierre: null }, { avisos: n.avisos, historial: sinElCierre })).toEqual(rojo);
+    // Cuando la red ya no guarda el evento lo dice la transacción que lo cerró, aunque la revisión se haya parado antes de llegar a ella.
+    expect(mirar({}, {})).toEqual(rojo);
+    // Con un final inventado también, si el de verdad está en el historial. Y así se nota una tanda de menos.
+    expect(mirar({ cierre: inventado }, {})).toEqual(rojo);
+    expect(mirar({ cierre: inventado, tandas: n.tandas.slice(0, 2), lista: n.lista.slice(0, 12) }, {})).toEqual(["rojo", "9 mas-tandas null 3"]);
+    // Una que falló, o una con la que el historial contesta por otra, no dice nada.
+    const [hash, vista] = [...n.historial].find(([h]) => h === n.cierre?.hash) ?? [];
+    if (!hash || !vista) throw new Error("falta el cierre");
+    expect(mirar({ cierre: inventado }, { historial: new Map([...sinElCierre, [hash, { ...vista, salioBien: false }]]) })).toEqual(["amarillo"]);
+    expect(mirar({ cierre: inventado }, { historial: new Map([...sinElCierre, ["cd".repeat(32), vista]]) })).toEqual(["amarillo"]);
+    // Con el evento abierto pudo entrar recién: el nodo todavía no la vio.
+    const abierto = { ...estado, evento: estado.evento && { ...estado.evento, closed: false } };
+    expect(mirar({ cierre: null }, { estado: abierto, historial: sinElCierre })).toEqual(["amarillo"]);
+  });
+
+  it("un final que nunca se mandó no tapa las tandas que hubo, aunque se rehaga entero", () => {
+    const n = noche();
+    const corto = { tandas: n.tandas.slice(0, 2), lista: n.lista.slice(0, 12) };
+    const cierre = n.laRechazada({ metodo: "close", id: n.numero, args: { by: CUENTA, openedAt: T0, batches: 2, absent: [] } }, n.cierre?.hora ?? 0n);
+    const r = revisarRecibo(n.recibo({ ...corto, cierre }), n.testigos());
+    expect([r.color, r.problemas.map((p) => `${p.paso} ${p.tipo} ${p.parte} ${p.detalle}`)]).toEqual(["rojo", ["9 mas-tandas null 3"]]);
+  });
+
+  it("si no se pudo leer el sello del primer sorteo, su aviso no contradice: no se compara con la apertura", () => {
+    const n = new Noche().empezar([], null).seguir({ etiquetas: ["1. Taza"], llegan: LISTA }).terminar();
+    const hash = n.tandas[0]?.sello?.hash ?? "";
+    const r = revisarRecibo(conTanda(n.recibo(), 1, { sello: { hash } }), n.testigos({ avisos: n.avisos, historial: new Map([...n.historial].filter(([h]) => h !== hash)) }));
+    expect([r.color, r.problemas, r.faltas.map((f) => f.tipo)]).toEqual(["amarillo", [], ["sin-sobre"]]);
+    // Si fue en la apertura, sí: un aviso del primer sorteo en otra transacción es de otra cosa.
+    const m = noche();
+    const corrido = m.avisos.map((a) => (a.name === "sealed" && a.batch === 1 ? { ...a, tx: "cd".repeat(32) } : a));
+    expect(revisarRecibo(m.recibo(), m.testigos({ avisos: corrido })).problemas).toEqual([{ paso: 10, tipo: "avisos-distintos", parte: 1, detalle: "tx" }]);
+  });
+
+  it("el cierre de otra apertura del mismo número no cuenta las tandas de esta", () => {
+    const antes = new Noche().empezar(LISTA, { etiquetas: ["1. Taza"] }).terminar();
+    const despues = new Noche(T0 + 8_640_000n).empezar(LISTA, { etiquetas: ["1. Taza"] }).seguir({ etiquetas: ["2. Polera"] }).terminar();
+    expect(antes.numero).toBe(despues.numero);
+    const r = revisarRecibo(despues.recibo({ cierre: { hash: "ab".repeat(32) } }), despues.testigos({ historial: new Map([...antes.historial, ...[...despues.historial].filter(([h]) => h !== despues.cierre?.hash)]) }));
+    expect(r).toMatchObject({ color: "amarillo", problemas: [] });
+  });
+
+  it("si el último sello no existe, cuántos nombres selló lo dice la red: uno de más es rojo, y nadie sale con nombre", () => {
+    const n = noche();
+    const inventado = conTanda(n.recibo(), 3, { sello: { hash: "ab".repeat(32) } });
+    const conOtro = { ...inventado, lista: [...n.lista, "Persona inventada"] };
+    const soloElEvento = { ...n.estado(), tandas: [] };
+    for (const testigos of [{ estado: n.estado() }, { estado: soloElEvento }, { avisos: n.avisos }]) {
+      const r = revisarRecibo(conOtro, n.testigos(testigos));
+      expect([r.color, r.problemas]).toEqual(["rojo", [{ paso: 4, tipo: "lista-cantidad", parte: null, detalle: "13" }]]);
+      expect(r.tandas.flatMap((t) => t.premios.map((p) => p.persona)).filter((x) => x !== null)).toEqual([]);
+      // Con la lista que se selló no contradice nada: solo falta ese sello.
+      expect(revisarRecibo(inventado, n.testigos(testigos))).toMatchObject({ color: "amarillo", problemas: [] });
+    }
+  });
+
+  it("si la revisión se paró antes, un nodo que cuenta menos tandas no contradice: no se sabe si ya vio las otras", () => {
+    const n = noche();
+    const estado = n.estado();
+    const atrasado = { ...estado, evento: estado.evento && { ...estado.evento, closed: false, batches: 1 } };
+    const r = revisarRecibo(conTanda(n.recibo({ cierre: null }), 2, { sello: { hash: "ab".repeat(32) } }), n.testigos({ estado: atrasado }));
+    expect(r).toMatchObject({ color: "amarillo", problemas: [], faltas: [{ tipo: "sin-sobre", parte: 2 }] });
+  });
+
   it("hay uno por cada cosa que da rojo", () => {
     const vistos = new Set([...FALSOS.map(([, tipo]) => tipo), "fuera-de-orden", "lista-no-canonica", "dos-premios", "misma-persona"]);
     expect(Object.keys(PASO).filter((t) => !vistos.has(t))).toEqual([]);
@@ -505,6 +601,28 @@ describe("lo que quien organiza declaró queda en amarillo, con el recibo en ver
       expect(r).toMatchObject({ color: "verde", problemas: [] });
       expect(tipos(r.avisos)).toContain("otra-apertura");
     }
+  });
+
+  it("dos aperturas del mismo número conviven solo si la primera ya podía haber vencido: un día después de su plazo y de su último número", () => {
+    const n = noche();
+    const estado = n.estado();
+    const [primera] = estado.tandas;
+    const vence = T0 + 43_200n + 86_400n;
+    if (!estado.evento || !primera) throw new Error("falta el estado");
+    const con = (evento: object, tandas: object[] = []): string[] => {
+      const otro = { ...estado, bloque: 1, evento: { ...estado.evento, ...evento }, tandas } as NonNullable<Testigos["estado"]>;
+      return revisarRecibo(n.recibo(), n.testigos({ estado: otro })).problemas.map((p) => p.tipo);
+    };
+    // Una que se abrió después de la del recibo.
+    expect([con({ openedAt: vence - 1n }), con({ openedAt: vence })]).toEqual([["otra-apertura"], []]);
+    // Una de antes, con su plazo. Y con un número que nació después del plazo.
+    const antes = { openedAt: T0 - 864_000n };
+    expect([con({ ...antes, endsAt: T0 - 86_399n }), con({ ...antes, endsAt: T0 - 86_400n })]).toEqual([["otra-apertura"], []]);
+    const nace = (hora: bigint): object[] => [{ ...primera, round: readRoundAt(hora) }];
+    expect([con({ ...antes, endsAt: antes.openedAt }, nace(T0 - 86_000n)), con({ ...antes, endsAt: antes.openedAt }, nace(T0 - 90_000n))]).toEqual([["otra-apertura"], []]);
+    // Si el nodo ya había visto un sello del recibo y seguía mostrando la otra, la suya no estaba.
+    const vieja = { ...estado, evento: { ...estado.evento, ...antes, endsAt: antes.openedAt }, tandas: [] };
+    expect(revisarRecibo(n.recibo(), n.testigos({ estado: vieja })).problemas.map((p) => p.tipo)).toEqual(["otra-apertura"]);
   });
 
 });

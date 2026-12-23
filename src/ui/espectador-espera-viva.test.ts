@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   seguirVivo: vi.fn((..._a: unknown[]): any => ({ parar: () => undefined })),
 }));
 
+const aviso = vi.hoisted(() => ({ viene: vi.fn() }));
+vi.mock("./show/enganche", async (de) => ({ ...(await de<object>()), vieneUnShow: aviso.viene }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: (n: number) => n }));
 vi.mock("./vista-grande", () => ({ rechazarGrande: () => undefined }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => "no", soltarPantallaCompleta: () => undefined }));
@@ -134,6 +136,12 @@ describe("la espera del celular de quien mira", () => {
     expect(enLaLinea?.dataset.fase).toBe("casi");
     expect(enLaLinea?.querySelector(".ea-llama")).not.toBeNull();
     expect(sigue().querySelector(".cortina-puntos")).toBeNull();
+  });
+
+  it("avisa entre quiénes es apenas se abre, para que la espera y el juego salgan con sus muñecos", async () => {
+    aviso.viene.mockClear();
+    await abrir("?lang=es");
+    expect(aviso.viene.mock.calls).toEqual([[datos().n]]);
   });
 
   it("con el micro en el enlace hace el mismo viaje que la sala, con la lista que ya trae", async () => {

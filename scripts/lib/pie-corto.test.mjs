@@ -65,6 +65,12 @@ describe("el pie corto, para check-paginas", () => {
     expect(fallan(buena({ conEmpresas: false, cerrado: { ...buena().cerrado, aLaVista: cinco } }))).toEqual([]);
   });
 
+  it("con el blog a la vista cuenta uno más, y si no se ve, falta", () => {
+    const siete = [...buena().cerrado.aLaVista, "Blog"];
+    expect(evaluarPieCorto(buena({ conBlog: true, cerrado: { ...buena().cerrado, aLaVista: siete } }), { celular: true })[0]).toMatchObject({ ok: true, que: "siete enlaces a la vista y el resto plegado" });
+    expect(fallan(buena({ conBlog: true }))).toEqual(["siete enlaces a la vista y el resto plegado"]);
+  });
+
   it("falla si no hay un solo plegado o si no tiene nada adentro", () => {
     expect(fallan(buena({ plegados: 2 }))).toContain("seis enlaces a la vista y el resto plegado");
     expect(fallan(buena({ enlacesPlegados: 0 }))).toContain("seis enlaces a la vista y el resto plegado");

@@ -22,6 +22,7 @@
     "check:peso-paginas": "node scripts/peso-paginas.mjs",
     "check:tema-capturas": "node scripts/check-tema-capturas.mjs",
     "check:imagenes": "node scripts/check-imagenes.mjs",
+    "fotos": "node scripts/capturas-del-sitio.mjs",
     "check:glosario": "node scripts/check-glosario.mjs",
     "check:escritura": "node scripts/check-escritura.mjs",
     "check:verificacion": "node scripts/check-verificacion.mjs",
