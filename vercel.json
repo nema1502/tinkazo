@@ -87,6 +87,15 @@
       ]
     },
     {
+      "source": "/v/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/c/(.*)",
       "headers": [
         {
@@ -100,6 +109,10 @@
     {
       "source": "/c/:id",
       "destination": "/c.html"
+    },
+    {
+      "source": "/v/:id",
+      "destination": "/vivo.html"
     },
     {
       "source": "/blog",

@@ -238,12 +238,15 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     entrarElPodio();
   };
   addEventListener("resize", alCambiar);
+  // Lo que la página deja libre debajo del juego creció, o se achicó.
+  addEventListener("tinkazo:reserva", alCambiar);
   return {
     poner,
     palabra,
     coronar,
     soltar() {
       removeEventListener("resize", alCambiar);
+      removeEventListener("tinkazo:reserva", alCambiar);
       for (const q of personas.values()) clearTimeout(q.seFue);
       personas.clear();
       donde.classList.remove("mundo-corona");

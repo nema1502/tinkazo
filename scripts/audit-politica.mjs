@@ -320,6 +320,7 @@ async function principal() {
         await recorrer(browser, `página ${ruta}`, `${base}${ruta}${consulta}`, { pasos: bajarHastaElFinal });
       }
       await recorrer(browser, "enlace corto /c/abc123", `${base}/c/abc123`);
+      await recorrer(browser, "sorteo en vivo /v/abc123", `${base}/v/abc123`);
       await recorrer(browser, "una dirección que no existe", `${base}/no-existe`);
       await recorrer(browser, "portada en celular", `${base}/`, { celular: true, pasos: bajarHastaElFinal });
       await recorrer(browser, "página del celular en celular", `${base}/participar.html?demo=campana`, { celular: true, espera: 5000 });

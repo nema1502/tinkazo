@@ -1,0 +1,635 @@
+import { nombresDeLosEquipos, paraMostrar } from "../../equipos/etiquetas";
+import { getLang, t } from "../../i18n";
+import { formasDeNombres } from "../../games/formas-de-nombre";
+import { nombreDePersona } from "../../participaciones";
+import { clave, type Clave } from "../../personajes/clave";
+import { clavesDeLista } from "../../personajes/lista";
+import { figuraSvg } from "../../personajes/svg";
+import { premioSvg } from "../../premios-vivos/svg";
+import { app } from "../../state";
+import { esperaElegida, llegarAlJuego, pintarEspera, vestirEspera } from "../../ui/espera-viva/index";
+import { caravanaDe, cualMicro, pasajerosDe } from "../../ui/espera-viva/micro/ruta";
+import { claveDeLaEspera } from "../../ui/pasos";
+import { animar, boton, dibujar, nodo, pum, REBOTE } from "../../ui/mundo/piezas";
+import { pasarEnCuadritos } from "../../ui/show/cuadritos";
+import { decirQuienMira } from "../../ui/show/enganche";
+import type { AvisoDelShow } from "../../ui/show/momentos";
+import { ts } from "../../ui/show/textos";
+import { vibrar } from "../../vibrar";
+import type { Caras } from "../caras";
+import type { PorQueNoAbre, Vestido } from "../celular";
+import type { Pizarra } from "../pizarra";
+import { ponerElLugar } from "./fondo";
+import { bajarLaEscena, conPaciencia, listaDeTexto, loQueSalio, mandarMiFoto, pintarAQuienGano, premioDe, tablaDeTodos, type LoQueSalio } from "./gano";
+import { crearGrupo, type Grupo } from "./grupo";
+import { premiosALaVista } from "./premios";
+import { crearSoy, type SoyDelMundo } from "./soy";
+import type { Vestibulo } from "./vestibulo";
+
+/**
+ * El celular de cada persona, dentro del mundo (#773, #775): quién sos, tu personaje que te saluda, el viaje en el mismo micro que la
+ * sala con tu ventanilla marcada, el juego con tu nombre siempre abajo, y tu fiesta si te tocó.
+ *
+ * Es solo cómo se ve. Qué pasa, y a qué hora, lo decide `../celular.ts`, que llama a estas caras igual que a las de siempre
+ * (`../caras.ts`). Acá no se calcula ninguna hora ni se sabe quién gana antes de que la sala lo haya mostrado: el golpe lo avisa el
+ * show cuando ya coronó, y lo demás sale de lo ya mostrado (`gano.ts`).
+ *
+ * `#vivo[data-cara]` dice qué se ve: quien, hola, mira, viaje, linea, gano, todos y aviso.
+ */
+
+/** Hasta cuántas personas se cuida que no haya dos iguales, como en la herramienta. */
+const SIN_REPETIR = 300;
+/** Con el último premio de varios a la vista, cuánto se queda antes de que se vean todos juntos. */
+const TODOS_TRAS_MS = 7_500;
+/** Si el golpe fue hace menos que esto, la escena sigue desde donde el show la dejó. */
+const RECIEN_MS = 30_000;
+const PREMIOS_A_LA_VISTA = 4;
+/** Lo que el pie ocupa con la letra de siempre, y lo que lo separa de abajo con su canto (vivo.css). */
+const PIE = 84, BAJO_EL_PIE = 18;
+
+/** Qué se dice cuando el enlace no abre, y cómo seguir. Que ya terminó, solo si el servicio dijo que no está. */
+const NO_ABRE: Readonly<Record<PorQueNoAbre, readonly [string, string?]>> = {
+  incompleto: ["espEnlaceRoto"],
+  "no-esta": ["vvYaFue", "vvYaFueB"],
+  "no-se-entiende": ["vvNoAbre", "vvNoAbreB"],
+};
+
+type Cara = "quien" | "hola" | "mira" | "viaje" | "linea" | "gano" | "todos" | "aviso";
+
+export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => void }): Vestido {
+  const { capa } = v;
+  const pieza = <T extends HTMLElement>(sel: string): T => capa.querySelector<T>(sel) as T;
+  const cuerpo = pieza(".jv-cuerpo"), escena = pieza(".vv-escena"), fondo = pieza(".vv-fondo"), lugarDeSoy = pieza(".jv-soy-lugar");
+  const pie = pieza(".vv-pie"), pieFig = pie.querySelector(".vv-fig") as HTMLElement, pieNombre = pie.querySelector("b") as HTMLElement, pieDice = pie.querySelector(".vv-dice") as HTMLElement;
+  const reloj = nodo("p", "espera-reloj sr-only");
+  reloj.setAttribute("role", "status");
+  // Lo que el lector oye cuando el pie no está. Siempre en la página: lo que nace con su texto puesto no siempre se oye.
+  const oir = nodo("p", "sr-only vv-oir");
+  oir.setAttribute("role", "status");
+  capa.after(oir);
+  // El parlante espera a que haya quien lo oiga (`../celular.ts`): antes, el toque se perdía.
+  pieza(".jv-sonido").hidden = false;
+  let cara: Cara = "quien", puesta = "";
+  let pizarra: Pizarra | null = null;
+  /** Nace con la noche (`soy`, abajo): un enlace incompleto se dice antes de que la haya. */
+  let soy: SoyDelMundo;
+  let grupo: Grupo | null = null;
+  let cambiando = 0;
+  /** El último golpe del show: cuándo fue (reloj monótono) y de quiénes. */
+  let golpe: { t: number; nombres: readonly string[] } | null = null;
+  let salida: { clave: string; s: LoQueSalio; k: number | null; terminado: boolean; sigue: string; acciones: HTMLElement | null } | null = null;
+  let relojDeTodos = 0;
+  /** Lo que salió, si es del sorteo que corre ahora: el que sigue puede empezar con el resultado de antes todavía a la vista. */
+  const salidaDeAhora = (): typeof salida => (salida && salida.s.ganadores === app.drawn?.winners ? salida : null);
+  /** Lo último que pidió la espera, para volver a pintarla cuando la persona elige quién es. */
+  let espera: { cortada: boolean; orden: boolean; personas: number } | null = null;
+
+  const claves = (nombres: readonly string[]): ((n: string) => Clave | null) => {
+    const de = nombres.map(nombreDePersona), unicos = [...new Set(de)], ks = unicos.length > SIN_REPETIR ? unicos.map((n) => clave(n)) : clavesDeLista(unicos);
+    const mapa = new Map(unicos.map((n, i) => [n, ks[i] ?? null]));
+    return (n) => mapa.get(nombreDePersona(n)) ?? null;
+  };
+
+  /* ---------------------------------------------------------------- pasar de una cara a otra */
+
+  /** Pone una cara, si no es la que ya está. `como`: en cuadritos, como al pasar de nivel, o en el acto. */
+  function poner(cual: Cara, id: string, armar: () => void, como: "cuadritos" | "ya" = "cuadritos"): boolean {
+    const nueva = `${cual}:${id}`;
+    if (puesta === nueva) return false;
+    puesta = nueva;
+    window.clearTimeout(relojDeTodos);
+    const esta = ++cambiando;
+    const cambiar = (): void => {
+      // Mientras se cerraba la pantalla pasó otra cosa: vale la última.
+      if (esta !== cambiando) return;
+      if (cara === "viaje" && cual !== "viaje") llegarAlJuego();
+      cara = cual;
+      capa.dataset.cara = cual;
+      grupo = null;
+      escena.replaceChildren();
+      armar();
+      ponerLoDeLaEspera();
+      ponerElPie();
+    };
+    if (como === "ya" || capa.classList.contains("detras")) cambiar();
+    else void pasarEnCuadritos(cambiar);
+    return true;
+  }
+
+  /* ---------------------------------------------------------------- el pie: siempre se ve quién sos */
+
+  let pieTexto = "", altoDelPie = 0;
+  /** La lista entera, y cómo se lee cada persona adentro de ella. Se arma de nuevo cuando la lista cambia. */
+  let nombres: readonly string[] = [], formas: { de: readonly string[]; por: Map<string, string> } | null = null;
+  /**
+   * Cómo se lee uno mismo: el primer nombre y el primer apellido, como en el juego. Con otra persona de la lista que se leería igual,
+   * lo que las separa: cada quien tiene que saber que es ella.
+   */
+  const corto = (yo: string): string => {
+    if (formas?.de !== nombres) {
+      const personas = [...new Set(nombres.map(nombreDePersona))], equipos = new Set(nombresDeLosEquipos());
+      formas = { de: nombres, por: new Map(formasDeNombres(personas, (n) => equipos.has(n)).map((f, i) => [personas[i] as string, f.apellido])) };
+    }
+    return formas.por.get(nombreDePersona(yo)) ?? formasDeNombres([yo], (n) => nombresDeLosEquipos().includes(n))[0]?.apellido ?? yo;
+  };
+  let reserva = "";
+  /**
+   * El juego deja libre este lugar (`games/pixi/stage.ts`), así el nombre no tapa nada. Con la letra grande del teléfono el pie crece:
+   * se mide, y si el nombre y lo que hay que hacer no entran al lado van uno debajo del otro.
+   */
+  function acomodarElPie(): void {
+    if (!soy) return;
+    pie.classList.toggle("vv-largo", pieTexto.length > 24);
+    if (pie.scrollWidth > pie.clientWidth + 1) pie.classList.add("vv-largo");
+    if (pie.offsetHeight) altoDelPie = pie.offsetHeight;
+    const deja = soy.yo() === null ? "0px" : `${Math.max(PIE, altoDelPie + BAJO_EL_PIE)}px`;
+    if (deja === reserva) return;
+    reserva = deja;
+    document.documentElement.style.setProperty("--reserva-abajo", deja);
+    // El juego que ya está andando lo vuelve a leer.
+    dispatchEvent(new Event("tinkazo:reserva"));
+  }
+  if (typeof ResizeObserver === "function") {
+    // En el cuadro que sigue: acomodarlo le puede cambiar el tamaño, y el navegador se queja si pasa mientras avisa.
+    const mira = new ResizeObserver(() => requestAnimationFrame(acomodarElPie));
+    for (const x of [pie, pieNombre, pieDice]) mira.observe(x);
+  }
+  function ponerElPie(texto = pieTexto): void {
+    pieTexto = texto;
+    if (!soy) return;
+    const yo = soy.yo(), va = cara === "viaje" || cara === "linea" || capa.classList.contains("detras") || (cara === "gano" && !salida?.acciones);
+    pie.hidden = !va || (yo === null && !texto);
+    pie.classList.toggle("vv-sin-nombre", yo === null);
+    if (yo !== null && pieNombre.textContent !== corto(yo)) pieNombre.textContent = corto(yo);
+    if (yo !== null && pieNombre.dataset.de !== yo) {
+      pieNombre.dataset.de = yo;
+      dibujar(pieFig, figuraSvg(soy.clave(yo), "chico", "saluda"));
+    } else if (yo === null) {
+      delete pieNombre.dataset.de;
+      pieNombre.textContent = "";
+      pieFig.replaceChildren();
+    }
+    if (pieDice.textContent !== texto) {
+      pieDice.textContent = texto;
+      if (!pie.hidden) void animar(pieDice, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], 240);
+    }
+    // En un teléfono, lo largo va en su renglón, debajo del nombre.
+    acomodarElPie();
+    decirQueEsSuyo();
+  }
+  /**
+   * Con los botones de lo que salió el pie no está: lo suyo va arriba de ellos. Quien ganó sigue leyendo qué hacer. Quien no, se ve
+   * con su nombre, y que esta vez no le tocó.
+   */
+  function decirQueEsSuyo(): void {
+    const e = salida, caja = e?.acciones, yo = soy.yo(), gano = !!e && losMios(e.s).length > 0;
+    const no = e && caja && yo !== null && !gano && !e.s.turnos && e.s.nombres.some((n) => nombreDePersona(n) === nombreDePersona(yo)) ? yo : null;
+    const dice = no !== null ? `${corto(no)}. ${t("vvNoTeToco")}` : caja && gano ? loQueQueda(e.s) : "";
+    const antes = caja?.querySelector<HTMLElement>(".vv-suyo");
+    if (caja && (antes?.dataset.dice ?? "") !== dice) {
+      antes?.remove();
+      const linea = nodo("p", "vv-suyo", no === null ? dice : "");
+      linea.dataset.dice = dice;
+      if (no !== null) {
+        const fig = nodo("span", "vv-fig"), texto = nodo("span");
+        linea.classList.add("vv-no");
+        fig.setAttribute("aria-hidden", "true");
+        dibujar(fig, figuraSvg(soy.clave(no), "chico"));
+        texto.append(nodo("b", "", corto(no)), " ", t("vvNoTeToco"));
+        linea.append(fig, texto);
+      }
+      if (dice) caja.prepend(linea);
+    }
+    const oye = pie.hidden ? dice : "";
+    if (oir.textContent !== oye) oir.textContent = oye;
+  }
+
+  /** La ventana para mandar la foto del premio de antes no puede tapar el sorteo que sigue. */
+  const cerrarLoDeEncima = (): void => {
+    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) d.close();
+  };
+
+  /** El show avisa por dónde va. Los nombres llegan recién con el golpe, cuando ya se ven en la escena. */
+  const alShow = (e: Event): void => {
+    if (!capa.isConnected) return document.removeEventListener("tinkazo:show", alShow);
+    const a = (e as CustomEvent<AvisoDelShow>).detail;
+    // La escena de quien ganó, a mano antes del golpe: pedida recién ahí, la primera vez deja la pantalla oscura un instante.
+    if (a.momento === "entra" || a.momento === "corre") cerrarLoDeEncima();
+    if (a.momento === "entra") void bajarLaEscena().catch(() => undefined);
+    if (a.momento === "entra" || a.momento === "corre") ponerElPie(soy.yo() === null ? "" : t(losMios(salidaDeAhora()?.s).length ? "vvYaGanaste" : "vvVamos"));
+    if (a.momento !== "golpe") return;
+    golpe = { t: performance.now(), nombres: a.nombres ?? [] };
+    const yo = soy.yo(), mio = yo !== null && !!a.nombres?.some((n) => nombreDePersona(n) === nombreDePersona(yo));
+    if (mio && !salidaDeAhora()?.s.turnos) {
+      // El premio le cae en las manos un segundo después del golpe.
+      window.setTimeout(() => vibrar("cartel"), 1_250);
+      ponerElPie(t("vvTuyo"));
+    } else ponerElPie("");
+  };
+  document.addEventListener("tinkazo:show", alShow);
+  decirQuienMira(() => {
+    const yo = soy?.yo() ?? null;
+    return yo === null ? null : nombreDePersona(yo);
+  });
+
+  /* ---------------------------------------------------------------- la espera */
+
+  const barra = (texto: string): HTMLElement => {
+    const b = nodo("div", "vv-barra"), n = nodo("span", "vv-cuantos"), num = nodo("b");
+    n.append(num, nodo("i"));
+    n.lastElementChild?.setAttribute("data-ico", "equipos");
+    b.append(n, nodo("strong", "", texto));
+    return b;
+  };
+  const contarGente = (n: number): void => {
+    const caja = escena.querySelector<HTMLElement>(".vv-cuantos"), num = caja?.querySelector("b");
+    if (!caja || !num) return;
+    caja.hidden = n < 1;
+    if (num.textContent === String(n)) return;
+    if (num.textContent) pum(num);
+    num.textContent = String(n);
+    caja.setAttribute("aria-label", n === 1 ? t("vvUnaPersona") : t("vvPersonas").replace("{n}", String(n)));
+    caja.setAttribute("role", "img");
+  };
+  const ponerPremios = (): void => {
+    const caja = escena.querySelector<HTMLElement>(".vv-premios");
+    if (!caja || !pizarra) return;
+    const que = espera?.orden ? [] : premiosALaVista(pizarra.z ?? "", pizarra.w, getLang()), id = JSON.stringify(que);
+    if (caja.dataset.que === id) return;
+    caja.dataset.que = id;
+    caja.replaceChildren(
+      ...que.slice(0, PREMIOS_A_LA_VISTA).map((p, i) => {
+        const li = nodo("li"), cosa = nodo("span", "vv-cosa");
+        cosa.style.setProperty("--pv-pausa", `${-i * 0.9}s`);
+        dibujar(cosa, premioSvg(p.dibujo));
+        li.append(cosa);
+        if (p.cuantos > 1) li.append(nodo("em", "", `x${p.cuantos}`));
+        li.append(nodo("span", "vv-premio-n", p.nombre));
+        return li;
+      }),
+    );
+  };
+  const nota = (titulo: string, resto: string): HTMLElement => {
+    const n = nodo("p", "vv-nota");
+    n.setAttribute("role", "status");
+    n.append(nodo("b", "", titulo), " ", resto);
+    return n;
+  };
+  /** Quien toca su personaje lo hace saltar. */
+  const saltar = (f: HTMLElement): void => {
+    void animar(f, [{ transform: "none" }, { transform: "scale(1.06, .92)", offset: 0.2 }, { transform: "translateY(-14%) scale(.95, 1.07)", offset: 0.55 }, { transform: "scale(1.05, .94)", offset: 0.85 }, { transform: "none" }], 480, { easing: "ease-in-out", fill: "none" });
+    vibrar([12]);
+  };
+  const enGrande = (yo: string): HTMLElement => {
+    const f = nodo("div", "vv-yo");
+    figurar(f, yo);
+    return f;
+  };
+  /** Con la lista a mano su figura puede cambiar, para que no haya dos iguales. */
+  function figurar(f: HTMLElement, yo: string): void {
+    const k = String(soy.clave(yo));
+    if (f.dataset.clave === k) return;
+    f.dataset.clave = k;
+    dibujar(f, figuraSvg(soy.clave(yo), "grande", "saluda"));
+  }
+
+  const saludar = (h: HTMLElement, yo: string): void => {
+    const dice = corto(yo), [primero = yo, ...resto] = dice.split(" ");
+    if (h.dataset.dice === dice) return;
+    h.dataset.dice = dice;
+    h.replaceChildren(nodo("small", "", t("vvHola")), " ", nodo("b", "", primero), ...(resto.length ? [" ", nodo("span", "", resto.join(" "))] : []));
+  };
+
+  function verEspera(): void {
+    if (!espera) return;
+    const { cortada } = espera, estado = soy.estado(), yo = soy.yo();
+    if (estado === "pregunta") {
+      poner("quien", "", () => void escena.append(nodo("ul", "vv-premios")), puesta === "" ? "ya" : "cuadritos");
+    } else if (estado === "hola" && yo !== null) {
+      poner("hola", `${yo}:${cortada}`, () => {
+        const dice = nodo("div", "vv-dice-hola"), h = nodo("h1", "jv-soy-hola");
+        saludar(h, yo);
+        dice.append(h);
+        const iguales = soy.iguales();
+        if (cortada) dice.append(nota(t("jvCorte"), t("jvCorteB")));
+        else dice.append(nodo("p", "vv-nota", iguales > 1 ? t("jvDosIguales").replace("{n}", String(iguales)) : t("jvHolaB")));
+        const f = enGrande(yo);
+        f.addEventListener("click", () => saltar(f));
+        escena.append(dice, nodo("ul", "vv-premios"), f, barra(t("vvAdentro")));
+        void animar(f, [{ transform: "translateY(100%) scale(.9, 1.12)" }, { transform: "translateY(-5%) scale(.97, 1.04)", offset: 0.55 }, { transform: "scale(1.04, .96)", offset: 0.78 }, { transform: "none" }], 620, { delay: 260, easing: "ease-out" });
+      });
+    } else {
+      poner("mira", String(cortada), () => {
+        const dice = nodo("div", "vv-dice-hola"), h = nodo("h1", "", t(cortada ? "jvCorte" : "jvEspera"));
+        dice.append(h, nodo("p", "vv-nota", t(cortada ? "jvCorteB" : "jvEsperaB")));
+        const g = nodo("div", "vv-grupo");
+        g.setAttribute("aria-hidden", "true");
+        escena.append(dice, nodo("ul", "vv-premios"), g, barra(t("vvAdentro")));
+        // Está siempre de noche: el lugar de atrás va oscuro en los dos temas.
+        grupo = crearGrupo(g, { noche: () => true });
+        ponerGrupo();
+      });
+    }
+    ponerLoDeLaEspera();
+  }
+  /** La gente, los premios y su figura de ahora, en la cara que esté: cambian sin rehacerla. */
+  function ponerLoDeLaEspera(): void {
+    if (!espera) return;
+    contarGente(espera.personas);
+    ponerPremios();
+    const f = escena.querySelector<HTMLElement>(".vv-yo"), yo = soy.yo();
+    if (f && yo !== null) figurar(f, yo);
+    const h = escena.querySelector<HTMLElement>(".jv-soy-hola");
+    if (h && yo !== null) saludar(h, yo);
+  }
+  const ponerGrupo = (): void => grupo?.poner([...new Set(nombres.map(nombreDePersona))].map((n) => ({ nombre: n, clave: soy.clave(n) })));
+  addEventListener("resize", () => grupo?.medir());
+
+  /* ---------------------------------------------------------------- lo que salió */
+
+  /** Lo que se puede hacer cuando ya salió todo. Los botones llevan las marcas de siempre: `../celular.ts` les conecta lo suyo. */
+  const armarAcciones = (mia: LoQueSalio | null): HTMLElement => {
+    const caja = nodo("div", "vv-acciones");
+    const uno = (clase: string, ico: string, marca: string, texto: string): HTMLButtonElement => {
+      const b = boton(clase, ico);
+      if (marca) b.setAttribute(marca, "");
+      b.textContent = texto;
+      caja.append(b);
+      return b;
+    };
+    if (mia) ponerMiFoto(caja, mia);
+    uno(mia ? "vv-boton" : "vv-tecla", "compartir", "data-compartir", t("cmpBtn"));
+    uno("vv-boton", "ver", "data-otra-vez", t("espVerDeNuevo"));
+    uno("vv-boton", "oficial", "data-comprobar", t("jvComprobar"));
+    const aviso = nodo("p", "espectador-aviso");
+    aviso.setAttribute("role", "alert");
+    caja.append(aviso);
+    return caja;
+  };
+  /** Los lugares que ya se vieron y son de quien mira. */
+  const losMios = (s: LoQueSalio | undefined): number[] => {
+    const yo = soy.yo();
+    return !s || yo === null || s.turnos ? [] : s.vistos.filter((k) => nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? "") === nombreDePersona(yo));
+  };
+  function ponerMiFoto(caja: HTMLElement, s: LoQueSalio): void {
+    const yo = soy.yo(), [k] = losMios(s).slice(-1), l = pizarra?.d;
+    if (yo === null || k === undefined) return;
+    const b = boton("vv-tecla", "compartir");
+    b.dataset.miFoto = "";
+    b.textContent = t("vvMandarMia");
+    b.addEventListener("click", () => void mandarMiFoto(s, nombreDePersona(yo), premioDe(s, k), l?.net).catch(() => {
+      const aviso = capa.querySelector(".espectador-aviso");
+      if (aviso) aviso.textContent = t("espCompartirFallo");
+    }));
+    caja.prepend(b);
+  }
+
+  /** Cuándo fue el golpe de esto, si se vio acá recién. El del premio anterior no vale: la sala pudo saltar el show de este. */
+  const elGolpeDe = (s: LoQueSalio): number | null => {
+    if (!golpe || performance.now() - golpe.t >= RECIEN_MS) return null;
+    const son = new Set(golpe.nombres.map(nombreDePersona));
+    return (s.recien === null ? s.vistos : [s.recien]).some((k) => son.has(nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? ""))) ? golpe.t : null;
+  };
+
+  const loQueQueda = (s: LoQueSalio): string => {
+    const mios = losMios(s), faltan = s.total - s.vistos.length;
+    if (salida?.k !== null && salida?.k !== undefined && mios.includes(salida.k)) return t("vvTuyo");
+    if (mios.length) return t("vvYaGanaste");
+    if (faltan <= 0 || s.turnos) return soy.yo() === null ? "" : t("vvGracias");
+    return faltan === 1 ? t("vvQuedaUno") : t("vvQuedan").replace("{n}", String(faltan));
+  };
+
+  function verTodos(): void {
+    const e = salida;
+    if (!e) return;
+    poner("todos", e.clave, () => {
+      const h = nodo("h1", "vv-t", e.s.turnos ? t("turnsResultTitle") : ts("ganaron")), donde = nodo("div", "vv-tabla"), sigue = nodo("p", "jv-sigue", e.sigue);
+      sigue.setAttribute("role", "status");
+      donde.tabIndex = 0;
+      escena.append(h, donde, sigue);
+      e.acciones?.querySelector(".vv-ver-todos")?.remove();
+      if (e.acciones) escena.append(e.acciones);
+      const ponerla = (lista: HTMLElement): void => {
+        donde.replaceChildren(lista);
+        // Lo suyo, desde arriba: en una pantalla muy baja no entra entero, y el nombre va primero. Por su lugar y no por dónde se la
+        // ve: la fila todavía está entrando desde abajo.
+        const suyo = lista.querySelector<HTMLElement>(".soy");
+        if (!suyo) return;
+        donde.scrollTop = suyo.offsetTop - lista.offsetTop - 6;
+        // En una pantalla baja se desplaza todo, y no la lista (noche.css): lo justo para que lo suyo se vea entero.
+        if (donde.scrollHeight <= donde.clientHeight + 1) cuerpo.scrollTop = suyo.offsetTop + suyo.offsetHeight + 12 - cuerpo.clientHeight;
+      };
+      // Los nombres ya, escritos. Con sus personajes, en cuanto está el show, que casi siempre ya bajó: ni se llega a ver el cambio.
+      ponerla(listaDeTexto(e.s, soy.yo()));
+      void conPaciencia(() => tablaDeTodos(e.s, soy.yo()), () => donde.isConnected).then((tabla) => tabla && donde.isConnected && ponerla(tabla));
+    });
+    ponerMarca();
+  }
+  /** Quien se buscó con el resultado a la vista, y ganó, se entera acá. */
+  const ponerMarca = (): void => {
+    const e = salida;
+    if (!e?.acciones || !losMios(e.s).length || e.acciones.querySelector("[data-mi-foto]")) return;
+    ponerMiFoto(e.acciones, e.s);
+    e.acciones.querySelector(".vv-tecla[data-compartir]")?.classList.replace("vv-tecla", "vv-boton");
+  };
+
+  const verGano = (e: NonNullable<typeof salida>, k: number, desde: number | null): void => {
+    const linea = e.s.nombres[e.s.ganadores[k] ?? -1] ?? "", quien = nombreDePersona(linea), mia = losMios(e.s).includes(k);
+    poner("gano", e.clave, () => {
+      const p = nodo("h1", "sr-only espectador-ganadores"), li = nodo("span", "", quien), premio = premioDe(e.s, k);
+      p.append(`${ts(mia ? "ganasteYa" : "gano")} `, li, premio ? `, ${premio}` : "");
+      escena.append(p);
+      if (e.acciones) {
+        escena.append(e.acciones);
+        if (e.s.total > 1) {
+          // Los que faltan ver juntos: en unos segundos solos, o con un toque.
+          const ver = boton("vv-boton vv-ver-todos", "equipos");
+          ver.textContent = t("vvVerTodos");
+          ver.addEventListener("click", verTodos);
+          e.acciones.append(ver);
+        }
+      } else if (mia) {
+        const caja = nodo("div", "vv-acciones vv-sola");
+        ponerMiFoto(caja, e.s);
+        escena.append(caja);
+      }
+      void pintarAQuienGano(escena, e.s, k, desde).catch(() => verTodos());
+    }, desde !== null ? "ya" : "cuadritos");
+    if (e.terminado && e.s.total > 1 && !mia) relojDeTodos = window.setTimeout(verTodos, TODOS_TRAS_MS);
+  };
+
+  /** Su ventanilla del micro, cada vez que pasa. En la espera se mira varias veces por segundo: el micro que recién entra también. */
+  function marcarMiVentanilla(lista: readonly string[]): void {
+    const yo = soy.yo(), dice = yo === null ? null : nombreDePersona(yo), personas = paraMostrar(lista);
+    const caravana = caravanaDe(personas.length);
+    for (const m of document.querySelectorAll<HTMLElement>(".mi-micro")) {
+      const suben = pasajerosDe(caravana, cualMicro(caravana, Number(m.dataset.n))), asientos = m.querySelectorAll(".mi-gente");
+      suben.forEach((quien, i) => asientos[i]?.toggleAttribute("data-yo", dice !== null && nombreDePersona(personas[quien] ?? "") === dice));
+    }
+  }
+
+  /* ---------------------------------------------------------------- lo que pide `celular.ts` */
+
+  const caras = (): Caras => ({
+    el: cuerpo,
+    lugarDeSoy: () => lugarDeSoy,
+    linea(_clave, texto) {
+      // Ya sale otro juego.
+      if (texto === t("cortinaNumero")) cerrarLoDeEncima();
+      if (texto === t("jvAbriendo") && (cuerpo.dataset.cara === "abriendo" || cara === "quien")) {
+        // Lo primero que se ve es la entrada, y ahí se queda hasta saber en qué va la noche.
+        cuerpo.dataset.cara = "espera";
+        return;
+      }
+      cuerpo.dataset.cara = "linea";
+      // Sigue el viaje, o el juego que ya está por salir encima.
+      if (cara === "viaje") return;
+      poner("linea", texto, () => {
+        const yo = soy.yo(), dice = nodo("div", "vv-dice-hola"), h = nodo("h1", "", texto);
+        h.setAttribute("role", "status");
+        dice.append(h);
+        escena.append(dice);
+        if (yo !== null) escena.append(enGrande(yo));
+      });
+      ponerElPie("");
+    },
+    espera(o) {
+      cuerpo.dataset.cara = "espera";
+      salida = null;
+      espera = { cortada: o.cortada, orden: o.orden, personas: o.personas };
+      soy.preguntar(true);
+      verEspera();
+    },
+    cuenta(o) {
+      cuerpo.dataset.cara = "cuenta";
+      salida = null;
+      espera = null;
+      const casi = o.falta === 0, frase = o.falta === null ? "espMomento" : claveDeLaEspera(o.falta);
+      const texto = t(casi && o.loLanzaAMano ? "jvLanza" : frase), conMicro = capa.classList.contains("con-micro") || esperaElegida() === "micro";
+      const abajo = casi && o.loLanzaAMano ? t("jvLanza") : frase === "cortinaNumero" ? t("cortinaNumero") : t(soy.yo() !== null && conMicro ? "vvEnElMicro" : "vvYaVamos");
+      poner("viaje", o.clave, () => {
+        capa.insertBefore(reloj, pie);
+        reloj.textContent = texto;
+        // Antes que el micro: mide lo que queda libre arriba del pie.
+        ponerElPie(abajo);
+        vestirEspera(capa, () => ({
+          ronda: o.ronda,
+          nombres: paraMostrar(o.nombres.n),
+          equipos: nombresDeLosEquipos(),
+          premio: pizarra?.z ?? "",
+        }));
+      });
+      marcarMiVentanilla(o.nombres.n);
+      const esta = o.falta === null ? undefined : { s: o.falta, ronda: o.ronda, juego: o.juego };
+      if (!pintarEspera(reloj, texto, casi ? "cortinaNumero" : (frase as "espMomento" | "cortinaNumero"), "reloj", esta) && reloj.textContent !== texto) reloj.textContent = texto;
+      reloj.dataset.faltan = o.falta === null ? "" : String(o.falta);
+      if (cara === "viaje") ponerElPie(abajo);
+    },
+    salio(o) {
+      cuerpo.dataset.cara = "salio";
+      espera = null;
+      const s = loQueSalio();
+      if (!s) return false;
+      if (salida?.clave === o.clave) {
+        salida.sigue = o.sigue;
+        const linea = escena.querySelector(".jv-sigue");
+        if (linea && linea.textContent !== o.sigue) linea.textContent = o.sigue;
+        return false;
+      }
+      soy.preguntar(false);
+      // Si estaba buscándose, primero lo que salió: puede volver a buscarse después.
+      soy.dejar();
+      delete capa.dataset.busca;
+      const recien = elGolpeDe(s);
+      const e = (salida = { clave: o.clave, s, k: s.recien, terminado: o.terminado, sigue: o.sigue, acciones: null as HTMLElement | null });
+      if (o.terminado) e.acciones = armarAcciones(losMios(s).length ? s : null);
+      // De a uno se ve a quien acaba de ganar. Con todo terminado hace rato, o si salieron juntos, a todos.
+      if (s.recien !== null && (s.total === 1 || !o.terminado || recien !== null)) verGano(e, s.recien, recien);
+      else verTodos();
+      // Sin show (menos movimiento, o la sala lo saltó) el golpe no se vio acá.
+      if (recien === null && losMios(s).length && (s.recien === null || losMios(s).includes(s.recien))) vibrar("cartel");
+      ponerElPie(loQueQueda(s));
+      return true;
+    },
+    mio() {
+      if (salida && (cara === "todos" || cara === "gano")) ponerMarca();
+      if (salida) ponerElPie(loQueQueda(salida.s));
+    },
+    aviso(texto) {
+      cuerpo.dataset.cara = "aviso";
+      soy.preguntar(false);
+      poner("aviso", texto, () => {
+        const dice = nodo("div", "vv-dice-hola"), h = nodo("h1", "", texto);
+        h.setAttribute("role", "alert");
+        dice.append(h);
+        escena.append(dice);
+      }, "ya");
+    },
+  });
+
+  return {
+    capa,
+    caras,
+    soy(noche, alElegir, sePuedeArreglar = () => false) {
+      soy = crearSoy(v, noche, {
+        alElegir,
+        sePuedeArreglar,
+        claves,
+        alCambiar() {
+          document.documentElement.dataset.yo = soy.yo() === null ? "" : "1";
+          // Durante el viaje su ventanilla queda marcada desde ahora.
+          if (espera) verEspera();
+          else if (salida && soy.estado() === "pregunta") capa.dataset.busca = "";
+          if (soy.estado() !== "pregunta") delete capa.dataset.busca;
+          if (salida && cara === "todos") {
+            puesta = "";
+            verTodos();
+          }
+          ponerElPie(salida ? loQueQueda(salida.s) : pieTexto);
+        },
+      });
+      return soy;
+    },
+    ponerSoy(si, ns) {
+      const laHay = ns !== null || !pizarra?.l;
+      soy.hayLista(laHay);
+      if (ns) {
+        // Se la vuelve a mandar en cada lectura: la misma lista sigue siendo la misma.
+        if (ns.length !== nombres.length || ns.some((n, i) => n !== nombres[i])) nombres = ns;
+        soy.poner(ns);
+        ponerGrupo();
+        if (!pie.hidden) ponerElPie();
+      }
+      // Una lista de cuentas sin nombre: no hay a quién buscar.
+      const sinNadie = ns !== null && ns.length === 0;
+      lugarDeSoy.toggleAttribute("data-va", si && !sinNadie);
+      if (espera) {
+        soy.preguntar(!sinNadie);
+        verEspera();
+      }
+    },
+    alLeer(p) {
+      pizarra = p;
+      ponerElLugar(fondo, p.g);
+      if (espera) ponerPremios();
+    },
+    roto(porque: PorQueNoAbre = "no-esta") {
+      document.body.prepend(capa);
+      capa.className = "";
+      delete capa.dataset.busca;
+      puesta = "";
+      poner("aviso", "roto", () => {
+        const dice = nodo("div", "vv-dice-hola"), h = nodo("h1", "", t(NO_ABRE[porque][0])), ir = boton("vv-tecla"), sinAbrir = porque === "no-se-entiende";
+        h.setAttribute("role", "alert");
+        ir.textContent = t(sinAbrir ? "espProbar" : "espIrALaPagina");
+        ir.addEventListener("click", sinAbrir ? (op.recargar ?? op.irse) : op.irse);
+        dice.append(h);
+        const [, sigue] = NO_ABRE[porque];
+        if (sigue) dice.append(nodo("p", "vv-nota", t(sigue)));
+        escena.append(dice, ir);
+        void animar(ir, [{ transform: "translateY(90px)" }, { transform: "none" }], 380, { easing: REBOTE });
+      }, "ya");
+    },
+    irse: op.irse,
+  };
+}

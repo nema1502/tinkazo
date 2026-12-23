@@ -169,8 +169,8 @@ let conIdioma = false;
 
 const conBandera = (): boolean => document.body.dataset.ficha === FICHA_MOMENTOS;
 const enElStand = (): boolean => document.body.dataset.stand === "1";
-/** ¿La hoja y la mesa van juntas? Sin `matchMedia` (las pruebas), como en el celular. */
-const unaPantalla = (): boolean => typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches;
+/** ¿La hoja y la mesa van juntas? En la pantalla del mundo (#773), siempre. Sin `matchMedia` (las pruebas), como en el celular. */
+const unaPantalla = (): boolean => document.body.dataset.mundo === "1" || (typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches);
 const modoDelSorteo = (): string => document.getElementById("modo-botones")?.dataset.modo ?? "sorteo";
 
 /** Lo que todavía no es de un momento: el panel de una campaña o el registro de equipos a la vista. Ahí la ficha es la de siempre. */
