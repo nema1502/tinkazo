@@ -1,0 +1,139 @@
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:78:16). Use `import.meta.dirname` instead
+  - import "./src/stellar/alta-build" without a file extension (vite.config.ts:7:33). Add the file extension
+  - import "./src/stellar/premios-build" without a file extension (vite.config.ts:8:141). Add the file extension
+  - import "./src/stellar/comision-config" without a file extension (vite.config.ts:9:129). Add the file extension
+  - import "./src/stellar/retiro-config" without a file extension (vite.config.ts:10:42). Add the file extension
+  - import "./src/stellar/lista-en-el-build" without a file extension (vite.config.ts:11:53). Add the file extension
+  - import "./src/alta-textos-con-cobro" without a file extension (vite.config.ts:31:8). Add the file extension
+  - import "./src/costo-del-retiro-portada" without a file extension (vite.config.ts:32:47). Add the file extension
+  - import "./src/comision-en-textos" without a file extension (vite.config.ts:33:41). Add the file extension
+  - import "./src/cuenta-en-terminos" without a file extension (vite.config.ts:34:58). Add the file extension
+  - import "./src/paginas-con-cobro-build" without a file extension (vite.config.ts:35:104). Add the file extension
+  - import "./src/prueba-llave/en-el-build" without a file extension (vite.config.ts:36:118). Add the file extension
+  - import "./src/llave/en-el-build" without a file extension (vite.config.ts:37:123). Add the file extension
+  - import "./src/llave/fila-principal" without a file extension (vite.config.ts:38:32). Add the file extension
+  - import "./src/ingreso/en-el-build" without a file extension (vite.config.ts:39:76). Add the file extension
+  - import "./src/video/en-el-build" without a file extension (vite.config.ts:40:52). Add the file extension
+  - import "./src/campana/partes-del-celular" without a file extension (vite.config.ts:41:51). Add the file extension
+  - import "./src/campana/cara/en-el-build" without a file extension (vite.config.ts:42:89). Add the file extension
+  - import "./src/noche-textos" without a file extension (vite.config.ts:43:57). Add the file extension
+  - import "./src/sitio/prendido" without a file extension (vite.config.ts:44:96). Add the file extension
+  - import "./src/sitio/textos" without a file extension (vite.config.ts:45:42). Add the file extension
+  - import "./src/blog/en-el-build" without a file extension (vite.config.ts:46:111). Add the file extension
+  - JSON import "../stellar/deployments.json" without import attributes (src/llave/fila-principal.ts:5:25). Add `with { type: 'json' }`
+  - import "./red-base" without a file extension (src/llave/fila-principal.ts:6:48). Add the file extension
+  - import "./modo-valor" without a file extension (src/stellar/alta-build.ts:1:32). Add the file extension
+  - import "./venta-piloto" without a file extension (src/stellar/alta-build.ts:2:74). Add the file extension
+  - import "./idioma" without a file extension (src/noche-textos.ts:1:35). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/comision-en-textos.ts:1:32). Add the file extension
+  - import "../campana/comision-cuenta" without a file extension (src/stellar/comision-config.ts:1:57). Add the file extension
+  - import "./costo-del-retiro-portada" without a file extension (src/comision-en-textos.ts:2:43). Add the file extension
+  - import "./retiro-config" without a file extension (src/stellar/comision-config.ts:2:63). Add the file extension
+  - import "./stellar/comision-config" without a file extension (src/comision-en-textos.ts:3:34). Add the file extension
+  - import "./stellar/retiro-config" without a file extension (src/comision-en-textos.ts:4:32). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/comision-en-textos.ts:5:53). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/costo-del-retiro-portada.ts:1:52). Add the file extension
+  - import "./alta-textos-con-cobro" without a file extension (src/paginas-con-cobro-build.ts:1:85). Add the file extension
+  - import "./campana/comision-cuenta" without a file extension (src/costo-del-retiro-portada.ts:2:51). Add the file extension
+  - import "./costo-del-retiro-portada" without a file extension (src/paginas-con-cobro-build.ts:2:32). Add the file extension
+  - import "./stellar/comision-config" without a file extension (src/costo-del-retiro-portada.ts:3:34). Add the file extension
+  - import "./alta-build" without a file extension (src/stellar/premios-build.ts:34:66). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/paginas-con-cobro-build.ts:3:53). Add the file extension
+  - import "./stellar/retiro-config" without a file extension (src/costo-del-retiro-portada.ts:4:49). Add the file extension
+  - import "./pagos-bandera" without a file extension (src/stellar/premios-build.ts:35:30). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/costo-del-retiro-portada.ts:5:53). Add the file extension
+  - import "./comision-config" without a file extension (src/stellar/premios-build.ts:36:69). Add the file extension
+  - import "./retiro-config" without a file extension (src/stellar/premios-build.ts:37:78). Add the file extension
+  - import "./venta-piloto" without a file extension (src/stellar/premios-build.ts:38:33). Add the file extension
+  - import "./stellar/modo-valor" without a file extension (src/alta-textos-con-cobro.ts:1:32). Add the file extension
+  - import "./stellar/venta-piloto" without a file extension (src/alta-textos-con-cobro.ts:2:70). Add the file extension
+  - import "../personajes/figuras" without a file extension (src/blog/en-el-build.ts:3:25). Add the file extension
+  - import "./direccion-g" without a file extension (src/stellar/retiro-config.ts:1:30). Add the file extension
+  - import "./confianza-activacion" without a file extension (src/alta-textos-con-cobro.ts:3:38). Add the file extension
+  - import "../personajes/poses" without a file extension (src/blog/en-el-build.ts:4:25). Add the file extension
+  - import "./errores/fecha" without a file extension (src/alta-textos-con-cobro.ts:4:44). Add the file extension
+  - import "../premios-vivos/dibujos" without a file extension (src/blog/en-el-build.ts:5:38). Add the file extension
+  - import "./evento-desde" without a file extension (src/alta-textos-con-cobro.ts:5:41). Add the file extension
+  - import "../premios-vivos/svg" without a file extension (src/blog/en-el-build.ts:6:27). Add the file extension
+  - import "./video-desde" without a file extension (src/alta-textos-con-cobro.ts:6:31). Add the file extension
+  - import "../ui/llama-lanuda" without a file extension (src/blog/en-el-build.ts:7:53). Add the file extension
+  - import "../sitio/muestras" without a file extension (src/blog/en-el-build.ts:8:52). Add the file extension
+  - import "./cosas/cosas" without a file extension (src/blog/en-el-build.ts:9:25). Add the file extension
+  - import "../stellar/retiro-config" without a file extension (src/campana/comision-cuenta.ts:19:41). Add the file extension
+  - import "./clave" without a file extension (src/personajes/figuras.ts:9:28). Add the file extension
+  - import "./dibujos" without a file extension (src/premios-vivos/svg.ts:9:39). Add the file extension
+  - import "./llama-lanuda-datos" without a file extension (src/ui/llama-lanuda.ts:10:43). Add the file extension
+  - import "./motor" without a file extension (src/personajes/figuras.ts:10:24). Add the file extension
+  - import "./imagen" without a file extension (src/premios-vivos/svg.ts:10:59). Add the file extension
+  - import "./paleta" without a file extension (src/personajes/figuras.ts:11:53). Add the file extension
+  - import "./poses" without a file extension (src/personajes/figuras.ts:12:66). Add the file extension
+  - import "./semilla" without a file extension (src/personajes/figuras.ts:13:25). Add the file extension
+  - import "./tonos" without a file extension (src/personajes/figuras.ts:14:55). Add the file extension
+  - import "./trazos" without a file extension (src/personajes/figuras.ts:15:80). Add the file extension
+  - import "./motor" without a file extension (src/personajes/figuras.ts:17:47). Add the file extension
+  - import "./poses" without a file extension (src/personajes/figuras.ts:18:87). Add the file extension
+  - import "./dibujos" without a file extension (src/premios-vivos/imagen.ts:8:55). Add the file extension
+  - import "../../premios-vivos/dibujos" without a file extension (src/blog/cosas/cosas.ts:1:38). Add the file extension
+  - import "./clave" without a file extension (src/personajes/paleta.ts:11:28). Add the file extension
+  - import "../../premios-vivos/svg" without a file extension (src/blog/cosas/cosas.ts:2:27). Add the file extension
+  - import "./color" without a file extension (src/personajes/paleta.ts:12:31). Add the file extension
+  - import "./dibujos" without a file extension (src/blog/cosas/cosas.ts:3:34). Add the file extension
+  - import "./motor" without a file extension (src/personajes/paleta.ts:13:31). Add the file extension
+  - import "./tonos" without a file extension (src/personajes/paleta.ts:14:23). Add the file extension
+  - import "./tintas" without a file extension (src/personajes/paleta.ts:17:24). Add the file extension
+  - import "./clave" without a file extension (src/personajes/motor.ts:8:39). Add the file extension
+  - import "./dibujos" without a file extension (src/personajes/motor.ts:9:32). Add the file extension
+  - import "./genero" without a file extension (src/personajes/motor.ts:10:42). Add the file extension
+  - import "./poses" without a file extension (src/personajes/motor.ts:11:28). Add the file extension
+  - import "./semilla" without a file extension (src/personajes/motor.ts:12:25). Add the file extension
+  - import "./contornos" without a file extension (src/personajes/trazos.ts:10:27). Add the file extension
+  - import "./clave" without a file extension (src/personajes/color.ts:9:39). Add the file extension
+  - import "./dibujos" without a file extension (src/personajes/trazos.ts:11:37). Add the file extension
+  - import "./semilla" without a file extension (src/personajes/color.ts:10:25). Add the file extension
+  - import "./motor" without a file extension (src/personajes/trazos.ts:12:54). Add the file extension
+  - import "./paleta" without a file extension (src/personajes/trazos.ts:13:23). Add the file extension
+  - import "./poses" without a file extension (src/personajes/trazos.ts:14:48). Add the file extension
+  - import "../invisibles" without a file extension (src/personajes/clave.ts:12:35). Add the file extension
+  - import "./nombres" without a file extension (src/personajes/genero.ts:15:34). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+[36mvite v8.3.7 [32mbuilding client environment for production...[36m[39m
+transforming...
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /historia.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /seguridad.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /sorteo-para-eventos.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /terminos.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /juegos.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /ruleta-de-nombres.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /sorteo-en-clase.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /sorteo-para-meetup.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /marca.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /index.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /sorteo-verificable.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /como-funciona.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /precios.html. Is the variable mistyped?[22m[39m
+[tinkazo:sin-la-comision] index.html: no está la frase con la comisión que se cambia sin la comisión configurada (Organizá tus primeros 3 sorteos oficiales gratis...). Si cambió la redacción, hay que actualizar src/comision-en-textos.ts.
+[tinkazo:sin-la-comision] index.html: no está la frase con la comisión que se cambia sin la comisión configurada (Organizá tus primeros 3 sorteos oficiales gratis...). Si cambió la redacción, hay que actualizar src/comision-en-textos.ts.
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /blog/luma.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /blog/index.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /en/blog/index.html. Is the variable mistyped?[22m[39m
+[33m[1m(!) %VITE_CAMPANAS% is not defined in env variables found in /en/blog/luma.html. Is the variable mistyped?[22m[39m
+✓ 2986 modules transformed.
+[31m✗[39m Build failed in 13.45s
+[31merror during build:
+[31mBuild failed with 1 error:
+
+[31m[rolldown:vite-resolve] [0mplugin `rolldown:vite-resolve` threw an error
+
+Caused by:
+    "./sha2" is not exported under the conditions ["module", "browser", "production", "import"] from package .\node_modules\@noble\hashes (see exports field in .\node_modules\@noble\hashes\package.json)
+[31m
+    at aggregateBindingErrorsIntoJsError (file:///./node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:50:18)
+    at unwrapBindingResult (file:///./node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:20:128)
+    at #build (file:///./node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/shared/rolldown-AohEFLrh.mjs:146:34)
+    at async buildEnvironment (file:///./node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:34764:66)
+    at async Object.build (file:///./node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:35185:19)
+    at async Object.buildApp (file:///./node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:35182:153)
+    at async CAC.<anonymous> (file:///./node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/cli.js:789:3) {
+  errors: [Getter/Setter]
+}[39m
