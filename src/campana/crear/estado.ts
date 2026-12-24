@@ -76,6 +76,8 @@ export interface FormularioDeCampana {
   logo: LogoDelFormulario | null;
   /** Si el logo se dibujó sobre fondo blanco. */
   blanco: boolean;
+  /** Si el logo es claro y viaja con su placa de noche: un fondo blanco lo borraría, y no se ofrece. */
+  placa?: boolean | undefined;
   color: ColorDeCampana | null;
   /** Dólares digitales enteros que se lleva cada persona. */
   monto: number | null;
@@ -208,7 +210,7 @@ export function formularioDeDemostracion(manana: string, zona: string): Formular
 
 export type Accion =
   | { t: "nombre"; valor: string }
-  | { t: "logo"; valor: LogoDelFormulario | null; blanco: boolean }
+  | { t: "logo"; valor: LogoDelFormulario | null; blanco: boolean; placa?: boolean }
   | { t: "color"; valor: ColorDeCampana }
   | { t: "monto"; valor: number }
   | { t: "otro-monto" }
@@ -267,7 +269,7 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
     case "nombre":
       return { ...f, nombre: limpiarTexto(a.valor).slice(0, MAXIMO_DEL_NOMBRE) };
     case "logo":
-      return { ...f, logo: a.valor, blanco: a.valor === null ? false : a.blanco };
+      return { ...f, logo: a.valor, blanco: a.valor !== null && a.blanco, placa: (a.valor !== null && a.placa) || undefined };
     case "color":
       return { ...f, color: a.valor };
     case "monto":
@@ -472,6 +474,7 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
     nombre: x.nombre,
     logo,
     blanco: x.blanco === true,
+    ...(logo && x.placa === true ? { placa: true } : {}),
     color,
     monto,
     otroMonto: x.otroMonto === true,

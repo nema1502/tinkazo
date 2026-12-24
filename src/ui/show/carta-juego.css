@@ -3,16 +3,15 @@
 .cj-carta, .cj-tira { --cj-panel: #221a33; --cj-suave: #322843; --cj-suave-2: #43365a; --cj-canto: #0f0a1c; --cj-borde: #5a4c74; --cj-tinta: #f6efe2; --cj-si: #f6efe2; --cj-si-letra: #171126; }
 .mu-ventana :is(.cj-carta, .cj-tira) { --cj-panel: var(--mu-panel); --cj-suave: var(--mu-suave); --cj-suave-2: var(--mu-suave-2); --cj-canto: var(--mu-canto); --cj-borde: var(--mu-borde); --cj-tinta: var(--mu-tinta); --cj-si: var(--mu-boton); --cj-si-letra: var(--mu-boton-letra); }
 [data-ico="cambiar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6'><path d='M3 8.5h17M15.5 4l4.5 4.5M21 15.5H4M8.5 20L4 15.5'/></svg>"); }
-.cj-cla, .mu-ventana .cj-osc { display: none; }
-.mu-ventana .cj-cla { display: block; }
-body[data-mu-noche] .mu-ventana .cj-osc { display: block; }
-body[data-mu-noche] .mu-ventana .cj-cla { display: none; }
+.cj-cla, body:not([data-mu-noche]) .mu-hoja .cj-osc { display: none; }
+body:not([data-mu-noche]) .mu-hoja .cj-cla { display: block; }
 
 body[data-mundo] :is(.cj-carta, #_#_#_) { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(var(--cj-alto) * .2); width: auto; min-width: 0; height: var(--cj-alto); min-height: var(--cj-alto); padding: calc(var(--cj-alto) * .09) calc(var(--cj-alto) * .3) calc(var(--cj-alto) * .09) calc(var(--cj-alto) * .09); border: 0; border-radius: calc(var(--cj-alto) * .26); background: var(--cj-suave); color: var(--cj-tinta); font-size: max(16px, calc(var(--cj-alto) * .31)); font-weight: 900; line-height: 1.05; letter-spacing: -.015em; text-align: left; white-space: normal; cursor: pointer; transform-origin: 50% 50%; }
 body[data-mundo] :is(.cj-carta, #_#_#_):hover { background: var(--cj-suave-2); }
 body[data-mundo] :is(.cj-carta:disabled, #_#_#_) { cursor: default; opacity: 1; }
 .cj-carta img { flex: none; width: auto; height: 100%; aspect-ratio: 3 / 2; border-radius: calc(var(--cj-alto) * .19); object-fit: cover; }
 .cj-carta b { flex: 1 1 auto; min-width: 0; font: inherit; text-wrap: balance; }
+.cj-carta small { display: block; font-size: max(16px, .8em); font-weight: 700; }
 .cj-cambia { flex: none; display: grid; place-items: center; --ico-lado: max(20px, calc(var(--cj-alto) * .38)); animation: cj-invita .7s cubic-bezier(.34, 1.56, .64, 1) 1.1s 1; }
 @keyframes cj-invita { 0% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
 .cj-carta[data-elegida] .cj-cambia { animation: none; }

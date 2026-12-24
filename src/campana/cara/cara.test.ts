@@ -86,7 +86,7 @@ describe("qué se dibuja en cada pantalla", () => {
     const { raiz } = await montar();
     expect(escenaDe(raiz)?.escena).toBe("previa");
     expect(cara(raiz)?.querySelector(".cara-premio svg")).not.toBeNull();
-    expect(cara(raiz)?.querySelectorAll(".cara-otra")).toHaveLength(12);
+    expect(cara(raiz)?.querySelectorAll(".cara-otra")).toHaveLength(11);
     expect(cara(raiz)?.querySelector(".cara-yo")).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("qué se dibuja en cada pantalla", () => {
 });
 
 describe("la gente que se ve es la que hay", () => {
-  it.each([[0, 0], [1, 1], [5, 5], [300, 12]])("antes de anotarse, con %i en la lista se ven %i", (total, ve) => expect(cuantaGente("previa", total)).toBe(ve));
+  it.each([[0, 0], [1, 1], [5, 5], [300, 11]])("antes de anotarse, con %i en la lista se ven %i", (total, ve) => expect(cuantaGente("previa", total)).toBe(ve));
   it("en Hola la persona todavía no se anotó: se ven todas las que hay", async () => {
     expect(cuantaGente("hola", 5)).toBe(5);
     const { raiz } = await montar({ sesion: async () => SESION, yo: async () => ({ ...propio(), anotada: false, total: 3 }) });
@@ -179,6 +179,27 @@ describe("la gente que se ve es la que hay", () => {
     expect(cuantaGente("adentro", 1)).toBe(0);
     expect(cuantaGente("adentro", 4)).toBe(3);
     expect(cuantaGente("adentro", 0)).toBe(0);
+  });
+});
+
+describe("a nadie le tapan la cara", () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 300])("con %i además de la persona, el lugar del medio va vacío y queda justo en el medio", async (otros) => {
+    const { raiz } = await montar(adentro);
+    estado.total = otros + 1;
+    vestir(raiz);
+    const filas = [...(cara(raiz)?.querySelectorAll(".cara-fila") ?? [])].map((f) => [...f.children]).filter((f) => f.length);
+    expect(filas.flat().filter((p) => p.classList.contains("cara-otra"))).toHaveLength(Math.min(10, otros));
+    for (const fila of filas) {
+      expect(fila.length % 2).toBe(1);
+      expect(fila[(fila.length - 1) / 2]?.className).toBe("cara-p cara-medio");
+      expect(fila.filter((p) => p.classList.contains("cara-medio"))).toHaveLength(1);
+    }
+  });
+
+  it("antes de anotarse no hay nadie en el medio: la fila de adelante va entera, y atrás se abre para el premio", async () => {
+    const { raiz } = await montar(), [atras, adelante] = [...(cara(raiz)?.querySelectorAll(".cara-fila") ?? [])];
+    expect([...(adelante?.children ?? [])].map((p) => p.classList.contains("cara-otra"))).toEqual(Array(7).fill(true));
+    expect([...(atras?.children ?? [])].map((p) => p.classList.contains("cara-otra"))).toEqual([true, true, false, true, true]);
   });
 });
 
