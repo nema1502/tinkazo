@@ -29,6 +29,7 @@ import { munecosDe, type Munecos } from "./munecos";
 import { abrirPlato } from "./plato";
 import { componer } from "./sonido";
 import { CUADROS_POR_SEGUNDO, MEDIDAS_DEL_VIDEO, type Escena, type Forma, type SorteoDelVideo } from "./tipos";
+import { loQueSeJugo } from "./se-jugo";
 import { planosDe } from "./tomas";
 import { saleEnElVideo } from "./trato";
 
@@ -71,14 +72,51 @@ const ABRIR = 0.12;
 /** Cuántos cuadros del juego se miden antes de decidir si el aparato llega, y cuánto puede llevar cada uno. */
 const SE_MIDEN = 10;
 const TOPE_POR_CUADRO = 90;
-/** Lo más que puede llevar el juego entero, entre abrirlo y dibujarlo, en milisegundos: si va a pasar de ahí, va el micro. */
-const TOPE_DEL_JUEGO = 30_000;
+/** Lo más que alguien espera, en milisegundos, desde que lo pidió: si con el juego el video entero va a pasar de ahí, va el micro. */
+const TOPE_DEL_VIDEO = 40_000;
+/** Desde cuánto por cuadro lo que no es el juego va sin sombras y con menos puntos: a ese paso, solo dibujar ya se lleva la mitad del tope. */
+const VA_LIVIANO = 45;
+
+/** Un reloj que no cuenta el rato con la página escondida: ahí el navegador la frena, y eso no dice nada del aparato. */
+interface RelojALaVista {
+  /** Los milisegundos a la vista desde que se abrió. */
+  pasa(): number;
+  /** Cuántas veces se escondió. */
+  veces(): number;
+  soltar(): void;
+}
+function relojALaVista(): RelojALaVista {
+  const cero = performance.now();
+  let afuera = 0, veces = 0, desde = document.hidden ? cero : null;
+  const mirar = (): void => {
+    if (document.hidden && desde === null) {
+      desde = performance.now();
+      veces++;
+    } else if (!document.hidden && desde !== null) {
+      afuera += performance.now() - desde;
+      desde = null;
+    }
+  };
+  document.addEventListener("visibilitychange", mirar);
+  return {
+    pasa: () => (desde ?? performance.now()) - cero - afuera, veces: () => veces,
+    soltar: () => document.removeEventListener("visibilitychange", mirar),
+  };
+}
 
 /**
  * Cuánto tarda la placa en un cuadro, en milisegundos, contando solo los últimos: los primeros pagan el arranque. Leer un punto al
- * final espera a que termine de verdad.
+ * final espera a que termine de verdad. Si la página se escondió mientras medía, espera a que vuelva y mide de nuevo.
  */
-async function loQueTarda(cuadro: () => CanvasImageSource | Promise<CanvasImageSource>, veces: number, calienta = 0, senal?: AbortSignal): Promise<number> {
+async function loQueTarda(reloj: RelojALaVista, cuadro: () => CanvasImageSource | Promise<CanvasImageSource>, veces: number, calienta = 0, senal?: AbortSignal): Promise<number> {
+  for (;;) {
+    if (document.hidden) await volver(senal);
+    const antes = reloj.veces(), tarda = await unaMedida(cuadro, veces, calienta, senal);
+    if (reloj.veces() === antes) return tarda;
+  }
+}
+
+async function unaMedida(cuadro: () => CanvasImageSource | Promise<CanvasImageSource>, veces: number, calienta: number, senal?: AbortSignal): Promise<number> {
   const { lienzo: chico, c } = lienzoNuevo(8, 8);
   let cero = performance.now();
   for (let i = 0; i < calienta + veces; i++) {
@@ -112,22 +150,21 @@ interface Gente {
 type Medio = { readonly escena: Escena; readonly medio: VideoArmado["medio"] };
 
 /** El final del juego en 3D o, si el aparato no puede, el viaje en micro. Nunca un juego en 2D. */
-async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, { caras, cortos, dibujos, munecos }: Gente, enVivo: boolean): Promise<Medio> {
+async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, { caras, cortos, dibujos, munecos }: Gente, enVivo: boolean, reloj: RelojALaVista, alPasar: (porCuadro: number) => number): Promise<Medio> {
   const m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], modo = o.juego ?? "si puede";
   const micro = async (): Promise<Medio> => ({ escena: await escenaDelMicro(s, m, caras, cortos, dibujos, munecos), medio: "micro" });
   // Al grabar en vivo no se puede ir más lento que el reloj: el juego entero, con su codificación al lado, no entra en un teléfono.
   if (modo === "nunca" || !saleEnElVideo(s.juego) || (modo !== "siempre" && (enVivo || !(await elAparatoPuede(s.juego))))) return micro();
   let fuente: FuenteDelJuego | undefined;
-  const abre = performance.now();
   try {
     fuente = await abrirElJuego(s, m, { comoConPlaca: modo === "siempre", senal: o.senal, avance: (k) => o.alAvanzar?.(ABRIR * (0.25 + 0.3 * k)) });
-    const planos = planosDe(s.juego, fuente.juego, m.alto > m.ancho), [primero] = planos;
+    const planos = planosDe(s.juego, fuente.juego, m.alto > m.ancho, loQueSeJugo(s).ganadores.length > 1), [primero] = planos;
     if (!primero) throw new Error("un juego sin tomas");
     await fuente.adelantar(primero.desde, (k) => o.alAvanzar?.(ABRIR * (0.55 + 0.4 * k)));
     if (modo !== "siempre") {
       // Se mide repitiendo el mismo cuadro, sin mover el juego. Si se dejó en el medio, la placa de video ya es de otro juego: ni un cuadro más.
-      const suya = fuente, cuesta = await loQueTarda(() => suya.cuadro(primero.desde, primero.de).lienzo, SE_MIDEN, 0, o.senal), abrir = performance.now() - abre;
-      if (cuesta > TOPE_POR_CUADRO || abrir + cuesta * DURA.juego * CUADROS_POR_SEGUNDO > TOPE_DEL_JUEGO) throw new Error("este aparato es lento para el juego en 3D");
+      const suya = fuente, cuesta = await loQueTarda(reloj, () => suya.cuadro(primero.desde, primero.de).lienzo, SE_MIDEN, 0, o.senal);
+      if (cuesta > TOPE_POR_CUADRO || alPasar(cuesta) > TOPE_DEL_VIDEO) throw new Error("este aparato es lento para el juego en 3D");
     }
     return { escena: escenaDelJuego(m, fuente, planos, caras, cortos, munecos), medio: "juego" };
   } catch (e) {
@@ -142,11 +179,13 @@ async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, { caras, c
 export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): Promise<VideoArmado> {
   if (!videoDescarga()) throw new Error("el video del sorteo está apagado");
   if (!s.ganaron.length) throw new Error("sin nadie que haya ganado no hay video");
-  const cero = performance.now(), m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"];
-  const puede = await caminoDelVideo(m);
-  if (!puede) throw new Error("este navegador no puede armar un video");
-  const propio = puede === "grabador" && !o.contexto ? abrirElSonido() : null, contexto = o.contexto ?? propio;
+  const cero = performance.now(), reloj = relojALaVista(), m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"];
+  let propio: AudioContext | null = null;
   try {
+    const puede = await caminoDelVideo(m);
+    if (!puede) throw new Error("este navegador no puede armar un video");
+    propio = puede === "grabador" && !o.contexto ? abrirElSonido() : null;
+    const contexto = o.contexto ?? propio;
     let camino = await segunElSonido(puede, m, contexto, o.senal), juego = o.juego ?? "si puede";
     o.senal?.throwIfAborted();
     o.alAvanzar?.(ABRIR * 0.1);
@@ -168,7 +207,7 @@ export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): P
         if (va > llego) o.alAvanzar?.((llego = va));
       };
       try {
-        return { ...(await unIntento(s, { ...o, juego, alAvanzar, senal: corta.signal }, gente, camino, contexto, qr, intento)), tardo: performance.now() - cero };
+        return { ...(await unIntento(s, { ...o, juego, alAvanzar, senal: corta.signal }, gente, camino, contexto, qr, intento, reloj)), tardo: performance.now() - cero };
       } catch (e) {
         if (o.senal?.aborted) throw e;
         // Se soltó todo lo del intento anterior. Primero se prueba sin el juego, y después con el otro camino.
@@ -183,6 +222,7 @@ export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): P
       }
     }
   } finally {
+    reloj.soltar();
     cerrarElSonido(propio);
   }
 }
@@ -193,12 +233,19 @@ interface Intento {
   sonido: VideoArmado["sonido"];
 }
 
-async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, camino: Camino, contexto: AudioContext | null, qr: HTMLCanvasElement | null, intento: Intento): Promise<Omit<VideoArmado, "tardo">> {
+async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, camino: Camino, contexto: AudioContext | null, qr: HTMLCanvasElement | null, intento: Intento, reloj: RelojALaVista): Promise<Omit<VideoArmado, "tardo">> {
   const m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], { lienzo, c } = lienzoNuevo(m.ancho, m.alto), escenas: Escena[] = [], plato = abrirPlato(m);
   try {
     const { caras, cortos, dibujos } = gente;
-    escenas.push(escenaDelGancho(s, plato, caras, [...new Set(dibujos)]), escenaDeLaGente(s, plato, caras, cortos));
-    const { escena, medio } = await escenaDelMedio(s, o, gente, camino === "grabador"), foto = escenaDeLaFoto(m);
+    const gancho = escenaDelGancho(s, plato, caras, [...new Set(dibujos)]);
+    escenas.push(gancho, escenaDeLaGente(s, plato, caras, cortos));
+    // Todo lo que no es el juego se dibuja con las mismas luces: si el aparato tarda con el primer cuadro, va más liviano desde el
+    // principio. Al grabar en vivo eso ya lo mira el repaso, y para una muestra va siempre entero.
+    const porCuadro = camino !== "grabador" && o.juego !== "siempre" ? await loQueTarda(reloj, async () => { await gancho.dibujar(c, 0); return lienzo; }, 4, 2, o.senal) : 0;
+    if (porCuadro > VA_LIVIANO) plato.aliviar();
+    /** Cuánto habrá tardado el video entero si cada cuadro del juego lleva eso: lo que ya pasó y lo que falta dibujar. */
+    const alPasar = (delJuego: number): number => reloj.pasa() + (delJuego * DURA.juego + porCuadro * (DURA.gancho + DURA.gente + DURA.foto + DURA.gana)) * CUADROS_POR_SEGUNDO;
+    const { escena, medio } = await escenaDelMedio(s, o, gente, camino === "grabador", reloj, alPasar), foto = escenaDeLaFoto(m);
     intento.medio = medio;
     escenas.push(escena, foto);
     o.alAvanzar?.(ABRIR);
@@ -268,7 +315,7 @@ async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, c
       quedoMudo: () => void (intento.sonido = "mudo"),
       async sonido(avance) {
         try {
-          return await componer({ segundos, gente: todos, juego, congela, golpe, cual: medio === "juego" ? s.juego : null, semilla: parseInt(s.ronda.randomness.slice(0, 8), 16) | 0, ganan: Math.min(s.ganaron.length, 8) }, FRECUENCIA, { senal: o.senal, avance, faltan: () => void (intento.sonido = "incompleto") });
+          return await componer({ segundos, gente: todos, juego, congela, golpe, cual: medio === "juego" ? s.juego : null, semilla: parseInt(s.ronda.randomness.slice(0, 8), 16) | 0, ganan: Math.min(s.ganaron.length, 8), seVen: new Set(s.participantes).size }, FRECUENCIA, { senal: o.senal, avance, faltan: () => void (intento.sonido = "incompleto") });
         } catch (e) {
           o.senal?.throwIfAborted();
           console.warn("[video] va sin sonido", e);
@@ -279,10 +326,6 @@ async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, c
       avance: (k) => o.alAvanzar?.(ABRIR + k * (1 - ABRIR)),
     };
     if (camino === "mudo") intento.sonido = "mudo";
-    // Todo lo que no es el juego se dibuja con las mismas luces: si el aparato tarda con el primer cuadro, va más liviano desde el
-    // principio. Al grabar en vivo eso ya lo mira el repaso, y para una muestra va siempre entero.
-    const [gancho] = escenas;
-    if (gancho && camino !== "grabador" && o.juego !== "siempre" && (await loQueTarda(async () => { await gancho.dibujar(c, 0); return lienzo; }, 4, 2, o.senal)) > TOPE_POR_CUADRO) plato.aliviar();
     const archivo = camino === "grabador" ? await conGrabador(trabajo, contexto) : await conCodificador(trabajo, camino === "codificador");
     return { archivo, camino, segundos, medio, golpe, sonido: intento.sonido };
   } finally {

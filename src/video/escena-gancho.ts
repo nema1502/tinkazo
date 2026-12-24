@@ -69,10 +69,12 @@ export function escenaDelGancho(s: SorteoDelVideo, plato: Plato, caras: readonly
         c.globalAlpha = 1;
       }
       const ancho = vertical ? m.ancho - 70 : 620, cx = vertical ? m.ancho / 2 : 930;
-      // El nombre del evento sale solo acá: si es largo va en dos renglones y la pregunta baja lo justo.
-      const evento = s.evento.trim() ? medirLugar(c, s.evento.trim(), { ancho: vertical ? 620 : 600, max: vertical ? 40 : 38, renglones: 2 }, 800) : null, baja = evento ? (evento.lineas.length - 1) * evento.px * 1.12 : 0;
+      // Arriba de todo, qué es: sin eso, los primeros segundos parecen una carrera. Debajo el nombre del evento, que sale solo acá: si es
+      // largo va en dos renglones y la pregunta baja lo justo.
+      const evento = s.evento.trim() ? medirLugar(c, s.evento.trim(), { ancho: vertical ? 620 : 600, max: vertical ? 40 : 38, renglones: 2 }, 800) : null, alto = (evento?.px ?? 0) * 1.12, rotulo = vertical ? 36 : 34, baja = evento ? (evento.lineas.length - 1) * alto + rotulo * 1.2 : 0;
       const arriba = (vertical ? m.arriba + 52 : 130) + baja, px = Math.min(...palabras.map((x) => medirLugar(c, x, { ancho, max: (vertical ? 136 : 150) - baja / 3, renglones: 1 }).px));
       evento?.lineas.forEach((linea, i) => escribir(c, linea, cx, arriba - 14 - (evento.lineas.length - 1 - i) * evento.px * 1.12, evento.px, { al: "center", peso: 800, color: COLOR.luzDelCielo, borde: COLOR.noche }));
+      escribir(c, textos.sorteo, cx, arriba - 14 - (evento ? evento.lineas.length * alto : 0), rotulo, { al: "center", peso: 900, color: COLOR.crema, borde: COLOR.noche });
       palabras.forEach((texto, i) => {
         const y = arriba + (i + 0.82) * px * (vertical ? 0.97 : 1.04) + a * 0.5, suyo = t - (PALABRAS_EN[i] ?? 0), giro = [-0.035, 0.025, -0.03][i] ?? 0;
         if (suyo < 0) contorno(c, texto, cx, y, px, 0.5, giro);

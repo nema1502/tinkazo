@@ -53,7 +53,7 @@ describe("el tema forzado en la captura de la portada", () => {
   });
 
   it.each([
-    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 1700px", "grande-light"], ["dark", "min-width: 1700px", "grande"],
+    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 761px", "grande-light"], ["dark", "min-width: 761px", "grande"],
     ["light", "orientation: portrait", "nitida-light"], ["dark", "orientation: portrait", "nitida"],
   ] as const)("en %s, donde la foto común se estiraría (%s) va la grande", async (tema, pantalla, cual) => {
     // El sistema está en el otro tema: una medida que todavía lo nombre no entra.

@@ -14,6 +14,9 @@ export interface EscenaDeLaFoto extends Escena {
 
 /** Con menos claridad que esto, de 0 a 1, la foto se aclara. */
 const NOCHE = 0.3;
+/** Hasta esta claridad va con todo el aclarado. Desde ahí lleva cada vez menos, y desde `DE_DIA` nada: sobre una escena clara, la lavaba. */
+const PAREJA = 0.45;
+const DE_DIA = 0.55;
 /** Cuánto mide de clara una imagen en grises, de 0 a 1. */
 function claridad(de: HTMLCanvasElement): number {
   const { lienzo, c } = lienzoNuevo(16, 16);
@@ -39,12 +42,16 @@ export function escenaDeLaFoto(m: Medida): EscenaDeLaFoto {
     };
     c.drawImage(de, 0, 0);
     tapar("saturation", "#808080");
-    // Más contraste: la imagen sobre ella misma.
+    const aclara = entre01((DE_DIA - claridad(lienzo)) / (DE_DIA - PAREJA));
+    // Más contraste: la imagen sobre ella misma. Una clara, además, se oscurece un poco: así se separa del fondo lo que hay adelante.
+    c.globalCompositeOperation = "multiply";
+    c.globalAlpha = 0.45 * (1 - aclara);
+    c.drawImage(lienzo, 0, 0);
     c.globalCompositeOperation = "overlay";
     c.globalAlpha = 0.75;
     c.drawImage(lienzo, 0, 0);
     c.globalCompositeOperation = "screen";
-    c.globalAlpha = 0.55;
+    c.globalAlpha = 0.55 * aclara;
     c.drawImage(lienzo, 0, 0);
     // Una escena de noche pide más luz: cuánta, según lo que mide de claro toda la imagen.
     for (let falta = NOCHE - claridad(lienzo); falta > 0.02; falta -= NOCHE / 2) {

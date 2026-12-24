@@ -28,13 +28,18 @@ export interface Toma {
    * paradas en el suelo. `aire`: están a cualquier altura.
    */
   readonly grupo?: "piso" | "aire";
+  /**
+   * Con esto mira a la rueda o a la piñata, esté donde esté, y `cuadro` son cuántas veces su alto se ve (el de la olla, sin los picos).
+   * Parado entra poco de ancho: desde lo que mira el show, quedaban cortadas o afuera.
+   */
+  readonly cosa?: "rueda" | "pinata";
   /** Con el grupo: la cámara se aleja hasta que entran todos, y lo más que se ve de alto son tantas figuras: si alguien quedó tan lejos que ni así entra, no se lo mira. Sin nada, no se aleja. */
   readonly entran?: number;
   /** Desde qué costado, en grados. Alrededor de donde mira el show o, con el grupo, desde el frente del escenario. */
   readonly gira: number;
   /** A cuántos grados del piso está. */
   readonly sube: number;
-  /** Cuánto se ve de alto, contra lo que se ve en el show: 0,5 es el doble de cerca. Con el grupo, en figuras una arriba de otra. */
+  /** Cuánto se ve de alto, contra lo que se ve en el show: 0,5 es el doble de cerca. Con el grupo, en figuras una arriba de otra. Con `cosa`, en altos de ella. */
   readonly cuadro: number;
   /** El ángulo del lente, en grados. Uno chico junta a los que vienen atrás. */
   readonly lente: number;

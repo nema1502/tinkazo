@@ -17,6 +17,7 @@ import { ARRIBA, FINO } from "./micros";
 import { conLienzosDePrueba, pincelDePrueba, type Caja, type Texto } from "./pincel-de-prueba";
 import type { Plato } from "./plato";
 import { MEDIDAS_DEL_VIDEO, type Forma, type Medida, type SorteoDelVideo } from "./tipos";
+import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Plano } from "./tomas";
 
 beforeAll(conLienzosDePrueba);
@@ -111,6 +112,22 @@ describe("lo escrito", () => {
     }
   });
 
+  it("un premio que no entra entero se corta entre letras: ningún dibujo queda por la mitad", () => {
+    const partido = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    let cortados = 0;
+    for (const forma of FORMAS) {
+      const m = MEDIDAS_DEL_VIDEO[forma], base = sorteo(8), s = { ...base, ganaron: base.ganaron.map((g) => ({ ...g, premio: Array(90).fill("🎁🎁🎁").join(" ") })) }, { c, textos, limpiar } = pincelDePrueba();
+      const escena = escenaDeQuienGano(s, platoDePrueba(m), carasDe(s.participantes), s.ganaron.map(() => "polera" as const), LIENZO, LIENZO);
+      for (const t of [1.4, 2, DURA.gana - 0.1]) {
+        limpiar();
+        void escena.dibujar(c, t);
+        cortados += textos.filter((x) => x.texto.endsWith("…") && x.texto.includes("🎁")).length;
+        for (const x of textos) expect(partido.test(x.texto), `${forma} a los ${t}: ${x.texto}`).toBe(false);
+      }
+    }
+    expect(cortados).toBeGreaterThan(0);
+  });
+
   it("si el enlace no entra en un QR que se lea, no promete cómo comprobarlo y dice igual dónde y si fue de Prueba", () => {
     for (const forma of FORMAS) for (const [idioma, promete, sello] of [["es", "Comprobalo", "Prueba"], ["en", "Check", "Test"]] as const) {
       const m = MEDIDAS_DEL_VIDEO[forma], s = sorteo(1, "Nora", idioma), { c, textos } = pincelDePrueba();
@@ -120,6 +137,14 @@ describe("lo escrito", () => {
       expect(dice, forma).toEqual(expect.arrayContaining(["tinkazo.app", sello]));
       enSuLugar(textos, m, forma);
       nadaSePisa(textos, forma);
+    }
+  });
+
+  it("al lado del QR un nombre largo se achica antes de salir partido por la mitad", () => {
+    for (const forma of FORMAS) for (const nombre of ["Maximiliano", "Maximiliano Choquehuanca"]) {
+      const m = MEDIDAS_DEL_VIDEO[forma], s = sorteo(1, nombre), { c, textos } = pincelDePrueba();
+      void escenaDeQuienGano(s, platoDePrueba(m), carasDe(s.participantes), ["polera"], LIENZO, LIENZO).dibujar(c, DURA.gana - 0.1);
+      expect(textos.map((x) => x.texto), forma).toEqual(expect.arrayContaining(nombre.split(" ")));
     }
   });
 
@@ -143,6 +168,8 @@ describe("lo escrito", () => {
       const m = MEDIDAS_DEL_VIDEO[forma], s = sorteo(1, "Nora", idioma), { c, textos, limpiar } = pincelDePrueba(), escena = escenaDelGancho(s, platoDePrueba(m), carasDe(s.participantes), ["polera"]);
       void escena.dibujar(c, 0);
       for (const p of palabras) expect(textos.map((x) => x.texto), forma).toContain(p);
+      // Y dice qué es, con la marca: a quien le llega sin contexto le parecería una carrera.
+      expect(textos.map((x) => x.texto), forma).toContain(idioma === "es" ? "Sorteo en Tinkazo" : "Draw on Tinkazo");
       enSuLugar(textos, m, `${forma} ${idioma} al empezar`);
       limpiar();
       void escena.dibujar(c, PEGA + 0.8);
@@ -164,6 +191,7 @@ describe("lo escrito", () => {
       enSuLugar(textos, m, forma);
       // Ni el premio ni el evento pisan la pregunta.
       const suyo = (x: Texto): boolean => [premio, evento].some((y) => y.includes(x.texto));
+      expect(dice, forma).toContain(TEXTOS_DEL_VIDEO[idioma].sorteo);
       for (const a of van.filter(suyo)) for (const b of van.filter((x) => !suyo(x))) expect(sePisan(a, b), `${forma}: ${a.texto} y ${b.texto}`).toBe(false);
     }
   });
@@ -230,6 +258,28 @@ describe("quien ganó, al explotar", () => {
     // El último cae parado antes de que entre la lista, que después queda dos segundos.
     for (const n of [2, 3, 4, 6, 8]) expect(caeEn(n - 1, n)).toBeLessThan(LISTA_EN - 0.2);
     expect(QR_EN - LISTA_EN).toBeGreaterThanOrEqual(2);
+  });
+
+  it("al cerrar en vertical queda entero arriba del rótulo del sitio, y lo que levanta termina antes del nombre", () => {
+    const m = MEDIDAS_DEL_VIDEO.vertical, s = sorteo(1), { c, textos, limpiar } = pincelDePrueba();
+    let pies = 0, derecha = 0;
+    const escena = escenaDeQuienGano(s, platoDePrueba(m, (e, k) => {
+      const [f] = figuras(e, k, m);
+      if (!f) return;
+      const quien = e.children.find((g) => g.name === GANO) as Object3D, costado = new Vector3().setFromMatrixColumn(k.matrixWorld, 0);
+      // Con los brazos abiertos y el premio en alto ocupa 66 de ancho.
+      const en = (x: number, y: number): Vector3 => new Vector3(0, y, 0).applyMatrix4(quien.matrixWorld).addScaledVector(costado, x).project(k);
+      pies = ((1 - en(0, 0).y) / 2) * m.alto;
+      derecha = ((en(33, 47).x + 1) / 2) * m.ancho;
+    }), carasDe(s.participantes), ["polera"], LIENZO, LIENZO);
+    for (let i = Math.ceil((QR_EN + 0.7) * 30); i < DURA.gana * 30; i++) {
+      limpiar();
+      void escena.dibujar(c, i / 30);
+      const sitio = textos.filter((x) => x.texto === "tinkazo.app"), nombre = textos.filter((x) => x.texto === "Nora");
+      expect([sitio.length > 0, nombre.length > 0], `cuadro ${i}`).toEqual([true, true]);
+      expect(pies, `cuadro ${i}`).toBeLessThanOrEqual(Math.min(...sitio.map((x) => x.y0)) + 4);
+      expect(derecha, `cuadro ${i}`).toBeLessThanOrEqual(Math.min(...nombre.map((x) => x.x0)) + 4);
+    }
   });
 
   it("los pedazos muestran la foto de verdad aunque la escena se haya armado y repasado antes", () => {
@@ -370,6 +420,25 @@ describe("la foto de llegada", () => {
         expect(tapa, `${forma}, cuadro ${i}`).toBeLessThan(m.alto / 3);
       }
     }
+  });
+
+  it("una escena de noche se aclara y una clara no: la lavaría", () => {
+    /** Con cuánta fuerza se le suma luz a una imagen así de clara, de 0 a 255. */
+    const luz = (clara: number): number => {
+      let suma = 0;
+      vi.stubGlobal("document", { createElement: () => {
+        const { c } = pincelDePrueba();
+        c.getImageData = ((_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(clara) })) as unknown as typeof c.getImageData;
+        c.drawImage = () => void (c.globalCompositeOperation === "screen" && (suma += c.globalAlpha));
+        return { width: 0, height: 0, getContext: () => c };
+      } });
+      void escenaDeLaFoto(MEDIDAS_DEL_VIDEO.vertical).dibujar(pincelDePrueba().c, 0);
+      conLienzosDePrueba();
+      return suma;
+    };
+    expect(luz(40)).toBeGreaterThan(luz(90));
+    expect(luz(90)).toBeCloseTo(0.55, 5);
+    expect(luz(160)).toBe(0);
   });
 });
 

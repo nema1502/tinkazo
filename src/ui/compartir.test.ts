@@ -45,6 +45,34 @@ describe("lo que se dibuja en la foto", () => {
   }, 30_000);
 });
 
+describe("desde la página de un evento ya abierto", () => {
+  const uno: SorteoDelEvento = { v: PROOF_VERSION, names: ["Ana", "Beto"], round: 32_000_000, prize: "Una bici", signature: "ab".repeat(48), ganadores: ["Ana"] };
+
+  it("manda el mismo enlace, sin armar otro", async () => {
+    const abierto = `${BASE}/evento.html#rABIERTO`, l = await prepararEvento("Meetup", [uno], "es", { corto: false, base: BASE, enlace: abierto });
+    expect([l.enlace, l.conQr]).toEqual([abierto, true]);
+    expect(l.mensaje).toContain(abierto);
+  });
+
+  it("su corto es el que ya se abrió, con el logo de quien organiza: no se guarda otra copia", async () => {
+    const s = conServicio("bien");
+    try {
+      const abierto = await eventoUrl("Meetup", [uno], BASE), primero = await prepararEvento("Meetup", [uno], "es", { base: BASE, enlace: abierto }), otra = await prepararEvento("Meetup", [{ ...uno, sealedAt: 9 }], "es", { base: BASE, enlace: abierto });
+      expect(otra.enlace).toBe(primero.enlace);
+      expect(primero.enlace).toContain("/c/Ev000001#");
+      expect(s.posts()).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      olvidarMemoria();
+    }
+  });
+
+  it("si hay que armar otro, sigue diciendo qué sorteos van en las otras partes", async () => {
+    const otras = [{ contract: `C${"A".repeat(55)}`, id: "4" }], l = await prepararEvento("Meetup: Parte 1 de 2", [uno], "es", { corto: false, base: BASE, otras });
+    expect((await decodeEvento(new URL(l.enlace).hash, true)).otras).toEqual(otras);
+  });
+});
+
 describe("con varias participaciones por persona, la foto dice cuántas personas", () => {
   // Lo que sale de una lista sellada de 2 personas y 5 participaciones.
   const d = { ganadores: ["Ana"], total: 5, personas: 2, premio: "Pizza", enlace };

@@ -124,8 +124,8 @@ export function estrellas(cuantas = 40): string {
 export type Mundo = "race" | "toborochi";
 /** Un celular o una tableta parada, de pantalla fina, donde la foto común se estiraba al doble. La herramienta pide la misma foto (`ui/mundo/escenario.ts`). */
 export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx), (orientation: portrait) and (max-width: 1100px) and (min-resolution: 1.5dppx)";
-/** Un monitor grande, o una compu de pantalla fina: la de 1.600 puntos se estiraba. En las demás alcanza, y pesa menos de la mitad. */
-export const GRANDE = "(min-width: 1700px), (min-width: 1100px) and (min-resolution: 1.25dppx)";
+/** Toda pantalla más ancha que un celular parado. La de 1.600 puntos pesaba menos de la mitad y se veía lavada también en una compu de 1366: queda solo para quien no elige entre fotos. */
+export const GRANDE = "(min-width: 761px)";
 /**
  * Un mundo de fondo, a pantalla completa. Es una foto del juego en 3D: una acostada y una parada, de noche y de día, y cada una en dos
  * tamaños. El navegador baja una sola, la primera que le va: en un celular de pantalla fina y en un monitor grande, la que no se estira.

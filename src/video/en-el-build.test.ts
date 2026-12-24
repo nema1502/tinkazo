@@ -9,8 +9,12 @@ const BIEN = [
 ];
 
 describe("el video en el armado", () => {
-  it("viaja con 1, para todos, y con enlace, para mirarlo antes", () => {
-    expect([undefined, "", "0", "true", "1", "enlace"].map((v) => videoEnElArmado({ VITE_VIDEO_DESCARGA: v }))).toEqual([false, false, false, false, true, true]);
+  it("viaja siempre, salvo con 0", () => {
+    expect([undefined, "", "1", "enlace", "0"].map((v) => videoEnElArmado({ VITE_VIDEO_DESCARGA: v }))).toEqual([true, true, true, true, false]);
+  });
+
+  it("un valor que no se conoce frena el armado: nadie cree que lo apagó", () => {
+    for (const v of ["false", "no", "true"]) expect(() => videoEnElArmado({ VITE_VIDEO_DESCARGA: v })).toThrow("0 lo apaga");
   });
 
   it("apagado, no viaja nada suyo", () => {

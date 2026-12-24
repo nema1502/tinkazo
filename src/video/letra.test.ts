@@ -28,6 +28,18 @@ describe("un texto en su lugar", () => {
     expect(acomodar("M".repeat(40), lugar, medir).px).toBeGreaterThan(50);
   });
 
+  it("si se dice hasta qué tamaño se lee, se achica hasta ahí antes de partir una palabra", () => {
+    const cierre = { ancho: 360, max: 92, renglones: 3, alto: 230 };
+    expect(acomodar("Maximiliano", cierre, medir).lineas).toHaveLength(2);
+    for (const n of ["Maximiliano", "Maximiliano Choquehuanca", "Wenceslao Huanca"]) {
+      const a = acomodar(n, { ...cierre, entera: 40 }, medir);
+      expect(a.lineas, n).toEqual(n.split(" "));
+      expect(a.px, n).toBeGreaterThanOrEqual(40);
+    }
+    // Una que ni a ese tamaño entra se parte, como siempre.
+    expect(acomodar("M".repeat(24), { ...cierre, entera: 40 }, medir)).toEqual(acomodar("M".repeat(24), cierre, medir));
+  });
+
   it("no deja una palabra sola abajo", () => {
     expect(acomodar("Fiesta de fin de año", { ancho: 620, max: 76, renglones: 2 }, medir).lineas).toEqual(["Fiesta de", "fin de año"]);
   });

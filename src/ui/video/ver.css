@@ -1,0 +1,9 @@
+/* Ver el video (#748), al lado de Compartir. Trae su dibujo: hay páginas que no cargan la familia de íconos de la herramienta. */
+.vd-ver { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.vd-ver::before {
+  content: ""; flex: none; width: 22px; height: 22px; background-color: currentColor; forced-color-adjust: none;
+  --vd-ver: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6.500h12.500v11H3zM15.500 11l5.500-3.500v9L15.500 13z'/></svg>");
+  -webkit-mask: var(--vd-ver) center / contain no-repeat; mask: var(--vd-ver) center / contain no-repeat;
+}
+
+.vd-ver[aria-busy] { opacity: .75; cursor: progress; }

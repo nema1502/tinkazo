@@ -6,11 +6,11 @@
  * esperando a que el video lo tome. En los demás navegadores no hace nada.
  */
 
-import { abrirElSonido, cerrarElSonido } from "../../video/codificar";
+import { abrirElSonido, cerrarElSonido } from "../../video-camino";
 
 let graba = false, abierto: AudioContext | null = null;
 
-/** Si en este aparato el video se graba en vivo. Se sabe al preguntar con qué se arma (`modulo.ts`), antes del primer toque. */
+/** Si en este aparato el video se graba en vivo. Se sabe al preguntar con qué se arma (`se-puede.ts`), antes del primer toque. */
 export const seGrabaEnVivo = (si: boolean): void => void (graba = si);
 
 /** Va adentro del toque, sin esperar nada antes. */

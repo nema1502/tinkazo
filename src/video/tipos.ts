@@ -39,25 +39,7 @@ export interface SorteoDelVideo {
   readonly oficial: boolean;
 }
 
-export type Forma = "vertical" | "horizontal";
-
-export interface Medida {
-  readonly ancho: number;
-  readonly alto: number;
-  /**
-   * Lo que tapan los botones de un estado, en píxeles: arriba, la barra y el nombre de quien lo subió. Abajo, la respuesta. Ni un
-   * texto ni el QR van ahí.
-   */
-  readonly arriba: number;
-  readonly abajo: number;
-}
-
-export const MEDIDAS_DEL_VIDEO: Readonly<Record<Forma, Medida>> = {
-  vertical: { ancho: 720, alto: 1280, arriba: 180, abajo: 220 },
-  horizontal: { ancho: 1280, alto: 720, arriba: 40, abajo: 40 },
-};
-
-export const CUADROS_POR_SEGUNDO = 30;
+export { CUADROS_POR_SEGUNDO, MEDIDAS_DEL_VIDEO, type Forma, type Medida } from "../video-camino";
 
 /** Un lienzo donde se dibuja. */
 export type Pincel = CanvasRenderingContext2D;

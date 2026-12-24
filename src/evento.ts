@@ -35,6 +35,10 @@ import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe } from "./cercanos";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { nocheALaVista } from "./noche-bandera";
+import { videoDescarga } from "./flags";
+import { conTodosSusEstilos } from "./carga-con-salida";
+import { guardarElLugar } from "./ui/video/lugar";
+import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { enlacesParaVerificar } from "./evento-verificar";
 import { contarLasListasDelEvento } from "./lista-cerrada";
 import { recargarSolo } from "./sin-vueltas";
@@ -617,6 +621,24 @@ function pintarLista(): void {
 function pintar(): void {
   pintarLista();
   pintarVeredicto();
+  ofrecerElVideo();
+}
+
+/** Si esta página ofrece el video. Con la variable en `0`, el armado saca lo que sigue. */
+const conVideo = (): boolean => import.meta.env.VITE_VIDEO_DESCARGA !== "0" && videoDescarga();
+let videoOfrecido = false;
+/**
+ * Ver el video de la noche (#748), adentro del veredicto, si todos los sorteos del enlace cerraron. Uno que no cierra no se festeja. Su
+ * lugar se guarda en este mismo paso, con el veredicto: el botón baja después, y lo de abajo no se corre.
+ */
+function ofrecerElVideo(): void {
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || !conVideo() || !yaSePuede() || !entran.every(tieneVideo)) return;
+  if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre"))) return;
+  videoOfrecido = true;
+  const vistos = filas.map(({ r }, i) => ({ s: entran[i] as SorteoDelEvento, r }));
+  // Si no bajó, se prueba de nuevo la próxima vez que se pinta.
+  const lugar = guardarElLugar($("ev-veredicto"));
+  void conTodosSusEstilos(import("./ui/video/en-las-paginas")).then((m) => m.ofrecerEnElEvento($("ev-compartir"), lugar, vistos, () => $("ev-titulo").textContent ?? "", { logo: logoDelEnlace, otras: evento?.otras })).catch(() => (videoOfrecido = false));
 }
 
 async function main(): Promise<void> {
@@ -649,6 +671,8 @@ async function main(): Promise<void> {
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
   // leen los registros y se arman los enlaces de cada sorteo.
   prepararFirma();
+  // Si el aparato puede armar el video se pregunta ahora: para cuando salga el veredicto ya se sabe, y no hay nada que esperar.
+  if (conVideo()) void sePuede().then(ofrecerElVideo);
   const leer = lectorDeRegistros(entran);
   // Con la noche a la vista, cada comprobante lleva sus tandas hermanas, fuera de lo que se comprueba: Comprobar dice qué tanda
   // es. Una noche de más tandas de las que Comprobar lee no viaja: se dice en la página. Con la noche apagada, los de siempre.

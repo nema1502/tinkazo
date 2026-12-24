@@ -6,8 +6,8 @@ import { SALEN_EN_EL_VIDEO } from "./trato";
 
 describe("cómo se filma cada juego", () => {
   it("los planos llenan su tiempo, corren para adelante y terminan en la foto, antes de que se sepa", () => {
-    for (const juego of SALEN_EN_EL_VIDEO) for (const vertical of [true, false]) for (const j of [{ decisivo: 14.8, corona: 19.8 }, { decisivo: 9.7, corona: 17.6 }, { decisivo: 0.4, corona: 5 }, { decisivo: 20, corona: 60 }]) {
-      const planos = planosDe(juego, j, vertical), caso = `${juego} ${j.corona}`;
+    for (const juego of SALEN_EN_EL_VIDEO) for (const vertical of [true, false]) for (const varios of [false, true]) for (const j of [{ decisivo: 14.8, corona: 19.8 }, { decisivo: 9.7, corona: 17.6 }, { decisivo: 0.4, corona: 5 }, { decisivo: 20, corona: 60 }]) {
+      const planos = planosDe(juego, j, vertical, varios), caso = `${juego} ${j.corona}`;
       expect(planos.reduce((a, p) => a + p.dura, 0), caso).toBeCloseTo(DURA.juego, 6);
       let va = 0;
       for (const p of planos) {
@@ -79,8 +79,8 @@ describe("cómo se filma cada juego", () => {
   });
 
   it("los planos se mueven: ninguno se queda mirando quieto", () => {
-    for (const juego of SALEN_EN_EL_VIDEO) for (const vertical of [true, false]) for (const [i, { de, a }] of planosDe(juego, { decisivo: 30, corona: 38 }, vertical).entries()) {
-      const caso = `${juego} ${vertical ? "parado" : "acostado"}, plano ${i + 1}`;
+    for (const juego of SALEN_EN_EL_VIDEO) for (const vertical of [true, false]) for (const varios of [false, true]) for (const [i, { de, a }] of planosDe(juego, { decisivo: 30, corona: 38 }, vertical, varios).entries()) {
+      const caso = `${juego} ${varios ? "varios " : ""}${vertical ? "parado" : "acostado"}, plano ${i + 1}`;
       expect(de && a, caso).toBeTruthy();
       if (!de || !a) continue;
       // Un acercamiento de 15 % vale lo mismo que un giro de 10 grados.

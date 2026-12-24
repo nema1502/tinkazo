@@ -11,7 +11,8 @@ import { PROOF_VERSION, proofUrl } from "../protocol/proof";
  * tarjeta lo dice. Los demás sorteos del mismo día se comparten como siempre.
  */
 
-const h = vi.hoisted(() => ({ evento: vi.fn(), sorteo: vi.fn() }));
+const h = vi.hoisted(() => ({ evento: vi.fn(), sorteo: vi.fn(), puede: false }));
+vi.mock("../video-camino", async (de) => ({ ...(await de<object>()), caminoDelVideo: async () => (h.puede ? "codificador" : null) }));
 vi.mock("./compartir", () => ({
   compartirEvento: (...a: unknown[]) => h.evento(...a),
   compartirSorteo: (...a: unknown[]) => h.sorteo(...a),
@@ -112,6 +113,26 @@ describe("Mis sorteos no comparte un resultado en duda", () => {
     const mandados = h.evento.mock.calls[0]?.[1] as { ganadores: string[] }[];
     expect(mandados.map((s) => s.ganadores)).toEqual([["Ana"]]);
     expect(enDuda.noCoincide).toBe(true);
+  });
+
+  it("Compartir de un sorteo suelto adentro de un evento con nombre tiene al lado su Ver el video, que abre en el video", async () => {
+    h.puede = true;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly fn: (v: { isIntersecting: boolean }[]) => void) {}
+      observe(): void { this.fn([{ isIntersecting: true }]); }
+      disconnect(): void {}
+    });
+    const { bien } = await pintar(true);
+    const ver = await vi.waitFor(() => {
+      const b = document.querySelector<HTMLButtonElement>("#hist-eventos .evn-sorteo [data-compartir-enlace] + [data-ver-video]");
+      if (!b) throw new Error("todavía no está");
+      return b;
+    });
+    ver.click();
+    await vi.waitFor(() => expect(h.sorteo).toHaveBeenCalledTimes(1));
+    expect(h.sorteo.mock.calls[0]?.slice(0, 2)).toEqual([bien.proof, ["Ana"]]);
+    expect(h.sorteo.mock.calls[0]?.[4]).toEqual({ alAbrir: "video", evento: "Fiesta" });
+    vi.unstubAllGlobals();
   });
 
   it("con la cara nueva no se festeja a nadie en su tarjeta, y en la de al lado sí", async () => {
