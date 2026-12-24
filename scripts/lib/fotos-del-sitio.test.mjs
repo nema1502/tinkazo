@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SELECTOR } from "../../src/ui/recomendar";
-import { ELEGIDAS, FORMATOS, TOMAS, TOPES, archivosDe, encuadrar, recorteDe } from "./fotos-del-sitio.mjs";
+import { DENSIDAD, ELEGIDAS, FORMATOS, TOMAS, TOPES, archivosDe, encuadrar, recorteDe } from "./fotos-del-sitio.mjs";
 
 /** Ancho y alto de un WebP con pérdida, de su cabecera. */
 function medidas(ruta) {
@@ -65,8 +65,8 @@ describe("las fotos de los juegos", () => {
       const vista = TOMAS[a.toma], [x, y, w, h] = recorteDe(a, vista);
       expect(w / h).toBeCloseTo(a.tam[0] / a.tam[1], 5);
       expect([x >= -0.001, y >= -0.001, x + w <= vista[0] + 0.001, y + h <= vista[1] + 0.001], a.archivo).toEqual([true, true, true, true]);
-      // Achicar, nunca agrandar.
-      expect(w, a.archivo).toBeGreaterThanOrEqual(a.tam[0]);
+      // Achicar, nunca agrandar: la toma se dibuja con más puntos que sus píxeles.
+      expect(w * (DENSIDAD[a.toma] ?? 1), a.archivo).toBeGreaterThanOrEqual(a.tam[0]);
     }
     expect(recorteDe({ tam: [288, 192] }, [1600, 900])).toEqual([125, 0, 1350, 900]);
   });

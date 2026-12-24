@@ -70,9 +70,9 @@ const chica = (juego: Game, tema: string): string => `/juegos/${SIN_PORTADA.has(
 function imagen(juego: Game, tema: string): string {
   const { ahorroDeDatos, conexion } = entorno3D();
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
-  const enDosFormas = juego === "race" || juego === "toborochi", fina = parada() && pantallaFina();
-  if (!enDosFormas && !fina && muyAncha()) return `/juegos/${juego}${tema}.webp`;
-  const de = `/mundos/${juego}${fina ? "-nitida" : enDosFormas ? (parada() ? "-alto" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
+  const enDosFormas = juego === "race" || juego === "toborochi";
+  if (!enDosFormas && muyAncha()) return `/juegos/${juego}${tema}.webp`;
+  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-nitida" : enDosFormas ? (parada() ? "-alto" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
   return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
 }
 
@@ -167,8 +167,9 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
       // En la página entera: la tecla y los premios están parados sobre el mismo piso.
       fondo.style.setProperty("--mu-piso-n", noche);
       fondo.style.setProperty("--mu-piso-d", dia);
-      if (DURA[entrada] === 0) for (const v of viejas) v.remove();
-      else window.setTimeout(() => { for (const v of viejas) v.remove(); }, DURA[entrada]);
+      const quitar = (): void => viejas.forEach((v) => v.remove());
+      if (DURA[entrada]) setTimeout(quitar, DURA[entrada]);
+      else quitar();
       if (como === "pasa") return;
       enVivo.mostrar(nueva, juego);
       lasDeAlLado(nueva, juego);
