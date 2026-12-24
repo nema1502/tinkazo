@@ -128,7 +128,7 @@ describe("textos del logo", () => {
     expect(terminos).toContain(T.es.tmMore4 as string);
     expect(terminos).toContain(T.es.tmMore1 as string);
     expect(terminos).toContain("tu logo, si subiste uno,");
-    expect(terminos).toContain("la campaña que estás armando en la página para armar campañas");
+    expect(terminos).toContain("la campaña que estás armando,");
     expect(precios).toContain(`data-i="prLogoNota">${T.es.prLogoNota as string}</p>`);
   });
 

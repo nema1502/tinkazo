@@ -7,6 +7,7 @@ import { direccionesDelSitio, paginasDelSitio } from "./direcciones-del-sitio.mj
 import { leerVercel } from "./politica-de-guiones.mjs";
 import { servirComoVercel } from "./servidor-vercel.mjs";
 import { aLaDeSiempre, aSuPagina } from "../../src/juntos/mundo/camino";
+import { PUERTAS } from "../../src/nombre/puertas";
 
 /**
  * Ninguna dirección del sitio se queda dando vueltas (#854). `/en/` mandaba a `/en/` y se recargaba sin parar: cada parte estaba bien
@@ -109,6 +110,8 @@ describe("ninguna dirección del sitio da vueltas", () => {
     for (const d of ["/", "/en", "/en/", "/es", "/pt", "/PRECIOS", "/precios/", "/precios.", "/evento?lang=en", "/404.html", "/verificado.html", "/blog/luma/", "/en/blog", "/en/blog/luma", "/una-que-no-existe", "/c/Ab3dE6gH", "/v/Ab3dE6gH"]) {
       expect(todas).toContain(d);
     }
+    // Y cada palabra de las que la gente prueba, con y sin barra: una nueva entra sola.
+    for (const palabra of PUERTAS.keys()) expect(todas).toEqual(expect.arrayContaining([`/${palabra}`, `/${palabra}/`]));
   });
 
   it.each(todas)("%s", async (d) => {
@@ -116,7 +119,7 @@ describe("ninguna dirección del sitio da vueltas", () => {
   });
 });
 
-describe("las direcciones de cada idioma", () => {
+describe("las direcciones de cada idioma y las palabras que la gente prueba", () => {
   it.each([
     ["/en", "/?lang=en"],
     ["/en/", "/?lang=en"],
@@ -126,6 +129,10 @@ describe("las direcciones de cada idioma", () => {
     // Lo que traía la dirección sigue, sin repetir el idioma ni juntar dos signos de pregunta.
     ["/en/?theme=dark&lang=es", "/?theme=dark&lang=en"],
     ["/en/?lang=en#sortear", "/?lang=en#sortear"],
+    // Una palabra con ancla: lo que traía va antes del numeral, que si no se pierden el idioma y el ancla.
+    ["/ayuda/?lang=en", "/?lang=en#preguntas"],
+    ["/Contacto?lang=en", "/terminos.html?lang=en#contacto"],
+    ["/empresas/", "/crear-campana.html"],
   ])("%s termina en %s", async (d, va) => {
     const camino = await seguir(d);
     const fin = new URL(camino.at(-1), SITIO);

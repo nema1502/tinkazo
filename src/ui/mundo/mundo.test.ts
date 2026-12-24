@@ -807,7 +807,11 @@ describe("Detalles", () => {
     expect(enlaces().map(([dice]) => dice)).toEqual(["Cómo funciona", "Precios", "Para empresas", "Términos", "Seguridad", "Contanos qué mejorar"]);
     // Sin campañas prendidas no se ve en ningún lado: la copia lleva la misma marca (`src/styles.css`).
     expect(document.querySelector("#mundo-detalles a[data-campana-enlace]")?.textContent).toBe("Para empresas");
+    history.replaceState(history.state, "", "/?theme=dark&lang=es");
     $("mundo-idioma").click();
+    // La dirección deja de pedir el de antes: al recargar no vuelve.
+    expect(location.search).toBe("?theme=dark");
+    history.replaceState(history.state, "", "/");
     expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "For companies", "Terms", "Security", "Tell us what to improve"]);
   });
 

@@ -73,6 +73,15 @@ export const paraSeguir = (tx: (clave: string) => string, comprobante: string | 
   ({ texto: tx(comprobante ? "cpComoSeEligio" : "navComo"), enlace: comprobante ?? "/como-funciona.html" });
 
 /**
+ * El botón de un estado de carga (`pintarEstadoDeCarga`): probar de nuevo donde sirve, y si no, a dónde seguir. Un QR que ya cambió
+ * se arregla escaneando el de la pantalla, y lo dice el aviso: un botón a otra página alejaría a la persona de anotarse.
+ */
+export function accionDeCarga(tx: (clave: string) => string, estado: string, reintentar?: () => void): AccionDeAviso | null {
+  if (estado === "sin-red" || (estado === "mal" && reintentar)) return { texto: tx("cpProbarDeNuevo"), alHacer: reintentar };
+  return estado === "pase-vencido" ? null : paraSeguir(tx, null);
+}
+
+/**
  * Un aviso a pantalla completa: el mensaje grande y centrado en el alto, y abajo su botón si lo tiene.
  * Un aviso de problema usa el fondo neutro de la página en lugar del color de la empresa.
  * Los rótulos, si hay, van arriba y chicos: de quién es el sorteo y lo que ayude a ubicarse.

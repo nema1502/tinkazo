@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** La página de una dirección con nombre (`n.ts`): adónde va cada una, y qué dice cuando no hay nada. Sin red. */
@@ -93,6 +93,62 @@ describe("una dirección con nombre", () => {
     for (const p of sin) {
       await abrirEn(`/${p}/`);
       expect(idas, p).toEqual([`/${p}.html`]);
+    }
+  });
+
+  it("en y las palabras que la gente escribe van a su página, también con barra o mayúsculas, y conservan lo que traía la dirección", async () => {
+    for (const ruta of ["/en", "/en/", "/EN", "/EN/", "/en."]) {
+      await abrirEn(ruta);
+      expect(idas, ruta).toEqual(["/?lang=en"]);
+    }
+    for (const [ruta, busca, va] of [
+      ["/en", "?theme=dark&lang=es", "/?lang=en&theme=dark"],
+      ["/empresas", "", "/crear-campana.html"],
+      ["/Empresas/", "?lang=en", "/crear-campana.html?lang=en"],
+      ["/ayuda", "", "/#preguntas"],
+      ["/contacto", "?lang=en", "/terminos.html?lang=en#contacto"],
+      ["/privacidad", "", "/terminos.html#privacidad"],
+      ["/terms", "", "/terminos.html"],
+      ["/pricing", "", "/precios.html"],
+    ] as const) {
+      await abrirEn(ruta, busca);
+      expect(idas, ruta).toEqual([va]);
+    }
+    expect(h.nombre).not.toHaveBeenCalled();
+    // Una palabra que JavaScript ya conoce no es una de estas.
+    h.nombre.mockResolvedValue({ error: "no-existe" });
+    await abrirEn("/constructor");
+    expect([idas, estado()]).toEqual([[], "no-existe"]);
+  });
+
+  it("ningún destino vuelve a caer en esta página, y cada uno existe con su ancla", async () => {
+    const { rewrites, redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as Record<"rewrites" | "redirects", { source: string; destination: string }[]>;
+    /** Lo que sirve el sitio en esa ruta: un archivo que existe o, si no, la primera reescritura que le toca. */
+    const sirve = (ruta: string): string | undefined => {
+      const archivo = ruta === "/" ? "/index.html" : ruta;
+      if (/\.html$/.test(archivo) && existsSync(`.${archivo}`)) return archivo;
+      return rewrites.find((r) => new RegExp(`^${r.source.replace(/:\w+(\([^)]*\))?/g, (_, forma?: string) => forma ?? "[^/]+")}$`).test(ruta))?.destination;
+    };
+    // Así se cazaba el problema: /en/ la sirve esta misma página, y se recargaba sin parar.
+    expect(sirve("/en/")).toBe("/n.html");
+    const sin = redirects.filter((r) => r.destination === "/:pagina.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
+    const { PUERTAS } = await import("./nombre/puertas");
+    for (const palabra of [...sin, "blog", ...PUERTAS.keys()]) {
+      await abrirEn(`/${palabra}/`);
+      expect(idas, palabra).toHaveLength(1);
+      const va = new URL(idas[0] as string, "https://tinkazo.app");
+      const archivo = sirve(va.pathname);
+      expect(archivo, `${palabra} va a ${idas[0]}`).toBeDefined();
+      expect(archivo, `${palabra} va a ${idas[0]}`).not.toBe("/n.html");
+      if (va.hash) expect(readFileSync(`.${archivo}`, "utf8"), palabra).toContain(`id="${va.hash.slice(1)}"`);
+    }
+  });
+
+  it("esas palabras no se pueden elegir como nombre de un evento", async () => {
+    const [{ PUERTAS }, { motivoDe, seLee }] = await Promise.all([import("./nombre/puertas"), import("./nombre/reglas")]);
+    for (const palabra of PUERTAS.keys()) {
+      expect(motivoDe(palabra), palabra).toBe(palabra.length < 3 ? "corta" : "no");
+      expect(seLee(palabra), palabra).toBe(false);
     }
   });
 

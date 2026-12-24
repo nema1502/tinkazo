@@ -22,7 +22,7 @@ const PAGINA = `<!doctype html><html lang="es"><head><meta charset="utf-8"><titl
 const unTurno = () => new Promise((listo) => setTimeout(listo, 0));
 
 /** Abre la página con el vigía. `red` dice qué contesta cada pedido de `fetch`; `segundos` hace correr el reloj de la red quieta. */
-async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
+async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, pestana = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
   const pedidos = [];
   const cuadros = [];
   let reloj = null;
@@ -34,6 +34,7 @@ async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", htm
     beforeParse(w) {
       Object.defineProperty(w.navigator, "language", { value: idioma });
       if (guardado) w.localStorage.setItem("tinkazo.lang", guardado);
+      if (pestana) w.sessionStorage.setItem("tinkazo.lang", pestana);
       w.matchMedia = () => ({ matches: oscuro });
       w.requestAnimationFrame = (f) => cuadros.push(f);
       w.setInterval = (f) => {
@@ -340,6 +341,11 @@ describe("el vigía de la carga", () => {
     };
     expect(await dice({ url: "https://tinkazo.app/?lang=en&theme=dark", guardado: "es" })).toEqual(["en", "Reload", "dark", true]);
     expect(await dice({ url: "https://tinkazo.app/?theme=light", guardado: "en", oscuro: true })).toEqual(["en", "Reload", "light", false]);
+    // El idioma con que se entró a la pestaña le gana al del navegador, y lo elegido a los dos, como en `idiomaPreferido`.
+    expect(await dice({ pestana: "en" })).toEqual(["en", "Reload", undefined, false]);
+    expect(await dice({ pestana: "en", guardado: "es" })).toEqual(["es", "Recargar", undefined, false]);
+    // Quien eligió portugués lee estas páginas en español.
+    expect(await dice({ pestana: "en", guardado: "pt", idioma: "en-US" })).toEqual(["es", "Recargar", undefined, false]);
     expect(await dice({ idioma: "en-US", oscuro: true })).toEqual(["en", "Reload", undefined, true]);
     expect(await dice({ idioma: "pt-BR" })).toEqual(["es", "Recargar", undefined, false]);
   });

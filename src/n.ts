@@ -9,6 +9,7 @@ import { requestedMode } from "./modos/bandera";
 import { mundoActivo } from "./ui/mundo/bandera";
 import { piezaDeDireccion } from "./nombre/pieza";
 import { abrirNombre } from "./nombre/red";
+import { PUERTAS } from "./nombre/puertas";
 import { comoDireccion, deLoPegado, seLee } from "./nombre/reglas";
 import { irSolo } from "./sin-vueltas";
 
@@ -20,7 +21,8 @@ import { irSolo } from "./sin-vueltas";
  * la de una campaña. Un nombre que nadie puede elegir no se busca siquiera, y uno de marca abre solo si se dio a mano. Si no hay nada, lo
  * dice y deja corregirlo ahí mismo, con lo que se escribió puesto.
  *
- * Una página del sitio escrita con barra al final o con mayúsculas también cae acá, y va a la página.
+ * Una página del sitio escrita con barra al final o con mayúsculas también cae acá, y va a la página. Una palabra de las que la gente
+ * prueba, como `/ayuda` o `/empresas`, va a la suya (`nombre/puertas.ts`).
  */
 
 type Estado = "abriendo" | "no-existe" | "termino" | "tope" | "red";
@@ -51,12 +53,8 @@ const PAGINAS = "como-funciona confirmar costos crear-campana equipos escucha ev
 function paginaDelSitio(): string | null {
   const escrito = loEscrito().toLowerCase().replace(/[/.]+$/, "");
   if (escrito === "blog") return "/blog";
-  if (escrito === "en" || escrito === "es") {
-    // La portada en ese idioma. `/en/` no es una página: la sirve esta misma, y mandar ahí la recargaba sin parar (#854).
-    const q = new URLSearchParams(location.search);
-    q.set("lang", escrito);
-    return `/?${q}`;
-  }
+  const puerta = PUERTAS.get(escrito);
+  if (puerta) return puerta;
   return PAGINAS.includes(escrito) ? `/${escrito}.html` : null;
 }
 
@@ -89,7 +87,11 @@ function preferencias(modo?: string | null): URLSearchParams {
 async function buscar(): Promise<Estado | null> {
   const pagina = paginaDelSitio();
   if (pagina) {
-    irSolo((pagina.includes("?") ? pagina : pagina + location.search) + location.hash);
+    const va = new URL(pagina, location.origin);
+    // Lo que la palabra ya pide (`/en`) le gana a lo que traía la dirección.
+    const pide = new URLSearchParams(va.search);
+    for (const [k, v] of new URLSearchParams(location.search)) if (!pide.has(k)) va.searchParams.append(k, v);
+    irSolo(va.pathname + va.search + (location.hash || va.hash));
     return null;
   }
   if (!dir || !seLee(dir)) return "no-existe";
