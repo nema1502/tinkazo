@@ -8,7 +8,8 @@
  */
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
-import { getLang } from "../../idioma";
+import { cargaOpcional } from "../../carga-opcional";
+import { getLang, texto } from "../../idioma";
 import { textoDelPremio } from "../formato";
 import { losMunecos } from "./bajar";
 import { estado, siguioGanando } from "./estado";
@@ -102,21 +103,57 @@ function vestirA(yo: HTMLElement, escena: Escena): void {
   if (quien) void traer(yo, quien, van.filter((g) => !son[g]), gesto);
 }
 
+/* ------------------------------------------------ su personaje a su gusto (#849) */
+
+/** Dónde queda lo elegido, `GUARDADO` en `src/vestidor/puesto.ts`. Va escrito acá porque importarlo le sumaba un trozo a lo primero que baja. */
+export const ELEGIDO = "tinkazo.personaje";
+let ropa: typeof import("../../vestidor/en-la-campana") | undefined, bajando: Promise<void> | null = null;
+/** El vestidor baja aparte, y solo para quien ya está en la lista o ya eligió. Si no llega se prueba con la próxima pantalla. */
+const bajarLaRopa = (): Promise<void> => (bajando ??= cargaOpcional(import("../../vestidor/en-la-campana")).then((m) => {
+  ropa = m;
+  if (!m) bajando = null;
+}));
+const eligio = (): boolean => {
+  try {
+    return localStorage.getItem(ELEGIDO) !== null;
+  } catch {
+    return false;
+  }
+};
+/** Cuenta las veces que cambió de personaje: un dibujo que se pidió antes ya no es el suyo. */
+let ropaje = 0;
+function otraCara(raiz: HTMLElement): void {
+  ropaje++;
+  suyos = {};
+  guardar();
+  if (puesta?.yo) trayendo.delete(puesta.yo);
+  vestir(raiz);
+}
+function seguirLaRopa(raiz: HTMLElement, hay: ReturnType<typeof escenaDe>): void {
+  // Con la lista sellada nadie cambia de cara. La página lo dice con ese texto, y no hace falta que le cuente nada más a la cara.
+  const espera = hay?.escena === "adentro" && !!estado.deps?.memoria && raiz.querySelector("#cmp-fase")?.textContent !== texto("cpSellada");
+  if (ropa) ropa.seguir(estado, espera, hay?.cartel ?? null, () => otraCara(raiz));
+  else if (espera) void bajarLaRopa().then(() => ropa && vestir(raiz));
+}
+
 /** Para quién y para qué lugar se está trayendo: no se pide dos veces lo mismo. */
 const trayendo = new WeakMap<HTMLElement, string>();
 async function traer(yo: HTMLElement, quien: string, van: readonly Gesto[], aLaVista: Gesto): Promise<void> {
   if (!van.length || trayendo.get(yo) === quien) return;
   trayendo.set(yo, quien);
-  const sigue = (): boolean => deQuien === quien && !!puesta?.el.contains(yo), m = await losMunecos(ocupada);
+  const version = ropaje, sigue = (): boolean => deQuien === quien && version === ropaje && !!puesta?.el.contains(yo);
+  // En Hola todavía no está en la lista: su llave se arma recién al anotarse.
+  if (!puesta?.el.classList.contains("cara-hola") && eligio()) await bajarLaRopa().then(() => ropa?.ponerse(estado));
+  const m = await losMunecos(ocupada);
   for (const gesto of van) {
     const dibujo = m && sigue() ? await m.traerAQuien(quien, gesto, sigue) : null;
-    if (!dibujo || deQuien !== quien || !suyos) continue;
+    if (!dibujo || deQuien !== quien || version !== ropaje || !suyos) continue;
     suyos[gesto] = dibujo;
     guardar();
     if (gesto === aLaVista && sigue()) void ponerDibujo(yo, dibujo);
   }
   // No llegó: se prueba de nuevo la próxima vez que la página pinte algo.
-  if (!suyos?.[aLaVista]) trayendo.delete(yo);
+  if (!suyos?.[aLaVista] && version === ropaje) trayendo.delete(yo);
 }
 
 /** Con la persona escribiendo (su código, su correo) no se dibuja a nadie. */
@@ -185,6 +222,7 @@ function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<
 /** Le pone su dibujo a lo que está a la vista. Se puede llamar las veces que haga falta. */
 export function vestir(raiz: HTMLElement): void {
   const hay = escenaDe(raiz);
+  seguirLaRopa(raiz, hay);
   if (!hay || hay.escena === "nada") return;
   const { escena, cartel } = hay, antes = deQuien, cuantos = cuantaGente(escena, estado.total);
   losSuyos(escena);

@@ -5,10 +5,12 @@
  * saldría igual a alguien que ya está, o con un pelo muy repetido, le toca otra vuelta. Lo que devuelve es la clave de cada uno,
  * que se guarda o se manda entera: sin ella, otra pantalla dibujaría a la persona de su nombre a secas.
  *
+ * Si alguien eligió su personaje no se mira acá: a los demás no les cambia nada, y lo pone `src/quien-es-quien.ts` en su lugar.
+ *
  * Es siempre lo mismo para la misma lista en el mismo orden. No sabe qué lista es ni qué se hace con ella.
  */
 
-import { clave, SEPARADOR, type Clave } from "./clave";
+import { claveSola, SEPARADOR, type Clave } from "./clave";
 import { APELLIDO_PRIMERO, EN_DUDA, leerFila } from "./genero";
 import { elegir, seVe, type Eleccion } from "./motor";
 
@@ -40,7 +42,7 @@ export function clavesDeLista(nombres: readonly (string | null | undefined)[]): 
 
 /** Lo mismo, soltando después de cada persona: con una lista larga, quien la pide puede seguir en otro momento y no traba la página. */
 export function* clavesDeAUna(nombres: readonly (string | null | undefined)[]): Generator<undefined, (Clave | null)[], undefined> {
-  const claves = nombres.map((nombre) => clave(nombre)), formatos = yield* formatosDe(nombres, claves);
+  const claves = nombres.map(claveSola), formatos = yield* formatosDe(nombres, claves);
   const dibujos = new Set<string>(), ropas = new Set<string>(), pelos = new Map<string, number>(), probados = new Map<string, Intento[]>();
   let lugar = 0;
   const suya = (k: Clave | null, i: number): Clave | null => {

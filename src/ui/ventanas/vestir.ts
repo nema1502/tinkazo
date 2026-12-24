@@ -140,7 +140,11 @@ function vestirTarjeta(card: HTMLElement): void {
     // Adentro del cuerpo, que es lo que se recorre: en un celular chico el dibujo no le saca el lugar a lo que hay que tocar.
     const cuerpo = card.querySelector(CUERPO);
     if (cuerpo) ponerEscena(card, cuerpo, cuerpo.firstElementChild, escena);
-    if (escena[0] === "yo") ponerLoQueQueda(card);
+    if (escena[0] === "yo") {
+      ponerLoQueQueda(card);
+      // Cambiar mi personaje (#849) baja recién con Tu cuenta abierta. Si no llega, Tu cuenta es la de siempre.
+      import("../../vestidor/entrada").then((m) => m.ponerLaEntrada(card, cuenta)).catch(() => undefined);
+    }
     if (cuerpo) volverADondeIba(card, cuerpo);
   }
   // La hoja del modo cierra con un botón de texto al final: acá es la equis de todas, primera también para el teclado, y el lector sigue

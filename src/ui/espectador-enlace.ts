@@ -95,6 +95,11 @@ export interface DatosEspectador {
    * en su propio campo porque `v` es la versión del formato. Un celular que no la conoce la ignora y queda como antes.
    */
   a?: string;
+  /**
+   * Los personajes elegidos que se ven en la pantalla (#849), de quienes se anotaron a la campaña y el de quien organiza si está en la lista:
+   * `[lugar en la lista, código]`. Cambian solo cómo se dibuja a cada uno. Un celular con el sitio de antes los ignora.
+   */
+  m?: [number, string][];
 }
 
 const VERSION = 1;
@@ -207,7 +212,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
     if (j.v !== VERSION && j.v !== VERSION_DEL_ULTIMO_AL_PRIMERO) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y, m: suyos } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -232,6 +237,9 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (l !== undefined && Number.isInteger(y) && (y as number) >= 1 && (y as number) <= l - 2) datos.y = y as number;
     // La versión de la espera: si no es una que se conoce, se ignora y el enlace se abre igual.
     if (typeof a === "string" && VERSIONES_DEL_ENLACE.includes(a)) datos.a = a;
+    // Lo que no es un personaje se ignora: esa persona sale con el de su nombre.
+    const visten = Array.isArray(suyos) ? suyos.filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && x[0] < n.length && typeof x[1] === "string" && /^[12][0-9a-z]{1,32}$/.test(x[1])) : [];
+    if (visten.length) datos.m = visten;
     if (e !== undefined) {
       if (!Array.isArray(e)) return null;
       const deLaLista = new Set(n);
@@ -269,6 +277,8 @@ export interface DeLaEspera {
   contrato: string | null;
   /** El nombre del equipo de una cuenta, si este navegador lo conoce (`equipos/etiquetas.ts`). */
   equipo?: (cuenta: string) => string | undefined;
+  /** El personaje que eligió quien está en esa línea, si eligió (`personajes-elegidos.ts`). */
+  personaje?: (linea: string) => string | undefined;
   /** Si esos nombres son de personas (los de una campaña de empresa) y no de equipos. */
   personas?: boolean;
   /** Si la sala muestra todos los premios en un solo show (una campaña), y no de a uno con Siguiente premio. */
@@ -305,6 +315,11 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
   // celular va de a uno solo con ella. Sin la marca (una sala con el sitio de antes), muestra todos al final.
   if (datos.w > 1 && datos.c !== 1) datos.l = 1;
   if (d.espera && VERSIONES_DEL_ENLACE.includes(d.espera)) datos.a = d.espera;
+  const visten = f.names.flatMap((linea, i): [number, string][] => {
+    const codigo = d.personaje?.(linea);
+    return codigo ? [[i, codigo]] : [];
+  });
+  if (visten.length) datos.m = visten;
   const equipos = d.equipo ? f.names.flatMap((c): [string, string][] => {
     const nombre = d.equipo?.(c);
     return nombre ? [[c, nombre]] : [];

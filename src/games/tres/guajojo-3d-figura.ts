@@ -276,7 +276,7 @@ function tipoDe(c: Clave): number {
   const pelo = tiene(/flequillo|cortina/, p.pelo) ? 1 : tiene(/rulos|ondas|revuelto|alto/, p.pelo) ? 2 : 0;
   const gorro = tiene(/vincha/, p.pelo) ? 2 : tiene(/auri/, p.pelo) ? 3 : GORRO.test(p.pelo) ? 1 : 0;
   const lentes = p.cara === "sol" ? 2 : tiene(/redondos|cuadrados/, p.cara) ? 1 : 0, ropa = tiene(/poncho|tejido/, p.cuerpo) ? 1 : tiene(/campera|saco|camisa/, p.cuerpo) ? 2 : tiene(/chalina/, p.cuerpo) ? 3 : 0;
-  const largo = tiene(/melena|ondas|trenzas/, p.pelo) || p.suelto === "largo" ? 2 : tiene(/cortina/, p.pelo) || p.suelto !== "nada" ? 1 : 0, ala = tiene(/sombrero/, p.pelo) ? 2 : tiene(/gorra/, p.pelo) ? 1 : tiene(/boina/, p.pelo) ? 3 : 0;
+  const largo = tiene(/melena|ondas|trenzas/, p.pelo) || p.suelto === "largo" ? 2 : tiene(/cortina/, p.pelo) || !/^(?:nada|atado)$/.test(p.suelto) ? 1 : 0, ala = tiene(/sombrero/, p.pelo) ? 2 : tiene(/gorra/, p.pelo) ? 1 : tiene(/boina/, p.pelo) ? 3 : 0;
   return pelo + 4 * gorro + 16 * lentes + 64 * ropa + 256 * largo + 1024 * ala;
 }
 

@@ -4,6 +4,7 @@ import { bytesToHex } from "../protocol/quicknet";
 import { descifrarNombre } from "./cifra";
 import { cerrarListaEnSala, compartirRonda, crearSala, escucharSala, quitarNombreEnSala, type Sala } from "./cliente";
 import { BASE_LOCAL, montarMundo, type MundoDeSala } from "./mundo-sala";
+import { mandarPersonaje, miPersonaje } from "./personaje";
 import { anotarseEnSala, ganadoresDe, listaEnOrden, resultadoPersonal, seguirVivo, type RondaViva } from "./participante";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -82,6 +83,35 @@ describe("la sala de verdad y el celular del participante", () => {
     const despues = await vivo();
     expect(despues.hay).toBe(1);
     expect(despues.ns).toEqual([2]);
+  });
+
+  it("el personaje que elige un celular llega a los demás, y con una sala de antes no pasa nada", async () => {
+    for (const i of [1, 2]) await anotarseEnSala(sala.id, sala.clave, `Persona ${i}`, BASE_LOCAL, { fetch: red, llave: llaveDe(i) });
+    const mio = { servicio: BASE_LOCAL, sala: sala.id, llave: llaveDe(2) }, vistos: [number, string][][] = [];
+    const sigue = seguirVivo(sala.id, sala.clave, BASE_LOCAL, { alNombre: () => undefined, alPersonajes: (v) => vistos.push([...v]) }, { fetch: red });
+    await hasta(() => vistos.length === 1);
+    await expect(mandarPersonaje(mio, "12030001", red)).resolves.toBe("listo");
+    await hasta(() => vistos.length === 2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // Sin cambios no los vuelve a avisar.
+    expect(vistos).toEqual([[], [[2, "12030001"]]]);
+    sigue.parar();
+    const suyo = await miPersonaje(mio, red);
+    expect(suyo?.p).toBe("12030001");
+    expect(await descifrarNombre(sala.clave, suyo!.d)).toBe("Persona 2");
+    // La sala de antes no conoce esa dirección ni manda esos datos.
+    const deAntes = (async (url: string, init?: RequestInit) => {
+      if (url.includes("/personaje")) return Response.json({ error: "no-existe" }, { status: 404 });
+      const { pv: _, personajes: __, ...v } = (await (await red(url, init)).json()) as Record<string, unknown>;
+      return Response.json(v);
+    }) as typeof fetch;
+    await expect(mandarPersonaje(mio, "15", deAntes)).resolves.toBe("no");
+    await expect(miPersonaje(mio, deAntes)).resolves.toBeNull();
+    const nombres: string[] = [], alPersonajes = vi.fn();
+    const otra = seguirVivo(sala.id, sala.clave, BASE_LOCAL, { alNombre: (_n, x) => nombres.push(x), alPersonajes }, { fetch: deAntes });
+    await hasta(() => nombres.length === 2);
+    otra.parar();
+    expect(alPersonajes).not.toHaveBeenCalled();
   });
 
   /** Espera a que algo pase: los sondeos corren con el reloj de la prueba y el descifrado con WebCrypto de verdad. */

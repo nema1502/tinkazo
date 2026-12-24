@@ -1,3 +1,4 @@
+import { losElegidosDe } from "../personajes-elegidos";
 import { esc } from "../dom";
 import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
@@ -728,6 +729,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       red: network.name,
       contrato: network.contractId,
       equipo: nombreDelEquipo,
+      personaje: losElegidosDe(app.frozen.names),
       personas: etiquetasSonDePersonas(),
       // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana), y un sorteo con todos en un juego también
       // (`como-salen.ts`): el celular hace lo mismo.

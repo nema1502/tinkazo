@@ -1,3 +1,4 @@
+import { personaDeCadaLinea } from "../quien-es-quien";
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
@@ -323,6 +324,34 @@ export async function compartirElSorteo(
   };
   alCerrarAnterior = alCerrar;
   document.addEventListener("close", alCerrar, true);
+}
+
+/** Cuánto se espera a que quienes eligieron su personaje estén vestidos. Si tarda más se mira igual. */
+const VESTIR_MS = 1_500;
+/**
+ * Los personajes que eligieron, si el enlace los trae: antes de abrir la vista, así a nadie se lo ve cambiar de ropa. Mientras tanto ya se ve el
+ * fondo de la vista con su En vivo, y no la portada. Lo que llega tarde no se pone: el show puede estar andando.
+ */
+export async function vestirALosDelEnlace({ m, n }: Pick<DatosEspectador, "m" | "n">): Promise<void> {
+  if (!m) return;
+  const tapa = document.createElement("div"), top = document.createElement("div"), sticker = document.createElement("span");
+  // Sin la clase de la vista: ella no se abre si ya hay una.
+  tapa.className = "espera";
+  top.className = "espera-top";
+  sticker.className = "sticker en-vivo";
+  sticker.textContent = t("espVistaEspectador");
+  sticker.style.background = "var(--teal)";
+  top.append(sticker);
+  tapa.append(top);
+  document.body.append(tapa);
+  let aTiempo = true;
+  const vestir = import("../vestidor/registro").then((r) => aTiempo && r.vestirALaLista(() => {
+    const dicen = paraMostrar(n), persona = personaDeCadaLinea(dicen);
+    return new Map(m.map(([i, codigo]) => [persona(dicen[i] ?? ""), codigo]));
+  })).catch(() => undefined);
+  await Promise.race([vestir, new Promise((listo) => setTimeout(listo, VESTIR_MS))]);
+  aTiempo = false;
+  tapa.remove();
 }
 
 /**

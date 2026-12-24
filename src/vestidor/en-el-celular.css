@@ -1,0 +1,41 @@
+/* El botón del vestidor en el celular de quien se anotó, y los colores del vestidor en esas páginas, que no traen la hoja de las ventanas de la
+   herramienta (src/ui/ventanas/ventanas.css, de donde salen estos mismos). */
+:is(.vst-en-la-sala, .vst-suelto) {
+  --vn-panel: #fffaf2; --vn-suave: #f1e6d3; --vn-suave-2: #e8dac1; --vn-linea: #e6dac4; --vn-borde: #8a8172; --vn-canto: #d3c4a8;
+  --vn-tinta: #191919; --vn-tinta-2: #4b4437; --vn-boton: #241a36; --vn-boton-letra: #fffaf2; --vn-boton-canto: #0d0817;
+  --vn-magenta: #e93d9c; --vn-magenta-canto: #9c1f63; --vn-piso: #f7d9ea; --vn-piso-2: #e3d6fb;
+}
+.vst-suelto .built-on-logo { display: block; width: auto; }
+.vst-suelto .built-on-logo-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.vst-en-la-sala, .vst-suelto) {
+    --vn-panel: #221a33; --vn-suave: #322843; --vn-suave-2: #43365a; --vn-linea: #3f3452; --vn-borde: #8d84a0; --vn-canto: #1a1328;
+    --vn-tinta: #f6efe2; --vn-tinta-2: #cfc6b4; --vn-boton: #f6efe2; --vn-boton-letra: #171126; --vn-boton-canto: #8f8672;
+    --vn-magenta: #ff5cb3; --vn-magenta-canto: #a52f6e; --vn-piso: #4a2350; --vn-piso-2: #33255c;
+  }
+  :root:not([data-theme="light"]) .vst-suelto .built-on-logo-dark { display: block; }
+  :root:not([data-theme="light"]) .vst-suelto .built-on-logo-light { display: none; }
+}
+:root[data-theme="dark"] :is(.vst-en-la-sala, .vst-suelto) {
+  --vn-panel: #221a33; --vn-suave: #322843; --vn-suave-2: #43365a; --vn-linea: #3f3452; --vn-borde: #8d84a0; --vn-canto: #1a1328;
+  --vn-tinta: #f6efe2; --vn-tinta-2: #cfc6b4; --vn-boton: #f6efe2; --vn-boton-letra: #171126; --vn-boton-canto: #8f8672;
+  --vn-magenta: #ff5cb3; --vn-magenta-canto: #a52f6e; --vn-piso: #4a2350; --vn-piso-2: #33255c;
+}
+:root[data-theme="dark"] .vst-suelto .built-on-logo-dark { display: block; }
+:root[data-theme="dark"] .vst-suelto .built-on-logo-light { display: none; }
+
+/* En la espera de una campaña: del ancho de un pulgar y con canto, con los colores de los botones de esa página que no son el principal. */
+.cmp .vst-en-la-sala { display: inline-flex; align-items: center; justify-content: center; align-self: center; box-sizing: border-box; min-height: 54px; margin: 8px 0 4px; padding: 6px 22px; border: 0; border-radius: 16px; background: var(--boton); color: var(--ink); box-shadow: 0 5px 0 var(--canto-boton); font: inherit; font-size: 18px; font-weight: 900; line-height: 1.15; text-align: center; cursor: pointer; touch-action: manipulation; }
+/* Con el correo por confirmar, lo que hay que tocar es eso: el vestidor vuelve apenas queda confirmado. */
+.cmp:is(.cmp-con-tarjeta, .cmp-con-codigo, .cmp-con-nota) .vst-en-la-sala { display: none; }
+.cmp .vst-en-la-sala:active { transform: translateY(5px); box-shadow: none; }
+.cmp .vst-cerro { align-self: center; margin: 8px 0 4px; font-size: 17px; font-weight: 700; line-height: 1.3; text-align: center; text-wrap: balance; }
+/* En la sala de juegos: lo que mide lo que dice, como la de al lado. */
+.vv-dice-hola > .vst-en-la-sala { width: max-content; max-width: 100%; }
+/* En una compu van uno al lado del otro: uno debajo del otro llegaban hasta la gente. */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (min-height: 561px) {
+  #vivo .vv-dice-hola:has(> .vst-en-la-sala) { grid-template-columns: max-content minmax(0, 1fr); width: max(46vw, 540px); }
+  #vivo .vv-dice-hola:has(> .vst-en-la-sala) > * { grid-column: 1 / -1; }
+  #vivo .vv-dice-hola > .vst-en-la-sala.vst-entrada { grid-column: 1; align-self: start; }
+  #vivo .vv-dice-hola > .vst-en-la-sala + .pv-lista { grid-column: 2; }
+}
