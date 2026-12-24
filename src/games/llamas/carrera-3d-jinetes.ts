@@ -58,7 +58,7 @@ export interface Jinetes3D {
    * Un cuadro. `t` es la hora de las posturas, quieta si se pidió menos movimiento, y `hora` la del juego, que dice qué hace cada uno. `golpe`: si ya se sabe
    * quién ganó, y `desdeElGolpe`, hace cuánto. `angosta`: la pista de la vista de frente, que se angosta alrededor de `z`.
    */
-  cuadro(e: { t: number; hora?: number; corren: readonly Corredora3D[]; rig(persona: number): RigLlama | undefined; ganan: readonly number[]; golpe: boolean; desdeElGolpe?: number; /** Los segundos de la fiesta de quien ganó, si ya empezó: los demás se van a la tarima. */ fiesta?: number; angosta?: { z: number; k: number } | null; camara: Camera; alto: number }): void;
+  cuadro(e: { t: number; hora?: number; corren: readonly Corredora3D[]; rig(persona: number): RigLlama | undefined; ganan: readonly number[]; golpe: boolean; desdeElGolpe?: number; /** A quién se señala porque se queda: hacia ahí giran la cabeza los demás. */ miran?: { persona: number; x: number; y: number; z: number; k: number } | null; /** Los segundos de la fiesta de quien ganó, si ya empezó: los demás se van a la tarima. */ fiesta?: number; angosta?: { z: number; k: number } | null; camara: Camera; alto: number }): void;
   /** Si esa persona ya bajó el aguayo del lomo de su llama. */
   tendio(persona: number, hora: number): boolean;
   /** Dónde está quien monta, para la fiesta de quien ganó, o null si no se lo ve. */
@@ -157,7 +157,7 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
   /** La hora de la postura: cada persona cambia la suya en otro cuadro, y en un equipo justo, menos veces. */
   const compas = (t: number, i: number, veces: number): number => (Math.floor(t * veces + i * 0.618) - i * 0.618) / veces;
 
-  const montar = (s: Sala, gente: Gente, c: Corredora3D, r: RigLlama, e: { t: number; ganan: readonly number[]; golpe: boolean }, haciaDonde: number, queda: number): void => {
+  const montar = (s: Sala, gente: Gente, c: Corredora3D, r: RigLlama, e: Pick<Parameters<Jinetes3D["cuadro"]>[0], "t" | "ganan" | "golpe" | "miran">, haciaDonde: number, queda: number): void => {
     const i = s.lugar.get(c.persona) as number, kind = c.momento?.kind, p = c.momento?.p ?? 0;
     // Acompaña a medias el cabeceo de la llama, se echa adelante al subir y atrás al caer, y se inclina hacia donde dobla.
     const salta = kind === "salto" || kind === "malsalto" ? 0.1 * Math.cos(Math.PI * MathUtils.clamp(p, 0, 1)) : 0;
@@ -174,10 +174,11 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
     s.hay[i] = s.cambio = true;
     const tq = compas(e.t, i, justo ? 15 : 60);
     const gana = e.golpe && e.ganan.includes(c.persona), arriba: Pose | undefined = gana ? "gana" : e.golpe ? "aplaude" : kind === "echada" && p > 0.5 ? "saluda" : undefined;
-    const clave = tq * 8 + (arriba ? (1 + ARRIBA.indexOf(arriba)) / 100 : 0);
+    const mira = e.miran && e.miran.persona !== c.persona && !e.golpe ? e.miran : null, clave = tq * 8 + (arriba ? (1 + ARRIBA.indexOf(arriba)) / 100 : 0) + (mira ? 1e5 * (mira.persona + 1) + Math.round(4 * mira.k) / 1000 : 0);
+    // A quién se mira cuenta aparte de la hora: con menos movimiento la hora está quieta, y nadie giraba la cabeza.
     if (s.visto[i] === clave) return;
     s.visto[i] = clave;
-    posar(gente, "monta", tq, i, arriba ? { arriba } : {});
+    posar(gente, "monta", tq, i, { ...(arriba ? { arriba } : {}), ...(mira ? { mira: [mira.x, mira.y, mira.z] as const, atento: 0.85 * mira.k } : {}) });
   };
 
   /** ¿La cámara llega a ver a alguien de esta sala? Con aire de sobra: se arma un poco antes de que entre. */

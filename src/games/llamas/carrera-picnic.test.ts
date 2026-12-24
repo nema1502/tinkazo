@@ -97,10 +97,34 @@ describe("el picnic", () => {
       if (m.ancho > 1.2 * 74 * m.esc * 1.45) grandes++;
     }
     esperas.sort((a, b) => a - b);
-    expect(esperas[0]).toBeGreaterThanOrEqual(1 - 1e-9);
+    // Alcanza a saludar desde el lomo, y tiende el aguayo mientras todavía se lo ve.
+    expect(esperas[0]).toBeGreaterThanOrEqual(0.6 - 1e-9);
     expect(esperas[Math.floor(hay / 2)]).toBeLessThan(3);
     expect(esperas[Math.floor(0.9 * hay)]).toBeLessThan(6);
     expect(grandes / hay).toBeGreaterThan(0.8);
+  });
+
+  it("nadie se baja mientras su llama todavía frena, tampoco cuando no hay ningún lugar libre", () => {
+    let hay = 0;
+    for (const r of rondas([12, 24, 60], [1, 2, 3])) for (const m of r.picnic.mantas) {
+      if (!r.d.tiempos.cae.has(m.persona)) continue;
+      expect(m.baja - (r.d.tiempos.cae.get(m.persona) as number), `${r.que}: la ${m.persona}`).toBeGreaterThanOrEqual(r.g.tr.frenadoDe(m.persona) - 1e-9);
+      hay++;
+    }
+    expect(hay).toBeGreaterThan(20);
+    // Con alguien parado para siempre en todos lados: no lo espera, pero a su llama sí.
+    const [r] = rondas([12], [1]) as unknown as Iterable<Ronda>, { d, g } = r as Ronda, tr = Object.create(g.tr) as typeof g.tr;
+    tr.muestras = (desde, hasta, paso) => {
+      const de = g.tr.muestras(desde, hasta, paso), largo = [...de.values()][0]?.length ?? 0;
+      d.tiempos.echadas.forEach((e, i) => {
+        const q = g.tr.posicion(e.quien, e.t + 10);
+        for (const [j, dx] of [-4, -3, -2, -1, 0, 1, 2, 3, 4].entries()) de.set(1000 + 10 * i + j, Float64Array.from({ length: largo }, (_, k) => [q.x + 60 * dx * q.esc, q.y, 0, 3 * q.esc][k % 4] as number));
+      });
+      return de;
+    };
+    tr.frenadoDe = () => 1.6;
+    const { mantas } = picnicDe({ d, tr, arena: null, arenaX: 0, caminata: null, rocas: [] });
+    for (const m of mantas) expect(m.baja).toBeCloseTo((d.tiempos.cae.get(m.persona) as number) + 1.6);
   });
 
   it("el lugar y la hora no miran quién gana", () => {

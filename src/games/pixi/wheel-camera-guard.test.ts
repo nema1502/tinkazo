@@ -165,7 +165,12 @@ describe("la ruleta con varios premios en un solo giro", () => {
   });
 
   it("los nombres de la baranda se cuelgan de la pantalla: con los textos sueltos, en un celular parado no se lee ninguno", () => {
-    expect(cuerpo("armarNombresAbajo")).toMatch(/const tx = S\.text\(texto,[\s\S]*?S\.hud\.addChild\(tx\);\s+return tx;/);
+    const arma = cuerpo("armarNombresAbajo");
+    expect(arma).toMatch(/const debajo = nombresDebajo;[\s\S]*const tx = S\.text\(texto,[\s\S]*?debajo\.addChild\(tx\);\s+return tx;/);
+    // Las dos capas, en ese orden: la placa de quien tiene la luz, encima de los nombres de los demás.
+    expect(arma).toContain("S.hud.addChild(nombresDebajo, nombresEncima);");
+    expect(arma).toContain("nombresEncima.addChild(resalte);");
+    expect(sinComentarios).toContain("const capa = suCaja ? nombresEncima : nombresDebajo;");
   });
 
   it("los sonidos de después se cancelan al cerrar el estadio", () => {

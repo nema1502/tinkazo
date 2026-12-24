@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cajaEnPantalla } from "./carrera-camara";
 import { correr, pantallaDe, type Corrida } from "./carrera-camara-prueba";
-import { FICHA3D, PESO_MANDA, crearFichas3D, esperaAlCartel, mandoDeFicha, nombreAlCostado, pesoDeFicha, primeraPorNariz, seguirPrimera, type CuadroFichas, type FichaPedida, type FichaPuesta, type Fija } from "./carrera-fichas-3d";
+import { FICHA3D, PESO_MANDA, PESO_SALE, crearFichas3D, esperaAlCartel, mandoDeFicha, nombreAlCostado, pesoDeFicha, primeraPorNariz, seguirPrimera, type CuadroFichas, type FichaPedida, type FichaPuesta, type Fija } from "./carrera-fichas-3d";
 import { finalChipDecision } from "./carrera-final-fichas";
 import { LLAMA_HOCICO } from "./carrera-forma";
 import { nombresDe } from "./carrera-prueba";
@@ -150,6 +150,26 @@ describe("cómo se acomoda una ficha", () => {
     expect(callada).toBeDefined();
     const con = pasar(F, 2 + 1 / 60, 0.5, (t) => cuadro(t, muchas.map((f) => (f.persona === callada!.persona ? { ...f, peso: PESO_MANDA, firme: true } : f))));
     expect(con.get(callada!.persona)?.alfa ?? 0).toBeGreaterThan(0.5);
+  });
+
+  it("el nombre de quien se queda en el camino va pegado a su llama, y la amarilla le hace lugar", () => {
+    const pesos = { amarilla: true, dorada: false, marcada: false, reciente: true };
+    expect(pesoDeFicha({ ...pesos, sale: true })).toBe(PESO_SALE);
+    expect(pesoDeFicha({ ...pesos, sale: false })).toBe(PESO_MANDA);
+    // Ni por la que va más adelante en la pantalla se corre.
+    expect(PESO_SALE).toBeGreaterThan(mandoDeFicha({ persona: 1, peso: PESO_MANDA }, 1, -1).peso);
+    const sale = ficha(1, 400, 300, { peso: pesoDeFicha({ ...pesos, sale: true }), renglones: 1 }), amarilla = ficha(2, 410, 302, { peso: PESO_MANDA, firme: true });
+    const r = pasar(crearFichas3D(), 0, 1, (t) => cuadro(t, [amarilla, sale]));
+    expect(r.get(1)!.x).toBeCloseTo(400, 0);
+    expect(r.get(1)!.y).toBeCloseTo(287, 0);
+    // Con todo tapado menos bien arriba, prefiere no estar a quedar lejos de su llama. Sin el tope, se iba.
+    const muro: Fija = { clave: "muro", quieta: true, x0: 0, x1: 800, y0: 252, y1: 600 };
+    expect(pasar(crearFichas3D(), 0, 1, (t) => cuadro(t, [ficha(1, 400, 300)], [muro])).size).toBe(1);
+    expect(pasar(crearFichas3D(), 0, 1, (t) => cuadro(t, [ficha(1, 400, 300, { renglones: 1 })], [muro])).size).toBe(0);
+    // Y la escena lo pide así para quien se está quedando.
+    const fuente = readFileSync(new URL("./carrera.ts", import.meta.url), "utf8");
+    expect(fuente).toMatch(/pesoDeFicha\(\{[^}]*sale: saliendo/);
+    expect(fuente).toMatch(/renglones: 1/);
   });
 
   it("la que se apagó por falta de lugar no vuelve enseguida: espera a que su lugar lleve un rato libre", () => {
