@@ -96,7 +96,7 @@ function frenar(): void {
     guardar([]);
     location.reload();
   });
-  caja.append(crear("h1", dice as string, "margin:auto 0 0;max-width:560px;font:800 26px/1.3 system-ui,sans-serif;text-align:center;color:var(--ink,#191919)"), ir, probar);
+  caja.append(crear("h1", dice as string, "margin:auto 0 0;max-width:560px;font:800 26px/1.3 system-ui,sans-serif;text-align:center;text-wrap:balance;color:var(--ink,#191919)"), ir, probar);
   // Lo de atrás no se lee ni se toca: dice que está abriendo, y ya no.
   for (const e of Array.from(document.body.children)) (e as HTMLElement).inert = true;
   document.body.append(caja);

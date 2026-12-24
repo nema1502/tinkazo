@@ -106,7 +106,7 @@ describe("ninguna dirección del sitio da vueltas", () => {
 
   it("se miran todas: las que se indexan, las que no, el blog en los dos idiomas y las que no existen", () => {
     expect(todas.length).toBeGreaterThan(250);
-    for (const d of ["/", "/en", "/en/", "/es", "/pt", "/PRECIOS", "/precios/", "/precios.", "/evento?lang=en", "/404.html", "/verificado.html", "/blog/luma/", "/en/blog", "/en/blog/luma", "/una-que-no-existe"]) {
+    for (const d of ["/", "/en", "/en/", "/es", "/pt", "/PRECIOS", "/precios/", "/precios.", "/evento?lang=en", "/404.html", "/verificado.html", "/blog/luma/", "/en/blog", "/en/blog/luma", "/una-que-no-existe", "/c/Ab3dE6gH", "/v/Ab3dE6gH"]) {
       expect(todas).toContain(d);
     }
   });

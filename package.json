@@ -16,6 +16,7 @@
     "check:renta": "node scripts/check-renta.mjs",
     "check:red": "node scripts/vigilar-red.mjs",
     "check:paginas": "node scripts/check-paginas.mjs",
+    "check:vueltas": "node scripts/check-vueltas.mjs",
     "check:banderas": "node scripts/check-banderas.mjs",
     "check:armado": "node scripts/check-armado.mjs",
     "check:peso-participar": "node scripts/peso-participar.mjs",

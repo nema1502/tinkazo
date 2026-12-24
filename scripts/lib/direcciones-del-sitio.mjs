@@ -40,11 +40,18 @@ function formasDe(pagina) {
 /** Las redirecciones y las reescrituras de un solo archivo (`/og.jpg`). Las que llevan partes con nombre ya las cubren las páginas. */
 const delServidor = (vercel) => (vercel.redirects ?? []).map((r) => r.source).filter((s) => /^[\w/.-]+$/.test(s));
 
+/** Los enlaces con código (`/c/:id`, `/v/:id`), con y sin su clave, y el de antes de una noche. Con uno que no existe: también es un camino. */
+function conCodigo(vercel) {
+  const reglas = (vercel.rewrites ?? []).map((r) => /^(\/[a-z]\/):id$/.exec(r.source)?.[1]).filter(Boolean);
+  const clave = "A".repeat(22);
+  return [...reglas.flatMap((r) => [`${r}Ab3dE6gH`, `${r}Ab3dE6gH#${clave}`]), `/#juntos=Ab3dE6gH.${clave}`];
+}
+
 /** Todas, sin repetir. */
 export function direccionesDelSitio(raiz, vercel) {
   const { sueltas, blog } = paginasDelSitio(raiz);
   const puertas = PUERTAS.flatMap((p) => [p, `${p}?lang=en`]);
-  return [...new Set([...puertas, ...[...sueltas, ...blog].flatMap(formasDe), ...delServidor(vercel)])];
+  return [...new Set([...puertas, ...[...sueltas, ...blog].flatMap(formasDe), ...conCodigo(vercel), ...delServidor(vercel)])];
 }
 
 /** Las que alcanzan para mirar el sitio publicado sin cargarlo: las puertas y cada página una sola vez. */
