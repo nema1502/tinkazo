@@ -325,6 +325,20 @@ export async function compartirElSorteo(
   document.addEventListener("close", alCerrar, true);
 }
 
+/** Cuánto se espera a que quienes eligieron su personaje estén vestidos. Si tarda más se mira igual. */
+const VESTIR_MS = 1_500;
+/** Los personajes que eligieron, si el enlace los trae: antes de abrir la vista, así a nadie se lo ve cambiar de ropa. Lo que llega tarde no se pone: el show puede estar andando. */
+export async function vestirALosDelEnlace({ m, n }: Pick<DatosEspectador, "m" | "n">): Promise<void> {
+  if (!m) return;
+  let aTiempo = true;
+  const vestir = import("../vestidor/registro").then((r) => aTiempo && r.vestirALaLista(() => {
+    const dicen = paraMostrar(n);
+    return new Map(m.map(([i, codigo]) => [dicen[i] ?? "", codigo]));
+  })).catch(() => undefined);
+  await Promise.race([vestir, new Promise((listo) => setTimeout(listo, VESTIR_MS))]);
+  aTiempo = false;
+}
+
 /**
  * Abre la vista de espectador. Si la ronda ya nació (alguien que llega tarde, o que recarga), el show sale enseguida.
  * Devuelve si la abrió: un enlace que no nombra un sorteo de un contrato oficial dice que llegó roto.

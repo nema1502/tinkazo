@@ -7,6 +7,7 @@ import { esDeUnEvento } from "../sorteo-clave";
 import { nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { etiquetaDe, paraMostrar } from "../equipos/etiquetas";
 import { caraHtml, vestirCaras } from "./cara-de-persona";
+import { personajeElegido } from "../personajes-elegidos";
 import { app, currentPace, type Frozen } from "../state";
 import { sinGrabar } from "../ensayo-modo";
 import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlace-corto";
@@ -377,6 +378,7 @@ export function abrirQrDelSorteo(): void {
     premios: d.winners.length,
     red: network.name,
     contrato: network.contractId,
+    personaje: personajeElegido,
     // Una campaña muestra todos sus premios en un solo show: el celular también los encadena (como en la espera).
     unShow: f.enUnJuego === true || sorteoDeCampana(f.raffleId, f.listHash),
   });

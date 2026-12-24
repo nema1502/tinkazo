@@ -91,10 +91,14 @@ export function pasoReal(): PasoDeLaCampana {
   return pasoUnico;
 }
 
+/** Los personajes que eligieron en su celular (#849). Bajan aparte y sin que nadie los espere: si no llegan, cada quien sale con el de su nombre. */
+const conLosPersonajes = (hacer: (m: typeof import("../vestidor/en-la-pantalla")) => unknown): void =>
+  void import("../vestidor/en-la-pantalla").then(hacer).catch(() => undefined);
+
 /** Lo que llama el panel al cerrar y con cada cambio de la lista. Sin contexto (otras pruebas), no hace nada. */
 export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: ContextoDelPaso): Promise<void> {
   if (!ctx) return;
-  await pasoReal().correr(s, ctx);
+  if ((await pasoReal().correr(s, ctx)) === "pasada" && !listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
 }
 
 /**
@@ -103,6 +107,7 @@ export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: Cont
  */
 export function reponerEtiquetasReal(s: SalaDeCampana, filas: readonly FilaParaReponer[]): void {
   reponerLasEtiquetas({ ...depsDelPasoReales(), hayEtiquetas }, s, filas);
+  if (!listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
 }
 
 /** La lista que hubiera en el cuadro sin sellar ya no es la de la campaña: se vacía y su entrada pierde la huella. */
@@ -115,6 +120,7 @@ function soltarLaListaDelCuadro(): void {
 
 /** Quien organiza volvió a abrir la inscripción: se corta el paso en curso y se vacía lo que había pasado. */
 export function alReabrirReal(): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
   soltarLaListaDelCuadro();
@@ -126,6 +132,7 @@ export function alReabrirReal(): void {
  * sala, su token y lo recordado del sorteo) no se toca: al volver la cuenta dueña se retoma.
  */
 export function alApartarReal(s: SalaDeCampana): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
   const e = entradaDelEvento(s.red, s.evento, undefined, null);
@@ -134,6 +141,7 @@ export function alApartarReal(s: SalaDeCampana): void {
 
 /** Se dejó la campaña: el cuadro es el de siempre y la cantidad de ganadoras se puede cambiar. */
 export function alOlvidarReal(): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
 }

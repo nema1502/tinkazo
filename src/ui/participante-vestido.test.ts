@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   escenaBaja: "si" as "si" | "falla" | "colgada" | "sin lienzo",
   alista: 0,
   prepara: vi.fn((..._a: unknown[]): any => undefined),
+  cortinas: 0,
+  manda: vi.fn(async (..._a: unknown[]): Promise<any> => "listo"),
 }));
 vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "http://sala.test" }));
 vi.mock("../sala/participante", async (orig) => ({
@@ -20,7 +22,9 @@ vi.mock("../sala/participante", async (orig) => ({
   anotarseEnSala: (...a: unknown[]) => h.anotarse(...a),
   seguirVivo: (...a: unknown[]) => h.seguir(...a),
 }));
-vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: (alCubrir: () => void) => (alCubrir(), Promise.resolve()) }));
+vi.mock("../sala/personaje", async (orig) => ({ ...(await orig<typeof import("../sala/personaje")>()), mandarPersonaje: (...a: unknown[]) => h.manda(...a) }));
+vi.mock("../vestidor/escena", () => ({ DE_FRENTE: 0.2, abrirEscena: async () => ({ poner: () => undefined, mirar: () => undefined, girar: () => undefined, foto: () => undefined, soltar: () => undefined, giro: 0, medir: () => undefined }) }));
+vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: (alCubrir: () => void) => (h.cortinas++, alCubrir(), Promise.resolve()) }));
 vi.mock("./mundo/retratos", async (orig) => ({ ...(await orig<typeof import("./mundo/retratos")>()), prepararRetratos: () => undefined, ponerPersona: () => undefined, ponerEntero: () => undefined }));
 vi.mock("../personajes/retrato", async (orig) => ({ ...(await orig<typeof import("../personajes/retrato")>()), prepararRetratosDe: (claves: readonly unknown[]) => void h.prepara(claves.length) }));
 // El lienzo de quien ganó se mira en un navegador de verdad: acá, a quién pinta.
@@ -48,6 +52,9 @@ import type { DatosParticipante, EscuchaDeParticipante } from "../sala/participa
 import { abrirAlParticipante, correrLaPagina } from "./participante-arranque";
 import { abrirParticipanteVestido } from "./participante-vestido";
 import { avisarEnlaceRoto } from "./espectador";
+import { codigoDe } from "../vestidor/codigo";
+import { quienEsQuien } from "../quien-es-quien";
+import { guardarEl, poner, vestirALaLista } from "../vestidor/registro";
 
 const P: DatosParticipante = { id: "AbCd1234", clave: "c".repeat(22), largos: true };
 const capa = (): HTMLElement => document.getElementById("vivo") as HTMLElement;
@@ -185,6 +192,140 @@ describe("anotarse", () => {
     llega({ ok: true, n: 7 });
     await vi.advanceTimersByTimeAsync(0);
     expect(cara()).toBe("hola");
+  });
+});
+
+describe("vestir a su personaje mientras espera (#849)", () => {
+  const ropa = (): HTMLButtonElement | null => capa().querySelector(".vst-en-la-sala"), vestidor = (): HTMLElement | null => document.querySelector(".vst");
+  /** Otra sala: la llave de este celular queda guardada, y las demás pruebas miran a quien no la tiene. */
+  const OTRA = { ...P, id: "EfGh5678" };
+  /** El vestidor baja aparte: el reloj falso no espera lo que se importa. */
+  const baja = async (f: () => void): Promise<void> => vi.waitFor(async () => (await vi.advanceTimersByTimeAsync(20), f()));
+  const elDe = (nombre: string): string => codigoDe(quienEsQuien(NOMBRES).clave(nombre) ?? "");
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    Element.prototype.scrollIntoView = () => undefined;
+    h.manda.mockClear();
+    vestirALaLista(null);
+    poner(null);
+  });
+  afterEach(() => {
+    // Con algo sin guardar, el primer toque avisa.
+    vestidor()?.querySelector<HTMLElement>(".vst-x")?.click();
+    vestidor()?.querySelector<HTMLElement>(".vst-x")?.click();
+    vi.unstubAllGlobals();
+  });
+  const abre = async (): Promise<void> => {
+    abrirParticipanteVestido(OTRA);
+    await suma("Ana");
+    await baja(() => expect(ropa()).not.toBeNull());
+    ropa()!.click();
+    await baja(() => expect(vestidor()).not.toBeNull());
+    vestidor()!.querySelector<HTMLElement>(".vst-azar")!.click();
+  };
+
+  it("un nombre que en grande se partiría al medio va más chico", async () => {
+    const letra = async (id: string, nombre: string): Promise<boolean> => {
+      abrirParticipanteVestido({ ...P, id });
+      await suma(nombre);
+      await baja(() => expect(cara()).toBe("hola"));
+      return capa().querySelector(".jv-soy-hola")!.classList.contains("pv-largo");
+    };
+    expect(await letra("IjKl1234", "Mia Montenegro")).toBe(true);
+    expect(await letra("IjKl5678", "Mia Rojas Paz")).toBe(false);
+  });
+
+  it("el botón está recién cuando ya entró, y no abre nada solo", async () => {
+    abrirParticipanteVestido(OTRA);
+    await llego(() => escucha().alNombre(1, "Beto"));
+    expect(ropa()).toBeNull();
+    await suma("Ana");
+    await baja(() => expect(ropa()).not.toBeNull());
+    expect(ropa()!.textContent).toBe("Vestí a tu personaje");
+    expect(vestidor()).toBeNull();
+    expect(h.manda).not.toHaveBeenCalled();
+  });
+
+  it("cuando llega el botón, o cambia su muñeco, la pantalla no se cierra y se abre de nuevo", async () => {
+    abrirParticipanteVestido(OTRA);
+    h.cortinas = 0;
+    await suma("Ana");
+    const titulo = capa().querySelector(".jv-soy-hola"), yo = capa().querySelector<HTMLElement>(".vv-yo")!, antes = yo.dataset.clave;
+    await baja(() => expect(ropa()).not.toBeNull());
+    await llego();
+    expect(ropa()!.nextElementSibling?.className).toBe("pv-lista");
+    ropa()!.click();
+    await baja(() => expect(vestidor()).not.toBeNull());
+    vestidor()!.querySelector<HTMLElement>(".vst-azar")!.click();
+    vestidor()!.querySelector<HTMLElement>(".vst-listo")!.click();
+    await baja(() => expect(yo.dataset.clave).not.toBe(antes));
+    expect(h.cortinas).toBe(1);
+    expect(capa().querySelector(".jv-soy-hola")).toBe(titulo);
+    expect(yo.isConnected).toBe(true);
+    expect(document.activeElement).toBe(ropa());
+    // Al cerrarse la lista cambia lo que dice, y el botón sigue en su lugar.
+    await llego(() => escucha().alCierre?.());
+    expect(h.cortinas).toBe(2);
+    expect(ropa()!.nextElementSibling?.className).toBe("pv-lista");
+  });
+
+  it("si el último que había elegido vuelve al de su nombre, los demás dejan de verlo vestido", async () => {
+    abrirParticipanteVestido(OTRA);
+    NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x));
+    escucha().alPersonajes?.(new Map([[2, "12"]]));
+    await baja(() => expect(elDe("Beto")).toBe("12"));
+    escucha().alPersonajes?.(new Map());
+    await baja(() => expect(elDe("Beto")).toBe(""));
+  });
+
+  it("lo que elige viaja a la sala y se ve en su celular aunque la sala no lo sepa", async () => {
+    await abre();
+    vestidor()!.querySelector<HTMLElement>(".vst-listo")!.click();
+    await baja(() => expect(h.manda).toHaveBeenCalledTimes(1));
+    const [quien, codigo] = h.manda.mock.calls[0] as [{ sala: string; llave: string }, string];
+    expect(quien.sala).toBe(OTRA.id);
+    expect(quien.llave).not.toBe("");
+    await baja(() => expect(elDe("Ana")).toBe(codigo));
+    expect(codigo).toMatch(/^1/);
+    expect(elDe("Beto")).toBe("");
+  });
+
+  it("si había vuelto al de su nombre y la sala no se enteró, al abrir de nuevo se lo dice y se lo ve con el suyo", async () => {
+    const { enEstaSala } = await import("../vestidor/en-el-celular"), { llaveDelCelular } = await import("../sala/participante"), quien = enEstaSala(OTRA.id, llaveDelCelular(OTRA.id));
+    guardarEl(quien, "12");
+    guardarEl(quien, "");
+    abrirParticipanteVestido(OTRA);
+    // La sala todavía tiene el de antes.
+    escucha().alPersonajes?.(new Map([[1, "12"]]));
+    await suma("Ana");
+    await baja(() => expect(h.manda.mock.calls.map((c) => c[1])).toEqual([""]));
+    await baja(() => expect(elDe("Ana")).toBe(""));
+  });
+
+  it("si llega la ronda con el vestidor abierto, se guarda, se cierra y se ve el resultado", async () => {
+    await abre();
+    escucha().alNombre(1, "Beto");
+    const { r } = ronda(["Beto", "Ana"]);
+    escucha().alRonda?.(r);
+    expect(vestidor()).toBeNull();
+    await baja(() => expect(["gano", "todos"]).toContain(cara()));
+    expect(ropa()).toBeNull();
+    expect(h.manda).toHaveBeenCalledTimes(1);
+  });
+
+  it("los de los demás se ven con lo que eligieron, también si llegan junto con la ronda", async () => {
+    abrirParticipanteVestido(OTRA);
+    NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x));
+    escucha().alPersonajes?.(new Map([[2, "12"], [3, "13"]]));
+    const { r } = ronda(NOMBRES);
+    let alPintar = "";
+    const ojo = new MutationObserver(() => (alPintar ||= cara() === "todos" ? elDe("Beto") : ""));
+    ojo.observe(capa(), { attributes: true, attributeFilter: ["data-cara"] });
+    escucha().alRonda?.(r);
+    await baja(() => expect(cara()).toBe("todos"));
+    expect([elDe("Ana"), elDe("Beto"), elDe("Nora")]).toEqual(["", "12", "13"]);
+    await baja(() => expect(alPintar).toBe("12"));
+    ojo.disconnect();
   });
 });
 

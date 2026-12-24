@@ -1,12 +1,13 @@
 import { laListaCerrada } from "./lista-cerrada";
 import { modesVisible } from "./modos/bandera";
 import { contar, nombreDePersona } from "./participaciones";
-import { clave, type Clave } from "./personajes/clave";
+import { claveSola, VESTIDOR, type Clave } from "./personajes/clave";
 import { clavesDeAUna } from "./personajes/lista";
 
 /**
  * Quién es quién en una lista: el personaje de cada persona. Es la única regla, y la usan todos: la herramienta, los juegos, la foto,
- * el video, el celular y la página de comprobar. Quien se vio jugando con un gorro rojo lleva ese gorro rojo en su comprobante.
+ * el video, el celular y la página de comprobar. Quien eligió su personaje va como eligió, salvo en la página de comprobar: el comprobante no
+ * lleva lo elegido, y ahí cada persona sale con el de su nombre.
  *
  * Sale de la lista entera y en su orden, así que no dice nada de quién gana, y quien tiene la misma lista llega a lo mismo. Con varias
  * participaciones, una persona tiene un solo personaje. Quien no se llama igual letra por letra es otra persona, como en el sello.
@@ -29,11 +30,14 @@ export function clavesDePersonas(personas: readonly (string | null | undefined)[
 
 function* dePersonas(personas: readonly (string | null | undefined)[]): Generator<undefined, (Clave | null)[], undefined> {
   const unicas = [...new Set(personas)], de = new Map<string | null | undefined, Clave | null>();
-  if (unicas.length <= SIN_REPETIR) (yield* clavesDeAUna(unicas)).forEach((k, i) => de.set(unicas[i], k));
+  let claves: (Clave | null)[] = [];
+  if (unicas.length <= SIN_REPETIR) claves = yield* clavesDeAUna(unicas);
   else for (const p of unicas) {
-    de.set(p, clave(p));
+    claves.push(claveSola(p));
     yield;
   }
+  // Quien eligió su personaje va como eligió. Los lugares de los demás ya están buscados, y no cambian por eso.
+  (VESTIDOR.lista?.(claves, unicas) ?? claves).forEach((k, i) => de.set(unicas[i], k));
   return personas.map((p) => de.get(p) ?? null);
 }
 
@@ -49,6 +53,16 @@ export function clavesDeLaGente(personas: readonly string[]): readonly (Clave | 
   recordar(cual, claves);
   return claves;
 }
+
+let version = 0;
+/** Alguien cambió su personaje: las listas se arman de nuevo cuando se pidan. */
+export function olvidarLaGente(): void {
+  guardadas.clear();
+  ultima = null;
+  version++;
+}
+/** Sube cada vez que alguien cambia de personaje. Quien recuerda a la gente por su lista de nombres la suma a su llave: con los mismos nombres ya puede ser otra cara. */
+export const versionDeLaGente = (): number => version;
 
 function recordar(cual: string, claves: readonly (Clave | null)[]): void {
   // La que se acaba de usar queda última: la que sale es la que hace más que nadie mira.
@@ -118,6 +132,14 @@ export interface QuienEsQuien {
 export function quienEsQuien(lineas: readonly string[], porPersona = modesVisible()): QuienEsQuien {
   const leida = leer(lineas, porPersona);
   return armar(leida, clavesDeLaGente(leida.unicas));
+}
+
+let ultima: { readonly de: string; readonly gente: QuienEsQuien } | null = null;
+/** Lo mismo, y recuerda la última lista: para quien la pregunta muchas veces seguidas, como el show. Si alguien cambia de personaje, se arma de nuevo. */
+export function laGenteDe(lineas: readonly string[]): QuienEsQuien {
+  const de = lineas.join("\n");
+  if (ultima?.de !== de) ultima = { de, gente: quienEsQuien(lineas) };
+  return ultima.gente;
 }
 
 function armar({ persona, unicas }: Leida, claves: readonly (Clave | null)[]): QuienEsQuien {

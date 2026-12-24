@@ -15,11 +15,12 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3, type Camera, type Mesh, type Object3D } from "three";
 import type { Clave } from "../../../personajes/clave";
 import { semilla } from "../../../personajes/semilla";
-import { elegirMuneco, suyas, traerlas, type Muneco } from "./a-medida";
+import { elegirMuneco, leFalta, nuevas, traerLasDe, type Muneco } from "./a-medida";
 import { CENTRO, conSusLentes, craneo, gestos, moldearCabeza } from "./cabeza";
 import { paleta } from "./colores";
 import { HUESO, HUESOS, TINTA } from "./cosas";
 import { medirCabeza, type Cabezal } from "./esquiva";
+import { festejar } from "./festejos";
 import { suave, Taller, tope, type Nivel, type P3 } from "./malla";
 import { moldearPelo } from "./pelos";
 import { conLaOtra, entrePosturas, ponerHuesos, postura, type Abrazo, type Pose, type Postura, type Puesto } from "./poses";
@@ -104,13 +105,13 @@ function molde(llave: string, nivel: Nivel, donde: Map<string, Molde>, hace: (t:
   return m;
 }
 
-/** Con qué empieza la llave de lo que lleva alguien hecho a medida: sus formas propias pueden llegar después, y los moldes de antes no sirven. */
+/** Con qué empieza la llave de lo que lleva alguien con formas que bajan aparte: pueden llegar después, y los moldes de antes no sirven. */
 const ESPERA = "espera|";
-const suyo = (p: Muneco): string => (!p.hecho ? "" : suyas() ? "suyo|" : ESPERA);
+const suyo = (p: Muneco): string => (leFalta(p) ? ESPERA : p.hecho || p.nuevo ? "suyo|" : "");
 type PiezaDe = readonly [llave: string, hace: (t: Taller) => void];
 /** La cabeza y el pelo de alguien, sin moldear todavía: con qué llave se guarda cada pieza y cómo se hace. */
 function piezasDeCabeza(p: Muneco, despierta = false): PiezaDe[] {
-  const orejas = p.suelto === "nada" && !/melena|ondas|cortina|auri/.test(p.pelo), de = suyo(p);
+  const orejas = /nada|atado/.test(p.suelto) && !/melena|ondas|cortina|auri/.test(p.pelo), de = suyo(p);
   const enLaCabeza = (hace: (t: Taller) => void) => (t: Taller): void => { t.cero = [0, CENTRO, 0]; hace(t); };
   return [
     [`${de}cara|${p.cabeza}|${p.cara}|${orejas}|${p.suma}|${despierta}`, enLaCabeza((t) => moldearCabeza(t, craneo(p.cabeza), p.cara, orejas, p.suma, despierta))],
@@ -119,7 +120,7 @@ function piezasDeCabeza(p: Muneco, despierta = false): PiezaDe[] {
 }
 /** Las tres piezas de alguien, sin moldear todavía: el cuerpo vestido, la cabeza y el pelo. Se moldean una vez, y las comparte quien lleve lo mismo. */
 const piezas = (p: Muneco, despierta = false): PiezaDe[] => [
-  [`${suyo(p)}${p.cuerpo}|${p.detalle}|${p.suma.includes("cadenita")}`, (t) => moldearCuerpo(t, p.cuerpo, p.detalle, p.suma)],
+  [`${suyo(p)}${p.cuerpo}|${p.detalle}|${p.suma.includes("cadenita")}|${p.pies}`, (t) => moldearCuerpo(t, p.cuerpo, p.detalle, p.suma, p.pies)],
   ...piezasDeCabeza(p, despierta),
 ];
 const moldesDe = (van: readonly PiezaDe[], nivel: Nivel, donde = MOLDES): Molde[] => van.map(([llave, hace]) => molde(llave, nivel, donde, hace));
@@ -127,9 +128,9 @@ const moldes = (p: Muneco, nivel: Nivel, despierta = false): Molde[] => moldesDe
 
 /** Lo que lleva puesto alguien y cambia cómo se mueve. Se mide siempre sobre la versión de lejos, así nadie se mueve distinto al acercarse. */
 const CABEZALES = new Map<string, Cabezal>();
-/** De quién se mide la cabeza. De una cara, lo único que ocupa lugar son los lentes. La llave dice todo lo que se mide: así nadie se mueve distinto según quién esté antes en la lista. */
+/** De quién se mide la cabeza. De una cara, lo único que ocupa lugar son los lentes, y la barba de quien la eligió. La llave dice todo lo que se mide: así nadie se mueve distinto según quién esté antes en la lista. */
 const paraMedir = (p: Muneco): readonly [q: Muneco, llave: string] => {
-  const q = p.hecho ? p : { ...p, cara: conSusLentes(p.cara), suma: "" };
+  const q = p.hecho || p.nuevo ? p : { ...p, cara: conSusLentes(p.cara), suma: "" };
   return [q, `${suyo(q)}${q.cabeza}|${q.cara}|${q.pelo}|${q.suelto}|${q.suma}`];
 };
 function puesto(p: Muneco): Puesto {
@@ -141,13 +142,13 @@ function puesto(p: Muneco): Puesto {
 
 /**
  * Moldea a esta gente de a una pieza por vuelta, y mide lo que llevan en la cabeza, para repartir el trabajo en ratos libres antes de que haga falta: es
- * casi todo lo que cuesta `crearGente`. Lo que ya estaba no gasta una vuelta. Sin una sala viva hace falta `guardarMoldes`. Las formas de quien va hecho a
- * medida se piden al empezar, y esa gente va al final.
+ * casi todo lo que cuesta `crearGente`. Lo que ya estaba no gasta una vuelta. Sin una sala viva hace falta `guardarMoldes`. Las formas que bajan aparte
+ * se piden al empezar, y esa gente va al final.
  */
 export function* moldear(claves: readonly Clave[], distancia: Distancia): Generator<void> {
-  const quienes = claves.map(elegirMuneco), aMedida = suyas() ? [] : quienes.filter((p) => p.hecho);
-  if (aMedida.length) void traerlas();
-  for (const p of aMedida.length ? [...quienes.filter((q) => !q.hecho), ...aMedida] : quienes) {
+  const quienes = claves.map(elegirMuneco), esperan = quienes.filter(leFalta);
+  if (esperan.length) void traerLasDe(esperan);
+  for (const p of [...quienes.filter((q) => !esperan.includes(q)), ...esperan]) {
     for (const hace of [...piezas(p).map((una) => () => void moldesDe([una], NIVELES[distancia])), () => void puesto(p)]) {
       const habia = MOLDES.size + CABEZALES.size;
       hace();
@@ -244,7 +245,7 @@ export interface Gente {
 }
 
 /** Cuánto sobresale lo que llevan en la cabeza, o su pelo, de 0 a 1. */
-const ALA: Readonly<Record<string, number>> = { sombrero: 1, auriculares: 0.7, boina: 0.7, chulo: 0.6, trenzas: 0.6, lana: 0.4, gorra: 0.3, reves: 0.3, vincha: 0.2, alto: 0.6, jopo: 0.5, puntas: 0.6, rulos: 0.3, revuelto: 0.8 };
+const ALA: Readonly<Record<string, number>> = { sombrero: 1, auriculares: 0.7, boina: 0.7, chulo: 0.6, trenzas: 0.6, lana: 0.4, gorra: 0.3, reves: 0.3, vincha: 0.2, alto: 0.6, jopo: 0.5, puntas: 0.6, rulos: 0.3, revuelto: 0.8, "gorra visera": 0.3, "gorra stellar": 0.3, "rulos cortos": 0.1 };
 /** Desde cuántos píxeles de alto alcanza cada versión, y cuánto se tolera antes de cambiar, para que nadie titile en el límite. */
 const SALTA = [150, 62] as const, HOLGURA = 0.12;
 const AGARRES: Readonly<Record<Agarre, readonly [hueso: number, x: number, y: number]>> = { manos: [HUESO.mano, 0, 0], habil: [HUESO.mano, 6.7, 9.4], otra: [HUESO.mano + 3, -6.7, 9.4], cabeza: [HUESO.cabeza, 0, CENTRO] };
@@ -324,10 +325,10 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
     geo.setDrawRange(0, q);
     geo.index!.needsUpdate = true;
   };
-  /** Viste a todos: al empezar, y otra vez si llegan las formas de alguien hecho a medida. */
+  /** Viste a todos: al empezar, y otra vez si llegan las formas que bajan aparte. */
   const vestirlos = (): void => {
     // Ya con las formas propias, las de reemplazo no se vuelven a pedir.
-    if (suyas()) for (const m of [MOLDES, CABEZALES]) for (const k of m.keys()) if (k.includes(ESPERA)) m.delete(k);
+    if (!quien.some(leFalta)) for (const m of [MOLDES, CABEZALES]) for (const k of m.keys()) if (k.includes(ESPERA)) m.delete(k);
     for (const suyas of versiones) suyas.fill(null);
     armar();
     puestos = quien.map(puesto);
@@ -336,6 +337,8 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   vestirlos();
   const { malla, mover } = vestir(geo, vinilo);
   malla.castShadow = malla.receiveShadow = true;
+  /** Los logos cosidos en la ropa: solo si alguien lleva uno. */
+  let logos = nuevas()?.coserLogos(quien, malla);
 
   const caras = quien.map((p, i) => gestos(p.cara, niveles[i] === 0, despiertos)), color = new Color(), modo = claves.map((c) => (semilla(`paso ${c}`) % 997) / 997);
   const lugares = claves.map(() => new Matrix4()), tamanos = claves.map(() => 1), huesos = new Float32Array(n * HUESOS * 12), brasas = claves.map((): { fuerza: number; punto?: P3 } => ({ fuerza: 0 }));
@@ -380,6 +383,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       const p = quien[i]!, ladea = p.pose === "ladeada" ? 0.1 : p.pose === "atenta" ? -0.07 : 0, espejo = p.lado === "derecha", ala = ALA[p.pelo] ?? 0;
       const en = (cual: Pose, va?: number): Postura => {
         const s = postura(cual, t, modo[i]!, ladea, va, ala, abrazos[i]);
+        if (cual === "gana") festejar(s, p.festejo, t + modo[i]!);
         return s.alza && lado === (espejo ? 1 : -1) ? conLaOtra(s) : s;
       };
       let suya = en(pose, avance);
@@ -473,6 +477,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
         g.agarre(i, donde, cosa.matrix);
         cosa.matrixWorldNeedsUpdate = true;
       });
+      logos?.mover((i, h, m) => (niveles[i]! > 1 ? null : elHueso(i, h, m).premultiply(lugares[i]!)), (i) => datos[(i * FILA + LUZ + 1) * 4]!);
       vinilo.textura.needsUpdate = true;
       mover();
     },
@@ -484,6 +489,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       vinilo.textura.dispose();
       for (const m of new Set([malla.material, vinilo.material, vinilo.sombra].flat())) m.dispose();
       llevan.clear();
+      logos?.soltar();
       if (!--salas) olvidar();
     },
     dispose: () => g.destruir(),
@@ -495,9 +501,11 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   }
   g.fin();
   // Si la placa ya no pudo con el vinilo, la malla quedó copiada y no se cambia.
-  if (!suyas() && quien.some((p) => p.hecho)) void traerlas().then((si) => {
+  if (quien.some(leFalta)) void traerLasDe(quien).then((si) => {
     if (!si || !vive || malla.material !== vinilo.material) return;
     vestirlos();
+    logos ??= nuevas()?.coserLogos(quien, malla);
+    g.fin();
   });
   return g;
 }

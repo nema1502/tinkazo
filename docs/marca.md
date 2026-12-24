@@ -412,9 +412,21 @@ El premio en USDC se dibuja con una moneda de Tinkazo, no con el ícono del USDC
 - **Stellar** (https://www.stellar.org/trademark-brand-policy/): el logo se usa sin alterar, sin cambiar el color, las proporciones ni ningún otro aspecto. Moldearlo en vinilo es alterarlo. Por eso el reverso lleva la llama de Tinkazo.
 - **Circle**, dueña de la marca USDC (https://www.circle.com/hubfs/CircleBrandUsePolicy.pdf): no se modifican sus logos ni se imitan sus íconos ni sus colores distintivos. Por eso el frente es verde agua con el borde dorado, sin los dos arcos del ícono del USDC, y el nombre USDC va escrito al lado como lo que es, el del premio.
 
+### El logo en la ropa del personaje
+
+En el vestidor hay una colección de Stellar: buzo, polera, chamarra, gorra, mochila y medias, en negro o en blanco con el amarillo de la marca. Las primeras cinco llevan el logo, y las medias llevan solo los colores, porque ahí el logo no se podría leer.
+
+- **Es el archivo oficial, sin tocar.** `src/games/tres/gente/ropero-logos.ts` lo copia punto por punto, a su tamaño, sobre un parche liso con más de medio alto del logo libre arriba y abajo. El blanco va sobre negro y el negro sobre blanco.
+- **Es un parche plano.** No se moldea en vinilo, no se dobla con la tela, no se espeja en la espalda y no se vuelve dorado cuando la persona gana. Se mueve y se achica entero, con la prenda.
+- **Nada lo tapa.** Las prendas con logo no se ofrecen con algo que cuelgue adelante, y la chamarra, que lo lleva en la espalda, no va con mochila.
+- **O va entero o no va.** Si el archivo no llega, sale la prenda lisa. De muy lejos no se dibuja.
+- **Sin sugerir aval.** La parte dice Colección de Stellar y, chico, Hecho con y el logo. El aviso de marca es el de la página de términos.
+
+`src/games/tres/gente/ropero.test.ts` vigila el archivo, el tamaño, las proporciones, que no salga al revés y que nada lo tape.
+
 ### Dónde se usa
 
-El logo, solo en la portada (`index.html`); el aviso de marca, solo en la página de términos (`terminos.html`):
+El logo, en la portada (`index.html`), en el vestidor y en la ropa de su colección (más arriba); el aviso de marca, solo en la página de términos (`terminos.html`):
 
 - La línea «Hecho con» y el logo, en dos lugares: al final del bloque de texto de arriba (`.hero-copy`), debajo de los botones, y al pie de la tarjeta que explica por qué se puede confiar (`#confiar`, `.conf-unica`). Son la misma línea, con las mismas reglas. Las clases son `built-on`, `built-on-link`, `built-on-text` y `built-on-logo`, con `built-on-logo-light` (el negro) y `built-on-logo-dark` (el blanco). Los estilos están en `src/styles.css`, junto a `.hero-note`.
 - El aviso de marca, al final de `terminos.html`, en un párrafo con la clase `note` (la nota chica de las páginas de lectura). La portada ya no lleva el aviso en su pie.

@@ -5,6 +5,7 @@ import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
 import { sinSeparadores } from "./nombre-de-sala";
+import { leerPersonajes } from "./personaje";
 
 /**
  * El participante de los juegos interactivos, visto desde su celular: entra por el QR de la sala
@@ -49,7 +50,7 @@ const ES_LLAVE = /^[A-Za-z0-9_-]{22}$/;
  * huella y la usa para saber que una nueva alta del mismo celular corrige la anterior en lugar de sumar a otra persona.
  * Se guarda en el navegador para que valga también después de recargar la página.
  */
-function llaveDelCelular(id: string): string {
+export function llaveDelCelular(id: string): string {
   const enMemoria = LLAVES.get(id);
   if (enMemoria) return enMemoria;
   const clave = `tk-participante:${id}`;
@@ -129,6 +130,9 @@ export interface Vivo {
   ns: number[] | null;
   /** Los nombres cifrados que cambiaron desde la última consulta. */
   nombres: { n: number; d: string }[];
+  /** La versión de los personajes que eligieron, y quién eligió cuál si cambió. Una sala que no los conoce no manda ninguna de las dos. */
+  pv?: number;
+  personajes?: [n: number, codigo: string][];
 }
 
 /**
@@ -136,16 +140,19 @@ export interface Vivo {
  * venció), y `null` si el pedido falló de otra forma (sin red, sin respuesta a los 8 s, un error del servicio, una respuesta
  * que no se entiende): eso puede pasar una vez y no dice que la sala se haya cerrado.
  */
-export async function leerVivo(id: string, desde: number, servicio: string, dep: Dependencias = {}): Promise<Vivo | "no-existe" | null> {
+export async function leerVivo(id: string, desde: number, servicio: string, dep: Dependencias = {}, personajes: number | null = null): Promise<Vivo | "no-existe" | null> {
   try {
     return await conEspera<Vivo | "no-existe" | null>(PLAZO_DE_LA_SALA_MS, async (signal) => {
-      const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/vivo?desde=${desde}`, { signal });
+      const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/vivo?desde=${desde}${personajes === null ? "" : `&p=${personajes}`}`, { signal });
       if (r.status === 404 || r.status === 410) return "no-existe";
       if (!r.ok) return null;
       const v = (await r.json()) as Partial<Vivo>;
       if (typeof v.hay !== "number" || (v.estado !== "abierta" && v.estado !== "cerrada") || !Array.isArray(v.nombres)) return null;
       const ns = Array.isArray(v.ns) ? v.ns.filter((n): n is number => typeof n === "number") : null;
-      return { hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, nombres: v.nombres };
+      return {
+        hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, nombres: v.nombres,
+        ...(typeof v.pv === "number" && Array.isArray(v.personajes) ? { pv: v.pv, personajes: leerPersonajes<number>(v.personajes, "number") } : {}),
+      };
     });
   } catch {
     return null;
@@ -166,6 +173,8 @@ export interface EscuchaDeParticipante {
   alQuitado?: (n: number) => void;
   /** La ronda que decide cambió (por primera vez, o la pantalla volvió a compartirla). */
   alRonda?: (r: RondaViva) => void;
+  /** Alguien eligió su personaje: los de todos los que eligieron, por su número. Llega antes que la ronda. */
+  alPersonajes?: (elegidos: ReadonlyMap<number, string>) => void;
   /** La lista quedó cerrada: ya no entra nadie. */
   alCierre?: () => void;
   /** La sala se cerró o venció: no hay más que mirar. Solo con la respuesta de un 404/410 de la sala: nunca por la red. */
@@ -191,6 +200,8 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
   const sacar = dep.clearTimeout ?? clearTimeout;
   let parado = false;
   let desde = 0;
+  /** La versión de los personajes que ya tiene: se piden solo si alguien los mira. */
+  let personajes = e.alPersonajes ? -1 : null;
   const vistos = new Set<number>();
   let ultimaRonda: RondaViva | null = null;
   let cerrada = false;
@@ -248,7 +259,7 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
     // Un pedido nuevo deja sin efecto al que esté en camino (volvió la pestaña o la señal con uno colgado): su respuesta,
     // si llega, se descarta. Así nunca hay dos cadenas de sondeo ni un nombre avisado dos veces.
     const mio = ++epoca;
-    const v = await leerVivo(id, desde, servicio, dep);
+    const v = await leerVivo(id, desde, servicio, dep, personajes);
     if (parado || mio !== epoca) return;
     if (v === "no-existe") {
       // La sala contestó que ya no está: se cerró o venció, y eso no vuelve.
@@ -291,6 +302,10 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
           e.alQuitado?.(n);
         }
       }
+    }
+    if (v.personajes && v.pv !== undefined && v.pv !== personajes) {
+      personajes = v.pv;
+      e.alPersonajes?.(new Map(v.personajes));
     }
     if (v.ronda && (!ultimaRonda || !mismaRonda(ultimaRonda, v.ronda))) {
       ultimaRonda = v.ronda;

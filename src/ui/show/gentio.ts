@@ -13,6 +13,8 @@ import { redondo } from "./redondo";
  */
 export type Gentio = QuienEsQuien;
 export const crearGentio = quienEsQuien;
+/** La misma, y recuerda la última lista: para quien la pregunta muchas veces seguidas. */
+export { laGenteDe } from "../../quien-es-quien";
 
 /** La figura sola, para el rótulo. */
 export const figuraDe = (clave: Clave | null, lado: number): HTMLCanvasElement =>

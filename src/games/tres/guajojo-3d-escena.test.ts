@@ -1,6 +1,8 @@
 import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { claveSola, SEPARADOR, VESTIDOR, type Clave } from "../../personajes/clave";
 import { clavesDeLista } from "../../personajes/lista";
+import { CATALOGO, enchufe, escribir, NADA } from "../../vestidor/codigo";
 import { geoFlor, geoVictoria } from "./guajojo-3d-agua";
 import { OJO, armarAve, geoPluma } from "./guajojo-3d-ave";
 import { corteDe, crearFiguras, geoFigura } from "./guajojo-3d-figura";
@@ -370,6 +372,22 @@ describe("la gente", () => {
     f.dorar(2);
     expect(de("pinta", 2)).not.toBe(antes);
     expect(de("pinta", 1)).toBe(otra);
+  });
+
+  it("quien eligió el pelo atado no lo lleva suelto en la figura liviana, y quien lo eligió largo sí", () => {
+    const antes = VESTIDOR.viste, sola = claveSola("Ana Vargas")!;
+    const cae = (peinado: string): number => {
+      const codigo = escribir({ ...NADA, gorro: CATALOGO.gorro.indexOf("gorra") + 1, peinado: CATALOGO.peinado.indexOf(peinado) + 1 });
+      Object.assign(VESTIDOR, enchufe(sola, codigo));
+      const f = crearFiguras([[sola, "", "", codigo].join(SEPARADOR) as Clave], [1], crearLuces(1), basura());
+      return Math.floor((f.malla.geometry.getAttribute("pinta2").array as Float32Array)[3]! / 256) % 4;
+    };
+    try {
+      expect(cae("atado")).toBe(0);
+      expect(cae("largo")).toBe(2);
+    } finally {
+      Object.assign(VESTIDOR, { viste: antes, lista: undefined });
+    }
   });
 
   it("con la figura liviana también se duerme de costado, y la llama queda en su mecha", () => {

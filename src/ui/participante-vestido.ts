@@ -22,7 +22,9 @@ import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, comprobarNombre } from "../sala/filtro";
 import { guardarMiLugar, miLugarEn } from "../sala/mi-lugar";
 import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
-import { anotarseEnSala, type DatosParticipante, ganadoresDe, listaEnOrden, resultadoPersonal, type RondaViva, seguirVivo, yaMandoSuNombre } from "../sala/participante";
+import { anotarseEnSala, type DatosParticipante, ganadoresDe, listaEnOrden, llaveDelCelular, resultadoPersonal, type RondaViva, seguirVivo, yaMandoSuNombre } from "../sala/participante";
+import { mandarPersonaje } from "../sala/personaje";
+import { GUARDADO, type Ropero } from "../vestidor/puesto";
 import { boton, dibujar, nodo, pum } from "./mundo/piezas";
 import { ponerEntero, ponerPersona, prepararRetratos } from "./mundo/retratos";
 import { pasarEnCuadritos } from "./show/cuadritos";
@@ -30,6 +32,10 @@ import { decirQuienMira } from "./show/enganche";
 
 /** Cuándo se vuelve a mirar si los muñecos van en este aparato: recién dibujando se sabe. */
 const UN_RATO = 9000;
+/** Quien abre cuando la ronda ya salió recibe todo junto: cuánto se espera, como mucho, a que cada quien esté vestido. */
+const VESTIR_MS = 1500;
+/** Un nombre con una palabra así, como Montenegro, va más chico: en grande no entra a lo ancho y se partía al medio. */
+const LARGA = /[^\s-]{10}/u;
 /** Los nombres de una misma consulta llegan de a uno, muy seguidos: se dibujan juntos cuando pasa esto sin que llegue otro. */
 const JUNTOS_MS = 80;
 
@@ -170,6 +176,69 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
   }
   addEventListener("resize", () => grupo?.medir());
 
+  /* ---------------------------------------------------------------- su personaje a su gusto (#849) */
+
+  /** Lo que eligió cada quien, por su número, y lo suyo, que en su celular se ve aunque la sala no lo sepa. */
+  let elegidos: ReadonlyMap<number, string> = new Map(), elMio: string | null = null, ropa: Ropero | null = null, bajando = false, vistiendo: Promise<unknown> = Promise.resolve();
+  /** Por el nombre tal como se ve, que en una sala no se repite. */
+  const porNombre = (): Map<string, string> => {
+    const van = new Map([...elegidos].map(([n, codigo]): [string, string] => [sinSeparadores(nombres.get(n) ?? ""), codigo]));
+    if (miNombre !== null && elMio !== null) van.set(sinSeparadores(miNombre), elMio);
+    return van;
+  };
+  const vestidos = async (): Promise<void> => (await import("../vestidor/registro")).vestirALaLista(porNombre);
+  const eligioAlgunaVez = (): boolean => {
+    try {
+      return localStorage.getItem(GUARDADO) !== null;
+    } catch {
+      return false;
+    }
+  };
+  /** El botón, para quien ya está en la lista. Baja con la espera a la vista, y si no llega se espera igual. */
+  async function bajarLaRopa(): Promise<void> {
+    if (bajando || ropa || !d) return;
+    bajando = true;
+    try {
+      const m = await import("../vestidor/en-el-celular"), de = (): string => m.enEstaSala(d.id, llaveDelCelular(d.id));
+      const mandar = (codigo: string) => mandarPersonaje({ servicio, sala: d.id, llave: llaveDelCelular(d.id) }, codigo);
+      ropa = m.ropero({
+        quien: () => (miNombre === null || ronda ? null : { address: de(), name: sinSeparadores(miNombre) }),
+        mandar,
+        alCambiar: (codigo) => {
+          elMio = codigo;
+          void vestidos().then(pintarConTodos);
+        },
+      }, "vv-boton");
+      // Volvió a abrir la página: lo que había elegido en esta sala sigue puesto, y la sala lo sabe aunque aquella vez no haya habido señal.
+      const r = eligioAlgunaVez() ? await import("../vestidor/registro") : null, antes = r?.codigoDeLaCuenta(de()) || (r?.volvioAlSuyo(de()) ? "" : null);
+      if (antes !== null) {
+        elMio = antes;
+        ropa.mandar(antes);
+        await vestidos();
+      }
+      colgarLaRopa();
+      if (antes !== null) pintarConTodos();
+    } catch {
+      // Sin señal: se prueba de nuevo la próxima vez que la página pinte algo.
+      bajando = false;
+    }
+  }
+
+  /** El botón, en la espera que ya se ve: lo demás no se mueve de su lugar ni se arma de nuevo. */
+  function colgarLaRopa(): void {
+    if (ropa && miNombre !== null && capa.dataset.cara === "hola" && !escena.contains(ropa.boton)) escena.querySelector(".pv-lista")?.before(ropa.boton);
+  }
+  /** Su muñeco en la espera. Si es el que ya está, no se toca. */
+  function ponerElMio(): void {
+    const yo = escena.querySelector<HTMLElement>(".vv-yo");
+    if (!yo || miNombre === null) return;
+    const k = quienEsQuien(gente()).clave(sinSeparadores(miNombre));
+    if (yo.dataset.clave === String(k)) return;
+    yo.dataset.clave = String(k);
+    dibujar(yo, figuraSvg(k, "grande", "saluda"));
+    ponerEntero(yo, k, { pose: "saluda", lado: yo.clientHeight || 260 });
+  }
+
   /** Lo que se ve mientras se espera: el saludo, la gente y abajo cuánta hay. */
   function armarEspera(titulo: HTMLElement, dice: string): void {
     const arriba = nodo("div", "vv-dice-hola"), nota = nodo("p", "vv-nota", dice), g = nodo("div", "vv-grupo"), barra = nodo("div", "vv-barra"), cuantos = nodo("span", "vv-cuantos"), ico = nodo("i");
@@ -186,11 +255,11 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     barra.append(cuantos, nodo("strong", "", t(miNombre !== null && !cerrada ? "vvAdentro" : "vvYaVamos")));
     escena.append(arriba, g, barra);
     if (miNombre !== null) {
-      const yo = nodo("div", "vv-yo"), k = quienEsQuien(gente()).clave(sinSeparadores(miNombre));
+      const yo = nodo("div", "vv-yo");
       yo.setAttribute("aria-hidden", "true");
-      dibujar(yo, figuraSvg(k, "grande", "saluda"));
       escena.insertBefore(yo, barra);
-      ponerEntero(yo, k, { pose: "saluda", lado: yo.clientHeight || 260 });
+      ponerElMio();
+      colgarLaRopa();
     }
     // El lugar de atrás va oscuro en los dos temas.
     grupo = crearGrupo(g, { noche: () => true });
@@ -201,10 +270,13 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     if (yo !== null) {
       const dice = t(cerrada ? "jiPCerrada" : "jiPListo");
       poner("hola", `${yo}:${cerrada}`, () => {
-        const h = nodo("h1", `jv-soy-hola${yo.length > 22 ? " pv-largo" : ""}`);
+        const h = nodo("h1", `jv-soy-hola${yo.length > 22 || LARGA.test(yo) ? " pv-largo" : ""}`);
         h.append(nodo("small", "", t("vvHola")), " ", nodo("b", "", yo));
         armarEspera(h, dice);
       });
+      // Ya estaba armada y cambió su personaje: se dibuja de nuevo solo a él.
+      ponerElMio();
+      void bajarLaRopa();
       decir(dice);
       return;
     }
@@ -293,6 +365,8 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
 
   function pintar(): void {
     red.hidden = !reconectando || vencida || ronda !== null;
+    // Empezó el sorteo, o ya no está en la lista: el vestidor guarda lo elegido y se cierra.
+    if (ronda || vencida || miNombre === null) ropa?.cerrar();
     if (!red.hidden && red.textContent !== t("jiPReconectando")) red.textContent = t("jiPReconectando");
     if (ronda) return verResultado(ronda);
     if (vencida) return verAviso("jiPFin", null, "espHacerElTuyo");
@@ -415,13 +489,20 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       }
       pintarPronto();
     },
+    alPersonajes: (van) => {
+      // Si nadie eligió ni había elegido, no baja nada. Quien volvió al de su nombre también es un cambio.
+      const habia = elegidos.size > 0;
+      elegidos = van;
+      if (van.size || habia || elMio !== null) vistiendo = vestidos().then(pintarConTodos).catch(() => undefined);
+    },
     alCierre: () => {
       cerrada = true;
       pintarConTodos();
     },
     alRonda: (r) => {
       ronda = r;
-      pintarConTodos();
+      ropa?.cerrar();
+      void Promise.race([vistiendo, new Promise((listo) => setTimeout(listo, VESTIR_MS))]).then(pintarConTodos);
     },
     alVencida: () => {
       vencida = true;

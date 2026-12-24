@@ -8,6 +8,7 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 - **No guarda** nombres en claro, la clave del QR, la llave del celular, direcciones IP, navegador ni hora por persona. En las salas nuevas guarda una huella HMAC de cada nombre normalizado, calculada con una llave derivada de la clave del QR para rechazar repetidos sin poder probar candidatos, y solo la huella SHA-256 de la llave al azar del celular para reconocer sus correcciones. El celular sí recuerda localmente su llave y el nombre con que quedó, por sala y durante 12 horas como máximo. El token de la pantalla se guarda solo como huella SHA-256. Para contar las salas que arma cada dirección guarda, a lo sumo una hora, una huella de la dirección con una sal de esa hora (no se puede devolver a la dirección). Para el tope de altas de equipos por conexión, cada sala guarda una huella del grupo de dirección con una sal suya: queda hasta que se borra la sala, y las ventanas de 10 minutos que ya pasaron se limpian con cada envío.
 - **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado en el código, y en la red principal está prendido desde el 28 de noviembre de 2026. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la hora de la primera vez que se anotó y la de la última vez que entró con Google a una campaña, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
 - **Se borra solo:** una alarma a las 10 horas de creada hace `deleteAll()`; antes, «Cerrar la sala» hace lo mismo. Los nombres cifrados quedan en el objeto hasta entonces (no 5 minutos): una compu que se cuelga en una feria no puede perder la lista, y el servicio sigue sin poder leerlos.
+- **El personaje de quien se anota**, si lo eligió desde su celular, queda al lado de su inscripción como un código corto que solo elige entre piezas que existen. Se borra con ella y con la sala. Está en [El personaje de quien se anota](#el-personaje-de-quien-se-anota).
 - **Quitar un nombre** con un toque lo saca también del objeto.
 - **El filtro de palabras corre en la pantalla** (`src/sala/filtro.ts`), no acá: ningún servidor lee los nombres. Lo que coincide queda en «Para revisar».
 
@@ -51,6 +52,22 @@ Mensajes nuevos del socket hacia la pantalla: `{"t":"ronda","r","randomness","li
 
 La privacidad no cambia: este servicio sigue sin poder leer nombres (solo bytes cifrados), y la ronda compartida no publica la lista: la huella y el número alcanzan para que cada celular, que ya descifró la lista con la clave del QR, calcule los ganadores con el mismo `select` del protocolo y vea si le tocó. La lista del celular tiene que ser exactamente la que se selló: si la huella no cuadra, la vista no afirma nada.
 
+
+### El personaje de quien se anota
+
+Mientras espera el sorteo, quien se anotó desde su celular puede elegir cómo se ve su personaje. Lo elegido viaja a la sala como un código corto (`1` y un carácter por cada parte, por ejemplo `12030001`) y así sale igual en la pantalla grande de una campaña y, en una sala de juegos, en los celulares de todos (ahí la pantalla de quien organiza muestra los nombres escritos y no dibuja a nadie). No cambia nada del sorteo: la lista que se sella son los nombres o las cuentas.
+
+| Pedido | Qué hace | Límite |
+| --- | --- | --- |
+| `POST /v1/sala/<id>/personaje` | JSON `{"llave","p"?,"cuenta"?}`: el celular que se anotó guarda su personaje. `204`. Con `p` vacío vuelve al de su nombre. Sin `p` solo mira lo suyo: `200 {"p","d"}`, con su nombre cifrado, para quien recargó la página. `cuenta` va solo en una campaña de cuentas, y ahí es obligatoria | Desde el sitio. Hasta 250 bytes. 12 por minuto por celular. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/campana/personajes` | `{"personajes":[[linea,p]]}`: los que eligieron, por la línea con la que van en la lista | Con el token. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/vivo?desde=N&p=V` | Lo de siempre, y además `pv`, la versión de los personajes de la sala. Si no es la `V` que el celular ya tiene, suma `personajes`, como `[[n,p]]`. Sin `p` en la dirección contesta lo mismo que antes. En una campaña no suma nada: ahí los celulares no ven la lista | Sin token |
+
+- **Cada quien cambia solo el suyo.** La prueba es la llave del celular que se anotó, la misma de sus correcciones, y la sala guarda solo su huella. Con la llave de otro, o con una que no anotó a nadie, `404 {"error":"no-esta"}`.
+- **La sala no le cree al sitio.** `personaje.ts` tiene su propia lista de hasta dónde llega cada parte y rechaza con `400 {"error":"forma"}` lo que no sea una combinación que existe, escrita de la única manera en que la escribe el vestidor. `src/sala/personaje-sala.test.ts` exige que esa lista y el catálogo del sitio digan lo mismo. **Con una pieza nueva se publica primero la sala:** una de antes contesta `400`, y ese personaje se ve solo en el celular de quien lo eligió.
+- **Hasta cuándo.** En una campaña, con la lista abierta o cerrada, y no desde el sello. En una sala de juegos, hasta que se comparte la ronda. Después, `409 {"error":"fase"}`: nadie cambia de cara en pleno sorteo.
+- **Cuándo se borra.** Al quitar a esa persona, al cerrar la sala o al vencer. Quien corrige su nombre lo conserva. Vive en una tabla que nace con el primer personaje, así que una sala que ya estaba abierta al publicar esto también lo guarda.
+- **Qué se publica primero: la sala.** Anda igual con el sitio de antes, que no pide ni manda nada de esto. Si el sitio sale antes, también anda: la sala de antes contesta `404`, el celular no muestra ningún error y lo elegido se ve solo en ese celular.
 
 ### Los equipos de un evento (registro con cuenta)
 
@@ -111,6 +128,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 | `GET /v1/sala/<id>/campana/resultado` | Devuelve `{"sorteo","ganadoras","comprobante"}`, o `404` mientras no hay | Sin token. Se recuerda 2 segundos en el borde |
 | `POST /v1/sala/<id>/campana/quitar` | JSON `{"n","motivo"}`: saca a una persona antes del sello. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/quitadas` | `{"quitadas":[{"cuenta","motivo","n"?,"d"?}]}`: a quiénes se quitó, la última arriba, con su número y su nombre cifrado | Con el token. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/campana/personajes` | `{"personajes":[[linea,p]]}`: los personajes que eligieron ([más arriba](#el-personaje-de-quien-se-anota)) | Con el token. Nunca se recuerda (`no-store`) |
 | `POST /v1/sala/<id>/campana/volver` | JSON `{"cuenta"}`: esa persona se puede anotar de nuevo desde su celular. `204`. Con la lista cerrada o pasada la hora, `409 {"error":"cerrada"}`. Con la lista llena, `429 {"error":"llena"}` y sigue quitada. Si no estaba quitada, `404 {"error":"no-esta"}` | Con el token. Hasta 200 bytes |
 | `POST /v1/sala/<id>/campana/avisar` | JSON `{"cuenta"}`: avisa a una ganadora después del sorteo. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/entrega` | `{"codigos"}`: el código de entrega de cuatro cifras de cada ganadora, en orden de puesto. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`). No escribe nada |

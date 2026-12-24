@@ -2805,6 +2805,8 @@ export const T: Record<Lang, Dict> = {
     // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
     tmCampEnvioB:
       "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala.",
+    tmCampPersonajeB:
+      "Si te anotás desde tu celular y elegís cómo se ve tu personaje, la sala guarda lo que elegiste (color de piel, pelo, ropa y lo demás) como un código corto que Tinkazo puede leer, para que te vean igual en la pantalla del evento y en los demás celulares. Se borra con tu inscripción. Si el sorteo se mira desde otros celulares, va también en la copia de la lista del enlace corto y dura lo mismo que ella. Además queda en tu celular, para que lo tengas si volvés a abrir la página.",
     // Solo en un armado con VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): apagada, nadie puede dejar esa cuenta.
     tmCampCuentaB:
       "Si ganás un premio en dólares digitales y dejás tu cuenta para recibirlo, la sala la guarda para quien organiza, con la hora en que la dejaste y cuatro letras para comprobar que es la tuya, hasta que se borra la sala.",
@@ -6389,6 +6391,8 @@ export const T: Record<Lang, Dict> = {
     // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
     tmCampEnvioB:
       "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted.",
+    tmCampPersonajeB:
+      "If you sign up from your phone and choose how your character looks, the room keeps your choice (skin color, hair, clothes and the rest) as a short code that Tinkazo can read, so you look the same on the event screen and on the other phones. It is deleted with your sign-up. If people watch the draw from other phones, it also goes in the copy of the list behind the short link and lasts as long as that copy. It also stays on your phone, so you have it if you open the page again.",
     // Only in a build with VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): without it nobody can leave that account.
     tmCampCuentaB:
       "If you win a prize in digital dollars and leave your account to get it, the room keeps it for whoever runs the campaign, along with the time you left it and four letters to check that it is yours, until the room is deleted.",
