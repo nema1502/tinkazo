@@ -155,6 +155,18 @@ describe("el mundo se arma con lo que ya existe", () => {
     expect(document.body.outerHTML).toBe(antes);
   });
 
+  it("al girar el aparato, una ventana abierta desde Tu gente se cierra: se mudaba con la lista y quedaba cortada", async () => {
+    const alCambiar: (() => void)[] = [];
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), media: q, addEventListener: (_: string, f: () => void) => void alCambiar.push(f), removeEventListener: () => undefined }));
+    await armar(TRES);
+    const abierta = document.createElement("dialog"), cerrar = vi.fn();
+    Object.assign(abierta, { close: cerrar });
+    $("momento-lista").append(abierta);
+    for (const f of alCambiar) f();
+    expect(cerrar).toHaveBeenCalled();
+    abierta.remove();
+  });
+
   it("con el stand es el mismo lugar, sin premios y con su QR, y al salir se arma otra vez con todo", async () => {
     await armar(TRES);
     expect(repisa()).not.toHaveLength(0);
@@ -525,7 +537,6 @@ describe("el aviso del sorteo de antes", () => {
     expect(mira).toContain(antes);
     medir();
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("300px");
-    expect(document.body.hasAttribute("data-mu-bajo")).toBe(true);
     antes.remove();
     const css = readFileSync("src/ui/mundo/mundo.css", "utf8");
     expect(css.match(/:is\(#gate, #pendiente, #grab-anterior\) \{/g)).toHaveLength(2);

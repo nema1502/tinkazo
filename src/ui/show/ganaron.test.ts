@@ -86,6 +86,19 @@ describe("dónde va cada quien", () => {
       expect(tabla.classList.contains("sg-dos"), `${ancho} por ${alto}`).toBe(dos);
     }
   });
+  it("con premios de nombre largo, de a dos ocuparían más: van de a uno, y se nota que hay más abajo", () => {
+    vi.stubGlobal("innerWidth", 277);
+    vi.stubGlobal("innerHeight", 492);
+    const tabla = tablaDeGanadores(ganan(16));
+    medir(tabla, 240, 180);
+    Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => (tabla.classList.contains("sg-dos") ? 400 : 260) });
+    acomodarLaTabla(tabla);
+    expect([tabla.classList.contains("sg-dos"), tabla.classList.contains("sg-hay-mas")]).toEqual([false, true]);
+    // Con más lugar entran todos, y ya no hay nada abajo.
+    Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => 180 });
+    acomodarLaTabla(tabla);
+    expect(tabla.classList.contains("sg-hay-mas")).toBe(false);
+  });
   it("cada nombre lleva lo que mide su palabra más larga: la letra se achica antes de partirla", () => {
     const [li] = tablaDeGanadores([{ nombre: "Maximiliano Paz", clave: null, premio: "", lugar: 0 }], { turnos: true }).children, b = li?.querySelector<HTMLElement>(".pantalla-nombre");
     expect(b?.textContent).toBe("Maximiliano Paz");

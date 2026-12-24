@@ -1190,18 +1190,6 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
     document.removeEventListener("keydown", alEscribir, true);
     cargaPendiente = null;
   });
-  // Si al tocar Sellar algún premio no entra, se va a la mesa con el foco en ese renglón.
-  const alNoEntrar = (e: Event): void => {
-    if (!armado) return;
-    const lugar = Number((e as CustomEvent<{ lugar?: number }>).detail?.lugar) || 1;
-    irAlMomento("mesa");
-    const premios = armado.premios.renglones();
-    let hasta = 0;
-    const renglon = premios.findIndex((r) => (hasta += r.cuantos) >= lugar);
-    document.getElementById(`momento-premio-${Math.max(0, renglon) + 1}`)?.focus({ preventScroll: true });
-  };
-  document.addEventListener("tinkazo:premios-no-entran", alNoEntrar);
-  quitar.push(() => document.removeEventListener("tinkazo:premios-no-entran", alNoEntrar));
   // Issue 644: si al tocar Sellar la línea de quienes ya ganaron está en la lista, que no se ve en todo listo
   // (`../participants.ts`, `faltaDecirQuienesYaGanaron`), se va a la lista: se ve antes del sello, nunca después. El anuncio
   // de llegada suma la línea: el lector de pantalla oye por qué volvió y no solo dónde está.

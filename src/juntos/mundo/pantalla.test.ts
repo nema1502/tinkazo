@@ -258,7 +258,7 @@ describe("la pantalla grande antes de empezar", () => {
     const primera = /\n\.vp \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(primera.match(/overflow: \w+/g)).toEqual(["overflow: hidden", "overflow: clip"]);
     // Un celular parado, y una laptop, que queda muy baja.
-    for (const cual of ["(max-aspect-ratio: 1/1) and (max-width: 260px)", "(min-aspect-ratio: 1/1) and (max-height: 380px)"])
+    for (const cual of ["(max-aspect-ratio: 1/1) and (max-width: 300px)", "(min-aspect-ratio: 1/1) and (max-height: 380px)"])
       expect(css.split(`@media ${cual} {`)[1]?.slice(0, 60), cual).toContain(".vp { overflow-y: auto;");
   });
 

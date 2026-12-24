@@ -14,6 +14,8 @@ body[data-mundo] :is(.sg-falta-panel > .sg-falta-no, #_#_#_) { min-height: 48px;
 body[data-mundo] :is(.sg-abajo .ausente-q ~ .ausente-btn, #_#_#_) { padding-inline: 14px; }
 /* La pregunta va adentro del panel, no en otro encima. */
 .sg-abajo .sg-falta-panel .sg-ausente { position: static; flex-wrap: wrap; width: auto; margin: 0; padding: 0; background: none; box-shadow: none; border: 0; }
+/* Con una lista que no entra se nota que hay más abajo: el último renglón se desvanece, y al bajar del todo queda entero (ganaron.ts). */
+.sg-todos .sg-hay-mas { padding-bottom: 36px; mask-image: linear-gradient(#000 calc(100% - 44px), #0000); }
 @media (max-width: 699px), (max-height: 520px) {
   .sg-todos .sg-falta { display: block; }
   /* En la lista queda uno solo, el de abajo: así entran diez. */
@@ -25,7 +27,7 @@ body[data-mundo] :is(.sg-abajo .ausente-q ~ .ausente-btn, #_#_#_) { padding-inli
   /* Quien queda sola en el último renglón lo usa entero: así entra también a quién reemplaza. */
   .sg-dos li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-@media (max-width: 699px) {
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
   /* Los tres en un renglón, como con una sola persona. */
   .sg-todos .sg-abajo:has(.sg-falta) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; }
   .sg-todos .sg-abajo:has(.sg-falta) #mas-resultado { grid-column: auto; }
@@ -34,15 +36,19 @@ body[data-mundo] :is(.sg-abajo .ausente-q ~ .ausente-btn, #_#_#_) { padding-inli
   /* El premio va al costado de la figura, casi encima: el lugar es para el nombre, que así no se parte en el medio de una palabra. */
   .sg-dos li > .sg-cosa { z-index: 1; align-self: flex-end; width: 24px; height: 24px; margin-left: -19px; }
 }
-/* Acostado, el QR mide más que el título: la lista empieza a su lado y no le tapa el nombre a nadie. */
-@media (max-height: 520px) {
+/* Acostado, el QR mide más que el título: la lista empieza a su lado y no le tapa el nombre a nadie. Parado no: con la letra agrandada
+   un celular chico también es así de bajo, y al lado del QR quedaba una letra por renglón. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .sg-falta-panel { width: 560px; max-height: 74vh; }
+  /* Con la letra agrandada mide menos de 700 de ancho y no es un celular parado: los botones van en un renglón, y el alto es de la lista. */
+  .sg.sg-todos .sg-abajo, .sg.sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; flex-wrap: nowrap; }
+  body[data-mundo] :is(.sg-todos .sg-abajo .primary, #_#_#_) { min-width: 0; }
   .sg-dos { gap: 4px 6px; }
   .sg-dos li { padding-block: 1px; }
   .sg-dos .sg-dice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; }
   .sg-con-qr:not(.sg-al-pie) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) { margin-left: calc(var(--sg-lq) + 8px); }
 }
-/* En un celular corto o acostado el panel llega hasta arriba: mientras se elige, ni el QR ni la X le tapan la pregunta o los nombres. Se sale con Cancelar. */
+/* En un celular corto o acostado el panel llega hasta arriba: mientras se elige, ni el QR ni la X le tapan la pregunta o los nombres. Se sale con Cancelar. Con lo que abre Más, el QR tampoco. */
 @media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {
-  body[data-mundo] :is(.sg.sg:has(.sg-falta-panel) :is(.sg-qr, .sg-x), #_#_#_) { visibility: hidden; }
+  body[data-mundo] :is(.sg.sg:has(.sg-falta-panel) :is(.sg-qr, .sg-x), .sg.sg:has(#mas-resultado[open]) .sg-qr, #_#_#_) { visibility: hidden; }
 }

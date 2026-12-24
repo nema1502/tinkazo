@@ -172,15 +172,6 @@ export interface Dict {
   prizeLugarPh: string;
   /** El nombre accesible del grupo de sugerencias, con el lugar del campo que tiene el foco. */
   prizeSugerencias: (k: number) => string;
-  /**
-   * Debajo de los campos, cuando lo escrito no entra entero en lo que se sella: con varios premios nombra el lugar marcado,
-   * con uno solo no habla de lugares. No lleva la cuenta de letras: el lector de pantalla lo anuncia una vez, no a cada tecla.
-   */
-  prizeNoEntran: (varios: boolean, lugar?: number) => string;
-  /** Cuando acortar el campo marcado no alcanza para que entren todos los premios, con el lugar de ese campo. */
-  prizeNoEntranOtros: (varios: boolean, lugar?: number) => string;
-  /** Cuántas letras sobran en el campo marcado, en una línea que no se anuncia y que el campo lee como su descripción. */
-  prizeSobran: (sobran: number, varios: boolean, lugar?: number) => string;
   /** Rearmar: cuántos nombres tiene la lista traída (`n`) y cuántos tenía el sorteo (`m`), con el singular cuando es uno. */
   histRebuildCount: (n: number, m: number) => string;
   /** El resumen de junto a Sellar y la barra, con varios premios escritos: cuántos son ("3 premios"), en vez de nombrar uno solo. */
@@ -1223,18 +1214,6 @@ export const T: Record<Lang, Dict> = {
     prizeLugar: (k) => `${k}.${k === 1 || k === 3 ? "er" : "º"} premio`,
     prizeLugarPh: "¿Qué se lleva?",
     prizeSugerencias: (k) => `Sugerencias para el ${k}.${k === 1 || k === 3 ? "er" : "º"} premio`,
-    prizeNoEntran: (varios, lugar = 1) =>
-      varios
-        ? `No entra el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio. Acortalo para poder sellar.`
-        : "El premio es muy largo. Acortalo para poder sellar.",
-    prizeNoEntranOtros: (varios, lugar = 1) =>
-      varios
-        ? `No alcanza con acortar el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio. Acortá los otros para poder sellar.`
-        : "Acortá el premio para poder sellar.",
-    prizeSobran: (sobran, varios, lugar = 1) => {
-      const cuantas = sobran === 1 ? "Sobra 1 letra" : `Sobran ${sobran} letras`;
-      return varios ? `${cuantas} en el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio.` : `${cuantas}.`;
-    },
     prizeCuantos: (n) => `${n} premios`,
     kEntries: "participantes", kDigest: "huella de la lista", kStatus: "estado del sorteo",
     // La etiqueta de la cuenta sellada cuando las participaciones no son una por persona (freeze.ts).
@@ -3542,7 +3521,6 @@ export const T: Record<Lang, Dict> = {
     momFrenoPersonasBajar: "Hay {n} personas. Bajá cuántos ganan para seguir",
     momFrenoRedBajar: "Se sortean hasta {n} premios. Bajá cuántos ganan para seguir",
     momFrenoVacio: "Falta escribir el premio {n}",
-    momFrenoLargo: "El premio {n} no entra. Acortalo para seguir",
     // Agregar más suma, nunca pisa: lo que dice el aviso de arriba del cuadro (src/ui/momentos/sumar-lista.ts).
     momSumados: "Se sumaron {n} nombres",
     momSumadoUno: "Se sumó 1 nombre",
@@ -4863,19 +4841,6 @@ export const T: Record<Lang, Dict> = {
     prizeLugar: (k) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["st", "nd", "rd"][k % 10 - 1] ?? "th"} prize`,
     prizeLugarPh: "Their prize",
     prizeSugerencias: (k) => `Suggestions for the ${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["st", "nd", "rd"][k % 10 - 1] ?? "th"} prize`,
-    prizeNoEntran: (varios, lugar = 1) => {
-      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
-      return varios ? `The ${k} prize does not fit. Shorten it to seal.` : "The prize is too long. Shorten it to seal.";
-    },
-    prizeNoEntranOtros: (varios, lugar = 1) => {
-      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
-      return varios ? `Shortening the ${k} prize is not enough. Shorten the others to seal.` : "Shorten the prize to seal.";
-    },
-    prizeSobran: (sobran, varios, lugar = 1) => {
-      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
-      const over = sobran === 1 ? "1 letter over" : `${sobran} letters over`;
-      return varios ? `${k} prize: ${over}.` : `${over}.`;
-    },
     prizeCuantos: (n) => `${n} prizes`,
     kEntries: "entries", kDigest: "list fingerprint", kStatus: "draw status",
     // The sealed-count label when entries are not one per person (freeze.ts).
@@ -7102,7 +7067,6 @@ export const T: Record<Lang, Dict> = {
     momFrenoPersonasBajar: "There are {n} people. Lower how many win to continue",
     momFrenoRedBajar: "Up to {n} prizes per draw. Lower how many win to continue",
     momFrenoVacio: "Prize {n} is still empty",
-    momFrenoLargo: "Prize {n} does not fit. Shorten it to continue",
     // Add more adds, never replaces: what the note above the box says (src/ui/momentos/sumar-lista.ts).
     momSumados: "Added {n} names",
     momSumadoUno: "Added 1 name",
