@@ -71,9 +71,9 @@ it("si el navegador no deja guardar la marca al responder, el texto culpa al nav
   expect(T.en.trustNoStorage).toBe("This browser does not let us remember that you answered, so we did not send your response.");
   for (const lang of ["es", "en"] as const) expect(T[lang].trustNoStorage).not.toMatch(/servicio|service/);
 });
-it("el texto chico habla en presente y dice persona distinta, como los términos", () => {
-  expect(T.es.trustOptional).toMatch(/Se cuenta una respuesta, no una persona distinta\.$/);
-  expect(T.en.trustOptional).toMatch(/This counts a response, not a distinct person\.$/);
+it("el texto chico habla en presente y no promete personas distintas, como los términos", () => {
+  expect(T.es.trustOptional).toMatch(/Contamos respuestas, no personas\.$/);
+  expect(T.en.trustOptional).toMatch(/We count answers, not people\.$/);
   expect(T.es.trustOptional).not.toMatch(/contará|única/);
 });
 it("lo que queda en el navegador nombra la marca de qué sorteos ya respondiste, sin la respuesta", () => {

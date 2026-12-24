@@ -48,7 +48,7 @@ describe("un ejemplo se reconoce por la huella de su lista", () => {
   });
 
   it("Comprobar y la página del evento miran las dos, y ninguna arma la suya", () => {
-    for (const [pagina, veces] of [["./evento.ts", 2], ["./verify.ts", 2]] as const) {
+    for (const [pagina, veces] of [["./evento.ts", 2], ["./verify.ts", 3]] as const) {
       const codigo = leer(pagina);
       expect(codigo.split("HUELLAS_DE_EJEMPLO").length - 1, pagina).toBe(veces + 1);
       expect(codigo, pagina).not.toContain("SAMPLE");

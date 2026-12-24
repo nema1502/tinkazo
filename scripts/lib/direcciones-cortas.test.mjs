@@ -21,7 +21,7 @@ const TAMBIEN = [
 const cortas = [...paginasPublicas(raiz).filter((f) => f !== "index.html").map((f) => f.replace(/\.html$/, "")), ...TAMBIEN].sort();
 
 /** Los nombres que lleva la regla de las direcciones cortas. */
-const enLaRegla = (vercel.redirects ?? []).flatMap((r) => (/^\/:pagina\(([^)]*)\)$/.exec(r.source)?.[1] ?? "").split("|")).filter(Boolean);
+const enLaRegla = (vercel.redirects ?? []).filter((r) => r.destination === "/:pagina.html").flatMap((r) => (/^\/:pagina\(([^)]*)\)$/.exec(r.source)?.[1] ?? "").split("|")).filter(Boolean);
 
 let dist;
 let servidor;
@@ -56,6 +56,12 @@ describe("las direcciones cortas", () => {
     const seguida = await fetch(`${servidor.base}/${p}`);
     expect(seguida.status).toBe(200);
     expect(await seguida.text()).toBe(`<p>${p}</p>`);
+  });
+
+  it.each(["comprobar", "comprobante", "verificacion"])("/%s, que no es una página, lleva a donde se pega el enlace", async (p) => {
+    const r = await pedir(`/${p}?lang=en`);
+    expect(r.status).toBe(307);
+    expect(r.headers.get("location")).toBe("/sorteo-verificable.html?lang=en");
   });
 
   it("lo que va después del ? se conserva, y el # lo conserva el navegador porque la respuesta no trae otro", async () => {

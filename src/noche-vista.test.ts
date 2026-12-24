@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
-import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
-import { conLosDelEnlace, conOtrasPartes, revisarNoche, type SelloDeLaNoche } from "./noche";
+import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./noche-textos";
+import { conLosDelEnlace, conOtrasPartes, NOCHE_HORAS, revisarNoche, type SelloDeLaNoche } from "./noche";
 import { CLAVES_DE_LA_NOCHE, horaDelSello, htmlDeLaNoche, lineasDeLaNoche, textoDeTanda, textoEntreTandas } from "./noche-vista";
 
 /**
@@ -29,6 +29,19 @@ const es = (k: string): string => (TEXTOS_DE_LA_NOCHE.es[k] ?? T.es[k]) as strin
 const en = (k: string): string => (TEXTOS_DE_LA_NOCHE.en[k] ?? T.en[k]) as string;
 const hora = (s: number): string => `h${s - T0}`;
 
+/** Lo que se lee de la cadena son las 12 horas de antes y de después (`noche.ts`), que no es un día: decir "ese día" afirmaba algo que nadie miró. */
+describe("lo que dicen es lo que se miró", () => {
+  const todos = [TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE].flatMap((x) => (["es", "en"] as const).flatMap((l) => Object.entries(x[l]).map(([k, v]) => [`${l}.${k}`, v] as const)));
+
+  it("ningún texto habla del día ni de la noche entera", () => {
+    for (const [k, v] of todos) expect(v, k).not.toMatch(/es[ae] (?:día|noche)|todo el día|toda la noche|(?:that|whole) (?:day|night)/i);
+  });
+
+  it("los que afirman cuántos hubo dicen cuántas horas se miraron", () => {
+    for (const k of ["nocheCompleta", "nocheUno", "nocheDeUnEvento"]) for (const t of [es, en]) expect(t(k), k).toMatch(new RegExp(`\\b${NOCHE_HORAS}\\b`));
+  });
+});
+
 describe("los estilos de la noche", () => {
   it("van en su propia hoja, que baja con el código de la noche y no con la hoja de todo el sitio", () => {
     const sitio = readFileSync("src/styles.css", "utf8");
@@ -46,7 +59,7 @@ describe("los estilos de la noche", () => {
 describe("las líneas de la noche", () => {
   it("una noche honesta de 6 tandas: una línea verde y nada más", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), seis()), { conEvento: true, hora, t: es });
-    expect(l).toEqual([{ tipo: "ok", texto: "Esta cuenta hizo 6 sorteos esa noche y están todos acá." }]);
+    expect(l).toEqual([{ tipo: "ok", texto: "Contando 12 horas antes y después, esta cuenta hizo 6 sorteos y están todos acá." }]);
   });
 
   it("un sello sin sortear: línea neutra, sin la palabra falta", () => {
@@ -80,7 +93,7 @@ describe("las líneas de la noche", () => {
     expect(tarde).toContain("La misma cuenta selló otra lista a las 05:49 p. m. y no la sorteó.");
     expect(tarde.join(" ")).not.toContain("..");
     const suelto = lineasDeLaNoche(noche, { conEvento: false, hora: () => "05:49 p. m.", t: es }).map((x) => x.texto);
-    expect(suelto).toContain("La misma cuenta hizo otro sorteo esa noche, el #10, a las 05:49 p. m.");
+    expect(suelto).toContain("La misma cuenta hizo otro sorteo, el #10, a las 05:49 p. m.");
     const ingles = lineasDeLaNoche(noche, { conEvento: true, hora: () => "05:49 PM", t: en }).map((x) => x.texto);
     expect(ingles).toContain("Draw #10 isn't in this event: the same account ran it at 05:49 PM. It may belong to another event.");
   });
@@ -88,7 +101,7 @@ describe("las líneas de la noche", () => {
   it("sin el evento en el enlace, los otros sorteos de la noche se cuentan sin amarillo", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis().slice(0, 1), [...seis()]), { conEvento: false, hora, t: es });
     expect(l.every((x) => x.tipo === "neutral")).toBe(true);
-    expect(l[0]?.texto).toBe("La misma cuenta hizo otro sorteo esa noche, el #2, a las h600.");
+    expect(l[0]?.texto).toBe("La misma cuenta hizo otro sorteo, el #2, a las h600.");
   });
 
   it("del historial: sin número, y lo que no se pudo saber", () => {
@@ -128,7 +141,7 @@ describe("las líneas de la noche", () => {
 
   it("en Comprobar, que muestra un solo sorteo, nunca dice en verde que están todos", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), seis()), { conEvento: true, comprobante: true, hora, t: es });
-    expect(l).toEqual([{ tipo: "neutral", texto: "Esta cuenta hizo 6 sorteos esa noche y este es uno de ellos. Para ver los otros, pedí el enlace del evento." }]);
+    expect(l).toEqual([{ tipo: "neutral", texto: "Contando 12 horas antes y después, esta cuenta hizo 6 sorteos y este es uno de ellos. Para ver los otros, pedí el enlace del evento." }]);
     expect(l.some((x) => x.texto.includes("todos acá"))).toBe(false);
   });
 
@@ -143,14 +156,14 @@ describe("las líneas de la noche", () => {
     const n = revisarNoche(ANA, seis(), [...seis(), sello(9, 300)]);
     const l = lineasDeLaNoche(n, { conEvento: true, comprobante: true, hora, t: es });
     expect(l.every((x) => x.tipo === "neutral")).toBe(true);
-    expect(l).toContainEqual({ tipo: "neutral", texto: "La misma cuenta hizo otro sorteo esa noche, el #9, a las h300." });
+    expect(l).toContainEqual({ tipo: "neutral", texto: "La misma cuenta hizo otro sorteo, el #9, a las h300." });
     // La página del evento, con los sorteos a la vista, sí lo marca.
     expect(lineasDeLaNoche(n, { conEvento: true, hora, t: es }).map((x) => x.tipo)).toEqual(["falta"]);
   });
 
   it("un sorteo de horas antes, que puede ser otro evento, va sin color y sin verde de noche completa", () => {
     const l = lineasDeLaNoche(revisarNoche(ANA, seis(), [...seis(), sello(9, -3 * 3600)]), { conEvento: true, hora, t: es });
-    expect(l).toEqual([{ tipo: "neutral", texto: "La misma cuenta hizo otro sorteo esa noche, el #9, a las h-10800." }]);
+    expect(l).toEqual([{ tipo: "neutral", texto: "La misma cuenta hizo otro sorteo, el #9, a las h-10800." }]);
   });
 
   it("con un sello del que no se supo si se sorteó, la noche no se da por completa en verde", () => {
@@ -170,10 +183,10 @@ describe("un evento partido en varios enlaces", () => {
   it("los sorteos de las otras partes se dicen sin color, y no se dice que están todos acá", () => {
     const n = conOtrasPartes(revisarNoche(ANA, conContrato().slice(0, 3), conContrato()), otrasDe([4, 5, 6]));
     expect(lineasDeLaNoche(n, { conEvento: true, hora, t: es })).toEqual([
-      { tipo: "neutral", texto: "3 sorteos de esa noche van en otras partes de este evento. Para verlos, pedí las otras partes." },
+      { tipo: "neutral", texto: "3 sorteos de esta cuenta van en otras partes de este evento. Para verlos, pedí las otras partes." },
     ]);
     expect(lineasDeLaNoche(n, { conEvento: true, hora, t: en })).toEqual([
-      { tipo: "neutral", texto: "3 draws from that night are in other parts of this event. To see them, ask for the other parts." },
+      { tipo: "neutral", texto: "3 draws by this account are in other parts of this event. To see them, ask for the other parts." },
     ]);
     const una = conOtrasPartes(revisarNoche(ANA, conContrato().slice(0, 5), conContrato()), otrasDe([6]));
     expect(lineasDeLaNoche(una, { conEvento: true, hora, t: es })).toEqual([{ tipo: "neutral", texto: es("nocheOtraParteUna") }]);
@@ -213,7 +226,7 @@ describe("la tanda y quién entró", () => {
       expect(t("evTituloNoche")).not.toMatch(/falta|missing/i);
       // Se lee tranquilo: ni el titular ni el detalle dicen para qué lo habría hecho.
       expect(`${t("evTituloNoche")} ${t("evDetalleNoche")}`).not.toMatch(/conviene|escond|trampa|varias veces|\bpero\b|suits|hid|cheat|several times|\bbut\b/i);
-      expect(t("evTituloNoche")).toMatch(t === es ? /otro ese día/ : /another one that day/);
+      expect(t("evTituloNoche")).toMatch(t === es ? /hizo otro más/ : /ran another one/);
     }
   });
 

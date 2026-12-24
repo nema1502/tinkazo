@@ -23,6 +23,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/crear-campana.ts": [["location.assign(direccionDelPanel(location.search))", "toque"]],
   "src/equipos-registro.ts": [["location.assign(direccionDelSorteo(network.name, hayModoOficial))", "toque"]],
   "src/errores/avisar.ts": [["(location,", "queda"]],
+  // Comprobar de nuevo, el botón del cartel cuando faltó leer algo de la red.
+  "src/evento.ts": [["location.reload()", "toque"]],
   "src/juntos/mundo/noche.ts": [['location.assign("/")', "toque"], ["location.reload()", "toque"]],
   "src/n.ts": [["location.assign(`/${encodeURIComponent(otra)}${location.search}`)", "toque"]],
   "src/participar.ts": [
@@ -30,6 +32,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
     ["location.assign(direccion)", "toque"],
     ["location.reload()", "toque"],
   ],
+  "src/pegar-comprobante.ts": [["location.assign(a)", "toque"]],
   "src/prueba-llave/pagina.ts": [
     ['location.href = "/"', "toque"],
     ["location.href = rutaSinDestino(location.pathname, location.search)", "toque"],

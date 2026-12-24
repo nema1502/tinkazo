@@ -4,10 +4,10 @@
  */
 import { T } from "../i18n";
 import { iniciarJuegoPedido } from "./juego-pedido";
-import { TEXTOS_SITIO } from "./textos";
+import { TEXTOS_DE_LA_PORTADA } from "./textos";
 import "./llama-al-acercarse";
 import "./movimiento";
 
-for (const idioma of ["es", "en"] as const) Object.assign(T[idioma], TEXTOS_SITIO[idioma]);
+for (const idioma of ["es", "en"] as const) Object.assign(T[idioma], TEXTOS_DE_LA_PORTADA[idioma]);
 
 iniciarJuegoPedido();

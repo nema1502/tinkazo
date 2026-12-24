@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "../i18n";
-import { fotoDeSorteo } from "../ui/compartir";
+import { fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
 import type { DatosDeFoto } from "../ui/foto";
 import { planCampanaCuadrada, planCampanaVertical } from "./campana";
 import { type Caso, casosDeCampana, casosDeResultado, DE_45_LETRAS, type Extras, PALABRA_LARGA } from "./casos-de-prueba";
@@ -404,6 +404,29 @@ describe("lo que se lee en chiquito", () => {
         expect(pie, lang).toHaveLength(vistas < largo.filas.length ? 1 : 0);
         for (const x of pie) expect(x, lang).toMatch(mas);
       }
+    }
+  });
+
+  it("un evento con un premio por lugar dice quién se lleva qué si se ven todos. Si no, un renglón por sorteo, y nunca sorteos que no hubo", () => {
+    for (const lang of ["es", "en"] as const) {
+      for (const p of fotos(lang, "evento-de-tres-premios")) {
+        expect(de(p, "premio").map((t) => t.texto), lang).toEqual(["Libro", "Termo", "Bici"]);
+        expect(de(p, "mas"), lang).toEqual([]);
+      }
+      const ocho = casosDeResultado(lang, EXTRAS)["evento-de-ocho-premios"]?.foto;
+      expect(ocho?.filas, lang).toHaveLength(8);
+      for (const p of fotos(lang, "evento-de-ocho-premios")) {
+        // Un solo sorteo: nada se cuenta al pie, y o están los ocho o dice cuántos fueron.
+        expect(de(p, "mas").map((t) => t.texto), lang).toEqual([]);
+        expect(leidos(p) === (lang === "es" ? "8 personas" : "8 people") || de(p, "premio").length === 8, leidos(p)).toBe(true);
+      }
+    }
+  });
+
+  it("quien ganó dos premios en un evento lleva en cada renglón el dibujo de ese premio", () => {
+    const names = ["Ana (1/2)", "Ana (2/2)", "Beto (1/2)", "Beto (2/2)"], foto = medida(fotoDeEvento("es", "Meetup", [{ v: 2, names, ganadores: ["Ana (1/2)", "Beto (1/2)", "Ana (2/2)"], prize: "1.er premio: Bici, 2.º premio: Libro, 3.er premio: Termo", round: 100 }]));
+    for (const [, medir] of LETRAS) for (const p of [planCuadrada(medir, foto, false), planVertical(medir, foto)]) {
+      expect(p.piezas.flatMap((x) => (x.tipo === "premio" ? [x.premio] : []))).toEqual(["Termo", "Libro", "Bici"]);
     }
   });
 

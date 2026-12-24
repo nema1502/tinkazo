@@ -77,7 +77,7 @@ describe("el comprobante", () => {
     // Quien mira los sellos lo avisa al terminar, encuentre otros o no, y si no hacía falta mirarlos, en el acto.
     const comprueba = readFileSync(resolve("src/verify.ts"), "utf8");
     expect(comprueba).toContain('document.body.dataset.sellos = "mirados"');
-    expect(comprueba).toMatch(/void cargarSellos\(proof\)\.finally\(mirados\);\s+else mirados\(\);/);
+    expect(comprueba).toMatch(/if \(atestiguado\) void .*cargarSellos\(proof\)\)\.finally\(mirados\);\s+else mirados\(\);/);
     expect(comprueba).toContain("if (primeraVez) delete document.body.dataset.sellos;");
   });
 
@@ -94,8 +94,38 @@ describe("el comprobante", () => {
     escribir("bad", con({ vCheckRound: "bad", vCheckSeed: "bad", vCheckWinner: "bad" }));
     await vi.waitFor(() => expect(escena()).toBe("bad"));
     expect(pruebas()).toEqual(["ok", "bad", "bad"]);
-    expect($("s-p2").querySelector("b")?.textContent).toBe(tx("sP2Mal"));
+    // En rojo cada una dice qué pasó: que no se pudo comprobar es de cuando falla la conexión.
+    expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1"), tx("sP2Roto"), tx("sP3Roto")]);
     expect(document.querySelector("#s-ganadores .s-alza")).toBeNull();
+  });
+
+  it("lo que se cambió carga con la culpa, y lo demás no", async () => {
+    // El número cambiado hace que el registro no coincida: la lista, que es la sellada, sigue bien.
+    escribir("bad", con({ vCheckChain: "bad", vCheckRound: "bad", vCheckSeed: "bad" }));
+    await vi.waitFor(() => expect(["s-p1", "s-p2"].map(dice)).toEqual([tx("sP1"), tx("sP2Roto")]));
+    // Con otro número, la cuenta puede cerrar consigo misma: el resultado igual no vale.
+    expect([pruebas(), dice("s-p3")]).toEqual([["ok", "bad", "bad"], tx("sP3Roto")]);
+    escribir("bad", con({ vCheckList: "bad", vCheckChain: "bad" }));
+    await vi.waitFor(() => expect(dice("s-p1")).toBe(tx("sP1Cambio")));
+    escribir("bad", con({ vCheckSealedFirst: "bad" }));
+    await vi.waitFor(() => expect(dice("s-p1")).toBe(tx("sP1Tarde")));
+    escribir("bad", con({ vCheckOfficial: "bad" }));
+    await vi.waitFor(() => expect(dice("s-p1")).toBe(tx("sP1Ajena")));
+  });
+
+  it("un número que no se pudo traer no se da por cambiado, aunque el rojo sea por la lista", async () => {
+    escribir("bad", [["vCheckList", "bad"], ["vCheckOfficial", "ok"], ["vCheckChain", "bad"], ["vCheckSealedFirst", "ok"], ["vCheckRound", "pending"]]);
+    await vi.waitFor(() => expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1Cambio"), tx("sP2Mal"), tx("sP3Mal")]));
+    expect(pruebas()).toEqual(["bad", "pending", "pending"]);
+  });
+
+  it("mientras falta mirar si la lista tuvo otro sorteo, sigue mirando y no dice que no se pudo", async () => {
+    document.body.dataset.sellos = "mirando";
+    escribir("working", TODO, ["Ana Vargas"], "Termo");
+    await vi.waitFor(() => expect(escena()).toBe("working"));
+    expect(pruebas()).toEqual(["working", "working", "working"]);
+    expect($("s-rehacer").closest("#verdict")).toBeNull();
+    delete document.body.dataset.sellos;
   });
 
   it("sin sello, el ganador se ve sin oro y la lista queda en duda", async () => {
@@ -151,6 +181,13 @@ describe("el comprobante", () => {
     escribir("working", con({ vCheckList: "pending", vCheckOfficial: "pending", vCheckChain: "pending", vCheckWinner: "pending" }));
     await vi.waitFor(() => expect(escena()).toBe("duda"));
     expect(pruebas()).toEqual(["pending", "ok", "pending"]);
+    // Volver a intentar está en el mismo cartel que lo dice, y al salir de ahí vuelve con los otros botones.
+    expect($("s-rehacer").closest("#verdict")).not.toBeNull();
+    // Ahí no dice Rehacer, que se lee como volver a sortear.
+    expect($("s-rehacer").textContent).toBe(tx("evOtraVez"));
+    escribir("bad", con({ vCheckRound: "bad" }));
+    await vi.waitFor(() => expect($("s-rehacer").closest("#verdict")).toBeNull());
+    expect($("s-rehacer").textContent).toBe(tx("sRehacer"));
   });
 
   it("un enlace sin ningún sorteo no deja una lista vacía ni marcas de algo que no se miró", async () => {
@@ -160,6 +197,17 @@ describe("el comprobante", () => {
     expect(vacio()).toBe(false);
     escribir("bad", []);
     await vi.waitFor(() => expect(vacio()).toBe(true));
+    // Uno que llegó cortado no es una trampa: ofrece pegar otro ahí mismo.
+    expect($("s-pegar-otro").hidden).toBe(true);
+    escribir("partial", [], [], "", "vNoProof");
+    await vi.waitFor(() => expect($("s-pegar-otro").hidden).toBe(false));
+    expect(vacio()).toBe(true);
+    expect($("s-pegar-otro").getAttribute("href")).toBe("/sorteo-verificable.html#comprobar");
+    // El idioma y el tema con que se llegó siguen en la que se abre.
+    history.replaceState(null, "", "/?lang=es&theme=light&otra=1");
+    escribir("partial", [], [], "", "vNoProof");
+    await vi.waitFor(() => expect($("s-pegar-otro").getAttribute("href")).toBe("/sorteo-verificable.html?lang=es&theme=light#comprobar"));
+    history.replaceState(null, "", "/");
     // Con la lista a la vista, buscarse sigue sirviendo.
     $("v-names").innerHTML = "<i>Ana Vargas</i>";
     await vi.waitFor(() => expect(vacio()).toBe(false));
@@ -194,6 +242,85 @@ describe("la página del evento", () => {
     // El comprobante queda a la vista, y lo que falla ya viene abierto.
     expect(cartas.every((c) => c.querySelector(":scope > .row a") !== null)).toBe(true);
     expect(cartas.map((c) => c.querySelector("details")?.open)).toEqual([false, false, true, true, false, true]);
+  });
+
+  it("con algo sin comprobar, la tecla es volver a intentar y Mandar queda como un botón más", async () => {
+    const otra = $("ev-otra-vez"), clases = (): string[] => ["primary", "s-tecla", "s-boton"].filter((c) => $("ev-compartir").classList.contains(c));
+    const dice = (titulo: string, clase: string): void => {
+      $("ev-veredicto").className = `verdict ${clase}`;
+      otra.hidden = titulo !== "falta";
+    };
+    expect([otra.closest("#ev-veredicto") !== null, otra.classList.contains("s-tecla"), otra.textContent]).toEqual([true, true, tx("evOtraVez")]);
+    dice("falta", "partial");
+    await vi.waitFor(() => expect(clases()).toEqual(["s-boton"]));
+    dice("bien", "ok");
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "s-tecla"]));
+  });
+
+  it("con un premio por persona cada una levanta el suyo, y si no se dice quién ganó no se dibuja a nadie", async () => {
+    const tres = ["Termo", "Polera", "Bici"], dibujos = tres.map((p) => cualPremio(p));
+    const gana = `<div class="ev-gana"><ul class="ev-cada-uno">${tres.map((p, i) => `<li><b><bdi>${["Ana Vargas", "Beto Rojas", "Nora Paz"][i]}</bdi></b> <span class="ev-premio">${p}</span></li>`).join("")}</ul></div>`;
+    const con3 = (quien: string, estado: string): string => tarjeta([estado, "ok", "ok", "ok"]).replace(/<p class="ev-gana">.*?<\/p>/, quien);
+    $("ev-lista").innerHTML = con3(gana, "ok") + con3('<p class="ev-gana ev-sin-decir">No se muestra</p>', "bad") + con3('<p class="ev-gana ev-sin-decir" data-van="2">Mirando</p>', "");
+    await vi.waitFor(() => expect(document.querySelectorAll(".ev-sorteo[data-estado]")).toHaveLength(3));
+    const cartas = [...document.querySelectorAll<HTMLElement>(".ev-sorteo")];
+    await vi.waitFor(() => {
+      const lleva = [...(cartas[0]?.querySelectorAll(".s-lleva") ?? [])].map((x) => x.querySelector("image")?.getAttribute("href") ?? "");
+      expect(lleva).toHaveLength(3);
+      lleva.forEach((x, i) => expect(x).toContain(`/${dibujos[i]}`));
+    });
+    expect(cartas.slice(1).map((c) => c.querySelectorAll(".s-alza").length)).toEqual([0, 0]);
+    // A quien falta saber se le guarda el lugar, así la tarjeta no salta cuando llega.
+    expect(cartas.map((c) => c.querySelector<HTMLElement>("[data-cuantos]")?.dataset.cuantos)).toEqual(["3", "0", "2"]);
+  });
+
+  it("con más de tres premios se dibuja a los tres primeros lugares: el mayor nunca falta", async () => {
+    const cosas = ["Taza", "Gorra", "Termo", "Polera", "Bici"], gente = ["Ema Paz", "Zoe Rocha", "Ana Vargas", "Beto Rojas", "Nora Paz"];
+    const gana = `<div class="ev-gana"><ul class="ev-cada-uno">${cosas.map((p, i) => `<li><b><bdi>${gente[i]}</bdi></b> <span class="ev-premio">${p}</span></li>`).join("")}</ul></div>`;
+    $("ev-lista").innerHTML = tarjeta(["ok", "ok", "ok", "ok"]).replace(/<p class="ev-gana">.*?<\/p>/, gana);
+    await vi.waitFor(() => {
+      const lleva = [...document.querySelectorAll("#ev-lista .s-lleva")].map((x) => x.querySelector("image")?.getAttribute("href") ?? "");
+      expect(lleva).toHaveLength(3);
+      ["Termo", "Polera", "Bici"].forEach((p, i) => expect(lleva[i]).toContain(`/${cualPremio(p)}`));
+    });
+    // Con el mismo premio para todas van las tres primeras, como siempre.
+    $("ev-lista").innerHTML = tarjeta(["ok", "ok", "ok", "ok"]).replace("<b><bdi>Ana Vargas</bdi></b>", `<b>${gente.map((n) => `<bdi>${n}</bdi>`).join(", ")}</b>`);
+    await vi.waitFor(() => expect(document.querySelectorAll("#ev-lista .s-alza")).toHaveLength(3));
+  });
+
+  it("quien ganó dos premios se dibuja una vez, con el de su lugar más alto, y deja lugar a las demás", async () => {
+    // Los renglones van del último lugar al primero: Ana tiene el primero y el tercero.
+    const filas = [["Ema Paz", "Taza"], ["Ana Vargas", "Termo"], ["Beto Rojas", "Polera"], ["Ana Vargas", "Bici"]] as const;
+    const gana = `<div class="ev-gana"><ul class="ev-cada-uno">${filas.map(([n, p]) => `<li><b><bdi>${n}</bdi></b> <span class="ev-premio">${p}</span></li>`).join("")}</ul></div>`;
+    $("ev-lista").innerHTML = tarjeta(["ok", "ok", "ok", "ok"]).replace(/<p class="ev-gana">.*?<\/p>/, gana);
+    await vi.waitFor(() => {
+      const lleva = [...document.querySelectorAll("#ev-lista .s-lleva")].map((x) => x.querySelector("image")?.getAttribute("href") ?? "");
+      expect(lleva).toHaveLength(3);
+      ["Taza", "Polera", "Bici"].forEach((p, i) => expect(lleva[i]).toContain(`/${cualPremio(p)}`));
+    });
+  });
+
+  it("sin nadie dibujado, lo que dice la tarjeta no pasa por debajo de la marca de la esquina", async () => {
+    const hoja = document.createElement("style");
+    hoja.textContent = readFileSync(resolve("src/sitio/evento.css"), "utf8");
+    document.head.append(hoja);
+    $("ev-lista").innerHTML = tarjeta(["bad", "ok", "ok", "ok"]).replace(/<p class="ev-gana">.*?<\/p>/, '<p class="ev-gana ev-sin-decir">No se muestra</p>') + tarjeta(["ok", "ok", "ok", "ok"]);
+    await vi.waitFor(() => expect(document.querySelectorAll(".ev-sorteo[data-estado]")).toHaveLength(2));
+    expect([...document.querySelectorAll<HTMLElement>(".ev-sorteo > .ev-gana")].map((p) => getComputedStyle(p).marginRight)).toEqual(["58px", "0px"]);
+    hoja.remove();
+  });
+
+  it("si el que no puede abrir el enlace es el navegador, no ofrece pegarlo de nuevo", async () => {
+    $("ev-lista").replaceChildren();
+    history.replaceState(null, "", "/?lang=es&theme=dark");
+    $("ev-veredicto").className = "verdict partial";
+    await vi.waitFor(() => expect($("s-pegar-otro").hidden).toBe(false));
+    expect($("s-pegar-otro").getAttribute("href")).toBe("/sorteo-verificable.html?lang=es&theme=dark#comprobar");
+    history.replaceState(null, "", "/");
+    $("ev-veredicto").setAttribute("data-otro-navegador", "");
+    $("ev-veredicto").className = "verdict partial";
+    await vi.waitFor(() => expect($("s-pegar-otro").hidden).toBe(true));
+    $("ev-veredicto").removeAttribute("data-otro-navegador");
   });
 
   it("con un detalle abierto, la tarjeta de al lado no se estira", () => {

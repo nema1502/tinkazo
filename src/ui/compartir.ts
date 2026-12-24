@@ -14,7 +14,9 @@ import { ES_CUENTA } from "../equipos/modelo";
 import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
+import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
+import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
@@ -279,8 +281,13 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
  *
  * Un sorteo con una o dos personas las nombra. Con más dice cuántas fueron, debajo de Ganaron: una ristra de nombres con comas no
  * se lee en chiquito, y achica a todos los renglones. Los sorteos que no entran se cuentan al pie como sorteos: y 6 sorteos más.
+ *
+ * Con un premio distinto por lugar, cada persona tiene su renglón con lo suyo, en el orden en que salieron, mientras entren todos los
+ * del evento: así se sabe quién ganó qué. Si no entran, un renglón por sorteo, y en el dibujo cada una igual levanta lo suyo.
+ * Con hasta diez renglones, si se ven todos depende de los nombres y de la forma de la foto: lo sabe quien la arma, y por eso la foto
+ * lleva también los de un renglón por sorteo (`porSorteo`, que sale de llamarla sin `cadaUna`).
  */
-export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], logo?: Logo | null, prueba = false): DatosDeFoto {
+export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], logo?: Logo | null, prueba = false, cadaUna = true): DatosDeFoto {
   const n = sorteos.length;
   const enOrden = enOrdenDeSalida(sorteos);
   const ningunoSellado = n > 0 && cuantosSinSello(sorteos) === n;
@@ -289,38 +296,61 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
   // Ganó solo si hay un sorteo y salió una sola persona. Con alguno que no es un orden de turnos, Ganaron.
   const solo = n === 1 && !deTurnos[0] && new Set(enOrden[0]?.ganadores ?? []).size === 1;
   const rotulo = deTurnos.every(Boolean) ? "" : cad(lang, solo ? "imgGano" : "imgGanaron");
+  const suyosDe = (s: SorteoDelEvento): ReturnType<typeof cadaUnoConLoSuyo> => (personasDelOrden(s) === null ? cadaUnoConLoSuyo(s.prize ?? "", s.ganadores.length) : null);
+  const entranTodos = cadaUna && enOrden.reduce((van, s) => van + (suyosDe(s)?.length ?? 1), 0) <= A_LA_VISTA;
+  /** Quienes ganaron un sorteo, como se nombran: la persona, sin el número de su participación, si la lista se lee así. */
+  const quienesDe = (s: SorteoDelEvento): string[] => (s.names && sonParticipaciones(s.names) ? s.ganadores.map(nombreDePersona) : [...s.ganadores]);
+  // La forma breve sale de mirar a todos los del evento juntos: dos personas distintas nunca quedan escritas igual.
+  const deTodos = enOrden.filter((s) => personasDelOrden(s) === null).flatMap(quienesDe), cortos = nombresBreves(deTodos), brevesDe = new Map(deTodos.map((nombre, i) => [nombre, cortos[i] ?? nombre]));
   return {
     titulo,
     ...(rotulo ? { rotulo } : {}),
     ...(ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : prueba && !mezcla ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
     ...(logo ? { logo } : {}),
-    filas: enOrden.map((s) => {
+    filas: enOrden.flatMap((s) => {
       // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento.
       const personas = personasDelOrden(s);
       const porPersona = !!(s.names && sonParticipaciones(s.names));
-      const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
+      const ganadores = quienesDe(s);
       const gente = s.names && comoSeLeyo(s.names, porPersona);
+      // Con un premio por lugar, los nombres van en el mismo orden que los premios: leídos de a pares, a cada quien le toca el suyo.
+      const suyos = suyosDe(s), comoSalen = suyos ? suyos.map(({ lugar }) => ganadores[lugar] ?? "") : ganadores;
       // Quien salió más de una vez va una sola vez, con su cuenta, como en el mensaje del evento.
-      const mostrados = porPersona && personas === null ? withRepeatCounts(lang, ganadores) : ganadores;
+      const mostrados = porPersona && personas === null ? withRepeatCounts(lang, comoSalen) : comoSalen;
       const cuantas = mostrados.length;
-      const muchas = personas === null && cuantas > NOMBRES_EN_UN_SORTEO_DEL_EVENTO;
+      // Y con alguien que ganó dos premios, los nombres y los premios ya no van de a pares: también se dice cuántas personas son.
+      const muchas = personas === null && (cuantas > NOMBRES_EN_UN_SORTEO_DEL_EVENTO || (suyos !== null && cuantas > 1 && cuantas < comoSalen.length));
       // Debajo de Ganaron, cuántas personas: 10 personas.
       const cuantasPersonas = (k: number): string => rellenar(cad(lang, "evPersonas"), { n: k });
       const nombre = personas !== null ? cuantasPersonas(personas) : muchas ? cuantasPersonas(cuantas) : lista(lang, mostrados);
-      const premio = s.prize?.trim() || cad(lang, "histDraw");
+      const premio = premiosEnElOrdenQueSalen(s.prize?.trim() ?? "", lang) || cad(lang, "histDraw");
+      const etiqueta = esSinSello(s) && !ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {};
+      if (entranTodos && suyos) return suyos.map(({ lugar, premio: suyo }) => {
+        const nombre = ganadores[lugar] ?? "", breve = brevesDe.get(nombre) ?? nombre;
+        // A cada persona se la dibuja una vez: si ganó dos premios, levanta el de su lugar más alto.
+        const mayor = suyos.find((x) => x.lugar === ganadores.indexOf(nombre))?.premio ?? suyo;
+        return { ...dibujada({ nombre, breves: breve === nombre ? [] : [breve] }, nombre, mayor, gente), premio: suyo, ...(mayor === suyo ? {} : { icono: paraDibujar(suyo) }), ...etiqueta };
+      });
       // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
       // Una sola persona va siempre con el nombre como se anotó.
       // Se dibuja a quien ganó. En un orden de turnos nadie ganó, y en un Amigo secreto el orden no se cuenta.
-      const quienes = personas !== null ? [] : [...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: etiquetaDe(n), premio: paraDibujar(premio), ...(gente ? { gente } : {}) }));
-      const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, nombresBreves(mostrados)), cuantasPersonas(cuantas)];
+      const cosas = premioDeCadaUno(s.prize?.trim() || premio, ganadores.length);
+      // Se dibuja a quienes tienen los primeros lugares, parados en el orden del renglón.
+      const dibujados = new Set([...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO));
+      const quienes = personas !== null ? [] : [...new Set(comoSalen)].filter((n) => dibujados.has(n)).map((n) => ({ nombre: etiquetaDe(n), premio: paraDibujar(cosas[ganadores.indexOf(n)] ?? premio), ...(gente ? { gente } : {}) }));
+      // La forma breve es la del evento entero, como en un renglón por persona, y la cuenta de quien se repite queda.
+      const cadaQuien = mostrados === comoSalen ? comoSalen : [...new Set(comoSalen)];
+      const enBreve = mostrados.map((visto, i) => { const n = cadaQuien[i] ?? visto; return `${brevesDe.get(n) ?? n}${visto.slice(n.length)}`; });
+      const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, enBreve), cuantasPersonas(cuantas)];
       return {
         nombre,
         breves: breves.filter((b, i) => b !== nombre && breves.indexOf(b) === i),
         premio,
         ...(quienes.length ? { quienes } : {}),
-        ...(esSinSello(s) && !ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
+        ...etiqueta,
       };
     }),
+    ...(entranTodos && enOrden.some((s) => suyosDe(s)) ? { porSorteo: fotoDeEvento(lang, titulo, sorteos, null, prueba, false).filas } : {}),
     mas: cad(lang, "fotoEvMas"),
     masDeUno: cad(lang, "fotoEvMasUno"),
     idioma: lang,

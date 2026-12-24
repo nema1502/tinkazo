@@ -100,7 +100,7 @@ function hacerLugar(): void {
   document.body.classList.add("es-evento");
   document.body.dataset.evento = "mirando";
   $("verdict").setAttribute("aria-live", "polite");
-  const quitar = [$("v-steps").closest("section"), $("sec-seals"), $("v-proof").closest(".s-tecnico"), document.getElementById("v-noche"), document.getElementById("confianza")];
+  const quitar = [$("v-steps").closest("section"), $("sec-seals"), $("v-proof").closest(".s-tecnico"), document.getElementById("s-avanzado"), document.getElementById("v-noche"), document.getElementById("confianza")];
   for (const el of quitar) if (el instanceof HTMLElement) el.hidden = true;
 
   const escena = laCaraNueva();

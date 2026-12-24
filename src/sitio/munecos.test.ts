@@ -249,7 +249,7 @@ describe("quienes ganaron", () => {
 
 it("la página no trae el 3D ni ninguna figura escrita: baja aparte, con el resultado a la vista", () => {
   const cara = readFileSync(resolve("src/sitio/comprobar.ts"), "utf8"), pagina = readFileSync(resolve("src/sitio/paginas/comprobar.ts"), "utf8");
-  expect([...cara.matchAll(/^import .*"([^"]+)";/gm)].map((x) => x[1])).toEqual(["../idioma", "./movimiento", "./textos"]);
+  expect([...cara.matchAll(/^import .*"([^"]+)";/gm)].map((x) => x[1])).toEqual(["../idioma", "./movimiento", "./pegar-otro", "./textos"]);
   expect(cara).toContain('import("./figuras")');
   expect(pagina).not.toMatch(/figuraSvg|personajes\/svg/);
 });
