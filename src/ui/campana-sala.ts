@@ -4578,6 +4578,8 @@ export function montarPanelDeCampana(deps: DepsDelPanelDeCampana = depsReales(),
   if (!origenes || document.getElementById("cpo-panel")) return;
   const panel = crearPanelDeCampana(deps);
   (document.getElementById("lista-cab") ?? origenes).before(panel.raiz);
+  // Para la hoja de estilos: con el panel puesto, la ficha sigue a la vista al cerrar la lista (ficha.css).
+  document.body.dataset.panelCampana = "";
   onLangChange(() => panel.pintar());
   alLlegarLaCara(() => panel.pintar());
 }

@@ -8,12 +8,16 @@ import type { Nivel3D } from "../../games/tres/calidad";
  * El 3D de la vitrina es un gusto, no hace falta para elegir: ante la duda queda la imagen, que ya está a la vista. Es más
  * exigente que el show, que es en 3D en todo aparato con WebGL: con la conexión lenta o con ahorro de datos no lo baja, y
  * tampoco va con movimiento reducido, con la batería baja ni en los aparatos que abren el show en el nivel bajo o en el mínimo.
+ * En un celular que sí puede, el juego se arma una sola vez con la gente de la lista, se dibuja con los puntos de su pantalla y queda quieto
+ * (`vaQuieta`): se ve más nítido que en vivo y no gasta nada mientras se arma la lista. Lo mueve la cámara de `mundo.css`, como a la foto.
  *
  * Solo lee: nunca anota que el 3D no alcanzó (`CLAVE_SIN_3D`). Lo que no alcanza en la vitrina no le saca el 3D al show.
  */
 export interface AparatoDeLaVitrina extends AparatoYConexion {
   /** Se pidió menos movimiento. */
   reducido: boolean;
+  /** Es un celular (`esCelular`). Una tableta no: su placa suele dar para el 3D en vivo. */
+  celular: boolean;
   /** Con qué nivel abriría el show en este aparato (`nivelInicial3D`). */
   nivel: Nivel3D;
   /** Queda poca batería y no está enchufado. */
@@ -43,6 +47,12 @@ export function porQueLaImagen(e: AparatoDeLaVitrina, j: JuegoDeLaVitrina): PorQ
   if (e.bateriaBaja) return "bateria";
   return e.nivel === "baja" ? "calidad" : null;
 }
+
+/** Un celular: se toca con el dedo y su pantalla es chica. Una compu con la ventana baja, o con el zoom al 200 %, también mide poco, y no lo es. */
+export const esCelular = (conElDedo: boolean, ancho: number, alto: number): boolean => conElDedo && Math.min(ancho, alto) <= 520;
+
+/** El juego se arma, se dibuja y queda quieto. Quien prueba con `?motor=3d` lo pidió en vivo. */
+export const vaQuieta = (e: Pick<AparatoDeLaVitrina, "celular" | "motor">): boolean => e.celular && e.motor !== "3d";
 
 /** Menos de una quinta parte y sin enchufar. Si el navegador no lo dice, no es baja. */
 export const esBateriaBaja = (b: { level: number; charging: boolean } | null | undefined): boolean => !!b && !b.charging && b.level <= 0.2;

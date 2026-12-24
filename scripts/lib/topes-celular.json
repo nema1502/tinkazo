@@ -1,0 +1,32 @@
+{
+  "justo": {
+    "race": { "llamadas": 155, "triangulos": 260000, "puntos": 1300000, "programas": 6 },
+    "sapo": { "llamadas": 90, "triangulos": 130000, "puntos": 2100000, "programas": 6 },
+    "trompo": { "llamadas": 65, "triangulos": 85000, "puntos": 1900000, "programas": 6 },
+    "pinata": { "llamadas": 45, "triangulos": 120000, "puntos": 2700000, "programas": 6 },
+    "wheel": { "llamadas": 60, "triangulos": 100000, "puntos": 1700000, "programas": 6 },
+    "guajojo": { "llamadas": 50, "triangulos": 40000, "puntos": 1200000, "programas": 6 },
+    "toborochi": { "llamadas": 45, "triangulos": 90000, "puntos": 900000, "programas": 6 },
+    "bolillas": { "llamadas": 25, "triangulos": 105000, "puntos": 1200000, "programas": 6 }
+  },
+  "fuerte": {
+    "race": { "llamadas": 160, "triangulos": 245000, "puntos": 2800000, "programas": 6 },
+    "sapo": { "llamadas": 95, "triangulos": 160000, "puntos": 3600000, "programas": 6 },
+    "trompo": { "llamadas": 80, "triangulos": 95000, "puntos": 3300000, "programas": 6 },
+    "pinata": { "llamadas": 50, "triangulos": 145000, "puntos": 4300000, "programas": 6 },
+    "wheel": { "llamadas": 65, "triangulos": 95000, "puntos": 2400000, "programas": 6 },
+    "guajojo": { "llamadas": 55, "triangulos": 150000, "puntos": 2100000, "programas": 6 },
+    "toborochi": { "llamadas": 55, "triangulos": 85000, "puntos": 1300000, "programas": 6 },
+    "bolillas": { "llamadas": 25, "triangulos": 220000, "puntos": 1800000, "programas": 6 }
+  },
+  "titulo": {
+    "race": { "titulo": 10, "larga": 4 },
+    "sapo": { "titulo": 38, "larga": 4 },
+    "trompo": { "titulo": 10, "larga": 4 },
+    "pinata": { "titulo": 10, "larga": 4 },
+    "wheel": { "titulo": 10, "larga": 4 },
+    "guajojo": { "titulo": 10, "larga": 4 },
+    "toborochi": { "titulo": 37, "larga": 4 },
+    "bolillas": { "titulo": 14, "larga": 4 }
+  }
+}

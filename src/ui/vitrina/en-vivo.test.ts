@@ -18,7 +18,7 @@ interface LargadaFalsa {
   arriba: number[];
 }
 let largadas: LargadaFalsa[];
-let cajas: Array<{ canvas: HTMLCanvasElement; suelta: boolean }>;
+let cajas: Array<{ canvas: HTMLCanvasElement; suelta: boolean; quieta: boolean }>;
 /** Si la largada baja recién cuando la prueba quiere. */
 let compuerta: Promise<void> | null;
 let aparato: Record<string, unknown>;
@@ -43,6 +43,8 @@ let seArmaSola: (() => boolean) | null;
 /** Con qué lista se armó cada largada. */
 let armadasCon: string[];
 let pedidosDeCaja: number;
+/** Cuántos cuadros tarda la placa en armar lo de cada escena, con la que queda quieta. */
+let tardaLaPlaca: number;
 /** Cuántas veces se copió un lienzo a otro. */
 let copias: number;
 let pasos: Map<number, FrameRequestCallback>;
@@ -54,12 +56,12 @@ vi.mock("../../games/engine", () => ({
 }));
 vi.mock("../../games/tres/calidad", async (orig) => ({ ...(await orig<typeof import("../../games/tres/calidad")>()), entornoDelEquipo3D: () => ({ celular: false, dpr: 1 }) }));
 vi.mock("../../games/tres/caja", () => ({
-  crearCaja3D: () => {
+  crearCaja3D: (_dpr: number, quieta = false) => {
     pedidosDeCaja++;
     if (sinContexto) return null;
-    const c = { canvas: document.createElement("canvas"), suelta: false };
+    const c = { canvas: document.createElement("canvas"), suelta: false, quieta };
     cajas.push(c);
-    return { canvas: c.canvas, renderer: { info: { memory: {} } }, ajustes: {}, limpiar: () => undefined, soltar: () => { c.suelta = true; c.canvas.remove(); } };
+    return { canvas: c.canvas, renderer: { info: { memory: {} } }, ajustes: {}, get armando() { return (largadas.at(-1)?.cuadros.length ?? 0) < tardaLaPlaca; }, limpiar: () => undefined, soltar: () => { c.suelta = true; c.canvas.remove(); } };
   },
 }));
 vi.mock("../../games/largadas/indice", () => ({
@@ -107,6 +109,7 @@ beforeEach(() => {
   seArmaSola = null;
   armadasCon = [];
   pedidosDeCaja = 0;
+  tardaLaPlaca = 0;
   copias = 0;
   pasos = new Map();
   vivas = [];
@@ -281,6 +284,100 @@ describe("quién va en cada figura", () => {
     await pasar(300);
     expect(largadas[0]?.gente).toHaveLength(1);
     expect(largadas).toHaveLength(1);
+  });
+});
+
+describe("en un celular", () => {
+  const pantalla = (dedo: boolean, ancho: number, alto: number): void => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: dedo && q === "(pointer: coarse)", addEventListener: () => undefined }));
+    vi.stubGlobal("screen", { width: ancho, height: alto });
+  };
+
+  it("el juego se arma con la gente de la lista, se dibuja con todos los puntos y queda quieto, sin pedir más cuadros", async () => {
+    pantalla(true, 412, 785);
+    const { mostrar, caja, estado, v } = await armar();
+    mostrar("race");
+    await pasar(900);
+    expect(largadas.map((l) => l.personas)).toEqual([3]);
+    expect(cajas[0]?.quieta).toBe(true);
+    expect([...caja.classList]).toEqual(expect.arrayContaining(["vit-viva", "vit-parada"]));
+    expect(document.querySelector(".listo")).not.toBeNull();
+    const l = largadas[0]!;
+    expect(l.cuadros).toHaveLength(1);
+    await pasar(3000);
+    expect(l.cuadros).toHaveLength(1);
+    expect(pasos.size).toBe(0);
+    // Al volver a la página se dibuja otra vez, por si el navegador soltó lo dibujado.
+    estado.seVe = false;
+    v.mirar();
+    estado.seVe = true;
+    v.mirar();
+    await pasar(500);
+    expect(l.cuadros).toHaveLength(2);
+  });
+
+  it("el que se arma de a pedazos termina de armarse y recién ahí aparece", async () => {
+    pantalla(true, 412, 785);
+    pedazos = 20;
+    const { mostrar, caja } = await armar();
+    mostrar("guajojo");
+    for (let k = 0; k < 200 && (largadas[0]?.cuadros.length ?? 0) < 10; k++) await pasar(16);
+    expect(caja.classList.contains("vit-viva")).toBe(false);
+    await pasar(1000);
+    expect(caja.classList.contains("vit-viva")).toBe(true);
+    expect(largadas[0]!.cuadros).toHaveLength(20);
+  });
+
+  it("al sumar gente espera a que se termine, con lo de antes a la vista, y se arma una sola vez", async () => {
+    pantalla(true, 412, 785);
+    const { mostrar, caja, estado } = await armar();
+    mostrar("race");
+    await pasar(900);
+    for (const quien of ["Leo", "Eva", "Hugo"]) {
+      estado.nombres = [...estado.nombres, quien];
+      mostrar("race");
+      await pasar(1000);
+      expect(caja.classList.contains("vit-viva")).toBe(true);
+    }
+    expect(largadas).toHaveLength(1);
+    await pasar(2500);
+    expect(largadas.map((l) => l.personas)).toEqual([3, 6]);
+    // El que la arma, y a lo sumo otro cuando a cada figura le toca su cara.
+    expect(largadas[1]!.cuadros.length).toBeLessThanOrEqual(2);
+    expect(pasos.size).toBe(0);
+  });
+
+  it("mientras la placa arma se ve lo de antes: primero la foto y, al sumar gente, la escena que ya estaba", async () => {
+    pantalla(true, 412, 785);
+    tardaLaPlaca = 30;
+    const { mostrar, caja, estado, primera } = await armar();
+    mostrar("race");
+    for (let k = 0; k < 200 && (largadas[0]?.cuadros.length ?? 0) < 20; k++) await pasar(16);
+    expect(caja.classList.contains("vit-viva")).toBe(false);
+    await pasar(500);
+    expect(caja.classList.contains("vit-viva")).toBe(true);
+    estado.nombres = [...estado.nombres, "Leo"];
+    mostrar("race");
+    for (let k = 0; k < 400 && (largadas[1]?.cuadros.length ?? 0) < 20; k++) {
+      await pasar(16);
+      expect(caja.classList.contains("vit-viva")).toBe(true);
+    }
+    expect(primera.querySelectorAll(".vit-vivo canvas")).toHaveLength(2);
+    await pasar(1000);
+    expect(primera.querySelectorAll(".vit-vivo canvas")).toHaveLength(1);
+    expect(pasos.size).toBe(0);
+  });
+
+  it("una compu con la ventana baja no es un celular: el juego sigue en vivo", async () => {
+    pantalla(false, 1366, 768);
+    vi.stubGlobal("innerWidth", 1093);
+    vi.stubGlobal("innerHeight", 480);
+    const { mostrar, caja } = await armar();
+    mostrar("race");
+    await pasar(1700);
+    expect(largadas[0]!.cuadros.length).toBeGreaterThan(15);
+    expect(cajas[0]?.quieta).toBe(false);
+    expect(caja.classList.contains("vit-parada")).toBe(false);
   });
 });
 
@@ -1190,9 +1287,10 @@ describe("el juego en vivo en la carta", () => {
   });
 
   it.each([
-    ["en una pantalla que se toca se pausa", true],
+    ["en una tableta se pausa", true],
     ["con mouse sigue", false],
   ])("mientras se escribe, %s", async (_, conElDedo) => {
+    vi.stubGlobal("screen", { width: 820, height: 1180 });
     preguntas(new Set(conElDedo ? ["(pointer: coarse)"] : []));
     const { mostrar } = await armar();
     mostrar("race");

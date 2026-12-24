@@ -1,11 +1,11 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrina } from "./cuando";
+import { RitmoDeLaVitrina, esBateriaBaja, esCelular, porQueLaImagen, vaQuieta, type AparatoDeLaVitrina } from "./cuando";
 
 /** Cuándo la vitrina muestra el 3D y cuándo queda la imagen (#626). */
 
-const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
+const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, celular: false, nivel: "alta", bateriaBaja: false, motor: null };
 const JUEGO = { ofrecido: true, conLargada: true };
 const con = (x: Partial<AparatoDeLaVitrina>): ReturnType<typeof porQueLaImagen> => porQueLaImagen({ ...BUENO, ...x }, JUEGO);
 
@@ -23,10 +23,28 @@ describe("cuándo va el 3D en la vitrina", () => {
     ["sin placa de video, o donde el show ya tropezó (la calidad mínima)", { nivel: "minima" }, "aparato"],
     ["con movimiento reducido", { reducido: true }, "movimiento"],
     ["con poca batería", { bateriaBaja: true }, "bateria"],
+    ["en un celular justo", { celular: true, nivel: "baja" }, "calidad"],
     ["en calidad baja", { nivel: "baja" }, "calidad"],
     ["si los juegos van en 2D", { motor: "clasico" }, "juego"],
   ] as const)("%s queda la imagen", (_, x, porque) => {
     expect(con(x)).toBe(porque);
+  });
+
+  it("en un celular que puede va el 3D, con la gente de la lista, armado una vez y quieto", () => {
+    expect(con({ celular: true })).toBeNull();
+    expect(con({ celular: true, nivel: "media" })).toBeNull();
+    expect(vaQuieta({ celular: true, motor: null })).toBe(true);
+    expect(vaQuieta({ celular: false, motor: null })).toBe(false);
+    // Quien prueba el 3D a propósito lo ve andar.
+    expect(vaQuieta({ celular: true, motor: "3d" })).toBe(false);
+  });
+
+  it("celular es una pantalla chica que se toca: una compu con la ventana baja o con zoom no lo es, ni una tableta", () => {
+    expect(esCelular(true, 412, 785)).toBe(true);
+    expect(esCelular(true, 785, 412)).toBe(true);
+    expect(esCelular(false, 1093, 480)).toBe(false);
+    expect(esCelular(false, 683, 384)).toBe(false);
+    expect(esCelular(true, 820, 1180)).toBe(false);
   });
 
   it("un juego sin su 3D o sin largada se queda con su imagen", () => {

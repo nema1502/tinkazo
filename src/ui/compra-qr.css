@@ -134,8 +134,8 @@
 /* La compu: la ventana más ancha y, con el QR, el QR a la izquierda y sus datos a la derecha, todo a la vista. */
 @media (min-width: 760px) {
   .cq-card { max-width: min(540px, calc(100vw - 28px)); }
-  .cq-card:has(.cq-qr-caja) .dlg-cuerpo { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; row-gap: 14px; align-content: start; }
-  .cq-card:has(.cq-qr-caja) .dlg-cuerpo > :not(.cq-qr-caja):not(.cq-datos) { grid-column: 1 / -1; }
+  .cq-card:has(.cq-qr-caja) .dlg-cuerpo { --cq-fila: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; row-gap: 14px; align-content: start; }
+  .cq-card .dlg-cuerpo > :not(.cq-qr-caja):not(.cq-datos) { grid-column: var(--cq-fila, auto); }
   .cq-card:has(.cq-qr-caja) .cq-qr-caja { align-self: start; }
   .cq-card:has(.cq-qr-caja) .cq-datos { align-self: start; }
 }

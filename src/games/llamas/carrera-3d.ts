@@ -5,9 +5,11 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
+import { armadoPorPartes, deUnaPasada } from "../tres/armado";
 import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D, type Ajustes3D } from "../tres/calidad";
 import type { ConFiesta } from "../tres/fiesta";
 import { crearFiesta } from "../tres/fiesta/escena";
+import { ALTO_DE_ALGUIEN, SEPARA } from "../tres/fiesta/pasos";
 import { esconderSinPlaca, medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
 import { crearNavidad3D } from "./carrera-navidad-3d";
 import { Cajas, armarBanderines, armarCampo, armarCharcos, armarPirca, geoRoca, type Campo3D } from "./carrera-3d-altiplano";
@@ -191,8 +193,8 @@ const MARCA_COLOR = 0xf3ead8;
 const MARCA_LUGAR = { x: 60, y: 92 };
 
 /** El aviso de los sustos ("!", "?!"), siempre mirando a la cámara. */
-function crearAviso(raiz: Group): { aviso: Sprite; avisoMat: SpriteMaterial } {
-  const avisoMat = new SpriteMaterial({ map: null, transparent: true, depthTest: false, fog: false });
+function crearAviso(raiz: Group, map: Texture | null): { aviso: Sprite; avisoMat: SpriteMaterial } {
+  const avisoMat = new SpriteMaterial({ map, transparent: true, depthTest: false, fog: false });
   const aviso = new Sprite(avisoMat);
   aviso.position.set(MARCA_LUGAR.x, MARCA_LUGAR.y, 0);
   aviso.scale.set(MARCA_ALTO, MARCA_ALTO, 1);
@@ -222,8 +224,8 @@ function poner(r: LlamaRig, P: Piezas, c: Corredora3D, t: number): void {
   const aviso = avisoDe(c.momento), tex = aviso ? P.avisos[aviso] : null;
   r.aviso.visible = !!tex;
   if (tex) {
+    // Cambiar de dibujo no cambia el programa. Pedirlo en cada cuadro lo volvía a buscar por cada llama con su marca puesta.
     r.avisoMat.map = tex;
-    r.avisoMat.needsUpdate = true;
     r.aviso.scale.set(aviso === "!" ? 30 : 44, MARCA_ALTO, 1);
   }
 }
@@ -696,6 +698,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
 
   /** La fiesta de quien ganó, en este mundo (`tres/fiesta.ts`): si ya empezó y a qué hora. */
   let enFiesta = false, desdeFiesta: number | null = null;
+  /** Cuánto se aleja de la meta el medio del podio, en altos de persona. */
+  let pasandoLaMeta = 3.6;
   // Sin `conSuGente`: la fiesta pone a todos alrededor de quien ganó, con la cara a la vista, y acá cada uno deja su llama o su aguayo (`seQuedaAca`).
   const suFiesta: ConFiesta = {
     fiesta() {
@@ -706,10 +710,14 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
         // celular con el estadio abierto: la tarima va con ella.
         get lugar() {
           const g = geometriaDeAhora, s = escala3D(g.u);
-          return { x: g.metaX * s + 3.6 * alto, y: 0, z: ((g.bordeMeta.arriba + g.bordeMeta.abajo) / 2) * s * ZC, giro: 0, alto };
+          return { x: g.metaX * s + pasandoLaMeta * alto, y: 0, z: ((g.bordeMeta.arriba + g.bordeMeta.abajo) / 2) * s * ZC, giro: 0, alto };
         },
         // Lo que entra sin llegar a las llamas, que quedan en la meta.
-        ancho: 2 * (3.6 * alto - 1),
+        get ancho() { return 2 * (pasandoLaMeta * alto - 1); },
+        // Con siete u ocho que ganan el podio es más ancho que esa distancia, y una llama quedaba delante de la primera persona: se aleja lo justo.
+        alArmarPodio(podios) {
+          pasandoLaMeta = Math.max(3.6, (Math.max(...podios.map((p) => Math.abs(p.x))) + 0.8 * SEPARA) / ALTO_DE_ALGUIEN);
+        },
         // Quien gana no lleva nada en la cabeza: la cinta de la meta, atada como vincha, quedaba debajo del sombrero o del pelo y se veía como una
         // mancha. Del cielo no cae nada: el papel picado es de la piñata.
         cae: "nada",
@@ -734,6 +742,9 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // Sin suavizado en un equipo justo: la foto sale con grano, y son cuatro veces menos memoria.
   const nuevaFoto = (): Foto3D => crearFoto3D(renderer, !!renderer.getContextAttributes()?.antialias && ajustes.particulas > 0.25);
   let enCalma = false;
+  const armada = armadoPorPartes(renderer, escena, camara, undefined, o.caja);
+  /** El mundo se arma otra vez cuando cambia la pantalla. */
+  let mirado: Group | null = null;
 
   function frame(e: Entrada3D): void {
     sinAzarDeTres(() => cuadro(e));
@@ -782,7 +793,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       let l = llamas.get(c.persona);
       if (!l) {
         const huesos = tropilla.crear(o.colores(c.persona));
-        const rig: LlamaRig = { ...huesos, ...crearAviso(huesos.raiz), postura: nuevaPostura() };
+        const rig: LlamaRig = { ...huesos, ...crearAviso(huesos.raiz, piezas.avisos["!"]), postura: nuevaPostura() };
         grupoLlamas.add(rig.raiz);
         l = { rig, cabeza: new Vector3(), pie: new Vector3(), vista: false };
         llamas.set(c.persona, l);
@@ -948,10 +959,14 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       if (e.angosta) (foto3D ??= nuevaFoto()).preparar(escena, camara);
       else {
         foto3D?.olvidar();
-        // Con la final ya largada y lejos de la recta, los programas de la foto se arman de a uno, cada pocos cuadros.
-        if (e.t >= (e.horas[0] ?? Infinity) && ++cuadrosTranquilos % 4 === 0) (foto3D ??= nuevaFoto()).adelantar(escena, camara);
+        // Con la final ya largada y lejos de la recta, los programas de la foto se arman de a uno, cuadro por medio.
+        if (e.t >= (e.horas[0] ?? Infinity) && ++cuadrosTranquilos % 2 === 0) (foto3D ??= nuevaFoto()).adelantar(escena, camara);
       }
-      renderer.render(escena, camara);
+      if (mirado !== fijo) {
+        mirado = fijo;
+        deUnaPasada(escena);
+      }
+      if (armada()) renderer.render(escena, camara);
     }
     velo?.pintado();
     deshacer?.();
