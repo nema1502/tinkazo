@@ -2121,3 +2121,88 @@ describe("la ventana de la otra forma de sellar, siempre a un toque (#694)", () 
     expect(p.proveedor).toBe(0);
   });
 });
+
+describe("quien llega desde la guía de Luma (?traer=archivo) con su sesión guardada", () => {
+  /** La herramienta de verdad, con la dirección de la guía. */
+  const llegar = async (sesion: object | null = SESION): Promise<ReturnType<typeof puente>> => {
+    // La red se elige al cargar los módulos: se cargan otra vez, en Oficial.
+    vi.stubEnv("VITE_STELLAR_NETWORK", "mainnet");
+    vi.resetModules();
+    e = await import("./entrada");
+    tecla = await import("./tecla");
+    vi.doMock("../ui/siguiente", () => ({ actualizarPaso: () => undefined }));
+    const { readFileSync } = await import("node:fs");
+    document.body.innerHTML = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html").body.innerHTML;
+    if (sesion) localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(sesion));
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    (await import("../ui/luma-ayuda")).initLumaAyuda();
+    await (await import("../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+    await calma();
+    return puente();
+  };
+  const archivo = (): HTMLElement => document.getElementById("csv-luma") as HTMLElement;
+  /** La pantalla de preparar, como la de verdad: una ventana encima de la página. */
+  const conPantallaDePreparar = (): void => {
+    h.abrirAparato.mockImplementation(() => {
+      const d = document.createElement("div");
+      d.className = "modal-back";
+      document.body.append(d);
+    });
+  };
+  afterEach(() => {
+    vi.doUnmock("../ui/siguiente");
+    history.replaceState(null, "", "/");
+  });
+
+  it("primero se le ofrece preparar el aparato, y los pasos de Luma toman el foco al cerrar esa ventana", async () => {
+    conPantallaDePreparar();
+    const p = await llegar();
+    expect(document.activeElement).not.toBe(archivo());
+    e.retomar(p);
+    await vi.waitFor(() => expect(h.abrirAparato).toHaveBeenCalledTimes(1));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".modal-back")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("renovar la sesión que vence también va primero, aunque lo de la llave tarde en bajar", async () => {
+    let soltar: () => void = () => undefined;
+    h.pausa = new Promise<void>((r) => (soltar = r));
+    const p = await llegar({ ...SESION, vence: Date.now() + 86_400_000 });
+    e.retomar(p);
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    soltar();
+    await vi.waitFor(() => expect(h.ventanas).toEqual(["renovar"]));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".in-ventana")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("si no hay nada que ofrecerle, los pasos salen igual", async () => {
+    h.aparato = { enApp: false, puedeSellar: false, tipo: "compu" };
+    const p = await llegar();
+    e.retomar(p);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si mientras tanto se puso a escribir la lista, nada le saca el foco", async () => {
+    conPantallaDePreparar();
+    const p = await llegar();
+    e.retomar(p);
+    await vi.waitFor(() => expect(h.abrirAparato).toHaveBeenCalledTimes(1));
+    const lista = document.getElementById("ta") as HTMLTextAreaElement;
+    lista.value = "Ana";
+    document.querySelector(".modal-back")?.remove();
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+  });
+
+  it("sin una sesión guardada no espera a nadie", async () => {
+    await llegar(null);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+});

@@ -16,6 +16,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 async function cargar({ lista = "", practica = false } = {}): Promise<void> {
   vi.resetModules();
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+  document.body.dataset.vista = "app";
   $<HTMLTextAreaElement>("ta").value = lista;
   (await import("../ensayo-modo")).marcarEnsayo(practica);
   (await import("./luma-ayuda")).initLumaAyuda();

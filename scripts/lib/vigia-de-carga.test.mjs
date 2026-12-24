@@ -346,12 +346,12 @@ describe("el vigía de la carga", () => {
 
   it("quien llega directo a la herramienta no ve pasar la portada", async () => {
     const directo = async (resto) => (await abrir({ url: `https://tinkazo.app/${resto}` })).d.documentElement.hasAttribute("data-directo");
-    for (const r of ["#sortear", "#mis-sorteos", "#ta", "#como-se-usa", "?demo=race", "?pose=1", "?instant=1", "?equipos", "?modo=turnos", "?modo=Varias"]) expect(await directo(r), r).toBe(true);
+    for (const r of ["#sortear", "#mis-sorteos", "#ta", "#como-se-usa", "?demo=race", "?pose=1", "?instant=1", "?equipos", "?modo=turnos", "?modo=Varias", "?modo=amigo"]) expect(await directo(r), r).toBe(true);
     for (const r of ["", "#confiar", "#portada", "?lang=en", "?modo=otro"]) expect(await directo(r), r).toBe(false);
     // Las mismas direcciones que abren la herramienta en `initVistas`.
     const main = readFileSync(resolve(raiz, "src/main.ts"), "utf8");
     expect(main).toContain('const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();');
-    expect(readFileSync(resolve(raiz, "src/modos/bandera.ts"), "utf8")).toContain('const MODES: readonly ModeName[] = ["turnos", "varias"];');
+    expect(readFileSync(resolve(raiz, "src/modos/bandera.ts"), "utf8")).toContain('const MODES: readonly ModeName[] = ["turnos", "varias", "amigo"];');
   });
 
   it("Recargar limpia de la caché los archivos que quedaron guardados con error, y recién ahí recarga, una sola vez", async () => {

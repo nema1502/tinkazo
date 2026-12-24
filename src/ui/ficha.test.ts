@@ -49,6 +49,7 @@ beforeEach(() => history.replaceState(null, "", "/"));
 afterEach(() => {
   vi.unstubAllEnvs();
   document.body.innerHTML = "";
+  delete document.body.dataset.vista;
 });
 
 describe("el markup de la ficha", () => {
@@ -211,6 +212,7 @@ describe("la lista", () => {
 
   it("desde la guía (?traer=archivo) la herramienta abre con Elegir el archivo a la vista y con el foco, y la dirección deja de pedirlo", async () => {
     history.replaceState(null, "", "/?lang=es&traer=archivo#sortear");
+    document.body.dataset.vista = "app";
     await montar();
     expect($("mas-formas").hidden).toBe(false);
     expect($("luma-ayuda").hidden).toBe(false);

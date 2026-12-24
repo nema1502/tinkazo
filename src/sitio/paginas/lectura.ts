@@ -62,9 +62,11 @@ interface Cara {
   readonly arreglo?: (html: string, t: Textos) => string;
   /** Su código, si no es el de todas las de lectura. */
   readonly guiones?: readonly string[];
+  /** Si al final muestra guías del blog: su hoja las trae. */
+  readonly conGuias?: boolean;
 }
 
-export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"] }: Cara): Pagina => (c) => {
+export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"], conGuias = false }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -75,7 +77,7 @@ export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => 
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
     guiones,
-    hojas: ["/src/sitio/lectura.css"],
+    hojas: [conGuias ? "/src/sitio/lectura-con-guias.css" : "/src/sitio/lectura.css"],
   };
 };
 
@@ -96,8 +98,8 @@ function conLaLlama(html: string): string {
 }
 
 export const LECTURA: Readonly<Record<string, Pagina>> = {
-  "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundo("toborochi", { primero: true }), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos }),
-  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella") }),
+  "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundo("toborochi", { primero: true }), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos, conGuias: true }),
+  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella"), conGuias: true }),
   "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: deVinilo("candado") }),
   "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "", arreglo: conLaLlama }),
   "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"] }),

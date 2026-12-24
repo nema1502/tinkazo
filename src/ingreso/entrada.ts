@@ -43,7 +43,7 @@ import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./mo
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
-import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
+import { AVISO_QUIETA, anotarDelMomento, anotarQueOfrecio, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
 import { mientrasSeOfrece } from "../ui/ya-se-ofrecio";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -864,6 +864,8 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
 
 /** Lo de la llave para la ventana de renovar está bajando: un toque de entrar no abre otra. */
 let abriendo = false;
+/** La ventana de renovar que está por abrirse: termina cuando se abrió, o cuando ya no correspondía. */
+let renovar: Promise<void> = Promise.resolve();
 
 /** Cuántas ventanas pidió la persona con un toque: si pidió una mientras bajaba lo de renovar, renovar le deja el lugar. */
 let pedidas = 0;
@@ -936,7 +938,7 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
   }
   abriendo = true;
   const antes = pedidas;
-  void llaveDeLaVentana()
+  renovar = llaveDeLaVentana()
     .then((llave) => {
       // Mientras bajaba lo de la llave: salió, entró otra persona, empezó un sorteo, se abrió otra ventana o empezó a armar la lista.
       const s = laSesion(p.red(), Date.now());
@@ -961,7 +963,10 @@ function prepararEnLaVentana(p: PuenteDelSitio): { preparar?: { aparato: "celula
  */
 export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = {}): boolean {
   const s = sesionPropia(p.red(), Date.now());
-  if (!s) return false;
+  if (!s) {
+    anotarQueOfrecio();
+    return false;
+  }
   // Con la ventana de entrar abierta (otra pestaña entró, o la retoma llegó tarde): ya hay alguien adentro, y la ventana se cierra.
   cerrarLaVentanaDeEntrar();
   // Lo de antes que este navegador ya sabía de la persona, antes de que la página la tome: su llave se ve desde la primera pintada.
@@ -969,6 +974,8 @@ export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = 
   p.ponerSesion(s);
   const ofrecido = despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
   if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
+  // Con su final anotado: lo que la página abre sola al llegar (los pasos de Luma) sale después de lo que se ofrece acá, nunca antes.
+  void ofrecido.finally(() => renovar).finally(anotarQueOfrecio);
   return true;
 }
 

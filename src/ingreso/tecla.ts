@@ -10,7 +10,8 @@ import type { EventoDeHoy } from "../evento-cuenta";
 import { ingresoPropioALaVista } from "./bandera";
 import { redDeLaLlave } from "../llave/bandera";
 import { teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type TeclaDelMomento, type ToqueDelMomento } from "./momento";
-import { esClavePropia } from "./sesion-propia";
+import { porElProveedor } from "./por-el-proveedor";
+import { esClavePropia, sesionPropia } from "./sesion-propia";
 import { ahoraNoVigente } from "../llave/sin-resolver";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 
@@ -179,6 +180,27 @@ export function seEstaArmandoLaLista(): boolean {
   if (lista && lista.value.trim() !== "") return true;
   const foco = document.activeElement;
   return foco instanceof HTMLElement && (foco.isContentEditable || foco.matches("input, textarea, select"));
+}
+
+/** Si el ingreso ya ofreció lo de una sola vez a quien está adentro, y quienes esperan a que lo haga. */
+let yaOfrecio = false;
+const esperanAlIngreso: Array<() => void> = [];
+
+/** El ingreso terminó de ofrecer lo suyo, o no tenía nada que ofrecer (`entrada.ts`). */
+export function anotarQueOfrecio(): void {
+  yaOfrecio = true;
+  for (const seguir of esperanAlIngreso.splice(0)) seguir();
+}
+
+/**
+ * Para lo que la página abre sola al llegar: null si no hay a quién esperar, o cuándo el ingreso terminó de ofrecer lo de una sola vez a
+ * quien ya tiene su sesión guardada. Abierto antes, lo de la página pasaría por alguien armando la lista (`seEstaArmandoLaLista`), y
+ * preparar el aparato quedaría para el momento de sellar.
+ */
+export function esperarAlIngreso(red: string): Promise<void> | null {
+  if (yaOfrecio || (red !== "mainnet" && red !== "testnet") || !ingresoPropioEn(red) || porElProveedor(red)) return null;
+  if (sesionPropia(red, Date.now(), undefined, false) === null) return null;
+  return new Promise((seguir) => esperanAlIngreso.push(seguir));
 }
 
 /** Si eligió Ahora no en este aparato: lo anota la parte del aparato en el navegador (`anotarAhoraNo`), y se lee en cada pintada. */

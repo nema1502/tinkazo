@@ -299,7 +299,7 @@ montarTurnos();
 if (cerrarSalidaDelStand()) history.scrollRestoration = "auto";
 // La lista que se estaba armando en esta pestaña, si se recargó o se volvió de entrar con Google.
 reponerBorrador();
-// Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, después del borrador: lo que pide la dirección manda.
+// Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, y con ?modo=amigo con Amigo secreto, después del borrador: lo que pide la dirección manda.
 abrirConElModoPedido();
 initVistas();
 // Sortear y Mis sorteos de la cabecera no pierden ?lang= ni ?theme= (enlaces-cabecera.ts).
@@ -390,7 +390,7 @@ if (params.has("compra-demo")) void import("./ui/compra-demo").then((m) => m.mon
 function initVistas(): void {
   type Tab = "nuevo" | "historial";
   const body = document.body;
-  // `?modo=turnos` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
+  // `?modo=turnos`, `?modo=amigo` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
   // `?equipos` también: es el botón de Para empresas y de Sorteo para eventos (src/ui/equipos-sala.ts).
   const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();
   const marcar = (): void => {

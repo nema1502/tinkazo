@@ -1,6 +1,8 @@
 import { sinGrabar } from "../ensayo-modo";
 import { cargarEstilosDeLaHerramienta } from "../herramienta-carga";
 import { getLang, onLangChange } from "../idioma";
+import { enElMomento, esperarAlIngreso, fotoDeLaLista, seTocoLaListaDesde } from "../ingreso/tecla";
+import { network } from "../stellar/config";
 import { ponerMasFormas } from "./ficha";
 import { listaBloqueada, parseNames } from "./participants";
 import { actualizarPaso } from "./siguiente";
@@ -40,6 +42,64 @@ export function pideTraerArchivo(): boolean {
   const quedan = resto.toString();
   history.replaceState(null, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
   return true;
+}
+
+/**
+ * Si la lista está a la vista: la herramienta abierta, en el sorteo y no en Mis sorteos. En otro lado las ventanas de la lista están
+ * escondidas: abiertas ahí no se ven y dejan toda la página sin responder. Y con el mundo por armarse, todavía se mudan de lugar y se
+ * cerrarían solas.
+ */
+const listaALaVista = ({ vista, tab, mundo, mundoListo } = document.body.dataset): boolean => vista === "app" && tab !== "historial" && (mundo !== "1" || !!mundoListo);
+
+/** Espera a que la lista esté a la vista. Quien se queda en la portada no abre nada. */
+const cuandoSeVeaLaLista = (): Promise<void> =>
+  new Promise((lista) => {
+    if (listaALaVista()) return lista();
+    const mira = new MutationObserver(() => {
+      if (!listaALaVista()) return;
+      mira.disconnect();
+      lista();
+    });
+    mira.observe(document.body, { attributeFilter: ["data-vista", "data-tab", "data-mundo", "data-mundo-listo"] });
+  });
+
+/** Si ya hay otra ventana a la vista, como la de dejar listo el aparato o la de la cuenta. La de la lista la taparía y la dejaría sin responder. */
+const hayOtraVentana = (): boolean => document.querySelector(".in-ventana, .modal-back, .cuenta-lista") !== null;
+
+/** Espera a que se cierre la otra ventana, si hay una. */
+const cuandoSeCierreLaOtra = (): Promise<void> =>
+  new Promise((listo) => {
+    if (!hayOtraVentana()) return listo();
+    const mira = new MutationObserver(() => {
+      if (hayOtraVentana()) return;
+      mira.disconnect();
+      listo();
+    });
+    mira.observe(document.body, { childList: true, subtree: true });
+  });
+
+/**
+ * Lo de una sola vez va primero: a quien ya entró, el ingreso le ofrece al llegar dejar listo el aparato, y recién cuando cierra esa
+ * ventana salen los pasos de Luma. Devuelve si hubo que esperar; null si mientras tanto la persona se puso con otra cosa.
+ */
+async function despuesDelIngreso(): Promise<boolean | null> {
+  const espera = esperarAlIngreso(network.name);
+  if (!espera) return false;
+  const lista = fotoDeLaLista();
+  await espera;
+  await cuandoSeCierreLaOtra();
+  return enElMomento() || seTocoLaListaDesde(lista) ? null : true;
+}
+
+/**
+ * En la herramienta nueva los pasos de Luma están en el menú de "Luma o archivo" (`momentos.ts`), y en el celular ese menú está
+ * adentro de la ventana de Tu gente. Se abren como los abre un dedo, así se cierran igual.
+ */
+function abrirSuMenu(panel: HTMLElement): void {
+  if (!panel.closest("dialog:not([open])")) return;
+  const gente = document.getElementById("mundo-gente");
+  if (gente?.contains(panel) && !gente.hasAttribute("open")) document.getElementById("mundo-cuantas")?.click();
+  document.getElementById("momento-subir")?.click();
 }
 
 /**
@@ -104,11 +164,18 @@ export function initLumaAyuda(): void {
   ponerMasFormas(true);
   poner(true);
   // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro.
-  void cargarEstilosDeLaHerramienta().catch(() => undefined).then(() => {
+  void cuandoSeVeaLaLista().then(() => cargarEstilosDeLaHerramienta().catch(() => undefined)).then(async () => {
+    let espero: boolean | null = false;
+    if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") espero = await despuesDelIngreso();
+    if (espero === null) return;
     const archivo = document.getElementById("csv-luma");
-    if (panel.hidden || !archivo) return;
-    // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
-    if (!llega && document.activeElement !== document.body) return;
+    // Mientras se esperaba pudo pasar de todo: volvió a la portada, entró a practicar, repitió una lista o se abrió otra ventana.
+    if (panel.hidden || !archivo || !listaALaVista() || sinGrabar() || listaBloqueada() || hayOtraVentana()) return;
+    if (!llega && !seguiaTrayendo()) return poner(false);
+    // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí. Si el
+    // ingreso ofreció lo suyo, el foco lo dejó su ventana al cerrarse.
+    if (!llega && !espero && document.activeElement !== document.body) return;
+    abrirSuMenu(panel);
     archivo.focus({ preventScroll: true });
     document.getElementById("luma-chip")?.scrollIntoView?.({ block: "center" });
   });

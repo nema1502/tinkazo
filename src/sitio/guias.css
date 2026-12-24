@@ -1,0 +1,7 @@
+/* Las guías del blog, en las páginas que las muestran (`src/blog/en-el-build.ts`). Van los dos idiomas y se ve el de la página. La traen la hoja de la portada, la de las puertas y `lectura-con-guias.css`: las demás páginas no la bajan. */
+.s-guias { max-width: 1200px; margin: 0 auto; padding: 64px 18px 76px; }
+@media (min-width: 760px) { .s-guias { padding-inline: 34px; } }
+.s-contenido .s-guias { width: auto; padding: 0; }
+html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en), html[lang="pt-BR"] .s-guias { display: none; }
+:is(.sitio, .s-portada) .s-guias h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; }
+:is(.sitio, .s-portada) .s-guias ul { display: flex; flex-wrap: wrap; gap: 18px 14px; margin: 22px 0 0; padding: 0; list-style: none; }

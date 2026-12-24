@@ -1,0 +1,481 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/sorteo-en-instagram-portada.jpg",
+  "mundo": "sapo",
+  "desde": ["sorteo-verificable", "como-funciona"],
+  "hermanas": ["bases-de-un-sorteo", "whatsapp"],
+  "es": {
+    "titulo": "Cómo hacer un sorteo en vivo en Instagram y TikTok, gratis",
+    "descripcion": "Qué podés pedir en Instagram, Facebook y TikTok, cómo se anota la gente con un enlace y cómo elegir en vivo a quien gana. Con los textos para copiar.",
+    "nombre": "Sorteá en vivo en Instagram, Facebook y TikTok",
+    "resumen": "La gente se anota con un enlace y todos ven quién gana.",
+    "imagen": "/blog/sorteo-en-instagram.jpg"
+  },
+  "en": {
+    "ruta": "live-giveaway",
+    "titulo": "How to do a live giveaway on Instagram, TikTok or Facebook",
+    "descripcion": "What Instagram, Facebook and TikTok let you ask for, how people sign up with one link, and how to pick the winner live. With the texts ready to copy.",
+    "nombre": "Run a live giveaway on Instagram, Facebook or TikTok",
+    "resumen": "People sign up with a link and everyone sees who wins.",
+    "imagen": "/blog/sorteo-en-instagram-en.jpg"
+  }
+}
+</script>
+<style>
+  /* Quien gana va corrido a un costado. Sin esto, la silueta de la gente asoma por el otro. */
+  .fig:has(> .premio) > path { display: none; }
+  /* Un celular. La foto del juego manda, y arriba dice que es en vivo. */
+  .ig-cel { position: relative; overflow: hidden; background: #322843; border: 8px solid #322843; border-radius: 32px; box-shadow: 0 9px 0 rgba(13, 8, 24, .55); }
+  .ig-cel > img { display: block; width: 100%; height: auto; border-radius: 23px; }
+  .ig-barra { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5% 6%; }
+  .ig-cara { flex: none; width: 34px; height: 34px; overflow: hidden; border-radius: 50%; background: #ffd24d; }
+  .ig-cara .fig { display: block; width: 136%; height: auto; margin: 2% -18% 0; }
+  .ig-barra > b { padding: 6px 10px 7px; border-radius: 9px; background: #ff5cb3; color: #191919; font-size: 16px; font-weight: 900; line-height: 1; white-space: nowrap; }
+  /* La primera pantalla: el sorteo en un celular bien grande, y la gente alrededor. Se mide con el alto de la pantalla, para que la tecla se vea sin bajar. */
+  #portada h1 { max-width: 17em; }
+  .bl-gente > .ig-vivo { position: relative; z-index: 1; flex: none; width: calc(var(--ancho) * 2.35); height: calc(var(--ancho) * 2.75); margin-inline: 10px; }
+  .ig-recorte { height: 100%; overflow: hidden; border-radius: 32px 32px 0 0; }
+  .ig-dice { position: absolute; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 6px 15px 6px 6px; border-radius: 999px; background: #fff6e9; color: #191919; font-size: 17px; font-weight: 800; line-height: 1.1; white-space: nowrap; box-shadow: 0 6px 0 rgba(23, 17, 38, .42); }
+  .ig-dice.izq { right: calc(100% - 22px); top: 8%; }
+  .ig-dice.der { left: calc(100% - 30px); top: 25%; }
+  .ig-corazon { position: absolute; z-index: 2; width: 38px; height: auto; }
+  /* Las reglas de cada red. */
+  .ig-redes { display: grid; gap: 22px; margin-top: 26px; }
+  .ig-red { display: flex; flex-direction: column; overflow: hidden; border-radius: 26px; background: var(--card); box-shadow: 0 9px 0 var(--s-canto); }
+  .ig-red > .bl-escena { display: flex; align-items: flex-end; justify-content: center; height: 158px; }
+  .ig-red > .bl-escena .fig { position: relative; width: 158px; height: auto; margin-bottom: -2px; }
+  .ig-red h3 { padding: 22px 24px 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.15; }
+  .ig-red ul { display: grid; gap: 14px; margin: 14px 0 22px; padding: 0 24px; list-style: none; }
+  .ig-red li { padding-left: 41px; font-size: 18px; line-height: 1.42; background: 0 0 / 27px 27px no-repeat; }
+  .ig-red .si { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='9' fill='%230b7f72'/%3E%3Cpath d='M7 14.5l5 5 9.5-11' fill='none' stroke='%23fff6e9' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  .ig-red .no { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='9' fill='%23ff5cb3'/%3E%3Cpath d='M8.5 8.5l11 11M19.5 8.5l-11 11' fill='none' stroke='%23171126' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+  .ig-oido { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ig-red > .bl-boton { align-self: flex-start; margin: auto 24px 30px; }
+  .ig-todas { display: grid; gap: 22px; margin-top: 26px; }
+  .ig-todas > div { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 24px 24px 28px; border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .ig-todas p { flex: 1 1 260px; font-size: 19px; font-weight: 700; line-height: 1.4; }
+  .ig-todas > .ig-clave { background: #ffd24d; color: #191919; box-shadow: 0 7px 0 #a87b12; }
+  .ig-todas > .ig-clave p { font-size: 25px; font-weight: 900; letter-spacing: -.02em; line-height: 1.2; }
+  /* Las tres preguntas del formulario, y el lugar para tocar el enlace en cada red. */
+  .ig-preguntas { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; counter-reset: ig; }
+  .ig-preguntas li { display: flex; align-items: center; gap: 14px; padding: 12px 18px 12px 12px; border-radius: 16px; background: var(--paper); font-size: 20px; font-weight: 800; line-height: 1.25; counter-increment: ig; }
+  .ig-preguntas li::before { content: counter(ig); flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: #ffd24d; color: #191919; font-weight: 900; }
+  .ig-donde li { align-items: flex-start; font-size: 18px; font-weight: 500; line-height: 1.4; }
+  .ig-donde li::before { content: ""; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='9' fill='%230b7f72'/%3E%3Cpath d='M7 14.5l5 5 9.5-11' fill='none' stroke='%23fff6e9' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+  .ig-donde b { font-weight: 900; }
+  .bl-paso p + .bl-boton { margin-top: 20px; }
+  .bl-paso .bl-boton + p { margin-top: 28px; }
+  .bl-escena .ig-form text { font-size: 19px; }
+  .bl-escena .ig-form :is(.ig-titulo, .ig-nombre) { font-size: 22px; }
+  .bl-escena .ig-hoja text { font-size: 20px; }
+  .bl-escena .ig-hoja .ig-cabeza { font-size: 17px; }
+  /* El sorteo en la pantalla grande, y alguien que lo filma. */
+  .ig-sala { position: relative; padding: 6% 5% 0; aspect-ratio: 1.1; }
+  .ig-sala figure { margin: 0; }
+  .ig-tele { position: relative; padding: 9px 9px 12px; border-radius: 22px; background: #171126; box-shadow: 0 9px 0 rgba(23, 17, 38, .5); }
+  .ig-tele img { display: block; width: 100%; height: auto; border-radius: 14px; }
+  .ig-mira { position: absolute; z-index: 2; left: 2%; bottom: -3%; width: 47%; }
+  .ig-mira > svg, .ig-mira > noscript > svg { width: 100%; height: auto; }
+  .ig-filma { position: absolute; z-index: 2; right: 5%; bottom: 0; width: 42%; }
+  .ig-filma > .ig-cel { width: 60%; margin: 0 auto; border-width: 6px; border-radius: 22px; }
+  .ig-filma > .ig-cel > img { aspect-ratio: 9 / 13; object-fit: cover; object-position: 51% 0; border-radius: 17px; }
+  .ig-filma > img { position: relative; z-index: 1; display: block; width: 116%; max-width: none; height: auto; margin: -45.5% -8% 0; }
+  .ig-filma .ig-barra { padding: 7%; }
+  /* El mismo nombre en todos los celulares. */
+  .ig-tres { position: relative; display: flex; align-items: flex-end; align-self: end; justify-content: center; gap: 4%; padding: 11% 5% 0; }
+  .ig-tres > div { position: relative; flex: none; width: 27%; }
+  .ig-tres > div:nth-child(2) { width: 35%; }
+  .ig-tres .ig-cel { padding-top: 16%; border-width: 7px 7px 0; border-radius: 26px 26px 0 0; background: linear-gradient(#3a2168, #a5458f); }
+  .ig-tres .fig { display: block; width: 116%; height: auto; margin: 0 -8%; }
+  .ig-tres .ig-cel > b { position: relative; display: block; padding: 12px 4px 26%; background: #ffd24d; color: #191919; text-align: center; font-size: clamp(14px, 1.55vw, 21px); font-weight: 900; line-height: 1.1; }
+  .ig-ok { position: absolute; z-index: 2; right: -9%; top: -9%; width: 34%; height: auto; }
+  .bl-fuente + .bl-fuente { margin-top: 18px; }
+  .bl-gente > .ig-oro { z-index: 1; width: clamp(260px, 26vw, 340px); margin-inline: -20px; }
+  .bl-gente > .ig-oro > .fig { clip-path: inset(-10% -10% 0); }
+  .ig-fin > .bl-llama { margin-inline: calc(var(--ancho) * -.42); }
+  @media (max-width: 639px) {
+    #portada h1 { font-size: clamp(31px, 9.4vw, 40px); }
+    #portada .bl-gente { --alto: min(33svh, 300px); }
+    .bl-gente > .ig-vivo { width: calc(var(--alto) * .82); height: var(--alto); margin-inline: calc(var(--ancho) * -.4); }
+    .ig-gente > span { position: relative; z-index: 2; }
+    .ig-dice.izq { right: -46px; top: 20%; } .ig-dice.der { display: none; }
+    .ig-filma .ig-barra > b { padding: 3px 5px 4px; font-size: 12px; }
+    .bl-gente.ig-fin { --ancho: 23vw; } .bl-gente > .ig-oro { width: 60vw; margin-inline: -9vw; }
+    .ig-fin > .bl-llama { width: 40vw; margin-inline: -9vw -11vw; }
+  }
+  @media (min-width: 640px) and (max-width: 899px) { #portada .bl-gente { --ancho: min(15.5vw, 17svh); } }
+  /* En un celular chico todo se achica hasta que la tecla entra. */
+  @media (max-width: 379px) { #portada .ig-dice { display: none; } }
+  @media (min-width: 640px) and (max-height: 800px) { #portada .bl-gente { --ancho: min(14vw, 13svh); } }
+  @media (min-width: 900px) and (max-height: 800px) { #portada { --arriba: 126px; } }
+  @media (max-width: 639px) and (max-height: 700px) { #portada h1 { font-size: 30px; } #portada > p { margin-top: 10px; font-size: 17px; } #portada .bl-gente { --ancho: 70px; --alto: 25svh; padding-top: 10px; } #portada .ig-barra { gap: 5px; padding: 6px 7px; } #portada .ig-barra > b { padding: 4px 6px 5px; font-size: 12px; } #portada .ig-barra .ig-cara { width: 22px; height: 22px; } }
+  /* Con la cabecera de siempre, que ocupa mas alto, todo se achica un poco para que la tecla se vea sin bajar. */
+  @media (min-width: 900px) { body:not(.s-blog) #portada h1 { font-size: min(8svh, 3.9vw, 60px); } body:not(.s-blog) #portada .bl-gente { --ancho: min(9vw, 13svh, 138px); } }
+  @media (max-width: 639px) { body:not(.s-blog) #portada h1 { font-size: 32px; } body:not(.s-blog) #portada .bl-gente { --alto: 25svh; } }
+  @media (max-width: 639px) and (max-height: 700px) { body:not(.s-blog) #portada h1 { font-size: 28px; } body:not(.s-blog) #portada > p { font-size: 16px; } body:not(.s-blog) #portada .bl-gente { --alto: 20svh; } body:not(.s-blog) #portada .bl-tecla { min-height: 64px; font-size: 21px; } }
+  @media (max-width: 340px) { body:not(.s-blog) #portada h1 { font-size: 26px; } body:not(.s-blog) #portada .bl-gente { --alto: 96px; --ancho: 56px; } }
+  @media (max-height: 480px) { #portada .bl-gente { --alto: 130px; } }
+  @media (min-width: 900px) { .ig-redes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ig-todas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Los textos para copiar: en la compu, el anuncio de un lado y el resto del otro. */
+  @media (min-width: 1000px) {
+    #copiar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+    #copiar > h2, #copiar > p { grid-column: 1 / -1; }
+    #copiar > .bl-copiar:nth-of-type(1) { grid-row: 3 / span 2; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-escena g:where(:not(.ll-cuerpo)) { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .ig-recorte > .ig-cel { animation: ig-sube .8s var(--rebote) both; }
+    .viva .ig-dice { animation: ig-brota .5s var(--rebote) calc(1.1s + var(--i) * .7s) both; }
+    .viva .ig-corazon { animation: ig-vuela 1.5s ease-out calc(1s + var(--i) * .35s) both; }
+    .viva .ig-barra > b { animation: ig-late .7s ease-in-out .9s 4; }
+    .viva .fila { animation: ig-entra .5s var(--llega) calc(var(--i) * 160ms) both; }
+    .viva .ig-sticker { transform-box: fill-box; transform-origin: 50% 50%; animation: ig-late .7s ease-in-out .9s 4; }
+    .viva .ig-toca { animation: ig-toca .8s ease-in-out .9s 2 both; }
+    .viva .ig-filma { animation: ig-sube .7s var(--llega) .3s both; }
+    .viva .ig-tres > div { animation: ig-sube .6s var(--llega) calc(var(--i) * 180ms) both; }
+    .viva .ig-ok { animation: ig-brota .45s var(--rebote) calc(.8s + var(--i) * 250ms) both; }
+  }
+  @keyframes ig-sube { from { transform: translateY(70%); } }
+  @keyframes ig-brota { from { opacity: 0; transform: scale(.3); } }
+  @keyframes ig-vuela { from { opacity: 0; transform: translateY(120px) scale(.5); } 60% { opacity: 1; } }
+  @keyframes ig-late { 50% { transform: scale(1.09); } }
+  @keyframes ig-entra { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes ig-toca { 50% { transform: translateY(-16px); } }
+  /* La foto para compartir es esta misma pantalla, a 1200 por 630 (scripts/fotos-del-blog.mjs). */
+  @media (width: 1200px) and (height: 630px) {
+    #portada h1 { font-size: 68px; }
+    #portada .bl-gente { --en-la-foto: 118px; --en-la-portada: 146px; padding-top: 0; }
+  }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Sorteá en vivo en Instagram, Facebook y TikTok</h1>
+  <h1 lang="en">Run a live giveaway on Instagram, Facebook or TikTok</h1>
+  <p>La gente se anota con un enlace y todos ven salir el nombre. No leemos los comentarios.</p>
+  <p lang="en">People sign up with a link and everyone watches the name come up. We do not read comments.</p>
+  <div class="bl-gente ig-gente" aria-hidden="true">
+    <span class="extra sin-foto" style="--i:0"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span style="--i:2"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <div class="ig-vivo">
+      <div class="ig-recorte"><div class="ig-cel"><img src="/blog/sorteo-en-instagram-celular.webp" width="600" height="1012" alt=""><div class="ig-barra"><i class="ig-cara"><dibujo-persona nombre="Paula"></dibujo-persona></i><b>EN VIVO</b><b lang="en">LIVE</b></div></div></div>
+      <div class="ig-dice izq" style="--i:0"><i class="ig-cara"><dibujo-persona nombre="Inés"></dibujo-persona></i><span>¡Vamos, Ana!</span><span lang="en">Go, Ana!</span></div>
+      <div class="ig-dice der" style="--i:1"><i class="ig-cara"><dibujo-persona nombre="Rosa"></dibujo-persona></i><span>¡Que salga Elena!</span><span lang="en">Come on, Elena!</span></div>
+      <svg class="ig-corazon" style="--i:0;right:-7%;top:-3%" viewBox="0 0 24 22"><path fill="#ff5cb3" d="M12 20.4C5.6 15.6 1.3 11.9 1.3 7.3c0-3.3 2.5-5.8 5.6-5.8 2 0 3.9 1 5.1 2.7 1.2-1.7 3.1-2.7 5.1-2.7 3.1 0 5.6 2.5 5.6 5.8 0 4.6-4.3 8.3-10.7 13.1z"/></svg>
+      <svg class="ig-corazon" style="--i:1;right:-19%;top:8%;width:25px" viewBox="0 0 24 22"><path fill="#ffd24d" d="M12 20.4C5.6 15.6 1.3 11.9 1.3 7.3c0-3.3 2.5-5.8 5.6-5.8 2 0 3.9 1 5.1 2.7 1.2-1.7 3.1-2.7 5.1-2.7 3.1 0 5.6 2.5 5.6 5.8 0 4.6-4.3 8.3-10.7 13.1z"/></svg>
+    </div>
+    <span style="--i:3"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span class="otra" style="--i:4"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="extra sin-foto" style="--i:5"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" href="#copiar">Ver los textos para copiar</a><a lang="en">Get the texts to copy</a>
+</section>
+
+<section class="bl-sec" id="reglas">
+  <h2>Qué podés pedir para entrar</h2>
+  <h2 lang="en">What you can ask people to do</h2>
+  <p>Cada red tiene sus reglas. Acá van cortas.</p>
+  <p lang="en">Each network has its own rules. Here they are, short.</p>
+  <div class="ig-redes">
+    <div class="ig-red">
+      <div class="bl-escena rosa" aria-hidden="true"><dibujo-paisaje></dibujo-paisaje><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></div>
+      <h3>En Instagram</h3>
+      <h3 lang="en">On Instagram</h3>
+      <ul>
+        <li class="si"><span class="ig-oido">Sí. </span>Publicá las bases: quién puede entrar, qué se gana y hasta cuándo.</li><li lang="en"><span class="ig-oido">Yes. </span>Post the rules: who can enter, what they win and until when.</li>
+        <li class="si"><span class="ig-oido">Sí. </span>Escribí que Instagram no lo patrocina y que quien entra lo libera de responsabilidad.</li><li lang="en"><span class="ig-oido">Yes. </span>Say that Instagram does not sponsor it and that whoever enters releases it from liability.</li>
+        <li class="no"><span class="ig-oido">No. </span>No pidas que se etiqueten en una foto donde no están.</li><li lang="en"><span class="ig-oido">No. </span>Do not ask people to tag themselves in a photo they are not in.</li>
+      </ul>
+      <a class="bl-boton" href="https://help.instagram.com/179379842258600" target="_blank" rel="noopener">Ver la regla de Instagram</a><a lang="en">See Instagram's rule</a>
+    </div>
+    <div class="ig-red">
+      <div class="bl-escena azul" aria-hidden="true"><dibujo-paisaje></dibujo-paisaje><dibujo-persona nombre="Omar"></dibujo-persona></div>
+      <h3>En Facebook</h3>
+      <h3 lang="en">On Facebook</h3>
+      <ul>
+        <li class="si"><span class="ig-oido">Sí. </span>Publicá las bases. Escribí que Meta, la dueña de Facebook, no lo patrocina y que quien entra la libera de responsabilidad.</li><li lang="en"><span class="ig-oido">Yes. </span>Post the rules. Say that Meta, the owner of Facebook, does not sponsor it and that whoever enters releases it from liability.</li>
+        <li class="si"><span class="ig-oido">Sí. </span>Si pedís datos, avisá que los pedís vos.</li><li lang="en"><span class="ig-oido">Yes. </span>If you ask for details, say that you are the one asking.</li>
+        <li class="no"><span class="ig-oido">No. </span>No pidas compartir, volver a publicar ni etiquetar a otras personas.</li><li lang="en"><span class="ig-oido">No. </span>Do not ask people to share, repost or tag others.</li>
+      </ul>
+      <a class="bl-boton" href="https://www.facebook.com/policies_center/pages_groups_events/" target="_blank" rel="noopener">Ver la regla de Facebook</a><a lang="en">See Facebook's rule</a>
+    </div>
+    <div class="ig-red">
+      <div class="bl-escena selva" aria-hidden="true"><dibujo-paisaje></dibujo-paisaje><dibujo-persona nombre="Maya"></dibujo-persona></div>
+      <h3>En TikTok</h3>
+      <h3 lang="en">On TikTok</h3>
+      <ul>
+        <li class="si"><span class="ig-oido">Sí. </span>No encontramos una regla que prohíba sortear gratis. Valen las de todos los videos.</li><li lang="en"><span class="ig-oido">Yes. </span>We found no rule against free giveaways. The rules for every video apply.</li>
+        <li class="si"><span class="ig-oido">Sí. </span>Si es de tu negocio o de una marca, marcalo como contenido comercial.</li><li lang="en"><span class="ig-oido">Yes. </span>If it is for your business or a brand, mark it as commercial content.</li>
+        <li class="no"><span class="ig-oido">No. </span>No regales alcohol, tabaco, medicinas, armas ni animales.</li><li lang="en"><span class="ig-oido">No. </span>Do not give away alcohol, tobacco, medicine, weapons or animals.</li>
+        <li class="no"><span class="ig-oido">No. </span>No pidas que te sigan para entrar. TikTok puede dejar de recomendar el video.</li><li lang="en"><span class="ig-oido">No. </span>Do not ask people to follow you to enter. TikTok may stop recommending the video.</li>
+      </ul>
+      <a class="bl-boton" href="https://www.tiktok.com/safety/policies-and-engagement/regulated-commercial-activities" target="_blank" rel="noopener">Ver la regla de TikTok</a><a lang="en">See TikTok's rule</a>
+    </div>
+  </div>
+  <div class="ig-todas">
+    <div>
+      <p>En Instagram y Facebook, no sortees dinero a cambio de un me gusta, de compartir o de que te sigan.</p>
+      <p lang="en">On Instagram and Facebook, do not give away money in exchange for a like, a share or a follow.</p>
+      <a class="bl-boton" href="https://transparency.meta.com/policies/community-standards/spam/" target="_blank" rel="noopener">Ver esa regla</a><a lang="en">See that rule</a>
+    </div>
+    <div class="ig-clave">
+      <p>Lo que sirve en las tres: que se anoten con un enlace.</p>
+      <p lang="en">What works on all three: people sign up with a link.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n" aria-hidden="true">1</span>
+    <h2>Que se anoten con un enlace</h2>
+    <h2 lang="en">Let people sign up with a link</h2>
+    <p>Hacé un formulario gratis, como Google Forms, con estas tres preguntas:</p>
+    <p lang="en">Make a free form, like Google Forms, with these three questions:</p>
+    <ul class="ig-preguntas">
+      <li>Nombre o @usuario</li><li lang="en">Name or @username</li>
+      <li>¿Dónde te avisamos si ganás?</li><li lang="en">Where can we reach you if you win?</li>
+      <li>Leí las bases y estoy de acuerdo</li><li lang="en">I read the rules and I agree</li>
+    </ul>
+    <p>Arriba de las preguntas, pegá las bases con la línea para redes.</p>
+    <p lang="en">Above the questions, paste the rules with the line for social media.</p>
+    <a class="bl-boton" href="/blog/bases-de-un-sorteo#modelo">Ver las bases para copiar</a><a lang="en">See the rules to copy</a>
+    <p>Después, poné el enlace donde la gente lo pueda tocar:</p>
+    <p lang="en">Then put the link where people can tap it:</p>
+    <ul class="ig-preguntas ig-donde">
+      <li><span><b>Instagram:</b> en tu historia y en tu perfil. En un comentario no se puede tocar.</span></li><li lang="en"><span><b>Instagram:</b> in your story and in your profile. In a comment nobody can tap it.</span></li>
+      <li><span><b>Facebook:</b> en la publicación y en tu perfil. Algunas páginas tienen un tope de enlaces por mes.</span></li><li lang="en"><span><b>Facebook:</b> in the post and in your profile. Some Pages have a monthly limit on links.</span></li>
+      <li><span><b>TikTok:</b> en tu perfil, desde 1.000 seguidores o con cuenta de empresa verificada.</span></li><li lang="en"><span><b>TikTok:</b> in your profile, from 1,000 followers or with a verified business account.</span></li>
+    </ul>
+    <p class="bl-dato">En Google Forms, tocá <b>Publicar</b> y después <b>Compartir</b> para copiar el enlace.</p>
+    <p lang="en">In Google Forms, click <b>Publish</b>, then <b>Share</b> to copy the link.</p>
+  </div>
+  <div class="bl-escena rosa" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg class="ig-form" viewBox="0 0 480 430">
+      <defs><linearGradient id="ig-cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b36a8"/><stop offset="1" stop-color="#ff7fc0"/></linearGradient></defs>
+      <g class="fila" style="--i:0">
+        <rect x="18" y="26" width="212" height="394" rx="36" fill="#0d0818"/><rect x="18" y="16" width="212" height="394" rx="36" fill="#322843"/><rect x="30" y="28" width="188" height="370" rx="26" fill="url(#ig-cielo)"/>
+        <path d="M46 46h72" stroke="#fff6e9" stroke-width="6" stroke-linecap="round"/><path d="M130 46h72" stroke="#fff6e9" stroke-width="6" stroke-linecap="round" opacity=".45"/>
+        <text class="cla ig-titulo" x="124" y="94" text-anchor="middle">Sorteo gratis</text><text lang="en">Free giveaway</text>
+        <dibujo-cosa cual="bici" x="38" y="104" width="172" height="172"></dibujo-cosa>
+        <g class="ig-sticker"><rect x="42" y="304" width="164" height="60" rx="18" fill="#9c1f63"/><rect x="42" y="296" width="164" height="60" rx="18" fill="#fff6e9"/><path d="M68 331a9 9 0 0 1 0-13l7-7a9 9 0 0 1 13 13l-3 3M79 319a9 9 0 0 1 0 13l-7 7a9 9 0 0 1-13-13l3-3" transform="translate(-3 1)" fill="none" stroke="#a52f6e" stroke-width="5" stroke-linecap="round"/><text class="ig-nombre" x="98" y="334">Anotate</text><text lang="en">Sign up</text></g>
+      </g>
+      <g class="fila" style="--i:2">
+        <rect class="canto" x="212" y="84" width="252" height="292" rx="24"/><rect class="v" x="212" y="74" width="252" height="292" rx="24"/>
+        <text x="232" y="112">Nombre o @usuario</text><text lang="en">Name or @username</text>
+        <rect x="232" y="126" width="212" height="48" rx="12" fill="#cdbd9f"/><rect x="232" y="123" width="212" height="47" rx="12" fill="#fff"/><text class="ig-nombre" x="246" y="155">Rosa Quispe</text>
+        <text x="232" y="202">¿Dónde te avisamos</text><text lang="en">Where can we reach</text>
+        <text x="232" y="225">si ganás?</text><text lang="en">you if you win?</text>
+        <rect x="232" y="240" width="212" height="48" rx="12" fill="#cdbd9f"/><rect x="232" y="237" width="212" height="47" rx="12" fill="#fff"/><path d="M252 261h112" stroke="#cdbd9f" stroke-width="13" stroke-linecap="round"/>
+        <rect x="232" y="304" width="42" height="42" rx="12" fill="#0b7f72"/><path d="M243 325l8 9 14-17" fill="none" stroke="#fff6e9" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="288" y="332">Leí las bases</text><text lang="en">I read the rules</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n" aria-hidden="true">2</span>
+    <h2>Cerrá y traé la lista</h2>
+    <h2 lang="en">Close it and bring the list</h2>
+    <p>A la hora que dijiste, cerrá el formulario. Si un contacto está dos veces, borrá uno de los renglones.</p>
+    <p lang="en">At the time you said, close the form. If a contact shows up twice, delete one of the rows.</p>
+    <p>Copiá solo la columna de los nombres y pegala en Tinkazo. Así nadie ve los teléfonos ni los correos.</p>
+    <p lang="en">Copy only the column with the names and paste it in Tinkazo. That way nobody sees the phones or emails.</p>
+    <p class="bl-dato">Un nombre repetido entra una sola vez. ¿Son dos personas? Sumale a cada una su segundo apellido.</p>
+    <p lang="en">A repeated name goes in only once. Two different people? Add a middle name or an initial to each.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg class="ig-hoja" viewBox="0 0 480 430">
+      <rect class="canto" x="16" y="40" width="336" height="330" rx="24"/><rect class="v" x="16" y="30" width="336" height="330" rx="24"/>
+      <rect x="28" y="42" width="196" height="306" rx="16" fill="#ffd24d"/>
+      <text class="ig-cabeza" x="40" y="74">Nombre o @usuario</text><text lang="en">Name or @username</text>
+      <path d="M40 90h172" stroke="#a87b12" stroke-width="4" stroke-linecap="round"/>
+      <text x="40" y="124">Rosa Quispe</text><text x="40" y="174">@pao.ejemplo</text><text lang="en">@pao.example</text><text x="40" y="224">Hugo Choque</text><text x="40" y="274">@luz.ejemplo</text><text lang="en">@luz.example</text><text x="40" y="324">Maya Rojas</text>
+      <path d="M242 117h84M242 167h66M242 217h84M242 267h52M242 317h84" stroke="#dccfb8" stroke-width="13" stroke-linecap="round"/>
+      <g class="fila" style="--i:2">
+        <rect x="258" y="90" width="206" height="332" rx="34" fill="#0d0818"/><rect x="258" y="80" width="206" height="332" rx="34" fill="#322843"/><rect x="270" y="92" width="182" height="308" rx="24" fill="#fff6e9"/>
+        <text x="288" y="136">Rosa Quispe</text><text x="288" y="170">@pao.ejemplo</text><text lang="en">@pao.example</text><text x="288" y="204">Hugo Choque</text><text x="288" y="238">@luz.ejemplo</text><text lang="en">@luz.example</text><text x="288" y="272">Maya Rojas</text>
+        <rect class="tec-canto" x="284" y="322" width="154" height="58" rx="16"/><rect class="tec" x="284" y="313" width="154" height="58" rx="16"/><text x="361" y="350" text-anchor="middle" style="font-size:25px">Pegar</text><text lang="en">Paste</text>
+      </g>
+      <g class="ig-toca"><dibujo-cosa cual="mano" x="386" y="336" width="98" height="98"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n" aria-hidden="true">3</span>
+    <h2>Sorteá en vivo</h2>
+    <h2 lang="en">Draw it live</h2>
+    <p>Elegí un juego. Salí en vivo con otro celular, filmá la pantalla y tocá <b>Sortear</b>.</p>
+    <p lang="en">Pick a game. Go live on another phone, film the screen and tap <b>Draw</b>.</p>
+    <p>El juego empieza solo, cerca de un minuto después. Mientras, saludá y decí en voz alta que entrar fue gratis.</p>
+    <p lang="en">The game starts by itself about a minute later. Meanwhile, say hello and say out loud that entering was free.</p>
+    <p class="bl-dato">¿Tus bases hablan de un suplente? Poné dos premios: primero Suplente y después el tuyo.</p>
+    <p lang="en">Do your rules mention an alternate? Add two prizes: first Alternate, then yours.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/?demo=guajojo&amp;lead=3">Ver una demo</a><a lang="en">Watch a demo</a>
+  </div>
+  <div class="bl-escena" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <div class="ig-sala">
+      <div class="ig-tele"><figure><img src="/blog/sorteo-en-instagram-pantalla.webp" width="1200" height="675" loading="lazy" alt="El Guajojó, un pájaro grande de ojos amarillos, mira de noche a las personas que esperan sobre las hojas del agua"></figure><figure lang="en"><img src="/blog/sorteo-en-instagram-pantalla.webp" width="1200" height="675" loading="lazy" alt="The Guajojo, a big bird with yellow eyes, watches people waiting on lily pads at night"></figure></div>
+      <div class="ig-mira" aria-hidden="true"><dibujo-llama pose="espera"></dibujo-llama></div>
+      <div class="ig-filma" aria-hidden="true">
+        <div class="ig-cel"><img src="/blog/sorteo-en-instagram-pantalla.webp" width="1200" height="675" loading="lazy" alt=""><div class="ig-barra"><b>EN VIVO</b><b lang="en">LIVE</b></div></div>
+        <img src="/gente/paola-torrez-levanta.webp" width="480" height="480" loading="lazy" alt="">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-dudas" id="quien-puede">
+  <h2>¿Quién puede salir en vivo?</h2>
+  <h2 lang="en">Who can go live?</h2>
+  <ul>
+    <li><img class="jug" src="/premios/camara.webp" width="256" height="256" loading="lazy" alt=""><h3>En vivo en Instagram</h3><h3 lang="en">Live on Instagram</h3>
+      <p>Una cuenta pública con 1.000 seguidores o más.</p><p lang="en">A public account with 1,000 followers or more.</p></li>
+    <li><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" alt=""><h3>En vivo en Facebook</h3><h3 lang="en">Live on Facebook</h3>
+      <p>Una cuenta con 60 días o más. Las páginas y los perfiles profesionales, además, 100 seguidores.</p><p lang="en">An account that is at least 60 days old. Pages and professional profiles also need 100 followers.</p></li>
+    <li><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" alt=""><h3>En vivo en TikTok</h3><h3 lang="en">Live on TikTok</h3>
+      <p>18 años o más, y un mínimo de seguidores que cambia según el lugar.</p><p lang="en">18 or older, and a minimum of followers that depends on where you are.</p></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" alt=""><h3>¿No podés, o tenés un solo celular?</h3><h3 lang="en">Can't go live, or only have one phone?</h3>
+      <p>En Tinkazo, abrí <b>Tu gente</b>. En el celular es el botón con el número de personas. Tocá <b>Que lo vean en su celular</b> y mandá el enlace. Lo siguen sin cuenta. Dejá tu página abierta hasta el final.</p><p lang="en">In Tinkazo, open <b>Your people</b>. On a phone it is the button with the number of people. Tap <b>Let them watch on their phone</b> and send the link. They need no account. Keep your page open until the end.</p></li>
+  </ul>
+</section>
+
+<section class="bl-paso" id="paso-4">
+  <div>
+    <span class="bl-n" aria-hidden="true">4</span>
+    <h2>Mostrá que fue justo</h2>
+    <h2 lang="en">Show that it was fair</h2>
+    <p>Tocá <b>Compartir</b>. Con <b>Historia</b> te llevás la imagen, y con <b>Copiar enlace</b>, el enlace para ponerle.</p>
+    <p lang="en">Tap <b>Share</b>. <b>Story</b> gives you the image, and <b>Copy link</b> gives you the link to add to it.</p>
+    <p>Con ese enlace, cualquiera puede rehacer el sorteo desde su celular. Tiene que salir el mismo nombre.</p>
+    <p lang="en">With that link, anyone can redo the draw on their phone. The same name has to come up.</p>
+    <p class="bl-dato">Escribile a quien ganó desde tu cuenta de siempre. Un premio de verdad no cuesta nada.</p>
+    <p lang="en">Write to the winner from your usual account. A real prize costs nothing.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <div class="ig-tres">
+      <div style="--i:1"><div class="ig-cel"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona><b>Rosa Quispe</b></div><svg class="ig-ok" viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#0b7f72"/><path d="M18 31l9 9 16-19" fill="none" stroke="#fff6e9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div style="--i:0"><div class="ig-cel"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona><b>Rosa Quispe</b></div><svg class="ig-ok" viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#0b7f72"/><path d="M18 31l9 9 16-19" fill="none" stroke="#fff6e9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div style="--i:2"><div class="ig-cel"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona><b>Rosa Quispe</b></div><svg class="ig-ok" viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="#0b7f72"/><path d="M18 31l9 9 16-19" fill="none" stroke="#fff6e9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-sec" id="copiar">
+  <h2>Copiá y publicá</h2>
+  <h2 lang="en">Copy and post</h2>
+  <p>Escribí cada cosa una sola vez. Donde se repite, se pone sola.</p>
+  <p lang="en">Type each thing once. Wherever it repeats, it fills in by itself.</p>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para la publicación</h3>
+    <h3 lang="en">For your post</h3>
+    <p>Sorteo gratis, sin obligación de compra: [premio]</p>
+    <p lang="en">Free giveaway, no purchase necessary: [prize]</p>
+    <p>Anotate en el enlace de mi perfil. No hace falta compartir ni etiquetar a nadie.</p>
+    <p lang="en">Sign up at the link in my profile. No need to share or tag anyone.</p>
+    <p>Tenés hasta el [día y hora del cierre]. Una vez por persona.</p>
+    <p lang="en">Open until [closing day and time]. Once per person.</p>
+    <p>Sorteo en vivo: [día y hora del sorteo].</p>
+    <p lang="en">Live draw: [draw day and time].</p>
+    <p>Las bases están en el mismo enlace. Este sorteo lo hace [tu nombre o marca]. Instagram, Facebook, Meta y TikTok no lo patrocinan, no lo avalan, no lo administran y no tienen relación con él.</p>
+    <p lang="en">The rules are at the same link. [your name or brand] runs this giveaway. Instagram, Facebook, Meta and TikTok do not sponsor, endorse or administer it and are not associated with it.</p>
+    <button type="button" class="bl-boton">Copiar la publicación</button>
+    <button lang="en">Copy the post</button>
+    <p class="bl-copiado" hidden>Listo. Pegala en tu red.</p>
+    <p lang="en">Done. Paste it in your app.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para la historia</h3>
+    <h3 lang="en">For your story</h3>
+    <p>Sorteo gratis de [premio]. Tocá el enlace y anotate.</p>
+    <p lang="en">Free giveaway of [prize]. Tap the link and sign up.</p>
+    <button type="button" class="bl-boton">Copiar la historia</button>
+    <button lang="en">Copy the story</button>
+    <p class="bl-copiado" hidden>Listo. Sumale el sticker del enlace.</p>
+    <p lang="en">Done. Add the link sticker to it.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para el formulario</h3>
+    <h3 lang="en">For the form</h3>
+    <p>Estos datos los pide [tu nombre o marca], no Instagram, Facebook, Meta ni TikTok. Son solo para este sorteo. Tu nombre se ve en la lista. Tu contacto, no.</p>
+    <p lang="en">[your name or brand] asks for these details, not Instagram, Facebook, Meta or TikTok. They are for this draw only. Your name shows on the list. Your contact does not.</p>
+    <button type="button" class="bl-boton">Copiar el aviso</button>
+    <button lang="en">Copy the notice</button>
+    <p class="bl-copiado" hidden>Listo. Va arriba de las preguntas.</p>
+    <p lang="en">Done. It goes above the questions.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para fijar en el vivo</h3>
+    <h3 lang="en">To pin on your live</h3>
+    <p>Escribimos a quien gana desde esta cuenta o al contacto que dejó. Nunca pedimos dinero, claves ni datos de tu tarjeta.</p>
+    <p lang="en">We write to the winner from this account or at the contact they left. We never ask for money, passwords or card details.</p>
+    <button type="button" class="bl-boton">Copiar el comentario</button>
+    <button lang="en">Copy the comment</button>
+    <p class="bl-copiado" hidden>Listo. Comentalo y fijalo. En TikTok dura un rato: volvé a fijarlo.</p>
+    <p lang="en">Done. Comment it and pin it. On TikTok the pin is brief, so pin it again.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para quien gana</h3>
+    <h3 lang="en">For the winner</h3>
+    <p>Hola, [nombre de quien gana]. Ganaste [premio] en el sorteo de [tu nombre o marca]. Contestá por acá antes del [último día] y te entregamos el premio. No tenés que pagar nada.</p>
+    <p lang="en">Hi, [name of the winner]. You won [prize] in the draw by [your name or brand]. Answer here before [last day] and we will get it to you. You do not have to pay anything.</p>
+    <button type="button" class="bl-boton">Copiar el mensaje</button>
+    <button lang="en">Copy the message</button>
+    <p class="bl-copiado" hidden>Listo. Mandalo desde tu cuenta de siempre.</p>
+    <p lang="en">Done. Send it from your usual account.</p>
+  </div>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Lo que más se pregunta</h2>
+  <h2 lang="en">What people ask most</h2>
+  <ul>
+    <li><img class="jug" src="/premios/mentoria.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Ya tenés los comentarios?</h3><h3 lang="en">Do you already have the comments?</h3>
+      <p>Escribí cada @ en un renglón y pegá la lista. Si son cientos, buscá una herramienta que los lea. Tinkazo no lo hace.</p><p lang="en">Write each @ on its own line and paste the list. If there are hundreds, look for a tool that reads them. Tinkazo does not.</p></li>
+    <li><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Puedo bajar por los comentarios y elegir uno?</h3><h3 lang="en">Can I scroll the comments and pick one?</h3>
+      <p>Mejor no. Tenés que poder mostrar que fue al azar. En el Reino Unido ya dieron la razón a quien se quejó por eso.</p><p lang="en">Better not. You need to be able to show it was random. In the UK, a complaint about exactly that was upheld.</p></li>
+    <li><img class="jug" src="/premios/stickers.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Doy más chances por compartir o mandar regalos?</h3><h3 lang="en">Should I give extra chances for sharing or sending Gifts?</h3>
+      <p>No. Facebook no deja pedir que compartan. Y los regalos que se mandan en un vivo cuestan dinero: entrar ya no sería gratis.</p><p lang="en">No. Facebook does not let you ask people to share. And the Gifts sent on a live cost money: entering would not be free anymore.</p></li>
+    <li><img class="jug" src="/premios/foto.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Sorteo entre todos mis seguidores?</h3><h3 lang="en">Can I draw among all my followers?</h3>
+      <p>Mejor que se anoten. Así juega quien quiere, y sabe que su nombre se va a ver.</p><p lang="en">Better to let them sign up. That way only people who want to play are in, and they know their name will be seen.</p></li>
+    <li><img class="jug" src="/premios/bolsa.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Vendés en TikTok Shop?</h3><h3 lang="en">Do you sell on TikTok Shop?</h3>
+      <p>Usá su propia función de sorteos, si tu país la tiene. En Estados Unidos no deja usar ruletas ni otros juegos en los vivos de venta.</p><p lang="en">Use its own giveaway feature, if your country has it. In the United States it does not allow wheels or other games on selling lives.</p></li>
+    <li><img class="jug" src="/premios/gorra.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Quién ve la lista?</h3><h3 lang="en">Who sees the list?</h3>
+      <p>Quien tenga el enlace ve los nombres. Si alguien no quiere salir con su nombre, que use un apodo.</p><p lang="en">Anyone with the link sees the names. If someone would rather not show theirs, they can use a nickname.</p></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>Miramos las reglas de cada red el 24 de diciembre de 2026. Si ves algo distinto, vale lo que diga la red.</p>
+    <p lang="en">We checked each network's rules on December 24, 2026. If you see something different, go with what the network says.</p>
+  </div>
+  <div class="bl-fuente">
+    <p>¿Cuántos sorteos gratis hay por mes? Está siempre al día en Precios.</p>
+    <p lang="en">How many free draws are there each month? The pricing page is always up to date.</p>
+    <a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a>
+  </div>
+</section>
+
+<section class="bl-mundo" data-escena id="cierre">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Probá con tu lista</h2>
+  <h2 lang="en">Try it with your list</h2>
+  <p>Participar es gratis, siempre. Quien organiza tiene sorteos gratis cada mes.</p>
+  <p lang="en">Entering is free, always. Organizers get free draws every month.</p>
+  <div class="bl-gente ig-fin" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="otra" style="--i:2"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span class="ig-oro" style="--i:3"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona></span>
+    <span style="--i:4"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="otra" style="--i:5"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:6"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Ir a sortear</a><a lang="en">Go to the draw</a>
+</section>

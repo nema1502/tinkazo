@@ -231,6 +231,26 @@
       "archivo": "src/games/tres/fiesta/cosas.ts",
       "contiene": "varying vec2",
       "porque": "Son los programas de la placa de video que pintan las luces de la fiesta, código y no texto. El punto y coma es parte de la sintaxis."
+    },
+    {
+      "archivo": "blog/excel.html",
+      "contiene": "A$2:A$51;",
+      "porque": "Es una fórmula de Excel para copiar. En español de Bolivia, Excel separa con punto y coma: si se cambia, la fórmula no anda."
+    },
+    {
+      "archivo": "blog/excel.html",
+      "contiene": "B$2:B$51;",
+      "porque": "Es una fórmula de Excel para copiar. En español de Bolivia, Excel separa con punto y coma: si se cambia, la fórmula no anda."
+    },
+    {
+      "archivo": "blog/excel.html",
+      "contiene": "FILA(A1));",
+      "porque": "Es una fórmula de Excel para copiar. En español de Bolivia, Excel separa con punto y coma: si se cambia, la fórmula no anda."
+    },
+    {
+      "archivo": "blog/excel.html",
+      "contiene": "A2:A51",
+      "porque": "Son dos fórmulas de Excel para copiar, la de ORDENARPOR y la de mezclar toda la lista. En español de Bolivia, Excel separa con punto y coma: si se cambia, la fórmula no anda."
     }
   ]
 }

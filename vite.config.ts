@@ -44,7 +44,7 @@ import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
 import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
-import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
+import { canalDelBlog, conElEnlaceAlBlog, conLasGuias, direccionDelCanal, estaEnIngles, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
 
@@ -1010,8 +1010,8 @@ function direccionesConNombre(): Plugin {
 
 /**
  * El blog (`src/blog/en-el-build.ts`): cada archivo de `blog/` son dos páginas, una por idioma, sin nombrarlas en ningún lado. Le
- * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura, y cada dirección
- * al mapa del sitio. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
+ * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura y sus guías en las que
+ * cada una nombra, cada dirección al mapa del sitio, y arma el canal de cada idioma. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
  * `pnpm dev` y `pnpm preview`. Lo demás de `/en` no existe todavía: contesta 404 y no la herramienta.
  */
 function blog(): Plugin {
@@ -1031,7 +1031,7 @@ function blog(): Plugin {
     const m = /^(\/en)?\/blog(?:\/([a-z0-9-]+))?\/?$/.exec(ruta);
     if (m) req.url = [`${m[1] ?? ""}/blog/${m[2] ?? "index"}.html`, ...consulta].join("?");
     const enIngles = /^\/en(?:\/|$)/.test(ruta);
-    if (enIngles && !idiomaDelBlog(__dirname, resolve(__dirname, `.${(req.url ?? "").split("?")[0]}`))) noEsta(res);
+    if (enIngles && !estaEnIngles(__dirname, (req.url ?? "").split("?")[0] ?? "")) noEsta(res);
     else next();
   };
   return {
@@ -1061,12 +1061,15 @@ function blog(): Plugin {
         if (/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(html)) return html;
         // Con la cara nueva la página del blog llega entera, con su enlace puesto.
         if (suya && sitioNuevoEnElArmado(entorno)) return paginaArmadaDelBlog(ctx.filename, entorno, await textosParaLaCaraNueva());
-        return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
+        if (suya) return conElEnlaceAlBlog(paginaDelBlog(__dirname, ctx.filename, await leerTextos()), suya);
+        return conLasGuias(conElEnlaceAlBlog(html), basename(ctx.filename, ".html"), leerElBlog(__dirname));
       },
     },
     generateBundle() {
       const mapa = readFileSync(resolve(__dirname, "public/sitemap.xml"), "utf8");
-      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, leerElBlog(__dirname)) });
+      const entradas = leerElBlog(__dirname);
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, entradas) });
+      for (const i of ["es", "en"] as const) this.emitFile({ type: "asset", fileName: direccionDelCanal(i).slice(1), source: canalDelBlog(entradas, i) });
     },
   };
 }

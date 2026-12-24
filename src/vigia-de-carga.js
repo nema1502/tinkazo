@@ -49,7 +49,7 @@
   const directo =
     /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
-    /^(turnos|varias)$/i.test((pide.get("modo") || "").trim());
+    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim());
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
   estilo.textContent = `
