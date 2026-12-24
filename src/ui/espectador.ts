@@ -17,6 +17,7 @@ import { conMundo } from "./espera-viva/eleccion";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, comprobarNombre } from "../sala/filtro";
 import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
@@ -1446,6 +1447,7 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
   capa.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
   capa.querySelector<HTMLButtonElement>("[data-cerrar]")?.focus({ preventScroll: true });
   const img = capa.querySelector("img");
+  seAgranda(img, "seguir");
   void (async () => {
     // Si el enlace que pidió quien llama no sale, el corto de siempre: el largo se lee peor desde las sillas.
     const pedidoCorto = pedido ? pedido.catch(() => null).then((c) => c ?? acortar(enlace)) : acortar(enlace);

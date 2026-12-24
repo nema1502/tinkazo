@@ -268,7 +268,7 @@ try {
   /* ---------------------------------------------------------------- otro sorteo, en el mismo enlace */
   // Con la cara nueva, lo que ya salió vuelve a su lugar al recargar. El sorteo que sigue empieza con su botón, como lo hace la gente.
   if (process.env.VITE_MUNDO === "1") {
-    await esperar(sala, "lo que salió, de vuelta en su lugar", `document.querySelector("#mundo-sigue .mu-sigue-t")?.textContent === "Otro premio"`, 40_000);
+    await esperar(sala, "lo que salió, de vuelta en su lugar", `document.querySelector("#mundo-sigue .mu-sigue-t")?.textContent === "Otro sorteo"`, 40_000);
     check("la sala recargada muestra lo que ya salió", (await sala.eval(`document.querySelectorAll("#mundo-salieron .mu-salio").length`)) === 3);
     await sala.eval(`document.getElementById("mundo-sigue").click()`);
     await esperar(sala, "la mesa para otro sorteo", `!document.body.hasAttribute("data-mundo-despues")`, 15_000);

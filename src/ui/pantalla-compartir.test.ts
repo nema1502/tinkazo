@@ -191,6 +191,24 @@ describe("cada foto a su tiempo", () => {
     expect(conLugar()).toBe(false);
   });
 
+  it("lo que se suma a la pantalla va cada vez que se abre, también al reabrirla para el video (#854)", async () => {
+    const con: HTMLDialogElement[] = [];
+    let reabrir = (): void => undefined;
+    abrirPantallaDeCompartir({
+      titulo: "Compartir el sorteo",
+      video: Promise.resolve((p) => void (reabrir = p.reabrir)),
+      preparar: async () => ({ mensaje: MENSAJE, enlace: ENLACE, archivo: "tinkazo-sorteo-1", fotos: async () => FOTOS }),
+      alMostrar: (d) => void con.push(d),
+    }, "es");
+    await asentar();
+    expect(con).toEqual([dlg()]);
+    reabrir();
+    await asentar();
+    expect(con).toHaveLength(2);
+    expect(con[1]).toBe(dlg());
+    expect(con[0]).not.toBe(con[1]);
+  });
+
   describe("si tocaron Ver el video", () => {
     const enVideo = async (video: Promise<null>): Promise<void> => {
       abrirPantallaDeCompartir({ titulo: "Compartir el sorteo", alAbrir: "video", video, preparar: async () => ({ mensaje: MENSAJE, enlace: ENLACE, archivo: "tinkazo-sorteo-1", fotos: async () => FOTOS }) }, "es");

@@ -158,6 +158,43 @@ async function cambiada(): Promise<typeof import("./draw")> {
   return draw;
 }
 
+it("después de Otro sorteo, escribir un nombre se lleva la cuenta de la nota, y Devolver a la lista sigue ahí (#854)", async () => {
+  const draw = await cambiada(), { app } = await import("../state");
+  // Otro sorteo con los tres que quedaban: sale Ana Rojas.
+  app.drawn = { winners: [0], beacon: { round: 2, randomness: "00", signature: "00" } } as never;
+  app.frozen = { names: ["Ana Rojas", "Nora Gil", "Mesa 4"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 2, raffleId: 2n } as never;
+  draw.newDraw("sinGanadores");
+  expect($("again-note").textContent).toContain("Quedan 2.");
+  expect([seVe("again-note"), seVe("btn-devolver"), seVe("btn-otra-lista")]).toEqual([true, true, true]);
+  escribir("\nCarla Paz");
+  expect([seVe("again-note"), seVe("btn-devolver"), seVe("btn-otra-lista")]).toEqual([false, true, true]);
+  draw.devolverALaLista();
+  expect(ta().value.split("\n").filter(Boolean)).toEqual(["Nora Gil", "Mesa 4", "Carla Paz", "Ana Rojas"]);
+});
+
+it("después de Otro sorteo, una lista pegada se suma, se dice, y Empezar con otra lista deja solo la nueva, con su vuelta (#854)", async () => {
+  const draw = await cambiada(), { app } = await import("../state");
+  app.drawn = { winners: [0], beacon: { round: 2, randomness: "00", signature: "00" } } as never;
+  app.frozen = { names: ["Ana Rojas", "Nora Gil", "Mesa 4"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 2, raffleId: 2n } as never;
+  draw.newDraw("sinGanadores");
+  ta().setSelectionRange(ta().value.length, ta().value.length);
+  await pegarLista("Luis Mamani\nCarla Flores");
+  // Quien llega tarde se suma a quienes quedan: nada se reemplaza solo.
+  expect(ta().value).toBe("Nora Gil\nMesa 4\nLuis Mamani\nCarla Flores");
+  expect(lineaNueva()).toBe("");
+  expect(avisoArriba()).toBe(SUMADOS);
+  expect([seVe("btn-devolver"), seVe("btn-otra-lista")]).toEqual([true, true]);
+  draw.empezarConOtraLista();
+  expect(ta().value).toBe("");
+  expect([seVe("btn-devolver"), seVe("btn-otra-lista"), seVe("btn-recuperar")]).toEqual([false, false, true]);
+  draw.recuperarLista();
+  expect(ta().value).toBe("Nora Gil\nMesa 4\nLuis Mamani\nCarla Flores");
+  // Quedan 2 ya no es cierto: vuelven los botones, y la cuenta vieja no.
+  expect([seVe("again-note"), seVe("btn-devolver"), seVe("btn-otra-lista")]).toEqual([false, true, true]);
+  draw.devolverALaLista();
+  expect(ta().value.split("\n")).toEqual(["Nora Gil", "Mesa 4", "Luis Mamani", "Carla Flores", "Ana Rojas"]);
+});
+
 /** Lo que dejó Cambiar lista está de vuelta: el cuadro, la nota con Devolver a la lista y Cuántos ganan. */
 function volvioLoDeCambiar(): void {
   expect(ta().value).toBe(QUEDAN);
@@ -181,7 +218,19 @@ function seUsoLaNueva(lista: string): void {
   expect(nw()).toBe("3");
 }
 
+/**
+ * Los relojes que deja andando la página de cada prueba (dejar de teclear, salir del cuadro) se apagan con ella: si no, despiertan con la
+ * página de otra prueba y le esconden el aviso.
+ */
+const ponerReloj = globalThis.setTimeout;
+let relojes: Array<ReturnType<typeof setTimeout>> = [];
+
 beforeEach(() => {
+  vi.stubGlobal("setTimeout", (f: () => void, ms?: number) => {
+    const id = ponerReloj(f, ms);
+    relojes.push(id);
+    return id;
+  });
   vi.resetModules();
   sessionStorage.clear();
   history.replaceState(null, "", "/");
@@ -192,6 +241,9 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  for (const r of relojes) clearTimeout(r);
+  relojes = [];
+  vi.unstubAllGlobals();
 });
 
 describe("pegar otra lista después de Cambiar lista", () => {
@@ -282,7 +334,7 @@ describe("pegar otra lista después de Cambiar lista", () => {
     expect(lineaNueva()).toBe("");
   });
 
-  it("con Otro premio, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
+  it("con Otro sorteo, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
     await import("./participants").then((p) => {
       h.p = p;
       p.bindParticipants();

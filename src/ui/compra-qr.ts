@@ -18,6 +18,7 @@ import { type Dialogo, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { type Acompanamiento, type PantallaDeCompra as PantallaDeLaLlama, acompanar, enPantalla } from "./llama-guia";
 import { avanceDeEtapa } from "./llama-guia-estado";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -385,6 +386,7 @@ function pintarCuerpo(v: Ventana, p: PantallaDeCompra, detalle: DetalleDePantall
     img.width = LADO_QR;
     img.height = LADO_QR;
     caja.append(img);
+    seAgranda(img, "banco", p.qr.imagen);
     c.append(caja);
   }
 
@@ -445,6 +447,7 @@ function pintarCuerpo(v: Ventana, p: PantallaDeCompra, detalle: DetalleDePantall
         img.width = LADO_QR_APP;
         img.height = LADO_QR_APP;
         caja.append(img);
+        seAgranda(img, "pagar");
         const abrir = el("a", "cq-enlace", t("pagoAbrirApp"));
         abrir.href = enlaceApp;
         mas.append(caja, abrir);

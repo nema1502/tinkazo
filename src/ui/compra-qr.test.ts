@@ -374,6 +374,25 @@ describe("el QR", () => {
     expect(document.getElementById("marca-del-qr")).toBeNull();
   });
 
+  it("el que se paga con el banco también se toca y se agranda, con la misma imagen (#854)", async () => {
+    vi.useRealTimers();
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+    const { m } = motor(conQr());
+    abrir(m);
+    const img = card()?.querySelector<HTMLImageElement>("img.cq-qr") as HTMLImageElement;
+    expect([img.getAttribute("role"), img.dataset.qrTocar]).toEqual(["button", "banco"]);
+    img.click();
+    const grande = await vi.waitFor(() => document.querySelector<HTMLDialogElement>("dialog.qr-grande[open]") ?? Promise.reject(new Error("cerrado")));
+    expect(grande.querySelector("img")?.getAttribute("src")).toBe(img.getAttribute("src"));
+    grande.close();
+  });
+
   it("al mostrarlo, este navegador lo anota: la orden se recuerda como vista", () => {
     const a = almacen();
     const { m } = motor(conQr());

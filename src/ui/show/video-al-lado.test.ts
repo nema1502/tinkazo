@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_VIDEO_DESCARGA", "1");
   h.hay = h.baja = true;
   h.pedida.mockClear();
-  document.body.innerHTML = `<div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro premio</button></div><details id="mas-resultado"><summary>Más</summary><div class="row"></div></details>`;
+  document.body.innerHTML = `<div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro sorteo</button></div><details id="mas-resultado"><summary>Más</summary><div class="row"></div></details>`;
   document.body.dataset.mundo = "1";
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   app.frozen = { names: NOMBRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7 } as unknown as typeof app.frozen;
@@ -159,12 +159,29 @@ describe("la fila de botones con Ver el video entra entera", () => {
   const columnas = (abajo: HTMLElement): number => Number([...css.matchAll(/^(\.sg-retrato [^{]*) \{ grid-template-columns: repeat\((\d)/gm)].filter(([, cual = ""]) => abajo.matches(cual)).at(-1)?.[2] ?? 3);
 
   it("en el celular parado son dos renglones, con o sin alguien más para sortear", () => {
-    // Compartir ocupa un renglón entero. En el otro van Ver el video, Más y, si están, Otro premio y No está.
+    // Compartir ocupa un renglón entero. En el otro van Ver el video, Más y, si están, Otro sorteo y No está.
     for (const [sigue, ausente] of [[true, true], [true, false], [false, true], [false, false]] as const) {
       expect(columnas(fila("sg-gano sg-retrato", sigue, ausente)), `sigue ${sigue}, ausente ${ausente}`).toBe(2 + Number(sigue) + Number(ausente));
     }
+    // Con Otro sorteo de principal, el que baja al segundo renglón es Compartir: son los mismos lugares.
+    for (const ausente of [true, false]) {
+      const abajo = fila("sg-gano sg-retrato", true, ausente);
+      (abajo.querySelector("#btn-proof") as HTMLElement).className = "ghost";
+      (abajo.querySelector("#btn-again-sin") as HTMLElement).className = "primary otro-sorteo";
+      expect(columnas(abajo), `Otro sorteo, ausente ${ausente}`).toBe(3 + Number(ausente));
+    }
     const suelto = /^(:is\(\.sg-retrato, \.sg-todos\)[^{]*#mas-resultado) \{ grid-column: auto; \}/m.exec(css)?.[1] ?? "";
     for (const c of ["sg-gano sg-retrato", "sg-todos"]) expect(fila(c, false, false).querySelector(suelto)?.id).toBe("mas-resultado");
+  });
+
+  it("en un celular corto, con los cuatro, van más juntos: dos renglones de letra se salían por abajo", () => {
+    const corto = /@media \(max-width: 699px\) and \(max-height: 700px\) \{\n {2}body\[data-mundo\] :is\((.*), #_#_#_\) \{ gap: 2px; padding: 4px 1px; line-height: 1; \}/.exec(css)?.[1] ?? "nada";
+    const van = (abajo: HTMLElement): string[] => [...abajo.querySelectorAll(corto)].map((b) => b.id || b.tagName);
+    expect(van(fila("sg-gano sg-retrato", true, true))).toEqual(["btn-video", "btn-again-sin", "BUTTON", "SUMMARY"]);
+    expect(van(fila("sg-gano sg-retrato", true, false))).toEqual([]);
+    // Con 360 px la palabra más larga, Compartir, tiene la columna más ancha.
+    const angosto = /@media \(max-width: 399px\) \{\n {2}(.*) \{ grid-template-columns: minmax\(0, 1\.25fr\)/.exec(css)?.[1] ?? "nada";
+    expect([true, false].map((ausente) => fila("sg-gano sg-retrato", true, ausente).matches(angosto))).toEqual([true, false]);
   });
 
   it("acostado, lo que dicen puede ir en dos renglones, y con muy poco ancho el video queda adentro de Compartir", () => {

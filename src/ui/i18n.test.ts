@@ -53,20 +53,20 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   });
 
   it("againFew habla de una sola persona, en los dos idiomas", () => {
-    // Nombra el botón como se ve (issue 624): ya no hay uno que se llame Otra lista.
-    expect(T.es.againFew(1)).toBe("Queda una sola persona sin premio: para otro sorteo, tocá Cambiar lista en Más.");
-    expect(T.en.againFew(1)).toBe("Only one person is left without a prize: for another draw, tap Change list under More.");
-    expect(T.es.againFew(1)).toContain(T.es.againNueva as string);
-    expect(T.en.againFew(1)).toContain(T.en.againNueva as string);
-    expect(T.es.turnsAgainFew).toContain(T.es.againNueva as string);
-    expect(T.en.turnsAgainFew).toContain(T.en.againNueva as string);
+    // Nombra el botón como se ve: Otro sorteo, el grande (#854).
+    expect(T.es.againFew(1)).toBe("Queda una sola persona sin premio. Para seguir, tocá Otro sorteo.");
+    expect(T.en.againFew(1)).toBe("Only one person is left without a prize. To go on, tap Another draw.");
+    expect(T.es.againFew(1)).toContain(T.es.againSin as string);
+    expect(T.en.againFew(1)).toContain(T.en.againSin as string);
+    expect(T.es.turnsAgainFew).toContain(T.es.againSin as string);
+    expect(T.en.turnsAgainFew).toContain(T.en.againSin as string);
   });
 
   it("donde Más no se ve (la demo, el ensayo, el stand), la pista no lo nombra: dice solo la acción", () => {
-    expect(T.es.againFew(1, false, true)).toBe("Queda una sola persona sin premio: para otro sorteo, cambiá la lista.");
-    expect(T.en.againFew(1, false, true)).toBe("Only one person is left without a prize: for another draw, change the list.");
-    expect(T.es.againFew(0, false, true)).toBe("Ya ganaron todos los de la lista: para otro premio, cambiá la lista.");
-    expect(T.en.againFew(0, false, true)).toBe("Everyone on the list has already won: for another prize, change the list.");
+    expect(T.es.againFew(1, false, true)).toBe("Queda una sola persona sin premio. Para otro sorteo, cambiá la lista.");
+    expect(T.en.againFew(1, false, true)).toBe("Only one person is left without a prize. For another draw, change the list.");
+    expect(T.es.againFew(0, false, true)).toBe("Ya ganaron todos los de la lista. Para otro sorteo, cambiá la lista.");
+    expect(T.en.againFew(0, false, true)).toBe("Everyone on the list has already won. For another draw, change the list.");
     for (const l of ["es", "en"] as const) {
       for (const texto of [T[l].againFew(1, false, true), T[l].againFew(0, true, true), String(T[l].turnsAgainFewSinMas)]) {
         expect(texto).not.toMatch(/Más|More/);
@@ -80,8 +80,8 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   it("lo que se ve debajo de Cambiar lista explica qué pasa, con el mismo sentido en los dos idiomas", () => {
     expect(T.es.againNuevaDice).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(T.en.againNuevaDice).toBe("Back to the list without those who already won");
-    expect(T.es.againNuevaDiceVacia).toBe("Empezás con la lista vacía");
-    expect(T.en.againNuevaDiceVacia).toBe("You start with an empty list");
+    expect(T.es.againNuevaDiceMisma).toBe("Seguís con la misma gente");
+    expect(T.en.againNuevaDiceMisma).toBe("You keep the same people");
     // La ayuda del botón no promete sumar: pegar una lista de dos nombres sobre la que dejó Cambiar lista la reemplaza.
     expect(T.es.againNuevaTip).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(T.en.againNuevaTip).toBe("Back to the list without those who already won");
@@ -182,8 +182,8 @@ describe("los textos de la lista cuando el cuadro tiene la lista de los equipos 
 
   it("againFew habla de un solo equipo, en los dos idiomas", () => {
     conEquipos();
-    expect(T.es.againFew(1)).toBe("Queda un solo equipo sin premio: para otro sorteo, tocá Cambiar lista en Más.");
-    expect(T.en.againFew(1)).toBe("Only one team is left without a prize: for another draw, tap Change list under More.");
+    expect(T.es.againFew(1)).toBe("Queda un solo equipo sin premio. Para seguir, tocá Otro sorteo.");
+    expect(T.en.againFew(1)).toBe("Only one team is left without a prize. To go on, tap Another draw.");
   });
 
   it("el resumen del sello cuenta equipos, en los dos idiomas", () => {

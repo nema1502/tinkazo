@@ -419,6 +419,7 @@ interface OpcionesDelSorteo {
   video?: (m: ModuloDelVideo) => VideosPosibles;
   /** Se abre directo en el video. */
   alAbrir?: "video";
+  alMostrar?: Paquete["alMostrar"];
 }
 
 type VideosPosibles = Parameters<ModuloDelVideo["paraLaPantalla"]>[0];
@@ -473,6 +474,7 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
       ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
       preparar: async () => aLaPantalla(await prepararSorteo(d, lang, op), lang),
       alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
+      alMostrar: op.alMostrar,
     },
     lang,
   );

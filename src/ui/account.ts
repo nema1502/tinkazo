@@ -20,6 +20,7 @@ import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { type EstadoDeCuenta, con, monedasHtml, planHtml, saldoHtml, tienditaHtml } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -726,6 +727,7 @@ function paint(s: Open): void {
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");
+  seAgranda(qr, "cuenta");
   if (qr) void pintarQr(qr, view.address, 176).then((ok) => ok || qr.remove());
   if (keep) card.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
 }
@@ -739,7 +741,7 @@ function sorteosConPlan(s: Open): number | null {
 
 function drawsHtml(list: Entry[]): string {
   const head = `<section class="acct-sec" aria-labelledby="acct-draws-h"><h3 class="kicker" id="acct-draws-h">${esc(t("histTitle"))}</h3>`;
-  if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p></section>`;
+  if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p><div class="acct-more"><button type="button" class="mini" data-k="all">${esc(t("acctVerMis"))}</button></div></section>`;
   const rows = list
     .slice(0, LAST_DRAWS)
     // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641). En duda sí:
