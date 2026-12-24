@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loQueDice } from "../qr-dicho";
 
 vi.mock("../qr", () => ({ pintarQrDelComprobante: vi.fn(async (img: HTMLImageElement, enlace: string) => {
   img.dataset.enlace = enlace;
+  loQueDice.set(img, enlace);
   return true;
 }) }));
 vi.mock("../../enlace-corto", async (de) => {
@@ -63,6 +65,15 @@ function sortear(premio: string, winners: number[], revelados?: number): void {
 const show = (mas: Partial<ShowQueEmpieza> = {}): ShowQueEmpieza => ({ nombres: NOMBRES, ganadores: [1], premio: "Termo", vistos: [], total: 1, turnos: false, stand: false, ...mas });
 const resultado = (mas: Partial<ResultadoParaVer> = {}): ResultadoParaVer => ({ enlace: Promise.resolve("https://tinkazo.app/verificar.html#x"), corto: false, volverA: $("btn-proof") as HTMLButtonElement, vistos: [0], recien: 0, noEsta: null, ...mas });
 /** El QR ya está dibujado. */
+/** El código agrandado (`../qr-grande.ts`). Sin pantalla no hay `showModal`: se abre a mano. */
+const qrGrande = (): HTMLDialogElement | null => document.querySelector<HTMLDialogElement>("dialog.qr-grande[open]");
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
 const conSuQr = (): Promise<void> => vi.waitFor(() => expect(document.querySelector(".sg-qr:not([hidden], .sg-qr-viene)")).not.toBeNull());
 const golpe = (): boolean | undefined => caraDelShow()?.corona({ nombres: ["Beto Ríos"], personas: [1], desde: null, hace: 0 });
 
@@ -358,13 +369,10 @@ describe("para todos: el teclado, el lector y la voz", () => {
     expect(document.getElementById(id)?.textContent).toBe("Ganó, Termo, Salió entre 5 personas");
   });
 
-  it("el QR se llama como lo que se lee al lado, chico y grande", async () => {
+  it("el QR se llama como lo que se lee al lado", () => {
     abrir();
     const qr = escena()?.querySelector<HTMLButtonElement>(".sg-qr") as HTMLButtonElement;
     expect(qr.getAttribute("aria-label")).toBe("Salió entre 5 personas. Comprobalo. Agrandar el QR");
-    await conSuQr();
-    qr.click();
-    expect(qr.getAttribute("aria-label")).toBe("Salió entre 5 personas. Comprobalo. Achicar el QR");
   });
 
   it("el tabulador da la vuelta adentro de la escena, y con una ventana encima es de ella", () => {
@@ -462,11 +470,12 @@ describe("para todos: el teclado, el lector y la voz", () => {
     escena()?.querySelector<HTMLButtonElement>(".ausente button")?.click();
     await conSuQr();
     qr.click();
+    await vi.waitFor(() => expect(qrGrande()).not.toBeNull());
     expect(escena()?.querySelector("[data-ausente-no]")).not.toBeNull();
-    const cerrado = (): boolean[] => [!qr.classList.contains("sg-grande"), !escena()?.querySelector("[data-ausente-no]"), !mas.open];
-    // La pregunta está antes que el QR en la página, y las dos se cierran antes que Más.
+    const cerrado = (): boolean[] => [qrGrande() === null, !escena()?.querySelector("[data-ausente-no]"), !mas.open];
+    // El QR está encima de todo: se cierra primero. Después la pregunta, y recién después Más.
     tecla("Escape");
-    expect(cerrado().filter(Boolean)).toHaveLength(1);
+    expect(cerrado()).toEqual([true, false, false]);
     tecla("Escape");
     expect(cerrado()).toEqual([true, true, false]);
     tecla("Escape");
@@ -690,16 +699,18 @@ describe("el resultado se queda en la escena", () => {
     pantallaDelShow()?.resultado(show(), resultado({ enlace: new Promise((r) => void (llega = r)) }));
     const qr = escena()?.querySelector<HTMLButtonElement>(".sg-qr") as HTMLButtonElement;
     expect(qr.hidden).toBe(false);
-    // Mientras tanto lleva el dibujo de un QR y no se agranda: taparía el anuncio con un cuadro vacío.
+    // Mientras tanto lleva el dibujo de un QR y no se agranda: todavía no hay qué escanear.
     expect([qr.dataset.ico, qr.getAttribute("aria-disabled")]).toEqual(["qr", "true"]);
     qr.click();
-    expect(qr.classList.contains("sg-grande")).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(qrGrande()).toBeNull();
     llega("https://tinkazo.app/verificar.html#x");
     await conSuQr();
     expect(qr.querySelector("img")?.dataset.enlace).toContain("verificar");
     expect([qr.hidden, qr.dataset.ico, qr.hasAttribute("aria-disabled")]).toEqual([false, undefined, false]);
     qr.click();
-    expect(qr.classList.contains("sg-grande")).toBe(true);
+    await vi.waitFor(() => expect(qrGrande()).not.toBeNull());
+    qrGrande()?.close();
   });
 
   it("si el enlace largo no entra en un QR, su lugar espera al corto sin irse y volver, y si no llega se va", async () => {
@@ -762,7 +773,9 @@ describe("el resultado se queda en la escena", () => {
     const qr = escena()?.querySelector<HTMLButtonElement>(".sg-qr") as HTMLButtonElement;
     expect(qr.querySelector("img")?.dataset.enlace).toContain("verificar");
     qr.click();
-    expect(qr.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(qrGrande()).not.toBeNull());
+    qrGrande()?.close();
+    expect(document.activeElement).toBe(qr);
   });
 });
 

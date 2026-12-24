@@ -447,6 +447,22 @@ describe("con una billetera propia", () => {
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
   });
+
+  it("mientras falta el toque que lo guarda, la principal es Compartir. Al quedar guardado, Otro sorteo vuelve solo a serlo", async () => {
+    h.sesion = { address: "GAAA", aMano: true };
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("aprobar"));
+    const clases = (): string[] => ["btn-proof", "btn-again-sin"].map((id) => document.getElementById(id)?.className ?? "");
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(boton().disabled).toBe(false));
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    boton().click();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+  });
 });
 
 describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
@@ -520,7 +536,7 @@ describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
     h.fin?.();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
     await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
-    // Otro premio: la lista se vuelve a armar y el sorteo de antes ya no está en pantalla.
+    // Otro sorteo: la lista se vuelve a armar y el sorteo de antes ya no está en pantalla.
     const state = await import("../state");
     state.app.frozen = null;
     state.app.drawn = null;

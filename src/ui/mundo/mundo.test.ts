@@ -783,6 +783,68 @@ describe("las ventanas de la página", () => {
 });
 
 describe("Detalles", () => {
+  /** Lo que se puede tocar en Detalles, con lo que dice, en su orden. Los cuadros primero y lo chico al final. */
+  const seOfreceAca = (donde: string): string[] =>
+    [...document.querySelectorAll<HTMLElement>(`#mundo-detalles ${donde} :is(button, a)`)].filter((b) => seVe(b) && b.id !== "mesa-ficha-logo").map((b) => (b.textContent ?? "").trim());
+
+  it("a la vista van cuatro cosas, abajo Ayuda y Para empresas, y chicos los demás: ni uno más (#854)", async () => {
+    await armar(TRES);
+    $("mundo-abrir-detalles").click();
+    expect(seOfreceAca(".mu-azulejos")).toEqual(["Que lo vean en su celular", "Bases", "Sonido: sí", "English"]);
+    expect(seOfreceAca(".mu-enlaces:not(.mu-chicos)")).toEqual(["Ayuda", "Para empresas"]);
+    expect(seOfreceAca(".mu-chicos")).toEqual(["Precios", "Términos", "Seguridad", "Mis sorteos"]);
+  });
+
+  it("el logo es de las empresas: sin una marca puesta su cuadro no va, y quien ya puso la suya la puede cambiar", async () => {
+    await armar(TRES);
+    const css = readFileSync(join(process.cwd(), "src/ui/mundo/despues.css"), "utf8");
+    expect(css).toMatch(/#mundo-detalles:not\(\[data-con-marca\]\) #mesa-ficha-logo,[^{]*\{ display: none !important;/);
+    $("mundo-abrir-detalles").click();
+    expect($("mundo-detalles").hasAttribute("data-con-marca")).toBe(false);
+    document.querySelector<HTMLElement>("#mundo-detalles .mu-cerrar")?.click();
+    $("logo-poner").dataset.iAria = "logoPuestoCuadro";
+    $("mundo-abrir-detalles").click();
+    expect($("mundo-detalles").hasAttribute("data-con-marca")).toBe(true);
+  });
+
+  it.each([["recién sacado, con Deshacer", undefined], ["si el navegador lo borró", "logoPerdido"], ["si no abrió", "logoNoAbrio"], ["si se abre después del sorteo", "logoDespuesAviso"]])("el cuadro del logo sigue %s", async (_, dice) => {
+    await armar(TRES);
+    if (dice) $("logo-poner").dataset.iAria = dice;
+    else delete $("logo-poner").dataset.iAria;
+    $("mundo-abrir-detalles").click();
+    expect($("mundo-detalles").hasAttribute("data-con-marca")).toBe(true);
+  });
+
+  it("los botones que llevan el punto de la invitación leen lo que hay que decir", async () => {
+    await armar(TRES);
+    const { LO_QUE_HAY_QUE_DECIR } = await import("../../juntos/lo-que-hay-que-decir");
+    for (const id of ["mundo-abrir-detalles", "mundo-invitar", "mundo-pantalla-detalles"]) expect($(id).getAttribute("aria-describedby"), id).toBe(LO_QUE_HAY_QUE_DECIR);
+  });
+
+  it("Sonido apaga y prende el sonido, y no toca lo que la persona eligió de la música ni de la vibración", async () => {
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { vibrate: () => true }));
+    await armar(TRES);
+    const { toggleSound, isMuted } = await import("../../sound"), { toggleMusic, musicOn } = await import("../../music"), { setVibracion, vibracionOn } = await import("../../vibrar");
+    $("btn-sound").addEventListener("click", toggleSound);
+    $("btn-music").addEventListener("click", toggleMusic);
+    $("btn-vibrar").addEventListener("click", () => setVibracion(!vibracionOn()));
+    // El evento pone su propia música: quedan solo los golpes del juego.
+    if (musicOn()) toggleMusic();
+    $("mundo-abrir-detalles").click();
+    $("mundo-sonido").click();
+    expect([isMuted(), musicOn(), vibracionOn()]).toEqual([true, false, true]);
+    $("mundo-sonido").click();
+    expect([isMuted(), musicOn(), vibracionOn()]).toEqual([false, false, true]);
+  });
+
+  it("Mis sorteos tiene su puerta acá hasta que la tenga Tu cuenta", async () => {
+    await armar(TRES);
+    $("mundo-abrir-detalles").click();
+    $("mundo-mis-sorteos").click();
+    await turno();
+    expect(location.hash).toBe("#mis-sorteos");
+  });
+
   it("el logo se abre con Detalles cerrada: su ventana es de la página, y debajo de otra no se podría tocar", async () => {
     await armar(TRES);
     let abierta: boolean | null = null;
@@ -797,53 +859,69 @@ describe("Detalles", () => {
     expect(document.activeElement?.id).toBe("mundo-abrir-detalles");
   });
 
-  it("lleva a cómo funciona, los precios, los términos, la seguridad y la opinión: el pie no se ve en el mundo", async () => {
+  it("lleva a los precios, los términos, la seguridad y las empresas, y Ayuda a cómo funciona y a la opinión: el pie no se ve en el mundo", async () => {
     await armar(TRES);
     $("mundo-abrir-detalles").click();
-    const enlaces = (): string[][] => [...document.querySelectorAll<HTMLAnchorElement>("#mundo-detalles a")].map((a) => [a.textContent ?? "", a.getAttribute("href") ?? ""]);
+    const enlaces = (donde = "#mundo-detalles"): string[][] => [...document.querySelectorAll<HTMLAnchorElement>(`${donde} a`)].map((a) => [a.textContent ?? "", a.getAttribute("href") ?? ""]);
     const delPie = (clave: string): string => document.querySelector(`footer [data-i="${clave}"]`)?.getAttribute("href") ?? "no está";
-    const van = ["navComo", "navPrecios", "navEmpresas", "navTerminos", "navSeguridad", "navFeedback"].map(delPie);
+    const van = ["navEmpresas", "navPrecios", "navTerminos", "navSeguridad"].map(delPie);
     expect(enlaces().map(([, a]) => a)).toEqual(van);
-    expect(enlaces().map(([dice]) => dice)).toEqual(["Cómo funciona", "Precios", "Para empresas", "Términos", "Seguridad", "Contanos qué mejorar"]);
+    expect(enlaces().map(([dice]) => dice)).toEqual(["Para empresas", "Precios", "Términos", "Seguridad"]);
     // Sin campañas prendidas no se ve en ningún lado: la copia lleva la misma marca (`src/styles.css`).
     expect(document.querySelector("#mundo-detalles a[data-campana-enlace]")?.textContent).toBe("Para empresas");
     $("mundo-idioma").click();
-    expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "For companies", "Terms", "Security", "Tell us what to improve"]);
+    expect(enlaces().map(([dice]) => dice)).toEqual(["For companies", "Pricing", "Terms", "Security"]);
+    await import("./como");
+    $("mundo-ver-como").click();
+    await turno();
+    expect(enlaces("#mundo-como-se-usa")).toEqual([["How it works", delPie("navComo")], ["Tell us what to improve", delPie("navFeedback")]]);
   });
 
-  it("en la demostración no ofrece Cómo se usa, que ahí no se abre", async () => {
-    await armar(TRES);
-    $("mundo-abrir-detalles").click();
-    expect($("mundo-ver-como").hidden).toBe(false);
-    for (const f of soltar) f();
+  it("en la demostración Ayuda también se abre, sin ofrecer otro ejemplo", async () => {
     history.replaceState(null, "", "/?demo=race");
     await armar(TRES);
+    await import("./como");
     $("mundo-abrir-detalles").click();
-    expect($("mundo-ver-como").hidden).toBe(true);
+    $("mundo-ver-como").click();
+    await turno();
+    expect($("mundo-como-se-usa").hasAttribute("open")).toBe(true);
+    expect($("mundo-como-ejemplo").hidden).toBe(true);
   });
 });
 
 describe("tu gente", () => {
   const linea = (): string => document.querySelector(".mu-g-arriba .mu-linea > span")?.textContent ?? "";
 
-  it("Que lo vean en su celular está a la vista con sus palabras, en la compu y en el celular, y es el botón de siempre", async () => {
-    for (const w of [1366, 390]) {
-      ancho = w;
-      const m = await armar(TRES, false), boton = $("btn-invitar");
-      m.montarMundo(NADA);
+  it("Jugar varias veces está con las otras formas de armar la lista, si se ofrece en la página (#854)", async () => {
+    await armar(TRES);
+    const varias = $("mundo-varias"), deSiempre = $<HTMLButtonElement>("btn-varias"), abierto = vi.fn();
+    expect(varias.closest(".mu-formas")).not.toBeNull();
+    expect(varias.textContent).toBe("Jugar varias veces");
+    deSiempre.addEventListener("click", (e) => {
+      e.stopImmediatePropagation();
+      abierto();
+    }, true);
+    const ponerse = async (si: boolean): Promise<void> => {
+      deSiempre.hidden = !si;
+      document.dispatchEvent(new Event("tinkazo:momento"));
       await turno();
-      expect(boton.parentElement?.className, String(w)).toBe("mu-g-arriba");
-      expect(boton.textContent).toBe("Que lo vean en su celular");
-      expect(boton.nextElementSibling?.className).toBe("mu-linea");
-      // Al irse vuelve a su lugar, al lado de la lista.
-      m.desmontarMundo();
-      expect(boton.closest("#lista-cab")).not.toBeNull();
-      soltar = soltar.slice(1);
-      for (const f of soltar) f();
-      soltar = [];
-    }
-    const css = readFileSync(join(process.cwd(), "src/ui/mundo/ventanas.css"), "utf8");
-    expect(css).toMatch(/\.mu-g-arriba #btn-invitar:not\(\[hidden\]\) \{ display: flex;/);
+    };
+    await ponerse(false);
+    expect(varias.hidden).toBe(true);
+    await ponerse(true);
+    deSiempre.disabled = false;
+    await ponerse(true);
+    expect(varias.hidden).toBe(!(await import("../../modos/bandera")).modesVisible());
+    varias.click();
+    expect(abierto).toHaveBeenCalledOnce();
+  });
+
+  it("invitar no se repite en Tu gente: está en Detalles, y en la compu también arriba", async () => {
+    await armar(TRES);
+    expect($("btn-invitar").closest(".mu-g-arriba")).toBeNull();
+    expect(seVe($("mundo-pantalla"))).toBe(true);
+    $("mundo-abrir-detalles").click();
+    expect($("mundo-pantalla-detalles").textContent).toBe("Que lo vean en su celular");
   });
 
   it("en el ejemplo no se ofrece sumar gente ni editar la lista, que no se puede: va Sortear con mi lista, hasta que se sella", async () => {
@@ -885,8 +963,11 @@ describe("tu gente", () => {
   it("en la cabecera de la lista, que acá no se ve, no queda nada para tocar sin su botón en el mundo", async () => {
     await armar(TRES);
     // La lista en grande tiene el suyo (mundo-gente-grande). Si se suma otro a esa cabecera, el mundo tiene que darle un lugar.
-    expect([...$("lista-cab").querySelectorAll("button, a, input, select")].map((b) => b.id)).toEqual(["btn-sala"]);
+    expect([...$("lista-cab").querySelectorAll("button, a, input, select")].map((b) => b.id)).toEqual(["btn-sala", "btn-invitar"]);
     expect($("mundo-gente-grande")).not.toBeNull();
+    // Que lo vean en su celular: con la lista abierta, y sellada (`detalles-despues.ts`).
+    expect($("mundo-pantalla-detalles")).not.toBeNull();
+    expect($("mundo-invitar")).not.toBeNull();
   });
 
   it("varias personas separadas con comas entran todas, con vuelta atrás, y lo que no es un nombre queda en el campo", async () => {

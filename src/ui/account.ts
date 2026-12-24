@@ -20,6 +20,7 @@ import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { type EstadoDeCuenta, con, monedasHtml, planHtml, saldoHtml, tienditaHtml } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -701,6 +702,7 @@ function paint(s: Open): void {
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");
+  seAgranda(qr, "cuenta");
   if (qr) void pintarQr(qr, view.address, 176).then((ok) => ok || qr.remove());
   if (keep) card.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
 }

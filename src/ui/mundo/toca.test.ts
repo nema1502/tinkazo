@@ -4,7 +4,7 @@ import { queToca, queVaAlLado, type Lectura } from "./toca";
 
 /** Qué dice la tecla después de sellar (#773): siempre una sola acción, y siempre la de un botón que ya existe. */
 const lectura = (mas: Partial<Lectura> = {}): Lectura => ({
-  revelado: false, clase: "sorteo", lanzar: { texto: "Lanzar el sorteo", apagado: true, deSiempre: true }, falta: false, reponiendo: false, volviendo: false, sigue: null, faltaGuardar: false, guardaSolo: false, varios: false, enDuda: false, faltaPagar: false, pagoSinVer: false, alcanza: true, ...mas,
+  revelado: false, clase: "sorteo", lanzar: { texto: "Lanzar el sorteo", apagado: true, deSiempre: true }, falta: false, reponiendo: false, volviendo: false, sigue: null, faltaGuardar: false, guardaSolo: false, varios: false, enDuda: false, faltaPagar: false, pagoSinVer: false, alcanza: true, conRecibo: false, ...mas,
 });
 const listo = { texto: "Lanzar el sorteo", apagado: false, deSiempre: true };
 
@@ -41,10 +41,17 @@ describe("con el resultado", () => {
     expect(queToca(salio({ sigue: "Polera", varios: true }))).toEqual({ dice: { clave: "elQueSigue", premio: "Polera" }, hace: "btn-again-sin" });
     expect(queToca(salio({ sigue: "" })).dice).toEqual({ clave: "otroMasSale" });
   });
-  it("si no queda ninguno, otro premio. Sin gente para otro, la lista", () => {
-    // El mismo botón que en Ganaron, con su mismo nombre (`../../i18n.ts`). Empezar con otra lista es otra cosa, y lo dice.
-    expect(queToca(salio({}))).toEqual({ dice: { clave: "againSin" }, hace: "btn-again-sin" });
+  it("si no queda ninguno, Otro sorteo. Sin gente para otro, el mismo botón vuelve a la lista", () => {
+    expect(tx("otroSorteo")).toBe("Otro sorteo");
+    expect(queToca(salio({}))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
     expect(queToca(salio({ alcanza: false }))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-nueva" });
+  });
+  it("con el resultado para comprobar, va al lado, después de Compartir. Con premios por salir o en duda, no", () => {
+    expect(queVaAlLado(salio({ conRecibo: true }))).toEqual(["todos", "mandar", "comprobar"]);
+    expect(queVaAlLado(salio({ conRecibo: true, clase: "turnos" }))).toEqual(["todos", "mandar", "comprobar", "deNuevo"]);
+    expect(queVaAlLado(salio({ conRecibo: true, sigue: "Bici" }))).toEqual([]);
+    expect(queVaAlLado(salio({ conRecibo: true, enDuda: true }))).toEqual([]);
+    expect(queVaAlLado(salio({ conRecibo: true, clase: "ensayo" }))).not.toContain("comprobar");
   });
   it("si falta guardar, eso es lo primero, y con premios por salir va al lado", () => {
     const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false };
@@ -54,7 +61,7 @@ describe("con el resultado", () => {
   });
   it("si se guarda solo en cuanto se pueda, la tecla sigue con lo suyo y Guardar queda al lado para probar ya", () => {
     const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false }, espera = { guardaSolo: true, lanzar };
-    expect(queToca(salio(espera))).toEqual({ dice: { clave: "againSin" }, hace: "btn-again-sin" });
+    expect(queToca(salio(espera))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
     expect(queVaAlLado(salio(espera))).toEqual(["todos", "mandar", "guardar"]);
     expect(queToca(salio({ ...espera, sigue: "Bici" })).hace).toBe("btn-again-sin");
     expect(queVaAlLado(salio({ ...espera, sigue: "Bici" }))).toEqual(["guardar"]);
@@ -71,7 +78,7 @@ describe("con el resultado", () => {
   });
   it("si lo grabado no coincide no se ofrece mostrarlo ni mandarlo: esos botones no harían nada", () => {
     expect(queVaAlLado(salio({ enDuda: true, varios: true }))).toEqual([]);
-    expect(queToca(salio({ enDuda: true, clase: "amigo" }))).toEqual({ dice: { clave: "againSin" }, hace: "btn-again-sin" });
+    expect(queToca(salio({ enDuda: true, clase: "amigo" }))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-sin" });
     expect(queVaAlLado(salio({ enDuda: true, clase: "amigo" }))).toEqual([]);
   });
   it("la demo invita a hacerlo con tu lista, y al lado va otro juego", () => {

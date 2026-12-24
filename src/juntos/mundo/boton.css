@@ -1,0 +1,5 @@
+/* El cuadro de Detalles que abre la pantalla para proyectar (`boton.ts`). Donde está el botón Pantalla de la cabecera, sobra. Con algo que
+   decirle a quien organiza sí va: es el que lleva el punto (`../invitar.css`). */
+@media (min-width: 700px) and (min-height: 481px), (min-width: 1100px) { body:not(:has(#btn-invitar.jv-aviso:not([hidden]))) .mu-azulejo#mundo-pantalla-detalles { display: none; } }
+/* Con la lista sellada ya está la invitación, con las mismas palabras: queda una sola. */
+[data-sellado]:has(#mundo-invitar:not([hidden])) .mu-azulejo#mundo-pantalla-detalles { display: none; }

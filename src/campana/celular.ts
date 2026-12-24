@@ -1991,6 +1991,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (temporizadorAlta !== null) window.clearTimeout(temporizadorAlta);
       if (temporizadorRefresco !== null) window.clearTimeout(temporizadorRefresco);
       window.clearTimeout(relojDelTrozo);
+      window.clearTimeout(plegadoDeDolares.reloj);
       soltarLaCalma?.();
     },
   };

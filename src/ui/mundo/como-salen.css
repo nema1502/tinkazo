@@ -23,3 +23,5 @@
 @media (max-width: 359px) { .mu-salen { gap: 6px; margin-inline: -10px; padding-inline: 6px; } .mu-sale { gap: 6px; padding-inline: 6px; } .mu-sale-dice small { --ico-lado: 14px; gap: 3px; letter-spacing: -.03em; } }
 @media (max-height: 480px) { .mu-salen { min-height: 56px; margin-bottom: 2px; padding-top: 6px; } .mu-sale { min-height: 52px; padding-block: 4px 5px; } .mu-sale-dibujo { height: 44px; } .mu-pantallita { height: 36px; } }
 @media (forced-colors: active) { .mu-sale[aria-pressed="true"] { outline: 3px solid; } }
+/* En una pantalla muy baja la tecla de Ayuda va al lado del título: con todas sus palabras, en un renglón. */
+@media (max-height: 480px) and (min-width: 560px) { #mundo-como-ejemplo#mundo-como-ejemplo { width: auto; padding: 0 16px; } }

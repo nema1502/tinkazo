@@ -9,9 +9,10 @@ import { isTurnOrder } from "../../modos/turnos";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
 import { app } from "../../state";
-import { verATodos } from "../draw";
+import { comprobanteDeAhora, verATodos } from "../draw";
 import { secondsToRound } from "../freeze";
 import { CAMBIO_EL_DE_TODOS } from "../juego-por-premio";
+import { quedanPremios } from "../lo-que-sigue";
 import { listaBloqueada } from "../participants";
 import { AVISO_SIN_CUENTA, sinCuentaElegido } from "../sin-cuenta";
 import { sinSelloAhora } from "../sin-sello-textos";
@@ -87,7 +88,7 @@ export function leerElSorteo(): Lectura {
     falta: secondsToRound() > 0 && lanzar?.disabled !== false,
     reponiendo: seEstaReponiendo(),
     volviendo: app.frozen?.raffleId !== undefined && estadoDeLaCuenta().estado === "retomando",
-    sigue: revelado() && sin?.classList.contains("primary") ? (faltan[0]?.premio ?? "") : null,
+    sigue: revelado() && quedanPremios() ? (faltan[0]?.premio ?? "") : null,
     faltaGuardar: FALTA_TOCAR.has(grabacion) && lanzar?.disabled === false,
     guardaSolo: grabacion === "pendiente" && lanzar?.disabled === false,
     enDuda: app.drawn?.noCoincide === true,
@@ -95,6 +96,7 @@ export function leerElSorteo(): Lectura {
     faltaPagar: pagosEn(":is(.pendiente, .vencido)"),
     pagoSinVer: pagosEn(".sin-consulta"),
     alcanza: seOfrece(sin),
+    conRecibo: comprobanteDeAhora() !== "",
   };
 }
 
@@ -202,13 +204,15 @@ export function montarDespues(op: {
     guardar: () => $("btn-draw")?.click(),
     todos,
     mandar: () => $("btn-proof")?.click(),
+    // Con el toque recién dado: el navegador no frena la pestaña nueva.
+    comprobar: () => void window.open(comprobanteDeAhora(), "_blank", "noopener"),
     otro: () => $(leerElSorteo().alcanza ? "btn-again-sin" : "btn-again-nueva")?.click(),
     otroJuego: op.otroJuego,
     deNuevo: () => $("btn-replay")?.click(),
   };
-  const ICONOS: Record<AlLado, string> = { pagar: "regalo", verPagos: "regalo", guardar: "descargar", todos: "equipos", mandar: "compartir", otro: "otra", otroJuego: "juego", deNuevo: "ver" };
+  const ICONOS: Record<AlLado, string> = { pagar: "regalo", verPagos: "regalo", guardar: "descargar", todos: "equipos", mandar: "compartir", comprobar: "registro", otro: "otra", otroJuego: "juego", deNuevo: "ver" };
   const queDice = (que: AlLado, l: Lectura): string =>
-    que === "pagar" ? t("plBoton") : que === "verPagos" ? tx("pagos") : que === "guardar" ? l.lanzar.texto : que === "todos" ? (bajando ? tx("abriendo") : l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : t("pantallaBtn")) : que === "mandar" ? t("cmpMandar") : que === "deNuevo" ? tx(que) : que === "otro" ? tx(l.alcanza ? "againSin" : "otroSorteo") : t("ensOtroJuego");
+    que === "pagar" ? t("plBoton") : que === "verPagos" ? tx("pagos") : que === "guardar" ? l.lanzar.texto : que === "todos" ? (bajando ? tx("abriendo") : l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : t("pantallaBtn")) : que === "mandar" ? t("cmpMandar") : que === "deNuevo" || que === "comprobar" ? tx(que) : que === "otro" ? tx("otroSorteo") : t("ensOtroJuego");
   let ladoPintado = "";
   function pintarElLado(l: Lectura, puedeVolver: string): void {
     const van = !cerrada() ? [] : (op.stand?.alLado(l) ?? queVaAlLado(l).map((q): BotonDelLado => ({ id: `mundo-lado-${q.toLowerCase()}`, ico: ICONOS[q], dice: queDice(q, l), toca: alLado[q] }))), ahora = JSON.stringify([getLang(), puedeVolver, van.map((q) => q.dice)]);
@@ -356,7 +360,7 @@ export function montarDespues(op: {
     // Lo que hay que saber de este sorteo, en una línea: es un ejemplo, o quedó sin sello.
     // Sin cuenta, la franja de la página queda detrás del lugar (mundo.css la saca): lo que decía se lee acá, y para entrar está el
     // botón de la cabecera.
-    // Otro premio saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
+    // Otro sorteo saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
     const sin = !sellado && !op.stand && !enLaCompu() && $("again-note")?.style.display === "block" ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? tx("ejemplo") : sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : sinCuentaElegido() && !ya ? t("sinCuentaLinea") : "";
     if (nota.textContent !== sin) {
       nota.textContent = sin;
@@ -369,7 +373,8 @@ export function montarDespues(op: {
   const dejarDeOir = oirLaNoche(op.pedir);
   // Lo que cambia solo en los botones y las líneas de la página, con la lista sellada.
   const ojo = new MutationObserver(op.pedir);
-  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
+  // El QR sale cuando el resultado ya se puede comprobar.
+  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "qr-box", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
     const el = $(id);
     if (el) ojo.observe(el, { attributes: true, attributeFilter: ["disabled", "style", "class", "data-grabacion", "hidden"], childList: true, characterData: true, subtree: id !== "winner-box" });
   }

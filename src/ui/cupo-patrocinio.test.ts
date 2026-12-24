@@ -1037,7 +1037,7 @@ describe("contando el evento entero como uno", () => {
     (app.drawn as unknown as { revelados: number }).revelados = 2;
     llega();
     expect(texto("cupo-siguiente")).toBeNull();
-    // El último a la vista: el botón pasa a ser Otro premio, y la línea se entera por él, sin otra lectura.
+    // El último a la vista: el botón pasa a ser Otro sorteo, y la línea se entera por él, sin otra lectura.
     (app.drawn as unknown as { revelados: number }).revelados = 3;
     boton.className = "ghost";
     await esperar();

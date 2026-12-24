@@ -1,6 +1,6 @@
 /* El modo stand adentro del mundo (#773, stand.ts). Los colores y las curvas son los de mundo.css. Cuelga de `body[data-stand="1"]`, y
    sin él no cambia nada. El QR va siempre en negro sobre blanco, en su marco: se lee igual de día, de noche y desde lejos. */
-body[data-mundo-vivo][data-stand="1"] :is(header :is(#mesa-ficha-modo, #wallet-box), .mu-escena > .mu-repisa:not(.mu-salieron), #btn-invitar, #mundo-gente-grande, .mu-formas, .mu-micro, #mundo-detalles :is(#mesa-ficha-logo, #mesa-ficha-bases, #mundo-varias, #premio-campo)) { display: none !important; }
+body[data-mundo-vivo][data-stand="1"] :is(header :is(#mesa-ficha-modo, #wallet-box), .mu-escena > .mu-repisa:not(.mu-salieron), #mundo-gente-grande, .mu-formas, .mu-micro, #mundo-detalles :is(#mesa-ficha-logo, #mesa-ficha-bases, #premio-campo)) { display: none !important; }
 body[data-mundo-vivo][data-stand="1"]:not([data-mundo-salio]) .mu-escena > .mu-repisa.mu-repisa { display: none; }
 /* Otra ronda: la página de siempre se esconde mientras arranca. Acá el lugar sigue. */
 body[data-mundo-vivo][data-stand-arrancando="1"] main #sec-participants#sec-participants { display: block !important; }

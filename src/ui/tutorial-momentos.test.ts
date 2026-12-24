@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 
 /**
- * C\u00f3mo se usa con la herramienta por momentos (#626, parte 6): tres pasos, como los momentos, y ninguno nombra Otro premio
+ * C\u00f3mo se usa con la herramienta por momentos (#626, parte 6): tres pasos, como los momentos, y ninguno nombra Otro sorteo
  * (los varios premios salen uno tras otro con un solo sello). Sin la bandera, las cuatro tarjetas de siempre.
  */
 vi.mock("../contar", () => ({ contar: () => undefined }));
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 describe("C\u00f3mo se usa por momentos", () => {
-  it("con la bandera son tres tarjetas, en los dos idiomas, y ninguna nombra Otro premio", async () => {
+  it("con la bandera son tres tarjetas, en los dos idiomas, y ninguna nombra Otro sorteo", async () => {
     for (const lang of ["es", "en"] as const) {
       await abrir(true, lang);
       const tarjetas = aLaVista();

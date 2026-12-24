@@ -3,7 +3,6 @@
 body[data-mundo] :is(.sala.sg-todos:not(.sg-amigo), #_#_) { background: #0e0a18; }
 .sg-todos > :is(.sg-titulo, .sg-tabla) { position: relative; z-index: 4; }
 body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) { color: var(--sg-oro); text-shadow: 0 .07em 0 #7a5410, 0 .2em .6em rgb(255 210 77 / .35); }
-body[data-mundo] :is(.sg-todos .sg-entre, #_#_) { text-shadow: 0 0 .4em #0e0a18; }
 
 .sg-noche, .sg-mundo, .sg-disparo { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .sg-mundo { inset: -3%; background: center / cover no-repeat; filter: brightness(.5) saturate(1.15); }
