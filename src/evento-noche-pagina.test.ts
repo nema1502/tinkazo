@@ -29,6 +29,8 @@ const h = vi.hoisted(() => ({
   delHistorial: false,
   /** Los números que la página no pudo comprobar: la cadena no contestó por ellos. */
   sinRed: new Set<string>(),
+  /** El número público de estos no llegó: no se pudo rehacer quién ganó. */
+  sinRonda: new Set<string>(),
   /** Los números cuya lista no es la sellada: no cuadran. */
   malos: new Set<string>(),
   /** Cómo sale la lectura del contrato: entera, cortada por el tope de lectura, o con error. */
@@ -78,16 +80,16 @@ vi.mock("./protocol/verificacion", async (orig) => {
       const sinCadena: Revision = {
         veredicto: "sin-red",
         motivos: [],
-        falta: "sin-cadena",
+        falta: h.sinRonda.has(String(p.id)) ? "sin-ronda" : "sin-cadena",
         ancla,
         nombres: [...p.names],
         huella: s?.listHash ?? "0".repeat(64),
         ronda: p.round,
-        firma: "ab".repeat(48),
-        firmaOk: true,
+        firma: h.sinRonda.has(String(p.id)) ? null : "ab".repeat(48),
+        firmaOk: !h.sinRonda.has(String(p.id)),
         semilla: "cd".repeat(32),
         k: 1,
-        ganadores: [0],
+        ganadores: h.sinRonda.has(String(p.id)) ? [] : [0],
         registro: null,
         fuente: "estado",
         historial: null,
@@ -184,7 +186,10 @@ async function abrirEvento(o: {
   delHistorial?: boolean;
   ids?: number[];
   sinRed?: number[];
+  sinRonda?: number[];
   malos?: number[];
+  /** Quién dice el enlace que ganó: si no se da, quien sale de verdad. */
+  dice?: string;
   lectura?: "entera" | "cortada" | "falla";
   historial?: unknown;
   demorarHistorial?: boolean;
@@ -198,7 +203,8 @@ async function abrirEvento(o: {
   h.historial = o.historial ?? null;
   h.historialDemorado = o.demorarHistorial === true;
   h.delHistorial = o.delHistorial === true;
-  h.sinRed = new Set((o.sinRed ?? []).map(String));
+  h.sinRed = new Set([...(o.sinRed ?? []), ...(o.sinRonda ?? [])].map(String));
+  h.sinRonda = new Set((o.sinRonda ?? []).map(String));
   h.malos = new Set((o.malos ?? []).map(String));
   const ids = o.ids ?? [5];
   for (const id of ids) h.sellos.set(String(id), { organizer: ANA, listHash: huella(id), round: 30_000_000 + id, sealedAt: T0 + (id - 5) * 600 });
@@ -212,7 +218,7 @@ async function abrirEvento(o: {
     net: "testnet",
     contract: CONTRATO,
     id: String(id),
-    ganadores: [(o.listas?.[id] ?? NOMBRES)[0] as string],
+    ganadores: [o.dice ?? ((o.listas?.[id] ?? NOMBRES)[0] as string)],
   });
   const hash = await encodeEvento(o.titulo, ids.map(sorteo), o.otras ?? []);
   history.replaceState(null, "", `/evento.html${o.consulta}${hash.startsWith("#") ? hash : `#${hash}`}`);
@@ -340,6 +346,71 @@ describe("la página del evento con la noche a la vista", () => {
     await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche), { timeout: 20_000 });
     expect(document.getElementById("ev-detalle")?.textContent).toContain(TEXTOS_DE_LA_NOCHE.es.evDetalleNoche as string);
     h.desde = 0;
+  });
+});
+
+describe("quién ganó en la página del evento", () => {
+  const gano = (): string => [...document.querySelectorAll(".ev-gana")].map((p) => p.textContent ?? "").join(" ");
+  /** Guarda todo nombre que la página haya escrito como ganador, aunque lo saque después. */
+  function mirarQuien(): string[] {
+    const vistos: string[] = [];
+    const ojo = new MutationObserver(() => vistos.push(...[...document.querySelectorAll(".ev-gana b, .ev-gana bdi")].map((b) => b.textContent ?? "")));
+    ojo.observe(document.body, { childList: true, subtree: true });
+    return vistos;
+  }
+
+  it("con un sorteo que no cuadra no se escribe a nadie, ni mientras se mira", async () => {
+    const vistos = mirarQuien();
+    await abrirEvento({ titulo: "Meetup", consulta: "", malos: [5], todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict bad"), { timeout: 20_000 });
+    expect(gano()).toBe(T.es.evSinQuienMal);
+    expect(vistos).toEqual([]);
+    // En rojo no dice que en Prueba sale igual de justo.
+    expect(document.getElementById("ev-detalle")?.textContent).not.toContain(T.es.netTestHint);
+  });
+
+  it("con dos sorteos y uno cambiado, el honesto dice quién ganó y el otro no", async () => {
+    const vistos = mirarQuien();
+    await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], malos: [6], listas: { 6: ["Zoe Rocha", "Beto Mamani"] }, todos: [raffle(5, 0), raffle(6, 600)] });
+    await vi.waitFor(() => expect(gano()).toContain(T.es.evSinQuienMal), { timeout: 20_000 });
+    await vi.waitFor(() => expect(gano()).toContain("Ana Quispe"));
+    expect(vistos).not.toContain("Zoe Rocha");
+  });
+
+  it("si el enlace dice que ganó otra persona, ese nombre no se escribe nunca", async () => {
+    const vistos = mirarQuien();
+    await abrirEvento({ titulo: "Meetup", consulta: "", dice: "Nora Choque", todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(gano()).toBe(T.es.evSinQuienMal), { timeout: 20_000 });
+    expect(vistos).toEqual([]);
+  });
+
+  it("si el número público no llegó, dice que todavía no se pudo comprobar, sin un nombre", async () => {
+    const vistos = mirarQuien();
+    await abrirEvento({ titulo: "Meetup", consulta: "", sinRonda: [5], todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(gano()).toBe(T.es.evSinQuienRed), { timeout: 20_000 });
+    expect(vistos).toEqual([]);
+  });
+
+  it("otro sorteo con la misma lista se cuenta sin rojo: qué se sorteó y un botón para verlo", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0), { ...raffle(6, 600), listHash: huella(5), prize: "Termo" }] });
+    await vi.waitFor(() => expect(titular()).toBe(T.es.evTituloSellos), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    const tarjeta = document.querySelector(".ev-sorteo") as HTMLElement;
+    expect(tarjeta.textContent).toContain("Premio: Termo, para 1 persona");
+    expect(tarjeta.innerHTML).not.toContain("\u26a0");
+    const boton = tarjeta.querySelector<HTMLAnchorElement>(".ev-otro a.ghost");
+    expect(boton?.textContent).toBe(String(T.es.otroVer).replace("{id}", "6"));
+    const { decodeProof } = await import("./protocol/proof");
+    expect(await decodeProof(new URL(boton?.href ?? "").hash)).toMatchObject({ id: "6", names: NOMBRES, prize: "Termo" });
+  });
+
+  it("un enlace que llegó cortado dice que está incompleto y cómo seguir, sin acusar a nadie", async () => {
+    history.replaceState(null, "", "/evento.html#zH4sIAAAA");
+    await montarPagina("evento.html");
+    await import("./evento");
+    await vi.waitFor(() => expect(titular()).toBe(T.es.vNoProof), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    expect(document.getElementById("ev-detalle")?.textContent).toBe(T.es.vNoProofDetail);
   });
 });
 

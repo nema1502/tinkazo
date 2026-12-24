@@ -509,6 +509,18 @@ describe("lo que va en la foto", () => {
     expect(f.tituloDeMuchos).toBeUndefined();
   });
 
+  it("un evento: con un premio por lugar, cada persona va con el suyo, en el orden en que salieron", () => {
+    const de3 = { ...sorteoGrande(1, 3), prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" };
+    const con3 = { ...de3, ganadores: de3.names.slice(0, 3) }, [a, b, c] = con3.ganadores;
+    const f = fotoDeEvento("es", "Meetup", [con3]);
+    expect(f.filas.map((x) => [x.nombre, x.premio])).toEqual([[c, "Termo"], [b, "Polera"], [a, "Bici"]]);
+    expect(f.filas.map((x) => x.quienes?.map((q) => q.premio))).toEqual([["Termo"], ["Polera"], ["Bici"]]);
+    // Si no entran todos, un renglón por sorteo, y cada quien igual levanta lo suyo.
+    const muchos = fotoDeEvento("es", "Meetup", [con3, ...Array.from({ length: 12 }, (_, i) => sorteoGrande(i + 2, 3))]);
+    expect(muchos.filas[0]?.premio).toBe("Termo, Polera y Bici");
+    expect(muchos.filas[0]?.quienes?.map((q) => q.premio)).toEqual(["Bici", "Polera", "Termo"].slice(0, muchos.filas[0]?.quienes?.length));
+  });
+
   it("un evento: los sorteos van en el orden en que salieron, no en el que se sumaron", () => {
     const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(2, 3), id: "753" }, { ...sorteoGrande(1, 3), id: "750" }]);
     expect(f.filas.map((x) => x.premio)).toEqual(["Premio 1", "Premio 2"]);

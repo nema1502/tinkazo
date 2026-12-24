@@ -18,6 +18,7 @@ export const evento: Pagina = ({ t }) => ({
         <h1 id="ev-veredicto-t">Revisando los sorteos</h1>
         <p class="lead" id="ev-detalle"></p>
         <p class="note" id="ev-aviso" style="display:none"></p>
+        ${tx(t, "a", "sPegarOtro", "s-tecla", ' id="s-pegar-otro" href="/sorteo-verificable.html#comprobar" hidden')}
       </section>
       ${gente([5, 6], "s-ev-gente")}
     </div>

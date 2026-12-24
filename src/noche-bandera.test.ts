@@ -92,7 +92,7 @@ describe("los textos que prometen la noche", () => {
         const v = TEXTOS_DE_LA_NOCHE[l][k];
         expect(typeof v, `${l}.${k}`).toBe("string");
         const s = v as string;
-        expect(s, `${l}.${k}`).toMatch(l === "es" ? /esa noche/ : /that night/);
+        expect(s, `${l}.${k}`).toMatch(l === "es" ? /ese día/ : /that day/);
         expect(s, `${l}.${k}`).not.toMatch(/[;«»·—→]/);
         // eslint-disable-next-line no-control-regex
         if (l === "en") expect(s, `${l}.${k}`).toMatch(/^[\x20-\x7e]*$/);

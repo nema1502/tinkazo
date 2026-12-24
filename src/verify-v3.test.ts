@@ -632,7 +632,8 @@ describe("lo que no es un evento", () => {
 
   it("un enlace roto dice lo de siempre, y tampoco lo baja", async () => {
     await montar("siempre", "#zzzz");
-    await vi.waitFor(() => expect(clase()).toMatch(/bad/), { timeout: 20_000 });
+    // En amarillo: le falta una parte, y eso no es una trampa.
+    await vi.waitFor(() => expect(clase()).toMatch(/partial/), { timeout: 20_000 });
     expect([$("verdict-title").textContent, h.bajo]).toEqual([T.es.vNoProof, 0]);
   });
 });

@@ -92,6 +92,31 @@ describe("compartir el evento", () => {
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
   });
 
+  it("manda el enlace corto si este aparato ya lo tiene, y abrir la página no le pide nada a nadie", async () => {
+    const pedidos = vi.fn(async () => new Response("", { status: 503 }));
+    vi.stubGlobal("fetch", pedidos);
+    const antes = location.href;
+    history.replaceState(null, "", "/evento.html?lang=es#abc");
+    const corto = "https://tinkazo.app/c/Ab3dE6gH";
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const enlaces = await import("./enlace-corto");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    try {
+      enlazarCompartir(b, () => "Feria");
+      expect(pedidos).not.toHaveBeenCalled();
+      vi.spyOn(enlaces, "cortoGuardado").mockReturnValue({ corto } as never);
+      b.click();
+      await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+      const texto = decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "");
+      expect(texto.endsWith(` ${corto}`)).toBe(true);
+      expect(texto).not.toContain("evento.html");
+    } finally {
+      history.replaceState(null, "", antes);
+    }
+  });
+
   it("con la noche apagada, Compartir y Copiar enlace mandan la dirección sin ese parámetro y con todo lo demás", async () => {
     const antes = location.href;
     history.replaceState(null, "", "/evento.html?lang=en&noche=0&theme=dark#abc");

@@ -22,11 +22,16 @@ const h = vi.hoisted(() => ({
   sellos: [] as unknown[],
   /** El contrato ya no guarda el sorteo: lo atestigua el historial de la transacción de su sello. */
   delHistorial: false,
+  /** Los otros sellos no llegan hasta que la prueba los suelta. */
+  demora: null as Promise<void> | null,
 }));
 
 vi.mock("./stellar/seals", async (orig) => ({
   ...(await orig<typeof import("./stellar/seals")>()),
-  sealsOf: async () => ({ raffles: h.sellos, truncated: false }),
+  sealsOf: async () => {
+    await h.demora;
+    return { raffles: h.sellos, truncated: false };
+  },
 }));
 const OFICIAL = contratosOficiales("testnet").find((c) => c.vigente);
 const CONTRATO = OFICIAL?.contractId as string;
@@ -204,6 +209,54 @@ describe("Comprobar con la noche a la vista", () => {
     setLang("en");
     await vi.waitFor(() => expect(noche().textContent).toContain("Draw 2 of 3 of this event"), { timeout: 20_000 });
     expect(noche().textContent).toContain(TEXTOS_DE_LA_NOCHE.en.nocheTitulo);
+  });
+});
+
+describe("otro sorteo con la misma lista", () => {
+  const titular = (): string => document.getElementById("verdict-title")?.textContent ?? "";
+  const detalle = (): string => document.getElementById("verdict-detail")?.textContent ?? "";
+  const otra = (id: number, en: number, mas: Partial<ChainRaffle> = {}): ChainRaffle => ({ ...raffle(id, en), listHash: huella(5), prize: "Termo", ...mas });
+  /** Todos los colores por los que pasó el cartel. */
+  function colores(): string[] {
+    const vistos: string[] = [];
+    new MutationObserver(() => vistos.push(clase())).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return vistos;
+  }
+  afterEach(() => void (h.demora = null));
+
+  it("el cartel nunca dice que cuadra todo para desdecirse después, y cuenta qué se sorteó en el otro, con un botón para verlo", async () => {
+    const vistos = colores();
+    let soltar = (): void => undefined;
+    h.demora = new Promise<void>((s) => (soltar = s));
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600)] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toBe(T.es.vMirandoOtros), { timeout: 20_000 });
+    expect(clase()).toBe("verdict working");
+    soltar();
+    await vi.waitFor(() => expect(clase()).toBe("verdict partial"));
+    expect(vistos).not.toContain("verdict ok");
+    expect(titular()).toBe(T.es.vVerdictSealedAgain);
+    expect(detalle()).toContain("Premio: Termo, para 1 persona");
+    const boton = await vi.waitFor(() => { const a = document.querySelector<HTMLAnchorElement>("#verdict-otros a"); expect(a).not.toBeNull(); return a as HTMLAnchorElement; });
+    expect(boton.textContent).toBe(String(T.es.otroVer).replace("{id}", "6"));
+    const { decodeProof } = await import("./protocol/proof");
+    expect(await decodeProof(new URL(boton.href).hash)).toMatchObject({ id: "6", names: NOMBRES, prize: "Termo", round: 30_000_006 });
+  });
+
+  it("con varios, dice cuántos y el botón lleva a la lista de todos", async () => {
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600), otra(7, 900)] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toContain(String(T.es.otroVarios).replace("{n}", "2")), { timeout: 20_000 });
+    await vi.waitFor(() => expect(document.querySelector("#verdict-otros button")?.textContent).toBe(T.es.otroVerTodos));
+    expect(document.querySelector("#verdict-otros a")).toBeNull();
+  });
+
+  it("si los otros sellos no llegan, no se queda esperando: a los dos segundos y medio dice lo comprobado", async () => {
+    h.demora = new Promise<void>(() => undefined);
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict working"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 6_000 });
+    expect(document.body.dataset.sellos).toBe("vencidos");
   });
 });
 
