@@ -145,8 +145,8 @@ a.mu-azulejo { text-decoration: none; }
 #mundo-detalles .pasar-confirma > #pasar-oficial-confirma-ir { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
 .mu-numero-del-sorteo { width: fit-content; margin: 0 0 12px; padding: 6px 14px; border-radius: 12px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 19px; font-weight: 900; -webkit-user-select: text; user-select: text; }
 .mu-numero-del-sorteo[hidden] { display: none; }
-.mu-de-despues { margin-bottom: 12px; }
-#mundo-detalles[data-sellado] :is(#mesa-ficha-logo, #mesa-ficha-bases, #mundo-varias, #premio-campo) { display: none !important; }
+.mu-de-despues { display: contents; }
+#mundo-detalles:not([data-con-marca]) #mesa-ficha-logo, #mundo-detalles[data-sellado] :is(#mesa-ficha-logo, #mesa-ficha-bases, #premio-campo) { display: none !important; }
 body[data-mundo-vivo] main #sec-participants #mundo-detalles #rules-text { max-height: 40dvh; margin: 12px 0 0; padding: 12px; overflow: auto; border: 0; border-radius: 14px; background: var(--mu-hundido); color: var(--mu-tinta); font-size: 16px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 
 /* La cuenta de la tarjeta del juego: primero se va la tarjeta y después entra el 3. */

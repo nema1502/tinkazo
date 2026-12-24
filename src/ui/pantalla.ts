@@ -13,6 +13,7 @@ import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlac
 import { REESCRIBIR_HASTA_MS, anotarQrMostrado, delSello, escriturasQueQuedan, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { pintarQrDelComprobante } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
 import { datosDeLaEspera, versionDe, type DatosEspectador } from "./espectador-enlace";
@@ -301,6 +302,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     if (!sigue(mia)) return;
     const listo = ahora && img ? await pintarQrDelComprobante(img, ahora, lado) : false;
     if (listo) ultimo = ahora;
+    seAgranda(img, "comprobar");
     if (!listo && primero) back.querySelector(".pantalla-qr")?.remove();
     ajustar();
     if (!listo || !img) return;

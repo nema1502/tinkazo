@@ -253,7 +253,7 @@ describe("el sitio", () => {
   it("las ventanas con estilos propios que la persona pide los vuelven a pedir y los esperan: nada del sello, del show ni del resultado", () => {
     const esperan: string[] = [];
     // Tienen sus propias hojas: esperarlas sirve. El paso de la cuenta no, y por eso no está en la lista.
-    for (const f of ["ingreso/entrada", "ingreso/cuenta", "ui/account", "ui/sumar-sorteos", "ui/logo-ventana", "ui/vitrina/vitrina"]) expect(traeEstilos(join(SRC, `${f}.ts`)), f).toBe(true);
+    for (const f of ["ingreso/entrada", "ingreso/cuenta", "ui/account", "ui/sumar-sorteos", "ui/logo-ventana", "ui/vitrina/vitrina", "ui/qr-grande"]) expect(traeEstilos(join(SRC, `${f}.ts`)), f).toBe(true);
     for (const f of readdirSync(SRC, { recursive: true, encoding: "utf8" })) {
       if (!f.endsWith(".ts") || f.endsWith(".test.ts") || f.endsWith(".d.ts") || f === "carga-con-salida.ts") continue;
       const nombre = f.split("\\").join("/");
@@ -267,6 +267,7 @@ describe("el sitio", () => {
       'ui/cuenta-lista-flujo.ts Promise.all([ import("./pago-paquete"',
       'ui/ficha.ts import("./vitrina/vitrina"',
       'ui/logo-ficha.ts import("./logo-ventana"',
+      'ui/qr-tocar.ts import("./qr-grande"',
       'ui/sala.ts import("../juntos/mundo/pantalla"',
       "ui/wallet-ui.ts carga",
       'ui/wallet-ui.ts import("../ingreso/cuenta"',

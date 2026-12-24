@@ -249,7 +249,12 @@ describe("el QR y quien llega", () => {
     expect(document.body.hasAttribute("data-mundo-tele")).toBe(false);
     expect(document.querySelector(".mu-hoja")?.hasAttribute("inert")).toBe(false);
     expect(seVe($("mundo-stand-qr"))).toBe(true);
+    // El cartel agranda el código y nada más: para la sala, con quienes se suman, está la tecla.
+    expect($("mundo-stand-qr").dataset.qrTocar).toBe("");
     $("mundo-stand-qr").click();
+    await turno();
+    expect($("stand-sala").classList.contains("grande")).toBe(false);
+    $("sala-grande").click();
     await turno();
     expect($("stand-sala").classList.contains("grande")).toBe(true);
   });

@@ -26,6 +26,7 @@ import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { lugarDelProximoShow, numeroDelPremio, ordenDeMuestra } from "../orden-de-premios";
 import { pintarQrDelComprobante } from "../qr";
+import { seAgranda } from "../qr-tocar";
 import { SELECTOR } from "../recomendar";
 import { cerrarTira } from "./carta-juego";
 import { premioSellado } from "../juego-por-premio";
@@ -128,7 +129,7 @@ const hayVentana = (): boolean => document.querySelector(VENTANA) !== null;
 /** Escape cierra de a una cosa: primero lo que se abrió sobre la escena. Devuelve si había algo. */
 function recoger(raiz: HTMLElement): boolean {
   if (cerrarTira() || olvidarElSegundoToque()) return true;
-  const encima = raiz.querySelector<HTMLButtonElement>(".sg-qr.sg-grande, [data-ausente-no], .sg-falta-no");
+  const encima = raiz.querySelector<HTMLButtonElement>("[data-ausente-no], .sg-falta-no");
   if (encima) {
     encima.click();
     return true;
@@ -883,7 +884,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   linea.hidden = true;
   c.raiz.append(x, linea);
   const grabacion = seguirLaGrabacion(c.raiz, guardarElRenglon(c, linea));
-  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight), papel: NOCHE });
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight, esRetrato(innerWidth, innerHeight)), papel: NOCHE });
   if (logo) {
     c.soltar.push(() => logo.soltar?.());
     const sitio = nodo("div", "sg-logo");
@@ -917,7 +918,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   return grabacion;
 }
 
-/** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda. */
+/** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda (`../qr-tocar.ts`). */
 function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   const b = boton("sg-qr"), img = nodo("img"), letra = nodo("span", "sg-qr-letra"), sinSello = sinSelloAhora(app.frozen);
   // Sin sello no se puede comprobar, y lo dice con las mismas palabras de siempre.
@@ -927,12 +928,11 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   b.classList.add("pantalla-qr");
   img.alt = "";
   // Su nombre es lo que se lee al lado, y después lo que hace: quien maneja con la voz dice lo que ve.
-  const llamarlo = (hace: string): void => b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), hace].filter(Boolean).join(". "));
-  llamarlo(ts("agrandar"));
-  b.setAttribute("aria-expanded", "false");
+  b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), ts("agrandar")].filter(Boolean).join(". "));
   b.append(img, letra);
+  seAgranda(b, "comprobar");
   // Su lugar está desde que salen los botones, y el dibujo llega cuando está el enlace: nada aparece ni se corre después (#705).
-  // Mientras tanto lleva el dibujo de un QR y no se toca: agrandado taparía el anuncio con un cuadro vacío.
+  // Mientras tanto lleva el dibujo de un QR y no se agranda: todavía no hay qué escanear.
   b.hidden = enDuda();
   b.classList.add("sg-qr-viene");
   b.dataset.ico = "qr";
@@ -949,7 +949,7 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
     b.hidden = true;
     if (c.raiz.isConnected) guardarleElLugar(false);
   };
-  const lado = (): number => (b.classList.contains("sg-grande") ? Math.round(Math.min(innerWidth * 0.78, innerHeight * 0.72)) : Math.round(img.parentElement?.clientHeight || 120));
+  const lado = (): number => Math.round(img.parentElement?.clientHeight || 120);
   const pintar = async (): Promise<boolean> => {
     // Con módulos enteros y a su medida: achicado por el navegador no lo lee ningún celular.
     if (!enlace || !(await pintarQrDelComprobante(img, enlace, Math.max(96, lado()))) || enDuda()) return false;
@@ -978,13 +978,6 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
     // El enlace largo de una lista grande no entra en un QR: su lugar espera al corto, y si no llega se va.
     if (!entra && mia === vuelta) sinQr();
   };
-  b.addEventListener("click", () => {
-    if (b.classList.contains("sg-qr-viene")) return;
-    const grande = b.classList.toggle("sg-grande");
-    b.setAttribute("aria-expanded", String(grande));
-    llamarlo(ts(grande ? "achicar" : "agrandar"));
-    void pintar();
-  });
   const medir = c.medir;
   c.medir = () => {
     medir();

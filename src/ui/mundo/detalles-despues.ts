@@ -1,14 +1,14 @@
-import { enEnsayo } from "../../ensayo-modo";
 import { t } from "../../i18n";
 import type { Pace } from "../../state";
 import { etiquetaDelRitmo } from "../duracion";
+import { esCelular } from "../mandar";
 import { boton, nodo } from "./piezas";
 import { tx } from "./textos";
 import type { Ventana } from "./ventana";
 
 /**
- * Lo que vive en Detalles con la lista sellada (#773): la lista cerrada, las bases, el sello, el registro, que lo vean en su
- * celular, cambiar la lista, pasar a Oficial y cómo se ve el show. Cada azulejo dice lo mismo que el botón de siempre y lo toca: los de la página
+ * Lo que vive en Detalles con la lista sellada (#773): que lo vean en su celular, las bases, los premios pagados, pasar a Oficial, la
+ * duración, el sello y el registro. Cada azulejo dice lo mismo que el botón de siempre y lo toca: los de la página
  * siguen donde estaban, escondidos, con sus ids y su lógica de cuándo se ofrecen.
  */
 export interface DetallesDespues {
@@ -20,7 +20,8 @@ interface Azulejo {
   id: string;
   /** El botón de la página. */
   de: string;
-  ico: string;
+  /** Con su dibujo va en un cuadro. Sin él, chico y abajo. */
+  ico?: string;
   cuando: Cuando;
   /** Lo que dice, si no es lo que dice el de siempre. */
   dice?: () => string;
@@ -42,32 +43,31 @@ const elRitmo = (): string => {
   return r?.value ? etiquetaDelRitmo(r.value as Pace).replace(/(\d+) (s|min)/, "$1\u00a0$2") : "";
 };
 
+/**
+ * Lo que sirve en cada momento, y nada más (#854). La lista cerrada está en Tu gente, copiar y el correo en Compartir, cambiar la lista en
+ * Otro sorteo, la música y la vibración en Sonido, y opinar en Ayuda.
+ */
 const AZULEJOS: readonly Azulejo[] = [
-  { id: "mundo-lista-cerrada", de: "btn-sala-sellada", ico: "candado", cuando: "siempre", dice: () => tx("listaCerrada") },
   { id: "mundo-invitar", de: "btn-invitar", ico: "celular", cuando: "siempre", dice: () => t("jvInvitar") },
-  { id: "mundo-bases-mandar", de: "btn-rules-mandar", ico: "bases", cuando: "antes", seQueda: true },
-  { id: "mundo-bases-copiar", de: "btn-rules", ico: "copiar", cuando: "antes", seQueda: true },
-  { id: "mundo-sello", de: "btn-sello-espera", ico: "candado", cuando: "siempre", dice: () => t("selloVer") },
-  { id: "mundo-registro", de: "btn-registro", ico: "registro", cuando: "salio" },
-  { id: "mundo-copiar", de: "btn-copy", ico: "copiar", cuando: "salio", seQueda: true },
-  { id: "mundo-correo", de: "btn-email", ico: "correo", cuando: "salio" },
-  { id: "mundo-en-vivo", de: "btn-ver-en-vivo", ico: "qr", cuando: "salio" },
+  // Donde no se puede invitar, el código para verlo en vivo.
+  { id: "mundo-en-vivo", de: "btn-ver-en-vivo", ico: "qr", cuando: "salio", si: () => !seOfrece($("btn-invitar")) },
+  // Las bases son para otra persona: en el celular se mandan, y en la compu se copian para pegarlas en la invitación.
+  { id: "mundo-bases-mandar", de: "btn-rules-mandar", ico: "bases", cuando: "antes", si: esCelular, seQueda: true },
+  { id: "mundo-bases-copiar", de: "btn-rules", ico: "bases", cuando: "antes", si: () => !esCelular(), seQueda: true },
   { id: "mundo-ver-pagos", de: "pagos-box", ico: "regalo", cuando: "salio", dice: () => tx("pagos") },
   { id: "mundo-oficial", de: "btn-pasar-oficial", ico: "oficial", cuando: "salio", dice: () => t("switchToLive"), seQueda: true },
-  { id: "mundo-otra-lista", de: "btn-again-nueva", ico: "lista", cuando: "salio" },
-  { id: "mundo-musica", de: "btn-music", ico: "volumen", cuando: "siempre", seQueda: true },
   { id: "mundo-ritmo", de: "pace", ico: "contador", cuando: "antes", seQueda: true, dice: () => tx("ritmo", { ritmo: elRitmo() }) },
-  { id: "mundo-para-compartir", de: "btn-compartir", ico: "ampliar", cuando: "siempre", seQueda: true },
-  { id: "mundo-vibrar", de: "btn-vibrar", ico: "celular", cuando: "siempre", seQueda: true },
-  // El final del ejemplo guiado: quien lo hizo para entender cómo se usa sigue por acá.
-  { id: "mundo-como", de: "ens-como", ico: "ayuda", cuando: "salio", si: enEnsayo },
-  { id: "mundo-opinar", de: "feedback-fin", ico: "opinar", cuando: "salio" },
+  // Para quien quiere comprobar cómo se guardó: chicos, en una línea.
+  { id: "mundo-sello", de: "btn-sello-espera", cuando: "siempre", dice: () => t("selloVer") },
+  { id: "mundo-registro", de: "btn-registro", cuando: "salio" },
 ];
 
-export function montarDetallesDespues(detalles: Ventana, op: { mover: (pieza: HTMLElement | null, a: HTMLElement, antesDe?: Node | null) => void; verPagos: () => void; alCerrar: () => void; signal: AbortSignal }): DetallesDespues {
-  const caja = nodo("div", "mu-azulejos mu-de-despues"), numero = nodo("p", "mu-numero-del-sorteo");
+export function montarDetallesDespues(detalles: Ventana, azulejos: HTMLElement, op: { mover: (pieza: HTMLElement | null, a: HTMLElement, antesDe?: Node | null) => void; verPagos: () => void; alCerrar: () => void; signal: AbortSignal }): DetallesDespues {
+  const caja = nodo("div", "mu-azulejos mu-de-despues"), numero = nodo("p", "mu-numero-del-sorteo"), chicos = nodo("div", "mu-enlaces mu-chicos");
   caja.id = "mundo-azulejos-despues";
-  detalles.cuerpo.prepend(numero, caja);
+  detalles.cuerpo.prepend(numero);
+  azulejos.prepend(caja);
+  azulejos.after(chicos);
   // Si no se pueden copiar las bases, el texto queda a la vista para copiarlo a mano: va acá, que es donde se mira.
   op.mover($("rules-text"), detalles.cuerpo);
   let estado = { sellado: false, revelado: false };
@@ -95,16 +95,16 @@ export function montarDetallesDespues(detalles: Ventana, op: { mover: (pieza: HT
     for (const ms of [80, 1800]) setTimeout(pintar, ms);
   };
   const botones = AZULEJOS.map((a) => {
-    const b = boton("mu-azulejo", a.ico, a.id);
+    const b = boton(a.ico ? "mu-azulejo" : "", a.ico, a.id);
     b.append(nodo("b"));
     b.addEventListener("click", () => tocar(a));
-    caja.append(b);
+    (a.ico ? caja : chicos).append(b);
     return [a, b] as const;
   });
 
   function pintar(): void {
     const { sellado, revelado } = estado;
-    caja.hidden = !sellado;
+    caja.hidden = chicos.hidden = !sellado;
     detalles.caja.toggleAttribute("data-sellado", sellado);
     if (!sellado) {
       numero.hidden = true;
@@ -131,7 +131,7 @@ export function montarDetallesDespues(detalles: Ventana, op: { mover: (pieza: HT
       pintar();
       return $("mundo-oficial")?.focus({ preventScroll: true });
     }
-    if (!detalles.cuerpo.contains(pregunta)) op.mover(pregunta, detalles.cuerpo, caja.nextSibling);
+    if (!detalles.cuerpo.contains(pregunta)) op.mover(pregunta, detalles.cuerpo, chicos);
     if (!detalles.abierta()) {
       op.alCerrar();
       detalles.abrir();

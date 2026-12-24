@@ -167,7 +167,7 @@ describe("recargar vuelve al mismo lugar", () => {
       guardar(ahora);
       const { app } = await armar(), { repetirLoQuePaso } = await import("../../juntos/puente"), oido: string[] = [];
       const visto = (ahora as { drawn?: { revelados: number } }).drawn?.revelados;
-      await hasta(() => expect(tecla()).toBe(visto === undefined ? "Ver el juego" : visto === 1 ? "El que sigue: Polera" : "Otro premio"));
+      await hasta(() => expect(tecla()).toBe(visto === undefined ? "Ver el juego" : visto === 1 ? "El que sigue: Polera" : "Otro sorteo"));
       repetirLoQuePaso(app.frozen, { empieza: (_s, n) => void oido.push(`empieza ${n}`), mostro: (_s, n) => void oido.push(`mostro ${n}`) });
       expect(app.drawn?.juntosDesde).toBe((ahora as { drawn?: { juntosDesde?: number } }).drawn?.juntosDesde);
       for (const f of soltar) f();
@@ -181,7 +181,7 @@ describe("recargar vuelve al mismo lugar", () => {
   it("con todos, otro sorteo, y al lado verlos y mandarlo", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     expect(salieron()).toEqual([`${TERCERO}: Termo`, `${SEGUNDO}: Polera`, `${PRIMERO}: Bici`]);
     expect(alLado()).toEqual(["Ver a todos", "Mandar"]);
   });
@@ -189,7 +189,7 @@ describe("recargar vuelve al mismo lugar", () => {
   it("si todavía no se pudo guardar, Guardar el sorteo queda al lado para probar ya, y la tecla sigue con lo suyo", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     // Como lo deja la página cuando la red no anduvo (`alQuedarPorGuardar`).
     const lanzar = $<HTMLButtonElement>("btn-draw"), toco = vi.fn();
     lanzar.addEventListener("click", toco);
@@ -197,7 +197,7 @@ describe("recargar vuelve al mismo lugar", () => {
     lanzar.textContent = "Guardar el sorteo";
     lanzar.disabled = false;
     await hasta(() => expect(alLado()).toEqual(["Ver a todos", "Mandar", "Guardar el sorteo"]));
-    expect(tecla()).toBe("Otro premio");
+    expect(tecla()).toBe("Otro sorteo");
     $("mundo-lado-guardar").click();
     expect(toco).toHaveBeenCalledTimes(1);
     // Mientras se guarda no se vuelve a ofrecer.
@@ -250,7 +250,7 @@ describe("recargar vuelve al mismo lugar", () => {
     contestar(true);
     await hasta(() => expect(salieron()).toEqual([`${TERCERO}: Termo`, `${SEGUNDO}: Polera`, `${PRIMERO}: Bici`]));
     expect(document.querySelector(".mu-nota")?.textContent).toBe("");
-    expect(tecla()).toBe("Otro premio");
+    expect(tecla()).toBe("Otro sorteo");
   }));
 
   it("si al final el número no cierra, se suelta: queda la lista sellada, y se sortea como siempre", () => comprobarTarda(async (contestar) => {
@@ -277,7 +277,7 @@ describe("recargar vuelve al mismo lugar", () => {
     const names = Array.from({ length: 40 }, (_, i) => `Persona ${i + 1}`), { bytesToHex } = await import("../../protocol/quicknet"), { listHash } = await import("../../protocol/canonical");
     guardar({ sello: sello({ names, listHash: bytesToHex(listHash(names)), numWinners: 35, prize: "Termo" }), firma: quicknet.signature, drawn: { revelados: 35 } });
     const { app } = await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     expect(salieron()).toEqual((app.drawn?.winners ?? []).slice(5).map((i) => `${names[i]}: Termo`));
   });
 
@@ -349,9 +349,9 @@ describe("volver a sortear desde otra página del sitio", () => {
   });
 
   it.each([
-    ["al recargar", "reload", PRECIOS, TERMINADO, "Otro premio"],
-    ["al volver atrás", "back_forward", PRECIOS, TERMINADO, "Otro premio"],
-    ["al volver de entrar con Google", "navigate", "https://accounts.example.org/", TERMINADO, "Otro premio"],
+    ["al recargar", "reload", PRECIOS, TERMINADO, "Otro sorteo"],
+    ["al volver atrás", "back_forward", PRECIOS, TERMINADO, "Otro sorteo"],
+    ["al volver de entrar con Google", "navigate", "https://accounts.example.org/", TERMINADO, "Otro sorteo"],
     ["si todavía no se guardó", "navigate", PRECIOS, { ...TERMINADO, sello: sello({ raffleId: "7" }) }, "Guardar el sorteo"],
   ])("%s, el sorteo terminado sigue ahí", async (_, tipo, de, noche, dice) => {
     llegar(tipo, de);
@@ -377,7 +377,7 @@ describe("alguien no estaba", () => {
     $("mundo-volver").click();
     await hasta(() => expect(salieron()).toEqual([`${TERCERO}: Termo`, `${SEGUNDO}: Polera`, `${PRIMERO}: Bici`]));
     expect(app.drawn?.winners).toEqual([4, 11, 3]);
-    expect(tecla()).toBe("Otro premio");
+    expect(tecla()).toBe("Otro sorteo");
   });
 
   it("si se cambió la lista o el premio, volver pregunta antes: eso se pierde", async () => {
@@ -429,7 +429,7 @@ describe("alguien no estaba", () => {
   it("No está pregunta en el mismo lugar antes de sortear su premio de nuevo", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     const { app } = await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     document.querySelector<HTMLElement>("#mundo-salieron .mu-salio")?.click();
     expect($("mundo-persona").textContent).toContain(TERCERO);
     const caja = document.querySelector<HTMLElement>("#mundo-persona .ausente");
@@ -448,7 +448,7 @@ describe("otro premio, con quienes quedan", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     const { app } = await armar(), nota = (): string => document.querySelector(".mu-nota")?.textContent ?? "";
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     expect(nota()).toBe("");
     const toca = vi.fn();
     $("btn-again-sin").addEventListener("click", toca, { once: true });
@@ -519,7 +519,7 @@ describe("alguien volvió con el reemplazo ya sorteado", () => {
       [{ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 }, falto: TERCERO, lugar: 2, enlace: "" }],
     );
     const estado = await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     document.querySelector<HTMLElement>("#mundo-salieron .mu-salio:last-child")?.click();
     return estado;
   }
@@ -593,7 +593,7 @@ describe("al cerrar lo que tapaba la página", () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
     (await import("../show/show")).montarElShow();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("sec-draw").style.display = "none";
     $("mundo-lado-todos").click();
     expect(document.querySelector(".sg")).not.toBeNull();
@@ -622,7 +622,7 @@ describe("al cerrar lo que tapaba la página", () => {
       guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
       await armar();
       (await import("../show/show")).montarElShow();
-      await hasta(() => expect(tecla()).toBe("Otro premio"));
+      await hasta(() => expect(tecla()).toBe("Otro sorteo"));
       const { T } = await import("../../i18n"), aviso = (): HTMLElement | null => document.getElementById("compartir-aviso");
       // Lo que hace `main.ts` con el botón de siempre.
       const { shareProof } = await import("../draw");
@@ -680,7 +680,7 @@ describe("si la escena de quien ganó no está", () => {
     await hasta(() => expect(document.body.hasAttribute("data-mundo-vivo")).toBe(true));
     (await import("../freeze")).resumeFrozen({ names: LISTA, listHash: HUELLA, sealedAt: 1, prize: PREMIOS, round: quicknet.round, numWinners: 3 });
     retomarElResultado({ beacon: { round: quicknet.round, signature: quicknet.signature, randomness: "" }, winners: [4, 11, 3], revelados: 3 });
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     newDraw("ausente", 2);
     expect(await loQueOye(app)).toEqual([[null, 0], [TERCERO, 3]]);
   }));
@@ -688,7 +688,7 @@ describe("si la escena de quien ganó no está", () => {
   it("si el resultado sale sin ella, el foco va a la tecla y no se pierde", () => sinLaEscena(noBaja, async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     const { app } = await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     // La hoja del mundo esconde el resultado de siempre, con sus botones.
     $("sec-draw").style.display = "none";
     (document.activeElement as HTMLElement | null)?.blur();
@@ -699,18 +699,18 @@ describe("si la escena de quien ganó no está", () => {
   it("Ver a todos la vuelve a pedir y se abre en el mismo toque", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("mundo-lado-todos").click();
     await hasta(() => expect(document.querySelector(".sg")).not.toBeNull());
     expect(document.body.hasAttribute("data-mundo-vivo")).toBe(true);
     document.querySelector<HTMLElement>(".sg-x")?.click();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
   });
 
   it("si no baja, Ver a todos deja la página de siempre, entera, con el resultado a la vista", () => sinLaEscena(noBaja, async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("mundo-lado-todos").click();
     await hasta(() => expect(document.body.hasAttribute("data-mundo-vivo")).toBe(false));
     expect(document.body.dataset.mundo).toBeUndefined();
@@ -760,13 +760,13 @@ describe("si la escena de quien ganó no está", () => {
   it("si tarda, el lugar sigue ahí y se abre sola en ese mismo toque", () => tarda(async (llegar, abrio) => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("mundo-lado-todos").focus();
     $("mundo-lado-todos").click();
     // Lo dice el botón que se tocó, con el foco en él. La tecla sigue con lo suyo, y se puede tocar.
     await hasta(() => expect(alLado()).toEqual(["Abriendo", "Mandar"]));
     expect(document.activeElement?.id).toBe("mundo-lado-todos");
-    expect(tecla()).toBe("Otro premio");
+    expect(tecla()).toBe("Otro sorteo");
     expect($<HTMLButtonElement>("mundo-sigue").disabled).toBe(false);
     expect($("sig-aviso").textContent).toBe("Abriendo");
     // Una red lenta no es una red cortada: se espera bastante más que lo que tarda en bajar.
@@ -793,7 +793,7 @@ describe("si la escena de quien ganó no está", () => {
   it("si no llega nunca queda la página de siempre, y la escena que llega tarde no se le pone encima", () => tarda(async (llegar, abrio) => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     acortar((await import("./despues")).TOPE_DE_LA_ESCENA_MS);
     $("mundo-lado-todos").click();
     await hasta(() => expect(document.body.hasAttribute("data-mundo-vivo")).toBe(false));
@@ -870,7 +870,7 @@ describe("lo que se ofrece después", () => {
   async function salio(): Promise<void> {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
   }
 
   it("Pasar a Oficial está en Detalles, y pregunta ahí mismo", async () => {
@@ -936,44 +936,33 @@ describe("lo que se ofrece después", () => {
 });
 
 describe("lo que se ofrece en Detalles", () => {
-  it("Correo no queda ofrecido sin a dónde ir, como cuando el resultado está en duda", async () => {
+  const cuadros = (): string[] => [...document.querySelectorAll<HTMLElement>("#mundo-azulejos-despues button")].filter((b) => !b.hidden).map((b) => b.id);
+
+  it("con el sorteo terminado va solo lo que sirve ahí: lo demás está donde se usa (#854)", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
-    const enlace = $<HTMLAnchorElement>("btn-email"), abrir = (): boolean => {
-      document.querySelector<HTMLElement>("#mundo-detalles[open] .mu-cerrar")?.click();
-      $("mundo-abrir-detalles").click();
-      return $("mundo-correo").hasAttribute("hidden");
-    };
-    enlace.href = "mailto:?subject=x";
-    enlace.removeAttribute("aria-disabled");
-    expect(abrir()).toBe(false);
-    enlace.setAttribute("aria-disabled", "true");
-    expect(abrir()).toBe(true);
-    enlace.removeAttribute("aria-disabled");
-    enlace.removeAttribute("href");
-    expect(abrir()).toBe(true);
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
+    const invitar = $("btn-invitar"), vivo = $("btn-ver-en-vivo");
+    invitar.hidden = false;
+    vivo.hidden = false;
+    $("mundo-abrir-detalles").click();
+    expect(cuadros().filter((id) => id !== "mundo-oficial")).toEqual(["mundo-invitar"]);
+    for (const id of ["mundo-lista-cerrada", "mundo-copiar", "mundo-correo", "mundo-otra-lista", "mundo-musica", "mundo-vibrar", "mundo-para-compartir", "mundo-como", "mundo-opinar"]) expect(document.getElementById(id), id).toBeNull();
+    document.querySelector<HTMLElement>("#mundo-detalles .mu-cerrar")?.click();
+    // Donde no se puede invitar, el código para verlo en vivo: uno de los dos, nunca los dos.
+    invitar.hidden = true;
+    $("mundo-abrir-detalles").click();
+    expect(cuadros().filter((id) => id !== "mundo-oficial")).toEqual(["mundo-en-vivo"]);
   });
 
-  it("al terminar un ejemplo, ¿Cómo se usa? sigue a un toque de Detalles. En un sorteo de verdad no está", async () => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+  it("esperando, las bases van una sola vez: en el celular se mandan y en la compu se copian", async () => {
+    guardar({ sello: sello() });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Ver el juego"));
     $("mundo-abrir-detalles").click();
-    expect($("mundo-como").hidden).toBe(true);
-    document.querySelector<HTMLElement>("#mundo-detalles .mu-cerrar")?.click();
-    const { marcarEnsayo } = await import("../../ensayo-modo"), toco = vi.fn();
-    try {
-      marcarEnsayo(true);
-      $("ens-como").addEventListener("click", toco);
-      $("mundo-abrir-detalles").click();
-      expect($("mundo-como").hidden).toBe(false);
-      expect($("mundo-como").textContent).toBe("¿Cómo se usa?");
-      $("mundo-como").click();
-      expect(toco).toHaveBeenCalledTimes(1);
-    } finally {
-      marcarEnsayo(false);
-    }
+    expect(cuadros().filter((id) => id.startsWith("mundo-bases"))).toHaveLength(1);
+    // El sello es para quien lo quiere mirar: chico, abajo.
+    expect($("mundo-sello").closest(".mu-chicos")).not.toBeNull();
   });
 });
 
@@ -981,7 +970,7 @@ describe("la cara de antes", () => {
   it("lo de siempre sigue en la página, con sus ids, y la hoja del mundo lo esconde", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
-    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     for (const id of ["sec-frozen", "sec-draw", "btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "winner-cards"]) expect(document.querySelectorAll(`#${id}`), id).toHaveLength(1);
     const hoja = readFileSync(join(process.cwd(), "src/ui/mundo/despues.css"), "utf8");
     for (const que of ["#sec-frozen", "#sec-draw", ".demo-banner", ".ensayo-banda"]) expect(hoja.split("{")[0], que).toContain(que);

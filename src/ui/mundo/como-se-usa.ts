@@ -1,18 +1,22 @@
+import { sinGrabar } from "../../ensayo-modo";
 import { app } from "../../state";
-import { boton, decir, nodo } from "./piezas";
+import { boton, decir, delPie, nodo } from "./piezas";
 import { crearVentana, type Ventana } from "./ventana";
 
 /** Los tres pasos, con el dibujo de cada uno. El primero y el último dicen lo mismo que la tecla que se toca. */
 const PASOS = [["equipos", "traer"], ["regalo", "comoElegir"], ["ver", "navSortear"]] as const;
 
 /**
- * Cómo se usa, en el mundo (#773). El panel de siempre (`../tutorial.ts`) empuja la página y numera sus botones: acá la página es la
- * pantalla entera, así que quedaba detrás y no se veía nada. Son los tres pasos del mundo en su propia ventana, con el ejemplo al final.
+ * Ayuda, en el mundo (#773, #854): cómo se usa y, debajo, cómo funciona y contarnos qué mejorar. El panel de siempre (`../tutorial.ts`) empuja la página y numera sus botones: acá la página es la
+ * pantalla entera, así que quedaba detrás y no se veía nada. Son los tres pasos del mundo en su propia ventana, con el ejemplo al final. Se abre siempre, también con un ejemplo andando.
  */
 export function ventanaDeComoSeUsa(): Ventana {
-  const pasos = nodo("ol", "mu-orden"), ejemplo = decir(boton("mu-tecla", "", "mundo-como-ejemplo"), "comoEnsayo");
-  // Con un sorteo hecho no se empieza otro desde acá.
-  const ventana = crearVentana("mundo-como-se-usa", "navComoUsa", { vuelve: "mundo-abrir-detalles", alAbrir: () => { ejemplo.hidden = app.frozen !== null; } });
+  const pasos = nodo("ol", "mu-orden"), mas = nodo("div", "mu-enlaces"), ejemplo = decir(boton("mu-tecla", "", "mundo-como-ejemplo"), "comoEnsayo");
+  // Con un sorteo hecho, o adentro de un ejemplo, no se empieza otro desde acá.
+  const ventana = crearVentana("mundo-como-se-usa", "comoCorto", { vuelve: "mundo-abrir-detalles", alAbrir: () => {
+    ejemplo.hidden = app.frozen !== null || sinGrabar();
+    mas.replaceChildren(...delPie("navComo", "navFeedback"));
+  } });
   PASOS.forEach(([ico, titulo], i) => {
     const li = nodo("li", "mu-tarjeta mu-paso"), dibujo = nodo("span");
     dibujo.dataset.ico = ico;
@@ -20,7 +24,7 @@ export function ventanaDeComoSeUsa(): Ventana {
     pasos.append(li);
   });
   ejemplo.addEventListener("click", () => void ventana.cerrar(true).then(() => document.getElementById("como-ensayo")?.click()));
-  ventana.cuerpo.append(pasos);
+  ventana.cuerpo.append(pasos, mas);
   ventana.caja.append(ejemplo);
   return ventana;
 }

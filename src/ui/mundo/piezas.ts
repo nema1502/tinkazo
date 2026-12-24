@@ -46,6 +46,9 @@ export function boton(clase: string, ico = "", id = ""): HTMLButtonElement {
   return b;
 }
 
+/** Los enlaces del pie de la página, copiados: en el mundo el pie no se ve. */
+export const delPie = (...claves: string[]): Node[] => claves.flatMap((k) => document.querySelector(`footer [data-i="${k}"]`)?.cloneNode(true) ?? []);
+
 /** Un campo donde se escribe algo para sumar: lo que dice vacío, y su nombre para el lector. */
 export function campoDe(id: string, sitio: string, aria = sitio): HTMLInputElement {
   const c = nodo("input");

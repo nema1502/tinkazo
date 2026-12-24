@@ -1,4 +1,5 @@
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
+import { seAgranda } from "./qr-tocar";
 import type { Lang } from "../idioma";
 import { caraDelPanel } from "../campana/cara-del-panel";
 import { type Campana } from "../campana/modelo";
@@ -159,6 +160,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cartel.hidden = d.cerrada;
     apps.hidden = d.cerrada;
     img.hidden = d.cerrada || d.enlace === null || !d.qrVigente;
+    seAgranda(img, "anotarse");
     enlaceQr.pintar(delEnlace(d));
     sinQr.hidden = d.cerrada || d.qrVigente;
     sinQr.textContent = tx(d.rechazado ? "cpoPaseRechazado" : "cpoSinConexionQr");
@@ -213,7 +215,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     // El foco recorre solo los controles visibles de la capa.
     else if (e.key === "Tab") {
       e.preventDefault();
-      const controles = [...enlaceQr.controles(), volver];
+      const controles = [...(img.hidden ? [] : [img]), ...enlaceQr.controles(), volver];
       const i = controles.findIndex((el) => el === document.activeElement);
       controles[(i + (e.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
     }

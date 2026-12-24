@@ -41,6 +41,7 @@ import { laCuentaYaSalio } from "./cuenta-tapada";
 import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { pintarQrDelComprobante } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { esperaGuardarse, noSePudoGuardar, ponerBotonQueGuarda, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
@@ -3823,7 +3824,11 @@ export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
-  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
+  if (!document.body.hasAttribute("data-mundo-vivo")) return;
+  // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
+  const nombre = document.getElementById("mundo-juego");
+  nombre?.focus({ preventScroll: true });
+  nombre?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).
@@ -4792,6 +4797,7 @@ async function paintQr(link: string): Promise<void> {
       mostrarPieza(box, false);
       return;
     }
+    seAgranda(img, "comprobar");
     mostrarPieza(box, true, "block");
   } catch {
     mostrarPieza(box, false);

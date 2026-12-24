@@ -5,6 +5,7 @@ import { conMundo } from "../games/cara";
 import { t } from "../i18n";
 import { copiarTexto, mandarTexto } from "../ui/mandar";
 import { pintarQr } from "../ui/qr";
+import { seAgranda } from "../ui/qr-tocar";
 import { CAMBIO_EL_NOMBRE, nombresActivo } from "../nombre/bandera";
 import { enElMomento } from "../nombre/momento";
 import type { ParteDeLaNoche } from "../nombre/en-la-noche";
@@ -106,6 +107,7 @@ export async function invitarAMirar(desde: HTMLElement | null = null): Promise<v
   const salir = capa.querySelector<HTMLButtonElement>("[data-cerrar]") as HTMLButtonElement;
   const grande = capa.querySelector<HTMLButtonElement>("[data-grande]") as HTMLButtonElement;
   const terminar = capa.querySelector<HTMLButtonElement>("[data-terminar]");
+  seAgranda(img, "seguir");
   salir.focus({ preventScroll: true });
   /** El nombre del enlace y cuántos entraron (`nombre/en-la-noche.ts`), si están prendidos. */
   let parte: ParteDeLaNoche | null = null;
@@ -183,7 +185,7 @@ export async function invitarAMirar(desde: HTMLElement | null = null): Promise<v
     // El foco recorre solo los botones de esta pantalla: detrás está la herramienta.
     if (e.key !== "Tab") return;
     // Mientras se elige el nombre los demás no se ven (`nombre/nombre.css`).
-    const deAca = parte?.eligiendo() ? [] : [mandar, copiar, grande, salir, ...(terminar ? [terminar] : [])].filter((b) => !b.disabled && !b.hidden);
+    const deAca = parte?.eligiendo() ? [] : [img, mandar, copiar, grande, salir, ...(terminar ? [terminar] : [])].filter((b) => !(b as HTMLButtonElement).disabled && !b.hidden);
     const botones = [...(parte?.controles() ?? []), ...deAca];
     const i = botones.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();

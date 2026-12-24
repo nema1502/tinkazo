@@ -2,6 +2,7 @@ import { esc } from "../dom";
 import { onLangChange, t } from "../i18n";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { pintarQr, precargarQr } from "../ui/qr";
+import { seAgranda } from "../ui/qr-tocar";
 import { descifrarNombre } from "./cifra";
 import { comprobarNombre } from "./filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
@@ -403,7 +404,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     if (!sala) return;
     const enlace = armarEnlace({ id: sala.id, clave: sala.clave });
     const img = q<HTMLImageElement>(".ji-qr img");
-    img.setAttribute("aria-label", tx("standSalaQrAlt"));
+    seAgranda(img, "anotarse");
     if (qrDe !== enlace) {
       qrDe = enlace;
       void deps.qr(img, enlace, 300);

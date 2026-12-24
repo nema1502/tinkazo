@@ -34,6 +34,7 @@
 /* El botón de invitar, al lado de la lista, cuando hay algo que decirle a quien organiza. */
 #btn-invitar.jv-aviso { position: relative; }
 #btn-invitar.jv-aviso::after { content: ""; position: absolute; top: 2px; right: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--magenta); border: 2px solid var(--ink); }
-/* En la herramienta nueva, con Tu gente cerrada en el celular: la misma marca, en el botón que la abre. */
-.mu-hoja:has(#btn-invitar.jv-aviso:not([hidden])) > .mu-cuantas::after { content: ""; position: absolute; top: 6px; right: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--magenta); border: 2px solid #fffaf0; }
+/* En la herramienta nueva invitar está en Detalles: la misma marca, en el botón que la abre y en su cuadro. */
+.mu-detalles, #mundo-invitar { position: relative; }
+body:has(#btn-invitar.jv-aviso:not([hidden])) :is(.mu-detalles, #mundo-invitar)::after { content: ""; position: absolute; top: 6px; right: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--magenta); border: 2px solid #fffaf0; }
 html:has(.jv-invitar) { overflow: hidden; }
