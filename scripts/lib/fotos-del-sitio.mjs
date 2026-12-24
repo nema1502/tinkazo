@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 
 /** Las pantallas que se fotografían. `ancha` es la de la sala, `plaza` la de una tarjeta y `alta` la de un celular. */
 export const TOMAS = { ancha: [1600, 900], plaza: [960, 768], alta: [760, 1140] };
+/** Cuántos puntos se dibujan por cada píxel de la toma. Las que llenan la pantalla, el doble: un celular los tiene, y con uno solo el fondo se ve borroso. */
+export const DENSIDAD = { ancha: 2, alta: 2 };
 
 /**
  * Lo que se busca que pese cada foto, en bytes: lo que pesaba la que estaba en su lugar antes de las de diciembre de 2026. La calidad baja
@@ -28,6 +30,9 @@ export const FORMATOS = {
   "mundos-chica": { toma: "plaza", tam: [400, 320], carpeta: "src/sitio/mundos", sufijo: "-chica", tope: 19_400 },
   "mundos-ancho": { toma: "ancha", tam: [1600, 900], carpeta: "src/sitio/mundos", sufijo: "-ancho", tope: 50_300, solo: ["race", "toborochi"] },
   "mundos-alto": { toma: "alta", tam: [760, 1140], carpeta: "src/sitio/mundos", sufijo: "-alto", tope: 39_000, solo: ["race", "toborochi"] },
+  "mundos-grande": { toma: "ancha", tam: [2400, 1350], carpeta: "src/sitio/mundos", sufijo: "-grande", tope: 125_000, duro: 150_000, piso: 0.5, solo: ["race", "toborochi"] },
+  // La del celular, para una pantalla fina: a 760 de ancho se estiraba al doble. Va en todos los juegos porque la herramienta también la usa.
+  "mundos-nitida": { toma: "alta", tam: [1290, 1935], carpeta: "src/sitio/mundos", sufijo: "-nitida", tope: 100_000, duro: 150_000, piso: 0.5 },
   pagina: { toma: "ancha", tam: [900, 506], carpeta: "public/juegos", tope: 68_400 },
   portada: { toma: "ancha", tam: [640, 360], carpeta: "public/juegos/portada", tope: 38_700, cerca: true },
   "portada-360": { toma: "ancha", tam: [360, 203], carpeta: "public/juegos/portada", sufijo: "-360", tope: 16_400, cerca: true },
@@ -81,9 +86,9 @@ export function archivosDe(juego, tema) {
   return Object.entries(FORMATOS)
     .filter(([, f]) => !f.solo || f.solo.includes(juego))
     .map(([formato, f]) => {
-      const { en, parte } = suyo[f.cerca ? "cerca" : f.toma], archivo = `${f.carpeta}/${juego}${f.sufijo ?? ""}${tema === "light" ? "-light" : ""}.webp`;
+      const { en, parte } = suyo[f.cerca ? "cerca" : f.toma] ?? suyo.plaza, archivo = `${f.carpeta}/${juego}${f.sufijo ?? ""}${tema === "light" ? "-light" : ""}.webp`;
       const tope = TOPES[archivo] ?? f.tope;
-      return { formato, toma: f.toma, tam: f.tam, tope, duro: Math.max(f.tope, tope), en, parte, archivo };
+      return { formato, toma: f.toma, tam: f.tam, tope, duro: f.duro ?? Math.max(f.tope, tope), piso: f.piso ?? PISO, en, parte, archivo };
     });
 }
 

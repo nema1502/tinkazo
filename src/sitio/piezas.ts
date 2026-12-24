@@ -122,14 +122,21 @@ export function estrellas(cuantas = 40): string {
 /* ---------- Los mundos ---------- */
 
 export type Mundo = "race" | "toborochi";
+/** Un celular parado de pantalla fina, donde la foto común se estiraba al doble. La herramienta pide la misma foto (`ui/mundo/escenario.ts`). */
+export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx)";
 /**
- * Un mundo de fondo, a pantalla completa. Es una foto del juego en 3D: una acostada y una parada, de noche y de día. `primero` es lo
- * que se ve al abrir la página, y se pide antes que todo.
+ * Un mundo de fondo, a pantalla completa. Es una foto del juego en 3D: una acostada y una parada, de noche y de día, y cada una en dos
+ * tamaños. El navegador baja una sola, la primera que le va: en un celular de pantalla fina y en un monitor grande, la que no se estira.
+ * `primero` es lo que se ve al abrir la página, y se pide antes que todo.
  */
 export function mundo(cual: Mundo, { primero = false }: { primero?: boolean } = {}): string {
   const f = (forma: string, dia: boolean): string => `/mundos/${cual}-${forma}${dia ? "-light" : ""}.webp`;
-  return `<div class="s-fondo" aria-hidden="true"><picture>` +
-    `<source srcset="${f("alto", true)}" media="(prefers-color-scheme: light) and (max-width: 760px)" /><source srcset="${f("ancho", true)}" media="(prefers-color-scheme: light)" /><source srcset="${f("alto", false)}" media="(max-width: 760px)" />` +
+  const formas = [["nitida", FINA], ["alto", "(max-width: 760px)"], ["grande", "(min-width: 1400px)"], ["ancho", ""]] as const;
+  const fuentes = [true, false].flatMap((dia) => formas.map(([forma, pantalla]) => {
+    const media = [dia ? "(prefers-color-scheme: light)" : "", pantalla].filter(Boolean).join(" and ");
+    return media && `<source srcset="${f(forma, dia)}" media="${media}" />`;
+  })).join("");
+  return `<div class="s-fondo" aria-hidden="true"><picture>${fuentes}` +
     `<img src="${f("ancho", false)}" width="1600" height="900" alt="" ${primero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'} /></picture></div>`;
 }
 /** Lo que baja quien no va a ver una foto: un punto vacío, escrito acá mismo. Escondida con la hoja, se bajaba igual. */

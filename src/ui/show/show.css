@@ -128,10 +128,10 @@ body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_) { jus
 body[data-mundo] :is(.sg .ausente-q, #_#_) { flex: 1 0 100%; margin: 0; padding: 0; background: none; color: var(--sg-tinta); font: 800 max(18px, calc(var(--sg-alto) * .3))/1.2 var(--sg-letra); }
 body[data-mundo] :is(.sg .ausente-btn.si, #_#_#_) { background: var(--sg-tinta); color: #191919; }
 .sg-tabla .sg-ausente:has(.ausente-q) { flex: 1 0 100%; flex-wrap: wrap; padding: 0 0 .3em .4em; }
-/* Con el nombre al pie de su podio, en su panel y hacia arriba: ni en el cartel amarillo, ni debajo de los botones. */
+/* Con el nombre al pie de su podio o en su bloque, en su panel y hacia arriba: ni en el cartel amarillo, ni debajo de los botones. */
 .sg-al-pie .sg-tabla:has(.ausente-q) { z-index: 7 !important; }
 .sg-al-pie .sg-tabla li:has(.ausente-q) { z-index: 1; }
-.sg-al-pie .sg-tabla .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; justify-content: center; width: max(100%, 280px); margin: 0; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
+:is(.sg-al-pie .sg-tabla, .sg-bloques:not(.sg-en-lista)) .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; justify-content: center; width: max(100%, 280px); margin: 0; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
 .sg-todos .sg-ausente { margin-left: auto; }
 
 /* El QR para comprobarlo: en la placa, y en el celular parado arriba a la izquierda. Un toque lo agranda. */
@@ -239,7 +239,6 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
 }
 @media (max-height: 520px) and (min-width: 560px) {
   body[data-mundo] .game-card { padding-top: 5vh; }
-  body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 10px; padding-bottom: 12px; }
   .sg-con-qr .sg-titulo { min-height: 0; }
   /* Con el aviso del ejemplo, el logo baja lo justo: la firma no toca las tarjetas de los nombres. */
   .sg-todos:has(.sg-nota) .sg-logo { top: 60px; }

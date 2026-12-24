@@ -60,7 +60,6 @@ body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) {
 body[data-mundo] :is(.sg-bloques:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_) { padding: 0 12px; background: rgb(15 10 28 / .5); color: #f6efe2; box-shadow: none; font-size: 16px; }
 .sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) { position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; margin: 0; padding: 0; translate: -50% 0; border-radius: 14px; }
 .sg-varias-filas:not(.sg-en-lista) li:not(.sg-tocado, :focus-within) .sg-ausente { opacity: 0; pointer-events: none; }
-.sg-bloques:not(.sg-en-lista) .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; flex-wrap: wrap; justify-content: center; width: max(100%, 230px); margin: 0; padding: 12px; border-radius: 18px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .6), inset 0 0 0 1.5px #5a4c74; }
 body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_#_) { background: var(--sg-tinta); color: #191919; box-shadow: 0 4px 0 rgb(15 10 28 / .6); }
 .sg-bloques li:has(.ausente-q) { z-index: 20 !important; }
 
@@ -69,9 +68,6 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
 .sg-en-lista .sg-quien { position: relative; width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques, .sg-turnos) .sg-premio, .sg-en-lista .sg-premio { color: var(--sg-oro) !important; }
 @media (min-width: 700px) { .sg-gente { height: 13vh; } }
-@media (max-width: 699px) {
-  .sg-todos .sg-abajo .hero-terminos { align-self: center; }
-}
 @media (max-width: 359px) {
   .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
   /* Entre el QR y la X entra entero. */
@@ -82,7 +78,7 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
 @media (max-height: 520px) {
   /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
   .sg-con-qr .sg-bloques:not(.sg-en-lista) { margin-left: calc(var(--sg-lq) + 14px); }
-  body[data-mundo] :is(.sala.sg-todos:not(.sg-amigo), #_#_) { padding-top: 8px; padding-bottom: 12px; }
+  body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 8px; padding-bottom: 12px; }
   .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
   body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }
   .sg-todos .sg-entre { display: inline; margin-left: .6em; }

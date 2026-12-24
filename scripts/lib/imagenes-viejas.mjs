@@ -31,7 +31,7 @@ export function coincide(ruta, patrones) {
 
 /** El juego al que pertenece una imagen (`public/juegos/portada/race-360-light.webp` y `src/sitio/mundos/race-chica.webp` son `race`), o null. */
 export function juegoDeImagen(ruta) {
-  const m = /^(?:public\/juegos\/(?:(?:portada|selector|carta|mundo)\/)?|src\/sitio\/mundos\/)([a-z]+)(?:-\d+|-chica|-ancho|-alto)?(?:-light)?\.webp$/.exec(ruta);
+  const m = /^(?:public\/juegos\/(?:(?:portada|selector|carta|mundo)\/)?|src\/sitio\/mundos\/)([a-z]+)(?:-\d+|-chica|-ancho|-alto|-nitida|-grande)?(?:-light)?\.webp$/.exec(ruta);
   return m && m[1] in JUEGOS ? m[1] : null;
 }
 

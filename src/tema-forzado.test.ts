@@ -52,6 +52,17 @@ describe("el tema forzado en la captura de la portada", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toBe(`/mundos/race-${cual}.webp`);
   });
 
+  it.each([
+    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 1400px", "grande-light"], ["dark", "min-width: 1400px", "grande"],
+  ] as const)("en %s, donde la foto común se estiraría (%s) va la grande", async (tema, pantalla, cual) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes(pantalla) }));
+    const { mundo } = await import("./sitio/piezas");
+    document.body.innerHTML = mundo("race");
+    fijarElTema(tema);
+    vi.unstubAllGlobals();
+    expect(document.querySelector("img")?.getAttribute("src")).toBe(`/mundos/race-${cual}.webp`);
+  });
+
   it.each(["light", "dark"] as const)("en %s, la foto que en el celular no se muestra queda en su punto vacío, entero", async (tema) => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 759px)" }));
     const { mundoAtras } = await import("./sitio/piezas");

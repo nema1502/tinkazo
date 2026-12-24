@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELECTOR } from "../recomendar";
+import { FINA } from "../../sitio/piezas";
 import type { Game } from "../../state";
 import { CATALOGO } from "../../games/pixi/kit/catalogo";
 import { montarEscenario, type Escenario } from "./escenario";
@@ -101,11 +102,11 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     vi.unstubAllGlobals();
     Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
   });
-  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio" } as const;
+  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution" } as const;
   /** Las dos imágenes del fondo, la de noche y la de día, en una pantalla con esa forma. */
   function fotos(juego: Game, forma: keyof typeof FORMAS, x: Partial<typeof aparato> = { conexion: "4g" }): HTMLImageElement[] {
     Object.assign(aparato, x);
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: FORMAS[forma] !== "" && q.includes(FORMAS[forma]) }));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: FORMAS[forma] !== "" && (q.includes(FORMAS[forma]) || (forma === "fino" && q.includes(FORMAS.parado))) }));
     escenario?.soltar();
     const fondo = document.createElement("div");
     document.body.append(fondo);
@@ -130,6 +131,19 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
       expect(acostada).toEqual([`/juegos/${juego}.webp`, `/juegos/${juego}-light.webp`]);
       for (const src of acostada) expect(existsSync(join(process.cwd(), "public", src)), src).toBe(true);
     }
+  });
+
+  it("en un celular de pantalla fina, la parada al doble en todos los juegos, y ninguna se estira", () => {
+    for (const juego of SELECTOR) {
+      const suyas = pide(juego, "fino");
+      expect(suyas).toEqual([`/mundos/${juego}-nitida.webp`, `/mundos/${juego}-nitida-light.webp`]);
+      for (const src of suyas) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
+    }
+  });
+
+  it("la portada y la herramienta hacen la misma cuenta: la foto que bajó una le sirve a la otra", () => {
+    const query = /pide\("(\(max-width: 760px\) and [^"]+)"\)/.exec(readFileSync("src/ui/mundo/piezas.ts", "utf8"))?.[1];
+    expect(query).toBe(FINA);
   });
 
   it("con ahorro de datos o una conexión lenta, la chica de siempre", () => {

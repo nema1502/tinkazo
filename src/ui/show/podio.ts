@@ -1,5 +1,5 @@
 import type { EnPantalla, Encuadre } from "../../games/tres/fiesta/puente";
-import { letraDeLaTabla } from "./ganaron";
+import { letraDeLaTabla, PREGUNTA } from "./ganaron";
 
 /**
  * Todos juntos en el mundo del juego (#773): el podio está en 3D y el nombre de cada quien va en su frente, en la misma lista de
@@ -39,9 +39,6 @@ export function altoDeLaLista(tabla: HTMLElement): number {
   const lis = [...tabla.children] as HTMLElement[];
   return lis.length ? Math.max(...lis.map((li) => li.offsetTop + li.offsetHeight)) - Math.min(...lis.map((li) => li.offsetTop)) : 0;
 }
-
-/** Con la pregunta de No está abierta, lo más angosta que es (`show.css`). */
-const PREGUNTA = 280;
 
 /** Pone cada nombre al pie de su podio. Se llama en cada cuadro, porque la cámara se mueve. */
 export function llevarAlPie(tabla: HTMLElement, podios: readonly EnPantalla[]): void {

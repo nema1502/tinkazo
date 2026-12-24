@@ -45,8 +45,8 @@ type NoEsta = ((k: number) => HTMLElement | null) | null;
 
 /** Hasta cuántos van arriba de su bloque. Con más, la lista. */
 const TOPE_DE_BLOQUES = 24;
-/** Lo que mide de ancho la pregunta de No está (ganaron.css). */
-const PREGUNTA = 230;
+/** Lo más angosta que es la pregunta de No está cuando sale arriba de un nombre (`show.css`). */
+export const PREGUNTA = 280;
 /** Lo mínimo para que un nombre se lea y una cara se reconozca, en px. */
 const ANCHO_MINIMO = 96, FIGURA_MINIMA = 76;
 

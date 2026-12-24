@@ -26,7 +26,8 @@ export interface Acomodo {
   lugares: Lugar[];
 }
 
-const CELDAS = [8, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.85, 2.5, 2, 1.5];
+/** De 8 a 1,5, de a un cuarto: con saltos más grandes, una persona más achicaba mucho a todas o les tapaba la cara a las de atrás. */
+const CELDAS = Array.from({ length: 27 }, (_, i) => 8 - i / 4);
 /** Cuánto ocupa cada persona a lo ancho, y lo menos y lo más que asoma la fila de atrás, en celdas. */
 const JUNTO = 12.6;
 const ASOMA = 6;
@@ -34,8 +35,8 @@ const ASOMA_MAS = 8.5;
 /** Con `caras`, de las filas de atrás se ve la cara entera, con la boca, también detrás de un sombrero: lo que asoman entonces. */
 const CARA = 11;
 const CARA_MAS = 12.5;
-/** Para eso se achican poco más de un quinto. Si haría falta más, asoman como en un grupo grande. */
-const SE_ACHICAN = 0.78;
+/** Para eso se achican hasta un tercio: así, hasta 39 personas, en ninguna pantalla queda una cara tapada. */
+const SE_ACHICAN = 0.65;
 /** En una multitud, desde la cuarta fila asoman apenas las cabezas, cada vez más en sombra. */
 const CABEZAS = 3.4;
 const ENTERAS = 2;
@@ -52,7 +53,7 @@ const MULTITUD = 40;
 export function multitud(ancho: number, alto: number): Acomodo {
   const de25 = celdaPara(25, ancho, alto, ASOMA);
   const filasDeTribuna = (k: number): number => 1 + ENTERAS + Math.floor((alto / k - ALTO - ENTERAS * ASOMA) / CABEZAS);
-  const celda = CELDAS.find((k) => k <= de25 && filasDeTribuna(k) * porFila(ancho, k) >= MULTITUD) ?? 1.5;
+  const celda = CELDAS.find((k) => k <= de25 && filasDeTribuna(k) > ENTERAS && filasDeTribuna(k) * porFila(ancho, k) >= MULTITUD) ?? 1.5;
   const caben = porFila(ancho, celda), filas = filasDeTribuna(celda), cada = (ancho - celda * ANCHO) / Math.max(1, caben - 0.5);
   const lugares: Lugar[] = [];
   for (let fila = filas - 1; fila >= 0; fila--) {
