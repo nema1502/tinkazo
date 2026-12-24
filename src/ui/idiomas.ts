@@ -34,6 +34,13 @@ const GLOBO =
   '<circle cx="32" cy="32" r="28" fill="var(--yellow)"/><path d="M6 23h52M6 41h52"/><ellipse class="idi-mer" cx="32" cy="32" rx="28" ry="28"/>' +
   '<ellipse class="idi-mer idi-mer-2" cx="32" cy="32" rx="28" ry="28"/><circle cx="32" cy="32" r="28"/></svg>';
 
+/** La dirección deja de pedir el idioma con que se entró: si no, al recargar volvería el que la persona acaba de cambiar. */
+function soltarElDeLaDireccion(): void {
+  const u = new URL(location.href);
+  u.searchParams.delete("lang");
+  history.replaceState(history.state, "", u);
+}
+
 /** Cierra la lista abierta y dice si el foco vuelve al botón. */
 let cerrar: ((conFoco: boolean) => void) | null = null;
 
@@ -92,7 +99,10 @@ function abrir(boton: HTMLElement): void {
       // Primero el foco y después el idioma: el botón ya dice el nuevo cuando la lista no está.
       cerrar?.(true);
       if (par) recordarIdioma(o.id);
-      else elegirIdioma(o.id);
+      else {
+        elegirIdioma(o.id);
+        soltarElDeLaDireccion();
+      }
     });
     lista.append(b);
     return b;

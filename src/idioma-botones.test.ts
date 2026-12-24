@@ -70,6 +70,7 @@ describe("elegir el idioma en una página armada por src/pagina.ts", () => {
   beforeEach(() => {
     vi.resetModules();
     localStorage.clear();
+    sessionStorage.clear();
     // jsdom no tiene matchMedia: la página consulta movimiento reducido y hover (estilos-atencion.ts).
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     const elegir = (l: "es" | "en") => Object.fromEntries(CLAVES.map((k) => [k, T[l][k]]));
@@ -86,6 +87,7 @@ describe("elegir el idioma en una página armada por src/pagina.ts", () => {
     vi.resetModules();
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
     document.body.innerHTML = "";
     window.history.replaceState(null, "", "/");
   });
@@ -253,10 +255,12 @@ describe("el idioma con que arranca la página", () => {
   beforeEach(() => {
     vi.resetModules();
     localStorage.clear();
+    sessionStorage.clear();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
     window.history.replaceState(null, "", "/");
   });
 

@@ -93,11 +93,11 @@ export const LO_QUE_ES_UN_EVENTO: Readonly<Record<Lang, { titulo: string; precio
   es: {
     titulo: "Un evento cuenta como uno",
     precios: [
-      "Un evento es todo lo que sorteás en las {horas} horas desde tu primer sello.",
-      "Entran hasta {tandas} sorteos si sellás con un aparato preparado, y {tandasSinLlave} si sellás de otra forma.",
-      "También entran hasta {tandas} en el primer evento en que usás lo que trae la inscripción paga de una campaña, aunque no sea el de esa campaña.",
-      "Entran hasta {premios} premios, contando los suplentes. Con más premios, usa 2. En Turnos y en Amigo secreto, cada persona cuenta como un premio.",
-      "Si uno no entra, la herramienta te lo dice antes de sellar.",
+      "Un evento dura {horas} horas y empieza con tu primer sorteo. Todo lo que sorteás en ese tiempo cuenta como uno solo.",
+      "Entran hasta {tandas} sorteos si los hacés con la huella, la cara o el PIN de tu celular o tu compu. Si los hacés de otra forma, entran {tandasSinLlave}.",
+      "¿Pagaste para que la gente se anote sola en tu evento? En el primer evento que uses de ese pago entran hasta {tandas}, los hagas como los hagas.",
+      "Entran hasta {premios} premios, contando los suplentes. Con más premios, cuenta como 2 eventos. En Turnos y en Amigo secreto, cada persona cuenta como un premio.",
+      "Si un sorteo no entra, cuenta como otro evento, y te lo decimos antes.",
     ],
     terminos: [
       "Desde el {dia}, un evento es todo lo que sorteás en el modo Oficial en las {horas} horas desde tu primer sello, y usa uno solo de los que tenés. Entran hasta {tandas} sorteos si sellás con un aparato preparado o si es el primer evento en que usás lo que trae la inscripción paga de una campaña, aunque no sea el de esa campaña, y {tandasSinLlave} si sellás de otra forma. Entran hasta {premios} premios, contando los suplentes, y con más premios el evento usa 2. En Turnos y en Amigo secreto, cada persona cuenta como un premio. El sorteo que no entra abre otro evento, y la herramienta lo dice antes de sellar.",
@@ -107,11 +107,11 @@ export const LO_QUE_ES_UN_EVENTO: Readonly<Record<Lang, { titulo: string; precio
   en: {
     titulo: "An event counts as one",
     precios: [
-      "An event is everything you draw within {horas} hours of your first seal.",
-      "It fits up to {tandas} draws if you seal with a device you set up, and {tandasSinLlave} if you seal another way.",
-      "Up to {tandas} also fit in the first event where you use what a campaign's paid sign-up brings, even if it is not that campaign's event.",
-      "It fits up to {premios} prizes, backups included. With more prizes, it uses 2. In Turns and in Secret Santa, each person counts as a prize.",
-      "If a draw does not fit, the tool tells you before you seal.",
+      "An event lasts {horas} hours and starts with your first draw. Everything you draw in that time counts as just one.",
+      "It fits up to {tandas} draws if you run them with the fingerprint, face or PIN of your phone or computer. If you run them another way, it fits {tandasSinLlave}.",
+      "Did you pay so people can sign up on their own at your event? The first event you use from that payment fits up to {tandas}, however you run them.",
+      "It fits up to {premios} prizes, backups included. With more prizes, it counts as 2 events. In Turns and in Secret Santa, each person counts as a prize.",
+      "If a draw does not fit, it counts as another event, and we tell you first.",
     ],
     terminos: [
       "Since {dia}, an event is everything you draw in Live mode within {horas} hours of your first seal, and it uses just one of the events you have. It fits up to {tandas} draws if you seal with a device you set up or if it is the first event where you use what a campaign's paid sign-up brings, even if it is not that campaign's event, and {tandasSinLlave} if you seal another way. It fits up to {premios} prizes, backups included, and with more prizes the event uses 2. In Turns and in Secret Santa, each person counts as a prize. A draw that does not fit starts another event, and the tool says so before you seal.",

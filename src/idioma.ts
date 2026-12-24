@@ -77,19 +77,29 @@ const conocido = (marca: string | null): Idioma | undefined => /^(?:es|en|pt)(?!
 
 /**
  * El idioma que prefiere quien abre la página: el de la URL (`?lang=`), si no
- * el que eligió antes, y si no el del navegador. Antes "/" solo
+ * el que pidió la URL con que entró a esta pestaña, si no el que eligió antes,
+ * y si no el del navegador. Antes "/" solo
  * miraba la URL y las páginas de lectura solo el navegador, así que quien
  * apretaba EN en la portada volvía al español al entrar a Juegos.
  */
 export function idiomaPreferido(): Idioma {
   const q = conocido(new URLSearchParams(location.search).get("lang"));
-  if (q) return q;
+  if (q) {
+    // Los enlaces del sitio no lo llevan: lo recuerda esta pestaña, sin cambiar lo que la persona eligió. Una página metida adentro
+    // de otra (la vista previa de una campaña) comparte la pestaña y no le cambia el idioma a la de afuera.
+    try {
+      if (parent === window) sessionStorage.setItem(LANG_KEY, q);
+    } catch {
+      /* vale igual en esta página */
+    }
+    return q;
+  }
   // Quien rastrea el sitio para el buscador abre con un navegador en inglés: sin esto, la portada y las páginas de
   // lectura le saldrían en inglés en la misma dirección en que las personas la leen en español. Los rastreadores
   // reciben el español, que es el idioma de la dirección limpia; el inglés lo piden con `?lang=en` y el portugués, con `?lang=pt`.
   if (esRastreador()) return "es";
   try {
-    const s = conocido(localStorage.getItem(LANG_KEY));
+    const s = conocido(sessionStorage.getItem(LANG_KEY)) ?? conocido(localStorage.getItem(LANG_KEY));
     if (s) return s;
   } catch {
     /* sin almacenamiento, el navegador decide */
@@ -106,6 +116,8 @@ export const initialLang = (): Lang => (idiomaPreferido() === "en" ? "en" : "es"
 /** Guarda lo que la persona eligió, para las otras páginas y la próxima visita. */
 export function recordarIdioma(l: Idioma): void {
   try {
+    // Lo elegido le gana al idioma con que se entró a la pestaña.
+    sessionStorage.removeItem(LANG_KEY);
     localStorage.setItem(LANG_KEY, l);
   } catch {
     /* se cambia igual, solo que no se recuerda */

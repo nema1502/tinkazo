@@ -39,6 +39,7 @@
   let lengua = pide.get("lang");
   const vale = () => lengua === "es" || lengua === "en";
   try {
+    if (!vale()) lengua = sessionStorage.getItem("tinkazo.lang");
     if (!vale()) lengua = localStorage.getItem("tinkazo.lang");
   } catch {}
   if (!vale()) lengua = /^en/i.test(navigator.language) ? "en" : "es";
