@@ -49,6 +49,10 @@ GRATIS_MES = "0"
 GRATIS_MES_TOPE = "100"
 # Los eventos del contrato v3, como en mainnet (más abajo).
 CONTRATO_V3 = "0"
+# Mostrar que uno es quien dice, como en mainnet (más abajo), con la parte de prueba de Didit.
+IDENTIDAD = "0"
+DIDIT_FLUJO = ""
+IDENTIDAD_TOPE_MES = "30"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
 # `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
@@ -279,3 +283,11 @@ CUENTA_DESPLEGADOR = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66"
 CUENTAS_SELLADORAS = ""
 CUENTA_RENTA = ""
 LLAVE_AVISO_CORREO = "0"
+# Mostrar que uno es quien dice (/v1/identidad*): solo "1" lo prende, y solo con los secretos DIDIT_CLAVE, DIDIT_AVISO_SECRETO e
+# IDENTIDAD_VALE_SECRETO y el flujo publicado en Didit (su identificador, que es público). Apagado, sus rutas no existen, pero con la clave
+# puesta se siguen pidiendo los borrados pendientes. IDENTIDAD_TOPE_MES es cuántas revisiones se abren por mes entre todas las personas (de 0
+# a 1000). Cómo se prende, qué se ajusta en la consola de Didit y qué hacer con un borrado pendiente: docs/operacion.md, Mostrar que uno es
+# quien dice.
+IDENTIDAD = "0"
+DIDIT_FLUJO = ""
+IDENTIDAD_TOPE_MES = "30"

@@ -1591,6 +1591,110 @@ Con la cuenta de antes unida, los sorteos oficiales de la persona son una sola b
 
 **El orden al desplegar.** Primero el sitio, y el portero de #570 recién cuando el sitio nuevo lleva un día en producción. El sitio de antes no entiende la respuesta de `GET /v1/llave/comprado` con `bolsa`: una pestaña abierta desde antes, hasta que se recarga, no ofrece el cupón ni la compra con la llave. No pierde nada, y sella como siempre.
 
+## Mostrar que uno es quien dice
+
+Quien quiere verifica su cuenta con su documento y una selfie, en la página de Didit, y su nombre puede salir en el comprobante de sus sorteos. Nace apagado. Qué hace cada ruta y qué guarda: `workers/patrocinio/README.md`, Mostrar que uno es quien dice.
+
+### Qué lleva
+
+| Nombre | Qué es |
+| --- | --- |
+| `IDENTIDAD` (variable) | Solo `"1"` lo prende |
+| `DIDIT_FLUJO` (variable) | El identificador del flujo publicado en Didit. Es público |
+| `IDENTIDAD_TOPE_MES` (variable) | Cuántas revisiones por mes entre todos, de 0 a 1000. Vacía o mal escrita vale 30. En `"0"` no se abre ninguna nueva |
+| `DIDIT_CLAVE` (secreto) | La clave de la API |
+| `DIDIT_AVISO_SECRETO` (secreto) | El que da Didit al crear el aviso |
+| `IDENTIDAD_VALE_SECRETO` (secreto) | Uno al azar, de 32 letras o más, el mismo acá y en el sitio publicado. Con él se firma el vale de la conexión IPv4 (ver Las dos clases de conexión, abajo). En la red principal, sin él no prende |
+
+Si se pide prender y falta algo, queda apagado y el registro dice qué (`error-config`, `faltaIdentidad`), sin ningún valor. Cada red lleva lo suyo: la principal, la clave y el flujo de la parte real de Didit, y la de prueba, los de su parte de prueba. Cruzados no confirman a nadie, porque se mira de cuál de las dos viene cada respuesta. En la red de prueba la sesión de una persona vale solo en la corrida local, así que lo publicado ahí contesta `401` a todos.
+
+### Lo que hace una persona en la consola de Didit
+
+Una vez en la parte de prueba y otra en la real:
+
+1. **El flujo:** documento, que sea una persona viva, que la cara sea la del documento y Device & IP Analysis, y ningún paso más. Publicarlo y copiar su identificador. El último es el que dice desde qué conexión se hizo, y sin él no se confirma a nadie. Todas sus acciones van en no hacer nada: compara Tinkazo. Didit lo cobra aparte de los otros tres, así que hay que mirar cuántas entran gratis por mes y poner `IDENTIDAD_TOPE_MES` según eso.
+2. **La edad:** 18 como mínimo, la general y la de cada país, con la acción de rechazar. Tinkazo no recibe la fecha de nacimiento, así que esto se cuida solo ahí. Se comprueba con el guion de Cómo se prende.
+3. **El nombre, el documento vencido y la selfie que no coincide:** con la acción de rechazar, no la de mandar a revisar. Lo que queda en revisión se cierra como que no se leyó. Lo que se tiene que parecer el nombre (Name match score threshold) va en 90 o más: con menos pasa el de otra persona que se llama casi igual. Aun con 90 puede pasar una letra de diferencia en un nombre largo, así que antes de prender se prueban dos o tres pares parecidos en la parte real, con un documento propio. El parecido de la selfie (Face Match, review threshold) no baja de 60.
+4. **Los datos que devuelve** (Returned data, en cada paso): todos apagados, menos la dirección IP en Device & IP Analysis (IP Data). Los códigos de los avisos (`warnings`) tienen que seguir llegando, porque de ahí sale el motivo.
+5. **El permiso para las fotos** (Settings, Data and privacy, Biometric consent), obligatorio: en Always. Además de pedirlo, anota desde qué conexión lo dio la persona, justo antes de la primera foto, y eso no lo frena un bloqueador. Sin esa anotación no se confirma a nadie.
+6. **La privacidad:** que no usen los datos para mejorar sus modelos (Opt out), que las caras se borren con la revisión y que lo guardado dure el mínimo, un mes, por si un borrado falla.
+7. **Los dominios permitidos,** obligatorio: `https://tinkazo.app` y `https://www.tinkazo.app` en la parte real, y ninguno más. En la de prueba, además, `http://localhost:4173`. Sin el que corresponde, abrir da `502` a todos.
+8. **La clave:** una para este servicio y nada más, con permiso de leer, crear y borrar revisiones.
+9. **El aviso** (Developers, Webhooks, Add endpoint): la dirección es `https://pm.tinkazo.app/v1/identidad/aviso`, la versión `v3` y el único evento `status.updated`. El secreto que muestra al crearlo es `DIDIT_AVISO_SECRETO`.
+
+Sus avisos salen siempre de la misma dirección, que está en su documentación. Si alguna regla de Cloudflare los frena, se la deja pasar. Aunque no llegue ninguno, el resultado se lee cuando la persona vuelve o desde la alarma.
+
+### Cómo se prende
+
+1. Que los términos y la página de privacidad publicados ya digan qué revisa Didit y qué guarda Tinkazo.
+2. Que el flujo esté como tiene que estar: `node workers/patrocinio/revisar-didit.mjs`, con `DIDIT_CLAVE` y `DIDIT_FLUJO` de la parte real y con `IDENTIDAD_VALE_SECRETO` en el entorno. Es obligatorio, y se repite después de cada cambio del flujo. Solo lee, y sale con error si falta un paso, los 18 años en algún país, que un nombre distinto se rechace, el parecido de la selfie o el vale del sitio. Al final dice lo que hay que mirar a mano, porque la API de Didit no lo muestra. Lo que no encuentra lo da por faltante. Una revisión con el documento de una persona adulta sale igual con la edad puesta o sin ella, así que no sirve para comprobarla.
+3. Los tres secretos, uno por uno, con `npx wrangler@4 secret put <NOMBRE> --env mainnet`. El valor se escribe en la terminal, nunca en el comando.
+4. `DIDIT_FLUJO` e `IDENTIDAD = "1"`, y desplegar con la herramienta de siempre.
+5. Mirar `GET /v1/admin/identidad`: todo en cero y los lugares del mes.
+6. Una revisión con el documento propio, hasta volver al sitio y ver el nombre. Dos veces, borrando todo en el medio: una entera en el celular con sus datos, y otra empezando en la compu y siguiendo en el celular (ver Si la gente queda sin confirmar, abajo). Una tercera con un bloqueador prendido en el celular, abriendo antes el enlace en la compu: esa **no** tiene que confirmarse. Que en la consola de Didit no quede ni la revisión ni la persona (Users), y que `borradosPendientes` vuelva a cero en unos minutos.
+
+Antes de la real, con la clave y el flujo de la parte de prueba: `node workers/patrocinio/revisar-didit.mjs --ensayo`. Abre una revisión de mentira con el mismo cliente que usa el servicio, la lee, la termina y la borra. Con la clave real no termina ninguna. La corrida local del portero no sirve para esto: su guarda no deja salir a Didit. Tampoco se prueba así el recorrido entero, con la página de Didit, el aviso y la vuelta: eso se ve por primera vez en el paso 6, y los motivos están probados contra las respuestas de su documentación.
+
+### Cómo se apaga
+
+- **Que no se abran nuevas:** `IDENTIDAD_TOPE_MES = "0"` y desplegar. Los nombres confirmados se siguen viendo y cada persona puede borrar el suyo. A quien quiera abrir una se le dice que por ahora no se puede, sin prometerle una fecha. Es lo primero que conviene.
+- **Todo:** `IDENTIDAD = "0"` y desplegar. Las rutas dejan de existir y ningún nombre se muestra, pero nadie puede borrar el suyo hasta que se prenda de nuevo. **No sacar `DIDIT_CLAVE`:** con ella, lo que estaba abierto se termina de cerrar y los borrados pendientes se siguen pidiendo.
+
+### Las dos clases de conexión
+
+`pm.tinkazo.app` contesta por IPv6 y por IPv4, y el navegador usa IPv6 si la tiene. El servidor de Didit que recibe los resultados contesta solo por IPv4, así que puede anotar la otra: la misma persona, en la misma casa, con dos direcciones que no se pueden comparar. En Cloudflare, IPv6 se prende o se apaga para el dominio entero, no para un nombre.
+
+Lo resuelve el sitio publicado, que hoy contesta solo por IPv4. Una función suya (`GET /api/conexion`, en el mismo dominio) mira la dirección con que llega la persona y la devuelve firmada: `{"vale"}`, con `firmarVale` de `workers/patrocinio/src/identidad/vale-ipv4.ts` y `IDENTIDAD_VALE_SECRETO`. La página lo manda con `abrir` y con `vuelta`, y el servicio cuenta las dos direcciones. Esa función:
+
+- usa la dirección que le da la plataforma del sitio, nunca una cabecera que pueda escribir el navegador,
+- contesta sin caché (`Cache-Control: no-store`) y no la deja leer desde otro sitio (sin cabeceras de CORS),
+- sin el secreto no existe (`404`), y con una dirección IPv6 contesta `{"vale": null}`.
+
+**La función va con la pantalla y todavía no está.** Hasta que esté publicada, `revisar-didit.mjs` falla y no se prende. Si algún día el sitio pasa a contestar también por IPv6, el guion lo nota solo desde una conexión que la tenga: ese día hay que darle otro nombre que sea solo IPv4.
+
+### Si la gente queda sin confirmar
+
+El nombre se confirma si la revisión se hizo desde conexiones donde se vio a la persona con su cuenta: la que la abrió y todas desde las que llegó al sitio después. Cuando no, el registro dice por qué (`identidad-vuelta`), sin ninguna dirección:
+
+| `resultado` | Qué pasa y qué hacer |
+| --- | --- |
+| `otra-conexion` | La hizo desde otro lado, o la hizo otra persona. Que entre con su cuenta en el aparato donde sacó las fotos, o que empiece de nuevo. No se confirma a mano |
+| `sin-conexion` | Didit no mandó alguna de las direcciones: falta el paso Device & IP Analysis en el flujo, está apagado que devuelva la IP o el permiso para las fotos no está en Always. También pasa si el navegador bloquea lo que usa Didit para mirarlo |
+| `otra-clase` | Tinkazo la vio por IPv6 y Didit por IPv4, o al revés, y no se pueden comparar. Es gente que hizo todo bien, y quiere decir que el vale no está llegando: mirar `GET /api/conexion` en el sitio |
+
+En las dos últimas volver no arregla nada, y a la persona no se le pide: se le dice que pruebe con otra conexión u otro navegador, y hasta dos de esas por mes no le cuentan entre sus intentos. El lugar del mes sí se gastó, porque Didit la hizo entera.
+
+### Si los lugares se van muy rápido
+
+Entre todos se abren por día hasta un cuarto del tope del mes (con 30, 8). Un `identidad-abrir` con `resultado: "dia"` en el registro dice que ese día se llenó. Si pasa el primer día sin que nadie haya anunciado nada, mirar `GET /v1/admin/identidad` y, si parece abuso, dejar de abrir nuevas (`IDENTIDAD_TOPE_MES = "0"`) mientras se mira.
+
+### Si un borrado queda pendiente
+
+`borradosPendientes` por encima de cero unos minutos es normal. Con `borradoMasViejoHoras` en 1 o más, mirar en el registro los `error-identidad` con `donde: "borrar"`:
+
+| `codigo` | Qué pasa y qué hacer |
+| --- | --- |
+| `red`, `tiempo`, `429`, `5xx` | Didit no contesta. Se insiste solo |
+| `401`, `403` | La clave se cortó o no tiene permiso de borrar. Poner una que sí |
+| `409` | Didit la tiene agarrada de un informe. Se saca en su consola |
+| `mirar-…` | Una que la persona cerró, y antes de borrarla no se pudo ver si había empezado. Se insiste solo, y después de unas veces se borra igual |
+| `sigue` | Dijo que la borró y todavía la muestra. Se insiste solo |
+| `ficha-…` | La revisión ya no está y falta la ficha de la persona. Lo mismo, según el código que sigue |
+
+Si no se destraba en un día, se borra a mano en la consola de Didit (User verifications y Users, las que queden) y en la vuelta siguiente el pendiente se va solo, porque Didit contesta que ya no está. La clave no se cambia por la de otra aplicación de Didit con borrados pendientes: la nueva no ve las revisiones de la anterior y contestaría que no existen.
+
+### Si se cambia el secreto del aviso
+
+Al rotarlo en su consola, Didit firma un día entero con los dos. Se carga el nuevo dentro de ese día y no se pierde ningún aviso.
+
+### Si se cambia la clave de Didit
+
+De ella salen las huellas de las personas y de las conexiones. Los frenos por persona y por conexión, los del día y los del mes, empiezan de cero, y quien tenía una revisión sin terminar la tiene que empezar de nuevo. Conviene hacerlo sin revisiones abiertas (`abiertas` y `porVolver` en cero).
+
+### Si cambia lo que la persona acepta
+
+La versión que manda la pantalla tiene que estar en `TEXTOS_ACEPTADOS` (`workers/patrocinio/src/identidad/textos.ts`), con lo que dice la casilla en las dos lenguas. Se suma una nueva junto con los términos y se despliega el servicio antes que la pantalla. Las de antes no se borran ni se corrigen: son la constancia de lo que aceptó cada persona.
+
 ## El vigilante
 
 El vigilante (`workers/vigilante`, en `vigilante.tinkazo.app`) es un Worker propio y aparte del portero: un error ahí no lo tumba. Cada diez minutos le pide `estado` al portero de mainnet y, si hay algo, avisa por correo, con las cifras (los créditos, el piso, el margen, el saldo de la cuenta que paga) y qué hacer. Usa la misma revisión que el flujo de GitHub (`scripts/lib/revision-portero.mjs`), que queda de respaldo. Todo el detalle de cómo funciona está en [workers/vigilante/README.md](../workers/vigilante/README.md).

@@ -74,7 +74,12 @@
  * Solo en mainnet con la venta por unidad (`sorteo` en `PRECIOS`): la alarma lee sola los pagos mientras haya órdenes vivas
  * (`VigilanteDeCobros`), con su propio try/catch, y `/estado` suma el bloque `cobros`.
  *
- * No guarda nombres ni listas ni direcciones IP: ver `cupos.ts` y README.md.
+ * Mostrar que uno es quien dice (`identidad/`), solo con IDENTIDAD=1 y sus secretos (apagado, 404 como cualquier ruta que no existe):
+ *   POST /v1/identidad/abrir | vuelta | anular | mostrar | aviso   GET /v1/identidad | /v1/identidad/de?cuenta=…   DELETE /v1/identidad
+ *   GET /v1/admin/identidad, con la clave de administración: solo cantidades
+ *
+ * No guarda listas ni direcciones IP, y el único nombre que guarda es el que una persona confirmó y eligió dejar: ver `cupos.ts`,
+ * `identidad/registro.ts` y README.md.
  * Comprobar un sorteo no depende de este servicio.
  */
 import { DurableObject } from "cloudflare:workers";
@@ -106,6 +111,9 @@ import { type Firmante, Portero, type Respuesta, envolverConPatrocinadora, firma
 import { haciaHorizon } from "./servidores";
 import { atenderLineaBase, RUTA_LINEA_BASE } from "./linea-base";
 import { type EnvLlave, secretoDeCorreo } from "./llave/config-llave";
+import type { EnvIdentidad } from "./identidad/config-identidad";
+import { atenderIdentidad } from "./identidad/index-identidad";
+import { ParteDeIdentidad, type PedidoIdentidad } from "./identidad/objeto-identidad";
 import { type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
 import type { DependenciasDeComprado } from "./llave/comprado";
 import { huellaDeCorreo } from "./llave/personas";
@@ -153,7 +161,7 @@ const ALARMA_MS = 20_000;
 /** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
 const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
-interface EnvPortero extends Env, EnvLlave {
+interface EnvPortero extends Env, EnvLlave, EnvIdentidad {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -251,6 +259,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private readonly frenoDeSellar = new FrenoDeSellar();
   /** Los intentos de unir una cuenta de antes por persona y por conexión, en la memoria del objeto (`llave/rutas-unir.ts`). */
   private readonly frenoDeUnir = new FrenoDeSellar();
+  /** Mostrar que uno es quien dice (`identidad/`): sus rutas y su parte de la alarma. */
+  private readonly identidad: ParteDeIdentidad;
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -261,6 +271,27 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Con el contrato del sorteo de la configuración: las filas vivas sin contrato (de antes de `sellos_llave.contrato`) lo toman.
     this.tablasLlave = crearTablasDeLlave(this.sql, { contrato: leerConfig(env).contractId, registrar });
     this.rentaLista = crearTablaDeRenta(this.sql, registrar);
+    this.identidad = new ParteDeIdentidad({
+      env,
+      sql: this.sql,
+      cupos: this.cupos,
+      cfg: () => leerConfig(env),
+      tablas: this.tablasLlave,
+      proveedor: async () => {
+        await this.obtener();
+        return this.pollar;
+      },
+      // Nunca pisa una alarma vencida que todavía no sonó: puede ser la de un sello o un pago, y la hora de esto suele ser de días después.
+      adelantarAlarma: async (ms) => {
+        const actual = await this.ctx.storage.getAlarm();
+        if (actual === null || actual > ms) await this.ctx.storage.setAlarm(ms);
+      },
+    });
+  }
+
+  /** Las rutas de mostrar que uno es quien dice (`identidad/objeto-identidad.ts`): apagadas, no llega ningún pedido acá. */
+  async mostrarQuienEs(pedido: PedidoIdentidad): Promise<Respuesta> {
+    return this.identidad.atender(pedido);
   }
 
   /**
@@ -818,6 +849,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (quedan === null) await this.programarConciliador(this.esperaTrasFalla());
       else if (quedan > 0) await this.programarConciliador();
     }
+    await this.identidad.arrancar();
     return this.portero;
   }
 
@@ -1125,6 +1157,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       renta = Date.now() + 3_600_000;
     }
     if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+    // Las revisiones abiertas y los borrados pendientes de `identidad/`, al final de todo. Nunca lanza. Sin nada pendiente, no hace nada.
+    await this.identidad.vuelta();
   }
 
   /** Lo de siempre de la alarma: con el correo y los cobros, cuándo volver por lo que quedó en el aire, y lo pide. */
@@ -1524,6 +1558,10 @@ export default {
     // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
     const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));
     if (llave) return llave;
+
+    // Mostrar que uno es quien dice (`/v1/identidad*`): apagado, tampoco atiende nada.
+    const identidad = await atenderIdentidad(request, env, (pedido) => objeto.mostrarQuienEs(pedido), ctx ? (p) => ctx.waitUntil(p) : undefined);
+    if (identidad) return identidad;
 
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.
