@@ -37,7 +37,7 @@ import { conLaBandera, laMesaManda } from "./momentos/en-la-mesa";
 import { anotarRecorte, ganabanAntes } from "./momentos/recorte";
 import { juegoParaGuardar, reponerJuego } from "./juego-del-borrador";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
-import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
+import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, quedoDeOtroSorteo, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
 import { hayNocheGuardada } from "../juntos/carga";
 import { darPorVista, mirarLaLinea, seVioLaLinea } from "./ya-ganaron-vista";
@@ -1045,8 +1045,8 @@ function pegarComoOtraLista(ta: HTMLTextAreaElement, text: string): boolean {
  * de dos nombres que de verdad entran: quien ya estaba en el cuadro no se suma, y eso lo dice el aviso de repetidos.
  */
 function avisoSiSumaALaQueQuedo(ta: HTMLTextAreaElement, pegar: string): ((L: Dict) => string) | null {
-  const devolver = document.getElementById("btn-devolver");
-  if (!devolver || devolver.style.display === "none" || !quedaAlguienDeCambiar(ta.value)) return null;
+  const otra = document.getElementById("btn-otra-lista");
+  if (!otra || otra.style.display === "none" || !quedaAlguienDeCambiar(ta.value)) return null;
   if (ta.selectionStart !== ta.selectionEnd) return null;
   const n = nuevosPara(ta.value, pegar).size;
   return n >= 2 ? (L: Dict) => L.sumadosALaQueQuedo(n) : null;
@@ -1613,9 +1613,11 @@ function quitarAvisos(alEscribir = false): void {
   // Issue 624: lo que dejó Cambiar lista (`newDraw`), la nota de quiénes salieron con Devolver a la lista y Empezar con
   // otra lista, sigue mientras se escribe o se pega en el cuadro: sumar o sacar nombres no cambia quiénes salieron, y
   // Devolver a la lista los vuelve a poner igual. Se va cuando el código pone otra lista (un archivo, Sacar de la lista).
-  const devolver = document.getElementById("btn-devolver");
-  const sigueElCambio = alEscribir && !!devolver && devolver.style.display !== "none";
-  for (const id of sigueElCambio ? ["btn-recuperar"] : ["again-note", "btn-recuperar", "btn-devolver", "btn-otra-lista"]) {
+  const seOfrece = (id: string): boolean => (document.getElementById(id)?.style.display ?? "none") !== "none";
+  // Después de Otro sorteo la nota dice cuántos quedan: al escribir ya no es cierto, y se va sola ella.
+  const sigueElCambio = alEscribir && (seOfrece("btn-otra-lista") || seOfrece("btn-devolver"));
+  const sigueLaNota = sigueElCambio && !quedoDeOtroSorteo();
+  for (const id of sigueLaNota ? ["btn-recuperar"] : sigueElCambio ? ["btn-recuperar", "again-note"] : ["again-note", "btn-recuperar", "btn-devolver", "btn-otra-lista"]) {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   }
@@ -1627,9 +1629,9 @@ function quitarAvisos(alEscribir = false): void {
   }
   // La nota atada al cuadro para el lector de pantalla, mientras se ve.
   const cuadro = document.getElementById("ta");
-  if (cuadro && !sigueElCambio && cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
+  if (cuadro && !sigueLaNota && cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
   // Issue 644: con la nota escondida, los botones que la llevaban atada en el celular la sueltan.
-  if (!sigueElCambio) soltarLaNota();
+  if (!sigueLaNota) soltarLaNota();
   // Lo que se le dijo al lector de pantalla sobre la lista de antes ya no vale (`tras-cambiar.ts`).
   callarElCambio();
 }

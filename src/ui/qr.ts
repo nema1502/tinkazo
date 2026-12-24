@@ -19,6 +19,7 @@
  */
 
 import { marcarQr } from "../contar";
+import { loQueDice } from "./qr-dicho";
 
 /** Cuánto mide el QR chico en píxeles de CSS, como mínimo. */
 const SIZE = 200;
@@ -48,6 +49,7 @@ export async function pintarQr(img: HTMLImageElement, text: string, ancho = SIZE
   if (fijo) return pintarQrFijo(img, text, ancho, exigirLegible);
   const qr = await dibujar(text, ancho);
   if (!qr) return false;
+  loQueDice.set(img, text);
   img.src = qr.url;
   img.style.width = img.style.height = `${qr.lado}px`;
   return true;
@@ -103,6 +105,7 @@ export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = 
   const canvas = cuadro(qr, m.cell);
   if (!canvas) return false;
   img.style.width = img.style.height = `${m.lado}px`;
+  loQueDice.set(img, text);
   img.src = canvas.toDataURL("image/png");
   return true;
 }
@@ -114,7 +117,9 @@ export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = 
  */
 export async function pintarQrDelComprobante(img: HTMLImageElement, enlace: string, ancho = SIZE): Promise<boolean> {
   const marcado = marcarQr(enlace);
-  return (await pintarQr(img, marcado, ancho)) || (marcado !== enlace && (await pintarQr(img, enlace, ancho)));
+  const listo = (await pintarQr(img, marcado, ancho)) || (marcado !== enlace && (await pintarQr(img, enlace, ancho)));
+  if (listo) loQueDice.set(img, enlace);
+  return listo;
 }
 
 /** Baja la librería del QR de antemano: con el wifi caído al final del show, igual se dibuja. */
