@@ -3758,6 +3758,14 @@ export const T: Record<Lang, Dict> = {
     cuentaAriaSola: "Tu cuenta: {n}. Abrir el panel de la cuenta.",
     sigEntrarSellar: "Entrar para sellar",
     cuentaSalio: "Cerraste tu sesión.",
+    salirCampanaT: "¿Borrar la campaña de esta compu?",
+    salirCampanaTexto:
+      "Cerraste tu sesión, pero esta compu todavía guarda el acceso a la sala de una campaña. Con él, quien use la compu después puede manejar la sala. Si la borrás, desde acá ya no vas a poder manejarla.",
+    salirCampanaRetomar:
+      "Si entraste con Google o con tu correo, podés retomarla en Oficial mientras la lista no esté sellada: entrá con esta misma cuenta y tocá Ver tus campañas. Quienes ya se anotaron se ven con un número hasta que escaneen el QR otra vez.",
+    salirCampanaBorrar: "Borrarla de esta compu",
+    salirCampanaDejar: "Dejarla guardada",
+    salirCampanaBorrada: "La campaña se borró de esta compu.",
     cuentaSinCerrar: "Cuenta anterior sin cerrar",
     cuentaSinCerrarCorta: "Sin cerrar",
     cuentaCerradaEnOtra: "Esta cuenta ya se cerró en otra pestaña. Para usarla, terminá lo que quedó en esta y entrá de nuevo.",
@@ -7312,6 +7320,14 @@ export const T: Record<Lang, Dict> = {
     cuentaAriaSola: "Your account: {n}. Open the account panel.",
     sigEntrarSellar: "Sign in to seal",
     cuentaSalio: "You signed out.",
+    salirCampanaT: "Remove the campaign from this computer?",
+    salirCampanaTexto:
+      "You signed out, but this computer still keeps access to a campaign's room. With it, whoever uses this computer next can manage the room. If you remove it, you won't be able to manage it from here anymore.",
+    salirCampanaRetomar:
+      "If you signed in with Google or your email, you can pick it up again in Official while the list is not sealed: sign in with this same account and tap See your campaigns. People who already joined show up as a number until they scan the QR code again.",
+    salirCampanaBorrar: "Remove it from this computer",
+    salirCampanaDejar: "Keep it saved",
+    salirCampanaBorrada: "The campaign was removed from this computer.",
     cuentaSinCerrar: "Previous account still open",
     cuentaSinCerrarCorta: "Still open",
     cuentaCerradaEnOtra: "This account was already closed in another tab. To use it, finish what is left in this one and sign in again.",

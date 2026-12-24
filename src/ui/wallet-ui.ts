@@ -3275,6 +3275,8 @@ async function disconnect(paraCambiar = false): Promise<void> {
   if (dejo) avisarQueQuedoElNavegador();
   if (pendiente) avisarQueSeCierraDespues();
   else if (delProveedor) void delProveedor.cierre.then(alCerrarElProveedor);
+  // En una compu prestada, la campaña de quien sale no queda en manos de quien venga después: se ofrece borrarla (#845).
+  if (!paraCambiar && enLaPagina) void import("./salir-campana").then((m) => m.ofrecerBorrarLaCampana(enLaPagina)).catch(() => undefined);
 }
 
 /**

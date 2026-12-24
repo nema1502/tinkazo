@@ -1226,3 +1226,46 @@ export function tokenDeEvento(a: Almacen | null, evento: string, cuenta: string 
   const propio = (e: { cuenta?: string }): boolean => e.cuenta === undefined || e.cuenta === cuenta;
   return leerEventos(a).find((e) => e.evento === evento && propio(e))?.token ?? null;
 }
+
+const REDES: readonly RedDeCampana[] = ["mainnet", "testnet"];
+
+/**
+ * Si esta compu guarda, en alguna red, la sala de una campaña que se ve desde esa cuenta, el token de una sala vieja suya o el intento
+ * con que pidió una sala (la sala lo toma como token si la respuesta de crearla se perdió). Es lo que Salir ofrece borrar (#845): con
+ * el token, quien use la compu después puede manejar la sala.
+ */
+export function guardaCampanaDe(a: Almacen | null, cuenta: string, ahora: number = Date.now()): boolean {
+  if (!a) return false;
+  const suyo = (e: { cuenta?: string }): boolean => e.cuenta === cuenta;
+  return REDES.some((red) => leerOrg(a, ahora, red, cuenta) !== null) || leerEventos(a).some(suyo) || leerIntentos(a).some(suyo);
+}
+
+/**
+ * Borra de esta compu la campaña que se ve desde esa cuenta, en las dos redes: la sala con su token y su clave, y los tokens de sus
+ * salas viejas. Lo de otras cuentas, también lo apartado a un costado, queda como estaba.
+ */
+export function olvidarCampanaDe(a: Almacen | null, cuenta: string, ahora: number = Date.now()): void {
+  if (!a) return;
+  const eventos = new Set<string>();
+  for (const red of REDES) {
+    // La sala en curso y la suya de un costado pueden ser dos (una de antes que no nombra a nadie): sale cada una.
+    for (let i = 0; i <= MAX_OTRAS_SALAS; i++) {
+      const memoria = leerOrg(a, ahora, red, cuenta);
+      if (!memoria) break;
+      eventos.add(memoria.sala.evento);
+      borrarOrg(a, red, cuenta);
+    }
+  }
+  // Los tokens y los intentos de esta cuenta, y los de antes que no nombran a nadie de las salas que se borraron.
+  const queda = (e: { cuenta?: string; evento: string }): boolean => (e.cuenta === undefined ? !eventos.has(e.evento) : e.cuenta !== cuenta);
+  const quedan = leerEventos(a).filter(queda);
+  try {
+    if (quedan.length === 0) a.removeItem(CLAVE_EVENTOS_ORG);
+    else a.setItem(CLAVE_EVENTOS_ORG, JSON.stringify(quedan));
+  } catch {
+    /* sin lugar para escribir: la lista queda como estaba */
+  }
+  const intentos = leerIntentos(a);
+  const siguen = intentos.filter(queda);
+  if (siguen.length !== intentos.length) escribirIntentos(a, siguen);
+}

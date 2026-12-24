@@ -1881,3 +1881,47 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     }
   });
 });
+
+describe("Salir con la campaña de esa cuenta guardada en esta compu (#845)", () => {
+  /** La sala de la campaña de la cuenta que está adentro, con su token, como la deja crearla o tomarla en esta compu. */
+  async function conSuCampana(ui: Ui): Promise<string> {
+    const cuenta = ui.currentSession()?.address;
+    if (!cuenta) throw new Error("sin cuenta adentro");
+    const org = await import("../sala/campana-org");
+    const sala = { id: "AnaSa001", token: "A".repeat(22), clave: "C".repeat(22), vence: Date.now() + 86_400_000, servicio: "https://s.tinkazo.app", evento: "evento-ana", red: "mainnet" as const };
+    org.guardarOrg(localStorage, { sala, cuenta, fase: "abierta" });
+    org.guardarTokenDeEvento(localStorage, { evento: "evento-ana", token: sala.token, cuenta });
+    return cuenta;
+  }
+  const pregunta = (): HTMLElement | null => document.querySelector<HTMLElement>(".salir-campana");
+
+  it("Salir termina igual y después pregunta si borrarla: Borrarla no deja el token en la compu", async () => {
+    const ui = await conLasDos();
+    await conSuCampana(ui);
+    await ui.cerrarSesion();
+    expect(ui.currentSession()).toBeNull();
+    expect(localStorage.getItem(CLAVE_PROPIA)).toBeNull();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull(), { timeout: 2_000 });
+    // Sin contestar, la campaña sigue guardada.
+    expect(localStorage.getItem("tinkazo.campana.org")).toContain("A".repeat(22));
+    [...(pregunta()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Borrarla de esta compu")?.click();
+    expect(`${localStorage.getItem("tinkazo.campana.org")}${localStorage.getItem("tinkazo.campana.eventos")}`).not.toContain("A".repeat(22));
+  });
+
+  it("para entrar con otra cuenta no pregunta nada y la campaña queda", async () => {
+    const ui = await conLasDos();
+    await conSuCampana(ui);
+    await ui.cerrarSesion({ paraCambiar: true });
+    await calma();
+    expect(pregunta()).toBeNull();
+    expect(localStorage.getItem("tinkazo.campana.org")).toContain("A".repeat(22));
+  });
+
+  it("sin campaña guardada, Salir no pregunta nada", async () => {
+    const ui = await conLasDos();
+    await ui.cerrarSesion();
+    await calma();
+    expect(ui.currentSession()).toBeNull();
+    expect(pregunta()).toBeNull();
+  });
+});
