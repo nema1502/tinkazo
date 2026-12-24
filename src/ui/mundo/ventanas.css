@@ -19,8 +19,9 @@
 .mu-campo input { flex: 1; min-width: 0; height: 58px; padding: 0 12px; outline: 0 !important; cursor: text; font-size: 19px; font-weight: 800; -webkit-user-select: text; user-select: text; }
 .mu-campo input:focus-visible { box-shadow: none; }
 .mu-campo input::placeholder { color: var(--mu-apagado); font-weight: 600; opacity: 1; }
-.mu-campo .mu-fig { flex: none; width: 50px; height: 50px; margin-left: 5px; }
-.mu-vacia .mu-fig { opacity: .55; }
+/* Quien se escribe aparece al final del campo, así las letras no se corren. Sin nadie escrito, o mientras llega su muñeco, no hay silueta. */
+.mu-campo .mu-fig { flex: none; order: 1; width: 50px; height: 50px; margin-right: 5px; }
+.mu-campo .mu-fig > svg.fig { visibility: hidden; }
 .mu-boton { display: grid; place-items: center; flex: none; width: 54px; height: 53px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; }
 .mu-sumar { grid-auto-flow: column; gap: 6px; width: auto; padding: 0 14px; font-size: 18px; font-weight: 900; --ico-lado: 20px; }
 .mu-boton:active { transform: translateY(5px); box-shadow: none; }

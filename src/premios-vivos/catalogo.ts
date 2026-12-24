@@ -52,7 +52,7 @@ export const ESTANTES: readonly Estante[] = [
     nombre: { es: "Plata", en: "Money" },
     dibujo: "usdc",
     cosas: {
-      usdc: ["USDC|dolar_digital cripto", "USDC|crypto", "xlm"],
+      usdc: ["USDC|dolar_digital cripto", "USDC|digital_dollar crypto", "xlm"],
       vale: ["Vale|tarjeta cupon bono credito recarga saldo ?suscripcion ?licencia", "Gift card|giftcard coupon voucher credit top_up ?card ?subscription ?license ?licence", "?amazon ?spotify ?netflix ?canva ?adobe ?notion"],
       descuento: ["Descuento", "Discount", "?%"],
       efectivo: ["Efectivo|?dinero ?plata ?bs ?boliviano ?dolar ?peso ?sol ?euro", "Cash|?money ?dollar", "?usd ?$ ?€"],

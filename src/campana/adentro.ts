@@ -216,6 +216,8 @@ export function pintarHola(
     // Quien lo pide, con su logo: acá es donde la empresa quiere que la sigan.
     const pide = caja("cmp-pide");
     ponerElLogo(pide, deps.campana);
+    // El nombre ya lo dice el título de al lado: el lector de pantalla no lo repite.
+    pide.querySelector("img")?.setAttribute("alt", "");
     titulo(pide, sustituir(deps.tx("cpPasosT"), { empresa: deps.campana.empresa.nombre }), "h2");
     der.append(pide);
     const pasos = caja("cmp-pasos");

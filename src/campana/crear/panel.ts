@@ -356,6 +356,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let preparandoLogo = false;
   let logoFallo = false;
   let logoOriginal: Blob | null = null;
+  /** Cada vez que se elige un logo o se quita: prepararlo tarda, y vale lo último que se tocó. */
+  let turnoDelLogo = 0;
+  /** El logo es claro: va con su placa de noche, y un fondo blanco lo borraría. */
+  let vaConPlaca = false;
   let revisados = new Set<number>();
   let envioAgendado = false;
   let cancelarGuardado: (() => void) | null = null;
@@ -772,9 +776,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         claro,
         oscuro,
         boton(tx("ccLogoOtro"), "ccp-secundario", () => archivo.click(), "ccp-logo-otro"),
-        blanco,
+        ...(vaConPlaca ? [] : [blanco]),
         boton(tx("ccQuitar"), "ccp-enlace", () => {
-          logoOriginal = null;
+          soltarElLogo();
           cambiar({ t: "logo", valor: null, blanco: false });
         }, "ccp-logo-quitar"),
       );
@@ -1444,24 +1448,36 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * El logo achicado, listo para verse. Uno claro sobre transparente desaparece en las placas blancas del cartel, del celular de la gente
    * y de la pantalla grande: viaja con su placa de noche, y así se lee en todos lados.
    */
-  async function achicarParaVerse(archivo: Blob, blanco: boolean): Promise<LogoAchicado | null> {
-    const logo = await deps.achicar(archivo, { blanco });
-    if (!logo || blanco || desmontado) return logo;
+  async function achicarParaVerse(archivo: Blob, blanco: boolean): Promise<{ logo: LogoAchicado; claro: boolean } | null> {
+    const suelto = await deps.achicar(archivo, { blanco: false });
+    if (!suelto || desmontado) return suelto && { logo: suelto, claro: false };
     // Leerlo es un adorno: si tarda, el logo sube igual.
-    const claro = await Promise.race([esClaro(logo), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]);
-    return claro ? ((await deps.achicar(archivo, { blanco, oscuro: true })) ?? logo) : logo;
+    const claro = await Promise.race([esClaro(suelto), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]);
+    if (claro) return { logo: (await deps.achicar(archivo, { blanco: false, oscuro: true })) ?? suelto, claro };
+    const logo = blanco ? await deps.achicar(archivo, { blanco }) : suelto;
+    return logo && { logo, claro };
+  }
+
+  /** El logo de antes, y el que se estuviera preparando, ya no valen. */
+  function soltarElLogo(): void {
+    turnoDelLogo += 1;
+    preparandoLogo = false;
+    logoOriginal = null;
+    vaConPlaca = false;
   }
 
   async function subirLogo(archivo: Blob): Promise<void> {
+    const turno = ++turnoDelLogo, blanco = f.blanco;
     preparandoLogo = true;
     logoFallo = false;
     pintarPaso();
-    const logo = await achicarParaVerse(archivo, f.blanco);
-    if (desmontado) return;
+    const listo = await achicarParaVerse(archivo, blanco);
+    if (desmontado || turno !== turnoDelLogo) return;
     preparandoLogo = false;
-    if (logo) {
+    if (listo) {
       logoOriginal = archivo;
-      cambiar({ t: "logo", valor: logo, blanco: f.blanco });
+      vaConPlaca = listo.claro;
+      cambiar({ t: "logo", valor: listo.logo, blanco: blanco && !listo.claro });
       return;
     }
     logoFallo = true;
@@ -1470,6 +1486,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /** Vuelve a dibujar el logo con o sin fondo blanco. Sin el original (se recargó la página) solo se puede poner. */
   async function ponerFondoBlanco(): Promise<void> {
+    // Mientras se prepara un logo todavía no hay a cuál ponérselo.
+    if (preparandoLogo) return;
     const nuevo = !f.blanco;
     const fuente = logoOriginal ?? (nuevo && f.logo ? blobDeLogo(f.logo) : null);
     if (!fuente) {
@@ -1480,13 +1498,15 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       }
       return;
     }
+    const turno = ++turnoDelLogo;
     preparandoLogo = true;
     pintarPaso();
-    const logo = await achicarParaVerse(fuente, nuevo);
-    if (desmontado) return;
+    const listo = await achicarParaVerse(fuente, nuevo);
+    if (desmontado || turno !== turnoDelLogo) return;
     preparandoLogo = false;
-    if (logo) {
-      cambiar({ t: "logo", valor: logo, blanco: nuevo });
+    if (listo) {
+      vaConPlaca = listo.claro;
+      cambiar({ t: "logo", valor: listo.logo, blanco: nuevo && !listo.claro });
       return;
     }
     logoFallo = true;
@@ -1512,7 +1532,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       pintarAccion();
       return;
     }
-    logoOriginal = null;
+    soltarElLogo();
     revisados = new Set();
     confirmandoBorrar = false;
     cambiar({ t: "abrir", estado: abierto });
@@ -1528,7 +1548,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     } catch {
       /* sin almacenamiento no hay nada que borrar */
     }
-    logoOriginal = null;
+    soltarElLogo();
     revisados = new Set();
     confirmandoBorrar = false;
     const nuevo = deps.demo ? formularioDeDemostracion(manana(), deps.zona) : formularioInicial(deps.zona, deps.sufijo());

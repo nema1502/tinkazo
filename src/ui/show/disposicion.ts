@@ -159,7 +159,7 @@ export const ANTES_DEL_PREMIO = { trasElRotulo: 0.36, dibujo: 1.5, trasElDibujo:
 
 /** El alto del logo de quien organiza. En la pantalla grande es más grande que nuestra firma. En el celular parado le deja su lugar a la persona. */
 export const altoDelLogo = (H: number, parado = false): number => Math.max(28, H * (parado ? 0.07 : 0.1));
-/** Lo que ocupa la firma debajo del logo, en el celular parado. */
+/** Lo que ocupa nuestra firma, debajo del logo. */
 const FIRMA = 26;
 /** La letra de al lado del QR, y cuántas veces ella hace falta a lo ancho para que se lea. */
 export const letraDelQr = (H: number): number => Math.max(16, H * 0.027);
@@ -259,7 +259,7 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir) : null;
   const arriba = titular ? titular.hasta : retrato ? (d.ejemplo ? 72 : 0) + (d.logo ? 14 + altoDelLogo(H, true) + FIRMA : 0) : 0;
   const altoTarima = Math.max(0, Math.min(y - Math.max(arriba, H * 0.012), H * (retrato ? 0.5 : d.enElMundo ? 0.7 : 0.6))), tarima = { x: retrato ? 0 : W * 0.02, y: y + 2 - altoTarima, w: retrato ? W : W * 0.96, h: altoTarima };
-  const logo = d.logo ? 14 + altoDelLogo(H) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));
+  const logo = d.logo ? 14 + altoDelLogo(H) + Math.max(FIRMA, H * 0.032) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));
   // Las medidas del aviso, en dos renglones, y del logo son las de show.css.
   const esquina = d.enElMundo && !retrato && (d.ejemplo || logo) ? { x: 0, y: 0, w: 14 + W * (d.ejemplo ? 0.38 : 0.34), h: logo ? (d.ejemplo ? 70 : 0) + logo : 14 + letra * 3.4 } : null;
   return { ...base, tarima, esquina, titular: titular && { x: titular.x, y: titular.y, px: titular.px }, figura: Math.min((altoTarima * 0.97) / 92, (tarima.w * (retrato ? 0.92 : 0.44)) / 76) };

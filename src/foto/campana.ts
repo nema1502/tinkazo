@@ -72,8 +72,8 @@ function lugar(medir: Medidor, texto: string, x: number, w: number, arriba: numb
 
 /** Quien levanta el premio, uno de los muñecos de muestra del sitio: su imagen la dibuja `src/campana/foto-de-campana.ts`. */
 export const LEVANTA = "Elena Condori";
-/** Con un premio de más letras no hay lugar para nadie al lado: van las letras solas, sobre los rayos. */
-const PREMIO_CORTO = 40;
+/** Si alguien levanta el premio en la foto cuadrada. Con uno de más letras no hay lugar para nadie al lado: van las letras solas, sobre los rayos. */
+export const llevaGente = (premio: string): boolean => premio.length <= 40;
 
 /** Quien levanta el premio, al costado: el mismo muñeco y la misma moneda de los juegos. */
 function escena(f: FotoDeCampana, x0: number, x1: number, techo: number, base: number): Pieza[] {
@@ -83,7 +83,7 @@ function escena(f: FotoDeCampana, x0: number, x1: number, techo: number, base: n
 /** La de la campaña para el chat. */
 export function planCampanaCuadrada(medir: Medidor, f: FotoDeCampana): Plan {
   const M = 72, W = LADO - 2 * M, BANDA = 204, FRANJA = 176;
-  const color = letraSobre(f.empresa.color), piso = LADO - BANDA, corto = f.premio.length <= PREMIO_CORTO;
+  const color = letraSobre(f.empresa.color), piso = LADO - BANDA, corto = llevaGente(f.premio);
   const donde = lugar(medir, f.lugar, M, W, 0, 92, 56, COLOR.crema);
   // El lugar y la marca Tinkazo, juntos en el medio de la banda.
   const MARCA = 40, aire = 22, arriba = Math.round(piso + (BANDA - donde.alto - aire - MARCA * 0.74) / 2);
@@ -106,19 +106,20 @@ export function planCampanaCuadrada(medir: Medidor, f: FotoDeCampana): Plan {
 /** La de la campaña para historias, entre 250 y 1670. */
 export function planCampanaVertical(medir: Medidor, f: FotoDeCampana): Plan {
   const M = 64, W = LADO - 2 * M;
-  const color = letraSobre(f.empresa.color);
-  const corto = f.premio.length <= PREMIO_CORTO, abajo = corto ? 1450 : 1390;
-  const donde = lugar(medir, f.lugar, M, W, abajo, corto ? 120 : 140, corto ? 60 : 70, color);
+  const color = letraSobre(f.empresa.color), abajo = 1450;
+  const donde = lugar(medir, f.lugar, M, W, abajo, 120, 60, color);
   const y = Math.round(abajo + donde.alto + 26);
+  // El premio es lo que se lee desde lejos: con uno de muchas letras, quien lo levanta le deja un renglón más.
+  const piso = llevaGente(f.premio) ? 960 : 880;
   return {
     w: LADO,
     h: ALTO,
     piezas: [
       { tipo: "caja", x: 0, y: 0, w: LADO, h: ALTO, color: f.empresa.color },
-      { tipo: "rayos", x: LADO / 2, y: 760, color: COLOR.blanco },
+      { tipo: "rayos", x: LADO / 2, y: 690, color: COLOR.blanco },
       ...marcaSobreElColor(medir, f.empresa, LADO, M, 262, 150, 88),
-      ...(corto ? escena(f, 0, LADO, 430, 1040) : []),
-      ...centro(medir, f, M, W, corto ? 1040 : 470, corto ? 1430 : 1320, corto ? { premio: 120, horas: 52 } : { premio: 210, horas: 58 }, color),
+      ...escena(f, 0, LADO, 350, piso),
+      ...centro(medir, f, M, W, piso, 1430, { premio: 120, horas: 52 }, color),
       ...donde.piezas,
       ...tinkazo(medir, M, y + 52, 40, color),
     ],
