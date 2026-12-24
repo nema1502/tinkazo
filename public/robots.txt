@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
 Sitemap: https://tinkazo.app/sitemap.xml
+Sitemap: https://tinkazo.app/blog/feed.xml
+Sitemap: https://tinkazo.app/en/blog/feed.xml

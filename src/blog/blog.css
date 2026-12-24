@@ -3,6 +3,7 @@
   la única acción. Todo lo que se mueve es transform u opacity, corre una vez al aparecer (src/blog/blog.ts) y termina en
   menos de cinco segundos. Sin movimiento, cada escena está completa.
 */
+@import "./piezas.css";
 .blog {
   --letra-mundo: #191919; --sombra-mundo: none; --estrellas: 0;
   --canto: #a52f6e;
@@ -100,7 +101,7 @@
   min-height: min(86svh, 820px); padding: clamp(26px, 4vh, 48px) 0;
 }
 .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.bl-paso:nth-of-type(odd) > .bl-escena { order: -1; }
+.bl-paso:nth-of-type(odd) > :is(.bl-escena, .bl-foto) { order: -1; }
 .bl-n {
   display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--ink); color: var(--paper);
   font-size: 34px; font-weight: 900; line-height: 1; transform: rotate(-4deg);
@@ -153,7 +154,7 @@
   .blog { padding-inline: 14px; }
   .bl-mundo { margin-top: 14px; border-radius: 26px; }
   .bl-paso, .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; padding: 32px 0; }
-  .bl-paso > .bl-escena { order: -1; }
+  .bl-paso > :is(.bl-escena, .bl-foto) { order: -1; }
   .bl-escena { border-radius: 26px; }
   .bl-n { width: 50px; height: 50px; font-size: 28px; border-radius: 15px; }
   .bl-paso h2 { margin-top: 14px; }
