@@ -14,6 +14,7 @@ import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
 import { limpiarTexto } from "./correo";
+import { atarCelular, cuantasSeAnotaron, personaDelCelular } from "./premio-siete-dias";
 
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
 /**
@@ -1104,6 +1105,20 @@ type Reanotada =
   | { ok: true; cuenta: string; n: number; v: number; nombre?: { d: string; estado: string } }
   | { ok: false; esperaS: number };
 
+/** Cuenta una vuelta de esa persona en esta hora. Con las de la hora gastadas no escribe nada y dice cuántos segundos faltan. */
+function contarReingreso(sql: Ejecutar, persona: string, ahora: number): number | null {
+  const hora = Math.floor(ahora / HORA_MS);
+  sql("DELETE FROM campana_reingresos WHERE hora < ?", hora);
+  const usados = sql<{ n: number }>("SELECT n FROM campana_reingresos WHERE persona = ? AND hora = ?", persona, hora)[0]?.n ?? 0;
+  if (usados >= REINGRESOS_POR_PERSONA_POR_HORA) return Math.max(1, Math.ceil(((hora + 1) * HORA_MS - ahora) / 1000));
+  sql(
+    "INSERT INTO campana_reingresos (persona, hora, n) VALUES (?, ?, 1) ON CONFLICT(persona, hora) DO UPDATE SET n = n + 1",
+    persona,
+    hora,
+  );
+  return null;
+}
+
 /**
  * Reconoce a la persona y cambia la huella de su celular sin crear otra fila ni alterar sus datos cifrados. Cada persona
  * puede reingresar `REINGRESOS_POR_PERSONA_POR_HORA` veces por hora: pasado el tope no se escribe nada, así nadie gira la
@@ -1118,17 +1133,8 @@ function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
     a.persona,
   )[0];
   if (!hay) return null;
-  const hora = Math.floor(a.ahora / HORA_MS);
-  sql("DELETE FROM campana_reingresos WHERE hora < ?", hora);
-  const usados = sql<{ n: number }>("SELECT n FROM campana_reingresos WHERE persona = ? AND hora = ?", a.persona, hora)[0]?.n ?? 0;
-  if (usados >= REINGRESOS_POR_PERSONA_POR_HORA) {
-    return { ok: false, esperaS: Math.max(1, Math.ceil(((hora + 1) * HORA_MS - a.ahora) / 1000)) };
-  }
-  sql(
-    "INSERT INTO campana_reingresos (persona, hora, n) VALUES (?, ?, 1) ON CONFLICT(persona, hora) DO UPDATE SET n = n + 1",
-    a.persona,
-    hora,
-  );
+  const esperaS = contarReingreso(sql, a.persona, a.ahora);
+  if (esperaS !== null) return { ok: false, esperaS };
   const v = siguienteVersion(sql);
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   const nombreNuevo = a.d !== undefined && fase === "abierta" && !pasoLaHora(sql, a.ahora);
@@ -1164,6 +1170,22 @@ export function siYaEsta(sql: Ejecutar, a: Reingreso): ReingresoDePersona | null
   if (r === null) return null;
   if (!r.ok) return topeDeEnvios(sql, r.esperaS, "persona");
   return r.nombre ? { ok: true, cuenta: r.cuenta, nombre: { n: r.n, v: r.v, ...r.nombre } } : { ok: true, cuenta: r.cuenta };
+}
+
+/**
+ * Con la lista ya cerrada, quien estaba anotada entra con su Google en cualquier celular y ese celular pasa a decir lo suyo (issue 848). No
+ * se anota a nadie ni cambia nada de su fila: el celular donde se anotó la sigue reconociendo. Con el mismo tope por hora de volver a
+ * entrar. Quien no está en la lista recibe `cerrada`, y quien salió de ella, `quitada`.
+ */
+export function volverConLaListaCerrada(sql: Ejecutar, a: { persona: string; llave: string; ahora: number }): { ok: true } | { ok: false; motivo: "cerrada" | "quitada" } | TopeDeEnvios {
+  if (sql("SELECT persona FROM campana_quitadas WHERE persona = ? LIMIT 1", a.persona)[0]) return { ok: false, motivo: "quitada" };
+  const linea = sql<{ cuenta: string }>("SELECT p.cuenta FROM personas p JOIN equipos e ON e.cuenta = p.cuenta WHERE p.persona = ?", a.persona)[0]?.cuenta;
+  if (linea === undefined) return { ok: false, motivo: "cerrada" };
+  if (personaDelCelular(sql, a.llave) === linea) return { ok: true };
+  const esperaS = contarReingreso(sql, a.persona, a.ahora);
+  if (esperaS !== null) return topeDeEnvios(sql, esperaS, "persona");
+  atarCelular(sql, a.llave, linea);
+  return { ok: true };
 }
 
 export interface AltaDePersona extends Reingreso {
@@ -1421,20 +1443,25 @@ export interface EstadoDeCelular {
   avisado?: boolean;
   /** El código de entrega de quien ganó en una campaña de personas. Lo suma la sala, que tiene la sal: no sale de `estadoDeCelular`. */
   codigo?: string;
+  /** Donde el código abre el premio: si quien organiza ya escribió el de esta persona. También lo suma la sala. */
+  visto?: boolean;
 }
 
-/** Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. */
-export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string): EstadoDeCelular {
+/**
+ * Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. `entro`: esa persona entró en este celular
+ * con su Google después del cierre (`personaDelCelular`), así que no hace falta que la llave sea la de su fila.
+ */
+export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string, entro = false): EstadoDeCelular {
   const valor = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (!esFase(valor)) throw new Error("la campaña no tiene una fase válida");
-  const total = sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0;
+  const total = cuantasSeAnotaron(sql);
   const cierraMs = Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v ?? 0);
   const equipo = sql<{ llave: string }>("SELECT llave FROM equipos WHERE cuenta = ?", cuenta)[0];
   const salida = sql<{ llave: string; motivo: string }>(
     "SELECT llave, motivo FROM campana_quitadas WHERE cuenta = ?",
     cuenta,
   )[0];
-  const llaveDeEquipo = equipo !== undefined && iguales(equipo.llave, llave);
+  const llaveDeEquipo = equipo !== undefined && (entro || iguales(equipo.llave, llave));
   const salidaPropia = salida !== undefined && iguales(salida.llave, llave) ? salida : undefined;
   const sello = selloPublico(sql, valor);
   if (!llaveDeEquipo && !salidaPropia) return { fase: valor, total, cierraMs, anotada: false, ...sello };
@@ -1465,9 +1492,12 @@ export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string): E
  * nadie ve solo lo público y `anotada: false`, igual que una llave ajena en una campaña de cuentas. Si la misma llave aparece en
  * varias filas (un solo celular usado por varias personas) vale la última que se anotó, y el resultado no se dice: con dos
  * personas en el mismo celular la sala no sabe cuál de las dos lo mira, y a quien ganó no se le puede decir que no ganó, ni a
- * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand.
+ * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand. Cuando una de ellas entra ahí
+ * con su Google, después del cierre, ya se sabe cuál es: el celular dice lo suyo, hasta que entre otra (issue 848).
  */
 export function estadoDeCelularPorLlave(sql: Ejecutar, llave: string): EstadoDeCelular {
+  const entro = personaDelCelular(sql, llave);
+  if (entro !== null) return estadoDeCelular(sql, entro, llave, true);
   const equipo = sql<{ cuenta: string }>("SELECT cuenta FROM equipos WHERE llave = ? ORDER BY n DESC LIMIT 1", llave)[0];
   const salida = sql<{ cuenta: string }>("SELECT cuenta FROM campana_quitadas WHERE llave = ? LIMIT 1", llave)[0];
   const estado = estadoDeCelular(sql, equipo?.cuenta ?? salida?.cuenta ?? "", llave);

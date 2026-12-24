@@ -48,13 +48,19 @@ function aBase32(bytes: Uint8Array): string {
  * Lanza si la sal o el usuario no sirven: es un error de quien llama, nunca un dato de la persona.
  */
 export async function lineaDePersona(salHex: string, usuario: string): Promise<string> {
+  return (await lineasDePersonas(salHex, [usuario]))[0] as string;
+}
+
+/** Las líneas de varias personas en la misma campaña, en su orden: la clave se prepara una sola vez para todas. */
+export async function lineasDePersonas(salHex: string, usuarios: readonly string[]): Promise<string[]> {
   if (!ES_SAL_HEX.test(salHex)) throw new RangeError("La sal de la campaña no es hexadecimal.");
-  if (typeof usuario !== "string" || usuario === "") throw new RangeError("Falta el usuario.");
+  if (usuarios.some((usuario) => typeof usuario !== "string" || usuario === "")) throw new RangeError("Falta el usuario.");
   // La copia de los bytes mantiene el tipo que pide WebCrypto y no altera la sal.
   const sal = new Uint8Array(deHex(salHex));
   const clave = await crypto.subtle.importKey("raw", sal, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const firma = new Uint8Array(await crypto.subtle.sign("HMAC", clave, new TextEncoder().encode(usuario)));
-  return PREFIJO_DE_PERSONA + aBase32(firma.slice(0, 16));
+  const texto = new TextEncoder();
+  const firmas = await Promise.all(usuarios.map((usuario) => crypto.subtle.sign("HMAC", clave, texto.encode(usuario))));
+  return firmas.map((firma) => PREFIJO_DE_PERSONA + aBase32(new Uint8Array(firma).slice(0, 16)));
 }
 
 /** Cuántos códigos de cuatro cifras hay: ninguna lista de ganadoras puede ser más larga. */

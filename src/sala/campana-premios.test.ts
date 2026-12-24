@@ -50,7 +50,10 @@ describe("quien ganó deja su cuenta y le llega a quien organiza en su fila", ()
     const [una, otra] = (await sortear()) as [string, string];
     const deUna = cuentaNueva();
     const deOtra = cuentaNueva();
-    expect(await leerPremios(delPanel, dep)).toEqual([{}, {}]);
+    const plazos: unknown[] = [];
+    expect(await leerPremios(delPanel, dep, (x) => plazos.push(x))).toEqual([{}, {}]);
+    // Desde cuándo existe la sala. Sin la regla de los 7 días, no promete ningún plazo.
+    expect(plazos).toEqual([{ desde: AHORA, hasta: undefined }]);
     expect(await dejar(otra, deOtra)).toBe("ok");
     expect(await leidos(delPanel, dep)).toEqual([{}, { cuenta: deOtra }]);
     expect(await dejar(una, deUna)).toBe("ok");

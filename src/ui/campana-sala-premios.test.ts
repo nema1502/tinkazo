@@ -11,8 +11,9 @@ import { cuentaDelPremioActiva } from "../campana/cuenta-del-premio";
 import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
 import { leerCampana } from "../campana/modelo";
 import { ponerPaso, reiniciarElPuente } from "../campana/puente";
-import { guardarOrg } from "../sala/campana-org";
-import type { PremioEnSala } from "../sala/campana-premios";
+import { lasQueEsperan, traerLaQueEspera } from "../campana/premios-aparte";
+import { guardarOrg, leerOrg } from "../sala/campana-org";
+import type { PlazoDeLosPremios, PremioEnSala } from "../sala/campana-premios";
 import { type PremioParaMandar, crearPremiosDelPanel } from "./campana-premios";
 import { premiosEnSalaReal } from "./campana-premios-real";
 import { SALA, type Mundo, type Panel, campanaDeArchivo, cerrarTodos, mundo, nuevoPanel, suelta, texto, vistaDe } from "./campana-sala-mundo";
@@ -36,6 +37,8 @@ afterEach(() => {
 /** La sala de mentira, con los premios que lee cada compu, y la red. */
 interface SalaDeMentira {
   premios: PremioEnSala[];
+  /** Desde cuándo existe y hasta cuándo esperan los premios, si lo dice. */
+  plazo?: PlazoDeLosPremios;
   caida: boolean;
   /** Una sala de antes, sin los premios. */
   vieja?: boolean;
@@ -74,7 +77,10 @@ async function compu(s: SalaDeMentira, bandera: { soloDecide?: boolean } = {}): 
     },
     enSala: {
       ...bandera,
-      leer: async () => (s.caida ? "red" : s.vieja ? "sin-ruta" : structuredClone(s.premios)),
+      leer: async (_s, alSaber) => {
+        if (s.plazo) alSaber(s.plazo);
+        return s.caida ? "red" : s.vieja ? "sin-ruta" : structuredClone(s.premios);
+      },
       apartar: async (_s, puesto, x) => {
         const p = s.premios[puesto] as PremioEnSala;
         if (p.estado) return p.estado === "mandado" ? "mandado" : "en-camino";
@@ -196,6 +202,118 @@ describe("la cuenta de quien ganó en su fila", () => {
       vi.stubEnv("VITE_CUENTA_DEL_PREMIO", valor);
       expect(cuentaDelPremioActiva(), valor).toBe(si);
     }
+  });
+});
+
+describe("los premios que esperan más que la lista", () => {
+  const DIA = 24 * 3_600_000;
+
+  it("esta compu recuerda la campaña hasta el último día, y lo dice", async () => {
+    const s = salaDeMentira();
+    const hasta = SALA.vence + 6 * DIA;
+    s.plazo = { desde: SALA.vence - DIA, hasta };
+    const c = await compu(s);
+    await vi.waitFor(() => expect(c.p.raiz.textContent).toContain("Los premios que faltan mandar esperan hasta el"));
+    // Pasado el día de la sala, el panel sigue estando en este navegador. Al otro día del plazo, ya no.
+    expect(leerOrg(c.m.almacen, SALA.vence + DIA, "testnet", null)).toMatchObject({ sala: { id: SALA.id, vence: hasta } });
+    expect(leerOrg(c.m.almacen, hasta + 1, "testnet", null)).toBeNull();
+  });
+
+  it("desde cuándo mirar la red lo dice la sala, aunque venza días después", async () => {
+    const s = salaDeMentira();
+    const desde = SALA.vence - DIA + 5_000;
+    s.premios[0] = { cuenta: DE_ANA };
+    s.plazo = { desde, hasta: SALA.vence + 6 * DIA };
+    const c = await compu(s);
+    await dice(c, 0, "Cuenta lista");
+    boton(c, 0, "Mandar 40,00")?.click();
+    await vi.waitFor(() => expect(c.abiertas[0]?.enSala?.desde).toBe(desde / 1000));
+  });
+
+  it("cuando la sala ya no los espera, vuelve el día de siempre, también después de recargar", async () => {
+    const s = salaDeMentira();
+    s.plazo = { desde: SALA.vence - DIA, hasta: SALA.vence + 6 * DIA };
+    const una = await compu(s);
+    await vi.waitFor(() => expect(una.p.raiz.textContent).toContain("Los premios que faltan mandar esperan hasta el"));
+    // El último premio ya está en la red: la sala deja de decir hasta cuándo.
+    s.plazo = { desde: SALA.vence - DIA };
+    s.premios = [{ cuenta: DE_ANA, estado: "mandado", destino: DE_ANA }, {}];
+    await una.m.correr(10_000);
+    await vi.waitFor(() => expect(una.p.raiz.textContent).not.toContain("esperan hasta el"));
+    expect(leerOrg(una.m.almacen, SALA.vence - 1, "testnet", null)?.sala.vence).toBe(SALA.vence);
+    expect(leerOrg(una.m.almacen, SALA.vence + 1, "testnet", null)).toBeNull();
+  });
+
+  it("una sala que no dice desde cuándo existe se cuenta desde su día de siempre, aunque los premios esperen más", async () => {
+    const s = salaDeMentira();
+    s.premios[0] = { cuenta: DE_ANA };
+    s.plazo = { hasta: SALA.vence + 6 * DIA };
+    const c = await compu(s);
+    await dice(c, 0, "Cuenta lista");
+    boton(c, 0, "Mandar 40,00")?.click();
+    await vi.waitFor(() => expect(c.abiertas[0]?.enSala?.desde).toBe((SALA.vence - DIA) / 1000));
+  });
+
+  it("en la compu que tomó la campaña días después, el primer día se cuenta desde que existe la sala", async () => {
+    const s = salaDeMentira();
+    // Al tomarla, la sala ya decía el último día de los premios.
+    const desde = SALA.vence - 3 * DIA;
+    s.plazo = { desde, hasta: SALA.vence + 4 * DIA };
+    const c = await compu(s);
+    await vi.waitFor(() => expect(leerOrg(c.m.almacen, SALA.vence, "testnet", null)?.sala).toMatchObject({ vence: SALA.vence + 4 * DIA, venceSinEspera: desde + DIA }));
+  });
+
+  describe("hacer otro sorteo mientras tanto", () => {
+    /** La campaña sorteada, con un premio sin mandar que espera varios días. */
+    async function esperando(): Promise<{ c: Compu; s: ReturnType<typeof salaDeMentira>; idas: number[]; ultimo: () => string | undefined }> {
+      const s = salaDeMentira();
+      s.premios = [{ cuenta: DE_ANA, estado: "mandado", destino: DE_ANA }, {}];
+      s.plazo = { desde: SALA.vence - DIA, hasta: SALA.vence + 6 * DIA };
+      const c = await compu(s);
+      const idas: number[] = [];
+      c.m.deps.otroSorteo = () => void idas.push(c.m.ahora);
+      c.p.pintar();
+      const ultimo = (): string | undefined => [...c.p.raiz.querySelectorAll("#cpo-acciones button")].at(-1)?.textContent ?? undefined;
+      return { c, s, idas, ultimo };
+    }
+    const tocar = (c: Compu): void => [...c.p.raiz.querySelectorAll<HTMLButtonElement>("#cpo-acciones button")].at(-1)?.click();
+
+    it("un toque la aparta entera, sin preguntar ni perder a quién le falta su premio, y otro la trae de vuelta", async () => {
+      const { c, idas, ultimo } = await esperando();
+      expect(ultimo()).toBe("Hacer otro sorteo");
+      const antes = leerOrg(c.m.almacen, c.m.ahora, "testnet", null);
+      tocar(c);
+      expect(idas).toHaveLength(1);
+      expect(vistaDe(c.p)).toBe("elegir");
+      expect(leerOrg(c.m.almacen, c.m.ahora, "testnet", null)).toBeNull();
+      expect(lasQueEsperan(c.m.almacen, "testnet", c.m.ahora, null)).toEqual([SALA.id]);
+      expect(traerLaQueEspera(c.m.almacen, "testnet", SALA.id, c.m.ahora, null)).toBe(true);
+      expect(leerOrg(c.m.almacen, c.m.ahora, "testnet", null)).toEqual(antes);
+    });
+
+    it("con todos los premios mandados no queda nada que esperar: se deja como siempre", async () => {
+      const { c, s, ultimo } = await esperando();
+      s.premios[1] = { cuenta: DE_ANA, estado: "mandado", destino: DE_ANA };
+      await c.m.correr(10_000);
+      expect(ultimo()).toBe("Elegir otro archivo");
+    });
+
+    it("si este navegador no la pudo guardar aparte, no se pierde: pregunta antes", async () => {
+      const { c, idas } = await esperando();
+      c.m.almacen.setItem = () => {
+        throw new Error("sin lugar");
+      };
+      tocar(c);
+      expect(idas).toEqual([]);
+      expect(vistaDe(c.p)).toBe("olvidar");
+    });
+  });
+
+  it("una sala que no lo dice queda como siempre", async () => {
+    const c = await compu(salaDeMentira());
+    await dice(c, 0, "Falta su cuenta");
+    expect(c.p.raiz.textContent).not.toContain("esperan hasta el");
+    expect(leerOrg(c.m.almacen, SALA.vence + 1, "testnet", null)).toBeNull();
   });
 });
 
@@ -430,6 +548,16 @@ describe("cuánto se le pregunta a la sala", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await suelta(6);
     expect(t.lecturas).toBe(antes + 1);
+  });
+
+  it("con un código recién escrito vuelve a mirar seguido, también si pasaron horas desde el sorteo", async () => {
+    const { t, p, correr } = solo([{ abierta: false }]);
+    p.mirar({ ...SALA, vence: 1_000_000 + 24 * HORA });
+    await correr();
+    p.abrio(0);
+    await suelta(6);
+    expect((t.proximo as { ms: number } | null)?.ms).toBe(10_000);
+    p.detener();
   });
 
   it("no pregunta más allá de la vida de la sala, ni con todos mandados", async () => {

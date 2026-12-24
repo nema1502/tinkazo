@@ -27,9 +27,11 @@ export async function montarPremios(
   lectura: { valor: unknown },
   cambios: Record<string, unknown> = DOLARES,
   variables: Record<string, string> = { CUENTA_DEL_PREMIO: "1" },
+  /** Lo que el sitio suma al pedido que crea la sala: `{ codigo: true }` si sabe abrir cada premio con su código. */
+  delSitio: Record<string, unknown> = {},
 ) {
   const mundo: MundoDeSala = await montarMundo({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE, ...variables });
-  const creada = await mundo.pedir("/v1/campana", { cuerpo: firmarParaLaPrueba(mundo.llavePrivada, campanaDePrueba(ahora, cambios)) });
+  const creada = await mundo.pedir("/v1/campana", { cuerpo: { ...firmarParaLaPrueba(mundo.llavePrivada, campanaDePrueba(ahora, cambios)), ...delSitio } });
   expect(creada.status).toBe(201);
   const sala = (await creada.json()) as SalaDeCampana;
   const ruta = (resto: string): string => `/v1/sala/${sala.id}${resto}`;
@@ -83,5 +85,5 @@ export async function montarPremios(
   };
   const pedir = (resto: string, cuerpo?: unknown, cabeceras: Record<string, string> = auth) =>
     mundo.pedir(ruta(resto), { ...(cuerpo === undefined ? {} : { cuerpo }), cabeceras });
-  return { mundo, sala, lineas, sortear, dep, delPanel, dejar, mirar, pedir, fetchDeLaSala };
+  return { mundo, sala, lineas, sortear, dep, delPanel, dejar, mirar, pedir, fetchDeLaSala, llaveDeLinea };
 }

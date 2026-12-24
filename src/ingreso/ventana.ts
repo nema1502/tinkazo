@@ -290,6 +290,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
     }
     /** El perfil del último token que entregó Google en esta ventana. */
     let perfil: PerfilDeGoogle | null = null;
+    /** Ese token, solo hasta que entra: con él la sala dice si tiene un premio esperando (`src/ui/premio-esperando.ts`). */
+    let recien: unknown = null;
     // Probar de nuevo va con los botones, fuera de la línea que se anuncia, y uno solo.
     const otra = document.createElement("button");
     otra.type = "button";
@@ -315,6 +317,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
           m.cargarElGuionDeGoogle().then((g) =>
             conOido(g, (token) => {
               perfil = perfilDelToken(token);
+              if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") recien = token;
             }),
           ),
         ),
@@ -353,6 +356,11 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
         entro = true;
         dlg.cerrar();
         o.alEntrar(datos);
+        if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") {
+          const token = recien;
+          recien = null;
+          void import("../ui/premio-esperando").then((m) => m.preguntarConGoogle(token)).catch(() => undefined);
+        }
       },
       alFallar: (f) => {
         // Con el botón de Google ya armado otra vez no hay Probar de nuevo: se nombra el que sí está.

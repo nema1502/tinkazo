@@ -145,11 +145,11 @@ export function montarDespues(op: {
   /**
    * La línea de quien ganó un premio y entró con su cuenta (`../../ingreso/premio.ts`) nace debajo de la cabecera, y ahí el lugar la tapa:
    * acá va arriba de la tecla, con su botón. Llega colgada del cuerpo de la página, y eso ya pide pintar (`mundo.ts`). Al irse el mundo
-   * vuelve a su lugar.
+   * vuelve a su lugar. Con la lista vacía esta tecla está escondida: la línea queda a la vista en la hoja (`../bajo-la-cabecera.ts`).
    */
   const traerLaDelPremio = (): void => {
     const linea = $("in-premio");
-    if (!linea || linea.parentElement === tecla) return;
+    if (!linea || linea.parentElement === tecla || tecla.closest("[hidden]")) return;
     linea.classList.add("mu-nota");
     linea.querySelector("button")?.classList.add("mu-chip");
     tecla.insertBefore(linea, nota);

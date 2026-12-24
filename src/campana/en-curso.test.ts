@@ -292,6 +292,16 @@ describe("la campaña activa", () => {
     expect(hayCampanaActiva(AHORA)).toBe(true);
   });
 
+  it("ya sorteada y pasado su primer día, la que solo espera que alguien reciba su premio no traba el próximo sorteo", () => {
+    const conPremios = { ...sala(), vence: AHORA + 6 * VIDA_CAMPANA_MS, venceSinEspera: AHORA };
+    guardarOrg(localStorage, { sala: conPremios, fase: "sorteada" }, AHORA);
+    expect(hayCampanaActiva(AHORA - 1)).toBe(true);
+    expect(hayCampanaActiva(AHORA)).toBe(false);
+    // Una que no sorteó sigue activa, y ninguna se borra.
+    guardarOrg(localStorage, { sala: conPremios, fase: "sellada" }, AHORA);
+    expect(hayCampanaActiva(AHORA)).toBe(true);
+  });
+
   it("con la sala en lista, vencida, sin la bandera o de la otra red no hay campaña activa", () => {
     ponerSala("lista");
     expect(hayCampanaActiva(AHORA)).toBe(false);

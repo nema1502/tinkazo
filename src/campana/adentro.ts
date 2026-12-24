@@ -86,7 +86,7 @@ export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: 
 }
 
 /** Traduce el motivo con claves completas para que el armado del sitio las incluya. */
-export function textoDeErrorDeAlta(deps: DepsDelCelular, motivo: MotivoDeAlta, textoDelLimite?: string): string {
+export function textoDeErrorDeAlta(deps: { tx: DepsDelCelular["tx"]; persona?: unknown }, motivo: MotivoDeAlta, textoDelLimite?: string): string {
   // El límite del servicio de cuentas dice cuánto hay que esperar.
   if (motivo === "limite" && textoDelLimite) return textoDelLimite;
   // En una campaña de personas el tope puede ser el de la propia persona (volvió a entrar muchas veces en la hora) y no el de la

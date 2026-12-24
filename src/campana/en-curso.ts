@@ -11,6 +11,7 @@ import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
 import { campanasActivo } from "./bandera";
 import { seVeDesde } from "./de-quien";
+import { soloEsperaPremios } from "./premios-aparte";
 
 export const CLAVE_SORTEOS = "tinkazo.campana.sorteos";
 /** La clave de la sala de quien organiza (`sala/campana-org.ts`). Una prueba comprueba que sigan siendo la misma. */
@@ -168,7 +169,8 @@ const FASES_ACTIVAS: readonly string[] = ["abierta", "cerrada", "sellada", "sort
 /**
  * La sala de campaña que esta compu tiene viva en esa red: su evento y su fase. Es lo que hace que haya una campaña
  * activa (sin ella, la herramienta no se entera de nada). Lee la memoria de quien organiza sin traer su módulo. La sala de
- * otra cuenta no cuenta como activa desde esta (y no se borra).
+ * otra cuenta no cuenta como activa desde esta (y no se borra). La que ya sorteó y solo espera que alguien reciba su premio
+ * tampoco: pueden ser días, y no estorba al próximo sorteo (`premios-aparte.ts`).
  */
 export function salaDeCampanaActiva(
   red: RedDeCampana,
@@ -187,7 +189,7 @@ export function salaDeCampanaActiva(
       if (!esObjeto(memoria) || !esObjeto(memoria.sala)) continue;
       const { evento, vence } = memoria.sala;
       if (!esTexto(evento) || typeof vence !== "number" || vence <= ahora) continue;
-      if (!esTexto(memoria.fase) || !FASES_ACTIVAS.includes(memoria.fase)) continue;
+      if (!esTexto(memoria.fase) || !FASES_ACTIVAS.includes(memoria.fase) || soloEsperaPremios(memoria, ahora)) continue;
       if (!seVeDesde(esTexto(memoria.cuenta) ? memoria.cuenta : null, cuenta)) continue;
       return { evento, fase: memoria.fase };
     }

@@ -4,7 +4,8 @@
  *
  * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Primero se ve su silueta: el muñeco baja aparte, con la
  * página quieta (`munecos.ts`), y si no llega nada cambia. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
- * recarga siga viéndose. Al usar otra cuenta se borra.
+ * recarga siga viéndose. Al usar otra cuenta se borra. Quien vuelve a entrar después del sorteo recarga la página: su nombre pasa por la
+ * pestaña y se borra al leerlo.
  */
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
@@ -73,6 +74,17 @@ function recordados(): Dibujos {
   }
 }
 
+/** El nombre de quien acaba de volver a entrar (`volver-con-google.ts`), una sola vez. */
+function quienVolvio(): string | null {
+  try {
+    const nombre = sessionStorage.getItem(`${LLAVE}.vuelve`);
+    if (nombre !== null) sessionStorage.removeItem(`${LLAVE}.vuelve`);
+    return nombre?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Mira quién es la persona de ahora y da sus dibujos. Quien está por anotarse todavía no es nadie: lo de antes se olvida. */
 function losSuyos(escena: Escena): Dibujos {
   if (escena === "previa") {
@@ -81,7 +93,7 @@ function losSuyos(escena: Escena): Dibujos {
     guardar();
     return suyos;
   }
-  const quien = estado.nombre?.trim() || null;
+  const quien = estado.nombre?.trim() || quienVolvio();
   suyos ??= recordados();
   // Otra persona empieza de cero. También la que entró desde otra pestaña del mismo celular: lo guardado en esta era de quien estaba.
   if (quien && quien !== deQuien && (deQuien || eranDe !== marcaDe(quien))) suyos = {};

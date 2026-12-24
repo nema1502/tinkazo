@@ -2799,7 +2799,7 @@ export const T: Record<Lang, Dict> = {
     tmCampDatosB:
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
       "su cuenta, y su nombre cifrado con la clave que va solo en el enlace, en el servicio de la sala, que corre en Cloudflare y no lo puede leer. " +
-      "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo o se cierra antes. " +
+      "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo o se cierra antes. Si falta entregar un premio en dólares digitales, la lista se borra igual y puede quedar, hasta 7 días después del sorteo, solo lo que hace falta para entregarlo. " +
       "También queda cuántas personas se quitaron por cada motivo, sin decir quiénes. " +
       "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
     // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
@@ -2807,7 +2807,7 @@ export const T: Record<Lang, Dict> = {
       "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala.",
     // Solo en un armado con VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): apagada, nadie puede dejar esa cuenta.
     tmCampCuentaB:
-      "Si ganás un premio en dólares digitales y dejás tu cuenta para recibirlo, la sala la guarda para quien organiza, con la hora en que la dejaste y cuatro letras para comprobar que es la tuya, hasta que se borra la sala.",
+      "Si ganás un premio en dólares digitales y dejás tu cuenta para recibirlo, la sala la guarda para quien organiza, con la hora en que la dejaste y cuatro letras para comprobar que es la tuya, hasta que se borra la sala. Si te anotaste con Google y tu registro quedó guardado, tu premio te espera 7 días desde el sorteo y lo recibís entrando con esa misma cuenta, también desde otro celular. Si no quedó guardado, solo desde el celular donde te anotaste. Para eso, Tinkazo anota solo de quienes ganaron qué registro es, en qué campaña, en qué puesto y hasta cuándo. En la sala quedan tu nombre cifrado, tu resultado y los datos del premio. Si alguien quiere cobrarlo con otra cuenta desde el celular donde te anotaste, le decimos con cuál entrar, mostrando solo la primera letra de tu correo y lo que va después de la arroba. Todo eso se borra cuando los premios de la campaña ya se mandaron y la red lo muestra, y como máximo a los 7 días del sorteo. De quien no ganó no se anota nada. Cuando entrás a Tinkazo miramos si tu cuenta tiene un premio esperando, y no guardamos esa consulta.",
     tmCampSella:
       "Quién sella la lista: la cuenta de quien organiza la campaña. El servicio de la sala solo da por buena la lista de las personas anotadas, sin las quitadas, que es la que se ve en la pantalla. Un sello de otra cuenta o de otra lista no cuenta para esta campaña.",
     // Las campañas donde la persona se anota con el botón de Google. Lo que dice que se guarda es lo que guarda la tabla de
@@ -2821,15 +2821,15 @@ export const T: Record<Lang, Dict> = {
       "Cuando la pantalla donde te anotás lo dice, Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
       "con la fecha de la primera vez que te anotaste, la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste. " +
       "Es un registro, no una cuenta: por ahora no hay dónde entrar con él. " +
-      "Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
+      "Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. Si ganás un premio en dólares digitales, también puede servir para saber que es tuyo. " +
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
       "Fuera de eso, esos datos no se publican y no se venden. " +
       "Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo. " +
       "En la lista del sorteo no va nada de eso. Va una línea que te representa en esa campaña, que no es tu correo ni tu identificador y es distinta en cada campaña, " +
       "y tu nombre cifrado, igual que en las demás campañas. En la red queda sellada solo la huella de la lista de esas líneas. " +
       "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
-      "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código. " +
-      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. " +
+      "Si el premio es en dólares digitales, te los manda a tu cuenta después de ver tu código. " +
+      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. Solo un premio en dólares digitales que falta entregar puede esperarte, con tu código, hasta 7 días después del sorteo. " +
       "Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala.",
     prDuraLink: "Qué queda de tu sorteo y por cuánto tiempo →",
     sealed: "Lista cerrada ✓", defaultMeta: "Sorteo de comunidad",
@@ -3362,6 +3362,7 @@ export const T: Record<Lang, Dict> = {
     saldoMandarFaltaPremio: "Te faltan {n} dólares digitales para mandar este premio. No mandamos nada.",
     saldoMandarPremioChico: "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.",
     saldoMandarOcupado: "Hay otro envío en camino. Esperá unos minutos y probá de nuevo.",
+    saldoMandarFaltaCodigo: "Falta el código de quien ganó. Cerrá esta ventana y escribilo.",
     saldoActivandoEspera: "Se está activando. Puede tardar un poco.",
     saldoNoMandesTitulo: "No mandes dinero a esta cuenta",
     saldoNoPuedeApp: "Por ahora no puede recibir dólares digitales. Volvé a mirar más adelante.",
@@ -6383,7 +6384,7 @@ export const T: Record<Lang, Dict> = {
     tmCampDatosB:
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
       "their account, and their name encrypted with the key that travels only in the link, in the room's service, which runs on Cloudflare and cannot read it. " +
-      "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most or is closed earlier. " +
+      "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most or is closed earlier. If a prize in digital dollars is still to be handed over, the list is deleted all the same and only what is needed to hand it over may stay, for up to 7 days after the draw. " +
       "There is also a count of how many people were removed, by reason, without saying who. " +
       "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
     // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
@@ -6391,7 +6392,7 @@ export const T: Record<Lang, Dict> = {
       "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted.",
     // Only in a build with VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): without it nobody can leave that account.
     tmCampCuentaB:
-      "If you win a prize in digital dollars and leave your account to get it, the room keeps it for whoever runs the campaign, along with the time you left it and four letters to check that it is yours, until the room is deleted.",
+      "If you win a prize in digital dollars and leave your account to get it, the room keeps it for whoever runs the campaign, along with the time you left it and four letters to check that it is yours, until the room is deleted. If you signed up with Google and your record was kept, your prize waits for you for 7 days from the draw and you get it by signing in with that same account, from another phone too. If it was not kept, only from the phone where you signed up. For that, only about the winners, Tinkazo notes which record it is, in which campaign, in which place and until when. The room keeps your encrypted name, your result and the details of the prize. If someone tries to get it with another account from the phone where you signed up, we say which one to use, showing only the first letter of your email and what comes after the at sign. All of that is deleted once the prizes of the campaign were sent and the network shows it, and 7 days after the draw at the latest. Nothing is noted about those who did not win. When you sign in to Tinkazo we check if your account has a prize waiting, and we do not store that check.",
     tmCampSella:
       "Who seals the list: the account of whoever runs the campaign. The room's service only accepts the list of signed-up people, without the removed ones, which is the one shown on the screen. A seal from another account or of another list does not count for this campaign.",
     // Campaigns where people sign up with the Google button. What it says is kept is what the room's profile table keeps
@@ -6403,15 +6404,15 @@ export const T: Record<Lang, Dict> = {
       "When the screen where you sign up says so, Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
       "with the date of the first time you signed up, the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for. " +
       "It is a record, not an account: for now there is nowhere to sign in with it. " +
-      "We use it to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
+      "We use it to know who uses Tinkazo and to write to you about your draws or about news of the service. If you win a prize in digital dollars, it can also be used to know that it is yours. " +
       "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
       "Apart from that, this data is not published or sold. " +
       "It is stored on Cloudflare until you ask us to delete it: write to hola@tinkazo.app from that email address. " +
       "None of that goes into the draw list. The list holds a line that stands for you in that campaign, which is not your email or your identifier and is different in every campaign, " +
       "and your encrypted name, as in other campaigns. Only a fingerprint of the list of those lines is sealed on the network. " +
       "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
-      "If the prize is in digital dollars, they send it to the account you give them after checking your code. " +
-      "The campaign room lives 24 hours at most: after that it can no longer give you your code. " +
+      "If the prize is in digital dollars, they send it to your account after checking your code. " +
+      "The campaign room lives 24 hours at most: after that it can no longer give you your code. Only a prize in digital dollars still to be handed over can wait for you, with your code, for up to 7 days after the draw. " +
       "If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room.",
     prDuraLink: "What is left of your draw, and for how long →",
     sealed: "List closed", defaultMeta: "Community draw",
@@ -6923,6 +6924,7 @@ export const T: Record<Lang, Dict> = {
     saldoMandarFaltaPremio: "You're {n} digital dollars short to send this prize. Nothing was sent.",
     saldoMandarPremioChico: "This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent.",
     saldoMandarOcupado: "Another transfer is on its way. Wait a few minutes and try again.",
+    saldoMandarFaltaCodigo: "The winner's code is missing. Close this window and type it.",
     saldoActivandoEspera: "They're being turned on. It can take a little while.",
     saldoNoMandesTitulo: "Don't send money to this account",
     saldoNoPuedeApp: "For now it can't receive digital dollars. Check again later.",

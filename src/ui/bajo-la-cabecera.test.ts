@@ -33,6 +33,25 @@ describe("una línea debajo de la cabecera", () => {
     expect(document.querySelector("header")?.nextElementSibling).toBe(una);
   });
 
+  it("con la lista vacía la tecla está escondida: va en la hoja, y pasa arriba de la tecla cuando la mesa aparece", async () => {
+    document.body.innerHTML = '<header class="s-cab"></header><main><div class="mu-hoja"><button class="mu-tecla"></button><section id="momento-mesa" hidden><div id="tecla"></div></section></div></main>';
+    document.body.setAttribute("data-mundo-vivo", "");
+    const una = linea("una"), hoja = document.querySelector(".mu-hoja"), mesa = document.getElementById("momento-mesa") as HTMLElement;
+    ponerBajoLaCabecera(una);
+    expect(una.parentElement).toBe(hoja);
+    mesa.hidden = false;
+    await turno();
+    expect(document.getElementById("tecla")?.firstElementChild).toBe(una);
+    mesa.hidden = true;
+    await turno();
+    expect(una.parentElement).toBe(hoja);
+    // Al irse el mundo la hoja pierde su clase, y la línea no queda ahí adentro.
+    hoja?.classList.remove("mu-hoja");
+    document.body.removeAttribute("data-mundo-vivo");
+    await turno();
+    expect(document.querySelector("header")?.nextElementSibling).toBe(una);
+  });
+
   it("la que ya se sacó no vuelve", async () => {
     const una = linea("una");
     ponerBajoLaCabecera(una);
@@ -60,10 +79,10 @@ describe("la cabecera fija deja lugar", () => {
   });
 
   it("el cupón y el premio pasan por acá", () => {
-    for (const f of ["src/ui/cupon-enlace-entorno.ts", "src/ingreso/premio.ts"]) expect(leer(f), f).toMatch(/insertar: ponerBajoLaCabecera\b|\bponerBajoLaCabecera\(/);
+    for (const f of ["src/ui/cupon-enlace-entorno.ts", "src/ingreso/premio.ts", "src/ui/premio-esperando.ts"]) expect(leer(f), f).toMatch(/insertar: ponerBajoLaCabecera\b|\bponerBajoLaCabecera\(/);
   });
 
   it("en la herramienta la línea del cupón se ve arriba de la tecla", () => {
-    expect(leer("src/ui/cupon-franja.css")).toContain("#tecla#tecla > :is(#cupon-franja, #in-premio)");
+    expect(leer("src/ui/cupon-franja.css")).toContain(":is(#tecla#tecla, .mu-hoja) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar)");
   });
 });

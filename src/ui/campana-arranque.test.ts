@@ -342,6 +342,57 @@ describe("la campaña por activar que dejó crear-campana.html", () => {
     expect(h.montar).not.toHaveBeenCalled();
   });
 });
+
+describe("una campaña ya sorteada con premios sin mandar", () => {
+  const HORA = 3_600_000;
+  /** `primerDia`: cuánto le falta (o hace que pasó) al primer día de la campaña. */
+  const recordar = (primerDia: number): void =>
+    localStorage.setItem(
+      "tinkazo.campana.org",
+      JSON.stringify({ mainnet: { sala: { id: "AbCd1234", token: "T".repeat(22), clave: "C".repeat(22), evento: "evento-uno", red: "mainnet", servicio: "https://s.tinkazo.app", vence: Date.now() + 120 * HORA, venceSinEspera: Date.now() + primerDia }, fase: "sorteada" } }),
+    );
+  const linea = (): HTMLElement | null => document.getElementById("premios-sin-mandar");
+
+  it("pasado el primer día la herramienta es la de siempre, y una línea la trae de vuelta", async () => {
+    recordar(-HORA);
+    await arrancar();
+    await vi.waitFor(() => expect(linea()?.querySelector("button")?.textContent).toBe("Ver premios"));
+    expect(h.montar).not.toHaveBeenCalled();
+    expect(localStorage.getItem("tinkazo.campana.org")).toContain("AbCd1234");
+  });
+
+  it("el primer día sigue a la vista, sin la línea", async () => {
+    recordar(HORA);
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1));
+    await dejarCorrer();
+    expect(linea()).toBeNull();
+  });
+
+  it("quien abre la dirección del panel la ve, salvo que ya tenga otra campaña por activar", async () => {
+    recordar(-HORA);
+    history.replaceState(null, "", "/?campana=premios");
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1));
+    const enSuLugar = (): boolean => "mainnet" in (JSON.parse(localStorage.getItem("tinkazo.campana.org") ?? "{}") as object);
+    expect(enSuLugar()).toBe(true);
+    localStorage.setItem("tinkazo.campana.borrador", JSON.stringify({ evento: "otra-campana-x", empresa: { nombre: "Casa Andina" } }));
+    await arrancar();
+    expect(enSuLugar()).toBe(false);
+    expect(localStorage.getItem("tinkazo.campana.org")).toContain("AbCd1234");
+  });
+
+  it("en una demostración no se toca nada ni sale la línea", async () => {
+    recordar(-HORA);
+    const antes = localStorage.getItem("tinkazo.campana.org");
+    history.replaceState(null, "", "/?demo=race");
+    await arrancar();
+    await dejarCorrer();
+    expect(localStorage.getItem("tinkazo.campana.org")).toBe(antes);
+    expect(linea()).toBeNull();
+  });
+});
+
 describe("la marca de que el panel viene (para que el editor no se pinte antes)", () => {
   const marca = (): boolean => document.documentElement.hasAttribute("data-campana");
   afterEach(() => document.documentElement.removeAttribute("data-campana"));

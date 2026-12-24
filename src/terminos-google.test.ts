@@ -172,11 +172,11 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect((await codigosDeEntrega(sal, [ganadora]))[0]).toMatch(/^\d{4}$/u);
     expect(texto("es", "tmGoogleB")).toContain(
       "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
-        "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código.",
+        "Si el premio es en dólares digitales, te los manda a tu cuenta después de ver tu código.",
     );
     expect(texto("en", "tmGoogleB")).toContain(
       "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
-        "If the prize is in digital dollars, they send it to the account you give them after checking your code.",
+        "If the prize is in digital dollars, they send it to your account after checking your code.",
     );
     for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/en persona|in person/iu);
   });
@@ -199,10 +199,10 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS)).toMatchObject({ resultado: "gano", premio: "Auriculares de Casa Andina" });
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
     expect(texto("es", "tmGoogleB")).toMatch(
-      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
+      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Solo un premio en dólares digitales que falta entregar puede esperarte, con tu código, hasta 7 días después del sorteo\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
     );
     expect(texto("en", "tmGoogleB")).toMatch(
-      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
+      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. Only a prize in digital dollars still to be handed over can wait for you, with your code, for up to 7 days after the draw\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
     );
     for (const idioma of IDIOMAS) {
       expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);
