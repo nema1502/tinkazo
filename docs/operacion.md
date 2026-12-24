@@ -589,6 +589,24 @@ Mueve 3 dólares digitales entre cuentas propias (1 queda en cobros), unos cient
   - Si la lectura de la cuenta tarda al entrar, la tecla pasa a Probar de nuevo a los 3 segundos, y su toque pide otra lectura.
 - **Vuelta atrás.** Sacar la bandera y publicar. Antes de hacerlo, saber que lo guardado con la bandera prendida no se ve sin ella (lo dice el final de este punto). Quien entró con el ingreso propio vuelve a entrar por el proveedor. Lo que guardó antes de la bandera sigue a nombre de su cuenta del proveedor y lo vuelve a ver entero. Lo que guardó con el ingreso propio queda a nombre de su sesión propia y sin la bandera no se ve: quien preparó su aparato con el ingreso propio lo prepara otra vez (su cuenta de sellar sigue en el servicio, y Mis sorteos la encuentra con Buscarlo), y los sorteos de esos días están en la cadena.
 
+## Ninguna página se queda dando vueltas (#854)
+
+El 24 de diciembre de 2026 `tinkazo.app/en/` se recargaba sin parar: la página que decide adónde va una dirección la mandaba a sí misma. Unas pocas pestañas abiertas hicieron miles de pedidos en una hora. Tres cosas lo cuidan:
+
+- **El freno, en el sitio** (`src/sin-vueltas.ts`). Por ahí pasa todo cambio de página que ocurre sin que la persona toque nada. No salta a la dirección en la que ya está, y al mismo destino salta tres veces seguidas y no más. Cuando frena, la página lo dice y ofrece Ir a Tinkazo o Probar de nuevo. `src/saltos-de-pagina.test.ts` no deja que nazca un salto por afuera.
+- **El camino de cada dirección, en cada pedido** (`scripts/lib/direcciones-sin-vueltas.test.mjs`). Sigue sin navegador todas las páginas, escritas de cada manera, y falla si una vuelve a pasar por donde ya pasó o da más de tres saltos. Una página nueva entra sola.
+- **Lo armado, en Chrome** (`scripts/check-vueltas.mjs`, en la revisión automática). Abre esas direcciones y cuenta las cargas y los pedidos.
+
+**Después de publicar:**
+
+```bash
+node scripts/check-vueltas.mjs --base https://tinkazo.app
+```
+
+Abre cada página una vez, con cuatro pestañas, en menos de dos minutos. No hace más de 60 cargas, lo dice al empezar, y cierra en el acto la que da vueltas. Si falla, dice cuál y su camino: se vuelve a la publicación anterior y después se arregla.
+
+**Las pruebas grandes miran un armado propio, nunca el sitio publicado.** Lo que abre muchas páginas, muchas veces o con muchas pestañas gasta los pedidos de la gente y ensucia los números. Se arma el sitio y se sirve en la misma máquina: `node scripts/check-vueltas.mjs --dist dist`, o `pnpm preview` para las demás.
+
 ## Las banderas del sitio y su estado en producción
 
 Las funciones del sitio se prenden con variables `VITE_` que se leen al construir. Esta tabla dice cuáles trae hoy el sitio publicado. **Leído del sitio publicado el 20 de diciembre de 2026**, del código que sirve tinkazo.app, y vigilado cada día por `pnpm check:banderas`, que falla si una fila ya no coincide o si el sitio trae una variable que la tabla no nombra.

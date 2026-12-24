@@ -5,6 +5,7 @@ import { onLangChange, texto as t } from "./idioma";
 import { abrir, dejarLogoEntrante, type Abierto } from "./enlace-corto";
 import { requestedMode } from "./modos/bandera";
 import { nocheALaVista } from "./noche-bandera";
+import { irSolo } from "./sin-vueltas";
 import { mundoActivo } from "./ui/mundo/bandera";
 
 /**
@@ -83,13 +84,13 @@ async function intentar(): Promise<void> {
     if (destino.hash === "#juntos") {
       // Con la pantalla del mundo, su página del celular (`vivo.html`).
       if (mundoActivo()) {
-        location.replace(`/v/${id}${preferencias()}#${clave}`);
+        irSolo(`/v/${id}${preferencias()}#${clave}`);
         return;
       }
-      location.replace(`${destino.pathname}${preferencias()}#juntos=${id}.${clave}`);
+      irSolo(`${destino.pathname}${preferencias()}#juntos=${id}.${clave}`);
       return;
     }
-    location.replace(`${destino.pathname}${preferencias(requestedMode(destino.search))}${hash}`);
+    irSolo(`${destino.pathname}${preferencias(requestedMode(destino.search))}${hash}`);
     return;
   }
   estado = r.error;
