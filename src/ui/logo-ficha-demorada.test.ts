@@ -20,6 +20,8 @@ const h = vi.hoisted(() => {
   };
 });
 vi.mock("./logo-a-tiempo", () => ({ sorteoSinTerminar: () => h.marcha }));
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/marca", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
 vi.mock("../logo-guardado", () => ({
   logoActual: () => null,
   puestoPerdido: () => false,

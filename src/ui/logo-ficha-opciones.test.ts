@@ -18,6 +18,9 @@ vi.mock("../logo-guardado", () => ({
   huellasGuardadas: () => [],
 }));
 
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/marca", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
+
 const armar = (): void => {
   document.body.innerHTML =
     '<details class="mas" id="mas-opciones"><summary data-i="masOpciones">Opciones</summary>' +

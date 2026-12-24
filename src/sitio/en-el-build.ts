@@ -110,6 +110,9 @@ function sinEstilos(cabeza: string): string {
 /** Las que se abren desde un enlace, para anotarse o comprobar: ahí no va ninguna salida al blog. Las mismas que mira `blog` en `vite.config.ts`. */
 const SE_ABRE_DESDE_UN_ENLACE = /^s-(?:comprobar|evento|equipos|confirmar|escucha)\b/;
 
+/** La hoja esconde lo de empresas según este atributo, que el armado llena con su variable (`src/campana/bandera.ts`): la página que no lo traía lo suma. */
+const diceSiHayCampanas = (cabeza: string): string => (cabeza.includes("data-campanas=") ? cabeza : cabeza.replace("<html ", '<html data-campanas="%VITE_CAMPANAS%" '));
+
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
@@ -124,13 +127,13 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
   const suya = p.sinSusEstilos ? sinEstilos(html.slice(0, cuerpo)) : html.slice(0, cuerpo), conTitulo = p.titulo ? suya.replace('<html lang="es"', () => `<html lang="es" data-titulo-clave="${p.titulo ?? ""}"`) : suya;
   const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
-  // La entrada de las empresas va donde ya iba: esas páginas dicen en `data-campanas` si las campañas están abiertas, y las demás no.
-  const conEmpresas = c.deHoy.includes("data-campana-enlace");
-  return `${cabeza}<body class="sitio ${p.clase}">
-${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", conEmpresas)}
+  // Soy una empresa va en la cabecera de todas, también adentro de Crear campaña. En el pie, donde ya iba.
+  const conEmpresas = c.deHoy.includes("data-campana-enlace"), desdeUnEnlace = SE_ABRE_DESDE_UN_ENLACE.test(p.clase);
+  return `${p.suelta ? cabeza : diceSiHayCampanas(cabeza)}<body class="sitio ${p.clase}">
+${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", { enLaFila: !desdeUnEnlace, enEmpresas: archivo === "crear-campana.html" })}
 <main>${p.main}
 </main>
-${p.suelta ? "" : pie(c.t, p.aqui, conEmpresas, SE_ABRE_DESDE_UN_ENLACE.test(p.clase) ? false : null)}
+${p.suelta ? "" : pie(c.t, p.aqui, conEmpresas, desdeUnEnlace ? false : null)}
 ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 </body>
 </html>

@@ -23,6 +23,8 @@ import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { network } from "./stellar/config";
+import { marcaDelCreador } from "./marca-de-empresa/en-el-creador";
+import { recorridoDelCreador } from "./campana/crear/cara";
 
 const raiz = document.querySelector<HTMLElement>("#ccp");
 const aviso = document.querySelector<HTMLElement>("#ccp-aviso");
@@ -96,6 +98,8 @@ function depsReales(): DepsDelCreador {
     demo,
     sufijo: sufijoNuevo,
     achicar: (archivo, opciones) => achicarLogo(archivo, depsDelNavegador(), opciones),
+    // Tu marca: la campaña empieza con ella, y el logo se edita en la misma ventana que en la herramienta.
+    marca: marcaDelCreador({ demo }),
     leerArchivo: async (archivo) => {
       if (archivo.size > MAXIMO_DEL_ARCHIVO_A_ABRIR) throw new Error("grande");
       return archivo.text();
@@ -191,8 +195,12 @@ function abrir(): void {
     const etiqueta = document.querySelector<HTMLElement>("#cmp-ejemplo");
     if (etiqueta) etiqueta.hidden = false;
   }
-  const creador = montarCreador(raiz, depsReales());
+  // Se entra por el mapa de cuatro paradas, que guarda por dónde iba. La demostración sigue abriendo en el primer paso.
+  const recorrido = demo ? null : recorridoDelCreador();
+  const creador = recorrido ? recorrido({ raiz, deps: depsReales(), montar: montarCreador }) : montarCreador(raiz, depsReales());
   onLangChange(() => creador.pintar());
+  // `?marca=1` llega derecho a Tu marca: es el enlace de quien quiere sortear ya con su logo.
+  if (parametros.get("marca") === "1") creador.tuMarca();
 }
 
 abrir();

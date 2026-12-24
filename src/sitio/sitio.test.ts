@@ -96,12 +96,23 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect((zona?.textContent ?? "").match(/.{0,30}[\u2190-\u2199]/gu)).toBeNull();
   });
 
-  it("la entrada de las empresas está en la cabecera y en el pie de las mismas páginas que hoy", () => {
+  it("Soy una empresa está en la cabecera de todas las páginas, con su dibujo, y en el pie de las mismas que hoy", () => {
     expect(doc.querySelectorAll('footer a[href="/crear-campana.html"]').length).toBe(hoy.querySelectorAll('footer a[href="/crear-campana.html"]').length);
-    // Y en la cabecera, igual. Donde va, la página dice si las campañas están abiertas: sin eso se vería siempre.
-    const lleva = (d: Document): boolean => d.querySelector('header a[href="/crear-campana.html"]') !== null;
-    expect(lleva(doc)).toBe(lleva(hoy));
-    if (lleva(doc)) expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
+    // Una mesa de trabajo suelta no tiene menú.
+    if (!doc.querySelector("header .mas-lista")) return;
+    const enMas = [...doc.querySelectorAll('header .mas-lista a[href="/crear-campana.html"]')], enLaFila = [...doc.querySelectorAll('header a.s-soy[href="/crear-campana.html"]')];
+    // Quien llega por un enlace a anotarse o a comprobar la tiene en Más: a la vista, alguien se iría de lo suyo sin querer.
+    const desdeUnEnlace = /^sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(doc.body.className);
+    expect([enMas.length, enLaFila.length]).toEqual([1, desdeUnEnlace ? 0 : 1]);
+    for (const a of [...enMas, ...enLaFila]) {
+      expect(a.textContent?.trim()).toBe(es.sSoyEmpresa);
+      expect(a.querySelector("svg[aria-hidden]"), "su dibujo").not.toBeNull();
+      expect(a.hasAttribute("data-campana-enlace")).toBe(true);
+      // Adentro de Crear campaña sigue ahí, y dice que es la página de ahora.
+      expect(a.getAttribute("aria-current")).toBe(archivo === "crear-campana.html" ? "page" : null);
+    }
+    // La página dice si las campañas están abiertas: sin eso se vería siempre.
+    expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
   });
 
   it("el menú y el pie llevan a todas las páginas públicas", () => {

@@ -33,8 +33,8 @@ export interface Tribuna {
 
 /** Lo que mide alguien de su talla: medio ancho con el gorro, desde dónde y hasta dónde va su cara, y hasta dónde llega el gorro. */
 const LADO = 16.5, CARA = [30, 55] as const, MEDIA_CARA = 11, GORRO = 58;
-/** Lo que ocupa quien ganó con los brazos en alto, y de dónde a dónde va su premio, al costado de su cabeza. */
-const BRAZOS = 25, PREMIO = [14, 40] as const;
+/** Lo que ocupa quien ganó con los brazos en alto, y de dónde a dónde va su premio, al costado de su cabeza. Con varias personas en el podio se cuenta hasta donde llega la moneda: le tapaba la cara a quien estaba al lado. */
+const BRAZOS = 25, PREMIO = { de: 14, a: 40, conVarios: 53 } as const;
 /** Cuánto hay de una fila a la de atrás. */
 const FONDO = 27;
 
@@ -56,19 +56,21 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     const cara = [visto + CARA[0] * t, visto + CARA[1] * t] as const, borde = ancho / 2 - LADO * t, cada = 2 * LADO * t;
     const tapa = (x: number): boolean => (!!cartel && x - MEDIA_CARA * t < cartel.x && cara[1] > cartel.y) || podio.some((p) => {
       const cruza = (izquierda: number, derecha: number, de: number, a: number): boolean => x - p.x > izquierda - MEDIA_CARA * t && x - p.x < derecha + MEDIA_CARA * t && cara[1] > de && cara[0] < a;
-      return cruza(-BRAZOS, BRAZOS, 0, p.y + ALTO_DE_ALGUIEN + 9) || (conPremio && cruza(...PREMIO, p.y + 40, p.y + ALTO_DE_ALGUIEN + 18));
+      return cruza(-BRAZOS, BRAZOS, 0, p.y + ALTO_DE_ALGUIEN + 9) || (conPremio && cruza(PREMIO.de, podio.length > 1 ? PREMIO.conVarios : PREMIO.a, p.y + 40, p.y + ALTO_DE_ALGUIEN + 18));
     });
     // Del medio hacia afuera, y las filas intercaladas.
     const corre = fila % 2 ? cada / 2 : 0, derecha = suma(corre, borde, cada), xs = [...derecha, ...derecha.filter((x) => x > 0).map((x) => -x)].filter((x) => !tapa(x)).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
     const y = fila ? Math.max(0, medio + (visto - medio) / f + z * sube) : 0;
     visto = medio + (y - medio - z * sube) * f;
-    const van = xs.slice(0, n - lugares.length);
+    // Uno, dos o tres que quedan para la última fila no van solos en lo alto, parados sobre la cabeza de quien ganó: van a los costados.
+    const faltan = n - lugares.length, enMedio = (x: number): boolean => Math.abs(x) < BRAZOS + cada / 2, aLosLados = xs.filter((x) => !enMedio(x));
+    const van = (y > 0 && faltan < 4 && aLosLados.length >= faltan && xs.slice(0, faltan).every(enMedio) ? aLosLados : xs).slice(0, faltan);
     for (const x of van) {
       const X = x / f, j = lugares.length;
       lugares.push({ x: X + 2.5 * talla * (hash(j, 74) - 0.5), y, z: z + 3 * talla * (hash(j, 75) - 0.5), giro: Math.atan2(-X, 210 - z) * 1.1, talla, fila });
     }
     if (y > 0) for (const lado of [-1, 0, 1]) {
-      const suyos = van.filter((x) => (Math.abs(x) < BRAZOS + cada / 2 ? 0 : Math.sign(x)) === lado).map((x) => x / f);
+      const suyos = van.filter((x) => (enMedio(x) ? 0 : Math.sign(x)) === lado).map((x) => x / f);
       if (!suyos.length) continue;
       const de = Math.min(...suyos) - LADO * talla, a = Math.max(...suyos) + LADO * talla;
       gradas.push({ x: (de + a) / 2, ancho: a - de, y, z: z - 1, fondo: FONDO * talla, grosor: lado || podio.some((p) => p.z) ? y : Math.min(y, 7) });

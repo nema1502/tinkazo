@@ -105,6 +105,8 @@
     "20 USDC",
     "50 usdc en tu billetera",
     "100 dólares digitales",
+    "40 digital dollars",
+    "3 prizes of 40 digital dollars",
     "25 USDC"
   ],
   "vale": [
@@ -121,7 +123,12 @@
     "AWS credits",
     "Suscripción a Netflix",
     "Recarga de celular",
-    "Vale por una mentoría"
+    "Vale por una mentoría",
+    "Un año de Notion gratis",
+    "Licencia de JetBrains",
+    "Licencia de Windows",
+    "Licencia anual",
+    "Annual software license"
   ],
   "descuento": [
     "50% de descuento",
@@ -368,8 +375,6 @@
     "Botella de vino",
     "Juego de mesa",
     "Kit de bienvenida",
-    "Un año de Notion gratis",
-    "Licencia de JetBrains",
     "Teclado mecánico",
     "Mouse inalámbrico",
     "Disco duro externo",

@@ -37,6 +37,21 @@ describe("textos del logo", () => {
     }
   });
 
+  it("el logo es para los sorteos de empresa: lo dicen Precios, los Términos y el plan, en los dos idiomas", () => {
+    for (const k of ["prLogoNota", "tmLogoB", "planI3"] as const) {
+      expect(String(T.es[k]), k).toContain("Tu marca");
+      expect(String(T.en[k]), k).toContain("Your brand");
+      expect(String(T.es[k]), k).not.toMatch(/para todos|de tu comunidad/);
+      expect(String(T.en[k]), k).not.toMatch(/for everyone|community/);
+    }
+    expect(T.es.tmLogoB).toMatch(/para los sorteos de empresa/);
+    expect(T.en.tmLogoB).toMatch(/for company draws/);
+    // Lo que se guarda con la marca, dónde queda, cómo se saca, y dónde está el logo de quien ya tenía uno.
+    expect(T.es.tmLogoB).toMatch(/solo en este navegador, el nombre, el color, las redes y las bases/);
+    expect(T.es.tmLogoB).toMatch(/Cada cosa se saca desde Tu marca\. Si ya tenías un logo puesto, sigue puesto y se cambia ahí\./);
+    expect(T.en.tmLogoB).toMatch(/You remove each one from Your brand\. If you already had a logo, it stays on and you change it there\./);
+  });
+
   it("«Hecho con Tinkazo» sale igual en lo gratis y en precios", () => {
     expect(T.es.logoHecho).toBe("Hecho con Tinkazo");
     expect(T.en.logoHecho).toBe("Made with Tinkazo");
