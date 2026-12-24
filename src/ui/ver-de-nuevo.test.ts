@@ -161,6 +161,23 @@ describe("ver de nuevo con otro juego", () => {
     expect(h.orden).toEqual(["selector"]);
   });
 
+  it("y con la herramienta nueva a la vista abren la ventana de los juegos, que es donde se eligen", async () => {
+    await prepararEstado();
+    const { elegirOtroJuegoParaVer } = await import("./draw");
+    const nombre = document.createElement("button");
+    nombre.id = "mundo-juego";
+    nombre.addEventListener("click", () => h.orden.push("ventana de juegos"));
+    document.body.append(nombre);
+    elegirOtroJuegoParaVer();
+    expect(h.orden, "sin la herramienta nueva, solo el selector").toEqual(["selector"]);
+    document.body.setAttribute("data-mundo-vivo", "");
+    h.orden.length = 0;
+    elegirOtroJuegoParaVer();
+    expect(h.orden).toEqual(["selector", "ventana de juegos"]);
+    document.body.removeAttribute("data-mundo-vivo");
+    nombre.remove();
+  });
+
   it("repite los lugares que la sala ya vio: uno de tres, dos de tres, y sin la progresión de a uno, todos (issue 424)", async () => {
     const { app } = await import("../state");
     const { verDeNuevo } = await import("./draw");

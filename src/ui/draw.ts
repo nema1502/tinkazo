@@ -3822,6 +3822,8 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
 export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
+  // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
+  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).

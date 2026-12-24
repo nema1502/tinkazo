@@ -35,6 +35,8 @@
   .s-centro .s-numero { font-size: clamp(48px, min(5vw, 8.6vh), 84px); }
   .s-pr .s-dentro { gap: 14px; }
 }
+/* En una laptop baja la gente va un poco más chica: el botón principal quedaba cortado por el borde de abajo. */
+@media (min-width: 900px) and (max-height: 800px) { .s-encima { width: min(100%, 20vh, 300px); } .s-centro .s-encima { width: min(100%, 23vh, 380px); } }
 
 .s-nunca { text-align: center; }
 .s-nunca .s-titulo { max-width: 14em; margin: 0 auto; }

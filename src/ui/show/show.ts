@@ -783,7 +783,7 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
       marcarSiguienteEnGrande();
       return;
     }
-    if (["btn-otro-juego", "btn-again-nueva", "btn-again-sin", "btn-pasar-oficial"].includes(b.id)) {
+    if (["btn-otro-juego", "ens-otro", "btn-again-nueva", "btn-again-sin", "btn-pasar-oficial"].includes(b.id)) {
       c.cerrar();
       // Volvió a la página con su botón: el teclado sigue desde ahí hasta que lo mueva lo que abre.
       if (b instanceof HTMLElement) b.focus({ preventScroll: true });

@@ -612,6 +612,23 @@ describe("el resultado se queda en la escena", () => {
     }
   });
 
+  it("el botón principal del ejemplo, Probar otro juego, cierra la escena y su toque llega: antes no hacía nada", async () => {
+    $("winner-box").insertAdjacentHTML("beforeend", `<div id="ensayo-fin"><div class="row"><button class="primary" id="ens-otro">Otro juego</button></div></div>`);
+    document.body.dataset.ensayo = "1";
+    sessionStorage.setItem("tinkazo.ensayo", "1");
+    let escenaAlTocar: Element | null | undefined;
+    $("ens-otro").addEventListener("click", () => (escenaAlTocar = escena()));
+    sortear("Termo", [1]);
+    pantallaDelShow()?.resultado(show(), resultado());
+    await paso();
+    expect(escena()?.contains($("ens-otro"))).toBe(true);
+    $("ens-otro").click();
+    expect(escenaAlTocar, "cuando le toca al botón, la escena ya no tapa la ventana de los juegos").toBeNull();
+    expect(document.activeElement?.id).toBe("ens-otro");
+    delete document.body.dataset.ensayo;
+    sessionStorage.clear();
+  });
+
   it("con todos juntos el QR tiene su lugar desde el principio: cuando llega, el título y la lista no se corren", async () => {
     sortear("Termo", [1, 3]);
     let llega: (enlace: string) => void = () => undefined;

@@ -6,8 +6,8 @@
 .pg-campana.cmp-muestra-nombre .cmp-saber h1,
 .pg-campana.cmp-muestra-nombre .cmp-estado h1 { opacity: 0.75; }
 /* Sin monto elegido no se muestra un monto inventado: en su lugar dice Tu premio (`ccMuestraPremio`), apagado como lo demás. */
-.pg-campana.cmp-muestra-premio .cmp-premio-texto { visibility: hidden; font-size: 0; opacity: 0.75; }
-.pg-campana.cmp-muestra-premio .cmp-premio-texto::before { visibility: visible; content: "Tu premio"; font-size: 36px; }
+.pg-campana.cmp-muestra-premio .cmp-premio-texto { font-size: 0; opacity: 0.75; }
+.pg-campana.cmp-muestra-premio .cmp-premio-texto::before { content: "Tu premio"; font-size: 36px; }
 .pg-campana.cmp-muestra-premio:lang(en) .cmp-premio-texto::before { content: "Your prize"; }
 .pg-campana.cmp-muestra-lugar .cmp-lugar { opacity: 0.75; }
 .pg-campana.cmp-muestra-horas .cmp-cierre,

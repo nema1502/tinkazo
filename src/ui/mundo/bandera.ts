@@ -93,7 +93,7 @@ ${cab} .wordmark { gap: 10px; font-size: 19px; }
 ${cab} .wordmark .wm-text { display: inline !important; }
 ${cab} .wm-llama { width: 36px; height: 36px; border: 2px solid #191919; border-radius: 10px; }
 ${cab} .header-lado { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-${cab} #wallet-box .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; font-size: 16px; font-weight: 800; }
+${cab} #wallet-box .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; box-shadow: none; font-size: 16px; font-weight: 800; }
 @media (max-width: 699px) { ${cab} :is(.cc-t, .cc-txt) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (min-width: 700px) { ${cab} .bar { min-height: 70px; padding: 11px 20px 11px 24px; } ${cab} .wordmark { font-size: 21px; } }
 @media (max-width: 359px) { ${cab} .wordmark .wm-text { display: none !important; } }
