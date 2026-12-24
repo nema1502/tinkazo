@@ -26,7 +26,17 @@ export interface Compas {
   readonly cual: Game | null;
   readonly semilla: number;
   readonly ganan: number;
+  /** Cuánta gente se ve en su escena. Con dos o tres personas son menos que los golpes que hay para las caras. */
+  readonly seVen: number;
 }
+
+/** Cuántos golpes suenan mientras llegan todos. */
+const EN_CATARATA = 8;
+/** Cuándo suena cada cara que entra sola y cada uno de los que llegan juntos: uno por cada quien que se ve, y ninguno de más. */
+export const golpesDeLaGente = (seVen: number): { readonly solas: readonly number[]; readonly juntos: readonly number[] } => ({
+  solas: CARAS_EN.slice(0, seVen),
+  juntos: Array.from({ length: Math.min(EN_CATARATA, seVen) }, (_, i) => TODOS_EN + i * (PULSO / EN_CATARATA)),
+});
 
 /** Lo que suena de fondo en cada juego, sus golpes y cada cuánto caen, en golpes de la música. */
 const DEL_JUEGO: Readonly<Partial<Record<Game, { readonly golpes: readonly string[]; readonly cada: number; readonly fuerza: number; readonly fondo?: string }>>> = {
@@ -145,16 +155,16 @@ export async function componer(d: Compas, f: number, { senal, avance, faltan }: 
   platillo(PEGA, 1);
   sube(d.gente - 0.62, d.gente, 0.2);
   // La gente: un golpe por cara y una catarata que sube la escala.
-  CARAS_EN.forEach((t, i) => {
+  const golpes = golpesDeLaGente(d.seVen);
+  golpes.solas.forEach((t, i) => {
     bum(d.gente + t, 0.85);
     soplo(d.gente + t, 0.12, 0.3, "bandpass", 1700);
     nota(d.gente + t, note(5 + i), 0.22, "sawtooth", 0.09);
   });
-  for (let i = 0; i < 8; i++) {
-    const t = d.gente + TODOS_EN + i * (PULSO / 8);
-    nota(t, note(8 + i), 0.09, "triangle", 0.15);
-    soplo(t, 0.03, 0.2, "highpass", 3000);
-  }
+  golpes.juntos.forEach((en, i) => {
+    nota(d.gente + en, note(8 + i), 0.09, "triangle", 0.15);
+    soplo(d.gente + en, 0.03, 0.2, "highpass", 3000);
+  });
   bum(d.gente + CUANTOS_EN, 1.1);
   platillo(d.gente + CUANTOS_EN, 0.7, 0.8);
   poner("race/redoble", d.gente + CUANTOS_EN, 0.5);

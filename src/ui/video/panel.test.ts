@@ -426,6 +426,31 @@ describe("con el teclado", () => {
 });
 
 describe("en un evento con varias listas", () => {
+  it("quien ganó dos premios tiene dos botones distintos, y cada video baja con su nombre", async () => {
+    await abrir({ ganan: [2, 2], premio: "1.er premio: Bici, 2.º premio: Termo" }, { alAbrir: "video" });
+    await calma();
+    const suyos = [...document.querySelectorAll<HTMLButtonElement>(".vd-cual")].slice(1);
+    expect(suyos.map((b) => b.textContent)).toEqual(["Carla Soto, Bici", "Carla Soto, Termo"]);
+    for (const b of suyos) {
+      b.click();
+      await calma();
+      armados.at(-1)?.ok(MP4);
+      await calma();
+      boton("Bajar").click();
+    }
+    expect(bajadas.map((n) => n.replace("-horizontal", ""))).toEqual(["tinkazo-sorteo-4-video-1.mp4", "tinkazo-sorteo-4-video-2.mp4"]);
+  });
+
+  it("del premio que levanta quien festeja no se ven los ojos cerrados, que están debajo de su dibujo", async () => {
+    const hoja = document.createElement("style");
+    hoja.textContent = readFileSync("src/premios-vivos/premios-vivos.css", "utf8") + readFileSync("src/ui/video/video.css", "utf8");
+    document.head.append(hoja);
+    await abrir({}, { alAbrir: "video" });
+    await calma();
+    expect(getComputedStyle($(".vd-cosa > svg")).overflow).toBe("hidden");
+    hoja.remove();
+  });
+
   it("dos personas con el mismo nombre corto se distinguen en De quién", async () => {
     const [una, otra] = ["Ana María Paz Soto", "Ana Lucía Paz Vera"], de = (names: string[], round: number, gano: string): Proof & { ganadores: string[] } => ({ v: 2, names, round, prize: "Termo", signature: "83".repeat(48), net: "mainnet", id: "4", contract: "C", ganadores: [gano] });
     const evento = [de([una, "Beto Ríos"], 7, una), de([otra, "Carla Soto"], 9, otra)], posibles = videosDelEvento("Fiesta", evento, () => ({ mostrar: (l) => l, personas: 2 }));

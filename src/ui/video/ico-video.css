@@ -1,0 +1,2 @@
+/* El dibujo de Ver el video: lo usan la escena de quien ganó y la pantalla de compartir, que bajan aparte. */
+[data-ico="video"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6.5h12.5v11H3zM15.5 11l5.5-3.5v9L15.5 13z'/></svg>"); }

@@ -147,7 +147,7 @@ describe("No está, uno solo para todos", () => {
     $("#btn-again-sin").className = "ghost";
     video.id = "btn-video";
     abajo.prepend(video);
-    const celular = readFileSync(join(process.cwd(), "src/ui/video/video.css"), "utf8").split("/* ---------- En la escena de quien ganó")[1]?.split("@media (max-width: 699px) {")[1]?.split("\n}")[0] ?? "";
+    const celular = readFileSync(join(process.cwd(), "src/ui/video/en-el-show.css"), "utf8").split("@media (max-width: 699px) {")[1]?.split("\n}")[0] ?? "";
     /** Las columnas de la última regla que le toca a la fila. */
     const columnas = (): string | undefined => [...celular.matchAll(/^ *(\S.*?) \{ grid-template-columns: repeat\((\d)/gm)].filter(([, regla]) => abajo.matches(regla as string)).pop()?.[2];
     expect(columnas()).toBe("4");

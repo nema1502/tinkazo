@@ -54,6 +54,13 @@ describe("el nombre de un evento", () => {
     expect([con.enlaces, con.enlace]).toEqual([`${location.origin}/devfest`, sin.enlace]);
   });
 
+  it("a quien abre la página del evento para ver el video no se le ofrece ponerle un nombre: eso es de quien organiza", async () => {
+    const otro = await prepararEvento("DevFest", [sorteo(1)], "es", { sinNombre: true });
+    expect([otro.nombre, otro.alMandar]).toEqual([undefined, undefined]);
+    expect(otro.enlace).toMatch(/\/c\/[0-9A-Za-z]{8}#/);
+    expect(otro.mensaje).toContain(otro.enlace);
+  });
+
   const adondeLleva = async (ip: string): Promise<string> => {
     s.desde(ip);
     vi.mocked(Date.now).mockReturnValue((dia += 60_000));
