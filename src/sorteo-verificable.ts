@@ -2,6 +2,11 @@ import "./pagina";
 import "./version-nueva";
 import { texto, textos } from "./idioma";
 import { nocheALaVista, textosConLaNoche } from "./noche-bandera";
+import { engancharPegar } from "./pegar-comprobante";
+
+// El campo para pegar el enlace de un sorteo, que está solo en la cara nueva (`src/sitio/paginas/puertas.ts`).
+const pegar = document.getElementById("comprobar");
+if (pegar instanceof HTMLFormElement) engancharPegar(pegar);
 
 /**
  * La página Sorteo verificable: la página de lectura de siempre (`pagina.ts`) y lo que promete la noche completa a la vista

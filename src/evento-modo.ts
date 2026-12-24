@@ -22,19 +22,18 @@ export type EstadoDelVeredicto = "ok" | "partial" | "bad" | "working";
 
 /**
  * El rótulo y el detalle del veredicto del evento con el modo de sus sorteos. Si es de Prueba, el rótulo empieza con
- * el nombre del modo (y la página le pone la marca naranja de siempre) y, salvo en verde (cuyo detalle ya lo dice) y
- * mientras se revisa, el detalle suma que esos sorteos se borran: en amarillo o en rojo la frase de Prueba no
- * aparecía en ningún lado, justo cuando más hace falta. Si no es de Prueba, queda como vino.
+ * el nombre del modo (y la página le pone la marca naranja de siempre) y, en amarillo, el
+ * detalle suma que esos sorteos se borran, porque ahí no aparecía en ningún lado. En verde ya lo dice su texto. En rojo no va: la frase
+ * dice que en Prueba sale igual de justo, y al lado de que algo no cuadra es mentira. Si no es de Prueba, queda como vino.
  */
 export function veredictoConModo(
   o: { estado: EstadoDelVeredicto; kicker: string; detalle: string; prueba: boolean },
   t: (clave: string) => string,
 ): { kicker: string; detalle: string; marca: boolean } {
   if (!o.prueba) return { kicker: o.kicker, detalle: o.detalle, marca: false };
-  const dice = o.estado === "partial" || o.estado === "bad";
   return {
     kicker: `${t("netTest")}, ${o.kicker}`,
-    detalle: dice ? `${o.detalle} ${t("netTestHint")}` : o.detalle,
+    detalle: o.estado === "partial" ? `${o.detalle} ${t("netTestHint")}` : o.detalle,
     marca: true,
   };
 }

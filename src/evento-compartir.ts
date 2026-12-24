@@ -1,9 +1,10 @@
 import { getLang, textos, type Lang } from "./idioma";
+import { acortar, cortoGuardado } from "./enlace-corto";
 import { sinLaNoche } from "./noche-bandera";
 import { copiarTexto, mandarTexto } from "./ui/mandar";
 
 /**
- * Compartir en la página del evento (docs/ux.md, principio 10): manda el enlace de esta misma página, con una línea que
+ * Compartir en la página del evento (docs/ux.md, principio 10): manda el enlace del evento, el corto si lo hay, con una línea que
  * dice qué es. En el celular abre el menú del teléfono, en la compu WhatsApp con el mensaje escrito. Si solo se pudo
  * copiar, lo dice debajo de los botones. Si no salió nada, el mensaje queda a la vista, debajo del botón. Copiar enlace,
  * al lado, copia el enlace solo, para quien usa otra app. Los dos van sin `?noche=0`: quien los recibe ve la noche completa.
@@ -22,10 +23,23 @@ export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = ge
   return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
 
-/** Engancha el botón: al tocarlo manda el enlace de la página, en el mismo gesto. */
+/** Lo que se manda: el enlace corto si este aparato lo tiene, y si no, el de la página. En el mismo gesto, sin esperar a nadie. */
+const loQueSeManda = (): string => cortoGuardado(location.href)?.corto ?? sinLaNoche(location.href);
+
+/**
+ * El corto, listo antes del toque. Quien abrió el corto ya lo tiene, y no se pide nada. A quien abrió el largo se le arma recién cuando
+ * se arrima al botón: abrir la página no manda nada a ningún lado. Si no llega a tiempo, sale el largo, que abre lo mismo.
+ */
+function prepararElCorto(boton: HTMLButtonElement): void {
+  const armar = (): void => void (cortoGuardado(location.href) ?? acortar(location.href));
+  for (const cuando of ["pointerenter", "pointerdown", "focus"]) boton.addEventListener(cuando, armar, { once: true });
+}
+
+/** Engancha el botón: al tocarlo manda el enlace del evento, en el mismo gesto. */
 export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
+  prepararElCorto(boton);
   boton.addEventListener("click", () => {
-    const texto = mensajeDelEvento(titulo(), sinLaNoche(location.href));
+    const texto = mensajeDelEvento(titulo(), loQueSeManda());
     void mandarTexto(texto).then((r) => {
       if (r === "copy") avisar(boton, cad(getLang(), "evCopiado"));
       else if (r === null) aMano(boton, texto);
@@ -33,10 +47,11 @@ export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string)
   });
 }
 
-/** Engancha Copiar enlace: copia el enlace de la página, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
+/** Engancha Copiar enlace: copia el enlace del evento, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
 export function enlazarCopiar(boton: HTMLButtonElement): void {
+  prepararElCorto(boton);
   boton.addEventListener("click", () => {
-    const enlace = sinLaNoche(location.href);
+    const enlace = loQueSeManda();
     void copiarTexto(enlace).then((ok) => {
       if (ok) avisar(boton, cad(getLang(), "evCopiado"));
       else aMano(boton, enlace);

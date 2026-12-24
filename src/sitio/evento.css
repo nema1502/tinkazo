@@ -24,6 +24,11 @@
 .ev-sorteo > .ev-gana { order: 1; font-size: clamp(29px, 8.4vw, 42px); font-weight: 900; letter-spacing: -.045em; line-height: 1.03; overflow-wrap: anywhere; margin: 6px 0 8px; }
 .ev-gana .kicker { display: block; margin-bottom: 3px; font-size: 18px; letter-spacing: 0; }
 .ev-gana b { font-weight: inherit; }
+/* Con un premio distinto por persona: cada una con lo suyo, en el orden en que salieron. */
+.ev-cada-uno { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: clamp(23px, 6.4vw, 30px); }
+.ev-premio { display: block; margin-top: 2px; color: var(--ink2); font-size: 18px; font-weight: 700; letter-spacing: 0; line-height: 1.25; }
+.ev-sorteo > .ev-sin-decir { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--ink2); }
+.s-mas .ev-otro { margin-top: 10px; }
 .ev-sorteo > .row { order: 3; margin-top: 16px; }
 .ev-sorteo > .row .s-boton { width: 100%; }
 .ev-sorteo > .s-mas { order: 4; margin-top: 10px; }
@@ -69,6 +74,8 @@
 }
 .s-barra.s-sin-mandar { display: flex; justify-content: center; }
 .s-sin-mandar > button { display: none !important; }
+/* Una línea que no dice ni bien ni mal, solo cuenta: lleva la i, para que no parezca que algo quedó sin cargar. */
+.ev-noche .check:not(.ok, .pending, .bad)::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M12 11v8M12 5v.200'/%3E%3C/svg%3E"); }
 /* El sorteo que falta en la noche: su signo va en el cuadro de la línea. Escrito delante de la frase es de la cara de antes (noche.css). */
 .ev-noche .check.falta::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M12 4v10M12 16.600v3.600'/%3E%3C/svg%3E"); }
 .ev-noche .check.falta b::before { content: none; }

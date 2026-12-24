@@ -40,25 +40,32 @@ beforeEach(() => {
 const boton = (): HTMLButtonElement => box.querySelector("button") as HTMLButtonElement;
 const estado = (): string => box.querySelector("#confianza-estado")?.textContent ?? "";
 function responder(valor: Respuesta): void {
-  const input = box.querySelector<HTMLInputElement>(`input[value="${valor}"]`) as HTMLInputElement;
-  input.checked = true;
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-  box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  box.querySelector<HTMLButtonElement>(`button[value="${valor}"]`)!.click();
 }
 const esperar = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
+it("son tres botones que mandan de un toque: no hay nada que marcar antes ni otro botón para enviar", async () => {
+  const { servicio, enviar } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  expect([...box.querySelectorAll("button")].map((b) => b.textContent)).toEqual([T.es.trustYes, T.es.trustNo, T.es.trustUnsure]);
+  expect(box.querySelectorAll("input")).toHaveLength(0);
+  responder("no");
+  // El segundo toque, con el primero todavía saliendo, no manda otra.
+  responder("yes");
+  await esperar();
+  expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "no", false);
+  expect(estado()).toBe(T.es.trustReceived);
+});
 it("sin marca arranca lista, sin aviso de contar dos veces", () => {
   const { servicio } = servicioFalso();
   montarConfianza(box, ref, servicio);
   expect(box.hidden).toBe(false);
-  expect(boton().textContent).toBe(T.es.trustSend);
   expect(estado()).toBe("");
 });
 it("con un envío sin confirmar de antes de recargar arranca en duda, con el aviso y el reintento", async () => {
   const { servicio, enviar } = servicioFalso("saliendo");
   montarConfianza(box, ref, servicio);
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
   expect(boton().disabled).toBe(false);
   responder("yes");
   await esperar();
@@ -73,7 +80,6 @@ it("un rechazo seguro dice que no se guardó, sin la advertencia de contar dos v
   await esperar();
   expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "no", false);
   expect(estado()).toBe(T.es.trustRejected);
-  expect(boton().textContent).toBe(T.es.trustSend);
   expect(boton().disabled).toBe(false);
 });
 it("la duda tras un envío deja el reintento con su advertencia", async () => {
@@ -83,14 +89,12 @@ it("la duda tras un envío deja el reintento con su advertencia", async () => {
   responder("unsure");
   await esperar();
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
 });
 it("se entera de lo que pasa en otra pestaña del mismo sorteo", () => {
   const { servicio, otraPestana } = servicioFalso();
   montarConfianza(box, ref, servicio);
   otraPestana("saliendo");
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
   otraPestana("1");
   expect(estado()).toBe(T.es.trustReceived);
   expect(boton().disabled).toBe(true);
@@ -103,7 +107,6 @@ it("un reintento rechazado después de una duda sigue avisando la duda, no dice 
   await esperar();
   expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", true);
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
 });
 it("después de una duda propia, un rechazo tampoco dice que no se guardó, aunque ya no se lea la marca", async () => {
   const { servicio, enviar, otraPestana } = servicioFalso();
@@ -118,7 +121,6 @@ it("después de una duda propia, un rechazo tampoco dice que no se guardó, aunq
   expect(estado()).toBe(T.es.trustUnknown);
   otraPestana("nada");
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
 });
 it("si la otra pestaña deshace su marca porque se la rechazaron, esta vuelve a estar lista sin aviso", () => {
   const { servicio, otraPestana } = servicioFalso();
@@ -127,25 +129,22 @@ it("si la otra pestaña deshace su marca porque se la rechazaron, esta vuelve a 
   expect(estado()).toBe(T.es.trustUnknown);
   otraPestana("nada");
   expect(estado()).toBe("");
-  expect(boton().textContent).toBe(T.es.trustSend);
   expect(boton().disabled).toBe(false);
 });
-it("con el botón en Enviar respuesta, si otra pestaña empezó a mandar y el aviso no llegó, no manda y repinta con la duda", async () => {
+it("sin aviso a la vista, si otra pestaña empezó a mandar y el aviso no llegó, no manda y repinta con la duda", async () => {
   const { servicio, enviar, sinAvisoTodavia } = servicioFalso();
   montarConfianza(box, ref, servicio);
-  expect(boton().textContent).toBe(T.es.trustSend);
   sinAvisoTodavia("saliendo");
   responder("yes");
   await esperar();
   expect(enviar).not.toHaveBeenCalled();
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
   // Con el aviso a la vista, el siguiente clic sí manda, como reintento.
   responder("yes");
   await esperar();
   expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", true);
 });
-it("con el botón en Enviar respuesta, si otra pestaña ya confirmó y el aviso no llegó, no manda y muestra la confirmación", async () => {
+it("sin aviso a la vista, si otra pestaña ya confirmó y el aviso no llegó, no manda y muestra la confirmación", async () => {
   const { servicio, enviar, sinAvisoTodavia } = servicioFalso();
   montarConfianza(box, ref, servicio);
   sinAvisoTodavia("1");
@@ -155,14 +154,14 @@ it("con el botón en Enviar respuesta, si otra pestaña ya confirmó y el aviso 
   expect(estado()).toBe(T.es.trustReceived);
   expect(boton().disabled).toBe(true);
 });
-it("con el aviso a la vista, si la duda se deshizo antes del clic, no manda y vuelve a Enviar respuesta", async () => {
+it("con el aviso a la vista, si la duda se deshizo antes del clic, no manda y saca el aviso", async () => {
   const { servicio, enviar, sinAvisoTodavia } = servicioFalso("saliendo");
   montarConfianza(box, ref, servicio);
   sinAvisoTodavia("nada");
   responder("yes");
   await esperar();
   expect(enviar).not.toHaveBeenCalled();
-  expect(boton().textContent).toBe(T.es.trustSend);
+  expect(estado()).toBe("");
   responder("yes");
   await esperar();
   expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", false);
@@ -201,14 +200,12 @@ it("mientras otra pestaña manda dice Enviando y no deja mandar, sin el aviso de
     otraPestana("camino");
     expect(estado()).toBe(T.es.trustSending);
     expect(boton().disabled).toBe(true);
-    expect(boton().textContent).toBe(T.es.trustSend);
     responder("yes");
     expect(enviar).not.toHaveBeenCalled();
     // Vence el plazo sin confirmación: la marca queda en duda y la vista se repinta sola.
     sinAvisoTodavia("saliendo");
     vi.advanceTimersByTime(1100);
     expect(estado()).toBe(T.es.trustUnknown);
-    expect(boton().textContent).toBe(T.es.trustRetry);
     expect(boton().disabled).toBe(false);
   } finally { vi.useRealTimers(); }
 });
@@ -236,12 +233,10 @@ it("un rechazo propio con la duda de otra pestaña avisa mientras esa duda sigue
   await esperar();
   expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", true);
   expect(estado()).toBe(T.es.trustUnknown);
-  expect(boton().textContent).toBe(T.es.trustRetry);
   // La otra pestaña también recibe un rechazo y deshace su marca: no se guardó nada.
   otraPestana("nada");
   expect(estado()).toBe(T.es.trustRejected);
   expect(estado()).not.toMatch(/dos veces/);
-  expect(boton().textContent).toBe(T.es.trustSend);
 });
 it("si el navegador no deja guardar la marca al responder, lo dice sin culpar al servicio", async () => {
   const { servicio, enviar } = servicioFalso();
@@ -281,8 +276,8 @@ it("la respuesta elegida sigue marcada después de enviar y de repintar", async 
   responder("unsure");
   await esperar();
   otraPestana("nada");
-  expect(box.querySelector<HTMLInputElement>('input[value="unsure"]')?.checked).toBe(true);
-  expect(box.querySelectorAll("input:checked")).toHaveLength(1);
+  expect(box.querySelector('button[value="unsure"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(box.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
 });
 it("si el botón con el foco queda apagado, el foco pasa al aviso y no se pierde", async () => {
   const { servicio, enviar } = servicioFalso();
@@ -317,9 +312,8 @@ it("al cambiar de idioma se cambian los textos sin armar de nuevo el formulario"
   try {
     setLang("en");
     expect(box.querySelector("legend")?.textContent).toBe(T.en.trustQuestion);
-    expect(boton().textContent).toBe(T.en.trustSend);
+    expect(boton().textContent).toBe(T.en.trustYes);
     expect(box.querySelector("#confianza-nota")?.textContent).toBe(T.en.trustOptional);
-    expect(box.querySelector('input[value="yes"]')?.closest("label")?.textContent?.trim()).toBe(T.en.trustYes);
     expect(box.querySelector("#confianza-estado")).toBe(aviso);
     expect(boton()).toBe(boton0);
   } finally { setLang("es"); }

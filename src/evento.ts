@@ -16,6 +16,8 @@ import { leerRegistros } from "./stellar/registro";
 import type { ChainRaffle } from "./stellar/seals";
 import { codigoDelSello, detalleDelHistorial, detalleTecnico, porQueSinHistorial } from "./verificacion-textos";
 import { fechaLarga } from "./ui/agrupar";
+import { cadaUnoConLoSuyo } from "./ui/cada-uno-con-lo-suyo";
+import { premiosEnElOrdenQueSalen } from "./ui/orden-de-premios";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { contarAperturaDeEvento, quitarMarca, refDe, viaDe } from "./contar";
 import { tomarLogoEntrante } from "./enlace-corto";
@@ -26,6 +28,7 @@ import {
   ganadoresRehechos,
   ganadorasPorLugar,
   htmlDeQuienGano,
+  htmlSinDecirQuien,
   quienEnLaTarjeta,
 } from "./evento-tarjeta";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
@@ -33,6 +36,7 @@ import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo
 import { hayModoOficial } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe } from "./cercanos";
+import { botonDelOtro, enlaceDelOtro, queSeSorteo } from "./otro-sorteo";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { nocheALaVista } from "./noche-bandera";
 import { enlacesParaVerificar } from "./evento-verificar";
@@ -98,6 +102,8 @@ let claveError: string | null = null;
 let entran: SorteoDelEvento[] = [];
 let verificar: string[] = [];
 let filas: Fila[] = [];
+/** El comprobante de cada otro sorteo que se hizo con una lista del evento, por su número: para verlo de un toque. */
+const enlacesDeOtros = new Map<string, string>();
 let revisando = true;
 /**
  * La noche de cada cuenta del evento (`noche.ts`): sus sellos alrededor del evento, del contrato o del historial.
@@ -266,6 +272,10 @@ async function buscarOtrosSellos(): Promise<void> {
       const sello = f.r.registro?.sello;
       if (!sello || HUELLAS_DE_EJEMPLO.has(sello.listHash)) continue;
       f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x));
+      for (const x of f.otraVez) {
+        const enlace = await enlaceDelOtro({ names: f.r.nombres, net: contrato.red, contract: contrato.contractId }, x);
+        if (enlace) enlacesDeOtros.set(x.id, enlace);
+      }
       f.cercanos = cercanosDe(sello, todos, fuera);
     }
   }
@@ -453,12 +463,18 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
         : f.r.falta === "sin-historial"
           ? t(porQueSinHistorial(f.r))
           : "";
-  // Los avisos: el repetido y la misma lista sellada otra vez, en rojo; lo parecido, en gris.
+  // Los avisos: el repetido, en rojo; otro sorteo con la misma lista, con lo que se sorteó ahí, y lo parecido, en gris.
   const avisos = f
     ? [
         ...(f.repetido ? [`<p class="note" style="font-weight:800;color:var(--magenta-ink)">⚠ ${esc(t("evRepetido"))}</p>`] : []),
         ...f.otraVez.map(
-          (x) => `<p class="note" style="font-weight:800;color:var(--magenta-ink)">⚠ ${esc(t("evSelloOtraVez").replace("{id}", x.id))}</p>`,
+          (x) => {
+            const enlace = enlacesDeOtros.get(x.id);
+            return (
+              `<p class="note" style="font-weight:800">${esc(t("evSelloOtraVez").replace("{id}", x.id))} ${esc(queSeSorteo(x, t, getLang()))}</p>` +
+              (enlace ? `<p class="ev-otro">${botonDelOtro(enlace, t("otroVer").replace("{id}", x.id)).outerHTML}</p>` : "")
+            );
+          },
         ),
         ...f.cercanos.map((x) => `<p class="note">${esc(t("evSelloCercano").replace("{id}", x.id))}</p>`),
       ].join("")
@@ -482,7 +498,9 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // sin `?modo=varias` en la dirección ni la bandera de construcción, agrupa solo un reparto entero.
   // Quien ganó, por persona solo cuando la cuenta también es por persona: la marca (k/m) es interna, la tarjeta nombra.
   // Quien salió más de una vez va una sola vez, con su cuenta; en un orden de turnos no se junta a nadie.
-  const { personas, participaciones, ganadores } = quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), turnos);
+  // Con un premio distinto por lugar tampoco: cada lugar dice el suyo.
+  const sueltos = turnos || cadaUnoConLoSuyo(premio, s.ganadores.length) !== null;
+  const { personas, participaciones, ganadores } = quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), sueltos);
   // Con una lista de personas, lo comprobado es el lugar de cada ganadora en la lista sellada, y solo con el ganador en verde.
   // El nombre que trae el enlace va al lado, como dato de quien compartió.
   const porLugar = ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores : null, s.ganadores);
@@ -493,9 +511,16 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
       : t("evPersonasPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
   return (
     `<section class="block ev-sorteo">` +
-    `<div class="head"><h2>${esc(premio)}</h2><span class="kicker">${esc(cuando)}</span></div>` +
+    `<div class="head"><h2>${esc(premiosEnElOrdenQueSalen(premio, getLang()))}</h2><span class="kicker">${esc(cuando)}</span></div>` +
     `<div class="body">` +
-    htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar) +
+    // Quién ganó se dice recién con el sorteo rehecho y sin nada que lo desmienta. Un sorteo repetido en el enlace sí cuadra: lo dice su aviso.
+    (!f
+      ? htmlSinDecirQuien(t("evMirandoQuien"), s.ganadores.length)
+      : f.r.veredicto === "mal" || f.ganador === "bad"
+        ? htmlSinDecirQuien(t("evSinQuienMal"))
+        : f.ganador === "sin-red"
+          ? htmlSinDecirQuien(t("evSinQuienRed"))
+          : htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar, turnos ? "" : premio)) +
     `<p class="note">${esc(cuenta)}</p>` +
     (tandas[i] && laNoche ? `<p class="note ev-tanda">${esc(lineaDeTanda(laNoche, tandas[i]))}</p>` : "") +
     // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
@@ -547,7 +572,9 @@ function pintarVeredicto(): void {
   // El titular de la página es el veredicto, siempre. El nombre del evento va en
   // la lista, aparte (`pintarLista`): con el título como titular, un enlace con
   // "✅ Todo cuadra" de título se leía verde aunque la caja dijera que no.
-  if (claveError) return veredicto("bad", "evKickerError", "evTituloError", t(claveError));
+  // Un enlace que llegó cortado no es una trampa: le falta una parte, y se dice qué hacer.
+  if (claveError === "vNoProof") return veredicto("partial", "evKickerSinRed", "vNoProof", t("vNoProofDetail"));
+  if (claveError) return veredicto("partial", "evKickerError", "evTituloError", t(claveError));
   if (revisando) {
     const hechos = filas.length;
     return veredicto("working", "evKickerRevisando", "evTituloRevisando", t("evProgreso").replace("{i}", String(hechos)).replace("{n}", String(entran.length)));
@@ -625,7 +652,7 @@ async function main(): Promise<void> {
   try {
     ev = await decodeEvento(location.hash, laNoche !== null);
   } catch (e) {
-    claveError = e instanceof Error && e.message === "evento-version" ? "evVersion" : "evNoEvento";
+    claveError = e instanceof Error && e.message === "evento-version" ? "evVersion" : "vNoProof";
     revisando = false;
     pintar();
     return;
