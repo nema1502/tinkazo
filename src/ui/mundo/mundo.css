@@ -257,7 +257,8 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   body[data-mundo] { --mu-lado: 372px; }
   body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { grid-template-columns: var(--mu-lado) minmax(24px, 1fr) minmax(0, 700px) minmax(24px, 1fr); }
   .mu-fondo, .mu-suelta { left: var(--mu-lado); }
-  .mu-escena { grid-area: 1 / 2 / 2 / -1; padding-top: 9px; }
+  /* Con el aviso de la cuenta arriba, el nombre del juego empieza debajo de él. */
+  .mu-escena { grid-area: 1 / 2 / 2 / -1; padding-top: calc(9px + var(--mu-encima, 0px)); }
   .mu-hoja > .mu-cuantas[hidden] + .mu-tecla { grid-column: 3; }
   /* Los modos van en la fila de la cabecera, al principio del mundo: los tres botones de la derecha también llevan su palabra. */
   body[data-mundo-vivo] main #sec-participants #turnos-opcion { align-self: flex-start; margin-left: 22px; }

@@ -242,7 +242,8 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     const ejemplo = document.body.dataset.ensayo === "1";
     pegar.hidden = conQr.hidden = archivo.hidden = texto.hidden = ejemplo;
     mia.hidden = !ejemplo || app.frozen !== null;
-    if (ejemplo) seccion.classList.remove("mu-texto");
+    // Con `remove`, sacar una clase que no está igual avisa que cambió: el mundo lo oía, se pintaba de nuevo y no paraba más.
+    if (ejemplo) seccion.classList.toggle("mu-texto", false);
     formas.classList.toggle("mu-dos", conQr.hidden);
     grande.hidden = n === 0 || document.getElementById("btn-sala") === null;
     nombrar(grande, t("momMostrarAria"));

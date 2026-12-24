@@ -14,12 +14,11 @@
 const CLAVE = "tinkazo.mundo";
 
 /**
- * Lo más que la herramienta queda sin verse esperando el mundo. Después se ve la mesa, que hace todo lo mismo. Con dos segundos, una sala
- * con internet lento hacía toda la noche con la cara de antes: quien ya está en la mesa no cambia. Si no baja, no se espera el tope.
+ * Lo más que la herramienta queda sin verse esperando el mundo. Después se ve la mesa, que hace todo lo mismo pero con la cara de antes, y
+ * quien ya está en la mesa no cambia en toda la noche. Con internet muy lento (700 kb/s) el mundo tarda más de ocho segundos: se lo espera,
+ * con los tres puntos y, si se hace largo, con la palabra. Si no baja, no se espera el tope.
  */
-export const TOPE_DEL_MUNDO_MS = 8000;
-/** En una demostración (`?demo=`) se espera más: ahí nadie está armando su sorteo, y con internet lento salía con la mesa de antes. */
-export const ESPERA_DE_LA_DEMO_MS = 30_000;
+export const TOPE_DEL_MUNDO_MS = 30_000;
 
 /** La mesa quedó a la vista porque el mundo tardó. */
 let tarda = false;
@@ -101,17 +100,18 @@ ${cab} #wallet-box .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; 
 @keyframes mundo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
 @keyframes mundo-esta { 0%, 100% { opacity: 0; } }
 ${puntos} { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: mundo-viene 1s ease-in-out .3s infinite backwards; }
+${esperando}::after { content: "Cargando..."; position: fixed; left: 0; right: 0; top: calc(45% + 34px); text-align: center; font-size: 18px; font-weight: 800; animation: mundo-esta 1ms 5s backwards; }
+html[lang="en"] ${esperando}::after { content: "Loading..."; }
 @media (prefers-reduced-motion: reduce) { ${puntos} ${quietos} }
 html[data-mov="apagado"] ${puntos} ${quietos}`;
   document.head.append(espera);
   tarda = false;
   // La espera corre desde que se abre la herramienta: leyendo la portada no se espera nada.
-  const espero = new URLSearchParams(search ?? location.search).has("demo") ? ESPERA_DE_LA_DEMO_MS : TOPE_DEL_MUNDO_MS;
   alAbrirse(() => setTimeout(() => {
     if (body.dataset.mundoListo) return;
     tarda = true;
     quedaLaMesa();
-  }, espero));
+  }, TOPE_DEL_MUNDO_MS));
   return true;
 }
 

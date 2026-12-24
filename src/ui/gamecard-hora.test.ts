@@ -93,12 +93,15 @@ describe("la tarjeta mientras el 3D todavía baja", () => {
   it("terminada la cuenta no se queda en un 1: dice que falta poco, y espera más que lo que se espera al juego", async () => {
     const { lista } = await abrir(3, Promise.resolve(undefined));
     const tarjeta = (): HTMLElement | null => document.querySelector(".game-card:not(.gc-fuera)");
+    expect(document.querySelector(".gc-saltar")).not.toBeNull();
     await vi.advanceTimersByTimeAsync(6_600);
     expect(lista()).toBeGreaterThan(0);
     expect(tarjeta()?.classList.contains("gc-contando")).toBe(true);
     await vi.advanceTimersByTimeAsync(1_300);
     expect(tarjeta()?.classList.contains("gc-contando")).toBe(false);
     expect(document.querySelectorAll(".gc-graba")).toHaveLength(1);
+    // Ya no hay nada que saltar: el botón no se queda ahí sin hacer nada.
+    expect(document.querySelector(".gc-saltar")).toBeNull();
     await vi.advanceTimersByTimeAsync(TOPE_DEL_3D);
     expect(tarjeta()).not.toBeNull();
     await vi.advanceTimersByTimeAsync(TOPE_DEL_PLAN);

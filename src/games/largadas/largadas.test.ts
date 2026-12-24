@@ -29,6 +29,15 @@ const vistaFalsa = () => ({
   destruir: () => undefined,
   ...(prepara ? { preparar: prepara } : {}),
 });
+/** La cara nueva: si va, de quiénes ya está hecho el muñeco y a quiénes se les pidió. */
+let mundo = false, hechos = new Set<string>(), pedidas: (string | null)[][] = [];
+vi.mock("../cara", async (real) => ({ ...(await real<typeof import("../cara")>()), conMundo: () => mundo }));
+vi.mock("../../personajes/retrato", async (real) => ({
+  ...(await real<typeof import("../../personajes/retrato")>()),
+  hayRetratos: () => true,
+  retratoListo: (k: string | null) => (k !== null && hechos.has(k) ? {} : null),
+  pedirRetratos: (ks: (string | null)[]) => (pedidas.push(ks), Promise.resolve([])),
+}));
 vi.mock("../llamas/carrera-3d", () => ({ crearVista3D: () => vistaFalsa() }));
 vi.mock("../llamas/carrera-3d-antes", () => ({ prepararLargada: () => Promise.resolve() }));
 vi.mock("../tres/trompo-3d", () => ({ montaje: () => vistaFalsa() }));
@@ -55,6 +64,9 @@ beforeEach(() => {
   pantalla = QUIETA;
   prepara = null;
   noDibuja = null;
+  mundo = false;
+  hechos = new Set();
+  pedidas = [];
   random = vi.spyOn(Math, "random");
 });
 afterEach(() => {
@@ -493,6 +505,47 @@ describe("la ruleta", () => {
     expect(() => otra.falta?.()).toThrow("no se pudo armar");
     otra.cuadro(0.1, 360, 250, ZONA);
     expect(recibido).toHaveLength(1);
+  });
+
+  it("con la cara nueva espera los muñecos de sus gajos: mientras tanto queda la imagen, o la rueda de antes dando vueltas", async () => {
+    mundo = true;
+    let ahora = 1000;
+    const reloj = vi.spyOn(performance, "now").mockImplementation(() => ahora), { clavesDeLasLineas } = await import("../../quien-es-quien");
+    const nombres = ["Ana Flores", "Beto Rojas", "Carla Quispe"], claves = (ns: readonly string[]): string[] => clavesDeLasLineas(ns) as string[], [ana, ...otras] = claves(nombres);
+    const armarla = await cargar("ruleta"), una = (ns: readonly string[]): Largada => armarla({ caja: CAJA, tema: "claro", personas: ns.length, nombres: ns, colores: COLORES }) as Largada;
+    const l = una(nombres), cuadro = (de: Largada, pasan = 100): void => {
+      ahora += pasan;
+      de.cuadro(ahora / 1000, 360, 250, ZONA);
+    };
+    for (let i = 0; i < 3; i++) cuadro(l);
+    expect([recibido.length, l.falta?.(), pedidas]).toEqual([0, true, [claves(nombres)]]);
+    // Con que falte uno solo, sigue la imagen: nadie sale distinto de los demás.
+    hechos = new Set(otras);
+    cuadro(l);
+    expect([recibido.length, l.falta?.()]).toEqual([0, true]);
+    hechos.add(ana as string);
+    cuadro(l);
+    expect([recibido.length, l.falta?.()]).toEqual([1, false]);
+    // Se suma alguien: la de antes sigue andando hasta que está el suyo.
+    const conNora = [...nombres, "Nora Paz"];
+    l.gente?.(conNora);
+    cuadro(l);
+    expect([recibido.length, recibido.at(-1)?.gente, pedidas.at(-1)]).toEqual([2, nombres, claves(conNora).slice(3)]);
+    hechos.add(claves(conNora)[3] as string);
+    cuadro(l);
+    expect([recibido.length, recibido.at(-1)?.gente, l.falta?.()]).toEqual([3, conNora, false]);
+    // La gente de muestra también tiene el suyo.
+    pedidas = [];
+    const vacia = una([]);
+    cuadro(vacia);
+    expect([recibido.length, pedidas[0]?.length, vacia.falta?.()]).toEqual([3, 6, true]);
+    // Si no llegan se piden otra vez, y al final queda la imagen: nunca un contorno.
+    cuadro(vacia, 5_000);
+    expect([pedidas.length, vacia.falta?.()]).toEqual([2, true]);
+    cuadro(vacia, 30_000);
+    expect(() => vacia.falta?.()).toThrow("no llegaron");
+    expect(recibido).toHaveLength(3);
+    reloj.mockRestore();
   });
 
   it("la rueda entera, con su flecha, entra en la parte libre de la carta y de la pantalla de la herramienta", async () => {

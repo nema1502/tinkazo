@@ -193,7 +193,9 @@ export interface VistaRueda3D extends Vista3D<EntradaRueda>, ConFiesta {
 }
 
 /** El montaje de la ruleta en 3D: como `Montaje3D`, con la vista de arriba. */
-export type MontajeRueda3D = (lienzoPixi: HTMLCanvasElement, o: OpcionesVista) => VistaRueda3D | null;
+export type MontajeRueda3D = (lienzoPixi: HTMLCanvasElement, o: OpcionesVista & { readonly cara?: CaraDelGajo | undefined }) => VistaRueda3D | null;
+/** La cara de alguien en ese lienzo, para la rueda en vivo de la herramienta: ahí no hay un show que la dé. `null` si no la tiene hecha. */
+export type CaraDelGajo = (nombre: string, lado: number, en: HTMLCanvasElement) => HTMLCanvasElement | null;
 
 /* ===================================================================== las cuentas (puras, se prueban en Node) */
 
@@ -525,7 +527,7 @@ function enPantalla(e: EntradaRueda, puntos: Vector3[], conLaRueda: boolean): Ca
   return encerrar(vistos.map((v) => ({ x: ((v.x + 1) / 2) * e.w, y: ((1 - v.y) / 2) * e.h })));
 }
 
-const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
+const fabrica = (motor: Motor3D, o: OpcionesVista, caraPropia?: CaraDelGajo): VistaRueda3D => {
   const B = motor.basura;
   const oscuro = o.tema === "oscuro";
   // La luz de lo que gira y de la flecha. El lugar trae la suya ya calculada (`wheel-3d-kermes.ts`).
@@ -967,7 +969,7 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
       lienzoCara.width = lienzoCara.height = 256;
     }
     // Con la cara nueva del show, la persona y no su emblema, en el mismo lienzo: con doscientos gajos no se crea uno por cada uno.
-    const suya = caraDelShow() ? caraDelShow()?.retrato(nombre, 256, lienzoCara) : caraDeRespaldo(nombre, 256, lienzoCara);
+    const suya = caraPropia?.(nombre, 256, lienzoCara) ?? (caraDelShow() ? caraDelShow()?.retrato(nombre, 256, lienzoCara) : caraDeRespaldo(nombre, 256, lienzoCara));
     if (suya) return suya;
     const c = lienzoCara.getContext("2d");
     if (!c) return null;
@@ -1399,7 +1401,7 @@ export const fabricaRueda = fabrica;
 /** `definir3D` arma el motor y la vista; acá se le suman las medidas de los nombres y del gajo ganador, que son de la ruleta. */
 export const montaje: MontajeRueda3D = (lienzoPixi, o) => {
   const hecha: { vista?: VistaRueda3D } = {};
-  const base = definir3D<EntradaRueda>((motor, op) => (hecha.vista = fabrica(motor, op)))(lienzoPixi, o);
+  const base = definir3D<EntradaRueda>((motor, op) => (hecha.vista = fabrica(motor, op, o.cara)))(lienzoPixi, o);
   const propia = hecha.vista;
   if (!base || !propia) return null;
   // El fondo de la herramienta también es esta plaza, y ahí lo adelantado sigue: es para el show.

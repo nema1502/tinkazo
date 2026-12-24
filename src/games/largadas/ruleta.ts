@@ -1,3 +1,9 @@
+import type { Clave } from "../../personajes/clave";
+import { hayRetratos, pedirRetratos, retratoListo, seDejaron } from "../../personajes/retrato";
+import { clavesDeLasLineas } from "../../quien-es-quien";
+import { munecoEnSuColor } from "../../ui/show/muneco";
+import { conMundo } from "../cara";
+import { vanLosRetratos } from "../tres/gente/aparato";
 import { TODAS } from "../tres/wheel-3d-plano";
 import { nivelDeTodos, nombreEnCaja, planNombres, soloLetra, type Formas } from "../nombres";
 import { letraMinima, unidadDePantalla } from "../pixi/letra";
@@ -26,6 +32,11 @@ const LETRA = 16;
 
 /** Con otro tamaño, cuánto tiene que quedarse quieto, en milisegundos, para rearmar la plaza: mientras se arrastra una ventana no se rearma nada. */
 const SE_ACOMODA = 500;
+/**
+ * Cuánto se esperan los muñecos de los gajos, y cada cuánto se los vuelve a pedir, en milisegundos. Mientras tanto se ve la imagen del
+ * juego, o la rueda de antes dando vueltas. Si no llegan queda la imagen: sin ellos, en cada gajo iba un contorno en lugar de su cara.
+ */
+const ESPERA_SUS_CARAS = 30_000, OTRA_VEZ = 5_000;
 /** Si alguien está escribiendo: en un celular, el teclado achica la página mientras dura. */
 const escribiendo = (): boolean => {
   const a = typeof document === "undefined" ? null : document.activeElement;
@@ -71,13 +82,16 @@ function gajosDe(nombres: readonly string[], n: number, letra: number, R: number
 }
 
 export const largada: ArmarLargada = (o) => {
-  const vista = montaje(o.caja.canvas, { tema: o.tema, auditar: false, caja: o.caja });
+  /** Quién es cada nombre de la rueda: el mismo muñeco que tiene en la lista. */
+  let quienes = new Map<string, Clave | null>();
+  const vista = montaje(o.caja.canvas, { tema: o.tema, auditar: false, caja: o.caja, cara: (nombre, lado, en) => munecoEnSuColor(quienes.get(nombre) ?? null, lado, en) });
   if (!vista) return null;
   /** La gente de la lista. Sin lista, la de muestra, que va sin nombre. */
   let nombres: readonly string[] = [], conNombres = false;
   const poner = (ns: readonly string[]): void => {
     conNombres = ns.length >= 2;
     nombres = conNombres ? ns : MUESTRA;
+    quienes = new Map();
   };
   poner(o.nombres ?? []);
   let e: EntradaRueda | null = null, clave = "", version = 0;
@@ -91,6 +105,14 @@ export const largada: ArmarLargada = (o) => {
       // La cámara fija: la de la rueda andando, sin entrar girada ni subir. Y el cartel no sale nunca.
       giro: { hora: COMPLETO.wind, tramos: COMPLETO }, tCorona: Infinity, enPaz: true,
     };
+  };
+  /** La rueda que sigue mientras espera las caras de sus gajos, para qué medida es, hasta cuándo las espera y cuándo se piden de nuevo. */
+  let proxima: { readonly e: EntradaRueda; readonly medida: string; readonly hasta: number; pedir: number } | null = null;
+  /** De quiénes falta el muñeco. En un aparato donde no van, de nadie. */
+  const sinCara = ({ gajos }: EntradaRueda): (Clave | null)[] => {
+    if (!conMundo() || !gajos.some((g) => g.cara) || !(hayRetratos() || (vanLosRetratos() && !seDejaron()))) return [];
+    if (!quienes.size) quienes = new Map(clavesDeLasLineas(nombres).map((k, i) => [nombres[i] ?? "", k]));
+    return [...quienes.values()].filter((k) => k !== null && !retratoListo(k));
   };
   const dibujar = (t: number): void => {
     if (!e) return;
@@ -136,9 +158,23 @@ export const largada: ArmarLargada = (o) => {
       }
       espera = "";
       if (!e || nueva !== clave) {
+        const ya = performance.now();
+        if (proxima?.medida !== nueva) proxima = { e: armar(para.w, para.h, para.zona), medida: nueva, hasta: ya + ESPERA_SUS_CARAS, pedir: 0 };
+        const faltan = sinCara(proxima.e);
+        if (faltan.length) {
+          if (ya >= proxima.pedir) {
+            proxima.pedir = ya + OTRA_VEZ;
+            void pedirRetratos(faltan);
+          }
+          if (e) {
+            if (!armando && !fallo) dibujar(t);
+          } else if (ya >= proxima.hasta) fallo ??= { porque: new Error("los muñecos de la rueda no llegaron") };
+          return;
+        }
         clave = nueva;
         armadaPara = para;
-        e = armar(para.w, para.h, para.zona);
+        e = proxima.e;
+        proxima = null;
         const partes = dePartes ? vista.preparar?.(e) : undefined;
         dePartes = false;
         if (partes) {
@@ -160,6 +196,7 @@ export const largada: ArmarLargada = (o) => {
     gente(ns) {
       poner(ns);
       clave = "";
+      proxima = null;
       dePartes = true;
     },
     soltar() {

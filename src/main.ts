@@ -615,8 +615,6 @@ const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "
 const elDeLaDemo = (mode: string): Game => GAMES.find((g) => g === mode) ?? "race";
 
 async function autoDemo(mode: string): Promise<void> {
-  // Con internet lento el show tarda en bajar. La demostración no apura a nadie: lo espera, y así no sale con la tarjeta de antes.
-  await esperarElShow(30_000);
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con
   // listas chicas y grandes sin cuenta. Sin `?n=`, o con uno que no sirve, la lista es la de siempre.
   const cantidad = cantidadDeLaDemo(params.get("n"));
@@ -634,6 +632,9 @@ async function autoDemo(mode: string): Promise<void> {
   if (document.body.dataset.mundo === "1" && premio instanceof HTMLInputElement && !premio.value.trim()) premio.value = t("demoPremio");
   // El ejemplo se sella solo: la tecla dice que se prepara y no ofrece entrar, que acá no hace falta.
   const soltarLaTecla = laTeclaSePrepara();
+  // Con internet lento el show tarda en bajar. La demostración no apura a nadie: lo espera, y así no sale con la tarjeta de antes. La
+  // lista ya está a la vista: esperarlo antes de ponerla dejaba la herramienta vacía, y pisaba lo que alguien escribía en ese rato.
+  await esperarElShow(30_000);
   // Un momento para los muñecos. Los que falten se terminan mientras llega el número. Con `?instant=1` no hay juego que mirar.
   if (!params.has("instant")) await aLoSumo(esperarALaGente(parseNames()), ESPERA_DE_LA_GENTE_MS);
   await freeze();

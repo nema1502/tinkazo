@@ -378,6 +378,8 @@ function armar(op: Acciones): Armado | null {
   // Un minuto sin tocar nada y el lugar se duerme (mundo.css), igual que su 3D. Lo despierta un toque, o alguien que llega.
   let toque = 0, siesta = 0;
   const dormir = (): void => {
+    // Con el juego o quien ganó a la vista, el minuto todavía no corre: al volver, el lugar está despierto.
+    if (laSalaMira()) toque = performance.now();
     const falta = toque + DORMIR_MS - performance.now();
     document.body.toggleAttribute("data-mundo-dormido", falta <= 0);
     siesta = falta > 0 ? window.setTimeout(dormir, falta) : 0;

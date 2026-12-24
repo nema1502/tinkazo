@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ESPERA_DE_LA_DEMO_MS, adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoActivo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO, TOPE_DEL_MUNDO_MS } from "./bandera";
+import { adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoActivo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO, TOPE_DEL_MUNDO_MS } from "./bandera";
 
 /**
  * Sin la bandera (`?mundo=1` o `VITE_MUNDO=1`) no pasa nada: la página queda igual y el código del mundo, el de los personajes y el de
@@ -79,14 +79,16 @@ describe("la bandera del mundo", () => {
     expect(document.body.dataset.mundoListo).toBe("1");
   });
 
-  it("en una demostración se espera más: con internet lento salía con la mesa de antes", () => {
+  it("con internet muy lento se lo espera con la palabra a la vista: antes salía la mesa de antes, y quedaba toda la noche", () => {
     vi.useFakeTimers();
     document.body.dataset.vista = "app";
-    expect(aplicarMundo("1", "?demo=wheel")).toBe(true);
-    vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS * 3);
+    expect(aplicarMundo("1", "")).toBe(true);
+    vi.advanceTimersByTime(20_000);
     expect(document.body.dataset.mundoListo).toBeUndefined();
-    vi.advanceTimersByTime(ESPERA_DE_LA_DEMO_MS - TOPE_DEL_MUNDO_MS * 3);
-    expect(document.body.dataset.mundoListo).toBe("1");
+    expect(document.body.dataset.mundo).toBe("1");
+    const espera = document.head.querySelector("style")?.textContent ?? "", cual = 'body[data-mundo="1"][data-vista="app"]:not([data-mundo-listo])::after';
+    expect(espera).toContain(`${cual} { content: "Cargando...";`);
+    expect(espera).toContain(`html[lang="en"] ${cual} { content: "Loading..."; }`);
   });
 
   it("quien llega directo no ve el pie de la portada mientras la herramienta baja", () => {
@@ -119,9 +121,9 @@ describe("la bandera del mundo", () => {
     expect(espera).toContain(`@media (prefers-reduced-motion: reduce) { ${puntos} ${quietos} }`);
     expect(espera).toContain(`html[data-mov="apagado"] ${puntos} ${quietos}`);
     expect(espera).toContain("@keyframes mundo-esta { 0%, 100% { opacity: 0; } }");
-    // Con internet lento el mundo tarda más de dos segundos, y quien ya está en la mesa se queda toda la noche con la cara de antes.
-    expect(TOPE_DEL_MUNDO_MS).toBeGreaterThanOrEqual(6000);
-    expect(TOPE_DEL_MUNDO_MS).toBeLessThanOrEqual(8000);
+    // Con internet lento el mundo tarda más de ocho segundos, y quien ya está en la mesa se queda toda la noche con la cara de antes.
+    expect(TOPE_DEL_MUNDO_MS).toBeGreaterThanOrEqual(20_000);
+    expect(TOPE_DEL_MUNDO_MS).toBeLessThanOrEqual(30_000);
     vi.advanceTimersByTime(TOPE_DEL_MUNDO_MS);
     expect(seVe("main")).toBe("visible");
   });

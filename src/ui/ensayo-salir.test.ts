@@ -48,15 +48,22 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function enElEjemplo(lista: string) {
+/** Una carga de la página, en la dirección que se diga. */
+async function cargar(hash: string) {
   vi.resetModules();
+  for (const fn of oyen.splice(0)) globalThis.removeEventListener("pagehide", fn);
   document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
   const reload = vi.fn();
-  vi.stubGlobal("location", { search: "", pathname: "/", hash: "#sortear", reload });
+  vi.stubGlobal("location", { search: "", pathname: "/", hash, reload });
   vi.stubGlobal("scrollTo", () => undefined);
   const [p, ensayo, modo, i18n] = await Promise.all([import("./participants"), import("./ensayo"), import("../ensayo-modo"), import("../i18n")]);
   i18n.setLang("es");
   p.bindParticipants();
+  return { p, ensayo, modo, reload };
+}
+
+async function enElEjemplo(lista: string) {
+  const { p, ensayo, modo, reload } = await cargar("#sortear");
   cuadro().value = lista;
   p.renderNames();
   ensayo.entrarAlEnsayo();
@@ -73,6 +80,23 @@ describe("salir del ejemplo", () => {
     const { ensayo, reload } = await enElEjemplo("Ana\nBeto\nCarla");
     ensayo.salirDelEnsayo(como);
     expect(reload).toHaveBeenCalledTimes(1);
+    dispatchEvent(new Event("pagehide"));
+    expect(guardada()).toBe("Ana\nBeto\nCarla");
+  });
+
+  it.each([
+    ["tocando el logo", ""],
+    ["recargando en Mis sorteos", "#mis-sorteos"],
+  ])("%s también vuelve la lista de la persona, y sigue ahí al irse de nuevo", async (_, hash) => {
+    const { ensayo } = await enElEjemplo("Ana\nBeto\nCarla");
+    ensayo.initEnsayo();
+    dispatchEvent(new Event("pagehide"));
+    // La página que carga después, en el orden de main.ts: primero quiere reponer la lista, y recién después deja de ser el ejemplo.
+    const otra = await cargar(hash);
+    otra.p.reponerBorrador();
+    otra.ensayo.initEnsayo();
+    expect(otra.modo.enEnsayo()).toBe(false);
+    expect(cuadro().value).toBe("Ana\nBeto\nCarla");
     dispatchEvent(new Event("pagehide"));
     expect(guardada()).toBe("Ana\nBeto\nCarla");
   });

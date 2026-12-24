@@ -71,6 +71,14 @@ describe("la demostración acepta la cantidad de personas", () => {
     expect(demo).toContain("loadSample()");
   });
 
+  it("espera la pantalla del show con la lista ya puesta: con internet lento la herramienta no se ve vacía ni pisa lo que alguien escribe", () => {
+    const espera = demo.indexOf("await esperarElShow(");
+    expect(espera).toBeGreaterThan(demo.lastIndexOf("setList("));
+    expect(espera).toBeGreaterThan(demo.indexOf("laTeclaSePrepara()"));
+    expect(espera).toBeLessThan(demo.indexOf("esperarALaGente("));
+    expect(espera).toBeLessThan(demo.indexOf("await freeze()"));
+  });
+
   it("con varios premios sale uno por juego, y con uno solo no se toca nada", () => {
     expect(demo).toContain('if (nw > 1) elegirComoSalen("deAUno");');
     expect(demo.indexOf("elegirComoSalen")).toBeLessThan(demo.indexOf("await freeze()"));

@@ -29,6 +29,7 @@
 .cmp h2 { font-size: 19px; font-weight: 900; line-height: 1.2; }
 .cmp-saber h1 { font-size: clamp(21px, 6.2vw, 27px); letter-spacing: -.02em; text-align: center; }
 .cmp-logo { display: block; max-width: min(190px, 100%); max-height: 64px; margin: 0 auto; padding: 8px 12px; border-radius: 16px; background: #fff; box-shadow: var(--sh-sm); object-fit: contain; }
+.cmp-hero .cmp-logo { box-shadow: none; }
 
 /* Lo que se sortea, hasta que baja su dibujo: la silueta de la caja sorpresa, la misma de `premios-vivos/dibujos.ts`. */
 .cmp-premio:not(.con-cara)::before { content: ""; position: absolute; bottom: calc(100% + 8px); width: min(108px, var(--lugar) - 12px); aspect-ratio: 1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23a65cad' fill-rule='evenodd' d='M18 6l5 1 5 8 8 0 8-6 4 8 8 1-2 30-7 5-4 4-9 0-24-5-2-30 8-5zM19 9l-1 5 5 0 1-5z'/%3E%3C/svg%3E") center / contain no-repeat; }

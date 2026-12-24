@@ -56,10 +56,12 @@ body.sitio.s-crear { min-height: 0; }
 /* La gente de cada paso */
 .cr-escena { display: block; pointer-events: none; }
 .cr-marca { width: clamp(104px, 21svh, 190px); margin: 0 auto; padding-top: 14px; }
-.cr-marca .s-lleva { aspect-ratio: 1; }
-.cr-letrero { position: absolute; left: 50%; bottom: 4%; translate: -50% 0; display: grid !important; place-items: center; width: max-content !important; min-width: 170px; max-width: min(300px, 76vw); height: auto !important; min-height: 58px; aspect-ratio: auto !important; padding: 8px 18px 10px; border-radius: 16px; background: var(--cr-color); color: #191919; box-shadow: 0 6px 0 rgba(23, 17, 38, .34); font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+/* El cartel con la marca va quieto sobre el pecho: en la mano le tapaba la cara a quien lo lleva. */
+.cr-marca .s-lleva { aspect-ratio: 1; animation: none; }
+.cr-letrero { position: absolute; left: -33%; top: 129%; translate: -50% 0; display: grid !important; place-items: center; width: max-content !important; min-width: 170px; max-width: min(300px, 76vw); height: auto !important; min-height: 58px; aspect-ratio: auto !important; padding: 8px 18px 10px; border-radius: 16px; background: var(--cr-color); color: #191919; box-shadow: 0 6px 0 rgba(23, 17, 38, .34); font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
 .cr-letrero.cr-largo { font-size: 18px; }
-.cr-letrero.cr-de-muestra { opacity: .62; }
+.cr-letrero.cr-de-muestra > span { opacity: .62; }
+@media (max-width: 899px) { .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; } }
 .cr-letrero img { display: block; max-width: 180px; max-height: 52px; padding: 5px 8px; border-radius: 9px; background: #fff; object-fit: contain; }
 .cr-llegan { margin-top: auto; padding-top: 6px; }
 
@@ -241,6 +243,14 @@ body.sitio.s-crear { min-height: 0; }
 }
 @media (min-width: 1280px) { .s-crear { --cmp-cab: 78px; } }
 @media (min-width: 900px) and (max-height: 860px) { .cr-llegan { display: none; } }
+/* En una laptop baja, los tres cuadros del primer paso van con el dibujo al lado de su nombre: abajo quedaban cortados, sin el nombre a la vista. */
+@media (min-width: 900px) and (min-height: 521px) and (max-height: 800px) {
+  .s-crear .ccp-paso[data-paso="1"] { gap: 8px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuerpo { row-gap: 10px; }
+  .s-crear .ccp-paso[data-paso="1"] .cr-marca { width: 29svh; padding-top: 24px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuadros { margin-top: 0; padding-top: 10px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuadro { flex-direction: row; gap: 8px; min-height: 48px; }
+}
 /* En un celular bajo los botones del último paso van en un renglón: así el total se ve antes de activar. */
 @media (max-width: 899px) and (max-height: 700px) {
   .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex-direction: row; }

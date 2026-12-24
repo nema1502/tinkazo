@@ -759,6 +759,18 @@ describe("las ventanas de la página", () => {
       expect(dormido()).toBe(false);
       pasaUnMinuto();
       expect(dormido()).toBe(true);
+      // Con el juego o quien ganó a la vista el minuto no corre: al volver de un juego largo, el lugar está despierto.
+      const tarjeta = document.createElement("div");
+      tarjeta.className = "game-card";
+      document.body.append(tarjeta);
+      pasaUnMinuto();
+      expect(dormido()).toBe(false);
+      tarjeta.remove();
+      hora += 59_000;
+      siesta();
+      expect(dormido()).toBe(false);
+      pasaUnMinuto();
+      expect(dormido()).toBe(true);
       await escribir([...TRES, "Nora Paz"]);
       expect(dormido()).toBe(false);
       pasaUnMinuto();
@@ -848,6 +860,15 @@ describe("tu gente", () => {
     expect($("momento-lista").classList.contains("mu-texto")).toBe(false);
     expect(mia.hidden).toBe(false);
     expect(mia.textContent).toBe("Sortear con mi lista");
+    // Pintar de nuevo no cambia nada de lo que el mundo mira: al sacar una clase que ya no estaba se pintaba sin parar, y la página no volvía.
+    const cambios: (string | null)[] = [], ojo = new MutationObserver((ms) => void cambios.push(...ms.map((m) => m.attributeName)));
+    for (const e of [$("momento-lista"), document.body]) ojo.observe(e, { attributes: true });
+    for (let i = 0; i < 3; i++) {
+      document.dispatchEvent(new CustomEvent("tinkazo:patrocinio"));
+      await turno();
+    }
+    ojo.disconnect();
+    expect(cambios).toEqual([]);
     // Es el botón del final del ejemplo, que sale de él.
     const sale = vi.fn();
     $("ens-mio").addEventListener("click", sale);

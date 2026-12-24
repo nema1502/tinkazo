@@ -465,6 +465,8 @@ export function showGameCard(
     else window.setTimeout(() => {
       if (ido || el.querySelector(".gc-graba")) return;
       el.classList.remove("gc-contando");
+      // Ya no hay nada que saltar.
+      el.querySelector(".gc-saltar")?.remove();
       el.insertAdjacentHTML("beforeend", `<p class="gc-graba" role="status"><span>${esc(t("cortinaNumero"))}</span>${puntosDeEspera(game)}</p>`);
     }, YA_CASI_MS);
   });

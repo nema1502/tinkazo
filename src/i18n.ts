@@ -2087,7 +2087,7 @@ export const T: Record<Lang, Dict> = {
     cfH1: "Cinco pasos, y cada uno se puede comprobar.",
     cfLead: "Así sale un ganador en Tinkazo, sin jerga. Si querés el detalle técnico, está en el protocolo y en la página de seguridad.",
     cf1t: "Juntás la lista",
-    cf1b: "Pegás los nombres o subís el archivo de Luma o de Excel. Antes de sellar, la podés mostrar a la sala con un QR, para que cada uno se busque en su celular y avise si falta alguien o hay repetidos. Para eso, y para comprobar el resultado, no hace falta cuenta. Solo la piden el registro de equipos con cupón y la campaña con premio, y se entra con Google.",
+    cf1b: "Pegás los nombres o subís el archivo de Luma o de Excel. Antes de sellar, la podés mostrar a la sala con un QR, para que cada uno se busque en su celular y avise si falta alguien o hay repetidos. A quien participa no le hace falta cuenta para eso ni para comprobar el resultado. Solo se la piden el registro de equipos con cupón y la campaña con premio, y entra con Google.",
     cf2t: "La lista se sella",
     cf2b: "Se le calcula una huella, como la huella digital de un archivo: si cambia una letra, cambia toda. La huella y la hora quedan grabadas en Stellar.",
     cf3t: "Se elige un número del futuro",
@@ -2746,7 +2746,7 @@ export const T: Record<Lang, Dict> = {
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
-      "Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital (USDC) equivale a un dólar.",
+      "Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
@@ -2779,7 +2779,7 @@ export const T: Record<Lang, Dict> = {
     prComisionEvento:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
       "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. " +
-      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital (USDC) equivale a un dólar.",
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.",
     tmEventoT: "Si organizás un evento con inscripción",
     tmEventoB:
       "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
@@ -5677,7 +5677,7 @@ export const T: Record<Lang, Dict> = {
     cfH1: "Five steps, and every one of them can be checked.",
     cfLead: "This is how a winner comes out in Tinkazo, without jargon. For the technical detail, see the protocol and the security page.",
     cf1t: "You bring the list",
-    cf1b: "Paste the names or upload the file from Luma or Excel. Before sealing, you can show it to the room with a QR, so everyone can find their name on their phone and speak up if someone is missing or listed twice. None of that needs an account, and neither does checking the result. Only team registration with a coupon and a campaign with a prize ask for one, and people sign in with Google.",
+    cf1b: "Paste the names or upload the file from Luma or Excel. Before sealing, you can show it to the room with a QR, so everyone can find their name on their phone and speak up if someone is missing or listed twice. People taking part need no account for that, or to check the result. Only team registration with a coupon and a campaign with a prize ask them for one, and they sign in with Google.",
     cf2t: "The list gets sealed",
     cf2b: "It gets a fingerprint, like a file's: change one letter and the whole thing changes. The fingerprint and the time are recorded on Stellar.",
     cf3t: "A number from the future is picked",
@@ -6330,7 +6330,7 @@ export const T: Record<Lang, Dict> = {
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
       "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
       "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
-      "The winner gets the full prize and signing up is free. A digital dollar (USDC) is worth one dollar.",
+      "The winner gets the full prize and signing up is free. A digital dollar is worth one dollar.",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
@@ -6363,7 +6363,7 @@ export const T: Record<Lang, Dict> = {
     prComisionEvento:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
       "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. " +
-      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free. A digital dollar (USDC) is worth one dollar.",
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free. A digital dollar is worth one dollar.",
     tmEventoT: "If you run an event with sign-up",
     tmEventoB:
       "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
