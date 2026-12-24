@@ -521,8 +521,9 @@ export function armarAve(luces: Luces, B: Basura): Ave {
       }
       cabeza.position.y = CUELLO + 0.01 * canta;
       for (const x of parpados) {
-        // En el aire van bien abiertos: el párpado juntado arriba, visto con la cabeza inclinada, le ponía el ceño fruncido.
-        x.visible = ojos < 0.97 && !(v && v.alas > 0);
+        // En el aire van bien abiertos: el párpado juntado arriba, visto con la cabeza inclinada, le ponía el ceño fruncido. En su rama no:
+        // ahí los cierra con las alas todavía abiertas.
+        x.visible = ojos < 0.97 && !(v && v.alas > 0 && !v.posada);
         x.scale.set(1, Math.max(0.03, 1 - 0.97 * ojos), 1);
       }
       boca.visible = canta > 0.02;

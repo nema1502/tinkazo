@@ -29,8 +29,9 @@ const PLANES = new Map<Game, () => Promise<ConPlan>>([
     return { plan: (ctx) => m.planCarrera(ctx), textos: x.TEXTOS_CARRERA };
   }],
   ["guajojo", async () => {
-    const [m, x] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos")]);
-    return { plan: m.planGuajojo, textos: x.TEXTOS, duermen: true };
+    const [m, x, s] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos"), import("../pixi/guajojo-salida")]);
+    // Acá el ave no tiene rayo ni nadie lleva una marca: lo que se dice de a quién mira no señalaría a nadie.
+    return { plan: (ctx) => s.conLaFraseALaVista(m.planGuajojo(ctx), ctx, false), textos: x.TEXTOS, duermen: true };
   }],
   ["toborochi", async () => {
     const [m, x] = await Promise.all([import("../pixi/toborochi-plan"), import("../pixi/toborochi-textos")]);
