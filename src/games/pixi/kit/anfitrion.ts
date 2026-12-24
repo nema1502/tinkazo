@@ -5,7 +5,7 @@ import { beep, fanfare, hum, note, wind } from "../../../sound";
 import { festejoPropio, golpePropio } from "../../../sonidos/carrera-eleccion";
 // Registra cómo suenan las candidatas de la carrera (sin elección, no cambia nada).
 import "../../../sonidos/carrera-uso";
-import { paceFactor, params, setGameLength } from "../../../state";
+import { motionReduced, paceFactor, params, setGameLength } from "../../../state";
 import type { Emblema } from "../../emblemas";
 import { cargarEmblemas, emblemaCanvas, emblemasListos } from "../../emblemas-dibujo";
 import { WINNER_HOLD, winnersLabel } from "../../overlay";
@@ -52,6 +52,8 @@ export interface Anfitrion {
   calor(tension: number): void;
   /** Cuánto estira el reloj del juego la duración elegida (1 en Normal). */
   ritmo(): number;
+  /** Quien mira pidió menos movimiento: el contador no salta. Sin decir, no. */
+  quieto?(): boolean;
   /** Le cuenta al selector de duración cuánto dura el juego y cuánto de eso es fijo (segundos reales). */
   duracion(segundos: number, fijos: number, normal?: number | null): void;
   /** Cuánto se sostiene el cartel de quien gana, en segundos reales. */
@@ -79,6 +81,7 @@ export const anfitrionTinkazo: Anfitrion = {
   auditar: () => params.get("auditar"),
   calor: (c) => musicCue(c),
   ritmo: () => paceFactor(),
+  quieto: () => motionReduced(),
   duracion: (segundos, fijos, normal) => setGameLength(segundos, fijos, normal ?? null),
   espera: WINNER_HOLD,
   voz: {

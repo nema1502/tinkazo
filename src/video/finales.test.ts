@@ -7,6 +7,7 @@ import { planBolillas, adentro } from "../games/pixi/bolillas-plan";
 import { TEXTOS as TEXTOS_BOLILLAS } from "../games/pixi/bolillas-textos";
 import { decisivo as momentoDecisivo, soloPremiados } from "../games/pixi/decisivo";
 import { enPieEn, finalDelGuajojo, planGuajojo } from "../games/pixi/guajojo-plan";
+import { clavadaEn, conLaFraseALaVista, cuandoSeVe, sustoEn } from "../games/pixi/guajojo-salida";
 import { TEXTOS as TEXTOS_GUAJOJO } from "../games/pixi/guajojo-textos";
 import { azarDe, sembrar } from "../games/pixi/kit/azar";
 import type { Contexto } from "../games/pixi/kit/tipos";
@@ -88,8 +89,9 @@ describe("el final que se ve en el video", () => {
 
   it("Guajojó: la foto es con los ojos abriéndose, en el último silencio donde queda en pie alguien que no gana, y hasta ahí nadie que gane se nota", () => {
     for (const n of [3, 8, 18, 30]) for (const k of [1, 2, 3, 8]) for (const s of SEMILLAS) {
-      const ganadores = premiosDe(n, k, s), plan = planGuajojo(contexto(n, ganadores, s, TEXTOS_GUAJOJO.es)), d = plan.datos, premiados = new Set(ganadores), ultimo = k === 1 || k >= n ? d.ciclos.at(-1) : d.ciclos.find((c) => soloPremiados(enPieEn(d, c.t1 + 0.3), premiados)), caso = `n=${n} k=${k} s=${s} ${d.arco}`;
-      expect(plan.video, caso).toEqual(finalDelGuajojo(d, ganadores));
+      const ganadores = premiosDe(n, k, s), ctx = contexto(n, ganadores, s, TEXTOS_GUAJOJO.es), delPlan = planGuajojo(ctx), plan = conLaFraseALaVista(delPlan, ctx), d = plan.datos, premiados = new Set(ganadores), ultimo = k === 1 || k >= n ? d.ciclos.at(-1) : d.ciclos.find((c) => soloPremiados(enPieEn(d, c.t1 + 0.3), premiados)), caso = `n=${n} k=${k} s=${s} ${d.arco}`;
+      expect(delPlan.video, caso).toEqual(finalDelGuajojo(d, ganadores));
+      expect(plan.video, caso).toMatchObject({ foto: delPlan.video!.foto, sinNombres: delPlan.video!.sinNombres });
       const { ratos, foto, nombres } = seVe("guajojo", { decisivo: plan.decisivo ?? 0, corona: plan.duracion, ...plan.video });
       expect(foto, caso).toBeGreaterThan(ultimo?.tSil0 ?? Infinity);
       // Todavía no miró a nadie. Con varios premios la mirada pasa igual por todos los que siguen en vela, así que llegar a uno no dice
@@ -98,8 +100,13 @@ describe("el final que se ve en el video", () => {
       else expect(foto, caso).toBeLessThan(Math.min(ultimo.tCrac0, ...ultimo.tCae) - 1);
       for (const g of ganadores) if ((d.sienta[g] ?? Infinity) < foto) expect(pisa(ratos, (d.sienta[g] ?? 0) - 0.1, (d.sienta[g] ?? 0) + 0.5), caso).toBe(false);
       if (k < n) for (const [a, b] of [...ratos, [foto, foto]] as const) for (let t = a; t <= b; t += 0.05) expect(soloPremiados(enPieEn(d, t), premiados), `${caso} t=${t}`).toBe(false);
-      // El susto es siempre de alguien que gana: ese rato no se ve.
-      if (d.arco === "susto") for (const c of d.ciclos) if (c.c === Math.max(0, d.ciclos.length - 2) && !c.practica && !c.ultimo) for (const e of c.tambaleos) if (e.quien === c.destacado?.quien) expect(pisa(ratos, e.t0, e.t1), caso).toBe(false);
+      // El susto es siempre de alguien que gana: ese rato no se ve, a la hora en que la escena lo muestra. Tampoco la luz encima de quien
+      // se duerme con premio. En el último silencio la mirada pasa igual por todas.
+      for (const [a, b] of ratos) for (let t = a; t <= Math.min(b, d.ciclos.at(-1)!.tSil0); t += 0.03) for (const g of ganadores) {
+        expect(clavadaEn(d, g, t), `${caso} t=${t.toFixed(2)}`).toBeLessThan(0.02);
+        expect(sustoEn(d, g, t), `${caso} t=${t.toFixed(2)}`).toBeLessThan(0.02);
+      }
+      if (d.arco === "susto") for (const c of d.ciclos) if (c.c === Math.max(0, d.ciclos.length - 2) && !c.practica && !c.ultimo) for (const e of c.tambaleos) if (e.quien === c.destacado?.quien) expect(pisa(ratos, cuandoSeVe(c, e.t0), cuandoSeVe(c, e.t0) + e.t1 - e.t0), caso).toBe(false);
       if (k < n) for (let t = 0; t <= nombres; t += 0.1) expect(soloPremiados(enPieEn(d, t), new Set(ganadores)), `${caso} t=${t}`).toBe(false);
     }
   });

@@ -29,6 +29,8 @@ import {
 import { sinAzarDeTres } from "./carrera-3d-ids";
 import { crearEfectos3D } from "./carrera-3d-obstaculos";
 import { crearLider3D, modoLider } from "./carrera-3d-lider";
+import { crearSale } from "./carrera-3d-sale";
+import { ROSADO } from "./carrera-salida";
 import { crearFoto3D, type Foto3D } from "./foto-de-llegada-3d";
 import { luzDe } from "./carrera-luz";
 import { motionReduced } from "../../state";
@@ -694,6 +696,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     escena, basura, tinta: piezas.tinta,
     duenia: (persona) => llamas.get(persona)?.rig,
   });
+  const sale = o.chica ? null : crearSale(escena, basura, ROSADO); // en la portada nadie se queda
 
   /** La fiesta de quien ganó, en este mundo (`tres/fiesta.ts`): si ya empezó y a qué hora. */
   let enFiesta = false, desdeFiesta: number | null = null;
@@ -839,6 +842,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
 
     // Quien va adelante en este momento: la marca que se eligió con `?lider=` (por defecto, el aro dorado).
     lider.frame(e, s);
+    const seQueda = e.sale ? llamas.get(e.sale.persona) : undefined;
+    sale?.cuadro(e.t, seQueda?.rig.raiz, e.sale?.k ?? 0);
 
     efectos3D.frame(e.efectos, e.u);
     piedritaTropiezo.visible = !!e.piedrita;
@@ -934,7 +939,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     for (const [persona, l] of llamas) l.rig.sinAguayo = jinetes?.tendio(persona, e.t) ?? false;
     tropilla.volcar([...llamas.values()].map((l) => l.rig));
     jinetes?.cuadro({
-      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
+      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), miran: e.sale && seQueda ? { persona: e.sale.persona, x: seQueda.cabeza.x, y: seQueda.cabeza.y, z: seQueda.cabeza.z, k: e.sale.k } : null, angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
     });
     sol.target.position.set(pose.mira[0], 0, pose.mira[2]);
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
@@ -1099,6 +1104,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       jinetes?.destruir();
       llamas.clear();
       lider.destruir();
+      sale?.destruir();
       foto3D?.destruir();
       fijoBasura.vaciar();
       basura.vaciar();
