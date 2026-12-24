@@ -13,8 +13,8 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
  *
  * - `{p}`: el porcentaje (`2 %` o `2%`), en español con un espacio que no se parte entre el número y el signo.
  * - `{m}`: el mínimo, con dos decimales (`1,50` o `1.50`).
- * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`): el costo del retiro, que quien organiza paga
- *   encima de cada premio.
+ * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`), que quien organiza paga encima de cada
+ *   premio.
  * - `{r}`, `{n}` y `{u}`: el ejemplo, dicho con sus números: cuánto se reparte (`120`), en cuántos premios (`3`) y de cuánto cada
  *   uno (`40`).
  * - `{e}`: lo que carga quien organiza ese ejemplo (`123,90` o `123.90`): los premios, la comisión y el envío de cada premio,
@@ -60,14 +60,15 @@ export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unkn
   if (c === null) return null;
   const premios = premiosDelEjemplo();
   const comision = comisionDe(premios, c.pb, c.minimo);
+  const envio = c.costoPremio ?? c.costo;
   return {
     p: porcentajeEnTexto(c.pb, idioma).replace(" ", ESPACIO_DURO),
     m: dolaresEnTexto(c.minimo, idioma),
-    c: dolaresEnTexto(c.costo, idioma),
+    c: dolaresEnTexto(envio, idioma),
     r: (premios.reduce((a, b) => a + b, 0n) / DOLAR).toString(),
     n: String(PREMIOS_DEL_EJEMPLO),
     u: (PREMIO_DEL_EJEMPLO / DOLAR).toString(),
-    e: dolaresEnTexto(totalConEnvios(premios, comision, c.costo), idioma),
+    e: dolaresEnTexto(totalConEnvios(premios, comision, envio), idioma),
   };
 }
 

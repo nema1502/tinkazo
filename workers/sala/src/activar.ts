@@ -13,6 +13,7 @@ import {
   DOLAR,
   LLEGA_MINIMO_DEL_RETIRO,
   notaDeLaComision,
+  costoQueSeDescuenta,
   umbralPagado,
 } from "../../../src/campana/comision";
 import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
@@ -20,7 +21,7 @@ import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
 import { esDeCuentasConDolares, reglaQueFalla } from "../../../src/campana/reglas-de-activar";
 import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
 import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
-import { leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
+import { TOPE_DEL_COSTO, leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
 import { formaDeToken } from "../../patrocinio/src/pollar";
 import type { Pollar } from "../../patrocinio/src/pollar";
 import type { AntesDeActivar, CampanaParaGuardar, TipoDeTope } from "./activar-cupos";
@@ -84,6 +85,10 @@ export interface VariablesDeActivar {
   COMISION_MINIMO?: string;
   /** El costo fijo del retiro por el que viaja el cobro, en dólares digitales. */
   COSTO_RETIRO?: string;
+  /** Lo que cuesta mandar cada premio, en dólares digitales. Vacía: lo mismo que el retiro. */
+  COSTO_PREMIO?: string;
+  /** El costo del retiro que había antes de un cambio. Con valor, un evento que se pagó con él también abre. Vacía, no hay cambio. */
+  COSTO_RETIRO_ANTES?: string;
   /** La cuenta de Tinkazo que recibe la comisión. */
   COMISION_CUENTA?: string;
   /** La dirección del portero, que le da acceso a quien organiza. */
@@ -110,8 +115,40 @@ export interface ConfigDeActivar {
   pb: bigint;
   minimo: bigint;
   costo: bigint;
+  /** Lo que tiene que haber en la cuenta para mandar cada premio (`costoDeCadaEnvio`). */
+  envio: bigint;
+  /** El costo de antes de un cambio, o null si no se está cambiando nada. */
+  antes: bigint | null;
   cuenta: string;
   portero: string;
+}
+
+/** Los tres costos de la sala, con los mismos lectores que el sitio. `premio` es null si está mal escrito o no hay ninguno. */
+export function costosDeLaSala(env: VariablesDeActivar): { retiro: bigint | null; premio: bigint | null; antes: bigint | null } {
+  const leer = (x: string | undefined): bigint | null => {
+    const l = leerElCosto(x);
+    return l.tipo === "valido" && l.stroops > 0n ? l.stroops : null;
+  };
+  const retiro = leer(env.COSTO_RETIRO);
+  return { retiro, premio: (env.COSTO_PREMIO ?? "").trim() === "" ? retiro : leer(env.COSTO_PREMIO), antes: leer(env.COSTO_RETIRO_ANTES) };
+}
+
+/**
+ * Lo que se pide tener para mandar cada premio. Mientras dura un cambio, quien pagó desde una página abierta antes dejó en su cuenta
+ * lo que esa página le dijo: vale el menor de los dos, así un evento pagado abre igual.
+ */
+const costoDeCadaEnvio = (premio: bigint, antes: bigint | null): bigint => (antes !== null && antes < premio ? antes : premio);
+
+/**
+ * Lo más que puede llevar de costo el pago de un premio que la sala aparta: el del retiro, o el de antes mientras dura un cambio. Aparte
+ * vale, exacto, el de mandar un premio (`costosDeLaSala`). Con otro número, adentro podría ir otro premio. Sin un costo escrito, el
+ * tope del sitio.
+ */
+export function costoMaximoAlApartar(env: VariablesDeActivar): bigint {
+  const retiro = leerElCosto(env.COSTO_RETIRO);
+  if (retiro.tipo !== "valido") return TOPE_DEL_COSTO;
+  const { antes } = costosDeLaSala(env);
+  return antes !== null && antes > retiro.stroops ? antes : retiro.stroops;
 }
 
 /**
@@ -126,9 +163,11 @@ export function configDeActivar(env: VariablesDeActivar): ConfigDeActivar | null
   const cuenta = leerLaCuenta(env.COMISION_CUENTA);
   if (pb.tipo !== "valido" || minimo.tipo !== "valido" || costo.tipo !== "valido" || cuenta.tipo !== "valida") return null;
   if (costo.stroops === 0n || minimo.valor < minimoPosible(costo.stroops)) return null;
+  const { premio, antes } = costosDeLaSala(env);
+  if (premio === null) return null;
   const portero = (env.PORTERO_URL ?? "").trim().replace(/\/+$/, "");
   if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(portero)) return null;
-  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, cuenta: cuenta.cuenta, portero };
+  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, envio: costoDeCadaEnvio(premio, antes), antes, cuenta: cuenta.cuenta, portero };
 }
 
 /**
@@ -758,7 +797,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Viaja en un solo pago, con la misma nota y a la misma cuenta.
   const enMano = campana.enMano === true;
   const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
-  const umbral = umbralPagado(servicio, config.costo);
+  const umbral = umbralPagado(servicio, costoQueSeDescuenta(servicio, config.costo, config.antes));
   const pagos = await sumarLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS });
   if (pagos.tipo === "red") return error(502, "red");
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
@@ -770,7 +809,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
     const saldo = await saldoDeDolares(d.f, cuenta);
     if (saldo.tipo === "red") return error(502, "red");
     const premios = campana.premios.reduce((a, p) => a + p, 0n);
-    const fondos = dePersonas ? premios + config.costo * BigInt(campana.premios.length) : premios;
+    const fondos = dePersonas ? premios + config.envio * BigInt(campana.premios.length) : premios;
     if (saldo.saldo < fondos) return error(402, "sin-fondos", { falta: (fondos - saldo.saldo).toString() });
   }
 

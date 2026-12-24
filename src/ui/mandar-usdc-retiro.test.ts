@@ -1,8 +1,8 @@
 import { Account, Asset, Keypair, Memo, Networks, Operation, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { network } from "../stellar/config";
 import { USDC_MAINNET } from "../stellar/pagos";
-import { NOTA_DEL_RETIRO, VIDA_DEL_PAGO_S } from "../stellar/pagos-regla";
+import { type CostoDelRetiro, NOTA_DEL_RETIRO, VIDA_DEL_PAGO_S } from "../stellar/pagos-regla";
 import type { CuentaMirada, LecturaDeCuenta } from "../stellar/usdc-cuenta";
 import type { PedidoDeRetiro, ResultadoDelRetiro } from "../stellar/wallet-pollar";
 import { type DatosDelEnvio, armarEnvio, depsDelSitio, motivoContraElEnvio, notaDelEnvio, prepararEnvio } from "./mandar-usdc";
@@ -688,6 +688,72 @@ describe("mandar con el voto por contenido: el retiro de la billetera", () => {
     billetera.activa = { address: YO, signTransaction: firmarNo, signAndSubmit: mandarSola, retirar };
     expect(await depsDelSitio().enviar("XDR", YO)).toBe("no-aprobado");
     expect(firmarNo).toHaveBeenCalledOnce();
+    expect(retirar).not.toHaveBeenCalled();
+  });
+});
+
+describe("el premio de una campaña cuesta lo de mandar un premio, y no lo de un retiro", () => {
+  const redInicial = network.name;
+  const retirar = vi.fn(async (): Promise<ResultadoDelRetiro> => ({ estado: "salio", hash: "a".repeat(64) }));
+  const PREMIO = { saldo: 100n * D, llega: 40n * D };
+  const NUEVO: CostoDelRetiro = { stroops: 12_000_000n, destino: COBROS };
+  const envio = (costo: CostoDelRetiro): DatosDelEnvio => ({ ...retiro({ monto: PREMIO.llega + costo.stroops, costo }), envio: true });
+  let cupo: unknown;
+  const pedir = vi.fn(async (_url: unknown) => new Response(JSON.stringify(cupo), { status: 200 }));
+
+  beforeEach(() => {
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.30");
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_RETIRO_CUENTA", COBROS);
+    vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", "https://portero.example.org");
+    vi.stubGlobal("fetch", pedir);
+    network.name = "mainnet";
+    billetera.google = true;
+    billetera.activa = { address: YO, signTransaction: vi.fn(), signAndSubmit: vi.fn(), votaPorContenido: () => true, retirar };
+    cupo = null;
+  });
+  afterEach(() => {
+    network.name = redInicial;
+    billetera.activa = null;
+    billetera.google = false;
+    retirar.mockClear();
+    pedir.mockClear();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("la ventana recibe cada uno, y sin un costo de antes no se pregunta nada", async () => {
+    expect(await depsDelSitio().costo?.(YO, PREMIO)).toEqual(NUEVO);
+    expect(await depsDelSitio().costo?.(YO)).toEqual({ stroops: 3_000_000n, destino: COBROS });
+    expect(depsDelSitio().costoMenorDeAntes?.(NUEVO)).toBeNull();
+    expect(pedir).not.toHaveBeenCalled();
+  });
+
+  it("en el cambio vale el nuevo, y el de antes si el saldo es el que pedía la página de antes", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const antes = { monto: 5_000_000 };
+    cupo = { red: "mainnet", pagos: { premio: true, retiro: true, costoRetiro: antes, costoPremio: antes, costos: { premio: [{ monto: 12_000_000 }, antes], retiro: [{ monto: 3_000_000 }, antes] }, enCurso: null } };
+    expect(await depsDelSitio().costo?.(YO, PREMIO)).toEqual(NUEVO);
+    const quedan = { total: 80n * D, cuantos: 2 };
+    expect(await depsDelSitio().costo?.(YO, { saldo: 81n * D, llega: 40n * D, quedan })).toEqual({ stroops: 5_000_000n, destino: COBROS });
+    expect(depsDelSitio().costoMenorDeAntes?.(NUEVO)).toEqual({ stroops: 5_000_000n, destino: COBROS });
+    expect(depsDelSitio().costoMenorDeAntes?.({ stroops: 5_000_000n, destino: COBROS })).toBeNull();
+  });
+
+  it("al mandar, la billetera sabe que es el premio de una campaña", async () => {
+    conLaHoraFija();
+    const datos = envio(NUEVO);
+    const xdr = await armarEnvio(datos, "500");
+    expect(await depsDelSitio().enviar(xdr, YO, datos)).toBe("listo");
+    expect(retirar).toHaveBeenCalledExactlyOnceWith(xdr, { destino: OTRA, sale: PREMIO.llega + 12_000_000n, nota: datos.nota, envio: true });
+  });
+
+  it("(ataque) con el costo de un retiro no se manda un premio, ni un retiro con el de un premio", async () => {
+    conLaHoraFija();
+    const barato = envio({ stroops: 3_000_000n, destino: COBROS });
+    expect(await depsDelSitio().enviar(await armarEnvio(barato, "500"), YO, barato)).toBe("no-salio");
+    const { envio: _es, ...suelto } = envio(NUEVO);
+    expect(await depsDelSitio().enviar(await armarEnvio(suelto, "500"), YO, suelto)).toBe("no-salio");
     expect(retirar).not.toHaveBeenCalled();
   });
 });

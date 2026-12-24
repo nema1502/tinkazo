@@ -78,11 +78,15 @@ CORREO_TOMA = "1"
 # La activación al pagar (POST /v1/activar, ver README.md): la sala firma sola el archivo de una campaña cuando comprueba en la red
 # que la comisión del evento se pagó desde la cuenta de Google de quien organiza. Solo con "1" está prendida.
 ACTIVAR_AL_PAGAR = "1"
-# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO). COSTO_RETIRO es también
-# lo más que puede llevar de costo el pago de un premio: con más, la sala no lo aparta.
+# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO, VITE_PREMIO_COSTO). COSTO_RETIRO es
+# también lo más que puede llevar de costo el pago de un premio, salvo que sea, exacto, COSTO_PREMIO: con otro número la sala no lo
+# aparta. COSTO_PREMIO es lo que hay que tener para mandar cada premio, y vacío es lo mismo que el retiro. COSTO_RETIRO_ANTES es el que había antes de un cambio: con valor, un
+# evento que se pagó con él también abre. Se vacía 30 días después que en el portero (docs/operacion.md, Cambiar un costo).
 COMISION_PB = "200"
 COMISION_MINIMO = "1.50"
 COSTO_RETIRO = "0.50"
+COSTO_PREMIO = ""
+COSTO_RETIRO_ANTES = ""
 # La cuenta que recibe la comisión: la misma de VITE_COMISION_CUENTA del sitio, que ya es pública en sus páginas. Vacía, la
 # activación queda apagada (503 apagada): nunca mira pagos a una cuenta que no es la que cobra. Escribirla no prende nada por
 # sí sola: sin los secretos CAMPANAS_LLAVE_AUTO y SALA_SECRETO la ruta sigue en 503 sin-llave.

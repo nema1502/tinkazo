@@ -16,7 +16,9 @@ import {
   motivoContraElRetiro,
   notaParecidaAUnaOrden,
 } from "../stellar/pagos-regla";
-import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro, minimoDelRetiro, montoEnTexto } from "../stellar/retiro-config";
+import { type LoQueCuesta, type PremiosQueQuedan, costoParaElEnvio, costoQueAtiende } from "../stellar/costo-vigente";
+import { costoDeAntes, costosDelBuild, hayCostoDelPremio } from "../stellar/costos-config";
+import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro, minimoDelRetiro, montoEnTexto } from "../stellar/retiro-config";
 import { type CuentaMirada, type LecturaDeCuenta, mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
@@ -59,7 +61,8 @@ import type { LecturaDeMandados, MandadoBuscado } from "../stellar/pagos-mandado
  *
  * Con el premio puesto (`llega` en `abrirMandar`), quien organiza una campaña de personas le manda su premio a cada persona
  * que gana, una detrás de otra. Ahí el monto no se elige: sale lo que hace falta para que el premio llegue entero, que es el
- * premio más el costo que rija. Si el saldo no alcanza no se baja el monto: no se arma nada y la ventana dice cuánto falta. La
+ * premio más el costo que rija: el de mandar un premio (`VITE_PREMIO_COSTO`), que sin uno propio es el del retiro. Si el saldo no
+ * alcanza no se baja el monto: no se arma nada y la ventana dice cuánto falta. La
  * ventana dice de quién es el premio (`para`), porque tapa la lista de donde se abrió. Y antes de preparar un envío mira que
  * no haya otro en camino: la billetera lleva una sola marca de retiro por navegador y, con el anterior todavía en duda,
  * contestaría por ese y no por este. Sin `llega` nada de esto corre y la ventana es la de siempre.
@@ -190,6 +193,15 @@ export interface DatosDelEnvio {
    * dice con certeza si no salió, y solo ese pago lo da por mandado.
    */
   apartado?: string;
+  /** Es el premio de una campaña: su costo es el de mandar un premio, no el de un retiro. */
+  envio?: true;
+}
+
+/** El premio puesto, para saber su costo: lo que tiene la cuenta, lo que tiene que llegar y los premios que faltan mandar. */
+export interface EnvioDeUnPremio {
+  saldo: bigint;
+  llega: bigint;
+  quedan?: PremiosQueQuedan | undefined;
 }
 
 /**
@@ -304,7 +316,7 @@ type BilleteraQueRetira = Pick<SubmittingWallet, "retirar">;
  */
 async function retirarCon(w: BilleteraQueRetira, xdr: string, origen: string, datos: DatosDelEnvio | undefined): Promise<ResultadoDelEnvio> {
   if (!datos || datos.origen !== origen || typeof w.retirar !== "function") return "no-salio";
-  const r = await w.retirar(xdr, { destino: datos.destino, sale: datos.monto, nota: datos.nota }).catch((): null => null);
+  const r = await w.retirar(xdr, { destino: datos.destino, sale: datos.monto, nota: datos.nota, ...(datos.envio ? { envio: true as const } : {}) }).catch((): null => null);
   if (r === null || r.estado === "incierto") return "en-curso";
   // La billetera puede contestar por otro envío suyo que seguía en camino: ese no dice nada de este premio.
   if (r.estado === "salio" && datos.apartado !== undefined && r.hash !== datos.apartado) return "en-curso";
@@ -329,9 +341,14 @@ export interface DepsDeMandar {
   enviar(xdr: string, origen: string, datos?: DatosDelEnvio): Promise<ResultadoDelEnvio>;
   /**
    * El costo del retiro de esta cuenta, o `null` si no se cobra. Sin esta función no hay costo. El del sitio devuelve el
-   * costo solo para una cuenta de Google en la red principal con el costo configurado.
+   * costo solo para una cuenta de Google en la red principal con el costo configurado. Con `premio` es el de mandar ese premio.
    */
-  costo?(origen: string): Promise<CostoDelRetiro | null>;
+  costo?(origen: string, premio?: EnvioDeUnPremio): Promise<CostoDelRetiro | null>;
+  /**
+   * Mientras dura un cambio de costos, el de antes si es menor que ese, o `null`. Es para una sala que todavía no conoce el nuevo: el
+   * premio no se queda sin salir, y la ventana muestra el costo menor antes de volver a ofrecer Mandar.
+   */
+  costoMenorDeAntes?(costo: CostoDelRetiro): CostoDelRetiro | null;
   /**
    * Si hay otro envío de esta cuenta que todavía puede entrar. Solo se pregunta con el premio puesto, antes de preparar
    * nada: con otro en camino no se manda. El del sitio mira la marca del retiro que deja la billetera.
@@ -353,20 +370,23 @@ type PagoPrevio = Exclude<LecturaDeMandados, "ninguno" | "red">;
 let enviosSinTerminar = 0;
 
 /**
- * El costo del retiro que rige para la cuenta `origen`, sacado de la configuración del build y nunca de la pantalla: solo
- * para una cuenta de Google con sesión en la red principal y con el costo configurado. Si no, `null`.
+ * El costo de un retiro o de mandar un premio (`que`) que rige para la cuenta `origen`, sacado de la configuración del build y nunca de la pantalla: solo
+ * para una cuenta de Google con sesión en la red principal y con el costo configurado. Si no, `null`. Mientras dura un cambio la
+ * configuración trae dos y `elegir` dice cuál: al abrir la ventana, el que acepta el servicio, y al mandar, el que ya se mostró.
  */
-async function costoQueRige(origen: string): Promise<CostoDelRetiro | null> {
+async function costoQueRige(origen: string, que: LoQueCuesta, elegir: (costos: readonly bigint[]) => Promise<bigint | null>): Promise<CostoDelRetiro | null> {
   // Sin costo configurado, o fuera de la red principal, no se cobra nada y ni se miran las billeteras.
   if (network.name !== "mainnet") return null;
   const entorno = entornoDelBuild();
-  const stroops = costoDelRetiro(entorno);
+  const costos = costosDelBuild(entorno, que === "retiro" ? "retiro" : "premio");
   const cuenta = cuentaDelRetiro(entorno);
-  if (stroops === null || cuenta === null) return null;
+  if (costos.length === 0 || cuenta === null) return null;
   const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
   const w = activeWallet();
   // Con una billetera propia, nunca costo: el retiro de esa billetera no pasa por Tinkazo.
-  return w?.address === origen && submitsItself(w) ? { stroops, destino: cuenta } : null;
+  if (w?.address !== origen || !submitsItself(w)) return null;
+  const stroops = await elegir(costos);
+  return stroops === null ? null : { stroops, destino: cuenta };
 }
 
 /** ¿Dos costos son el mismo? Los dos ninguno, o el mismo monto a la misma cuenta. */
@@ -380,7 +400,15 @@ export function depsDelSitio(): DepsDeMandar {
     red: network.name,
     mirar,
     preparar: (d) => prepararEnvio(d, mirar),
-    costo: (origen) => costoQueRige(origen),
+    costo: (origen, premio) => {
+      const que = premio === undefined ? "retiro" : "envio";
+      const elegir = premio === undefined ? undefined : (costos: readonly bigint[]) => costoParaElEnvio(costos, premio);
+      return costoQueRige(origen, que, () => costoQueAtiende(entornoDelBuild(), que, origen, elegir));
+    },
+    costoMenorDeAntes: (costo) => {
+      const antes = costoDeAntes(entornoDelBuild());
+      return antes !== null && antes < costo.stroops ? { ...costo, stroops: antes } : null;
+    },
     huella: async (xdr) => (await (await import("../stellar/cofirma-regla")).leerLaArmada(xdr, passphraseDe(network.name)))?.hash ?? null,
     yaMandado: async (b) => (await import("../stellar/pagos-mandados")).buscarMandado({ red: network.name, ...b }),
     async ocupada() {
@@ -404,7 +432,7 @@ export function depsDelSitio(): DepsDeMandar {
       // El costo que vale es el de la configuración, no el que diga la ventana: unos datos sin costo, con otro costo o
       // con costo para una billetera propia no se firman. Pagar a la propia cuenta del costo no lo cobra. Con costo, lo
       // armado tiene que ser exactamente el retiro pedido: si no, no se firma.
-      const rige = await costoQueRige(origen);
+      const rige = await costoQueRige(origen, datos?.envio ? "envio" : "retiro", async (costos) => costos.find((c) => c === datos?.costo?.stroops) ?? costos[0] ?? null);
       if (rige !== null || datos?.costo) {
         if (!datos || datos.origen !== origen) return "no-salio";
         const costo = rige !== null && datos.destino !== rige.destino ? rige : null;
@@ -471,7 +499,8 @@ function textoDeListo(datos: DatosDelEnvio): string {
  * acaba de leer). `deps` reemplaza lo del sitio (en las pruebas).
  *
  * Con `llega` (stroops) la ventana abre con el premio puesto: es lo que tiene que llegar al destino, y el monto ya no se
- * elige. `para` es de quién es ese premio, y solo se dice con `llega`. Sin `llega` la ventana es la de siempre.
+ * elige. `para` es de quién es ese premio, y solo se dice con `llega`. `quedan` son los premios que faltan mandar, con este: solo mira si
+ * el saldo alcanza para todos mientras cambian los costos. Sin `llega` la ventana es la de siempre.
  *
  * Con `enSala` (issue 584) el premio es de una campaña que lo lleva en su sala. Si quien ganó dejó su cuenta, la ventana abre con ella
  * puesta y Usar otra dirección queda de apoyo. La sala solo sabe de los pagos que apartó, así que con el pago ya armado se mira en la red
@@ -486,7 +515,7 @@ function textoDeListo(datos: DatosDelEnvio): string {
  * `alSoltar` avisa una vez que esta ventana ya no usa la cuenta: al cerrarse o, si se cerró con un envío saliendo, cuando ese envío termina.
  */
 export function abrirMandar(
-  o: { address: string; saldo: bigint; llega?: bigint; para?: string; enSala?: PremioParaMandar; alSoltar?: () => void },
+  o: { address: string; saldo: bigint; llega?: bigint; para?: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; alSoltar?: () => void },
   parcial: Partial<DepsDeMandar> = {},
 ): void {
   if (!mandarPermitido()) return;
@@ -616,7 +645,7 @@ export function abrirMandar(
     }
     return (
       `<div class="saldo-dato"><dt>${esc(t("saldoRetiroSale"))}</dt><dd><b data-mandar="sale">${esc(dolares(estado.monto))}</b></dd>${montos}</div>` +
-      `<div class="saldo-dato"><dt>${esc(t("saldoRetiroCosto"))}</dt><dd><span data-mandar="costo">${esc(dolares(costo.stroops))}</span></dd></div>` +
+      `<div class="saldo-dato"><dt>${esc(t(premio !== null && hayCostoDelPremio(entornoDelBuild()) ? "saldoEnvioCosto" : "saldoRetiroCosto"))}</dt><dd><span data-mandar="costo">${esc(dolares(costo.stroops))}</span></dd></div>` +
       `<div class="saldo-dato"><dt>${esc(t("saldoRetiroLlega"))}</dt><dd><b data-mandar="llega">${esc(dolares(llegaAhora()))}</b></dd></div>`
     );
   }
@@ -961,7 +990,7 @@ export function abrirMandar(
     decir(t("saldoMandarEnCurso"));
     estado.enviando = true;
     pintar();
-    const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota };
+    const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota, ...(premio === null ? {} : { envio: true as const }) };
     const costo = costoVigente();
     let cambio = false;
     mandando = true;
@@ -1004,6 +1033,19 @@ export function abrirMandar(
   }
 
   /**
+   * La sala no reconoció el pago y hay un costo de antes, menor: puede ser una sala que todavía no conoce el nuevo. La ventana pasa a ese
+   * costo y lo dice, y mandar es otro toque: nunca se cobra un número que no se vio. `false` si no hay otro costo, o ya se probó con él.
+   */
+  function seguirConElDeAntes(datos: DatosDelEnvio): boolean {
+    const otro = datos.costo ? (deps.costoMenorDeAntes?.(datos.costo) ?? null) : null;
+    if (otro === null || !estado.abierta) return false;
+    estado.costo = otro;
+    estado.monto = montoDePartida();
+    decir(resumenDe(datos.destino));
+    return true;
+  }
+
+  /**
    * Manda un premio que lleva la sala. Se aparta para este pago antes de firmar. Sin un sí no se firma y ya se dijo por qué
    * (`nada`), o la cuenta de quien ganó cambió y hay que mostrar la nueva (`cambio`). Lo que terminó sin saberse, o lanzando un error,
    * queda en camino: a la sala no se le dice que no salió.
@@ -1017,6 +1059,7 @@ export function abrirMandar(
     if (huella === null) return "no-coincide-tope";
     const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada, sobre: xdr }).catch((): "red" => "red");
     if (apartado === "cambio") return "cambio";
+    if (apartado === "sobre" && seguirConElDeAntes(datos)) return "nada";
     if (apartado !== "ok") {
       if (estado.abierta) sinApartar(apartado);
       return "nada";
@@ -1085,7 +1128,7 @@ export function abrirMandar(
   // El costo del retiro de esta cuenta: hasta saberlo no se manda nada. Sin la función no hay costo. Si no se puede saber,
   // no se manda y se dice, porque mandar sin costo lo que tiene que llevarlo sería otro envío distinto del pedido.
   if (deps.costo !== undefined) {
-    void deps.costo(o.address).then(
+    void deps.costo(o.address, premio === null ? undefined : { saldo: o.saldo, llega: premio, quedan: o.quedan }).then(
       (costo) => {
         if (!estado.abierta) return;
         estado.costo = costo;

@@ -236,6 +236,60 @@ describe("lo que dice la red", () => {
   });
 });
 
+describe("mientras cambia el costo del retiro", () => {
+  /** El costo bajó de 0,50 a 0,30: con el de antes llegan 1,90 y con el nuevo 2,10. */
+  const BAJO = { ...OPCIONES, costo: "0.30", antes: "0.50" };
+  const cupo = (pagos) => ({ red: "mainnet", pagos: { premio: true, retiro: true, enCurso: null, ...pagos } });
+
+  it("un evento pagado con el costo de antes está pagado, y sin decir cuál era no", async () => {
+    const i = await informe(mundo({ pagos: [pago("1.9000000")] }), DE_120, BAJO);
+    expect(i.estado).toBe("pagada");
+    expect(codigoDeSalida(i)).toBe(SALIDA.pagada);
+    expect(i.excedente).toBe(0n);
+    expect((await informe(mundo({ pagos: [pago("1.9000000")] }), DE_120, { ...OPCIONES, costo: "0.30" })).estado).toBe("sin-pagar");
+  });
+
+  it("dice lo que llega con el costo de ahora, y un pago que no alcanza ni con el de antes sigue sin pagar", async () => {
+    const i = await informe(mundo({ pagos: [pago("1.8999999")] }), DE_120, BAJO);
+    expect(i.estado).toBe("sin-pagar");
+    expect(i.llegaALaCuenta).toBe(21_000_000n);
+    expect(i.costoALosCobros).toBe(3_000_000n);
+  });
+
+  it("si el costo subió, lo que llegó con el más bajo no se devuelve, y lo de más sí", async () => {
+    const SUBIO = { ...OPCIONES, costo: "0.50", antes: "0.30" };
+    const justo = await informe(mundo({ pagos: [pago("2.1000000")] }), DE_120, SUBIO);
+    expect(justo.estado).toBe("pagada");
+    expect(justo.excedente).toBe(0n);
+    expect(textoDelInforme(justo)).not.toContain("Se pagó de más");
+    expect((await informe(mundo({ pagos: [pago("2.2000000")] }), DE_120, SUBIO)).excedente).toBe(1_000_000n);
+  });
+
+  it("el servicio atiende con el costo de ahora o con el de antes, igual que el panel", async () => {
+    const estado = async (pagos, opciones = BAJO) => (await informe(mundo({ cupo: cupo(pagos) }), DE_120, opciones)).comprobaciones.servicio.estado;
+    const antes = { monto: 5_000_000 };
+    expect(await estado({ costoRetiro: antes })).toBe("atiende");
+    expect(await estado({ costoRetiro: { monto: 3_000_000 } })).toBe("atiende");
+    expect(await estado({ costoRetiro: antes, costoPremio: antes, costos: { premio: [antes], retiro: [{ monto: 3_000_000 }, antes] } })).toBe("atiende");
+    expect(await estado({ costoRetiro: { monto: 4_000_000 } })).toBe("no-atiende");
+    expect(await estado({ costoRetiro: null })).toBe("no-atiende");
+    expect(await estado({ costoRetiro: null }, OPCIONES)).toBe("no-atiende");
+  });
+
+  it("sale del entorno o de --antes, y mal escrito lanza", async () => {
+    expect(leerOpciones(["a.json"], { VITE_RETIRO_COSTO_ANTES: "0.50" }).antes).toBe("0.50");
+    expect(leerOpciones(["a.json", "--antes", "0.40"], { VITE_RETIRO_COSTO_ANTES: "0.50" }).antes).toBe("0.40");
+    for (const antes of ["0,50", "0"]) await expect(informe(mundo(), DE_120, { ...BAJO, antes })).rejects.toThrow("costo de antes");
+  });
+
+  it("el sitio publica el de antes, y si no es el mismo se dice", async () => {
+    const sitio = (extra) => vi.fn(async () => new Response(JSON.stringify({ pb: "200", minimo: "15000000", cuenta: RECIBE, costo: "3000000", ...extra })));
+    expect(await compararConElSitio(BAJO, "https://sitio.ejemplo", modulos, sitio({ costoAntes: "5000000" }))).toEqual([]);
+    expect(await compararConElSitio(BAJO, "https://sitio.ejemplo", modulos, sitio({}))).toHaveLength(1);
+    expect(await compararConElSitio({ ...BAJO, antes: "" }, "https://sitio.ejemplo", modulos, sitio({ costoAntes: "5000000" }))).toHaveLength(1);
+  });
+});
+
 describe("lo que rompe el día", () => {
   it("la cuenta que recibe sin la línea del dólar digital se dice", async () => {
     const m = mundo({ recibe: { balances: [{ asset_type: "native", balance: "5.0000000" }] } });

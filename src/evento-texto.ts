@@ -44,7 +44,7 @@ export function eventoTexto(idioma: Lang = getLang(), env: Record<string, unknow
     const premios = premiosDelEjemplo();
     // El mismo servicio que arma el panel y exige la sala: la comisión de los premios más la inscripción de hasta 150.
     const servicio = servicioDeLaCampana({ premios, enMano: false }, comision.pb, comision.minimo, chico);
-    x = dolaresEnTexto(totalConEnvios(premios, servicio, comision.costo), idioma);
+    x = dolaresEnTexto(totalConEnvios(premios, servicio, comision.costoPremio ?? comision.costo), idioma);
   }
   return { chico: monto(chico, idioma), grande: monto(cobro.precios[300], idioma), x };
 }
