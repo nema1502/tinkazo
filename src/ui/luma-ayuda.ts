@@ -43,6 +43,39 @@ export function pideTraerArchivo(): boolean {
 }
 
 /**
+ * Si la lista está a la vista: la herramienta abierta, en el sorteo y no en Mis sorteos. En otro lado las ventanas de la lista están
+ * escondidas: abiertas ahí no se ven y dejan toda la página sin responder. Y con el mundo por armarse, todavía se mudan de lugar y se
+ * cerrarían solas.
+ */
+const listaALaVista = ({ vista, tab, mundo, mundoListo } = document.body.dataset): boolean => vista === "app" && tab !== "historial" && (mundo !== "1" || !!mundoListo);
+
+/** Espera a que la lista esté a la vista. Quien se queda en la portada no abre nada. */
+const cuandoSeVeaLaLista = (): Promise<void> =>
+  new Promise((lista) => {
+    if (listaALaVista()) return lista();
+    const mira = new MutationObserver(() => {
+      if (!listaALaVista()) return;
+      mira.disconnect();
+      lista();
+    });
+    mira.observe(document.body, { attributeFilter: ["data-vista", "data-tab", "data-mundo", "data-mundo-listo"] });
+  });
+
+/** Si ya hay otra ventana a la vista, como la de dejar listo el aparato o la de la cuenta. La de la lista la taparía y la dejaría sin responder. */
+const hayOtraVentana = (): boolean => document.querySelector(".in-ventana, .modal-back, .cuenta-lista") !== null;
+
+/**
+ * En la herramienta nueva los pasos de Luma están en el menú de "Luma o archivo" (`momentos.ts`), y en el celular ese menú está
+ * adentro de la ventana de Tu gente. Se abren como los abre un dedo, así se cierran igual.
+ */
+function abrirSuMenu(panel: HTMLElement): void {
+  if (!panel.closest("dialog:not([open])")) return;
+  const gente = document.getElementById("mundo-gente");
+  if (gente?.contains(panel) && !gente.hasAttribute("open")) document.getElementById("mundo-cuantas")?.click();
+  document.getElementById("momento-subir")?.click();
+}
+
+/**
  * "Desde Luma" a la vista y su "?": enseña en tres pasos cómo bajar la lista
  * de invitados de Luma como CSV (el 31 de octubre de 2026: "Luma es una
  * herramienta increíble: enseñala"). Hasta ese día "Subir CSV" y "Desde Luma"
@@ -104,11 +137,14 @@ export function initLumaAyuda(): void {
   ponerMasFormas(true);
   poner(true);
   // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro.
-  void cargarEstilosDeLaHerramienta().catch(() => undefined).then(() => {
+  void cuandoSeVeaLaLista().then(() => cargarEstilosDeLaHerramienta().catch(() => undefined)).then(() => {
     const archivo = document.getElementById("csv-luma");
-    if (panel.hidden || !archivo) return;
+    // Mientras se esperaba pudo pasar de todo: volvió a la portada, entró a practicar, repitió una lista o se abrió otra ventana.
+    if (panel.hidden || !archivo || !listaALaVista() || sinGrabar() || listaBloqueada() || hayOtraVentana()) return;
+    if (!llega && !seguiaTrayendo()) return poner(false);
     // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
     if (!llega && document.activeElement !== document.body) return;
+    abrirSuMenu(panel);
     archivo.focus({ preventScroll: true });
     document.getElementById("luma-chip")?.scrollIntoView?.({ block: "center" });
   });

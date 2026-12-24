@@ -743,3 +743,78 @@ describe("los estilos que sostienen a quien usa lector o teclado", () => {
     expect(css("src/ingreso/ingreso.css")).toMatch(/\.dlg-card:has\(\.in-cuenta\) \{[^}]*scroll-padding-top: \d+px/u);
   });
 });
+
+describe("Quiero más eventos (#775)", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+  });
+  const botones = (): (string | null)[] => [...document.querySelectorAll(".in-eventos-boton button")].map((b) => b.textContent);
+
+  it("sin ninguno: cuándo tiene más, el botón que abre el mensaje y el cupón más chico, que cierra y abre su caja", async () => {
+    const abrirEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const tecla = await import("./tecla");
+    const { anotarMesRecibido } = await import("../pedir-eventos");
+    anotarMesRecibido(ANA, { mes: "2026-12", faltaMs: 1_000_000 }, Date.now());
+    const orden: string[] = [];
+    tecla.ponerAcciones({ "abrir-cupon": () => orden.push(uno(".in-cuenta") ? "con Tu cuenta abierta" : "cupón") });
+    servicio.respuestas = [sabido({ quedan: 0 })];
+    await abrir();
+    await yaPregunto();
+    expect(botones()).toEqual(["Quiero más eventos", "Usar un cupón"]);
+    expect(uno(".in-cuando")?.textContent).toBe("El 1 de enero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+    expect(uno(".in-cuando")?.getAttribute("role")).toBe("status");
+    elBoton()?.focus();
+    elBoton()?.click();
+    expect(abrirEnlace).toHaveBeenCalledTimes(1);
+    expect(uno(".in-cuando")?.textContent).toBe("¿No se abrió? Escribinos a hola@tinkazo.app.");
+    expect(document.activeElement).toBe(elBoton());
+    // Si no se abrió nada, el mismo mensaje sale por correo con otro botón.
+    const correo = uno<HTMLButtonElement>(".in-cuando + .in-por-correo");
+    expect(correo?.textContent).toBe("Mandarlo por correo");
+    correo?.click();
+    expect(abrirEnlace).toHaveBeenCalledTimes(2);
+    document.querySelectorAll<HTMLButtonElement>(".in-eventos-boton button")[1]?.click();
+    expect(orden).toEqual(["cupón"]);
+    abrirEnlace.mockRestore();
+  });
+
+  it("con eventos, con el de hoy abierto o con los gratis para pedir, no está", async () => {
+    for (const [i, o] of [{ quedan: 2 }, { quedan: 0, sigueAbierto: true }, { quedan: 0, regalo: "mes" as const }].entries()) {
+      document.body.innerHTML = "";
+      servicio.respuestas = [sabido(o)];
+      await abrir();
+      await yaPregunto(i + 1);
+      expect(botones()).not.toContain("Quiero más eventos");
+      expect(uno(".in-cuando")?.textContent).toBe("");
+    }
+  });
+
+  it("en el momento del sorteo no aparece, y si empezó con Tu cuenta abierta el toque no abre nada", async () => {
+    const abrirEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const tecla = await import("./tecla");
+    servicio.respuestas = [sabido({ quedan: 0 })];
+    await abrir();
+    await yaPregunto();
+    elBoton()?.click();
+    expect(abrirEnlace).toHaveBeenCalledTimes(1);
+    tecla.anotarSelloEnCurso(true);
+    try {
+      uno<HTMLButtonElement>(".in-por-correo")?.click();
+      expect(abrirEnlace).toHaveBeenCalledTimes(1);
+      expect(uno(".in-por-correo")).toBeNull();
+      expect(botones()).toEqual([]);
+      expect(uno(".in-cuando")?.textContent).toBe("");
+      // Cuando termina, vuelve como al abrir.
+      tecla.anotarSelloEnCurso(false);
+      servicio.respuestas = [sabido({ quedan: 0 })];
+      document.dispatchEvent(new Event(tecla.AVISO_LEIDO));
+      await vi.waitFor(() => expect(botones()).toEqual(["Quiero más eventos", "Usar un cupón"]));
+      expect(uno(".in-cuando")?.textContent).toBe("Si los necesitás ahora, escribinos.");
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+      abrirEnlace.mockRestore();
+    }
+  });
+});

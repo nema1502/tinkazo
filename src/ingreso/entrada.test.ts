@@ -1640,6 +1640,31 @@ describe("el cupón del enlace con la sesión propia", () => {
     tecla.anotarSelloEnCurso(false);
   });
 
+  it("con Quiero más eventos, Usar un cupón de Tu cuenta abre su caja apenas se cierra el resultado, con la lista sellada todavía a la vista (#775)", async () => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    const { app } = await import("../state");
+    await entrar(puente());
+    app.frozen = { names: ["Ana"], listHash: "aa", ts: 0, at: "-", prize: "", round: 1 } as unknown as typeof app.frozen;
+    try {
+      // Sellada y sin sortear, o con premios sin mostrar: sigue siendo el momento.
+      for (const drawn of [null, { winners: [{}, {}], revelados: 1 }]) {
+        app.drawn = drawn as unknown as typeof app.drawn;
+        tecla.hacerDeLaTecla("abrir-cupon");
+        await calma();
+        expect(h.cupones).toEqual([]);
+      }
+      app.drawn = { winners: [{}] } as unknown as typeof app.drawn;
+      expect(tecla.enElMomento()).toBe(true);
+      tecla.hacerDeLaTecla("abrir-cupon");
+      await calma();
+      expect(h.cupones).toEqual([1]);
+    } finally {
+      app.frozen = null;
+      app.drawn = null;
+      vi.stubEnv("VITE_PEDIR_EVENTOS", "");
+    }
+  });
+
   it("nunca en el momento del sorteo: con un sello en curso, espera a la lista siguiente", async () => {
     sessionStorage.setItem("tinkazo.cupon", CUPON);
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));

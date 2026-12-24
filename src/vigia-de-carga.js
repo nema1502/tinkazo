@@ -37,11 +37,13 @@
   if (forzado) raiz.dataset.theme = tema;
   const oscuro = forzado ? tema === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   let lengua = pide.get("lang");
-  const vale = () => lengua === "es" || lengua === "en";
+  const vale = () => /^(es|en|pt)$/.test(lengua);
   try {
     if (!vale()) lengua = localStorage.getItem("tinkazo.lang");
+    if (!vale()) lengua = sessionStorage.getItem("tinkazo.lang");
   } catch {}
-  if (!vale()) lengua = /^en/i.test(navigator.language) ? "en" : "es";
+  // En portugués está solo la portada: lo demás, y este aviso, en español.
+  lengua = lengua === "en" || (!vale() && /^en/i.test(navigator.language)) ? "en" : "es";
   const [FRASE, BOTON, CARGANDO] =
     lengua === "en" ? ["The page did not finish loading.", "Reload", "Loading..."] : ["La página no terminó de cargar.", "Recargar", "Cargando..."];
 
@@ -49,7 +51,7 @@
   const directo =
     /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
-    /^(turnos|varias)$/i.test((pide.get("modo") || "").trim());
+    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim());
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
   estilo.textContent = `

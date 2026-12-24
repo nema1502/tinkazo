@@ -351,3 +351,88 @@ describe("la fila del QR", () => {
     expect(accion("qr")).toBeNull();
   });
 });
+
+describe("Quiero más eventos (#775)", () => {
+  const nada = (o: Partial<FuentesDeLaHoja> = {}): FuentesDeLaHoja => fuentes({ venta: false, regalo: async () => null, ...o });
+  const pieza = (): HTMLElement | null => hoja()?.querySelector<HTMLElement>(".pedir-eventos") ?? null;
+  beforeEach(() => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** No le queda ninguno, y los gratis que ya recibió son de `mes`. */
+  const sinNinguno = (mes: string | null = null, puede = () => true): NonNullable<FuentesDeLaHoja["pedir"]> => ({ leer: async () => ({ mes }), puede });
+  const cerrar = async (): Promise<void> => {
+    (hoja()?.querySelector('[data-dlg="x"]') as HTMLButtonElement).click();
+    await pasa(10_000);
+  };
+
+  it("sin nada que sume ahora, es la principal, con cuándo tiene más y el cupón debajo, y no pasa de las palabras de la hoja", async () => {
+    const abrirEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    for (const l of ["es", "en"] as const) {
+      setLang(l);
+      await abrir(nada({ pedir: sinNinguno("2026-12") }));
+      expect(pieza()?.querySelector("p")?.textContent).toBe(l === "es" ? "El 1 de enero podés pedir 5 más, mientras haya lugar." : "Get 5 more on January 1, while there's room.");
+      expect(accion("cupon")).not.toBeNull();
+      const palabras = [...(hoja()?.querySelectorAll(".dlg-h, .pedir-eventos p, .pedir-eventos button, .cuadro, .hoja-qr-texto, .hoja-marca") ?? [])].map((x) => x.textContent).join(" ");
+      expect(palabras.split(/\s+/u).filter(Boolean).length, palabras).toBeLessThanOrEqual(25);
+      accion("pedir-eventos")?.click();
+      expect(pieza()?.querySelector('[role="status"]')?.textContent).toContain("hola@tinkazo.app");
+      (hoja()?.querySelector('[data-dlg="x"]') as HTMLButtonElement).click();
+      await pasa(10_000);
+    }
+    expect(abrirEnlace).toHaveBeenCalledTimes(2);
+    abrirEnlace.mockRestore();
+  });
+
+  it("con el regalo o la compra a mano no está, y sin pedirlo tampoco", async () => {
+    for (const f of [fuentes({ pedir: sinNinguno() }), fuentes({ regalo: async () => null, pedir: sinNinguno() }), nada()]) {
+      await abrir(f);
+      expect(hoja()).not.toBeNull();
+      expect(pieza()).toBeNull();
+      (hoja()?.querySelector('[data-dlg="x"]') as HTMLButtonElement).click();
+      await pasa(10_000);
+    }
+  });
+
+  it("si le queda alguno o no se sabe, no está: el mensaje dice que se le acabaron. Y la hoja no espera de más", async () => {
+    const noSeSabe: NonNullable<FuentesDeLaHoja["pedir"]>["leer"][] = [async () => null, () => Promise.reject(new TypeError("Failed to fetch")), () => new Promise(() => undefined)];
+    for (const leer of noSeSabe) {
+      await abrir(nada({ pedir: { leer, puede: () => true } }));
+      await pasa(TOPE_DE_LECTURA_MS);
+      expect(tecla().dataset.accion).toBe("ninguna");
+      expect(accion("cupon")).not.toBeNull();
+      expect(pieza()).toBeNull();
+      await cerrar();
+    }
+    // Lo que se sabe sin la fecha sale igual, solo con que nos escriba.
+    await abrir(nada({ pedir: sinNinguno() }));
+    expect(pieza()?.querySelector("p")?.textContent).toBe("Si los necesitás ahora, escribinos.");
+  });
+
+  it("si pidió los gratis y no llegaron, queda Quiero más eventos", async () => {
+    await abrir(fuentes({ venta: false, recibo: "lleno", pedir: sinNinguno() }));
+    expect(pieza()).toBeNull();
+    tecla().click();
+    await pasa(2_000 + MOTIVO_MS);
+    expect(accion("pedir-eventos")?.textContent).toBe("Quiero más eventos");
+  });
+
+  it("con un sorteo sin terminar no está, y si empezó con la hoja abierta el toque no abre nada", async () => {
+    const abrirEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    let libre = false;
+    await abrir(nada({ pedir: sinNinguno(null, () => libre) }));
+    expect(pieza()).toBeNull();
+    await cerrar();
+    libre = true;
+    await abrir(nada({ pedir: sinNinguno(null, () => libre) }));
+    expect(pieza()).not.toBeNull();
+    libre = false;
+    accion("pedir-eventos")?.click();
+    expect(abrirEnlace).not.toHaveBeenCalled();
+    expect(pieza()).toBeNull();
+    abrirEnlace.mockRestore();
+  });
+});

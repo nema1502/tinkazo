@@ -62,9 +62,10 @@ interface Cara {
   readonly arreglo?: (html: string, t: Textos) => string;
   /** Su código, si no es el de todas las de lectura. */
   readonly guiones?: readonly string[];
+  readonly sinSangria?: boolean;
 }
 
-export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"] }: Cara): Pagina => (c) => {
+export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"], sinSangria = false }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -75,6 +76,7 @@ export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => 
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
     guiones,
+    sinSangria,
     hojas: ["/src/sitio/lectura.css"],
   };
 };
@@ -100,5 +102,5 @@ export const LECTURA: Readonly<Record<string, Pagina>> = {
   "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella") }),
   "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: deVinilo("candado") }),
   "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "", arreglo: conLaLlama }),
-  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"] }),
+  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"], sinSangria: true }),
 };

@@ -42,9 +42,10 @@ describe("la bandera de los modos nuevos", () => {
     }
   });
 
-  it("el amigo secreto todavía no se puede pedir por la dirección ni mostrar por ese parámetro", () => {
-    expect(requestedMode("?modo=amigo")).toBeNull();
-    expect(abreLaHerramienta("?modo=amigo")).toBe(false);
+  it("el Amigo secreto también se pide por la dirección: es el botón de su guía", () => {
+    expect(requestedMode("?modo=amigo")).toBe("amigo");
+    expect(requestedMode("?modo=amigo&theme=dark&lang=en")).toBe("amigo");
+    expect(abreLaHerramienta("?modo=amigo")).toBe(true);
   });
 
   it("con el parámetro los modos están a la vista aunque la bandera esté apagada", () => {

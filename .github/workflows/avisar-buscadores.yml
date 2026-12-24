@@ -1,0 +1,65 @@
+# Les avisa a los buscadores qué páginas son nuevas o cambiaron, cada vez que Vercel termina de publicar en producción.
+#
+# Escucha el aviso que manda Vercel (`repository_dispatch`, el que recomienda su guía). Corre siempre con el archivo de la rama
+# principal, y puede guardar lo ya avisado para la próxima corrida: con `deployment_status` esa memoria no se guarda.
+#
+# No usa ningún secreto y solo lee el repositorio. La llave de IndexNow es un archivo público del sitio.
+# Nace en seco: muestra lo que avisaría y no manda nada. Avisa de verdad después de cada publicación cuando la variable del
+# repositorio AVISAR_A_LOS_BUSCADORES dice `si`, y a mano (Actions, Avisar a los buscadores, Run workflow) si se destilda `seco`.
+# Las acciones van fijadas por SHA (ver el encabezado de ci.yml).
+name: Avisar a los buscadores
+
+on:
+  repository_dispatch:
+    types: [vercel.deployment.success]
+  workflow_dispatch:
+    inputs:
+      seco:
+        description: 'Solo mostrar lo que avisaría, sin mandar nada'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # Solo dos caminos mandan algo: la publicación con la variable puesta, o el botón con `seco` destildado.
+  DE_VERDAD: ${{ (github.event_name == 'workflow_dispatch' && !inputs.seco) || (github.event_name == 'repository_dispatch' && vars.AVISAR_A_LOS_BUSCADORES == 'si') }}
+
+concurrency:
+  group: avisar-buscadores
+  cancel-in-progress: false
+
+jobs:
+  avisar:
+    name: Bing y los demás de IndexNow, y el canal del blog
+    # El aviso llega también por las vistas previas: solo cuenta la publicación de verdad.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.client_payload.environment == 'production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Recuperar lo que se avisó la vez anterior
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .avisado
+          key: avisar-buscadores-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: avisar-buscadores-
+      - name: Avisar
+        env:
+          # Lo que viene en el aviso va por `env`, nunca dentro del comando.
+          VERSION: ${{ github.event.client_payload.git.sha }}
+          SECO: ${{ env.DE_VERDAD != 'true' && '--seco' || '' }}
+        run: node scripts/avisar-buscadores.mjs --version "$VERSION" --anterior .avisado/mapa.json --guardar .avisado/mapa.json $SECO
+      - name: Guardar lo avisado para la próxima
+        if: ${{ env.DE_VERDAD == 'true' && hashFiles('.avisado/mapa.json') != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .avisado
+          key: avisar-buscadores-${{ github.run_id }}-${{ github.run_attempt }}

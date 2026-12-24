@@ -39,12 +39,14 @@ import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, l
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
+import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-eventos-en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
+import { clavesDeOtrasPaginas, ES_EL_DICCIONARIO, lasQueLoBajanSinEstar, leerElSitio, sinEsasClaves } from "./src/textos-de-la-herramienta-en-el-build";
 import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
-import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
+import { canalDelBlog, conElEnlaceAlBlog, conLasGuias, direccionDelCanal, estaEnIngles, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
 
@@ -68,8 +70,9 @@ type Dict = Record<string, unknown>;
  * las pantallas de después del sorteo del celular bajan en su propio trozo y
  * sus textos siguen llegando con la página.
  *
- * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario
- * entero, porque los juegos lo usan con `T[getLang()]` y `t()`.
+ * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario,
+ * porque los juegos lo usan con `T[getLang()]` y `t()`. Le llega sin los textos
+ * que son solo de otras páginas (`textosDeLaHerramienta`).
  *
  * Acá se escriben también los números de precios y términos (`src/numeros-en-las-paginas-build.ts`), en el HTML y en estos
  * textos: lo prendido sale con su número y lo apagado no viaja. Van juntos porque los dos salen del mismo diccionario. Son dos
@@ -1010,8 +1013,8 @@ function direccionesConNombre(): Plugin {
 
 /**
  * El blog (`src/blog/en-el-build.ts`): cada archivo de `blog/` son dos páginas, una por idioma, sin nombrarlas en ningún lado. Le
- * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura, y cada dirección
- * al mapa del sitio. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
+ * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura y sus guías en las que
+ * cada una nombra, cada dirección al mapa del sitio, y arma el canal de cada idioma. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
  * `pnpm dev` y `pnpm preview`. Lo demás de `/en` no existe todavía: contesta 404 y no la herramienta.
  */
 function blog(): Plugin {
@@ -1031,7 +1034,7 @@ function blog(): Plugin {
     const m = /^(\/en)?\/blog(?:\/([a-z0-9-]+))?\/?$/.exec(ruta);
     if (m) req.url = [`${m[1] ?? ""}/blog/${m[2] ?? "index"}.html`, ...consulta].join("?");
     const enIngles = /^\/en(?:\/|$)/.test(ruta);
-    if (enIngles && !idiomaDelBlog(__dirname, resolve(__dirname, `.${(req.url ?? "").split("?")[0]}`))) noEsta(res);
+    if (enIngles && !estaEnIngles(__dirname, (req.url ?? "").split("?")[0] ?? "")) noEsta(res);
     else next();
   };
   return {
@@ -1061,12 +1064,15 @@ function blog(): Plugin {
         if (/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(html)) return html;
         // Con la cara nueva la página del blog llega entera, con su enlace puesto.
         if (suya && sitioNuevoEnElArmado(entorno)) return paginaArmadaDelBlog(ctx.filename, entorno, await textosParaLaCaraNueva());
-        return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
+        if (suya) return conElEnlaceAlBlog(paginaDelBlog(__dirname, ctx.filename, await leerTextos()), suya);
+        return conLasGuias(conElEnlaceAlBlog(html), basename(ctx.filename, ".html"), leerElBlog(__dirname));
       },
     },
     generateBundle() {
       const mapa = readFileSync(resolve(__dirname, "public/sitemap.xml"), "utf8");
-      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, leerElBlog(__dirname)) });
+      const entradas = leerElBlog(__dirname);
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, entradas) });
+      for (const i of ["es", "en"] as const) this.emitFile({ type: "asset", fileName: direccionDelCanal(i).slice(1), source: canalDelBlog(entradas, i) });
     },
   };
 }
@@ -1178,6 +1184,26 @@ function videoDelSorteo(): Plugin {
   };
 }
 
+/** Quiero más eventos (#775), apagado por defecto. Las reglas están en `src/pedir-eventos-en-el-build.ts`. */
+function pedirMasEventos(): Plugin {
+  let prendido = false;
+  return {
+    name: "tinkazo:pedir-eventos",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_"]);
+      const problemas = problemasDePedir(env);
+      if (problemas.length) throw new Error(`Quiero más eventos está mal puesto:\n- ${problemas.join("\n- ")}`);
+      prendido = pedirEnElArmado(env);
+    },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [{ fileName: t.fileName, modulos: Object.entries(t.modules).map(([id, m]) => ({ id, largo: m.renderedLength })) }] : []));
+      const conCodigo = pedirQueViajo(trozos, prendido);
+      if (conCodigo.length) this.error(`Quiero más eventos viajó en un armado sin VITE_PEDIR_EVENTOS ni VITE_WHATSAPP_EVENTOS: ${conCodigo.slice(0, 3).join(", ")}`);
+    },
+  };
+}
+
 /** La lista de contratos sin lo que ninguna página usa. El porqué está en `src/stellar/lista-en-el-build.ts`. */
 function listaDeContratos(): Plugin {
   return {
@@ -1185,6 +1211,26 @@ function listaDeContratos(): Plugin {
     apply: "build",
     enforce: "pre",
     transform: { filter: { id: ES_LA_LISTA }, handler: (texto) => ({ code: sinElSobreDeLaCreacion(texto), map: null }) },
+  };
+}
+
+/** El diccionario que baja la herramienta, sin los textos que son solo de otras páginas (`src/textos-de-la-herramienta-en-el-build.ts`). */
+function textosDeLaHerramienta(): Plugin {
+  return {
+    name: "tinkazo:textos-de-la-herramienta",
+    apply: "build",
+    enforce: "pre",
+    transform: {
+      filter: { id: ES_EL_DICCIONARIO },
+      handler: (codigo) => {
+        const { paginas, codigo: fuentes } = leerElSitio(__dirname);
+        return { code: sinEsasClaves(codigo, clavesDeOtrasPaginas(paginas, fuentes)), map: null };
+      },
+    },
+    generateBundle(_salida, bundle) {
+      const faltan = lasQueLoBajanSinEstar(bundle, (id) => rutaNormal(relative(__dirname, id)));
+      if (faltan.length) this.error(`${faltan.join(", ")} ahora baja el diccionario de la herramienta, que va sin los textos que son solo de otras páginas. Sumala a CON_EL_DICCIONARIO, en src/textos-de-la-herramienta-en-el-build.ts.`);
+    },
   };
 }
 
@@ -1211,8 +1257,10 @@ export default defineConfig({
     pruebaDeLlave(),
     llaveDelSitio(),
     listaDeContratos(),
+    textosDeLaHerramienta(),
     ingresoDelSitio(),
     videoDelSorteo(),
+    pedirMasEventos(),
     caraDeQuienParticipa(),
     validarBanderasDeAlta(),
     validarModoPremios(),

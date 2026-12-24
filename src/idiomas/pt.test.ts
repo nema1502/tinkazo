@@ -64,6 +64,7 @@ describe("la portada en portugués", () => {
   beforeEach(() => {
     vi.resetModules();
     localStorage.clear();
+    sessionStorage.clear();
     window.history.replaceState(null, "", "/");
     document.documentElement.dataset.tituloClave = "titPortada";
     document.body.dataset.vista = "portada";
@@ -80,6 +81,7 @@ describe("la portada en portugués", () => {
     vi.doUnmock("./pt");
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
     window.history.replaceState(null, "", "/");
     document.body.innerHTML = "";
     delete document.body.dataset.vista;

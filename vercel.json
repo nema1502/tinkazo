@@ -70,7 +70,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-IdCWxediKc9MKkbU706FUrA203koIO8mJIkprYQd74M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com; worker-src 'self'; frame-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-avfXrbzGq/8OIdpjcJtFDnqpY96iWskLxcfD2QB23b8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com; worker-src 'self'; frame-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         }
       ]
     },
@@ -79,7 +79,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-IdCWxediKc9MKkbU706FUrA203koIO8mJIkprYQd74M=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com https://accounts.google.com/gsi/; worker-src 'self'; frame-src 'self' https://accounts.google.com/gsi/; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-avfXrbzGq/8OIdpjcJtFDnqpY96iWskLxcfD2QB23b8=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com https://accounts.google.com/gsi/; worker-src 'self'; frame-src 'self' https://accounts.google.com/gsi/; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         }
       ]
     },
@@ -88,7 +88,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-IdCWxediKc9MKkbU706FUrA203koIO8mJIkprYQd74M=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com https://accounts.google.com/gsi/; worker-src 'self'; frame-src 'self' https://accounts.google.com/gsi/; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+          "value": "default-src 'self'; script-src 'self' 'sha256-9Rl0bS0xZOGhNaxGzhI3Z78dPe5nM7ZY6ohQG7s53DA=' 'sha256-avfXrbzGq/8OIdpjcJtFDnqpY96iWskLxcfD2QB23b8=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://soroban-testnet.stellar.org https://rpc.ankr.com https://horizon-testnet.stellar.org https://friendbot.stellar.org https://mainnet.sorobanrpc.com https://rpc.lightsail.network https://horizon.stellar.org https://p.tinkazo.app https://pm.tinkazo.app https://cuenta.tinkazo.app https://c.tinkazo.app https://s.tinkazo.app wss://s.tinkazo.app https://m.tinkazo.app https://sdk.api.pollar.xyz https://authproxy.turnkey.com https://accounts.google.com/gsi/; worker-src 'self'; frame-src 'self' https://accounts.google.com/gsi/; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         }
       ]
     },
@@ -121,6 +121,15 @@
     },
     {
       "source": "/v/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/descargas/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

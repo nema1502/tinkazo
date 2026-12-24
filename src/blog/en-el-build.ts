@@ -29,6 +29,21 @@ const PAGINA_DEL_MARCO = "como-funciona.html";
 export type Idioma = "es" | "en";
 const IDIOMAS: readonly Idioma[] = ["es", "en"];
 
+/**
+ * Las páginas del sitio que muestran guías (`conLasGuias`), cuántas entran en cada una y cómo se llama su enlace en `src/i18n.ts`.
+ * Cada guía dice en su `desde` en cuáles va. La portada no lleva nombre: no hace falta volver a ella.
+ */
+export const PAGINAS_CON_GUIAS: Readonly<Record<string, { readonly entran: number; readonly nombre: string }>> = {
+  index: { entran: 3, nombre: "" },
+  "ruleta-de-nombres": { entran: 4, nombre: "navRuleta" },
+  "sorteo-para-eventos": { entran: 4, nombre: "navEventos" },
+  "sorteo-para-meetup": { entran: 4, nombre: "navMeetup" },
+  "sorteo-en-clase": { entran: 4, nombre: "navClase" },
+  "sorteo-verificable": { entran: 4, nombre: "navVerif" },
+  juegos: { entran: 4, nombre: "navJuegos" },
+  "como-funciona": { entran: 4, nombre: "navComo" },
+};
+
 /** Lo que una entrada dice de sí misma en un idioma. */
 export interface Dicho {
   /** El título para buscadores, de 50 a 60 caracteres. */
@@ -46,7 +61,9 @@ export interface Dicho {
 export interface Entrada {
   /** El nombre del archivo, que es la dirección: `luma` se lee en `/blog/luma` y en `/en/blog/luma`. La lista es `index`. */
   readonly ruta: string;
-  /** El día en que se publicó, `2026-12-21`. */
+  /** Su nombre en cada idioma. El inglés puede ser otro, con `en.ruta`: `amigo-secreto` se lee en `/en/blog/secret-santa`. */
+  readonly rutas: Readonly<Record<Idioma, string>>;
+  /** El día en que se publicó, `2026-12-21`, o con su hora, `2026-12-21T18:30:00-04:00`. */
   readonly publicado: string;
   /** El día del último cambio de lo que dice. */
   readonly actualizado: string;
@@ -54,6 +71,8 @@ export interface Entrada {
   readonly portada: string;
   /** Una o dos guías para seguir leyendo, por su nombre de archivo. Solo se ven con la cara nueva. */
   readonly hermanas: readonly string[];
+  /** Las páginas del sitio que la muestran, de las de `PAGINAS_CON_GUIAS`. */
+  readonly desde: readonly string[];
   /** El mundo de su fondo con la cara nueva, de los de `MUNDOS` (`cara-nueva.ts`). Vacío, le toca el que sigue. */
   readonly mundo: string;
   readonly es: Dicho;
@@ -68,20 +87,36 @@ const fallar = (archivo: string, que: string): never => {
   throw new Error(`blog/${archivo}: ${que} (docs/blog.md)`);
 };
 
+const NOMBRE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** El bloque de datos del principio de un archivo, y dónde termina. */
+function datosDe(archivo: string, fuente: string): { datos: Record<string, unknown>; largo: number } {
+  const bloque = DATOS.exec(fuente);
+  if (!bloque) return fallar(archivo, 'falta el bloque de datos <script type="application/json" id="entrada"> al principio');
+  try {
+    return { datos: JSON.parse(bloque[1] ?? "") as Record<string, unknown>, largo: bloque[0].length };
+  } catch (e) {
+    return fallar(archivo, `el bloque de datos no se puede leer: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** El nombre de una entrada en inglés: el de `en.ruta`, o el del archivo. */
+function rutaEnIngles(archivo: string, datos: Record<string, unknown>): string {
+  const dicha = (datos.en as Record<string, unknown> | undefined)?.ruta;
+  if (dicha === undefined) return basename(archivo, ".html");
+  return typeof dicha === "string" && NOMBRE.test(dicha) && dicha !== "index" ? dicha : fallar(archivo, "en.ruta va en minúsculas y con guiones, y no puede ser index");
+}
+
+/** Una fecha con su hora. Si la entrada dice solo el día, las doce en Bolivia: así es el mismo día en cualquier parte. */
+export const conHora = (fecha: string): string => (fecha.includes("T") ? fecha : `${fecha}T12:00:00-04:00`);
+
 /**
  * Lee una entrada. Lo que le falta frena el armado con su nombre: una entrada a medias no se publica.
  */
 export function leerEntrada(archivo: string, fuente: string): Entrada {
   const ruta = basename(archivo, ".html");
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(ruta)) fallar(archivo, "el nombre va en minúsculas, sin tildes y con guiones");
-  const bloque = DATOS.exec(fuente);
-  if (!bloque) return fallar(archivo, 'falta el bloque de datos <script type="application/json" id="entrada"> al principio');
-  let datos: Record<string, unknown> = {};
-  try {
-    datos = JSON.parse(bloque[1] ?? "") as Record<string, unknown>;
-  } catch (e) {
-    fallar(archivo, `el bloque de datos no se puede leer: ${e instanceof Error ? e.message : String(e)}`);
-  }
+  if (!NOMBRE.test(ruta)) fallar(archivo, "el nombre va en minúsculas, sin tildes y con guiones");
+  const { datos, largo } = datosDe(archivo, fuente);
   const cadena = (de: Record<string, unknown>, campo: string, donde: string): string => {
     const v = de[campo];
     return typeof v === "string" && v.trim() ? v.trim() : fallar(archivo, `falta ${donde}${campo}`);
@@ -93,18 +128,20 @@ export function leerEntrada(archivo: string, fuente: string): Entrada {
   };
   const fecha = (campo: string): string => {
     const f = cadena(datos, campo, "");
-    return /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f)) ? f : fallar(archivo, `${campo} va como 2026-12-21`);
+    return /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})?$/.test(f) && !Number.isNaN(Date.parse(f)) ? f : fallar(archivo, `${campo} va como 2026-12-21`);
   };
   const publicado = fecha("publicado");
   const actualizado = fecha("actualizado");
-  if (actualizado < publicado) fallar(archivo, "actualizado es anterior a publicado");
+  if (Date.parse(conHora(actualizado)) < Date.parse(conHora(publicado))) fallar(archivo, "actualizado es anterior a publicado");
   const portada = cadena(datos, "portada", "");
   const hermanas = (datos.hermanas ?? []) as readonly string[];
   if (!Array.isArray(hermanas) || hermanas.length > 2 || hermanas.some((h) => typeof h !== "string") || new Set(hermanas).size !== hermanas.length) fallar(archivo, 'hermanas va como ["luma"], con una o dos guías distintas');
-  const cuerpo = separarIdiomas(archivo, dibujar(archivo, fuente.slice(bloque[0].length).trim()));
+  const desde = (datos.desde ?? []) as readonly string[];
+  if (!Array.isArray(desde) || desde.some((d) => typeof d !== "string" || !(d in PAGINAS_CON_GUIAS)) || new Set(desde).size !== desde.length) fallar(archivo, `desde va con páginas distintas de estas: ${Object.keys(PAGINAS_CON_GUIAS).join(", ")}`);
+  const cuerpo = separarIdiomas(archivo, dibujar(archivo, fuente.slice(largo).trim()));
   if (cuerpo.es.split("<h1").length !== 2) fallar(archivo, "lleva un solo h1");
   for (const img of cuerpo.es.matchAll(/<img\b[^>]*>/g)) if (!/\salt="/.test(img[0])) fallar(archivo, `una imagen no tiene alt: ${img[0].slice(0, 80)}`);
-  return { ruta, publicado, actualizado, portada, hermanas, mundo: typeof datos.mundo === "string" ? datos.mundo : "", es: dicho("es"), en: dicho("en"), cuerpo };
+  return { ruta, rutas: { es: ruta, en: rutaEnIngles(archivo, datos) }, publicado, actualizado, portada, hermanas, desde, mundo: typeof datos.mundo === "string" ? datos.mundo : "", es: dicho("es"), en: dicho("en"), cuerpo };
 }
 
 /**
@@ -222,6 +259,13 @@ const enAtributo = (t: string): string => t.replaceAll("&", "&amp;").replaceAll(
 /** La dirección de una entrada, o la de la lista, en un idioma. */
 export const direccionDe = (ruta: string, idioma: Idioma): string => `${idioma === "en" ? "/en" : ""}/${CARPETA}${ruta === "index" ? "" : `/${ruta}`}`;
 
+/** La dirección de una entrada en un idioma, con el nombre que lleva en él. */
+export const direccionDeEntrada = (e: Pick<Entrada, "rutas">, idioma: Idioma): string => direccionDe(e.rutas[idioma], idioma);
+
+/** De la más nueva a la más vieja, y las del mismo momento por su nombre de archivo. Sin la lista. */
+export const enOrden = (entradas: readonly Entrada[]): Entrada[] =>
+  entradas.filter((e) => e.ruta !== "index").sort((a, b) => Date.parse(conHora(b.publicado)) - Date.parse(conHora(a.publicado)) || a.ruta.localeCompare(b.ruta));
+
 /** Lo que una entrada toma de las páginas de lectura. */
 export interface Marco {
   readonly cabecera: string;
@@ -271,15 +315,12 @@ export function marcoDe(html: string): Marco {
   return { cabecera: trozo("header"), pie: trozo("footer"), campanas: /<html\b[^>]*( data-campanas="[^"]*")/.exec(html)?.[1] ?? "" };
 }
 
-const enPalabras = (fecha: string, idioma: Idioma): string =>
-  new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${fecha}T00:00:00Z`));
+export const enPalabras = (fecha: string, idioma: Idioma): string =>
+  new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${fecha.slice(0, 10)}T00:00:00Z`));
 
 /** La lista de entradas, de la más nueva a la más vieja, que va en lugar de `<lista-de-entradas>`. */
 export function listaDeEntradas(entradas: readonly Entrada[]): string {
-  const tarjetas = entradas
-    .filter((e) => e.ruta !== "index")
-    .sort((a, b) => b.publicado.localeCompare(a.publicado) || a.ruta.localeCompare(b.ruta))
-    .map((e) => {
+  const tarjetas = enOrden(entradas).map((e) => {
       const par = (etiqueta: string, de: (i: Idioma) => string): string => `<${etiqueta}>${de("es")}</${etiqueta}><${etiqueta} lang="en">${de("en")}</${etiqueta}>`;
       return (
         `<li><a class="bl-tarjeta" href="${direccionDe(e.ruta, "es")}"><img src="${e.portada}" width="1200" height="630" alt="" />` +
@@ -291,13 +332,13 @@ export function listaDeEntradas(entradas: readonly Entrada[]): string {
 
 /** Las dos direcciones de una entrada, que se apuntan en cada página y en el mapa del sitio. La española es la de quien no dice idioma. */
 const alternativas = (e: Entrada): readonly (readonly [string, string])[] => {
-  const [es, en] = [direccionDe(e.ruta, "es"), direccionDe(e.ruta, "en")];
+  const [es, en] = [direccionDeEntrada(e, "es"), direccionDeEntrada(e, "en")];
   return [["es", SITIO + es], ["en", SITIO + en], ["x-default", SITIO + es]];
 };
 
 /** La página entera de una entrada en un idioma. */
 export function paginaDe(e: Entrada, idioma: Idioma, marco: Marco): string {
-  const url = `${SITIO}${direccionDe(e.ruta, idioma)}`;
+  const url = `${SITIO}${direccionDeEntrada(e, idioma)}`;
   const { titulo, descripcion, nombre, resumen, imagen } = e[idioma];
   const [locale, otro] = idioma === "es" ? ["es_BO", "en_US"] : ["en_US", "es_BO"];
   const esLaLista = e.ruta === "index";
@@ -310,11 +351,11 @@ export function paginaDe(e: Entrada, idioma: Idioma, marco: Marco): string {
   const datos = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "WebPage", "@id": `${url}#webpage`, url, name: titulo, description: descripcion, inLanguage: idioma, isPartOf: { "@id": `${SITIO}/#website` }, breadcrumb: { "@id": `${url}#breadcrumb` } },
+      { "@type": "WebPage", "@id": `${url}#webpage`, url, name: titulo, description: descripcion, inLanguage: idioma, isPartOf: { "@id": `${SITIO}/#website` }, breadcrumb: { "@id": `${url}#breadcrumb` }, primaryImageOfPage: { "@type": "ImageObject", url: `${SITIO}${e.portada}`, width: 1200, height: 630 } },
       { "@type": "BreadcrumbList", "@id": `${url}#breadcrumb`, itemListElement: migas },
       ...(esLaLista
         ? []
-        : [{ "@type": "Article", "@id": `${url}#article`, headline: titulo, description: descripcion, image: `${SITIO}${imagen}`, datePublished: e.publicado, dateModified: e.actualizado, inLanguage: idioma, mainEntityOfPage: { "@id": `${url}#webpage` }, author: casa, publisher: casa }]),
+        : [{ "@type": "Article", "@id": `${url}#article`, headline: titulo, description: descripcion, image: `${SITIO}${e.portada}`, datePublished: conHora(e.publicado), dateModified: conHora(e.actualizado), inLanguage: idioma, mainEntityOfPage: { "@id": `${url}#webpage` }, author: casa, publisher: casa }]),
     ],
   };
   const t = enAtributo(titulo);
@@ -326,8 +367,10 @@ export function paginaDe(e: Entrada, idioma: Idioma, marco: Marco): string {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${t}</title>
 <meta name="description" content="${d}" />
+<meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="${url}" />
 ${alternativas(e).map(([l, href]) => `<link rel="alternate" hreflang="${l}" href="${href}" />`).join("\n")}
+<link rel="alternate" type="application/rss+xml" title="${idioma === "es" ? "Blog de Tinkazo" : "Tinkazo blog"}" href="${SITIO}${direccionDelCanal(idioma)}" />
 <meta property="og:title" content="${t}" />
 <meta property="og:description" content="${d}" />
 <meta property="og:type" content="${esLaLista ? "website" : "article"}" />
@@ -387,18 +430,88 @@ export function conElEnlaceAlBlog(html: string, suya: Idioma | null = null): str
   return suya && !nueva ? conMas.replace('<details class="pies-mas">', '<details class="pies-mas" open>') : conMas;
 }
 
-/** El mapa del sitio con cada dirección del blog, su par en el otro idioma y el día de su último cambio. */
+/**
+ * Las guías al final de una página de siempre, antes de su última pantalla: las que la nombran en su `desde`, como botones. En la
+ * portada, además, uno para verlas todas. Van los dos idiomas y se ve el de la página, como con el enlace al blog. Solo con la cara
+ * nueva. La página que tendría que llevarlas y no tiene dónde frena el armado.
+ */
+export function conLasGuias(html: string, pagina: string, entradas: readonly Entrada[]): string {
+  // La portada comparte su página con la herramienta: su cara nueva se conoce por su última pantalla y no por el body.
+  if (!html.includes('<body class="sitio ') && !html.includes('<section class="s-esc s-cierre">')) return html;
+  const suyas = enOrden(entradas).filter((e) => e.desde.includes(pagina));
+  if (!suyas.length) return html;
+  const lugar = ['<section class="s-esc s-cierre">', '<section class="portada-fin s-fin">', "</main>"].map((m) => html.indexOf(m)).find((n) => n >= 0);
+  if (lugar === undefined) throw new Error(`${pagina}.html ya no tiene dónde mostrar sus guías (src/blog/en-el-build.ts)`);
+  const boton = (href: string, i: Idioma, texto: string): string => `<li><a class="s-boton" href="${href}" hreflang="${i}">${enAtributo(texto)}</a></li>`;
+  const lista = (i: Idioma): string => {
+    const todas = pagina === "index" ? boton(direccionDe("index", i), i, i === "es" ? "Ver todas" : "See all") : "";
+    return `<div lang="${i}"><h2>${i === "es" ? "Guías" : "Guides"}</h2><ul>${suyas.map((e) => boton(direccionDeEntrada(e, i), i, e[i].nombre)).join("")}${todas}</ul></div>`;
+  };
+  return `${html.slice(0, lugar)}<section class="s-guias">${IDIOMAS.map(lista).join("")}</section>\n${html.slice(lugar)}`;
+}
+
+/**
+ * El mapa del sitio con cada dirección del blog, su par en el otro idioma y el día de su último cambio. Una página que muestra guías
+ * cambió el día en que salió la más nueva de las suyas: si la fecha que tenía es de antes, sube a ese día.
+ */
 export function mapaConElBlog(xml: string, entradas: readonly Entrada[]): string {
-  const ultimo = entradas.map((e) => e.actualizado).sort().at(-1) ?? "";
+  const ultimo = entradas.map((e) => conHora(e.actualizado)).sort().at(-1) ?? "";
   const nodos = entradas.flatMap((e) =>
     IDIOMAS.map(
       (i) =>
-        `  <url><loc>${SITIO}${direccionDe(e.ruta, i)}</loc><lastmod>${e.ruta === "index" ? ultimo : e.actualizado}</lastmod>\n` +
+        `  <url><loc>${SITIO}${direccionDeEntrada(e, i)}</loc><lastmod>${e.ruta === "index" ? ultimo : conHora(e.actualizado)}</lastmod>\n` +
         `${alternativas(e).map(([l, href]) => `    <xhtml:link rel="alternate" hreflang="${l}" href="${href}" />\n`).join("")}  </url>\n`,
     ),
   );
   if (!xml.includes("</urlset>")) throw new Error("public/sitemap.xml no cierra con </urlset>: ahí van las entradas del blog");
-  return xml.replace("</urlset>", `${nodos.join("")}</urlset>`);
+  const alDia = Object.keys(PAGINAS_CON_GUIAS).reduce((mapa, pagina) => {
+    const nueva = enOrden(entradas).find((e) => e.desde.includes(pagina))?.publicado.slice(0, 10) ?? "";
+    const marca = `<loc>${SITIO}/${pagina === "index" ? "" : `${pagina}.html`}</loc>`, a = mapa.indexOf(marca), b = mapa.indexOf("<lastmod>", a), c = mapa.indexOf("</lastmod>", b);
+    if (a < 0 || b < 0 || c < 0 || b > mapa.indexOf("</url>", a) || mapa.slice(b + "<lastmod>".length, c) >= nueva) return mapa;
+    return `${mapa.slice(0, b)}<lastmod>${nueva}${mapa.slice(c)}`;
+  }, xml);
+  return alDia.replace("</urlset>", `${nodos.join("")}</urlset>`);
+}
+
+/* ------------------------------------------------ el canal */
+
+/** La dirección del canal del blog en un idioma: `/blog/feed.xml` o `/en/blog/feed.xml`. */
+export const direccionDelCanal = (idioma: Idioma): string => `${direccionDe("index", idioma)}/feed.xml`;
+
+/** Donde se anota quien quiere enterarse en el momento (WebSub). Al publicar se le avisa a este mismo (`scripts/avisar-buscadores.mjs`). */
+const HUB = "https://pubsubhubbub.appspot.com/";
+
+/**
+ * El canal del blog en un idioma, en RSS 2.0: lo leen los lectores de noticias, los buscadores, que lo aceptan como mapa, y Pinterest,
+ * que no acepta Atom y pide una imagen por entrada. Uno por idioma, para que nadie reciba las dos versiones.
+ */
+export function canalDelBlog(entradas: readonly Entrada[], idioma: Idioma): string {
+  const lista = entradas.find((e) => e.ruta === "index");
+  if (!lista) throw new Error("el canal del blog sale de blog/index.html, y no está");
+  const cuando = (fecha: string): string => new Date(conHora(fecha)).toUTCString();
+  const ultimo = entradas.map((e) => conHora(e.actualizado)).sort().at(-1) ?? "";
+  const notas = enOrden(entradas).map((e) => {
+    const url = `${SITIO}${direccionDeEntrada(e, idioma)}`;
+    return (
+      `<item>\n<title>${enAtributo(e[idioma].titulo)}</title>\n<link>${url}</link>\n<guid isPermaLink="true">${url}</guid>\n` +
+      `<pubDate>${cuando(e.publicado)}</pubDate>\n<description>${enAtributo(e[idioma].descripcion)}</description>\n` +
+      `<media:content url="${SITIO}${e[idioma].imagen}" medium="image" width="1200" height="630" />\n</item>`
+    );
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+<title>${enAtributo(lista[idioma].titulo)}</title>
+<link>${SITIO}${direccionDe("index", idioma)}</link>
+<description>${enAtributo(lista[idioma].descripcion)}</description>
+<language>${idioma === "es" ? "es-bo" : "en-us"}</language>
+<lastBuildDate>${cuando(ultimo)}</lastBuildDate>
+<atom:link rel="self" type="application/rss+xml" href="${SITIO}${direccionDelCanal(idioma)}" />
+<atom:link rel="hub" href="${HUB}" />
+${notas.join("\n")}
+</channel>
+</rss>
+`;
 }
 
 /* ------------------------------------------------------------ lo que lee del disco */
@@ -406,31 +519,71 @@ export function mapaConElBlog(xml: string, entradas: readonly Entrada[]): string
 /** Los archivos del blog: la lista y las entradas. */
 export const archivosDelBlog = (raiz: string): string[] => readdirSync(resolve(raiz, CARPETA)).filter((f) => f.endsWith(".html")).sort();
 
+/** El archivo de cada página en inglés, por el nombre con que se lee: `secret-santa` es `amigo-secreto.html`. */
+function archivosEnIngles(raiz: string): Map<string, string> {
+  const salida = new Map<string, string>();
+  for (const f of archivosDelBlog(raiz)) {
+    const ruta = rutaEnIngles(f, datosDe(f, readFileSync(resolve(raiz, CARPETA, f), "utf8")).datos), otro = salida.get(ruta);
+    if (otro) fallar(f, `en inglés se llama ${ruta}, igual que ${otro}`);
+    salida.set(ruta, f);
+  }
+  return salida;
+}
+
 /** Las páginas del armado: dos por archivo, sin nombrarlas en ningún lado. Las de `en/` no están en el disco (`idiomaDelBlog`). */
 export const entradasDelArmado = (raiz: string): Record<string, string> =>
-  Object.fromEntries(archivosDelBlog(raiz).flatMap((f) => [[`blog-${basename(f, ".html")}`, resolve(raiz, CARPETA, f)], [`en-blog-${basename(f, ".html")}`, resolve(raiz, "en", CARPETA, f)]]));
+  Object.fromEntries([
+    ...archivosDelBlog(raiz).map((f) => [`blog-${basename(f, ".html")}`, resolve(raiz, CARPETA, f)]),
+    ...[...archivosEnIngles(raiz).keys()].map((ruta) => [`en-blog-${ruta}`, resolve(raiz, "en", CARPETA, `${ruta}.html`)]),
+  ]);
 
 /** El idioma de una página del blog, por su dirección: `en/blog/luma.html` es `blog/luma.html` en inglés. Si no es del blog, `null`. */
 export function idiomaDelBlog(raiz: string, archivo: string): Idioma | null {
+  if (!archivo.endsWith(".html")) return null;
   const carpeta = dirname(relative(raiz, archivo)).split("\\").join("/");
-  const idioma = carpeta === CARPETA ? "es" : carpeta === `en/${CARPETA}` ? "en" : null;
-  return idioma && archivo.endsWith(".html") && existsSync(resolve(raiz, CARPETA, basename(archivo))) ? idioma : null;
+  if (carpeta === CARPETA) return existsSync(resolve(raiz, CARPETA, basename(archivo))) ? "es" : null;
+  return carpeta === `en/${CARPETA}` && archivosEnIngles(raiz).has(basename(archivo, ".html")) ? "en" : null;
+}
+
+/** Si una dirección de `/en` se sirve: una página del blog en inglés o su canal. Lo demás de `/en` no existe todavía. */
+export const estaEnIngles = (raiz: string, ruta: string): boolean => ruta === direccionDelCanal("en") || idiomaDelBlog(raiz, resolve(raiz, `.${ruta}`)) === "en";
+
+/**
+ * Los enlaces de una guía a otra, que se escriben siempre con el nombre del archivo: en inglés quedan con el nombre que esa guía lleva
+ * en inglés. Si la guía no existe, el armado se frena.
+ */
+export function conSusVecinas(e: Entrada, entradas: readonly Entrada[]): Entrada {
+  const puesto = (i: Idioma): string =>
+    e.cuerpo[i].replace(/href="(?:\/en)?\/blog\/([a-z0-9-]+)(?=["#?])/g, (_m, ruta: string) => {
+      const otra = entradas.find((x) => x.ruta === ruta && x.ruta !== "index");
+      return otra ? `href="${direccionDeEntrada(otra, i)}` : fallar(`${e.ruta}.html`, `lleva a /blog/${ruta}, y esa guía no está`);
+    });
+  return { ...e, cuerpo: { es: puesto("es"), en: puesto("en") } };
 }
 
 /** Todas las entradas, leídas del disco, con la lista ya armada. */
 export function leerElBlog(raiz: string): Entrada[] {
   const leer = (f: string): string => readFileSync(resolve(raiz, CARPETA, f), "utf8");
-  const archivos = archivosDelBlog(raiz);
-  const entradas = archivos.filter((f) => f !== "index.html").map((f) => leerEntrada(f, leer(f)));
+  archivosEnIngles(raiz);
+  const entradas = archivosDelBlog(raiz).filter((f) => f !== "index.html").map((f) => leerEntrada(f, leer(f)));
+  for (const [pagina, { entran }] of Object.entries(PAGINAS_CON_GUIAS)) {
+    const suyas = entradas.filter((e) => e.desde.includes(pagina)).map((e) => e.ruta);
+    if (suyas.length > entran) throw new Error(`blog/: en ${pagina}.html entran ${entran} guías, y la dicen en su desde ${suyas.join(", ")} (docs/blog.md)`);
+  }
   const lista = leerEntrada("index.html", leer("index.html").replace("<lista-de-entradas></lista-de-entradas>", listaDeEntradas(entradas)));
-  return [lista, ...entradas];
+  return [lista, ...entradas].map((e) => conSusVecinas(e, entradas));
+}
+
+/** La entrada que se lee en una página del blog, y en qué idioma. */
+export function entradaDe(raiz: string, archivo: string, entradas: readonly Entrada[]): { e: Entrada; idioma: Idioma } {
+  const idioma = idiomaDelBlog(raiz, archivo), e = idioma && entradas.find((x) => x.rutas[idioma] === basename(archivo, ".html"));
+  if (!idioma || !e) throw new Error(`${relative(raiz, archivo)} no es una página del blog`);
+  return { e, idioma };
 }
 
 /** La página de una dirección del blog, en su idioma. `textos` son los del sitio, para la cabecera y el pie en inglés. */
 export function paginaDelBlog(raiz: string, archivo: string, textos: Readonly<Record<Idioma, Textos>>): string {
-  const idioma = idiomaDelBlog(raiz, archivo);
-  const e = leerElBlog(raiz).find((x) => x.ruta === basename(archivo, ".html"));
-  if (!idioma || !e) throw new Error(`${relative(raiz, archivo)} no es una página del blog`);
+  const { e, idioma } = entradaDe(raiz, archivo, leerElBlog(raiz));
   const marco = marcoDe(readFileSync(resolve(raiz, PAGINA_DEL_MARCO), "utf8"));
   if (idioma === "es") return paginaDe(e, idioma, marco);
   return paginaDe(e, idioma, { ...marco, cabecera: enIngles(marco.cabecera, textos.en), pie: enIngles(marco.pie, textos.en) });

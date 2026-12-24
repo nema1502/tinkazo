@@ -43,7 +43,7 @@ import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./mo
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
-import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
+import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, loQueLeQueda, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
 import { mientrasSeOfrece } from "../ui/ya-se-ofrecio";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -600,6 +600,18 @@ function recibirDelMes(p: PuenteDelSitio): void {
   });
 }
 
+/**
+ * Usar un cupón con Quiero más eventos (#775): Tu cuenta lo ofrece apenas se cierra el resultado, con la lista sellada todavía en la página.
+ * El toque mira lo mismo que miró Tu cuenta para mostrar el botón, y otra vez cuando bajó la llave, así no queda mudo. Lo que mira baja con
+ * `import()`: apagado no viaja nada de más.
+ */
+async function cuponConElResultadoCerrado(p: PuenteDelSitio): Promise<void> {
+  const m = await import("./resultado-cerrado").catch(() => null);
+  if (!m) return decirJuntoALaTecla("inNoAbrio", idioma());
+  if (m.enPlenoMomento()) return;
+  await conLaLlave((ls) => (m.enPlenoMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })));
+}
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
@@ -615,11 +627,11 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: se abre la ventana de siempre, con todas sus formas.
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
-    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true })),
+    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loQueLeQueda(p.persona() ?? "") === 0 ? { sinNinguno: true } : {}) })),
     // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
     "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.
-    "abrir-cupon": () => void (enElMomento() ? undefined : conLaLlave((ls) => (enElMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })))),
+    "abrir-cupon": () => void (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS ? cuponConElResultadoCerrado(p) : enElMomento() ? undefined : conLaLlave((ls) => (enElMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })))),
     releer: () => void releer(p, true, true),
   });
 }

@@ -207,6 +207,8 @@ describe("enlace corto: solo lleva a un comprobante o a un evento de este sitio"
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=turnos&lang=en#rXy")).toBe("/verificar.html?modo=turnos#rXy");
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=varias#rXy")).toBe("/verificar.html?modo=varias#rXy");
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=otro#rXy")).toBe("/verificar.html#rXy");
+    // El Amigo secreto abre la herramienta y no cambia cómo se verifica: el enlace corto sale igual, sin él.
+    expect(rutaDe("https://tinkazo.app/verificar.html?modo=amigo#rXy")).toBe("/verificar.html#rXy");
     expect(esRuta("/verificar.html?modo=turnos#rXy")).toBe(true);
     expect(esRuta("/verificar.html?modo=otro#rXy")).toBe(false);
   });

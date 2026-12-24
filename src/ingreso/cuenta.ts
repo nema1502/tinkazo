@@ -19,6 +19,7 @@ import { iconoSvg } from "../iconos-vivos/svg";
 import { cargarLlave } from "../llave/carga";
 import type { LlaveDeLaPagina, LoDeTuCuenta } from "../llave/pagina";
 import { hayCuentaGuardada, misCuentas } from "../llave/sin-resolver";
+import { abrirElPedido, abrirPorCorreo, lineaParaPedir, mesRecibido, sePuedePedir, textoDePedir } from "../pedir-eventos";
 import { premioSvg } from "../premios-vivos/svg";
 import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
 import { abrirDialogo } from "../ui/dialogo";
@@ -166,6 +167,13 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const textoDeEventos = nodo("div", "in-eventos-texto");
   textoDeEventos.append(dice, lugarDelBoton);
   eventos.append(textoDeEventos, como);
+  /** Sin eventos: cuándo tiene más y, después de tocar Quiero más eventos, a dónde escribir si no se abrió. */
+  const cuando = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && sePuedePedir() ? nodo("p", "in-aviso in-cuando") : null;
+  if (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) cuando?.setAttribute("role", "status");
+  if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando) como.before(cuando);
+  /** El mismo mensaje por correo: debajo de esa línea, después de tocar Quiero más eventos. */
+  const porCorreo = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? boton("mini ghost in-por-correo", textoDePedir("porCorreo", idioma), () => fueraDelMomento(() => abrirPorCorreo(idioma))) : null;
+  if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && porCorreo) porCorreo.style.cssText = "grid-column:1/-1;justify-self:start";
 
   function pintarEventos(): void {
     const v = loQueSeVe();
@@ -215,8 +223,14 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : enPlenoMomento() || v === "esperando" ? null
       : v === "entrar" ? "entrar"
       : v.regalo ? "recibir"
-      : v.quedan === 0 && !v.sigueAbierto ? "sumar"
+      : v.quedan === 0 && !v.sigueAbierto ? ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? "pedir" : "sumar")
       : null;
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando && !(que === "pedir" && cuando.dataset.tocado)) {
+      delete cuando.dataset.tocado;
+      porCorreo?.remove();
+      const linea = que === "pedir" ? lineaParaPedir(idioma, mesRecibido(persona, Date.now())) : "";
+      if (cuando.textContent !== linea) cuando.textContent = linea;
+    }
     if ((lugarDelBoton.dataset.que ?? "") === (que ?? "")) return;
     const teniaElFoco = lugarDelBoton.contains(document.activeElement);
     lugarDelBoton.dataset.que = que ?? "";
@@ -229,8 +243,22 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
           dlg.cerrar();
           hacerDeLaTecla("abrir-sumar");
         }))
+      : (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && que === "pedir" ? boton("mini solid", textoDePedir("boton", idioma), () => fueraDelMomento(() => {
+          abrirElPedido(idioma);
+          if (!cuando) return;
+          cuando.dataset.tocado = "1";
+          cuando.textContent = textoDePedir("noSeAbrio", idioma);
+          if (porCorreo) cuando.after(porCorreo);
+        }))
       : null;
     lugarDelBoton.replaceChildren(...(b ? [b] : []));
+    if (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) {
+      lugarDelBoton.style.cssText = que === "pedir" ? "display:flex;flex-wrap:wrap;gap:12px" : "";
+      if (que === "pedir") lugarDelBoton.append(boton("mini ghost", textoDePedir("cupon", idioma), () => fueraDelMomento(() => {
+        dlg.cerrar();
+        hacerDeLaTecla("abrir-cupon");
+      })));
+    }
     // El botón que se tocó se fue: el foco queda en lo que dice ahora.
     if (teniaElFoco) (b ?? dice).focus({ preventScroll: true });
   }

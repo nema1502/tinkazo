@@ -807,7 +807,11 @@ describe("Detalles", () => {
     expect(enlaces().map(([dice]) => dice)).toEqual(["Cómo funciona", "Precios", "Para empresas", "Términos", "Seguridad", "Contanos qué mejorar"]);
     // Sin campañas prendidas no se ve en ningún lado: la copia lleva la misma marca (`src/styles.css`).
     expect(document.querySelector("#mundo-detalles a[data-campana-enlace]")?.textContent).toBe("Para empresas");
+    history.replaceState(history.state, "", "/?theme=dark&lang=es");
     $("mundo-idioma").click();
+    // La dirección deja de pedir el de antes: al recargar no vuelve.
+    expect(location.search).toBe("?theme=dark");
+    history.replaceState(history.state, "", "/");
     expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "For companies", "Terms", "Security", "Tell us what to improve"]);
   });
 
@@ -2076,6 +2080,76 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     await vi.waitFor(() => expect($("mundo-detalles").hasAttribute("open")).toBe(false), { timeout: 10_000 });
     expect($("mundo-como-se-usa").hasAttribute("open")).toBe(true);
     vi.doUnmock("./como");
+  });
+
+  it.each([1366, 390])("desde la guía de Luma (?traer=archivo), con %i px de ancho se abre Luma o archivo con el foco en elegir el archivo", async (px) => {
+    ancho = px;
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    const m = await armar([], false);
+    (await import("../luma-ayuda")).initLumaAyuda();
+    const abierto = (id: string): boolean => $(id).hasAttribute("open");
+    await turno();
+    // El mundo todavía se está armando: abierta ahora, la ventana se cerraría al mudarse.
+    expect(abierto("momento-agregar-menu")).toBe(false);
+    m.montarMundo(NADA);
+    document.body.dataset.mundoListo = "1";
+    await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+    expect(abierto("momento-agregar-menu")).toBe(true);
+    expect(abierto("mundo-gente")).toBe(px < 900);
+    expect($("luma-ayuda").hidden).toBe(false);
+    expect($("momento-agregar-t").textContent).toBe("Luma o archivo");
+    // Se cierra como siempre, y no vuelve sola.
+    $("momento-agregar-cerrar").click();
+    expect([abierto("momento-agregar-menu"), $("luma-ayuda").hidden, sessionStorage.getItem("tinkazo.traer")]).toEqual([false, true, null]);
+  });
+
+  describe("los pasos de Luma que quedaron de antes de recargar", () => {
+    /** La página recargada en la portada o en Mis sorteos, con la marca de la pestaña y el mundo ya armado. */
+    const recargar = async (en: { vista?: string; tab?: string }): Promise<void> => {
+      ancho = 390;
+      sessionStorage.setItem("tinkazo.traer", "1");
+      const m = await armar([], false);
+      Object.assign(document.body.dataset, en);
+      (await import("../luma-ayuda")).initLumaAyuda();
+      m.montarMundo(NADA);
+      document.body.dataset.mundoListo = "1";
+      await calma();
+    };
+    /** Las hojas de la herramienta terminaron de llegar, y lo que esperaba por ellas ya corrió. */
+    const calma = async (): Promise<void> => {
+      await (await import("../../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    };
+    const abiertas = (): string[] => [...document.querySelectorAll("dialog[open]")].map((d) => d.id);
+
+    it.each([["la portada", { vista: "portada" }], ["Mis sorteos", { tab: "historial" }]])("en %s no abren ninguna ventana, que ahí no se ve y deja la página sin responder, y esperan a la herramienta", async (_n, en) => {
+      await recargar(en);
+      expect(abiertas()).toEqual([]);
+      Object.assign(document.body.dataset, { vista: "app", tab: "nuevo" });
+      await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+      expect(abiertas().sort()).toEqual(["momento-agregar-menu", "mundo-gente"]);
+    });
+
+    it("si la herramienta se abre para practicar, no se ponen encima", async () => {
+      await recargar({ vista: "portada" });
+      const { marcarEnsayo } = await import("../../ensayo-modo");
+      marcarEnsayo(true);
+      document.body.dataset.vista = "app";
+      await calma();
+      expect(abiertas()).toEqual([]);
+      marcarEnsayo(false);
+    });
+
+    it("si ya hay otra ventana a la vista, como la de dejar listo el aparato, no la tapan ni le sacan el foco", async () => {
+      await recargar({ vista: "portada" });
+      const oferta = document.createElement("div");
+      oferta.className = "modal-back";
+      document.body.append(oferta);
+      document.body.dataset.vista = "app";
+      await calma();
+      expect(abiertas()).toEqual([]);
+      expect(document.activeElement).not.toBe($("csv-luma"));
+    });
   });
 
   it("un aviso de la cuenta se ve en la ventana que está abierta, cualquiera del mundo, y al cerrarla no se pierde", async () => {

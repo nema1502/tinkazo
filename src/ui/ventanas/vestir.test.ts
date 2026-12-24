@@ -479,8 +479,12 @@ describe("preparar el aparato", () => {
     const [es, en] = [...document.querySelectorAll<HTMLButtonElement>(".cl-idioma")] as [HTMLButtonElement, HTMLButtonElement];
     for (let e: Element | null = en; e && e !== document.body; e = e.parentElement) expect(getComputedStyle(e).display, e.className).not.toBe("none");
     expect(es.getAttribute("aria-pressed")).toBe("true");
+    history.replaceState(history.state, "", "/?theme=dark&lang=es");
     en.click();
     await vi.waitFor(() => expect(document.querySelector('.cl-idioma[data-lang="en"]')?.getAttribute("aria-pressed")).toBe("true"));
+    // La dirección deja de pedir el de antes: al recargar no vuelve.
+    expect(location.search).toBe("?theme=dark");
+    history.replaceState(history.state, "", "/");
     m.cerrar();
   });
 

@@ -134,9 +134,8 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
       "bases y responde por ellas. Participar es gratis y no hace falta comprar nada. Seguir a la empresa " +
       "en sus redes es un pedido y no cambia quién gana.",
     tmCampanaB:
-      "Para anotarte entrás con Google y Tinkazo te crea una cuenta, gratis. Antes de sellar la " +
-      "lista, quien organiza la revisa y saca, con su motivo, lo que no cumple. El premio llega a la cuenta " +
-      "con la que te anotaste, y recibirlo es gratis.",
+      "Para anotarte entrás con Google, gratis. Antes de sellar la lista, quien organiza la revisa y saca, " +
+      "con su motivo, lo que no cumple. El premio te lo da quien organiza, y recibirlo es gratis.",
   },
   en: {
     ...TEXTOS_DEL_PREMIO.en,
@@ -265,8 +264,8 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
       "is responsible for them. Taking part is free and you don't need to buy anything. Following the " +
       "company on social media is a request and doesn't change who wins.",
     tmCampanaB:
-      "To sign up you sign in with Google and Tinkazo creates an account for you, for free. " +
+      "To sign up you sign in with Google, for free. " +
       "Before sealing the list, the organizer checks it and removes, with a reason, anything that doesn't " +
-      "comply. The prize goes to the account you signed up with, and receiving it is free.",
+      "comply. The prize comes from the organizer, and receiving it is free.",
   },
 };

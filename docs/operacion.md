@@ -634,6 +634,8 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_REGALO` | apagada, solo con `1` | `1` | Los primeros 3 sorteos oficiales gratis |
 | `VITE_GRATIS_MES` | apagada, solo con `1` | `1` | Los sorteos oficiales gratis de cada mes: el sitio dice los de cada mes, mientras haya lugar, en lugar de los primeros 3. Pide `VITE_GRATIS_MES_SORTEOS`, `VITE_REGALO`, `FECHA_DEL_GRATIS_MES` y el portero con `GRATIS_MES` en `1` |
 | `VITE_GRATIS_MES_SORTEOS` | sin valor, de 1 a 10 | `5` | Cuántos sorteos gratis por mes dicen las páginas. Igual a `BIENVENIDA_SORTEOS` del portero. Con `VITE_GRATIS_MES=1`, sin ella o fuera de 1 a 10 el build no sale |
+| `VITE_PEDIR_EVENTOS` | apagada, solo con `1` | `sin definir` | El botón Quiero más eventos para quien se quedó sin eventos (#775): abre un mensaje ya escrito para Tinkazo, por correo. Si no se abre, el mismo mensaje va por correo con otro toque. Es un puente hasta que la compra esté a la vista de todos, y no aparece desde el toque de Sellar. Sin ella y sin número, el armado se frena si algo del botón viaja en el sitio |
+| `VITE_WHATSAPP_EVENTOS` | sin número | `sin definir` | El número de WhatsApp con su país: prende el mismo botón, y el mensaje va por WhatsApp. Si no tiene forma de número con su país, el armado no sale. La fila dice `definida` y nunca el número |
 | `VITE_CUENTA_AL_SORTEO` | apagada, solo con `1` | `1` | El paso de la cuenta se abre antes del primer sello oficial y no al entrar |
 | `VITE_LLAVE` | apagada, solo con `1` o `prueba` | `1` | La llave de quien organiza: sellar con la huella o la cara del aparato. Con `1`, en la red principal y solo en tinkazo.app. Con `prueba`, en la red de prueba y solo en localhost contra un portero local: con `VERCEL_ENV` puesto (una publicación de producción o una vista previa) frena el armado. Vacía, `0` o `false` la apagan: el sitio no lleva su módulo ni la página de costos (`costos.html`) y no mira `VITE_LLAVE_RP_ID` ni `VITE_LLAVE_DESPLEGADOR`. Cualquier otro valor frena el armado, así que para apagarla se borra o se pone en `0`. El desplegador de la red principal está escrito en `src/llave/fila-principal.ts`: si alguien lo vuelve a dejar en hueco, con `1` el armado frena, porque la llave viajaría apagada. Se prende después del portero y se apaga antes que él, con la palabra de quien mantiene el proyecto. Casi todo lo que las páginas dicen de ella está en condicional (si preparás tu aparato). Los términos son la excepción: el recuadro de la llave y su fecha (`tmMore4`) la nombran sin condición, así que si queda apagada más que un rato, la misma publicación los revisa |
 | `VITE_LLAVE_RP_ID` | el de su red | `sin definir` | El nombre al que queda atada la passkey de la llave: `tinkazo.app` con `VITE_LLAVE=1` y `localhost` con `prueba`. Solo se mira con la llave prendida, y ahí otro valor frena el armado |
@@ -1726,6 +1728,23 @@ Con la cuenta de antes unida, los sorteos oficiales de la persona son una sola b
 **Volver atrás.** Con la versión anterior del portero cada camino vuelve a ver solo lo suyo. Ninguna fila se movió, así que lo que ya existía queda donde estaba: lo que la persona recibió con la llave sigue con la llave, y lo de la cuenta de antes, con ella. Hay una excepción, y conviene saberla antes de volver atrás: la renovación del mes que `/v1/alta/gratis` le dio a una cuenta unida es una fila nueva de la persona (`mes:<AAAA-MM>:<persona>`, del portero y sin cuenta). Con el portero anterior esa renovación se usa solo con la llave, y el camino del proveedor no la ve: la cuenta de antes puede recibir otra el mismo mes. Como mucho es un gratis de más por cuenta unida en ese mes, y nadie pierde la suya. El sitio deja de ofrecer la llave a quien ya usa la cuenta del proveedor en cuanto el portero deja de decir `bolsa`. Quien ya la usaba y se unió al preparar su aparato queda anotado en ese navegador como unido por la bolsa: sin el aviso vuelve a sellar por el camino de siempre, donde el portero anterior ve sus sorteos, y con el aviso de nuevo, con la llave. Quien preparó su aparato sin usar la cuenta del proveedor sigue con la llave.
 
 **El orden al desplegar.** Primero el sitio, y el portero de #570 recién cuando el sitio nuevo lleva un día en producción. El sitio de antes no entiende la respuesta de `GET /v1/llave/comprado` con `bolsa`: una pestaña abierta desde antes, hasta que se recarga, no ofrece el cupón ni la compra con la llave. No pierde nada, y sella como siempre.
+
+## El aviso a los buscadores
+
+Después de cada publicación, `.github/workflows/avisar-buscadores.yml` corre `scripts/avisar-buscadores.mjs`: mira el mapa del sitio y les pasa a Bing y a los demás de IndexNow las páginas que cambiaron desde el aviso anterior, y al lector del canal, que hay una guía nueva. A Google le alcanza con el mapa y con el canal. No usa ningún secreto: la llave es el archivo público `tinkazo-avisa-a-los-buscadores-2026.txt`.
+
+- **Nace en seco**: escribe en su registro lo que avisaría y no manda nada. Se prende con la variable del repositorio `AVISAR_A_LOS_BUSCADORES` en `si` (Settings, Actions, Variables), y se apaga borrándola.
+- **A mano**: Actions, Avisar a los buscadores, Run workflow. También nace en seco: avisa de verdad si se destilda `seco`. En una terminal, `node scripts/avisar-buscadores.mjs --seco`.
+- **Falta verlo correr**: que el aviso de Vercel llegue a este repositorio se comprueba con las primeras dos publicaciones. Si no llega, se corre a mano.
+
+### Direcciones que no se rompen
+
+Quedan pegadas en páginas de otros, impresas o adentro de un archivo que alguien bajó. Si alguna cambia, se redirige en `vercel.json`:
+
+- `/`, `/?lang=en`, `/?demo=race&lead=3` y `/?lang=en&demo=race&lead=3`
+- `/blog`, `/blog/luma` y `/en/blog/luma`
+- `/sorteo-en-clase.html?lang=en`
+- `/blog/amigo-secreto` y `/en/blog/secret-santa`: están impresas en los papelitos
 
 ## El vigilante
 

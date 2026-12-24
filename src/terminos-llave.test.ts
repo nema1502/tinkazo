@@ -123,8 +123,8 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(leer("workers/patrocinio/src/llave/sellar.ts")).toContain("export const PURGA_SELLOS_MS = 35 * DIA_MS;");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_DIA = 2;");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_30_DIAS = 3;");
-    expect(texto("es", "tmLlaveSesion")).toContain("dura como mucho 30 días en el aparato donde la hiciste, y se borra cuando cerrás sesión");
-    expect(texto("en", "tmLlaveSesion")).toContain("lasts 30 days at most on the device where you did it, and it's cleared when you sign out");
+    expect(texto("es", "tmLlaveSesion")).toContain("vale 30 días en el aparato donde la hiciste. Se borra cuando cerrás sesión o, ya vencida, cuando volvés a la herramienta");
+    expect(texto("en", "tmLlaveSesion")).toContain("works for 30 days on the device where you did it. It's cleared when you sign out or, once expired, when you come back to the tool");
     // Las cuentas de antes (18-dic): qué se guarda para reconocerlas, y que el correo no.
     expect(texto("es", "tmLlaveDatos")).toContain("guardamos cuál es: el identificador que le da Pollar y su dirección pública");
     expect(texto("en", "tmLlaveDatos")).toContain("keep which one it is: the identifier Pollar gives it and its public address");
@@ -339,7 +339,7 @@ describe("lo demás que dice el sitio de quién guarda tu llave", () => {
     for (const l of IDIOMAS) expect(TEXTOS_MODO_OFICIAL[l].tmMore1, l).toContain(texto(l, "tmLlaveT"));
     expect(TEXTOS_MODO_OFICIAL.es.cfG4b).toContain("Si preparaste tu celular o tu compu para sellar, la llave de esos sellos queda entre las contraseñas de ese aparato.");
     expect(TEXTOS_MODO_OFICIAL.en.cfG4b).toContain("If you set up your phone or computer to seal, the key for those seals stays among that device's passwords.");
-    expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain("Si sellás con un aparato que preparaste, queda la dirección de la cuenta de ese aparato.");
+    expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain("Si sellás con un aparato que preparaste, es la de ese aparato.");
   });
 
   it("Mis sorteos no promete que lo sellado con otro aparato llega solo: nombra Buscarlo", () => {
