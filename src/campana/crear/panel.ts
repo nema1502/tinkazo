@@ -80,7 +80,7 @@ export interface DepsDelCreador {
   almacen: Storage | null;
   demo: boolean;
   sufijo: () => string;
-  achicar: (archivo: Blob, o: { blanco: boolean }) => Promise<LogoAchicado | null>;
+  achicar: (archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => Promise<LogoAchicado | null>;
   /** Si un logo es claro y va sobre la placa oscura en la tarjeta chica (por defecto, la lectura de `./logo`). */
   logoClaro?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
   leerArchivo: (archivo: Blob) => Promise<string>;
@@ -1440,11 +1440,23 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- el logo --- */
 
+  /**
+   * El logo achicado, listo para verse. Uno claro sobre transparente desaparece en las placas blancas del cartel, del celular de la gente
+   * y de la pantalla grande: viaja con su placa de noche, y así se lee en todos lados.
+   */
+  async function achicarParaVerse(archivo: Blob, blanco: boolean): Promise<LogoAchicado | null> {
+    const logo = await deps.achicar(archivo, { blanco });
+    if (!logo || blanco || desmontado) return logo;
+    // Leerlo es un adorno: si tarda, el logo sube igual.
+    const claro = await Promise.race([esClaro(logo), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]);
+    return claro ? ((await deps.achicar(archivo, { blanco, oscuro: true })) ?? logo) : logo;
+  }
+
   async function subirLogo(archivo: Blob): Promise<void> {
     preparandoLogo = true;
     logoFallo = false;
     pintarPaso();
-    const logo = await deps.achicar(archivo, { blanco: f.blanco });
+    const logo = await achicarParaVerse(archivo, f.blanco);
     if (desmontado) return;
     preparandoLogo = false;
     if (logo) {
@@ -1470,7 +1482,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     preparandoLogo = true;
     pintarPaso();
-    const logo = await deps.achicar(fuente, { blanco: nuevo });
+    const logo = await achicarParaVerse(fuente, nuevo);
     if (desmontado) return;
     preparandoLogo = false;
     if (logo) {
@@ -1758,19 +1770,26 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** Los logos que ya se leyeron para saber si van sobre la placa oscura, por sus datos. */
   const logosClaros = new Map<string, boolean>();
   const leerLogoClaro = deps.logoClaro ?? logoEsClaro;
+  const claveDelLogo = (logo: { tipo: TipoDeLogo; datos: string }): string => `${logo.tipo}:${logo.datos}`;
 
-  /** Lee el logo una vez y, si es claro, pasa su placa a la oscura. Si mientras tanto cambió el logo, no hace nada. */
-  function ponerPlacaDelLogo(placa: HTMLElement, logo: { tipo: TipoDeLogo; datos: string }): void {
-    const clave = `${logo.tipo}:${logo.datos}`;
+  /** Si un logo es claro sobre transparente. Cada logo se lee una sola vez. */
+  async function esClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
+    const clave = claveDelLogo(logo);
     const conocido = logosClaros.get(clave);
+    if (conocido !== undefined) return conocido;
+    const claro = await leerLogoClaro(logo).catch(() => false);
+    logosClaros.set(clave, claro);
+    return claro;
+  }
+
+  /** Si el logo es claro, pasa su placa a la oscura. Si mientras tanto cambió el logo, no hace nada. */
+  function ponerPlacaDelLogo(placa: HTMLElement, logo: { tipo: TipoDeLogo; datos: string }): void {
+    const conocido = logosClaros.get(claveDelLogo(logo));
     placa.classList.toggle("ccp-tarjeta-placa-oscura", conocido === true);
     if (conocido !== undefined) return;
-    void leerLogoClaro(logo)
-      .catch(() => false)
-      .then((claro) => {
-        logosClaros.set(clave, claro);
-        if (claro && placa.isConnected && f.logo?.datos === logo.datos) placa.classList.add("ccp-tarjeta-placa-oscura");
-      });
+    void esClaro(logo).then((claro) => {
+      if (claro && placa.isConnected && f.logo?.datos === logo.datos) placa.classList.add("ccp-tarjeta-placa-oscura");
+    });
   }
 
   /**

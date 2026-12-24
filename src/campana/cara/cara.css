@@ -15,6 +15,9 @@
 .cara-fila .cara-p { flex: none; margin: 0 -2.7%; filter: brightness(.86); animation: cara-respira 1.9s ease-in-out calc(var(--n) * -.31s) infinite; }
 .cara-atras { bottom: 48%; height: 88%; mask: linear-gradient(#000 78%, #0000) 0 100% / 100% 130% repeat-x no-clip; }
 .cara-atras .cara-p { filter: brightness(.7); }
+/* Nadie queda detrás de quien está en el medio: con las filas llenas, los de atrás se abren a los costados. */
+.cara-atras .cara-p:nth-child(3):nth-last-child(3) { visibility: hidden; margin: 0 4.2%; }
+:is(.cara-hola, .cara-adentro, .cara-empieza, .cara-gano, .cara-otra) .cara-fila:not(.cara-atras) .cara-p:nth-child(4):nth-last-child(4) { visibility: hidden; }
 /* Con la pantalla ancha el borde del cartel se ve, y a los de la punta los cortaba derecho: van solo los que entran enteros, y el resto baja a un renglón que no se ve. */
 @media (min-width: 900px), (orientation: landscape) and (min-width: 640px) { .cara-fila { flex-wrap: wrap; align-content: flex-start; row-gap: 40px; } }
 .cara-fila .cara-llega { animation: cara-sube .5s var(--rebote) both; }
@@ -38,8 +41,8 @@
 .cara-premio { display: block; height: 72%; margin-top: 4%; aspect-ratio: 1; animation: cara-flota 3.2s ease-in-out infinite; }
 .cara-premio > * { display: block; width: 100%; height: 100%; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }
-/* Lo levanta con una mano, al costado de la cara (`EN_ALTO`, en `src/personajes/poses.ts`). */
-.cara-gano .cara-premio { position: absolute; left: 54.7%; top: 17%; width: 35%; height: auto; margin: 0; }
+/* Lo levanta con una mano, al costado de la cara (`EN_ALTO`, en `src/personajes/poses.ts`), un poco más abajo y por detrás de los dedos: así se ve agarrado. */
+.cara-gano .cara-premio { position: absolute; z-index: -1; left: 52.5%; top: 21%; width: 35%; height: auto; margin: 0; }
 .cara-gano .cara-yo > * { left: -1.3%; bottom: -2%; width: 84%; height: 84%; }
 .cara-gano .cara-yo > img { animation: cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }
 .cara-gano .cara-yo > .cara-aparece { animation: cara-aparece .26s ease-out both, cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }

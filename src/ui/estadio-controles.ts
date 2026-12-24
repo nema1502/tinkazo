@@ -32,6 +32,16 @@ export function iniciarControlesDelEstadio(): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(esconder, VISIBLES_MS);
   };
+  // El toque que los despierta no los aprieta. Al levantar el dedo ya reciben eventos: un toque a ciegas en la esquina saltaba el juego.
+  let despierta = false;
+  st.addEventListener("pointerdown", (e) => { despierta = e.pointerType !== "mouse" && !st.classList.contains("st-vivo"); }, { capture: true, passive: true });
+  st.addEventListener("click", (e) => {
+    const ciego = despierta && e.target instanceof Element && e.target.closest(".st-actions") !== null;
+    despierta = false;
+    if (!ciego) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true });
   for (const ev of ["pointermove", "pointerdown", "touchstart", "keydown"]) st.addEventListener(ev, mostrar, { passive: true });
   // Al abrirse el estadio, a la vista un rato: quien organiza ve que están.
   let abierto = false;

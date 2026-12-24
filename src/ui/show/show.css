@@ -151,7 +151,10 @@ body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; ins
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
-.sg-logo .logo-pieza .logo-hecho { color: var(--sg-tinta-2); }
+/* La firma va debajo del logo y con borde oscuro: al lado tocaba el pelo del público, y sobre el cielo claro no se leía. */
+.sg-logo .logo-pieza { flex-direction: column; align-items: flex-start; gap: 4px; }
+.sg-logo .logo-pieza .logo-hecho { color: var(--sg-tinta); font-size: 14px !important; line-height: 1.2; text-shadow: 0 0 2px #171126, 0 0 4px #171126, 0 1px 8px rgb(23 17 38 / .8); }
+.sg-logo .logo-hecho :is(small, b) { display: inline; font-size: 1em; }
 /* En el celular parado va entre el QR y Cerrar, con la firma debajo en un renglón. La persona le deja su alto (disposicion.ts). */
 .sg-retrato .sg-logo { left: auto; right: 72px; max-width: calc(100vw - 90px - 92px * var(--sg-escala)); }
 :is(.sg-retrato, .sg-todos) .sg-logo .logo-pieza { flex-direction: column; align-items: flex-end; gap: 3px; }
@@ -187,6 +190,8 @@ body[data-mundo] :is(.sg-retrato .sg-abajo :is(button, a, summary):not(.primary)
 body[data-mundo] :is(.sala.sg-todos, #_#_) { --sg-lado: max(5vw, 14px); --sg-lq: max(104px, 13vh); display: flex; flex-direction: column; padding: max(26px, env(safe-area-inset-top, 0px)) var(--sg-lado) max(24px, env(safe-area-inset-bottom, 0px)); background: radial-gradient(circle at 50% 0, #2c2145, var(--sg-noche) 62%); }
 body[data-mundo] :is(.sg-titulo, #_#_) { margin: 0; padding-right: 64px; font: 900 clamp(38px, min(10vw, 9vh), 150px)/1 var(--sg-letra); letter-spacing: -.045em; color: var(--sg-tinta); }
 .sg-entre { display: block; margin-top: .3em; font: 700 max(16px, .3em)/1.2 var(--sg-letra); letter-spacing: 0; color: var(--sg-tinta-2); }
+/* Con el mundo detrás pasa por encima de lo que haya: se lee por su borde. */
+.sg-en-el-mundo .sg-entre { color: var(--sg-tinta); text-shadow: 0 0 2px #171126, 0 0 5px #171126, 0 1px 8px rgb(23 17 38 / .85); }
 .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 48px !important; }
 .sg-con-qr .sg-titulo { padding-left: calc(var(--sg-lq) + 22px); min-height: calc(var(--sg-lq) - 8px); display: flex; flex-direction: column; justify-content: center; }
 /* Las filas miden lo suyo aunque no entren todas: si no, con muchos se achicaban y No está quedaba encima de la de abajo. */

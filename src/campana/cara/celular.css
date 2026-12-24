@@ -33,8 +33,12 @@
 
 /* Lo que se sortea, hasta que baja su dibujo: la silueta de la caja sorpresa, la misma de `premios-vivos/dibujos.ts`. */
 .cmp-premio:not(.con-cara)::before { content: ""; position: absolute; bottom: calc(100% + 8px); width: min(108px, var(--lugar) - 12px); aspect-ratio: 1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23a65cad' fill-rule='evenodd' d='M18 6l5 1 5 8 8 0 8-6 4 8 8 1-2 30-7 5-4 4-9 0-24-5-2-30 8-5zM19 9l-1 5 5 0 1-5z'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* Con dólares, la moneda de verdad: la misma imagen que después pone `cara.css`, con su misma huella (`HUELLA`, en `premios-vivos/dibujos.ts`). */
+.cmp-en-dolares:not(.con-cara)::before { bottom: calc(100% + var(--lugar) * .24); width: calc(var(--lugar) * .72); background: url(/premios/usdc.webp?v=05c60f) 0 0 / 100% auto no-repeat; }
 .cmp-premio-etiqueta { color: var(--ink2); font-size: 16px; font-weight: 800; line-height: 1.25; }
 .cmp-premio-texto, .cmp-premio-resultado { font-size: clamp(30px, 9.6vw, 48px); font-weight: 900; line-height: 1.02; letter-spacing: -.035em; overflow-wrap: anywhere; text-wrap: balance; }
+/* 1.000 dólares digitales entra en un renglón: partido, empujaba la hora contra la barra. */
+.cmp-premio-texto { font-size: clamp(27px, 8.2vw, 48px); }
 .cmp-premio-texto.cmp-largo { font-size: clamp(22px, 6.8vw, 32px); }
 .cmp-premio-texto + .cmp-premio-etiqueta { margin-top: 6px; padding: 4px 13px; border-radius: 99px; background: #17c3b2; color: #191919; }
 .cmp-rotulos { display: grid; gap: 1px; }
@@ -103,6 +107,9 @@ div.cmp-otro-lado { align-self: stretch; margin-bottom: 4px; background: #ffe49a
 .cmp-olvidar-pregunta-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 10px 0 4px; }
 
 /* Los pedidos de la empresa. */
+/* Quién lo pide: su logo y su nombre, en un renglón. */
+.cmp-pide { display: flex; align-items: center; gap: 10px; }
+.cmp-pide .cmp-logo { flex: none; max-width: 112px; max-height: 40px; margin: 0; padding: 5px 8px; border-radius: 11px; }
 .cmp-pasos { display: grid; gap: 10px; }
 .cmp-paso { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; min-height: 58px; padding: 6px 8px 6px 16px; border-radius: 18px; background: var(--card); box-shadow: var(--sh-sm); font-weight: 800; line-height: 1.2; text-decoration: none; overflow-wrap: anywhere; }
 .cmp-paso-red:nth-last-child(2) { grid-row: 1 / span 2; }
@@ -165,7 +172,9 @@ div.cmp-otro-lado { align-self: stretch; margin-bottom: 4px; background: #ffe49a
 @media (max-height: 700px) and (orientation: portrait) {
   .cmp { --lugar: clamp(76px, 17vh, 124px); }
   .cmp-adentro, .cmp-otra, .cmp-salio { --lugar: clamp(76px, 22vh, 150px); }
-  .cmp-gano, .cmp-ganada { --alto: clamp(120px, 31vh, 220px); }
+  /* El código para mostrar en el stand queda entero arriba del botón, también con el logo. */
+  .cmp-gano, .cmp-ganada { --alto: clamp(112px, 26vh, 190px); }
+  .cmp-logo { max-height: 46px; padding: 6px 10px; border-radius: 13px; }
   .cmp-hero { gap: 4px; padding: 12px 14px 14px; }
   /* Con quién hablar para recibir el premio se lee entero: lo que sobra va abajo del cartel y no arriba. */
   .cmp-ganada { grid-template-rows: 0 auto 1fr; }
@@ -204,7 +213,8 @@ div.cmp-otro-lado { align-self: stretch; margin-bottom: 4px; background: #ffe49a
   .cmp-con-tarjeta > .cmp-adentro > .cmp-der { grid-row: 1; }
   .cmp-solo { grid-template-rows: auto; align-content: center; }
   .cmp-con-tarjeta .cmp-adentro :is(.cmp-al-dia, .cmp-marca) { display: none; }
-  .cmp-gano, .cmp-ganada { --alto: 38vh; }
+  .cmp-gano, .cmp-ganada { --alto: 25vh; }
+  .cmp-logo { max-height: 38px; padding: 5px 9px; border-radius: 12px; }
   .cmp-hero { gap: 3px; padding: 10px 14px 12px; }
   .cmp h1, .cmp-gano h1 { font-size: 32px; }
   .cmp-premio-texto { font-size: 28px; }
