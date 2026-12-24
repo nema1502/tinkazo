@@ -18,7 +18,7 @@ import type { ConFiesta, LugarDeFiesta, MundoDeFiesta } from "./fiesta";
 import { crearFiesta } from "./toborochi-3d-fiesta";
 import { DE_SOMBRERO, crearGenteDelArbol } from "./toborochi-3d-gente";
 import { prepararGente, tomarMoldes, usarLoPreparado, type Moldes } from "./toborochi-3d-moldes";
-import { aMundo, camaraParaMotor, distanciaDe, fiestaEn, perfilEn, porLaMirada, profMax, suave, type EntradaToborochi, type PantallaFlor } from "./toborochi-3d-mapa";
+import { aMundo, camaraParaMotor, distanciaDe, fiestaEn, perfilEn, porLaMirada, profMax, suave, type EntradaToborochi, type PantallaFlor, type FlorE } from "./toborochi-3d-mapa";
 import { APLASTE, capasDeFlores, copaDe, fondoDelTronco, panzaDe } from "./toborochi-3d-copa";
 import { geoCorazon, geoEspina, geoFlor, geoFlorChica, geoMata, geoPetalo, geoRacimo, geoRamas, geoTronco, radioDelTronco, type MedidasTronco, type RamaFija } from "./toborochi-3d-piezas";
 import { escala3D } from "./camara";
@@ -116,6 +116,10 @@ const SUELTAS = 110;
 const TRAMOS_RAYA = 30;
 /** Cuánto baja la luz de todo lo demás en el silencio, y cuánto enciende el golpe a la copa. */
 const PENUMBRA = 0.62;
+/** Lo que mide el hueco de quien se fue, contra su flor, y de qué color es. */
+const HUECO = 0.62, HUECO_NOCHE = 0x7a2a5c, HUECO_DIA = 0x9a3f74;
+/** Cuántos pétalos saltan cuando alguien se suelta. */
+const ESTALLA = 9;
 const LUZ_COPA = [1.14, 0.98, 0.8] as const;
 /** Hasta cuántas flores llevan el contorno fino; con más, uno de menos caras. Todas lo llevan: es lo que las distingue de las de adorno. */
 const CONTORNO_FINO = 60;
@@ -611,7 +615,8 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
   const matPetalo = lambert(BLANCO, { vertexColors: true, side: DoubleSide, emissive: 0x7a2c50, emissiveIntensity: noche ? 0.5 : 0.28 });
   const petalos = new Instancias(florGeo, matPetalo, n, basura);
   const matBorde = basico(BLANCO, { side: FrontSide });
-  const contornos = new Instancias(reg(n <= CONTORNO_FINO ? geoFlor(0.065) : geoFlor(0.13, 3)), matBorde, n, basura);
+  // Atrás de las flores van los huecos: donde alguien se soltó queda su lugar vacío.
+  const contornos = new Instancias(reg(n <= CONTORNO_FINO ? geoFlor(0.065) : geoFlor(0.13, 3)), matBorde, 2 * n, basura);
   const estambres = new Instancias(reg(geoCorazon()), basico(BLANCO, { vertexColors: true, side: DoubleSide }), n, basura);
   for (const x of [contornos, petalos, estambres]) {
     x.malla.userData.figura = "flor";
@@ -629,6 +634,12 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
   const rosaDe = (i: number): number => mezcla(ROSAS[Math.floor(hashDe(i, 5) * 3)] as number, 0xffffff, P.rosaMezcla);
   const clave = new Int16Array(n).fill(-1);
   const colorTmp = new Color();
+  let huecosPintados = n, apagaHueco = 0;
+  const HUECO_DE = noche ? HUECO_NOCHE : HUECO_DIA;
+  const ponerHueco = (en: number, f: FlorE, plano: number): void => {
+    const q = mundoAD(f.ox, f.oy, (capas.get(`${f.u}|${f.v}`) ?? 0) * plano), r = g.r * HUECO * suave(f.solto / 0.18);
+    contornos.poner(en, q.X, q.Y - 0.1 * g.r, q.Z - 0.06 * g.r, r, r, r, 0);
+  };
 
   // La profundidad de cada flor sale de su lugar en la copa: dos que se pisan en la pantalla van en capas distintas.
   const capas = new Map<string, number>();
@@ -718,19 +729,36 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
         return;
       }
       const brilla = f.brillo > 0.02, sombra = i === e.elige || brilla ? 0 : e.apaga;
-      const k10 = Math.round(f.brillo * 10) * 32 + Math.round(sombra * 24);
+      // Quien ya pisó el pasto deja el contorno en la copa, de hueco: la flor de sombrero va sin él, y así el hueco no suma nada.
+      const hueco = f.solto >= 0 && f.suelo;
+      const k10 = Math.round(f.brillo * 10) * 32 + Math.round(sombra * 24) + (hueco ? 1000 : 0);
       if (clave[i] !== k10) {
         clave[i] = k10;
         const queda = 1 - PENUMBRA * sombra;
         petalos.malla.setColorAt(i, colorTmp.setHex(mezcla(rosaDe(i), 0xffdf7a, 0.75 * c01(f.brillo))).multiplyScalar(1.1 * queda));
         estambres.malla.setColorAt(i, colorTmp.setScalar(queda));
-        contornos.malla.setColorAt(i, colorTmp.setHex(brilla ? oro : ROSA_BORDE).multiplyScalar(queda));
+        contornos.malla.setColorAt(i, colorTmp.setHex(hueco ? HUECO_DE : brilla ? oro : ROSA_BORDE).multiplyScalar(queda));
         for (const x of [petalos, estambres, contornos]) if (x.malla.instanceColor) x.malla.instanceColor.needsUpdate = true;
       }
       petalos.ponerMatriz(i, flor);
       estambres.ponerMatriz(i, flor);
-      contornos.ponerMatriz(i, mP.multiplyMatrices(flor, brilla ? locBordeOro : locBorde));
+      if (hueco) ponerHueco(i, f, plano);
+      else contornos.ponerMatriz(i, mP.multiplyMatrices(flor, brilla ? locBordeOro : locBorde));
     });
+    // Mientras baja lleva su contorno, y el hueco va aparte. Cuando alguien se suelta su lugar no se cierra: queda el hueco oscuro de su flor, que de lejos dice cuántos faltan.
+    let huecos = n;
+    for (let i = 0; i < n; i++) {
+      const f = e.flores[i];
+      if (f && f.solto >= 0 && !f.suelo) ponerHueco(huecos++, f, plano);
+    }
+    // Todos los huecos son del mismo color, que cambia solo si se apaga la luz o se abre uno más.
+    if (huecos !== huecosPintados || e.apaga !== apagaHueco) {
+      for (let j = n; j < huecos; j++) contornos.malla.setColorAt(j, colorTmp.setHex(HUECO_DE).multiplyScalar(1 - PENUMBRA * e.apaga));
+      if (contornos.malla.instanceColor) contornos.malla.instanceColor.needsUpdate = true;
+      huecosPintados = huecos;
+      apagaHueco = e.apaga;
+    }
+    contornos.usar(huecos);
     for (const x of [petalos, estambres, contornos]) x.fin();
 
     /* ----------------------------------------------------------------- el colibrí */
@@ -812,6 +840,19 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
           const x = lerp(g.w * 0.06, g.w * 1.06, u) + Math.cos(an) * rr;
           const y = g.copa.base - g.copa.alto * (0.1 + 0.75 * hash(m, 42)) + Math.sin(an) * rr * 0.6 + u * g.copa.alto * 0.2;
           petalo(np++, x, Math.max(2, g.suelo - y), DZ + g.r * (1.4 + 1.6 * hash(m, 43)) + Math.sin(an) * g.r, tPet * 1.15, tPet * 1.15, u * 10 + m, m % 4 ? 0xff97c6 : 0xffc9de);
+        }
+      }
+      // Al soltarse, un estallido de pétalos donde estaba su flor, y otro más chico donde pisa. En un equipo justo, con la mitad.
+      const cadaUna = motor.ajustes.nivel === "baja" || motor.ajustes.nivel === "minima" ? 5 : ESTALLA;
+      if (tau < 0) for (let i = 0; i < n; i++) {
+        const f = e.flores[i];
+        if (!f || f.solto < 0) continue;
+        const pisa = f.suelo && f.hace < 0.5, u = pisa ? f.hace / 0.5 : f.solto / 0.6;
+        if (u >= 1) continue;
+        const Q = mundoAD(pisa ? f.px : f.ox, pisa ? f.py : f.oy, 0), cuantos = pisa ? Math.ceil(cadaUna / 2) : cadaUna;
+        for (let m = 0; m < cuantos && np < CAEN[0] + AIRE + REMOLINO_MAX; m++) {
+          const an = 6.28 * (m + hash(i * 13 + m, 56)) / cuantos, lejos = g.r * (0.5 + 1.7 * Math.sqrt(u)) * (0.7 + 0.5 * hash(i * 13 + m, 57)), mide = g.r * 0.26 * (1 - 0.7 * u * u);
+          petalo(np++, Q.X + Math.cos(an) * lejos + e.viento * g.r * u, Math.max(2, Q.Y + Math.sin(an) * lejos * (pisa ? 0.35 : 0.9) + (pisa ? 0.3 : 0.2 - 1.1 * u * u) * g.r), 4 * g.r + 0.3 * lejos, mide, mide, an + u * 5, m % 3 ? 0xff6fb0 : 0xffffff);
         }
       }
       if (tau >= 0 && tau < 3.2 && e.ganador >= 0) {
