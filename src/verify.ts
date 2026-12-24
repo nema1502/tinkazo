@@ -49,6 +49,7 @@ import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
 import { nocheALaVista } from "./noche-bandera";
 import { conSalida } from "./carga-con-salida";
+import { recargarSolo } from "./sin-vueltas";
 
 /**
  * Página de verificación.
@@ -336,7 +337,7 @@ async function main(): Promise<void> {
   // verificar desde cero.
   // Solo si el fragmento nuevo es un comprobante: uno que no lo es no puede mostrar otro ganador, y
   // "Compartir" manda siempre el enlace que se verificó.
-  window.addEventListener("hashchange", () => alCambiarElFragmento(location.hash, () => location.reload()));
+  window.addEventListener("hashchange", () => alCambiarElFragmento(location.hash, recargarSolo));
   // Quiero comprobarlo lleva a las comprobaciones sin tocar el enlace. Como enlace a `#sec-checks`, el
   // cambio de fragmento recargaba la página, y la recarga leía `#sec-checks` como comprobante: salía en rojo.
   document.getElementById("btn-comprobar")?.addEventListener("click", (e) => {

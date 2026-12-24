@@ -1,0 +1,56 @@
+/**
+ * Todas las direcciones con que alguien puede llegar al sitio, para comprobar que ninguna se quede dando vueltas (#854). Salen de los
+ * archivos y de `vercel.json`: una página nueva, una entrada del blog o una regla entran solas, sin sumarlas acá.
+ *
+ * Las usan `src/direcciones-sin-vueltas.test.ts`, que las sigue sin navegador, y `scripts/check-vueltas.mjs`, que las abre en Chrome.
+ *
+ * JavaScript sin dependencias, para Vitest y Node.
+ */
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const deLaCarpeta = (carpeta) =>
+  readdirSync(carpeta)
+    .filter((f) => f.endsWith(".html"))
+    .map((f) => f.slice(0, -".html".length))
+    .sort();
+
+/** Los archivos `.html` que se publican, sin la extensión: las páginas de la raíz, las sueltas de `public/` y el blog en los dos idiomas. */
+export function paginasDelSitio(raiz) {
+  const blog = deLaCarpeta(join(raiz, "blog"));
+  return {
+    sueltas: [...new Set([...deLaCarpeta(raiz), ...deLaCarpeta(join(raiz, "public"))])].sort(),
+    blog: ["blog", "en/blog"].flatMap((carpeta) => blog.map((p) => `${carpeta}/${p}`)),
+  };
+}
+
+/** Las direcciones de siempre de cada idioma, y las que no son de ninguna página: ahí también se llega. */
+const PUERTAS = ["/", "/en", "/en/", "/es", "/es/", "/pt", "/pt/", "/una-que-no-existe", "/una-que-no-existe/", "/no/existe", "/en/no-existe", "/no-existe.html"];
+
+/**
+ * Las maneras de escribir una página: con y sin barra, con el punto que le queda de una frase, en mayúsculas y pidiendo el inglés. Del
+ * blog, las suyas: `/blog/luma`, con barra, y con `.html`.
+ */
+function formasDe(pagina) {
+  const limpia = pagina.endsWith("blog/index") ? pagina.slice(0, -"/index".length) : pagina;
+  const formas = [`/${limpia}`, `/${limpia}/`, `/${limpia}.`, `/${limpia.toUpperCase()}`, `/${pagina}.html`];
+  return [...formas, ...formas.map((f) => `${f}?lang=en`)];
+}
+
+/** Las redirecciones y las reescrituras de un solo archivo (`/og.jpg`). Las que llevan partes con nombre ya las cubren las páginas. */
+const delServidor = (vercel) => (vercel.redirects ?? []).map((r) => r.source).filter((s) => /^[\w/.-]+$/.test(s));
+
+/** Todas, sin repetir. */
+export function direccionesDelSitio(raiz, vercel) {
+  const { sueltas, blog } = paginasDelSitio(raiz);
+  const puertas = PUERTAS.flatMap((p) => [p, `${p}?lang=en`]);
+  return [...new Set([...puertas, ...[...sueltas, ...blog].flatMap(formasDe), ...delServidor(vercel)])];
+}
+
+/** Las que alcanzan para mirar el sitio publicado sin cargarlo: las puertas y cada página una sola vez. */
+export function direccionesParaElPublicado(raiz) {
+  const { sueltas, blog } = paginasDelSitio(raiz);
+  const sinExtension = (p) => `/${p.replace(/\/index$/, "")}`;
+  // La portada ya está en las puertas.
+  return ["/", "/en", "/en/", "/es/", "/pt", "/una-que-no-existe", "/PRECIOS/", ...sueltas.filter((p) => p !== "index" && p !== "404").map((p) => `/${p}.html`), ...blog.map(sinExtension)];
+}
