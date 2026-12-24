@@ -1,6 +1,7 @@
 import { entradaDe, clavesDe } from "../games/pixi/kit/catalogo";
 import { flechasDeLaRuleta } from "../games/pixi/ruleta-giros";
 import { motorPedido } from "../games/permite3d";
+import { TOPE_DEL_3D, TOPE_DEL_PLAN } from "../games/tope-del-3d";
 import { hasWebGL } from "../games/webgl";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
@@ -26,6 +27,10 @@ import { pantallaDelShow } from "./show/enganche";
  */
 /** Lo que dura la lectura; sale del total elegido. La cuenta va después y se suma. Vive en `arranque-del-show.ts`. */
 export const CARD_SECONDS = LECTURA_DE_LA_TARJETA_S;
+/** Lo más que se queda, pasado su tiempo, esperando a que el juego se vea: lo que se espera al 3D y, si no llegó, al que va en su lugar. */
+const SIN_JUEGO_MS = TOPE_DEL_3D + TOPE_DEL_PLAN;
+/** A los cuántos ms de terminada dice que falta poco, si el juego todavía no se ve. */
+const YA_CASI_MS = 1_200;
 
 /** El nombre de cada juego, el mismo del selector. */
 export const NOMBRE: Partial<Record<Game, string>> = {
@@ -391,7 +396,7 @@ export function showGameCard(
       reloj = window.setTimeout(terminar, falta);
       contar(Math.max(0, falta - cuenta * 1000));
       clearTimeout(tope);
-      tope = window.setTimeout(hide, falta + 10_000);
+      tope = window.setTimeout(hide, falta + SIN_JUEGO_MS);
     };
     const lectura = window.setTimeout(() => {
       leida = true;
@@ -447,8 +452,8 @@ export function showGameCard(
     setTimeout(() => el.remove(), 220);
   }
 
-  // Se va sola cuando aparece el estadio, y como mucho diez segundos después
-  // del tiempo de la tarjeta, por si el juego no llegara a mostrarse.
+  // Se va sola cuando aparece el estadio, y como mucho lo que se espera a un
+  // juego después de su tiempo, por si no llegara a mostrarse.
   const stadium = document.getElementById("stadium");
   const obs = new MutationObserver(() => {
     if (listo && stadium?.style.display === "block") hide();
@@ -456,10 +461,16 @@ export function showGameCard(
   if (stadium) obs.observe(stadium, { attributes: true, attributeFilter: ["style"] });
   void ready.then(() => {
     if (stadium?.style.display === "block") hide();
+    // El juego todavía baja (internet lento): la cuenta ya terminó, y en lugar de un 1 quieto se lee que falta poco.
+    else window.setTimeout(() => {
+      if (ido || el.querySelector(".gc-graba")) return;
+      el.classList.remove("gc-contando");
+      el.insertAdjacentHTML("beforeend", `<p class="gc-graba" role="status"><span>${esc(t("cortinaNumero"))}</span>${puntosDeEspera(game)}</p>`);
+    }, YA_CASI_MS);
   });
   // Con espera, el tope corre recién con la cuenta (`seguir`); mientras tanto,
   // uno largo, más que lo que se insiste en grabar, por si nadie la cerrara.
-  tope = window.setTimeout(hide, (espera ? total + 120 : total + 10) * 1000);
+  tope = window.setTimeout(hide, total * 1000 + (espera ? 120_000 : SIN_JUEGO_MS));
 
   // Saltarla: el botón, un toque en la tarjeta o Enter, espacio o Escape. La
   // tecla no sigue de largo: ni hace scroll ni aprieta otra cosa, ni cierra la

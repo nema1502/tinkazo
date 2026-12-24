@@ -461,6 +461,11 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   /** El contador con su fila de marcas, y lo que ocupa la fila de alto (con su aire): lo que los nombres no pueden tapar. */
   let counterRoot!: Container;
   let marcasH = 0;
+  /**
+   * Lo ancho de la fila de marcas y hasta en cuántos renglones se parte. A lo ancho, solo la esquina: en uno solo llegaba a media
+   * pantalla y tapaba la punta de arriba de la piñata. En una pantalla parada va como siempre.
+   */
+  const lugarDeMarcas = (): [ancho: number, filas: number] => (S.portrait() ? [Infinity, 2] : [S.sw() * 0.27, 4]);
   let chipLayer!: Container;
   /** La ficha de cada persona, que se hace una vez, y su tamaño (medir un Container en cada cuadro sale caro). */
   const fichas = new Map<number, { c: Container; w: number; h: number; conCara: boolean }>();
@@ -611,7 +616,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     chipLayer.addChild(moreBadge);
     S.hud.addChild(flash, box, chipLayer);
     // En un celular la fila de marcas ocupa casi todo el ancho de arriba.
-    marcasH = reservaDeMarcas(n, k, g.w).alto;
+    marcasH = reservaDeMarcas(n, k, g.w, ...lugarDeMarcas()).alto;
     // Los nombres del piso van todos en la misma forma: la que le entra al nombre típico en un tercio del ancho.
     if (S.portrait()) {
       const e = k * CHIP_SCALE * Math.max(1, escalaChipLegible(k)), medida = S.text("", { fontSize: 12 * e, fontWeight: "800" });
@@ -868,7 +873,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
     cajaDelContador(counterBox, bw, bh, k, S.dark ? 0x221a33 : 0xffffff);
-    pintarMarcas(counterMarcas, { total: n, quedan: sinDulce, k, w: g.w });
+    const [anchoMax, filasMax] = lugarDeMarcas();
+    pintarMarcas(counterMarcas, { total: n, quedan: sinDulce, k, w: g.w, anchoMax, filasMax });
     // Con el cartel, la cuenta se va: ya no dice nada, y en un celular el cartel la tapaba a medias.
     if (counter.parent) counter.parent.visible = phase !== "crown";
   }
@@ -1042,7 +1048,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         if (cap.more > 0) masDeEstos(cap.more, k, escala, g.w);
       }
     }
-    const contador = { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counter.width + medidasContador(k).aire, reservaDeMarcas(n, k, g.w).ancho) + 5 * k, h: medidasContador(k).alto + 5 * k + marcasH };
+    const contador = { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counter.width + medidasContador(k).aire, reservaDeMarcas(n, k, g.w, ...lugarDeMarcas()).ancho) + 5 * k, h: medidasContador(k).alto + 5 * k + marcasH };
     const palabra = S.palabra.caja(), duras = phase === "crown" ? [] : [contador, ...(brokeDone || parada ? [] : [cajaDeQuienPega()]), ...(palabra ? [palabra] : [])];
     for (const o of layoutLabels(items, { w: g.w, h: g.h, top: S.top(), bottom: S.bottom() }, brokeDone ? [] : [cajaDeLaPina()], duras)) {
       if (o.id === MAS) {

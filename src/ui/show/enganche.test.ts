@@ -212,9 +212,9 @@ describe("la pantalla nueva del show, a su hora", () => {
     expect(sigue).toBe(1);
     await pasan(200);
     expect(sigue).toBe(2);
-    // El ejemplo sigue mucho antes, por reloj: con la página trabada, contar vueltas eran diez segundos.
-    void e.aLoSumo(new Promise(() => undefined)).then(() => sigue++);
-    await pasan(1_400);
+    // El ejemplo además tiene su tope de reloj: con la página trabada, contar vueltas tarda mucho más que lo que dicen.
+    void e.aLoSumo(new Promise(() => undefined), e.ESPERA_DE_LA_GENTE_MS).then(() => sigue++);
+    await pasan(e.ESPERA_DE_LA_GENTE_MS - 100);
     expect(sigue).toBe(2);
     await pasan(200);
     expect(sigue).toBe(3);

@@ -38,6 +38,17 @@ describe("las letras entran enteras", () => {
 });
 
 describe("nada tapa ni parte lo que se usa", () => {
+  it("en una compu chica los modos van con su palabra y los botones del costado con su dibujo: con todo escrito, un nombre largo tapaba el último modo", () => {
+    const css = hoja("mundo/mundo.css");
+    const cuando = /@media ([^{]+?) \{ body\[data-mundo-vivo\] main #sec-participants #modo-botones \.modo-op \.modo-tit \{/.exec(css)?.[1];
+    expect(cuando).toBe("(min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px)");
+    const chica = /@media \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
+    expect(chica).toContain("header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }");
+    expect(chica).toMatch(/header :is\(\.mu-pantalla, \.mu-detalles\) span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); \}/);
+  });
+  it("al preparar el aparato, la línea de que ya se confirmó quién es va al medio, como lo demás", () => {
+    expect(pone(hoja("ventanas/contenido.css"), "body[data-ventanas] .ll-aparato :is(.cl-pasos, .cl-estado)")).toContain("text-align: center");
+  });
   it("con Más abierto, los que faltan en un solo juego se corren: tapaban Otro juego", () => {
     expect(pone(sigue, ".sg-con-tira .sg-juntos.sg-encima, .sg-abajo:has(#mas-resultado[open]) .sg-juntos.sg-encima")).toContain("visibility: hidden");
   });

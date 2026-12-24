@@ -251,11 +251,33 @@ const vecinos = (p: number, w: number): [number, number, number, number] => {
 };
 
 /**
+ * Si un hueco tiene entradas, como una K, una C o una M blancas: en alguna fila o columna se corta y vuelve a empezar. El
+ * centro de una O, de una B o de una A no las tiene, tampoco en la letra más gruesa.
+ */
+function conEntradas(grupo: number[], w: number): boolean {
+  const filas = new Map<number, [number, number]>(), columnas = new Map<number, [number, number]>();
+  const sumar = (m: Map<number, [number, number]>, k: number, v: number): void => {
+    const r = m.get(k);
+    if (!r) m.set(k, [v, v]);
+    else if (v < r[0]) r[0] = v;
+    else if (v > r[1]) r[1] = v;
+  };
+  for (const p of grupo) { sumar(filas, (p / w) | 0, p % w); sumar(columnas, p % w, (p / w) | 0); }
+  const largo = (m: Map<number, [number, number]>): number => { let t = 0; for (const [a, b] of m.values()) t += b - a + 1; return t; };
+  return grupo.length < 0.85 * Math.max(largo(filas), largo(columnas));
+}
+
+/**
  * Inunda desde los bordes. 1 es fondo. Los huecos encerrados del color del fondo también son fondo (el centro de una O),
  * salvo que sean letras caladas: una mancha de tinta con tres huecos o más es un sello con letras blancas adentro, y esos
- * huecos se quedan. Una letra tiene dos huecos como mucho (la B, el 8).
+ * huecos se quedan. Una letra tiene dos huecos como mucho (la B, el 8). Con uno o dos también se quedan si la mancha es una
+ * figura llena (un cuadrado, un disco) y lo de adentro tiene entradas: es el ícono de una marca con su inicial. Y lo que está
+ * adentro de un hueco que se queda, también se queda.
+ *
+ * `abierta`: la figura principal quedó con un hueco abierto. Puede ser su dibujo (un triángulo, una cruz) y no el centro de
+ * una letra gruesa, y por la forma no se distinguen: `vestir` la deja sobre el color con que vino.
  */
-export function inundar(im: Imagen, F: Fondo): { M: Uint8Array; D: Float32Array } {
+export function inundar(im: Imagen, F: Fondo): { M: Uint8Array; D: Float32Array; abierta: boolean } {
   const { d, w, h } = im, N = w * h, D = new Float32Array(N), M = new Uint8Array(N), cola = new Int32Array(N);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -298,34 +320,59 @@ export function inundar(im: Imagen, F: Fondo): { M: Uint8Array; D: Float32Array 
   // La tinta, en manchas: lo que no es fondo ni un hueco que cuenta.
   const tinta = new Int32Array(N);
   const cuenta = (v: number): boolean => !!hueco[v] && grupos[hueco[v]! - 1]!.vale;
+  // La primera no es ninguna: un hueco que no toca tinta cuenta en ella. `adentro` es el hueco que rodea a cada una, o 0.
+  const manchas: Mancha[] = [{ x0: 0, y0: 0, x1: 0, y1: 0, n: 0 }], adentro = [0];
   let n = 0;
   if (!F.dos && grupos.length) {
     const pila: number[] = [];
     for (let s = 0; s < N; s++) {
       if (M[s] || tinta[s] || cuenta(s)) continue;
+      const c: Mancha = { x0: w, y0: h, x1: 0, y1: 0, n: 0 };
+      manchas.push(c);
+      adentro.push(s >= w ? hueco[s - w]! : 0);
       tinta[s] = ++n;
       pila.push(s);
       while (pila.length) {
-        const p = pila.pop()!;
+        const p = pila.pop()!, x = p % w, y = (p / w) | 0;
+        c.n++;
+        if (x < c.x0) c.x0 = x;
+        if (x > c.x1) c.x1 = x;
+        if (y < c.y0) c.y0 = y;
+        if (y > c.y1) c.y1 = y;
         for (const v of vecinos(p, w)) if (v >= 0 && v < N && !M[v] && !tinta[v] && !cuenta(v)) { tinta[v] = n; pila.push(v); }
       }
     }
   }
-  const cuantos = new Map<number, number>();
+  const suyos = new Map<number, typeof grupos>();
   const de = (g: { grupo: number[] }): number => {
     for (const p of g.grupo) for (const v of vecinos(p, w)) if (v >= 0 && v < N && tinta[v]) return tinta[v]!;
     return 0;
   };
-  for (const g of grupos) if (g.vale && !F.dos) { g.de = de(g); cuantos.set(g.de, (cuantos.get(g.de) ?? 0) + 1); }
+  for (const g of grupos) {
+    if (!g.vale || F.dos) continue;
+    const L = suyos.get((g.de = de(g)));
+    if (L) L.push(g);
+    else suyos.set(g.de, [g]);
+  }
+  // De afuera hacia adentro: la mancha que rodea a otra empieza más arriba, así que su número es menor.
+  const quedan = new Set<number>(), toda = manchas.reduce((t, c) => t + c.n, 0);
+  let abierta = false;
+  for (const [id, L] of [...suyos].sort((x, y) => x[0] - y[0])) {
+    const c = manchas[id]!, afuera = adentro[id]!, llena = L.reduce((t, g) => t + g.grupo.length, c.n);
+    // Con sus huecos llena casi toda su caja (un hexágono, 0,75) y es más tinta que hueco: un aro con el nombre adentro no lo es.
+    const figura = id > 0 && llena > 0.7 * (c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1) && c.n > 0.7 * llena;
+    if (L.length > 2 || (afuera && quedan.has(grupos[afuera - 1]!.de ?? 0)) || (figura && L.some((g) => conEntradas(g.grupo, w)))) quedan.add(id);
+    else if (figura && c.n > toda / 2) abierta = true;
+  }
   for (const g of grupos) {
     if (!g.vale) continue;
     if (F.dos) {
       const q = g.claros / g.grupo.length;
       if (q < 0.2 || q > 0.8) continue;
-    } else if ((cuantos.get(g.de ?? 0) ?? 0) > 2) continue;
+    } else if (quedan.has(g.de ?? 0)) continue;
     for (const p of g.grupo) M[p] = 1;
   }
-  return { M, D };
+  return { M, D, abierta };
 }
 
 interface Mancha { x0: number; y0: number; x1: number; y1: number; n: number }
@@ -427,6 +474,15 @@ export function elegirPlaca(tinta: Tinta, colores: string[], fondoOriginal: stri
   if (c && Math.max(b, o) < 0.75) return c;
   if (Math.max(b, o) < 0.75 && salva(tinta, MEDIO) >= 0.8) return MEDIO;
   return b >= o ? BLANCO : OSCURO;
+}
+/**
+ * La tinta, sus colores y la placa con que sale sola. Una figura que quedó con un hueco abierto (`inundar`) va sobre el color
+ * con que vino: sin fondo, o sobre otra placa, lo blanco de adentro tomaría el color de lo que pasa por detrás.
+ */
+export function vestir(tinta: Tinta, fondoOriginal: string | null, conColor: boolean, abierta: boolean): Pick<Preparado, "info" | "colores" | "placa"> {
+  const colores = coloresDe(tinta, conColor ? fondoOriginal : null);
+  if (!abierta || !fondoOriginal) return { info: tinta, colores, placa: elegirPlaca(tinta, colores, fondoOriginal, conColor) };
+  return { info: { ...tinta, propia: false }, colores, placa: conColor || !parecidos(fondoOriginal, BLANCO) ? fondoOriginal : BLANCO };
 }
 export type ClaseDeFondo = "sin" | "blanco" | "oscuro" | "gris" | "color" | "vino";
 /**
@@ -1215,12 +1271,12 @@ function* acomodar({ src, w, h, vectorial }: Abierta, hecho: (c: Lienzo) => Lien
   for (let p = 0; p < N; p++) if (dd[p * 4 + 3]! < 16) huecos++;
   const alfa = huecos / N > 0.004;
   if (huecos / N > 0.9995) throw new LogoError("vacia");
-  let F: Fondo | null = null, M: Uint8Array | null = null, D: Float32Array | null = null;
+  let F: Fondo | null = null, M: Uint8Array | null = null, D: Float32Array | null = null, abierta = false;
   if (alfa) {
     M = new Uint8Array(N);
     for (let p = 0; p < N; p++) M[p] = dd[p * 4 + 3]! < 12 ? 1 : 0;
   } else if ((F = medirFondo(im))) {
-    ({ M, D } = inundar(im, F));
+    ({ M, D, abierta } = inundar(im, F));
     yield;
     // Segunda pasada con todo el fondo encontrado: la luz despareja se entiende mejor con más puntos.
     if (F.m) {
@@ -1232,7 +1288,7 @@ function* acomodar({ src, w, h, vectorial }: Abierta, hecho: (c: Lienzo) => Lien
       }
       if (pts.length > 60) {
         conModelo(F, ajustar(pts));
-        ({ M, D } = inundar(im, F));
+        ({ M, D, abierta } = inundar(im, F));
       }
     }
     let n = 0;
@@ -1252,10 +1308,10 @@ function* acomodar({ src, w, h, vectorial }: Abierta, hecho: (c: Lienzo) => Lien
   soltar(chica);
   yield;
   const k2 = Math.min(1, 260 / Math.max(tinta.width, tinta.height)), chico = hecho(achicar(tinta, 0, 0, tinta.width, tinta.height, tinta.width * k2, tinta.height * k2));
-  const info = mirarTinta(datos(chico)), lab = F ? oklab(...aRGB(F.color)) : null;
+  const lab = F ? oklab(...aRGB(F.color)) : null;
   const conColor = !!F && !F.dos && !!lab && (Math.hypot(lab[1], lab[2]) > 0.045 || lab[0] < 0.45);
+  const { info, colores, placa: placaSola } = vestir(mirarTinta(datos(chico)), F ? F.color : null, conColor, abierta);
   soltar(chico);
-  const colores = coloresDe(info, conColor && F ? F.color : null), placaSola = elegirPlaca(info, colores, F ? F.color : null, conColor);
   yield;
   // Las letras se buscan sobre la placa que sale sola, en una copia de 480 px: lo que ahí se lee es lo que se va a leer.
   const kl = Math.min(1, LIMITE.letras / Math.max(tinta.width, tinta.height)), paraLetras = hecho(achicar(tinta, 0, 0, tinta.width, tinta.height, tinta.width * kl, tinta.height * kl));

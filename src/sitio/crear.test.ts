@@ -18,7 +18,7 @@ const abiertos: Creador[] = [];
 const guardado: string[] = [];
 
 /** El creador de verdad, con lo de afuera de mentira. `enMano`: el premio se escribe y se entrega en el evento. */
-function creador(cambios: Partial<FormularioDeCampana> = {}, enMano = false): HTMLElement {
+function creador(cambios: Partial<FormularioDeCampana> = {}, enMano = false, mas: Partial<DepsDelCreador> = {}): HTMLElement {
   const raiz = document.createElement("div"), f = { ...formularioInicial("America/La_Paz", "abcd"), nombre: "Alcancía Andina", paso: 2 as const, visitado: 2 as const, ...cambios };
   document.body.append(raiz);
   const almacen = { getItem: () => JSON.stringify(f), setItem: (_k: string, v: string) => void guardado.push(v), removeItem: () => undefined } as unknown as Storage;
@@ -27,7 +27,7 @@ function creador(cambios: Partial<FormularioDeCampana> = {}, enMano = false): HT
     tx: dice, dic: (_l, k) => dice(k), idioma: () => "es", ahora: () => Date.UTC(2026, 11, 20, 15), zona: "America/La_Paz", almacen, demo: false, sufijo: () => "abcd",
     achicar: async () => null, leerArchivo: async () => "", validar: async () => ({ ok: true }) as never, descargar: nada, compartir: null, costo: () => null, origen: "https://tinkazo.app", tema: null,
     modo: { nueva: enMano ? "personas-en-mano" : "personas-dolares", archivoConDolares: true },
-    cuadro: nada, esperar: (f2) => { f2(); return nada; }, escala: () => nada,
+    cuadro: nada, esperar: (f2) => { f2(); return nada; }, escala: () => nada, ...mas,
   };
   abiertos.push(montarCreador(raiz, deps));
   return raiz;
@@ -171,6 +171,40 @@ describe("el premio en dólares", () => {
   it("todos los montos de siempre siguen, con el mismo nombre", () => {
     creador();
     expect([...ventana().querySelectorAll(".ccp-monto")].map((b) => b.textContent)).toEqual(["5", "10", "20", "40", "50", "100", "200", "Otro"]);
+  });
+});
+
+describe("lo que una empresa entiende al entrar", () => {
+  beforeEach(prender);
+  afterEach(() => vi.unstubAllEnvs());
+  it("el primer paso dice qué es, pegado al título y antes de lo que se llena, y los otros no lo repiten", () => {
+    creador({ paso: 1 });
+    expect($(".ccp-que-es").textContent).toBe("Tu gente se anota gratis con tu QR y el sorteo sale con tu marca.");
+    expect($("#ccp-titulo").nextElementSibling).toBe($(".ccp-que-es"));
+    expect($(".ccp-que-es").nextElementSibling).toBe($(".ccp-cuerpo"));
+    document.body.innerHTML = "";
+    creador();
+    expect(document.querySelector(".ccp-que-es")).toBeNull();
+  });
+
+  it("donde se elige el premio dice que son dólares digitales y qué es uno", () => {
+    creador();
+    expect($("#cr-ventana-t").textContent).toBe("Cada persona que gana se lleva, en dólares digitales");
+    expect($(".ccp-dolar").textContent).toBe("Un dólar digital equivale a un dólar. Quien gana lo recibe en su cuenta de Tinkazo o en otra app.");
+    $("#ccp-monto-40").click();
+    expect($("#cr-elegir").textContent).toContain("Cada persona que gana se lleva40 dólares digitales");
+  });
+
+  it("quien quiere sortear un producto tiene a dónde ir, y con el premio en mano a un toque no hace falta", () => {
+    creador();
+    const enlace = $<HTMLAnchorElement>("#ccp-producto");
+    expect(enlace.textContent).toBe("¿Tu premio es un producto? Sortealo con tu lista.");
+    expect(enlace.getAttribute("href")).toBe("/sorteo-para-eventos.html");
+    expect(readFileSync(resolve("sorteo-para-eventos.html"), "utf8")).toContain("<main");
+    document.body.innerHTML = "";
+    creador({}, false, { pasarDeModo: { aEnMano: "/crear-campana.html?identidad=persona", aDolares: "/crear-campana.html" } });
+    expect(document.querySelector("#ccp-producto")).toBeNull();
+    expect(document.querySelectorAll("#ccp-pasar-modo")).toHaveLength(1);
   });
 });
 

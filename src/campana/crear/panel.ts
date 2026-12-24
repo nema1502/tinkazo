@@ -879,6 +879,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     return a;
   }
 
+  /**
+   * Sin la campaña con premio en mano, a quien quiere sortear un producto se le dice dónde: la herramienta, con su lista. Con un
+   * archivo abierto el premio ya está elegido y no va.
+   */
+  function enlaceDelProducto(): HTMLAnchorElement | null {
+    if (deps.pasarDeModo || deps.demo || f.conservado !== null || f.origen !== null) return null;
+    const a = el("a", "ccp-enlace ccp-producto", tx("ccPremioProducto"));
+    a.href = "/sorteo-para-eventos.html";
+    a.id = "ccp-producto";
+    a.addEventListener("click", guardarYa);
+    return a;
+  }
+
   /** Cuánta gente se anota, con botones: solo cuando lo que se arma paga el evento. Dice lo que cuesta cada tamaño. */
   function selectorDeTamano(cobro: CobroDelEvento): HTMLElement {
     const bloque = el("div", "ccp-campo ccp-tamano");
@@ -902,7 +915,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function paso2(): HTMLElement {
     if (f.premioEnMano !== undefined) return paso2EnMano(f.premioEnMano);
     const b = el("div", "ccp-cuerpo");
-    b.append(el("p", "ccp-rotulo", tx("ccCadaUno")));
+    b.append(el("p", "ccp-rotulo", tx("ccCadaUnoDolares")));
     const montos = el("div", "ccp-montos");
     for (const m of MONTOS) {
       const boton1 = boton(String(m), "ccp-monto", () => cambiar({ t: "monto", valor: m }), `ccp-monto-${m}`);
@@ -927,6 +940,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       );
       b.append(filaOtro);
     }
+    b.append(el("p", "ccp-linea ccp-dolar", tx("ccQueEsDolar")));
     b.append(cuantosGanan());
     // Sin monto elegido no se muestra un monto inventado: el renglón queda vacío hasta que se elija.
     const resumen = el("p", f.monto === null ? "ccp-premio ccp-muestra" : "ccp-premio", f.monto === null ? "" : premiosTexto(premios(), deps.idioma()));
@@ -939,7 +953,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         el("p", "ccp-total", fmt("ccTotal", { total: String(costo.premios), n: String(f.ganan), monto: String(f.monto) })),
       );
     }
-    const pasar = enlaceDeModo();
+    const pasar = enlaceDeModo() ?? enlaceDelProducto();
     if (pasar) b.append(pasar);
     return b;
   }
@@ -1796,7 +1810,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       titulo.id = "ccp-titulo";
       titulo.tabIndex = -1;
       const cuerpo = [paso1, paso2, paso3, paso4, paso5, paso6][f.paso - 1]?.() ?? el("div");
-      seccion.append(titulo, cuerpo);
+      seccion.append(titulo);
+      // Lo primero que lee una empresa que recién llega: qué es esto. Pegado al título y no en el cuerpo, que en la compu ya entra justo.
+      if (f.paso === 1) seccion.append(el("p", "ccp-linea ccp-que-es", tx("ccQueEs")));
+      seccion.append(cuerpo);
       const montos = seccion.querySelector<HTMLElement>(".ccp-montos:not(.ccp-agregar):not(.ccp-pestanas-bases)");
       if (montos) {
         montos.id = "ccp-monto";

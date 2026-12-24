@@ -111,6 +111,11 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op::after { con
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-tit { font-size: 16px; font-weight: 800; }
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op:not([aria-pressed="true"], :hover, :focus-visible) .modo-tit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px) { body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op .modo-tit { position: static !important; width: auto !important; height: auto !important; clip-path: none !important; } }
+/* En una compu chica los tres modos van con su palabra, y los dos botones del costado solo con su dibujo: con todo escrito, un nombre largo tapaba el último modo. */
+@media (min-width: 1240px) and (max-width: 1439px) {
+  body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }
+  body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); }
 
 .mu-nivel { position: relative; width: 100%; max-width: 720px; margin-top: 8px; text-align: center; }
@@ -192,6 +197,12 @@ body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze.lista::after { c
 body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze:is(:disabled, [data-freno-mesa="1"]) { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 8px 0 var(--mu-canto); cursor: default; }
 /* Lo que frena o lo que falló se lee arriba de la tecla, sobre su propio fondo. */
 body[data-mundo-vivo] main #sec-participants #momento-mesa :is(.momento-freno, .mesa-linea, .txstatus, .red-estado, .sellar-modo, .sellar-resumen:not(.sr-only), .terminos-al-sellar, .amigo-privacidad-fila):not(:empty) { margin: 8px 0; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; }
+/* La cuenta de Prueba en cero: la caja que sale sola no se ve, porque la tecla la carga y dice si no pudo. La que se pidió va corta. */
+body[data-mundo-vivo] main #sec-participants #fund-box.sola { display: none !important; }
+body[data-mundo-vivo] main #sec-participants #fund-box.corta { margin: 8px 0; padding: 12px 14px 16px; border: 0; border-radius: 14px; background: var(--mu-vidrio); text-align: center; }
+body[data-mundo-vivo] main #sec-participants #fund-box.corta :is(h3, p) { margin: 0 0 6px; color: var(--mu-tinta); line-height: 1.3; }
+body[data-mundo-vivo] main #sec-participants #fund-box.corta button { width: 100%; min-height: 50px; margin: 4px 0 0; border: 0; border-radius: 13px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); font-size: 17px; font-weight: 800; }
+body[data-mundo-vivo] main #sec-participants #fund-box.corta button:disabled { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 4px 0 var(--mu-canto); }
 .mu-junto { width: fit-content; max-width: 100%; margin: 0 0 10px; padding: 9px 14px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 16px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
 .mu-junto:empty { margin: 0; padding: 0; }
 .mu-junto:has(> button) { padding: 0; }
@@ -211,6 +222,9 @@ body[data-mundo-vivo] main #sec-participants #grab-anterior { margin-top: var(--
 body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top: var(--mu-bajo, 0px); }
 /* Así la escena puede no entrar, sobre todo con los dos avisos en un celular: la tecla queda pegada abajo, a la vista. */
 body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0; z-index: 3; }
+
+/* En el ejemplo, Tu gente ofrece una sola cosa y ocupa toda la fila (las otras están en ventanas.css). */
+.mu-formas > #mundo-mi-lista { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
 
 /* ---------------------------------------------------------------- la tablet y la compu */
 @media (min-width: 700px) {

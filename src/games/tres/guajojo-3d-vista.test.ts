@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { writeStory } from "../drama";
 import { escucharAlJuego } from "../para-el-video";
 import { llenarEntrada } from "../pixi/guajojo-entrada";
-import { T_AMANECER, planGuajojo, xDe, type Datos } from "../pixi/guajojo-plan";
+import { cajaDeCabezaDelAve } from "../pixi/guajojo-nombres";
+import { T_AMANECER, filaDeMarcas, planGuajojo, xDe, type Datos } from "../pixi/guajojo-plan";
+import { MARCADOR, MARCAS_MAX, medidasMarcador, reservaDeMarcas } from "../pixi/kit/marcador";
 import { altoCartelDe, centroCartel } from "../pixi/stage-cartel";
 import { azarDe, sembrar } from "../pixi/kit/azar";
 import { fabricaGuajojo } from "./guajojo-3d";
-import { ALTO_AVE, HUNDIDO, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
+import { ALTO_AVE, HUNDIDO, ID_AVE, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
 import { aplicarPose, type Pose3D } from "./camara";
 import type { ConFiesta } from "./fiesta";
 import { crearFiesta } from "./fiesta/escena";
@@ -578,6 +580,40 @@ describe("cuando quedan pocos", () => {
         expect(punta, `${w}x${h}, ${n} personas, a los ${tau}`).toBeGreaterThan((centroCartel(ph, k, h, parada) + ph / 2 + 10 * k) / h);
       }
     }
+  });
+});
+
+describe("las marcas del contador, a lo ancho", () => {
+  it("quedan en su esquina: ningún ojo ni el pico del ave les pasa por detrás en toda la noche", () => {
+    const v = new Vector3();
+    let pisaba = 0;
+    for (const [w, h] of [[1920, 1080], [1366, 768], [1180, 820], [1024, 768], [844, 390]] as const) {
+      const n = 24, d = datosDe(n, [4], 1), s = sala(d), k = h / 720, y = 82 + MARCADOR.y * k + medidasMarcador(k).alto + 8 * k;
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      const lado = filaDeMarcas({ w, retrato: false }), placa = reservaDeMarcas(n, k, w, lado?.ancho, lado?.filas), antes = reservaDeMarcas(n, k, w);
+      expect(placa.ancho, `${w}x${h}`).toBeGreaterThan(0);
+      for (let t = 0; t < d.tAmanecer0; t += 0.5) {
+        s.en(t, w, h);
+        s.motor.camara.updateMatrixWorld(true);
+        const q = s.cabeza(ID_AVE), cae = (alto: number): { x: number; y: number } => {
+          v.set(q.x, alto, q.z).project(s.motor.camara);
+          return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+        }, arriba = cae(q.y), ave = cajaDeCabezaDelAve({ x: arriba.x, y: arriba.y, alto: cae(q.pie).y - arriba.y });
+        const tapa = (m: { ancho: number; alto: number }): boolean => MARCADOR.x * k + m.ancho > ave.x && y < ave.y + ave.h && y + m.alto > ave.y;
+        expect(tapa(placa), `${w}x${h} a los ${t.toFixed(1)}: hasta ${(MARCADOR.x * k + placa.ancho).toFixed(0)}, y el ave desde ${ave.x.toFixed(0)}`).toBe(false);
+        if (tapa(antes)) pisaba++;
+      }
+    }
+    // En un solo renglón sí la tapaban: la prueba mira donde hay que mirar.
+    expect(pisaba).toBeGreaterThan(0);
+  });
+
+  it("entran las de todos hasta el tope, y en una pantalla parada van como siempre", () => {
+    for (const [w, h] of [[1920, 1080], [1366, 768], [1024, 768], [844, 390], [667, 375]] as const) {
+      const lado = filaDeMarcas({ w, retrato: false })!;
+      for (let n = 2; n <= MARCAS_MAX; n++) expect(reservaDeMarcas(n, h / 720, w, lado.ancho, lado.filas).ancho, `${n} en ${w}x${h}`).toBeGreaterThan(0);
+    }
+    expect(filaDeMarcas({ w: 390, retrato: true })).toBeNull();
   });
 });
 

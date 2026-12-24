@@ -184,6 +184,27 @@ describe("el juego que se queda para la fiesta", () => {
     expect(frame).toHaveBeenCalledTimes(antes + 1);
   });
 
+  it("sin la placa el lienzo no se ve: detrás va la noche y no la página, hasta que vuelve o sigue la escena de siempre", () => {
+    const { h } = juego(), uno = document.getElementById("capa")!, todos = document.createElement("div"), lienzo = document.getElementById("tres-canvas")!;
+    const se = (que: string): boolean => lienzo.dispatchEvent(new Event(que, { cancelable: true })), detras = (de: HTMLElement): string => de.style.backgroundColor;
+    h.llega({ t: 1 });
+    const f = mundoAnotado()!.abrir(GANA, "sapo")!;
+    f.alojar(uno);
+    f.cuadro(1, EN);
+    h.seQueda();
+    expect(detras(uno)).toBe("");
+    se("webglcontextlost");
+    expect(detras(uno)).not.toBe("");
+    se("webglcontextrestored");
+    expect(detras(uno)).toBe("");
+    // Se pierde y en el medio pasa a la pantalla de todos juntos.
+    se("webglcontextlost");
+    f.alojar(todos);
+    expect(detras(todos)).not.toBe("");
+    f.soltar();
+    expect(detras(todos)).toBe("");
+  });
+
   it("si el último cuadro, al cerrar el estadio, no se puede dibujar, también le avisa", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { h, frame } = juego(), alCaer = vi.fn();

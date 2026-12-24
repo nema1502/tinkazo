@@ -60,8 +60,8 @@ export const MUCHOS = 500;
 const DE_A = 4, JUNTOS = 8, RAPIDA = 24, LARGA = 60;
 /** Si dos veces moldear a alguien tarda más que lo primero, los que siguen van con menos detalle. Y si en la prueba cada uno lleva más que lo segundo, los de la lista no van. Un aparato flojo tiene el doble: va con menos detalle desde el principio, y de a uno y con la página quieta no traba a quien escribe. */
 const JUSTO_AL_MOLDEAR = 110, LENTO_POR_CABEZA = 160;
-/** Si dejaron de ir porque la placa falló o el 3D no bajó, cuándo se vuelve a probar, en ms. */
-const OTRA_VEZ_MS = 60_000;
+/** Si dejaron de ir porque la placa falló o el 3D no bajó, cuándo se vuelve a probar, en ms: casi siempre es de un momento, así que las primeras veces es pronto. */
+const OTRA_VEZ_MS = [4_000, 12_000, 60_000] as const;
 /** Hasta cuánto se puede seguir sin soltar la página, en ms. */
 const CORTO = 6;
 /** Cuánto se guarda el contexto sin nada que hacer. */
@@ -78,7 +78,7 @@ interface Turno {
 }
 
 const cola = new Map<string, Turno>();
-let estudio: Estudio | null = null, noVan = false, de = DE_A, justos = 0, pasadas = 0, fallas = 0, aperturas = 0, lentas = 0;
+let estudio: Estudio | null = null, noVan = false, de = DE_A, justos = 0, pasadas = 0, fallas = 0, dejadas = 0, aperturas = 0, lentas = 0;
 /** Los de la primera pasada, hasta saber si el aparato llega: nadie ve media lista con retrato y media sin él. */
 let retenidos: ((van: boolean) => void)[] = [];
 /** Hay una pasada pedida o en curso. */
@@ -259,7 +259,7 @@ const quieta = (ya: boolean, sin = 30): Promise<void> => new Promise((listo) => 
 /** Los de la lista no van más, o por un rato: quienes esperaban siguen como estaban. */
 function dejar(vuelven = true): void {
   noVan = true;
-  if (vuelven) setTimeout(() => (noVan = false), OTRA_VEZ_MS);
+  if (vuelven) setTimeout(() => (noVan = false), OTRA_VEZ_MS[Math.min(dejadas++, OTRA_VEZ_MS.length - 1)]);
   const quedan = [...cola.values()];
   cola.clear();
   soltarElEstudio();
@@ -277,7 +277,10 @@ function esperarQueBaje(): void {
     sinBajar = false;
     seguir();
   });
-  if (!sinBajar) dejar();
+  if (sinBajar) return;
+  // Acá ya se esperó más de un minuto entre una y otra: la próxima, con el aire más largo.
+  dejadas = OTRA_VEZ_MS.length;
+  dejar();
 }
 
 /** El aparato va lento: nadie sigue con su retrato, tampoco quien ya lo tenía. Media lista de cada uno se vería rota. */
@@ -338,7 +341,7 @@ async function pasada(): Promise<void> {
   }
   const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ clave, vista, pose: op.pose, hora: op.hora, oro: op.oro })), dibuja, fino()), tardo = performance.now() - antes;
   if (hechos.some((h) => !h)) return fallo();
-  fallas = 0;
+  fallas = dejadas = 0;
   van.forEach(({ llave, clave, op, avisar: suyos }, i) => {
     // Mientras se moldeaba, otro lo pudo pedir de nuevo.
     const r = hechos[i] ?? null, h = r && dibuja !== lado ? achicar(r, clave) : r, avisar = cola.get(llave)?.avisar ?? suyos;

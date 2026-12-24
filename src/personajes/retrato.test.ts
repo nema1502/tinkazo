@@ -232,13 +232,21 @@ describe("los retratos", () => {
     expect(banco.pasadas.at(-1)?.fino).toBe(true);
   });
 
-  it("si la placa falló, al rato se vuelve a probar: no queda dicho que no para siempre", async () => {
-    banco.sinPlaca = 2;
+  it("si la placa falló, enseguida se vuelve a probar, y si sigue mal cada vez con más aire: no queda dicho que no para siempre", async () => {
     const espera = vi.spyOn(globalThis, "setTimeout");
-    expect(await m.pedirRetratos(nombres(2))).toEqual([null, null]);
-    expect(m.hayRetratos()).toBe(false);
-    const vuelve = espera.mock.calls.find(([, ms]) => ms === 60_000)?.[0] as () => void;
-    vuelve();
+    // La primera vez se prueba dos veces seguidas antes de dejarlos, y después de a una.
+    const falla = async (ms: number, veces = 1): Promise<void> => {
+      banco.sinPlaca = veces;
+      espera.mockClear();
+      expect(await m.pedirRetratos(nombres(2))).toEqual([null, null]);
+      expect(m.hayRetratos()).toBe(false);
+      const vuelve = espera.mock.calls.find(([, cuanto]) => cuanto === ms)?.[0] as () => void;
+      vuelve();
+    };
+    await falla(4_000, 2);
+    await falla(12_000);
+    await falla(60_000);
+    await falla(60_000);
     expect((await m.pedirRetratos(nombres(2))).every(Boolean)).toBe(true);
   });
 

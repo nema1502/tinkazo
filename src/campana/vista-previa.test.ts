@@ -7,6 +7,7 @@ import type { Lang } from "../idioma";
 import { network } from "../stellar/config";
 import type { BaseDelCelular } from "./conectar";
 import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_CREAR_CAMPANA } from "./textos-crear";
 import { montarVistaPrevia, type OpcionesDeLaVista } from "./vista-previa";
 import { VISTA_PREVIA, type MensajeDeVista } from "./vista-protocolo";
 
@@ -372,5 +373,13 @@ describe("la hoja de la vista", () => {
       expect(css, clase).toContain(clase);
     }
     expect(css).toMatch(/body\.cmp-vista \.langs \{ display: none; \}/u);
+  });
+
+  it("sin monto elegido la caja del premio dice Tu premio, en los dos idiomas, y nunca queda vacía", () => {
+    expect(css).not.toContain("visibility: hidden");
+    // El monto inventado no se ve, y las palabras son las del armado.
+    expect(css).toMatch(/\.cmp-muestra-premio \.cmp-premio-texto \{ font-size: 0; opacity: 0\.75; \}/u);
+    expect(css).toContain(`.cmp-muestra-premio .cmp-premio-texto::before { content: "${TEXTOS_CREAR_CAMPANA.es.ccMuestraPremio}";`);
+    expect(css).toContain(`.cmp-muestra-premio:lang(en) .cmp-premio-texto::before { content: "${TEXTOS_CREAR_CAMPANA.en.ccMuestraPremio}"; }`);
   });
 });

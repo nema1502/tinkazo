@@ -46,6 +46,20 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
 
+describe("las marcas de la piñata", () => {
+  it.each([[1920, 1080, 1.5, false], [1366, 768, 768 / 720, false], [844, 390, 390 / 720, false], [390, 844, 390 / 420, true]] as const)("en %ix%i, a lo ancho, no salen de su esquina", async (w, hAlto, k, parada) => {
+    const gente = Array.from({ length: 24 }, (_, i) => `Persona ${i + 1}`), hud = new Container();
+    h.estadio = Object.assign(estadio(7) as object, { hud, sw: () => w, sh: () => hAlto, u: () => k, portrait: () => parada });
+    await pinataPixi(gente, [2], { randomness: "ab".repeat(32) } as unknown as Beacon, () => undefined);
+    corre(1);
+    // El contador es lo único con tres partes: su caja, el texto y la fila de marcas.
+    const marcas = hud.children.find((c) => c.children.length === 3)?.children[2]?.getLocalBounds();
+    expect(marcas?.width, "la fila está").toBeGreaterThan(0);
+    if (parada) expect(marcas?.width).toBeGreaterThan(w * 0.5);
+    else expect(marcas?.width).toBeLessThan(w * 0.28);
+  });
+});
+
 describe("saltar la piñata", () => {
   // Al principio, mientras le dan vueltas, con los palos en marcha y cerca del final, con uno y con varios que salen.
   it.each([[0, [2]], [0.5, [2]], [2, [2]], [4, [2]], [7, [2]], [4, [2, 5]]] as const)("a los %s segundos, lo último que se dice es quién ganó", async (cuando, ganan) => {

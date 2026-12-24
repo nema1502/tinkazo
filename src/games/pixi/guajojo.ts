@@ -9,7 +9,7 @@ import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { MARCADOR } from "./kit/marcador";
 import { mountPixi } from "./stage";
 import {
-  Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, geoDe, miradaDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
+  Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, filaDeMarcas, geoDe, miradaDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
   type Ciclo, type Datos, type Geo,
 } from "./guajojo-plan";
 import { albaDe, llenarEntrada, ojosDe, oscuroDe } from "./guajojo-entrada";
@@ -578,7 +578,7 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
   /** Cuánto se corre cada nombre para no taparle la cara a otra persona, en píxeles. */
   const corre = new Map<number, { x: number; y: number }>();
   // Ningún nombre tapa la cara del ave ni el contador.
-  const reserva = reservaDeMarcas(k.nombres.length, S.u(), p.w);
+  const esquina = filaDeMarcas(p), reserva = reservaDeMarcas(k.nombres.length, S.u(), p.w, esquina?.ancho, esquina?.filas);
   // El contador lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas: se reserva lo que miden de verdad, desde donde
   // el kit lo pone (`S.top() + 10u`, con su sombra), y no una altura de ojo.
   const contador = { x: 0, y: S.top() + MARCADOR.y * S.u(), width: MARCADOR.x * S.u() + Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), k.nombres.length, { de: k.txt("marcadorDe"), cuantos: k.nombres.length }), S.u()) + 5 * S.u(), reserva.ancho), height: medidasMarcador(S.u()).alto + 5 * S.u() + reserva.alto };

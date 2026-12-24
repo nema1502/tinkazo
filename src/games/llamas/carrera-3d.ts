@@ -8,7 +8,7 @@ import { guirnalda } from "../navidad";
 import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D, type Ajustes3D } from "../tres/calidad";
 import type { ConFiesta } from "../tres/fiesta";
 import { crearFiesta } from "../tres/fiesta/escena";
-import { medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
+import { esconderSinPlaca, medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
 import { crearNavidad3D } from "./carrera-navidad-3d";
 import { Cajas, armarBanderines, armarCampo, armarCharcos, armarPirca, geoRoca, type Campo3D } from "./carrera-3d-altiplano";
 import { COSTADO, DE_PIE, alCostadoDeLaMeta, alCostadoDelPorton, armarAndenes, fondoDe, ocupa } from "./carrera-3d-costado";
@@ -290,6 +290,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     o.alNoAlcanzar(motivo, gobernador.nivel);
   };
   const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
+  // El lienzo de una caja lo mira quien la arma.
+  const velo = caja ? null : esconderSinPlaca(canvas);
   /** Lo que se dibuja en este equipo: la sombra de verdad, cuántas matas y cuánto polvo. Cambia si el gobernador baja de nivel. */
   let ajustes: Ajustes3D = caja ? caja.ajustes : arranque.ajustes;
   let aplicarAjustes = (): void => {};
@@ -305,6 +307,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   const medidor = medirCuadros(gobernador);
   suelta.unshift(() => {
     soltarVigia();
+    velo?.soltar();
     medidor.soltar();
   });
 
@@ -950,6 +953,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       }
       renderer.render(escena, camara);
     }
+    velo?.pintado();
     deshacer?.();
     if (festejo?.armando()) medidor.saltar();
     if (noAlcanza) avisar("lento");
@@ -1079,6 +1083,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       if (!caja) soltarLoAdelantado();
       // Antes de soltar el contexto a propósito, que también avisa la pérdida.
       soltarVigia();
+      velo?.soltar();
       medidor.soltar();
       avisado = true;
       festejo?.soltar();

@@ -214,6 +214,12 @@ export function proyectar(g: Geo, x: number, z: number): { x: number; y: number;
   return { x: g.cx + x * g.mitad * s, y: g.yH + (g.yPie - g.yH) * s, s };
 }
 
+/**
+ * El lugar de las marcas del contador. A lo ancho, solo la esquina: en un renglón llegaban a media pantalla y le tapaban un ojo y el
+ * pico al guajojó justo cuando canta. En una pantalla parada el ave va más abajo, y quedan como siempre.
+ */
+export const filaDeMarcas = (p: { w: number; retrato: boolean }): { ancho: number; filas: number } | null => (p.retrato ? null : { ancho: p.w * 0.27, filas: 4 });
+
 /** El palo del guajojó: la caja que la cámara guarda en todo cuadro (el palo entero, con los ojos). */
 export function cajaDelPalo(g: Geo): Caja {
   const base = proyectar(g, 0, Z_PALO);
@@ -850,6 +856,7 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
     // El contador no adelanta el final: se apaga cuando calla el ave por última vez, con dos de pie, y ya no vuelve:
     // si no, el crac de la rival lo pasaba a 1 tres segundos antes del cartel y el cartel solo confirmaba.
     marcadorApagado: ultimoCiclo.tSil0,
+    filaDeMarcas,
     // La coronación de la carrera: el cartel dice quién gana y entra con el golpe, y el relator no repite el nombre encima.
     // Sin penumbra, rayos ni papel picado: el sol que sale, el ave y la pluma ya dicen dónde mirar. El silencio sin latidos espera a que se escuche.
     alCoronar: { sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2, ...(juntos ? { renglonesJuntos: true } : {}) },

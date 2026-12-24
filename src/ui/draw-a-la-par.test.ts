@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOPE_DEL_3D } from "../games/tope-del-3d";
 
 /**
  * La sala lanzada desde la espera en grande sigue la línea de tiempo común (`draw.ts`): trae el número con el pedido que
@@ -162,7 +163,7 @@ describe("la sala lanzada desde la espera, a la hora del ancla", () => {
     // La tarjeta termina a la llegada más 4,4 s (Normal), y el estadio arranca a esa misma hora.
     expect(await h.espera).toEqual({ terminaEn: 50_000 + 4_400 });
     expect(h.horario).toHaveBeenCalledWith({ inicio: 54_400 }, expect.objectContaining({ alCoronar: expect.any(Function) }));
-    // Al 3D se lo espera hasta un segundo después de esa hora, no los ocho segundos contados desde ahora (`topeDel3D`).
+    // Al 3D se lo espera hasta un segundo después de esa hora, no lo de siempre contado desde ahora (`topeDel3D`).
     expect(performance.now() + h.tope).toBeGreaterThan(54_400);
     expect(performance.now() + h.tope).toBeLessThan(54_400 + 1_500);
     h.fin?.();
@@ -189,8 +190,8 @@ describe("la sala lanzada desde la espera, a la hora del ancla", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
     expect(await h.espera).toBeUndefined();
     expect(h.horario).toHaveBeenCalledWith(null, undefined);
-    expect(h.tope).toBeGreaterThan(5_000);
-    expect(h.tope).toBeLessThanOrEqual(8_000);
+    expect(h.tope).toBeGreaterThan(TOPE_DEL_3D - 3_000);
+    expect(h.tope).toBeLessThanOrEqual(TOPE_DEL_3D);
     h.fin?.();
     await sorteo;
   });

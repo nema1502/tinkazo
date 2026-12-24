@@ -1815,7 +1815,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     const bw = counter.width + medidasContador(k).aire, bh = medidasContador(k).alto;
     counter.position.set(bw / 2, bh / 2);
     cajaDelContador(counterBox, bw, bh, k, S.dark ? 0x221a33 : 0xffffff);
-    pintarMarcas(counterMarcas, { total: n, quedan: inRing, k, w: S.sw() });
+    // A lo ancho, la fila de marcas solo ocupa la esquina, como en los demás juegos: en un renglón llegaba a media pantalla.
+    pintarMarcas(counterMarcas, { total: n, quedan: inRing, k, w: S.sw(), ...(S.portrait() ? {} : { anchoMax: S.sw() * 0.27, filasMax: 4 }) });
     // El contador no se tapa: en un celular, con la letra legible, la columna
     // de nombres subía hasta encima de él. Las caras de la gente tampoco.
     const cont = counterRoot.getBounds(), caras = carasALaVista();

@@ -19,6 +19,14 @@ describe("la carrera dibuja el 3D una vez por cuadro", () => {
     expect(carrera).toMatch(/import \{[^}]*\bpasoIntermedio\b[^}]*\} from "\.\.\/en-hora";/);
   });
 
+  it("si se va la placa, su lienzo se esconde como el del motor común, y lo muestra el cuadro que se dibuja después", () => {
+    const tres = fuente("./carrera-3d.ts"), dibuja = tres.indexOf("renderer.render(escena, camara);");
+    expect(tres).toContain("caja ? null : esconderSinPlaca(canvas)");
+    expect(tres.indexOf("velo?.pintado();")).toBeGreaterThan(dibuja);
+    // Antes de soltar la placa a propósito, que también avisa la pérdida.
+    expect(tres.lastIndexOf("velo?.soltar();")).toBeLessThan(tres.lastIndexOf("renderer.forceContextLoss();"));
+  });
+
   it("el gobernador de la carrera mide con la pestaña a la vista, como el de los demás juegos", () => {
     const tres = fuente("./carrera-3d.ts");
     expect(tres).toContain("medirCuadros(gobernador)");

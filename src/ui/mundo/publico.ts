@@ -1,12 +1,12 @@
 import type { Clave } from "../../personajes/clave";
 import { clave } from "../../personajes/clave";
-import { hayRetratos, retratoDeLaLista } from "../../personajes/retrato";
+import { retratoDeLaLista } from "../../personajes/retrato";
 import { figuraSvg } from "../../personajes/svg";
 import { AIRE_DEL_LUGAR, TONOS_DE_LA_FILA } from "../../personajes/tonos";
 import { acomodar, ALTO, ANCHO, multitud, type Acomodo } from "./acomodar";
 import type { Persona } from "./lista";
 import { animar, azar, dibujar, esperar, nodo, quieto } from "./piezas";
-import { esRetrato, mudar, ponerPersona, type EnSuLugar } from "./retratos";
+import { esRetrato, mudar, ponerPersona, puedeLlegar, type EnSuLugar } from "./retratos";
 
 /**
  * La gente parada sobre la tecla (#773), en filas. Respiran, parpadean, saludan y saltan cuando llega alguien. Es un dibujo con su
@@ -73,7 +73,7 @@ export function montarPublico(caja: HTMLElement, op: OpcionesDelPublico): Public
   async function hacerUnGesto(f: HTMLElement, k: Clave | null, gesto: "saluda" | "parpadea"): Promise<void> {
     const cuerpo = f.firstElementChild;
     if (!(cuerpo instanceof HTMLElement)) return;
-    if (esRetrato(cuerpo) || hayRetratos()) {
+    if (esRetrato(cuerpo) || puedeLlegar()) {
       const lado = azar() < 0.5 ? -1 : 1, a = gesto === "saluda" ? 7 : 3;
       return void animar(cuerpo, [0, a, -a * 0.6, a * 0.4, 0].map((g) => ({ transform: `rotate(${lado * g}deg)` })), 760, { easing: "ease-in-out", fill: "none" });
     }

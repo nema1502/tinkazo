@@ -95,7 +95,7 @@ export function ponerFigura(caja: HTMLElement, clave: Clave | null): void {
 /** Cada cuánto se vuelve a pedir un muñeco que no llegó, en ms, y cuántas veces. */
 const OTRA_VEZ_MS = 5000, INSISTE = 15;
 /** Su muñeco puede llegar: ahora, o en un rato si lo que falló fue de un momento. */
-const puedeLlegar = (): boolean => hayRetratos() || (vanLosRetratos() && !seDejaron());
+export const puedeLlegar = (): boolean => hayRetratos() || (vanLosRetratos() && !seDejaron());
 
 /** Su sombra mientras su muñeco puede llegar. Donde no van, su figura en color. */
 function sinRetrato(caja: HTMLElement, clave: Clave | null, aire?: Aire, van = puedeLlegar()): void {

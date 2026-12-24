@@ -96,6 +96,13 @@ export function arranqueCarrera3D(e: Entorno3DCalidad, veniaDe?: Nivel3D): { niv
 }
 
 /**
+ * El navegador del iPhone y del iPad. Contesta 4 núcleos en todo aparato que tenga menos de ocho, también en uno de este año, y con ese 4
+ * todos los iPhone abrían en `baja`, con el 3D a cuadritos. Es un redondeo contra el rastreo y no dice que el aparato sea justo: cuenta
+ * como que no lo dice, y si al final no le alcanza baja el `Gobernador3D`.
+ */
+const redondeaLosNucleos = (): boolean => typeof CSS !== "undefined" && !!CSS.supports?.("-webkit-touch-callout", "none");
+
+/**
  * Lo que dice este equipo, para `nivelInicial3D` y `ajustes3D`. Lo usan el motor del kit (`motor.ts`) y la carrera
  * (`llamas/carrera-3d.ts`), así los equipos medianos abren el 3D más liviano en todos los juegos, con la misma escena.
  */
@@ -124,7 +131,7 @@ export function entornoDelEquipo3D(software: () => boolean = dibujaPorSoftware):
     dpr: window.devicePixelRatio || 1,
     area: (window.innerWidth || 0) * (window.innerHeight || 0),
     memoriaGB: nav.deviceMemory ?? null,
-    nucleos: nav.hardwareConcurrency ?? null,
+    nucleos: nav.hardwareConcurrency === 4 && redondeaLosNucleos() ? null : nav.hardwareConcurrency ?? null,
     software: software(),
     pedido,
     compartir: compartiendo(),

@@ -50,9 +50,20 @@ export function hospedar<E extends { readonly t: number }>(op: { vista(): VistaC
   };
   /** Ya se soltó, y en su lugar quedó el último cuadro. */
   let quieta = false;
+  /**
+   * Sin la placa el lienzo no se ve (`esconderSinPlaca`). Con el estadio cerrado, detrás está la página, que en el tema claro es papel:
+   * mientras dura, detrás va la noche del show (`--sg-noche`, `show.css`).
+   */
+  let aOscuras = false;
+  const deNoche = (si: boolean): void => {
+    aOscuras = si;
+    if (caja) caja.style.backgroundColor = si ? "#171126" : "";
+  };
+  const sinPlaca = (): void => deNoche(true);
   /** La placa volvió con el lienzo en blanco. Con el movimiento apagado nadie más lo dibujaría. */
   const redibujar = (): void => {
     if (mia && ultimo && !mia.cuadro(tau, ultimo)) avisa?.();
+    deNoche(false);
   };
   const mudar = (): void => {
     const c = lienzo();
@@ -75,6 +86,7 @@ export function hospedar<E extends { readonly t: number }>(op: { vista(): VistaC
         return null;
       }
       suyo = lienzo();
+      suyo?.addEventListener("webglcontextlost", sinPlaca);
       suyo?.addEventListener("webglcontextrestored", redibujar);
       mia = {
         cuadro(t: number, en: Encuadre): boolean {
@@ -103,6 +115,7 @@ export function hospedar<E extends { readonly t: number }>(op: { vista(): VistaC
         alojar(donde, alCaer) {
           caja = donde;
           avisa = alCaer;
+          deNoche(aOscuras);
           if (cierre) mudar();
         },
         congelar() {
@@ -122,7 +135,9 @@ export function hospedar<E extends { readonly t: number }>(op: { vista(): VistaC
         soltar() {
           if (!mia) return;
           mia = null;
+          suyo?.removeEventListener("webglcontextlost", sinPlaca);
           suyo?.removeEventListener("webglcontextrestored", redibujar);
+          deNoche(false);
           if (fiestaAbierta()) anotarFiesta(null);
           op.vista()?.festejo?.soltar();
           // Antes de que cierre el estadio, el juego es de él y lo suelta él.

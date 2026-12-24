@@ -834,6 +834,33 @@ describe("tu gente", () => {
     expect(css).toMatch(/\.mu-g-arriba #btn-invitar:not\(\[hidden\]\) \{ display: flex;/);
   });
 
+  it("en el ejemplo no se ofrece sumar gente ni editar la lista, que no se puede: va Sortear con mi lista, hasta que se sella", async () => {
+    await armar(TRES);
+    const deSiempre = ["mundo-pegar", "mundo-con-qr", "mundo-archivo", "mundo-gente-texto"], mia = $("mundo-mi-lista");
+    expect(mia.hidden).toBe(true);
+    // Quien estaba editando todo como texto vuelve a los renglones: ahí no se puede escribir.
+    $("mundo-gente-texto").click();
+    expect($("momento-lista").classList.contains("mu-texto")).toBe(true);
+    $<HTMLTextAreaElement>("ta").readOnly = true;
+    document.body.dataset.ensayo = "1";
+    await turno();
+    expect(deSiempre.filter((id) => !$(id).hidden)).toEqual([]);
+    expect($("momento-lista").classList.contains("mu-texto")).toBe(false);
+    expect(mia.hidden).toBe(false);
+    expect(mia.textContent).toBe("Sortear con mi lista");
+    // Es el botón del final del ejemplo, que sale de él.
+    const sale = vi.fn();
+    $("ens-mio").addEventListener("click", sale);
+    mia.click();
+    expect(sale).toHaveBeenCalledTimes(1);
+    const { app } = await import("../../state");
+    app.frozen = { names: TRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7, numWinners: 1 } as unknown as typeof app.frozen;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(mia.hidden).toBe(true);
+    app.frozen = null;
+  });
+
   it("en la cabecera de la lista, que acá no se ve, no queda nada para tocar sin su botón en el mundo", async () => {
     await armar(TRES);
     // La lista en grande tiene el suyo (mundo-gente-grande). Si se suma otro a esa cabecera, el mundo tiene que darle un lugar.

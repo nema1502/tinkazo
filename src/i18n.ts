@@ -623,6 +623,7 @@ export const T: Record<Lang, Dict> = {
     fundTag: "Modo prueba",
     fundTitle: "Tu cuenta todavía no tiene saldo",
     fundBody: "Para sellar hace falta un poco de saldo. En testnet es dinero de prueba: pedila acá y seguís.",
+    fundBodyCorta: "Es dinero de prueba y es gratis. Pedilo y seguí con tu sorteo.",
     fundBodyMain: "El sello cuesta unos centavos y los cobra la red. Esta cuenta no tiene saldo: copiá la dirección y mandale unos XLM desde donde los tengas.",
     fundCopy: "Copiar dirección",
     fundLater: "Después lo hago",
@@ -2086,7 +2087,7 @@ export const T: Record<Lang, Dict> = {
     cfH1: "Cinco pasos, y cada uno se puede comprobar.",
     cfLead: "Así sale un ganador en Tinkazo, sin jerga. Si querés el detalle técnico, está en el protocolo y en la página de seguridad.",
     cf1t: "Juntás la lista",
-    cf1b: "Pegás los nombres o subís el archivo de Luma o de Excel. Antes de sellar, la podés mostrar a la sala con un QR, para que cada uno se busque en su celular y avise si falta alguien o hay repetidos. Para verse ahí no necesitan nada: escanean el QR y escriben su nombre, sin cuenta ni registro, y para comprobar el resultado tampoco hace falta nada. Solamente piden una cuenta el registro de equipos de un evento con cupón (quien anota a su equipo entra con Google, porque el cupón va a esa cuenta) y la campaña con premio (cada persona entra una sola vez con su cuenta de Google, y el premio le llega a ella).",
+    cf1b: "Pegás los nombres o subís el archivo de Luma o de Excel. Antes de sellar, la podés mostrar a la sala con un QR, para que cada uno se busque en su celular y avise si falta alguien o hay repetidos. Para eso, y para comprobar el resultado, no hace falta cuenta. Solo la piden el registro de equipos con cupón y la campaña con premio, y se entra con Google.",
     cf2t: "La lista se sella",
     cf2b: "Se le calcula una huella, como la huella digital de un archivo: si cambia una letra, cambia toda. La huella y la hora quedan grabadas en Stellar.",
     cf3t: "Se elige un número del futuro",
@@ -2715,7 +2716,7 @@ export const T: Record<Lang, Dict> = {
     prP9b: "En preparación, con precio a definir. El costo de la red lo paga cada app",
     prP9l: "Igual",
     prTablaNota: "En Bolivia los precios van en bolivianos y en el resto de Latinoamérica, en dólares. Los bolivianos no son una conversión: son el precio de Bolivia.",
-    prSponsorNota: "La marca de un sponsor nunca va dentro del sorteo.",
+    prSponsorNota: "Una marca nunca decide quién gana.",
     prPayTitle: "Cómo vas a pagar",
     prPayBody: "Pensamos cobrar como se paga en tu país: con QR o tarjeta, en tu moneda (en Bolivia, con el QR de tu banco, en bolivianos). Hoy no cobramos nada.",
     prNeverTitle: "Lo que nunca vamos a cobrar ni vender",
@@ -2745,7 +2746,7 @@ export const T: Record<Lang, Dict> = {
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
-      "Quien gana recibe el premio entero y anotarse es gratis.",
+      "Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital (USDC) equivale a un dólar.",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
@@ -2778,7 +2779,7 @@ export const T: Record<Lang, Dict> = {
     prComisionEvento:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
       "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. " +
-      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis.",
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital (USDC) equivale a un dólar.",
     tmEventoT: "Si organizás un evento con inscripción",
     tmEventoB:
       "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
@@ -4292,6 +4293,7 @@ export const T: Record<Lang, Dict> = {
     fundTag: "Test mode",
     fundTitle: "Your account has no balance yet",
     fundBody: "Sealing costs a little. On testnet it's test money: ask for it here and carry on.",
+    fundBodyCorta: "It is test money and it is free. Ask for it and go on with your draw.",
     fundBodyMain: "Sealing costs a few cents, charged by the network, and this account has no balance. Copy the address and send it some XLM from wherever you keep them.",
     fundCopy: "Copy address",
     fundLater: "I will do it later",
@@ -5675,7 +5677,7 @@ export const T: Record<Lang, Dict> = {
     cfH1: "Five steps, and every one of them can be checked.",
     cfLead: "This is how a winner comes out in Tinkazo, without jargon. For the technical detail, see the protocol and the security page.",
     cf1t: "You bring the list",
-    cf1b: "Paste the names or upload the file from Luma or Excel. Before sealing, you can show it to the room with a QR, so everyone can find their name on their phone and speak up if someone is missing or listed twice. To show up there they need nothing: they scan the QR and type their name, no account or sign-up, and checking the result needs nothing either. Only an event's team registration with a coupon (whoever signs up their team signs in with Google, because the coupon goes to that account) and a campaign with a prize (each person signs in once with their Google account, and the prize goes to them) need an account.",
+    cf1b: "Paste the names or upload the file from Luma or Excel. Before sealing, you can show it to the room with a QR, so everyone can find their name on their phone and speak up if someone is missing or listed twice. None of that needs an account, and neither does checking the result. Only team registration with a coupon and a campaign with a prize ask for one, and people sign in with Google.",
     cf2t: "The list gets sealed",
     cf2b: "It gets a fingerprint, like a file's: change one letter and the whole thing changes. The fingerprint and the time are recorded on Stellar.",
     cf3t: "A number from the future is picked",
@@ -6297,7 +6299,7 @@ export const T: Record<Lang, Dict> = {
     prP9b: "In the works, price to be defined. Each app pays its own network cost",
     prP9l: "Same",
     prTablaNota: "In Bolivia, prices are in bolivianos, and in the rest of Latin America, in dollars. The prices in bolivianos are not converted from dollars: they are Bolivia's own prices.",
-    prSponsorNota: "A sponsor's brand never goes inside the draw.",
+    prSponsorNota: "A brand never decides who wins.",
     prPayTitle: "How you'll pay",
     prPayBody: "We plan to charge the way people pay in your country: QR or card, in your local currency (in Bolivia, your bank's QR, in bolivianos). Today we charge nothing.",
     prNeverTitle: "What we will never charge for or sell",
@@ -6328,7 +6330,7 @@ export const T: Record<Lang, Dict> = {
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
       "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
       "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
-      "The winner gets the full prize and signing up is free.",
+      "The winner gets the full prize and signing up is free. A digital dollar (USDC) is worth one dollar.",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
@@ -6361,7 +6363,7 @@ export const T: Record<Lang, Dict> = {
     prComisionEvento:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
       "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. " +
-      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free.",
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free. A digital dollar (USDC) is worth one dollar.",
     tmEventoT: "If you run an event with sign-up",
     tmEventoB:
       "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +

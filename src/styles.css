@@ -809,6 +809,8 @@
   .qr p { font-size: 16px; margin-top: 6px; max-width: 140px; }
   .ok { border-left: 4px solid var(--teal); padding-left: 10px; margin-top: 10px; font-size: 16px; color: var(--ink2); }
   footer { border-top: var(--bw) solid var(--ink); margin-top: 44px; }
+  /* Quien llega directo a la herramienta o a un juego no ve el pie de la portada mientras baja lo suyo (`vigia-de-carga.js`). */
+  [data-directo] body:not([data-vista]) > footer { visibility: hidden; }
   footer .bar { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
   /* El pie lleva emoji, y en versalitas con mucho espaciado quedan feos. */
   footer .bar [data-i="footR"] { text-transform: none; letter-spacing: 0.04em; font-size: 16px; }

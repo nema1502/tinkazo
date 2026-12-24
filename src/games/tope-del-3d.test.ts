@@ -17,7 +17,7 @@ describe("topeDel3D: cuánto se espera al 3D", () => {
     }
   });
 
-  it("el celular que entra tarde no mira un escenario vacío ocho segundos, y un 3D ya bajado llega a abrirse", () => {
+  it("el celular que entra tarde no mira un escenario vacío todo ese rato, y un 3D ya bajado llega a abrirse", () => {
     const tope = topeDel3D({ inicio: 0 }, 60_000);
     expect(tope).toBeGreaterThanOrEqual(1000);
     expect(tope).toBeLessThan(2000);

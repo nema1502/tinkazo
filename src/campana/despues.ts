@@ -7,10 +7,10 @@
  * `partes-del-celular.ts`.
  */
 
-import { boton, parrafo, pintarResultado, pintarTerminoSinResultado, premioDeQuienGano, seccion, titulo } from "./adentro";
+import { boton, parrafo, pintarResultado, pintarTerminoSinResultado, premioDeQuienGano, seccion, tituloConLogo } from "./adentro";
 import type { DepsDelCelular, MotivoDeSalida } from "./celular";
 import type { MemoriaDeCampana } from "./memoria";
-import { caja, conDestacado, marcaDeTilde } from "./piezas";
+import { caja, conDestacado } from "./piezas";
 import type { VarianteDeGanaste } from "./premio";
 import { sustituir } from "./sustituir";
 
@@ -61,8 +61,7 @@ export function pintarGano(
   const raiz = seccion(raizPrincipal, "#cmp-estado", "cmp-estado cmp-gano cmp-dos");
   if (!raiz) return;
   const izq = caja("cmp-izq cmp-hero");
-  izq.append(marcaDeTilde());
-  titulo(izq, deps.tx("cpGanaste"));
+  tituloConLogo(izq, deps, "cpGanaste");
   parrafo(izq, premioDeQuienGano(deps), "cmp-premio-resultado");
   // En una campaña de personas no hay nada que recibir desde el celular: la misma pantalla trae el código y, mientras no llegó,
   // dice dónde se entrega el premio. Con la sala ya terminada, con código o sin él, dice que hable con quien organiza.

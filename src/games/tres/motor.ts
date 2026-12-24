@@ -5,7 +5,7 @@ import { aplicarPose, crearMapa, poseCamara, type Mapa, type PerfilMapa } from "
 import type { ConFiesta } from "./fiesta";
 import { crearFiesta, type FiestaDelMundo } from "./fiesta/escena";
 import { sinAzarDeTres } from "./ids";
-import { medirCuadros, vigilarContexto, type MotivoSalida } from "./salida-2d";
+import { esconderSinPlaca, medirCuadros, vigilarContexto, type MotivoSalida } from "./salida-2d";
 import type { EntradaBase, Fabrica3D, Montaje3D, Pantalla3D } from "./tipos";
 import { nitidez } from "../../ui/show/ritmo";
 
@@ -152,6 +152,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       perdido = false;
     });
   }
+  const velo = caja ? null : esconderSinPlaca(canvas);
   const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => o.alNoAlcanzar?.("contexto", ajustes.nivel)) : (): void => {};
 
   const escena = new Scene();
@@ -226,7 +227,10 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         aplicarPose(camara, pose, W / Math.max(1, H));
         const [x, , z] = poseCamara({ x: e.w / 2, y: e.h / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 }, e.h, e.u, perfil).mira;
         const deshacer = fiesta?.cuadro(pose, { x, z });
-        if (!perdido) renderer.render(escena, camara);
+        if (!perdido) {
+          renderer.render(escena, camara);
+          velo?.pintado();
+        }
         deshacer?.();
       });
       if (fiesta?.armando()) medidor.saltar();
@@ -257,6 +261,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     destruir() {
       // Antes de soltar el contexto a propósito: también avisa la pérdida.
       soltarVigia();
+      velo?.soltar();
       medidor.soltar();
       basura.vaciar();
       if (caja) {

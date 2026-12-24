@@ -1565,6 +1565,20 @@ function errorDelFallo(fallo: string): string {
   return "unknown";
 }
 
+/** Cuánto se espera la respuesta de la red antes de decir que tarda: puede pasar del minuto, y la tecla decía siempre lo mismo. */
+export const TARDA_EN_REVISAR_MS = 12_000;
+
+/**
+ * La red todavía no dijo si la lista quedó sellada: en el mismo lugar, la línea que ya se usa cuando grabar tarda. Solo encima de
+ * Revisando si quedó grabado: si la tecla ya dice otra cosa, es más nueva. La línea del lector de pantalla dice lo mismo.
+ */
+function decirQueTarda(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
+  if (btn.textContent !== stepLabel("verifying")) return;
+  btn.textContent = lp.texto("llGrabarTarda");
+  const linea = document.querySelector("#seal-status.es-paso");
+  if (linea) linea.textContent = btn.textContent;
+}
+
 async function seguir(
   toque: ReturnType<LlaveDeLaPagina["tocarSellar"]> & object,
   lista: Parameters<LlaveDeLaPagina["seguirSello"]>[1],
@@ -1580,13 +1594,20 @@ async function seguir(
   quien: string | null,
 ): Promise<void> {
   let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
+  let tarda: ReturnType<typeof setTimeout> | undefined;
   try {
     const r = await toque;
-    fin = await lp.seguirSello(r, lista, (intento) => resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step))));
+    fin = await lp.seguirSello(r, lista, (intento) => {
+      clearTimeout(tarda);
+      tarda = setTimeout(() => decirQueTarda(btn, lp), TARDA_EN_REVISAR_MS);
+      return resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step)));
+    });
   } catch {
     // Algo que no se esperaba después de pedir el desbloqueo: no se sabe si salió. El pendiente guardado pregunta la próxima vez.
     fin = { tipo: "fallo", fallo: "F3-incierto" };
   } finally {
+    // Termine como termine: lo que la tecla diga después no se pisa.
+    clearTimeout(tarda);
     selloEnCurso = false;
   }
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó

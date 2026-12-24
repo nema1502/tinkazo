@@ -58,7 +58,7 @@ async function jugar(n: number, ganan: readonly number[], { donde, abajo = 50, m
     },
     destruir: vi.fn(), pantallaDe: (i: number) => donde?.(i) ?? null,
   };
-  await trompoPixi(NOMBRES.slice(0, n), ganan, { round: 1, randomness: "ab".repeat(32), signature: "" } as Beacon, vi.fn(), () => vista);
+  await trompoPixi(Array.from({ length: n }, (_, i) => NOMBRES[i] ?? `Persona ${i + 1}`), ganan, { round: 1, randomness: "ab".repeat(32), signature: "" } as Beacon, vi.fn(), () => vista);
   for (let i = 1; i <= 4000 && !termino; i++) {
     tic(1 / 60, (i * 1000) / 60);
     if (!mirar || termino) continue;
@@ -92,6 +92,15 @@ describe("el trompo cuando ganan todas las personas que juegan", () => {
   it("con un solo premio se van todos menos quien gana", async () => {
     const { salieron } = await jugar(5, [3]);
     expect([...salieron].sort()).toEqual([0, 1, 2, 4]);
+  });
+});
+
+describe("el contador del trompo", () => {
+  it("con 24 personas, su fila de marcas queda en la esquina y no llega a media pantalla", async () => {
+    let ancho = 0;
+    await jugar(24, [3], { mirar: (_nombres, contador) => void (ancho = Math.max(ancho, contador?.width ?? 0)) });
+    expect(ancho).toBeGreaterThan(1366 * 0.15);
+    expect(ancho).toBeLessThan(1366 * 0.28);
   });
 });
 

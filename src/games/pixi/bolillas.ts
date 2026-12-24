@@ -5,10 +5,10 @@ import { planNombres, type PlanNombres } from "../nombres";
 import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
-import { crearMira, enPantalla as proyectar, esParada, type Hora, type P3, type Toma } from "../tres/bolillas-3d-mira";
+import { crearMira, enPantalla as proyectar, esParada, filaDeMarcas, lasMarcas, type Hora, type P3, type Toma } from "../tres/bolillas-3d-mira";
 import { CABEZA_DE, PIES_DE, armarCoreografia, type Coreografia } from "../tres/bolillas-3d-vuelos";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
-import { CHIP_SCALE, CREAM, INK, crearJuego, medidasMarcador, reservaDeMarcas, type DefJuego, type Kit, type Lanzador } from "./kit";
+import { CHIP_SCALE, CREAM, INK, crearJuego, medidasMarcador, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { MARCADOR } from "./kit/marcador";
 import { escalaChipLegible } from "./letra";
@@ -218,7 +218,7 @@ function volverA2D(k: Kit): void {
 const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> => ({
   id: "bolillas",
   textos: TEXTOS,
-  plan: planBolillas,
+  plan: (ctx) => ({ ...planBolillas(ctx), filaDeMarcas }),
   pinta: pintaDe,
   // Sin el foco de la casa: la sala leyó el resplandor del cierre como "esa bola blanca que sale al final está feo".
   // El foco está dimensionado sobre un cuerpo de persona (el radio de `momentos.foco`, ~40 unidades) y acá quien gana es
@@ -846,7 +846,7 @@ function ladosDelPaso(k: Kit, d: Datos, e: Escena, paso: number, o: { ficha: (i:
       }),
       { x0: 4, y0: p.top, x1: p.w - 4, y1: p.bottom },
       o.aire,
-      [{ x0: 0, y0: 0, x1: (MARCADOR.x + 235) * p.k, y1: p.top + MARCADOR.y * p.k + medidasMarcador(p.k).alto + reservaDeMarcas(d.n, p.k, p.w).alto }],
+      [{ x0: 0, y0: 0, x1: (MARCADOR.x + 235) * p.k, y1: p.top + MARCADOR.y * p.k + medidasMarcador(p.k).alto + lasMarcas(p, d.n).alto }],
       quedan.map((i) => antes?.get(i)),
       toma ? carasDe(d, toma, p) : [],
     );
@@ -869,10 +869,10 @@ const cieloLibre = (p: { top: number; bottom: number }): number => p.top + (p.bo
 function armarGrilla(k: Kit, d: Datos, nombres: PlanNombres, capa: Container): Grilla {
   const { S } = k;
   const p = k.pantalla();
-  const debajo = p.top + (MARCADOR.y + 8) * p.k + medidasMarcador(p.k).alto + reservaDeMarcas(d.n, p.k, p.w).alto;
+  const debajo = p.top + (MARCADOR.y + 8) * p.k + medidasMarcador(p.k).alto + lasMarcas(p, d.n).alto;
   const entera = { x0: p.w * 0.03, y0: debajo, w: p.w * 0.94, h: Math.max(40, p.bottom - 6 * p.k - debajo) };
   // En el cielo, con la gente a la vista: al lado del contador en una pantalla ancha, y debajo de él en una parada.
-  const contador = Math.max(250, reservaDeMarcas(d.n, p.k, p.w).ancho / p.k + 20);
+  const contador = Math.max(250, lasMarcas(p, d.n).ancho / p.k + 20);
   const lado = p.w < p.h ? 0 : (MARCADOR.x + contador) * p.k, y1 = cieloLibre(p);
   const cielo = { x0: lado || entera.x0, y0: lado ? p.top + 8 * p.k : debajo, w: lado ? p.w * 0.985 - lado : entera.w, h: Math.max(20, y1 - (lado ? p.top + 8 * p.k : debajo)) };
   const u = CHIP_SCALE * p.k;

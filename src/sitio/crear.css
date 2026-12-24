@@ -89,7 +89,7 @@ body.sitio.s-crear { min-height: 0; }
 .s-crear .ccp-contador { gap: 6px; }
 .s-crear .ccp-paso-contador { width: 54px; height: 54px; padding: 0; font-size: 30px; font-weight: 900; }
 .s-crear .ccp-numero { min-width: 50px; font-size: 32px; font-weight: 900; }
-.s-crear .ccp-pasar-modo { align-self: flex-start; display: inline-flex; align-items: center; min-height: 48px; padding: 6px 14px; border-radius: 15px; background: var(--field); }
+.s-crear :is(.ccp-pasar-modo, .ccp-producto) { align-self: flex-start; display: inline-flex; align-items: center; min-height: 48px; padding: 6px 14px; border-radius: 15px; background: var(--field); }
 .s-crear .ccp-mano-marca { display: none; }
 
 /* La ventana de los premios: sube en el celular, y en la compu va al medio. */

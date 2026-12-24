@@ -1983,6 +1983,8 @@ async function showAccount(): Promise<void> {
     onDisconnect: () => void disconnect(),
     onFund: () => {
       const box = $("fund-box");
+      // La pidió la persona: queda a la vista hasta que haya saldo, aunque la página se vuelva a pintar.
+      cajaDeUltimoRecurso = true;
       renderFundBox(box, session?.address ?? "");
       box.scrollIntoView({ behavior: desplazamiento(), block: "center" });
     },
@@ -2153,7 +2155,7 @@ async function refreshFunds(forzar = false): Promise<void> {
     cajaDeUltimoRecurso = false;
     return;
   }
-  renderFundBox(box, session.address);
+  renderFundBox(box, session.address, forzar || cajaDeUltimoRecurso);
 }
 
 /** Volver a pintar la caja de fondos después de una carga: uno solo a la vez, y nunca en el momento del sorteo. */
@@ -2187,27 +2189,35 @@ async function mostrarSinFondos(): Promise<void> {
   if (box.style.display !== "none") box.scrollIntoView({ behavior: desplazamiento(), block: "nearest" });
 }
 
-function renderFundBox(box: HTMLElement, address: string): void {
+function renderFundBox(box: HTMLElement, address: string, pedida = true): void {
   const testnet = network.name === "testnet";
   // Con `?grifo=0` la caja no ofrece el grifo ni manda a pedirlo al sitio de
   // Stellar: queda la dirección y el explorador, como en mainnet.
   const conGrifo = testnet && !grifoApagado;
+  // En la pantalla del mundo la tecla carga la cuenta de Prueba antes del toque, y si no puede lo dice y deja probar de nuevo
+  // (`recargarAntes` en red.ts). La caja que sale sola ahí no se ve (mundo.css, que vale también si el mundo se arma después), y la
+  // que se pidió va corta: qué pasa y el botón, sin la dirección ni el sitio de Stellar.
+  const corta = conGrifo && box.id === "fund-box" && document.body.hasAttribute("data-mundo-vivo");
+  box.classList.toggle("sola", conGrifo && !pedida);
+  box.classList.toggle("corta", corta);
   box.innerHTML = "";
 
-  const tag = document.createElement("span");
-  tag.className = "fund-tag";
-  tag.textContent = testnet ? t("fundTag") : t(modeNameKey(network.name));
-  box.appendChild(tag);
+  if (!corta) {
+    const tag = document.createElement("span");
+    tag.className = "fund-tag";
+    tag.textContent = testnet ? t("fundTag") : t(modeNameKey(network.name));
+    box.appendChild(tag);
+  }
 
   const h = document.createElement("h3");
   h.textContent = t(testnet ? "fundTitle" : "fundTitleMain");
   box.appendChild(h);
 
   const p = document.createElement("p");
-  p.textContent = t(conGrifo ? "fundBody" : testnet ? "fundBodyOff" : "fundBodyMain");
+  p.textContent = t(corta ? "fundBodyCorta" : conGrifo ? "fundBody" : testnet ? "fundBodyOff" : "fundBodyMain");
   box.appendChild(p);
 
-  box.appendChild(filaDeDireccion(address));
+  if (!corta) box.appendChild(filaDeDireccion(address));
 
   const actions = document.createElement("div");
   actions.className = "row";
@@ -2271,6 +2281,11 @@ function renderFundBox(box: HTMLElement, address: string): void {
       );
     }
     actions.appendChild(get);
+  }
+  if (corta) {
+    box.appendChild(actions);
+    box.style.display = "block";
+    return;
   }
 
   const lab = document.createElement("a");

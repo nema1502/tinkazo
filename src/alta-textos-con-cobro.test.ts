@@ -611,8 +611,8 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // La tarjeta Organizar de precios dice 5 por mes, como prNote, sin repetir su frase.
     expect(T.es.prCardOrganizeFree).toBe("5 gratis por mes");
     expect(T.en.prCardOrganizeFree).toBe("5 free a month");
-    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.");
-    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, a coupon.");
+    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
+    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, write to hola@tinkazo.app for a coupon.");
     // Lo que se ve al tener sorteos dice su fecha de vencimiento al lado: no promete que vencen este mes.
     expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
     // El gratis por mes se prendió en el sitio el 30 de noviembre de 2026, y la pregunta de si confiaste y el aviso de que
@@ -651,7 +651,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const precios = conGratisMesEnLaPagina(leer("precios.html"), 5);
     expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.<`);
     expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
-    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.<');
+    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.<');
     expect(precios).not.toMatch(/primeros|3 gratis|first 3/);
     // La descripción de precios.html y su vista previa al compartir dicen lo mismo que descPrecios.
     expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión." />');

@@ -18,6 +18,8 @@ const CLAVE = "tinkazo.mundo";
  * con internet lento hacía toda la noche con la cara de antes: quien ya está en la mesa no cambia. Si no baja, no se espera el tope.
  */
 export const TOPE_DEL_MUNDO_MS = 8000;
+/** En una demostración (`?demo=`) se espera más: ahí nadie está armando su sorteo, y con internet lento salía con la mesa de antes. */
+export const ESPERA_DE_LA_DEMO_MS = 30_000;
 
 /** La mesa quedó a la vista porque el mundo tardó. */
 let tarda = false;
@@ -76,31 +78,40 @@ export function aplicarMundo(valor?: unknown, search?: string): boolean {
   const espera = document.createElement("style");
   // La cabecera toma ya la forma de la nueva (`mundo.css`): la de antes no se ve ni un momento, y el logo y la cuenta no saltan.
   // La foto de la mesa no se arma mientras tanto: escondida igual se bajaba, y el lugar ya pide la suya. Si queda la mesa, baja ahí.
+  // El sello de la red y el pie son los de antes, y el mundo no los lleva: la misma lista que esconde su hoja.
   const esperando = 'body[data-mundo="1"][data-vista="app"]:not([data-mundo-listo])', cab = `${esperando} > header`;
+  // Tres cuadraditos dicen que algo viene, recién a las tres décimas: nadie mira una pantalla vacía. También mientras baja lo del stand
+  // (`data-mundo-viene`, mundo.ts). Van en esta misma hoja: pedidos aparte llegaban cuando el mundo ya casi estaba. Cuelgan de la página y no de
+  // la herramienta, que sin sus hojas está transparente. Con menos movimiento, o con las animaciones apagadas, aparecen igual y quedan quietos.
+  const puntos = `:is(${esperando}, body[data-mundo-viene])::before`, quietos = "{ opacity: .5; animation: mundo-esta 1ms .3s backwards; }";
   espera.textContent = `${esperando} { overflow: hidden; }
 ${esperando} main, body[data-mundo-viene] main { visibility: hidden; }
-${esperando} :is(.mesa-vitrina, .ficha-escena) { display: none !important; }
+${esperando} :is(.mesa-vitrina, .ficha-escena), ${esperando} > :is(#siguiente, #sin-cuenta-franja, footer) { display: none !important; }
 ${cab} { position: fixed; inset: 0 0 auto; background: none; border: 0; }
 ${cab} .bar { max-width: none; min-height: 60px; padding: 7px 12px; gap: 8px; flex-wrap: nowrap; }
-${cab} .topnav, ${cab} .langs { display: none !important; }
+${cab} :is(.topnav, .langs, .netbadge:not(.bad)) { display: none !important; }
 ${cab} .wordmark { gap: 10px; font-size: 19px; }
 ${cab} .wordmark .wm-text { display: inline !important; }
 ${cab} .wm-llama { width: 36px; height: 36px; border: 2px solid #191919; border-radius: 10px; }
 ${cab} .header-lado { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-${cab} .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; font-size: 16px; font-weight: 800; }
+${cab} #wallet-box .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; font-size: 16px; font-weight: 800; }
 @media (max-width: 699px) { ${cab} :is(.cc-t, .cc-txt) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (min-width: 700px) { ${cab} .bar { min-height: 70px; padding: 11px 20px 11px 24px; } ${cab} .wordmark { font-size: 21px; } }
-@media (max-width: 359px) { ${cab} .wordmark .wm-text { display: none !important; } }`;
+@media (max-width: 359px) { ${cab} .wordmark .wm-text { display: none !important; } }
+@keyframes mundo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
+@keyframes mundo-esta { 0%, 100% { opacity: 0; } }
+${puntos} { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: mundo-viene 1s ease-in-out .3s infinite backwards; }
+@media (prefers-reduced-motion: reduce) { ${puntos} ${quietos} }
+html[data-mov="apagado"] ${puntos} ${quietos}`;
   document.head.append(espera);
-  // Los cuadraditos que dicen que algo viene. Si no bajan, se espera igual y sin ellos.
-  void import("./espera").then((m) => espera.append(m.SE_ESTA_ARMANDO)).catch(() => undefined);
   tarda = false;
   // La espera corre desde que se abre la herramienta: leyendo la portada no se espera nada.
+  const espero = new URLSearchParams(search ?? location.search).has("demo") ? ESPERA_DE_LA_DEMO_MS : TOPE_DEL_MUNDO_MS;
   alAbrirse(() => setTimeout(() => {
     if (body.dataset.mundoListo) return;
     tarda = true;
     quedaLaMesa();
-  }, TOPE_DEL_MUNDO_MS));
+  }, espero));
   return true;
 }
 

@@ -49,7 +49,7 @@ describe("con el servicio contando por evento", () => {
     expect(await montar({ fetch: servidor(CON_REGLA), url: PORTERO })).toBe(true);
     expect(texto("prNote")).toBe("Organizá 5 eventos gratis cada mes, con todos sus premios, mientras haya lugar. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
     expect(texto("prCardOrganizeFree")).toBe("5 eventos gratis");
-    expect(texto("prCardOrganizeLine")).toBe("Cada mes, con todos sus premios, mientras haya lugar. Para más, un cupón.");
+    expect(texto("prCardOrganizeLine")).toBe("Cada mes, con todos sus premios, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
     expect(evento()).toContain("Un evento es todo lo que sorteás en las 12 horas desde tu primer sello.");
     // Lo mismo que Términos: por el otro camino entran menos.
     expect(evento()).toContain("Entran hasta 8 sorteos si sellás con un aparato preparado, y 2 si sellás de otra forma.");

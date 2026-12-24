@@ -302,9 +302,19 @@ export function caraEn(c: Toma, p: Pick<Pant, "w" | "h">, q: Puesto): Marco & { 
 }
 /** Cuánto se puede correr la imagen a un costado para despejar una cara, en partes del ancho. */
 const SE_CORRE = 0.14;
+/**
+ * El lugar de las marcas del contador: su ancho, y hasta en cuántos renglones se parten. A lo ancho, solo la esquina, como en los demás
+ * juegos: en un renglón llegaban a media pantalla. En una pantalla parada, como siempre.
+ */
+export const filaDeMarcas = (p: Pick<Pant, "w" | "h">): { ancho: number; filas: number } => (esParada(p) ? { ancho: Infinity, filas: 2 } : { ancho: p.w * 0.27, filas: 4 });
+/** Lo que ocupan esas marcas con `n` personas en la lista. */
+export function lasMarcas(p: Pick<Pant, "w" | "h" | "k">, n: number): { ancho: number; alto: number } {
+  const { ancho, filas } = filaDeMarcas(p);
+  return reservaDeMarcas(n, p.k, p.w, ancho, filas);
+}
 /** Lo que tapa el contador con sus marcas, arriba a la izquierda, con `n` personas en la lista. */
 export function delContador(p: Pant, n: number): Marco {
-  const x0 = MARCADOR.x * p.k, y0 = p.top + MARCADOR.y * p.k, marcas = reservaDeMarcas(n, p.k, p.w);
+  const x0 = MARCADOR.x * p.k, y0 = p.top + MARCADOR.y * p.k, marcas = lasMarcas(p, n);
   // Con un poco de aire: una cara pegada al contador parece otra marca.
   const aire = 10 * p.k;
   return { x0, y0, x1: aire + x0 + Math.max(marcas.ancho, anchoMarcador(textoMarcador("QUEDAN", n, { de: "DE", cuantos: n }), p.k)), y1: aire + y0 + medidasMarcador(p.k).alto + marcas.alto };

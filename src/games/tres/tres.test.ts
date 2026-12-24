@@ -442,6 +442,20 @@ describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
     });
   });
 
+  it("un iPhone dice cuatro núcleos sean los que sean: no abre en lo más bajo por eso, y un Android de cuatro sí", () => {
+    const enUnCelular = (): ReturnType<typeof entornoDelEquipo3D> => {
+      equipo({ coarse: true, ancho: 402, alto: 874, search: "" });
+      return entornoDelEquipo3D(() => false);
+    };
+    vi.stubGlobal("CSS", { supports: (que: string, como: string) => que === "-webkit-touch-callout" && como === "none" });
+    expect(enUnCelular().nucleos).toBeNull();
+    expect(nivelInicial3D(enUnCelular()).nivel).toBe("media");
+    expect(arranqueCarrera3D(enUnCelular())).toMatchObject({ nivel: "alta", ajustes: { pixelRatio: 1.5, antialias: true } });
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(enUnCelular().nucleos).toBe(4);
+    expect(nivelInicial3D(enUnCelular()).nivel).toBe("baja");
+  });
+
   it("si dos shows ya bajaron hasta el mínimo en este navegador, lo dice: el que sigue abre ahí", () => {
     equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: `${Date.now() - 2 * 86_400_000} ${Date.now() - 86_400_000}` });
     const e = entornoDelEquipo3D(() => false);

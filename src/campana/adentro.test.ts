@@ -64,6 +64,31 @@ describe("la cuenta visible de una red", () => {
   });
 });
 
+describe("el logo de la empresa", () => {
+  it("va arriba de la espera y de Ganaste, que es lo que la gente captura, y sin logo no queda su lugar", () => {
+    const { raiz, deps } = preparar([]);
+    const con = (logo: Campana["empresa"]["logo"]): DepsDelCelular => ({ ...deps, campana: { ...deps.campana, empresa: { ...deps.campana.empresa, logo } } });
+    for (const d of [con({ tipo: "image/png", datos: "iVBORw0KGgo=" }), con(null)]) {
+      const esperados = d.campana.empresa.logo ? 1 : 0;
+      // Dos veces cada una: al pintarse de nuevo no se repite.
+      for (let i = 0; i < 2; i++) {
+        pintarAdentro(raiz, d, { ya: false, total: 37, fase: "abierta", cierraMs: d.campana.cierraMs });
+        pintarGano(raiz, d, { avisado: false, comprobante: null });
+      }
+      for (const donde of ["#cmp-adentro .cmp-hero", "#cmp-estado.cmp-gano .cmp-hero"]) {
+        const cartel = raiz.querySelector(donde) as HTMLElement;
+        const logos = [...cartel.querySelectorAll<HTMLImageElement>("img.cmp-logo")];
+        expect(logos, donde).toHaveLength(esperados);
+        expect(cartel.querySelectorAll(".cmp-marca + h1"), donde).toHaveLength(1);
+        if (!esperados) continue;
+        expect(cartel.firstElementChild, donde).toBe(logos[0]);
+        expect(logos[0]?.alt).toBe(d.campana.empresa.nombre);
+        expect(logos[0]?.src).toBe("data:image/png;base64,iVBORw0KGgo=");
+      }
+    }
+  });
+});
+
 describe("el saludo y el nombre abreviado", () => {
   it.each([
     ["es", "Hola, Ana P.", "Así salís en la pantalla del stand."],

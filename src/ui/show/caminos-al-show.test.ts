@@ -28,7 +28,7 @@ it("la herramienta avisa en el único lugar por el que pasa toda lista sellada: 
 
 it("el ejemplo se sella solo, y la escena fija también empieza sola: antes esperan a que la gente tenga su muñeco", () => {
   const main = FUENTES.find(([f]) => f === "main.ts")?.[1] ?? "", demo = main.slice(main.indexOf("async function autoDemo("), main.indexOf("async function poseScene("));
-  const espera = demo.indexOf("await aLoSumo(esperarALaGente(parseNames()))");
+  const espera = demo.indexOf("await aLoSumo(esperarALaGente(parseNames()), ESPERA_DE_LA_GENTE_MS)");
   expect(espera).toBeGreaterThan(demo.lastIndexOf("setList("));
   expect(espera).toBeLessThan(demo.indexOf("await freeze()"));
   // Mientras espera, la tecla dice que se prepara y no ofrece entrar.

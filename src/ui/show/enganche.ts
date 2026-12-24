@@ -144,8 +144,12 @@ export function vieneUnShow(nombres: readonly string[]): void {
   puesta?.gente(nombres);
 }
 
-/** Lo que la escena fija espera por los muñecos antes de empezar: si tardan más, arranca igual. El ejemplo espera mucho menos (`ESPERA_DE_LA_DEMO_MS`). */
-export const ESPERA_DE_LA_GENTE_MS = 6_000;
+/**
+ * Lo que el ejemplo y la escena fija esperan por los muñecos antes de empezar: si tardan más, arrancan igual. Si a uno solo le falta el
+ * suyo, el juego entero va con contornos iguales en lugar de caras, y con segundo y medio pasaba en cinco de los ocho ejemplos de la
+ * portada. Mientras tanto la lista se ve y la tecla dice que se prepara.
+ */
+export const ESPERA_DE_LA_GENTE_MS = 12_000;
 
 /** El ejemplo y la escena fija empiezan solos, sin nadie que arme la lista mientras se dibujan: los espera hasta `ms` y sigue. */
 export async function esperarALaGente(nombres: readonly string[], ms = ESPERA_DE_LA_GENTE_MS): Promise<void> {
@@ -155,8 +159,8 @@ export async function esperarALaGente(nombres: readonly string[], ms = ESPERA_DE
   for (let van = 0; estan && !estan() && van < ms; van += CADA_MS) await new Promise((listo) => setTimeout(listo, CADA_MS));
 }
 
-/** Lo que una demo espera por la pantalla nueva, y después por los muñecos de su gente: con el wifi trabado arranca igual. */
-export const ESPERA_DE_LA_DEMO_MS = 1_500;
+/** Lo que un ejemplo espera por la pantalla nueva: con internet lento, antes salía la tarjeta con la cara de siempre. Con el wifi trabado arranca igual. */
+export const ESPERA_DE_LA_DEMO_MS = 10_000;
 
 /** Espera algo hasta `ms` de reloj y sigue, también si la página va trabada. */
 export async function aLoSumo(que: Promise<void>, ms = ESPERA_DE_LA_DEMO_MS): Promise<void> {

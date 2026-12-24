@@ -36,6 +36,8 @@ const h = vi.hoisted(() => ({
   preguntasDeLaBolsa: 0,
   /** La prueba que corre: cuenta una por prueba (`deEstaPrueba`). */
   prueba: 0,
+  /** Lo que contesta la red cuando se le pregunta por un sello, y el paso que dice mientras. */
+  resolver: (async () => ({ estado: "no-se-sabe", error: null })) as (paso?: (p: string) => void) => Promise<unknown>,
 }));
 vi.mock("./llave-comprado", () => ({
   adelantarLoComprado: () => void h.adelantos++,
@@ -78,7 +80,7 @@ vi.mock("../contar", () => ({
   errorContable: (c: string) => c,
 }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
-vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: async () => ({ estado: "no-se-sabe", error: null }), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
+vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: (_i: unknown, paso?: (p: string) => void) => h.resolver(paso), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
 vi.mock("./cuenta-estado", () => ({ viaDe: () => "google" }));
 vi.mock("./modo-ui", () => ({
   pasarAModo: () => undefined,
@@ -211,6 +213,7 @@ beforeEach(() => {
   h.precargas = [];
   h.bolsa = false;
   h.preguntasDeLaBolsa = 0;
+  h.resolver = async () => ({ estado: "no-se-sabe", error: null });
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
@@ -615,6 +618,59 @@ describe("el botón de sellar con la llave, vuelta 3 de la revisión", () => {
     expect(boton().disabled).toBe(false);
     // Y su toque pregunta por la ruta 9 (no un sello nuevo).
     expect(h.contados.filter(([e]) => e === "seal_failed")).toHaveLength(1);
+  });
+
+  describe("si la red tarda en decir si quedó sellada", () => {
+    const tarda = textoDeLaLlave("llGrabarTarda", "es");
+    /** Toca Sellar y queda preguntándole a la red, que contesta cuando la prueba quiere. */
+    async function preguntando() {
+      vi.useFakeTimers({ now: 1_800_000_000_000 });
+      let contestar: (r: unknown) => void = () => undefined, cortar: (e: Error) => void = () => undefined;
+      h.resolver = (paso) => {
+        paso?.("verifying");
+        return new Promise((bien, mal) => {
+          contestar = bien;
+          cortar = mal;
+        });
+      };
+      h.lp = {
+        ...llaveFalsa({ tocar: () => Promise.resolve({ tipo: "incierto" }) }),
+        seguirSello: async (_r: unknown, _l: unknown, resolver: (i: unknown) => Promise<{ estado: string }>) =>
+          (await resolver({})).estado === "entro" ? { tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: C_DE_PRUEBA } } : { tipo: "fallo", fallo: "F3-no-entro" },
+      };
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      const fin = m.sellarConLlave({}, paginaFalsa());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(boton().textContent).toBe("verifying");
+      return { m, fin, contestar: (r: unknown) => contestar(r), cortar: (e: Error) => cortar(e) };
+    }
+
+    it("a los segundos la tecla lo dice en el mismo lugar, y también el lector de pantalla", async () => {
+      const { m, fin, contestar } = await preguntando(), linea = document.getElementById("seal-status") as HTMLElement;
+      linea.className = "txstatus es-paso";
+      await vi.advanceTimersByTimeAsync(m.TARDA_EN_REVISAR_MS - 10);
+      expect(boton().textContent).toBe("verifying");
+      await vi.advanceTimersByTimeAsync(20);
+      expect([boton().textContent, linea.textContent, boton().disabled]).toEqual([tarda, tarda, true]);
+      contestar({ estado: "no-entro" });
+      await fin;
+      expect(boton().textContent).not.toBe(tarda);
+      expect(boton().disabled).toBe(false);
+    });
+
+    it.each(["entro", "no-entro", "se corta"])("si contesta antes, lo que la tecla diga después no se pisa: %s", async (como) => {
+      const { m, fin, contestar, cortar } = await preguntando();
+      await vi.advanceTimersByTimeAsync(5_000);
+      if (como === "se corta") cortar(new Error("sin red"));
+      else contestar({ estado: como });
+      await fin;
+      // Otra vez el mismo texto, por algo más nuevo: el reloj de antes ya no corre.
+      boton().textContent = "verifying";
+      await vi.advanceTimersByTimeAsync(m.TARDA_EN_REVISAR_MS * 2);
+      expect(boton().textContent).toBe("verifying");
+    });
   });
 
   it("una lista de campaña que se cambió después de pasarla no se sella con la llave: va al camino de hoy y su aviso", async () => {

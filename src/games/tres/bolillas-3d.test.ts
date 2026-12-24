@@ -8,6 +8,7 @@ import { azarDe, sembrar } from "../pixi/kit/azar";
 import type { Contexto } from "../pixi/kit/tipos";
 import { CONTACTO_MANO, MANO_LARGA, RODAR_ENTRA, contactoDe, planBolillas, trayectoriaDe, type Datos } from "../pixi/bolillas-plan";
 import { golpesDePremios } from "../pixi/kit/golpes";
+import { MARCAS_MAX, reservaDeMarcas } from "../pixi/kit/marcador";
 import { DE_SIEMPRE, altoDeVarios } from "../pixi/cartel-de-varios";
 import { LEGIBLE } from "../pixi/letra";
 import { altoCartelDe, centroCartel, filasEnCartel, nombresEnCartel } from "../pixi/stage-cartel";
@@ -17,7 +18,7 @@ import { TAPA_POCO, carasDe, ladosDeVarios, nombreDeLaQueSale } from "../pixi/bo
 import { TEXTOS } from "../pixi/bolillas-textos";
 import { giroDe, ultimoSol } from "./bolillas-3d";
 import { crearActos } from "./bolillas-3d-gente";
-import { SALTO, caraEn, crearMira, delContador, enPantalla, esParada, horaDelSol, horaDelUltimo, puestoDeGanar, puestosEnGradas, puestosEnRonda, puestosQueMiran, renglonesDeMas, vitralesDe, type P3, type Pant, type Puesto } from "./bolillas-3d-mira";
+import { SALTO, caraEn, crearMira, delContador, enPantalla, esParada, filaDeMarcas, lasMarcas, horaDelSol, horaDelUltimo, puestoDeGanar, puestosEnGradas, puestosEnRonda, puestosQueMiran, renglonesDeMas, vitralesDe, type P3, type Pant, type Puesto } from "./bolillas-3d-mira";
 import { BAJAN, BAJAR_DURA, VUELVE, armarCoreografia, enAlto } from "./bolillas-3d-vuelos";
 import { tiene3D } from "./registro";
 import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
@@ -512,6 +513,23 @@ describe("todos se ven", () => {
         expect(enPantalla(toma, p, [q.x, 0, q.z]).y).toBeLessThan(hasta - 20 * p.k);
         expect(enPantalla(toma, p, [q.x, q.alto * 1.3, q.z]).y).toBeGreaterThan(p.top);
       }
+    }
+  });
+});
+
+describe("las marcas del contador", () => {
+  it("a lo ancho quedan en su esquina y entran las de todos, y en una pantalla parada van como siempre", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const n of [2, 12, 24, MARCAS_MAX]) {
+      const m = lasMarcas(p, n), cual = `${nombre} con ${n}`;
+      if (esParada(p)) expect(m, cual).toEqual(reservaDeMarcas(n, p.k, p.w));
+      else {
+        expect(m.ancho, cual).toBeGreaterThan(0);
+        expect(m.ancho, cual).toBeLessThanOrEqual(p.w * 0.27 + 5 * p.k);
+      }
+      // Lo que nadie puede tapar y lo que dibuja el contador son lo mismo.
+      const lado = filaDeMarcas(p);
+      expect(reservaDeMarcas(n, p.k, p.w, lado.ancho, lado.filas), cual).toEqual(m);
+      expect(delContador(p, n).y1, cual).toBeGreaterThanOrEqual(p.top + 10 * p.k + m.alto);
     }
   });
 });

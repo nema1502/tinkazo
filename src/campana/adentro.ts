@@ -7,7 +7,7 @@ import { horaTexto, textoDelPremio } from "./formato";
 import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import { CLAVES_DE_PASO, type PasoDeCampana, type TipoDePaso } from "./modelo";
 import { caja, conDestacado, marcoDelAviso, marcaDeTilde, paraSeguir, rotulosChicos } from "./piezas";
-import { pintarReglas, sustituir } from "./previa";
+import { pintarReglas, ponerElLogo, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta } from "./celular";
 import type { Lang } from "../idioma";
 
@@ -66,6 +66,13 @@ export function titulo(raiz: HTMLElement, texto: string, nivel: "h1" | "h2" = "h
   const elemento = document.createElement(nivel);
   elemento.textContent = texto;
   raiz.append(elemento);
+}
+
+/** La tilde y el título de lo que la gente deja a la vista o captura (la espera y Ganaste), con el logo de quien pone el premio arriba. */
+export function tituloConLogo(raiz: HTMLElement, deps: DepsDelCelular, clave: string): void {
+  ponerElLogo(raiz, deps.campana);
+  raiz.append(marcaDeTilde());
+  titulo(raiz, deps.tx(clave));
 }
 
 export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
@@ -356,8 +363,7 @@ export function pintarAdentro(
     sustituir(deps.tx("cpTitulo"), { empresa: deps.campana.empresa.nombre }),
     textoDelPremio(deps.campana, idioma),
   ]));
-  izq.append(marcaDeTilde());
-  titulo(izq, deps.tx(datos.ya ? "cpYaEstabas" : "cpAdentro"));
+  tituloConLogo(izq, deps, datos.ya ? "cpYaEstabas" : "cpAdentro");
   const contador = parrafo(izq, "", "cmp-contador");
   conDestacado(contador, deps.tx(datos.total === 1 ? "cpEnLaLista1" : "cpEnLaListaN"), "n", String(datos.total), "cmp-numero");
   // No soy yo, o su pregunta corta, lo pinta la conexión de personas: solo ella lo usa.

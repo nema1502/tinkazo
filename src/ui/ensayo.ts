@@ -124,6 +124,9 @@ export function entrarAlEnsayo(): void {
  * en main.ts). Con `aTutorial`, abre "¿Cómo se usa?".
  */
 export function salirDelEnsayo(o: { conMiLista?: boolean; aTutorial?: boolean } = {}): void {
+  // Al irse, la página guarda la lista que hay en el cuadro. Acá es la del ejemplo: si se guardaba, al volver estaba en lugar de la
+  // que la persona tenía armada, que ya quedó guardada al entrar.
+  removeEventListener("pagehide", guardarBorrador);
   marcarEnsayo(false);
   forzarRitmo(null);
   setPremiosEnShow(1);

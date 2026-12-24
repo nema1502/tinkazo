@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, tropiezos } from "../permite3d";
-import { ESPERA_CONTEXTO, medirCuadros, recordarTropiezo, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
+import { ESPERA_CONTEXTO, esconderSinPlaca, medirCuadros, recordarTropiezo, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
 /** Un reloj a mano: guarda lo programado y lo corre cuando la prueba avanza la hora. */
 function relojFalso(): RelojVigia & { avanzar(ms: number): void } {
@@ -61,6 +61,42 @@ describe("medirCuadros: lo que no hay que medir", () => {
 
 const perdida = (): Event => new Event("webglcontextlost", { cancelable: true });
 const vuelta = (): Event => new Event("webglcontextrestored");
+
+describe("esconderSinPlaca: un lienzo sin placa se pinta blanco, con el dibujito de imagen rota", () => {
+  const lienzoFalso = (visibility = "") => Object.assign(new EventTarget(), { style: { visibility } });
+
+  it("apenas la pierde no se ve, y vuelve con el primer cuadro dibujado después de que se la devuelven", () => {
+    const lienzo = lienzoFalso(), velo = esconderSinPlaca(lienzo as unknown as HTMLElement), seVe = (): boolean => lienzo.style.visibility === "";
+    velo.pintado();
+    expect(seVe()).toBe(true);
+    lienzo.dispatchEvent(perdida());
+    expect(seVe()).toBe(false);
+    // El juego sigue pidiendo cuadros, que no dibujan nada.
+    velo.pintado();
+    expect(seVe()).toBe(false);
+    lienzo.dispatchEvent(vuelta());
+    expect(seVe()).toBe(false);
+    velo.pintado();
+    expect(seVe()).toBe(true);
+  });
+
+  it("si la pierde otra vez antes de dibujar, espera a la próxima, y después queda como estaba", () => {
+    const lienzo = lienzoFalso("inherit"), velo = esconderSinPlaca(lienzo as unknown as HTMLElement);
+    for (const ev of [perdida(), vuelta(), perdida()]) lienzo.dispatchEvent(ev);
+    velo.pintado();
+    expect(lienzo.style.visibility).toBe("hidden");
+    lienzo.dispatchEvent(vuelta());
+    velo.pintado();
+    expect(lienzo.style.visibility).toBe("inherit");
+  });
+
+  it("soltar la placa a propósito, al cerrar, no esconde nada", () => {
+    const lienzo = lienzoFalso(), velo = esconderSinPlaca(lienzo as unknown as HTMLElement);
+    velo.soltar();
+    lienzo.dispatchEvent(perdida());
+    expect(lienzo.style.visibility).toBe("");
+  });
+});
 
 describe("recordarTropiezo: el show bajó hasta el mínimo", () => {
   const almacen = (guardado: Map<string, string>) => ({ getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) });

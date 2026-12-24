@@ -75,7 +75,7 @@ import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } f
 import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
-import { aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
+import { ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
@@ -615,7 +615,8 @@ const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "
 const elDeLaDemo = (mode: string): Game => GAMES.find((g) => g === mode) ?? "race";
 
 async function autoDemo(mode: string): Promise<void> {
-  await esperarElShow();
+  // Con internet lento el show tarda en bajar. La demostración no apura a nadie: lo espera, y así no sale con la tarjeta de antes.
+  await esperarElShow(30_000);
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con
   // listas chicas y grandes sin cuenta. Sin `?n=`, o con uno que no sirve, la lista es la de siempre.
   const cantidad = cantidadDeLaDemo(params.get("n"));
@@ -634,7 +635,7 @@ async function autoDemo(mode: string): Promise<void> {
   // El ejemplo se sella solo: la tecla dice que se prepara y no ofrece entrar, que acá no hace falta.
   const soltarLaTecla = laTeclaSePrepara();
   // Un momento para los muñecos. Los que falten se terminan mientras llega el número. Con `?instant=1` no hay juego que mirar.
-  if (!params.has("instant")) await aLoSumo(esperarALaGente(parseNames()));
+  if (!params.has("instant")) await aLoSumo(esperarALaGente(parseNames()), ESPERA_DE_LA_GENTE_MS);
   await freeze();
   soltarLaTecla(refreshFreezeLabel);
   setGame(elDeLaDemo(mode));
