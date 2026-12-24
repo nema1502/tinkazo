@@ -98,6 +98,8 @@ const ORDEN = { haz: 1, gente: 2 } as const;
 const EN_QUIEN_GANA = { cae: 0.62, sigue: 0.62, ancho: 1.5 } as const;
 /** La luz de frente que tiene quien está bajo la flecha, y la que tiene con su foquito prendido en las manos. */
 const DE_LA_FLECHA = 1.25, DE_SUS_MANOS = 1.15;
+/** Cuánto se alza de su asiento quien tiene la luz, contra su alto, y cuánto más grande se la ve. */
+const ALZA = { sube: 0.1, crece: 0.09 } as const;
 /** Cuánto se arrima a la rueda, al subirse a su baranda, quien gana y está en la punta: la cámara llega hasta su gorro y da un empujón justo ahí, y se lo cortaba. */
 const SE_ARRIMA = 0.07;
 /** Cuántos haces hay como mucho: hasta diez flechas, cada una con el de quien la tiene y el de quien sigue. */
@@ -480,17 +482,19 @@ function crearGente(grupo: Group, o: OpcionesDeGente, claves: readonly (Clave | 
       const quien = sup?.sala ?? sala, k = sup?.k ?? i;
       const suLuz = (luz[unidad] ?? 0) * (dorada ? 0.5 : 1) * (premio ? 1 : deLosDemas), visita = f.enPaz ? 1 : liso((f.recorrido - (f.visita[unidad] ?? 0)) / 0.5 + (f.recorrido > 0 ? 0.5 : 0));
       const enOla = encendida(i), golpe = premio ? premio.tinkazo + OLA : Infinity;
-      // Lo que falta para que la luz le llegue o lo que hace que se fue, en gajos: menos de uno es que la tiene.
-      const hace = mod(f.s - unidad, unidades), falta = unidades - hace;
+      // Lo que hace que la luz le llegó, en gajos: menos de uno es que la tiene.
+      const hace = mod(f.s - unidad, unidades);
       const cambia = ahora === null || ahora !== tick[i] || !!premio;
-      const sube = !trabada && j > 0.5 && falta < 0.3 ? 0.045 * liso((0.3 - falta) / 0.3) * j : 0;
-      if (sup && entraba) sala.poner(i, 0, -90, 0, 0, escala);
+      // Quien tiene la luz se alza de su asiento, y cuando pasa a otra persona se vuelve a sentar. En el borde del gajo están las dos a medio alzar.
+      // Quien gana sigue alzada y de ahí se sube a su baranda: volver a sentarla justo cuando la luz se queda se leía al revés.
       // Quien gana se sube a su baranda: que se la vea entera, por encima de la fila de adelante.
       // Quien no entraba y se armó después, desde que está.
       const lleva = premio ? t - (entraba ? T_LOCK : Math.max(T_LOCK, sup?.desde ?? T_LOCK)) : 0, trepa = liso(lleva / 0.26), enBaranda = baranda[i]!;
+      const alza = f.enPaz ? 0 : j * liso((suLuz - 0.3) / 0.5) * (1 + 0.12 * Math.sin(t * 7) * j) * (1 - trepa), sube = ALZA.crece * alza;
+      if (sup && entraba) sala.poner(i, 0, -90, 0, 0, escala);
       // Al adelantarse no se corre en la pantalla, y si estaba en la punta se arrima antes de terminar de subir: que entre entera, con su gorro.
       const gorro = MEDIO_GORRO * alto, acerca = (1 - ((enBaranda.z - p.z) / Math.max(1, f.ojo[2] - p.z)) * trepa) * (1 - SE_ARRIMA * enLaPunta(p.x) * liso(lleva / 0.16));
-      const px = Math.sign(p.x) * ((Math.abs(p.x) + gorro) * acerca - gorro), py = p.y + (enBaranda.y - p.y) * trepa + 0.1 * alto * Math.sin(Math.PI * trepa), pz = p.z + (enBaranda.z - p.z) * trepa;
+      const px = Math.sign(p.x) * ((Math.abs(p.x) + gorro) * acerca - gorro), py = p.y + ALZA.sube * alto * alza + (enBaranda.y - p.y) * trepa + 0.1 * alto * Math.sin(Math.PI * trepa), pz = p.z + (enBaranda.z - p.z) * trepa;
       if (entraba) ahi[i] = [px, py, pz];
       else enElHueco.set(persona, [px, py, pz]);
       quien.poner(k, px, py, pz, p.mira * (1 - trepa), escala * (1 + sube) * (entraba ? 1 : Math.max(0.01, trepa)));
