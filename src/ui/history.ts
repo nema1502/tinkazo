@@ -41,6 +41,8 @@ import {
 } from "./eventos";
 import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
+import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
+import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
 
 /**
  * El historial de sorteos.
@@ -1608,9 +1610,15 @@ let eventosPintados: Entry[][] = [];
 let eventoDe = new Map<Entry, number>();
 
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */
+/** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
+function quienesYQue(e: Entry): string {
+  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length);
+  return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${premio ? ` (${premio})` : ""}`).join(", ") : winnerLabel(e);
+}
+
 function detalleDeLaTarjeta(e: Entry, hecho: boolean): string {
   if (hecho && (esDeTurnos(e) || esDeAmigo(e))) return `<b>${esc(winnerLabel(e))}</b>`;
-  const gano = hecho ? `, ${esc(t((e.winners?.length ?? 0) > 1 ? "histWonMany" : "histWon"))} <b>${esc(winnerLabel(e))}</b>` : "";
+  const gano = hecho ? `, ${esc(t((e.winners?.length ?? 0) > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
   return `${esc(cuentaDeLaEntrada(e))}${gano}`;
 }
 
@@ -1690,7 +1698,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   const enCurso = sinNombres && !e.noCoincide;
   const ganaron = (e.winners ?? []).filter(Boolean), sinQuienGano = esDeAmigo(e) || esDeTurnos(e);
   const hecho = sinNombres || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
-  const titulo = e.prize || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
+  const titulo = (e.prize && premiosEnElOrdenQueSalen(e.prize, getLang())) || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
   const id = e.id ? `#${esc(e.id)}` : t("histLocal");
   const origen = e.fromChain ? `, ${esc(t("histFromChain"))}` : "";
   const enCadena = e.drawTx ?? e.sealTx;
@@ -1733,7 +1741,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
     `<article class="hist-card${hecho ? " hecho" : ""}">` +
     // Con la cara nueva, el dibujo de quien ganó con su premio. Turnos y Amigo secreto no muestran a nadie, igual que su detalle, y uno
     // que no coincide con lo que se vio no se festeja: va su aviso.
-    (caraDeMisSorteos()?.dibujar({ premio: e.prize, ganaron: e.noCoincide || sinNombres || sinQuienGano ? [] : ganaron, suGente: suGenteDe(e) }) ?? "") +
+    (caraDeMisSorteos()?.dibujar({ premio: e.prize, premios: premioDeCadaUno(e.prize, e.winners?.length ?? 0).filter((_, k) => e.winners?.[k]), ganaron: e.noCoincide || sinNombres || sinQuienGano ? [] : ganaron, suGente: suGenteDe(e) }) ?? "") +
     `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
     `<span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<h3>${esc(titulo)}</h3>` +
