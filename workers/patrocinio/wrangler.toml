@@ -178,6 +178,14 @@ CARGA_MINIMO_BS = "0"
 # escrito, la compra con QR no se abre. El precio decidido: 4 la primera vez (el primer paquete por QR sale 8) y 0,50
 # las siguientes.
 RECARGO_QR = "4:0.50"
+# El cobro de un evento con el QR de un banco (src/qr-banco/). Nace apagado: solo "1" lo prende, y pide además tres secretos
+# (QR_BANCO_CLAVE, QR_BANCO_SECRETO y QR_BANCO_URL) y los precios en bolivianos, producto:monto separados por coma, de productos
+# que estén en PRECIOS. QR_BANCO_DIA son los sorteos por día (UTC) que se venden así. QR_BANCO_PILOTO, quiénes pueden comprar
+# mientras se prueba (cuentas G… o personas v1:…, separadas por coma). Vacía, cualquiera. Ver docs/operacion.md.
+QR_BANCO = "0"
+QR_BANCO_PRECIOS = ""
+QR_BANCO_DIA = "100"
+QR_BANCO_PILOTO = ""
 # Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR (las líneas y
 # los envíos de cuentas co-firmadas). La lista rige con la venta, los pagos de premios, los retiros o las altas de
 # premio prendidos, y sponsor_trustlines paga la línea del USDC de las cuentas de Google. Van antes de prenderlas en

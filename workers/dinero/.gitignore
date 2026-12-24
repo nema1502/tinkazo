@@ -1,0 +1,8 @@
+# La página armada: la escribe armar.mjs en cada despliegue y en cada prueba local.
+armado/
+.wrangler/
+node_modules/
+.dev.vars
+.dev.vars.*
+.env
+.env.*

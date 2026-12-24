@@ -74,6 +74,9 @@
  * Solo en mainnet con la venta por unidad (`sorteo` en `PRECIOS`): la alarma lee sola los pagos mientras haya órdenes vivas
  * (`VigilanteDeCobros`), con su propio try/catch, y `/estado` suma el bloque `cobros`.
  *
+ * Solo en mainnet con QR_BANCO=1 y sus tres secretos (`qr-banco/`, #775): el cobro de un evento con el QR de un banco.
+ *   GET /v1/qr-banco/precios | estado   POST /v1/qr-banco/empezar | aviso   y /v1/admin/qr-banco (ver `qr-banco/puerta-qr.ts`)
+ *
  * No guarda nombres ni listas ni direcciones IP: ver `cupos.ts` y README.md.
  * Comprobar un sorteo no depende de este servicio.
  */
@@ -131,6 +134,12 @@ import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire
 import { estadoDeLaLlave } from "./llave/estado-llave";
 import { AJUSTES_LLAVE, unionEnPausa } from "./llave/topes-llave";
 import { TurnoDeFichas } from "./fichas-proveedor";
+import { type EnvQrBanco, leerConfigQr } from "./qr-banco/config-qr";
+import { correoDeAviso } from "./qr-banco/correo-qr";
+import { exportarQr, hayTablaQr } from "./qr-banco/libro-qr";
+import { atenderQrBanco } from "./qr-banco/puerta-qr";
+import { type PedidoQr, QrBanco } from "./qr-banco/qr-banco";
+import { quienCompraConLaLlave } from "./qr-banco/quien-qr";
 import { Sorteadora, atenderSorteo, leerSorteo } from "./sorteadora";
 
 /**
@@ -154,7 +163,7 @@ const ALARMA_MS = 20_000;
 /** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
 const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
-interface EnvPortero extends Env, EnvLlave {
+interface EnvPortero extends Env, EnvLlave, EnvQrBanco {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -211,6 +220,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   /** El proveedor de cuentas y las altas (solo mainnet): el relleno de las huellas de los regalos de antes los necesita. */
   private pollar: Pollar | null = null;
   private altas: Altas | null = null;
+  /** El cobro con el QR de un banco (`qr-banco/`). Null apagado, sin haberse usado nunca, o si su tabla no se pudo crear. */
+  private qrBanco: QrBanco | null = null;
   /**
    * El turno de las fichas del proveedor (`fichas-proveedor.ts`): lo comparten el regalo de las altas y el relleno de las huellas,
    * con la misma pausa y el mismo tope de fichas en vuelo, y un solo relleno a la vez.
@@ -770,6 +781,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       });
       this.administracion = new Administracion({ cfg, cupos: this.cupos, altas, cuponSecreto: this.env.CUPON_SECRETO ?? null, red, registrar, cobros, lector, compras });
       this.exportaAltas = true;
+      this.qrBanco = this.armarQrBanco(cfg, cobros);
       if (cfg.altas && (this.env.CUPONES_TOKEN ?? "").length >= 32 && this.env.CUPONES_TOKEN === this.env.ADMIN_TOKEN) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["claves-iguales"] }));
       // Los secretos que faltan para las altas (nombres fijos, sin valores): las rutas dan 503 apagado hasta cargarlos.
       const faltaSecretos = [...(cfg.altas && !pollar ? ["pollar-llave"] : []), ...(cfg.altas && (this.env.CUPON_SECRETO ?? "").length < 32 ? ["cupon-secreto"] : [])];
@@ -815,6 +827,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // y lo que quedó en el aire. Así la tarea diaria no depende de que algo más pida la alarma.
     const renta = this.proximaDeRenta(cfg);
     if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+    // Los QR de un banco que quedaron abiertos se siguen mirando.
+    await this.programarQrBanco();
     // Con la llave prendida, la cuenta de los regalos sin conciliar al día (lo que se dio con la llave apagada) y, si queda
     // alguno, la alarma del conciliador. Si la cuenta no se pudo leer, puede haber pendientes: se vuelve a mirar más tarde.
     if (this.conciliador) {
@@ -991,6 +1005,90 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     }
   }
 
+  /**
+   * El cobro con el QR de un banco, con su propio try/catch: si algo lanza queda apagado y todo lo demás sigue. Con el interruptor en
+   * "0" y algo ya guardado se arma igual, para mirar lo que quedó abierto: sus rutas no existen, pero el pago de un QR que alguien
+   * tenía a la vista no se pierde.
+   */
+  private armarQrBanco(cfg: Config, cobros: Cobros): QrBanco | null {
+    const qr = leerConfigQr(this.env, cfg.altas);
+    if (qr.falta.length) console.error(JSON.stringify({ evento: "error-config", faltaQrBanco: qr.falta }));
+    try {
+      if (!qr.activa && !(qr.mira && hayTablaQr(this.sql))) return null;
+      const enlace = this.env.CORREO;
+      const de = cfg.correoDe;
+      const mensajero = esEnlaceDeCorreo(enlace) && de ? { mandar: mensajeroDeCloudflare(enlace, de).mandar, para: de } : null;
+      const banco = new QrBanco({
+        cfg: qr,
+        venta: cfg,
+        sql: this.sql,
+        cupos: this.cupos,
+        cobros,
+        quien: async (token, ip) => {
+          const puerta = this.puerta;
+          if (!puerta) return { ok: false, r: { estado: 503, cuerpo: { motivo: "apagado" } } };
+          if (!token?.startsWith("tk1.")) return puerta.paraElQr(token, ip, qr.piloto);
+          const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+          return quienCompraConLaLlave(token, { sql: this.sql, tablas: this.tablasLlave, cfg, reloj: () => Date.now(), cupos: this.cupos, claves, registrar }, (persona) => (qr.piloto ? !qr.piloto.has(persona) : puerta.paraLaLlave().fueraDelPiloto()));
+        },
+        fetch: (u, i) => fetch(u, i),
+        reloj: () => Date.now(),
+        registrar,
+        escribir: mensajero ? async (a) => (await mensajero.mandar(mensajero.para, correoDeAviso(a))).ok : null,
+        hayTrabajo: () => void this.programarQrBanco(),
+      });
+      if (qr.activa) banco.libro.crearTablas();
+      return banco;
+    } catch (e) {
+      registrar("error-interno", { donde: "armar-qr-banco", error: e instanceof Error ? e.name : "desconocido" });
+      return null;
+    }
+  }
+
+  /** Pide la alarma para cuando el cobro con QR tenga algo que hacer. Nunca atrasa una que ya está antes. Nunca lanza. */
+  private async programarQrBanco(): Promise<void> {
+    try {
+      const cuando = this.qrBanco?.proxima() ?? null;
+      if (cuando !== null) await this.adelantarAlarma(Math.max(cuando, Date.now() + 1_000));
+    } catch (e) {
+      registrar("error-interno", { donde: "programar-qr-banco", error: e instanceof Error ? e.name : "desconocido" });
+    }
+  }
+
+  /** La parte de la alarma del cobro con QR, al final y con su try/catch: si falla, se vuelve a mirar en 5 minutos. */
+  private async vueltaDeQrBanco(): Promise<void> {
+    if (!this.qrBanco) return;
+    let vuelve: number | null;
+    try {
+      vuelve = await this.qrBanco.vuelta();
+    } catch (e) {
+      registrar("error-interno", { donde: "alarma-qr-banco", error: e instanceof Error ? e.name : "desconocido" });
+      vuelve = Date.now() + VIGILAR_DESPUES_MS;
+    }
+    if (vuelve !== null) await this.adelantarAlarma(Math.max(vuelve, Date.now() + 1_000));
+  }
+
+  /** Lo de `/v1/qr-banco/*` y su administración (`qr-banco/puerta-qr.ts`): el Worker ya miró la firma del aviso y las claves. */
+  async cobroConQr(p: PedidoQr): Promise<Respuesta> {
+    try {
+      await this.obtener();
+      return this.qrBanco ? await this.qrBanco.atender(p) : { estado: 503, cuerpo: { motivo: "apagado" } };
+    } catch (e) {
+      registrar("error-interno", { donde: "qr-banco", error: e instanceof Error ? e.name : "desconocido" });
+      return { estado: 500, cuerpo: { motivo: "interno" } };
+    }
+  }
+
+  /** El bloque del QR en `/estado`, solo si está armado. Nunca hace fallar al estado. */
+  private estadoDeQrBanco(): Record<string, unknown> {
+    try {
+      return this.qrBanco ? { qrBanco: this.qrBanco.resumen() } : {};
+    } catch (e) {
+      registrar("error-interno", { donde: "estado-qr-banco", error: e instanceof Error ? e.name : "desconocido" });
+      return {};
+    }
+  }
+
   /** Cuántos pagos de premios y retiros siguen en el aire. Nunca lanza: unas tablas rotas no pueden tumbar el arranque. */
   private pagosEnElAire(): number {
     try {
@@ -1131,6 +1229,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       renta = Date.now() + 3_600_000;
     }
     if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+    await this.vueltaDeQrBanco();
   }
 
   /** Lo de siempre de la alarma: con el correo y los cobros, cuándo volver por lo que quedó en el aire, y lo pide. */
@@ -1471,6 +1570,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
             ...(this.correoEnConfig ? { correoBienvenida: this.estadoDelCorreo() } : {}),
             // La lectura de los pagos, solo con la venta por unidad: apagada, el estado es el de siempre.
             ...(cobros ? { cobros } : {}),
+            ...this.estadoDeQrBanco(),
           },
         };
       }
@@ -1482,7 +1582,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         const llavePrendida = leerConfig(this.env).llave.activa;
         const llave = exportarTablasDeLlave(this.sql, llavePrendida, registrar);
         if (llave.incompleto.length) registrar("exporte-incompleto", { tablas: llave.incompleto.join(",") });
-        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...llave.tablas };
+        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...exportarQr(this.sql), ...llave.tablas };
         return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(llave.incompleto.length ? { incompleto: llave.incompleto } : {}) } };
       }
       default:
@@ -1504,6 +1604,8 @@ const sorteoPorIp = new PorIp();
 const pagoClasicoPorIp = new PorIp();
 /** Las consultas de `/v1/carga/cupo`, con el suyo: consultar la carga no le gasta consultas al cupo. */
 const cargaPorIp = new PorIp();
+/** Los pedidos del cobro con el QR de un banco, con el suyo. */
+const qrPorIp = new PorIp();
 
 /**
  * Si `dado` es `valor`, en tiempo constante: se comparan las huellas SHA-256 de los dos (siempre de 32 bytes) juntando todas las
@@ -1568,6 +1670,10 @@ export default {
       );
       if (r) return r;
     }
+
+    // El cobro con el QR de un banco: apagado no atiende nada y el pedido sigue hasta el 404 de siempre.
+    const qr = await atenderQrBanco(request, env, () => leerConfig(env), qrPorIp, (p) => objeto.cobroConQr(p));
+    if (qr) return qr;
 
     // La administración de las altas, también solo en mainnet: en testnet `/v1/admin/` sigue sin existir.
     if (url.pathname.startsWith("/v1/admin/") && env.RED === "mainnet") {

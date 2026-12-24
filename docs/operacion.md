@@ -1433,6 +1433,70 @@ Se da por buena si cada paso dio lo dicho y el saldo de la cuenta de cobros coin
 
 **La venta en piloto, en el sitio.** Las tres banderas de la venta (`VITE_ALTA_PAGO`, `VITE_PAGO_CON_SALDO` y `VITE_COMPRA_QR`) son del build y valen para todos los que abren ese build. Por eso, aunque estén prendidas, la venta está en piloto: se ve solo en un navegador que abrió el sitio con `?piloto=compra` en la dirección (queda guardado en ese navegador por seis horas y después vence solo, `?piloto=no` lo saca antes, y en los dos casos el parámetro sale de la dirección para que no pase a quien la copie). Un aparato que se usó para probar la compra no se usa para atender a otros mientras tenga la marca: antes, `?piloto=no`. Sin esa marca el sitio es el de las banderas apagadas: ni un botón, ni un texto, ni un pedido nuevo al portero, y `precios.html` y `terminos.html` quedan como hoy. Con la marca, Sumar sorteos aparece junto a la línea del cupo con cualquier cantidad de sorteos oficiales, no solo con 2 o menos. Quién compra de verdad lo sigue decidiendo el portero con su lista del piloto (`COMPRAS_QR_PILOTO` o `cupones.mjs piloto`): la marca del navegador no da permiso de nada. Con la venta por unidad y la lista vacía, el portero acepta la orden de cualquier sesión, y la marca solo decide qué muestra el sitio. `VITE_VENTA_ABIERTA=1` saca el piloto y deja la venta a la vista para todos. No va antes de abrir la venta en el portero, y con ella el build pone la compra en las páginas y la publicación de producción pide `FECHA_DEL_COBRO` (`src/alta-textos-con-cobro.ts`). Todo esto vive en `src/stellar/venta-piloto.ts`, la única puerta por la que se leen las tres banderas.
 
+## El cobro con el QR de un banco
+
+Nace apagado (`QR_BANCO = "0"`). Las variables, los secretos y las rutas están en `workers/patrocinio/README.md`, El cobro con el QR de un banco. En los comandos, `$P` es la dirección del portero, `$C` la clave de cupones y `$T` la de operar.
+
+**Prenderlo**, siempre con la palabra de quien mantiene el proyecto:
+
+1. Los tres secretos, cada uno con `npx wrangler@4.160.0 secret put <NOMBRE> --config wrangler.toml --env mainnet`: `QR_BANCO_CLAVE`, `QR_BANCO_SECRETO` y `QR_BANCO_URL`. Los carga quien es titular de la cuenta que cobra, sin pasarlos por ningún otro lado.
+2. En el panel del servicio de cobros, la dirección de los avisos: `https://pm.tinkazo.app/v1/qr-banco/aviso`, con el mismo secreto de `QR_BANCO_SECRETO`.
+3. `QR_BANCO = "1"` y `QR_BANCO_PRECIOS` en `[env.mainnet.vars]`, y el despliegue con la herramienta del portero.
+4. `curl -fsS $P/v1/qr-banco/precios` tiene que decir `"abierto": true` con los montos. Un `404` es que falta algo: la bitácora lo dice en `faltaQrBanco`.
+
+**Probarlo con 1 boliviano**, solo con quienes prueban. Que el sitio no lo muestre no alcanza: la ruta es pública, y sin una lista cualquiera con sesión compra a ese precio.
+
+1. Desplegar con `QR_BANCO_PILOTO` con las cuentas `G…` de quienes prueban (o su persona `v1:…`, si entran con su huella), `QR_BANCO_PRECIOS = "sorteo:1"` y `QR_BANCO_DIA = "5"`. La lista es solo del QR: no toca la venta en dólares digitales. Comprobar con una cuenta que no está en la lista que `empezar` conteste `503 fuera-del-piloto`.
+2. Pedir un QR con una sesión propia, pagarlo desde un banco y mirar que `estado` diga `listo` y que el evento esté en la cuenta.
+3. Mirar `$P/v1/admin/qr-banco`. Si el pago aparece como `otro-monto` con `recibido` vacío, el servicio no dice el monto, la moneda o la compra al preguntarle el estado, y nada se entregaría solo: no se abre la venta hasta resolverlo.
+4. Repetirlo con la dirección de los avisos vacía: el evento tiene que llegar igual en unos minutos.
+5. Pagar dos QR de la misma compra (el segundo se pide cuando vence el primero) y ver que uno quede `repetido`. Devolver los dos.
+6. Poner los precios y el tope de verdad, vaciar `QR_BANCO_PILOTO` y desplegar otra vez, en ese mismo despliegue: con la lista vacía y el precio de prueba, compra cualquiera.
+
+**Qué mirar.** Cuando hay algo que resolver sale un correo a la dirección de `CORREO_DE`, y `estado` lo cuenta en `qrBanco.porResolver`. La lista:
+
+```bash
+curl -fsS -H "Authorization: Bearer $C" $P/v1/admin/qr-banco
+```
+
+| `como` | Qué pasó | Qué se hace |
+|---|---|---|
+| `repetido` | La compra ya estaba pagada, casi siempre por otro QR | Se le pregunta a la persona si quiere otro evento o su plata. Si la compra se había marcado pagada a mano, primero mirar si no es el mismo pago |
+| `tarde` | La compra ya estaba cerrada | Lo mismo |
+| `otro-monto` | Llegó otro monto, o el servicio no dijo cuánto | Mirar en el banco cuánto llegó. Si alcanza, se le da su evento. Si no, se devuelve |
+| `por-entregar` | Pagó bien y ese día ya se había entregado el doble de `QR_BANCO_DIA`, o falló la entrega | Se entrega solo: se intenta cada 15 minutos y, a más tardar, al empezar el día que sigue (UTC, las 20:00 en Bolivia). Si no puede esperar, subir `QR_BANCO_DIA` y desplegar, y con `dar` sale en el momento. Sin lugar, `dar` contesta `409 por-entregar` |
+| `sin-saber` | Pasó una hora y el servicio no dice cómo terminó | Mirar en el banco si llegó |
+
+Dar otro evento a un pago, con el `pago` de la lista:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{"pago":"<pago>","ref":"otro-0001"}' $P/v1/admin/qr-banco/dar
+```
+
+**Devolver.** Primero se quita el evento y después se manda la plata, nunca al revés:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{"orden":"ABCD2345","ref":"devolucion-0001"}' $P/v1/admin/qr-banco/devolver
+```
+
+`orden` es el número de la compra, que tiene la persona. Un pago de la lista se devuelve con su `pago`. La respuesta dice cuánto en `devolver`. Con `409 usado` el evento ya se usó y no se quitó nada. Con `repetido: true` ya se había devuelto: no se manda otra vez. La plata va solo a la misma cuenta y al mismo nombre que pagó, mirados en el movimiento del banco, nunca a los que diga un mensaje.
+
+**La factura del servicio.** Si hay una sin pagar, el servicio no deja crear cobros: el portero deja de ofrecer el QR, sigue mirando los que estaban abiertos y manda un correo por día. Después de pagarla:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $T" $P/v1/admin/qr-banco/reabrir
+```
+
+**Dejar de vender.** `ventas/pausar` frena los QR nuevos en el momento y deja todo lo demás andando: es lo primero que se usa. `QR_BANCO = "0"` saca las rutas de quien compra, también la que le dice cómo va: por eso va después, cuando `qrBanco.abiertos` dice 0. Lo que quedó abierto se sigue mirando y entregando igual, y la lista, `dar`, `devolver` y `reabrir` siguen andando con su clave, mientras los secretos sigan cargados: no se borran con algo abierto o sin resolver.
+
+**Marcar a mano una compra con QR**: con el `pago` del servicio como `--ref` y con `--metodo qr-bs`, el pago que llegue después se reconoce como el mismo.
+
+```bash
+node scripts/cupones.mjs pagada --orden <orden> --metodo qr-bs --ref <pago>
+```
+
+Con `--metodo a-mano`, o con otra referencia, ese pago queda `repetido` aunque sea el mismo: antes de dar otro evento o de devolver, se mira en el banco si llegaron uno o dos.
+
 ## La llave de quien organiza: cómo se prende y qué guarda
 
 La llave (quien organiza sella con una passkey propia, sin la cuenta del proveedor) está prendida en producción desde el 16 de diciembre de 2026: en el sitio con `VITE_LLAVE=1`, y en el Worker del portero de la red principal, donde `LLAVE` y `LLAVE_MAINNET` en `"1"` las pone su herramienta de despliegue al desplegar. En `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` van en `"0"`: en el archivo va apagada a propósito, y la herramienta las exige así. Por eso un despliegue con wrangler directo la apagaría: el portero de la red principal se despliega solo con su herramienta. El aviso por correo (`LLAVE_AVISO_CORREO`) está apagado, en el archivo y en el Worker. Que el portero la tenga prendida lo mira `pnpm check:banderas` en vivo, con un `GET /v1/llave/estado` sin sesión: contesta `401` con la llave prendida y `404` con la llave apagada. El código nace apagado: con la llave apagada, toda ruta `/v1/llave/*` contesta el mismo `404` que una ruta que no existe. Lo que pide para prender y sus rutas están en [workers/patrocinio/README.md](../workers/patrocinio/README.md), en La llave de quien organiza. Lo que importa para operar es el regalo de bienvenida: es uno por correo entre la llave y el proveedor, y para eso cada regalo del proveedor necesita la huella del correo de su persona en la tabla `regalos_unicos`. Los que se dieron con la llave apagada no la tienen, y sin ella la misma persona podría recibir otro regalo por la llave.

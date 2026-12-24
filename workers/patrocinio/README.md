@@ -711,6 +711,42 @@ Solo en mainnet con `ALTAS = "1"` (`src/admin.ts`); en testnet `/v1/admin/` no e
 - `GET /v1/patrocinio/estado` suma `altas24h` (altas de las últimas 24 horas), `cuponesHoy` (canjes del día UTC), `cuponesCreadosHoy` (usos creados hoy, contra el techo), `pagosSueltos` (los que faltan resolver) y `ventaPausada`. `GET /v1/patrocinio/exportar` suma, en mainnet, las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas (`campanas_devueltas`), consumos, sellos, los sorteos cuyo `draw` pagó el portero (`sorteos_conocidos`), órdenes y pagos.
 - **La bitácora** suma `alta-canje` (con el lote, los sorteos y si fue un alta nueva), `alta-pausa` (con el motivo: `piso`, `creditos` o `a-mano`), `alta-reanudar`, `error-pollar` (con la llamada y el código), `admin-cupones`, `admin-anular` y `admin-alta`; con los pagos, `alta-orden` (con el producto), `alta-pago` (con el producto), `orden-honrada` (con el producto: el pago que dio el paquete llegó a una orden reemplazada y ya estaba en camino), `pago-suelto` (con el motivo), `error-horizon`, `admin-derechos`, `admin-campana-devuelta` (con los sorteos dados y usados), `admin-pagada`, `admin-cerrada` (con el producto), `admin-suelto` y `venta-pausa`. Nunca el id de la orden ni su nota. Toda línea pasa por `src/registrador.ts`, que saca los campos que nombran a una persona y tapa cuentas y llaves de Stellar, correos, tokens, llaves de Pollar y códigos de cupón aunque vengan adentro de un texto: nunca va el id de Pollar, el token, el correo, el código ni la cuenta.
 
+### El cobro con el QR de un banco (nace apagado)
+
+Una compra se paga en bolivianos con el QR de cualquier banco de Bolivia y se confirma sola (`src/qr-banco/`, #775). La plata va del banco de quien paga al de quien cobra: el portero solo se entera de que llegó. Lo prende `QR_BANCO = "1"`, solo en mainnet con `ALTAS = "1"`, y pide todo esto. Si falta algo, sus rutas contestan como una que no existe y la bitácora dice qué falta (`error-config` con `faltaQrBanco`, sin valores).
+
+| Nombre | Qué es |
+| --- | --- |
+| `QR_BANCO_PRECIOS` | El precio en bolivianos de cada producto, por ejemplo `sorteo:6,treinta:60`. Los sorteos y los días salen de `PRECIOS`: un producto que no está ahí no se ofrece. Un renglón mal escrito los rechaza todos |
+| `QR_BANCO_DIA` | Con cuántos sorteos vendidos así en el día (UTC) deja de salir un QR nuevo, de 1 a 1000 y sin punto. Vacía, 100. Es aparte del techo de los que se dan a mano. Cuentan los entregados, los que alguien está pagando y los pagados por entregar, no un QR que solo está a la vista. A quien paga el QR que ya tenía se le entrega hasta el doble |
+| `QR_BANCO_PILOTO` | Quiénes pueden comprar mientras se prueba: cuentas `G…` o personas de la huella (`v1:…`) separadas por coma. Con una lista, la de los dólares digitales no se mira. Vacía, cualquiera que pueda comprar en dólares |
+| `QR_BANCO_CLAVE` (secreto) | La clave de cobros del servicio. Una que empieza con `sk_test_` no vale: sus QR no se pueden pagar |
+| `QR_BANCO_SECRETO` (secreto) | Con qué firma el servicio sus avisos. Distinto de la clave |
+| `QR_BANCO_URL` (secreto) | La dirección https donde se crea un cobro. El estado de un cobro se pregunta solo en ese mismo servidor |
+
+| Pedido | Quién | Respuesta |
+| --- | --- | --- |
+| `GET /v1/qr-banco/precios` | Abierta | `{abierto, productos:[{id, bs, sorteos, dias}]}`. Los montos los dice siempre el portero |
+| `POST /v1/qr-banco/empezar` `{producto, orden?}` | Con sesión, con la huella o con el proveedor | `{estado:"esperando", orden, producto, bs, vence, qr}`, o `mirando`, `listo` u `otro-monto`. `orden` es la compra que la página ya tenía: si se pagó, contesta `listo` y no abre otra |
+| `GET /v1/qr-banco/estado?orden=` | Quien hizo la compra | `esperando`, `mirando`, `listo`, `otro-monto` o `vencido`. `mirando` con `pagado: true` es que el pago llegó y falta resolverlo, y `entrega` dice a más tardar cuándo se da solo. La de otra persona, `404 orden` |
+| `POST /v1/qr-banco/aviso` | El servicio, con su firma | `200`, `401 firma` o `503 sin-confirmar` si todavía no se pudo comprobar |
+| `GET /v1/admin/qr-banco` | Clave de cupones | `{pagos, sinSaber, abiertos, factura}`: lo que falta resolver |
+| `POST /v1/admin/qr-banco/dar` `{pago, ref}` | Clave de cupones | Le da un evento a un pago que no lo dio, una sola vez |
+| `POST /v1/admin/qr-banco/devolver` `{pago, ref}` u `{orden, ref}` | Clave de cupones | Quita el evento pagado y sin usar, una sola vez, y dice cuánto se devuelve. Usado, `409 usado` |
+| `POST /v1/admin/qr-banco/reabrir` | Clave de operar | La factura del servicio ya se pagó: se vuelve a vender |
+
+- **El aviso no se cree.** Se comprueba su firma sobre los bytes tal como llegan y después se le pregunta al servicio: tienen que coincidir la compra, el monto, la moneda y que esté pagado. Si no llega, se pregunta igual: mientras la página está abierta (cada 20 segundos como mucho), al minuto, a los 5, a los 15 y a la hora, y una vez por día hasta saber cómo terminó.
+- **Apagado no abandona a nadie.** Con `QR_BANCO = "0"`, o con algo mal escrito, no hay rutas para comprar. Si ya se había vendido algo, se sigue mirando y entregando, y la administración sigue andando con su clave.
+- **Ningún pago se pierde.** Una fila en `qr_pagos` por cada QR, con cómo terminó: `bien`, `repetido`, `tarde` u `otro-monto`. Un pago confirmado que no se pudo entregar queda `por-entregar` y la alarma lo entrega. De quien paga no se guarda ni el nombre, ni el banco, ni la cuenta.
+- **Antes de dar otro QR se mira el anterior.** Si está en camino, o no se pudo leer, contesta `mirando` y no crea otro. Los viejos se siguen mirando.
+- **Los frenos.** 12 QR por persona y por hora, y 40 pedidos por minuto al servicio entre todos, con lugar guardado para los avisos, para mirar el QR anterior antes de dar otro y para el repaso. Mirando, una persona gasta como mucho 3 por minuto. La venta y las altas en pausa, el piloto y el piso frenan un QR nuevo como a una orden en dólares.
+- La compra es una fila de `ordenes` que nace con `metodo` `qr-bs` y sin pagar, así la orden en dólares de la misma persona nunca la reemplaza.
+- `GET /v1/patrocinio/estado` suma `qrBanco`, solo cifras, y el exporte suma `qr_pagos`, sin la imagen del QR.
+- En la bitácora: `qr-banco`, `error-qr-banco` y `admin-qr-banco`, con resultados fijos. Nunca la compra, el cobro ni la persona.
+- Las pruebas corren contra un servicio de mentira (`src/qr-banco/falso.ts`).
+
+Cómo se prende, cómo se prueba y qué hacer con un pago repetido, en `docs/operacion.md`, El cobro con el QR de un banco.
+
 ### Altas y cupones: la herramienta
 
 `scripts/cupones.mjs`, desde la raíz del repositorio, con la clave de cupones en la variable `TINKAZO_CUPONES_TOKEN` (nunca en el comando). Habla con `https://pm.tinkazo.app`; `--base http://127.0.0.1:8793` para probar con `wrangler dev`.

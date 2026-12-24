@@ -1,0 +1,22 @@
+# La página que prueba si la huella da siempre la misma llave, en dinero.tinkazo.app (ver README.md).
+# Un script aparte de los otros: no guarda nada, no tiene secretos y no habla con ningún otro servicio.
+# Va en su propia dirección porque una huella queda atada a la dirección donde nació: la de acá no la puede pedir el sitio ni
+# ningún otro subdominio. En esa dirección no va nunca otra cosa.
+# Se despliega a mano, con: npx wrangler@4.168.0 deploy   (desde esta carpeta)
+name = "tinkazo-dinero"
+account_id = "d97c3f7acada21d5ec280704fb34ff17"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+# Ninguna otra dirección: ni la de workers.dev ni las de las vistas previas.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "dinero.tinkazo.app", custom_domain = true }]
+
+# Arma la página (pagina/) en un solo HTML, con la huella de su guion y de su estilo para la política de contenido.
+[build]
+command = "node armar.mjs"
+watch_dir = "pagina"
+
+# Sin registro de quién entra.
+[observability]
+enabled = false
