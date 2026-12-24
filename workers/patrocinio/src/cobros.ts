@@ -86,7 +86,7 @@ export const CONVERSION_MAXIMA = 50;
 /**
  * Con la venta por unidad, un pago chico sin orden no escribe fila: USDC por debajo de 0,10 y otra moneda por debajo de 1
  * unidad. Suma al contador del día y el cursor pasa por encima. El umbral del USDC queda muy por debajo de lo que llega al
- * pagar un sorteo (desde el 95 % de 0,50, 0,475): todo pago que alguien manda para organizar, aunque llegue sin la nota, con
+ * pagar un sorteo (desde el 95 % de su precio en `PRECIOS`): todo pago que alguien manda para organizar, aunque llegue sin la nota, con
  * la nota mal copiada o con lo que descontó un exchange, queda en los sueltos y se puede asignar o devolver. Lo de abajo
  * son centavos que nadie manda para comprar: así llenar los sueltos con basura cuesta 0,10 por fila, que además llegan a
  * la cuenta de cobros. Y aunque alguien lo pague, la lista de los sueltos pone primero el USDC más grande
@@ -722,7 +722,7 @@ export class Cobros {
         this.sql.exec("UPDATE ordenes SET vence = ? WHERE id = ? AND pagada IS NULL", ahora + ORDEN_VIVE_MS, abierta.id);
         return { ok: true, orden: this.orden(abierta.id) as FilaOrden, nueva: false };
       }
-      if (abierta && sigue) return { ok: true, orden: abierta, nueva: false };
+      if (abierta && sigue) return { ok: true, orden: quiere ? abierta : this.alPrecioDeHoy(abierta, p.producto), nueva: false };
       if (!p.sinFrenos) {
         if (this.cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return { ok: false, motivo: "venta-pausada" };
         const frenado = p.freno?.({ sorteos: p.producto.sorteos, altaNueva: this.cupos.altaDe(p.usuario) === null }) ?? null;
@@ -754,6 +754,18 @@ export class Cobros {
       if (quiere) this.sql.exec("INSERT INTO compras_qr_ordenes (orden, compra, recargo) VALUES (?, ?, ?)", id, quiere.compra, quiere.recargo);
       return { ok: true, orden: this.orden(id) as FilaOrden, nueva: true };
     });
+  }
+
+  /**
+   * La orden por unidad que la persona vuelve a pedir después de un cambio de precio: si hoy cuesta menos y no recibió nada,
+   * pasa al precio de hoy, que es el que muestra la pantalla. La nota es la misma, así que quien ya mandó el monto de antes
+   * recibe lo suyo igual. Con algo recibido, o si hoy cuesta más, conserva el precio con que nació. Sin abrir transacción:
+   * quien llama ya está adentro.
+   */
+  private alPrecioDeHoy(o: FilaOrden, hoy: Producto): FilaOrden {
+    if (o.producto !== "sorteo" || o.sorteos !== hoy.sorteos || hoy.monto >= o.monto || this.recibido(o.id) > 0) return o;
+    this.sql.exec("UPDATE ordenes SET monto = ? WHERE id = ? AND pagada IS NULL AND metodo IS NULL", hoy.monto, o.id);
+    return { ...o, monto: hoy.monto };
   }
 
   /** El recargo del QR que lleva una orden, o null si no lleva. */

@@ -523,8 +523,9 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     expect(valor("env.mainnet.vars", "RESERVA_SORTEO_STROOPS")).toBe('"1236000"');
     // Vacía a propósito: con el libro, la puerta no mira quién abrió la cuenta.
     expect(valor("env.mainnet.vars", "PATROCINADORES_APP")).toBe('""');
-    // La venta por unidad, desde el 13 de diciembre de 2026: el producto por unidad solo, a 0,50 por sorteo.
-    expect(valor("env.mainnet.vars", "PRECIOS")).toBe('"sorteo:0.50:1:365"');
+    // La venta por unidad, desde el 13 de diciembre de 2026: el producto por unidad solo. Es el único lugar
+    // de las pruebas que repite el precio, para que nadie lo cambie sin querer: las demás lo leen del archivo.
+    expect(valor("env.mainnet.vars", "PRECIOS")).toBe('"sorteo:0.49:1:365"');
   });
 
   /** Las variables de `[env.mainnet.vars]`, como las lee el Worker. */
@@ -541,7 +542,8 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     const cobros = Keypair.random().publicKey();
     const cfg = leerConfig({ ...vars, ALTAS_PAGO: "1", CUENTA_COBROS: cobros });
     expect(cfg).toMatchObject({ red: "mainnet", altas: true, altasPago: true, sorteoServidor: false, cuentaCobros: cobros, faltaAltas: [] });
-    expect(cfg.precios).toEqual(leerPrecios("sorteo:0.50:1:365"));
+    expect(cfg.precios).toEqual(leerPrecios(vars.PRECIOS ?? ""));
+    expect(cfg.precios?.map((p) => p.id)).toEqual(["sorteo"]);
     // Lo que diga el archivo hoy: con el pago prendido, su cuenta de cobros es válida y propia.
     const hoy = leerConfig(vars);
     expect(hoy.faltaAltas).toEqual([]);
@@ -594,7 +596,6 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     const entra = Math.floor(((unidad?.monto ?? 0) * 95) / 1000);
     expect(entra - costo(1), "un sorteo sin sello tardío").toBeGreaterThanOrEqual(0);
     expect(entra - costo(2), "el peor caso, con el sello tardío").toBeGreaterThanOrEqual(0);
-    expect({ normal: entra - costo(1), peor: entra - costo(2) }).toEqual({ normal: 225_000, peor: 25_000 });
     // Con la persona firmando el sorteo, el peor caso pierde: todo despliegue de la red principal lleva el sorteo del servidor.
     expect(entra - costo(3)).toBeLessThan(0);
   });

@@ -114,13 +114,13 @@ POLLAR_FONDEO = "inmediato"
 CUENTA_COBROS = "GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6"
 CUENTA_SORTEADORA = ""
 # producto:usdc:sorteos:dias. Mal escrito, no se vende nada. Desde el 13 de diciembre de 2026, la venta por unidad: el
-# producto por unidad solo (0,50 USDC por sorteo, de 1 a 50 por pago, de a uno, que valen un año), junto con
+# producto por unidad solo (lo que cuesta cada sorteo, de 1 a 50 por pago, de a uno, que valen un año), junto con
 # ALTAS_PAGO = "1". Sin alta ni p10, porque las páginas públicas dicen que cada sorteo se paga y vale un año, y con paquetes
 # mezclados eso sería falso. Lo que eso apaga es a propósito: el primer paquete pago deja de ofrecerse (ya no hace falta,
 # porque los sorteos gratis se dan al activar la cuenta) y la compra con QR queda sin producto hasta que se rehaga para
 # vender por unidad. Antes iban los paquetes de la venta con la persona firmando su sorteo (3 sorteos por 4 USDC a 90 días
 # y 10 por 10 USDC a un año), que son también los del código con esta variable vacía.
-PRECIOS = "sorteo:0.50:1:365"
+PRECIOS = "sorteo:0.49:1:365"
 # El piso de créditos de Pollar: CREDITOS_POR_SORTEO por cada sorteo prometido sin usar y CREDITOS_POR_ALTA por cada
 # alta sin activar, sobre la base de 300. En "0" desde el 28 de noviembre de 2026: el piso queda en la base. Lo que
 # gasta créditos de Pollar, por unidad (la misma lista de docs/operacion.md y del README):
