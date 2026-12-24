@@ -244,7 +244,7 @@ Cada punto tiene una comprobación que cualquiera puede hacer desde afuera:
 |---|---|
 | Cinco sorteos reales en mainnet, al menos tres hechos por otra persona con su propia cuenta | Cinco enlaces de comprobación en verde en mainnet, cinco direcciones de organizador y un comentario corto de cada uno |
 | Una guía sobre aleatoriedad en contratos de Soroban, para la documentación de Stellar. Está escrita y espera revisión en el pedido [stellar-docs#3223](https://github.com/stellar/stellar-docs/pull/3223), enlazado a [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874), y cubre el [alcance que se aceptó](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-6017505047) | La guía entra a la documentación de Stellar |
-| Comprar más eventos, a 0,50 dólares digitales cada uno, de 1 a 50 por vez, que valen un año. Hoy es un piloto, y el sitio todavía no lo muestra a todos | La [página de precios](https://tinkazo.app/precios.html) muestra la venta a todos |
+| Comprar más eventos por unidad, de 1 a 50 por vez, que valen un año. Hoy es un piloto, y el sitio todavía no lo muestra a todos | La [página de precios](https://tinkazo.app/precios.html) muestra la venta a todos |
 | La inscripción desde el celular para eventos con premio en mano. Quien organiza la abre pagando una sola vez por todo el evento: 3 dólares digitales hasta 150 personas o 5 hasta 300. Anotarse sigue gratis | La página de precios muestra el precio del evento, y quien organiza abre un evento pagándolo desde su cuenta |
 
 Los participantes siguen sin pagar nada, y Tinkazo nunca guarda ni mueve el dinero de los premios: va de la cuenta de quien organiza a la de quien ganó ([diseño](docs/premios.md)).

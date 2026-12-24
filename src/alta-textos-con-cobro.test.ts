@@ -822,8 +822,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
 
 describe("la venta por unidad y el portero", () => {
   const PROD = { VERCEL_ENV: "production", ...CON_COMPRA };
+  /** El precio de hoy, leído del archivo del portero: acá no se repite. */
+  const MONTO = /^sorteo:([\d.]+):/.exec(variablesDelPorteroEnElToml(leer("workers/patrocinio/wrangler.toml"), ["PRECIOS"]).PRECIOS ?? "")?.[1] ?? "sin precio";
+  const POR_UNIDAD = `sorteo:${MONTO}:1:365`;
   const TOML = (precios: string, pago: string): string =>
-    `[vars]\nPRECIOS = "sorteo:0.50:1:365"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "${precios}"\nALTAS_PAGO = "${pago}"\n`;
+    `[vars]\nPRECIOS = "${POR_UNIDAD}"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "${precios}"\nALTAS_PAGO = "${pago}"\n`;
   const delToml = (toml: string): Record<string, string> => variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
 
   it("con el wrangler de antes de abrir la venta (con los paquetes y el pago apagado) y la venta abierta, la publicación de producción no sale", () => {
@@ -847,7 +850,7 @@ describe("la venta por unidad y el portero", () => {
   });
 
   it("con el producto por unidad solo y el pago prendido, sale", () => {
-    expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML("sorteo:0.50:1:365", "1")))).toEqual([]);
+    expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(POR_UNIDAD, "1")))).toEqual([]);
     // El monto sale del servidor: cualquiera bien escrito sirve.
     for (const precios of ["sorteo:1:1:365", "sorteo:0.5:1:30", "sorteo:0.0000001:1:3650"]) {
       expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(precios, "1"))), precios).toEqual([]);
@@ -857,24 +860,24 @@ describe("la venta por unidad y el portero", () => {
   it("frena cada cosa por separado: los paquetes mezclados, otro producto, algo mal escrito y el pago apagado", () => {
     for (const precios of [
       "alta:4:3:90,p10:10:10:365",
-      "sorteo:0.50:1:365,p10:10:10:365",
-      "sorteo:0.50:1:365,alta:4:3:90",
+      `${POR_UNIDAD},p10:10:10:365`,
+      `${POR_UNIDAD},alta:4:3:90`,
       "alta:4:3:90",
       "p10:10:10:365",
-      "sorteo:0.50:3:365",
+      `sorteo:${MONTO}:3:365`,
       "sorteo:0:1:365",
-      "sorteo:0.50:1:0",
-      "sorteo:0.50:1:3651",
-      "sorteo:0.50:1",
+      `sorteo:${MONTO}:1:0`,
+      `sorteo:${MONTO}:1:3651`,
+      `sorteo:${MONTO}:1`,
       "sorteo:uno:1:365",
-      "sorteo:0.50:1:365,",
-      "SORTEO:0.50:1:365",
+      `${POR_UNIDAD},`,
+      POR_UNIDAD.replace("sorteo", "SORTEO"),
       "",
     ]) {
       expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(precios, "1"))), precios).toEqual([expect.stringContaining("PRECIOS")]);
     }
     for (const pago of ["0", "", "true", "2"]) {
-      expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML("sorteo:0.50:1:365", pago))), pago).toEqual([expect.stringContaining("ALTAS_PAGO")]);
+      expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(POR_UNIDAD, pago))), pago).toEqual([expect.stringContaining("ALTAS_PAGO")]);
     }
     // Sin las variables en el archivo: lo de hoy, sin vender por unidad.
     expect(problemasDeLaVentaConElPortero(PROD, {})).toHaveLength(2);
@@ -885,7 +888,7 @@ describe("la venta por unidad y el portero", () => {
   });
 
   it("lee las variables de [env.mainnet.vars], no las de testnet", () => {
-    const toml = '[vars]\nPRECIOS = "sorteo:0.50:1:365"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "alta:4:3:90,p10:10:10:365"\nALTAS_PAGO = "0"\n';
+    const toml = TOML("alta:4:3:90,p10:10:10:365", "0");
     expect(problemasDeLaVentaConElPortero(PROD, delToml(toml))).toHaveLength(2);
   });
 
@@ -922,7 +925,7 @@ describe("la venta por unidad y el portero", () => {
 
   it("el comentario de leerPrecios da el ejemplo del precio de hoy, no el de un dólar", () => {
     const config = leer("workers/patrocinio/src/config.ts");
-    expect(config).toContain("(`sorteo:0.50:1:365`)");
+    expect(config).toContain(`(\`${POR_UNIDAD}\`)`);
     expect(config).not.toContain("(`sorteo:1:1:365`)");
   });
 });

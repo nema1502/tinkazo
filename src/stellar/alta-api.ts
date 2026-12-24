@@ -717,7 +717,7 @@ function leerProducto(x: unknown): ProductoDeAlta | null {
   return { usdc: o.usdc, sorteos: o.sorteos, dias: o.dias, pausado: o.pausado !== undefined && o.pausado !== false };
 }
 
-/** El nombre del producto por unidad que publica el servidor (`PRECIOS = "sorteo:0.50:1:365"`). */
+/** El nombre del producto por unidad que publica el servidor (`PRECIOS = "sorteo:<monto>:1:<días>"`). */
 export const PRODUCTO_POR_UNIDAD = "sorteo";
 /** Lo más que se acepta como cantidad de un pago: un número que no es razonable no se ofrece. */
 const CANTIDAD_MAXIMA = 1_000;

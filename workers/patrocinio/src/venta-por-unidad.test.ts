@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { AJUSTE_VENTA_PAUSADA, CONVERSION_MAXIMA, ORDEN_VIVE_MS, RESERVA_ORDEN_MS, productoPorUnidad } from "./cobros";
+import { AJUSTE_VENTA_PAUSADA, CONVERSION_MAXIMA, ORDEN_VIVE_MS, RESERVA_ORDEN_MS, minimoDe, productoPorUnidad, usdcTexto } from "./cobros";
 import { COBROS, IDS, PRECIOS_DE_PRUEBA, PRECIOS_POR_UNIDAD, montarPagos } from "./cobros-prueba";
 import { DIA_MS, type Env, UNIDAD_MAXIMO, UNIDAD_MINIMO, UNIDAD_PASO, leerConfig, leerPrecios } from "./config";
+import { PRECIOS_DE_HOY, UNIDAD_DE_HOY, comoHorizon } from "./precio-de-hoy-prueba";
 import { preciosPublicos } from "./rutas-altas";
 
 /**
  * La venta por unidad: un precio por sorteo, de 1 a 50 por pago y de a uno, que valen un año. Casi todo se prueba con 1 USDC
- * por sorteo, y lo que llega de menos también con 0,50, el precio de la lista del 30 de noviembre de 2026. La orden lleva la cantidad, da
+ * por sorteo, y lo que llega de menos también con el precio de hoy, leído de `wrangler.toml`. La orden lleva la cantidad, da
  * los sorteos de lo que llegó y lo que llega de más o dos veces se convierte en sorteos con los frenos de la venta de hoy.
  * Sin red: el Horizon y el Pollar son de mentira.
  */
@@ -41,13 +42,13 @@ describe("el producto por unidad", () => {
     }
   });
 
-  it("a 0,50 por sorteo, el total de 1, 2, 3 y 50 sin redondear", () => {
-    const u = leerPrecios("sorteo:0.50:1:365")?.[0] as NonNullable<ReturnType<typeof leerPrecios>>[number];
-    expect(u).toEqual({ id: "sorteo", usdc: "0.50", monto: 5_000_000, sorteos: 1, dias: 365 });
-    expect(productoPorUnidad(u, 1)).toEqual({ id: "sorteo", usdc: "0.5", monto: 5_000_000, sorteos: 1, dias: 365 });
-    expect(productoPorUnidad(u, 2)).toEqual({ id: "sorteo", usdc: "1", monto: 10_000_000, sorteos: 2, dias: 365 });
-    expect(productoPorUnidad(u, 3)).toEqual({ id: "sorteo", usdc: "1.5", monto: 15_000_000, sorteos: 3, dias: 365 });
-    expect(productoPorUnidad(u, 50)).toEqual({ id: "sorteo", usdc: "25", monto: 250_000_000, sorteos: 50, dias: 365 });
+  it("con centavos, el total de 1, 2, 3 y 50 sin redondear", () => {
+    const u = leerPrecios("sorteo:1.50:1:365")?.[0] as NonNullable<ReturnType<typeof leerPrecios>>[number];
+    expect(u).toEqual({ id: "sorteo", usdc: "1.50", monto: 15_000_000, sorteos: 1, dias: 365 });
+    expect(productoPorUnidad(u, 1)).toEqual({ id: "sorteo", usdc: "1.5", monto: 15_000_000, sorteos: 1, dias: 365 });
+    expect(productoPorUnidad(u, 2)).toEqual({ id: "sorteo", usdc: "3", monto: 30_000_000, sorteos: 2, dias: 365 });
+    expect(productoPorUnidad(u, 3)).toEqual({ id: "sorteo", usdc: "4.5", monto: 45_000_000, sorteos: 3, dias: 365 });
+    expect(productoPorUnidad(u, 50)).toEqual({ id: "sorteo", usdc: "75", monto: 750_000_000, sorteos: 50, dias: 365 });
     for (const mala of [0, 51, 1.5]) expect(productoPorUnidad(u, mala), String(mala)).toBeNull();
   });
 
@@ -341,72 +342,76 @@ describe("acreditar por unidad", () => {
   });
 });
 
-describe("lo que llega de menos con 0,50 por sorteo", () => {
-  const aCincuenta = () => montar({ PRECIOS: "sorteo:0.50:1:365" });
+describe("lo que llega de menos con el precio de hoy", () => {
+  const alPrecioDeHoy = () => montar({ PRECIOS: PRECIOS_DE_HOY });
+  const PRECIO = UNIDAD_DE_HOY.monto;
+  /** Una parte que no llega a un sorteo, y lo que le falta. */
+  const PARTE = Math.floor(PRECIO * 0.6);
+  const RESTO = PRECIO - PARTE;
 
-  it("una orden de 1 a la que llegan 0,30 no da ningún sorteo, sigue abierta y se completa con 0,20 más", async () => {
-    const m = aCincuenta();
+  it("una orden de 1 a la que llega una parte no da ningún sorteo, sigue abierta y se completa con el resto", async () => {
+    const m = alPrecioDeHoy();
     const ana = await conOrden(m, 1);
-    expect(m.cobros.orden(ana.id)).toMatchObject({ producto: "sorteo", monto: 5_000_000, sorteos: 1 });
-    m.h.sumar({ monto: "0.3000000", nota: `tk:o:${ana.id}` });
-    expect(await m.pago(ana.token, ana.id)).toEqual({ estado: 200, cuerpo: { pagada: false, recibido: "0.3", total: "0.5", minimo: "0.475", sorteosDados: 0 } });
+    expect(m.cobros.orden(ana.id)).toMatchObject({ producto: "sorteo", monto: PRECIO, sorteos: 1 });
+    m.h.sumar({ monto: comoHorizon(PARTE), nota: `tk:o:${ana.id}` });
+    expect(await m.pago(ana.token, ana.id)).toEqual({ estado: 200, cuerpo: { pagada: false, recibido: usdcTexto(PARTE), total: usdcTexto(PRECIO), minimo: usdcTexto(minimoDe(PRECIO)), sorteosDados: 0 } });
     expect(quedan(m)).toBe(0);
     expect(await m.ordenPorUnidad(ana.token, 1)).toMatchObject({ cuerpo: { orden: { id: ana.id } } });
-    m.h.sumar({ monto: "0.2000000", nota: `tk:o:${ana.id}` });
+    m.h.sumar({ monto: comoHorizon(RESTO), nota: `tk:o:${ana.id}` });
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 1 } } });
     expect(m.derechosDe("usr_ana").map((d) => d.sorteos)).toEqual([1]);
     expect(m.sueltos()).toEqual([]);
   });
 
-  it("una orden de 1 queda pagada desde el 95 %, 0,475, y no con un poco menos", async () => {
-    const m = aCincuenta();
+  it("una orden de 1 queda pagada desde el 95 % y no con un poco menos", async () => {
+    const m = alPrecioDeHoy();
     const ana = await conOrden(m, 1);
-    m.h.sumar({ monto: "0.4749999", nota: `tk:o:${ana.id}` });
+    m.h.sumar({ monto: comoHorizon(minimoDe(PRECIO) - 1), nota: `tk:o:${ana.id}` });
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false, sorteosDados: 0 } });
     expect(quedan(m)).toBe(0);
     const beto = await conOrden(m, 1, "usr_beto");
-    m.h.sumar({ monto: "0.4750000", nota: `tk:o:${beto.id}` });
+    m.h.sumar({ monto: comoHorizon(minimoDe(PRECIO)), nota: `tk:o:${beto.id}` });
     expect(await m.pago(beto.token, beto.id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 1 } } });
   });
 
-  it("una orden de 3 a la que llega 1 da 2, con 0,40 más sigue en 2 y abierta, y desde el 95 % da el tercero", async () => {
-    const m = aCincuenta();
+  it("una orden de 3 a la que llegan dos precios da 2, con una parte más sigue en 2 y abierta, y desde el 95 % da el tercero", async () => {
+    const m = alPrecioDeHoy();
     const ana = await conOrden(m, 3);
-    expect(m.cobros.orden(ana.id)).toMatchObject({ monto: 15_000_000, sorteos: 3 });
-    m.h.sumar({ monto: "1.0000000", nota: `tk:o:${ana.id}` });
-    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false, recibido: "1", total: "1.5", minimo: "1.425", sorteosDados: 2 } });
+    expect(m.cobros.orden(ana.id)).toMatchObject({ monto: PRECIO * 3, sorteos: 3 });
+    m.h.sumar({ monto: comoHorizon(PRECIO * 2), nota: `tk:o:${ana.id}` });
+    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false, recibido: usdcTexto(PRECIO * 2), total: usdcTexto(PRECIO * 3), minimo: usdcTexto(minimoDe(PRECIO * 3)), sorteosDados: 2 } });
     expect(quedan(m)).toBe(2);
-    m.h.sumar({ monto: "0.4000000", nota: `tk:o:${ana.id}` });
-    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false, recibido: "1.4", sorteosDados: 2 } });
+    m.h.sumar({ monto: comoHorizon(PARTE), nota: `tk:o:${ana.id}` });
+    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false, recibido: usdcTexto(PRECIO * 2 + PARTE), sorteosDados: 2 } });
     expect(quedan(m)).toBe(2);
     expect(m.cobros.orden(ana.id)).toMatchObject({ pagada: null, metodo: null });
-    m.h.sumar({ monto: "0.0250000", nota: `tk:o:${ana.id}` });
+    m.h.sumar({ monto: comoHorizon(minimoDe(PRECIO * 3) - PRECIO * 2 - PARTE), nota: `tk:o:${ana.id}` });
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 3 } } });
     expect(m.derechosDe("usr_ana").map((d) => d.sorteos)).toEqual([2, 1]);
     expect(m.sueltos()).toEqual([]);
   });
 
   it("una orden de 1 pagada a medias que no se completa se cierra para devolver, sin haber dado nada", async () => {
-    const m = aCincuenta();
+    const m = alPrecioDeHoy();
     const ana = await conOrden(m, 1);
-    m.h.sumar({ monto: "0.3000000", nota: `tk:o:${ana.id}` });
+    m.h.sumar({ monto: comoHorizon(PARTE), nota: `tk:o:${ana.id}` });
     await m.pago(ana.token, ana.id);
     expect(await m.admin.atender("ordenes-cerrar", { orden: ana.id, ref: "devolucion-0001" })).toMatchObject({ estado: 200, cuerpo: { ok: true } });
     expect(quedan(m)).toBe(0);
   });
 
-  it("lo que llega de más a una orden de 1 se convierte de a 0,50, y lo que no llega a uno queda suelto", async () => {
-    const m = aCincuenta();
+  it("lo que llega de más a una orden de 1 se convierte al precio de hoy, y lo que no llega a uno queda suelto", async () => {
+    const m = alPrecioDeHoy();
     const ana = await conOrden(m, 1);
-    const [op] = m.h.sumar({ monto: "1.3000000", nota: `tk:o:${ana.id}` });
+    const [op] = m.h.sumar({ monto: comoHorizon(PRECIO * 2 + PARTE), nota: `tk:o:${ana.id}` });
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: true } });
     expect(quedan(m)).toBe(2);
-    expect(m.sueltos()).toEqual([expect.objectContaining({ operacion: op, monto: 3_000_000, motivo: "sobrante", orden: ana.id })]);
-    // Un pago repetido de menos de 0,50 no da un sorteo: queda suelto, para devolverlo.
-    const [otra] = m.h.sumar({ monto: "0.3000000", nota: `tk:o:${ana.id}` });
+    expect(m.sueltos()).toEqual([expect.objectContaining({ operacion: op, monto: PARTE, motivo: "sobrante", orden: ana.id })]);
+    // Un pago repetido de menos de un precio no da un sorteo: queda suelto, para devolverlo.
+    const [otra] = m.h.sumar({ monto: comoHorizon(PARTE), nota: `tk:o:${ana.id}` });
     await m.pago(ana.token, ana.id);
     expect(quedan(m)).toBe(2);
-    expect(m.sueltos()).toContainEqual(expect.objectContaining({ operacion: otra, monto: 3_000_000, motivo: "repetido", orden: ana.id }));
+    expect(m.sueltos()).toContainEqual(expect.objectContaining({ operacion: otra, monto: PARTE, motivo: "repetido", orden: ana.id }));
   });
 });
 
@@ -486,9 +491,9 @@ describe("lo que publica /v1/alta/precios", () => {
     expect(preciosPublicos(cfg)).toMatchObject({ alta: null, paquetes: [], unidad });
   });
 
-  it("con 0,50 por sorteo: el precio como se escribió, de 1 a 50 de a uno", () => {
-    const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: "1", CUENTA_COBROS: COBROS, PRECIOS: "sorteo:0.50:1:365" });
-    const unidad = { producto: "sorteo", usdc: "0.50", minimo: 1, maximo: 50, paso: 1, dias: 365 };
+  it("con centavos: el precio como se escribió, con su cero al final, de 1 a 50 de a uno", () => {
+    const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: "1", CUENTA_COBROS: COBROS, PRECIOS: "sorteo:1.50:1:365" });
+    const unidad = { producto: "sorteo", usdc: "1.50", minimo: 1, maximo: 50, paso: 1, dias: 365 };
     expect(preciosPublicos(cfg)).toMatchObject({ alta: null, paquetes: [], unidad });
   });
 
@@ -518,14 +523,13 @@ describe("la venta por unidad en la red principal, como la trae el archivo", () 
   const pago = /^ALTAS_PAGO = "([^"]*)"/m.exec(mainnet)?.[1];
 
   it("deja únicamente el producto por unidad, sin el primer paquete ni paquetes fijos, y con el pago prendido", () => {
-    // El precio aprobado el 30 de noviembre de 2026 y prendido el 13 de diciembre: 0,50 por sorteo, de 1 a 50 de a uno.
-    expect(hoy).toBe("sorteo:0.50:1:365");
+    expect(hoy).toMatch(/^sorteo:\d+\.\d{2}:1:365$/);
     expect(pago).toBe("1");
     const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: pago ?? "", CUENTA_COBROS: COBROS, PRECIOS: hoy ?? "" });
     const p = preciosPublicos(cfg);
     expect(p.pago).toBe(true);
     expect(p.alta).toBeNull();
     expect(p.paquetes).toEqual([]);
-    expect(p.unidad).toMatchObject({ producto: "sorteo", usdc: "0.50", dias: 365, minimo: 1, maximo: 50, paso: 1 });
+    expect(p.unidad).toMatchObject({ producto: "sorteo", usdc: UNIDAD_DE_HOY.usdc, dias: 365, minimo: 1, maximo: 50, paso: 1 });
   });
 });

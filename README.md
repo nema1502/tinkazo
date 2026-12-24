@@ -244,7 +244,7 @@ Each item has a check anyone can run from outside:
 |---|---|
 | Five real draws on mainnet, at least three run by someone else with their own account | Five green proof links on mainnet, five organizer addresses, and a short note from each organizer |
 | A guide to randomness in Soroban contracts, for the Stellar docs. It is written and waiting for review in [stellar-docs#3223](https://github.com/stellar/stellar-docs/pull/3223), which is linked to [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874) and covers the [accepted scope](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-6017505047) | The guide is merged into the Stellar docs |
-| Buying more events, at 0.50 digital dollars each, from 1 to 50 at a time, valid for a year. It runs as a pilot today, and the site does not show it to everyone yet | The [pricing page](https://tinkazo.app/precios.html) shows the sale to everyone |
+| Buying more events one by one, from 1 to 50 at a time, valid for a year. It runs as a pilot today, and the site does not show it to everyone yet | The [pricing page](https://tinkazo.app/precios.html) shows the sale to everyone |
 | Phone sign-up for events with a prize handed over in person. The organizer turns it on by paying once for the whole event: 3 digital dollars for up to 150 people or 5 for up to 300. Signing up stays free | The pricing page shows the event price, and an organizer opens an event by paying for it from their account |
 
 Participants still pay nothing, and Tinkazo never holds or moves the prize money: it goes from the organizer's account to the winner's ([design](docs/premios.md)).

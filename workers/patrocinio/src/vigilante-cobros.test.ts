@@ -14,9 +14,11 @@ import {
   VIGILAR_DESPUES_MS,
   VIGILAR_PRIMERO_MS,
   VigilanteDeCobros,
+  minimoDe,
 } from "./cobros";
 import { COBROS, PRECIOS_POR_UNIDAD, montarPagos } from "./cobros-prueba";
 import { type PedidoDePago, UsoDePagos } from "./pagos-uso";
+import { PRECIOS_DE_HOY, UNIDAD_DE_HOY, comoHorizon } from "./precio-de-hoy-prueba";
 
 /**
  * La lectura de los pagos con la venta por unidad: la alarma que lee sola mientras haya órdenes vivas, ponerse al día con
@@ -146,17 +148,17 @@ describe("ponerse al día y los pagos chicos", () => {
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(3);
   });
 
-  it("500 pagos de 0,10 sin nota no tapan un pago de 0,48 sin nota en la lista de administración, y estado los cuenta", async () => {
-    const m = montarPagos({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+  it("500 pagos de 0,10 sin nota no tapan el pago de un sorteo sin nota en la lista de administración, y estado los cuenta", async () => {
+    const m = montarPagos({ PRECIOS: PRECIOS_DE_HOY }, { porUnidad: true });
     const ana = await conOrden(m as M, 1);
     for (let i = 0; i < 500; i++) m.h.sumar({ monto: "0.1000000", ms: m.hora() });
-    const [real] = m.h.sumar({ monto: "0.4800000", ms: m.hora() });
+    const [real] = m.h.sumar({ monto: comoHorizon(UNIDAD_DE_HOY.monto), ms: m.hora() });
     m.h.sumar({ monto: "0.0500000", ms: m.hora() });
     await m.pago(ana.token, ana.id);
     // El pago de verdad va primero aunque llegó último, y la lista no pasa de 500.
     const lista = (await m.admin.atender("sueltos-lista", {})).cuerpo as { sueltos: Array<{ operacion: string; monto: number }> };
     expect(lista.sueltos).toHaveLength(500);
-    expect(lista.sueltos[0]).toMatchObject({ operacion: real, monto: 4_800_000 });
+    expect(lista.sueltos[0]).toMatchObject({ operacion: real, monto: UNIDAD_DE_HOY.monto });
     expect(m.cobros.sueltosHoy(m.hora())).toBe(501);
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(1);
     // Al otro día, los sueltos nuevos empiezan de cero (los de ayer siguen en la lista).
@@ -174,19 +176,21 @@ describe("ponerse al día y los pagos chicos", () => {
     expect(m.cobros.sueltos().map((s) => s.operacion)).toEqual([chico, grande]);
   });
 
-  it("con 0,50 por sorteo, un pago de 0,40 sin nota o con la nota mal copiada queda suelto y se puede devolver", async () => {
-    const m = montarPagos({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+  it("al precio de hoy, un pago que no llega a un sorteo, sin nota o con la nota mal copiada queda suelto y se puede devolver", async () => {
+    const m = montarPagos({ PRECIOS: PRECIOS_DE_HOY }, { porUnidad: true });
     const ana = await conOrden(m as M, 1);
-    const [sinNota, malCopiada, menosDelMinimo] = m.h.sumar(
-      { monto: "0.4000000" },
-      { monto: "0.4000000", nota: `tk:o:${ana.id.slice(0, -1)}` },
-      { monto: "0.4750000" },
+    const corto = Math.floor(UNIDAD_DE_HOY.monto * 0.8);
+    const minimo = minimoDe(UNIDAD_DE_HOY.monto);
+    const [sinNota, malCopiada, elMinimo] = m.h.sumar(
+      { monto: comoHorizon(corto) },
+      { monto: comoHorizon(corto), nota: `tk:o:${ana.id.slice(0, -1)}` },
+      { monto: comoHorizon(minimo) },
     );
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false } });
     expect(m.sueltos().map((s) => [s.operacion, s.motivo, s.monto, s.estado])).toEqual([
-      [sinNota, "sin-nota", 4_000_000, "suelto"],
-      [malCopiada, "nota-desconocida", 4_000_000, "suelto"],
-      [menosDelMinimo, "sin-nota", 4_750_000, "suelto"],
+      [sinNota, "sin-nota", corto, "suelto"],
+      [malCopiada, "nota-desconocida", corto, "suelto"],
+      [elMinimo, "sin-nota", minimo, "suelto"],
     ]);
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(0);
     // Administración lo ve en la lista y lo puede marcar devuelto.

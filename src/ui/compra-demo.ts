@@ -559,7 +559,8 @@ const NOMBRES_DE_SUMAR: Record<EscenarioDeSumar, Bil> = {
   "se-acabaron-venta": { es: "Se te acabaron, con venta", en: "Out of draws, with sales" },
 };
 
-const UNIDAD_DEMO: ProductoALaVenta = { id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
+/** El precio de un evento en la demostración: el mismo de la configuración del servicio (lo mira `precio-del-evento.test.ts`). */
+export const UNIDAD_DEMO: ProductoALaVenta = { id: "sorteo", usdc: "0.49", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
 
 /** Las fuentes de mentira de cada escenario de la hoja. */
 function fuentesDeMentira(e: EscenarioDeSumar): FuentesDeLaHoja {

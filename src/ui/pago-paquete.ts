@@ -211,7 +211,7 @@ const VACIA = {
  * La línea de arriba de los datos mirando solo: el error, lo que llegó, que tarda (y que se puede cerrar) o la red
  * equivocada tras «No llegó». Que todavía no se ve el pago no se dice: se mira solo desde que aparece la orden, antes de
  * que la persona haya podido pagar. Si no, cuánto tiene que llegar, el total de la orden tal cual, y que desde un exchange
- * se manda ese monto más su comisión: con un sorteo de 0,50, una comisión fija descontada no deja llegar el pago.
+ * se manda ese monto más su comisión: con un solo sorteo, una comisión fija descontada no deja llegar el pago.
  */
 function lineaSola(e: EstadoDelPaquete, o: OrdenDePago, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
   if (hayError) return { textos: [], nota: null };

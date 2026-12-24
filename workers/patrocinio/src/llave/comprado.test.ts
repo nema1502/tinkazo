@@ -8,10 +8,11 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it, vi } from "vitest";
 import { type RutaLlave, problemaDeRespuesta } from "../../../../src/llave/contrato-portero";
 import { SECRETO_CUPON, codigo } from "../altas-prueba";
-import { AJUSTE_VENTA_PAUSADA, ORDEN_VIVE_MS } from "../cobros";
+import { AJUSTE_VENTA_PAUSADA, ORDEN_VIVE_MS, usdcTexto } from "../cobros";
 import { COBROS, IDS, montarPagos } from "../cobros-prueba";
 import { AJUSTE_PAUSA, DIA_MS } from "../config";
 import { TurnoDeFichas } from "../fichas-proveedor";
+import { PRECIOS_DE_HOY, UNIDAD_DE_HOY, comoHorizon } from "../precio-de-hoy-prueba";
 import { FALLIDOS_POR_IP_HORA, FALLIDOS_POR_USUARIO_HORA, PuertaAltas } from "../rutas-altas";
 import { canjearParaLaPersona } from "./comprado";
 import { FrenoDeSellar } from "./freno-por-hora";
@@ -689,7 +690,7 @@ describe("la orden y el pago con la llave", () => {
   });
 
   it("con el evento contado como uno, tampoco vende si lo apartado llenó la bolsa: ni la oferta, ni una orden, ni lo que llegó de más", async () => {
-    const e = montar({ PRECIOS: "sorteo:0.50:1:365", EVENTO_CUENTA_UNO: "1" }, { porUnidad: true });
+    const e = montar({ PRECIOS: PRECIOS_DE_HOY, EVENTO_CUENTA_UNO: "1" }, { porUnidad: true });
     expect(e.cfg.eventoCuentaUno).toBe(true);
     const [ana, beto, caro] = [await e.entra("ana"), await e.entra("beto"), await e.entra("caro")];
     const id = ((await e.orden(caro, "sorteo", 2)).cuerpo as { orden: { id: string } }).orden.id;
@@ -703,7 +704,7 @@ describe("la orden y el pago con la llave", () => {
     expect(e.m.cupos.gastoDeBolsa("sello", e.m.hora())).toBeLessThanOrEqual(1.5 * XLM);
     expect((await e.llamar("comprado", "", null)).cuerpo).toMatchObject({ venta: false });
     expect(await e.orden(beto, "sorteo", 1)).toEqual({ estado: 503, cuerpo: { motivo: "bolsa" } });
-    e.m.h.sumar({ monto: "3.0000000", nota: `tk:o:${id}` });
+    e.m.h.sumar({ monto: comoHorizon(UNIDAD_DE_HOY.monto * 6), nota: `tk:o:${id}` });
     expect(await e.pago(caro, id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 2 } } });
     expect(e.derechosDe(caro.persona).filter((d) => d.ref.startsWith("conv:"))).toEqual([]);
     // A quien tiene su lugar apartado sí se le vende: lo puede usar.
@@ -719,9 +720,9 @@ describe("la orden y el pago con la llave", () => {
   });
 
   it("por unidad: la cantidad arma el monto en el portero", async () => {
-    const e = montar({ PRECIOS: "sorteo:0.50:1:365" });
+    const e = montar({ PRECIOS: PRECIOS_DE_HOY });
     const ana = await e.entra("ana");
-    expect(await e.orden(ana, "sorteo", 4)).toMatchObject({ estado: 200, cuerpo: { orden: { producto: "sorteo", usdc: "2", sorteos: 4 } } });
+    expect(await e.orden(ana, "sorteo", 4)).toMatchObject({ estado: 200, cuerpo: { orden: { producto: "sorteo", usdc: usdcTexto(UNIDAD_DE_HOY.monto * 4), sorteos: 4 } } });
     expect(await e.orden(ana, "sorteo", 0)).toEqual({ estado: 400, cuerpo: { motivo: "forma" } });
   });
 
@@ -765,11 +766,11 @@ describe("la orden y el pago con la llave", () => {
   });
 
   it("lo que llega de más a una orden de la llave se suma como sorteos de la persona, sin mirar los créditos del proveedor", async () => {
-    const e = montar({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+    const e = montar({ PRECIOS: PRECIOS_DE_HOY }, { porUnidad: true });
     e.m.pm.creditos = 0;
     const ana = await e.entra("ana");
     const id = ((await e.orden(ana, "sorteo", 2)).cuerpo as { orden: { id: string } }).orden.id;
-    e.m.h.sumar({ monto: "3.2000000", nota: `tk:o:${id}` });
+    e.m.h.sumar({ monto: comoHorizon(UNIDAD_DE_HOY.monto * 6 + 2_000_000), nota: `tk:o:${id}` });
     expect(await e.pago(ana, id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 6 } } });
     const dados = e.derechosDe(ana.persona);
     expect(dados.every((d) => d.pagador === "portero" && d.cuenta === null)).toBe(true);
@@ -778,18 +779,18 @@ describe("la orden y el pago con la llave", () => {
     // Lo que no alcanza para un sorteo queda suelto, para devolverlo a mano.
     expect(e.m.sueltos()).toEqual([expect.objectContaining({ motivo: "sobrante", estado: "suelto", orden: id })]);
     // Un pago repetido a la orden ya pagada, igual.
-    e.m.h.sumar({ monto: "1.0000000", nota: `tk:o:${id}` });
+    e.m.h.sumar({ monto: comoHorizon(UNIDAD_DE_HOY.monto * 2), nota: `tk:o:${id}` });
     e.m.mover(10_000);
     expect(await e.pago(ana, id)).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 8 } } });
   });
 
   it("lo que llega de más con la llave en pausa, la venta pausada o la bolsa llena queda suelto, como una orden nueva", async () => {
     for (const [clave, valor] of [[AJUSTES_LLAVE.pausa, "1"], [AJUSTE_PAUSA, "1"], [AJUSTE_VENTA_PAUSADA, "1"]] as const) {
-      const e = montar({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+      const e = montar({ PRECIOS: PRECIOS_DE_HOY }, { porUnidad: true });
       const ana = await e.entra("ana");
       const id = ((await e.orden(ana, "sorteo", 2)).cuerpo as { orden: { id: string } }).orden.id;
       e.m.cupos.fijarAjuste(clave, valor, e.m.hora());
-      e.m.h.sumar({ monto: "3.0000000", nota: `tk:o:${id}` });
+      e.m.h.sumar({ monto: comoHorizon(UNIDAD_DE_HOY.monto * 6), nota: `tk:o:${id}` });
       expect(await e.pago(ana, id), clave).toMatchObject({ cuerpo: { pagada: true, sorteos: { quedan: 2 } } });
       expect(e.derechosDe(ana.persona).filter((d) => d.ref.startsWith("conv:")), clave).toEqual([]);
       expect(e.m.sueltos(), clave).toEqual([expect.objectContaining({ motivo: "sobrante", estado: "suelto", orden: id })]);
