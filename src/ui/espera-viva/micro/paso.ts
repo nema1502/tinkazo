@@ -52,7 +52,7 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
   const mover = (el: Element | null, cuadros: Keyframe[], mas: KeyframeAnimationOptions = {}): void => {
     if (el?.animate) van.push(el.animate(cuadros, { duration: dura, easing: AVANZA, fill: "both", ...mas }));
   };
-  const corre = (el: Element | null, de: number, a: number): void => mover(el, [{ translate: `${de}px 0` }, { translate: `${a}px 0` }]);
+  const corre = (el: Element | null, de: number, a: number): void => mover(el, [de, a].map((x) => ({ translate: `${x}px 0px` })));
   /** Aparece o se va entre dos partes del paso. */
   const funde = (el: Element | null, de: number, a: number, desde: number, hasta: number): void =>
     mover(el, [{ opacity: de }, { opacity: de, offset: desde }, { opacity: a, offset: hasta }, { opacity: a }], { easing: "linear" });
@@ -63,6 +63,8 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
   funde(pieza(nuevo, "lejos"), 0, 1, 0.26, 0.64);
   funde(pieza(viejo, "lejos"), 1, 0, 0.5, 0.84);
   funde(pieza(nuevo, "calle"), 0, 1, 0.2, 0.8);
+  // Hasta lo mismo que dice `micro.css`.
+  funde(pieza(nuevo, "rayas"), 0, 0.75, 0.2, 0.8);
   // El ancho se sabe apenas empieza a bajar: a medio bajar, el cerro no tapa nada.
   const tapa = !simple && cerro?.complete && cerro.naturalWidth ? cerro : null;
   if (!tapa) {
@@ -76,7 +78,7 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
     corre(pieza(nuevo, "cerca"), todo, 0);
     lugares.prepend(tapa);
     corre(tapa, 0, -todo);
-    for (const l of [viejo, nuevo]) mover(pieza(l, "calle"), [{ translate: "0 0" }, { translate: `${-RAYAS * RAYA * u}px 0` }], { pseudoElement: "::after" });
+    for (const l of [viejo, nuevo]) corre(pieza(l, "rayas"), 0, -RAYAS * RAYA * u);
     for (const r of ruedas) mover(r, [{ rotate: "0deg" }, { rotate: `${VUELTAS * 360}deg` }]);
   }
   return () => {

@@ -31,6 +31,7 @@
  *   quedó cerrado sin que nadie lo note;
  * - las devoluciones de sellos a mano (`devolucionesAMano`): la tabla del tope de cada sorteo no se pudo crear al arrancar
  *   y los sellos que entran tarde quedan anotados para devolverlos a mano. No es una variable mal escrita ni cierra nada;
+ * - la bolsa del permiso por horas de la llave por encima del 80 % de su tope del día, con el permiso prendido;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Cada problema tiene una clave estable (sin las cifras, que se mueven). Se avisa cuando aparece un problema que no se
@@ -56,6 +57,8 @@ export const TRAMOS_SIN_EXPLICAR = [MAX_SIN_EXPLICAR, 50, 200];
  * de atraso, y con 24 la hora del recordatorio se iría corriendo una hora cada vez que una corrida llegue un poco antes.
  */
 export const RECORDATORIO_HORAS = 23;
+/** Desde qué parte del tope avisa la bolsa del permiso por horas. */
+export const PARTE_DE_LA_BOLSA_DEL_PERMISO = 0.8;
 /** La clave de que el portero no contestó: la única que no borra lo ya avisado. */
 export const SIN_LECTURA = "sin-lectura";
 
@@ -173,6 +176,12 @@ export function revisarPortero(e) {
   if (e.devolucionesAMano === true) {
     hay("devoluciones-a-mano", "la tabla del tope de cada sorteo no se pudo crear: los sellos que entran tarde ya no se devuelven solos y quedan anotados para devolverlos a mano");
   }
+  // El permiso por horas, solo prendido (cuando el bloque `passkey` trae su bolsa): cerca del tope avisa, porque lleno no se abre ninguno
+  // más, el sitio deja de ofrecerlo sin decir nada y quien organiza vuelve a confirmar en cada sorteo.
+  const gastado = e.passkey?.gasto24h?.permiso;
+  const tope = e.passkey?.bolsas?.permiso;
+  if (esNumero(gastado) && esNumero(tope) && gastado > tope * PARTE_DE_LA_BOLSA_DEL_PERMISO)
+    hay("permiso-cerca-del-tope", "la bolsa del permiso por horas está cerca de su tope del día o ya llegó: al llegar no se abre ninguno más y quien organiza vuelve a confirmar en cada sorteo, subir el tope en caliente");
   // La renta de las cuentas de la llave, solo con la llave prendida (cuando el estado trae el bloque `passkey`): apagada (con su
   // motivo), cuentas que no pudo pagar por falta de bolsa o de su cuenta en la red, o un día entero sin mirar bien ninguna de las
   // cuentas que mantiene (salvo con la llave en pausa, que la frena a propósito). Así nunca queda apagada en silencio. Sin el

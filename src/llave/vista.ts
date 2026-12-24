@@ -14,6 +14,7 @@ import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import { vistaDelPermiso, type PantallaDelPermiso } from "./permiso-vista";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
@@ -94,7 +95,9 @@ export type Pantalla =
    * Sacar un aparato (Tu cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio: no conectó y se prueba de
    * nuevo, o escribirnos). `otro`: no es este. `cual`: su nombre y desde cuándo, como en la lista que esta pantalla tapa.
    */
-  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string };
+  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string }
+  /** Dar el permiso por horas (issue 850), solo con `VITE_PERMISO`: ver `permiso-vista.ts`. */
+  | PantallaDelPermiso;
 
 /** Lo que hace cada botón. `cerrar`: Ahora no que solo cierra, sin anotar nada ni pasar a otra forma de sellar (#694). */
 export type Accion =
@@ -110,6 +113,7 @@ export type Accion =
   | "recibir"
   | "ya-la-borre"
   | "buscar-otra-vez"
+  | "dar-permiso"
   | "pedir-eventos"
   | "pedir-por-correo";
 
@@ -408,6 +412,8 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fase === "ayuda")
         return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
       return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llListo") } };
+    case "permiso":
+      return import.meta.env.VITE_PERMISO === "1" ? vistaDelPermiso(pantalla, idioma, aparato, tx("llAhoraNo"), tx("llProbarDeNuevo")) : base;
   }
 }
 

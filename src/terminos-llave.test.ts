@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { p256 } from "@noble/curves/nist.js";
 import { describe, expect, it } from "vitest";
+import { TABLA_DE_BANDERAS, permisoPrendidoEn } from "../scripts/lib/renta.mjs";
 import { SESION_MS } from "../workers/patrocinio/src/llave/sesion";
 import { conGratisMes } from "./alta-textos-con-cobro";
 import { T } from "./i18n";
@@ -31,6 +32,21 @@ const loPromete = (correo: string): boolean => /marcar ese aparato como perdido|
 /** El aviso prendido promete marcar un aparato y nadie lo puede marcar por la persona. */
 const prometeSinPoder = (toml: string, admin: string, correo: string): boolean =>
   variablesDelPorteroEnElToml(toml, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1" && loPromete(correo) && !alguienLoMarca(admin);
+
+/** Lo que tienen que decir los Términos del permiso por horas (issue 850) antes de prenderlo en el sitio, y todavía no dicen. */
+function faltaDelPermiso(dice: (idioma: Idioma, clave: string) => string): string[] {
+  const pide: Array<[string, RegExp, RegExp]> = [
+    ["tmLlavePerdido", /12 horas/u, /12 hours/u],
+    ["tmLlaveSesion", /12 horas/u, /12 hours/u],
+    ["tmLlaveSesion", /permiso/u, /permission/u],
+    ["tmLlaveGuarda", /permiso/u, /permission/u],
+  ];
+  const faltan = pide.flatMap(([k, es, en]) => [...(es.test(dice("es", k)) ? [] : [`es ${k} ${es.source}`]), ...(en.test(dice("en", k)) ? [] : [`en ${k} ${en.source}`])]);
+  // Con el permiso, sellar sí usa la confirmación con Google.
+  if (dice("es", "tmLlaveSesion").includes("Sellar no la necesita.")) faltan.push("es tmLlaveSesion");
+  if (dice("en", "tmLlaveSesion").includes("Sealing doesn't need it.")) faltan.push("en tmLlaveSesion");
+  return faltan;
+}
 
 const A_LA_VISTA = ["tmLlaveA", "tmLlaveB", "tmLlavePerdido", "tmLlaveOtro", "tmLlaveBorraste"];
 /** Los que nombran un botón van con su nombre en negrita, así que en el HTML llevan `data-i-html`. */
@@ -116,6 +132,16 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(texto("en", "tmLlaveGuarda")).toContain("how many devices are set up and how many times the free draws are given per day from the same connection");
     expect(texto("en", "tmLlaveDatos")).toContain("Instead it keeps two codes, one for your identifier and one for your email");
     expect(texto("en", "tmLlaveGuarda")).toContain("when you signed in for the first and the last time");
+  });
+
+  it("el permiso por horas no se prende en el sitio sin que los Términos digan qué queda en el navegador, cuánto dura y qué se guarda", () => {
+    const tabla = leer(TABLA_DE_BANDERAS);
+    if (permisoPrendidoEn(tabla)) expect(faltaDelPermiso(texto)).toEqual([]);
+    // La guarda frena de verdad: con los textos de antes del permiso no pasa.
+    const deAntes = (l: Idioma, k: string): string => (k !== "tmLlaveSesion" ? "" : l === "es" ? "Sellar no la necesita." : "Sealing doesn't need it.");
+    expect(faltaDelPermiso(deAntes)).toHaveLength(10);
+    const fila = tabla.split("\n").find((l) => l.startsWith("| `VITE_PERMISO` |")) ?? "";
+    expect(permisoPrendidoEn(tabla.replace(fila, fila.replace("`sin definir`", "`1`")))).toBe(true);
   });
 
   it("los plazos son los del código: 30 días la confirmación, 35 días el registro de los sellos, y los topes de aparatos", () => {

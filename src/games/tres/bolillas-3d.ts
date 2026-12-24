@@ -488,7 +488,7 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
         ponerGranos(esc, h, hayGolpe);
         if (!preparado) {
           preparado = true;
-          compilarYa(motor);
+          compilarYa(motor, o.caja);
         }
       });
     },

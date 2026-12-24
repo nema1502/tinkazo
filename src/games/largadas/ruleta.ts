@@ -190,7 +190,8 @@ export const largada: ArmarLargada = (o) => {
     },
     falta() {
       if (fallo) throw fallo.porque;
-      return !seVio || espera !== "";
+      // Con otra lista, mientras se esperan sus caras: quien la dibuja de a ratos tiene que volver a preguntar.
+      return !seVio || espera !== "" || (proxima !== null && performance.now() < proxima.hasta);
     },
     cabeza: () => null,
     gente(ns) {

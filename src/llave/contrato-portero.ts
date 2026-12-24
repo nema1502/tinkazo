@@ -148,7 +148,7 @@ export type EstadoSelloRepetido = Exclude<EstadoSello, "no-recibido">;
 export type EstadoVivo = "reservado" | "enviado" | "ok" | "ajeno";
 export const ESTADOS_VIVOS: readonly EstadoVivo[] = ["reservado", "enviado", "ok", "ajeno"];
 
-export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello" | "unir" | "cupon" | "orden" | "pago" | "comprado";
+export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello" | "unir" | "cupon" | "orden" | "pago" | "comprado" | "permiso";
 
 export interface PedidoDesafio {
   proposito: Proposito;
@@ -187,6 +187,15 @@ export interface PedidoSellar {
   /** XDR en base64 de la HostFunction `seal`. */
   func: string;
   /** XDR en base64 de la SorobanAuthorizationEntry ya firmada. */
+  auth: string;
+}
+/**
+ * Abrir o renovar el permiso por horas (issue 850, ruta 15): la llamada a la cuenta (`llamadaDelPermiso` de `permiso.ts`) y su
+ * entrada firmada con la passkey. Un sello firmado con ese permiso va por la ruta de siempre (8), con la sesión en la cabecera.
+ */
+export interface PedidoPermiso {
+  cuenta: string;
+  func: string;
   auth: string;
 }
 /**
@@ -233,6 +242,7 @@ export interface PedidosDe {
   orden: PedidoOrden;
   pago: PedidoPago;
   comprado: null;
+  permiso: PedidoPermiso;
 }
 
 /** El nacimiento de una cuenta: el hash del sobre que entró (el de fuera), el de la interna, el ledger y ese sobre en base64. */
@@ -355,6 +365,16 @@ export interface RespuestaComprado {
    * portero de antes no lo manda.
    */
   bolsa?: boolean;
+  /** Este portero atiende el permiso por horas. Solo a quien lo pregunta con `?permiso=1`: un sitio de antes no acepta un campo que no conoce. */
+  permiso?: true;
+  /** Con `permiso`: hoy no queda lugar en su bolsa para abrir ni renovar otro. Los que ya están siguen sellando. */
+  permisoSinLugar?: true;
+}
+/** El permiso: ya está en la cuenta (`abierto`) o la red lo tomó y todavía no entró (`enviado`). El sitio lo lee en la cuenta. */
+export interface RespuestaPermiso {
+  estado: "abierto" | "enviado";
+  /** El hash de la interna, si hizo falta mandar una. */
+  hash?: string;
 }
 
 /** Lo que contesta cada ruta cuando sale bien (200, y 202 en crear). */
@@ -373,6 +393,7 @@ export interface RespuestasDe {
   orden: RespuestaOrden;
   pago: RespuestaPago;
   comprado: RespuestaComprado;
+  permiso: RespuestaPermiso;
 }
 
 // ---------- la tabla de errores ----------
@@ -478,15 +499,16 @@ export interface DefinicionDeRuta {
   metodo: "GET" | "POST";
   /**
    * Si pide la sesión propia del portero en `Authorization`. `opcional` (crear, 18-dic): si viene se mira su forma, y si no
-   * viene, el pedido trae otra cosa que la reemplaza (el token de Google).
+   * viene, el pedido trae otra cosa que la reemplaza (el token de Google). `si-viene` (sellar, issue 850): se pasa si tiene la
+   * forma y si no, como si no hubiera venido, sin rechazar nada. Solo la mira un sello firmado con el permiso por horas.
    */
-  sesion: boolean | "opcional";
+  sesion: boolean | "opcional" | "si-viene";
   /** Los motivos que puede contestar, los comunes incluidos. */
   errores: readonly Motivo[];
 }
 
 /**
- * Las catorce rutas, su método, si piden sesión y qué motivos contestan. Crear y marcar perdida verifican un token de Google
+ * Las quince rutas, su método, si piden sesión y qué motivos contestan. Crear y marcar perdida verifican un token de Google
  * igual que entrar, así que también pueden contestar `google` (503) si no se pudieron leer las llaves de Google.
  */
 export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
@@ -507,7 +529,7 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   "cerrar-sesiones": { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion"] },
   sellar: {
     metodo: "POST",
-    sesion: false,
+    sesion: "si-viene",
     errores: [
       ...ERRORES_COMUNES,
       "no-permitida",
@@ -529,6 +551,8 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
       "red",
       // 9-dic (paquete D): la persona dueña de la cuenta está bloqueada. Como en entrar, crear y perdida: no sella nada.
       "bloqueada",
+      // Issue 850: un sello firmado con el permiso por horas pide además la sesión de la persona. Uno con la huella, no.
+      "sesion",
     ],
   },
   sello: { metodo: "GET", sesion: false, errores: [...ERRORES_COMUNES] },
@@ -541,11 +565,36 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   pago: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "orden", "orden-cerrada", "red"] },
   // 18-dic (#552), ruta 14: si el cupón y la venta con la llave se atienden hoy. Sin sesión: no lee ni escribe nada de nadie.
   comprado: { metodo: "GET", sesion: false, errores: [...ERRORES_COMUNES] },
+  // Issue 850, ruta 15: abrir o renovar el permiso por horas. Con el permiso apagado en el portero, 404 como una ruta que no existe.
+  permiso: {
+    metodo: "POST",
+    sesion: true,
+    errores: [
+      ...ERRORES_COMUNES,
+      "sesion",
+      "ajena",
+      "no-permitida",
+      "vencimiento",
+      "firma",
+      "firma-vieja",
+      "sin-sorteos",
+      "llave-desconocida",
+      "llave-perdida",
+      "cuenta-alterada",
+      "bloqueada",
+      "tope-persona",
+      "bolsa",
+      "ocupado",
+      "archivado",
+      "red",
+      "fallo-en-red",
+    ],
+  },
 };
 
 export const NOMBRES_DE_RUTAS = Object.keys(RUTAS) as RutaLlave[];
 
-/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las catorce. */
+/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las quince. */
 export function rutaDeCamino(camino: string): RutaLlave | null {
   if (!camino.startsWith(PREFIJO_RUTAS)) return null;
   const nombre = camino.slice(PREFIJO_RUTAS.length);
@@ -557,7 +606,8 @@ export function rutaDeCamino(camino: string): RutaLlave | null {
 export const RAZONES_TOKEN = ["firma", "emisor", "audiencia", "vencido", "correo-sin-verificar", "mal-formado", "viejo", "nonce"] as const;
 /** `vieja` (18-dic): una sesión de más de 180 s, o ya usada, para crear: hace falta confirmar con Google otra vez. */
 export const RAZONES_SESION = ["forma", "vencida", "cortada", "vieja"] as const;
-export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion"] as const;
+/** `permiso` (issue 850): la llave con que se firmó no tiene un permiso que valga en la cuenta. */
+export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion", "permiso"] as const;
 /**
  * `pollar` (18-dic): unir sin el proveedor de cuentas en este portero. `config` (18-dic, #552): al portero le falta lo de los
  * cupones o de los pagos, en las rutas de lo comprado.
@@ -569,6 +619,8 @@ export const RAZONES_POLLAR = ["sesion", "otra-app", "caido"] as const;
 export const RAZONES_NO_PERMITIDA: Partial<Record<RutaLlave, readonly string[]>> = {
   crear: ["llave", "credencial-larga", "registro", "rp", "origen"],
   sellar: ["funcion", "contrato", "organizador", "argumentos", "raiz", "subllamadas", "credencial", "huella", "recursos"],
+  // `regla`: el permiso que se quiere renovar no está, o esa llave ya tiene uno. `lleno`: la cuenta llegó a su tope de permisos.
+  permiso: ["funcion", "raiz", "subllamadas", "credencial", "huella", "recursos", "regla", "lleno"],
 };
 export const TOPES_PERSONA = ["activas", "dia", "30d"] as const;
 export const TOPES_CREAR = ["hora", "ip"] as const;
@@ -700,6 +752,7 @@ function validarPedidoSinTipo(ruta: RutaLlave, c: unknown): Validado<unknown> {
       if (!esToken(c.token)) return mal("token");
       return esCuentaC(c.cuenta) ? bien({ token: c.token, cuenta: c.cuenta }) : mal("cuenta");
     case "sellar":
+    case "permiso":
       if (!esObjeto(c) || !soloClaves(c, ["cuenta", "func", "auth"])) return mal("campos");
       if (!esCuentaC(c.cuenta)) return mal("cuenta");
       if (!esBase64(c.func, 1, MAX_CUERPO)) return mal("func");
@@ -880,7 +933,11 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       if (c.pagada !== false || !soloClaves(c, ["pagada", "recibido", "total", "minimo"], ["sorteosDados"])) return "pago";
       return esMonto(c.recibido) && esMonto(c.total) && esMonto(c.minimo) && opcional(c, "sorteosDados", (x) => esEntero(x, 0, 1000)) ? null : "pago";
     case "comprado":
-      return soloClaves(c, ["cupon", "venta"], ["bolsa"]) && typeof c.cupon === "boolean" && typeof c.venta === "boolean" && opcional(c, "bolsa", (x) => typeof x === "boolean") ? null : "comprado";
+      return soloClaves(c, ["cupon", "venta"], ["bolsa", "permiso", "permisoSinLugar"]) && typeof c.cupon === "boolean" && typeof c.venta === "boolean" && opcional(c, "bolsa", (x) => typeof x === "boolean") && opcional(c, "permiso", (x) => x === true) && opcional(c, "permisoSinLugar", (x) => x === true && c.permiso === true)
+        ? null
+        : "comprado";
+    case "permiso":
+      return soloClaves(c, ["estado"], ["hash"]) && (c.estado === "abierto" || (c.estado === "enviado" && c.hash !== undefined)) && opcional(c, "hash", esHash) ? null : "permiso";
   }
 }
 
@@ -896,15 +953,16 @@ export function problemaDeRespuesta(ruta: RutaLlave, estado: number, cuerpo: unk
 
 /**
  * Si la transacción de este pedido pudo haber salido, por la respuesta. Crear: en 202, en 502 `red` con `sin-saber` y en 500
- * `interno`. Sellar: en 200, en 409 `en-curso`, en 502 `sin-saber` y en 500 `interno`. Las demás rutas no mandan nada a la red.
- * Una respuesta que no es del contrato (un corte, un cuerpo roto) la decide quien llama: en crear y en sellar, también es
- * que pudo salir (`portero-llave.ts`).
+ * `interno`. Sellar: en 200, en 409 `en-curso`, en 502 `sin-saber` y en 500 `interno`. El permiso, como crear. Las demás rutas no
+ * mandan nada a la red. Una respuesta que no es del contrato (un corte, un cuerpo roto) la decide quien llama: en las tres que
+ * mandan, también es que pudo salir (`portero-llave.ts`).
  */
 export function pudoSalir(ruta: RutaLlave, estado: number, cuerpo: unknown): boolean {
   const motivo = esObjeto(cuerpo) ? cuerpo.motivo : undefined;
   const sinSaber = estado === ERRORES.red.estado && motivo === "red" && esObjeto(cuerpo) && cuerpo.detalle === SIN_SABER;
   const interno = estado === ERRORES.interno.estado && motivo === "interno";
   if (ruta === "crear") return estado === 202 || sinSaber || interno;
+  if (ruta === "permiso") return estado === 200 || sinSaber || interno;
   if (ruta === "sellar") return estado === 200 || sinSaber || (esMotivo(motivo) && ERRORES[motivo].estado === estado && ERRORES[motivo].pudoSalir);
   return false;
 }
@@ -947,6 +1005,7 @@ export function revisarEncabezado(e: Encabezado, origenPermitido: (origen: strin
   // Opcional: sin la cabecera, sin sesión; con ella, que tenga la forma.
   if (def.sesion === "opcional" && e.autorizacion === null) return { ok: true, ruta, sesion: null };
   const sesion = sesionDeCabecera(e.autorizacion);
+  if (def.sesion === "si-viene") return { ok: true, ruta, sesion };
   return sesion ? { ok: true, ruta, sesion } : { ok: false, ...error("sesion", { razon: "forma" }) };
 }
 

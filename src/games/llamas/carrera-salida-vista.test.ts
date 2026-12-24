@@ -1,4 +1,4 @@
-import { Container, Sprite, Texture, type Text } from "pixi.js";
+import { Container, Graphics, Sprite, Texture, type Text } from "pixi.js";
 import { describe, expect, it } from "vitest";
 import { filaDe, lugarDelMedallon, ventanasDe, VUELA } from "./carrera-salida";
 import { crearSalidas, type LugarSalidas } from "./carrera-salida-vista";
@@ -79,6 +79,14 @@ describe("lo que se ve cuando alguien se queda", () => {
       expect(cruz?.visible && cruz.position.x === suya.position.x).toBe(true);
       expect((cruz as unknown as { getLocalBounds(): { width: number } }).getLocalBounds().width).toBeGreaterThan(8);
     }
+  });
+
+  it("los marcos y las cruces de la fila se dibujan todos juntos: de a uno, con 30 caras eran 60 dibujos más por cuadro en un celular", () => {
+    const { s, capaFila } = armar(Array.from({ length: 12 }, (_, i) => ({ t: 10 + 3 * i, quien: i })));
+    s.cuadro(60, () => null, 1);
+    const sueltos = capaFila.children.filter((c): c is Graphics => c instanceof Graphics && c.zIndex > 0);
+    expect(sueltos).toHaveLength(24);
+    expect(new Set(sueltos.map((g) => g.context.batchMode))).toEqual(new Set(["batch"]));
   });
 
   it("con menos movimiento la cara aparece en su lugar de la fila, sin volar ni rebotar", () => {

@@ -6,6 +6,8 @@ import { clavesDeLista } from "../../personajes/lista";
 import { clavesDePersonas } from "../../quien-es-quien";
 import { disposicion, geoDe, puntoDe } from "../pixi/toborochi-arbol";
 import { personas, prepararPersonas } from "../pixi/toborochi-personas";
+import { abrirPrevia } from "../previa";
+import { unaPorPrograma } from "./armado";
 import { aplicarPose, crearMapa, type PerfilMapa, type Pose3D } from "./camara";
 import { moldesGuardados } from "./gente/gente";
 import { Basura, type Motor3D } from "./motor";
@@ -186,6 +188,28 @@ describe("con la lista cerrada, la gente se prepara antes del sorteo", () => {
     expect(moldesGuardados()).toBeGreaterThan(0);
     fabrica(motorDePrueba("baja"), { tema: "oscuro", auditar: false }).destruir();
     expect(moldesGuardados()).toBe(0);
+  });
+});
+
+describe("los programas de la placa", () => {
+  it("con el título arriba no se piden todos juntos, y en los que se arman de a uno está también lo que todavía no se ve", () => {
+    const seVe = (o: Object3D | null): boolean => !o || (o.visible && seVe(o.parent));
+    const con = (titulo: boolean): { veces: number; escondidas: number } => {
+      const motor = motorDePrueba("media"), compile = vi.fn();
+      Object.assign(motor.renderer, { compile });
+      abrirPrevia(titulo);
+      const vista = fabrica(motor, { tema: "oscuro", auditar: false });
+      vista.frame(entradaDe(1366, 768));
+      abrirPrevia(false);
+      const escondidas = unaPorPrograma(motor.escena).filter((o) => !seVe(o)).length;
+      vista.destruir();
+      return { veces: compile.mock.calls.length, escondidas };
+    };
+    expect(con(false).veces).toBe(1);
+    const { veces, escondidas } = con(true);
+    expect(veces).toBe(0);
+    // El colibrí y las rayas del viento recién salen a mitad del show.
+    expect(escondidas).toBeGreaterThan(1);
   });
 });
 

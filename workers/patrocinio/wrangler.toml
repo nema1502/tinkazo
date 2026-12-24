@@ -295,3 +295,7 @@ CUENTA_DESPLEGADOR = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66"
 CUENTAS_SELLADORAS = ""
 CUENTA_RENTA = ""
 LLAVE_AVISO_CORREO = "0"
+# El permiso por horas (issue 850): una huella al abrir la herramienta y ninguna al sortear. Nace apagado, y prenderlo pide
+# desplegar con la palabra de quien mantiene el proyecto, en el orden de docs/operacion.md. En caliente: llave_permiso en 1 lo
+# apaga sin desplegar, y los sorteos siguen con la huella.
+LLAVE_PERMISO = "0"

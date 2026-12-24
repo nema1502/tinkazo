@@ -97,15 +97,16 @@ export interface ResumenDeEntrada {
 
 /**
  * El resumen que firma la passkey para esta entrada, con el vencimiento `vence` (un ledger) y la passphrase de la red. Sirve
- * para V1 y V2: el SDK arma la preimagen que corresponde a cada una (la V2 ata además la dirección). La entrada no cambia.
+ * para V1 y V2: el SDK arma la preimagen que corresponde a cada una (la V2 ata además la dirección). La entrada no cambia. Con
+ * `reglas`, el resumen de una firma hecha con el permiso por horas (`permiso.ts`), que nombra su regla y no la 0.
  */
-export function resumenDeEntrada(entrada: xdr.SorobanAuthorizationEntry, vence: number, passphrase: string): ResumenDeEntrada {
+export function resumenDeEntrada(entrada: xdr.SorobanAuthorizationEntry, vence: number, passphrase: string, reglas: readonly number[] = REGLAS_DE_CONTEXTO): ResumenDeEntrada {
   const c = credencialesDe(entrada);
   if (!c) throw new ErrorDeFirma("credencial");
   comprobarVencimiento(vence);
   const cuenta = cuentaDe(c.credenciales);
   const carga = hash(buildAuthorizationEntryPreimage(entrada, vence, passphrase).toXdr());
-  const preimagen = preimagenDeResumen(cuenta, carga);
+  const preimagen = preimagenDeResumen(cuenta, carga, reglas);
   return { cuenta, carga, preimagen, resumen: hash(preimagen.toXdr()) };
 }
 
@@ -277,11 +278,11 @@ export function firmarEntrada(entrada: xdr.SorobanAuthorizationEntry, vence: num
 // ---------- leer una firma ----------
 
 /** Los bytes de un `scvBytes`, en una copia propia (nunca la memoria del objeto del SDK), o null. */
-const bytesDe = (v: xdr.ScVal | undefined): Uint8Array | null => (v?.type === "scvBytes" ? Uint8Array.from(v.bytes.toBytes()) : null);
-const simboloDe = (v: xdr.ScVal | undefined): string | null => (v?.type === "scvSymbol" ? v.value : null);
+export const bytesDe = (v: xdr.ScVal | undefined): Uint8Array | null => (v?.type === "scvBytes" ? Uint8Array.from(v.bytes.toBytes()) : null);
+export const simboloDe = (v: xdr.ScVal | undefined): string | null => (v?.type === "scvSymbol" ? v.value : null);
 
 /** Un mapa con exactamente estas claves de símbolo, en este orden, o null. */
-function mapaCon(v: xdr.ScVal | undefined, claves: readonly string[]): xdr.ScVal[] | null {
+export function mapaCon(v: xdr.ScVal | undefined, claves: readonly string[]): xdr.ScVal[] | null {
   if (v?.type !== "scvMap" || !v.map || v.map.length !== claves.length) return null;
   const valores: xdr.ScVal[] = [];
   for (const [i, e] of v.map.entries()) {

@@ -161,6 +161,8 @@ export function crearSalidas(padre: Container, encima: Container, ventanas: read
       s.anchor.set(0.5);
       const m = (marcos[i] = new Graphics());
       const c = (cruces[i] = new Graphics());
+      // Todos en el mismo dibujo que las caras. Por sus puntos, PixiJS haría uno aparte con cada marco y con cada cruz.
+      m.context.batchMode = c.context.batchMode = "batch";
       m.zIndex = 3 * i + 1;
       s.zIndex = 3 * i + 2;
       c.zIndex = 3 * i + 3;

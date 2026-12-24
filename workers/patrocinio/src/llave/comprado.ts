@@ -43,6 +43,7 @@ import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { algunoCanjeoElLote, delMismoCorreo } from "./mismo-correo";
 import { Personas } from "./personas";
 import { personaVigente, sesionDe } from "./rutas-identidad";
+import { permisoSeAtiende, permisoSinLugar } from "./permiso-prendido";
 import { limitesDeTitular, llaveEnPausa } from "./topes-llave";
 
 /** El freno de intentos del cupón: el mismo de `/v1/alta/cupon`, por persona y por conexión. */
@@ -281,7 +282,7 @@ const comprado: ManejadorLlave = (_p, c) => {
   // bolsa) y sin la llave ni las altas en pausa: con eso el sitio ofrece la llave también a quien ya usaba su cuenta del
   // proveedor, sin que pierda nada. Sin el aviso, todo como antes. Un portero de antes no lo dice.
   const bolsa = porQueNoSeUne(c) === null && c.cupos.hayPagador && !enPausa(c);
-  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}) } };
+  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}), ...(permisoSeAtiende(c) ? { permiso: true, ...(permisoSinLugar(c) ? { permisoSinLugar: true } : {}) } : {}) } };
 };
 
 /** Los manejadores de lo comprado con la llave, por ruta. */

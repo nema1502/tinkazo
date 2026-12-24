@@ -13,7 +13,8 @@
  *
  * Lo de la passkey alarma solo en una red donde la llave está prendida: que su fila (`src/llave/fila-*.ts`) tenga el desplegador
  * escrito, como la red principal. Con un hueco, como la red de prueba, se muestra como información y no hace fallar la
- * vigilancia. El sorteo alarma siempre.
+ * vigilancia. El verificador del permiso por horas (issue 850) y su código alarman, además, solo con `VITE_PERMISO` prendida en la
+ * tabla de banderas de docs/operacion.md: mientras no, también son información. El sorteo alarma siempre.
  *
  * Solo lee. No extiende nada en ninguna red: imprime las órdenes, y en la red principal recuerda que extender pide la palabra de
  * quien mantiene el proyecto. Cuándo vence cada entrada lo dice la lectura de cada corrida: la fecha cambia con cada extensión.
@@ -29,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { emitirJson } from "./lib/resumen.mjs";
-import { FILAS_DE_LA_LLAVE, UMBRAL_DIAS, avisosDe, hashDelCodigo, informacionDe, juzgarVigilados, llavePrendidaEn, opcionesDeLaVigilancia, vigiladosDe } from "./lib/renta.mjs";
+import { FILAS_DE_LA_LLAVE, TABLA_DE_BANDERAS, UMBRAL_DIAS, avisosDe, esDelSorteo, hashDelCodigo, informacionDe, juzgarVigilados, llavePrendidaEn, opcionesDeLaVigilancia, permisoPrendidoEn, vigiladosDe } from "./lib/renta.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RPC = {
@@ -86,12 +87,21 @@ async function llavePrendida(red) {
   }
 }
 
+/** Si el permiso por horas está prendido en el sitio, por la tabla de banderas. Si no se puede leer, se toma como prendido. */
+async function permisoPrendido() {
+  try {
+    return permisoPrendidoEn(await readFile(join(RAIZ, TABLA_DE_BANDERAS), "utf8"));
+  } catch {
+    return true;
+  }
+}
+
 function fecha(ledgersRestantes) {
   return new Date(Date.now() + ledgersRestantes * 5000).toISOString().slice(0, 10);
 }
 
 /** Lee las entradas vigiladas de una red, las juzga e imprime. Devuelve las filas y si hay alarma. */
-async function revisar(red, despliegue, umbralDias, prendida) {
+async function revisar(red, despliegue, umbralDias, prendida, conPermiso) {
   const vigilados = vigiladosDe(red, despliegue);
   const claves = vigilados.map(claveDe);
   const r = await rpc(RPC[red], "getLedgerEntries", { keys: claves });
@@ -100,9 +110,9 @@ async function revisar(red, despliegue, umbralDias, prendida) {
     const e = (r.entries ?? []).find((x) => x.key === k);
     if (!e) return null;
     const v = vigilados[i];
-    return { vivaHasta: e.liveUntilLedgerSeq ?? 0, ...(v.tipo === "instancia" && v.de !== "passkey" ? { ejecutable: ejecutableDe(e.xdr) } : {}) };
+    return { vivaHasta: e.liveUntilLedgerSeq ?? 0, ...(v.tipo === "instancia" && esDelSorteo(v) ? { ejecutable: ejecutableDe(e.xdr) } : {}) };
   });
-  const { filas, alarma } = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias, llavePrendida: prendida });
+  const { filas, alarma } = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias, llavePrendida: prendida, permisoPrendido: conPermiso });
   for (const f of filas) {
     const cuando = f.dias === null ? "" : `${f.dias.toFixed(1).padStart(6)} días (hasta el ledger ${f.hasta}, ~${fecha(f.hasta - ultimo)})`;
     console.log(`  ${f.nombre.padEnd(31)} ${f.estado.toUpperCase().padEnd(11)} ${cuando}${f.info ? "  (información)" : ""}`);
@@ -123,6 +133,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const conPermiso = await permisoPrendido();
   let alarma = false;
   const comprobaciones = [];
   for (const red of redes) {
@@ -130,7 +141,7 @@ async function main() {
     const prendida = await llavePrendida(red);
     console.log(`\n${red}: avisa por debajo de ${umbral} días${prendida ? "" : " (la llave no está prendida en esta red: lo de la passkey es información)"}`);
     try {
-      const r = await revisar(red, despliegues[red], umbral, prendida);
+      const r = await revisar(red, despliegues[red], umbral, prendida, conPermiso);
       for (const f of r.filas) comprobaciones.push({ name: `${red}: ${f.nombre}`, ok: f.estado === "ok" || f.info, detail: f.estado === "ok" ? "" : f.info ? `${f.estado} (información)` : f.estado });
       const info = informacionDe(r.filas);
       if (info.length) {

@@ -23,8 +23,8 @@
 }
 /* En el botón, el ícono del juego que viene, sin el fondo que brilla. */
 .espera-viva[data-version="viaje"][data-lugar="boton"] { width: 40px; }
-/* El botón se pausa mientras lo tapa la espera en grande. */
-body:has(> .espera) .espera-viva[data-version="viaje"][data-lugar="boton"] * { animation-play-state: paused !important; }
+/* Mientras lo tapa la espera en grande, el ícono del botón no se dibuja ni se mueve. */
+body:has(> .espera) .espera-viva[data-version="viaje"][data-lugar="boton"] .v-icono { display: none !important; }
 /* Con colores forzados la escena se desarma: no se dibuja. El texto queda igual. */
 @media (forced-colors: active) {
   .espera-viva[data-version="viaje"] { display: none !important; }

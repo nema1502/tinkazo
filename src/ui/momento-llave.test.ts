@@ -167,6 +167,7 @@ async function moduloDeLaLlave(): Promise<unknown> {
         }),
       vigilar: () => undefined,
       estadoDelBoton: () => "listo",
+      sinRevision: () => false,
       tocarSellar: (_lista: unknown, _alDesbloquear: () => void, _alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => {
         const pedido = navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [], userVerification: "required" } }).catch(() => null);
         alPedirDesbloqueo?.();

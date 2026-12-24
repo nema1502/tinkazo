@@ -50,6 +50,8 @@ export interface OpcionesDeLaPantalla {
   volverA?: HTMLElement | null;
   /** Si el clic lo hizo la persona. Por defecto, `isTrusted`. */
   confiar?: (evento: Event) => boolean;
+  /** El dibujo de la pantalla del permiso por horas (issue 850), que arma la página. Las demás no llevan. */
+  dibujo?: () => HTMLElement;
 }
 
 export interface PantallaMontada {
@@ -141,6 +143,8 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   /** P0a armada, con su propósito y si va sin cabeza: se vuelve a armar solo si cambia. */
   let google: { p0a: P0aMontada; proposito: Proposito; sinCabeza: boolean } | null = null;
   const inertes: HTMLElement[] = [];
+  /** El mismo en todas las pintadas, así no empieza de nuevo. */
+  let elDibujo: HTMLElement | null = null;
   const idioma = (): "es" | "en" => (getLang() === "en" ? "en" : "es");
 
   function sacarGoogle(): void {
@@ -219,6 +223,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     } else {
       sacarGoogle();
       pasos.replaceChildren();
+      if (import.meta.env.VITE_PERMISO === "1" && p.p === "permiso" && o.dibujo) pasos.append((elDibujo ??= o.dibujo()));
       delete raiz.dataset.principal;
     }
     lugarGoogle.hidden = !v.google;
@@ -232,7 +237,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     volver.textContent = t("clVolver");
     // Una sola salida: si la principal ya es Volver a la lista, o la de texto es Ahora no que solo cierra, el Volver de texto haría lo
     // mismo y no se muestra.
-    volver.hidden = v.principal?.accion === "volver-a-la-lista" || v.secundario?.accion === "cerrar" || v.medio?.accion === "cerrar";
+    volver.hidden = v.principal?.accion === "volver-a-la-lista" || v.secundario?.accion === "cerrar" || v.medio?.accion === "cerrar" || v.principal?.accion === "cerrar";
     const conPrueba = !!o.salidas.pasarAPrueba && (o.salidas.puedePasarAPrueba?.() ?? true);
     aPrueba.hidden = !conPrueba;
     aPrueba.textContent = t("modeSwitchToTest");

@@ -8,14 +8,18 @@ import { Address, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { CODIGO_CUENTA as CODIGO_CUENTA_DEL_SITIO, REDES_DE_LLAVE } from "../../src/llave/redes.ts";
 import { CODIGO_DEL_VERIFICADOR as CODIGO_DEL_VERIFICADOR_DEL_PORTERO } from "../../workers/patrocinio/src/llave/lista-blanca-crear.ts";
+import { CODIGO_DEL_VERIFICADOR_DEL_PERMISO } from "../../workers/patrocinio/src/llave/permiso-prendido.ts";
 import {
   CODIGO_CUENTA,
+  CODIGO_DEL_PERMISO,
   CODIGO_DEL_VERIFICADOR,
   FILAS_DE_LA_LLAVE,
   LEDGERS_A_EXTENDER,
   LEDGERS_POR_DIA,
+  TABLA_DE_BANDERAS,
   UMBRAL_DIAS,
   VERIFICADOR,
+  VERIFICADOR_DEL_PERMISO,
   avisosDe,
   desplegadorDeLaFila,
   hashDelCodigo,
@@ -24,6 +28,7 @@ import {
   llavePrendidaEn,
   opcionesDeLaVigilancia,
   ordenDeExtension,
+  permisoPrendidoEn,
   sugerenciasDeExtension,
   vigiladosDe,
 } from "./renta.mjs";
@@ -42,6 +47,8 @@ describe("lo que se vigila", () => {
     expect(VERIFICADOR.mainnet).toBe(REDES_DE_LLAVE.mainnet.verificador);
     expect(VERIFICADOR.testnet).toBe(REDES_DE_LLAVE.testnet.verificador);
     expect(Object.keys(VERIFICADOR).sort()).toEqual(["mainnet", "testnet"]);
+    for (const red of ["mainnet", "testnet"]) expect(VERIFICADOR_DEL_PERMISO[red]).toBe(REDES_DE_LLAVE[red].verificadorPermiso);
+    expect(CODIGO_DEL_PERMISO).toBe(CODIGO_DEL_VERIFICADOR_DEL_PERMISO);
   });
 
   it("en cada red: la instancia y el código del sorteo, la instancia y el código del verificador, y el código c514d35e", () => {
@@ -53,12 +60,14 @@ describe("lo que se vigila", () => {
         { nombre: "instancia del verificador", de: "passkey", tipo: "instancia", contrato: VERIFICADOR[red] },
         { nombre: "código del verificador", de: "passkey", tipo: "codigo", hash: CODIGO_DEL_VERIFICADOR },
         { nombre: "código de la cuenta (c514d35e)", de: "passkey", tipo: "codigo", hash: CODIGO_CUENTA },
+        { nombre: "instancia del permiso", de: "permiso", tipo: "instancia", contrato: VERIFICADOR_DEL_PERMISO[red] },
+        { nombre: "código del permiso", de: "permiso", tipo: "codigo", hash: CODIGO_DEL_PERMISO },
       ]);
     }
   });
 
   it("sin contrato desplegado, lo de la passkey igual; con una red o un dato desconocido, lanza", () => {
-    expect(vigiladosDe("testnet", {}).map((v) => v.nombre)).toEqual(["instancia del verificador", "código del verificador", "código de la cuenta (c514d35e)"]);
+    expect(vigiladosDe("testnet", {}).map((v) => v.nombre)).toEqual(["instancia del verificador", "código del verificador", "código de la cuenta (c514d35e)", "instancia del permiso", "código del permiso"]);
     expect(() => vigiladosDe("futurenet", {})).toThrow(/red desconocida/);
     expect(() => vigiladosDe("mainnet", { contractId: CONTRATO, wasmSha256: "nada" })).toThrow(/forma esperada/);
   });
@@ -119,7 +128,7 @@ describe("el juicio de cada entrada", () => {
     porClave[1] = { vivaHasta: ultimo };
     const r = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias: 14 });
     expect(r.alarma).toBe(true);
-    expect(r.filas.map((f) => f.estado)).toEqual(["ok", "archivada", "falta", "archivada", "ok"]);
+    expect(r.filas.map((f) => f.estado)).toEqual(["ok", "archivada", "falta", "archivada", "ok", "ok", "ok"]);
   });
 
   it("la instancia del sorteo que corre otro código que el de deployments.json es alarma", () => {
@@ -167,6 +176,8 @@ describe("lo de la passkey, según la llave esté prendida en la red", () => {
       ["extender", true],
       ["archivada", true],
       ["extender", true],
+      ["ok", true],
+      ["ok", true],
     ]);
     // Se muestran, sin órdenes ni alarma.
     expect(avisosDe({ red: "mainnet", filas: r.filas })).toEqual([]);
@@ -192,6 +203,32 @@ describe("lo de la passkey, según la llave esté prendida en la red", () => {
       expect(r.alarma).toBe(true);
       expect(r.filas[1]).toMatchObject({ estado: "extender", info: false });
     }
+  });
+
+  it("lo del permiso por horas alarma solo con el permiso prendido en el sitio, y apagado se muestra igual", () => {
+    const porClave = conDias(200);
+    porClave[5] = { vivaHasta: ultimo + 38 * LEDGERS_POR_DIA };
+    const apagado = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias: 60, llavePrendida: true, permisoPrendido: false });
+    expect(apagado.alarma).toBe(false);
+    expect(apagado.filas[5]).toMatchObject({ nombre: "instancia del permiso", estado: "extender", info: true });
+    expect(informacionDe(apagado.filas)).toEqual([expect.stringMatching(/instancia del permiso: le quedan 38\.0 días\. Es información.*VITE_PERMISO/)]);
+    // Prendido, o sin decir nada: alarma, con su orden para extenderla.
+    for (const o of [{ permisoPrendido: true }, {}]) {
+      const r = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias: 60, llavePrendida: true, ...o });
+      expect(r.alarma).toBe(true);
+      expect(avisosDe({ red: "mainnet", filas: r.filas })[0]).toContain(`--id ${VERIFICADOR_DEL_PERMISO.mainnet}`);
+    }
+  });
+
+  it("si el permiso está prendido lo dice la tabla de banderas, la que se compara con el sitio publicado", () => {
+    const tabla = readFileSync(resolve(aqui, "..", "..", TABLA_DE_BANDERAS), "utf8");
+    const con = (produccion) => tabla.replace(/^(\| `VITE_PERMISO` \|[^|]*\|)[^|]*\|/m, `$1 ${produccion} |`);
+    expect(permisoPrendidoEn(con("`1`"))).toBe(true);
+    expect(permisoPrendidoEn(con("`0`"))).toBe(false);
+    expect(permisoPrendidoEn(con("`sin definir`"))).toBe(false);
+    // Una tabla que no está, o sin su fila, cuenta como prendido: lo seguro.
+    expect(permisoPrendidoEn("")).toBe(true);
+    expect(permisoPrendidoEn(tabla.replace("| `VITE_PERMISO` |", "| `VITE_OTRA_COSA` |"))).toBe(true);
   });
 
   it("si está prendida lo dice la fila de la llave de cada red: con su desplegador escrito sí, con el hueco no", () => {
@@ -262,7 +299,7 @@ describe("lo que se sugiere", () => {
 
   it("lo que falta o está archivada se restaura y después se extiende", () => {
     const vigilados = vigiladosDe("testnet", deployments.testnet);
-    const filas = juzgarVigilados({ vigilados, porClave: [null, { vivaHasta: 0 }, { vivaHasta: 10 ** 9 }, { vivaHasta: 10 ** 9 }, { vivaHasta: 10 ** 9 }], ultimo: 1_000, umbralDias: 14 }).filas;
+    const filas = juzgarVigilados({ vigilados, porClave: [null, { vivaHasta: 0 }, ...Array(5).fill({ vivaHasta: 10 ** 9 })], ultimo: 1_000, umbralDias: 14 }).filas;
     const avisos = avisosDe({ red: "testnet", filas });
     expect(avisos).toHaveLength(2);
     expect(avisos[0]).toMatch(/no está en la cadena[\s\S]*stellar contract restore --id [\s\S]*stellar contract extend --id/);
@@ -303,6 +340,7 @@ describe("check-renta.mjs", () => {
     expect(guion).toMatch(/if \(OPCIONES\.error\) \{[\s\S]*?process\.exitCode = 1;[\s\S]*?return;/);
     expect(guion).toMatch(/llavePrendidaEn\(await readFile\(join\(RAIZ, FILAS_DE_LA_LLAVE\[red\]\)/);
     expect(guion).toMatch(/llavePrendida: prendida/);
+    expect(guion).toMatch(/permisoPrendidoEn\(await readFile\(join\(RAIZ, TABLA_DE_BANDERAS\)/);
     // El código de la instancia del sorteo que no se lee llega como null, y no como "sin dato".
     expect(guion).not.toMatch(/ejecutableDe\(e\.xdr\) \?\? undefined/);
   });

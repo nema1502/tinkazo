@@ -67,7 +67,7 @@ vi.mock("../stellar/wallet-pollar", () => ({
   },
 }));
 
-const PREPARANDO = "Preparando tu desbloqueo. Un momento…";
+const PREPARANDO = "Un momento. Enseguida confirmás que sos vos.";
 /** Mientras todavía no se sabe si se le ofrece algo, la línea no promete un desbloqueo. */
 const REVISANDO = "Revisando tu cuenta. Un momento…";
 const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
@@ -127,6 +127,7 @@ function llaveQueDecide(abiertas: { n: number }) {
     camino: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean }) => (d.yaSello || d.cuentaDelProveedorActiva ? "proveedor" : "pedir-aparato"),
     vigilar: () => undefined,
     estadoDelBoton: () => "listo",
+    sinRevision: () => false,
     tocarSellar: () => new Promise(() => undefined),
     seguirSello: () => new Promise(() => undefined),
     texto: (k: ClaveDeLaLlave) => textoDeLaLlave(k, "es"),

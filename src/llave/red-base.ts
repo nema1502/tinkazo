@@ -25,9 +25,25 @@ export interface RedDeLlave {
   codigoCuenta: string;
   /** El verificador WebAuthn: la cuenta nace con un solo firmante `External(verificador, llave y credencial)`. */
   verificador: string;
+  /**
+   * El verificador Ed25519 publicado de la red: con él firma la llave del navegador del permiso por horas (`permiso.ts`). Los dos
+   * corren el mismo código, 60e8798db610bdaf3370d39ebda56ee1dc2c15ce1c3a9e28b528bfa24a06b477, inmutable y sin dueño.
+   */
+  verificadorPermiso: string;
+  /**
+   * Los otros contratos del sorteo de la red que son de Tinkazo: los que ya estuvieron y el que está anunciado (`otrosContratosDe`). Una
+   * cuenta guarda para siempre las reglas de permiso que abrió, así que el día que cambia el contrato vigente las de antes tienen que
+   * seguir reconociéndose: no sirven para sellar, y tampoco son una cuenta alterada.
+   */
+  otrosContratos: readonly string[];
+  /** Lo mismo con `verificadorPermiso`: si algún día cambia, el de antes se anota acá y no se saca nunca. */
+  otrosVerificadoresPermiso: readonly string[];
   /** El desplegador propio de la red, o null si es un hueco, como en la de prueba (ver `desplegadorDe` en `desplegador.ts`). */
   desplegador: string | null;
 }
+
+/** Los contratos del sorteo de una red en `deployments.json`, sin contar el vigente: los de antes y el que está anunciado. */
+export const otrosContratosDe = (d: { anteriores: ReadonlyArray<{ contractId: string }>; v3?: { contractId: string } }): readonly string[] => [...d.anteriores.map((a) => a.contractId), ...(d.v3 ? [d.v3.contractId] : [])];
 
 /** Lo que falta para usar la llave en una red, con un nombre fijo. */
 export class HuecoDeRed extends Error {

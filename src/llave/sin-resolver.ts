@@ -54,6 +54,17 @@ export const claveDeLasCuentas = (red: string): string => `tinkazo.llave.${red}.
 export const claveDeMisCuentas = (red: string): string => `tinkazo.llave.${red}.mis-cuentas`;
 /** Mis sorteos de este navegador: la clave de `history.ts` (`sin-resolver.test.ts` las ata). */
 export const claveDeMisSorteos = (red: string): string => `tinkazo.history.${red}`;
+/** La clave donde quedan las llaves del permiso por horas (issue 850) que se cortaron en este navegador: la ven todas las pestañas. */
+export const claveDePermisosCortados = (red: string): string => `tinkazo.llave.${red}.permiso-cortados`;
+/** Cuándo se dio cada permiso por horas con una llave de este navegador, y para qué cuenta. */
+export const claveDePermisosDados = (red: string): string => `tinkazo.llave.${red}.permiso-dados`;
+/**
+ * Cuándo se cerró la sesión por última vez en este navegador (la escribe `src/ui/salir-de-la-llave.ts`): un permiso dado antes ya no
+ * sella solo, hasta que la persona confirme otra vez.
+ */
+export const claveDelPermisoCerrado = (red: string): string => `tinkazo.llave.${red}.permiso-cerrado`;
+/** Lo último que dijo el servicio de si atiende el permiso por horas. */
+export const claveDeAtiendeElPermiso = (red: string): string => `tinkazo.llave.${red}.permiso-atiende`;
 
 /** Lo mínimo de un almacén: el del navegador, o uno de mentira en las pruebas. */
 interface SoloLeer {

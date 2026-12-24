@@ -13,6 +13,7 @@ import { alturaDeCabeza } from "../pixi/sapo-coro";
 import { escalaChipLegible } from "../pixi/letra";
 import { loQueTapa } from "../pixi/sapo-fichas";
 import { holeLayout, type Throw } from "../pixi/sapo-plan";
+import type { Caja3D } from "./caja";
 import { aplicarPose, crearMapa, poseCamara, type PerfilMapa, type Pose3D } from "./camara";
 import type { Ajustes3D, Nivel3D } from "./calidad";
 import type { ConFiesta, PedidoDeFiesta } from "./fiesta";
@@ -185,17 +186,40 @@ describe("el patio, mirado desde lejos en la fiesta", () => {
 });
 
 describe("lo que aparece recién con la corona", () => {
-  it.each(["oscuro", "claro"] as const)("en %s, sus programas se arman con la escena: el golpe no espera a la placa", (tema) => {
+  it.each(["oscuro", "claro"] as const)("en %s, sus programas se arman antes de empezar y de a uno: el golpe no espera a la placa", async (tema) => {
+    casa.conGente = true;
+    const e = (await show(1)).at(3);
+    vi.useRealTimers();
     vi.spyOn(document, "createElement").mockImplementation(((t: string) => (t === "canvas" ? lienzoFalso() : crear(t))) as never);
     const { motor } = motorDePrueba("media"), compile = vi.fn();
-    Object.assign(motor.renderer, { compile });
-    fabricaSapo(motor, { tema, auditar: false });
-    expect(compile).toHaveBeenCalledExactlyOnceWith(motor.escena, motor.camara);
-    // La lluvia y, de día, el arcoíris ya están en la escena que se compila, aunque todavía no se vean.
-    const escondidas: Mesh[] = [];
-    motor.escena.traverse((o) => void (!o.visible && (o as Mesh).isMesh && escondidas.push(o as Mesh)));
+    Object.assign(motor.renderer, { compile, initTexture: vi.fn(), info: { programs: [] } });
+    const vista = fabricaSapo(motor, { tema, auditar: false });
+    expect(compile).not.toHaveBeenCalled();
+    await vista.preparar?.({ publico: e.coro.publico, total: e.coro.total });
+    const pedidas = compile.mock.calls.map(([x]) => x as Mesh);
+    expect(pedidas.length).toBeGreaterThan(10);
+    // Cosa por cosa, con las luces de toda la escena: nunca la escena entera de una vez.
+    for (const [x, camara, escena] of compile.mock.calls) expect([x === motor.escena, camara === motor.camara, escena === motor.escena]).toEqual([false, true, true]);
+    // La lluvia y, de día, el arcoíris están, aunque todavía no se vean.
+    const escondidas = pedidas.filter((x) => !x.visible && x.isMesh);
     expect(escondidas.some((m) => m.geometry instanceof InstancedBufferGeometry && !!m.geometry.getAttribute("gota"))).toBe(true);
     expect(escondidas.some((m) => m.renderOrder === -5)).toBe(tema === "claro");
+    // Con eso hecho, el primer cuadro no pide nada más.
+    const van = compile.mock.calls.length;
+    vista.frame(e);
+    expect(compile).toHaveBeenCalledTimes(van);
+  });
+
+  it("si nadie preparó nada se piden todos en el primer cuadro, una sola vez. En la escena quieta de un celular los arma el motor de a uno", async () => {
+    const e = (await show(1)).at(3), veces = (quieta?: boolean): unknown[][] => {
+      const { motor } = motorDePrueba("media"), compile = vi.fn();
+      Object.assign(motor.renderer, { compile });
+      const vista = fabricaSapo(motor, { tema: "oscuro", auditar: false, ...(quieta === undefined ? {} : { caja: { quieta } as Caja3D }) });
+      vista.frame(e);
+      vista.frame(e);
+      return compile.mock.calls.map(([x]) => [x === motor.escena]);
+    };
+    expect([veces(), veces(false), veces(true)]).toEqual([[[true]], [[true]], []]);
   });
 });
 
