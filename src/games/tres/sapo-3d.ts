@@ -53,6 +53,8 @@ export interface Puente {
   aPantalla?: (p: PuntoMesa, alto?: number) => { x: number; y: number } | null;
   /** Dónde está en la pantalla la cara de cada persona del patio, quieta en su lugar: una ficha no se la tapa. */
   caras?: () => { x0: number; y0: number; x1: number; y1: number }[];
+  /** Dónde está ahora en la pantalla la persona `i` de la lista: el medio, lo de arriba de su cabeza, sus pies y lo ancho. */
+  persona?: (i: number) => { x: number; arriba: number; pie: number; ancho: number } | null;
 }
 
 export type EstadoArgolla = "mano" | "vuelo" | "rueda" | "baile" | "hunde" | "boca-entra" | "boca-sale" | "corona" | "oculta";
@@ -867,7 +869,7 @@ export const detalleEnLaFuente = (n: Nivel3D, total: number): Detalle => (total 
 
 /** Lo que hace falta saber para armar la escena antes de dibujarla: la gente, y cuántas ranitas van a ir a la fuente. */
 export interface LoQueSeArma {
-  publico: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan"> | null;
+  publico: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan" | "casi"> | null;
   total: number;
 }
 export interface VistaSapo extends Vista3D<EntradaSapo>, ConFiesta {
@@ -924,7 +926,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
   patio.grupo.add(luces.cielo, luces.foco, luces.foco.target);
   // Los muñecos se arman con la primera lista que llega, y la de un show no cambia.
   let publico: Publico | null = null;
-  const llegaLaGente = (lista: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan">): Publico => {
+  const llegaLaGente = (lista: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan" | "casi">): Publico => {
     const ellas = armarPublico(motor, lista, tema, PISO_Y, texVeta, luces);
     patio.grupo.add(ellas.grupo);
     return ellas;
@@ -1590,6 +1592,12 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
       // detrás de la cámara va fuera de la pantalla y no vuelve al lugar de la cámara 2D.
       const cerca = enLaToma > 0;
       e.puente.aPantalla = (p, alto = 0) => motor.proyectar(px + K * p.x, K * alto, pz + Kz * p.y) ?? (cerca ? FUERA : null);
+      e.puente.persona = (i) => {
+        const p = publico?.donde(i);
+        if (!p) return null;
+        const pisa = PISO_Y + p.banca + p.salta, a = motor.proyectar(px + K * p.x, K * (pisa + p.alto), pz + K * (zDelPatio + p.z)), b = motor.proyectar(px + K * p.x, K * pisa, pz + K * (zDelPatio + p.z));
+        return a && b ? { x: a.x, arriba: a.y, pie: b.y, ancho: 0.55 * (b.y - a.y) } : null;
+      };
       e.puente.caras = () => {
         const donde = publico?.lugares();
         return donde ? donde.a.flatMap((l) => {

@@ -445,6 +445,7 @@ export interface Dict {
   trCallejon: string[];
   trNoEs: string;
   cSapMissBy: (n: string) => string;
+  cSapAlAgua: (quienes: string) => string;
   /** La ruleta mientras frena: el trinquete y la pregunta de dónde para. */
   cWheelTick: string[];
   cWheelWhere: string[];
@@ -3227,6 +3228,7 @@ export const T: Record<Lang, Dict> = {
     cTroBoth: (todos) => (todos ? "¡Cabecean todos!" : "¡Cabecean los dos!"),
     // --- Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
     cConstHeading: (n) => pick([`¿Va para ${n}…?`, `¿Se queda en ${n}…?`]),
+    cSapAlAgua: (quienes) => `¡Al agua ${quienes}!`,
     cSapMissBy: (n) => pick([`¡Se agachó la de ${n}!`, `¡Pasó cerca de la de ${n}!`]),
     cWheelTick: ["¡Escuchen la flecha!", "¡Tic, tic, tic!", "¡Cada clic más lento!"],
     cWheelWhere: ["¿Dónde para?", "¿En quién se queda?", "¿A quién le toca?"],
@@ -6788,6 +6790,7 @@ export const T: Record<Lang, Dict> = {
     cTroBoth: (todos) => (todos ? "They're all wobbling!" : "Both are wobbling!"),
     // --- Constellation, sapo and Guess Who (7 October 2026).
     cConstHeading: (n) => pick([`Is it going to ${n}…?`, `Is it stopping at ${n}…?`]),
+    cSapAlAgua: (quienes) => `Splash! ${quienes}!`,
     cSapMissBy: (n) => pick([`${n}'s frog ducked!`, `It went right past ${n}'s frog!`]),
     cWheelTick: ["Hear the clicker!", "Tick, tick, tick!", "Every click slower!"],
     cWheelWhere: ["Where will it stop?", "Who will it land on?", "Whose slice will it be?"],
