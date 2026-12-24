@@ -174,18 +174,20 @@ describe("ORDEN_USDC_PILOTO: la lista del piloto de la orden en dólares digital
   });
 });
 
-/** Las siete variables de los pagos de premios, los retiros y el alta de quien ganó. */
+/** Las variables de los pagos de premios, los retiros y el alta de quien ganó. */
 const VARIABLES_DE_PAGOS = [
   "PAGOS_PREMIO",
   "RETIROS",
   "ALTAS_PREMIO",
   "COSTO_RETIRO",
+  "COSTO_PREMIO",
+  "COSTO_RETIRO_ANTES",
   "TOPE_PAGOS_STROOPS",
   "PAGOS_RECHAZADOS_DIA",
   "ALTAS_PREMIO_DIA",
 ];
 /** Los campos de `Config` que trajeron esas variables. */
-const CAMPOS_DE_PAGOS = ["pagosPremio", "retiros", "altasPremio", "costoRetiro", "topePagos", "pagosRechazadosDia", "altasPremioDia"];
+const CAMPOS_DE_PAGOS = ["pagosPremio", "retiros", "altasPremio", "costoRetiro", "costoPremio", "costoAntes", "topePagos", "pagosRechazadosDia", "altasPremioDia"];
 
 describe("los pagos de premios, los retiros y el alta de quien ganó", () => {
   const BASE = { RED: "mainnet", ...TODO_PRENDIDO };
@@ -294,6 +296,31 @@ describe("los pagos de premios, los retiros y el alta de quien ganó", () => {
     expect(cfg.retiros).toBe(true);
     expect(cfg.costoRetiro).toEqual({ usdc: texto.trim(), monto });
     expect(cfg.faltaAltas).toEqual([]);
+  });
+
+  it("el premio tiene su propio costo: vacío vale el del retiro, y mal escrito apaga solo el premio y se anota", () => {
+    const con = (COSTO_PREMIO?: string) => leerConfig({ ...BASE, ...TRES, ...(COSTO_PREMIO === undefined ? {} : { COSTO_PREMIO }) });
+    for (const vacio of [undefined, "", " "]) {
+      expect(con(vacio).costoPremio, JSON.stringify(vacio)).toEqual({ usdc: "0.50", monto: 5_000_000 });
+      expect(con(vacio).faltaAltas, JSON.stringify(vacio)).toEqual([]);
+    }
+    expect(con("1.20")).toMatchObject({ costoPremio: { usdc: "1.20", monto: 12_000_000 }, costoRetiro: { usdc: "0.50", monto: 5_000_000 }, faltaAltas: [] });
+    for (const mal of ["0", "1,20", "6", "x"]) {
+      expect(formas(con(mal)), mal).toEqual([false, true, true]);
+      expect(con(mal), mal).toMatchObject({ costoPremio: null, faltaAltas: ["costo-premio"] });
+    }
+    expect(leerConfig({ RED: "testnet", COSTO_PREMIO: "1,20" })).toMatchObject({ costoPremio: null, faltaAltas: [] });
+  });
+
+  it("el costo de antes nace vacío: mal escrito no se acepta, se anota y no apaga nada", () => {
+    const con = (COSTO_RETIRO_ANTES?: string) => leerConfig({ ...BASE, ...TRES, ...(COSTO_RETIRO_ANTES === undefined ? {} : { COSTO_RETIRO_ANTES }) });
+    for (const vacio of [undefined, "", " "]) expect(con(vacio), JSON.stringify(vacio)).toMatchObject({ costoAntes: null, faltaAltas: [] });
+    expect(con("0.70")).toMatchObject({ costoAntes: { usdc: "0.70", monto: 7_000_000 }, faltaAltas: [] });
+    for (const mal of ["0", "0,70", "6"]) {
+      expect(con(mal), mal).toMatchObject({ costoAntes: null, faltaAltas: ["costo-retiro-antes"] });
+      expect(formas(con(mal)), mal).toEqual([true, true, true]);
+    }
+    expect(leerConfig({ RED: "testnet", COSTO_RETIRO_ANTES: "0.70" })).toMatchObject({ costoAntes: null, faltaAltas: [] });
   });
 
   it("un costo mal escrito se anota aunque el retiro esté apagado; vacío no, y en testnet tampoco", () => {

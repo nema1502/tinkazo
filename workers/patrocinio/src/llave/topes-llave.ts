@@ -32,6 +32,9 @@ export const AJUSTES_LLAVE = {
   regaloGrupoDia: "llave_regalo_grupo_dia",
   crearGrupoDia: "llave_crear_grupo_dia",
   union: "llave_union",
+  permiso: "llave_permiso",
+  bolsaPermiso: "llave_bolsa_permiso",
+  permisosPersonaDia: "llave_permisos_persona_dia",
 } as const;
 
 export type AjusteDeLlave = (typeof AJUSTES_LLAVE)[keyof typeof AJUSTES_LLAVE];
@@ -65,6 +68,10 @@ export const TOPES_LLAVE: Readonly<Record<AjusteDeLlave, { porDefecto: number; t
   llave_crear_grupo_dia: { porDefecto: 2, techo: 200 },
   // 18-dic: 1 apaga la unión sola de las cuentas de antes y `/v1/llave/unir`, sin apagar la entrada. Vale 0 o 1, como la pausa.
   llave_union: { porDefecto: 0, techo: 1 },
+  // El permiso por horas (issue 850): 1 lo apaga sin desplegar, su bolsa de 24 horas y cuántos abre o renueva una persona por día.
+  llave_permiso: { porDefecto: 0, techo: 1 },
+  llave_bolsa_permiso: { porDefecto: 3 * XLM, techo: 6 * XLM },
+  llave_permisos_persona_dia: { porDefecto: 6, techo: 50 },
 });
 
 /** Si la clave es de un ajuste de la llave. */
@@ -95,9 +102,17 @@ export const llaveEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.paus
 /** Si la unión de las cuentas de antes está en pausa (`llave_union` en 1): la sola y la de las dos sesiones. La entrada sigue. */
 export const unionEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.union) === "1";
 
+/** Si el permiso por horas está apagado en caliente (`llave_permiso` en 1): no se abre ni se renueva, y se sella con la huella. */
+export const permisoEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.permiso) === "1";
+
+/** Cuántos permisos abre o renueva una persona en 24 horas. */
+export const permisosPorPersonaDia = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.permisosPersonaDia, ajuste);
+
+const AJUSTE_DE_BOLSA: Readonly<Record<Bolsa, AjusteDeLlave>> = { crear: AJUSTES_LLAVE.bolsaCrear, sello: AJUSTES_LLAVE.bolsaSello, renta: AJUSTES_LLAVE.bolsaRenta, permiso: AJUSTES_LLAVE.bolsaPermiso };
+
 /** El tope de 24 horas de una bolsa de la llave, en stroops. */
 export function topeDeBolsa(bolsa: Bolsa, ajuste: Leer): number {
-  return enCaliente(bolsa === "crear" ? AJUSTES_LLAVE.bolsaCrear : bolsa === "sello" ? AJUSTES_LLAVE.bolsaSello : AJUSTES_LLAVE.bolsaRenta, ajuste);
+  return enCaliente(AJUSTE_DE_BOLSA[bolsa], ajuste);
 }
 
 /**

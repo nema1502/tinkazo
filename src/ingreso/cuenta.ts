@@ -12,6 +12,7 @@
 import "./ingreso.css";
 import "../premios-vivos/premios-vivos.css";
 import "../ui/aparatos.css";
+import { textoDeComprar } from "../comprar-textos";
 import { avisarError } from "../errores/aviso";
 import { hablarDeEventos, teclaDelMes } from "../evento-textos";
 import { getLang } from "../i18n";
@@ -22,8 +23,9 @@ import { hayCuentaGuardada, misCuentas } from "../llave/sin-resolver";
 import { abrirElPedido, abrirPorCorreo, lineaParaPedir, mesRecibido, sePuedePedir, textoDePedir } from "../pedir-eventos";
 import { premioSvg } from "../premios-vivos/svg";
 import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
+import { compraConDolaresActiva } from "../stellar/compra-config";
 import { abrirDialogo } from "../ui/dialogo";
-import { abrirLaPlataAlEntrar, dolaresDe } from "./plata";
+import { abrirLaPlataAlEntrar, dolaresDe, irAMisDolares, seAbreGoogle } from "./plata";
 import { hayPorUnir } from "./por-unir";
 import { laPuertaDeLaEmpresa } from "./puertas";
 import { enPlenoMomento } from "./resultado-cerrado";
@@ -223,6 +225,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : enPlenoMomento() || v === "esperando" ? null
       : v === "entrar" ? "entrar"
       : v.regalo ? "recibir"
+      : import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva() ? "sumar"
       : v.quedan === 0 && !v.sigueAbierto ? ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? "pedir" : "sumar")
       : null;
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando && !(que === "pedir" && cuando.dataset.tocado)) {
@@ -430,6 +433,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
         dlg.card.focus({ preventScroll: true });
         return;
       }
+      if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva()) return verLaPlataYVolver();
       const linea = nodo("p", "in-plata", tx("inPlataLinea"));
       if (d.correo) linea.append(" ", nodo("b", "", d.correo));
       const entrar = boton("dlg-main", tx("inPlataEntrar"), () => {
@@ -459,6 +463,22 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       });
     }
     // Quien no ve la pantalla oye el título nuevo.
+    dlg.card.focus({ preventScroll: true });
+  }
+
+  /** Mis dólares con vuelta sola (#725): dice si se abre Google, y al cerrar sus dólares la persona está otra vez en su cuenta. */
+  function verLaPlataYVolver(): void {
+    const google = seAbreGoogle(persona);
+    const linea = nodo("p", "in-plata", google ? tx("inPlataLinea") : textoDeComprar("cdEstanEnGoogle", idioma));
+    if (google && d.correo) linea.append(" ", nodo("b", "", d.correo));
+    const irA = (f: () => void) => (): void => {
+      if (enPlenoMomento()) return ver("plata");
+      cerrarParaCambiar();
+      f();
+    };
+    const campanas = empresa ? [] : [boton("mini ghost in-plata-campanas", textoDeComprar("cdCampanas", idioma), irA(() => hacerDeLaTecla("abrir-proveedor")))];
+    dlg.cuerpo.replaceChildren(linea, nodo("p", "in-plata-vuelve", textoDeComprar("cdVolves", idioma)), ...campanas);
+    dlg.pie.replaceChildren(boton("dlg-main", google ? tx("inPlataEntrar") : textoDeComprar("cdVerlos", idioma), irA(() => void irAMisDolares())), volver("in-mi-plata"));
     dlg.card.focus({ preventScroll: true });
   }
 

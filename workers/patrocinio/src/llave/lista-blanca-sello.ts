@@ -76,7 +76,7 @@ const forma = (): LecturaDeSello => ({ ok: false, motivo: "forma" });
 const no = (razon: RazonDeSello): LecturaDeSello => ({ ok: false, motivo: "no-permitida", razon });
 
 /** Un XDR que se lee y se vuelve a escribir igual, o null. */
-function leerCanonico<T extends { toXdr(formato: "base64"): string }>(texto: string, leer: (t: string) => T): T | null {
+export function leerCanonico<T extends { toXdr(formato: "base64"): string }>(texto: string, leer: (t: string) => T): T | null {
   let v: T;
   try {
     v = leer(texto);
@@ -91,7 +91,7 @@ function leerCanonico<T extends { toXdr(formato: "base64"): string }>(texto: str
 }
 
 /** La dirección de contrato de un `ScAddress`, o null si es otra cosa (una G, una cuenta con mux, un saldo). */
-function contratoDe(a: xdr.ScAddress): string | null {
+export function contratoDe(a: xdr.ScAddress): string | null {
   if (a.type !== "scAddressTypeContract") return null;
   try {
     const c = Address.fromScAddress(a).toString();
@@ -201,18 +201,37 @@ function codigoDe(k: xdr.LedgerKey): string | null {
  * Si la huella de un sello está dentro de la lista cerrada (ver el comentario del archivo), sin claves repetidas. Un código o
  * la instancia del verificador en la parte de escritura tampoco pasan.
  */
-export function huellaDeSelloValida(h: xdr.LedgerFootprint, p: HuellaPermitida): boolean {
+export const huellaDeSelloValida = (h: xdr.LedgerFootprint, p: HuellaPermitida): boolean =>
+  huellaDentroDe(h, {
+    escribe: [
+      { contrato: p.contrato, codigo: p.codigoContrato },
+      { contrato: p.cuenta, codigo: p.codigoCuenta },
+    ],
+    lee: [{ contrato: p.verificador, codigo: p.codigoVerificador }],
+  });
+
+/** Un contrato y el hash de su código. */
+export interface ContratoConCodigo {
+  contrato: string;
+  codigo: string;
+}
+
+/**
+ * Si la huella toca solo estos contratos, sin claves repetidas: de los de `escribe`, su instancia y sus datos, y de los de `lee`,
+ * solo la instancia y solo de lectura. Los códigos, siempre de lectura.
+ */
+export function huellaDentroDe(h: xdr.LedgerFootprint, p: { escribe: readonly ContratoConCodigo[]; lee: readonly ContratoConCodigo[] }): boolean {
   const todas = [...h.readOnly, ...h.readWrite];
   if (new Set(todas.map((k) => k.toXdr("base64"))).size !== todas.length) return false;
-  const codigos = new Set([p.codigoContrato, p.codigoCuenta, p.codigoVerificador]);
-  const conInstancia = new Set([p.contrato, p.cuenta, p.verificador]);
-  const conDatos = new Set([p.contrato, p.cuenta]);
+  const codigos = new Set([...p.escribe, ...p.lee].map((c) => c.codigo));
+  const conInstancia = new Set([...p.escribe, ...p.lee].map((c) => c.contrato));
+  const conDatos = new Set(p.escribe.map((c) => c.contrato));
   const permitida = (k: xdr.LedgerKey, escribe: boolean): boolean => {
     const codigo = codigoDe(k);
     if (codigo !== null) return !escribe && codigos.has(codigo);
     const contrato = contratoDeDato(k);
     if (contrato === null) return false;
-    if (esInstancia(k)) return conInstancia.has(contrato) && !(escribe && contrato === p.verificador);
+    if (esInstancia(k)) return conInstancia.has(contrato) && !(escribe && !conDatos.has(contrato));
     return conDatos.has(contrato);
   };
   return h.readOnly.every((k) => permitida(k, false)) && h.readWrite.every((k) => permitida(k, true));
@@ -241,8 +260,11 @@ export function separarArchivadas(claves: readonly string[], cuenta: string): { 
 
 // ---------- la interna ----------
 
-/** Lo que tiene que ser la interna ensamblada. */
-export interface InternaEsperada extends HuellaPermitida {
+/** Lo que tiene que ser la interna ensamblada de un sello. */
+export interface InternaEsperada extends HuellaPermitida, InternaArmada {}
+
+/** Lo que tiene que ser una interna con una sola llamada y su entrada: la de un sello, o la de un permiso por horas. */
+export interface InternaArmada {
   /** La selladora que la manda: origen de la transacción y, si la operación lo dice, de la operación. */
   selladora: string;
   /** La secuencia que tiene que llevar (la de la selladora más uno). */
@@ -267,7 +289,10 @@ export type InternaRevisada = { ok: true } | { ok: false; razon: RazonDeSello };
  * que puso el portero, por encima del tope, o una comisión que no es la oferta de la interna más esos recursos, `recursos`;
  * y una huella fuera de la lista cerrada, `huella`.
  */
-export function revisarInterna(tx: Transaction, e: InternaEsperada): InternaRevisada {
+export const revisarInterna = (tx: Transaction, e: InternaEsperada): InternaRevisada => revisarInternaCon(tx, e, (h) => huellaDeSelloValida(h, e));
+
+/** Lo mismo, con la huella que diga `huellaVale`. */
+export function revisarInternaCon(tx: Transaction, e: InternaArmada, huellaVale: (h: xdr.LedgerFootprint) => boolean): InternaRevisada {
   const no = (razon: RazonDeSello): InternaRevisada => ({ ok: false, razon });
   if (tx.source !== e.selladora || tx.sequence !== e.secuencia) return no("funcion");
   const tiempos = tx.timeBounds;
@@ -284,6 +309,6 @@ export function revisarInterna(tx: Transaction, e: InternaEsperada): InternaRevi
   const recursos = Number(datos.resourceFee);
   if (!Number.isSafeInteger(recursos) || recursos !== e.recursos || recursos > e.topeRecursos) return no("recursos");
   if (tx.fee !== String(INCLUSION_INTERNA + recursos)) return no("recursos");
-  if (!huellaDeSelloValida(datos.resources.footprint, e)) return no("huella");
+  if (!huellaVale(datos.resources.footprint)) return no("huella");
   return { ok: true };
 }

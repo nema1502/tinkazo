@@ -12,15 +12,26 @@ const h = vi.hoisted(() => ({
   conoce: { cupon: true, venta: true } as unknown,
   preguntas: 0,
   sesiones: [] as unknown[],
+  /** De quién es la sesión que hay en la pestaña, y a quién se le borró por leerla con otro nombre. */
+  enLaPestana: null as string | null,
+  borradas: 0,
+  google: 0,
 }));
 
 vi.mock("../llave/carga", () => ({
   cargarLlave: async () => ({
     loCompradoConLaSesion: (_cliente: unknown, o: unknown) => {
       h.sesiones.push(o);
-      return { canjear: vi.fn(), orden: vi.fn(), pago: vi.fn() };
+      return { canjear: vi.fn(), orden: vi.fn(), pago: async () => ({ ok: true, datos: { con: await (o as { sesion: () => Promise<string> }).sesion() } }) };
     },
-    sesionGuardada: () => null,
+    // Como la de verdad: leerla con el nombre de otra persona la borra.
+    sesionGuardada: (_red: string, _ahora: number, _sujeto?: string, _pestana?: unknown, persona?: string) => {
+      if (persona !== undefined && h.enLaPestana !== null && h.enLaPestana !== persona) {
+        h.borradas++;
+        h.enLaPestana = null;
+      }
+      return h.enLaPestana === null ? null : { sesion: "tk1.guardada.y" };
+    },
     olvidarSesion: () => undefined,
   }),
 }));
@@ -35,7 +46,10 @@ vi.mock("./llave-sello", () => ({
         },
       },
     },
-    sesionConGoogle: async () => "tk1.x.y",
+    sesionConGoogle: async () => {
+      h.google++;
+      return "tk1.x.y";
+    },
   }),
   accionesSinLista: () => ({}),
 }));
@@ -48,6 +62,7 @@ beforeEach(() => {
   h.conoce = { cupon: true, venta: true } satisfies Atiende;
   h.preguntas = 0;
   h.sesiones = [];
+  Object.assign(h, { enLaPestana: null, borradas: 0, google: 0 });
   document.body.innerHTML = "";
   sessionStorage.clear();
 });
@@ -55,6 +70,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("preguntar por un pago ya hecho", () => {
+  it("usa la sesión de la pestaña, y no mira si la venta o el cupón se ofrecen ahora", async () => {
+    h.enLaPestana = "ana";
+    h.conoce = { cupon: false, venta: false } satisfies Atiende;
+    expect(await m.pagoConLaLlave("7KQ2M9XA", "ana", () => true)).toEqual({ ok: true, datos: { con: "tk1.guardada.y" } });
+    expect(h.preguntas).toBe(0);
+  });
+
+  it("sin la sesión no pide confirmar con Google, y con otra cuenta en la página no la lee ni la borra", async () => {
+    expect(await m.pagoConLaLlave("7KQ2M9XA", "ana", () => true)).toMatchObject({ ok: false, motivo: "sin-token" });
+    h.enLaPestana = "ana";
+    expect(await m.pagoConLaLlave("7KQ2M9XA", "ana", () => false)).toMatchObject({ ok: false, motivo: "sin-token" });
+    h.enLaPestana = "nora";
+    expect(await m.pagoConLaLlave("7KQ2M9XA", "ana", () => false)).toMatchObject({ ok: false });
+    expect([h.google, h.borradas]).toEqual([0, 0]);
+  });
 });
 
 describe("lo que el portero atiende con la llave", () => {

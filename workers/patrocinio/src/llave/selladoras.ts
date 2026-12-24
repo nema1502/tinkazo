@@ -123,6 +123,21 @@ export class GrupoDeSelladoras {
   readonly selladoras: readonly Selladora[];
   /** Los turnos de los sobres entre la ruta y la alarma (ver `TurnosDeSobres`). */
   readonly turnos = new TurnosDeSobres();
+  /**
+   * La secuencia del último permiso por horas que entró desde cada selladora, en la memoria del objeto. Los sellos dejan la suya en
+   * `sellos_llave`, y un permiso no tiene fila ahí: sin esto, un RPC atrasado haría salir el sello siguiente con una secuencia usada.
+   */
+  private readonly usadas = new Map<string, bigint>();
+
+  anotarUsada(cuenta: string, secuencia: bigint): void {
+    if (secuencia > (this.usadas.get(cuenta) ?? 0n)) this.usadas.set(cuenta, secuencia);
+  }
+
+  /** La secuencia que dijo la red, o la del último permiso que entró si es mayor. */
+  alDia(cuenta: string, leida: bigint): bigint {
+    const usada = this.usadas.get(cuenta) ?? 0n;
+    return usada > leida ? usada : leida;
+  }
 
   constructor(o: OpcionesDelGrupo) {
     if (o.cuentas.length < 1 || new Set(o.cuentas).size !== o.cuentas.length) throw new Error("selladoras-cuentas");

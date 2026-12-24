@@ -204,6 +204,6 @@ export function paisaje(id: LugarId): string {
     `<div class="mi-cielo" style="background:linear-gradient(${l.cielo.map(([p, c]) => `${c} ${p}%`).join(",")})"></div>` +
     `<div class="mi-paisaje" style="--orilla:${l.calle[0]}">${plano(id, "lejos", vivos)}<div class="mi-cerca">${[...hilos].map((y) => `<i class="mi-hilo" style="bottom:${en(ALTO - y)}"></i>`).join("")}` +
     `${plano(id, "medio", vivos)}${vivos.filter((v) => v.capa === "aire").map((v) => vivoHtml(v, v.x, hojaDe(id), filaDe(vivos))).join("")}</div></div>` +
-    `<div class="mi-calle" style="background:linear-gradient(${l.calle[0]},${l.calle[1]});--raya:${l.calle[2]}"></div>`
+    `<div class="mi-calle" style="background:linear-gradient(${l.calle[0]},${l.calle[1]})"></div><div class="mi-rayas" style="--raya:${l.calle[2]}"></div>`
   );
 }

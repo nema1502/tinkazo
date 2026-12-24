@@ -9,9 +9,9 @@ import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
 import { pintarResultado, premioRecordadoEnIdioma } from "./campana/adentro";
-import { leerAlmacenDePestana, montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
+import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
-import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
+import { alguienVolvio, conCandado, leerAlmacen, leerMemoria, SIN_CUENTA } from "./campana/memoria";
 import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
 import { destinoDeRecibir } from "./campana/recibir";
 import { paraSeguir, pintarAviso } from "./campana/piezas";
@@ -42,13 +42,7 @@ let montajes = 0;
 let repintarAviso: (() => void) | null = null;
 
 /** Lee el almacenamiento local sin impedir que la página abra si el navegador lo bloquea. */
-export function leerMemoriaDeCampana(): Storage | null {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
+const leerMemoriaDeCampana = (): Storage | null => leerAlmacen("localStorage");
 
 const base: BaseDelCelular = {
   tx: texto,
@@ -72,8 +66,8 @@ const base: BaseDelCelular = {
       /* La vibración es opcional y no puede frenar la pantalla. */
     }
   },
-  movimientoReducido: () => typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  // Un navegador viejo puede no tener cómo preguntarlo.
+  movimientoReducido: () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
 };
 
 function pintarUltimoAviso(): void {
@@ -103,27 +97,26 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void,
  * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una
  * campaña de personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con
  * quien organiza, como en el cierre de la página abierta. Vive en la entrada y no en el trozo de las pantallas de después: quien
- * vuelve con mala señal lo ve sin otra descarga, apenas la sala dice que ya no está.
+ * vuelve con mala señal lo ve sin otra descarga, apenas la sala dice que ya no está. Devuelve cómo pintarlo, o `null` si no recuerda nada.
  */
-function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
+function salaTerminada(sala: string): (() => void) | null {
   const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
-  if (!recuerdo) return false;
-  repintarAviso = () => {
+  return recuerdo && (() => {
     if (!estado) return;
     const comoSeEligio = paraSeguir(texto, recuerdo.comprobante);
     if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
-    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
+    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: () => location.assign(destinoDeRecibir(network.name)) });
     else {
       const apoyo = [texto("cpTerminoGanaste")];
       if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
       pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, recuerdo.comprobante ? comoSeEligio : null);
     }
-  };
-  pintarUltimoAviso();
-  return true;
+  });
 }
 
-function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: string; clave: string; pase: string | null } | null): void {
+type EnlaceConSala = { sala: string; clave: string; pase: string | null };
+
+function montarVista(campana: Campana, esEjemplo: boolean, enlace: EnlaceConSala | null): Promise<void> | void {
   if (!raiz) return;
   repintarAviso = null;
   vista?.desmontar();
@@ -138,24 +131,13 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
     return;
   }
   // Una campaña de personas se anota sin billetera: lo suyo se baja solo para ella, y las demás no cambian en nada.
-  if (campana.identidad === "persona") {
-    void montarDePersona(campana, enlace, montaje);
-    return;
-  }
+  if (campana.identidad === "persona") return montarDePersona(campana, enlace, montaje);
   // Recién acá, con la campaña cargada, se arma lo que habla con la sala y con Google.
   const deApp = base.enApp;
   const hayGoogle = hasPollarKey(network.name);
   // El módulo de Google baja ahora, en paralelo con la primera consulta: así la ventana sale del toque sin esperas.
   if (hayGoogle && !deApp) void cargaOpcional(import("./stellar/wallet-pollar").then((m) => m.precargarSdk()));
   const memoria = leerMemoriaDeCampana();
-  /** Si este navegador guardó una entrada con el proveedor de cuentas: sin ella no hay sesión que retomar ni módulo que bajar. */
-  const hayMarcaDelProveedor = (): boolean => {
-    try {
-      return memoria !== null && leerMarcaPollar(memoria, network.name) !== null;
-    } catch {
-      return false;
-    }
-  };
   const deps: DepsDelCelular = depsConectadas({
     base: { ...base, enApp: hayGoogle && deApp },
     campana,
@@ -165,9 +147,10 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
     pase: enlace.pase,
     google: sesionDeGoogle({
       local: memoria,
-      pestana: leerAlmacenDePestana(),
+      pestana: leerAlmacen("sessionStorage"),
       ahora: () => Date.now(),
-      hayMarca: hayMarcaDelProveedor,
+      // Si este navegador guardó una entrada con el proveedor de cuentas: sin ella no hay sesión que retomar ni módulo que bajar.
+      hayMarca: () => memoria !== null && leerMarcaPollar(memoria, network.name) !== null,
       // Si la pestaña se recarga o se va antes de que Google abra su ventana, la marca de la ventana se suelta.
       alIrse: (soltar) => {
         window.addEventListener("pagehide", soltar);
@@ -181,12 +164,12 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
     enlace: () => location.href,
     origen: () => location.origin,
     ...(typeof navigator.share === "function" ? { compartir: (enlace: string) => navigator.share({ url: enlace }) } : {}),
-    ...(typeof navigator.locks?.request === "function"
-      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
-      : {}),
+    ...conCandado(),
   });
   vista = montarCelular(raiz, deps);
 }
+
+const bajarLaDePersona = (): Promise<typeof import("./campana/conectar-persona")> => import("./campana/conectar-persona");
 
 /**
  * Monta el celular de una campaña de personas: la persona entra con el botón de Google del sitio y la sala la anota sin
@@ -195,22 +178,14 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
  */
 async function montarDePersona(
   campana: Campana,
-  enlace: { sala: string; clave: string; pase: string | null },
+  enlace: EnlaceConSala,
   montaje: number,
 ): Promise<void> {
   const clienteId = clienteDeGoogleDelSitio();
-  if (clienteId === null) {
-    mostrarCarga("persona-apagada");
-    return;
-  }
-  // Lo de personas (su conexión, el botón de Google y el aislamiento de su guion) baja todo junto, solo para ella.
-  let persona: typeof import("./campana/conectar-persona");
-  try {
-    persona = await import("./campana/conectar-persona");
-  } catch (e) {
-    mostrarCarga("sin-red", () => void cargar(), e);
-    return;
-  }
+  if (clienteId === null) return mostrarCarga("persona-apagada");
+  // Lo de personas (su conexión, el botón de Google y el aislamiento de su guion) baja todo junto, solo para ella. Si no baja, quien carga
+  // la página dice que falta conexión y deja probar de nuevo.
+  const persona = await bajarLaDePersona();
   if (!raiz || montaje !== montajes) return;
   vista = montarCelular(raiz, persona.depsDePersonaEnElNavegador({ base, campana, enlace, clienteId, memoria: leerMemoriaDeCampana(), red: network.name }));
 }
@@ -234,42 +209,32 @@ async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
 
 async function cargar(): Promise<void> {
   if (!raiz || !estado) return;
-  if (enVistaPrevia) {
-    await entrarEnVistaPrevia(raiz);
-    return;
-  }
+  if (enVistaPrevia) return entrarEnVistaPrevia(raiz);
   // Primero la bandera y la demostración: con las campañas apagadas, nada de lo de la sala ni de Google corre.
-  if (!campanasActivo() && !ejemplo) {
-    mostrarCarga("cerrada");
-    return;
-  }
+  if (!campanasActivo() && !ejemplo) return mostrarCarga("cerrada");
   if (ejemplo) {
     const m = await import("./campana/ejemplo");
-    montarVista(m.campanaDeEjemplo(Date.now()), true, null);
-    return;
+    return montarVista(m.campanaDeEjemplo(Date.now()), true, null);
   }
   const enlace = leerEnlaceDeCampana(location.search, location.hash);
-  if (!enlace?.sala || !enlace.clave) {
-    mostrarCarga("no-esta");
-    return;
-  }
-  const { sala, clave, pase } = enlace;
+  if (!enlace?.sala || !enlace.clave) return mostrarCarga("no-esta");
+  const { sala } = enlace;
   mostrarCarga("cargando");
   const resultado = await cargarConUnReintento(fetch, servicioDeSala(), sala, enlace.evento);
-  if (!resultado.ok) {
-    if (resultado.estado === "no-esta"
-      && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
-    // Lo que la sala guarda y no sirve acá (otra red, otro evento, una campaña que no se lee) no cambia pidiéndolo de nuevo, pero
-    // una versión vieja de esta página guardada en el navegador sí se arregla recargando: Probar de nuevo recarga la página entera
-    // una vez, y si sigue igual dice a quién avisar (`recarga.ts`).
-    mostrarCarga(
-      resultado.estado,
-      resultado.fijo ? () => void import("./campana/recarga").then((m) => m.probarOtraVez(sala, () => void cargar()), () => location.reload()) : () => void cargar(),
-    );
-    return;
+  // Con sala y con clave: se miró arriba. Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
+  if (resultado.ok) return montarVista(resultado.campana, false, enlace as EnlaceConSala);
+  if (resultado.estado === "no-esta") {
+    // Si alguien volvió a entrar en este celular, lo que recuerda es de esa persona, y se la puede sacar (`campana/sala-borrada.ts`).
+    repintarAviso = (alguienVolvio(sala) ? (await bajarLaDePersona()).salaBorrada(estado, sala) : null) ?? salaTerminada(sala);
+    if (repintarAviso) return pintarUltimoAviso();
   }
-  // Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
-  montarVista(resultado.campana, false, { sala, clave, pase });
+  // Lo que la sala guarda y no sirve acá (otra red, otro evento, una campaña que no se lee) no cambia pidiéndolo de nuevo, pero
+  // una versión vieja de esta página guardada en el navegador sí se arregla recargando: Probar de nuevo recarga la página entera
+  // una vez, y si sigue igual dice a quién avisar (`recarga.ts`).
+  mostrarCarga(
+    resultado.estado,
+    resultado.fijo ? () => void import("./campana/recarga").then((m) => m.probarOtraVez(sala, () => void cargar()), () => location.reload()) : () => void cargar(),
+  );
 }
 
 onLangChange(() => {

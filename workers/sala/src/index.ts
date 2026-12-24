@@ -6,7 +6,10 @@
  * registro de equipos de un evento con cupones: ahí cada equipo entra con su
  * cuenta de Stellar, que es la que recibe el cupón y entra a la lista sellada.
  *
- *   POST   /v1/campana                     JSON {"texto","firma"} → 201 {"id", "token", "vence"}
+ *   POST   /v1/campana                     JSON {"texto","firma","codigo"?} → 201 {"id", "token", "vence"}
+ *                                           ("codigo" en true: el sitio sabe abrir cada premio con el código de quien ganó. Vale en una
+ *                                           campaña de personas con dólares donde quien ganó puede volver a entrar con su Google, y con
+ *                                           CODIGO_ABRE en "1". Se decide acá, y apagar la variable después la frena)
  *                                           (reemplazar la sala de ese evento que se cerró o venció pide su token en Authorization)
  *   POST   /v1/activar                     JSON {"texto","sesion"} → 200 {"texto","firma","evento","organizadora"}
  *                                           (firma la campaña con la llave automática si la comisión del evento se pagó desde la
@@ -44,7 +47,9 @@
  *
  * Las salas de campaña, creadas solo con un archivo firmado por Tinkazo:
  *   GET    /v1/sala/<id>/campana           el texto firmado y su firma → 200 {"texto","firma"}
- *   GET    /v1/sala/<id>/campana/estado?p=P  sin token: fase, total, cierre, si el pase vale (siempre, con PASE en 0), si hay aviso por correo y, en una campaña de personas con PERFILES prendida, "perfil": true;
+ *   GET    /v1/sala/<id>/campana/estado?p=P  sin token: fase, total, cierre, si el pase vale (siempre, con PASE en 0), si hay aviso por correo y, en una campaña de personas con PERFILES prendida, "perfil": true
+ *                                           (y "vuelve": true si con la lista cerrada quien se anotó vuelve a entrar con su Google, y "premio" pasadas las
+ *                                           24 horas, cuando vuelve solo quien tiene su premio pendiente);
  *                                           con la lista sellada o sorteada, también "sorteo" (el número) y "ronda" (la del sello, si se guardó);
  *                                           con el token de la sala: "tuya" (true si es el vigente, false si ya lo tomó otra compu).
  *                                           Sin pase y sin token se recuerda 2 segundos en el borde (cache.ts)
@@ -56,19 +61,38 @@
  *   GET    /v1/sala/<id>/campana/entrega   Authorization: Bearer <token>, contesta 200 {"codigos"}: el código de entrega de cuatro
  *                                           cifras de cada ganadora, en orden de puesto (solo en una campaña de personas ya sorteada: 409 no-es-de-personas
  *                                           en una de cuentas y 409 fase antes del sorteo). Se calcula en cada pedido, no se guarda y nunca
- *                                           se recuerda en el borde: Cache-Control: no-store
+ *                                           se recuerda en el borde: Cache-Control: no-store. Donde el código abre el premio no se da
+ *                                           nunca: 409 se-escribe
  *   GET    /v1/sala/<id>/campana/premios   Authorization: Bearer <token>, contesta 200 {"premios"}: por cada ganadora, en orden de
- *                                           puesto, la cuenta que dejó y cómo va su premio (premios.ts). Cache-Control: no-store
+ *                                           puesto, la cuenta que dejó y cómo va su premio (premios.ts). Donde el código abre el premio
+ *                                           suma "abierta", en true o false. "desde" es la hora en que empezó la campaña y, mientras
+ *                                           falte mandar alguno que espera a su persona, "hasta" es cuándo se termina. Cache-Control: no-store
  *   POST   /v1/sala/<id>/campana/premios   Authorization: Bearer <token> JSON {"puesto","paso","tx"?,"destino"?,"quien"?,"cuenta"?,"sobre"?,"confirma"?}:
  *                                           un paso de un premio ("apartar", "soltar", "mandado", "fallo", "anotar" o "descartar",
  *                                           premios.ts), y contesta 204. Si no se puede, 409 en-camino, mandado, de-otro, cambio,
- *                                           ocupada, reloj, sobre o distinto. Con "comprobar" la sala mira la red y contesta 200
- *                                           {"como","en"?}
+ *                                           ocupada, reloj, sobre, distinto o falta-codigo. Con "comprobar" la sala mira la red y
+ *                                           contesta 200 {"como","en"?}
+ *   POST   /v1/sala/<id>/campana/premios   Authorization: Bearer <token> JSON {"paso":"codigo","codigo"}: quien organiza escribió las cuatro
+ *                                           cifras que le muestra quien ganó, sin decir de qué puesto son. Contesta 200 {"puesto"} y esa
+ *                                           fila queda abierta. Si no es de nadie, 409 codigo-no-es, y a los cinco seguidos 429
+ *                                           muchos-codigos con Retry-After. Donde el código no abre nada, 400 forma
  *   POST   /v1/sala/<id>/campana/cuenta    JSON {"llave","cuenta"?}, solo desde el sitio: quien ganó deja o cambia la cuenta donde
  *                                           recibe su premio, y sin "cuenta" solo mira. Contesta 200 con cómo va su premio y su nombre
- *                                           cifrado ("d"). Si no se puede, 409 fase o en-camino, 400 no-gano, y con muchos cambios
- *                                           seguidos 429 muchos-cambios con Retry-After. Solo con CUENTA_DEL_PREMIO en "1": si no,
- *                                           503 apagada
+ *                                           cifrado ("d"). Donde el código abre el premio y nadie lo escribió, suma "codigo" y "empresa": a quién
+ *                                           mostrárselo. Si no se puede, 409 fase o en-camino, 400 no-gano, y con muchos cambios
+ *                                           seguidos 429 muchos-cambios con Retry-After. Donde se sabe de quién es el premio la llave sola no
+ *                                           deja una cuenta: 409 otro-correo si la dirección trae "?con=sesion", que es como lo pide una página que
+ *                                           sabe entrar con ese correo, y 400 no-gano a una de antes, que ahí ofrece mandar la dirección.
+ *                                           Solo con CUENTA_DEL_PREMIO en "1": si no, 503 apagada
+ *   POST   /v1/sala/<id>/campana/cuenta    JSON {"sesion","cuenta"?,"celular"?}: lo mismo sin la llave del celular. La sala le pregunta al proveedor
+ *                                           de cuentas qué correo tiene esa sesión y, si es el de quien se anotó y ganó, guarda la cuenta. Con otro
+ *                                           correo no guarda nada: 409 otro-correo, que dice con cuál entrar ("con", tapado) solo si el
+ *                                           pedido trae la llave del celular que ganó ("celular"). 409 sin-dueno donde el premio no tiene dueño anotado.
+ *                                           "salio": true es que su premio salió y la sala ya borró a qué cuenta
+ *   POST   /v1/mis-premios                 JSON {"google"}, {"pase"} o {"sesion"}: los premios que esperan a esa persona, y a nadie más. Contesta 200
+ *                                           {"premios":[{"sala","empresa","hasta","falta"?}],"pase"?}: "falta" en "codigo" es que ya dejó su cuenta y nadie
+ *                                           escribió su código. Con "google" suma "pase", que vale 30 días y sirve solo para volver a preguntar
+ *                                           esto (`pase-de-la-persona.ts`). Solo con PREMIO_DE_LA_PERSONA en "1": si no, 503 apagada
  *   POST   /v1/sala/<id>/campana/quitar    Authorization: Bearer <token> JSON {"n","motivo"} → 204
  *   GET    /v1/sala/<id>/campana/quitadas  Authorization: Bearer <token>, contesta 200 {"quitadas":[{"cuenta","motivo","n"?,"d"?}]}, la
  *                                           última arriba. "d" es su nombre cifrado. Cache-Control: no-store
@@ -83,10 +107,12 @@
  *                                           proveedor de cuentas. La respuesta no lleva la línea de la persona ni nada que la identifique.
  *                                           "perfil" en true es el permiso del celular para guardar el perfil, y vale solo con PERFILES
  *                                           prendida: cualquier otro valor se ignora y la respuesta es la misma con él o sin él.
+ *                                           Con la lista cerrada no se anota a nadie, pero quien ya estaba vuelve a entrar desde otro celular y ve lo suyo.
  *                                           En una campaña de cuentas, o en una sala que no existe, un pedido con "google" y sin "token" es un 400 forma, como siempre)
  *   POST   /v1/sala/<id>/campana/yo        JSON {"cuenta","llave"} → 200 {"fase","total","cierraMs","anotada"} más "sorteo" y "ronda" con la lista sellada o sorteada
  *   POST   /v1/sala/<id>/campana/yo        JSON {"llave"}: lo mismo, para una campaña de personas. El celular no tiene cuenta que mandar y la
- *                                           sala busca su fila por la llave. En una campaña de cuentas, o en una sala que no existe, es un 400 forma, como siempre
+ *                                           sala busca su fila por la llave. A quien ganó le suma "codigo" y, donde el código abre el premio,
+ *                                           "visto": si quien organiza ya lo escribió. En una campaña de cuentas, o en una sala que no existe, es un 400 forma, como siempre
  *
  *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
  *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
@@ -104,12 +130,19 @@
  * El perfil de quien se anota con Google también nace apagado. Con la variable PERFILES en "1" y las campañas de personas
  * prendidas, y solo si el pedido del alta trae "perfil" en true, el objeto de cupos guarda de esa persona el identificador de su
  * cuenta de Google, el correo, el nombre y la dirección de la foto, con la primera y la última vez que se anotó (`perfiles.ts`).
- * Ese objeto no se borra con las salas, así que el perfil dura más que la sala. Ninguna ruta lee, lista ni borra perfiles, y nada
- * de un perfil va a una respuesta ni a un registro. Con PERFILES apagada no se guarda nada del token. Una campaña de cuentas
+ * Ese objeto no se borra con las salas, así que el perfil dura más que la sala. Ninguna ruta lista ni borra perfiles, y nada
+ * de un perfil va a un registro. Se leen solo para saber de quién es un premio (el párrafo que sigue). Con PERFILES apagada no se guarda nada del token. Una campaña de cuentas
  * nunca guarda un perfil. El estado público de una campaña de personas dice `"perfil": true` solo con la sala prendida: así el
  * celular muestra que se guarda y manda el permiso únicamente cuando es verdad. Apagada, ese campo no existe. Una campaña de
  * personas cuyas bases firmadas dicen que Tinkazo no guarda el correo (las armadas antes de que existiera el perfil) se porta
  * como con PERFILES apagada: su estado no trae el campo y su alta no guarda, pida lo que pida el celular.
+ *
+ * El premio de la persona, con PREMIO_DE_LA_PERSONA en "1", en una campaña de personas que guarda perfil y donde el código abre el
+ * premio (`premio-siete-dias.ts` y `premios-de-personas.ts`). Al guardar el resultado, el objeto de cupos busca de qué perfil es cada
+ * línea ganadora y anota cuatro cosas: la sala, el puesto, el perfil y hasta cuándo espera, siete días desde el sorteo. De quien no ganó
+ * no se anota nada. A las 24 horas la sala borra la lista, los nombres, las llaves y el comprobante, y se queda solo con lo que hace
+ * falta para comprobar el código, abrir la fila y mandar cada premio que falta. Eso se borra apenas la red muestra el último pago, o a los
+ * siete días. Lo único que sale de un perfil es su correo con el medio tapado, y solo hacia un celular donde quien ganó se anotó o volvió a entrar.
  *
  * Un Durable Object por sala, con SQLite: guarda los nombres CIFRADOS (la clave
  * viaja en el fragmento del QR y nunca llega acá), sus huellas HMAC para no
@@ -117,7 +150,8 @@
  * una alta y hasta cinco correcciones, la huella SHA-256 del token y la hora de
  * creación. Una corrección borra la fila vieja y la nueva recuerda en `r` los
  * números que reemplaza, para que la pantalla los quite también al consultar.
- * Una alarma al vencer su vida borra todo (10 h, o 24 h en una campaña). No guarda nombres en claro, la
+ * Una alarma al vencer su vida borra todo (10 h, o 24 h en una campaña), menos lo justo de los premios que esperan a su persona, que se
+ * va a los siete días o antes. No guarda nombres en claro, la
  * llave del celular, ni direcciones IP, ni navegador, ni hora por persona (para
  * contar las salas que arma cada dirección guarda, a lo sumo una hora, una huella
  * con sal que no se devuelve a la dirección; para el tope de altas de equipos
@@ -224,6 +258,7 @@ import {
   ventanaDelPase,
   viaPermitida,
   vidaDeCampana,
+  volverConLaListaCerrada,
 } from "./campana";
 import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDeSala, ReservaDeEvento } from "./campana";
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
@@ -232,11 +267,16 @@ import type { PersonaQuitada } from "./volver";
 import {
   ES_HUELLA_DE_PAGO,
   ES_VENTANA,
+  CLAVE_CODIGO_ABRE,
+  abrirConCodigo,
   anotarPremio,
   apartarPremio,
   aplicarLoQueDijo,
   dejarCuenta,
   descartarCuenta,
+  elCodigoAbre,
+  estaAbierto,
+  hastaQueNoEntreNinguno,
   letrasNuevas,
   porComprobar,
   premioDe,
@@ -247,8 +287,38 @@ import {
   soltarPremio,
 } from "./premios";
 import type { Comprobado, PagoArmado, PremioGuardado } from "./premios";
+import {
+  cuantasSeAnotaron,
+  dejarLoJusto,
+  empezarAEsperar,
+  faltaMandarAlguno,
+  guardarPuestosConDueno,
+  hastaCuando,
+  nacerConLaRegla,
+  pagoComprobado,
+  pagosSinComprobar,
+  pendientes,
+  premioDeLaPersonaPrendido,
+  proximaMirada,
+  puestosConDueno,
+  quedoLoJusto,
+  tieneLaRegla,
+} from "./premio-siete-dias";
+import type { VariablesDelPremioDeLaPersona } from "./premio-siete-dias";
+import {
+  buscarDuenos,
+  correoTapadoDelPuesto,
+  crearTablaDePremiosDePersonas,
+  hayPremiosDePersonas,
+  perfilesConPremio,
+  premiosDeLaPersona,
+  puestoDelCorreo,
+  soltarPremiosDePersonas,
+  soltarVencidos,
+} from "./premios-de-personas";
+import type { PremioDePersona } from "./premios-de-personas";
+import { paseNuevo, perfilDelPase, venceElPase } from "./pase-de-la-persona";
 import { leerPagoArmado } from "./pago-armado";
-import { TOPE_DEL_COSTO, leerElCosto } from "../../../src/stellar/retiro-config";
 import { mirarElPago } from "./pago-en-la-red";
 import type { LoQueSeVio, PagoPorMirar } from "./pago-en-la-red";
 import { leerSorteoEnLaRed } from "./cadena";
@@ -271,7 +341,7 @@ import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, eventoDevueltoDeLaSala } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, eventoDevueltoDeLaSala, formaDeSesionDeTresPartes } from "./activar";
 import type { VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
@@ -317,7 +387,7 @@ import {
   tusCampanasPrendido,
 } from "./tus-campanas";
 import type { AvisoDeToma, DepsDeTus, ResumenDeSala } from "./tus-campanas";
-import { Pollar, formaDeToken, pollarDe } from "../../patrocinio/src/pollar";
+import { Pollar, correoQueReconoce, formaDeToken, pollarDe, sesionPruebaElCorreo } from "../../patrocinio/src/pollar";
 import { verificarIdentidadDeGoogle } from "./identidad-google";
 import type { AzpDelToken } from "./identidad-google";
 import { codigosDeEntrega, esLineaDePersona, lineaDePersona } from "./linea-persona";
@@ -333,11 +403,11 @@ import {
 import type { DatosDePerfil, PerfilLimpio, VariablesDePerfiles } from "./perfiles";
 import deployments from "../../../src/stellar/deployments.json";
 
-export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles {
+export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles, VariablesDelPremioDeLaPersona {
   SALA: DurableObjectNamespace<Sala>;
   /**
    * Un solo objeto, "cupos": cuenta las salas nuevas por dirección y por día. Como no se borra con las salas, también lleva la
-   * tabla de perfiles (`perfiles.ts`).
+   * tabla de perfiles (`perfiles.ts`) y la de los premios que esperan a su dueña (`premios-de-personas.ts`).
    */
   CUPOS: DurableObjectNamespace<Cupos>;
   /** Solo para probar la alarma en local: `wrangler dev --var VIDA_PRUEBA_MS:3000`. En producción no existe. */
@@ -380,6 +450,12 @@ export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, Variables
    * los premios no depende de esto: los de una campaña en curso se terminan igual.
    */
   CUENTA_DEL_PREMIO?: string;
+  /**
+   * En una campaña de personas con premios en dólares, el código que muestra quien ganó abre su premio (`premios.ts`): solo con "1", y si
+   * el sitio que crea la sala lo pide, y donde quien ganó puede volver a entrar con su Google (`PREMIO_DE_LA_PERSONA` y `PERFILES`). Se
+   * decide al crearla. Es también el freno: apagarla, o apagar la otra, deja terminar como siempre a las que ya nacieron así.
+   */
+  CODIGO_ABRE?: string;
 }
 
 /** Solo códigos fijos del proveedor: nunca una sesión, un id, un nombre, un correo ni una cuenta. */
@@ -488,6 +564,49 @@ export class Cupos extends DurableObject<Env> {
     // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
     // mientras el interruptor PERFILES esté apagado.
     crearTablaDePerfiles(this.sql);
+    // De quién es cada premio en dólares que todavía no llegó (`premios-de-personas.ts`): unas pocas filas, que duran 7 días como mucho.
+    crearTablaDePremiosDePersonas(this.sql);
+  }
+
+  /**
+   * Busca entre los perfiles de quiénes son esas líneas y anota sus premios. Los perfiles no salen de este objeto: vuelve solo qué puestos
+   * tienen dueña y cuántos perfiles se miraron.
+   */
+  async buscarDuenos(b: { sala: string; sal: string; ganadoras: string[]; desdeMs: number; hastaMs: number }): Promise<{ puestos: number[]; mirados: number }> {
+    soltarVencidos(this.sql, Date.now());
+    return buscarDuenos(this.sql, b);
+  }
+
+  /** Si hay algún premio esperando a alguien. */
+  async hayPremios(): Promise<boolean> {
+    return hayPremiosDePersonas(this.sql, Date.now());
+  }
+
+  /** Los premios de una persona ya verificada, por su perfil, por su correo comprobado o por el pase que se le dio al entrar. */
+  async premiosDe(quien: { perfil: string } | { correo: string } | { pase: string }): Promise<PremioDePersona[]> {
+    if (!("pase" in quien)) return premiosDeLaPersona(this.sql, quien, Date.now());
+    const perfil = await perfilDelPase(this.sql, quien.pase, perfilesConPremio(this.sql, Date.now()), Date.now());
+    return perfil === null ? [] : premiosDeLaPersona(this.sql, { perfil }, Date.now());
+  }
+
+  /** El pase con que esa persona, ya verificada, vuelve a preguntar por sus premios (`pase-de-la-persona.ts`). */
+  async paseNuevo(perfil: string): Promise<string> {
+    return paseNuevo(this.sql, perfil, Date.now());
+  }
+
+  /** Qué puesto de esa sala es de quien tiene ese correo comprobado, o `null`. */
+  async puestoDelCorreo(sala: string, correo: string): Promise<number | null> {
+    return puestoDelCorreo(this.sql, sala, correo);
+  }
+
+  /** El correo tapado de quien ganó ese puesto. Lo pide solo la sala, y solo para un celular donde esa persona se anotó o volvió a entrar. */
+  async correoTapado(sala: string, puesto: number): Promise<string | null> {
+    return correoTapadoDelPuesto(this.sql, sala, puesto);
+  }
+
+  /** Esos premios ya no esperan a nadie, o ninguno de la sala. */
+  async soltarPremios(sala: string): Promise<void> {
+    soltarPremiosDePersonas(this.sql, sala);
   }
 
   /** La sal de esta hora: se inventa la primera vez que se pide. */
@@ -724,9 +843,11 @@ export class Cupos extends DurableObject<Env> {
    * Guarda el perfil, ya limpio, de quien se anotó con Google en una campaña de personas (ver `perfiles.ts`). Vive en este
    * objeto, que es uno solo y no se borra con las salas: por eso el perfil dura más que la sala donde la persona se anotó. Dice
    * si la persona es nueva. `sumar` va en falso cuando la persona ya estaba anotada en esa campaña: se pone al día sin contar
-   * otra vez. Este objeto no tiene ningún método que lea, liste ni borre perfiles.
+   * otra vez. Ningún método devuelve un perfil: lo único que sale de esa tabla es a quién le toca un premio (`buscarDuenos` y los que
+   * siguen), sin decir su correo, y tapado para quien tiene la llave de un celular donde esa persona se anotó o volvió a entrar.
    */
   async guardarPerfil(perfil: PerfilLimpio, sumar = true): Promise<{ nueva: boolean }> {
+    soltarVencidos(this.sql, Date.now());
     return guardarPerfilEnTabla(this.sql, perfil, Date.now(), sumar);
   }
 }
@@ -782,9 +903,14 @@ export type Resultado<T = object> =
         | "de-otro"
         | "cambio"
         | "reloj"
-        | "sobre";
+        | "sobre"
+        | "falta-codigo"
+        | "codigo-no-es"
+        | "se-escribe"
+        | "sin-dueno";
     }
-  | { ok: false; motivo: "cupo-conexion" | "rechazos" | "muchos-cambios"; esperaS: number; por?: "persona" | "conexion" };
+  | { ok: false; motivo: "otro-correo"; /** El correo con que se anotó quien ganó, tapado, si quien pregunta tiene un celular donde esa persona se anotó o volvió a entrar. */ con?: string }
+  | { ok: false; motivo: "cupo-conexion" | "rechazos" | "muchos-cambios" | "muchos-codigos"; esperaS: number; por?: "persona" | "conexion" };
 
 /** Un paso de un premio (`premios.ts`). */
 export type PasoDelPremio =
@@ -801,8 +927,21 @@ const MIRAR_CADA_MS = 5_000;
 /** Con qué se nombra un pago en el registro: alcanza para reconocerlo entre los de una cuenta, y suelto no lleva a ninguna. */
 const enElRegistro = (tx: string | undefined): string => tx?.slice(0, 8) ?? "ninguno";
 
+/** Lo que ve de su premio quien ganó: cómo va y su nombre cifrado, sin la huella del pago. */
+type PremioDeQuienGano = Omit<PremioGuardado, "tx"> & {
+  d?: string;
+  /** Donde el código abre el premio y todavía nadie lo escribió: cuál es, y a quién mostrárselo. */
+  codigo?: string;
+  empresa?: string;
+  /** Su premio salió, la red lo mostró y la sala ya borró a qué cuenta fue. */
+  salio?: true;
+};
+
+/** Un código de entrega bien escrito: cuatro cifras. */
+const ES_CODIGO = /^[0-9]{4}$/;
+
 /** Lo que puede traer el pedido de un paso, sin mirar todavía. */
-type CuerpoDelPremio = { puesto?: unknown; paso?: unknown; tx?: unknown; destino?: unknown; quien?: unknown; cuenta?: unknown; sobre?: unknown; confirma?: unknown };
+type CuerpoDelPremio = { puesto?: unknown; paso?: unknown; codigo?: unknown; tx?: unknown; destino?: unknown; quien?: unknown; cuenta?: unknown; sobre?: unknown; confirma?: unknown };
 
 /** El paso que trae un pedido, o `null` si no tiene su forma. `comprobar` no es de los que mueven un premio directo: antes mira la red. */
 function pasoDelPedido(c: CuerpoDelPremio): PasoDelPremio | { que: "comprobar"; tx: string; confirma: boolean } | null {
@@ -908,6 +1047,25 @@ export class Sala extends DurableObject<Env> {
   }
   private basesSinPerfilRecordado: boolean | null = null;
 
+  /**
+   * Si en esta sala el premio es de la persona (`premio-siete-dias.ts`): nació con la regla y la variable sigue prendida. Apagarla deja
+   * todo como antes, también en las que ya nacieron, salvo en la que ya se quedó solo con sus premios: esa los guarda hasta su plazo.
+   */
+  private esperaASuDuena(): boolean {
+    return tieneLaRegla(this.sql) && (premioDeLaPersonaPrendido(this.env) || quedoLoJusto(this.sql));
+  }
+
+  /**
+   * Si en esta sala el código de quien ganó abre su premio, ahora: nació con la regla y las dos variables siguen prendidas. Donde quien ganó
+   * no puede volver a entrar con su Google el código no abre nada: perder el celular sería perder el premio.
+   */
+  private codigoAbre(): boolean {
+    return this.env.CODIGO_ABRE === "1" && premioDeLaPersonaPrendido(this.env) && this.esperaASuDuena() && elCodigoAbre(this.sql);
+  }
+  private cupos() {
+    return this.env.CUPOS.get(this.env.CUPOS.idFromName("cupos"));
+  }
+
   /** La red queda dentro del texto firmado: no la puede cambiar un pedido posterior. */
   private red(): "mainnet" | "testnet" | null {
     const texto = this.dato("campana");
@@ -932,8 +1090,11 @@ export class Sala extends DurableObject<Env> {
     return true;
   }
 
-  /** Crea una sala de campaña con el texto que ya pasó la firma, una sola vez por id. */
-  async crearCampana(huella: string, c: CampanaFirmada, vida: number): Promise<boolean> {
+  /**
+   * Crea una sala de campaña con el texto que ya pasó la firma, una sola vez por id. `pideCodigo`: el sitio que la crea sabe abrir cada
+   * premio con el código de quien ganó.
+   */
+  async crearCampana(huella: string, c: CampanaFirmada, vida: number, pideCodigo = false): Promise<boolean> {
     if (this.dato("huella")) return false;
     const ahora = Date.now();
     this.crearTablas();
@@ -966,6 +1127,14 @@ export class Sala extends DurableObject<Env> {
     }
     this.personasRecordado = null;
     this.basesSinPerfilRecordado = null;
+    // El código abre el premio y el premio es de la persona, las dos cosas o ninguna: sin poder volver a entrar, quien pierde el celular
+    // pierde el código. Solo con dólares por mandar (un premio en mano lleva todos los montos en "0") y solo si esta campaña guarda con qué
+    // cuenta de Google se anotó cada una. Unas bases que dicen que el correo no se guarda dejan el camino de antes.
+    const conDolares = c.identidad === "persona" && datosDeLaCampana(c.texto).premios.some((monto) => monto !== "0");
+    if (pideCodigo && this.env.CODIGO_ABRE === "1" && conDolares && premioDeLaPersonaPrendido(this.env) && this.guardaPerfil()) {
+      this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES (?, '1')", CLAVE_CODIGO_ABRE);
+      nacerConLaRegla(this.sql, vida);
+    }
     await this.ctx.storage.setAlarm(ahora + vida);
     return true;
   }
@@ -984,7 +1153,7 @@ export class Sala extends DurableObject<Env> {
     if (!this.dato("huella") || !this.esCampana()) return { viva: false };
     const fase = this.dato("fase");
     if (!esFase(fase)) return { viva: false };
-    const total = this.ctx.storage.sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM equipos").one().c;
+    const total = cuantasSeAnotaron(this.sql);
     return { viva: true, fase, total, organizadora: this.dato("organizadora") };
   }
 
@@ -1014,12 +1183,13 @@ export class Sala extends DurableObject<Env> {
       ronda?: number;
       identidad?: "persona";
       perfil?: true;
+      vuelve?: true | "premio";
     }>
   > {
     if (!this.esCampana()) return { ok: false, motivo: "no-existe" };
     const fase = this.dato("fase");
     if (!esFase(fase)) return { ok: false, motivo: "no-existe" };
-    const total = this.ctx.storage.sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM equipos").one().c;
+    const total = cuantasSeAnotaron(this.sql);
     const cierraMs = Number(this.dato("cierra"));
     // Con el pase apagado (PASE en 0) el alta lo acepta siempre: el estado también dice que vale, para no frenar al celular.
     const vale = !exigirPase || (p !== null && (await paseValido(this.dato("pase") ?? "", p, Date.now())));
@@ -1043,6 +1213,9 @@ export class Sala extends DurableObject<Env> {
       ...(this.esDePersonas() ? { identidad: "persona" as const } : {}),
       // Solo una campaña de personas que guarda el perfil lo dice (`guardaPerfil`). En las demás el campo no existe.
       ...(this.guardaPerfil() ? { perfil: true as const } : {}),
+      // Con la lista cerrada, quien se anotó puede volver a lo suyo con su Google (`volverAEntrar`).
+      // Pasadas las 24 horas, cuando la lista ya se borró, vuelve solo quien tiene su premio pendiente: a los demás no se les puede decir nada.
+      ...(this.esperaASuDuena() ? { vuelve: quedoLoJusto(this.sql) ? ("premio" as const) : (true as const) } : {}),
     };
   }
 
@@ -1227,9 +1400,14 @@ export class Sala extends DurableObject<Env> {
     token: string,
     llave: string,
     d?: string,
-  ): Promise<Resultado<{ ya: boolean; apurada: boolean; perfil?: true }>> {
+  ): Promise<Resultado<{ ya: boolean; apurada: boolean; perfil?: true; cerrada?: true }>> {
     const no = this.sinPersonas();
     if (no) return no;
+    // Con la lista cerrada no se anota nadie, pero quien estaba vuelve a lo suyo en cualquier celular (`volverAEntrar`). El pase es de la
+    // pantalla del evento y no hace falta: acá no entra nadie nuevo.
+    if (this.dato("fase") !== "abierta" && this.dato("fase") !== "lista" && this.esperaASuDuena()) {
+      return { ok: true, ya: false, apurada: conexionDePersonasApurada(this.sql, await grupoDeConexion(this.sql, ip), Date.now()), cerrada: true };
+    }
     // Sin pase la respuesta es la misma que en una campaña de cuentas: no depende de la fase.
     if (exigirPase && p === null) return { ok: false, motivo: "pase" };
     const ahora = Date.now();
@@ -1267,6 +1445,15 @@ export class Sala extends DurableObject<Env> {
     const ficha = await huellaDeFicha(this.sql, token);
     contarRechazoDePersona(this.sql, grupo, ficha, Date.now());
     return { ok: true };
+  }
+
+  /** Quien ya estaba en la lista entró con su Google con la lista cerrada: este celular pasa a decir lo suyo (`volverConLaListaCerrada`). */
+  async volverAEntrar(usuario: string, llave: string): Promise<Resultado> {
+    const no = this.sinPersonas();
+    if (no) return no;
+    const persona = await huellaDePersona(this.sql, usuario);
+    const huella = await huellaDeLlave(llave);
+    return volverConLaListaCerrada(this.sql, { persona, llave: huella, ahora: Date.now() });
   }
 
   /**
@@ -1364,7 +1551,8 @@ export class Sala extends DurableObject<Env> {
 
   /**
    * El celular de una campaña de personas pregunta por sí mismo con su llave sola. La respuesta es la de `estadoDeCelular` más,
-   * para quien ganó, su código de entrega: quien no tiene la llave de una fila no ve nada de esa fila.
+   * para quien ganó, su código de entrega y, si en esta campaña el código abre el premio, si quien organiza ya lo escribió (`visto`).
+   * Quien no tiene la llave de una fila no ve nada de esa fila.
    */
   async estadoDePersona(llave: string): Promise<Resultado<EstadoDeCelular>> {
     // Es de solo lectura: con el modo apagado después de crear la campaña, quien ya se anotó sigue viendo su estado.
@@ -1374,8 +1562,10 @@ export class Sala extends DurableObject<Env> {
     const estado = estadoDeCelularPorLlave(this.sql, huella);
     // Quien ganó ve su código de entrega, el de su puesto, y nadie más ve ninguno. Sin poder calcularlo, el resto de la respuesta sigue igual.
     if (estado.anotada && estado.gano === true && estado.puesto !== undefined) {
-      const codigo = (await this.codigosDe(ganadorasGuardadas(this.sql)))?.[estado.puesto];
+      const ganadoras = ganadorasGuardadas(this.sql);
+      const codigo = (await this.codigosDe(ganadoras))?.[estado.puesto];
       if (codigo !== undefined) estado.codigo = codigo;
+      if (this.codigoAbre()) estado.visto = estaAbierto(this.sql, ganadoras[estado.puesto] ?? "");
     }
     return { ok: true, ...estado };
   }
@@ -1383,13 +1573,31 @@ export class Sala extends DurableObject<Env> {
   /**
    * Los códigos de entrega de las ganadoras de una campaña de personas, en orden de puesto: solo quien tiene el token de la sala.
    * No escribe nada y no mira los interruptores de las personas: una campaña en curso se termina igual. Se calculan con la sal de
-   * la sala cada vez que se piden y nunca se guardan ni se registran.
+   * la sala cada vez que se piden y nunca se guardan ni se registran. Donde el código abre el premio no se dan nunca (`se-escribe`): el
+   * código prueba que quien ganó está adelante, y quien ya lo sabe no prueba nada.
    */
   async codigosDeEntrega(token: string): Promise<Resultado<{ codigos: string[] }>> {
     const g = await this.ganadorasParaQuienOrganiza(token);
     if (!g.ok) return g;
+    if (this.codigoAbre()) return { ok: false, motivo: "se-escribe" };
     const codigos = await this.codigosDe(g.ganadoras);
     return codigos === null ? { ok: false, motivo: "sin-codigos" } : { ok: true, codigos };
+  }
+
+  /**
+   * Quien organiza escribe el código que le muestra quien ganó, y la sala contesta de qué puesto es (`premios.ts`). Los códigos se calculan
+   * antes: desde que se mira la cuenta de fallos hasta que se escribe no hay ninguna espera, así dos pestañas a la vez no la saltean.
+   */
+  async abrirPremio(token: string, codigo: string): Promise<Resultado<{ puesto: number }>> {
+    const g = await this.ganadorasParaQuienOrganiza(token);
+    if (!g.ok) return g;
+    if (!this.codigoAbre()) return { ok: false, motivo: "forma" };
+    const codigos = await this.codigosDe(g.ganadoras);
+    if (codigos === null) return { ok: false, motivo: "sin-codigos" };
+    const r = abrirConCodigo(this.sql, g.ganadoras, codigos, codigo, Date.now());
+    if (r === "codigo-no-es") return { ok: false, motivo: r };
+    if ("esperaS" in r) return { ok: false, motivo: "muchos-codigos", esperaS: r.esperaS };
+    return { ok: true, puesto: r.puesto };
   }
 
   /**
@@ -1405,10 +1613,159 @@ export class Sala extends DurableObject<Env> {
     return { ok: true, ganadoras };
   }
 
-  /** Cómo va el premio de cada ganadora, en orden de puesto, para quien organiza (`premios.ts`). */
-  async premiosDeLaCampana(token: string): Promise<Resultado<{ premios: PremioGuardado[] }>> {
+  /**
+   * Cómo va el premio de cada ganadora, en orden de puesto, para quien organiza (`premios.ts`). `desde`: cuándo nació la sala, para no
+   * confundir un pago de antes con uno de estos. `hasta`: hasta cuándo esperan los premios, donde esperan más que la sala y mientras falte
+   * mandar alguno.
+   */
+  async premiosDeLaCampana(token: string): Promise<Resultado<{ premios: PremioGuardado[]; desde: number; hasta?: number }>> {
     const g = await this.ganadorasParaQuienOrganiza(token);
-    return g.ok ? { ok: true, premios: premiosParaElPanel(this.sql, g.ganadoras, Date.now()) } : g;
+    if (!g.ok) return g;
+    const hasta = this.hastaQueSeManden();
+    return { ok: true, premios: premiosParaElPanel(this.sql, g.ganadoras, Date.now(), this.codigoAbre()), desde: Number(this.dato("creada")), ...(hasta === null ? {} : { hasta }) };
+  }
+
+  /** Hasta cuándo espera quien organiza los premios que le falta mandar, o `null` si no falta ninguno o acá no esperan. */
+  private hastaQueSeManden(): number | null {
+    return this.dato("fase") === "sorteada" && this.esperaASuDuena() && faltaMandarAlguno(this.sql, ganadorasGuardadas(this.sql)) ? hastaCuando(this.sql) : null;
+  }
+
+  /**
+   * Busca de quién es cada premio y lo anota en el objeto de cupos, una sola vez (`premios-de-personas.ts`). La lanza el resultado, en
+   * segundo plano, y si no terminó la vuelve a pedir lo primero que la necesite. Nunca lanza.
+   */
+  async anotarDuenas(): Promise<void> {
+    if (!this.esperaASuDuena() || puestosConDueno(this.sql) !== null) return;
+    this.buscando ??= this.buscarDuenas().finally(() => {
+      this.buscando = null;
+    });
+    await this.buscando;
+  }
+  private buscando: Promise<void> | null = null;
+  private async buscarDuenas(): Promise<void> {
+    const hastaMs = hastaCuando(this.sql);
+    const [sala, sal, creada] = [this.dato("id"), this.dato("sal-campana"), Number(this.dato("creada"))];
+    if (hastaMs === null || sala === null || sal === null) return;
+    const ganadoras = ganadorasGuardadas(this.sql);
+    try {
+      const r = await this.cupos().buscarDuenos({ sala, sal, ganadoras, desdeMs: creada, hastaMs });
+      // La sala pudo borrarse mientras se buscaba.
+      if (this.dato("huella") === null) return this.cupos().soltarPremios(sala);
+      guardarPuestosConDueno(this.sql, r.puestos);
+      // Solo cantidades: de cuántos premios se supo de quién son, y cuántos perfiles hubo que mirar.
+      registrar("premios-con-duena", { premios: ganadoras.length, con: r.puestos.length, mirados: r.mirados });
+    } catch {
+      registrar("premios-con-duena", { codigo: "inesperado" });
+    }
+  }
+
+  /**
+   * Un premio cambió: los pagos mandados se buscan en la red. Si la sala ya se había quedado solo con lo justo, suelta también lo de los
+   * que ya se ven, y con el último se borra entera. De quién era cada uno se borra recién ahí. Nunca lanza.
+   */
+  async ponerAlDiaLosPremios(): Promise<void> {
+    if (!this.esperaASuDuena() || this.dato("fase") !== "sorteada") return;
+    const red = this.red();
+    if (red === null) return;
+    const [ganadoras, montos] = [ganadorasGuardadas(this.sql), datosDeLaCampana(this.dato("campana")).premios];
+    for (const { linea, tx, a, leido } of pagosSinComprobar(this.sql)) {
+      try {
+        // De uno que quien organiza anotó, o que se apartó solo con su huella, no se sabe qué era: tiene que ser este premio.
+        const premio = leido ? undefined : { red, destino: a, monto: montos[ganadoras.indexOf(linea)] ?? null };
+        const vio = await mirarElPago({ tx, limite: null, ...(premio === undefined ? {} : { premio }) }, rpcsDe(this.env, red), red === "testnet" ? 1 : 2, (u, i) => fetch(u, i));
+        if (this.dato("huella") !== null && vio.dijo === "entro") pagoComprobado(this.sql, linea, tx);
+      } catch {
+        registrar("premio-sin-saber", { codigo: "inesperado" });
+      }
+    }
+    if (this.dato("huella") === null) return;
+    const faltan = pendientes(this.sql, ganadorasGuardadas(this.sql));
+    if (!quedoLoJusto(this.sql)) return;
+    if (faltan.length === 0) await this.borrarTodo("terminada");
+    else dejarLoJusto(this.sql, faltan);
+  }
+
+  /**
+   * Lo que ve de su premio quien ganó, si todavía la espera: quién lo da y hasta cuándo. `falta` en `codigo`: ya dejó su cuenta, y nadie vio
+   * su código. `null` si ya no hay nada que hacer.
+   */
+  async premioQueEspera(puesto: number): Promise<{ empresa: string; hasta: number; falta?: "codigo" } | null> {
+    if (this.dato("huella") === null || !this.esperaASuDuena()) return null;
+    const hasta = hastaCuando(this.sql);
+    const linea = ganadorasGuardadas(this.sql)[puesto];
+    if (hasta === null || hasta <= Date.now() || linea === undefined) return null;
+    const premio = premioDe(this.sql, linea);
+    // Con el premio en camino, o con su cuenta guardada y su código ya visto, lo que sigue es de quien organiza.
+    const falta = premio.cuenta === undefined ? null : this.codigoAbre() && !estaAbierto(this.sql, linea) ? ("codigo" as const) : "nada";
+    if (premio.estado !== undefined || falta === "nada") return null;
+    return { empresa: datosDeLaCampana(this.dato("campana")).empresa, hasta, ...(falta === null ? {} : { falta }) };
+  }
+
+  /**
+   * Quien entró con ese correo comprobado mira su premio y deja la cuenta donde lo recibe, sin la llave de ningún celular: el correo es el
+   * de quien se anotó. Con otro correo no se guarda nada. Si además trae la llave del celular que se anotó, se le dice con qué correo
+   * entrar, tapado, salvo que su premio ya esté en camino o mandado: ahí no hay cuenta que dejar y se dice cómo va. `sin-dueno`: de ese
+   * premio no se sabe de quién es, y queda el camino de la llave.
+   */
+  async cuentaConCorreo(correo: string, llave: string | null, cuenta: string | null): Promise<Resultado<{ premio: PremioDeQuienGano }>> {
+    const sala = await this.salaConDuenas();
+    if (typeof sala !== "string") return sala;
+    const huella = llave === null ? null : await huellaDeLlave(llave);
+    const suyo = await this.cupos().puestoDelCorreo(sala, correo);
+    if (this.dato("fase") !== "sorteada") return { ok: false, motivo: "fase" };
+    if (suyo !== null) return this.dejarSuCuenta(ganadorasGuardadas(this.sql)[suyo] as string, cuenta);
+    const puesto = huella === null ? null : this.puestoDeLaLlave(huella);
+    if (puesto === null) return { ok: false, motivo: "otro-correo" };
+    const linea = ganadorasGuardadas(this.sql)[puesto] as string;
+    if (premioDe(this.sql, linea).estado !== undefined) return this.dejarSuCuenta(linea, cuenta);
+    return (puestosConDueno(this.sql) ?? []).includes(puesto) ? this.conOtroCorreo(sala, puesto) : { ok: false, motivo: "sin-dueno" };
+  }
+
+  /** Si en esta sala hay algún premio con dueña: con ninguno no hace falta preguntarle a nadie de quién es una sesión. */
+  async tieneDuenas(): Promise<Resultado> {
+    const sala = await this.salaConDuenas();
+    return typeof sala === "string" ? { ok: true } : sala;
+  }
+
+  /** El id de esta sala si alguno de sus premios tiene dueña, o por qué no. */
+  private async salaConDuenas(): Promise<string | Extract<Resultado, { ok: false }>> {
+    const no = this.sinSalaDePersonas();
+    if (no) return no;
+    if (this.dato("fase") !== "sorteada") return { ok: false, motivo: "fase" };
+    await this.anotarDuenas();
+    const sala = this.dato("id");
+    if (sala === null || !this.esperaASuDuena() || (puestosConDueno(this.sql) ?? []).length === 0) return { ok: false, motivo: "sin-dueno" };
+    return sala;
+  }
+
+  private async conOtroCorreo(sala: string, puesto: number): Promise<Extract<Resultado, { ok: false }>> {
+    const con = await this.cupos().correoTapado(sala, puesto);
+    return { ok: false, motivo: "otro-correo", ...(con === null ? {} : { con }) };
+  }
+
+  /** El puesto que ganó el celular de esa llave, o `null`. */
+  private puestoDeLaLlave(huella: string): number | null {
+    const estado = estadoDeCelularPorLlave(this.sql, huella);
+    return estado.anotada && estado.gano === true && estado.puesto !== undefined ? estado.puesto : null;
+  }
+
+  /** Mira el premio de esa línea y, con `cuenta`, la deja o la cambia. Si nadie escribió su código, también lo dice: sin eso no se lo mandan. */
+  private async dejarSuCuenta(linea: string, cuenta: string | null): Promise<Resultado<{ premio: PremioDeQuienGano }>> {
+    // Antes de la escritura: entre dejar la cuenta y leer cómo quedó no hay ninguna espera.
+    const ganadoras = ganadorasGuardadas(this.sql);
+    const codigo = this.codigoAbre() ? (await this.codigosDe(ganadoras))?.[ganadoras.indexOf(linea)] : undefined;
+    const dejo = cuenta === null ? "ok" : dejarCuenta(this.sql, linea, cuenta, Date.now(), this.codigoAbre() ? "" : letrasNuevas());
+    if (typeof dejo === "object") return { ok: false, motivo: "muchos-cambios", esperaS: dejo.esperaS };
+    if (dejo !== "ok") return { ok: false, motivo: dejo };
+    const { tx: _tx, ...premio } = premioDe(this.sql, linea);
+    const d = this.sql<{ d: string }>("SELECT d FROM equipos WHERE cuenta = ?", linea)[0]?.d;
+    const falta = codigo !== undefined && premio.estado === undefined && !estaAbierto(this.sql, linea);
+    // La red ya lo mostró y la sala borró a dónde fue: se dice que salió, y no que quien organiza dice haberlo mandado.
+    const salio = premio.estado === "mandado" && premio.destino === undefined && pendientes(this.sql, [linea]).length === 0;
+    return {
+      ok: true,
+      premio: { ...premio, ...(salio ? { salio: true as const } : {}), ...(d === undefined ? {} : { d }), ...(falta ? { codigo, empresa: datosDeLaCampana(this.dato("campana")).empresa } : {}) },
+    };
   }
 
   /** Un paso del premio de un puesto, para quien organiza. Decide `premios.ts`, sin ninguna espera entre mirar y escribir. */
@@ -1424,7 +1781,7 @@ export class Sala extends DurableObject<Env> {
         paso.que === "apartar"
           ? this.apartar(linea, puesto, paso)
           : paso.que === "anotar"
-            ? anotarPremio(this.sql, linea, paso.pago, Date.now())
+            ? anotarPremio(this.sql, linea, paso.pago, Date.now(), this.codigoAbre())
             : descartarCuenta(this.sql, linea, paso.cuenta);
       if (r === "ok" && paso.que === "anotar") registrar("premio-anotado", { puesto, pago: enElRegistro(paso.pago?.tx), antes: enElRegistro(antes) });
       return r === "ok" ? { ok: true } : { ok: false, motivo: r };
@@ -1440,13 +1797,15 @@ export class Sala extends DurableObject<Env> {
   }
 
   /** Aparta un premio. Con el pago entero comprueba que sea el de ese puesto, según lo firmado, y guarda hasta cuándo puede entrar. */
-  private apartar(linea: string, puesto: number, paso: Extract<PasoDelPremio, { que: "apartar" }>): ReturnType<typeof apartarPremio> | "sobre" {
-    if (paso.sobre === undefined) return apartarPremio(this.sql, linea, { ...paso, limite: null }, Date.now());
+  private apartar(linea: string, puesto: number, paso: Extract<PasoDelPremio, { que: "apartar" }>): ReturnType<typeof apartarPremio> | "sobre" | "no-existe" {
+    // Con los días cumplidos la sala se está yendo, y espera solo a que lo apartado ya no pueda entrar: no sale ninguno más.
+    const hasta = this.esperaASuDuena() ? hastaCuando(this.sql) : null;
+    if (hasta !== null && Date.now() >= hasta && premioDe(this.sql, linea).estado === undefined) return "no-existe";
+    if (paso.sobre === undefined) return apartarPremio(this.sql, linea, { ...paso, limite: null }, Date.now(), this.codigoAbre());
     const red = this.red();
     const monto = datosDeLaCampana(this.dato("campana")).premios[puesto];
-    const costo = leerElCosto(this.env.COSTO_RETIRO);
-    const limite = red === null || monto === undefined ? null : leerPagoArmado(paso.sobre, red, paso.destino, monto, costo.tipo === "valido" ? costo.stroops : TOPE_DEL_COSTO);
-    return limite === null || limite.tx !== paso.tx ? "sobre" : apartarPremio(this.sql, linea, { ...paso, limite }, Date.now());
+    const limite = red === null || monto === undefined ? null : leerPagoArmado(paso.sobre, red, paso.destino, monto, costoMaximoAlApartar(this.env), costosDeLaSala(this.env).premio);
+    return limite === null || limite.tx !== paso.tx ? "sobre" : apartarPremio(this.sql, linea, { ...paso, limite }, Date.now(), this.codigoAbre());
   }
 
   /**
@@ -1491,22 +1850,25 @@ export class Sala extends DurableObject<Env> {
   /**
    * El premio de quien ganó, con la llave de su celular: la de alguien que no ganó no ve ni deja nada. Con `cuenta` la deja o la cambia,
    * y con `null` solo mira. Devuelve además su nombre cifrado: su celular lo lee con la clave del enlace, y así dice de quién es el
-   * premio antes de guardar nada.
+   * premio antes de guardar nada. Donde el código abre el premio la cuenta no lleva las cuatro letras: queda un solo código. Si se sabe de
+   * quién es el premio, la llave sola ya no deja una cuenta: hace falta entrar con el correo de quien se anotó (`cuentaConCorreo`). Una
+   * página de antes no entiende esa respuesta (`sabeConCorreo`): se le dice que por ahí no se puede, y ofrece mandar la dirección.
    */
-  async cuentaDelPremio(llave: string, cuenta: string | null): Promise<Resultado<{ premio: Omit<PremioGuardado, "tx"> & { d?: string } }>> {
+  async cuentaDelPremio(llave: string, cuenta: string | null, sabeConCorreo: boolean): Promise<Resultado<{ premio: PremioDeQuienGano }>> {
     const no = this.sinSalaDePersonas();
     if (no) return no;
     const huella = await huellaDeLlave(llave);
     if (this.dato("fase") !== "sorteada") return { ok: false, motivo: "fase" };
-    const estado = estadoDeCelularPorLlave(this.sql, huella);
-    const linea = estado.anotada && estado.gano === true && estado.puesto !== undefined ? ganadorasGuardadas(this.sql)[estado.puesto] : undefined;
-    if (linea === undefined) return { ok: false, motivo: "no-gano" };
-    const dejo = cuenta === null ? "ok" : dejarCuenta(this.sql, linea, cuenta, Date.now(), letrasNuevas());
-    if (typeof dejo === "object") return { ok: false, motivo: "muchos-cambios", esperaS: dejo.esperaS };
-    if (dejo !== "ok") return { ok: false, motivo: dejo };
-    const { tx: _tx, ...premio } = premioDe(this.sql, linea);
-    const d = this.sql<{ d: string }>("SELECT d FROM equipos WHERE cuenta = ?", linea)[0]?.d;
-    return { ok: true, premio: d === undefined ? premio : { ...premio, d } };
+    if (cuenta !== null) await this.anotarDuenas();
+    const puesto = this.puestoDeLaLlave(huella);
+    if (puesto === null) return { ok: false, motivo: "no-gano" };
+    const sala = this.dato("id");
+    const linea = ganadorasGuardadas(this.sql)[puesto] as string;
+    const libre = premioDe(this.sql, linea).estado === undefined;
+    if (cuenta !== null && libre && sala !== null && this.esperaASuDuena() && (puestosConDueno(this.sql) ?? []).includes(puesto)) {
+      return sabeConCorreo ? this.conOtroCorreo(sala, puesto) : { ok: false, motivo: "no-gano" };
+    }
+    return this.dejarSuCuenta(linea, cuenta);
   }
 
   /** Los códigos de esas ganadoras con la sal de la sala, o nada si no se pueden calcular. La sal se lee: acá nunca se inventa. */
@@ -1570,7 +1932,9 @@ export class Sala extends DurableObject<Env> {
         }
       }
     }
-    return { ok: true, fase, vence: (await this.ctx.storage.getAlarm()) ?? Date.now() };
+    // Con el sorteo hecho, donde los premios esperan más que la sala, el panel abre hasta el último día si falta mandar alguno.
+    const hasta = this.hastaQueSeManden();
+    return { ok: true, fase, vence: hasta ?? (await this.ctx.storage.getAlarm()) ?? Date.now() };
   }
 
   /** Cambia la fase dentro de las transiciones permitidas y conserva el cierre si no se manda uno nuevo. */
@@ -1623,12 +1987,18 @@ export class Sala extends DurableObject<Env> {
   /** Guarda las cuentas que la propia sala traduce desde los índices leídos en la red. */
   async guardarResultadoDeCampana(
     token: string,
-    datos: { sorteo: string; ganadores: readonly number[]; numWinners: number; comprobante: string },
-  ): Promise<Resultado<{ primera: boolean; correo: AvisoDeLaSala }>> {
+    datos: { sorteo: string; ganadores: readonly number[]; numWinners: number; comprobante: string; /** El id de esta sala, que ella no conoce. */ sala?: string },
+  ): Promise<Resultado<{ primera: boolean; correo: AvisoDeLaSala; duenas: boolean }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    // Ya quedó solo lo de los premios: la lista no está, y el resultado de ese sorteo se guardó antes de borrarla. No hay nada que escribir.
+    if (quedoLoJusto(this.sql) && this.dato("sorteo") === datos.sorteo) {
+      return { ok: true, primera: false, correo: { cuentas: [], empresa: "", premios: [] }, duenas: false };
+    }
     const r = guardarResultadoEnCampana(this.sql, datos);
     if (!r.ok) return r;
+    const duenas = this.esperaASuDuena() && datos.sala !== undefined;
+    if (duenas) empezarAEsperar(this.sql, datos.sala as string, Date.now());
     this.avisar({ t: "fase", fase: "sorteada" });
     // Las cuentas a las que se les escribe las reserva la propia sala, de lo que guardó, en este mismo bloque sin esperas.
     // Con el correo apagado no reserva nada, así que un interruptor que se prende después todavía puede avisar.
@@ -1642,7 +2012,7 @@ export class Sala extends DurableObject<Env> {
         )
       : [];
     const campana = cuentas.length > 0 ? datosDeLaCampana(this.dato("campana")) : { empresa: "", premios: [] };
-    return { ...r, correo: { cuentas, ...campana } };
+    return { ...r, correo: { cuentas, ...campana }, duenas };
   }
 
   /**
@@ -1903,7 +2273,7 @@ export class Sala extends DurableObject<Env> {
     return { ok: true };
   }
 
-  private async borrarTodo(motivo: string): Promise<void> {
+  private soltarPantallas(motivo: string): void {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.close(1000, motivo);
@@ -1911,15 +2281,47 @@ export class Sala extends DurableObject<Env> {
         /* ya cerrado */
       }
     }
+  }
+
+  private async borrarTodo(motivo: string): Promise<void> {
+    this.soltarPantallas(motivo);
+    // De quién eran sus premios se borra con ella. Si justo no se puede, esas filas vencen a los 7 días del sorteo (`soltarVencidos`).
+    const sala = this.dato("id");
+    if (sala !== null) await this.cupos().soltarPremios(sala).catch(() => registrar("premios-con-duena", { codigo: "soltar" }));
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.personasRecordado = null;
     this.basesSinPerfilRecordado = null;
   }
 
-  /** Al vencer la vida de la sala no queda nada: 10 h en una sala común y 24 h en una campaña. */
+  /**
+   * Al vencer la vida de la sala no queda nada: 10 h en una sala común y 24 h en una campaña. La excepción es una campaña donde el premio
+   * es de la persona y falta mandar alguno: se borra todo menos lo justo de esos, hasta 7 días después del sorteo (`premio-siete-dias.ts`).
+   */
   override async alarm(): Promise<void> {
-    await this.borrarTodo("vencida");
+    if (!(await this.seguirEsperando())) await this.borrarTodo("vencida");
+  }
+
+  private async seguirEsperando(): Promise<boolean> {
+    if (this.dato("fase") !== "sorteada" || !this.esperaASuDuena()) return false;
+    const hasta = hastaCuando(this.sql);
+    if (hasta === null) return false;
+    if (Date.now() >= hasta) {
+      // Un pago apartado sobre la hora todavía puede entrar: borrarla ahora dejaría sin saber si salió. Ya no se aparta ninguno más.
+      const libre = hastaQueNoEntreNinguno(this.sql);
+      if (Date.now() >= libre) return false;
+      await this.ctx.storage.setAlarm(libre);
+      return true;
+    }
+    await this.anotarDuenas();
+    await this.ponerAlDiaLosPremios();
+    if (this.dato("huella") === null) return true;
+    const faltan = pendientes(this.sql, ganadorasGuardadas(this.sql));
+    if (faltan.length === 0) return false;
+    this.soltarPantallas("vencida");
+    dejarLoJusto(this.sql, faltan);
+    await this.ctx.storage.setAlarm(proximaMirada(this.sql, Date.now(), hasta));
+    return true;
   }
 
   /** Manda un mensaje a la pantalla presentada. */
@@ -2179,7 +2581,14 @@ const MOTIVOS: Record<string, number> = {
   cambio: 409,
   reloj: 409,
   sobre: 409,
+  "falta-codigo": 409,
+  "codigo-no-es": 409,
+  "se-escribe": 409,
+  "muchos-codigos": 429,
   "muchos-cambios": 429,
+  "sin-dueno": 409,
+  "otro-correo": 409,
+  "sin-correo": 409,
   "no-es-de-personas": 409,
   "sin-codigos": 500,
   "sin-billetera": 409,
@@ -2194,8 +2603,8 @@ const MOTIVOS: Record<string, number> = {
   "sin-pollar": 503,
 };
 
-function falla(r: { motivo: string; esperaS?: number; por?: string }, h: Record<string, string>): Response {
-  const espera = r.motivo === "cupo-conexion" || r.motivo === "rechazos" || r.motivo === "muchos-cambios";
+function falla(r: { motivo: string; esperaS?: number; por?: string; con?: string }, h: Record<string, string>): Response {
+  const espera = r.motivo === "cupo-conexion" || r.motivo === "rechazos" || r.motivo === "muchos-cambios" || r.motivo === "muchos-codigos";
   const extra =
     r.motivo === "rapido"
       ? { ...h, "Retry-After": "30" }
@@ -2203,7 +2612,7 @@ function falla(r: { motivo: string; esperaS?: number; por?: string }, h: Record<
         ? { ...h, "Retry-After": String(r.esperaS ?? 600) }
         : h;
   // `por` solo viene en una campaña de personas, con el tope `cupo-conexion`: dice si fue el de la persona o el de la conexión.
-  return json(r.por !== undefined ? { error: r.motivo, por: r.por } : { error: r.motivo }, MOTIVOS[r.motivo] ?? 400, extra);
+  return json({ error: r.motivo, ...(r.por !== undefined ? { por: r.por } : {}), ...(r.con !== undefined ? { con: r.con } : {}) }, MOTIVOS[r.motivo] ?? 400, extra);
 }
 
 /**
@@ -2245,6 +2654,7 @@ function cuerpoDeEstadoDeCelular(r: EstadoDeCelular): Record<string, unknown> {
     ...(r.puesto !== undefined ? { puesto: r.puesto } : {}),
     ...(r.avisado ? { avisado: true } : {}),
     ...(r.codigo !== undefined ? { codigo: r.codigo } : {}),
+    ...(r.visto !== undefined ? { visto: r.visto } : {}),
   };
 }
 
@@ -2320,6 +2730,11 @@ async function altaDePersona(
     // token que no sirve: quien los fabrica con una aplicación propia se frena solo y nadie con un token bueno queda afuera.
     return falla({ motivo: quien.motivo === "audiencia" ? "personas-configuracion" : "sesion" }, h);
   }
+  // La lista ya cerró: quien estaba vuelve a lo suyo en este celular, y nadie más entra.
+  if (antes.cerrada) {
+    const vuelta = await sala.volverAEntrar(quien.usuario, llave);
+    return vuelta.ok ? json({ anotada: true, ya: true }, 200, h) : falla(vuelta, h);
+  }
   const vence = venceDelToken(google, Date.now());
   const anterior = await sala.yaEsta(quien.usuario, llave, ip, google, vence, d);
   if (!anterior.ok) return falla(anterior, h);
@@ -2336,6 +2751,63 @@ async function altaDePersona(
   // quitó y se dejó volver ya se le contó esta campaña.
   dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, !r.ya && r.vuelve !== true, enSegundoPlano);
   return r.ya ? json({ anotada: true, ya: true }, 200, h) : json({ anotada: true }, 201, h);
+}
+
+/** El correo comprobado de quien entró con esa sesión del proveedor de cuentas, o por qué no se sabe. Nunca va a un registro. */
+async function correoDeLaSesion(env: Env, sesion: string, ip: string): Promise<{ ok: true; correo: string } | { ok: false; motivo: string; esperaS?: number }> {
+  const proveedor = pollarDeLaSala(env);
+  if (proveedor === null) return { ok: false, motivo: "sin-pollar" };
+  const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+  const antes = await cupos.cuentaAntes(ip, sesion, await proveedor.conocida(sesion));
+  if (!antes.ok) return antes;
+  const quien = await proveedor.verificar(sesion);
+  if (!quien.ok) {
+    if (quien.motivo === "pollar") return { ok: false, motivo: "pollar" };
+    await cupos.cuentaRechazo(ip, sesion);
+    return { ok: false, motivo: "sesion" };
+  }
+  // Una sesión que no comprueba el correo (una billetera, otra red social) no dice de quién es.
+  if (!sesionPruebaElCorreo(quien)) return { ok: false, motivo: "sin-correo" };
+  const ficha = await proveedor.fichaDelRegalo(quien.usuario, "premio-de-la-persona");
+  if (!ficha.ok) return { ok: false, motivo: ficha.falla === "definitiva" ? "sin-correo" : "pollar" };
+  const correo = correoQueReconoce(ficha);
+  return correo === null ? { ok: false, motivo: "sin-correo" } : { ok: true, correo };
+}
+
+/**
+ * Los premios que esperan a la persona que entró, sin saber de qué evento son: con el token de Google recién entregado, que se verifica
+ * acá, con el pase que se le dio esa vez, para cuando vuelve con su sesión abierta, o con su sesión del proveedor de cuentas. Contesta solo
+ * los suyos. No recibe nunca un correo escrito: así nadie puede averiguar si otra persona ganó.
+ */
+async function misPremios(req: Request, env: Env, h: Record<string, string>): Promise<Response> {
+  const cuerpo = (await leerJson(req, MAX_CUERPO_TUS_CAMPANAS)) as { google?: unknown; sesion?: unknown; pase?: unknown } | null;
+  const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+  let quien: { perfil: string } | { correo: string } | { pase: string };
+  let pase: string | undefined;
+  if (["google", "sesion", "pase"].filter((k) => cuerpo?.[k as "pase"] !== undefined).length !== 1) return json({ error: "forma" }, 400, h);
+  if (cuerpo?.google !== undefined && formaDeToken(cuerpo.google, Date.now())) {
+    if (!personasPrendido(env)) return falla({ motivo: "personas-apagadas" }, h);
+    const r = await verificarIdentidadDeGoogle(cuerpo.google, { clienteId: clienteDeGoogle(env) });
+    if (!r.ok) return falla({ motivo: r.motivo === "llaves-no-disponibles" ? "google" : "sesion" }, h);
+    quien = { perfil: r.usuario };
+    pase = await cupos.paseNuevo(r.usuario);
+  } else if (typeof cuerpo?.pase === "string") {
+    // Uno vencido, o que no es un pase: el navegador lo olvida y pide otro la próxima vez que la persona entre.
+    if (venceElPase(cuerpo.pase, Date.now()) === null) return falla({ motivo: "sesion" }, h);
+    quien = { pase: cuerpo.pase };
+  } else if (formaDeSesionDeTresPartes(cuerpo?.sesion, Date.now())) {
+    // Sin ningún premio esperando a nadie no se le pregunta nada al proveedor.
+    if (!(await cupos.hayPremios())) return json({ premios: [] }, 200, h);
+    const r = await correoDeLaSesion(env, cuerpo?.sesion as string, req.headers.get("CF-Connecting-IP") ?? "sin-ip");
+    if (!r.ok) return falla(r, h);
+    quien = { correo: r.correo };
+  } else return json({ error: "forma" }, 400, h);
+  const premios: { sala: string; empresa: string; hasta: number; falta?: "codigo" }[] = [];
+  for (const { sala, puesto } of await cupos.premiosDe(quien)) {
+    const premio = await env.SALA.get(env.SALA.idFromName(sala)).premioQueEspera(puesto);
+    if (premio !== null) premios.push({ sala, ...premio });
+  }
+  return json({ premios, ...(pase === undefined ? {} : { pase }) }, 200, h);
 }
 
 /**
@@ -2487,6 +2959,16 @@ const rutas = {
       }
     }
 
+    // Los premios que esperan a quien entró: se piden al entrar, sin el enlace de ningún evento.
+    if (partes[0] === "v1" && partes[1] === "mis-premios" && partes.length === 2) {
+      const h = { ...cors(origen, "POST, OPTIONS"), "Cache-Control": "no-store" };
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+      if (req.method !== "POST") return json({ error: "no-existe" }, 404, h);
+      if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
+      if (!premioDeLaPersonaPrendido(env)) return json({ error: "apagada" }, 503, h);
+      return misPremios(req, env, h);
+    }
+
     // Una campaña nace solo con el texto firmado por Tinkazo. Su cupo no gasta el de las salas comunes.
     if (partes[0] === "v1" && partes[1] === "campana" && partes.length === 2) {
       const h = cors(origen, "POST, OPTIONS");
@@ -2518,6 +3000,8 @@ const rutas = {
       const propuesto = (cuerpo as { intento?: unknown } | null)?.intento;
       const propio = typeof propuesto === "string" && ES_TOKEN.test(propuesto);
       const token = propio ? propuesto : base64url(crypto.getRandomValues(new Uint8Array(16)));
+      // El sitio que la crea sabe abrir cada premio con el código de quien ganó. Uno de antes no lo dice, y su campaña termina como siempre.
+      const pideCodigo = (cuerpo as { codigo?: unknown } | null)?.codigo === true;
       // Para reemplazar la sala de este evento que se cerró o venció, quien organizaba presenta el token de esa sala.
       const previo = bearer(req);
       const anterior = ES_TOKEN.test(previo) ? previo : null;
@@ -2526,7 +3010,7 @@ const rutas = {
         cupos: env.CUPOS.get(env.CUPOS.idFromName("cupos")),
         salas: {
           viva: (sala) => salaDe(sala).viva(),
-          crearCampana: (sala, huella, campana, duracion) => salaDe(sala).crearCampana(huella, campana, duracion),
+          crearCampana: (sala, huella, campana, duracion) => salaDe(sala).crearCampana(huella, campana, duracion, pideCodigo),
           cerrar: (sala, clave) => salaDe(sala).cerrar(clave),
         },
         c,
@@ -2704,6 +3188,8 @@ const rutas = {
           // verdad. Solo una campaña de personas con la sala prendida lo trae, y nunca una cuyas bases firmadas dicen que no se
           // guarda el correo (`r.perfil`, que decide la sala de esa campaña). Con todo apagado el cuerpo es el de siempre.
           ...(r.identidad === "persona" && r.perfil === true && perfilesPrendido(env) ? { perfil: true } : {}),
+          // Si con la lista cerrada quien se anotó vuelve a lo suyo entrando con su Google desde otro celular.
+          ...(r.vuelve !== undefined && personasPrendido(env) ? { vuelve: r.vuelve } : {}),
           ...(r.vias ? { vias: r.vias } : {}),
           // `tuya` solo llega si el pedido trajo un token, y entonces la respuesta nunca se guarda en la caché.
           ...(r.tuya !== undefined ? { tuya: r.tuya } : {}),
@@ -2787,11 +3273,14 @@ const rutas = {
           ganadores: leido.ganadores,
           numWinners: leido.sello.numWinners,
           comprobante: cuerpo.comprobante,
+          sala: id,
         });
         if (!r.ok) {
           const estado = r.motivo === "no-existe" ? 404 : r.motivo === "token" ? 403 : 409;
           return json({ error: r.motivo }, estado, h);
         }
+        // De quién es cada premio se busca aparte: el resultado no lo espera.
+        if (r.duenas) trabajoEnSegundoPlano(ctx, () => sala.anotarDuenas());
         // El aviso por correo sale aparte: la respuesta no lo espera, y si falla el resultado ya quedó guardado.
         if (r.correo.cuentas.length > 0) {
           const terminada = (cuenta: string): Promise<void> => sala.cerrarAvisoDeCorreo(cuenta);
@@ -2830,26 +3319,54 @@ const rutas = {
       if (partes[3] === "campana" && partes[4] === "premios" && partes.length === 5 && req.method === "GET") {
         const sinGuardar = { ...h, "Cache-Control": "no-store" };
         const r = await salaDe(id).premiosDeLaCampana(bearer(req));
-        return r.ok ? json({ premios: r.premios }, 200, sinGuardar) : falla(r, sinGuardar);
+        return r.ok ? json({ premios: r.premios, desde: r.desde, ...(r.hasta === undefined ? {} : { hasta: r.hasta }) }, 200, sinGuardar) : falla(r, sinGuardar);
       }
       if (partes[3] === "campana" && partes[4] === "premios" && partes.length === 5 && req.method === "POST") {
         const cuerpo = (await leerJson(req, MAX_CUERPO_PREMIO)) as CuerpoDelPremio | null;
+        // Escribir un código no dice de qué puesto es: lo contesta la sala. Una donde el código no abre nada no conoce el paso, como una de antes.
+        if (cuerpo?.paso === "codigo") {
+          const sinGuardar = { ...h, "Cache-Control": "no-store" };
+          if (typeof cuerpo.codigo !== "string" || !ES_CODIGO.test(cuerpo.codigo)) return json({ error: "forma" }, 400, sinGuardar);
+          const r = await salaDe(id).abrirPremio(bearer(req), cuerpo.codigo);
+          return r.ok ? json({ puesto: r.puesto }, 200, sinGuardar) : falla(r, sinGuardar);
+        }
         const puesto = cuerpo?.puesto;
         const paso = cuerpo ? pasoDelPedido(cuerpo) : null;
         if (paso === null || typeof puesto !== "number" || !Number.isSafeInteger(puesto) || puesto < 0) return json({ error: "forma" }, 400, h);
-        if (paso.que === "comprobar") return comprobarPremio(env, salaDe(id), bearer(req), puesto, paso.tx, paso.confirma, { ...h, "Cache-Control": "no-store" });
+        const alDia = (): void => trabajoEnSegundoPlano(ctx, () => salaDe(id).ponerAlDiaLosPremios());
+        if (paso.que === "comprobar") {
+          const r = await comprobarPremio(env, salaDe(id), bearer(req), puesto, paso.tx, paso.confirma, { ...h, "Cache-Control": "no-store" });
+          if (r.ok) alDia();
+          return r;
+        }
         const r = await salaDe(id).moverPremio(bearer(req), puesto, paso);
+        if (r.ok && (paso.que === "mandado" || paso.que === "anotar")) alDia();
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
       }
-      // Quien ganó mira su premio, y deja o cambia su cuenta, con la llave de su celular y solo desde el sitio.
+      // Quien ganó mira su premio, y deja o cambia su cuenta, solo desde el sitio: con la sesión con que entró, si se sabe de quién es ese
+      // premio, o con la llave de su celular.
       if (partes[3] === "campana" && partes[4] === "cuenta" && partes.length === 5 && req.method === "POST") {
         if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
         if (env.CUENTA_DEL_PREMIO !== "1") return json({ error: "apagada" }, 503, h);
-        const cuerpo = (await leerJson(req, 200)) as { llave?: unknown; cuenta?: unknown } | null;
-        if (!cuerpo || typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) return json({ error: "forma" }, 400, h);
+        const cuerpo = (await leerJson(req, MAX_CUERPO_TUS_CAMPANAS)) as { llave?: unknown; cuenta?: unknown; sesion?: unknown; celular?: unknown } | null;
+        if (!cuerpo) return json({ error: "forma" }, 400, h);
         if (cuerpo.cuenta !== undefined && !esCuentaValida(cuerpo.cuenta)) return json({ error: "forma" }, 400, h);
         const sinGuardar = { ...h, "Cache-Control": "no-store" };
-        const r = await salaDe(id).cuentaDelPremio(cuerpo.llave, cuerpo.cuenta ?? null);
+        if (cuerpo.sesion !== undefined) {
+          // La llave va con otro nombre que en el pedido de abajo: una sala de antes no entiende este pedido, y no guarda nada con la llave sola.
+          const suLlave = cuerpo.celular ?? null;
+          if (suLlave !== null && (typeof suLlave !== "string" || !ES_LLAVE.test(suLlave))) return json({ error: "forma" }, 400, h);
+          // Primero si la sala sabe de quién es: donde no, el camino es la llave del celular y la sesión no importa.
+          const hay = await salaDe(id).tieneDuenas();
+          if (!hay.ok) return falla(hay, sinGuardar);
+          if (!formaDeSesionDeTresPartes(cuerpo.sesion, Date.now())) return falla({ motivo: "sesion" }, sinGuardar);
+          const quien = await correoDeLaSesion(env, cuerpo.sesion, req.headers.get("CF-Connecting-IP") ?? "sin-ip");
+          if (!quien.ok) return falla(quien, sinGuardar);
+          const r = await salaDe(id).cuentaConCorreo(quien.correo, suLlave, cuerpo.cuenta ?? null);
+          return r.ok ? json(r.premio, 200, sinGuardar) : falla(r, sinGuardar);
+        }
+        if (typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) return json({ error: "forma" }, 400, h);
+        const r = await salaDe(id).cuentaDelPremio(cuerpo.llave, cuerpo.cuenta ?? null, url.searchParams.get("con") === "sesion");
         return r.ok ? json(r.premio, 200, sinGuardar) : falla(r, sinGuardar);
       }
 

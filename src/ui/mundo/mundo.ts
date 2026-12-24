@@ -102,8 +102,10 @@ const tocaVerse = (): boolean => {
 const seVe = (): boolean => armado !== null && !hayVentana() && !document.hidden;
 /** Se está sellando: el lugar no se mueve ni se vuelve a pintar. */
 const seSella = (): boolean => document.body.hasAttribute("data-mundo-sella");
+/** Una ventana está abierta, del mundo o de la página. */
+const hayAlgoEncima = (): boolean => !!document.querySelector("dialog[open], .modal-back");
 /** Se ve, nada lo tapa, no se está sellando y alguien lo mira: solo entonces se mueve algo solo. */
-const nadaLoTapa = (): boolean => seVe() && !laSalaMira() && !seSella() && !document.body.hasAttribute("data-mundo-dormido") && document.querySelector("dialog[open], .modal-back") === null;
+const nadaLoTapa = (): boolean => seVe() && !laSalaMira() && !seSella() && !document.body.hasAttribute("data-mundo-dormido") && !hayAlgoEncima();
 
 /** Lo que dice la tecla cuando sella: entre cuántas personas. En el celular el número va al lado, en su botón. */
 function loDeSellar(renglones: number, clase: string): string {
@@ -410,10 +412,10 @@ function armar(op: Acciones): Armado | null {
     if (sellado) document.body.removeAttribute("data-mundo-sella");
     apagarLoQueAbre(sellado && (sorteoEnMarcha() || (stand !== null && enCamino)));
     gente.pintar(personas);
-    // Sellada, los primeros ya subieron al micro y los demás están por subir. La ronda del stand arranca enseguida: ahí no hay micro. Con el
-    // show encima no se los ve: acomodarlos mide la página y trababa la fiesta de quien ganó, así que se ponen al día cuando se destapa.
+    // Sellada, los primeros ya subieron al micro y los demás están por subir. La ronda del stand arranca enseguida: ahí no hay micro. Con la
+    // espera o el show encima no se los ve: acomodarlos mide la página y los trababa, así que se ponen al día cuando se destapa.
     const deAPie = enCamino && !delStand ? personas.slice(parada.pintar(personas)) : personas;
-    if (!app.drawn || !laSalaMira()) publico.pintar(deAPie);
+    if (!laSalaMira()) publico.pintar(deAPie);
     grupo.setAttribute("aria-label", n === 0 ? t("momSinNombres") : n === 1 ? t("momPersonaUna") : t("momPersonas").replace("{n}", String(n)));
     if (!sellado && !delStand) premios.pintar(n);
     // Con otra lista, o ya sellada, lo que se dijo de quien entró no vale.
@@ -574,8 +576,14 @@ function pedir(): void {
   queueMicrotask(mirar);
 }
 
-/** La espera, la tarjeta del juego, el estadio, la tele del stand y la escena de quien ganó tapan el mundo: ahí no se mueve nada. */
+const marcarLoTapado = (): void => void document.body.toggleAttribute("data-mundo-tapado", hayAlgoEncima());
+/**
+ * La espera, la tarjeta del juego, el estadio, la tele del stand y la escena de quien ganó tapan el mundo: ahí no se mueve nada.
+ * Una ventana lo tapa también, del mundo o de la página. Va como marca y no como un `:has()` en la hoja, que hacía calcular de nuevo el estilo de la
+ * página entera con cada texto que cambiaba (`../../has-acotado.test.ts`).
+ */
 function taparse(): void {
+  marcarLoTapado();
   document.body.toggleAttribute("data-mundo-mira", laSalaMira());
   pedir();
 }
@@ -590,7 +598,7 @@ export function montarMundo(op: Acciones): void {
   const oir = (donde: EventTarget | null, eventos: readonly string[], que: () => void = pedir): void => {
     for (const e of eventos) donde?.addEventListener?.(e, que, { signal });
   };
-  oir(document, ["tinkazo:momento", "tinkazo:paso", "tinkazo:juego", "tinkazo:sellado", "tinkazo:sesion", "tinkazo:patrocinio", "tinkazo:ensayo"]);
+  oir(document, ["tinkazo:momento", "tinkazo:paso", "tinkazo:juego", "tinkazo:sellado", "tinkazo:sello", "tinkazo:sesion", "tinkazo:patrocinio", "tinkazo:ensayo"]);
   oir($("prize"), ["tinkazo:premio", "input", "change"]);
   oir($("nw"), ["change"]);
   document.addEventListener(AVISO_SALIO, (e) => alSalirLaCuenta((e as CustomEvent<string | null>).detail), { signal });
@@ -622,6 +630,7 @@ export function montarMundo(op: Acciones): void {
     signal.addEventListener("abort", () => medida.disconnect());
   }
   seguir(document.body, { childList: true }, taparse);
+  seguir(document.body, { subtree: true, attributeFilter: ["open"] }, taparse);
   seguir($("stadium"), { attributeFilter: ["style"] }, taparse);
   seguir($("names"), { childList: true });
   // Se puso un logo, o se sacó.
@@ -648,6 +657,8 @@ export function montarMundo(op: Acciones): void {
       pedir();
     });
   }
+  // Una ventana que ya estaba abierta no avisa.
+  marcarLoTapado();
   mirar();
 }
 
@@ -658,8 +669,5 @@ export function desmontarMundo(): void {
   acciones = null;
   olvidarLaNoche();
   miradoCon = undefined;
-  document.body.removeAttribute("data-mundo-mira");
-  document.body.removeAttribute("data-mundo-viene");
-  document.body.removeAttribute("data-mundo-vivo");
-  document.body.removeAttribute("data-mu-noche");
+  for (const m of ["data-mundo-tapado", "data-mundo-mira", "data-mundo-viene", "data-mundo-vivo", "data-mu-noche"]) document.body.removeAttribute(m);
 }

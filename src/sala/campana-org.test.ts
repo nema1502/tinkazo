@@ -83,7 +83,7 @@ describe("crear la campaña", () => {
     const r = await crearCampanaEnSala(ARCHIVO, { evento: "evento-uno", red: "testnet" }, { fetch: x.fetch }, SERVICIO);
     expect(x.llamadas[0]?.url).toBe("https://s.test/v1/campana");
     expect(x.llamadas[0]?.init.method).toBe("POST");
-    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual(ARCHIVO);
+    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({ ...ARCHIVO, codigo: true });
     expect(cabecera(x.llamadas[0], "Authorization")).toBeUndefined();
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -101,7 +101,7 @@ describe("crear la campaña", () => {
     const x = conRespuesta(201, { id: "AbCd1234", token: TOKEN, vence: AHORA });
     const intento = "I".repeat(22);
     const r = await crearCampanaEnSala(ARCHIVO, { evento: "evento-uno", red: "testnet", intento }, { fetch: x.fetch }, SERVICIO);
-    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({ ...ARCHIVO, intento });
+    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({ ...ARCHIVO, codigo: true, intento });
     expect(r.ok && r.sala.token).toBe(TOKEN);
   });
 

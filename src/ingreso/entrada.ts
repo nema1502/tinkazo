@@ -36,6 +36,7 @@ import { laCuentaYaSalio } from "../ui/cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
 import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
+import { llego, mirarLaLlegada } from "../ui/recien-llegada";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
@@ -350,6 +351,7 @@ let vigilando = false;
 function vigilar(p: PuenteDelSitio): void {
   if (vigilando) return;
   vigilando = true;
+  if (import.meta.env.VITE_PERMISO === "1") mirarLaLlegada();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void releer(p);
   });
@@ -450,6 +452,8 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
     alQuedarListo: (sorteos) => {
       const persona = p.persona();
       if (persona && sorteos !== null) anotarDelMomento({ quedan: sorteos, de: persona });
+      // Este aparato recién quedó listo: es el momento de ofrecer confirmar una sola vez (issue 850), si nada tarda.
+      if (import.meta.env.VITE_PERMISO === "1") llego();
       volver();
       decirJuntoALaTecla(tipoDelAparato() === "compu" ? "inCompuListo" : "inCelularListo", idioma());
       tecla()?.focus();
@@ -612,6 +616,22 @@ async function cuponConElResultadoCerrado(p: PuenteDelSitio): Promise<void> {
   await conLaLlave((ls) => (m.enPlenoMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })));
 }
 
+/** Sumar sorteos sin comprar: los del mes o un cupón, en la pantalla de la llave. */
+const mostrarSumar = (p: PuenteDelSitio, ls: LlaveDelSello, lp: LlaveDeLaPagina): void =>
+  lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loQueLeQueda(p.persona() ?? "") === 0 ? { sinNinguno: true } : {}) });
+
+/**
+ * Sumar sorteos con la compra con Mis dólares prendida (#725): su hoja, si el servicio la atiende ahora, y si no, la pantalla de siempre. En
+ * el momento del sorteo no se abre la compra: se mira acá y otra vez cuando bajó.
+ */
+async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
+  if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1") {
+    const m = await import("../ui/comprar-flujo").catch(() => null);
+    if (m && (await m.sumarConLaPropia()) !== null) return;
+  }
+  await conLaLlave((ls, lp) => mostrarSumar(p, ls, lp));
+}
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
@@ -627,7 +647,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: se abre la ventana de siempre, con todas sus formas.
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
-    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loQueLeQueda(p.persona() ?? "") === 0 ? { sinNinguno: true } : {}) })),
+    "abrir-sumar": () => void (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? sumarOFallo(p) : conLaLlave((ls, lp) => mostrarSumar(p, ls, lp))),
     // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
     "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.
@@ -865,6 +885,10 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   // Lo que dice la lista al entrar: si mientras se lee su cuenta la persona la cambia, nada se le abre encima.
   const lista = fotoDeLaLista();
+  if (import.meta.env.VITE_PERMISO === "1") {
+    mirarLaLlegada();
+    llego();
+  }
   p.ponerSesion(s, true);
   // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
   // del sorteo (la lista sellada, la espera, el show) no sale nada encima.

@@ -35,6 +35,11 @@ export interface LaQuePaga {
    * marcha espera a que la página quede quieta, y solo pone la sesión propia guardada si es de la misma persona que pagó.
    */
   volver?(): void;
+  /**
+   * Abre la ventana de Google para elegir esa cuenta y la pone como la de la página, con la vuelta pendiente (`volver`): es para ver o
+   * cargar los dólares, no para quedarse (#725). Devuelve su dirección, o null si no entró ninguna: entonces la página ya está en la propia.
+   */
+  elegirYVolver?(): Promise<string | null>;
   /** La cuenta de la página es esta, retomada para pagar y no elegida por la persona. */
   esLaRetomada?(cuenta: string): boolean;
   /** Si la cuenta de la página es esta, retomada para pagar: de qué persona de la sesión propia (su clave). Si no, null. */
@@ -68,6 +73,15 @@ export function volverALaPropia(): void {
     laQuePaga.volver?.();
   } catch {
     /* queda la cuenta que paga, como antes */
+  }
+}
+
+/** Elige la cuenta en Google sabiendo que se vuelve (`LaQuePaga.elegirYVolver`). Nunca rechaza. */
+export async function elegirLaQuePagaYVolver(): Promise<string | null> {
+  try {
+    return (await laQuePaga.elegirYVolver?.()) ?? null;
+  } catch {
+    return null;
   }
 }
 

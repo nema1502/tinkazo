@@ -103,6 +103,7 @@ export const largada: ArmarLargada = (o) => {
       return p && q && p.alto > 52 ? { ...p, x: q.x, y: q.y } : null;
     },
     lugar: (i) => vista.pantallaDe(i),
+    enCalma: (t) => ojoDeLaRana(t) === 1,
     soltar: () => vista.destruir(),
   };
 };

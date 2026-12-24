@@ -57,6 +57,11 @@ export interface Largada {
    * queda la portada.
    */
   falta?(): boolean;
+  /**
+   * A la hora `t` nadie está a mitad de un gesto (un salto, un parpadeo): así puede quedarse quieta la escena de un celular. Sin decirlo,
+   * cualquier hora sirve.
+   */
+  enCalma?(t: number): boolean;
   /** Suelta la escena. El contexto queda para el juego que sigue. */
   soltar(): void;
 }

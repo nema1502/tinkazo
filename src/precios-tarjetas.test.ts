@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { conCobroEnLaPagina, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
-import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
+import { comisionTexto, conLaComision } from "./comision-texto";
+import { pintarLaComision } from "./plata-de-la-pagina";
 import { conElCostoDelRetiro, costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, setLang } from "./i18n";
 

@@ -6,7 +6,8 @@
  * - `VITE_PRECIO_EMPRESA`: solo con `1`, la página de precios nueva.
  * - `VITE_EVENTO_EMPRESA_PRECIO`: lo que cuesta un evento de empresa. La sala: `EVENTO_EMPRESA_PRECIO`.
  * - `VITE_EVENTO_EMPRESA_PERSONAS`: hasta cuánta gente se anota en uno. La sala: `EVENTO_EMPRESA_PERSONAS`.
- * - `VITE_COSTO_PREMIO`: lo que cuesta mandar cada premio en dólares. El portero y la sala: `COSTO_PREMIO`.
+ * - `VITE_COSTO_PREMIO`: lo que cuesta mandar cada premio en dólares. El portero y la sala: `COSTO_PREMIO`. Lo que el sitio cobra es
+ *   `VITE_PREMIO_COSTO` (`costos-config.ts`): van con el mismo número, o la página diría uno y se cobraría otro.
  * - `VITE_PREMIO_MINIMO`: lo menos que puede ser cada premio en dólares. La sala: `PREMIO_MINIMO`. Tiene que alcanzar para retirarlo.
  *   El panel de quien organiza lo dice antes de cobrar (`ui/campana-premio-chico.ts`). Lo ya pagado sigue como se pagó.
  * - `VITE_PRECIOS`: lo que se vende para tu gente, escrito igual que `PRECIOS` del portero (`sorteo:<monto>:1:<días>` y, con los
@@ -20,6 +21,7 @@
  * Es un archivo sin nada del navegador a propósito: lo lee también `vite.config.ts`.
  */
 import { leerMinimo } from "./comision-config";
+import { costoDelPremio } from "./costos-config";
 import { costoDelRetiro, minimoDelRetiro } from "./retiro-config";
 
 type Entorno = Readonly<Record<string, unknown>>;
@@ -132,6 +134,7 @@ export function problemasDelPrecioConLosServicios(env: Entorno, portero: DelToml
   if (!ya.losTextosDicenLoMismo) problemas.push("Los términos y la descripción de la página todavía dicen el cobro de antes (YA_ESTA.losTextosDicenLoMismo).");
   if (env.VITE_SITIO_NUEVO !== "1") problemas.push("La página de precios nueva va con VITE_SITIO_NUEVO en 1.");
   if (env.VITE_GRATIS_MES !== "1") problemas.push("La página de precios nueva va con VITE_GRATIS_MES en 1: sin el gratis por mes queda la de siempre.");
+  if (costoDelPremio(env) !== p.costoPremio) problemas.push("VITE_COSTO_PREMIO no es lo que este sitio cobra al mandar un premio: va con el mismo número que VITE_PREMIO_COSTO.");
   if (p.suelto === null) problemas.push("La página de precios nueva pide VITE_PRECIOS con el evento suelto (sorteo:<monto>:1:<días>).");
   if (planes && p.planes === null) problemas.push("VITE_PLANES pide VITE_PRECIOS con el producto mes y VITE_PLAN_EMPRESA (<monto>:<eventos>:<días>).");
   const mirar = (donde: string, toml: DelToml, casos: (t: Readonly<Record<string, string>>) => readonly (readonly [string, boolean])[]): void => {

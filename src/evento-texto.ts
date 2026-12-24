@@ -1,11 +1,10 @@
 import { servicioDeLaCampana } from "./campana/cobro-evento";
 import { DOLAR, dolaresEnTexto, totalConEnvios } from "./campana/comision-cuenta";
-import { type TextoDeLaComision, comisionTexto, conLaComision, premiosDelEjemplo } from "./comision-texto";
-import { type Lang, getLang, textos } from "./idioma";
+import { premiosDelEjemplo } from "./comision-texto";
+import { type Lang, getLang } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
-import { ponerHtml } from "./textos-html";
 
 /**
  * La inscripción en tu evento, dicha en pantalla: lo que paga quien organiza para que la gente se anote sola desde su celular,
@@ -44,7 +43,7 @@ export function eventoTexto(idioma: Lang = getLang(), env: Record<string, unknow
     const premios = premiosDelEjemplo();
     // El mismo servicio que arma el panel y exige la sala: la comisión de los premios más la inscripción de hasta 150.
     const servicio = servicioDeLaCampana({ premios, enMano: false }, comision.pb, comision.minimo, chico);
-    x = dolaresEnTexto(totalConEnvios(premios, servicio, comision.costo), idioma);
+    x = dolaresEnTexto(totalConEnvios(premios, servicio, comision.costoPremio ?? comision.costo), idioma);
   }
   return { chico: monto(chico, idioma), grande: monto(cobro.precios[300], idioma), x };
 }
@@ -53,40 +52,6 @@ export function eventoTexto(idioma: Lang = getLang(), env: Record<string, unknow
 export function conElEvento(texto: string, e: TextoDelEvento): string {
   const con = texto.split("{chico}").join(e.chico).split("{grande}").join(e.grande);
   return e.x === null ? con : con.split("{x}").join(e.x);
-}
-
-/**
- * Pone en la página lo que dice la inscripción. Cada `<template data-con-evento>` se cambia por lo que tiene adentro; en cada texto
- * (`data-i`) de un bloque marcado con `data-evento` va el del diccionario con sus marcadores cambiados; y un elemento con
- * `data-i-con-evento` pasa a usar esa otra clave solo si hay ejemplo de la campaña con dólares (la tarjeta de la campaña de
- * empresa, que lleva también los números de la comisión). Sin el cobro (`null`) no hace nada.
- *
- * Va después de `pintarLaComision` y hay que volver a llamarla después de cada cambio de idioma.
- */
-export function pintarElEvento(raiz: ParentNode, e: TextoDelEvento | null = eventoTexto(), c: TextoDeLaComision | null = comisionTexto()): void {
-  if (e === null) return;
-  for (const molde of raiz.querySelectorAll<HTMLTemplateElement>("template[data-con-evento]")) {
-    molde.replaceWith(molde.content.cloneNode(true));
-  }
-  const dict = textos(getLang());
-  for (const el of raiz.querySelectorAll<HTMLElement>("[data-evento] [data-i], [data-evento][data-i]")) {
-    const v = dict[el.dataset.i ?? ""];
-    el.textContent = conElEvento(typeof v === "string" ? v : (el.textContent ?? ""), e);
-  }
-  // Un texto con enlace (`data-i-html`, como el correo de Términos) no lo pinta el cambio de idioma mientras está en el molde: se
-  // pinta acá, con el diccionario del idioma de la página.
-  for (const el of raiz.querySelectorAll<HTMLElement>("[data-evento] [data-i-html], [data-evento][data-i-html]")) {
-    const v = dict[el.dataset.iHtml ?? ""];
-    if (typeof v === "string") ponerHtml(el, conElEvento(v, e));
-  }
-  if (e.x === null) return;
-  for (const el of raiz.querySelectorAll<HTMLElement>("[data-i-con-evento]")) {
-    const clave = el.dataset.iConEvento ?? "";
-    const v = dict[clave];
-    if (typeof v !== "string") continue;
-    el.dataset.i = clave;
-    el.textContent = conElEvento(c === null ? v : conLaComision(v, c), e);
-  }
 }
 
 /**

@@ -184,6 +184,27 @@ describe("el pago a medias", () => {
     expect(chico).toEqual({ tipo: "otra-billetera", monto: d(1.49), entrar: false, restoChico: true });
   });
 
+  it("mientras baja el costo, una diferencia de 1,00 a 1,11 también se paga con la cuenta, y es justo la diferencia", () => {
+    // La comisión pasó de 2,40 a la que dice cada caso. Lo ya pagado llegó con el costo de ahora (0,39) y lo que tiene que llegar se
+    // cuenta con el de antes (0,50), que es el mayor.
+    const pagado = d(2.4) - d(0.39);
+    const deUna = (diferencia: number): Pick<EntradaDeComision, "comision" | "umbral" | "costo" | "costoDeAhora"> => ({
+      comision: d(2.4) + d(diferencia),
+      umbral: d(2.4) + d(diferencia) - d(0.5),
+      costo: d(0.5),
+      costoDeAhora: d(0.39),
+    });
+    for (const diferencia of [1, 1.05, 1.1, 1.11, 1.5]) {
+      const e = deUna(diferencia), sale = loQueSale(e, pagado);
+      expect(sale, String(diferencia)).toBe(d(diferencia) + d(0.39));
+      // Lo que llega con el costo de ahora es 1 dólar o más, y con lo de antes alcanza para darla por pagada.
+      expect((sale ?? 0n) - d(0.39) >= d(1), String(diferencia)).toBe(true);
+      expect(pagado + (sale ?? 0n) - d(0.39) >= e.umbral, String(diferencia)).toBe(true);
+    }
+    expect(loQueSale(deUna(0.99), pagado)).toBeNull();
+    expect(estadoDeComision(con({ ...deUna(1), red: { tipo: "no-pagada", suma: pagado }, saldo: d(500) }))).toEqual({ tipo: "lista", sale: d(1.39), saldo: d(500) });
+  });
+
   it("el botón pide premios más lo que de verdad sale", () => {
     const e = estadoDeComision(con({ red: { tipo: "no-pagada", suma: d(0.8) }, saldo: d(120) }));
     expect(e).toMatchObject({ tipo: "falta-cargar", cargar: d(121.6), sale: d(1.6) });

@@ -1,9 +1,7 @@
 import "./styles.css";
 import { cargaOpcional } from "./version-nueva";
 import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
-import { pintarElCostoDelRetiro } from "./costo-del-retiro";
-import { pintarLaComision } from "./comision-texto";
-import { cargaElEvento } from "./evento-en-la-pagina";
+import { cargaLaPlata, ponerLaPlata } from "./plata-en-la-pagina";
 import { contractUrl, network } from "./stellar/config";
 import { enlazarContrato } from "./enlace-contrato";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
@@ -101,18 +99,10 @@ initMenuMas();
 // Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.
 esconderLaEntradaDeEquipos(document);
 iniciarFeedback();
-// El costo de retirar va en precios y en términos, dentro de un molde que solo se abre con el costo configurado (hoy no
-// lo está, y la página queda como estaba). Se pone después de cada `setLang`, que escribe el texto con su marcador.
-onLangChange(() => pintarElCostoDelRetiro(document));
-// Lo que cobra Tinkazo a una campaña de empresa, igual: dentro de un molde que solo se abre con la comisión configurada (src/comision-texto.ts).
-onLangChange(() => pintarLaComision(document));
-// La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts). Se baja
-// con import() y solo en las páginas que traen su bloque (precios y términos): la del celular de quien se anota, que también
-// importa este archivo, no carga nada del cobro del evento. Sin el archivo (falla la carga) la página queda como estaba.
-if (cargaElEvento(document)) {
-  const evento = cargaOpcional(import("./evento-texto"));
-  onLangChange(() => void evento.then((m) => m?.pintarElEvento(document)));
-}
+// Lo que cuesta retirar, mandar un premio, una campaña de empresa y la inscripción en tu evento va en precios y en términos, dentro de
+// un molde que solo se abre con lo suyo configurado. Se baja con import() y solo en las páginas que traen esos bloques: la del celular
+// de quien se anota, que también importa este archivo, no carga nada de eso. Sin el archivo (falla la carga) la página queda como estaba.
+if (cargaLaPlata(document)) ponerLaPlata(document, cargaOpcional(import("./plata-de-la-pagina")));
 setLang(initialLang());
 // El botón de entrar del final dice lo mismo que el de la portada (`cta-de-la-pagina.ts`).
 pintarLaCtaDeLaPagina(

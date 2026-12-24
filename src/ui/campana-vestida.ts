@@ -211,7 +211,9 @@ const vestida: CaraDelPanel = {
     const ganaron = [...raiz.querySelectorAll<HTMLElement>("#cpo-ganadoras > .cpo-fila")].filter((f) => f.querySelector(".cpo-nombre"));
     if (ganaron.length) {
       const quienes = d.ganadoras();
-      ganaron.forEach((fila, i) => {
+      ganaron.forEach((fila, orden) => {
+        // La fila que se acaba de abrir va primera: su puesto lo dice ella.
+        const i = Number(fila.dataset.puesto ?? orden);
         if (quienes[i] === undefined) return;
         const quien = leida().clave(quienes[i]), cara = fila.querySelector<HTMLElement>(".cv-cara");
         if (cara) vestirDe(cara, quien);

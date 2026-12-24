@@ -105,7 +105,7 @@ vLuz = norma.w;`);
   sombra.onBeforeCompile = conHuesos;
   material.onBeforeCompile = (s) => {
     conHuesos(s);
-    s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "vec3 objectNormal = mat3( losHuesos() ) * norma.xyz;").replace("vLuz = norma.w;", LUZ_GLSL);
+    s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "mat4 suHueso = losHuesos();\nvec3 objectNormal = mat3( suHueso ) * norma.xyz;").replace("( losHuesos() * vec4( position, 1. ) )", "( suHueso * vec4( position, 1. ) )").replace("vLuz = norma.w;", LUZ_GLSL);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "varying vec4 vTinte;\nvarying float vLuz;\nvarying vec2 vBrasa;\n#include <common>")
       .replace("#include <color_fragment>", "diffuseColor.rgb = vTinte.rgb;")
       .replace("#include <lights_fragment_begin>", LUCES)

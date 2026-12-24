@@ -433,3 +433,144 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
     expect(dep.pagar).toHaveBeenCalledTimes(1);
   });
 });
+
+/* ------------------------------------------- mientras cambian los costos */
+
+describe("mientras se pregunta cuánto cuesta el envío", () => {
+  const NUEVO = { ...COSTO_ENVIO, stroops: 12_000_000n };
+  /** Una cuenta que paga sola y que todavía no sabe cuál de los dos costos vale. La prueba suelta la respuesta. */
+  function preguntando(): { dep: ReturnType<typeof armar>; contestar: (c: typeof NUEVO | null) => void; fallar: () => void; preguntas: () => number } {
+    const dep = armar({ pago: { estado: "salio", hash: HASH } });
+    let contestar: (c: typeof NUEVO | null) => void = () => undefined;
+    let fallar: () => void = () => undefined;
+    const confirmarCosto = vi.fn(
+      () =>
+        new Promise<typeof NUEVO | null>((si, no) => {
+          contestar = si;
+          fallar = () => no(new Error("corte"));
+        }),
+    );
+    const b = dep.deps.billetera as Billetera;
+    dep.deps = { ...dep.deps, billetera: { ...b, mandaSola: { ...(b.mandaSola as PagoSolo), costo: NUEVO, confirmarCosto } } };
+    return { dep, contestar: (c) => contestar(c), fallar: () => fallar(), preguntas: () => confirmarCosto.mock.calls.length };
+  }
+  const abierto = async (dep: ReturnType<typeof armar>): Promise<{ caja: HTMLElement; form: HTMLFormElement }> => {
+    const x = abrir(dep);
+    await vi.waitFor(() => expect(visible(q(x.caja, ".gan-google"))).toBe(true));
+    return x;
+  };
+
+  it("ya se ve el pago con la cuenta, sin el campo del monto, con Pagar apagado y sin decir ningún costo", async () => {
+    const { dep } = preguntando();
+    const { caja, form } = await abierto(dep);
+    expect(caja.querySelector("input[inputmode=decimal]")).toBeNull();
+    expect(visible(principal(caja))).toBe(true);
+    expect(principal(caja).disabled).toBe(true);
+    expect(mensaje(caja)).toBe("Un momento…");
+    expect(visible(q(caja, ".gan-explica"))).toBe(false);
+    enviar(form);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(dep.buscar).not.toHaveBeenCalled();
+    expect(dep.pagar).not.toHaveBeenCalled();
+  });
+
+  it("dice el costo que vale y paga con ese, sin volver a preguntar al tocar Pagar", async () => {
+    const x = preguntando();
+    const { caja, form } = await abierto(x.dep);
+    x.contestar(COSTO_ENVIO);
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    expect(mensaje(caja)).toBe("");
+    expect(q(caja, ".gan-explica").textContent).toContain("0,50");
+    enviar(form);
+    await vi.waitFor(() => expect(x.dep.pagar).toHaveBeenCalledTimes(1));
+    // Lo que se arma lleva el costo que se vio, aunque la billetera se haya leído de nuevo con el otro.
+    expect(x.dep.preparar.mock.calls[0]?.[0]).toMatchObject({ costo: COSTO_ENVIO });
+    expect(x.preguntas()).toBe(1);
+  });
+
+  it("si no se pudo preguntar, vale el de ahora y se puede pagar", async () => {
+    const x = preguntando();
+    const { caja } = await abierto(x.dep);
+    x.fallar();
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    expect(q(caja, ".gan-explica").textContent).toContain("1,20");
+  });
+
+  it("si no contestó al abrir, vuelve a preguntar al tocar Pagar: si es el mismo, paga en ese toque", async () => {
+    const x = preguntando();
+    const { caja, form } = await abierto(x.dep);
+    x.contestar(null);
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    enviar(form);
+    await vi.waitFor(() => expect(x.preguntas()).toBe(2));
+    expect(x.dep.preparar).not.toHaveBeenCalled();
+    x.contestar(NUEVO);
+    await vi.waitFor(() => expect(x.dep.pagar).toHaveBeenCalledTimes(1));
+    expect(x.dep.preparar.mock.calls[0]?.[0]).toMatchObject({ costo: NUEVO });
+  });
+
+  it("y si es otro, lo muestra sin pagar nada, y paga con ese en el toque que sigue", async () => {
+    const x = preguntando();
+    const { caja, form } = await abierto(x.dep);
+    x.fallar();
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    enviar(form);
+    await vi.waitFor(() => expect(x.preguntas()).toBe(2));
+    x.contestar(COSTO_ENVIO);
+    await vi.waitFor(() => expect(mensaje(caja)).toBe("Todavía no se pagó. El envío cuesta 0,50. Tocá Pagar otra vez."));
+    expect(q(caja, ".gan-explica").textContent).toContain("0,50");
+    expect(x.dep.preparar).not.toHaveBeenCalled();
+    setLang("en");
+    expect(mensaje(caja)).toBe("It hasn't been paid yet. Sending it costs 0.50. Tap Pay again.");
+    enviar(form);
+    await vi.waitFor(() => expect(x.dep.pagar).toHaveBeenCalledTimes(1));
+    expect(x.dep.preparar.mock.calls[0]?.[0]).toMatchObject({ costo: COSTO_ENVIO });
+    expect(x.preguntas()).toBe(2);
+  });
+
+  it("sin respuesta tampoco al tocar, paga con el que se ve: la billetera pregunta de nuevo antes de la firma", async () => {
+    const x = preguntando();
+    const { caja, form } = await abierto(x.dep);
+    x.fallar();
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    enviar(form);
+    await vi.waitFor(() => expect(x.preguntas()).toBe(2));
+    x.fallar();
+    await vi.waitFor(() => expect(x.dep.pagar).toHaveBeenCalledTimes(1));
+    expect(x.dep.preparar.mock.calls[0]?.[0]).toMatchObject({ costo: NUEVO });
+  });
+
+  it("un costo que ya no se puede pagar se pregunta otra vez en el toque que sigue, sin recargar la página", async () => {
+    const x = preguntando();
+    const { caja, form } = await abierto(x.dep);
+    x.contestar(NUEVO);
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    x.dep.pagar.mockResolvedValueOnce({ estado: "no-salio", motivo: "ahora-no" });
+    enviar(form);
+    await vi.waitFor(() => expect(mensaje(caja)).toContain("Ahora no se puede pagar desde esta cuenta"));
+    expect(x.preguntas()).toBe(1);
+    enviar(form);
+    await vi.waitFor(() => expect(x.preguntas()).toBe(2));
+    x.contestar(COSTO_ENVIO);
+    await vi.waitFor(() => expect(mensaje(caja)).toContain("El envío cuesta 0,50"));
+    enviar(form);
+    await vi.waitFor(() => expect(x.dep.pagar).toHaveBeenCalledTimes(2));
+    expect(x.dep.preparar.mock.calls[1]?.[0]).toMatchObject({ costo: COSTO_ENVIO });
+  });
+
+  it("si con el que vale no alcanza el saldo, dice lo que falta y no pide tocar Pagar", async () => {
+    const x = preguntando();
+    const b = x.dep.deps.billetera as Billetera;
+    x.dep.deps = { ...x.dep.deps, billetera: { ...b, mandaSola: { ...(b.mandaSola as PagoSolo), costo: COSTO_ENVIO, saldo: async () => 505_000_000n } } };
+    const { caja, form } = await abierto(x.dep);
+    x.fallar();
+    await vi.waitFor(() => expect(principal(caja).disabled).toBe(false));
+    enviar(form);
+    await vi.waitFor(() => expect(x.preguntas()).toBe(2));
+    x.contestar(NUEVO);
+    await vi.waitFor(() => expect(visible(q(caja, ".gan-falta"))).toBe(true));
+    expect(mensaje(caja)).toBe("");
+    expect(visible(principal(caja))).toBe(false);
+    expect(x.dep.preparar).not.toHaveBeenCalled();
+  });
+});

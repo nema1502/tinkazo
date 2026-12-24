@@ -1,5 +1,6 @@
 import { claveDeCobrar, cuentaDelPremioActiva, salaDeCobrar } from "../campana/cuenta-del-premio";
 import { cuentaConectada, hayCampanaActiva } from "../campana/en-curso";
+import { faseEnCurso, laSinTerminar, lasQueEsperan, plegarLasQueEsperan, volverALaSinTerminar } from "../campana/premios-aparte";
 import { cargaOpcional } from "../carga-opcional";
 import { t } from "../i18n";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -96,11 +97,13 @@ export function arrancar(): void {
   });
   if (atendida) return;
   if (premio) return arrancarPremio(depsReales());
+  // A quien entra y tiene un premio esperando de un evento se lo dice una línea (issue 848).
+  if (cuentaDelPremioActiva()) void import("./premio-esperando").then((m) => m.mirarSiHayUnPremio()).catch(() => undefined);
   // Las escuchas del sello se registran ya, con el módulo bajado: ninguna se baja recién en el momento del evento.
   void import("./campana-resultado-real").then((m) => m.arrancarElPuente()).catch(() => undefined);
   const params = new URLSearchParams(location.search);
   // Una demostración no es la campaña de nadie: la campaña por activar no se pone encima de ella.
-  const porActivar = !["demo", "pose", "instant"].some((k) => params.has(k)) && hayBorrador();
+  const porActivar = !sinCampana(params) && hayBorrador();
   const enOficial = network.name === "mainnet";
   const avisa = porActivar && !enOficial && hayModoOficial;
   // Con el mundo y el sitio con la cara nueva, el panel y el aviso llegan vestidos: la cara baja junto con ellos. Si no baja, quedan
@@ -108,6 +111,13 @@ export function arrancar(): void {
   const vestir = (): Promise<unknown> => (import.meta.env.VITE_SITIO_NUEVO === "1" && document.body.dataset.mundo === "1" ? conTope(cargaOpcional(import("./campana-vestida"))) : Promise.resolve());
   if (avisa) void Promise.all([import("./campana-pendiente"), vestir()]).then(([m]) => m.avisarEnPrueba()).catch(() => undefined);
   const conCampana = params.has("campana");
+  // Una campaña de otro día, que solo espera que alguien reciba su premio, deja libre su lugar (issue 848). Quien abre la dirección del panel
+  // la quiere ver, salvo que ya tenga otra campaña por activar y no haya pedido los premios. Una línea la trae de vuelta. Si el lugar queda
+  // libre, vuelve sola la que se dejó sin terminar para ir a mandarlos.
+  if (!sinCampana(params)) {
+    if (!conCampana || (porActivar && params.get("campana") !== "premios")) plegarLasQueEsperan(almacenDeAca(), network.name, Date.now());
+    volverALaSinTerminar(almacenDeAca(), network.name, Date.now());
+  }
   // Quien organiza ve su campaña sin tocar nada, con o sin sesión: la dirección del panel y una campaña por activar abren la
   // herramienta. En Prueba con un borrador no: el aviso de la portada lleva a la campaña en el modo oficial.
   if (!avisa && (conCampana || (porActivar && enOficial))) abrirLaHerramienta();
@@ -122,6 +132,26 @@ export function arrancar(): void {
       .finally(() => {
         if (viene) delete document.documentElement.dataset.campana;
       });
+  }
+  if (!sinCampana(params) && hayAlgoAparte(porActivar && enOficial)) {
+    void import("./premios-sin-mandar").then((m) => m.avisarLosQueFaltan()).catch(() => undefined);
+  }
+}
+
+/** Una demostración no es la campaña de nadie. */
+const sinCampana = (params: URLSearchParams): boolean => ["demo", "pose", "instant"].some((k) => params.has(k));
+
+/** Si hay una campaña a un costado: con premios sin mandar, sin terminar, o por activar detrás de una ya sorteada. */
+function hayAlgoAparte(borrador: boolean): boolean {
+  const de = [almacenDeAca(), network.name, Date.now(), null] as const;
+  return lasQueEsperan(...de).length > 0 || laSinTerminar(...de) !== undefined || (borrador && faseEnCurso(...de) === "sorteada");
+}
+
+function almacenDeAca(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
   }
 }
 

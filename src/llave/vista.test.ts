@@ -169,7 +169,7 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "P0" }, "en", "celular")).toMatchObject({ titulo: "Set up this phone to seal", principal: { texto: "Set up this phone" }, secundario: { texto: "Not now" } });
     expect(vistaDe({ p: "P2", fase: "corre" }, "es", "celular").principal).toMatchObject({ ocupado: true, apagado: true, texto: "Preparando…" });
     expect(vistaDe({ p: "P2", fase: "probar" }, "es", "celular").principal).toEqual({ accion: "seguir-creacion", texto: "Probar de nuevo" });
-    expect(vistaDe({ p: "P2", fase: "casi-listo" }, "es", "celular")).toMatchObject({ lineas: ["Falta un último paso de nuestro lado. No tenés que desbloquear de nuevo."], principal: { accion: "volver-a-comprobar" } });
+    expect(vistaDe({ p: "P2", fase: "casi-listo" }, "es", "celular")).toMatchObject({ lineas: ["Falta un último paso de nuestro lado. No tenés que confirmar de nuevo."], principal: { accion: "volver-a-comprobar" } });
     expect(vistaDe({ p: "P2b" }, "es", "compu")).toMatchObject({ titulo: "Esta compu ya tiene tu llave", principal: { accion: "usar-llave", texto: "Usar esta llave" } });
   });
 
@@ -327,6 +327,7 @@ describe("de qué resultado sale cada fallo", () => {
   it("el toque de sellar: cada desenlace a su pantalla, y lo que siguió no es un fallo", () => {
     const casos: Array<[ResultadoDelToque, Fallo | null]> = [
       [{ tipo: "revisando" }, null],
+      [{ tipo: "otro-toque" }, null],
       [{ tipo: "sellado", sorteo: "7", sello: SELLO }, null],
       [{ tipo: "enviado", hash: "h", sello: SELLO }, null],
       [{ tipo: "en-curso", nonce: "2", hash: "h", sello: SELLO }, null],

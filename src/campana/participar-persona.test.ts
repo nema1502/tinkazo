@@ -364,7 +364,7 @@ describe("participar.html: una campaña de personas", () => {
     await abrir();
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
-    expect(apoyo).toEqual(["Auriculares de Alcancía Andina", "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio."]);
+    expect(apoyo).toEqual(["Auriculares de Alcancía Andina", "Este sorteo ya terminó. Si tu premio no te llegó, hablá con quien organiza."]);
     // Desde el celular no se recibe nada: no hay ningún botón.
     expect(document.querySelector("#cmp-estado .primary")).toBeNull();
     expect(guiones).toHaveLength(0);
@@ -388,7 +388,7 @@ describe("participar.html: una campaña de personas", () => {
     await abrir();
     expect(texto("#cmp-estado h1")).toBe("You won");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
-    expect(apoyo).toEqual(["Headphones from Alcancía Andina", "This draw is over. Talk to the organizer to get your prize."]);
+    expect(apoyo).toEqual(["Headphones from Alcancía Andina", "This draw is over. If you did not get your prize, talk to the organizer."]);
   });
 
   it("un recuerdo con los datos del premio mal formados cae al texto ya escrito y sigue diciendo Ganaste", async () => {
@@ -421,7 +421,7 @@ describe("participar.html: una campaña de personas", () => {
     await abrir();
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     expect([...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent)).toEqual([
-      "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio.",
+      "Este sorteo ya terminó. Si tu premio no te llegó, hablá con quien organiza.",
     ]);
     const enlace = document.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
     expect(enlace?.textContent).toBe("Ver cómo se eligió");
@@ -437,6 +437,54 @@ describe("participar.html: una campaña de personas", () => {
     await abrir();
     expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
     expect(texto("#cmp-estado")).not.toContain("Ganaste");
+    expect(document.getElementById("cmp-volver")).toBeNull();
+  });
+
+  it("con la sala borrada, en un celular donde alguien volvió a entrar no se lee su premio y se la puede sacar", async () => {
+    for (const [resultado, idioma, dice] of [
+      ["gano", "es", "Este sorteo ya terminó. Si tu premio no te llegó, hablá con quien organiza."],
+      ["gano", "en", "This draw is over. If you did not get your prize, talk to the organizer."],
+      [null, "es", "Este sorteo ya terminó. Si tu premio no te llegó, hablá con quien organiza."],
+    ] as const) {
+      vi.resetModules();
+      document.body.innerHTML = main;
+      document.getElementById("cmp-volver")?.remove();
+      h.lang = idioma;
+      ponerSala({ campana: [noEsta] });
+      localStorage.setItem("tinkazo.equipo.llaves", JSON.stringify([[SALA, "la-de-quien-volvio"]]));
+      localStorage.setItem(`tinkazo.volvio.${SALA}`, "la-de-este-celular");
+      localStorage.setItem(`tinkazo.volvio.${SALA}.cuenta`, "1");
+      localStorage.setItem("tinkazo.premio-pase", "el-suyo");
+      if (resultado) {
+        localStorage.setItem(
+          `tinkazo.campana.${SALA}`,
+          JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado, comprobante: null, guardado: AHORA, premio: "5 dólares digitales de Alcancía Andina" }),
+        );
+      }
+      await abrir();
+      await hasta(() => document.getElementById("cmp-volver") !== null);
+      expect(texto("#cmp-estado .cmp-grande")).toBe(dice);
+      expect(document.body.textContent).not.toMatch(/Ganaste|You won|5 dólares/u);
+      const boton = (que: string): void => [...document.querySelectorAll<HTMLButtonElement>("#cmp-volver button")].find((b) => b.textContent === que)?.click();
+      boton(idioma === "es" ? "Sacar a quien entró en este celular" : "Remove whoever signed in on this phone");
+      boton(idioma === "es" ? "Sí, sacar" : "Yes, remove");
+      await hasta(() => localStorage.getItem("tinkazo.premio-pase") === null);
+      expect(localStorage.getItem("tinkazo.premio-pase")).toBeNull();
+      expect(JSON.parse(localStorage.getItem("tinkazo.equipo.llaves") ?? "")).toEqual([[SALA, "la-de-este-celular"]]);
+      expect(localStorage.getItem(`tinkazo.campana.${SALA}`)).toBeNull();
+    }
+  });
+
+  it("con la sala borrada, a quien ya se había sacado sin conexión se le termina de cerrar la cuenta, y la pantalla es la de siempre", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(`tinkazo.volvio.${SALA}`, "nadie");
+    localStorage.setItem(`tinkazo.volvio.${SALA}.cuenta`, "1");
+    localStorage.setItem("tinkazo.premio-pase", "el-suyo");
+    await abrir();
+    await hasta(() => localStorage.getItem("tinkazo.premio-pase") === null);
+    expect(localStorage.getItem("tinkazo.premio-pase")).toBeNull();
+    expect(texto("#cmp-estado")).not.toContain("Este sorteo ya terminó");
+    expect(document.getElementById("cmp-volver")).toBeNull();
   });
 });
 

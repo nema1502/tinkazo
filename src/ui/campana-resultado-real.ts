@@ -6,6 +6,7 @@
  */
 import { type EstadoDeAltaPremio, cuentaConectada, entradaDelEvento, guardarSorteoDeCampana } from "../campana/en-curso";
 import { registrarAcciones, ponerPaso } from "../campana/puente";
+import { cuentaDelPremioActiva } from "../campana/cuenta-del-premio";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
 import { nombreDelEquipo } from "../equipos/etiquetas";
@@ -25,6 +26,7 @@ import {
   completarLaCuentaDeLaMemoria,
   guardarResultadoEnSala,
   leerOrg,
+  leerVuelta,
   ponerSellada,
   puedeMoverLaSala,
   resultadoDeSala,
@@ -93,6 +95,32 @@ const ganadoraN = (puesto: number): string => (TEXTOS_SALA_CAMPANA[getLang()].cp
 function sesionDeGoogle(): { tokenDeSesion: () => Promise<string | null> } | null {
   const w = activeWallet() as unknown as { tokenDeSesion?: () => Promise<string | null> } | null;
   return w && typeof w.tokenDeSesion === "function" ? { tokenDeSesion: () => w.tokenDeSesion?.() ?? Promise.resolve(null) } : null;
+}
+
+/** Los nombres de quienes ganaron leídos de la sala, por su línea (`campana-nombres.ts`). Duran lo que la página. */
+const nombresLeidos = new Map<string, string>();
+
+/** Con el panel abierto otro día la pestaña ya no tiene los nombres: se leen los de quienes ganaron, y ninguno más. */
+async function traerNombres(s: SalaDeCampana, ganadoras: readonly string[]): Promise<boolean> {
+  if (!cuentaDelPremioActiva()) return false;
+  const faltan = ganadoras.filter((g) => nombreDelEquipo(g) === undefined && !nombresLeidos.has(g));
+  if (faltan.length === 0) return false;
+  const [{ nombresDeQuienesGanaron }, { descifrarEquipo, revisarEquipo }] = await Promise.all([import("./campana-nombres"), import("../equipos/datos")]);
+  const leidos = await nombresDeQuienesGanaron(
+    {
+      leer: (sala, desde) => leerVuelta(sala, desde, {}),
+      descifrar: descifrarEquipo,
+      nombreYFiltro: (datos) => {
+        const r = revisarEquipo(datos);
+        return r ? { nombre: r.equipo.nombre.trim(), revisar: r.revisar } : null;
+      },
+      mostradas: () => memoriaPropia()?.mostradas ?? [],
+    },
+    s,
+    faltan,
+  );
+  for (const [linea, nombre] of leidos) nombresLeidos.set(linea, nombre);
+  return leidos.size > 0;
 }
 
 let altasReales: AltasDelSorteo | null = null;
@@ -178,7 +206,8 @@ export function depsDelResultadoReales(): DepsDelResultado {
     sePuedeSoltar: () => app.frozen !== null && app.drawn === null && !sorteoEnMarcha(app.frozen) && !document.fullscreenElement,
     soltarElSello: soltarParaSellarDeNuevo,
     // Una línea de persona nunca se muestra: sin nombre se llama Ganadora y su puesto. Una cuenta, como siempre.
-    nombreDe: (cuenta, puesto) => nombreDelEquipo(cuenta) ?? (esLineaDePersona(cuenta) ? ganadoraN(puesto) : cuentaCorta(cuenta)),
+    nombreDe: (cuenta, puesto) => nombreDelEquipo(cuenta) ?? nombresLeidos.get(cuenta) ?? (esLineaDePersona(cuenta) ? ganadoraN(puesto) : cuentaCorta(cuenta)),
+    traerNombres,
     sinPoderMoverLaSala: () => {
       const conectada = cuentaConectada();
       const memoria = leerOrg(almacen(), Date.now(), network.name, conectada);

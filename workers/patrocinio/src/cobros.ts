@@ -40,6 +40,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { type Producto, UNIDAD_MAXIMO, UNIDAD_MINIMO, UNIDAD_PASO } from "./config";
 import { ALFABETO } from "./cupon-codigo";
 import { type Cupos, type Sql, texto } from "./cupos";
+import type { OrdenDeCompra } from "./pagos-lista";
 import type { UsoDePagos } from "./pagos-uso";
 import { type Fetch, haciaHorizon } from "./servidores";
 
@@ -55,6 +56,11 @@ export const PREFIJO_NOTA = "tk:o:";
 export const LARGO_ORDEN = 8;
 /** Cuánto vive una orden abierta. Pagada después, igual se respeta. */
 export const ORDEN_VIVE_MS = 72 * 3_600_000;
+/**
+ * Con la compra con un toque prendida, lo menos que le tiene que quedar a la orden abierta que se devuelve: lo que dura un pago (5 minutos
+ * como mucho) y un margen por un reloj corrido. Con menos, el sitio no la paga, y pedirla de nuevo traería la misma hasta que venza.
+ */
+export const VIDA_PARA_PAGAR_MS = 10 * 60_000;
 /**
  * Una orden sin pagar que ya recibió algo se sigue mostrando pasado su vencimiento, y pedirla otra vez la devuelve (con
  * la misma nota, para completar lo que falta), hasta este tiempo desde que se creó. Después queda para administración
@@ -626,6 +632,17 @@ export class Cobros {
   }
 
   /**
+   * Lo que mira el portero antes de pagar la comisión de una compra: cómo está la orden y cuánto le falta. Sin la persona. Una que
+   * nació para pagarse con el QR de un banco cuenta como cerrada: no se paga en dólares. null si no existe.
+   */
+  ordenDeCompra(id: string, ahora: number): OrdenDeCompra | null {
+    const o = this.orden(id);
+    if (!o) return null;
+    const estado = o.pagada !== null ? "pagada" : o.metodo !== null ? "cerrada" : o.vence <= ahora ? "vencida" : "viva";
+    return { estado, falta: Math.max(0, o.monto - this.recibido(id)) };
+  }
+
+  /**
    * La orden abierta más reciente de una persona, de un producto o de cualquiera: sin pagar y sin vencer o, aunque haya
    * vencido, con algo ya pagado y creada hace menos de `ORDEN_CON_PAGO_VIVE_MS` (lo pagado a medias no se esconde). Una
    * cerrada para devolver no está abierta.
@@ -699,6 +716,9 @@ export class Cobros {
    * nueva no nace con la venta pausada, ni si `freno` (el piso de créditos) la para; la abierta se devuelve igual. Una
    * pagada a medias que ya había vencido vuelve con otras 72 horas: la persona completa lo que falta con la misma nota.
    *
+   * Con `conVidaMs`, a la abierta que le queda menos que eso se le dan otras 72 horas. Si no recibió nada, solo si cuesta lo mismo que hoy y
+   * si una nueva podría nacer ahora (la pausa y `freno`): renovarla no guarda un precio viejo ni saltea un freno.
+   *
    * Con `recargo` (la persona ya avisó una carga con QR y no la pagó), la orden suma el recargo a su monto y queda atada
    * a esa compra. Una abierta que no lleva este mismo recargo no se devuelve: se reemplaza por una nueva, y lo mismo las
    * otras sin pagar atadas a la misma compra, para que el recargo se cobre una sola vez. Si alguna de esas
@@ -707,7 +727,7 @@ export class Cobros {
    * mientras la compra cargada reserva) no mira la venta pausada ni el piso.
    */
   crearOrden(
-    p: { usuario: string; producto: Producto; freno?: (c: { sorteos: number; altaNueva: boolean }) => "altas-pausadas" | "fuera-del-piloto" | null; recargo?: RecargoDeOrden | null; sinFrenos?: boolean },
+    p: { usuario: string; producto: Producto; freno?: (c: { sorteos: number; altaNueva: boolean }) => "altas-pausadas" | "fuera-del-piloto" | null; recargo?: RecargoDeOrden | null; sinFrenos?: boolean; conVidaMs?: number },
     ahora: number,
   ): OrdenCreada {
     if (!texto(p.usuario, 200)) throw new Error("orden-usuario");
@@ -721,14 +741,18 @@ export class Cobros {
       // vuelve la abierta: la cantidad nunca cambia a mitad de un pago.
       const otraCantidad = abierta !== null && p.producto.id === "sorteo" && abierta.sorteos !== p.producto.sorteos;
       const sigue = abierta !== null && coincide && (!otraCantidad || this.recibido(abierta.id) > 0);
-      if (abierta && sigue && abierta.vence <= ahora) {
+      /** Por qué no puede nacer una orden ahora, o null. */
+      const queLaFrena = (): "venta-pausada" | "altas-pausadas" | "fuera-del-piloto" | null =>
+        this.cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1" ? "venta-pausada" : (p.freno?.({ sorteos: p.producto.sorteos, altaNueva: this.cupos.altaDe(p.usuario) === null }) ?? null);
+      const porVencer = abierta !== null && sigue && !quiere && abierta.vence <= ahora + (p.conVidaMs ?? 0);
+      const seRenueva = porVencer && (this.recibido(abierta.id) > 0 || (abierta.monto === p.producto.monto && queLaFrena() === null));
+      if (abierta && sigue && (abierta.vence <= ahora || seRenueva)) {
         this.sql.exec("UPDATE ordenes SET vence = ? WHERE id = ? AND pagada IS NULL", ahora + ORDEN_VIVE_MS, abierta.id);
         return { ok: true, orden: this.orden(abierta.id) as FilaOrden, nueva: false };
       }
       if (abierta && sigue) return { ok: true, orden: quiere ? abierta : this.alPrecioDeHoy(abierta, p.producto), nueva: false };
       if (!p.sinFrenos) {
-        if (this.cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return { ok: false, motivo: "venta-pausada" };
-        const frenado = p.freno?.({ sorteos: p.producto.sorteos, altaNueva: this.cupos.altaDe(p.usuario) === null }) ?? null;
+        const frenado = queLaFrena();
         if (frenado) return { ok: false, motivo: frenado };
       }
       // Lo que se reemplaza: la abierta de este producto que no lleva este recargo y, con recargo, las otras sin pagar

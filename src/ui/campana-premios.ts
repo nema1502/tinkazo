@@ -10,17 +10,19 @@
  * fila queda como siempre y solo suma lo que la sala sabe. Con una sala de antes, que no lleva los premios, se manda como siempre.
  */
 import { VIDA_CAMPANA_MS } from "../campana/en-curso";
-import type { Apartado, Comprobado, PagoArmadoDelPremio, PremioEnSala } from "../sala/campana-premios";
+import type { Apartado, CodigoProbado, Comprobado, PagoArmadoDelPremio, PlazoDeLosPremios, PremioEnSala } from "../sala/campana-premios";
 import type { SalaDeCampana } from "../sala/campana-org";
 
 /** Lo de afuera: la sala y la red. */
 export interface PremiosEnSala {
   /** La bandera del sitio está apagada: la fila no pide ni promete la cuenta de quien ganó, y la sala decide igual. */
   soloDecide?: boolean;
-  leer: (s: SalaDeCampana) => Promise<PremioEnSala[] | "red" | "sin-ruta">;
+  leer: (s: SalaDeCampana, alSaber: (plazo: PlazoDeLosPremios) => void) => Promise<PremioEnSala[] | "red" | "sin-ruta">;
   apartar: (s: SalaDeCampana, puesto: number, p: PagoArmadoDelPremio) => Promise<Apartado>;
   anotar: (s: SalaDeCampana, puesto: number, pago: { destino: string; tx: string } | null) => Promise<Apartado>;
   descartar: (s: SalaDeCampana, puesto: number, cuenta: string) => Promise<Apartado>;
+  /** Las cuatro cifras que muestra quien ganó: la sala contesta de qué puesto son (issue 848). */
+  codigo?: (s: SalaDeCampana, codigo: string) => Promise<CodigoProbado>;
   mandado: (s: SalaDeCampana, puesto: number, tx: string) => Promise<boolean>;
   soltar: (s: SalaDeCampana, puesto: number, p: { tx: string; quien: string }) => Promise<boolean>;
   fallo: (s: SalaDeCampana, puesto: number, tx: string) => Promise<boolean>;
@@ -75,6 +77,14 @@ export interface DepsDeLosPremios {
   esperar: (f: () => void, ms: number) => () => void;
   /** Hay que dibujar de nuevo la lista: cambió lo que dice la sala. */
   alCambiar: () => void;
+  /** La sala dijo hasta cuándo esperan los premios que faltan (Unix, milisegundos), más que la lista, y desde cuándo existe. Una vez por sala. */
+  alEsperarMas?: (hasta: number, desde?: number) => void;
+  /** Una lectura buena donde ningún premio pide su código. Puede repetirse: el panel mira si él todavía lo está pidiendo. */
+  sinCodigo?: () => void;
+  /** Una lectura buena donde los premios se abren con su código. Se repite igual: el panel mira si él ya lo está pidiendo. */
+  conCodigo?: () => void;
+  /** La sala contestó y ya no espera ningún premio más que la lista: vuelve el día de siempre. */
+  alNoEsperarMas?: () => void;
 }
 
 export interface PremiosDelPanel {
@@ -87,6 +97,15 @@ export interface PremiosDelPanel {
    * (anotarlo como pagado, o soltarlo para mandarlo de nuevo).
    */
   faltaDecidir: (puesto: number) => boolean;
+  /**
+   * Donde el código abre el premio (issue 848): si ya se escribió el de ese puesto. `undefined` si la sala todavía no contestó, o si en
+   * esta campaña no se escribe ninguno.
+   */
+  abierta: (puesto: number) => boolean | undefined;
+  /** La sala acaba de abrir ese puesto: vale ya, sin esperar la próxima lectura. */
+  abrio: (puesto: number) => void;
+  /** Quien ganó ese puesto ya dejó la cuenta donde lo recibe. */
+  conCuenta: (puesto: number) => boolean;
   /**
    * Lo que suma la fila de ese puesto, y si puede llevar Mandar. `conLaCuenta`: la cuenta que paga está en la página. Sin ella la fila
    * dice cómo va el premio y, si está en camino, deja comprobarlo. Anotarlo como pagado o soltarlo es solo de quien paga.
@@ -118,6 +137,10 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
   let sala: SalaDeCampana | null = null;
   /** Lo último que contestó la sala, o `null` si todavía no contestó. */
   let leidos: PremioEnSala[] | null = null;
+  /** Cuándo empezó la campaña según la sala. Una sala de antes no lo dice: se saca de cuándo vence. */
+  let empezo: number | undefined;
+  /** Hasta cuándo dijo la sala que esperan los premios, si ya se avisó. */
+  let esperan: number | undefined;
   let fallo = false;
   /** La sala es de antes y no lleva los premios. Solo se sabe con la bandera apagada: con ella prendida es no saber. */
   let sinRuta = false;
@@ -135,6 +158,8 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
   const fallaron = new Map<number, "cpoPremioFallo" | "cpoPremioNoSalio">();
   /** Los pagos que según la sala no salieron, y falta que quien organiza lo confirme. */
   const confirmables = new Set<string>();
+  /** Los puestos que abrió un código recién escrito: una lectura pedida antes no los vuelve a cerrar. */
+  const abiertos = new Set<number>();
   /** Los puestos donde se está preguntando algo antes de hacerlo: si ya se pagó por otro lado, o si a quien ganó no le llegó. */
   const confirmando = new Map<number, "pagado" | "no-llego">();
   /** Las lecturas se numeran al pedirlas: una más vieja que contesta después no pisa a la más nueva que ya contestó. */
@@ -147,6 +172,8 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     document.removeEventListener("visibilitychange", alVolver);
     sala = null;
     leidos = null;
+    empezo = undefined;
+    esperan = undefined;
     fallo = false;
     sinRuta = false;
     sinSaber.clear();
@@ -154,6 +181,7 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     confirmables.clear();
     confirmando.clear();
     fallaron.clear();
+    abiertos.clear();
   }
 
   /** Lee la sala y dibuja si algo cambió. Lo último que se supo queda si la lectura falla. */
@@ -161,7 +189,8 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     const s = sala;
     if (!s) return false;
     const mio = ++turno;
-    const contesto = await deps.sala.leer(s).catch((): "red" => "red");
+    let plazo: PlazoDeLosPremios = {};
+    const contesto = await deps.sala.leer(s, (x) => (plazo = x)).catch((): "red" => "red");
     if (sala !== s) return false;
     const r = contesto === "sin-ruta" ? "red" : contesto;
     if (mio < aplicado) return r !== "red";
@@ -169,8 +198,21 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
     sinRuta = contesto === "sin-ruta" && deps.sala.soloDecide === true;
     const antes = JSON.stringify([leidos, fallo]);
     fallo = r === "red";
-    if (r !== "red") leidos = r;
+    empezo = plazo.desde ?? empezo;
+    // El premio espera a su persona más que la sala: este navegador la recuerda hasta ese día.
+    if (plazo.hasta !== undefined && plazo.hasta !== esperan) {
+      esperan = plazo.hasta;
+      deps.alEsperarMas?.(plazo.hasta, plazo.desde);
+    } else if (plazo.hasta === undefined && r !== "red" && s.venceSinEspera !== undefined) {
+      esperan = undefined;
+      deps.alNoEsperarMas?.();
+    }
+    if (r !== "red") leidos = r.map((p, i) => (p.abierta === false && abiertos.has(i) ? { ...p, abierta: true } : p));
     if (JSON.stringify([leidos, fallo]) !== antes) deps.alCambiar();
+    if (r !== "red" && r.length > 0) {
+      if (r.every((p) => p.abierta === undefined)) deps.sinCodigo?.();
+      else deps.conCodigo?.();
+    }
     return r !== "red";
   }
 
@@ -457,6 +499,17 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
       if (p?.estado === undefined) return p || deps.sala.soloDecide ? "libre" : "sin-saber";
       return p.estado === "mandado" ? "mandado" : "en-camino";
     },
+    abierta: (puesto) => leidos?.[puesto]?.abierta,
+    abrio(puesto) {
+      abiertos.add(puesto);
+      const p = leidos?.[puesto];
+      if (p) p.abierta = true;
+      // Alguien está adelante: se lo sigue mirando desde ahora, también si pasaron horas desde el sorteo.
+      desde = deps.ahora();
+      // La cuenta de quien ganó puede haber llegado recién: se lee en el momento.
+      void leer().then(seguir);
+    },
+    conCuenta: (puesto) => leidos?.[puesto]?.cuenta !== undefined,
     faltaDecidir(puesto) {
       const p = leidos?.[puesto];
       if (p?.estado !== "apartado" || p.tx === undefined || p.vencio !== true || comprobando.has(puesto)) return false;
@@ -488,7 +541,7 @@ export function crearPremiosDelPanel(deps: DepsDeLosPremios): PremiosDelPanel {
       const quien = ventanaNueva();
       return {
         ...cuentaDejada(p),
-        desde: Math.floor((s.vence - VIDA_CAMPANA_MS) / 1000),
+        desde: Math.floor((empezo ?? (s.venceSinEspera ?? s.vence) - VIDA_CAMPANA_MS) / 1000),
         sabidos: () => (leidos ?? []).flatMap((x) => x.tx ?? []),
         apartar: async (x) => {
           const r = await deps.sala.apartar(s, puesto, { ...x, quien });

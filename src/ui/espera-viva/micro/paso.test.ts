@@ -107,7 +107,7 @@ describe("el paso de un lugar a otro", () => {
   it("el micro no frena ni salta: su fila no se toca, y la calle y las ruedas terminan donde estaban", async () => {
     await enPlenoPaso();
     expect(de(".mi-fila, .mi-micro, .mi-brinco")).toEqual([]);
-    const u = parseFloat(uno(".mi")?.style.getPropertyValue("--u") ?? ""), rayas = van.filter((v) => v.opciones.pseudoElement === "::after"), ruedas = de(".mi-gira");
+    const u = parseFloat(uno(".mi")?.style.getPropertyValue("--u") ?? ""), rayas = de(".mi-rayas").filter((v) => "translate" in (v.cuadros[0] ?? {})), ruedas = de(".mi-gira");
     // Las rayas se repiten cada 28 unidades del micro, y una rueda cada vuelta entera.
     expect(rayas).toHaveLength(2);
     for (const r of rayas) expect((-(lados(r)[1] ?? NaN) / (28 * u)) % 1).toBeCloseTo(0);
@@ -115,6 +115,26 @@ describe("el paso de un lugar a otro", () => {
     for (const r of ruedas) expect(parseFloat(String(r.cuadros[1]?.rotate)) % 360).toBe(0);
     // La calle avanza lo mismo que la goma: dos rayas por vuelta.
     expect(-(lados(rayas[0] as Va)[1] ?? NaN) / (28 * u) / (parseFloat(String(ruedas[0]?.cuadros[1]?.rotate)) / 360)).toBe(2);
+  });
+
+  it("nada que se mueva solo va adentro de algo que se funde: la página lo haría a mano, sesenta veces por segundo", async () => {
+    await enPlenoPaso();
+    const css = readFileSync("src/ui/espera-viva/micro/micro.css", "utf8");
+    // La calle se funde lisa. Sus rayas van al lado, y se funden aparte hasta lo mismo que dice la hoja.
+    expect(css).not.toMatch(/\.mi-calle::(before|after)/);
+    expect(todos(".mi-calle").map((c) => c.childElementCount)).toEqual([0, 0]);
+    expect(todos(".mi-calle + .mi-rayas")).toHaveLength(2);
+    const enLaHoja = [...css.matchAll(/\.mi-rayas \{[^}]*[; ]opacity: ([.\d]+)/g)].map((m) => Number(m[1]));
+    expect(enLaHoja).toEqual([0.75]);
+    const seFunden = de(".mi-rayas").filter((v) => "opacity" in (v.cuadros[0] ?? {}));
+    expect(seFunden.map((v) => v.cuadros.at(-1)?.opacity)).toEqual(enLaHoja);
+  });
+
+  it("lo que se corre dice sus dos puntas en píxeles, también los nombres de los lugares", async () => {
+    await enPlenoPaso();
+    const corren = van.filter((v) => v.cuadros.some((c) => "translate" in c));
+    expect(corren.some((v) => v.el.matches(".mi-nombre"))).toBe(true);
+    for (const v of corren) for (const c of v.cuadros) expect(String(c.translate), v.el.className).toMatch(/^-?[\d.]+px -?[\d.]+px$/);
   });
 
   it("la luz del lugar acompaña al micro: la de antes se va mientras llega la nueva", async () => {

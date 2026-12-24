@@ -5,16 +5,18 @@
  * consulta y el nonce de la entrada). No entra en el Worker: solo lo importan las pruebas.
  */
 import { p256 } from "@noble/curves/nist.js";
-import { Address, FeeBumpTransaction, TransactionBuilder, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
+import { Address, FeeBumpTransaction, Keypair, TransactionBuilder, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import deployments from "../../../../src/stellar/deployments.json";
 import { aBase64url } from "../../../../src/llave/contrato-portero";
-import { firmaDer, cuentaNacida } from "../../../../src/llave/ayuda-de-pruebas";
+import { firmaDer, cuentaNacida, reglaDePermiso } from "../../../../src/llave/ayuda-de-pruebas";
 import { armarSello, type DatosDelSello } from "../../../../src/llave/entrada";
 import { credencialesDe, firmarEntrada, resumenDeEntrada } from "../../../../src/llave/firma";
+import { type PedidoDePermisoLeido, type PermisoEnLaCuenta, armarPermiso, entradaConPermiso, leerLlamadaDePermiso, reglaDeLaFirma, resumenConPermiso } from "../../../../src/llave/permiso";
 import { ErrorDeRed } from "../red";
 import { claveDeCodigo, claveDeDato } from "./crear-prueba";
 import { CODIGO_DEL_VERIFICADOR } from "./lista-blanca-crear";
 import { claveDelNonce } from "./lista-blanca-sello";
+import { CODIGO_DEL_VERIFICADOR_DEL_PERMISO } from "./permiso-prendido";
 import { type ConsultaLlave, type EnvioLlave, type LecturaDeEntradas, type ModoDeAutorizacion, type RedLlave, type SimulacionLlave, type UltimoLedger, archivadasDe } from "./red-llave";
 import { redDelPortero } from "./redes";
 
@@ -105,6 +107,25 @@ export interface CuentaEnLaRed {
   vive: number | null;
   /** Si la red la tiene archivada: no devuelve la instancia y la simulación la marca. */
   archivada: boolean;
+  /** Los permisos por horas que tiene (issue 850), por su número de regla. Sin ninguno, la cantidad es la de `cantidad`. */
+  permisos?: Map<number, PermisoEnLaCuenta>;
+}
+
+/** La llave de programa de un navegador (Ed25519), para abrir permisos y firmar con ellos. */
+export const navegadorDePrueba = (semilla: string): Keypair => Keypair.fromRawEd25519Seed(hash(texto.encode(`navegador-${semilla}`)));
+
+/** El pedido de abrir o renovar un permiso, firmado con la passkey como lo hace el sitio. */
+export function pedidoDePermiso(p: PasskeyDePrueba, cuenta: string, que: PedidoDePermisoLeido, nonce: bigint, vence: number, o: ComoFirma = {}): { cuenta: string; func: string; auth: string } {
+  const a = armarPermiso(FILA, cuenta, que, nonce);
+  return { cuenta, func: a.func.toXdr("base64"), auth: firmarConPasskey(p, a.entrada, vence, o).toXdr("base64") };
+}
+
+/** Un pedido de sellar firmado con el permiso: la llave del navegador, con el número de regla. */
+export function pedidoConPermiso(k: Keypair, regla: number, cuenta: string, d: Omit<DatosDelSello, "cuenta">, nonce: bigint, vence: number, o: { verificador?: string; firmaCon?: Keypair } = {}): PedidoDeSelloDePrueba {
+  const armado = armarSello(FILA, { ...d, cuenta }, nonce);
+  const firma = Uint8Array.from((o.firmaCon ?? k).sign(resumenConPermiso(armado.entrada, vence, FILA.passphrase, regla) as never));
+  const firmada = entradaConPermiso(armado.entrada, vence, { verificador: o.verificador ?? FILA.verificadorPermiso, regla, llave: Uint8Array.from(k.rawPublicKey()), firma });
+  return { cuenta, func: armado.func.toXdr("base64"), auth: firmada.toXdr("base64"), nonce: nonce.toString(), vence };
 }
 
 /** Las cuentas de la red de mentira, por su passkey: la C y lo que contesta la red de ella. */
@@ -126,6 +147,23 @@ export function huellaDeUnSello(cuenta: string, nonce: string, contrato = FILA.c
   return {
     lectura: [claveDeCodigo(CODIGO_CONTRATO), claveDeCodigo(FILA.codigoCuenta), claveDeCodigo(CODIGO_DEL_VERIFICADOR), claveDeDato(FILA.verificador), claveDeDato(cuenta), claveDeDato(cuenta, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Signers")]))],
     escritura: [claveDeDato(contrato), claveDeDato(contrato, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Raffle"), xdr.ScVal.scvU64(77n)])), nonceDeLaEntrada],
+  };
+}
+
+/** La de un sello firmado con el permiso: el verificador Ed25519 en vez del de la passkey, y la regla que nombra la firma. */
+export function huellaConPermiso(cuenta: string, nonce: string, regla: number): { lectura: xdr.LedgerKey[]; escritura: xdr.LedgerKey[] } {
+  const h = huellaDeUnSello(cuenta, nonce);
+  return {
+    lectura: [claveDeCodigo(CODIGO_CONTRATO), claveDeCodigo(FILA.codigoCuenta), claveDeCodigo(CODIGO_DEL_VERIFICADOR_DEL_PERMISO), claveDeDato(FILA.verificadorPermiso), claveDeDato(cuenta), claveDeDato(cuenta, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("ContextRuleData"), xdr.ScVal.scvU32(regla)]))],
+    escritura: h.escritura,
+  };
+}
+
+/** La de abrir o renovar un permiso: los dos verificadores se leen, y se escribe solo la cuenta. */
+export function huellaDelPermiso(cuenta: string, nonce: string): { lectura: xdr.LedgerKey[]; escritura: xdr.LedgerKey[] } {
+  return {
+    lectura: [claveDeCodigo(FILA.codigoCuenta), claveDeCodigo(CODIGO_DEL_VERIFICADOR), claveDeCodigo(CODIGO_DEL_VERIFICADOR_DEL_PERMISO), claveDeDato(FILA.verificador), claveDeDato(FILA.verificadorPermiso)],
+    escritura: [claveDeDato(cuenta), claveDeDato(cuenta, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("ContextRuleData"), xdr.ScVal.scvU32(1)])), xdr.LedgerKey.fromXdr(claveDelNonce(cuenta, nonce), "base64")],
   };
 }
 
@@ -247,6 +285,12 @@ export class RedDeSellarFalsa implements RedLlave {
   readonly lecturasEnTodos: string[][] = [];
   readonly consultados: string[] = [];
   readonly simulacionesDelSello: string[] = [];
+  /** Lo mismo del permiso por horas: sus simulaciones, lo que piden de recursos y lo que contesta la red. */
+  readonly simulacionesDelPermiso: string[] = [];
+  recursosDelPermiso = 400_000;
+  /** Las entradas archivadas al abrir o renovar: la simulación las pasa a su parte de escritura y las marca. */
+  archivadasDelPermiso: xdr.LedgerKey[] = [];
+  simulacionDelPermiso: "bien" | { error: string } = "bien";
   private readonly estado = new Map<string, ConsultaLlave>();
 
   constructor(cierreS: number | null) {
@@ -390,7 +434,11 @@ export class RedDeSellarFalsa implements RedLlave {
     if (c) {
       // Una lectura de la cuenta, para el control en vivo: corre sobre lo archivado y lo marca en su huella.
       if (this.controlSinRed) throw new ErrorDeRed("rpc-corte");
-      const retorno = nombre === "get_context_rules_count" ? c.cantidad : nombre === "get_context_rule" ? c.regla : null;
+      if (leerLlamadaDePermiso(FILA, contrato, llamada)) return this.simularElPermiso(xdrTx, modo);
+      const n = llamada.args[0]?.type === "scvU32" ? llamada.args[0].u32 : 0;
+      const permiso = c.permisos?.get(n);
+      const cantidad = c.permisos?.size ? xdr.ScVal.scvU32(1 + c.permisos.size).toXdr("base64") : c.cantidad;
+      const retorno = nombre === "get_context_rules_count" ? cantidad : nombre !== "get_context_rule" ? null : permiso ? reglaDePermiso(permiso.deAntes ? { ...FILA, contrato: FILA.otrosContratos[0] as string } : FILA, permiso) : n === 0 || !c.permisos ? c.regla : null;
       if (!retorno) return { ok: false, motivo: "fallaria", detalle: "HostError: Error(WasmVm, MissingValue)" };
       const instancia = claveDeDato(contrato);
       const datos = datosDe({ lectura: c.archivada ? [claveDeCodigo(FILA.codigoCuenta)] : [instancia, claveDeCodigo(FILA.codigoCuenta)], escritura: c.archivada ? [instancia] : [], recursos: 0, ...(c.archivada ? { archivadas: [0] } : {}) });
@@ -407,12 +455,57 @@ export class RedDeSellarFalsa implements RedLlave {
     }
     const { cuenta, nonce } = this.entradaDe(xdrTx);
     if (this.noncesUsados.has(claveDelNonce(cuenta, nonce))) return { ok: false, motivo: "fallaria", detalle: "HostError: Error(Auth, ExistingValue)\n\nEvent log: nonce already exists for address" };
-    let h = huellaDeUnSello(cuenta, nonce);
+    const regla = this.reglaDeLa(xdrTx);
+    let h = regla === null ? huellaDeUnSello(cuenta, nonce) : huellaConPermiso(cuenta, nonce, regla);
     if (this.cambiarHuella) h = this.cambiarHuella(h);
     const escritura = [...h.escritura, ...this.archivadasDelSello];
     const archivadas = this.archivadasDelSello.map((_, i) => h.escritura.length + i);
     const datos = datosDe({ lectura: h.lectura, escritura, recursos: this.recursos, ...(archivadas.length ? { archivadas } : {}) });
     return { ok: true, minResourceFee: this.recursos, datos: datos.toXdr("base64"), auth: [], retorno: xdr.ScVal.scvU64(this.sorteo).toXdr("base64"), ledger: this.ledger };
+  }
+
+  /** La interna de un sobre, o la misma si no viene envuelta. */
+  private operacionDe(x: string): { llamada: xdr.InvokeContractArgs; entrada: xdr.SorobanAuthorizationEntry } {
+    const t = TransactionBuilder.fromXDR(x, FILA.passphrase);
+    const op = ((t instanceof FeeBumpTransaction ? t.innerTransaction : t) as Transaction).operations[0];
+    if (op?.type !== "invokeHostFunction" || op.func.type !== "hostFunctionTypeInvokeContract") throw new Error("no-es-invocacion");
+    return { llamada: op.func.invokeContract, entrada: (op.auth ?? [])[0] as xdr.SorobanAuthorizationEntry };
+  }
+
+  /** Con qué regla de permiso está firmada la entrada, o null (la passkey). */
+  private reglaDeLa(x: string): number | null {
+    return reglaDeLaFirma(this.operacionDe(x).entrada);
+  }
+
+  /** Lo que dice la red de abrir o renovar un permiso (issue 850), con la firma exigida. */
+  private async simularElPermiso(xdrTx: string, modo: ModoDeAutorizacion): Promise<SimulacionLlave> {
+    if (modo !== "enforce") throw new Error("el-permiso-se-simula-exigiendo-la-firma");
+    this.simulacionesDelPermiso.push(xdrTx);
+    await this.antesDeSimular?.();
+    if (typeof this.simulacionDelPermiso === "object") return { ok: false, motivo: "fallaria", detalle: this.simulacionDelPermiso.error };
+    const { cuenta, nonce } = this.entradaDe(xdrTx);
+    let h = huellaDelPermiso(cuenta, nonce);
+    if (this.cambiarHuella) h = this.cambiarHuella(h);
+    const escritura = [...h.escritura];
+    const archivadas = this.archivadasDelPermiso.map((k) => {
+      const donde = escritura.findIndex((x) => x.toXdr("base64") === k.toXdr("base64"));
+      return donde >= 0 ? donde : escritura.push(k) - 1;
+    });
+    return { ok: true, minResourceFee: this.recursosDelPermiso, datos: datosDe({ lectura: h.lectura, escritura, recursos: this.recursosDelPermiso, ...(archivadas.length ? { archivadas } : {}) }).toXdr("base64"), auth: [], retorno: xdr.ScVal.scvVoid().toXdr("base64"), ledger: this.ledger };
+  }
+
+  /** Escribe en la cuenta el permiso de un sobre que entró bien. Falso si el sobre es de otra cosa. */
+  private abrirElDe(sobre: string): boolean {
+    const { llamada } = this.operacionDe(sobre);
+    const cuenta = Address.fromScAddress(llamada.contractAddress).toString();
+    const que = leerLlamadaDePermiso(FILA, cuenta, llamada);
+    const c = this.cuentas.get(cuenta);
+    if (!que || !c) return false;
+    c.permisos ??= new Map();
+    const viejo = que.que === "renovar" ? c.permisos.get(que.regla) : undefined;
+    if (que.que === "abrir") c.permisos.set(c.permisos.size + 1, { regla: c.permisos.size + 1, llave: que.llave, vence: que.hasta });
+    else if (viejo) c.permisos.set(que.regla, { ...viejo, vence: que.hasta });
+    return true;
   }
 
   async enviar(sobre: string): Promise<EnvioLlave> {
@@ -424,8 +517,11 @@ export class RedDeSellarFalsa implements RedLlave {
       if (this.desenlace === "bien") {
         const { cuenta, nonce } = this.entradaDe(sobre);
         this.noncesUsados.add(claveDelNonce(cuenta, nonce));
-        this.sorteosEnElContrato.set(this.sorteo, { args: this.argumentosDe(sobre), selladoEn: this.ledger });
-        this.fijar(hash, { status: "SUCCESS", ledger: this.ledger, sobre, feeCharged: 123_456, ...(this.conRetorno ? { retorno: xdr.ScVal.scvU64(this.sorteo).toXdr("base64") } : {}) });
+        if (this.abrirElDe(sobre)) this.fijar(hash, { status: "SUCCESS", ledger: this.ledger, sobre, feeCharged: 98_765 });
+        else {
+          this.sorteosEnElContrato.set(this.sorteo, { args: this.argumentosDe(sobre), selladoEn: this.ledger });
+          this.fijar(hash, { status: "SUCCESS", ledger: this.ledger, sobre, feeCharged: 123_456, ...(this.conRetorno ? { retorno: xdr.ScVal.scvU64(this.sorteo).toXdr("base64") } : {}) });
+        }
       } else this.fijar(hash, { status: "FAILED", ledger: this.ledger, sobre, feeCharged: 54_321 });
     }
     if (this.envio === "corte") throw new ErrorDeRed("rpc-corte");

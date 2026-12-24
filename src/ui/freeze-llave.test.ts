@@ -32,6 +32,7 @@ const h = vi.hoisted(() => {
     moduloDeLaLlave: () => ({
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
@@ -290,7 +291,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     expect(h.conLlave).not.toHaveBeenCalled();
     expect(boton()).toBe("Revisando…");
     // El toque no queda mudo: la línea dice qué está pasando.
-    expect(linea()).toBe("Preparando tu desbloqueo. Un momento…");
+    expect(linea()).toBe("Un momento. Enseguida confirmás que sos vos.");
     // Bajó: el botón vuelve, la llave se queda con ese toque para seguirlo, y uno nuevo sigue con la llave.
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(boton()).not.toBe("Revisando…");

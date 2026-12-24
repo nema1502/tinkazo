@@ -5,9 +5,10 @@ import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
-import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
+import { avisosDelRetiro, problemasDeComprarConDolares, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { precioDeEmpresaPrendido, problemasDelPrecioConLosServicios, VARIABLES_DE_LA_SALA_DEL_PRECIO, VARIABLES_DEL_PORTERO_DEL_PRECIO } from "./src/stellar/empresa-config";
+import { VARIABLES_DE_LOS_COSTOS, costosDelPortero, problemasDeLosDosCostos } from "./src/stellar/costos-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ES_LA_LISTA, sinElSobreDeLaCreacion } from "./src/stellar/lista-en-el-build";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
@@ -352,7 +353,8 @@ function validarBanderasDeAlta(): Plugin {
  * Con la misma lectura del entorno frena también el voto por contenido (`VITE_VOTO_POR_CONTENIDO`, issue 180): un valor
  * que no es 1 ni 0, o el 1 junto con el pago con el saldo, la compra con QR o la carga con bolivianos. Y pagar con Google
  * (`VITE_PAGAR_CON_GOOGLE`): un valor que no es 1 ni 0, o el 1 sin el voto por contenido, sin el modo premios, sin los premios
- * pagados, sin el portero de la red principal o junto con la venta que paga con el saldo o con QR.
+ * pagados, sin el portero de la red principal o junto con la venta que paga con el saldo o con QR. Y comprar eventos con Mis dólares
+ * (`VITE_COMPRA_CON_DOLARES`), con un valor que no es 1 ni 0 o sin lo que su regla necesita.
  */
 function validarModoPremios(): Plugin {
   return {
@@ -360,7 +362,7 @@ function validarModoPremios(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_"]);
-      const problemas = [...problemasDePremios(env), ...problemasDelVoto(env), ...problemasDePagarConGoogle(env)];
+      const problemas = [...problemasDePremios(env), ...problemasDelVoto(env), ...problemasDePagarConGoogle(env), ...problemasDeComprarConDolares(env)];
       const dicen = "Hay banderas del modo premios, del voto por contenido o de pagar con Google que no van juntas";
       if (problemas.length) throw new Error(`${dicen}:\n- ${problemas.join("\n- ")}`);
     },
@@ -504,7 +506,8 @@ function cuentaDeCobrosDelWrangler(): string | null {
 /**
  * El build no sale con el costo del retiro a medio poner (`VITE_RETIRO_COSTO` y `VITE_RETIRO_CUENTA`): una de las dos
  * mal escrita, la cuenta sin el costo, o un costo que se cobra sin las demás piezas que lo sostienen
- * (`src/stellar/premios-build.ts`). La publicación de producción con el costo prendido tampoco sale mientras la portada
+ * (`src/stellar/premios-build.ts`), o los dos costos sin que el portero los acepte (`src/stellar/costos-config.ts`). La publicación
+ * de producción con el costo prendido tampoco sale mientras la portada
  * diga que Tinkazo no cobra nada (`src/costo-del-retiro-portada.ts`). Con el costo puesto y sin la cuenta el build sale,
  * no cobra nada, y lo deja dicho en la bitácora. Falla antes de armar nada y sin escribir los valores de las variables.
  * Solo al construir: `pnpm dev` y las pruebas no se frenan.
@@ -521,8 +524,10 @@ function validarCostoDelRetiro(): Plugin {
       // comisión no puede parar una publicación.
       const conLaCompra = paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8"));
       const portada = { "index.html": sinLaComisionEnLaPagina(env, "index.html", conLaCompra).html };
+      const toml = wranglerDelPortero();
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
+        ...problemasDeLosDosCostos(env, toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DE_LOS_COSTOS)),
         ...problemasDeLaPortadaConRetiro(env, portada),
       ];
       if (problemas.length) throw new Error(`El costo del retiro está a medio poner:\n- ${problemas.join("\n- ")}`);
@@ -571,11 +576,15 @@ function validarComision(): Plugin {
       const problemas = problemasDeLaComision(env, {
         cuentasDelPortero: toml === null ? null : cuentasDelPorteroEnElToml(toml),
         costoDelPortero: toml === null ? null : costoDelRetiroDelToml(toml),
+        // Mientras dura un cambio, el portero acepta también el de antes: un sitio que todavía no cambió sale igual.
+        costoDeAntesDelPortero: toml === null ? null : (costosDelPortero(variablesDelPorteroEnElToml(toml, VARIABLES_DE_LOS_COSTOS)).retiro[1] ?? null),
         retirosDelPortero: toml === null ? null : retirosDelToml(toml),
       });
       if (problemas.length) throw new Error(`La comisión de las campañas está a medio poner:\n- ${problemas.join("\n- ")}`);
       const c = comisionDelBuild(env);
-      publicar = c ? { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo) } : null;
+      publicar = c
+        ? { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo), ...(c.costoPremio === undefined ? {} : { costoPremio: String(c.costoPremio) }), ...(c.costoAntes === undefined ? {} : { costoAntes: String(c.costoAntes) }) }
+        : null;
     },
     generateBundle() {
       if (publicar) this.emitFile({ type: "asset", fileName: "comision.json", source: `${JSON.stringify(publicar)}\n` });
@@ -1241,6 +1250,8 @@ function textosDeLaHerramienta(): Plugin {
  *  - El dibujo de la gente y el de los premios: siempre bajan juntas todas sus piezas, y sueltas son cinco archivos que se comprimen
  *    peor. Los lleva la página del celular, que tiene su tope (scripts/lib/peso-participar.mjs).
  *  - Lo que limpia un nombre: lo usan todas las páginas al abrir, y sin nombre propio se iba adentro del de la gente.
+ *  - Lo que se cobra al retirar y al mandar un premio, con la comprobación de una dirección: bajan juntas, y sueltas sumaban archivos
+ *    chicos a la portada y a la entrada del celular.
  *  - La bandera de campañas (0,1 KB) viaja con los formatos: suelta, la entrada del celular de quien se anota suma un archivo más.
  */
 function trozoConNombre(id: string): string | undefined {
@@ -1248,6 +1259,7 @@ function trozoConNombre(id: string): string | undefined {
   if (ruta.includes("/node_modules/three/")) return "three";
   if (ruta.endsWith("/src/invisibles.ts")) return "invisibles";
   if (/\/src\/campana\/(?:bandera|formato)\.ts$/.test(ruta)) return "formato";
+  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g)\.ts$/.test(ruta)) return "retiro";
   if (/\/src\/personajes\/(?:celdas|dibujos|figuras|genero|lienzo|memoria|motor|paleta|partes|piezas|poses|semilla|tonos)\.ts$/.test(ruta)) return "personas";
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }

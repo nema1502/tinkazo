@@ -42,8 +42,8 @@ body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 94px; }
 
 /* En el juego los demás botones se van solos para dejar ver. Este queda: apagar el sonido no se busca. */
 body[data-mundo] .stadium:not(.st-vivo) .st-actions:has(> #st-sound) { opacity: 1; pointer-events: none; }
-body[data-mundo] .stadium .st-actions:has(> #st-sound) > * { transition: opacity .35s ease; }
-body[data-mundo] .stadium:not(.st-vivo) .st-actions:not(:focus-within):has(> #st-sound) > :not(#st-sound) { opacity: 0; }
+body[data-mundo] .stadium .st-actions:has(> #st-sound) > button { transition: opacity .35s ease; }
+body[data-mundo] .stadium:not(.st-vivo) .st-actions:not(:focus-within):has(> #st-sound) > button:not(#st-sound) { opacity: 0; }
 body[data-mundo] .stadium .st-actions > #st-sound#st-sound { order: 2; pointer-events: auto; }
 @media (min-width: 900px) {
   body[data-mundo] :is(.stadium, .sg, .game-card, .espera) #st-sound#st-sound { --ico-lado: max(24px, 2.6vh); font-size: max(16px, 2vh); }

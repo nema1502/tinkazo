@@ -294,8 +294,8 @@ body.sitio.s-crear { min-height: 0; }
 /* En la compu, quienes ganan van al costado y en grande: dos en diagonal, tres con uno arriba, y con más, de a dos o de a tres. */
 @media (min-width: 1200px) and (min-height: 521px) {
   .s-crear { --cr-costado: 236px; }
-  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { display: grid; grid-template-columns: minmax(0, 1fr) var(--cr-costado); grid-template-rows: repeat(7, auto) 1fr; align-content: start; align-items: start; column-gap: 24px; }
-  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan) { grid-column: 1; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { --cr-columna: 1; display: grid; grid-template-columns: minmax(0, 1fr) var(--cr-costado); grid-template-rows: repeat(7, auto) 1fr; align-content: start; align-items: start; column-gap: 24px; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo > :not(.cr-ganan) { grid-column: var(--cr-columna, auto); }
   .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo > .cr-ganan { position: sticky; top: 0; grid-column: 2; grid-row: 1 / span 8; align-self: start; }
   .s-crear .cr-ganan > .s-ganan { --alto: var(--cr-costado); width: 100%; }
   .s-crear .cr-ganan > .s-ganan:not([style*="--n:1"]) { --n: 2 !important; }
@@ -308,7 +308,7 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear [data-paso="2"] .cr-r-dice strong { font-size: 26px; }
   /* El aire va en cada renglón y no en la grilla: las filas vacías sumaban el suyo igual. */
   .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { --aire: clamp(14px, 2.4vh, 26px); row-gap: 0; }
-  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan, .sr-only, .ccp-mano-marca) ~ :not(.cr-ganan, .sr-only, .ccp-mano-marca) { margin-top: var(--aire); }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo > :not(.cr-ganan, .sr-only, .ccp-mano-marca) ~ :not(.cr-ganan, .sr-only, .ccp-mano-marca) { margin-top: var(--aire, 0px); }
   .s-crear [data-paso="6"] .ccp-cuerpo:has(> .cr-ganan) { --aire: 10px; }
   /* La última fila va al medio, y todos entran enteros en el alto que queda entre la cabecera y el botón. */
   .s-crear .cr-ganan > :is([style*="--n:5"], [data-filas="2"]) { display: flex; flex-wrap: wrap; }

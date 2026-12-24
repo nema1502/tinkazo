@@ -1,6 +1,6 @@
 /**
- * La forma de los pagos clásicos que el portero paga: el pago de un premio y el retiro, cada uno con su costo. Es el lector de
- * pagos, y es puro: lee un sobre firmado y dice si tiene exactamente la forma de una de las dos. No tiene red, ni reloj, ni cuentas
+ * La forma de los pagos clásicos que el portero paga: el pago de un premio y el retiro, cada uno con su costo, y la compra. Es el
+ * lector de pagos, y es puro: lee un sobre firmado y dice si tiene exactamente la forma de una de las tres. No tiene red, ni reloj, ni cuentas
  * guardadas: lo que necesita de afuera (la hora, los firmantes de la cuenta) entra como argumento. Por eso se prueba
  * entero con sobres armados a propósito (`armar-pago.ts`).
  *
@@ -11,26 +11,32 @@
  *   1. `leerPago`: la forma del sobre. Sin reloj ni cuentas. Devuelve el hash apenas el sobre se pudo leer.
  *   2. `ventanaDelPago`: que no haya vencido ni venza demasiado lejos. Se corre después de buscar el hash.
  *   3. `firmasDelPago`: que las firmas lleguen al umbral de la cuenta. También después de buscar el hash.
+ * Y una más, solo para la compra: `ordenDelPago`, que la orden de su nota esté viva y le falte justo ese monto.
  *
- * Las dos formas llevan dos `payment` de USDC de Circle, en un orden fijo: el primero a otra cuenta G (quien gana o quien
+ * **La compra** paga una orden de la venta y es la única con un solo pago: de USDC de Circle, a la cuenta de cobros, con la nota de
+ * texto `tk:o:<id>` escrita exacta. No lleva costo.
+ *
+ * El premio y el retiro llevan dos `payment` de USDC de Circle, en un orden fijo: el primero a otra cuenta G (quien gana o quien
  * recibe) y el segundo a la cuenta de cobros por el costo exacto. Lo que las separa es la nota:
- *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero, y es el mismo
- *     que el de un retiro y que el del envío de cada premio de una campaña.
+ *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero.
  *   - retiro: sin una nota que se lea como una orden ni que empiece con `tk:`.
+ * Cada forma tiene su costo. El premio de una campaña sale por la forma retiro, porque no tiene un sorteo del contrato que comprobar, y
+ * lleva el costo de un premio: por eso un retiro vale también con ese, exacto. Un premio nunca vale con el costo de un retiro. Mientras
+ * dura un cambio vale además el de antes, exacto, en las dos.
  * Un envío con un solo pago no trae su costo y se rechaza (`sin-costo`): si el pago no entra, el costo tampoco, y nunca sale
- * un premio sin él. En las dos: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna
+ * un premio sin él. En las tres: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna
  * operación con origen propio, solo condiciones de tiempo, sin datos de Soroban y una comisión declarada de 1000 por
  * operación como mucho.
  *
  * Lo que este archivo no mira, porque pide la red: la existencia de las cuentas, sus líneas y sus saldos, que el sorteo
- * del premio exista y sea de quien paga, y los topes.
+ * del premio exista y sea de quien paga, qué dice la orden de una compra, y los topes.
  */
 import { StrKey, hash, xdr } from "@stellar/stellar-sdk/base";
-import { EMISOR_USDC, ordenDeNota, sinSeparadores } from "./cobros";
+import { EMISOR_USDC, notaDe, ordenDeNota, sinSeparadores } from "./cobros";
 import { type Autoridad, pesoDeLasFirmas } from "./lista-blanca";
 import { leerNumeroDeSorteo } from "./sorteadora";
 
-export type FormaDePago = "premio" | "retiro";
+export type FormaDePago = "premio" | "retiro" | "compra";
 
 /** Lo más que se acepta declarar de comisión por operación, en stroops. Es menos que la oferta del envoltorio. */
 export const COMISION_MAXIMA_POR_OPERACION = 1000;
@@ -75,6 +81,7 @@ export type RazonDePago =
   | "costo-destino"
   | "costo-monto"
   | "nota"
+  | "orden"
   | "fee-alta"
   | "firma";
 
@@ -83,13 +90,17 @@ export interface ReglasDePago {
   passphrase: string;
   /** La forma que dice el pedido: tiene que coincidir con lo que trae el sobre. */
   forma: FormaDePago;
-  /** La cuenta de cobros (G…), o null si no está cargada: sin ella no hay ni premio ni retiro. */
+  /** La cuenta de cobros (G…), o null si no está cargada: sin ella no hay pago de ninguna forma. */
   cuentaCobros: string | null;
   /**
-   * El costo exacto de cada envío, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay ni premio ni retiro.
-   * Es el mismo en las dos formas (`COSTO_RETIRO`).
+   * El costo exacto de esta forma, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay ni premio ni
+   * retiro. La compra no lleva costo y no lo mira.
    */
   costo: number | null;
+  /** El costo de antes, que se acepta también mientras dura un cambio (`COSTO_RETIRO_ANTES`). Sin él, o null, vale solo `costo`. */
+  costoAntes?: number | null;
+  /** Solo en un retiro: lo que cuesta mandar un premio, que se acepta también (el envío de una campaña). Sin él, o null, no hay otro. */
+  costoDeUnEnvio?: number | null;
   /** Las cuentas del portero que hay: la que paga las comisiones, la sorteadora y la de cobros. Ninguna puede ser el origen. */
   cuentasDelPortero: readonly string[];
 }
@@ -121,6 +132,14 @@ export interface PagoLeido {
   feeDeclarado: number;
   /** En el premio, lo que dice su nota y adónde va. En el retiro, null. */
   premio: { sorteo: string; puesto: number; destino: string } | null;
+  /** Solo en la compra: el id de la orden que nombra su nota. */
+  orden?: string;
+}
+
+/** Lo que se sabe de una orden al pagarla: cómo está y lo que le falta, en diezmillonésimas de USDC. Nunca de quién es. */
+export interface OrdenDeCompra {
+  estado: "viva" | "vencida" | "cerrada" | "pagada";
+  falta: number;
 }
 
 export interface RechazoDePago {
@@ -237,6 +256,15 @@ function esUsdcDeCircle(activo: xdr.Asset): boolean {
   return iguales(assetCode.value, CODIGO_USDC) && iguales(issuer.ed25519.value, EMISOR_EN_BYTES);
 }
 
+/** La orden que nombra la nota de una compra, o null si no está escrita exacta: `tk:o:` y el id, en mayúsculas y sin nada más. */
+function ordenDeCompra(nota: NotaDePago): string | null {
+  if (nota.tipo !== "texto") {
+    return null;
+  }
+  const id = ordenDeNota({ tipo: "texto", valor: nota.valor });
+  return id !== null && notaDe(id) === nota.valor ? id : null;
+}
+
 type Rechazar = (razon: RazonDePago, detalle: string) => RechazoDePago;
 type LecturaDeSalidas = { ok: true; salidas: SalidaDePago[] } | RechazoDePago;
 
@@ -283,6 +311,15 @@ function leerSalidas(ops: readonly xdr.Operation[], cuenta: string, reglas: Regl
     }
   }
   return { ok: true, salidas: pagos.map((p, i) => ({ destino: destinos[i] as string, monto: p.amount })) };
+}
+
+/**
+ * Si ese costo es, exacto, otro de los que se aceptan: el de antes de un cambio o, en un retiro, el de mandar un premio. Uno del medio
+ * no vale nunca.
+ */
+function esOtroQueVale(monto: bigint, reglas: ReglasDePago): boolean {
+  const otros = [reglas.costoAntes ?? null, reglas.forma === "retiro" ? (reglas.costoDeUnEnvio ?? null) : null];
+  return otros.some((c) => c !== null && Number.isSafeInteger(c) && c > 0 && monto === BigInt(c));
 }
 
 /**
@@ -343,13 +380,14 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
     return no("ventana", "sin-limite");
   }
 
-  // Las dos formas llevan dos pagos: el de la persona y el costo. Uno solo es un envío sin su costo, que no sale nunca: ni el
-  // premio de antes, que no lo traía, ni un retiro sin costo.
+  // El premio y el retiro llevan dos pagos: el de la persona y el costo. Uno solo es un envío sin su costo, que no sale nunca: ni
+  // el premio de antes, que no lo traía, ni un retiro sin costo. La compra lleva uno solo.
+  const esCompra = reglas.forma === "compra";
   const cantidad = t.operations.length;
-  if (cantidad === 1) {
+  if (cantidad === 1 && !esCompra) {
     return no("sin-costo", reglas.forma);
   }
-  if (cantidad !== 2) {
+  if (cantidad !== (esCompra ? 1 : 2)) {
     return no("operaciones", String(cantidad));
   }
 
@@ -375,7 +413,17 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
     return no("nota", "tipo");
   }
 
-  // Las dos formas: primero lo de la persona, que no va a cobros, y después el costo exacto a cobros. Sin cobros o sin costo
+  const comun = { forma: reglas.forma, hash: hashDelPago, cuenta, salidas, nota, venceS: Number(maxTime), feeDeclarado: t.fee };
+  if (esCompra) {
+    // La compra: todo a la cuenta de cobros, con la nota de su orden. Lo que dice la orden se mira después (`ordenDelPago`).
+    if (reglas.cuentaCobros === null || salidas[0]?.destino !== reglas.cuentaCobros) {
+      return no("destino-cobros", "otro");
+    }
+    const orden = ordenDeCompra(nota);
+    return orden === null ? no("nota", nota.tipo === "id" ? "numerica" : "compra") : { ok: true, pago: { ...comun, premio: null, orden } };
+  }
+
+  // El premio y el retiro: primero lo de la persona, que no va a cobros, y después el costo exacto a cobros. Sin cobros o sin costo
   // no hay envío. Una sola transacción: si el pago a la persona no entra, el costo tampoco.
   if (reglas.cuentaCobros === null || reglas.costo === null || !Number.isSafeInteger(reglas.costo)) {
     return no("costo-destino", "sin-configurar");
@@ -387,7 +435,7 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
   if (costo.destino !== reglas.cuentaCobros) {
     return no("costo-destino", "segunda");
   }
-  if (costo.monto !== BigInt(reglas.costo)) {
+  if (costo.monto !== BigInt(reglas.costo) && !esOtroQueVale(costo.monto, reglas)) {
     return no("costo-monto", "segunda");
   }
 
@@ -404,10 +452,25 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
     return no("nota", "retiro");
   }
 
-  return {
-    ok: true,
-    pago: { forma: reglas.forma, hash: hashDelPago, cuenta, salidas, nota, venceS: Number(maxTime), feeDeclarado: t.fee, premio },
-  };
+  return { ok: true, pago: { ...comun, premio } };
+}
+
+/**
+ * Una compra ya leída, contra su orden: que exista, que siga viva y que el pago sea justo lo que le falta. Va aparte de `leerPago`
+ * para que el reenvío de una compra que ya entró se conteste por su estado, y no porque su orden ya figura pagada.
+ */
+export function ordenDelPago(pago: PagoLeido, orden: OrdenDeCompra | null): VeredictoDePago {
+  if (orden === null) {
+    return rechazo(pago.hash, "orden", "no-existe");
+  }
+  if (orden.estado !== "viva") {
+    return rechazo(pago.hash, "orden", orden.estado);
+  }
+  const monto = pago.salidas[0]?.monto;
+  if (!Number.isSafeInteger(orden.falta) || orden.falta <= 0 || monto !== BigInt(orden.falta)) {
+    return rechazo(pago.hash, "monto", "orden");
+  }
+  return { ok: true };
 }
 
 /**

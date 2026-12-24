@@ -26,6 +26,7 @@ import { type DependenciasDeComprado, MANEJADORES_DE_LO_COMPRADO } from "./compr
 import type { EnvLlave } from "./config-llave";
 import { type DependenciasDeCrear, crear } from "./crear";
 import { type DependenciasDeSellar, sellar, sello } from "./sellar";
+import { permiso } from "./permiso";
 import { emitirDesafio } from "./desafio";
 import { FrenoPorIp } from "./freno-por-hora";
 import type { OpcionesDeIdentidad } from "./identidad-google";
@@ -57,6 +58,9 @@ export interface PedidoLlave<R extends RutaLlave = RutaLlave> {
    */
   evento?: true;
 }
+
+/** El camino del permiso por horas (ruta 15): con `LLAVE_PERMISO` apagado contesta lo mismo que una ruta que no existe. */
+const CAMINO_DEL_PERMISO = `${PREFIJO_RUTAS}permiso`;
 
 /** Las tres claves de la identidad, como las lee el objeto de sus variables. Ninguna se guarda ni se anota. */
 export interface ClavesDeIdentidad {
@@ -118,7 +122,7 @@ export interface ContextoLlave {
 export type ManejadorLlave = (pedido: PedidoLlave, contexto: ContextoLlave) => Respuesta | Promise<Respuesta>;
 
 /** Las rutas con lógica: la identidad, la creación, el sello y su consulta, unir las cuentas de antes, y lo comprado y el cupón. */
-export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello, unir, ...MANEJADORES_DE_LO_COMPRADO });
+export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello, unir, permiso, ...MANEJADORES_DE_LO_COMPRADO });
 
 const ANFITRIONES_LOCALES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 /** Lo mismo que contesta hoy el portero a una ruta que no existe. */
@@ -261,10 +265,12 @@ export async function atenderLlave(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(PREFIJO_RUTAS)) return null;
-  if (!llaveAtiende(leerConfig(env), url.hostname)) return null;
+  const cfg = leerConfig(env);
+  if (!llaveAtiende(cfg, url.hostname)) return null;
   const origen = request.headers.get("Origin");
   const cabeceras = cors(origen, false, true);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
+  if (url.pathname === CAMINO_DEL_PERMISO && !cfg.llave.permiso) return json(noExiste().cuerpo, 404, cabeceras);
   const largo = request.headers.get("Content-Length");
   const encabezado = revisarEncabezado(
     { metodo: request.method, camino: url.pathname, origen, autorizacion: request.headers.get("Authorization"), largoDeclarado: largo !== null && /^\d{1,12}$/.test(largo) ? Number(largo) : null },
@@ -290,6 +296,11 @@ export async function atenderLlave(
     if (encabezado.ruta === "estado" && url.searchParams.get("evento") === "1") pedidoLlave.evento = true;
     // Lo que se atiende (14): lo que este nodo recuerda, sin llegar al objeto cada vez.
     const r = encabezado.ruta === "comprado" ? await loCompradoDe(() => objeto()(pedidoLlave), reloj) : await objeto()(pedidoLlave);
+    // Si se atiende el permiso por horas, solo a quien lo pregunta: un sitio de antes no acepta un campo que no conoce.
+    if (encabezado.ruta === "comprado" && r.cuerpo.permiso !== undefined && url.searchParams.get("permiso") !== "1") {
+      const { permiso: _permiso, permisoSinLugar: _lugar, ...deSiempre } = r.cuerpo;
+      return json(deSiempre, r.estado, cabeceras);
+    }
     return json(r.cuerpo, r.estado, cabeceras);
   } catch (e) {
     // Solo el nombre del error: el mensaje podría llevar algo del pedido.

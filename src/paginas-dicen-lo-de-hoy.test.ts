@@ -34,8 +34,9 @@ describe("entrar con Google en el modo Oficial", () => {
     expect(en.tmQ4B).toContain(`If you sign up for a campaign with just Google, they go to our service, which may store them, as the box ${texto("en", "tmGoogleT")} explains.`);
     for (const l of IDIOMAS) for (const k of ["tmQ4B", "cfG4b"] as const) expect(TEXTOS_MODO_OFICIAL[l][k], `${l} ${k}`).not.toMatch(/para una campaña|for a campaign, a team/);
     // Así es en el código: la campaña de personas va por su conexión, que no carga nada del proveedor. Si eso cambia, cambia la frase.
-    expect(leer("src/participar.ts")).toMatch(/if \(campana\.identidad === "persona"\) \{\s*void montarDePersona\(campana, enlace, montaje\);\s*return;/);
-    expect(leer("src/participar.ts")).toContain('persona = await import("./campana/conectar-persona");');
+    expect(leer("src/participar.ts")).toContain('if (campana.identidad === "persona") return montarDePersona(campana, enlace, montaje);');
+    expect(leer("src/participar.ts")).toMatch(/const bajarLaDePersona = [^\n]*=> import\("\.\/campana\/conectar-persona"\);/);
+    expect(leer("src/participar.ts")).toContain("const persona = await bajarLaDePersona();");
     for (const f of ["conectar-persona", "google"]) expect(leer(`src/campana/${f}.ts`), f).not.toContain("wallet-pollar");
   });
 

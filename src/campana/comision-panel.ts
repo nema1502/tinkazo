@@ -82,6 +82,8 @@ export interface EntradaDeComision {
   /** Lo que tiene que llegar a la cuenta de Tinkazo para dar por pagado: la comisión menos el costo del retiro. */
   umbral: bigint;
   costo: bigint;
+  /** Solo mientras cambia el costo: el de ahora, con que sale el pago, si `costo` es el de antes. */
+  costoDeAhora?: bigint;
   portero: PorteroDeComision;
   /** Cuántos intentos seguidos no salieron: con dos, ya no se invita a pagar con la cuenta. */
   rechazos: number;
@@ -95,12 +97,13 @@ export const ENVIOS_POR_DIA = 10;
 
 /**
  * Lo que sale de la cuenta con un pago nuevo. Sin nada llegado, la comisión entera. Con una parte ya llegada, lo que falta
- * más el costo del retiro, y solo si lo que falta es de 1 dólar o más (el retiro no arma un pago de menos): si no, `null`.
+ * más el costo del retiro, y solo si con eso llega 1 dólar o más (el retiro no arma un pago de menos): si no, `null`. Mientras cambia
+ * el costo, lo que llega se cuenta con el de ahora, que es con el que sale el pago.
  */
-export function loQueSale(e: Pick<EntradaDeComision, "comision" | "umbral" | "costo">, llegado: bigint): bigint | null {
+export function loQueSale(e: Pick<EntradaDeComision, "comision" | "umbral" | "costo" | "costoDeAhora">, llegado: bigint): bigint | null {
   if (llegado <= 0n) return e.comision;
-  const resto = e.umbral - llegado;
-  return resto >= DOLAR ? resto + e.costo : null;
+  const sale = e.umbral - llegado + e.costo;
+  return sale - (e.costoDeAhora ?? e.costo) >= DOLAR ? sale : null;
 }
 
 /** El orden importa: lo que ya pasó le gana a lo que se puede hacer. */

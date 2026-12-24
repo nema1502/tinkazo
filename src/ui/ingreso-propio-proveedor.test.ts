@@ -542,6 +542,34 @@ describe("pagar un premio con la cuenta del proveedor guardada en el navegador",
     expect(h.activa).toBeNull();
   });
 
+  it("elegir la cuenta para ver los dólares, y volver sola a la sesión propia (#725)", async () => {
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+    const ui = await cargar();
+    const { elegirLaQuePagaYVolver, volverALaPropia } = await import("./cuenta-que-paga");
+    expect(await elegirLaQuePagaYVolver()).toBe(G);
+    expect(ui.currentSession()?.address).toBe(G);
+    // Es ir y volver: al recargar en el medio entra la propia.
+    expect(localStorage.getItem(MARCA)).toBeNull();
+    volverALaPropia();
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    expect(h.retomaCon).toEqual({ sinOfrecer: true });
+    expect(localStorage.getItem(CLAVE_PROPIA)).not.toBeNull();
+  });
+
+  it("si cierra Google al elegirla sigue en la suya, y con la compra apagada no hay cómo pedirlo (#725)", async () => {
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+    const apagada = await cargar();
+    expect(await (await import("./cuenta-que-paga")).elegirLaQuePagaYVolver()).toBeNull();
+    expect(apagada.currentSession()?.label).toBe("Tinkazo");
+    vi.resetModules();
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    h.entra = false;
+    const ui = await cargar();
+    expect(await (await import("./cuenta-que-paga")).elegirLaQuePagaYVolver()).toBeNull();
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+  });
+
   it("sin la cuenta del proveedor guardada no hay nada que retomar", async () => {
     localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
     const ui = await cargar();

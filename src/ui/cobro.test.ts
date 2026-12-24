@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claveDeCobrar } from "../campana/cuenta-del-premio";
+import { dejarLaDeQuienVolvio, quedaSuCuenta } from "../campana/celular-prestado";
 import { claveDeMemoria } from "../campana/memoria";
 import { llaveDelCelular } from "../equipos/celular";
 import { horaTexto } from "../campana/formato";
@@ -16,14 +17,23 @@ const h = vi.hoisted(() => ({
   permitir: vi.fn(),
   cerrarSesion: vi.fn(async () => undefined),
   mandar: vi.fn(async (_t: string): Promise<string | null> => "whatsapp"),
+  /** El token de la sesión del proveedor, o `undefined` si la cuenta no es de las que lo dan. */
+  sesion: undefined as string | null | undefined,
+  /** Quién está adentro ahora. Sin nadie, `null`. */
+  adentro: undefined as string | null | undefined,
 }));
-vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: CUENTA, name: "Ana Rojas" }), cerrarSesion: h.cerrarSesion }));
+vi.mock("../stellar/wallet-lite", async (orig) => ({
+  ...(await orig<typeof import("../stellar/wallet-lite")>()),
+  activeWallet: () => (h.sesion === undefined ? null : { tokenDeSesion: async () => h.sesion }),
+}));
+vi.mock("./wallet-ui", () => ({ currentSession: () => (h.adentro === null ? null : { address: h.adentro ?? CUENTA, name: "Ana Rojas" }), cerrarSesion: h.cerrarSesion }));
 vi.mock("./cuenta-lista-flujo", () => ({ permitirPasoDelPremio: h.permitir }));
 vi.mock("./saldo", () => ({ abrirSaldo: h.abrirSaldo }));
 vi.mock("./mandar", () => ({ mandarTexto: h.mandar }));
 vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "https://sala.example.org" }));
 
-import { TEXTOS_DEL_COBRO, cobrarElPremio } from "./cobro";
+import { MIRAR_EL_CODIGO_MS, TEXTOS_DEL_COBRO, cobrarElPremio } from "./cobro";
+import { guardarLosQueEsperan, losQueEsperanA } from "./premio-esperando-guardado";
 
 const CUENTA = `G${"A".repeat(55)}`;
 const SALA = "AbCd1234";
@@ -56,6 +66,8 @@ beforeEach(() => {
   localStorage.clear();
   pedidos.length = 0;
   respuestas = [];
+  h.sesion = undefined;
+  h.adentro = undefined;
   setLang("es");
   history.replaceState(null, "", `/?red=oficial&premio=1&cobrar=${SALA}`);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -66,6 +78,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  // Una ventana con el código que queda abierta sigue mirando si ya lo escribieron, y le sacaría la respuesta a la prueba que sigue.
+  for (const x of document.querySelectorAll<HTMLButtonElement>('[data-dlg="x"]')) x.click();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -334,6 +348,324 @@ describe("Recibir mi premio", () => {
     await vi.waitFor(() => expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true }));
     expect(pedidos.map((p) => p.cuerpo)).toEqual([{ llave }]);
     expect(new URLSearchParams(location.search).get("cobrar")).toBe(SALA);
+  });
+
+  describe("con la sesión con que entró, donde la sala sabe de quién es el premio (issue 848)", () => {
+    const SESION = "aaa.bbb.ccc";
+    beforeEach(() => {
+      h.sesion = SESION;
+    });
+
+    it("la guarda sola, sin preguntar si es suya, sin la llave del celular ni la clave del evento en la dirección", async () => {
+      guardarLosQueEsperan(CUENTA, [{ sala: SALA, empresa: "Casa Andina", hasta: Date.now() + 60_000 }]);
+      respuestas = [premio({ cuenta: CUENTA })];
+      await cobrarElPremio(SALA, CUENTA, null);
+      expect(document.querySelector(".dlg-card")).toBeNull();
+      expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: CUENTA }]);
+      expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: TEXTOS_DEL_COBRO.es.ok });
+      expect(location.search).toBe("?red=oficial");
+      // La página de entrada deja de ofrecérselo.
+      expect(losQueEsperanA(CUENTA, Date.now())).toEqual([]);
+    });
+
+    it("con otro correo no queda nada guardado y dice con cuál entrar, tapado, con el botón para entrar con esa", async () => {
+      const llave = llaveDelCelular(SALA);
+      const contesta = (x: object): Response => new Response(JSON.stringify({ error: "otro-correo", ...x }), { status: 409 });
+      for (const [x, dice] of [
+        [{ con: "n...@example.org" }, "Entrá con la cuenta con la que te anotaste, n...@example.org."],
+        [{}, "Entrá con la cuenta con la que te anotaste."],
+      ] as const) {
+        document.body.innerHTML = "";
+        pedidos.length = 0;
+        h.cerrarSesion.mockClear();
+        respuestas = [contesta(x)];
+        void cobrarElPremio(SALA, CUENTA, CLAVE);
+        await vi.waitFor(() => expect(texto()).toBe(dice));
+        expect([...document.querySelectorAll<HTMLElement>("button[data-cobro]")].map((b) => b.textContent)).toEqual(["Entrar con esa cuenta"]);
+        await tocar("esa");
+        await vi.waitFor(() => expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true }));
+        expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: CUENTA, celular: llave }]);
+        expect(h.abrirSaldo).not.toHaveBeenCalled();
+        // La recarga vuelve a este mismo premio.
+        expect(new URLSearchParams(location.search).get("cobrar")).toBe(SALA);
+      }
+    });
+
+    it("si cierra esa ventana, Recibir mi premio queda a mano", async () => {
+      respuestas = [no("otro-correo")];
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(texto()).not.toBe(""));
+      document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+      await fin;
+      expect(document.querySelector('[data-cobro="oferta"]')).not.toBeNull();
+    });
+
+    it("si ya se lo están mandando lee de nuevo y dice a dónde va", async () => {
+      respuestas = [no("en-camino"), premio({ estado: "apartado", destino: CUENTA })];
+      await cobrarElPremio(SALA, CUENTA);
+      expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: CUENTA }, { sesion: SESION }]);
+      expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: TEXTOS_DEL_COBRO.es.sale });
+    });
+
+    it("a quien ya cobró, cuando la sala olvidó a qué cuenta fue, le dice que salió, sin tono de error ni pedirle un código que no ve", async () => {
+      respuestas = [no("en-camino"), premio({ estado: "mandado", salio: true })];
+      await cobrarElPremio(SALA, CUENTA);
+      expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: "Tu premio ya se mandó. Si no lo ves en esta cuenta, lo recibiste en otra." });
+      expect(location.search).toBe("?red=oficial");
+    });
+
+    it("si no se pudo comprobar su sesión sigue por el celular donde se anotó, y solo si tampoco alcanza ofrece probar de nuevo", async () => {
+      const llave = llaveDelCelular(SALA);
+      for (const [motivo, estado] of [["pollar", 502], ["sesion", 401], ["rechazos", 429], ["cupo-conexion", 429]] as const) {
+        document.body.innerHTML = "";
+        pedidos.length = 0;
+        h.abrirSaldo.mockClear();
+        respuestas = [no(motivo, estado), await libre(), conCuenta()];
+        const fin = cobrarElPremio(SALA, CUENTA, CLAVE);
+        await tocar("si");
+        await fin;
+        expect(pedidos.slice(1).map((p) => p.cuerpo), motivo).toEqual([{ llave }, { llave, cuenta: CUENTA }]);
+        expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO });
+      }
+      // Sin la llave de ningún celular tampoco queda sin camino.
+      document.body.innerHTML = "";
+      localStorage.clear();
+      respuestas = [no("pollar", 502)];
+      void cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(texto()).toBe(TEXTOS_DEL_COBRO.es.sinCorreo));
+    });
+
+    it("con una billetera de afuera, y con dueña anotada, dice que se entra con Google y no que la cuenta es de otra persona", async () => {
+      h.sesion = undefined;
+      llaveDelCelular(SALA);
+      respuestas = [await libre(), new Response(JSON.stringify({ error: "otro-correo", con: "n...@example.org" }), { status: 409 })];
+      void cobrarElPremio(SALA, CUENTA, CLAVE);
+      await tocar("si");
+      await vi.waitFor(() => expect(texto()).toBe("Este premio se recibe entrando con Google. Usá la cuenta con la que te anotaste, n...@example.org."));
+      await tocar("esa");
+      await vi.waitFor(() => expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true }));
+    });
+
+    it("en el celular de otra persona, donde alguien volvió a lo suyo, queda anotado que abrió su cuenta ahí", async () => {
+      respuestas = [premio({ cuenta: CUENTA })];
+      await cobrarElPremio(SALA, CUENTA);
+      expect(quedaSuCuenta(localStorage, SALA)).toBe(false);
+      dejarLaDeQuienVolvio(localStorage, SALA, "L".repeat(22));
+      respuestas = [premio({ cuenta: CUENTA })];
+      await cobrarElPremio(SALA, CUENTA);
+      expect(quedaSuCuenta(localStorage, SALA)).toBe(true);
+    });
+
+    it("si falta que vean su código lo muestra con quién tiene que verlo, y el premio sigue esperando", async () => {
+      guardarLosQueEsperan(CUENTA, [{ sala: SALA, empresa: "Chocolates Sur", hasta: Date.now() + 60_000 }]);
+      respuestas = [premio({ cuenta: CUENTA, codigo: "0427", empresa: "Chocolates Sur" })];
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(texto()).toContain("Tu cuenta quedó guardada. Mostrale o decile este código a Chocolates Sur y te manda el premio."));
+      const codigo = document.querySelector(".cobro-codigo");
+      expect(codigo?.textContent).toBe("0427");
+      expect(codigo?.getAttribute("aria-label")).toBe("0 4 2 7");
+      expect(document.querySelector(".dlg-card")?.getAttribute("aria-describedby")).toContain(codigo?.id);
+      expect(losQueEsperanA(CUENTA, Date.now())).toEqual([expect.objectContaining({ sala: SALA, falta: "codigo" })]);
+      // Hasta que toca, una recarga lo vuelve a mostrar.
+      expect(location.search).toContain(`cobrar=${SALA}`);
+      // Ningún botón tiene el foco: Enter no saca el código de la pantalla.
+      expect(document.activeElement).toBe(document.querySelector(".dlg-card"));
+      expect(document.querySelector(".dlg-pie .primary")).toBeNull();
+      await tocar("ver");
+      await fin;
+      expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, {});
+      expect(losQueEsperanA(CUENTA, Date.now())).toHaveLength(1);
+    });
+
+    it("cerrar el código, o ir a ver sus dólares digitales, no lo pierde: queda a mano Ver mi código, y una recarga lo vuelve a mostrar", async () => {
+      const oferta = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-cobro="oferta"]')];
+      const conCodigo = (): Response => premio({ cuenta: CUENTA, codigo: "0427", empresa: "Chocolates Sur" });
+      respuestas = [conCodigo()];
+      let fin = cobrarElPremio(SALA, CUENTA);
+      for (const cierra of ["x", "ver", "x"]) {
+        await vi.waitFor(() => expect(document.querySelector(".cobro-codigo")?.textContent).toBe("0427"));
+        if (cierra === "x") document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+        else await tocar("ver");
+        await fin;
+        expect(document.querySelector(".cobro-codigo")).toBeNull();
+        expect(oferta().map((o) => o.textContent)).toEqual(["Falta que Chocolates Sur vea tu código.Ver mi código"]);
+        expect(location.search).toContain(`cobrar=${SALA}`);
+        respuestas = [conCodigo()];
+        fin = Promise.resolve();
+        oferta()[0]?.querySelector("button")?.click();
+        expect(oferta()).toEqual([]);
+      }
+      // La última queda abierta: se espera a que esté para que el final de la prueba la cierre, y no siga preguntando en la que viene.
+      await vi.waitFor(() => expect(document.querySelector(".cobro-codigo")).not.toBeNull());
+    });
+
+    it("si salió y entró con otra cuenta, el botón que quedó abajo recibe con la de ahora, y no deja la de antes", async () => {
+      const oferta = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-cobro="oferta"]');
+      const cambia = (cuenta: string | null): void => {
+        h.adentro = cuenta;
+        document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: cuenta }));
+      };
+      respuestas = [premio({ cuenta: CUENTA, codigo: "0427", empresa: "Chocolates Sur" })];
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(document.querySelector(".cobro-codigo")).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+      await fin;
+      expect(oferta()?.textContent).toBe("Falta que Chocolates Sur vea tu código.Ver mi código");
+      // Lo que decía era de la cuenta que salió.
+      cambia(OTRA);
+      expect(oferta()?.textContent).toBe("Tu premio todavía no tiene dónde llegar.Recibir mi premio");
+      cambia(CUENTA);
+      expect(oferta()?.textContent).toBe("Falta que Chocolates Sur vea tu código.Ver mi código");
+      cambia(OTRA);
+      respuestas = [premio({ cuenta: OTRA })];
+      oferta()?.querySelector("button")?.click();
+      await vi.waitFor(() => expect(h.abrirSaldo).toHaveBeenCalledWith({ address: OTRA }, {}, { dicho: TEXTOS_DEL_COBRO.es.ok }));
+      expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: CUENTA }, { sesion: SESION, cuenta: OTRA }]);
+      expect(oferta()).toBeNull();
+    });
+
+    it("si recibe por otro camino con la cuenta de ahora, el botón que había quedado se va", async () => {
+      respuestas = [null];
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(document.querySelector(".dlg-card")).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+      await fin;
+      expect(document.querySelector('[data-cobro="oferta"]')).not.toBeNull();
+      h.adentro = OTRA;
+      respuestas = [premio({ cuenta: OTRA })];
+      await cobrarElPremio(SALA, OTRA);
+      expect(document.querySelector('[data-cobro="oferta"]')).toBeNull();
+    });
+
+    it("con la sesión de otra persona no manda la cuenta que tenía de antes", async () => {
+      h.adentro = OTRA;
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(texto()).toContain("No pudimos comprobar el correo de tu cuenta y no guardamos nada."));
+      expect(pedidos).toEqual([]);
+      respuestas = [premio({ cuenta: OTRA })];
+      await tocar("probar");
+      await fin;
+      expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: OTRA }]);
+    });
+
+    it("con el código a la vista se entera sola de que ya lo escribieron, o de que ya se lo mandaron, y sigue sin que toque nada", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        const casos = [
+          [premio({ cuenta: CUENTA }), { dicho: TEXTOS_DEL_COBRO.es.ok }],
+          [premio({ cuenta: CUENTA, estado: "mandado", destino: CUENTA }), { dicho: TEXTOS_DEL_COBRO.es.salio }],
+        ] as const;
+        for (const [despues, dicho] of casos) {
+          document.body.innerHTML = "";
+          pedidos.length = 0;
+          h.abrirSaldo.mockClear();
+          history.replaceState(null, "", `/?red=oficial&premio=1&cobrar=${SALA}`);
+          const conCodigo = (): Response => premio({ cuenta: CUENTA, codigo: "0427", empresa: "Chocolates Sur" });
+          // Todavía no, sin red, una respuesta que no dice nada, y recién ahí.
+          respuestas = [conCodigo(), conCodigo(), null, no("pollar", 502), despues];
+          const fin = cobrarElPremio(SALA, CUENTA);
+          await vi.waitFor(() => expect(document.querySelector(".cobro-codigo")).not.toBeNull());
+          for (let i = 0; i < 3; i++) {
+            await vi.advanceTimersByTimeAsync(MIRAR_EL_CODIGO_MS);
+            expect(document.querySelector(".cobro-codigo")).not.toBeNull();
+          }
+          await vi.advanceTimersByTimeAsync(MIRAR_EL_CODIGO_MS);
+          await fin;
+          // Solo miró: la cuenta se dejó una vez.
+          expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: SESION, cuenta: CUENTA }, ...Array.from({ length: 4 }, () => ({ sesion: SESION }))]);
+          expect(document.querySelector(".dlg-card")).toBeNull();
+          expect(document.querySelector('[data-cobro="oferta"]')).toBeNull();
+          expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, dicho);
+          expect(location.search).toBe("?red=oficial");
+          // Con la ventana cerrada no pregunta más.
+          await vi.advanceTimersByTimeAsync(4 * MIRAR_EL_CODIGO_MS);
+          expect(pedidos).toHaveLength(5);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("con la página escondida no pregunta, y al volver pregunta en el momento", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      try {
+        respuestas = [premio({ cuenta: CUENTA, codigo: "0427" }), premio({ cuenta: CUENTA })];
+        const fin = cobrarElPremio(SALA, CUENTA);
+        await vi.waitFor(() => expect(document.querySelector(".cobro-codigo")).not.toBeNull());
+        await vi.advanceTimersByTimeAsync(5 * MIRAR_EL_CODIGO_MS);
+        expect(pedidos).toHaveLength(1);
+        visible.mockReturnValue("visible");
+        document.dispatchEvent(new Event("visibilitychange"));
+        await fin;
+        expect(pedidos).toHaveLength(2);
+        expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: TEXTOS_DEL_COBRO.es.ok });
+      } finally {
+        visible.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it("por el camino de la llave también lo muestra, y sin saber quién lo da dice quien organiza", async () => {
+      llaveDelCelular(SALA);
+      h.sesion = undefined;
+      respuestas = [await libre({ cuenta: CUENTA, codigo: "1234" })];
+      void cobrarElPremio(SALA, CUENTA, CLAVE);
+      await vi.waitFor(() => expect(texto()).toContain("este código a quien organiza"));
+      expect(document.querySelector(".cobro-codigo")?.textContent).toBe("1234");
+    });
+
+    it("si no se pudo saber su correo no la manda a entrar con otra cuenta: lo dice, y prueba de nuevo o manda su dirección", async () => {
+      for (const conLlave of [false, true]) {
+        document.body.innerHTML = "";
+        localStorage.clear();
+        if (conLlave) llaveDelCelular(SALA);
+        // Con la llave se intenta por ahí, y la sala dice que hace falta entrar con su correo.
+        respuestas = [no("sin-correo"), ...(conLlave ? [await libre(), new Response(JSON.stringify({ error: "otro-correo", con: "a...@example.org" }), { status: 409 })] : [])];
+        void cobrarElPremio(SALA, CUENTA, CLAVE);
+        if (conLlave) await tocar("si");
+        await vi.waitFor(() => expect(texto()).toContain("No pudimos comprobar el correo de tu cuenta y no guardamos nada."));
+        expect([...document.querySelectorAll<HTMLElement>("button[data-cobro]")].map((b) => b.dataset.cobro)).toEqual(["probar", "mandar", "otra"]);
+        respuestas = [conCuenta()];
+        await tocar("probar");
+        await vi.waitFor(() => expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO }));
+        h.abrirSaldo.mockClear();
+      }
+    });
+
+    it("sin conexión ofrece Probar de nuevo", async () => {
+      respuestas = [null, premio({ cuenta: CUENTA })];
+      const fin = cobrarElPremio(SALA, CUENTA);
+      await vi.waitFor(() => expect(texto()).toBe(TEXTOS_DEL_COBRO.es.red));
+      await tocar("probar");
+      await fin;
+      expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: TEXTOS_DEL_COBRO.es.ok });
+    });
+
+    it("donde la sala no sabe de quién es, o no lo atiende así, sigue el camino de la llave con su pregunta", async () => {
+      const llave = llaveDelCelular(SALA);
+      for (const [motivo, estado] of [["sin-dueno", 409], ["sin-correo", 409], ["forma", 400], ["apagada", 503]] as const) {
+        document.body.innerHTML = "";
+        pedidos.length = 0;
+        h.abrirSaldo.mockClear();
+        respuestas = [no(motivo, estado), await libre(), conCuenta()];
+        const fin = cobrarElPremio(SALA, CUENTA, CLAVE);
+        await tocar("si");
+        await fin;
+        expect(pedidos.slice(1).map((p) => p.cuerpo), motivo).toEqual([{ llave }, { llave, cuenta: CUENTA }]);
+        expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO });
+      }
+    });
+
+    it("si el token de su sesión no se pudo leer, y con dueña anotada, no la manda a entrar con la cuenta en la que ya está", async () => {
+      h.sesion = null;
+      llaveDelCelular(SALA);
+      respuestas = [await libre(), new Response(JSON.stringify({ error: "otro-correo", con: "n...@example.org" }), { status: 409 })];
+      void cobrarElPremio(SALA, CUENTA, CLAVE);
+      await tocar("si");
+      await vi.waitFor(() => expect(texto()).toBe(TEXTOS_DEL_COBRO.es.sinCorreo));
+      expect(h.abrirSaldo).not.toHaveBeenCalled();
+    });
   });
 
   it("los dos idiomas traen los mismos textos, con las mismas marcas", () => {

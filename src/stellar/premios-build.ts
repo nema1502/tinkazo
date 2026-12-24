@@ -29,6 +29,10 @@
  * `problemasDePagarConGoogle` frena el build con un valor que la dejaría apagada sin aviso y con lo que le falta o la
  * contradice: el voto por contenido, el modo premios, los premios pagados, la dirección del portero de la red principal
  * (que manda lo firmado) y la venta que paga con el saldo o con QR. Con la variable vacía o en `0` no mira nada más.
+ *
+ * Comprar eventos con Mis dólares (`VITE_COMPRA_CON_DOLARES=1`) no es pagar con el saldo: cada compra pasa por su propia regla
+ * (`motivoContraLaCompra`) y la manda el portero. Los tres controles de arriba la dejan pasar, y siguen frenando lo demás aunque esté
+ * prendida. `problemasDeComprarConDolares` dice lo que le falta para andar.
  */
 
 import { HOSTS_DEL_PORTERO_OFICIAL, esUrlDePorteroOficial } from "./alta-build";
@@ -275,12 +279,45 @@ export function problemasDePagarConGoogle(env: Record<string, string | undefined
   return problemas;
 }
 
+/**
+ * Lo que frena el build por comprar eventos con Mis dólares (`VITE_COMPRA_CON_DOLARES`, `compra-config.ts`). Devuelve lo que está mal, en
+ * español y sin los valores de las variables. Vacío: el entorno está bien.
+ *
+ * - Un valor que no es `1`, `0` ni vacío la dejaría apagada sin que nadie se enterara: no sale.
+ * - Con `1`, no sale sin lo que la regla necesita: el voto por contenido, el modo premios (donde se ven y se cargan los dólares), pagar con
+ *   Google (que deja cargarlos), la cuenta de cobros (el único destino que la regla deja pasar), el portero oficial, que la manda, y la
+ *   venta (`VITE_ALTA=1` y `VITE_ALTA_PAGO=1`).
+ */
+export function problemasDeComprarConDolares(env: Record<string, string | undefined>): string[] {
+  const valor = env.VITE_COMPRA_CON_DOLARES;
+  if (valor === undefined || valor.trim() === "" || valor === "0") return [];
+  if (valor !== "1") {
+    return ["VITE_COMPRA_CON_DOLARES solo acepta 1 o 0 (vacía es apagada): con otro valor la bandera queda apagada sin aviso."];
+  }
+  const problemas: string[] = [];
+  const pide = (bien: boolean, que: string): void => {
+    if (!bien) problemas.push(`VITE_COMPRA_CON_DOLARES=1 necesita ${que}`);
+  };
+  pide(env.VITE_ALTA === "1" && banderasDeVenta(env).pago, "VITE_ALTA=1 y VITE_ALTA_PAGO=1: sin la venta no hay nada que comprar.");
+  pide(env.VITE_VOTO_POR_CONTENIDO === "1", "VITE_VOTO_POR_CONTENIDO=1: sin el voto por contenido, la cuenta de Google firmaría la compra sin comprobar qué paga.");
+  pide(pideElModoPremios(env), "VITE_RAMPA=premios: las pantallas de ver y de cargar los dólares se arman sobre ese modo.");
+  pide(env.VITE_PAGAR_CON_GOOGLE === "1", "VITE_PAGAR_CON_GOOGLE=1: sin ella, a quien no le alcanza no tendría cómo cargar.");
+  pide(leerLaCuenta(env.VITE_RETIRO_CUENTA).tipo === "valida", "VITE_RETIRO_CUENTA: es la cuenta de cobros, el único destino que la regla de la compra deja pasar.");
+  pide(
+    esUrlDePorteroOficial((env.VITE_PATROCINIO_URL_MAINNET ?? "").trim().replace(/\/+$/, "")),
+    "VITE_PATROCINIO_URL_MAINNET con la dirección del portero de la red principal, que es quien manda la compra.",
+  );
+  return problemas;
+}
+
 /** Lo que el control de la comisión necesita de afuera del entorno: lo que dice el portero de la red principal. */
 export interface OpcionesDeLaComision {
   /** Las cuentas del portero (patrocinadora, cobros y sorteadora) de `workers/patrocinio/wrangler.toml`, o `null` si no se pudo leer. */
   cuentasDelPortero: string[] | null;
   /** El `COSTO_RETIRO` del portero en stroops, o `null` si no se pudo leer. */
   costoDelPortero: bigint | null;
+  /** El `COSTO_RETIRO_ANTES` del portero en stroops: mientras dura un cambio, también lo acepta. Sin él, o `null`, vale uno solo. */
+  costoDeAntesDelPortero?: bigint | null;
   /** Si el portero atiende retiros (`RETIROS` en `1`), o `null` si no se pudo leer. */
   retirosDelPortero: boolean | null;
 }
@@ -344,7 +381,7 @@ export function problemasDeLaComision(env: Record<string, string | undefined>, o
     if (opciones.costoDelPortero === null || opciones.retirosDelPortero === null) {
       problemas.push("No se pudo leer COSTO_RETIRO ni RETIROS de workers/patrocinio/wrangler.toml: sin ellos no se puede comprobar que el portero atienda el cobro.");
     } else {
-      if (opciones.costoDelPortero !== costoCobrado) {
+      if (opciones.costoDelPortero !== costoCobrado && (opciones.costoDeAntesDelPortero ?? null) !== costoCobrado) {
         problemas.push("El costo del retiro del sitio no es el COSTO_RETIRO del portero (workers/patrocinio/wrangler.toml): el portero rechazaría el cobro.");
       }
       if (!opciones.retirosDelPortero) {

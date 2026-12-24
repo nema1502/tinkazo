@@ -1,5 +1,5 @@
 import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalConEnvios } from "./campana/comision-cuenta";
-import { type Lang, getLang, textos } from "./idioma";
+import { type Lang, getLang } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
 
@@ -13,8 +13,8 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
  *
  * - `{p}`: el porcentaje (`2 %` o `2%`), en español con un espacio que no se parte entre el número y el signo.
  * - `{m}`: el mínimo, con dos decimales (`1,50` o `1.50`).
- * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`): el costo del retiro, que quien organiza paga
- *   encima de cada premio.
+ * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`), que quien organiza paga encima de cada
+ *   premio.
  * - `{r}`, `{n}` y `{u}`: el ejemplo, dicho con sus números: cuánto se reparte (`120`), en cuántos premios (`3`) y de cuánto cada
  *   uno (`40`).
  * - `{e}`: lo que carga quien organiza ese ejemplo (`123,90` o `123.90`): los premios, la comisión y el envío de cada premio,
@@ -22,7 +22,7 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
  *
  * Con la misma forma que el costo del retiro (`costo-del-retiro.ts`): sin la comisión configurada no se dice nada. Las páginas
  * traen su bloque dentro de un `<template data-con-comision>`, que no se ve ni lo lee un buscador mientras nadie lo ponga en
- * la página. No importa el diccionario entero (`i18n.ts`): lo usan también las páginas de lectura.
+ * la página (`plata-de-la-pagina.ts`). No importa el diccionario entero (`i18n.ts`): lo usan también las páginas de lectura.
  */
 
 /** El premio de cada persona en el ejemplo de los textos: 40 dólares digitales. */
@@ -60,14 +60,15 @@ export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unkn
   if (c === null) return null;
   const premios = premiosDelEjemplo();
   const comision = comisionDe(premios, c.pb, c.minimo);
+  const envio = c.costoPremio ?? c.costo;
   return {
     p: porcentajeEnTexto(c.pb, idioma).replace(" ", ESPACIO_DURO),
     m: dolaresEnTexto(c.minimo, idioma),
-    c: dolaresEnTexto(c.costo, idioma),
+    c: dolaresEnTexto(envio, idioma),
     r: (premios.reduce((a, b) => a + b, 0n) / DOLAR).toString(),
     n: String(PREMIOS_DEL_EJEMPLO),
     u: (PREMIO_DEL_EJEMPLO / DOLAR).toString(),
-    e: dolaresEnTexto(totalConEnvios(premios, comision, c.costo), idioma),
+    e: dolaresEnTexto(totalConEnvios(premios, comision, envio), idioma),
   };
 }
 
@@ -81,30 +82,4 @@ export function conLaComision(texto: string, c: TextoDeLaComision): string {
     .split("{n}").join(c.n)
     .split("{u}").join(c.u)
     .split("{e}").join(c.e);
-}
-
-/**
- * Pone en la página lo que dice la comisión. Cada `<template data-con-comision>` se cambia por lo que tiene adentro; en cada
- * texto (`data-i`) de un bloque marcado con `data-comision` va el del diccionario con sus marcadores cambiados; y un elemento
- * con `data-i-con-comision` pasa a usar esa otra clave (la respuesta de la página cambia cuando hay comisión). Sin comisión
- * (`null`) no hace nada y la página queda como si no existiera.
- *
- * Hay que volver a llamarla después de cada cambio de idioma: `setLang` escribe de nuevo el texto del diccionario, con sus
- * marcadores.
- */
-export function pintarLaComision(raiz: ParentNode, c: TextoDeLaComision | null = comisionTexto()): void {
-  if (c === null) return;
-  for (const molde of raiz.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")) {
-    molde.replaceWith(molde.content.cloneNode(true));
-  }
-  const dict = textos(getLang());
-  for (const el of raiz.querySelectorAll<HTMLElement>("[data-i-con-comision]")) {
-    const clave = el.dataset.iConComision ?? "";
-    if (typeof dict[clave] === "string") el.dataset.i = clave;
-  }
-  for (const el of raiz.querySelectorAll<HTMLElement>("[data-comision] [data-i], [data-comision][data-i], [data-i-con-comision]")) {
-    const v = dict[el.dataset.i ?? ""];
-    const base = typeof v === "string" ? v : (el.textContent ?? "");
-    el.textContent = conLaComision(base, c);
-  }
 }

@@ -185,7 +185,7 @@ export const currentSession = (): Session | null => session;
 // Con el ingreso propio (#557), quien decide si graba el sorteo el servicio sabe leer la sesión sin bajar esta página.
 if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) mirarLaSesionCon(currentSession, () => liteMod?.activeWallet() ?? null);
 // Y el panel de pagos del resultado sabe retomar, sin ventana, la cuenta del proveedor que paga (`cuenta-que-paga.ts`).
-if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana, volver: volverALaPropiaTrasPagar, soltar: soltarLaGuardadaParaElegir, esLaRetomada: (cuenta) => retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta, deQuien: (cuenta) => (retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta ? retomadaParaPagar.persona : null) });
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana, volver: volverALaPropiaTrasPagar, soltar: soltarLaGuardadaParaElegir, ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? { elegirYVolver: elegirParaVolver } : {}), esLaRetomada: (cuenta) => retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta, deQuien: (cuenta) => (retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta ? retomadaParaPagar.persona : null) });
 
 /**
  * El ingreso propio (`VITE_INGRESO_PROPIO`, #557), detrás del literal de la bandera: apagada, el armado borra todo esto y el sitio
@@ -399,6 +399,21 @@ function soltarLaGuardadaParaElegir(): void {
   if ((estaOcupada() || otraPestanaOcupada()) && anotarSalirPendiente().length > 0) return;
   for (const red of ["mainnet", "testnet"] as const) if (loadSessionKind(red) === "google") clearSessionKind(red);
   cerrarElProveedorDeEsteNavegador();
+}
+
+/**
+ * Ver o cargar los dólares desde la sesión propia (`cuenta-que-paga.ts`, #725): la persona elige su cuenta en Google, como en
+ * `seguirPorElProveedor`, pero sabiendo que vuelve. Queda como la retomada para pagar: `volverALaPropiaTrasPagar` trae la sesión propia, y
+ * al recargar también entra la propia.
+ */
+async function elegirParaVolver(): Promise<string | null> {
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") || !sesionPropiaAdentro() || conectando) return null;
+  const persona = session?.address ?? "";
+  await seguirPorElProveedor(true);
+  if (!session || sesionPropiaAdentro()) return null;
+  retomadaParaPagar = { cuenta: session.address, persona };
+  olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  return session.address;
 }
 
 /** El puente que usa el ingreso propio para tocar la página. */

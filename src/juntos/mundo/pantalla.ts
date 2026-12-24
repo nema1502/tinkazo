@@ -140,7 +140,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   dice.append(nota, arriba, titulo, laLista?.el ?? premios);
   capa.toggleAttribute("data-lista", laLista !== null);
 
-  const lado = nodo("div", "vp-qr"), qr = nodo("img"), pie = nodo("p"), escrito = boton("vp-enlace"), estado = nodo("p", "vp-estado");
+  const lado = nodo("div", "vp-qr"), qr = nodo("img", "vp-codigo"), pie = nodo("p", "vp-lema"), escrito = boton("vp-enlace"), estado = nodo("p", "vp-estado");
   qr.hidden = true;
   escrito.hidden = true;
   estado.setAttribute("role", "status");

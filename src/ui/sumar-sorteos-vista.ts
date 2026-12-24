@@ -1,8 +1,11 @@
 import { TEXTOS_ALTA } from "../alta-textos";
 import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { type IdiomaDeComprar, montoDicho, precioDicho, restarMonto, textoDeComprar } from "../comprar-textos";
 import { hablaDeEventos } from "../evento-cuenta";
 import { PALABRAS_DEL_EVENTO } from "../evento-textos";
-import { type Oferta, type ProductoALaVenta, cantidadInicial, cantidadesDe, precioVisible, varsDelProducto, varsDelTotal } from "../stellar/alta-oferta";
+import { type Oferta, type ProductoALaVenta, cantidadInicial, cantidadesDe, precioVisible, totalDe, varsDelProducto, varsDelTotal } from "../stellar/alta-oferta";
+import { cantidadConMisDolares, cantidadesConMisDolares } from "../stellar/compra-config";
+import { alcanza, faltaPara } from "../stellar/saldo-dolares";
 import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
 
 /**
@@ -25,7 +28,7 @@ import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
  */
 
 export type DesdeDeLaHoja = "sello" | "ficha" | "cuenta";
-export type FormaDeSumar = "regalo" | "dolares";
+export type FormaDeSumar = "regalo" | "mis-dolares" | "dolares";
 export type Idioma = "es" | "en";
 
 /** Lo que se sabe al pintar la hoja. */
@@ -58,6 +61,28 @@ export interface EntradaDeLaHoja {
    * ni contador, salvo que el acceso ya se sepa que no.
    */
   ventaEnCamino?: boolean;
+  /** Se puede comprar con Mis dólares (`VITE_COMPRA_CON_DOLARES`): va antes que las otras formas de pagar. Sin esto, nada cambia. */
+  misDolares?: LoDeMisDolares | null;
+  /**
+   * Todavía no se sabe si se puede comprar con Mis dólares, y la hoja ya se pinta con lo demás: su fila guarda el lugar, apagada. Cuando se
+   * sabe se prende ahí mismo, sin mover la elegida ni lo que está debajo.
+   */
+  misDolaresEnCamino?: boolean;
+  /** Lo que se vende y el acceso, para esa fila, si llegaron después de pintar. Sin esto, los de la hoja. */
+  ventaConDolares?: readonly [Oferta | null, boolean | null] | null;
+  /** La cantidad de esa fila, o `null` (lo menos que se compra así). */
+  cantidadConDolares?: number | null;
+}
+
+/** Lo que se sabe de los dólares de la persona al pintar la hoja. */
+export interface LoDeMisDolares {
+  /** Lo que tiene, con punto, o `null` si no se sabe: entonces no se dice. */
+  saldo: string | null;
+  /** Al confirmar se abre la ventana de Google. */
+  ventana: boolean;
+  correo: string;
+  /** Esta cuenta no paga de otra forma: Otra app no va. */
+  solo?: boolean;
 }
 
 export interface ContadorDeLaHoja {
@@ -75,6 +100,10 @@ export interface OpcionDeLaHoja {
   /** Lo que cuesta, a la derecha, o `null` (el regalo no tiene precio). */
   precio: string | null;
   contador: ContadorDeLaHoja | null;
+  /** Una línea debajo del contador: hasta cuándo vale, lo que tiene y lo que le queda. */
+  detalle?: string;
+  /** Solo guarda su lugar: todavía no se puede elegir. */
+  enCamino?: true;
 }
 
 export interface AlternativaDeLaHoja {
@@ -84,7 +113,7 @@ export interface AlternativaDeLaHoja {
 }
 
 export interface TeclaDeLaHoja {
-  accion: "regalo" | "pagar";
+  accion: "regalo" | "pagar" | "mis-dolares" | "cargar";
   icono: string;
   texto: string;
 }
@@ -102,6 +131,10 @@ export interface VistaDeLaHoja {
   /** El producto que se pagaría, y la cantidad (solo con el producto por unidad). */
   producto: ProductoALaVenta | null;
   cantidad: number | null;
+  /** Lo que se compraría con Mis dólares: el producto, cuántos, el total y, si no alcanza, cuánto falta. */
+  conDolares?: { producto: ProductoALaVenta; cantidad: number; total: string; falta: string | null };
+  /** Una línea antes de la tecla: con qué cuenta de Google se sigue. */
+  antesDeLaTecla?: string;
   /** Todo lo que se lee a la vista, en orden: para contar las palabras. */
   aLaVista: string[];
 }
@@ -169,7 +202,13 @@ export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
   const opciones: OpcionDeLaHoja[] = [];
   const regalo = e.regalo !== null && e.regalo > 0 ? e.regalo : null;
   if (regalo !== null) opciones.push({ forma: "regalo", icono: "regalo", nombre: s("sumarRegaloFila", idioma, { n: regalo }), precio: null, contador: null });
-  const producto = productoDe(e);
+  const conDolares = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? loDeMisDolares(e) : null;
+  if (conDolares) opciones.push(conDolares.opcion);
+  const guardaLugar = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && conDolares === null && puedeLlegarMisDolares(e);
+  if (guardaLugar) opciones.push({ forma: "mis-dolares", icono: "pago", nombre: textoDeComprar("cdNombre", idioma), precio: null, contador: null, enCamino: true });
+  // Con esta cuenta no se paga de otra forma, o esta ya lleva el nombre de los dólares: la otra es desde otra app.
+  const producto = conDolares && e.misDolares?.solo ? null : productoDe(e);
+  const nombreDeDolares = conDolares || guardaLugar ? textoDeComprar("cdOtraApp", idioma) : s("sumarDolares", idioma);
   let cantidad: number | null = null;
   if (producto) {
     const u = producto.unidad;
@@ -183,32 +222,91 @@ export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
     // precio del primero solo si es el único.
     const unico = !u && (e.oferta?.paquetes.length ?? 0) === 1;
     const precio = u && cantidad !== null ? varsDelTotal(producto, cantidad, idioma).total : unico ? varsDelProducto(producto, idioma).precio : null;
-    opciones.push({ forma: "dolares", icono: "celular", nombre: s("sumarDolares", idioma), precio, contador });
-  } else if (dolaresEnCamino(e)) opciones.push({ forma: "dolares", icono: "celular", nombre: s("sumarDolares", idioma), precio: null, contador: null });
-  const formas = opciones.map((o) => o.forma);
+    // Con las dos, la que no está elegida es solo su nombre: menos para leer.
+    const vieneElegida = guardaLugar && !e.elegida && regalo === null;
+    const elegidaEsta = !(conDolares || guardaLugar) || e.elegida === "dolares" || vieneElegida;
+    opciones.push({ forma: "dolares", icono: "celular", nombre: nombreDeDolares, precio: elegidaEsta ? precio : null, contador: elegidaEsta ? contador : null });
+  } else if (!(conDolares && e.misDolares?.solo) && dolaresEnCamino(e)) opciones.push({ forma: "dolares", icono: "celular", nombre: nombreDeDolares, precio: null, contador: null });
+  const formas = opciones.filter((o) => !o.enCamino).map((o) => o.forma);
   const elegida: FormaDeSumar | null = e.elegida && formas.includes(e.elegida) ? e.elegida : (formas[0] ?? null);
 
   const alternativas: AlternativaDeLaHoja[] = [];
   if (e.cupon) alternativas.push({ accion: "cupon", icono: "etiqueta", texto: alta("altaTengoCupon", idioma) });
   if (e.desde === "sello" && e.puedePrueba) alternativas.push({ accion: "prueba", icono: "prueba", texto: pago("pagoSortearEnPrueba", idioma) });
 
-  const qr = e.qrActiva ? null : { texto: s("sumarQr", idioma), marca: s("sumarMuyPronto", idioma), lector: s("sumarQrLector", idioma), abre: "vista" as const };
+  // Comprar con Mis dólares ya es sin salir de acá: lo que todavía no se puede no se nombra al lado.
+  const qr = e.qrActiva || conDolares || guardaLugar ? null : { texto: s("sumarQr", idioma), marca: s("sumarMuyPronto", idioma), lector: s("sumarQrLector", idioma), abre: "vista" as const };
 
   let tecla: TeclaDeLaHoja | null = null;
   if (elegida === "regalo" && regalo !== null) tecla = { accion: "regalo", icono: "regalo", texto: s("sumarRegaloTecla", idioma, { n: regalo }) };
   else if (elegida === "dolares" && producto) {
     const total = producto.unidad && cantidad !== null ? varsDelTotal(producto, cantidad, idioma).total : (e.oferta?.paquetes.length ?? 0) === 1 ? varsDelProducto(producto, idioma).precio : null;
     tecla = { accion: "pagar", icono: "celular", texto: total !== null ? s("sumarPagar", idioma, { total }) : s("sumarPagarSinMonto", idioma) };
-  } else if (elegida === "dolares") tecla = { accion: "pagar", icono: "celular", texto: s("sumarPagarSinMonto", idioma) };
+  } else if (elegida === "mis-dolares" && conDolares) tecla = conDolares.tecla;
+  else if (elegida === "dolares") tecla = { accion: "pagar", icono: "celular", texto: s("sumarPagarSinMonto", idioma) };
+
+  if (conDolares && elegida !== "mis-dolares") Object.assign(conDolares.opcion, { precio: null, contador: null, detalle: "" });
+  const antesDeLaTecla = conDolares && elegida === "mis-dolares" && e.misDolares?.ventana ? textoDeComprar("cdElegi", idioma, { correo: e.misDolares.correo }) : "";
 
   const aLaVista = [
     titulo,
-    ...opciones.flatMap((o) => [o.nombre, ...(o.precio ? [o.precio] : []), ...(o.contador ? [o.contador.dice] : [])]),
+    ...opciones.flatMap((o) => [o.nombre, ...(o.precio ? [o.precio] : []), ...(o.contador ? [o.contador.dice] : []), ...(o.detalle ? [o.detalle] : [])]),
     ...alternativas.map((a) => a.texto),
     ...(qr ? [qr.texto, qr.marca] : []),
+    ...(antesDeLaTecla ? [antesDeLaTecla] : []),
     ...(tecla ? [tecla.texto] : []),
   ];
-  return { titulo, opciones, elegida, circulos: opciones.length > 1, alternativas, qr, tecla, producto, cantidad, aLaVista };
+  const dela = { titulo, opciones, elegida, circulos: opciones.length > 1, alternativas, qr, tecla, producto, cantidad, aLaVista };
+  return conDolares ? { ...dela, conDolares: conDolares.compra, ...(antesDeLaTecla ? { antesDeLaTecla } : {}) } : dela;
+}
+
+/** La fila Con Mis dólares todavía puede llegar: no se sabe algo de lo que pide, y nada de lo que se sabe la deja afuera. */
+function puedeLlegarMisDolares(e: EntradaDeLaHoja): boolean {
+  if (!e.misDolaresEnCamino || !e.venta || e.desde === "sello" || e.acceso === false) return false;
+  return e.ventaEnCamino === true || (e.acceso === true && (e.oferta?.paquetes.some((p) => p.unidad) ?? false));
+}
+
+/** Cuánto vale lo que se compra, contado en días. Va antes de pagar: lo comprado no se devuelve. */
+export const diceCuantoVale = (dias: number, idioma: IdiomaDeComprar): string =>
+  dias === 365 ? textoDeComprar("cdValenUnAno", idioma) : textoDeComprar("cdValenDias", idioma, { n: String(dias) });
+
+/**
+ * La fila Con Mis dólares: cuántos, lo que cuesta, lo que tiene y lo que le queda. Solo con el producto por unidad, y nunca desde el sello:
+ * entre tocar Sellar y el sorteo no se ofrece un pago (docs/ux.md, principio 9). Si no alcanza, la tecla lleva a cargar.
+ */
+function loDeMisDolares(e: EntradaDeLaHoja): { opcion: OpcionDeLaHoja; tecla: TeclaDeLaHoja; compra: NonNullable<VistaDeLaHoja["conDolares"]> } | null {
+  const mis = e.misDolares;
+  const [oferta, acceso] = e.ventaConDolares ?? [e.oferta, e.acceso];
+  if (!mis || e.desde === "sello" || !e.venta || acceso !== true) return null;
+  const producto = oferta?.paquetes.find((p) => p.unidad);
+  const u = producto?.unidad;
+  const cantidad = u ? cantidadConMisDolares(u, e.cantidadConDolares) : null;
+  if (!producto || !u || cantidad === null) return null;
+  const idioma: IdiomaDeComprar = e.idioma;
+  const lista = cantidadesConMisDolares(u);
+  const total = totalDe(producto.usdc, cantidad);
+  const falta = mis.saldo !== null && !alcanza(mis.saldo, total) ? faltaPara(mis.saldo, total) : null;
+  const dice = (m: string, redondeo?: "arriba"): string => montoDicho(m, idioma, redondeo);
+  const loQueHay =
+    mis.saldo === null ? ""
+    : falta !== null ? textoDeComprar("cdTeFaltan", idioma, { tiene: dice(mis.saldo), falta: dice(falta, "arriba") })
+    : textoDeComprar("cdTeQuedan", idioma, { tiene: dice(mis.saldo), queda: dice(restarMonto(mis.saldo, total)) });
+  const detalle = [diceCuantoVale(producto.dias, idioma), loQueHay].filter((x) => x !== "").join(" ");
+  const precio = precioDicho(total, idioma);
+  return {
+    opcion: {
+      forma: "mis-dolares",
+      icono: "pago",
+      nombre: textoDeComprar("cdNombre", idioma),
+      precio,
+      contador: { cantidad, dice: diceElContador(cantidad, idioma), menosApagado: cantidad <= (lista[0] ?? cantidad), masApagado: cantidad >= (lista[lista.length - 1] ?? cantidad) },
+      detalle,
+    },
+    tecla:
+      falta !== null ? { accion: "cargar", icono: "mas", texto: textoDeComprar("cdCargar", idioma) }
+      : { accion: "mis-dolares", icono: "pago", texto: mis.ventana ? textoDeComprar("cdGoogle", idioma) : textoDeComprar("cdPagar", idioma, { total: precio }) },
+    compra: { producto, cantidad, total, falta },
+  };
 }
 
 /** Un dato de la vista del QR: su ícono y lo que dice. */

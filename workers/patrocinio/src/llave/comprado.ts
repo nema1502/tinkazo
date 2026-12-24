@@ -36,13 +36,14 @@ import type { Respuesta } from "../servicio";
 import { porQueNoSeUne } from "./rutas-unir";
 import { ERRORES, type Motivo, type OrdenDeLaPersona, type PedidoCupon, type PedidoOrden, type PedidoPago, type SorteosDeLaPersona } from "../../../../src/llave/contrato-portero";
 import { huella, normalizar } from "../altas";
-import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
+import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, VIDA_PARA_PAGAR_MS, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
 import { AJUSTE_PAUSA, type Producto } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { algunoCanjeoElLote, delMismoCorreo } from "./mismo-correo";
 import { Personas } from "./personas";
 import { personaVigente, sesionDe } from "./rutas-identidad";
+import { permisoSeAtiende, permisoSinLugar } from "./permiso-prendido";
 import { limitesDeTitular, llaveEnPausa } from "./topes-llave";
 
 /** El freno de intentos del cupón: el mismo de `/v1/alta/cupon`, por persona y por conexión. */
@@ -203,6 +204,7 @@ const orden: ManejadorLlave = async (p, c) => {
     {
       usuario: persona,
       producto,
+      conVidaMs: c.cfg.pagosCompra ? VIDA_PARA_PAGAR_MS : 0,
       // Solo para una orden nueva: la que ya está abierta se devuelve igual, como en `/v1/alta/orden`.
       freno: () => {
         if (d.fueraDelPiloto()) return "fuera-del-piloto";
@@ -281,7 +283,7 @@ const comprado: ManejadorLlave = (_p, c) => {
   // bolsa) y sin la llave ni las altas en pausa: con eso el sitio ofrece la llave también a quien ya usaba su cuenta del
   // proveedor, sin que pierda nada. Sin el aviso, todo como antes. Un portero de antes no lo dice.
   const bolsa = porQueNoSeUne(c) === null && c.cupos.hayPagador && !enPausa(c);
-  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}) } };
+  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}), ...(permisoSeAtiende(c) ? { permiso: true, ...(permisoSinLugar(c) ? { permisoSinLugar: true } : {}) } : {}) } };
 };
 
 /** Los manejadores de lo comprado con la llave, por ruta. */

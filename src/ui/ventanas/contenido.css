@@ -259,7 +259,7 @@ body[data-ventanas][data-tab="historial"]:not([data-sesion="si"]) .sin-cuenta-fr
    en cualquier alto, y la dirección queda debajo. */
 body[data-ventanas] .dlg-mandar .saldo-datos { display: flex; flex-direction: column; align-items: stretch; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: 10px 14px; align-items: start; }
-body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > * { grid-column: 1 / -1; grid-row: auto; align-self: stretch; }
+body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > :is(.saldo-titulo, .saldo-lead, .saldo-datos, .saldo-ultimo, .saldo-otras, .saldo-mas) { grid-column: 1 / -1; grid-row: auto; align-self: stretch; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-titulo { grid-area: 1 / 1; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-lead:not([data-saldo]) { grid-area: 2 / 1; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-qr { grid-area: 1 / 2 / 3; align-self: start; }

@@ -449,8 +449,11 @@ export class ComprasQr {
    * renovaron, se cargaron, o una orden atada se creó o se pagó) más las cargadas sin pagar de la última semana, que
    * pueden pedir aprobaciones cualquier día; y cuántos pagos con el saldo de la propia cuenta de la persona llegaron
    * fuera de una compra con QR. Sin cuentas: solo cifras.
+   *
+   * `sinLasDelPortero`: los pagos con el saldo que mandó el portero (`PAGOS_COMPRA`) no van, porque los cuenta `UsoDePagos.firmas`. Lo pide
+   * quien sabe que la tabla de esos pagos está.
    */
-  firmas(desde: number): { compras: number; pagosConSaldo: number } {
+  firmas(desde: number, sinLasDelPortero = false): { compras: number; pagosConSaldo: number } {
     // Solo las cargadas gastan firmas, una vez por persona en la ventana y con techo: las cerradas por cambio o las
     // nunca cargadas no explican nada, así un permiso pedido mil veces no tapa firmas que se gastan por fuera.
     const personas = this.numero(
@@ -464,8 +467,9 @@ export class ComprasQr {
       desde - PERMISO_RESERVA_MS + DIA_MS,
     );
     const compras = Math.min(personas, TECHO_PERSONAS_FIRMAS);
+    const delPortero = sinLasDelPortero ? " AND NOT EXISTS (SELECT 1 FROM pagos_portero t WHERE t.forma = 'compra' AND (t.envuelta = p.tx OR t.hash = p.tx))" : "";
     const pagosConSaldo = this.numero(
-      "SELECT COUNT(*) AS n FROM pagos p JOIN ordenes o ON o.id = p.orden JOIN altas a ON a.usuario = o.usuario AND a.cuenta = p.de WHERE p.ms > ? AND NOT EXISTS (SELECT 1 FROM compras_qr_ordenes l WHERE l.orden = o.id)",
+      `SELECT COUNT(*) AS n FROM pagos p JOIN ordenes o ON o.id = p.orden JOIN altas a ON a.usuario = o.usuario AND a.cuenta = p.de WHERE p.ms > ? AND NOT EXISTS (SELECT 1 FROM compras_qr_ordenes l WHERE l.orden = o.id)${delPortero}`,
       desde,
     );
     return { compras, pagosConSaldo };

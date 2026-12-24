@@ -2,11 +2,12 @@ import { getLang, t } from "../i18n";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
 import { moverCantidad } from "../stellar/alta-oferta";
 import { lineaParaPedir, piezaParaPedir } from "../pedir-eventos";
+import { moverConMisDolares } from "../stellar/compra-config";
 import { textoDeSumar } from "../sumar-textos";
 import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { abrirDialogo } from "./dialogo";
 import "./hoja.css";
-import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, TOPE_DE_LECTURA_MS, type VistaDeLaHoja, vistaDeLaHoja, vistaDelQr } from "./sumar-sorteos-vista";
+import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, type LoDeMisDolares, TOPE_DE_LECTURA_MS, type VistaDeLaHoja, vistaDeLaHoja, vistaDelQr } from "./sumar-sorteos-vista";
 
 /**
  * La hoja Sumar sorteos: todas las formas de conseguir sorteos oficiales que andan para esta cuenta, en un solo lugar. La
@@ -59,12 +60,28 @@ export interface FuentesDeLaHoja {
    * un sorteo sin terminar. Se mira al pintar y en cada toque.
    */
   pedir?: { leer(): Promise<{ mes: string | null } | null>; puede(): boolean };
+  /**
+   * Comprar con Mis dólares (#725, `VITE_COMPRA_CON_DOLARES`). Sin esto la fila no va. `leer`: lo que tiene la persona, o `null` si ahora no
+   * se puede comprar así. `cantidad`: la que ya había elegido, si vuelve de cargar.
+   */
+  misDolares?: {
+    leer(): Promise<LoDeMisDolares | null>;
+    cantidad?: number | null;
+    /** La hoja se abrió solo para esto: si ahora no se puede, se cierra sola y quien la abrió sigue por otro lado. */
+    soloPara?: true;
+  };
 }
 
 export type EleccionDeLaHoja =
   | { que: "regalo" }
   /** `producto` es `null` si lo que se vende no había llegado: la ventana de los paquetes lo lee ella misma. */
   | { que: "pagar"; producto: ProductoALaVenta | null; cantidad: number | null }
+  /** Comprar con Mis dólares, con lo que la persona vio. */
+  | { que: "mis-dolares"; producto: ProductoALaVenta; cantidad: number; total: string; tenia: string | null }
+  /** No le alcanza: cargar, y volver con lo elegido. */
+  | { que: "cargar"; cantidad: number; falta: string }
+  /** Se abrió solo para Mis dólares, y ahora no se puede comprar así. */
+  | { que: "no-se-ofrece" }
   | { que: "cupon" }
   | { que: "prueba" }
   | { que: "cerrar" };
@@ -84,15 +101,26 @@ export const CIERRE_TRAS_REGALO_MS = 1_200;
  */
 const CON_SORTEOS: readonly ReciboDelRegalo[] = ["dado", "lleno-con-sorteos", "ya-con-sorteos"];
 
+/**
+ * Cuánto se espera saber si se puede comprar con Mis dólares y lo que tiene la persona, contado desde que se abre la hoja y junto con lo que
+ * se vende. Lo demás (el regalo, el cupón, pagar desde otra app) no lo espera: se pinta a `TOPE_DE_LECTURA_MS`, con el lugar de esa fila
+ * guardado. Solo se espera entero si la hoja se abrió para eso, o si vuelve de cargar con lo que había elegido.
+ */
+export const TOPE_DE_MIS_DOLARES_MS = 6_000;
+
 let abierta: Promise<EleccionDeLaHoja> | null = null;
 
-function conTope<T>(p: Promise<T>, ms: number, sinRespuesta: T): Promise<T> {
+export function conTope<T>(p: Promise<T>, ms: number, sinRespuesta: T): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const tope = new Promise<T>((r) => {
     reloj = setTimeout(() => r(sinRespuesta), ms);
   });
   return Promise.race([p.catch(() => sinRespuesta), tope]).finally(() => clearTimeout(reloj));
 }
+
+/** Lo de Mis dólares y lo que se vende, los dos dentro del mismo tope. */
+const losDosConTope = <M, V>(mis: Promise<M | null>, venta: Promise<V>): Promise<[M | null, V | null]> =>
+  Promise.all([conTope(mis, TOPE_DE_MIS_DOLARES_MS, null), conTope<V | null>(venta, TOPE_DE_MIS_DOLARES_MS, null)]);
 
 const ico = (el: HTMLElement, nombre: string): HTMLElement => {
   el.dataset.ico = nombre;
@@ -168,13 +196,16 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
   dlg.pie.append(tecla);
 
   /** Lo que se supo al tope: no cambia en esta apertura. */
-  let leido: { regalo: number | null; oferta: Oferta | null; acceso: boolean | null; prueba: boolean } | null = null;
+  let leido: { regalo: number | null; oferta: Oferta | null; acceso: boolean | null; prueba: boolean; misDolares?: LoDeMisDolares | null; ventaConDolares?: readonly [Oferta | null, boolean | null] | null } | null = null;
   /** Lo que se vende o el acceso no llegaron al tope: Dólares digitales queda sin precio ni contador. */
   let enCamino = false;
+  /** Lo de Mis dólares tampoco: su fila guarda el lugar. */
+  let misDolaresEnCamino = false;
   let elegida: FormaDeSumar | null = null;
   /** La forma que tocó la persona (el círculo o el contador), o `null`. */
   let tocada: FormaDeSumar | null = null;
   let cantidad: number | null = null;
+  let cantidadConDolares: number | null = f.misDolares?.cantidad ?? null;
   /** Pidiendo el regalo: la tecla no acepta otro toque. */
   let pidiendo = false;
   let pidiendoLargo = false;
@@ -201,6 +232,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       elegida,
       cantidad,
       ventaEnCamino: enCamino,
+      ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && leido?.misDolares ? { misDolares: leido.misDolares, ventaConDolares: leido.ventaConDolares ?? null, cantidadConDolares } : {}),
+      ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && misDolaresEnCamino ? { misDolaresEnCamino } : {}),
     });
 
   /** La tecla: trabajando mientras lee, la de la forma elegida, el motivo, Listo o nada. */
@@ -227,7 +260,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     }
     // Llegaron los sorteos: Listo cierra, salvo que la persona haya elegido pagar más. Desde el sello o la ficha, la hoja
     // también se cierra sola.
-    if (llego && !(tocada === "dolares" && v?.tecla?.accion === "pagar")) {
+    if (llego && !(tocada === "dolares" && v?.tecla?.accion === "pagar") && !(tocada === "mis-dolares" && elegida === "mis-dolares")) {
       tecla.dataset.accion = "listo";
       ico(tecla, "listo").textContent = textoDeSumar("sumarListo", idioma());
       return;
@@ -266,6 +299,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       input.name = "sumar-forma";
       input.value = o.forma;
       input.checked = v.elegida === o.forma;
+      input.disabled = o.enCamino === true;
       input.addEventListener("change", () => {
         if (!input.checked) return;
         elegida = o.forma;
@@ -282,11 +316,12 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       el.append(...partes);
     }
     el.dataset.forma = o.forma;
+    if (o.enCamino) el.dataset.enCamino = "1";
     return el;
   }
 
   /** El contador de menos y más: se toca, nunca se escribe. Tocarlo elige Dólares digitales. */
-  function contador(c: NonNullable<VistaDeLaHoja["opciones"][number]["contador"]>): HTMLElement {
+  function contador(c: NonNullable<VistaDeLaHoja["opciones"][number]["contador"]>, forma: FormaDeSumar): HTMLElement {
     const paso = document.createElement("div");
     paso.className = "paso";
     paso.setAttribute("role", "group");
@@ -295,7 +330,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       const b = ico(boton("paso-boton", accion), accion) as HTMLButtonElement;
       b.setAttribute("aria-label", t(clave));
       b.disabled = apagado;
-      b.addEventListener("click", () => mover(accion === "menos" ? -1 : 1));
+      b.addEventListener("click", () => mover(accion === "menos" ? -1 : 1, forma));
       return b;
     };
     const dice = document.createElement("output");
@@ -306,7 +341,14 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     return paso;
   }
 
-  function mover(hacia: -1 | 1): void {
+  function mover(hacia: -1 | 1, forma: FormaDeSumar): void {
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && forma === "mis-dolares") {
+      const c = vista().conDolares;
+      if (!c?.producto.unidad || listo) return;
+      elegida = tocada = "mis-dolares";
+      cantidadConDolares = moverConMisDolares(c.producto.unidad, c.cantidad, hacia);
+      return pintar();
+    }
     const u = vista().producto?.unidad;
     if (!u || listo) return;
     elegida = "dolares";
@@ -346,7 +388,14 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       if (o.contador) {
         const bloque = document.createElement("div");
         bloque.className = "opcion-bloque";
-        bloque.append(fila(o, v), contador(o.contador));
+        bloque.append(fila(o, v), contador(o.contador, o.forma));
+        if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && o.detalle) {
+          const d = document.createElement("p");
+          d.className = "opcion-detalle";
+          d.setAttribute("aria-live", "polite");
+          d.textContent = o.detalle;
+          bloque.append(d);
+        }
         formas.append(bloque);
       } else formas.append(fila(o, v));
     }
@@ -385,6 +434,17 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       hijos.push(q);
     }
     dlg.cuerpo.replaceChildren(...hijos);
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1") {
+      dlg.pie.querySelector(".tecla-antes")?.remove();
+      if (v.antesDeLaTecla && !llego) {
+        const p = document.createElement("p");
+        p.className = "tecla-antes";
+        p.id = "sumar-antes";
+        p.textContent = v.antesDeLaTecla;
+        tecla.before(p);
+        tecla.setAttribute("aria-describedby", p.id);
+      } else tecla.removeAttribute("aria-describedby");
+    }
     pintarTecla(v);
     if (clave) volverAlFoco(clave);
   }
@@ -520,6 +580,12 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     const accion = tecla.dataset.accion;
     if (accion === "regalo") return void pedirRegalo();
     if (accion === "listo") return elegir({ que: "regalo" });
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && (accion === "mis-dolares" || accion === "cargar")) {
+      const c = vista().conDolares;
+      if (!c) return;
+      if (accion === "cargar") return elegir({ que: "cargar", cantidad: c.cantidad, falta: c.falta ?? c.total });
+      return elegir({ que: "mis-dolares", producto: c.producto, cantidad: c.cantidad, total: c.total, tenia: leido?.misDolares?.saldo ?? null });
+    }
     if (accion === "pagar") {
       const v = vista();
       if (v.tecla?.accion === "pagar") elegir({ que: "pagar", producto: v.producto, cantidad: v.producto?.unidad ? v.cantidad : null });
@@ -535,12 +601,36 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       : Promise.resolve([sinVenta, null] as const);
     // Su tope empieza antes que el del regalo: si alcanzó a contestar, el regalo también.
     const loDePedir = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && f.pedir ? conTope(f.pedir.leer(), TOPE_DE_LECTURA_MS, null) : null;
+    // Lo de Mis dólares y lo que se vende, juntos y con un solo tope: sin las dos cosas su fila no va.
+    let misDolares: LoDeMisDolares | null = null;
+    const deMisDolares = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && f.misDolares ? losDosConTope(f.misDolares.leer(), venta) : null;
+    const yaSeSabe = deMisDolares ? conTope<Awaited<typeof deMisDolares> | null>(deMisDolares, TOPE_DE_LECTURA_MS, null) : null;
     const [regalo, aTiempo] = await Promise.all([conTope(f.regalo(), TOPE_DE_LECTURA_MS, null), conTope<readonly [Oferta | null, boolean | null] | null>(venta, TOPE_DE_LECTURA_MS, null)]);
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loDePedir) sinNinguno = await loDePedir;
+    let vendido = aTiempo;
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deMisDolares) {
+      // La hoja se abrió para esto, o vuelve con lo que había elegido: se lo espera. Si no, lo demás ya se puede usar.
+      const loEspera = f.misDolares?.soloPara === true || cantidadConDolares !== null;
+      const sabe = loEspera ? await deMisDolares : await yaSeSabe;
+      misDolaresEnCamino = sabe === null || sabe === undefined;
+      if (sabe) [misDolares] = sabe;
+      if (!misDolares && f.misDolares?.soloPara) return elegir({ que: "no-se-ofrece" });
+      if (loEspera && misDolares) vendido ??= sabe?.[1] ?? null;
+    }
     if (listo) return;
-    leido = { regalo, oferta: aTiempo?.[0] ?? null, acceso: aTiempo?.[1] ?? null, prueba: f.puedePrueba() };
-    enCamino = f.venta && aTiempo === null;
+    leido = { regalo, oferta: vendido?.[0] ?? null, acceso: vendido?.[1] ?? null, prueba: f.puedePrueba(), ...(misDolares ? { misDolares } : {}) };
+    // Vuelve de cargar con lo que había elegido: esa forma viene elegida, también si hay un regalo.
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && misDolares && cantidadConDolares !== null) elegida = "mis-dolares";
+    enCamino = f.venta && vendido === null;
     pintar();
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deMisDolares && misDolaresEnCamino)
+      void deMisDolares.then(([mis, vende]) => {
+        if (listo || !leido) return;
+        misDolaresEnCamino = false;
+        // Se prende en su lugar. La elegida y lo demás quedan como la persona los está viendo.
+        if (mis) leido = { ...leido, misDolares: mis, ventaConDolares: vende };
+        pintar();
+      });
     if (!enCamino) return;
     // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Se va si dice que no hay acceso,
     // o si el servidor contestó que no vende (en pausa). Si no contestó, se queda.
