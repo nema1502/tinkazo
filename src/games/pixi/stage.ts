@@ -12,6 +12,7 @@ import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from ".
 import { beep, callarEfectos, note } from "../../sound";
 import { Cadencia, darLosPasos, Repartidor } from "../cuadros-parejos";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { abrirPrevia, mundoArmado } from "../previa";
 import { contarAlVideo, type FinalParaElVideo } from "../para-el-video";
 import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
@@ -39,6 +40,7 @@ import { FocoVista, type FocoPunto } from "./foco-vista";
 import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirEnDos, tapado, type Caja as CajaPalabra, type LugarDePalabra } from "./palabra-sala";
 import type { Arc } from "../drama";
 import { cuantasTiras, reves, tira } from "./papel-picado";
+import { altoDeLaPantalla, anchoDeLaPantalla, medirLaPantalla } from "../mide-la-pantalla";
 import { watchRecovery } from "./recover";
 import { cuadroOCierre } from "./cuadro-seguro";
 
@@ -621,7 +623,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // software, sin suavizado de bordes: es lo que más le cuesta a un equipo sin
   // placa, y no se puede apagar después de arrancar.
   const software = dibujaPorSoftware();
-  const arranque = nivelInicial(params.get("calidad"), software);
+  // `?calidad2d=` fija solo este lienzo: en un celular el 3D abre más liviano y este no (`scripts/probar-celular.mjs`).
+  const arranque = nivelInicial(params.get("calidad2d") ?? params.get("calidad"), software);
   let aj = ajustesDe(arranque.nivel, window.devicePixelRatio || 1, compartir);
   try {
     await app.init({
@@ -634,8 +637,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       backgroundColor: 0x10101c,
       backgroundAlpha: opts.transparente ? 0 : 1,
       autoStart: false,
-      // Para que los auditores puedan leer el lienzo entre cuadros.
-      preserveDrawingBuffer: true,
+      // Para que los auditores puedan leer el lienzo entre cuadros. En un sorteo de verdad no lo lee nadie, y guardarlo le hace copiar la
+      // pantalla entera a la placa de un celular en cada cuadro.
+      preserveDrawingBuffer: ["auditar", "demo", "pose"].some((k) => params.has(k)),
       preference: "webgl",
     });
   } catch (err) {
@@ -797,8 +801,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     return talla(name);
   };
 
-  const sw = (): number => innerWidth;
-  const sh = (): number => innerHeight;
+  // Se lee una vez y cuando cambia (`../mide-la-pantalla.ts`): preguntárselo al navegador en cada uso era lo más caro del cuadro.
+  medirLaPantalla();
+  const sw = anchoDeLaPantalla;
+  const sh = altoDeLaPantalla;
   const portrait = (): boolean => sh() > sw() * 1.1;
   const u = (): number => (portrait() ? Math.min(sw() / 420, sh() / 900) : sh() / 720);
   // La zona segura de la pantalla (muescas y barra de gestos de un celular): el
@@ -806,8 +812,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // en una computadora el diseño es el de siempre.
   let seguro = leerZonaSegura();
   const dejarLaZona = alCambiarLaZonaSegura(() => (seguro = leerZonaSegura()));
-  const top = (): number => (innerWidth <= 520 ? 100 : 82) + seguro.top;
-  const bottom = (): number => (innerWidth <= 520 ? 118 : 106) + seguro.bottom;
+  const top = (): number => (sw() <= 520 ? 100 : 82) + seguro.top;
+  const bottom = (): number => (sw() <= 520 ? 118 : 106) + seguro.bottom;
   const letra = (px: number): number => px * Math.min(2, u()) * (compartir ? 1.2 : 1);
 
   // Los textos se dibujan al doble: la cámara se acerca hasta 1,5× o más sobre
@@ -851,7 +857,15 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
    * acercamiento con que entra cada frase.
    */
   let animacionRelator: Animation | null = null;
-  const pisoRelator = (): number => commentEl.textContent ? commentEl.offsetTop - 4 : Infinity;
+  // Medirlo obliga al navegador a acomodar la página en medio del cuadro. Cambia con lo que dice y con la pantalla: el resto de los cuadros
+  // vale lo medido, y dos veces por segundo se mira de nuevo por si la letra terminó de bajar.
+  let relatorDe = "", relatorEn = 0, relatorArriba = 0;
+  const pisoRelator = (): number => {
+    if (!commentEl.textContent) return Infinity;
+    const de = `${commentEl.className}|${sw()}x${sh()}|${commentEl.textContent}`, ahora = performance.now();
+    if (de !== relatorDe || ahora - relatorEn > 500) [relatorDe, relatorEn, relatorArriba] = [de, ahora, commentEl.offsetTop];
+    return relatorArriba - 4;
+  };
   const piso = (): number => Math.min(sh() - bottom(), pisoRelator());
   /** Si el chip se dibuja de verdad: él y todos los de arriba, visibles y colgados de la escena. */
   const seDibuja = (c: Container): boolean => {
@@ -2103,13 +2117,17 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         ov.classList.add("st-previo");
         ov.style.display = "block";
         document.body.style.overflow = "hidden";
-        let desde = -1;
+        abrirPrevia(true);
+        // El acercamiento con que aparece el mundo empieza cuando hay mundo.
+        const lienzos = [...ov.querySelectorAll("canvas")], animar = (como: string): void => lienzos.forEach((c) => void (c.style.animation = como));
+        animar("none");
+        let desde = -1, mostrado = false;
+        const otro = (): void => void (rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup())));
         const cuadroPrevio = (now: number): void => {
           if (!previo || dead) return;
-          if (desde < 0) {
-            desde = now;
-            caraDelShow()?.mundoListo();
-          }
+          const primero = desde < 0;
+          if (primero) desde = now;
+          if (!mundoArmado()) return otro();
           antes = (now - desde) / 1000;
           // Callado solo el juego: la cuenta de la tarjeta (3, 2, 1) sí suena.
           callarEfectos(true);
@@ -2118,15 +2136,24 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           } finally {
             callarEfectos(false);
           }
+          // El primer cuadro arma el mundo. Lo que la placa tiene que hacer una sola vez va de a poco, y hasta entonces no se lo muestra.
+          if (primero && !mundoArmado()) return otro();
+          if (!mostrado) {
+            mostrado = true;
+            animar("");
+            caraDelShow()?.mundoListo();
+          }
           guardia();
           app.renderer.render(app.stage);
-          rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup()));
+          otro();
         };
-        rafId = requestAnimationFrame(cuadroPrevio);
+        otro();
       };
       const arrancar = (): void => {
         if (previo) {
           previo = false;
+          abrirPrevia(false);
+          for (const c of ov.querySelectorAll("canvas")) c.style.animation = "";
           hud.renderable = true;
           cancelAnimationFrame(rafId);
           ov.classList.remove("st-previo");
@@ -2150,6 +2177,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     cleanup() {
       if (dead) return;
       dead = true;
+      if (previo) abrirPrevia(false);
       relevo.soltar();
       delete ov.dataset.motor;
       cancelAnimationFrame(rafId);

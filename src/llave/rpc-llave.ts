@@ -218,7 +218,7 @@ function esScValLegible(retorno: string): boolean {
  * simulación sin `results[0].xdr` de texto, con un retorno que no se decodifica como ScVal, o con un `error` que no es
  * texto, no se puede leer. En los dos últimos casos se prueba el nodo siguiente: lo ilegible es de ese nodo, no de la cuenta.
  */
-function revisarSimulacion(s: Simulacion): JuicioDelNodo {
+export function revisarSimulacion(s: Simulacion): JuicioDelNodo {
   if (s.error !== undefined && s.error !== null && typeof s.error !== "string") return { ilegible: "simulacion-error-ilegible" };
   if (typeof s.error === "string" && s.error !== "") return esErrorDelContrato(s.error) ? null : { error: s.error };
   const primero: unknown = Array.isArray(s.results) ? s.results[0] : undefined;
@@ -231,12 +231,12 @@ function revisarSimulacion(s: Simulacion): JuicioDelNodo {
  * Simula una llamada de solo lectura a `contrato`. Si la simulación falla con un error del contrato, o falla en todos los
  * nodos, lanza `RespuestaDeLaRed` con el texto del error: es lo único que la lanza. Un error del nodo prueba el siguiente.
  */
-export async function simularConDatos(rpc: LlamadorRpc, passphrase: string, contrato: string, funcion: string, args: xdr.ScVal[] = []): Promise<LecturaSimulada> {
+export async function simularConDatos(rpc: LlamadorRpc, passphrase: string, contrato: string, funcion: string, args: xdr.ScVal[] = [], revisar: (s: Simulacion) => JuicioDelNodo = revisarSimulacion): Promise<LecturaSimulada> {
   const tx = new TransactionBuilder(new Account(CUENTA_DE_CONSULTA, "0"), { fee: "100", networkPassphrase: passphrase })
     .addOperation(Operation.invokeContractFunction({ contract: contrato, function: funcion, args }))
     .setTimeout(30)
     .build();
-  const r = await rpc.llamar<Simulacion>("simulateTransaction", { transaction: tx.toXDR() }, revisarSimulacion);
+  const r = await rpc.llamar<Simulacion>("simulateTransaction", { transaction: tx.toXDR() }, revisar);
   if (typeof r.error === "string" && r.error !== "") throw new RespuestaDeLaRed(r.error);
   const primero: unknown = Array.isArray(r.results) ? r.results[0] : undefined;
   const retorno = typeof primero === "object" && primero !== null ? (primero as { xdr?: unknown }).xdr : undefined;

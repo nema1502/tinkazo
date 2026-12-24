@@ -8,12 +8,17 @@ import type { Nivel3D } from "../../games/tres/calidad";
  * El 3D de la vitrina es un gusto, no hace falta para elegir: ante la duda queda la imagen, que ya está a la vista. Es más
  * exigente que el show, que es en 3D en todo aparato con WebGL: con la conexión lenta o con ahorro de datos no lo baja, y
  * tampoco va con movimiento reducido, con la batería baja ni en los aparatos que abren el show en el nivel bajo o en el mínimo.
+ * En un celular que sí puede, el juego se arma una sola vez con la gente de la lista y se dibuja con los puntos de su pantalla (`vaQuieta`). Se
+ * mueve un rato al aparecer y cada vez que se toca la pantalla (`VIDA_MS`), a pocos cuadros, y después queda quieto: nítido, vivo y sin gastar
+ * mientras nadie lo mira. Lo pasea siempre la cámara de `quieta.css`, como a la foto.
  *
  * Solo lee: nunca anota que el 3D no alcanzó (`CLAVE_SIN_3D`). Lo que no alcanza en la vitrina no le saca el 3D al show.
  */
 export interface AparatoDeLaVitrina extends AparatoYConexion {
   /** Se pidió menos movimiento. */
   reducido: boolean;
+  /** Es un celular (`esCelular`). Una tableta no: su placa suele dar para el 3D en vivo. */
+  celular: boolean;
   /** Con qué nivel abriría el show en este aparato (`nivelInicial3D`). */
   nivel: Nivel3D;
   /** Queda poca batería y no está enchufado. */
@@ -43,6 +48,12 @@ export function porQueLaImagen(e: AparatoDeLaVitrina, j: JuegoDeLaVitrina): PorQ
   if (e.bateriaBaja) return "bateria";
   return e.nivel === "baja" ? "calidad" : null;
 }
+
+/** Un celular: se toca con el dedo y su pantalla es chica. Una compu con la ventana baja, o con el zoom al 200 %, también mide poco, y no lo es. */
+export const esCelular = (conElDedo: boolean, ancho: number, alto: number): boolean => conElDedo && Math.min(ancho, alto) <= 520;
+
+/** El juego se arma una vez, se mueve de a ratos y queda quieto. Quien prueba con `?motor=3d` lo pidió en vivo. */
+export const vaQuieta = (e: Pick<AparatoDeLaVitrina, "celular" | "motor">): boolean => e.celular && e.motor !== "3d";
 
 /** Menos de una quinta parte y sin enchufar. Si el navegador no lo dice, no es baja. */
 export const esBateriaBaja = (b: { level: number; charging: boolean } | null | undefined): boolean => !!b && !b.charging && b.level <= 0.2;
@@ -74,5 +85,44 @@ export class RitmoDeLaVitrina {
   pausa(): void {
     this.vistos = 0;
     this.ventana.length = 0;
+  }
+}
+
+/** Cuánto se mueve la escena de un celular cuando aparece y después de cada toque, y cada cuánto se dibuja mientras tanto. */
+export const VIDA_MS = 4000;
+export const CUADRO_DE_VIDA_MS = 1000 / 12;
+/** Después de un toque no se dibuja nada por este rato: el teléfono entero es para contestarle al dedo. */
+export const PRIMERO_EL_DEDO_MS = 350;
+/**
+ * Si después de dibujar la página tarda más que esto en volver, se nota al tocar. Y con esto, muchísimo. Lo que tarda se cuenta en cuadros de
+ * pantalla enteros: a 60 por segundo, dos son 33 ms y tres son 50 con unas décimas de más o de menos, así que la raya va entre los dos.
+ */
+const SE_NOTA_MS = 40, SE_TRABA_MS = 150;
+/** De los últimos tantos cuadros, cuántos lentos alcanzan para frenar. */
+const SE_MIRAN = 6, LENTOS = 3;
+
+/**
+ * Mira si dibujar la escena frena a la página en este celular. Si la frena, queda quieta: nítida igual, y sin gastar. Así moverla nunca le saca
+ * fluidez a quien está armando su lista.
+ */
+export class FrenoDeLaVida {
+  private vistos = 0;
+  private readonly ultimos: number[] = [];
+
+  /** Suma lo que la página tardó en volver después de un cuadro. `true` si no alcanza. */
+  cuadro(ms: number): boolean {
+    // El primero después de estar quieta siempre tarda más.
+    if (++this.vistos === 1) return false;
+    this.ultimos.push(ms > SE_TRABA_MS ? 2 : ms > SE_NOTA_MS ? 1 : 0);
+    if (this.ultimos.length > SE_MIRAN) this.ultimos.shift();
+    if (this.ultimos.reduce((suma, x) => suma + x, 0) < LENTOS) return false;
+    // Ese juego ya queda quieto: el que sigue empieza de cero.
+    this.ultimos.length = 0;
+    return true;
+  }
+
+  /** Vuelve a moverse después de estar quieta. */
+  vuelve(): void {
+    this.vistos = 0;
   }
 }

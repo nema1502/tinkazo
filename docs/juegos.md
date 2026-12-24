@@ -307,6 +307,7 @@ pnpm audit:todo --simular                         # muestra qué correría y cu�
 |---|---|---|
 | Un juego | `--solo audit-game,audit-rigor,audit-identidad,audit-delatores --juegos <juego>`, y la revisión visual si el cambio es visual | unos 10 min |
 | Un juego nuevo, rediseñado o pasado al kit | lo de arriba y [`audit-nino <juego>`](#la-prueba-del-niño), con un modelo que describa las fotos (no corre solo: necesita al describidor) | unos minutos de imágenes (6 s por corrida en De pie), más la descripción |
+| Cómo se dibuja un juego | `node scripts/probar-celular.mjs --juegos <juego> --topes` sobre un armado: el trabajo que le pide a un celular de gama media ([docs/motores.md](motores.md#lo-que-aguanta-un-celular)). La CI lo corre con los ocho | medio minuto por juego |
 | `stage.ts` o `camera.ts` | `--solo audit-game,audit-identidad,audit-rigor,audit-encuadre` | cerca de 1 h |
 | La interfaz | `--solo audit-ui,check-paginas,check-glosario` | 5 min |
 | Antes de subir | `--solo smoke,audit-ui,audit-flujo` más lo de arriba | 25 min |

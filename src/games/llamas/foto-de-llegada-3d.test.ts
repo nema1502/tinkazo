@@ -1,4 +1,4 @@
-import { DirectionalLight, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGLRenderTarget, type WebGLRenderer } from "three";
+import { DirectionalLight, DoubleSide, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGLRenderTarget, type WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 import { crearFoto3D } from "./foto-de-llegada-3d";
 
@@ -6,10 +6,16 @@ import { crearFoto3D } from "./foto-de-llegada-3d";
 
 function placa() {
   const compilado: { que: unknown; donde: unknown; luces: unknown }[] = [], reservadas: unknown[] = [];
+  const programs: unknown[] = [], hechos = new Set<unknown>();
   let destino: unknown = null, ancho = 800;
   const renderer = {
     getDrawingBufferSize: (v: { set(x: number, y: number): unknown }) => v.set(ancho, 450), initRenderTarget: (t: unknown) => void reservadas.push(t), setRenderTarget: (t: unknown) => void (destino = t),
-    compile: (que: unknown, _camara: unknown, luces?: unknown) => void compilado.push({ que, donde: destino, luces }), render: () => undefined,
+    info: { programs },
+    compile: (que: { material?: { color?: unknown; side: unknown } }, _camara: unknown, luces?: unknown) => {
+      compilado.push({ que, donde: destino, luces });
+      // Dos materiales que solo cambian de color comparten programa.
+      if (que.material && !hechos.has(que.material.side)) programs.push(hechos.add(que.material.side));
+    }, render: () => undefined,
   } as unknown as WebGLRenderer;
   return { renderer, compilado, reservadas, destino: () => destino, medir: (w: number) => void (ancho = w) };
 }
@@ -45,6 +51,16 @@ describe("la foto de llegada en 3D", () => {
     expect(p.compilado.every((c) => c.luces === escena && c.donde instanceof WebGLRenderTarget)).toBe(true);
     expect(p.destino()).toBeNull();
     expect(p.reservadas).toHaveLength(0);
+    foto.destruir();
+  });
+
+  it("los materiales que comparten programa pasan de largo: en cada vez sale un programa nuevo", () => {
+    const p = placa(), foto = crearFoto3D(p.renderer, true), escena = new Scene(), camara = new PerspectiveCamera();
+    const doble = new Mesh(undefined, new MeshBasicMaterial({ side: DoubleSide })), comunes = Array.from({ length: 9 }, () => new Mesh(undefined, new MeshBasicMaterial()));
+    escena.add(doble, ...comunes);
+    foto.adelantar(escena, camara);
+    foto.adelantar(escena, camara);
+    expect(p.compilado).toHaveLength(10);
     foto.destruir();
   });
 });

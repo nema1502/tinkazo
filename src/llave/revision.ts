@@ -13,6 +13,7 @@ import { deBase64url } from "./contrato-portero";
 import { controlEnVivo } from "./control-vivo";
 import { lecturaVigente, type Lectura } from "./entrada";
 import type { LlaveDelAparato } from "./estado";
+import type { PermisoEnLaCuenta } from "./permiso";
 import type { RedDeLlave } from "./red-base";
 import type { RpDeLaLlave } from "./rp";
 import { leerUltimoLedger, type LlamadorRpc } from "./rpc-llave";
@@ -27,6 +28,8 @@ export interface SelloPreparado {
   lectura: Lectura;
   /** Cómo quedó el control en vivo: `archivada` sella igual (el portero restaura dentro de su tope). */
   control: "ok" | "archivada";
+  /** Los permisos por horas que ya tiene la cuenta, vencidos o no (issue 850). Sin ninguno no viene. */
+  permisos?: PermisoEnLaCuenta[];
 }
 
 export type ResultadoDeLaRevision =
@@ -67,7 +70,7 @@ export async function prepararSello(o: OpcionesDeLaRevision): Promise<ResultadoD
   if (c.estado === "alterada") return { falla: "alterada", motivo: c.motivo };
   if (c.estado === "sin-respuesta") return { falla: "sin-respuesta", detalle: c.detalle };
   if (lectura.status === "rejected") return { falla: "sin-respuesta", detalle: "ledger" };
-  return { listo: { fila: o.fila, rp: o.rp, cuenta: o.cuenta, llave, credencial, lectura: lectura.value, control: c.estado } };
+  return { listo: { fila: o.fila, rp: o.rp, cuenta: o.cuenta, llave, credencial, lectura: lectura.value, control: c.estado, ...(c.permisos ? { permisos: c.permisos } : {}) } };
 }
 
 /** El mismo sello preparado con el último ledger leído de nuevo (cada 20 s con la pantalla a la vista). */

@@ -20,6 +20,11 @@ const REDES = ["testnet", "mainnet"] as const;
 /** La clave de la sesión en el almacén de la pestaña: la misma que `claveDe(red, "sesion")` de `src/llave/estado.ts`. */
 export const CLAVE_DE_LA_SESION = (red: (typeof REDES)[number]): string => `tinkazo.llave.${red}.sesion`;
 
+/** La base donde vive la llave del permiso por horas (issue 850): la misma que `BASE_DEL_PERMISO` de `src/llave/permiso-aparato.ts`. */
+export const BASE_DEL_PERMISO_AL_SALIR = "tinkazo-permiso";
+/** Dónde queda anotado que se cerró la sesión: la misma que `claveDelPermisoCerrado` de `src/llave/sin-resolver.ts`. */
+export const CLAVE_DEL_PERMISO_CERRADO = (red: (typeof REDES)[number]): string => `tinkazo.llave.${red}.permiso-cerrado`;
+
 let delModulo: ((pestana?: Almacen | null) => void) | null = null;
 
 /** El módulo de la llave, al cargarse, deja cómo olvida sus sesiones. */
@@ -27,8 +32,24 @@ export function alSalirConElModulo(olvidar: (pestana?: Almacen | null) => void):
   delModulo = olvidar;
 }
 
-/** Olvida la sesión del portero de esta pestaña. `pestana` es solo para las pruebas. Nunca lanza. */
+/**
+ * Olvida la sesión del portero de esta pestaña y duerme la llave del permiso por horas de este navegador, en todas las pestañas: desde acá
+ * no sella hasta que la persona vuelva a entrar y confirme. No se borra: la cuenta acepta pocos permisos en toda su vida, y cada llave nueva
+ * gasta uno. Lo hace también con el permiso apagado en el armado, así al prenderlo no vuelve a servir una de antes. Si no se pudo anotar, se
+ * borra. `pestana` es solo para las pruebas. Nunca lanza.
+ */
 export function olvidarSesionesDeLaLlave(pestana?: Almacen | null): void {
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+    try {
+      for (const red of REDES) localStorage.setItem(CLAVE_DEL_PERMISO_CERRADO(red), String(Date.now()));
+    } catch {
+      try {
+        globalThis.indexedDB?.deleteDatabase(BASE_DEL_PERMISO_AL_SALIR);
+      } catch {
+        /* sin IndexedDB no hay ninguna llave que borrar */
+      }
+    }
+  }
   try {
     if (delModulo) {
       delModulo(pestana);

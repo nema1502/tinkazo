@@ -13,10 +13,11 @@ import { aplicarPose, perfilFiel, poseCamara, type Mapa, type PerfilMapa, type P
 import { ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Nivel3D } from "./calidad";
 import type { ConFiesta } from "./fiesta";
 import { guardarMoldes } from "./gente/gente";
-import { Basura, definir3D, type Motor3D } from "./motor";
+import { Basura, compilarYa, definir3D, type Motor3D } from "./motor";
 import { bulto, CABLE_Z, esculpir, fundir, Fusion, inflar, lienzo, Lustres, luzEn, tubo } from "./sapo-3d-luz";
 import { AGUA_Y, armarFuente, BORDE_Y } from "./sapo-3d-fuente";
 import { armarPublico, SALTA_LA_MESA, lucesDeLaGente, moldearPublico, type ListaDelPatio, type Publico } from "./sapo-3d-gente";
+import { deUnaPasada, unaPorPrograma } from "./armado";
 import { camaraDeLaFiesta, caraDePersona, lugaresDeLaFiesta, type ZonaLibre } from "./sapo-3d-final";
 import { FIESTA, JUNTO_A_LA_PILA, medioDelFondo } from "./sapo-3d-lugares";
 import { armarLluvia, type CuantoLlueve, type Onda } from "./sapo-3d-lluvia";
@@ -943,15 +944,16 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
   };
   /** Todo lo que el primer cuadro haría junto: la gente, los programas de la placa y las texturas. */
   function* antesDelPrimero(e: LoQueSeArma): Generator<unknown> {
-    const nuevas: Object3D[] = [];
+    compilado = true;
     if (e.publico && !publico) {
       yield* moldearPublico(e.publico, motor.ajustes.nivel);
-      nuevas.push((publico = llegaLaGente(e.publico)).grupo);
+      publico = llegaLaGente(e.publico);
       yield;
     }
-    if (e.total && !enFuente) nuevas.push(ranitasDeLaFuente(e.total).malla);
-    // Solo lo nuevo, con las luces de toda la escena: lo demás ya se compiló al armarla.
-    for (const x of nuevas) {
+    if (e.total && !enFuente) ranitasDeLaFuente(e.total);
+    // De a uno, y también los de lo que todavía no se ve: la lluvia y el arcoíris aparecen con la corona.
+    deUnaPasada(motor.escena);
+    for (const x of unaPorPrograma(motor.escena)) {
       motor.renderer.compile(x, motor.camara, motor.escena);
       yield;
     }
@@ -972,6 +974,8 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
     }
   }
   let vive = true;
+  /** Ya se pidieron los programas de la placa: antes de empezar, de a uno, o en el primer cuadro si nadie preparó nada. */
+  let compilado = false;
   /** Los materiales de la mesa, que se apagan con el golpe junto con el patio, y su color de siempre. */
   const apagables: { color: Color; base: Color }[] = [];
   const apaga = <M extends MeshBasicMaterial>(m: M): M => {
@@ -1585,6 +1589,10 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
         // El horizonte va siempre derecho: la inclinación del director no pasa al patio.
         pose.giro = 0;
         borde = [px, K * (TAPIA_Y + 0.13), pz + K * zPared];
+        if (!compilado) {
+          compilado = true;
+          compilarYa(motor, o.caja);
+        }
       });
       // Lo que el 2D usa para anclar sus nombres, medallas y el foco a lo que la cámara 3D ve. En la toma de la fiesta, lo que quedara
       // detrás de la cámara va fuera de la pantalla y no vuelve al lugar de la cámara 2D.
@@ -1613,13 +1621,6 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
       motor.escena.remove(mundo, patio.cielo);
     },
   };
-  // Los programas de la placa se arman ahora, también los de lo que todavía no se ve: la lluvia y el arcoíris aparecen con la corona, y
-  // armarlos ahí se veía como un tirón.
-  try {
-    motor.renderer.compile(motor.escena, motor.camara);
-  } catch {
-    // Si no puede, se arman al dibujar.
-  }
   return vista;
 };
 

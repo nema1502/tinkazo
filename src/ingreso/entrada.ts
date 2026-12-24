@@ -36,6 +36,7 @@ import { laCuentaYaSalio } from "../ui/cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
 import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
+import { llego, mirarLaLlegada } from "../ui/recien-llegada";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
@@ -350,6 +351,7 @@ let vigilando = false;
 function vigilar(p: PuenteDelSitio): void {
   if (vigilando) return;
   vigilando = true;
+  if (import.meta.env.VITE_PERMISO === "1") mirarLaLlegada();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void releer(p);
   });
@@ -450,6 +452,8 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
     alQuedarListo: (sorteos) => {
       const persona = p.persona();
       if (persona && sorteos !== null) anotarDelMomento({ quedan: sorteos, de: persona });
+      // Este aparato recién quedó listo: es el momento de ofrecer confirmar una sola vez (issue 850), si nada tarda.
+      if (import.meta.env.VITE_PERMISO === "1") llego();
       volver();
       decirJuntoALaTecla(tipoDelAparato() === "compu" ? "inCompuListo" : "inCelularListo", idioma());
       tecla()?.focus();
@@ -865,6 +869,10 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   // Lo que dice la lista al entrar: si mientras se lee su cuenta la persona la cambia, nada se le abre encima.
   const lista = fotoDeLaLista();
+  if (import.meta.env.VITE_PERMISO === "1") {
+    mirarLaLlegada();
+    llego();
+  }
   p.ponerSesion(s, true);
   // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
   // del sorteo (la lista sellada, la espera, el show) no sale nada encima.

@@ -48,6 +48,7 @@ const h = vi.hoisted(() => {
       accionesSinLista: (volverA: unknown) => ({ sellar: () => undefined, otraForma: () => undefined, volverA, modo: "test", salidas: {} }),
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {

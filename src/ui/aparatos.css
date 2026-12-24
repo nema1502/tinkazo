@@ -12,6 +12,9 @@
 .ll-aparato-texto span { min-height: 1.25em; color: var(--ink2); font-size: 16px; }
 .ll-aparato-fila > button { flex: none; min-height: 44px; }
 body[data-ventanas] .ll-aparato-fila > .mini.ll-ya-no-uso { background: var(--vn-panel); }
+/* El permiso por horas de este aparato (issue 850): hasta qué hora vale, y su botón. */
+.ll-panel-permiso { margin: 14px 0 8px; line-height: 1.35; text-align: center; text-wrap: balance; outline: 0; }
+.ll-permiso { min-height: 44px; }
 /* Vacío no ocupa lugar, pero sigue en la página: escondido, el lector perdería su primer mensaje. */
 .ll-panel-aviso:empty { position: absolute; margin: 0; }
 @media (max-width: 300px) { .ll-aparato-fila { flex-wrap: wrap; } }

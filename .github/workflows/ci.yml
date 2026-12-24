@@ -258,6 +258,12 @@ jobs:
         run: VITE_LLAVE=1 pnpm exec vite build --outDir dist-con-llave
       - name: El armado con la llave trae su módulo y nada de la red de prueba
         run: node scripts/check-sin-prueba-de-llave.mjs dist-con-llave --con-llave
+      # El permiso por horas (issue 850) está apagado en el sitio. Este armado lo prende, con el ingreso propio como en el
+      # sitio publicado, para que un cambio que lo rompa frene acá y no el día en que se prenda.
+      - name: Armado con el permiso por horas prendido
+        run: VITE_LLAVE=1 VITE_INGRESO_PROPIO=1 VITE_GOOGLE_CLIENT_ID=integracion.apps.example.org VITE_PERMISO=1 pnpm exec vite build --outDir dist-con-permiso
+      - name: El armado con el permiso trae la llave y nada de la red de prueba
+        run: node scripts/check-sin-prueba-de-llave.mjs dist-con-permiso --con-llave
       # La página de costos entra al sitio solo con la llave prendida: se mira en ese armado, y las demás más abajo.
       - name: La página de costos, en el armado con la llave
         run: |
@@ -342,14 +348,45 @@ jobs:
           node workers/sala/prueba-local/correr.mjs
           echo "Prueba local de la sala: $((SECONDS - inicio)) s" >> "$GITHUB_STEP_SUMMARY"
 
+  # Lo que cada juego le pide a la placa de un celular de gama media y lo que cuesta la espera del sorteo, contra sus topes
+  # (docs/motores.md, "Lo que aguanta un celular"). Cuenta trabajo por cuadro y no cuadros por segundo: da lo mismo en cualquier
+  # máquina, y por eso puede vivir acá. Mira el sitio como se publica, con la cara nueva entera.
+  celular:
+    name: Los juegos y la espera en un celular
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Armado con la cara nueva entera
+        run: VITE_SITIO_NUEVO=1 VITE_MUNDO=1 VITE_ANOTARSE_NUEVO=1 pnpm exec vite build
+      - name: El trabajo de cada juego en un celular
+        run: node scripts/probar-celular.mjs --n 12,40 --topes
+      - name: Lo mismo en un celular de 8 GB, que abre con más calidad
+        if: ${{ !cancelled() }}
+        run: node scripts/probar-celular.mjs --fuerte --n 12 --topes
+      - name: Los programas de la placa, repartidos detrás del título
+        if: ${{ !cancelled() }}
+        run: node scripts/probar-celular.mjs --titulo --topes
+      - name: La espera del sorteo en un celular
+        if: ${{ !cancelled() }}
+        run: node scripts/probar-espera.mjs
+
   # La comprobación que exige la rama principal con este nombre exacto. Resume a las otras
-  # tres: solo da verde si las pruebas (todas sus partes), la calidad y la prueba de la sala
-  # terminaron bien.
+  # cuatro: solo da verde si las pruebas (todas sus partes), la calidad, la prueba de la sala y
+  # los topes del celular terminaron bien.
   # `needs.<trabajo>.result` de un trabajo con matriz es `success` solo si TODAS sus partes
   # lo fueron; si alguna falló, se canceló o se salteó, es otra cosa y esto falla.
   web:
     name: Sitio (Vite + TypeScript)
-    needs: [pruebas, calidad, sala]
+    needs: [pruebas, calidad, sala, celular]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -359,11 +396,13 @@ jobs:
           PRUEBAS: ${{ needs.pruebas.result }}
           CALIDAD: ${{ needs.calidad.result }}
           SALA: ${{ needs.sala.result }}
+          CELULAR: ${{ needs.celular.result }}
         run: |
           echo "Pruebas (todas las partes): $PRUEBAS"
           echo "Tipos, construcción y comprobaciones: $CALIDAD"
           echo "Prueba local de la sala: $SALA"
-          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ] || [ "$SALA" != "success" ]; then
+          echo "Los juegos y la espera en un celular: $CELULAR"
+          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ] || [ "$SALA" != "success" ] || [ "$CELULAR" != "success" ]; then
             echo "::error::El sitio no está en verde: alguna parte no terminó bien."
             exit 1
           fi

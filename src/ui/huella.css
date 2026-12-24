@@ -1,0 +1,101 @@
+/* La huella de quien organiza (src/ui/huella.ts): lo que se ve antes y alrededor de la ventana del sistema que la pide. */
+.huella-dib { flex: none; width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------------------------------------------------------------- en la tecla: el segundo renglón, dentro de su dibujo */
+.sellar-acciones:has(> .tecla-huella) { position: relative; }
+.tecla-huella { position: absolute; left: 6px; right: 6px; bottom: 8px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 5px; color: #191919; font-size: 16px; font-weight: 700; line-height: 1.1; letter-spacing: 0; text-align: center; pointer-events: none; transition: transform 70ms linear; }
+.tecla-huella[hidden], .huella-antes[hidden], #btn-freeze:is(:disabled, .red-accion, [data-momento], [data-freno-mesa="1"]) + .tecla-huella { display: none; }
+body[data-vista="app"] main #sec-participants #tecla#tecla #btn-freeze:not(:disabled, .red-accion, [data-momento], [data-freno-mesa="1"]):has(+ .tecla-huella:not([hidden])) { padding-bottom: max(31px, calc(var(--huella-alto, 22px) + 9px)); }
+/* Celular angosto: sin el dibujo, la línea entra en un renglón. */
+@media (max-width: 359px) { .tecla-huella .huella-dib { display: none; } }
+/* Se hunde con la tecla. */
+#btn-freeze:active:not(:disabled) + .tecla-huella { transform: translateY(7px); }
+/* En la página sin el mundo la tecla baja menos, y lleva un canto por fuera. */
+body:not([data-mundo-vivo]) .tecla-huella { bottom: 13px; }
+body[data-vista="app"]:not([data-mundo-vivo]) main #sec-participants #tecla#tecla #btn-freeze:not(:disabled, .red-accion, [data-momento], [data-freno-mesa="1"]):has(+ .tecla-huella:not([hidden])) { padding-bottom: max(37px, calc(var(--huella-alto, 22px) + 15px)); }
+body:not([data-mundo-vivo]) #btn-freeze[data-toca] + .tecla-huella { transform: translateY(4px); }
+
+/* ---------------------------------------------------------------- en la barra de lo que sigue (src/ui/siguiente-huella.ts): arriba de su botón */
+.sig-huella { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink); font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; }
+.sig-huella[hidden] { display: none; }
+/* Entre la línea y el botón entra la ficha del modo, que sobresale por arriba de él. */
+body[data-vista="app"] .siguiente .sig-in:has(> .sig-huella:not([hidden])) { flex-direction: column; gap: 14px; }
+/* El celular acostado: al lado, para que la barra siga finita. */
+@media (max-height: 520px) {
+  body[data-vista="app"] .siguiente .sig-in:has(> .sig-huella:not([hidden])) { flex-direction: row; gap: 14px; }
+  body[data-vista="app"] .siguiente .sig-huella:not([hidden]) ~ #sig-btn { flex: 1 1 auto; width: auto; }
+}
+
+/* ---------------------------------------------------------------- arriba de la tecla: para qué es, la primera vez. Va adentro de su caja, y se esconde con ella */
+.huella-antes { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 10px 14px; border-radius: 14px; background: var(--mu-vidrio, var(--card)); color: var(--mu-tinta, var(--ink)); font-size: 16px; line-height: 1.3; }
+.huella-antes > span { text-wrap: balance; }
+.huella-antes .huella-dib { width: 28px; height: 28px; color: var(--mu-magenta, var(--magenta)); }
+.tecla:has(#btn-freeze:is(:disabled, .red-accion, [data-momento], [data-freno-mesa="1"])) .huella-antes { display: none; }
+@media (max-width: 699px) {
+  /* Al lado de la tecla está cuánta gente hay: lo de arriba ocupa todo el ancho. */
+  body[data-mundo-vivo] main #sec-participants #tecla#tecla .huella-antes { margin-left: -102px; }
+}
+/* Con poco alto no entra sin tapar a la gente: queda la línea de la tecla, y se sigue oyendo entera. */
+@media (max-height: 600px) { .huella-antes { display: none; } }
+
+/* ---------------------------------------------------------------- en el resultado ya cerrado: el botón para confirmar una sola vez */
+.huella-chip { display: inline-flex; align-items: center; gap: 8px; }
+.huella-chip[aria-disabled="true"] { opacity: .7; cursor: progress; }
+/* Donde la hoja esconde los botones de al lado (con otro premio por mostrar), se va con ellos. */
+body[data-mundo-vivo]:not([data-mundo-salio]) #huella-despues { display: none !important; }
+
+/* ---------------------------------------------------------------- al dar el permiso por horas: Listo, con la página quieta */
+.huella-espera { position: fixed; inset: 0; z-index: 60; display: grid; justify-items: center; align-items: start; padding: max(15vh, 84px) 16px 0; pointer-events: none; animation: huella-llega 260ms cubic-bezier(.2, .8, .2, 1) 120ms both; }
+.huella-tarjeta { position: relative; display: grid; justify-items: center; gap: 6px; width: min(340px, 100%); margin-top: 84px; padding: 58px 20px 20px; border-radius: 26px; background: var(--mu-panel, var(--card, #fffaf2)); color: var(--mu-tinta, var(--ink)); box-shadow: 0 8px 0 var(--mu-canto, rgb(60 40 20 / .22)), 0 24px 60px rgb(20 12 30 / .34); text-align: center; }
+.huella-tarjeta > b { text-wrap: balance; font-size: 24px; font-weight: 900; line-height: 1.12; letter-spacing: -.015em; }
+.huella-tarjeta > span { font-size: 16px; line-height: 1.35; text-wrap: balance; }
+.huella-llama { position: absolute; left: 50%; bottom: calc(100% - 48px); width: 148px; height: 148px; margin-left: -74px; }
+.huella-llama svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.huella-llama .ll-cuerpo { transform-box: fill-box; transform-origin: 50% 100%; animation: huella-respira 2.4s ease-in-out infinite; }
+/* La huella, como una medalla en el pecho de la tarjeta, con un pulso que invita. */
+.huella-sello { position: absolute; top: -14px; right: calc(50% - 86px); display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--mu-magenta, #e93d9c); color: #191919; box-shadow: 0 4px 0 var(--mu-magenta-canto, #9c1f63); }
+.huella-sello .huella-dib { width: 40px; height: 40px; }
+.huella-sello::before, .huella-sello::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--mu-magenta, #e93d9c); border-radius: 50%; animation: huella-pulso 2s ease-out infinite; }
+.huella-sello::after { animation-delay: 1s; }
+/* Ya está: el pulso se queda quieto y la medalla cambia de color. */
+.huella-espera[data-huella="lista"] .huella-sello { background: #17c3b2; box-shadow: 0 4px 0 #0b7d71; animation: huella-salto 420ms cubic-bezier(.34, 1.56, .64, 1); }
+.huella-espera[data-huella="lista"] .huella-sello::before, .huella-espera[data-huella="lista"] .huella-sello::after { content: none; }
+/* La gente sigue viva atrás mientras se espera a la persona. Cuando la huella ya está, todo queda quieto para el juego. */
+body[data-mundo-sella][data-huella="espera"] .mu-escena .mu-publico *, body[data-mundo-sella][data-huella="espera"] .mu-escena .mu-publico ::before, body[data-mundo-sella][data-huella="espera"] .mu-escena .mu-publico ::after { animation-play-state: running !important; }
+@media (max-height: 620px) {
+  .huella-espera { padding-top: 60px; }
+  .huella-tarjeta { margin-top: 44px; padding: 44px 18px 16px; }
+  .huella-llama { width: 96px; height: 96px; margin-left: -48px; bottom: calc(100% - 36px); }
+  .huella-sello { width: 48px; height: 48px; right: calc(50% - 66px); }
+  .huella-sello .huella-dib { width: 32px; height: 32px; }
+}
+/* Muy bajita (el celular acostado, el 200 %): la tarjeta sola, sin la llama. */
+@media (max-height: 480px) {
+  .huella-espera { padding-top: 56px; }
+  .huella-llama { display: none; }
+  .huella-tarjeta { width: min(420px, 100%); margin-top: 0; padding: 12px 16px 14px 76px; justify-items: start; gap: 2px; text-align: left; }
+  .huella-tarjeta > b { font-size: 20px; }
+  .huella-sello { top: 14px; left: 14px; right: auto; }
+}
+/* ---------------------------------------------------------------- la pantalla que la pide una sola vez, al abrir la herramienta */
+.huella-permiso { position: relative; width: 190px; height: 190px; margin: 8px auto 0; }
+.huella-permiso .huella-llama { inset: 0; width: 100%; height: 100%; margin: 0; }
+.huella-permiso .huella-sello { top: auto; right: 0; bottom: 6px; }
+@media (max-height: 620px) {
+  .huella-permiso { width: 98px; height: 98px; }
+  .huella-permiso .huella-sello { width: 36px; height: 36px; right: -6px; bottom: 0; }
+}
+/* Muy bajita: la pregunta y sus botones entran sin bajar, y queda la medalla sola. */
+@media (max-height: 480px) { .huella-permiso { display: none; } }
+/* Celular chico y angosto: primero que se lea cuánto dura, después el dibujo. */
+@media (max-height: 620px) and (max-width: 360px) { .huella-permiso { display: none; } }
+[data-pantalla="permiso"] .cl-nota { text-wrap: balance; }
+@keyframes huella-llega { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes huella-respira { 50% { transform: translateY(-4px) scale(1.015, .99); } }
+@keyframes huella-pulso { from { opacity: .75; transform: scale(1); } to { opacity: 0; transform: scale(1.75); } }
+@keyframes huella-salto { from { transform: scale(.8); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .huella-espera, .huella-sello, .huella-llama .ll-cuerpo { animation: none !important; }
+  .huella-sello::before, .huella-sello::after { content: none; }
+}
+@media (forced-colors: active) { .huella-tarjeta, .huella-antes { border: 2px solid CanvasText; } }

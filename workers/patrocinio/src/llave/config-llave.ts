@@ -90,6 +90,8 @@ export interface EnvLlave {
   CUENTAS_SELLADORAS?: string;
   /** Con `1`, el correo de aviso al crear y al marcar una llave perdida. Pide el enlace de envío y el remitente. */
   LLAVE_AVISO_CORREO?: string;
+  /** Con `1`, y con la llave prendida, el permiso por horas (`permiso.ts`): abrirlo, renovarlo y sellar con él. */
+  LLAVE_PERMISO?: string;
   /** El enlace de envío de correo de Cloudflare: con el aviso prendido, tiene que estar. */
   CORREO?: unknown;
   /** El remitente del correo: con el aviso prendido, una dirección con forma de correo. */
@@ -135,6 +137,8 @@ export interface ConfigLlave {
   desplegador: string | null;
   selladoras: string[];
   avisoCorreo: boolean;
+  /** El permiso por horas (`LLAVE_PERMISO`). Apagado, su ruta no existe y una firma hecha con él se rechaza como cualquier otra. */
+  permiso: boolean;
   /** Lo que falta o está mal, con nombres fijos y sin valores. Vacío si `LLAVE` no es "1". */
   falta: string[];
   /**
@@ -150,7 +154,7 @@ export interface ConfigLlave {
 export const CLAVE_LLAVE_MINIMO = 32;
 
 /** La llave apagada: lo que vale siempre que `LLAVE` no sea "1". Un objeto nuevo cada vez: nadie comparte sus listas. */
-const apagada = (): ConfigLlave => ({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, falta: [], renta: null, faltaRenta: [] });
+const apagada = (): ConfigLlave => ({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, permiso: false, falta: [], renta: null, faltaRenta: [] });
 
 const ANFITRION = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
@@ -332,6 +336,7 @@ export function leerConfigLlave(env: Partial<EnvLlave>): ConfigLlave {
     desplegador,
     selladoras: selladoras ?? [],
     avisoCorreo: env.LLAVE_AVISO_CORREO === "1",
+    permiso: interruptor && falta.length === 0 && env.LLAVE_PERMISO === "1",
     falta,
     renta: faltaRenta.length === 0 ? renta : null,
     faltaRenta,

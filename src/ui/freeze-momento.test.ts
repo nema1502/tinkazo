@@ -35,6 +35,8 @@ const h = vi.hoisted(() => {
     proveedor: vi.fn(),
     /** Las pantallas de fallo de la llave que se abrieron. */
     fallos: [] as string[],
+    /** Qué iba a hacer el toque cada vez que la tecla avisó de la huella (#850). */
+    avisos: [] as string[],
     /** El módulo de la llave ya bajó (`laLlave`). */
     conModulo: true,
     /** Hay una sala de campaña de empresa viva en este navegador, y la lista es la que pasó su panel. */
@@ -46,6 +48,7 @@ const h = vi.hoisted(() => {
       accionesSinLista: (volverA: unknown) => ({ sellar: () => undefined, otraForma: () => undefined, volverA, modo: "test", salidas: {} }),
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: (btn: HTMLElement) => void h.avisos.push(btn.dataset.momento ?? "sellar"),
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
@@ -161,6 +164,7 @@ beforeEach(() => {
   h.porLaLlave = true;
   h.proveedor.mockReset();
   h.fallos = [];
+  h.avisos = [];
   h.conModulo = true;
   h.salaDeCampana = false;
   h.listaDeCampana = false;
@@ -225,6 +229,17 @@ describe("con el ingreso propio", () => {
     await f.freeze();
     expect(hechas).toEqual(["recibir"]);
     expect(h.conLlave).not.toHaveBeenCalled();
+  });
+
+  it("la tecla avisa de la huella cuando ya sabe qué hace su toque, no antes (#850)", async () => {
+    await conLaLlaveEnElAparato();
+    const { f } = await preparar({ quedan: 0, delMes: true });
+    f.refreshFreezeLabel();
+    expect(h.avisos.at(-1)).toBe("recibir-del-mes");
+    // Con los sorteos ya recibidos, la misma pintada que la deja en Sellar es la que avisa: no hace falta otra.
+    (await import("../ingreso/tecla")).anotarDelMomento({ quedan: 4, delMes: false });
+    f.refreshFreezeLabel();
+    expect(h.avisos.at(-1)).toBe("sellar");
   });
 
   it("con la llave y sorteos, la tecla dice Sellar y el toque sella con la llave", async () => {

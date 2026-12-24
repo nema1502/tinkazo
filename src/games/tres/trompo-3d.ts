@@ -719,7 +719,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
     if (!preparado) {
       preparado = true;
       golpe.preparar(R3);
-      compilarYa(motor);
+      compilarYa(motor, o.caja);
     }
   };
 

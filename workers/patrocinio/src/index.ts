@@ -287,7 +287,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const cfg = segunSusTablas(leerConfig(this.env), this.cupos.eventos.listos());
     // Lo de la creación, el sello y el aviso por correo, solo con la llave prendida (apagada, el pedido no llega a ningún manejador).
     const crear = cfg.llave.activa && pedido.ruta === "crear" ? await this.dependenciasDeCrear(cfg) : null;
-    const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
+    const sellar = cfg.llave.activa && (pedido.ruta === "sellar" || pedido.ruta === "permiso") ? await this.dependenciasDeSellar(cfg) : null;
     const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
     // Lo que se atiende (`comprado`) también las lleva: su aviso de la bolsa sale solo si unir puede salir de verdad
     // (`porQueNoSeUne`). Armarlas no le pide nada al proveedor: son sus funciones, y `comprado` solo mira que estén.

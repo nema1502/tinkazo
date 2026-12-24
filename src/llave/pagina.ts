@@ -20,8 +20,8 @@
  */
 import { RAZONES_DEL_SITIO, credencialesQueExcluir, creacionPendiente, prepararAparato, seguirCreacion, usarLlaveExistente, volverAComprobar, type ComprobacionPendiente, type ContextoDelAparato, type CreacionPedida, type ResultadoDePreparar, type SesionDelPortero, type TopeDePreparar } from "./aparato";
 import { caminoDeSello, type Camino, type Ingreso } from "./camino";
-import type { LlaveDeEstado } from "./contrato-portero";
-import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaParaSellar, type ResultadoDelEnvio, type ResultadoDelToque, type SelloFirmado } from "./desbloqueo";
+import type { LlaveDeEstado, Motivo } from "./contrato-portero";
+import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type DependenciasDelToque, type ListaParaSellar, type ResultadoDelEnvio, type ResultadoDelToque, type SelloFirmado } from "./desbloqueo";
 import { revisarAparato, tipoDeAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
 import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
@@ -37,6 +37,11 @@ import { nombreVisible } from "./nombre-visible";
 import { montarP0a, type OpcionesDeP0a } from "./p0a";
 import { abrirPantalla, pantallaAbierta, type PantallaMontada, type SalidasDeLaPantalla } from "./pantalla";
 import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando, olvidarPendiente, otroPendienteVivo, pendienteConNonce, pendienteDe, pendienteDeLaLista, soltarFirmando, soltarMarcasDeLaPestana, type SelloPendiente } from "./pendiente";
+import { reglaDeLaFirmaEnXdr } from "./permiso";
+import { guardaDelPermiso, type GuardaDelPermiso } from "./permiso-aparato";
+import { crearPermisoDeLaPagina, type PermisoDeLaPagina } from "./permiso-pagina";
+import { RECHAZOS_DEL_PERMISO, clienteConSesion, sellarConPermiso, type PermisoParaSellar } from "./permiso-sello";
+import { horaDelPermiso, textoDelPermiso } from "./permiso-textos";
 import { resolverSelloIncierto } from "./portero-llave";
 import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, type RegaloPedido } from "./regalo";
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
@@ -94,6 +99,10 @@ export interface AccionesDeLaPagina {
   alQuedarListo?: (sorteos: number | null) => void;
   /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
   sinLista?: boolean;
+  /** El permiso por horas (issue 850): el dibujo de su pantalla. */
+  dibujo?: () => HTMLElement;
+  /** El permiso por horas: quedó dado, y hasta cuándo vale si ya se ve en la cuenta. La página lo dice donde quiera. */
+  alDarElPermiso?: (titulo: string, linea: string) => void;
   /** Cuántos ganan en la lista que espera, con los suplentes: de eso depende si entra en el evento de hoy. Sin una lista, uno. */
   premios?: () => number;
 }
@@ -115,7 +124,9 @@ export type DesenlaceDelSello =
    */
   | { tipo: "fallo"; fallo: Fallo; hasta?: number; regalo?: true }
   /** La lectura venció: el botón vuelve a Revisando y hace falta otro toque. */
-  | { tipo: "revisando" };
+  | { tipo: "revisando" }
+  /** El permiso por horas no alcanzó y nada salió: la lista queda como estaba, y el toque siguiente pide la huella, ya avisada. */
+  | { tipo: "otro-toque" };
 
 /** Lo que la página sabe hacer para seguir un sello hasta su número (`resolverSelloEnLaRed` de `anchor.ts`). */
 export type ResolverDelSello = (intento: {
@@ -166,6 +177,8 @@ export interface OpcionesDeLaLlave {
   aparato?: Aparato;
   /** Para probar: lo que se le pide al contexto del aparato (credenciales, azar, reloj...). */
   extra?: Partial<ContextoDelAparato>;
+  /** Para probar: dónde vive la llave del permiso por horas (issue 850). */
+  guardaDelPermiso?: GuardaDelPermiso;
   idioma?: () => "es" | "en";
   /** Para probar: lo que se le pasa a P0a (Google de mentira, su reloj). */
   deP0a?: Partial<OpcionesDeP0a>;
@@ -176,7 +189,7 @@ export interface OpcionesDeLaLlave {
    * Revisando, cuánto sigue encendido al volver a la pestaña con la lectura vieja, cuánto espera P3 la unión de la cuenta de
    * siempre y cuánto espera Preparar a saber qué llaves tiene la persona (20 s, 5 s, 8 s, 2 s, 5 s y 2 s).
    */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number; esperasDelPermisoMs?: readonly number[] };
   /**
    * Con el ingreso propio (#656): la sesión que devolvió crear la llave con el Google de crear, con el resumen de esa cuenta de Google
    * (`sujeto`) y cuándo llegó ese Google. La página la guarda como la propia si es la misma persona. Sin esto, no se guarda.
@@ -197,14 +210,18 @@ export interface LlaveDeLaPagina {
   vigilar(datos: () => DatosDeLaPagina | null, alCambiar: () => void): void;
   /** Lo que dice el botón de sellar con el camino de la llave. */
   estadoDelBoton(): EstadoDelBoton;
+  /** La revisión no contestó, se pasó de su tope o encontró la cuenta cambiada: el toque de ahora lo dice y no pide la huella. */
+  sinRevision(): boolean;
   /**
    * El toque de Sellar la lista: sincrónico hasta pedir el desbloqueo. null: no está lista la revisión (Revisando).
    * `alPreguntar` se llama, dentro del toque, cuando no hay nada que desbloquear y solo se pregunta en qué quedó un sello de esa
-   * lista (uno guardado que pudo salir, u otra pestaña firmándola): la pantalla dice eso y no Desbloqueá para sellar.
+   * lista (uno guardado que pudo salir, u otra pestaña firmándola): la pantalla dice eso y no pide la huella.
    * `alPedirDesbloqueo` se llama en el mismo turno del toque, justo después de pedir el desbloqueo (nunca antes): ahí la página
    * pide la pantalla completa, con el gesto todavía vivo.
+   * `sinAvisar`: la tecla se tocó sin que avisara la huella, porque el permiso por horas alcanzaba (issue 850). Si ya no alcanza, contesta
+   * `otro-toque` sin pedir nada.
    */
-  tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void): Promise<ResultadoDelToque> | null;
+  tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar?: boolean): Promise<ResultadoDelToque> | null;
   /** Sigue un toque hasta su número del sorteo (o su fallo), con la red de la página. */
   seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello>;
   /** Abre la parte del aparato: P0a y lo que sigue. */
@@ -223,6 +240,11 @@ export interface LlaveDeLaPagina {
    * `sinNinguno`: con `sumar`, se sabe que no le queda ninguno.
    */
   mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true; sumar?: true; sinNinguno?: boolean }): void;
+  /**
+   * La huella no salió en el toque de Sellar (F1): si es la primera vez seguida con esa lista, y lo anota. La primera se dice en una línea
+   * junto a la tecla (#850). Desde la segunda va `mostrarFallo`, que con esa cuenta ofrece las otras salidas (#792).
+   */
+  primeraVezSinHuella(): boolean;
   /**
    * Pide los sorteos gratis de quien está adentro (los primeros o los de este mes), con la sesión de la pestaña. La única acción
    * que los pide, en todas las pantallas de la llave: contesta lo mismo que `recibirRegalo` de la cuenta de Google. Nunca lanza.
@@ -268,6 +290,17 @@ export interface LlaveDeLaPagina {
    * no tiene a mano. El de acá va primero y se ve enseguida. `alCambiar` corre cuando se sacó uno y cuando la persona confirmó quién es.
    */
   pintarAparatos(lugar: HTMLElement, acciones: AccionesDeLaPagina, o?: OpcionesDeLosAparatos): void;
+  /** El permiso por horas (issue 850). Sin `VITE_PERMISO` no existe, y todo es como siempre. */
+  permiso?: {
+    /** El toque de ahora sella sin pedir la huella. */
+    sinHuella(): boolean;
+    /** Se puede pedir ahora, y la persona no dijo que no hace poco. */
+    seOfrece(): boolean;
+    /** Abre su pantalla, si `sigue` todavía lo dice cuando la llave del navegador está lista. Dice si la abrió. */
+    pedir(acciones: AccionesDeLaPagina, sigue: () => boolean): Promise<boolean>;
+    /** Lo que dice el botón que la pide, y mientras se prepara (`ocupado`). */
+    boton(ocupado: boolean): string;
+  };
 }
 
 /** Lo que Tu cuenta sabe de quien está adentro. `entrar`: hay que confirmar con Google para saberlo. `sin-respuesta`: no contestó. */
@@ -331,6 +364,10 @@ const TOPE_DE_LA_UNION_MS = 5_000;
 const TOPE_DE_LAS_LLAVES_MS = 2_000;
 /** Lo que el contrato pide de margen antes de la ronda (`MIN_LEAD_SECS`): pasada esa hora, un sello de esa ronda ya no entra. */
 const MARGEN_DEL_CONTRATO_S = 30;
+/** Cada cuánto se vuelve a leer la cuenta después de dar el permiso por horas (issue 850), hasta que se ve. */
+const ESPERAS_DEL_PERMISO_MS = [0, 4_000, 6_000, 10_000, 20_000];
+/** Lo mismo con la persona esperando en la pantalla, cuando se mandó y no se sabe si entró: la red lo muestra en uno o dos ledgers. */
+const ESPERAS_SIN_SABER_MS: readonly number[] = [0, 3_000, 5_000];
 /** Un ledger de margen, para decir cuánto falta (la red cierra uno cada unos cinco segundos). */
 const UN_LEDGER_MS = 6_000;
 
@@ -366,6 +403,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
   const topeDeLaUnionMs = o.tiempos?.topeDeLaUnionMs ?? TOPE_DE_LA_UNION_MS;
   const topeDeLasLlavesMs = o.tiempos?.topeDeLasLlavesMs ?? TOPE_DE_LAS_LLAVES_MS;
+  const esperasDelPermisoMs = o.tiempos?.esperasDelPermisoMs ?? ESPERAS_SIN_SABER_MS;
   const red = ctx.fila.nombre;
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
   /** Unir la cuenta de siempre de este navegador con la persona, una vez por sesión del portero, al preparar el aparato (#570). */
@@ -415,10 +453,38 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       soltarMarcasDeLaPestana(red, pestanaId, almacen());
     });
 
+  /** El permiso por horas (issue 850), solo con su bandera. */
+  const permiso: PermisoDeLaPagina | null =
+    import.meta.env.VITE_PERMISO === "1"
+      ? crearPermisoDeLaPagina({
+          red,
+          cliente: ctx.cliente,
+          guarda: o.guardaDelPermiso ?? guardaDelPermiso(),
+          ahora,
+          sesion: () => sesionGuardada(red, ahora(), undefined, o.pestana, persona())?.sesion ?? null,
+          cierre: cierreDeAhora,
+          persona,
+          almacen,
+          avisar: () => avisar(),
+          mirarLaSesion: () => leerEstadoDeLaPersona(),
+          ...(contextoDelAparato.credenciales ? { credenciales: contextoDelAparato.credenciales } : {}),
+          ...(contextoDelAparato.azar ? { azar: contextoDelAparato.azar } : {}),
+          ...(contextoDelAparato.subtle ? { subtle: contextoDelAparato.subtle } : {}),
+        })
+      : null;
+  /** Por dónde salen los sellos: los del permiso por horas llevan la sesión de la persona. */
+  const clienteDelSello = import.meta.env.VITE_PERMISO === "1" ? clienteConSesion(ctx.cliente, () => sesionGuardada(red, ahora(), undefined, o.pestana, persona())?.sesion ?? null) : ctx.cliente;
+
   let aparato: Aparato | null = o.aparato ?? null;
   let mirandoAparato = false;
   let preparado: SelloPreparado | null = null;
+  /** Lo último que dijo el servicio: si a esta persona le alcanza para un sorteo. Solo lo mira el permiso por horas (issue 850). */
+  let leAlcanza: { quien: string | null; si: boolean; cuando: number } | null = null;
+  /** Un no vale un minuto: los sorteos llegan también por un cupón o una compra, y ahí se vuelve a preguntar. */
+  const noLeAlcanza = (): boolean => leAlcanza !== null && leAlcanza.quien === persona() && !leAlcanza.si && ahora() - leAlcanza.cuando < 60_000;
   let revisando = false;
+  /** Cuántas revisiones terminaron bien: para esperar a la próxima (`otraRevision`). */
+  let revisiones = 0;
   /** Desde cuándo falta una revisión vigente (null: la hay). Pasado el tope, el botón vuelve y el toque da F3. */
   let sinRevisionDesde: number | null = null;
   let relojDelTope: ReturnType<typeof setTimeout> | null = null;
@@ -572,6 +638,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (!cuenta) return;
     // Falta una revisión vigente: desde ahora corre el tope de Revisando (también si ya hay una en camino).
     if (!preparado || !sigueListo(preparado, ahora())) faltaRevision();
+    if (import.meta.env.VITE_PERMISO === "1") permiso?.adelantar(cuenta.cuenta);
     if (revisando) return;
     revisando = true;
     void prepararSello({ fila: ctx.fila, rp: ctx.rp, cuenta, rpc: ctx.rpc, ahora, ...(alLeerElCierre ? { alLeerElCierre } : {}) }).then(
@@ -586,6 +653,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         }
         if ("listo" in r) {
           preparado = r.listo;
+          revisiones += 1;
+          if (import.meta.env.VITE_PERMISO === "1") permiso?.mirar(r.listo);
           fallasDeRevision = 0;
           alterada = null;
           sinRevisionDesde = null;
@@ -621,6 +690,24 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }, revisarOtraVezMs);
   }
 
+  /** Lee la cuenta de nuevo y espera a que conteste, con tope: después de esto `preparado` dice los permisos de ahora. */
+  function otraRevision(): Promise<void> {
+    const van = revisiones;
+    return new Promise((listo) => {
+      const fin = (): void => {
+        clearTimeout(reloj);
+        oyentes.delete(alAvisar);
+        listo();
+      };
+      const alAvisar = (): void => {
+        if (revisiones !== van) fin();
+      };
+      const reloj = setTimeout(fin, topeDeRevisandoMs);
+      oyentes.add(alAvisar);
+      revisar();
+    });
+  }
+
   /** Con la pantalla a la vista, la lectura del ledger se renueva cada 20 s (decisión 9). */
   function renovarLectura(): void {
     // La página dejó de necesitarla (la lista ya se selló, o no hay sesión): el reloj se para hasta el próximo `vigilar`.
@@ -638,6 +725,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (preparado === p) {
           preparado = nuevo;
           sinRevisionDesde = null;
+          if (import.meta.env.VITE_PERMISO === "1") permiso?.mirar(nuevo);
         }
         avisar();
       },
@@ -687,18 +775,25 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (!relojDeLectura) relojDeLectura = setInterval(renovarLectura, releerMs);
   }
 
+  const noHayRevision = (): boolean => alterada !== null || fallasDeRevision >= 2 || revisionVencida();
+
   function estadoDelBoton(): EstadoDelBoton {
     mirarLaPersona();
     soltarPreparadoAjeno();
-    if (preparado && sigueListo(preparado, ahora())) return "listo";
+    if (preparado && sigueListo(preparado, ahora())) {
+      if (import.meta.env.VITE_PERMISO !== "1" || !permiso) return "listo";
+      // Quien volvió a entrar todavía no leyó su llave: se lee ahora y no en la próxima lectura de la red.
+      permiso.adelantar(preparado.cuenta.cuenta);
+      return permiso.faltaSaber(preparado.cuenta.cuenta) ? "revisando" : "listo";
+    }
     // Sin una revisión vigente (ninguna todavía, o la lectura vieja): cuenta el tope desde ahí.
     faltaRevision();
-    if (alterada !== null || fallasDeRevision >= 2 || revisionVencida()) return "listo";
+    if (noHayRevision()) return "listo";
     // Recién vuelta la pestaña, con una revisión que solo tiene la lectura vieja: mientras se renueva, encendido unos segundos.
     return preparado !== null && volvioALaVista !== null && ahora() - volvioALaVista < graciaAlVolverMs ? "listo" : "revisando";
   }
 
-  function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void): Promise<ResultadoDelToque> | null {
+  function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar = false): Promise<ResultadoDelToque> | null {
     // Un sorteo, un contrato (issue 763): esta llave sella la v2. Para la lista de una tanda de la v3 no se pide el desbloqueo. Se
     // contesta que no se selló, y no con un rechazo: quien llama lo leería como un sello que no se sabe si salió.
     if (esLaTandaDeLaPantalla({ huella: lista.huellaHex })) return Promise.resolve({ tipo: "no-se-comprobo", motivo: "de-un-evento" });
@@ -732,6 +827,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       revisar();
       return null;
     }
+    const conElPermiso = import.meta.env.VITE_PERMISO === "1" ? (permiso?.paraSellar(p) ?? null) : null;
+    // La tecla no avisó la huella porque el permiso alcanzaba, y dejó de alcanzar antes del toque (se cortó en otra pestaña, venció o se
+    // cerró la sesión): no sale sin aviso. No se firma nada, la tecla la avisa y la pide el toque siguiente.
+    if (import.meta.env.VITE_PERMISO === "1" && sinAvisar && !conElPermiso) return Promise.resolve({ tipo: "otro-toque" });
     // La marca de firmando, sin esperar nada (es el almacén, sincrónico): otra pestaña que toque ahora la ve y no firma. Releída en
     // el mismo turno: si otra pestaña escribió la suya a la vez, esta se retira (a lo sumo se retiran las dos y nadie firma).
     const quienSella = persona();
@@ -751,8 +850,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       candado.soltar();
       candadosVivos.delete(candado);
     };
-    const toque = alTocarSellar(p, lista, {
-      cliente: ctx.cliente,
+    const deps: DependenciasDelToque = {
+      cliente: clienteDelSello,
       rpc: ctx.rpc,
       almacen: almacen(),
       ahora,
@@ -782,7 +881,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         soltar();
         if (!guardo) throw new Error("sin-almacen");
       },
-    });
+    };
+    const toque = import.meta.env.VITE_PERMISO === "1" && conElPermiso ? sellarSinPreguntar(p, lista, conElPermiso, deps) : alTocarSellar(p, lista, deps);
     return toque.then(
       (r) => {
         soltar();
@@ -798,6 +898,22 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         throw e;
       },
     );
+  }
+
+  /**
+   * El toque con el permiso por horas (issue 850): no aparece nada. Si el permiso no alcanzó y nada salió, tampoco: la tecla no había
+   * avisado la huella, así que ese toque termina y la lista queda como estaba. Desde ahí la tecla la avisa y la pide el toque siguiente. El
+   * sello que se había guardado se olvida: el servicio lo rechazó sin mandarlo.
+   */
+  async function sellarSinPreguntar(p: SelloPreparado, lista: ListaParaSellar, con: PermisoParaSellar, deps: DependenciasDelToque): Promise<ResultadoDelToque> {
+    const r = await sellarConPermiso(p, lista, con, deps);
+    if (r.tipo !== "con-la-huella") {
+      permiso?.sirvio(con.regla);
+      return r;
+    }
+    permiso?.noSirve(con.regla, r.motivo);
+    if (r.sello) olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
+    return { tipo: "otro-toque" };
   }
 
   /** Un sello pendiente: lo que dice la ruta 9, y si la firma sigue viva y no se recibió, se reenvía la MISMA. */
@@ -817,14 +933,22 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         return { tipo: "no-entro", sello: s };
       case "reenviable":
         // La misma entrada, que ya se mandó una vez: sin tiempo para la ronda no es F6 sino incierto (`mandarSello`).
-        return mandarSello(s, { cliente: ctx.cliente, rpc: ctx.rpc, almacen: almacen(), ahora, correccionMs, ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}) }, { yaPudoSalir: true });
+        return mandarSello(s, { cliente: clienteDelSello, rpc: ctx.rpc, almacen: almacen(), ahora, correccionMs, ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}) }, { yaPudoSalir: true }).then((r) => (import.meta.env.VITE_PERMISO === "1" ? sinElPermiso(r) : r));
       case "sin-respuesta":
         return { tipo: "incierto", sello: s };
     }
   }
 
+  /** Un sello guardado que se firmó con el permiso por horas y el servicio ya no lo toma: no es culpa del aparato. Se prueba de nuevo, con la huella. */
+  function sinElPermiso(r: ResultadoDelToque): ResultadoDelToque {
+    const regla = r.tipo === "rechazado" ? reglaDeLaFirmaEnXdr(r.sello.auth) : null;
+    if (r.tipo !== "rechazado" || regla === null || !RECHAZOS_DEL_PERMISO.has(r.motivo as Motivo)) return r;
+    permiso?.noSirve(regla, r.motivo);
+    return { ...r, motivo: "fallo", salida: "reintentar" };
+  }
+
   async function seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello> {
-    if (r.tipo === "revisando") return { tipo: "revisando" };
+    if (r.tipo === "revisando" || r.tipo === "otro-toque") return { tipo: r.tipo };
     // No se sabe en qué quedó (el servicio no contestó la ruta 9, o la misma firma ya no se pudo reenviar): lo dice la red.
     if (r.tipo === "incierto") return porLaRed(r.sello, lista, resolver);
     const fallo = falloDelToque(r);
@@ -833,6 +957,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (fallo === "F5b" && r.tipo === "rechazado" && (r.motivo === "llave-perdida" || r.motivo === "llave-desconocida")) {
       olvidarCuenta(red, r.sello.cuenta, almacen());
       olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
+      if (import.meta.env.VITE_PERMISO === "1") void permiso?.cortar(r.sello.cuenta);
       preparado = null;
       avisar();
       return { tipo: "fallo", fallo: "F5b-perdida" };
@@ -956,6 +1081,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           ...(o.deP0a ?? {}),
         }),
       ...(o.confiar ? { confiar: o.confiar } : {}),
+      ...(import.meta.env.VITE_PERMISO === "1" && acciones.dibujo ? { dibujo: acciones.dibujo } : {}),
       alAccion: (a, ev) => {
         if (montada) alAccion(a, ev, montada);
       },
@@ -1090,7 +1216,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   let pedirDeLaPantalla: Extract<Pantalla, { p: "fallo" }>["pedir"];
 
   /** Pide los sorteos gratis con la sesión de la pestaña. La única acción que lo hace: la usan todas las pantallas. */
-  const pedirRegalo = (): Promise<RegaloPedido> => pedirElRegalo({ cliente: ctx.cliente, red, ahora, pestana: o.pestana, persona: persona() });
+  const pedirRegalo = (): Promise<RegaloPedido> => pedirElRegalo({ cliente: ctx.cliente, red, ahora, pestana: o.pestana, persona: persona() }).then((r) => {
+      if (import.meta.env.VITE_PERMISO === "1" && r.recibo === "dado") leAlcanza = null;
+      return r;
+    });
   const recibirRegalo = (): Promise<ReciboDelRegalo> => pedirRegalo().then((r) => r.recibo);
 
   /**
@@ -1123,6 +1252,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (recibo === "error" && !recienEntro && !conSesion()) recibirEnLaPantalla(m);
       else pintar(avisoDelRegalo(g) ?? "error");
     });
+  }
+
+  function primeraVezSinHuella(): boolean {
+    const donde = `sellar:${listaDelToque}`;
+    if (ultimoFallo?.fallo === "F1" && ultimoFallo.donde === donde) return false;
+    ultimoFallo = { fallo: "F1", donde };
+    return true;
   }
 
   function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true; sumar?: true; sinNinguno?: boolean } = {}): void {
@@ -1204,6 +1340,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana, quien);
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && r.tipo === "estado" && quien !== null) anotarMesRecibido(quien, r.estado.regalo.estado === "dado" ? (r.estado.gratisMes ?? null) : null, ahora());
     // Las que llegaron a existir, en cualquier estado: lo que selló una marcada perdida sigue siendo de la persona.
+    if (import.meta.env.VITE_PERMISO === "1" && r.tipo === "estado") {
+      // Sin nada para sellar el servicio no abre el permiso (issue 850): no se le pide la huella para eso.
+      const alcanza = r.estado.sorteos.quedan > 0 || loDeEstaTanda(leerEvento(r.estado.evento, ahora()), 0, 1, ahora()).que !== "no-alcanza";
+      const cambia = leAlcanza?.quien === quien && leAlcanza.si !== alcanza;
+      leAlcanza = { quien, si: alcanza, cuando: ahora() };
+      if (cambia) avisar();
+    }
     if (r.tipo === "estado" && quien !== null) {
       const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
       anotarMisCuentas(red, quien, suyas, almacen());
@@ -1601,6 +1744,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           if (laDeAntes && r.cuenta.cuenta !== laDeAntes.cuenta) {
             anotarMisCuentas(red, desde.persona, [laDeAntes.cuenta], almacen());
             olvidarCuenta(red, laDeAntes.cuenta, almacen());
+            if (import.meta.env.VITE_PERMISO === "1") void permiso?.cortar(laDeAntes.cuenta);
           }
           await listo(mm);
           return;
@@ -1738,6 +1882,158 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (!relojDeLectura) relojDeLectura = setInterval(renovarLectura, releerMs);
       pintarP3();
     }
+  }
+
+  /**
+   * La pantalla del permiso por horas (issue 850): dice para qué es la huella y, en el toque de su botón, la pide. Va al entrar o al
+   * abrir la herramienta, nunca al tocar Sortear. Cerrarla de cualquier forma no pierde nada: se sella con la huella, como siempre.
+   */
+  async function pedirElPermiso(acciones: AccionesDeLaPagina, sigue: () => boolean): Promise<boolean> {
+    const per = permiso;
+    const de = preparado;
+    if (!per || !de || !per.hacefalta(de)) return false;
+    const quien = persona();
+    if (leAlcanza?.quien !== quien || !leAlcanza.si) await leerEstadoDeLaPersona().catch(() => null);
+    if (noLeAlcanza()) return false;
+    const llave = await per.alistar(de);
+    if (llave === null) return false;
+    // La llave es de otra pestaña, que pudo haber dado el permiso: se mira la cuenta antes de pedir nada, y si ya está no hace falta.
+    // Y si la última lectura de la red ya es vieja (después de un sorteo nadie la renueva), se lee antes de abrir: el botón espera un solo toque.
+    if (llave === "guardada" || !preparado || !sigueListo(preparado, ahora())) await otraRevision();
+    if (!sigue() || persona() !== quien || preparado?.cuenta.cuenta !== de.cuenta.cuenta || !per.hacefalta(preparado)) return false;
+    let dado = false;
+    /** El toque llegó con la lectura de la red vieja: el botón espera a la nueva. */
+    const alLlegar = (): void => {
+      if (m.abierta && m.actual.p === "permiso" && m.actual.espera && preparado && sigueListo(preparado, ahora())) m.pintar({ p: "permiso", fase: "pedir" });
+    };
+    const m = abrir({ p: "permiso", fase: "pedir" }, acciones, (a, _ev, mm) => {
+      if (a === "cerrar") return mm.cerrar();
+      if (a !== "dar-permiso") return;
+      const p = preparado && preparado.cuenta.cuenta === cuentaDeEsteAparato()?.cuenta ? preparado : null;
+      const pedido = p && sigueListo(p, ahora()) ? per.dar(p, () => mm.pintar({ p: "permiso", fase: "manda" })) : null;
+      if (!pedido) {
+        // Ya no hace falta, o no se puede: la pantalla no retiene a nadie.
+        if (p && !per.hacefalta(p)) return mm.cerrar();
+        mm.pintar({ p: "permiso", fase: "pedir", espera: true });
+        revisar();
+        return;
+      }
+      mm.pintar({ p: "permiso", fase: "corre" });
+      void pedido.then(async (r) => {
+        // Se mandó y no se sabe si entró: lo dice la cuenta, con la pantalla en Un momento. Si no aparece, no se usa: se sigue confirmando.
+        if (r === "no-salio" || (r === "sin-saber" && !(await entroElPermiso()))) {
+          // Al renovar, el de antes puede seguir vivo: decir que confirma en cada sorteo no sería verdad.
+          const hasta = per.hasta(preparado);
+          mm.pintar({ p: "permiso", fase: "no-salio", ...(hasta === null ? {} : { hasta: horaDelPermiso(hasta, ahora(), idioma()) }) });
+          return;
+        }
+        dado = true;
+        esperarloEnLaCuenta();
+        mm.cerrar();
+        if (persona() === quien) acciones.alDarElPermiso?.(textoDelPermiso("llPmListo", idioma()), textoDelPermiso("llPmListoPronto", idioma()));
+      });
+    });
+    oyentes.add(alLlegar);
+    const cerrar = m.cerrar;
+    m.cerrar = () => {
+      oyentes.delete(alLlegar);
+      // Cerrada sin darlo, como sea: la pantalla no se abre sola otra vez por un rato. En Tu cuenta sigue a mano.
+      if (m.abierta && !dado) per.descansar();
+      cerrar();
+    };
+    return true;
+  }
+
+  /** Mira la cuenta un par de veces hasta ver el permiso que se mandó sin respuesta. */
+  async function entroElPermiso(): Promise<boolean> {
+    for (const espera of esperasDelPermisoMs) {
+      await new Promise((r) => setTimeout(r, espera));
+      await otraRevision();
+      if (permiso?.entro(preparado)) return true;
+    }
+    return false;
+  }
+
+  /** El permiso tarda un momento en verse en la cuenta: se vuelve a leer hasta que esté, y mientras tanto se sella con la huella. */
+  function esperarloEnLaCuenta(vez = 0): void {
+    const espera = ESPERAS_DEL_PERMISO_MS[vez];
+    // Al renovar, el de antes todavía vale: se espera a que se vea el nuevo.
+    if (espera === undefined || (permiso?.hasta(preparado) && !permiso.hacefalta(preparado))) return;
+    setTimeout(() => {
+      revisar();
+      esperarloEnLaCuenta(vez + 1);
+    }, espera);
+  }
+
+  /**
+   * En la lista de los aparatos (issue 850): hasta qué hora se sella acá sin confirmar y el botón que lo corta, o el que lo pide. Pedirlo
+   * abre la ventana del sistema, así que con un sorteo sin terminar no está. Cortarlo no abre nada y se puede siempre.
+   */
+  function permisoEnLosAparatos(lugar: HTMLElement, acciones: AccionesDeLaPagina, enElMomento: () => boolean): void {
+    const per = permiso;
+    if (!per || !cuentaDeEsteAparato()) return;
+    const doc = lugar.ownerDocument;
+    const linea = elemento(doc, "p", "ll-panel-permiso");
+    linea.setAttribute("role", "status");
+    linea.tabIndex = -1;
+    const boton = botonDe(doc, "mini ghost ll-permiso", "");
+    lugar.append(linea, boton);
+    /** En qué quedó el último toque de cortarlo. */
+    let corte: "llPmQuitado" | "llPmNoSeQuito" | null = null;
+    let cortando = false;
+    let corta = false;
+    /** Se está alistando la pantalla: el botón lo dice y no junta toques. */
+    let pidiendo = false;
+    const pintar = (): void => {
+      if (!linea.isConnected) return void oyentes.delete(pintar);
+      if (cortando) return;
+      // Este aparato se sacó con la lista a la vista: ya no hay nada suyo que cortar ni que pedir.
+      const suya = cuentaDeEsteAparato() !== null;
+      const hasta = per.hasta(preparado);
+      // También si ahora no se usa (el servicio no lo atiende, o lo rechazó una vez): la llave sigue guardada acá, y se tiene que poder cortar.
+      const pausado = hasta === null && per.cortable(preparado) && !per.hacefalta(preparado);
+      corta = suya && (hasta !== null || pausado);
+      if (corta && corte === "llPmQuitado") corte = null;
+      const texto = !suya ? "" : corte !== null ? textoDelPermiso(corte, idioma()) : hasta !== null ? textoDelPermiso("llPmPanel", idioma()).replace("{hora}", horaDelPermiso(hasta, ahora(), idioma())) : pausado ? textoDelPermiso("llPmPausa", idioma()) : per.lleno(preparado) ? textoDelPermiso("llPmLleno", idioma()) : per.noPuede(preparado) ? textoDelPermiso(tipo() === "compu" ? "llPmNoPuedeCompu" : "llPmNoPuedeCelular", idioma()) : "";
+      if (linea.textContent !== texto) linea.textContent = texto;
+      linea.hidden = texto === "";
+      boton.textContent = textoDelPermiso(pidiendo ? "llPmMomento" : corta ? "llPmQuitar" : "llPmPedir", idioma());
+      // Ocupado y no apagado: apagado perdería el foco de quien usa el teclado.
+      boton.setAttribute("aria-disabled", String(pidiendo));
+      boton.hidden = !suya || (!pidiendo && !corta && (corte !== null || enElMomento() || noLeAlcanza() || !per.hacefalta(preparado)));
+    };
+    boton.addEventListener("click", () => {
+      if (cortando || pidiendo) return;
+      if (!corta) {
+        // El sorteo empezó con la lista a la vista: el botón se va, y el foco queda en la lista.
+        if (enElMomento()) {
+          lugar.querySelector<HTMLElement>(".ll-aparatos")?.focus({ preventScroll: true });
+          return pintar();
+        }
+        pidiendo = true;
+        pintar();
+        const listo = (): void => {
+          pidiendo = false;
+          pintar();
+          // Este navegador no puede guardarlo: en lugar del botón queda la línea que lo dice.
+          if (per.noPuede(preparado)) linea.focus({ preventScroll: true });
+        };
+        return void pedirElPermiso({ ...acciones, volverA: boton }, () => linea.isConnected && !enElMomento()).then(listo, listo);
+      }
+      const cuenta = cuentaDeEsteAparato()?.cuenta;
+      if (!cuenta) return pintar();
+      cortando = true;
+      void per.cortar(cuenta).then((bien) => {
+        cortando = false;
+        corte = bien ? "llPmQuitado" : "llPmNoSeQuito";
+        pintar();
+        linea.focus({ preventScroll: true });
+        avisar();
+      });
+    });
+    oyentes.add(pintar);
+    pintar();
+    if (!preparado) revisar();
   }
 
   const elemento = <K extends keyof HTMLElementTagNameMap>(doc: Document, etiqueta: K, clase: string, texto = ""): HTMLElementTagNameMap[K] => {
@@ -1920,6 +2216,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         });
     }
     leer();
+    if (import.meta.env.VITE_PERMISO === "1") permisoEnLosAparatos(lugar, acciones, enElMomento);
   }
 
   /**
@@ -1938,6 +2235,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const dejarDeUsarla = (): void => {
       if (esEste) {
         olvidarCuenta(red, cuenta, almacen());
+        if (import.meta.env.VITE_PERMISO === "1") void permiso?.cortar(cuenta);
         preparado = null;
         avisar();
       }
@@ -2011,11 +2309,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     camino,
     vigilar,
     estadoDelBoton,
+    sinRevision: () => !(preparado && sigueListo(preparado, ahora())) && noHayRevision(),
     tocarSellar,
     seguirSello,
     abrirAparato: (acciones) => abrirAparato(acciones),
     ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { prepararConSesion } : {}),
-    mostrarFallo,
+    mostrarFallo, primeraVezSinHuella,
     recibirRegalo,
     lineaSinResolver,
     texto: tx,
@@ -2029,6 +2328,19 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     pedirLosGratis: () => pedirRegalo().then(comoSalioElRegalo),
     pintarAparatos,
     reintentarLaUnion,
+    ...(import.meta.env.VITE_PERMISO === "1" && permiso
+      ? {
+          permiso: {
+            sinHuella: () => {
+              mirarLaPersona();
+              return permiso.paraSellar(preparado) !== null;
+            },
+            seOfrece: () => preparado !== null && permiso.hacefalta(preparado) && !noLeAlcanza() && !permiso.descansa(),
+            pedir: pedirElPermiso,
+            boton: (ocupado) => textoDelPermiso(ocupado ? "llPmMomento" : "llPmPedir", idioma()),
+          },
+        }
+      : {}),
   };
 }
 

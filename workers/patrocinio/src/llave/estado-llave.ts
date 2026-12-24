@@ -34,7 +34,7 @@ import { Uniones } from "./uniones";
 export interface OpcionesDelEstado {
   sql: Sql;
   cupos: Cupos;
-  cfg: Pick<Config, "gratisMes" | "gratisMesTope">;
+  cfg: Pick<Config, "gratisMes" | "gratisMesTope" | "llave">;
   ahora: number;
   /** Si la tabla de la renta está (`crearTablaDeRenta`): sin ella, la renta sale como `{ apagada: "tabla" }`. */
   rentaLista: boolean;
@@ -78,8 +78,8 @@ export function estadoDeLaLlave(o: OpcionesDelEstado): Record<string, unknown> {
     ...(personas ?? {}),
     ...(topeDelMes === null ? {} : { gratisMes: parte("gratis-mes", () => new Personas(o.sql, o.cupos).resumenDelMes(topeDelMes, o.ahora)) }),
     pausa: parte("pausa", () => llaveEnPausa(ajuste)),
-    gasto24h: parte("gasto", () => ({ crear: o.cupos.gastoDeBolsa("crear", o.ahora), sello: o.cupos.gastoDeBolsa("sello", o.ahora), renta: o.cupos.gastoDeBolsa("renta", o.ahora) })),
-    bolsas: parte("bolsas", () => ({ crear: topeDeBolsa("crear", ajuste), sello: topeDeBolsa("sello", ajuste), renta: topeDeBolsa("renta", ajuste) })),
+    gasto24h: parte("gasto", () => ({ crear: o.cupos.gastoDeBolsa("crear", o.ahora), sello: o.cupos.gastoDeBolsa("sello", o.ahora), renta: o.cupos.gastoDeBolsa("renta", o.ahora), ...(o.cfg.llave.permiso ? { permiso: o.cupos.gastoDeBolsa("permiso", o.ahora) } : {}) })),
+    bolsas: parte("bolsas", () => ({ crear: topeDeBolsa("crear", ajuste), sello: topeDeBolsa("sello", ajuste), renta: topeDeBolsa("renta", ajuste), ...(o.cfg.llave.permiso ? { permiso: topeDeBolsa("permiso", ajuste) } : {}) })),
     selladoras: parte("selladoras", () => {
       const tomadas = selladorasTomadas(o.sql, o.ahora);
       return { libres: Math.max(0, o.selladorasConfiguradas - tomadas), tomadas };

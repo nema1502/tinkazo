@@ -1,0 +1,5 @@
+/* Detrás de la herramienta (`../mundo/escenario.ts`), donde no va el 3D en vivo, la cámara pasea muy despacio por la foto o por el juego
+   quieto de un celular (`vaQuieta`). Solo se mueve, no se vuelve a dibujar. Cuando el 3D aparece encima, la foto se queda donde está. */
+.mu-capas .vit-marco, .mu-capas.vit-parada .vit-vivo { animation: vit-pasea 40s ease-in-out infinite; }
+.mu-capas.vit-viva .vit-marco { animation-play-state: paused; }
+@keyframes vit-pasea { 50% { transform: scale(1.07); } }
