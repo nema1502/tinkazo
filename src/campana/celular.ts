@@ -68,6 +68,9 @@ export interface EstadoPublico extends DatosDeLaRonda {
   correo?: boolean;
   /** Si la sala guarda el perfil de quien se anota con Google. Una sala que no lo dice cuenta como que no. */
   perfil?: boolean;
+  /** Si con la lista cerrada quien se anotó puede volver a lo suyo entrando con su Google. Una sala que no lo dice cuenta como que no.
+   *  `premio`: la lista ya se borró, y vuelve solo quien ganó y todavía no recibió. */
+  vuelve?: true | "premio";
 }
 export interface EstadoPropio extends DatosDeLaRonda {
   fase: Fase;
@@ -166,6 +169,13 @@ export interface DepsDelCelular {
      * la entrada de la página no lo trae.
      */
     pantallas: PantallasDePersona;
+    /**
+     * Si quien organiza ya escribió el código de quien ganó (`codigo-visto.ts`). `null`: en esta campaña el código no se escribe.
+     * Sin esto (la demostración y la vista previa) no se pregunta.
+     */
+    visto?: () => Promise<boolean | "red" | null>;
+    /** Después de cada pintura, qué pantalla quedó: con la lista cerrada ofrece volver a entrar (`volver-con-google.ts`). */
+    alPintar?: (raiz: HTMLElement, pantalla: string) => void;
   };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
@@ -1202,6 +1212,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Pintada la primera pantalla desde la que se llega al sorteo, el trozo de después se pide cuando el navegador quede libre:
     // así llega mucho antes de que cierre la lista y nunca le gana a la primera pintura.
     const p = estado.pantalla;
+    deps.persona?.alPintar?.(raiz, p);
     if (!despuesProgramado && (p === "lista" || p === "previa" || p === "hola" || p === "adentro")) {
       despuesProgramado = true;
       soltarLaCalma = cuandoQuedeLibre(() => {

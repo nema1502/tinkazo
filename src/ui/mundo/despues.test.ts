@@ -118,15 +118,17 @@ describe("recargar vuelve al mismo lugar", () => {
     expect(nota()).toBe("");
   });
 
-  it("la línea que dice a dónde llega el premio va arriba de la tecla, con su botón, y vuelve a su lugar al irse el mundo", async () => {
+  it("la línea que dice a dónde llega el premio está a la vista arriba de la tecla, con su botón, y vuelve a su lugar al irse el mundo", async () => {
     await armar();
     const { decirDondeLlegaElPremio, sacarLaLineaDelPremio } = await import("../../ingreso/premio");
     decirDondeLlegaElPremio();
     const linea = $("in-premio");
-    await hasta(() => expect(linea.closest("#tecla")).not.toBeNull());
+    // La lista está vacía y la mesa, con su tecla, escondida: la línea va en la hoja.
+    await hasta(() => expect(linea.parentElement?.classList.contains("mu-hoja")).toBe(true));
+    expect(linea.closest("[hidden]")).toBeNull();
     expect(linea.querySelector("button")?.textContent).toBe("Elegir mi cuenta de Google");
     for (const f of soltar) f();
-    expect(document.querySelector("header")?.nextElementSibling).toBe(linea);
+    await hasta(() => expect(document.querySelector("header")?.nextElementSibling).toBe(linea));
     expect(linea.className).toBe("note in-premio");
     sacarLaLineaDelPremio();
     expect($("in-premio")).toBeNull();

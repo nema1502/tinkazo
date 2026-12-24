@@ -53,6 +53,9 @@ export function esResultadoEnDolares(paso: PasoDelPuente, campana: ModoDeCampana
   return paso.paso === "resultado" && paso.enMano === true && esDePersonasConDolares(campana);
 }
 
+/** ¿En ese resultado el código que muestra quien ganó abre su premio (issue 848)? Lo dice la sala, que ahí no da los códigos. */
+export const elCodigoSeEscribe = (paso: PasoDeResultado): boolean => paso.seEscribe === true;
+
 /**
  * La línea del resultado en dólares: con el código de todas a la vista, que se mire el código y se mande el premio. Mientras
  * falte alguno, que se espere: el código es lo que dice a quién se le manda plata.

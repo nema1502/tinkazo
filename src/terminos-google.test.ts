@@ -199,10 +199,10 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS)).toMatchObject({ resultado: "gano", premio: "Auriculares de Casa Andina" });
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
     expect(texto("es", "tmGoogleB")).toMatch(
-      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
+      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. La excepción es un premio en dólares digitales que falta entregar: puede esperarte, con tu código, hasta 7 días después del sorteo\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
     );
     expect(texto("en", "tmGoogleB")).toMatch(
-      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
+      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. The exception is a prize in digital dollars still to be handed over: it can wait for you, with your code, for up to 7 days after the draw\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
     );
     for (const idioma of IDIOMAS) {
       expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);

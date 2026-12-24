@@ -88,6 +88,8 @@ export interface DepsDelResultado {
   soltarElSello: () => Promise<void> | void;
   /** Cómo se llama a una ganadora en la fila: su nombre, o algo que no dice nada de quién es. `puesto` empieza en 0. */
   nombreDe: (cuenta: string, puesto: number) => string;
+  /** Lee de la sala los nombres de quienes ganaron que esta pestaña no tiene (`campana-nombres.ts`). `true` si llegó alguno. */
+  traerNombres?: (s: SalaDeCampana, ganadoras: readonly string[]) => Promise<boolean>;
   /** Si quien organiza entró con otra billetera que la de Google: el acceso de quien gana no se puede avisar solo. */
   otraBilletera: () => boolean;
   /**
@@ -178,6 +180,8 @@ interface CodigosEnMano {
   ganadoras: readonly string[];
   /** Todos los códigos, en orden de puesto, o `null` si todavía no se tienen. */
   codigos: readonly string[] | null;
+  /** La sala dijo que en esta campaña los códigos no se dan: los escribe quien organiza. No se vuelven a pedir. */
+  seEscribe: boolean;
   /** Se pidieron todas las veces y no se pudieron leer: el panel ofrece pedirlos de nuevo. */
   fallaron: boolean;
   /** Hay una serie de pedidos en marcha. */
@@ -593,6 +597,7 @@ async function mostrarGanadoras(d: DepsDelResultado, sala: SalaDeCampana, sorteo
       sorteo,
       ganadoras: resultado.ganadoras,
       codigos: mismas ? previo.codigos : null,
+      seEscribe: mismas && previo.seEscribe,
       fallaron: false,
       pidiendo: false,
       repintar: () => undefined,
@@ -605,6 +610,7 @@ async function mostrarGanadoras(d: DepsDelResultado, sala: SalaDeCampana, sorteo
         enMano: true,
         ...(estado.fallaron && estado.codigos === null ? { sinCodigos: true as const } : {}),
         ...(falloElAviso === true ? { sinAviso: true as const } : {}),
+        ...(estado.seEscribe ? { seEscribe: true as const } : {}),
       });
     estado.repintar = repintarEnMano;
     codigosEnMano = estado;
@@ -612,7 +618,10 @@ async function mostrarGanadoras(d: DepsDelResultado, sala: SalaDeCampana, sorteo
     repintarGanadoras = repintarEnMano;
     // Primero se pintan las ganadoras: los códigos llegan después y repintan. Sin ellos la fila ya sirve.
     repintarEnMano();
-    if (estado.codigos === null) void pedirLosCodigos(d, sala, estado);
+    void d.traerNombres?.(sala, resultado.ganadoras).then((llegaron) => {
+      if (llegaron && codigosEnMano === estado && pasoDelPuente().paso === "resultado") repintarEnMano();
+    }, () => undefined);
+    if (estado.codigos === null && !estado.seEscribe) void pedirLosCodigos(d, sala, estado);
     return;
   }
   falloElAviso = null;
@@ -664,13 +673,21 @@ async function pedirLosCodigos(d: DepsDelResultado, sala: SalaDeCampana, estado:
       if (!sigueVigente()) return;
       if (Array.isArray(r) && r.length === estado.ganadoras.length) {
         estado.codigos = r;
+        estado.seEscribe = false;
         repintarSiHaceFalta();
         return;
+      }
+      // En esta campaña el código abre el premio: la sala no los da, y el panel pasa a pedir el de quien está adelante.
+      if (r === "se-escribe") {
+        estado.seEscribe = true;
+        return repintarSiHaceFalta();
       }
       // Otra compu tomó la campaña, o la sala ya no existe: es definitivo, y el panel lo dice como cuando avisa a una ganadora.
       if (r === "token") return void ponerPaso({ paso: "tomada" });
       if (r === "no-existe") return void ponerPaso({ paso: "sala-borrada" });
     }
+    // Si se preguntaba porque dejaron de pedirse escritos, el campo sigue como estaba.
+    if (estado.seEscribe) return;
     estado.fallaron = true;
     repintarSiHaceFalta();
   } finally {
@@ -745,6 +762,13 @@ export function registrarLasAcciones(d: DepsDelResultado): void {
       e.fallaron = false;
       e.repintar();
       void pedirLosCodigos(d, s, e);
+    },
+    codigosDeNuevo: async () => {
+      const e = codigosEnMano;
+      const s = d.sala();
+      if (!e?.seEscribe || !s || e.pidiendo) return false;
+      await pedirLosCodigos(d, s, e);
+      return codigosEnMano === e && !e.seEscribe;
     },
     avisarCelulares: () => {
       const e = d.entrada();

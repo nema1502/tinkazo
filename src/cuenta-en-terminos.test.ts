@@ -31,6 +31,15 @@ describe("la cuenta de quien gana en los Términos", () => {
     expect(String(T.en[CLAVE_DE_LA_CUENTA])).toMatch(/^[\x20-\x7e]+$/);
   });
 
+  it("dice cuánto espera el premio de cada quien, y qué se consulta al entrar", () => {
+    expect(String(T.es[CLAVE_DE_LA_CUENTA])).toContain("Si no quedó guardado, también te espera esos 7 días, y lo recibís desde el celular donde te anotaste.");
+    expect(String(T.en[CLAVE_DE_LA_CUENTA])).toContain("If it was not kept, the prize also waits those 7 days, and you get it from the phone where you signed up.");
+    expect(String(T.es[CLAVE_DE_LA_CUENTA])).toContain("Cada vez que entrás a Tinkazo comprobamos quién sos para decirte si tenés un premio esperando, y esa consulta no queda guardada.");
+    expect(String(T.en[CLAVE_DE_LA_CUENTA])).toContain("Every time you sign in to Tinkazo we check who you are to tell you if you have a prize waiting, and that check is not stored.");
+    const legal = readFileSync(new URL("../docs/legal.md", import.meta.url), "utf8");
+    expect(legal).toContain("para decirle si tiene un premio esperando. De esa consulta no guarda nada.");
+  });
+
   it("una página sin ese bloque sale tal cual", () => {
     expect(conLaCuentaDelPremio({}, "<p>Hola</p>")).toBe("<p>Hola</p>");
   });
