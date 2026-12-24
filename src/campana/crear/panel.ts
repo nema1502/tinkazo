@@ -1485,16 +1485,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /**
    * Un logo que ya venía puesto. Si trae su placa de noche, no se le ofrece fondo blanco. Si es claro y no la trae (se guardó antes de que la
-   * llevara), se rehace con ella: sobre blanco no se veía. El de una campaña ya armada no se rehace: cambiaría lo que se firmó.
+   * llevara), se rehace con ella: sobre blanco no se veía. El de una campaña ya activada no se toca, ni al abrirla ni al recargar: habría que
+   * activarla de nuevo.
    */
-  async function mirarElLogoDeAntes(rehacer: boolean): Promise<void> {
+  async function mirarElLogoDeAntes(): Promise<void> {
     const logo = f.logo, turno = turnoDelLogo, sigue = (): boolean => !desmontado && turno === turnoDelLogo && f.logo?.datos === logo?.datos;
     if (!logo || f.placa || f.blanco) return;
     if (await (deps.logoConPlaca ?? logoConPlaca)(logo)) {
       if (sigue()) cambiar({ t: "logo", valor: logo, blanco: false, placa: true });
       return;
     }
-    const fuente = rehacer && (await esClaro(logo)) && sigue() ? blobDeLogo(logo) : null;
+    const fuente = !f.origen?.firma && (await esClaro(logo)) && sigue() ? blobDeLogo(logo) : null;
     const listo = fuente && (await deps.achicar(fuente, { blanco: false, oscuro: true }));
     if (listo && sigue()) cambiar({ t: "logo", valor: listo, blanco: false, placa: true });
   }
@@ -1551,7 +1552,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     revisados = new Set();
     confirmandoBorrar = false;
     cambiar({ t: "abrir", estado: abierto });
-    void mirarElLogoDeAntes(!hecho.ok);
+    void mirarElLogoDeAntes();
   }
 
   function bajarLoQueLlevo(): void {
@@ -1921,7 +1922,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
-  if (!deps.demo) void mirarElLogoDeAntes(true);
+  if (!deps.demo) void mirarElLogoDeAntes();
   dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps

@@ -100,6 +100,11 @@ describe("todos los que jugaron se ven en la fiesta", () => {
     expect(solos).toBe(0);
   });
 
+  it("en un celular parado, sumar a alguien no achica a los demás de golpe: con seis y siete detrás salían a la mitad", () => {
+    const cara = (n: number): number => Math.min(...mirar("celular", n).caras.map((c) => c.x1 - c.x0));
+    for (let n = 3; n <= 16; n++) expect(cara(n) / cara(n - 1), `con ${n}`).toBeGreaterThan(0.84);
+  });
+
   it("sabe quién tiene a alguien pegado al lado: ahí se festeja con los brazos más cerrados", () => {
     const { H, libre } = PANTALLAS.compu, ventana = H / (libre.h * 0.97), con = (n: number): boolean[] => tribunaDe(n, { base: 125, minimo: 74, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true }).lugares.map((l) => !!l.pegado);
     expect(con(1)).toEqual([false]);

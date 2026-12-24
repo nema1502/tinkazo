@@ -210,7 +210,8 @@ export function vestir(raiz: HTMLElement): void {
     puesta.cuantos = cuantos;
   }
   if (puesta.el.parentNode !== cartel) cartel.prepend(puesta.el);
-  cartel.classList.add("con-cara");
+  // Si ganó otra persona, o si la sacaron, en su lugar no va el premio: hasta que llega su muñeco queda la llama del aviso, y no un hueco.
+  cartel.classList.toggle("con-cara", (escena !== "otra" && escena !== "salio") || !!puesta.yo?.childElementCount);
   const seccion = cartel.closest<HTMLElement>("[data-fiesta]");
   if (seccion) {
     // La fiesta es una sola vez, y solo de quien ganó.

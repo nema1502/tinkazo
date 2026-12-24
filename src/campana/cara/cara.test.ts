@@ -7,7 +7,7 @@ import type { DepsDelCelular } from "../celular";
 import { setLang } from "../../idioma";
 import { GRUPO } from "../../sitio/muestras";
 import { losMunecos } from "./bajar";
-import { cuantaGente, escenaDe, vestir } from "./cara";
+import { cuantaGente, escenaDe, montarLaCara, vestir } from "./cara";
 import { montarCelular } from "./celular";
 import { estado } from "./estado";
 import { EN_LA_IMAGEN, type Gesto } from "./figuras";
@@ -178,6 +178,22 @@ describe("qué se dibuja en cada pantalla", () => {
     const { raiz } = await montar({ ...gano, yo: async () => ({ ...propio("sorteada"), gano: false }), resultado: async () => ({ ganadoras: [], comprobante: null }) });
     expect(escenaDe(raiz)?.escena).toBe("otra");
     expect(cara(raiz)?.querySelector(".cara-premio")).toBeNull();
+  });
+
+  it.each([
+    ["otra", { ...gano, yo: async () => ({ ...propio("sorteada"), gano: false }), resultado: async () => ({ ganadoras: [], comprobante: null }) }],
+    ["salio", { ...gano, yo: async () => ({ ...propio("sorteada"), anotada: false, quitada: "evento" as const }) }],
+  ] as const)("en %s, hasta que llega su muñeco queda la llama del aviso, y no un hueco", async (escena, cambios) => {
+    await sinNadie();
+    let llega: (dibujo: string | null) => void = () => undefined;
+    contesta = () => new Promise((listo) => (llega = listo));
+    const { raiz } = await montar(cambios), cartel = raiz.querySelector(".cmp-hero:has(> .cmp-llama)");
+    // Como en la página: quien mira los cambios es el que vuelve a vestir cuando llega.
+    montarLaCara(raiz);
+    expect([escenaDe(raiz)?.escena, seVe(raiz), cartel?.classList.contains("con-cara")]).toEqual([escena, [], false]);
+    llega(dibujoDe("ana", "quieto"));
+    await vi.waitFor(() => expect(cartel?.classList.contains("con-cara")).toBe(true));
+    expect(seVe(raiz)).toEqual([dibujoDe("ana", "quieto")]);
   });
 
   it("si el muñeco no llega nunca, queda el premio y la pantalla es la misma", async () => {

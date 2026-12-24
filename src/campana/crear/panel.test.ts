@@ -1586,6 +1586,25 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     expect(achicar).not.toHaveBeenCalled();
   });
 
+  it("el logo claro de una campaña ya activada no se rehace, ni al abrirla ni al recargar: pedía activarla de nuevo sin que nadie la cambie", async () => {
+    const achicar = vi.fn(async () => ({ tipo: "image/png" as const, datos: "BBBB" }));
+    const deps = { achicar, logoClaro: async () => true, logoConPlaca: async () => false, almacen: localStorage };
+    const suya = JSON.stringify(archivoDe(guardado({ logo: { tipo: "image/png", datos: "AAAA" } })));
+    crear(deps);
+    elegirArchivo("ccp-abrir-archivo", JSON.stringify({ texto: suya, firma: "FIRMA" }));
+    await asentar();
+    montados[0]?.desmontar();
+    montados = [];
+    const m = crear(deps);
+    await asentar();
+    expect(achicar).not.toHaveBeenCalled();
+    clic("ccp-ir-6");
+    expect(linea()).not.toContain("Cambiaste una campaña activada");
+    clic("ccp-descargar");
+    await asentar();
+    expect(JSON.parse(m.bajadas[0]?.texto ?? "{}")).toEqual({ texto: suya, firma: "FIRMA" });
+  });
+
   it("el aviso de que no se pudo leer una imagen se va al quitar el logo", async () => {
     crear({ achicar: vi.fn(async (archivo: Blob) => ((archivo as File).name === "roto.png" ? null : { tipo: "image/png" as const, datos: "AAAA" })), logoClaro: async () => false });
     elegirArchivo("ccp-logo-archivo", "x", "bueno.png", "image/png");

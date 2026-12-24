@@ -53,9 +53,11 @@ describe("el tema forzado en la captura de la portada", () => {
   });
 
   it.each([
-    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 1400px", "grande-light"], ["dark", "min-width: 1400px", "grande"],
+    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 1700px", "grande-light"], ["dark", "min-width: 1700px", "grande"],
+    ["light", "orientation: portrait", "nitida-light"], ["dark", "orientation: portrait", "nitida"],
   ] as const)("en %s, donde la foto común se estiraría (%s) va la grande", async (tema, pantalla, cual) => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes(pantalla) }));
+    // El sistema está en el otro tema: una medida que todavía lo nombre no entra.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.split(", ").some((una) => una.includes(pantalla) && !una.includes("prefers-color-scheme")) }));
     const { mundo } = await import("./sitio/piezas");
     document.body.innerHTML = mundo("race");
     fijarElTema(tema);

@@ -28,7 +28,7 @@ export function fijarElTema(forzado: string | null): void {
     // La clara vive en un `<source>` y la oscura en los demás o en el `img` de base. Con una versión parada y otra acostada
     // (los mundos de `src/sitio/piezas.ts`), va la primera de ese tema que entra en esta pantalla, como la elegiría el navegador.
     const va = sources.find((s) => {
-      const resto = s.media.replace(/\(prefers-color-scheme: light\)(?: and )?/, "");
+      const resto = s.media.replace(/\(prefers-color-scheme: light\)(?: and )?/g, "");
       return s.media.includes(CLARO) === (forzado === "light") && (!resto || matchMedia(resto).matches);
     });
     // Hasta el primer espacio: el punto vacío de esas páginas es una dirección con una coma adentro, y cortada ahí quedaba rota.
