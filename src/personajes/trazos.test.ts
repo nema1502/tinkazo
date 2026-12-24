@@ -137,12 +137,28 @@ describe("la luz del pelo", () => {
   });
 });
 
-describe("el pelo que cae hasta la mandíbula o los hombros", () => {
+describe("el pelo que cae hasta la oreja o los hombros", () => {
+  /** Hasta dónde baja una tinta, de un lado de la figura. */
+  const abajo = (g: Dibujo, tinta: number, k: number): number => Math.min(...enUnidades(g, g.trazos.filter((t) => t.tinta % SOMBRA === tinta && !t.ancho), VISTA.quieta).filter(([x]) => x * k > 0).map(([, y]) => y));
+  const cada = (pelos: readonly string[], ve: (piezas: Pick<Eleccion, "pelo" | "lado" | "pose">, k: number, que: string) => void): void => {
+    for (const pelo of pelos) for (const lado of PIEZAS.lados) for (const pose of PIEZAS.poses) for (const k of [1, -1]) ve({ pelo, lado, pose }, k, `${pelo} ${lado} ${pose} ${k}`);
+  };
+
   it("termina parejo: lo de atrás nunca cuelga por debajo de lo de los costados, y no asoma ninguna punta", () => {
-    for (const nivel of NIVELES) for (const pelo of ["gorra", "sombrero", "lana", "vincha"]) for (const suelto of ["suelto", "largo"] as const) for (const lado of PIEZAS.lados) for (const pose of PIEZAS.poses) {
-      const g = hacer({ pelo, suelto, lado, pose }, nivel), abajo = (tinta: number, k: number): number => Math.min(...enUnidades(g, g.trazos.filter((t) => t.tinta % SOMBRA === tinta && !t.ancho), VISTA.quieta).filter(([x]) => x * k > 0).map(([, y]) => y));
-      for (const k of [1, -1]) expect(abajo(TINTA.peloSombra, k) - abajo(TINTA.pelo, k), `${nivel} ${pelo} ${suelto} ${lado} ${pose} ${k}`).toBeGreaterThan(0);
-    }
+    for (const [nivel, suelto] of [["chico", "suelto"], ["chico", "largo"], ["grande", "largo"]] as const) cada(["gorra", "sombrero", "lana", "vincha"], (piezas, k, que) => {
+      const g = hacer({ ...piezas, suelto }, nivel);
+      expect(abajo(g, TINTA.peloSombra, k) - abajo(g, TINTA.pelo, k), `${nivel} ${suelto} ${que}`).toBeGreaterThan(0);
+    });
+  });
+
+  it("el de un nombre que pueden llevar los dos no pasa de la oreja, y atrás tiene la misma nuca que cualquiera", () => {
+    cada(["gorra", "sombrero"], (piezas, k, que) => {
+      const con = hacer({ ...piezas, suelto: "suelto" }, "grande"), sin = hacer({ ...piezas, suelto: "nada" }, "grande"), hombros = hacer({ ...piezas, suelto: "largo" }, "grande");
+      // Baja un poco más que el pelo corto que asoma del gorro, y queda lejos del que llega a los hombros.
+      expect(abajo(sin, TINTA.pelo, k) - abajo(con, TINTA.pelo, k), que).toBeGreaterThan(2);
+      expect(abajo(con, TINTA.pelo, k) - abajo(hombros, TINTA.pelo, k), que).toBeGreaterThan(10);
+      expect(Math.abs(abajo(con, TINTA.peloSombra, k) - abajo(sin, TINTA.peloSombra, k)), que).toBeLessThan(0.01);
+    });
   });
 });
 

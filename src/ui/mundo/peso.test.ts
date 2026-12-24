@@ -18,10 +18,12 @@ const DEL_COMO = /\/src\/ui\/mundo\/como/;
  * que llega tarde no deja un botón que no hace nada. No toca la entrada de la página. Lo que se sume entra ahí o reemplaza a algo que
  * salga. Los dos KB que van de 65 a 67 son lo que hace que un sorteo guardado vuelva solo a su cuenta y nunca a la página de una campaña,
  * y que las imágenes y los retratos bajen en su orden: a cambio, al abrir bajan menos imágenes. El que va de 67 a 68 es lo que hace que los muñecos se
- * hagan también en una computadora floja y con internet lento, y que el dibujo plano casi no se vea. Lo comprimido cambia unos 100 bytes de una
- * máquina a otra: hay que dejar ese aire. La escena del show y de quienes ganaron baja aparte y tiene su propio tope (`../show/peso.test.ts`).
+ * hagan también en una computadora floja y con internet lento, y que el dibujo plano casi no se vea. Los dos que van de 68 a 70 son la tabla con la
+ * que se lee cada nombre (`src/personajes/nombres.ts`), para que cada persona se vea en su personaje: tiene que estar antes de dibujar a la
+ * primera, porque si llegara después la gente cambiaría de figura a la vista. Lo comprimido cambia unos 100 bytes de una máquina a otra: hay
+ * que dejar ese aire. La escena del show y de quienes ganaron baja aparte y tiene su propio tope (`../show/peso.test.ts`).
  */
-const TOPE = 68, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3;
+const TOPE = 70, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3;
 
 /** Arma una pieza sola, con todo lo que no es `suyo` afuera, y devuelve lo que pesa comprimido. */
 async function pesar(entrada: string, suyo: RegExp): Promise<{ js: string; css: string; pesaJs: number; pesaCss: number }> {

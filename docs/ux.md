@@ -212,9 +212,9 @@ Entrar, preparar el aparato, tu cuenta, Mis sorteos, traer la lista, el modo, el
 - **El dibujo cede su lugar.** Si lo que hay que leer o tocar no entra, lo único que se achica es el dibujo, y con menos de 56 px no se ve. En Tu cuenta, que se recorre siempre, tu personaje se achica y no se va. Al abrir algo plegado se queda como estaba: lo que se tocó no se corre.
 - **Los dólares** van en una columna también en la compu. El código va arriba, al lado del título, así se ve entero en cualquier alto, y con él a la vista no hay dibujo.
 
-Suman menos de 15 KB comprimidos (`src/ui/ventanas/peso.test.ts`). Decía 14 cuando la prueba no contaba el dibujo de Mis sorteos. Desde la portada, que no baja el mundo, son menos de 33 KB con los personajes y los premios, y la misma prueba lo mide. Bajan enseguida para quien llega directo a la herramienta, y desde la portada cuando la página queda en calma o apenas alguien la toca.
+Suman menos de 15 KB comprimidos (`src/ui/ventanas/peso.test.ts`). Decía 14 cuando la prueba no contaba el dibujo de Mis sorteos. Desde la portada, que no baja el mundo, son menos de 34 KB con los personajes y los premios, y la misma prueba lo mide. Bajan enseguida para quien llega directo a la herramienta, y desde la portada cuando la página queda en calma o apenas alguien la toca.
 
-Lo nuevo pesa menos de 68 KB comprimido, sin contar el 3D ni el show, y una prueba lo mide (`src/ui/mundo/peso.test.ts`). Lo que se sume entra ahí o reemplaza a algo que salga. La escena del show y de quienes ganaron (`src/ui/show/`) baja aparte, con la página quieta, y tiene su propio tope (`src/ui/show/peso.test.ts`). Lo del stand pesa menos de 8 KB comprimido y lo baja solo quien abre uno. Lo de cómo se usa y cómo salen pesa menos de 3 KB comprimido: baja solo en un rato libre, nunca con un sorteo en marcha.
+Lo nuevo pesa menos de 70 KB comprimido, sin contar el 3D ni el show, y una prueba lo mide (`src/ui/mundo/peso.test.ts`). Lo que se sume entra ahí o reemplaza a algo que salga. La escena del show y de quienes ganaron (`src/ui/show/`) baja aparte, con la página quieta, y tiene su propio tope (`src/ui/show/peso.test.ts`). Lo del stand pesa menos de 8 KB comprimido y lo baja solo quien abre uno. Lo de cómo se usa y cómo salen pesa menos de 3 KB comprimido: baja solo en un rato libre, nunca con un sorteo en marcha.
 
 #### Después de sellar
 

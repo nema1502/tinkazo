@@ -7,7 +7,7 @@
 
 import { SEPARADOR, type Clave } from "./clave";
 import { CARAS, NOMBRES } from "./dibujos";
-import { leerNombre, NOMBRE_PRIMERO, type LecturaConFuente } from "./genero";
+import { leerNombre, type Lectura } from "./genero";
 import type { Gesto } from "./poses";
 import { semilla } from "./semilla";
 
@@ -33,9 +33,8 @@ export const NO_VAN = /^(?:chulo|vincha|trenzas|sombrero) (?:poncho|tejido)|(?:c
 export const GORRO = /gorra|sombrero|boina|chulo|lana|auri|reves/; // el pelo que asoma va siempre en medio
 
 /**
- * Cómo lee la sala cada pelo, una letra por cada uno y en su orden: m de varón, f de mujer, t las trenzas (solo con un nombre de
- * la lista), v la vincha, b el flequillo, c los rulos, g la gorra y el sombrero, y s los otros gorros, que le quedan a cualquiera
- * con el largo de pelo que corresponda.
+ * Cómo lee la sala cada pelo, una letra por cada uno y en su orden: m de varón, f de mujer, t las trenzas, v la vincha, b el flequillo,
+ * c los rulos, g la gorra y el sombrero, y s los otros gorros, que le quedan a cualquiera con el largo de pelo que corresponda.
  */
 export const SE_LEE = "mmmmffbcfmmggsmsvsts";
 
@@ -47,7 +46,7 @@ export interface Eleccion {
   readonly cabeza: string;
   readonly pelo: string;
   readonly tonoPelo: Tono;
-  /** Hasta la mandíbula si el nombre no dice nada seguro, y hasta el hombro si se lee de mujer. */
+  /** Hasta la oreja si el nombre no dice nada seguro, y hasta el hombro si se lee de mujer. */
   readonly suelto: Suelto;
   readonly cara: string;
   readonly cuerpo: string;
@@ -58,13 +57,12 @@ export interface Eleccion {
 }
 
 /** Las letras de `SE_LEE` que le pueden tocar a cada nombre. */
-const LETRAS: Readonly<Record<LecturaConFuente, string>> = { "": "g", m: "gsbvmc", M: "gsbvmc", f: "gsbvf", F: "gsbvft" };
+const LETRAS: Readonly<Record<Lectura, string>> = { "": "g", m: "gsbvmc", f: "gsbvft" };
 
 /** Qué piezas le tocan a una clave. Cada grupo se elige aparte, para que dos nombres parecidos no compartan media figura. */
 export function elegir(clave: Clave): Eleccion {
-  // Lo que suma una lista (ver `lista.ts`): qué vuelta le tocó y cómo está escrita.
-  const [nombre = "", de, formato] = clave.split(SEPARADOR), vuelta = +(de ?? 0);
-  const lectura = leerNombre(nombre, de && (formato ?? NOMBRE_PRIMERO));
+  // Lo que suma una lista (ver `lista.ts`): qué vuelta le tocó.
+  const [nombre = "", suma = 0] = clave.split(SEPARADOR), vuelta = +suma, lectura = leerNombre(nombre);
   // La vuelta cambia primero el pelo, y más lejos la ropa y la cara.
   const toca = <T>(que: string, lista: readonly T[], v = 0): T => lista[semilla(que + (v ? `${v}.` : "") + nombre) % lista.length] as T;
   const pueden = LETRAS[lectura], pelo = toca("pelo ", PIEZAS.pelos.filter((_, i) => pueden.includes(SE_LEE[i] as string)), vuelta);
@@ -77,7 +75,7 @@ export function elegir(clave: Clave): Eleccion {
     cabeza: toca("cabeza ", PIEZAS.cabezas), pelo, tonoPelo, cara,
     cuerpo, tonoCuerpo: toca("tono cuerpo ", PIEZAS.tonos, vuelta >> 2), detalle: toca("detalle ", LLEVA[cuerpo] ?? ["nada"], vuelta >> 2),
     pose: toca("pose ", PIEZAS.poses), lado: toca("lado ", PIEZAS.lados),
-    suelto: lectura === "" ? "suelto" : lectura.toLowerCase() === "f" && pelo !== "trenzas" ? "largo" : "nada",
+    suelto: lectura === "" ? "suelto" : lectura === "f" && pelo !== "trenzas" ? "largo" : "nada",
   };
 }
 

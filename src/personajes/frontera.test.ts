@@ -22,7 +22,7 @@ const importa = (src: string): string[] => [...src.matchAll(/\b(?:from|import)\s
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "contornos.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "paleta.ts", "poses.ts", "semilla.ts", "sombra.ts", "svg.ts", "tintas.ts", "tonos.ts", "trazos.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "contornos.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "nombres.ts", "paleta.ts", "poses.ts", "semilla.ts", "sombra.ts", "svg.ts", "tintas.ts", "tonos.ts", "trazos.ts"]);
   });
 
   for (const archivo of ARCHIVOS) {
@@ -67,16 +67,19 @@ describe("la frontera del módulo", () => {
 describe("lo que se lee en un nombre", () => {
   const SRC = new URL("../", DIR);
   const lectores = (readdirSync(SRC, { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/")).filter((f) => /\.(?:ts|mts|js|mjs)$/.test(f) && !f.endsWith(".test.ts"));
-  const GENERO = new URL("genero", DIR).pathname;
-  const loImporta = (f: string): boolean => importa(codigo(new URL(f, SRC))).some((spec) => /genero(?:\.ts)?$/.test(spec) && [GENERO, `${GENERO}.ts`].includes(new URL(spec.replace(/^\/?src\//, SRC.href), new URL(f, SRC)).pathname));
+  const losQueImportan = (modulo: string): string[] => {
+    const suyo = new URL(modulo, DIR).pathname;
+    return lectores.filter((f) => importa(codigo(new URL(f, SRC))).some((spec) => spec.replace(/\.ts$/, "").endsWith(modulo) && [suyo, `${suyo}.ts`].includes(new URL(spec.replace(/^\/?src\//, SRC.href), new URL(f, SRC)).pathname))).sort();
+  };
 
-  it("no lo usa nadie fuera de esta carpeta", () => {
+  it("no lo usa nadie más que quien elige las piezas, y la tabla de nombres, nadie más que él", () => {
     expect(lectores.length).toBeGreaterThan(100);
-    expect(lectores.filter((f) => loImporta(f)).sort()).toEqual(["personajes/lista.ts", "personajes/motor.ts"]);
+    expect(losQueImportan("genero")).toEqual(["personajes/motor.ts"]);
+    expect(losQueImportan("nombres")).toEqual(["personajes/genero.ts"]);
   });
 
   it("nadie lo vuelve a exportar, y no hay una palabra suya en lo que se dibuja", () => {
-    for (const f of ARCHIVOS) expect(codigo(new URL(f, DIR)), f).not.toMatch(/export\s*(?:type\s*)?(?:\*|\{[^}]*\})\s*from\s*["']\.\/genero/);
+    for (const f of ARCHIVOS) expect(codigo(new URL(f, DIR)), f).not.toMatch(/export\s*(?:type\s*)?(?:\*|\{[^}]*\})\s*from\s*["']\.\/(?:genero|nombres)/);
     expect(codigo(new URL("svg.ts", DIR))).not.toMatch(/genero|lectura|suelto/i);
   });
 });
@@ -85,7 +88,9 @@ describe("lo que se lee en un nombre", () => {
 const LO_QUE_SE_USA = { "clave.ts": "clave", "color.ts": "colorDePersona", "figuras.ts": "grilla, nivelPara, LUGAR", "lienzo.ts": "lienzoDeFigura, lugarEnLienzo, pintarFigura", "lista.ts": "clavesDeLista", "svg.ts": "figuraSvg", "tonos.ts": "TONOS, TONOS_GANA" };
 
 describe("el peso", () => {
-  it("el módulo entero pesa menos de 12 KB comprimido", async () => {
+  // Eran 12 KB. Subió para leer bien los nombres (ver `genero.ts`): la tabla es casi toda la diferencia. Viaja en el trozo de los
+  // personajes, que ninguna página baja al abrir: los topes de cada página no se tocaron.
+  it("el módulo entero pesa menos de 14 KB comprimido", async () => {
     const entrada = "\0todo-el-modulo";
     const salida = await build({
       configFile: false,
@@ -105,6 +110,6 @@ describe("el peso", () => {
     expect(codigoArmado).toContain("sombrero");
     const peso = gzipSync(codigoArmado, { level: 9 }).length;
     console.info(`src/personajes/: ${codigoArmado.length} caracteres, ${peso} bytes comprimido`);
-    expect(peso).toBeLessThan(12 * 1024);
+    expect(peso).toBeLessThan(14 * 1024);
   }, 60_000);
 });

@@ -44,13 +44,13 @@ const casco = (s: Craneo, { linea, grosor = 1.9, bolas = [], peina }: Corte): Fo
 const FILAS = [0, 0.025, 0.07, 0.14, 0.25, 0.37, 0.5, 0.62, 0.74, 0.87, 1];
 const LEJOS = [[], [0, 0.05, 0.14, 0.36, 0.6, 0.82, 1], [0, 0.12, 0.5, 1]] as const;
 
-/** El pelo que cae por atrás y por los costados: una cortina gruesa, abierta adelante, peinada en mechas que terminan en punta. `hombros` es cuánto se acorta a los costados, para no meterse en unas mangas anchas. */
-const melena = (abajo: number, o: { arriba?: number; abre?: number; grueso?: number; vuelo?: number; onda?: number; hombros?: number } = {}): Forma => {
-  const { arriba = 5, abre = 60, grueso = 1.9, vuelo = 0, onda = 0, hombros = 0 } = o;
+/** El pelo que cae por atrás y por los costados: una cortina gruesa, abierta adelante, peinada en mechas que terminan en punta. `hombros` es cuánto se acorta a los costados, para no meterse en unas mangas anchas, y `nuca`, cuánto baja más atrás: si no, se le veía el corte de abajo. */
+const melena = (abajo: number, o: { arriba?: number; abre?: number; grueso?: number; vuelo?: number; onda?: number; hombros?: number; nuca?: number } = {}): Forma => {
+  const { arriba = 5, abre = 60, grueso = 1.9, vuelo = 0, onda = 0, hombros = 0, nuca = 0 } = o;
   return (u, v) => {
     const ida = u < 0.5, t = ida ? 2 * u : 2 - 2 * u, giro = ((abre + (360 - 2 * abre) * t) * Math.PI) / 180, mecha = Math.abs(Math.sin(giro * 4.5 + 0.5 * Math.sin(v * 5)));
     const g = grueso * raiz(1 - Math.abs(2 * t - 1) ** 10) * raiz(1 - (1 - Math.min(1, v / 0.16)) ** 2);
-    const y = abajo + (arriba - abajo) * v + hombros * (1 - v) * suave(-0.7, -0.3, Math.cos(giro)) - (1 - v) ** 3 * 1.7 * (mecha - 0.5) + (1 - v) * 1.4 * Math.abs(Math.cos(giro)) ** 3;
+    const y = abajo + (arriba - abajo) * v + (1 - v) * (hombros * suave(-0.7, -0.3, Math.cos(giro)) - nuca * suave(-0.1, -0.8, Math.cos(giro))) - (1 - v) ** 3 * 1.7 * (mecha - 0.5) + (1 - v) * 1.4 * Math.abs(Math.cos(giro)) ** 3;
     // Baja pegado a la cabeza, se mete hacia el cuello y en las puntas vuelve a salir.
     const sale = vuelo * (1 - v) ** 2 * 2 + onda * Math.sin(y * 0.95) * suave(1, 0.8, v) - 0.6 * suave(0.6, 1, v) - 1.5 * suave(-3, -14, y) + 0.8 * suave(-14, -18, y), r = ida ? g * (1 + 0.4 * (mecha - 0.7) * suave(1, 0.75, v)) : -g;
     return [(12.9 + sale + r) * Math.sin(giro), y, (12.2 + sale + r) * Math.cos(giro) - 0.3];
@@ -149,13 +149,13 @@ const SUMAN: Readonly<Record<string, (t: Taller, s: Craneo) => void>> = {
 /** Sus columnas: muchas por afuera, donde están las mechas, y pocas por adentro, donde no se ve. */
 const DEL_LARGO = [...parejo(28).map((x) => x / 2), ...parejo(9).slice(1).map((x) => 0.5 + x / 2)];
 
-/** El pelo que cae, si lleva: el de un corte largo o el que asoma debajo de un gorro (`suelto`). */
+/** El pelo que cae, si lleva: el de un corte largo o el que asoma debajo de un gorro (`suelto`). El de quien tiene un nombre que pueden llevar los dos llega a la oreja, que le queda a cualquiera. */
 function largo(pelo: string, suelto: string): Forma | null {
   if (pelo === "melena") return melena(-9.6, { grueso: 2.3, vuelo: 1 });
   if (pelo === "ondas") return melena(-8.4, { grueso: 2.2, vuelo: 1.5, onda: 0.75 });
   if (pelo === "ondas flequillo") return melena(-17.5, { hombros: 5 });
   if (suelto === "ondulado") return melena(-15.5, { abre: 64, grueso: 1.9, vuelo: 0.6, onda: 0.5 });
-  return suelto === "largo" ? melena(-17.5) : suelto === "suelto" ? melena(-9.4, { vuelo: 0.4 }) : null;
+  return suelto === "largo" ? melena(-17.5) : suelto === "suelto" ? melena(-6.2, { nuca: 5.4 }) : null;
 }
 
 /**

@@ -64,8 +64,8 @@ describe("la figura de un nombre", () => {
   });
 
   it("a nadie le toca un pelo que se lee del otro, y si el nombre no es seguro, ninguno de los dos", () => {
-    const pueden = { "": "g", f: "gsbvf", F: "gsbvft", m: "gsbvmc", M: "gsbvmc" } as const;
-    const largo = { "": "suelto", f: "largo", F: "largo", m: "nada", M: "nada" } as const;
+    const pueden = { "": "g", f: "gsbvft", m: "gsbvmc" } as const;
+    const largo = { "": "suelto", f: "largo", m: "nada" } as const;
     for (const { nombre } of NOMBRES) {
       const k = de(nombre), e = elegir(k), lectura = leerNombre(k);
       expect(pueden[lectura], `${nombre}: ${e.pelo}`).toContain(SE_LEE[PIEZAS.pelos.indexOf(e.pelo)]);

@@ -1,129 +1,62 @@
 /**
- * Qué lee la sala en un nombre de pila: de mujer, de varón o nada seguro. Sirve solo para no ponerle a alguien un pelo que
- * confunda, y nunca sale de esta carpeta: no se escribe, no se guarda, no se manda y no lo mira ninguna otra parte del sitio.
+ * Qué lee la sala en un nombre: de mujer, de varón o nada seguro. Sirve solo para no ponerle a alguien un pelo que confunda, y
+ * nunca sale de esta carpeta: no se escribe, no se guarda, no se manda y no lo mira ninguna otra parte del sitio.
  *
- * Contesta con una lista corta de nombres y, fuera de ella, con la terminación. Sale solo del texto, en el aparato de quien
- * mira. Ante la menor duda no contesta, y entonces la persona lleva piezas que le quedan a cualquiera: mejor neutro que errado.
+ * Sale solo del texto, en el aparato de quien mira, con el final de cada palabra (`nombres.ts`). Primero mira si la fila empieza con
+ * un nombre o con un apellido (QUISPE MAMANI JUAN), y después de quién es ese nombre. Ante la duda no contesta, y entonces la persona
+ * lleva piezas que le quedan a cualquiera: mejor neutro que errado. Cada fila se lee sola: lo que se lee en alguien no depende de los
+ * demás de la lista, y es lo mismo en su celular. Las vueltas para que no haya dos iguales las da `lista.ts`.
  *
- * Lo difícil es el orden. En la lista de un curso el apellido va primero (QUISPE MAMANI JUAN), y varios apellidos son también
- * nombres de pila. Por eso cada fila vota, solo con lo que es seguro, si va con el nombre primero o con el apellido primero, y
- * quien arma la lista entera (`lista.ts`) les pasa a las filas que no saben lo que dice la mayoría.
- *
- * Una vez que las figuras estén a la vista esto no se cambia: le cambiaría la figura a quien cambie de respuesta.
+ * Cambiar algo de acá, o la tabla, le cambia la figura a quien cambie de lectura. Se hizo el 24 de diciembre de 2026, a las pocas horas
+ * de salir, porque dudaba con la mitad de la gente y a muchos varones les tocaba el pelo suelto. Medido contra los registros, ahora lee
+ * bien a 95 de cada 100, duda con 5 y se equivoca con dos de cada mil. Con el apellido adelante lee bien a 93, duda con 6 y se equivoca
+ * con menos de uno. De acá en más, solo con un motivo así de grande.
  */
+import { DE_QUIEN, QUE_ES } from "./nombres";
 
-export type Lectura = "f" | "m";
-/** En mayúscula, si lo dijo la lista de nombres. En minúscula, si lo dijo la terminación. Vacío, si no es seguro. */
-export type LecturaConFuente = "F" | "M" | Lectura | "";
-/** Cómo está escrita una lista. Sin formato, el nombre se mira solo. Los dos últimos van tal cual al final de la clave. */
-export const NOMBRE_PRIMERO = "nombre primero", APELLIDO_PRIMERO = "", EN_DUDA = "?";
+export type Lectura = "f" | "m" | "";
 
-/** Los de mujer, los de varón, los que pueden ser de los dos o no son de nadie, y los apellidos comunes que no terminan en -ez ni en -oz. El orden solo busca que comprima mejor. */
-const PALABRAS = {
-  apellido: "vargas villarroel villca zurita saavedra camacho rojas espinoza castro romero ticona mendoza garcia diaz pinto mejia duran copa cabrera ortiz chambi soliz calle yujra orellana huallpa coca zambrana herrera vaca aguilar torres pena flores limachi fuentes callisaya tarqui apaza guzman coaquira huanca alanoca quiroga rivera ortega ramos cutipa carrasco medina choque salazar torrico moreno quispe machaca arce rocha condori morales colque silva soto gonzales contreras chura velasco mamani molina pacheco poma choquehuanca ajata cardozo montano",
-  neutra: "equipo paco jesus curso grupo pato mesa sasha coco jona mustapha cielo noa socorro mattia chelo ilya toma loreto misha nicola toto milagro rosario borja alex transito miranda nina familia elia isaia ibrahima lucero bautista caro",
-  f: "abigail vero killa gladys trinidad chayo nancy charo karina pao kantuta carmen flo rocio nayeli soledad shirley consuelo noemi isabel elizabeth karla nicole maria ingrid chio nelly maribel ana wendy marlene jacqueline jhoselin mabel erika guadalupe janeth elena fio belen mirian miriam amparo dolores lizbeth karen majo mercedes lourdes edith kiara ines lizeth esther ruth ester rosio beatriz ivonne judith raquel wara ma luz pilar yaneth evelyn rosmery marisol",
-  m: "atahualpa tomas abel erick chema luis felix huayna fabian miguel walter german ollanta samuel edgar hernan omar henry marco benjamin jonathan oscar yerko papa tata elvis felipe jaime juanca nestor hector raul victor rafa fidel wilber grover gabriel andres limbert juanma lucas percy martin jose jhon josue simon joshua rafael wilson joel wilmer roger ruben ramon jorge juan juanpa carlos abraham adrian brayan david cristian bryan daniel richard christian franz ivan fco moises seba elias sebastian freddy marcos gonza elmer rene javier ronald jhonny manuel waldo nelson joaquin isaias edson kevin israel edwin matias efrain isaac",
-} as const;
-type Clase = keyof typeof PALABRAS;
-
-const CLASE: ReadonlyMap<string, Clase> = /* @__PURE__ */ (() => new Map((Object.keys(PALABRAS) as Clase[]).flatMap((clase) => PALABRAS[clase].split(" ").map((palabra) => [palabra, clase] as const))))();
-
-/** Nombres de pila que también son apellidos comunes: solos no prueban en qué orden está escrita la fila. */
-const PILA_O_APELLIDO = /^(?:martin|marcos|simon|elias|isaac|israel|felix|andres|ramon|luz|belen|mercedes|soledad|pilar|dolores)$/;
-const TITULO = /^(?:lic|ing|dra?|sr(?:t?a)?|profa?|arq|abg|mgr|msc|univ|dona?|seno)$/;
-/** Una mesa, una cuenta o una pareja: no es una persona. */
-const NO_ES_UNA_PERSONA = /[\d@_&]| (?:y|and) /;
-/** El número de orden de una planilla, y lo que sigue a de, del, de la o de los, que es apellido o devoción. */
-const DE_MAS = /^\d+\W*| ?\b(?:del?(?: l[ao]s?)? [a-z]+|diez)\b/g;
-
-/** Lo que dice la lista de una palabra. Las neutras y los apellidos no dicen nada. */
-const porLista = (palabra = ""): Lectura | undefined => {
-  const clase = CLASE.get(palabra);
-  return clase === "f" || clase === "m" ? clase : undefined;
-};
-/** Lo que dice la terminación, sin las letras de los nombres andinos y con tres letras o más. */
-const porTerminacion = (palabra: string): Lectura | undefined => {
-  if (palabra.length < 3 || /[kw]|ua$|luc+a$/.test(palabra)) return undefined;
-  return palabra.endsWith("a") ? "f" : palabra.endsWith("o") ? "m" : undefined;
-};
-const lee = (palabra = ""): Lectura | undefined => (CLASE.has(palabra) ? porLista(palabra) : porTerminacion(palabra));
-/** Nunca es un nombre de pila: un apellido de la lista o uno que termina en -ez o en -oz. */
-const esApellido = (palabra = ""): boolean => CLASE.get(palabra) === "apellido" || /[eo]z$/.test(palabra);
-/** Es un nombre de pila y nada más. */
-const esDePila = (palabra = ""): boolean => porLista(palabra) !== undefined && !PILA_O_APELLIDO.test(palabra);
-
-/** Una fila leída: sus palabras y qué dice, con lo que es seguro, del orden en que está escrita. */
-export interface Fila {
-  readonly palabras: readonly string[];
-  readonly conTitulo: boolean;
-  /** -1 nombre primero, 1 apellido primero, 0,5 si solo lo sugiere un nombre desde la tercera palabra y 0 si no dice nada. */
-  readonly voto: number;
-  /** El nombre primero no lo confirma nadie más: puede ser un apellido que también es nombre (Samuel Apaza Mayerli). */
-  readonly sinConfirmar: boolean;
-}
-
-/** Lee un nombre ya normalizado, sin tildes y en minúsculas. */
-export function leerFila(nombre: string): Fila {
-  const texto = nombre.replace(DE_MAS, "");
-  const palabras: string[] = NO_ES_UNA_PERSONA.test(texto) ? [] : [...(texto.match(/[a-z]+/g) ?? [])];
-  let conTitulo = false;
-  while (TITULO.test(palabras[0] ?? "")) {
-    palabras.shift();
-    conTitulo = true;
+const tabla = (finales: Readonly<Record<string, string>>): ReadonlyMap<string, string> => new Map(Object.keys(finales).flatMap((clase) => (finales[clase] as string).split(" ").map((final) => [final, clase] as const)));
+const QUIEN = /* @__PURE__ */ tabla(DE_QUIEN), QUE = /* @__PURE__ */ tabla(QUE_ES);
+/** Lo que dice el final más largo que esté en la tabla. Ninguno tiene más de veinte letras. */
+const busca = (en: ReadonlyMap<string, string>, palabra = ""): string => {
+  for (let resto = `^${palabra.slice(-20)}`; resto; resto = resto.slice(1)) {
+    const clase = en.get(resto);
+    if (clase !== undefined) return clase;
   }
-  const primera = palabras[0], dePila = esDePila(primera);
-  return {
-    palabras, conTitulo,
-    voto: dePila ? -1 : esApellido(primera) ? 1
-      : palabras.some((p, i) => i > 1 && esDePila(p)) ? 0.5
-      : palabras.some((p, i) => i > (palabras.length > 2 ? 1 : 0) && esApellido(p)) ? -1 : 0,
-    sinConfirmar: dePila && !esApellido(palabras[palabras.length - 1]) && !(palabras.length > 3 && esDePila(palabras[1])),
-  };
-}
+  return "";
+};
+/** De quién es un nombre de pila. */
+const deQuien = (palabra?: string): Lectura => busca(QUIEN, palabra) as Lectura;
+/** "a" si es un apellido, "p" si es un nombre de pila, o vacío si puede ser las dos cosas. */
+const queEs = (palabra?: string): string => busca(QUE, palabra);
 
-const conFuente = (palabra: string | undefined, lectura: Lectura): LecturaConFuente => (CLASE.has(palabra ?? "") ? (lectura.toUpperCase() as "F" | "M") : lectura);
+/** Los que van adelante. Sra. y Doña ya dicen de quién es, y Sr. y Don también. Los demás no: tampoco si sigue un nombre o un apellido. */
+const TITULO = /* @__PURE__ */ tabla({ f: "sra srta dra profa dona seno", m: "sr don", "": "lic ing dr prof arq abg mgr msc sc phd ph univ" });
+/** Una mesa, una cuenta, una pareja o Los del fondo: no es una persona. */
+const NO_ES_UNA_PERSONA = /[\d@_&]| (?:y|and) |^(?:el|l[ao]s?|equipo|grupo|mesa|curso|familia|pareja|club|colegio)\b/;
+/** El número de orden de una planilla, el (2) de dos que se llaman igual, y lo que sigue a de, del, de la o de los, que es apellido o devoción. */
+const DE_MAS = /^\d+\W*| \(\d+\)$| ?\b(?:del?(?: l[ao]s?)? [a-z]+|diez)\b/g;
 
-/** Si una palabra se lee al revés que la lectura. Lo que no se lee de nada no contradice. */
-const contradice = (palabra: string | undefined, lectura: Lectura, como: typeof lee): boolean => (como(palabra) ?? lectura) !== lectura;
-
-/** La lectura con el nombre primero: la primera palabra, si ninguna de las que siguen la contradice. */
-function nombrePrimero({ palabras }: Fila): LecturaConFuente {
-  const [primera] = palabras, lectura = lee(primera);
-  if (!lectura) return "";
-  const enLista = porLista(primera);
-  return palabras.some((p, i) => i > (enLista ? 1 : 0) && contradice(p, lectura, enLista ? porLista : lee)) ? "" : conFuente(primera, lectura);
-}
-
-/** La lectura con el apellido primero: la tercera palabra, o la segunda si son dos. */
-function apellidoPrimero({ palabras, conTitulo }: Fila, seguro: boolean): LecturaConFuente {
-  const [primera, segunda] = palabras, resto = palabras.slice(palabras.length > 2 ? 2 : 1), pila = resto[0];
-  const lectura = lee(pila), deLaPrimera = lee(primera), enLista = CLASE.has(pila ?? "");
-  if (!lectura) return "";
-  // Si la primera ya decía algo, tiene que decir lo mismo, salvo que solo hablara su terminación y la lista conozca a la otra.
-  const pasa = deLaPrimera
-    ? (deLaPrimera === lectura && !conTitulo) || (seguro && enLista && !porLista(primera))
-    : seguro && (enLista || esApellido(primera));
-  if (!pasa || contradice(segunda, lectura, porLista)) return "";
-  if (enLista) return resto.some((p, i) => i > 1 && contradice(p, lectura, porLista)) ? "" : conFuente(pila, lectura);
-  return resto.every((p) => lee(p) === lectura) ? lectura : "";
-}
-
-/** Qué lee la sala en este nombre, ya normalizado. `formato` es el de su lista, o nada si está solo. */
-export function leerNombre(nombre: string, formato?: string): LecturaConFuente {
-  const fila = leerFila(nombre), { palabras, voto, sinConfirmar, conTitulo } = fila;
-  const [primera, segunda] = palabras, ultima = palabras[palabras.length - 1], dePrimera = lee(primera), deUltima = lee(ultima);
-  // Una palabra sola es siempre un nombre. El medio voto no le da orden a su fila: ahí decide la lista.
-  const orden = segunda === undefined ? -1 : Math.trunc(voto) || (formato === APELLIDO_PRIMERO ? 1 : 0);
-  if (orden > 0) return apellidoPrimero(fila, true);
-  if (orden < 0) {
-    // Fuera de una lista con el nombre primero, la última palabra puede ser el nombre de verdad (Gabriel Mamani Roxana).
-    if (formato !== NOMBRE_PRIMERO && deUltima !== dePrimera) {
-      const confirmaSola = !CLASE.has(ultima ?? "") && !((ultima ?? "").endsWith("s") && (porLista(segunda) || lee(segunda) === dePrimera));
-      if (deUltima || (sinConfirmar && !conTitulo && (formato !== undefined || confirmaSola))) return "";
-    }
-    return nombrePrimero(fila);
+/** Qué lee la sala en este nombre, ya normalizado, sin tildes y en minúsculas. */
+export function leerNombre(nombre: string): Lectura {
+  // Una letra suelta es una inicial, y no dice nada.
+  const texto = nombre.replace(DE_MAS, ""), todas = NO_ES_UNA_PERSONA.test(texto) ? [] : (texto.match(/[a-z]+/g) ?? []), enteras = todas.filter((p) => p[1]);
+  let desde = 0, titulo: string | undefined;
+  while ((titulo = TITULO.get(enteras[desde] ?? "-")) !== undefined) {
+    if (titulo) return titulo as Lectura;
+    desde++;
   }
-  // En duda contesta solo lo que las dos lecturas no contradicen.
-  return apellidoPrimero(fila, false) || (dePrimera !== undefined && lee(palabras[palabras.length > 2 ? 2 : 1]) === dePrimera && !conTitulo ? nombrePrimero(fila) : "");
+  const palabras = enteras.slice(desde), [primera] = palabras, ultima = palabras[palabras.length - 1], suya = deQuien(primera), una = queEs(primera), otra = queEs(ultima);
+  // Una sola palabra, si es un apellido, no dice de quién es, y después de un título o de una inicial casi siempre lo es (Dr. Paz, C. Laura).
+  // Con la inicial detrás es el nombre: Laura M. es como se ve a la gente en una campaña.
+  if (palabras.length < 2) return una === "a" || (todas[0] !== primera && una !== "p") ? "" : suya;
+  // Va con el apellido adelante si empieza con uno, o si termina con un nombre y no se sabe qué es la primera palabra.
+  if (una === "a" || (!una && otra === "p")) {
+    const pila = palabras.find((p, i) => i && queEs(p) === "p") ?? palabras[palabras.length > 2 ? 2 : 1];
+    return queEs(pila) === "a" ? "" : deQuien(pila);
+  }
+  // Empieza con un nombre. Si la última palabra también puede ser uno, y de lo contrario, no se sabe cuál es el suyo. María y José van con cualquiera.
+  const contraria = otra === "a" || (una && !otra) || /^(?:maria|jose)$/.test(ultima as string) ? "" : deQuien(ultima);
+  return contraria && contraria !== suya ? "" : suya;
 }

@@ -177,7 +177,11 @@ body[data-mundo] #equipos-panel:not(#_#_#_) .eq-equipo .eq-botones > button:not(
   body[data-mundo] #equipos-panel[data-equipos="0"]:not(#_#_#_):has(.ss-lado button[data-sigue]) #eq-sala:not([hidden]) { grid-template-areas: "cuenta" "resumen" "lado" "progreso" "qr" "enlace" "hora" "entrar" "acc" "nota" "estado" "equipos" "revisar"; }
 }
 /* ---------- La pantalla del stand: para el proyector, se lee desde el fondo ---------- */
-body[data-mundo] .stp { gap: 0 2.6vw; padding: 2.6vh 2.6vw; background: linear-gradient(rgba(var(--s-velo), .5), rgba(var(--s-velo), .5)), var(--eqv-foto) center / cover no-repeat; }
+/* Va al proyector y sin desenfoque: lleva la foto de 1600, porque la del panel ahí se ve borrosa. */
+body[data-mundo] .stp { --eqv-foto: url("../sitio/mundos/race-ancho-light.webp"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-mundo] .stp { --eqv-foto: url("../sitio/mundos/race-ancho.webp"); } }
+:root[data-theme="dark"] body[data-mundo] .stp { --eqv-foto: url("../sitio/mundos/race-ancho.webp"); }
+body[data-mundo] .stp { gap: 0 2.6vw; padding: 2.6vh 2.6vw; background: linear-gradient(rgba(var(--s-velo), .5), rgba(var(--s-velo), .5)), var(--eqv-foto) center / cover no-repeat var(--paper); }
 /* El QR, en su hoja: es lo primero que se busca. */
 body[data-mundo] .stp-qr { gap: 2.2vh; padding: 2.4vh 1.6vw 3vh; margin-bottom: 1vh; border-radius: 3.4vh; background: var(--s-panel); box-shadow: 0 1vh 0 var(--s-canto); }
 body[data-mundo] .stp-t { font-size: max(26px, 6vh); letter-spacing: -.035em; line-height: 1.02; }

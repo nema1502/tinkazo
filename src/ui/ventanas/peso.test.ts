@@ -9,7 +9,7 @@ const DE_ACA = /\/src\/(?:ui\/ventanas\/(?!enganche)|iconos-vivos\/)/;
 /**
  * En la portada no está el mundo: ahí llegan también los personajes, con lo que los busca en una lista, y los premios. Lo demás ya lo trae
  * la página. Pasó de 32 a 33 KB cuando se juntaron los muñecos, que cambian a cada figura, con la figura de trazos lisos, que es lo que se
- * ve hasta que llegan.
+ * ve hasta que llegan, y de 33 a 34 con la tabla que lee cada nombre (`src/personajes/nombres.ts`).
  */
 const EN_LA_PORTADA = /\/src\/(?:ui\/ventanas\/(?!enganche)|(?:iconos-vivos|personajes|premios-vivos)\/|quien-es-quien\.ts)/;
 
@@ -48,11 +48,11 @@ describe("el peso de las ventanas con la cara nueva", () => {
     expect(peso).toBeLessThan(15 * 1024);
   }, 60_000);
 
-  it("en la portada, con los personajes y los premios que ahí no bajaron, menos de 33 KB", async () => {
+  it("en la portada, con los personajes y los premios que ahí no bajaron, menos de 34 KB", async () => {
     const { js, peso } = await pesar(EN_LA_PORTADA);
     console.info(`las ventanas en la portada: ${peso} bytes, comprimido`);
     // Los dibujos están adentro, no pedidos aparte.
     expect(js).not.toMatch(/from\s*"\/(?:clave|figuras|svg)"/);
-    expect(peso).toBeLessThan(33 * 1024);
+    expect(peso).toBeLessThan(34 * 1024);
   }, 60_000);
 });

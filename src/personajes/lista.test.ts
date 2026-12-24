@@ -22,7 +22,15 @@ describe("las claves de una lista", () => {
   it("son las mismas para la misma lista en el mismo orden, y sumar a alguien al final no cambia la figura de nadie", () => {
     const treinta = GENTE.slice(0, 30), claves = clavesDeLista(treinta);
     expect(clavesDeLista([...treinta])).toEqual(claves);
-    expect(clavesDeLista([...treinta, "Ana Quispe"]).slice(0, 30).map(dibujo)).toEqual(claves.map(dibujo));
+    // Tampoco si esa fila va con el apellido adelante: cada una se lee sola.
+    for (const suma of [["Ana Quispe"], ["QUISPE MAMANI JUAN"], Array.from({ length: 30 }, () => "MAMANI CONDORI ROSA"), ["Mesa 4"]]) expect(clavesDeLista([...treinta, ...suma]).slice(0, 30)).toEqual(claves);
+  });
+
+  it("alguien lleva en la lista el mismo largo de pelo que en su celular", () => {
+    const largo = (k: ReturnType<typeof clave>): string => { const { pelo, suelto } = elegir(k as NonNullable<typeof k>); return pelo === "trenzas" ? "largo" : suelto; };
+    const mezclada = ["Juan Mamani", "QUISPE FLORES ANA", "Gaby", "CONDORI VARGAS JOSE", "Rosa Quispe", "Lic. Carla Vargas"];
+    for (const lista of [mezclada, vectores.listas[1]!.nombres, vectores.listas[2]!.nombres]) expect(clavesDeLista(lista).map(largo)).toEqual(lista.map((n) => largo(clave(n))));
+    expect(mezclada.map((n) => largo(clave(n)))).toEqual(["nada", "largo", "suelto", "nada", "largo", "largo"]);
   });
 
   it("la clave empieza con la del nombre, y la cara, los hombros y el lado salen solo de él", () => {

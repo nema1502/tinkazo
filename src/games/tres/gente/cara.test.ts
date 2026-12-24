@@ -42,7 +42,7 @@ describe("la cara de la gente en 3D", () => {
   it("las pestañas largas van solo cuando el nombre se lee de mujer sin dudas", () => {
     const con = (n: string): boolean => elegirMuneco(clave(n)!).suma.includes("pestañas");
     const apellidos = ["Rojas", "Quispe", "Vargas", "Mamani", "Flores", "Arce", "Suárez", "Condori", "Peña", "Torrez", "Villca", "Choque"];
-    for (const a of apellidos) for (const n of ["Carlos", "Miguel", "Jorge", "Alex", "Equipo", "Cruz", "Noa", "Sasha", "Mesa 4 y", "x9_"]) expect(con(`${n} ${a}`), `${n} ${a}`).toBe(false);
+    for (const a of apellidos) for (const n of ["Carlos", "Miguel", "Jorge", "Alex", "Equipo", "Cruz", "Gaby", "Dani", "Mesa 4 y", "x9_"]) expect(con(`${n} ${a}`), `${n} ${a}`).toBe(false);
     expect(apellidos.filter((a) => con(`Ana ${a}`) || con(`María ${a}`)).length).toBeGreaterThan(3);
     const uno = moldea(0, (t) => moldearRasgo(t, craneo("suave"), true, "abiertos", "pestañas")), otro = moldea(0, (t) => moldearRasgo(t, craneo("suave"), true, "abiertos", ""));
     expect(uno.idx.length).toBeGreaterThan(otro.idx.length);
