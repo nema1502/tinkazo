@@ -80,6 +80,7 @@ import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
 import { aSuPagina } from "./juntos/mundo/camino";
+import { irSolo } from "./sin-vueltas";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -795,7 +796,7 @@ if (location.hash.startsWith("#espectador=")) {
 if (location.hash.startsWith("#juntos=")) {
   // Con la pantalla del mundo, el celular tiene su página (`vivo.html`).
   const suPagina = conMundo ? aSuPagina(location.hash, location.search) : null;
-  if (suPagina) location.replace(suPagina);
+  if (suPagina) irSolo(suPagina);
   else void import("./juntos/celular").then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
 } else if (hayNocheGuardada() && !location.hash.startsWith("#espectador=") && !location.hash.startsWith("#participante=")) {
   void import("./juntos/sala").then((m) => m.retomarLaNoche()).catch(() => undefined);

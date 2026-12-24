@@ -935,6 +935,8 @@ export type MotivoDeAltaPremio =
   | "puesto"
   | "no-es-nuestro"
   | "cupo"
+  /** El `cupo` del evento pagado: ya no le quedan cuentas para dar, o no hay ninguno. Esperar no lo cambia. */
+  | "cupo-evento"
   | "altas-pausadas"
   | "red"
   | "pollar"
@@ -992,6 +994,7 @@ export async function admitirPorPremio(
   const motivo = typeof c?.motivo === "string" ? c.motivo : r.estado === 401 ? "sesion" : "";
   const conocido = MOTIVOS_DEL_PREMIO.find((m) => m === motivo);
   if (!conocido) return { error: "red" };
+  if (conocido === "cupo" && c?.que === "evento") return { error: "cupo-evento" };
   const cuando = c?.reintentarEn;
   const conTope = conocido === "intentos" || conocido === "cupo-ip";
   return typeof cuando === "number" && Number.isFinite(cuando) && conTope ? { error: conocido, reintentarEn: cuando } : { error: conocido };

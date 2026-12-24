@@ -274,6 +274,10 @@ jobs:
           pnpm preview --port 4173 &
           npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
           node scripts/check-paginas.mjs --base http://localhost:4173
+      # Cada dirección del sitio, como llega de afuera, en Chrome: ninguna se vuelve a cargar sin parar (issue 854). Con la cara nueva
+      # entera y los nombres, que es lo que se publica: sin los nombres, la página que decide adónde va una dirección no está.
+      - name: Ninguna dirección se queda dando vueltas
+        run: node scripts/check-vueltas.mjs --dist dist-cara-nombres
       # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
       # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
       # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido

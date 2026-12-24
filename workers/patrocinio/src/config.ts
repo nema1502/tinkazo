@@ -156,6 +156,16 @@ export interface Env {
   PAGOS_RECHAZADOS_DIA?: string;
   /** Cuántas altas de quien ganó se aceptan en 24 horas, entre todas las cuentas. Solo dígitos, hasta 300. */
   ALTAS_PREMIO_DIA?: string;
+  /**
+   * Con `1` exacto, el alta de quien ganó pide además un evento pagado de quien organiza detrás de ese sorteo (`altas-pagadas.ts`).
+   * Apagada por defecto.
+   */
+  ALTAS_PREMIO_SOLO_EMPRESA?: string;
+  /**
+   * Cuántas cuentas nuevas se abren en 24 horas por la puerta general (`/v1/alta/gratis`), entre todos. Vacía o `0`: sin tope. Solo
+   * dígitos. El portero no sabe quién ganó: con un tope puesto, también espera quien ganó y todavía no tiene cuenta.
+   */
+  ALTAS_GENERAL_DIA?: string;
 
   // ---------- la bienvenida: los sorteos oficiales gratis de quien entra con su cuenta (solo en mainnet, con `ALTAS`) ----------
   /** Solo `0` cierra el regalo de bienvenida. Vacía o `1`: abierto. La cuenta se puede activar igual. */
@@ -361,6 +371,10 @@ export interface Config {
   pagosRechazadosDia: number;
   /** Las altas de quien ganó que se aceptan en 24 horas, entre todas las cuentas. Mal escrito, vale el de por defecto y el alta no se prende. */
   altasPremioDia: number;
+  /** El alta de quien ganó pide un evento pagado detrás del sorteo. Nace apagada: solo `ALTAS_PREMIO_SOLO_EMPRESA=1` la prende. */
+  altasPremioSoloEmpresa: boolean;
+  /** Las cuentas nuevas por la puerta general en 24 horas, entre todos, o null sin tope. Mal escrito es sin tope, y se anota. */
+  altasGeneralDia: number | null;
 
   // ---------- la bienvenida ----------
   /**
@@ -585,6 +599,8 @@ export const AJUSTE_BIENVENIDA_CERRADA = "bienvenida_cerrada";
 export const AJUSTE_PAUSA = "altas_pausadas";
 /** Los frenos en caliente: un número desde 1 es el tope; `0` lo saca y vuelve a valer el de la variable. */
 export const AJUSTES_BIENVENIDA_TOPE = { dia: "bienvenida_dia", hora: "bienvenida_hora", ip: "bienvenida_ip" } as const;
+/** El tope de cuentas nuevas por la puerta general, en caliente: desde 1 manda, y `0` lo saca y vuelve a valer el de la variable. */
+export const AJUSTE_ALTAS_GENERAL_DIA = "altas_general_dia";
 /**
  * El margen del regalo: lo que tiene que quedar por encima del piso y de lo reservado por las compras con QR cargadas
  * después de darlo, para que los regalos nuevos no se coman los últimos créditos. Cuida los créditos que hay, no los
@@ -836,6 +852,10 @@ export function leerConfig(env: Partial<Env>): Config {
   anotar(altas && topePagos.mal, "tope-pagos");
   anotar(altas && rechazosDia.mal, "pagos-rechazos");
   anotar(altas && altasDia.mal, "altas-premio-dia");
+  // El tope de la puerta general: mal escrito queda suelto y se anota, como los frenos del regalo. Un error de tipeo no cierra la
+  // entrada de todos.
+  const generalDia = digitosEnMainnet(env.ALTAS_GENERAL_DIA, 0, TECHO_BIENVENIDA_TOPE);
+  anotar(altas && generalDia.mal, "altas-general-dia");
   // La bienvenida: abierta salvo un "0", con los sorteos y los días entre 1 y su techo. Los frenos sin poner (o en 0) son sin
   // tope. Los sorteos o los días mal escritos cierran el regalo y se anotan: no se adivina cuánto dar. Un freno mal escrito
   // solo se suelta y se anota: es de emergencia, y un error de tipeo en él no puede cerrar la entrada de todos.
@@ -917,6 +937,8 @@ export function leerConfig(env: Partial<Env>): Config {
     topePagos: topePagos.valor,
     pagosRechazadosDia: rechazosDia.valor,
     altasPremioDia: altasDia.valor,
+    altasPremioSoloEmpresa: altasPremio && prende(env.ALTAS_PREMIO_SOLO_EMPRESA),
+    altasGeneralDia: altas && !generalDia.mal && generalDia.valor > 0 ? generalDia.valor : null,
     bienvenida: altas && (env.BIENVENIDA ?? "").trim() !== "0" && !bienvenidaMal,
     bienvenidaSorteos: bienvenidaSorteos.valor,
     bienvenidaDias: bienvenidaDias.valor,

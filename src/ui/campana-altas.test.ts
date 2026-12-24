@@ -119,6 +119,23 @@ describe("las cuentas ganadoras al servicio del acceso", () => {
     expect(m.estados["0"]).toEqual({ estado: "fallo", motivo });
   });
 
+  it("sin lugar en el evento pagado hace una llamada y queda sin Probar de nuevo, también si la página vuelve a pedir las altas", async () => {
+    const m = mundo([bien, mal("cupo-evento")]);
+    const altas = crearAltas(m.d);
+    await altas.iniciar("777", ["GUNO", "GDOS"], () => undefined);
+    expect(m.estados["1"]).toEqual({ estado: "fallo", motivo: "cupo-evento", final: true });
+    await altas.iniciar("777", ["GUNO", "GDOS"], () => undefined);
+    expect(m.llamadas.map((l) => l.puesto)).toEqual([0, 1]);
+  });
+
+  it("sin lugar en el evento pagado, al recargar se vuelve a preguntar solo ese puesto: si Tinkazo lo arregló, puede recibir", async () => {
+    const m = mundo([bien, mal("cupo-evento")]);
+    await crearAltas(m.d).iniciar("777", ["GUNO", "GDOS"], () => undefined);
+    await crearAltas(m.d).iniciar("777", ["GUNO", "GDOS"], () => undefined);
+    expect(m.llamadas.map((l) => l.puesto)).toEqual([0, 1, 1]);
+    expect(m.estados["1"]).toEqual({ estado: "puede" });
+  });
+
   it("con intentos espera hasta la hora que dice el servicio, entre 2 segundos y un minuto", async () => {
     const m = mundo([mal("intentos", 1_800_000_000_000 + 30_000), mal("cupo-ip", 1_800_000_000_000 + 30_000 + 600_000), bien]);
     await crearAltas(m.d).iniciar("777", ["GUNO"], () => undefined);

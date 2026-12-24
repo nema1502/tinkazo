@@ -12,6 +12,8 @@
  *   POST /v1/alta/gratis   {}         200 {ok, repetido, sorteosSumados, sorteos, regalo:"dado"|"lleno"|"ya", sigue}
  *        activa la cuenta (si no tiene alta) y suma el regalo de bienvenida una vez por persona; si el regalo no entra, activa
  *        igual y contesta regalo "lleno"   409 cuenta-de-otro   503 altas-pausadas | bienvenida-llena (ni se pudo activar)
+ *        Con un tope de cuentas nuevas por día (`ALTAS_GENERAL_DIA`, sin tope por defecto), pasado: 503 bienvenida-llena
+ *        {detalle:"tope-dia", liberaEn}. Quien ya tenía su cuenta no lo gasta ni lo mira.
  *        El regalo deja su margen (`RESERVA_REGALO_CREDITOS`) por encima del piso. Activar deja solo el lugar de unas pocas
  *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
  *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
@@ -44,6 +46,8 @@
  *        cupón ni sorteos, a la cuenta que salió en un puesto de su sorteo, para que se active y reciba su premio
  *        400 forma {detalle} | puesto   403 sin-acceso | sorteo-ajeno | no-es-nuestro   409 sin-sortear | puesto-usado | cuenta-de-otro
  *        429 cupo {que, liberaEn}   502 red   503 apagado {detalle} | altas-pausadas
+ *        Con ALTAS_PREMIO_SOLO_EMPRESA=1, también 429 cupo {que:"evento"} (ya se dieron todas las cuentas de sus eventos pagados), con
+ *        {detalle:"sin-evento"} si no hay un evento pagado detrás del sorteo
  *        Comunes: 401 sesion   403 otra-app   502 pollar   503 apagado   429 intentos {reintentarEn}
  *
  * El orden es siempre el mismo: primero todo lo que espera (la sesión con Pollar, la huella del código, la billetera,
@@ -63,6 +67,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { PedidoDeOrganizadora } from "./acceso-organizadora";
 import { type Altas, type CausaRegalo, type CorreoDelRegalo, huella, normalizar, SECRETO_MINIMO } from "./altas";
+import type { AltasPagadas } from "./altas-pagadas";
 import { type AltasPorPremio, type PedidoDeAltaPorPremio, cercaDelTope } from "./altas-premio";
 import {
   AJUSTE_VENTA_PAUSADA,
@@ -80,6 +85,7 @@ import {
 } from "./cobros";
 import { AVISOS_POR_COMPRA, COMPRAS_POR_PERSONA_DIA, type ComprasQr, FIRMAS_POR_COMPRA, type FilaCompra } from "./compras";
 import {
+  AJUSTE_ALTAS_GENERAL_DIA,
   AJUSTE_BIENVENIDA_CERRADA,
   AJUSTE_GRATIS_MES_TOPE,
   AJUSTE_PAUSA,
@@ -327,6 +333,8 @@ export interface DependenciasAltas {
    * la ruta da `503 apagado`.
    */
   altasPremio?: AltasPorPremio | null;
+  /** El evento pagado detrás de cada cuenta de premio. Con `ALTAS_PREMIO_SOLO_EMPRESA` prendida y sin esto (o sin su tabla), 503. */
+  altasPagadas?: AltasPagadas | null;
   /** Lee un sorteo de la red con la cuenta de quien organiza como origen. Sin esto, el alta de quien ganó da `503 apagado`. */
   leerSorteo?: (origen: string, id: bigint) => Promise<SorteoEnRed | null>;
   /** La cuenta que paga las comisiones: no puede ser la de quien ganó. Las otras dos del portero salen de `cfg`. */
@@ -741,6 +749,8 @@ export class PuertaAltas {
       ...(this.d.cfg.comprasQr || pendientes > 0 ? { recargosPendientes: pendientes } : {}),
       // El gratis por mes, solo prendido: cuántas personas lo recibieron este mes de Bolivia, el tope y cuántos se usaron.
       ...(this.d.cfg.gratisMes ? { gratisMes: this.gratisMesResumen(ahora) } : {}),
+      // Las cuentas nuevas por la puerta general, solo con su tope puesto.
+      ...this.altasGeneralDelEstado(ahora),
       // Por vía, las sesiones del proveedor que vio esta instancia: `google` y `email` marcan el correo. Sin ninguna, no está.
       ...(this.viasDeLaSesion.size > 0 ? { viasDeLaSesion: Object.fromEntries(this.viasDeLaSesion) } : {}),
     };
@@ -770,6 +780,7 @@ export class PuertaAltas {
       ...(this.d.pagos && !this.d.pagos.disponible() ? ["tablas-pagos"] : []),
       // La tabla del alta de quien ganó, igual: esa ruta queda apagada y el resto sigue.
       ...(this.d.altasPremio && !this.d.altasPremio.disponible() ? ["tablas-alta-premio"] : []),
+      ...(cfg.altasPremioSoloEmpresa && !this.d.altasPagadas?.disponible() ? ["tablas-alta-pagada"] : []),
     ];
   }
 
@@ -981,7 +992,7 @@ export class PuertaAltas {
       orden: this.ordenAbierta(usuario, ahora),
       fondeo: this.d.cfg.pollarFondeo,
       ...(conCompra ? { compraQr: this.compraQrDe(usuario, cuenta, creditos, ahora) } : {}),
-      bienvenida: this.bienvenidaDe(usuario, cuenta, grupoDeIp(p.ip), creditosRegalo, ahora),
+      bienvenida: this.bienvenidaDe(usuario, cuenta, grupoDeIp(p.ip), creditosRegalo, ahora, abierta),
       // El mes del gratis por mes con el reloj del portero, solo prendido: el sitio no depende del reloj del aparato.
       ...(this.d.cfg.gratisMes ? { gratisMes: mesDelGratis(ahora) } : {}),
     });
@@ -1089,7 +1100,7 @@ export class PuertaAltas {
    * piso o la pausa a mano). Cerrado no es null: así el sitio le sigue ofreciendo activar la cuenta sin cupón, y `/gratis` la
    * activa con `regalo: "lleno"`.
    */
-  private bienvenidaDe(usuario: string, cuenta: string | null, grupo: string, creditos: Creditos, ahora: number): VistaBienvenida | null {
+  private bienvenidaDe(usuario: string, cuenta: string | null, grupo: string, creditos: Creditos, ahora: number, abierta: boolean): VistaBienvenida | null {
     const persona = this.personaDe(usuario, cuenta);
     if (this.yaLoRecibio(usuario, ahora, persona)) return null;
     const sorteos = this.d.cfg.bienvenidaSorteos;
@@ -1105,7 +1116,10 @@ export class PuertaAltas {
     // Con la llave prendida, un primer regalo cuyo correo ya se sabe que lo tuvo por otro camino nunca va a salir: no se ofrece.
     if (!renovado && this.otroCaminoSabido(usuario, ahora)) return vista("llena");
     // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
-    const costoAlta = renovado || this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
+    const sinAltaNueva = renovado || this.altaQueVale(usuario, cuenta) !== null;
+    // Con el tope de cuentas nuevas lleno, `/gratis` no la activaría.
+    if (!sinAltaNueva && !abierta && this.generalLleno(ahora)) return vista("llena");
+    const costoAlta = sinAltaNueva ? 0 : this.d.cfg.creditosPorAlta;
     const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, renovado);
     return vista(freno === null ? "lista" : "llena");
   }
@@ -1222,12 +1236,41 @@ export class PuertaAltas {
   }
 
   /** Anota la primera vez en el día (UTC) que el regalo no pasa por esta causa, solo con la causa. */
-  private anotarRegaloLleno(causa: CausaRegalo | "activar", ahora: number): void {
+  private anotarRegaloLleno(causa: CausaRegalo | "activar" | "tope-dia", ahora: number): void {
     const clave = `${new Date(ahora).toISOString().slice(0, 10)}:${causa}`;
     if (this.regaloLlenoAnotado.has(clave)) return;
     if (this.regaloLlenoAnotado.size > 100) this.regaloLlenoAnotado.clear();
     this.regaloLlenoAnotado.add(clave);
     this.registrar("alta-bienvenida-llena", { causa });
+  }
+
+  // ---------- el tope de cuentas nuevas por la puerta general (`ALTAS_GENERAL_DIA`) ----------
+
+  /** Cuántas cuentas nuevas se abren en 24 horas por `/v1/alta/gratis`: el ajuste en caliente o la variable. null es sin tope. */
+  private topeGeneral(): number | null {
+    return frenoEnCaliente(this.d.cupos.ajuste(AJUSTE_ALTAS_GENERAL_DIA), this.d.cfg.altasGeneralDia);
+  }
+
+  /** Si las cuentas nuevas de las últimas 24 horas llegaron al tope. Síncrono: se mira en la misma jugada que abre la cuenta. */
+  private generalLleno(ahora: number): boolean {
+    const tope = this.topeGeneral();
+    return tope !== null && this.d.cupos.altasGeneralesDesde(ahora - DIA_MS) >= tope;
+  }
+
+  /** Lo que `/estado` dice de ese tope, solo cifras. Sin tope puesto, nada: el estado es el de siempre. */
+  private altasGeneralDelEstado(ahora: number): { altasGeneral?: { hoy: number; tope: number; cercaDelTope: boolean; lleno: boolean } } {
+    const tope = this.topeGeneral();
+    if (tope === null) return {};
+    const hoy = this.d.cupos.altasGeneralesDesde(ahora - DIA_MS);
+    return { altasGeneral: { hoy, tope, cercaDelTope: cercaDelTope(hoy, tope), lleno: hoy >= tope } };
+  }
+
+  /** Lo anota la cuenta que hizo llegar las del día al 80 por ciento del tope, y la que lo llenó. */
+  private avisarSiCruzaElGeneral(ahora: number): void {
+    const { altasGeneral } = this.altasGeneralDelEstado(ahora);
+    if (!altasGeneral) return;
+    const { hoy, tope, lleno } = altasGeneral;
+    if (hoy === tope || (cercaDelTope(hoy, tope) && !cercaDelTope(hoy - 1, tope))) this.registrar("alerta-altas-general", { hoy, tope, lleno: lleno ? 1 : 0 });
   }
 
   /**
@@ -1273,6 +1316,13 @@ export class PuertaAltas {
     // cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar tampoco pasa del margen del
     // regalo, así activar nunca pide más que regalar.
     const reserva = Math.min(this.reservaRegalo(), ALTAS_PREMIO_GUARDADAS * cfg.creditosPorAlta);
+    // El tope de cuentas nuevas por día, si está puesto. Se mira solo cuando nacería un alta (`activar`): quien ya tenía la suya, o su
+    // cuenta abierta en la red, ni lo gasta ni espera.
+    let topeLleno = false;
+    const conLugar = (): boolean => {
+      topeLleno = !abierta && this.generalLleno(ahora);
+      return !topeLleno;
+    };
     const res = this.d.altas.darBienvenida(
       {
         usuario,
@@ -1281,7 +1331,7 @@ export class PuertaAltas {
         dias: cfg.bienvenidaDias,
         pausada: this.d.cupos.ajuste(AJUSTE_PAUSA) === "1",
         mensual: cfg.gratisMes,
-        activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null,
+        activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null && conLugar(),
         regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
         ...(correo === undefined ? {} : { correo }),
         conLlave: this.d.huellaDeCorreo !== undefined,
@@ -1292,7 +1342,9 @@ export class PuertaAltas {
     if (!res.ok) {
       if (res.motivo === "cuenta-de-otro") this.registrar("error-alta", { motivo: "cuenta-de-otro" });
       if (res.motivo === "altas-pausadas") this.registrar("alta-pausa", { motivo: "a-mano", donde: "bienvenida" });
-      if (res.motivo === "bienvenida-llena") this.anotarRegaloLleno("activar", ahora);
+      if (res.motivo === "bienvenida-llena") this.anotarRegaloLleno(topeLleno ? "tope-dia" : "activar", ahora);
+      // El mismo motivo de siempre: el sitio, también el que ya está abierto, dice que ahora no se activan cuentas y que pruebe después.
+      if (topeLleno) return r(503, { motivo: res.motivo, detalle: "tope-dia", liberaEn: this.d.cupos.cuandoHayLugarGeneral(this.topeGeneral() ?? 1, ahora) });
       return r(ESTADO_DEL_ERROR[res.motivo] ?? 503, { motivo: res.motivo });
     }
     // El freno por conexión y el correo de bienvenida cuentan solo personas nuevas: una renovación del mes no los toca.
@@ -1311,6 +1363,7 @@ export class PuertaAltas {
     if (res.causa === "otro-camino" && typeof correo === "object") this.recordarCorreoDelRegalo(usuario, correo, ahora, MEMORIA_OTRO_CAMINO_MS);
     const alta = this.altaQueVale(usuario, cuenta);
     if (abierta && alta) this.d.cupos.marcarAbierta(alta.usuario, ahora);
+    if (res.altaNueva && !abierta) this.avisarSiCruzaElGeneral(ahora);
     // Cuando se activó o se regaló algo, solo cifras: ni la persona ni la cuenta.
     if (res.altaNueva || res.regalo === "dado") {
       const renovado = cfg.gratisMes ? { renovado: res.renovado ? 1 : 0 } : {};
@@ -1749,6 +1802,7 @@ export class PuertaAltas {
   private porQueNoElPremio(): "config" | "pausado" | null {
     const { cfg, cupos, altasPremio, leerSorteo } = this.d;
     if (!cfg.altasPremio || cfg.contractId === null || !altasPremio || !leerSorteo || !altasPremio.disponible()) return "config";
+    if (cfg.altasPremioSoloEmpresa && !this.d.altasPagadas?.disponible()) return "config";
     return cupos.ajuste(AJUSTES_DE_PAUSA["alta-premio"]) === "1" ? "pausado" : null;
   }
 
@@ -1906,14 +1960,17 @@ export class PuertaAltas {
       return pausa.motivo ? ("altas-pausadas" as const) : null;
     };
     const altasPremioDia = this.topeDeAltasPremio();
-    const res = altasPremio.admitir(alta, ahora, { altasPremioDia }, freno);
+    const res = altasPremio.admitir(alta, ahora, { altasPremioDia }, freno, cfg.altasPremioSoloEmpresa ? this.d.altasPagadas : null);
     if (!res.ok) {
       if (res.motivo === "altas-pausadas") {
         this.registrar("alta-pausa", { motivo: pausa.motivo ?? "piso", donde: "premio" });
         return { ...fin(r(503, { motivo: "altas-pausadas" })), negada: true };
       }
       if (res.motivo === "puesto-usado") return fin(r(409, { motivo: "puesto-usado" }));
-      const cuerpo = res.que === "sorteo" ? { motivo: "cupo", que: "sorteo" } : { motivo: "cupo", que: res.que, liberaEn: res.liberaEn };
+      // Sin un evento pagado detrás. No va con un motivo que el sitio guarda para siempre (`sin-acceso`): si se apaga la llave o quien
+      // opera da el acceso a mano, al recargar el sitio vuelve a preguntar y quien ganó recibe su cuenta.
+      if (res.motivo === "sin-evento") return { ...fin(r(429, { motivo: "cupo", que: "evento", detalle: "sin-evento" })), negada: true };
+      const cuerpo = res.que === "sorteo" || res.que === "evento" ? { motivo: "cupo", que: res.que } : { motivo: "cupo", que: res.que, liberaEn: res.liberaEn };
       return { ...fin(r(429, cuerpo)), negada: true };
     }
     if (res.estado === "ya-tiene-acceso") return yaTiene;
