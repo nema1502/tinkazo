@@ -1,0 +1,95 @@
+import { canonicalList } from "../../../src/protocol/canonical";
+import { verifyRound } from "../../../src/protocol/drand";
+import { fetchRound, roundTime } from "../../../src/protocol/quicknet";
+import { premioDe, revisarComprobante, type Motivo, type Veredicto } from "../../../src/protocol/verificacion";
+import { cierraComoReparto, contar } from "../../../src/participaciones";
+import { cuantosGanaron } from "../../../src/ui/varios-sin-sello";
+import { leerHistorial } from "../../../src/stellar/historial";
+import { leerRegistro } from "../../../src/stellar/registro";
+import { RELAY_MS, withDeadline } from "./deadline";
+import { applyRule, readRule } from "./rule";
+import { readReceipt } from "./receipt";
+import type { Verification, VerifyStatus, Winner } from "./types";
+
+/**
+ * Comprobar un comprobante, sin cuenta y sin firmar nada. La revisión es la de la página (`src/protocol/verificacion.ts`): si una
+ * dijera verde y la otra rojo para el mismo enlace, una de las dos estaría mal.
+ */
+
+const STATUS: Record<Veredicto, VerifyStatus> = {
+  verde: "valid",
+  pendiente: "pending",
+  libre: "not-sealed",
+  falta: "not-found",
+  "sin-red": "unreachable",
+  mal: "invalid",
+};
+
+const SUMMARY: Record<VerifyStatus, string> = {
+  valid: "The draw is genuine: the list, the public number and the winners match what the network holds.",
+  pending: "The list is sealed and correct. The result has not been recorded yet.",
+  "not-sealed": "The math closes, but this draw was not sealed, so nothing proves the list was this one.",
+  "not-found": "The network no longer holds this draw and the receipt does not say which transaction to look for.",
+  unreachable: "The network could not be reached, so nothing can be said about this draw. Try again.",
+  invalid: "This receipt does not match. Do not trust it.",
+};
+
+const PROBLEMS: Record<Motivo, readonly [code: string, message: string]> = {
+  "contrato-ajeno": ["foreign-contract", "It points to a contract that is not Tinkazo's."],
+  "codigo-ajeno": ["foreign-code", "The contract does not run Tinkazo's code."],
+  "contrato-retirado": ["retired-contract", "It was sealed in an old contract after it was replaced."],
+  "sello-invalido": ["bad-seal", "The transaction it names is not a seal."],
+  "historial-distinto": ["history-differs", "The contract and the history of the network tell different things."],
+  "ancla-deforme": ["bad-reference", "The reference to the network is broken."],
+  "numero-inexistente": ["no-such-draw", "That draw number never existed."],
+  "lista-deforme": ["bad-list", "The list in the link is not written the way it was sealed."],
+  "lista-cambiada": ["list-changed", "The list is not the one that was sealed."],
+  cantidad: ["count-differs", "The number of people is not the one that was sealed."],
+  ronda: ["number-differs", "The public number is not the one that was chosen when sealing."],
+  "ronda-temprana": ["number-too-early", "The public number could have been known when the list was sealed."],
+  firma: ["bad-number", "The public number is not genuine."],
+  "firma-registro": ["number-record-differs", "The public number is not the one on record."],
+  semilla: ["seed-differs", "The seed on record does not come from the public number."],
+  ganadores: ["winners-differ", "The winners on record are not the ones the math gives."],
+  "registro-incoherente": ["bad-record", "The record on the network does not make sense."],
+};
+
+export const placed = (names: readonly string[]): Winner[] => names.map((name, i) => ({ place: i + 1, name }));
+
+export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> {
+  const proof = await readReceipt(receipt);
+  const askInTime = withDeadline(fetchFn, RELAY_MS);
+  const deps: Parameters<typeof revisarComprobante>[1] = {
+    verificarFirma: async (round, signature) => verifyRound(round, signature),
+    // Un número que todavía no salió no se pide: no es una falla de la red.
+    traerFirma: async (round) => {
+      if (roundTime(round) > now() / 1000) throw new Error("not yet");
+      return (await fetchRound(round, { attempts: 4, delayMs: 700, fetchFn: askInTime })).signature;
+    },
+    leerRegistro: (contract, id) => leerRegistro(contract, id, fetchFn),
+    leerHistorial: (network, hash) => leerHistorial(network, hash, { fetch: fetchFn }),
+  };
+  // Sin sello, cuántos ganaron lo dice el comprobante, leído como lo lee la página.
+  const r = await revisarComprobante(proof, deps, { k: cuantosGanaron(proof) });
+  const waiting = r.veredicto === "sin-red" && r.falta === "sin-ronda" && !!r.registro?.sello && roundTime(r.ronda) > now() / 1000;
+  const status = waiting ? "pending" : STATUS[r.veredicto];
+  const rule = readRule(premioDe(r, typeof proof.prize === "string" ? proof.prize : undefined, []), r.ganadores.length || r.k);
+  // Quién ganó se dice solo si se puede creer: con algo mal, los nombres que da la cuenta no son los de nadie.
+  const { winners, alternates } = status === "valid" || status === "not-sealed" ? applyRule(r.nombres, r.ganadores, rule) : { winners: [], alternates: [] };
+  const sealedAt = r.registro?.sello?.sealedAt ?? (r.historial?.ok ? r.historial.sello.closedAt : undefined);
+  const names = canonicalList(r.nombres.join("\n"));
+  return {
+    status,
+    valid: status === "valid",
+    summary: SUMMARY[status],
+    problems: r.motivos.map((m) => ({ code: PROBLEMS[m][0], message: PROBLEMS[m][1] })),
+    what: rule.what,
+    network: r.ancla.tipo === "oficial" ? r.ancla.contrato.red : undefined,
+    id: r.ancla.tipo === "oficial" ? r.ancla.id : undefined,
+    count: contar(names, cierraComoReparto(names)).personas,
+    entries: names.length,
+    winners: placed(winners),
+    alternates: placed(alternates),
+    sealedAt: sealedAt === undefined ? undefined : new Date(sealedAt * 1000),
+  };
+}

@@ -1,0 +1,69 @@
+/**
+ * Los errores del paquete. Uno solo, con un código que no cambia y qué hacer con él.
+ *
+ * Los mensajes nunca traen el nombre de una persona de la lista: dicen el lugar que ocupa. Así se pueden anotar en un
+ * registro, o mostrárselos a un asistente que no tiene que ver la lista.
+ */
+
+export type ErrorCode =
+  | "list-empty"
+  | "list-too-small"
+  | "list-too-big"
+  | "name-too-short"
+  | "name-too-long"
+  | "name-repeated"
+  | "name-reserved"
+  | "entries-invalid"
+  | "winners-invalid"
+  | "too-many-places"
+  | "what-invalid"
+  | "option-unknown"
+  | "option-invalid"
+  | "network-not-ready"
+  | "network-down"
+  | "account-not-ready"
+  | "signer-failed"
+  | "seal-rejected"
+  | "seal-unconfirmed"
+  | "draw-rejected"
+  | "draw-not-found"
+  | "list-mismatch"
+  | "number-late"
+  | "result-mismatch"
+  | "receipt-unreadable"
+  | "cancelled";
+
+/** What went wrong (`code`, stable), a sentence to read (`message`) and what to do about it (`fix`). */
+export class TinkazoError extends Error {
+  readonly code: ErrorCode;
+  readonly fix: string;
+  /** Safe facts about the failure: positions, limits, ids. Never a name from the list, never a key. */
+  readonly details: Readonly<Record<string, unknown>>;
+
+  constructor(code: ErrorCode, message: string, fix: string, details: Record<string, unknown> = {}, cause?: unknown) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = "TinkazoError";
+    this.code = code;
+    this.fix = fix;
+    this.details = details;
+  }
+}
+
+/** Si es un error de este paquete, también si viene de otra copia del módulo. */
+export const isTinkazoError = (e: unknown): e is TinkazoError =>
+  e instanceof TinkazoError || (e instanceof Error && e.name === "TinkazoError" && typeof (e as { code?: unknown }).code === "string");
+
+export const cancelled = (): TinkazoError =>
+  new TinkazoError("cancelled", "The operation was cancelled.", "Nothing to fix. If a list was already sealed, call resume() with its id or its transaction.");
+
+export const throwIfCancelled = (signal: AbortSignal | undefined): void => {
+  if (signal?.aborted) throw cancelled();
+};
+
+/** Una opción que no existe es casi siempre un error de tipeo, o alguien que quiere elegir la ronda: se dice, no se ignora. */
+export function onlyKnownOptions(given: object, known: readonly string[], where: string): void {
+  const odd = Object.keys(given).filter((k) => !known.includes(k));
+  if (odd.length) {
+    throw new TinkazoError("option-unknown", `${where} does not take: ${odd.join(", ")}.`, `Use only: ${known.join(", ")}.`, { unknown: odd });
+  }
+}
