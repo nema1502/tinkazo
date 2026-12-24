@@ -70,11 +70,20 @@ describe("una dirección con nombre", () => {
   });
 
   it("una página del sitio escrita así va a esa página, con lo que traía la dirección", async () => {
-    for (const [ruta, va] of [["/precios/", "/precios.html"], ["/Precios", "/precios.html"], ["/COMO-FUNCIONA/", "/como-funciona.html"], ["/Juegos.", "/juegos.html"], ["/Blog/", "/blog"], ["/En", "/en/"]] as const) {
+    for (const [ruta, va] of [["/precios/", "/precios.html"], ["/Precios", "/precios.html"], ["/COMO-FUNCIONA/", "/como-funciona.html"], ["/Juegos.", "/juegos.html"], ["/Blog/", "/blog"]] as const) {
       await abrirEn(ruta, "?lang=en");
       expect(idas, ruta).toEqual([`${va}?lang=en`]);
     }
     expect(h.nombre).not.toHaveBeenCalled();
+  });
+
+  it("/en y /es van a la portada en ese idioma, con lo demás que traían, y nunca a sí mismas", async () => {
+    for (const [ruta, va] of [["/en", "/?lang=en"], ["/En/", "/?lang=en"], ["/es/", "/?lang=es"]] as const) {
+      await abrirEn(ruta);
+      expect(idas, ruta).toEqual([va]);
+    }
+    await abrirEn("/en/", "?lang=es&theme=dark");
+    expect(idas).toEqual(["/?lang=en&theme=dark"]);
   });
 
   it("van todas las que se abren sin .html", async () => {

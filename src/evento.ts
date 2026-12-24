@@ -37,6 +37,7 @@ import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } 
 import { nocheALaVista } from "./noche-bandera";
 import { enlacesParaVerificar } from "./evento-verificar";
 import { contarLasListasDelEvento } from "./lista-cerrada";
+import { recargarSolo } from "./sin-vueltas";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -644,7 +645,7 @@ async function main(): Promise<void> {
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
   if (laNoche) $("ev-noche").hidden = false;
   // Si el fragmento cambia con la página abierta, lo que se ve ya no es lo del enlace.
-  window.addEventListener("hashchange", () => location.reload());
+  window.addEventListener("hashchange", recargarSolo);
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
   // leen los registros y se arman los enlaces de cada sorteo.
   prepararFirma();

@@ -10,6 +10,7 @@ import { mundoActivo } from "./ui/mundo/bandera";
 import { piezaDeDireccion } from "./nombre/pieza";
 import { abrirNombre } from "./nombre/red";
 import { comoDireccion, deLoPegado, seLee } from "./nombre/reglas";
+import { irSolo } from "./sin-vueltas";
 
 /**
  * La página de una dirección con nombre: `tinkazo.app/devfest` (#535). La sirve la última reescritura de `vercel.json`, y en `pnpm dev`
@@ -50,7 +51,12 @@ const PAGINAS = "como-funciona confirmar costos crear-campana equipos escucha ev
 function paginaDelSitio(): string | null {
   const escrito = loEscrito().toLowerCase().replace(/[/.]+$/, "");
   if (escrito === "blog") return "/blog";
-  if (escrito === "en") return "/en/";
+  if (escrito === "en" || escrito === "es") {
+    // La portada en ese idioma. `/en/` no es una página: la sirve esta misma, y mandar ahí la recargaba sin parar (#854).
+    const q = new URLSearchParams(location.search);
+    q.set("lang", escrito);
+    return `/?${q}`;
+  }
   return PAGINAS.includes(escrito) ? `/${escrito}.html` : null;
 }
 
@@ -83,7 +89,7 @@ function preferencias(modo?: string | null): URLSearchParams {
 async function buscar(): Promise<Estado | null> {
   const pagina = paginaDelSitio();
   if (pagina) {
-    location.replace(pagina + location.search + location.hash);
+    irSolo((pagina.includes("?") ? pagina : pagina + location.search) + location.hash);
     return null;
   }
   if (!dir || !seLee(dir)) return "no-existe";
@@ -92,7 +98,7 @@ async function buscar(): Promise<Estado | null> {
   if (d.campana) {
     const u = new URL(d.campana, location.origin);
     for (const [k, v] of preferencias()) if (k !== "o") u.searchParams.set(k, v);
-    location.replace(u.pathname + u.search + u.hash);
+    irSolo(u.pathname + u.search + u.hash);
     return null;
   }
   const r = await abrir(d.id, d.clave);
@@ -101,13 +107,13 @@ async function buscar(): Promise<Estado | null> {
   if (r.ruta === RUTA_JUNTOS) {
     // Con `.n`: entró por el nombre, así que en la espera no ve pasar la lista (`juntos/celular.ts`).
     // Con la pantalla del mundo, derecho a la página del celular, como desde el enlace corto (`c.ts`).
-    location.replace(mundoActivo() ? `/v/${d.id}?${preferencias()}#${d.clave}.n` : `/?${preferencias()}#juntos=${d.id}.${d.clave}.n`);
+    irSolo(mundoActivo() ? `/v/${d.id}?${preferencias()}#${d.clave}.n` : `/?${preferencias()}#juntos=${d.id}.${d.clave}.n`);
     return null;
   }
   const destino = new URL(r.ruta, location.origin);
   if (destino.pathname === "/") return "no-existe";
   dejarLogoEntrante(destino.pathname + destino.hash, r.logo);
-  location.replace(`${destino.pathname}?${preferencias(requestedMode(destino.search))}${destino.hash}`);
+  irSolo(`${destino.pathname}?${preferencias(requestedMode(destino.search))}${destino.hash}`);
   return null;
 }
 
