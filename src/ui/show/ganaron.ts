@@ -176,7 +176,9 @@ export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
 /** Acomoda la tabla en su lugar. Devuelve cuánto dura la entrada, si es la primera vez. */
 export function acomodarLaTabla(lista: HTMLOListElement): void {
   const chico = innerWidth < 700, W = lista.clientWidth, H = lista.clientHeight, lis = [...lista.children] as HTMLElement[];
+  const masAlto = (): number => Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight));
   const letra = (px: number): void => lista.style.setProperty("--l", `${px}px`);
+  lista.classList.remove("sg-apretada", "sg-dos", "sg-hay-mas");
   if (lista.classList.contains("sg-bloques") && W > 0) {
     lista.classList.remove("sg-en-lista");
     // Se arma una vez con lo que ocuparía el letrero, se mide el de verdad y se acomoda con eso.
@@ -190,9 +192,9 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
         li.style.width = `${Math.floor(q.ancho * (li === mayor ? 1.12 : 0.94))}px`;
         li.style.setProperty("--alto", "auto");
       }
-      q = filasDeLaFoto(lis.length, W, H, Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight)));
+      q = filasDeLaFoto(lis.length, W, H, masAlto());
     }
-    const letrero = Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight));
+    const letrero = masAlto();
     if (q.ancho >= ANCHO_MINIMO && q.figura >= FIGURA_MINIMA) {
       // El premio mayor, en la fila de atrás y al medio. Las filas de adelante llevan a los que sobran.
       const enOrden = mayor ? [mayor, ...lis.filter((li) => li !== mayor)] : lis, base = Math.floor(lis.length / q.filas), sobran = lis.length % q.filas;
@@ -210,7 +212,7 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
           li.style.bottom = `${Math.round((q.filas - 1 - fila) * q.alto)}px`;
           li.style.zIndex = String(2 + fila * 3 + (esMayor ? 1 : 0));
           li.style.setProperty("--alto", `${Math.round(sube)}px`);
-          li.style.setProperty("--fg", `${Math.round(q.figura * (esMayor ? 1.12 : 1))}px`);
+          li.style.setProperty("--fg", `${Math.round(q.figura * (esMayor && q.filas === 1 ? 1.12 : 1))}px`);
         });
       }
       return;
@@ -218,7 +220,6 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
     lista.classList.add("sg-en-lista");
     for (const li of lis) for (const p of ["left", "bottom", "width", "z-index", "--alto", "--fg", "--corre"]) li.style.removeProperty(p);
   }
-  lista.classList.remove("sg-apretada", "sg-dos");
   const piso = chico ? 18 : Math.max(18, Math.round(innerHeight * 0.026));
   letra(letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), piso, (px) => {
     letra(px);
@@ -229,9 +230,17 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   if (sobra()) lista.classList.add("sg-apretada");
   if (sobra()) letra(16);
   // En un celular chico, de a dos por renglón.
-  if (sobra() && (chico || innerHeight <= 520)) lista.classList.add("sg-dos");
-  // Si ni así entra, se recorre: achicar la letra no sirvió de nada.
-  if (sobra()) letra(piso);
+  if (sobra() && (chico || innerHeight <= 520)) {
+    const solos = lista.scrollHeight;
+    lista.classList.add("sg-dos");
+    // Con premios de nombre largo de a dos ocupan más: ahí van de a uno.
+    lista.classList.toggle("sg-dos", lista.scrollHeight <= solos);
+  }
+  // Si ni así entra, se recorre: achicar la letra no sirvió de nada. Y se nota que hay más abajo.
+  if (sobra()) {
+    letra(piso);
+    lista.classList.add("sg-hay-mas");
+  }
 }
 
 /** Suben de a uno, del último premio al mayor, a cada quien le cae el suyo y al final dispara la cámara. */

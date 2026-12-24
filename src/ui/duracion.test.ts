@@ -39,6 +39,20 @@ it("con la lista sellada manda lo que se decidió al sellar, y no lo que se est�
   }
 });
 
+it("con diez premios, cada uno en su juego, lo que se dijo al armar es lo mismo que después de sellar", async () => {
+  const { armarMeta } = await import("./premios"), { lugaresDeMeta } = await import("./lugares-de-meta");
+  const premios = ["Polera", "Stickers", "Taza", "Termo", "Gorra", "Buzo", "Bolsa de tela", "Libreta", "Entrada doble al cine", "Canasta de frutas"], personas = 16;
+  const juegos = premios.map((_, k) => (k % 2 ? "guajojo" as const : "race" as const));
+  premios.forEach((p, k) => ponerJuegoDelPremio(p, juegos[k]!));
+  armar({ porPremio: true, premios: 10, personas, juegos });
+  const antes = duracionDicha("normal"), prize = armarMeta(premios, "es");
+  expect(new TextEncoder().encode(prize).length).toBeLessThanOrEqual(160);
+  expect(lugaresDeMeta(prize)).toHaveLength(10);
+  app.frozen = { ...sello(false), prize, numWinners: 10, names: Array.from({ length: personas }, (_, i) => `Persona ${i + 1}`) };
+  expect(duracionDicha("normal")).toBe(antes);
+  olvidarJuegosDeLosPremios();
+});
+
 it("con juegos distintos no hay un tiempo por premio: dice el de todos, antes y después de sellar", () => {
   const juegos = ["race", "guajojo", "race"] as const, todos = enMinutos(segundosDeAUno("normal", juegos, 8));
   // Las tres rondas, cada una entre los que quedan, y los dos festejos.

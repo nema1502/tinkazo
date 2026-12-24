@@ -170,7 +170,7 @@ describe("No está, uno solo para todos", () => {
 
   it("en un celular chico un nombre largo no se parte en el medio de una palabra, y nada tapa a quién elegir", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/show/quien-falta.css"), "utf8").split("\r\n").join("\n");
-    const angosto = css.split("@media (max-width: 699px) {")[1]?.split("\n}")[0] ?? "", corto = css.split("@media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {")[1]?.split("\n}")[0] ?? "";
+    const angosto = css.split("@media (max-width: 699px) and (max-aspect-ratio: 1/1) {")[1]?.split("\n}")[0] ?? "", corto = css.split("@media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {")[1]?.split("\n}")[0] ?? "";
     // El premio encima del borde de la figura: lo que ocupaba al lado es del nombre.
     expect(angosto).toMatch(/\.sg-dos li > \.sg-cosa \{[^}]*width: 24px;[^}]*margin-left: -19px;/);
     // Vale también con el celular acostado: ahí el QR tapaba la pregunta y el nombre.

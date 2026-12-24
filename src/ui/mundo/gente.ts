@@ -473,6 +473,8 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
       ventana.abrir();
     },
     ubicar() {
+      // Una ventana abierta desde acá se mudaba con la sección y quedaba cortada: al girar el aparato se cierra.
+      for (const d of seccion.querySelectorAll("dialog")) d.close();
       const foco = document.activeElement;
       if (enLaCompu()) {
         void ventana.cerrar();
