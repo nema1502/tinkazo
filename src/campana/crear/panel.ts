@@ -358,8 +358,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let logoOriginal: Blob | null = null;
   /** Cada vez que se elige un logo o se quita: prepararlo tarda, y vale lo último que se tocó. */
   let turnoDelLogo = 0;
-  /** El logo es claro: va con su placa de noche, y un fondo blanco lo borraría. */
-  let vaConPlaca = false;
   let revisados = new Set<number>();
   let envioAgendado = false;
   let cancelarGuardado: (() => void) | null = null;
@@ -776,7 +774,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         claro,
         oscuro,
         boton(tx("ccLogoOtro"), "ccp-secundario", () => archivo.click(), "ccp-logo-otro"),
-        ...(vaConPlaca ? [] : [blanco]),
+        ...(f.placa ? [] : [blanco]),
         boton(tx("ccQuitar"), "ccp-enlace", () => {
           soltarElLogo();
           cambiar({ t: "logo", valor: null, blanco: false });
@@ -1462,8 +1460,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function soltarElLogo(): void {
     turnoDelLogo += 1;
     preparandoLogo = false;
+    logoFallo = false;
     logoOriginal = null;
-    vaConPlaca = false;
   }
 
   async function subirLogo(archivo: Blob): Promise<void> {
@@ -1476,8 +1474,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     preparandoLogo = false;
     if (listo) {
       logoOriginal = archivo;
-      vaConPlaca = listo.claro;
-      cambiar({ t: "logo", valor: listo.logo, blanco: blanco && !listo.claro });
+      cambiar({ t: "logo", valor: listo.logo, blanco: blanco && !listo.claro, placa: listo.claro });
       return;
     }
     logoFallo = true;
@@ -1500,13 +1497,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     const turno = ++turnoDelLogo;
     preparandoLogo = true;
+    logoFallo = false;
     pintarPaso();
     const listo = await achicarParaVerse(fuente, nuevo);
     if (desmontado || turno !== turnoDelLogo) return;
     preparandoLogo = false;
     if (listo) {
-      vaConPlaca = listo.claro;
-      cambiar({ t: "logo", valor: listo.logo, blanco: nuevo && !listo.claro });
+      cambiar({ t: "logo", valor: listo.logo, blanco: nuevo && !listo.claro, placa: listo.claro });
       return;
     }
     logoFallo = true;

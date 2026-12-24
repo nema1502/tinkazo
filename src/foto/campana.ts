@@ -109,15 +109,15 @@ export function planCampanaVertical(medir: Medidor, f: FotoDeCampana): Plan {
   const color = letraSobre(f.empresa.color), abajo = 1450;
   const donde = lugar(medir, f.lugar, M, W, abajo, 120, 60, color);
   const y = Math.round(abajo + donde.alto + 26);
-  // El premio es lo que se lee desde lejos: con uno de muchas letras, quien lo levanta le deja un renglón más.
-  const piso = llevaGente(f.premio) ? 960 : 880;
+  // El premio es lo que se lee desde lejos, más grande que la marca: con uno de muchas letras, quien lo levanta le deja un renglón más.
+  const piso = f.premio.length <= 24 ? 960 : 880;
   return {
     w: LADO,
     h: ALTO,
     piezas: [
       { tipo: "caja", x: 0, y: 0, w: LADO, h: ALTO, color: f.empresa.color },
       { tipo: "rayos", x: LADO / 2, y: 690, color: COLOR.blanco },
-      ...marcaSobreElColor(medir, f.empresa, LADO, M, 262, 150, 88),
+      ...marcaSobreElColor(medir, f.empresa, LADO, M, 262, 150, 72),
       ...escena(f, 0, LADO, 350, piso),
       ...centro(medir, f, M, W, piso, 1430, { premio: 120, horas: 52 }, color),
       ...donde.piezas,

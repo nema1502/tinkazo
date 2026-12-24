@@ -40,12 +40,12 @@ describe("dónde se para la gente", () => {
   });
 
   it("con poca gente a nadie le tapan la cara: de la fila de atrás se ve hasta la boca, y todos siguen siendo casi igual de grandes", () => {
-    for (const [ancho, alto] of [[338, 118], [672, 176], [672, 190]] as const) {
+    for (const [ancho, alto] of [[338, 118], [672, 176], [672, 190], [336, 84], [366, 84], [700, 168]] as const) {
       for (let n = 2; n <= 12; n++) {
         const { celda, lugares } = acomodar(n, ancho, alto, 1.2, true), caso = `${n} en ${ancho}x${alto}`;
         const alturas = [...new Set(lugares.map((l) => l.y))].sort((a, b) => a - b);
         for (let i = 1; i < alturas.length; i++) expect(((alturas[i] ?? 0) - (alturas[i - 1] ?? 0)) / celda, caso).toBeGreaterThanOrEqual(10.9);
-        expect(celda / acomodar(n, ancho, alto).celda, caso).toBeGreaterThan(0.8);
+        expect(celda / acomodar(n, ancho, alto).celda, caso).toBeGreaterThan(0.78);
         expect(lugares.length, caso).toBe(n);
         expect(Math.min(...lugares.map((l) => l.y)), caso).toBeGreaterThanOrEqual(-1);
         expect(Math.max(...lugares.map((l) => l.x)) + celda * ANCHO, caso).toBeLessThanOrEqual(ancho + 1);

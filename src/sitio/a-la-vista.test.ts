@@ -31,13 +31,15 @@ describe("la gente", () => {
     expect(cascada(SITIO, COMPU)(fila, "isolation")).toBe("isolate");
   });
 
-  it("al anotarse, en la compu van solo los que entran enteros, y el que sigue baja donde no se ve", () => {
-    const fila = poner('<div class="cara"><span class="cara-gente"><span class="cara-fila" data-este></span></span></div>');
-    const en = (p: Pantalla, que: string): string | null => cascada(["src/campana/cara/cara.css"], p)(fila, que);
-    expect([en(COMPU, "flex-wrap"), en(COMPU, "align-content")]).toEqual(["wrap", "flex-start"]);
-    expect(px(en(COMPU, "row-gap"))).toBeGreaterThan(20);
+  it("al anotarse, en la compu la fila sigue centrada, con su lugar vacío en el medio, y los de las puntas se funden en vez de cortarse derecho", () => {
+    const gente = poner('<div class="cara"><span class="cara-gente" data-este><span class="cara-fila"></span></span></div>');
+    const funde = (p: Pantalla): string | null => cascada(["src/campana/cara/cara.css"], p)(gente, "mask");
+    expect(funde(COMPU)).toContain("90deg");
     // En el celular la fila llega hasta el borde de la pantalla: ahí nadie ve el corte.
-    expect(en(CELULAR, "flex-wrap")).toBeNull();
+    expect(funde(CELULAR)).toBeNull();
+    // Bajar a otro renglón a los que no entran corría a todos: el lugar vacío ya no quedaba en el medio.
+    const fila = gente.querySelector(".cara-fila") as Element;
+    expect(cascada(["src/campana/cara/cara.css"], COMPU)(fila, "flex-wrap")).toBeNull();
   });
 
   it("el nombre entra con aire en su placa del celular dibujado", () => {

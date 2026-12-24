@@ -879,6 +879,18 @@ describe("un juego que pone su propia gente, cuando ganan varias personas a la v
     pasos.forEach((p, i) => expect(p).toBeLessThan(0.08 * camino[i]!));
   });
 
+  it("si el juego corre su lugar para que entren todos, cada quien sigue saliendo de donde estaba", () => {
+    // Como en la carrera con ocho que ganan: el podio se aleja recién cuando la fiesta dice cuántos son.
+    let x = 5;
+    const donde = (persona: number): { x: number; y: number; z: number; giro: number; alto: number } => ({ x: persona, y: 0, z: 0, giro: 0, alto: 3 });
+    const suya = sala({ fiesta: () => ({ get lugar() { return { x, y: 0, z: 1, giro: 0, alto: 3 }; }, alArmarPodio: () => { x = 40; }, gente: { donde, sacar: () => undefined } }) });
+    suya.fiesta.empezar([0, 1, 2].map((persona) => ({ persona, clave: NOMBRES[persona]!, premio: null })), "race");
+    suya.pinta(0);
+    expect(suya.suyo().position.x).toBe(40);
+    const caras = cabezas(suya.suyo(), 3).map((c) => c.x);
+    caras.forEach((c, persona) => expect(Math.abs(c - persona), `la persona ${persona} sale de ${c}`).toBeLessThan(1));
+  });
+
   it("si gana una sola persona, o el juego no lo pide, la gente sigue siendo la del juego", () => {
     for (const [pide, cuantos] of [[true, 1], [false, 5]] as const) {
       const { vista, sacados } = juego(pide), { fiesta, arma } = sala(vista);

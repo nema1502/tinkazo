@@ -33,7 +33,8 @@ async function quienLevanta(premio: string): Promise<Figurantes> {
       const k = g.celda * 1.047, pisa = g.y - 3.5 * g.celda;
       c.save();
       c.imageSmoothingQuality = "high";
-      pintarPremio(c, que, g.x + 4 * k, pisa - 69 * k, 30 * k);
+      // Los demás premios tienen la cara más abajo que la moneda: van un poco más arriba, y los dedos no se la tapan.
+      pintarPremio(c, que, g.x + 4 * k, pisa - (que === "usdc" ? 69 : 71.5) * k, 30 * k);
       if (quien) c.drawImage(quien, g.x - 42 * k, pisa - 85.4 * k, 85.7 * k, 85.7 * k);
       c.restore();
     },

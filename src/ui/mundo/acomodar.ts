@@ -26,7 +26,7 @@ export interface Acomodo {
   lugares: Lugar[];
 }
 
-const CELDAS = [8, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5];
+const CELDAS = [8, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.85, 2.5, 2, 1.5];
 /** Cuánto ocupa cada persona a lo ancho, y lo menos y lo más que asoma la fila de atrás, en celdas. */
 const JUNTO = 12.6;
 const ASOMA = 6;
@@ -34,8 +34,8 @@ const ASOMA_MAS = 8.5;
 /** Con `caras`, de las filas de atrás se ve la cara entera, con la boca, también detrás de un sombrero: lo que asoman entonces. */
 const CARA = 11;
 const CARA_MAS = 12.5;
-/** Para eso se achican menos de un quinto. Si haría falta más, asoman como en un grupo grande. */
-const SE_ACHICAN = 0.8;
+/** Para eso se achican poco más de un quinto. Si haría falta más, asoman como en un grupo grande. */
+const SE_ACHICAN = 0.78;
 /** En una multitud, desde la cuarta fila asoman apenas las cabezas, cada vez más en sombra. */
 const CABEZAS = 3.4;
 const ENTERAS = 2;

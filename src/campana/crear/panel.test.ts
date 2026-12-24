@@ -10,7 +10,7 @@ import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import type { MensajeDeVista } from "../vista-protocolo";
 import { armarCampana } from "./armar";
 import { basesAutomaticas } from "./bases";
-import { CLAVE_DE_GUARDADO, MAXIMO_DEL_NOMBRE, formularioInicial, type FormularioDeCampana } from "./estado";
+import { CLAVE_DE_GUARDADO, MAXIMO_DEL_NOMBRE, formularioInicial, leerGuardado, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
 import { BORDE_DEL_MARCO, DIRECCION_DE_TUS_CAMPANAS, SOMBRA_DEL_MARCO, accionesDelFinal, escalaDeLaCaja, escalaDelCelular, montarCreador, pestanaDelPaso, type Creador, type DepsDelCreador } from "./panel";
 import { DIRECCION_DE_LA_CAMPANA } from "../../ui/campana-pendiente";
@@ -1561,6 +1561,19 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(false);
     // Un fondo blanco lo borraría: no se ofrece, y tampoco va si ya estaba pedido con el logo de antes.
     expect(existe("#ccp-logo-blanco")).toBe(false);
+    // Y se acuerda: al volver a abrir la página tampoco se ofrece.
+    expect(leerGuardado(JSON.stringify({ ...formularioInicial(LA_PAZ, "k3f9"), logo: { tipo: "image/png", datos: "BBBB" }, placa: true }))?.placa).toBe(true);
+  });
+
+  it("el aviso de que no se pudo leer una imagen se va al quitar el logo", async () => {
+    crear({ achicar: vi.fn(async (archivo: Blob) => ((archivo as File).name === "roto.png" ? null : { tipo: "image/png" as const, datos: "AAAA" })), logoClaro: async () => false });
+    elegirArchivo("ccp-logo-archivo", "x", "bueno.png", "image/png");
+    await asentar();
+    elegirArchivo("ccp-logo-archivo", "y", "roto.png", "image/png");
+    await asentar();
+    expect(texto(".ccp-logo-estado")).toBe(palabra("es", "ccLogoNo"));
+    clic("ccp-logo-quitar");
+    expect(texto(".ccp-logo-estado")).toBe("");
   });
 
   it("con fondo blanco pedido, un logo claro que llega después va igual con su placa, y el que sigue lo puede volver a pedir", async () => {

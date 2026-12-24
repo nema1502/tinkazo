@@ -34,7 +34,7 @@
 /* Lo que se sortea, hasta que baja su dibujo: la silueta de la caja sorpresa, la misma de `premios-vivos/dibujos.ts`. */
 .cmp-premio:not(.con-cara)::before { content: ""; position: absolute; bottom: calc(100% + 8px); width: min(108px, var(--lugar) - 12px); aspect-ratio: 1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23a65cad' fill-rule='evenodd' d='M18 6l5 1 5 8 8 0 8-6 4 8 8 1-2 30-7 5-4 4-9 0-24-5-2-30 8-5zM19 9l-1 5 5 0 1-5z'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* Con dólares, la moneda de verdad: la misma imagen que después pone `cara.css`, con su misma huella (`HUELLA`, en `premios-vivos/dibujos.ts`). */
-.cmp-en-dolares:not(.con-cara)::before { bottom: calc(100% + var(--lugar) * .334); width: calc(var(--lugar) * .64); background: url(/premios/usdc.webp?v=05c60f) 0 0 / 100% auto no-repeat; }
+.cmp-en-dolares:not(.con-cara)::before { bottom: calc(100% + var(--lugar) * .414); width: calc(var(--lugar) * .58); background: url(/premios/usdc.webp?v=05c60f) 0 0 / 100% auto no-repeat; }
 .cmp-premio-etiqueta { color: var(--ink2); font-size: 16px; font-weight: 800; line-height: 1.25; }
 .cmp-premio-texto, .cmp-premio-resultado { font-size: clamp(30px, 9.6vw, 48px); font-weight: 900; line-height: 1.02; letter-spacing: -.035em; overflow-wrap: anywhere; text-wrap: balance; }
 /* 1.000 dólares digitales entra en un renglón: partido, empujaba la hora contra la barra. */
@@ -167,6 +167,8 @@ div.cmp-otro-lado { align-self: stretch; margin-bottom: 4px; background: #ffe49a
 .cmp-codigo-linea { align-self: stretch; padding: 8px 12px 10px; border-radius: 18px; background: #fff; }
 .cmp-hero .cmp-codigo { color: #191919; font-size: clamp(46px, 15vw, 66px); font-variant-numeric: tabular-nums; letter-spacing: .12em; text-indent: .12em; line-height: 1; }
 .cmp-cartel { padding: 13px 16px; border-radius: 18px; background: var(--ink); color: var(--paper); font-size: 20px; font-weight: 900; line-height: 1.15; text-align: center; }
+/* Cuando la llaman al stand aparece ese aviso arriba: la persona se achica y el código sigue entero sobre el botón. */
+@media (orientation: portrait) { .cmp-gano > .cmp-der + .cmp-hero { --alto: clamp(110px, 27vh, 260px); } }
 
 /* En un celular corto se achica lo de arriba, nunca lo que se toca. */
 @media (max-height: 700px) and (orientation: portrait) {
@@ -174,6 +176,7 @@ div.cmp-otro-lado { align-self: stretch; margin-bottom: 4px; background: #ffe49a
   .cmp-adentro, .cmp-otra, .cmp-salio { --lugar: clamp(76px, 22vh, 150px); }
   /* El código para mostrar en el stand queda entero arriba del botón, también con el logo. */
   .cmp-gano, .cmp-ganada { --alto: clamp(112px, 26vh, 190px); }
+  .cmp-gano > .cmp-der + .cmp-hero { --alto: clamp(92px, 19vh, 130px); }
   .cmp-gano h1 { font-size: clamp(28px, 13.6vw, 50px); }
   .cmp-gano .cmp-premio-resultado { font-size: 21px; }
   .cmp-logo { max-height: 46px; padding: 6px 10px; border-radius: 13px; }
