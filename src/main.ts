@@ -64,6 +64,7 @@ import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-a
 import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
+import { iniciarMarcaEnLaHerramienta } from "./marca-de-empresa/en-la-herramienta";
 import { iniciarLogo } from "./ui/logo-ficha";
 import { iniciarSoltar } from "./logo-soltar";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
@@ -281,6 +282,7 @@ $("st-skip").addEventListener("click", skipGame);
 // Los botones del estadio se esconden solos: en el proyector no son parte del juego.
 iniciarControlesDelEstadio();
 // El logo de la comunidad: el cuadro Tu logo, soltar o pegar una imagen en la página, y la pieza del estadio (no es parte del sorteo).
+iniciarMarcaEnLaHerramienta();
 iniciarLogo();
 iniciarSoltar();
 iniciarLogoEnElEstadio();

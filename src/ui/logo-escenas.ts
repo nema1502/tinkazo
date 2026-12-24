@@ -54,8 +54,9 @@ const t = (k: "pantallaQr" | "espMomento" | "cortinaSe" | "winsPrize" | "evOk" |
   return typeof v === "string" ? v : "";
 };
 const pie = (n: number): string => {
+  // La página que trae solo sus textos (Crear campaña) no puede traer una función: ahí va el mismo texto, que baja con el editor.
   const f = textos().espPie;
-  return typeof f === "function" ? String((f as (n: number) => string)(n)) : String(n);
+  return typeof f === "function" ? String((f as (n: number) => string)(n)) : tx("ePie").replace("{n}", String(n));
 };
 const nombreGana = (): string => `${esc(GANA[0])}<br>${esc(GANA[1])}`;
 
@@ -155,8 +156,8 @@ const quienGana = (lado: number): string =>
   `<div class="muneco" style="width:${lado}px"><img class="premio" src="/premios/bici.webp" alt=""><img src="${MUNECO_GANA}" alt=""></div>`;
 
 function ganaNueva(): [number, number, string] {
-  // El logo mide lo que en la escena de verdad: el 7 % del alto (`altoDelLogo`, en show/disposicion.ts).
-  const logo = lg("gano", 1, 1080 * 0.07).replace("<span ", `<span data-fondo="${DE_NOCHE}" `);
+  // El logo mide lo que en la escena de verdad: el 10 % del alto (`altoDelLogo`, en show/disposicion.ts).
+  const logo = lg("gano", 1, 1080 * 0.1).replace("<span ", `<span data-fondo="${DE_NOCHE}" `);
   return [1920, 1080,
     `<div class="noche">${RAYOS}${FESTEJAN.map(([g, x]) => `<img class="festeja" src="/gente/${g}-levanta.webp" alt="" style="left:${x}px">`).join("")}</div>` +
     `<div class="arriba" style="left:36px;top:34px">${logo}${firma()}</div>` +
@@ -241,6 +242,8 @@ const fondoDe = (l: NombreDeLugar): string => {
 export interface Dato {
   fuente: HTMLCanvasElement;
   vivo: boolean;
+  /** El que va sobre lo oscuro, si quien organiza hizo uno: sale en el show y con quien gana, que son de noche. */
+  oscuro?: HTMLCanvasElement | null;
 }
 
 /**
@@ -249,6 +252,7 @@ export interface Dato {
  */
 export function poner(caja: CajaDeEscena, dato: Dato | null): void {
   if (dato && !(dato.vivo && caja._visto)) caja._visto = mirarLogo(dato.fuente);
+  const suOscuro = dato?.oscuro ? mirarLogo(dato.oscuro) : null;
   const dpr = Math.min(3, devicePixelRatio || 1);
   const conFoto = !!caja.querySelector(".foto-c");
   for (const e of caja.querySelectorAll<HTMLElement>(".lg")) {
@@ -273,7 +277,8 @@ export function poner(caja: CajaDeEscena, dato: Dato | null): void {
       continue;
     }
     const sup = e.dataset.fondo ?? fondoDe(nombre);
-    const pose: Pose = posar(dato.fuente, sup, L, caja._visto);
+    const deNoche = suOscuro && dato.oscuro && (sup === "escena" || sup === DE_NOCHE), va = deNoche ? dato.oscuro! : dato.fuente;
+    const pose: Pose = posar(va, sup, L, deNoche ? suOscuro : caja._visto);
     e.className = "lg";
     e.classList.toggle("suelto", !pose.placa && !pose.apoyo);
     e.classList.toggle("en-escena", sup === "escena");
@@ -286,7 +291,7 @@ export function poner(caja: CajaDeEscena, dato: Dato | null): void {
     }
     const cv = c as HTMLCanvasElement;
     // Se dibuja con los puntos que de verdad ocupa en la pantalla del equipo, no con los de la escena.
-    pintarPose(cv, dato.fuente, pose, (caja._k ?? 1) * dpr);
+    pintarPose(cv, va, pose, (caja._k ?? 1) * dpr);
     Object.assign(cv.style, { left: `${-pose.ox}px`, top: `${-pose.oy}px` });
     if (fir) fir.style.fontSize = `${Math.max(10, pose.h * 0.28)}px`;
   }
@@ -365,14 +370,14 @@ async function pintarFotos(caja: CajaDeEscena, fuente: HTMLCanvasElement | null)
 }
 
 /**
- * El viaje: en la espera el logo está grande, y cuando arranca el show viaja a su esquina. El logo del show se dibuja
- * primero encima del lugar de la espera (con la misma pieza, más grande) y después vuelve a su esquina.
+ * El viaje: en la espera el logo está grande, y cuando arranca el show viaja a su esquina. El logo del show está
+ * primero encima del lugar de la espera, oculto. Al salir toma el lugar del de la espera y vuelve a su esquina.
  */
 function viaje(caja: CajaDeEscena, vueltas = 0): void {
   const show = caja.querySelector<HTMLElement>(".tablero > .esquina .lg"), espera = caja.querySelector<HTMLElement>(".espera .lg");
   if (!show || !espera) return;
-  // Sin medidas todavía (la caja recién armada): se prueba en el cuadro siguiente. Mientras tanto la espera muestra su
-  // logo, porque solo se esconde cuando el viaje ya está calculado (`viaja`).
+  // Sin medidas todavía (la caja recién armada): se prueba en el cuadro siguiente. La espera muestra su logo hasta que sale
+  // de viaje, y solo se esconde si el viaje ya está calculado (`viaja`).
   if (!show.offsetWidth || !espera.offsetWidth) {
     caja.classList.remove("viaja");
     if (vueltas < 30) requestAnimationFrame(() => viaje(caja, vueltas + 1));

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FECHA_DEL_GRATIS_MES, conGratisMes, fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { DIA_DE_TU_MARCA, FECHA_DEL_GRATIS_MES, conGratisMes, fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
@@ -21,9 +21,10 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
   });
 
   const { es, en } = dia as { es: string; en: string };
-  // Lo escrito a mano trae también el evento que cuenta como uno, que es lo más nuevo (`evento-desde.ts`), y el aviso de que algo
+  // Lo escrito a mano trae también Tu marca, que es lo más nuevo, el evento que cuenta como uno (`evento-desde.ts`) y el aviso de que algo
   // falló (`errores/fecha.ts`), cada uno con su día.
   const sumado = [
+    { sumado: "marca", fecha: DIA_DE_TU_MARCA },
     { sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO },
     { sumado: "pregunta", fecha: FECHA_DE_LA_PREGUNTA },
     { sumado: "errores", fecha: FECHA_DEL_AVISO_DE_ERRORES },
@@ -69,14 +70,15 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
     expect(doc).toContain(`que la pregunta se hizo desde el ${es} hasta ese día`);
   });
 
-  it("con el gratis por mes prendido, los términos abren con el evento que cuenta como uno y nombran debajo la pregunta, el aviso de que algo falló y el gratis por mes, una sola vez", () => {
+  it("con el gratis por mes prendido, los términos abren con Tu marca y nombran debajo el evento que cuenta como uno, la pregunta, el aviso de que algo falló y el gratis por mes, una sola vez", () => {
     const evento = fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO) as { es: string; en: string };
+    const marca = fechaDeLosTerminos(DIA_DE_TU_MARCA) as { es: string; en: string };
     const gratis = fechaDeLosTerminos(FECHA_DEL_GRATIS_MES) as { es: string; en: string };
     const aviso = fechaDeLosTerminos(FECHA_DEL_AVISO_DE_ERRORES) as { es: string; en: string };
     const html = conGratisMes(leer("terminos.html"), "es", 5);
-    expect(html).toContain(`<li data-i="tmMore4">Vigentes desde el ${evento.es}, cuando sumamos el evento entero que cuenta como uno solo. El ${es} habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El ${aviso.es} habíamos sumado el aviso que la página nos manda sola cuando algo falla. El ${gratis.es} habíamos sumado los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    expect(html).toContain(`<li data-i="tmMore4">Vigentes desde el ${marca.es}, cuando sumamos Tu marca, con el logo de una empresa. El ${evento.es} habíamos sumado el evento entero que cuenta como uno solo. El ${es} habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El ${aviso.es} habíamos sumado el aviso que la página nos manda sola cuando algo falla. El ${gratis.es} habíamos sumado los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
     expect(html.match(/Vigentes desde el/g)).toHaveLength(1);
     const ingles = conGratisMes(TEXTOS_MODO_OFICIAL.en.tmMore4 as string, "en", 5);
-    expect(ingles).toMatch(new RegExp(`^In effect since ${evento.en}, when we added whole events that count as one\\. On ${en} we had added the question about whether you trusted the result, after checking it\\. On ${aviso.en} we had added the report the page sends us by itself when something fails\\. On ${gratis.en} we had added free Live draws each month\\. On November 11, 2026`));
+    expect(ingles).toMatch(new RegExp(`^In effect since ${marca.en}, when we added Your brand, with a company's logo\\. On ${evento.en} we had added whole events that count as one\\. On ${en} we had added the question about whether you trusted the result, after checking it\\. On ${aviso.en} we had added the report the page sends us by itself when something fails\\. On ${gratis.en} we had added free Live draws each month\\. On November 11, 2026`));
   });
 });

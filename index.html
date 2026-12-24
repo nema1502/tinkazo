@@ -579,8 +579,8 @@
           <button class="cuadro-op" type="button" id="btn-varias" data-ico="veces" hidden aria-expanded="false" aria-controls="varias-panel" data-i="partAbrir">Participaciones</button>
           <!-- En Turnos y en Amigo secreto no hay premio: el nombre de ese sorteo se cambia acá (src/ui/turnos.ts). -->
           <button class="cuadro-op" type="button" id="btn-nombre-sorteo" data-ico="etiqueta" hidden aria-expanded="false" aria-controls="premio-campo" data-i="nombreDelSorteo" data-i-aria="nombreDelSorteoAria" aria-label="Nombre del sorteo">Nombre</button>
-          <!-- El logo de la comunidad (src/ui/logo-ficha.ts): abre la ventana Tu logo, que baja recién al abrirla. No es parte del sorteo. -->
-          <button class="cuadro-op" type="button" id="logo-poner" data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu comunidad, para el sorteo"><span data-i="logoPoner">Logo</span></button>
+          <!-- El logo de la marca con la que se sortea (src/ui/logo-ficha.ts): sin una puesta no se ofrece. Abre la ventana Tu logo, que baja recién al abrirla. No es parte del sorteo. -->
+          <button class="cuadro-op" type="button" id="logo-poner" data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu marca, para el sorteo"><span data-i="logoPoner">Logo</span></button>
           <input id="logo-input" type="file" accept="image/*,.svg" class="sr-only" tabindex="-1" aria-hidden="true" />
           <!-- Las bases se mandan (Bases: el menú del teléfono o WhatsApp con las bases escritas) y se copian para Luma (src/ui/freeze.ts, copyRulesPre). -->
           <div class="rules-pre-row" id="rules-pre-row" style="display:none">

@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const pedidos: string[] = [];
 // Sin sorteo en marcha. Sin el diccionario de la herramienta: el cuadro dice la clave.
 vi.mock("./logo-a-tiempo", () => ({ sorteoSinTerminar: () => false }));
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/marca", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
 vi.mock("./logo-ventana", () => {
   pedidos.push("ventana");
   throw new Error("sin red");

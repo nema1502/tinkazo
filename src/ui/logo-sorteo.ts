@@ -5,6 +5,7 @@ import type { Logo } from "../logo";
 import { app } from "../state";
 import { texto as t } from "../idioma";
 import { AMARILLO, bandaDelShow } from "../logo-lugares";
+import { logoSobreLoOscuro } from "../marca-de-empresa/marca";
 import { crearPieza, fondoDe, type OpcionesPieza } from "./logo-pieza";
 
 /**
@@ -114,7 +115,8 @@ export function iniciarLogoEnElEstadio(): void {
     if ((arriba.dataset.logo ?? "") === huella) return;
     arriba.dataset.logo = huella;
     sacar();
-    const logo = huella ? logoDelSorteo() : null;
+    // El show es oscuro: si la marca tiene una versión para eso, va esa.
+    const logo = huella ? logoSobreLoOscuro(huella, logoDelSorteo()) : null;
     if (!logo) return;
     const envoltorio = document.createElement("span");
     envoltorio.className = "st-logo";
@@ -221,7 +223,9 @@ export function piezaEnGrande(
   alAbrir: () => void,
   op: { logo?: Logo | null; tope?: () => number; enTarjeta?: boolean; alFallar?: () => void; papel?: string } = {},
 ): (HTMLElement & { medir?: () => void; soltar?: () => void }) | null {
-  const logo = op.logo === undefined ? logoDelSorteo() : op.logo;
+  const suyo = op.logo === undefined ? logoDelSorteo() : op.logo;
+  // En la escena de noche va la versión para lo oscuro, si la marca tiene una.
+  const logo = op.papel && op.logo === undefined ? logoSobreLoOscuro(app.frozen?.logo, suyo) : suyo;
   if (!logo) return null;
   // Estas pantallas siguen al tema: lo que el logo tiene detrás es el papel, claro u oscuro, y se mira otra vez al cambiarlo.
   // Adentro de la tarjeta de quien gana, el amarillo, y sin Hecho con: ese queda solo, arriba a la izquierda (`hechoConTinkazo`).

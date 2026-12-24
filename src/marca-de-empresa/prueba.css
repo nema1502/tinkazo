@@ -1,0 +1,93 @@
+/* La prueba con su marca (src/marca-de-empresa/prueba.ts): toda la pantalla en el celular y una tarjeta en la compu. */
+.prueba { position: fixed; inset: 0; box-sizing: border-box; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--card, #fffdf8); color: var(--ink, #191919); font-size: 18px; line-height: 1.3; overflow: hidden; }
+.prueba[open] { display: flex; flex-direction: column; }
+.prueba::backdrop { background: rgba(20, 12, 34, .7); }
+.prueba *, .prueba *::before, .prueba *::after { box-sizing: border-box; }
+.prueba button, .prueba input { font: inherit; color: inherit; }
+.prueba-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: max(12px, env(safe-area-inset-top)) 14px 8px 18px; }
+.prueba-cabeza h2 { margin: 0; font-size: clamp(23px, 6.6vw, 32px); font-weight: 900; letter-spacing: -.03em; line-height: 1.08; text-wrap: balance; }
+.prueba-cabeza h2:focus { outline: none; }
+.prueba .prueba-x { display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 14px; background: var(--s-boton, var(--field, #f6f4f0)); box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); cursor: pointer; }
+.prueba-x svg { display: block; width: 26px; height: 26px; }
+.prueba-cuerpo { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; padding: 4px 18px max(18px, env(safe-area-inset-bottom)); overflow: hidden auto; }
+.prueba-cuerpo p { margin: 0; }
+.prueba-linea { color: var(--ink2, #4b4437); font-size: 19px; font-weight: 600; }
+.prueba-campo { display: grid; gap: 8px; font-size: 20px; font-weight: 800; }
+.prueba .prueba-campo input { width: 100%; min-height: 60px; margin: 0; padding: 8px 16px; border: 3px solid var(--ink, #191919); border-radius: 16px; background: var(--paper, #fff); font-size: 22px; font-weight: 700; }
+.prueba-campo input[aria-invalid="true"] { border-color: var(--magenta-ink, #c9247f); }
+.prueba-fila { display: flex; align-items: center; gap: 12px; flex: none; }
+.prueba-fila .mapa-tecla { flex: 1.5; margin-block: 0 7px; }
+.prueba .prueba-otra { flex: 1; min-height: 58px; margin: 0; padding: 8px 14px; border: 0; border-radius: 16px; background: var(--s-boton, var(--field, #f6f4f0)); box-shadow: 0 5px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); font-size: 18px; font-weight: 800; line-height: 1.15; cursor: pointer; }
+.prueba .prueba-otra:active, .prueba .prueba-x:active { transform: translateY(4px); box-shadow: none; }
+.prueba-otra[aria-busy="true"] { opacity: .6; }
+.prueba-muestra { display: grid; place-items: center; width: 74px; height: 58px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 2px var(--line, #e2ddd4); }
+.prueba-muestra[hidden] { display: none; }
+.prueba-muestra img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.prueba-falta { min-height: 24px; color: var(--magenta-ink, #c9247f); font-weight: 800; }
+#prueba-ver { flex: none; margin-top: auto; }
+
+.prueba-escena { position: relative; flex: 1 1 auto; min-height: 220px; border-radius: 24px; background: linear-gradient(#5b3ad0, #8d54d8 58%, #c65fb0); color: #191919; overflow: hidden; isolation: isolate; animation: prueba-entra .32s ease-out; }
+@keyframes prueba-entra { from { transform: scale(.96); opacity: .4; } }
+.prueba-escena > * { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; }
+.prueba-marca { display: grid; place-items: center; min-width: 0; max-width: 100%; }
+.prueba-marca img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.prueba-marca b { font-size: clamp(24px, 7.4vw, 38px); font-weight: 900; letter-spacing: -.03em; line-height: 1.02; text-align: center; overflow-wrap: anywhere; }
+.prueba-largo.prueba-marca b { font-size: clamp(18px, 5.4vw, 28px); }
+
+/* El cartel: la lona colgada con su marca y el código, y la gente adelante. */
+.prueba-cartel { justify-content: space-between; padding: 18px 16px 0; }
+.prueba-lona::before, .prueba-lona::after { content: ""; position: absolute; bottom: 100%; left: 18%; width: 5px; height: 60px; background: #ffd24d; }
+.prueba-lona::after { left: auto; right: 18%; }
+.prueba-lona { position: relative; display: grid; justify-items: center; gap: 12px; width: min(100%, 270px); padding: 16px; border-radius: 18px; background: #fffaf0; box-shadow: 0 8px 0 rgba(20, 12, 34, .4), 0 0 0 5px #ffd24d; animation: prueba-cae .55s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes prueba-cae { from { transform: translateY(-110%) rotate(-5deg); } }
+.prueba-lona-dice { display: grid; gap: 8px; min-width: 0; justify-items: center; text-align: center; }
+.prueba-lona .prueba-marca { width: 100%; }
+.prueba-lona img { height: clamp(48px, 13svh, 110px); }
+.prueba-lona strong { font-size: 19px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.prueba-codigo svg { display: block; width: clamp(84px, 17svh, 150px); height: auto; }
+.prueba-cartel .prueba-gente { width: 100%; }
+.prueba-cartel .s-gente { --f: clamp(64px, 14svh, 118px); }
+
+/* El celular de la gente. */
+.prueba-en-celular { justify-content: center; padding: 14px; }
+.prueba-celular { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; width: auto; height: 100%; max-height: 440px; max-width: 100%; aspect-ratio: .62; padding: 20px 14px 16px; border: 8px solid #171126; border-radius: 34px; background: #fffaf0; box-shadow: 0 14px 30px rgba(8, 5, 16, .4); animation: prueba-sube .5s cubic-bezier(.3, 1.3, .5, 1); }
+@keyframes prueba-sube { from { transform: translateY(60%); } }
+.prueba-celular .prueba-marca { flex: none; width: 100%; min-height: 44px; }
+.prueba-celular img { height: clamp(40px, 9svh, 74px); }
+.prueba-celular .prueba-marca b { font-size: 25px; }
+.prueba-celular .prueba-largo b { font-size: 19px; }
+.prueba-celular strong { font-size: 17px; font-weight: 800; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.prueba-premio { flex: 1 1 0; min-height: 0; aspect-ratio: 1; }
+.prueba-anotarme { width: 100%; padding: 12px 6px 14px; border-radius: 14px; background: #ff5cb3; box-shadow: 0 5px 0 #8f1d5c; font-size: 17px; font-weight: 900; line-height: 1.1; text-align: center; }
+
+/* Quien ganó, con el premio en alto y la marca arriba. */
+.prueba-gana { justify-content: space-between; padding: 16px 16px 20px; }
+.prueba-rayos { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.prueba-rayos .s-rayos path { opacity: .5; }
+.prueba-gana .prueba-marca { padding: 8px 18px 10px; border-radius: 14px; background: #fffaf0; box-shadow: 0 5px 0 rgba(20, 12, 34, .4); }
+.prueba-gana .prueba-marca img { height: clamp(36px, 8svh, 66px); }
+.prueba-gana .prueba-marca b { font-size: 24px; }
+.prueba-gana .prueba-largo b { font-size: 18px; }
+.prueba-quien { flex: 1 1 0; min-height: 0; max-width: 100%; aspect-ratio: 1; animation: prueba-salta .7s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes prueba-salta { from { transform: translateY(40%) scale(.7); } }
+.prueba-placa { display: grid; gap: 2px; width: min(100%, 460px); padding: 9px 14px 12px; border-radius: 16px; background: #ffd24d; box-shadow: 0 6px 0 #a87b12; text-align: center; }
+.prueba-placa strong { font-size: clamp(27px, 8vw, 42px); font-weight: 900; letter-spacing: -.035em; line-height: 1.04; }
+.prueba-placa span { font-size: 18px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+
+.prueba-puntos { display: flex; flex: none; gap: 8px; }
+.prueba-puntos > i { flex: 1; height: 8px; border-radius: 4px; background: var(--line, #e2ddd4); }
+.prueba-puntos > :is(.ya, .va) { background: var(--ink, #191919); }
+.prueba-puntos + .prueba-falta { min-height: 0; }
+.prueba-puntos + .prueba-falta:empty { display: none; }
+
+@media (min-width: 900px) {
+  .prueba { inset: 0; width: min(760px, 92vw); height: min(720px, 94dvh); margin: auto; border-radius: 28px; }
+  .prueba-cabeza { padding: 20px 20px 10px 28px; }
+  .prueba-cuerpo { padding: 6px 28px 26px; }
+  .prueba-marca b { font-size: 38px; }
+  .prueba-lona { grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: min(100%, 560px); padding: 22px; }
+  .prueba-lona strong { font-size: 24px; }
+}
+@media (max-width: 289px) { .prueba-fila { flex-direction: column; align-items: stretch; } .prueba-fila > * { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .prueba *, .prueba { animation: none !important; } }
+@media (forced-colors: active) { .prueba-escena { border: 2px solid CanvasText; } }

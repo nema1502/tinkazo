@@ -3,8 +3,8 @@ import { pedirVentana, traerImagen } from "./ui/logo-ficha";
 import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
 
 /**
- * Soltar o pegar una imagen en cualquier parte de la página del sorteo abre la ventana Tu logo con esa imagen. Un texto o
- * un CSV siguen siendo la lista. Lo registra solo `main.ts`: armar una campaña es otra página, y una imagen pegada ahí no
+ * Con una marca puesta, soltar o pegar una imagen en cualquier parte de la página del sorteo abre la ventana Tu logo con esa
+ * imagen. En un sorteo común no abre nada: el cuadro Tu logo no está (`sePuede`). Un texto o un CSV siguen siendo la lista. Lo registra solo `main.ts`: armar una campaña es otra página, y una imagen pegada ahí no
  * abre el logo de la comunidad.
  *
  * Soltar va en la captura, antes que la zona de la lista: una imagen no le llega (antes la leía como CSV). Mientras se
@@ -29,6 +29,8 @@ function sePuede(): boolean {
   if (abierta()) return true;
   const b = document.getElementById("logo-poner");
   if (!b || sorteoSinTerminar() || document.querySelector(TAPAS) || document.getElementById("stadium")?.style.display === "block") return false;
+  // En el mundo el cuadro de siempre está guardado y el logo se pone desde Detalles: ahí alcanza con que se ofrezca.
+  if (document.body.hasAttribute("data-mundo-vivo")) return !b.hidden && html.dataset.modoLista !== "amigo";
   for (let n: HTMLElement | null = b; n && n !== document.body; n = n.parentElement) if (n.hidden || getComputedStyle(n).display === "none") return false;
   return true;
 }
