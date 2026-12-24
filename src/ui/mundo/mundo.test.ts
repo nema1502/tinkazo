@@ -783,67 +783,305 @@ describe("las ventanas de la página", () => {
 });
 
 describe("Detalles", () => {
-  it("el logo se abre con Detalles cerrada: su ventana es de la página, y debajo de otra no se podría tocar", async () => {
+  /** Lo que se puede tocar en una ventana, con lo que dice, en su orden. */
+  const seOfreceEn = (ventana: string): string[] =>
+    [...document.querySelectorAll<HTMLElement>(`#${ventana} > .mu-v-cuerpo :is(button, a, input, select)`)].filter(seVe).map((b) => (b.textContent ?? "").trim());
+  const CUATRO = ["Sonido", "English", "Ayuda", "Para empresas"];
+  const cerrar = (ventana: string): void => document.querySelector<HTMLElement>(`#${ventana} .mu-cerrar`)?.click();
+
+  it("van cuatro botones, siempre los mismos: sin lista, con lista y en Turnos (#854)", async () => {
+    await armar([]);
+    $("mundo-abrir-detalles").click();
+    expect(seOfreceEn("mundo-detalles")).toEqual(CUATRO);
+    (await import("./mundo")).desmontarMundo();
+    await armar(TRES);
+    $("mundo-abrir-detalles").click();
+    expect(seOfreceEn("mundo-detalles")).toEqual(CUATRO);
+    cerrar("mundo-detalles");
+    $("modo-botones").dataset.modo = "turnos";
+    document.dispatchEvent(new Event("tinkazo:momento"));
+    await turno();
+    $("mundo-abrir-detalles").click();
+    expect(seOfreceEn("mundo-detalles")).toEqual(CUATRO);
+  });
+
+  it("en el ejemplo se suma solo Salir del ejemplo", async () => {
+    await armar(TRES);
+    const { marcarEnsayo } = await import("../../ensayo-modo");
+    marcarEnsayo(true);
+    try {
+      $("mundo-abrir-detalles").click();
+      expect(seOfreceEn("mundo-detalles")).toEqual([...CUATRO, "Salir del ejemplo"]);
+    } finally {
+      marcarEnsayo(false);
+    }
+  });
+
+  it("las bases están en Premios, y donde no hay premios, en Tu gente con el nombre del sorteo", async () => {
+    await armar(TRES);
+    expect($("mesa-ficha-bases").closest("#mundo-premios .mu-v-cuerpo")).not.toBeNull();
+    $("modo-botones").dataset.modo = "turnos";
+    document.dispatchEvent(new Event("tinkazo:momento"));
+    await turno();
+    for (const id of ["mesa-ficha-bases", "premio-campo"]) expect($(id).closest(".mu-g-arriba > div:not([hidden])"), id).not.toBeNull();
+    $("modo-botones").dataset.modo = "sorteo";
+    document.dispatchEvent(new Event("tinkazo:momento"));
+    await turno();
+    expect($("mesa-ficha-bases").closest("#mundo-premios .mu-v-cuerpo")).not.toBeNull();
+    // El nombre del sorteo es de esos dos modos: con premios no se ve.
+    expect(seVe($("premio-campo"))).toBe(false);
+  });
+
+  it("en Turnos y en Amigo secreto, elegidos de verdad, el nombre del sorteo se ve en Tu gente y se puede cambiar", async () => {
+    await armar(TRES);
+    const turnos = await import("../turnos"), hojas = ["src/styles.css", "src/ficha.css", "src/ui/mundo/mundo.css", "src/ui/mundo/ventanas.css"];
+    turnos.montarTurnos();
+    const { cascada } = await import("../ventanas/cascada-prueba");
+    document.body.toggleAttribute("data-mundo-vivo", true);
+    for (const [id, dice] of [["btn-turnos", "Turnos"], ["btn-amigo", "Amigo secreto"]] as const) {
+      $(id).hidden = false;
+      $(id).click();
+      document.dispatchEvent(new Event("tinkazo:momento"));
+      await turno();
+      expect(premio()).toBe(dice);
+      const campo = $("premio-campo"), de = cascada(hojas, { ancho: 412, alto: 785 });
+      expect(campo.closest(".mu-g-arriba > div:not([hidden])"), id).not.toBeNull();
+      // La página lo deja escondido con el nombre de siempre: acá no hay otro botón que lo traiga.
+      expect(campo.hidden, id).toBe(true);
+      expect(de(campo, "display"), id).toBe("block");
+      // La mesa de premios esconde además el renglón donde se escribe.
+      const fila = $("prize").closest(".premio-fila") as HTMLElement;
+      expect([fila.hidden, de(fila, "display")], id).toEqual([true, "flex"]);
+    }
+  });
+
+  it("sin cuenta, Mis sorteos está en Ayuda. Con cuenta está en Tu cuenta, y no se repite", async () => {
+    await armar(TRES);
+    const wallet = await import("../wallet-ui"), quien = vi.spyOn(wallet, "currentSession");
+    await import("./como");
+    const estan = async (): Promise<string[]> => {
+      $("mundo-abrir-detalles").click();
+      $("mundo-ver-como").click();
+      await vi.waitFor(() => expect($("mundo-como-se-usa").hasAttribute("open")).toBe(true));
+      const son = [...document.querySelectorAll<HTMLAnchorElement>('#mundo-como-se-usa .mu-enlaces a[href="#mis-sorteos"]')].map((a) => a.textContent ?? "");
+      cerrar("mundo-como-se-usa");
+      return son;
+    };
+    quien.mockReturnValue(null);
+    expect(await estan()).toEqual(["Mis sorteos"]);
+    // Otra vez: no se suma dos veces.
+    expect(await estan()).toEqual(["Mis sorteos"]);
+    quien.mockReturnValue({ address: "GAAA" } as unknown as ReturnType<typeof wallet.currentSession>);
+    expect(await estan()).toEqual([]);
+  });
+
+  /** Toca Para empresas: `true` si abrió la ventana con el logo, `false` si es el enlace de siempre. */
+  const empresasTieneElLogo = async (): Promise<boolean> => {
+    // Su ventana baja aparte, con el toque.
+    await import("./como-marca");
+    $("mundo-abrir-detalles").click();
+    const sigue = $("mundo-empresas").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await turno();
+    const abrio = document.querySelector("#mundo-marca[open]") !== null;
+    expect(sigue).toBe(!abrio);
+    cerrar("mundo-marca");
+    cerrar("mundo-detalles");
+    return abrio;
+  };
+
+  it("el logo es de las empresas: sin una marca, Para empresas lleva a su página, y quien ya puso la suya la encuentra ahí", async () => {
+    await armar(TRES);
+    // jsdom no navega: alcanza con saber que el enlace sigue.
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    expect(await empresasTieneElLogo()).toBe(false);
+    $("logo-poner").dataset.iAria = "logoPuestoCuadro";
+    expect(await empresasTieneElLogo()).toBe(true);
+    expect($("mesa-ficha-logo").closest("#mundo-marca")).not.toBeNull();
+    expect([$("mundo-armar-campana").textContent, $("mundo-armar-campana").getAttribute("href")]).toEqual(["Armá tu campaña", $("mundo-empresas").getAttribute("href")]);
+  });
+
+  it("quien sacó su logo y lo tiene en Tus logos sigue con la puerta: ahí lo vuelve a poner o lo borra, como dicen los Términos", async () => {
+    await armar(TRES);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    const { aBase64, validarLogo } = await import("../../logo"), { guardarLogo, olvidarArchivo, quitarLogo } = await import("../../logo-guardado");
+    const u32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...u32(13), 0x49, 0x48, 0x44, 0x52, ...u32(20), ...u32(20), 8, 2, 0, 0, 0, 0, 0, 0, 0, ...new Array<number>(40).fill(7)]);
+    const { huella } = guardarLogo(validarLogo({ t: "image/png", b: aBase64(png) }) as NonNullable<ReturnType<typeof validarLogo>>);
+    quitarLogo();
+    // Pasaron los seis segundos de Deshacer, o se recargó: el cuadro ya no dice nada propio.
+    $("logo-poner").dataset.iAria = "logoPonerAria";
+    expect(await empresasTieneElLogo()).toBe(true);
+    // Borrado con la cruz, no queda nada que cuidar.
+    olvidarArchivo(huella);
+    expect(await empresasTieneElLogo()).toBe(false);
+  });
+
+  it.each([["recién sacado, con Deshacer", undefined], ["si el navegador lo borró", "logoPerdido"], ["si no abrió", "logoNoAbrio"], ["si se abre después del sorteo", "logoDespuesAviso"]])("el logo sigue en Para empresas %s", async (_, dice) => {
+    await armar(TRES);
+    if (dice) $("logo-poner").dataset.iAria = dice;
+    else delete $("logo-poner").dataset.iAria;
+    expect(await empresasTieneElLogo()).toBe(true);
+  });
+
+  it("los botones que llevan el punto de la invitación leen lo que hay que decir, y Detalles ya no es uno", async () => {
+    await armar(TRES);
+    const { LO_QUE_HAY_QUE_DECIR } = await import("../../juntos/lo-que-hay-que-decir");
+    for (const id of ["mundo-pantalla", "mundo-cuantas", "mundo-pantalla-gente"]) expect($(id).getAttribute("aria-describedby"), id).toBe(LO_QUE_HAY_QUE_DECIR);
+    expect($("mundo-abrir-detalles").hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("apagar el sonido no toca lo que la persona eligió de la música ni de la vibración", async () => {
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { vibrate: () => true }));
+    await armar(TRES);
+    const { toggleSound, isMuted } = await import("../../sound"), { toggleMusic, musicOn } = await import("../../music"), { setVibracion, vibracionOn } = await import("../../vibrar");
+    $("btn-sound").addEventListener("click", toggleSound);
+    $("btn-music").addEventListener("click", toggleMusic);
+    $("btn-vibrar").addEventListener("click", () => setVibracion(!vibracionOn()));
+    // El evento pone su propia música: quedan solo los golpes del juego.
+    if (musicOn()) toggleMusic();
+    $("mundo-abrir-detalles").click();
+    $("mundo-sonido").click();
+    $("mundo-sound").click();
+    expect([isMuted(), musicOn(), vibracionOn()]).toEqual([true, false, true]);
+    $("mundo-sound").click();
+    expect([isMuted(), musicOn(), vibracionOn()]).toEqual([false, false, true]);
+    // Al cerrarla, el foco vuelve al botón que se ve.
+    cerrar("mundo-lo-que-suena");
+    expect(document.activeElement?.id).toBe("mundo-abrir-detalles");
+  });
+
+  it("el logo se abre con la ventana de empresas cerrada: la suya es de la página, y debajo de otra no se podría tocar", async () => {
     await armar(TRES);
     let abierta: boolean | null = null;
+    $("logo-poner").dataset.iAria = "logoPuestoCuadro";
     $("logo-poner").addEventListener("click", (e) => {
       e.stopImmediatePropagation();
-      abierta = $("mundo-detalles").hasAttribute("open");
+      abierta = $("mundo-marca").hasAttribute("open") || $("mundo-detalles").hasAttribute("open");
     }, true);
+    await import("./como-marca");
     $("mundo-abrir-detalles").click();
+    $("mundo-empresas").click();
+    await turno();
+    expect(document.querySelector("#mundo-marca[open]")).not.toBeNull();
     $("mesa-ficha-logo").click();
     expect(abierta).toBe(false);
     // La ventana del logo le devuelve el foco a lo que lo tenía: Detalles.
     expect(document.activeElement?.id).toBe("mundo-abrir-detalles");
   });
 
-  it("lleva a cómo funciona, los precios, los términos, la seguridad y la opinión: el pie no se ve en el mundo", async () => {
+  it("Ayuda lleva a cómo funciona, los precios, los términos, la seguridad y la opinión: el pie no se ve en el mundo", async () => {
     await armar(TRES);
-    $("mundo-abrir-detalles").click();
-    const enlaces = (): string[][] => [...document.querySelectorAll<HTMLAnchorElement>("#mundo-detalles a")].map((a) => [a.textContent ?? "", a.getAttribute("href") ?? ""]);
+    const enlaces = (): string[][] => [...document.querySelectorAll<HTMLAnchorElement>("#mundo-como-se-usa a:not([href='#mis-sorteos'])")].map((a) => [a.textContent ?? "", a.getAttribute("href") ?? ""]);
     const delPie = (clave: string): string => document.querySelector(`footer [data-i="${clave}"]`)?.getAttribute("href") ?? "no está";
-    const van = ["navComo", "navPrecios", "navEmpresas", "navTerminos", "navSeguridad", "navFeedback"].map(delPie);
-    expect(enlaces().map(([, a]) => a)).toEqual(van);
-    expect(enlaces().map(([dice]) => dice)).toEqual(["Cómo funciona", "Precios", "Para empresas", "Términos", "Seguridad", "Contanos qué mejorar"]);
-    // Sin campañas prendidas no se ve en ningún lado: la copia lleva la misma marca (`src/styles.css`).
-    expect(document.querySelector("#mundo-detalles a[data-campana-enlace]")?.textContent).toBe("Para empresas");
+    const claves = ["navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"];
+    await import("./como");
+    $("mundo-abrir-detalles").click();
+    $("mundo-ver-como").click();
+    await turno();
+    expect(enlaces()).toEqual(["Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"].map((dice, i) => [dice, delPie(claves[i] ?? "")]));
+    cerrar("mundo-como-se-usa");
+    await turno();
+    $("mundo-abrir-detalles").click();
+    expect($("mundo-empresas").getAttribute("href")).toBe(delPie("navEmpresas"));
+    // Sin campañas prendidas no se ve en ningún lado: lleva la misma marca que en el pie (`src/styles.css`).
+    expect($("mundo-empresas").hasAttribute("data-campana-enlace")).toBe(true);
     $("mundo-idioma").click();
-    expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "For companies", "Terms", "Security", "Tell us what to improve"]);
+    expect($("mundo-empresas").textContent).toBe("For companies");
+    $("mundo-ver-como").click();
+    await turno();
+    expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "Terms", "Security", "Tell us what to improve"]);
   });
 
-  it("en la demostración no ofrece Cómo se usa, que ahí no se abre", async () => {
-    await armar(TRES);
-    $("mundo-abrir-detalles").click();
-    expect($("mundo-ver-como").hidden).toBe(false);
-    for (const f of soltar) f();
+  it("si Ayuda no baja, lo que lleva adentro queda en Detalles y el toque no termina en nada (#854)", async () => {
+    let sinRed = true;
+    vi.doMock("./como", async (orig) => {
+      if (sinRed) throw new TypeError("sin red");
+      return orig();
+    });
+    try {
+      await armar(TRES);
+      const aMano = (): string[] => [...document.querySelectorAll<HTMLAnchorElement>("#mundo-detalles .mu-enlaces a")].map((a) => a.textContent ?? "");
+      $("mundo-abrir-detalles").click();
+      expect(aMano()).toEqual([]);
+      $("mundo-ver-como").click();
+      await vi.waitFor(() => expect(aMano()).toEqual(["Mis sorteos", "Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"]));
+      expect($("mundo-detalles").hasAttribute("open")).toBe(true);
+      expect(document.activeElement?.textContent).toBe("Mis sorteos");
+      // Otro toque no los repite.
+      $("mundo-ver-como").click();
+      await turno();
+      expect(aMano()).toHaveLength(6);
+      sinRed = false;
+    } finally {
+      vi.doUnmock("./como");
+    }
+  });
+
+  it("en la demostración Ayuda también se abre, sin ofrecer otro ejemplo", async () => {
     history.replaceState(null, "", "/?demo=race");
     await armar(TRES);
+    await import("./como");
     $("mundo-abrir-detalles").click();
-    expect($("mundo-ver-como").hidden).toBe(true);
+    $("mundo-ver-como").click();
+    await turno();
+    expect($("mundo-como-se-usa").hasAttribute("open")).toBe(true);
+    expect($("mundo-como-ejemplo").hidden).toBe(true);
   });
 });
 
 describe("tu gente", () => {
   const linea = (): string => document.querySelector(".mu-g-arriba .mu-linea > span")?.textContent ?? "";
 
-  it("Que lo vean en su celular está a la vista con sus palabras, en la compu y en el celular, y es el botón de siempre", async () => {
-    for (const w of [1366, 390]) {
-      ancho = w;
-      const m = await armar(TRES, false), boton = $("btn-invitar");
-      m.montarMundo(NADA);
+  it("Jugar varias veces está con las otras formas de armar la lista, si se ofrece en la página (#854)", async () => {
+    await armar(TRES);
+    const varias = $("mundo-varias"), deSiempre = $<HTMLButtonElement>("btn-varias"), abierto = vi.fn();
+    expect(varias.closest(".mu-formas")).not.toBeNull();
+    expect(varias.textContent).toBe("Jugar varias veces");
+    deSiempre.addEventListener("click", (e) => {
+      e.stopImmediatePropagation();
+      abierto();
+    }, true);
+    const ponerse = async (si: boolean): Promise<void> => {
+      deSiempre.hidden = !si;
+      document.dispatchEvent(new Event("tinkazo:momento"));
       await turno();
-      expect(boton.parentElement?.className, String(w)).toBe("mu-g-arriba");
-      expect(boton.textContent).toBe("Que lo vean en su celular");
-      expect(boton.nextElementSibling?.className).toBe("mu-linea");
-      // Al irse vuelve a su lugar, al lado de la lista.
-      m.desmontarMundo();
-      expect(boton.closest("#lista-cab")).not.toBeNull();
-      soltar = soltar.slice(1);
-      for (const f of soltar) f();
-      soltar = [];
-    }
-    const css = readFileSync(join(process.cwd(), "src/ui/mundo/ventanas.css"), "utf8");
-    expect(css).toMatch(/\.mu-g-arriba #btn-invitar:not\(\[hidden\]\) \{ display: flex;/);
+    };
+    await ponerse(false);
+    expect(varias.hidden).toBe(true);
+    await ponerse(true);
+    deSiempre.disabled = false;
+    await ponerse(true);
+    expect(varias.hidden).toBe(!(await import("../../modos/bandera")).modesVisible());
+    varias.click();
+    expect(abierto).toHaveBeenCalledOnce();
+  });
+
+  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y abre la de siempre (#854)", async () => {
+    await armar(TRES);
+    const cerrada = $("mundo-lista-cerrada"), icono = $("mundo-gente-grande"), abre = vi.fn();
+    expect([cerrada.hidden, icono.hidden]).toEqual([true, false]);
+    const { app } = await import("../../state");
+    app.frozen = { names: TRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7, numWinners: 1 } as unknown as typeof app.frozen;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect([cerrada.hidden, icono.hidden]).toEqual([false, true]);
+    expect([cerrada.textContent, cerrada.dataset.ico]).toEqual(["Lista cerrada", "candado"]);
+    // La hoja que esconde las formas de sumar gente con la lista cerrada la deja a la vista.
+    expect(readFileSync(join(process.cwd(), "src/ui/mundo/despues.css"), "utf8")).toContain(".mu-formas > :not(#mundo-lista-cerrada)");
+    $("btn-sala").addEventListener("click", (e) => {
+      e.stopImmediatePropagation();
+      abre();
+    }, true);
+    cerrada.click();
+    expect(abre).toHaveBeenCalledOnce();
+    app.frozen = null;
+  });
+
+  it("Que lo vean en su celular está en Tu gente, con todas sus letras, y en la compu además arriba, en Pantalla", async () => {
+    await armar(TRES);
+    expect(seVe($("mundo-pantalla"))).toBe(true);
+    expect($("mundo-pantalla-gente").closest(".mu-g-arriba")).not.toBeNull();
+    expect($("mundo-pantalla-gente").textContent).toBe("Que lo vean en su celular");
   });
 
   it("en el ejemplo no se ofrece sumar gente ni editar la lista, que no se puede: va Sortear con mi lista, hasta que se sella", async () => {
@@ -885,8 +1123,10 @@ describe("tu gente", () => {
   it("en la cabecera de la lista, que acá no se ve, no queda nada para tocar sin su botón en el mundo", async () => {
     await armar(TRES);
     // La lista en grande tiene el suyo (mundo-gente-grande). Si se suma otro a esa cabecera, el mundo tiene que darle un lugar.
-    expect([...$("lista-cab").querySelectorAll("button, a, input, select")].map((b) => b.id)).toEqual(["btn-sala"]);
+    expect([...$("lista-cab").querySelectorAll("button, a, input, select")].map((b) => b.id)).toEqual(["btn-sala", "btn-invitar"]);
     expect($("mundo-gente-grande")).not.toBeNull();
+    // Que lo vean en su celular (`../../juntos/mundo/boton.ts`).
+    expect($("mundo-pantalla-gente")).not.toBeNull();
   });
 
   it("varias personas separadas con comas entran todas, con vuelta atrás, y lo que no es un nombre queda en el campo", async () => {

@@ -116,7 +116,7 @@ export interface Dict {
   againFew: (n: number, equipos?: boolean, sinMas?: boolean) => string;
   /** Arriba del cuadro, después de "sin los ganadores": quién salió y cuántos quedan. */
   againQuitados: (nombres: string[], n: number, equipos?: boolean) => string;
-  /** Issue 624: junto a Otro premio, quiénes ya ganaron y no entran en el siguiente sorteo. */
+  /** Issue 624: junto a Otro sorteo, quiénes ya ganaron y no entran en el siguiente sorteo. */
   againAfuera: (nombres: string[], equipos?: boolean) => string;
   /** Issue 624: arriba del cuadro, después de Cambiar la lista, quiénes ya ganaron y salieron de la lista. */
   cambiarSalieron: (nombres: string[], equipos?: boolean) => string;
@@ -1420,14 +1420,14 @@ export const T: Record<Lang, Dict> = {
     },
     // Seguir con la misma lista, sin quienes ya ganaron: es otro sorteo, y la ayuda del botón lo dice.
     againSinTip: "Es otro sorteo, sin quienes ya ganaron",
-    againSin: "Otro premio",
+    againSin: "Otro sorteo",
     // Issue 624: Cambiar lista vuelve a la lista sin quienes ya ganaron, y la línea de debajo del botón (y su ayuda) dice
-    // qué hace. En un orden de turnos o un Amigo secreto nadie ganó y el cuadro queda vacío: la línea dice eso.
+    // qué hace. En un orden de turnos o un Amigo secreto nadie ganó y sigue la misma gente: la línea dice eso.
     againNueva: "Cambiar lista",
     againNuevaTip: "Volvés a la lista sin quienes ya ganaron",
-    againNuevaTipVacia: "Empezás con la lista vacía",
+    againNuevaTipMisma: "Seguís con la misma gente",
     againNuevaDice: "Volvés a la lista sin quienes ya ganaron",
-    againNuevaDiceVacia: "Empezás con la lista vacía",
+    againNuevaDiceMisma: "Seguís con la misma gente",
     // Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar nada reemplaza a la de
     // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás. Issue 644: dice también qué pasó con la anterior.
     listaNuevaUsada: "Se usó la lista nueva en lugar de la anterior",
@@ -1448,8 +1448,8 @@ export const T: Record<Lang, Dict> = {
     yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} ganó en un sorteo anterior y está en la lista.` : `${hastaTres("es", nombres)} ganaron en un sorteo anterior y están en la lista.`),
     sacarDeLaLista: "Sacar de la lista",
     againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
-      const accion = sinMas ? "cambiá la lista" : "tocá Cambiar lista en Más";
-      return n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio: para otro sorteo, ${accion}.` : `Ya ganaron todos los de la lista: para otro premio, ${accion}.`;
+      const accion = sinMas ? "Para otro sorteo, cambiá la lista." : "Para seguir, tocá Otro sorteo.";
+      return n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio. ${accion}` : `Ya ganaron todos los de la lista. ${accion}`;
     },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
@@ -1587,7 +1587,7 @@ export const T: Record<Lang, Dict> = {
     como3N: "¿Hay proyector? Tocá En grande.",
     como4T: "Compartí el resultado",
     como4B: "Cualquiera lo comprueba desde su celular, con el QR o el enlace.",
-    como4N: "¿Hay más premios? Tocá Otro premio para seguir con los que quedan.",
+    como4N: "¿Hay más premios? Tocá Otro sorteo para seguir con los que quedan.",
     comoAnt: "Anterior",
     comoSig: "Siguiente",
     comoDe: "{i} de 4",
@@ -1702,6 +1702,7 @@ export const T: Record<Lang, Dict> = {
     standSalaErrSalir: "No pudimos cerrar el QR porque no hay conexión. Si salís igual, se borra solo a las 10 horas. Tocá de nuevo para salir.",
     standSalaErrQuitar: "No pudimos quitar el nombre porque no hay conexión. Volvió a la lista. Probá de nuevo.",
     standSalaQrAlt: "QR para sumarse a la ronda",
+    standSalaQrTocar: "QR para sumarse a la ronda. Agrandar",
     standSalaListaAria: "Quiénes se sumaron",
     espNadie: "Con la lista cerrada, nadie elige quién gana.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
@@ -3246,7 +3247,8 @@ export const T: Record<Lang, Dict> = {
     acctPace: "Duración",
     acctLang: "Idioma",
     acctSeeAllN: "Ver todos ({n})",
-    acctEmpty: "Todavía no sorteaste con esta cuenta. Tu primer sorteo va a aparecer acá, con su comprobante.",
+    acctEmpty: "En este aparato todavía no hay sorteos de esta cuenta. Los que sellaste en otro están en Mis sorteos.",
+    acctVerMis: "Ver Mis sorteos",
     acctPending: "sin sortear",
     acctProofOf: "Comprobante de {sorteo}",
     acctSignOut: "Cerrar sesión",
@@ -3439,7 +3441,7 @@ export const T: Record<Lang, Dict> = {
     planI1: "30 días de plan en tu cuenta.",
     planISorteos: "50 sorteos propios por 30 días.",
     planI2: "50 monedas de regalo, una sola vez.",
-    planI3: "Tu logo en el show: ya lo podés poner con el botón Logo, y es gratis para todos.",
+    planI3: "El logo va en los sorteos de empresa: lo ponés en Armá tu campaña.",
     planPronto: "Próximamente: el nombre del equipo en el show.",
     planPaga: "Pagá 5 USDC a esta cuenta, con esta nota",
     planCuenta: "Cuenta de planes",
@@ -3709,8 +3711,8 @@ export const T: Record<Lang, Dict> = {
     // Bloque pantalla
     vibOn: "Vibración: sí",
     vibOff: "Vibración: no",
-    compartirOn: "Para compartir: sí",
-    compartirOff: "Para compartir: no",
+    compartirOn: "Nombres grandes: sí",
+    compartirOff: "Nombres grandes: no",
     compartirTip: "Más contraste, nombres más grandes y menos partículas, para que se lea en Zoom o en una pantalla compartida. Vale para esta pestaña.",
     // Flujo del organizador (26-oct): la espera en grande al sellar, y el juego se elige sin salir de ella.
     espJuego: "Juego",
@@ -3811,7 +3813,7 @@ export const T: Record<Lang, Dict> = {
     tmLlaveBorrar: "Una parte del registro de cada sello se borra de nuestro servicio a los 35 días. Lo demás no tiene un plazo. Todo puede seguir en nuestras copias de respaldo, también lo borrado. El sitio todavía no tiene un botón para borrar lo tuyo. Si querés que se borre, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y te decimos qué podemos borrar. Lo que quedó en la red es público y no se puede borrar. La llave de tu aparato la borrás vos, desde sus contraseñas. Sin ella, esa cuenta no vuelve a sellar.",
     tmLogoT: "Tu logo",
     tmLogoB: "Si subís un logo, tu navegador lo achica y lo guarda acá, con la imagen que elegiste, para que lo puedas volver a editar. Guarda hasta ocho, los que confirmaste con Listo. Una imagen que solo probaste se va al cerrar la página. Quitar lo saca del próximo sorteo y lo deja en Tus logos: ahí se borra, con la cruz de cada uno. Si un sorteo de tu historial lo lleva, el navegador lo sigue guardando sin mostrarlo, para que ese sorteo se pueda compartir con su logo, y lo borra después de que borrás ese sorteo. El de un ensayo queda un día. Si guardás uno nuevo y ya hay ocho, se va el más viejo, primero uno que ningún sorteo use. Los que guarda sin mostrar también tienen un tope: si hay más de ocho, al guardar otro logo se van los más viejos hasta que quedan ocho. Si se va uno que un sorteo lleva, ese sorteo se vuelve a compartir sin logo. No lo guardamos en una cuenta. Sale en el sorteo, en la foto y, cifrado, en el enlace corto: quien tenga el enlace lo ve. No es parte del sorteo: no se registra y no cambia quién gana. Tinkazo no lo revisa. Subí solo el logo de tu comunidad u organización, que tengas derecho a usar. El de un sponsor o el de otra persona no va. Si un logo se hace pasar por otro o ofende, escribinos a hola@tinkazo.app con el enlace completo y borramos ese enlace corto. El sorteo y su enlace largo siguen funcionando. Una foto ya compartida no la podemos borrar.",
-    prLogoNota: "El logo de tu comunidad en el sorteo es gratis, para todos, y siempre lleva al lado la leyenda Hecho con Tinkazo. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, los colores propios, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.",
+    prLogoNota: "El logo va en los sorteos de empresa. Se carga en Armá tu campaña, y siempre lleva al lado la leyenda Hecho con Tinkazo. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, los colores propios, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.",
     // Pollar 0.12: proteger la cuenta antes de sellar, y tres errores nuevos (1 de noviembre de 2026)
     protMailLabel: "Tu correo",
     protMailGo: "Mandarme un código",
@@ -3994,7 +3996,7 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "El orden de los turnos",
     turnsCopy: "Copiar el orden",
     turnsPie: "Nadie eligió este orden: la lista se cerró antes de que existiera el número que lo decidió.",
-    turnsAgainFew: "Ya están todos en el orden. Para otro orden, tocá Cambiar lista en Más.",
+    turnsAgainFew: "Ya están todos en el orden. Para otro orden, tocá Otro sorteo.",
     turnsAgainFewSinMas: "Ya están todos en el orden. Para otro orden, cambiá la lista.",
     turnsHist: "{n} personas",
     turnsHistPart: "{n} personas, {k} turnos",
@@ -5048,12 +5050,12 @@ export const T: Record<Lang, Dict> = {
     againTitle: "On to the next prize?",
     againLeft: (n, eq = cuadroEsDeEquipos()) => `${n === 1 ? `1 ${eq ? "team" : "person"} is` : `${n} ${eq ? "teams" : "people"} are`} left without a prize.`,
     againSinTip: "A new draw, without those who already won",
-    againSin: "Another prize",
+    againSin: "Another draw",
     againNueva: "Change list",
     againNuevaTip: "Back to the list without those who already won",
-    againNuevaTipVacia: "You start with an empty list",
+    againNuevaTipMisma: "You keep the same people",
     againNuevaDice: "Back to the list without those who already won",
-    againNuevaDiceVacia: "You start with an empty list",
+    againNuevaDiceMisma: "You keep the same people",
     listaNuevaUsada: "Using the new list instead of the previous one",
     recuperarAnterior: "Bring back the previous one",
     empezarOtraLista: "Start with another list",
@@ -5070,8 +5072,8 @@ export const T: Record<Lang, Dict> = {
     yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} won an earlier draw and is on the list.` : `${hastaTres("en", nombres)} won an earlier draw and are on the list.`),
     sacarDeLaLista: "Take off the list",
     againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
-      const accion = sinMas ? "change the list" : "tap Change list under More";
-      return n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize: for another draw, ${accion}.` : `Everyone on the list has already won: for another prize, ${accion}.`;
+      const accion = sinMas ? "For another draw, change the list." : "To go on, tap Another draw.";
+      return n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize. ${accion}` : `Everyone on the list has already won. ${accion}`;
     },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
@@ -5186,7 +5188,7 @@ export const T: Record<Lang, Dict> = {
     como3N: "Have a projector? Tap Full screen.",
     como4T: "Share the result",
     como4B: "Anyone can check it from their phone, with the QR code or the link.",
-    como4N: "More prizes? Tap Another prize to continue with the people left.",
+    como4N: "More prizes? Tap Another draw to continue with the people left.",
     comoAnt: "Back",
     comoSig: "Next",
     comoDe: "{i} of 4",
@@ -5301,6 +5303,7 @@ export const T: Record<Lang, Dict> = {
     standSalaErrSalir: "We could not close the QR because there is no connection. If you leave anyway, it deletes itself after 10 hours. Tap again to leave.",
     standSalaErrQuitar: "We could not remove the name because there is no connection. It is back on the list. Try again.",
     standSalaQrAlt: "QR to join the round",
+    standSalaQrTocar: "QR to join the round. Make it bigger",
     standSalaListaAria: "Who joined",
     espNadie: "Once the list is closed, nobody picks who wins.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
@@ -6807,7 +6810,8 @@ export const T: Record<Lang, Dict> = {
     acctPace: "Duration",
     acctLang: "Language",
     acctSeeAllN: "See all ({n})",
-    acctEmpty: "You haven't drawn with this account yet. Your first draw will show up here, with its receipt.",
+    acctEmpty: "No draws from this account on this device yet. The ones you sealed on another one are in My draws.",
+    acctVerMis: "See My draws",
     acctPending: "not drawn yet",
     acctProofOf: "Receipt for {sorteo}",
     acctSignOut: "Sign out",
@@ -7000,7 +7004,7 @@ export const T: Record<Lang, Dict> = {
     planI1: "30 days of the plan on your account.",
     planISorteos: "50 draws of your own for 30 days.",
     planI2: "50 coins as a gift, one time only.",
-    planI3: "Your logo on the show: you can already add it with the Logo button, and it's free for everyone.",
+    planI3: "The logo goes in company draws: you add it in Build your campaign.",
     planPronto: "Coming soon: the team name on the show.",
     planPaga: "Pay 5 USDC to this account, with this note",
     planCuenta: "Plan account",
@@ -7267,8 +7271,8 @@ export const T: Record<Lang, Dict> = {
     // Bloque pantalla
     vibOn: "Vibration: on",
     vibOff: "Vibration: off",
-    compartirOn: "For sharing: on",
-    compartirOff: "For sharing: off",
+    compartirOn: "Big names: on",
+    compartirOff: "Big names: off",
     compartirTip: "More contrast, bigger names and fewer particles, so it reads on Zoom or a shared screen. Lasts for this tab.",
     // Organizer flow (Oct 26): the big wait opens on sealing, and the game is picked without leaving it.
     espJuego: "Game",
@@ -7362,7 +7366,7 @@ export const T: Record<Lang, Dict> = {
     tmLlaveBorrar: "Part of the record of each seal is deleted from our service after 35 days. The rest has no set time limit. All of it may still be in our backups, including what was deleted. The site doesn't have a button to delete your data yet. If you want it deleted, write to us at hola@tinkazo.app from the email of your Google account and we'll tell you what we can delete. What was recorded on the network is public and can't be deleted. You delete your device's key yourself, from its passwords. Without it, that account can't seal again.",
     tmLogoT: "Your logo",
     tmLogoB: "If you upload a logo, your browser shrinks it and keeps it here, with the image you picked, so you can edit it again. It keeps up to eight, the ones you confirmed with Done. An image you only tried goes away when you close the page. Remove takes it off the next draw and leaves it in Your logos: you delete it there, with the cross on each one. If a draw in your history uses it, your browser keeps it without showing it, so that draw can still be shared with its logo, and deletes it after you delete that draw. The one from a rehearsal stays for a day. If you save a new one and there are already eight, the oldest one goes, first one that no draw uses. The ones it keeps without showing have a limit too: if there are more than eight, saving another logo makes the oldest ones go until eight are left. If one that a draw uses goes, that draw is shared again without a logo. We don't store it in an account. It shows in the draw, in the image and, encrypted, in the short link: anyone with the link can see it. It is not part of the draw: it isn't recorded and it doesn't change who wins. Tinkazo doesn't review it. Upload only your own community or organization's logo, one you have the right to use. A sponsor's or someone else's doesn't belong here. If a logo impersonates someone or is offensive, write to hola@tinkazo.app with the full link and we'll delete that short link. The draw and its long link keep working. We can't delete an image that has already been shared.",
-    prLogoNota: "Your community's logo in the draw is free, for everyone, and always carries the Made with Tinkazo label beside it. What's planned for the paid plans is something else: removing that label, your own colors, the record and the event report. None of that exists yet, and we'll tell you before charging for it.",
+    prLogoNota: "The logo goes in company draws. You add it in Build your campaign, and it always carries the Made with Tinkazo label beside it. What's planned for the paid plans is something else: removing that label, your own colors, the record and the event report. None of that exists yet, and we'll tell you before charging for it.",
     // Pollar 0.12: protect the account before sealing, and three new errors (November 1, 2026)
     protMailLabel: "Your email",
     protMailGo: "Send me a code",
@@ -7543,7 +7547,7 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "The turn order",
     turnsCopy: "Copy the order",
     turnsPie: "Nobody chose this order: the list was closed before the number that decided it existed.",
-    turnsAgainFew: "Everyone is in the order. For another order, tap Change list under More.",
+    turnsAgainFew: "Everyone is in the order. For another order, tap Another draw.",
     turnsAgainFewSinMas: "Everyone is in the order. For another order, change the list.",
     turnsHist: "{n} people",
     turnsHistPart: "{n} people, {k} turns",

@@ -3560,8 +3560,8 @@
 
   /* El resultado en grande: "Siguiente premio" es el único botón de color, grande y a la vista de la sala. */
   .pantalla .sala-top { align-items: center; }
-  .pantalla .pantalla-sig { margin-left: auto; font-size: clamp(20px, 2.4vw, 38px); min-height: 64px; padding: 10px 32px; max-width: 100%; text-wrap: balance; }
-  @media (max-width: 700px) { .pantalla .pantalla-sig { margin-left: 0; width: 100%; } }
+  .pantalla :is(.pantalla-sig, .pantalla-otro) { margin-left: auto; font-size: clamp(20px, 2.4vw, 38px); min-height: 64px; padding: 10px 32px; max-width: 100%; text-wrap: balance; }
+  @media (max-width: 700px) { .pantalla :is(.pantalla-sig, .pantalla-otro) { margin-left: 0; width: 100%; } }
 
   /* El volumen: el navegador no sabe si el celular está en silencio, así que, solo en pantallas táctiles, se recuerda.
      Tiene su fila al final de la caja: sin ella, al esconderse Empieza en el aviso subía a ese lugar, arriba de todo. */

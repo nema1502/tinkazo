@@ -7,6 +7,7 @@ import { planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { botonPrincipal, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { con, fechaLarga } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -48,6 +49,7 @@ export function abrirPlan(o: { address: string; vence?: number | null; onActivo?
   const copiarBtn = d.cuerpo.querySelector<HTMLButtonElement>('[data-plan="copiar"]');
   copiarBtn?.addEventListener("click", () => void copiar(copiarBtn, texto, t("planCopiarTodo")));
   const qr = d.cuerpo.querySelector<HTMLImageElement>('[data-plan="qr"]');
+  seAgranda(qr, "pagar");
   if (qr) void pintarQr(qr, enlace, 176).then((ok) => ok || qr.remove());
 
   const estado = lineaDeEstado();

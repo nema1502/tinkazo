@@ -17,6 +17,8 @@ import { canonicalList } from "../protocol/canonical";
 /** Lo que dejó Cambiar lista: el cuadro como quedó, cómo apartar lo de Cambiar lista y cómo volver a ponerlo. */
 interface Cambio {
   cuadro: string;
+  /** Viene de Otro sorteo: lo que llega se suma a quienes quedan, y nunca los reemplaza. */
+  suma?: boolean;
   apartar: () => void;
   recuperar: () => void;
 }
@@ -70,11 +72,14 @@ export function quedoDeCambiarLaLista(c: Cambio | null): void {
  * reemplazar: pegar es solo pegar, y la nota con Devolver a la lista sigue.
  */
 export function reemplazaLaLista(cuadroAhora: string, llega: string): boolean {
-  return !!cambio && cuadroAhora === cambio.cuadro && canonicalList(cambio.cuadro).length > 0 && canonicalList(llega).length >= 2;
+  return !!cambio && !cambio.suma && cuadroAhora === cambio.cuadro && canonicalList(cambio.cuadro).length > 0 && canonicalList(llega).length >= 2;
 }
 
 /** Si el cuadro sigue como lo dejó Cambiar lista: lo que llega con un solo nombre se suma al final. */
-export const sigueComoLoDejoCambiar = (cuadroAhora: string): boolean => !!cambio && cuadroAhora === cambio.cuadro;
+export const sigueComoLoDejoCambiar = (cuadroAhora: string): boolean => !!cambio && !cambio.suma && cuadroAhora === cambio.cuadro;
+
+/** Lo que quedó en el cuadro es de Otro sorteo: su nota dice cuántos quedan. */
+export const quedoDeOtroSorteo = (): boolean => cambio?.suma === true;
 
 /**
  * Si en el cuadro queda alguien de la lista que dejó Cambiar lista (issue 644): sin nadie (ganaron todos, o se borraron a

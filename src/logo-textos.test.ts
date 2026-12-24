@@ -42,8 +42,11 @@ describe("textos del logo", () => {
     expect(T.en.logoHecho).toBe("Made with Tinkazo");
     expect(String(T.es.prLogoNota)).toContain("Hecho con Tinkazo");
     expect(String(T.en.prLogoNota)).toContain("Made with Tinkazo");
-    expect(String(T.es.prLogoNota)).toMatch(/gratis/);
-    expect(String(T.en.prLogoNota)).toMatch(/free/);
+    // El logo es de los sorteos de empresa, y a una empresa siempre se le cobra: nada de gratis al lado.
+    for (const clave of ["prLogoNota", "planI3"]) {
+      expect(String(T.es[clave]), clave).toMatch(/^El logo va en los sorteos de empresa/);
+      expect(`${String(T.es[clave])} ${String(T.en[clave])}`, clave).not.toMatch(/gratis|free/i);
+    }
   });
 
   it("la franja de comprobar dice lo que se sabe: quién lo agregó, que Tinkazo no lo revisó y que no se comprueba", () => {

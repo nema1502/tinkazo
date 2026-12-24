@@ -43,7 +43,7 @@ function lugares(): { placa: number; arriba: number; abajo: number; botones: num
 
 beforeEach(() => {
   document.body.innerHTML = `<div id="winner-box"><div id="winner-cards"></div><p id="grab-estado" style="display:none"></p>
-    <div class="row" id="again-acciones"><button class="ghost" id="btn-again-sin">Otro premio</button><button class="primary" id="btn-proof">Compartir</button></div>
+    <div class="row" id="again-acciones"><button class="ghost" id="btn-again-sin">Otro sorteo</button><button class="primary" id="btn-proof">Compartir</button></div>
     <details id="mas-resultado"><summary>Más</summary><div class="row"></div></details></div>`;
   document.body.dataset.mundo = "1";
   history.replaceState(null, "", "/?instant=1");

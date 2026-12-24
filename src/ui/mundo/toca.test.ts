@@ -4,7 +4,7 @@ import { queToca, queVaAlLado, type Lectura } from "./toca";
 
 /** Qué dice la tecla después de sellar (#773): siempre una sola acción, y siempre la de un botón que ya existe. */
 const lectura = (mas: Partial<Lectura> = {}): Lectura => ({
-  revelado: false, clase: "sorteo", lanzar: { texto: "Lanzar el sorteo", apagado: true, deSiempre: true }, falta: false, reponiendo: false, volviendo: false, sigue: null, faltaGuardar: false, guardaSolo: false, varios: false, enDuda: false, faltaPagar: false, pagoSinVer: false, alcanza: true, ...mas,
+  revelado: false, clase: "sorteo", lanzar: { texto: "Lanzar el sorteo", apagado: true, deSiempre: true }, falta: false, reponiendo: false, volviendo: false, sigue: null, faltaGuardar: false, guardaSolo: false, varios: false, enDuda: false, faltaPagar: false, compartirPrimero: false, conPagos: false, alcanza: true, conRecibo: false, ...mas,
 });
 const listo = { texto: "Lanzar el sorteo", apagado: false, deSiempre: true };
 
@@ -41,10 +41,17 @@ describe("con el resultado", () => {
     expect(queToca(salio({ sigue: "Polera", varios: true }))).toEqual({ dice: { clave: "elQueSigue", premio: "Polera" }, hace: "btn-again-sin" });
     expect(queToca(salio({ sigue: "" })).dice).toEqual({ clave: "otroMasSale" });
   });
-  it("si no queda ninguno, otro premio. Sin gente para otro, la lista", () => {
-    // El mismo botón que en Ganaron, con su mismo nombre (`../../i18n.ts`). Empezar con otra lista es otra cosa, y lo dice.
+  it("si no queda ninguno, Otro sorteo. Sin gente para otro, el mismo botón vuelve a la lista", () => {
+    expect(tx("againSin")).toBe("Otro sorteo");
     expect(queToca(salio({}))).toEqual({ dice: { clave: "againSin" }, hace: "btn-again-sin" });
-    expect(queToca(salio({ alcanza: false }))).toEqual({ dice: { clave: "otroSorteo" }, hace: "btn-again-nueva" });
+    expect(queToca(salio({ alcanza: false }))).toEqual({ dice: { clave: "againSin" }, hace: "btn-again-nueva" });
+  });
+  it("con el resultado para comprobar, va al lado, después de Compartir. Con premios por salir o en duda, no", () => {
+    expect(queVaAlLado(salio({ conRecibo: true }))).toEqual(["todos", "mandar", "comprobar"]);
+    expect(queVaAlLado(salio({ conRecibo: true, clase: "turnos" }))).toEqual(["todos", "mandar", "comprobar", "deNuevo"]);
+    expect(queVaAlLado(salio({ conRecibo: true, sigue: "Bici" }))).toEqual([]);
+    expect(queVaAlLado(salio({ conRecibo: true, enDuda: true }))).toEqual([]);
+    expect(queVaAlLado(salio({ conRecibo: true, clase: "ensayo" }))).not.toContain("comprobar");
   });
   it("si falta guardar, eso es lo primero, y con premios por salir va al lado", () => {
     const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false };
@@ -62,12 +69,29 @@ describe("con el resultado", () => {
     expect(queVaAlLado(salio({ ...espera, clase: "amigo" }))).toEqual(["otro", "guardar"]);
     expect(queVaAlLado(salio({ faltaGuardar: true, lanzar, clase: "amigo" }))).toEqual(["otro", "guardar"]);
   });
-  it("si falta pagar un premio en dinero se paga desde ahí, primero que nada", () => {
-    expect(queVaAlLado(salio({ faltaPagar: true }))).toEqual(["pagar", "todos", "mandar"]);
+  it("si falta pagar un premio en dinero, eso es la tecla: Otro sorteo soltaría el único lugar donde se paga, y baja al lado", () => {
+    expect(queToca(salio({ faltaPagar: true, compartirPrimero: true }))).toEqual({ dice: { clave: "plBoton" }, hace: "pagos" });
+    expect(queVaAlLado(salio({ faltaPagar: true, compartirPrimero: true }))).toEqual(["todos", "mandar", "otro"]);
+    // Si además falta guardar, primero se guarda, y pagar queda al lado.
+    const lanzar = { texto: "Guardar el sorteo", apagado: false, deSiempre: false };
+    expect(queToca(salio({ faltaPagar: true, compartirPrimero: true, faltaGuardar: true, lanzar })).hace).toBe("btn-draw");
+    expect(queVaAlLado(salio({ faltaPagar: true, compartirPrimero: true, faltaGuardar: true, lanzar }))).toEqual(["pagar", "todos", "mandar", "otro"]);
     expect(queVaAlLado(salio({ faltaPagar: true, enDuda: true }))).toEqual([]);
     // Lo que no se pudo mirar se va a ver. Si otro falta de verdad, ese manda.
-    expect(queVaAlLado(salio({ pagoSinVer: true }))).toEqual(["verPagos", "todos", "mandar"]);
-    expect(queVaAlLado(salio({ pagoSinVer: true, faltaPagar: true }))).toEqual(["pagar", "todos", "mandar"]);
+    expect(queVaAlLado(salio({ conPagos: true }))).toEqual(["verPagos", "todos", "mandar"]);
+    expect(queToca(salio({ conPagos: true })).hace).toBe("btn-again-sin");
+    expect(queToca(salio({ conPagos: true, faltaPagar: true })).hace).toBe("pagos");
+  });
+  it("cuando la página pone Compartir primero (otra cuenta, una campaña), la tecla es Compartir y Otro sorteo baja al lado", () => {
+    const l = salio({ compartirPrimero: true, conRecibo: true });
+    expect(queToca(l)).toEqual({ dice: { clave: "shareProof" }, hace: "btn-proof" });
+    expect(queVaAlLado(l)).toEqual(["todos", "comprobar", "otro"]);
+    // Reintentando solo, Guardar sigue a mano, y nada se repite.
+    expect(queVaAlLado(salio({ compartirPrimero: true, guardaSolo: true }))).toEqual(["todos", "otro", "guardar"]);
+    // Con premios por salir, o en duda, manda lo de siempre.
+    expect(queToca(salio({ compartirPrimero: true, sigue: "Bici" })).hace).toBe("btn-again-sin");
+    expect(queToca(salio({ compartirPrimero: true, enDuda: true })).hace).toBe("btn-again-sin");
+    expect(queVaAlLado(salio({ compartirPrimero: true, enDuda: true }))).toEqual([]);
   });
   it("si lo grabado no coincide no se ofrece mostrarlo ni mandarlo: esos botones no harían nada", () => {
     expect(queVaAlLado(salio({ enDuda: true, varios: true }))).toEqual([]);

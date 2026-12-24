@@ -80,6 +80,8 @@ body[data-mundo] #equipos-panel:not(#_#_):has(#eq-entrar[data-sigue]) #eq-sala:n
 body[data-mundo] #equipos-panel[data-equipos="0"]:not(#_#_) #eq-sala:not([hidden]) { grid-template-areas: "cuenta" "resumen" "progreso" "qr" "lado" "enlace" "hora" "entrar" "acc" "nota" "estado" "equipos" "revisar"; }
 body[data-mundo] #equipos-panel:not(#_#_) :is(.ss-qr, .ss-lado) { display: contents; }
 body[data-mundo] #equipos-panel:not(#_#_) .ss-qr img { grid-area: qr; justify-self: center; width: min(62vw, 34svh, 300px) !important; padding: 0; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 0 0 10px #fff, 0 0 0 13px var(--s-canto), 0 14px 0 6px var(--s-canto); margin: 14px; }
+/* El aro del teclado cae sobre su margen blanco, que es blanco también de noche. */
+body[data-mundo] #equipos-panel:not(#_#_) .ss-qr img:focus-visible { outline-color: #191919; }
 body[data-mundo] #equipos-panel:not(#_#_) .ss-estado { grid-area: estado; justify-self: start; max-width: 100%; margin: 0; padding: 5px 13px 6px; border: 0; border-radius: 12px; background: var(--s-boton); color: var(--ink); font-size: 16px; font-weight: 800; }
 body[data-mundo] #equipos-panel:not(#_#_) .ss-cuenta { grid-area: cuenta; margin: 0; font-size: clamp(27px, 7.4vw, 40px); font-weight: 900; letter-spacing: -.035em; line-height: 1.04; }
 body[data-mundo] #equipos-panel:not(#_#_) .eq-resumen { grid-area: resumen; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }

@@ -1,6 +1,7 @@
 import { app } from "../state";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "../ui/logo-a-tiempo";
 import { sorteoEnMarcha } from "../ui/sorteo-en-marcha";
+import { cuidarElMomento, SE_TOCO_SELLAR } from "../ui/qr-tocar";
 import { laSalaMira } from "../ui/tapa-la-sala";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "../ui/toque-que-espera";
 
@@ -15,7 +16,9 @@ export const yaSeTocoSortear = (): boolean => seTocoSellar() || hayToqueQueEsper
 /** Cuántas veces se tocó Sellar: con el sello ya listo, o fallado, el toque dejó de estar en curso y nada más lo recuerda. */
 let toques = 0;
 const contarElToque = (): void => {
-  if (seTocoSellar() || hayToqueQueEspera()) toques++;
+  if (!seTocoSellar() && !hayToqueQueEspera()) return;
+  toques++;
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(SE_TOCO_SELLAR));
 };
 alCambiarElToqueDeSellar(contarElToque);
 alCambiarLaEsperaDelToque(contarElToque);
@@ -36,3 +39,5 @@ export function siguePudiendo(): () => boolean {
   const tapada = laSalaMira(), conJuego = saleElJuego(), igual = mismoSorteo();
   return () => igual() && (tapada || !laSalaMira()) && (conJuego || !saleElJuego());
 }
+// Un código que se toca para agrandarlo también baja aparte.
+cuidarElMomento(siguePudiendo);

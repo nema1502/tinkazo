@@ -5,6 +5,7 @@ import { anotarQrMostrado, anotarVersion, delSello, esDeQuienLlegaTarde, type En
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { contratoOficial, type ContratoOficial } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { premiosDistintos } from "./orden-de-premios";
@@ -354,6 +355,7 @@ function ponerEstado(figura: HTMLElement, estado: EstadoDelQr): void {
   const linea = figura.querySelector<HTMLElement>(".espera-qr-estado");
   const otra = figura.querySelector<HTMLElement>(".espera-qr-otra");
   if (img) img.hidden = estado !== "listo";
+  seAgranda(img, "seguir");
   if (pie) pie.hidden = estado !== "listo";
   if (linea) {
     linea.hidden = estado === "listo";

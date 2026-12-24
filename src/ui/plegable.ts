@@ -9,8 +9,8 @@ export function initPlegables(): void {
 }
 
 /**
- * El resultado, con una sola acción principal y lo demás detrás de un pliegue: después del ganador queda Compartir con Otro
- * premio al lado (o Siguiente premio si quedan lugares de este sorteo) y una fila chica con En grande, Otro juego y WhatsApp.
+ * El resultado, con una sola acción principal y lo demás detrás de un pliegue: después del ganador queda Otro sorteo con Compartir
+ * al lado (o Siguiente premio si quedan lugares de este sorteo) y una fila chica con En grande, Otro juego y WhatsApp.
  * Todo lo que se usa poco va en Más, cada cosa como un botón con su ícono: usar otra lista, copiar el mensaje, el correo, ver el
  * registro, pasar a Oficial y opinar. La historia del nombre no va en la herramienta: vive en su página (historia.html), y un
  * párrafo sobre algo que no está pasando no se ofrece al terminar un sorteo.
