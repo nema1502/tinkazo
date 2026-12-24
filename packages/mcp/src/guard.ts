@@ -1,0 +1,158 @@
+import { nameKey } from "../../../src/ui/csv";
+import { badOption, problem } from "./problems";
+
+/**
+ * Lo que cuida que un sorteo no se repita hasta que guste.
+ *
+ * Una lista se sella una vez. Pedir lo mismo de nuevo contesta lo que ya salió, y pedir otro sorteo entre la misma gente necesita dos
+ * cosas: un motivo, que se sella con él, y que lo apruebe la persona. El motivo lo escribe el asistente, que es quien puede querer
+ * repetir: por eso nunca alcanza solo. Un segundo premio entre quienes quedan es un buen motivo, y va por el mismo camino.
+ *
+ * Esto frena a quien repite desde acá. No impide que alguien selle la misma lista desde otra cuenta o con otro programa: eso queda a
+ * la vista en la red, y el README lo dice.
+ */
+
+/** Quiénes están en una lista: por su nombre y por la fila del archivo, así no sirve sortear una vez por nombre y otra por correo. */
+export interface Crowd {
+  readonly names: ReadonlySet<string>;
+  readonly rows: ReadonlySet<string>;
+  /** Los nombres los escribió el asistente en el programa: ya los sabe. Los de un archivo, no. */
+  readonly written: boolean;
+}
+
+export interface PastDraw extends Crowd {
+  readonly id: string;
+  readonly what: string;
+}
+
+export interface Before {
+  readonly id: string;
+  readonly what: string;
+}
+
+/** Cuántas veces se sella la misma lista sin que lo apruebe la persona. */
+export const MAX_SAME_LIST = 1;
+/** Cuántos sorteos entran en una sesión, aprobados o no. */
+export const MAX_DRAWS = 10;
+const MIN_REASON = 8;
+export const MAX_REASON = 70;
+/** Preguntar por un nombre dice si está. Se puede con unos pocos, no con una guía de nombres. */
+export const MAX_LOOKUPS = 10;
+
+/** Los caracteres que no se ven, dan vuelta el texto o le dan órdenes a una terminal. */
+const HIDDEN = /[\p{Cc}\p{Cf}]/u;
+
+/**
+ * Un texto que escribe el asistente y que la persona va a leer para decir que sí. Con un carácter de control podría borrar la pantalla
+ * de su terminal y mostrarle otra cosa.
+ */
+export function visibleText(text: unknown, option: string): string {
+  const clean = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+  if (HIDDEN.test(clean)) throw badOption(`${option} has characters that cannot be seen.`, "Write it with plain letters, numbers and signs.");
+  return clean;
+}
+
+/** Lo mismo con lo que llega de la red o de un archivo, que lo pudo escribir cualquiera: se le saca y se sigue. */
+export const plain = (text: string): string => text.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+
+const mostlyTheSame = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
+  const smaller = Math.min(a.size, b.size);
+  if (!smaller) return false;
+  let common = 0;
+  for (const x of a) if (b.has(x)) common++;
+  return common * 2 >= smaller;
+};
+
+/** Si dos listas son la misma gente: coinciden en la mitad o más de la más corta. */
+export const sameCrowd = (a: Crowd, b: Crowd): boolean => mostlyTheSame(a.names, b.names) || mostlyTheSame(a.rows, b.rows);
+
+export class RepeatGuard {
+  private readonly past: PastDraw[] = [];
+  private readonly asked = new Set<string>();
+  private turn: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly maxDraws = MAX_DRAWS) {}
+
+  /** De a uno: dos sellos pedidos a la vez se verían los dos como el primero. */
+  oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+    const mine = this.turn.then(work, work);
+    this.turn = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /**
+   * Los sorteos que ya se hicieron entre esta gente. Es la misma gente si coincide en la mitad o más de la lista más corta: así no
+   * sirve cambiar un nombre, sumar a alguien o partir la lista. `elsewhere` son los sellos de esta lista exacta que ya están en la red.
+   */
+  before(crowd: Crowd, elsewhere: readonly Before[]): Before[] {
+    const found = new Map<string, Before>();
+    for (const p of this.past) if (sameCrowd(crowd, p)) found.set(p.id, { id: p.id, what: p.what });
+    for (const e of elsewhere) if (!found.has(e.id)) found.set(e.id, { id: e.id, what: e.what });
+    return [...found.values()];
+  }
+
+  /** Antes de sellar uno más. `onTheWay` son los que se mandaron y todavía no se sabe si entraron: también cuentan. */
+  room(onTheWay = 0): void {
+    if (this.past.length + onTheWay < this.maxDraws) return;
+    throw problem(
+      "too-many-draws",
+      `This session already sealed ${this.past.length + onTheWay} draws, and that is the most.`,
+      "Do not look for a way around it. Tell the person: they can open a new session if they really need more.",
+    );
+  }
+
+  add(draw: PastDraw): void {
+    if (!this.past.some((p) => p.id === draw.id)) this.past.push(draw);
+  }
+
+  lookup(name: string): void {
+    this.ask([name], () => badOption(`Only ${MAX_LOOKUPS} different names can be given chances in a session.`, "Ask the person to add a column with the entries to the file, and pass entries with its name."));
+  }
+
+  /**
+   * Antes de comparar nombres que escribió el asistente con una lista que no vio. "Ya se sorteó" también dice que están, así que salen
+   * de la misma cuenta que las chances. Los que ya sabe no cuentan: los que salieron, y los de un sorteo que escribió él.
+   */
+  lookupWritten(names: Iterable<string>, cameOut: ReadonlySet<string>): void {
+    const known = (n: string): boolean => cameOut.has(n) || this.past.some((p) => p.written && p.names.has(n));
+    this.ask(
+      [...names].filter((n) => !known(n)),
+      () => badOption(`Only ${MAX_LOOKUPS} names written in a program can be compared with the lists of this session.`, "Save the names in a file of the folder, one per line, and read it with tinkazo.list()."),
+    );
+  }
+
+  /** Si hay un sorteo entre gente de un archivo: sus nombres el asistente no los sabe. */
+  get holdsHidden(): boolean {
+    return this.past.some((p) => !p.written);
+  }
+
+  /** Todos o ninguno: un pedido que no entra no gasta la cuenta de los que siguen. */
+  private ask(names: readonly string[], tooMany: () => Error): void {
+    const fresh = new Set(names.filter((n) => !this.asked.has(n)));
+    if (!fresh.size) return;
+    if (this.asked.size + fresh.size > MAX_LOOKUPS) throw tooMany();
+    for (const n of fresh) this.asked.add(n);
+  }
+}
+
+export const listed = (draws: readonly Before[]): string => draws.map((d) => `number ${d.id}, "${plain(d.what)}"`).join(" and ");
+
+export function readReason(reason: unknown): string | undefined {
+  if (reason === undefined) return undefined;
+  const text = visibleText(reason, "reason");
+  if (text.length < MIN_REASON || text.length > MAX_REASON) {
+    throw badOption(`reason has to say why, in ${MIN_REASON} to ${MAX_REASON} characters.`, 'For example reason: "second prize, without the first winner".');
+  }
+  return text;
+}
+
+/** El motivo se sella con el sorteo: quien abre el comprobante ve que hubo otro antes, y por qué. */
+export const withReason = (what: string, times: number, reason: string, language: "es" | "en"): string => `${what} (${language === "es" ? "sorteo" : "draw"} ${times + 1}: ${reason})`;
+
+/** Si un texto sellado es este mismo pedido, con el mismo motivo o sin ninguno. La página le suma una palabra adelante a un orden. */
+export function sameText(sealed: string, what: string, reason: string | undefined): boolean {
+  const s = nameKey(sealed);
+  const w = nameKey(what);
+  if (reason === undefined) return s === w || s === `turnos: ${w}` || s === `turns: ${w}`;
+  return s.includes(w) && s.endsWith(`: ${nameKey(reason)})`);
+}

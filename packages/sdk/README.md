@@ -1,0 +1,78 @@
+# tinkazo
+
+Draws anyone can check. You seal the list on [Stellar](https://stellar.org), a public number that does not exist yet decides, and you get the winners and a receipt that anyone can open.
+
+[En español](README.es.md)
+
+```js
+import { Tinkazo } from "tinkazo";
+
+const tinkazo = await Tinkazo.connect({ network: "testnet" });
+const sealed = await tinkazo.seal({ what: "2 places at the workshop", people: ["Ana", "Beto", "Nora", "Hugo"], winners: 2 });
+const { winners, receipt } = await sealed.draw(); // about a minute
+
+console.log(winners); // [{ place: 1, name: "..." }, { place: 2, name: "..." }]
+console.log(receipt); // the link anyone can open to check it
+```
+
+No account and no key: on the test network it creates a throwaway one.
+
+**Permitted use:** entering is free, and so is having more entries. Do not use it for a draw where people pay to be in or to have more chances.
+
+## Install
+
+It is not on npm yet, so a package with this name there is not ours. Build it from this repository, with Node 24 and pnpm 11:
+
+```bash
+git clone https://github.com/nema1502/tinkazo.git
+cd tinkazo
+pnpm install
+pnpm --filter "./packages/sdk" build
+```
+
+Then, in your project:
+
+```bash
+npm install /path/to/tinkazo/packages/sdk
+```
+
+Your project needs Node 22.12 or later.
+
+## What it does
+
+| | |
+| --- | --- |
+| `Tinkazo.connect({ network, signer, language })` | Gets ready to seal |
+| `tinkazo.seal({ what, people, winners })` | Closes the list. Nobody can change it after this |
+| `sealed.draw()` | Waits for the number, records the result and gives you the winners |
+| `tinkazo.resume(receipt)` | Picks up a sealed draw after a restart. Save `sealed.receipt` for this |
+| `tinkazo.earlier(people)` | Recent draws of this same list, whoever sealed them |
+| `Tinkazo.verify(receipt)` | Checks a receipt against the network. Needs no account |
+
+`seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice. To give someone more entries, pass `{ name: "Ana", entries: 3 }`: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`.
+
+Every error has a stable `code`, a `message` and a `fix` that says what to do. None of them carries a name from your list. If the network fails once the seal was sent, the code is `seal-unconfirmed` and `details.transaction` lets you pick it up with `resume(transaction, { people })`: do that before sealing again, or there will be two draws.
+
+To sign with your own account, pass `signer: keySigner(process.env.STELLAR_SECRET)` or a Stellar wallet as it is.
+
+## Examples
+
+- [Node](examples/node.mjs), a whole draw in one file
+- [A web page](examples/web.html), with no build tools
+- [A server](examples/server.mjs), to put draws inside your own service
+
+## What it does not do
+
+- **It does not seal on the main network.** Only on the test network, which is erased from time to time, and its draws with it. Do not promise a real prize with one.
+- **It does not know if your list is right.** It proves the list was closed before the number existed and that the winners come from that number. Not that everyone was on it, and not that the prize was given.
+- **It does not stop you from drawing again.** Another draw of the same list stays visible in your account, and `earlier()` finds it among the latest 98 draws. A list with one more person is another list.
+- **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. The link carries all the names, so share it with whoever may see them.
+- **It does not go past 32 places** in one draw, counting alternates, nor past 5000 entries.
+- **The page at tinkazo.app shows alternates as winners.** It puts everyone who came out in one list, and in the message it helps you share. The text of the draw says where the winners end. Announce with `result.winners`.
+- **It does not mix more entries with several different winners yet.** That page would show as winners people who are not, so `seal()` says no.
+
+## How it works
+
+The list is turned into a fingerprint (SHA-256) and sealed in a contract together with a future round of [drand](https://drand.love), a public source of random numbers. When the round comes out, the contract checks its signature and picks the places. Anyone can do the math again. The details are in [the protocol](../../docs/protocolo.md), in Spanish.
+
+MIT

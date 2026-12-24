@@ -13,7 +13,7 @@
 #     cantidad de partes es el largo de la lista `parte`; el `n` sale de `strategy.job-total`,
 #     así que cambiar la cantidad es agregar o quitar un número ahí. Una parte que falla no
 #     corta a las demás (`fail-fast: false`): se ven todas las fallas en una sola corrida.
-#   - `calidad`: tipos (los del sitio y los de cada servicio de `workers/`), construcción y
+#   - `calidad`: tipos (los del sitio, los de cada servicio de `workers/` y los paquetes), construcción y
 #     las tres comprobaciones (fuentes de las tarjetas, español neutral y páginas de lectura).
 #   - `sala`: la prueba local del servicio de la sala, solo si el cambio toca `workers/sala`.
 #     Si no lo toca, termina en verde sin correrla.
@@ -161,6 +161,14 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fallo"
+      # Los paquetes de packages/ (issue 820): sus tipos, y lo armado como lo recibe quien lo instala. Se importa, el servidor
+      # contesta por la entrada y la salida estándar, y nada sale a la red. Sus pruebas corren en `pruebas`, con las demás,
+      # contra una red de mentira (packages/pruebas/red-de-mentira.ts).
+      - name: Los paquetes, armados
+        run: |
+          pnpm --fail-if-no-match --filter "./packages/*" typecheck
+          pnpm --fail-if-no-match --filter "./packages/*" build
+          node packages/check-built.mjs
       # Patrocinio a medias: la carpeta de la llave y lo que comparte con el sitio sin ningún error de tipos, y el resto
       # del portero sin errores que no tenía antes de la llave, comparados por archivo, código y texto
       # (workers/patrocinio/tipos-llave.mjs).
