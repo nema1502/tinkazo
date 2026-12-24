@@ -110,7 +110,10 @@ const EXITOS = {
   pago: ["ok", "pendiente"],
   // `ok`: el cupón y la venta; `solo-cupon`: la venta cerrada (en pausa o fuera del piloto); `nada`: sin los cupones ni los pagos.
   // `bolsa` (#570): el cupón y la venta, con la bolsa única de la persona y de su cuenta de antes.
-  comprado: ["ok", "solo-cupon", "nada", "bolsa"],
+  // `permiso` (issue 850): además atiende el permiso por horas.
+  comprado: ["ok", "solo-cupon", "nada", "bolsa", "permiso"],
+  // `ok`: el permiso quedó abierto en la cuenta. `enviado`: la red lo tomó y todavía no entró.
+  permiso: ["ok", "enviado"],
   // `sin-cuentas`: unida una cuenta de antes que todavía no tiene dirección.
   unir: ["ok", "sin-cuentas"],
 };
@@ -345,7 +348,9 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false, s
         return { estado: 200, cuerpo: { orden: ordenFalsa(pedido, t) } };
       }
       case "comprado":
-        return { estado: 200, cuerpo: { cupon: caso !== "nada", venta: caso === "ok" || caso === "bolsa", ...(caso === "bolsa" ? { bolsa: true } : {}) } };
+        return { estado: 200, cuerpo: { cupon: caso !== "nada", venta: caso === "ok" || caso === "bolsa" || caso === "permiso", ...(caso === "bolsa" ? { bolsa: true } : {}), ...(caso === "permiso" ? { permiso: true } : {}) } };
+      case "permiso":
+        return { estado: 200, cuerpo: { estado: caso === "enviado" ? "enviado" : "abierto", hash: HASH_A } };
       case "pago":
         return caso === "pendiente"
           ? { estado: 200, cuerpo: { pagada: false, recibido: "0", total: "5", minimo: "4.75" } }

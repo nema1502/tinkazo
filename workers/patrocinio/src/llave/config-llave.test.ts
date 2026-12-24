@@ -99,7 +99,7 @@ describe("las reglas de LLAVE, LLAVE_MAINNET y LLAVE_PRUEBA", () => {
   it("sin LLAVE no se prende en ninguna red, aunque estén las otras dos, y nada se lee", () => {
     conDesplegadorPrincipal();
     for (const env of [principal({ LLAVE_MAINNET: "1", LLAVE_PRUEBA: "1" }), prueba({ LLAVE_MAINNET: "1", LLAVE_PRUEBA: "1" })]) {
-      expect(leerConfigLlave(env)).toEqual({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, falta: [], renta: null, faltaRenta: [] });
+      expect(leerConfigLlave(env)).toEqual({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, permiso: false, falta: [], renta: null, faltaRenta: [] });
     }
   });
 

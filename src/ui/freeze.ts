@@ -1112,6 +1112,7 @@ export function refreshFreezeLabel(): void {
   pintarLaTeclaDeSiempre();
   // Con la cuenta de quien ya salió en otra pestaña no se sella (#718): la tecla y su línea lo dicen antes del toque, con lo que sigue.
   if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") pintarLaTeclaCerrada(document.getElementById("btn-freeze"), currentSession()?.address, getLang() === "en" ? "en" : "es");
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") llaveDelSello?.avisarQuePideLaHuella($<HTMLButtonElement>("btn-freeze"));
 }
 
 /** Lo de `refreshFreezeLabel`, para la tecla de cualquier cuenta. */

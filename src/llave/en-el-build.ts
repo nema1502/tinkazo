@@ -11,6 +11,7 @@
  *   la cuenta escrita en la fila de la red principal, esa misma (en ejecución, otra deja la llave apagada).
  * - Con `1`, el desplegador de la red principal tiene que estar escrito en su fila (`fila-principal.ts`, desde el 16 de
  *   diciembre de 2026). Si alguien la vuelve a dejar en hueco, el armado frena: el módulo viajaría con la llave apagada.
+ * - `VITE_PERMISO` (el permiso por horas, issue 850) vale `1` o nada, y solo con la llave prendida.
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni con `import()`.
  * - Con la llave apagada ningún trozo trae un módulo de `src/llave/` que no sea de la puerta (los archivos chicos que la
  *   herramienta puede importar sin el módulo). Prendida, lo que `index.html` baja al abrir tampoco: el módulo se baja con
@@ -74,6 +75,12 @@ export function problemasDeLaLlave(env: EntornoDelArmado, desplegadorPrincipal: 
   }
   if (llave === "prueba" && (env["VERCEL_ENV"] ?? "").trim() !== "") {
     problemas.push("VITE_LLAVE=prueba no se arma en Vercel, ni en una publicación de producción ni en una vista previa: la llave de la red de prueba vive solo en local.");
+  }
+  const permiso = env["VITE_PERMISO"] ?? "";
+  if (!LLAVE_APAGADA.includes(permiso) && permiso !== "1") {
+    problemas.push("VITE_PERMISO vale vacía, 0 o false (apagada) o 1. Otro valor frena el armado.");
+  } else if (permiso === "1" && !llaveEnElArmado(env)) {
+    problemas.push("VITE_PERMISO=1 pide la llave (VITE_LLAVE): el permiso por horas es de la cuenta de este camino, y sin ella no hace nada.");
   }
   // Apagada, el armado es el de siempre: no se mira nada más.
   if (!llaveEnElArmado(env)) return problemas;

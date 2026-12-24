@@ -32,6 +32,7 @@ const h = vi.hoisted(() => {
     moduloDeLaLlave: () => ({
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {

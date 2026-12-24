@@ -4,7 +4,8 @@
  */
 import { TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { cuentaNacida } from "../../../../src/llave/ayuda-de-pruebas";
+import { cuentaNacida, reglaDePermiso } from "../../../../src/llave/ayuda-de-pruebas";
+import { MARGEN_DE_UN_NODO_ATRASADO_LEDGERS, VIDA_DEL_PERMISO_LEDGERS } from "../../../../src/llave/permiso";
 import { ErrorDeRed } from "../red";
 import { type CuentaParaControlar, controlEnVivo } from "./control-vivo";
 import { claveDeCodigo, claveDeDato } from "./crear-prueba";
@@ -15,13 +16,13 @@ const ANA = passkeyDePrueba("control-ana");
 const BETO = passkeyDePrueba("control-beto");
 const NACIDA = cuentaNacida(FILA, ANA.llave, ANA.credencial);
 const CUENTA = NACIDA.cuenta;
-const ESPERADA: CuentaParaControlar = { cuenta: CUENTA, passphrase: FILA.passphrase, codigoCuenta: FILA.codigoCuenta, verificador: FILA.verificador, llave: ANA.llave, credencial: ANA.credencial };
+const ESPERADA: CuentaParaControlar = { cuenta: CUENTA, passphrase: FILA.passphrase, codigoCuenta: FILA.codigoCuenta, verificador: FILA.verificador, contrato: FILA.contrato, verificadorPermiso: FILA.verificadorPermiso, llave: ANA.llave, credencial: ANA.credencial };
 const LEDGER = 2_000_000;
 
 type Lectura = { tipo: "bien"; retorno: string; archivada?: boolean; codigo?: string } | { tipo: "error"; detalle: string; codigoContrato?: number } | { tipo: "sin-red" };
 
 /** Una red de mentira con lo que contesta de cada lectura. */
-function red(o: { instancia?: string | null | "sin-red"; vive?: number | null; cantidad?: Lectura; regla?: Lectura } = {}) {
+function red(o: { instancia?: string | null | "sin-red"; vive?: number | null; cantidad?: Lectura; regla?: Lectura; permiso?: string } = {}) {
   const datos = (l: { archivada?: boolean; codigo?: string }) => {
     const instancia = claveDeDato(CUENTA);
     const codigo = claveDeCodigo(l.codigo ?? FILA.codigoCuenta);
@@ -48,6 +49,8 @@ function red(o: { instancia?: string | null | "sin-red"; vive?: number | null; c
       const tx = TransactionBuilder.fromXDR(x, FILA.passphrase);
       const op = "operations" in tx ? tx.operations[0] : undefined;
       const funcion = op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract" ? String(op.func.invokeContract.functionName) : "";
+      const id = op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract" ? op.func.invokeContract.args[0] : undefined;
+      if (o.permiso !== undefined && id?.type === "scvU32" && id.u32 === 1) return simular({ tipo: "bien", retorno: o.permiso });
       return simular(funcion === "get_context_rules_count" ? (o.cantidad ?? { tipo: "bien", retorno: NACIDA.cantidad }) : (o.regla ?? { tipo: "bien", retorno: NACIDA.regla }));
     },
   };
@@ -73,6 +76,15 @@ describe("el control en vivo en el portero", () => {
 
   it("una prueba de contenido distinto manda aunque otra lectura no conteste", async () => {
     expect(await controlEnVivo(red({ instancia: "sin-red", cantidad: { tipo: "bien", retorno: xdr.ScVal.scvU32(3).toXdr("base64") } }), ESPERADA)).toEqual({ estado: "alterada", motivo: "otra-regla" });
+  });
+
+  it("un permiso con un vencimiento que Tinkazo nunca pone es otra regla, y uno de los nuestros visto por un nodo atrasado no", async () => {
+    const dos: Lectura = { tipo: "bien", retorno: xdr.ScVal.scvU32(2).toXdr("base64") };
+    const con = (vence: number) => controlEnVivo(red({ cantidad: dos, permiso: reglaDePermiso(FILA, { regla: 1, llave: new Uint8Array(32).fill(7), vence }) }), ESPERADA);
+    const tope = LEDGER + VIDA_DEL_PERMISO_LEDGERS + 60 + MARGEN_DE_UN_NODO_ATRASADO_LEDGERS;
+    expect(await con(0xffffffff)).toEqual({ estado: "alterada", motivo: "otra-regla" });
+    expect(await con(tope + 1)).toEqual({ estado: "alterada", motivo: "otra-regla" });
+    expect(await con(tope)).toMatchObject({ estado: "ok", permisos: [{ regla: 1, vence: tope }] });
   });
 
   it("archivada no es alterada: por su vida vencida, o sin instancia con la simulación que la marca", async () => {

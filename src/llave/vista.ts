@@ -13,6 +13,7 @@ import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import { vistaDelPermiso, type PantallaDelPermiso } from "./permiso-vista";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
@@ -85,7 +86,9 @@ export type Pantalla =
    * Ya no uso este aparato (el panel de la cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio:
    * no conectó y se prueba de nuevo, o escribirnos).
    */
-  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda" };
+  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda" }
+  /** Dar el permiso por horas (issue 850), solo con `VITE_PERMISO`: ver `permiso-vista.ts`. */
+  | PantallaDelPermiso;
 
 /** Lo que hace cada botón. `cerrar`: Ahora no que solo cierra, sin anotar nada ni pasar a otra forma de sellar (#694). */
 export type Accion =
@@ -100,7 +103,8 @@ export type Accion =
   | "sellar"
   | "recibir"
   | "ya-la-borre"
-  | "buscar-otra-vez";
+  | "buscar-otra-vez"
+  | "dar-permiso";
 
 export interface Boton {
   accion: Accion;
@@ -380,6 +384,8 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fase === "ayuda")
         return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
       return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
+    case "permiso":
+      return import.meta.env.VITE_PERMISO === "1" ? vistaDelPermiso(pantalla, idioma, aparato, tx("llAhoraNo"), tx("llProbarDeNuevo")) : base;
   }
 }
 

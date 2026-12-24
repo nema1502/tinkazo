@@ -108,6 +108,7 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   orden: { producto: "p10" },
   pago: { orden: "ABCD2345" },
   comprado: null,
+  permiso: { cuenta: C, func: "AAAA", auth: "AAAA" },
 };
 
 let ipDePrueba = 0;
@@ -169,9 +170,42 @@ describe("con la llave apagada, /v1/llave/* contesta lo de hoy", () => {
   }
 });
 
+/** La llave prendida con el permiso por horas (issue 850), que nace apagado. */
+const CON_PERMISO = { ...PRUEBA_LOCAL, LLAVE_PERMISO: "1" };
+
+describe("el permiso por horas (ruta 15), que nace apagado", () => {
+  it("sin LLAVE_PERMISO su ruta contesta byte a byte lo mismo que una que no existe, y nada llega al objeto", async () => {
+    for (const env of [PRUEBA_LOCAL, { ...PRUEBA_LOCAL, LLAVE_PERMISO: "0" }, { ...PRUEBA_LOCAL, LLAVE_PERMISO: "si" }]) {
+      const m = montar(env);
+      const noExiste = await correr(m, pedido("otra"));
+      expect(noExiste).toMatchObject({ estado: 404, cuerpo: { motivo: "no-existe" } });
+      for (const x of [{}, { sesion: null }, { texto: "{" }, { metodo: "GET" }]) expect(await correr(m, pedido("permiso", x)), JSON.stringify(x)).toEqual(x.metodo ? { ...noExiste } : noExiste);
+      expect(m.espia).not.toHaveBeenCalled();
+      // Y si le llegara al objeto, tampoco.
+      expect(await m.objeto.llave({ ruta: "permiso", pedido: CUERPOS.permiso as never, sesion: SESION, anfitrion: "127.0.0.1", ip: "1.2.3.4" })).toEqual({ estado: 404, cuerpo: { motivo: "no-existe" } });
+    }
+  });
+
+  it("lo que se atiende dice permiso solo prendido y solo a quien lo pregunta: un sitio de antes no lo entendería", async () => {
+    olvidarLoCompradoDelNodo();
+    const prendido = montar(CON_PERMISO);
+    const sinPreguntar = await correr(prendido, pedido("comprado"));
+    expect(sinPreguntar.cuerpo).toEqual({ cupon: false, venta: false });
+    expect((await correr(prendido, pedido("comprado", { consulta: "?permiso=1" }))).cuerpo).toEqual({ cupon: false, venta: false, permiso: true });
+    // Con el interruptor en caliente se apaga sin desplegar: ni se ofrece ni se abre.
+    olvidarLoCompradoDelNodo();
+    prendido.sql.exec("INSERT INTO ajustes (clave, valor, cambiado) VALUES ('llave_permiso', '1', 0) ON CONFLICT(clave) DO UPDATE SET valor = '1'");
+    expect((await correr(prendido, pedido("comprado", { consulta: "?permiso=1" }))).cuerpo).toEqual({ cupon: false, venta: false });
+    expect(await correr(prendido, pedido("permiso"))).toMatchObject({ estado: 503, cuerpo: { motivo: "apagado", detalle: "pausa" } });
+    olvidarLoCompradoDelNodo();
+    expect((await correr(montar(PRUEBA_LOCAL), pedido("comprado", { consulta: "?permiso=1" }))).cuerpo).toEqual({ cupon: false, venta: false });
+    olvidarLoCompradoDelNodo();
+  });
+});
+
 describe("con la llave prendida", () => {
   it("cada ruta contesta según el contrato y con su CORS, todas desde su manejador", async () => {
-    const m = montar(PRUEBA_LOCAL);
+    const m = montar(CON_PERMISO);
     for (const ruta of NOMBRES_DE_RUTAS) {
       const r = await correr(m, pedido(ruta));
       expect(problemaDeRespuesta(ruta, r.estado, r.cuerpo), `${ruta} ${JSON.stringify(r.cuerpo)}`).toBeNull();
@@ -250,7 +284,7 @@ describe("con la llave prendida", () => {
   });
 
   it("si las tablas de la llave no se pudieron crear: 503 apagado tablas-llave, y el portero de hoy sigue", async () => {
-    const m = montar(PRUEBA_LOCAL, sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sellos_llave/));
+    const m = montar(CON_PERMISO, sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sellos_llave/));
     for (const ruta of NOMBRES_DE_RUTAS) {
       const r = await correr(m, pedido(ruta));
       // El desafío no llega al objeto ni escribe: se emite igual, y lo que lo usa contesta el 503.
@@ -279,7 +313,7 @@ describe("con la llave prendida", () => {
 
   it("si no se pudo sumar uso.titular o derechos.pagador: 503 apagado tablas-llave, y el portero de hoy sigue", async () => {
     for (const falla of [/^ALTER TABLE uso ADD COLUMN titular/, /^ALTER TABLE derechos ADD COLUMN pagador/]) {
-      const m = montar(PRUEBA_LOCAL, sqlQueFallaEn(falla));
+      const m = montar(CON_PERMISO, sqlQueFallaEn(falla));
       for (const ruta of NOMBRES_DE_RUTAS) {
         const r = await correr(m, pedido(ruta));
         if (ruta === "desafio") expect(r.estado).toBe(200);

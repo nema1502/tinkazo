@@ -7,8 +7,9 @@
 # el que docs/deployments.md manda extenderlas, si alguna falta o está archivada, si no se
 # pudo leer qué código corre el contrato, o si no pudo preguntarle a la red. Lo de la
 # passkey alarma recién cuando la llave está prendida en la red principal (su desplegador
-# escrito en src/llave/fila-principal.ts): mientras no, se muestra como información. El
-# guion no extiende nada: solo avisa. Que falle es
+# escrito en src/llave/fila-principal.ts): mientras no, se muestra como información. Lo
+# mismo el verificador del permiso por horas y su código, hasta que VITE_PERMISO esté
+# prendida. El guion no extiende nada: solo avisa. Que falle es
 # el aviso: GitHub manda un correo por la corrida fallida a quien editó el `cron` por
 # última vez, sin depender de ninguna laptop prendida. Mientras nadie extienda, vuelve a
 # fallar cada día: es un recordatorio, no un ruido, porque a los 60 días todavía sobra

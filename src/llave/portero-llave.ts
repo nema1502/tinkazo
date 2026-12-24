@@ -2,7 +2,7 @@
  * El cliente de las rutas de la llave (`/v1/llave/*`). Cada respuesta se valida con el contrato (`problemaDeRespuesta`): lo
  * que no es del contrato no se toma por bueno.
  *
- * Lo que manda a la red (crear y sellar) tiene una regla más: un corte, un tiempo vencido, un 500 o cualquier respuesta que no
+ * Lo que manda a la red (crear, sellar y el permiso por horas) tiene una regla más: un corte, un tiempo vencido, un 500 o cualquier respuesta que no
  * es del contrato se trata como que la transacción PUDO haber salido (`incierto`). Antes de repetir se pregunta el estado
  * (ruta 3 para crear, ruta 9 para sellar), nunca se repite a ciegas. Este cliente no repite nada solo: quien llama decide con
  * `resolverSelloIncierto` y `buscarLlaveEnElEstado`.
@@ -18,6 +18,7 @@ import {
   type LlaveDeEstado,
   type Motivo,
   type PedidoCrear,
+  type PedidoPermiso,
   type PedidoSellar,
   type Proposito,
   type RespuestaComprado,
@@ -54,7 +55,7 @@ export interface OpcionesDelCliente {
 export const TOPE_DE_LA_PREGUNTA_MS = 3_000;
 
 /** Las rutas que mandan una transacción a la red. */
-const MANDAN: ReadonlySet<RutaLlave> = new Set(["crear", "sellar"]);
+const MANDAN: ReadonlySet<RutaLlave> = new Set(["crear", "sellar", "permiso"]);
 
 export interface ClientePortero {
   desafio(proposito: Proposito): Promise<RespuestaDelPortero<"desafio">>;
@@ -65,7 +66,8 @@ export interface ClientePortero {
   crear(pedido: PedidoCrear, sesion?: string): Promise<RespuestaDelPortero<"crear">>;
   perdida(token: string, cuenta: string): Promise<RespuestaDelPortero<"perdida">>;
   cerrarSesiones(sesion: string): Promise<RespuestaDelPortero<"cerrar-sesiones">>;
-  sellar(pedido: PedidoSellar): Promise<RespuestaDelPortero<"sellar">>;
+  /** `sesion` solo con un sello firmado con el permiso por horas (issue 850): el portero la pide además de esa firma. */
+  sellar(pedido: PedidoSellar, sesion?: string): Promise<RespuestaDelPortero<"sellar">>;
   sello(cuenta: string, nonce: string): Promise<RespuestaDelPortero<"sello">>;
   /** Une la cuenta de antes (la del proveedor, por su token) con la persona de la sesión propia. */
   unir(sesion: string, pollar: string): Promise<RespuestaDelPortero<"unir">>;
@@ -81,6 +83,13 @@ export interface ClientePortero {
    * `topeMs` (`TOPE_DE_LA_PREGUNTA_MS` sin decir nada).
    */
   conoceLoComprado(topeMs?: number): Promise<RespuestaComprado | "no-se-sabe">;
+  /** Abrir o renovar el permiso por horas (ruta 15), ya firmado con la passkey. */
+  permiso(sesion: string, pedido: PedidoPermiso): Promise<RespuestaDelPortero<"permiso">>;
+  /**
+   * Si este portero atiende hoy el permiso por horas (la ruta 14 con `?permiso=1`). `no-se-sabe` si no contestó a tiempo, si está
+   * en pausa o si no se entendió: no es un no, y se puede volver a preguntar.
+   */
+  atiendeElPermiso(topeMs?: number): Promise<boolean | "no-se-sabe">;
 }
 
 export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
@@ -95,8 +104,8 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     const incierto = (detalle: string): RespuestaDelPortero<R> => (manda ? { tipo: "incierto", detalle } : { tipo: "sin-respuesta", detalle });
     const cabeceras: Record<string, string> = { ...(o.cabeceras ?? {}) };
     if (def.metodo === "POST") cabeceras["Content-Type"] = "application/json";
-    // La sesión opcional (crear) va solo si se la pasa.
-    if (def.sesion === true || (def.sesion === "opcional" && x.sesion !== undefined)) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
+    // La sesión opcional (crear) y la de sellar con el permiso van solo si se las pasa.
+    if (def.sesion === true || (def.sesion !== false && x.sesion !== undefined)) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
     const consulta = x.consulta ? `?${new URLSearchParams(x.consulta).toString()}` : "";
     // El plazo cubre el pedido y la lectura del cuerpo (`plazo.ts`: sin AbortSignal.timeout, que Safari viejo no trae).
     const plazo = plazoDe(x.topeMs ?? topeMs);
@@ -141,7 +150,13 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     crear: (pedido, sesion) => pedir("crear", { cuerpo: pedido, ...(sesion !== undefined ? { sesion } : {}) }),
     perdida: (token, cuenta) => pedir("perdida", { cuerpo: { token, cuenta } }),
     cerrarSesiones: (sesion) => pedir("cerrar-sesiones", { sesion, cuerpo: {} }),
-    sellar: (pedido) => pedir("sellar", { cuerpo: pedido }),
+    sellar: (pedido, sesion) => pedir("sellar", { cuerpo: pedido, ...(sesion !== undefined ? { sesion } : {}) }),
+    permiso: (sesion, pedido) => pedir("permiso", { sesion, cuerpo: pedido }),
+    async atiendeElPermiso(tope = TOPE_DE_LA_PREGUNTA_MS) {
+      const r = await pedir("comprado", { topeMs: tope, consulta: { permiso: "1" } });
+      if (r.tipo === "ok") return r.cuerpo.permiso === true;
+      return r.tipo === "error" && r.motivo === "no-existe" ? false : "no-se-sabe";
+    },
     sello: (cuenta, nonce) => pedir("sello", { consulta: { cuenta, nonce } }),
     unir: (sesion, pollar) => pedir("unir", { sesion, cuerpo: { pollar } }),
     cupon: (sesion, cupon) => pedir("cupon", { sesion, cuerpo: { cupon } }),

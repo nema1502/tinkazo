@@ -13,6 +13,8 @@ export const FILA_DE_PRUEBA: Readonly<RedDeLlave> = /* @__PURE__ */ Object.freez
   codigoCuenta: CODIGO_CUENTA,
   // El verificador WebAuthn publicado por el kit para la red de prueba (el mismo de la prueba de la llave).
   verificador: "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
+  // El verificador Ed25519 del permiso por horas, comprobado en la red el 24 de diciembre de 2026 (su código, en `red-base.ts`).
+  verificadorPermiso: "CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4",
   // Hueco: la red de prueba se reinicia y cada corrida local crea el suyo (llega por su variable, ver `desplegadorDe`).
   desplegador: null,
 });

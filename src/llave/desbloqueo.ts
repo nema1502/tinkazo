@@ -96,7 +96,7 @@ export interface DependenciasDelToque {
    * cambia nada del sello.
    */
   alPedirDesbloqueo?: () => void;
-  /** La persona ya desbloqueó (antes de firmar y mandar): la pantalla pasa de Desbloqueá para sellar a lo de siempre. */
+  /** La persona ya desbloqueó (antes de firmar y mandar): la pantalla pasa de esperar la huella a lo de siempre. */
   alDesbloquear?: () => void;
   /**
    * La entrada firmada y comprobada, justo antes de mandarla por primera vez: la pantalla la guarda (`pendiente.ts`) para que
@@ -192,6 +192,11 @@ async function despuesDelDesbloqueo(
   );
   if (!comprobada.ok) return { tipo: "no-se-comprobo", motivo: comprobada.motivo };
   const sello: SelloFirmado = { cuenta: p.cuenta.cuenta, func: armado.func.toXdr("base64"), auth: firmada.toXdr("base64"), nonce: String(armado.nonce), vence, ronda };
+  return guardarYMandar(sello, deps);
+}
+
+/** Un sello firmado y comprobado: se guarda antes de mandarlo y recién ahí sale. Lo usa también el permiso por horas (`permiso-sello.ts`). */
+export async function guardarYMandar(sello: SelloFirmado, deps: DependenciasDelToque): Promise<ResultadoDelToque> {
   // Guardada antes de mandar: si la pestaña muere en el medio, el toque siguiente pregunta antes de firmar otra.
   try {
     deps.antesDeMandar?.(sello);

@@ -25,6 +25,11 @@ export interface RedDeLlave {
   codigoCuenta: string;
   /** El verificador WebAuthn: la cuenta nace con un solo firmante `External(verificador, llave y credencial)`. */
   verificador: string;
+  /**
+   * El verificador Ed25519 publicado de la red: con él firma la llave del navegador del permiso por horas (`permiso.ts`). Los dos
+   * corren el mismo código, 60e8798db610bdaf3370d39ebda56ee1dc2c15ce1c3a9e28b528bfa24a06b477, inmutable y sin dueño.
+   */
+  verificadorPermiso: string;
   /** El desplegador propio de la red, o null si es un hueco, como en la de prueba (ver `desplegadorDe` en `desplegador.ts`). */
   desplegador: string | null;
 }

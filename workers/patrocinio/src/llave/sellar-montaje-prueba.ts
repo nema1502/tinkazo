@@ -5,7 +5,7 @@
  */
 import { Keypair, hash } from "@stellar/stellar-sdk/base";
 import { expect, vi } from "vitest";
-import { type PedidoSellar, aBase64url, problemaDeRespuesta } from "../../../../src/llave/contrato-portero";
+import { type PedidoPermiso, type PedidoSellar, aBase64url, problemaDeRespuesta } from "../../../../src/llave/contrato-portero";
 import { type DatosDelSello, rondaDelSello } from "../../../../src/llave/entrada";
 import { leerConfig } from "../config";
 import { Cupos, type Sql } from "../cupos";
@@ -51,12 +51,12 @@ export const BETO = `v1:${"b".repeat(64)}`;
 const texto = new TextEncoder();
 
 /** El objeto con su contexto de sellar, sin red. Lo usan también las otras pruebas del sello. */
-export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?: unknown } } = {}) {
+export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?: unknown }; permiso?: boolean } = {}) {
   vi.setSystemTime(T);
   const sql = o.sql ?? sqlDePrueba();
   const tablas = crearTablasDeLlave(sql);
   const cupos = new Cupos(sql);
-  const cfg = leerConfig(ENV_DE_SELLAR as never);
+  const cfg = leerConfig({ ...ENV_DE_SELLAR, ...(o.permiso ? { LLAVE_PERMISO: "1" } : {}) } as never);
   expect(cfg.llave.activa).toBe(true);
   let ahora = T;
   const reloj = () => ahora;
@@ -93,9 +93,15 @@ export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?:
     },
   };
   const deps = contexto.sellar as NonNullable<ContextoLlave["sellar"]>;
-  const llamar = async (pedido: PedidoSellar) => {
-    const r = await atenderLlaveEnElObjeto({ ruta: "sellar", pedido, sesion: null, anfitrion: "127.0.0.1", ip: "10.0.0.1" }, contexto);
+  const llamar = async (pedido: PedidoSellar, sesion: string | null = null) => {
+    const r = await atenderLlaveEnElObjeto({ ruta: "sellar", pedido, sesion, anfitrion: "127.0.0.1", ip: "10.0.0.1" }, contexto);
     expect(problemaDeRespuesta("sellar", r.estado, r.cuerpo), `${r.estado} ${JSON.stringify(r.cuerpo)}`).toBeNull();
+    return r;
+  };
+  /** Abrir o renovar el permiso por horas (ruta 15). */
+  const permiso = async (pedido: PedidoPermiso, sesion: string | null, ip = "10.0.0.1") => {
+    const r = await atenderLlaveEnElObjeto({ ruta: "permiso", pedido, sesion, anfitrion: "127.0.0.1", ip }, contexto);
+    expect(problemaDeRespuesta("permiso", r.estado, r.cuerpo), `${r.estado} ${JSON.stringify(r.cuerpo)}`).toBeNull();
     return r;
   };
   const consultar = async (cuenta: string, nonce: string) => {
@@ -141,6 +147,7 @@ export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?:
     deps,
     eventos,
     llamar,
+    permiso,
     consultar,
     cuentaDe,
     darSorteos,

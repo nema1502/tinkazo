@@ -329,6 +329,61 @@ La cabecera `Content-Security-Policy` de `vercel.json` (issue 485) dice de dónd
 - **Quién la cuida.** `scripts/lib/politica-de-guiones.mjs` la lee como el navegador. La prueba (`scripts/lib/politica-de-guiones.test.mjs`) frena si una ruta recibe más de una política, si `script-src` se abre, si la del botón de Google deja de repetir la general o llega a otra página, si en el código o en el kit de cuentas aparece una dirección que nadie clasificó, o si la política nombra algo que ya nadie usa. El armado (`politicaDeGuiones` en `vite.config.ts`) frena si un guion en línea de una página no tiene su hash. Si una variable con la dirección de un servicio (`VITE_CUENTA_URL`, el portero, los enlaces cortos) apunta a uno que la política no deja usar, frena la publicación de producción y avisa en las demás. `pnpm check:politica`, en la integración continua, mira el sitio armado con las bibliotecas tal como viajan. `pnpm audit:politica` lo recorre en Chrome con las cabeceras de `vercel.json` (`scripts/lib/servidor-vercel.mjs`) y exige cero bloqueos, que lo que tiene que frenarse se frene y que otro sitio no pueda meter la portada, la página del celular ni la verificación en un marco. Con `--out` deja además una captura de cada recorrido, y con `--solo cuenta` corre un sorteo entero con la cuenta de prueba, que deja un sello en la red de pruebas. Lo único que esas comprobaciones no ven es cómo junta Vercel las reglas: en cada vista previa que cambie `vercel.json`, `curl -sI <vista>/participar.html` y `curl -sI <vista>/` tienen que traer una sola `content-security-policy` cada una, las dos con el botón de Google, y `curl -sI <vista>/juegos.html`, la general.
 - **Para sumar un origen.** Si el sitio lo carga, va en la directiva que corresponde de cada regla. Si es solo un enlace o un texto, en `ORIGENES_QUE_NO_SE_CARGAN`, con su motivo. Si la dirección no está en el código porque la manda un servicio (una foto, un archivo), la prueba no puede avisar: hay que sumarla a la política y a `LO_QUE_LLEGA_CON_LOS_DATOS` al mismo tiempo que se la usa.
 
+### Una huella por evento (issue 850, construido y apagado)
+
+Con la llave de quien organiza (D-32) cada sello pide la huella, la cara o la clave del aparato. Lo que sigue la pide una sola vez, al abrir la herramienta, y deja un permiso que dura el evento. Está construido en el sitio y en el portero, y apagado en los dos (`VITE_PERMISO` y `LLAVE_PERMISO`): mientras tanto la tecla avisa antes del toque (`src/ui/huella.ts`).
+
+**Qué es el permiso.** Una segunda regla en la cuenta de contrato de la persona. La cuenta es la de OpenZeppelin, `stellar-accounts` 0.8.0, que ya trae todo lo necesario:
+
+- `add_context_rule(CallContract(contrato del sorteo), nombre, valid_until, [firmante], [])`. La regla vale solo para ese contrato y vence sola: con el ledger pasado de `valid_until` la cuenta la rechaza.
+- El firmante es `External(verificador Ed25519, llave pública)`. La llave nace en el navegador con WebCrypto, marcada como imposible de sacar (`extractable: false`), y se guarda en IndexedDB. Ni nuestro código la puede leer: solo pedirle que firme.
+- Agregarla o renovarla lo autoriza la propia cuenta, con la regla de siempre: esa es la única huella.
+- Después, cada `seal` lo firma esa llave sin preguntar. La firma elige su regla: en `AuthPayload` va el número de la nueva en lugar de `[0]`, y se firma el resumen que ata la cuenta, la regla y la transacción.
+
+**El verificador ya está publicado en las dos redes**, con el mismo código (`60e8798d…6b477`), sin dueño y sin datos propios. No hay que subir ninguno:
+
+| Red | Dirección | Vida que le quedaba el 23 de diciembre de 2026 |
+|---|---|---|
+| Principal | `CBOOZV2BK5OETGL4Q4KGEBESPRLJFN7DOFWDT7OZGLD7EQEZUVOWUEMC` | 38,5 días: hay que extenderla antes de usarlo. La mira el control de la renta (`scripts/lib/renta.mjs`), con la de su código |
+| Prueba | `CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4` | 178,6 días |
+
+**Qué navegadores pueden.** Ed25519 en WebCrypto está desde Chrome y Edge 137, Firefox 129 y Safari 17. Se prueba antes de ofrecerlo, generando una llave. Donde no está, o donde el navegador no guarda (una ventana privada), queda la huella en cada sello, como hoy.
+
+**Cuánto dura y cuánto cuesta.** Un ledger cierra cada 5,000 s (medido sobre 109.995 ledgers en las dos redes), así que 12 horas son 8.640 ledgers. Costos de red simulados el 23 de diciembre de 2026, sin mandar nada. Falta sumarles la comprobación de la firma y la comisión de inclusión:
+
+| Qué | Red principal | Red de prueba |
+|---|---|---|
+| Abrir el permiso | 0,1515 XLM, casi todo alquiler de tres entradas nuevas | 0,0215 XLM |
+| Renovar el vencimiento (`update_context_rule_valid_until`) | 0,0124 XLM | 0,0011 XLM (pagado) |
+| Cerrarlo (`remove_context_rule`) | 0,0119 XLM | 0,0123 XLM |
+
+Conviene abrirlo una vez por aparato y renovarlo en cada evento, sin cerrarlo: vencido no autoriza nada.
+
+**Dónde vive.** `src/llave/permiso.ts` es la parte pura y la usan los dos lados: arma la llamada, la vuelve a armar con lo leído y exige los mismos bytes, así el sitio y el portero nunca la entienden distinto. En el sitio, `permiso-aparato.ts` (la llave del navegador, en la base `tinkazo-permiso`), `permiso-pagina.ts` (mirar, dar, renovar y cortar), `permiso-sello.ts` (sellar con él, o con la huella si no alcanza), `permiso-vista.ts` y `permiso-textos.ts`. En el portero, `workers/patrocinio/src/llave/permiso.ts` y `lista-blanca-sello.ts`. Con `VITE_PERMISO` apagada nada de los archivos del sitio viaja en el armado.
+
+**El toque de Sortear con el permiso.** Firma la llave del navegador, sin ventana y sin pantalla nueva. Si el permiso falta, venció, el navegador no lo puede usar o el portero no lo acepta (`firma`, `sesion` o `no-permitida`), el mismo toque sigue con la huella de siempre. Solo pasa a la huella si es seguro que nada salió: con una respuesta en duda nunca firma otra vez, y pregunta por ese sello como cualquier otro. Un rechazo que con la huella sería igual (sin sorteos, un tope) se muestra tal cual.
+
+**Qué cambia en el servicio de comisiones.**
+
+- Una ruta nueva (`POST /v1/llave/permiso`) patrocina solo `add_context_rule` y `update_context_rule_valid_until`, y con esta forma exacta: la cuenta que ese servicio creó, el contrato oficial del sorteo, un único firmante con el verificador fijado, sin políticas y con vencimiento a 12 horas como mucho. Cualquier otra regla, firmante o política se rechaza antes de pagar.
+- Topes propios: una bolsa de 24 horas aparte, 6 aperturas o renovaciones por persona y por día, 8 permisos por cuenta, y solo para quien tiene sorteos para usar. Los números, en `topes-llave.ts`.
+- `sellar` acepta, además de la firma de la passkey con la regla 0, la firma Ed25519 con el número de esa regla, comprobada antes de pagar. El sorteo se descuenta igual y pide la misma sesión de la persona.
+- El control en vivo de la cuenta (`control-vivo.ts`, en el sitio y en el servicio) exige hoy una sola regla: con dos da la cuenta por alterada y no sella. Es lo primero que se despliega. Desde ahí acepta la regla 0 tal cual y, como mucho, una más con la forma de arriba. Una regla con esa forma y un vencimiento más lejos de lo que Tinkazo abre nunca (12 horas, con un día de margen por si contesta un nodo atrasado) también es una cuenta alterada. Una vuelta atrás tiene que conservar esto, porque las cuentas con el permiso ya van a existir.
+
+**Qué puede hacer quien robe el permiso, en el peor caso.** Sellar listas a nombre de esa cuenta en el contrato del sorteo, hasta que venza. Si además tiene la sesión de la persona, gastarle los sorteos que le queden. No puede mover dinero, usar otro contrato, cambiar las reglas, alargar el permiso ni tocar un sorteo ya sellado. Como la llave no sale del navegador, para robarla hace falta correr código en la página de esa persona mientras está abierta (contra eso está la política de contenido de arriba). La regla limita por contrato y no por función: alcanza porque del contrato solo `seal` pide la firma de quien organiza. Si una versión nueva suma otra función que la pida, se revisa antes.
+
+**Cuándo se pide.** Al entrar con la cuenta, o al abrir la herramienta si ya estaba adentro y no hay permiso vigente, siempre después de una pantalla que dice para qué es. Nunca al tocar Sortear. Si le queda menos de lo que dura un evento corto, se ofrece renovarlo ahí mismo. Si vence en el medio, se renueva con la página quieta: con la lista en pantalla o después de cerrar el resultado. Y si alguien toca Sortear con el permiso vencido, sin ofrecer nada nuevo sale la huella de hoy, avisada en la tecla: el sorteo nunca se frena por esto. Al cerrar sesión se borra la llave del navegador, y con eso el permiso deja de servir sin mandar ninguna transacción.
+
+**Cómo quedaron las preguntas del diseño.**
+
+1. **La primera vez son dos ventanas del sistema**: crear la passkey no firma nada, así que el permiso pide otra. La segunda va con su propia pantalla, que dice para qué es, y se puede dejar para después.
+2. Doce horas. Se ofrece renovarlo si le quedan menos de dos.
+3. Cortarlo es borrar la llave del navegador, sin mandar nada. Queda anotada como cortada en el almacén del navegador, así las otras pestañas dejan de usarla en el acto y no vuelve aunque el borrado falle. La regla queda en la cuenta, vencida o sin nadie que pueda firmar por ella, y la siguiente abre otra. Una cuenta llega a 8 y ahí sigue con la huella en cada sello: nada se limpia solo, y Tu cuenta lo dice. Cada cierre de sesión con el permiso dado gasta uno, porque el siguiente es de otra llave: antes de prenderlo hay que decidir si eso alcanza. Dos pestañas usan la misma llave y no gastan dos.
+4. En una compu compartida se ofrece igual: es de la cuenta que entró, y al cerrar sesión se borra.
+5. Medido en la red de prueba el 24 de diciembre de 2026, con una cuenta nueva y sin el portero en el medio (`node scripts/permiso-en-testnet.mjs`, que se puede repetir): abrir 0,0284 XLM, renovar 0,0011, sellar con el permiso 0,0058 y con la huella 0,0059 (el primer sello de una cuenta, 0,0248, por el alquiler). La cuenta rechazó alargar el permiso con la llave del navegador y mover plata con ella. **Falta** un recorrido en teléfonos de verdad: va antes de prenderlo.
+
+Fuentes: el código de `stellar-accounts` 0.8.0 (<https://github.com/OpenZeppelin/stellar-contracts/tree/v0.8.0/packages/accounts>), las direcciones publicadas (<https://github.com/stellar/smart-account-kit/blob/main/docs/deployments-protocol-27-2026-07-09.md>), las cuentas de contrato (<https://developers.stellar.org/docs/build/guides/contract-accounts/advanced-patterns>), el alquiler (<https://developers.stellar.org/docs/learn/fundamentals/contract-development/storage/state-archival>) y los navegadores (<https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/sign>).
+
 ### Si un archivo de la página no baja
 
 Con el wifi flojo de un salón puede faltar una hoja de estilos o un trozo de JavaScript. El vigía (`src/vigia-de-carga.js`, issue 510) va en línea en cada página armada menos `participar.html`, que tiene un tope de peso. No depende de ningún archivo: trae adentro su estilo y sus textos en español y en inglés.

@@ -849,9 +849,9 @@ export async function auditarLaLlave(o) {
       {
         const { page } = await abrir(vista, tema, { sembrada: true, guion: { sellar: [] } , passkey: "lento" });
         await tocar(page, "#btn-freeze");
-        await page.waitFor("document.getElementById('btn-freeze')?.textContent === 'Desbloqueá para sellar'", 10000);
+        await page.waitFor("document.getElementById('btn-freeze')?.textContent === 'Confirmá que sos vos'", 10000);
         const espera = await page.eval("document.getElementById('seal-status')?.textContent ?? ''");
-        check("autenticador lento: el botón dice Desbloqueá para sellar y la línea Esperando tu desbloqueo", /Esperando tu desbloqueo/.test(espera), espera);
+        check("autenticador lento: el botón dice Confirmá que sos vos y la línea, a quién se espera", /Esperando tu huella/.test(espera), espera);
         const sellada = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block'", 60000);
         const lento = Number(await page.eval("localStorage.getItem('tinkazo.llave.testnet.desbloqueo') ?? '0'"));
         check("autenticador lento: sella igual y el aparato queda anotado como lento (más margen la próxima)", sellada.ok && lento > 20000, `${lento} ms`);
