@@ -419,10 +419,12 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     }));
     nombre.style.setProperty("--letras", `${letrasDe(LUGAR[id].nombre)}`);
     // Entra entero, como una palabra, cuando el lugar ya asoma. El de antes se va primero.
-    if (!quieta) luego(() => entra = nombre.animate?.([{ opacity: 0, translate: "0 .3em" }, { opacity: 1 }], { duration: 520, delay: antes ? dura * 0.46 : 200, easing: "cubic-bezier(.2,.8,.3,1)", fill: "backwards" }));
+    // Las dos puntas van dichas y en píxeles: lo que se deja sin decir, o en letras, lo calcula la página en cada cuadro. Es un tercio de su letra.
+    const sube = Math.min(W, H) * 0.036;
+    if (!quieta) luego(() => entra = nombre.animate?.([{ opacity: 0, translate: `0px ${sube}px` }, { opacity: 1, translate: "0px 0px" }], { duration: 520, delay: antes ? dura * 0.46 : 200, easing: "cubic-bezier(.2,.8,.3,1)", fill: "backwards" }));
     if (antes) {
       nombre.after(antes);
-      luego(() => apagar(antes, [{ opacity: 1 }, { opacity: 0, translate: "0 -.3em" }], { duration: 420, delay: dura * 0.12 }));
+      luego(() => apagar(antes, [{ opacity: 1, translate: "0px 0px" }, { opacity: 0, translate: `0px ${-sube}px` }], { duration: 420, delay: dura * 0.12 }));
     }
     return antes ? viejo : null;
   }

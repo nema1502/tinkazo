@@ -44,10 +44,6 @@ let alCambiar: () => void = () => undefined;
 export function oirLasVentanas(f: () => void): void {
   alCambiar = f;
 }
-function marcar(): void {
-  document.body.toggleAttribute("data-mundo-tapado", hayVentana());
-  alCambiar();
-}
 
 /** Una ventana de la página que no es un `<dialog>` (elegir de una planilla, la lista en grande): la de acá la taparía y no dejaría tocarla. */
 const deLaPagina = (): HTMLElement | null =>
@@ -107,7 +103,7 @@ export function crearVentana(id: string, titulo: string, o: { alAbrir?: () => vo
     cuerpo.hidden = true;
     if (typeof caja.close === "function") caja.close();
     else caja.removeAttribute("open");
-    marcar();
+    alCambiar();
     o.alCerrar?.();
     // El botón que la abrió se pudo volver a dibujar: vuelve al que está en su lugar.
     const destino = volverA?.isConnected ? volverA : document.getElementById(volverA?.id || (o.vuelve ?? ""));
@@ -139,7 +135,7 @@ export function crearVentana(id: string, titulo: string, o: { alAbrir?: () => vo
       recienAbierta();
       volverA = document.activeElement;
       abiertas.add(caja);
-      marcar();
+      alCambiar();
       o.alAbrir?.();
       if (typeof caja.showModal === "function") caja.showModal();
       else caja.setAttribute("open", "");

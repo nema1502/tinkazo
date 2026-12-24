@@ -15,6 +15,8 @@ export const MARGEN = 46;
 const HUECO = 28, CERRO = 2 * MARGEN + HUECO;
 /** Cuántas rayas de la calle se adelantan, y cuántas vueltas dan las ruedas: es la misma distancia, y al terminar todo quedó en su lugar. */
 const RAYAS = 12, RAYA = 28, VUELTAS = 6;
+/** Cuánto se ven las rayas, sobre la calle y sobre el agua: es lo mismo que dice `micro.css`. */
+export const RAYAS_SE_VEN = 0.75, RAYAS_EN_EL_AGUA = 0.7;
 /** Arranca y llega de a poco: es la misma curva para todo lo que avanza. */
 const AVANZA = "cubic-bezier(.4,0,.52,1)";
 
@@ -52,7 +54,7 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
   const mover = (el: Element | null, cuadros: Keyframe[], mas: KeyframeAnimationOptions = {}): void => {
     if (el?.animate) van.push(el.animate(cuadros, { duration: dura, easing: AVANZA, fill: "both", ...mas }));
   };
-  const corre = (el: Element | null, de: number, a: number): void => mover(el, [{ translate: `${de}px 0` }, { translate: `${a}px 0` }]);
+  const corre = (el: Element | null, de: number, a: number): void => mover(el, [{ translate: `${de}px 0px` }, { translate: `${a}px 0px` }]);
   /** Aparece o se va entre dos partes del paso. */
   const funde = (el: Element | null, de: number, a: number, desde: number, hasta: number): void =>
     mover(el, [{ opacity: de }, { opacity: de, offset: desde }, { opacity: a, offset: hasta }, { opacity: a }], { easing: "linear" });
@@ -63,6 +65,7 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
   funde(pieza(nuevo, "lejos"), 0, 1, 0.26, 0.64);
   funde(pieza(viejo, "lejos"), 1, 0, 0.5, 0.84);
   funde(pieza(nuevo, "calle"), 0, 1, 0.2, 0.8);
+  funde(pieza(nuevo, "rayas"), 0, nuevo.hasAttribute("data-espejo") ? RAYAS_EN_EL_AGUA : RAYAS_SE_VEN, 0.2, 0.8);
   // El ancho se sabe apenas empieza a bajar: a medio bajar, el cerro no tapa nada.
   const tapa = !simple && cerro?.complete && cerro.naturalWidth ? cerro : null;
   if (!tapa) {
@@ -76,7 +79,7 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
     corre(pieza(nuevo, "cerca"), todo, 0);
     lugares.prepend(tapa);
     corre(tapa, 0, -todo);
-    for (const l of [viejo, nuevo]) mover(pieza(l, "calle"), [{ translate: "0 0" }, { translate: `${-RAYAS * RAYA * u}px 0` }], { pseudoElement: "::after" });
+    for (const l of [viejo, nuevo]) corre(pieza(l, "rayas"), 0, -RAYAS * RAYA * u);
     for (const r of ruedas) mover(r, [{ rotate: "0deg" }, { rotate: `${VUELTAS * 360}deg` }]);
   }
   return () => {

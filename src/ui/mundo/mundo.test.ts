@@ -493,6 +493,52 @@ describe("desde el toque de Sellar, antes de que la lista se cierre", () => {
   });
 });
 
+describe("con la lista ya sellada", () => {
+  const sellada = async (mas: Record<string, unknown> = {}) => {
+    await armar(TRES);
+    const { app } = await import("../../state");
+    app.frozen = { names: TRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7, numWinners: 1, ...mas } as unknown as typeof app.frozen;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    return app;
+  };
+
+  it("si el sello entra tarde, el lugar deja de decir que le falta en el acto", async () => {
+    const app = await sellada({ sinSello: true });
+    const { t } = await import("../../i18n");
+    const nota = (): string => [...document.querySelectorAll(".mu-nota")].map((n) => n.textContent ?? "").join(" ");
+    expect(nota()).toContain(t("redSinSelloEtiqueta"));
+    delete (app.frozen as unknown as { sinSello?: boolean }).sinSello;
+    document.dispatchEvent(new CustomEvent("tinkazo:sello"));
+    await turno();
+    expect(nota()).not.toContain(t("redSinSelloEtiqueta"));
+    app.frozen = null;
+  });
+
+  it("el micro de la parada se vuelve a medir si cambia solo el alto de la pantalla, y no más después de irse", async () => {
+    const ancho = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    try {
+      vi.stubGlobal("innerHeight", 900);
+      const app = await sellada(), micro = document.querySelector<HTMLElement>(".mu-micro")!;
+      const alto = (): number => Number.parseFloat(micro.style.getPropertyValue("--u"));
+      const antes = alto();
+      expect(antes).toBeGreaterThan(1);
+      vi.stubGlobal("innerHeight", 640);
+      window.dispatchEvent(new Event("resize"));
+      const ahora = alto();
+      expect(ahora).toBeLessThan(antes);
+      app.frozen = null;
+      for (const f of soltar) f();
+      soltar = [];
+      vi.stubGlobal("innerHeight", 900);
+      window.dispatchEvent(new Event("resize"));
+      expect(alto()).toBe(ahora);
+    } finally {
+      ancho.mockRestore();
+    }
+  });
+});
+
 describe("el aviso del sorteo de antes", () => {
   it("va debajo de lo que la cuenta dice arriba, a la vista como ellos, y la escena empieza debajo de él", async () => {
     const vigias: { medir: () => void; mira: Element[] }[] = [];
@@ -622,6 +668,35 @@ describe("las ventanas de la página", () => {
     await turno();
     expect(abierta("mundo-gente")).toBe(false);
     expect((document.activeElement as HTMLElement).dataset.cerrar).toBe("");
+    v.remove();
+    await turno();
+  });
+
+  it("con una ventana encima, del mundo o de la página, el lugar queda marcado como tapado y nada se mueve debajo", async () => {
+    await armar(TRES);
+    const tapado = (): boolean => document.body.hasAttribute("data-mundo-tapado");
+    expect(tapado()).toBe(false);
+    const v = deLaPagina("modal-back");
+    await turno();
+    expect(tapado()).toBe(true);
+    v.remove();
+    await turno();
+    expect(tapado()).toBe(false);
+    $("mundo-juego").click();
+    await turno();
+    expect(tapado()).toBe(true);
+    $("mundo-juegos").querySelector<HTMLElement>(".mu-cerrar")?.click();
+    await vi.waitFor(() => expect(tapado()).toBe(false), { timeout: 5000 });
+  });
+
+  it("si la ventana ya estaba abierta cuando el mundo se arma, también queda tapado, y al irse la marca se va con él", async () => {
+    const m = await armar(TRES, false);
+    const v = deLaPagina("modal-back");
+    await turno();
+    m.montarMundo(NADA);
+    expect(document.body.hasAttribute("data-mundo-tapado")).toBe(true);
+    m.desmontarMundo();
+    expect(document.body.hasAttribute("data-mundo-tapado")).toBe(false);
     v.remove();
     await turno();
   });

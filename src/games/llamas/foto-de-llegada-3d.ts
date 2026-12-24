@@ -1,6 +1,7 @@
 import {
-  Camera, Color, LinearFilter, Material, Mesh, NoBlending, Object3D, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, WebGLRenderer, WebGLRenderTarget,
+  Camera, Color, LinearFilter, Mesh, NoBlending, Object3D, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from "three";
+import { unaPorPrograma } from "../tres/armado";
 import type { EstadoFoto } from "./foto-de-llegada";
 
 /**
@@ -137,20 +138,16 @@ export function crearFoto3D(renderer: WebGLRenderer, suave: boolean): Foto3D {
     },
     adelantar(escena, camara) {
       if (compilada) return;
-      if (!pendientes) {
-        const vistos = new Set<Material>(), lista: Object3D[] = [];
-        escena.traverse((o) => {
-          const suyos = [(o as Mesh).material ?? []].flat().filter((m) => !vistos.has(m));
-          if (suyos.length) lista.push(o);
-          for (const m of suyos) vistos.add(m);
-        });
-        pendientes = lista;
-      }
-      const uno = pendientes.pop();
-      if (!uno) return;
+      pendientes ??= unaPorPrograma(escena);
+      if (!pendientes.length) return;
       renderer.setRenderTarget((chica ??= new WebGLRenderTarget(1, 1)));
-      // Con las luces y la niebla de la escena entera: con otras saldría otro programa.
-      renderer.compile(uno, camara, escena);
+      const armados = (): number => renderer.info.programs?.length ?? 0, antes = armados();
+      // Uno nuevo por vez. Muchos materiales comparten programa, y esos pasan de largo: si no, quedaban veinte para el cuadro de la vista de frente.
+      for (let uno = pendientes.pop(); uno; uno = pendientes.pop()) {
+        // Con las luces y la niebla de la escena entera: con otras saldría otro programa.
+        renderer.compile(uno, camara, escena);
+        if (armados() > antes) break;
+      }
       renderer.setRenderTarget(null);
     },
     pintar(escena, camara, foto, ganadora, luces) {

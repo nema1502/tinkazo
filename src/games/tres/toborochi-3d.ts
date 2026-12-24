@@ -11,7 +11,7 @@ import { entornoDelEquipo3D, nivelInicial3D } from "./calidad";
 import { CIELOS, SombrasDeContacto, esparcirPorHash } from "./escena";
 import { Instancias } from "./figuras";
 import { hash, sinAzarDeTres } from "./ids";
-import { Basura, definir3D } from "./motor";
+import { Basura, compilarYa, definir3D } from "./motor";
 import type { Motor3D } from "./motor";
 import { crearAve } from "./toborochi-3d-ave";
 import type { ConFiesta, LugarDeFiesta, MundoDeFiesta } from "./fiesta";
@@ -22,7 +22,7 @@ import { aMundo, camaraParaMotor, distanciaDe, fiestaEn, perfilEn, porLaMirada, 
 import { APLASTE, capasDeFlores, copaDe, fondoDelTronco, panzaDe } from "./toborochi-3d-copa";
 import { geoCorazon, geoEspina, geoFlor, geoFlorChica, geoMata, geoPetalo, geoRacimo, geoRamas, geoTronco, radioDelTronco, type MedidasTronco, type RamaFija } from "./toborochi-3d-piezas";
 import { escala3D } from "./camara";
-import type { Fabrica3D, Lanzador, Vista3D } from "./tipos";
+import type { OpcionesVista, Fabrica3D, Lanzador, Vista3D } from "./tipos";
 
 export type { EntradaToborochi, FlorE, PantallaFlor } from "./toborochi-3d-mapa";
 
@@ -304,7 +304,7 @@ export const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
 
 /* ----------------------------------------------------------- el armado del mundo */
 
-function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: EntradaToborochi, moldes: Moldes | null): Armado {
+function armar(delShow: Motor3D, o: Pick<OpcionesVista, "tema" | "caja">, P: Paleta, e0: EntradaToborochi, moldes: Moldes | null): Armado {
   // Todo lo que se arma acá se anota en una bolsa propia, también lo que arman la gente, el colibrí y la fiesta: al cambiar el tamaño
   // de la pantalla el mundo se arma otra vez, y el de antes se tiene que ir entero. Lo demás del motor es el de siempre.
   const basura = new Basura(), motor = Object.create(delShow, { basura: { value: basura } }) as Motor3D;
@@ -894,11 +894,7 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
     const viaAve = ave.grupo.visible, viaRayas = rayas.visible;
     ave.grupo.visible = true;
     rayas.visible = true;
-    try {
-      motor.renderer.compile(motor.escena, motor.camara);
-    } catch {
-      // Si no puede, compila al dibujar el primer cuadro.
-    }
+    compilarYa(motor, o.caja);
     ave.grupo.visible = viaAve;
     rayas.visible = viaRayas;
   }

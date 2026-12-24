@@ -157,6 +157,7 @@ export const largada: ArmarLargada = (o) => {
     gente: (nombres) => {
       if (nombres.length >= 2) vista.montar?.(quienes(nombres));
     },
+    enCalma: (t) => gente.every((c) => reposo(c.persona, t).brinca === null),
     soltar: () => vista.destruir(),
   };
 };

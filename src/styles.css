@@ -2691,7 +2691,7 @@
     .dlg-saldo .saldo-lead { font-size: 18px; }
     .dlg-saldo .saldo-titulo { font-size: 22px; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 32px; align-items: start; }
-    .dlg-saldo .saldo-paso:has(.saldo-qr) > * { grid-column: 1 / -1; }
+    .dlg-saldo .saldo-paso:has(.saldo-qr) > :is(.saldo-titulo, .saldo-lead, .saldo-datos, .saldo-ultimo, .saldo-otras, .saldo-mas) { grid-column: 1 / -1; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-qr { grid-column: 1; grid-row: 3; align-self: center; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-datos { grid-column: 2; grid-row: 3; align-self: center; }
   }
@@ -3908,7 +3908,7 @@
     .gan-pagar, .gan-form > .primary, .gan-google > button { justify-self: stretch; }
     /* El cuadro usa todo el ancho de la fila: sin una caja más adentro. */
     .gan-fila:has(.gan-pago:not(:empty)) { padding-inline: 0; border-inline-width: 0; }
-    .gan-fila:has(.gan-pago:not(:empty)) > :not(.gan-pago) { margin-inline: 10px; }
+    .gan-fila:has(.gan-pago:not(:empty)) > :is(.gan-n, .gan-quien, .gan-est, .gan-det, .gan-pagar) { margin-inline: 10px; }
     .gan-form { padding: 10px 0 0; border-width: 2px 0 0; }
     .gan-form > .row { margin-top: 0; }
     /* Lo que dice la pantalla va justo arriba de los botones, a la vista; lo plegable, abajo. */

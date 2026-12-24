@@ -77,7 +77,7 @@
 /* En la lista en grande el nombre se elige en una hoja aparte. Acá se elige en su lugar, que queda para eso solo. */
 .vp .vp-nom .nom[data-paso="elige"] { position: static; width: 100%; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; }
 /* Mientras se elige el nombre hay una sola cosa para hacer. */
-.vp:has(.vp-nom [data-paso="elige"]) .vp-qr > :not(.vp-nom) { display: none; }
+.vp:has(.vp-nom [data-paso="elige"]) .vp-qr > :is(.vp-codigo, .vp-lema, .vp-enlace, .vp-estado) { display: none; }
 /* Lo que se baja recorta lo que sale de su borde: el marco del campo y la sombra de los botones entran en estos seis. */
 .vp:has(.vp-nom [data-paso="elige"]) .vp-qr { max-height: calc(100% - max(12vh, 78px) - 16px); padding: 0 6px 6px; overflow-y: auto; }
 @media (max-aspect-ratio: 1/1) {
