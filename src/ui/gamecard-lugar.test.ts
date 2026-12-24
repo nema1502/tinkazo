@@ -19,6 +19,31 @@ afterEach(() => {
   document.body.style.overflow = "";
 });
 
+describe("el botón del sonido adentro de la tarjeta", () => {
+  it("con el teclado, Enter y espacio lo aprietan a él y no saltan la tarjeta. Escape la salta igual", async () => {
+    const { card, caja } = abrir(), b = document.createElement("button");
+    let lista = false;
+    void card.ready.then(() => (lista = true));
+    b.id = "st-sound";
+    caja?.append(b);
+    try {
+      for (const key of ["Enter", " "]) {
+        const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        b.dispatchEvent(e);
+        // Sin esto el navegador no genera el clic del botón.
+        expect(e.defaultPrevented, key).toBe(false);
+      }
+      await new Promise((r) => setTimeout(r, 20));
+      expect(lista).toBe(false);
+      b.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await card.ready;
+      expect(lista).toBe(true);
+    } finally {
+      card.hide();
+    }
+  });
+});
+
 describe("la tarjeta del show de un lugar", () => {
   it("dice el número del lugar, de cuántos y el premio, y nombra en chico a quienes ya ganaron", () => {
     const { card, caja } = abrir({ lugar: 2, total: 3, yaGanaron: ["Ana Rojas"] });

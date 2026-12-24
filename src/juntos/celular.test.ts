@@ -671,6 +671,35 @@ describe("entrar una vez y quedarse", () => {
     expect(document.querySelector<HTMLElement>(".juntos .jv-sonido")?.hidden).toBe(false);
   });
 
+  it("al terminar la noche nunca queda sonando algo sin su botón: con lo que salió a la vista sigue ahí, y sin nada se calla", async () => {
+    const boton = (): HTMLButtonElement => document.querySelector(".juntos .jv-sonido") as HTMLButtonElement;
+    for (const conResultado of [true, false]) {
+      escribe(base());
+      despues();
+      let borrada = false;
+      abrir({ leer: async (d) => (borrada ? "no-esta" : leer(d)) });
+      await pasar(500);
+      if (conResultado) {
+        escribe(sellada({ x: "m", w: 3, o: 1, m: 1 }));
+        await pasar(7_000);
+      }
+      if (isMuted()) boton().click();
+      expect(isMuted()).toBe(false);
+      borrada = true;
+      await pasar(15_000);
+      expect(texto()).toContain("El sorteo en vivo terminó.");
+      expect([boton().hidden, isMuted()]).toEqual(conResultado ? [false, false] : [true, true]);
+      if (!conResultado) {
+        // Era un rato del servicio: vuelve la noche, y vuelve lo que sonaba.
+        borrada = false;
+        escribe(sellada({ x: "m", m: 1 }));
+        await pasar(21_000);
+        expect([boton().hidden, isMuted()]).toEqual([false, false]);
+      }
+      cerrarJuntos();
+    }
+  });
+
   it("una página del wifi en el medio es como no tener internet: no termina la noche ni rompe el enlace", async () => {
     let portal = true;
     abrir({ leer: async (d) => (portal ? "no-se-entiende" : leer(d)) });
@@ -1157,6 +1186,17 @@ describe("nunca se adelanta a la sala", () => {
       document.body.append(capa);
       return { capa, caras: crearCaras, soy: cajaDeSoy, alLeer: () => undefined, lista: () => undefined, alVerseElJuego: () => undefined, ponerSoy: () => undefined, roto: () => undefined, irse: () => undefined };
     };
+    it("si la noche ya se había borrado al abrir, su aviso no tiene botón de sonido: queda callado", async () => {
+      for (const r of ["no-esta", "no-se-entiende"] as const) {
+        silenciarPorAhora(false);
+        const roto = vi.fn(() => expect([isMuted(), document.querySelector(".juntos")]).toEqual([true, null]));
+        abrir({ leer: async () => r, vestido: { ...conOtraCara(), roto } });
+        await pasar(15_000);
+        expect(roto).toHaveBeenCalledWith(r);
+        expect(isMuted()).toBe(true);
+      }
+      silenciarPorAhora(false);
+    });
     it("con la cara del mundo no se corta: va medio segundo detrás, y lo mejor está por verse", async () => {
       const t = await enMarcha({}, { vestido: conOtraCara() });
       await hasta(t + 10_000);

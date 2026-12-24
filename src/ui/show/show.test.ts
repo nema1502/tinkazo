@@ -31,7 +31,7 @@ import { alTocarAusente } from "../resultado-ganadores";
 import { setLang } from "../../i18n";
 import { decirQuienMira, pantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { cualDeLosIguales, datosDeGano, montarElShow } from "./show";
-import type { AvisoDelShow } from "./momentos";
+import { volverAVer, type AvisoDelShow } from "./momentos";
 import { aplicarMundo } from "../mundo/bandera";
 
 /**
@@ -174,6 +174,23 @@ describe("el golpe", () => {
     pantallaDelShow()?.termina();
     await paso();
     expect(escena()).toBeNull();
+    // Y avisa que se fue: la música que acompaña no se queda en el festejo.
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe", "fuera"]);
+  });
+
+  it("un juego detrás de otro no avisa que se fue, ni tampoco cuando el resultado queda a la vista", async () => {
+    sortear("Termo", [1]);
+    pantallaDelShow()?.empieza(show({ sinResultado: true }));
+    golpe();
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.empieza(show());
+    await paso();
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe"]);
+    golpe();
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.resultado(show(), resultado());
+    await paso();
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe", "golpe", "gano"]);
   });
 
   it("sin haber visto empezar el show no nombra a nadie: va el cartel de siempre", () => {
@@ -576,6 +593,18 @@ describe("el resultado se queda en la escena", () => {
     expect(avisos.map((a) => a.momento)).toEqual(["golpe", "gano", "fuera"]);
   });
 
+  it("cada botón que saca de la escena avisa que terminó, antes de hacer lo suyo", () => {
+    for (const id of ["btn-otro-juego", "btn-again-nueva", "btn-again-sin"]) {
+      sortear("Termo", [1]);
+      pantallaDelShow()?.resultado(show(), resultado());
+      const alTocar = vi.fn(() => avisos.at(-1)?.momento);
+      $(id).addEventListener("click", alTocar, { once: true });
+      $(id).click();
+      expect(escena(), id).toBeNull();
+      expect(alTocar, id).toHaveReturnedWith("fuera");
+    }
+  });
+
   it("con Escape se vuelve a la página, y no si hay una ventana encima", () => {
     sortear("Termo", [1]);
     pantallaDelShow()?.resultado(show(), resultado());
@@ -787,6 +816,27 @@ describe("varios premios", () => {
     // La escena sigue hasta que la tapa lo que viene: no se ve la página en el medio.
     expect(escena()).not.toBeNull();
     expect(avisos.at(-1)?.momento).toBe("sigue");
+    // En ese toque no arrancó ningún juego: lo que hay a la vista es el resultado, y se dice, sin que parezca que alguien acaba de ganar.
+    await paso();
+    expect(avisos.at(-1)).toEqual({ momento: "gano", nombres: ["Eva Nina"], lugar: 3, deNuevo: true });
+    // Con el juego en marcha no, aunque se toque de nuevo.
+    $("btn-again-sin").click();
+    pantallaDelShow()?.empieza(show({ premio: POR_LUGAR, ganadores: [3], lugar: 2, total: 3, vistos: [2] }));
+    const habia = avisos.length;
+    $("btn-again-sin").click();
+    await paso();
+    expect(avisos.slice(habia)).toEqual([]);
+    expect(avisos.at(-1)?.momento).toBe("sigue");
+  });
+
+  it("un resultado que se vuelve a abrir lo dice, para que nadie lo festeje otra vez", () => {
+    sortear("Termo", [1, 3]);
+    const s = show({ ganadores: [1, 3], total: 2 });
+    volverAVer(() => pantallaDelShow()?.resultado(s, resultado({ vistos: [0, 1], verATodos: true })));
+    expect(avisos).toEqual([{ momento: "ganaron", nombres: ["Beto Ríos", "Diego Luna"], deNuevo: true }]);
+    document.querySelector<HTMLButtonElement>(".sg-x")?.click();
+    pantallaDelShow()?.resultado(s, resultado({ vistos: [0, 1] }));
+    expect(avisos.at(-1)).toEqual({ momento: "ganaron", nombres: ["Beto Ríos", "Diego Luna"] });
   });
 
   it("dice 1 de 2 solo entre los premios iguales, en el orden en que se ven", () => {
@@ -826,6 +876,7 @@ describe("varios premios", () => {
     caja.querySelector<HTMLButtonElement>("[data-ausente-si]")?.click();
     expect(noEsta).toHaveBeenCalledWith(0);
     expect(escena()).toBeNull();
+    expect(avisos.at(-1)?.momento).toBe("fuera");
     // El sello nuevo, solo para la bici.
     sortear("Bici", [2]);
     pantallaDelShow()?.resultado(show({ premio: "Bici", ganadores: [2] }), resultado());

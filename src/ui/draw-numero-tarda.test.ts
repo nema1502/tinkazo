@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   drawOnChain: vi.fn(),
   avisarError: vi.fn(),
   frenar: vi.fn(),
+  /** La tarjeta de cómo se juega, si sale. */
+  tarjeta: null as object | null,
 }));
 
 vi.mock("./espera-viva/index", async (orig) => ({ ...(await orig<typeof import("./espera-viva/index")>()), frenarElAdelanto: h.frenar }));
@@ -68,7 +70,7 @@ vi.mock("../protocol/quicknet", async (orig) => ({
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => h.verifica }));
 vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: () => undefined, pintarNotaDelJuego: () => undefined }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
-vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => null }));
+vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => h.tarjeta }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
@@ -119,6 +121,7 @@ beforeEach(() => {
   h.verError.mockReset();
   h.avisarError.mockReset();
   h.frenar.mockReset();
+  h.tarjeta = null;
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
@@ -135,6 +138,35 @@ describe("al tocar Sortear", () => {
     expect(h.frenar).not.toHaveBeenCalled();
     void draw();
     expect(h.frenar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("la tarjeta que se va sin juego detrás", () => {
+  afterEach(() => void delete document.body.dataset.mundo);
+  /** Con la pantalla nueva del show: cuántas veces se le dijo que terminó. */
+  async function conTarjeta(): Promise<{ termina: ReturnType<typeof vi.fn>; draw: () => Promise<void> }> {
+    document.body.dataset.mundo = "1";
+    h.tarjeta = { hide: () => undefined, update: () => undefined, ready: new Promise(() => undefined) };
+    const m = await sellar(), termina = vi.fn(), nada = (): void => undefined;
+    (await import("./show/enganche")).ponerPantallaDelShow({ gente: () => () => true, tarjeta: nada, empieza: nada, termina, resultado: () => false, noEstaba: nada, amigo: () => false });
+    return { termina, draw: () => m.draw() as Promise<void> };
+  }
+
+  it("si el sorteo se corta, se dice: si no, la música de la espera queda arriba para siempre", async () => {
+    h.fetchRound.mockImplementation(llega);
+    h.verifica = false;
+    const { termina, draw } = await conTarjeta();
+    await draw();
+    expect(estado().textContent).toBe(T.es.badSig);
+    expect(termina).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el número tarda, también: la tarjeta ya no está", async () => {
+    h.fetchRound.mockImplementation(noLlega);
+    const { termina, draw } = await conTarjeta();
+    void draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
+    expect(termina).toHaveBeenCalledTimes(1);
   });
 });
 

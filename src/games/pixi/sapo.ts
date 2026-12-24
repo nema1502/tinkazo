@@ -26,6 +26,7 @@ import { AFTER_MISS, AFTER_NEAR, BOCA_FLY, BOCA_IN, BOCA_SPIT, HANG_FINAL, HANG_
 import { AL_LADO_CELULAR, anclaDelNombre, apartarDelMedio, nombreEnEl3D, acomodarFichas, picoDeLaFicha, puntoDelNombre, type LadoDeLaFicha, type Lugar } from "./sapo-fichas";
 import { cajaDeLaFuente, lugarDeLaFuente, pintarCoro, pintarLluvia, type EscenaDelCoro } from "./sapo-coro-2d";
 import { exponerNino } from "./nino";
+import { ANTES_DE_GANAR } from "./kit/guion";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas } from "./kit/marcador";
@@ -858,7 +859,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         beep(note(nota), 0.22, "triangle", 0.05);
       }
       if (o.final || nota !== null) cam.punch(o.final ? 0.1 : 0.05).shake((o.final ? 12 : 6) * k);
-      if (o.final) S.say(t(total > 1 ? "cSapCoronadas" : "cSapIn"), 1);
+      if (o.final) S.say(t(total > 1 ? "cSapCoronadas" : "cSapIn"), ANTES_DE_GANAR);
     }
   };
 
@@ -955,7 +956,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     if (lluvia === 6 && x >= LLUEVE) {
       lluvia = 7;
       wind(0.9, 0.025, 1500, 1200, 7);
-      S.say(t("cSapLlueve"), 1);
+      S.say(t("cSapLlueve"), ANTES_DE_GANAR);
     }
   }
 

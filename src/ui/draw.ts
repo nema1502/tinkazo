@@ -51,6 +51,7 @@ import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
 import { contarPremiosPorVer } from "./show/en-pleno-sorteo";
 import { pantallaDelShow, type ShowQueEmpieza } from "./show/enganche";
+import { volverAVer } from "./show/momentos";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
@@ -307,8 +308,13 @@ async function sortear(adelantado = false): Promise<void> {
   // el show la tapa (espera.ts), y si algo falla se queda, con la pantalla completa. En un Amigo secreto, ninguna de
   // las dos: no hay juego que anunciar, y la sala no tiene que leer nada que hable del orden.
   const cortina = amigo || card || skipMotion() || enGrande() ? null : abrirCortina(sello.prize, orden, juego);
-  const sinShow = (): void => {
+  /** Se va la tarjeta y no hay juego detrás. Ya había avisado que entraba: se dice que se fue. */
+  const sinTarjeta = (): void => {
     tarjeta?.card.hide();
+    if (tarjeta) pantallaDelShow()?.termina();
+  };
+  const sinShow = (): void => {
+    sinTarjeta();
     cortina?.cerrar();
     if (!enGrande()) soltarPantallaCompleta();
   };
@@ -370,7 +376,7 @@ async function sortear(adelantado = false): Promise<void> {
           // El número tarda: se lo sigue pidiendo solo, sin que nadie toque Reintentar. La tarjeta se va (cuando llegue,
           // el juego abre la suya) y la pantalla completa se queda para el show. La línea lo dice en la página y, con la
           // espera en grande abierta, en lugar de su "Ya casi", sin botón (`espera.ts`).
-          tarjeta?.card.hide();
+          sinTarjeta();
           tarjeta = null;
           cortina?.cerrar();
           const sigueProbando = (): void => {
@@ -3570,10 +3576,10 @@ function volverALaEscena(lugar: number | null): boolean {
   if (esDeAmigo()) {
     // Las caras las pone la escena cada vez que se abre.
     for (const cara of document.querySelectorAll("#winner-cards .sg-quien")) cara.remove();
-    return pantalla.amigo(volverA);
+    return volverAVer(() => pantalla.amigo(volverA));
   }
   const vistos = lugaresVistos(drawn.winners.length, drawn.revelados, frozen.prize);
-  return pantalla.resultado(paraLaPantallaDelShow(paraMostrar(frozen.names), drawn.winners, lugar !== null && drawn.winners.length > 1 ? { lugar: lugar + 1 } : {}), {
+  return volverAVer(() => pantalla.resultado(paraLaPantallaDelShow(paraMostrar(frozen.names), drawn.winners, lugar !== null && drawn.winners.length > 1 ? { lugar: lugar + 1 } : {}), {
     enlace: Promise.resolve(proofLink),
     corto: puedeAcortar(),
     volverA,
@@ -3582,7 +3588,7 @@ function volverALaEscena(lugar: number | null): boolean {
     verATodos: lugar === null,
     noEsta: document.querySelector("#winner-cards .ausente") ? (k) => newDraw("ausente", k) : null,
     losQueFaltan: losQueFaltanJuntos(frozen, drawn),
-  });
+  }));
 }
 
 /** Con la pantalla del mundo la tecla dice Sortear y está ahí mismo: la nota no manda a buscar Sellar. */
@@ -3749,7 +3755,11 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
     },
     cancelar: () => {
       tarjeta?.card.hide();
-      if (!jugado) return Promise.resolve();
+      if (!jugado) {
+        // La tarjeta ya había avisado que entraba: sin juego detrás, se dice que se fue.
+        pantallaDelShow()?.termina();
+        return Promise.resolve();
+      }
       // Si ya jugaba, el estadio se cierra sin soltar su final: no mostró quién gana.
       cerrarElShow();
       return cerrado;
@@ -3817,7 +3827,10 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
       }
       playGame(frozen.names, drawn.winners, drawn.beacon, alTerminar, orden, seFue ? null : tarjeta, { sinResultado: true });
     },
-    cancelar: () => tarjeta?.card.hide(),
+    cancelar: () => {
+      tarjeta?.card.hide();
+      if (!jugado) pantallaDelShow()?.termina();
+    },
   };
 }
 

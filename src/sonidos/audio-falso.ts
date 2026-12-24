@@ -138,7 +138,7 @@ export class ContextoFalso {
 
   createOscillator(): OscillatorNode {
     const o = this.nodo("oscilador");
-    o.start = (): void => undefined;
+    o.start = (cuando = 0): void => void (o.inicio = { cuando, desde: 0 });
     o.stop = (): void => undefined;
     return o as unknown as OscillatorNode;
   }

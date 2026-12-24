@@ -65,6 +65,7 @@ import { app } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { T } from "../i18n";
 import { abrirEspectador, type DatosEspectador } from "./espectador";
+import { ponerElCompas } from "./espera-viva/compas";
 import { cargarEsperaViva } from "./espera-viva/index";
 import { lugarDe, momentoDe, rutaDe } from "./espera-viva/micro/ruta";
 
@@ -147,11 +148,15 @@ describe("la espera del celular de quien mira", () => {
   it("con el micro en el enlace hace el mismo viaje que la sala, con la lista que ya trae", async () => {
     history.replaceState(null, "", "/?lang=es");
     h.fetchRound.mockReturnValue(new Promise(() => undefined));
+    ponerElCompas(() => ({ desde: 0, pulsoMs: 545, pulsosPorFrase: 8 }));
     abrirEspectador({ ...datos(), a: "micro" }, "es", { desfase: async () => 0, irA: vi.fn(), azar: () => 0, leer: (() => new Promise(() => undefined)) as never });
     await cargarEsperaViva();
     await vi.advanceTimersByTimeAsync(500);
     expect(reloj().innerHTML).toBe(T.es.espMomento);
     expect(document.querySelector(".mi")?.nextElementSibling).toBe(capa());
+    // Y con la música que suena en este celular.
+    expect(document.querySelector<HTMLElement>(".mi")?.style.getPropertyValue("--pulso")).toBe("545ms");
+    ponerElCompas(null);
     // La misma ronda y los mismos segundos, el mismo lugar.
     const lugar = [...document.querySelectorAll<HTMLElement>(".mi-lugar")].at(-1)?.dataset.lugar;
     const faltan = Number(reloj().dataset.faltan);

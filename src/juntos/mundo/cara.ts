@@ -8,6 +8,7 @@ import { figuraSvg } from "../../personajes/svg";
 import { premioSvg } from "../../premios-vivos/svg";
 import { quienEsQuien } from "../../quien-es-quien";
 import { app } from "../../state";
+import { compas } from "../../ui/espera-viva/compas";
 import { esperaElegida, llegarAlJuego, pintarEspera, vestirEspera } from "../../ui/espera-viva/index";
 import { caravanaDe, cualMicro, pasajerosDe } from "../../ui/espera-viva/micro/ruta";
 import { claveDeLaEspera } from "../../ui/pasos";
@@ -633,6 +634,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
             ...(o.nombres ? {} : { caras: quienes().map(soy.clave) }),
             equipos: nombresDeLosEquipos(),
             premio: pizarra?.z ?? "",
+            compas,
           })),
         };
         armarElMicro();

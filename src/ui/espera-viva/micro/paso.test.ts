@@ -338,6 +338,29 @@ describe("al compás de la música", () => {
     for (const c of saludos) expect(tarde(c, desde, PULSO)).toBeLessThanOrEqual(50);
   });
 
+  it("si la música cambia de lugar, el micro y su gente se acomodan ya, y por unos milésimos no se toca nada", async () => {
+    // Con un saludo se acomoda siempre: acá se mira el rato entre uno y otro.
+    const brinca = { animationName: "mi-brinco", startTime: 0 }, respira = { animationName: "mi-respira", startTime: 0 }, nube = { animationName: "mi-anda", startTime: 0 };
+    Object.assign(Element.prototype, { getAnimations: () => [brinca, respira, nube] });
+    try {
+      for (const [salto, seAcomoda] of [[PULSO * 16 + 9, false], [PULSO * 16 + 200, true]] as const) {
+        let desde = performance.now();
+        montar(2, () => ({ desde, pulsoMs: PULSO, pulsosPorFrase: 8 }));
+        // Recién saludó alguien: el que sigue está a dos pulsos.
+        for (const antes = uno(".mi-globo"); uno(".mi-globo") === antes || !uno(".mi-globo");) await sigue(10);
+        const estaba = desde, saluda = uno(".mi-globo");
+        expect([brinca.startTime, respira.startTime, nube.startTime]).toEqual([estaba, estaba, 0]);
+        desde += salto;
+        await sigue(PULSO + 20);
+        expect(uno(".mi-globo")).toBe(saluda);
+        expect([brinca.startTime, respira.startTime]).toEqual(seAcomoda ? [desde, desde] : [estaba, estaba]);
+        viaje?.soltar();
+      }
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+    }
+  });
+
   it("ningún paso queda a medias cuando sale el juego", async () => {
     for (let corrida = 0; corrida < FRASE; corrida += 640) {
       const desde = performance.now() - corrida;

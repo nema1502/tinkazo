@@ -40,7 +40,7 @@ import { acomodarLaTabla, ADELANTE, ponerNoEsta, subirAlEscenario, tablaDeGanado
 import { crearGentio, figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
-import { avisarMomento } from "./momentos";
+import { avisarMomento, avisarQueSigue, elJuegoArranco } from "./momentos";
 import { altoConLista, altoDeLaLista, entranAlPie, letraAlPie, libreParaElPodio, llevarAlPie, loQueRodeaLaLista } from "./podio";
 import { olvidarElSegundoToque, ponerLoQueSigue } from "./que-sigue";
 import { altoDelRenglon, guardarElRenglon, separacion } from "./renglon";
@@ -698,6 +698,7 @@ function botonNoEsta(k: number, alConfirmar: (k: number) => void, alCancelar?: (
     e.stopPropagation();
     alTocarAusente(e, (cual) => {
       capa?.cerrar();
+      avisarMomento("fuera");
       alConfirmar(cual);
     });
     // Al cancelar vuelve el mismo botón, corto y con su dibujo.
@@ -777,12 +778,13 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
     const b = (e.target as Element | null)?.closest("button, a");
     if (!b) return;
     if (b.id === "btn-again-sin" && r.volverA.id === "btn-again-sin") {
-      avisarMomento("sigue");
+      avisarQueSigue();
       marcarSiguienteEnGrande();
       return;
     }
     if (["btn-otro-juego", "ens-otro", "btn-again-nueva", "btn-again-sin", "btn-pasar-oficial"].includes(b.id)) {
       c.cerrar();
+      avisarMomento("fuera");
       // Volvió a la página con su botón: el teclado sigue desde ahí hasta que lo mueva lo que abre.
       if (b instanceof HTMLElement) b.focus({ preventScroll: true });
     } else queueMicrotask(() => {
@@ -1099,6 +1101,7 @@ export function montarElShow(): void {
       });
     },
     empieza(s) {
+      elJuegoArranco();
       show = s;
       delFinal = null;
       munecos = vanLosMunecos(gentioDe(s.nombres).todos.map((q) => q.clave));
@@ -1113,6 +1116,8 @@ export function montarElShow(): void {
       // El resultado se pide en el mismo paso. Si nadie lo pide (una repetición, el celular de quien mira), la escena se va.
       queueMicrotask(() => {
         if (capa && !capa.conResultado) capa.cerrar(false);
+        // Y se dice: si no, quien acompaña este momento (la música) lo cree todavía en marcha. Con otro show ya empezado, avisa ese.
+        if (!show && !capa) avisarMomento("fuera");
       });
     },
     resultado(s, r) {

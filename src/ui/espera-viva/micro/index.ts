@@ -29,7 +29,7 @@ import { lugaresDeMeta } from "../../lugares-de-meta";
 import { aireHtml, ALTO_MICRO, bultoHtml, caja, chapaHtml, fondoHtml, letreroSvg, llamaHtml, PINTURAS, PLACA, placaHtml, ruedasHtml, siluetaSvg, sinLetrasHtml, stellarHtml, TECHO, u as en, VENTANILLA, type Placa } from "./bus";
 import { LETRERO } from "./medidas";
 import { MARGEN, pasar, traerElCerro } from "./paso";
-import { hastaQueToque, inicioDeLaFrase, PASO_MS, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
+import { corrido, hastaQueToque, inicioDeLaFrase, PASO_MS, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
 import { pedirElPrimero, pedirHoja, pedirLosDe, vaLaGrande } from "./imagenes";
 import { menosMovimiento } from "./red";
 import { adelantarFotos, fotoLista, fotoQueFalta, traerFoto } from "./fotos";
@@ -515,13 +515,16 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   }
   /** Se fija qué suena. */
   function escucharElCompas(): void {
+    const antes = ritmo;
     ritmo = ritmoDe(datos.compas?.());
     raiz.style.setProperty("--pulso", ritmo ? `${ritmo.pulso}ms` : "");
+    // Empezó otra, o la misma entró en otro lugar: se acomoda ya, sin esperar al saludo que sigue.
+    if (ritmo && (!antes || antes.pulso !== ritmo.pulso || corrido(ritmo.desde - antes.desde, ritmo.pulso) > 30)) aLaPar();
   }
   /** El micro se hamaca con la música, y las rayas de la calle van todas a la par: las de un lugar siguen donde estaban las del otro. */
   function aLaPar(): void {
     for (const a of raiz.getAnimations?.({ subtree: true }) ?? []) {
-      const cual = (a as CSSAnimation).animationName, desde = cual === "mi-raya" ? 0 : /^mi-(brinco|carga)$/.test(cual) ? ritmo?.desde : undefined;
+      const cual = (a as CSSAnimation).animationName, desde = cual === "mi-raya" ? 0 : /^mi-(brinco|carga|respira)$/.test(cual) ? ritmo?.desde : undefined;
       if (desde !== undefined && a.startTime !== desde) a.startTime = desde;
     }
   }

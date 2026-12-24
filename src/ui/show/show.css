@@ -52,12 +52,9 @@ body[data-mundo] .stadium { background: var(--sg-noche); font-family: var(--sg-l
 body[data-mundo] :is(.st-brand, .st-round) { border: 0; border-radius: 12px; background: rgb(23 17 38 / .9); color: var(--sg-tinta); box-shadow: none; }
 /* En el ensayo y en el stand la ronda dice lo suyo sin amarillo, que es de quien ganó. */
 body[data-mundo] #st-round#st-round::after { border: 0; border-radius: 12px; background: rgb(23 17 38 / .9); color: var(--sg-tinta); box-shadow: none; font-family: var(--sg-letra); letter-spacing: 0; text-transform: none; }
-body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
-body[data-mundo] :is(.st-actions button, .gc-saltar) { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgb(50 40 67 / .96); color: var(--sg-tinta); box-shadow: 0 4px 0 rgb(15 10 28 / .9); font: 800 clamp(16px, 2.3vh, 34px)/1.1 var(--sg-letra); text-transform: none; }
+body[data-mundo] :is(.st-actions button, .gc-saltar) { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgb(50 40 67 / .96); color: var(--sg-tinta); box-shadow: 0 4px 0 rgb(15 10 28 / .9); font: 800 clamp(16px, 2.6vh, 44px)/1.1 var(--sg-letra); text-transform: none; }
 body[data-mundo] :is(.st-actions button, .gc-saltar):active { transform: translateY(4px); box-shadow: none; }
-body[data-mundo] #st-sound { display: inline-block; text-transform: lowercase; }
-body[data-mundo] #st-sound::first-letter { text-transform: uppercase; }
-body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-family: var(--sg-letra); font-weight: 800; letter-spacing: -.015em; }
+body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-weight: 800; letter-spacing: -.015em; }
 
 /* ---------- La escena ---------- */
 body[data-mundo] :is(.sala.sg, #_#_) { z-index: 62; display: block; padding: env(safe-area-inset-top, 0px) 0 0; overflow: hidden; background: none; color: var(--sg-tinta); font-family: var(--sg-letra); outline: none; cursor: default; user-select: none; -webkit-user-select: none; }
