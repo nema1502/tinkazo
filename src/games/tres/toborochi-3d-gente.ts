@@ -4,10 +4,11 @@ import type { Clave } from "../../personajes/clave";
 import { SombrasDeContacto } from "./escena";
 import { Instancias } from "./figuras";
 import { ALTO, ASIENTO, crearGente, posar, type ComoPosa, type Distancia, type Gente, type Pose } from "./gente/gente";
+import type { Postura } from "./gente/poses";
 import { hash } from "./ids";
 import type { Motor3D } from "./motor";
 import { TOPE, conMuneco, type Moldes } from "./toborochi-3d-moldes";
-import { aMundo, bajada, fiestaEn, suave, type EntradaToborochi } from "./toborochi-3d-mapa";
+import { aMundo, bajada, fiestaEn, seLlevaLaMirada, suave, type EntradaToborochi, type FlorE } from "./toborochi-3d-mapa";
 
 /**
  * La gente del Toborochi: cada persona de la lista, con su muñeco, sentada en su flor. A quien el viento suelta baja colgada de
@@ -156,9 +157,12 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
   const como: { -readonly [K in keyof ComoPosa]: ComoPosa[K] } = {};
   // A dónde se mira en este cuadro. Se arman una vez y se corrigen en cada uno.
   const alAve: [number, number, number] = [0, 0, g.r * 4], alAveDeAbajo: [number, number, number] = [0, 0, g.r * 2], alViento: [number, number, number] = [0, copa.y, g.r * 3], aLaCopa: [number, number, number] = [copa.x, copa.y * 0.9, g.r * 4];
+  /** A dónde miran quienes siguen arriba y quienes ya están en el pasto, con lo que tira cada quien que baja. */
+  const desdeArriba: [number, number, number] = [0, 0, 0], desdeAbajo: [number, number, number] = [0, 0, 0], bajan: number[] = [];
   const eF = new Euler(), qF = new Quaternion(), qS = new Quaternion(), vC = new Vector3(), vS = new Vector3(), vP = new Vector3(), vM = new Vector3(), arriba = new Vector3(0, 1, 0);
   const mF = new Matrix4(), mA = new Matrix4(), deSombrero = new Matrix4().compose(new Vector3(0, DE_SOMBRERO.y, DE_SOMBRERO.z), new Quaternion().setFromEuler(new Euler(DE_SOMBRERO.giro, 0, 0)), new Vector3(DE_SOMBRERO.radio, DE_SOMBRERO.radio, DE_SOMBRERO.radio));
   const d = new Object3D();
+  let seAgarra = 0;
 
   const caja = (i: number): (typeof cajas)[number] | null => (cajas[i]?.hay ? (cajas[i] as (typeof cajas)[number]) : null);
 
@@ -219,10 +223,28 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
       alAve[1] = alAveDeAbajo[1] = mP.Y;
       alViento[0] = lerp(g.cx - g.w * 0.75, g.cx + g.w * 0.4, Math.max(0, Math.min(1, e.frente)));
       /** A dónde miran todos: al viento que llega, al colibrí cuando vuela o a la copa. Nunca a una persona. */
+      // Y a quien se va: la última que se soltó, mientras baja. Quien todavía cuelga de su flor lo ven venir todos.
+      bajan.length = 0;
+      for (let i = 0; i < n; i++) if (e.flores[i] && seLlevaLaMirada(e.flores[i] as FlorE) > 0) bajan.push(i);
+      bajan.sort((a, b) => (e.flores[b] as FlorE).solto - (e.flores[a] as FlorE).solto || a - b);
       const vuela = pajaro.visible && pajaro.posado < 0.5, ventea = e.viento > 0.12 && e.frente > -1;
       let nVaritas = 0, nSombras = 0, porDelante = 0;
       for (let i = 0; i < n; i++) porDelante = Math.max(porDelante, hondo(i));
       porDelante += POR_DELANTE * g.r;
+      /** Desde `en`, que ya se miraba con esas ganas, hacia cada quien que baja, de la primera a la última. Devuelve con cuántas ganas se mira ahora. */
+      const siguiendo = (en: [number, number, number], ganas: number): number => {
+        for (const j of bajan) {
+          const f = e.flores[j] as FlorE, a = aMundo(g, D, f.ox, f.oy, 0), b = aMundo(g, D, f.px, f.py, 0), tira = seLlevaLaMirada(f), total = tira + ganas * (1 - tira), va = tira / total;
+          en[0] = lerp(en[0], lerp(a.X, b.X, suave(f.cae / 0.75)), va);
+          en[1] = lerp(en[1], lerp(a.Y, g.r, bajada(f.cae)), va);
+          en[2] = lerp(en[2], porDelante + 2 * g.r, va);
+          ganas = total;
+        }
+        return ganas;
+      };
+      for (let q = 0; q < 3; q++) [desdeArriba[q], desdeAbajo[q]] = [alViento[q]!, aLaCopa[q]!];
+      const ganas = siguiendo(desdeArriba, ventea ? Math.min(1, e.viento * 3) : 0);
+      siguiendo(desdeAbajo, 1);
       for (let i = 0; i < n; i++) {
         const f = e.flores[i], c = cajas[i] as (typeof cajas)[number], suyo = donde[i] ?? null;
         if (!f || f.escala < 0.015 || afuera[i]) {
@@ -266,10 +288,20 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
             k = 0.56 * suave((t - e.tQuedan0) / 0.5);
           }
           if (pose !== "sentado") desde = "sentado";
+          if (f.suelta > 0) {
+            // Se le afloja la flor: se va para adelante y tiembla cada vez más, y la persona se agarra con los ojos y la boca redondos.
+            const tira = f.suelta * r, tiembla = Math.sin(t * 39 + i) * f.suelta;
+            y -= 0.12 * tira;
+            z += 0.5 * tira;
+            giro *= 1 - f.suelta;
+            mF.multiply(mA.makeRotationFromEuler(eF.set(-0.34 * f.suelta, 0, 0.2 * tiembla, "XYZ")));
+            mF.elements[14]! += 0.5 * tira;
+            x += 0.05 * r * tiembla;
+          }
           if (vuela) mira = alAve;
-          else if (ventea) {
-            mira = alViento;
-            atento = 0.55 * Math.min(1, e.viento * 3);
+          else if (ganas > 0) {
+            mira = desdeArriba;
+            atento = 0.55 * ganas;
           }
           if (parada > 0) mira = undefined;
           c.x = P0.X;
@@ -295,7 +327,7 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
           k = festeja ? fiesta.festejan : f.suelo ? Math.min(1, f.hace / 0.4) : abre;
           // Ya en el pasto, mira la copa, o al colibrí cuando vuela. De perfil no se le ve la cara: el cuerpo gira solo hasta ahí.
           if (f.suelo) {
-            mira = vuela ? alAveDeAbajo : aLaCopa;
+            mira = vuela ? alAveDeAbajo : desdeAbajo;
             atento = 0.42;
           }
           if (suyo) {
@@ -349,7 +381,7 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
         if (!suyo) continue;
         if (f.cae <= 0 && !f.suelo) {
           suyo.sala.poner(suyo.j, x, y, z, giro, esc);
-          posarA(suyo, pose, tP, desde, k, mira, atento, i, cada > 0);
+          posarA(suyo, pose, f.suelta > 0 ? t : tP, desde, k, f.suelta > 0 ? undefined : mira, atento, i, cada > 0, undefined, f.suelta);
         }
         const esDorada = f.gana > 0 ? 1 : 0;
         if (dorada[i] !== esDorada) {
@@ -369,13 +401,21 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
     },
   };
 
+  /** Se agarra de su flor: los brazos para arriba, el cuerpo estirado y la cara de quien ya sabe que se va. */
+  function delSusto(s: Postura): void {
+    const S = seAgarra, [a, b] = s.brazos, sube = (m: readonly [number, number, number]): [number, number, number] => [m[0] + (20 - m[0]) * S, m[1] + (39 - m[1]) * S, m[2] + (4 - m[2]) * S];
+    s.brazos = [{ ...a, mano: sube(a.mano), codo: [1, -0.6, -0.2], dedos: [0.2, 1, 0.1], palma: [-0.2, 0, 1] }, { ...b, mano: sube(b.mano), codo: [1, -0.6, -0.2], dedos: [0.2, 1, 0.1], palma: [-0.2, 0, 1] }];
+    s.estira += 0.05 * S;
+    if (S > 0.25) [s.ojos, s.boca] = [0, 4];
+  }
+
   /** Una pose cuesta: si es la misma hora y el mismo gesto que en el cuadro anterior, queda como está. Con `aPasos`, aunque mire a algo que se mueve. */
-  function posarA(q: { sala: Gente; j: number }, pose: Pose, t: number, desde: Pose | undefined, k: number, mira: [number, number, number] | undefined, atento: number, i: number, aPasos: boolean, animo?: "fiesta"): void {
+  function posarA(q: { sala: Gente; j: number }, pose: Pose, t: number, desde: Pose | undefined, k: number, mira: [number, number, number] | undefined, atento: number, i: number, aPasos: boolean, animo?: "fiesta", suelta = 0): void {
     const paso = Math.round(k * 24);
-    if ((aPasos || !mira) && suPose[i] === pose && suDesde[i] === desde && suHora[i] === t && suPaso[i] === paso) return;
+    if (!suelta && (aPasos || !mira) && suPose[i] === pose && suDesde[i] === desde && suHora[i] === t && suPaso[i] === paso) return;
     // Las del final no esperan su turno, y nadie espera para su primera pose.
     const suTurno = q.sala === resto && justo ? 2 * turnos : turnos;
-    if (suTurno > 1 && q.sala !== final && suPose[i] && (i + cuadros) % suTurno) return;
+    if (!suelta && suTurno > 1 && q.sala !== final && suPose[i] && (i + cuadros) % suTurno) return;
     suPose[i] = pose;
     suDesde[i] = desde;
     suHora[i] = t;
@@ -385,6 +425,8 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
     como.mira = mira;
     como.atento = atento;
     como.animo = animo;
+    seAgarra = suelta;
+    como.arregla = suelta > 0 ? delSusto : undefined;
     posar(q.sala, pose, t, q.j, como);
   }
 }

@@ -1,4 +1,4 @@
-import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Texture, Vector3, type Material, type Object3D, type ShaderMaterial } from "three";
+import { Color, Group, type InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Texture, Vector3, type Material, type Object3D, type ShaderMaterial } from "three";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clave } from "../../personajes/clave";
@@ -186,6 +186,39 @@ describe("con la lista cerrada, la gente se prepara antes del sorteo", () => {
     expect(moldesGuardados()).toBeGreaterThan(0);
     fabrica(motorDePrueba("baja"), { tema: "oscuro", auditar: false }).destruir();
     expect(moldesGuardados()).toBe(0);
+  });
+});
+
+describe("el lugar de quien se fue", () => {
+  it("queda marcado en la copa desde que se suelta y para siempre, y cuando ya pisó el pasto no se dibuja nada de más", () => {
+    const motor = motorDePrueba("baja"), vista = fabrica(motor, { tema: "oscuro", auditar: false }), e = entradaDe(390, 844);
+    vista.frame(e);
+    let contorno: InstancedMesh | null = null;
+    motor.escena.traverse((o) => void (o.userData.figura === "flor" && o.renderOrder === -6 && (contorno = o as InstancedMesh)));
+    const m = contorno as unknown as InstancedMesh, color = (i: number): number => {
+      const c = new Color();
+      m.getColorAt(i, c);
+      return c.getHex();
+    };
+    const lugar = (i: number): number[] => {
+      const q = new Matrix4();
+      m.getMatrixAt(i, q);
+      return [q.elements[12]!, q.elements[13]!].map((v) => Math.round(v * 10) / 10);
+    };
+    expect(m.count).toBe(N);
+    const tinta = color(4), f = e.flores[4]!;
+    // Baja con su contorno, y su lugar ya se ve vacío: uno más, mientras dura la caída.
+    Object.assign(f, { cae: 0.5, solto: 0.6, y: f.y + 80, px: f.x, py: f.y + 160 });
+    vista.frame(e);
+    expect(m.count).toBe(N + 1);
+    const hueco = lugar(N);
+    // Ya en el pasto: el mismo hueco, en el mismo lugar, sin sumar nada.
+    Object.assign(f, { cae: 1, suelo: true, solto: 1.6, hace: 0.3, x: f.px, y: f.py });
+    vista.frame(e);
+    expect(m.count).toBe(N);
+    expect(lugar(4)).toEqual(hueco);
+    expect(color(4)).not.toBe(tinta);
+    vista.destruir();
   });
 });
 

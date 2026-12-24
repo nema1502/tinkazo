@@ -1,6 +1,7 @@
 import { cabezasEn, entradaVacia, type EnLaPantalla, type Noche } from "../tres/guajojo-3d-mapa";
 import { llenarEntrada } from "./guajojo-entrada";
 import { enPieEn, xDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { salidaEn } from "./guajojo-salida";
 
 /**
  * Qué nombres se muestran mientras se juega, para que a cada persona se le lea el suyo y ninguno le tape la cara a otra. Puro: se
@@ -128,7 +129,9 @@ export const cajaDeCara = (q: EnLaPantalla, enVela: boolean): Recuadro =>
 export function turnosDeLaNoche(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): TurnosDeNombres {
   const e = entradaVacia(d.n, [], [], d.ciclos.length);
   return new TurnosDeNombres(Math.floor((d.ciclos[0] as Ciclo).t0 / DURA_TURNO), p.tope, (turno) => {
-    const t = turno * DURA_TURNO, vivos = enPieEn(d, t), siguen = new Set(vivos);
+    const t = turno * DURA_TURNO, siguen = new Set(enPieEn(d, t));
+    // Mientras alguien se duerme se lee su nombre y ninguno más: ese turno no le toca a nadie, si no se llegaría a leer medio segundo.
+    const seLee = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].filter((u) => !salidaEn(d, t + u)).length / 10, vivos = seLee >= 0.5 ? [...siguen] : [];
     llenarEntrada(e, d, t, -1, (i) => xDe(d, i, t));
     const { gente, ave } = cabezasEn(e, noche, p.w, p.h);
     return {

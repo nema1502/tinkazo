@@ -208,12 +208,15 @@ varying vec2 vD;
 varying vec3 vC;
 void main() {
   float r = length(vP), a = 0.0;
+  // Quieto, un aro solo: marca de quién es un nombre.
+  float q = (r - 0.86) / 0.07;
+  if (vD.x < 0.0) a = exp(-q * q * q * q);
   // Tres anillos, uno atrás del otro, que se abren y se apagan.
-  for (int i = 0; i < 3; i++) {
+  else for (int i = 0; i < 3; i++) {
     float va = vD.x - 0.16 * float(i);
     if (va > 0.0) a += (1.0 - va) * exp(-pow((r - va) / 0.045, 2.0)) * (1.0 - 0.28 * float(i));
   }
-  gl_FragColor = vec4(vC * a * vD.y * (1.0 - smoothstep(0.85, 1.0, r)), 1.0);
+  gl_FragColor = vec4(vC * a * vD.y * (1.0 - smoothstep(vD.x < 0.0 ? 0.95 : 0.85, 1.0, r)), 1.0);
 }`;
 export function crearOndas(luces: Luces, B: Basura, max: number): Laminas {
   const geo = B.add(new PlaneGeometry(2, 2));

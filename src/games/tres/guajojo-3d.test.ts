@@ -5,6 +5,7 @@ import { writeStory } from "../drama";
 import { lugarEnElAgua } from "../largadas/guajojo";
 import { corridaDe, llenarEntrada } from "../pixi/guajojo-entrada";
 import { T_AMANECER, faseDe, planGuajojo, plumaDe, xDe, type Ciclo, type Datos } from "../pixi/guajojo-plan";
+import { cuandoSeVe } from "../pixi/guajojo-salida";
 import { TEXTOS } from "../pixi/guajojo-textos";
 import { azarDe, sembrar } from "../pixi/kit/azar";
 import type { Contexto } from "../pixi/kit/tipos";
@@ -288,8 +289,11 @@ describe("lo que el plan le cuenta al 3D", () => {
   it("el cabeceo es el mismo para quien se duerme y para quien aguanta: empieza cuando lo alcanza la mirada, no antes", () => {
     const d = planGuajojo(contexto(18, [4], 3)).datos;
     for (const c of d.ciclos) for (const e of c.tambaleos) {
-      expect(llena(d, 18, e.t0 - 0.02).gente[e.quien]!.cabecea).toBe(0);
-      expect(llena(d, 18, (e.t0 + e.t1) / 2 + 0.05).gente[e.quien]!.cabecea).toBeGreaterThan(0.2);
+      const llega = cuandoSeVe(c, e.t0), hasta = e.cae ? e.t1 : llega + e.t1 - e.t0;
+      expect(llena(d, 18, llega - 0.02).gente[e.quien]!.cabecea).toBe(0);
+      let mas = 0;
+      for (let t = llega; t < hasta; t += 0.02) mas = Math.max(mas, llena(d, 18, t).gente[e.quien]!.cabecea);
+      expect(mas).toBeGreaterThan(0.5);
     }
   });
 
