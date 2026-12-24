@@ -6,20 +6,17 @@
  * participaciones, va el viaje en micro: nunca un juego que no pasó.
  */
 
-import { ES_CUENTA } from "../../equipos/modelo";
-import { esLineaDePersona } from "../../campana/forma-persona";
-import { isSecretSanta } from "../../modos/amigo";
-import { isTurnOrder } from "../../modos/turnos";
 import type { Clave } from "../../personajes/clave";
 import { randomnessOf, bytesToHex } from "../../protocol/quicknet";
 import type { SorteoDelEvento } from "../../protocol/evento";
-import { esSinSello, type Proof } from "../../protocol/proof";
+import type { Proof } from "../../protocol/proof";
 import type { Beacon } from "../../state";
 import { carasDe } from "../../video/caras";
 import type { SorteoDelVideo } from "../../video/tipos";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { ordenDeMuestra } from "../orden-de-premios";
 import { JUNTOS, loJugado, type Jugado } from "./lo-jugado";
+import { hayAQuienFestejar, tieneVideo } from "./se-puede";
 
 /** Lo que se sabe de un sorteo que ya se vio entero. */
 export interface SorteoVisto {
@@ -77,7 +74,7 @@ function unaVezCadaPersona(s: VideoPosible["sorteo"]): VideoPosible["sorteo"] {
 /** Los videos de un sorteo: primero el de todos y después el de cada premio, en el orden en que salieron. */
 export function videosDe(s: SorteoVisto): VideoPosible[] {
   const { ganan, participantes, premio } = s, total = ganan.length;
-  if (!total || ganan.some((i) => participantes[i] === undefined) || isTurnOrder(participantes.length, total, premio) || isSecretSanta(participantes.length, total, premio)) return [];
+  if (!hayAQuienFestejar(participantes.length, total, premio) || ganan.some((i) => participantes[i] === undefined)) return [];
   const caras = carasDe(participantes), deAUno = total > 1 && Object.keys(s.jugado).some((k) => k !== JUNTOS);
   const orden = deAUno ? ordenDeMuestra(total, premio) : ganan.map((_, k) => k);
   const ganaron = orden.map((k) => ({ persona: ganan[k] as number, premio: (premioDeLugarEn(premio, k + 1) ?? premio).trim() }));
@@ -101,7 +98,7 @@ export function videosDe(s: SorteoVisto): VideoPosible[] {
 
 /** Los videos de un comprobante, con quienes ganaron por su línea. Sin la firma, sin sello o con cuentas en lugar de nombres, ninguno. */
 export function videosDelComprobante(p: Proof, ganadores: readonly string[], op: { evento?: string; mostrar?: (linea: string) => string; personas?: number } = {}): VideoPosible[] {
-  if (!p.signature || esSinSello(p) || p.names.some((n) => ES_CUENTA.test(n) || esLineaDePersona(n))) return [];
+  if (!p.signature || !tieneVideo({ ...p, ganadores })) return [];
   const mostrar = op.mostrar ?? ((n: string) => n), ganan = ganadores.map((g) => p.names.indexOf(g));
   return videosDe({
     evento: op.evento ?? "", participantes: p.names.map(mostrar), ganan, premio: p.prize ?? "", oficial: p.net === "mainnet", jugado: loJugado(p.round, p.names.length),

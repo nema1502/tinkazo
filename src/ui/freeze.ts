@@ -2920,7 +2920,7 @@ export function resumeFrozen(e: {
 }): void {
   if (bytesToHex(listHash(e.names)) !== e.listHash || app.drawn) return;
   // Vuelve la espera de este sorteo: el video que se estaba armando se deja y nada queda encima (#748).
-  if (import.meta.env.VITE_VIDEO_DESCARGA) avisarQueEmpiezaElJuego();
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
   const ta = $<HTMLTextAreaElement>("ta");
   ta.value = e.names.join("\n");
   ta.dispatchEvent(new Event("input"));

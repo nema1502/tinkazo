@@ -8,51 +8,16 @@
  * Los tres dan un MP4 con H.264. Si no se puede ninguno, `caminoDelVideo` devuelve null y quien llama ofrece la foto.
  */
 
-import { hasWebGL } from "../games/webgl";
+import { BITS_DE_IMAGEN, BITS_DE_SONIDO, caminoDelVideo, CANALES, codificaLaImagen, CUADROS_POR_SEGUNDO, deImagen, deSonido, FRECUENCIA, GRABADO, type Medida, type Camino } from "../video-camino";
 import { oDejar } from "./dejar";
 import { armarMp4, POR_PAQUETE, type Muestra } from "./mp4";
-import { CUADROS_POR_SEGUNDO, type Medida } from "./tipos";
 
-export type Camino = "codificador" | "grabador" | "mudo";
+export { abrirElSonido, caminoDelVideo, cerrarElSonido, codificaLaImagen, FRECUENCIA, puedeGrabar, type Camino } from "../video-camino";
 
-/** El perfil base, sin cuadros que miren para adelante: lo decodifica cualquier teléfono. Nivel 3.1, que es 1280 por 720 a 30. */
-const H264 = "avc1.42E01F";
-const AAC = "mp4a.40.2";
-/** Lo que pesa cada segundo de imagen y de sonido, en bits. Con 16 segundos el archivo queda por debajo de 8 MB. */
-const BITS_DE_IMAGEN = 3_300_000;
-const BITS_DE_SONIDO = 128_000;
-export const FRECUENCIA = 48_000;
-const CANALES = 2;
 /** Cada cuántos cuadros va uno entero. */
 const CADA_CLAVE = CUADROS_POR_SEGUNDO * 2;
 /** Cuántos cuadros esperan en el codificador, como mucho: cada uno ocupa casi 4 MB. */
 const EN_ESPERA = 3;
-const GRABADO = `video/mp4;codecs=${H264},${AAC}`;
-
-const deImagen = ({ ancho, alto }: Medida): VideoEncoderConfig => ({ codec: H264, width: ancho, height: alto, bitrate: BITS_DE_IMAGEN, framerate: CUADROS_POR_SEGUNDO, latencyMode: "quality", avc: { format: "avc" } });
-const deSonido: AudioEncoderConfig = { codec: AAC, sampleRate: FRECUENCIA, numberOfChannels: CANALES, bitrate: BITS_DE_SONIDO };
-
-/** Si el navegador graba un lienzo en MP4. */
-export const puedeGrabar = (): boolean => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(GRABADO);
-
-const puede = async (preguntar: () => Promise<{ supported?: boolean }>): Promise<boolean> => {
-  try {
-    return (await preguntar()).supported === true;
-  } catch {
-    return false;
-  }
-};
-/** Si el navegador codifica la imagen cuadro por cuadro, haga o no el sonido. */
-export const codificaLaImagen = async (m: Medida): Promise<boolean> => typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined" && (await puede(() => VideoEncoder.isConfigSupported(deImagen(m))));
-
-/** Con qué se arma el video en este navegador, o null si no hay con qué. No baja ni arma nada. */
-export async function caminoDelVideo(m: Medida): Promise<Camino | null> {
-  if (typeof CanvasRenderingContext2D === "undefined" || !("roundRect" in CanvasRenderingContext2D.prototype) || !hasWebGL()) return null;
-  const imagen = await codificaLaImagen(m);
-  if (imagen && typeof AudioEncoder !== "undefined" && (await puede(() => AudioEncoder.isConfigSupported(deSonido)))) return "codificador";
-  if (puedeGrabar()) return "grabador";
-  return imagen ? "mudo" : null;
-}
 
 const bytes = (d: AllowSharedBufferSource): Uint8Array => (ArrayBuffer.isView(d) ? new Uint8Array(d.buffer as ArrayBuffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d as ArrayBuffer).slice());
 
@@ -209,18 +174,6 @@ export const volver = (senal?: AbortSignal): Promise<void> => new Promise((ok, m
 
 /** Lo más que se espera a que el sonido prenda. Safari, fuera de un toque, no dice que no: deja la pregunta sin contestar. */
 export const PLAZO_DEL_SONIDO = 1500;
-
-/** Por dónde pasa el sonido al grabar en vivo, o null si el navegador no lo da. Quien lo abre lo cierra. */
-export function abrirElSonido(): AudioContext | null {
-  try {
-    return new AudioContext();
-  } catch {
-    return null;
-  }
-}
-export const cerrarElSonido = (contexto: AudioContext | null | undefined): void => {
-  if (contexto && contexto.state !== "closed") void contexto.close().catch(() => undefined);
-};
 
 /** Prende el sonido. Contesta siempre: si anda, o falso cuando vence el plazo. Falla solo si el video se deja. */
 export async function prender(contexto: AudioContext, senal?: AbortSignal, plazo = PLAZO_DEL_SONIDO): Promise<boolean> {

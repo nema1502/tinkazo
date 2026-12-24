@@ -5,6 +5,7 @@
  */
 
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Vector3 } from "three";
+import { grafemas } from "../games/nombres";
 import { posar } from "../games/tres/gente/gente";
 import type { Clave } from "../personajes/clave";
 import { colorDePersona } from "../personajes/color";
@@ -63,6 +64,8 @@ const DESDE = 95;
 /** Con varios, lo menos que mide cada nombre al final, y lo que mide el retrato de cada uno al dibujarse. */
 const LETRA_DE_CARTA = 30;
 const RETRATO = 220;
+/** En el cierre, el nombre de una sola persona va al lado del QR: hasta este tamaño se lee, y se achica antes de partir una palabra. */
+const SE_LEE_ENTERO = 40;
 /** Lo menos que mide lo que ganó cada uno, para que se lea en un teléfono. Si no entra así, va en la lista o va su dibujo. */
 const PREMIO_SE_LEE = 24;
 /** Lo que queda entre carta y carta, dónde van y cómo quedaron repartidas. */
@@ -208,7 +211,7 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       if (premio) conPremio(c, premio, dibujos[0] ?? "sorpresa", x, base + 48, vertical ? 46 : 44, w - 40, t - NOMBRE_EN - 0.12);
       return;
     }
-    const d = t - QR_EN, x = vertical ? 522 : 560, w = vertical ? 360 : 380, n = medirLugar(c, nombre, { ancho: w, max: 92, renglones: 3, alto: 230 }), alto = n.lineas.length * n.px * RENGLON, y = (vertical ? 384 : 340) - alto / 2;
+    const d = t - QR_EN, x = vertical ? 522 : 560, w = vertical ? 360 : 380, n = medirLugar(c, nombre, { ancho: w, max: 92, renglones: 3, alto: 230, entera: SE_LEE_ENTERO }), alto = n.lineas.length * n.px * RENGLON, y = (vertical ? 384 : 340) - alto / 2;
     etiqueta(c, textos.gano, x, y - 34, 38, d, { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.04 });
     n.lineas.forEach((linea, i) => golpeDeLetra(c, linea, x, y + (i + 0.8) * n.px * RENGLON, n.px, d - 0.04 * i, { color: COLOR.amarillo, canto: "#a8480c" }));
     if (premio) conPremio(c, premio, dibujos[0] ?? "sorpresa", x, y + alto + 42, 34, w, d - 0.1);
@@ -294,7 +297,7 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
     return { ...base, letra, enteros: false, premios: van.map((g, i) => {
       if (!g.premio.trim()) return null;
       const n = medirLugar(c, nombres[i] ?? "", { ancho: tw, max: letra, renglones: 2 }), { px, lineas } = medirLugar(c, g.premio.trim(), { ancho: tw, max: PREMIO_SE_LEE, renglones: 99 }, 800), caben = Math.max(1, Math.floor((h - 18 - n.lineas.length * n.px * RENGLON) / (px * RENGLON)));
-      return { px, lineas: lineas.length > caben ? [...lineas.slice(0, caben - 1), `${(lineas[caben - 1] ?? "").slice(0, -1)}…`] : lineas };
+      return { px, lineas: lineas.length > caben ? [...lineas.slice(0, caben - 1), `${grafemas(lineas[caben - 1] ?? "").slice(0, -1).join("")}…`] : lineas };
     }) };
   };
   const conQue = van.some((g) => g.premio.trim());
@@ -354,7 +357,8 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       const nombre = t - NOMBRE_EN, [a, b] = temblor(pegoAlCaer, 7, 0.4), [a2, b2] = temblor(nombre, 5, 0.3), [a3, b3] = temblor(d, 4, 0.25), [a4, b4] = temblor(remata, 5, 0.3), tiembla = [a + a2 + a3 + a4, b + b2 + b3 + b4] as const;
       let px = 1;
       if (uno) {
-        const en = cierra ? (vertical ? { x: 6, y: m.arriba + 4, ancho: 350, alto: 440 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
+        // Al cerrar en vertical, entero arriba del rótulo del sitio, y el premio que levanta termina antes del nombre.
+        const en = cierra ? (vertical ? { x: 0, y: m.arriba + 4, ancho: 326, alto: 374 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
         // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
         const otro = t >= 4 * PULSO, k = otro ? (t - 4 * PULSO) / (2 * PULSO) : t / (4 * PULSO), cerca = cierra ? 1 + 0.02 * d : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
         px = encuadrar(camara, m, { mira: [0, cierra ? 47 : 54, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 78) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, d / 2) : otro ? mezcla(24, 12, k) : mezcla(LLEGA_DE, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)), tiembla });

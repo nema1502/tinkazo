@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FiguraDelJuego } from "../games/para-el-video";
 import { ponerLaCamara, type CamaraDelCuarto } from "./camara";
 
-const siempre = { mirar: PerspectiveCamera.prototype.lookAt, antes: Scene.prototype.onBeforeRender };
+const siempre = { mirar: PerspectiveCamera.prototype.lookAt };
 let figuras: FiguraDelJuego[] = [], camara: CamaraDelCuarto;
 beforeAll(() => {
   vi.stubGlobal("innerWidth", 720);
@@ -12,7 +12,8 @@ beforeAll(() => {
 });
 afterAll(() => {
   PerspectiveCamera.prototype.lookAt = siempre.mirar;
-  Scene.prototype.onBeforeRender = siempre.antes;
+  // La de siempre es de la clase de arriba.
+  Reflect.deleteProperty(Scene.prototype, "onBeforeRender");
   vi.unstubAllGlobals();
 });
 /** Un cuadro del juego: pone su cámara de siempre, y la del video la cambia. */
@@ -34,6 +35,30 @@ describe("la cámara del video adentro de un juego", () => {
     camara.mirar(null, true);
     cuadro(escena);
     expect([marca.visible, suelta.visible, resto.visible, escena.visible]).toEqual([false, false, true, true]);
+  });
+
+  it("si la escena hace algo suyo antes de dibujar, la toma se aplica igual, y lo suyo corre con la cámara del video ya puesta", () => {
+    // Como el cielo del sapo, que sigue a la cámara.
+    const escena = new Scene(), vio: number[] = [];
+    escena.onBeforeRender = (_r, _e, c) => void vio.push(c.position.x);
+    camara.mirar(null, true);
+    const show = cuadro(new Scene()).position.x;
+    camara.mirar({ gira: 60, sube: 20, cuadro: 0.5, lente: 40 }, true);
+    const c = cuadro(escena);
+    expect(c.position.x).toBeGreaterThan(show + 5);
+    expect(vio).toEqual([c.position.x]);
+    // La de otra escena no la corre.
+    cuadro(new Scene());
+    expect(vio).toHaveLength(1);
+  });
+
+  it("mirando de abajo no se mete debajo del piso", () => {
+    const escena = new Scene();
+    camara.mirar({ gira: 0, sube: -16, cuadro: 0.56, lente: 58 }, true);
+    const c = cuadro(escena);
+    expect(c.position.y).toBeGreaterThan(0);
+    // Al ras: se sigue mirando de abajo.
+    expect(c.position.y).toBeLessThan(0.1 * Math.hypot(c.position.x, c.position.z));
   });
 
   it("con tres muy separados mira a los que siguen juntos, y el que se fue no la trae de vuelta", () => {

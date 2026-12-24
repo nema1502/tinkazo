@@ -16,6 +16,8 @@ export interface Lugar {
   readonly renglones: number;
   /** El alto que hay. Sin decirlo, lo que haga falta. */
   readonly alto?: number;
+  /** Hasta este tamaño se achica antes de partir una palabra, aunque quede bastante más chica. */
+  readonly entera?: number;
 }
 export interface Acomodado {
   readonly px: number;
@@ -66,7 +68,7 @@ function parejos(lineas: string[], texto: string, larga: number, medir: Medir): 
   }
 }
 
-/** El tamaño más grande con que un texto entra en su lugar sin partir una palabra, salvo que por eso quede bastante más chico. */
+/** El tamaño más grande con que un texto entra en su lugar sin partir una palabra, salvo que por eso quede bastante más chico (`entera` dice cuánto se aguanta). */
 export function acomodar(texto: string, lugar: Lugar, medir: Medir): Acomodado {
   const larga = Math.max(0, ...pedazos(texto).map((p) => medir(p.pedazo)));
   let mejor: Acomodado | undefined;
@@ -76,7 +78,7 @@ export function acomodar(texto: string, lugar: Lugar, medir: Medir): Acomodado {
     const entera = larga * px <= lugar.ancho;
     if (entera) parejos(lineas, texto, larga, medir);
     mejor ??= { px, lineas };
-    if (entera) return px >= mejor.px * 0.7 ? { px, lineas } : mejor;
+    if (entera) return px >= Math.min(mejor.px * 0.7, lugar.entera ?? Infinity) ? { px, lineas } : mejor;
   }
   return mejor ?? { px: 8, lineas: partir(texto, lugar.ancho / 8, medir).slice(0, lugar.renglones) };
 }

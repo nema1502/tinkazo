@@ -129,3 +129,24 @@
   .pco-op { font-size: 16px; min-height: 102px; }
 }
 @media (prefers-reduced-motion: reduce) { .pco-espera .cortina-puntos i { animation: none; } }
+
+/* ---------- Con el lugar de Foto o Video (#748) ----------
+   Se guarda desde que se abre: lo que lo llena (video/panel.ts) puede llegar con los botones ya prendidos, y no corre nada. */
+.pco-con-video .pco-foto { margin-top: 12px; }
+@media (min-width: 1000px), (min-width: 560px) and (max-height: 520px), (min-width: 641px) and (max-height: 700px) {
+  .pco-con-video .pco-foto { margin-top: 0; }
+  .pco-con-video:not(.pco-en-video) .pco-aviso { top: 140px; }
+}
+/* Una ventana mediana y baja (el zoom, una compu chica): también lado a lado, con la ventana más ancha. */
+@media (min-width: 641px) and (max-width: 999px) and (min-height: 521px) and (max-height: 700px) {
+  .cmp-dlg.pco-con-video { width: calc(100vw - 48px); }
+  .pco-con-video .pco-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 28px; align-items: center; padding-bottom: 20px; }
+  .pco-con-video .pco-x { position: absolute; top: 14px; right: 18px; margin: 0; }
+  .pco-con-video .pco-foto { align-self: stretch; }
+  .pco-con-video .pco-espera { width: auto; height: 100%; }
+  .pco-con-video .pco-aviso { left: auto; right: 28px; width: 340px; }
+}
+@media (min-width: 560px) and (max-height: 520px), (min-width: 641px) and (max-height: 700px) {
+  .pco-con-video:not(.pco-en-video) .pco-lado { padding-top: 58px; }
+  .pco-con-video:not(.pco-en-video) .pco-aviso { top: 72px; }
+}

@@ -1,0 +1,30 @@
+@import "./ico-video.css";
+/* Ver el video en la escena de quien ganó (#748): con él, lo que sigue no pasa a otra fila. Baja con los botones de esa escena, después de
+   `show/despues.css`. */
+.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-retrato .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
+/* Sin nadie más para sortear quedan Ver el video y Más: van juntos, y Más no cae a un tercer renglón, que ya no se ve. */
+.sg-retrato .sg-abajo:has(#btn-video):not(:has(.sg-ausente)):not(:has(#btn-again-sin.ghost:not([data-fuera]))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(.sg-retrato, .sg-todos) .sg-abajo:has(#btn-video):not(:has(.sg-ausente)) #mas-resultado { grid-column: auto; }
+/* Acostado van en una sola fila: si no entran, lo que dicen pasa a dos renglones en vez de salirse por la derecha. */
+body[data-mundo] :is(.sg:not(.sg-retrato) .sg-abajo:has(#btn-video) #again-acciones > button:not(.primary), #_#_#_) { white-space: normal; text-wrap: balance; }
+.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) > :is(.sg-ausente, #mas-resultado) { flex: none; }
+@media (min-width: 700px) and (max-height: 520px) {
+  .sg-todos .sg-abajo:has(#btn-video) { flex-wrap: nowrap; }
+  .sg-todos .sg-abajo:has(#btn-video) > :is(.sg-falta, #mas-resultado) { flex: none; }
+}
+/* Con menos ancho (el zoom al 200 %, un celular chico) van sin el dibujo. Con menos todavía, el video queda adentro de Compartir. */
+@media (max-width: 719px) {
+  body[data-mundo] :is(.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) :is(#again-acciones > button, .sg-ausente:not(:has(.ausente-q)) > button, summary):not(.primary), #_#_#_) { padding: 0 8px; }
+  body[data-mundo] :is(.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) :is(#again-acciones > button, .sg-ausente:not(:has(.ausente-q)) > button, summary):not(.primary), #_#_#_)::before { display: none; }
+}
+@media (max-width: 479px) {
+  .sg-gano:not(.sg-retrato) .sg-abajo #btn-video { display: none !important; }
+}
+@media (max-width: 699px) {
+  .sg-todos .sg-abajo:has(#btn-video) #mas-resultado { display: grid; grid-template-rows: 1fr; }
+  .sg-todos .sg-abajo:has(#btn-video):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Con No está (`show/quien-falta.css`) son cuatro: Más caía solo a un tercer renglón y le sacaba lugar a la lista. */
+  .sg-todos .sg-abajo:has(#btn-video):has(.sg-falta):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body[data-mundo] :is(.sg-todos .sg-abajo:has(#btn-video) :is(button, summary):not(.primary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_) { flex-direction: column; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px; letter-spacing: -.03em; line-height: 1.1; white-space: normal; text-align: center; }
+}

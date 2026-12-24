@@ -1,0 +1,8 @@
+/* El lugar de Ver el video (#748) en el veredicto de un evento y entre los botones de comprobar. Mide lo mismo vacío y con el botón. */
+.vd-lugar { flex: 1 0 100%; grid-column: 1 / -1; min-height: 54px; }
+.verdict > .vd-lugar { margin-top: 16px; }
+.vd-lugar > button.vd-ver.vd-ver { box-sizing: border-box; width: 100%; min-height: 54px; margin: 0; }
+.verdict > .vd-lugar > .vd-ver { max-width: 340px; }
+/* Vacío no se esconde: con `display: none` el lector de pantalla no lo conoce, y no lee lo que se escriba después. */
+.vd-no { margin: 8px 0 0; font-weight: 700; }
+.vd-no:empty { margin: 0; }

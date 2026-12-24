@@ -1134,7 +1134,7 @@ function caraDeQuienParticipa(): Plugin {
 // páginas de lectura (precios, juegos, historia, seguridad, términos), que
 // salieron de la principal para no meterle nada de eso a quien solo quiere
 // sortear.
-/** El video del sorteo (#31), apagado por defecto. Las reglas están en `src/video/en-el-build.ts`. */
+/** El video del sorteo (#31), prendido salvo con `VITE_VIDEO_DESCARGA=0`. Las reglas están en `src/video/en-el-build.ts`. */
 function videoDelSorteo(): Plugin {
   let prendido = false;
   return {

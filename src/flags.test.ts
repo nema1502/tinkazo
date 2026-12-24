@@ -1,25 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { videoDescarga } from "./flags";
 
-/**
- * La bandera del video del sorteo (`src/video/`). Apagada por defecto: sin la
- * variable de construcción ni el parámetro de la muestra, no se arma nada.
- */
+/** La bandera del video del sorteo (`src/video/`). Prendida por defecto: se apaga con `VITE_VIDEO_DESCARGA=0`. */
 describe("la bandera videoDescarga", () => {
-  it("está apagada sin nada que la prenda", () => {
-    expect(videoDescarga(undefined, "")).toBe(false);
-    expect(videoDescarga("", "")).toBe(false);
+  it("está prendida para todos sin que nadie la prenda", () => {
+    for (const vale of [undefined, "", null, "1"]) expect(videoDescarga(vale, "")).toBe(true);
+    expect(videoDescarga(undefined, "?video=0")).toBe(true);
+  });
+
+  it("se apaga con 0, y ningún parámetro del sitio la vuelve a prender", () => {
     expect(videoDescarga("0", "")).toBe(false);
-    expect(videoDescarga(null, "")).toBe(false);
+    expect(videoDescarga("0", "?video=1")).toBe(false);
+    expect(videoDescarga("0", "?otro=medir")).toBe(false);
   });
 
-  it("se prende con la bandera de construcción", () => {
-    expect(videoDescarga("1", "")).toBe(true);
-  });
-
-  it("se prende con el parámetro de medición ?video=medir", () => {
-    expect(videoDescarga(undefined, "?video=medir")).toBe(true);
-    expect(videoDescarga("", "?demo=carrera&video=medir&n=32")).toBe(true);
+  it("la página de muestra la prende siempre, con ?video=medir", () => {
+    expect(videoDescarga("0", "?demo=carrera&video=medir&n=32")).toBe(true);
   });
 
   it("armada para verla con su enlace, aparece solo con ?video=1, y la pestaña lo recuerda", () => {
@@ -34,11 +30,5 @@ describe("la bandera videoDescarga", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it("no se prende con otro valor del parámetro", () => {
-    expect(videoDescarga(undefined, "?video=1")).toBe(false);
-    expect(videoDescarga(undefined, "?video=si")).toBe(false);
-    expect(videoDescarga(undefined, "?otro=medir")).toBe(false);
   });
 });
