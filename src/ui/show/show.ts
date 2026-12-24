@@ -883,7 +883,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   linea.hidden = true;
   c.raiz.append(x, linea);
   const grabacion = seguirLaGrabacion(c.raiz, guardarElRenglon(c, linea));
-  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight), papel: NOCHE });
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight, esRetrato(innerWidth, innerHeight)), papel: NOCHE });
   if (logo) {
     c.soltar.push(() => logo.soltar?.());
     const sitio = nodo("div", "sg-logo");
