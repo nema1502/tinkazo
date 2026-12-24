@@ -23,6 +23,8 @@ export interface Encargo {
   readonly hora: number;
   /** En dorado. Es de quien ganó y de nadie más: lo pide quien dibuja, con el resultado a la vista. */
   readonly oro: boolean;
+  /** Con el prendedor de su cuenta en el pecho. `alReves`, si esa imagen se va a mostrar dada vuelta. En dorado no va: quien ganó es otra cosa. */
+  readonly prendedor?: boolean | "alReves";
 }
 
 export interface Estudio {
@@ -37,6 +39,8 @@ export interface Estudio {
    * antes, de a uno y soltando la página entre uno y otro: juntos, en un aparato lento la frenaban más de un segundo.
    */
   moldear(clave: Clave, fino: boolean): void;
+  /** Trae el prendedor, que baja aparte. Con `false` no llegó, y los retratos que lo piden no se hacen. */
+  traerPrendedor(): Promise<boolean>;
   /** Cuántos de `lado` píxeles entran en una pasada. */
   caben(lado: number): number;
   soltar(): void;
@@ -55,6 +59,9 @@ const ANCHO_MAXIMO = 4096;
 const alDoble = (lado: number): number => (lado > 512 ? 1 : 2);
 /** Cuánto se da vuelta cada uno, para que la luz de costado le marque la cara. */
 const GIRO = 0.2;
+
+/** El prendedor, cuando ya bajó. */
+let pieza: typeof import("./prendedor-pieza") | undefined;
 
 /** Abre el estudio, o devuelve `null` si el navegador no da un contexto. */
 export function abrirEstudio(): Estudio | null {
@@ -88,6 +95,11 @@ export function abrirEstudio(): Estudio | null {
     },
     traer: async (claves) => (!suyas() && claves.some((c) => aMedida(c)) ? traerlas() : null),
     moldear: (clave, fino) => sinAzarDeTres(() => crearGente([clave], { distancia: fino ? "cerca" : "lejos" })).destruir(),
+    async traerPrendedor() {
+      // Es de la cuenta verificada (#849): con su llave apagada, el armado no publica la pieza.
+      if (import.meta.env.VITE_IDENTIDAD === "1") pieza ??= await import("./prendedor-pieza").catch(() => undefined);
+      return !!pieza;
+    },
     retratar(encargos, lado, fino = true) {
       const { lado: mide, abajo } = ENCUADRE[encargos[0]?.vista ?? "cara"], px = lado * alDoble(lado), n = encargos.length;
       if (!pincel || !n) return encargos.map(() => null);
@@ -99,6 +111,7 @@ export function abrirEstudio(): Estudio | null {
         if (e.oro) g.ganar(i);
       });
       g.fin();
+      const prendedores = encargos.flatMap(({ prendedor, oro }, i) => (prendedor && !oro && pieza ? [sinAzarDeTres(() => pieza!.ponerPrendedor(g, i, prendedor === "alReves"))] : []));
       Object.assign(camara, { left: (-n * mide) / 2, right: (n * mide) / 2, bottom: abajo, top: abajo + mide });
       camara.updateProjectionMatrix();
       placa.setSize(n * px, px, false);
@@ -112,7 +125,9 @@ export function abrirEstudio(): Estudio | null {
         return encargos.every((_, i) => (pincel.getImageData(i * px + (px >> 1), px >> 1, 1, 1).data[3] ?? 0) > 200);
       };
       // Una placa que no puede con el vinilo lo cambia por otro material recién después del primer cuadro (`vinilo.ts`).
-      if (!salieron() && !salieron()) return encargos.map(() => null);
+      const salio = salieron() || salieron();
+      for (const p of prendedores) p.destruir();
+      if (!salio) return encargos.map(() => null);
       return encargos.map((_, i) => {
         const c = document.createElement("canvas"), suyo = ((c.width = c.height = lado), c.getContext("2d"));
         if (!suyo) return null;

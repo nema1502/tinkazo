@@ -1694,6 +1694,11 @@ export function guardarBorrador(): void {
   escribirBorrador(false);
 }
 
+/** Al irse a otra página con un resultado a la vista: vuelven quienes quedan, como con Cambiar la lista, y nadie que ya ganó. */
+export function guardarLosQueQuedan(quedan: readonly string[]): void {
+  escribirBorrador(false, quedan);
+}
+
 /**
  * Al entrar al stand: lo mismo, también con el cuadro y el premio vacíos. Sin esto, un Cuántos ganan o un modo elegidos
  * antes de pegar la lista se perdían al salir del stand.
@@ -1702,12 +1707,12 @@ export function guardarAntesDelStand(): void {
   escribirBorrador(true);
 }
 
-function escribirBorrador(aunVacio: boolean): void {
+function escribirBorrador(aunVacio: boolean, quedan?: readonly string[]): void {
   window.clearTimeout(guardarLuego);
   // La lista del ensayo no pisa la que se estaba armando: al salir, vuelve esa.
-  if (sinGrabar() || listaCerrada()) return;
+  if (sinGrabar() || (listaCerrada() && !quedan)) return;
   try {
-    const texto = $<HTMLTextAreaElement>("ta").value;
+    const texto = quedan ? quedan.join("\n") : $<HTMLTextAreaElement>("ta").value;
     const premio = $<HTMLInputElement>("prize").value;
     // Los premios del 2.º lugar en adelante van con el del 1.º, tal como se escribieron: al volver de Google o al recargar
     // se perdían. Solo si hay alguno escrito, así el borrador de siempre no cambia. También los que la lista sacó de la vista.
@@ -1721,7 +1726,7 @@ function escribirBorrador(aunVacio: boolean): void {
     const antes = conLaBandera() && !modoTurnosActivo() ? ganabanAntes(ganadoresPedidos()) : null;
     const deLaMesa = conLaBandera() ? { ...(modoAmigoActivo() ? { amigo: true } : {}), ...(juego ? { juego } : {}), ...(antes === null ? {} : { ganaban: antes }) } : {};
     if (!aunVacio && !texto.trim() && !premio.trim()) sessionStorage.removeItem(BORRADOR);
-    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: ganadoresPedidos(), ...modo, ...deLaMesa }));
+    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: quedan ? Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)) : ganadoresPedidos(), ...modo, ...deLaMesa }));
   } catch {
     /* sin almacenamiento, no se recupera: nada más */
   }

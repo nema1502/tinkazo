@@ -655,6 +655,8 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
 | `VITE_NOMBRES` | apagada, solo con `1` | `1` | Un enlace puede llevar el nombre del evento (`tinkazo.app/devfest`) y quien organiza ve cuántos ya entraron (#535, #751). Va después del servicio de enlaces: ver Los nombres de los enlaces. Prendida desde el 23 de diciembre de 2026 (`banderas.json` del sitio publicado, leído ese día) |
+| `VITE_IDENTIDAD` | apagada, solo con `1` | `sin definir` | Verificar la cuenta de quien organiza (#849, [ux.md](ux.md)): la tarjeta en Tu cuenta, su ventana, la fiesta y el renglón de después del resultado. Con cualquier otro valor no se dibuja ni se pregunta nada, y de `src/confirmado/` no baja ni un byte ni se publica ninguna imagen. Va con `VITE_INGRESO_PROPIO` en `1`: sin él, el renglón de después del resultado no sale. El portero tiene la suya aparte (`IDENTIDAD`) y va antes. Qué tiene que estar antes de prenderla: Verificar la cuenta, qué falta para prenderla |
+| `VITE_JUEGOS_DE_PREMIO` | apagada, solo con `1` | `sin definir` | Los juegos que se abren al verificar la cuenta (#849). Sola no alcanza: mientras `main.ts` no diga cómo se abre un juego (`ponerComoSeAbre`, en `src/confirmado/enganche.ts`), ninguna pantalla nombra ninguno |
 | `VITE_VIDEO_DESCARGA` | prendida, solo `0` la apaga | `sin definir` | Ver el video, al lado de Compartir ([video.md](video.md)). Con `0` el armado no trae nada del video. Con `enlace` viaja y lo ve solo quien abre el sitio con `?video=1`. Otro valor frena el armado |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
 | `VITE_PAGOS` | apagada, solo con `1` | `1` | Pagar premio y el panel de ganadores |
@@ -689,6 +691,15 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |
+
+**Verificar la cuenta, qué falta para prenderla.** `VITE_IDENTIDAD` no se prende hasta que estén las cuatro cosas, porque la pantalla ya las promete:
+
+1. Al menos un juego para abrir, con `VITE_JUEGOS_DE_PREMIO` en `1` y unido en `main.ts`.
+2. El nombre a la vista en el comprobante. La ventana muestra cómo se va a ver, y hoy ninguna página lo muestra.
+3. En `terminos.html`, qué recibe Didit (la foto del documento, la selfie y datos de la conexión), que se compara desde qué conexión se hizo, qué se guarda y cómo se borra. Con eso publicado, la pantalla de la casilla lleva un botón a los términos.
+4. El servicio de cuentas con sus rutas prendidas y el vale de la conexión andando.
+
+**El vale de la conexión, para verificar la cuenta.** El sitio lleva una sola función propia, `GET /api/conexion` (`api/conexion.mjs`). Devuelve firmada la dirección IPv4 con que llega la persona, y la página la manda al servicio de cuentas al abrir la revisión y al volver: el servicio compara desde dónde se la vio, y a quien sale por IPv6 le faltaría la otra. El secreto con que firma es `IDENTIDAD_VALE_SECRETO`, de 32 letras o más, el mismo en el sitio y en el portero. En el sitio va como variable del servidor, nunca con `VITE_` adelante. Sin ella la función contesta `404` y todo sigue igual. Se comprueba con `curl -s https://tinkazo.app/api/conexion`: tiene que dar `{"vale":"..."}`, y `{"vale":null}` si se llegó por IPv6.
 
 ### La llave con dos pestañas a la vez
 

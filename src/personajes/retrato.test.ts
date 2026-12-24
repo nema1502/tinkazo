@@ -4,10 +4,11 @@ import type { Encargo, Estudio } from "../games/tres/gente/estudio";
 import { clave, type Clave } from "./clave";
 
 /** Un estudio de mentira: anota qué se le pide, y tarda lo que se le diga. */
-const banco = vi.hoisted(() => ({ pasadas: [] as { quienes: string[]; lado: number; fino: boolean | undefined; oro: boolean[] }[], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [] as [string, boolean][], traidos: [] as string[], alMoldear: null as (() => void) | null }));
+const banco = vi.hoisted(() => ({ vez: 0, pasadas: [] as { quienes: string[]; lado: number; fino: boolean | undefined; oro: boolean[] }[], prendedores: [] as (string | null)[], sinPieza: false, piezas: 0, mezcladas: 0, abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [] as [string, boolean][], traidos: [] as string[], alMoldear: null as (() => void) | null }));
 vi.mock("../games/tres/gente/estudio", () => ({
   abrirEstudio: (): Estudio | null => {
     banco.abiertos++;
+    const vez = banco.vez;
     if (banco.sinPlaca-- > 0) return null;
     return {
       caben: () => banco.caben,
@@ -16,18 +17,25 @@ vi.mock("../games/tres/gente/estudio", () => ({
         await new Promise((listo) => setTimeout(listo));
         banco.traidos.push(...ks.map((k) => `${k} ${banco.moldeados.some(([m]) => m === k) ? "tarde" : "antes"}`));
       },
+      traerPrendedor: async () => {
+        banco.piezas++;
+        return !banco.sinPieza;
+      },
       moldear(k: Clave, fino: boolean) {
         banco.moldeados.push([k, fino]);
         banco.hora += fino ? banco.moldea : banco.moldea / 5;
         banco.alMoldear?.();
       },
       retratar(encargos: readonly Encargo[], lado: number, fino?: boolean) {
+        banco.prendedores.push(...encargos.map((e) => (e.prendedor ? `${e.clave} ${e.prendedor}` : null)));
+        if (new Set(encargos.map((e) => !e.prendedor)).size > 1) banco.mezcladas++;
         banco.pasadas.push({ quienes: encargos.map((e) => e.clave), lado, fino, oro: encargos.map((e) => e.oro) });
         banco.hora += banco.tarda * encargos.length;
         const vacio = banco.vacios-- > 0;
         return encargos.map(() => (vacio ? null : Object.assign(document.createElement("canvas"), { width: lado, height: lado })));
       },
-      soltar: () => void banco.sueltos++,
+      // El de una prueba anterior se suelta solo un rato después: ese no cuenta en la que sigue.
+      soltar: () => void (vez === banco.vez && banco.sueltos++),
     };
   },
 }));
@@ -38,7 +46,8 @@ const nombres = (n: number): (Clave | null)[] => Array.from({ length: n }, (_, i
 const llegan = (que: () => void): Promise<void> => vi.waitFor(que, { timeout: 5000, interval: 5 });
 
 beforeEach(async () => {
-  Object.assign(banco, { pasadas: [], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [], traidos: [], alMoldear: null });
+  banco.vez++;
+  Object.assign(banco, { pasadas: [], prendedores: [], sinPieza: false, piezas: 0, mezcladas: 0, abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [], traidos: [], alMoldear: null });
   vi.resetModules();
   vi.spyOn(performance, "now").mockImplementation(() => banco.hora);
   m = await import("./retrato");
@@ -126,6 +135,58 @@ describe("los retratos", () => {
     expect(m.prepararRetratosDe(nombres(m.MUCHOS + 1))()).toBe(true);
     m.cuandoSePuede(() => true, () => false);
     expect(m.prepararRetratosDe(nombres(9))()).toBe(true);
+  });
+
+  it("con el prendedor es otro retrato: no se mezcla con el de siempre, ni en lo guardado ni en la fila", async () => {
+    const [ana, beto] = nombres(2), con = m.pedirRetratos([ana ?? null], { prendedor: true }), sin = m.pedirRetratos([ana ?? null, beto ?? null]);
+    const [[suyo], [deSiempre]] = await Promise.all([con, sin]);
+    expect(suyo).not.toBe(deSiempre);
+    expect(banco.prendedores.filter(Boolean)).toEqual([`${ana} true`]);
+    expect(banco.prendedores).toHaveLength(3);
+    // Los juegos, el video y la lista preguntan sin decir nada: les toca el de siempre.
+    expect(m.retratoListo(ana ?? null)).toBe(deSiempre);
+    expect(m.retratoDeLaLista(ana ?? null)).toBe(deSiempre);
+    expect(m.retratoListo(ana ?? null, { prendedor: true })).toBe(suyo);
+    // Quien todavía no lo tiene con prendedor no recibe otro creyendo que sí.
+    expect(m.retratoListo(beto ?? null, { prendedor: true })).toBeNull();
+  });
+
+  it("el del prendedor cuesta más y no dice cómo va el aparato: por él nadie se queda sin retrato, y no viaja mezclado", async () => {
+    const [ana, beto] = nombres(2);
+    // Una primera pasada común, sin medida todavía, y después el lento.
+    await m.pedirRetratos([ana ?? null]);
+    banco.tarda = 900;
+    expect((await m.pedirRetratos([ana ?? null], { prendedor: true })).every(Boolean)).toBe(true);
+    expect((await m.pedirRetratos([beto ?? null], { prendedor: true })).every(Boolean)).toBe(true);
+    expect(m.hayRetratos()).toBe(true);
+    expect(m.retratoListo(ana ?? null)).not.toBeNull();
+    // Los de siempre siguen yendo de a varios, y el del prendedor en su propia pasada.
+    banco.tarda = 1;
+    await m.pedirRetratos(nombres(30));
+    banco.pasadas = [];
+    const otros = Array.from({ length: 4 }, (_, i) => clave(`Otra ${i}`));
+    await Promise.all([m.pedirRetratos(otros), m.pedirRetratos(otros.slice(0, 1), { prendedor: true })]);
+    expect(banco.pasadas.map((p) => p.quienes.length).sort()).toEqual([1, 4]);
+    expect(banco.mezcladas).toBe(0);
+  });
+
+  it("sin pedirlo, el prendedor no baja. En dorado y en los chicos de los juegos no va nunca", async () => {
+    await m.pedirRetratos(nombres(3));
+    await m.pedirRetratos(nombres(1), { vista: "entero", pose: "gana", oro: true, lado: 512, ya: true, prendedor: true });
+    await m.pedirRetratos(nombres(1), { lado: m.LADO_CHICO, prendedor: true });
+    expect(banco.piezas).toBe(0);
+    expect(banco.prendedores.every((p) => p === null)).toBe(true);
+  });
+
+  it("si el prendedor no baja, quien lo pidió recibe que no, y los demás tienen su retrato igual", async () => {
+    banco.sinPieza = true;
+    const quienes = nombres(3), [con, sin] = await Promise.all([m.pedirRetratos(quienes.slice(0, 1), { prendedor: true }), m.pedirRetratos(quienes)]);
+    expect(con).toEqual([null]);
+    expect(sin.every(Boolean)).toBe(true);
+    expect(m.hayRetratos()).toBe(true);
+    // Cuando hay internet, baja.
+    banco.sinPieza = false;
+    expect((await m.pedirRetratos(quienes.slice(0, 1), { prendedor: true })).every(Boolean)).toBe(true);
   });
 
   it("no dibuja mientras se sortea, y sigue cuando termina", async () => {

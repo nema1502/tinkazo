@@ -31,12 +31,12 @@ import { network } from "./stellar/config";
 import { enElMomento, ingresoPropioEn } from "./ingreso/tecla";
 import { direccionAlEntrar, portadaSinPrometerGoogle } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
-import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
+import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, guardarAntesDeIrse, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
-import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, cerrarSesion, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
@@ -361,6 +361,12 @@ if (elMundo) {
     // Con el registro de equipos por verse, la herramienta aparece cuando ya está puesto: antes se alcanzaba a ver la mesa.
     .finally(() => losEquipos)
     .finally(mundoListo);
+}
+// Verificar la cuenta (#849), con su llave: baja aparte cuando hay alguien adentro, o al volver de Didit.
+if (import.meta.env.VITE_IDENTIDAD === "1") {
+  const confirmar = (): void => void cargaOpcional(import("./confirmado/arranque").then((m) => m.arrancar({ sesion: currentSession, retomando: () => estadoDeLaCuenta().estado === "retomando", red: network.name, guardar: guardarAntesDeIrse, entrar: () => void openPicker(), cambiarDeCuenta: () => void cerrarSesion({ paraCambiar: true }).catch(() => undefined).then(() => currentSession() ? undefined : openPicker()), elegirJuego: () => document.getElementById("mundo-juego")?.click() })));
+  if (currentSession() || params.has("verificationSessionId")) confirmar();
+  document.addEventListener("tinkazo:sesion", (e) => (e as CustomEvent<string | null>).detail && confirmar());
 }
 // Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
