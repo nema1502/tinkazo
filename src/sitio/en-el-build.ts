@@ -24,7 +24,7 @@ import { crearCampana } from "./paginas/crear-campana";
 import { evento } from "./paginas/evento";
 import { LECTURA } from "./paginas/lectura";
 import { portada } from "./paginas/portada";
-import { precios } from "./paginas/precios";
+import { precios } from "./paginas/precios-nueva";
 import { PUERTAS } from "./paginas/puertas";
 import type { Entorno } from "./prendido";
 import { sinFlecha } from "./textos";

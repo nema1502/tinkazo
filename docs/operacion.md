@@ -689,6 +689,25 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |
+| `VITE_PRECIO_EMPRESA` | apagada, solo con `1` | `sin definir` | La página de precios nueva (La página de precios, más abajo). Solo muestra: no cobra nada |
+| `VITE_EVENTO_EMPRESA_PRECIO` | sin página nueva | `sin definir` | Lo que cuesta un evento de empresa. Igual a `EVENTO_EMPRESA_PRECIO` de la sala |
+| `VITE_EVENTO_EMPRESA_PERSONAS` | sin página nueva | `sin definir` | Hasta cuánta gente se anota en un evento de empresa. Igual a `EVENTO_EMPRESA_PERSONAS` de la sala |
+| `VITE_COSTO_PREMIO` | sin página nueva | `sin definir` | Lo que cuesta mandar cada premio en dólares. Igual a `COSTO_PREMIO` del portero y de la sala |
+| `VITE_PRECIOS` | no se dice cuánto cuesta un evento más | `sin definir` | Lo que se vende para tu gente, escrito como `PRECIOS` del portero |
+| `VITE_PREMIO_MINIMO` | sin página nueva | `sin definir` | Lo menos que puede ser cada premio en dólares. Igual a `PREMIO_MINIMO` de la sala, y al menos el costo del retiro más 1 |
+| `VITE_PLANES` | apagada, solo con `1` | `sin definir` | Los eventos que se compran juntos, para tu gente y para una empresa |
+| `VITE_PLAN_EMPRESA` | no se dicen | `sin definir` | Los de una empresa, `<monto>:<eventos>:<días>`. Igual a `PLAN_EMPRESA` del portero y de la sala |
+
+### La página de precios
+
+Con `VITE_PRECIO_EMPRESA=1`, `precios.html` sale con dos tarjetas (para tu gente y para tu empresa), qué trae cada uno y las siete reglas. Sin ella sale la de siempre, igual byte por byte. No cobra nada: dice lo que cobran los servicios, y por eso va después de ellos.
+
+- **Qué necesita.** `VITE_SITIO_NUEVO` en `1`, el gratis por mes, el costo del retiro, `VITE_EVENTO_EMPRESA_PRECIO`, `VITE_EVENTO_EMPRESA_PERSONAS`, `VITE_COSTO_PREMIO` y `VITE_PREMIO_MINIMO`, que tiene que alcanzar para retirarlo, y las campañas de empresas abiertas (`VITE_CAMPANAS`). Si falta uno o está mal escrito, queda la página de siempre: nunca sale un precio dudoso. Con `VITE_PLANES=1` suma los eventos que se compran juntos, y pide `VITE_PLAN_EMPRESA` y el producto `mes` en `VITE_PRECIOS`.
+- **Lo que falta.** La publicación de producción no sale mientras algo de `YA_ESTA` (en `src/stellar/empresa-config.ts`) siga en `false`: que el portero y la sala cobren estos precios (hoy no leen esas variables), que se vendan los eventos que se compran juntos (hoy el producto `mes` en `PRECIOS` deja al portero sin vender nada) y que los términos y la descripción de la página digan este cobro. Cada dato se cambia en el pedido que termina lo suyo.
+- **El premio más chico.** Con la llave prendida, el panel de una campaña no ofrece pagar una con un premio en dólares menor a `VITE_PREMIO_MINIMO`, y lo dice. Una que ya se pagó sigue y se activa como siempre, con el piso de antes.
+- **El freno.** La publicación de producción no sale si `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` y `[vars]` de `workers/sala/wrangler.toml` no dicen los mismos números (`problemasDelPrecioConLosServicios`, en `src/stellar/empresa-config.ts`). Lee los archivos del repositorio, no lo que está desplegado: primero se despliegan los servicios y después se prende la página.
+- **Lo que hoy no es así no se dice.** Las frases que van a cambiar (con qué se paga, la factura, dónde sirve el QR, el logo, los eventos gratis mientras haya lugar, el evento atado al día que se elige, la devolución por días, la compra con la cuenta de Tinkazo) dependen cada una de su dato en `HOY`, en `src/sitio/precios-nueva-textos.ts`. El día que una cambie se cambia su dato, y las pruebas dicen qué frase entra o sale. La devolución por días se prende el día que exista y los términos la incluyan: hoy dicen que se devuelve solo si falla algo nuestro.
+- **Sumar eventos.** Con la venta abierta a todos, la tarjeta lleva a `/?sumar=1#sortear`, que abre la ventana de sumar de siempre (`src/ui/sumar-desde-un-enlace.ts`). Con la venta cerrada, el botón, el precio de un evento más y los eventos juntos para tu gente no se muestran: la tarjeta dice que el mes siguiente se pueden pedir otros gratis. Antes de prender la página, mirar cuál de las dos cosas va a decir. Con el ingreso propio prendido (`VITE_INGRESO_PROPIO`) tampoco, aunque la venta esté abierta: con la cuenta de Tinkazo esa ventana ofrece hoy el cupón y todavía no la compra. El día que se pueda comprar con ella, se cambia `compraConLaCuentaDeTinkazo` en `HOY` y aparecen.
 
 ### La llave con dos pestañas a la vez
 

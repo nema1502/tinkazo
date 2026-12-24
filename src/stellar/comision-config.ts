@@ -84,9 +84,9 @@ export function comisionDelBuild(env: Entorno): ConfigDeComision | null {
 
 /**
  * Los valores de la sección `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` que se piden, leídos del texto. Solo
- * lee: no escribe ni toca el archivo. Lo que no está queda fuera.
+ * lee: no escribe ni toca el archivo. Lo que no está queda fuera. La sala tiene los suyos en otra sección, `vars`.
  */
-export function variablesDelPorteroEnElToml(toml: string, nombres: readonly string[]): Record<string, string> {
+export function variablesDelPorteroEnElToml(toml: string, nombres: readonly string[], deLaSeccion = "env.mainnet.vars"): Record<string, string> {
   const salida: Record<string, string> = {};
   let seccion = "";
   for (const linea of toml.split(/\r?\n/)) {
@@ -95,7 +95,7 @@ export function variablesDelPorteroEnElToml(toml: string, nombres: readonly stri
       seccion = (encabezado[1] ?? "").trim();
       continue;
     }
-    if (seccion !== "env.mainnet.vars") continue;
+    if (seccion !== deLaSeccion) continue;
     const valor = /^\s*([A-Z0-9_]+)\s*=\s*"([^"]*)"/.exec(linea);
     const nombre = valor?.[1];
     if (valor && nombre !== undefined && nombres.includes(nombre)) salida[nombre] = (valor[2] ?? "").trim();

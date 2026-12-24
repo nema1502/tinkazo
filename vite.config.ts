@@ -7,6 +7,7 @@ import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
+import { precioDeEmpresaPrendido, problemasDelPrecioConLosServicios, VARIABLES_DE_LA_SALA_DEL_PRECIO, VARIABLES_DEL_PORTERO_DEL_PRECIO } from "./src/stellar/empresa-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ES_LA_LISTA, sinElSobreDeLaCreacion } from "./src/stellar/lista-en-el-build";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
@@ -97,6 +98,11 @@ function textosPorPagina(): Plugin[] {
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
       for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l]);
       if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
+      if (precioDeEmpresaPrendido(entorno)) {
+        const nuevos = await runnerImport<typeof import("./src/sitio/precios-nueva-textos")>(resolve(raiz, "src/sitio/precios-nueva-textos.ts"), { configFile: false, logLevel: "silent" });
+        const textos = nuevos.module.textosDePreciosNueva(entorno);
+        for (const l of ["es", "en"] as const) Object.assign(module.T[l], textos?.[l]);
+      }
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -387,6 +393,9 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * mismo archivo, todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo y `ALTAS_PAGO` tiene que ser
  * `"1"` (`problemasDeLaVentaConElPortero`). Ese freno lee el archivo del repositorio, no el portero que está desplegado: lo que
  * asegura que el portero ya vende es el orden de despliegue de `docs/operacion.md` (primero el portero y después el sitio).
+ *
+ * Con la página de precios nueva (`VITE_PRECIO_EMPRESA=1`) la publicación de producción tampoco sale si el portero o la sala, como
+ * están en sus archivos, no dicen los mismos números que la página (`problemasDelPrecioConLosServicios`).
  */
 function validarPaginasConCobro(): Plugin {
   return {
@@ -424,6 +433,13 @@ function validarPaginasConCobro(): Plugin {
       const delPorteroVenta = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
       const venta = problemasDeLaVentaConElPortero(envGratisMes, delPorteroVenta);
       if (venta.length) throw new Error(`La venta por unidad está a medio poner:\n- ${venta.join("\n- ")}`);
+      const sala = wranglerDeLaSala();
+      const precio = problemasDelPrecioConLosServicios(
+        entorno,
+        toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_PRECIO),
+        sala === null ? null : variablesDelPorteroEnElToml(sala, VARIABLES_DE_LA_SALA_DEL_PRECIO, "vars"),
+      );
+      if (precio.length) throw new Error(`La página de precios y los servicios no dicen lo mismo:\n- ${precio.join("\n- ")}`);
     },
   };
 }
@@ -519,6 +535,15 @@ function validarCostoDelRetiro(): Plugin {
 function wranglerDelPortero(): string | null {
   try {
     return readFileSync(resolve(__dirname, "workers/patrocinio/wrangler.toml"), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** El `wrangler.toml` de la sala, o `null` si no se pudo leer. */
+function wranglerDeLaSala(): string | null {
+  try {
+    return readFileSync(resolve(__dirname, "workers/sala/wrangler.toml"), "utf8");
   } catch {
     return null;
   }

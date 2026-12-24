@@ -17,6 +17,7 @@ vi.mock("../stellar/config", async (original) => {
 });
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
+import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
 import { CENTAVO } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
@@ -26,6 +27,7 @@ import { type ResultadoDeActivar, guardarOrg } from "../sala/campana-org";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import type { SaldoDeDolares } from "../stellar/saldo-dolares";
 import type { DepsDeComision } from "./campana-comision";
+import { premioChicoSinPagar } from "./campana-premio-chico";
 import {
   $,
   SALA,
@@ -1061,6 +1063,77 @@ describe("antes de cobrar un borrador de personas", () => {
     // 2 de premios, 1,00 de envío y 1,50 de servicio (el mínimo).
     expect(texto(p, "#cpo-h")).toBe("Cargá 4,50 dólares digitales");
     expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
+  });
+
+  describe("con el piso de los precios nuevos", () => {
+    const CHICO = { identidad: "persona", premios: ["29900000", "29900000"] }, JUSTO = { identidad: "persona", premios: ["30000000", "30000000"] };
+    const FRASE = "Cada premio en dólares tiene que ser de US$ 3,00 o más. Armala de nuevo con premios más grandes.";
+    beforeEach(() => {
+      const PRECIOS = { VITE_PRECIO_EMPRESA: "1", VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180", VITE_COSTO_PREMIO: "1.10", VITE_PREMIO_MINIMO: "3", VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1) };
+      for (const [k, v] of Object.entries(PRECIOS)) vi.stubEnv(k, v);
+    });
+
+    it("uno menor no se ofrece pagar ni cargar, y dice cuánto tiene que ser. El justo sigue", async () => {
+      for (const saldo of [0n, d(1000)]) {
+        const m = mundo(), c = conCobro(m, { saldo }), p = nuevoPanel(m);
+        await eligiendo(m, p, borradorDe(CHICO));
+        expect(texto(p, "#cpo-h")).toBe("Revisá tu campaña");
+        expect(texto(p, "#cpo-linea")).toBe(FRASE);
+        expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+        expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+        expect(c.hecho).toEqual([]);
+        cerrarTodos();
+        document.body.innerHTML = "";
+      }
+      const m = mundo();
+      conCobro(m, { saldo: 0n });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(JUSTO));
+      expect(texto(p, "#cpo-h")).toMatch(/^Cargá /u);
+    });
+
+    it("una que ya se pagó con el piso de antes se activa como siempre", async () => {
+      const m = mundo(), c = conCobro(m, { red: { tipo: "pagada", suma: d(1.9) } }), p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      await vi.waitFor(() => expect(c.hecho).toEqual(["activar"]));
+      expect(texto(p, "#cpo-linea")).not.toBe(FRASE);
+    });
+
+    it("al volver a la página su borrador no se borra, pagado o sin poder ver la red", async () => {
+      for (const red of [{ tipo: "pagada", suma: d(1.9) }, { tipo: "sin-consulta" }] as LecturaDeComision[]) {
+        const m = mundo(), c = conCobro(m, { red });
+        // La sala no contesta: el borrador es lo único que queda para seguir.
+        c.respuestas.push({ ok: false, motivo: "red" });
+        m.almacen.setItem(CLAVE_DEL_BORRADOR, borradorDe(CHICO));
+        const p = nuevoPanel(m);
+        await suelta(10);
+        expect(vistaDe(p), red.tipo).toBe("previa");
+        expect(texto(p, "#cpo-linea"), red.tipo).not.toBe(FRASE);
+        expect(m.almacen.getItem(CLAVE_DEL_BORRADOR), red.tipo).not.toBeNull();
+        cerrarTodos();
+        document.body.innerHTML = "";
+      }
+    });
+
+    it("con una parte ya pagada no se le dice que la arme de nuevo, y sin cuenta adentro tampoco", async () => {
+      const m = mundo();
+      conCobro(m, { red: { tipo: "no-pagada", suma: d(0.2) } });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      expect(texto(p, "#cpo-linea")).not.toBe(FRASE);
+      expect(botonesDe(p)).not.toContain("Armarla de nuevo");
+      expect(premioChicoSinPagar(campanaLeida(CHICO), { tipo: "otra-billetera", monto: d(1.5), entrar: true }, 0n, "es")).toBeNull();
+    });
+
+    it("en inglés dice lo mismo, y con la llave apagada no dice nada", async () => {
+      expect(premioChicoSinPagar(campanaLeida(CHICO), { tipo: "lista", sale: d(1.5), saldo: d(9) }, 0n, "en")).toBe("Each prize in dollars has to be US$ 3.00 or more. Build it again with bigger prizes.");
+      vi.stubEnv("VITE_PRECIO_EMPRESA", "");
+      const m = mundo();
+      conCobro(m, { saldo: 0n });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      expect(texto(p, "#cpo-h")).toMatch(/^Cargá /u);
+    });
   });
 
   it("un borrador de cuentas con 10 premios se toma, pero dice que ya no se activa solo", async () => {

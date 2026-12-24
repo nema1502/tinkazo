@@ -78,6 +78,8 @@ import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
 import { ofrecerEnElShow } from "./ui/video/en-el-show";
 import { ESCENA_LISTA, ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
+import { avisarQueNoCargo } from "./ui/aviso-no-cargo";
+import { conSalida } from "./carga-con-salida";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
 import { aSuPagina } from "./juntos/mundo/camino";
@@ -325,6 +327,8 @@ iniciarCupo();
 // El campo del cupón pertenece a Oficial: al arrancar en Prueba se olvida un pedido que no se llegó a usar.
 if (network.name === "testnet") limpiarPasoDelCupon();
 ingresarSiLoPidio();
+// Sumar eventos, desde la página de precios (`ui/sumar-desde-un-enlace.ts`).
+if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
 initMenuMas();
 iniciarFeedback(
   () => app.game,

@@ -88,6 +88,7 @@ import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
+import { premioChicoSinPagar } from "./campana-premio-chico";
 import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-grande";
 import { type AccionDeComision, type ControlDeComision, type DepsDeComision, crearControlDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
@@ -2198,6 +2199,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       linea: tx(l),
       principal: { texto: tx(texto), accion, apagado: false },
     });
+    // Con los precios nuevos, un premio menor al piso no se ofrece pagar. Lo que ya se pagó sigue como siempre.
+    const chico = import.meta.env.VITE_PRECIO_EMPRESA === "1" ? premioChicoSinPagar(campana, cm.estado(), cm.llegado(), deps.idioma()) : null;
+    if (chico !== null) return { ...con("cpoAcFormaT", "cpoAcFormaL", "cpoAcArmar", "armar"), linea: chico };
     // Sin pagar todavía, el pago se ofrece solo si la sala dijo que puede activar. Mientras pregunta, un botón apagado.
     if (cm.estado().tipo !== "pagada" && salaDeActivar !== "lista") {
       // Una campaña de cuentas con premios en dólares no se cobra: se dice por qué y se ofrece armarla de nuevo. Solo cuando la

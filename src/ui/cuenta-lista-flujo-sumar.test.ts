@@ -342,3 +342,28 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     expect(h.hojas).toEqual([]);
   });
 });
+
+describe("si la ventana no baja, pedida desde el enlace de sumar eventos", () => {
+  it("con el sorteo ya empezado no se avisa nada, y con la página quieta sí", async () => {
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.resetModules();
+    vi.doMock("./sumar-sorteos", () => {
+      throw new Error("sin red");
+    });
+    try {
+      const otra = await import("./cuenta-lista-flujo");
+      await expect(otra.abrirSumarSorteos({ sigue: () => false })).resolves.toBe(false);
+      expect(h.noCargo).toBe(0);
+      await expect(otra.abrirSumarSorteos({ sigue: () => true })).resolves.toBe(false);
+      expect(h.noCargo).toBe(1);
+      // Un toque en Sumar, que no trae la pregunta, se contesta siempre.
+      await otra.abrirSumarSorteos();
+      expect(h.noCargo).toBe(2);
+      expect(h.hojas).toEqual([]);
+    } finally {
+      vi.doUnmock("./sumar-sorteos");
+      vi.resetModules();
+    }
+  });
+});
