@@ -449,8 +449,11 @@ const ABRE_LOS_OJOS = 0.32;
 /**
  * Cómo termina, para el video del sorteo: el último silencio, con uno o con varios premios. No se ve el rato en que la mirada se
  * detiene en alguien que gana (el susto) ni a alguien con premio durmiéndose. Cuando quedan solo quienes ganan algo, nadie lleva nombre.
+ *
+ * `vista`: a qué hora se ve lo que la mirada hace en una hora del plan, y cuánto antes de la primera vela se clava en quienes salen. La
+ * escena adelanta las dos cosas (`guajojo-salida.ts`), y los ratos tapados tienen que ser los que se ven.
  */
-export function finalDelGuajojo(d: Datos, ganadores: readonly number[]): FinalParaElVideo {
+export function finalDelGuajojo(d: Datos, ganadores: readonly number[], vista?: { cuando(c: Ciclo, hora: number): number; clava: number }): FinalParaElVideo {
   const solos = quedanSoloPremiados(d, ganadores), foto = Math.min(d.ciclos.at(-1)?.tSil0 ?? 0, solos) + ABRE_LOS_OJOS;
   // En el susto la mirada se detiene en una sola persona, que es siempre de las que ganan.
   const silencio = cicloDelSusto(d), susto = silencio?.tambaleos.filter((e) => e.quien === silencio.destacado?.quien) ?? [];
@@ -459,8 +462,11 @@ export function finalDelGuajojo(d: Datos, ganadores: readonly number[]): FinalPa
     sinNombres: solos,
     seLoLlevan: [
       // Cabecea y se afloja: todo el rato.
-      ...susto.map((e) => [e.t0 - 0.1, e.t1 + 0.45] as const),
-      ...ganadores.flatMap((g) => { const t = d.sienta[g] ?? Infinity; return t < foto ? [[t - 0.25, t + T_SIENTA + 0.9] as const] : []; }),
+      ...susto.map((e) => { const desde = silencio && vista ? vista.cuando(silencio, e.t0) : e.t0; return [desde - 0.1, desde + e.t1 - e.t0 + 0.45] as const; }),
+      ...ganadores.flatMap((g) => {
+        const t = d.sienta[g] ?? Infinity, c = vista && d.ciclos[d.cicloDe[g] ?? -1];
+        return t < foto ? [[c ? Math.min(t - 0.25, c.tCrac0 - vista.clava - 0.1) : t - 0.25, t + T_SIENTA + 0.9] as const] : [];
+      }),
     ],
   };
 }

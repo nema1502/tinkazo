@@ -23,6 +23,11 @@ export const HUNDIDO = 1.3;
 export const tamanoDelAve = (aspecto: number): number => (esParada(aspecto) ? 0.8 : 1);
 /** El número con que `pantallaDe` contesta dónde está la cabeza del ave. */
 export const ID_AVE = -1;
+/**
+ * Con `DE_PIE - i`, `pantallaDe` contesta dónde estaría la cabeza de la persona `i` parada en su hoja, aunque se esté desplomando: ahí
+ * se ancla su nombre, que se lee mientras ella cae.
+ */
+export const DE_PIE = -2;
 /** La coronilla del ave, en lo que mide el palo entero desde la raíz, y lo que mide su cara de ahí para abajo. */
 export const CORONA_AVE = 0.9, CARA_AVE = 0.34;
 /** El alto de la hoja sobre el agua: ahí pisa la gente. */
@@ -684,6 +689,8 @@ export interface Vuelo {
   /** Cuánto miden las alas, contra lo de siempre, y cuánto más arriba las lleva, en radianes. */
   largo: number;
   alza: number;
+  /** Sigue parada en su rama, con las alas abiertas: la cara es la de siempre, con sus párpados. */
+  posada?: boolean;
 }
 /** Por dónde pasa: la hora desde que amanece, el lugar, cuánto va acostada y hacia dónde mira. */
 type Ruta = readonly (readonly [t: number, x: number, y: number, z: number, acuesta: number, giro: number])[];
@@ -768,7 +775,7 @@ export function cabezasEn(e: EntradaGuajojo, noche: Noche, w: number, h: number)
   const gente = e.gente.map((p, i) => {
     noche.donde(i, Math.min(e.cantos, e.canto.cual), e.canto.va, en);
     const duerme = p.hace >= 0 ? c01(p.hace / 0.8) : 0, pie = PISO + mece(i, e.t) + en.sube * F;
-    return mide(en.x - (noche.lados[i] ?? 0) * CABEZA_ACOSTADA * F * duerme, pie + (duerme > 0.5 ? CORONILLA_DORMIDA : CORONILLA) * F, pie, en.z);
+    return mide(en.x - (noche.lados[i] ?? 0) * CABEZA_ACOSTADA * F * duerme, pie + (CORONILLA + (CORONILLA_DORMIDA - CORONILLA) * duerme) * F, pie, en.z);
   });
   const palo = ALTO_AVE * tamanoDelAve(aspecto), y = CORONA_AVE * palo - HUNDIDO * tamanoDelAve(aspecto);
   return { gente, ave: mide(0, y, y - CARA_AVE * palo, 0) };
@@ -792,6 +799,15 @@ export interface PersonaG {
   salio: number;
   /** De 0 a 1: cuánto se le cierran los ojos cuando la alcanza la mirada. */
   cabecea: number;
+  /** De 0 a 1: cuánto tiene la mirada clavada encima. Hasta el soplo es igual para quien se duerme y para quien aguanta. */
+  clavada: number;
+  /** De 0 a 1: el susto de cuando se le clava. Dura un instante, y después cabecea. */
+  susto: number;
+  /** De 0 a 1: la mirada la soltó, y suspira. Más que 0 desde el instante en que la suelta. */
+  alivio: number;
+  /** Al lado se lee su nombre: el color del aro que lleva en su hoja, el mismo del borde de su ficha, y cuánto se ve, de 0 a 1. */
+  marca: number;
+  aro: number;
   /** De 0 a 1: cuánto festeja. Es 0 hasta el golpe. */
   festeja: number;
   /** Hace cuántos segundos le cayó la pluma (negativo: lo que falta), o `NADIE` si no le toca. */
@@ -803,6 +819,26 @@ export interface PersonaG {
 }
 /** No le toca pluma, o todavía no se sabe. */
 export const NADIE = -99;
+
+/** Un rayo de la mirada, clavado en alguien. */
+export interface Rayo {
+  /** En quién. */
+  i: number;
+  /** De 0 a 1: cuánto dejó la pasada para ir a su hoja. */
+  va: number;
+  /** De 0 a 1: cuánto alumbra. */
+  luz: number;
+  /** De 0 a 1: cuánto de la mirada es de esta persona. Quien se durmió se la queda aunque su rayo ya se haya apagado. */
+  tiene: number;
+  /** La miran los dos ojos: es la única. */
+  dos: boolean;
+  /** Por dónde baja el soplo: 0 sale del ave, 1 llega a la vela. -1 si no hay. */
+  soplo: number;
+}
+/** A cuántos de los que salen les va un rayo como mucho. Con más gente que esa, a todos se les ilumina la hoja igual. */
+export const RAYOS = 6;
+/** Los rayos, con lugar para los de quienes aguantan, que se están apagando. */
+export const lugarParaRayos = (): Rayo[] => Array.from({ length: RAYOS + 4 }, () => ({ i: 0, va: 0, luz: 0, tiene: 0, dos: false, soplo: -1 }));
 
 /** Todo lo que el 3D recibe del Guajojó en cada cuadro. Nada de esto dice quién gana antes del final. */
 export interface EntradaGuajojo extends EntradaBase {
@@ -846,6 +882,14 @@ export interface EntradaGuajojo extends EntradaBase {
   canta: number;
   /** Adónde barre la mirada, de lado a lado (de -1 a 1), o null si no hay. */
   mira: number | null;
+  /** Los rayos clavados, y cuántos van: 0 mientras la mirada pasa. */
+  readonly rayos: Rayo[];
+  cuantosRayos: number;
+  /** De 0 a 1: cuánto sigue paseando la mirada. Es 0 cuando está clavada, y hasta que cierra los ojos. */
+  pasea: number;
+  /** Cuánto abre las alas en su rama, de 0 a 1, y el aletazo que manda el soplo, de -1 atrás a 1 adelante. */
+  alas: number;
+  bate: number;
   /** La parte de la pantalla donde tiene que entrar todo, en píxeles. Solo en la largada. */
   zona: { x0: number; y0: number; x1: number; y1: number } | null;
 }
@@ -878,8 +922,8 @@ export function seguirDespues(e: EntradaGuajojo, tau: number): void {
 export function entradaVacia(n: number, colores: readonly number[], nombres: readonly string[] = [], cantos = 3): EntradaGuajojo {
   return {
     t: 0, w: 0, h: 0, u: 1, cam: { x: 0, y: 0, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 },
-    gente: Array.from({ length: n }, () => ({ x: 0, vela: 1, hace: -1, salio: -1, cabecea: 0, festeja: 0, pluma: NADIE, baja: 0, brilla: 0 })),
+    gente: Array.from({ length: n }, () => ({ x: 0, vela: 1, hace: -1, salio: -1, cabecea: 0, clavada: 0, susto: 0, alivio: 0, marca: 0, aro: 0, festeja: 0, pluma: NADIE, baja: 0, brilla: 0 })),
     colores, nombres, momento: { t: 0, entra: 1, canto: 0, calla: 0, casi: 0, va: 0, alba: -1, tau: -1 }, noche: null, falta: true, cantos, canto: { cual: 0, va: 0 }, duermeEn: Array.from({ length: n }, () => -1), llegada: Array.from({ length: n }, () => 0), corrida: 0,
-    alba: 0, oscuro: 0, ganador: -1, alMedio: 0, ojos: 0, pupila: 0, canta: 0, mira: null, zona: null,
+    alba: 0, oscuro: 0, ganador: -1, alMedio: 0, ojos: 0, pupila: 0, canta: 0, mira: null, zona: null, rayos: lugarParaRayos(), cuantosRayos: 0, pasea: 1, alas: 0, bate: 0,
   };
 }
