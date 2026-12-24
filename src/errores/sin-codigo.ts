@@ -48,5 +48,5 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   // La página que comprueba un evento con varios sorteos (#763).
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
-  ...con(RELECTURA, `inNoLeimos`),
+  ...con(RELECTURA, `inNoLeimos inNoVimos llPanelFaltan`),
 };

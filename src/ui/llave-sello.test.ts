@@ -381,6 +381,46 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     expect(abiertos).toBe(1);
   });
 
+  it("el panel de la cuenta sabe si el sorteo no terminó: desde Sellar hasta cerrar el resultado no se saca un aparato (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const dadas: Array<{ enElMomento?: () => boolean } | undefined> = [];
+    h.lp = { ...llaveFalsa(), panel: (_lugar: HTMLElement, _acciones: unknown, o?: { enElMomento?: () => boolean }) => void dadas.push(o) } as never;
+    const m = await import("./llave-sello");
+    const tecla = await import("../ingreso/tecla");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const cuerpo = document.createElement("div");
+    m.llaveEnElPanel(cuerpo);
+    const [dada] = dadas;
+    expect(dada?.enElMomento?.()).toBe(false);
+    tecla.anotarSelloEnCurso(true);
+    try {
+      expect(dada?.enElMomento?.()).toBe(true);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+  });
+
+  it("sin el ingreso propio, el panel de la cuenta mira la lista sellada: su módulo no viaja en ese armado (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    const dadas: Array<{ enElMomento?: () => boolean } | undefined> = [];
+    h.lp = { ...llaveFalsa(), panel: (_lugar: HTMLElement, _acciones: unknown, o?: { enElMomento?: () => boolean }) => void dadas.push(o) } as never;
+    const m = await import("./llave-sello");
+    const { app } = await import("../state");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.llaveEnElPanel(document.createElement("div"));
+    const [dada] = dadas, antes = app.frozen;
+    try {
+      app.frozen = null;
+      expect(dada?.enElMomento?.()).toBe(false);
+      app.frozen = {} as never;
+      expect(dada?.enElMomento?.()).toBe(true);
+    } finally {
+      app.frozen = antes;
+    }
+  });
+
   it("con el portero que avisa la bolsa única, a quien ya selló con la cuenta del proveedor se le ofrece preparar el aparato en Tu cuenta, no en el toque (#570)", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });
     const { network } = await import("../stellar/config");

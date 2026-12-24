@@ -47,6 +47,8 @@ export function abrirDialogo(o: { titulo: string; onCerrar?: () => void; forma?:
   const pie = card.querySelector<HTMLElement>(".dlg-pie") as HTMLElement;
 
   const onKey = (e: KeyboardEvent): void => {
+    // Con otra pantalla encima (la de Google, la del aparato) el teclado es de ella.
+    if (back.hasAttribute("inert")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       cerrar();

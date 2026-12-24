@@ -38,6 +38,7 @@ describe("la vista de cada pantalla", () => {
     { p: "P3", sorteos: null, revision: "revisando" },
     { p: "huerfana", aviso: { nombreVisible: "Sorteos de Ana", motivo: "registro", creada: Date.UTC(2026, 11, 9, 14, 42), fin: "ab3F", id: "x" } },
     { p: "ya-no-usa", fase: "confirmar" },
+    { p: "ya-no-usa", fase: "confirmar", otro: true, cual: "Otro celular, desde el 14 de noviembre" },
     { p: "ya-no-usa", fase: "hecho" },
     { p: "ya-no-usa", fase: "sin-conexion" },
     { p: "ya-no-usa", fase: "ayuda" },
@@ -530,6 +531,26 @@ describe("los sorteos gratis en la pantalla de quedarse sin sorteos", () => {
       // Si pedirlos falla, se puede probar de nuevo sin perder la salida de siempre.
       expect(f8("error", l)).toMatchObject({ principal: { accion: "recibir" }, secundario: cupon, estado: TEXTOS_LLAVE[l].llRegaloError });
     }
+  });
+
+  it("al sacar un aparato, este u otro, avisa que en los demás hay que entrar de nuevo (#854)", () => {
+    for (const [l, frase] of [["es", "En tus otros aparatos vas a tener que entrar de nuevo."], ["en", "You will need to sign in again on your other devices."]] as const)
+      for (const otro of [{}, { otro: true as const }]) expect(vistaDe({ p: "ya-no-usa", fase: "confirmar", ...otro }, l, "celular").lineas.join(" ")).toContain(frase);
+  });
+
+  it("por Sumar sorteos no habla de ninguna lista: dice cómo conseguir más, con Usar un cupón y Ahora no (#854)", () => {
+    for (const l of IDIOMAS)
+      for (const [sumar, linea] of [["delMes", "llSumarLineaDelMes"], ["cupon", "llSumarLinea"]] as const) {
+        const v = vistaDe({ p: "fallo", fallo: "F8", repetido: false, sumar }, l, "celular");
+        expect(v).toMatchObject({ titulo: TEXTOS_LLAVE[l].llSumarTitulo, lineas: [TEXTOS_LLAVE[l][linea]], lista: null, principal: { accion: "cupon" }, secundario: { accion: "cerrar", texto: TEXTOS_LLAVE[l].llAhoraNo } });
+        expect(v.lineas.join(" ")).not.toContain(TEXTOS_LLAVE[l].llNoSeSello);
+      }
+    // Los gratis no están acá: dice cada cuánto se piden y dónde aparece su botón.
+    expect(TEXTOS_LLAVE.es.llSumarLineaDelMes).toMatch(/una vez por mes.*Tu cuenta/u);
+    expect(TEXTOS_LLAVE.en.llSumarLineaDelMes).toMatch(/once a month.*Your account/u);
+    // Sin el gratis por mes en el sitio, no lo promete.
+    expect(TEXTOS_LLAVE.es.llSumarLinea).not.toMatch(/mes|gratis/iu);
+    expect(TEXTOS_LLAVE.en.llSumarLinea).not.toMatch(/month|free/iu);
   });
 
   it("si no llegan, el cupón de siempre con lo que pasó; sin nada para pedir, la de siempre", () => {

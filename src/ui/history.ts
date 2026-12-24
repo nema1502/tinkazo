@@ -622,7 +622,8 @@ function avisarLoPorUnir(organizer: string, vacia: boolean): void {
   void import("../ingreso/por-unir")
     .then((m) => {
       if (shown !== organizer) return;
-      m.pintarPorUnir({ red: network.name, persona: organizer, idioma: getLang() === "en" ? "en" : "es", antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-otro-modo") });
+      // Arriba de las tarjetas: al final de una lista larga nadie la encuentra (#854).
+      m.pintarPorUnir({ red: network.name, persona: organizer, idioma: getLang() === "en" ? "en" : "es", antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-list") });
     })
     .catch(() => undefined);
 }

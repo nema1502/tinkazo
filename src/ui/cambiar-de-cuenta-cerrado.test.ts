@@ -85,13 +85,14 @@ describe("Tu cuenta, con el ingreso propio", () => {
   it("Salir y abrir la cuenta de Google siguen el camino: lo anotado queda", async () => {
     const marca = await conLaMarca();
     const salir = await abrir();
-    conTexto("Salir")?.click();
+    conTexto("Salir o cambiar de cuenta")?.click();
     expect(salir).toHaveBeenCalledTimes(1);
     expect(marca.sigue()).toBe(true);
 
     const otra = await conLaMarca();
     await abrir();
-    tocar("#in-dolares button");
+    tocar("#in-mi-plata");
+    tocar(".dlg-card .dlg-main");
     expect(document.querySelector(".dlg-card")).toBeNull();
     expect(otra.sigue()).toBe(true);
   });

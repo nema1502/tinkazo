@@ -59,6 +59,9 @@ export function escenaDe(card: Element): Escena | null {
   if (card.matches(".login")) return ["entrar", () => alguien(PERSONA_NUEVA)];
   if (tiene(".in-ventana .login-terminos")) return ["entrar", () => alguien(PERSONA_NUEVA)];
   if (tiene(".in-otra")) return ["llave", () => yo(llaveSvg())];
+  // Mis dólares y los aparatos, los dos pasos de adentro de Tu cuenta.
+  if (tiene('.in-cuenta[data-vista="plata"]')) return ["plata", () => yo(premioSvg("usdc"))];
+  if (tiene('.in-cuenta[data-vista="aparatos"]')) return ["llave", () => yo(llaveSvg())];
   // Tu cuenta: es la única donde el dibujo no se va del todo (ventanas.css).
   if (tiene(".in-cuenta") || tiene(".acct-face")) return ["yo", () => yo()];
   if (tiene(".in-google")) return ["cuenta", () => yo()];
@@ -140,7 +143,8 @@ function vestirTarjeta(card: HTMLElement): void {
     // Adentro del cuerpo, que es lo que se recorre: en un celular chico el dibujo no le saca el lugar a lo que hay que tocar.
     const cuerpo = card.querySelector(CUERPO);
     if (cuerpo) ponerEscena(card, cuerpo, cuerpo.firstElementChild, escena);
-    if (escena[0] === "yo") ponerLoQueQueda(card);
+    // La del ingreso propio lo dice en grande (`src/ingreso/cuenta.ts`): una sola vez.
+    if (escena[0] === "yo" && !card.querySelector(".in-cuenta")) ponerLoQueQueda(card);
     if (cuerpo) volverADondeIba(card, cuerpo);
   }
   // La hoja del modo cierra con un botón de texto al final: acá es la equis de todas, primera también para el teclado, y el lector sigue

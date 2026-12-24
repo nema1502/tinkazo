@@ -109,7 +109,7 @@ Con la sesión propia no hay billetera. Estos lugares la necesitan y siguen con 
 
 | Lugar | Lo que ve la persona con la sesión propia |
 | --- | --- |
-| Tus dólares (`src/ui/saldo.ts`, `src/ui/mandar-usdc.ts`) | En Tu cuenta, la línea Tus dólares los maneja Pollar, otro servicio, con Abrir mis dólares con Google |
+| Tus dólares (`src/ui/saldo.ts`, `src/ui/mandar-usdc.ts`) | En Tu cuenta, la puerta Mis dólares, con Entrar con Google |
 | Pagar premios (`src/ui/pagos-resultado.ts`, `src/ui/pagar-premio.ts`, `src/ui/cuenta-que-paga.ts`) | Si la cuenta de Google del proveedor quedó guardada en el navegador y es una de sus cuentas de antes, cada fila trae Pagar premio, como antes: el toque la retoma sin ninguna ventana y abre el pago ahí mismo. Pagado el premio, o cerrado el pago sin pagar, la página vuelve sola a la sesión propia de la misma persona, nunca con un sorteo en marcha, y un pago que se está mandando o en duda sigue con la cuenta del proveedor hasta saber si salió (#647). Si la cuenta tarda más de ocho segundos, la fila lo dice, con Probar de nuevo y Elegir mi cuenta de Google. Si no quedó guardada, o es de otra persona, la fila o el panel dicen El premio se paga desde tu cuenta de Google, con Elegir mi cuenta de Google (`docs/operacion.md`) |
 | Campañas de empresa (`src/ui/campana-*.ts`, `src/campana/en-curso.ts`) | La tecla dice Elegir tu cuenta para sellar esta lista. Su toque abre Otra forma de sellar, con Seguir con Pollar como principal y sin Preparar, porque la llave no sella esas listas (#694). La línea de junto a la tecla la escribe `src/ui/freeze.ts`. El panel de la campaña ofrece entrar con Google, que va a esa cuenta |
 | Quien ganó un premio | La línea Tu premio llega a tu cuenta de Google, con Elegir mi cuenta de Google |

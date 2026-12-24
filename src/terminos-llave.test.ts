@@ -214,17 +214,17 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(texto("en", "tmLlaveOtro")).toContain("If you already used your usual account and the site still offers to set it up, it's because we can now bring your draws together");
   });
 
-  it("si no tenés el aparato, lo marca quien opera: la ruta existe, pide la clave de operar, y el texto lo dice", () => {
+  it("si no podés entrar, lo marca quien opera: la ruta existe, pide la clave de operar, y el texto lo dice", () => {
     const admin = leer("workers/patrocinio/src/admin.ts");
     expect(alguienLoMarca(admin)).toBe(true);
     expect(admin).toContain('"/v1/admin/llave/perdida": { clave: "operar", metodos: { POST: "llave-perdida" }, soloConLlave: true },');
     // Solo marca la cuenta si el correo desde el que escribió es el de su dueña: por eso el texto pide escribir desde ese.
     expect(leer("workers/patrocinio/src/llave/perdida-a-mano.ts")).toContain('if (resultado === "otro-correo" || resultado === "creando") return r(409, { motivo: resultado });');
     expect(texto("es", "tmLlavePerdido")).toContain(
-      "Si no lo tenés a mano, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y lo marcamos por vos.",
+      "Si no ves esa línea o no podés entrar, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y lo marcamos por vos.",
     );
     expect(texto("en", "tmLlavePerdido")).toContain(
-      "If you don't have it with you, write to us at hola@tinkazo.app from the email of your Google account and we'll mark it for you.",
+      "If you don't see that line or can't sign in, write to us at hola@tinkazo.app from the email of your Google account and we'll mark it for you.",
     );
   });
 

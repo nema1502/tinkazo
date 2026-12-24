@@ -26,6 +26,7 @@ import { avisarQueNoCargo } from "./aviso-no-cargo";
 import { cerrarAlTocarElFondo } from "./fondo";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 import "./hoja.css";
+import "./aparatos.css";
 
 /**
  * El panel de la cuenta.
@@ -85,6 +86,8 @@ interface Open {
   aviso: string;
   /** El código de la tiendita (el QR con la cuenta) está a la vista. */
   tiendaQr: boolean;
+  /** La lista de aparatos de la llave está abierta (#854): sigue abierta al volver a pintar. */
+  aparatosAbiertos?: boolean;
 }
 
 let current: Open | null = null;
@@ -276,6 +279,8 @@ async function iniciarMonedas(s: Open): Promise<void> {
 const FOCUSABLE = 'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 function onKey(s: Open, e: KeyboardEvent): void {
+  // Con otra pantalla encima (la de Google, la del aparato) el teclado es de ella.
+  if (s.card.parentElement?.hasAttribute("inert")) return;
   if (e.key === "Escape") {
     e.preventDefault();
     closeAccount();
@@ -618,7 +623,15 @@ function paint(s: Open): void {
   const { view, card } = s;
   const body = card.querySelector<HTMLElement>(".acct-body");
   const scroll = body?.scrollTop ?? 0;
+  const prefsAbiertas = card.querySelector<HTMLDetailsElement>(".acct-prefs-caja")?.open === true;
+  // La parte de la llave se arma después, ya pintado lo demás: si todavía no está, vale lo que se supo antes.
+  const lineaDeAparatos = card.querySelector(".ll-panel-listo");
+  if (lineaDeAparatos) s.aparatosAbiertos = lineaDeAparatos.getAttribute("aria-expanded") === "true";
   const active = document.activeElement;
+  const focoEnLaLlave = active instanceof HTMLElement && active.closest(".ll-panel") !== null && card.contains(active) ? active : null;
+  // Lo que ya armó la llave se guarda entero si es de la misma cuenta y en el mismo idioma (#854).
+  const deQuienEsLaLlave = `${getLang()} ${view.address}`;
+  const laLlaveYaArmada = [...card.querySelectorAll<HTMLElement>(".ll-panel-lugar")].find((x) => x.dataset.de === deQuienEsLaLlave);
   const focusKey = active instanceof HTMLElement && card.contains(active) ? active.closest<HTMLElement>("[data-k]") : null;
   const keep = focusKey ? `[data-k="${focusKey.dataset.k}"]${focusKey.dataset.v ? `[data-v="${focusKey.dataset.v}"]` : ""}` : "";
 
@@ -661,20 +674,22 @@ function paint(s: Open): void {
     `<span class="acct-live sr-only" role="status" aria-live="polite"></span></p></div>` +
     `<button type="button" class="acct-x" data-k="x" aria-label="${esc(t("acctClose"))}">${CLOSE}</button></div>` +
     `<div class="acct-body">` +
-    // La red, el saldo y el explorador.
+    // La red y el saldo.
     `<section class="acct-sec"><div class="acct-badges">` +
     (hayModoOficial
       ? `<button type="button" class="acct-badge net${mainnet ? " main" : ""}" data-k="mode">${esc(t(mainnet ? "acctNetMain" : "acctNetTest"))}</button>`
       : `<span class="acct-badge net${mainnet ? " main" : ""}">${esc(t(mainnet ? "acctNetMain" : "acctNetTest"))}</span>`) + `${sinGrifo}${balance}</div>` +
     (fund ? `<div class="acct-badges">${fund}</div>` : "") +
-    `<a class="acct-link" data-k="explorer" href="${esc(accountUrl(view.address))}" target="_blank" rel="noopener">${esc(t("fundExplorer"))}</a></section>` +
+    `</section>` +
     (sumarALaVista(view) ? sumarHtml(cuponALaVista(view)) : "") +
     // Cargar saldo, monedas, tiendita y plan del equipo: cada una detrás de su bandera (nada sale con todas apagadas).
     (modoDeRampa() === "apagada" ? "" : saldoHtml({ aviso: s.aviso }, t)) +
     (s.cuenta === null ? "" : monedasHtml(s.cuenta, t) + tienditaHtml(s.cuenta, { idioma: getLang(), qr: s.tiendaQr }, t)) +
     (s.cuenta === null ? "" : planHtml(s.cuenta, { idioma: getLang(), sePuedeComprar: planDelEquipo() !== null, sorteos: sorteosConPlan(s) }, t)) +
-    // Las preferencias, en una fila con sus etiquetas.
-    `<section class="acct-sec" aria-labelledby="acct-prefs-h"><h3 class="kicker" id="acct-prefs-h">${esc(t("acctPrefs"))}</h3>` +
+    // Tus sorteos: los últimos y dos salidas.
+    (s.hist ? drawsHtml(s.hist.list) : "") +
+    // Las preferencias y el explorador, plegados al final (#854): lo que se toca una vez no tapa lo de todos los días.
+    `<details class="mas acct-prefs-caja"${prefsAbiertas ? " open" : ""}><summary data-k="prefs">${esc(t("acctPrefs"))}</summary>` +
     `<div class="acct-prefs">` +
     `<div class="acct-pref"><span class="kicker" id="acct-snd-l">${esc(t("acctSound"))}</span>` +
     `<button type="button" role="switch" class="mini acct-snd${muted ? "" : " on"}" data-k="sound" aria-checked="${!muted}" aria-labelledby="acct-snd-l">${esc(t(muted ? "acctSoundOff" : "acctSoundOn"))}</button></div>` +
@@ -685,9 +700,8 @@ function paint(s: Open): void {
     idiomasDelPanel()
       .map((l) => `<button type="button" data-k="lang" data-v="${l}" lang="${l === "pt" ? "pt-BR" : l}" aria-pressed="${l === getIdioma()}" class="${l === getIdioma() ? "on" : ""}">${l.toUpperCase()}</button>`).join("") +
     `</div></div>` +
-    `</div></section>` +
-    // Tus sorteos: los últimos y dos salidas.
-    (s.hist ? drawsHtml(s.hist.list) : "") +
+    `<a class="acct-link" data-k="explorer" href="${esc(accountUrl(view.address))}" target="_blank" rel="noopener">${esc(t("fundExplorer"))}</a>` +
+    `</div></details>` +
     `</div>` +
     `<div class="acct-foot"><button type="button" class="acct-out" data-k="out">${SIGN_OUT}<span>${esc(t("acctSignOut"))}</span></button></div>`;
 
@@ -695,7 +709,18 @@ function paint(s: Open): void {
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): Sellás con este celular y sus aparatos. Sin
   // una cuenta de sellar guardada en este aparato esa parte no sale, así que tampoco se baja.
   // Sin ella, Preparar este celular si se le ofrece acá (#570).
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && (esteAparatoSella(view.address) || prepararEnTuCuenta(view))) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
+  // Si ya estaba armada, vuelve la misma: su lista de aparatos no se pide otra vez, y el foco sigue en el botón donde estaba.
+  if (newBody && laLlaveYaArmada && esteAparatoSella(view.address)) {
+    newBody.querySelector(".acct-sec")?.after(laLlaveYaArmada);
+    if (focoEnLaLlave && laLlaveYaArmada.contains(focoEnLaLlave)) focoEnLaLlave.focus({ preventScroll: true });
+  } else if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && (esteAparatoSella(view.address) || prepararEnTuCuenta(view))) void import("./llave-sello").then((m) => {
+    m.llaveEnElPanel(newBody);
+    const lugar = newBody.querySelector<HTMLElement>(".ll-panel-lugar");
+    if (lugar) lugar.dataset.de = deQuienEsLaLlave;
+    if (s.aparatosAbiertos) newBody.querySelector<HTMLElement>(".ll-panel-listo")?.click();
+    // Lo que tenía el foco se volvió a armar: sigue en la línea de los aparatos, si nadie lo movió mientras tanto.
+    if (focoEnLaLlave && document.activeElement === document.body) newBody.querySelector<HTMLElement>(".ll-panel-listo")?.focus({ preventScroll: true });
+  }).catch(() => undefined);
   // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
   if (newBody) newBody.scrollTop = scroll;

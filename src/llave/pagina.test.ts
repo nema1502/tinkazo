@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
 import { hablarDeEventos } from "../evento-textos";
+import { guardarSesionPropia, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
 import type { Camino } from "./camino";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
@@ -1198,7 +1199,7 @@ describe("el armazón", () => {
   });
 });
 
-describe("el panel de la cuenta y Ya no uso este aparato", () => {
+describe("el panel de la cuenta y sacar un aparato", () => {
   /** Con la cuenta de este aparato ya preparada, la parte del aparato cerrada y el panel de la cuenta pintado. */
   async function conElPanel(o: OpcionesDelMundo = {}) {
     const m = mundo(o);
@@ -1214,12 +1215,42 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
     return { m, lugar, cuenta: cuenta as string };
   }
 
-  it("dice con qué aparato sella, cuántos sorteos oficiales le quedan para sellar así y sus aparatos", async () => {
+  /** La lista de aparatos, abierta desde la línea de este. */
+  const abrirLaLista = async (lugar: HTMLElement): Promise<void> => {
+    lugar.querySelector<HTMLButtonElement>(".ll-panel-listo")?.dispatchEvent(clic());
+    await calma();
+  };
+  const nombres = (lugar: HTMLElement): (string | null)[] => [...lugar.querySelectorAll(".ll-aparato-fila b")].map((x) => x.textContent);
+
+  it("dice cuántos sorteos oficiales le quedan y que este aparato está listo, y sus aparatos quedan a un toque", async () => {
     const { lugar } = await conElPanel({ quedan: 2 });
-    expect(lugar.querySelector(".ll-panel h3")?.textContent).toBe("Sellás con este celular");
     expect(lugar.querySelector(".ll-panel-sorteos")?.textContent).toBe("Tenés 2 sorteos oficiales para sellar así.");
-    expect(lugar.querySelector(".ll-panel-aparatos")?.textContent).toBe("Tus aparatos: Este celular.");
-    expect(lugar.querySelector(".ll-panel-premios")?.textContent).toBe("Los premios en dólares van por tu cuenta de siempre.");
+    const linea = lugar.querySelector<HTMLButtonElement>(".ll-panel-listo");
+    expect(linea?.textContent).toBe("Este celular ya está listo para sortear");
+    expect(linea?.getAttribute("aria-expanded")).toBe("false");
+    expect(lugar.querySelector(".ll-ya-no-uso")).toBeNull();
+    await abrirLaLista(lugar);
+    expect(linea?.getAttribute("aria-expanded")).toBe("true");
+    expect(nombres(lugar)).toEqual(["Este celular"]);
+    expect(lugar.querySelector(".ll-aparato-texto span")?.textContent).toMatch(/^Desde el \d/u);
+    expect(lugar.querySelector(".ll-ya-no-uso")?.textContent).toBe("Sacar");
+    lugar.remove();
+  });
+
+  it("con la lista sellada esperando su sorteo, el panel muestra los aparatos pero no Sacar (#854)", async () => {
+    const { m, lugar } = await conElPanel();
+    lugar.replaceChildren();
+    m.lp.panel(lugar, m.acciones, { enElMomento: () => true });
+    await abrirLaLista(lugar);
+    expect(nombres(lugar)).toEqual(["Este celular"]);
+    expect(lugar.querySelector(".ll-ya-no-uso")).toBeNull();
+    expect(lugar.querySelector(".ll-panel-aparatos .ll-panel-aviso")?.textContent).toBe("Cuando termine el sorteo podés sacar uno.");
+    lugar.remove();
+  });
+
+  it("lo que Tu cuenta necesita saber, de una vez: lo que le queda, el regalo, sus aparatos y sus cuentas", async () => {
+    const { m, lugar } = await conElPanel({ quedan: 2 });
+    expect(await m.lp.loDeTuCuenta()).toMatchObject({ tipo: "sabido", quedan: 2, sigueAbierto: false, aparatos: 1, cuentas: [] });
     lugar.remove();
   });
 
@@ -1240,8 +1271,9 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
     }
   });
 
-  it("Ya no uso este aparato pide Google otra vez, marca la cuenta y este aparato deja de sellar", async () => {
+  it("Sacar este aparato pide Google otra vez, marca la cuenta y este aparato deja de sellar", async () => {
     const { m, lugar, cuenta } = await conElPanel();
+    await abrirLaLista(lugar);
     lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
     await calma();
     expect(pantalla()).toBe("ya-no-usa");
@@ -1259,8 +1291,9 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
     lugar.remove();
   });
 
-  /** Toca Ya no uso este aparato y elige su cuenta de Google. */
+  /** Toca Sacar y elige su cuenta de Google. */
   async function marcar(m: Mundo, lugar: HTMLElement): Promise<void> {
+    await abrirLaLista(lugar);
     lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
     await calma();
     expect(pantalla()).toBe("ya-no-usa");
@@ -1271,6 +1304,7 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
   it("si Google o el servicio fallan sin arreglo, la pantalla sigue siendo la del panel: escribirnos, con Volver a la lista", async () => {
     const { m, lugar } = await conElPanel();
     m.guion.desafio = ["apagado"];
+    await abrirLaLista(lugar);
     lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
     await calma();
     expect(pantalla()).toBe("ya-no-usa-ayuda");
@@ -2462,7 +2496,8 @@ describe("los sorteos gratis, los primeros y los de cada mes", () => {
       expect(regalos(m)).toBe(1);
       expect(ver(".ll-panel-sorteos")?.textContent).toBe("Tenés 4 sorteos oficiales para sellar así.");
       expect(ver(".ll-recibir")).toBeNull();
-      expect(ver(".ll-panel-aviso")).toBeNull();
+      // Vacío y sin esconder: el lector oye su primer mensaje cuando llega.
+      expect(ver(".ll-panel-aviso")?.textContent).toBe("");
       lugar.remove();
     });
 
@@ -2922,20 +2957,152 @@ describe("la segunda compu te reconoce (#792)", () => {
     }
   });
 
-  it("Tu cuenta nombra la otra compu aunque acá falte preparar, y sin otra llave no dice nada", async () => {
+  it("Tu cuenta nombra la otra compu aunque acá falte preparar, y la puede sacar sin tocar nada de este aparato (#854)", async () => {
     const m = mundo();
     const lugar = dom.window.document.createElement("div");
     dom.window.document.getElementById("pagina")?.append(lugar);
     conSesion(m);
-    m.lp.panel(lugar, m.acciones);
+    let cambios = 0;
+    m.lp.pintarAparatos(lugar, m.acciones, { alCambiar: () => cambios++ });
     await calma();
-    expect(lugar.textContent).toBe("");
+    expect(lugar.textContent).toContain("No tenés ningún aparato listo.");
+    otraLlave(m, "compu");
+    m.lp.pintarAparatos(lugar, m.acciones, { alCambiar: () => cambios++ });
+    await calma();
+    expect([...lugar.querySelectorAll(".ll-aparato-fila b")].map((x) => x.textContent)).toEqual(["Otra compu"]);
+    const guardado = m.almacen.datos.size;
+    lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
+    await calma();
+    expect(pantalla()).toBe("ya-no-usa");
+    // Dice cuál se saca, como en la lista que tapa, y lo que va a pasar con ese aparato, no con este.
+    expect(linea()).toMatch(/^Otra compu, desde el \d+ de [a-z]+\.$/u);
+    expect(armazon()?.querySelector(".cl-nota")?.textContent).toBe("Elegí tu cuenta de Google. Ese aparato no va a sortear más. Tus sorteos ya hechos no cambian. En tus otros aparatos vas a tener que entrar de nuevo.");
+    m.entregar();
+    await calma();
+    expect(m.pedidos.filter((p) => p.ruta === "perdida")).toHaveLength(1);
+    expect(pantalla()).toBe("ya-no-usa-hecho");
+    expect(cambios).toBe(1);
+    expect(m.almacen.datos.size).toBe(guardado);
+    lugar.remove();
+  });
+
+  it("sacar un aparato corta las demás sesiones: la nueva queda como la propia, también con la pantalla ya cerrada (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      for (const cerrada of [false, true]) {
+        const nueva = vi.fn();
+        const m = mundo({ alSesionDeCrear: nueva });
+        const lugar = dom.window.document.createElement("div");
+        dom.window.document.getElementById("pagina")?.append(lugar);
+        conSesion(m);
+        otraLlave(m, "compu");
+        m.lp.pintarAparatos(lugar, m.acciones);
+        await calma();
+        lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
+        await calma();
+        m.entregar();
+        if (cerrada) pantallaAbierta()?.cerrar();
+        await calma();
+        expect(m.pedidos.filter((p) => p.ruta === "perdida")).toHaveLength(1);
+        expect(nueva, String(cerrada)).toHaveBeenCalledTimes(1);
+        // La página tenía la de antes, que el servicio cortó: con esta sigue adentro.
+        const [red, s] = nueva.mock.calls[0] as Parameters<NonNullable<OpcionesDelMundo["alSesionDeCrear"]>>;
+        const guardado = new Map<string, string>();
+        const almacenPropio = { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) };
+        guardarSesionPropia(red, { sesion: "tk1.vieja.vieja", vence: T0 + 3_600_000, sujeto: s.sujeto, google: T0 - 1, acepto: T0 - 1, nombre: "Ana", foto: "", correo: "ana@example.org" }, almacenPropio);
+        expect(tomarLaSesionDeCrear(red, s, T0, almacenPropio)).toBe(true);
+        expect(sesionPropia(red, T0, almacenPropio)?.sesion).toBe(SESION);
+        pantallaAbierta()?.cerrar();
+        lugar.remove();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("confirmar con Google desde la lista de aparatos se lo cuenta al resto de Tu cuenta, y esa sesión queda como la propia (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const nueva = vi.fn();
+      const cambio = vi.fn();
+      const m = mundo({ alSesionDeCrear: nueva });
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      otraLlave(m, "compu");
+      m.lp.pintarAparatos(lugar, m.acciones, { alCambiar: cambio });
+      await calma();
+      expect(cambio).not.toHaveBeenCalled();
+      lugar.querySelector<HTMLButtonElement>(".ll-otra-vez")?.dispatchEvent(clic());
+      await calma();
+      m.entregar();
+      await calma();
+      expect([...lugar.querySelectorAll(".ll-aparato-fila b")].map((x) => x.textContent)).toEqual(["Otra compu"]);
+      expect(cambio).toHaveBeenCalledTimes(1);
+      expect(nueva).toHaveBeenCalledTimes(1);
+      expect(nueva.mock.calls[0]?.[1]).toMatchObject({ sesion: SESION });
+      lugar.remove();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("Probar de nuevo en la lista no pierde el foco, conteste o no (#854)", async () => {
+    // La primera lectura y la del primer toque no llegan. La del segundo, sí.
+    const m = mundo({ guion: { estado: ["corte", "corte"] } });
+    const doc = dom.window.document;
+    const lugar = doc.createElement("div");
+    doc.getElementById("pagina")?.append(lugar);
+    conSesion(m);
+    otraLlave(m, "compu");
+    m.lp.pintarAparatos(lugar, m.acciones);
+    await calma();
+    const otraVez = lugar.querySelector<HTMLButtonElement>(".ll-otra-vez");
+    expect(otraVez?.hidden).toBe(false);
+    for (const contesta of [false, true]) {
+      otraVez?.focus();
+      otraVez?.dispatchEvent(clic());
+      expect(lugar.querySelector(".ll-aparatos")?.contains(doc.activeElement), String(contesta)).toBe(true);
+      await calma();
+      expect(lugar.querySelector(".ll-aparatos")?.contains(doc.activeElement), String(contesta)).toBe(true);
+    }
+    expect(doc.activeElement?.className).toContain("ll-ya-no-uso");
+    lugar.remove();
+  });
+
+  it("con un sorteo sin terminar, la lista muestra los aparatos pero no Sacar ni Google, y dice cuándo se puede (#854)", async () => {
+    const m = mundo();
+    const doc = dom.window.document;
+    const lugar = doc.createElement("div");
+    doc.getElementById("pagina")?.append(lugar);
+    conSesion(m);
+    otraLlave(m, "compu");
+    let momento = false;
+    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => momento });
+    await calma();
+    const sacar = lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso");
+    expect(sacar).not.toBeNull();
+    // Empezó con la lista a la vista: el toque no abre nada.
+    momento = true;
+    sacar?.focus();
+    sacar?.dispatchEvent(clic());
+    await calma();
+    expect(pantallaAbierta()).toBeNull();
+    expect([...lugar.querySelectorAll(".ll-aparato-fila b")].map((x) => x.textContent)).toEqual(["Otra compu"]);
+    expect(lugar.querySelector(".ll-ya-no-uso")).toBeNull();
+    expect(lugar.querySelector(".ll-panel-aviso")?.textContent).toBe("Cuando termine el sorteo podés sacar uno.");
+    expect(lugar.contains(doc.activeElement)).toBe(true);
+    lugar.remove();
+  });
+
+  it("en el panel de la otra cuenta, sin la llave acá no se dice nada", async () => {
+    const m = mundo();
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    conSesion(m);
     otraLlave(m, "compu");
     m.lp.panel(lugar, m.acciones);
     await calma();
-    expect(lugar.textContent).toBe("Tus aparatos: Otra compu.");
-    // Sin la llave acá no se dice que sella, ni hay nada que dejar de usar.
-    expect(lugar.querySelector("button")).toBeNull();
+    expect(lugar.textContent).toBe("");
     lugar.remove();
   });
 });

@@ -63,6 +63,8 @@ export type Pantalla =
       delMes?: true;
       tope?: TopeDePreparar["que"];
       regalo?: "listo" | "corre" | AvisoDelRegalo;
+      /** F8 por el botón Sumar sorteos: nadie intentó sellar, y dice cómo conseguir más. `delMes`: en este sitio hay gratis cada mes. */
+      sumar?: "delMes" | "cupon";
       /**
        * F2a: Copiar el enlace en vez de Abrir en el navegador. `solo`: este aparato no tiene otro camino. `no-abrio`: se tocó Abrir en
        * el navegador y la página siguió a la vista, y se dice.
@@ -82,10 +84,10 @@ export type Pantalla =
    */
   | { p: "buscar"; fase: "confirmar" | "corre" | "sin-conexion" | "ayuda" }
   /**
-   * Ya no uso este aparato (el panel de la cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio:
-   * no conectó y se prueba de nuevo, o escribirnos).
+   * Sacar un aparato (Tu cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio: no conectó y se prueba de
+   * nuevo, o escribirnos). `otro`: no es este. `cual`: su nombre y desde cuándo, como en la lista que esta pantalla tapa.
    */
-  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda" };
+  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string };
 
 /** Lo que hace cada botón. `cerrar`: Ahora no que solo cierra, sin anotar nada ni pasar a otra forma de sellar (#694). */
 export type Accion =
@@ -331,6 +333,9 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
         return { ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] };
       }
+      // Sumar sorteos: lo tocó la persona, no falló nada. Quien no tiene un cupón sale con Ahora no.
+      if (pantalla.fallo === "F8" && pantalla.sumar)
+        return { ...v, titulo: tx("llSumarTitulo"), lineas: [tx(pantalla.sumar === "delMes" ? "llSumarLineaDelMes" : "llSumarLinea")], lista: null, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } };
       // F8 con los sorteos gratis para pedir: el botón es ese, y el cupón de siempre queda de texto (si pedirlos falla, se puede
       // probar de nuevo sin perder esa salida). Si no llegaron y no hay otra vuelta, el cupón vuelve a ser el botón.
       if (pantalla.fallo === "F8" && pantalla.regalo) {
@@ -374,12 +379,12 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
         return { ...base, pantalla: "buscar-sin-conexion", titulo: tx("llF3Titulo"), lineas: [tx("llF3Linea")], principal: { accion: "buscar-otra-vez", texto: tx("llProbarDeNuevo") } };
       return { ...base, pantalla: "buscar-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
     case "ya-no-usa":
-      if (pantalla.fase === "confirmar") return { ...base, pantalla: "ya-no-usa", titulo: tx("llYaNoUsoTitulo"), lineas: [tx("llYaNoUsoLinea")], google: "perdida" };
+      if (pantalla.fase === "confirmar") return { ...base, pantalla: "ya-no-usa", titulo: tx("llYaNoUsoTitulo"), lineas: [...(pantalla.cual ? [`${pantalla.cual}.`] : []), tx(pantalla.otro ? "llYaNoUsoLineaOtro" : "llYaNoUsoLinea")], google: "perdida" };
       if (pantalla.fase === "sin-conexion")
         return { ...base, pantalla: "ya-no-usa-sin-conexion", titulo: tx("llF3Titulo"), lineas: [tx("llF3Linea")], principal: { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") } };
       if (pantalla.fase === "ayuda")
         return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
-      return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
+      return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llListo") } };
   }
 }
 

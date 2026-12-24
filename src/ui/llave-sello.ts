@@ -46,6 +46,7 @@ import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { marcarToqueQueEspera } from "./toque-que-espera";
+import { enPlenoMomento } from "../ingreso/resultado-cerrado";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
@@ -1823,7 +1824,9 @@ export function llaveEnElPanel(cuerpo: HTMLElement): void {
   lugar.className = "ll-panel-lugar";
   ponerEnElPanel(cuerpo, lugar);
   const acciones = accionesSinLista(document.getElementById("btn-freeze"));
-  lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } });
+  // Sin el ingreso propio su módulo no viaja en el armado, y el momento es el de la lista sellada, como en `wallet-ui.ts`.
+  const enElMomentoDelSorteo = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? enPlenoMomento : (): boolean => !!app.frozen;
+  lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } }, { enElMomento: enElMomentoDelSorteo });
 }
 
 /** Pone `lugar` en el panel de la cuenta, después de la sección de la red y el saldo. */

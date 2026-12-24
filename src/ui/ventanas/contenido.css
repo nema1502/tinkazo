@@ -36,9 +36,6 @@ body[data-ventanas] :is(.acct-face, .in-quien > img) { display: none; }
 body[data-ventanas] .acct-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 359px), (max-height: 480px) { body[data-ventanas] .acct-name { font-size: 20px; } }
 @media (max-height: 300px) { body[data-ventanas] .acct-name { -webkit-line-clamp: 1; } }
-body[data-ventanas] .in-cuenta .in-quien { justify-content: center; text-align: center; }
-body[data-ventanas] .in-cuenta .in-quien strong { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; overflow-wrap: anywhere; }
-body[data-ventanas] .in-cuenta .in-quien span { color: var(--vn-tinta-2); font-size: 16px; }
 .vn-quedan { flex: none; align-self: center; margin: -34px 0 0; z-index: 1; padding: 6px 16px 8px; border-radius: 13px; background: var(--vn-boton); color: var(--vn-boton-letra); font-size: 18px; font-weight: 900; line-height: 1.15; }
 @media (max-height: 480px) { .vn-quedan { margin-top: 0; } }
 body[data-ventanas] .acct-sec > .kicker { font-family: inherit; font-size: 18px; font-weight: 900; letter-spacing: -.01em; text-transform: none; color: var(--vn-tinta); }

@@ -17,11 +17,89 @@
 .dlg-card:has(.in-otra) > .dlg-pie:has(> .login-modo:focus-visible) { bottom: 0; }
 /* Con el ancho de un celular al 200 %, las palabras del botón entran en él. */
 .dlg-card:has(.in-otra) > .dlg-pie > button { padding-inline: 8px; }
-.in-cuenta .in-quien { display: flex; align-items: center; gap: 12px; }
-.in-cuenta .in-quien img { border-radius: 50%; flex: none; }
-.in-cuenta .in-quien div { display: flex; flex-direction: column; min-width: 0; }
-.in-cuenta .in-quien span { color: var(--muted); overflow-wrap: anywhere; }
-.in-cuenta .in-llave:not(:empty) { margin-top: 12px; }
+/* ---------------------------------------------------------------- Tu cuenta (#854) */
+/* Quién es, lo que le queda, sus puertas y este aparato. Lo que llega después tiene su lugar guardado: nada se corre. */
+.in-cuenta { display: flex; flex-direction: column; gap: 12px; }
+.in-cuenta > * { flex: none; }
+.in-quien { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.in-quien img { border-radius: 50%; flex: none; }
+.in-quien div { display: flex; flex-direction: column; min-width: 0; }
+/* Un nombre o un correo muy largos no empujan lo demás fuera de la pantalla: dos renglones y uno. */
+.in-quien strong { display: -webkit-box; padding-bottom: 2px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.in-quien span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.in-eventos { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; box-sizing: border-box; min-height: 104px; padding: 12px 16px; border-radius: 20px; background: var(--f-tono, rgb(127 127 127 / .14)); }
+.in-eventos[hidden] { display: none; }
+.in-estrella { width: 58px; height: 58px; }
+.in-eventos-texto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.in-cuantos { display: flex; flex-direction: column; margin: 0; outline: 0; line-height: 1.12; }
+.in-cuantos b { font-size: 1.2rem; text-wrap: balance; }
+.in-cuantos.in-numero b { font-size: 1.9rem; font-weight: 900; letter-spacing: -.03em; }
+.in-eventos[data-espera] .in-cuantos { opacity: .7; }
+.in-eventos-boton:empty { display: none; }
+.in-aviso { grid-column: 1 / -1; margin: 0; }
+/* Vacío no ocupa lugar, pero sigue en la página: escondido, el lector perdería su primer mensaje. */
+.in-aviso:empty { position: absolute; }
+.in-puertas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.in-puerta { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 18px; box-sizing: border-box; min-width: 0; min-height: 108px; margin: 0; padding: 10px 6px 11px; border: 2px solid var(--line); border-radius: 20px; background: var(--card); color: inherit; font: inherit; font-size: 1.05rem; line-height: 1.12; text-align: center; cursor: pointer; }
+.in-puerta > .pv { width: 50px; height: 50px; }
+/* El saldo cae en el borde de la moneda cuando llega, donde ya había lugar: la puerta no cambia de tamaño. */
+.in-dolares, .in-faltan { position: absolute; left: 50%; top: 49px; padding: 2px 10px; border-radius: 10px; background: var(--ink); color: var(--card); font-size: 16px; font-weight: 800; line-height: 1.15; white-space: nowrap; transform: translateX(-50%); }
+/* Con tres puertas en el celular no entra en un renglón: crece hacia arriba y no pisa la puerta de al lado. */
+.in-faltan { top: 72px; width: max-content; max-width: 100%; white-space: normal; text-align: center; transform: translate(-50%, -100%); }
+.in-aparato { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; min-height: 50px; }
+.in-este { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; margin: 0; padding: 4px 12px; border: 0; border-radius: 13px; background: none; color: var(--ink2); font: inherit; line-height: 1.2; text-align: center; cursor: pointer; }
+.in-este::after { content: ""; flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+/* Prepararlo y, si llega que hay otros, verlos: entran en un renglón, y el botón no se mueve cuando aparece lo segundo. */
+.in-aparato:has(> .mini) { justify-content: space-between; column-gap: 8px; }
+body[data-ventanas] .modal-back .in-aparato > .mini.solid { padding-inline: 9px; }
+.in-aparato > .mini ~ .in-este { gap: 7px; padding-inline: 0; }
+.in-salir { align-self: center; justify-content: center; text-decoration: none; }
+.in-plata, .in-plata-vuelve { margin: 0; text-align: center; text-wrap: balance; }
+.in-plata b { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+.in-plata-vuelve { color: var(--ink2); }
+/* La lista de aparatos y, si no se pudo leer entera, por qué y cómo seguir, con su aire. */
+.in-lista { display: flex; flex-direction: column; gap: 10px; }
+.in-lista > .ll-panel-aviso { margin: 0; text-align: center; }
+.in-lista > .ll-otra-vez { align-self: center; }
+/* Muy angosto (el celular al 200 %). */
+@media (max-width: 300px) { .in-eventos { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 12px 8px; text-align: center; } .in-eventos-texto { justify-content: center; } .in-estrella { width: 34px; height: 34px; } }
+/* Con poca altura se recorre la ventana entera, con la equis siempre arriba: Salir va al final y no le saca el lugar a lo demás. */
+@media (max-height: 480px) {
+  /* Lo que recibe el foco no queda detrás de la cabecera, que está siempre arriba. */
+  .dlg-card:has(.in-cuenta) { overflow: hidden auto; overscroll-behavior: contain; scroll-padding-top: 66px; }
+  .dlg-card:has(.in-cuenta) > .acct-head { position: sticky; z-index: 2; top: 0; background: var(--card); }
+  .dlg-card:has(.in-cuenta) > .dlg-cuerpo { flex: none; overflow: visible; }
+}
+
+/* Con la cara nueva, la persona entra en grande: su muñeco llega hasta el borde y el título queda para quien lo oye. Con poca altura no hay
+   muñeco (ventanas.css), y vuelve el título de siempre. */
+body[data-ventanas] .in-quien { text-align: center; }
+body[data-ventanas] .in-quien strong { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+body[data-ventanas] .in-quien span { color: var(--vn-tinta-2); font-size: 16px; }
+body[data-ventanas] .in-puerta { border: 0; background: var(--vn-suave); box-shadow: 0 5px 0 var(--vn-canto); font-size: 18px; font-weight: 800; transition: transform 90ms linear, box-shadow 90ms linear; }
+body[data-ventanas] .in-puerta:hover { background: var(--vn-suave-2); }
+body[data-ventanas] .in-puerta:active { transform: translateY(5px); box-shadow: none; }
+body[data-ventanas] .in-este { font-size: 16px; font-weight: 700; }
+body[data-ventanas] .in-este:hover { background: var(--vn-suave); color: var(--vn-tinta); }
+body[data-ventanas] .in-eventos { background: linear-gradient(100deg, var(--vn-piso), var(--vn-piso-2)); }
+body[data-ventanas] .in-plata { font-size: 21px; font-weight: 700; line-height: 1.35; }
+body[data-ventanas] .in-plata b { font-size: 18px; font-weight: 900; }
+body[data-ventanas] .in-plata-vuelve { font-size: 17px; }
+body[data-ventanas] .modal-card:has(.in-cuenta) > .dlg-pie { padding-top: 0; }
+body[data-ventanas] .modal-card:has(.in-cuenta[data-vista="plata"]) > .dlg-pie { padding-top: 10px; }
+@media (min-height: 481px) {
+  body[data-ventanas] .modal-card:has(.in-cuenta[data-vista="inicio"]) > .acct-head { position: absolute; z-index: 2; inset: 0 0 auto; pointer-events: none; }
+  body[data-ventanas] .modal-card:has(.in-cuenta[data-vista="inicio"]) .acct-x { pointer-events: auto; }
+  body[data-ventanas] .modal-card:has(.in-cuenta[data-vista="inicio"]) .dlg-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body[data-ventanas] .modal-card > .in-cuenta { padding-top: 0; }
+  body[data-ventanas] .in-cuenta > .vn-escena { flex: 0 999 auto; margin: 0; border-radius: 22px; }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"] > .vn-escena { align-self: auto; height: clamp(150px, 34vh, 330px); min-height: 82px; margin-inline: -18px; border-radius: 0; }
+}
+@media (max-height: 480px) {
+  body[data-ventanas] .modal-back > .modal-card:has(.in-cuenta) { overflow: hidden auto; }
+  body[data-ventanas] .modal-card:has(.in-cuenta) > .dlg-cuerpo { flex: none; overflow: visible; }
+}
+@media (min-height: 481px) and (min-width: 700px) { body[data-ventanas] .in-cuenta[data-vista="inicio"] > .vn-escena { margin-inline: -24px; } }
 /* El enlace a la vista, si Abrir en el navegador no abrió y copiar tampoco anduvo. */
 .in-ventana input[data-abrir-enlace] { display: block; width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; margin: 8px 0 0; font: inherit; font-size: 0.9rem; }
 /* La tecla de sellar mientras retoma la cuenta: espera, y se nota también en la flecha del mouse. */
