@@ -469,6 +469,12 @@ describe("el exporte", () => {
     expect(tablas.altas_premio).toEqual([]);
   });
 
+  it("solo con el evento pagado exigido el exporte suma la tabla de las cuentas que dio cada evento", async () => {
+    const claves = async (env: Parameters<typeof montar>[0]) => Object.keys((await montar(env).objeto.administrar("exportar")).cuerpo.tablas as Record<string, unknown>);
+    expect(await claves({ ALTAS_PREMIO: "1", ALTAS_PREMIO_SOLO_EMPRESA: "1" })).toContain("altas_premio_evento");
+    expect(await claves({ ALTAS_PREMIO: "1", ALTAS_PREMIO_SOLO_EMPRESA: "0" })).not.toContain("altas_premio_evento");
+  });
+
   it("con todo apagado y sin nada guardado el exporte no trae la tabla del alta de quien ganó", async () => {
     const m = montar({ PAGOS_PREMIO: "0", RETIROS: "0" });
     const tablas = (await m.objeto.administrar("exportar")).cuerpo.tablas as Record<string, unknown>;

@@ -81,6 +81,7 @@ import { DurableObject } from "cloudflare:workers";
 import { type PedidoDeOrganizadora, atenderEventoDevuelto, atenderOrganizadora } from "./acceso-organizadora";
 import { type AccionAdmin, Administracion, atenderAdmin } from "./admin";
 import { Altas } from "./altas";
+import { AltasPagadas } from "./altas-pagadas";
 import { AltasPorPremio } from "./altas-premio";
 import { registrador } from "./registrador";
 import { Cobros, type Conversion, LectorDeCobros, VIGILAR_DESPUES_MS, VigilanteDeCobros } from "./cobros";
@@ -180,6 +181,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private cobros: Cobros | null = null;
   /** Lo que guarda el alta de quien ganó: solo mainnet. Su tabla se crea aparte, con su propio try/catch. */
   private altasPremio: AltasPorPremio | null = null;
+  /** El evento pagado detrás de cada cuenta de premio: solo con `ALTAS_PREMIO_SOLO_EMPRESA` prendida, si no null. */
+  private altasPagadas: AltasPagadas | null = null;
   /** Si alguna forma de pago está prendida en la configuración: con todo apagado, el exporte no suma las tablas vacías de los pagos. */
   private pagosEnConfig = false;
   /**
@@ -755,6 +758,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         compras,
         pagos: this.usoPagos,
         altasPremio: this.altasPremio,
+        altasPagadas: this.altasPagadas,
         cuentaPatrocinadora: cuentaPatrocinadoraDe(this.env),
         ...(leerElSorteo ? { leerSorteo: leerElSorteo } : {}),
         ...(this.correo ? { alRegalar: () => void this.programarCorreo("regalo") } : {}),
@@ -978,8 +982,10 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    */
   private armarAltaPremio(): void {
     this.altasPremio = null;
+    this.altasPagadas = null;
     try {
       this.altasPremio = new AltasPorPremio(this.sql, this.cupos);
+      this.altasPagadas = leerConfig(this.env).altasPremioSoloEmpresa ? new AltasPagadas(this.sql) : null;
     } catch {
       console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["alta-premio"] }));
     }
@@ -1351,7 +1357,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (!this.exportaAltas || !altas?.disponible()) return {};
       const tabla = altas.exportar();
       const prendida = this.puerta?.altaPremioDelEstado().prendido ?? false;
-      return prendida || tabla.altas_premio.length > 0 ? tabla : {};
+      const pagadas = this.altasPagadas?.disponible() ? this.altasPagadas.exportar() : {};
+      return prendida || tabla.altas_premio.length > 0 ? { ...tabla, ...pagadas } : {};
     } catch (e) {
       registrar("error-interno", { donde: "exportar-alta-premio", error: e instanceof Error ? e.name : "desconocido" });
       return {};
