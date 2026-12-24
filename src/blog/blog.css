@@ -3,6 +3,7 @@
   la única acción. Todo lo que se mueve es transform u opacity, corre una vez al aparecer (src/blog/blog.ts) y termina en
   menos de cinco segundos. Sin movimiento, cada escena está completa.
 */
+@import "./piezas.css";
 .blog {
   --letra-mundo: #191919; --sombra-mundo: none; --estrellas: 0;
   --canto: #a52f6e;
@@ -92,6 +93,8 @@
 @media (max-width: 860px) { .bl-gente { --ancho: min(16vw, 15vh); } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; width: clamp(56px, 7vw, 104px); margin-top: 22px; } }
 @media (max-width: 560px) { .bl-gente { --ancho: min(27vw, 11vh); } .bl-gente > .otra { display: none; } .bl-mundo::before { -webkit-mask: linear-gradient(transparent 54%, #000 62%); mask: linear-gradient(transparent 54%, #000 62%); } }
 /* En un celular corto se achica lo de arriba, nunca la tecla. */
+/* En una compu baja, la tecla entra sin bajar aunque el título lleve tres renglones o la gente sea mucha. */
+@media (min-width: 861px) and (max-height: 820px) { .bl-mundo:not(.bajo) h1 { font-size: 8svh; } .bl-mundo:not(.bajo) > p { margin-top: 12px; font-size: 22px; } .bl-mundo:not(.bajo) > .bl-gente { --ancho: min(9vw, 13svh) !important; } }
 @media (max-width: 560px) and (max-height: 700px) { .bl-mundo:not(.bajo) { min-height: calc(100svh - 170px); padding-top: 20px; } .bl-otro + .bl-mundo:not(.bajo) { min-height: calc(100svh - 230px); } .bl-mundo:not(.bajo) h1 { font-size: 34px; } .bl-mundo p { margin-top: 10px; } .bl-gente { padding-top: 10px; } }
 
 /* ------------------------------------------------ los pasos */
@@ -100,7 +103,7 @@
   min-height: min(86svh, 820px); padding: clamp(26px, 4vh, 48px) 0;
 }
 .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.bl-paso:nth-of-type(odd) > .bl-escena { order: -1; }
+.bl-paso:nth-of-type(odd) > :is(.bl-escena, .bl-foto) { order: -1; }
 .bl-n {
   display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--ink); color: var(--paper);
   font-size: 34px; font-weight: 900; line-height: 1; transform: rotate(-4deg);
@@ -153,7 +156,7 @@
   .blog { padding-inline: 14px; }
   .bl-mundo { margin-top: 14px; border-radius: 26px; }
   .bl-paso, .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; padding: 32px 0; }
-  .bl-paso > .bl-escena { order: -1; }
+  .bl-paso > :is(.bl-escena, .bl-foto) { order: -1; }
   .bl-escena { border-radius: 26px; }
   .bl-n { width: 50px; height: 50px; font-size: 28px; border-radius: 15px; }
   .bl-paso h2 { margin-top: 14px; }

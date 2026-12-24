@@ -129,3 +129,11 @@ details.s-panel > :last-child:not(summary) { margin-bottom: 24px; }
 .ll-cuerpo { transform-origin: 50% 91%; animation: s-llama 3.2s ease-in-out infinite; }
 @keyframes s-llama { 50% { transform: scale(1.012, .98) rotate(-1deg); } }
 @media (prefers-reduced-motion: reduce) { .ll-cuerpo { animation: none; } }
+
+/* ---------- Las guías del blog, en las páginas que las muestran (`src/blog/en-el-build.ts`). Van los dos idiomas y se ve el de la página ---------- */
+.s-guias { max-width: 1200px; margin: 0 auto; padding: 64px 18px 76px; }
+@media (min-width: 760px) { .s-guias { padding-inline: 34px; } }
+.s-contenido .s-guias { width: auto; padding: 0; }
+html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en) { display: none; }
+:is(.sitio, .s-portada) .s-guias h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; }
+:is(.sitio, .s-portada) .s-guias ul { display: flex; flex-wrap: wrap; gap: 18px 14px; margin: 22px 0 0; padding: 0; list-style: none; }
