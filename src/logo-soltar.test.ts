@@ -71,6 +71,20 @@ describe("soltar en la página del sorteo", () => {
     expect(traerImagen).not.toHaveBeenCalled();
   });
 
+  it("un PDF con el logo también es para Tu logo, por su tipo o por su nombre", () => {
+    for (const pdf of [new File(["%PDF"], "logo.pdf", { type: "application/pdf" }), new File(["%PDF"], "logo.PDF", { type: "" })]) {
+      traerImagen.mockClear();
+      pedirVentana.mockClear();
+      dispatchEvent(evento("dragenter", [pdf]));
+      expect(pedirVentana).toHaveBeenCalledTimes(pdf.type ? 1 : 0);
+      const sobre = evento("dragover", [pdf]);
+      dispatchEvent(sobre);
+      expect(sobre.defaultPrevented).toBe(true);
+      document.body.dispatchEvent(evento("drop", [pdf]));
+      expect(traerImagen).toHaveBeenCalledWith(pdf);
+    }
+  });
+
   it("varias imágenes solas siguen abriendo Tu logo, con la primera", () => {
     const a = png("a.png");
     const suelta = evento("drop", [a, png("b.png")]);

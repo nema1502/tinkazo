@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
+import { EN, ES } from "./marca-de-empresa/textos-camino";
 
 /**
  * Los textos del logo de la comunidad: en los dos idiomas, sin el separador
@@ -37,13 +38,33 @@ describe("textos del logo", () => {
     }
   });
 
+  it("el logo es para los sorteos de empresa: lo dicen Precios, los Términos y el plan, en los dos idiomas", () => {
+    for (const k of ["prLogoNota", "tmLogoB", "planI3"] as const) {
+      expect(String(T.es[k]), k).toContain("Tu marca");
+      expect(String(T.en[k]), k).toContain("Your brand");
+      expect(String(T.es[k]), k).not.toMatch(/para todos|de tu comunidad/);
+      expect(String(T.en[k]), k).not.toMatch(/for everyone|community/);
+    }
+    expect(T.es.tmLogoB).toMatch(/para los sorteos de empresa/);
+    expect(T.en.tmLogoB).toMatch(/for company draws/);
+    // Lo que se guarda con la marca, dónde queda, cómo se saca, y dónde está el logo de quien ya tenía uno.
+    expect(T.es.tmLogoB).toMatch(/solo en este navegador, el nombre, el color, las redes y las bases/);
+    expect(T.es.tmLogoB).toMatch(/Cada cosa se saca desde Tu marca\. Si ya tenías un logo puesto, sigue puesto y se cambia ahí\./);
+    expect(T.en.tmLogoB).toMatch(/You remove each one from Your brand\. If you already had a logo, it stays on and you change it there\./);
+  });
+
   it("«Hecho con Tinkazo» sale igual en lo gratis y en precios", () => {
     expect(T.es.logoHecho).toBe("Hecho con Tinkazo");
     expect(T.en.logoHecho).toBe("Made with Tinkazo");
     expect(String(T.es.prLogoNota)).toContain("Hecho con Tinkazo");
     expect(String(T.en.prLogoNota)).toContain("Made with Tinkazo");
-    expect(String(T.es.prLogoNota)).toMatch(/gratis/);
-    expect(String(T.en.prLogoNota)).toMatch(/free/);
+  });
+
+  it("lo de una empresa no se ofrece gratis: ni su logo ni armar su campaña, en los dos idiomas", () => {
+    expect(T.es.prLogoNota).toMatch(/^El logo va en los sorteos de empresa\./);
+    expect(T.en.prLogoNota).toMatch(/^The logo goes on company draws\./);
+    const suyos = [...(["prLogoNota", "planI3", "tmLogoB"] as const).flatMap((k) => [T.es[k], T.en[k]]), ...[ES, EN].flatMap((d) => [d.sinPagar, d.cuesta, d.cuestaDesde, d.pagas, d.cuentaB, d.pruebaB])];
+    for (const v of suyos) expect(String(v)).not.toMatch(/gratis|\bfree\b/i);
   });
 
   it("la franja de comprobar dice lo que se sabe: quién lo agregó, que Tinkazo no lo revisó y que no se comprueba", () => {

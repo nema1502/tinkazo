@@ -60,9 +60,9 @@ export function oklab(r0: number, g0: number, b0: number): RGB {
 /** El aire de la placa, en lados cortos: el mismo en los cuatro lados. */
 export const AIRE = 0.155;
 /** La proporción de la placa libre: la del logo con el mismo aire en los cuatro lados, entre 1 a 3 y 3 a 1. */
-export function proporcionLibre(r: number, lleno = false): number {
+export function proporcionLibre(r: number, lleno = false, aire = AIRE): number {
   if (lleno) return ceñir(r, 1 / 3, 3);
-  const corto = r >= 1 ? 1 : r, m = (AIRE * corto) / (1 - 2 * AIRE);
+  const corto = r >= 1 ? 1 : r, m = (aire * corto) / (1 - 2 * aire);
   return ceñir((r + 2 * m) / (1 + 2 * m), 1 / 3, 3);
 }
 
@@ -164,10 +164,12 @@ export function apoyo(info: Tinta, superficie: string): string | { aro: string }
 
 
 /**
- * La forma de un archivo ya armado, por sus bordes: con las esquinas llenas es una placa; con las esquinas vacías y los
- * cuatro costados llenos del mismo color, un círculo; y si no, un logo sin fondo, que se apoya directo en la pantalla.
+ * La forma de un archivo ya armado, por lo que ocupa: si llena un rectángulo, con las esquinas rectas o redondas, es una placa, tenga
+ * los colores que tenga; si llena un círculo con el borde de un solo color, un círculo; y si no, un logo sin fondo, que se apoya directo
+ * en la pantalla.
  */
-export function formaDe({ d, w, h }: Imagen): "placa" | "circulo" | "suelto" {
+export function formaDe(im: Imagen): "placa" | "circulo" | "suelto" {
+  const { d, w, h } = im;
   const en = (x: number, y: number): number => (Math.min(h - 1, Math.max(0, Math.round(y))) * w + Math.min(w - 1, Math.max(0, Math.round(x)))) * 4;
   const lleno = (i: number): boolean => d[i + 3]! > 220;
   const esquinas = [en(1, 1), en(w - 2, 1), en(1, h - 2), en(w - 2, h - 2)];
@@ -175,8 +177,38 @@ export function formaDe({ d, w, h }: Imagen): "placa" | "circulo" | "suelto" {
   const lados = [en(w / 2, 1), en(w / 2, h - 2), en(1, h / 2), en(w - 2, h / 2)];
   if (!lados.every(lleno)) return "suelto";
   const c0 = lados[0]!;
-  const igual = lados.every((i) => Math.max(Math.abs(d[i]! - d[c0]!), Math.abs(d[i + 1]! - d[c0 + 1]!), Math.abs(d[i + 2]! - d[c0 + 2]!)) < 40);
-  return igual && Math.abs(w / h - 1) < 0.08 ? "circulo" : "suelto";
+  const comoC0 = (i: number): boolean => Math.max(Math.abs(d[i]! - d[c0]!), Math.abs(d[i + 1]! - d[c0 + 1]!), Math.abs(d[i + 2]! - d[c0 + 2]!)) < 40;
+  // Un rectángulo con esa esquina, o un círculo si la esquina es la mitad del lado, punto por punto: uno que se le aparta es otro dibujo.
+  const calza = (r: number): boolean => {
+    let mal = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = Math.max(r - x - 0.5, x + 0.5 - w + r, 0), dy = Math.max(r - y - 0.5, y + 0.5 - h + r, 0);
+      if (dx * dx + dy * dy <= r * r !== d[(y * w + x) * 4 + 3]! > 127) mal++;
+    }
+    return mal <= w * h * 0.02;
+  };
+  const u = Math.min(w, h), q = esquinaDe(im) ?? 0;
+  // Más redonda que esto ya se lee como un círculo.
+  if (q <= 0.42) return calza(q * u) ? "placa" : "suelto";
+  return lados.every(comoC0) && Math.abs(w / h - 1) < 0.08 && calza(u / 2) ? "circulo" : "suelto";
+}
+
+/** Lo más redonda que se hace la esquina de una placa, en partes de su lado corto: más que esto ya parecería un círculo. */
+export const ESQUINA_MAXIMA = 0.35;
+/**
+ * La esquina con que vino dibujada una placa, en partes de su lado corto, o null si llega recta y la redondea cada pantalla. Sale de lo
+ * que falta en sus cuatro puntas: a un cuarto de círculo de radio R le faltan 0,2146 por R al cuadrado.
+ */
+export function esquinaDe({ d, w, h }: Imagen): number | null {
+  const u = Math.min(w, h), L = Math.max(1, Math.round(u * 0.4)), faltan: number[] = [];
+  for (const [ax, ay] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+    let f = 0;
+    for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) f += 1 - d[((ay ? h - 1 - y : y) * w + (ax ? w - 1 - x : x)) * 4 + 3]! / 255;
+    faltan.push(f);
+  }
+  faltan.sort((a, b) => a - b);
+  const f = (faltan[1]! + faltan[2]!) / 2;
+  return f < 0.25 ? null : Math.min(0.5, Math.sqrt(f / 0.2146) / u);
 }
 
 /* ------------------------------------------------------------- mirar un archivo que llegó, una vez */
@@ -186,6 +218,8 @@ export interface Visto {
   tinta: Tinta;
   placa: ReturnType<typeof placaDe>;
   forma: ReturnType<typeof formaDe>;
+  /** La esquina con que vino una placa, o null si la redondea la pantalla. */
+  esquina?: number | null;
 }
 const VISTOS = new WeakMap<object, Visto>();
 /** Los puntos de un lienzo llevado a `lado` como mucho, para mirarlo sin recorrer un archivo entero. */
@@ -209,8 +243,8 @@ function puntos(c: HTMLCanvasElement, lado: number): Imagen {
 export function mirarLogo(c: HTMLCanvasElement): Visto {
   let v = VISTOS.get(c);
   if (!v) {
-    const chica = puntos(c, 72);
-    v = { tinta: mirarTinta(puntos(c, 160)), placa: placaDe(chica), forma: formaDe(chica) };
+    const chica = puntos(c, 72), media = puntos(c, 160), forma = formaDe(chica);
+    v = { tinta: mirarTinta(media), placa: placaDe(chica), forma, esquina: forma === "placa" ? esquinaDe(media) : null };
     VISTOS.set(c, v);
   }
   return v;

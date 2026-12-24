@@ -88,7 +88,7 @@ describe("los lienzos del motor", () => {
   });
 
   it("la ventana suelta la imagen que terminó de acomodarse cuando ya había llegado otra", () => {
-    const ventana = readFileSync("src/ui/logo-ventana.ts", "utf8");
-    expect(ventana).toMatch(/const p = await Motor\.prepararSinTrabar\(a, \(\) => t === turno\);\s*\n(?:\s*\/\/.*\n)*\s*if \(t !== turno\) return Motor\.soltarPreparado\(p\);/);
+    const ventana = readFileSync("src/ui/logo-editor.ts", "utf8");
+    expect(ventana).toMatch(/const p = await prepararConArreglos\(a, arr, \(\) => t === turno\);\s*\n(?:\s*\/\/.*\n)*\s*if \(t !== turno\) return Motor\.soltarPreparado\(p\);/);
   });
 });

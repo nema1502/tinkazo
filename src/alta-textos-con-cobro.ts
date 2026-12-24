@@ -147,11 +147,15 @@ export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [
  * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
  * tres ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "evento" | "pregunta" | "errores" | "gratis" | "compra";
+/** El día en que salió Tu marca, con el logo de una empresa (AAAA-MM-DD). */
+export const DIA_DE_TU_MARCA = "2026-12-24";
+
+export type Sumado = "marca" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
+    marca: "Tu marca, con el logo de una empresa",
     evento: "el evento entero que cuenta como uno solo",
     pregunta: "la pregunta de si confiaste en el resultado, después de comprobarlo",
     errores: "el aviso que la página nos manda sola cuando algo falla",
@@ -159,6 +163,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
     compra: "la compra de sorteos oficiales",
   },
   en: {
+    marca: "Your brand, with a company's logo",
     evento: "whole events that count as one",
     pregunta: "the question about whether you trusted the result, after checking it",
     errores: "the report the page sends us by itself when something fails",
@@ -168,7 +173,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["evento", "gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["marca", "evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -253,14 +258,15 @@ function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
  * fecha de los términos, con la compra, el evento entero que cuenta como uno, la pregunta de si confiaste en el resultado y
  * el aviso de que algo falló, cada una con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos
- * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso` y `fechaDelEvento` son los días de las otras tres, para probar
- * el orden con otros.
+ * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso`, `fechaDelEvento` y `fechaDeTuMarca` son los días de las otras,
+ * para probar el orden con otros. Con `fechaDeTuMarca` en null no se la nombra.
  */
 export function textosConCobro(
   fecha: string | null = FECHA_DEL_COBRO,
   fechaDeLaPregunta: string = FECHA_DE_LA_PREGUNTA,
   fechaDelAviso: string = FECHA_DEL_AVISO_DE_ERRORES,
   fechaDelEvento: string = DIA_DEL_EVENTO_COMO_UNO,
+  fechaDeTuMarca: string | null = DIA_DE_TU_MARCA,
 ): Textos {
   const f = fechaDeLosTerminos(fecha);
   const vigencia = (idioma: "es" | "en"): string =>
@@ -268,6 +274,7 @@ export function textosConCobro(
       { sumado: "pregunta", fecha: fechaDeLaPregunta },
       { sumado: "errores", fecha: fechaDelAviso },
       { sumado: "evento", fecha: fechaDelEvento },
+      ...(fechaDeTuMarca ? [{ sumado: "marca" as const, fecha: fechaDeTuMarca }] : []),
       { sumado: "compra", fecha: fecha as string },
     ]) + COLA_DE_LA_VIGENCIA[idioma];
   return {

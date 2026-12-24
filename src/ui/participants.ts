@@ -656,7 +656,8 @@ export function bindParticipants(): void {
     if (!file || listaCerrada()) return;
     // Los bytes y no `file.text()`, que lee todo como UTF-8: un CSV de Excel
     // en Windows llegaba con "Mar�a".
-    const text = await textoDelArchivo(new Uint8Array(await file.arrayBuffer()));
+    // Una imagen tampoco es una lista: un SVG es texto y se leía como si fueran nombres.
+    const text = /^image\//.test(file.type) ? null : await textoDelArchivo(new Uint8Array(await file.arrayBuffer()));
     if (text === null) {
       avisarFalla((L) => L.impNotText(file.name));
       // Nunca el archivo ni su nombre: solo que hubo uno que no supimos leer.

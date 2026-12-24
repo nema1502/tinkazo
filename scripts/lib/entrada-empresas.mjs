@@ -30,7 +30,7 @@ export const SONDA_ENTRADA_EMPRESAS = `JSON.stringify((() => {
     fila: fila ? ve(fila) : null,
     mas: mas ? [...mas.children].filter(ve).map((s) => s.className) : null,
     pie: pie.length === 1 ? ve(pie[0]) : null,
-    ...(document.querySelector('header.s-cab') ? { nueva: { enLaFila: ve(mas), entera: matchMedia('(min-width: 1280px)').matches } } : {}),
+    ...(document.querySelector('header.s-cab') ? { nueva: { aLaVista: ve(document.querySelector('header .s-soy')), repetida: ve(mas) } } : {}),
     escritorio: matchMedia('(min-width: 761px)').matches,
     filaCelular: matchMedia('(min-width: 412px) and (max-width: 760px)').matches,
     corto: !matchMedia('(min-width: 1440px)').matches,
@@ -41,16 +41,16 @@ const NOMBRE = { "nav-emp-l": "Para empresas", "nav-emp-c": "Empresas" };
 const nombres = (clases) => (clases.length ? clases.map((c) => NOMBRE[c] ?? c).join(" y ") : "ninguno");
 
 /**
- * La cabecera de la cara nueva (docs/sitio.md) tiene dos formas y no tres: desde 1280 px el menú va entero en la fila, con Empresas,
- * y antes queda adentro de Más. El pie la muestra siempre.
+ * En la cara nueva (docs/sitio.md) Soy una empresa va a la vista en la cabecera en cualquier ancho, una sola vez: el renglón de Más no se
+ * ve hasta abrirlo, y con el menú entero en la fila, tampoco. El pie la muestra siempre.
  */
 function evaluarLaCabeceraNueva(m) {
   if (m.mas === null || m.pie === null) return { ok: false, detalle: `falta la entrada de las empresas en: ${m.mas === null ? "el menú" : "el pie"}` };
   if (!m.marcados) return { ok: false, detalle: "un enlace a la campaña de la cabecera o del pie no lleva data-campana-enlace o nace escondido" };
-  const enLaFila = m.campanas && m.nueva.entera;
   if (m.pie !== m.campanas) return { ok: false, detalle: m.pie ? "con las campañas cerradas el pie muestra Para empresas" : "con las campañas abiertas el pie no muestra Para empresas" };
-  if (m.nueva.enLaFila !== enLaFila) return { ok: false, detalle: m.nueva.enLaFila ? "Empresas se ve en la cabecera y no debería" : "con las campañas abiertas, desde 1280 px Empresas va en la fila" };
-  return { ok: true, detalle: enLaFila ? "Empresas en la fila y Para empresas en el pie" : m.campanas ? "Empresas dentro de Más y Para empresas en el pie" : "con las campañas cerradas no se ve" };
+  if (m.nueva.aLaVista !== m.campanas) return { ok: false, detalle: m.campanas ? "con las campañas abiertas la cabecera no muestra Soy una empresa" : "con las campañas cerradas la cabecera muestra Soy una empresa" };
+  if (m.nueva.repetida) return { ok: false, detalle: m.campanas ? "la cabecera muestra dos veces la entrada de las empresas" : "con las campañas cerradas se ve la entrada de las empresas en el menú" };
+  return { ok: true, detalle: m.campanas ? "Soy una empresa en la cabecera y Para empresas en el pie" : "con las campañas cerradas no se ve" };
 }
 
 /**

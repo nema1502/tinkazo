@@ -144,7 +144,7 @@ describe("la ventana Tu logo lo muestra", () => {
     expect(T.ES.noSale).toBe("no salió en el último show de este aparato");
     expect(T.EN.noSale).toMatch(/^[\x20-\x7e]+$/);
     expect(T.ICO.noSale).toContain("<svg");
-    const v = readFileSync("src/ui/logo-ventana.ts", "utf8");
+    const v = readFileSync("src/ui/logo-editor.ts", "utf8");
     expect(v).toContain('${v === "pantalla" ? `<i class="lv-no" aria-hidden="true">${ICO.noSale}</i>` : ""}');
     expect(v).toMatch(/b\.classList\.toggle\("no-sale", no\);/);
     expect(v).toMatch(/\(no \? ", " \+ tx\("noSale"\) : ""\)/);

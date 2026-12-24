@@ -26,24 +26,31 @@ export interface Acomodo {
   lugares: Lugar[];
 }
 
-const CELDAS = [8, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5];
+const CELDAS = [8, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.85, 2.5, 2, 1.5];
 /** Cuánto ocupa cada persona a lo ancho, y lo menos y lo más que asoma la fila de atrás, en celdas. */
 const JUNTO = 12.6;
 const ASOMA = 6;
 const ASOMA_MAS = 8.5;
+/** Con `caras`, de las filas de atrás se ve la cara entera, con la boca, también detrás de un sombrero: lo que asoman entonces. */
+const CARA = 11;
+const CARA_MAS = 12.5;
+/** Para eso se achican poco más de un quinto. Si haría falta más, asoman como en un grupo grande. */
+const SE_ACHICAN = 0.78;
 /** En una multitud, desde la cuarta fila asoman apenas las cabezas, cada vez más en sombra. */
 const CABEZAS = 3.4;
 const ENTERAS = 2;
 
 const porFila = (ancho: number, k: number): number => Math.max(1, Math.floor((ancho - k * ANCHO) / (k * JUNTO)) + 1);
-const enAlto = (alto: number, k: number): number => Math.max(1, Math.floor((alto - k * ALTO) / (k * ASOMA)) + 1);
+const enAlto = (alto: number, k: number, asoma: number): number => Math.max(1, Math.floor((alto - k * ALTO) / (k * asoma)) + 1);
+/** La celda más grande con la que entran todas, asomando eso las de atrás. */
+const celdaPara = (cuantos: number, ancho: number, alto: number, asoma: number): number => CELDAS.find((k) => k <= alto / 20 && filasDe(cuantos, ancho, k) <= enAlto(alto, k, asoma)) ?? 1.5;
 
 /** Desde cuántas se siente una multitud. */
 const MULTITUD = 40;
 
 /** Una multitud: tres filas con caras que se reconocen, casi del tamaño de las de un grupo de veinticinco, y detrás, las cabezas que entran. */
 export function multitud(ancho: number, alto: number): Acomodo {
-  const de25 = acomodar(25, ancho, alto).celda;
+  const de25 = celdaPara(25, ancho, alto, ASOMA);
   const filasDeTribuna = (k: number): number => 1 + ENTERAS + Math.floor((alto / k - ALTO - ENTERAS * ASOMA) / CABEZAS);
   const celda = CELDAS.find((k) => k <= de25 && filasDeTribuna(k) * porFila(ancho, k) >= MULTITUD) ?? 1.5;
   const caben = porFila(ancho, celda), filas = filasDeTribuna(celda), cada = (ancho - celda * ANCHO) / Math.max(1, caben - 0.5);
@@ -56,15 +63,16 @@ export function multitud(ancho: number, alto: number): Acomodo {
   return { celda, lugares: lugares.slice(-TOPE) };
 }
 
-/** `abrir`: cuánto se separan si sobra lugar. */
-export function acomodar(cuantos: number, ancho: number, alto: number, abrir = 1.2): Acomodo {
-  const celda = CELDAS.find((k) => k <= alto / 20 && filasDe(cuantos, ancho, k) <= enAlto(alto, k)) ?? 1.5;
+/** `abrir`: cuánto se separan si sobra lugar. `caras`: que a nadie de atrás le tapen la cara, mientras entre. */
+export function acomodar(cuantos: number, ancho: number, alto: number, abrir = 1.2, caras = false): Acomodo {
+  const justa = celdaPara(cuantos, ancho, alto, ASOMA), holgada = caras ? celdaPara(cuantos, ancho, alto, CARA) : 0;
+  const seVen = holgada > justa * SE_ACHICAN, celda = seVen ? holgada : justa;
   const filas = filasDe(cuantos, ancho, celda), base = Math.floor(cuantos / filas), sobra = cuantos - base * filas;
   // La fila de atrás de todo es la primera, y se lleva a los que sobran.
   const van = Array.from({ length: filas }, (_, i) => base + (i < sobra ? 1 : 0)), mayor = Math.max(...van);
   const cada = Math.min(celda * JUNTO * abrir, mayor > 1 ? (ancho - celda * ANCHO) / (mayor - 0.5) : celda * JUNTO);
   // Lo que sobra de alto se reparte entre las filas: se ven más las caras de atrás.
-  const asoma = filas > 1 ? Math.min(celda * ASOMA_MAS, (alto - celda * ALTO) / (filas - 1)) : 0;
+  const asoma = filas > 1 ? Math.min(celda * (seVen ? CARA_MAS : ASOMA_MAS), (alto - celda * ALTO) / (filas - 1)) : 0;
   const lugares: Lugar[] = [];
   van.forEach((n, i) => {
     const fila = filas - 1 - i;

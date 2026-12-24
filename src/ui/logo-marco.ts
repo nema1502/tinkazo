@@ -32,6 +32,8 @@ export interface OpcionesMarco {
   alMover: () => void;
   /** Un botón del marco: cuenta como algo hecho a mano. */
   alTocar: () => void;
+  /** La tecla cero: empezar de nuevo. Sin esto, vuelve a la receta con que salió sola. */
+  alVolver?: () => void;
 }
 
 export interface Marco {
@@ -41,9 +43,13 @@ export interface Marco {
   readonly fijas: boolean;
   poner(cambio: Partial<Receta>, dice?: string, o?: { libre?: boolean; golpe?: boolean }): void;
   herramienta(h: Herramienta): void;
+  /** Muestra el logo girado unos grados más, sin cambiar nada: lo que se ve mientras se mueve la perilla de enderezar. */
+  torcer(grados: number): void;
   redibujar(): void;
   readonly p: Preparado<Lienzo> | null;
   readonly s: Receta | null;
+  /** La receta con que salió sola. */
+  readonly base: Receta | null;
   readonly igual: boolean;
   readonly moviendo: boolean;
 }
@@ -56,14 +62,17 @@ export function recetaSana(base: Receta, ajustes?: Partial<Receta> | null): Rece
   const r = { ...base, ...(ajustes ?? {}) };
   const num = (v: unknown, b: number): number => (typeof v === "number" && Number.isFinite(v) ? v : b);
   const g = num(r.giro, base.giro);
-  return { ...r, giro: ((Math.round(g) % 4) + 4) % 4, zoom: num(r.zoom, base.zoom), x: num(r.x, base.x), y: num(r.y, base.y) };
+  const { aire, esquinas, ...s } = r, sano: Receta = { ...s, giro: ((Math.round(g) % 4) + 4) % 4, zoom: num(r.zoom, base.zoom), x: num(r.x, base.x), y: num(r.y, base.y) };
+  if (typeof aire === "number" && Number.isFinite(aire)) sano.aire = ceñir(aire, Motor.AIRES.min, Motor.AIRES.max);
+  if (typeof esquinas === "number" && Number.isFinite(esquinas)) sano.esquinas = ceñir(esquinas, Motor.LAS_ESQUINAS.min, Motor.LAS_ESQUINAS.max);
+  return sano;
 }
 
-export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMover, alTocar }: OpcionesMarco): Marco {
+export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMover, alTocar, alVolver }: OpcionesMarco): Marco {
   let p: Preparado<Lienzo> | null = null, s: Receta | null = null, base: Receta | null = null;
   let raf = 0, entrada = 0, giroTotal = 0, destino: Vis | null = null, gesto: Gesto | null = null, fantasma = 0, activo = false;
   let flechas = 0, ultimoToque = 0, fijas = false, g0 = 0, avisoT = 0, dicho: { zoom: number; x: number; y: number } | null = null;
-  let guias = { x: 0, y: 0 }, tema: { tono: string; magenta: string } | null = null;
+  let torcido = 0, guias = { x: 0, y: 0 }, tema: { tono: string; magenta: string } | null = null;
   const vis: Vis = { p: 1, q: 0.12, a: 0, l: 1, x: 0, y: 0, c: [255, 255, 255], sin: 0, f: 0 };
   const dedos = new Map<number, Dedo>();
   // Los colores del tema se leen una vez, y otra vez si cambia el tema: no en cada cuadro.
@@ -86,7 +95,7 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
   }
   function meta(P: Preparado<Lienzo>, R: Receta): Vis {
     const g = Motor.plano(P, R), W = g.p >= 1 ? g.p : 1, H = g.p >= 1 ? 1 : 1 / g.p, l = Motor.lugar(P, R, W, H);
-    return { p: g.p, q: R.forma === "circulo" ? 0.5 : g.sin ? 0.02 : 0.12, a: giroTotal, l: R.giro % 2 ? l.h : l.w, x: R.x, y: R.y, c: g.sin || g.lleno ? vis.c : Motor.aRGB(R.fondo), sin: g.sin ? 1 : 0, f: g.lleno ? 1 : 0 };
+    return { p: g.p, q: R.forma === "circulo" ? 0.5 : g.sin ? 0.02 : R.esquinas ?? 0.12, a: giroTotal, l: R.giro % 2 ? l.h : l.w, x: R.x, y: R.y, c: g.sin || g.lleno ? vis.c : Motor.aRGB(R.fondo), sin: g.sin ? 1 : 0, f: g.lleno ? 1 : 0 };
   }
   function apuntar({ entrar = false, golpe = false } = {}): void {
     if (!p || !s) return;
@@ -133,7 +142,7 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
       c.save();
       c.globalAlpha = al;
       c.translate(cx, cy);
-      c.rotate((vis.a * Math.PI) / 2);
+      c.rotate((vis.a * Math.PI) / 2 + (torcido * Math.PI) / 180);
       c.drawImage(Motor.nivel(img, lw * dpr), -lw / 2, -lh / 2, lw, lh);
       c.restore();
     };
@@ -289,7 +298,7 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
     }
     if (h === "girar") poner({ giro: (s.giro + 1) % 4, x: -s.y, y: s.x }, `${tx("girado")} ${((s.giro + 1) % 4) * 90} ${tx("grados")}`);
     if (h === "volver") {
-      poner({ ...base }, tx("volver"));
+      poner({ ...base, aire: base.aire, esquinas: base.esquinas }, tx("volver"));
       dicho = { zoom: s.zoom, x: s.x, y: s.y };
     }
   }
@@ -446,7 +455,8 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
     const h = ({ "+": "mas", "=": "mas", "-": "menos", "0": "volver", r: "girar", R: "girar" } as Record<string, Herramienta>)[e.key];
     if (h) {
       e.preventDefault();
-      herramienta(h);
+      if (h === "volver" && alVolver) alVolver();
+      else herramienta(h);
     }
   });
   marco.addEventListener("focus", () => {
@@ -462,6 +472,7 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
       s = nueva && base ? recetaSana(base, ajustes) : null;
       // Una imagen que llega en pleno arrastre: el gesto de la anterior termina acá, con su marca.
       gesto = null;
+      torcido = 0;
       dedos.clear();
       zona.classList.remove("moviendo");
       guias = { x: 0, y: 0 };
@@ -493,6 +504,10 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
     },
     poner,
     herramienta,
+    torcer(grados: number) {
+      torcido = grados;
+      dibujar();
+    },
     redibujar() {
       zona.classList.toggle("alta", medir().alta);
       if (p) {
@@ -505,6 +520,9 @@ export function crearMarco({ zona, lienzo: marco, quieto, decir, alCambiar, alMo
     },
     get s() {
       return s;
+    },
+    get base() {
+      return base;
     },
     get igual() {
       return !!p && !!s && !!base && Motor.igual(base, s);

@@ -24,15 +24,17 @@ describe("la entrada de las empresas, para check-paginas", () => {
     expect(sinEmpresas(["/juegos.html", "/crear-campana.html", "/terminos.html"])).toEqual(["/juegos.html", "/terminos.html"]);
   });
 
-  it("en la cara nueva va en la fila desde 1280 px y antes adentro de Más, y siempre en el pie", () => {
-    const con = (enLaFila, entera, extra = {}) => evaluarEntradaEmpresas(abiertaEnEscritorio({ fila: null, mas: [], nueva: { enLaFila, entera }, ...extra }));
-    expect([con(true, true).ok, con(false, false).ok, con(false, true, { campanas: false, pie: false }).ok]).toEqual([true, true, true]);
-    expect(con(false, true).detalle).toContain("1280 px");
-    expect(con(true, false).ok).toBe(false);
-    expect(con(true, true, { campanas: false, pie: false }).ok).toBe(false);
-    expect(con(true, true, { pie: false }).detalle).toContain("el pie");
-    expect(con(true, true, { mas: null }).detalle).toContain("el menú");
-    expect(con(true, true, { marcados: false }).ok).toBe(false);
+  it("en la cara nueva Soy una empresa va a la vista en la cabecera, una sola vez, y siempre en el pie", () => {
+    const con = (aLaVista, repetida, extra = {}) => evaluarEntradaEmpresas(abiertaEnEscritorio({ fila: null, mas: [], nueva: { aLaVista, repetida }, ...extra }));
+    const cerradas = { campanas: false, pie: false };
+    expect([con(true, false).ok, con(false, false, cerradas).ok]).toEqual([true, true]);
+    expect(con(false, false).detalle).toContain("no muestra Soy una empresa");
+    expect(con(true, true).detalle).toContain("dos veces");
+    expect(con(true, false, cerradas).ok).toBe(false);
+    expect(con(false, true, cerradas).ok).toBe(false);
+    expect(con(true, false, { pie: false }).detalle).toContain("el pie");
+    expect(con(true, false, { mas: null }).detalle).toContain("el menú");
+    expect(con(true, false, { marcados: false }).ok).toBe(false);
   });
 
   it("con las campañas cerradas pasa solo si no se ve ninguno", () => {

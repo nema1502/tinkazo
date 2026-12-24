@@ -29,7 +29,7 @@ export interface Pose {
   /** Dónde empieza lo que se ve adentro de la placa, en puntos. */
   ox: number;
   oy: number;
-  /** La esquina: 12 % del lado corto, la mitad en un círculo y nada en un logo suelto. */
+  /** La esquina: 12 % del lado corto (o la que eligió quien organiza), la mitad en un círculo y nada en un logo suelto. */
   radio: string;
   /** El apoyo que le pone esta pantalla a un logo sin fondo: una placa de color, un aro, o nada. */
   apoyo: string | { aro: string } | null;
@@ -97,7 +97,7 @@ export function posar(fuente: HTMLCanvasElement, superficie: string, L: { alto: 
   const g = optico(L, (prop * tw) / Math.max(0.01, th), redondo);
   const pw = g.w / tw, ph = g.h / th;
   const borde = !!placa && superficie === AMARILLO && contraste(luzDe(placa), luzDe(AMARILLO)) < 1.5;
-  const radio = redondo && !suelto ? "50%" : suelto && !conPlaca ? "0" : `${Math.min(pw, ph) * 0.12}px`;
+  const radio = redondo && !suelto ? "50%" : suelto && !conPlaca ? "0" : `${Math.min(pw, ph) * (conPlaca ? 0.12 : visto.esquina ?? 0.12)}px`;
   return { w: g.w, h: g.h, pw, ph, ox: tinta[0] * pw, oy: tinta[1] * ph, radio, apoyo: ap, placa, borde, redondo };
 }
 

@@ -23,8 +23,8 @@ export function silueta(clase: string): HTMLSpanElement {
   return el;
 }
 
-/** Hasta cuántos se ven de los que ya están, y cuántos muñecos hay en la imagen (`GRUPO`, en `src/sitio/muestras.ts`). */
-export const ADORNOS = 12, EN_LA_IMAGEN = 10;
+/** Cuántos de los que ya están entran en la fila de atrás, y cuántos muñecos hay en la imagen (`GRUPO`, en `src/sitio/muestras.ts`). */
+export const ATRAS = 4, EN_LA_IMAGEN = 10;
 /** Uno de los que ya están. Cuál de la imagen es lo dice la hoja (`cara.css`). */
 export function adorno(n: number): HTMLSpanElement {
   const el = lugar("cara-otra");

@@ -1,0 +1,34 @@
+/*
+  La marca en la herramienta (src/marca-de-empresa/en-la-herramienta.ts): su logo en la cabecera y la línea que dice dónde quedó el de antes.
+  Baja con la página: solo lo que hace falta sin abrir nada.
+*/
+.tm-ficha[hidden], .tm-aviso[hidden] { display: none; }
+.tm-ficha { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 46px; max-width: 210px; min-height: 46px; margin: 0; padding: 5px 12px; border: 0; border-radius: 13px; background: var(--mu-vidrio, var(--card)); color: var(--mu-tinta, var(--ink)); box-shadow: 0 3px 0 var(--mu-sombra, rgba(44, 32, 20, .18)); font: inherit; font-size: 16px; font-weight: 800; line-height: 1.15; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.tm-ficha:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.tm-ficha:disabled { cursor: default; }
+.tm-ficha:focus-visible, .tm-aviso :focus-visible { outline: 3px solid var(--mu-tinta, var(--ink)); outline-offset: 3px; }
+.tm-ficha img { display: block; flex: none; width: auto; max-width: 88px; height: 32px; object-fit: contain; }
+.tm-ficha span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-ficha[aria-busy="true"] { opacity: .6; }
+.tm-aviso { position: fixed; z-index: 12; left: 12px; right: 12px; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 520px; margin: 0 auto; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--ink); color: var(--paper); box-shadow: 0 10px 30px rgba(8, 5, 16, .35); }
+.tm-aviso p { flex: 1 1 auto; margin: 0; color: inherit; font-size: 17px; font-weight: 800; line-height: 1.2; }
+.tm-aviso button { flex: none; min-width: 44px; min-height: 44px; margin: 0; padding: 4px 14px; border: 0; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: none; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.tm-aviso .tm-callar { display: grid; place-items: center; padding: 0; background: none; color: var(--paper); }
+.tm-aviso svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.tm-aviso :focus-visible { outline-color: var(--paper); outline-offset: -5px; }
+.tm-aviso .tm-ver:focus-visible { outline-color: var(--ink); }
+/* Con una ventana abierta, o fuera de la herramienta, no está. */
+body:not([data-vista="app"]) :is(.tm-aviso, .tm-ficha), body:has(dialog[open], .modal-back, .lv-velo:not([hidden])) .tm-aviso { display: none; }
+@media (min-width: 700px) { .tm-aviso { bottom: 132px; } }
+/* Con el logo a la vista, el nombre queda para el lector de pantalla: el dibujo ya lo dice, y cortado con puntos se leía mal. */
+.tm-ficha.tm-con-logo { padding: 5px 8px; }
+.tm-ficha.tm-con-logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Con el zoom al 200 % lo que dice va arriba y los dos botones abajo: la cruz nunca queda afuera. */
+@media (max-width: 289px) { .tm-aviso { flex-wrap: wrap; gap: 6px; justify-content: flex-end; width: auto; padding: 10px 8px 8px 12px; } .tm-aviso p { flex-basis: 100%; } }
+/* En la compu la gente va en una columna a la izquierda: la marca entra en su ancho y el aviso, en lo que queda. */
+@media (min-width: 1100px) { .tm-ficha { max-width: 164px; } .tm-aviso { left: calc(var(--mu-lado, 0px) + 12px); } }
+/* En el celular la cabecera es angosta: con una marca puesta, el nombre de Tinkazo lo dice su llama. */
+@media (max-width: 699px), (max-height: 480px) and (max-width: 1099px) {
+  .tm-ficha { max-width: 128px; padding: 5px 8px; }
+  body header .bar:has(#marca-puesta:not([hidden])) .wm-text { display: none; }
+}

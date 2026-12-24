@@ -139,7 +139,7 @@ export function montarPublico(caja: HTMLElement, op: OpcionesDelPublico): Public
     // Adelante, las últimas que llegaron.
     seVen = personas.slice(-muchas.lugares.length);
     const quienes = vacio ? SIN_NADIE.map((k, i) => ({ nombre: ` ${i}`, clave: k })) : seVen;
-    donde = sonMuchas ? muchas : acomodar(quienes.length, ancho, alto, vacio ? 1.5 : 1.2);
+    donde = sonMuchas ? muchas : acomodar(quienes.length, ancho, alto, vacio ? 1.5 : 1.2, true);
     parar(quienes, new Set(habia ? seVen.filter((p) => !antes.has(p.nombre)).map((p) => p.nombre) : []));
   }
 

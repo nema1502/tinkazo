@@ -122,5 +122,6 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     cerrarParaCambiar();
     d.salir();
   });
+  void import("../marca-de-empresa/en-la-cuenta").then((m) => m.ponerEnTuCuenta(dlg.cuerpo)).catch(() => undefined);
   dlg.pie.append(salir);
 }
