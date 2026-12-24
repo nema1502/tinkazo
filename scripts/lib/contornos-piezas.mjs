@@ -52,10 +52,10 @@ export const CABEZA = {
   ...Object.fromEntries(["recta", "suave", "redonda", "larga"].map((c) => [c, [{ ...forma("piel", [M.piel, M.pielSombra, M.rubor, M.peloClaro, M.tinta, M.peloSombra, M.blanco, M.lengua, M.destello], undefined, { vol: 1, espejo: true, tol: 0.15, fijo: 1 }), craneo: c }]])),
   nuca: [pareja("peloSombra", [[0, 3], [12.6, 4], [13, -4], [10.6, -10], [0, -10.4]])],
   "melena-": [atras("melena", "nada", -20)], "ondas-": [atras("ondas", "nada", -20)], "largo-": [atras("lana", "largo", -20)],
-  // El que llega a la mandíbula termina parejo, un poco más arriba que el de los costados: así no le cuelga ninguna punta.
-  "suelto-": [pareja("peloSombra", [[0, 4.4], [14.8, 6], [15, -10], [0, -10.4]])],
+  // El que llega a la oreja termina parejo, un poco más arriba que el de los costados: así no le cuelga ninguna punta. En la grande sigue la nuca, como en cualquiera.
+  "suelto-": [pareja("peloSombra", [[0, 4.4], [14.8, 6], [14.9, -5], [0, -5.4]])],
   bajo: [pareja("pelo", [[0, 7.8], [12.6, 8], [14.4, 6.6], [14.8, 1], [13.6, -1.8], [12.2, 1.2], [11.6, 3.6], [9, 5], [0, 5.3]])],
-  suelto: [{ tinta: "pelo", v: [[13, 4.6], [15, 3], [15.6, -5], [14.8, -11.8], [11.4, -11.8], [10.6, -8], [12.4, -2], [11.6, 2], [9.4, 4.8]], ...PAR, vol: 1 }],
+  suelto: [{ tinta: "pelo", v: [[13, 4.6], [15, 3], [15.5, -2.4], [14.9, -6.6], [11.9, -6.6], [11.6, -4.4], [12.4, -1.4], [11.6, 2], [9.4, 4.8]], ...PAR, vol: 1 }],
   largo: [{ tinta: "pelo", v: [[13, 4.6], [14.8, 3], [15, -6], [15.4, -16], [14, -21.4], [10.8, -20], [10.6, -10], [12.2, -3], [11.6, 2], [9.4, 4.8]], ...PAR, vol: 1 }],
   raya: [suPelo()], jopo: [suPelo()], puntas: [suPelo(undefined, { tol: 0.4 })], cortina: [suPelo(-16)], melena: [suPelo(-16)], ondas: [suPelo(-16)], flequillo: [suPelo(undefined, { tol: 0.36 })], alto: [suPelo()], revuelto: [suPelo(-6, { tol: 0.4 })],
   rulos: [

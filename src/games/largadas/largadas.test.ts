@@ -604,10 +604,9 @@ describe("la cámara fija", () => {
 describe("la ropa de la largada del Toborochi", () => {
   it("sale de la lista entera, como en el juego, también con más gente que flores", async () => {
     const { largada, preparar, TOPE_FLORES } = await import("./toborochi"), { clavesDeLasLineas } = await import("../../quien-es-quien");
-    // Las primeras van con el nombre adelante y el resto con el apellido adelante: la lista entera se lee de otra forma.
-    const nombres = [...Array.from({ length: 40 }, (_, i) => `Persona ${i + 1}`), ...Array.from({ length: 60 }, (_, i) => `${["Mamani", "Quispe", "Condori", "Choque"][i % 4]} ${["Rojas", "Flores", "Vargas"][i % 3]} ${["Ana", "Nora", "Luis", "Marta", "Pedro"][Math.floor(i / 12)]}`)];
-    const enElJuego = clavesDeLasLineas(nombres).slice(0, TOPE_FLORES);
-    expect(enElJuego, "si no, la prueba no dice nada").not.toEqual(clavesDeLasLineas(nombres.slice(0, TOPE_FLORES)));
+    // Con más de 300 personas cada una va con la figura de su nombre a secas, y con las primeras solas no: así se ve cuál se usó.
+    const nombres = Array.from({ length: 301 }, (_, i) => `Persona ${i + 1}`), enElJuego = clavesDeLasLineas(nombres).slice(0, TOPE_FLORES);
+    expect(enElJuego).not.toEqual(clavesDeLasLineas(nombres.slice(0, TOPE_FLORES)));
     const l = largada({ caja: CAJA, tema: "oscuro", personas: nombres.length, nombres, colores: COLORES }) as Largada;
     l.cuadro(1, 360, 250, ZONA);
     expect(recibido.at(-1)!.claves).toEqual(enElJuego);

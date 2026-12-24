@@ -212,7 +212,8 @@ describe("la ronda de gente", () => {
     claves.forEach((k, i) => {
       const e = ronda.escala, pua = ronda.palmas(i, new Vector3()), palma = new Vector3().setFromMatrixPosition(g.agarre(i, "habil", m)), cabeza = new Vector3().setFromMatrixPosition(g.agarre(i, "cabeza", m));
       expect(pua.distanceTo(palma) / e, k).toBeLessThan(4);
-      expect(Math.abs(pua.x - cabeza.x) / e, k).toBeGreaterThan(17);
+      // De costado, por arriba o por delante, según en qué momento del festejo está. La cabeza mide 13 para cada lado.
+      expect(pua.distanceTo(cabeza) / e, k).toBeGreaterThan(17);
       expect((pua.y - ronda.lugares[i]!.y) / e, k).toBeGreaterThan(38);
     });
     b.vaciar();

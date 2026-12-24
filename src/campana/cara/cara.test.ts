@@ -309,14 +309,14 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     expect(guardado).toContain("data:image/webp;base64,");
     expect(guardado.toLowerCase()).not.toMatch(/nora|beltrana/);
     await montar();
-    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
+    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara2."))).toEqual([]);
   });
 
   it("quien recarga se sigue viendo, aunque la página ya no sepa su nombre", async () => {
     await sinNadie();
     await montar({ sesion: async () => SESION });
     await asentar();
-    const [llave = ""] = Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara.")), suyo = sessionStorage.getItem(llave);
+    const [llave = ""] = Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara2.")), suyo = sessionStorage.getItem(llave);
     vi.resetModules();
     const otra = await import("./cara");
     const { raiz } = await montar(adentro);
@@ -329,6 +329,22 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     await asentar();
     expect(pedidos).toEqual([]);
     expect(sessionStorage.getItem(llave)).toBe(suyo);
+  });
+
+  it("los que dejó la versión de antes no se usan: con ellos su personaje cambiaría justo al ganar", async () => {
+    await sinNadie();
+    await montar({ sesion: async () => SESION });
+    await asentar();
+    const [llave = ""] = Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara2."));
+    expect(llave).not.toBe("");
+    sessionStorage.setItem(llave.replace("cara2", "cara"), sessionStorage.getItem(llave) as string);
+    sessionStorage.removeItem(llave);
+    vi.resetModules();
+    const otra = await import("./cara"), { raiz } = await montar(adentro);
+    cara(raiz)?.remove();
+    otra.vestir(raiz);
+    // Nada de quien estaba: hasta que se hace el suyo, en su lugar está el premio.
+    expect(seVe(raiz)).toEqual([]);
   });
 
   it("si al recargar es otra persona, no ve los dibujos de quien estaba: se hacen los suyos", async () => {
@@ -353,11 +369,11 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     const { raiz } = await montar(adentro);
     await asentar();
     expect(seVe(raiz)).toContain("data:image/svg+xml,%3Csvg%3E");
-    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara."))).toEqual([]);
+    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith("tinkazo.cara2."))).toEqual([]);
   });
 
   it("un dibujo guardado que no es una imagen se ignora", async () => {
-    sessionStorage.setItem("tinkazo.cara.demo", JSON.stringify({ saluda: "https://afuera.example/x.png", quieto: "javascript:alert(1)", gana: 7 }));
+    sessionStorage.setItem("tinkazo.cara2.demo", JSON.stringify({ saluda: "https://afuera.example/x.png", quieto: "javascript:alert(1)", gana: 7 }));
     vi.resetModules();
     const otra = await import("./cara");
     contesta = async () => null;

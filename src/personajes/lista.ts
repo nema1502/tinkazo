@@ -9,7 +9,6 @@
  */
 
 import { clave, SEPARADOR, type Clave } from "./clave";
-import { APELLIDO_PRIMERO, EN_DUDA, leerFila } from "./genero";
 import { elegir, seVe, type Eleccion } from "./motor";
 
 /** Una vuelta ya probada de un nombre. */
@@ -28,7 +27,7 @@ const VUELTAS = 9_999;
 
 /**
  * La clave de cada nombre, en su orden. Sin nombre va `null`, como en `clave`. Sumar a alguien al final no cambia a los que ya
- * estaban, salvo que con esa persona la lista pase a leerse en otro orden (ver `formatosDe`).
+ * estaban.
  */
 export function clavesDeLista(nombres: readonly (string | null | undefined)[]): (Clave | null)[] {
   const deAUna = clavesDeAUna(nombres);
@@ -40,17 +39,17 @@ export function clavesDeLista(nombres: readonly (string | null | undefined)[]): 
 
 /** Lo mismo, soltando después de cada persona: con una lista larga, quien la pide puede seguir en otro momento y no traba la página. */
 export function* clavesDeAUna(nombres: readonly (string | null | undefined)[]): Generator<undefined, (Clave | null)[], undefined> {
-  const claves = nombres.map((nombre) => clave(nombre)), formatos = yield* formatosDe(nombres, claves);
+  const claves = nombres.map((nombre) => clave(nombre));
   const dibujos = new Set<string>(), ropas = new Set<string>(), pelos = new Map<string, number>(), probados = new Map<string, Intento[]>();
   let lugar = 0;
-  const suya = (k: Clave | null, i: number): Clave | null => {
+  const suya = (k: Clave | null): Clave | null => {
     if (k === null) return null;
-    const n = lugar++, final = formatos[i] as string;
+    const n = lugar++;
     // Quien se llama igual que otro prueba lo mismo: lo que ya se eligió no se elige de nuevo.
-    const suyos = probados.get(k + final) ?? [];
-    probados.set(k + final, suyos);
+    const suyos = probados.get(k) ?? [];
+    probados.set(k, suyos);
     for (let vuelta = 0; ; vuelta++) {
-      const intento = (suyos[vuelta] ??= probar(`${k}${SEPARADOR}${vuelta}${final}` as Clave));
+      const intento = (suyos[vuelta] ??= probar(`${k}${SEPARADOR}${vuelta}` as Clave));
       if (intento.tomado && vuelta < VUELTAS) continue;
       const veces = pelos.get(intento.pelo) ?? 0;
       if (vuelta < VUELTAS_CON_VARIEDAD && (veces > 1 + n / 25 || (n < 60 && ropas.has(intento.ropa)))) continue;
@@ -64,8 +63,8 @@ export function* clavesDeAUna(nombres: readonly (string | null | undefined)[]): 
     }
   };
   const van: (Clave | null)[] = [];
-  for (const [i, k] of claves.entries()) {
-    van.push(suya(k, i));
+  for (const k of claves) {
+    van.push(suya(k));
     yield;
   }
   return van;
@@ -74,33 +73,4 @@ export function* clavesDeAUna(nombres: readonly (string | null | undefined)[]): 
 function probar(clave: Clave): Intento {
   const eleccion = elegir(clave), pelo = eleccion.pelo + eleccion.tonoPelo;
   return { clave, eleccion, pelo, ropa: pelo + eleccion.cuerpo + eleccion.tonoCuerpo, tomado: false };
-}
-
-/**
- * Lo que va al final de cada clave: nada si la lista va con el nombre primero, el separador si va con el apellido primero y el
- * separador con un signo de pregunta si no se sabe. Lo dice la lista entera, porque una fila sola casi nunca alcanza.
- */
-function* formatosDe(nombres: readonly (string | null | undefined)[], claves: readonly (Clave | null)[]): Generator<undefined, string[], undefined> {
-  const total = claves.filter((k) => k !== null).length;
-  const enMayusculas = nombres.map((nombre) => (nombre ?? "") === (nombre ?? "").toUpperCase());
-  const mezclada = claves.some((k, i) => k !== null && !enMayusculas[i]);
-  const votos = [0, 0];
-  // Un curso en mayúsculas pegado junto con la profe vota aparte: los adultos no le dan vuelta la lista a nadie.
-  const grupos: number[] = [];
-  for (const [i, k] of claves.entries()) {
-    yield;
-    if (k === null) {
-      grupos.push(0);
-      continue;
-    }
-    const fila = leerFila(k), grupo = +(mezclada && !!enMayusculas[i] && fila.palabras.length > 1);
-    if (!fila.sinConfirmar && !fila.conTitulo) votos[grupo]! += fila.voto;
-    grupos.push(grupo);
-  }
-  return grupos.map((grupo) => {
-    const suma = votos[grupo]!;
-    // Hace falta más de una fila de cada cuatro para el apellido primero, y más de una de cada ocho para el nombre primero.
-    if (suma > 1 + total / 4) return SEPARADOR + APELLIDO_PRIMERO;
-    return suma < -3 - total / 8 ? "" : SEPARADOR + EN_DUDA;
-  });
 }

@@ -34,7 +34,8 @@ export function escenaDe(raiz: ParentNode): { escena: Escena; cartel: HTMLElemen
 
 /* ------------------------------------------------ quién es la persona */
 
-const LLAVE = `tinkazo.cara.${new URLSearchParams(location.search).get("s") ?? "demo"}`;
+/** El 2 cambia cuando a alguien puede tocarle otro personaje: quien recarga después de publicarlo no se queda con el de antes. */
+const LLAVE = `tinkazo.cara2.${new URLSearchParams(location.search).get("s") ?? "demo"}`;
 /** Sus dibujos ya hechos, uno por gesto. Son imágenes: no dicen su nombre, ni sale su nombre de ahí. */
 type Dibujos = Partial<Record<Gesto, string>>;
 /** Los de la persona de ahora. Sin leer todavía, `null`. */
