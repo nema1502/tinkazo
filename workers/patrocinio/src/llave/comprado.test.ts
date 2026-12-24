@@ -14,6 +14,7 @@ import { AJUSTE_PAUSA, DIA_MS } from "../config";
 import { TurnoDeFichas } from "../fichas-proveedor";
 import { FALLIDOS_POR_IP_HORA, FALLIDOS_POR_USUARIO_HORA, PuertaAltas } from "../rutas-altas";
 import { canjearParaLaPersona } from "./comprado";
+import { anotarCuentaDeCorreo, crearTablasDeCuentasDeCorreo } from "./cuentas-de-correo";
 import { FrenoDeSellar } from "./freno-por-hora";
 import { type ContextoLlave, type PedidoLlave, atenderLlaveEnElObjeto } from "./index-llave";
 import { ES_PERSONA_DE_LA_LLAVE, REF_DEL_REGALO_DE_LA_LLAVE } from "./mismo-correo";
@@ -208,6 +209,55 @@ describe("el cupón con la llave", () => {
     canjearParaLaPersona(e.m.sql, e.m.cupos, { huella: String(e.m.sql.exec("SELECT huella FROM cupones").toArray()[0]?.huella), persona: ana.persona }, e.m.hora());
     expect(e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos WHERE usuario LIKE 'v1:%' AND (COALESCE(pagador, 'proveedor') <> 'portero' OR cuenta IS NOT NULL)").toArray()[0]?.n).toBe(0);
     expect(e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos WHERE pagador = 'portero' AND usuario NOT LIKE 'v1:%'").toArray()[0]?.n).toBe(0);
+  });
+});
+
+describe("quien entra con un código: un lote, un canje por buzón", () => {
+  const BUZON = `c1:${"b".repeat(64)}`;
+  /** Una persona que nació con un código: su dirección (con etiqueta o sin ella) y su buzón. */
+  const conCodigo = async (e: ReturnType<typeof montar>, quien: string, huella: string, buzon = BUZON) => {
+    const p = await e.entra(quien);
+    e.personas.entrar({ persona: p.persona, huella }, e.m.hora());
+    anotarCuentaDeCorreo(e.m.sql, p.persona, { buzon, dominio: null }, e.m.hora());
+    return p;
+  };
+
+  it("otra etiqueta del mismo buzón no canjea otra vez, tampoco con el Google o la cuenta de antes de ese correo. Otro buzón sí", async () => {
+    const e = montar();
+    crearTablasDeCuentasDeCorreo(e.m.sql);
+    await e.m.lote([codigo(1)], { usos: 20 });
+    const google = async (quien: string, huella: string) => {
+      const p = await e.entra(quien);
+      e.personas.entrar({ persona: p.persona, huella }, e.m.hora());
+      return p;
+    };
+    expect((await e.cupon(await conCodigo(e, "uno", `c1:${"1".repeat(64)}`), codigo(1))).estado).toBe(200);
+    const usado = { estado: 409, cuerpo: { motivo: "lote-usado" } };
+    expect(await e.cupon(await conCodigo(e, "dos", `c1:${"2".repeat(64)}`), codigo(1), "10.1.1.2")).toEqual(usado);
+    expect(await e.cupon(await google("de-google", BUZON), codigo(1), "10.1.1.3")).toEqual(usado);
+    expect((await e.cupon(await conCodigo(e, "otra", `c1:${"3".repeat(64)}`, `c1:${"3".repeat(64)}`), codigo(1), "10.1.1.4")).estado).toBe(200);
+    // Al revés: primero el Google de ese correo, y después el código con una etiqueta.
+    const H = `c1:${"4".repeat(64)}`;
+    expect((await e.cupon(await google("g2", H), codigo(1), "10.1.1.5")).estado).toBe(200);
+    expect(await e.cupon(await conCodigo(e, "g2-mas", `c1:${"5".repeat(64)}`, H), codigo(1), "10.1.1.6")).toEqual(usado);
+    // Y la cuenta del proveedor con ese correo.
+    const V = `c1:${"6".repeat(64)}`;
+    e.m.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'prov-1', 'gratis:prov-1', 1)", V);
+    e.m.sql.exec("INSERT INTO canjes (huella, usuario, lote, creado) VALUES ('otro', 'prov-1', 'space-apps-14nov', 1)");
+    expect(await e.cupon(await conCodigo(e, "v-mas", `c1:${"7".repeat(64)}`, V), codigo(1), "10.1.1.7")).toEqual(usado);
+  });
+
+  it("dos cuentas de Google con el mismo correo siguen siendo dos, haya o no cuentas de código", async () => {
+    for (const conTablas of [false, true]) {
+      const e = montar();
+      if (conTablas) crearTablasDeCuentasDeCorreo(e.m.sql);
+      await e.m.lote([codigo(1)], { usos: 5 });
+      for (const quien of ["una", "otra"]) {
+        const p = await e.entra(quien);
+        e.personas.entrar({ persona: p.persona, huella: BUZON }, e.m.hora());
+        expect((await e.cupon(p, codigo(1))).estado, quien).toBe(200);
+      }
+    }
   });
 });
 

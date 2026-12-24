@@ -206,6 +206,7 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
   ajena: 403,
   "sin-llave": 404,
   creando: 409,
+  "falta-codigo": 409,
   "no-permitida": 400,
   "de-otra-persona": 409,
   "tope-persona": 429,
@@ -244,10 +245,10 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
 };
 const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   desafio: [],
-  entrar: ["token", "bloqueada", "google"],
+  entrar: ["token", "bloqueada", "google", "falta-codigo"],
   estado: ["sesion"],
   regalo: ["freno", "sesion"],
-  crear: ["sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
+  crear: ["sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red", "falta-codigo"],
   perdida: ["token", "google", "ajena", "sin-llave", "bloqueada", "creando"],
   "cerrar-sesiones": ["sesion"],
   // 9-dic (paquete D): `bloqueada`, la persona dueña de la cuenta está bloqueada.
@@ -321,6 +322,27 @@ describe("las respuestas, a mano", () => {
     expect(problemaDeRespuesta("crear", 202, { estado: "creando", credentialId: CREDENCIAL, cuenta: C, reintentarEn: 5, sesion: "tk1.malo", vence: 10 })).not.toBeNull();
     expect(problemaDeRespuesta("crear", 200, { estado: "creando", reintentarEn: 5, ...base })).not.toBeNull();
     expect(problemaDeRespuesta("sellar", 202, { estado: "enviado", hash: "a".repeat(64), nonce: "1" })).toBe("202-fuera-de-crear");
+  });
+
+  it("entrar: con el sujeto solo si viene bien escrito, y nada más", () => {
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1 })).toBeNull();
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1, sujeto: "a".repeat(64) })).toBeNull();
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1, sujeto: "ana" })).toBe("sesion");
+    expect(problemaDeRespuesta("entrar", 409, { motivo: "falta-codigo" })).toBeNull();
+  });
+
+  it("crear y perdida: el sujeto va solo con la sesión y bien escrito", () => {
+    const sujeto = "a".repeat(64);
+    const creando = { estado: "creando", credentialId: CREDENCIAL, cuenta: C, reintentarEn: 5 };
+    const activa200 = { estado: "activa", credentialId: CREDENCIAL, cuenta: C, publicKey: LLAVE, nacimiento };
+    for (const [estado, base, falla] of [[202, creando, "crear-creando"], [200, activa200, "crear-activa"]] as const) {
+      expect(problemaDeRespuesta("crear", estado, { ...base, sesion: SESION, vence: 10, sujeto })).toBeNull();
+      expect(problemaDeRespuesta("crear", estado, { ...base, sesion: SESION, vence: 10, sujeto: "ana" })).toBe(falla);
+      expect(problemaDeRespuesta("crear", estado, { ...base, sujeto })).toBe(falla);
+    }
+    const perdida = { estado: "perdida", sesion: SESION, vence: 10 };
+    expect(problemaDeRespuesta("perdida", 200, { ...perdida, sujeto })).toBeNull();
+    expect(problemaDeRespuesta("perdida", 200, { ...perdida, sujeto: "ana" })).toBe("perdida");
   });
 
   it("el estado: una activa con nacimiento, una que se crea sin él", () => {

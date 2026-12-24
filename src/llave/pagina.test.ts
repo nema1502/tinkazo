@@ -181,6 +181,8 @@ interface OpcionesDelMundo {
   tokenColgado?: boolean;
   /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
+  /** De quién es la cuenta, si el Google de la persona abre la de un correo (#854): lo dicen crear y marcar perdida. */
+  sujetoUnido?: string;
   /** El navegador todavía no contestó qué aparato es (`revisarAparato`). */
   aparatoSinMirar?: boolean;
   /** Lo que el servicio dice de los topes de preparar aparatos. */
@@ -218,6 +220,7 @@ function mundo(o: OpcionesDelMundo = {}) {
   /** El servicio lento: el estado espera a esto antes de contestar. */
   const lento: { estado: Promise<void> | null } = { estado: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
+  const unido = o.sujetoUnido ? { sujeto: o.sujetoUnido } : {};
   const portero = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     red2.n++;
     const url = new URL(String(entrada));
@@ -269,7 +272,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "token-del-sitio") return json({ motivo: "token", razon: "audiencia" }, 401);
         const p = JSON.parse(cuerpo) as { cuenta: string };
         for (const [id, l] of llaves) if (l.cuenta === p.cuenta) llaves.set(id, { ...l, estado: "perdida" });
-        return json({ estado: "perdida", sesion: SESION, vence: T0 + 43_200_000 });
+        return json({ estado: "perdida", sesion: SESION, vence: T0 + 43_200_000, ...unido });
       }
       case "crear": {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: T0 + 1 }, 429);
@@ -286,7 +289,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         red.cuentas.set(nacida.cuenta, nacida);
         const nacimiento = { hash: nacida.hash, hashInterno: nacida.hashInterno, ledger: nacida.ledger, sobre: nacida.sobre };
         llaves.set(p.credentialId, { credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, rpId: RP.rpId, estado: "activa", etiqueta: p.etiqueta, creada: T0, nacimiento });
-        return json({ estado: "activa", credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, nacimiento, sesion: SESION, vence: T0 + 43_200_000 });
+        return json({ estado: "activa", credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, nacimiento, sesion: SESION, vence: T0 + 43_200_000, ...unido });
       }
       case "sellar": {
         const p = JSON.parse(cuerpo) as { auth: string };
@@ -2984,6 +2987,42 @@ describe("la segunda compu te reconoce (#792)", () => {
     expect(cambios).toBe(1);
     expect(m.almacen.datos.size).toBe(guardado);
     lugar.remove();
+  });
+
+  it("con un Google que abre la cuenta de un correo, sacar un aparato y prepararlo dejan la sesión a nombre de esa cuenta (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const deLaCuenta = "c".repeat(64);
+      const nueva = vi.fn();
+      const m = mundo({ alSesionDeCrear: nueva, sujetoUnido: deLaCuenta });
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      conSesion(m);
+      otraLlave(m, "compu");
+      m.lp.pintarAparatos(lugar, m.acciones);
+      await calma();
+      lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
+      await calma();
+      m.entregar();
+      await calma();
+      pantallaAbierta()?.cerrar();
+      lugar.remove();
+      expect(nueva.mock.calls.map((x) => x[1])).toMatchObject([{ sesion: SESION, sujeto: deLaCuenta }]);
+      // Quien está adentro tiene la sesión de esa cuenta: la nueva la reemplaza, en lugar de quedar con una cortada.
+      const guardado = new Map<string, string>();
+      const almacenPropio = { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) };
+      guardarSesionPropia("testnet", { sesion: "tk1.vieja.vieja", vence: T0 + 3_600_000, sujeto: deLaCuenta, google: T0 - 1, acepto: T0 - 1, nombre: "Ana", foto: "", correo: "ana@example.org" }, almacenPropio);
+      const [red, s] = nueva.mock.calls[0] as Parameters<NonNullable<OpcionesDelMundo["alSesionDeCrear"]>>;
+      expect(tomarLaSesionDeCrear(red, s, T0, almacenPropio)).toBe(true);
+      // Y crear, con el Google de crear.
+      const crear = vi.fn();
+      const p = mundo({ alSesionDeCrear: crear, sujetoUnido: deLaCuenta, semilla: "unida-crear" });
+      await hastaP3(p);
+      expect(crear.mock.calls.map((x) => x[1])).toMatchObject([{ sesion: SESION, sujeto: deLaCuenta }]);
+    } finally {
+      pantallaAbierta()?.cerrar();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("sacar un aparato corta las demás sesiones: la nueva queda como la propia, también con la pantalla ya cerrada (#854)", async () => {

@@ -61,6 +61,7 @@ import { DIA_MS } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
 import type { Respuesta } from "../servicio";
+import { Formas } from "./formas-de-entrar";
 import { diaUtc, grupoDeFreno } from "./freno-de-grupo";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type CreacionDeCuenta, INCLUSION_INTERNA, TOPE_RECURSOS_CREAR, direccionDeLaCuenta, funcionDeCreacion, revisarCreacion, revisarRegistro, salDeLaCuenta } from "./lista-blanca-crear";
@@ -68,7 +69,7 @@ import { Personas, topesDeCrear } from "./personas";
 import type { ConsultaLlave, EnvioLlave, RedLlave, SimulacionLlave } from "./red-llave";
 import type { Desplegador } from "./desplegador";
 import { redDelPortero } from "./redes";
-import { type Identidad, identidadDe, identidadDeSesion, unirAlEntrar } from "./rutas-identidad";
+import { type Identidad, identidadDe, identidadDeSesion, sujetoDeLaUnida, unirAlEntrar } from "./rutas-identidad";
 import { emitirSesion, vigente } from "./sesion";
 import { creacionesPorGrupoDia, creacionesPorHora, llaveEnPausa, topeDeBolsa } from "./topes-llave";
 
@@ -463,8 +464,8 @@ async function sesionPara(c: ContextoLlave, personas: Personas, persona: string,
  * `alterada`, 400 `no-permitida` `llave`; cualquier otra cosa (una activa sin nacimiento), 500 `interno` y anotado. 200 y 202
  * llevan una sesión nueva solo con `conSesion`.
  */
-async function respuestaDeFila(c: ContextoLlave, personas: Personas, f: FilaDeCuenta, conSesion: boolean, emitido: number): Promise<Respuesta> {
-  const s = async () => (conSesion ? await sesionPara(c, personas, f.persona, emitido) : {});
+async function respuestaDeFila(c: ContextoLlave, personas: Personas, f: FilaDeCuenta, conSesion: boolean, id: Extract<Identidad, { ok: true }>): Promise<Respuesta> {
+  const s = async () => (conSesion ? { ...(await sesionPara(c, personas, f.persona, id.emitido)), ...sujetoDeLaUnida(id) } : {});
   if (f.estado === "activa" && f.hash_externo && f.hash_interno && f.ledger_nacimiento !== null && f.sobre) {
     const nacimiento = { hash: f.hash_externo, hashInterno: f.hash_interno, ledger: f.ledger_nacimiento, sobre: f.sobre };
     return { estado: 200, cuerpo: { estado: "activa", credentialId: f.credencial, cuenta: f.cuenta, publicKey: f.pub, nacimiento, ...(await s()) } };
@@ -539,7 +540,7 @@ export const crear: ManejadorLlave = async (p, c) => {
   if (antes.tipo === "estado") {
     const conSesion = pedidoConSesion(c, personas, id, par, c.reloj());
     anotar(c, "llave-crear", { resultado: conSesion ? "repetida" : "repetida-sin-sesion" });
-    return respuestaDeFila(c, personas, antes.fila, conSesion, id.emitido);
+    return respuestaDeFila(c, personas, antes.fila, conSesion, id);
   }
   // 4. El cerrojo del desplegador.
   const trabajo = d.desplegador.tomar(c.reloj(), (retener) => crearConElCerrojo({ c, d, personas, id, creacion, cuenta, par, etiqueta: pedido.etiqueta, grupo, retener }));
@@ -547,7 +548,7 @@ export const crear: ManejadorLlave = async (p, c) => {
   // Ocupado. Un pedido igual pudo dejar su fila mientras tanto: entonces se contesta su estado.
   const despues = mirarYFrenar(c, personas, id.persona, par, grupo, c.reloj(), null);
   if (despues.tipo === "respuesta") return anotarRespuesta(c, despues.respuesta);
-  if (despues.tipo === "estado") return respuestaDeFila(c, personas, despues.fila, pedidoConSesion(c, personas, id, par, c.reloj()), id.emitido);
+  if (despues.tipo === "estado") return respuestaDeFila(c, personas, despues.fila, pedidoConSesion(c, personas, id, par, c.reloj()), id);
   anotar(c, "llave-crear", { resultado: "ocupado" });
   return error("ocupado", { reintentarEn: c.reloj() + REINTENTAR_EN_MS });
 };
@@ -653,6 +654,9 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
         const v = vigente(x.id.sesion, x.personas.leer(x.id.persona), ahora);
         if (!v.ok) throw new Rechazo(error("sesion", { razon: v.razon }));
       }
+      // Con Google, si ese correo ya tiene una cuenta que entra con un código: no nace una segunda.
+      const falta = x.id.google ? new Formas(c.sql).faltaParaGoogle(x.id.google.forma, x.id.google.delCorreo) : null;
+      if (falta) throw new Rechazo(error(falta));
       if (x.personas.entrar({ persona: x.id.persona, huella: x.id.huella }, ahora) === "bloqueada") throw new Rechazo(error("bloqueada"));
       if (!x.personas.gastarDesafio(x.id.desafio, ahora)) throw new Rechazo(x.id.sesion ? error("sesion", { razon: "vieja" }) : error("token", { razon: "nonce" }));
       union = unirAlEntrar(c, x.id, ahora);
@@ -691,7 +695,7 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
     throw e;
   }
   if (union) anotar(c, "llave-union", union);
-  if (escrito.tipo === "estado") return respuestaDeFila(c, x.personas, escrito.fila, pedidoConSesion(c, x.personas, x.id, x.par, ahora), x.id.emitido);
+  if (escrito.tipo === "estado") return respuestaDeFila(c, x.personas, escrito.fila, pedidoConSesion(c, x.personas, x.id, x.par, ahora), x.id);
   d.alQuedarEnElAire?.();
   anotar(c, "llave-crear", { resultado: "reservada" });
   // 7. Mandar.
@@ -702,7 +706,7 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
    */
   const porLaFila = (f: FilaDeCuenta): Promise<Respuesta> => {
     const quien = x.personas.leer(x.id.persona);
-    return respuestaDeFila(c, x.personas, f, !!quien && quien.bloqueada === 0 && quien.sesion_desde === corte, x.id.emitido);
+    return respuestaDeFila(c, x.personas, f, !!quien && quien.bloqueada === 0 && quien.sesion_desde === corte, x.id);
   };
   /**
    * No se sabe si llegó: la fila sigue `creando` con su sobre y el desafío gastado, el cerrojo queda retenido mientras la espera

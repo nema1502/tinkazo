@@ -39,6 +39,7 @@ import {
   almacenEnUso,
   anotarHuerfana,
   anotarIdDePreparacion,
+  anotarUnida,
   creacionesGuardadas,
   guardarCreacion,
   huerfanaAnotada,
@@ -52,6 +53,7 @@ import {
   pestanaEnUso,
   sembrarCuenta,
   soltarPreparacion,
+  sujetoDeLaCuenta,
   type AlmacenLocal,
   type CreacionGuardada,
   type HuerfanaAnotada,
@@ -103,6 +105,8 @@ export interface VentanaDeLaPagina {
 export interface SesionDelPortero {
   sesion: string;
   vence: number | null;
+  /** De quién es, si se sabe: sin esto es del Google que la pidió. Con uno unido a la cuenta de un correo lo dice el portero. */
+  sujeto?: string;
 }
 
 /**
@@ -303,7 +307,7 @@ export function creacionDeLaGuardada(guardada: CreacionGuardada, token: string |
 export function creacionPendiente(c: ContextoDelAparato, token: string | null = null): CreacionPedida | null {
   for (const guardada of creacionesGuardadas(c.fila.nombre, c.almacen, (c.ahora ?? Date.now)()).reverse()) {
     const creacion = creacionDeLaGuardada(guardada, token);
-    if (creacion && deEstaCuenta(creacion, c.persona?.())) return creacion;
+    if (creacion && deEstaCuenta(creacion, c)) return creacion;
   }
   return null;
 }
@@ -352,16 +356,18 @@ export function correoDelToken(token: string): string | null {
  * La creación, si es de quien está usando la página; null si es de otra persona: sin el resumen de quién la empezó (una de
  * antes), o con un token de otra cuenta de Google. Sin token no se puede comparar: se sigue preguntando el estado (solo
  * lectura), y la ruta 5 pide un token, que pasa por esta misma comparación. Un token cuyo `sub` no se lee no sirve para
- * comparar ni para crear: se deja afuera, como si no hubiera.
+ * comparar ni para crear: se deja afuera, como si no hubiera. Un Google que abre la cuenta de un correo es de las dos maneras de la
+ * misma persona: la creación pudo empezar con la sesión de esa cuenta o con el token.
  */
-function deEstaCuenta(creacion: CreacionPedida, persona: string | null | undefined): CreacionPedida | null {
+function deEstaCuenta(creacion: CreacionPedida, c: ContextoDelAparato): CreacionPedida | null {
+  const persona = c.persona?.();
   if (!creacion.guardada.sujeto) return null;
   // La empezó otra persona de este navegador: con la sesión de quien está adentro ahora no se sigue, ni para preguntar.
   if (persona !== undefined && creacion.guardada.dueno !== undefined && !esDe(creacion.guardada.dueno, persona)) return null;
   if (creacion.token === null) return creacion;
   const deEste = sujetoDelToken(creacion.token);
   if (deEste === null) return { ...creacion, token: null };
-  if (deEste !== creacion.guardada.sujeto) return null;
+  if (deEste !== creacion.guardada.sujeto && sujetoDeLaCuenta(c.fila.nombre, deEste, c.almacen) !== creacion.guardada.sujeto) return null;
   // Una de antes, sin decir quién estaba adentro, y con el token de la misma cuenta de Google: es de quien está ahora.
   const dueno = creacion.guardada.dueno ?? marcaPara(persona);
   return dueno === undefined ? creacion : { ...creacion, guardada: { ...creacion.guardada, dueno } };
@@ -529,7 +535,7 @@ function prepararUnaVez(c: ContextoDelAparato, p: PedidoDePreparar): Promise<Res
   // Sin almacén no hay dónde guardar la creación: una passkey registrada no se podría retomar. No se registra nada.
   if (almacenEnUso(c.almacen) === null) return Promise.resolve({ tipo: "otro-camino", motivo: "sin-almacen" });
   // La creación se guarda con el resumen de quién la empieza: un token sin `sub` no sirve para crear (F7, volver a entrar).
-  const sujeto = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && p.token === "" && p.sesion ? (p.sujeto ?? null) : sujetoDelToken(p.token);
+  const sujeto = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && p.token === "" && p.sesion ? (p.sujeto ?? null) : sujetoDeLaCuenta(c.fila.nombre, sujetoDelToken(p.token), c.almacen);
   if (sujeto === null) return Promise.resolve({ tipo: "rechazada", motivo: "token", salida: ERRORES.token.salida });
   // Solo las passkeys sin cuenta de esta misma persona, de a una y la más vieja primero: las de otra persona en este navegador
   // ni se muestran ni se olvidan. Con el aviso dado se olvida solo la que se avisó, si sigue siendo la de ahora (la misma
@@ -643,7 +649,8 @@ async function despuesDeCrear(r: RespuestaDelPortero<"crear">, creacion: Creacio
     const cuerpo = r.cuerpo;
     // La sesión nueva viene solo si nada cortó las sesiones de la persona (sesion y vence van juntas). Sin ella sigue la que
     // ya había, si había: sembrar no la necesita, y para preguntar el estado se pide entrar.
-    const sesion: SesionDelPortero | undefined = cuerpo.sesion !== undefined && cuerpo.vence !== undefined ? { sesion: cuerpo.sesion, vence: cuerpo.vence } : previa;
+    const sesion: SesionDelPortero | undefined = cuerpo.sesion !== undefined && cuerpo.vence !== undefined ? { sesion: cuerpo.sesion, vence: cuerpo.vence, ...(cuerpo.sujeto ? { sujeto: cuerpo.sujeto } : {}) } : previa;
+    if (creacion.token && cuerpo.sesion !== undefined) anotarUnida(c.fila.nombre, sujetoDelToken(creacion.token), cuerpo.sujeto, c.almacen);
     // La respuesta de otro par no se arregla reintentando: se olvida la creación a medias.
     if (cuerpo.credentialId !== creacion.guardada.credentialId) return noSeComprobo(c, parDe(creacion), "otra-credencial");
     if (cuerpo.estado === "activa") {
@@ -703,7 +710,7 @@ export async function seguirCreacion(
   const dormir = c.dormir ?? dormirDeVerdad;
   const limite = ahora() + hastaMs;
   // La creación de otra persona no se sigue: ni la ruta 3 ni la 5, no se borra y no se pide borrar nada.
-  const propia = deEstaCuenta(creacion, c.persona?.());
+  const propia = deEstaCuenta(creacion, c);
   if (!propia) return { tipo: "otro-camino", motivo: "otra-cuenta" };
   let vigente: SesionDelPortero | undefined = typeof sesion === "string" ? { sesion, vence: null } : sesion;
   // Sin sesión no se pregunta nada: pide entrar. Si un 202 ya confirmó que la está creando, eso se dice (`creando`).

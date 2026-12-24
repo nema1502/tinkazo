@@ -437,6 +437,16 @@ describe("entrar: la sesión del portero, en la pestaña", () => {
     expect(m.fases).toEqual(["pidiendo", "boton", "confirmando", "listo"]);
   });
 
+  it("si ese Google abre la cuenta de un correo, de quién es lo dice el portero y no el token", async () => {
+    const deLaCuenta = "c".repeat(64);
+    const m = montar("entrar", {}, porteroDeMentira({ entradas: [{ tipo: "ok", estado: 200, cuerpo: { sesion: SESION, vence: T0 + 12 * 3_600_000, sujeto: deLaCuenta } }] }));
+    await calma();
+    m.google.entregar(jwtCon({ nonce: m.portero.emitidos[0], sub: SUB_ANA }));
+    await calma();
+    expect(m.listos).toMatchObject([{ tipo: "sesion", sesion: { sujeto: deLaCuenta } }]);
+    expect(JSON.parse(sessionStorage.getItem(claveDe("testnet", "sesion")) ?? "null")).toMatchObject({ sujeto: deLaCuenta });
+  });
+
   it("un segundo token mientras se entra no se toma", async () => {
     const m = montar("entrar");
     await calma();

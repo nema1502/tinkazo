@@ -266,6 +266,13 @@ ORGANIZADORAS_DIA = "30"
 # de 1 a 1000; 0 vuelve a 25). El remitente es una dirección del dominio habilitado para el envío, como el de la sala.
 CORREO_BIENVENIDA = "0"
 CORREO_DE = "hola@tinkazo.app"
+# Entrar con el correo y un código de 6 números (/v1/llave/correo/*, README, Entrar con el correo y un código). Nace apagado: solo el
+# "1" exacto lo prende, con la llave prendida y desplegando con la palabra de quien mantiene el proyecto. Una vez prendido no vuelve a
+# "0", ni el Worker a una versión que no lea formas_de_entrar: con "cuentas" no nacen cuentas nuevas y las que hay siguen entrando, que
+# no tienen otra puerta. Por eso se prende en un despliegue aparte del que trae este código. CORREO_PROPIO_DIA son los
+# correos por día (UTC), de 1 a 1000: salen de la misma cuota que el aviso a quien gana, así que se deja una parte para ese aviso.
+CORREO_PROPIO = "0"
+CORREO_PROPIO_DIA = "100"
 # La llave de quien organiza (la passkey para sellar). En este archivo nace apagada: se prende solo en el Worker al desplegar,
 # con la palabra de quien mantiene el proyecto (README, El orden para prender la llave). El desplegador es el escrito en
 # src/llave/fila-principal.ts. Las selladoras y la cuenta de la renta las pone el Worker al desplegar. Como acá va apagada, un

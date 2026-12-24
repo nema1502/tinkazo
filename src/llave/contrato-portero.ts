@@ -125,7 +125,7 @@ const esTokenDelProveedor = (s: unknown): s is string => typeof s === "string" &
 const esCuentaG = (s: unknown): s is string => typeof s === "string" && StrKey.isValidEd25519PublicKey(s);
 
 /** Un token de Google por su forma: un JWS compacto (tres partes en base64url). Lo que vale lo decide el verificador. */
-const esToken = (s: unknown): s is string => typeof s === "string" && s.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s);
+export const esToken = (s: unknown): s is string => typeof s === "string" && s.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s);
 
 // ---------- tipos ----------
 
@@ -260,6 +260,11 @@ export interface RespuestaDesafio {
 export interface RespuestaSesion {
   sesion: string;
   vence: number;
+  /**
+   * De quién es la cuenta (32 bytes en hex), solo si ese Google se unió a la cuenta de un correo (`contrato-correo.ts`): no es el que
+   * sale del token de Google, y sin él el aparato la tomaría por otra persona.
+   */
+  sujeto?: string;
 }
 export interface RespuestaEstado {
   llaves: LlaveDeEstado[];
@@ -286,15 +291,17 @@ export type RespuestaRegalo = { dado: true; sorteos: number; vence: number } | {
  * Crear contesta también con una sesión nueva (`sesion`, `vence`): así la primera creación sigue un 202 con la ruta 3 sin
  * pedir otra entrada con Google. La mirada idempotente (el par ya tiene fila) la da solo al mismo pedido repetido (el desafío
  * de esa creación y ningún corte de sesiones desde entonces). A cualquier otro le contesta el estado sin sesión: las dos claves
- * van juntas o no va ninguna.
+ * van juntas o no va ninguna. Con la sesión, `sujeto` si ese Google se unió a la cuenta de un correo, como en `RespuestaSesion`.
  */
 export type RespuestaCrear =
-  | { estado: "activa"; credentialId: string; cuenta: string; publicKey: string; nacimiento: Nacimiento; sesion?: string; vence?: number }
-  | { estado: "creando"; credentialId: string; cuenta: string; reintentarEn: number; sesion?: string; vence?: number };
+  | { estado: "activa"; credentialId: string; cuenta: string; publicKey: string; nacimiento: Nacimiento; sesion?: string; vence?: number; sujeto?: string }
+  | { estado: "creando"; credentialId: string; cuenta: string; reintentarEn: number; sesion?: string; vence?: number; sujeto?: string };
 export interface RespuestaPerdida {
   estado: "perdida";
   sesion: string;
   vence: number;
+  /** Como en `RespuestaSesion`. */
+  sujeto?: string;
 }
 export type RespuestaVacia = Record<string, never>;
 /** Unir: las cuentas de antes de la persona después de unir, como `antes.cuentas` del estado. */
@@ -423,6 +430,8 @@ export const ERRORES = {
   "sin-llave": { estado: 404, reintentable: false, pudoSalir: false, salida: "ayuda" },
   /** Marcar perdida una cuenta que todavía se está creando (9-dic): la fila queda como está, se marca cuando termine. */
   creando: { estado: 409, reintentable: false, pudoSalir: false, salida: "esperar" },
+  /** Ese correo ya tiene una cuenta que entra con un código: no se abre otra con Google. Se entra por `correo/entrar`, con las dos pruebas. */
+  "falta-codigo": { estado: 409, reintentable: false, pudoSalir: false, salida: "entrar" },
   // Crear.
   "no-permitida": { estado: 400, reintentable: false, pudoSalir: false, salida: "otra-forma" },
   "de-otra-persona": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
@@ -491,7 +500,7 @@ export interface DefinicionDeRuta {
  */
 export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   desafio: { metodo: "POST", sesion: false, errores: [...ERRORES_COMUNES] },
-  entrar: { metodo: "POST", sesion: false, errores: [...ERRORES_COMUNES, "token", "bloqueada", "google"] },
+  entrar: { metodo: "POST", sesion: false, errores: [...ERRORES_COMUNES, "token", "bloqueada", "google", "falta-codigo"] },
   estado: { metodo: "GET", sesion: true, errores: [...ERRORES_COMUNES, "sesion"] },
   regalo: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "freno"] },
   // `sesion` (18-dic): la sesión recién hecha en lugar del token de Google, si no tiene la forma, venció, se cortó o tiene más de
@@ -499,7 +508,7 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   crear: {
     metodo: "POST",
     sesion: "opcional",
-    errores: [...ERRORES_COMUNES, "sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
+    errores: [...ERRORES_COMUNES, "sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red", "falta-codigo"],
   },
   // `bloqueada` (8-dic): una persona bloqueada no marca nada, igual que en entrar. `creando` (9-dic): solo se marca una cuenta
   // activa o alterada, y una que todavía se está creando contesta 409 sin tocar su fila.
@@ -809,7 +818,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
     case "desafio":
       return soloClaves(c, ["desafio", "vence"]) && esBase64url(c.desafio, LARGO_DESAFIO, LARGO_DESAFIO) && esInstante(c.vence) ? null : "desafio";
     case "entrar":
-      return soloClaves(c, ["sesion", "vence"]) && esSesion(c.sesion) && esInstante(c.vence) ? null : "sesion";
+      return soloClaves(c, ["sesion", "vence"], ["sujeto"]) && esSesion(c.sesion) && esInstante(c.vence) && opcional(c, "sujeto", esHash) ? null : "sesion";
     case "estado": {
       if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes", "antes", "evento"]) || !Array.isArray(c.llaves)) return "estado";
       for (const l of c.llaves) {
@@ -838,17 +847,17 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       // La sesión, con sus dos claves o sin ninguna.
       const conSesion = Object.hasOwn(c, "sesion");
       if (conSesion !== Object.hasOwn(c, "vence")) return "crear-sesion";
-      const sesionBien = !conSesion || (esSesion(c.sesion) && esInstante(c.vence));
+      const sesionBien = conSesion ? esSesion(c.sesion) && esInstante(c.vence) && opcional(c, "sujeto", esHash) : !Object.hasOwn(c, "sujeto");
       const base = esBase64url(c.credentialId, 1, MAX_CREDENCIAL_BYTES) && esCuentaC(c.cuenta) && sesionBien;
       if (estado === 200) {
-        if (!soloClaves(c, ["estado", "credentialId", "cuenta", "publicKey", "nacimiento"], ["sesion", "vence"]) || c.estado !== "activa" || !base) return "crear-activa";
+        if (!soloClaves(c, ["estado", "credentialId", "cuenta", "publicKey", "nacimiento"], ["sesion", "vence", "sujeto"]) || c.estado !== "activa" || !base) return "crear-activa";
         if (!esBase64url(c.publicKey, LARGO_LLAVE, LARGO_LLAVE)) return "crear-publica";
         return problemaDeNacimiento(c.nacimiento);
       }
-      return soloClaves(c, ["estado", "credentialId", "cuenta", "reintentarEn"], ["sesion", "vence"]) && c.estado === "creando" && base && esInstante(c.reintentarEn) ? null : "crear-creando";
+      return soloClaves(c, ["estado", "credentialId", "cuenta", "reintentarEn"], ["sesion", "vence", "sujeto"]) && c.estado === "creando" && base && esInstante(c.reintentarEn) ? null : "crear-creando";
     }
     case "perdida":
-      return soloClaves(c, ["estado", "sesion", "vence"]) && c.estado === "perdida" && esSesion(c.sesion) && esInstante(c.vence) ? null : "perdida";
+      return soloClaves(c, ["estado", "sesion", "vence"], ["sujeto"]) && c.estado === "perdida" && esSesion(c.sesion) && esInstante(c.vence) && opcional(c, "sujeto", esHash) ? null : "perdida";
     case "cerrar-sesiones":
       return Object.keys(c).length === 0 ? null : "cerrar";
     case "unir":

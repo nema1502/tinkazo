@@ -25,7 +25,7 @@ import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaPara
 import { revisarAparato, tipoDeAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
 import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
-import { almacenEnUso, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
+import { almacenEnUso, anotarUnida, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
 import { FALLOS, falloDePreparar, falloDelToque, type Fallo } from "./fallos";
 import { avisarError } from "../errores/aviso";
 import { getLang } from "../i18n";
@@ -1269,7 +1269,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     // Abierta desde la tecla o Tu cuenta, la misma si la persona entró hace un momento: no se le pide Google dos veces seguidas (#792).
     let conSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? (sesionRecienHecha ?? o.sesionReciente?.() ?? null) : null;
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) sesionRecienHecha = null;
-    let sesion: SesionDelPortero | null = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { sesion: conSesion.sesion, vence: null } : guardadaDeAhora();
+    let sesion: SesionDelPortero | null = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { sesion: conSesion.sesion, vence: null, sujeto: conSesion.sujeto } : guardadaDeAhora();
     // Solo las de quien está adentro: con la de otra persona excluida, el aparato diría que ya tiene una llave y no dejaría preparar.
     let excluir: string[] = cuentasDe(red, persona(), almacen()).map((c) => c.credentialId);
     let llaves: LlaveDeEstado[] = [];
@@ -1286,7 +1286,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
     function guardadaDeAhora(): SesionDelPortero | null {
       const s = sesionGuardada(red, ahora(), undefined, o.pestana, persona());
-      return s ? { sesion: s.sesion, vence: s.vence } : null;
+      return s ? { sesion: s.sesion, vence: s.vence, ...(s.sujeto ? { sujeto: s.sujeto } : {}) } : null;
     }
 
     /**
@@ -1555,9 +1555,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     async function despues(mm: PantallaMontada, r: ResultadoDePreparar, desde: DesdeCuando): Promise<void> {
       if ("sesion" in r && r.sesion) {
         sesion = r.sesion;
-        recordarSesion(red, r.sesion, token?.sujeto ?? ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? conSesion.sujeto : null), desde.cierre, o.pestana, desde.persona);
+        recordarSesion(red, r.sesion, r.sesion.sujeto ?? token?.sujeto ?? ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? conSesion.sujeto : null), desde.cierre, o.pestana, desde.persona);
         // La que dio el Google de crear queda como la propia, si sigue adentro la misma persona y ese Google es el suyo (#656).
-        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && token?.sujeto && r.sesion.vence !== null && persona() === desde.persona) o.alSesionDeCrear?.(red, { sesion: r.sesion.sesion, vence: r.sesion.vence, sujeto: token.sujeto, google: token.recibido });
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && token?.sujeto && r.sesion.vence !== null && persona() === desde.persona) o.alSesionDeCrear?.(red, { sesion: r.sesion.sesion, vence: r.sesion.vence, sujeto: r.sesion.sujeto ?? token.sujeto, google: token.recibido });
       }
       // El token rechazado por la firma, seguido. Pedir entrar o un token nuevo en el medio (sin un rechazo) no corta la cuenta;
       // otro rechazo del token, o cualquier otro resultado, sí.
@@ -1924,8 +1924,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         (res) => {
           // Marcarla cortó las demás sesiones de la persona: la nueva se guarda también si ya cerró esta pantalla.
           if (res.tipo === "ok") {
-            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana, quien);
-            quedaComoLaPropia(res.cuerpo, sujeto, recibido, quien);
+            // Si ese Google abre la cuenta de un correo, de quién es lo dice el portero: con el del token la sesión nueva no se tomaría.
+            const suyo = res.cuerpo.sujeto ?? sujeto;
+            anotarUnida(red, sujeto, res.cuerpo.sujeto, almacen());
+            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, suyo, desde, o.pestana, quien);
+            quedaComoLaPropia(res.cuerpo, suyo, recibido, quien);
           }
           if (!m.abierta) {
             if (res.tipo === "ok" || (res.tipo === "error" && (res.motivo === "sin-llave" || res.motivo === "ajena"))) dejarDeUsarla();

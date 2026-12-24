@@ -23,7 +23,7 @@ import {
 import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type CuentaNacida, type RedDeMentira } from "./ayuda-de-pruebas";
 import { MARGEN_DEL_TOPE_DEL_REGISTRO_MS, type Credenciales } from "./ceremonia";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
-import { VIDA_DE_LA_CREACION_MS, anotarHuerfana, claveDe, creacionGuardada, cuentasDelAparato, huerfanaAnotada, huerfanasAnotadas, olvidarHuerfana, type AlmacenLocal } from "./estado";
+import { VIDA_DE_LA_CREACION_MS, anotarHuerfana, claveDe, anotarUnida, creacionGuardada, cuentasDelAparato, huerfanaAnotada, huerfanasAnotadas, olvidarHuerfana, type AlmacenLocal } from "./estado";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
@@ -1433,6 +1433,29 @@ describe("preparar con la sesión recién hecha (ingreso propio, #557)", () => {
       expect(crear).toHaveLength(2);
       expect(JSON.parse(crear[1]?.cuerpo ?? "{}")).not.toHaveProperty("token");
       expect(espia.cabeceras.filter((x) => x.Authorization === `Bearer ${SESION}`).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("con un Google que abre la cuenta de un correo, la creación a medias hecha con la sesión sigue con ese Google: no registra otra passkey (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      for (const unida of [true, false]) {
+        const autenticador = autenticadorDePrograma({ semilla: "ana-unida", rpId: RP.rpId, origen: RP.origenes[0] as string });
+        const red = redDeMentira();
+        const portero = porteroDeCreacion(red, ["interno", "ok"]);
+        const espia = conCabeceras(portero);
+        const a = almacen();
+        const c = { ...contexto(red, portero, a, autenticador), cliente: crearClientePortero({ base: BASE, fetch: espia.f }) };
+        // El sujeto de la sesión es el de la cuenta del correo, no el de su Google.
+        const DE_LA_CUENTA = "c".repeat(64);
+        if (unida) anotarUnida("testnet", SUJETO_ANA, DE_LA_CUENTA, a);
+        expect((await prepararAparato(c, { ...CON_SESION, sujeto: DE_LA_CUENTA })).tipo).toBe("incierta");
+        expect(creacionGuardada("testnet", a, T0)?.sujeto).toBe(DE_LA_CUENTA);
+        expect((await prepararAparato(c, { ...PEDIDO, sesion: SESION })).tipo).toBe("lista");
+        expect(autenticador.pedidos.filter((p) => p.que === "create"), String(unida)).toHaveLength(unida ? 1 : 2);
+      }
     } finally {
       vi.unstubAllEnvs();
     }
