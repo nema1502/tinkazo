@@ -5,7 +5,7 @@
  *
  * Al cambiar una, `node scripts/cosas-a-imagen.mjs` rehace su imagen. `docs/blog.md` dice qué hay y cómo se suma otra.
  */
-import { LADOS } from "../gente/malla";
+import { LADOS, suave, TAU } from "../gente/malla";
 import { aro, C, corrido, cuadro, elipse, ronda, tarjeta, Molde, type Punto } from "../premios/molde";
 
 /** Una hoja con la punta de arriba doblada. */
@@ -100,6 +100,48 @@ export const COSAS = {
       m.carita(0, 10.4, { k: 0.92, boca: -0.3 });
       for (let f = 0; f < 3; f++) [-10.2, 0, 10.2].forEach((x, i) => m.de(i ? C.humo : [C.rosa, C.menta, C.lila][f]!).calco(corrido(tarjeta(3.9, 1.5, 0.9), x, 1.6 - 5 * f), 0.4, 24, 2));
     }, 0, 14.4, 0, [0, 0, 3]);
+  },
+  /** Una tijera abierta, con sus dos mangos. */
+  tijera(m: Molde) {
+    for (const l of LADOS) m.grupo(() => {
+      m.de(C.humo).placa(ronda([[-2.3, -2], [2.5, -2], [2.2, 9], [0.2, 18.6], [-1.5, 17.4], [-2.4, 8]], 0.45), 1.15, 44, 0.45);
+      m.de(l > 0 ? C.rosa : C.menta);
+      palito(m, [0, -1, 0], [0.6, -7.4, 0], 2.5, 2.3);
+      m.forma(aro([1.5, -12.6, 0], 4.7, 2.05, 2, 5.4), 36, 12);
+    }, 0, 19, 1.1 * l, [0, 0, 21 * l]);
+    m.de(C.naranja).placa(corrido(elipse(3.5), 0, 19), 1.5, 26, 0.5, 2.5, 8, 0, 19);
+  },
+  /** Un candado cerrado: lo que ya no se puede cambiar. */
+  candado(m: Molde) {
+    m.de(C.humo).tubo([[-7.2, 17, -0.4, 2.3], [-7.2, 25, -0.4, 2.3], [-4.9, 30.6, -0.4, 2.3], [0, 33, -0.4, 2.3], [4.9, 30.6, -0.4, 2.3], [7.2, 25, -0.4, 2.3], [7.2, 17, -0.4, 2.3]], 14, 40, 1, 0.02);
+    m.de(C.oro).caja([0, 10.6, 0], [13.4, 10.6, 5.4], 0.36, 40, 16);
+    m.carita(0, 12.2, { k: 1.4, abre: 7.6 });
+  },
+  /** Una canica de vidrio, con sus vetas de colores que le dan la vuelta. */
+  canica(m: Molde) {
+    m.grupo(() => {
+      m.de(C.cielo).bola([0, 0, 0], 15, 48, 30);
+      // Cada veta es una cinta pegada a la bola: a qué altura va, cuánto mide y desde dónde arranca, en vueltas.
+      for (const [color, alto, ancho, desde, vueltas] of [[C.rosa, 0.66, 0.27, -0.34, 0.62], [C.menta, 1.06, 0.17, -0.14, 0.62], [C.oro, -0.6, 0.26, -0.24, 0.66]] as const) {
+        m.de(color).forma((u, v) => {
+          const lon = TAU * (desde + vueltas * u), lat = alto + 0.34 * (u - 0.5) + (0.03 + ancho * suave(0, 0.5, Math.min(u, 1 - u))) * (v - 0.5);
+          return [15.12 * Math.cos(lat) * Math.sin(lon), 15.12 * Math.sin(lat), 15.12 * Math.cos(lat) * Math.cos(lon)];
+        }, 60, 4);
+      }
+    }, 0, 15, 0, [6, 0, -17]);
+    m.carita(0, 14.6, { k: 1.4 });
+  },
+  /** Un papelito doblado por la mitad, como los que van en la bolsa. */
+  papelito(m: Molde) {
+    m.grupo(() => {
+      m.de(C.humo).placa(tarjeta(15, 8.4, 1.5), 1.1, 40, 0.36);
+    }, 0, 8.6, -4.6, [16, 0, 0]);
+    m.grupo(() => {
+      m.de(C.crema).placa(tarjeta(15, 8.4, 1.5), 1.2, 40, 0.36);
+      m.de(C.rosa).renglon(0, -5.4, 8.2, 0.9);
+      m.carita(0, 1.7, { k: 1.25, abre: 8 });
+    }, 0, 8.6, 2, [-16, 0, 0]);
+    m.de(C.crema).tubo([[-13.6, 16.6, -1.3, 1.3], [0, 16.7, -1.3, 1.3], [13.6, 16.6, -1.3, 1.3]], 12, 20, 1, 0.05);
   },
 } as const satisfies Readonly<Record<string, (m: Molde) => void>>;
 

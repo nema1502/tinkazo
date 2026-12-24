@@ -1,0 +1,55 @@
+# Corre una sola orden que abre un navegador, sobre el commit de esta etiqueta. La etiqueta se borra al terminar.
+# Las acciones van fijadas por SHA, los mismos de ci.yml.
+name: Prueba a pedido
+
+on:
+  push:
+    tags: ['prueba/**']
+
+permissions:
+  contents: read
+
+jobs:
+  prueba:
+    name: Prueba a pedido con navegador
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false && git config --global core.longpaths true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: rm -f .github/workflows/prueba-a-pedido.yml && mkdir -p .tmp-agente && if [ -d prueba-a-pedido ]; then cp -r prueba-a-pedido/. .tmp-agente/ && rm -rf prueba-a-pedido; fi && pnpm install --frozen-lockfile
+      - name: La orden
+        env:
+          ORDEN: "VITE_CAMPANAS=1 VITE_SITIO_NUEVO=1 pnpm exec vite build > .tmp-agente/armado-m.log 2>&1; node .tmp-agente/cap.mjs premios-para-sorteos,sorteo-en-una-fiesta,carrera-con-nombres,tombola-con-nombres 1280x800x2,844x390 dark es,en capturas-zoom"
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+        run: |
+          set +e
+          echo "@@EMPIEZA@@"
+          touch .tmp-agente/.inicio
+          bash -c "$ORDEN" 2>&1
+          echo "@@CODIGO@@ $?"
+          mkdir -p vuelve/tmp
+          # Vuelven las capturas y los registros. Lo que armó para mirarlo (dist, copias de la versión anterior) se queda.
+          (cd .tmp-agente && find . -type d \( -name 'dist*' -o -name node_modules -o -name base -o -name turnos -o -name '.git' \) -prune -o -type f -newer .inicio ! -name .inicio -size -12M ! -name '*.tar' -exec cp --parents {} ../vuelve/tmp/ \;)
+          find vuelve -type f | head -1 | grep -q . && echo hay > hay-vuelta || true
+          echo "hay=$(cat hay-vuelta 2>/dev/null || echo no)" >> "$GITHUB_ENV"
+      - if: ${{ env.hay == 'hay' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vuelve-1
+          path: vuelve
+          include-hidden-files: true
+          retention-days: 1

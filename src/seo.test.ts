@@ -265,7 +265,7 @@ describe("ícono y tarjeta de compartir de la portada", () => {
 
   it("el título es el de la portada, en español, tiene de 30 a 60 caracteres y empieza con Tinkazo", () => {
     const titulo = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
-    expect(titulo).toBe("Tinkazo: sorteos online que cualquiera puede comprobar");
+    expect(titulo).toBe("Tinkazo: sorteos online gratis que cualquiera comprueba");
     expect([...titulo].length).toBeGreaterThanOrEqual(30);
     expect([...titulo].length).toBeLessThanOrEqual(60);
     expect(titulo.startsWith("Tinkazo")).toBe(true);
@@ -657,8 +657,13 @@ describe("mapa del sitio y robots.txt", () => {
     expect(bloqueos.some((b) => "/verificar.html".startsWith(b))).toBe(false);
   });
 
-  it("robots.txt declara el mapa del sitio", () => {
-    expect(lineas).toContain(`Sitemap: ${BASE}/sitemap.xml`);
+  it("robots.txt declara el mapa del sitio y el canal del blog en cada idioma", () => {
+    for (const f of ["sitemap.xml", "blog/feed.xml", "en/blog/feed.xml"]) expect(lineas).toContain(`Sitemap: ${BASE}/${f}`);
+  });
+
+  it("todos los buscadores pasan igual: nadie tiene una regla aparte y ninguna línea frena", () => {
+    expect(lineas.filter((l) => /^user-agent:/i.test(l))).toEqual(["User-agent: *"]);
+    expect(bloqueos).toEqual([]);
   });
 });
 

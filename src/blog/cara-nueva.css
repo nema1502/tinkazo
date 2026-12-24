@@ -3,6 +3,7 @@
   gente parada en la tecla. Cada paso es una tarjeta con su escena, y las guías se eligen por su foto. Todo lo que se mueve es transform
   u opacity, corre una vez al aparecer (src/blog/blog.ts) y termina en menos de cinco segundos. Sin movimiento, cada escena está completa.
 */
+@import "./piezas.css";
 .blog { --rebote: cubic-bezier(.34, 1.56, .64, 1); --llega: cubic-bezier(.2, .8, .2, 1); --adentro: min(1200px, 100% - 36px); }
 .blog svg { display: block; }
 .blog .fig, .blog .llg-svg { overflow: visible; }
@@ -20,7 +21,7 @@
   color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill;
 }
 .bl-mundo > p { max-width: 27em; margin-top: 16px; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); font-size: clamp(18px, 4.6vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }
-.bl-mundo > .bl-tecla { z-index: 2; max-width: 640px; }
+.bl-mundo > .bl-tecla { max-width: 640px; }
 .bl-otro { position: absolute; z-index: 5; top: calc(72px + env(safe-area-inset-top, 0px)); left: 0; right: 0; display: flex; justify-content: center; }
 .sitio .bl-otro .s-boton, .sitio .bl-otro .bl-boton { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 18px; border-radius: 13px; background: var(--card); color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
 .blog { position: relative; }
@@ -51,8 +52,8 @@
 
 /* ------------------------------------------------ los pasos */
 .bl-paso { display: grid; width: var(--adentro); margin: 30px auto 0; border-radius: 28px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); overflow: hidden; }
-.bl-paso > .bl-escena { order: -1; }
-.bl-paso > :not(.bl-escena) { align-self: center; padding: 24px 22px 34px; }
+.bl-paso > :is(.bl-escena, .bl-foto) { order: -1; }
+.bl-paso > :not(.bl-escena, .bl-foto) { align-self: center; padding: 24px 22px 34px; }
 .bl-n { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: var(--ink); color: var(--paper); font-size: 30px; font-weight: 900; line-height: 1; transform: rotate(-4deg); }
 .bl-paso h2, .bl-dudas > h2, .bl-otras > h2, .bl-fin h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; text-wrap: balance; }
 .bl-paso h2 { margin-top: 16px; }
@@ -84,6 +85,7 @@
 /* ------------------------------------------------ las tarjetas de las guías */
 .bl-cartas { display: grid; gap: 30px 26px; margin: 0; padding: 0; list-style: none; }
 .bl-otras > .bl-cartas { margin-top: 24px; }
+.bl-otras > .bl-boton { margin-top: 30px; }
 .bl-carta { display: grid; grid-template-rows: auto 1fr; height: 100%; color: var(--ink); box-shadow: 0 9px 0 var(--s-canto); overflow: hidden; text-decoration: none; transition: transform 90ms linear, box-shadow 90ms linear; }
 .bl-carta:hover { transform: translateY(-3px); box-shadow: 0 12px 0 var(--s-canto); }
 .bl-carta:active { transform: translateY(7px); box-shadow: 0 2px 0 var(--s-canto); }
@@ -111,10 +113,10 @@
   .bl-mundo h1, .bl-mundo h2 { font-size: clamp(50px, 5.2vw, 84px); }
   .bl-mundo > p { font-size: 23px; }
   .bl-paso { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); margin-top: 38px; }
-  .bl-paso > .bl-escena { order: 0; }
+  .bl-paso > :is(.bl-escena, .bl-foto) { order: 0; }
   .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .bl-paso:nth-of-type(odd) > .bl-escena { order: -1; }
-  .bl-paso > :not(.bl-escena) { padding: 34px 42px 42px; }
+  .bl-paso:nth-of-type(odd) > :is(.bl-escena, .bl-foto) { order: -1; }
+  .bl-paso > :not(.bl-escena, .bl-foto) { padding: 34px 42px 42px; }
   .bl-mundo ~ .bl-mundo { margin-top: 38px; }
   .bl-dudas, .bl-otras { margin-top: 110px; }
   .bl-dudas li { padding: 28px 28px 32px; }

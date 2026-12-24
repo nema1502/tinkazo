@@ -2078,6 +2078,27 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     vi.doUnmock("./como");
   });
 
+  it.each([1366, 390])("desde la guía de Luma (?traer=archivo), con %i px de ancho se abre Luma o archivo con el foco en elegir el archivo", async (px) => {
+    ancho = px;
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    const m = await armar([], false);
+    (await import("../luma-ayuda")).initLumaAyuda();
+    const abierto = (id: string): boolean => $(id).hasAttribute("open");
+    await turno();
+    // El mundo todavía se está armando: abierta ahora, la ventana se cerraría al mudarse.
+    expect(abierto("momento-agregar-menu")).toBe(false);
+    m.montarMundo(NADA);
+    document.body.dataset.mundoListo = "1";
+    await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+    expect(abierto("momento-agregar-menu")).toBe(true);
+    expect(abierto("mundo-gente")).toBe(px < 900);
+    expect($("luma-ayuda").hidden).toBe(false);
+    expect($("momento-agregar-t").textContent).toBe("Luma o archivo");
+    // Se cierra como siempre, y no vuelve sola.
+    $("momento-agregar-cerrar").click();
+    expect([abierto("momento-agregar-menu"), $("luma-ayuda").hidden, sessionStorage.getItem("tinkazo.traer")]).toEqual([false, true, null]);
+  });
+
   it("un aviso de la cuenta se ve en la ventana que está abierta, cualquiera del mundo, y al cerrarla no se pierde", async () => {
     await armar(TRES);
     const { avisarQueListo, avisarQueNoCargo, avisarQueTarda } = await import("../aviso-no-cargo");

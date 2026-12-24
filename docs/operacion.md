@@ -1609,6 +1609,24 @@ Con la cuenta de antes unida, los sorteos oficiales de la persona son una sola b
 
 **El orden al desplegar.** Primero el sitio, y el portero de #570 recién cuando el sitio nuevo lleva un día en producción. El sitio de antes no entiende la respuesta de `GET /v1/llave/comprado` con `bolsa`: una pestaña abierta desde antes, hasta que se recarga, no ofrece el cupón ni la compra con la llave. No pierde nada, y sella como siempre.
 
+## El aviso a los buscadores
+
+Después de cada publicación, `.github/workflows/avisar-buscadores.yml` corre `scripts/avisar-buscadores.mjs`: mira el mapa del sitio y les pasa a Bing y a los demás de IndexNow las páginas que cambiaron desde el aviso anterior, y al lector del canal, que hay una guía nueva. A Google le alcanza con el mapa y con el canal. No usa ningún secreto: la llave es el archivo público `tinkazo-avisa-a-los-buscadores-2026.txt`.
+
+- **Nace en seco**: escribe en su registro lo que avisaría y no manda nada. Se prende con la variable del repositorio `AVISAR_A_LOS_BUSCADORES` en `si` (Settings, Actions, Variables), y se apaga borrándola.
+- **A mano**: Actions, Avisar a los buscadores, Run workflow. También nace en seco: avisa de verdad si se destilda `seco`. En una terminal, `node scripts/avisar-buscadores.mjs --seco`.
+- **Falta verlo correr**: que el aviso de Vercel llegue a este repositorio se comprueba con las primeras dos publicaciones. Si no llega, se corre a mano.
+
+### Direcciones que no se rompen
+
+Quedan pegadas en páginas de otros, impresas o adentro de un archivo que alguien bajó. Si alguna cambia, se redirige en `vercel.json`:
+
+- `/`, `/?lang=en`, `/?demo=race&lead=3` y `/?lang=en&demo=race&lead=3`
+- `/blog`, `/blog/luma` y `/en/blog/luma`
+- `/sorteo-en-clase.html?lang=en`
+- `/blog/excel` y `/en/blog/excel`: están escritas adentro de las planillas que se bajan
+- `/blog/amigo-secreto` y `/en/blog/secret-santa`: están impresas en los papelitos
+
 ## El vigilante
 
 El vigilante (`workers/vigilante`, en `vigilante.tinkazo.app`) es un Worker propio y aparte del portero: un error ahí no lo tumba. Cada diez minutos le pide `estado` al portero de mainnet y, si hay algo, avisa por correo, con las cifras (los créditos, el piso, el margen, el saldo de la cuenta que paga) y qué hacer. Usa la misma revisión que el flujo de GitHub (`scripts/lib/revision-portero.mjs`), que queda de respaldo. Todo el detalle de cómo funciona está en [workers/vigilante/README.md](../workers/vigilante/README.md).
