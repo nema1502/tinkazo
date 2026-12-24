@@ -77,8 +77,8 @@ describe("la llama en la página", () => {
       const hoja = readFileSync(f, "utf8");
       expect(conSiluetas(hoja, SILUETAS, HUELLA) === hoja, `${f}: corré node scripts/llama-a-imagen.mjs`).toBe(true);
       expect([...hoja.matchAll(/url\((\/llama\/([a-z]+)\.webp)\?v=([0-9a-f]+)\)[^]*?\bd='(M[^']+)'/g)].map((m) => [m[2], existsSync(`public${m[1]}`), m[3], m[4]]), f).toEqual(suyas.map((p) => [p, true, HUELLA, SILUETAS[p as keyof typeof SILUETAS]]));
-      // Con otro dibujo cambian las dos cosas, y la huella no se suma dos veces.
-      expect(conSiluetas(hoja, SILUETAS, "abc123").match(/\.webp[^)]*/g), f).toEqual(suyas.map(() => ".webp?v=abc123"));
+      // Con otro dibujo cambian las dos cosas, y la huella no se suma dos veces. Las demás imágenes de la hoja quedan con la suya.
+      expect(conSiluetas(hoja, SILUETAS, "abc123").match(/\/llama\/[^)]*/g), f).toEqual(suyas.map((p) => `/llama/${p}.webp?v=abc123`));
       expect(conSiluetas(hoja, { espera: "M1", preocupa: "M2", festeja: "M3" }, "abc123")).not.toContain(SILUETAS[suyas[0] as keyof typeof SILUETAS]);
     }
   });

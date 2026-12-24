@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { disposicionDeMarcas } from "./kit/marcador";
+import { TIEMPOS, conFicha, enViaje, latido, lugarDeLaFicha, lugarDelFarol, luzDelContador, momentoDe, pisa, terminaDe, type Sale } from "./salida";
+
+describe("los tres tiempos de una salida", () => {
+  const una = { llega: 0.7 };
+  it("antes del aviso no se ve nada, y después queda solo su farolito, para siempre", () => {
+    expect(momentoDe(-TIEMPOS.avisa - 0.01, una)).toEqual({ luz: 0, ficha: 0, estalla: -1, viaja: -1, farol: 0 });
+    for (const x of [2, 10, 100]) expect(momentoDe(x, una)).toEqual({ luz: 0, ficha: 0, estalla: -1, viaja: -1, farol: 1 });
+  });
+
+  it("primero la luz y el nombre, después el hecho, y recién después el farolito", () => {
+    const antes = momentoDe(-0.2, una), hecho = momentoDe(0.4, una), llega = momentoDe(0.75, una), despues = momentoDe(1.05, una);
+    expect(antes.luz).toBe(1);
+    expect(antes.ficha).toBeCloseTo(1, 1);
+    expect([antes.estalla, antes.viaja, antes.farol]).toEqual([-1, -1, 0]);
+    expect(hecho.viaja).toBeGreaterThan(0);
+    expect([hecho.estalla, hecho.farol]).toEqual([-1, 0]);
+    expect(llega.estalla).toBeGreaterThanOrEqual(0);
+    expect(despues.farol).toBe(1);
+  });
+
+  it("la luz del contador llega justo cuando tiene lo suyo", () => {
+    expect(momentoDe(0.699, una).viaja).toBeGreaterThan(0.99);
+    expect(momentoDe(0.7, una).viaja).toBe(-1);
+  });
+
+  it("a quien casi sale le toca igual que a los demás hasta el hecho, y después sigue sin farolito", () => {
+    for (let x = -1; x <= 0; x += 0.05) expect(momentoDe(x, { llega: 0.7, casi: true })).toEqual(momentoDe(x, una));
+    for (let x = 0.01; x < 5; x += 0.05) expect(momentoDe(x, { llega: 0.7, casi: true })).toMatchObject({ estalla: -1, viaja: -1, farol: 0 });
+    expect(momentoDe(1, { llega: 0.7, casi: true }).luz).toBe(0);
+  });
+
+  it("quien sale callado solo prende su farolito", () => {
+    for (let x = -1; x < 3; x += 0.05) expect(momentoDe(x, { llega: 0.7, callada: true })).toMatchObject({ luz: 0, ficha: 0 });
+    expect(momentoDe(2, { llega: 0.7, callada: true }).farol).toBe(1);
+  });
+});
+
+describe("la ficha grande", () => {
+  const seguidos = (n: number, cada: number): Sale[] => Array.from({ length: n }, (_, i) => ({ quien: i, at: 5 + i * cada, llega: 0.7 }));
+
+  it("con aire entre una salida y otra, la llevan todos", () => {
+    expect(conFicha(seguidos(8, 1.2), 2).size).toBe(8);
+  });
+
+  it("nunca hay más que las que entran a la vez, y cuando salen muchos algunos la llevan igual", () => {
+    const salen = seguidos(36, 0.2), van = conFicha(salen, 3);
+    for (let t = 4; t < 14; t += 0.05) {
+      const ahora = salen.filter((s) => van.has(s.quien) && t >= s.at - TIEMPOS.avisa && t < s.at + terminaDe(s));
+      expect(ahora.length).toBeLessThanOrEqual(3);
+    }
+    expect(van.size).toBeGreaterThan(7);
+  });
+
+  it("los que salen con el mismo golpe entran juntos", () => {
+    expect(conFicha([4, 1, 2].map((quien) => ({ quien, at: 6, llega: 0.6 })), 3)).toEqual(new Set([1, 2, 4]));
+  });
+
+  it("con grupos que se pisan en el tiempo, de cada grupo se lee alguien", () => {
+    // Doce personas en grupos de tres, uno cada 1,2 segundos: la de un grupo todavía se está yendo cuando entra la del otro.
+    const salen = Array.from({ length: 12 }, (_, i) => ({ quien: i, at: 5 + 1.2 * Math.floor(i / 3), llega: 0.6 })), van = conFicha(salen, 2);
+    for (let g = 0; g < 4; g++) expect([0, 1, 2].filter((j) => van.has(3 * g + j)), `grupo ${g}`).not.toEqual([]);
+  });
+
+  const zona = { x0: 4, y0: 100, x1: 386, y1: 720 };
+  it("va encima de la cabeza, y entera adentro de la pantalla aunque la persona esté en el borde", () => {
+    const c = lugarDeLaFicha({ x: 200, arriba: 400, pie: 460, ancho: 30 }, 150, 40, zona, [], 6);
+    expect(c.y + c.h).toBeLessThanOrEqual(400);
+    for (const x of [2, 388]) {
+      const b = lugarDeLaFicha({ x, arriba: 110, pie: 170, ancho: 30 }, 150, 40, zona, [], 6);
+      expect(b.x).toBeGreaterThanOrEqual(zona.x0);
+      expect(b.x + b.w).toBeLessThanOrEqual(zona.x1);
+      expect(b.y).toBeGreaterThanOrEqual(zona.y0);
+    }
+  });
+
+  it("dos que salen juntas y están pegadas no se tapan", () => {
+    const una = lugarDeLaFicha({ x: 200, arriba: 160, pie: 215, ancho: 30 }, 150, 40, zona, [{ x: 10, y: 60, w: 260, h: 100, peso: 20 }], 6);
+    const otra = lugarDeLaFicha({ x: 235, arriba: 162, pie: 217, ancho: 30 }, 150, 40, zona, [{ x: 10, y: 60, w: 260, h: 100, peso: 20 }, { ...una, peso: 9 }], 6);
+    expect(pisa(una, otra)).toBe(0);
+  });
+
+  it("no salta de lugar porque algo se le ponga atrás", () => {
+    const p = { x: 200, arriba: 400, pie: 460, ancho: 30 }, a = lugarDeLaFicha(p, 150, 40, zona, [], 6), pinata = { ...a, peso: 4 };
+    expect(lugarDeLaFicha(p, 150, 40, zona, [pinata], 6).y).not.toBe(a.y);
+    expect(lugarDeLaFicha(p, 150, 40, zona, [pinata], 6, a.puesto)).toEqual(a);
+    expect(lugarDeLaFicha(p, 150, 40, zona, [{ ...a, peso: 20 }], 6, a.puesto).y).not.toBe(a.y);
+  });
+
+  it("no tapa el contador si tiene otro lugar", () => {
+    const contador = { x: 10, y: 330, w: 260, h: 60, peso: 20 }, c = lugarDeLaFicha({ x: 200, arriba: 395, pie: 455, ancho: 30 }, 150, 40, zona, [contador], 6);
+    expect(c.y >= contador.y + contador.h || c.x >= contador.x + contador.w).toBe(true);
+  });
+});
+
+describe("la luz que se va del contador", () => {
+  it("sale de su marca, la que se apaga", () => {
+    const d = disposicionDeMarcas(12, 1, 390);
+    expect(d).not.toBeNull();
+    const a = luzDelContador(11, { total: 12, k: 1, w: 390, ancho: 200 }), b = luzDelContador(10, { total: 12, k: 1, w: 390, ancho: 200 });
+    expect(a.x).toBeGreaterThan(b.x);
+    expect(a.d).toBe(d?.d);
+  });
+
+  it("sin fila de marcas sale del número", () => {
+    expect(luzDelContador(150, { total: 200, k: 1, w: 390, ancho: 200 }).x).toBe(100);
+  });
+
+  it("el viaje empieza y termina donde tiene que", () => {
+    const de = { x: 20, y: 120 }, a = { x: 300, y: 420 };
+    expect(enViaje(0, de, a)).toEqual(de);
+    const f = enViaje(1, de, a);
+    expect(f.x).toBeCloseTo(300);
+    expect(f.y).toBeCloseTo(420);
+  });
+
+  it("el contador late con cada salida, vuelve a su tamaño y con muchas juntas no crece más", () => {
+    expect(latido(4.9, [5])).toBe(1);
+    expect(latido(5.08, [5])).toBeCloseTo(1.17);
+    expect(latido(5.4, [5])).toBe(1);
+    expect(latido(5.08, [5, 5, 5, 5.01])).toBeCloseTo(1.17);
+  });
+});
+
+describe("el farolito", () => {
+  const pinata = (x: number) => [{ x, y: 100, w: 120, h: 120 }];
+  it("se corre a un costado y no tapa lo que está libre", () => {
+    expect(lugarDelFarol(300, 150, 10, pinata(100))).toEqual({ x: 300, alfa: 1 });
+    const p = lugarDelFarol(222, 150, 10, pinata(100));
+    expect(p.x).toBeGreaterThanOrEqual(229);
+    expect(p.alfa).toBeGreaterThan(0.85);
+    // En el medio de lo que está libre no hay costado: se apaga.
+    expect(lugarDelFarol(160, 150, 10, pinata(100)).alfa).toBe(0);
+  });
+
+  it("no salta ni parpadea cuando la piñata se le acerca de a poco", () => {
+    let antes = lugarDelFarol(260, 150, 10, pinata(80));
+    for (let x = 80; x < 135; x++) {
+      const p = lugarDelFarol(260, 150, 10, pinata(x));
+      expect(Math.abs(p.x - antes.x)).toBeLessThan(3);
+      expect(Math.abs(p.alfa - antes.alfa)).toBeLessThan(0.2);
+      antes = p;
+    }
+  });
+});

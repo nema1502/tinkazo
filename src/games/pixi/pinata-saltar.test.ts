@@ -28,7 +28,7 @@ function estadio(semilla: number): unknown {
     cam: new Camera(), dark: true, bg: new Container(), scene: new Container(), hud: new Container(), palabra,
     sw: () => 1280, sh: () => 720, u: () => 1, portrait: () => false, top: () => 60, bottom: () => 60, color: () => 0xe93d9c,
     text: texto, chip: () => new Container(), face: () => Texture.EMPTY, crown: () => ({ at: nada }),
-    mark: nada, decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onResize: nada, ganadorEn: nada,
+    mark: nada, decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onCleanup: nada, onResize: nada, ganadorEn: nada,
     say: (s: string) => void h.dichos.push(s),
     run: (f: typeof h.cuadro) => void (h.cuadro = f),
   };

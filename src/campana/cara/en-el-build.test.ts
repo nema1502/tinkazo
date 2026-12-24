@@ -159,12 +159,13 @@ describe("las hojas", () => {
     expect(conCara.map((m) => (m[2] ?? "").trim())).toEqual(["display: none;"]);
   });
 
-  it("mientras no baja el dibujo de lo que se sortea va la silueta de la caja sorpresa, de su color, y sin pedir nada más", () => {
+  it("mientras no baja el dibujo de lo que se sortea va la silueta de la caja sorpresa, de su color, y con dólares la moneda, que es la que baja después", () => {
     const css = leer(`${AQUI}celular.css`), { color, silueta } = imagenDe("sorpresa");
     expect(css).toContain(`d='${silueta}'`);
     expect(css).toContain(`fill='%23${color.slice(1)}'`);
     expect(css).not.toContain("crispEdges");
-    expect(css).not.toContain("url(/premios/");
+    // Una sola imagen, con la misma dirección con que la pide después el dibujo: no se baja dos veces.
+    expect([...css.matchAll(/url\((\/premios\/[^)]+)\)/g)].map((m) => m[1])).toEqual([imagenDe("usdc").src]);
   });
 
   it("todo se frena con la pestaña escondida y con movimiento reducido", () => {
