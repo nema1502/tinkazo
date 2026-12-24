@@ -389,7 +389,8 @@ export interface FilaOrden {
   /**
    * Cómo se pagó. Con `pagada` en null: `devuelta` es una orden cerrada para devolver lo que llegó (`cerrar`) y
    * `reemplazada`, una que se cerró sin nada recibido porque la persona empezó a cargar con QR y su orden nueva lleva
-   * el recargo (`reemplazar`), o porque se anuló la compra con QR que la ataba.
+   * el recargo (`reemplazar`), o porque se anuló la compra con QR que la ataba. `qr-bs` sin pagar es una que nació para
+   * pagarse con el QR de un banco (`qr-banco/`): nada de lo que mira las órdenes en dólares la toca.
    */
   metodo: "usdc" | "a-mano" | "qr-bs" | "devuelta" | "reemplazada" | null;
   ref: string | null;
@@ -524,6 +525,8 @@ export type Cerrada =
 
 /** El día UTC de un instante, `AAAA-MM-DD`: la clave de los techos diarios (los mismos de `altas.ts`). */
 const diaUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** El ajuste con los sorteos que dio hoy (UTC) la entrega sola del QR de un banco. */
+export const claveSorteosQr = (ms: number): string => `qr_derechos_dia:${diaUtc(ms)}`;
 
 /**
  * Lo que dejó atar un pago a su orden: si la orden quedó pagada (`concedido`), si una orden por unidad dio parte de sus sorteos
@@ -1105,17 +1108,20 @@ export class Cobros {
   /**
    * Una orden que se pagó por fuera (QR en bolivianos, a mano): queda pagada y da lo mismo que un pago en USDC. Otra vez
    * es `repetido`. Cuenta para los techos diarios de altas y de sorteos dados a mano: con la clave de cupones filtrada no
-   * se regalan paquetes. Una orden cerrada para devolver no se marca.
+   * se regalan paquetes. Una orden cerrada para devolver no se marca. Con `aparte`, la entrega sola del QR de un banco
+   * (`qr-banco/`): cuenta en sus propios techos, y vender mucho no deja sin lugar a lo que se da a mano, ni al revés.
    */
-  marcarPagadaAMano(p: { orden: string; metodo: "a-mano" | "qr-bs"; ref: string; techoAltas: number; techoSorteos: number }, ahora: number): PagadaAMano {
+  marcarPagadaAMano(p: { orden: string; metodo: "a-mano" | "qr-bs"; ref: string; techoAltas: number; techoSorteos: number; aparte?: "qr" }, ahora: number): PagadaAMano {
     return this.cupos.transaccion((): PagadaAMano => {
       const o = this.orden(p.orden);
       if (!o) return { ok: false, motivo: "orden" };
       if (estaCerrada(o)) return { ok: false, motivo: "orden-cerrada" };
       if (o.pagada !== null) return { ok: true, repetido: true };
       const dia = diaUtc(ahora);
-      const altasHoy = Number(this.cupos.ajuste(`altas_dia:${dia}`) ?? 0);
-      const sorteosHoy = Number(this.cupos.ajuste(`derechos_dia:${dia}`) ?? 0);
+      const claveAltas = `${p.aparte ? "qr_" : ""}altas_dia:${dia}`;
+      const claveSorteos = p.aparte ? claveSorteosQr(ahora) : `derechos_dia:${dia}`;
+      const altasHoy = Number(this.cupos.ajuste(claveAltas) ?? 0);
+      const sorteosHoy = Number(this.cupos.ajuste(claveSorteos) ?? 0);
       // La orden de una persona de la llave no hace ningún alta.
       const altaNueva = !ES_PERSONA.test(o.usuario) && this.cupos.altaDe(o.usuario) === null;
       if (altaNueva && altasHoy + 1 > p.techoAltas) return { ok: false, motivo: "techo-altas" };
@@ -1124,8 +1130,8 @@ export class Cobros {
       // Por unidad, lo que ya dio con cada pago no se da otra vez: solo lo que falta.
       if (o.producto === "sorteo") this.darUnidades(o, o.monto, true, `orden:${o.id}:${p.metodo}`, ahora);
       else this.conceder(o, `orden:${o.id}`, ahora);
-      if (altaNueva) this.cupos.fijarAjuste(`altas_dia:${dia}`, String(altasHoy + 1), ahora);
-      this.cupos.fijarAjuste(`derechos_dia:${dia}`, String(sorteosHoy + o.sorteos), ahora);
+      if (altaNueva) this.cupos.fijarAjuste(claveAltas, String(altasHoy + 1), ahora);
+      this.cupos.fijarAjuste(claveSorteos, String(sorteosHoy + o.sorteos), ahora);
       return { ok: true, repetido: false };
     });
   }

@@ -124,6 +124,7 @@ import { VENTANA_CUENTAS_MINUTOS } from "./lectura-cuentas";
 import type { DependenciasDeComprado } from "./llave/comprado";
 import { ES_PERSONA_DE_LA_LLAVE } from "./llave/mismo-correo";
 import { limitesDeTitular, llaveEnPausa } from "./llave/topes-llave";
+import type { QuienCompra } from "./qr-banco/qr-banco";
 
 /** Códigos fallidos por persona y por hora. Pasado esto, 429 hasta que pase la hora. */
 export const FALLIDOS_POR_USUARIO_HORA = 5;
@@ -1790,6 +1791,40 @@ export class PuertaAltas {
       // La persona de la llave no tiene una cuenta G en la lista: con una lista puesta queda afuera, con `todos` o sin lista no.
       fueraDelPiloto: () => this.fueraDelPiloto(null),
       ...(this.d.alCrearOrden ? { alCrearOrden: this.d.alCrearOrden } : {}),
+    };
+  }
+
+  /**
+   * Quién compra con el QR de un banco (`qr-banco/`) con su sesión del proveedor, y los frenos de una venta nueva para esa persona:
+   * los de una orden en dólares (la venta pausada, el piloto, la pausa y el piso de créditos). Los créditos se leen recién al pedir
+   * el freno: preguntar cómo va una compra no los necesita. `piloto` es la lista propia del QR: con ella, la de los dólares no se mira.
+   */
+  async paraElQr(token: string | null, ip: string, piloto: ReadonlySet<string> | null = null): Promise<QuienCompra> {
+    const no = this.apagado();
+    if (no) return { ok: false, r: no };
+    const ses = await this.sesion(token, ip);
+    if (!ses.ok) return ses;
+    const { usuario } = ses.s;
+    return {
+      ok: true,
+      usuario,
+      freno: async () => {
+        const otra = this.cuentaDeOtro(ses.s);
+        if (otra) return { ok: false, r: otra };
+        const c = await this.cuentaDe(ses.s, this.d.cupos.altaDe(usuario));
+        if (!c.ok) return { ok: false, r: r(502, { motivo: "pollar" }) };
+        const creditos = await (this.d.pollar as Pollar).creditos();
+        return {
+          ok: true,
+          mirar: (sorteos, ahora) => {
+            const { cfg, cupos } = this.d;
+            if (this.sinColumnas() || cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return "venta-pausada";
+            if (piloto ? !piloto.has(c.cuenta ?? "") : this.fueraDelPiloto(c.cuenta)) return "fuera-del-piloto";
+            const costo = cfg.creditosPorSorteo * sorteos + (cupos.altaDe(usuario) === null ? cfg.creditosPorAlta : 0);
+            return this.pausa(creditos, costo, ahora, this.reservaDeVenta(ahora, null)) ? "altas-pausadas" : null;
+          },
+        };
+      },
     };
   }
 

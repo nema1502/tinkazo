@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "descripcion": "Del secreto de 32 bytes de la huella a la cuenta: HKDF-SHA256 con esta sal y este texto (ASCII) da los 32 bytes de la semilla ed25519, y su llave publica es la direccion. El secreto lo da la huella atada a ese lugar (RP ID) cuando se le pide exactamente ese pedido (prf.eval.first, ASCII). Son secretos inventados, solo para pruebas. Ningun renglon se cambia nunca: cada cuenta abierta depende de que esto de siempre lo mismo.",
+  "huella": {
+    "lugar": "dinero.tinkazo.app",
+    "pedido": "tinkazo dinero huella v1",
+    "pedidoEnBytes": "74696e6b617a6f2064696e65726f206875656c6c61207631"
+  },
+  "sal": "tinkazo dinero sal v1",
+  "texto": "tinkazo dinero v1",
+  "casos": [
+    {
+      "secreto": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "semilla": "7a5bc1e94dbd4f9c8dd0d7aa6eb196642c4ee7eb0e2af6b9ecfb9b90c4e508dc",
+      "direccion": "GDUHQNRD36WQMWQ6YOQ5EN7QLGZFE4QGXBIHKUDSGZXNUTSPCVNIPSSS"
+    },
+    {
+      "secreto": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "semilla": "1afd5e3912cbf865d5f2084f6622941ba4e7cfcecbeb4c84d486c1f87335eb7a",
+      "direccion": "GD7P2XJLWLQBGH6DD6AXLWDAM5HJ3EQTQR5N6QHS2PTEZKR6USYIL7ZS"
+    },
+    {
+      "secreto": "0000000000000000000000000000000000000000000000000000000000000001",
+      "semilla": "4de581fe35c03179af284c80256a8b07847c57304657e7c71466d2d648184a7c",
+      "direccion": "GDQUZQFOUXGUAXDCBGBT5QMO4K24E4AHVYMTK3SFMLHMHZOPJJKSRAOA"
+    },
+    {
+      "secreto": "8000000000000000000000000000000000000000000000000000000000000000",
+      "semilla": "d17c7f82f3e85407220904cd8830e623c6f41f0739417e4a4e13d71cc18734ee",
+      "direccion": "GBRXVKXS4L4TDT65FTV6HUEDSWATWMUEAGWKI4SNZ4ZFIPOKMADWEOCR"
+    },
+    {
+      "secreto": "00cd09bf9e100ab45c0b952fa8327daaa840382faff48de6ec1539ada3403fc2",
+      "semilla": "653df18d6a3b5dcce1625a20d83e8a8482112177fc0a763cc6fa1398beb1042f",
+      "direccion": "GDUJPGIW2N2LBH62IQ3EDNW6SVRZVTGVJ56DI6KMRCUKE7MYF574E33J"
+    },
+    {
+      "secreto": "00db24f702866f9625b2831b5822a14c831e9c118a26f941d158473a9865e94f",
+      "semilla": "b6a7f1770e24b63f2bf45846c88888c8dd75fe8a70b4bfd85eb936d6cf792b0e",
+      "direccion": "GCMJ227W3JZEIXWZUXTUVNAB76FHGSL4EWQ5XNBCESU3WGM3T6OJLHKY"
+    },
+    {
+      "secreto": "9fb50a7f93abfdbd4a469ca3f8ba0a1eb26aaac1d0105d281b584945a38465a5",
+      "semilla": "991752800bd179ac6df1424686836cb2a095f3035029f495ee589e91a98cc24d",
+      "direccion": "GAQZWZ7SM53WMXGSOR4D6NEUDUKVBZBOGI7G4LS53Y6D6CX42WXQ5TY2"
+    },
+    {
+      "secreto": "12c8a331b12a8b32cb87f3fc818e51d52d2eb1ff88ea38b33f42e29157a7f570",
+      "semilla": "9e12d047a0b908325f12bf7cb920d637b02081a6435e9e8859d6e1e32fd2b577",
+      "direccion": "GCYKQOV74HWYAKFT5XINGTJKANBT4N73VQIABAUQFXFHAXDCJV7LR2YW"
+    }
+  ]
+}
