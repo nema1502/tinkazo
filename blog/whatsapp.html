@@ -1,0 +1,310 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/whatsapp-portada.jpg",
+  "mundo": "toborochi",
+  "desde": ["index", "ruleta-de-nombres", "sorteo-verificable"],
+  "hermanas": ["amigo-secreto"],
+  "es": {
+    "titulo": "Cómo hacer un sorteo por WhatsApp en un grupo, en vivo",
+    "descripcion": "Mensajes listos para copiar, cómo armar la lista y un solo enlace para que todo el grupo vea el sorteo a la vez desde su celular. Participar es gratis.",
+    "nombre": "Hacé un sorteo en tu grupo de WhatsApp",
+    "resumen": "Un enlace, y todos lo ven a la vez en su celular. Los mensajes ya están escritos.",
+    "imagen": "/blog/whatsapp.jpg"
+  },
+  "en": {
+    "titulo": "How to do a giveaway on WhatsApp: a live draw for your group",
+    "descripcion": "Ready-made messages for your group, how to build the list, and one link so everyone watches the draw at the same time on their phone. Joining is free.",
+    "nombre": "Run a giveaway in your WhatsApp group",
+    "resumen": "One link, and everyone watches at once on their own phone. The messages are already written.",
+    "imagen": "/blog/whatsapp-en.jpg"
+  }
+}
+</script>
+<style>
+  /* Un celular que muestra el sorteo. En la primera pantalla los tres dicen lo mismo en el mismo momento: esa es la idea. */
+  .wa-cel { position: relative; display: block; overflow: hidden; container-type: inline-size; aspect-ratio: 2 / 3; border: 6px solid #fff6e9; border-radius: 20px; background: #221a33; box-shadow: 0 6px 0 #cdbd9f; }
+  .wa-cel > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .wa-gano { position: absolute; inset: auto 5% 6%; display: grid; justify-items: center; padding: 0 2px 6px; border-radius: 12px; background: #ffd24d; color: #171126; font-size: max(13px, 14cqw); font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; }
+  .wa-gano > svg { width: 62%; height: auto; margin-top: -34%; }
+  .bl-gente > .wa-cel { width: calc(var(--ancho) * 1.22); margin: 0 calc(var(--ancho) * .05) 7px; }
+  .wa-todos { --en-la-foto: 118px; --en-la-portada: 156px; }
+  @media (min-width: 640px) { .wa-todos { --ancho: min(15.5vw, 17svh, 150px); } }
+  @media (min-width: 900px) { .wa-todos { --ancho: min(10.4vw, 17svh, 180px); } .wa-cel { border-width: 8px; border-radius: 26px; } }
+  @media (max-width: 860px) { .wa-todos > .bl-llama { display: none; } }
+  /* El mensaje, con alguien parado en su borde. */
+  .wa-dice { align-content: center; padding: 26px 0 34px; }
+  .wa-dice > .fig, .wa-dice > noscript > .fig { position: relative; z-index: 1; justify-self: end; width: 128px; margin: 0 34px -5px 0; }
+  .wa-dice > .wa-oro { width: 190px; margin-right: 14px; }
+  .wa-mandar { margin-top: 24px; }
+  /* El mensaje que recibe el grupo y, al lado, la foto del celular de quien mira. */
+  .wa-mira { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 5%; align-items: end; padding: 30px 6% 0; }
+  .wa-llego { align-self: center; padding: 14px 18px 16px; border-radius: 6px 20px 20px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; color: #171126; font-size: clamp(17px, 1.6vw, 23px); font-weight: 900; line-height: 1.25; }
+  .bl-escena > .wa-llego > span { display: block; color: #171126; }
+  .bl-escena > .wa-llego > span + span { color: #5b4b6e; font-weight: 700; }
+  .wa-mira > .fig, .wa-mira > noscript > .fig { width: 100%; max-width: 250px; justify-self: center; }
+  .wa-mira > .bl-foto { grid-column: 2; grid-row: 1 / span 2; overflow: hidden; border: 9px solid #fff6e9; border-bottom: 0; border-radius: 34px 34px 0 0; background: #fff6e9; }
+  .wa-mira > .bl-foto > img { border-radius: 24px 24px 0 0; }
+  .wa-dos { position: relative; display: grid; grid-template-columns: .8fr 1fr 1fr 1.25fr; align-items: end; gap: 0 2%; padding: 12% 4% 24px; }
+  @media (min-width: 900px) { .wa-dos { grid-template-columns: .85fr 1.3fr 1.3fr 1.15fr; align-self: end; padding-block: 24px 30px; } .wa-dos > .wa-cel { aspect-ratio: 3 / 5; } }
+  .wa-dos > svg, .wa-dos > noscript > svg { width: 100%; height: auto; }
+  .wa-prueba > p { max-width: 34em; margin-top: 14px; font-size: clamp(19px, 1.7vw, 22px); line-height: 1.45; }
+  .wa-espera { fill: none; stroke: #cdbd9f; stroke-width: 5; stroke-dasharray: 15 11; }
+  @media (max-width: 560px) { .wa-fin { --ancho: min(16vw, 13svh); } .wa-fin > .bl-oro { width: 50vw; } .wa-mira { padding-inline: 5%; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .fila { animation: wa-entra .5s var(--llega) calc(var(--i) * 260ms) both; }
+    .viva .asoma { animation: wa-asoma .6s var(--rebote) calc(.7s + var(--i) * 140ms) both; }
+    .viva .baja { animation: wa-boton .3s ease-in-out .9s both; }
+    .viva .toca { animation: wa-toca 1.2s var(--llega) both; }
+    .viva .wa-gano { animation: wa-sale .5s var(--rebote) 2s both; }
+    .viva .wa-dos .wa-gano { animation-delay: .8s; }
+    .viva .salta { transform-origin: 50% 100%; animation: bl-salto .45s ease-in-out 1.3s 4; }
+  }
+  @keyframes wa-entra { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes wa-asoma { from { transform: translateY(110%); } }
+  @keyframes wa-boton { 50% { transform: translateY(8px); } }
+  @keyframes wa-toca { from { opacity: 0; transform: translate(90px, 120px); } }
+  @keyframes wa-sale { from { opacity: 0; transform: translateY(40%) scale(.6); } }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Hacé un sorteo en tu grupo de WhatsApp</h1>
+  <h1 lang="en">Run a giveaway in your WhatsApp group</h1>
+  <p>Mandás un enlace y todos lo ven a la vez, cada uno en su celular.</p>
+  <p lang="en">Send one link and everyone watches at once, each on their own phone.</p>
+  <div class="bl-gente wa-todos" aria-hidden="true">
+    <span class="extra sin-foto" style="--i:0"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+    <span class="wa-cel" style="--i:1"><img src="/juegos/portada/wheel.webp" width="640" height="360" alt=""><span class="wa-gano"><dibujo-persona nombre="Rosa"></dibujo-persona>Rosa Vargas</span></span>
+    <span style="--i:2"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="wa-cel" style="--i:3"><img src="/juegos/portada/wheel.webp" width="640" height="360" alt=""><span class="wa-gano"><dibujo-persona nombre="Rosa"></dibujo-persona>Rosa Vargas</span></span>
+    <span class="otra" style="--i:4"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="wa-cel otra" style="--i:5"><img src="/juegos/portada/wheel.webp" width="640" height="360" alt=""><span class="wa-gano"><dibujo-persona nombre="Rosa"></dibujo-persona>Rosa Vargas</span></span>
+    <span class="extra sin-foto" style="--i:6"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="celular"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Hacer mi sorteo</a><a lang="en">Start my draw</a>
+</section>
+
+<section class="bl-franja" id="desvio">
+  <p>¿Cada uno le regala a otro? Eso es un amigo secreto.</p>
+  <p lang="en">Does everyone give a gift to someone else? That is a Secret Santa.</p>
+  <a class="bl-boton" href="/blog/amigo-secreto">Ver esa guía</a><a lang="en">See that guide</a>
+</section>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Avisá en el grupo</h2>
+    <h2 lang="en">Tell the group</h2>
+    <p>Tocá lo amarillo, escribí lo tuyo y mandalo.</p>
+    <p lang="en">Tap the yellow parts, type yours and send it.</p>
+    <p class="bl-dato">Con todo escrito desde el principio, nadie duda después.</p>
+    <p lang="en">With everything in writing from the start, nobody has doubts later.</p>
+  </div>
+  <div class="bl-escena tarde wa-dice" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona>
+    <div class="bl-copiar" data-copiar>
+      <h3>El primer mensaje</h3>
+      <h3 lang="en">The first message</h3>
+      <p>Sorteo en el grupo: [premio]</p>
+      <p lang="en">Giveaway in our group: [prize]</p>
+      <p>Ganadores: [1]</p>
+      <p lang="en">Winners: [1]</p>
+      <p>Nos anotamos hasta el [día y hora]</p>
+      <p lang="en">Sign up until [day and time]</p>
+      <p>El sorteo es el [día y hora del sorteo]</p>
+      <p lang="en">The draw is on [draw day and time]</p>
+      <p>Participar es gratis. Para anotarte, copiá la lista de abajo, sumá tu nombre y mandala de nuevo.</p>
+      <p lang="en">It is free to join. To sign up, copy the list below, add your name and send it again.</p>
+      <button type="button" class="bl-boton" data-mandar>Mandar al grupo</button>
+      <button lang="en">Send to the group</button>
+      <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+      <p lang="en">Copied. Paste it in your group.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>La lista va sola, en otro mensaje</h2>
+    <h2 lang="en">The list goes in its own message</h2>
+    <p>Cada quien copia la última, suma su nombre y la manda de nuevo.</p>
+    <p lang="en">Each person copies the latest one, adds their name and sends it again.</p>
+    <p class="bl-dato">Sin título arriba y sin dibujitos. Con nombre y apellido alcanza. El teléfono, nunca.</p>
+    <p lang="en">No title on top and no emoji. First and last name are enough. Never the phone number.</p>
+    <p class="bl-dato">¿A alguien le cuesta copiar? Que escriba solo su nombre y lo sumás vos.</p>
+    <p lang="en">Is copying hard for someone? They can just write their name, and you add it.</p>
+    <p class="bl-dato">¿Dos la mandaron a la vez? Juntá los nombres en una sola.</p>
+    <p lang="en">Did two people send it at once? Put the names together in one list.</p>
+    <div class="wa-mandar"><a class="bl-boton" href="https://wa.me/?text=1.%20%0A2.%20%0A3.%20%0A4.%20%0A5.%20%0A6.%20%0A7.%20%0A8.%20%0A9.%20%0A10.%20" target="_blank" rel="noopener">Abrir la lista en WhatsApp</a></div><div lang="en"><a class="bl-boton" href="https://wa.me/?text=1.%20%0A2.%20%0A3.%20%0A4.%20%0A5.%20%0A6.%20%0A7.%20%0A8.%20%0A9.%20%0A10.%20" target="_blank" rel="noopener">Open the list in WhatsApp</a></div>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="60" y="34" width="360" height="352" rx="24"/><rect class="v" x="60" y="20" width="360" height="352" rx="24"/>
+      <g class="fila" style="--i:0"><text x="86" y="78">1.</text><dibujo-persona nombre="Ana" x="116" y="40" width="58" height="58"></dibujo-persona><text x="190" y="78">Ana Quispe</text></g>
+      <g class="fila" style="--i:1"><text x="86" y="144">2.</text><dibujo-persona nombre="Hugo" x="116" y="106" width="58" height="58"></dibujo-persona><text x="190" y="144">Hugo Rojas</text></g>
+      <g class="fila" style="--i:2"><text x="86" y="210">3.</text><dibujo-persona nombre="Inés" x="116" y="172" width="58" height="58"></dibujo-persona><text x="190" y="210">Inés Vargas</text><text lang="en">Ines Vargas</text></g>
+      <text x="86" y="276">4.</text><rect class="wa-espera" x="122" y="248" width="264" height="42" rx="13"/>
+      <text x="86" y="342">5.</text><rect class="wa-espera" x="122" y="314" width="264" height="42" rx="13"/>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Copiá la última lista y pegala</h2>
+    <h2 lang="en">Copy the latest list and paste it</h2>
+    <p>En Tinkazo tocá <b>Traé a tu gente</b> y después <b>Pegar</b>. Los números de adelante se van solos.</p>
+    <p lang="en">In Tinkazo, tap <b>Bring your people</b>, then <b>Paste</b>. The numbers in front go away on their own.</p>
+    <p class="bl-dato">Si el celular te pregunta si puede pegar, decile que sí.</p>
+    <p lang="en">If your phone asks for permission to paste, say yes.</p>
+    <p class="bl-dato">Vos entrás con Google. Tu grupo no necesita cuenta.</p>
+    <p lang="en">You sign in with Google. Your group needs no account.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Hacer mi sorteo</a><a lang="en">Start my draw</a>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="tec-canto" x="36" y="36" width="408" height="74" rx="18"/>
+      <g class="baja"><rect class="tec" x="36" y="24" width="408" height="74" rx="18"/><text x="240" y="70" text-anchor="middle" style="font-size:27px">Traé a tu gente</text><text lang="en">Bring your people</text></g>
+      <rect class="canto" x="120" y="148" width="240" height="64" rx="18"/><rect class="v" x="120" y="138" width="240" height="64" rx="18"/><text x="240" y="179" text-anchor="middle">Pegar</text><text lang="en">Paste</text>
+      <g class="asoma" style="--i:0"><dibujo-persona nombre="Ana" x="20" y="256" width="144" height="144"></dibujo-persona></g>
+      <g class="asoma" style="--i:1"><dibujo-persona nombre="Hugo" x="168" y="256" width="144" height="144"></dibujo-persona></g>
+      <g class="asoma" style="--i:2"><dibujo-persona nombre="Inés" x="316" y="256" width="144" height="144"></dibujo-persona></g>
+      <g class="toca"><dibujo-cosa cual="mano" x="352" y="60" width="112" height="112"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-4">
+  <div>
+    <span class="bl-n">4</span>
+    <h2>Mandá el enlace antes de sortear</h2>
+    <h2 lang="en">Send the link before you draw</h2>
+    <p>En <b>Tu gente</b> tocá <b>Que lo vean en su celular</b> y después <b>Mandar al grupo</b>. Cada quien entra, busca su nombre y se queda mirando.</p>
+    <p lang="en">In <b>Your people</b>, tap <b>Let them watch on their phone</b>, then <b>Send to the group</b>. Each person comes in, finds their name and stays to watch.</p>
+    <p class="bl-dato">En el celular, <b>Tu gente</b> es el botón con el número de personas.</p>
+    <p lang="en">On a phone, <b>Your people</b> is the button with the number of people.</p>
+    <p class="bl-dato">¿Falta alguien? Sumalo ahora, porque al sortear la lista se cierra.</p>
+    <p lang="en">Is someone missing? Add them now, because the list closes when you draw.</p>
+  </div>
+  <div class="bl-escena rosa wa-mira" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <p class="wa-llego fila" style="--i:0" aria-hidden="true"><span>Mirá el sorteo en vivo</span><span lang="en">Watch the draw live</span><span>tinkazo.app</span></p>
+    <figure class="bl-foto"><img src="/blog/sorteo-en-vivo-en-el-celular.webp" srcset="/blog/sorteo-en-vivo-en-el-celular-640.webp 640w, /blog/sorteo-en-vivo-en-el-celular.webp 1200w" sizes="(max-width: 899px) 46vw, 300px" width="1200" height="2100" loading="lazy" decoding="async" alt="Un celular que dice Hola, Omar, mientras espera el sorteo en vivo"></figure>
+    <figure lang="en"><img src="/blog/live-draw-on-a-phone.webp" srcset="/blog/live-draw-on-a-phone-640.webp 640w, /blog/live-draw-on-a-phone.webp 1200w" sizes="(max-width: 899px) 46vw, 300px" width="1200" height="2100" loading="lazy" decoding="async" alt="A phone that says Hi, Omar while it waits for the live draw"></figure>
+    <dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-5">
+  <div>
+    <span class="bl-n">5</span>
+    <h2>Sorteá, y lo ven todos a la vez</h2>
+    <h2 lang="en">Draw, and everyone sees it at once</h2>
+    <p>Elegí un juego y tocá <b>Sortear</b>. Corre en todos los celulares al mismo tiempo, y a quien gana le avisa el suyo.</p>
+    <p lang="en">Pick a game and tap <b>Draw</b>. It runs on every phone at the same time, and the winner's own phone tells them.</p>
+    <p>Al final tocá <b>Compartir</b> y después <b>Mandar</b>. Al grupo le llega la foto de quién ganó, con el enlace para comprobarlo. En la compu, pegá la foto cuando Tinkazo te lo pida.</p>
+    <p lang="en">At the end tap <b>Share</b>, then <b>Send</b>. The group gets a picture of who won, with the link to check it. On a computer, paste the picture when Tinkazo asks.</p>
+    <p class="bl-dato">No cierres Tinkazo hasta el final: es lo que lleva el sorteo a los celulares.</p>
+    <p lang="en">Do not close Tinkazo until the end: it is what takes the draw to every phone.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <div class="wa-dos"><dibujo-persona nombre="Sara"></dibujo-persona><span class="wa-cel"><img src="/juegos/portada/wheel.webp" width="640" height="360" loading="lazy" decoding="async" alt=""><span class="wa-gano"><dibujo-persona nombre="Rosa"></dibujo-persona>Rosa Vargas</span></span><span class="wa-cel"><img src="/juegos/portada/wheel.webp" width="640" height="360" loading="lazy" decoding="async" alt=""><span class="wa-gano"><dibujo-persona nombre="Rosa"></dibujo-persona>Rosa Vargas</span></span><dibujo-persona class="salta" nombre="Rosa" gesto="gana" premio="canasta"></dibujo-persona></div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-6">
+  <div>
+    <span class="bl-n">6</span>
+    <h2>Avisale a quien ganó</h2>
+    <h2 lang="en">Tell the winner</h2>
+    <p>En Tinkazo tocá <b>Más</b> y después <b>WhatsApp</b>. Sale escrito, con su premio y el enlace.</p>
+    <p lang="en">In Tinkazo, tap <b>More</b>, then <b>WhatsApp</b>. It comes ready, with their prize and the link.</p>
+    <p>¿Lo hiciste a mano? Mandale este.</p>
+    <p lang="en">Did you do it by hand? Send this one.</p>
+    <p class="bl-dato">A quien gana nunca se le pide dinero ni un código.</p>
+    <p lang="en">Never ask a winner for money or a code.</p>
+  </div>
+  <div class="bl-escena selva wa-dice" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <dibujo-persona nombre="Rosa" gesto="gana" premio="canasta" class="wa-oro"></dibujo-persona>
+    <div class="bl-copiar" data-copiar>
+      <h3>Para quien ganó</h3>
+      <h3 lang="en">For the winner</h3>
+      <p>Hola, [nombre]. Ganaste [premio] en el sorteo del grupo.</p>
+      <p lang="en">Hi, [name]. You won [prize] in our group giveaway.</p>
+      <p>Te lo guardo hasta el [último día]. No tenés que pagar nada ni pasarme ningún código.</p>
+      <p lang="en">I will keep it for you until [last day]. You do not have to pay anything or send me any code.</p>
+      <button type="button" class="bl-boton" data-mandar>Mandar</button>
+      <button lang="en">Send</button>
+      <p class="bl-copiado" hidden>Copiado. Pegalo en su chat.</p>
+      <p lang="en">Copied. Paste it in their chat.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-dudas wa-prueba" id="prueba">
+  <h2>Probamos pegar listas de WhatsApp</h2>
+  <h2 lang="en">We tried pasting WhatsApp lists</h2>
+  <p>Con nombres inventados, el 22 de diciembre de 2026. Esto pasa con cada una.</p>
+  <p lang="en">With made-up names, on December 22, 2026. This is what happens with each one.</p>
+  <ul>
+    <li><dibujo-cosa cual="lista"></dibujo-cosa><h3>1. Ana, 2. Hugo, 3. Inés</h3><h3 lang="en">1. Ana, 2. Hugo, 3. Ines</h3>
+      <p>Entran los nombres y los números se van solos. Los lugares vacíos, también.</p><p lang="en">The names go in and the numbers go away. Empty spots too.</p></li>
+    <li><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Un título arriba de la lista</h3><h3 lang="en">A title on top of the list</h3>
+      <p>Entra como si fuera una persona. Tinkazo te avisa y lo borrás.</p><p lang="en">It goes in as if it were a person. Tinkazo tells you, and you delete it.</p></li>
+    <li><svg viewBox="0 0 100 100" aria-hidden="true"><dibujo-persona nombre="Ana" x="-4" y="10" width="68" height="68"></dibujo-persona><dibujo-persona nombre="Ana" x="36" y="26" width="68" height="68"></dibujo-persona></svg><h3>Ana Quispe y Ana Quispe con un dibujito</h3><h3 lang="en">Ana Quispe and Ana Quispe with an emoji</h3>
+      <p>Cuentan como dos personas. Dejá una sola.</p><p lang="en">They count as two people. Keep just one.</p></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Muchos mensajes copiados juntos</h3><h3 lang="en">Many messages copied together</h3>
+      <p>Vienen con la hora y no sirven. Copiá solo la última lista.</p><p lang="en">They come with the time and do not work. Copy only the latest list.</p></li>
+  </ul>
+</section>
+
+<section class="bl-mundo" data-escena id="cierre">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Tu grupo ya está esperando</h2>
+  <h2 lang="en">Your group is waiting</h2>
+  <p>Pegá la lista, mandá el enlace y a sortear.</p>
+  <p lang="en">Paste the list, send the link and draw.</p>
+  <div class="bl-gente wa-fin" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span style="--i:2"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="bl-oro" style="--i:3"><dibujo-persona nombre="Rosa" gesto="gana" premio="canasta"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span class="otra" style="--i:4"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:5"><dibujo-persona nombre="Omar"></dibujo-persona></span>
+    <span class="extra" style="--i:6"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Hacer mi sorteo</a><a lang="en">Start my draw</a>
+</section>
+
+<section class="bl-dudas" id="dudas">
+  <h2>Lo que preguntan en el grupo</h2>
+  <h2 lang="en">What the group will ask</h2>
+  <ul>
+    <li><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Tinkazo entra a mi WhatsApp?</h3><h3 lang="en">Does Tinkazo get into my WhatsApp?</h3>
+      <p>No. No lee tu grupo ni te pide escanear nada. La lista la pegás vos.</p><p lang="en">No. It does not read your group or ask you to scan anything. You paste the list.</p></li>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Quién ve los nombres?</h3><h3 lang="en">Who sees the names?</h3>
+      <p>Quien tenga el enlace. Al final, volvé a <b>Que lo vean en su celular</b> y tocá <b>Terminar el en vivo</b>. Así esa lista se borra. La del resultado queda, para poder comprobarlo.</p><p lang="en">Whoever has the link. When you are done, go back to <b>Let them watch on their phone</b> and tap <b>End the live view</b>. That deletes the list. The one with the result stays, so it can be checked.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Quien organiza puede hacer trampa?</h3><h3 lang="en">Can the organizer cheat?</h3>
+      <p>Elegir quién gana, no puede. Dejar a alguien afuera o sortear dos veces, sí. Por eso el enlace va antes: todos ven la lista y el sorteo que vale.</p><p lang="en">They cannot choose who wins. They could leave someone out or draw twice. That is why the link goes first: everyone sees the list and the draw that counts.</p></li>
+    <li><img class="jug" src="/premios/bolsa.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y si no quiero usar ninguna página?</h3><h3 lang="en">What if I don't want to use any website?</h3>
+      <p>En una videollamada del grupo entran hasta 32 personas. Mostrá los papelitos, mezclalos en una bolsa y sacá uno a la vista.</p><p lang="en">A group video call fits up to 32 people. Show the slips of paper, mix them in a bag and pull one out on camera.</p></li>
+    <li><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Cuánto cuesta?</h3><h3 lang="en">How much does it cost?</h3>
+      <p>Participar es gratis, siempre. Quien organiza tiene sorteos gratis cada mes.</p><p lang="en">Joining is always free. Organizers get free draws every month.</p>
+      <a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>Miramos la ayuda de WhatsApp el 22 de diciembre de 2026. WhatsApp y Tinkazo son de equipos distintos.</p>
+    <p lang="en">We checked WhatsApp's help pages on December 22, 2026. WhatsApp and Tinkazo are made by different teams.</p>
+    <a class="bl-boton" href="https://faq.whatsapp.com/694650704942053/?cms_platform=android" target="_blank" rel="noopener">Ver la ayuda de WhatsApp</a><a lang="en">See WhatsApp's help page</a>
+  </div>
+  <div class="bl-fuente">
+    <p>¿Querés saber qué hay detrás? La lista se cierra antes de que exista el número que decide, y ese número es público.</p>
+    <p lang="en">Want to know what is behind it? The list closes before the number that decides even exists, and that number is public.</p>
+    <a class="bl-boton" href="/como-funciona.html">Cómo funciona</a><a lang="en">How it works</a>
+  </div>
+</section>

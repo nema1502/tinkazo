@@ -6,7 +6,7 @@ import { contraste, numero } from "../ayuda-de-pruebas-color";
 import { separaElPelo } from "../ayuda-de-pruebas-figura";
 import { AIRE_DEL_LUGAR } from "../personajes/tonos";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
-import { conElEnlaceAlBlog } from "../blog/en-el-build";
+import { conElEnlaceAlBlog, conLasGuias, leerElBlog, PAGINAS_CON_GUIAS } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
 import { TEXTOS_COSTOS } from "../costos-textos";
 import { T } from "../i18n";
@@ -51,6 +51,18 @@ describe("los premios de la portada", () => {
     for (const i of imagenes) expect([i.getAttribute("href"), /^[a-z0-9-]+\.webp\?v=\w+$/.test(i.getAttribute("data-dibujo") ?? i.getAttribute("data-icono") ?? "")]).toEqual([null, true]);
     // Cada uno tiene debajo su silueta y arriba la caja que se mira para traerlo.
     for (const i of imagenes) expect(i.closest(".s-premio, .s-lleva, .s-icono")?.querySelector(".pv-silueta")).not.toBeNull();
+  });
+});
+
+describe("las guías del blog", () => {
+  it.each(Object.keys(PAGINAS_CON_GUIAS))("%s las muestra antes de su última pantalla, con la página armada de verdad", (pagina) => {
+    const [una] = leerElBlog(process.cwd()).filter((e) => e.ruta === "luma");
+    if (!una) throw new Error("falta la guía de Luma");
+    const doc = leer(conLasGuias(nueva(`${pagina}.html`), pagina, [{ ...una, desde: [pagina] }])), guias = doc.querySelectorAll(".s-guias");
+    expect(guias).toHaveLength(1);
+    expect(guias[0]?.querySelectorAll('a[href="/blog/luma"], a[href="/en/blog/luma"]')).toHaveLength(2);
+    // En la portada va adentro de su parte: la herramienta comparte la página y no las muestra.
+    if (pagina === "index") expect([guias[0]?.closest(".s-portada") !== null, guias[0]?.nextElementSibling?.classList.contains("s-cierre")]).toEqual([true, true]);
   });
 });
 

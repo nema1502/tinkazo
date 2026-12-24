@@ -1,0 +1,406 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/premios-para-sorteos-portada.jpg",
+  "mundo": "trompo",
+  "desde": ["index", "sorteo-para-eventos", "sorteo-en-clase"],
+  "hermanas": ["sorteo-en-una-fiesta"],
+  "es": {
+    "titulo": "Ideas de premios para sorteos: 52 con dibujo y 16 gratis",
+    "descripcion": "Elegí según dónde es y cuánto querés gastar: fiesta, trabajo, negocio, clase o Navidad. Con 16 vales para imprimir y cuántos premios llevar.",
+    "nombre": "Ideas de premios para tu sorteo",
+    "resumen": "Tocá dónde es y cuánto querés gastar. Y 16 vales que no cuestan nada.",
+    "imagen": "/blog/premios-para-sorteos.jpg"
+  },
+  "en": {
+    "ruta": "door-prize-ideas",
+    "titulo": "Door prize ideas: 52 with pictures, plus 16 that are free",
+    "descripcion": "Pick by place and budget: party, office, shop, class or Christmas. With 16 printable vouchers that cost nothing and how many prizes to bring.",
+    "nombre": "Door prize ideas for any party",
+    "resumen": "Tap where it is and how much to spend. Plus 16 vouchers that cost nothing.",
+    "imagen": "/blog/premios-para-sorteos-en.jpg"
+  }
+}
+</script>
+<style>
+  .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+  /* La vidriera: cada juguete en su repisa, alrededor de la llama que trae otro. */
+  .bl-gente.pr-vidriera { --en-la-portada: 156px; position: relative; width: min(1560px, 100%); min-height: calc(var(--ancho) * 1.9); }
+  .pr-aire > span { --x: 50%; --y: .1; --m: 1.2; position: absolute; left: var(--x); bottom: calc(var(--ancho) * var(--y) + 14px); width: calc(var(--ancho) * var(--m)); margin-left: calc(var(--ancho) * var(--m) / -2); }
+  .pr-aire > span::before { content: ""; position: absolute; left: 3%; right: 3%; bottom: -7px; height: 13px; border-radius: 7px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; }
+  .pr-aire .jug { position: relative; }
+  .pr-aire > .peluche, .pr-aire > .pelota, .pr-aire > .consola { display: none; }
+  .pr-aire > .canasta { --x: 15%; --y: .35; --m: 1.15; }
+  .pr-aire > .bici { --x: 84%; --y: .35; --m: 1.3; }
+  @media (max-width: 639px) and (min-height: 740px) {
+    .bl-gente.pr-vidriera { min-height: calc(var(--ancho) * 2.6); }
+    .pr-aire > .peluche, .pr-aire > .pelota { display: block; }
+    .pr-aire > .canasta { --y: .05; } .pr-aire > .bici { --y: .05; }
+    .pr-aire > .peluche { --x: 17%; --y: 1.42; --m: 1.05; }
+    .pr-aire > .pelota { --x: 84%; --y: 1.55; --m: .9; }
+  }
+  @media (min-width: 640px) {
+    .pr-aire > span { display: block !important; }
+    .bl-gente.pr-vidriera { min-height: calc(var(--ancho) * 2.9); }
+    .pr-aire > .canasta { --x: 14%; --y: 1.75; --m: 1.35; }
+    .pr-aire > .peluche { --x: 9%; --y: .1; --m: 1.2; }
+    .pr-aire > .pelota { --x: 47%; --y: 2; --m: .85; }
+    .pr-aire > .bici { --x: 85%; --y: 1.65; --m: 1.55; }
+    .pr-aire > .consola { --x: 90%; --y: .1; --m: 1.2; }
+  }
+  @media (min-width: 900px) {
+    .bl-gente.pr-vidriera { min-height: calc(var(--ancho) * 1.7); }
+    .pr-aire > .canasta { --x: 9%; --y: 1.75; --m: 1.4; }
+    .pr-aire > .peluche { --x: 14%; --y: .1; --m: 1.3; }
+    .pr-aire > .bici { --x: 85%; --y: .1; --m: 1.65; }
+    .pr-aire > .pelota { --x: 95%; --y: 3.05; --m: .9; }
+    .pr-aire > .consola { --x: 92%; --y: 1.75; --m: 1.25; }
+  }
+  @media (min-width: 900px) and (max-width: 1239px) { .pr-aire > .pelota { display: none !important; } .pr-aire > .consola { --x: 89%; } }
+  /* Las dos preguntas. Lo hace solo la hoja de estilos: lo que no va se esconde con :has(), y en un navegador viejo quedan los 52 a la vista. */
+  .bl-sec fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+  .bl-sec fieldset + fieldset { margin-top: 26px; }
+  .bl-sec legend { padding: 0; }
+  .bl-sec legend h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; }
+  .bl-sec legend h3 { font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+  .pr-teclas { display: flex; flex-wrap: wrap; gap: 14px 10px; margin-top: 16px; }
+  .pr-tecla { position: relative; display: inline-flex; }
+  .pr-tecla input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .pr-tecla label { display: inline-flex; align-items: center; min-height: 50px; padding: 6px 18px; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 18px; font-weight: 800; transition: transform 80ms linear, box-shadow 80ms linear; }
+  .pr-tecla input:checked + label { background: #6c4ce0; color: #fff; box-shadow: 0 1px 0 #3f2a93; transform: translateY(4px); }
+  .pr-tecla input:focus-visible + label { outline: 4px solid var(--ink); outline-offset: 4px; }
+  .bl-sec > .pr-chico { max-width: 40em; margin-top: 22px; font-size: 18px; }
+  .pr-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 20px 16px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .pr-lista > li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 14px 20px; border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); text-align: center; }
+  .pr-lista .jug { width: min(100%, 136px); transition: transform .3s var(--rebote); }
+  .pr-lista b { font-size: 21px; font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+  .pr-lista span { color: var(--ink2); font-size: 16px; line-height: 1.34; }
+  .bl-sec:has(#d-fiesta:checked) .pr-lista > :not([data-donde~="fiesta"]),
+  .bl-sec:has(#d-trabajo:checked) .pr-lista > :not([data-donde~="trabajo"]),
+  .bl-sec:has(#d-negocio:checked) .pr-lista > :not([data-donde~="negocio"]),
+  .bl-sec:has(#d-evento:checked) .pr-lista > :not([data-donde~="evento"]),
+  .bl-sec:has(#d-clase:checked) .pr-lista > :not([data-donde~="clase"]),
+  .bl-sec:has(#d-navidad:checked) .pr-lista > :not([data-donde~="navidad"]),
+  .bl-sec:has(#g-0:checked) .pr-lista > :not([data-gasto~="0"]),
+  .bl-sec:has(#g-1:checked) .pr-lista > :not([data-gasto~="1"]),
+  .bl-sec:has(#g-2:checked) .pr-lista > :not([data-gasto~="2"]),
+  .bl-sec:has(#g-3:checked) .pr-lista > :not([data-gasto~="3"]) { display: none; }
+  /* Los vales: papel con el tema claro y con el oscuro, para que se vea lo que sale de la impresora. */
+  .pr-vales > .bl-boton { margin-top: 24px; }
+  .pr-vales > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 20px 16px; margin: 28px 0 0; padding: 0; list-style: none; }
+  .pr-vales li { --tinta: #e93d9c; display: grid; grid-template-columns: 33% minmax(0, 1fr); min-height: 214px; border-radius: 20px; background: #fff; color: #191919; box-shadow: 0 7px 0 color-mix(in srgb, var(--tinta) 62%, #171126); overflow: hidden; }
+  .pr-vales li:nth-child(4n + 2) { --tinta: #00a896; } .pr-vales li:nth-child(4n + 3) { --tinta: #6c4ce0; } .pr-vales li:nth-child(4n) { --tinta: #ff7a1a; }
+  .pr-dibujo { display: grid; place-items: center; padding: 8px; background: color-mix(in srgb, var(--tinta) 30%, #fff); border-right: 4px dotted #fff; }
+  .pr-dicho { display: flex; flex-direction: column; padding: 16px 14px 12px; }
+  .pr-dicho b { font-size: 20px; font-weight: 900; letter-spacing: -.02em; line-height: 1.16; text-wrap: balance; }
+  .pr-lineas { display: grid; gap: 10px; margin-top: auto; padding-top: 12px; }
+  .pr-lineas > span { display: flex; align-items: flex-end; gap: 8px; font-size: 14px; font-weight: 700; }
+  .pr-lineas > span::after { content: ""; flex: 1; border-bottom: 2px solid #191919; }
+  .pr-dicho small { margin-top: 8px; color: #4b4437; font-size: 14px; font-weight: 800; text-align: right; }
+  .pr-cuenta :is(th, td) { padding-inline: 8px; text-align: center; overflow-wrap: normal; }
+  .pr-cuenta td { font-size: 26px; font-weight: 900; }
+  /* La silueta que espera a la imagen no es la de esta pose: sin ella no asoma nada al lado de quien gana. */
+  .bl-oro .fig > path { display: none; }
+  /* Los cuatro juegos, de verdad. */
+  .pr-juegos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; }
+  .pr-juegos img { display: block; width: 100%; height: auto; border-radius: 16px; }
+  .pr-juegos figcaption { grid-column: 1 / -1; color: var(--ink2); font-size: 17px; line-height: 1.4; }
+  @media (hover: hover) { .pr-lista > li:hover .jug { transform: rotate(-5deg) scale(1.1); } }
+  @media (max-width: 899px) { .bl-paso > .pr-juegos { order: -1; padding-bottom: 0 !important; } }
+  @media (min-width: 900px) { .bl-paso:nth-of-type(odd) > .pr-juegos { order: -1; } }
+  @media (max-width: 560px) {
+    .pr-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; } .pr-lista > li { padding: 12px 10px 16px; } .pr-lista .jug { width: 104px; }
+    .pr-vales > .bl-boton { width: 100%; }
+    /* En el celular el vale es su dibujo y lo que dice. Los renglones para escribir salen en el papel. */
+    .pr-vales > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; } .pr-vales li { grid-template-columns: minmax(0, 1fr); grid-template-rows: 116px 1fr; min-height: 0; }
+    .pr-dibujo { border-right: 0; border-bottom: 4px dotted #fff; } .pr-dibujo .jug { width: 96px; } .pr-dicho { padding: 12px 10px 16px; text-align: center; } .pr-dicho b { font-size: 18px; } .pr-lineas, .pr-dicho small { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .pr-aire .jug { animation: pr-cae .8s cubic-bezier(.3, 1.25, .5, 1) calc(.5s + var(--i) * 260ms) both; }
+    .viva .pr-vidriera > span:not(.bl-llama) { animation-delay: calc(1.5s + var(--i) * 120ms); }
+    .bl-escena g { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .caja { animation: pr-regalo 1s cubic-bezier(.3, 1.4, .5, 1) .5s both; }
+    .viva .sube { animation: pr-sube .5s var(--rebote) calc(.2s + var(--i) * 280ms) both; }
+    .viva .grande { animation: pr-sube .7s var(--rebote) 1.1s both, pr-baila .5s ease-in-out 1.9s 5; }
+    .viva .mira .ll-cuerpo { animation: bl-salto .5s ease-in-out 2s 3; }
+  }
+  @keyframes pr-cae { from { transform: translateY(-100vh) rotate(-24deg); } }
+  @keyframes pr-regalo { from { opacity: 0; transform: translateY(-190px) rotate(-16deg); } }
+  @keyframes pr-sube { from { opacity: 0; transform: translateY(60px) scale(.5); } }
+  @keyframes pr-baila { 50% { transform: translateY(-5%) rotate(2deg); } }
+  /* Al imprimir sale una sola cosa: los 16 vales, ocho por hoja. Entran en A4 y en carta. */
+  @page { margin: 10mm; }
+  @media print {
+    html, body, .blog { margin: 0 !important; padding: 0 !important; max-width: none !important; min-height: 0 !important; background: #fff !important; }
+    body > :not(main), .blog > :not(.pr-vales), .pr-vales > :not(ul) { display: none !important; }
+    .pr-vales { width: 100%; margin: 0; }
+    .pr-vales > ul { grid-template-columns: 1fr 1fr; gap: 0; margin: 0; }
+    .pr-vales li { grid-template-columns: 34% minmax(0, 1fr); grid-template-rows: none; height: 63mm; min-height: 0; border: .3mm dashed #777; border-radius: 0; box-shadow: none; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pr-dibujo { border-right: 1mm dotted #fff; border-bottom: 0; } .pr-dibujo .jug { width: 100%; }
+    .pr-dicho { padding: 5mm 4mm 3mm; text-align: left; } .pr-dicho b { font-size: 15pt; } .pr-lineas { display: grid; } .pr-lineas > span { font-size: 10pt; } .pr-dicho small { display: block; font-size: 8pt; }
+  }
+  /* Las orejas de la llama, que festeja en el aire, no tocan el texto. */
+  @media (min-width: 640px) and (max-width: 899px) { #cierre > .bl-gente { padding-top: 64px; } }
+  /* En la compu la fila sobra a los lados de la tecla: una repisa la sostiene entera. */
+  @media (min-width: 900px) {
+    #cierre > .bl-gente { position: relative; clip-path: inset(-500px -100vw -20px); }
+    #cierre > .bl-gente::after { content: ""; position: absolute; z-index: 2; left: -18px; right: -18px; bottom: -8px; height: 13px; border-radius: 7px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; }
+  }
+  /* Con muy poco alto, como el zoom al 200 por ciento en una laptop o un celular acostado, la tecla se ve sin bajar. */
+  @media (max-height: 480px) { .bl-gente.pr-vidriera { min-height: calc(var(--ancho) * 1.65); } .pr-aire > :is(.peluche, .pelota, .consola) { display: none !important; } .pr-aire > .canasta { --x: 14%; --y: .1; --m: 1.2; } .pr-aire > .bici { --x: 85%; --y: .1; --m: 1.4; } }
+  /* Con la cara de antes, en un celular corto se achican las letras y la tecla queda en un renglon: asi se ve sin bajar. */
+  @media (max-width: 389px) and (max-height: 700px) { body:not(.sitio) .viva h1 { font-size: 30px; } body:not(.sitio) .viva > p { font-size: 17px; } body:not(.sitio) .viva > .bl-tecla { min-height: 64px; padding-inline: 10px; font-size: 21px; } }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Ideas de premios para tu sorteo</h1>
+  <h1 lang="en">Door prize ideas for any party</h1>
+  <p>Decí dónde es y cuánto querés gastar. Son 52, y 16 más que no cuestan nada.</p>
+  <p lang="en">Say where it is and how much you want to spend. There are 52, plus 16 more that cost nothing.</p>
+  <div class="bl-gente pr-vidriera" aria-hidden="true">
+    <div class="pr-aire">
+      <span class="canasta" style="--i:0"><img class="jug" src="/premios/canasta.webp" width="256" height="256" alt=""></span>
+      <span class="bici" style="--i:1"><img class="jug" src="/premios/bici.webp" width="256" height="256" alt=""></span>
+      <span class="peluche" style="--i:2"><img class="jug" src="/premios/peluche.webp" width="256" height="256" alt=""></span>
+      <span class="consola" style="--i:3"><img class="jug" src="/premios/consola.webp" width="256" height="256" alt=""></span>
+      <span class="pelota" style="--i:4"><img class="jug" src="/premios/pelota.webp" width="256" height="256" alt=""></span>
+    </div>
+    <span class="otra" style="--i:0"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="sorpresa" class="carga"></dibujo-cosa></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" href="#premios">Ver los premios</a><a lang="en">See the prizes</a>
+</section>
+
+<section class="bl-sec" id="premios">
+  <fieldset>
+    <legend><h2>¿Dónde es el sorteo?</h2><h2 lang="en">Where is the draw?</h2></legend>
+    <div class="pr-teclas">
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-todos" checked><label for="d-todos">Todos</label><label lang="en">All</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-fiesta"><label for="d-fiesta">Fiesta</label><label lang="en">Party</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-trabajo"><label for="d-trabajo">Trabajo</label><label lang="en">Work</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-negocio"><label for="d-negocio">Negocio</label><label lang="en">Shop</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-evento"><label for="d-evento">Evento</label><label lang="en">Event</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-clase"><label for="d-clase">Clase</label><label lang="en">Class</label></span>
+      <span class="pr-tecla"><input type="radio" name="donde" id="d-navidad"><label for="d-navidad">Navidad</label><label lang="en">Christmas</label></span>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend><h3>¿Cuánto querés gastar?</h3><h3 lang="en">How much do you want to spend?</h3></legend>
+    <div class="pr-teclas">
+      <span class="pr-tecla"><input type="radio" name="gasto" id="g-todo" checked><label for="g-todo">Da igual</label><label lang="en">Any amount</label></span>
+      <span class="pr-tecla"><input type="radio" name="gasto" id="g-0"><label for="g-0">Nada</label><label lang="en">Nothing</label></span>
+      <span class="pr-tecla"><input type="radio" name="gasto" id="g-1"><label for="g-1">Poco</label><label lang="en">A little</label></span>
+      <span class="pr-tecla"><input type="radio" name="gasto" id="g-2"><label for="g-2">Algo más</label><label lang="en">A bit more</label></span>
+      <span class="pr-tecla"><input type="radio" name="gasto" id="g-3"><label for="g-3">Uno grande</label><label lang="en">A big one</label></span>
+    </div>
+  </fieldset>
+  <p class="pr-chico">Nada quiere decir que no comprás nada: un favor, un descuento o un lugar en tu próximo evento.</p>
+  <p lang="en">Nothing means you buy nothing: a favor, a discount or a spot at your next event.</p>
+  <ul class="pr-lista">
+    <li data-donde="fiesta trabajo negocio evento clase navidad" data-gasto="0 1 2 3"><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Vale</b><b lang="en">Gift card</b><span>Por lo que vos quieras. Hasta por un favor.</span><span lang="en">For anything you like. Even a favor.</span></li>
+    <li data-donde="fiesta clase navidad trabajo" data-gasto="0 1"><img class="jug" src="/premios/sorpresa.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Sorpresa</b><b lang="en">Surprise</b><span>Nadie sabe qué hay adentro. Vos sí.</span><span lang="en">Nobody knows what is inside. You do.</span></li>
+    <li data-donde="evento clase" data-gasto="0"><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Pase VIP</b><b lang="en">VIP pass</b><span>El mejor asiento. No te cuesta nada.</span><span lang="en">The best seat. It costs you nothing.</span></li>
+    <li data-donde="evento trabajo clase" data-gasto="0"><img class="jug" src="/premios/mentoria.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Mentoría</b><b lang="en">Mentoring</b><span>Una hora con alguien que sabe mucho.</span><span lang="en">One hour with someone who knows a lot.</span></li>
+    <li data-donde="evento clase negocio" data-gasto="0"><img class="jug" src="/premios/foto.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Foto con alguien</b><b lang="en">Photo with someone</b><span>Con quien vino a dar la charla.</span><span lang="en">With the guest speaker.</span></li>
+    <li data-donde="negocio evento" data-gasto="0"><img class="jug" src="/premios/descuento.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Descuento</b><b lang="en">Discount</b><span>En tu negocio. Trae a la persona de vuelta.</span><span lang="en">At your shop. It brings people back.</span></li>
+    <li data-donde="evento fiesta negocio" data-gasto="0 2"><img class="jug" src="/premios/entrada.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Entrada</b><b lang="en">Show pass</b><span>Un concierto, un partido o tu próximo evento.</span><span lang="en">A show, a match or your next event.</span></li>
+    <li data-donde="evento trabajo clase" data-gasto="0 2"><img class="jug" src="/premios/curso.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Curso</b><b lang="en">Course</b><span>De cocina, de inglés o de lo que enseñás.</span><span lang="en">Cooking, English or whatever you teach.</span></li>
+    <li data-donde="fiesta trabajo clase navidad negocio" data-gasto="1"><img class="jug" src="/premios/chocolate.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Chocolates</b><b lang="en">Chocolates</b><span>Le gustan a casi todos. Preguntá por las alergias.</span><span lang="en">Almost everyone likes them. Ask about allergies.</span></li>
+    <li data-donde="trabajo negocio evento navidad" data-gasto="1"><img class="jug" src="/premios/taza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Taza</b><b lang="en">Mug</b><span>Con una frase que solo tu grupo entiende.</span><span lang="en">With a joke only your group gets.</span></li>
+    <li data-donde="fiesta navidad trabajo" data-gasto="1"><img class="jug" src="/premios/medias.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Medias</b><b lang="en">Socks</b><span>Con un dibujo divertido. Le quedan a casi todos.</span><span lang="en">With a fun pattern. They fit almost anyone.</span></li>
+    <li data-donde="trabajo fiesta clase" data-gasto="1"><img class="jug" src="/premios/cine.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Cine</b><b lang="en">Movie night</b><span>Siempre para dos.</span><span lang="en">Always for two.</span></li>
+    <li data-donde="fiesta clase navidad" data-gasto="1"><img class="jug" src="/premios/peluche.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Peluche</b><b lang="en">Plush toy</b><span>Cuanto más grande, más risas.</span><span lang="en">The bigger, the funnier.</span></li>
+    <li data-donde="fiesta clase negocio" data-gasto="1"><img class="jug" src="/premios/torta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Torta</b><b lang="en">Cake</b><span>Hecha en casa, para compartir ahí mismo.</span><span lang="en">Homemade, to share right there.</span></li>
+    <li data-donde="fiesta trabajo negocio" data-gasto="1"><img class="jug" src="/premios/planta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Planta</b><b lang="en">Plant</b><span>Una que aguante si se olvidan de regarla.</span><span lang="en">One that survives if they forget to water it.</span></li>
+    <li data-donde="clase evento fiesta" data-gasto="1"><img class="jug" src="/premios/libro.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Libro</b><b lang="en">Book</b><span>Uno que te encantó, con una nota adentro.</span><span lang="en">One you loved, with a note inside.</span></li>
+    <li data-donde="trabajo negocio evento" data-gasto="1"><img class="jug" src="/premios/cafe.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Café</b><b lang="en">Coffee</b><span>En grano o molido, de un productor de acá.</span><span lang="en">Beans or ground, from a local grower.</span></li>
+    <li data-donde="negocio evento trabajo" data-gasto="1"><img class="jug" src="/premios/polera.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Polera</b><b lang="en">T-shirt</b><span>Llevá varias tallas y que elija.</span><span lang="en">Bring a few sizes and let them pick.</span></li>
+    <li data-donde="negocio evento fiesta" data-gasto="1"><img class="jug" src="/premios/gorra.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Gorra</b><b lang="en">Cap</b><span>Una talla le queda a casi todos.</span><span lang="en">One size fits almost everyone.</span></li>
+    <li data-donde="evento clase negocio" data-gasto="1"><img class="jug" src="/premios/stickers.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Stickers</b><b lang="en">Stickers</b><span>Para que todos se lleven algo.</span><span lang="en">So everyone takes something home.</span></li>
+    <li data-donde="negocio evento clase" data-gasto="1"><img class="jug" src="/premios/llavero.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Llavero</b><b lang="en">Keychain</b><span>Chiquito, y se usa todos los días.</span><span lang="en">Small, and used every day.</span></li>
+    <li data-donde="negocio evento" data-gasto="1"><img class="jug" src="/premios/bolsa.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Bolsa de tela</b><b lang="en">Tote bag</b><span>Para el mercado y para la playa.</span><span lang="en">For the market and for the beach.</span></li>
+    <li data-donde="trabajo evento clase" data-gasto="1"><img class="jug" src="/premios/libreta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Libreta</b><b lang="en">Notebook</b><span>Con el nombre del evento en la tapa.</span><span lang="en">With the event name on the cover.</span></li>
+    <li data-donde="trabajo clase evento" data-gasto="1"><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Lapicera</b><b lang="en">Pen</b><span>Una que escriba lindo. Va con la libreta.</span><span lang="en">One that writes well. Goes with the notebook.</span></li>
+    <li data-donde="trabajo negocio" data-gasto="1"><img class="jug" src="/premios/paraguas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Paraguas</b><b lang="en">Umbrella</b><span>Nadie se compra uno bueno, y todos lo necesitan.</span><span lang="en">Nobody buys a good one, and everybody needs it.</span></li>
+    <li data-donde="clase fiesta" data-gasto="1"><img class="jug" src="/premios/pelota.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Pelota</b><b lang="en">Ball</b><span>Para los chicos y para el partido del sábado.</span><span lang="en">For the kids and for the Saturday game.</span></li>
+    <li data-donde="clase fiesta" data-gasto="1"><img class="jug" src="/premios/colores.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Caja de colores</b><b lang="en">Colored pencils</b><span>Para la clase y para quien dibuja en todos lados.</span><span lang="en">For class and for people who draw everywhere.</span></li>
+    <li data-donde="navidad trabajo negocio fiesta" data-gasto="2"><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Canasta</b><b lang="en">Gift basket</b><span>La de siempre en Navidad. Ármenla entre todos.</span><span lang="en">The Christmas classic. Fill it together.</span></li>
+    <li data-donde="trabajo negocio fiesta" data-gasto="2"><img class="jug" src="/premios/pizza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Cena</b><b lang="en">Dinner</b><span>Para dos, en un lugar que te guste.</span><span lang="en">For two, at a place you like.</span></li>
+    <li data-donde="trabajo evento fiesta" data-gasto="2"><img class="jug" src="/premios/auris.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Audífonos</b><b lang="en">Headphones</b><span>Para el bus, el gimnasio y la oficina.</span><span lang="en">For the bus, the gym and the office.</span></li>
+    <li data-donde="fiesta trabajo navidad" data-gasto="2"><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Parlante</b><b lang="en">Speaker</b><span>Se estrena esa misma noche.</span><span lang="en">You can use it that same night.</span></li>
+    <li data-donde="trabajo evento negocio" data-gasto="2"><img class="jug" src="/premios/cargador.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Cargador portátil</b><b lang="en">Power bank</b><span>A todos se les acaba la batería.</span><span lang="en">Everybody runs out of battery.</span></li>
+    <li data-donde="trabajo evento negocio" data-gasto="2"><img class="jug" src="/premios/termo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Termo</b><b lang="en">Water bottle</b><span>Café caliente o agua fría, todo el día.</span><span lang="en">Hot coffee or cold water, all day.</span></li>
+    <li data-donde="clase trabajo evento" data-gasto="2"><img class="jug" src="/premios/mochila.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Mochila</b><b lang="en">Backpack</b><span>Grande y útil. Buen premio del medio.</span><span lang="en">Big and useful. A good middle prize.</span></li>
+    <li data-donde="evento trabajo navidad" data-gasto="2"><img class="jug" src="/premios/buzo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Buzo</b><b lang="en">Hoodie</b><span>El que todos quieren cuando hace frío.</span><span lang="en">The one everybody wants when it is cold.</span></li>
+    <li data-donde="fiesta trabajo navidad" data-gasto="2"><img class="jug" src="/premios/manta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Manta</b><b lang="en">Blanket</b><span>Para el invierno y las noches de película.</span><span lang="en">For winter and movie nights.</span></li>
+    <li data-donde="fiesta negocio navidad" data-gasto="2"><img class="jug" src="/premios/perfume.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Perfume</b><b lang="en">Perfume</b><span>Con la opción de cambiarlo.</span><span lang="en">With the option to swap it.</span></li>
+    <li data-donde="trabajo negocio fiesta" data-gasto="2"><img class="jug" src="/premios/gimnasio.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Mes de gimnasio</b><b lang="en">Gym membership</b><span>Pedíselo al gimnasio de la esquina.</span><span lang="en">Ask the gym around the corner.</span></li>
+    <li data-donde="fiesta negocio" data-gasto="2"><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Lentes de sol</b><b lang="en">Sunglasses</b><span>Para un día de campo o la piscina.</span><span lang="en">For a picnic or the pool.</span></li>
+    <li data-donde="navidad trabajo negocio" data-gasto="2"><img class="jug" src="/premios/licuadora.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Licuadora</b><b lang="en">Blender</b><span>Se usa todas las mañanas.</span><span lang="en">Used every morning.</span></li>
+    <li data-donde="navidad trabajo clase" data-gasto="3"><img class="jug" src="/premios/bici.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Bici</b><b lang="en">Bike</b><span>Que la pruebe ahí mismo, con aplausos.</span><span lang="en">Let them ride it right there, with applause.</span></li>
+    <li data-donde="trabajo negocio navidad" data-gasto="3"><img class="jug" src="/premios/viaje.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Viaje</b><b lang="en">Trip</b><span>Un fin de semana cerca ya es un viajazo.</span><span lang="en">A weekend nearby is already a great trip.</span></li>
+    <li data-donde="trabajo negocio navidad" data-gasto="3"><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Celular</b><b lang="en">Phone</b><span>Dejalo para el final.</span><span lang="en">Save it for last.</span></li>
+    <li data-donde="trabajo negocio navidad" data-gasto="3"><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Tele</b><b lang="en">TV</b><span>Pensá cómo se la lleva a su casa.</span><span lang="en">Think about how they will get it home.</span></li>
+    <li data-donde="fiesta trabajo navidad" data-gasto="3"><img class="jug" src="/premios/consola.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Consola</b><b lang="en">Game console</b><span>Para toda la familia.</span><span lang="en">For the whole family.</span></li>
+    <li data-donde="trabajo evento clase" data-gasto="3"><img class="jug" src="/premios/laptop.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Laptop</b><b lang="en">Laptop</b><span>Para estudiar o trabajar. Va última.</span><span lang="en">For school or work. It goes last.</span></li>
+    <li data-donde="fiesta evento" data-gasto="3"><img class="jug" src="/premios/camara.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Cámara</b><b lang="en">Camera</b><span>De las que imprimen la foto al momento.</span><span lang="en">The kind that prints the photo right away.</span></li>
+    <li data-donde="trabajo evento navidad" data-gasto="3"><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Reloj</b><b lang="en">Watch</b><span>Cuenta los pasos y avisa los mensajes.</span><span lang="en">Counts steps and shows messages.</span></li>
+    <li data-donde="navidad fiesta negocio" data-gasto="3"><img class="jug" src="/premios/ollas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Juego de ollas</b><b lang="en">Cookware set</b><span>Un premio grande para la casa.</span><span lang="en">A big prize for the home.</span></li>
+    <li data-donde="fiesta negocio" data-gasto="3"><img class="jug" src="/premios/zapas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Zapatillas</b><b lang="en">Sneakers</b><span>Regalá un vale y que elija su talla.</span><span lang="en">Give a voucher and let them pick the size.</span></li>
+    <li data-donde="fiesta trabajo navidad" data-gasto="1 2 3"><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>Efectivo</b><b lang="en">Cash</b><span>En un sobre. Nadie se queja.</span><span lang="en">In an envelope. Nobody complains.</span></li>
+    <li data-donde="evento trabajo" data-gasto="1 2 3"><img class="jug" src="/premios/usdc.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><b>USDC</b><b lang="en">USDC</b><span>Dólares digitales. Hace falta una cuenta para recibirlos.</span><span lang="en">Digital dollars. You need an account to receive them.</span></li>
+  </ul>
+</section>
+
+<section class="bl-sec pr-vales" id="vales">
+  <h2>16 vales que no cuestan nada</h2>
+  <h2 lang="en">16 vouchers that cost nothing</h2>
+  <p>Vales canjeables para tus empleados, tu clase o tu familia. Imprimilos, recortá el que quieras y firmalo. ¿Sin impresora? Copialo a mano. Un vale sin firma no vale.</p>
+  <p lang="en">Printable vouchers for your employees, your class or your family. Cut out the one you like and sign it. No printer? Write it by hand. No signature, no deal.</p>
+  <button type="button" class="bl-boton" data-imprimir>Imprimir los 16 vales</button><button lang="en">Print all 16 vouchers</button>
+  <ul>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/viaje.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por un día libre</b><b lang="en">Voucher for one day off</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por salir dos horas antes</b><b lang="en">Voucher to leave two hours early</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/cafe.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por llegar tarde un lunes</b><b lang="en">Voucher for a late Monday start</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por el mejor lugar para estacionar</b><b lang="en">Voucher for the best parking spot</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por elegir la música una semana</b><b lang="en">Voucher to pick the music for a week</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por pasarle una tarea a tu jefe</b><b lang="en">Voucher to hand one task to your boss</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/ollas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por un mes sin lavar los platos</b><b lang="en">Voucher for a month without dishes</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/taza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por un desayuno en la cama</b><b lang="en">Voucher for breakfast in bed</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/cine.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por elegir la próxima película</b><b lang="en">Voucher to pick the next movie</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/peluche.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por cuidar a tus chicos una noche</b><b lang="en">Voucher for one night of babysitting</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/colores.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por una tarea menos</b><b lang="en">Voucher to skip one homework assignment</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/mochila.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por elegir tu asiento una semana</b><b lang="en">Voucher to pick your seat for a week</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/pelota.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por elegir el juego del recreo</b><b lang="en">Voucher to pick the recess game</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/zapas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por no hacer fila durante un mes</b><b lang="en">Voucher to skip the line for a month</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/pizza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por un plato con tu nombre en el menú</b><b lang="en">Voucher for a menu item with your name</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+    <li><span class="pr-dibujo"><img class="jug" src="/premios/mentoria.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span><div class="pr-dicho"><b>Vale por una hora para preguntarme de todo</b><b lang="en">Voucher to ask me anything for one hour</b><div class="pr-lineas" aria-hidden="true"><span>Para</span><span lang="en">To</span><span>Vale hasta</span><span lang="en">Good until</span><span>Firma</span><span lang="en">Signed</span></div><small>tinkazo.app</small></div></li>
+  </ul>
+  <p class="pr-chico">Antes de darlo, preguntale a quien lo tiene que cumplir. El día libre lo firma quien puede darlo.</p>
+  <p lang="en">Before you give one, ask whoever has to keep the promise. The day off is signed by someone who can give it.</p>
+</section>
+
+<section class="bl-paso" id="cuantos">
+  <div>
+    <h2>¿Cuántos premios llevo?</h2>
+    <h2 lang="en">How many prizes do I need?</h2>
+    <p>Uno cada diez personas ya emociona. Uno cada cinco es una fiesta.</p>
+    <p lang="en">One for every ten people is exciting. One for every five is a party.</p>
+    <table class="bl-tabla pr-cuenta">
+      <thead><tr><th scope="col">Personas</th><th lang="en">People</th><th scope="col">Uno cada diez</th><th lang="en">One for every ten</th><th scope="col">Uno cada cinco</th><th lang="en">One for every five</th></tr></thead>
+      <tbody><tr><td>20</td><td>2</td><td>4</td></tr><tr><td>30</td><td>3</td><td>6</td></tr><tr><td>50</td><td>5</td><td>10</td></tr><tr><td>100</td><td>10</td><td>20</td></tr></tbody>
+    </table>
+    <p class="bl-dato">Es un consejo nuestro, no una regla. Cada premio toma más o menos un minuto.</p>
+    <p lang="en">This is our advice, not a rule. Each prize takes about a minute.</p>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g class="caja"><dibujo-cosa cual="sorpresa" x="146" y="0" width="188" height="188"></dibujo-cosa></g>
+      <svg x="34" y="196" width="412" height="82.4" viewBox="0 0 800 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg>
+      <svg x="4" y="284" width="472" height="94.4" viewBox="800 0 800 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="orden">
+  <div>
+    <h2>El mejor va al final</h2>
+    <h2 lang="en">Save the best for last</h2>
+    <p>Mostralo al principio y sortealo último. Así dan ganas de quedarse.</p>
+    <p lang="en">Show it at the start and draw it last. It gives people a reason to stay.</p>
+    <p class="bl-dato">¿Y es justo? Sí. Si cada persona gana una sola vez, el orden no le cambia la suerte a nadie. Hicimos la cuenta.</p>
+    <p lang="en">Is it fair? Yes. If each person can win only once, the order does not change anyone's chances. We did the math.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g transform="translate(-12 0)"><path class="canto" d="M132 332h82v-42h82v-46h82v-58h90v206H132z"/>
+      <path class="v" d="M132 322h82v-42h82v-46h82v-58h90v206H132z"/>
+      <text x="173" y="362" text-anchor="middle" style="font-size:30px">1</text><text x="255" y="336" text-anchor="middle" style="font-size:36px">2</text><text x="337" y="306" text-anchor="middle" style="font-size:44px">3</text><text x="423" y="272" text-anchor="middle" style="font-size:62px">4</text></g>
+      <g class="sube" style="--i:0"><dibujo-cosa cual="medias" x="128" y="255" width="66" height="66"></dibujo-cosa></g>
+      <g class="sube" style="--i:1"><dibujo-cosa cual="taza" x="202" y="201" width="80" height="80"></dibujo-cosa></g>
+      <g class="sube" style="--i:2"><dibujo-cosa cual="parlante" x="277" y="141" width="96" height="96"></dibujo-cosa></g>
+      <g class="grande"><dibujo-cosa cual="bici" x="341" y="38" width="140" height="140"></dibujo-cosa></g>
+      <g class="mira"><dibujo-llama pose="espera" x="-44" y="196" width="206" height="206"></dibujo-llama></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-dudas" id="antes">
+  <h2>Antes de comprar</h2>
+  <h2 lang="en">Before you buy</h2>
+  <ul>
+    <li><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Se lo puede llevar?</h3><h3 lang="en">Can they carry it home?</h3><p>Una tele no entra en el bus. Ofrecé llevársela.</p><p lang="en">A TV does not fit on the bus. Offer to drop it off.</p></li>
+    <li><img class="jug" src="/premios/zapas.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Tiene talla?</h3><h3 lang="en">Does it come in sizes?</h3><p>Regalá un vale y que elija la suya.</p><p lang="en">Give a voucher and let them pick.</p></li>
+    <li><img class="jug" src="/premios/termo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Le sirve a cualquiera?</h3><h3 lang="en">Would anyone use it?</h3><p>Pensá en una abuela, en un chico y en tu jefe.</p><p lang="en">Think of a grandma, a kid and your boss.</p></li>
+    <li><img class="jug" src="/premios/chocolate.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Hay chicos?</h3><h3 lang="en">Are there kids?</h3><p>Nada de alcohol. Y preguntá por las alergias antes de dar algo de comer.</p><p lang="en">No alcohol. And ask about allergies before giving food.</p></li>
+    <li><img class="jug" src="/premios/cafe.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿No hay dinero?</h3><h3 lang="en">No money for prizes?</h3><p>Pedile uno a un negocio del barrio. A cambio, decí su nombre al entregarlo.</p><p lang="en">Ask a local shop for one. In return, say its name when you hand it over.</p></li>
+    <li><img class="jug" src="/premios/perfume.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y si no le gusta?</h3><h3 lang="en">What if they do not like it?</h3><p>Que lo cambie con otra persona. Está permitido.</p><p lang="en">Let them trade it with someone. That is allowed.</p></li>
+  </ul>
+</section>
+
+<section class="bl-paso" id="cargar">
+  <div>
+    <h2>¿Ya elegiste? Cargalos y sorteá</h2>
+    <h2 lang="en">Picked them? Add them and draw</h2>
+    <ol class="bl-numeros">
+      <li><span>Tocá <b>Traé a tu gente</b> y pegá los nombres.</span><span lang="en">Tap <b>Bring your people</b> and paste the names.</span></li>
+      <li><span>Tocá <b>Premio</b> y elegí del estante. Si no está, escribilo.</span><span lang="en">Tap <b>Prize</b> and pick from the shelf. If it is not there, type it.</span></li>
+      <li><span>Arrastralos y dejá el mejor para el final.</span><span lang="en">Drag them and leave the best one for last.</span></li>
+      <li><span>Tocá <b>Sortear</b>. Cada premio puede tener su juego.</span><span lang="en">Tap <b>Draw</b>. Each prize can have its own game.</span></li>
+    </ol>
+    <p class="bl-dato">Entrás con tu cuenta de Google. Los premios los ponés y los entregás vos.</p>
+    <p lang="en">You sign in with Google. You bring the prizes and hand them out.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Cargar mis premios</a><a lang="en">Add my prizes</a>
+  </div>
+  <figure class="pr-juegos">
+    <img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="Una ruleta con dieciocho nombres en una feria de noche, con la gente mirando">
+    <img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="El juego del sapo: ranitas de colores en la mesa, con la gente mirando">
+    <img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="Canicas de vidrio en un círculo, en el Salar de Uyuni, con la gente mirando">
+    <img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="Trompos de colores en una cancha de tierra, con la gente mirando">
+    <figcaption>La ruleta, el sapo, Bolillas y el trompo. Los nombres son de ejemplo.</figcaption>
+  </figure>
+  <figure lang="en">
+    <img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="A wheel with eighteen names at a night fair, with people watching">
+    <img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="The sapo game: colorful little frogs on the table, with people watching">
+    <img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="Glass marbles in a circle on the Uyuni salt flat, with people watching">
+    <img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 899px) 45vw, 300px" width="1280" height="720" loading="lazy" decoding="async" alt="Colorful spinning tops on a dirt field, with people watching">
+    <figcaption>The wheel, Sapo, Bolillas and the spinning tops. The names are examples.</figcaption>
+  </figure>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Lo que todos preguntan</h2>
+  <h2 lang="en">What everybody asks</h2>
+  <ul>
+    <li><img class="jug" src="/premios/viaje.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Qué sorteo en la posada o la fiesta de fin de año?</h3><h3 lang="en">What works at an end of year party?</h3><p>Lo que le gusta a casi todos: tiempo libre, algo rico o algo que se usa todos los días.</p><p lang="en">What almost everyone likes: time off, something tasty or something they use every day.</p></li>
+    <li><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Un premio paga impuestos?</h3><h3 lang="en">Are prizes taxed?</h3><p>Depende del país. En Estados Unidos cuenta como ingreso, y una tarjeta de regalo del trabajo también, por chica que sea. En Bolivia, un premio que te da tu trabajo cuenta para el RC-IVA. Preguntale a quien lleva las cuentas.</p><p lang="en">It depends on the country. In the United States it counts as income, and so does a gift card from work, however small. In Bolivia, a prize from work counts too. Ask whoever runs payroll.</p></li>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Hay que pedir permiso?</h3><h3 lang="en">Do I need a permit?</h3><p>Si entrar es gratis, en Bolivia no hace falta: ni para un sorteo en familia ni, desde mayo de 2026, para la promoción de una empresa. En Brasil y Colombia, una marca sí tiene que pedirlo. Mirá la regla de tu país.</p><p lang="en">In Great Britain a free draw needs no licence. In Brazil and Colombia, a brand does have to ask for one. Check the rule in your country or state.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y si quien gana ya se fue?</h3><h3 lang="en">What if the winner already left?</h3><p>Decidilo antes y decilo en voz alta.</p><p lang="en">Decide it before you start and say it out loud.</p><a class="bl-boton" href="/blog/sorteo-en-una-fiesta">El sorteo de la fiesta</a><a lang="en">The party draw</a></li>
+  </ul>
+  <div class="bl-fuente"><p>Lo de impuestos y permisos lo leímos en las páginas oficiales el 22 de diciembre de 2026.</p><p lang="en">We read the tax and permit rules on the official pages on December 22, 2026.</p>
+    <a class="bl-boton" href="https://www.irs.gov/publications/p525" target="_blank" rel="noopener">IRS, Estados Unidos</a><a lang="en">IRS, United States</a>
+    <a class="bl-boton" href="https://www.impuestos.gob.bo/wp-content/uploads/2025/10/BIT-7F.pdf" target="_blank" rel="noopener">Impuestos Nacionales, Bolivia</a><a lang="en">Tax office, Bolivia</a></div>
+</section>
+
+<section class="bl-mundo" id="cierre" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Ahora, el sorteo</h2>
+  <h2 lang="en">Now, the draw</h2>
+  <p>Es gratis para quien participa. Quien gana sale de un número público que nadie conoce antes, ni vos.</p>
+  <p lang="en">It is free for everyone who takes part. The winner comes from a public number nobody knows in advance, not even you.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+    <span class="extra" style="--i:1"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span style="--i:2"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span class="bl-oro" style="--i:3"><dibujo-persona nombre="Rosa" gesto="gana" premio="canasta"></dibujo-persona></span>
+    <span class="bl-llama otra"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span style="--i:4"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="extra" style="--i:5"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:6"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear ahora</a><a lang="en">Draw now</a>
+</section>
+<div class="bl-fuente bl-ultima"><p>Cualquiera puede comprobar quién ganó.</p><p lang="en">Anyone can check who won.</p><a class="bl-boton" href="/como-funciona.html">Cómo funciona</a><a lang="en">How it works</a><a class="bl-boton" href="/precios.html">Precios</a><a lang="en">Pricing</a></div>

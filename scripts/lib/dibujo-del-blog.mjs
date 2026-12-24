@@ -21,8 +21,8 @@ export const SE_VE_AL_MENOS = 0.92;
  */
 export const SONDA_LUNA = `JSON.stringify([...document.querySelectorAll('.bl-mundo')].map((m) => {
   const caja = m.getBoundingClientRect();
-  // Con la cara nueva detrás hay una foto, y no una luna dibujada.
-  if (m.querySelector(':scope > .s-fondo, :scope > .bl-fondo')) return { sinLuna: true };
+  // Con la cara nueva detrás hay una foto, la de un mundo o la que trae la guía, y no una luna dibujada.
+  if (document.body.classList.contains('sitio') || m.querySelector(':scope > .s-fondo, :scope > .bl-fondo')) return { sinLuna: true };
   const s = [m, ...m.children].map((e) => getComputedStyle(e, '::after')).find((x) => x.content !== 'none' && x.position === 'absolute');
   if (!s) return { luna: { x: null }, renglones: [] };
   const [x, arriba, w, h, margen] = [s.left, s.top, s.width, s.height, s.marginTop].map(parseFloat);

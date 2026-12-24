@@ -30,7 +30,7 @@
  *   node scripts/check-paginas.mjs --base http://localhost:5173
  */
 
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { ANCHOS_DE_LA_TARJETA, PANTALLAS_DE_LA_LUNA, PANTALLAS_DE_LA_TECLA, SONDA_LUNA, SONDA_TARJETAS, SONDA_TECLA, evaluarLuna, evaluarTarjetas, evaluarTecla } from "./lib/dibujo-del-blog.mjs";
 import { evaluarEnlacesDelPie, HREFS_BLOG } from "./lib/enlaces-del-pie.mjs";
@@ -55,8 +55,11 @@ const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", 
  */
 const SIN_ENLACE = ["costos"];
 const SOLO_SIN_ENLACE = args.includes("--sin-enlace");
-/** El blog: la lista y cada entrada, leídas de su carpeta, en sus dos direcciones. Una entrada nueva se mira sola. */
-const BLOG = readdirSync(new URL("../blog/", import.meta.url)).filter((f) => f.endsWith(".html")).sort().flatMap((f) => [`blog/${f.replace(/\.html$/, "")}`, `en/blog/${f.replace(/\.html$/, "")}`]);
+/** El blog: la lista y cada entrada, leídas de su carpeta, en sus dos direcciones. Una entrada nueva se mira sola. En inglés, con su nombre en inglés. */
+const BLOG = readdirSync(new URL("../blog/", import.meta.url)).filter((f) => f.endsWith(".html")).sort().flatMap((f) => {
+  const guia = readFileSync(new URL(`../blog/${f}`, import.meta.url), "utf8"), nombre = f.replace(/\.html$/, "");
+  return [`blog/${nombre}`, `en/blog/${JSON.parse(guia.slice(guia.indexOf(">") + 1, guia.indexOf("</script>"))).en.ruta ?? nombre}`];
+});
 /** El idioma de una página del blog: el de su dirección, sin importar el del navegador (#780). */
 const idiomaDelBlog = (p) => (p.startsWith("en/") ? "en" : "es");
 const VISTAS = [

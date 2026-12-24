@@ -1727,7 +1727,7 @@ export const T: Record<Lang, Dict> = {
     pgCta: "Sortear ahora. Participar es gratis.", pgRelT: "Mirá también",
     navMeetup: "Sorteo para meetup", navClase: "Sorteo en clase", navVerif: "Sorteo verificable",
     // Título y descripción de la portada: su <html> pide estas claves, y quien rastrea el sitio recibe siempre el español (ver `idioma.ts`).
-    titPortada: "Tinkazo: sorteos online que cualquiera puede comprobar",
+    titPortada: "Tinkazo: sorteos online gratis que cualquiera comprueba",
     descPortada: "Sorteador online para tu evento o tu clase: elegí un ganador al azar con la ruleta de nombres y otros juegos en pantalla grande. Participar es gratis, siempre.",
     // Título y descripción de cada página de sorteo: su <html> trae la clave de cada una.
     titMeetup: "Sorteo para meetup: en pantalla grande y comprobable",
@@ -5324,7 +5324,7 @@ export const T: Record<Lang, Dict> = {
     pgCta: "Draw now. Taking part is free.", pgRelT: "See also",
     navMeetup: "Meetup draw", navClase: "Class draw", navVerif: "Verifiable draw",
     // The home page's English title and description. Its <html> does not ask for these keys, so the title and the meta stay in Spanish for search engines. They stay here in case that changes.
-    titPortada: "Tinkazo: random name picker anyone can check, for events",
+    titPortada: "Tinkazo: free random name picker for events anyone can check",
     descPortada: "Random name picker for your event or class: pick a winner with a name wheel and other games on the big screen. Anyone can check it. Free to enter, always.",
     // The title and description of each draw page: its <html> carries each key.
     titMeetup: "Meetup draw on the big screen, checkable by everyone",
