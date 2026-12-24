@@ -1,7 +1,10 @@
-import { type FotoDeCampana, planCampanaCuadrada, planCampanaVertical } from "../foto/campana";
+import { type FotoDeCampana, llevaGente, planCampanaCuadrada, planCampanaVertical } from "../foto/campana";
 import { abrirLogoDeEmpresa, type LogoDeEmpresa } from "../foto/logo-de-empresa";
 import { colorDeLaMarca } from "../foto/marca";
-import { lienzoDe, pngDe } from "../foto/pintar";
+import { type Figurantes, lienzoDe, pngDe } from "../foto/pintar";
+import { getLang } from "../idioma";
+import { cualPremio } from "../premios-vivos/cual";
+import { cargarPremios, pintarPremio, PLAZO } from "../premios-vivos/lienzo";
 import type { ColorDeCampana } from "./modelo";
 
 /**
@@ -13,6 +16,30 @@ export interface DatosDeLaFotoDeCampana extends Omit<FotoDeCampana, "empresa"> {
   empresa: { nombre: string; color: ColorDeCampana | null; logo: LogoDeEmpresa | null };
 }
 
+/** El muñeco que levanta el premio, uno de muestra del sitio (`LEVANTA`, en `src/foto/campana.ts`), ya hecho imagen. `null` si no llegó a tiempo: la foto nunca espera de más. */
+async function traerMuneco(): Promise<HTMLImageElement | null> {
+  if (typeof Image === "undefined") return null;
+  const quien = new Image();
+  quien.src = "/gente/elena-condori-levanta.webp";
+  return Promise.race([quien.decode().then(() => quien, () => null), new Promise<null>((r) => setTimeout(() => r(null), PLAZO))]);
+}
+
+/** Quien levanta el premio. La mano va delante, que así se ve agarrado. Son dos imágenes chicas: el motor en 3D no baja por esto. Sin el muñeco, el premio va solo. */
+async function quienLevanta(premio: string): Promise<Figurantes> {
+  const que = cualPremio(premio, getLang()), [quien] = await Promise.all([traerMuneco(), cargarPremios([que])]);
+  return {
+    premio: () => undefined,
+    figura: (c, g) => {
+      const k = g.celda * 1.047, pisa = g.y - 3.5 * g.celda;
+      c.save();
+      c.imageSmoothingQuality = "high";
+      pintarPremio(c, que, g.x + 4 * k, pisa - 69 * k, 30 * k);
+      if (quien) c.drawImage(quien, g.x - 42 * k, pisa - 85.4 * k, 85.7 * k, 85.7 * k);
+      c.restore();
+    },
+  };
+}
+
 /** La foto como PNG: la cuadrada para el chat o la vertical para historias. Null si el navegador no puede dibujarla. */
 export function fotoDeCampanaPng(d: DatosDeLaFotoDeCampana, forma: "cuadrada" | "vertical"): Promise<Blob | null> {
   return pngDe(async () => {
@@ -21,7 +48,7 @@ export function fotoDeCampanaPng(d: DatosDeLaFotoDeCampana, forma: "cuadrada" | 
     const plan = forma === "cuadrada" ? planCampanaCuadrada : planCampanaVertical;
     try {
       // Se espera acá: el logo se cierra recién con la foto pintada.
-      return await lienzoDe((medir) => plan(medir, foto), { logo: logo?.imagen ?? null });
+      return await lienzoDe((medir) => plan(medir, foto), { logo: logo?.imagen ?? null, figurantes: forma === "vertical" || llevaGente(d.premio) ? await quienLevanta(d.premio) : null });
     } finally {
       logo?.imagen.close();
     }

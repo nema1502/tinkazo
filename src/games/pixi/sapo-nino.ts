@@ -7,7 +7,7 @@ import type { Respuestas, TipoPaso } from "./kit/respuestas";
  *
  * La forma es **de pie**: lo que un chico ve en un cuadro es gente que va saliendo
  * y quienes siguen. Primero las ranitas que saltan de su nombre a la fuente, hasta
- * que quedan las de la mesa. Al final, con la última corona puesta, saltan las que no
+ * que quedan las de la mesa. Ahí cada argolla que pega en la madera asusta a algunas más. Al final, con la última corona puesta, saltan las que no
  * tienen una: con varios premios quedan todas las coronadas. La argolla no es una flecha que
  * apunte a un nombre (casi todo el tiempo está en la mano o en el aire), así que
  * no es una rueda.
@@ -21,7 +21,7 @@ import type { Respuestas, TipoPaso } from "./kit/respuestas";
  *   mesa (`empezo`), una argolla que baila en el borde de un agujero (`casi`, con
  *   el nombre de ese agujero), una corona que no es la última (`adelante`), la
  *   argolla que entra en el agujero del último premio (`gano`) y una argolla a la
- *   madera o a la boca de la rana (`nada`). Pasados tres segundos, `nada`.
+ *   madera o a la boca de la rana: la primera que salta del susto (`salio`) o, si no salta ninguna, `nada`. Pasados tres segundos, `nada`.
  */
 export const SENTIDO_SAPO = "centro" as const;
 /** La forma: gente que va saliendo y quienes siguen. */
@@ -49,11 +49,14 @@ export interface PlanDelSapo {
   /** Cuándo los finalistas vuelan a sus agujeros. */
   tFly: number;
   tiros: readonly TiroDelSapo[];
-  /** Cuándo salta a la fuente cada una de la mesa que no tiene corona, con la última ya puesta. */
+  /** Cuándo salta a la fuente cada una de la mesa que no tiene corona: con el susto de una argolla, o con la última corona ya puesta. */
   alAgua: readonly { persona: number; at: number }[];
   /** La hora del golpe: el 100 %. */
   duracion: number;
 }
+
+/** Hasta cuánto después de caer asusta una argolla: la que entra en la boca del sapo pega en la madera recién cuando la escupe. */
+const ASUSTA = 1.3;
 
 interface Hecho {
   desde: number;
@@ -74,7 +77,12 @@ function hechosDe(p: PlanDelSapo): Hecho[] {
       hs.push({ desde: t.land, tipo: "adelante", quien: t.persona });
       // Gana con el cartel, no cuando la argolla entra: hasta ahí quien se queda con la argolla cuenta como una más.
       if (t.final) hs.push({ desde: p.duracion, tipo: "gano", quien: t.persona });
-    } else hs.push({ desde: t.land, tipo: "nada" });
+    } else {
+      hs.push({ desde: t.land, tipo: "nada" });
+      // Una argolla a la madera asusta a las de al lado: la primera que salta es lo que pasó.
+      const primera = p.alAgua.filter((x) => x.at >= t.land && x.at < t.land + ASUSTA).sort((a, b) => a.at - b.at)[0];
+      if (primera) hs.push({ desde: primera.at, tipo: "salio", quien: primera.persona });
+    }
   }
   return hs.sort((a, b) => a.desde - b.desde);
 }

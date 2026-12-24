@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
-import { T, getLang, t } from "../../i18n";
+import { T, getLang, nameList, t } from "../../i18n";
 import { auditaCon, numeroDelPremio, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, hum, note, wind } from "../../sound";
 import { writeStory } from "../drama";
@@ -25,6 +25,9 @@ import {
 import { AFTER_MISS, AFTER_NEAR, BOCA_FLY, BOCA_IN, BOCA_SPIT, HANG_FINAL, HANG_FIRST, HANG_SMALL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, decisivoDelSapo, finalDelSapo, notaDeLaCorona, tiemposDeTiros, tragoDelPunado } from "./sapo-tiempos";
 import { AL_LADO_CELULAR, anclaDelNombre, apartarDelMedio, nombreEnEl3D, acomodarFichas, picoDeLaFicha, puntoDelNombre, type LadoDeLaFicha, type Lugar } from "./sapo-fichas";
 import { cajaDeLaFuente, lugarDeLaFuente, pintarCoro, pintarLluvia, type EscenaDelCoro } from "./sapo-coro-2d";
+import { LATE, TIEMPOS, conFicha, latido, luzDelContador, momentoDe, type EnLaPantalla, type Sale } from "./salida";
+import { crearSalidas } from "./salida-vista";
+import { DE_A_UNA, sustosDelSapo } from "./sapo-sustos";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
@@ -219,12 +222,14 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   const DECISIVO = decisivoDelSapo(tosses.map((o) => ({ kind: o.th.kind, start: o.start })));
 
   /* ---------------------------------------------------------------- geometría */
+  /** Si la pantalla está parada. Se mira al armar y una vez por cuadro: preguntarlo por cada nombre costaba más que dibujarlos. */
+  let parada = S.portrait();
   /**
    * Dónde está la mano que tira, en unidades de la mesa: sobre la esquina de
    * abajo a la derecha en una pantalla ancha, y debajo de la mesa en un
    * celular, donde al costado achicaba la mesa y salía cortada.
    */
-  const handPoint = (): Point => (S.portrait() ? { x: 0.9, y: L.tableR + 0.5 } : { x: HAND.x * 0.86, y: HAND.y * 0.82 });
+  const handPoint = (): Point => (parada ? { x: 0.9, y: L.tableR + 0.5 } : { x: HAND.x * 0.86, y: HAND.y * 0.82 });
   /** Lo que mide el chip de cada nombre a escala 1, en unidades de `S.u()`. Se mide al armar. */
   let anchoNombre: number[] = [];
   /**
@@ -239,12 +244,13 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /** Cuánto se aparta de su agujero el nombre de arriba y el de abajo, al medio (`apartar`). */
   let aparta: number[] = [];
   /** Lo que mide el nombre de la persona `i` cuando se sienta: el compacto en un celular, el chip de siempre en una pantalla ancha. */
-  const anchoDe = (i: number): number => (S.portrait() ? (anchoSentado[i] ?? anchoNombre[i] ?? 0) : (anchoNombre[i] ?? 0));
+  const anchoDe = (i: number): number => (parada ? (anchoSentado[i] ?? anchoNombre[i] ?? 0) : (anchoNombre[i] ?? 0));
   /** Lo que mide de alto un chip a escala 1, con su sombra, en unidades de `S.u()`. */
   let altoNombre = 25;
   /** El del nombre de la persona `i` cuando se sienta: en un celular, si va en dos renglones, es más alto que los demás. */
-  const altoDe = (i: number): number => (S.portrait() ? (altoSentado[i] ?? altoNombre) : altoNombre);
+  const altoDe = (i: number): number => (parada ? (altoSentado[i] ?? altoNombre) : altoNombre);
   const G = (): { w: number; h: number; k: number; cx: number; cy: number; sc: number; br: number; tilt: number } => {
+    parada = S.portrait();
     const w = S.sw(), h = S.sh(), k = S.u();
     const topY = S.top() + 54 * k, botY = h - S.bottom() - 6 * k;
     const hp = handPoint();
@@ -282,7 +288,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   let g = G();
   const P = (p: Point): Point => ({ x: g.cx + p.x * g.sc, y: g.cy + p.y * g.sc * g.tilt });
   /** Dónde va el nombre de un agujero, y por dónde se agarra (`sapo-fichas.ts`). */
-  const labelAt = (s: number): Point => puntoDelNombre(L.holes[s] as Point, L.holeR, S.portrait());
+  const labelAt = (s: number): Point => puntoDelNombre(L.holes[s] as Point, L.holeR, parada);
   const anchorOf = (s: number): { ax: number; ay: number } => anclaDelNombre(L.holes[s] as Point, aparta[s]);
   /** En un celular, el nombre de arriba y el de abajo se apartan si pisan a los de al lado. */
   function apartar(): void {
@@ -429,7 +435,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    */
   // En horizontal, 1 (antes 0,9): con la regla de la letra de la sala (28 px en 1080) la mesa de 12 pasa de 26 a 29 px (regla de letra, 26 de octubre de 2026).
   // En un celular, la escala de la regla (0,97: 17 px): era 0,6, que dejaba los nombres de la mesa en 9 a 11 px.
-  const labelScale = (): number => (S.portrait() ? escalaChipLegible(S.u()) : 1);
+  const labelScale = (): number => (parada ? escalaChipLegible(S.u()) : 1);
   /**
    * Los chips compactos de los nombres sentados (solo en un celular), a la letra de la regla: no más de un cuarto del ancho de
    * la pantalla. Todos con la misma forma, la que le entra al nombre típico de la mesa; al que no, la que sigue. Van sin cara,
@@ -587,6 +593,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /** Cuándo se va cada nombre de la clasificatoria: su oleada y un escalonado chico dentro de ella. */
   const goneAt = new Map<number, number>();
   waves.forEach((w, wi) => w.forEach((idx, j) => goneAt.set(idx, Q_SHOW + wi * Q_WAVE + 0.1 + (j / Math.max(1, w.length)) * 0.45)));
+  const oleadaDe = new Map(waves.flatMap((w, wi) => w.map((idx) => [idx, wi] as const)));
   /** Cuándo arranca a volar cada finalista hacia su agujero. */
   const flyAt = (s: number): number => T_FLY + (s / Math.max(1, holes)) * 0.35;
   /** El agujero aparece cuando su nombre llega. */
@@ -606,7 +613,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     })),
   };
   /** La altura de la cabeza de una ranita en puntas de pie: por ahí anda la última argolla. */
-  const cabezaAlto = (): number => alturaDeCabeza(L.holeR, S.portrait()) + (g.br / g.sc) * 0.25;
+  const cabezaAlto = (): number => alturaDeCabeza(L.holeR, parada) + (g.br / g.sc) * 0.25;
   /** Cuánto creció a la hora `t` la ranita del agujero `s` con la argolla puesta (`creceLaCoronada`). */
   const creceEn = (s: number, t: number, hasta = t): number => creceLaCoronada(s, hasta, tosses.filter((o) => o.th.kind === "hit" && t >= o.land).map((o) => ({ slot: o.slot, t: o.land })), L, S.portrait());
   /** Dónde está en su camino la argolla de un acierto, en la hora `t`. */
@@ -616,14 +623,68 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   // Primero las de al lado de la coronada: así ninguna le pasa por adelante cuando ya llueve.
   const suHoyo = L.holes[plan.winnerSlots[last] as number] as Point, lejosDeElla = (s: number): number => Math.hypot((L.holes[s] as Point).x - suHoyo.x, (L.holes[s] as Point).y - suHoyo.y);
   const sobran = L.holes.map((_, s) => s).filter((s) => !coronadas.has(s)).sort((a, b) => lejosDeElla(a) - lejosDeElla(b) || a - b);
-  const saltaAt = new Map(sobran.map((s, j) => [s, T_LAND + AL_AGUA[0] + ((AL_AGUA[1] - AL_AGUA[0] - SALTO_A_LA_FUENTE) * j) / Math.max(1, sobran.length - 1)]));
+  /** Las que se asustan con cada argolla que pega en la madera, y a qué hora (`sapo-sustos.ts`). Las que esperan hasta la corona saltan después. */
+  const sustos = sustosDelSapo(throws, L.holes, plan.winnerSlots, caminoUltima?.flatMap((p) => (p.slot === undefined ? [] : [p.slot])) ?? []).map(({ tiro, saltan }) => {
+    const o = tosses[tiro] as Toss;
+    return { at: o.land + (o.th.boca ? BOCA_SPIT + BOCA_FLY : 0), tiro, saltan, dicho: false };
+  });
+  const saltaAt = new Map(sustos.flatMap((x) => x.saltan.map((s, j) => [s, x.at + 0.05 + DE_A_UNA * j] as const)));
+  const esperaron = sobran.filter((s) => !saltaAt.has(s));
+  esperaron.forEach((s, j) => saltaAt.set(s, T_LAND + AL_AGUA[0] + ((AL_AGUA[1] - AL_AGUA[0] - SALTO_A_LA_FUENTE) * j) / Math.max(1, esperaron.length - 1)));
   /** De quién es cada agujero. */
   const enLaMesa = L.holes.map((_, s) => whoAt(s)).slice(0, n);
-  /** Las que se van a la fuente, en el orden en que salen: las de la clasificatoria y, con la corona ya puesta, las de la mesa. */
+  /** Las que se van a la fuente, en el orden en que salen: las de la clasificatoria, las que asusta cada argolla y, con la corona ya puesta, las demás de la mesa. */
   const alAgua: { quien: number; sale: number; agujero: number }[] = [
     ...[...goneAt].map(([quien, at]) => ({ quien, sale: at + 0.05, agujero: -1 })).sort((a, b) => a.sale - b.sale),
-    ...sobran.map((s) => ({ quien: whoAt(s), sale: saltaAt.get(s) as number, agujero: s })),
+    ...sobran.map((s) => ({ quien: whoAt(s), sale: saltaAt.get(s) as number, agujero: s })).sort((a, b) => a.sale - b.sale),
   ];
+  /**
+   * Quiénes salen, para contarlo en tres tiempos (`salida.ts`). A la que casi le queda la argolla le toca igual que a las que saltan. En la clasificatoria son
+   * muchas a la vez: ahí se señala su nombre en la grilla. Con la corona ya puesta manda quien ganó: solo se prende su farolito.
+   */
+  const turnos: Sale[] = [
+    ...alAgua.map((a) => ({ quien: a.quien, at: a.sale, llega: SALTO_A_LA_FUENTE, ...(a.agujero < 0 || a.sale > T_LAND ? { callada: true } : {}) })),
+    ...tosses.filter((o) => o.th.kind === "near").map((o) => ({ quien: whoAt(o.th.rimSlot as number), at: o.land, llega: 0, casi: true })),
+  ].sort((a, b) => a.at - b.at || a.quien - b.quien);
+  const enGrande = { parada: conFicha(turnos, 2, 0), ancha: conFicha(turnos, 3, 0) }, lugarEnLaCuenta = new Map(alAgua.map((a, i) => [a.quien, i]));
+  const salidas = crearSalidas(S, { nombre: corto, entero: (i) => names[i] ?? "", color: colorDe });
+  /** Dónde se ve a alguien: a su persona en el patio o, sin ella, a su agujero. */
+  const personaEnPantalla = (i: number): EnLaPantalla | null => {
+    const suya = puente.persona?.(i);
+    if (suya) return suya;
+    const s = slotOfName.get(i);
+    return s === undefined || v3 ? null : ranitaEnPantalla(s);
+  };
+  const ranitaEnPantalla = (s: number): EnLaPantalla => {
+    const q = cajaDeSentada(s);
+    return { x: (q.x0 + q.x1) / 2, arriba: q.y0, pie: q.y1, ancho: q.x1 - q.x0 };
+  };
+  /** Las fichas grandes de este cuadro: la palabra de la sala no las tapa. */
+  let fichasGrandes: ReadonlyMap<number, Caja> = new Map();
+  /** Pone la luz, las fichas grandes y los farolitos. Devuelve las fichas grandes que hay, y cuánto se ven las demás. */
+  function contarSalidas(): { grandes: ReadonlyMap<number, Caja>; bajito: number } {
+    const k = g.k, salen = turnos.filter((x) => tAll >= x.at - (x.callada ? 0 : TIEMPOS.avisa));
+    counterG.scale.set(latido(tAll, salen.map((x) => (x.casi ? -9 : x.at))));
+    const crece = LATE / counterG.scale.x;
+    const grandes = fichasGrandes = salidas.cuadro({
+      t: tAll, salen, conFicha: S.portrait() ? enGrande.parada : enGrande.ancha, donde: personaEnPantalla,
+      suCosa: (i) => (slotOfName.has(i) ? ranitaEnPantalla(slotOfName.get(i) as number) : null),
+      luz: (orden) => {
+        const p = luzDelContador(all - 1 - (lugarEnLaCuenta.get((salen[orden] as Sale).quien) ?? 0), { total: all, k, w: g.w, ancho: counter.width + medidasContador(k).aire, anchoMax: anchoMarcas() });
+        return { x: counterG.x + p.x, y: counterG.y + p.y, d: p.d };
+      },
+      // Con la corona puesta, ningún farolito tapa a quien se quedó con la argolla ni a su persona en la fiesta.
+      ...(tAll >= T_LAND ? { libre: () => [v3 ? coronadaEnPantalla() : selectedTargetOnScreen()].flatMap((c): Caja[] => (c ? [c] : [])) } : {}),
+      zona: { x0: 8 * k, y0: S.top() + 6 * k, x1: g.w - 8 * k, y1: g.h - S.bottom() - 6 * k },
+      contador: { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counterG.width, 1) * crece, h: (contadorBajo() - S.top() - 14 * k) * LATE },
+      cuida: () => [
+        ...(puente.caras?.() ?? []).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0, peso: 2.5 })),
+        // Ni las ranitas a las que les toca: hay que verlas saltar.
+        ...salen.filter((x) => !x.callada && tAll < x.at + 0.3 && slotOfName.has(x.quien)).map((x) => cajaDeSentada(slotOfName.get(x.quien) as number)).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0, peso: 4 })),
+      ],
+    });
+    return { grandes, bajito: 1 - Math.max(0, ...salen.filter((x) => grandes.has(x.quien)).map((x) => momentoDe(tAll - x.at, x).luz)) };
+  }
   /** Dónde anda la argolla en juego sobre la madera, para que las ranitas se aparten. La última pasa por arriba: no cuenta. */
   const enLaMadera = (t: number): { x: number; y: number; alto: number } | null => {
     const o = tosses.find((x) => x.th.kind !== "hit" && t >= x.start && t < x.end);
@@ -787,6 +848,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     waves.forEach((_, wi) => saidWave.add(wi));
     gota = true;
     cantaron = cantan.length;
+    for (const x of sustos) x.dicho = true;
     lluvia = 9;
     // Saltar es ir al golpe: el silencio del foco no se espera.
     tAll = T_CROWN + FOCO.golpe / paceFactor();
@@ -829,7 +891,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       // Con el nombre de quien estaba más cerca: doce segundos de "¡Afuera!"
       // sin nombrar a nadie no le daban a la sala de dónde agarrarse. En la
       // tapada no se nombra a nadie hasta que entra.
-      if (big) S.say(story.arc === "tapada" ? t("cSapMiss") : T[getLang()].cSapMissBy(nameOfSlot(cercano(o))), 0.5);
+      // Si alguna salta, se dice cuál salta y no a cuál le pasó cerca.
+      if (big && !sustos.some((x) => x.tiro === o.i)) S.say(story.arc === "tapada" ? t("cSapMiss") : T[getLang()].cSapMissBy(nameOfSlot(cercano(o))), 0.5);
     } else if (o.th.kind === "near") {
       beep(note(12), 0.09, "triangle", big ? 0.055 : 0.035);
       [0, 1, 2].forEach((d) => setTimeout(() => beep(note(11 - d), 0.05, "square", 0.025), 110 + d * 130));
@@ -944,6 +1007,16 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       }
       if (!o.landed && tAll >= o.land) onLand(o);
     }
+    // Cada argolla que pega en la madera asusta a las de al lado: el relator dice de quiénes son y se las oye caer al agua.
+    for (const x of sustos) {
+      if (x.dicho || tAll < x.at + 0.08) continue;
+      x.dicho = true;
+      S.say(T[getLang()].cSapAlAgua(nameList(x.saltan.map(nameOfSlot))), 0.6);
+      x.saltan.slice(0, 5).forEach((_, j) => {
+        setTimeout(() => beep(note(7 + j), 0.05, "sine", 0.045), 1000 * paceFactor() * (SALTO_A_LA_FUENTE + DE_A_UNA * j));
+        setTimeout(() => beep(note(12 + j), 0.07, "sine", 0.045), 1000 * paceFactor() * (SALTO_A_LA_FUENTE + DE_A_UNA * j) + 45);
+      });
+    }
     // La corona canta, caen seis gotas, y llueve.
     // Con dos o tres premios canta cada una cuando le cae la suya, y las gotas empiezan con la primera.
     if (cantaron < cantan.length && tAll >= (cantan[cantaron] as number) + CROAC) {
@@ -970,7 +1043,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    */
   const encogeSentado = (s: number, i: number): number => {
     // En un celular el nombre nunca se achica: la mesa se hizo para que entre, y el nombre se acorta si hace falta.
-    if (S.portrait()) return 1;
+    if (parada) return 1;
     const lp = P(labelAt(s));
     const an = anchorOf(s);
     const libre = an.ax <= 0.01 ? g.w - 4 - lp.x : an.ax >= 0.99 ? lp.x - 4 : g.w - 8;
@@ -1381,7 +1454,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   }
 
   /** Quiénes son y dónde van en el patio. */
-  const listaDelPatio = auditaCon("sin-gente") ? null : { nombres: names, mesa: enLaMesa, saltan: alAgua };
+  const listaDelPatio = auditaCon("sin-gente") ? null : { nombres: names, mesa: enLaMesa, saltan: alAgua, casi: turnos.filter((x) => x.casi).map((x) => ({ quien: x.quien, at: x.at })) };
   /** El coro este cuadro: qué hace cada ranita, quiénes están en la fuente y cuánto llueve. */
   function coro3(): CoroSapo {
     const e = esperaDe(coro, tAll), x = tAll - T_LAND, golpe = tGolpe >= 0 ? tAll - tGolpe : -1;
@@ -1492,12 +1565,12 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   const escalaDeCoronada = (): number => (total > 1 ? labelScale() : S.portrait() ? 1.1 * labelScale() : 1.35);
   /** Lo que ocupa en la pantalla la ranita coronada del agujero `s`, con su corona: a esta hora, o ya crecida del todo con `hasta` en Infinity. */
   const cajaDeCoronada = (s: number, hasta = tAll): Lugar => {
-    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(S.portrait()) * creceEn(s, tAll, hasta), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
+    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(parada) * creceEn(s, tAll, hasta), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
     return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: aPant(h, ALTO_DE_CORONADA * r).y, y1: Math.max(a.y, b.y) + 4 * g.k };
   };
   /** Lo que ocupa una que sigue sentada, sin corona. */
   const cajaDeSentada = (s: number): Lugar => {
-    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(S.portrait()), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
+    const h = L.holes[s] as Point, r = L.holeR * tamDeRanita(parada), a = aPant({ x: h.x - r, y: h.y }), b = aPant({ x: h.x + r, y: h.y });
     return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: aPant(h, 1.75 * r).y, y1: Math.max(a.y, b.y) };
   };
   /** La ranita del primer premio, con su corona, desde que la tiene: para el auditor del cartel. */
@@ -1589,6 +1662,12 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const paso = Math.max(0, tAll - dibujado) / 0.15;
     dibujado = tAll;
     acomodarCoronadas(lit, sentadas);
+    const { grandes, bajito } = contarSalidas();
+    /** En la clasificatoria, cuánto se señalan los nombres de la oleada que se va: esos se agrandan, y los demás se apagan. */
+    const olas = waves.map((_, wi) => {
+      const x = tAll - Q_SHOW - wi * Q_WAVE - 0.1;
+      return ease.inOutCubic(clamp((x + 0.5) / 0.2, 0, 1)) * (1 - ease.inOutCubic(clamp((x - 0.45) / 0.25, 0, 1)));
+    }), ola = Math.max(0, ...olas);
     enOrden.forEach((i) => {
       const c = chips[i] as Container;
       const slot = slotOfName.get(i);
@@ -1600,24 +1679,27 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
         const queda = 1 - clamp(age / 0.16, 0, 1) ** 3;
         c.visible = enter > 0 && queda > 0.02;
         if (!c.visible) return;
-        c.scale.set(gridScale * ease.outBack(enter) * queda);
-        c.position.set(grid.x - c.width / 2, grid.y);
+        const suya = olas[oleadaDe.get(i) ?? 0] ?? 0;
+        c.scale.set(gridScale * ease.outBack(enter) * queda * (1 + 0.14 * suya));
+        c.position.set(grid.x - c.width / 2 + (age < 0 ? suya * 2.2 * k * Math.sin(tAll * 34 + i) : 0), grid.y);
+        c.alpha = 1 - 0.5 * Math.max(0, ola - suya);
+        if (suya > 0) glowG.roundRect(c.x - 4 * k, c.y - c.height / 2 - 4 * k, c.width + 8 * k, c.height + 8 * k, 8 * k).fill({ color: YELLOW, alpha: suya });
         return;
       }
       const ganador = lit.has(slot);
-      const sit = S.portrait() ? sentados[i] : undefined;
+      const sit = parada ? sentados[i] : undefined;
       // En el primer plano el nombre completo lo pone el estadio (`despejarGanador`) hasta que se lee el cartel: el chip
       // abreviado de la mesa no lo reemplaza.
       // La que ya saltó a la fuente se lleva su nombre, y con el golpe se van también las fichas de las coronadas: manda el cartel.
       const deNumero = soloNumero.get(slot), numerada = conLoJusto.has(slot) ? deNumero : conNumero.get(slot), laOtra = conLoJusto.has(slot) ? conNumero.get(slot) : deNumero;
       if (laOtra) laOtra.visible = false;
-      if (finalCloseUp() || crowned || tAll >= (saltaAt.get(slot) ?? Infinity)) {
+      if (finalCloseUp() || crowned || grandes.has(i) || tAll >= (saltaAt.get(slot) ?? Infinity)) {
         c.visible = false;
         if (sit) sit.visible = false;
         if (numerada) numerada.visible = false;
         return;
       }
-      const hoyo = L.holes[slot] as Point, sitio = nombreEnEl3D(hoyo, L.holeR, S.portrait());
+      const hoyo = L.holes[slot] as Point, sitio = nombreEnEl3D(hoyo, L.holeR, parada);
       const q = aPant(sitio, sitio.alto);
       const u = ease.inOutCubic(clamp((tAll - flyAt(slot)) / Q_FLY, 0, 1));
       // En un celular, ya sentado el nombre es el chip compacto; antes de sentarse, y el del ganador, el de siempre con su cara.
@@ -1625,7 +1707,6 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       const cc = llegado ? (sit as Container) : ganador && numerada ? numerada : c;
       if (sit) (llegado ? c : sit).visible = false;
       if (cc === numerada) c.visible = false;
-      cc.visible = enter > 0;
       // El que no entra entre su punto y el borde se achica, en vez de volver
       // sobre su agujero. Se mide sin zoom: con la cámara cerca se achicaban
       // todos los de los bordes. Y vuela ya hacia ese tamaño: si se achicaba
@@ -1661,11 +1742,13 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       cc.position.set(xx, y);
       // La destacada va por encima de las vecinas: una ficha de al lado le tapaba la última letra.
       if (ganador && cc.parent === chipLayer) chipLayer.addChild(cc);
-      if (cc.visible && cc.alpha > 0) fichas.set(slot, { x0: xx, x1: xx + cc.width, y0: y - cc.height / 2, y1: y + cc.height / 2 });
+      if (enter > 0 && cc.alpha > 0) fichas.set(slot, { x0: xx, x1: xx + cc.width, y0: y - cc.height / 2, y1: y + cc.height / 2 });
       // Con la cámara cerca, el nombre que quedaría cortado contra el borde se
       // apaga en vez de arrastrarse encima de los agujeros o de la rana.
       const seApaga = ganador ? 1 : 1 - clamp((tAll - T_LAND - 0.12) / 0.25, 0, 1);
-      cc.alpha = seApaga * (ganador ? (seVe.get(slot) as number) : 1) * ((ganador && slot === suSlot) || u < 1 || (Math.abs(xx - x) < (llegado ? 12 : 6) * k && qx > 0 && qx < g.w) ? 1 : 0);
+      cc.alpha = seApaga * (ganador ? (seVe.get(slot) as number) : bajito * (1 - 0.5 * ola * (1 - u))) * ((ganador && slot === suSlot) || u < 1 || (Math.abs(xx - x) < (llegado ? 12 : 6) * k && qx > 0 && qx < g.w) ? 1 : 0);
+      // Una sola vez por cuadro: apagarla y prenderla obliga a armar de nuevo toda la interfaz.
+      cc.visible = enter > 0 && cc.alpha >= 0.02;
       if (ganador && cc.alpha > 0 && cc.y + cc.height / 2 < g.h - S.bottom()) {
         glowG.roundRect(cc.x - 7 * k, cc.y - cc.height / 2 - 7 * k, cc.width + 14 * k, cc.height + 14 * k, 10 * k).fill({ color: YELLOW, alpha: 0.9 * cc.alpha });
         // Con varias coronadas, cada ficha dice de quién es: lleva un borde del color de su ranita y un pico que la señala.
@@ -1824,6 +1907,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     if (cerrado) return;
   }
   S.run((dt, now) => {
+    parada = S.portrait();
     tAll += dt;
     // El empuje del zoom de emoción: lento, desde la última argolla hasta la
     // corona, para que el golpe llegue con la cámara ya un poco más cerca.
@@ -1846,7 +1930,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     cam.apply(S.scene, S.sw(), S.sh(), now);
     draw();
     const caras = S.palabra.viva(tAll) ? (puente.caras?.() ?? []).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0 })) : [];
-    S.palabra.cuadro(tAll, [...caras, ...(counterG.visible ? [{ x: 22 * g.k, y: S.top(), w: Math.max(counterG.width, reservaDeMarcas(all, g.k, g.w, anchoMarcas()).ancho), h: contadorBajo() - S.top() }] : [])], S.portrait() ? undefined : aPant({ x: 0, y: 0.4 }));
+    S.palabra.cuadro(tAll, [...caras, ...fichasGrandes.values(), ...(counterG.visible ? [{ x: 22 * g.k, y: S.top(), w: Math.max(counterG.width, reservaDeMarcas(all, g.k, g.w, anchoMarcas()).ancho), h: contadorBajo() - S.top() }] : [])], S.portrait() ? undefined : aPant({ x: 0, y: 0.4 }));
     if (tAll >= T_CROWN) crownUI.at(tAll - T_CROWN, true, focoDelAgujero());
     const cuerpo = selectedTargetOnScreen();
     if (cuerpo) {
