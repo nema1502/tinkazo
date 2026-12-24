@@ -37,10 +37,13 @@ export const NOMBRES_DEL_SITIO = ["tinkazo.app", "www.tinkazo.app"];
  */
 export const ORIGENES_QUE_NO_SE_CARGAN = new Map([
   ["http://www.w3.org", "espacio de nombres de SVG y de XLink"],
+  ["http://search.yahoo.com", "espacio de nombres de las imágenes del canal del blog (RSS)"],
   ["https://schema.org", "datos estructurados para buscadores (JSON-LD)"],
   ["https://github.com", "enlaces al repositorio y a sus issues"],
   ["https://tally.so", "formulario de opinión: se abre en otra pestaña"],
   ["https://wa.me", "compartir por WhatsApp: se abre la app"],
+  ["https://faq.whatsapp.com", "la ayuda de WhatsApp, desde una guía del blog: otra pestaña"],
+  ["https://numberphile.com", "el video de la idea de los papelitos, desde una guía del blog: otra pestaña"],
   ["https://web.whatsapp.com", "compartir por WhatsApp en la compu: otra pestaña"],
   ["https://www.instagram.com", "redes de Tinkazo y de las campañas: enlaces"],
   ["https://www.tiktok.com", "redes de las campañas: enlaces"],

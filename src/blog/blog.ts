@@ -1,4 +1,5 @@
 import "./blog.css";
+import { cargaOpcional } from "../carga-opcional";
 import { idiomaPreferido, onLangChange, setLang, type Lang } from "../idioma";
 import "../ui/imagen-caida";
 import { fundirPremios } from "../premios-vivos/vivos";
@@ -92,3 +93,11 @@ onLangChange((l) => {
   if (l === elOtro) location.pathname = par.pathname;
   else document.querySelector(".bl-otro")?.remove();
 });
+
+/* ------------------------------------------------ las piezas, que solo están en algunas guías: las demás no bajan su código */
+
+// Sin este código los textos se leen y se copian a mano, y la tecla de los papelitos baja la hoja en blanco.
+if (document.querySelector("[data-copiar]")) void cargaOpcional(import("./copiar"));
+const papelitos = document.querySelector<HTMLElement>("[data-papelitos]");
+if (papelitos) void cargaOpcional(import("./papelitos").then((m) => m.montar(papelitos, suyo)));
+for (const boton of document.querySelectorAll<HTMLButtonElement>("button[data-imprimir]")) boton.addEventListener("click", () => window.print());

@@ -1,0 +1,108 @@
+/*
+  Las piezas que comparten las guías del blog, con la cara nueva y con la de antes: las dos hojas la traen (cara-nueva.css y blog.css).
+  Qué es cada una y cómo se escribe está en docs/blog.md. Lo de una sola guía va en su `<style>`.
+*/
+
+/* La foto de un premio: se ve el cuadro de arriba, porque abajo están los ojos cerrados (src/premios-vivos/imagen.ts). */
+.jug { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: top; }
+/* Un botón que no es enlace, con la letra de la página. */
+.blog button.bl-boton { font-family: inherit; cursor: pointer; }
+/* Quien entra de un salto pasa por detrás de la tecla. */
+.bl-mundo > .bl-tecla { z-index: 2; }
+/* Quien gana, más grande que los demás de su fila. */
+.bl-gente > .bl-oro { width: clamp(210px, 23vw, 330px); z-index: 1; margin-inline: -16px; }
+.bl-gente > .bl-oro > .fig { clip-path: inset(-10% -10% 0); }
+@media (max-width: 560px) { .bl-gente > .bl-oro { width: min(56vw, 34svh); margin-inline: -5vw; } }
+
+/* Un renglón debajo de la primera pantalla, con su botón: para quien venía por otra cosa. */
+.bl-franja { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; width: var(--adentro, auto); margin: 0 auto; padding: 34px 0 10px; text-align: center; }
+.bl-franja p { font-size: clamp(19px, 1.7vw, 23px); font-weight: 700; line-height: 1.36; }
+
+/* Una lista de fichas con su canto: cada guía dice cómo se acomodan. */
+.bl-fichas > li { background: var(--s-panel, var(--card)); box-shadow: 0 8px 0 var(--s-canto, transparent); }
+
+/* ------------------------------------------------ una parte con su título, su texto y sus botones */
+.bl-sec, .bl-copias { width: var(--adentro, auto); margin: 76px auto 0; scroll-margin-top: 90px; }
+:is(.bl-sec, .bl-copias) > h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; text-wrap: balance; }
+:is(.bl-sec, .bl-copias) > .bl-n { margin-bottom: 16px; }
+:is(.bl-sec, .bl-copias) > p { max-width: 34em; margin-top: 16px; font-size: clamp(19px, 1.7vw, 22px); font-weight: 500; line-height: 1.45; }
+:is(.bl-sec, .bl-copias) > p.bl-dato { font-size: 18px; color: var(--ink2); }
+:is(.bl-sec, .bl-copias) > :is(.bl-boton, .bl-baja), .bl-paso .bl-boton, .bl-paso .bl-baja { margin-top: 24px; }
+.bl-baja > .bl-boton { margin-top: 0; }
+:is(.bl-sec, .bl-copias) > p > b { font-weight: 900; }
+@media (min-width: 900px) { :is(.bl-sec, .bl-copias) { margin-top: 110px; } }
+
+/* Una lista de pasos cortos, con su número. */
+.bl-numeros { display: grid; gap: 16px; margin: 22px 0 0; padding: 0; list-style: none; counter-reset: paso; }
+.bl-numeros > li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; align-items: start; font-size: clamp(19px, 1.7vw, 22px); line-height: 1.4; counter-increment: paso; }
+.bl-numeros > li::before { content: counter(paso); display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--ink); color: var(--paper); font-size: 25px; font-weight: 900; transform: rotate(-4deg); }
+.bl-numeros > li > span { align-self: center; }
+.bl-numeros b { font-weight: 900; }
+
+/* ------------------------------------------------ las dudas: el juguete, el texto y el botón */
+.bl-dudas li > .jug { grid-row: 1 / span 2; width: 74px; }
+.bl-dudas li > div { grid-column: 2; }
+.blog .bl-dudas li .bl-boton { grid-column: 2; justify-self: start; min-height: 46px; margin: 12px 0 5px; font-size: 17px; }
+
+/* ------------------------------------------------ una foto de verdad y un video */
+.bl-foto { margin: 0; }
+.bl-foto > img { display: block; width: 100%; height: auto; }
+.bl-foto > figcaption { margin-top: 12px; color: var(--ink2); font-size: 17px; }
+:is(.bl-sec, .bl-copias, .bl-dudas) > .bl-foto { margin-top: 28px; }
+:is(.bl-sec, .bl-copias, .bl-dudas) > .bl-foto > img, .bl-video { border-radius: 28px; }
+/* Al lado de un paso ocupa el lugar de la escena, de borde a borde. */
+.blog .bl-paso > .bl-foto { align-self: stretch; padding: 0; }
+.bl-paso > .bl-foto > img { height: 100%; object-fit: cover; }
+.bl-video { display: block; width: 100%; height: auto; background: #171126; }
+
+/* ------------------------------------------------ una tabla que se lee en el celular */
+.bl-tabla { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; font-size: clamp(18px, 1.5vw, 20px); line-height: 1.38; }
+.bl-tabla th, .bl-tabla td { padding: 14px 18px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.bl-tabla thead th { vertical-align: bottom; color: var(--ink2); font-size: 17px; font-weight: 800; }
+.bl-tabla tbody :is(th, td) { border-top: 2px solid var(--line); }
+.bl-tabla tbody th { font-weight: 900; }
+/* `small.bl-col` es el nombre de la columna: hace falta solo cuando el renglón es una tarjeta. */
+.bl-tabla .bl-col { display: none; }
+@media (max-width: 400px) { .bl-tabla:not(.tarjetas) { font-size: 17px; } .bl-tabla:not(.tarjetas) :is(th, td) { padding-inline: 0 10px; } }
+@media (max-width: 760px) {
+  .bl-tabla.tarjetas, .bl-tabla.tarjetas :is(tbody, tr, th, td) { display: block; width: auto; }
+  .bl-tabla.tarjetas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bl-tabla.tarjetas tbody { display: grid; gap: 18px; }
+  .bl-tabla.tarjetas tbody tr { display: grid; gap: 14px; padding: 20px 22px 24px; border-radius: 24px; background: var(--s-panel, var(--card)); box-shadow: 0 7px 0 var(--s-canto, transparent); }
+  .bl-tabla.tarjetas tbody :is(th, td) { padding: 0; border: 0; }
+  .bl-tabla.tarjetas tbody th { font-size: 22px; line-height: 1.2; }
+  .bl-tabla.tarjetas .bl-col { display: block; color: var(--ink2); font-size: 16px; font-weight: 700; }
+}
+
+/* ------------------------------------------------ los textos para copiar y mandar (copiar.ts) */
+.bl-copiar { max-width: 860px; padding: clamp(20px, 3.4vw, 36px); border-radius: 26px; background: var(--s-panel, var(--card)); color: var(--ink); box-shadow: 0 8px 0 var(--s-canto, transparent); }
+:is(.bl-sec, .bl-copias, .bl-dudas) > .bl-copiar { margin-top: 26px; }
+/* Adentro de una escena es un mensaje sobre el paisaje. */
+.bl-escena > .bl-copiar { position: relative; width: calc(100% - 36px); margin: 0 auto; }
+.bl-copiar h3 { margin-bottom: 10px; font-size: clamp(21px, 2vw, 26px); font-weight: 900; letter-spacing: -.02em; line-height: 1.2; }
+.blog .bl-copiar p { max-width: none; margin: 0; padding: 0; color: inherit; font-size: clamp(18px, 1.5vw, 20px); line-height: 1.95; }
+.blog .bl-copiar p + p { margin-top: 6px; }
+.bl-copiar b { font-weight: 900; }
+.bl-copiar code { font: 700 1em/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+/* El hueco: amarillo de la marca con tinta, igual de día y de noche, adentro de la frase. */
+.bl-copiar input.bl-hueco {
+  display: inline-block; width: auto; min-width: 2.6em; max-width: calc(100% - .7em); min-height: 36px; margin: 2px 0; padding: 2px 10px; vertical-align: baseline;
+  background: #ffd24d; color: #191919; border: 0; border-radius: 10px; box-shadow: inset 0 -3px 0 rgba(25, 25, 25, .3);
+  font-family: inherit; font-size: 1em; font-weight: 800; line-height: 1.4; field-sizing: content;
+}
+.bl-copiar .bl-hueco::placeholder { color: #453500; opacity: 1; font-weight: 650; }
+.bl-copiar .bl-hueco:focus { outline: 4px solid var(--ink); outline-offset: 2px; }
+/* El punto que sigue a un hueco no pasa solo al otro renglón. */
+.bl-junto { white-space: nowrap; }
+/* Un número: angosto y al medio. */
+.bl-copiar input.bl-hueco[inputmode="numeric"] { min-width: 2.5em; padding-inline: 4px; text-align: center; }
+@media (pointer: coarse) { .bl-copiar input.bl-hueco { min-height: 44px; } }
+.blog .bl-copiar .bl-boton { margin: 20px 14px 5px 0; }
+/* El aviso de copiado va al lado del botón y no guarda lugar cuando está vacío: el lector de pantalla lo dice igual. */
+.blog .bl-copiar .bl-copiado { display: inline-block; margin: 0; font-weight: 800; line-height: 1.5; vertical-align: middle; }
+.bl-copiar textarea.bl-a-mano { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 2px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); font: inherit; font-size: 17px; line-height: 1.5; }
+/* El hueco de una lista: varios renglones, del ancho de la caja. */
+.bl-copiar textarea.bl-lista-de-nombres {
+  display: block; width: 100%; min-height: 132px; max-height: 60svh; margin: 0; padding: 12px 16px; border: 0; border-radius: 16px; background: #ffd24d; color: #191919;
+  box-shadow: inset 0 -4px 0 rgba(25, 25, 25, .3); font-family: inherit; font-size: 1em; font-weight: 800; line-height: 1.5; resize: vertical; field-sizing: content;
+}
