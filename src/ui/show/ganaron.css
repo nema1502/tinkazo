@@ -68,12 +68,6 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
 .sg-en-lista .sg-quien { position: relative; width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques, .sg-turnos) .sg-premio, .sg-en-lista .sg-premio { color: var(--sg-oro) !important; }
 @media (min-width: 700px) { .sg-gente { height: 13vh; } }
-@media (max-width: 359px) {
-  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
-  /* Entre el QR y la X entra entero. */
-  body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 96px; }
-  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_) { padding: 0 56px 0 106px; font-size: 27px; }
-}
 /* Bajita: el título, los botones y lo que se lee van en un renglón cada uno, y el resto es de quienes ganaron. */
 @media (max-height: 520px) {
   /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
@@ -86,5 +80,12 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
   .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
   .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
   .sg-gente { display: none; }
+}
+/* Va después de lo de bajita: un celular chico parado con la letra agrandada es las dos cosas, y su título mide lo de acá. */
+@media (max-width: 359px) {
+  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
+  /* Entre el QR y la X entra entero. */
+  body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 96px; }
+  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_#_) { padding: 0 56px 0 106px; font-size: min(27px, 13vw - 14px); }
 }
 @media (prefers-reduced-motion: reduce) { .sg-gente i { transform: translateY(12%); } }

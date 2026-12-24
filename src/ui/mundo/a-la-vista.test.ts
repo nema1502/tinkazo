@@ -42,7 +42,7 @@ describe("nada tapa ni parte lo que se usa", () => {
     const css = hoja("mundo/mundo.css");
     const cuando = /@media ([^{]+?) \{ body\[data-mundo-vivo\] main #sec-participants #modo-botones \.modo-op \.modo-tit \{/.exec(css)?.[1];
     expect(cuando).toBe("(min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px)");
-    const chica = /@media \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
+    const chica = /@media \(min-width: 1100px\) and \(max-width: 1439px\), \(min-width: 700px\) and \(max-width: 899px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
     expect(chica).toContain("header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }");
     expect(chica).toMatch(/header :is\(\.mu-pantalla, \.mu-detalles\) span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); \}/);
   });
@@ -100,7 +100,8 @@ describe("con cinco premios, se ven todos y enteros", () => {
     const corto = despues.slice(despues.indexOf("@media (max-width: 699px) and (min-height: 481px) and (max-height: 700px) {"));
     const bloque = corto.slice(0, corto.indexOf("\n}"));
     expect(bloque).toContain("flex-wrap: wrap");
-    expect(bloque).toContain(".mu-escena:has(> .mu-varios) > .mu-publico { display: none; }");
+    const bajo = despues.slice(despues.indexOf("@media (max-height: 700px) {"));
+    expect(bajo.slice(0, bajo.indexOf("\n}"))).toContain("body[data-mundo-salio] .mu-publico { display: none; }");
     expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-de-que")).toContain("-webkit-line-clamp: 2");
   });
   it("la tecla que sigue lee el premio entero en el celular: hasta tres renglones", () => {

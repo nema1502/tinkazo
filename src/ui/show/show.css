@@ -221,7 +221,6 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
 @media (max-width: 699px) {
   /* Lo que abre Más sale de la fila entera: con Más a la izquierda se cortaba contra el borde. */
   .sg-abajo #mas-resultado { position: static; }
-  .sg-abajo #mas-resultado[open] > .row { right: 0; bottom: calc(100% + 10px); }
   .sg-abajo:not(:has(.sg-ausente)) #mas-resultado { grid-column: 1 / -1; }
   .sg-abajo:not(:has(.sg-ausente)):has(#btn-again-sin.ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
   body[data-mundo] .gc-premio { font-size: clamp(22px, 6vw, 30px); }

@@ -2,7 +2,7 @@
  * La lectura del texto sellado con un premio por lugar («1.er premio: Bici, 2.º premio: Termo»), sin nada más: no toca
  * la página ni el idioma. Vive aparte de `premios.ts` para que la usen el resultado, la línea del lugar, el pago y
  * «No está» aunque las pruebas reemplacen `./premios`. `premios.ts` la vuelve a exportar, así nada cambia para quien
- * ya la importaba de ahí.
+ * ya la importaba de ahí. Cuando con rótulos no entra, lo sellado es una lista más corta: «10 premios: Polera, Stickers, Termo x3».
  */
 
 /** Un lugar de los premios, como lo devuelve la lectura del texto armado. */
@@ -27,10 +27,42 @@ const ROTULO_DE_LUGAR = /(\d{1,3})\s*\.?\s*(?:er|º|ª|st|nd|rd|th)\s+(?:premio|
 export const pareceRotulo = (s: string): boolean => s.search(ROTULO_DE_LUGAR) >= 0;
 
 /**
+ * Los premios con su nombre entero, por el texto sellado: con nombres muy largos lo sellado los lleva más cortos, y en el aparato donde
+ * se escribieron se ven enteros. Lo llena `premios.ts`. La verificación no lo tiene: ahí se lee lo sellado.
+ */
+export const enteros = new Map<string, readonly string[]>();
+
+/** El principio de la lista corta: «10 premios: Polera, Stickers, Termo x3». */
+const LISTA_CORTA = /^(\d{1,3}) (premio|prize)s: /;
+
+/**
+ * Lee la lista corta, la que se sella cuando con un rótulo por lugar no entra (docs/premios.md). Los premios van en el orden de los
+ * lugares, «x3» son tres lugares seguidos y «-» uno sin premio. Tiene que sumar los lugares que anuncia y no poder escribirse con
+ * rótulos en 160 bytes: así un premio de antes que alguien escribió parecido se sigue leyendo entero.
+ */
+function leerListaCorta(meta: string): LugarDePremio[] | null {
+  const [cabeza = "", total, palabra] = LISTA_CORTA.exec(meta) ?? [];
+  const lugares: LugarDePremio[] = [];
+  let lugar = 0, conRotulos = -2;
+  for (const celda of cabeza ? meta.slice(cabeza.length).split(",") : []) {
+    const [, premio = "", veces = "1"] = /^(.*?)(?: x(\d{1,3}))?$/.exec(celda.trim()) ?? [];
+    for (let i = 0; i < Number(veces) && lugar < 999; i++) {
+      lugar++;
+      if (!premio || premio === "-") continue;
+      lugares.push({ lugar, premio });
+      conRotulos += new TextEncoder().encode(premio).length + String(lugar).length + (palabra === "prize" ? 12 : 14);
+    }
+  }
+  return lugar === Number(total) && conRotulos > 160 ? lugares : null;
+}
+
+/**
  * Lee de vuelta el texto de lugares que armó `armarMeta`, con el premio de cada uno. Si el texto no sigue el formato
  * (un `meta` de antes, un premio escrito a mano) devuelve `null`: quien lo muestra lo deja tal cual.
  */
 export function lugaresDeMeta(meta: string): LugarDePremio[] | null {
+  const suyos = enteros.get(meta)?.map((premio, i) => ({ lugar: i + 1, premio })).filter((l) => l.premio) ?? leerListaCorta(meta);
+  if (suyos) return suyos;
   const texto = meta;
   const rotulos = [...texto.matchAll(ROTULO_DE_LUGAR)];
   // Un solo rótulo no es el formato: lo armado con más de un lugar lleva por lo menos dos.

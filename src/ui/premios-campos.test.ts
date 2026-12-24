@@ -15,15 +15,12 @@ function armarPagina(ganadores: number): void {
   document.body.innerHTML =
     `<details id="mas-opciones"><summary>Premio</summary><div class="field premio-campo" id="premio-campo">` +
     `<label for="prize" id="prize-etiqueta" class="sr-only">¿Qué se sortea?</label><div class="premio-fila"><span id="prize-n1" hidden></span><input id="prize" maxlength="60"></div>` +
-    `<div id="prize-chips" role="group" aria-labelledby="prize-etiqueta"></div><p id="prize-largo" role="status" hidden></p></div>` +
+    `<div id="prize-chips" role="group" aria-labelledby="prize-etiqueta"></div><div id="prize-plata" role="status" hidden></div></div>` +
     `<div id="ganadores-control"><button type="button" id="btn-premios-lugar" hidden></button>` +
     `<div id="prize-lugares" hidden></div></div></details>` +
     `<input id="nw" type="number" value="${ganadores}">`;
 }
 
-const linea = (): HTMLElement => document.getElementById("prize-largo") as HTMLElement;
-/** La cuenta de letras que sobran, aparte del aviso que se anuncia. */
-const cuenta = (): string => document.getElementById("prize-sobra")?.textContent ?? "";
 const lugar = (n: number): HTMLInputElement =>
   (n === 1 ? document.getElementById("prize") : document.querySelector(`#prize-lugares input[data-lugar="${n}"]`)) as HTMLInputElement;
 
@@ -47,7 +44,7 @@ describe("la página de estas pruebas sigue a index.html", () => {
     "prize-n1",
     "prize",
     "prize-chips",
-    "prize-largo",
+    "prize-plata",
     "ganadores-control",
     "btn-premios-lugar",
     "prize-lugares",
@@ -203,161 +200,18 @@ describe("vaciar los lugares", () => {
   });
 });
 
-describe("el aviso de que los premios no entran", () => {
-  it("aparece al escribir el premio que ya no entra y se va al acortarlo", async () => {
+describe("los nombres largos", () => {
+  it("nunca piden acortar nada: entran todos, y el campo conserva lo que se escribió", async () => {
     armarPagina(5);
-    const { montarPremios } = await import("./premios");
+    const { lugaresDeMeta, montarPremios, premioActual } = await import("./premios");
     montarPremios();
-    for (const n of [1, 2, 3, 4]) escribir(n, "Auriculares Bluetooth");
-    expect(linea().hidden).toBe(true);
-    escribir(5, "Auriculares Bluetooth");
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntran(true, 5));
-    expect(cuenta()).toBe(T.es.prizeSobran(18, true, 5));
-    // En el sello las marcas de 2.º, 4.º y 5.º pesan doble: con el 1.º más corto todavía no entra.
-    escribir(1, "Bici");
-    expect(linea().hidden).toBe(false);
-    escribir(5, "Termo");
-    expect(linea().hidden).toBe(true);
-  });
-
-  it("el campo que no entra queda marcado, y deja de estarlo al acortarlo", async () => {
-    armarPagina(5);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    for (const n of [1, 2, 3, 4, 5]) escribir(n, "Auriculares Bluetooth");
-    const marcados = (): number[] => [1, 2, 3, 4, 5].filter((n) => lugar(n).getAttribute("aria-invalid") === "true");
-    expect(marcados()).toEqual([5]);
-    escribir(1, "Bici");
-    escribir(5, "Termo");
-    expect(marcados()).toEqual([]);
-  });
-
-  it("al tocar Sellar con premios que no entran, abre el pliegue y deja el cursor en el lugar que no entra", async () => {
-    armarPagina(3);
-    const { montarPremios, mostrarQueNoEntran, premiosNoEntran } = await import("./premios");
-    montarPremios();
-    const pliegue = document.getElementById("mas-opciones") as HTMLDetailsElement;
-    pliegue.open = false;
-    const premio = "Auriculares inalámbricos con micrófono";
-    for (const n of [1, 2, 3]) escribir(n, premio);
-    expect(premiosNoEntran()).toBe(true);
-    mostrarQueNoEntran();
-    expect(pliegue.open).toBe(true);
-    expect(document.activeElement).toBe(lugar(3));
-  });
-
-  it("un premio solo que no entra dice cuánto sobra", async () => {
-    armarPagina(1);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    escribir(1, "x".repeat(200));
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntran(false));
-    expect(cuenta()).toBe(T.es.prizeSobran(40, false));
-  });
-
-  it("con emojis cuenta letras de verdad y no bytes", async () => {
-    armarPagina(1);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    // Sesenta emojis pesan 240 bytes: entran cuarenta y hay que quitar veinte, no ochenta.
-    escribir(1, "\u{1F600}".repeat(60));
-    expect(linea().textContent).toBe(T.es.prizeNoEntran(false));
-    expect(cuenta()).toBe(T.es.prizeSobran(20, false));
-  });
-
-  it("con tildes al final del campo marcado cuenta letras borradas, no bytes", async () => {
-    armarPagina(2);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    escribir(1, "x".repeat(60));
-    // El 2.º campo suma 162 bytes: con una tilde menos queda en 160.
-    escribir(2, `${"x".repeat(46)}${"á".repeat(14)}`);
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntran(true, 2));
-    expect(cuenta()).toBe(T.es.prizeSobran(1, true, 2));
-    expect(cuenta()).toBe("Sobra 1 letra en el 2.º premio.");
-  });
-
-  it("con emojis al final del campo marcado saca los emojis que hagan falta", async () => {
-    armarPagina(2);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    escribir(1, "x".repeat(60));
-    // El 2.º campo pesa 168 bytes: sacando los dos emojis del final entra en 160.
-    escribir(2, `${"x".repeat(40)}${"🎁".repeat(10)}`);
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntran(true, 2));
-    expect(cuenta()).toBe(T.es.prizeSobran(2, true, 2));
-  });
-
-  it("el aviso que se anuncia no cambia con cada letra, y la cuenta queda en la descripción del campo marcado", async () => {
-    armarPagina(2);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    escribir(1, "x".repeat(60));
-    escribir(2, "x".repeat(110));
-    const antes = linea().textContent;
-    const cuentaAntes = cuenta();
-    escribir(2, "x".repeat(109));
-    expect(linea().textContent).toBe(antes);
-    expect(linea().textContent).toBe("No entra el 2.º premio. Acortalo para poder sellar.");
-    expect(cuenta()).not.toBe(cuentaAntes);
-    const sobra = document.getElementById("prize-sobra") as HTMLElement;
-    expect(sobra.hasAttribute("role")).toBe(false);
-    expect(sobra.hasAttribute("aria-live")).toBe(false);
-    expect(linea().contains(sobra)).toBe(false);
-    expect(lugar(2).getAttribute("aria-describedby")).toBe("prize-sobra");
-    expect(lugar(1).hasAttribute("aria-describedby")).toBe(false);
-    escribir(2, "Termo");
-    expect(sobra.hidden).toBe(true);
-    expect(lugar(2).hasAttribute("aria-describedby")).toBe(false);
-  });
-
-  it("si solo vaciándolo entran todos, no da un número de letras: pide acortar los otros", async () => {
-    armarPagina(3);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    escribir(1, "x".repeat(60));
-    escribir(2, "x".repeat(60));
-    // Con los dos primeros llenos quedan pocos bytes: el 3.er premio entra solo si se borra entero.
-    escribir(3, "Bicicleta de montaña");
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntranOtros(true, 3));
-    expect(cuenta()).toBe("");
-  });
-
-  it("si ni vaciando el campo marcado entran todos, dice que hay que acortar los otros premios", async () => {
-    armarPagina(4);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    for (const n of [1, 2, 3, 4]) escribir(n, "x".repeat(60));
-    expect(linea().hidden).toBe(false);
-    expect(linea().textContent).toBe(T.es.prizeNoEntranOtros(true, 3));
-    expect(linea().textContent).toContain("3.er premio");
-    expect(lugar(3).getAttribute("aria-invalid")).toBe("true");
-  });
-
-  it("al tocar Sellar, se encuadra la línea del aviso y el cursor va al campo sin mover la página", async () => {
-    armarPagina(3);
-    const { montarPremios, mostrarQueNoEntran } = await import("./premios");
-    montarPremios();
-    const premio = "Auriculares inalámbricos con micrófono";
-    for (const n of [1, 2, 3]) escribir(n, premio);
-    // jsdom no trae scrollIntoView: se anota a quién se encuadra y cómo.
-    const encuadrados: { id: string; op: unknown }[] = [];
-    Element.prototype.scrollIntoView = function (this: Element, op?: boolean | ScrollIntoViewOptions): void {
-      encuadrados.push({ id: this.id, op });
-    };
-    const foco = vi.spyOn(lugar(3), "focus");
-    try {
-      mostrarQueNoEntran();
-    } finally {
-      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-    }
-    expect(foco).toHaveBeenCalledWith({ preventScroll: true });
-    expect(encuadrados).toEqual([{ id: "prize-largo", op: { block: "center" } }]);
+    const nombre = (n: number): string => `Auriculares inalámbricos con micrófono modelo ${n}`;
+    for (const n of [1, 2, 3, 4, 5]) escribir(n, nombre(n));
+    expect(new TextEncoder().encode(premioActual()).length).toBeLessThanOrEqual(160);
+    expect(lugaresDeMeta(premioActual())?.map((l) => l.premio)).toEqual([1, 2, 3, 4, 5].map(nombre));
+    expect([1, 2, 3, 4, 5].map((n) => lugar(n).value)).toEqual([1, 2, 3, 4, 5].map(nombre));
+    expect(document.querySelector("[aria-invalid]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/letra|acort|no entra/i);
   });
 });
 
@@ -619,7 +473,7 @@ describe("las sugerencias y los recientes sirven para el lugar que tiene el foco
     expect(chips.getAttribute("aria-label")).toContain("3.er premio");
     lugar(1).focus();
     expect(chips.parentElement?.id).toBe("premio-campo");
-    expect(chips.nextElementSibling?.id).toBe("prize-largo");
+    expect(chips.nextElementSibling?.id).toBe("prize-plata");
   });
 
   it("al elegir una sugerencia con el teclado el foco vuelve al campo que se escribía", async () => {
@@ -681,7 +535,7 @@ describe("las sugerencias siguen en la página aunque los campos por lugar se re
     nw.dispatchEvent(new Event("change"));
   };
   /** La caja está en su sitio de siempre: debajo del 1.er premio, antes del aviso de largo. */
-  const enSuSitio = (): boolean => chips()?.parentElement?.id === "premio-campo" && chips()?.nextElementSibling?.id === "prize-largo";
+  const enSuSitio = (): boolean => chips()?.parentElement?.id === "premio-campo" && chips()?.nextElementSibling?.id === "prize-plata";
 
   beforeEach(() => {
     localStorage.setItem("tinkazo.premios", JSON.stringify(["Termo"]));

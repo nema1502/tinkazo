@@ -26,7 +26,7 @@ body[data-mundo-vivo] main #sec-participants #tecla#tecla > .in-premio { margin:
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .in-premio.in-premio { display: none !important; }
 
 /* Lo que falló, o lo que falta hacer, se lee arriba de la tecla con las palabras de siempre. En un celular chico, por delante de la gente. */
-body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa { z-index: 3; }
+body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa { z-index: 3; min-height: auto; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > :is(.txstatus, details):not([style*="none"], :empty, [hidden]) { display: block !important; margin: 0 0 12px; padding: 12px 16px; border: 0; border-radius: 15px; background: var(--mu-vidrio); color: var(--mu-tinta); font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .txstatus.bad { box-shadow: inset 0 0 0 2px var(--mu-mal); }
 body[data-mundo-vivo]:not([data-mundo-despues]) main #sec-participants #tecla#tecla > :is(#draw-status, #grab-estado) { display: none !important; }
@@ -83,8 +83,8 @@ body[data-mundo-despues]:not([data-mundo-salio]) .mu-grupo { z-index: 1; height:
 .mu-de-que { max-width: 100%; margin-top: 3px; padding: 0 6px 1px; border-radius: 7px; background: var(--mu-vidrio); color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Con uno, dos o tres premios, cada quien arriba de su bloque y en grande, con la gente alrededor y la luz atrás. */
 body[data-mundo-gano] .mu-fondo::after { content: ""; position: absolute; left: 50%; top: 48%; width: 150vmax; height: 150vmax; margin: -75vmax; background: radial-gradient(closest-side, rgb(255 210 77 / .5), rgb(255 210 77 / .12) 34%, transparent 62%), repeating-conic-gradient(rgb(255 210 77 / .17) 0 11.5deg, transparent 0 25.714deg); mask: radial-gradient(closest-side, #000 30%, transparent 86%); animation: mu-gira 44s linear infinite; pointer-events: none; }
-body[data-mundo-despues] .mu-pocos { --lev: min(34dvh, calc((min(100vw, 760px) - 24px) / var(--son) * .98), 330px); align-items: flex-end; gap: 0; }
-body[data-mundo-despues] .mu-pocos .mu-premio { width: calc(var(--lev) * 1.02); padding: 0; }
+body[data-mundo-despues] .mu-pocos { --ancho: calc(var(--lev) * 1.02); --lev: min(34dvh, calc((min(100vw, 760px) - 24px) / var(--son) * .98), 330px); align-items: flex-end; gap: 0; }
+body[data-mundo-despues] .mu-pocos .mu-premio { width: var(--ancho); padding: 0; }
 body[data-mundo-despues] .mu-pocos .mu-premio:not(.mu-salio) { width: auto; min-width: 104px; }
 /* En camino, el micro es lo grande: quienes ya habían ganado antes de un reemplazo van más chicos. */
 body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: min(14dvh, calc((min(100vw, 760px) - 24px) / var(--son) * .98)); }
@@ -92,8 +92,8 @@ body[data-mundo-despues] .mu-pocos .mu-levanta { width: var(--lev); height: var(
 body[data-mundo-despues] .mu-pocos .mu-letrero { position: relative; z-index: 1; width: 86%; min-height: 58px; justify-content: center; padding: 8px 4px 9px; border-radius: 12px 12px 0 0; background: linear-gradient(var(--mu-gano), #e0a32a 92%); box-shadow: inset 0 5px 0 #fff1b8, 0 0 44px rgb(255 210 77 / .3); color: var(--mu-gano-letra); }
 body[data-mundo-despues] .mu-pocos .mu-letrero > span { margin: 0; padding: 0; background: none; color: inherit; white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.12; text-wrap: balance; }
 /* Una palabra larga achica su letra antes de partirse: --largo son las letras de la más larga (piezas.ts), y cada una mide .6 em. */
-body[data-mundo-despues] .mu-pocos .mu-salio .mu-n { font-size: clamp(12px, (var(--lev) * 1.46 - 13px) / var(--largo), clamp(17px, var(--lev) * .088, 27px)); font-weight: 900; }
-body[data-mundo-despues] .mu-pocos .mu-de-que { color: #5b3d05; font-size: clamp(12px, (var(--lev) * 1.46 - 13px) / var(--largo), clamp(16px, var(--lev) * .07, 21px)); font-weight: 800; }
+body[data-mundo-despues] .mu-pocos .mu-salio .mu-n { font-size: clamp(12px, (var(--ancho) * 1.34 - 13px) / var(--largo), clamp(17px, var(--lev) * .088, 27px)); font-weight: 900; }
+body[data-mundo-despues] .mu-pocos .mu-de-que { color: #5b3d05; font-size: clamp(12px, (var(--ancho) * 1.34 - 13px) / var(--largo), clamp(16px, var(--lev) * .07, 21px)); font-weight: 800; }
 body[data-mundo-salio] .mu-grupo { height: clamp(70px, 14dvh, 130px); }
 body[data-mundo-salio] .mu-escena > .mu-repisa { padding-bottom: 0; }
 /* De cuatro a ocho, todos a la vista: en la compu en una fila, y en el celular en dos. */
@@ -189,7 +189,6 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body[data-mundo-despues] .mu-varios { --lev: min(14vw, 8dvh); flex-wrap: wrap; row-gap: 4px; }
   body[data-mundo-despues] .mu-varios .mu-premio { width: calc((100vw - 34px) / 3); }
   body[data-mundo-despues] .mu-varios .mu-levanta { width: var(--lev); height: var(--lev); }
-  body[data-mundo-salio] .mu-escena:has(> .mu-varios) > .mu-publico { display: none; }
 }
 @media (min-width: 1100px) {
   body[data-mundo-despues] .mu-escena > .mu-varios { --lev: min(210px, 24dvh, calc((100vw - var(--mu-lado) - 40px) / var(--son) - 6px)); max-width: none; }
@@ -210,9 +209,8 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   .mu-de-que { font-size: 18px; }
 }
 @media (max-height: 700px) { .mu-levanta { width: 84px; height: 84px; } .mu-salio { width: 96px; } }
-/* Bajita: lo que manda es quien ganó y lo que sigue. La gente deja su lugar. */
+/* Bajita: lo que manda es quien ganó y lo que sigue. */
 @media (max-height: 620px) {
-  body[data-mundo-salio] .mu-publico { display: none; }
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-publico { --mu-fila: 52px; }
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-escena > .mu-repisa { padding-top: 6px; }
   /* Lo que falta salir queda por encima del aro de la tecla. */
@@ -221,6 +219,8 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
 }
 @media (max-height: 620px) and (max-width: 699px) { body[data-mundo-salio] .mu-pocos { --lev: min(14dvh, calc((100vw - 24px) / var(--son) * .98)); } }
 @media (max-width: 359px) {
+  /* Los dos en un renglón. */
+  .mu-lado .mu-chip { gap: 4px; padding: 0 5px; font-size: 16px; }
   .mu-hoja .mu-sigue .mu-cosa { display: none; }
   body[data-mundo-despues] .mu-pocos .mu-premio { width: calc((100vw - 26px) / 3); }
   body[data-mundo-despues] .mu-pocos .mu-letrero { width: 98%; padding: 8px 2px; }
@@ -235,10 +235,16 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   .mu-lado { margin-bottom: 8px; }
   .mu-publico.mu-publico { --mu-fila: 46px; --mu-alza: .82; }
 }
-/* Con quien ganó a la vista y poco alto, su nombre va antes que la línea del sello, que ya se leyó. */
-@media (max-height: 620px) {
+/* Con quien ganó a la vista y poco alto, su nombre y su premio van antes que la gente y que la línea del sello, que ya se leyó. El cartel
+   se ensancha: con un premio de nombre largo crecía para abajo, y los botones lo tapaban. */
+@media (max-height: 700px) {
+  body[data-mundo-salio] .mu-publico { display: none; }
+  body[data-mundo-salio] .mu-pocos { --ancho: min(290px, (min(100vw, 760px) - 30px) / var(--son)); }
+  body[data-mundo-salio] .mu-pocos .mu-salio { width: var(--ancho); }
   body[data-mundo-salio] main #sec-participants #tecla#tecla > .txstatus.ok:has(> a):not([style*="none"]) { display: none !important; }
 }
+/* Con la letra agrandada, acostado o en el celular más angosto solo entra el cartel. */
+@media (max-height: 340px), (max-width: 260px) { body[data-mundo-salio] :is(.mu-pocos .mu-levanta, .mu-nivel) { display: none; } }
 /* Con el zoom al 200 % no sobra alto: la hoja junta lo de abajo, y la línea va por delante de la gente si no hay otra arriba. */
 @media (max-height: 340px) {
   body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { padding-bottom: 7px; }
