@@ -35,8 +35,6 @@ const ASOMA_MAS = 8.5;
 /** Con `caras`, de las filas de atrás se ve la cara entera, con la boca, también detrás de un sombrero: lo que asoman entonces. */
 const CARA = 11;
 const CARA_MAS = 12.5;
-/** Para eso se achican hasta un tercio: así, hasta 39 personas, en ninguna pantalla queda una cara tapada. */
-const SE_ACHICAN = 0.65;
 /** En una multitud, desde la cuarta fila asoman apenas las cabezas, cada vez más en sombra. */
 const CABEZAS = 3.4;
 const ENTERAS = 2;
@@ -66,14 +64,14 @@ export function multitud(ancho: number, alto: number): Acomodo {
 
 /** `abrir`: cuánto se separan si sobra lugar. `caras`: que a nadie de atrás le tapen la cara, mientras entre. */
 export function acomodar(cuantos: number, ancho: number, alto: number, abrir = 1.2, caras = false): Acomodo {
-  const justa = celdaPara(cuantos, ancho, alto, ASOMA), holgada = caras ? celdaPara(cuantos, ancho, alto, CARA) : 0;
-  const seVen = holgada > justa * SE_ACHICAN, celda = seVen ? holgada : justa;
+  // Para que se vean las caras se achican, y siempre con la misma cuenta: así, al sumar una persona nadie crece.
+  const celda = celdaPara(cuantos, ancho, alto, caras ? CARA : ASOMA);
   const filas = filasDe(cuantos, ancho, celda), base = Math.floor(cuantos / filas), sobra = cuantos - base * filas;
   // La fila de atrás de todo es la primera, y se lleva a los que sobran.
   const van = Array.from({ length: filas }, (_, i) => base + (i < sobra ? 1 : 0)), mayor = Math.max(...van);
   const cada = Math.min(celda * JUNTO * abrir, mayor > 1 ? (ancho - celda * ANCHO) / (mayor - 0.5) : celda * JUNTO);
   // Lo que sobra de alto se reparte entre las filas: se ven más las caras de atrás.
-  const asoma = filas > 1 ? Math.min(celda * (seVen ? CARA_MAS : ASOMA_MAS), (alto - celda * ALTO) / (filas - 1)) : 0;
+  const asoma = filas > 1 ? Math.min(celda * (caras ? CARA_MAS : ASOMA_MAS), (alto - celda * ALTO) / (filas - 1)) : 0;
   const lugares: Lugar[] = [];
   van.forEach((n, i) => {
     const fila = filas - 1 - i;

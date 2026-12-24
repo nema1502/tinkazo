@@ -47,20 +47,71 @@ async function sinNadie(): Promise<void> {
 }
 
 describe("la gente de atrás en la cuenta regresiva", () => {
-  it("salta entera: lo que la funde con el piso no le corta la cabeza ni el gorro", () => {
+  it("salta entera, y su cuerpo sigue hasta el cartel: ni cortado en el pecho ni desvanecido", () => {
     const css = readFileSync("src/campana/cara/cara.css", "utf8"), regla = /\.cara-atras \{([^}]*)\}/.exec(css)?.[1] ?? "", salto = Number(/cara-salta \{[^@]*translateY\(-([\d.]+)%\)/.exec(css)?.[1]);
-    const alto = Number(/ 0 100% \/ 100% (\d+)%/.exec(regla)?.[1]);
+    const de = (r: string, q: string): number => Number(new RegExp(`\\.${r} \\{[^}]*${q}: ([\\d.]+)%`).exec(css)?.[1]);
     expect(salto).toBeGreaterThan(0);
-    // La caja de la máscara sigue para arriba más de lo que saltan, y afuera de la fila no recorta.
-    expect(alto - 100).toBeGreaterThan(salto);
-    expect(regla).toContain("no-clip");
-    // Los de adelante bajan lo que saltan: la fila mide el 46 % del lugar.
-    expect(Number(/\.cara-empieza \.cara-gente \{ bottom: -([\d.]+)%/.exec(css)?.[1])).toBeGreaterThan(salto * 0.46);
+    // Están parados en su piso, y ni saltando se salen de la escena.
+    expect(regla).toContain("align-items: flex-end");
+    expect(de("cara-atras", "bottom") + de("cara-atras", "height")).toBe(100);
+    const alta = Number(/\.cara-atras \.cara-p \{ height: calc\(var\(--alta\) \* ([\d.]+)\)/.exec(css)?.[1]) * 100;
+    expect(de("cara-atras", "bottom") + alta * (1 + salto / 100)).toBeLessThan(100);
+    // Entre dos de adelante se ve su cuerpo: con lo que se funde parecían fantasmas, y sin nada, un busto flotando. Alcanza también arriba del salto.
+    expect(regla).not.toContain("mask");
+    const cuerpo = /\.cara-atras \.cara-otra::after \{([^}]*)\}/.exec(css)?.[1] ?? "", sigue = Number(/height: calc\(var\(--alta\) \* ([\d.]+)\)/.exec(cuerpo)?.[1]) * 100;
+    expect(cuerpo).toContain('url("/gente/grupo.webp") calc(var(--k) * 100% / 9) 100% / 1000% 6000%');
+    expect(sigue).toBeGreaterThan(de("cara-atras", "bottom") + (alta * salto) / 100 + alta * 0.01);
+    // Y asoman la cara entera arriba de los sombreros de adelante: el hombro de los de atrás queda a más de la mitad de la fila de adelante.
+    expect(de("cara-atras", "bottom")).toBeGreaterThan(de("cara-fila", "height") * 0.6);
+    // El borde fundido de las pantallas anchas alcanza a las dos filas enteras: la caja que lo lleva es toda la escena. Con la de la fila de adelante,
+    // a quien está atrás en la punta la cara se le borraba de los ojos para abajo y el gorro le quedaba entero.
+    expect(de("cara-gente", "height")).toBe(100);
+    expect(/\.cara-gente \{ mask: ([^}]*);/.exec(css)?.[1]).toBe("linear-gradient(90deg, #0000, #000 6% 94%, #0000)");
+    // Desde que la pantalla es más ancha que el cartel, y no recién en la compu: en una tableta parada el borde también se ve.
+    const ancho = Number(/\.cmp \{[^}]*max-width: (\d+)px/.exec(readFileSync("src/campana/cara/celular.css", "utf8"))?.[1]), desde = Number(/@media \(min-width: (\d+)px\) \{ \.cara-gente \{ mask/.exec(css)?.[1]);
+    expect(ancho).toBeGreaterThan(0);
+    expect(desde).toBeGreaterThan(ancho);
+    expect(desde).toBeLessThanOrEqual(600);
+    // Los de adelante bajan lo que saltan.
+    expect(Number(/\.cara-empieza \.cara-gente \{ bottom: -([\d.]+)%/.exec(css)?.[1])).toBeGreaterThan((salto * de("cara-fila", "height")) / 100);
+  });
+});
+
+describe("los altos de la escena", () => {
+  it("Ganaste va al medio y más ancho si no trae nada para la otra columna, y al lado del aviso del stand la gente se achica", () => {
+    const css = readFileSync("src/campana/cara/celular.css", "utf8"), ancha = css.slice(css.indexOf("@media (min-width: 900px)")), acostado = css.slice(css.indexOf("@media (orientation: landscape) and (max-height: 520px)"));
+    // Solo a la izquierda dejaba media pantalla vacía, y en un celular acostado el código quedaba cortado abajo.
+    expect(ancha).toMatch(/\.cmp-dos > \.cmp-izq:only-child \{ grid-column: 1 \/ -1; justify-self: center; width: min\(100%, 640px\); \}/);
+    const alto = (regla: RegExp): number => Number(regla.exec(acostado)?.[1]);
+    expect(alto(/\.cmp-gano > \.cmp-der \+ \.cmp-hero \{ --alto: calc\((\d+) \* var\(--vh\)\)/)).toBeLessThan(alto(/\.cmp-gano, \.cmp-ganada \{ --alto: calc\((\d+) \* var\(--vh\)\)/));
+  });
+
+  const css = readFileSync("src/campana/cara/celular.css", "utf8");
+  it("cuentan la pantalla que se ve, con la barra del navegador puesta", () => {
+    expect(css).toContain("@supports (height: 1svh) { .cmp { --vh: 1svh; } }");
+    const altos = css.match(/--(?:lugar|alto): [^;]+;/g) ?? [];
+    expect(altos.length).toBeGreaterThan(12);
+    expect(altos.filter((x) => /\d[sld]?vh/.test(x))).toEqual([]);
+  });
+
+  it("achican a la gente de quien ganó a medida que el celular es más bajo: el código no baja hasta el botón", () => {
+    // En un celular parado de cada alto, cuánto mide la gente: la última regla que le toca es la que vale.
+    const mide = (alto: number): number => {
+      const reglas = [...css.matchAll(/(?:@media \(max-height: (\d+)px\) and \(orientation: portrait\) \{\r?\n(?:(?! {2}\.cmp-gano, |\}).*\r?\n)*? {2})?\.cmp-gano, \.cmp-ganada \{ --alto: ([^}]+); \}/g)];
+      const suya = reglas.filter((r, i) => (i === 0 || r[1]) && alto <= Number(r[1] ?? Infinity)).at(-1)?.[2] ?? "";
+      const [, piso, veces, techo] = /clamp\((\d+)px, (\d+) \* var\(--vh\), (\d+)px\)/.exec(suya) ?? [];
+      return piso ? Math.min(Number(techo), Math.max(Number(piso), (Number(veces) * alto) / 100)) : Number.parseInt(suya, 10);
+    };
+    // Con la barra a la vista, un celular de 412 por 915 queda en 785, y uno de 360 por 640, en 584.
+    expect(mide(844)).toBeCloseTo(303.8, 0);
+    expect(mide(785)).toBeLessThanOrEqual(256);
+    expect(mide(640)).toBeLessThanOrEqual(170);
+    expect(mide(584)).toBe(92);
   });
 });
 
 const cara = (raiz: ParentNode): HTMLElement | null => raiz.querySelector(".cara");
-/** Qué se ve en el lugar de la persona: su silueta, o la imagen de su muñeco. */
+/** Qué se ve en el lugar de la persona: la imagen de su muñeco, o nada todavía. */
 const seVe = (raiz: ParentNode): string[] => [...(raiz.querySelector(".cara-yo")?.children ?? [])].map((x) => (x instanceof HTMLImageElement ? x.src : x.tagName.toLowerCase()));
 const sinLaCara = (raiz: HTMLElement): string => {
   const copia = raiz.cloneNode(true) as HTMLElement;
@@ -105,30 +156,43 @@ describe("qué se dibuja en cada pantalla", () => {
     expect(conCara).toBe(deSiempre.innerHTML);
   });
 
-  it("primero se ve la silueta y después su muñeco, y nunca la figura dibujada", async () => {
+  it("hasta que llega su muñeco, en su lugar está el premio, y nunca una silueta ni la figura dibujada", async () => {
     await sinNadie();
     let llega: (dibujo: string | null) => void = () => undefined;
     contesta = () => new Promise((listo) => (llega = listo));
     const { raiz } = await montar(adentro);
-    expect(seVe(raiz)).toEqual(["svg"]);
-    expect(raiz.querySelectorAll(".cara-yo svg path")).toHaveLength(1);
+    expect(seVe(raiz)).toEqual([]);
+    expect(raiz.querySelectorAll(".cara-yo:empty ~ .cara-mientras.cara-premio")).toHaveLength(1);
     llega(dibujoDe("ana", "saluda"));
     await asentar();
     expect(seVe(raiz)).toContain(dibujoDe("ana", "saluda"));
     await vi.waitFor(() => expect(seVe(raiz)).toEqual([dibujoDe("ana", "saluda")]));
+    // Con la persona en su lugar, la hoja esconde el premio que esperaba ahí.
+    expect(raiz.querySelectorAll(".cara-yo:not(:empty) ~ .cara-mientras")).toHaveLength(1);
+    expect(readFileSync("src/campana/cara/cara.css", "utf8")).toContain(".cara-yo:not(:empty) ~ .cara-mientras { display: none; }");
   });
 
-  it("si el muñeco no llega nunca, queda la silueta y la pantalla es la misma", async () => {
+  it("si ganó otra persona o ya terminó, no se le muestra el premio a quien mira", async () => {
+    await sinNadie();
+    contesta = () => new Promise(() => undefined);
+    const { raiz } = await montar({ ...gano, yo: async () => ({ ...propio("sorteada"), gano: false }), resultado: async () => ({ ganadoras: [], comprobante: null }) });
+    expect(escenaDe(raiz)?.escena).toBe("otra");
+    expect(cara(raiz)?.querySelector(".cara-premio")).toBeNull();
+  });
+
+  it("si el muñeco no llega nunca, queda el premio y la pantalla es la misma", async () => {
     await sinNadie();
     contesta = () => new Promise(() => undefined);
     const { raiz } = await montar(adentro), antes = sinLaCara(raiz);
     await asentar();
-    expect(seVe(raiz)).toEqual(["svg"]);
+    expect(seVe(raiz)).toEqual([]);
+    expect(cara(raiz)?.querySelectorAll(".cara-mientras svg").length).toBeGreaterThan(0);
     expect(sinLaCara(raiz)).toBe(antes);
     await sinNadie();
     vi.mocked(losMunecos).mockResolvedValueOnce(null);
     const { raiz: otra } = await montar(gano);
-    expect(seVe(otra)).toEqual(["svg"]);
+    expect(seVe(otra)).toEqual([]);
+    expect(cara(otra)?.querySelectorAll(".cara-premio:not(.cara-mientras) svg").length).toBeGreaterThan(0);
   });
 
   it("el dorado es solo de quien ganó, y se pide recién ahí", async () => {
@@ -241,7 +305,7 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     cara(raiz)?.remove();
     pedidos = [];
     otra.vestir(raiz);
-    // De entrada, sin silueta ni espera.
+    // De entrada, sin espera.
     expect(seVe(raiz)).toEqual([dibujoDe(SESION.nombre ?? "", "saluda")]);
     await asentar();
     expect(pedidos).toEqual([]);
@@ -259,7 +323,7 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     nuevo.nombre = "Beto Rojas";
     pedidos = [];
     otra.vestir(raiz);
-    expect(seVe(raiz)).toEqual(["svg"]);
+    expect(seVe(raiz)).toEqual([]);
     await asentar();
     expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "saluda"));
   });
@@ -282,7 +346,7 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     cara(raiz)?.remove();
     otra.vestir(raiz);
     expect(raiz.querySelector("img")).toBeNull();
-    expect(seVe(raiz)).toEqual(["svg"]);
+    expect(seVe(raiz)).toEqual([]);
   });
 
   it("un nombre raro no se vuelve código", async () => {

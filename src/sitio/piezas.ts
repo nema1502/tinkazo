@@ -122,8 +122,10 @@ export function estrellas(cuantas = 40): string {
 /* ---------- Los mundos ---------- */
 
 export type Mundo = "race" | "toborochi";
-/** Un celular parado de pantalla fina, donde la foto común se estiraba al doble. La herramienta pide la misma foto (`ui/mundo/escenario.ts`). */
-export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx)";
+/** Un celular o una tableta parada, de pantalla fina, donde la foto común se estiraba al doble. La herramienta pide la misma foto (`ui/mundo/escenario.ts`). */
+export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx), (orientation: portrait) and (max-width: 1100px) and (min-resolution: 1.5dppx)";
+/** Un monitor grande, o una compu de pantalla fina: la de 1.600 puntos se estiraba. En las demás alcanza, y pesa menos de la mitad. */
+export const GRANDE = "(min-width: 1700px), (min-width: 1100px) and (min-resolution: 1.25dppx)";
 /**
  * Un mundo de fondo, a pantalla completa. Es una foto del juego en 3D: una acostada y una parada, de noche y de día, y cada una en dos
  * tamaños. El navegador baja una sola, la primera que le va: en un celular de pantalla fina y en un monitor grande, la que no se estira.
@@ -131,9 +133,10 @@ export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx)";
  */
 export function mundo(cual: Mundo, { primero = false }: { primero?: boolean } = {}): string {
   const f = (forma: string, dia: boolean): string => `/mundos/${cual}-${forma}${dia ? "-light" : ""}.webp`;
-  const formas = [["nitida", FINA], ["alto", "(max-width: 760px)"], ["grande", "(min-width: 1400px)"], ["ancho", ""]] as const;
+  const formas = [["nitida", FINA], ["alto", "(max-width: 760px)"], ["grande", GRANDE], ["ancho", ""]] as const;
   const fuentes = [true, false].flatMap((dia) => formas.map(([forma, pantalla]) => {
-    const media = [dia ? "(prefers-color-scheme: light)" : "", pantalla].filter(Boolean).join(" and ");
+    // Una pantalla puede ser de dos maneras, y el tema va en las dos.
+    const media = pantalla.split(", ").map((una) => [dia ? "(prefers-color-scheme: light)" : "", una].filter(Boolean).join(" and ")).join(", ");
     return media && `<source srcset="${f(forma, dia)}" media="${media}" />`;
   })).join("");
   return `<div class="s-fondo" aria-hidden="true"><picture>${fuentes}` +

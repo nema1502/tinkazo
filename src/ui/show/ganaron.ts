@@ -45,8 +45,8 @@ type NoEsta = ((k: number) => HTMLElement | null) | null;
 
 /** Hasta cuántos van arriba de su bloque. Con más, la lista. */
 const TOPE_DE_BLOQUES = 24;
-/** Lo más angosta que es la pregunta de No está cuando sale arriba de un nombre (`show.css`). */
-export const PREGUNTA = 280;
+/** Lo más angosta que es la pregunta de No está cuando sale arriba de un nombre: con menos, sus dos botones van en dos renglones y tapa más. En una pantalla que no llega, lo que hay (`show.css`). */
+export const dePregunta = (): number => Math.min(320, innerWidth - 28);
 /** Lo mínimo para que un nombre se lea y una cara se reconozca, en px. */
 const ANCHO_MINIMO = 96, FIGURA_MINIMA = 76;
 
@@ -203,7 +203,7 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
         puestos.forEach((li, i) => {
           const esMayor = li === mayor, lejos = Math.abs(i - medio), sube = q.filas > 1 ? letrero + (esMayor ? 14 : 0) : Math.max(letrero, Math.min(H - q.figura * 1.14, H * (chico ? 0.36 : 0.3)) - lejos * H * 0.045);
           li.classList.toggle("sg-mayor", esMayor);
-          const x = Math.round(W / 2 + (i - (van - 1) / 2) * q.ancho), mitad = Math.max(PREGUNTA, q.ancho * (esMayor ? 1.12 : 0.94)) / 2;
+          const x = Math.round(W / 2 + (i - (van - 1) / 2) * q.ancho), mitad = Math.max(dePregunta(), q.ancho * (esMayor ? 1.12 : 0.94)) / 2;
           li.style.left = `${x}px`;
           // Quien está en la punta tiene poco lugar al costado: su pregunta se corre hacia adentro y entra entera.
           li.style.setProperty("--corre", `${Math.round(Math.max(0, mitad - x) || Math.min(0, W - mitad - x))}px`);

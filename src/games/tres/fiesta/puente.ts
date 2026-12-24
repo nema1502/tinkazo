@@ -19,8 +19,8 @@ export interface Encuadre {
   readonly H: number;
   /** El lugar que dejan la placa, el QR y los botones, en píxeles: ahí van quienes ganaron. */
   readonly libre: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
-  /** Lo que tapan arriba a la izquierda el aviso del ejemplo y el logo de quien organiza: ahí no va la cara de nadie. */
-  readonly tapa?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null;
+  /** Hasta dónde tapan arriba a la izquierda el aviso del ejemplo, el logo de quien organiza o el QR del celular parado: ahí no va la cara de nadie. */
+  readonly tapa?: { readonly w: number; readonly h: number } | null;
 }
 
 /** Dónde cae en la pantalla el podio de alguien: el medio del borde de arriba y cuánto mide de ancho. */

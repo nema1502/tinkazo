@@ -82,6 +82,7 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
   .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
   body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }
   .sg-todos .sg-entre { display: inline; margin-left: .6em; }
+  .sg-con-qr .sg-entre { margin-left: 0; }
   .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
   .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
   .sg-gente { display: none; }

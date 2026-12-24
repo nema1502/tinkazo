@@ -86,6 +86,20 @@ describe("todos los que jugaron se ven en la fiesta", () => {
     }
   });
 
+  it("con más de una docena, casi nunca quedan uno, dos o tres solos en lo alto, detrás de quien ganó y lejos de los demás", () => {
+    let solos = 0, casos = 0;
+    for (const [pantalla, carteles] of [["compu", [null, { w: 533, h: 77 }, { w: 533, h: 187 }]], ["tele", [null, { w: 744, h: 103 }, { w: 744, h: 230 }]]] as const) for (const cartel of carteles) for (let n = 14; n <= 80; n++) {
+      const en = PANTALLAS[pantalla], { H, libre } = en, ventana = H / (libre.h * 0.97);
+      const { lugares } = tribunaDe(n - 1, { base: 91, minimo: 79, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true, esquina: cartel && { ancho: (cartel.w - libre.x) / libre.w, alto: (cartel.h - libre.y) / libre.h } });
+      const fila = lugares.at(-1)?.fila ?? 0, suyos = lugares.filter((l) => l.fila === fila), cada = 33 * (suyos[0]?.talla ?? 1);
+      const medio = suyos.filter((l) => Math.abs(l.x) < 25 + cada / 2), lados = suyos.filter((l) => !medio.includes(l)).map((l) => Math.abs(l.x));
+      casos++;
+      if ((suyos[0]?.y ?? 0) > 1 && medio.length > 0 && medio.length < 4 && (!lados.length || Math.min(...lados) - Math.max(...medio.map((l) => Math.abs(l.x))) > cada * 1.6)) solos++;
+    }
+    expect(casos).toBe(402);
+    expect(solos).toBe(0);
+  });
+
   it("sabe quién tiene a alguien pegado al lado: ahí se festeja con los brazos más cerrados", () => {
     const { H, libre } = PANTALLAS.compu, ventana = H / (libre.h * 0.97), con = (n: number): boolean[] => tribunaDe(n, { base: 125, minimo: 74, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true }).lugares.map((l) => !!l.pegado);
     expect(con(1)).toEqual([false]);

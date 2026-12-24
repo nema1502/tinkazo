@@ -153,27 +153,39 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
 /** El lado del lienzo donde se lee un logo para decidir su placa: alcanza para ver sus píxeles y no traba nada. */
 const LADO_DE_LECTURA = 64;
 
+/** Los píxeles de un logo, en chico. Null si no se puede leer. */
+async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }): Promise<ImageData | null> {
+  const imagen = new Image();
+  imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
+  await imagen.decode();
+  const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
+  if (!(mayor > 0)) return null;
+  const e = Math.min(1, LADO_DE_LECTURA / mayor);
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
+  lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
+  const c = lienzo.getContext("2d", { willReadFrequently: true });
+  c?.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  return c?.getImageData(0, 0, lienzo.width, lienzo.height) ?? null;
+}
+
 /**
  * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la foto para compartir
  * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
  */
 export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
   try {
-    const { logoClaro } = await import("../../foto/marca");
-    const imagen = new Image();
-    imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
-    await imagen.decode();
-    const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
-    if (!(mayor > 0)) return false;
-    const e = Math.min(1, LADO_DE_LECTURA / mayor);
-    const lienzo = document.createElement("canvas");
-    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
-    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
-    const c = lienzo.getContext("2d", { willReadFrequently: true });
-    if (!c) return false;
-    c.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-    return logoClaro(c.getImageData(0, 0, lienzo.width, lienzo.height).data);
+    const { logoClaro } = await import("../../foto/marca"), leido = await pixelesDe(logo);
+    return leido !== null && logoClaro(leido.data);
   } catch {
     return false;
   }
 }
+
+/** Si esos píxeles ya son un logo sobre su placa de noche: la punta transparente, y el medio de dos de sus bordes de ese color. */
+export function traePlaca({ data, width, height }: Pick<ImageData, "data" | "width" | "height">): boolean {
+  const en = (x: number, y: number): number[] => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)], noche = [1, 3, 5].map((i) => parseInt(PLACA_OSCURA.color.slice(i, i + 2), 16));
+  const esDeNoche = (p: number[]): boolean => (p[3] ?? 0) > 230 && noche.every((v, i) => Math.abs(v - (p[i] ?? 0)) < 16);
+  return (en(0, 0)[3] ?? 255) < 128 && esDeNoche(en(width >> 1, 0)) && esDeNoche(en(0, height >> 1));
+}
+export const logoConPlaca = (logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> => pixelesDe(logo).then((p) => p !== null && traePlaca(p), () => false);

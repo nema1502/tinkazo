@@ -1565,6 +1565,27 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     expect(leerGuardado(JSON.stringify({ ...formularioInicial(LA_PAZ, "k3f9"), logo: { tipo: "image/png", datos: "BBBB" }, placa: true }))?.placa).toBe(true);
   });
 
+  it("un logo claro guardado antes de llevar placa se rehace con la suya al volver, y uno que ya la trae solo deja de ofrecer fondo blanco", async () => {
+    const guardado = (datos: string): string => JSON.stringify({ ...formularioInicial(LA_PAZ, "k3f9"), nombre: "Miel del Valle", logo: { tipo: "image/png", datos } });
+    const achicar = vi.fn(async () => ({ tipo: "image/png" as const, datos: "BBBB" })), seVe = (): string | null => q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src");
+    const lee = { achicar, logoClaro: async (l: { datos: string }) => l.datos === "AAAA", logoConPlaca: async (l: { datos: string }) => l.datos === "PPPP" };
+    localStorage.setItem(CLAVE_DE_GUARDADO, guardado("AAAA"));
+    crear({ ...lee, almacen: localStorage });
+    await asentar();
+    expect(achicar).toHaveBeenCalledExactlyOnceWith(expect.anything(), { blanco: false, oscuro: true });
+    expect(seVe()).toBe("data:image/png;base64,BBBB");
+    expect(existe("#ccp-logo-blanco")).toBe(false);
+    achicar.mockClear();
+    for (const [datos, ofrece] of [["PPPP", false], ["CCCC", true]] as const) {
+      localStorage.setItem(CLAVE_DE_GUARDADO, guardado(datos));
+      crear({ ...lee, almacen: localStorage });
+      await asentar();
+      expect(seVe()).toBe(`data:image/png;base64,${datos}`);
+      expect(existe("#ccp-logo-blanco"), datos).toBe(ofrece);
+    }
+    expect(achicar).not.toHaveBeenCalled();
+  });
+
   it("el aviso de que no se pudo leer una imagen se va al quitar el logo", async () => {
     crear({ achicar: vi.fn(async (archivo: Blob) => ((archivo as File).name === "roto.png" ? null : { tipo: "image/png" as const, datos: "AAAA" })), logoClaro: async () => false });
     elegirArchivo("ccp-logo-archivo", "x", "bueno.png", "image/png");

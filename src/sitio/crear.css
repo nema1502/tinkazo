@@ -61,7 +61,11 @@ body.sitio.s-crear { min-height: 0; }
 .cr-letrero { position: absolute; left: -33%; top: 129%; translate: -50% 0; display: grid !important; place-items: center; width: max-content !important; min-width: 170px; max-width: min(300px, 76vw); height: auto !important; min-height: 58px; aspect-ratio: auto !important; padding: 8px 18px 10px; border-radius: 16px; background: var(--cr-color); color: #191919; box-shadow: 0 6px 0 rgba(23, 17, 38, .34); font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
 .cr-letrero.cr-largo { font-size: 18px; }
 .cr-letrero.cr-de-muestra > span { opacity: .62; }
-@media (max-width: 899px) { .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; } }
+@media (max-width: 899px) {
+  .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; }
+  /* Con el logo el cartel es más alto, y en un celular angosto tocaba el renglón de arriba. */
+  .cr-marca:has(.cr-letrero img) { padding-top: 26px; }
+}
 .cr-letrero img { display: block; max-width: 180px; max-height: 52px; padding: 5px 8px; border-radius: 9px; background: #fff; object-fit: contain; }
 /* En la compu el cartel puede crecer para arriba: un logo cuadrado se lee desde lejos igual que uno apaisado. */
 @media (min-width: 900px) { .cr-letrero img { max-height: 84px; } }
@@ -269,7 +273,7 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear .ccp-paso[data-paso="1"] .ccp-cuadro { flex-direction: row; gap: 8px; min-height: 48px; }
   .s-crear .ccp-paso[data-paso="1"] .ccp-logo-fondo { width: 60px; height: 60px; }
   /* La salida de quien no sortea dólares se ve entera, arriba de Seguir. */
-  .s-crear .ccp-paso[data-paso="2"] { gap: 6px; }
+  .s-crear .ccp-paso[data-paso="2"] { gap: 12px; }
   .s-crear .ccp-paso[data-paso="2"] .ccp-cuerpo { gap: 8px; }
 }
 /* En una compu angosta el cartel deja lugar: si no, los colores quedaban como rayitas y del nombre se leían tres letras. */
@@ -304,13 +308,14 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear [data-paso="2"] .cr-r-dice strong { font-size: 26px; }
   /* El aire va en cada renglón y no en la grilla: las filas vacías sumaban el suyo igual. */
   .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { --aire: clamp(14px, 2.4vh, 26px); row-gap: 0; }
-  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan, .sr-only) ~ :not(.cr-ganan, .sr-only) { margin-top: var(--aire); }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan, .sr-only, .ccp-mano-marca) ~ :not(.cr-ganan, .sr-only, .ccp-mano-marca) { margin-top: var(--aire); }
   .s-crear [data-paso="6"] .ccp-cuerpo:has(> .cr-ganan) { --aire: 10px; }
   /* La última fila va al medio, y todos entran enteros en el alto que queda entre la cabecera y el botón. */
   .s-crear .cr-ganan > :is([style*="--n:5"], [data-filas="2"]) { display: flex; flex-wrap: wrap; }
   .s-crear .cr-ganan > :is([style*="--n:5"], [data-filas="2"]) > .s-alza { flex: none; width: calc(100% / var(--n)); }
-  .s-crear .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:5"]) { width: min(100%, calc((100svh - 346px) / 1.5)); }
-  .s-crear [data-paso="6"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:5"]) { width: min(100%, calc((100svh - 456px) / 1.5)); }
+  /* Nunca menos de 180: la columna acompaña al correr la página, y más chicos no se reconocen. */
+  .s-crear .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: clamp(180px, calc((100svh - 346px) / 1.5), 100%); }
+  .s-crear [data-paso="6"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: clamp(180px, calc((100svh - 456px) / 1.5), 100%); }
 }
 @media (min-width: 1200px) and (min-height: 521px) and (max-height: 800px) { .s-crear [data-paso="2"] .ccp-cuerpo:has(> .cr-ganan) { --aire: 8px; } }
 @media (min-width: 1280px) and (min-height: 861px) { .s-crear { --cr-costado: 300px; } }
@@ -323,13 +328,22 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear .ccp-paso[data-paso="3"] { padding-bottom: 2px; }
   .s-crear [data-paso="3"] .ccp-cuerpo { gap: 11px; }
 }
-/* En un celular bajo los botones del último paso van en un renglón: así el total se ve antes de activar. */
+/* En un celular bajo y en una laptop baja los botones del último paso van en un renglón: así el total se ve antes de activar. */
+@media (max-width: 899px) and (max-height: 700px), (min-width: 1200px) and (min-height: 521px) and (max-height: 719px) {
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex-direction: row; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones > * { flex: 1 1 0; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { flex-grow: 1.4; }
+}
 @media (max-width: 899px) and (max-height: 700px) {
   /* En Cuándo la gente no entra entera: asomaban solo los gorros detrás de la barra. */
   .s-crear [data-paso="3"] .cr-llegan { display: none; }
-  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex-direction: row; }
-  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones > * { flex: 1 1 0; }
-  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { flex-grow: 1.4; padding-inline: 10px; font-size: 19px; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { padding-inline: 10px; font-size: 19px; }
+}
+/* Y en esa laptop, quienes ganan se achican lo que haga falta: la barra no corta a nadie por la mitad. */
+@media (min-width: 1200px) and (min-height: 521px) and (max-height: 719px) {
+  .s-crear [data-paso="2"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: min(100%, calc((100svh - 346px) / 1.5)); }
+  .s-crear [data-paso="6"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: min(100%, calc((100svh - 396px) / 1.5)); }
+  .s-crear [data-paso="6"] .cr-ganan > [style*="--n:1"] { width: min(100%, calc(100svh - 396px)); }
 }
 /* Con poco alto se corre la columna entera y la barra se queda abajo, en un renglón de botones. Va al final para ganarle a la compu. */
 @media (max-height: 520px) {

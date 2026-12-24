@@ -8,9 +8,8 @@ body[data-mundo] {
 }
 .sg-cuadritos { position: fixed; inset: 0; z-index: 90; width: 100%; height: 100%; pointer-events: none; }
 .sg-cosa { display: inline-block; flex: none; width: 1.5em; height: 1.5em; }
-.sg-cosa > * { display: block; width: 100%; height: 100%; }
+.sg-cosa > *, .sg-quien > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
 .sg-quien { display: block; flex: none; }
-.sg-quien > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
 
 /* ---------- El título del juego, sobre su mundo ---------- */
 body[data-mundo] .game-card { place-items: start center; padding-top: max(9vh, env(safe-area-inset-top, 0px)); background: var(--sg-noche); color: var(--sg-tinta); font-family: var(--sg-letra); animation: none; }
@@ -131,7 +130,7 @@ body[data-mundo] :is(.sg .ausente-btn.si, #_#_#_) { background: var(--sg-tinta);
 /* Con el nombre al pie de su podio o en su bloque, en su panel y hacia arriba: ni en el cartel amarillo, ni debajo de los botones. */
 .sg-al-pie .sg-tabla:has(.ausente-q) { z-index: 7 !important; }
 .sg-al-pie .sg-tabla li:has(.ausente-q) { z-index: 1; }
-:is(.sg-al-pie .sg-tabla, .sg-bloques:not(.sg-en-lista)) .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; justify-content: center; width: max(100%, 280px); margin: 0; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
+:is(.sg-al-pie .sg-tabla, .sg-bloques:not(.sg-en-lista)) .sg-ausente:has(.ausente-q) { position: absolute; z-index: 6; bottom: 6px; left: 50%; translate: calc(-50% + var(--corre, 0px)) 0; justify-content: center; width: max(100%, min(320px, 100vw - 28px)); margin: 0; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
 .sg-todos .sg-ausente { margin-left: auto; }
 
 /* El QR para comprobarlo: en la placa, y en el celular parado arriba a la izquierda. Un toque lo agranda. */
@@ -179,8 +178,6 @@ body[data-mundo] :is(.sg .pantalla-grab, #_#_) { order: 0; padding: .3em .7em; b
 .sg-retrato .sg-abajo .primary { grid-column: 1 / -1; min-width: 0; }
 .sg-retrato .sg-abajo > *, .sg-retrato .sg-abajo #again-acciones > * { min-width: 0; }
 body[data-mundo] :is(.sg-retrato .sg-abajo :is(button, a, summary):not(.primary):not(#mas-resultado .row *), #_#_) { flex-direction: column; gap: 4px; width: 100%; min-height: 60px; padding: 6px 2px; font-size: 16px; letter-spacing: -.03em; white-space: normal; text-align: center; }
-/* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
-#pagos-box { scroll-margin-top: 90px; }
 
 /* ---------- Todos juntos ---------- */
 body[data-mundo] :is(.sala.sg-todos, #_#_) { --sg-lado: max(5vw, 14px); --sg-lq: max(104px, 13vh); display: flex; flex-direction: column; padding: max(26px, env(safe-area-inset-top, 0px)) var(--sg-lado) max(24px, env(safe-area-inset-bottom, 0px)); background: radial-gradient(circle at 50% 0, #2c2145, var(--sg-noche) 62%); }

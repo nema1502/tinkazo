@@ -1085,7 +1085,7 @@ describe("todos juntos en el mundo del juego", () => {
   it("al pie de su podio, la pregunta de No está va en su panel oscuro, hacia arriba y encima de los botones", () => {
     const css = readFileSync("src/ui/show/show.css", "utf8"), regla = (sel: string): string => css.slice(css.indexOf(`\n${sel} {`)).split("}")[0] ?? "";
     const panel = regla(":is(.sg-al-pie .sg-tabla, .sg-bloques:not(.sg-en-lista)) .sg-ausente:has(.ausente-q)");
-    for (const x of ["position: absolute", "bottom: 6px", "background: var(--sg-panel)", "width: max(100%, 280px)"]) expect(panel).toContain(x);
+    for (const x of ["position: absolute", "bottom: 6px", "background: var(--sg-panel)", "width: max(100%, min(320px, 100vw - 28px))"]) expect(panel).toContain(x);
     const encima = Number(/z-index: (\d+) !important/.exec(regla(".sg-al-pie .sg-tabla:has(.ausente-q)"))?.[1]), botones = Number(/z-index: (\d+)/.exec(regla(".sg-abajo"))?.[1]);
     expect(encima).toBeGreaterThan(botones);
     // Los colores del cartel amarillo son solo del botón de antes de preguntar.

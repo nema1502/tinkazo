@@ -4,7 +4,7 @@ import { oirElToqueDeSellar, SIN_CAPTURA, SIN_PORTADA, UNA_SOLA_CAPTURA } from "
 import { SELECTOR } from "../recomendar";
 import { entorno3D } from "../../games/engine";
 import { montarEnVivo, type EnVivo } from "../vitrina/en-vivo";
-import { azar, enLaCompu, enLosDosTemas, muyAncha, nodo, pantallaFina, parada, quieto } from "./piezas";
+import { azar, enLaCompu, enLosDosTemas, monitorGrande, muyAncha, nodo, pantallaFina, parada, quieto } from "./piezas";
 
 /**
  * El lugar (#773): el juego elegido ocupa el fondo de la herramienta. Primero su imagen y, con la página quieta, el mismo juego en
@@ -72,7 +72,7 @@ function imagen(juego: Game, tema: string): string {
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
   const enDosFormas = juego === "race" || juego === "toborochi";
   if (!enDosFormas && muyAncha()) return `/juegos/${juego}${tema}.webp`;
-  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-nitida" : enDosFormas ? (parada() ? "-alto" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
+  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-nitida" : enDosFormas ? (parada() ? "-alto" : monitorGrande() ? "-grande" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
   return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
 }
 
@@ -115,8 +115,8 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
   });
   document.addEventListener("visibilitychange", () => enVivo.mirar(), { signal: fuera.signal });
   // Las imágenes de los otros juegos nunca le ganan a la que se ve. Cuando esa ya está y la página quedó quieta, las de los dos de al
-  // lado, así pasar al que sigue no espera. Las demás, recién cuando alguien se acerca a los botones de los juegos. Con ahorro de datos o
-  // una conexión lenta, ninguna. Hay teléfonos que no dicen cómo es su conexión: ahí, solo las dos de al lado.
+  // lado, así pasar al que sigue no espera. Las demás, recién cuando alguien se acerca a los botones de los juegos, y nunca en un celular de
+  // pantalla fina: ahí son las grandes, y las ocho juntas pasan de un mega. Con ahorro de datos o una conexión lenta, ninguna. Hay teléfonos que no dicen cómo es su conexión: ahí, solo las dos de al lado.
   const pedidas = new Set<string>();
   let dejarDeEsperar = (): void => undefined;
   const adelantar = (cuales: () => readonly Game[], sinSaber: boolean): void => {
@@ -174,7 +174,7 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
       enVivo.mostrar(nueva, juego);
       lasDeAlLado(nueva, juego);
     },
-    acercarse: () => adelantar(() => SELECTOR, false),
+    acercarse: () => void (pantallaFina() || adelantar(() => SELECTOR, false)),
     refrescar() {
       if (esta && actual) enVivo.mostrar(esta, actual);
     },

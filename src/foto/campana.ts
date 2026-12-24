@@ -93,7 +93,8 @@ export function planCampanaCuadrada(medir: Medidor, f: FotoDeCampana): Plan {
     piezas: [
       { tipo: "caja", x: 0, y: 0, w: LADO, h: LADO, color: f.empresa.color },
       { tipo: "rayos", x: 840, y: 560, color: COLOR.blanco },
-      ...franjaDeLaMarca(medir, f.empresa, LADO, FRANJA, M, 120, 78),
+      // Al lado de la persona el premio va más chico, y la marca también: lo más grande es siempre el premio.
+      ...franjaDeLaMarca(medir, f.empresa, LADO, FRANJA, M, 120, corto ? 60 : 78),
       ...(corto ? escena(f, 600, LADO, FRANJA + 24, piso) : []),
       ...centro(medir, f, M, corto ? 560 : W, FRANJA + 36, piso - 40, { premio: corto ? 120 : 170, horas: 52 }, color),
       { tipo: "caja", x: 0, y: piso, w: LADO, h: BANDA, color: COLOR.noche },

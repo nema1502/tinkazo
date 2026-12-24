@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELECTOR } from "../recomendar";
-import { FINA } from "../../sitio/piezas";
+import { FINA, GRANDE } from "../../sitio/piezas";
 import type { Game } from "../../state";
 import { CATALOGO } from "../../games/pixi/kit/catalogo";
 import { montarEscenario, type Escenario } from "./escenario";
@@ -102,7 +102,7 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     vi.unstubAllGlobals();
     Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
   });
-  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution" } as const;
+  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 1700px" } as const;
   /** Las dos imágenes del fondo, la de noche y la de día, en una pantalla con esa forma. */
   function fotos(juego: Game, forma: keyof typeof FORMAS, x: Partial<typeof aparato> = { conexion: "4g" }): HTMLImageElement[] {
     Object.assign(aparato, x);
@@ -124,6 +124,15 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     }
   });
 
+  it("en un monitor grande o una compu de pantalla fina, la carrera y el Toborochi en grande, y ninguna otra", () => {
+    for (const juego of ["race", "toborochi"] as const) {
+      const suyas = pide(juego, "grande");
+      expect(suyas).toEqual([`/mundos/${juego}-grande.webp`, `/mundos/${juego}-grande-light.webp`]);
+      for (const src of suyas) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
+    }
+    expect(pide("sapo", "grande")).toEqual(["/mundos/sapo.webp", "/mundos/sapo-light.webp"]);
+  });
+
   it("los demás del selector, la casi cuadrada, y la acostada donde el lugar es muy ancho", () => {
     for (const juego of SELECTOR.filter((j) => j !== "race" && j !== "toborochi")) {
       for (const forma of ["compu", "parado"] as const) expect(pide(juego, forma), forma).toEqual([`/mundos/${juego}.webp`, `/mundos/${juego}-light.webp`]);
@@ -142,8 +151,9 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
   });
 
   it("la portada y la herramienta hacen la misma cuenta: la foto que bajó una le sirve a la otra", () => {
-    const query = /pide\("(\(max-width: 760px\) and [^"]+)"\)/.exec(readFileSync("src/ui/mundo/piezas.ts", "utf8"))?.[1];
-    expect(query).toBe(FINA);
+    const piezas = readFileSync("src/ui/mundo/piezas.ts", "utf8"), query = (de: string): string | undefined => new RegExp(`${de} = \\(\\): boolean => pide\\("([^"]+)"`).exec(piezas)?.[1];
+    expect(FINA.split(", ").at(-1)).toBe(`(orientation: portrait) and ${query("pantallaFina")}`);
+    expect(query("monitorGrande")).toBe(GRANDE);
   });
 
   it("con ahorro de datos o una conexión lenta, la chica de siempre", () => {

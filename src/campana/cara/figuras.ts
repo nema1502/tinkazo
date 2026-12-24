@@ -1,6 +1,6 @@
 /**
- * Los lugares de la gente en las páginas de quien participa. El de la persona es primero su silueta y después su muñeco, el mismo de los
- * juegos, que baja aparte y con la página quieta (`munecos.ts`). Los que ya están no son nadie en particular: son los muñecos de muestra
+ * Los lugares de la gente en las páginas de quien participa. El de la persona es de su muñeco, el mismo de los juegos, que baja aparte y con
+ * la página quieta (`munecos.ts`): hasta que llega, en la campaña se ve el premio, y en la lista de los anotados, su silueta. Los que ya están no son nadie en particular: son los muñecos de muestra
  * del sitio, todos en una sola imagen.
  *
  * Lo que se cuelga es una imagen, así que nada de lo que venga en un nombre llega a la página.

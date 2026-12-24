@@ -53,7 +53,7 @@ import {
   type TipoDeLogo,
 } from "./estado";
 import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
-import { blobDeLogo, logoEsClaro, type LogoAchicado } from "./logo";
+import { blobDeLogo, logoConPlaca, logoEsClaro, type LogoAchicado } from "./logo";
 import {
   GANAN_MAXIMO_CON_ENVIO,
   modoDelFormulario,
@@ -83,6 +83,8 @@ export interface DepsDelCreador {
   achicar: (archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => Promise<LogoAchicado | null>;
   /** Si un logo es claro y va sobre la placa oscura en la tarjeta chica (por defecto, la lectura de `./logo`). */
   logoClaro?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
+  /** Si ya trae su placa de noche puesta (por defecto, la lectura de `./logo`). */
+  logoConPlaca?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
   leerArchivo: (archivo: Blob) => Promise<string>;
   validar: (texto: string, ahora: number) => Promise<ValidacionDeCampana>;
   descargar: (nombre: string, texto: string) => void;
@@ -1481,6 +1483,22 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     pintarPaso();
   }
 
+  /**
+   * Un logo que ya venía puesto. Si trae su placa de noche, no se le ofrece fondo blanco. Si es claro y no la trae (se guardó antes de que la
+   * llevara), se rehace con ella: sobre blanco no se veía. El de una campaña ya armada no se rehace: cambiaría lo que se firmó.
+   */
+  async function mirarElLogoDeAntes(rehacer: boolean): Promise<void> {
+    const logo = f.logo, turno = turnoDelLogo, sigue = (): boolean => !desmontado && turno === turnoDelLogo && f.logo?.datos === logo?.datos;
+    if (!logo || f.placa || f.blanco) return;
+    if (await (deps.logoConPlaca ?? logoConPlaca)(logo)) {
+      if (sigue()) cambiar({ t: "logo", valor: logo, blanco: false, placa: true });
+      return;
+    }
+    const fuente = rehacer && (await esClaro(logo)) && sigue() ? blobDeLogo(logo) : null;
+    const listo = fuente && (await deps.achicar(fuente, { blanco: false, oscuro: true }));
+    if (listo && sigue()) cambiar({ t: "logo", valor: listo, blanco: false, placa: true });
+  }
+
   /** Vuelve a dibujar el logo con o sin fondo blanco. Sin el original (se recargó la página) solo se puede poner. */
   async function ponerFondoBlanco(): Promise<void> {
     // Mientras se prepara un logo todavía no hay a cuál ponérselo.
@@ -1533,6 +1551,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     revisados = new Set();
     confirmandoBorrar = false;
     cambiar({ t: "abrir", estado: abierto });
+    void mirarElLogoDeAntes(!hecho.ok);
   }
 
   function bajarLoQueLlevo(): void {
@@ -1902,6 +1921,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
+  if (!deps.demo) void mirarElLogoDeAntes(true);
   dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps

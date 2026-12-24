@@ -2,8 +2,8 @@
  * La gente y los premios en el celular de quien participa (#773). Se paran sobre el cartel de cada pantalla, que ya está escrita y
  * anda sola: esto mira qué pantalla quedó a la vista y le agrega su dibujo. No cambia un texto, un botón ni una consulta.
  *
- * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Primero se ve su silueta: el muñeco baja aparte, con la
- * página quieta (`munecos.ts`), y si no llega nada cambia. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
+ * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Baja aparte, con la página quieta (`munecos.ts`):
+ * mientras tanto, y si no llega, en su lugar está el premio. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
  * recarga siga viéndose. Al usar otra cuenta se borra.
  */
 import "./cara.css";
@@ -12,7 +12,7 @@ import { getLang } from "../../idioma";
 import { textoDelPremio } from "../formato";
 import { losMunecos } from "./bajar";
 import { estado, siguioGanando } from "./estado";
-import { adorno, ATRAS, ponerDibujo, silueta, type Gesto } from "./figuras";
+import { adorno, ATRAS, ponerDibujo, type Gesto } from "./figuras";
 import { premio } from "./premio";
 
 /** Lo que muestra una pantalla sobre su cartel. */
@@ -54,7 +54,7 @@ function guardar(): void {
     if (van.length && deQuien) sessionStorage.setItem(LLAVE, JSON.stringify({ ...Object.fromEntries(van), de: marcaDe(deQuien) }));
     else sessionStorage.removeItem(LLAVE);
   } catch {
-    /* Sin almacenamiento, quien recarga ve su silueta hasta que la página sepa de nuevo quién es. */
+    /* Sin almacenamiento, quien recarga ve el premio hasta que la página sepa de nuevo quién es. */
   }
 }
 
@@ -92,7 +92,7 @@ function losSuyos(escena: Escena): Dibujos {
 /** Qué hace la persona en cada escena: en las demás espera quieta. */
 const GESTOS: Readonly<Partial<Record<Escena, Gesto>>> = { hola: "saluda", adentro: "saluda", gano: "gana" };
 
-/** Su muñeco en su lugar: el que ya está hecho, o el que se trae mientras se ve su silueta. */
+/** Su muñeco en su lugar: el que ya está hecho, o el que se trae mientras se ve el premio. */
 function vestirA(yo: HTMLElement, escena: Escena): void {
   const son = losSuyos(escena), gesto = GESTOS[escena] ?? "quieto", hecho = son[gesto], otro = son.saluda ?? son.quieto;
   if (hecho || otro) void ponerDibujo(yo, (hecho ?? otro) as string, true);
@@ -187,9 +187,12 @@ function papelitos(): HTMLSpanElement {
 let puesta: { llave: string; el: HTMLElement; yo: HTMLElement | null; cuantos: number } | null = null;
 
 function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<typeof puesta> {
-  const el = caja(`cara cara-${escena}`, gente(escena, 0, 0)), yo = escena === "previa" ? null : silueta("cara-yo"), conPremio = !yo || escena === "gano";
+  const el = caja(`cara cara-${escena}`, gente(escena, 0, 0)), yo = escena === "previa" ? null : caja("cara-p cara-yo");
+  // Si ganó otra persona, o ya terminó, el premio no es para quien mira.
+  const suyo = escena === "otra" || escena === "salio" ? null : premio(premioEscrito(cartel));
+  if (yo && escena !== "gano") suyo?.classList.add("cara-mientras");
   el.setAttribute("aria-hidden", "true");
-  el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(conPremio ? [premio(premioEscrito(cartel))] : [])));
+  el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(suyo ? [suyo] : [])));
   return { llave, el, yo, cuantos: 0 };
 }
 

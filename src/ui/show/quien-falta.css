@@ -8,6 +8,10 @@ body[data-mundo] :is(.sg-falta-lista button, #_#_#_) { display: block; width: 10
 .sg-falta-lista :is(b, small) { min-width: 0; font: inherit; overflow-wrap: anywhere; }
 .sg-falta-lista small { font-size: 16px; font-weight: 700; color: var(--sg-tinta-2); }
 body[data-mundo] :is(.sg-falta-panel > .sg-falta-no, #_#_#_) { min-height: 48px; box-shadow: none; }
+/* La pregunta con una sola persona mide lo que miden sus dos botones, en un renglón: más ancha o más alta tapaba el nombre y las caras. */
+.sg-abajo .sg-ausente:has(.ausente-q) { display: grid; grid-template-columns: auto auto; justify-content: start; }
+.sg-abajo .ausente-q { grid-column: 1 / -1; }
+body[data-mundo] :is(.sg-abajo .ausente-q ~ .ausente-btn, #_#_#_) { padding-inline: 14px; }
 /* La pregunta va adentro del panel, no en otro encima. */
 .sg-abajo .sg-falta-panel .sg-ausente { position: static; flex-wrap: wrap; width: auto; margin: 0; padding: 0; background: none; box-shadow: none; border: 0; }
 @media (max-width: 699px), (max-height: 520px) {

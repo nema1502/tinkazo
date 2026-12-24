@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { achicarLogo, base64DeBytes, blobDeLogo, MAXIMO_DEL_LOGO, medidasDeVectorial, type DepsDelLogo } from "./logo";
+import { achicarLogo, base64DeBytes, blobDeLogo, MAXIMO_DEL_LOGO, medidasDeVectorial, traePlaca, type DepsDelLogo } from "./logo";
 
 interface Dibujo {
   ancho: number;
@@ -87,6 +87,25 @@ describe("achicarLogo", () => {
     const sin = depsFalsas({ ancho: 100, alto: 100 });
     await achicarLogo(archivo(), sin.deps);
     expect(sin.dibujos.every((d) => !d.blanco)).toBe(true);
+  });
+});
+
+describe("traePlaca", () => {
+  /** Un logo de 20 x 10 donde cada píxel lo dice `como`. */
+  const logo = (como: (x: number, y: number) => readonly number[]): Parameters<typeof traePlaca>[0] => ({
+    width: 20, height: 10, data: Uint8ClampedArray.from(Array.from({ length: 200 }, (_, i) => [...como(i % 20, Math.floor(i / 20))]).flat()),
+  });
+  const punta = (x: number, y: number): boolean => (x < 2 || x > 17) && (y < 2 || y > 7), NOCHE = [24, 16, 39, 255], NADA = [0, 0, 0, 0], CLARO = [255, 255, 255, 255];
+
+  it("la reconoce por sus puntas transparentes y su borde de noche, y a ninguna otra", () => {
+    expect(traePlaca(logo((x, y) => (punta(x, y) ? NADA : y === 5 && x > 4 && x < 15 ? CLARO : NOCHE)))).toBe(true);
+    // Claro y suelto, sobre blanco, todo oscuro con las puntas llenas, y uno oscuro sobre transparente.
+    for (const como of [
+      (x: number, y: number) => (y === 5 && x > 4 && x < 15 ? CLARO : NADA),
+      () => CLARO,
+      () => NOCHE,
+      (x: number, y: number) => (y === 5 && x > 4 && x < 15 ? NOCHE : NADA),
+    ]) expect(traePlaca(logo(como))).toBe(false);
   });
 });
 

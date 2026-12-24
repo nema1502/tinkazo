@@ -35,19 +35,21 @@ export interface Tribuna {
 const LADO = 16.5, CARA = [30, 55] as const, MEDIA_CARA = 11, GORRO = 58;
 /** Lo que ocupa quien ganó con los brazos en alto, y de dónde a dónde va su premio, al costado de su cabeza. Con varias personas en el podio se cuenta hasta donde llega la moneda: le tapaba la cara a quien estaba al lado. */
 const BRAZOS = 25, PREMIO = { de: 14, a: 40, conVarios: 53 } as const;
+/** Lo que pierde un reparto que deja a uno, dos o tres solos en lo alto, detrás de quien ganó: si hay otro casi igual de grande, va ese. Siendo pocos es lo normal. */
+const PENA = 0.97;
 /** Cuánto hay de una fila a la de atrás. */
 const FONDO = 27;
 
 const suma = (de: number, hasta: number, paso: number): number[] => Array.from({ length: Math.max(0, Math.floor((hasta - de) / paso + 1e-6) + 1) }, (_, i) => de + i * paso);
 
 /** Los lugares para `n` con una talla y una distancia de cámara, o `null` si no entran. */
-function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquina }: Pedido): Tribuna | null {
+function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquina }: Pedido): (Tribuna & { readonly solos: boolean }) | null {
   // `lejos`, de la cámara a la tarima.
   const ancho = Math.min(alto * aspecto, tope), lejos = (alto * ventana) / (2 * Math.tan(FOV / 2)), medio = alto / 2 - BAJO, sube = Math.tan(elevacion), techo = alto - BAJO - 3;
   // Hasta dónde llega el cartel de arriba a la izquierda, sobre el plano de la tarima. La cámara deja un 3 % de aire.
   const cartel = esquina && esquina.ancho > 0 && esquina.alto > 0 ? { x: ((esquina.ancho - 0.5) * alto * aspecto) / 0.97, y: medio + ((0.5 - esquina.alto) * alto) / 0.97 } : null;
   const lugares: { x: number; y: number; z: number; giro: number; talla: number; fila: number }[] = [], gradas: Grada[] = [];
-  let visto = 0;
+  let visto = 0, solos = false;
   for (let fila = 0; lugares.length < n; fila++) {
     const z = -6 - fila * FONDO * talla, f = lejos / (lejos - z), t = talla * f;
     // Donde se ven sus pies: la fila de atrás asoma la cara por encima de los gorros de la de adelante.
@@ -62,9 +64,24 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     const corre = fila % 2 ? cada / 2 : 0, derecha = suma(corre, borde, cada), xs = [...derecha, ...derecha.filter((x) => x > 0).map((x) => -x)].filter((x) => !tapa(x)).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
     const y = fila ? Math.max(0, medio + (visto - medio) / f + z * sube) : 0;
     visto = medio + (y - medio - z * sube) * f;
-    // Uno, dos o tres que quedan para la última fila no van solos en lo alto, parados sobre la cabeza de quien ganó: van a los costados.
-    const faltan = n - lugares.length, enMedio = (x: number): boolean => Math.abs(x) < BRAZOS + cada / 2, aLosLados = xs.filter((x) => !enMedio(x));
-    const van = (y > 0 && faltan < 4 && aLosLados.length >= faltan && xs.slice(0, faltan).every(enMedio) ? aLosLados : xs).slice(0, faltan);
+    // Uno, dos o tres con un hueco a cada lado, parados sobre la cabeza de alguien del podio, quedan solos en lo alto: esos lugares no se usan.
+    const faltan = n - lugares.length, enMedio = (x: number): boolean => Math.abs(x) < BRAZOS + cada / 2, delPodio = Math.max(...podio.map((p) => Math.abs(p.x))) + BRAZOS + cada / 2;
+    const sueltos = (van: readonly number[]): number[] => {
+      const grupos: number[][] = [];
+      for (const x of y > 0 ? [...van].sort((a, b) => a - b) : []) {
+        const g = grupos.at(-1);
+        if (g && x - (g.at(-1) as number) < 1.5 * cada) g.push(x);
+        else grupos.push([x]);
+      }
+      return grupos.find((g) => g.length < 4 && g.every((x) => Math.abs(x) < delPodio)) ?? [];
+    };
+    let quedan = xs, van = xs.slice(0, faltan);
+    for (let s = sueltos(van); podio.length < 4 && s.length; s = sueltos(van)) {
+      const fuera = s;
+      quedan = quedan.filter((x) => !fuera.includes(x));
+      van = quedan.slice(0, faltan);
+    }
+    solos ||= sueltos(van).length > 0;
     for (const x of van) {
       const X = x / f, j = lugares.length;
       lugares.push({ x: X + 2.5 * talla * (hash(j, 74) - 0.5), y, z: z + 3 * talla * (hash(j, 75) - 0.5), giro: Math.atan2(-X, 210 - z) * 1.1, talla, fila });
@@ -77,7 +94,7 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     }
     if (fila > 24) return null;
   }
-  return { lugares, gradas, alto, ancho: alto * aspecto };
+  return { lugares, gradas, alto, ancho: alto * aspecto, solos };
 }
 
 export interface Pedido {
@@ -107,7 +124,7 @@ export function tribunaDe(n: number, o: Pedido): Tribuna {
     const t = probar(n, talla, o.base * zoom, o);
     if (!t) continue;
     // Pocos en lo alto de una grada se ven solos: con poca gente es mejor alejarse y que estén abajo, al lado.
-    const v = suya * (1 - (0.8 * Math.max(0, ...t.lugares.map((l) => l.fila))) / (n + 2));
+    const v = suya * (1 - (0.8 * Math.max(0, ...t.lugares.map((l) => l.fila))) / (n + 2)) * (t.solos && n > 12 ? PENA : 1);
     if (v <= vale) continue;
     mejor = t;
     vale = v;
