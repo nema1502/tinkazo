@@ -12,6 +12,7 @@ import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from ".
 import { beep, callarEfectos, note } from "../../sound";
 import { Cadencia, darLosPasos, Repartidor } from "../cuadros-parejos";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { abrirPrevia, mundoArmado } from "../previa";
 import { contarAlVideo, type FinalParaElVideo } from "../para-el-video";
 import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
@@ -39,6 +40,7 @@ import { FocoVista, type FocoPunto } from "./foco-vista";
 import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirEnDos, tapado, type Caja as CajaPalabra, type LugarDePalabra } from "./palabra-sala";
 import type { Arc } from "../drama";
 import { cuantasTiras, reves, tira } from "./papel-picado";
+import { altoDeLaPantalla, anchoDeLaPantalla, medirLaPantalla } from "../mide-la-pantalla";
 import { watchRecovery } from "./recover";
 import { cuadroOCierre } from "./cuadro-seguro";
 
@@ -797,8 +799,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     return talla(name);
   };
 
-  const sw = (): number => innerWidth;
-  const sh = (): number => innerHeight;
+  // Se lee una vez y cuando cambia (`../mide-la-pantalla.ts`): preguntárselo al navegador en cada uso era lo más caro del cuadro.
+  medirLaPantalla();
+  const sw = anchoDeLaPantalla;
+  const sh = altoDeLaPantalla;
   const portrait = (): boolean => sh() > sw() * 1.1;
   const u = (): number => (portrait() ? Math.min(sw() / 420, sh() / 900) : sh() / 720);
   // La zona segura de la pantalla (muescas y barra de gestos de un celular): el
@@ -806,8 +810,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // en una computadora el diseño es el de siempre.
   let seguro = leerZonaSegura();
   const dejarLaZona = alCambiarLaZonaSegura(() => (seguro = leerZonaSegura()));
-  const top = (): number => (innerWidth <= 520 ? 100 : 82) + seguro.top;
-  const bottom = (): number => (innerWidth <= 520 ? 118 : 106) + seguro.bottom;
+  const top = (): number => (sw() <= 520 ? 100 : 82) + seguro.top;
+  const bottom = (): number => (sw() <= 520 ? 118 : 106) + seguro.bottom;
   const letra = (px: number): number => px * Math.min(2, u()) * (compartir ? 1.2 : 1);
 
   // Los textos se dibujan al doble: la cámara se acerca hasta 1,5× o más sobre
@@ -2103,13 +2107,17 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         ov.classList.add("st-previo");
         ov.style.display = "block";
         document.body.style.overflow = "hidden";
-        let desde = -1;
+        abrirPrevia(true);
+        // El acercamiento con que aparece el mundo empieza cuando hay mundo.
+        const lienzos = [...ov.querySelectorAll("canvas")], animar = (como: string): void => lienzos.forEach((c) => void (c.style.animation = como));
+        animar("none");
+        let desde = -1, mostrado = false;
+        const otro = (): void => void (rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup())));
         const cuadroPrevio = (now: number): void => {
           if (!previo || dead) return;
-          if (desde < 0) {
-            desde = now;
-            caraDelShow()?.mundoListo();
-          }
+          const primero = desde < 0;
+          if (primero) desde = now;
+          if (!mundoArmado()) return otro();
           antes = (now - desde) / 1000;
           // Callado solo el juego: la cuenta de la tarjeta (3, 2, 1) sí suena.
           callarEfectos(true);
@@ -2118,15 +2126,24 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           } finally {
             callarEfectos(false);
           }
+          // El primer cuadro arma el mundo. Lo que la placa tiene que hacer una sola vez va de a poco, y hasta entonces no se lo muestra.
+          if (primero && !mundoArmado()) return otro();
+          if (!mostrado) {
+            mostrado = true;
+            animar("");
+            caraDelShow()?.mundoListo();
+          }
           guardia();
           app.renderer.render(app.stage);
-          rafId = requestAnimationFrame((n) => void cuadroOCierre(cuadroPrevio, n, () => stage.cleanup()));
+          otro();
         };
-        rafId = requestAnimationFrame(cuadroPrevio);
+        otro();
       };
       const arrancar = (): void => {
         if (previo) {
           previo = false;
+          abrirPrevia(false);
+          for (const c of ov.querySelectorAll("canvas")) c.style.animation = "";
           hud.renderable = true;
           cancelAnimationFrame(rafId);
           ov.classList.remove("st-previo");

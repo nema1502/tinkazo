@@ -2691,7 +2691,7 @@
     .dlg-saldo .saldo-lead { font-size: 18px; }
     .dlg-saldo .saldo-titulo { font-size: 22px; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 32px; align-items: start; }
-    .dlg-saldo .saldo-paso:has(.saldo-qr) > * { grid-column: 1 / -1; }
+    .dlg-saldo .saldo-paso:has(.saldo-qr) > :is(.saldo-titulo, .saldo-lead, .saldo-datos, .saldo-ultimo, .saldo-otras, .saldo-mas) { grid-column: 1 / -1; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-qr { grid-column: 1; grid-row: 3; align-self: center; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-datos { grid-column: 2; grid-row: 3; align-self: center; }
   }
@@ -3268,7 +3268,7 @@
     .st-actions button { padding: 8px 14px; }
     /* El ensayo lleva su rótulo en un renglón propio, centrado, debajo de la marca y los botones: apretado entre los
        dos se partía en cuatro renglones ("ENSAYO: / NO / SE / GRABA"), y en uno solo dejaba Saltar cortado afuera de la pantalla. */
-    body[data-ensayo="1"] .st-top { flex-wrap: wrap; row-gap: 4px; }
+    body[data-ensayo="1"] .st-top { flex-wrap: wrap; row-gap: 8px; }
     body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { flex: 0 1 auto; order: 0; text-align: left; margin-left: 6px; }
     body[data-ensayo="1"] #st-round { flex: 1 0 100%; order: 3; margin: 0; text-align: center; }
     body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after { white-space: nowrap; font-size: 14px; padding: 3px 7px; letter-spacing: 0.02em; }
@@ -3908,7 +3908,7 @@
     .gan-pagar, .gan-form > .primary, .gan-google > button { justify-self: stretch; }
     /* El cuadro usa todo el ancho de la fila: sin una caja más adentro. */
     .gan-fila:has(.gan-pago:not(:empty)) { padding-inline: 0; border-inline-width: 0; }
-    .gan-fila:has(.gan-pago:not(:empty)) > :not(.gan-pago) { margin-inline: 10px; }
+    .gan-fila:has(.gan-pago:not(:empty)) > :is(.gan-n, .gan-quien, .gan-est, .gan-det, .gan-pagar) { margin-inline: 10px; }
     .gan-form { padding: 10px 0 0; border-width: 2px 0 0; }
     .gan-form > .row { margin-top: 0; }
     /* Lo que dice la pantalla va justo arriba de los botones, a la vista; lo plegable, abajo. */

@@ -5,7 +5,7 @@ import { RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrin
 
 /** Cuándo la vitrina muestra el 3D y cuándo queda la imagen (#626). */
 
-const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, nivel: "alta", bateriaBaja: false, motor: null };
+const BUENO: AparatoDeLaVitrina = { webgl: true, ahorroDeDatos: false, conexion: "4g", reducido: false, celular: false, nivel: "alta", bateriaBaja: false, motor: null };
 const JUEGO = { ofrecido: true, conLargada: true };
 const con = (x: Partial<AparatoDeLaVitrina>): ReturnType<typeof porQueLaImagen> => porQueLaImagen({ ...BUENO, ...x }, JUEGO);
 
@@ -22,6 +22,7 @@ describe("cuándo va el 3D en la vitrina", () => {
     ["con 2g", { conexion: "2g" }, "aparato"],
     ["sin placa de video, o donde el show ya tropezó (la calidad mínima)", { nivel: "minima" }, "aparato"],
     ["con movimiento reducido", { reducido: true }, "movimiento"],
+    ["en un celular, también en uno bueno: su foto se ve más nítida y se mueve sin gastar", { celular: true }, "celular"],
     ["con poca batería", { bateriaBaja: true }, "bateria"],
     ["en calidad baja", { nivel: "baja" }, "calidad"],
     ["si los juegos van en 2D", { motor: "clasico" }, "juego"],
