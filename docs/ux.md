@@ -1030,6 +1030,22 @@ En el sorteo de una empresa por QR hay tres pantallas distintas y cada una tiene
   - **Lo que no se pudo leer se dice así**, con Probar de nuevo y con el comprobante entero a mano, también si el panel mismo no llegó a bajar. Una conexión caída nunca aparece como un sorteo mal hecho ni como haber perdido. Y al internet se le echa la culpa solo cuando fue el internet: si con lo que hay en el celular no alcanza, manda a Ver todos los detalles. Si de verdad no coincide, lo dice sin acusar y ofrece avisar a quien organiza, con el número del sorteo y la dirección del evento: el comprobante lleva la lista entera adentro y en un chat son miles de letras. Lo que falta saber no empieza con Si, que en voz alta suena a que sí.
   - **No baja nada hasta el toque.** La lectura va a mano y sin el SDK de Stellar (`src/campana/comprobar-registro.ts`), y lo leído queda en la página: volver a abrirlo no pregunta otra vez. Solo la campaña con el premio guardado baja el SDK, porque además mira que el sorteo sea el suyo.
   - **Una sala entera no pregunta junta.** Cada celular espera un rato al azar, hasta cinco segundos según cuánta gente participó, empieza por el servicio de reserva y prueba el principal una sola vez si el primero no contesta en cuatro segundos. El tope de la respuesta alcanza para los dos, y al probar de nuevo ese sorteo no vuelve a empezar por el que falló.
+  - **Las cuentas de 300 celulares** (24 de diciembre de 2026, issue 291). Salen de `src/campana/comprobar-carga.test.ts`: la lectura de verdad, 300 celulares que tocan en el mismo milisegundo con una lista de 300, un servicio de mentira que anota cada pedido y relojes falsos. Nada sale a la red. Los picos son lo más que cae en cualquier tramo de un segundo o de 100 ms.
+
+    | Qué pasa | Pedidos | Al servicio de quien organiza | Pico por segundo | Pico en 100 ms |
+    | --- | --- | --- | --- | --- |
+    | Los dos servicios andan | 300 | 0 | 72 | 13 |
+    | El de reserva contesta que son muchos pedidos | 600 | 300, entre 1,1 y 6,9 s | 76 al de quien organiza | 13 |
+    | El de reserva no contesta | 600 | 300, entre 5,1 y 10,9 s | 76 al de quien organiza | 13 |
+    | Los dos caídos | 600 | 300, entre 1,1 y 6,9 s | 76 al de quien organiza | 13 |
+    | Un celular solo | 1 | 0 | 1 | 1 |
+    | Hoy, 300 celulares que miran el sorteo en vivo, en su primer minuto | 4.548 | 2.356 | 109 al de quien organiza | 21 |
+
+    Con los dos caídos no sale nada más hasta que la persona toca Probar de nuevo. Un celular solo espera igual su momento, porque el reparto va por el tamaño de la lista: hasta 5 segundos con 300 y hasta 240 ms con 12. La última fila es `esperarElGrabado` (`src/ui/espectador-cadena.ts`), que lee cada 3 a 5 segundos y empieza por el servicio de quien organiza. En la noche en vivo cada celular ya hace además una lectura al servicio de quien organiza, repartida en 25 segundos (`CADENA_EN_MS` en `src/juntos/celular.ts`): unas 12 por segundo con 300. Así, en el peor caso Comprobar yo le manda 300 pedidos en total al servicio de quien organiza, a lo más 76 en un segundo, y quien organiza no queda peor que hoy. En una campaña los celulares hoy no leen la cadena: esos 300 pedidos son nuevos, llegan con el resultado ya a la vista y solo si el servicio de reserva falla.
+
+    Lo que baja al tocar se pesó con Vite, minificado y con gzip, sin armar el sitio: la ventana con lo que importa de entrada pesa 71 KB, 27 KB con gzip (la ventana sola 15,5 KB). Es el máximo, porque parte ya está en la página. El botón, antes del toque, 0,4 KB. Cada lectura son 0,4 KB de pedido y unos 2 KB de respuesta. Con 300 toques son unos 8 MB del sitio, que no pasan por el servicio de la cadena, y unos 0,7 MB del servicio de reserva. El SDK de Stellar baja solo en una campaña con el premio guardado.
+
+    En la demostración (Ganaste y Otra persona), con Chromium en 320 por 568 y 360 por 740, claro y oscuro, en español y en inglés, el botón entra entero sin mover la página y va en la casilla del enlace que reemplaza: en Ganaste, Recibir mi premio queda en el mismo píxel, y a quien no salió el botón es la principal, con el mismo borde de abajo. `src/campana/celular-comprobar.test.ts` cuida que siga en esa casilla.
 
 **El panel de quien organiza.** Una persona con la compu en la mano y la gente alrededor.
 
