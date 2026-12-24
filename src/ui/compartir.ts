@@ -87,6 +87,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   empresa?: Empresa;
   /** La lista entera en su orden, con cada nombre como se muestra: de ahí salen los personajes de la foto. */
   gente?: readonly string[];
+  /** El nombre del evento, si tiene: va en el pie de la foto, antes de la fecha. */
+  evento?: string;
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -119,6 +121,12 @@ function fechaCorta(lang: Lang, segundos?: number): string {
   if (lang === "en") return en({ day: "numeric", month: "short", year: "numeric" });
   // Tres letras siempre: hay navegadores que escriben "sept" o "dic.".
   return `${en({ day: "numeric" })} ${en({ month: "long" }).slice(0, 3)} ${en({ year: "numeric" })}`;
+}
+
+/** El nombre del evento en el pie: hasta donde entra con la fecha al lado, cortado en una palabra. */
+function enCorto(nombre: string): string {
+  const letras = [...nombre.trim().replace(/\s+/g, " ")];
+  return letras.length <= 28 ? letras.join("") : `${letras.slice(0, 27).join("").replace(/ [^ ]*$/, "")}...`;
 }
 
 /** En inglés, un premio que empieza con un artículo o un número entra en la frase: Won a backpack. */
@@ -216,7 +224,7 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
   const personas = d.personas ?? d.total;
   const comun = {
     mas: cad(lang, "fotoMas"),
-    fecha: fechaCorta(lang, d.fecha),
+    fecha: [d.empresa ? "" : enCorto(d.evento ?? ""), fechaCorta(lang, d.fecha)].filter(Boolean).join(", "),
     ...(d.sinSello ? { etiqueta: cad(lang, "fotoSinSello") } : d.red === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
     ...(d.empresa ? { empresa: d.empresa } : d.logo ? { logo: d.logo } : {}),
     idioma: lang,
@@ -623,7 +631,7 @@ export async function prepararEvento(
   titulo: string,
   sorteos: SorteoDelEvento[],
   lang: Lang = getLang(),
-  op: { corto?: boolean; base?: string; logo?: Logo | null } = {},
+  op: { corto?: boolean; base?: string; logo?: Logo | null; de?: string } = {},
 ): Promise<Listo> {
   sorteos = enOrdenDeSalida(sorteos);
   const comun = {
@@ -646,7 +654,8 @@ export async function prepararEvento(
       const m = await import("../nombre/en-compartir").catch(() => null);
       const sinNada = { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
       if (!m) return sinNada;
-      const nombre: NombreDelEvento = { de: `evento:${titulo}`, sugerido: titulo, enlace: { id: c.id, clave, permiso: c.borrar, sorteos: sorteos.map(m.cualEs) } };
+      const nombre: NombreDelEvento = { de: op.de ?? `evento:${titulo}`, sugerido: titulo, enlace: { id: c.id, clave, permiso: c.borrar, sorteos: sorteos.map(m.cualEs) } };
+      m.heredar(nombre);
       const dir = m.direccionDelEvento(nombre);
       return { ...sinNada, ...(dir ? { mensaje: mensajeDelEvento(lang, titulo, sorteos, dir), enlaces: dir } : {}), nombre, alMandar: () => m.alMandarElEvento(nombre) };
     }
@@ -664,14 +673,14 @@ export async function prepararEvento(
   };
 }
 
-/** Compartir un evento: la foto con quién ganó qué, y su mensaje. Cuenta como evento, sea por donde sea. */
-export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[], lang: Lang = getLang(), logo?: Logo | null): Promise<void> {
+/** Compartir un evento: la foto con quién ganó qué, y su mensaje. Cuenta como evento, sea por donde sea. `de`: de cuál de Mis sorteos es su dirección. */
+export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[], lang: Lang = getLang(), logo?: Logo | null, de?: string): Promise<void> {
   if (!sorteos.length) return;
   abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "histGrupoCompartir"),
       video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn()))),
-      preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo }), lang),
+      preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo, ...(de ? { de } : {}) }), lang),
       alCompartir: () => contar("share", { channel: "event" }),
     },
     lang,

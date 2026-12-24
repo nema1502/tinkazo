@@ -174,6 +174,7 @@ describe("ver de nuevo con otro juego", () => {
     h.orden.length = 0;
     elegirOtroJuegoParaVer();
     expect(h.orden).toEqual(["selector", "ventana de juegos"]);
+    expect(document.activeElement, "la ventana devuelve el foco a quien lo tenía al abrirse").toBe(nombre);
     document.body.removeAttribute("data-mundo-vivo");
     nombre.remove();
   });

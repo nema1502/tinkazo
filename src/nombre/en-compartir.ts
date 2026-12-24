@@ -1,11 +1,12 @@
 import { crearNombre } from "./campo";
-import { type Mio, anotado, direccion, llevarSinFalta, nombreDe, seguir } from "./mio";
+import { esClaveDeEvento } from "./de-evento";
+import { type Mio, anotado, direccion, elQueCumple, llevarSinFalta, mudar, nombreDe, seguir } from "./mio";
 import type { SorteoDelEvento } from "../protocol/evento";
 import type { Enlace } from "./red";
 
 /** El nombre de un evento, en la pantalla de compartir (`ui/pantalla-compartir.ts`): los sorteos de esa noche, en una sola dirección. */
 export interface NombreDelEvento {
-  /** De qué evento es: su nombre, que es lo que lo distingue en Mis sorteos. */
+  /** De qué evento es: el suyo de Mis sorteos (`de-evento.ts`), o el nombre si son los sorteos de un día, que no tienen evento. */
   de: string;
   sugerido: string;
   /** Con sus `sorteos`: dos eventos se pueden llamar igual. */
@@ -23,6 +24,16 @@ const esElMismo = (n: NombreDelEvento) => (m: Mio): boolean => {
   const ahora = new Set(n.enlace.sorteos);
   return !!m.sorteos?.length && m.sorteos.every((x) => ahora.has(x));
 };
+
+/**
+ * Hasta el 24 de diciembre de 2026 la dirección quedaba anotada con el nombre del evento, y dos que se llamaban igual la compartían. La que
+ * abre los sorteos de este pasa a ser la suya.
+ */
+export function heredar(n: NombreDelEvento): void {
+  if (!esClaveDeEvento(n.de) || anotado(n.de)) return;
+  const antes = elQueCumple((de, m) => de.startsWith("evento:") && !esClaveDeEvento(de) && esElMismo(n)(m));
+  if (antes !== null) mudar(antes, n.de);
+}
 
 /** Lo que vale que el servicio haya dicho que el nombre es suyo. Pasado esto, se pregunta otra vez antes de mandarlo. */
 const VALE_MS = 60 * 60_000;
