@@ -88,11 +88,33 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
   it("con la pantalla acostada dice qué tapan arriba el aviso del ejemplo y el logo", () => {
     const de = (o: object, W = 1366, H = 768) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir).esquina;
     expect(de({})).toBeNull();
-    expect(de({ ejemplo: true })).toMatchObject({ x: 0, y: 0 });
     expect(de({ ejemplo: true })!.w).toBeGreaterThan(1366 * 0.38);
     expect(de({ ejemplo: true, logo: true })!.h).toBeGreaterThan(de({ logo: true })!.h);
     // Parada ya se le guarda el lugar arriba de todo.
     expect(de({ ejemplo: true }, 390, 844)).toBeNull();
+  });
+
+  it("con el celular parado, el QR y Cerrar tienen su lugar: tapaban caras del público", () => {
+    for (const [W, H] of [[360, 640], [390, 844], [412, 915], [768, 1024], [1080, 1920]] as const) {
+      const d = disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true }, W, H, medir), qr = 12 + 92 * d.escala;
+      expect(Math.min(d.esquina!.w, d.esquina!.h), `${W}x${H}`).toBeGreaterThan(qr);
+      // Cerrar mide 48 y empieza a 12.
+      expect(d.tarima.y, `${W}x${H}`).toBeGreaterThanOrEqual(60);
+      expect(disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true }, W, H, medir).esquina, `${W}x${H}`).toBeNull();
+      // Sin el mundo del juego atrás no hay público que tapar.
+      expect(disponer({ nombre: "Ana Paz", conQr: true }, W, H, medir).esquina, `${W}x${H}`).toBeNull();
+    }
+  });
+
+  it("en un teléfono con muesca, Cerrar y el QR empiezan más abajo y la gente también: les tapaban la cara", () => {
+    for (const [W, H, muesca] of [[375, 812, 47], [390, 844, 47], [393, 852, 59], [402, 874, 62], [440, 956, 62]] as const) {
+      const de = (o: object) => disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true, premio: { rotulo: "Se lleva", nombre: "Bici", cual: "" }, ...o }, W, H, medir), con = de({ muesca }), sin = de({});
+      expect(con.tarima.y, `Cerrar en ${W}x${H}`).toBeGreaterThanOrEqual(muesca + 48);
+      expect(con.esquina!.h, `el QR en ${W}x${H}`).toBeGreaterThan(muesca + 92 * con.escala);
+      expect(con.esquina!.w).toBe(sin.esquina!.w);
+      // Sin muesca, o con una que no llega a los botones, nada se mueve.
+      for (const poca of [0, 12]) expect(de({ muesca: poca })).toEqual(sin);
+    }
   });
 
   it("un nombre común se lee desde el fondo de la sala: más grande que el cartel de antes", () => {
@@ -158,7 +180,7 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     for (const [cual, W, H] of PANTALLAS.filter(([, w, a]) => a > w)) for (const ejemplo of [false, true]) {
       const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true, logo: true, ejemplo, pie: "Salió entre 18 personas" }, W, H, medir);
       // Con el aviso de ejemplo arriba, el logo va debajo de él (show.css).
-      const abajoDelLogo = (ejemplo ? 84 : 14) + altoDelLogo(H) + 3 + 17;
+      const abajoDelLogo = (ejemplo ? 84 : 14) + altoDelLogo(H, true) + 3 + 17;
       expect(d.tarima.y, cual).toBeGreaterThanOrEqual(abajoDelLogo - 0.5);
       expect(d.figura, cual).toBeGreaterThan(0.9);
     }

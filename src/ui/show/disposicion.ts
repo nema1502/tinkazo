@@ -44,8 +44,8 @@ export interface Disposicion {
   readonly qr: Caja | null;
   /** Donde está parada la gente. Su piso es el borde de la placa. */
   readonly tarima: Caja;
-  /** En el mundo del juego y con la pantalla acostada, lo que ocupan arriba a la izquierda el aviso del ejemplo y el logo. */
-  readonly esquina: Caja | null;
+  /** En el mundo del juego, hasta dónde llega lo que tapa arriba a la izquierda: con la pantalla acostada, el aviso del ejemplo y el logo, y parada, el QR. */
+  readonly esquina: { readonly w: number; readonly h: number } | null;
   /** Cuánto mide una celda de quien ganó. */
   readonly figura: number;
   /** Lo que se le dice en grande a quien mira, si ganó: el medio y la línea de base. */
@@ -157,9 +157,12 @@ function renglonesDelPremio(nombre: string, ancho: number, g1: number, medir: Me
 /** Lo que mide Ganó con el dibujo del premio y el aire de los dos, antes de decir cuál es: lo mismo que pinta la placa. */
 export const ANTES_DEL_PREMIO = { trasElRotulo: 0.36, dibujo: 1.5, trasElDibujo: 0.24 } as const;
 
-/** Lo que ocupa arriba, en el celular parado, el logo de quien organiza con su firma debajo. */
-export const altoDelLogo = (H: number): number => Math.max(28, H * 0.07);
+/** El alto del logo de quien organiza. En la pantalla grande es más grande que nuestra firma. En el celular parado le deja su lugar a la persona. */
+export const altoDelLogo = (H: number, parado = false): number => Math.max(28, H * (parado ? 0.07 : 0.1));
+/** Lo que ocupa nuestra firma, debajo del logo. */
 const FIRMA = 26;
+/** Hasta dónde llega el botón de cerrar en el celular parado, con su aire. */
+const CERRAR = 64;
 /** La letra de al lado del QR, y cuántas veces ella hace falta a lo ancho para que se lea. */
 export const letraDelQr = (H: number): number => Math.max(16, H * 0.027);
 export const LETRA_DEL_QR = 11;
@@ -181,6 +184,8 @@ export interface QueSeDispone {
   readonly enElMundo?: boolean | undefined;
   /** Cuánto ocupa desde abajo lo que la página pone encima, si ya lo midió. */
   readonly abajo?: number | undefined;
+  /** Lo que ocupa arriba la muesca del teléfono, si la página llega hasta ahí: Cerrar, el QR y el logo empiezan debajo. */
+  readonly muesca?: number | undefined;
 }
 
 /** El renglón de arriba del celular de quien mira: el cartel de en vivo, si entra, a la izquierda, y el parlante a la derecha (vivo.css). */
@@ -256,10 +261,13 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const base = armar(paraElNombre), { y } = base.placa;
   // La tarima ocupa todo lo de arriba, con un poco de aire: ahí la persona levanta su premio.
   const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir) : null;
-  const arriba = titular ? titular.hasta : retrato ? (d.ejemplo ? 72 : 0) + (d.logo ? 14 + altoDelLogo(H) + FIRMA : 0) : 0;
+  // Parado, Cerrar está siempre arriba a la derecha: en el mundo del juego la gente empieza debajo.
+  const baja = Math.max(0, (d.muesca ?? 0) - 12);
+  const arriba = titular ? titular.hasta : retrato ? baja + Math.max(d.enElMundo ? CERRAR : 0, (d.ejemplo ? 72 : 0) + (d.logo ? 14 + altoDelLogo(H, true) + FIRMA : 0)) : 0;
   const altoTarima = Math.max(0, Math.min(y - Math.max(arriba, H * 0.012), H * (retrato ? 0.5 : d.enElMundo ? 0.7 : 0.6))), tarima = { x: retrato ? 0 : W * 0.02, y: y + 2 - altoTarima, w: retrato ? W : W * 0.96, h: altoTarima };
-  const logo = d.logo ? 14 + altoDelLogo(H) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));
-  // Las medidas del aviso, en dos renglones, y del logo son las de show.css.
-  const esquina = d.enElMundo && !retrato && (d.ejemplo || logo) ? { x: 0, y: 0, w: 14 + W * (d.ejemplo ? 0.38 : 0.34), h: logo ? (d.ejemplo ? 70 : 0) + logo : 14 + letra * 3.4 } : null;
+  const logo = d.logo ? 14 + altoDelLogo(H) + Math.max(FIRMA, H * 0.032) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));
+  // Las medidas del aviso, en dos renglones, del logo y del QR del celular parado son las de show.css.
+  const alQr = d.conQr && !titular ? 20 + 92 * escala : 0;
+  const esquina = d.enElMundo && (retrato ? alQr : d.ejemplo || logo) ? { w: retrato ? alQr : 14 + W * (d.ejemplo ? 0.38 : 0.34), h: retrato ? alQr + baja : logo ? (d.ejemplo ? 70 : 0) + logo : 14 + letra * 3.4 } : null;
   return { ...base, tarima, esquina, titular: titular && { x: titular.x, y: titular.y, px: titular.px }, figura: Math.min((altoTarima * 0.97) / 92, (tarima.w * (retrato ? 0.92 : 0.44)) / 76) };
 }

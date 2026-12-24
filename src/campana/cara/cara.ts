@@ -2,8 +2,8 @@
  * La gente y los premios en el celular de quien participa (#773). Se paran sobre el cartel de cada pantalla, que ya está escrita y
  * anda sola: esto mira qué pantalla quedó a la vista y le agrega su dibujo. No cambia un texto, un botón ni una consulta.
  *
- * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Primero se ve su silueta: el muñeco baja aparte, con la
- * página quieta (`munecos.ts`), y si no llega nada cambia. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
+ * El personaje sale del nombre con que la persona entró, y es su muñeco de los juegos. Baja aparte, con la página quieta (`munecos.ts`):
+ * mientras tanto, y si no llega, en su lugar está el premio. En la pestaña queda guardado su dibujo ya hecho, nunca el nombre, para que quien
  * recarga siga viéndose. Al usar otra cuenta se borra.
  */
 import "./cara.css";
@@ -12,7 +12,7 @@ import { getLang } from "../../idioma";
 import { textoDelPremio } from "../formato";
 import { losMunecos } from "./bajar";
 import { estado, siguioGanando } from "./estado";
-import { adorno, ADORNOS, ponerDibujo, silueta, type Gesto } from "./figuras";
+import { adorno, ATRAS, ponerDibujo, type Gesto } from "./figuras";
 import { premio } from "./premio";
 
 /** Lo que muestra una pantalla sobre su cartel. */
@@ -54,7 +54,7 @@ function guardar(): void {
     if (van.length && deQuien) sessionStorage.setItem(LLAVE, JSON.stringify({ ...Object.fromEntries(van), de: marcaDe(deQuien) }));
     else sessionStorage.removeItem(LLAVE);
   } catch {
-    /* Sin almacenamiento, quien recarga ve su silueta hasta que la página sepa de nuevo quién es. */
+    /* Sin almacenamiento, quien recarga ve el premio hasta que la página sepa de nuevo quién es. */
   }
 }
 
@@ -92,7 +92,7 @@ function losSuyos(escena: Escena): Dibujos {
 /** Qué hace la persona en cada escena: en las demás espera quieta. */
 const GESTOS: Readonly<Partial<Record<Escena, Gesto>>> = { hola: "saluda", adentro: "saluda", gano: "gana" };
 
-/** Su muñeco en su lugar: el que ya está hecho, o el que se trae mientras se ve su silueta. */
+/** Su muñeco en su lugar: el que ya está hecho, o el que se trae mientras se ve el premio. */
 function vestirA(yo: HTMLElement, escena: Escena): void {
   const son = losSuyos(escena), gesto = GESTOS[escena] ?? "quieto", hecho = son[gesto], otro = son.saluda ?? son.quieto;
   if (hecho || otro) void ponerDibujo(yo, (hecho ?? otro) as string, true);
@@ -138,25 +138,36 @@ function premioEscrito(cartel: HTMLElement): string {
   return cartel.querySelector(".cmp-premio-texto, .cmp-premio-resultado, .cmp-apoyo")?.textContent ?? "";
 }
 
-/** Cuántos entran en la fila de adelante. */
-const ADELANTE = 7;
+/** Cuántos entran en la fila de adelante. Con alguien parado en el medio, uno menos: ahí no va nadie. */
+const adelante = (escena: Escena): number => (escena === "previa" ? 7 : 6);
 
 /** Cuánta gente se ve atrás: la que de verdad está, hasta donde entra. En Hola la persona todavía no se anotó y no se descuenta. */
 export function cuantaGente(escena: Escena, total: number): number {
   const ya = escena === "previa" || escena === "hola" ? total : total - 1;
-  return escena === "salio" || escena === "nada" ? 0 : Math.max(0, Math.min(ADORNOS, ya));
+  return escena === "salio" || escena === "nada" ? 0 : Math.max(0, Math.min(adelante(escena) + ATRAS, ya));
 }
 
-/** Los que ya están, en dos filas. Desde `nuevos` recién llegan y entran saltando. */
-function gente(cuantos: number, nuevos: number): HTMLSpanElement {
-  const fila = (desde: number, hasta: number, clase: string): HTMLSpanElement =>
-    caja(clase, ...Array.from({ length: Math.max(0, hasta - desde) }, (_, i) => {
+/** El lugar que queda vacío. */
+const vacio = (clase = ""): HTMLSpanElement => caja(`cara-p ${clase}`.trim());
+
+/**
+ * Los que ya están, en dos filas. Desde `nuevos` recién llegan y entran saltando. En el medio está la persona, o el premio en la de atrás:
+ * ese lugar va vacío, con la misma cantidad de lugares de cada lado. Así a nadie le queda media cara tapada, tampoco cuando son pocos.
+ */
+function gente(escena: Escena, cuantos: number, nuevos: number): HTMLSpanElement {
+  const fila = (desde: number, hasta: number, clase: string, conMedio: boolean): HTMLSpanElement => {
+    const van = Array.from({ length: Math.max(0, hasta - desde) }, (_, i) => {
       const n = desde + i, p = adorno(n);
       p.style.setProperty("--n", String(n));
       p.classList.toggle("cara-llega", n >= nuevos);
       return p;
-    }));
-  return caja("cara-gente", fila(ADELANTE, cuantos, "cara-fila cara-atras"), fila(0, Math.min(ADELANTE, cuantos), "cara-fila"));
+    });
+    if (conMedio && van.length) van.splice(Math.ceil(van.length / 2), 0, vacio("cara-medio"));
+    if (conMedio && van.length && van.length % 2 === 0) van.push(vacio());
+    return caja(clase, ...van);
+  };
+  const caben = adelante(escena);
+  return caja("cara-gente", fila(caben, cuantos, "cara-fila cara-atras", true), fila(0, Math.min(caben, cuantos), "cara-fila", escena !== "previa"));
 }
 
 /** Los papelitos de la fiesta, repartidos por su lugar y sin azar. Se van solos al terminar de caer. */
@@ -176,9 +187,12 @@ function papelitos(): HTMLSpanElement {
 let puesta: { llave: string; el: HTMLElement; yo: HTMLElement | null; cuantos: number } | null = null;
 
 function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<typeof puesta> {
-  const el = caja(`cara cara-${escena}`, gente(0, 0)), yo = escena === "previa" ? null : silueta("cara-yo"), conPremio = !yo || escena === "gano";
+  const el = caja(`cara cara-${escena}`, gente(escena, 0, 0)), yo = escena === "previa" ? null : caja("cara-p cara-yo");
+  // Si ganó otra persona, o ya terminó, el premio no es para quien mira.
+  const suyo = escena === "otra" || escena === "salio" ? null : premio(premioEscrito(cartel));
+  if (yo && escena !== "gano") suyo?.classList.add("cara-mientras");
   el.setAttribute("aria-hidden", "true");
-  el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(conPremio ? [premio(premioEscrito(cartel))] : [])));
+  el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(suyo ? [suyo] : [])));
   return { llave, el, yo, cuantos: 0 };
 }
 
@@ -192,11 +206,12 @@ export function vestir(raiz: HTMLElement): void {
   if (puesta?.llave !== llave || (antes && antes !== deQuien)) puesta = armar(escena, cartel, llave);
   if (puesta.yo) vestirA(puesta.yo, escena);
   if (puesta.cuantos !== cuantos) {
-    puesta.el.querySelector(".cara-gente")?.replaceWith(gente(cuantos, puesta.cuantos));
+    puesta.el.querySelector(".cara-gente")?.replaceWith(gente(escena, cuantos, puesta.cuantos));
     puesta.cuantos = cuantos;
   }
   if (puesta.el.parentNode !== cartel) cartel.prepend(puesta.el);
-  cartel.classList.add("con-cara");
+  // Si ganó otra persona, o si la sacaron, en su lugar no va el premio: hasta que llega su muñeco queda la llama del aviso, y no un hueco.
+  cartel.classList.toggle("con-cara", (escena !== "otra" && escena !== "salio") || !!puesta.yo?.childElementCount);
   const seccion = cartel.closest<HTMLElement>("[data-fiesta]");
   if (seccion) {
     // La fiesta es una sola vez, y solo de quien ganó.

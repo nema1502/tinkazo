@@ -143,7 +143,7 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     for (const img of doc.querySelectorAll(archivo === "index.html" ? ".s-portada img" : "main img")) expect(img.hasAttribute("width") && img.hasAttribute("height") && img.hasAttribute("alt"), img.outerHTML).toBe(true);
     // Cada foto de un mundo existe con ese nombre, de noche y de día, y ninguna pesa de más.
     const mundos = [...(archivo === "index.html" ? (doc.querySelector(".s-portada") as Element) : doc.body).querySelectorAll("img, source")].map((x) => x.getAttribute("src") ?? x.getAttribute("srcset") ?? "").filter((x) => x.startsWith("/mundos/"));
-    for (const foto of mundos) expect(statSync(resolve(`src/sitio${foto}`)).size, foto).toBeLessThan(52_000);
+    for (const foto of mundos) expect(statSync(resolve(`src/sitio${foto}`)).size, foto).toBeLessThan(/-(?:nitida|grande)/.test(foto) ? 128_000 : 52_000);
     // Lo primero que se ve es una foto del HTML y no algo que ponga el código. En el comprobante no hay foto: se dibuja lo comprobado.
     if (archivo !== "verificar.html") expect(doc.querySelectorAll('main img[fetchpriority="high"]').length).toBeGreaterThanOrEqual(1);
   });

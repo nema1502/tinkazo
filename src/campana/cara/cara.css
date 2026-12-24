@@ -1,22 +1,42 @@
 /* La gente y los premios, parados sobre el cartel. Bajan después de que la persona ya puede tocar. Solo se mueven transform y opacity. */
-.cara { position: absolute; left: -14px; right: -14px; bottom: calc(100% - 1px); height: var(--lugar); overflow: hidden; pointer-events: none; }
-.cara-gano { height: var(--alto, var(--lugar)); }
+.cara { --alta: var(--lugar); position: absolute; left: -14px; right: -14px; bottom: calc(100% - 1px); height: var(--alta); overflow: hidden; pointer-events: none; }
+.cara-gano { --alta: var(--alto, var(--lugar)); }
+/* Si ganó otra persona o la sacaron, hasta que llega su muñeco está la llama sola: con la gente a la vez, les tapaba la cara a los del medio. */
+.cmp-hero:not(.con-cara) > .cara { visibility: hidden; }
 .cara-centro { position: absolute; left: 50%; bottom: 0; display: block; height: 100%; transform: translateX(-50%); }
 .cara-p { position: relative; display: block; height: 100%; aspect-ratio: 1; transform-origin: 50% 100%; }
 .cara-p > * { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: 100%; }
 /* El muñeco aparece encima de su silueta (APARECE_MS, en `figuras.ts`). */
 .cara-aparece { animation: cara-aparece .26s ease-out both; }
 @keyframes cara-aparece { from { opacity: 0; } }
+/* En la lista de los anotados: la silueta no se llega a ver, sale recién si el muñeco se demora de verdad. */
+.cara-yo > svg.fig { animation: cara-aparece .26s 4s ease-out both; }
 
 /* Los que ya están, más lejos y más apagados: los muñecos de muestra del sitio, diez en una imagen. */
 .cara-p.cara-otra { background: url("/gente/grupo.webp") calc(var(--k) * 100% / 9) 0 / 1000% 100% no-repeat; }
-.cara-gente { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 46%; }
-.cara-fila { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; height: 100%; }
+/* La caja es toda la escena, y las medidas de cada fila salen de ella: así el borde fundido alcanza también a los de atrás. */
+.cara-gente { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 100%; }
+.cara-fila { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; height: 46%; }
 .cara-fila .cara-p { flex: none; margin: 0 -2.7%; filter: brightness(.86); animation: cara-respira 1.9s ease-in-out calc(var(--n) * -.31s) infinite; }
-.cara-atras { bottom: 48%; height: 88%; mask: linear-gradient(#000 78%, #0000) 0 100% / 100% 130% repeat-x no-clip; }
-.cara-atras .cara-p { filter: brightness(.7); }
-/* Con la pantalla ancha el borde del cartel se ve, y a los de la punta los cortaba derecho: van solo los que entran enteros, y el resto baja a un renglón que no se ve. */
-@media (min-width: 900px), (orientation: landscape) and (min-width: 640px) { .cara-fila { flex-wrap: wrap; align-content: flex-start; row-gap: 40px; } }
+/* Los de atrás asoman la cara entera arriba de los sombreros de adelante. */
+.cara-atras { bottom: 29.4%; align-items: flex-end; height: 70.6%; }
+.cara-atras .cara-p { height: calc(var(--alta) * .405); filter: brightness(.7); }
+/* Su imagen termina en el pecho, y entre dos de adelante se veía que ahí no seguía nada. El cuerpo baja hasta el cartel con la última fila de la imagen, estirada, y sobra para cuando salta. */
+.cara-atras .cara-otra::after { content: ""; position: absolute; left: 0; top: 99%; width: 100%; height: calc(var(--alta) * .36); background: url("/gente/grupo.webp") calc(var(--k) * 100% / 9) 100% / 1000% 6000% no-repeat; }
+/* En la primera pantalla, más abajo: encima flota la moneda. */
+.cara-previa .cara-atras { bottom: 22%; height: 78%; }
+/* Nadie queda detrás de quien está en el medio: ahí cada fila deja un lugar vacío (`gente`, en `cara.ts`), y los de atrás se abren un poco más. */
+.cara-atras .cara-medio { margin: 0 4.2%; }
+/* Quien ganó además levanta los dos puños. */
+.cara-gano .cara-atras .cara-medio { margin: 0 11%; }
+/* Con más ancho que el del cartel (560 px, también una tableta parada) el borde se ve, y a los de la punta los cortaba derecho: se funden de a poco. */
+@media (min-width: 570px) { .cara-gente { mask: linear-gradient(90deg, #0000, #000 6% 94%, #0000); } }
+/* Con poco alto, el lugar de cada uno sale del alto de la escena y no del ancho: acostado sobraba ancho, y los de adelante se amontonaban detrás de la persona. */
+@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-height: 600px) {
+  .cara-fila .cara-p { margin: 0 calc(var(--alta) * -.035); }
+  .cara-atras .cara-medio { margin: 0 calc(var(--alta) * .054); }
+  .cara-gano .cara-atras .cara-medio { margin: 0 calc(var(--alta) * .137); }
+}
 .cara-fila .cara-llega { animation: cara-sube .5s var(--rebote) both; }
 @keyframes cara-respira { 50% { transform: translateY(2px); } }
 @keyframes cara-sube { from { transform: translateY(105%); } }
@@ -35,11 +55,20 @@
 .cara-empieza .cara-gente { bottom: -4.3%; }
 
 /* El premio flota sobre la gente, y en las manos de quien ganó. */
-.cara-premio { display: block; height: 72%; margin-top: 4%; aspect-ratio: 1; animation: cara-flota 3.2s ease-in-out infinite; }
+/* Del tamaño justo para no apoyarse en la cabeza de nadie, y ya de frente cuando llega (`--pv-pausa`): si no, un instante no había nada. */
+.cara-premio { --pv-pausa: -.3s; display: block; height: 58%; margin-top: 1%; aspect-ratio: 1; animation: cara-flota 3.2s ease-in-out infinite; }
 .cara-premio > * { display: block; width: 100%; height: 100%; }
+/* Hasta que llega el muñeco de la persona, y si no llega nunca, en su lugar está el premio: nadie se ve sin cara. */
+.cara-mientras { position: absolute; left: 21%; top: 1%; margin: 0; }
+.cara-yo:not(:empty) ~ .cara-mientras { display: none; }
+/* En la primera pantalla la moneda ya se veía: no se vuelve a fundir. */
+.cmp-en-dolares .cara-premio image { opacity: 1 !important; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }
-/* Lo levanta con una mano, al costado de la cara (`EN_ALTO`, en `src/personajes/poses.ts`). */
-.cara-gano .cara-premio { position: absolute; left: 54.7%; top: 17%; width: 35%; height: auto; margin: 0; }
+/* Lo levanta con una mano, al costado de la cara (`EN_ALTO`, en `src/personajes/poses.ts`), un poco más abajo y por detrás de los dedos: así se ve agarrado. */
+.cara-gano .cara-premio { position: absolute; z-index: -1; left: 54.6%; top: 18.6%; width: 35%; height: auto; margin: 0; }
+/* Un premio en mano tiene la carita más abajo que la moneda, y los dedos se la tapaban: va delante de la mano. */
+.cara-gano .cara-premio:has(> svg) { z-index: 1; }
+.cara-gano .cara-yo:empty ~ .cara-premio { left: 21%; top: 12%; width: 58%; }
 .cara-gano .cara-yo > * { left: -1.3%; bottom: -2%; width: 84%; height: 84%; }
 .cara-gano .cara-yo > img { animation: cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }
 .cara-gano .cara-yo > .cara-aparece { animation: cara-aparece .26s ease-out both, cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }

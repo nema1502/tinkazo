@@ -56,13 +56,29 @@ body.sitio.s-crear { min-height: 0; }
 /* La gente de cada paso */
 .cr-escena { display: block; pointer-events: none; }
 .cr-marca { width: clamp(104px, 21svh, 190px); margin: 0 auto; padding-top: 14px; }
-/* El cartel con la marca va quieto sobre el pecho: en la mano le tapaba la cara a quien lo lleva. */
+/* El cartel con la marca va quieto. */
 .cr-marca .s-lleva { aspect-ratio: 1; animation: none; }
 .cr-letrero { position: absolute; left: -33%; top: 129%; translate: -50% 0; display: grid !important; place-items: center; width: max-content !important; min-width: 170px; max-width: min(300px, 76vw); height: auto !important; min-height: 58px; aspect-ratio: auto !important; padding: 8px 18px 10px; border-radius: 16px; background: var(--cr-color); color: #191919; box-shadow: 0 6px 0 rgba(23, 17, 38, .34); font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
 .cr-letrero.cr-largo { font-size: 18px; }
 .cr-letrero.cr-de-muestra > span { opacity: .62; }
-@media (max-width: 899px) { .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; } }
+@media (max-width: 899px) {
+  .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; }
+  /* Con el logo el cartel es más alto, y en un celular angosto tocaba el renglón de arriba. */
+  .cr-marca:has(.cr-letrero img) { padding-top: 26px; }
+}
 .cr-letrero img { display: block; max-width: 180px; max-height: 52px; padding: 5px 8px; border-radius: 9px; background: #fff; object-fit: contain; }
+/* En la compu el cartel puede crecer para arriba: un logo cuadrado se lee desde lejos igual que uno apaisado. */
+@media (min-width: 900px) { .cr-letrero img { max-height: 84px; } }
+/* Los rayos del color de la empresa, los mismos que ve su gente en el celular. */
+.cr-escena { position: relative; }
+.cr-marca .s-alza, .cr-ganan { isolation: isolate; }
+.cr-marca .s-alza::before, .cr-ganan::before { content: ""; position: absolute; z-index: -2; left: 41.5%; top: 46%; width: 108%; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; background: repeating-conic-gradient(from 5deg, var(--cr-color, var(--magenta)) 0 10deg, transparent 0 24deg); opacity: .3; -webkit-mask: radial-gradient(circle, #000 12%, transparent 66%); mask: radial-gradient(circle, #000 12%, transparent 66%); }
+.cr-ganan::before { inset: 0; width: auto; aspect-ratio: auto; translate: none; -webkit-mask: radial-gradient(farthest-side, #000 12%, transparent 98%); mask: radial-gradient(farthest-side, #000 12%, transparent 98%); }
+/* El cartel va en alto, en dos palos que agarran las manos: no tapa la cara ni el cuerpo. Atrás de la figura, así la mano queda adelante del palo. */
+.cr-marca .s-lleva { z-index: -1; }
+.cr-marca .s-lleva::before, .cr-marca .s-lleva::after { content: ""; position: absolute; top: 20%; left: -112%; width: 6px; height: 98%; margin-left: -3px; border-radius: 3px; background: linear-gradient(90deg, #d99a5b, #a8662f); }
+.cr-marca .s-lleva::after { left: 38%; height: 88%; }
+.cr-marca .cr-letrero { z-index: 1; left: -37%; top: auto; bottom: 73%; }
 .cr-llegan { margin-top: auto; padding-top: 6px; }
 
 /* Paso 1: la marca */
@@ -149,7 +165,7 @@ body.sitio.s-crear { min-height: 0; }
 .s-crear .ccp-resumen { gap: 3px; padding: 12px 16px; border: 0; border-radius: 18px; background: var(--field); font-size: 18px; font-weight: 700; line-height: 1.35; }
 .s-crear [data-paso="6"] .ccp-cuerpo { gap: 10px; }
 .s-crear .ccp-resumen strong { font-size: clamp(22px, 6vw, 28px); font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
-.s-crear .ccp-logo-chico { width: 44px; height: 44px; padding: 4px; border-radius: 10px; background: #fff; }
+.s-crear .ccp-logo-chico { width: auto; max-width: 118px; height: 44px; padding: 4px; border-radius: 10px; background: #fff; }
 .s-crear .ccp-foto { background: var(--s-boton); }
 
 /* La hoja de compartir la foto trae sus estilos: de la página toma el color de su botón y los puntos de la espera. */
@@ -243,6 +259,11 @@ body.sitio.s-crear { min-height: 0; }
 }
 @media (min-width: 1280px) { .s-crear { --cmp-cab: 78px; } }
 @media (min-width: 900px) and (max-height: 860px) { .cr-llegan { display: none; } }
+/* En Tus redes sobra lugar también en una laptop más baja. */
+@media (min-width: 900px) and (min-height: 716px) and (max-height: 759px) {
+  .s-crear [data-paso="4"] .cr-llegan { display: block; }
+  .s-crear [data-paso="4"] .cr-llegan .s-gente { --f: 92px; }
+}
 /* En una laptop baja, los tres cuadros del primer paso van con el dibujo al lado de su nombre: abajo quedaban cortados, sin el nombre a la vista. */
 @media (min-width: 900px) and (min-height: 521px) and (max-height: 800px) {
   .s-crear .ccp-paso[data-paso="1"] { gap: 8px; }
@@ -251,12 +272,78 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear .ccp-paso[data-paso="1"] .ccp-cuadros { margin-top: 0; padding-top: 10px; }
   .s-crear .ccp-paso[data-paso="1"] .ccp-cuadro { flex-direction: row; gap: 8px; min-height: 48px; }
   .s-crear .ccp-paso[data-paso="1"] .ccp-logo-fondo { width: 60px; height: 60px; }
+  /* La salida de quien no sortea dólares se ve entera, arriba de Seguir. */
+  .s-crear .ccp-paso[data-paso="2"] { gap: 12px; }
+  .s-crear .ccp-paso[data-paso="2"] .ccp-cuerpo { gap: 8px; }
 }
-/* En un celular bajo los botones del último paso van en un renglón: así el total se ve antes de activar. */
-@media (max-width: 899px) and (max-height: 700px) {
+/* En una compu angosta el cartel deja lugar: si no, los colores quedaban como rayitas y del nombre se leían tres letras. */
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 521px) {
+  .s-crear [data-paso="1"] .ccp-cuerpo { grid-template-columns: minmax(0, 1fr) 176px; column-gap: 20px; }
+  .s-crear .ccp-paso[data-paso="1"] .cr-marca { width: 176px; }
+  .s-crear .cr-marca .cr-letrero { min-width: 150px; max-width: 174px; padding-inline: 10px; font-size: 18px; }
+  .s-crear .cr-marca .cr-letrero.cr-largo { font-size: 16px; }
+  .s-crear .cr-marca .cr-letrero img { max-width: 152px; }
+}
+/* En una más angosta todavía los colores van en dos renglones, que así se tocan bien, y el botón de Más entra entero. */
+@media (min-width: 900px) and (max-width: 1023px) and (min-height: 521px) {
+  .s-crear .ccp-colores { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .s-crear .ccp-color { min-height: 44px; }
+  .s-crear .ccp-circulo { width: 44px; }
+  .s-crear .ccp-circulos { gap: 4px; }
+}
+/* En la compu, quienes ganan van al costado y en grande: dos en diagonal, tres con uno arriba, y con más, de a dos o de a tres. */
+@media (min-width: 1200px) and (min-height: 521px) {
+  .s-crear { --cr-costado: 236px; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { display: grid; grid-template-columns: minmax(0, 1fr) var(--cr-costado); grid-template-rows: repeat(7, auto) 1fr; align-content: start; align-items: start; column-gap: 24px; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan) { grid-column: 1; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo > .cr-ganan { position: sticky; top: 0; grid-column: 2; grid-row: 1 / span 8; align-self: start; }
+  .s-crear .cr-ganan > .s-ganan { --alto: var(--cr-costado); width: 100%; }
+  .s-crear .cr-ganan > .s-ganan:not([style*="--n:1"]) { --n: 2 !important; }
+  .s-crear .cr-ganan > :is([style*="--n:4"], [style*="--n:5"])[data-filas="2"] { --n: 3 !important; }
+  .s-crear .cr-ganan > [style*="--n:2"][data-filas="1"] { grid-template-columns: 1fr; }
+  .s-crear .cr-ganan > [style*="--n:2"][data-filas="1"] > .s-alza { width: 68%; }
+  .s-crear .cr-ganan > [style*="--n:2"][data-filas="1"] > .s-alza + .s-alza { margin: -4% 0 0 32%; }
+  .s-crear .cr-ganan > [style*="--n:3"][data-filas="1"] > .s-alza:first-child { grid-column: 1 / -1; width: 72%; margin: 0 auto; }
+  .s-crear [data-paso="2"] .cr-renglon { gap: 14px; }
+  .s-crear [data-paso="2"] .cr-r-dice strong { font-size: 26px; }
+  /* El aire va en cada renglón y no en la grilla: las filas vacías sumaban el suyo igual. */
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) { --aire: clamp(14px, 2.4vh, 26px); row-gap: 0; }
+  .s-crear :is([data-paso="2"], [data-paso="6"]) .ccp-cuerpo:has(> .cr-ganan) > :not(.cr-ganan, .sr-only, .ccp-mano-marca) ~ :not(.cr-ganan, .sr-only, .ccp-mano-marca) { margin-top: var(--aire); }
+  .s-crear [data-paso="6"] .ccp-cuerpo:has(> .cr-ganan) { --aire: 10px; }
+  /* La última fila va al medio, y todos entran enteros en el alto que queda entre la cabecera y el botón. */
+  .s-crear .cr-ganan > :is([style*="--n:5"], [data-filas="2"]) { display: flex; flex-wrap: wrap; }
+  .s-crear .cr-ganan > :is([style*="--n:5"], [data-filas="2"]) > .s-alza { flex: none; width: calc(100% / var(--n)); }
+  /* Nunca menos de 180: la columna acompaña al correr la página, y más chicos no se reconocen. */
+  .s-crear .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: clamp(180px, calc((100svh - 346px) / 1.5), 100%); }
+  .s-crear [data-paso="6"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: clamp(180px, calc((100svh - 456px) / 1.5), 100%); }
+}
+@media (min-width: 1200px) and (min-height: 521px) and (max-height: 800px) { .s-crear [data-paso="2"] .ccp-cuerpo:has(> .cr-ganan) { --aire: 8px; } }
+@media (min-width: 1280px) and (min-height: 861px) { .s-crear { --cr-costado: 300px; } }
+/* En una laptop de 768 de alto la gente también está: en Cuándo entra una fila. */
+@media (min-width: 900px) and (min-height: 760px) and (max-height: 860px) {
+  .s-crear .cr-llegan { display: block; }
+  .s-crear .cr-llegan .s-gente { --f: 92px; }
+  .s-crear [data-paso="3"] .cr-llegan .s-fila[data-fila="1"] { display: none; }
+  .s-crear [data-paso="3"] .cr-llegan .s-fila + .s-fila { margin-top: 0; }
+  .s-crear .ccp-paso[data-paso="3"] { padding-bottom: 2px; }
+  .s-crear [data-paso="3"] .ccp-cuerpo { gap: 11px; }
+}
+/* En un celular bajo y en una laptop baja los botones del último paso van en un renglón: así el total se ve antes de activar. */
+@media (max-width: 899px) and (max-height: 700px), (min-width: 1200px) and (min-height: 521px) and (max-height: 719px) {
   .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex-direction: row; }
   .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones > * { flex: 1 1 0; }
-  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { flex-grow: 1.4; padding-inline: 10px; font-size: 19px; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { flex-grow: 1.4; }
+}
+@media (max-width: 899px) and (max-height: 700px) {
+  /* En Cuándo la gente no entra entera: asomaban solo los gorros detrás de la barra. */
+  .s-crear [data-paso="3"] .cr-llegan { display: none; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { padding-inline: 10px; font-size: 19px; }
+}
+/* Y en esa laptop, quienes ganan se achican lo que haga falta: la barra no corta a nadie por la mitad. */
+@media (min-width: 1200px) and (min-height: 521px) and (max-height: 719px) {
+  .s-crear [data-paso="2"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: min(100%, calc((100svh - 346px) / 1.5)); }
+  .s-crear [data-paso="6"] .cr-ganan > :is([style*="--n:2"], [style*="--n:3"], [style*="--n:4"], [style*="--n:5"]) { width: min(100%, calc((100svh - 396px) / 1.5)); }
+  .s-crear [data-paso="6"] .cr-ganan > [style*="--n:1"] { width: min(100%, calc(100svh - 396px)); }
 }
 /* Con poco alto se corre la columna entera y la barra se queda abajo, en un renglón de botones. Va al final para ganarle a la compu. */
 @media (max-height: 520px) {

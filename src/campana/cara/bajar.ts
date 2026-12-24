@@ -6,7 +6,7 @@ type Munecos = typeof import("./munecos");
 /** Lo que se espera después de cada vez que no bajó, en ms. */
 const ESPERAS_MS = [2_000, 8_000, 30_000, 0];
 
-/** Con ahorro de datos, o con una conexión de las más lentas, no se baja nada que la persona no haya pedido: queda la silueta. */
+/** Con ahorro de datos, o con una conexión de las más lentas, no se baja nada que la persona no haya pedido: en su lugar queda el premio. */
 function cuidaLosDatos(): boolean {
   const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return c?.saveData === true || /2g/.test(c?.effectiveType ?? "") || (typeof matchMedia === "function" && !!matchMedia("(prefers-reduced-data: reduce)")?.matches);

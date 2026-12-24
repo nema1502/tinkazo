@@ -13,11 +13,13 @@ const LADOS = [512, 384, 256, 192, 128, 96];
 const CALIDADES = [0.9, 0.75, 0.6];
 /** Un dibujo vectorial no tiene tamaño propio que respetar: se dibuja con su lado mayor en este número. */
 const LADO_DEL_VECTORIAL = 512;
+/** La placa de un logo claro: la noche de los juegos, con este aire alrededor y las puntas redondas, en partes de su lado menor. */
+const PLACA_OSCURA = { color: "#171126", aire: 0.14, punta: 0.18 } as const;
 
 export interface DepsDelLogo<I> {
   abrir: (archivo: Blob) => Promise<{ imagen: I; ancho: number; alto: number } | null>;
-  /** Dibuja la imagen en ese tamaño y la escribe en ese tipo. Con `blanco` rellena el fondo antes de dibujar. */
-  dibujar: (imagen: I, ancho: number, alto: number, tipo: string, calidad: number, blanco: boolean) => Promise<Blob | null>;
+  /** Dibuja la imagen en ese tamaño y la escribe en ese tipo. Con `blanco` rellena el fondo antes de dibujar. Con `oscuro` va sobre su placa de noche. */
+  dibujar: (imagen: I, ancho: number, alto: number, tipo: string, calidad: number, blanco: boolean, oscuro: boolean) => Promise<Blob | null>;
   bytes: (blob: Blob) => Promise<Uint8Array>;
 }
 
@@ -52,20 +54,20 @@ export function medidasDeVectorial(texto: string): { ancho: number; alto: number
  * nuevo (así no viajan los datos que trae adentro una foto). Un vectorial se dibuja con su lado mayor en 512. Null si no
  * se abre, pesa de más o ninguna medida entra.
  */
-export async function achicarLogo<I>(archivo: Blob, deps: DepsDelLogo<I>, opciones: { blanco?: boolean } = {}): Promise<LogoAchicado | null> {
+export async function achicarLogo<I>(archivo: Blob, deps: DepsDelLogo<I>, opciones: { blanco?: boolean; oscuro?: boolean } = {}): Promise<LogoAchicado | null> {
   if (archivo.size > MAXIMO_DE_ENTRADA) return null;
   const abierta = await deps.abrir(archivo);
   if (!abierta || !(abierta.ancho > 0) || !(abierta.alto > 0)) return null;
   const vectorial = archivo.type === "image/svg+xml";
   const mayor = Math.max(abierta.ancho, abierta.alto);
-  const blanco = opciones.blanco === true;
+  const blanco = opciones.blanco === true, oscuro = opciones.oscuro === true;
   for (const lado of LADOS) {
     const escala = vectorial ? lado / mayor : Math.min(1, lado / mayor);
     const ancho = Math.max(1, Math.round(abierta.ancho * escala));
     const alto = Math.max(1, Math.round(abierta.alto * escala));
     const intentos: Array<[string, number]> = [...CALIDADES.map((c): [string, number] => ["image/webp", c]), ["image/png", 1]];
     for (const [tipo, calidad] of intentos) {
-      const blob = await deps.dibujar(abierta.imagen, ancho, alto, tipo, calidad, blanco);
+      const blob = await deps.dibujar(abierta.imagen, ancho, alto, tipo, calidad, blanco, oscuro);
       // El tipo que vale es el que escribió el navegador: uno que no sabe webp devuelve png.
       if (!blob || (blob.type !== "image/webp" && blob.type !== "image/png") || blob.size > MAXIMO_DEL_LOGO) continue;
       return { tipo: blob.type, datos: base64DeBytes(await deps.bytes(blob)) };
@@ -117,18 +119,31 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
         URL.revokeObjectURL(direccion);
       }
     },
-    dibujar: (imagen, ancho, alto, tipo, calidad, blanco) =>
+    dibujar: (imagen, ancho, alto, tipo, calidad, blanco, oscuro) =>
       new Promise((resolver) => {
         const lienzo = document.createElement("canvas");
-        lienzo.width = ancho;
-        lienzo.height = alto;
+        const menor = Math.min(ancho, alto), aire = oscuro ? Math.max(2, Math.round(menor * PLACA_OSCURA.aire)) : 0;
+        const w = ancho + 2 * aire, h = alto + 2 * aire;
+        lienzo.width = w;
+        lienzo.height = h;
         const contexto = lienzo.getContext("2d");
         if (!contexto) return resolver(null);
-        if (blanco) {
+        if (oscuro) {
+          // Con arcos: los navegadores de hace unos años no traen `roundRect`.
+          const r = Math.round(menor * PLACA_OSCURA.punta);
+          contexto.fillStyle = PLACA_OSCURA.color;
+          contexto.beginPath();
+          contexto.moveTo(r, 0);
+          contexto.arcTo(w, 0, w, h, r);
+          contexto.arcTo(w, h, 0, h, r);
+          contexto.arcTo(0, h, 0, 0, r);
+          contexto.arcTo(0, 0, w, 0, r);
+          contexto.fill();
+        } else if (blanco) {
           contexto.fillStyle = "#ffffff";
-          contexto.fillRect(0, 0, ancho, alto);
+          contexto.fillRect(0, 0, w, h);
         }
-        contexto.drawImage(imagen, 0, 0, ancho, alto);
+        contexto.drawImage(imagen, aire, aire, ancho, alto);
         lienzo.toBlob((blob) => resolver(blob), tipo, calidad);
       }),
     bytes: async (blob) => new Uint8Array(await blob.arrayBuffer()),
@@ -138,27 +153,40 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
 /** El lado del lienzo donde se lee un logo para decidir su placa: alcanza para ver sus píxeles y no traba nada. */
 const LADO_DE_LECTURA = 64;
 
+/** Los píxeles de un logo, en chico salvo que se pida otro lado. Null si no se puede leer. */
+async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado = LADO_DE_LECTURA): Promise<ImageData | null> {
+  const imagen = new Image();
+  imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
+  await imagen.decode();
+  const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
+  if (!(mayor > 0)) return null;
+  const e = Math.min(1, lado / mayor);
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
+  lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
+  const c = lienzo.getContext("2d", { willReadFrequently: true });
+  c?.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  return c?.getImageData(0, 0, lienzo.width, lienzo.height) ?? null;
+}
+
 /**
  * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la foto para compartir
  * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
  */
 export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
   try {
-    const { logoClaro } = await import("../../foto/marca");
-    const imagen = new Image();
-    imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
-    await imagen.decode();
-    const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
-    if (!(mayor > 0)) return false;
-    const e = Math.min(1, LADO_DE_LECTURA / mayor);
-    const lienzo = document.createElement("canvas");
-    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
-    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
-    const c = lienzo.getContext("2d", { willReadFrequently: true });
-    if (!c) return false;
-    c.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-    return logoClaro(c.getImageData(0, 0, lienzo.width, lienzo.height).data);
+    const { logoClaro } = await import("../../foto/marca"), leido = await pixelesDe(logo);
+    return leido !== null && logoClaro(leido.data);
   } catch {
     return false;
   }
 }
+
+/** Si esos píxeles ya son un logo sobre su placa de noche: la punta transparente, y el medio de dos de sus bordes de ese color. */
+export function traePlaca({ data, width, height }: Pick<ImageData, "data" | "width" | "height">): boolean {
+  const en = (x: number, y: number): number[] => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)], noche = [1, 3, 5].map((i) => parseInt(PLACA_OSCURA.color.slice(i, i + 2), 16));
+  const esDeNoche = (p: number[]): boolean => (p[3] ?? 0) > 230 && noche.every((v, i) => Math.abs(v - (p[i] ?? 0)) < 16);
+  return (en(0, 0)[3] ?? 255) < 128 && esDeNoche(en(width >> 1, 0)) && esDeNoche(en(0, height >> 1));
+}
+/** Se mira a tamaño real: en chico, a uno muy ancho la punta redonda le quedaba en un solo píxel y no se notaba. Los guardados miden menos de 700. */
+export const logoConPlaca = (logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> => pixelesDe(logo, 1_024).then((p) => p !== null && traePlaca(p), () => false);

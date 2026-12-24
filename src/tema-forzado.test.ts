@@ -52,6 +52,19 @@ describe("el tema forzado en la captura de la portada", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toBe(`/mundos/race-${cual}.webp`);
   });
 
+  it.each([
+    ["light", "min-resolution", "nitida-light"], ["dark", "min-resolution", "nitida"], ["light", "min-width: 1700px", "grande-light"], ["dark", "min-width: 1700px", "grande"],
+    ["light", "orientation: portrait", "nitida-light"], ["dark", "orientation: portrait", "nitida"],
+  ] as const)("en %s, donde la foto común se estiraría (%s) va la grande", async (tema, pantalla, cual) => {
+    // El sistema está en el otro tema: una medida que todavía lo nombre no entra.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.split(", ").some((una) => una.includes(pantalla) && !una.includes("prefers-color-scheme")) }));
+    const { mundo } = await import("./sitio/piezas");
+    document.body.innerHTML = mundo("race");
+    fijarElTema(tema);
+    vi.unstubAllGlobals();
+    expect(document.querySelector("img")?.getAttribute("src")).toBe(`/mundos/race-${cual}.webp`);
+  });
+
   it.each(["light", "dark"] as const)("en %s, la foto que en el celular no se muestra queda en su punto vacío, entero", async (tema) => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 759px)" }));
     const { mundoAtras } = await import("./sitio/piezas");

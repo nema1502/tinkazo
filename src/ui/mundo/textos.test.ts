@@ -2,16 +2,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "../../i18n";
+import { TEXTOS_DE_COMO } from "./como-textos";
 import { llenar, TEXTOS } from "./textos";
 
 const leer = (f: string): string => readFileSync(new URL(f, import.meta.url), "utf8");
 
 describe("los textos del mundo", () => {
   it("están en los dos idiomas, con los mismos datos y las reglas de escritura", () => {
-    expect(Object.keys(TEXTOS.en).sort()).toEqual(Object.keys(TEXTOS.es).sort());
+    const TODOS = { es: { ...TEXTOS.es, ...TEXTOS_DE_COMO.es }, en: { ...TEXTOS.en, ...TEXTOS_DE_COMO.en } };
+    expect(Object.keys(TODOS.en).sort()).toEqual(Object.keys(TODOS.es).sort());
     const marcas = (s: string): string[] => [...s.matchAll(/\{[a-z]+\}/g)].map((m) => m[0]).sort();
-    for (const [k, es] of Object.entries(TEXTOS.es)) {
-      const en = TEXTOS.en[k as keyof typeof TEXTOS.en];
+    for (const [k, es] of Object.entries(TODOS.es)) {
+      const en = TODOS.en[k as keyof typeof TODOS.en];
       expect(marcas(en), k).toEqual(marcas(es));
       for (const s of [es, en]) expect(s, k).not.toMatch(/[;\u00ab\u00bb\u00b7\u2013\u2014\u2192]|\b(rifa|raffle|loter[ií]a|lottery|ticket|boleto|apuesta|bet)\b/i);
       expect(en, k).toMatch(/^[\x20-\x7e]*$/);

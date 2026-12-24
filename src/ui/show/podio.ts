@@ -1,5 +1,5 @@
 import type { EnPantalla, Encuadre } from "../../games/tres/fiesta/puente";
-import { letraDeLaTabla } from "./ganaron";
+import { dePregunta, letraDeLaTabla } from "./ganaron";
 
 /**
  * Todos juntos en el mundo del juego (#773): el podio está en 3D y el nombre de cada quien va en su frente, en la misma lista de
@@ -40,9 +40,6 @@ export function altoDeLaLista(tabla: HTMLElement): number {
   return lis.length ? Math.max(...lis.map((li) => li.offsetTop + li.offsetHeight)) - Math.min(...lis.map((li) => li.offsetTop)) : 0;
 }
 
-/** Con la pregunta de No está abierta, lo más angosta que es (`show.css`). */
-const PREGUNTA = 280;
-
 /** Pone cada nombre al pie de su podio. Se llama en cada cuadro, porque la cámara se mueve. */
 export function llevarAlPie(tabla: HTMLElement, podios: readonly EnPantalla[]): void {
   podios.forEach((p, i) => {
@@ -51,7 +48,7 @@ export function llevarAlPie(tabla: HTMLElement, podios: readonly EnPantalla[]): 
     li.style.width = `${Math.round(p.ancho * 0.95)}px`;
     li.style.transform = `translate(${(p.x - p.ancho * 0.475).toFixed(1)}px, ${(p.y + p.ancho * 0.05).toFixed(1)}px)`;
     // Al costado de la pantalla su pregunta se corre hacia adentro, y entra entera.
-    const mitad = Math.max(PREGUNTA, p.ancho) / 2 + 8;
+    const mitad = Math.max(dePregunta(), p.ancho) / 2 + 8;
     li.style.setProperty("--corre", `${Math.round(Math.max(0, mitad - p.x) || Math.min(0, innerWidth - mitad - p.x))}px`);
   });
 }

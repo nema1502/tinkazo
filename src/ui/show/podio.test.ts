@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
-import { conSuNumero } from "./ganaron";
+import { describe, expect, it, vi } from "vitest";
+import { conSuNumero, dePregunta } from "./ganaron";
 import { altoConLista, entranAlPie, letraAlPie, libreParaElPodio, llevarAlPie, loQueRodeaLaLista } from "./podio";
 
 describe("todos juntos en el mundo del juego", () => {
@@ -118,6 +118,19 @@ describe("todos juntos en el mundo del juego", () => {
     tabla.innerHTML = "<li></li><li></li><li></li>";
     llevarAlPie(tabla, [60, innerWidth / 2, innerWidth - 60].map((x) => ({ x, y: 400, ancho: 100 })));
     const corre = [...tabla.children].map((li) => parseFloat((li as HTMLElement).style.getPropertyValue("--corre")));
-    expect(corre).toEqual([88, 0, -88]);
+    expect(corre).toEqual([108, 0, -108]);
+    // En un celular angosto mide lo que hay, y entra igual.
+    const antes = innerWidth;
+    vi.stubGlobal("innerWidth", 320);
+    try {
+      llevarAlPie(tabla, [60, 160, 260].map((x) => ({ x, y: 400, ancho: 100 })));
+      for (const [i, li] of ([...tabla.children] as HTMLElement[]).entries()) {
+        const mitad = dePregunta() / 2, medio = 60 + i * 100 + parseFloat(li.style.getPropertyValue("--corre"));
+        expect(medio - mitad).toBeGreaterThanOrEqual(0);
+        expect(medio + mitad).toBeLessThanOrEqual(320);
+      }
+    } finally {
+      vi.stubGlobal("innerWidth", antes);
+    }
   });
 });

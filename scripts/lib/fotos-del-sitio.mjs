@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 
 /** Las pantallas que se fotografían. `ancha` es la de la sala, `plaza` la de una tarjeta y `alta` la de un celular. */
 export const TOMAS = { ancha: [1600, 900], plaza: [960, 768], alta: [760, 1140] };
+/** Cuántos puntos se dibujan por cada píxel de la toma. Las que llenan la pantalla, el doble: un celular los tiene, y con uno solo el fondo se ve borroso. */
+export const DENSIDAD = { ancha: 2, alta: 2 };
 
 /**
  * Lo que se busca que pese cada foto, en bytes: lo que pesaba la que estaba en su lugar antes de las de diciembre de 2026. La calidad baja
@@ -28,6 +30,9 @@ export const FORMATOS = {
   "mundos-chica": { toma: "plaza", tam: [400, 320], carpeta: "src/sitio/mundos", sufijo: "-chica", tope: 19_400 },
   "mundos-ancho": { toma: "ancha", tam: [1600, 900], carpeta: "src/sitio/mundos", sufijo: "-ancho", tope: 50_300, solo: ["race", "toborochi"] },
   "mundos-alto": { toma: "alta", tam: [760, 1140], carpeta: "src/sitio/mundos", sufijo: "-alto", tope: 39_000, solo: ["race", "toborochi"] },
+  "mundos-grande": { toma: "ancha", tam: [2400, 1350], carpeta: "src/sitio/mundos", sufijo: "-grande", tope: 125_000, duro: 150_000, piso: 0.5, solo: ["race", "toborochi"] },
+  // La del celular, para una pantalla fina: a 760 de ancho se estiraba al doble. Va en todos los juegos porque la herramienta también la usa.
+  "mundos-nitida": { toma: "alta", tam: [1290, 1935], carpeta: "src/sitio/mundos", sufijo: "-nitida", tope: 100_000, duro: 150_000, piso: 0.3 },
   pagina: { toma: "ancha", tam: [900, 506], carpeta: "public/juegos", tope: 68_400 },
   portada: { toma: "ancha", tam: [640, 360], carpeta: "public/juegos/portada", tope: 38_700, cerca: true },
   "portada-360": { toma: "ancha", tam: [360, 203], carpeta: "public/juegos/portada", sufijo: "-360", tope: 16_400, cerca: true },
@@ -61,10 +66,10 @@ export const ELEGIDAS = {
   race: { n: 14, ancha: { en: 44 }, plaza: { en: 43 }, alta: { en: 43 }, cerca: { en: 44, parte: [440, 150, 1160, 653] } },
   // La argolla en el aire, las ranitas en sus agujeros y el patio lleno.
   sapo: { n: 24, ancha: { en: 10 }, plaza: { en: 10 }, cerca: { en: 10, parte: [32, 60, 1344, 756] } },
-  // Los trompos cayendo en la cancha con la piola todavía en el aire.
-  trompo: { n: 16, ancha: { en: 3 }, plaza: { en: 3 }, cerca: { en: 3, parte: [190, 30, 1240, 697] } },
-  // Justo cuando el palo le pega.
-  pinata: { n: 24, ancha: { en: 8 }, plaza: { en: 8 }, cerca: { en: 8, parte: [180, 0, 1240, 697] } },
+  // Los trompos cayendo en la cancha con la piola todavía en el aire. En el celular, ya caídos: en el aire le tapaban la cara a alguien.
+  trompo: { n: 16, ancha: { en: 3 }, plaza: { en: 3 }, alta: { en: 4.2 }, cerca: { en: 3, parte: [190, 30, 1240, 697] } },
+  // Justo cuando el palo le pega. En el celular, un segundo antes: con el golpe, una punta le tapaba la cara a quien estaba al lado.
+  pinata: { n: 24, ancha: { en: 8 }, plaza: { en: 8 }, alta: { en: 7 }, cerca: { en: 8, parte: [180, 0, 1240, 697] } },
   // Recién lanzada, con todas las luces de la feria prendidas: después la plaza se oscurece. Con la cámara abierta, para que entre entera.
   wheel: { n: 16, abre: 1.2, ancha: { en: 1.6 }, plaza: { en: 1.6 }, cerca: { en: 1.6 } },
   // El ave ya abrió los ojos y busca con su luz a quien sigue despierto.
@@ -81,9 +86,9 @@ export function archivosDe(juego, tema) {
   return Object.entries(FORMATOS)
     .filter(([, f]) => !f.solo || f.solo.includes(juego))
     .map(([formato, f]) => {
-      const { en, parte } = suyo[f.cerca ? "cerca" : f.toma], archivo = `${f.carpeta}/${juego}${f.sufijo ?? ""}${tema === "light" ? "-light" : ""}.webp`;
+      const { en, parte } = suyo[f.cerca ? "cerca" : f.toma] ?? suyo.plaza, archivo = `${f.carpeta}/${juego}${f.sufijo ?? ""}${tema === "light" ? "-light" : ""}.webp`;
       const tope = TOPES[archivo] ?? f.tope;
-      return { formato, toma: f.toma, tam: f.tam, tope, duro: Math.max(f.tope, tope), en, parte, archivo };
+      return { formato, toma: f.toma, tam: f.tam, tope, duro: f.duro ?? Math.max(f.tope, tope), piso: f.piso ?? PISO, en, parte, archivo };
     });
 }
 

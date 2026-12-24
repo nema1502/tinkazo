@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
 import { HUECO_ORO } from "../../personajes/tonos";
-import { acomodarLaTabla, delMedioHaciaAfuera, filasDeLaFoto, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
 
 /** La foto de la noche (#773): todos arriba del escenario, y el lector los oye en el orden de los premios. */
 const ganan = (n: number, premio = (k: number): string => `Premio ${k}`): Ganador[] => Array.from({ length: n }, (_, k) => ({ nombre: `Persona ${k + 1}`, clave: null, premio: premio(k), lugar: k }));
@@ -47,17 +47,18 @@ describe("dónde va cada quien", () => {
   });
   it("la pregunta de No está entra entera en la pantalla, también la de quien está en la punta", () => {
     for (const [n, W, H] of [[3, 338, 430], [4, 300, 460], [5, 338, 430], [6, 370, 600], [1, 300, 330], [5, 1290, 520]] as const) {
+      vi.stubGlobal("innerWidth", W + 20);
       const tabla = tablaDeGanadores(ganan(n));
       medir(tabla, W, H);
       acomodarLaTabla(tabla);
       expect(tabla.classList.contains("sg-en-lista"), `${n} en ${W}`).toBe(false);
       for (const li of tabla.children as HTMLCollectionOf<HTMLElement>) {
-        const medio = x(li) + parseFloat(li.style.getPropertyValue("--corre")), mitad = Math.max(230, parseFloat(li.style.width)) / 2;
+        const medio = x(li) + parseFloat(li.style.getPropertyValue("--corre")), mitad = Math.max(dePregunta(), parseFloat(li.style.width)) / 2;
         expect(medio - mitad, `${n} en ${W}`).toBeGreaterThanOrEqual(-1);
         expect(medio + mitad, `${n} en ${W}`).toBeLessThanOrEqual(W + 1);
       }
     }
-    const hoja = readFileSync(join(process.cwd(), "src/ui/show/ganaron.css"), "utf8").split("\n").find((l) => l.startsWith(".sg-bloques:not(.sg-en-lista) .sg-ausente:has(.ausente-q)")) ?? "";
+    const hoja = readFileSync(join(process.cwd(), "src/ui/show/show.css"), "utf8").split("\n").find((l) => l.startsWith(":is(.sg-al-pie .sg-tabla, .sg-bloques:not(.sg-en-lista)) .sg-ausente:has(.ausente-q)")) ?? "";
     expect(hoja).toContain("translate: calc(-50% + var(--corre, 0px)) 0");
   });
   it("en la lista cada renglón mide lo que lleva adentro, y no se pisa con el de abajo", () => {

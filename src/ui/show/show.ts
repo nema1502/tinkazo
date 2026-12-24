@@ -360,7 +360,7 @@ function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolp
     pintar(Math.max(0, t));
   };
   c.medir = () => {
-    const W = innerWidth, H = innerHeight - c.hueco, d = { ...datos(), retrato: esRetrato(W, innerHeight), enElMundo: mundo !== null };
+    const W = innerWidth, H = innerHeight - c.hueco, d = { ...datos(), retrato: esRetrato(W, innerHeight), enElMundo: mundo !== null, muesca: parseFloat(getComputedStyle(c.raiz).paddingTop) || 0 };
     dpr = nitidez(W, H, window.devicePixelRatio);
     // La placa se pudo mover: se vuelve a anotar dónde quedó.
     anotado = false;
@@ -883,7 +883,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   linea.hidden = true;
   c.raiz.append(x, linea);
   const grabacion = seguirLaGrabacion(c.raiz, guardarElRenglon(c, linea));
-  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight), papel: NOCHE });
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight, esRetrato(innerWidth, innerHeight)), papel: NOCHE });
   if (logo) {
     c.soltar.push(() => logo.soltar?.());
     const sitio = nodo("div", "sg-logo");

@@ -21,3 +21,5 @@ body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-ind
   /* No se mueve: aparece, y a los nueve segundos deja ver el nombre. */
   .sg-abajo #compartir-aviso:not(:empty) { animation: sg-avisa 9s linear both !important; }
 }
+/* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
+#pagos-box { scroll-margin-top: 90px; }

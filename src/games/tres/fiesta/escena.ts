@@ -371,6 +371,8 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     parado = esParada();
     const podios = podiosDe(van.length, porFilaDe(van.length, parado), (separa = separaDe(van.length, parado)), sinTarima);
     mundo.alArmarPodio?.(podios);
+    // El juego puede haber corrido el lugar para que entren: de dónde sale cada quien se mide desde ahí, y nadie salta lejos de donde estaba.
+    plantar();
     festejan = van.map((quien, i): Festeja => {
       const era = antes.get(quien), podio = podios[i] as Podio, suyo = era || desdeLaFiesta || quien.persona < 0 ? null : (mundo?.gente?.donde(quien.persona) ?? null), cual = quien.persona < 0 ? 500 + i : quien.persona, lado = hash(cual, 77) < 0.5 ? -1 : 1;
       let de: Festeja["de"];
@@ -423,7 +425,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     tribuna = tribunaDe(quedan.length, {
       base: alto, minimo: ancho, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: mundo?.ancho ? mundo.ancho / esc : Infinity,
       elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, podio: festejan.map((f) => f.podio), conPremio: festejan.some((f) => f.premio),
-      esquina: tapa ? { ancho: (tapa.x + tapa.w - libre.x) / libre.w, alto: (tapa.y + tapa.h - libre.y) / libre.h } : null,
+      esquina: tapa ? { ancho: (tapa.w - libre.x) / libre.w, alto: (tapa.h - libre.y) / libre.h } : null,
     });
     if (salen?.size) {
       const deX = (i: number): number => salen?.get(sonDe[i] as number)?.x ?? 0, enX = tribuna.lugares.map((l, j) => ({ j, x: l.x })).sort((a, b) => a.x - b.x || a.j - b.j), filas = [...quedan].sort((a, b) => deX(a) - deX(b) || a - b);

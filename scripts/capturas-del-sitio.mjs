@@ -20,7 +20,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { launch } from "./lib/browser.mjs";
-import { ELEGIDAS, FORMATOS, PISO, TOMAS, archivosDe, encuadrar, recorteDe } from "./lib/fotos-del-sitio.mjs";
+import { DENSIDAD, ELEGIDAS, FORMATOS, TOMAS, archivosDe, encuadrar, recorteDe } from "./lib/fotos-del-sitio.mjs";
 import { servirComoVercel } from "./lib/servidor-vercel.mjs";
 
 const args = process.argv.slice(2);
@@ -138,11 +138,11 @@ let mal = 0;
 const hechas = new Set();
 
 /** Abre el juego, lo lleva a cada hora de `horas` y le saca la foto. */
-async function fotografiar(juego, tema, { n, semilla, calidad = "alta", abre = 1, corre: [x, y] = [0, 0] }, [ancho, alto], horas, alSalir) {
+async function fotografiar(juego, tema, { n, semilla, calidad = "alta", abre = 1, corre: [x, y] = [0, 0] }, [ancho, alto], horas, alSalir, densidad = 1) {
   const page = await chrome.open("about:blank");
   try {
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }, { name: "prefers-color-scheme", value: tema }] });
-    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
+    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: densidad, mobile: false });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${preludio.toString()})(${tema === "light"})` });
     if (abre !== 1 || x || y) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${encuadrar.toString()})(${Number(abre)}, ${Number(x)}, ${Number(y)})` });
     const url = new URL(base);
@@ -191,7 +191,7 @@ try {
         const salen = archivosDe(juego, tema).filter((a) => a.toma === nombre && formatos.includes(a.formato) && !hechas.has(a.archivo));
         if (!salen.length) continue;
         // Un mismo cuadro puede ir en varios tamaños: se abre una sola vez por hora.
-        const horas = [...new Set(salen.map((a) => a.en))].sort((a, b) => a - b);
+        const horas = [...new Set(salen.map((a) => a.en))].sort((a, b) => a - b), densidad = DENSIDAD[nombre] ?? 1;
         const cruda = (hora) => join(resolve(crudas), `${juego}-${tema}-${nombre}-${hora}.png`), ya = (hora) => crudas !== "" && existsSync(cruda(hora));
         const alSalir = async (png, hora) => {
           if (crudas && !ya(hora)) {
@@ -199,7 +199,7 @@ try {
             writeFileSync(cruda(hora), Buffer.from(png, "base64"));
           }
           for (const a of salen.filter((s) => s.en === hora)) {
-            const foto = await llamar(taller, achicar, png, recorteDe(a, vista), a.tam, "image/webp", a.tope, a.duro, PISO);
+            const foto = await llamar(taller, achicar, png, recorteDe(a, vista).map((v) => v * densidad), a.tam, "image/webp", a.tope, a.duro, a.piso);
             // Una que no entra no frena a las demás, y repetirla daría lo mismo.
             hechas.add(a.archivo);
             if (foto) guardar(join(raiz, a.archivo), foto);
@@ -208,7 +208,7 @@ try {
         };
         for (const hora of horas.filter(ya)) await alSalir(readFileSync(cruda(hora)).toString("base64"), hora);
         const faltan = horas.filter((h) => !ya(h));
-        if (faltan.length) await fotografiar(juego, tema, elegida, vista, faltan, alSalir);
+        if (faltan.length) await fotografiar(juego, tema, elegida, vista, faltan, alSalir, densidad);
       }
       break;
     } catch (e) {
