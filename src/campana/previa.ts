@@ -207,7 +207,8 @@ export function pintarLaCampana(
     lugar: campana.lugar[idioma],
   });
   izq.append(titulo);
-  const premio = caja("cmp-premio cmp-hero");
+  // En dólares la moneda ya está en su lugar desde que se pinta, sin pasar por la silueta de la caja sorpresa.
+  const premio = caja(campana.premioEnMano === undefined ? "cmp-premio cmp-hero cmp-en-dolares" : "cmp-premio cmp-hero");
   parrafo(premio, deps.tx("cpPremioEtiqueta"), "cmp-premio-etiqueta");
   const premioDicho = textoDelPremio(campana, idioma);
   const largo = premioDicho.length > TEXTO_LARGO_DEL_PREMIO;

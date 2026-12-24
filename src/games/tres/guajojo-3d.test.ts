@@ -5,6 +5,7 @@ import { writeStory } from "../drama";
 import { lugarEnElAgua } from "../largadas/guajojo";
 import { corridaDe, llenarEntrada } from "../pixi/guajojo-entrada";
 import { T_AMANECER, faseDe, planGuajojo, plumaDe, xDe, type Ciclo, type Datos } from "../pixi/guajojo-plan";
+import { horaDeLaMirada } from "../pixi/guajojo-salida";
 import { TEXTOS } from "../pixi/guajojo-textos";
 import { azarDe, sembrar } from "../pixi/kit/azar";
 import type { Contexto } from "../pixi/kit/tipos";
@@ -287,9 +288,17 @@ describe("lo que el plan le cuenta al 3D", () => {
 
   it("el cabeceo es el mismo para quien se duerme y para quien aguanta: empieza cuando lo alcanza la mirada, no antes", () => {
     const d = planGuajojo(contexto(18, [4], 3)).datos;
+    /** Cuándo se ve lo que el plan pone en la hora `h`: la pasada de la mirada va más rápido, para terminar en quien sale. */
+    const seVe = (h: number, desde: number): number => {
+      let t = desde;
+      while (horaDeLaMirada(d, t) < h) t += 0.002;
+      return t;
+    };
     for (const c of d.ciclos) for (const e of c.tambaleos) {
-      expect(llena(d, 18, e.t0 - 0.02).gente[e.quien]!.cabecea).toBe(0);
-      expect(llena(d, 18, (e.t0 + e.t1) / 2 + 0.05).gente[e.quien]!.cabecea).toBeGreaterThan(0.2);
+      const llega = seVe(e.t0, c.tSil0), p = llena(d, 18, seVe(Math.min(e.t0 + 0.25, e.t1), c.tSil0)).gente[e.quien]!;
+      expect(llena(d, 18, llega - 0.02).gente[e.quien]!.cabecea).toBe(0);
+      // O cabecea, o ya se le clavó la mirada y se despabiló del susto.
+      expect(p.cabecea + p.clavada).toBeGreaterThan(0.2);
     }
   });
 

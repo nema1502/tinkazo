@@ -17,6 +17,7 @@ import { poseColibri, type PoseColibri } from "./toborochi-colibri";
 import { T_QUEDAN, apartadoEn, bajaEn, cajaDeFinalista, crecenEn, enElArbolEn, esquivanAlColibri, conInicialAlFinal, faseDe, festejanEn, fichasDelFinal, frenteEn, halladasEn, hiloEn, luzDelArbol, nombradasAlFinal, nubladoEn, planEnPlano, planToborochi, quedanEnOrden, subeEn, tPosa, tiembla, vientoEn, type Datos } from "./toborochi-plan";
 import { carrilesDe, lugarDeQuienNoSalio, lugaresEnLaRonda } from "./toborochi-bajada";
 import { personas } from "./toborochi-personas";
+import { aguantanEn, SE_NOMBRAN, seVanEn, sueltaEn } from "./toborochi-salida";
 import { TEXTOS } from "./toborochi-textos";
 
 /**
@@ -609,6 +610,8 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
         o.ox = q.ox;
         o.oy = q.oy;
         o.cuelga = q.cuelga;
+        o.suelta = q.cae > 0 ? 0 : sueltaEn(d, i, t);
+        o.solto = t >= (d.tCae[i] as number) ? t - (d.tCae[i] as number) : -1;
         o.saluda = fase === "tandas" && nombradas.includes(i) ? 1 : Math.max(0, o.saluda - 0.08);
         const suyo = q.cae > 0 ? destinoDe(e, d, g, i) : null;
         o.px = suyo?.x ?? 0;
@@ -846,6 +849,8 @@ function fichaApretada(k: Kit, d: Datos, e: Escena, i: number): QuienEtiqueta {
   e.conInicial ??= conInicialAlFinal(d, e.g, (q) => (e.et3 as Etiquetas3D).ancho(una(q, 2)), p.w - 18 * p.k);
   return una(i, e.conInicial ? 1 : 2);
 }
+/** El color de la ficha de quien ya bajó: rosada, como su sombrero. La de quien sigue en el árbol va clara. */
+const EN_EL_PASTO = 0xff9fcb;
 /** Cuántos nombres de la ronda se leen a la vez, y en un celular. */
 const EN_LA_RONDA: readonly [number, number] = [28, 12];
 
@@ -903,11 +908,18 @@ function nombresEn3D(k: Kit, d: Datos, e: Escena, t: number, fase: string, quien
   const vista = e.v3 as Vista3D<EntradaToborochi>, p = k.pantalla(), finales = fase === "quedan" || fase === "colibri";
   const delFinal = finales ? fichasDelFinal(quienes.length, d.arriba.length, p.retrato, halladasEn(d, t).length) : [], apretadas = finales && p.retrato && d.arriba.length > 1;
   // Las que no se ven siempre van pegadas a su dueña, o no van: corridas quedaban al lado de otra.
-  const fichas = quienes.map((i, m): QuienEtiqueta => (fase === "tandas" ? fichaDe(k, e, i, PRIORIDAD_SIEMPRE) : { ...fichaDe(k, e, i, 1000 - m), pegada: "aca", ...(apretadas ? fichaApretada(k, d, e, i) : {}), ...delFinal[m] }));
+  // Mientras alguien se va, el nombre que se lee es el suyo y no el de quien sigue arriba.
+  const seVan = k.coronado ? [] : seVanEn(d, t), aguantan = k.coronado || finales ? [] : aguantanEn(d, t).filter((i) => !seVan.includes(i)), arriba = (seVan.length || aguantan.length) && !finales ? [] : quienes;
+  const fichas = arriba.map((i, m): QuienEtiqueta => (fase === "tandas" ? fichaDe(k, e, i, PRIORIDAD_SIEMPRE) : { ...fichaDe(k, e, i, 1000 - m), pegada: "aca", ...(apretadas ? fichaApretada(k, d, e, i) : {}), ...delFinal[m] }));
   if (!k.coronado && t < d.tQuedan0 + 0.5) {
     const bajaron = Array.from({ length: d.n }, (_, i) => i).filter((i) => (d.tCae[i] as number) <= t);
-    for (const i of bajaron) if (t < tPosa(d, i) && d.vuelo[i]) fichas.push({ ...fichaDe(k, e, i, 2000 - (d.tCae[i] as number)), pegada: "aca" });
-    bajaron.filter((i) => t >= tPosa(d, i)).sort((a, b) => tPosa(d, b) - tPosa(d, a) || a - b).slice(0, EN_LA_RONDA[p.retrato ? 1 : 0]).forEach((i, m) => fichas.push({ ...fichaDe(k, e, i, 900 - m), pegada: e.aLosPies[i] ? "abajo" : "arriba" }));
+    // Desde que se le afloja la flor hasta que pisa el pasto. Los primeros se leen siempre, y con muchos a la vez, los demás donde entren.
+    seVan.filter((i) => t < tPosa(d, i)).forEach((i, m) => {
+      if (m < SE_NOMBRAN) fichas.push({ ...fichaDe(k, e, i, PRIORIDAD_SIEMPRE + SE_NOMBRAN - m), pegada: "piernas" });
+      else if (d.vuelo[i]) fichas.push({ ...fichaDe(k, e, i, 2000 - m), pegada: "aca" });
+    });
+    aguantan.forEach((i, m) => fichas.push({ ...fichaDe(k, e, i, PRIORIDAD_SIEMPRE - m), pegada: "piernas" }));
+    bajaron.filter((i) => t >= tPosa(d, i)).sort((a, b) => tPosa(d, b) - tPosa(d, a) || a - b).slice(0, EN_LA_RONDA[p.retrato ? 1 : 0]).forEach((i, m) => fichas.push({ ...fichaDe(k, e, i, 900 - m), pegada: e.aLosPies[i] ? "abajo" : "arriba", tinte: EN_EL_PASTO }));
   }
   // Lo que ninguna ficha tapa: el contador, el colibrí y la cara de cada persona.
   const FALSA = 100000;
@@ -919,7 +931,8 @@ function nombresEn3D(k: Kit, d: Datos, e: Escena, t: number, fase: string, quien
   }
   // A quien está sentado en la copa el nombre le va a los pies, como un cartelito en su flor: arriba taparía la cara del vecino. A
   // quien baja, a la ronda y a las del final, arriba. Las caras van aparte, también la propia.
-  const CARA = 200000, alto = e.rejilla.rowH;
+  // A quien se le afloja la flor, igual que al bajar: arriba, a los pies o sobre las piernas, y así su nombre no pega un salto al soltarse.
+  const CARA = 200000, alto = e.rejilla.rowH, sentada = (i: number): boolean => !finales && (d.tCae[i] as number) > t && !seVan.includes(i) && !aguantan.includes(i);
   const donde = (cual: number): Pantalla3D | null => {
     if (cual >= CARA) {
       const i = cual - CARA, q = vista.pantallaDe(i);
@@ -927,7 +940,7 @@ function nombresEn3D(k: Kit, d: Datos, e: Escena, t: number, fase: string, quien
     }
     if (cual >= FALSA) return fijas[cual - FALSA] ?? null;
     const q = vista.pantallaDe(cual);
-    return q ? { x: q.x, y: Math.max(k.S.top(), q.y) + (!finales && (d.tCae[cual] as number) > t ? 0.62 * q.alto + alto : 0.05 * q.alto), alto: q.alto } : null;
+    return q ? { x: q.x, y: Math.max(k.S.top(), q.y) + (sentada(cual) ? 0.62 * q.alto + alto : 0.05 * q.alto), alto: q.alto } : null;
   };
   const caras = carasACuidar(d.n, quienes, finales).map((i) => CARA + i);
   for (let j = 0; j < fijas.length; j++) caras.push(FALSA + j);
