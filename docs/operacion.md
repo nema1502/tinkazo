@@ -713,6 +713,8 @@ Los sorteos de una cuenta de sellar que no aparecen en Mis sorteos de la persona
 
 Qué guardan, qué no cubren y sus topes: [workers/enlaces/README.md](../workers/enlaces/README.md), Los nombres y Cuántos ya entraron.
 
+Con la pantalla del mundo, el nombre también se pone arriba de la herramienta y es el del evento (#854, [ux.md](ux.md), Un nombre para tu evento). Cada sorteo que termina arma un enlace corto nuevo con todos los del evento y mueve la dirección a él: por sorteo son un enlace y un cambio de nombre, dos si después se guarda en la red. Los enlaces de antes no se borran solos: son los mismos que pudo llevar una foto o un mensaje ya mandado, y sin ellos eso deja de abrir. A pedido se borra el que mandan, y con la dirección sola se llega al último. No pide nada nuevo al servicio ni cambia sus topes.
+
 ### Cómo se despliega
 
 El servicio va primero. El sitio de hoy anda igual con el servicio nuevo, y el sitio nuevo con el de antes: el botón de ponerle un nombre dice que no se pudo revisar y el número no aparece.

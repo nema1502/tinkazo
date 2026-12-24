@@ -23,6 +23,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/crear-campana.ts": [["location.assign(direccionDelPanel(location.search))", "toque"]],
   "src/equipos-registro.ts": [["location.assign(direccionDelSorteo(network.name, hayModoOficial))", "toque"]],
   "src/errores/avisar.ts": [["(location,", "queda"]],
+  "src/evento-de-ahora.ts": [["location.assign(dir)", "toque"], ["location.reload()", "toque"]],
   "src/juntos/mundo/noche.ts": [['location.assign("/")', "toque"], ["location.reload()", "toque"]],
   "src/n.ts": [["location.assign(`/${encodeURIComponent(otra)}${location.search}`)", "toque"]],
   "src/participar.ts": [

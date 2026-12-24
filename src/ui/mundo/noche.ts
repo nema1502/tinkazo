@@ -239,6 +239,7 @@ function ponerElSello(f: Frozen): boolean {
   if (app.frozen?.listHash !== f.listHash || app.frozen.ts !== f.ts) return false;
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
+  if (f.evento !== undefined) app.frozen.evento = f.evento;
   return true;
 }
 

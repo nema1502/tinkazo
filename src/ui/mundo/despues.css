@@ -54,7 +54,7 @@ body[data-mundo-sortea] :is(.mu-cuantas, .mu-detalles, #mesa-ficha-modo):disable
 
 /* ---------------------------------------------------------------- la escena */
 body[data-mundo-despues] .mu-hoja .mu-escena > .mu-repisa:not(.mu-salieron), body[data-mundo-vivo] .mu-hoja .mu-salieron[hidden] { display: none; }
-body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-abajo) { display: none; }
+body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-azar, .mu-abajo:has(> [hidden])) { display: none; }
 body[data-mundo-salio] .mu-escena[data-modo] > .mu-salieron { display: flex; }
 /* El micro del viaje, parado atrás de la fila. */
 .mu-publico { position: relative; --mu-fila: 84px; --mu-alza: .62; }
@@ -251,7 +251,12 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
 /* Acostado, sin la fila de los modos el nombre del juego entra entre la marca y los botones de la cabecera. */
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   body[data-mundo-despues] .mu-nivel { width: auto; align-self: stretch; margin: 2px 160px 0 176px; }
-  body[data-mundo-despues] .mu-abajo { display: none; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-abajo { display: none; }
+  /* Entre un premio y el que sigue, Cambiar juego va al lado del nombre, sin su foto. Si no entra, debajo. */
+  body[data-mundo-salio] .mu-nivel { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+  body[data-mundo-salio] .mu-abajo { position: static; }
+  body[data-mundo-salio] .mu-cambiar { padding-left: 14px; }
+  body[data-mundo-salio] .mu-cambiar img { display: none; }
   body[data-mundo-salio] .mu-ver { padding: 0 8px; }
 }
 /* Mientras la sala mira la espera, el juego o a quien ganó, el mundo no se mueve atrás. */

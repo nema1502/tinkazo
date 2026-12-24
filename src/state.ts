@@ -97,6 +97,11 @@ export interface Frozen {
    * sellado ni en el comprobante. Sin esto van como siempre: de a uno, o no había qué elegir (un solo premio, un orden de turnos).
    */
   enUnJuego?: boolean;
+  /**
+   * De qué evento con nombre es (`evento-ahora/cual.ts`, #854): el que había al sellar, o vacío si no había ninguno. Vive en este navegador:
+   * no entra en lo sellado ni en el comprobante.
+   */
+  evento?: string;
 }
 
 export interface Drawn {

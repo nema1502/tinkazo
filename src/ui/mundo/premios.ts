@@ -162,17 +162,16 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   // La tira de juegos se cuelga acá, debajo de su renglón.
   ventana.cuerpo.style.position = "relative";
   ventana.cuerpo.append(orden, linea, espera, otro, estantes, nada, cosas);
-  // Cómo salen, entre la lista y Listo: se ve sin recorrer los premios.
+  // Cómo salen, debajo de la repisa y, en la ventana, entre la lista y Listo: se ve sin abrir ni recorrer nada (#854).
   // Baja aparte (aparte.ts): se arma cuando hay algo que elegir y ya llegó.
-  let salen: { pintar: (q: LoQueSale | null) => void } | null = null;
+  let salen: ((q: LoQueSale | null) => void) | null = null;
   function pintarComoSalen(): void {
     const q = comoSaldrian();
-    if (salen) salen.pintar(q);
+    if (salen) salen(q);
     else if (q) void cargaOpcional(bajarComo()).then((m) => {
       if (!m || salen) return;
-      const hecho = m.crearComoSalen(() => pintarOrden());
-      ventana.cuerpo.after(hecho.caja);
-      (salen = hecho).pintar(comoSaldrian());
+      salen = m.montarComoSalen(ventana.cuerpo, repisa, pintarOrden);
+      pintarComoSalen();
     });
   }
   hoja.append(ventana.caja);
@@ -652,7 +651,10 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       const vuelven = mirarLosQueEsperan(), abierta = ventana.abierta();
       pintarRepisa();
       if (abierta && elOrden() !== ordenPintado) pintarOrden();
-      else decirLoQueFalta();
+      else {
+        decirLoQueFalta();
+        pintarComoSalen();
+      }
       // Donde se ve: con la ventana abierta, en ella.
       if (vuelven.length) (abierta ? avisar : decirAfuera)(tx("volvieron", { cuales: cuales(vuelven) }));
     },

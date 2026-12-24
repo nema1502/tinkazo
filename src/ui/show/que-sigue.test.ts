@@ -71,7 +71,8 @@ afterEach(() => {
 describe("la carta del juego que sigue", () => {
   it("está al lado de Siguiente sin tocar nada, dice el juego y no pregunta", () => {
     ganaron(1);
-    expect(carta()?.textContent).toBe("Carrera de llamas");
+    expect(carta()?.textContent).toBe("Carrera de llamasCambiar");
+    expect(carta()?.querySelector("b > small")?.textContent).toBe("Cambiar");
     expect(carta()?.getAttribute("aria-label")).toBe("Se juega con Carrera de llamas. Cambiar de juego");
     expect(carta()?.querySelector("img")?.getAttribute("src")).toBe("/juegos/carta/race.webp");
     expect($("again-acciones").nextElementSibling).toBe(carta());
@@ -88,7 +89,7 @@ describe("la carta del juego que sigue", () => {
     expect(op("race")?.getAttribute("aria-pressed")).toBe("true");
     tocar(op("sapo"));
     expect(tira()).toBeNull();
-    expect(carta()?.textContent).toBe("Sapo");
+    expect(carta()?.textContent).toBe("SapoCambiar");
     expect(elQueSigue()).toBe("sapo");
     expect(preloadGame).toHaveBeenCalledWith("sapo", 6, 3);
     expect(document.activeElement).toBe($("btn-again-sin"));
@@ -170,7 +171,7 @@ describe("la carta del juego que sigue", () => {
   it("si el premio ya tenía su juego, muestra ese", () => {
     ponerJuegoDelPremio("Termo", "guajojo");
     ganaron(1);
-    expect(carta()?.textContent).toBe("Guajojó");
+    expect(carta()?.textContent).toBe("GuajojóCambiar");
   });
 
   it("al cerrar la escena la página queda como estaba", () => {

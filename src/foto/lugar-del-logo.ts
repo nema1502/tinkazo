@@ -28,9 +28,11 @@ const medidas = (lugar: "foto" | "historia", proporcion: number, tope = Infinity
   return { w: Math.round(t.w), h: Math.max(1, Math.round(t.h)) };
 };
 
-/** `tope` es el ancho que dejan la fecha y entre cuántos: uno muy apaisado al lado del QR se achica antes que esa letra. */
+/** Lo menos que mide de alto en la cuadrada, diga lo que diga la fecha: más chico no se ve. */
+export const PISO_DEL_LOGO = 48;
+/** `tope` es el ancho que dejan la fecha y entre cuántos: uno muy apaisado al lado del QR se achica antes que esa letra, hasta su piso. */
 export function logoEnLaCuadrada(proporcion: number, tope = Infinity): LugarDelLogo {
-  const l = medidas("foto", proporcion, tope);
+  const l = medidas("foto", proporcion, Math.max(tope, Math.ceil(PISO_DEL_LOGO * proporcion)));
   return { x: M, y: Math.round(LADO - BANDA + (BANDA - l.h) / 2), ...l };
 }
 

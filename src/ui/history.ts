@@ -13,6 +13,7 @@ import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 import { laCuentaDelProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, sesionPropia } from "../ingreso/sesion-propia";
+import type { Logo } from "../logo";
 import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
@@ -21,6 +22,10 @@ import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
+import { seLlama } from "../evento-ahora/anotado";
+import { cambiaronSusSorteos, direccionDeEse, dondeSeVe, sinLosBorrados, seBorroElEvento, seRenombroElEvento } from "../evento-ahora/cambiar";
+import { nombresActivo } from "../nombre/bandera";
+import { claveDelEvento } from "../nombre/de-evento";
 import { personaQuePagaCon } from "./cuenta-que-paga";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
@@ -41,6 +46,7 @@ import {
 } from "./eventos";
 import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
+import { deSuDireccion } from "./textos-de-su-direccion";
 import { ponerVerElVideo } from "./video/puerta";
 import type { SorteosDe } from "./video/ver";
 
@@ -140,6 +146,8 @@ export interface Entry {
    * nada da error. Los sorteos de antes no la traen.
    */
   logo?: string;
+  /** De qué evento con nombre era al sellar (`Frozen.evento`, #854), para retomarlo en ese y no en el de ahora. Sin esto, de ninguno. */
+  evento?: string;
   /**
    * La cuenta de sellar de la llave de quien organiza con que se selló (detrás de `VITE_LLAVE`): es la que figura en el contrato,
    * aunque la fila quede a nombre de la sesión. Con ella se sabe que lo graba el servicio, y se le pregunta a la cadena por las demás
@@ -426,11 +434,24 @@ function borrarLoDeLaPropia(organizer: string): void {
   guardarEventos(network.name, leerEventos(network.name).filter((e) => e.organizer !== propia));
 }
 
+/** Los eventos que se van al borrar el historial de esta cuenta, con los de la sesión propia que se veían con ella. */
+const eventosQueSeVan = (organizer: string): string[] => {
+  const propia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? laPropiaDe(organizer) : null;
+  return leerEventos(network.name).filter((e) => e.organizer === organizer || (propia !== null && e.organizer === propia)).map((e) => e.id);
+};
+/** Lo que se dice antes de borrar el historial: qué direcciones con nombre dejan de abrir (#854), que pueden estar mandadas. Vacío si ninguna. */
+export async function queDejaDeAbrir(organizer: string): Promise<string> {
+  if (!nombresActivo()) return "";
+  const dirs = await Promise.all(eventosQueSeVan(organizer).map(direccionDeEse));
+  return dirs.filter(Boolean).map((dir) => deSuDireccion("dejaDeAbrir", dir)).join(" ");
+}
+
 /**
  * Borra el historial de esta cuenta. Los sorteos anclados siguen en la cadena.
- * Sus eventos con nombre se van también: sus sorteos están en esta lista.
+ * Sus eventos con nombre se van también: sus sorteos están en esta lista. Y con ellos, sus direcciones.
  */
 export function forget(organizer: string): void {
+  const seVan = eventosQueSeVan(organizer);
   // Con el ingreso propio (#557), también lo de la sesión propia que se veía con esta cuenta.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) borrarLoDeLaPropia(organizer);
   writeAll(readAll().filter((e) => e.organizer !== organizer));
@@ -438,6 +459,8 @@ export function forget(organizer: string): void {
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
+  sinLosBorrados();
+  for (const id of seVan) seBorroElEvento(id);
   // Con el ingreso propio (#557), lo de sus cuentas de antes deja de verse acá, sin borrarlo: queda a su nombre, para la vuelta atrás.
   // La hora del borrado es la corregida, la misma con que se anota cada sello (`sealedAt`), y no el reloj del aparato (#647).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(ahoraEnLaRed()), leerEventos(network.name).map((e) => e.id));
@@ -784,6 +807,12 @@ function logoDeLaEntrada(enlace: string): string | undefined {
   return readAll().find((e) => e.proof === enlace)?.logo;
 }
 
+/** Un evento como se comparte y como lo abre su dirección (`evento-ahora/juntar.ts`): sin los sorteos en duda hasta revisarlos, y con el logo si es uno para todos. */
+export function paraSuPagina(guardado: EventoGuardado): { ev: EventoGuardado; logo: Logo | null } {
+  const ev = { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) };
+  return { ev, logo: logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace))) };
+}
+
 /** El comprobante y los ganadores de cada sorteo de un grupo: lo que pide el enlace de evento. */
 async function sorteosDeEntradas(g: Entry[]): Promise<SorteoDelEvento[]> {
   const out: SorteoDelEvento[] = [];
@@ -856,7 +885,8 @@ const hayUnSello = (): boolean => document.getElementById("sec-frozen")?.style.d
 
 /** Retoma un sorteo sellado (`resumeFrozen`) y saca el aviso: ya no hay nada pendiente fuera de la pantalla. */
 async function retomar(fila: Entry & { names: string[] }): Promise<void> {
-  const { resumeFrozen } = await import("./freeze");
+  const { resumeFrozen } = await import("./freeze"), suyo = leerEventos(network.name).find((e) => e.id === fila.evento);
+  if (suyo) seLlama(suyo.id, suyo.nombre);
   resumeFrozen(fila);
   if (!hayUnSello()) return;
   pendiente = null;
@@ -1138,6 +1168,7 @@ function enlazarRearmado(): void {
     const lista = leerEventos(network.name);
     const ev = lista.find((x) => x.id === id);
     guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
+    cambiaronSusSorteos(id);
     avisar(conDato(t("evnSumado"), "{nombre}", ev?.nombre ?? ""));
     paint(shown);
   });
@@ -1160,6 +1191,7 @@ function nombrarGrupo(organizer: string, g: Entry[]): void {
   let lista = crearEvento(leerEventos(network.name), organizer, nombre, id);
   for (const s of sorteos) lista = sumarAEvento(lista, id, s);
   guardarEventos(network.name, lista);
+  cambiaronSusSorteos(id);
   avisar(conDato(t("evnCreado"), "{nombre}", nombre));
   paint(organizer);
   const campo = document.getElementById(`evn-n-${id}`) as HTMLInputElement | null;
@@ -1185,6 +1217,7 @@ function guardarNombre(campo: HTMLInputElement, id: string, repintar: boolean): 
   const lista = leerEventos(network.name);
   if (lista.find((x) => x.id === id)?.nombre === nombre && !repintar) return;
   guardarEventos(network.name, renombrarEvento(lista, id, nombre));
+  seRenombroElEvento(id, nombre);
   if (!repintar) return;
   avisar(conDato(t("evnRenombrado"), "{nombre}", nombre));
   paint(shown);
@@ -1264,6 +1297,12 @@ function pintarEventos(list: Entry[], sueltos: Entry[], grupos: Entry[][]): void
   enlazarEventos();
 }
 
+/** Que lo que se le sume se va a ver en su dirección (#854), que puede estar mandada. Vacío si no tiene, o si cambia recién al mandarla. */
+function seVaAVer(ev: EventoGuardado, clave: "seVe" | "alSumar"): string {
+  const dir = dondeSeVe(ev.id);
+  return dir && deSuDireccion(clave, dir);
+}
+
 /** Un evento: su nombre (que se puede cambiar), cuántos sorteos tiene, los que se le pueden sumar y su lista de comprobantes. */
 function tarjetaDeEvento(ev: EventoGuardado, list: Entry[]): string {
   const n = ev.sorteos.length;
@@ -1285,7 +1324,7 @@ function tarjetaDeEvento(ev: EventoGuardado, list: Entry[]): string {
     `<div class="evn-fila"><input id="evn-n-${id}" type="text" maxlength="80" autocomplete="off" value="${esc(ev.nombre)}">` +
     `<button class="ghost mini" type="submit">${esc(t("evnGuardar"))}</button></div>` +
     `</form>` +
-    `<p class="hc-meta">${esc(n === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(n)))}</p>` +
+    `<p class="hc-meta" id="evn-ve-${id}">${esc(n === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(n)))}${candidatos.length && dondeSeVe(ev.id) ? `. ${esc(seVaAVer(ev, "seVe"))}` : ""}</p>` +
     `<div class="hc-acciones">` +
     // Apagado, dice por qué a la vista: un botón gris sin explicación parece roto.
     `<button ${comoPrincipal(`evento:${ev.id}`)} type="button" data-evento-compartir="${id}"${n ? "" : ` disabled aria-describedby="evn-pq-${id}"`}>${esc(t("histGrupoCompartir"))}</button>` +
@@ -1337,7 +1376,7 @@ function filaParaSumar(ev: EventoGuardado, e: Entry, i: number): string {
     `<li class="evn-sorteo"><div><b>${esc(titulo)}</b> <span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<p class="hc-meta">${quien}</p>` +
     marcaSinSello(e) +
-    `<div class="hc-acciones"><button class="ghost mini" type="button" data-evento-sumar="${esc(`${ev.id}|${i}`)}" aria-label="${esc(nombre)}">${esc(t("evnSumarBtn"))}</button></div></li>`
+    `<div class="hc-acciones"><button class="ghost mini" type="button" data-evento-sumar="${esc(`${ev.id}|${i}`)}" aria-describedby="evn-ve-${esc(ev.id)}" aria-label="${esc(nombre)}">${esc(t("evnSumarBtn"))}</button></div></li>`
   );
 }
 
@@ -1422,6 +1461,7 @@ function enlazarEventos(): void {
       const ev = lista.find((x) => x.id === id);
       if (!ev || !fila || !compartible(fila) || !shown) return;
       guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
+      cambiaronSusSorteos(id);
       activo = id;
       avisar(conDato(t("evnSumado"), "{nombre}", ev.nombre));
       paint(shown);
@@ -1449,25 +1489,38 @@ function enlazarEventos(): void {
     }
     const compartir = el.closest<HTMLButtonElement>("[data-evento-compartir]");
     if (compartir) {
-      const ev = eventoParaMandar(compartir.dataset.eventoCompartir);
-      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace))), enVideo(compartir)));
+      const m = eventoParaMandar(compartir.dataset.eventoCompartir);
+      if (m) void sorteosDelEvento(m.ev).then((sorteos) => compartirEvento(m.ev.nombre, sorteos, getLang(), m.logo, enVideo(compartir), { de: claveDelEvento(m.ev.id) }));
       return;
     }
     const borrar = el.closest<HTMLButtonElement>("[data-evento-borrar]");
     if (borrar) {
-      if (!confirm(t("evnBorrarConf"))) return;
-      guardarEventos(network.name, borrarEvento(leerEventos(network.name), borrar.dataset.eventoBorrar ?? ""));
-      paint(shown);
+      const id = borrar.dataset.eventoBorrar ?? "";
+      const borrarlo = (dir: string): void => {
+        // Con una dirección, que deja de abrir se dice antes: puede estar mandada o impresa.
+        if (!confirm(dir ? `${deSuDireccion("dejaDeAbrir", dir)} ${t("evnBorrarConf")}` : t("evnBorrarConf"))) return;
+        guardarEventos(network.name, borrarEvento(leerEventos(network.name), id));
+        seBorroElEvento(id);
+        paint(shown);
+      };
+      if (nombresActivo()) void direccionDeEse(id).then(borrarlo);
+      else borrarlo("");
       return;
     }
     const quitar = el.closest<HTMLButtonElement>("[data-evento-quitar]");
     if (quitar) {
       const r = sorteoDeClave(quitar.dataset.eventoQuitar ?? "");
-      if (r) {
-        guardarEventos(network.name, quitarDeEvento(leerEventos(network.name), r.ev.id, r.s.enlace));
-        avisar(conDato(t("evnQuitado"), "{nombre}", r.ev.nombre));
-      }
-      paint(shown);
+      const sacarlo = (): void => {
+        if (r) {
+          guardarEventos(network.name, quitarDeEvento(leerEventos(network.name), r.ev.id, r.s.enlace));
+          cambiaronSusSorteos(r.ev.id, r.s.enlace);
+          avisar(conDato(t("evnQuitado"), "{nombre}", r.ev.nombre));
+        }
+        paint(shown);
+      };
+      // Una dirección de antes se reconoce por los sorteos que abre: pasa a ser la de este evento mientras los tiene todos.
+      if (r && nombresActivo() && !dondeSeVe(r.ev.id)) void direccionDeEse(r.ev.id).then(sacarlo);
+      else sacarlo();
       return;
     }
     const compartirEnlace = el.closest<HTMLButtonElement>("[data-compartir-enlace]");
@@ -1525,9 +1578,9 @@ function pintarOtroModo(otroModo: HTMLElement | null): void {
 }
 
 /** El evento con nombre que se manda, sin los sorteos en duda: no se comparten hasta revisarlos. */
-function eventoParaMandar(id: string | undefined): EventoGuardado | undefined {
+function eventoParaMandar(id: string | undefined): ReturnType<typeof paraSuPagina> | undefined {
   const guardado = leerEventos(network.name).find((x) => x.id === id);
-  return guardado && { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) };
+  return guardado && paraSuPagina(guardado);
 }
 
 /** Si tocaron Ver el video y no Compartir (#748). */
@@ -1541,7 +1594,7 @@ function sorteosQueManda({ dataset: d }: HTMLButtonElement): ReturnType<SorteosD
   }
   if (d.evento !== undefined) return sorteosDeEntradas(eventosPintados[Number(d.evento)] ?? []);
   const suelto = d.compartirEnlace === undefined ? null : sorteoDeClave(d.compartirEnlace);
-  const ev = suelto ? (enlaceEnDuda(suelto.s.enlace) ? null : { ...suelto.ev, sorteos: [suelto.s] }) : eventoParaMandar(d.eventoCompartir);
+  const ev = suelto ? (enlaceEnDuda(suelto.s.enlace) ? null : { ...suelto.ev, sorteos: [suelto.s] }) : eventoParaMandar(d.eventoCompartir)?.ev;
   return ev ? sorteosDelEvento(ev) : null;
 }
 
@@ -1745,7 +1798,8 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   // Ya en un evento con nombre: lo dice, en vez de ofrecer sumarlo a otro.
   const suEvento = e.proof ? eventoDelEnlace.get(e.proof) : undefined;
   if (compartible && guardados.length && !suEvento) {
-    const opciones = guardados.map((ev) => `<option value="${esc(ev.id)}">${esc(ev.nombre)}</option>`).join("");
+    // Elegirlo ya lo suma: dónde se va a ver se lee acá, antes.
+    const opciones = guardados.map((ev) => `<option value="${esc(ev.id)}">${esc([ev.nombre, seVaAVer(ev, "alSumar")].filter(Boolean).join(", "))}</option>`).join("");
     acciones.push(
       `<select class="hc-sumar" data-sumar="${i}" aria-label="${esc(t("evnSumar"))}">` +
         `<option value="">${esc(t("evnSumar"))}</option>${opciones}</select>`,

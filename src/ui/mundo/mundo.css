@@ -133,10 +133,9 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 .mu-flecha::before { animation: mu-empuja 3.6s ease-in-out infinite; }
 @keyframes mu-empuja { 0%, 80%, 92%, 100% { transform: none; } 86% { transform: translateX(var(--empuja)); } }
 .mu-abajo { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
-.mu-puntos { display: flex; gap: 7px; padding: 8px 10px; border-radius: 11px; background: var(--mu-vidrio); }
-.mu-puntos i { width: 9px; height: 9px; border-radius: 3px; background: var(--mu-tinta); opacity: .38; transition: transform 220ms var(--mu-rebote), opacity .2s; }
-.mu-puntos .mu-si { opacity: 1; transform: scale(1.4) rotate(45deg); }
-.mu-azar { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-cambiar { padding-left: 5px; }
+.mu-cambiar img { width: 54px; height: 36px; border-radius: 9px; object-fit: cover; }
+:is(.mu-azar, .mu-cambiar) { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
 .mu-azar:hover::before, body[data-mundo-viaja] .mu-azar::before { animation: mu-gira 500ms steps(6) infinite; }
 .mu-dice { width: fit-content; max-width: 100%; margin: 10px auto 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; }
 /* Vacía no ocupa lugar, pero sigue en la página: el lector solo dice lo que cambia en una línea que ya estaba. */
@@ -327,7 +326,6 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-nivel { max-width: none; padding: 0; }
   .mu-flecha { width: 50px; height: 50px; }
   .mu-ver { width: fit-content; min-height: 50px; padding: 0 12px 0 72px; }
-  .mu-puntos { display: none; }
   .mu-abajo { position: absolute; right: 72px; top: 0; margin: 0; }
 }
 

@@ -1,6 +1,7 @@
 import { $, esc } from "../dom";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esSorteoDeCampana } from "../campana/en-curso";
+import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } from "../evento-ahora/cual";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
@@ -59,7 +60,7 @@ import { lugarDelProximoShow, lugarRecienVisto, lugaresDelProximoShow, lugaresEn
 import { reponerComoSalen } from "./como-salen";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
-import { juegoDelPremio, premioSellado } from "./juego-por-premio";
+import { juegoDelPremio, paraVerOtraVez, premioSellado } from "./juego-por-premio";
 import { anotarLugaresPorVer, contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
@@ -2078,6 +2079,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   noCoinciden.add(g.sello);
   sacarDelAviso(g.sello);
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
+  yaNoVaASuPagina(g.sello);
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
   // Issue 624: si el resultado ya se había cerrado, sus ganadores quedaron anotados (`showAgain`). En duda no ganó nadie.
@@ -3830,7 +3832,8 @@ export function elegirOtroJuegoParaVer(): void {
   // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
   const nombre = document.getElementById("mundo-juego");
   nombre?.focus({ preventScroll: true });
-  nombre?.click();
+  // No es tocar el nombre: entre premio y premio eso cambia el juego del que viene, y acá se vuelve a ver el que salió (`mundo/juegos.ts`).
+  paraVerOtraVez(() => nombre?.click());
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).
@@ -4302,6 +4305,11 @@ function enfocarDespues(boton: HTMLButtonElement): void {
     (deLaBarra ?? boton).focus({ preventScroll: true });
   }, 1000);
 }
+// El evento con nombre es de la cuenta con la que se organiza (#854).
+conQuienOrganiza(() => currentSession()?.address ?? "", (f) => sorteoDeCampana(f.raffleId, f.listHash));
+// De cuál es cada sorteo se decide al sellar, también que no es de ninguno.
+document.addEventListener("tinkazo:sellado", () => void nombreDelEvento(app.frozen));
+
 onLangChange(() => {
   if (app.drawn && $("again-row").style.display !== "none") showAgain();
   // La línea del lugar («Lugar 2 de 5») se repinta con el idioma, como la fila del siguiente premio.
@@ -4728,9 +4736,11 @@ let cortoLink = "";
 
 /**
  * El enlace corto se arma al compartir o al mostrar en grande (con el botón, o
- * al final del show que arrancó desde la espera en grande), nunca solo: no se
- * guarda nada en ningún lado mientras quien organiza no comparte ni lo muestra.
- * Y nunca en la demo, que no graba nada.
+ * al final del show que arrancó desde la espera en grande): no se guarda nada
+ * en ningún lado mientras quien organiza no comparte ni lo muestra. Solo con un
+ * evento con su dirección, que se aceptó sabiendo quién la ve, cada sorteo que
+ * termina arma solo el de su evento (`../evento-ahora/juntar.ts`), y los
+ * términos lo dicen (`tmCortoB`). Y nunca en la demo, que no graba nada.
  */
 // En un Amigo secreto tampoco: el corto es una copia del comprobante en el servidor que no vence, y el comprobante es el
 // reparto entero. Quien organiza lo copia largo, a propósito, después del intercambio.
@@ -4938,6 +4948,10 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
     return "";
   }
   setNotifyLinks(names, winners, sinComprobante ? "" : cortoLink || link);
+  // Con el evento con nombre (#854), lo que ya se vio entero va a su página. Un Amigo secreto no: su orden es el reparto.
+  if (!sinComprobante && !faltaVerAlgo() && !isSecretSanta(names.length, winners.length, f.prize)) {
+    juntarAlEvento(f, link, winners.map((i) => names[i] ?? ""));
+  }
   // Sin comprobante no hay qué escanear: el QR se esconde, y la pantalla grande tampoco lo muestra (`proofLink` vacío).
   if (sinComprobante) mostrarPieza($("qr-box"), false);
   else void paintQr(cortoLink || link);
@@ -4967,7 +4981,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
   // Quien salió, por persona cuando la lista se lee por persona: la marca (k/m) es interna, la sala lee el nombre.
   const porPersona = seCuentaPorPersona(f.names, modesVisible());
   const mostrar = (linea: string): string => (porPersona ? nombreDePersona(linea) : linea);
-  const logo = logoPorHuella(f.logo);
+  const logo = logoPorHuella(f.logo), evento = nombreDelEvento(f);
   return {
     enlace,
     ganadores: d.winners.map((i) => mostrar(etiquetaDe(f.names[i] ?? ""))),
@@ -4988,6 +5002,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
     ...(f.sinSello && f.raffleId === undefined ? { sinSello: true } : {}),
     // El logo con el que se selló, no el de ahora (src/logo.ts).
     ...(logo ? { logo } : {}),
+    ...(evento ? { evento } : {}),
     ...campanaYaLeida(f.raffleId),
   };
 }
@@ -5078,7 +5093,7 @@ function loDelVideo(): Omit<SorteoVisto, "jugado"> | null {
   const datos = loQueSeComparte("");
   if (!datos?.gente || !hayAQuienFestejar(datos.gente.length, d.winners.length, f.prize)) return null;
   return {
-    evento: "", participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon,
+    evento: nombreDelEvento(f), participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon,
     ...(datos.personas !== undefined ? { personas: datos.personas } : {}), oficial: f.raffleId !== undefined && network.name === "mainnet",
   };
 }
