@@ -416,8 +416,12 @@ describe("antes del sello", () => {
     expect(document.querySelectorAll("dialog[open]")).toHaveLength(0);
     (await import("../participants")).cerrarLista(false);
     await turno();
+    // Quien espera a que se abra (Tu marca, si no bajó) se entera.
+    const oye = vi.fn();
+    document.addEventListener("tinkazo:detalles", oye, { once: true });
     $("mundo-abrir-detalles").click();
     expect($("mundo-detalles").hasAttribute("open")).toBe(true);
+    expect(oye).toHaveBeenCalledTimes(1);
   });
 });
 

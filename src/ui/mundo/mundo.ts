@@ -39,6 +39,7 @@ import { prepararRetratos } from "./retratos";
 import type { DelStand } from "./stand";
 import { tx } from "./textos";
 import { fundirPremios } from "../../premios-vivos/vivos";
+import { SE_ABRIO_DETALLES } from "../../marca-de-empresa/puesta";
 import { crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
 
 /** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
@@ -253,7 +254,10 @@ function armar(op: Acciones): Armado | null {
   $("ta")?.addEventListener(PREGUNTAR_POR_LAS_COMAS, abrirEn("lista-cuidado"), { signal: oido.signal });
 
   /* ------------------------------------------------------------------ arriba */
-  const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => pintarDetalles() });
+  const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => {
+    pintarDetalles();
+    document.dispatchEvent(new Event(SE_ABRIO_DETALLES));
+  } });
   ventanas.push(detalles);
   sumar(detalles.caja, hoja);
   const azulejos = nodo("div", "mu-azulejos");

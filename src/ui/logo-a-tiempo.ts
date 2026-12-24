@@ -1,5 +1,6 @@
 import { app } from "../state";
 import { seEstaSellando } from "./sellando";
+import { contestarSiEstaEnMarcha } from "./en-marcha-para-el-logo";
 
 /**
  * Se tocó Sellar y el toque sigue en curso (`freeze` en `freeze.ts`): antes de que el sello salga camino a la red (se pregunta
@@ -32,4 +33,4 @@ export const seTocoSellar = (): boolean => tocoSellar;
  * `sorteo-en-marcha.ts`, que dice si un show está corriendo ahora.
  */
 export const sorteoSinTerminar = (): boolean => tocoSellar || seEstaSellando() || (!!app.frozen && !app.drawn);
-
+contestarSiEstaEnMarcha(sorteoSinTerminar);

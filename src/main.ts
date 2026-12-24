@@ -64,8 +64,7 @@ import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-a
 import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
-import { iniciarLogo } from "./ui/logo-ficha";
-import { iniciarSoltar } from "./logo-soltar";
+import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
@@ -286,9 +285,8 @@ if (vibracionDisponible()) {
 $("st-skip").addEventListener("click", skipGame);
 // Los botones del estadio se esconden solos: en el proyector no son parte del juego.
 iniciarControlesDelEstadio();
-// El logo de la comunidad: el cuadro Tu logo, soltar o pegar una imagen en la página, y la pieza del estadio (no es parte del sorteo).
-iniciarLogo();
-iniciarSoltar();
+// Tu marca, si hay una, con el cuadro de su logo, y la pieza del estadio (no es parte del sorteo).
+iniciarLaMarcaSiHay();
 iniciarLogoEnElEstadio();
 bindParticipants();
 montarPremios();

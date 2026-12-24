@@ -8,15 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * sorteo de otra comunidad sin que nadie lo note.
  */
 
-const h = vi.hoisted(() => ({ actual: null as null | { huella: string; logo: { t: string; b: string } }, barridos: 0 }));
+const h = vi.hoisted(() => ({ actual: null as null | { huella: string; logo: { t: string; b: string } } }));
 vi.mock("../logo-guardado", () => ({
   logoActual: () => h.actual,
   puestoPerdido: () => false,
   ponerGuardado: () => undefined,
   alCambiarLogo: () => undefined,
-  barrerOcultos: () => void h.barridos++,
   huellasGuardadas: () => [],
 }));
+
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/puesta", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
 
 const armar = (): void => {
   document.body.innerHTML =
@@ -44,13 +46,6 @@ describe("el logo puesto se ve con Opciones plegado", () => {
     expect(ico?.getAttribute("aria-hidden")).toBe("true");
     expect(resumen().textContent).toBe("Opciones");
     expect((document.getElementById("mas-opciones") as HTMLDetailsElement).open).toBe(false);
-  });
-
-  it("al abrir la página se olvidan los logos borrados que ya ningún sorteo usa, sin abrir la ventana", async () => {
-    h.barridos = 0;
-    const { iniciarLogo } = await import("./logo-ficha");
-    iniciarLogo();
-    expect(h.barridos).toBe(1);
   });
 
   it("con un logo, su miniatura va en el renglón con un nombre para el lector, y Opciones se abre", async () => {

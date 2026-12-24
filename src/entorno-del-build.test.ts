@@ -416,6 +416,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
   // El párrafo de los Términos sobre la cuenta de quien gana, que se pone o se saca al armar con el entorno de `vite.config.ts`.
   "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
+  // Escribe `%VITE_CAMPANAS%` en las páginas, y Vite lo cambia por su valor: con eso la hoja de estilos muestra la entrada de las empresas.
+  "sitio/en-el-build.ts": ["VITE_CAMPANAS"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
   "sitio/prendido.ts": ["VITE_SITIO_NUEVO", "VITE_MUNDO", "VITE_ANOTARSE_NUEVO"],

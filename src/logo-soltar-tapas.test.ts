@@ -13,7 +13,7 @@ vi.mock("./ui/logo-ficha", () => ({
   pedirVentana: () => Promise.resolve({ soltando: () => undefined, traer: () => undefined }),
   traerImagen: (f: Blob) => traerImagen(f),
 }));
-vi.mock("./ui/logo-a-tiempo", () => ({ sorteoSinTerminar: () => h.marcha }));
+vi.mock("./ui/en-marcha-para-el-logo", () => ({ sorteoSinTerminar: () => h.marcha }));
 
 function evento(tipo: string, archivos: File[]): Event & { dataTransfer: { dropEffect: string } } {
   const e = new Event(tipo, { bubbles: true, cancelable: true });
@@ -26,6 +26,7 @@ const png = (): File => new File([new Uint8Array([1])], "logo.png", { type: "ima
 const BASE = '<section id="sec-participants"><button id="logo-poner">Tu logo</button></section>';
 
 beforeAll(async () => {
+  (await import("./logo-soltado")).frenarLoSoltado();
   (await import("./logo-soltar")).iniciarSoltar();
 });
 beforeEach(() => {

@@ -171,12 +171,16 @@ async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado = LADO_
 
 /**
  * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la foto para compartir
- * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
+ * (`logoClaro`). Uno que ya trae su propia placa, blanca y con las esquinas redondas o en círculo, se lee en todos lados y no necesita otra.
+ * Si no se puede leer, no lo es: va sobre la placa blanca. Esos módulos se traen recién ahora.
  */
 export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
   try {
     const { logoClaro } = await import("../../foto/marca"), leido = await pixelesDe(logo);
-    return leido !== null && logoClaro(leido.data);
+    if (leido === null || !logoClaro(leido.data)) return false;
+    const { formaDe } = await import("../../logo-apoyo"), { data: d, width: w, height: h } = leido;
+    // Con la punta transparente, la forma se comparó punto por punto: no es un dibujo claro con huecos.
+    return d[(w + 1) * 4 + 3]! > 127 || formaDe({ d, w, h }) === "suelto";
   } catch {
     return false;
   }

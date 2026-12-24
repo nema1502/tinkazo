@@ -225,7 +225,8 @@ describe.each(Object.entries(ARMADOS))("la página, %s", (nombre, env) => {
     expect(doc.getElementById(tabla?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Qué trae cada uno");
     expect([...(tabla?.querySelectorAll('thead th[scope="col"]') ?? [])].map(leer)).toEqual(["Qué trae", "Tu gente", "Tu empresa"]);
     const filas = [...(tabla?.querySelectorAll("tbody tr") ?? [])];
-    expect(filas).toHaveLength(10);
+    // El logo va solo en los sorteos de empresa: es un renglón con el color y la página, y no uno aparte.
+    expect(filas).toHaveLength(9);
     for (const f of filas) {
       expect(f.querySelectorAll('th[scope="row"]')).toHaveLength(1);
       const casillas = [...f.querySelectorAll("td")].map((c) => leer(c.querySelector("span:not([aria-hidden])")));

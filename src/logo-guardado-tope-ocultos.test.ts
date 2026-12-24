@@ -137,9 +137,9 @@ describe("el tope de los logos que se guardan sin mostrarse", () => {
 
   it("los términos dicen ese tope y que el sorteo se vuelve a compartir sin logo, en español y en inglés", () => {
     const es = String(T.es.tmLogoB), en = String(T.en.tmLogoB);
-    expect(es).toContain("Los que guarda sin mostrar también tienen un tope: si hay más de ocho, al guardar otro logo se van los más viejos hasta que quedan ocho.");
-    expect(es).toContain("Si se va uno que un sorteo lleva, ese sorteo se vuelve a compartir sin logo.");
-    expect(en).toContain("The ones it keeps without showing have a limit too: if there are more than eight, saving another logo makes the oldest ones go until eight are left.");
-    expect(en).toContain("If one that a draw uses goes, that draw is shared again without a logo.");
+    expect(es).toContain("Al pasar de ocho se va el más viejo, primero uno que ningún sorteo use, y sin mostrar quedan ocho como mucho.");
+    expect(es).toContain("Si se va el de un sorteo, ese sorteo se comparte sin logo.");
+    expect(en).toContain("Past eight, the oldest one goes, first one that no draw uses, and at most eight are kept without showing.");
+    expect(en).toContain("If the one from a draw goes, that draw is shared without a logo.");
   });
 });

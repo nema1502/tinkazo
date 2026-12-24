@@ -53,7 +53,7 @@ afterEach(() => {
 });
 /** Prende la cara. El módulo se registra al cargar, y acá se carga una vez por prueba. */
 async function prender(): Promise<void> {
-  vi.doMock("../campana/crear/cara", () => ({ ponerCaraDelCreador, caraDelCreador }));
+  vi.doMock("../campana/crear/cara", () => ({ ponerCaraDelCreador, caraDelCreador, ponerRecorridoDelCreador: () => undefined }));
   const { usarTextos } = await import("../idioma");
   usarTextos({ es: { ...T.es, ...TEXTOS_SITIO.es }, en: { ...T.en, ...TEXTOS_SITIO.en } });
   await import("./crear");

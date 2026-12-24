@@ -76,7 +76,7 @@ describe("cerrada, la ventana no deja escenas en la página", () => {
 });
 
 describe("Listo y los lienzos", () => {
-  const v = readFileSync("src/ui/logo-ventana.ts", "utf8");
+  const v = readFileSync("src/ui/logo-editor.ts", "utf8");
   const listo = v.slice(v.indexOf("async function listo("), v.indexOf("function quitar("));
 
   it("si la copia reducida falló, el original de Tus logos es el archivo ya redibujado, nunca el crudo de la cámara", () => {

@@ -9,8 +9,10 @@
   --lv-canto: var(--t-canto, #9c1f63); --lv-velo: rgba(44, 32, 20, 0.56); --lv-ambar: #b86e00;
 }
 @media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .lv-velo { --lv-tono: var(--f-tono, #30284a); --lv-tono2: var(--f-tono2, #3b325a); --lv-linea: var(--f-linea, #453b66); --lv-borde: var(--t-borde, #9c93b6); }
   :root:not([data-theme="light"]) .lv-velo { --lv-velo: rgba(6, 3, 14, 0.74); --lv-ambar: #f5b540; }
 }
+:root:where([data-theme="dark"]) .lv-velo { --lv-tono: var(--f-tono, #30284a); --lv-tono2: var(--f-tono2, #3b325a); --lv-linea: var(--f-linea, #453b66); --lv-borde: var(--t-borde, #9c93b6); }
 :root[data-theme="dark"] .lv-velo { --lv-velo: rgba(6, 3, 14, 0.74); --lv-ambar: #f5b540; }
 html.lv-abierta { overflow: hidden; }
 .lv-velo[hidden] { display: none !important; }
@@ -70,6 +72,8 @@ html.lv-abierta { overflow: hidden; }
 .alta .lv-tira { top: auto; bottom: 10px; transform: none; grid-auto-flow: column; }
 .alta .lv-tira.izq { left: 10px; }
 .alta .lv-tira.der { right: 10px; }
+.alta.dos .lv-tira { left: 50%; right: auto; transform: translateX(-50%); }
+.alta.dos .lv-tira.izq { bottom: 62px; }
 .moviendo .lv-tira { opacity: 0.25; }
 /* Las flechas aparecen al tocar el logo, y el costado entero se puede tocar. Con lugar, van afuera de la placa. */
 .lv-ch { position: absolute; left: 50%; top: var(--cy); width: 28px; height: 28px; margin: -14px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px rgba(20, 10, 30, 0.28); opacity: 0; transition: opacity 0.18s; pointer-events: none; font-style: normal; }
@@ -159,8 +163,82 @@ html.lv-abierta { overflow: hidden; }
 .lv .lv-ultimos .lv-vuelve { width: auto; display: flex; gap: 8px; padding: 5px 14px; font-weight: 700; }
 .lv-ultimos .lv-vuelve .ic { width: 20px; height: 20px; }
 .lv-pie { display: flex; gap: 10px; align-items: center; }
+/* Es un pie de ventana y no el de la página, que lleva su borde y 44 px de aire: en un celular bajo eso le comía el lugar a las herramientas. */
+.lv .lv-pie { margin: 0; border: 0; }
+.lv-quitar.sin-tacho svg { display: none; }
 .lv-pie .lv-tecla { flex: 1; }
 .lv .lv-pie .lv-btn { min-height: 56px; }
+
+/* ---------- El editor: deshacer, dejarlo perfecto y las pestañas ---------- */
+.lv-historia { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; }
+.lv .lv-perfecto { min-height: 44px; padding: 4px 12px; border-radius: 12px; font-weight: 800; font-size: 16px; }
+.lv-perfecto .ic { width: 21px; height: 21px; }
+.lv .lv-historia .lv-perfecto.ya { color: var(--ink2); background: none; box-shadow: none; cursor: default; }
+.lv .lv-perfecto.ya .ic { opacity: 0.7; }
+/* Algo iba a salir mal: el mismo botón dice el arreglo, en ámbar. */
+.lv .lv-perfecto.arregla { background: #ffd24d; color: #191919; }
+.lv .lv-perfecto.arregla:hover { background: #ffdc73; }
+.lv-tabs { display: flex; gap: 4px; }
+.lv .lv-tabs button { flex: 1 1 auto; min-height: 52px; min-width: 48px; padding: 5px 2px 4px; display: grid; justify-items: center; align-content: center; gap: 1px; border-radius: 12px; color: var(--ink2); font-weight: 700; font-size: 13px; line-height: 1.2; }
+.lv-tabs .ic { width: 21px; height: 21px; }
+.lv-tabs span { white-space: nowrap; }
+.lv .lv-tabs button:hover { background: var(--lv-tono); }
+.lv .lv-tabs [aria-selected="true"] { background: var(--lv-tono); color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
+.lv-panel { min-height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
+.lv:not([data-fase="lista"]) .lv-panel { min-height: 0; }
+.lv-colores { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lv-otro-color { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
+.lv-otro-color i { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; font-style: normal; color: #191919; background: conic-gradient(from 210deg, #ff8a80, #ffd24d, #8ee08a, #6fd6e8, #9aa4ff, #ff9ad5, #ff8a80); }
+.lv-otro-color .ic { width: 19px; height: 19px; stroke-width: 2.6; }
+.lv-otro-color.puesto i { width: 34px; height: 34px; background: var(--otro); outline: 3px solid var(--ink); outline-offset: 2px; color: transparent; }
+.lv-otro-color input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lv-otro-color:has(input:focus-visible) i { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lv-donde { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 13px; background: var(--lv-tono); }
+.lv .lv-donde button { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 10px; font-weight: 700; font-size: 15px; color: var(--ink2); }
+.lv-donde .ic { width: 19px; height: 19px; }
+.lv .lv-donde [aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(20, 10, 30, 0.2); }
+.lv-perillas { gap: 10px; }
+.lv-perillas label { display: grid; gap: 0; font-weight: 700; font-size: 15px; }
+.lv-perillas input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--magenta); cursor: pointer; touch-action: pan-y; }
+@media (max-width: 639px), (max-height: 599px) {
+  .lv-perillas { flex-direction: row; align-items: center; gap: 16px; }
+  .lv-perillas > * { flex: 1 1 0; min-width: 0; }
+  .lv .lv-perillas .lv-btn { padding: 8px 10px; white-space: normal; }
+}
+/* Sin una imagen que sirva: una línea dice cómo salir, debajo del aviso. */
+.lv-ayuda { position: absolute; left: 24px; right: 24px; top: calc(50% + 46px); z-index: 1; margin: 0; text-align: center; font-size: 16px; line-height: 1.35; color: var(--ink); pointer-events: none; }
+.lv[data-fase="error"] .lv-zona { min-height: 210px; }
+.lv[data-fase="error"] .lv-zona > .lv-aviso { top: calc(50% - 22px); }
+
+/* Recortar: la imagen como llegó, en toda la ventana. Lo de afuera del marco se oscurece. */
+.lv-recorte { position: absolute; inset: 0; z-index: 6; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; background: #171126; color: #f6efe2; }
+.lv-r-cab { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 20px; font-size: 20px; font-weight: 900; }
+.lv .lv-r-cab .lv-solo { background: none; }
+.lv .lv-r-cab .lv-solo:hover { background: rgba(246, 239, 226, 0.14); }
+.lv-r-lugar { position: relative; display: grid; place-items: center; overflow: hidden; }
+.lv-r-hoja { position: relative; background: conic-gradient(#d9d2c6 25%, #fff 0 50%, #d9d2c6 0 75%, #fff 0) 0 0 / 18px 18px; }
+.lv-r-hoja canvas { width: 100%; height: 100%; }
+.lv-r-marco { position: absolute; touch-action: none; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(15, 10, 28, 0.62); }
+.lv .lv-r-todo { position: absolute; inset: 0; width: 100%; height: 100%; cursor: move; touch-action: none; }
+.lv .lv-r-punta { position: absolute; width: 44px; height: 44px; margin: -22px; display: grid; place-items: center; touch-action: none; }
+.lv-r-punta i { width: 22px; height: 22px; border-radius: 50%; background: #e93d9c; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4); }
+.lv .lv-r-punta.ai { left: 0; top: 0; cursor: nwse-resize; }
+.lv .lv-r-punta.ad { left: 100%; top: 0; cursor: nesw-resize; }
+.lv .lv-r-punta.bi { left: 0; top: 100%; cursor: nesw-resize; }
+.lv .lv-r-punta.bd { left: 100%; top: 100%; cursor: nwse-resize; }
+/* Un lado solo: una barra en el medio de cada borde. */
+.lv .lv-r-punta.a { left: 50%; top: 0; cursor: ns-resize; }
+.lv .lv-r-punta.b { left: 50%; top: 100%; cursor: ns-resize; }
+.lv .lv-r-punta.i { left: 0; top: 50%; cursor: ew-resize; }
+.lv .lv-r-punta.d { left: 100%; top: 50%; cursor: ew-resize; }
+.lv-r-punta.lado i { width: 30px; height: 13px; border-radius: 8px; }
+.lv-r-punta:is(.i, .d) i { width: 13px; height: 30px; }
+.lv-recorte :focus-visible { outline-color: #ffd24d; }
+.lv-r-pie { display: flex; gap: 10px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+.lv .lv-r-pie .lv-btn { flex: 0 1 auto; min-width: 0; min-height: 56px; white-space: normal; background: rgba(246, 239, 226, 0.14); }
+.lv .lv-r-pie .lv-solo { flex: none; width: 56px; height: 56px; background: rgba(246, 239, 226, 0.14); }
+.lv .lv-r-pie .lv-solo:disabled { opacity: .4; }
+.lv .lv-r-pie .lv-tecla { flex: 1 0 auto; }
 
 /* Ver en grande: el botón va al final de la fila de pestañas, afuera de la escena. */
 .lv-g-caja { position: relative; }
@@ -191,15 +269,14 @@ html.lv-abierta { overflow: hidden; }
   .lv-cab { grid-area: 1 / 2; padding: 14px 14px 6px 22px; }
   .lv-mesa { grid-area: 2 / 2; padding: 6px 22px 0; gap: 14px; }
   .lv-pie { grid-area: 3 / 2; padding: 16px 22px 22px; }
-  .lv-formas { flex: 1 1 72px; min-height: 64px; max-height: 120px; }
-  .lv-formas button { height: auto; }
+  .lv-formas button { height: 84px; }
+  .lv-panel { min-height: 112px; }
   .lv[data-fase="lista"] .lv-zona { min-height: 230px; }
-  .lv-mesa:has(.lv-ultimos.todos) .lv-zona { min-height: 150px; }
-  .lv-mesa:has(.lv-ultimos.todos) .lv-formas { flex-basis: 56px; min-height: 56px; }
 }
 @media (min-width: 900px) and (max-height: 700px) {
   .lv-mesa { gap: 10px; }
-  .lv-formas { flex-basis: 48px; min-height: 48px; max-height: 72px; }
+  .lv-formas button { height: 60px; }
+  .lv-panel { min-height: 96px; }
   .lv-pie { padding: 12px 22px 20px; }
   .lv[data-fase="lista"] .lv-zona { min-height: 150px; }
 }
@@ -210,12 +287,11 @@ html.lv-abierta { overflow: hidden; }
   .lv-mira { padding: 0 24px; gap: 12px; }
   .lv-grande { aspect-ratio: 16 / 9; }
   .lv-vistas { --asp: 16 / 9; gap: 12px; }
-  /* El editor a la izquierda y, a la derecha, formas, fondos y Tus logos repartidos en su alto: sin hueco abajo. */
-  .lv-mesa { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; align-content: stretch; gap: 14px 18px; padding: 18px 24px 0; }
+  /* El logo a la izquierda y, a la derecha, deshacer, las pestañas y lo de la elegida. */
+  .lv-mesa { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; gap: 14px 18px; padding: 18px 24px 0; }
   .lv-zona { grid-row: 1 / span 3; height: auto; min-height: 260px; }
-  .lv-formas { align-self: stretch; }
-  .lv-formas button { height: 100%; min-height: 64px; }
-  .lv:not([data-fase="lista"]) .lv-zona, .lv:not([data-fase="lista"]) .lv-ultimos { grid-column: 1 / -1; }
+  .lv-formas button { height: 72px; }
+  .lv:not([data-fase="lista"]) .lv-zona, .lv:not([data-fase="lista"]) .lv-panel { grid-column: 1 / -1; }
   .lv-pie { padding: 20px 24px 26px; }
 }
 /* Celular parado: todo entra sin recorrer, y Listo queda siempre abajo */
@@ -226,7 +302,7 @@ html.lv-abierta { overflow: hidden; }
   .lv-fila-v { padding: 0 16px; }
   .lv-cab { height: 50px; padding: 0 6px 0 16px; }
   .lv-mira { gap: 10px; position: relative; }
-  .lv-grande { border-radius: 0; height: clamp(118px, 25.5dvh, 243px); }
+  .lv-grande { border-radius: 0; height: clamp(118px, 23dvh, 243px); }
   .lv-vistas { --asp: 16 / 9; gap: 12px; }
   .lv-mini { max-height: 52px; min-height: 44px; }
   .lv-mesa { gap: 10px; padding: 12px 16px 0; overflow-y: auto; }
@@ -234,12 +310,12 @@ html.lv-abierta { overflow: hidden; }
   .lv-pie { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); }
   .lv .lv-ultimos .lv-t { width: 64px; height: 48px; }
   .lv-ultimos { gap: 12px; }
-  .lv-mesa:has(.lv-ultimos.todos) .lv-zona { min-height: 100px; flex: 1 1 100px; }
 }
 @media (max-width: 639px) and (max-height: 720px) {
   .lv-mesa { gap: 8px; padding-top: 8px; }
-  .lv-formas button { height: 46px; }
-  .lv-cab { height: 46px; }
+  .lv-grande { height: clamp(112px, 19.5dvh, 243px); }
+  .lv-panel { min-height: 94px; }
+  .lv .lv-cab { height: 54px; }
   .lv-pie { padding: 8px 16px 12px; }
   .lv .lv-pie .lv-tecla, .lv .lv-pie .lv-btn { min-height: 50px; }
   .lv-zona { min-height: 112px; flex: 1 0 112px; }
@@ -248,7 +324,7 @@ html.lv-abierta { overflow: hidden; }
 @media (max-width: 639px) and (max-height: 600px) {
   .lv-grande { height: 21dvh; min-height: 112px; }
   .lv-mini { max-height: 44px; }
-  .lv-formas button { height: 44px; }
+  .lv-formas button { height: 52px; }
 }
 @media (max-width: 350px) {
   .lv .lv-pie .lv-btn { padding: 8px 12px; }
@@ -292,7 +368,8 @@ html.lv-abierta { overflow: hidden; }
 .tablero .lg.borde canvas { box-shadow: 0 0 0 2px #d9a92e; }
 .tablero .lg.hueco { display: grid; place-items: center; border: 3px dashed currentColor; color: var(--muted); }
 .tablero .lg.hueco svg { width: 46%; max-height: 62%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tablero .firma { display: block; white-space: nowrap; letter-spacing: -0.005em; line-height: 1.05; color: var(--ink2); }
+/* Encima de la placa del logo: una que se confunde con el fondo es más grande que lo que se ve, y le comía la primera letra. */
+.tablero .firma { position: relative; z-index: 3; display: block; white-space: nowrap; letter-spacing: -0.005em; line-height: 1.05; color: var(--ink2); }
 .tablero .firma small { display: block; font-size: 0.76em; font-weight: 700; line-height: 1.15; }
 .tablero .firma b { display: block; font-weight: 900; }
 .tablero .firma.sola { font-size: 28px; display: grid; grid-template-columns: auto auto; column-gap: 0.45em; align-items: center; }
@@ -309,7 +386,8 @@ html.lv-abierta { overflow: hidden; }
 /* 1. La pantalla grande: la espera y el show */
 .tablero .show { inset: 0; background: #10101c; }
 .tablero .relator { position: absolute; left: 50%; transform: translateX(-50%); background: #fff6e9; color: #191919; border: 3px solid #191919; font-weight: 900; padding: 0.35em 0.9em; white-space: nowrap; }
-.tablero .espera { inset: 0; background: var(--paper); opacity: 0; transition: opacity 0.55s; }
+/* La espera de verdad va encima de toda la página. En la muestra va debajo de la esquina, de donde sale el logo que viaja. */
+.tablero .espera { z-index: 4; inset: 0; background: var(--paper); opacity: 0; transition: opacity 0.55s; }
 .abriendo .tablero .espera { opacity: 1; transition: none; }
 .tablero .espera > * { position: absolute; }
 .tablero .espera .chapa.juego { background: var(--card); color: var(--ink); border-color: var(--ink); }
@@ -326,13 +404,13 @@ html.lv-abierta { overflow: hidden; }
 /* El viaje: abre en el lugar de la espera y viaja a su esquina cuando arranca el show. */
 .tablero > .esquina .lg { transform-origin: 0 0; z-index: 2; }
 .abriendo.viaja .tablero > .esquina .lg { transform: var(--viaje); }
-/* Mientras el viaje no está calculado, el logo de la espera queda a la vista y el del show espera en su esquina, oculto. */
-.abriendo:not(.viaja) .tablero > .esquina .lg { visibility: hidden; }
+/* En la espera se ve su logo, hecho a ese tamaño. El del show espera encima, oculto: agrandado se vería borroso. Se cambian al salir. */
+.abriendo .tablero > .esquina .lg { visibility: hidden; }
 .abriendo .tablero > .esquina .lg canvas { box-shadow: none; }
 .viajando .tablero > .esquina .lg { transition: transform 0.75s cubic-bezier(0.55, 0, 0.2, 1); }
 .abriendo .tablero > .esquina .firma { opacity: 0; transition: none; }
 .viajando .tablero > .esquina .firma { transition-delay: 0.55s; }
-.abriendo.viaja .tablero .espera .lg { visibility: hidden; }
+.viajando.viaja .tablero .espera .lg { visibility: hidden; }
 
 /* Con la cara nueva, Saltar y el relator llevan los colores del show de hoy (show/show.css). */
 body[data-mundo] .tablero .show > .chapa { border: 0; border-radius: 14px; background: rgb(50 40 67 / 0.96); color: #f6efe2; box-shadow: 0 4px 0 rgb(15 10 28 / 0.9); }
@@ -410,3 +488,34 @@ body[data-mundo] .tablero .show > .relator { border: 0; border-radius: 0.62em; b
 .tablero .t-nuevo .placa-premio { font-size: 22px; }
 .tablero .t-nuevo .placa-nombre { font-size: 44px; }
 .tablero .t-nuevo .logo-franja { border: 0; border-radius: 18px; box-shadow: 0 6px 0 #cfc6b4; }
+/* Con la letra al 200 % el celular queda en 180 px: las pestañas y los colores van en varios renglones, y los botones de abajo de a uno. */
+@media (max-width: 289px) {
+  .lv { grid-template: repeat(4, max-content) / minmax(0, 1fr); align-content: start; overflow: hidden auto; }
+  .lv .lv-cab { height: auto; min-height: 54px; flex-wrap: wrap; }
+  .lv-cab h2 { white-space: normal; }
+  .lv-mesa { overflow: visible; }
+  .lv-fila-v { flex-wrap: wrap; }
+  .lv-fila-v .lv-vistas { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lv-historia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lv-historia .lv-solo { width: 100%; }
+  .lv .lv-perfecto { grid-column: 1 / -1; order: -1; }
+  .lv-zona { flex: none; height: 170px; }
+  .lv[data-fase="lista"] .lv-zona { flex: none; height: 270px; }
+  /* El logo ocupa todo lo que se puede deslizar: subir y bajar con el dedo mueve la ventana, y de costado mueve el logo. */
+  .lv-zona canvas.lv-marco { touch-action: pan-y; }
+  .lv-tabs { flex-wrap: wrap; }
+  .lv-formas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lv-colores, .lv-fondos { display: flex; flex-wrap: wrap; }
+  .lv-donde { grid-template-columns: minmax(0, 1fr); }
+  .lv-perillas { flex-direction: column; align-items: stretch; }
+  .lv .lv-perillas > * { flex: none; }
+  .lv-pie { flex-direction: column; align-items: stretch; }
+  .lv-r-pie { flex-wrap: wrap; padding: 8px 12px 12px; }
+  .lv .lv-r-pie .lv-btn { flex: 1 1 0; padding: 6px 8px; }
+  .lv .lv-r-pie .lv-tecla { flex-basis: 100%; }
+  .lv .lv-pie .lv-btn, .lv .lv-r-pie .lv-btn, .lv .lv-perfecto { white-space: normal; }
+  .lv-pie { position: sticky; bottom: 0; z-index: 3; background: var(--card); }
+  .lv-pie .lv-tecla { flex: none; order: -1; }
+  .lv .lv-r-pie .lv-tecla { order: -1; }
+  .lv-recorte { position: fixed; }
+}

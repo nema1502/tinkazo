@@ -189,13 +189,15 @@ describe("lo guardado", () => {
     expect(leerGuardado(JSON.stringify({ ...inicial(), nombre: "a".repeat(41) }))).toBeNull();
   });
 
-  it("un logo guardado que no es base64 no se lee", () => {
-    expect(leerGuardado(JSON.stringify({ ...inicial(), logo: { tipo: "image/png", datos: "no es base64!" } }))).toBeNull();
-    expect(leerGuardado(JSON.stringify({ ...inicial(), logo: { tipo: "image/png", datos: "AAA" } }))).toBeNull();
+  it("un logo guardado que no es base64 no se lee, y lo demás de la campaña queda", () => {
+    const escrita = { ...inicial(), nombre: "Café Nora", lugar: "Plaza del Sol" };
+    for (const datos of ["no es base64!", "AAA"]) {
+      expect(leerGuardado(JSON.stringify({ ...escrita, logo: { tipo: "image/png", datos }, placa: true }))).toEqual({ ...escrita, logo: null });
+    }
   });
 
-  it("un logo guardado más largo que el tope del lector de la campaña no se lee", () => {
-    expect(leerGuardado(JSON.stringify({ ...inicial(), logo: { tipo: "image/png", datos: "A".repeat(54_620) } }))).toBeNull();
+  it("un logo guardado más largo que el tope del lector de la campaña no se lee, y lo demás queda", () => {
+    expect(leerGuardado(JSON.stringify({ ...inicial(), nombre: "Café Nora", logo: { tipo: "image/png", datos: "A".repeat(54_620) } }))).toMatchObject({ nombre: "Café Nora", logo: null });
     expect(leerGuardado(JSON.stringify({ ...inicial(), logo: { tipo: "image/png", datos: "A".repeat(54_616) } }))?.logo?.datos).toHaveLength(54_616);
   });
 

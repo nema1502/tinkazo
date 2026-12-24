@@ -3,8 +3,6 @@
   eso cada regla se frena ahí. Mis sorteos lleva esta, como cualquier página.
 */
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab { position: fixed; z-index: 40; left: 0; right: 0; top: 0; padding: env(safe-area-inset-top, 0px) 0 0; border: 0; background: none; color: var(--s-titulo); transition: background-color .25s linear; }
-/* Mis sorteos no tiene una foto detrás: la cabecera ocupa su lugar y nada pasa por debajo. */
-body[data-vista="app"][data-tab="historial"] .s-cab { position: sticky; background: rgba(var(--s-velo), .96); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab.baja { background: rgba(var(--s-velo), .96); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; width: 100%; max-width: none; height: 66px; margin: 0; padding: 0 12px 0 14px; }
 /* Lo que se pone justo debajo de la cabecera (el cupón del enlace, un premio, seguir sin cuenta, un aviso) deja su
@@ -48,8 +46,12 @@ body:not([data-vista="app"][data-tab="nuevo"]) .idi-lista { border: 0; border-ra
 body:not([data-vista="app"][data-tab="nuevo"]) .idi-lista .idi-globo { border-bottom: 0; }
 body:not([data-vista="app"][data-tab="nuevo"]) .idi-lista .idi-op:hover { background: var(--field); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip, body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .auth { order: 4; flex: none; }
-body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--s-titulo); color: var(--s-trazo); box-shadow: 0 4px 0 var(--s-canto-chip); font-size: 16px; font-weight: 800; text-decoration: none; }
-body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip:active { transform: translateY(4px); box-shadow: none; }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip, body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .s-soy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--s-titulo); color: var(--s-trazo); box-shadow: 0 4px 0 var(--s-canto-chip); font-size: 16px; font-weight: 800; text-decoration: none; }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab :is(.cuenta-chip, .s-soy):active { transform: translateY(4px); box-shadow: none; }
+/* Soy una empresa, entre el logo y Más: su puestito solo en un celular angosto, y con su nombre desde que entra. En la mesa del sorteo no va. */
+.s-soy { display: none; }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .s-soy { order: 1; padding: 0 9px 0 45px; background: var(--card) url(/emblemas/puestito.svg) 9px no-repeat; color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton); white-space: nowrap; }
+@media (max-width: 799px), (min-width: 1280px) and (max-width: 1359px) { .s-soy { padding: 0 !important; font-size: 0 !important; } }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip .cc-ico, body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip .cc-ico svg { display: block; width: 20px; height: 20px; }
 .sitio .cuenta-chip .cc-cara { position: relative; display: grid; place-items: center; width: 28px; height: 28px; }
 .sitio .cuenta-chip .hello-face { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--s-trazo); color: var(--s-titulo); }
@@ -59,16 +61,21 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip .cc-ico, body
 .sitio .cuenta-chip .cc-txt { display: none; }
 .s-cab :focus-visible { outline-color: var(--s-titulo); }
 .s-cab .mas-lista :focus-visible { outline-color: var(--ink); outline-offset: -3px; }
-@media (max-width: 459px) { .sitio .cuenta-chip .cc-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 459px) { .sitio .cuenta-chip .cc-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-btn { padding: 0 8px; } body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { gap: 4px; } }
+/* En los celulares de siempre, con el puestito en la fila, la palabra Tinkazo entra si ceden los bordes, el globo y la flecha de Más. Ceden de
+   ancho y no se esconden: en Mis sorteos, con una marca puesta, son el dibujo de su botón. */
+@media (max-width: 529px) {
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar:has(.s-soy) { gap: 3px; padding: 0 6px; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar:has(.s-soy) .wordmark { gap: 7px; font-size: 17px; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar:has(.s-soy) .langs button::before { width: 0; margin-right: 0; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar:has(.s-soy) .mas-btn::after { margin-left: 0; border-width: 0; }
+}
 @media (max-width: 374px) { body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wm-text { display: none; } }
 
 /* Lo del menú, el idioma y la cuenta van juntos a la derecha, también con la fila sobrada de lugar. */
-body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wordmark { flex: 0 1 auto; margin-right: auto; }
 /* Con la letra del aparato agrandada, lo que cede es la palabra del logo: pasa abajo, donde no se ve, y todo lo que se toca entra. */
-body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wordmark { flex-wrap: wrap; align-content: flex-start; row-gap: 40px; box-sizing: border-box; height: 48px; min-height: 48px; padding-top: 5px; clip-path: inset(-6px -6px 0); }
+body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wordmark { flex: 0 1 auto; margin-right: auto; flex-wrap: wrap; justify-content: flex-start; align-content: flex-start; row-gap: 40px; box-sizing: border-box; height: 48px; min-height: 48px; padding-top: 5px; clip-path: inset(-6px -6px 0); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-btn::after { content: ""; flex: none; margin-left: 7px; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
-/* La cuenta de adentro va con su cara. El nombre entra desde 1500 px: antes empujaba el menú. */
-@media (max-width: 1499px) { body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip .cc-txt { display: none; } }
 
 /* El blog lleva sus dos enlaces, uno por idioma, y se ve el del idioma en que se lee. En la fila de la compu no hay lugar: está en el pie. */
 html[lang="en"] :is(.s-cab, .s-pie, .s-contenido) a[href="/blog"], html:not([lang="en"]) :is(.s-cab, .s-pie, .s-contenido) a[href="/en/blog"] { display: none !important; }
@@ -81,8 +88,10 @@ html[lang="en"] :is(.s-cab, .s-pie, .s-contenido) a[href="/blog"], html:not([lan
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav { order: 1; margin-right: auto; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wordmark { margin-right: 8px; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-btn { display: none; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista .s-soy-fila { display: none; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .s-soy { order: 2; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista { position: static; display: flex !important; width: auto; padding: 0; background: none; color: inherit; box-shadow: none; }
-  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista a { min-height: 46px; padding: 0 clamp(7px, 5vw - 57px, 12px); font-size: 17px; white-space: nowrap; text-shadow: 0 0 5px rgba(var(--s-velo), .9), 0 0 2px rgba(var(--s-velo), .9); }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista a { min-height: 46px; padding: 0 clamp(6px, 4.6vw - 57px, 12px); font-size: 17px; white-space: nowrap; text-shadow: 0 0 5px rgba(var(--s-velo), .9), 0 0 2px rgba(var(--s-velo), .9); }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista a[href="/#como-se-usa"] { display: none; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista a:hover { background: rgba(var(--s-velo), .5); }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-lista a[aria-current="page"] { background: var(--s-titulo); color: var(--s-trazo); text-shadow: none; }
@@ -116,6 +125,6 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-pie summary { background: #322
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-btn::after { width: 20px; height: 15px; margin: 0; border: 0; background: linear-gradient(currentColor 0 0) top / 100% 3px no-repeat, linear-gradient(currentColor 0 0) center / 100% 3px no-repeat, linear-gradient(currentColor 0 0) bottom / 100% 3px no-repeat; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .langs button::before { width: 20px; height: 20px; margin: 0; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip { min-width: 44px; padding: 0 6px; }
-  /* En Mis sorteos, que además lleva el modo, la cabecera no es fija: ahí puede bajar de renglón. */
-  body[data-vista="app"][data-tab="historial"] .s-cab .bar { flex-wrap: wrap; block-size: auto; min-block-size: 66px; }
 }
+/* Con la letra al 200 % un celular chico queda en 180 px y no entran los cinco: ahí Soy una empresa está en Más. */
+@media (max-width: 229px) { body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .s-soy { display: none; } body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { gap: 0; padding: 0 2px; } }
