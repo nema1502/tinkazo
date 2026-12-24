@@ -21,6 +21,9 @@ import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
+import { direccionDeEse, sinLosBorrados, seBorroElEvento, seRenombroElEvento } from "../evento-ahora/cambiar";
+import { nombresActivo } from "../nombre/bandera";
+import { claveDelEvento } from "../nombre/de-evento";
 import { personaQuePagaCon } from "./cuenta-que-paga";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
@@ -436,6 +439,7 @@ export function forget(organizer: string): void {
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
+  sinLosBorrados();
   // Con el ingreso propio (#557), lo de sus cuentas de antes deja de verse acá, sin borrarlo: queda a su nombre, para la vuelta atrás.
   // La hora del borrado es la corregida, la misma con que se anota cada sello (`sealedAt`), y no el reloj del aparato (#647).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(ahoraEnLaRed()), leerEventos(network.name).map((e) => e.id));
@@ -1182,6 +1186,7 @@ function guardarNombre(campo: HTMLInputElement, id: string, repintar: boolean): 
   const lista = leerEventos(network.name);
   if (lista.find((x) => x.id === id)?.nombre === nombre && !repintar) return;
   guardarEventos(network.name, renombrarEvento(lista, id, nombre));
+  seRenombroElEvento(id, nombre);
   if (!repintar) return;
   avisar(conDato(t("evnRenombrado"), "{nombre}", nombre));
   paint(shown);
@@ -1449,14 +1454,21 @@ function enlazarEventos(): void {
       const guardado = leerEventos(network.name).find((x) => x.id === compartir.dataset.eventoCompartir);
       // Sin los sorteos en duda: no se comparten hasta revisarlos.
       const ev = guardado ? { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) } : undefined;
-      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace)))));
+      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace))), claveDelEvento(ev.id)));
       return;
     }
     const borrar = el.closest<HTMLButtonElement>("[data-evento-borrar]");
     if (borrar) {
-      if (!confirm(t("evnBorrarConf"))) return;
-      guardarEventos(network.name, borrarEvento(leerEventos(network.name), borrar.dataset.eventoBorrar ?? ""));
-      paint(shown);
+      const id = borrar.dataset.eventoBorrar ?? "";
+      const borrarlo = (dir: string): void => {
+        // Con una dirección, que deja de abrir se dice antes: puede estar mandada o impresa.
+        if (!confirm(dir ? `${conDato(t("evnBorrarDir"), "{dir}", `${location.host}/${dir}`)} ${t("evnBorrarConf")}` : t("evnBorrarConf"))) return;
+        guardarEventos(network.name, borrarEvento(leerEventos(network.name), id));
+        seBorroElEvento(id);
+        paint(shown);
+      };
+      if (nombresActivo()) void direccionDeEse(id).then(borrarlo);
+      else borrarlo("");
       return;
     }
     const quitar = el.closest<HTMLButtonElement>("[data-evento-quitar]");

@@ -1,4 +1,5 @@
 import { getLang, textos, type Lang } from "./idioma";
+import { porDondeEntro } from "./evento-de-ahora";
 import { sinLaNoche } from "./noche-bandera";
 import { copiarTexto, mandarTexto } from "./ui/mandar";
 
@@ -22,10 +23,16 @@ export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = ge
   return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
 
+/** Lo que se manda: por donde se entró, si fue por una dirección con nombre, que abre siempre los últimos sorteos. Si no, esta página. */
+const loQueSeManda = (): string => {
+  const dir = porDondeEntro();
+  return dir ? `${location.origin}/${encodeURIComponent(dir)}` : sinLaNoche(location.href);
+};
+
 /** Engancha el botón: al tocarlo manda el enlace de la página, en el mismo gesto. */
 export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
   boton.addEventListener("click", () => {
-    const texto = mensajeDelEvento(titulo(), sinLaNoche(location.href));
+    const texto = mensajeDelEvento(titulo(), loQueSeManda());
     void mandarTexto(texto).then((r) => {
       if (r === "copy") avisar(boton, cad(getLang(), "evCopiado"));
       else if (r === null) aMano(boton, texto);
@@ -36,7 +43,7 @@ export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string)
 /** Engancha Copiar enlace: copia el enlace de la página, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
 export function enlazarCopiar(boton: HTMLButtonElement): void {
   boton.addEventListener("click", () => {
-    const enlace = sinLaNoche(location.href);
+    const enlace = loQueSeManda();
     void copiarTexto(enlace).then((ok) => {
       if (ok) avisar(boton, cad(getLang(), "evCopiado"));
       else aMano(boton, enlace);

@@ -10,7 +10,7 @@ import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import type { MensajeDeVista } from "../vista-protocolo";
 import { armarCampana } from "./armar";
 import { basesAutomaticas } from "./bases";
-import { CLAVE_DE_GUARDADO, MAXIMO_DEL_NOMBRE, formularioInicial, type FormularioDeCampana } from "./estado";
+import { CLAVE_DE_GUARDADO, MAXIMO_DEL_NOMBRE, formularioInicial, leerGuardado, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
 import { BORDE_DEL_MARCO, DIRECCION_DE_TUS_CAMPANAS, SOMBRA_DEL_MARCO, accionesDelFinal, escalaDeLaCaja, escalaDelCelular, montarCreador, pestanaDelPaso, type Creador, type DepsDelCreador } from "./panel";
 import { DIRECCION_DE_LA_CAMPANA } from "../../ui/campana-pendiente";
@@ -448,7 +448,7 @@ describe("los pasos", () => {
 
   it("un logo que se achica se ve sobre dos fondos y Con fondo blanco lo vuelve a dibujar sobre blanco", async () => {
     const achicar = vi.fn(async () => ({ tipo: "image/png" as const, datos: "AAAA" }));
-    crear({ achicar });
+    crear({ achicar, logoClaro: async () => false });
     elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
     await asentar();
     expect(document.querySelectorAll(".ccp-logo-miniatura")).toHaveLength(2);
@@ -1548,6 +1548,77 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     escribir("ccp-nombre", "Alcancía Andina");
     expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(true);
     expect(leer).toHaveBeenCalledTimes(1);
+  });
+
+  it("un logo claro viaja con su placa de noche: en las placas blancas del cartel, del celular y de la pantalla grande desaparecía", async () => {
+    const achicar = vi.fn(async (_archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => ({ tipo: "image/png" as const, datos: o.oscuro ? "BBBB" : "AAAA" }));
+    crear({ achicar, logoClaro: async (logo) => logo.datos === "AAAA" });
+    elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
+    await asentar();
+    expect(achicar).toHaveBeenLastCalledWith(expect.anything(), { blanco: false, oscuro: true });
+    expect(q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src")).toBe("data:image/png;base64,BBBB");
+    // Con la placa puesta ya no es claro: la tarjeta chica no le suma otra.
+    expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(false);
+    // Un fondo blanco lo borraría: no se ofrece, y tampoco va si ya estaba pedido con el logo de antes.
+    expect(existe("#ccp-logo-blanco")).toBe(false);
+    // Y se acuerda: al volver a abrir la página tampoco se ofrece.
+    expect(leerGuardado(JSON.stringify({ ...formularioInicial(LA_PAZ, "k3f9"), logo: { tipo: "image/png", datos: "BBBB" }, placa: true }))?.placa).toBe(true);
+  });
+
+  it("el aviso de que no se pudo leer una imagen se va al quitar el logo", async () => {
+    crear({ achicar: vi.fn(async (archivo: Blob) => ((archivo as File).name === "roto.png" ? null : { tipo: "image/png" as const, datos: "AAAA" })), logoClaro: async () => false });
+    elegirArchivo("ccp-logo-archivo", "x", "bueno.png", "image/png");
+    await asentar();
+    elegirArchivo("ccp-logo-archivo", "y", "roto.png", "image/png");
+    await asentar();
+    expect(texto(".ccp-logo-estado")).toBe(palabra("es", "ccLogoNo"));
+    clic("ccp-logo-quitar");
+    expect(texto(".ccp-logo-estado")).toBe("");
+  });
+
+  it("con fondo blanco pedido, un logo claro que llega después va igual con su placa, y el que sigue lo puede volver a pedir", async () => {
+    const achicar = vi.fn(async (archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => ({ tipo: "image/png" as const, datos: `${(archivo as File).name[0]}${o.oscuro ? "NNN" : o.blanco ? "BBB" : "AAA"}` }));
+    crear({ achicar, logoClaro: async (logo) => logo.datos.startsWith("c") });
+    const seVe = (): string | null => q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src");
+    elegirArchivo("ccp-logo-archivo", "x", "oscuro.png", "image/png");
+    await asentar();
+    clic("ccp-logo-blanco");
+    await asentar();
+    expect(seVe()).toBe("data:image/png;base64,oBBB");
+    elegirArchivo("ccp-logo-archivo", "y", "claro.png", "image/png");
+    await asentar();
+    expect(seVe()).toBe("data:image/png;base64,cNNN");
+    elegirArchivo("ccp-logo-archivo", "z", "oscuro.png", "image/png");
+    await asentar();
+    expect(seVe()).toBe("data:image/png;base64,oAAA");
+    expect(q("#ccp-logo-blanco").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("vale el último logo que se tocó, aunque el de antes termine después, y Quitar no lo trae de vuelta", async () => {
+    const salidas: ((datos: string) => void)[] = [];
+    const achicar = vi.fn(() => new Promise<{ tipo: "image/png"; datos: string }>((r) => { salidas.push((datos) => r({ tipo: "image/png", datos })); }));
+    crear({ achicar, logoClaro: async () => false });
+    elegirArchivo("ccp-logo-archivo", "x", "uno.png", "image/png");
+    elegirArchivo("ccp-logo-archivo", "y", "dos.png", "image/png");
+    salidas[1]?.("BBBB");
+    await asentar();
+    salidas[0]?.("AAAA");
+    await asentar();
+    expect(q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src")).toBe("data:image/png;base64,BBBB");
+    elegirArchivo("ccp-logo-archivo", "z", "tres.png", "image/png");
+    clic("ccp-logo-quitar");
+    salidas[2]?.("CCCC");
+    await asentar();
+    expect(existe(".ccp-tarjeta-logo")).toBe(false);
+    expect(texto(".ccp-logo-estado")).toBe("");
+  });
+
+  it("si la placa de noche no entra en el peso, el logo sube igual", async () => {
+    const achicar = vi.fn(async (_archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => (o.oscuro ? null : { tipo: "image/png" as const, datos: "AAAA" }));
+    crear({ achicar, logoClaro: async () => true });
+    elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
+    await asentar();
+    expect(q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src")).toBe("data:image/png;base64,AAAA");
   });
 
   it("no existe en los pasos 2 a 6: oculta y sin contenido", () => {
