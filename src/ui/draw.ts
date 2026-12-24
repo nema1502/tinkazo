@@ -68,7 +68,8 @@ import type { DatosSorteo } from "./compartir";
 import { avisarQueEmpiezaElJuego } from "./video/arranque";
 import { anotarLoJugado } from "./video/lo-jugado";
 import { hayVideo, type ModuloDelVideo } from "./video/puerta";
-import type { VideoPosible } from "./video/datos";
+import type { SorteoVisto, VideoPosible } from "./video/datos";
+import { hayAQuienFestejar } from "./video/se-puede";
 import type { CampanaEnLaFoto } from "./campana-en-la-foto";
 import { esDeUnEvento, estaSellado, numeroEnLaV2 } from "../sorteo-clave";
 import { esOrdenDeTurnos, isTurnOrder, modoDelComprobante, ordenSinComprobante, setResultadoDeTurnos, turnOrderDisplayNames } from "../modos/turnos";
@@ -2207,10 +2208,12 @@ function apagarCompartir(): void {
     a?.removeAttribute("href");
     a?.setAttribute("aria-disabled", "true");
   }
-  for (const id of ["btn-proof", "btn-copy", "btn-grande"]) {
+  for (const id of ["btn-proof", "btn-video", "btn-copy", "btn-grande"]) {
     const b = document.getElementById(id);
     if (b instanceof HTMLButtonElement) b.disabled = true;
   }
+  // El video que se estaba armando cuenta ese mismo resultado: se deja.
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
   // En un Amigo secreto, los enlaces de cada persona y el comprobante: serían de un sorteo que no coincide con lo grabado.
   const deAmigo = document.querySelectorAll<HTMLButtonElement>("#winner-box [data-amigo-enlace], #winner-box [data-amigo-mandar], #winner-box [data-amigo-comprobante]");
   for (const b of deAmigo) b.disabled = true;
@@ -2899,7 +2902,7 @@ function playGame(
   extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
-  if (import.meta.env.VITE_VIDEO_DESCARGA) avisarQueEmpiezaElJuego();
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
   const conHora = extra.conHora ?? null;
   const anteriores = extra.anteriores ?? [];
   const porPersona = seCuentaPorPersona(names, modesVisible());
@@ -2930,7 +2933,7 @@ function playGame(
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) app.drawn.juego = game;
   // El video del sorteo cuenta el mismo juego que vio la sala (#748). Con el movimiento reducido no se ve ninguno, y no se anota.
-  if (import.meta.env.VITE_VIDEO_DESCARGA && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0" && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
   // Los archivos de sonido del juego bajan mientras la sala lee la tarjeta de "cómo se juega".
   sonidoDelJuego(game);
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0;
@@ -4486,7 +4489,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   }
   quitarLogoDelResultado();
   // Lo que apagó un resultado en duda (`apagarCompartir`) vuelve para el próximo.
-  for (const id of ["btn-proof", "btn-copy", "btn-grande"]) {
+  for (const id of ["btn-proof", "btn-video", "btn-copy", "btn-grande"]) {
     const b = document.getElementById(id);
     if (b instanceof HTMLButtonElement) b.disabled = false;
   }
@@ -5067,18 +5070,27 @@ export function shareProof(enVideo?: unknown): void {
     .catch(() => decirDeCompartir("espCompartirFallo"));
 }
 
-/** Los videos que se pueden pedir del resultado a la vista (#748): el de cada premio y, con varios, el de todos. */
-export function videosDeAhora(m: ModuloDelVideo): VideoPosible[] {
+/** Lo que cuenta el video del resultado a la vista (#748), o `null` si no tiene. */
+function loDelVideo(): Omit<SorteoVisto, "jugado"> | null {
   const { frozen: f, drawn: d } = app;
   // Lo que no se comparte tampoco tiene video: una tanda de un evento de la v3 espera su recibo.
-  if (!f || !d || f.sinSello || enStand() || enDuda() || esDeAmigo() || esDeUnEvento(f)) return [];
+  if (!f || !d || f.sinSello || enStand() || enDuda() || esDeAmigo() || esDeUnEvento(f)) return null;
   const datos = loQueSeComparte("");
-  if (!datos?.gente) return [];
-  const jugado = sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length);
-  return m.videosDe({
-    evento: "", participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon, jugado,
+  if (!datos?.gente || !hayAQuienFestejar(datos.gente.length, d.winners.length, f.prize)) return null;
+  return {
+    evento: "", participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon,
     ...(datos.personas !== undefined ? { personas: datos.personas } : {}), oficial: f.raffleId !== undefined && network.name === "mainnet",
-  });
+  };
+}
+
+/** Si el resultado a la vista tiene video. Se sabe sin bajar nada. */
+export const hayVideoDeAhora = (): boolean => loDelVideo() !== null;
+
+/** Los videos que se pueden pedir del resultado a la vista: el de cada premio y, con varios, el de todos. */
+export function videosDeAhora(m: ModuloDelVideo): VideoPosible[] {
+  const s = loDelVideo(), { frozen: f, drawn: d } = app;
+  if (!s || !f || !d) return [];
+  return m.videosDe({ ...s, jugado: sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length) });
 }
 
 /**

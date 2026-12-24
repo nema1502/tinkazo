@@ -6,23 +6,24 @@ import { armarVideo, type SorteoDelVideo } from "./index";
 import { conLienzosDePrueba, pincelDePrueba } from "./pincel-de-prueba";
 import type { Plato } from "./plato";
 import { CUADROS_POR_SEGUNDO, type Medida } from "./tipos";
+import type { Toma } from "./trato";
 
 /** Lo que pasó mientras se armaba, y lo que puede este aparato. */
-const van = { camino: "codificador" as Camino, reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [] as number[], juegoAlEmpezar: [] as number[], cuerposAlEmpezar: 0, avances: [] as number[], falta: false, rompe: 0, senales: [] as AbortSignal[], alPintar: null as (() => void) | null, abre: 0 };
+const van = { camino: "codificador" as Camino, reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [] as number[], tomas: [] as (Toma | null)[], juegoAlEmpezar: [] as number[], cuerposAlEmpezar: 0, avances: [] as number[], falta: false, rompe: 0, senales: [] as AbortSignal[], alPintar: null as (() => void) | null, alAbrir: null as (() => void) | null, abre: 0, seVen: [] as number[] };
 
 vi.mock("../flags", async (original) => ({ ...(await original<typeof import("../flags")>()), videoDescarga: () => true }));
 vi.mock("../ui/qr", () => ({ qrLienzo: async () => null }));
 vi.mock("./aparato", () => ({ elAparatoPuede: async () => true }));
 // Los muñecos se comprueban en sus pruebas: acá cada quien va con su figura.
 vi.mock("./munecos", async (original) => ({ ...(await original<typeof import("./munecos")>()), munecosDe: async () => null }));
-vi.mock("./sonido", () => ({ componer: async (_: unknown, __: number, o: { senal: AbortSignal; faltan?(n: readonly string[]): void }) => { van.senales.push(o.senal); if (van.falta) o.faltan?.(["comun/impacto"]); return null; } }));
+vi.mock("./sonido", () => ({ componer: async (d: { seVen: number }, __: number, o: { senal: AbortSignal; faltan?(n: readonly string[]): void }) => { van.seVen.push(d.seVen); van.senales.push(o.senal); if (van.falta) o.faltan?.(["comun/impacto"]); return null; } }));
 vi.mock("./cuerpos", async (original) => {
   const de = await original<typeof import("./cuerpos")>();
   return { ...de, armarPersona: (...x: Parameters<typeof de.armarPersona>) => (van.cuerpos++, de.armarPersona(...x)) };
 });
-vi.mock("./juego", () => ({ abrirElJuego: async () => (van.reloj += van.abre, {
+vi.mock("./juego", () => ({ abrirElJuego: async () => (van.alAbrir?.(), van.reloj += van.abre, {
   juego: { decisivo: 14, corona: 19 }, adelantar: async () => undefined, soltar() {},
-  cuadro: (hora: number) => { van.horas.push(hora); van.reloj += van.tarda; return { lienzo: {}, figuras: [] }; },
+  cuadro: (hora: number, toma: Toma | null) => { van.horas.push(hora); van.tomas.push(toma); van.reloj += van.tarda; return { lienzo: {}, figuras: [] }; },
 }) }));
 vi.mock("./plato", async (original) => ({ ...(await original<typeof import("./plato")>()), abrirPlato: (medida: Medida) => {
   const p: Plato = {
@@ -60,7 +61,7 @@ vi.mock("./codificar", async (original) => {
 });
 
 beforeEach(() => {
-  Object.assign(van, { camino: "codificador", reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [], juegoAlEmpezar: [], cuerposAlEmpezar: 0, avances: [], falta: false, rompe: 0, senales: [], alPintar: null, abre: 0 });
+  Object.assign(van, { camino: "codificador", reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [], tomas: [], juegoAlEmpezar: [], cuerposAlEmpezar: 0, avances: [], falta: false, rompe: 0, senales: [], alPintar: null, alAbrir: null, abre: 0, seVen: [] });
   conLienzosDePrueba();
   vi.stubGlobal("Image", class { decode = async (): Promise<void> => undefined; });
   vi.stubGlobal("performance", { now: () => van.reloj });
@@ -70,6 +71,23 @@ afterEach(() => vi.unstubAllGlobals());
 const sorteo = (ganan = 1): SorteoDelVideo => ({
   idioma: "es", evento: "", participantes: Array.from({ length: 8 }, (_, i) => `Persona ${"abcdefgh"[i]}`), ganaron: Array.from({ length: ganan }, (_, persona) => ({ persona, premio: "Polera" })),
   juego: "race", ronda: { round: 7, signature: "", randomness: "00c0ffee" }, enlace: "https://example.org/c/1", oficial: true,
+});
+
+it("la ruleta con varios premios en el mismo juego termina con la rueda entera, y con uno, de cerca", async () => {
+  const termina = async (s: SorteoDelVideo): Promise<number> => {
+    van.tomas = [];
+    await armarVideo({ ...s, juego: "wheel" }, { juego: "siempre" });
+    return van.tomas.at(-1)?.cuadro ?? 0;
+  };
+  expect(await termina(sorteo(3))).toBeGreaterThan(2);
+  expect(await termina(sorteo(1))).toBeLessThan(1.5);
+  // Con los premios de a uno, ese juego coronó a una sola persona.
+  expect(await termina({ ...sorteo(3), seJugo: { ganan: [1], afuera: [0] } })).toBeLessThan(1.5);
+});
+
+it("al sonido se le dice cuánta gente se ve: quien está dos veces en la lista se ve una sola", async () => {
+  await armarVideo({ ...sorteo(), participantes: ["Ana", "Beto", "Ana"] }, { juego: "nunca" });
+  expect(van.seVen).toEqual([2]);
 });
 
 describe("al grabar en vivo", () => {
@@ -136,6 +154,42 @@ describe("en el camino de siempre", () => {
     expect((await armarVideo(sorteo(), {})).medio).toBe("micro");
     van.tarda = 10;
     expect((await armarVideo(sorteo(), {})).medio).toBe("juego");
+  });
+
+  it("si con el juego la espera pasaría de 40 segundos, va el micro: cuenta lo que ya pasó y todo lo que falta dibujar", async () => {
+    // Cada cuadro entra por poco, pero son 465.
+    van.tarda = 88;
+    expect((await armarVideo(sorteo(), {})).medio).toBe("micro");
+    van.tarda = 10;
+    van.abre = 37_000;
+    expect((await armarVideo(sorteo(), {})).medio).toBe("micro");
+    van.abre = 30_000;
+    expect((await armarVideo(sorteo(), {})).medio).toBe("juego");
+  });
+
+  it("irse a otra aplicación mientras se abre o se mide no cuenta: ni va liviano ni pierde el juego", async () => {
+    const oyen = new Set<() => void>();
+    Object.assign(document, { addEventListener: (_: string, f: () => void) => oyen.add(f), removeEventListener: (_: string, f: () => void) => oyen.delete(f) });
+    const pasa = (hidden: boolean): void => { Object.assign(document, { hidden }); for (const f of [...oyen]) f(); };
+    van.tarda = 10;
+    // En medio de la medida: el cuadro de ese rato tardó dos minutos, pero no por el aparato.
+    let pintados = 0;
+    van.alPintar = () => {
+      if (++pintados !== 4) return;
+      pasa(true);
+      van.reloj += 120_000;
+      setTimeout(() => pasa(false), 0);
+    };
+    expect([(await armarVideo(sorteo(), {})).medio, van.aliviado]).toEqual(["juego", 0]);
+    // Mientras baja y se abre el juego.
+    van.alPintar = null;
+    van.alAbrir = () => {
+      pasa(true);
+      van.reloj += 120_000;
+      pasa(false);
+    };
+    expect([(await armarVideo(sorteo(), {})).medio, van.aliviado]).toEqual(["juego", 0]);
+    expect(oyen.size).toBe(0);
   });
 
   it("si un intento falla, la barra no vuelve para atrás y lo que quedó andando se corta", async () => {

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { conGratisMes, fechaDeLosTerminos, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { DIA_DEL_VIDEO } from "./video-desde";
 import { DIA_DEL_EVENTO_COMO_UNO, EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
@@ -25,22 +26,23 @@ describe("la hora desde la que un evento entero cuenta como uno", () => {
     expect(readFileSync(f, "utf8")).toContain(`${DIA} a las ${HORA} de Bolivia`);
   });
 
-  it("los Términos valen desde ese día y lo dicen primero, con la regla escrita, en los dos idiomas", () => {
+  it("los Términos dicen ese día, después de lo que se sumó más tarde, con la regla escrita, en los dos idiomas", () => {
     const en = enBolivia({ day: "numeric", month: "long", year: "numeric" }, "en-US");
     expect(fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO)).toEqual({ es: DIA, en });
+    const video = fechaDeLosTerminos(DIA_DEL_VIDEO) as { es: string; en: string };
     const primera = {
-      es: `Vigentes desde el ${DIA}, cuando sumamos el evento entero que cuenta como uno solo. El `,
-      en: `In effect since ${en}, when we added whole events that count as one. On `,
+      es: `Vigentes desde el ${video.es}, cuando sumamos el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El ${DIA} habíamos sumado el evento entero que cuenta como uno solo. El `,
+      en: `In effect since ${video.en}, when we added the video of each draw and having your browser remember which game it was shown with. On ${en} we had added whole events that count as one. On `,
     };
     const html = readFileSync("terminos.html", "utf8");
     const fuente = readFileSync("src/i18n.ts", "utf8");
     for (const l of ["es", "en"] as const) {
       // La misma frase que arma el sitio cuando se suma otra cosa, en cada lugar donde está escrita.
-      expect(vigenciaDeLosTerminos(l, [{ sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO }, { sumado: "errores", fecha: "2026-12-16" }]).startsWith(primera[l]), l).toBe(true);
+      expect(vigenciaDeLosTerminos(l, [{ sumado: "video", fecha: DIA_DEL_VIDEO }, { sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO }, { sumado: "errores", fecha: "2026-12-16" }]).startsWith(primera[l]), l).toBe(true);
       expect(String(TEXTOS_MODO_OFICIAL[l].tmMore4).startsWith(primera[l]), l).toBe(true);
       expect(fuente, l).toContain(`tmMore4: "${primera[l]}`);
       expect(String(T[l].tmUnoA).startsWith(l === "es" ? `Desde el ${DIA}, un evento es` : `Since ${en}, an event is`), l).toBe(true);
-      // Con el gratis por mes prendido, lo de esta fecha sigue primero.
+      // Con el gratis por mes prendido, eso sigue primero.
       expect(conGratisMes(String(TEXTOS_MODO_OFICIAL[l].tmMore4), l, 5).startsWith(primera[l]), l).toBe(true);
     }
     expect(html).toContain(`<li data-i="tmMore4">${primera.es}`);

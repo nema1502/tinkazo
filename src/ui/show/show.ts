@@ -32,7 +32,6 @@ import { premioSellado } from "../juego-por-premio";
 import { alTocarAusente, botonAusente } from "../resultado-ganadores";
 import { claveDelSello, sinSelloAhora } from "../sin-sello-textos";
 import { marcarSiguienteEnGrande } from "../siguiente-en-grande";
-import { bajarElVideo, hayVideo, type ModuloDelVideo } from "../video/puerta";
 import { pasarEnCuadritos } from "./cuadritos";
 import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
 import { esQuienMira, ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
@@ -745,7 +744,6 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
       // En un Amigo secreto, Más trae una sola cosa: va a la vista.
       const fila = $("again-acciones"), mas = c.raiz.classList.contains("sg-amigo") ? null : $("mas-resultado"), dentro = mas?.querySelector<HTMLElement>(".row") ?? null;
       traer(c, abajo, [fila]);
-      ponerElVideo(c);
       if (r.noEsta && c.raiz.classList.contains("sg-gano")) abajo.append(botonNoEsta(r.recien, r.noEsta));
       if (!mas) traer(c, abajo, [$("btn-whatsapp")]);
       if (mas && dentro) {
@@ -794,9 +792,9 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
   abajo.addEventListener("click", antes, true);
 }
 
-/** Pagar, ¿Quién falta?, el Amigo secreto, el QR agrandado y el aviso de Compartir se usan recién con el resultado a la vista: bajan con la página quieta, como lo del video, y no pesan en el show. */
-let resto: [typeof import("./pagar"), typeof import("./quien-falta"), unknown] | null = null;
-const prepararElResto = async (): Promise<NonNullable<typeof resto>> => (resto = await conTodosSusEstilos(Promise.all([import("./pagar"), import("./quien-falta"), import("./despues.css")])));
+/** Pagar, ¿Quién falta?, el Amigo secreto, el QR agrandado y el aviso de Compartir se usan recién con el resultado a la vista: bajan con la página quieta, y no pesan en el show. */
+let resto: [typeof import("./pagar"), typeof import("./quien-falta"), unknown, unknown] | null = null;
+const prepararElResto = async (): Promise<NonNullable<typeof resto>> => (resto = await conTodosSusEstilos(Promise.all([import("./pagar"), import("./quien-falta"), import("./despues.css"), import.meta.env.VITE_VIDEO_DESCARGA === "0" ? null : import("../video/en-el-show.css")])));
 /**
  * Con lo ya bajado sale en el mismo paso que los demás botones. Si no baja (red floja), queda lo de `sin`, que devuelve con qué sacarlo, y
  * se pide una vez más cuando vuelve la red o al abrir Más.
@@ -834,35 +832,6 @@ function caminoAPagar(c: Capa, mas: HTMLElement): () => void {
   });
   if (caja && caja.style.display !== "none") mas.prepend(b);
   return () => b.remove();
-}
-
-interface LoDelVideo {
-  m: ModuloDelVideo;
-  draw: Pick<typeof import("../draw"), "videosDeAhora" | "shareProof">;
-}
-/** Lo del video ya bajado, en un aparato que lo puede armar. */
-let video: LoDelVideo | null = null;
-async function prepararElVideo(): Promise<LoDelVideo | null> {
-  if (!import.meta.env.VITE_VIDEO_DESCARGA || !hayVideo()) return null;
-  const [m, draw] = await Promise.all([bajarElVideo(), import("../draw")]);
-  return (video = m && (await m.sePuede()) ? { m, draw } : null);
-}
-
-/**
- * Video, al lado de Compartir (#748), cuando ya no queda nada por ver. Si el aparato no lo puede armar, no aparece. Con todo bajado
- * sale en el mismo paso que los demás: un botón que llega después los corre abajo del dedo.
- */
-function ponerElVideo(c: Capa): void {
-  const compartir = $("btn-proof");
-  if (!import.meta.env.VITE_VIDEO_DESCARGA || !hayVideo() || !seOfrece(compartir)) return;
-  const poner = ({ m, draw }: LoDelVideo): void => {
-    if (!draw.videosDeAhora(m).length || !c.raiz.isConnected || !c.raiz.contains(compartir)) return;
-    const b = m.botonDelVideo(() => draw.shareProof("video"));
-    compartir.after(b);
-    c.soltar.push(() => b.remove());
-  };
-  if (video) return poner(video);
-  void prepararElVideo().then((v) => v && poner(v)).catch(() => undefined);
 }
 
 /** Cerrar, el logo de quien organiza, la línea de la grabación, el teclado y la pantalla completa: igual en las dos escenas. */
@@ -1057,8 +1026,6 @@ export function montarElShow(): void {
       if (!conMundo()) capa?.cerrar(capa.conResultado);
     }).observe(document.body, { attributes: true, attributeFilter: ["data-mundo"] });
   }
-  // Lo del video baja con la página quieta, para salir junto con los otros botones cuando termine el sorteo.
-  void prepararElVideo().catch(() => undefined);
   void prepararElResto().catch(() => undefined);
   ponerCaraDelShow({
     // En un juego en 3D, sin los retratos va su contorno: la figura de cuadritos no puede estar al lado de un muñeco.

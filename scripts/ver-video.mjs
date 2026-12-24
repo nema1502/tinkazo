@@ -4,7 +4,7 @@
  *   node scripts/ver-video.mjs --juego race --gente 12 [--ganan 1] [--lang es] [--formas vertical,horizontal] [--salida .video]
  *     [--medio siempre|puede|nunca] [--nombre "..."] [--nombres "a,b"] [--premios "a,b"] [--evento "..."] [--semilla 7] [--prueba 1] [--enlace ...] [--repetir 1]
  *
- * Deja en la carpeta de salida, por cada forma, el MP4 y una hoja con doce cuadros. Construye la página de muestra
+ * Deja en la carpeta de salida, por cada forma, el MP4 y una hoja con doce cuadros (`--hoja 24` pone más). Construye la página de muestra
  * (`muestras/video.html`) como se construye el sitio y la sirve con la misma política de contenido de producción, así que también
  * comprueba que el juego se pueda volver a jugar con ella. `--medio siempre`, lo normal acá, dibuja el juego en 3D aunque la máquina no
  * tenga placa de video: tarda más y sale igual. Para medir de verdad cuánto tarda, `--medio puede` en una máquina con placa y
@@ -39,6 +39,8 @@ const conTope = (p, ms, paso) => { let t; return Promise.race([p, new Promise((_
 
 mkdirSync(salida, { recursive: true });
 if (arg("armado", "si") !== "no") {
+  // Con la cara nueva, como el sitio: sin ella, los juegos dibujan emblemas donde la gente ve personas.
+  process.env.VITE_MUNDO ??= "1";
   await build({ root: raiz, configFile: false, logLevel: "warn", worker: { format: "es" }, build: { outDir: armado, emptyOutDir: true, target: "es2022", reportCompressedSize: false, rollupOptions: { input: join(raiz, "muestras/video.html") } } });
 }
 const vercel = JSON.parse(readFileSync(join(raiz, "vercel.json"), "utf8"));
@@ -59,7 +61,7 @@ try {
     const m = await conTope(p.eval(`muestraVideo.armar({ huellas: ${repetir} })`), minutos * 60_000, "armar el video"), archivo = Buffer.from(await p.eval("muestraVideo.enTexto()"), "base64");
     const ruta = join(salida, `${nombre}-${forma}`);
     writeFileSync(`${ruta}.mp4`, archivo);
-    writeFileSync(`${ruta}-hoja.png`, Buffer.from((await conTope(p.eval(`muestraVideo.hoja(12, ${forma === "vertical" ? 6 : 4}, ${forma === "vertical" ? 300 : 480})`), 60_000, "la hoja")).split(",")[1], "base64"));
+    writeFileSync(`${ruta}-hoja.png`, Buffer.from((await conTope(p.eval(`muestraVideo.hoja(${Number(arg("hoja", 12))}, ${forma === "vertical" ? 6 : 4}, ${forma === "vertical" ? 300 : 480})`), 60_000, "la hoja")).split(",")[1], "base64"));
     for (const s of arg("cuadros", "").split(",").filter(Boolean)) writeFileSync(`${ruta}-${s}.png`, Buffer.from((await conTope(p.eval(`muestraVideo.cuadro(${Number(s)})`), 60_000, "un cuadro")).split(",")[1], "base64"));
 
     if (arg("frenar")) await p.send("Emulation.setCPUThrottlingRate", { rate: 1 });

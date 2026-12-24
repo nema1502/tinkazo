@@ -268,6 +268,7 @@ describe("el sitio", () => {
       'ui/ficha.ts import("./vitrina/vitrina"',
       'ui/logo-ficha.ts import("./logo-ventana"',
       'ui/sala.ts import("../juntos/mundo/pantalla"',
+      'ui/video/en-las-paginas.ts import("../compartir"',
       "ui/wallet-ui.ts carga",
       'ui/wallet-ui.ts import("../ingreso/cuenta"',
       'ui/wallet-ui.ts import("./account"',

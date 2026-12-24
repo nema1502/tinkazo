@@ -655,7 +655,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
 | `VITE_NOMBRES` | apagada, solo con `1` | `1` | Un enlace puede llevar el nombre del evento (`tinkazo.app/devfest`) y quien organiza ve cuántos ya entraron (#535, #751). Va después del servicio de enlaces: ver Los nombres de los enlaces. Prendida desde el 23 de diciembre de 2026 (`banderas.json` del sitio publicado, leído ese día) |
-| `VITE_VIDEO_DESCARGA` | apagada, solo con `1` o `enlace` | `sin definir` | La descarga del video del sorteo ([video.md](video.md)). Con `enlace` lo ve solo quien abre el sitio con `?video=1`. Prendida suma al armado el cuarto donde el juego se vuelve a jugar |
+| `VITE_VIDEO_DESCARGA` | prendida, solo `0` la apaga | `sin definir` | Ver el video, al lado de Compartir ([video.md](video.md)). Con `0` el armado no trae nada del video. Con `enlace` viaja y lo ve solo quien abre el sitio con `?video=1`. Otro valor frena el armado |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
 | `VITE_PAGOS` | apagada, solo con `1` | `1` | Pagar premio y el panel de ganadores |
 | `VITE_PAGOS_ACTIVO` | el USDC de prueba de Circle | `sin definir` | El activo de los premios en testnet |

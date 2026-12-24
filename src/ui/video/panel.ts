@@ -1,3 +1,4 @@
+import "../../premios-vivos/premios-vivos.css";
 import "./video.css";
 import { textos } from "../../idioma";
 import { figuraSvg } from "../../personajes/svg";
@@ -141,7 +142,9 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
     const todos = primero.sorteo.participantes, deTodos = nombresCortos(todos);
     const cortos = posibles.map((v) => (v.todos ? "" : (deTodos[todos.indexOf(v.quienes[0]?.nombre ?? "")] ?? v.quienes[0]?.nombre ?? "")));
     grupo(cuales, "cuales", posibles.map((v, i) => {
-      const b = boton("vd-cual", v.todos ? "equipos" : "", v.todos ? tv("todos") : (cortos[i] ?? "")), [quien] = v.quienes;
+      const [quien] = v.quienes, corto = cortos[i] ?? "", otraVezElla = corto !== "" && cortos.indexOf(corto) !== cortos.lastIndexOf(corto);
+      // Quien ganó dos premios tiene dos botones: los distingue el premio.
+      const b = boton("vd-cual", v.todos ? "equipos" : "", v.todos ? tv("todos") : otraVezElla && quien?.premio ? `${corto}, ${quien.premio}` : corto);
       if (!v.todos && quien) {
         const cara = nodo("i", "vd-cara");
         cara.setAttribute("aria-hidden", "true");
@@ -185,7 +188,9 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
     b.addEventListener("click", () => alTocar(b));
     return b;
   };
-  const archivoDe = (blob: Blob): File => new File([blob], `${listo?.archivo ?? "tinkazo"}-video${forma === "horizontal" ? "-horizontal" : ""}.mp4`, { type: "video/mp4" });
+  /** Con varios videos, el de cada premio lleva su número: en la carpeta de descargas se tienen que distinguir. */
+  const numero = (): string => (posibles.indexOf(cual) > 0 ? `-${posibles.indexOf(cual)}` : "");
+  const archivoDe = (blob: Blob): File => new File([blob], `${listo?.archivo ?? "tinkazo"}-video${numero()}${forma === "horizontal" ? "-horizontal" : ""}.mp4`, { type: "video/mp4" });
 
   const alMandar = async (blob: Blob, b: HTMLButtonElement): Promise<void> => {
     if (ocupado || !listo) return;
@@ -377,7 +382,6 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
   // Foto o Video se ve arriba de la foto, y en ese orden se recorre con el teclado y se lee en voz alta.
   caja.insertBefore(que, caja.querySelector(".pco-foto"));
   caja.append(panel);
-  dlg.classList.add("pco-con-video");
   mostrar(p.enVideo);
   // Se abrió para el video: el foco va ahí, y no a Cerrar ni al Mandar de la foto, que quedó tapado. Si alguien ya lo movió, no.
   const foco = document.activeElement;
@@ -395,8 +399,7 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
       }
       que.remove();
       panel.remove();
-      dlg.classList.remove("pco-con-video");
-      return;
+      return p.sinVideo();
     }
     // Si se había dejado de esperar y llegó igual, el video se arma.
     sinEnlace = false;

@@ -75,7 +75,8 @@ import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } f
 import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
-import { ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
+import { ofrecerEnElShow } from "./ui/video/en-el-show";
+import { ESCENA_LISTA, ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
@@ -344,6 +345,8 @@ montarMomentos();
 if (elMundo) {
   // La pantalla del mundo. Si no llega queda la mesa, que hace todo lo mismo, y si tarda, hasta que la persona salga de ella.
   document.addEventListener(SIN_EL_MUNDO, refrescarMomentos);
+  // Con la pantalla del show puesta, Ver el video (#748) oye sus momentos y pone su botón al lado de Compartir. No baja nada.
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") document.addEventListener(ESCENA_LISTA, () => void ofrecerEnElShow(), { once: true });
   void elMundo
     .then((m) => cuandoVaElMundo(() => {
       m.montarMundo({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });

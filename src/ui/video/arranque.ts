@@ -6,34 +6,22 @@
  * nueva cuenta sus momentos. Siguiente premio y Ver de nuevo no pasan por ninguno de los
  * dos en la página de siempre: por eso cada juego que arranca lo dice acá, sea cual sea la pantalla (`playGame`, en `draw.ts`). Un
  * sorteo sellado que se retoma desde Mis sorteos también (`resumeFrozen`, en `freeze.ts`).
+ *
+ * Quien lo oye es `oir-el-arranque.ts`.
  */
 
 import { alCambiarElToqueDeSellar, seTocoSellar } from "../logo-a-tiempo";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "../toque-que-espera";
-
-const EMPIEZA = "tinkazo:juego-empieza";
-const SIEMPRE = [EMPIEZA, "tinkazo:en-marcha", "tinkazo:sellado"] as const;
-/** Los momentos de la escena en que ya hay otro sorteo andando. */
-const MOMENTOS: readonly string[] = ["entra", "corre", "sigue"];
+import { EMPIEZA } from "./oir-el-arranque";
 
 /** Un juego va a empezar, en la pantalla que sea, o vuelve la espera de uno ya sellado. */
 export const avisarQueEmpiezaElJuego = (): void => void document.dispatchEvent(new Event(EMPIEZA));
 
-/** Llama a `fn` cada vez que arranca otro sorteo. Devuelve con qué dejar de oír. */
-export function alArrancarOtroSorteo(fn: () => void): () => void {
-  const alShow = (e: Event): void => {
-    if (MOMENTOS.includes((e as CustomEvent<{ momento: string }>).detail.momento)) fn();
-  };
-  // El toque de Sellar, también si todavía espera lo de la llave para seguir solo.
+// El toque de Sellar, también si todavía espera lo de la llave para seguir solo.
+if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") {
   const alTocarSellar = (): void => {
-    if (seTocoSellar() || hayToqueQueEspera()) fn();
+    if (seTocoSellar() || hayToqueQueEspera()) avisarQueEmpiezaElJuego();
   };
-  const dejar = [alCambiarElToqueDeSellar(alTocarSellar), alCambiarLaEsperaDelToque(alTocarSellar)];
-  for (const aviso of SIEMPRE) document.addEventListener(aviso, fn);
-  document.addEventListener("tinkazo:show", alShow);
-  return () => {
-    for (const x of dejar) x();
-    for (const aviso of SIEMPRE) document.removeEventListener(aviso, fn);
-    document.removeEventListener("tinkazo:show", alShow);
-  };
+  alCambiarElToqueDeSellar(alTocarSellar);
+  alCambiarLaEsperaDelToque(alTocarSellar);
 }
