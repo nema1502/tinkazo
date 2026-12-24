@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { achicarLogo, base64DeBytes, blobDeLogo, MAXIMO_DEL_LOGO, medidasDeVectorial, traePlaca, type DepsDelLogo } from "./logo";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { achicarLogo, base64DeBytes, blobDeLogo, logoConPlaca, MAXIMO_DEL_LOGO, medidasDeVectorial, traePlaca, type DepsDelLogo } from "./logo";
 
 interface Dibujo {
   ancho: number;
@@ -106,6 +106,41 @@ describe("traePlaca", () => {
       () => NOCHE,
       (x: number, y: number) => (y === 5 && x > 4 && x < 15 ? NOCHE : NADA),
     ]) expect(traePlaca(logo(como))).toBe(false);
+  });
+});
+
+describe("logoConPlaca", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Un navegador con un logo de esas medidas: su placa de noche con las puntas redondas o, `lleno`, un rectángulo entero. Lo achica como uno de verdad: cada píxel es el promedio de los que junta. */
+  function navegadorCon(W: number, H: number, lleno = false): void {
+    const r = Math.round((Math.min(W, H) / 1.28) * 0.18);
+    const pinta = (x: number, y: number): number => {
+      const dx = Math.max(r - x - 0.5, x + 0.5 - (W - r), 0), dy = Math.max(r - y - 0.5, y + 0.5 - (H - r), 0);
+      return lleno || dx * dx + dy * dy <= r * r ? 255 : 0;
+    };
+    vi.stubGlobal("Image", class { src = ""; naturalWidth = W; naturalHeight = H; decode = async (): Promise<void> => undefined; });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({
+      drawImage: () => undefined,
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          let suma = 0, cuantos = 0;
+          for (let j = Math.floor((y * H) / h); j < Math.ceil(((y + 1) * H) / h); j++) for (let i = Math.floor((x * W) / w); i < Math.ceil(((x + 1) * W) / w); i++, cuantos++) suma += pinta(i, j);
+          data.set([23, 17, 38, Math.round(suma / cuantos)], (y * w + x) * 4);
+        }
+        return { data, width: w, height: h };
+      },
+    }) }) });
+  }
+
+  it("la nota también en un logo muy ancho: leído en chico, su punta redonda no llegaba a un píxel y volvía a ofrecerle el fondo blanco", async () => {
+    for (const [W, H] of [[540, 73], [512, 104], [330, 330], [96, 570]] as const) {
+      navegadorCon(W, H);
+      expect(await logoConPlaca({ tipo: "image/png", datos: "" }), `${W}x${H}`).toBe(true);
+      navegadorCon(W, H, true);
+      expect(await logoConPlaca({ tipo: "image/png", datos: "" }), `${W}x${H}, sin placa`).toBe(false);
+    }
   });
 });
 

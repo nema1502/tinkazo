@@ -46,6 +46,8 @@ export interface DatosDeGano {
   readonly entre: string;
   /** Cuánto ocupa desde abajo lo que la página pone encima, si ya lo midió. Sin esto, lo que reserva `disposicion.ts`. */
   readonly abajo?: number;
+  /** Lo que ocupa arriba la muesca del teléfono, si la página llega hasta ahí. */
+  readonly muesca?: number;
   /** Cómo está la pantalla, si la escena ocupa solo una parte. Sin decirlo, sale de sus medidas. */
   readonly retrato?: boolean;
   /** La fiesta sigue en el mundo del juego. */
@@ -56,7 +58,7 @@ export interface DatosDeGano {
 
 /** Dónde va cada cosa, con todo lo que ocupa lugar: la escena y quien quiera saber hasta dónde llega la placa. */
 export const dondeVa = (d: DatosDeGano, W: number, H: number, medir: Medir): Disposicion =>
-  disponer({ nombre: d.nombre, conQr: d.conQr, pie: d.entre, ejemplo: d.ejemplo, retrato: d.retrato, abajo: d.abajo, titular: d.titular, logo: d.logo === true, enElMundo: d.enElMundo, premio: d.premio && { rotulo: d.rotulo, nombre: d.premio.nombre, cual: d.cual } }, W, H, medir);
+  disponer({ ...d, pie: d.entre, premio: d.premio && { rotulo: d.rotulo, nombre: d.premio.nombre, cual: d.cual } }, W, H, medir);
 
 /** Los segundos de cada momento, desde el golpe. El nombre se lee entero antes de los siete décimos, como el cartel de antes. */
 export const MOMENTOS = { abre: 0.36, letras: 0.1, nombre: 0.62, salta: 0.36, crece: 0.74, brazos: 0.94, premio: 1.3, baila: 1.36 } as const;

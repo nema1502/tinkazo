@@ -153,14 +153,14 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
 /** El lado del lienzo donde se lee un logo para decidir su placa: alcanza para ver sus píxeles y no traba nada. */
 const LADO_DE_LECTURA = 64;
 
-/** Los píxeles de un logo, en chico. Null si no se puede leer. */
-async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }): Promise<ImageData | null> {
+/** Los píxeles de un logo, en chico salvo que se pida otro lado. Null si no se puede leer. */
+async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado = LADO_DE_LECTURA): Promise<ImageData | null> {
   const imagen = new Image();
   imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
   await imagen.decode();
   const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
   if (!(mayor > 0)) return null;
-  const e = Math.min(1, LADO_DE_LECTURA / mayor);
+  const e = Math.min(1, lado / mayor);
   const lienzo = document.createElement("canvas");
   lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
   lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
@@ -188,4 +188,5 @@ export function traePlaca({ data, width, height }: Pick<ImageData, "data" | "wid
   const esDeNoche = (p: number[]): boolean => (p[3] ?? 0) > 230 && noche.every((v, i) => Math.abs(v - (p[i] ?? 0)) < 16);
   return (en(0, 0)[3] ?? 255) < 128 && esDeNoche(en(width >> 1, 0)) && esDeNoche(en(0, height >> 1));
 }
-export const logoConPlaca = (logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> => pixelesDe(logo).then((p) => p !== null && traePlaca(p), () => false);
+/** Se mira a tamaño real: en chico, a uno muy ancho la punta redonda le quedaba en un solo píxel y no se notaba. Los guardados miden menos de 700. */
+export const logoConPlaca = (logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> => pixelesDe(logo, 1_024).then((p) => p !== null && traePlaca(p), () => false);

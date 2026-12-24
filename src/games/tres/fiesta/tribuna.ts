@@ -65,7 +65,7 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     const y = fila ? Math.max(0, medio + (visto - medio) / f + z * sube) : 0;
     visto = medio + (y - medio - z * sube) * f;
     // Uno, dos o tres con un hueco a cada lado, parados sobre la cabeza de alguien del podio, quedan solos en lo alto: esos lugares no se usan.
-    // En un celular parado, donde no hay lugar a los costados, atrás es el único que hay: sin esos, con seis o siete personas todas salían a la mitad.
+    // Salvo en un celular parado, con uno que gana y poca gente: a los costados no hay lugar, y sin esos, con seis o siete todas salían a la mitad.
     const faltan = n - lugares.length, enMedio = (x: number): boolean => Math.abs(x) < BRAZOS + cada / 2, delPodio = Math.max(...podio.map((p) => Math.abs(p.x))) + BRAZOS + cada / 2;
     const sueltos = (van: readonly number[]): number[] => {
       const grupos: number[][] = [];
@@ -77,7 +77,7 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
       return grupos.find((g) => g.length < 4 && g.every((x) => Math.abs(x) < delPodio)) ?? [];
     };
     let quedan = xs, van = xs.slice(0, faltan);
-    for (let s = sueltos(van); podio.length < 4 && s.length && xs.some((x) => Math.abs(x) >= delPodio); s = sueltos(van)) {
+    for (let s = sueltos(van); podio.length < 4 && s.length && (podio.length > 1 || n > 7 || xs.some((x) => Math.abs(x) >= delPodio)); s = sueltos(van)) {
       const fuera = s;
       quedan = quedan.filter((x) => !fuera.includes(x));
       van = quedan.slice(0, faltan);

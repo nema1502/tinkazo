@@ -60,7 +60,7 @@ body[data-mundo] #st-sound::first-letter { text-transform: uppercase; }
 body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-family: var(--sg-letra); font-weight: 800; letter-spacing: -.015em; }
 
 /* ---------- La escena ---------- */
-body[data-mundo] :is(.sala.sg, #_#_) { z-index: 62; display: block; padding: 0; overflow: hidden; background: none; color: var(--sg-tinta); font-family: var(--sg-letra); outline: none; cursor: default; user-select: none; -webkit-user-select: none; }
+body[data-mundo] :is(.sala.sg, #_#_) { z-index: 62; display: block; padding: env(safe-area-inset-top, 0px) 0 0; overflow: hidden; background: none; color: var(--sg-tinta); font-family: var(--sg-letra); outline: none; cursor: default; user-select: none; -webkit-user-select: none; }
 body[data-mundo] :is(.sg.sg-lista.sg-gano, #_#_) { background: var(--sg-noche); }
 .sg { --ico-lado: max(22px, calc(var(--sg-alto, 56px) * .34)); }
 /* La fiesta sigue en el mundo del juego, en su mismo lienzo: lo que iba encima de él se va con el golpe. */

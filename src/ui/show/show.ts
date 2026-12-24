@@ -360,7 +360,7 @@ function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolp
     pintar(Math.max(0, t));
   };
   c.medir = () => {
-    const W = innerWidth, H = innerHeight - c.hueco, d = { ...datos(), retrato: esRetrato(W, innerHeight), enElMundo: mundo !== null };
+    const W = innerWidth, H = innerHeight - c.hueco, d = { ...datos(), retrato: esRetrato(W, innerHeight), enElMundo: mundo !== null, muesca: parseFloat(getComputedStyle(c.raiz).paddingTop) || 0 };
     dpr = nitidez(W, H, window.devicePixelRatio);
     // La placa se pudo mover: se vuelve a anotar dónde quedó.
     anotado = false;

@@ -210,7 +210,8 @@ describe("de lejos se lee quién ganó", () => {
   it("en la de una campaña lo más grande es el premio, también al lado de una marca corta", () => {
     const base = Object.values(casosDeCampana("es", EXTRAS))[0];
     if (!base) throw new Error("sin casos");
-    for (const nombre of ["Alcancía Andina", "Cooperativa de Ahorro Jesús Nazareno Sur"]) for (const premio of ["40 dólares digitales", "10 premios de 1.000 dólares digitales", "Una bicicleta", "Un curso completo de fotografía digital", "Dos entradas para el concierto", "Una canasta familiar"]) {
+    const largos = ["Una cena para dos personas en el restaurante La Casona", "Un año de café gratis en cualquiera de nuestras sucursales, para 3 personas", "Un fin de semana para dos personas con desayuno y paseo en bote incluidos"];
+    for (const nombre of ["Kusi", "Alcancía Andina", "Cooperativa de Ahorro Jesús Nazareno Sur"]) for (const premio of [...largos, "40 dólares digitales", "10 premios de 1.000 dólares digitales", "Una bicicleta", "Un curso completo de fotografía digital", "Dos entradas para el concierto", "Una canasta familiar"]) {
       const f = { ...base, premio, empresa: { nombre, color: colorDeLaMarca(base.empresa.color) } };
       for (const p of [planCampanaCuadrada(medir, f), planCampanaVertical(medir, f)]) expect(mayor(p, "premio"), `${nombre}: ${premio}`).toBeGreaterThan(mayor(p, "marca"));
     }

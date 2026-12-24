@@ -106,6 +106,17 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     }
   });
 
+  it("en un teléfono con muesca, Cerrar y el QR empiezan más abajo y la gente también: les tapaban la cara", () => {
+    for (const [W, H, muesca] of [[375, 812, 47], [390, 844, 47], [393, 852, 59], [402, 874, 62], [440, 956, 62]] as const) {
+      const de = (o: object) => disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true, premio: { rotulo: "Se lleva", nombre: "Bici", cual: "" }, ...o }, W, H, medir), con = de({ muesca }), sin = de({});
+      expect(con.tarima.y, `Cerrar en ${W}x${H}`).toBeGreaterThanOrEqual(muesca + 48);
+      expect(con.esquina!.h, `el QR en ${W}x${H}`).toBeGreaterThan(muesca + 92 * con.escala);
+      expect(con.esquina!.w).toBe(sin.esquina!.w);
+      // Sin muesca, o con una que no llega a los botones, nada se mueve.
+      for (const poca of [0, 12]) expect(de({ muesca: poca })).toEqual(sin);
+    }
+  });
+
   it("un nombre común se lee desde el fondo de la sala: más grande que el cartel de antes", () => {
     for (const [, W, H] of PANTALLAS.slice(7)) {
       const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true }, W, H, medir);

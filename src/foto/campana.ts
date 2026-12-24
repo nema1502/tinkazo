@@ -80,6 +80,9 @@ function escena(f: FotoDeCampana, x0: number, x1: number, techo: number, base: n
   return ponerGente([{ nombre: LEVANTA, premio: f.premio }], { x0, x1, techo, base }, "claro");
 }
 
+/** Hasta qué tamaño puede ir la marca: siempre un poco menos que el premio, que es lo que se lee de lejos. Con uno de muchas letras, el premio se achica y ella con él. */
+const topeDeLaMarca = (medio: readonly Pieza[], tope: number): number => Math.min(tope, ...medio.flatMap((p) => (p.tipo === "texto" && p.que === "premio" ? [p.tam - 4] : [])));
+
 /** La de la campaña para el chat. */
 export function planCampanaCuadrada(medir: Medidor, f: FotoDeCampana): Plan {
   const M = 72, W = LADO - 2 * M, BANDA = 204, FRANJA = 176;
@@ -87,16 +90,17 @@ export function planCampanaCuadrada(medir: Medidor, f: FotoDeCampana): Plan {
   const donde = lugar(medir, f.lugar, M, W, 0, 92, 56, COLOR.crema);
   // El lugar y la marca Tinkazo, juntos en el medio de la banda.
   const MARCA = 40, aire = 22, arriba = Math.round(piso + (BANDA - donde.alto - aire - MARCA * 0.74) / 2);
+  const medio = centro(medir, f, M, corto ? 560 : W, FRANJA + 36, piso - 40, { premio: corto ? 120 : 170, horas: 52 }, color);
   return {
     w: LADO,
     h: LADO,
     piezas: [
       { tipo: "caja", x: 0, y: 0, w: LADO, h: LADO, color: f.empresa.color },
       { tipo: "rayos", x: 840, y: 560, color: COLOR.blanco },
-      // Al lado de la persona el premio va más chico, y la marca también: lo más grande es siempre el premio.
-      ...franjaDeLaMarca(medir, f.empresa, LADO, FRANJA, M, 120, corto ? 60 : 78),
+      // Al lado de la persona el premio va más chico, y la marca también.
+      ...franjaDeLaMarca(medir, f.empresa, LADO, FRANJA, M, 120, topeDeLaMarca(medio, corto ? 60 : 78)),
       ...(corto ? escena(f, 600, LADO, FRANJA + 24, piso) : []),
-      ...centro(medir, f, M, corto ? 560 : W, FRANJA + 36, piso - 40, { premio: corto ? 120 : 170, horas: 52 }, color),
+      ...medio,
       { tipo: "caja", x: 0, y: piso, w: LADO, h: BANDA, color: COLOR.noche },
       ...lugar(medir, f.lugar, M, W, arriba, 92, 56, COLOR.crema).piezas,
       ...tinkazo(medir, M, Math.round(arriba + donde.alto + aire + MARCA * 0.74), MARCA, COLOR.crema, COLOR.rosa),
@@ -111,16 +115,16 @@ export function planCampanaVertical(medir: Medidor, f: FotoDeCampana): Plan {
   const donde = lugar(medir, f.lugar, M, W, abajo, 120, 60, color);
   const y = Math.round(abajo + donde.alto + 26);
   // El premio es lo que se lee desde lejos, más grande que la marca: con uno de muchas letras, quien lo levanta le deja un renglón más.
-  const piso = f.premio.length <= 24 ? 960 : 880;
+  const piso = f.premio.length <= 24 ? 960 : 880, medio = centro(medir, f, M, W, piso, 1430, { premio: 120, horas: 52 }, color);
   return {
     w: LADO,
     h: ALTO,
     piezas: [
       { tipo: "caja", x: 0, y: 0, w: LADO, h: ALTO, color: f.empresa.color },
       { tipo: "rayos", x: LADO / 2, y: 690, color: COLOR.blanco },
-      ...marcaSobreElColor(medir, f.empresa, LADO, M, 262, 150, 72),
+      ...marcaSobreElColor(medir, f.empresa, LADO, M, 262, 150, topeDeLaMarca(medio, 72)),
       ...escena(f, 0, LADO, 350, piso),
-      ...centro(medir, f, M, W, piso, 1430, { premio: 120, horas: 52 }, color),
+      ...medio,
       ...donde.piezas,
       ...tinkazo(medir, M, y + 52, 40, color),
     ],

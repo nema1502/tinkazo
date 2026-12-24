@@ -191,6 +191,9 @@ describe("qué se dibuja en cada pantalla", () => {
     // Como en la página: quien mira los cambios es el que vuelve a vestir cuando llega.
     montarLaCara(raiz);
     expect([escenaDe(raiz)?.escena, seVe(raiz), cartel?.classList.contains("con-cara")]).toEqual([escena, [], false]);
+    // Y la llama sola: en los celulares bajos les tapaba la cara a los de al lado.
+    expect(cartel?.querySelector(":scope > .cara .cara-gente")).not.toBeNull();
+    expect(readFileSync("src/campana/cara/cara.css", "utf8")).toContain(".cmp-hero:not(.con-cara) > .cara { visibility: hidden; }");
     llega(dibujoDe("ana", "quieto"));
     await vi.waitFor(() => expect(cartel?.classList.contains("con-cara")).toBe(true));
     expect(seVe(raiz)).toEqual([dibujoDe("ana", "quieto")]);
