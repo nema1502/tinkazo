@@ -31,9 +31,9 @@ describe("las letras entran enteras", () => {
     expect(pone(despues, "body[data-mundo-despues] .mu-pocos .mu-de-que")).toMatch(porPalabra);
     expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-salio .mu-n")).toMatch(porPalabra);
     expect(pone(ventanas, ".mu-cosas button > :last-child")).toMatch(porPalabra);
-    expect(pone(show, "body[data-mundo] :is(:is(.sg-turnos, .sg-dos) .sg-dice b, #_#_)")).toMatch(porPalabra);
+    expect(pone(show, "body[data-mundo] :is(.sg-todos:not(.sg-al-pie) .sg-dice b, #_#_)")).toMatch(porPalabra);
     // La letra se mide contra la caja del nombre, en los turnos y con la lista de a dos.
-    expect(pone(show, ":is(.sg-turnos, .sg-dos) .sg-dice")).toContain("container-type: inline-size");
+    expect(pone(show, ".sg-todos:not(.sg-al-pie) .sg-dice")).toContain("container-type: inline-size");
   });
 });
 
@@ -42,7 +42,7 @@ describe("nada tapa ni parte lo que se usa", () => {
     const css = hoja("mundo/mundo.css");
     const cuando = /@media ([^{]+?) \{ body\[data-mundo-vivo\] main #sec-participants #modo-botones \.modo-op \.modo-tit \{/.exec(css)?.[1];
     expect(cuando).toBe("(min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px)");
-    const chica = /@media \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
+    const chica = /@media \(min-width: 1100px\) and \(max-width: 1439px\), \(min-width: 700px\) and \(max-width: 899px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
     expect(chica).toContain("header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }");
     expect(chica).toMatch(/header :is\(\.mu-pantalla, \.mu-detalles\) span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); \}/);
   });
@@ -81,10 +81,10 @@ describe("con el zoom al 200 % y una falla al sellar", () => {
 
 describe("con cinco premios, se ven todos y enteros", () => {
   const mundo = hoja("mundo/mundo.css"), premios = readFileSync(join(process.cwd(), "src/ui/mundo/premios.ts"), "utf8");
-  it("antes de sellar el premio va en dos renglones, y al cerrar su ventana la repisa vuelve al primero", () => {
+  it("antes de sellar el premio va en tres renglones, y al cerrar su ventana la repisa vuelve al primero", () => {
     const suyo = pone(mundo, ".mu-repisa:not(.mu-salieron) .mu-n");
     expect(suyo).toContain("white-space: normal");
-    expect(suyo).toContain("-webkit-line-clamp: 2");
+    expect(suyo).toContain("-webkit-line-clamp: 3");
     expect(premios).toContain("alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0; }");
   });
   it("el nombre de quien ganó tiene tres renglones, para que no se lea como el de otra persona", () => {
@@ -94,14 +94,16 @@ describe("con cinco premios, se ven todos y enteros", () => {
     const suyo = pone(despues, "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-n");
     expect(suyo).toContain("white-space: normal");
     expect(suyo).toContain("-webkit-line-clamp: 3");
-    expect(pone(despues, "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-de-que")).toContain("-webkit-line-clamp: 2");
+    expect(pone(despues, "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-de-que")).toContain("-webkit-line-clamp: 3");
   });
   it("en un celular corto quienes ganaron van en dos filas y la gente les deja el lugar", () => {
     const corto = despues.slice(despues.indexOf("@media (max-width: 699px) and (min-height: 481px) and (max-height: 700px) {"));
     const bloque = corto.slice(0, corto.indexOf("\n}"));
     expect(bloque).toContain("flex-wrap: wrap");
-    expect(bloque).toContain(".mu-escena:has(> .mu-varios) > .mu-publico { display: none; }");
-    expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-de-que")).toContain("-webkit-line-clamp: 2");
+    const bajo = despues.slice(despues.indexOf("@media (max-height: 700px) and (max-width: 699px), (max-height: 620px) {"));
+    expect(bajo.slice(0, bajo.indexOf("\n}"))).toContain("body[data-mundo-salio] .mu-publico { display: none; }");
+    // El premio también entra entero: Entrada doble al cine salía cortado con diez.
+    for (const cuales of ["body[data-mundo-despues] .mu-varios", "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios)"]) expect(pone(despues, `${cuales} .mu-de-que`)).toContain("-webkit-line-clamp: 3");
   });
   it("la tecla que sigue lee el premio entero en el celular: hasta tres renglones", () => {
     const celular = despues.slice(despues.indexOf("@media (max-width: 699px) {"));

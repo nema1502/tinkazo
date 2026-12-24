@@ -208,7 +208,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       if (li) describirCon(renglon?.querySelector("input") as HTMLInputElement, li.id, !!suyo);
     });
     // Afuera va corto: es una línea sobre el lugar.
-    dejarDicho([publico, hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
+    dejarDicho([publico, libres ? document.getElementById("prize-corto")?.dataset.sinNombre : "", hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
   }
   quitar.addEventListener("click", () => {
     sacarLosQueEsperan();
@@ -216,9 +216,9 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
     decirLoQueFalta();
     ventana.caja.querySelector<HTMLElement>(":scope > .mu-tecla")?.focus({ preventScroll: true });
   }, en);
-  // La línea de siempre cambia sola, un momento después de escribir el premio o la lista.
+  // Las líneas de siempre cambian solas, un momento después de escribir el premio o la lista.
   const vigia = new MutationObserver(decirLoQueFalta);
-  for (const id of ["premio-campo", "prize-lugares"]) {
+  for (const id of ["premio-campo", "prize-lugares", "prize-corto"]) {
     const campos = document.getElementById(id);
     if (campos) vigia.observe(campos, { childList: true, subtree: true, characterData: true });
   }

@@ -23,3 +23,10 @@ body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-ind
 }
 /* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
 #pagos-box { scroll-margin-top: 90px; }
+/* Con el zoom al doble los botones son más bajos: el lugar es de quien ganó y de su premio (disposicion.ts). */
+@media (max-width: 260px) and (max-height: 400px) {
+  .sg-abajo { --sg-alto: 46px; }
+  body[data-mundo] :is(.sg-abajo :is(button, a, summary):not(.row *, .sg-falta-panel *), #_#_#_#_) { min-height: 46px; padding-block: 2px; }
+  body[data-mundo] :is(.sg-abajo :is(button, summary):not(.row *, .sg-falta-panel *), #_#_#_#_)::before { display: none; }
+  body[data-mundo] :is(.sg-abajo, #_#_#_#_) { gap: 8px 6px; }
+}

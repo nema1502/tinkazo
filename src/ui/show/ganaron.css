@@ -57,23 +57,16 @@ body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) {
 .sg-bloques:not(.sg-en-lista) .sg-mayor :is(.sg-premio, em) { color: #4a3003; }
 /* No está: al pie de cada bloque. Con varias filas, o en el celular, sale al tocar a la persona, y con el teclado al llegar a ella. */
 .sg-bloques:not(.sg-en-lista) .sg-ausente { margin: auto auto 0; padding-top: 6px; }
-body[data-mundo] :is(.sg-bloques:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_) { padding: 0 12px; background: rgb(15 10 28 / .5); color: #f6efe2; box-shadow: none; font-size: 16px; }
+body[data-mundo] :is(.sg-bloques:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_) { padding: 0 8px; background: rgb(15 10 28 / .5); color: #f6efe2; box-shadow: none; font-size: 16px; }
 .sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) { position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 50%; margin: 0; padding: 0; translate: -50% 0; border-radius: 14px; }
 .sg-varias-filas:not(.sg-en-lista) li:not(.sg-tocado, :focus-within) .sg-ausente { opacity: 0; pointer-events: none; }
 body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.ausente-q)) button, #_#_#_) { background: var(--sg-tinta); color: #191919; box-shadow: 0 4px 0 rgb(15 10 28 / .6); }
-.sg-bloques li:has(.ausente-q) { z-index: 20 !important; }
 
 /* La lista, sobre la misma escena. Cada renglón mide lo que lleva adentro (`show.css`), también con su pregunta abierta: si no entran, se recorre. */
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) li { background: rgb(42 32 64 / .93); }
 .sg-en-lista .sg-quien { position: relative; width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques, .sg-turnos) .sg-premio, .sg-en-lista .sg-premio { color: var(--sg-oro) !important; }
 @media (min-width: 700px) { .sg-gente { height: 13vh; } }
-@media (max-width: 359px) {
-  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
-  /* Entre el QR y la X entra entero. */
-  body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 96px; }
-  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_) { padding: 0 56px 0 106px; font-size: 27px; }
-}
 /* Bajita: el título, los botones y lo que se lee van en un renglón cada uno, y el resto es de quienes ganaron. */
 @media (max-height: 520px) {
   /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
@@ -86,5 +79,12 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
   .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
   .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
   .sg-gente { display: none; }
+}
+/* Va después de lo de bajita: un celular chico parado con la letra agrandada es las dos cosas, y su título mide lo de acá. */
+@media (max-width: 359px) {
+  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
+  /* Entre el QR y la X entra entero. */
+  body[data-mundo] :is(.sala.sg-con-qr, #_#_#_) { --sg-lq: min(96px, 35vw); }
+  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_#_) { padding: 0 56px 0 calc(var(--sg-lq) + 10px); font-size: clamp(20px, 15vw - 20px, 27px); }
 }
 @media (prefers-reduced-motion: reduce) { .sg-gente i { transform: translateY(12%); } }

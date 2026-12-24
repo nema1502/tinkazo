@@ -423,27 +423,6 @@ function premioLeido(): string {
   }
 }
 
-/**
- * Lo escrito en los campos de premio no entra entero en lo que se sella (`premiosNoEntran` de `premios.ts`): no se
- * sella con un premio de menos ni con uno que la red rechace. Con el módulo reemplazado de las pruebas, entra.
- */
-function premiosNoEntran(): boolean {
-  try {
-    return premiosModulo.premiosNoEntran?.() ?? false;
-  } catch {
-    return false;
-  }
-}
-
-/** Dice debajo de los campos por qué no se sella y lleva al premio que hay que acortar. */
-function mostrarQueNoEntran(): void {
-  try {
-    premiosModulo.mostrarQueNoEntran?.();
-  } catch {
-    /* el módulo reemplazado no lo trae: no hay campos que mostrar */
-  }
-}
-
 export function pintarRecomendacion(names: readonly string[]): void {
   const n = names.length;
   const botones = new Map<Game, HTMLElement>();
@@ -1938,12 +1917,10 @@ function puedeSellar(): boolean {
   // modos ni `?modo=`, la lista es la de siempre: cada línea, una persona.
   const personas = contarPersonas(names, modesVisible()).personas;
   // En el modo «Orden de turnos», si la lista pasa de lo que admite la red no se sella: un orden incompleto no es un orden.
-  // Y los premios que no entran enteros tampoco: se avisa debajo de los campos hasta que se acorten. En un Amigo secreto,
-  // tampoco con una persona dos veces en la lista.
+  // En un Amigo secreto, tampoco con una persona dos veces en la lista.
   return (
     personas >= 2 &&
     !ordenNoCabe(names.length) &&
-    !premiosNoEntran() &&
     !amigoRepetido(names) &&
     !amigoRepetidoEnElCuadro() &&
     performance.now() - soltadoEn >= GUARDA_DESPUES_DE_SOLTAR_MS
@@ -2238,11 +2215,7 @@ async function siSeAcabaronLosSorteos(e: unknown, btn: HTMLButtonElement): Promi
 async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   renumerarLaLista();
   const names = parseNames();
-  if (!puedeSellar()) {
-    // Frenado por los premios: el motivo queda a la vista, en el campo que hay que acortar.
-    if (premiosNoEntran()) mostrarQueNoEntran();
-    return;
-  }
+  if (!puedeSellar()) return;
 
   const btn = $<HTMLButtonElement>("btn-freeze");
   const hash = bytesToHex(listHash(names));

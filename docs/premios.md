@@ -66,6 +66,29 @@ Para el primer sorteo en mainnet (Space Apps Santa Cruz, 14 de noviembre) se con
 
 **Nota del 6 de noviembre de 2026, puesta al día el 2 de diciembre de 2026.** Las promesas de este documento no se cambiaron. Para el piloto de Space Apps se dejó escrito qué hace cada pieza con el dinero, para que la lectura legal parta de los hechos. (1) El cupón es un pago de 1 stroop de XLM desde la cuenta del evento, que firma la billetera de quien organiza. (2) El premio en USDC lo firma la billetera de quien organiza (Varial, su cuenta de Google o la cuenta de prueba en testnet) y Tinkazo solo arma la transacción: no la firma ni la guarda. Cuando paga una cuenta de Google en la red principal, lo firmado pasa por el servicio de comisiones de Tinkazo, que paga la comisión de la red y no toca el monto. (3) El plan del equipo (5 USDC) es el pago de un servicio a la cuenta de planes de Tinkazo y no compra chances. (4) Las monedas son puntos que no se cambian por dinero. Hoy el pago del premio y el cupón de equipos están prendidos en producción, y el plan del equipo y las monedas siguen apagados. Qué está prendido lo dice la tabla de banderas de [operacion.md](operacion.md).
 
+## Cómo se guardan los premios en el sello
+
+El sorteo guarda en la cadena un texto de hasta 160 bytes, y ahí van los premios. Con uno, dos o tres se escribe con su lugar, como siempre:
+
+> 1.er premio: Bici, 2.º premio: Termo
+
+Cuando ese texto no entra, se usa una lista corta: cuántos premios son y sus nombres en orden, del primero al último. Los repetidos seguidos van una vez, con cuántos son:
+
+> 10 premios: Polera, Stickers, Taza, Gorra, Mochila, Libro, Peluche, Termo x3.
+
+Las reglas de la lista corta (`src/ui/premios.ts` la escribe y `src/ui/lugares-de-meta.ts` la lee):
+
+- Solo se escribe cuando la forma con los lugares pasa de 160 bytes. Todo lo que ya entraba se guarda letra por letra igual que antes.
+- Solo se lee como lista corta si termina en punto, si suma justo los lugares que anuncia y si con los lugares escritos no habría entrado. Así una comprobación vieja se lee como siempre, también si alguien escribió algo parecido a mano.
+- Con nombres ya acortados, o con varios lugares sin nombre, esa última cuenta puede no dar. Entonces se escribe con una marca que no la necesita: 12 premios en orden: Bici, - x11. En inglés, 12 prizes in order.
+- Las comas de adentro de un nombre se sacan, porque la coma separa. La que va entre dos cifras no separa y se queda: 12,50 se guarda 12,50. Un guion solo quiere decir que ese lugar no tiene nombre.
+- Si los nombres son tan largos que tampoco entran, se acortan los más largos primero, y dos premios distintos nunca quedan con el mismo nombre. Si lo que los distingue está al final, o si ahí está el monto, se saca el medio: Vale…100 Bs. El que es el principio de otro se queda con su número: mesa 1 y mesa 10. Un número nunca se corta por la mitad. Con decenas de premios distintos, los últimos lugares pueden quedar sin nombre.
+- El sorteo no se frena por esto. Antes de sellar, debajo de los premios se dice cómo van a leerse en los demás aparatos y cuántos quedan sin nombre. Un premio solo que pesa más de 160 bytes también se acorta: termina en puntos suspensivos y se avisa igual.
+- Como un nombre acortado puede haber perdido un «hasta» o un «por mes», el pago del premio no propone el monto de una lista corta si el aparato no tiene los nombres enteros: se elige.
+- En el aparato donde se armó el sorteo se siguen viendo los nombres enteros. En los demás, y al comprobar, se ve lo que quedó guardado. Si otro sorteo del mismo aparato ya guardó ese mismo texto con otros nombres, el nuevo se acorta un poco más para que cada uno muestre los suyos.
+
+No cambia el protocolo ni el contrato: para los dos es un texto cualquiera.
+
 ## La lista desde Luma
 
 Hecho. La importación toma el nombre para la lista que se sella y propone a quienes hicieron check-in; deja usar a todos los aprobados o marcar a mano. El archivo, con sus correos, se lee en el navegador del organizador y no sale de ahí.

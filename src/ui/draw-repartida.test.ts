@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   abrirSorteo: vi.fn(),
   ponerPremio: vi.fn(),
   // El armado de varios lugares, a la vista: qué premios se le pasan y en qué orden.
-  armarMeta: vi.fn((lugares: readonly string[]) => lugares.join(" | ")),
+  sellarCon: vi.fn((lugares: readonly string[]) => lugares.join(" | ")),
   actualizarLugares: vi.fn(),
 }));
 
@@ -72,7 +72,7 @@ vi.mock("./premios", () => ({
   marcarSalio: () => undefined,
   olvidarSalieron: () => undefined,
   ponerPremio: (v: string) => h.ponerPremio(v),
-  armarMeta: (l: readonly string[]) => h.armarMeta(l),
+  sellarCon: (l: readonly string[]) => h.sellarCon(l),
   actualizarLugares: () => h.actualizarLugares(),
 }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
@@ -97,7 +97,7 @@ beforeEach(() => {
   h.unfreeze.mockReset();
   h.abrirSorteo.mockReset();
   h.ponerPremio.mockReset();
-  h.armarMeta.mockClear();
+  h.sellarCon.mockClear();
   h.actualizarLugares.mockClear();
   // La dirección trae el modo, y jsdom no tiene scrollIntoView.
   history.replaceState(null, "", "/?modo=varias");
@@ -210,7 +210,7 @@ describe("«No está» con un premio por lugar", () => {
     await con([0, 3, 2], TRES);
     const { newDraw } = await import("./draw");
     newDraw("ausente", 0);
-    expect(h.armarMeta).toHaveBeenCalledWith(["Bici", "Libro"]);
+    expect(h.sellarCon).toHaveBeenCalledWith(["Bici", "Libro"]);
     expect(h.ponerPremio).toHaveBeenLastCalledWith("Bici | Libro");
   });
 

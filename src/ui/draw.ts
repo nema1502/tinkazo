@@ -3989,14 +3989,15 @@ export function premioDelLugar(lugar: number): string {
 /**
  * El premio que se pone para sortear de nuevo los lugares de quien no está. Sin lugares, el sellado entero, como
  * siempre. Con un premio por lugar, el de su lugar, o los de sus lugares armados de nuevo desde el 1.er premio si salió
- * más de una vez (`armarMeta`). Con el módulo reemplazado de las pruebas, que no trae `armarMeta`, queda el sellado.
+ * más de una vez (`sellarCon`, que anota los nombres enteros: así vuelven enteros a sus campos aunque lo sellado vaya más corto).
+ * Con el módulo reemplazado de las pruebas, que no lo trae, queda el sellado.
  */
 function premioDelReemplazo(premio: string, lugares: readonly number[]): string {
   const suyos = premiosDeLosLugares(premio, lugares);
   if (suyos === null) return premio;
   if (suyos.length <= 1) return suyos[0] ?? "";
   try {
-    return premiosModulo.armarMeta?.(suyos, getLang()) ?? premio;
+    return premiosModulo.sellarCon?.(suyos, getLang()) ?? premio;
   } catch {
     return premio;
   }

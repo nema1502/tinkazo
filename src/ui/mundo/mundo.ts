@@ -205,8 +205,8 @@ function armar(op: Acciones): Armado | null {
     stand: delStand?.DESPUES_EN_EL_STAND,
   });
   soltar.push(despues);
-  // Lo que se dice de los premios (uno que no entra, pagar el premio) va en su ventana.
-  for (const id of ["prize-largo", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
+  // Lo que se dice de los premios (cuáles van más cortos, pagar el premio) va en su ventana.
+  for (const id of ["prize-corto", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
   const gente = montarGente(hoja, seccion, { alTocar: (nombre) => { if (enLaCompu()) publico.nombrar(nombre); }, alLlegar: () => publico.festejar(22), ...delStand?.CON_LA_GENTE });
   soltar.push(gente);
   // Que lo vean en su celular es el botón de siempre, con su aviso: su cabecera acá no se ve, así que va con sus palabras en Tu gente.
@@ -609,7 +609,6 @@ export function montarMundo(op: Acciones): void {
       document.body.style.setProperty("--mu-encima", alto ? `${alto + 8}px` : "0px");
       const hoja = antes?.offsetHeight ? document.querySelector(".mu-hoja") : null;
       document.body.style.setProperty("--mu-bajo", hoja ? `${antes!.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : "0px");
-      document.body.toggleAttribute("data-mu-bajo", !!hoja);
     });
     const mirarlos = (): void => {
       for (const id of ["gate", "pendiente", "grab-anterior"]) {

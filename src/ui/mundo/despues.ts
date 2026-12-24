@@ -50,6 +50,17 @@ const seOfrece = (el: HTMLElement | null): el is HTMLElement => el !== null && e
 const revelado = (): boolean => app.drawn !== null && $("winner-box")?.style.display === "block";
 /** Hasta cuántos premios cada quien va en grande, arriba del escenario. */
 const POCOS = 3;
+/**
+ * Lo que se llevó, en un cartel angosto: ahí uno largo se corta, y con vales que solo cambian al final («por 100 Bs» y «por 50 Bs») todos
+ * se leían iguales. Sus últimas palabras van aparte y enteras, y lo que se corta es el medio.
+ */
+export function deQue(premio: string, angosto: boolean): HTMLElement {
+  const [, final] = (angosto && premio.length > 24 && /\s(\S.{0,11})$/.exec(premio)) || [], caja = conLargo(nodo("span", "mu-de-que", final ? "" : premio));
+  if (!final) return caja;
+  caja.classList.add("mu-partido");
+  caja.append(nodo("span", "", premio.slice(0, -final.length)), nodo("span", "", final));
+  return caja;
+}
 /** Y hasta cuántos se los ve a todos juntos, sin correr la repisa. */
 const VARIOS = 8;
 /** Y hasta cuántas entran en la compu en dos filas. */
@@ -279,7 +290,7 @@ export function montarDespues(op: {
     if (s.quien) {
       if (!enVez) b.setAttribute("aria-label", tx("yaSalio", { premio, nombre: s.quien.nombre }));
       // El número que separa a dos que se llaman igual va pegado a su apellido, nunca solo en otro renglón.
-      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), conLargo(nodo("span", "mu-de-que", enVez ?? premio)));
+      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), deQue(enVez ?? premio, salidas.length > POCOS));
       b.append(conSuPremio(s, salidas.length <= POCOS ? "grande" : "chico", "mu-levanta"), letrero);
     } else {
       b.setAttribute("role", "img");

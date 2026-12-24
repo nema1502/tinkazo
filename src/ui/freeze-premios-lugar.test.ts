@@ -93,7 +93,7 @@ function armarPagina(ganadores: number): void {
   document.body.innerHTML =
     `<textarea id="ta">Ana\nBeto\nCeci\nDani\nEli\nFede</textarea><button id="btn-freeze"></button>` +
     `<details id="mas-opciones"><summary>Premio</summary><div id="prize-chips"></div><input id="prize" maxlength="60">` +
-    `<div id="prize-lugares" hidden></div><p id="prize-largo" role="status" hidden></p></details>` +
+    `<div id="prize-lugares" hidden></div></details>` +
     `<input id="nw" type="number" value="${ganadores}"><div id="seal-status"></div>` +
     `${vacios.map((id) => `<div id="${id}"></div>`).join("")}<button id="g-wheel"></button>`;
   // jsdom no trae scrollIntoView.
@@ -147,26 +147,23 @@ describe("el premio que se sella", () => {
     expect(metaSellado()).toBe("1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro");
   });
 
-  it("con cinco premios de 21 letras no se sella sin el 5.º: se frena y lo dice debajo de los campos", async () => {
-    armarPagina(5);
-    await escribirPremios(Array.from({ length: 5 }, () => "Auriculares Bluetooth"));
+  it("con ocho premios del catálogo se sella, con todos adentro", async () => {
+    armarPagina(8);
+    await escribirPremios(["Polera", "Stickers", "Taza", "Termo", "Gorra", "Buzo", "Bolsa de tela", "Libreta"]);
     const { freeze } = await import("./freeze");
     await freeze();
-    expect(h.sealOnChain).not.toHaveBeenCalled();
-    const linea = document.getElementById("prize-largo") as HTMLElement;
-    expect(linea.hidden).toBe(false);
-    expect(linea.textContent).not.toBe("");
-    expect(document.activeElement).toBe(document.querySelector('#prize-lugares input[data-lugar="5"]'));
+    expect(metaSellado()).toBe("8 premios: Polera, Stickers, Taza, Termo, Gorra, Buzo, Bolsa de tela, Libreta.");
   });
 
-  it("con tildes que pasan los 160 bytes del sello no se manda a la red: se frena antes", async () => {
-    // 156 letras y 163 bytes: el contrato lo rechazaría.
+  it("con nombres largos y tildes se sella igual, dentro de los 160 bytes y sin que falte ninguno", async () => {
     armarPagina(3);
     const premio = "Auriculares inalámbricos con micrófono";
-    await escribirPremios([premio, premio, premio]);
+    await escribirPremios([`${premio} rojo`, `${premio} azul`, `${premio} verde`]);
     const { freeze } = await import("./freeze");
     await freeze();
-    expect(h.sealOnChain).not.toHaveBeenCalled();
-    expect((document.getElementById("prize-largo") as HTMLElement).hidden).toBe(false);
+    const sellado = metaSellado() ?? "";
+    expect(sellado).toMatch(/^3 premios: /);
+    expect(new TextEncoder().encode(sellado).length).toBeLessThanOrEqual(160);
+    expect(sellado.split(",")).toHaveLength(3);
   });
 });

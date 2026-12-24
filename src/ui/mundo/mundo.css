@@ -112,7 +112,7 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-tit { font-size
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op:not([aria-pressed="true"], :hover, :focus-visible) .modo-tit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px) { body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op .modo-tit { position: static !important; width: auto !important; height: auto !important; clip-path: none !important; } }
 /* En una compu chica los tres modos van con su palabra, y los dos botones del costado solo con su dibujo: con todo escrito, un nombre largo tapaba el último modo. */
-@media (min-width: 1240px) and (max-width: 1439px) {
+@media (min-width: 1100px) and (max-width: 1439px), (min-width: 700px) and (max-width: 899px) {
   body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }
   body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -153,8 +153,8 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 .mu-premio .mu-cosa { width: 58px; height: 58px; animation: mu-flota 2.8s ease-in-out var(--pv-pausa, 0s) infinite; }
 @keyframes mu-flota { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: translateY(-9px) rotate(2.5deg); } }
 .mu-n { max-width: 100%; margin-top: 7px; padding: 1px 7px 2px; border-radius: 8px; background: var(--mu-vidrio); font-size: 16px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Antes de sellar el premio se lee entero, en dos renglones si hace falta, como después de sortear. */
-.mu-repisa:not(.mu-salieron) .mu-n { padding: 2px 3px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; }
+/* Antes de sellar el premio se lee entero, en tres renglones si hace falta, como después de sortear. */
+.mu-repisa:not(.mu-salieron) .mu-n { padding: 2px 3px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.1; text-align: center; }
 .mu-x { min-width: 32px; padding: 0 6px; border-radius: 9px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 17px; font-weight: 900; line-height: 27px; text-align: center; }
 .mu-premio .mu-x { position: absolute; right: 6px; top: 0; }
 .mu-hueco { display: grid; place-items: center; width: 54px; height: 54px; border: 3px dashed var(--mu-tinta); border-radius: 15px; background: var(--mu-vidrio); --ico-lado: 26px; animation: mu-late 2.2s ease-in-out infinite; }
@@ -220,8 +220,9 @@ body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente, #grab-anteri
 /* El del sorteo de antes va debajo de los otros dos, con lo que ellos miden (mundo.ts). */
 body[data-mundo-vivo] main #sec-participants #grab-anterior { margin-top: var(--mu-encima, 0px); }
 body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top: var(--mu-bajo, 0px); }
-/* Así la escena puede no entrar, sobre todo con los dos avisos en un celular: la tecla queda pegada abajo, a la vista. */
-body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0; z-index: 3; }
+/* La escena puede no entrar, con los avisos de arriba o con la letra agrandada: la tecla queda pegada abajo, a la vista, y lo demás se
+   baja con el dedo. */
+body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0; z-index: 3; }
 
 /* En el ejemplo, Tu gente ofrece una sola cosa y ocupa toda la fila (las otras están en ventanas.css). */
 .mu-formas > #mundo-mi-lista { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
@@ -309,7 +310,7 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
 /* Con poco alto, la gente sostiene el cartel: la tecla sigue entera a la vista. */
 @media (max-height: 600px) { .mu-junto:not(:empty) { position: relative; z-index: 95; margin-top: -48px; } }
 @media (max-height: 600px) and (min-width: 700px) { body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { padding-bottom: 10px; } }
-/* Muy bajita (el 200 %, el celular acostado): los modos suben a la fila de la cabecera, todo se junta y la tecla queda pegada abajo. */
+/* Muy bajita (el 200 %, el celular acostado): los modos suben a la fila de la cabecera, todo se junta. */
 @media (max-height: 480px) {
   .mu-grupo { height: 58px; }
   .mu-junto:not(:empty) { margin-top: -16px; }
@@ -318,7 +319,6 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-abajo { margin-top: 2px; }
   .mu-escena > .mu-repisa { padding-top: 6px; }
   .mu-premio .mu-cosa, .mu-hueco { width: 40px; height: 40px; }
-  .mu-hoja > :is(.mu-tecla, .mu-cuantas), body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { position: sticky; bottom: 0; z-index: 3; }
   .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 52px; font-size: 21px; }
 }
 /* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Sorprendeme al lado de la otra. */
@@ -347,3 +347,6 @@ body[data-mundo-sella] :is(.mu-fondo, .mu-escena) *, body[data-mundo-sella] :is(
   .mu-asoma .mu-cuerpo { transform: translateY(24%); }
   .mu-motas { display: none; }
 }
+/* Un celular parado con la letra agrandada: los puntos y Sorprendeme dejan su lugar, y el juego se sigue cambiando con las flechas. Acostado
+   van al lado del nombre del juego. */
+@media (max-height: 520px) and (max-width: 300px) { .mu-abajo { display: none; } }

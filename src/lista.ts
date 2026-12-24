@@ -1,7 +1,7 @@
 import "./pagina";
 import "./version-nueva";
 import { $, esc } from "./dom";
-import { onLangChange, texto as t } from "./idioma";
+import { getLang, onLangChange, texto as t } from "./idioma";
 import { GRUPOS, grupoDe } from "./games/grupos";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { bytesToHex } from "./protocol/quicknet";
@@ -11,6 +11,7 @@ import { contar, seCuentaPorPersona } from "./participaciones";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { enlazarAvisar, mostrarAvisar } from "./lista-avisar";
+import { leerListaCorta } from "./ui/lugares-de-meta";
 
 /**
  * La lista para revisar antes de sellar, en el celular de cada participante.
@@ -128,13 +129,29 @@ function sellada(): void {
   }
 }
 
+/**
+ * Con muchos premios llega la lista corta (docs/premios.md). Se lee como se escribió: cuántos son, cada uno con cuántos hay, y los
+ * lugares que quedaron sin nombre. Cualquier otro texto va tal cual.
+ */
+function losPremios(premio: string): string {
+  const lugares = leerListaCorta(premio), total = parseInt(premio, 10), en = getLang() === "en";
+  if (!lugares) return premio;
+  const cuantos = new Map<string, number>();
+  for (const l of lugares) cuantos.set(l.premio, (cuantos.get(l.premio) ?? 0) + 1);
+  const dice = [...cuantos].map(([p, n]) => (n > 1 ? `${p} x${n}` : p)), faltan = total - lugares.length;
+  if (faltan) dice.push(en ? `${faltan} without a name` : `${faltan} sin nombre`);
+  return `${total} ${en ? "prizes" : "premios"}: ${dice.join(", ")}`;
+}
+
 async function main(): Promise<void> {
   sellada();
   try {
     const p = await decodePreview(location.hash);
     names = canonicalList(p.names.join("\n"));
     if (p.prize) {
-      $("l-premio").textContent = p.prize;
+      const premio = p.prize, decir = (): void => void ($("l-premio").textContent = losPremios(premio));
+      decir();
+      onLangChange(decir);
       $("l-premio-row").style.display = "block";
     }
     $("l-ok").style.display = "block";

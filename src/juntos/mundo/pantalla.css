@@ -168,7 +168,7 @@
   .vp .vp-boton[data-copiar] { gap: 0; padding: 0; font-size: 0; }
 }
 /* En uno muy bajo, la gente y el margen de arriba le dejan lugar al QR. */
-@media (max-aspect-ratio: 1/1) and (max-height: 600px) {
+@media (max-aspect-ratio: 1/1) and (max-height: 620px) {
   .vp-dice { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 48px); }
   .vp-gente { height: 9vh; }
   .vp-cuantos { bottom: 0; } .vp-cuantos b { font-size: 5.4vh; }
@@ -176,19 +176,23 @@
   /* Con lo que hay que saber a la vista, el lugar de la gente es del QR y de lo que dice debajo. */
   .vp:has(.vp-nota:not([hidden], [data-aviso])) .vp-gente { height: 0; overflow: hidden; }
 }
-/* En uno angosto, Mandar va sin su dibujo cuando no es la acción principal: así entra en la fila con copiar y cerrar. */
+/* En uno angosto, Mandar va sin su dibujo cuando no es la acción principal, y Terminar más angosto: así entran en la fila con copiar y cerrar, y no tapan
+   el nombre del evento. */
 @media (max-aspect-ratio: 1/1) and (max-width: 350px) {
   .vp-mandos { gap: 8px; }
   .vp .vp-boton[data-mandar] { padding-inline: 8px; }
+  .vp .vp-boton[data-terminar] { padding-inline: 6px; font-size: 16px; }
   .vp .vp-boton[data-mandar]::before { display: none; }
 }
 /* Con el zoom al doble no entra todo de una vez: una cosa debajo de la otra, lo que se toca primero, y se baja con el dedo. */
-@media (max-aspect-ratio: 1/1) and (max-width: 260px) {
+@media (max-aspect-ratio: 1/1) and (max-width: 300px) {
   .vp { overflow-y: auto; }
   .vp-fondo { position: fixed; }
   .vp > :is(.vp-dice, .vp-qr, .vp-mandos) { position: relative; inset: auto !important; width: auto !important; margin: 14px 18px; }
   .vp { display: flex; flex-direction: column; }
-  .vp-mandos { order: -1; flex: none; }
+  .vp-mandos { order: -2; flex: none; }
+  /* Esta pantalla es para mostrar el QR: va antes que lo que se lee. */
+  .vp > .vp-qr { order: -1; flex: none; }
   .vp .vp-mandos > .vp-tecla { position: static; order: 1; flex: 1 0 100%; min-width: 0; font-size: 20px; }
   .vp .vp-mandos > .vp-boton:not(.vp-x) { flex: 0 1 auto; max-width: 100%; }
   .vp[data-seguro] .vp-mandos > :is([data-terminar], [data-dejarlo]) { position: static; width: 100%; }
@@ -198,11 +202,35 @@
   .vp[data-lista] .vp-dice, .vp[data-lista] .vp-lista { display: block; }
   .vp[data-lista] .vp-nombres { overflow: visible; }
 }
+@media (max-aspect-ratio: 1/1) and (max-width: 220px) {
+  .vp > :is(.vp-mandos, .vp-qr) { margin-block: 8px; }
+  .vp .vp-mandos > .vp-tecla { padding-inline: 8px; font-size: 18px; }
+  .vp .vp-mandos > .vp-tecla::before { display: none; }
+}
 /* Una laptop con el zoom al doble queda muy baja: tampoco entra todo, y se baja con la rueda o con el dedo. */
 @media (min-aspect-ratio: 1/1) and (max-height: 380px) {
   .vp { overflow-y: auto; overscroll-behavior: contain; }
   .vp-fondo { position: fixed; }
   .vp-grupo { bottom: 0; }
+}
+/* Acostado y con la letra agrandada, la gente tapaba los premios. */
+@media (min-aspect-ratio: 1/1) and (max-height: 300px) { .vp-gente { display: none; } }
+/* Acostado, con premios en dos filas la segunda quedaba debajo de la gente: va solo cuántos son, al costado. */
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  .vp-dice:has(.vp-premios > :nth-child(6)) ~ .vp-gente .vp-grupo { display: none; }
+  .vp-dice:has(.vp-premios > :nth-child(6)) ~ .vp-gente .vp-cuantos { left: auto; right: 0; }
+}
+/* Acostado y con el zoom al doble: el QR a la izquierda, entero, lo que se toca a su lado, y lo que se lee debajo. */
+@media (min-aspect-ratio: 1/1) and (max-height: 220px) {
+  .vp { display: grid; grid-template-columns: calc(100vh - 24px) minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px 14px; }
+  .vp > :is(.vp-dice, .vp-qr, .vp-mandos) { position: relative; inset: auto !important; width: auto !important; margin: 0; }
+  .vp > .vp-qr { grid-area: 1 / 1; }
+  .vp > .vp-mandos { grid-area: 1 / 2; justify-content: flex-start; gap: 8px; }
+  .vp > .vp-dice, .vp[data-lista] .vp-dice, .vp[data-lista] .vp-lista { display: block; }
+  .vp > .vp-dice { grid-column: 1 / -1; }
+  .vp-qr img { width: 100% !important; height: auto !important; }
+  .vp .vp-mandos > * { flex: 0 1 auto; max-width: 100%; }
+  .vp[data-lista] .vp-nombres { overflow: visible; }
 }
 /* Un celular chico: el enlace escrito no entra, y Mandar al grupo hace lo mismo. */
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) { .vp .vp-enlace { display: none; } }
@@ -211,7 +239,7 @@
   .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; }
   .vp[data-lista]:has(.vp-nom .nom):has(.vp-nota:not([hidden])) .vp-dice { bottom: calc(182px + env(safe-area-inset-bottom, 0px)); }
 }
-@media (max-aspect-ratio: 1/1) and (max-height: 700px) and (min-width: 261px) {
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) and (min-width: 301px) {
   .vp:has(.vp-nom .nom) .vp-premios { display: none; }
   .vp:has(.vp-nom .nom) .vp-gente { height: 0; overflow: hidden; }
   .vp .vp-nom .nom-dir { font-size: 17px; }

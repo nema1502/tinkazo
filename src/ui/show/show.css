@@ -119,11 +119,10 @@ body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_) { jus
 .sg-abajo #mas-resultado .again-sigue, .sg-abajo #btn-again-sin:has(.sg-cosa)::before { display: none; }
 .sg-cual { font: inherit; font-size: .72em; font-weight: 700; white-space: nowrap; }
 .sg .sg-ausente { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; width: auto; min-width: 0; margin: 0; }
-/* La pregunta de si no está sale encima de los botones, como lo que abre Más: no corre a nadie de lugar. */
+/* La pregunta de si no está sale encima de los botones, como lo que abre Más: no corre a nadie de lugar. Va acá, con su botón: lo demás de quién falta baja después. */
 .sg-abajo .sg-ausente:has(.ausente-q) { position: absolute; left: 0; bottom: calc(100% + 14px); flex-wrap: wrap; width: max-content; max-width: 100%; padding: 14px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
 body[data-mundo] :is(.sg .ausente-q, #_#_) { flex: 1 0 100%; margin: 0; padding: 0; background: none; color: var(--sg-tinta); font: 800 max(18px, calc(var(--sg-alto) * .3))/1.2 var(--sg-letra); }
 body[data-mundo] :is(.sg .ausente-btn.si, #_#_#_) { background: var(--sg-tinta); color: #191919; }
-.sg-tabla .sg-ausente:has(.ausente-q) { flex: 1 0 100%; flex-wrap: wrap; padding: 0 0 .3em .4em; }
 /* Con el nombre al pie de su podio o en su bloque, en su panel y hacia arriba: ni en el cartel amarillo, ni debajo de los botones. */
 .sg-al-pie .sg-tabla:has(.ausente-q) { z-index: 7 !important; }
 .sg-al-pie .sg-tabla li:has(.ausente-q) { z-index: 1; }
@@ -141,7 +140,7 @@ body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; ins
 .sg-qr-viene > img, .sg-qr-letra { display: none; }
 .sg-qr-letra > * { display: block; font: inherit; }
 .sg-qr-letra small { font-weight: 700; }
-.sg-con-letra .sg-qr:not(.sg-grande) .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
+.sg-con-letra .sg-qr:not(.sg-grande) .sg-qr-letra { position: absolute; right: calc(100% + .7em); bottom: 0; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
@@ -194,10 +193,10 @@ body[data-mundo] :is(.sg-titulo, #_#_) { margin: 0; padding-right: 64px; font: 9
 .sg-tabla .sg-cosa { width: 2.5em; height: 2.5em; }
 .sg-dice { flex: 1 1 7em; min-width: 7em; }
 :is(.sg-al-pie, .sg-turnos) .sg-dice { min-width: 0; }
-:is(.sg-turnos, .sg-dos) .sg-dice { container-type: inline-size; }
+.sg-todos:not(.sg-al-pie) .sg-dice { container-type: inline-size; }
 body[data-mundo] :is(.sg-dice b, #_#_) { display: block; font-size: 1em; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow-wrap: anywhere; }
-/* En los turnos y con la lista de a dos, una palabra larga achica su letra antes de partirse. */
-body[data-mundo] :is(:is(.sg-turnos, .sg-dos) .sg-dice b, #_#_) { font-size: clamp(12px, 167cqi / var(--largo), 1em); }
+/* Una palabra larga achica su letra antes de partirse. */
+body[data-mundo] :is(.sg-todos:not(.sg-al-pie) .sg-dice b, #_#_) { font-size: clamp(12px, 167cqi / var(--largo), 1em); }
 .sg-dice :is(span:not(.sr-only), em) { display: block; margin-top: .16em; font-style: normal; font-size: max(16px, .76em); font-weight: 700; line-height: 1.2; color: var(--sg-tinta-2); }
 .sg-tabla.sg-ya li, .sg-ya-entraron .sg-tabla li { animation: none; }
 .sg-apretada { gap: .3em; margin: .6vh calc(var(--sg-lado) * -.4) .8vh; }
@@ -218,7 +217,6 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
 @media (max-width: 699px) {
   /* Lo que abre Más sale de la fila entera: con Más a la izquierda se cortaba contra el borde. */
   .sg-abajo #mas-resultado { position: static; }
-  .sg-abajo #mas-resultado[open] > .row { right: 0; bottom: calc(100% + 10px); }
   .sg-abajo:not(:has(.sg-ausente)) #mas-resultado { grid-column: 1 / -1; }
   .sg-abajo:not(:has(.sg-ausente)):has(#btn-again-sin.ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
   body[data-mundo] .gc-premio { font-size: clamp(22px, 6vw, 30px); }

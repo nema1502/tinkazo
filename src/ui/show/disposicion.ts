@@ -139,18 +139,23 @@ export function renglonesDelNombre(nombre: string, ancho: number, alto: number, 
 /** La pantalla está parada, como un celular. */
 export const esRetrato = (W: number, H: number): boolean => H > W * 1.05;
 
-/** Lo que se lleva, en uno o dos renglones y con letra que se lea. Lo que ni así entra se recorta al pintarlo. */
-function renglonesDelPremio(nombre: string, ancho: number, g1: number, medir: Medir): { renglones: string[]; px: number } {
-  const maximo = 2, tope = g1 * 0.95, uno = Math.floor(Math.min(tope, (ancho / medir(nombre, 100)) * 100));
+/** Lo que se lleva, en `maximo` renglones como mucho y con letra que se lea. Si ni así entra, pierde el medio. */
+function renglonesDelPremio(nombre: string, ancho: number, g1: number, medir: Medir, maximo: number): { renglones: string[]; px: number } {
+  const tope = g1 * 0.95, uno = Math.floor(Math.min(tope, (ancho / medir(nombre, 100)) * 100));
   if (uno >= Math.max(16, g1 * 0.72)) return { renglones: [nombre], px: uno };
   const r = renglonesDelNombre(nombre, ancho, g1 * maximo, tope, medir, maximo);
   if (r.px >= 16) return r;
-  const renglones: string[] = [];
-  for (const p of nombre.trim().split(/\s+/)) {
-    const ultimo = renglones[renglones.length - 1];
-    if (ultimo !== undefined && (renglones.length === maximo || medir(`${ultimo} ${p}`, 16) <= ancho)) renglones[renglones.length - 1] = `${ultimo} ${p}`;
-    else renglones.push(p);
+  // En el último renglón va el final: ahí suele estar el monto, y lo que se corta es el medio.
+  const renglones: string[] = [], sobra = (x: string): boolean => medir(x, 16) > ancho && x.includes(" ");
+  let queda = nombre.trim().replace(/\s+/g, " ");
+  while (renglones.length < maximo - 1 && sobra(queda)) {
+    let r = queda;
+    while (sobra(r)) r = r.slice(0, r.lastIndexOf(" "));
+    renglones.push(r);
+    queda = queda.slice(r.length + 1);
   }
+  while (sobra(queda)) queda = queda.replace(/^\S+ /, "…");
+  renglones.push(queda);
   return { renglones, px: 16 };
 }
 
@@ -217,32 +222,36 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const retrato = d.retrato ?? esRetrato(W, H), bajo = !retrato && H <= 520;
   const escala = retrato ? acotar(Math.min(W / 390, H / 760), 0.8, 4) : acotar(Math.min(H / 768, W / 1100), 0.55, 4);
   const lado = retrato ? Math.max(14, W * 0.036) : W * 0.05;
-  const padX = retrato ? 18 * escala : bajo ? 18 : H * 0.036, padY = retrato ? 12 * escala : bajo ? 7 : H * 0.014, padAbajo = retrato ? 16 * escala : bajo ? 9 : H * 0.02;
+  const padX = retrato ? 18 * escala : bajo ? 18 : H * 0.036, padAbajo0 = retrato ? 16 * escala : bajo ? 9 : H * 0.02, padY0 = retrato ? 12 * escala : bajo ? 7 : H * 0.014;
   const g1 = retrato ? 22 * escala : bajo ? 18 : H * 0.037, canto = (bajo ? 6 : 10) * Math.min(escala, 2.4);
   const w = W - 2 * lado;
-  const alto = retrato ? acotar(60 * escala, 52, 96) : bajo ? 46 : Math.max(52, H * 0.075);
+  // Con el zoom al doble los botones son más bajos (show.css): el lugar es de lo que ganó.
+  const agrandada = retrato && H <= 400;
+  const alto = agrandada ? 46 : retrato ? acotar(60 * escala, 52, 96) : bajo ? 46 : Math.max(52, H * 0.075);
   // En el celular parado los botones van en dos renglones.
-  const reservado = retrato ? alto + Math.max(58, alto * 0.95) + 12 * escala + 14 * escala : alto + Math.max(8, H * 0.026);
+  const reservado = agrandada ? 106 : retrato ? alto + Math.max(58, alto * 0.95) + 12 * escala + 14 * escala : alto + Math.max(8, H * 0.026);
   // Si lo de abajo ya se midió y ocupa más, la placa sube.
   const abajo = Math.max(reservado, d.abajo ?? 0);
   const paraElNombre = retrato ? H * 0.17 : H * (bajo ? 0.215 : 0.185);
   // El renglón de abajo del nombre, con la letra más grande que entra y nunca menos de 14. Si ni así entra, no va: el lugar es de ella.
-  const pie = retrato && d.pie && medir(d.pie, 14) <= w - 2 * padX ? Math.max(14, Math.min(17 * escala, ((w - 2 * padX) / medir(d.pie, 100)) * 100)) : 0, altoPie = pie * 1.5;
-  const armar = (altoDelNombre: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquina"> => {
+  const pie0 = retrato && d.pie && medir(d.pie, 14) <= w - 2 * padX ? Math.max(14, Math.min(17 * escala, ((w - 2 * padX) / medir(d.pie, 100)) * 100)) : 0;
+  /** `junta`: con menos aire y sin el renglón de abajo del nombre, para que un premio largo no quede debajo del QR. */
+  const armar = (altoDelNombre: number, delPremio: number, junta = false): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquina"> => {
+    const padY = junta ? 5 : padY0, padAbajo = junta ? 8 : padAbajo0, pie = junta ? 0 : pie0, altoPie = pie * 1.5;
     const base = padY + g1 * 1.2 + altoPie + padAbajo, altoDePlaca = base + altoDelNombre;
     // El QR mide el alto de la placa, así el nombre se queda con todo lo demás.
     const ladoQr = d.conQr && !retrato ? altoDePlaca - 2 * H * 0.018 : 0, delQr = ladoQr ? ladoQr + H * 0.03 : 0;
     const anchoLibre = w - 2 * padX - delQr;
     const p = d.premio, { trasElRotulo, dibujo, trasElDibujo } = ANTES_DEL_PREMIO;
     const alLado = p ? medir(p.rotulo, g1) + g1 * (trasElRotulo + dibujo + trasElDibujo) + medir(p.cual ? `${p.nombre} ${p.cual}` : p.nombre, g1) : 0;
-    const suyos = p && alLado > anchoLibre ? renglonesDelPremio(p.nombre, anchoLibre, g1, medir) : null;
+    const suyos = p && alLado > anchoLibre ? renglonesDelPremio(p.nombre, anchoLibre, g1, medir, delPremio) : null;
     const altoPremio = suyos ? (suyos.renglones.length * 1.15 + 0.15) * suyos.px : 0;
     const { renglones, px } = renglonesDelNombre(d.nombre, anchoLibre, altoDelNombre, retrato ? 64 * escala : H * (bajo ? 0.14 : 0.13), medir, retrato ? 3 : 2);
     // La tilde de Óscar sube más que sus letras: sin este aire pisaba el renglón de Ganó.
     const tilde = /[À-Ý]/.test(d.nombre) ? px * 0.16 : 0;
     // Un nombre corto no deja la placa vacía: se achica a lo que ocupa, salvo que el QR pida su lugar.
     const bloque = renglones.length * px * 0.97, ocupa = Math.max(bloque + tilde, ladoQr ? altoDelNombre : 0), h = base + altoPremio + ocupa;
-    const y = Math.min(retrato ? H * (H < 700 ? 0.5 : 0.56) : H * (bajo ? (d.enElMundo ? 0.58 : 0.5) : d.enElMundo ? 0.7 : 0.6), H - abajo - canto - h - (retrato ? 16 * escala : H * 0.02));
+    const y = Math.min(retrato ? H * (H < 700 ? 0.5 : 0.56) : H * (bajo ? (d.enElMundo ? 0.58 : 0.5) : d.enElMundo ? 0.7 : 0.6), H - abajo - canto - h - (junta ? 5 : retrato ? 16 * escala : H * 0.02));
     const primero = p && !suyos ? alLado : p ? medir(p.rotulo, g1) + g1 * (trasElRotulo + dibujo) + medir(p.cual, g1) : g1 * 4;
     const dice = Math.max(...renglones.map((r) => medir(r, px)), ...(suyos ? suyos.renglones.map((r) => medir(r, suyos.px)) : []));
     // Al lado del QR van Comprobalo y entre cuántos salió, y acostada no se leen en ningún otro lugar.
@@ -258,11 +267,17 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
       botones: { y: H - abajo, alto },
     };
   };
-  const base = armar(paraElNombre), { y } = base.placa;
+  // Parado y angosto, un premio largo usa hasta cuatro renglones y la placa crece hacia arriba, pero no hasta quedar debajo del QR.
+  const baja = Math.max(0, (d.muesca ?? 0) - 12), angosta = w - 2 * padX < 250, tapada = (): boolean => retrato && d.conQr && base.placa.y < baja + 12 + 92 * escala;
+  let base = armar(paraElNombre, angosta ? 3 : 2);
+  if (angosta && base.premio && (tapada() || base.premio.renglones.join().includes("…"))) {
+    let n = 4;
+    do base = armar(paraElNombre, n, true); while (--n && tapada());
+  }
+  const { y } = base.placa;
   // La tarima ocupa todo lo de arriba, con un poco de aire: ahí la persona levanta su premio.
   const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir) : null;
   // Parado, Cerrar está siempre arriba a la derecha: en el mundo del juego la gente empieza debajo.
-  const baja = Math.max(0, (d.muesca ?? 0) - 12);
   const arriba = titular ? titular.hasta : retrato ? baja + Math.max(d.enElMundo ? CERRAR : 0, (d.ejemplo ? 72 : 0) + (d.logo ? 14 + altoDelLogo(H, true) + FIRMA : 0)) : 0;
   const altoTarima = Math.max(0, Math.min(y - Math.max(arriba, H * 0.012), H * (retrato ? 0.5 : d.enElMundo ? 0.7 : 0.6))), tarima = { x: retrato ? 0 : W * 0.02, y: y + 2 - altoTarima, w: retrato ? W : W * 0.96, h: altoTarima };
   const logo = d.logo ? 14 + altoDelLogo(H) + Math.max(FIRMA, H * 0.032) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));

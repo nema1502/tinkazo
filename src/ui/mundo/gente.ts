@@ -473,6 +473,12 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
       ventana.abrir();
     },
     ubicar() {
+      // Una ventana abierta desde acá se mudaba con la sección y quedaba cortada: al girar el aparato se cierra. La de participaciones se
+      // cierra con su Listo: si no, su botón la cree abierta y el toque siguiente no hace nada.
+      for (const d of seccion.querySelectorAll<HTMLDialogElement>("dialog[open]")) {
+        d.querySelector<HTMLElement>("#btn-varias-listo")?.click();
+        if (d.open) d.close();
+      }
       const foco = document.activeElement;
       if (enLaCompu()) {
         void ventana.cerrar();
