@@ -84,3 +84,5 @@ docs/metricas/*.fallido.json
 
 # Los eventos al azar del contrato v3 que se arman para una corrida grande (docs/protocolo-v3.md §14)
 /azar*.jsonl*
+# Lo que deja la demo de packages/mcp
+/tinkazo-demo/

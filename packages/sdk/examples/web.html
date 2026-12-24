@@ -1,0 +1,153 @@
+<!doctype html>
+<!--
+  A draw in a web page, with no build tools. Serve the packages/sdk folder with any static server and open examples/web.html:
+    pnpm build && npx serve .
+  The list never leaves the page: only its fingerprint goes to the network.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinkazo</title>
+<style>
+body{font:1.125rem/1.5 system-ui,sans-serif;background:#fff6e9;color:#191919;max-width:36rem;margin:0 auto;padding:2rem 1.25rem}
+label{display:block;font-weight:700;margin-top:1rem}
+textarea,input,button,a{box-sizing:border-box;width:100%;font:inherit;padding:.75rem;border-radius:.75rem;border:2px solid #191919;background:#fff;color:#191919}
+button,a{display:block;margin-top:1.5rem;background:#191919;color:#fff;font-weight:700;text-align:center;text-decoration:none}
+button:disabled{opacity:.6}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1 data-t="title"></h1>
+<form>
+  <label for="people" data-t="people"></label>
+  <textarea id="people" rows="8" required>Ana Quispe
+Beto Rojas
+Carla Paz
+Nora Vega</textarea>
+  <label for="winners" data-t="winners"></label>
+  <input id="winners" type="number" min="1" max="32" value="1" required>
+  <button data-t="draw"></button>
+</form>
+<p id="status" role="status"></p>
+<ol id="result"></ol>
+<a id="receipt" data-t="check" hidden></a>
+<script type="module">
+import { Tinkazo } from "../dist/tinkazo.browser.js";
+
+const T = {
+  en: { title: "A draw anyone can check", people: "People, one per line", winners: "How many win", draw: "Draw", go: "Finish the draw", closing: "Closing the list...", left: (s) => `The list is closed. ${s} seconds left.`, saving: "Almost there...", done: "Here they are", check: "Check the draw", failed: "It did not work and nothing was closed. Try again.", closed: "The list is already closed and it is safe. The winners are still to come: tap Finish the draw.", unsure: "We do not know yet if the list was closed. Wait a minute and tap Finish the draw.", lost: "That draw is from a while ago, and it is not known any more if the list was closed. You can start a new one." },
+  es: { title: "Un sorteo que cualquiera comprueba", people: "Personas, una por renglón", winners: "Cuántas ganan", draw: "Sortear", go: "Terminar el sorteo", closing: "Cerrando la lista...", left: (s) => `La lista está cerrada. Faltan ${s} segundos.`, saving: "Ya casi...", done: "Acá están", check: "Comprobar el sorteo", failed: "No salió y no se cerró nada. Probá de nuevo.", closed: "La lista ya está cerrada y a salvo. Falta saber quiénes ganan: tocá Terminar el sorteo.", unsure: "Todavía no sabemos si la lista se cerró. Esperá un minuto y tocá Terminar el sorteo.", lost: "Ese sorteo es de hace tiempo, y ya no se puede saber si la lista se cerró. Podés empezar uno nuevo." },
+};
+/** What is wrong with the list or the numbers, for whoever wrote them. `e.message` and `e.fix` say the same, in English and for you. */
+const WHY = {
+  en: { "list-empty": "The list is empty. Write one person per line.", "list-too-small": "There is only one person. A draw needs at least two.", "list-too-big": "The list is too long. The most is 5000 people.", "name-too-short": "A name is too short. Names need at least 2 letters.", "name-too-long": "A name is too long. Write one person per line.", "name-repeated": "A name is there twice. Leave it once, or write them so they differ.", "name-reserved": "A name ends in numbers like (1/3). Take them out.", "winners-invalid": "There are not enough people for that many winners. Add people or ask for fewer winners.", "too-many-places": "Those are too many winners for one draw. The most is 32.", line: (n) => ` Check person ${n} on the list.` },
+  es: { "list-empty": "La lista está vacía. Escribí una persona por renglón.", "list-too-small": "Hay una sola persona. Para sortear hacen falta dos o más.", "list-too-big": "La lista es muy larga. Entran hasta 5000 personas.", "name-too-short": "Hay un nombre muy corto. Tiene que tener 2 letras o más.", "name-too-long": "Hay un nombre muy largo. Escribí una persona por renglón.", "name-repeated": "Hay un nombre repetido. Dejalo una sola vez, o escribilos distinto.", "name-reserved": "Hay un nombre que termina en números como (1/3). Sacáselos.", "winners-invalid": "No alcanzan las personas para tantos ganadores. Sumá personas o pedí menos ganadores.", "too-many-places": "Son muchos ganadores para un solo sorteo. Pueden ser hasta 32.", line: (n) => ` Fijate en la persona ${n} de la lista.` },
+};
+function why({ code, details }) {
+  const text = Object.hasOwn(WHY[language], code ?? "") ? WHY[language][code] : t.failed;
+  return text + (details?.positions ? WHY[language].line(details.positions[0]) : "");
+}
+const language = navigator.language.startsWith("es") ? "es" : "en";
+const t = T[language];
+document.documentElement.lang = language;
+for (const el of document.querySelectorAll("[data-t]")) el.textContent = t[el.dataset.t];
+
+const form = document.querySelector("form");
+const button = form.querySelector("button");
+const status = document.querySelector("#status");
+const result = document.querySelector("#result");
+const link = document.querySelector("#receipt");
+
+/**
+ * The draw in progress, kept in this browser until it ends: { receipt, at } once the list is closed, or { transaction, at, people } if it
+ * was sent and nobody knows yet if it went in. While there is one, the button finishes it and never closes the same list again.
+ */
+const KEY = "tinkazo-draw";
+let open = JSON.parse(localStorage.getItem(KEY) ?? "null");
+function keep(draw) {
+  open = draw;
+  if (draw) localStorage.setItem(KEY, JSON.stringify(draw));
+  else localStorage.removeItem(KEY);
+  button.textContent = draw ? t.go : t.draw;
+  for (const field of form.querySelectorAll("textarea, input")) field.disabled = !!draw;
+}
+function showReceipt(receipt) {
+  // Always the page of Tinkazo: only what comes after the # is taken from the receipt.
+  link.href = `https://tinkazo.app/verificar.html#${encodeURIComponent(new URL(receipt).hash.slice(1))}`;
+  link.hidden = false;
+}
+
+/** Picks up the list that was already closed, or sent. */
+async function pickUp(tinkazo) {
+  try {
+    return open.receipt ? await tinkazo.resume(open.receipt) : await tinkazo.resume(open.transaction, { people: open.people });
+  } catch (e) {
+    const { status, knownSince } = e.code === "draw-not-found" ? e.details : {};
+    if (status === "NOT_FOUND" && knownSince > open.at) {
+      // After about a week the network forgets the transaction, not the draw: it is among the latest ones, sealed at that time.
+      const sealed = (await tinkazo.earlier(open.people)).find((d) => Math.abs(d.sealedAt - open.at) < 600_000);
+      if (sealed) return await tinkazo.resume(sealed.id, { people: open.people });
+      keep(null);
+      throw Object.assign(e, { lost: true });
+    }
+    const minutes = (Date.now() - open.at) / 60_000;
+    // The network says it failed, or two minutes went by and it is not there: it did not go in, and it cannot any more.
+    const neverWentIn = status === "FAILED" || (status === "NOT_FOUND" && minutes > 2);
+    // The test network is erased from time to time, and its draws with it.
+    const erased = open.receipt && e.code === "draw-not-found" && minutes > 24 * 60;
+    if (neverWentIn || erased) keep(null);
+    throw e;
+  }
+}
+
+async function seal(tinkazo) {
+  const people = document.querySelector("#people").value.split("\n").filter((name) => name.trim());
+  try {
+    return await tinkazo.seal({ what: t.title, people, winners: Number(document.querySelector("#winners").value) });
+  } catch (e) {
+    if (e.details?.transaction) keep({ transaction: e.details.transaction, at: Date.now(), people });
+    throw e;
+  }
+}
+
+async function go() {
+  button.disabled = true;
+  result.replaceChildren();
+  if (!open) link.hidden = true;
+  status.textContent = t.closing;
+  try {
+    const tinkazo = await Tinkazo.connect({ network: "testnet", language });
+    const sealed = open ? await pickUp(tinkazo) : await seal(tinkazo);
+    // Before anything else: with the receipt, the draw can always be finished.
+    keep({ receipt: sealed.receipt, at: Date.now() });
+    showReceipt(sealed.receipt);
+    const { winners, receipt } = await sealed.draw({
+      onProgress: ({ step, secondsLeft }) => (status.textContent = step === "waiting" ? t.left(Math.ceil(secondsLeft)) : t.saving),
+    });
+    status.textContent = t.done;
+    for (const { name } of winners) result.append(Object.assign(document.createElement("li"), { textContent: name }));
+    showReceipt(receipt);
+    keep(null);
+  } catch (e) {
+    console.error(e.code, e.message, e.fix);
+    status.textContent = open?.receipt ? t.closed : open ? t.unsure : e.lost ? t.lost : why(e);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void go();
+});
+// The page was closed or reloaded halfway: the draw goes on by itself.
+if (open) {
+  keep(open);
+  if (open.receipt) showReceipt(open.receipt);
+  void go();
+}
+</script>
+</body>
+</html>
