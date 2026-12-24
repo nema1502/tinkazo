@@ -50,6 +50,8 @@ import { PASOS_POR_SEGUNDO, estadoNuevo, pasoDe, pasoFicha, type EstadoFicha } f
 import { crearLlamaAguayo } from "./llama-aguayo";
 import { cintaEn, puntoDeLaCinta, queLaToca, type Hocico } from "./carrera-cinta";
 import { FICHA_ECHADA, luzDe } from "./carrera-luz";
+import { cuantoSenala, filaDe, NO_PASA_ALFA, rinconDeLaFila, ROSADO_CLARO, seApagaEn, tarjetaDeTanda, ventanaEn, ventanasDe } from "./carrera-salida";
+import { crearSalidas } from "./carrera-salida-vista";
 import { TEXTOS_CARRERA } from "./carrera-textos";
 import { MARCA_PORTON, type Tanda } from "./carrera-tandas";
 import type { Terreno } from "./carrera-tiempos";
@@ -860,6 +862,8 @@ const MARGEN_LETRERO_Y = 0.3;
   let cintaXb = 1;
   function pintarCinta(): void {
     hudG = hudDe(P);
+    // En una pantalla ancha la cinta le deja la punta derecha a la fila de quienes se quedan.
+    hudG.cinta.x1 = rinconDeLaFila(P, hudG, enElPicnic.length).cinta;
     const c = hudG.cinta;
     const u = P.u;
     ramas?.colocar(P.w, u, P.top * 0.8);
@@ -894,10 +898,39 @@ const MARGEN_LETRERO_Y = 0.3;
     }
   }
 
+  /* ------------------------------------------------------- quien se queda en el camino */
+  // Se la señala, tiende su aguayo y su cara va a la fila del picnic (`carrera-salida.ts`). La carrera nueva cuenta otra historia y no la lleva.
+  const ventanas = d.nueva ? [] : ventanasDe(d.tiempos.echadas, d.marcas), enElPicnic = d.nueva ? [] : filaDe(d.tandas, ventanas);
+  const salidas = enElPicnic.length ? crearSalidas(hud, ventanas, enElPicnic, {
+    texto: (s, estilo) => S.text(s, estilo),
+    cara: (q) => k.figura(q),
+    nombre: (q) => formasN[q]?.[2] ?? names[q] ?? "",
+    letraMinima: () => minimoPx("nombre", P.w, P.h),
+  }) : null;
+  function medirSalidas(): void {
+    salidas?.medir({ w: P.w, h: P.h, u: P.u, retrato: P.retrato, arriba: hudG.bajo, piso: P.bottom, fila: rinconDeLaFila(P, hudDe(P), enElPicnic.length) });
+  }
+  /** Dónde está la cabeza de alguien en la pantalla, si se la ve. */
+  function cabezaEnPantalla(q: number, t: number): { x: number; y: number } | null {
+    let en: { x: number; y: number } | null = tres?.pantallaDe(q) ?? null;
+    if (!tres) {
+      const p = posicion(q, t);
+      en = p.visible ? cam.toScreen(p.x + 20 * p.esc, p.y - 60 * p.esc, P.w, P.h) : null;
+    }
+    return en && en.x > 0 && en.x < P.w && en.y > P.top && en.y < P.bottom ? en : null;
+  }
+  function pintarSalidas(t: number): void {
+    if (!salidas || pasoIntermedio()) return;
+    // Desde donde la cinta deja de señalar no queda nada encima del final.
+    salidas.cuadro(t, (q) => cabezaEnPantalla(q, t), 1 - suave((t - (d.tCrown - LLEGADA_ANTES - 0.3)) / 0.3));
+  }
+
   /* -------------------------------------------------------- el cartel de nombres */
   const cartel = new Container();
   const cartelFondo = new Graphics();
   const cartelTextos: Text[] = [];
+  /** La raya que tacha los nombres de quienes no pasan. */
+  const cartelTachado = new Graphics();
   cartel.addChild(cartelFondo);
   hud.addChild(cartel);
   let cartelClave = "";
@@ -914,7 +947,7 @@ const MARGEN_LETRERO_Y = 0.3;
   type LadoCartel = "centro" | "izquierda" | "derecha";
   interface OpcionesCartel {
     lado: LadoCartel;
-    /** 0 normal, 1 pasó (amarillo), 2 no pasó (apagado). */
+    /** 0 normal, 1 pasó (turquesa, a plena luz), 2 se queda de picnic (a media luz y tachado). */
     estado?: (i: number) => 0 | 1 | 2;
   }
   function ponerCartel(ids: readonly number[], alfa: number, op: OpcionesCartel = { lado: "centro" }): void {
@@ -926,6 +959,7 @@ const MARGEN_LETRERO_Y = 0.3;
       cartelClave = clave;
       cartelEstados = [];
       cartelSobreElRelato = false;
+      cartelTachado.clear();
       disponerCartel(ids, op.lado);
     }
     // Se apaga antes de la salida, que el relato canta.
@@ -937,10 +971,21 @@ const MARGEN_LETRERO_Y = 0.3;
         cartelEstados[j] = e;
         const t = cartelTextos[j];
         if (!t) return;
-        t.style.fill = e === 1 ? (conMundo() ? PASO : YELLOW) : CREAM;
-        t.alpha = e === 2 ? 0.4 : 1;
+        t.style.fill = e === 1 ? (conMundo() ? PASO : YELLOW) : e === 2 ? ROSADO_CLARO : CREAM;
+        t.alpha = e === 2 ? NO_PASA_ALFA : 1;
+        if (e === 2) tachar(t);
       });
     }
+  }
+  /** Tacha un nombre de la tarjeta, renglón por renglón. */
+  function tachar(t: Text): void {
+    const lineas = t.text.split("\n"), px = t.style.fontSize as number, alto = t.height / lineas.length;
+    lineas.forEach((s, i) => {
+      const y = t.y + (i - (lineas.length - 1) / 2) * alto + 0.06 * px;
+      cartelTachado.moveTo(t.x - 0.12 * px, y).lineTo(t.x + ancho(s, px) + 0.12 * px, y);
+    });
+    cartelTachado.stroke({ width: Math.max(2, 0.13 * px), color: ROSADO_CLARO, cap: "round" });
+    cartel.addChild(cartelTachado);
   }
   /**
    * La tarjeta en un celular parado: la más chica que entra a lo ancho y no pasa del 25 % de la pantalla (`carrera-tarjeta.ts`). Hasta ahora
@@ -1482,7 +1527,7 @@ const MARGEN_LETRERO_Y = 0.3;
     acomodarSalida();
     const fichas: Ficha[] = [];
     const deLlamas: { q: number; et: Etiqueta; p: Posicion; dentro: boolean }[] = [];
-    const nombrados = nombradas(t);
+    const nombrados = nombradas(t), seVa = ventanaEn(ventanas, t);
     for (const q of quienes) {
       const c = tomar(q);
       const p = posicion(q, t);
@@ -1544,14 +1589,16 @@ const MARGEN_LETRERO_Y = 0.3;
       // En el 3D, desde el golpe y nunca antes, la ficha de quien ganó va dorada y por encima de las demás.
       // Con varios premios, la de cada premiada, aunque la primera manda.
       const finalChip = tres ? finalChipDecision(q, d.premiadas, k.coronado) : null;
-      const estilo = lying ? "echada" : soyLider || finalChip?.gold ? "lider" : "normal";
+      // Desde que se la señala su ficha ya va de rosado, más grande y por encima de las demás.
+      const saliendo = seVa?.quien === q;
+      const estilo = lying || saliendo ? "echada" : soyLider || finalChip?.gold ? "lider" : "normal";
       // La forma del nombre sale de la hora: cuando cambia cuántas siguen en carrera, o cuando esta se echa, el nombre viejo se va
       // mientras llega el nuevo (`carrera-nombre-nivel.ts`).
       const fn = frente && !lying ? { de: frente.nivel, a: frente.nivel, mezcla: 1 } : formaEn(niveles, t, lying ? (d.tiempos.cae.get(q) ?? t - (p.momento?.p ?? 0) * ECHADA_DUR) : Infinity);
       // La ficha lleva la marca de alerta mientras a la llama le pasa algo: un obstáculo de la recta o su tropiezo en la piedrita.
       const tzm = tropiezoDe();
       const marcada = !lying && (vistaObs.marcada(q, t) || (!!tzm && tzm.quien === q && t >= tzm.t - MARCA_TROPIEZO[0] && t < tzm.t + MARCA_TROPIEZO[1]));
-      ponerEtiqueta(et, textoDe(q, fn.a), fn.mezcla < 1 ? textoDe(q, fn.de) : "", fn.mezcla, px, estilo, !finalChip?.gold, marcada);
+      ponerEtiqueta(et, textoDe(q, fn.a), fn.mezcla < 1 ? textoDe(q, fn.de) : "", fn.mezcla, saliendo ? px * 1.2 : px, estilo, !finalChip?.gold, marcada);
       // La ficha nunca se ve más chica que el piso del kit (16 px en el celular, el 2,6 % del alto en el proyector).
       const comp = Math.max(1, Math.min(2.2, minimoPx("nombre", P.w, P.h) / (px * vz)));
       et.raiz.scale.set(comp);
@@ -1559,7 +1606,7 @@ const MARGEN_LETRERO_Y = 0.3;
       const arriba = enCarril ? carr.arriba : forma.arriba;
       const esc = p.esc;
       // Desde el golpe, la ficha de quien gana manda como la amarilla: se ubica primero y queda por encima de las demás.
-      if (tres) fichas3.push({ et, persona: q, comp, nariz: p.x + LLAMA_HOCICO * p.esc, corre: !lying, etiquetar: false, sinLugar: false, peso: pesoDeFicha({ amarilla: soyLider, dorada: !!finalChip?.onTop && q === d.campeona, marcada: marcada || !!finalChip?.onTop, reciente }) });
+      if (tres) fichas3.push({ et, persona: q, comp, nariz: p.x + LLAMA_HOCICO * p.esc, corre: !lying, etiquetar: false, sinLugar: false, peso: pesoDeFicha({ amarilla: soyLider, dorada: !!finalChip?.onTop && q === d.campeona, marcada: marcada || !!finalChip?.onTop, reciente, sale: saliendo }) });
       else {
         ubicarFicha(et, p, arriba, comp, vz, soyLider);
         if (q === d.campeona) sitioFichaGanadora = sitioDeFicha(et, comp);
@@ -1638,13 +1685,11 @@ const MARGEN_LETRERO_Y = 0.3;
     cursor.position.set(cintaXa + clamp01(d.frac(t)) * (cintaXb - cintaXa), c.y + c.h / 2);
     // El cartel de los nombres: del vuelo a la salida.
     if (d.tandas.length) {
-      // Con tandas: los nombres de la tanda que corre, a un costado y en orden; quien pasa se pone amarilla y las demás se apagan.
-      const hi = d.tanda(t);
-      const h = hi >= 0 ? (d.tandas[hi] as Tanda) : null;
-      const aparece = h ? suave((t - (h.t0 - 0.05)) / 0.25) * (1 - suave((t - (h.tFin - 0.2)) / 0.25)) : 0;
-      ponerCartel(h?.miembros ?? [], aparece, {
+      // Con tandas: los nombres de la tanda que corre, a un costado y en orden; quien pasa se enciende y, cuando pasó la última, las demás se apagan.
+      const tarjeta = tarjetaDeTanda(d.tandas, t), h = tarjeta?.h;
+      ponerCartel(h?.miembros ?? [], tarjeta?.alfa ?? 0, {
         lado: "izquierda",
-        estado: (i) => (h && h.pasan.some((p2, j) => p2 === i && (h.salidas[j] as number) <= t) ? 1 : h && t >= h.tCierra && h.noPasan.includes(i) ? 2 : 0),
+        estado: (i) => (h && h.pasan.some((p2, j) => p2 === i && (h.salidas[j] as number) <= t) ? 1 : h && t >= seApagaEn(h, i) ? 2 : 0),
       });
     } else {
       // Hasta 30: todos juntos, enteros, antes de la salida.
@@ -1656,6 +1701,7 @@ const MARGEN_LETRERO_Y = 0.3;
     }
     // `ref` es el frente común del grupo en este cuadro (el camino que avanza igual para todas): contra él se mide lo que se mueve cada llama.
     if (tres) dibujar3D(t, gente3, fichas3, bp, corona, real);
+    pintarSalidas(t);
     if (volcadoSolidos && cuadroSolidos++ % 2 === 0) {
       const tz = tropiezoDe();
       if (!volcadoSolidos.motor) {
@@ -1781,8 +1827,9 @@ const MARGEN_LETRERO_Y = 0.3;
     const pose = dirigida.plano === "base" ? null : dirigida.pose;
     // Con el show a horario, el 3D se dibuja una vez por cuadro, en el último paso (`en-hora.ts`), como en el enchufe de los demás juegos.
     // Con la escena de quien ganó ya encima, no se dibuja.
+    const seVa = ventanaEn(ventanas, t);
     if (!caraDelShow()?.tapaElJuego())
-      if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: cam3, sigue: d.nueva ? 1 : suave((t / d.tVuelo - 0.55) / 0.4), pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t), angosta: dirigida.angosta ?? null, foto: d.nueva ? null : fotoEn(real, golpe), encendidas: quienesSeEncienden(d, real, desdeElCruce(real, golpe), corona) });
+      if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: cam3, sigue: d.nueva ? 1 : suave((t / d.tVuelo - 0.55) / 0.4), pose, gente, borla: borla3, sale: seVa ? { persona: seVa.quien, k: cuantoSenala(seVa, t) } : null, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t), angosta: dirigida.angosta ?? null, foto: d.nueva ? null : fotoEn(real, golpe), encendidas: quienesSeEncienden(d, real, desdeElCruce(real, golpe), corona) });
     if (dirigida.angosta || dirigida.plano === "foto") {
       fichasDeFrente(fichas, dirigida.angosta?.carrilPx ?? 0);
       return;
@@ -1835,6 +1882,8 @@ const MARGEN_LETRERO_Y = 0.3;
         ...(cierre && alCostado ? { casa: { dx: -pan.alto * 0.62 - fw / 2, dy: pan.alto * 0.5 } } : {}),
         et, e, borde, persona: f.persona, x: pan.x, y: pan.y, alto: pan.alto, w: fw, h: fh, izq: et.rotuloW * e,
         ...mandoDeFicha(f, (f.nariz - F0) / P.w, primera),
+        // La de quien se queda, pegada a su llama o ninguna: más lejos se leía como la de la llama de al lado, y su nombre ya va en grande.
+        ...(f.persona === seVa?.quien ? { renglones: 1 } : {}),
         quiere: dentro && f.etiquetar && !f.sinLugar && sigueEnCarrera && (!pose || t < d.tAbre || pan.alto >= minAlto || f.peso >= PESO_MARCADA) && enLargada && espera.quiere,
         // En la largada angosta, la ficha que no está en su turno se apaga en el acto: con el fundido de siempre se verían dos turnos a la vez.
         deGolpe: espera.deGolpe || (P.retrato && t < d.tAbre && !enLargada),
@@ -1846,6 +1895,8 @@ const MARGEN_LETRERO_Y = 0.3;
       const c = cartelFondo.getBounds();
       fijas.push({ clave: "tarjeta", quieta: true, x0: c.x, y0: c.y, x1: c.x + c.width, y1: c.y + c.height });
     }
+    // Ni el medallón de quien se queda ni la fila del picnic.
+    for (const c of salidas?.cajas() ?? []) fijas.push({ ...c, quieta: true });
     const bajo = k.coronado ? S.cartelBajo() : null;
     if (bajo !== null) fijas.push({ clave: "cartel", quieta: true, x0: 0, x1: P.w, y0: -P.h, y1: bajo });
     // Con el show a horario, los pasos intermedios no se dibujan (`en-hora.ts`): las fichas avanzan en el último, con la cámara de ese cuadro.
@@ -2077,6 +2128,7 @@ const MARGEN_LETRERO_Y = 0.3;
     pintarMarcas();
     armarFiesta();
     pintarCinta();
+    medirSalidas();
     cartelClave = "";
     director3D = null;
     frente = null;

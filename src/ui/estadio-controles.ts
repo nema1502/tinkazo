@@ -32,6 +32,19 @@ export function iniciarControlesDelEstadio(): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(esconder, VISIBLES_MS);
   };
+  // El toque que los despierta no los aprieta. Escondidos no reciben el dedo, que cae en lo de atrás, y al levantarlo ya sí: el clic les
+  // llegaba y saltaba el juego. Un toque que baja en el botón mismo (con el foco puesto, o el de un lector de pantalla) y el clic del
+  // teclado, que llega con `detail` en 0, aprietan siempre.
+  const enLosBotones = (e: Event): boolean => e.target instanceof Element && e.target.closest(".st-actions") !== null;
+  let despierta = false;
+  st.addEventListener("pointerdown", (e) => { despierta = e.pointerType !== "mouse" && !st.classList.contains("st-vivo") && !enLosBotones(e); }, { capture: true, passive: true });
+  st.addEventListener("click", (e) => {
+    const ciego = despierta && e.detail !== 0 && enLosBotones(e);
+    despierta = false;
+    if (!ciego) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true });
   for (const ev of ["pointermove", "pointerdown", "touchstart", "keydown"]) st.addEventListener(ev, mostrar, { passive: true });
   // Al abrirse el estadio, a la vista un rato: quien organiza ve que están.
   let abierto = false;

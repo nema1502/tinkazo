@@ -20,7 +20,7 @@ export const BAJA = 0.35;
 export const DESENROLLA = 0.6;
 export const SE_SIENTA = 0.35;
 /** Cuánto saluda desde el lomo, como mínimo, contado desde que se echa. */
-const SALUDA = 1;
+const SALUDA = 0.6;
 /** Cuánto espera después de que pasó la última. */
 const AIRE_HORA = 0.12;
 /** Cuando se cierra el portón los aguayos se tienden en una ola: cuándo empieza el primero y cuánto después el último. */
@@ -161,7 +161,8 @@ function delCamino({ d, tr, rocas }: EntradaPicnic): Manta[] {
     const y = q.y + (4 * L) / ZC;
     mantas.push(mejor ?? { persona: e.quien, x: q.x + L, y, ancho: AGUAYO.chico * L, hondo: 2 * medioAncho3D(q.esc), esc: q.esc, baja: Math.max(pronto, pasaLaUltima(rectDe({ x: q.x, y, ancho: AGUAYO.chico * L, hondo: 2 * medioAncho3D(q.esc) }), e.quien, e.t) + AIRE_HORA), hasta: Infinity });
   }
-  return mantas.map((m) => (Number.isFinite(m.baja) ? m : { ...m, baja: (d.tiempos.cae.get(m.persona) ?? 0) + SALUDA }));
+  // Con una llama parada ahí para siempre no espera a nadie, pero sí a que frene la suya.
+  return mantas.map((m) => (Number.isFinite(m.baja) ? m : { ...m, baja: (d.tiempos.cae.get(m.persona) ?? 0) + Math.max(SALUDA, tr.frenadoDe(m.persona)) }));
 }
 
 /** El apthapi de una tanda: los aguayos de quienes no pasaron, uno pegado al otro, en una ola que arranca en el portón. */
