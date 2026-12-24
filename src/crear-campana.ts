@@ -128,12 +128,12 @@ function depsReales(): DepsDelCreador {
     // Anotarse sin billetera: solo con el interruptor del sitio y el parámetro en la dirección. Sin los dos, la campaña de siempre.
     ...(persona ? { identidad: "persona" as const } : {}),
     // Con las campañas con Google el panel recibe qué pide la dirección (nada, o `identidad=persona` para el premio en mano: una
-    // campaña nueva ya no se arma de cuentas) y lo que cuesta mandar cada premio, que es el costo del retiro del sitio:
+    // campaña nueva ya no se arma de cuentas) y lo que cuesta mandar cada premio (el suyo o, sin uno propio, el del retiro):
     // el mismo número que exige la sala al activar. Sin los dos interruptores estas dos claves no van y el panel es el de siempre.
     ...(conGoogle
       ? {
           modo: pedidoDeModo({ sinBilletera: anotarseSinBilleteraActivo(), conGoogle, identidad: parametros.get("identidad") }),
-          envio: cobro === null ? null : Number(cobro.costo) / Number(UNIDADES_POR_DOLAR),
+          envio: cobro === null ? null : Number(cobro.costoPremio ?? cobro.costo) / Number(UNIDADES_POR_DOLAR),
         }
       : {}),
     // El costo del evento de una campaña de personas: el cobro del sitio y, con el del premio en mano, los enlaces para pasar de

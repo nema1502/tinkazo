@@ -45,7 +45,7 @@ export const totalACargar = (premios: readonly bigint[], comision: bigint): bigi
 
 /**
  * Lo que tiene que cargar quien organiza una campaña de personas con premios en dólares: los premios, la comisión y el costo de
- * mandar cada premio (`costoPorEnvio`, el del retiro), que se suma encima para que el premio llegue entero. Es la cuenta que
+ * mandar cada premio (`costoPorEnvio`), que se suma encima para que el premio llegue entero. Es la cuenta que
  * hace el panel (`estadoDeComision`) y exige la sala al activar.
  */
 export const totalConEnvios = (premios: readonly bigint[], comision: bigint, costoPorEnvio: bigint): bigint =>
@@ -53,6 +53,14 @@ export const totalConEnvios = (premios: readonly bigint[], comision: bigint, cos
 
 /** Lo que alcanza a ver la red para dar por pagada la comisión: lo que llega al destino, que es la comisión menos el costo del retiro. */
 export const umbralPagado = (comision: bigint, costo: bigint): bigint => comision - costo;
+
+/**
+ * El costo con que se cuenta si un pago alcanza. Mientras dura un cambio, un evento puede haberse pagado desde una página abierta
+ * antes, con el costo de antes: llega eso de menos y está pagado igual. Vale el mayor de los dos, y el de antes solo si con él podía
+ * salir ese pago (tenía que llegar 1 dólar): así lo que tiene que llegar nunca baja de ahí. Sin cambio, es el costo de siempre.
+ */
+export const costoQueSeDescuenta = (comision: bigint, costo: bigint, antes: bigint | null | undefined): bigint =>
+  typeof antes === "bigint" && antes > costo && comision - antes >= DOLAR ? antes : costo;
 
 /** Lo que falta cargar para llegar al total, o cero. */
 export const falta = (saldo: bigint, total: bigint): bigint => (total > saldo ? total - saldo : 0n);

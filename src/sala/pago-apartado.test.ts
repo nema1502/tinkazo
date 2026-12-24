@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USDC_MAINNET, USDC_TESTNET } from "../stellar/pagos";
+import { costosDelPortero } from "../stellar/costos-config";
 import { VIDA_DEL_PAGO_S } from "../stellar/pagos-regla";
+import { leerElCosto } from "../stellar/retiro-config";
 import { armarEnvio } from "../ui/mandar-usdc";
 import { USDC_DE_LA_RED, leerPagoArmado } from "../../workers/sala/src/pago-armado";
 import { CAMBIOS_POR_HORA, CAMBIOS_POR_MINUTO, VIDA_DE_UN_PAGO_MS } from "../../workers/sala/src/premios";
@@ -17,6 +19,23 @@ const lectura = vi.hoisted(() => ({ valor: null as unknown }));
 vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () => lectura.valor }));
 
 const COSTO = 5_000_000n;
+type Costos = Record<"COSTO_RETIRO" | "COSTO_PREMIO" | "COSTO_RETIRO_ANTES", string>;
+/**
+ * ¿El portero acepta, en cada forma, el costo que tiene la sala? Con los tres bien escritos en los dos, y el de antes de la sala es el
+ * mismo del portero: con otro, la sala abriría eventos pagados de menos o pediría de más, y el portero no tomaría esos pagos.
+ */
+function deAcuerdo(portero: Costos, sala: Costos): boolean {
+  const mal = [portero, sala].some((c) => Object.values(c).some((v) => v !== "" && leerElCosto(v).tipo !== "valido"));
+  const acepta = costosDelPortero(portero);
+  const tiene = costosDelPortero({ ...sala, COSTO_RETIRO_ANTES: "" });
+  const [suAntes, elDeLaSala] = [portero, sala].map((c) => enStroops(c.COSTO_RETIRO_ANTES));
+  if (elDeLaSala !== null && elDeLaSala !== suAntes) return false;
+  return !mal && (["retiro", "premio"] as const).every((f) => tiene[f].length === 1 && acepta[f].includes(tiene[f][0] as bigint));
+}
+const enStroops = (x: string): bigint | null => {
+  const l = leerElCosto(x);
+  return l.tipo === "valido" ? l.stroops : null;
+};
 const nueva = (): string => Keypair.random().publicKey();
 
 beforeEach(() => {
@@ -87,9 +106,58 @@ describe("el pago que se le manda a la sala al apartar un premio (issue 804)", (
   });
 
   it("el costo que la sala acepta es el que cobra el portero: con otro número no se podría mandar ningún premio", () => {
-    const costoDe = (cual: string): string[] => [...readFileSync(`workers/${cual}/wrangler.toml`, "utf8").matchAll(/^COSTO_RETIRO = "([^"]*)"/gm)].map((m) => m[1] ?? "");
-    expect(costoDe("sala")).toHaveLength(1);
-    expect(costoDe("patrocinio")).toEqual(costoDe("sala"));
+    const leer = (cual: string): Costos => {
+      const toml = readFileSync(`workers/${cual}/wrangler.toml`, "utf8");
+      const [retiro, premio, antes] = ["COSTO_RETIRO", "COSTO_PREMIO", "COSTO_RETIRO_ANTES"].map((v) => {
+        const valores = [...toml.matchAll(new RegExp(`^${v} = "([^"]*)"`, "gm"))].map((m) => m[1] ?? "");
+        expect(valores, `${cual} ${v}`).toHaveLength(1);
+        return valores[0] ?? "";
+      });
+      return { COSTO_RETIRO: retiro ?? "", COSTO_PREMIO: premio ?? "", COSTO_RETIRO_ANTES: antes ?? "" };
+    };
+    expect(deAcuerdo(leer("patrocinio"), leer("sala"))).toBe(true);
+  });
+
+  it("mientras dura un cambio la sala puede tener el costo de antes o el nuevo, y sin el de antes vuelve a valer uno solo", () => {
+    const de = (COSTO_RETIRO: string, COSTO_PREMIO = "", COSTO_RETIRO_ANTES = ""): Costos => ({ COSTO_RETIRO, COSTO_PREMIO, COSTO_RETIRO_ANTES });
+    const cambio = de("0.30", "1.20", "0.50");
+    expect(deAcuerdo(de("0.50"), de("0.50"))).toBe(true);
+    expect(deAcuerdo(cambio, de("0.50"))).toBe(true);
+    expect(deAcuerdo(cambio, cambio)).toBe(true);
+    expect(deAcuerdo(cambio, de("0.40", "1.20", "0.50"))).toBe(false);
+    expect(deAcuerdo(cambio, de("0.30", "0.80", "0.50"))).toBe(false);
+    // Al terminar, la sala saca el de antes primero y el portero último: nunca queda escrito solo en la sala.
+    expect(deAcuerdo(cambio, de("0.30", "1.20"))).toBe(true);
+    expect(deAcuerdo(de("0.30", "1.20"), cambio)).toBe(false);
+    // Un número bien escrito pero equivocado, en cualquiera de los dos, no pasa.
+    for (const otro of ["0.05", "5.0"]) {
+      expect(deAcuerdo(de("0.30", "1.20", otro), cambio), otro).toBe(false);
+      expect(deAcuerdo(cambio, de("0.30", "1.20", otro)), otro).toBe(false);
+    }
+    expect(deAcuerdo(cambio, de("0.30", "1.20", "0.5"))).toBe(true);
+    expect(deAcuerdo(de("0.30", "1.20"), de("0.50"))).toBe(false);
+    // Uno mal escrito no pasa en ninguno de los dos.
+    expect(deAcuerdo(de("0.30", "1.20", "0,50"), de("0.30", "1.20"))).toBe(false);
+    expect(deAcuerdo(de("0.30", "1.20"), de("0.30", "1.20", "9"))).toBe(false);
+  });
+
+  it("se aparta un premio con lo que cuesta mandarlo, exacto, y mientras dura un cambio también con el costo de antes", async () => {
+    const DEL_CAMBIO = { COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20", COSTO_RETIRO_ANTES: "0.50" };
+    const c = await montarEnLaRed(lectura, DEL_CAMBIO);
+    // El costo de mandar no abre lugar para otro premio: ni uno del medio, ni un decimal de más.
+    for (const cuesta of [5_000_001n, 11_999_999n, 12_000_001n]) expect(await c.apartar(c.armar({ cuesta })), String(cuesta)).toBe("sobre");
+    expect(await c.apartar(c.armar({ cuesta: 12_000_000n }))).toBe("ok");
+    const antes = await montarEnLaRed(lectura, DEL_CAMBIO);
+    expect(await antes.apartar(antes.armar({ cuesta: 5_000_000n }))).toBe("ok");
+    const queda = await montarEnLaRed(lectura, { COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20" });
+    expect(await queda.apartar(queda.armar({ cuesta: 12_000_000n }))).toBe("ok");
+    // Una sala que todavía no cambió no conoce el nuevo: la ventana de Mandar pasa sola al de antes.
+    const vieja = await montarEnLaRed(lectura);
+    expect(await vieja.apartar(vieja.armar({ cuesta: 12_000_000n }))).toBe("sobre");
+    expect(await vieja.apartar(vieja.armar({ cuesta: 5_000_000n }))).toBe("ok");
+    const d = await montarEnLaRed(lectura, { COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20" });
+    expect(await d.apartar(d.armar({ cuesta: 5_000_000n }))).toBe("sobre");
+    expect(await d.apartar(d.armar({ cuesta: 3_000_000n }))).toBe("ok");
   });
 
   it("si la sala no tiene escrito el costo, un premio con el de siempre se aparta igual", async () => {

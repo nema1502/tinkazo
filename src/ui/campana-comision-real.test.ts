@@ -245,6 +245,25 @@ describe("el servicio de comisiones", () => {
     expect(await depsDeComisionReales().portero(ORIGEN, 6_000_000n)).toBe("no");
   });
 
+  it("mientras cambia el costo atiende con el nuevo o con el de antes, y con otro no", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.30");
+    vi.stubEnv("VITE_RETIRO_CUENTA", COBROS);
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    // El servicio que todavía no cambió, y después el del cambio.
+    expect(await depsDeComisionReales().portero(ORIGEN, 3_000_000n)).toBe("atiende");
+    const pagos = { premio: true, retiro: true, costoRetiro: 5_000_000n, costoPremio: 5_000_000n, enCurso: null };
+    h.pagos = { tipo: "pagos", pagos: { ...pagos, costos: { premio: [], retiro: [3_000_000n, 5_000_000n] } } };
+    expect(await depsDeComisionReales().portero(ORIGEN, 3_000_000n)).toBe("atiende");
+    h.pagos = { tipo: "pagos", pagos: { ...pagos, costoRetiro: 4_000_000n } };
+    expect(await depsDeComisionReales().portero(ORIGEN, 3_000_000n)).toBe("no");
+    // Y el pago sale con el que eligió la ventana de mandar, si es uno de los dos: de la cuenta sale lo mismo.
+    expect((await depsDeComisionReales().pagar({ ...pedido(), costo: 3_000_000n })).tipo).toBe("listo");
+    expect(h.datos).toMatchObject({ monto: 24_000_000n, costo: { stroops: 5_000_000n } });
+    h.costo = { stroops: 4_000_000n, destino: COBROS };
+    expect((await depsDeComisionReales().pagar({ ...pedido(), costo: 3_000_000n })).tipo).toBe("ahora-no");
+    vi.unstubAllEnvs();
+  });
+
   it("sin el bloque de pagos dice que no, y sin respuesta, sin-respuesta", async () => {
     h.pagos = { tipo: "sin-pagos" };
     expect(await depsDeComisionReales().portero(ORIGEN, 5_000_000n)).toBe("no");

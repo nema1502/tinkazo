@@ -86,6 +86,9 @@ import {
 import { generarClave } from "../sala/cifra";
 import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
+import type { PremiosQueQuedan } from "../stellar/costo-vigente";
+import { costosDelBuild } from "../stellar/costos-config";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import { activeWallet } from "../stellar/wallet-lite";
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
 import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-grande";
@@ -173,8 +176,9 @@ export interface DepsDeMandarPremio {
    * Abre la ventana con lo que tiene que llegar (`llega`, en stroops) y de quién es el premio (`para`). `ocupada` es que hay otro
    * envío en camino, `sin-lectura` que no se pudo leer el saldo y `sin-cuenta` que esta sesión ya no puede mandar (venció, es de
    * otra cuenta o no entró con Google): en los tres casos no se abrió nada. `alSoltar` avisa cuando esa ventana ya no usa la cuenta.
+   * `quedan` son los premios que faltan mandar, con ese, y va solo mientras cambian los costos.
    */
-  abrir: (premio: { llega: bigint; para: string; enSala?: PremioParaMandar; alSoltar?: () => void }) => Promise<ResultadoDeAbrirMandar>;
+  abrir: (premio: { llega: bigint; para: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; alSoltar?: () => void }) => Promise<ResultadoDeAbrirMandar>;
   /**
    * Cómo sigue quien organiza cuando esta sesión no puede mandar: con la cuenta que quedó guardada o eligiéndola (`campana-premio-cuenta.ts`).
    * Sin esto, la fila dice el monto y no ofrece nada.
@@ -3752,6 +3756,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   }
 
   /**
+   * Los premios que faltan mandar, con el de `puesto`. Solo mientras cambia lo que cuesta mandar un premio, cambie o no el del retiro: con
+   * eso la ventana sabe si lo que se cargó antes del cambio alcanza para todos.
+   */
+  function premiosQueQuedan(puesto: number): PremiosQueQuedan | undefined {
+    if (campana === null || costosDelBuild(entornoDelBuild(), "premio").length < 2) return undefined;
+    const faltan = campana.premios.filter((_, i) => i === puesto || (premios?.estado(i) ?? "libre") !== "mandado");
+    return { total: faltan.reduce((a, p) => a + p, 0n), cuantos: faltan.length };
+  }
+
+  /**
    * Abre Mandar con el premio de esa fila ya puesto. El panel no manda nada: abre la ventana, que es donde se confirma. Con otro
    * envío en camino, sin poder leer el saldo o con una sesión que ya no puede mandar, no se abre nada y el aviso lo dice. En el
    * último caso no es la conexión: el aviso pide entrar de nuevo con Google y se vuelve a preguntar si se puede mandar, así los
@@ -3778,8 +3792,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (sala === s && vista === "sorteada") aviso(tx(enSala === "red" ? "cpoSinConexion" : "cpoPremioNoLibre"));
       return;
     }
+    const quedan = premiosQueQuedan(puesto);
     const r = await Promise.resolve()
-      .then(() => mandar.abrir({ llega, para, ...(enSala === undefined ? {} : { enSala }), ...(soltar === undefined ? {} : { alSoltar: soltar }) }))
+      .then(() => mandar.abrir({ llega, para, ...(quedan === undefined ? {} : { quedan }), ...(enSala === undefined ? {} : { enSala }), ...(soltar === undefined ? {} : { alSoltar: soltar }) }))
       .catch((): ResultadoDeAbrirMandar => "sin-lectura");
     abriendoMandar = false;
     if (r !== "abierta") soltar?.();
@@ -3921,13 +3936,17 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * una campaña de personas con premios en dólares, que es lo que la sala exige al activar) y la clave que junta esos dos
    * con el estado del cobro. Es `null` cuando no hay línea: sin la dependencia, fuera de la vista previa, en otra red, con el cobro
    * sin pagar, sin cuenta entrada o con una campaña que pide sellar con otra cuenta (la línea nunca habla de una cuenta que no es la
-   * de quien mira). Puede lanzar si el premio está mal formado: quien la llama la protege.
+   * de quien mira). Mientras dura un cambio de costos cuenta cada envío con el menor de los dos, como la sala al activar y la ventana de
+   * Mandar: a quien cargó lo que pedía la página de antes no le falta nada. Puede lanzar si el premio está mal formado: quien la llama la protege.
    */
   function datosDelDeposito(): { cuenta: string; total: bigint; clave: string } | null {
     if (!deps.deposito || vista !== "previa" || campana === null || campana.premioEnMano !== undefined || campana.red !== "mainnet" || cm?.bloqueaElAbrir()) return null;
     const cuenta = deps.cuenta();
     if (cuenta === null || (pide !== null && pide !== cuenta)) return null;
-    const total = totalDePremios(campana.premios) + enviosDe(campana, deps.comision?.comision()?.costo ?? 0n);
+    const cobro = deps.comision?.comision();
+    const envio = cobro?.costoPremio ?? cobro?.costo ?? 0n;
+    const antes = cobro?.costoPremioAntes ?? envio;
+    const total = totalDePremios(campana.premios) + enviosDe(campana, antes < envio ? antes : envio);
     return { cuenta, total, clave: [cuenta, total.toString(), cm?.estado().tipo ?? ""].join("|") };
   }
 

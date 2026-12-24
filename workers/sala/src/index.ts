@@ -248,7 +248,6 @@ import {
 } from "./premios";
 import type { Comprobado, PagoArmado, PremioGuardado } from "./premios";
 import { leerPagoArmado } from "./pago-armado";
-import { TOPE_DEL_COSTO, leerElCosto } from "../../../src/stellar/retiro-config";
 import { mirarElPago } from "./pago-en-la-red";
 import type { LoQueSeVio, PagoPorMirar } from "./pago-en-la-red";
 import { leerSorteoEnLaRed } from "./cadena";
@@ -271,7 +270,7 @@ import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, eventoDevueltoDeLaSala } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, eventoDevueltoDeLaSala } from "./activar";
 import type { VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
@@ -1444,8 +1443,7 @@ export class Sala extends DurableObject<Env> {
     if (paso.sobre === undefined) return apartarPremio(this.sql, linea, { ...paso, limite: null }, Date.now());
     const red = this.red();
     const monto = datosDeLaCampana(this.dato("campana")).premios[puesto];
-    const costo = leerElCosto(this.env.COSTO_RETIRO);
-    const limite = red === null || monto === undefined ? null : leerPagoArmado(paso.sobre, red, paso.destino, monto, costo.tipo === "valido" ? costo.stroops : TOPE_DEL_COSTO);
+    const limite = red === null || monto === undefined ? null : leerPagoArmado(paso.sobre, red, paso.destino, monto, costoMaximoAlApartar(this.env), costosDeLaSala(this.env).premio);
     return limite === null || limite.tx !== paso.tx ? "sobre" : apartarPremio(this.sql, linea, { ...paso, limite }, Date.now());
   }
 

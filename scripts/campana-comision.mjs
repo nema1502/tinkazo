@@ -6,12 +6,13 @@
  *   node scripts/campana-comision.mjs <archivo de campaña> [opciones]
  *
  * El archivo es el firmado (`{ texto, firma }`, se toma `texto`) o la campaña suelta. Lo que no viene por opción sale del
- * entorno (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO`, `VITE_COMISION_CUENTA`, `VITE_RETIRO_COSTO`, `VITE_RETIRO_CUENTA`,
- * `VITE_PATROCINIO_URL_MAINNET`): sirve con `node --env-file=...`.
+ * entorno (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO`, `VITE_COMISION_CUENTA`, `VITE_RETIRO_COSTO`, `VITE_RETIRO_COSTO_ANTES`,
+ * `VITE_RETIRO_CUENTA`, `VITE_PATROCINIO_URL_MAINNET`): sirve con `node --env-file=...`.
  *
  *   --pb 200            Los puntos básicos del total de los premios (200 es el 2 %).
  *   --minimo 1.50       Lo menos que se cobra, en dólares digitales.
  *   --costo 0.50        El costo del retiro por el que viaja el cobro.
+ *   --antes 0.50        El costo que había antes de un cambio, mientras dura: un evento que se pagó con él está pagado.
  *   --cuenta G...       La cuenta de Tinkazo que recibe el cobro.
  *   --cobros G...       La cuenta de cobros del retiro.
  *   --portero <url>     El servicio de comisiones, para comprobar que atienda retiros con ese costo.
@@ -50,6 +51,7 @@ const DEL_ENTORNO = {
   minimo: "VITE_COMISION_MINIMO",
   cuenta: "VITE_COMISION_CUENTA",
   costo: "VITE_RETIRO_COSTO",
+  antes: "VITE_RETIRO_COSTO_ANTES",
   cobros: "VITE_RETIRO_CUENTA",
   portero: "VITE_PATROCINIO_URL_MAINNET",
 };
@@ -57,7 +59,7 @@ const DEL_ENTORNO = {
 /** Lee los argumentos. Devuelve las opciones o `{ error }` con lo que está mal, sin escribir ningún valor. */
 export function leerOpciones(argv, env = {}) {
   const o = { archivo: null, sinRed: false, json: false, sitio: null };
-  const conValor = new Set(["--pb", "--minimo", "--costo", "--cuenta", "--cobros", "--portero", "--sitio"]);
+  const conValor = new Set(["--pb", "--minimo", "--costo", "--antes", "--cuenta", "--cobros", "--portero", "--sitio"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--sin-red") o.sinRed = true;
@@ -126,16 +128,18 @@ function leerConfiguracion(config, m) {
   const pb = m.config.leerPb(config.pb);
   const minimo = m.config.leerMinimo(config.minimo);
   const costo = m.retiro.leerElCosto(config.costo);
+  const antes = m.retiro.leerElCosto(config.antes ?? "");
   const cuenta = m.retiro.leerLaCuenta(config.cuenta);
   const cobros = m.retiro.leerLaCuenta(config.cobros);
   if (pb.tipo !== "valido") throw new Error("los puntos básicos no están o están mal escritos (un entero de 1 a 1000)");
   if (minimo.tipo !== "valido") throw new Error("el mínimo no está o está mal escrito (dólares con punto y hasta 2 decimales)");
   if (costo.tipo !== "valido" || costo.stroops === 0n) throw new Error("el costo del retiro no está o está mal escrito");
+  if (antes.tipo !== "vacio" && (antes.tipo !== "valido" || antes.stroops === 0n)) throw new Error("el costo de antes está mal escrito");
   if (cuenta.tipo !== "valida") throw new Error("la cuenta que recibe no está o no es una dirección válida");
   if (cobros.tipo !== "valida") throw new Error("la cuenta de cobros no está o no es una dirección válida");
   if (cuenta.cuenta === cobros.cuenta) throw new Error("la cuenta que recibe no puede ser la de cobros");
   if (minimo.valor < m.config.minimoPosible(costo.stroops)) throw new Error("el mínimo no alcanza para el camino del retiro (el costo más 1 dólar)");
-  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, cuenta: cuenta.cuenta, cobros: cobros.cuenta };
+  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, antes: antes.tipo === "valido" && antes.stroops !== costo.stroops ? antes.stroops : null, cuenta: cuenta.cuenta, cobros: cobros.cuenta };
 }
 
 /**
@@ -152,7 +156,10 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
   const c = leerConfiguracion(config, m);
   const total = m.comision.totalDePremios(campana.premios);
   const comision = m.comision.comisionDe(campana.premios, c.pb, c.minimo);
-  const umbral = m.comision.umbralPagado(comision, c.costo);
+  // Lo que alcanza para darla por pagada, con la misma regla que el panel y la sala: mientras dura un cambio, el costo mayor de los dos.
+  const umbral = m.comision.umbralPagado(comision, m.comision.costoQueSeDescuenta(comision, c.costo, c.antes));
+  // Lo que pudo llegar sin pagar de más: con el costo menor de los dos llega más, y eso no se devuelve.
+  const sinDevolver = m.comision.umbralPagado(comision, c.antes !== null && c.antes < c.costo ? c.antes : c.costo);
   const nota = m.comision.notaDeLaComision(campana.evento);
   const enlace = m.comision.enlaceDePago(c.cuenta, comision, nota, m.pagos.USDC_MAINNET);
   const informe = {
@@ -163,7 +170,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
     comision,
     aCargar: total + comision,
     nota,
-    llegaALaCuenta: umbral,
+    llegaALaCuenta: m.comision.umbralPagado(comision, c.costo),
     costoALosCobros: c.costo,
     cuenta: c.cuenta,
     enlace,
@@ -181,7 +188,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
   const lista = await m.red.listarLosPagosDeLaComision(busqueda, { fetch: fetchF });
   informe.pagos = lista.pagos;
   informe.suma = lista.pagos.reduce((a, p) => a + p.monto, 0n);
-  informe.excedente = informe.suma > umbral ? informe.suma - umbral : 0n;
+  informe.excedente = informe.suma > sinDevolver ? informe.suma - sinDevolver : 0n;
   informe.deAntes = lista.pagos.filter((p) => p.cuando * 1000 < campana.abreMs);
   informe.estado = informe.suma >= umbral ? "pagada" : lista.completa ? "sin-pagar" : "sin-mirar";
 
@@ -201,7 +208,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
     informe.comprobaciones.servicio =
       l.tipo === "sin-respuesta"
         ? { estado: "sin-mirar" }
-        : l.tipo === "pagos" && l.pagos.retiro && l.pagos.costoRetiro === c.costo
+        : l.tipo === "pagos" && l.pagos.retiro && (l.pagos.costos?.retiro ?? [l.pagos.costoRetiro]).some((x) => x === c.costo || (c.antes !== null && x === c.antes))
           ? { estado: "atiende" }
           : { estado: "no-atiende" };
   }
@@ -230,7 +237,7 @@ export async function compararConElSitio(config, sitio, m, fetchF = fetch) {
     return ["no se pudo leer comision.json del sitio"];
   }
   const c = leerConfiguracion(config, m);
-  const propio = { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo) };
+  const propio = { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo), costoAntes: c.antes === null ? undefined : String(c.antes) };
   return Object.entries(propio)
     .filter(([k, v]) => publicado?.[k] !== v)
     .map(([k]) => `${k}: lo que calcula el guion no es lo que publica el sitio`);
@@ -337,7 +344,7 @@ const aTexto = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.to
 async function principal() {
   const o = leerOpciones(process.argv.slice(2), process.env);
   if (o.error) {
-    console.error(`${o.error}. Uso: node scripts/campana-comision.mjs <archivo de campaña> [--pb N] [--minimo X] [--costo X] [--cuenta G...] [--cobros G...] [--portero url] [--sitio url] [--sin-red] [--json]`);
+    console.error(`${o.error}. Uso: node scripts/campana-comision.mjs <archivo de campaña> [--pb N] [--minimo X] [--costo X] [--antes X] [--cuenta G...] [--cobros G...] [--portero url] [--sitio url] [--sin-red] [--json]`);
     return SALIDA.uso;
   }
   let datos;
