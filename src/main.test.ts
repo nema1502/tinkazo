@@ -34,6 +34,15 @@ describe("el arranque conecta las animaciones de atención", () => {
   });
 });
 
+describe("Sumar eventos desde la página de precios", () => {
+  it("baja solo con su llave y su parámetro, y si no baja lo dice, salvo en el momento del sorteo", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+    const linea = main.split("\n").find((l) => l.includes("sumar-desde-un-enlace\")")) ?? "";
+    expect(linea).toMatch(/^if \(import\.meta\.env\.VITE_PRECIO_EMPRESA === "1" && params\.has\("sumar"\)\) void conSalida\(import\(/);
+    expect(linea).toContain("() => (enPlenoSorteo() ? undefined : avisarQueNoCargo())");
+  });
+});
+
 describe("el juego que sigue baja antes del sello", () => {
   it("con la lista, al elegirlo y también cuando cambian los premios, que le pasan el turno a otro", () => {
     const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");

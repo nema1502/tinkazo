@@ -44,6 +44,7 @@ import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCr
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
 import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
+import { mientrasSeOfrece } from "../ui/ya-se-ofrecio";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana, type ModoDeLaVentana } from "./ventana";
@@ -842,7 +843,8 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   p.anotarTerminos();
   if (renovando) {
     p.ponerSesion(s);
-    void despuesDeEntrar(p, s, false);
+    const ofrecido = despuesDeEntrar(p, s, false);
+    if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
     return;
   }
   marcarPrimerOficial();
@@ -855,7 +857,9 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   // Alguien acaba de entrar: con la cara nueva, su personaje lo saluda (`src/ui/ventanas/`). Sin ella nadie lo escucha. En el momento
   // del sorteo (la lista sellada, la espera, el show) no sale nada encima.
   if (!enElMomento()) document.dispatchEvent(new Event("tinkazo:entro"));
-  void despuesDeEntrar(p, s, true, lista);
+  const ofrecido = despuesDeEntrar(p, s, true, lista);
+  // Quien llegó por el enlace de sumar eventos la ve recién cuando se ofreció todo esto (`ui/sumar-desde-un-enlace.ts`).
+  if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
 }
 
 /** Lo de la llave para la ventana de renovar está bajando: un toque de entrar no abre otra. */
@@ -963,7 +967,8 @@ export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = 
   // Lo de antes que este navegador ya sabía de la persona, antes de que la página la tome: su llave se ve desde la primera pintada.
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   p.ponerSesion(s);
-  void despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
+  const ofrecido = despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
+  if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
   return true;
 }
 

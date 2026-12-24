@@ -898,6 +898,29 @@ describe("el momento del sorteo no se interrumpe", () => {
     }
   });
 
+  it("anota que ya ofreció lo que va al entrar recién después de ofrecerlo, y solo con la página de precios nueva", async () => {
+    const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
+    await entrar(puente());
+    expect(h.preparar).toHaveBeenCalledTimes(1);
+    expect(yaSeOfrecio()).toBe(false);
+    document.querySelectorAll(".in-ventana, .modal-back").forEach((x) => x.remove());
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    const alPreparar: boolean[] = [];
+    h.preparar.mockImplementation(() => void alPreparar.push(yaSeOfrecio()));
+    await entrar(puente());
+    await vi.waitFor(() => expect(yaSeOfrecio()).toBe(true));
+    expect(alPreparar).toEqual([false]);
+  });
+
+  it("con la sesión guardada también: empieza al retomarla y termina cuando ofreció lo que va al abrir la herramienta", async () => {
+    const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    expect(e.retomar(puente())).toBe(true);
+    expect(yaSeOfrecio()).toBe(false);
+    await vi.waitFor(() => expect(yaSeOfrecio()).toBe(true));
+  });
+
   it("una lectura durante el sello no saca ni repinta: espera a la lista siguiente", async () => {
     const p = puente();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));

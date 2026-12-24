@@ -1,0 +1,156 @@
+/* Precios, de una mirada: dos tarjetas, lo que se sabe antes de pagar, la tabla y las siete reglas. */
+.px .s-dentro { display: grid; align-content: start; gap: 12px; padding-bottom: 46px; }
+.px .s-titulo { font-size: clamp(38px, 11vw, 56px); }
+.px-planes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; width: 100%; max-width: 560px; margin: 0 auto; }
+.px-plan { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 11px; padding: 17px 17px 21px; border-radius: 28px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); }
+.px-plan h2 { position: relative; z-index: 1; font-size: 30px; font-weight: 900; letter-spacing: -.04em; line-height: 1; text-wrap: balance; }
+.px-p-gente h2 { color: var(--teal-ink); }
+.px-arriba { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: end; }
+.px-para { max-width: 11em; font-size: 17px; font-weight: 650; line-height: 1.25; color: var(--ink2); }
+.px-gratis { margin-top: 12px; font-size: 58px; font-weight: 900; letter-spacing: -.06em; line-height: .95; }
+.px-precio { margin-top: 14px; }
+.px-monto, .px-monto > [aria-hidden] { display: inline-flex; align-items: flex-start; font-weight: 900; line-height: .8; white-space: nowrap; }
+.px-monto i { margin: 4px 5px 0 0; font-size: 21px; font-style: normal; letter-spacing: -.03em; line-height: 1; }
+.px-monto b { font-size: 76px; font-weight: 900; letter-spacing: -.07em; }
+.px-monto small { margin: 1px 0 0 3px; font-size: 34px; letter-spacing: -.05em; line-height: 1; }
+.px-quien { position: relative; height: 138px; margin: -14px -12px 0 -16px; }
+.px-quien .s-alza { position: absolute; right: 0; bottom: 0; width: 178px; }
+.px-debajo { font-size: 18px; font-weight: 650; line-height: 1.28; color: var(--ink2); text-wrap: pretty; }
+.px-debajo b { font-weight: 900; color: var(--ink); }
+.px-debajo + .px-debajo { margin-top: 5px; }
+.px-chico { font-size: 16.5px; font-weight: 600; line-height: 1.36; color: var(--ink2); text-wrap: pretty; }
+.sitio a.px-sumar { justify-self: start; min-height: 46px; font-size: 17px; }
+.px-p-gente .s-tecla { min-height: 62px; }
+
+/* La de empresa, en dorado en los dos temas. */
+.px-p-empresa { background: linear-gradient(168deg, #ffe07a, var(--s-oro) 46%, #ffbe2e); color: #191919; box-shadow: 0 9px 0 var(--s-canto-oro); }
+.px-p-empresa :is(.px-para, .px-debajo, .px-chico) { color: #3d3000; }
+.px-p-empresa .px-debajo b { color: #191919; }
+.sitio a.px-negro { display: flex; align-items: center; justify-content: center; min-height: 62px; padding: 10px 20px; border-radius: 18px; background: #171126; color: #fff; box-shadow: 0 7px 0 #000; font-size: clamp(20px, 5.6vw, 23px); font-weight: 900; line-height: 1.12; letter-spacing: -.02em; text-align: center; text-decoration: none; transition: transform 70ms linear, box-shadow 70ms linear; }
+.sitio a.px-negro:active { transform: translateY(6px); box-shadow: 0 1px 0 #000; }
+.sitio .px-p-empresa :focus-visible, .px-modo input:focus-visible + label { outline-color: #171126; }
+
+/* Un evento, o los que se compran juntos. */
+.px-modo { position: relative; z-index: 1; display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 4px; border: 0; border-radius: 17px; background: rgba(23, 17, 38, .16); }
+.px-modo label { display: grid; place-items: center; min-height: 48px; padding: 4px 8px; border-radius: 13px; font-size: 18px; font-weight: 850; line-height: 1.12; letter-spacing: -.02em; text-align: center; cursor: pointer; }
+.px-modo input:checked + label { background: #171126; color: #fff; }
+.px-modo input:focus-visible + label { outline: 3px solid #171126; outline-offset: 3px; }
+/* Sin :has no se puede esconder el precio que no se eligió: quedan los dos a la vista, cada uno con su nombre, y nada para elegir. */
+.px-rotulo { display: block; margin-bottom: 6px; font-size: 18px; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; }
+.px-de-uno + .px-de-juntos { margin-top: 14px; }
+@supports selector(:has(a)) {
+  .px-modo { display: grid; }
+  /* La persona no sube hasta los dos botones: ni los tapa ni se queda con el toque. */
+  .px-modo + .px-arriba { margin-top: 28px; }
+  .px-modo + .px-arriba .px-quien { margin-top: 0; }
+  .px-rotulo { display: none; }
+  .px-de-uno + .px-de-juntos { margin-top: 0; }
+  .px-plan:has(#px-uno:checked) .px-de-juntos, .px-plan:has(#px-juntos:checked) .px-de-uno { display: none; }
+}
+
+.px-antes { width: 100%; max-width: 560px; margin: 14px auto 0; padding: 18px 18px 20px; }
+.px-antes h2 { font-size: 22px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+.px-antes ul { display: grid; gap: 9px; margin: 11px 0 0; padding: 0; list-style: none; }
+.px-antes li { position: relative; padding-left: 20px; font-size: 17px; font-weight: 600; line-height: 1.36; color: var(--ink2); }
+.px-antes li::before { content: ""; position: absolute; left: 0; top: .42em; width: 9px; height: 9px; border-radius: 3px; background: var(--teal); }
+
+/* La tabla: en el celular, cada cosa arriba y sus dos respuestas abajo. */
+.px-que .s-titulo, .px-reglas .s-titulo { font-size: clamp(32px, 8.4vw, 54px); text-align: center; }
+.px-que table { display: block; width: 100%; max-width: 1040px; margin: 24px auto 0; overflow: hidden; border-collapse: collapse; }
+.px-que :is(thead, tbody) { display: block; }
+.px-que tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.px-que tbody tr { border-top: 2px solid var(--line); }
+.px-que th { font-weight: 850; line-height: 1.2; letter-spacing: -.01em; text-align: center; overflow-wrap: break-word; }
+.px-que thead th { display: grid; place-items: center; min-height: 58px; padding: 6px; font-size: 20px; font-weight: 900; }
+.px-que thead th:first-child { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.px-que thead .px-empresa { background: var(--s-oro); color: #191919; }
+.px-que tbody th { grid-column: 1 / -1; padding: 13px 12px 0; font-size: 18px; }
+.px-que td { display: grid; place-items: center; align-content: center; min-height: 50px; padding: 6px 8px 12px; font-size: 17px; font-weight: 700; line-height: 1.22; color: var(--ink2); text-align: center; text-wrap: balance; }
+.px-que td.px-empresa { color: var(--ink); }
+.px-de { display: none; }
+.px-si { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--teal); color: #0d1f1c; }
+.px-si .s-ic { width: 19px; height: 19px; stroke-width: 3.4; }
+.px-no { width: 20px; height: 5px; border-radius: 3px; background: var(--muted); }
+
+.px-reglas { text-align: center; }
+.px-reglas ol { max-width: 1040px; margin: 24px auto 0; padding: 4px 18px; list-style: none; text-align: left; }
+.px-reglas li { padding: 14px 0 15px; font-size: 17px; font-weight: 600; line-height: 1.4; color: var(--ink2); }
+.px-reglas li + li { border-top: 2px solid var(--line); }
+.px-reglas li b { display: block; font-size: 19px; font-weight: 900; letter-spacing: -.02em; line-height: 1.25; color: var(--ink); }
+.px-nunca { max-width: 1040px; margin: 20px auto 0; font-size: 18px; font-weight: 750; line-height: 1.36; color: var(--ink2); text-wrap: balance; }
+.px-reglas .s-boton { margin-top: 24px; }
+@media (min-width: 560px) { .px .s-titulo { text-align: center; } }
+
+@media (max-width: 399px) {
+  .px-modo + .px-arriba { margin-top: 10px; }
+  .px-arriba { grid-template-columns: minmax(0, 1fr) 112px; }
+  .px-quien .s-alza { width: 146px; }
+  .px-monto b { font-size: 66px; } .px-monto small { font-size: 30px; } .px-monto i { font-size: 18px; }
+}
+@media (max-width: 379px) { .px-gratis { font-size: 50px; } }
+@media (max-width: 359px) {
+  .px-para { max-width: 130px; }
+  .px-arriba { grid-template-columns: minmax(0, 1fr) 104px; }
+  .px-quien { height: 118px; }
+  .px-quien .s-alza { width: 140px; }
+  .px-plan h2 { font-size: 27px; }
+  .px-gratis { font-size: 48px; }
+  .px-monto b { font-size: 60px; } .px-monto small { font-size: 27px; } .px-monto i { font-size: 17px; }
+}
+@media (max-width: 339px) { .px-monto b { font-size: 52px; } .px-monto small { font-size: 24px; } }
+@media (max-width: 319px) {
+  .px-arriba { grid-template-columns: minmax(0, 1fr) 84px; }
+  .px-quien { height: 96px; }
+  .px-quien .s-alza { width: 112px; }
+}
+/* Con la letra al 200 % en un celular: una cosa debajo de la otra, y cada respuesta dice de quién es. */
+@media (max-width: 289px) {
+  .px .s-dentro, .px-que, .px-reglas { padding-left: 10px; padding-right: 10px; }
+  .px .s-titulo, .px-que .s-titulo, .px-reglas .s-titulo { font-size: 30px; }
+  .px-plan { padding: 14px 12px 18px; }
+  .px-arriba, .px-modo { grid-template-columns: minmax(0, 1fr); }
+  .px-para { max-width: none; }
+  .px-quien { display: none; }
+  .px-plan h2 { font-size: 24px; }
+  .px-gratis { font-size: 40px; }
+  .px-monto b { font-size: 46px; } .px-monto small { font-size: 22px; }
+  .px-que thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .px-que tr { grid-template-columns: minmax(0, 1fr); padding-bottom: 8px; }
+  .px-que tbody tr:first-child { border-top: 0; }
+  .px-que td { min-height: 0; gap: 6px; padding: 7px 8px; }
+  .px-de { display: block; font-size: 15px; font-weight: 600; color: var(--ink2); }
+  .px-reglas ol { padding: 2px 13px; }
+}
+@media (min-width: 900px) {
+  .px .s-dentro { align-content: center; gap: 22px; }
+  .px .s-titulo { font-size: clamp(50px, 8vh, 80px); }
+  .px-planes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; max-width: 1120px; }
+  .px-plan { gap: 15px; padding: 26px 30px 32px; }
+  .px-plan h2 { font-size: 36px; }
+  .px-debajo { font-size: 20px; }
+  .px-chico { font-size: 18px; }
+  .px-antes { max-width: 1120px; margin-top: 16px; padding: 22px 30px 26px; }
+  .px-antes ul { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 30px; }
+  .px-que table, .px-reglas ol { margin-top: 42px; }
+  .px-que tr { grid-template-columns: 1.3fr repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .px-que thead th { min-height: 72px; font-size: 25px; }
+  .px-que thead th:first-child { position: static; width: auto; height: auto; clip-path: none; color: transparent; }
+  .px-que tbody th { grid-column: auto; display: grid; align-items: center; padding: 12px 10px 12px 28px; font-size: 20px; text-align: left; }
+  .px-que td { min-height: 64px; padding: 10px 14px; font-size: 18px; }
+  .px-que td.px-empresa { background: color-mix(in srgb, var(--s-oro) 14%, transparent); }
+  .px-reglas ol { padding: 8px 32px; }
+  .px-reglas li { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; padding: 18px 0; font-size: 19px; }
+  .px-reglas li b { font-size: 21px; }
+}
+/* Las letras y la gente en grande, recién donde entran las dos cosas una al lado de la otra. */
+@media (min-width: 1200px) {
+  .px-plan h2 { font-size: 42px; }
+  .px-arriba { grid-template-columns: minmax(0, 1fr) 230px; }
+  .px-para { font-size: 20px; }
+  .px-gratis { margin-top: 18px; font-size: 84px; }
+  .px-precio { margin-top: 22px; }
+  .px-monto b { font-size: 104px; } .px-monto small { font-size: 46px; } .px-monto i { margin-top: 7px; font-size: 29px; }
+  .px-quien { height: 196px; margin: -26px -20px 0 -20px; }
+  .px-quien .s-alza { width: 258px; }
+  .px-modo + .px-arriba .s-alza { width: 236px; }
+}
