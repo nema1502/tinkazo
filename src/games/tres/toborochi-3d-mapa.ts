@@ -47,6 +47,9 @@ export interface FlorE {
   carril: number;
   /** Hace cuántos segundos aterrizó. */
   hace: number;
+  /** Cuánto se le aflojó la flor, de 0 a 1, justo antes de soltarse, y hace cuántos segundos se soltó, o -1. */
+  suelta: number;
+  solto: number;
   /** Cuánto cuelga su persona de un pétalo, de 0 (sentada) a 1. */
   cuelga: number;
   /** Cuánto se paró a festejar en su flor, de 0 a 1. Es 0 hasta que el colibrí toma de ella. */
@@ -221,7 +224,7 @@ export function entradaVacia(n: number, geo: Geo, claves: readonly Clave[] = [])
     n,
     claves,
     quedan: [],
-    flores: Array.from({ length: n }, () => ({ x: 0, y: 0, rot: 0, escala: 0, suelo: false, cae: 0, brillo: 0, ox: 0, oy: 0, px: 0, py: 0, carril: 0, hace: 0, cuelga: 0, gana: 0, saluda: 0, u: 0, v: 0, rx: Number.NaN, ry: Number.NaN })),
+    flores: Array.from({ length: n }, () => ({ x: 0, y: 0, rot: 0, escala: 0, suelo: false, cae: 0, brillo: 0, ox: 0, oy: 0, px: 0, py: 0, carril: 0, hace: 0, suelta: 0, solto: -1, cuelga: 0, gana: 0, saluda: 0, u: 0, v: 0, rx: Number.NaN, ry: Number.NaN })),
     ramas: [],
     colibri: { visible: false, x: 0, y: 0, mira: 1, posado: 0, escala: 10, aleteo: 0, prof: 0 },
     viento: 0,
@@ -246,6 +249,13 @@ export function bajada(v: number): number {
   if (x <= 1 - B) return V * (x - A / 2);
   return 1 - (V * (1 - x) * (1 - x)) / (2 * B);
 }
+
+/**
+ * Cuánto se lleva la mirada de los demás quien baja, de 0 a 1: entra cuando se suelta y se va cuando está por pisar el pasto. Sale de su
+ * hora y no del cuadro anterior: de una persona a la otra las cabezas giran, y nunca saltan.
+ */
+export const seLlevaLaMirada = (f: Pick<FlorE, "suelo" | "solto" | "cae" | "gana">): number =>
+  f.suelo || f.solto < 0 || f.cae <= 0 || f.cae >= 1 || f.gana > 0 ? 0 : suave(f.solto / 0.3) * (1 - suave((f.cae - 0.8) / 0.2));
 
 /** La fiesta del golpe a la hora `tau` (los segundos desde que cae, o menos de cero si todavía no). */
 export interface FiestaE {

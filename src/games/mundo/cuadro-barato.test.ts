@@ -36,6 +36,23 @@ describe("un cuadro del mundo cuesta poco", () => {
     expect(m.respuestas).toBeLessThanOrEqual(24);
   });
 
+  it("el respaldo dice cada frase del Guajojó a la misma hora que el 3D, menos a quién mira el ave, que acá no se ve", async () => {
+    const [{ rondaDelJuego }, { sembrar, azarDe }, { conLaFraseALaVista }, { planGuajojo }, { TEXTOS }, { writeStory }] = await Promise.all([import("./de-los-juegos"), import("../pixi/kit/azar"), import("../pixi/guajojo-salida"), import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos"), import("../drama")]);
+    for (let s = 1; s <= 8; s++) {
+      const quienes = nombres(12), r = await rondaDelJuego("guajojo", quienes, [3], beacon, sembrar(s)), rng = sembrar(s);
+      const ctx = {
+        nombres: quienes, ganadores: [3], ronda: beacon.randomness, rng, idioma: "es" as const, azar: (e: string) => azarDe(beacon.randomness, `guajojo:${e}`), historia: (a: number, g: number) => writeStory(rng, a, g),
+        txt: (clave: string, ...args: readonly unknown[]): string => { const v = (TEXTOS.es as Record<string, unknown>)[clave]; return typeof v === "function" ? (v as (...a: readonly unknown[]) => string)(...args) : String(v); },
+      };
+      const en3D = conLaFraseALaVista(planGuajojo(ctx), ctx).guion.filter((l) => l.texto !== undefined).map((l) => `${l.t.toFixed(3)} ${String(l.texto)}`), aca = r.lineas.map((l) => `${l.t.toFixed(3)} ${String(l.texto)}`);
+      expect(aca.length).toBeGreaterThan(8);
+      for (const l of aca) expect(en3D).toContain(l);
+      expect(en3D.some((l) => /cierran los ojos!$/.test(l))).toBe(true);
+      expect(aca.some((l) => /cierran los ojos!$/.test(l))).toBe(false);
+      expect(aca.some((l) => /durmi/.test(l))).toBe(true);
+    }
+  });
+
   it("si no entran todos, a quiénes se ve se elige otra vez solo cuando sale alguien", async () => {
     HTMLCanvasElement.prototype.getContext = () => null;
     const { crearMundo } = await import("./vista");

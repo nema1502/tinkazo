@@ -48,28 +48,58 @@ describe("los cartelitos de la ruleta", () => {
     // Otra fila atrás, pegada: arriba de Ana hay cuerpos, y el nombre va entre las caras.
     const juntas = estadio(), d = new CartelitosDeLaRuleta(juntas.S), gente = new Map([[0, cabeza(500, 300)], ...[-2, -1, 0, 1, 2].map((k, i): [number, Cabeza] => [i + 1, cabeza(500 + 60 * k, 215)]), ...[-2, -1, 1, 2].map((k, i): [number, Cabeza] => [i + 6, cabeza(500 + 60 * k, 300)]), ...[-2, -1, 0, 1, 2].map((k, i): [number, Cabeza] => [i + 10, cabeza(500 + 60 * k, 385)])]);
     d.poner([ANA], gente, []);
-    expect(buscar).toHaveBeenCalledTimes(3);
+    expect(buscar).toHaveBeenCalledTimes(4);
     const g = juntas.fichas[0] as Container;
     expect(g.visible).toBe(true);
     for (const [, q] of gente) expect(g.position.y + 15 <= q.y + 7 || g.position.y - 15 >= q.y + 42 || g.position.x + 120 <= q.x - 20 || g.position.x >= q.x + 20).toBe(true);
     // Mientras se lo vea no cambia de regla, así no salta.
     d.poner([ANA], gente, []);
-    expect(buscar).toHaveBeenCalledTimes(4);
+    expect(buscar).toHaveBeenCalledTimes(5);
+  });
+
+  it("cuando la rueda se queda, el nombre que no entraba grande crece aunque pise un cuerpo, nunca una cara", () => {
+    const { S, fichas } = estadio(), c = new CartelitosDeLaRuleta(S);
+    const gente = new Map([[0, cabeza(500, 300)], ...[-2, -1, 0, 1, 2].map((k, i): [number, Cabeza] => [i + 1, cabeza(500 + 60 * k, 215)]), ...[-2, -1, 1, 2].map((k, i): [number, Cabeza] => [i + 6, cabeza(500 + 60 * k, 300)]), ...[-2, -1, 0, 1, 2].map((k, i): [number, Cabeza] => [i + 10, cabeza(500 + 60 * k, 385)])]);
+    c.poner([ANA], gente, []);
+    const f = fichas[0] as Container;
+    expect(f.scale.x).toBeLessThan(1);
+    c.poner([ANA], gente, [], true);
+    expect([f.visible, f.scale.x]).toEqual([true, 1]);
+    for (const [, q] of gente) expect(f.position.y + 15 <= q.y + 7 || f.position.y - 15 >= q.y + 42 || f.position.x + 120 <= q.x - 20 || f.position.x >= q.x + 20).toBe(true);
+    // Y se queda así: no vuelve a probar en cada cuadro.
+    c.poner([ANA], gente, [], true);
+    expect(f.scale.x).toBe(1);
+  });
+
+  it("si el nombre grande deja de entrar cuando se mueve la cámara, va del tamaño de siempre y no desaparece", () => {
+    const { S, fichas } = estadio(), c = new CartelitosDeLaRuleta(S), sola = new Map([[0, cabeza(500, 300)]]);
+    c.poner([ANA], sola, [], true);
+    const f = fichas[0] as Container;
+    expect([f.visible, f.scale.x]).toEqual([true, 1]);
+    // Al grande no le queda lugar, y al chico sí.
+    const real = buscar.getMockImplementation() as (o: unknown) => unknown;
+    buscar.mockImplementation((o: unknown) => (f.scale.x === 1 ? null : real(o)));
+    c.poner([ANA], sola, [], true);
+    buscar.mockImplementation(real);
+    expect(f.visible).toBe(true);
+    expect(f.scale.x).toBeLessThan(1);
   });
 
   it("si no hay lugar no vuelve a buscar en cada cuadro, y sí cuando la persona se movió o pasó un rato", () => {
     const { S, fichas } = estadio(), c = new CartelitosDeLaRuleta(S);
     for (let i = 0; i < 12; i++) c.poner([ANA], new Map([[0, cabeza(500, 300)]]), tapado);
-    expect(buscar).toHaveBeenCalledTimes(2);
+    expect(buscar).toHaveBeenCalledTimes(3);
+    // Primero grande y, como no entra, del tamaño de siempre.
     expect(fichas[0]?.visible).toBe(false);
+    expect(fichas[0]?.scale.x).toBeLessThan(1);
     c.poner([ANA], new Map([[0, cabeza(520, 300)]]), tapado);
-    expect(buscar).toHaveBeenCalledTimes(4);
-    for (let i = 0; i < 13; i++) c.poner([ANA], new Map([[0, cabeza(520, 300)]]), []);
     expect(buscar).toHaveBeenCalledTimes(5);
+    for (let i = 0; i < 13; i++) c.poner([ANA], new Map([[0, cabeza(520, 300)]]), []);
+    expect(buscar).toHaveBeenCalledTimes(6);
     expect(fichas[0]?.visible).toBe(true);
     // Cuando la luz pasa a otra y vuelve, busca de una.
     c.poner([], new Map(), []);
     c.poner([ANA], new Map([[0, cabeza(520, 300)]]), []);
-    expect(buscar).toHaveBeenCalledTimes(6);
+    expect(buscar).toHaveBeenCalledTimes(7);
   });
 });

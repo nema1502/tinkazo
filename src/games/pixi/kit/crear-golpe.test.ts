@@ -8,14 +8,14 @@ import { golpesDePremios } from "./golpes";
 import type { Plan } from "./tipos";
 
 /** La hora del golpe y el contador con varios premios, por el camino que hace un juego de verdad. */
-const { pintar, ocultar, alfa } = vi.hoisted(() => ({ pintar: vi.fn<(n: number) => void>(), ocultar: vi.fn<(si: boolean) => void>(), alfa: vi.fn<(a: number) => void>() }));
+const { pintar, ocultar, alfa, salto } = vi.hoisted(() => ({ salto: vi.fn<(k: number) => void>(), pintar: vi.fn<(n: number) => void>(), ocultar: vi.fn<(si: boolean) => void>(), alfa: vi.fn<(a: number) => void>() }));
 vi.mock("./anfitrion", () => ({ CHIP_SCALE: 2, anfitrionTinkazo: {} }));
 vi.mock("./director", () => ({ crearDirector: () => ({ cuadro: vi.fn(), golpe: vi.fn() }) }));
-vi.mock("./marcador-vista", () => ({ crearMarcadorVista: () => ({ pintar, rearmar: vi.fn(), ocultar, alfa }) }));
+vi.mock("./marcador-vista", () => ({ crearMarcadorVista: () => ({ pintar, rearmar: vi.fn(), ocultar, alfa, salto }) }));
 
 const DURACION = 1, SOSTEN = 3, PASO = 0.05;
 
-async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: number[]): Promise<{ golpe: number; cierre: number; contador: number; opciones: unknown; sostiene: unknown }> {
+async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: number[], quieto?: boolean): Promise<{ golpe: number; cierre: number; contador: number; opciones: unknown; sostiene: unknown }> {
   let run: ((dt: number, now: number) => void) | undefined, cerro = false;
   const say = vi.fn(), crown = vi.fn((..._a: unknown[]) => ({ at: vi.fn() })), duracion = vi.fn();
   ocultar.mockClear();
@@ -26,7 +26,7 @@ async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: numb
     cleanup: () => { cerro = true; }, run: (fn: typeof run) => { run = fn; },
   } as unknown as PixiStage;
   const host = {
-    montar: async () => S, idioma: () => "es", frase: () => undefined, anuncio: () => "GANAN", auditar: () => null, calor: vi.fn(), ritmo: () => 1, duracion, espera: SOSTEN,
+    montar: async () => S, idioma: () => "es", frase: () => undefined, anuncio: () => "GANAN", auditar: () => null, calor: vi.fn(), ritmo: () => 1, ...(quieto === undefined ? {} : { quieto: () => quieto }), duracion, espera: SOSTEN,
     voz: { tono: vi.fn(), nota: vi.fn(), fanfarria: vi.fn(), despues: vi.fn() },
     emblemas: { cargar: async () => {}, lista: () => false, lienzo: vi.fn(), textura: vi.fn() },
   } as unknown as Anfitrion;
@@ -77,6 +77,17 @@ describe("el golpe a la hora que dice el juego", () => {
       expect(luces).toEqual([...luces].sort((a, b) => b - a));
       if ("marcadorApagado" in extra) expect(luces.at(-1)).toBe(0);
     }
+  });
+
+  it("cuando baja, el contador da un salto, y con menos movimiento solo cambia el número", async () => {
+    const baja = { marcadorSalta: true, marcador: (t: number) => (t < 0.5 ? 6 : 5) }, saltos = async (quieto?: boolean): Promise<number[]> => {
+      salto.mockClear();
+      await correr(true, baja, [2], quieto);
+      return salto.mock.calls.map((c) => c[0]).filter((k) => k > 0);
+    };
+    expect(Math.max(...(await saltos()))).toBe(1);
+    expect((await saltos(false)).length).toBeGreaterThan(3);
+    expect(await saltos(true)).toEqual([]);
   });
 
   it("los tres juegos con su propio contador también lo sacan con el cartel", () => {

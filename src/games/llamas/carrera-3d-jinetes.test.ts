@@ -34,7 +34,7 @@ function sala(q: Quienes3D = QUIENES, plan: PlanDeLaGente = PLAN, armadas = true
   camara.updateProjectionMatrix();
   vivos.push(() => j.destruir());
   j.acomodar(plan);
-  const cuadro = (hora: number, corren: number[], o: { golpe?: boolean; desde?: number; campeona?: number; momento?: Corredora3D["momento"]; cabecea?: number; quieto?: boolean; fiesta?: number } = {}): void => {
+  const cuadro = (hora: number, corren: number[], o: { golpe?: boolean; desde?: number; campeona?: number; momento?: Corredora3D["momento"]; cabecea?: number; quieto?: boolean; fiesta?: number; miran?: { persona: number; k: number } } = {}): void => {
     const gente = corren.map((persona): Corredora3D => {
       const r = rigs.get(persona) ?? t.crear({ pelaje: 0xffffff, manta: 0xff0000 });
       rigs.set(persona, r);
@@ -44,7 +44,7 @@ function sala(q: Quienes3D = QUIENES, plan: PlanDeLaGente = PLAN, armadas = true
       r.raiz.updateMatrixWorld(true);
       return { persona, x: 0, y: 0, salto: 0, esc: 1, velocidad: 1, momento: o.momento ?? null, andar: QUIETA, semilla: 0.5 };
     });
-    j.cuadro({ t: o.quieto ? 0 : hora, hora, corren: gente, rig: (p) => rigs.get(p), ganan: [o.campeona ?? 1], golpe: o.golpe ?? false, ...(o.desde === undefined ? {} : { desdeElGolpe: o.desde }), ...(o.fiesta === undefined ? {} : { fiesta: o.fiesta }), camara, alto: 800 });
+    j.cuadro({ t: o.quieto ? 0 : hora, hora, corren: gente, rig: (p) => rigs.get(p), ganan: [o.campeona ?? 1], golpe: o.golpe ?? false, ...(o.desde === undefined ? {} : { desdeElGolpe: o.desde }), ...(o.fiesta === undefined ? {} : { fiesta: o.fiesta }), ...(o.miran ? { miran: { ...o.miran, x: o.miran.persona * 10, y: 2, z: 3 } } : {}), camara, alto: 800 });
   };
   /** Las mallas de la gente: 0 es el grupo y las demás, las tandas. Las que todavía no se armaron no están. */
   const salas = (): Mesh[] => (escena.children as Mesh[]).filter((m) => (m.material as unknown as { userData?: { datos?: unknown } } | undefined)?.userData?.datos);
@@ -114,6 +114,18 @@ describe("quien se queda de picnic", () => {
     const antes = [...s.datos(1)];
     s.cuadro(34.3, [0, 1, 2, 3], { quieto: true });
     expect([...s.datos(1)]).toEqual(antes);
+  });
+
+  it("los demás miran a quien se queda y después vuelven la cabeza, también si se pidió menos movimiento", () => {
+    for (const quieto of [true, false]) {
+      const s = sala(), foto = (miran?: { persona: number; k: number }): number[] => {
+        s.cuadro(3, [0, 1, 2, 3], { quieto, ...(miran ? { miran } : {}) });
+        return [...s.datos(0)];
+      }, distintas = (a: number[], b: number[]): number[] => [0, 1, 2, 3].filter((i) => a.slice(i * FILA * 4, (i + 1) * FILA * 4).some((x, k) => Math.abs(x - (b[i * FILA * 4 + k] as number)) > 1e-5));
+      const antes = foto();
+      expect(distintas(foto({ persona: 2, k: 1 }), antes)).toEqual([0, 1, 3]);
+      expect(distintas(foto(), antes)).toEqual([]);
+    }
   });
 
   it("con el golpe se paran todos y aplauden", () => {

@@ -14,6 +14,8 @@ export interface MarcadorVista {
   rearmar(): void;
   /** Lo esconde o lo muestra (el cartel de quien gana, en el celular, cae encima). */
   ocultar(si: boolean): void;
+  /** Cuánto le falta al salto de cuando el número baja, de 1 a 0 (`Plan.marcadorSalta`). */
+  salto(k: number): void;
   /** Cuánto se ve, de 0 a 1 (`Plan.marcadorApagado`): se apaga y se prende sin saltos. */
   alfa(a: number): void;
 }
@@ -119,6 +121,13 @@ export function crearMarcadorVista(S: Estadio, rotulo: (n: number) => string, to
       if (raiz.visible === !si) return;
       raiz.visible = !si;
       avisar();
+    },
+    salto(k) {
+      const e = 1 + 0.3 * Math.sin(Math.PI * Math.max(0, Math.min(1, k)) ** 0.7);
+      if (raiz.scale.x === e) return;
+      raiz.scale.set(e);
+      // Crece desde su borde izquierdo, a media altura: no se sale de la pantalla.
+      raiz.pivot.set(0, (medidasMarcador(S.u()).alto / 2) * (1 - 1 / e));
     },
     alfa(a) {
       const seVeia = raiz.alpha > 0;

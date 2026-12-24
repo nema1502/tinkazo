@@ -92,8 +92,8 @@ const CLARO: LuzCarrera = {
   fichaEchadaAlfa: 0.95,
 };
 
-/** El gris oscuro de la ficha de quien se echó: antes `0x3a3a46`, que lavado por un proyector dejaba la letra crema en 3,8 a 1. */
-export const FICHA_ECHADA = 0x2c2c38;
+/** El rosado hondo de la ficha de quien se quedó de picnic. Más claro, lavado por un proyector, la letra crema no llega a 4,5 a 1. */
+export const FICHA_ECHADA = 0x700f40;
 
 export const LUCES: Readonly<Record<TemaCarrera, LuzCarrera>> = { claro: CLARO, oscuro: OSCURO };
 

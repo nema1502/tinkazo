@@ -10,6 +10,21 @@ El paracaídas y el sombrero de flor son del juego, no una costumbre.
 
 Quedan dos. El viento para en seco. Cuando el colibrí se suspende frente a la primera flor, calla la música, y media sala grita su nombre. Retrocede (vuela para atrás) y va a la otra: grita la otra mitad. Calla el zumbido y mete el pico. Baja la luz del atardecer, menos en el tronco, el colibrí y esa flor, y con cada latido la luz sube por el tronco. Llega a la copa: quien ganó se para en su flor, de oro, los frutos sueltan su algodón y todos tiran su sombrero al aire.
 
+## Cómo sale cada persona
+
+En tres tiempos, que se siguen sin leer y sin sonido. Hasta el 23 de diciembre de 2026 nada avisaba a quién le tocaba, en la caída se leía el nombre de otra persona y, ya abajo, su etiqueta era igual a la de quienes seguían.
+
+| Tiempo | Segundos | Qué se ve |
+|---|---|---|
+| **A quién le toca** | 0,65 antes (`AVISA`) | Su flor se afloja y se inclina, y se agarra con los brazos arriba y la boca redonda. Su nombre aparece a su lado |
+| **Qué le pasa** | lo que baja | La flor se suelta con un estallido de pétalos y se vuelve paracaídas. Todos la siguen con la mirada, y su nombre baja con ella |
+| **Ya no juega** | hasta el final | Aterriza y la flor le queda de sombrero. Se le cae la cabeza, con los ojos cerrados y la boca para abajo, y después se queda quieta mirando la copa, sin levantar los brazos. Su nombre se apaga, y en la copa queda un aro vacío donde estaba |
+
+- Desde que a alguien se le afloja la flor hasta que ya está lejos de la copa no se lee el nombre de quienes siguen arriba. Mientras baja vuelven (`seLeenLosDeArriba`): por ellos grita la sala.
+- Si bajan varias, se leen siempre los tres primeros nombres y los demás donde entren. Con más de 24 personas en un celular parado, siempre uno solo (`seNombran`): cada quien mide pocos píxeles, y tres fichas juntas no eran de nadie.
+- Quien se agarra más abajo o cuelga de un pétalo también se lee mientras dura el susto, y sigue con su ficha clara: no se fue.
+- Las horas y las personas las dice el plan. La cuenta es pura y está en [`toborochi-salida.ts`](../../src/games/pixi/toborochi-salida.ts), con su prueba.
+
 ## La luz del árbol es el reloj
 
 La panza del tronco se llena de luz con cada persona que aterriza (`luzDelArbol`), y la alfombra rosada crece a la par. Quien sale deja el lugar más lindo. En el silencio sube con cada latido del foco, y con el golpe llega a la copa. Con varios premios sube un tramo con cada uno.
@@ -85,7 +100,7 @@ La nombrada se sortea entre **todas** las que siguen en ese instante, las finali
 
 1. Tandas de ocho con el nombre y el primer apellido (`S.batch`), hasta 64 personas.
 2. En cada calma, hasta ocho de las que quedan (cinco en un celular), y hasta seis durante cada ráfaga (tres en un celular).
-3. Cada flor que cae lleva su nombre al suelo (hasta diez por ráfaga).
+3. Cada flor que cae lleva su nombre desde que se afloja hasta el suelo (hasta diez por ráfaga).
 4. En la ronda, al pie del árbol, cada quien conserva el suyo pegado, arriba de la cabeza o a los pies: primero quien acaba de aterrizar, hasta donde entran sin taparse.
 5. En «quedan dos» y con el colibrí, los nombres de las dos (salvo en la tapada).
 
@@ -98,7 +113,7 @@ La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 - **Lo que falta se ve con:** las flores que quedan en la copa y la alfombra que se llena.
 - **El contador:** el del kit, arriba a la izquierda, «QUEDAN n DE N», con una fila de marcas debajo (una por persona: encendidas las que siguen).
 - **Cada hecho, con su tipo y su pose:** «se va» (`salio`: baja colgado de su flor), «cuelga de un pétalo» o «se agarra más abajo» (`casi`), «visita» (`casi`: el colibrí suspendido frente a la flor) y «gana» (`gano`: se para en su flor, de oro).
-- **Cómo sale quien sale:** baja riéndose, queda en la ronda con la flor de sombrero y alienta. Sin X roja y con el tono suave de siempre.
+- **Cómo sale quien sale:** baja riéndose, queda en la ronda con la flor de sombrero, se le cae la cabeza un momento y después mira quieto la copa. Sin X roja y con el tono suave de siempre.
 - **El relator:** seis palabras o menos, un nombre y ningún número («¡Ana cuelga de un pétalo!»).
 - **La palabra de la sala:** en cada visita del colibrí, **¿SERÁ ANA?** sale grande en la escena, entre la copa y la ronda, y no en la caja del relator ([juegos.md](../juegos.md#la-palabra-de-la-sala)). Es igual para las dos finalistas y no tapa a ninguna, ni el lugar donde se suspende el colibrí.
 - **El golpe:** la coronación de la carrera. El cartel entra con el golpe (`cartelConGolpe`) y el relator no repite el nombre encima (`sinAnuncio`), tampoco con varios premios, que el cartel los escribe a todos juntos; los lectores de pantalla lo oyen igual. El silencio sin latidos espera la sesión de escucha.
@@ -118,7 +133,7 @@ El 2D sigue decidiendo todo (el plan, el viento, la caída, el colibrí, quién 
 
 - **El mundo.** Un toborochi solo en un campo, con cerros bajos detrás y el cielo del tema (mañana en el claro, atardecer en el oscuro). Lo que se mueve es del 2D: dónde está cada flor, cuánto cuelga, dónde aterriza y por dónde vuela el colibrí.
 - **El árbol se reconoce** (`toborochi-3d-copa.ts`, pura). El tronco es una botella: la panza en el tercio de abajo, por lo menos dos veces más alto que ancho, con vetas a lo largo, espinas chicas y el pie en raíces. De la boca salen las ramas, y arriba va una copa ancha de treinta racimos con cientos de flores de adorno. La copa sale del tamaño del árbol y no de la gente: con 2 personas y con 200 está igual de llena. De los racimos de abajo cuelgan nueve frutos cerrados.
-- **La gente** (`toborochi-3d-gente.ts`) son los muñecos de [`gente/`](../../src/games/tres/gente/README.md): en su flor (`sentado`), en el aire (`cuelga`), en la ronda (`alienta`) y en la fiesta. La flor pasa de asiento a paracaídas y de paracaídas a sombrero sin dejar de ser la misma: al apoyarse en la cabeza se achica y se echa para atrás (`DE_SOMBRERO`), le enmarca el pelo o la gorra y no llega a la cara. Quien baja sale primero para adelante de la copa y después cae, y llega sobre su lugar antes de tocar el pasto: no atraviesa a nadie. Hasta seis personas en el final pasan a su muñeco de cerca, que se arma con el mundo y espera escondido: en «quedan dos» y en el silencio no se crea nada. Van sesenta y cuatro como mucho y los demás son su flor parada en el pasto, salvo en un equipo con placa de video de verdad (calidad alta), donde van todos. En uno justo cada cuerpo cambia de pose ocho veces por segundo. En uno mediano con más de sesenta y cuatro, por turnos, uno de cada tres por cuadro. Si el equipo baja de calidad en el medio del show, la gente baja con él en ese mismo cuadro: los de cerca llevan guardadas sus versiones livianas, y para los de media distancia hay una sala liviana que espera afuera del mundo.
+- **La gente** (`toborochi-3d-gente.ts`) son los muñecos de [`gente/`](../../src/games/tres/gente/README.md): en su flor (`sentado`), en el aire (`cuelga`), en la ronda (`quieto`) y en la fiesta. La flor pasa de asiento a paracaídas y de paracaídas a sombrero sin dejar de ser la misma: al apoyarse en la cabeza se achica y se echa para atrás (`DE_SOMBRERO`), le enmarca el pelo o la gorra y no llega a la cara. Quien baja sale primero para adelante de la copa y después cae, y llega sobre su lugar antes de tocar el pasto: no atraviesa a nadie. Hasta seis personas en el final pasan a su muñeco de cerca, que se arma con el mundo y espera escondido: en «quedan dos» y en el silencio no se crea nada. Van sesenta y cuatro como mucho y los demás son su flor parada en el pasto, salvo en un equipo con placa de video de verdad (calidad alta), donde van todos. En uno justo cada cuerpo cambia de pose ocho veces por segundo. En uno mediano con más de sesenta y cuatro, por turnos, uno de cada tres por cuadro. Si el equipo baja de calidad en el medio del show, la gente baja con él en ese mismo cuadro: los de cerca llevan guardadas sus versiones livianas, y para los de media distancia hay una sala liviana que espera afuera del mundo.
 - **La gente se moldea antes** (`toborochi-3d-moldes.ts`). Moldear a doce personas de cerca lleva casi un segundo, y hacerlo en el primer cuadro trababa el arranque. Con la lista ya sellada y mientras se espera la ronda, se hace de a una persona y con la página quieta (`preparar3D`). Si no hubo tiempo, el mundo lo termina en sus primeros cuadros, tres piezas en cada uno, mientras las flores se abren: ninguna llega a abrirse sin su persona. Se hace lo que se va a ver: con más de sesenta y cuatro personas, los que llevan muñeco. La lista también se viste de a poco (`prepararPersonas`), y mientras la sala mira a quien ganó se prepara a la gente del premio que sigue. En la carta de la vitrina es igual: la gente se hace antes de armar la escena, y al corregir un nombre se hace una sola persona.
 - **En una ráfaga cada quien baja por su carril** (`toborochi-bajada.ts`). A quienes se cruzarían en el aire les toca uno distinto, a lo hondo, y al final cada quien vuelve a su lugar de la ronda. Nadie atraviesa a nadie. Rozarse, todavía pasa en alguna ráfaga muy cargada.
 - **Lo que se arma se suelta.** Al cambiar el tamaño de la pantalla el mundo se arma otra vez. Todo lo de antes, con su gente, su colibrí y su fiesta, se va de la memoria (`toborochi-3d-armado.test.ts`). Quedan solo los moldes de los muñecos, hasta que se cierra el show: así dar vuelta el celular no los hace otra vez.

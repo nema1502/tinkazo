@@ -383,7 +383,7 @@ const VACIA = new BufferGeometry();
 
 export type Nivel = "alta" | "media" | "baja" | "minima";
 /** Qué parte de las hojas se dibuja en cada calidad. */
-const PARTE: Readonly<Record<Nivel, number>> = { alta: 1, media: 0.7, baja: 0.28, minima: 0.2 };
+const PARTE: Readonly<Record<Nivel, number>> = { alta: 1, media: 0.69, baja: 0.25, minima: 0.19 };
 
 /** Lo que en un equipo justo no se dibuja: de lejos lo tapa el pasto, y son dos llamadas menos. */
 const NO_VAN = new Set(["hojas secas", "helechos"]);

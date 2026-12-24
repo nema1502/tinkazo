@@ -1,6 +1,7 @@
 import { NADIE, albaTras, festejaTras, suave, velaTras, type EntradaGuajojo } from "../tres/guajojo-3d-mapa";
 import { hash } from "../tres/ids";
-import { T_AMANECER, T_LLAMADA, cabeceoDe, faseDe, miradaDe, plumaDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { T_AMANECER, T_LLAMADA, faseDe, miradaDe, plumaDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { SOPLO, alasEn, alivioEn, cabeceaALaVista, clavadaEn, miradaALaVista, paseaCon, rayosEn, sustoEn } from "./guajojo-salida";
 
 /**
  * Lo que el plan de la noche en vela le cuenta al 3D en cada cuadro: en qué momento va, a quién se le apagó la vela y hace cuánto, a
@@ -40,7 +41,7 @@ export const corridaDe = (d: Pick<Datos, "arco" | "orden" | "n">): number => (d.
 
 /** Llena `e` con lo que pasa en la hora `t`. `tau` son los segundos desde el golpe, o negativo si todavía no cayó. */
 export function llenarEntrada(e: EntradaGuajojo, d: Datos, t: number, tau: number, xDe: (i: number) => number): void {
-  const { fase, ciclo } = faseDe(d, t), mirada = miradaDe(d, t), amanece = t - d.tAmanecer0, golpe = d.tAmanecer0 + T_AMANECER, juntos = d.enVela.length > 1, ultimo = d.ciclos[d.ciclos.length - 1] as Ciclo;
+  const { fase, ciclo } = faseDe(d, t), mirada = miradaALaVista(d, t), amanece = t - d.tAmanecer0, golpe = d.tAmanecer0 + T_AMANECER, juntos = d.enVela.length > 1, ultimo = d.ciclos[d.ciclos.length - 1] as Ciclo;
   const ant = d.ciclos.filter((c) => c.t0 <= t).at(-1) ?? null, sabe = ant ? Math.min(ant.c, d.ciclos.length - 2) : -1;
   for (let i = 0; i < d.n; i++) {
     const p = e.gente[i]!, se = d.sienta[i] as number;
@@ -50,7 +51,11 @@ export function llenarEntrada(e: EntradaGuajojo, d: Datos, t: number, tau: numbe
     p.salio = t >= se ? (d.cicloDe[i] as number) : -1;
     // Hasta el silencio de este canto. Del último no se cuenta nada: ahí se sabría quién gana.
     e.duermeEn[i] = (d.cicloDe[i] as number) <= sabe ? (d.cicloDe[i] as number) : -1;
-    p.cabecea = cabeceoDe(d, i, t);
+    p.cabecea = cabeceaALaVista(d, i, t);
+    p.clavada = amanece < 0 ? clavadaEn(d, i, t) : 0;
+    p.susto = amanece < 0 ? sustoEn(d, i, t) : 0;
+    p.alivio = amanece < 0 ? alivioEn(d, i, t) : 0;
+    p.aro = 0;
     p.festeja = tau >= 0 && t >= se ? festejaTras(i, tau) : 0;
     p.pluma = NADIE;
     p.baja = 0;
@@ -81,6 +86,14 @@ export function llenarEntrada(e: EntradaGuajojo, d: Datos, t: number, tau: numbe
   e.mira = mirada && amanece < 0 ? mirada.x : null;
   // Canta nota por nota, y cierra el pico de golpe al callar.
   e.canta = ciclo && fase === "canto" ? suave((t - ciclo.t0) / 0.25) * (1 - suave((t - ciclo.tSil0 + 0.12) / 0.12)) * (0.3 + 0.7 * Math.abs(Math.cos(((t - ciclo.t0) / Math.max(0.1, ciclo.tSil0 - ciclo.t0)) * Math.PI * ciclo.notas))) : 0;
+  // Para soplar abre el pico, y con el aletazo lo cierra.
+  const cae = ciclo?.tCae[0];
+  if (ciclo && cae !== undefined && fase !== "canto") e.canta = 0.42 * suave((t - cae + SOPLO + 0.12) / 0.14) * (1 - suave((t - cae - 0.12) / 0.2));
+  const alas = alasEn(d, t);
+  e.alas = amanece < 0 ? alas.abre : 0;
+  e.bate = alas.bate;
+  e.cuantosRayos = amanece < 0 ? rayosEn(d, t, e.rayos) : 0;
+  e.pasea = paseaCon(e.rayos, e.cuantosRayos);
   const m = e.momento, calla = ciclo && fase !== "canto" ? suave((t - ciclo.tSil0) / 0.7) * (1 - suave((t - ciclo.t1 + 0.3) / 0.9)) : 0;
   m.t = t;
   m.entra = t / (T_LLAMADA + 0.7);

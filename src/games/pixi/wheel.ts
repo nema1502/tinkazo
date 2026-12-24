@@ -32,7 +32,7 @@ import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import { HOLGURA_3D } from "./ganador-altura";
 import { CartelitosDeLaRuleta } from "./wheel-cartelitos";
-import { ANGOSTA, enSuBaranda, lugarDeLosNombres, nombresDeLaGrada, renglonesDeLaBaranda, seVeSuNombre, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
+import { ANGOSTA, enSuBaranda, lugarDeLosNombres, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, CON_LUZ, SE_QUEDO, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
 import { SE_APAGA, T_TINC } from "./wheel-historia";
 import { ACERCA, ENTRA_EN, MIRA_ARRIBA, UNA_DESDE } from "./wheel-luz";
 import { ruedaParada } from "../tres/wheel-3d-plano"; // cuentas puras: no trae three.js
@@ -333,8 +333,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   /** Con el 3D, el cartelito de quien tiene la luz, sobre su cabeza, y en un celular parado el nombre de cada una en su baranda. */
   let etiquetas: CartelitosDeLaRuleta | null = null;
   let nombresAbajo: Text[] = [];
+  /** Cuánto se angostó cada uno para entrar entre los de al lado. */
+  const angostas: number[] = [];
   /** El color detrás del nombre de quien tiene la luz, y si en esta pantalla los nombres no entran. */
   let resalte: Graphics | null = null;
+  let nombresDebajo: Container | null = null;
+  let nombresEncima: Container | null = null;
   let sinNombresAbajo = false;
 
   /** Una medalla de radio `r`: disco amarillo con dos cintas cortas, borde de tinta y el número del premio en tinta. */
@@ -627,7 +631,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const sw = S.sw(), sh = S.sh();
     for (const c of [S.bg, S.scene, S.hud]) c.removeChildren().forEach((x) => x.destroy({ children: true }));
     nombresAbajo = [];
-    resalte = null;
+    resalte = nombresDebajo = nombresEncima = null;
     sinNombresAbajo = false;
 
     S.bg.addChild(new Graphics().rect(0, 0, sw, sh).fill(S.dark ? 0x191226 : 0x241a3c));
@@ -1612,19 +1616,35 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
           return caja(q.x, q.y, (1.3 * m.r * R) / G.R);
         }),
       ],
+      trabada,
     );
     resalte?.clear();
-    const ganaron = trabada ? quienes.flatMap((i) => gente.get(i) ?? []) : [];
+    if (!enBaranda) return;
+    // El de quien tiene la luz va más grande y por encima de los demás, que se ven más tenues. Con la rueda ya quieta queda solo el suyo, y crece.
+    // Con varios premios o varias flechas crecen lo que entra: dos vecinas no se pisan, y ninguno le tapa la cara a quien está adelante.
+    const pide = trabada ? CON_LUZ + (SE_QUEDO - CON_LUZ) * Math.min(1, (tAll - V.ti.lock) / 0.25) : CON_LUZ, letra = letraMinima(G.u), renglones = (i: number): number => (nombresAbajo[i]?.text ?? "").split("\n").length;
     nombresAbajo.forEach((tx, i) => {
-      const p = gente.get(i);
+      if (tx.scale.y !== 1) tx.scale.set(angostas[i] as number, 1);
+    });
+    const conLuzEn = [...encendidas].filter((i) => nombresAbajo[i]), { crece, cajas } = nombresEncendidos(conLuzEn.map((i) => ({ p: gente.get(i) as Cabeza, ancho: (nombresAbajo[i] as Text).width, renglones: renglones(i) })), [...gente.values()], { letra, pide, sw: S.sw(), aire: 3 * G.u + 1 });
+    const demas = nombreDeLosDemas(conLuzEn.length > 0, tAll - V.ti.lock);
+    nombresAbajo.forEach((tx, i) => {
+      const p = gente.get(i), suCaja = cajas[conLuzEn.indexOf(i)];
       tx.visible = !!p && tAll < tCorona;
       if (!p || !tx.visible) return;
+      const capa = suCaja ? nombresEncima : nombresDebajo;
+      if (capa && tx.parent !== capa) capa.addChild(tx);
+      if (suCaja) {
+        tx.scale.set((angostas[i] as number) * crece, crece);
+        tx.position.set(suCaja.x, suCaja.y);
+        tx.alpha = 1;
+        resalte?.roundRect(suCaja.x0, suCaja.y0, suCaja.x1 - suCaja.x0, suCaja.y1 - suCaja.y0, 5 * G.u).fill(S.color(i)).stroke({ width: 2.5, color: INK });
+        return;
+      }
       // Las de las puntas, con el nombre entero adentro de la pantalla.
-      const medio = Math.min(tx.width / 2 + 3 * G.u, S.sw() / 2), x = Math.max(medio, Math.min(S.sw() - medio, p.x)), va = enSuBaranda(p, letraMinima(G.u), tx.text.split("\n").length);
+      const medio = Math.min(tx.width / 2 + 3 * G.u, S.sw() / 2), x = Math.max(medio, Math.min(S.sw() - medio, p.x)), va = enSuBaranda(p, letra, renglones(i));
       tx.position.set(x, va.y);
-      // Con la rueda ya quieta, ningún nombre ajeno le cae encima a quien ganó.
-      tx.alpha = trabada && !quienes.includes(i) ? seVeSuNombre({ x0: x - tx.width / 2, x1: x + tx.width / 2, y0: va.y0, y1: va.y1 }, ganaron, tAll - V.ti.lock) : 1;
-      if (encendidas.has(i)) resalte?.roundRect(x - medio - 1, va.y0, 2 * medio + 2, va.y1 - va.y0, 5 * G.u).fill(S.color(i)).stroke({ width: 2.5, color: INK });
+      tx.alpha = demas;
     });
   }
   /** Los nombres de la baranda, según el lugar que deja cada una con la de al lado. */
@@ -1650,14 +1670,21 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       return;
     }
     resalte = new Graphics();
-    S.hud.addChild(resalte);
+    // El de quien tiene la luz, con su placa, encima de los demás.
+    nombresDebajo = new Container();
+    nombresEncima = new Container();
+    nombresEncima.addChild(resalte);
+    S.hud.addChild(nombresDebajo, nombresEncima);
+    const debajo = nombresDebajo;
     nombresAbajo = textos.map((texto, i) => {
       const tx = S.text(texto, { fontSize: letra, fontWeight: "800", fill: CREAM, stroke: contorno(letra), align: "center", lineHeight: letra * 1.02 });
       tx.anchor.set(0.5, 1);
       // Se angosta apenas si hace falta, sin bajar la letra.
-      tx.scale.set(Math.min(1, ((anchos[i] as number) * ANGOSTA) / Math.max(1, tx.width)), 1);
+      const e = Math.min(1, ((anchos[i] as number) * ANGOSTA) / Math.max(1, tx.width));
+      angostas[i] = e;
+      tx.scale.set(e, 1);
       tx.visible = false;
-      S.hud.addChild(tx);
+      debajo.addChild(tx);
       return tx;
     });
   }
