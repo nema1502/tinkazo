@@ -9,7 +9,7 @@ import { MARCADOR, MARCAS_MAX, medidasMarcador, reservaDeMarcas } from "../pixi/
 import { altoCartelDe, centroCartel } from "../pixi/stage-cartel";
 import { azarDe, sembrar } from "../pixi/kit/azar";
 import { fabricaGuajojo } from "./guajojo-3d";
-import { ALTO_AVE, HUNDIDO, ID_AVE, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
+import { ALTO_AVE, DE_PIE, HUNDIDO, ID_AVE, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
 import { aplicarPose, type Pose3D } from "./camara";
 import type { ConFiesta } from "./fiesta";
 import { crearFiesta } from "./fiesta/escena";
@@ -538,6 +538,33 @@ describe("la mirada", () => {
       }
     }
     expect(miradas).toBeGreaterThan(20);
+  });
+});
+
+describe("cuando alguien se desploma", () => {
+  it("su nombre queda anclado donde estaba de pie, y su cabeza baja sin saltar", () => {
+    let caen = 0;
+    for (const [w, h] of [[390, 844], [1366, 768]] as const) {
+      const d = datosDe(12, [4], 2), s = sala(d);
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      for (const c of d.ciclos) for (const [j, i] of c.victimas.entries()) {
+        const cae = c.tCae[j]!;
+        s.en(cae + 0.01, w, h);
+        const ancla = s.cabeza(DE_PIE - i), alto = ancla.y - ancla.pie;
+        expect(s.cabeza(i).y).toBeCloseTo(ancla.y, 1);
+        let antes = s.cabeza(i).y;
+        for (let t = cae + 0.02; t < cae + 1.2; t += 0.01) {
+          s.en(t, w, h);
+          const q = s.cabeza(DE_PIE - i), y = s.cabeza(i).y;
+          expect(Math.hypot(q.x - ancla.x, q.y - ancla.y, q.z - ancla.z) / alto, `${w}, ${i}`).toBeLessThan(0.04);
+          expect(Math.abs(y - antes) / alto, `${w}, ${i} a ${(t - cae).toFixed(2)}`).toBeLessThan(0.05);
+          antes = y;
+        }
+        expect((ancla.y - antes) / alto).toBeGreaterThan(0.3);
+        caen++;
+      }
+    }
+    expect(caen).toBe(22);
   });
 });
 

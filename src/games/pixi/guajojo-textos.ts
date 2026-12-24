@@ -35,6 +35,9 @@ export const TEXTOS = {
     enUnPie: () => "¡Alguien cabecea!",
     aguanta: () => "¡Casi se duerme, y aguanta!",
     alguien: "¿Quién se queda en vela?",
+    /** Cuando la mirada se clava en quien sale: se dice su nombre antes de que se le apague la vela. */
+    leDaSueno: (n: string) => `¡A ${n} le da sueño!`,
+    lesDaSueno: "¡Les da sueño a varios!",
     duerme: (n: string) => `Shhh... ¡${n} se durmió!`,
     varios: "Shhh... ¡se durmieron varios!",
     get conPremio() {
@@ -55,6 +58,8 @@ export const TEXTOS = {
     enUnPie: () => "Someone is nodding off!",
     aguanta: () => "Almost asleep, but still awake!",
     alguien: "Who will stay awake?",
+    leDaSueno: (n: string) => `${n} is getting sleepy!`,
+    lesDaSueno: "Several are getting sleepy!",
     duerme: (n: string) => `Shhh... ${n} fell asleep!`,
     varios: "Shhh... several fell asleep!",
     get conPremio() {

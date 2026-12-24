@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Group, Matrix4, Vector3, type Material, type Mesh } from "three";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clavesDeLista } from "../../personajes/lista";
 import type { Clave } from "../../personajes/clave";
 import { writeStory } from "../drama";
@@ -16,6 +16,13 @@ import { capasDeFlores, frutosDe } from "./toborochi-3d-copa";
 import { bajada, distanciaDe, entradaVacia, fiestaEn, type EntradaToborochi } from "./toborochi-3d-mapa";
 import { tomarMoldes, type Moldes } from "./toborochi-3d-moldes";
 import type { Motor3D } from "./motor";
+
+/** Hacia dónde miró cada muñeco la última vez que se lo posó, y con cuántas ganas. */
+const miradas = vi.hoisted(() => new Map<number, { mira: number[] | null; atento: number }>());
+vi.mock("./gente/gente", async (original) => {
+  const real = await original<typeof import("./gente/gente")>();
+  return { ...real, posar: (...a: Parameters<typeof real.posar>) => (miradas.set(a[3] ?? 0, { mira: a[4]?.mira ? [...a[4].mira] : null, atento: a[4]?.mira ? (a[4].atento ?? 1) : 0 }), real.posar(...a)) };
+});
 
 /**
  * La gente del Toborochi: cada persona de la lista en su flor, en el aire y en la ronda. Que nadie desaparezca, que nadie se hunda
@@ -184,6 +191,35 @@ describe("quienes bajan a la vez no se cruzan", () => {
     expect(sin.atraviesan).toBeGreaterThan(0);
     expect(con.atraviesan).toBe(0);
     expect(con.cruces).toBeLessThan(sin.cruces / 2);
+  });
+});
+
+describe("la mirada de los demás", () => {
+  it("va de quien se soltó antes a quien se suelta ahora, y vuelve a la copa, sin saltar", () => {
+    const { e, gente, cuadro } = armar(12), g = e.geo, ls = rondaDe(g, 11), sale = [1, 1.45, 2.6], DURA = 1.4;
+    // Una que ya está en el pasto, y tres que se sueltan: la segunda mientras baja la primera, y la tercera cuando ya no baja nadie.
+    Object.assign(e.flores[0]!, { px: ls[0]!.x, py: ls[0]!.y, cae: 1, suelo: true, hace: 5, solto: 9 });
+    let antes: Map<number, { mira: number[] | null; atento: number }> | null = null, masQuiere = 0;
+    for (let k = 0; k <= 260; k++) {
+      const t = 0.5 + k / 60;
+      e.t = t;
+      sale.forEach((s, j) => {
+        const cae = Math.max(0, Math.min(1, (t - s) / DURA));
+        Object.assign(e.flores[j + 1]!, { px: ls[j + 1]!.x, py: ls[j + 1]!.y, solto: t >= s ? t - s : -1, cae, suelo: cae >= 1, hace: Math.max(0, t - s - DURA) });
+      });
+      miradas.clear();
+      cuadro();
+      for (const i of [0, 6, 9]) {
+        const a = antes?.get(i), b = miradas.get(i);
+        if (!a || !b) continue;
+        masQuiere = Math.max(masQuiere, b.atento);
+        expect(Math.abs(a.atento - b.atento), `${i} a los ${t.toFixed(2)}`).toBeLessThan(0.08);
+        if (a.mira && b.mira && Math.min(a.atento, b.atento) > 0.05) expect(Math.hypot(...a.mira.map((v, q) => v - b.mira![q]!)) / g.r, `${i} a los ${t.toFixed(2)}`).toBeLessThan(2.2);
+      }
+      antes = new Map(miradas);
+    }
+    expect(masQuiere).toBeGreaterThan(0.5);
+    expect(gente.donde(1)).not.toBeNull();
   });
 });
 

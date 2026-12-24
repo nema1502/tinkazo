@@ -47,6 +47,11 @@ export interface PersonaPuesta {
   aire: number;
   /** De 0 a 1: cuánto le ganó el sueño cuando la alcanzó la mirada. */
   cabecea: number;
+  /** De 0 a 1: se le clavó la mirada del ave, y se lleva un susto. */
+  susto: number;
+  /** Hacia dónde da vuelta la cabeza para mirar a quien le tocó, en radianes, y si está aguantando con los ojos bien abiertos. */
+  busca: number;
+  alerta: boolean;
   /** De 0 a 1: cuánto hay de noche para bostezar. En el silencio y en el canto; nada en la llegada ni al final. */
   sueno: number;
   /** De 0 despierta a 1 acurrucada. */
@@ -114,7 +119,7 @@ export function armarGente(donde: Object3D, claves: readonly (Clave | null)[], d
   const lados = ladosDe(claves), lado = (i: number): 1 | -1 => lados[i] ?? 1;
   let cuida = justo || n > MUCHOS, posadas = 0;
   /** Con qué quedó posada cada persona. NaN si se está moviendo: entonces se la posa en cada cuadro. */
-  const quieta = new Float64Array(3 * n).fill(NaN);
+  const quieta = new Float64Array(4 * n).fill(NaN);
   return {
     n, lado,
     get posadas() {
@@ -127,10 +132,10 @@ export function armarGente(donde: Object3D, claves: readonly (Clave | null)[], d
       sala.poner(i, p.x + l * dormido * 0.47 * p.alto, p.y, p.z, p.giro * (1 - dormido), e);
       // Quien está quieto respira, y nada más: con mucha gente o en un equipo justo se lo mueve unas pocas veces por segundo, cada quien a
       // su turno. La hora de cada pose sale de la del juego, así el mismo segundo es siempre el mismo cuadro.
-      const cada = p.duerme === 1 ? CALMA.duerme : CALMA.vela, calmo = cuida && p.aire < 0 && !(p.cabecea > 0 || p.festeja > 0 || p.gana > 0) && (p.duerme === 0 || p.duerme === 1) && (p.sueno === 0 || p.sueno === 1);
-      const vez = Math.floor(hora / cada + hash(id, 704)), t = calmo ? (vez - hash(id, 704)) * cada : hora, igual = calmo && quieta[3 * i] === vez && quieta[3 * i + 1] === p.duerme && quieta[3 * i + 2] === p.sueno;
-      quieta.set([calmo ? vez : NaN, p.duerme, p.sueno], 3 * i);
-      const { bosteza, frota } = gestoDeSueno(id, t), B1 = bosteza * p.sueno * (1 - p.cabecea), F1 = frota * p.sueno * (1 - p.cabecea), C = p.cabecea, salta = p.aire >= 0 ? Math.sin(Math.PI * p.aire) : 0;
+      const cada = p.duerme === 1 ? CALMA.duerme : CALMA.vela, calmo = cuida && p.aire < 0 && !(p.cabecea > 0 || p.susto > 0 || p.festeja > 0 || p.gana > 0) && (p.duerme === 0 || p.duerme === 1) && (p.sueno === 0 || p.sueno === 1);
+      const vez = Math.floor(hora / cada + hash(id, 704)), t = calmo ? (vez - hash(id, 704)) * cada : hora, igual = calmo && quieta[4 * i] === vez && quieta[4 * i + 1] === p.duerme && quieta[4 * i + 2] === p.sueno && quieta[4 * i + 3] === Number(p.alerta);
+      quieta.set([calmo ? vez : NaN, p.duerme, p.sueno, Number(p.alerta)], 4 * i);
+      const { bosteza, frota } = gestoDeSueno(id, t), B1 = bosteza * p.sueno * (1 - p.cabecea), F1 = frota * p.sueno * (1 - p.cabecea), C = p.cabecea, S = p.susto, salta = p.aire >= 0 ? Math.sin(Math.PI * p.aire) : 0;
       // De la vela a acurrucarse, y de ahí a festejar o a recibir la pluma.
       const [pose, desde, va] = p.gana > 0 ? (["gana", "sostiene", p.gana] as const) : p.festeja > 0 ? (["festeja", "duerme", p.festeja] as const) : p.duerme > 0 ? (["duerme", "sostiene", p.duerme] as const) : (["sostiene", "sostiene", 0] as const);
       if (!igual) posadas++;
@@ -162,6 +167,22 @@ export function armarGente(donde: Object3D, claves: readonly (Clave | null)[], d
             s.cabeza = [s.cabeza[0] + 0.42 * cae, s.cabeza[1], s.cabeza[2] + 0.22 * cae];
             s.cuerpo = [s.cuerpo[0], s.cuerpo[1], s.cuerpo[2] + 0.07 * C * Math.sin(t * 5 + id)];
             if (cae > 0.3) s.ojos = 1;
+          }
+          if (p.alerta) {
+            // Calla el ave: quien sigue en vela no pestañea, con la boca chiquita de quien aguanta, y mira a quien le tocó.
+            s.ojos = C > 0.3 && s.ojos === 1 ? 1 : 0;
+            if (s.boca === 0) s.boca = 5;
+            // Con la cámara cuidando el procesador no se dan vuelta: son muchos y muy chicos.
+            if (!cuida) s.cabeza = [s.cabeza[0], s.cabeza[1] + p.busca, s.cabeza[2]];
+          }
+          if (S > 0.01) {
+            // El susto: se estira de golpe, se echa para atrás con la vela contra el pecho, los ojos y la boca redondos.
+            const tirita = 0.035 * S * Math.sin(t * 34 + id);
+            s.estira += 0.07 * S;
+            s.pecho = [s.pecho[0] - 0.2 * S, s.pecho[1] + tirita, s.pecho[2]];
+            s.cabeza = [s.cabeza[0] - 0.12 * S, s.cabeza[1] * (1 - S) + tirita, s.cabeza[2] * (1 - S)];
+            s.brazos = [{ ...bz, mano: [bz.mano[0], bz.mano[1] + 3 * S, bz.mano[2]] }, { ...otro, mano: [otro.mano[0], otro.mano[1] + 3 * S, otro.mano[2]] }];
+            if (S > 0.35) [s.ojos, s.boca] = [0, 4];
           }
           if (salta > 0) {
             // En el aire, las piernas recogidas y los ojos bien abiertos.
@@ -231,7 +252,7 @@ export function armarFiguras(donde: Object3D, claves: readonly (Clave | null)[],
       const l = lados[i] ?? 1, dormido = suave(p.duerme), k = p.alto / ALTO, salta = p.aire >= 0 ? Math.sin(Math.PI * p.aire) : 0, fiesta = p.festeja * (1 - dormido);
       const { bosteza, frota } = p.sueno > 0 && !miles ? gestoDeSueno(i, t) : NADA, B1 = bosteza * p.sueno * (1 - p.cabecea), F1 = frota * p.sueno * (1 - p.cabecea), va = p.cabecea > 0 ? 0.5 - 0.5 * Math.cos(t * 7.5 + i) : 0;
       // De parado a acostado de costado, con la cara a la sala y un poco hacia arriba. Al festejar salta en su hoja.
-      const a = l * 1.5708 * dormido + (fiesta > 0 ? 0.09 * fiesta * Math.sin(t * 6.3 + i) : 0), g = p.giro * (1 - dormido), ca = Math.cos(a) * k, sa = Math.sin(a) * k, cg = Math.cos(g), sg = Math.sin(g), alto = 1 - 0.12 * dormido + 0.05 * salta, c1 = Math.cos(0.22 * dormido), s1 = Math.sin(0.22 * dormido);
+      const a = l * 1.5708 * dormido + (fiesta > 0 ? 0.09 * fiesta * Math.sin(t * 6.3 + i) : 0), g = p.giro * (1 - dormido), ca = Math.cos(a) * k, sa = Math.sin(a) * k, cg = Math.cos(g), sg = Math.sin(g), alto = 1 - 0.12 * dormido + 0.05 * salta + 0.07 * p.susto, c1 = Math.cos(0.22 * dormido), s1 = Math.sin(0.22 * dormido);
       const x = p.x + l * dormido * 0.44 * p.alto, y = p.y + 0.2 * p.alto * dormido + (fiesta > 0 ? 0.11 * p.alto * fiesta * Math.abs(Math.sin(t * 6.3 + 1.7 * i)) : 0);
       m.set(cg * ca - sg * s1 * sa, (-cg * sa - sg * s1 * ca) * alto, sg * c1 * k, x, c1 * sa, c1 * ca * alto, s1 * k, y, -sg * ca - cg * s1 * sa, (sg * sa - cg * s1 * ca) * alto, cg * c1 * k, p.z, 0, 0, 0, 1);
       e.luz = p.luz;
@@ -239,8 +260,8 @@ export function armarFiguras(donde: Object3D, claves: readonly (Clave | null)[],
       e.arriba = suave(Math.max(p.gana, fiesta));
       e.mano = suave(Math.max(B1, F1));
       e.cierra = p.duerme > 0.4 && p.festeja < 0.5 ? 1 : F1 > 0.4 || B1 > 0.4 || p.cabecea * (0.25 + 0.75 * va) > 0.3 ? 1 : 0;
-      e.boca = p.festeja > 0.5 || p.gana > 0.5 ? 2 : salta > 0 ? 0.3 * salta : B1 > 0.2 ? B1 : 0;
-      e.cabecea = 0.42 * p.cabecea * (0.25 + 0.75 * va) + 0.05 * p.sueno - 0.3 * B1;
+      e.boca = p.festeja > 0.5 || p.gana > 0.5 ? 2 : salta > 0 ? 0.3 * salta : p.susto > 0.2 ? 0.8 * p.susto : B1 > 0.2 ? B1 : 0;
+      e.cabecea = 0.42 * p.cabecea * (0.25 + 0.75 * va) + 0.05 * p.sueno - 0.3 * B1 - 0.12 * p.susto;
       if (p.gana > 0.5) F.dorar(i);
       F.poner(i, m, e);
       m.toArray(suyos, 16 * i);
