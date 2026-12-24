@@ -47,6 +47,20 @@ describe("compartir el evento", () => {
     expect(texto.endsWith(enlace)).toBe(true);
   });
 
+  it("si se entró por la dirección con nombre, manda esa: abre siempre los últimos sorteos", async () => {
+    history.replaceState(null, "", "/evento.html?lang=es&o=short&n=feria#zABC");
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    const texto = new URL(abiertas[0] as string).searchParams.get("text") ?? "";
+    expect(texto.endsWith(`${location.origin}/feria`)).toBe(true);
+    history.replaceState(null, "", "/");
+  });
+
   it("al tocarlo, en la compu abre WhatsApp Web con el mensaje y el enlace de la página", async () => {
     const { enlazarCompartir } = await import("./evento-compartir");
     const { usarTextos } = await import("./idioma");

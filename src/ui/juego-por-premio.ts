@@ -2,7 +2,7 @@ import { conMundo } from "../games/cara";
 import { sinGrabar } from "../ensayo-modo";
 import { app, juegoQueSeJuega, type Game } from "../state";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
-import { ordenDeMuestra } from "./orden-de-premios";
+import { lugarDelProximoShow, ordenDeMuestra } from "./orden-de-premios";
 import { recomendar, SELECTOR } from "./recomendar";
 
 /**
@@ -99,6 +99,22 @@ const elPrimero = (sellado: string, total: number): string => premioSellado(sell
 export function empezarLosPremios(sellado: string, total: number, personas: number): Game {
   siempre = app.game;
   return juegoDelPremio(elPrimero(sellado, total), { quedan: personas, todos: personas, premios: total });
+}
+
+/** El premio que sigue por mostrar y quienes lo juegan. `null` si todavía no salió ninguno, si ya salieron todos o si el resultado está en duda. */
+export function elQueSigue(): { premio: string; gente: Gente } | null {
+  const { frozen, drawn } = app, lugar = frozen && drawn && !drawn.noCoincide ? lugarDelProximoShow(drawn.winners.length, drawn.revelados, frozen.prize) : null;
+  if (!frozen || !drawn || lugar === null) return null;
+  const todos = frozen.names.length;
+  return { premio: premioSellado(frozen.prize, lugar), gente: { quedan: todos - (drawn.revelados ?? 0), todos, premios: drawn.winners.length } };
+}
+/** Con qué juego sale, y los que se pueden elegir para él. */
+export const juegoDelQueSigue = (sigue = elQueSigue()): Game | null => sigue && juegoDelPremio(sigue.premio, sigue.gente);
+export const juegosDelQueSigue = (sigue = elQueSigue()): Game[] | null => sigue && juegosParaElPremio(sigue.gente);
+/** Desde el que sigue se juega con `g`. Devuelve si hay uno por salir. */
+export function cambiarElQueSigue(g: Game, sigue = elQueSigue()): boolean {
+  if (sigue) elegirDesdeEste(sigue.premio, g);
+  return sigue !== null;
 }
 
 /** Alguien cambió el juego de los premios que faltan: lo anotado para recargar se pone al día (`mundo/noche.ts`). */

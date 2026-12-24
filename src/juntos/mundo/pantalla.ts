@@ -1,6 +1,7 @@
 import "../../premios-vivos/premios-vivos.css";
 import "./pantalla.css";
 import { nombresDeLosEquipos, paraMostrar } from "../../equipos/etiquetas";
+import { nombreDelEvento } from "../../evento-ahora/cual";
 import { getLang, t } from "../../i18n";
 import { isTurnOrder } from "../../modos/turnos";
 import { clave } from "../../personajes/clave";
@@ -67,7 +68,8 @@ function leerElEvento(): string {
     // Lo que no se entiende, o lo que guardaba antes sin fecha: no se sabe de cuándo es.
   }
   guardarElEvento("");
-  return "";
+  // El que se puso arriba de la herramienta (#854), si hay uno.
+  return nombreDelEvento().slice(0, EVENTO_LARGO);
 }
 function guardarElEvento(nombre: string): void {
   try {

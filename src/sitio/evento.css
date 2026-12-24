@@ -11,6 +11,8 @@
 .s-nombre .s-titulo { overflow-wrap: anywhere; }
 .ev-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; margin-bottom: 30px; }
 .ev-cabeza .kicker { font-size: 19px; }
+/* Ver si hay más sorteos, despegado de la primera tarjeta. */
+.ev-cabeza + #ev-mirar { margin-bottom: 24px; }
 .ev-lista { padding-top: 60px; }
 .ev-lista > .note { margin-top: 26px; max-width: 46em; }
 .s-camino { display: grid; gap: 26px; }
