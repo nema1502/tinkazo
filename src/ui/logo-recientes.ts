@@ -1,3 +1,4 @@
+import type { Arreglos } from "../logo-arreglos";
 import { TOPE_ORIGINAL, type Receta } from "../logo-motor";
 
 /**
@@ -20,6 +21,10 @@ export interface Reciente {
   /** La imagen que trajo, redibujada. Un SVG, tal cual. */
   original: Blob;
   receta: Receta & { v: 1 };
+  /** El recorte y lo que se enderezó, si algo se hizo. Se revisan al abrirlo (`arreglosSanos`). */
+  arreglos?: Arreglos;
+  /** El color de su placa sobre lo oscuro, si es otro. */
+  oscuro?: string;
   /** La versión del análisis: una receta de otra versión se descarta y la imagen se acomoda sola otra vez. */
   motor: number;
   /** Una miniatura de 160 px, como dirección `data:`. */

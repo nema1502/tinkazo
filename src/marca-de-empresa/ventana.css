@@ -1,0 +1,85 @@
+/*
+  Tu marca (src/marca-de-empresa/ventana.ts). Una hoja que sube en el celular y una tarjeta al medio en la compu. Un color, un significado:
+  magenta la única acción principal y la tinta lo elegido. El cartel lleva el color de la empresa.
+*/
+.tm {
+  --tm-tono: var(--f-tono, #f4ead9); --tm-canto: rgba(44, 32, 20, .16); --tm-rojo: #e93d9c; --tm-naranja: #ff7a1a; --tm-amarillo: #ffc629; --tm-verde: #00a896; --tm-azul: #2b8cbe; --tm-morado: #9b7bff;
+  position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: none; max-height: calc(100dvh - 12px); margin: 0; padding: 0; border: 0; border-radius: 24px 24px 0 0;
+  background: var(--card, #fffdf8); color: var(--ink, #191919); font-size: 18px; line-height: 1.35; overflow: hidden;
+}
+:root[data-theme="dark"] .tm { --tm-canto: rgba(0, 0, 0, .45); --tm-tono: var(--f-tono, #2a2340); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tm { --tm-canto: rgba(0, 0, 0, .45); --tm-tono: var(--f-tono, #2a2340); } }
+.tm[open] { display: flex; flex-direction: column; animation: tm-sube .24s cubic-bezier(.2, .8, .3, 1); }
+@keyframes tm-sube { from { transform: translateY(26px); opacity: 0; } }
+.tm::backdrop { background: rgba(20, 12, 34, .62); }
+.tm * { box-sizing: border-box; }
+.tm button, .tm input { margin: 0; font: inherit; color: inherit; letter-spacing: normal; text-transform: none; }
+.tm button, .tm summary { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tm :focus-visible { outline: 3px solid var(--ink, #191919); outline-offset: 2px; }
+.tm svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.tm-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 12px 6px 18px; }
+.tm-cabeza h2 { margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+.tm .tm-x { display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 14px; background: var(--tm-tono); box-shadow: 0 4px 0 var(--tm-canto); }
+
+.tm-cuerpo { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 16px; align-content: start; padding: 6px 18px 18px; overflow: hidden auto; overscroll-behavior: contain; }
+.tm .tm-cartel { --tm-fondo: var(--tm-tono); display: grid; gap: 0; width: 100%; padding: 0; border: 0; border-radius: 18px; background: var(--tm-tono); box-shadow: 0 5px 0 var(--tm-canto); overflow: hidden; }
+.tm-cartel[data-color="rojo"], .tm-color[data-color="rojo"] { --tm-fondo: var(--tm-rojo); }
+.tm-cartel[data-color="naranja"], .tm-color[data-color="naranja"] { --tm-fondo: var(--tm-naranja); }
+.tm-cartel[data-color="amarillo"], .tm-color[data-color="amarillo"] { --tm-fondo: var(--tm-amarillo); }
+.tm-cartel[data-color="verde"], .tm-color[data-color="verde"] { --tm-fondo: var(--tm-verde); }
+.tm-cartel[data-color="azul"], .tm-color[data-color="azul"] { --tm-fondo: var(--tm-azul); }
+.tm-cartel[data-color="morado"], .tm-color[data-color="morado"] { --tm-fondo: var(--tm-morado); }
+.tm-muestra { display: grid; place-items: center; height: clamp(80px, 13svh, 150px); padding: 12px 18px; background: var(--tm-fondo); }
+.tm-logo { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.tm-muestra { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.tm-logo { width: auto; height: 100%; justify-self: center; }
+.tm-muestra .tm-ico svg { width: 46px; height: 46px; stroke-width: 1.6; }
+.tm-nombre { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-size: 26px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
+.tm-cartel:not([data-color=""]) .tm-muestra { color: #191919; }
+.tm-editar { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 6px 14px; font-weight: 800; }
+.tm-cartel[aria-busy="true"] .tm-editar { opacity: .5; }
+
+.tm-campo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.tm-rotulo { font-weight: 800; }
+.tm input { width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid var(--line, #d8ccb6); border-radius: 15px; background: var(--field, #fff); font-size: 19px; font-weight: 700; }
+.tm input::placeholder { color: var(--muted, #6f665a); font-weight: 600; opacity: 1; }
+.tm input[aria-invalid="true"] { border-color: var(--magenta-ink, #a3155f); }
+.tm-mal:empty { display: none; }
+.tm-mal, .tm-dicho { margin: 0; color: var(--magenta-ink, #a3155f); font-size: 17px; font-weight: 800; }
+.tm-dicho:empty { display: none; }
+.tm-colores { display: grid; grid-template-columns: repeat(6, minmax(44px, 56px)); gap: 8px; justify-content: space-between; }
+.tm .tm-color { aspect-ratio: 1; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--tm-fondo); box-shadow: 0 4px 0 var(--tm-canto); }
+.tm .tm-color[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card, #fff), 0 0 0 7px var(--ink, #191919); }
+.tm-mas > summary { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: 6px 16px; border-radius: 15px; background: var(--tm-tono); box-shadow: 0 4px 0 var(--tm-canto); font-weight: 800; list-style: none; }
+.tm-mas > summary::-webkit-details-marker { display: none; }
+.tm-mas > summary::after { content: ""; width: 10px; height: 10px; margin-top: -5px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .15s; }
+.tm-mas[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+.tm-redes { display: flex; flex-wrap: wrap; gap: 9px 8px; padding: 14px 0 4px; }
+.tm .tm-red { min-width: 46px; min-height: 46px; padding: 6px 14px; border: 0; border-radius: 13px; background: var(--tm-tono); box-shadow: 0 4px 0 var(--tm-canto); font-size: 17px; font-weight: 800; }
+.tm .tm-red[aria-pressed="true"] { background: var(--ink, #191919); color: var(--card, #fff); }
+.tm-campos { display: grid; gap: 14px; }
+.tm-campos:not(:empty) { padding-top: 12px; }
+.tm-bases { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.tm-pie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line, #e6dac4); }
+.tm .tm-tecla { min-height: 58px; padding: 8px 18px; border: 0; border-radius: 16px; background: var(--magenta, #e93d9c); color: #191919; box-shadow: 0 6px 0 var(--t-canto, #9c1f63); font-size: 21px; font-weight: 900; letter-spacing: -.01em; line-height: 1.15; }
+.tm .tm-otro { min-height: 48px; padding: 6px 16px; border: 0; border-radius: 14px; background: var(--tm-tono); box-shadow: 0 4px 0 var(--tm-canto); font-weight: 800; }
+.tm button:not(:disabled):active { transform: translateY(3px); box-shadow: none; }
+
+@media (min-width: 700px) {
+  .tm { inset: 0; width: min(520px, calc(100vw - 48px)); height: fit-content; max-height: calc(100dvh - 40px); margin: auto; border-radius: 26px; }
+  .tm-cabeza { padding: 18px 18px 8px 26px; }
+  .tm-cuerpo { padding: 6px 26px 20px; }
+  .tm-pie { padding: 14px 26px 26px; }
+}
+/* En lo angosto (un celular chico, o cualquiera con el zoom al 200 %) los colores pasan a otra fila en vez de salirse. */
+@media (max-width: 343px) {
+  .tm-colores { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px 4px; }
+  .tm .tm-color[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--card, #fff), 0 0 0 4px var(--ink, #191919); }
+  .tm-bases { flex-wrap: wrap; }
+}
+@media (max-width: 289px) { .tm-cabeza h2 { font-size: 23px; } }
+/* Con poco alto o con el texto agrandado, corre la ventana entera: el pie no se come el lugar de lo que se edita. */
+@media (max-height: 520px) { .tm[open] { display: block; overflow-y: auto; } .tm-cuerpo { overflow: visible; } }
+@media (prefers-reduced-motion: reduce) { .tm[open] { animation: none; } .tm-mas > summary::after { transition: none; } }

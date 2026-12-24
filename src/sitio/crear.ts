@@ -3,13 +3,14 @@
  * donde se elige. No arma ni guarda nada: mueve y viste los controles que dibuja `src/campana/crear/panel.ts`, que los rehace con cada
  * cambio. Por eso la ventana se rehace con ellos, y si estaba abierta sigue abierta.
  */
-import { ponerCaraDelCreador } from "../campana/crear/cara";
+import { ponerCaraDelCreador, ponerRecorridoDelCreador } from "../campana/crear/cara";
 import type { FormularioDeCampana } from "../campana/crear/estado";
 import { getLang, texto } from "../idioma";
 import { ESTANTES, nombreDe } from "../premios-vivos/catalogo";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
+import { recorrido } from "../marca-de-empresa/recorrido";
 import { cerrarAlTocarElFondo, fueraDelPanel } from "../ui/fondo";
 import { icono } from "./iconos";
 import { conPremio, ganan, gente } from "./piezas";
@@ -205,11 +206,15 @@ function enMano(seccion: HTMLElement, cuerpo: HTMLElement, f: Readonly<Formulari
 
 /* ---------- Los pasos ---------- */
 
+ponerRecorridoDelCreador(recorrido);
+
 ponerCaraDelCreador({
   paso(n, seccion, f) {
     // Otro paso empieza arriba, corra él o, con poco alto, la columna entera.
     if (seccion.dataset.paso !== String(n)) for (const e of [seccion, seccion.parentElement]) if (e) e.scrollTop = 0;
     seccion.dataset.paso = String(n);
+    // El color de la empresa enciende el lugar de cada paso.
+    seccion.style.setProperty("--cr-color", f.color ? `var(--cmp-${f.color})` : "var(--magenta)");
     abrirPremios = null;
     if (n !== 2) abierta = false;
     const cuerpo = seccion.querySelector<HTMLElement>(".ccp-cuerpo");
@@ -229,7 +234,8 @@ ponerCaraDelCreador({
       }
       cuerpo.querySelector("#ccp-logo-subir")?.insertAdjacentHTML("afterbegin", icono("imagen"));
     } else if (n === 2) (f.premioEnMano === undefined ? enDolares : enMano)(seccion, cuerpo, f);
-    else if (n === 3) cuerpo.append(dibujo("cr-escena cr-llegan", gente([5, 6])));
+    // En Tus redes, mientras no hay ningún pedido: con el primero, su lugar es del enlace.
+    else if (n === 3 || (n === 4 && f.pasos.length === 0)) cuerpo.append(dibujo("cr-escena cr-llegan", gente([5, 6])));
     // El total se lee antes de activar: la gente va después.
     else if (n === 6) cuerpo.append(losQueGanan(f.ganan, f.premioEnMano === undefined ? "usdc" : cualPremio(f.premioEnMano, getLang())));
   },

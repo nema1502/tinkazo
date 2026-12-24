@@ -1,6 +1,7 @@
 import { onLangChange, texto as t } from "../idioma";
 import { conSusEstilos } from "../carga-con-salida";
 import { alCambiarLogo, barrerOcultos, huellasGuardadas, logoActual, ponerGuardado, puestoPerdido } from "../logo-guardado";
+import { alCambiarLaMarca, conLogoALaMano } from "../marca-de-empresa/marca";
 import { sorteoSinTerminar } from "./logo-a-tiempo";
 
 /**
@@ -11,6 +12,9 @@ import { sorteoSinTerminar } from "./logo-a-tiempo";
  * Después de Quitar, el mismo cuadro ofrece Deshacer durante 6 segundos. Si la ventana no baja (el wifi del evento se cayó,
  * o la pestaña quedó abierta de antes de una versión nueva), el cuadro dice Reintentar y guarda la imagen que se eligió: el
  * toque siguiente la vuelve a pedir y la abre con esa imagen. Nunca falla callado.
+ *
+ * El logo es para un sorteo de empresa: sin una marca puesta (`marca-de-empresa/marca.ts`) el cuadro no está, y con él se van la
+ * ficha de la mesa, el dibujo del renglón y soltar o pegar una imagen, que miran si se ve.
  *
  * Pesa poco y baja siempre con la página del sorteo. No es parte del sorteo.
  */
@@ -64,7 +68,7 @@ function conEspera(): Promise<typeof import("./logo-ventana")> {
 function pedirConLaPaginaQuieta(): void {
   const red = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (red?.saveData || /[23]g/.test(red?.effectiveType ?? "")) return;
-  if (!logoActual() && !puestoPerdido() && !yaUsoLaVentana()) return;
+  if (!conLogoALaMano() || (!logoActual() && !puestoPerdido() && !yaUsoLaVentana())) return;
   const pedir = (): void => {
     if (!sorteoSinTerminar()) void pedirVentana().catch(() => undefined);
   };
@@ -88,6 +92,10 @@ function img(src: string, clase: string, alt = ""): HTMLImageElement {
 function pintar(): void {
   const b = boton();
   if (!b) return;
+  const hay = conLogoALaMano();
+  // La clase avisa a la mesa y al mundo, que miran las clases del cuadro.
+  b.hidden = !hay;
+  b.classList.toggle("sin-marca", !hay);
   const a = logoActual(), perdido = !a && puestoPerdido(), dice = b.querySelector<HTMLElement>("[data-i]");
   b.querySelector(".logo-mini")?.remove();
   b.querySelector(".logo-reloj")?.remove();
@@ -127,7 +135,8 @@ function pintar(): void {
   if (perdido && !espera) b.insertAdjacentHTML("afterbegin", '<i class="logo-reloj" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></i>');
   const det = b.closest("details"), sum = det?.querySelector("summary"), amigo = enAmigo();
   sum?.querySelector(".logo-resumen")?.remove();
-  if (amigo) {
+  if (!hay) ultimaHuella = null;
+  if (amigo || !hay) {
     if (det && abrioSola) det.open = false;
     abrioSola = false;
   } else if (a && sum) sum.append(img(`data:${a.logo.t};base64,${a.logo.b}`, "logo-resumen", t("logoPuesto")));
@@ -135,7 +144,7 @@ function pintar(): void {
   else if (sum && !perdido) sum.insertAdjacentHTML("beforeend", `<i class="logo-resumen ico" aria-hidden="true">${ICONO_LOGO}</i>`);
   // Cuando cambia lo puesto (al cargar la página, con Listo o con Deshacer), Opciones se abre para que se vea.
   const huella = a?.huella ?? null;
-  if (det && !amigo && (a || perdido) && huella !== ultimaHuella && !det.open) det.open = abrioSola = true;
+  if (det && !amigo && hay && (a || perdido) && huella !== ultimaHuella && !det.open) det.open = abrioSola = true;
   ultimaHuella = huella;
 }
 
@@ -286,11 +295,14 @@ export function iniciarLogo(): void {
   // página, sin esperar a que se abra la ventana.
   barrerOcultos();
   alCambiarLogo(pintar);
+  alCambiarLaMarca(pintar);
   // Si cambia en otra pestaña, se vuelve a leer.
   addEventListener("storage", (e) => {
     if (e.key === "tinkazo.logos") pintar();
   });
   onLangChange(pintar);
+  // Entró otra cuenta: la marca es de quien la hizo.
+  document.addEventListener("tinkazo:cuenta", pintar);
   // Al elegir Amigo secreto o volver al sorteo (turnos.ts). Si la persona ya tocó Opciones, el pliegue es suyo.
   document.getElementById("turnos-opcion")?.addEventListener("tinkazo:modo", pintar);
   b.closest("details")?.querySelector("summary")?.addEventListener("click", () => (abrioSola = false));
