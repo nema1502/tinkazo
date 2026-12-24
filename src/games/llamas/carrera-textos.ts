@@ -53,7 +53,9 @@ export const TEXTOS_CARRERA: Textos = {
     carCabeza: "¡Cabeza a cabeza!",
     carTanda: "¡Vienen más llamas!",
     carPasa: (n: string) => `¡Pasa ${n}!`,
-    carCierraTanda: "¡Se arma el apthapi!",
+    carCierraTanda: "¡Los demás se quedan de picnic!",
+    // Mientras falten llamas por correr, solo se queda el resto de las que corrieron recién.
+    carCierraGrupo: "¡El resto del grupo, de picnic!",
   },
   en: {
     carMeta: (cuantos?: number) => (esResultadoDeTurnos() ? "Turn one cuts the ribbon!" : enStand() ? "Whoever cuts the ribbon gets picked!" : (cuantos ?? 1) > 1 ? "The first ones there win!" : "First one there opens the party!"),
@@ -91,6 +93,7 @@ export const TEXTOS_CARRERA: Textos = {
     carCabeza: "Head to head!",
     carTanda: "Here come more llamas!",
     carPasa: (n: string) => `${n} gets through!`,
-    carCierraTanda: "Picnic time for everyone!",
+    carCierraTanda: "Everyone else stays for a picnic!",
+    carCierraGrupo: "The rest of this group picnics!",
   },
 };

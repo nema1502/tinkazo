@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planNombres } from "../nombres";
-import { ANGOSTA, SE_ALEJA, SE_RECONOCE, caraDe, colitaDe, lugarDeLosNombres, lugarDelCartelito, nombresDeLaGrada, renglonesDeLaBaranda, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
+import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
 
 /** La letra de la regla en un celular, y un ancho parecido al de la letra de la casa. */
 const LETRA = 16, medir = (s: string): number => [...s].reduce((a, c) => a + (/[ijlt.,'I ]/u.test(c) ? 0.34 : /[mwMW]/u.test(c) ? 0.9 : 0.6) * LETRA, 0);
@@ -109,16 +109,96 @@ describe("los nombres de la baranda en un celular parado", () => {
 });
 
 describe("con la rueda ya quieta, ningún nombre le tapa la cara a quien ganó", () => {
-  const gana: Cabeza = { x: 200, y: 300, alto: 100 }, nombre = (x: number, y: number): Caja => ({ x0: x - 30, x1: x + 30, y0: y - 8, y1: y + 8 });
-
-  it("el de la fila de atrás que le cae en la gorra se apaga, y los de al lado y los de abajo quedan", () => {
-    expect(seVeSuNombre(nombre(200, 300), [gana], 0.1)).toBeCloseTo(0.5, 5);
-    expect(seVeSuNombre(nombre(200, 300), [gana], 1)).toBe(0);
-    for (const [x, y] of [[270, 300], [130, 320], [200, 385]] as const) expect(seVeSuNombre(nombre(x, y), [gana], 1), `${x},${y}`).toBe(1);
+  it("cuando la rueda se queda, el de todos los demás se apaga: queda uno solo", () => {
+    expect(seVeSuNombre(0.1)).toBeCloseTo(0.5, 5);
+    expect(seVeSuNombre(1)).toBe(0);
   });
 
   it("antes de que la rueda se quede no se apaga ninguno: diría quién va a ganar", () => {
-    for (const t of [-3, -0.01, 0]) expect(seVeSuNombre(nombre(200, 300), [gana], t)).toBe(1);
+    for (const t of [-3, -0.01, 0]) expect(seVeSuNombre(t)).toBe(1);
+  });
+
+  it("el nombre de quien tiene la luz crece para abajo y nunca le tapa su cara", () => {
+    for (const alto of [40, 60, 90, 140]) {
+      for (const letra of [11, 16, 20]) {
+        for (const renglones of [1, 2]) {
+          const p = { x: 100, y: 200, alto }, va = grandeEnSuBaranda(p, letra, renglones), comun = enSuBaranda(p, letra, renglones);
+          expect(va.y0).toBeGreaterThan(caraDe(p).y1);
+          expect(va.y0).toBeGreaterThanOrEqual(comun.y0);
+          expect(va.y1 - va.y0).toBeCloseTo(comun.y1 - comun.y0, 6);
+        }
+      }
+    }
+  });
+
+  it("mientras alguien tiene la luz los demás van tenues, y ninguno se borra antes de que la rueda se quede", () => {
+    expect(SIN_LUZ).toBeGreaterThan(0.5);
+    expect(SIN_LUZ).toBeLessThan(0.8);
+    for (const t of [-10, -1, -1 / 60, 0]) {
+      expect(nombreDeLosDemas(true, t)).toBe(SIN_LUZ);
+      expect(nombreDeLosDemas(false, t)).toBe(1);
+    }
+  });
+});
+
+describe("al trabarse la rueda", () => {
+  it("los demás nombres se apagan desde como estaban: ninguno vuelve a prenderse en el golpe", () => {
+    let antes = nombreDeLosDemas(true, -1 / 60);
+    for (let k = 0; k < 20; k++) {
+      const ahora = nombreDeLosDemas(true, k / 60);
+      expect(ahora).toBeLessThanOrEqual(antes);
+      antes = ahora;
+    }
+    expect(antes).toBe(0);
+  });
+});
+
+describe("los nombres encendidos crecen lo que entra", () => {
+  const SW = 390, AIRE = 4, alto = 90, pisan = (a: Caja, b: Caja): boolean => a.x0 < b.x1 - 1e-9 && a.x1 > b.x0 + 1e-9 && a.y0 < b.y1 - 1e-9 && a.y1 > b.y0 + 1e-9;
+  /** Cuatro por fila, con la fila de adelante a `baja` de la de atrás. */
+  const gradas = (baja: number, paso = 90): Cabeza[] => Array.from({ length: 12 }, (_, i) => ({ x: SW / 2 + ((i % 4) - 1.5) * paso, y: 300 + Math.floor(i / 4) * baja, alto }));
+  const poner = (gente: Cabeza[], quienes: number[], pide: number, ancho = 60, renglones = 1) => nombresEncendidos(quienes.map((i) => ({ p: gente[i] as Cabeza, ancho, renglones })), gente, { letra: LETRA, pide, sw: SW, aire: AIRE });
+
+  it("con una sola persona y lugar, va del tamaño pedido", () => {
+    for (const pide of [CON_LUZ, SE_QUEDO]) expect(poner(gradas(200), [1], pide).crece).toBe(pide);
+    expect(poner(gradas(200), [], SE_QUEDO).cajas).toEqual([]);
+  });
+
+  it("dos vecinas premiadas no se pisan, van iguales y nunca más chicas que las demás", () => {
+    for (const pide of [CON_LUZ, SE_QUEDO]) for (const [ancho, quienes] of [[60, [1, 2]], [87, [1, 2]], [87, [0, 1, 2, 3]], [60, [0, 3]], [87, [2, 3, 6, 7]]] as const) {
+      const { crece, cajas } = poner(gradas(200), [...quienes], pide, ancho);
+      expect(crece).toBeGreaterThanOrEqual(1);
+      cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => expect(pisan(a, b), `${ancho} ${quienes.join()}`).toBe(false)));
+      for (const c of cajas) expect(c.x1 - c.x0).toBeGreaterThanOrEqual(ancho * crece - 1e-9);
+    }
+    // Crecen todo lo que entra, y separadas no se achican por las otras.
+    expect(poner(gradas(200), [1, 2], SE_QUEDO, 60).crece).toBeGreaterThan(1.3);
+    expect(poner(gradas(200), [0, 3], SE_QUEDO, 60).crece).toBe(SE_QUEDO);
+  });
+
+  it("el nombre grande no llega a los ojos de quien está adelante, ni tapa la cara de su dueña", () => {
+    let menos = 0;
+    for (const pide of [CON_LUZ, SE_QUEDO]) for (const renglones of [1, 2] as const) for (let baja = 56; baja <= 130; baja += 2) {
+      const gente = gradas(baja);
+      // Solo donde los nombres van de verdad.
+      if (renglonesDeLaBaranda(gente, LETRA, 90) < renglones) continue;
+      const { crece, cajas } = poner(gente, [1], pide, 60, renglones), va = cajas[0] as Caja, frente = gente[5] as Cabeza;
+      if (crece < pide) menos++;
+      expect(va.y1, `${pide} ${renglones} ${baja}`).toBeLessThanOrEqual(frente.y + OJOS * frente.alto + ROZA * LETRA + 1e-6);
+      expect(va.y0, `${pide} ${renglones} ${baja}`).toBeGreaterThanOrEqual(caraDe(gente[1] as Cabeza).y1 - ROZA * SE_QUEDO * LETRA - 1e-6);
+    }
+    expect(menos).toBeGreaterThan(3);
+  });
+
+  it("cuando quien ganó se sube a su baranda, su nombre crece igual y no les tapa la cara a las de al lado", () => {
+    for (const sube of [0, 0.1, 0.25, 0.4]) for (const paso of [70, 90]) {
+      const gente = gradas(200, paso).map((p, i) => (i === 1 ? { ...p, y: p.y - sube * alto } : p)), { crece, cajas } = poner(gente, [1], SE_QUEDO, 50), va = cajas[0] as Caja;
+      expect(crece, `${sube} ${paso}`).toBeGreaterThanOrEqual(CON_LUZ);
+      for (const i of [0, 2]) {
+        const cara = caraDe(gente[i] as Cabeza);
+        expect(pisan(va, { ...cara, y0: (gente[i] as Cabeza).y + OJOS * alto + ROZA * LETRA }), `${sube} ${paso}`).toBe(false);
+      }
+    }
   });
 });
 

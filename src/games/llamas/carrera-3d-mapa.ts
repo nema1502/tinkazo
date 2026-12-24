@@ -171,6 +171,8 @@ export interface Entrada3D {
   pose?: Pose3D | null;
   gente: Corredora3D[];
   borla: Borla3D | null;
+  /** A quién se señala porque se queda en el camino (`carrera-salida.ts`), y cuánto, de 0 a 1: su aro, y quienes la miran. */
+  sale?: { persona: number; k: number } | null;
   campeona: number;
   /** Segundos desde que la ganadora cruza la meta (negativo antes). */
   corona: number;

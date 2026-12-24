@@ -155,6 +155,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     // El único contador, arriba a la izquierda: lo dibuja el kit, así ningún juego tiene otro.
     // De pie, el número lleva el total («EN EL MONTE 5 DE 18»): es lo que dice cuánto falta. La carrera ya tiene su meta.
     const deNombres = (entradaDe(def.id)?.forma ?? "de-pie") === "de-pie" ? { de: () => txt("marcadorDe"), cuantos: nombres.length } : undefined;
+    let quedaban = -1, bajo = -Infinity;
     const marcadorUI = crearMarcadorVista(S, (n) => txt(n === 1 ? "marcadorQueda" : "marcadorQuedan"), deNombres, () => plan.filaDeMarcas?.(k.pantalla()) ?? null);
     escena = def.arma(k, plan);
     S.onResize(() => {
@@ -210,6 +211,12 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
       if (S.palabra) {
         const lugar = S.palabra.viva(t) ? def.palabra?.(k, plan, escena as E, t) : undefined;
         S.palabra.cuadro(t, lugar?.duras ?? [], lugar?.centro, t >= (plan.marcadorApagado ?? Infinity) + 0.3);
+      }
+      if (plan.marcadorSalta && !coronado) {
+        const quedan = plan.marcador(t);
+        if (quedaban > quedan) bajo = t;
+        quedaban = quedan;
+        marcadorUI.salto(1 - Math.min(1, (t - bajo) / 0.5));
       }
       marcadorUI.pintar(coronado ? (plan.quedanAlFinal ?? 1) : Math.max(1, Math.round(plan.marcador(t))));
       // Con el golpe sale el cartel de quien gana, y el contador ya no dice nada: se va en ese cuadro, antes de que el cartel le caiga
