@@ -537,6 +537,36 @@ describe("lo que va en la foto", () => {
     expect(f.tituloDeMuchos).toBeUndefined();
   });
 
+  it("un evento: con un premio por lugar, cada persona va con el suyo, en el orden en que salieron", () => {
+    const de3 = { ...sorteoGrande(1, 3), prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" };
+    const con3 = { ...de3, ganadores: de3.names.slice(0, 3) }, [a, b, c] = con3.ganadores;
+    const f = fotoDeEvento("es", "Meetup", [con3]);
+    expect(f.filas.map((x) => [x.nombre, x.premio])).toEqual([[c, "Termo"], [b, "Polera"], [a, "Bici"]]);
+    expect(f.filas.map((x) => x.quienes?.map((q) => q.premio))).toEqual([["Termo"], ["Polera"], ["Bici"]]);
+    // Si no entran todos, un renglón por sorteo, y cada quien igual levanta lo suyo.
+    const muchos = fotoDeEvento("es", "Meetup", [con3, ...Array.from({ length: 12 }, (_, i) => sorteoGrande(i + 2, 3))]);
+    expect(muchos.filas[0]?.premio).toBe("Termo, Polera y Bici");
+    expect(muchos.filas[0]?.quienes?.map((q) => q.premio)).toEqual(["Termo", "Polera", "Bici"]);
+  });
+
+  it("un evento con un renglón por sorteo: cada nombre queda en el lugar de su premio, y también quien lo levanta", () => {
+    const de2 = { ...sorteoGrande(1, 3), prize: "1.er premio: Bicicleta, 2.º premio: Termo", ganadores: ["Ana Quispe", "Beto Mamani"], names: ["Ana Quispe", "Beto Mamani", "Nora Paz"] };
+    // Los dos casos en que sale ese renglón: el evento tiene más premios de los que entran, y la foto no llega a mostrar a todos.
+    const muchos = fotoDeEvento("es", "Meetup", [de2, ...Array.from({ length: 12 }, (_, i) => sorteoGrande(i + 2, 3))]).filas[0], reserva = fotoDeEvento("es", "Meetup", [de2]).porSorteo?.[0];
+    for (const fila of [muchos, reserva]) {
+      expect(fila).toMatchObject({ nombre: "Beto Mamani y Ana Quispe", premio: "Termo y Bicicleta" });
+      expect(fila?.quienes?.map((q) => [q.nombre, q.premio])).toEqual([["Beto Mamani", "Termo"], ["Ana Quispe", "Bicicleta"]]);
+    }
+    expect(fotoDeEvento("en", "Meetup", [de2]).porSorteo?.[0]).toMatchObject({ nombre: "Beto Mamani and Ana Quispe", premio: "Termo and Bicicleta" });
+    // Con el mismo premio para los dos no hay nada que emparejar: van como siempre.
+    expect(fotoDeEvento("es", "Meetup", [{ ...de2, prize: "Polera" }]).filas[0]?.nombre).toBe("Ana Quispe y Beto Mamani");
+  });
+
+  it("con cuatro premios distintos se dibuja a quienes tienen los tres primeros lugares, y el mayor nunca falta", () => {
+    const names = ["Ana", "Beto", "Nora", "Zoe", "Ema"], de4 = { ...sorteoGrande(1, 5), names, ganadores: names.slice(0, 4), prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo, 4.º premio: Taza" };
+    expect(fotoDeEvento("es", "Meetup", [de4]).porSorteo?.[0]?.quienes?.map((q) => [q.nombre, q.premio])).toEqual([["Nora", "Termo"], ["Beto", "Polera"], ["Ana", "Bici"]]);
+  });
+
   it("un evento: los sorteos van en el orden en que salieron, no en el que se sumaron", () => {
     const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(2, 3), id: "753" }, { ...sorteoGrande(1, 3), id: "750" }]);
     expect(f.filas.map((x) => x.premio)).toEqual(["Premio 1", "Premio 2"]);

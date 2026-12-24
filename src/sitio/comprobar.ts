@@ -20,11 +20,16 @@ const conFiguras = (dibujar: (f: typeof import("./figuras")) => void, sin?: () =
  * Qué comprobaciones sostienen cada una de las tres. Si a una le falta algo o algo no cuadra, lo dice la peor. La lista vale como
  * cerrada antes solo si alguien de afuera lo atestigua: sin sello, queda en duda.
  */
-const TRES: readonly { id: string; bien: string; mal: string; de: readonly string[] }[] = [
-  { id: "s-p1", bien: "sP1", mal: "sP1Mal", de: ["vCheckList", "vCheckOfficial", "vCheckChain", "vCheckSealedFirst", "vCheckWitness"] },
-  { id: "s-p2", bien: "sP2", mal: "sP2Mal", de: ["vCheckRound", "vCheckSeed"] },
-  { id: "s-p3", bien: "sP3", mal: "sP3Mal", de: ["vCheckWinner", "vCheckOrden"] },
+const TRES: readonly { id: string; bien: string; mal: string; roto: string; de: readonly string[] }[] = [
+  { id: "s-p1", bien: "sP1", mal: "sP1Mal", roto: "sP1Ajena", de: ["vCheckList", "vCheckOfficial", "vCheckChain", "vCheckSealedFirst", "vCheckWitness"] },
+  { id: "s-p2", bien: "sP2", mal: "sP2Mal", roto: "sP2Roto", de: ["vCheckRound", "vCheckSeed"] },
+  { id: "s-p3", bien: "sP3", mal: "sP3Mal", roto: "sP3Roto", de: ["vCheckWinner", "vCheckOrden"] },
 ];
+/** Qué le pasó a la lista cuando el veredicto es rojo: que no se pudo comprobar es otra cosa, y es de cuando falla la conexión. */
+const LISTA_ROTA: readonly (readonly [string, string])[] = [["vCheckList", "sP1Cambio"], ["vCheckSealedFirst", "sP1Tarde"]];
+/** El registro no coincide por lo que cuentan las otras dos (otro número, otro ganador): la lista que sí es la sellada no carga con la culpa. */
+const laListaEstaBien = (leidas: ReadonlyMap<string, Estado>): boolean =>
+  ["vCheckList", "vCheckOfficial", "vCheckSealedFirst"].every((k) => leidas.get(texto(k)) === "ok") && ["vCheckRound", "vCheckSeed", "vCheckWinner", "vCheckOrden"].some((k) => leidas.get(texto(k)) === "bad");
 /**
  * Un veredicto en amarillo no es una prueba que falló: la cuenta cierra y falta algo. Qué falta lo dice su titular, y acá, cuál de las
  * tres lo cuenta y con qué palabras. Las que esperan su resultado no dudan de la lista, que ya quedó cerrada.
@@ -56,7 +61,7 @@ let sinEsperar = false, esperando = false;
 function yaSePuedeFestejar(): boolean {
   // Un evento avisa solo cuándo terminó de mirar (`src/verify-v3.ts`).
   if (evento()) return evento() !== "mirando";
-  if (sinEsperar || document.body.dataset.sellos === "mirados" || $("sec-seals")?.style.display === "block") return true;
+  if (sinEsperar || ["mirados", "vencidos"].includes(document.body.dataset.sellos ?? "") || $("sec-seals")?.style.display === "block") return true;
   if (!esperando) setTimeout(() => {
     sinEsperar = true;
     pintar();
@@ -90,25 +95,35 @@ function pintar(): void {
   const escena = $("s-escena"), estado = veredicto(), leidas = leerComprobaciones();
   if (!escena) return;
   // Un sorteo que no se pudo mirar también termina, con el color de estar mirando: se distingue porque ya no queda nada en curso.
-  const enCurso = [...leidas.values()].includes("working") || (leidas.size === 0 && estado === "working");
+  // Con todo comprobado, falta saber si con la misma lista se hizo otro sorteo: eso también es estar mirando.
+  const esperaLosSellos = estado === "working" && !evento() && document.body.dataset.sellos === "mirando";
+  const enCurso = esperaLosSellos || [...leidas.values()].includes("working") || (leidas.size === 0 && estado === "working");
   const termino = estado !== "working" || !enCurso;
   const festeja = estado === "ok" && yaSePuedeFestejar();
   escena.dataset.estado = estado === "working" && termino ? "duda" : estado === "ok" && !festeja ? "working" : estado;
   // Un enlace que no trae ningún sorteo no tiene lista donde buscarse ni nada que marcar: queda lo que pasó y por dónde seguir.
-  document.body.classList.toggle("s-sin-sorteo", termino && estado === "bad" && !$("v-names")?.childElementCount && !leidas.size);
+  const cortado = estado === "partial" && !evento(), sinSorteo = termino && (estado === "bad" || cortado) && !$("v-names")?.childElementCount && !leidas.size;
+  document.body.classList.toggle("s-sin-sorteo", sinSorteo);
+  // Un enlace que llegó cortado: se puede pegar otro ahí nomás.
+  $("s-pegar-otro")?.toggleAttribute("hidden", !(sinSorteo && cortado));
+  rehacerAMano(escena.dataset.estado === "duda");
   const falta = estado === "partial" ? queFalta() : {};
   // El registro que falta grabar no es de la lista: lo cuenta el renglón del resultado.
-  if (falta["s-p3"]) leidas.delete(texto("vCheckChain"));
+  if (falta["s-p3"] || (estado === "bad" && laListaEstaBien(leidas))) leidas.delete(texto("vCheckChain"));
   // Una lista que cuadra y que nadie selló no se puede dar por cerrada antes, diga lo que diga el resto.
   const nadieLaSello = !evento() && leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
-  for (const { id, bien, mal, de } of TRES) {
-    const fila = $(id), b = fila?.querySelector("b"), leido = id === "s-p3" && estado === "bad" && tiene("final") ? "bad" : estadoDeTres(leidas, de, texto, termino);
+  // Con un número que no es el que salió, quién ganó tampoco vale, aunque la cuenta cierre con ese número.
+  const sinSuNumero = !evento() && ["vCheckRound", "vCheckSeed"].some((k) => leidas.get(texto(k)) === "bad");
+  for (const { id, bien, mal, roto, de } of TRES) {
+    const fila = $(id), b = fila?.querySelector("b"), leido = id === "s-p3" && estado === "bad" && (tiene("final") || sinSuNumero) ? "bad" : estadoDeTres(leidas, de, texto, termino);
     const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);
     // Las tres marcas salen con la fiesta: una puesta antes se podría tener que sacar.
-    const suyo = porque ? "pending" : leido === "ok" && estado === "ok" && !festeja ? "working" : leido;
+    const suyo = porque ? "pending" : leido === "ok" && (esperaLosSellos || (estado === "ok" && !festeja)) ? "working" : leido;
     if (!fila || !b) continue;
     fila.dataset.estado = suyo;
-    const k = porque ?? (suyo === "bad" || suyo === "pending" ? mal : bien);
+    // A un enlace que le falta el final del evento no se le dice que su resultado no vale: lo que trae puede estar bien.
+    const loQuePaso = id === "s-p1" ? (LISTA_ROTA.find(([c]) => leidas.get(texto(c)) === "bad")?.[1] ?? roto) : tiene("final") ? mal : roto;
+    const k = porque ?? (suyo === "bad" && estado === "bad" ? loQuePaso : suyo === "bad" || suyo === "pending" ? mal : bien);
     if (b.dataset.i !== k) b.dataset.i = k;
     if (b.textContent !== texto(k)) b.textContent = texto(k);
   }
@@ -116,6 +131,16 @@ function pintar(): void {
   // Los muñecos bajan recién ahora, con todo dicho: lo que se comprueba no espera a nadie. En un verde que espera los otros sellos, con la fiesta.
   // En el enlace de un evento, cuando ya se miraron todos sus sorteos.
   if (bajando && termino && evento() !== "mirando" && (estado !== "ok" || festeja)) conFiguras((f) => f.yaSeVio());
+}
+
+/** Si no se pudo terminar de mirar, Rehacer va adentro del cartel que lo dice. Si no, con los otros botones. */
+function rehacerAMano(adentro: boolean): void {
+  const boton = $("s-rehacer"), cartel = $("verdict"), vecino = $("btn-comprobar");
+  if (!boton || !cartel || !vecino || (boton.parentElement === cartel) === adentro) return;
+  if (adentro) cartel.append(boton);
+  else vecino.before(boton);
+  boton.classList.toggle("s-tecla", adentro);
+  boton.classList.toggle("s-boton", !adentro);
 }
 
 function pintarGanadores(oro: boolean): void {

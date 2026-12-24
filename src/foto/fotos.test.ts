@@ -407,6 +407,22 @@ describe("lo que se lee en chiquito", () => {
     }
   });
 
+  it("un evento con un premio por lugar dice quién se lleva qué si se ven todos. Si no, un renglón por sorteo, y nunca sorteos que no hubo", () => {
+    for (const lang of ["es", "en"] as const) {
+      for (const p of fotos(lang, "evento-de-tres-premios")) {
+        expect(de(p, "premio").map((t) => t.texto), lang).toEqual(["Libro", "Termo", "Bici"]);
+        expect(de(p, "mas"), lang).toEqual([]);
+      }
+      const ocho = casosDeResultado(lang, EXTRAS)["evento-de-ocho-premios"]?.foto;
+      expect(ocho?.filas, lang).toHaveLength(8);
+      for (const p of fotos(lang, "evento-de-ocho-premios")) {
+        // Un solo sorteo: nada se cuenta al pie, y o están los ocho o dice cuántos fueron.
+        expect(de(p, "mas").map((t) => t.texto), lang).toEqual([]);
+        expect(leidos(p) === (lang === "es" ? "8 personas" : "8 people") || de(p, "premio").length === 8, leidos(p)).toBe(true);
+      }
+    }
+  });
+
   it("el sorteo de un evento hecho sin sello lleva la etiqueta adelante de su premio, en el mismo renglón", () => {
     for (const [lang, chica] of [["es", "Sin sello"], ["en", "No seal"]] as const) {
       for (const p of fotos(lang, "evento-largo")) {

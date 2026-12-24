@@ -29,7 +29,7 @@ import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
 import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
-import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial } from "./verificacion-textos";
+import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial, queHacer } from "./verificacion-textos";
 import { buscar, vecesExacto } from "./buscar";
 import { agruparPorPersona, cierraComoReparto, contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "./participaciones";
 import { modesFlagOn, requestedMode, withMode } from "./modos/bandera";
@@ -44,6 +44,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { cuantosGanaron } from "./ui/varios-sin-sello";
+import { botonDelOtro, enlaceDelOtro, queSeSorteo } from "./otro-sorteo";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
@@ -198,7 +199,8 @@ function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, 
         ? "vVerdictPartialKicker"
         : state === "bad"
           ? "vVerdictBadKicker"
-          : "vWorkingKicker",
+          : // Lo que terminó sin poder saberse no sigue en Un segundo.
+            titleKey === "vWorking" ? "vWorkingKicker" : "vEventoRotulo",
   );
   const modo = rotuloDelVeredicto(anclaDelVeredicto, rotulo, hayModoOficial, t);
   $("verdict-kicker").textContent = modo.texto;
@@ -354,7 +356,10 @@ async function main(): Promise<void> {
     proof = await decodeProof(location.hash, conNoche);
   } catch {
     if (await traeUnEvento(location.hash)) return abrirElEvento();
-    fail("vNoProof", t("vNoProofDetail"));
+    // Una dirección escrita a mano no trae ningún enlace: no se le dice que se cortó. Uno que llegó cortado no es una trampa: falta una parte.
+    if (location.hash.length < 2) verdict("partial", "vSinEnlace", t("vSinEnlaceDetail"));
+    else verdict("partial", "vNoProof", t("vNoProofDetail"));
+    $("verdict-kicker").textContent = t("vEventoRotulo");
     ofrecerLaSala();
     return;
   }
@@ -488,7 +493,11 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
   }
 
   // ------------------------------------------------- 3. la ronda y su firma
-  if (r.firma === null) set("vCheckRound", "bad", () => t(r.falta === "sin-ronda" ? "vRoundUnreachable" : "vBadSignature"));
+  // Sin poder traer el número no se sabe nada de él: queda pendiente, aunque el veredicto sea rojo por otra cosa.
+  if (r.firma === null) {
+    const cambiado = tiene("firma", "ronda");
+    set("vCheckRound", cambiado ? "bad" : "pending", () => t(cambiado ? "vBadSignature" : "vRoundUnreachable"));
+  }
   else {
     const rondaBien = r.firmaOk && !tiene("ronda", "firma-registro");
     set("vCheckRound", rondaBien ? "ok" : "bad", `${proof.round}, ${r.firma.slice(0, 16)}…`);
@@ -519,6 +528,22 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
 }
 
 let contado = false;
+/**
+ * Cuánto espera el verde a saber si con la misma lista se hizo otro sorteo. Sin esperar, el cartel decía que cuadra todo y a los dos
+ * segundos se desdecía. Si la red no contesta en ese rato, sale con lo comprobado, y si después aparece otro, igual baja a amarillo.
+ */
+const ESPERA_DE_LOS_SELLOS_MS = 2500;
+/** Ya se puede decir el verde: se terminó de mirar, o se venció la espera. */
+let verdeListo = false;
+/** El verde (o el amarillo de la misma lista) ya se contó para el embudo: una vez, y lo que de verdad se mostró. */
+let verdeContado = false;
+
+/** Se terminó de mirar o se venció la espera: el cartel dice lo suyo. */
+function decirElVerde(): void {
+  if (verdeListo) return;
+  verdeListo = true;
+  if (actual?.r.veredicto === "verde" && !sellosRepetidos) contar(actual.proof, actual.r);
+}
 
 /**
  * El texto que se sella cuando no se escribe premio: no es un premio. Entre
@@ -592,7 +617,7 @@ function contar(proof: Proof, r: Revision): void {
     // Nunca un ganador sobre un veredicto rojo: esa tarjeta se saca de pantalla
     // y se comparte, y sería indistinguible de la de un sorteo de verdad.
     const { titulo, detalle } = porQueNoCuadra(r);
-    fail(titulo, t(detalle));
+    fail(titulo, `${t(detalle)} ${t(queHacer(r))}`);
     if (primeraVez) contarFin("red");
     pintarTecnico(detalleTecnico(r, proof));
     return;
@@ -674,8 +699,19 @@ function contar(proof: Proof, r: Revision): void {
     // tiene este sorteo, y "hay uno solo" sin haber podido mirar sería peor que callar.
     // Terminado de mirar, haya otros o no, lo oye la cara de la página (`sitio/comprobar.ts`), que no festeja antes.
     const mirados = (): void => {
-      if (actual?.proof === proof) document.body.dataset.sellos = "mirados";
+      if (actual?.proof !== proof) return;
+      document.body.dataset.sellos = "mirados";
+      decirElVerde();
     };
+    verdeListo = !(atestiguado && !delHistorial);
+    if (!verdeListo) {
+      document.body.dataset.sellos = "mirando";
+      setTimeout(() => {
+        if (verdeListo) return;
+        document.body.dataset.sellos = "vencidos";
+        decirElVerde();
+      }, ESPERA_DE_LOS_SELLOS_MS);
+    }
     if (atestiguado && !delHistorial) void cargarSellos(proof).finally(mirados);
     else mirados();
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
@@ -685,8 +721,15 @@ function contar(proof: Proof, r: Revision): void {
   }
 
   if (r.veredicto === "verde") {
-    if (sellosRepetidos) verdict("partial", "vVerdictSealedAgain", t("vVerdictSealedAgainDetail"));
-    else if (delHistorial) {
+    if (sellosRepetidos) {
+      verdict("partial", "vVerdictSealedAgain", t("vVerdictSealedAgainDetail").replace("{otro}", () => otrosConLaLista()));
+      void ofrecerLosOtros(proof);
+    } else if (!verdeListo) {
+      verdict("working", "vWorking", t("vMirandoOtros"));
+      // El resultado y sus botones ya están a la vista: Ver el video entra con ellos, así nada se corre cuando llega el verde.
+      if (primeraVez) ofrecerElVideo(proof, r, premio);
+      return;
+    } else if (delHistorial) {
       // El contrato ya no guarda el sorteo: lo respalda la transacción del sello, en el historial
       // público. Lo técnico (cuál, en qué ledger) va plegado debajo.
       verdict(
@@ -701,7 +744,8 @@ function contar(proof: Proof, r: Revision): void {
     }
     // En testnet se dice: Stellar la borra entera cada tanto.
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
-    if (primeraVez) contarFin(sellosRepetidos ? "yellow" : "green");
+    if (!verdeContado) contarFin(sellosRepetidos ? "yellow" : "green");
+    verdeContado = true;
   } else if (r.veredicto === "pendiente") {
     // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
     // (issue 701). Quién lo termina lo dicen el botón o la línea de abajo.
@@ -773,6 +817,49 @@ const SEALS_SHOWN = 100;
 let sellos: { proof: Proof; found: ChainHistory } | null = null;
 /** La misma lista, sellada más de una vez (por la misma cuenta o por otra): el verde baja a amarillo. */
 let sellosRepetidos = false;
+
+/** Los otros sorteos que se hicieron con esta misma lista, desde esta cuenta o desde otra. */
+function losOtros(): ChainRaffle[] {
+  if (!sellos) return [];
+  const { proof, found } = sellos, id = String(proof.id ?? ""), suya = found.raffles.find((r) => r.id === id)?.listHash;
+  return [...found.raffles.filter((r) => r.id !== id && r.listHash === suya), ...(found.elsewhere ?? [])];
+}
+
+/** Lo que dice el cartel de esos otros sorteos: si es uno, qué se sorteó y cuándo. Si son varios, cuántos. */
+function otrosConLaLista(): string {
+  const otros = losOtros(), [x] = otros;
+  if (!x) return "";
+  if (otros.length > 1) return t("otroVarios").replace("{n}", String(otros.length));
+  const ajeno = esDeOtraCuenta(x);
+  return `${t(ajeno ? "otroAjeno" : "otroUno").replace("{id}", x.id)} ${queSeSorteo(x, t, getLang(), ajeno)}`;
+}
+
+/** Lo selló otra cuenta: su premio lo escribió cualquiera y no entra en el cartel. */
+const esDeOtraCuenta = (x: ChainRaffle): boolean => !!sellos?.found.elsewhere?.includes(x);
+
+/** El botón para verlos, en el mismo cartel: el comprobante del otro si es uno, o la lista de todos, que está plegada más abajo. */
+async function ofrecerLosOtros(proof: Proof): Promise<void> {
+  const otros = losOtros(), [x] = otros;
+  let caja = document.getElementById("verdict-otros");
+  if (!x) return;
+  const enlace = otros.length === 1 ? await enlaceDelOtro(proof, x, esDeOtraCuenta(x)) : null;
+  if (!caja) {
+    caja = document.createElement("p");
+    caja.id = "verdict-otros";
+    $("verdict").append(caja);
+  }
+  if (enlace) return caja.replaceChildren(botonDelOtro(enlace, t("otroVer").replace("{id}", x.id)));
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "ghost";
+  b.textContent = t("otroVerTodos");
+  b.addEventListener("click", () => {
+    const donde = $("sec-seals");
+    donde.closest("details")?.setAttribute("open", "");
+    donde.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  });
+  caja.replaceChildren(b);
+}
 
 /**
  * Trae todos los sellos del mismo organizador que siguen en la cadena.
@@ -964,12 +1051,14 @@ function pintarSellos(): void {
       const when = r.sealedAt
         ? new Date(r.sealedAt * 1000).toLocaleString(getLang() === "es" ? "es-BO" : "en-US")
         : "";
-      const mark = rep ? `, ⚠ ${esc(t("vSealsAgain"))}` : like ? `, ${esc(t("vSealsSameCount"))}` : "";
+      const mark = rep ? `, ${esc(t("vSealsAgain"))}` : like ? `, ${esc(t("vSealsSameCount"))}` : "";
       return (
         `<p class="entity"${yo || rep ? ' style="font-weight:800"' : ""}>` +
         `#${esc(r.id)}${yo ? `, ${esc(t("vSealsThis"))}` : ""}${mark}: ` +
         `${r.count} ${esc(t("vSealsPeople"))}, ${esc(t("vSealsRound"))} ${r.round}, ` +
-        `${esc(when)}, ${esc(r.listHash.slice(0, 16))}…</p>`
+        `${esc(when)}, ${esc(r.listHash.slice(0, 16))}…</p>` +
+        // De otro sorteo con la misma lista, además, qué se sorteó.
+        (rep ? `<p class="note">${esc(queSeSorteo(r, t, getLang()))}</p>` : "")
       );
     })
     .join("");

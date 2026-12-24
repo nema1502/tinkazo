@@ -8,7 +8,7 @@ import { PROOF_VERSION, type Proof } from "./protocol/proof";
 import { MOTIVOS, type Motivo, type Revision } from "./protocol/verificacion";
 import { contratoOficial } from "./stellar/oficiales";
 import type { LecturaDelHistorial, SelloDelHistorial } from "./stellar/historial";
-import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial } from "./verificacion-textos";
+import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial, queHacer } from "./verificacion-textos";
 
 /**
  * Los textos de la verificación: lo que cuentan `verificar.html` y `evento.html`
@@ -163,6 +163,10 @@ describe("el porqué y el detalle técnico de cada motivo", () => {
   });
 
   it("los motivos del historial no caen en el texto genérico", () => {
+    // Pedir el enlace de nuevo es para el que llegó cambiado. Si falla lo sellado, el mismo enlace da el mismo rojo.
+    expect(MOTIVOS.filter((m) => queHacer({ motivos: [m] }) === "vQueHacer")).toEqual(["ancla-deforme", "lista-deforme", "lista-cambiada", "ronda", "firma"]);
+    expect(queHacer({ motivos: ["lista-cambiada", "ronda-temprana"] })).toBe("vQueHacer");
+    expect(queHacer({ motivos: ["ronda-temprana", "registro-incoherente"] })).toBe("vQuePaso");
     expect(porQueNoCuadra({ motivos: ["sello-invalido"] }).detalle).toBe("vHistInvalidDetail");
     expect(porQueNoCuadra({ motivos: ["historial-distinto"] }).detalle).toBe("vHistDistinctDetail");
   });

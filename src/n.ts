@@ -47,6 +47,9 @@ function loEscrito(): string {
 /** Las que se abren sin `.html`: las de la redirección de `vercel.json`. */
 const PAGINAS = "como-funciona confirmar costos crear-campana equipos escucha evento historia juegos lista marca participar precios ruleta-de-nombres seguridad sorteo-en-clase sorteo-para-eventos sorteo-para-meetup sorteo-verificable terminos verificar".split(" ");
 
+/** Lo que alguien escribiría para comprobar un sorteo: lleva a donde se pega el enlace, como la redirección de `vercel.json`. */
+const PARA_COMPROBAR = ["comprobar", "comprobante", "verificacion"];
+
 /** Adónde va lo escrito si es una página del sitio. Solo tal cual es: con la barra o el punto del final y con mayúsculas, no parecida. */
 function paginaDelSitio(): string | null {
   const escrito = loEscrito().toLowerCase().replace(/[/.]+$/, "");
@@ -57,6 +60,7 @@ function paginaDelSitio(): string | null {
     q.set("lang", escrito);
     return `/?${q}`;
   }
+  if (PARA_COMPROBAR.includes(comoDireccion(escrito))) return "/sorteo-verificable.html";
   return PAGINAS.includes(escrito) ? `/${escrito}.html` : null;
 }
 

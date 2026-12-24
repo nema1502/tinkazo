@@ -107,6 +107,9 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     "evento-de-uno": deEvento("Meetup de diciembre", evento(1), ["Gabriela Flores"]),
     "evento-con-uno-de-mas": deEvento("Meetup de diciembre", evento(7, (i) => (i === 0 ? { ganadores: TRES } : {})), TRES.slice(1)),
     "evento-largo": deEvento("Encuentro anual de comunidades tecnológicas de Bolivia", evento(9, (i) => (i === 1 ? { ganadores: DIEZ } : i === 2 ? SIN_SELLO : {})), ["Gabriela Flores"], true),
+    // Un solo sorteo con un premio por lugar: con tres se ve a cada quien con lo suyo, y con ocho no entran todos.
+    "evento-de-tres-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: TRES, prize: lugares("Bici", "Termo", "Libro") })), [...TRES].reverse()),
+    "evento-de-ocho-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ.slice(0, 8), prize: lugares("Bici", "Termo", "Libro", "Polera", "Taza", "Gorra", "Mochila", "Cuaderno") })), []),
     "evento-de-los-dos-modos": deEvento("Meetup de diciembre", evento(3, (i) => (i === 1 ? { net: "testnet" } : {})), TRES, true),
     prueba: uno({ red: "testnet" }),
     "prueba-de-tres": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro"), red: "testnet" }),

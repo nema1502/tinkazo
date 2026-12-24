@@ -22,6 +22,9 @@ import { T } from "./i18n";
 import { eventoUrl } from "./protocol/evento";
 import { PROOF_VERSION, decodeProof, proofUrl, type Proof } from "./protocol/proof";
 
+const avisos = vi.hoisted(() => ({ avisarError: vi.fn() }));
+vi.mock("./errores/aviso", () => avisos);
+
 const ORIGEN = "https://tinkazo.app";
 
 /** Un `localStorage` de mentira: el de Node no está sin una bandera. */
@@ -316,7 +319,15 @@ describe("enlace corto: si el servicio falla, se comparte el largo", () => {
     const caido = (async () => {
       throw new TypeError("Failed to fetch");
     }) as typeof fetch;
-    await expect(acortar(largo, { fetch: caido, origen: ORIGEN })).resolves.toBeNull();
+    const raro = (async () => new Response("{}", { status: 201 })) as typeof fetch;
+    for (const falla of [caido, raro]) {
+      // Si nadie lo estaba esperando, no se avisa que no salió. Si alguien lo pidió, sí.
+      avisos.avisarError.mockClear();
+      await expect(acortar(largo, { fetch: falla, origen: ORIGEN, callado: true })).resolves.toBeNull();
+      expect(avisos.avisarError).not.toHaveBeenCalled();
+      await expect(acortar(largo, { fetch: falla, origen: ORIGEN })).resolves.toBeNull();
+      expect(avisos.avisarError).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("si tarda más que la espera, da null a tiempo", async () => {

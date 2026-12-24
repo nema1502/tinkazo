@@ -77,6 +77,17 @@ describe("una dirección con nombre", () => {
     expect(h.nombre).not.toHaveBeenCalled();
   });
 
+  it("lo que alguien escribe para comprobar abre donde se pega el enlace, como en la redirección", async () => {
+    const { redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string; destination: string }[] };
+    const van = redirects.filter((r) => r.destination === "/sorteo-verificable.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
+    expect(van).toEqual(["comprobar", "comprobante", "verificacion"]);
+    for (const p of [...van.map((x) => `/${x}/`), "/Comprobar", "/VERIFICACI%C3%93N"]) {
+      await abrirEn(p, "?lang=en");
+      expect(idas, p).toEqual(["/sorteo-verificable.html?lang=en"]);
+    }
+    expect(h.nombre).not.toHaveBeenCalled();
+  });
+
   it("/en y /es van a la portada en ese idioma, con lo demás que traían, y nunca a sí mismas", async () => {
     for (const [ruta, va] of [["/en", "/?lang=en"], ["/En/", "/?lang=en"], ["/es/", "/?lang=es"]] as const) {
       await abrirEn(ruta);

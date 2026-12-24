@@ -88,6 +88,10 @@ describe("las que no se pueden elegir", () => {
     expect(esReservada("devfest")).toBe(false);
   });
 
+  it("las de comprobar un sorteo son de Tinkazo: nadie arma con ellas un evento que se haga pasar", () => {
+    for (const n of ["comprobar", "comprobante", "verificacion", "verificar", "verify"]) expect(motivoDe(n), n).not.toBeNull();
+  });
+
   it("los bancos, las telefónicas, los entes públicos y las marcas grandes no se dan solos", () => {
     for (const x of ["banco-tal", "bancotal-premios", "b4nco-tal", "bnb", "premios-bnb", "entel", "premios-3ntel", "ministerio-de-salud", "whatsapp-premios", "visa", "v1sa", "mis-whatsapp5", "viva", "google"]) expect(motivoDe(x), x).toBe("marca");
     // Y las que son una palabra de todos los días dentro de otra cosa, sí.

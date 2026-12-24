@@ -1,0 +1,16 @@
+/* Comprobar: el campo donde se pega el enlace del sorteo, que es lo que se viene a hacer. */
+.s-pegar { display: grid; gap: 12px; }
+.s-pegar label { font-size: 21px; font-weight: 900; letter-spacing: -.02em; }
+.s-pegar input { width: 100%; min-width: 0; height: 60px; padding: 0 18px; border: 0; border-radius: 18px; background: var(--field); box-shadow: inset 0 0 0 2px var(--muted), 0 6px 0 var(--s-canto); font-size: 19px; font-weight: 700; }
+.s-pegar input:focus-visible { outline-offset: -3px; }
+.s-pegar input::placeholder { color: var(--muted); opacity: 1; }
+.s-pegar input[aria-invalid] { box-shadow: inset 0 0 0 4px #ff6a4d, 0 6px 0 var(--s-canto); }
+.s-pega-aviso { padding: 11px 15px 13px; border-radius: 14px; background: #ff8b3d; color: #191919; font-size: 18px; font-weight: 800; line-height: 1.3; }
+.s-pegar .s-tecla { width: 100%; margin-top: 4px; }
+.s-pegar .note { margin-top: 6px; line-height: 1.4; }
+/* En el celular el campo y su botón se ven sin bajar: la foto deja más lugar que en las otras puertas. */
+@media (max-width: 759px) {
+  .s-verificable .s-entrada.s-puerta .s-dentro { padding-top: min(19svh, 150px); }
+  .s-verificable .s-entrada.s-puerta .s-titulo { font-size: clamp(25px, 7vw, 38px); }
+  .s-verificable .s-ir { margin-top: 16px; }
+}

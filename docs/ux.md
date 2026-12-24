@@ -447,6 +447,14 @@ Una línea y el enlace en el renglón de abajo, en `src/modos/mensajes.ts`. Sali
 
 **La tarjeta del chat.** Al pegar un enlace, el chat muestra el título de la página y una imagen. En las páginas que se abren con algo en el enlace es `public/og-enlace.jpg` (1200 × 630), con todo lo que importa en el cuadrado del medio, porque algunos chats la recortan. La que tenían antes los comprobantes (`/og-verificar.jpg`) lleva a esta, por los chats que guardaron esa dirección. Lleva solo la marca, sin ninguna frase: sirve igual para una página compartida en español o en inglés. La portada y las páginas de lectura siguen con la suya (`public/og-juegos.jpg`), la del titular y la carrera, y la que tenían antes (`/og.jpg`) lleva a esta. Se arma con `node scripts/capturas-de-tarjetas.mjs`. Las páginas que se abren con algo en el enlace (el corto, la verificación, el evento, la lista, los equipos, el amigo secreto y la campaña) no declaran `og:url`: una aplicación que abriera esa dirección perdería lo que va después del `#`. Lo cuida `src/seo.test.ts`.
 
+## Comprobar un sorteo (24 de diciembre de 2026)
+
+- **Comprobar deja comprobar.** En `sorteo-verificable.html` lo primero es un campo donde se pega el enlace, con su botón. `/comprobar`, `/comprobante` y `/verificacion` llevan ahí, y esos nombres no se dan a ningún evento.
+- **El cartel no se desdice.** Dice que cuadra recién cuando se miró si con la misma lista hubo otro sorteo.
+- **Cada cartel dice lo que pasó y qué hacer.** En rojo, si cambió la lista, el número o el resultado, y que se pida el enlace de nuevo. Si lo que falla es lo que quedó sellado, pedir el enlace otra vez daría lo mismo: ahí dice que se le pregunte a quien organizó. Un enlace cortado va en amarillo: le falta una parte, y se puede pegar otro ahí mismo. La dirección sola, sin enlace, dice que falta y lo deja pegar. Si no se pudo terminar de mirar, volver a intentar está adentro del cartel.
+- **La pregunta de si confiaste son tres botones** y se manda de un toque.
+- **Los comandos van plegados**, en Rehacerlo por tu cuenta, con una compu.
+
 ## La espera en grande
 
 Entre sellar y poder sortear pasan unos segundos (45 con cuenta): la lista ya está cerrada y el número que la va a decidir todavía no existe. La espera en grande pone esos segundos en escena para la sala: la cuenta gigante, el premio y los nombres de todos pasando. Vive en `src/ui/espera.ts`.

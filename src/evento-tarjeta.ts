@@ -5,6 +5,7 @@ import { hayLineasDePersona } from "./campana/forma-de-lista";
 import { isTurnOrder } from "./modos/turnos";
 import { contar, nombreDePersona, seCuentaPorPersona } from "./participaciones";
 import { filaVisible, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
+import { cadaUnoConLoSuyo } from "./ui/cada-uno-con-lo-suyo";
 import { withRepeatCounts } from "./ui/repeated-names";
 
 /**
@@ -123,14 +124,30 @@ const aislado = (nombre: string): string => `<bdi>${esc(nombre)}</bdi>`;
  * El renglón de quién ganó en la tarjeta. Sin `porLugar` es el de siempre: los nombres del enlace en negrita. Con `porLugar`
  * (una lista con líneas de persona) la negrita es solo para lo que salió de rehacer el sorteo, y el nombre del enlace va al
  * lado, entre paréntesis y sin negrita. Sin nada que mostrar no deja el rótulo solo.
+ *
+ * Con un premio distinto por lugar (`premio`, el texto sellado) va un renglón por persona, con lo suyo al lado y en el orden en
+ * que salieron: `ganadores` tiene que venir sin juntar a nadie.
  */
-export function htmlDeQuienGano(rotulo: string, ganadores: readonly string[], porLugar: readonly GanadoraPorLugar[] | null): string {
+export function htmlDeQuienGano(rotulo: string, ganadores: readonly string[], porLugar: readonly GanadoraPorLugar[] | null, premio = ""): string {
+  const uno = (g: GanadoraPorLugar): string => (g.comprobado ? `<b>${aislado(g.comprobado)}</b>${g.dicho ? ` (${aislado(g.dicho)})` : ""}` : aislado(g.dicho));
+  const todos = porLugar ?? ganadores.map((n) => ({ comprobado: n, dicho: "" })), suyos = cadaUnoConLoSuyo(premio, todos.length);
+  if (suyos) {
+    const filas = suyos.map(({ lugar, premio: suyo }) => `<li>${uno(todos[lugar] ?? { comprobado: "", dicho: "" })}${suyo ? ` <span class="ev-premio">${esc(suyo)}</span>` : ""}</li>`);
+    return `<div class="ev-gana"><span class="kicker">${esc(rotulo)}</span><ul class="ev-cada-uno">${filas.join("")}</ul></div>`;
+  }
   const quien = porLugar
-    ? porLugar.map((g) => (g.comprobado ? `<b>${aislado(g.comprobado)}</b>${g.dicho ? ` (${aislado(g.dicho)})` : ""}` : aislado(g.dicho))).join(", ")
+    ? porLugar.map(uno).join(", ")
     : `<b>${ganadores.map(aislado).join(", ")}</b>`;
   if (porLugar && !quien) return "";
   return `<p class="ev-gana"><span class="kicker">${esc(rotulo)}</span> ${quien}</p>`;
 }
+
+/**
+ * Lo que va en lugar de quien ganó mientras no se sabe: el sorteo se está mirando, no cuadra o no se pudo rehacer. Quién ganó lo dice
+ * el enlace, y el enlace lo escribe quien quiera: sin rehacerlo no se nombra ni se dibuja a nadie. `van`: cuántos son, para guardarles
+ * el lugar mientras se mira.
+ */
+export const htmlSinDecirQuien = (dice: string, van = 0): string => `<p class="ev-gana ev-sin-decir"${van > 0 ? ` data-van="${van}"` : ""}>${esc(dice)}</p>`;
 
 /** Quienes ganaron al rehacer el sorteo, como se pueden mostrar: una línea de persona sale como su lugar en la lista. */
 export function ganadoresRehechos(nombres: readonly string[], ganadores: readonly number[]): string[] {
