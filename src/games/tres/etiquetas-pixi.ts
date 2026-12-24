@@ -31,6 +31,8 @@ export interface QuienEtiqueta {
   pegada?: PedidoEtiqueta["pegada"];
   /** Solo el nombre, sin la cara al lado: es más angosta. Para cuando la persona se ve grande justo debajo. */
   sinCara?: boolean;
+  /** De qué color se tiñe la ficha: para que de lejos se separe quien ya no juega de quien sí. Sin esto va como siempre. */
+  tinte?: number;
 }
 
 /**
@@ -81,6 +83,7 @@ export class Etiquetas3D {
       const p = pantallaDe(q.id);
       if (!p || p.x < -20 || p.x > W + 20 || p.y < S.top() - 20 || p.y > H) continue;
       const f = this.fichaDe(q);
+      f.tint = q.tinte ?? 0xffffff;
       con.set(q.id, f);
       pedidos.push({ id: q.id, x: p.x, y: p.y, alto: p.alto, w: f.width, h: f.height, prioridad: q.prioridad ?? 0, ...(q.pegada ? { pegada: q.pegada } : {}) });
     }

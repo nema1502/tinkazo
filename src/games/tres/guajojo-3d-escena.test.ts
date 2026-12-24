@@ -329,7 +329,7 @@ describe("la gente", () => {
   });
 
   it("con mucha gente quieta casi nadie se vuelve a posar en cada cuadro, y quien se mueve sí", () => {
-    const quieta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 6, giro: 0, aire: -1, cabecea: 0, sueno: 1, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, n = 40;
+    const quieta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 6, giro: 0, aire: -1, cabecea: 0, susto: 0, busca: 0, alerta: false, sueno: 1, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, n = 40;
     const posadasEn = (cuantas: number, p: PersonaPuesta): number => {
       const B = new Basura(), g = armarGente(new Group(), clavesDeLaGente(Array.from({ length: cuantas }, (_, i) => `Persona ${i + 1}`), cuantas), "muylejos", B);
       for (let k = 0; k < 60; k++) for (let i = 0; i < cuantas; i++) g.poner(i, p, 5 + k / 60);
@@ -373,7 +373,7 @@ describe("la gente", () => {
   });
 
   it("con la figura liviana también se duerme de costado, y la llama queda en su mecha", () => {
-    const g = armarFiguras(new Group(), clavesDeLaGente(["Ana", "Beto"], 2), crearLuces(1), basura()), p: PersonaPuesta = { x: 3, y: 1, z: 2, alto: 6, giro: 0, aire: -1, cabecea: 0, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, v = new Vector3(), m = new Matrix4();
+    const g = armarFiguras(new Group(), clavesDeLaGente(["Ana", "Beto"], 2), crearLuces(1), basura()), p: PersonaPuesta = { x: 3, y: 1, z: 2, alto: 6, giro: 0, aire: -1, cabecea: 0, susto: 0, busca: 0, alerta: false, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, v = new Vector3(), m = new Matrix4();
     g.poner(0, p, 3);
     g.mecha(0, v);
     // La vela, en las manos: adelante del pecho.

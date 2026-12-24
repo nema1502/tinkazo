@@ -3,17 +3,19 @@ import { musicHold } from "../../music";
 import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
-import { ID_AVE, entradaVacia, type EntradaGuajojo } from "../tres/guajojo-3d-mapa";
+import { ID_AVE, RAYOS, entradaVacia, type EntradaGuajojo, type Rayo } from "../tres/guajojo-3d-mapa";
 import { anchoMarcador, crearJuego, hashDe, medidasMarcador, reservaDeMarcas, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { MARCADOR } from "./kit/marcador";
+import { NOMBRE_PUESTO } from "./nombres-de-quienes-ganan";
 import { mountPixi } from "./stage";
 import {
-  Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, filaDeMarcas, geoDe, miradaDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
+  Z_ULTIMOS, cajaDelPalo, cajaDeCuerpo, enPieEn, faseDe, filaDeMarcas, geoDe, planGuajojo, proyectar, sentadaDe, swayDe, tandaDeLista, xDe, zDe,
   type Ciclo, type Datos, type Geo,
 } from "./guajojo-plan";
 import { albaDe, llenarEntrada, ojosDe, oscuroDe } from "./guajojo-entrada";
 import { DURA_TURNO, cajaDeCabezaDelAve, elAveSeTapa, turnosDeLaNoche, type TurnosDeNombres } from "./guajojo-nombres";
+import { miradaALaVista, nombradosEn, rayosEn, salidaEn, SE_LEE } from "./guajojo-salida";
 import { TEXTOS } from "./guajojo-textos";
 
 /**
@@ -41,7 +43,9 @@ const INK = 0x1a1330;
 const TINTA_NOCHE = 0x0a0d24;
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 /** Cuánto dura a la vista el nombre de quien se acaba de dormir (con el fundido al final). */
-const T_NOMBRE = 1.8;
+const T_NOMBRE = SE_LEE;
+/** Los rayos de la mirada en el dibujo de respaldo. */
+const RAYOS_2D: Rayo[] = Array.from({ length: RAYOS }, () => ({ i: 0, va: 0, luz: 0, soplo: -1 }));
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (v: number): number => {
   const x = c01(v);
@@ -84,6 +88,9 @@ interface Escena {
   personas: Persona[];
   /** Los nombres de quienes acaban de dormirse, grandes y pegados a donde pasó. */
   chips: Map<number, Container>;
+  /** Dónde va el nombre de cada quien que sale, contado desde sus pies, y el hilo que lo une con su persona si quedó lejos. */
+  sitios: Map<number, number>;
+  hilo: Graphics;
   capaChips: Container;
   /** Cómo se llama cada uno en las fichas: el nombre y el primer apellido. */
   cortos: string[];
@@ -244,6 +251,8 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       return pe;
     });
     const capaChips = new Container();
+    const hilo = new Graphics();
+    capaChips.addChild(hilo);
     S.hud.addChild(capaChips);
     k.cam.cut(p.w / 2, (p.top + p.bottom) / 2, 1);
     // El 3D (si está prendido y arrancó): el dibujo del 2D se apaga, y la cámara y los nombres siguen siendo los de siempre.
@@ -255,7 +264,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     }
     const entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, Array.from({ length: d.n }, (_, i) => S.color(i)), k.nombres, d.ciclos.length) : null;
     const esc: Escena = {
-      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, sueno, personas, chips: new Map(), capaChips, cortos: nombresDelJuego(k.nombres), v3, entrada3,
+      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, sueno, personas, chips: new Map(), sitios: new Map(), hilo, capaChips, cortos: nombresDelJuego(k.nombres), v3, entrada3,
       tCorona: previa?.tCorona ?? null, musica: previa?.musica ?? false,
       focoEn3D() {
         const q = this.v3?.pantallaDe(d.ganador);
@@ -407,7 +416,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     }
 
     /* ----------------------------------------- el palo, los ojos y la mirada */
-    const m = miradaDe(d, t);
+    const m = miradaALaVista(d, t);
     const ab = tau >= 0 ? 0 : ojosDe(d, t);
     e.haz.clear();
     dibujarOjos(e, g, ab, m ? m.x : 0);
@@ -415,14 +424,18 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       // La mirada: un cono desde los ojos hasta el lugar que mira.
       const zs = enPie.length ? enPie.map((i) => zDe(d, i, t)).sort((a, b) => a - b) : [0.5];
       const zMed = ciclo?.ultimo ? Z_ULTIMOS : Math.max(0.12, Math.min(0.85, zs[Math.floor(zs.length / 2)] as number));
-      const spot = proyectar(g, m.x, zMed);
-      const ancho = g.mitad * spot.s * 0.17;
       const caja = cajaDelPalo(g);
       const ex = caja.x + caja.w / 2, ey = caja.y + caja.h * 0.2;
       const ow = caja.w * 0.2;
-      e.haz.poly([ex - ow, ey, ex + ow, ey, spot.x + ancho * 1.3, spot.y, spot.x - ancho * 1.3, spot.y]).fill({ color: 0xffe27a, alpha: 0.11 * ab });
-      e.haz.poly([ex - ow * 0.5, ey, ex + ow * 0.5, ey, spot.x + ancho * 0.6, spot.y, spot.x - ancho * 0.6, spot.y]).fill({ color: 0xfff1b0, alpha: 0.1 * ab });
-      e.haz.ellipse(spot.x, spot.y, ancho * 1.4, ancho * 0.45).fill({ color: 0xffe27a, alpha: 0.2 * ab });
+      // Mientras pasa, un cono solo. Clavada, uno para cada quien, y la hoja iluminada.
+      const rayos = rayosEn(d, t, RAYOS_2D);
+      for (let q = 0; q < Math.max(1, rayos); q++) {
+        const r = rayos ? RAYOS_2D[q]! : null, va = r ? r.va : 0, x1 = r ? xDe(d, r.i, Math.min(t, d.sienta[r.i] as number)) : m.x, z1 = r ? zDe(d, r.i, t) : zMed, luz = r ? 1 + r.luz : 1;
+        const spot = proyectar(g, lerp(m.x, x1, va), lerp(zMed, z1, va)), ancho = g.mitad * spot.s * lerp(0.17, 0.1, va), alfa = ab * (r && q ? va : 1) * luz * (r ? r.luz : 1);
+      e.haz.poly([ex - ow, ey, ex + ow, ey, spot.x + ancho * 1.3, spot.y, spot.x - ancho * 1.3, spot.y]).fill({ color: 0xffe27a, alpha: 0.11 * alfa });
+      e.haz.poly([ex - ow * 0.5, ey, ex + ow * 0.5, ey, spot.x + ancho * 0.6, spot.y, spot.x - ancho * 0.6, spot.y]).fill({ color: 0xfff1b0, alpha: 0.1 * alfa });
+      e.haz.ellipse(spot.x, spot.y, ancho * 1.4, ancho * 0.45).fill({ color: 0xffe27a, alpha: 0.2 * alfa });
+      }
     }
 
     /* ------------------------------------- luciérnagas, humo y mantas */
@@ -548,11 +561,25 @@ function dibujarOjos(e: Escena, g: Geo, abierto: number, mira: number): void {
   }
 }
 
+/** La zeta que le queda pegada al nombre de quien se durmió, en la esquina de una ficha de ese tamaño. */
+function zeta(ancho: number, alto: number): Graphics {
+  const r = alto * 0.34, m = r * 0.42;
+  const g = new Graphics().circle(0, 0, r).fill(0x2a2f6b).stroke({ width: r * 0.16, color: 0xffffff });
+  g.moveTo(-m, -m).lineTo(m, -m).lineTo(-m, m).lineTo(m, m).stroke({ width: r * 0.26, color: 0xffffff, join: "round", cap: "round" });
+  g.position.set(ancho - r * 0.5, -alto * 0.08);
+  return g;
+}
+
 /** La cabeza del ave en la pantalla del 3D: ahí no va ningún nombre ni ninguna palabra. */
 function cajaDelAve(e: Escena): Caja | null {
   const q = e.v3?.pantallaDe(ID_AVE);
   return q ? cajaDeCabezaDelAve(q) : null;
 }
+
+/** Con hasta cuánta gente el nombre de quien se durmió se queda a la vista toda la noche, y hasta cuánta se mira a quién tapa el de quien sale. */
+const SE_QUEDA_EL_NOMBRE = 6, SE_CUIDAN = 64;
+/** Cuánto se montan dos cajas, en píxeles cuadrados. */
+const montadas = (a: Caja, b: Caja): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** Hasta cuántas personas se cuida que ningún nombre le tape la cara a nadie. Con más, las caras son muy chicas. */
 const CON_CARA = 24;
@@ -568,11 +595,10 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
     return k.cam.toScreen(q.x, q.y - g.cuerpo * q.s * 1.12, p.w, p.h);
   };
   const recientes = new Set<number>();
-  if (ciclo) {
-    ciclo.victimas.forEach((i, j) => {
-      const dt = t - (ciclo.tCae[j] as number);
-      if (dt >= 0 && dt < T_NOMBRE && recientes.size < (p.retrato ? 3 : 5)) recientes.add(i);
-    });
+  const sale = salidaEn(d, t) ?? (ciclo?.ultimo ? ciclo : null);
+  if (sale) {
+    // Desde que se le clava la mirada: se sabe quién es antes de que pase, y no después.
+    for (const i of nombradosEn(sale, t, T_NOMBRE, p.retrato ? 3 : 5)) recientes.add(i);
   }
   let quienes: number[] = [];
   /** Cuánto se corre cada nombre para no taparle la cara a otra persona, en píxeles. */
@@ -601,7 +627,9 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
       for (const q of van) corre.set(q.i, { x: q.corre, y: q.baja });
       quienes = van.map((q) => q.i);
     }
-    if (ciclo?.ultimo) quienes = enPie.filter((i) => !recientes.has(i)).slice(0, 8);
+    // Mientras a alguien se le apaga la vela, el nombre que se lee es el suyo: el de los demás tapaba a quien se estaba durmiendo.
+    if (sale && !sale.ultimo) quienes = [];
+    if (ciclo?.ultimo) quienes = recientes.size ? [] : enPie.slice(0, 8);
   }
   const palo = cajaDelPalo(g), ave = cajaDelAve(e);
   const zc = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x;
@@ -610,43 +638,76 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
     ave ? { x: ave.x, y: ave.y, width: elAveSeTapa(fase, k.coronado) ? ave.w : 0, height: ave.h } : { x: pa.x, y: pa.y, width: palo.w * zc, height: palo.h * zc * 0.55 },
     contador,
   ];
-  // Quien acaba de dormirse: su nombre crece un rato donde pasó, sin tapar el contador ni pisar a otro.
+  // Quien sale: su nombre grande, arriba de su cabeza o a sus pies, donde menos gente tape. Se elige una vez y ahí se queda.
   for (const c of e.chips.values()) c.visible = false;
-  const puestos: { x: number; y: number; w: number; h: number }[] = [];
-  for (const i of recientes) {
+  e.hilo.clear();
+  const puestos: Caja[] = [], margen = 8 * p.k;
+  const duras: Caja[] = evitar.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
+  // Con poca gente el nombre de quien duerme se queda con quien duerme, apagado, hasta que amanece.
+  const quedaron = d.n <= SE_QUEDA_EL_NOMBRE && e.v3 && fase !== "amanecer" ? d.sienta.flatMap((ts, i) => (t >= ts && !recientes.has(i) ? [i] : [])) : [];
+  for (const i of [...recientes, ...quedaron]) {
     let c = e.chips.get(i);
     if (!c) {
       c = S.chip(e.cortos[i] ?? "", 1.25, k.nombres[i] ?? "");
+      c.addChild(zeta(c.width, c.height));
+      // Su lugar lo decide esto y no la guardia del estadio, que lo corría de un cuadro al otro.
+      c.label = NOMBRE_PUESTO;
       e.chips.set(i, c);
       e.capaChips.addChild(c);
     }
-    const dt = t - ((ciclo as Ciclo).tCae[(ciclo as Ciclo).victimas.indexOf(i)] as number);
-    const pt = sobreLaCabeza(i);
+    const dt = t - (d.sienta[i] as number), pt = sobreLaCabeza(i), z = c.children[c.children.length - 1]!, queda = d.n <= SE_QUEDA_EL_NOMBRE;
     if (!pt) continue;
-    c.visible = true;
-    c.alpha = 1 - suave((dt - (T_NOMBRE - 0.3)) / 0.3);
-    const margen = 8 * p.k;
-    const cx = Math.max(margen, Math.min(p.w - c.width - margen, pt.x - c.width / 2));
-    const piso = S.top() + 4 * p.k;
-    const sobre = (o: { x: number; y: number; w: number; h: number }, y: number): boolean => cx < o.x + o.w && cx + c.width > o.x && y < o.y + o.h && y + c.height > o.y;
-    const caja = { x: contador.x, y: contador.y, w: contador.width, h: contador.height };
-    let cy = Math.max(piso, pt.y - c.height);
-    // Ni sobre el contador ni sobre otro nombre: si sube y se mete en el contador, baja por debajo de él.
-    for (let r = 0; r < 6; r++) {
-      if (sobre(caja, cy)) {
-        cy = caja.y + caja.h + 4 * p.k;
-        continue;
+    // Cuando se le apaga la vela, su nombre se apaga con ella y le queda una zeta.
+    const seDurmio = dt >= 0;
+    c.tint = mezcla(0xffffff, 0x8492d6, suave(dt / 0.25));
+    z.visible = false;
+    c.scale.set(queda ? lerp(1, 0.8, suave((dt - T_NOMBRE + 0.4) / 0.4)) : 1);
+    const w = c.width, h = c.height, enPantalla = "alto" in pt ? (pt.alto as number) : g.cuerpo * 0.5, pies = pt.y + enPantalla;
+    const x = Math.max(margen, Math.min(p.w - w - margen, pt.x - w / 2)), arriba = S.top() + 4 * p.k, abajo = p.bottom - h;
+    let sitio = e.sitios.get(i);
+    if (sitio === undefined) {
+      // De a medio renglón, para arriba y para abajo: gana donde menos gente tapa, y a igualdad lo más cerca de quien sale.
+      let menos = Infinity;
+      for (let j = 0; j < 22; j++) {
+        const paso = 0.5 * h * (j >> 1), y = j % 2 ? pies + 0.1 * enPantalla + paso : pt.y - h - 0.05 * enPantalla - paso, caja: Caja = { x, y, w, h };
+        let v = 0.05 * (j >> 1) + (y < arriba || y > abajo ? 50 : 0);
+        for (const o of duras) v += (9 * montadas(caja, o)) / (w * h);
+        for (const o of puestos) v += (9 * montadas(caja, o)) / (w * h);
+        if (e.v3 && d.n <= SE_CUIDAN) for (let q = 0; q < d.n; q++) {
+          const c3 = e.v3.pantallaDe(q);
+          if (c3) v += ((recientes.has(q) ? 4 : 1) * montadas(caja, { x: c3.x - 0.28 * c3.alto, y: c3.y, w: 0.56 * c3.alto, h: 0.75 * c3.alto })) / (w * h);
+        }
+        if (v < menos) {
+          menos = v;
+          sitio = y - pies;
+        }
       }
-      const choca = puestos.find((o) => sobre(o, cy));
-      if (!choca) break;
-      const arriba = choca.y - c.height - 2 * p.k;
-      cy = arriba >= piso && !sobre(caja, arriba) ? arriba : choca.y + choca.h + 2 * p.k;
+      e.sitios.set(i, sitio ?? 0);
     }
-    puestos.push({ x: cx, y: cy, w: c.width, h: c.height });
-    c.position.set(cx, cy);
+    // Con poca gente, cuando ya pasó, se achica y se queda a los pies de quien duerme.
+    const baja = queda ? suave((dt - T_NOMBRE + 0.4) / 0.4) : 0;
+    const caja: Caja = { x, y: Math.max(arriba, Math.min(abajo, lerp(pies + (sitio ?? 0), pies + 0.1 * h, baja))), w, h };
+    // Dos que duermen cerca: el de abajo baja lo justo, o sube el de arriba.
+    if (baja > 0) for (const o of puestos) {
+      const dy = Math.min(caja.y + h, o.y + o.h) - Math.max(caja.y, o.y);
+      if (montadas(caja, o) > 0) caja.y = Math.max(arriba, Math.min(abajo, caja.y + (caja.y < o.y ? -dy : dy)));
+    }
+    puestos.push(caja);
+    // Si quedó lejos, un hilo lo une con su persona.
+    const hueco = caja.y > pies ? caja.y - pies : pt.y - caja.y - h;
+    if (hueco > 0.4 * h && dt < T_NOMBRE - 0.3) {
+      const desde = Math.max(x + 0.1 * w, Math.min(x + 0.9 * w, pt.x)), hasta = caja.y > pies ? [caja.y, pies] : [caja.y + h, pt.y + 0.04 * enPantalla];
+      e.hilo.moveTo(desde, hasta[0]!).lineTo(pt.x, hasta[1]!).stroke({ width: 2.5 * p.k, color: c.tint, cap: "round" });
+    }
+    c.visible = true;
+    c.alpha = queda ? 1 : 1 - suave((dt - (T_NOMBRE - 0.3)) / 0.3);
+    z.visible = seDurmio;
+    z.scale.set(1 + 0.6 * (1 - suave(dt / 0.35)));
+    // La ficha está anclada por la izquierda al medio.
+    c.position.set(caja.x, caja.y + h / 2);
   }
-  // Las etiquetas de quienes siguen tampoco pisan los nombres de quienes se duermen.
-  for (const o of puestos) evitar.push({ x: o.x, y: o.y, width: o.w, height: o.h });
+  // Las etiquetas de quienes siguen esquivan las de quienes duermen. Si no hay ninguna, la guardia del estadio alcanza para separarlas.
+  if (quienes.length) for (const o of puestos) evitar.push({ x: o.x, y: o.y, width: o.w, height: o.h });
   S.tags(k.nombres as string[], quienes, (i) => {
     const q = sobreLaCabeza(i), c = corre.get(i);
     return q && c ? { x: q.x + c.x, y: q.y + c.y } : q;

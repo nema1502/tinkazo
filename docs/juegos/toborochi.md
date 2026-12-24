@@ -10,6 +10,20 @@ El paracaídas y el sombrero de flor son del juego, no una costumbre.
 
 Quedan dos. El viento para en seco. Cuando el colibrí se suspende frente a la primera flor, calla la música, y media sala grita su nombre. Retrocede (vuela para atrás) y va a la otra: grita la otra mitad. Calla el zumbido y mete el pico. Baja la luz del atardecer, menos en el tronco, el colibrí y esa flor, y con cada latido la luz sube por el tronco. Llega a la copa: quien ganó se para en su flor, de oro, los frutos sueltan su algodón y todos tiran su sombrero al aire.
 
+## Cómo sale cada persona
+
+En tres tiempos, que se siguen sin leer y sin sonido. Hasta el 23 de diciembre de 2026 nada avisaba a quién le tocaba, en la caída se leía el nombre de otra persona y, ya abajo, su etiqueta era igual a la de quienes seguían.
+
+| Tiempo | Segundos | Qué se ve |
+|---|---|---|
+| **A quién le toca** | 0,65 antes (`AVISA`) | Su flor se afloja y se inclina, y se agarra con los brazos arriba y la boca redonda. Su nombre aparece a su lado |
+| **Qué le pasa** | lo que baja | La flor se suelta con un estallido de pétalos y se vuelve paracaídas. Todos la siguen con la mirada, y su nombre baja con ella |
+| **Ya no juega** | hasta el final | Aterriza, la flor le queda de sombrero, su nombre pasa a rosado y en la copa queda la marca oscura de su lugar vacío |
+
+- Mientras alguien baja no se lee el nombre de quienes siguen arriba. Si bajan varias, se leen siempre los tres primeros (`SE_NOMBRAN`) y los demás donde entren.
+- Quien se agarra más abajo o cuelga de un pétalo también se lee mientras dura el susto, y sigue con su ficha clara: no se fue.
+- Las horas y las personas las dice el plan. La cuenta es pura y está en [`toborochi-salida.ts`](../../src/games/pixi/toborochi-salida.ts), con su prueba.
+
 ## La luz del árbol es el reloj
 
 La panza del tronco se llena de luz con cada persona que aterriza (`luzDelArbol`), y la alfombra rosada crece a la par. Quien sale deja el lugar más lindo. En el silencio sube con cada latido del foco, y con el golpe llega a la copa. Con varios premios sube un tramo con cada uno.
@@ -85,7 +99,7 @@ La nombrada se sortea entre **todas** las que siguen en ese instante, las finali
 
 1. Tandas de ocho con el nombre y el primer apellido (`S.batch`), hasta 64 personas.
 2. En cada calma, hasta ocho de las que quedan (cinco en un celular), y hasta seis durante cada ráfaga (tres en un celular).
-3. Cada flor que cae lleva su nombre al suelo (hasta diez por ráfaga).
+3. Cada flor que cae lleva su nombre desde que se afloja hasta el suelo (hasta diez por ráfaga).
 4. En la ronda, al pie del árbol, cada quien conserva el suyo pegado, arriba de la cabeza o a los pies: primero quien acaba de aterrizar, hasta donde entran sin taparse.
 5. En «quedan dos» y con el colibrí, los nombres de las dos (salvo en la tapada).
 

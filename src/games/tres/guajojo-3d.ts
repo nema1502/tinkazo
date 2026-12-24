@@ -1,4 +1,4 @@
-import { type BufferGeometry, CylinderGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import { type BufferGeometry, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { PERFIL_BASE } from "./camara";
 import { SombrasDeContacto } from "./escena";
 import { Instancias } from "./figuras";
@@ -6,7 +6,7 @@ import { armarAgua, crearEstelas, crearOndas, geoFlor, geoPlato, geoVictoria, ty
 import { armarAve, geoPluma, type Ave } from "./guajojo-3d-ave";
 import { armarPublico, clavesDeLaGente, ladosDe, type PersonaPuesta, type Publico } from "./guajojo-3d-gente";
 import { crearLuces, materialDeAire, materialDelMonte, texturaDeRuido } from "./guajojo-3d-luz";
-import { ALTO_AVE, CABEZA_ACOSTADA, CARA_AVE, CORONILLA, CORONILLA_DORMIDA, HUNDIDO, ID_AVE, K, LUNA_PARADA, NADIE, Noche, PISO, VUELTA_FIESTA, camaraDe, deOro, dondeMira, esOtraForma, esParada, frenteDe, haciaLaPantalla, hojaDeFiesta, loMasJunto, mece, ordenDeLlegada, orillaDe, plazaDe, saltar, saltoAlMedio, seguirDespues, suave, tamanoDelAve, vueloDe, vueloDeFiesta, type Donde, type EntradaGuajojo, type Forma, type Plaza, type Salto } from "./guajojo-3d-mapa";
+import { ALTO_AVE, CABEZA_ACOSTADA, CARA_AVE, CORONILLA, CORONILLA_DORMIDA, HUNDIDO, ID_AVE, K, LUNA_PARADA, NADIE, Noche, PISO, RAYOS, VUELTA_FIESTA, camaraDe, deOro, dondeMira, esOtraForma, esParada, frenteDe, haciaLaPantalla, hojaDeFiesta, loMasJunto, mece, ordenDeLlegada, orillaDe, plazaDe, saltar, saltoAlMedio, seguirDespues, suave, tamanoDelAve, vueloDe, vueloDeFiesta, type Donde, type EntradaGuajojo, type Forma, type Plaza, type Salto, type Vuelo } from "./guajojo-3d-mapa";
 import { armarMonte, type Monte } from "./guajojo-3d-monte";
 import { crearSueno, type Sueno } from "./guajojo-3d-sueno";
 import { Brillos, Llamas } from "./guajojo-3d-velas";
@@ -33,9 +33,10 @@ export type { EntradaGuajojo, PersonaG } from "./guajojo-3d-mapa";
  * recién ahí, cuando ya no queda nadie más en vela.
  */
 
+const LOS_DOS = [-1, 1] as const;
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
 
-const ORO = 0xffb45a, LUCIERNAGA = 0xc8ff6a, OJOS = 0xffc22e, PLUMA = 0xffcf5a;
+const ORO = 0xffb45a, SOPLA = 0xcfe6ff, LUCIERNAGA = 0xc8ff6a, OJOS = 0xffc22e, PLUMA = 0xffcf5a;
 /** Cuántas luciérnagas andan sueltas, y cuántas vienen a tapar a cada quien. */
 const SUELTAS = 54, POR_MANTA = 12;
 
@@ -57,33 +58,43 @@ const CONTANDO = { parte: 0.15, menos: 3, mas: 8 } as const;
 /** Dónde sigue la fiesta: adelante de todas las hojas, mirando a la sala. Atrás quedan la gente, el ave con las alas abiertas y el sol. */
 const FIESTA = { z: 12.8, alto: 2.1 } as const;
 
-/** El cono de la mirada: denso al medio y nada en los bordes. */
+/** El cono de la mirada: denso al medio y nada en los bordes. `dato` dice cuánto alumbra y por dónde baja el soplo. */
 const HAZ_V = /* glsl */ `
+attribute vec2 dato;
 varying vec3 vN;
 varying vec3 vV;
-varying float vS;
+varying vec2 vS;
+varying vec2 vD;
 varying vec3 vW;
 void main() {
-  vec4 p = modelViewMatrix * vec4(position, 1.0);
-  vW = (modelMatrix * vec4(position, 1.0)).xyz / uK;
-  vN = normalize(normalMatrix * normal);
+  mat3 gira = mat3(instanceMatrix);
+  vec4 q = instanceMatrix * vec4(position, 1.0), p = modelViewMatrix * q;
+  vW = (modelMatrix * q).xyz / uK;
+  // Se estira más de largo que de ancho: la normal se corrige con lo que mide cada eje.
+  vN = normalize(normalMatrix * (gira * (normal / vec3(dot(gira[0], gira[0]), dot(gira[1], gira[1]), dot(gira[2], gira[2])))));
   vV = normalize(-p.xyz);
-  vS = uv.y;
+  vS = uv;
+  vD = dato;
   gl_Position = projectionMatrix * p;
 }`;
 const HAZ_F = /* glsl */ `
 varying vec3 vN;
 varying vec3 vV;
-varying float vS;
+varying vec2 vS;
+varying vec2 vD;
 varying vec3 vW;
-uniform float uHaz, uTam;
+uniform float uTam;
 void main() {
   float medio = pow(abs(dot(normalize(vN), normalize(vV))), 2.4);
   // La luz va hacia adelante: donde se la vería pasar por delante del pecho del ave, se deshace. Tampoco le ensucia la pupila.
   vec3 ojo = cameraPosition / uK;
   vec2 q = (ojo + (vW - ojo) * (ojo.z / max(0.1, ojo.z - vW.z))).xy / uTam;
   float pecho = smoothstep(0.86, 1.4, length((q - vec2(0.0, 2.5)) / vec2(1.4, 2.4)));
-  gl_FragColor = vec4(vec3(1.0, 0.72, 0.2) * uHaz * medio * pecho * (0.35 + 0.65 * vS) * smoothstep(0.0, 0.2, vS) * smoothstep(1.0, 0.78, vS), 1.0);
+  vec3 luz = vec3(1.0, 0.72, 0.2) * vD.x * (0.35 + 0.65 * vS.y);
+  // El soplo: una bocanada blanca que baja girando por el rayo.
+  float lejos = (vS.y - 1.0 + vD.y) * 5.0;
+  luz += vec3(0.62, 0.82, 1.0) * step(0.0, vD.y) * 1.5 * exp(-lejos * lejos) * (0.55 + 0.45 * sin(vS.x * 18.85 + vS.y * 26.0 - uT * 24.0));
+  gl_FragColor = vec4(luz * medio * pecho * smoothstep(0.0, 0.2, vS.y) * smoothstep(1.0, 0.78, vS.y), 1.0);
 }`;
 
 /** La vista, sobre un motor ya armado. Sale aparte para probarla sin placa de video. */
@@ -244,7 +255,7 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     sombras = new SombrasDeContacto(motor, n, 0.42);
     llamas = new Llamas(escena, luces, B, n);
     brillos = new Brillos(luces, B, n * 3 + SUELTAS * 2 + Math.min(620, n * POR_MANTA) + 80);
-    charcos = new Brillos(luces, B, n + 6, true);
+    charcos = new Brillos(luces, B, 2 * n + 6, true);
     brillos.malla.renderOrder = 5;
     charcos.malla.renderOrder = 1;
     estelas = crearEstelas(luces, B, n + 8);
@@ -266,23 +277,35 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     enElPlan = e.gente.map(() => 0);
   };
 
-  /* ----- la mirada: una luz por ojo */
-  const uTam = { value: 1 }, hazGeo = B.add(new CylinderGeometry(0.16, 1, 1, 28, 6, true));
-  // Cada uno con su material: cuando mira para un costado, el ojo de ese lado alumbra más.
-  const haces = [-1, 1].map(() => {
-    const uHaz = { value: 0 }, h = new Mesh(hazGeo, B.add(materialDeAire(luces, { uHaz, uTam }, HAZ_V, HAZ_F, true)));
-    h.renderOrder = 3;
-    h.frustumCulled = false;
-    escena.add(h);
-    return { h, uHaz };
-  });
+  /* ----- la mirada: mientras pasa, una luz por ojo. Clavada, un rayo para cada quien */
+  const uTam = { value: 1 }, hazGeo = B.add(new CylinderGeometry(0.16, 1, 1, 28, 6, true)), haces = new InstancedMesh(hazGeo, B.add(materialDeAire(luces, { uTam }, HAZ_V, HAZ_F, true)), RAYOS), delHaz = new InstancedBufferAttribute(new Float32Array(2 * RAYOS), 2);
+  hazGeo.setAttribute("dato", delHaz);
+  haces.instanceMatrix.setUsage(DynamicDrawUsage);
+  delHaz.setUsage(DynamicDrawUsage);
+  haces.renderOrder = 3;
+  haces.frustumCulled = false;
+  haces.count = 0;
+  haces.name = "rayos";
+  B.add({ dispose: () => haces.dispose() });
+  escena.add(haces);
 
   /* ----- para no crear nada en cada cuadro */
-  const vOjo = new Vector3(), vMira = new Vector3(), vArriba = new Vector3(0, 1, 0), v = new Vector3(), dLuna = new Vector3(), dSol = new Vector3(), corona = new Vector3(), m = new Matrix4(), nudo: Donde = { x: 0, z: 0, sube: 0, aire: -1, cayo: -1 };
-  const puesta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 1, giro: 0, aire: -1, cabecea: 0, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 };
+  const vOjo = new Vector3(), vMira = new Vector3(), vArriba = new Vector3(0, 1, 0), v = new Vector3(), dLuna = new Vector3(), dSol = new Vector3(), corona = new Vector3(), vHaz = new Vector3(), qHaz = new Quaternion(), m = new Matrix4(), nudo: Donde = { x: 0, z: 0, sube: 0, aire: -1, cayo: -1 };
+  const puesta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 1, giro: 0, aire: -1, cabecea: 0, susto: 0, busca: 0, alerta: false, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 };
   /** Donde no se lo ve: a quien se lleva la fiesta lo dibuja ella. */
   const ido: PersonaPuesta = { ...puesta, y: -999 * K, alto: K };
   const haciaDonde = (az: number, el: number, en: Vector3): Vector3 => en.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+  /** En su rama, con las alas abiertas y un poco inclinada hacia la gente. */
+  const enSuRama: Vuelo = { x: 0, y: 0, z: 0, alas: 0, aleteo: 0, ladea: 0, acuesta: 0, giro: 0, largo: 1, alza: 0 };
+  /**
+   * De la vela apagada a dormir en su hoja, de 0 a 1: se queda un instante sin entender, se desploma, rebota y queda. Más rápido que
+   * acostarse: tiene que verse de lejos y de reojo.
+   */
+  const desplome = (hace: number): number => {
+    if (hace <= 0.1) return 0;
+    const u = (hace - 0.1) / 0.42;
+    return u < 1 ? u * u : u < 1.5 ? 1 - 0.13 * Math.sin((Math.PI * (u - 1)) / 0.5) : 1;
+  };
   /** De dónde sale la pluma: el pecho del ave a esa hora del amanecer, en unidades del 3D. */
   const pechoDelAve = (alba: number, aspecto: number, en: Vector3): Vector3 => {
     const v = vueloDe(alba, aspecto), tam = altoAve / ALTO_AVE;
@@ -308,6 +331,20 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     const quiere = Math.max(Math.min(1.3, 1.95 / F), 1.2 / F);
     if (enVela <= plaza!.pie.length || enVela > 40) return quiere;
     return Math.min(quiere, Math.max(Math.min(1.3, quiere), (1.9 * loMasJunto(donde, sigue)) / F));
+  };
+
+  /** Cuánto da vuelta la cabeza alguien para mirar a quien le tocó: a quien tiene más cerca de los que tienen un rayo encima. */
+  const haciaQuien = (e: EntradaGuajojo, i: number, rayos: number, giro: number): number => {
+    const w = donde[i]!;
+    let cerca = Infinity, hacia = 0;
+    for (let k = 0; k < rayos; k++) {
+      const o = donde[e.rayos[k]!.i]!, lejos = Math.hypot(o.x - w.x, o.z - w.z);
+      if (lejos < cerca && lejos > 0.01) {
+        cerca = lejos;
+        hacia = Math.max(-0.95, Math.min(0.95, Math.atan2(o.x - w.x, o.z - w.z) - giro));
+      }
+    }
+    return hacia;
   };
 
   /** Cuántos cuadros lleva todo armado esperando que empiece el juego, y cuánto se iluminó el monte, de 0 a 1. */
@@ -357,7 +394,13 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     if (!enSilencio) for (let i = 0; i < n; i++) if (!mismoCanto || e.gente[i]!.hace < 0) C.donde(i, canto, e.canto.va, donde[i]!);
     ultimoCanto.cual = canto;
     ultimoCanto.va = e.canto.va;
-    const mirada = e.mira !== null && e.ojos > 0.02 && mo.alba < 0 ? dondeMira(e.mira, enElPlan, donde, sigue, 5, 5) : null;
+    // La pasada va de quien está en una punta a quien está en la otra: con poca gente se iba al agua vacía, y afuera de la pantalla.
+    let alcance = 0.6 * F;
+    for (let i = 0; i < n; i++) if (sigue[i]) alcance = Math.max(alcance, Math.abs(donde[i]!.x) + 0.2 * F);
+    const mirada = e.mira !== null && e.ojos > 0.02 && mo.alba < 0 ? dondeMira(Math.max(-1, Math.min(1, e.mira)), enElPlan, donde, sigue, alcance, 5) : null, rayos = mirada ? e.cuantosRayos : 0, alerta = !!mirada && e.ojos > 0.3;
+    // A quién miran los demás: a quien le toca, mientras le toca.
+    let foco = 0;
+    for (let i = 0; i < n; i++) foco = Math.max(foco, e.gente[i]!.clavada);
 
     /* ----- las hojas del agua: se mecen, y se hunden un poco cuando alguien cae */
     const oro = deOro(F, aspecto), corona1 = oro.crece, abre = suave((mo.alba - 0.2) / 1.6), alza = oro.alza * suave((e.alMedio - 0.6) / 0.4), nh = P.hojas.length, enHojas = H.malla.instanceMatrix.array as Float32Array;
@@ -428,7 +471,7 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
       }
       // De a cientos, a quien está quieto se lo vuelve a poner uno de cada tres cuadros: mecerse en el agua no pide más. En un equipo justo,
       // uno de cada seis, y de a miles quien salta va un cuadro sí y uno no.
-      const espera = w.aire < 0 && !(w.cayo >= 0 && w.cayo < 0.13) && !p.cabecea && !p.festeja && !toca && (p.hace < 0 ? p.vela >= 1 && !mo.casi && mo.alba < 0 : p.hace > 4);
+      const espera = w.aire < 0 && !(w.cayo >= 0 && w.cayo < 0.13) && !p.cabecea && !p.clavada && !p.festeja && !toca && (p.hace < 0 ? p.vela >= 1 && !mo.casi && mo.alba < 0 : p.hace > 4);
       const quieta = turnos && (espera ? (i + cuadro) % cada !== 0 : ahorra && n > 300 && w.aire >= 0 && (i + cuadro) % 2 !== 0);
       if (quieta && !alumbra(i, p.hace < 0 ? enVela : n - enVela) && !(w.cayo >= 0 && w.cayo < 0.34)) {
         // Queda como estaba: de quien duerme se repite su manta, y nada más.
@@ -453,25 +496,30 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
         Object.assign(w, nudo);
         sube = w.sube + alza / F;
       }
-      const dormida = p.hace >= 0 ? c01(p.hace / 0.8) : 0, duerme = dormida * (1 - p.festeja);
+      const dormida = p.hace >= 0 ? desplome(p.hace) : 0, susto = p.hace < 0 ? p.clavada : 0, duerme = dormida * (1 - p.festeja);
       const recibe = toca ? c01((p.pluma + 0.25) / 0.25) : 0, crece = 1 + (estrella - 1) * suave(mo.casi) * (p.hace < 0 ? 1 : 0) + (i === e.ganador ? (corona1 - estrella) * suave(e.alMedio) : 0);
       d.x = w.x * K;
       d.z = w.z * K;
-      d.y = (PISO + mece(i, e.t) + sube * F) * K;
+      // Del susto pega un saltito.
+      d.y = (PISO + mece(i, e.t) + sube * F + 0.3 * F * Math.sin(Math.PI * Math.min(1, susto * 1.02))) * K;
       d.alto = F * crece * K;
       // Miran a la sala, cada quien un poco hacia el medio.
       d.giro = -0.05 * w.x + (hash(i, 9) - 0.5) * 0.3 + 0.05 * Math.sin(e.t * 0.9 + i);
       d.aire = w.aire;
       d.cabecea = p.cabecea * (1 - dormida);
-      d.sueno = deNoche * (w.aire >= 0 ? 0 : 1) * (1 - dormida);
+      d.susto = susto;
+      d.alerta = alerta && p.hace < 0;
+      d.busca = d.alerta && foco > 0 && !susto ? haciaQuien(e, i, rayos, d.giro) * foco : 0;
+      // Con los ojos del ave abiertos a nadie se le escapa un bostezo.
+      d.sueno = alerta ? 0 : deNoche * (w.aire >= 0 ? 0 : 1) * (1 - dormida);
       d.duerme = duerme;
       d.festeja = toca ? 0 : p.festeja;
       d.gana = recibe;
       const lejosDeLaMirada = mirada ? Math.hypot(w.x - mirada.x, w.z - mirada.z) / (1.5 * F) : 9, miran = mirada && p.hace < 0 ? e.ojos * Math.exp(-lejosDeLaMirada * lejosDeLaMirada) : 0;
       const tiembla = 0.94 + 0.06 * Math.sin(e.t * 8.3 + i * 2.4);
       // Todas las velas alumbran lo mismo. Quien duerme queda con la luz de sus luciérnagas.
-      d.luz = (p.vela * 0.8 * tiembla + 0.5 * miran + 0.16 * duerme + 0.3 * recibe) * (claro ? 0.6 : 1) * dia;
-      d.penumbra = 0.42 * duerme * (1 - alba);
+      d.luz = (p.vela * 0.8 * tiembla + 0.5 * Math.max(miran * (1 - foco), 1.3 * p.clavada) + 0.1 * duerme + 0.3 * recibe) * (claro ? 0.6 : 1) * dia;
+      d.penumbra = 0.62 * duerme * (1 - alba);
       if (!quieta) G.poner(i, d, e.t);
       const A = d.alto, f = G.mecha(i, v), lado = G.lado(i), arde = p.vela * (0.6 + 0.4 * junta);
       if (!quieta) L.poner(i, f.x, f.y, f.z, A, arde);
@@ -489,8 +537,21 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
       }
       if (!quieta && !justo) S.poner(i, d.x + lado * 0.05 * A * duerme, d.z, (0.2 + 0.2 * duerme) * A, (0.13 + 0.05 * duerme) * A, (PISO + 0.012) * K);
 
+      // La hoja de quien tiene la mirada encima, iluminada: con muchos a la vez, se sabe quiénes son de un vistazo.
+      if (p.clavada > 0.01) piso.poner(d.x, (PISO + 0.07) * K, d.z + 0.08 * A, 1.15 * A, OJOS, 0.95 * p.clavada, 0.9 * A);
+
       /* quien se durmió: el humo, las luciérnagas que llegan, la manta y la z */
       if (p.hace >= 0) {
+        if (p.hace < 0.55) {
+          // El soplo llega: el agua se riza y las chispas de la vela salen volando.
+          O.poner(d.x, 0.013 * K, d.z, 3.4 * A, 1, 3.4 * A, 0, SOPLA, p.hace / 0.55, 0.9);
+          if (n <= 200) for (let q = 0; q < 6; q++) {
+            const u = p.hace / 0.55, a = 6.28 * hash(i * 7 + q, 881), lejos = (0.25 + 0.75 * hash(i * 7 + q, 882)) * Math.sqrt(u) * A;
+            luz.poner(f.x + Math.cos(a) * lejos, d.y + (0.5 + 0.5 * hash(q, 883) * u - 0.35 * u * u) * A, f.z + (0.25 + 0.5 * Math.abs(Math.sin(a))) * lejos, 0.075 * A, ORO, 2.4 * (1 - u));
+          }
+        }
+        // Al caer en su hoja, la hoja golpea el agua.
+        if (p.hace > 0.5 && p.hace < 1.1) O.poner(d.x, 0.012 * K, d.z, 2.7 * A, 1, 2.7 * A, 0, claro ? 0xffe2c0 : 0x9fc8ea, (p.hace - 0.5) / 0.6, 0.7);
         if (p.hace < 3) Z.humos.poner(f.x, f.y, f.z, 0.5 * A, 1.25 * A, 1, 0, claro ? 0xf2e6ee : 0xb9cbe6, p.hace, i * 1.3);
         const tapa = suave((p.hace - 0.55) / 1.2) * (1 - suave((p.festeja - 0.05) / 0.3)), mx = d.x + lado * 0.23 * A, my = d.y + 0.02 * A;
         if (tapa > 0.01) {
@@ -506,9 +567,10 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
           if (fuerte > 0.02) luz.poner(mx + Math.cos(ang) * r, my + (0.3 + 0.2 * h1 + (va ? 3.4 : 1.3) * k) * A, d.z + Math.sin(ang) * r * 0.6, 0.085 * Math.max(0.6, F) * K, LUCIERNAGA, 1.5 * fuerte);
         }
         // Una sola z por persona, que sube despacio.
-        if (p.hace > 1 && n <= 64) {
-          const u = (e.t * 0.27 + hash(i, 851)) % 1, ve = Math.sin(Math.PI * u) * suave((p.hace - 1) / 0.6) * (1 - suave(p.festeja / 0.2)) * 0.95;
-          if (ve > 0.02) Z.zetas.poner(d.x - lado * (0.3 + 0.08 * Math.sin(u * 7 + i)) * A, d.y + (0.42 + 0.66 * u) * A, d.z + 0.3 * A, (0.11 + 0.12 * u) * A, (0.11 + 0.12 * u) * A, 1, 0, 0xdff2ff, ve, 0);
+        if (p.hace > 0.6 && n <= 64) {
+          // La primera sale apenas cae, más grande.
+          const u = ((p.hace - 0.6) * 0.34) % 1, grande = 1.35 + 0.5 * (1 - suave((p.hace - 2.4) / 0.6)), ve = Math.sin(Math.PI * u) * (1 - suave(p.festeja / 0.2)) * 0.95;
+          if (ve > 0.02) Z.zetas.poner(d.x - lado * (0.3 + 0.08 * Math.sin(u * 7 + i)) * A, d.y + (0.42 + 0.66 * u) * A, d.z + 0.3 * A, (0.11 + 0.12 * u) * grande * A, (0.11 + 0.12 * u) * grande * A, 1, 0, 0xdff2ff, ve, 0);
         }
       }
       /* las ondas de quien salta */
@@ -561,28 +623,52 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
 
     /* ----- el ave, su mirada y su reflejo */
     const ojos = Math.max(e.ojos, 0.95 * suave(mo.alba / 0.35));
-    // La pupila va para donde cae la luz: el lugar del plan no siempre queda del mismo lado que la hoja.
-    ave.poner(e.t, ojos, mirada ? Math.max(-1, Math.min(1, mirada.x / P.pie[2]!.x)) : e.pupila, e.canta, mo.alba >= 0 ? V : undefined);
+    // Clavada, mira al medio de quienes le tocan. La pupila va para donde cae la luz: el lugar del plan no siempre queda del mismo lado que la hoja.
+    let haciaX = mirada ? mirada.x : 0;
+    if (rayos) {
+      let suma = 0;
+      for (let k = 0; k < rayos; k++) suma += donde[e.rayos[k]!.i]!.x / rayos;
+      haciaX += (suma - haciaX) * e.rayos[0]!.va;
+    }
+    if (mo.alba < 0 && e.alas > 0) {
+      enSuRama.alas = e.alas;
+      enSuRama.aleteo = e.bate;
+      enSuRama.acuesta = 0.07 * e.alas + 0.05 * Math.max(0, e.bate);
+      enSuRama.alza = 0.34 - 0.2 * Math.max(0, e.bate);
+    }
+    ave.poner(e.t, ojos, mirada ? Math.max(-1, Math.min(1, haciaX / P.pie[2]!.x)) : e.pupila, e.canta, mo.alba >= 0 ? V : e.alas > 0 ? enSuRama : undefined);
     fijo!.agua.poner(Math.max(e.canta, 0.8 * suave(mo.alba / 0.6)), ojos, V);
     ave.corona(corona).multiplyScalar(altoAve * K).add(ave.grupo.position);
     uTam.value = altoAve / ALTO_AVE;
-    [-1, 1].forEach((l, q) => {
+    /** Un rayo, del ojo `l` a un lugar del agua, en metros. */
+    const rayo = (k: number, l: number, x: number, y: number, z: number, ancho: number, fuerza: number, soplo: number): void => {
+      ave.ojo(l, vOjo).multiplyScalar(altoAve * K).add(ave.grupo.position);
+      vHaz.set(x * K, y * K, z * K);
+      vMira.copy(vOjo).sub(vHaz);
+      const largo = vMira.length(), w = ancho * K;
+      m.compose(vHaz.add(vOjo).multiplyScalar(0.5), qHaz.setFromUnitVectors(vArriba, vMira.normalize()), v.set(w, largo, w));
+      haces.setMatrixAt(k, m);
+      delHaz.setXY(k, fuerza, soplo);
+    };
+    for (const l of [-1, 1]) {
       ave.ojo(l, vOjo).multiplyScalar(altoAve * K).add(ave.grupo.position);
       if (ojos > 0.02) luz.poner(vOjo.x, vOjo.y, vOjo.z + 0.2 * K, 1.5 * K, OJOS, 0.42 * ojos * (mo.alba >= 0 ? 0.4 : 1), 1.5 * K);
-      const { h, uHaz } = haces[q]!;
-      h.visible = !!mirada;
-      if (!mirada) return;
+    }
+    let nr = 0;
+    if (mirada && !rayos) for (const l of [-1, 1]) {
       // Los dos se abren hacia los costados de su cuerpo. Si mira lejos para un lado, alumbra el ojo de ese lado.
       const lejos = Math.abs(mirada.x);
-      uHaz.value = 0.5 * e.ojos * (Math.sign(mirada.x) === l ? 1 : 1 - suave((lejos - 0.9) / 1.4));
-      const sx = (mirada.x + l * Math.max(0, 2.3 - lejos)) * K, sz = mirada.z * K, y = 0.35 * F * K;
-      vMira.set(vOjo.x - sx, vOjo.y - y, vOjo.z - sz);
-      const largo = vMira.length(), w = 0.62 * Math.max(0.8, F) * K;
-      h.position.set((vOjo.x + sx) / 2, (vOjo.y + y) / 2, (vOjo.z + sz) / 2);
-      h.quaternion.setFromUnitVectors(vArriba, vMira.normalize());
-      h.scale.set(w, largo, w);
-    });
-    if (mirada) piso.poner(mirada.x * K, (PISO + 0.07) * K, mirada.z * K, 1.25 * Math.max(0.9, F) * K, OJOS, 0.55 * e.ojos, 0.95 * Math.max(0.9, F) * K);
+      rayo(nr++, l, mirada.x + l * Math.max(0, Math.min(2.3, 0.75 * alcance) - lejos), 0.35 * F, mirada.z, 0.62 * Math.max(0.8, F), 0.5 * e.ojos * (Math.sign(mirada.x) === l ? 1 : 1 - suave((lejos - 0.9) / 1.4)), -1);
+    }
+    if (mirada) for (let k = 0; k < rayos; k++) {
+      // Clavada: cada rayo se afina y va derecho a la vela de quien le tocó, desde el ojo de ese lado.
+      const r = e.rayos[k]!, w = donde[r.i]!, sale = mirada.x + (rayos > 1 ? (k / (rayos - 1) - 0.5) * F : 0);
+      // A una sola la miran los dos.
+      for (const l of rayos > 1 ? [w.x < 0 ? -1 : 1] : LOS_DOS) rayo(nr++, l, sale + (w.x - sale) * r.va, 0.45 * F, mirada.z + (w.z - mirada.z) * r.va, (0.62 - 0.14 * r.va) * Math.max(0.8, F), 0.95 * Math.max(0.5 / rayos, r.va) * e.ojos * r.luz, r.soplo);
+    }
+    haces.count = nr;
+    haces.instanceMatrix.needsUpdate = delHaz.needsUpdate = true;
+    if (mirada) piso.poner(mirada.x * K, (PISO + 0.07) * K, mirada.z * K, 1.25 * Math.max(0.9, F) * K, OJOS, 0.55 * e.ojos * (rayos ? 1 - e.rayos[0]!.va : 1), 0.95 * Math.max(0.9, F) * K);
 
     /* ----- las luciérnagas sueltas: se prenden y se apagan, se juntan y se separan sin apuro */
     const nb = Math.round(SUELTAS * (0.35 + 0.65 * motor.ajustes.particulas)), sube = tau >= 0 ? suave(tau / 2.6) : 0;

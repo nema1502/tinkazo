@@ -792,6 +792,8 @@ export interface PersonaG {
   salio: number;
   /** De 0 a 1: cuánto se le cierran los ojos cuando la alcanza la mirada. */
   cabecea: number;
+  /** De 0 a 1: cuánto tiene la mirada clavada encima. Hasta el soplo es igual para quien se duerme y para quien aguanta. */
+  clavada: number;
   /** De 0 a 1: cuánto festeja. Es 0 hasta el golpe. */
   festeja: number;
   /** Hace cuántos segundos le cayó la pluma (negativo: lo que falta), o `NADIE` si no le toca. */
@@ -803,6 +805,20 @@ export interface PersonaG {
 }
 /** No le toca pluma, o todavía no se sabe. */
 export const NADIE = -99;
+
+/** Un rayo de la mirada, clavado en alguien. */
+export interface Rayo {
+  /** En quién. */
+  i: number;
+  /** De 0 a 1: cuánto dejó la pasada para ir a su hoja. */
+  va: number;
+  /** De 0 a 1: cuánto alumbra. */
+  luz: number;
+  /** Por dónde baja el soplo: 0 sale del ave, 1 llega a la vela. -1 si no hay. */
+  soplo: number;
+}
+/** Cuántos rayos salen como mucho. Con más gente que esa, a todos se les ilumina la hoja igual. */
+export const RAYOS = 6;
 
 /** Todo lo que el 3D recibe del Guajojó en cada cuadro. Nada de esto dice quién gana antes del final. */
 export interface EntradaGuajojo extends EntradaBase {
@@ -846,6 +862,12 @@ export interface EntradaGuajojo extends EntradaBase {
   canta: number;
   /** Adónde barre la mirada, de lado a lado (de -1 a 1), o null si no hay. */
   mira: number | null;
+  /** Los rayos clavados, y cuántos van: 0 mientras la mirada pasa. */
+  readonly rayos: Rayo[];
+  cuantosRayos: number;
+  /** Cuánto abre las alas en su rama, de 0 a 1, y el aletazo que manda el soplo, de -1 atrás a 1 adelante. */
+  alas: number;
+  bate: number;
   /** La parte de la pantalla donde tiene que entrar todo, en píxeles. Solo en la largada. */
   zona: { x0: number; y0: number; x1: number; y1: number } | null;
 }
@@ -878,8 +900,8 @@ export function seguirDespues(e: EntradaGuajojo, tau: number): void {
 export function entradaVacia(n: number, colores: readonly number[], nombres: readonly string[] = [], cantos = 3): EntradaGuajojo {
   return {
     t: 0, w: 0, h: 0, u: 1, cam: { x: 0, y: 0, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 },
-    gente: Array.from({ length: n }, () => ({ x: 0, vela: 1, hace: -1, salio: -1, cabecea: 0, festeja: 0, pluma: NADIE, baja: 0, brilla: 0 })),
+    gente: Array.from({ length: n }, () => ({ x: 0, vela: 1, hace: -1, salio: -1, cabecea: 0, clavada: 0, festeja: 0, pluma: NADIE, baja: 0, brilla: 0 })),
     colores, nombres, momento: { t: 0, entra: 1, canto: 0, calla: 0, casi: 0, va: 0, alba: -1, tau: -1 }, noche: null, falta: true, cantos, canto: { cual: 0, va: 0 }, duermeEn: Array.from({ length: n }, () => -1), llegada: Array.from({ length: n }, () => 0), corrida: 0,
-    alba: 0, oscuro: 0, ganador: -1, alMedio: 0, ojos: 0, pupila: 0, canta: 0, mira: null, zona: null,
+    alba: 0, oscuro: 0, ganador: -1, alMedio: 0, ojos: 0, pupila: 0, canta: 0, mira: null, zona: null, rayos: Array.from({ length: RAYOS }, () => ({ i: 0, va: 0, luz: 0, soplo: -1 })), cuantosRayos: 0, alas: 0, bate: 0,
   };
 }
