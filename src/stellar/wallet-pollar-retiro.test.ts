@@ -301,6 +301,54 @@ describe("lo que se pregunta al servicio antes de firmar", () => {
     expect(veces("signTx")).toBe(0);
   });
 
+  describe("mientras cambia el costo", () => {
+    const antes = { usdc: "0.50", monto: 5_000_000 };
+    const DEL_CAMBIO = { costoRetiro: antes, costos: { premio: [antes], retiro: [{ usdc: "0.30", monto: 3_000_000 }, antes] } };
+    beforeEach(() => {
+      vi.stubEnv("VITE_RETIRO_COSTO", "0.30");
+      vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    });
+
+    it("sale con el nuevo, y lo que llega es lo que se vio", async () => {
+      servicio.pagos = { ...pagosDeSiempre(), ...DEL_CAMBIO };
+      const t = armarRetiro({ llega: "12.2000000", costo: "0.3000000" });
+      laFirmaSale(t);
+      servicio.respuestas = [tomado(t)];
+      expect(await pollarWallet.retirar(t.toXDR(), PEDIDO)).toEqual({ estado: "salio", hash: hashDe(t) });
+      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t) }]);
+    });
+
+    it("con un servicio que todavía no cambió, sale con el de antes si es el que se mostró, y con el nuevo no se firma", async () => {
+      expect(await pollarWallet.retirar(armarRetiro({ llega: "12.2000000", costo: "0.3000000" }).toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });
+      expect(veces("signTx")).toBe(0);
+      const t = armarRetiro();
+      laFirmaSale(t);
+      servicio.respuestas = [tomado(t)];
+      expect(await pollarWallet.retirar(t.toXDR(), PEDIDO)).toEqual({ estado: "salio", hash: hashDe(t) });
+    });
+
+    it("el premio de una campaña sale con lo que cuesta mandar un premio, por la forma del retiro, y un retiro no", async () => {
+      vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+      servicio.pagos = { ...pagosDeSiempre(), ...DEL_CAMBIO, costos: { ...DEL_CAMBIO.costos, premio: [{ usdc: "1.20", monto: 12_000_000 }, antes] } };
+      const t = armarRetiro({ llega: "11.3000000", costo: "1.2000000" });
+      expect(await pollarWallet.retirar(t.toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "regla" });
+      expect(await pollarWallet.retirar(armarRetiro({ llega: "12.2000000", costo: "0.3000000" }).toXDR(), { ...PEDIDO, envio: true })).toEqual({ estado: "no-salio", motivo: "regla" });
+      expect(veces("signTx")).toBe(0);
+      laFirmaSale(t);
+      servicio.respuestas = [tomado(t)];
+      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true })).toEqual({ estado: "salio", hash: hashDe(t) });
+      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t) }]);
+    });
+
+    it("(ataque) uno del medio, o el nuevo con lo que llegaba con el de antes, no pasa la regla", async () => {
+      servicio.pagos = { ...pagosDeSiempre(), ...DEL_CAMBIO };
+      for (const t of [armarRetiro({ llega: "12.1000000", costo: "0.4000000" }), armarRetiro({ llega: "12.0000000", costo: "0.3000000" })]) {
+        expect(await pollarWallet.retirar(t.toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "regla" });
+      }
+      expect(veces("signTx")).toBe(0);
+    });
+  });
+
   it("un servicio sin el bloque de los pagos no recibe ninguna firma", async () => {
     servicio.pagos = null;
     expect(await pollarWallet.retirar(armarRetiro().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });

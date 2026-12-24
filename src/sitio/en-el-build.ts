@@ -9,6 +9,7 @@
  * nuevas no la bajan.
  */
 import { comisionTexto, conLaComision } from "../comision-texto";
+import { costoDelEnvioTexto } from "../costo-del-envio";
 import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
 import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
@@ -34,6 +35,8 @@ export interface Contexto {
   readonly t: Textos;
   readonly comision: { readonly hay: boolean; readonly poner: (texto: string) => string };
   readonly retiro: { readonly hay: boolean; readonly poner: (texto: string) => string };
+  /** Lo que cuesta mandar un premio: los mismos textos y el mismo marcador, con su costo. */
+  readonly envio: { readonly poner: (texto: string) => string };
   readonly evento: { readonly hay: boolean; readonly conDolares: boolean; readonly poner: (texto: string) => string };
   /** La compra de sorteos, abierta para todos. */
   readonly conCompra: boolean;
@@ -67,7 +70,7 @@ export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": preci
 export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
 
 export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>, deHoy: string): Contexto {
-  const comision = comisionTexto("es", env), retiro = costoDelRetiroTexto("es", env), evento = eventoTexto("es", env);
+  const comision = comisionTexto("es", env), retiro = costoDelRetiroTexto("es", env), envio = costoDelEnvioTexto("es", env), evento = eventoTexto("es", env);
   return {
     t: (k) => {
       const v = textos[k];
@@ -76,6 +79,7 @@ export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>
     },
     comision: { hay: comision !== null, poner: (v) => (comision ? conLaComision(v, comision) : v) },
     retiro: { hay: retiro !== null, poner: (v) => (retiro ? conElCostoDelRetiro(v, retiro) : v) },
+    envio: { poner: (v) => (envio ? conElCostoDelRetiro(v, envio) : v) },
     evento: { hay: evento !== null, conDolares: evento !== null && evento.x !== null, poner: (v) => (evento ? conElEvento(v, evento) : v) },
     conCompra: cobroEnElBuild(env) && ventaAbiertaATodos(env),
     deHoy,

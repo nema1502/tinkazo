@@ -320,7 +320,7 @@ describe("lo que dicen los textos del costo", () => {
 describe("pagina.ts", () => {
   it("pone el monto después de cada cambio de idioma, y lo registra antes del primer setLang", () => {
     const fuente = leer("src/pagina.ts");
-    const registro = fuente.indexOf("onLangChange(() => pintarElCostoDelRetiro(document))");
+    const registro = fuente.indexOf("ponerLaPlata(document,");
     const primero = fuente.indexOf("setLang(initialLang())");
     expect(registro).toBeGreaterThan(-1);
     expect(primero).toBeGreaterThan(registro);

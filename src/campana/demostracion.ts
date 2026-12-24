@@ -9,6 +9,8 @@ import type {
   SesionDelCelular,
 } from "./celular";
 import { roundAt } from "../protocol/quicknet-hora";
+import { costoEnTexto } from "../stellar/retiro-config";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { CuentaDelCelular, LecturaDelCelular } from "../stellar/wallet-pollar";
 import type { Campana } from "./modelo";
 
@@ -138,7 +140,7 @@ export function depsDeDemostracion(
     recibir: () => undefined,
     enlaceDelPremio: () => "https://tinkazo.app/?red=oficial&premio=1",
     salir: async () => undefined,
-    costoDelRetiro: () => base.idioma() === "es" ? "0,50" : "0.50",
+    costoDelRetiro: () => costoEnTexto(base.idioma(), entornoDelBuild()) ?? (base.idioma() === "es" ? "0,50" : "0.50"),
     enlace: () => "https://tinkazo.app/participar.html?demo=campana",
     memoria: null,
     sala: campana.evento,

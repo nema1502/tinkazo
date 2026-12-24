@@ -11,7 +11,6 @@
  *  - Con 150 celulares a la vez, las consultas se desparraman en el tiempo y los reintentos del alta tienen tope.
  */
 
-import { costoDelRetiroTexto } from "../costo-del-retiro";
 import { cifrarEquipo } from "../equipos/datos";
 import { llaveDelCelular } from "../equipos/celular";
 import {
@@ -23,6 +22,8 @@ import {
   type SosiegoDelAlta,
 } from "../sala/campana";
 import type { NetworkName } from "../stellar/config";
+import { costoEnTexto } from "../stellar/retiro-config";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { LecturaDelCelular } from "../stellar/wallet-pollar";
 import { cargarCampana, type ResultadoDeCarga } from "./carga";
 import type { DepsDelCelular, EstadoPublico, MotivoDeAlta, ResultadoDelAlta, SesionDelCelular } from "./celular";
@@ -283,7 +284,7 @@ export function depsConectadas(p: PiezasDelCelular): DepsDelCelular {
       await p.google.salir();
     },
     // Sin costo configurado en el build da null y las reglas no dicen nada del costo.
-    costoDelRetiro: () => costoDelRetiroTexto(p.base.idioma(), p.entorno),
+    costoDelRetiro: () => costoEnTexto(p.base.idioma(), p.entorno ?? entornoDelBuild()),
     enlace: p.enlace,
     memoria: p.memoria,
     sala: p.sala,

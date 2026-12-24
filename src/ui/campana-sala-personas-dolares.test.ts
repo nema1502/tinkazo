@@ -107,7 +107,7 @@ interface Mandar {
   /** Lo que contesta si esta sesión puede mandar. */
   puede: boolean;
   preguntas: number;
-  abiertas: { llega: bigint; para: string }[];
+  abiertas: { llega: bigint; para: string; quedan?: { total: bigint; cuantos: number } }[];
   /** Lo que contesta abrir la próxima vez, en orden. Sin nada, se abre. */
   respuestas: (Abierta | "falla")[];
   /** Si no es null, abrir espera a que la prueba lo suelte. */
@@ -273,6 +273,22 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., lugar 3" });
     expect(texto(p, "#cpo-aviso")).toBe("");
+  });
+
+  // El costo del retiro queda como estaba y cambia solo el de mandar un premio: también es un cambio. Y va sin la comisión configurada.
+  it.each(["0.30", "0.50"])("mientras cambia lo que cuesta mandar un premio, la ventana recibe cuánto suman los que quedan (retiro en %s)", async (retiro) => {
+    vi.stubEnv("VITE_RETIRO_COSTO", retiro);
+    vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const m = mundo();
+    const mandar = conMandar(m);
+    const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    botonDeLaFila(p, 1, "Mandar 25,00").click();
+    await suelta(3);
+    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2", quedan: { total: 755_000_000n, cuantos: 3 } }]);
   });
 
   // La ventana tapa la lista: lo que dice de quién es el premio tiene que alcanzar para no confundir dos puestos.
@@ -1228,11 +1244,12 @@ describe("la línea del premio en la cuenta, con el envío", () => {
   const linea = (p: Panel): string => p.raiz.querySelector("#cpo-deposito")?.textContent ?? "";
 
   /** La vista previa de un archivo firmado, en el modo oficial, con el servicio ya pagado y un saldo que se lee. */
-  async function previaPagada(cambios: Record<string, unknown>, saldo: string): Promise<Panel> {
+  async function previaPagada(cambios: Record<string, unknown>, saldo: string, costos: Partial<ConfigDeComision> = {}): Promise<Panel> {
     h.red = "mainnet";
     const m = mundo();
     m.red = "mainnet";
     conCobro(m, { red: { tipo: "pagada", suma: d(1.9) } });
+    if (m.deps.comision) m.deps.comision.comision = () => ({ ...CONFIG, ...costos });
     m.deps.deposito = { leer: async (): Promise<SaldoDeDolares> => ({ tipo: "saldo", saldo }) };
     const p = nuevoPanel(m);
     await suelta(4);
@@ -1250,6 +1267,16 @@ describe("la línea del premio en la cuenta, con el envío", () => {
   it("con los premios y el envío dice que el premio está", async () => {
     const p = await previaPagada(CON_DOLARES, "121.5000000");
     expect(linea(p)).toBe("Los dólares del premio ya están en tu cuenta.");
+  });
+
+  it("con un costo nuevo dice lo que falta con ese, y mientras dura el cambio alcanza con el de antes", async () => {
+    const nuevo = { costoPremio: d(1.2) };
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", nuevo))).toBe("Faltan 2,10 dólares digitales en tu cuenta.");
+    const enElCambio = { ...nuevo, costoPremioAntes: d(0.5) };
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", enElCambio))).toBe("Los dólares del premio ya están en tu cuenta.");
+    expect(linea(await previaPagada(CON_DOLARES, "121.0000000", enElCambio))).toBe("Faltan 0,50 dólares digitales en tu cuenta.");
+    // Si el costo baja, vale el de ahora.
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", { costoPremio: d(0.5), costoPremioAntes: d(1.2) }))).toBe("Los dólares del premio ya están en tu cuenta.");
   });
 
   it("una campaña de cuentas con los premios justos dice que el premio está, como siempre", async () => {

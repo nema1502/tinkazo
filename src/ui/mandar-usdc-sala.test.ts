@@ -319,6 +319,60 @@ describe("apartar antes de firmar", () => {
     }
   });
 
+  it("si la sala todavía no conoce el costo nuevo, la ventana muestra el de antes y recién con otro toque lo manda", async () => {
+    const DE_ANTES = { ...COSTO, stroops: 5_000_000n };
+    const NUEVO = { ...COSTO, stroops: 12_000_000n };
+    const cifra = (k: string): string | null => document.querySelector(`[data-mandar="${k}"]`)?.textContent ?? null;
+    let vez = 0;
+    const m = mundo({
+      apartar: async () => (++vez === 1 ? "sobre" : "ok"),
+      deps: { costo: async () => NUEVO, costoMenorDeAntes: (c) => (c.stroops > DE_ANTES.stroops ? DE_ANTES : null) },
+    });
+    abrir(m);
+    await listo();
+    expect([cifra("sale"), cifra("costo")]).toEqual(["41,20 dólares digitales", "1,20 dólares digitales"]);
+    principal().click();
+    await vi.waitFor(() => expect(cifra("costo")).toBe("0,50 dólares digitales"));
+    await listo();
+    expect([cifra("sale"), cifra("llega")]).toEqual(["40,50 dólares digitales", "40,00 dólares digitales"]);
+    expect(dicho()).toBe("Todavía no se mandó. El costo bajó a 0,50 dólares digitales. Tocá Mandar otra vez.");
+    expect(m.pasos).not.toContain("firmar");
+    principal().click();
+    await vi.waitFor(() => expect(m.pasos).toContain("firmar"));
+    expect(m.enviados).toHaveLength(1);
+    expect(m.enviados[0]).toMatchObject({ monto: 405_000_000n, costo: DE_ANTES, envio: true });
+  });
+
+  it("en inglés dice lo mismo, con el nombre del botón", async () => {
+    setLang("en");
+    const m = mundo({
+      apartar: async () => "sobre",
+      deps: { costo: async () => ({ ...COSTO, stroops: 12_000_000n }), costoMenorDeAntes: () => ({ ...COSTO, stroops: 5_000_000n }) },
+    });
+    abrir(m);
+    await listo();
+    principal().click();
+    await vi.waitFor(() => expect(dicho()).toBe("It hasn't been sent yet. The cost went down to 0.50 digital dollars. Tap Send again."));
+    expect(principal().textContent).toBe("Send");
+    expect(m.pasos).not.toContain("firmar");
+  });
+
+  it("si con el de antes tampoco lo aparta, lo dice y no sigue probando", async () => {
+    const m = mundo({
+      apartar: async () => "sobre",
+      deps: { costo: async () => ({ ...COSTO, stroops: 12_000_000n }), costoMenorDeAntes: (c) => (c.stroops > 5_000_000n ? COSTO : null) },
+    });
+    abrir(m);
+    await listo();
+    principal().click();
+    await vi.waitFor(() => expect(m.pasos).toHaveLength(1));
+    await listo();
+    principal().click();
+    await vi.waitFor(() => expect(dicho()).toContain("El servicio se está poniendo al día"));
+    expect(m.pasos).toHaveLength(2);
+    expect(m.pasos).not.toContain("firmar");
+  });
+
   it("sin poder leer la huella no se aparta ni se firma, y no le echa la culpa a la conexión ni invita a repetir", async () => {
     const m = mundo({ deps: { huella: async () => null } });
     abrir(m);

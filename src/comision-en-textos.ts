@@ -1,5 +1,5 @@
 import { cobroEnElBuild } from "./alta-textos-con-cobro";
-import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
+import { portadaConLosDosCostos, premioDelEntorno, textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { costoDelRetiro } from "./stellar/retiro-config";
 import { entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
@@ -89,7 +89,7 @@ function frasesDeLaPagina(env: Entorno, pagina: string): ReadonlyArray<readonly 
       return [[DESCPRECIOS_CON_LA_COMISION, TEXTOS_SIN_COMISION.es.descPrecios]];
     case "index.html": {
       const retiro = costoDelRetiro(env);
-      return [[PORTADA_CON_LA_COMISION, retiro === null ? TEXTOS_SIN_COMISION.es.faq3a : textoDeLaPortadaConRetiro(retiro).es]];
+      return [[PORTADA_CON_LA_COMISION, retiro === null ? TEXTOS_SIN_COMISION.es.faq3a : textoDeLaPortadaConRetiro(retiro, null, false, premioDelEntorno(env)).es]];
     }
     default:
       return [];
@@ -107,7 +107,9 @@ export const PAGINAS_CON_LA_COMISION: readonly string[] = ["index.html", "precio
  * que la página ya diga la frase sin la comisión o que la venta abierta la haya reescrito antes (`paginaConCobro`).
  */
 export function sinLaComisionEnLaPagina(env: Entorno, pagina: string, html: string): { html: string; avisos: string[] } {
-  if (!PAGINAS_CON_LA_COMISION.includes(pagina) || comisionDelBuild(env) !== null) return { html, avisos: [] };
+  if (!PAGINAS_CON_LA_COMISION.includes(pagina)) return { html, avisos: [] };
+  // Con la comisión, la respuesta de la portada queda como está escrita, salvo que mandar un premio tenga su propio costo.
+  if (comisionDelBuild(env) !== null) return { html: pagina === "index.html" ? portadaConLosDosCostos(env, html, PORTADA_CON_LA_COMISION) : html, avisos: [] };
   const frases = frasesDeLaPagina(env, pagina);
   const conLaCompra = cobroEnElBuild(env) && ventaAbiertaATodos(env);
   const avisos: string[] = [];

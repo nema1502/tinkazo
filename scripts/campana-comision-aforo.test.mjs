@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import * as comision from "../src/campana/comision.ts";
 import * as red from "../src/campana/comision-red.ts";
+import * as dolares from "../src/campana/personas-dolares.ts";
 import { cuentaDePrueba } from "../src/campana/cuentas-de-prueba.ts";
 import * as config from "../src/stellar/comision-config.ts";
 import * as portero from "../src/stellar/pago-portero.ts";
@@ -17,7 +18,7 @@ import { MENSAJE_DEL_AFORO, SALIDA, informeDeComision } from "./campana-comision
  * El guion de quien activa campañas no sabe calcular el costo del evento: con un archivo que trae `aforo` se niega y sale con 1,
  * sin mirar la red. Nunca informa un monto con la cuenta de siempre para una campaña que puede pagar más.
  */
-const modulos = { comision, red, config, retiro, pagos, portero };
+const modulos = { comision, dolares, red, config, retiro, pagos, portero };
 const OPCIONES = { pb: "200", minimo: "1.50", costo: "0.50", cuenta: cuentaDePrueba(2), cobros: cuentaDePrueba(1), portero: null, sitio: null };
 const CAMPANA = {
   evento: "evento-uno",

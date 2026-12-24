@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
-import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
+import { comisionTexto, conLaComision } from "./comision-texto";
+import { pintarLaComision } from "./plata-de-la-pagina";
 import { T, onLangChange, setLang } from "./i18n";
 
 /**
