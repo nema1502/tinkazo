@@ -100,6 +100,15 @@ it("después de abrir WhatsApp, salir de la pantalla completa no cierra la panta
     await Promise.resolve();
     salir();
     expect(grande.abierta()).toBe(true);
+    // Con el código agrandado, Escape sale de la pantalla completa y lo cierra a él: esta sigue.
+    completa = document.body;
+    document.dispatchEvent(new Event("fullscreenchange"));
+    const codigo = document.createElement("dialog");
+    codigo.className = "qr-grande";
+    document.body.append(codigo);
+    salir();
+    expect(grande.abierta()).toBe(true);
+    codigo.remove();
     // Volver a la pantalla completa y salir a mano sí la cierra, como siempre.
     completa = document.body;
     document.dispatchEvent(new Event("fullscreenchange"));

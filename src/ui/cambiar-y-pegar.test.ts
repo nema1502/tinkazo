@@ -158,6 +158,20 @@ async function cambiada(): Promise<typeof import("./draw")> {
   return draw;
 }
 
+it("después de Otro sorteo, escribir un nombre se lleva la cuenta de la nota, y Devolver a la lista sigue ahí (#854)", async () => {
+  const draw = await cambiada(), { app } = await import("../state");
+  // Otro sorteo con los tres que quedaban: sale Ana Rojas.
+  app.drawn = { winners: [0], beacon: { round: 2, randomness: "00", signature: "00" } } as never;
+  app.frozen = { names: ["Ana Rojas", "Nora Gil", "Mesa 4"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 2, raffleId: 2n } as never;
+  draw.newDraw("sinGanadores");
+  expect($("again-note").textContent).toContain("Quedan 2.");
+  expect([seVe("again-note"), seVe("btn-devolver"), seVe("btn-otra-lista")]).toEqual([true, true, false]);
+  escribir("\nCarla Paz");
+  expect([seVe("again-note"), seVe("btn-devolver")]).toEqual([false, true]);
+  draw.devolverALaLista();
+  expect(ta().value.split("\n").filter(Boolean)).toEqual(["Nora Gil", "Mesa 4", "Carla Paz", "Ana Rojas"]);
+});
+
 /** Lo que dejó Cambiar lista está de vuelta: el cuadro, la nota con Devolver a la lista y Cuántos ganan. */
 function volvioLoDeCambiar(): void {
   expect(ta().value).toBe(QUEDAN);
@@ -282,7 +296,7 @@ describe("pegar otra lista después de Cambiar lista", () => {
     expect(lineaNueva()).toBe("");
   });
 
-  it("con Otro premio, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
+  it("con Otro sorteo, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
     await import("./participants").then((p) => {
       h.p = p;
       p.bindParticipants();

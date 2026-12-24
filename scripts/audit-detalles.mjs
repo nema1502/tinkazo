@@ -355,7 +355,7 @@ const DETALLES = {
         // Cambiar de idioma vuelve a pintar la puerta: el modo libre se arma de nuevo.
         await libre(page);
         // El siguiente premio: la caja vuelve a contar, y si el foco ya está en algo, no se lo quita.
-        // "Sellar" no responde los primeros 700 ms después de "Otro premio" (freeze.ts): un doble toque no sella.
+        // "Sellar" no responde los primeros 700 ms después de "Otro sorteo" (freeze.ts): un doble toque no sella.
         await page.eval("document.getElementById('btn-again-sin').click(); true");
         await sleep(900);
         await sellar(page);

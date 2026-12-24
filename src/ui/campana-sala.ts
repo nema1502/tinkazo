@@ -104,6 +104,7 @@ import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaR
 import { laCuentaYaSalio } from "./cuenta-tapada";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -4150,6 +4151,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     qrImg.hidden = enlace === null;
     enlaceQr.pintar(enlaceParaMandar());
     qrImg.alt = tx("cpoQrAlt");
+    // Se manda desde `enlaceQr`, con la hora hasta la que sirve: el grande de acá es solo para escanear.
+    seAgranda(qrImg, "pase");
     // Solo con el recuadro a la vista: dibujado escondido no se puede medir, y el QR saldría de otro tamaño al mostrarse.
     if (enlace !== null && !qrBloque.hidden && enlace !== ultimoEnlace) {
       ultimoEnlace = enlace;
@@ -4260,6 +4263,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         copiable(tx("cpoCmNota"), datos.nota, true),
         img,
       );
+      seAgranda(img, "pagar");
       void deps.qr(img, datos.enlace, 200);
     }
     // Se abre sola cuando es el único camino, y después queda como la dejó quien organiza.

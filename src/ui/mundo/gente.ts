@@ -1,4 +1,5 @@
 import { getLang, t } from "../../i18n";
+import { modesVisible } from "../../modos/bandera";
 import { app } from "../../state";
 import { claveDeQuienLlega, cuadro, esNombre, LARGO, leerPersonas, pegarTexto, sacarPersona, sePuedeCambiar, sumarPersonas, type Persona } from "./lista";
 import { alIrse, animar, anunciar, boton, campoDe, conElDedo, decir, enLaCompu, lineaConVuelta, nodo, nombrar, pum, reponerLoEscrito, sacudir } from "./piezas";
@@ -101,8 +102,8 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     b.append(nodo("span"));
     return b;
   };
-  const pegar = deForma("mundo-pegar", "pegar"), conQr = deForma("mundo-con-qr", "qr"), archivo = deForma("mundo-archivo", "evento"), mia = deForma("mundo-mi-lista", "lista");
-  formas.append(pegar, conQr, archivo, mia);
+  const pegar = deForma("mundo-pegar", "pegar"), conQr = deForma("mundo-con-qr", "qr"), archivo = deForma("mundo-archivo", "evento"), varias = deForma("mundo-varias", "veces"), mia = deForma("mundo-mi-lista", "lista"), cerrada = deForma("mundo-lista-cerrada", "candado");
+  formas.append(pegar, conQr, archivo, varias, mia, cerrada);
   const { linea, volver, avisar } = lineaConVuelta("mundo-gente-deshacer");
   const arriba = nodo("div", "mu-g-arriba");
   arriba.append(cab, forma, formas, linea);
@@ -232,20 +233,27 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
   }
 
   function rotular(sePuede: boolean, n: number): void {
-    for (const [b, clave] of [[pegar, "momOpPegar"], [conQr, "momConQr"], [archivo, "momDesdeLuma"], [mia, "ensFinCta"]] as const) {
+    for (const [b, clave] of [[pegar, "momOpPegar"], [conQr, "momConQr"], [archivo, "momDesdeLuma"], [varias, "varias"], [mia, "ensFinCta"], [cerrada, "p2"]] as const) {
       const s = b.firstElementChild;
-      if (s && s.textContent !== t(clave)) s.textContent = t(clave);
+      if (s && s.textContent !== tx(clave)) s.textContent = tx(clave);
     }
     forma.hidden = !sePuede;
     pegar.disabled = archivo.disabled = !sePuede;
     // La lista del ejemplo no se toca: en vez de sumar gente o editarla se ofrece sortear con la propia, hasta que se sella.
     const ejemplo = document.body.dataset.ensayo === "1";
     pegar.hidden = conQr.hidden = archivo.hidden = texto.hidden = ejemplo;
-    mia.hidden = !ejemplo || app.frozen !== null;
+    mia.hidden = !ejemplo || !!app.frozen;
     // Con `remove`, sacar una clase que no está igual avisa que cambió: el mundo lo oía, se pintaba de nuevo y no paraba más.
     if (ejemplo) seccion.classList.toggle("mu-texto", false);
-    formas.classList.toggle("mu-dos", conQr.hidden);
-    grande.hidden = n === 0 || document.getElementById("btn-sala") === null;
+    // Que alguien juegue varias veces se cambia donde está la gente. Su ventana la abre el cuadro de siempre, que acá no se ve.
+    const deSiempre = document.getElementById("btn-varias") as HTMLButtonElement | null;
+    varias.hidden = ejemplo || !modesVisible() || !deSiempre || deSiempre.hidden || deSiempre.disabled;
+    // Dos o cuatro, de a dos por fila. Tres, en una.
+    formas.classList.toggle("mu-dos", conQr.hidden === varias.hidden);
+    // Sellada, la lista en grande lleva su nombre (`p2`, Lista cerrada): es lo que se le muestra a la sala para que vea que quedó cerrada.
+    const sinNadie = !n || !document.getElementById("btn-sala"), sellada = !!app.frozen;
+    grande.hidden = sinNadie || sellada;
+    cerrada.hidden = sinNadie || !sellada;
     nombrar(grande, t("momMostrarAria"));
     const abierto = seccion.classList.contains("mu-texto");
     nombrar(texto, tx(abierto ? "comoLista" : "comoTexto"));
@@ -376,10 +384,8 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
       llego(antes);
     }, aMano);
   }, en);
-  conQr.addEventListener("click", () => document.getElementById("momento-qr")?.click(), en);
-  archivo.addEventListener("click", () => document.getElementById("momento-subir")?.click(), en);
-  // El mismo botón del final del ejemplo: sale de él y vuelve la lista de antes.
-  mia.addEventListener("click", () => document.getElementById("ens-mio")?.click(), en);
+  // Cada uno toca el de siempre. El de mi lista es el botón del final del ejemplo: sale de él y vuelve la lista de antes.
+  for (const [b, id] of [[conQr, "momento-qr"], [archivo, "momento-subir"], [varias, "btn-varias"], [mia, "ens-mio"], [grande, "btn-sala"], [cerrada, "btn-sala"]] as const) b.addEventListener("click", () => document.getElementById(id)?.click(), en);
   seccion.addEventListener("change", (e) => {
     if (e.target instanceof HTMLInputElement && e.target.type === "file") llego(personas.length);
   }, en);
@@ -399,7 +405,6 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     verElTexto(abrir);
     if (!abrir) texto.focus({ preventScroll: true });
   }, en);
-  grande.addEventListener("click", () => document.getElementById("btn-sala")?.click(), en);
 
   renglones.addEventListener("click", (e) => {
     const el = e.target as Element, li = el.closest<HTMLElement>("li"), p = personas[Number(li?.dataset.i)];

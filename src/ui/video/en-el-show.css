@@ -1,10 +1,10 @@
 @import "./ico-video.css";
 /* Ver el video en la escena de quien ganó (#748): con él, lo que sigue no pasa a otra fila. Baja con los botones de esa escena, después de
    `show/despues.css`. */
-.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sg-retrato .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
-/* Sin nadie más para sortear quedan Ver el video y Más: van juntos, y Más no cae a un tercer renglón, que ya no se ve. */
-.sg-retrato .sg-abajo:has(#btn-video):not(:has(.sg-ausente)):not(:has(#btn-again-sin.ghost:not([data-fuera]))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* El renglón de arriba es de la principal, que puede ser Otro sorteo o Compartir. Si la otra no va, quedan Ver el video y Más: van juntos, y Más no cae a un tercer renglón, que ya no se ve. */
+.sg-retrato .sg-abajo:has(#btn-video):not(:has(.sg-ausente)):not(:has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera]))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :is(.sg-retrato, .sg-todos) .sg-abajo:has(#btn-video):not(:has(.sg-ausente)) #mas-resultado { grid-column: auto; }
 /* Acostado van en una sola fila: si no entran, lo que dicen pasa a dos renglones en vez de salirse por la derecha. */
 body[data-mundo] :is(.sg:not(.sg-retrato) .sg-abajo:has(#btn-video) #again-acciones > button:not(.primary), #_#_#_) { white-space: normal; text-wrap: balance; }
@@ -21,10 +21,19 @@ body[data-mundo] :is(.sg:not(.sg-retrato) .sg-abajo:has(#btn-video) #again-accio
 @media (max-width: 479px) {
   .sg-gano:not(.sg-retrato) .sg-abajo #btn-video { display: none !important; }
 }
+/* En un celular corto son cuatro columnas y lo que dicen va en dos renglones: más juntos, para que el borde de abajo no los corte. */
+@media (max-width: 699px) and (max-height: 700px) {
+  body[data-mundo] :is(.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente) :is(#again-acciones > button, .sg-ausente:not(:has(.ausente-q)) > button, summary):not(.primary), #_#_#_) { gap: 2px; padding: 4px 1px; line-height: 1; }
+}
 @media (max-width: 699px) {
   .sg-todos .sg-abajo:has(#btn-video) #mas-resultado { display: grid; grid-template-rows: 1fr; }
-  .sg-todos .sg-abajo:has(#btn-video):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)):has(#btn-video):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
+  .sg-todos .sg-abajo:has(#btn-video):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Con No está (`show/quien-falta.css`) son cuatro: Más caía solo a un tercer renglón y le sacaba lugar a la lista. */
-  .sg-todos .sg-abajo:has(#btn-video):has(.sg-falta):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sg-todos .sg-abajo:has(#btn-video):has(.sg-falta):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   body[data-mundo] :is(.sg-todos .sg-abajo:has(#btn-video) :is(button, summary):not(.primary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_) { flex-direction: column; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px; letter-spacing: -.03em; line-height: 1.1; white-space: normal; text-align: center; }
+}
+/* Con 360 px, Compartir no entraba en un cuarto del ancho y se salía de su botón: toma un poco del lugar de Más, que es la palabra más corta. */
+@media (max-width: 399px) {
+  :is(.sg-retrato .sg-abajo:has(.sg-ausente), .sg-todos .sg-abajo:has(.sg-falta)):has(#btn-video):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) { grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(0, .75fr); }
 }

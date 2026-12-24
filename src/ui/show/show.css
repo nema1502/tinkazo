@@ -144,7 +144,7 @@ body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; ins
 .sg-qr-viene > img, .sg-qr-letra { display: none; }
 .sg-qr-letra > * { display: block; font: inherit; }
 .sg-qr-letra small { font-weight: 700; }
-.sg-con-letra .sg-qr:not(.sg-grande) .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
+.sg-con-letra .sg-qr .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
@@ -222,8 +222,8 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
   /* Lo que abre Más sale de la fila entera: con Más a la izquierda se cortaba contra el borde. */
   .sg-abajo #mas-resultado { position: static; }
   .sg-abajo #mas-resultado[open] > .row { right: 0; bottom: calc(100% + 10px); }
-  .sg-abajo:not(:has(.sg-ausente)) #mas-resultado { grid-column: 1 / -1; }
-  .sg-abajo:not(:has(.sg-ausente)):has(#btn-again-sin.ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)) #mas-resultado { grid-column: 1 / -1; }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) #mas-resultado { grid-column: 2 / -1; }
   body[data-mundo] .gc-premio { font-size: clamp(22px, 6vw, 30px); }
   .sg-tabla { align-content: start; }
   /* El título no le deja lugar al lado: el logo va en su renglón, arriba. */

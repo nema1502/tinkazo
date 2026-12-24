@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { contraste, numero } from "../ayuda-de-pruebas-color";
@@ -109,15 +109,58 @@ describe("un celular bajo en Comprobar", () => {
   });
 });
 
-describe("Detalles con la lista sellada", () => {
-  const pantalla = (invitar: string): string | null => cascada(["src/ui/mundo/mundo.css"], CELULAR)(poner(`<dialog data-sellado><button class="mu-azulejo" id="mundo-pantalla-detalles" data-este></button><button class="mu-azulejo" id="mundo-invitar" ${invitar}></button></dialog>`), "display");
-
-  it("Que lo vean en su celular sale una sola vez: queda la invitación", () => {
-    expect(pantalla("")).toBe("none");
+describe("Que lo vean en su celular, en Tu gente", () => {
+  it("está en el celular y también en la compu, donde Pantalla va solo con su dibujo: quien arma por videollamada lo encuentra escrito", () => {
+    const hojas = ["src/juntos/invitar.css", "src/ui/mundo/mundo.css", "src/ui/mundo/ventanas.css", "src/ui/mundo/stand.css", "src/juntos/mundo/boton.css"].filter((h) => existsSync(resolve(h)));
+    for (const p of [CELULAR, COMPU, GRANDE]) expect(cascada(hojas, p)(poner(`<div class="mu-enlaces"><button id="mundo-pantalla-gente" data-este></button></div>`), "display")).toBe("grid");
   });
 
-  it("sin invitación que ofrecer, la pantalla sigue", () => {
-    expect(pantalla("hidden")).not.toBe("none");
+  it("el punto de lo que hay que decir va en Pantalla o en el botón que abre Tu gente, y no en Detalles", () => {
+    const hoja = deHoy("src/juntos/invitar.css");
+    expect(hoja).toContain(":is(.mu-pantalla, .mu-cuantas, #mundo-pantalla-gente)::after");
+    expect(hoja).not.toContain(".mu-detalles");
+  });
+});
+
+describe("lo que va al lado de la tecla cuando falta pagar (#854)", () => {
+  const ancho = (p: Pantalla): string | null => cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], p)(poner(`<div class="mu-lado"><button class="mu-chip" id="mundo-lado-todos" data-este></button><button class="mu-chip" id="mundo-lado-comprobar"></button></div>`), "flex-basis");
+
+  it("con el zoom al doble los cuatro entran en un renglón: el segundo tapaba el premio de quien ganó", () => {
+    expect(ancho({ ancho: 683, alto: 384 })).toBe("0");
+    expect(ancho(CELULAR)).not.toBe("0");
+  });
+});
+
+describe("quien ganó a la vista, y el sorteo que quedó sin guardar (#854)", () => {
+  const HOJAS = ["src/styles.css", "src/ui/show/show.css", "src/ui/show/despues.css"];
+  const escena = (como: string): { otro: Element; compartir: Element } => {
+    document.body.dataset.mundo = "1";
+    poner(`<div class="sala sg sg-gano"><div class="sg-abajo"><div class="row" id="again-acciones" ${como}><button class="primary otro-sorteo" id="btn-again-sin" data-este></button><button class="ghost" id="btn-proof"></button></div></div></div>`);
+    return { otro: document.getElementById("btn-again-sin") as Element, compartir: document.getElementById("btn-proof") as Element };
+  };
+
+  it.each([["en el celular", CELULAR], ["en la compu", COMPU]])("%s el color pasa a Compartir, y ninguno cambia de tamaño", (_, p) => {
+    const mira = cascada(HOJAS, p), color = (e: Element): string | null => mira(e, "background", "background-color"), mide = (e: Element): Array<string | null> => ["min-width", "min-height", "padding", "font-size", "grid-column"].map((q) => mira(e, q));
+    const antes = escena(""), eran = [antes.otro, antes.compartir].map(mide);
+    expect([color(antes.otro), color(antes.compartir)]).toEqual(["var(--sg-magenta)", "var(--sg-suave)"]);
+    const ahora = escena("data-sin-guardar");
+    expect([color(ahora.otro), color(ahora.compartir)]).toEqual(["var(--sg-suave)", "var(--sg-magenta)"]);
+    expect([mira(ahora.otro, "color"), mira(ahora.compartir, "color")]).toEqual(["var(--sg-tinta)", "#0f0a1c"]);
+    expect([ahora.otro, ahora.compartir].map(mide)).toEqual(eran);
+  });
+});
+
+describe("la pregunta de Pasar a Oficial, en la ventana del modo", () => {
+  it("mide lo que dice: en la compu, donde la ventana es alta, no se estira ni deja la frase suelta", () => {
+    for (const p of [CELULAR, COMPU]) expect(cascada(["src/styles.css", "src/ui/mundo/despues.css"], p)(poner('<dialog id="mesa-modo-ventana"><div class="pasar-confirma" data-este></div></dialog>'), "flex")).toBe("none");
+  });
+});
+
+describe("el aro de un código con el teclado", () => {
+  it("es del color de la letra, con un borde blanco adentro: se ve en los dos temas y sobre un fondo oscuro", () => {
+    const mira = cascada(["src/styles.css", "src/ui/qr-grande.css"], COMPU), codigo = poner('<img class="con-foco" data-qr-tocar="comprobar" data-este>');
+    expect(mira(codigo, "outline")).toMatch(/^3px solid var\(--ink/);
+    expect(mira(codigo, "box-shadow")).toBe("0 0 0 3px #fff");
   });
 });
 

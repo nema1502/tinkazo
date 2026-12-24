@@ -1,3 +1,4 @@
+import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
 import { type Disposicion, type EstadoEnPantalla, type FilaDePantalla, deLaPagina, disposicion, filasDePantalla, regresiva } from "../equipos/pantalla-stand";
 import type { Evidencias } from "../equipos/estado";
 import type { Equipo, ModoEquipos } from "../equipos/modelo";
@@ -91,6 +92,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   const q = <T extends HTMLElement>(sel: string): T => raiz.querySelector<T>(sel) as T;
   const cerrarBtn = q<HTMLButtonElement>(".stp-cerrar");
   const img = q<HTMLImageElement>(".stp-img");
+  seAgranda(img, "anotarse");
 
   let abierta = false;
   let volverA: HTMLElement | null = null;
@@ -229,6 +231,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   };
   const alCambiarPantalla = (): void => {
     if (document.fullscreenElement) estuvoEnPantalla = true;
+    else if (estuvoEnPantalla && hayUnCodigoEnGrande()) estuvoEnPantalla = false;
     else if (estuvoEnPantalla && abierta) cerrar();
   };
   const alCambiarTamano = (): void => {
@@ -284,11 +287,11 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   }
 
   cerrarBtn.addEventListener("click", cerrar);
-  // Con el foco adentro: Tab no se va a la página de atrás, que está tapada (hay un solo botón).
+  // Con el foco adentro: Tab no se va a la página de atrás, que está tapada (hay dos paradas: el código y Cerrar).
   raiz.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
       e.preventDefault();
-      cerrarBtn.focus();
+      (document.activeElement === cerrarBtn ? img : cerrarBtn).focus();
     }
   });
   pintar();

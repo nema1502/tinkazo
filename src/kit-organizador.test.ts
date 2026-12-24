@@ -101,9 +101,11 @@ describe("organizer kit public navigation and paper contract", () => {
       const guia = html.split(`<div class="kit-language" lang="${l}">`)[1]!.split(l === "es" ? '<div class="kit-language" lang="en">' : '<section id="kit-tarjetas"')[0]!;
       const t = T[l], mundo = MUNDO[l];
       for (const boton of [
-        t.ctaHero, mundo.traer, t.momDesdeLuma, t.srcLuma, t.lumaSubir, t.momOpPegar, t.momMasPremio, TEXTOS_VIVO[l].vvPantalla!, mundo.detalles, TEXTOS_JUNTOS[l].jvInvitar!,
+        t.ctaHero, mundo.traer, t.momDesdeLuma, t.srcLuma, t.lumaSubir, t.momOpPegar, t.momMasPremio, TEXTOS_VIVO[l].vvPantalla!, TEXTOS_JUNTOS[l].jvInvitar!,
         mundo.sortearEntre.replace("{n}", "25"), t.navSortear, mundo.elQueSigue.replace("{premio}", premio), mundo.verElJuego, t.cmpMandar,
       ]) expect(guia, `${l}: ${boton}`).toContain(`<strong>${boton}</strong>`);
+      // En el celular ese botón está en la ventana de la gente, y no en Detalles.
+      expect(guia, l).not.toContain(`<strong>${mundo.detalles}</strong>`);
       for (const viejo of viejos) expect(guia, `${l}: ${viejo}`).not.toContain(viejo);
     }
   });

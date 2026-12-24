@@ -161,8 +161,8 @@ async function evento(vista) {
   await p.ganador("el primero", "El que sigue: Polera", false);
   await p.recargar("uno, recargado", "El que sigue: Polera");
   await p.ganador("el segundo", "El que sigue: Bici");
-  await p.ganador("el tercero", "Otro premio");
-  await p.recargar("los tres, recargado", "Otro premio");
+  await p.ganador("el tercero", "Otro sorteo");
+  await p.recargar("los tres, recargado", "Otro sorteo");
   await p.tocar("#mundo-lado-todos");
   await p.hasta("document.querySelectorAll('.sg-todos.sg-lista .sg-tabla li').length === 3", "todos juntos");
   await sleep(3500);
@@ -187,13 +187,13 @@ async function evento(vista) {
   await sellar(p);
   await p.mirar("reemplazo sellado", "Falta un momento");
   await p.hasta(NACIO, "el número del reemplazo", 90_000);
-  await p.ganador("el reemplazo", "Otro premio");
-  await p.recargar("el reemplazo, recargado", "Otro premio");
+  await p.ganador("el reemplazo", "Otro sorteo");
+  await p.recargar("el reemplazo, recargado", "Otro sorteo");
   await p.tocar("#mundo-salieron .mu-salio:nth-of-type(3)");
   await p.tocar("#mundo-volvio");
   await p.mirar("volvio, la pregunta");
   await p.tocar("#mundo-volvio-si");
-  await p.mirar("volvio", "Otro premio");
+  await p.mirar("volvio", "Otro sorteo");
   // La escena tarda: el botón que se tocó lo dice, la tecla sigue con lo suyo y se abre sola cuando llega.
   const frenadas = [];
   p.page.ws.addEventListener("message", (e) => {
@@ -201,10 +201,10 @@ async function evento(vista) {
     if (m.method === "Fetch.requestPaused") frenadas.push(m.params.requestId);
   });
   await p.page.send("Fetch.enable", { patterns: [{ urlPattern: "*/assets/show-*.js" }] });
-  await p.recargar("la escena tarda", "Otro premio");
+  await p.recargar("la escena tarda", "Otro sorteo");
   await p.tocar("#mundo-lado-todos");
   await sleep(3000);
-  await p.mirar("abriendo", "Otro premio");
+  await p.mirar("abriendo", "Otro sorteo");
   anotar(`${vista}, la escena tarda, el lugar sigue`, frenadas.length > 0 && (await p.page.eval("document.body.hasAttribute('data-mundo-vivo') && document.getElementById('mundo-lado-todos').textContent.trim() === 'Abriendo'")));
   for (const requestId of frenadas) await p.page.send("Fetch.continueRequest", { requestId });
   await p.page.send("Fetch.disable");
@@ -212,7 +212,7 @@ async function evento(vista) {
   await p.tocar(".sg-x");
   // Sin la escena: el módulo no llega después de recargar.
   await p.page.send("Network.setBlockedURLs", { urls: ["*/assets/show-*.js"] });
-  await p.recargar("sin la escena", "Otro premio");
+  await p.recargar("sin la escena", "Otro sorteo");
   await p.tocar("#mundo-lado-todos");
   await p.hasta("!document.body.hasAttribute('data-mundo-vivo') && document.querySelector('#winner-cards')?.checkVisibility()", "el resultado en la página de siempre");
   await p.page.screenshot(join(SALIDA, `evento-${vista}-sin-la-escena.png`));
