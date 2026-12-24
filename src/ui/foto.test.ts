@@ -198,6 +198,20 @@ describe("las imágenes de los premios no hacen esperar a quien manda", () => {
     expect(listo).toHaveBeenCalledTimes(1);
   });
 
+  it("tampoco la de una campaña: si quien levanta el premio no llega en tres segundos, sale igual", async () => {
+    vi.stubGlobal("Image", class { src = ""; decode(): Promise<void> { return new Promise(() => undefined); } });
+    const campana = casosDeCampana("es", EXTRAS).campana, listo = vi.fn();
+    if (!campana) throw new Error("sin casos");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const foto = fotoDeCampanaPng(campana, "vertical");
+    void foto.then(listo);
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(listo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    vi.useRealTimers();
+    expect(await foto).not.toBeNull();
+  });
+
   it("con los personajes tardando, entre las dos cosas no pasa de lo que ya se esperaba por ellos", async () => {
     vi.resetModules();
     let bajo = (): void => undefined, pedidas = (): void => undefined;

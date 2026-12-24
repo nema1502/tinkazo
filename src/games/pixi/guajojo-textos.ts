@@ -35,6 +35,12 @@ export const TEXTOS = {
     enUnPie: () => "¡Alguien cabecea!",
     aguanta: () => "¡Casi se duerme, y aguanta!",
     alguien: "¿Quién se queda en vela?",
+    /**
+     * Cuando la mirada se clava en quien sale. Sin su nombre, que está en grande en la escena: el relator solo nombra a quien ya se durmió.
+     * Si nombrara a alguien que sigue en vela, la sala aprendería que a quien nombra nunca gana.
+     */
+    seLeCierran: "¡Se le cierran los ojos!",
+    seLesCierran: "¡Se les cierran los ojos!",
     duerme: (n: string) => `Shhh... ¡${n} se durmió!`,
     varios: "Shhh... ¡se durmieron varios!",
     get conPremio() {
@@ -55,6 +61,8 @@ export const TEXTOS = {
     enUnPie: () => "Someone is nodding off!",
     aguanta: () => "Almost asleep, but still awake!",
     alguien: "Who will stay awake?",
+    seLeCierran: "Those eyes are closing!",
+    seLesCierran: "So many eyes are closing!",
     duerme: (n: string) => `Shhh... ${n} fell asleep!`,
     varios: "Shhh... several fell asleep!",
     get conPremio() {

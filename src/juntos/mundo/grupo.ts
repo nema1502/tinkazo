@@ -33,7 +33,7 @@ export function crearGrupo(caja: HTMLElement, op: { noche: () => boolean; abrir?
     const ancho = caja.clientWidth, alto = caja.clientHeight;
     if (ancho < 40 || alto < 20) return;
     const muchas = multitud(ancho, alto), son = gente.length >= muchas.lugares.length;
-    const quienes = gente.slice(-muchas.lugares.length), { celda, lugares } = son ? muchas : acomodar(quienes.length, ancho, alto, op.abrir ?? 1.25);
+    const quienes = gente.slice(-muchas.lugares.length), { celda, lugares } = son ? muchas : acomodar(quienes.length, ancho, alto, op.abrir ?? 1.25, true);
     const quedan = new Set(quienes.map((p) => p.nombre));
     for (const [n, f] of figuras) {
       if (quedan.has(n)) continue;

@@ -3,13 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import { writeStory } from "../drama";
 import { escucharAlJuego } from "../para-el-video";
 import { llenarEntrada } from "../pixi/guajojo-entrada";
+import { cabezaDelNombre } from "../pixi/guajojo-fichas";
+import { alivioEn, clavadaEn } from "../pixi/guajojo-salida";
 import { cajaDeCabezaDelAve } from "../pixi/guajojo-nombres";
-import { T_AMANECER, filaDeMarcas, planGuajojo, xDe, type Datos } from "../pixi/guajojo-plan";
+import { T_AMANECER, enPieEn, filaDeMarcas, planGuajojo, xDe, type Datos } from "../pixi/guajojo-plan";
 import { MARCADOR, MARCAS_MAX, medidasMarcador, reservaDeMarcas } from "../pixi/kit/marcador";
 import { altoCartelDe, centroCartel } from "../pixi/stage-cartel";
 import { azarDe, sembrar } from "../pixi/kit/azar";
 import { fabricaGuajojo } from "./guajojo-3d";
-import { ALTO_AVE, HUNDIDO, ID_AVE, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
+import { ALTO_AVE, DE_PIE, HUNDIDO, ID_AVE, K, entradaVacia, tamanoDelAve, vueloDe, type EntradaGuajojo } from "./guajojo-3d-mapa";
 import { aplicarPose, type Pose3D } from "./camara";
 import type { ConFiesta } from "./fiesta";
 import { crearFiesta } from "./fiesta/escena";
@@ -538,6 +540,95 @@ describe("la mirada", () => {
       }
     }
     expect(miradas).toBeGreaterThan(20);
+  });
+});
+
+describe("cuando alguien se desploma", () => {
+  it("su nombre queda anclado donde estaba de pie, y su cabeza baja sin saltar", () => {
+    let caen = 0;
+    for (const [w, h] of [[390, 844], [1366, 768]] as const) {
+      const d = datosDe(12, [4], 2), s = sala(d);
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      for (const c of d.ciclos) for (const [j, i] of c.victimas.entries()) {
+        const cae = c.tCae[j]!;
+        s.en(cae + 0.01, w, h);
+        const ancla = s.cabeza(DE_PIE - i), alto = ancla.y - ancla.pie;
+        expect(s.cabeza(i).y).toBeCloseTo(ancla.y, 1);
+        let antes = s.cabeza(i).y;
+        for (let t = cae + 0.02; t < cae + 1.2; t += 0.01) {
+          s.en(t, w, h);
+          const q = s.cabeza(DE_PIE - i), y = s.cabeza(i).y;
+          expect(Math.hypot(q.x - ancla.x, q.y - ancla.y, q.z - ancla.z) / alto, `${w}, ${i}`).toBeLessThan(0.04);
+          expect(Math.abs(y - antes) / alto, `${w}, ${i} a ${(t - cae).toFixed(2)}`).toBeLessThan(0.05);
+          antes = y;
+        }
+        expect((ancla.y - antes) / alto).toBeGreaterThan(0.3);
+        caen++;
+      }
+    }
+    expect(caen).toBe(22);
+  });
+});
+
+describe("cuando le toca a alguien", () => {
+  it("quienes siguen en vela se dan vuelta a mirarla, también con mucha gente y en el equipo más justo", () => {
+    for (const n of [12, 40]) {
+      const d = datosDe(n, [4], 2), s = sala(d), c = d.ciclos.find((x) => !x.ultimo && x.victimas.length)!, giros = (t: number): number[] => {
+        s.en(t, 390, 844);
+        const G = s.vista.fiesta!({ ganadores: [] } as never)!.gente!;
+        return Array.from({ length: n }, (_, i) => G.donde(i)!.giro);
+      };
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      const antes = giros(c.tSil0 + 0.02), mira = giros(c.tCae[0]! - 0.05), x = Array.from({ length: n }, (_, i) => s.cabeza(DE_PIE - i).x);
+      let giran = 0;
+      for (const i of enPieEn(d, c.tCae.at(-1)! + 0.1)) {
+        // A quien tenga más cerca de las que salen, si alguna queda a un costado.
+        const lados = new Set(c.victimas.map((v) => Math.sign(x[v]! - x[i]!)));
+        if (lados.size > 1) continue;
+        expect(Math.sign(mira[i]! - antes[i]!), `${n} personas, ${i}`).toBe([...lados][0]);
+        if (Math.abs(mira[i]! - antes[i]!) > 0.2) giran++;
+      }
+      expect(giran, `${n} personas`).toBeGreaterThan(2);
+    }
+  });
+
+  it("cuando la mirada suelta a quien aguantó no pega otro salto: se queda en su hoja y suspira", () => {
+    let sueltan = 0;
+    for (const semilla of [1, 2, 3, 4]) {
+      const d = datosDe(5, [semilla % 5], semilla), s = sala(d);
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      for (const c of d.ciclos) for (const w of c.tambaleos) for (let t = w.t0; t < c.t1; t += 0.04) {
+        if (!(alivioEn(d, w.quien, t) > 0 && clavadaEn(d, w.quien, t) > 0)) continue;
+        s.en(t, 390, 844);
+        const q = s.cabeza(w.quien), pie = s.cabeza(DE_PIE - w.quien);
+        expect((q.y - pie.y) / (pie.y - pie.pie), `semilla ${semilla}`).toBeLessThan(0.01);
+        sueltan++;
+      }
+    }
+    expect(sueltan).toBeGreaterThan(8);
+  });
+});
+
+describe("en el último silencio", () => {
+  it("el nombre de cada quien se queda en su lugar aunque se asuste y salte", () => {
+    let salto = 0;
+    for (const [w, h] of [[390, 844], [844, 390]] as const) for (const n of [3, 4]) for (const semilla of [1, 2, 3]) {
+      const d = datosDe(n, [semilla % n], semilla), s = sala(d), c = d.ciclos.at(-1)!;
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      s.en(c.tSil0 + 0.02, w, h);
+      const quedan = enPieEn(d, c.tSil0 + 0.02), antes = quedan.map((i) => s.cabeza(cabezaDelNombre(i, true)));
+      expect(quedan.length).toBe(2);
+      for (let t = c.tSil0 + 0.02; t < c.tCrac0; t += 0.03) {
+        s.en(t, w, h);
+        quedan.forEach((i, j) => {
+          const a = antes[j]!, q = s.cabeza(cabezaDelNombre(i, true)), alto = a.y - a.pie;
+          expect(Math.hypot(q.x - a.x, q.y - a.y) / alto, `${w}, ${n} personas, semilla ${semilla}, ${i}`).toBeLessThan(0.04);
+          salto = Math.max(salto, (s.cabeza(i).y - a.y) / alto);
+        });
+      }
+    }
+    // Que se asusta de verdad: su cabeza sí sube.
+    expect(salto).toBeGreaterThan(0.1);
   });
 });
 

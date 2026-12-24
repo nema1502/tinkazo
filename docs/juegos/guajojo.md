@@ -6,7 +6,7 @@ Estado: **en el selector** desde el 2 de noviembre de 2026 (`selector: true` en 
 
 > En Tinkazo, quien se queda en vela toda la noche ve volar al Guajojó.
 
-Cada quien llega al curichi, la laguna quieta en medio del monte, con su **vela**, y se para en una hoja de victoria. El Guajojó canta desde su tronco, y su canto da sueño. A quien se le cierran los ojos se le apaga la vela con un hilo de humo, se acurruca en su hoja y las luciérnagas se le posan encima como una manta. La última persona **en vela** ve amanecer: el ave, que toda la noche pareció una rama, abre las alas, pasa al ras del agua de punta a punta y le deja caer una pluma de oro en las manos.
+Cada quien llega al curichi, la laguna quieta en medio del monte, con su **vela**, y se para en una hoja de victoria. El Guajojó canta desde su tronco, y su canto da sueño. Cuando calla, abre las alas y mira: a quien le clava los ojos le sopla la vela, y se desploma en su hoja, ronca, y las luciérnagas se le posan encima como una manta. La última persona **en vela** ve amanecer: el ave, que toda la noche pareció una rama, abre las alas, pasa al ras del agua de punta a punta y le deja caer una pluma de oro en las manos.
 
 "En vela" es estar despierto y es tener una vela: en español la historia se cuenta sola. En inglés se dice *stay awake*.
 
@@ -19,6 +19,27 @@ Hasta el 22 de diciembre de 2026 el juego era un sendero de noche: con el canto 
 ## El momento que hace gritar a la sala
 
 Quedan dos, uno a cada lado del ave (o todas las que ganan y una más). El canto se corta antes de la nota grave, la música se apaga y se abren los ojos: dos luces amarillas pasan por las caras. La sala les grita **¡DESPIERTOS!**. La luz va a una, que cabecea y aguanta. Va a la otra, y su vela se apaga. Un respiro, y amanece.
+
+## Cómo sale cada persona
+
+En tres tiempos, que se siguen sin leer y sin sonido. Hasta el 23 de diciembre de 2026 la luz barría el agua, terminaba en cualquier parte y la vela se le apagaba a otra persona: la sala no entendía qué había pasado.
+
+| Tiempo | Segundos | Qué se ve |
+|---|---|---|
+| **A quién le toca** | 0,7 antes | El ave abre las alas de golpe y su mirada deja de pasear: se clava en esa persona, que queda en un charco de luz. Primero se asusta, con los ojos redondos y la boca abierta, y enseguida, con la luz encima, se le van cerrando los ojos. Su nombre sale en grande, con una punta que va a su cabeza, y el borde de la ficha es del mismo color que el aro de su hoja. Los demás se dan vuelta a mirarla, y el relator dice que se le cierran los ojos, sin nombrarla: solo nombra a quien ya se durmió, porque si no se sabría que esa persona no gana |
+| **Qué le pasa** | 0,25 | Una ráfaga baja por el rayo, del ave a la vela, y la vela se apaga: chispas, humo y la hoja que salpica |
+| **Ya no juega** | el resto de la noche | Se desploma y rebota, queda en la sombra, acostada, bajo su manta de luciérnagas y con una Z grande que sube. Su nombre se apaga con la vela |
+
+- Si se duermen varias, la mirada se abre en varios rayos, uno por persona (hasta seis a la vez). Los nombres (tres en un celular, cinco en una pantalla ancha) son siempre de quienes tienen su rayo, y las puntas nunca se cruzan ni pasan por atrás de otra ficha.
+- **La luz nunca salta:** las dos luces anchas con las que pasea se apagan a medida que se clava. Después de que alguien se durmió se queda ahí hasta que el ave cierra los ojos.
+- **El susto:** si se detiene en alguien que aguanta, se queda lo que dice el plan (0,75 s), y lo que se apura es la ida y la vuelta. Para cruzar la laguna tiene por lo menos ocho décimas: con poca gente sale antes, apenas abre los ojos. El relator lo cuenta en ese momento, con la luz encima, y si no se alcanza a leer antes de que la mirada cambie de persona, no lo dice.
+- **El video del sorteo** saltea el susto, que es siempre de quien gana, a la hora en que se ve y no a la del plan (`finalDelGuajojo`).
+- **El nombre queda donde la persona estaba de pie**, y solo la punta baja con ella: si la seguía al desplomarse, terminaba encima de otra. Ninguna ficha es dorada, que ese color es de la pluma y de quien gana.
+- **Quien sigue en vela se nota en toda la pantalla:** de pie, con su vela prendida y los ojos bien abiertos. En el silencio nadie que siga bosteza.
+- Con hasta seis personas, el nombre de quien se durmió se queda a su lado, apagado y con su z, hasta que amanece. Nunca encima de alguien que sigue: si no hay dónde, queda solo la z. Asoma y se va de a poco.
+- Mientras alguien se duerme no se lee ningún otro nombre, salvo en el último silencio: ahí también está el de quien sigue en vela. Los dos se quedan quietos sobre su persona aunque salte del susto.
+- **En el último silencio** las dos reciben lo mismo, a la misma hora y con la misma luz, hasta la ráfaga: el susto, los ojos que se cierran y el rayo son iguales, y nada dice cuál de las dos. Con muchos premios hay como mucho cuatro o cinco rayos a la vez, repartidos por la fila, y a las demás se les ilumina la hoja. El nombre de la última que se duerme se sigue leyendo mientras empieza a amanecer.
+- Las horas y las personas las dice el plan. La cuenta de todo esto es pura y está en [`guajojo-salida.ts`](../../src/games/pixi/guajojo-salida.ts), y dónde va cada nombre en [`guajojo-fichas.ts`](../../src/games/pixi/guajojo-fichas.ts), con sus pruebas.
 
 ## Para cuántas personas
 
@@ -42,8 +63,8 @@ Sale de `guajojo-duracion.ts`, que el selector lee sin cargar el juego. "Rápido
 | Llamada | 2 | La cámara entra a ras del agua y las velas se prenden una por una |
 | Lista | 1,3 por grupo de ocho (hasta 64) | Cada quien con su nombre |
 | Canto | 2,3 (1,7 en la tapada) | El ave abre el pico a la luna. Quienes siguen en vela saltan a una hoja más cerca de ella, la hoja se hunde un poco y hace ondas |
-| Silencio | 2,2 y 0,2 más por verso | Bostezan y se frotan los ojos. El ave abre los suyos y su luz pasa por las caras |
-| Se duermen | 0,8 | La vela se apaga, sube el humo, se acurrucan, llegan las luciérnagas |
+| Silencio | 2,2 y 0,2 más por verso | El ave abre los ojos y las alas. Su luz pasa por las caras y se clava en quien sale |
+| Se duermen | 0,8 | La ráfaga apaga la vela, se desploman en su hoja, llegan las luciérnagas |
 | Último silencio | 3,6 | Quedan dos. La luz va a una y después a la otra. Si ganan varias, pasa por todas |
 | Amanecer | 1,8 y el cartel | El ave abre las alas y vuela, la flor grande del medio se abre y levanta a quien ganó, y cae la pluma |
 
@@ -82,7 +103,7 @@ Mientras dura la noche no se marca a nadie: siempre queda en vela alguien que no
 
 1. **Al llegar**, de a ocho, con el nombre sobre la cabeza.
 2. **En cada canto y cada silencio**, los de hasta ocho de quienes siguen en vela, turnándose cada 0,9 s. Con hasta 24 personas salen los que no le tapan la cara a nadie, primero quien hace más que no ve el suyo, y mientras a alguien le falte, uno de esos sale igual donde menos tapa: antes del último canto se leyeron todos (`guajojo-nombres.ts`). Cuáles salen depende del plan y de la forma de la pantalla, no de cuándo se dibujó. En el último, todos los que quedan.
-3. **Cuando se duerme**, su nombre crece un rato donde pasó.
+3. **Cuando le toca**, su nombre en grande arriba de su cabeza o a sus pies, donde menos gente tape, desde que la mirada se le clava. Al dormirse se apaga con la vela.
 
 Ningún nombre tapa la cara del ave ni el contador: el 3D dice dónde está su cabeza (`ID_AVE`).
 
@@ -101,7 +122,7 @@ Lo mide `guajojo-3d-todos.test.ts` con 2, 5, 12, 18, 24, 40 y 60 personas en cua
 
 - **Ir adelante es** seguir en vela. El contador baja a medida que se duermen, se apaga cuando calla el ave por última vez y ya no vuelve: con el golpe, el cartel dice quiénes ganaron.
 - **Lo que falta se ve con** la luna que baja, las velas que quedan y las mantas de luz que se suman.
-- **Cada hecho, con su tipo y su pose:** se duerme (`salio`: la vela apagada y el cuerpo que se acurruca), aguanta (`casi`: la cabeza que se va para adelante y vuelve) y gana (`gano`: los brazos arriba, con la pluma).
+- **Cada hecho, con su tipo y su pose:** se duerme (`salio`: el rayo, la ráfaga, la vela apagada y el cuerpo que se desploma), aguanta (`casi`: la cabeza que se va para adelante y vuelve) y gana (`gano`: los brazos arriba, con la pluma).
 - **El relator:** seis palabras o menos, un nombre y ningún número: "Shhh... ¡Ana se durmió!". Nunca eliminado, perdió ni fuera, y nunca dormido ni dormida: no se supone si alguien es él o ella.
 - **La palabra de la sala:** **¡DESPIERTOS!** (*STAY AWAKE!*), cada vez que calla el ave, también en el último silencio. No tapa la cara del ave ni a nadie de quienes siguen en vela. Lo que haga la sala no cambia nada.
 
@@ -118,6 +139,7 @@ Lo mide `guajojo-3d-todos.test.ts` con 2, 5, 12, 18, 24, 40 y 60 personas en cua
 
 | Archivo | Qué tiene |
 |---|---|
+| `guajojo-salida.ts` | A quién le toca, a qué hora se le clava la mirada, la ráfaga y las alas |
 | `guajojo-3d-mapa.ts` | La cuenta pura: las hojas, los saltos, la cámara y el vuelo |
 | `guajojo-3d-ave.ts` | El ave, pluma por pluma, sus alas y la pluma de oro |
 | `guajojo-3d-agua.ts` | El agua, las hojas de victoria, las flores, las ondas y los reflejos |
