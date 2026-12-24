@@ -158,7 +158,8 @@ describe("el saludo y el nombre abreviado", () => {
     pintarHola(raiz, deps, { nombre: "Ana P.", error: null });
     const der = raiz.querySelector(".cmp-der") as HTMLElement;
     const hijos = [...der.children].map((hijo) => hijo.tagName + "." + hijo.className);
-    expect(hijos).toEqual(["H2.", "DIV.cmp-pasos"]);
+    expect(hijos).toEqual(["DIV.cmp-pide", "DIV.cmp-pasos"]);
+    expect(der.querySelector(".cmp-pide > h2")?.textContent).not.toBe("");
     expect(raiz.querySelector(".cmp-reglas")?.textContent).toContain("Es un pedido. No cambia quién gana.");
   });
 

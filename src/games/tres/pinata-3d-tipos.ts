@@ -44,6 +44,8 @@ export interface Ronda3D {
   ritmo: number;
   /** El dulce que casi sale: de quién parece, y cuánto se asoma, de 0 a 1. */
   asoma: { quien: number; cuanto: number } | null;
+  /** A quiénes les toca ahora, en orden, y cuánto los miran los demás, de 0 a 1. */
+  miran?: readonly { id: number; cuanto: number }[];
 }
 
 export interface EntradaPinata extends EntradaBase {

@@ -66,6 +66,8 @@ export interface TrompoEntrada {
   sale: (Salida & { hace: number }) | null;
   /** Hace cuánto casi se cae. */
   susto: number;
+  /** Hace cuánto le toca: la luz ya está sobre su dueño y todavía no pasó nada. Negativo o sin decirlo, no le toca. */
+  toca?: number;
 }
 
 /** Un golpe, para el polvo, las chispas, la onda y la estrella. `x` e `y`, en radios del ruedo desde su centro (la física del 2D). */
@@ -119,6 +121,8 @@ export interface EntradaTrompo extends EntradaBase {
   baja?: number;
   /** Cuánto va del juego, de 0 a 1: la tarde cae con él. */
   tarde: number;
+  /** A quiénes les toca ahora, en orden, y cuánto los miran los demás, de 0 a 1. */
+  miran?: readonly { id: number; cuanto: number }[];
   /** Cuántos segundos de verdad dura uno del juego: la gente se mueve a su paso con cualquier duración. */
   ritmo: number;
 }
@@ -553,10 +557,10 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
     if (suman) ponerLasDeMas(suman, enLaRonda, parada, e.golpe);
     const porId = new Map(e.trompos.map((t) => [t.id, t])), base = (e.radio / r) * CUERPO, enMano = radioEnMano(e.quienes.length), enPalmas = radioEnPalmas(e.quienes.length);
     const tarda = (id: number): number | undefined => (e.finalistas.includes(id) && e.cabecean >= 0 ? VUELVE_AL_FINAL : undefined), suben = new Map(e.suben.map((x) => [x.id, x.hace]));
-    ronda.cuadro({ t: e.t, ritmo: e.ritmo, parada, finalistas: e.finalistas, duelo: e.duelo, cabecean: e.cabecean, golpe: e.golpe }, (i): TrompoDeAlguien => {
+    ronda.cuadro({ t: e.t, ritmo: e.ritmo, parada, finalistas: e.finalistas, duelo: e.duelo, cabecean: e.cabecean, golpe: e.golpe, miran: e.miran ?? [] }, (i): TrompoDeAlguien => {
       const t = porId.get(e.quienes[i] as number) as TrompoEntrada, l = ronda?.lugares[i] as Ronda["lugares"][number];
       const p = t.sale ? vuelo(t.sale, t.sale.hace, { x: l.x, y: l.y + 0.7 * (ronda as Ronda).alto * (ronda as Ronda).tam(i), z: l.z }, tarda(t.id)) : { ...enElRuedo(t), y: 0 };
-      return { cae: t.cae, sale: t.sale, susto: t.susto, x: p.x, y: p.y, z: p.z };
+      return { cae: t.cae, sale: t.sale, susto: t.susto, toca: t.toca ?? -1, x: p.x, y: p.y, z: p.z };
     });
     golpe.gente({ suben: e.suben, finalistas: e.finalistas, parada, golpe: e.golpe, tau: e.t * e.ritmo, escalaDelMundo: R3, enFiesta: enLaFiesta.size > 0 });
     if (o.caja) {
