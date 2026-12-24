@@ -155,8 +155,8 @@ export const conElDedo = (): boolean => pide("(pointer: coarse)");
 export const parada = (): boolean => pide("(orientation: portrait)");
 /** Un celular o una tableta de pantalla fina. Parada, la misma cuenta que hace la portada para su foto (`FINA`, `src/sitio/piezas.ts`). */
 export const pantallaFina = (): boolean => pide("(max-width: 1100px) and (min-resolution: 1.5dppx)");
-/** Un monitor grande, o una compu de pantalla fina: también como la portada (`GRANDE`). */
-export const monitorGrande = (): boolean => pide("(min-width: 1700px), (min-width: 1100px) and (min-resolution: 1.25dppx)");
+/** Una compu o una tableta: también como la portada (`GRANDE`). */
+export const monitorGrande = (): boolean => pide("(min-width: 761px)");
 /** El lugar es mucho más ancho que alto: un celular acostado, o un monitor muy ancho aun con la gente a la izquierda. */
 export const muyAncha = (): boolean => pide("(min-aspect-ratio: 3/2) and (max-width: 1099px), (min-aspect-ratio: 19/10)");
 

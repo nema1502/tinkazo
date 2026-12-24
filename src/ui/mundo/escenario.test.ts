@@ -102,7 +102,7 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     vi.unstubAllGlobals();
     Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
   });
-  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 1700px" } as const;
+  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 761px" } as const;
   /** Las dos imágenes del fondo, la de noche y la de día, en una pantalla con esa forma. */
   function fotos(juego: Game, forma: keyof typeof FORMAS, x: Partial<typeof aparato> = { conexion: "4g" }): HTMLImageElement[] {
     Object.assign(aparato, x);
