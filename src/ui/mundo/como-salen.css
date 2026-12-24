@@ -22,4 +22,13 @@
 @media (max-width: 389px) { .mu-sale { gap: 7px; } .mu-sale-dibujo { width: 44px; } .mu-pantallita-p .mu-cosa { width: 20px; height: 20px; margin: 0 -4px; } }
 @media (max-width: 359px) { .mu-salen { gap: 6px; margin-inline: -10px; padding-inline: 6px; } .mu-sale { gap: 6px; padding-inline: 6px; } .mu-sale-dice small { --ico-lado: 14px; gap: 3px; letter-spacing: -.03em; } }
 @media (max-height: 480px) { .mu-salen { min-height: 56px; margin-bottom: 2px; padding-top: 6px; } .mu-sale { min-height: 52px; padding-block: 4px 5px; } .mu-sale-dibujo { height: 44px; } .mu-pantallita { height: 36px; } }
+/* En la pantalla, debajo de los premios: el dibujo dice la diferencia y el título la nombra. Los tiempos están en la ventana. */
+.mu-salen.mu-cortas { width: 100%; max-width: 520px; min-height: 0; margin: 2px 0 8px; padding: 0 0 4px; gap: 8px; border: 0; overflow: visible; }
+.mu-cortas .mu-sale { min-height: 52px; padding: 3px 8px 4px 5px; }
+.mu-cortas .mu-sale-dibujo { width: 58px; height: 42px; gap: 3px; }
+.mu-cortas .mu-pantallita { height: 36px; }
+.mu-cortas .mu-pantallita-p { bottom: -6px; }
+.mu-cortas .mu-pantallita-p .mu-cosa { width: 18px; height: 18px; margin: 0 -2px; }
+.mu-cortas :is(small, .mu-salen-que) { display: none; }
+.mu-escena:not([data-modo="sorteo"]) .mu-cortas, body[data-mundo-despues] .mu-cortas { display: none; }
 @media (forced-colors: active) { .mu-sale[aria-pressed="true"] { outline: 3px solid; } }
