@@ -9,6 +9,8 @@
  * veces antes de la rotura.
  */
 
+import { TIEMPOS, terminaDe, type Sale } from "./salida";
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** Cuántas personas dice la cuenta que faltan: baja también con cada estrella que llega, y nunca llega a cero. */
@@ -93,6 +95,23 @@ export function calendarioDePalos(orden: readonly number[], base: number, remont
   return { palos, fin: tH };
 }
 
+/** Cuánto espera el dulce que casi sale después del último palo, y cuánto dura asomado. */
+const HASTA_EL_ASOMO = 1;
+export const ASOMADO = 1.2;
+/**
+ * A quién casi le sale su dulce le toca igual que a los demás: la luz le cae cuando se asoma, y al volver a entrar se ve que sigue.
+ */
+export const turnoDelAsomo = (quien: number, asomo: number): Sale => ({ quien, at: asomo + TIEMPOS.avisa, llega: ASOMADO - TIEMPOS.avisa - 0.1, casi: true });
+/**
+ * A qué hora se abre la piñata, y a qué hora se asoma el dulce que casi sale. `ultimo` es la hora del último palo y `fin`, la del que seguiría. El
+ * asomo va en la espera de antes de la rotura: ya nadie está atajando, las últimas personas están al frente con su nombre, y se mira solo eso. Y espera a que se vea que
+ * esa persona se salvó.
+ */
+export function horasDelFinal(ultimo: number, fin: number, arco: string): { rotura: number; asomo: number } {
+  const asomo = ultimo + HASTA_EL_ASOMO, rotura = fin + (arco === "duelo" ? 1.2 : 0.6);
+  return { asomo, rotura: arco === "susto" ? Math.max(rotura, turnoDelAsomo(0, asomo).at + terminaDe(turnoDelAsomo(0, asomo))) : rotura };
+}
+
 /** La primera palabra sale con más tiempo: la sala la lee sola y ya la está gritando cuando pega el palo. */
 const ANTES_DEL_PRIMERO = 0.6;
 
@@ -141,6 +160,9 @@ export function quienesCaen(n: number, premiados: readonly number[], rival: numb
   }
   return { caen: resto.reverse(), ultima };
 }
+
+/** El mismo orden, con `quien` al final si está: quien pega sigue dando palos, y con su dulce ya en la cabeza no se entendía que no juega más. */
+export const alFinalVa = (caen: readonly number[], quien: number): number[] => [...caen.filter((i) => i !== quien), ...caen.filter((i) => i === quien)];
 
 /**
  * Cuántos palos sueltan con mucha gente. Con varias estrellas caen menos dulces, y si alcanzan para tantos palos no se suma ninguno al

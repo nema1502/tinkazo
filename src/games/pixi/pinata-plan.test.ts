@@ -1,8 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { AL_FRENTE, AL_FRENTE_PARADA, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, palosDeBase, planPalos, quienesCaen } from "./pinata-plan";
+import { AL_FRENTE, AL_FRENTE_PARADA, ASOMADO, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, horasDelFinal, palosDeBase, planPalos, quienesCaen, alFinalVa, turnoDelAsomo } from "./pinata-plan";
+import { TIEMPOS, momentoDe, terminaDe } from "./salida";
 
 const sueltan = (ps: ReturnType<typeof planPalos>): number[] => ps.filter((p) => !p.miss).map((p) => p.take);
 const fallos = (ps: ReturnType<typeof planPalos>): number => ps.filter((p) => p.miss).length;
+
+describe("el dulce que casi sale", () => {
+  it("se asoma cuando ya nadie está atajando, y se esconde antes de que la piñata se abra", () => {
+    for (const n of [2, 3, 5, 12, 24, 60]) {
+      const { palos, fin } = calendarioDePalos(Array.from({ length: n - 2 }, (_, i) => i), palosDeBase(n, n - 2, 1), false, 3), ultimo = palos.at(-1)!.at, { asomo, rotura } = horasDelFinal(ultimo, fin, "susto");
+      const lleno = Math.max(...palos.filter((p) => !p.miss).map((p) => p.at), 0) + 0.7 + TIEMPOS.sigue;
+      expect(asomo, `${n}`).toBeGreaterThan(lleno);
+      expect(asomo + ASOMADO, `${n}`).toBeLessThanOrEqual(rotura);
+      expect(rotura - fin, `${n}`).toBeLessThanOrEqual(2);
+    }
+  });
+  it("a esa persona le toca como a cualquiera, y se ve que se salva antes de que la piñata se abra", () => {
+    const { asomo, rotura } = horasDelFinal(20, 20.75, "susto"), s = turnoDelAsomo(4, asomo), hace = (t: number) => momentoDe(t - s.at, s);
+    expect(s).toMatchObject({ quien: 4, casi: true });
+    expect(hace(asomo - 0.01).luz).toBe(0);
+    expect(hace(asomo + ASOMADO / 2)).toMatchObject({ luz: 1, farol: 0 });
+    // El alivio, entero.
+    expect(s.at + s.llega).toBeLessThan(asomo + ASOMADO);
+    expect(rotura).toBeGreaterThanOrEqual(s.at + terminaDe(s));
+  });
+  it("en los demás arcos la rotura no se mueve", () => {
+    expect(horasDelFinal(10, 11, "duelo").rotura).toBeCloseTo(12.2);
+    for (const arco of ["remontada", "tapada"]) expect(horasDelFinal(10, 11, arco).rotura).toBeCloseTo(11.6);
+  });
+});
 
 describe("planPalos: palos que sueltan y fallos", () => {
   it("reparte todos los caramelos que caen, sin perder ninguno", () => {
@@ -219,5 +245,12 @@ describe("cuándo llega la estrella de cada premio", () => {
     expect(correnAlMedio([5, 4, 3, 2, 1], 6, false)).toEqual([1, 2, 3, 4, 5, 6]);
     // En un celular no entran tantas una al lado de la otra: cada quien en su grada.
     expect(correnAlMedio([5, 4, 3, 2, 1], 6, true)).toEqual([]);
+  });
+});
+
+describe("quien pega", () => {
+  it("si le toca un dulce de los palos es el último, y los demás salen en el mismo orden", () => {
+    expect(alFinalVa([4, 2, 7, 1], 2)).toEqual([4, 7, 1, 2]);
+    expect(alFinalVa([4, 2, 7, 1], 9)).toEqual([4, 2, 7, 1]);
   });
 });

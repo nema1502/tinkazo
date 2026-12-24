@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { BUSCA } from "../largadas/pinata";
 import { ajusteGanador } from "../pixi/ganador-altura";
 import { acercaHasta } from "../pixi/pinata-ronda";
+import { EN_PENUMBRA } from "../pixi/salida";
 import { aplicarPose, camaraDeEscena, escala3D, type Pose3D } from "./camara";
 import type { Motor3D } from "./motor";
 import { Basura } from "./motor";
 import { fabricaPinata } from "./pinata-3d";
 import { ELEVACION, Proyector, aPantalla, azimutDe, cajaDePersona, elevacionDe, poseFrontal, proyectar } from "./pinata-3d-mapa";
+import { penumbraDeQuienAtajo } from "./pinata-3d-ronda";
 import type { EntradaPinata } from "./pinata-3d-tipos";
 import type { Camara2D } from "./tipos";
 
@@ -146,6 +148,15 @@ describe("el proyector lleva el 2D al 3D sin perder la posición, a cualquier pr
     const delante = py.suelo(cam.x, g.piso + 30, sobre[1], [0, 0, 0]);
     expect(delante[2]).toBeGreaterThan(0);
     expect(proyectar(pose, g.w, g.h, delante)!.y).toBeGreaterThan(pantalla.y);
+  });
+});
+
+describe("quien ya atajó su dulce", () => {
+  it("queda en penumbra apenas lo tiene, y con el golpe se lo vuelve a ver", () => {
+    expect(penumbraDeQuienAtajo(-0.1, -9)).toBe(0);
+    expect(penumbraDeQuienAtajo(0.15, -9)).toBe(0);
+    for (const ya of [0.7, 3, 20]) expect(penumbraDeQuienAtajo(ya, -1)).toBeCloseTo(EN_PENUMBRA);
+    expect(penumbraDeQuienAtajo(20, 0.4)).toBe(0);
   });
 });
 

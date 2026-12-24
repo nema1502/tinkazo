@@ -243,9 +243,9 @@ describe("con varios premios", () => {
     expect(conNombreEnElFinal(once, cuandoSuben(11, 60), 99)).toEqual([1, 2]);
   });
 
-  it("de quien sale antes con un premio, el relator no dice que perdió el suyo como cualquiera", () => {
+  it("si alguien sale antes con un premio, en esa ronda el relator no nombra a nadie que sale: callar a uno solo lo delataría", () => {
     const juego = readFileSync("src/games/pixi/trompo.ts", "utf8"), sacar = juego.slice(juego.indexOf("  function knockOut("), juego.indexOf("  /** El golpe guionado"));
-    expect(sacar).toMatch(/if \([^\n]*!premiados\.has\(v\.idx\)[^\n]*\) \{\s+lastOutSaid = tAll;\s+pesca = /);
+    expect(sacar).toMatch(/if \([^\n]*!neutra [^\n]*\) \{\s+lastOutSaid = tAll;\s+pesca = /);
     expect(juego.match(/cTroOut\(/g)).toHaveLength(1);
   });
 

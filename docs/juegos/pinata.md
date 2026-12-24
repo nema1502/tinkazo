@@ -1,6 +1,6 @@
 # Piñata
 
-Adentro de la piñata hay un dulce para cada quien, menos uno. En su lugar hay una estrella. Con cada palo vuelan dulces a las manos de su gente: cada quien salta, ataja el suyo, y se le prende. Nadie se va, y el patio se llena de luces. Cuando faltan dos personas la piñata se abre: la estrella y el último dulce suben al cielo, bajan bailando juntos, y a quien ataja la estrella todos le echan mistura.
+Adentro de la piñata hay un dulce para cada quien, menos uno. En su lugar hay una estrella. Con cada palo vuelan dulces a las manos de su gente: cada quien salta, ataja el suyo, y se le prende. Quien ya tiene el suyo no juega más: se queda en el patio, en penumbra y con su farolito encima. Cuando faltan dos personas la piñata se abre: la estrella y el último dulce suben al cielo, bajan bailando juntos, y a quien ataja la estrella todos le echan mistura.
 
 **Identificador:** `pinata` · **Probalo:** [tinkazo.app/?demo=pinata](https://tinkazo.app/?demo=pinata) · **Agregado:** 28 de septiembre de 2026 · **Contada de nuevo:** 22 de diciembre de 2026 (issues 773 y 775)
 
@@ -20,8 +20,10 @@ En segundos de juego, con 12 personas y sin estirar.
 | 1,3 | Entran los dulces en remolino: uno por persona, menos uno. "¡11 dulces y una estrella!" |
 | 2,3 | Entra la estrella, y la piñata se prende por adentro |
 | 3,5 en adelante | Los palos. Cada dulce sale por el lado de su persona y en 0,55 a 0,7 s está en sus manos. Es de papel crema, igual para todos, y recién ahí toma el color de su dueño y se prende. La piñata pierde flecos, y por las rajaduras sale cada vez más luz |
+| 0,7 antes de cada dulce | La luz cae sobre la persona a la que le toca, con su nombre en grande. Los nombres de quienes siguen no se apagan. Cuando lo ataja se le prende encima un farolito, que queda hasta el final, y su persona queda en penumbra: ya no juega. Quien pega, si le toca, ataja el suyo recién con el último palo. El relator dice "¡Ana ya tiene su dulce!" ([Cómo sale cada persona](../juegos.md#cómo-sale-cada-persona)) |
 | Un palo al aire | Quien tiene la cuerda la sube de un tirón: la piñata se escapa |
 | Quedan dos | Salen al frente, cada una por su lado y sin cruzar por donde se mece la piñata |
+| El susto | Después del último palo y antes de la rotura, cuando ya nadie está atajando, un dulce se asoma y no sale. A esa persona le toca como a las demás, con su luz y su ficha, se agarra la cara y, cuando el dulce vuelve a entrar, la ficha se pone verde. En ese arco la rotura espera hasta 2 s más |
 | La rotura | Se abre. La estrella y el último dulce suben por encima del papel picado y las dos personas corren al medio |
 | 0,6 a 0,85 después | Las luces se quedan quietas, y todas las caras miran para arriba. El patio baja apenas, al 80 % |
 | Hasta 1,9 | Bajan bailando una alrededor de la otra |

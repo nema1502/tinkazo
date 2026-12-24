@@ -198,7 +198,7 @@ describe("lo que una empresa entiende al entrar", () => {
   it("quien quiere sortear un producto tiene a dónde ir, y con el premio en mano a un toque no hace falta", () => {
     creador();
     const enlace = $<HTMLAnchorElement>("#ccp-producto");
-    expect(enlace.textContent).toBe("¿Tu premio es un producto? Sortealo con tu lista.");
+    expect(enlace.textContent).toBe("¿Sorteás un producto, una licencia o un curso? Usá tu lista.");
     expect(enlace.getAttribute("href")).toBe("/sorteo-para-eventos.html");
     expect(readFileSync(resolve("sorteo-para-eventos.html"), "utf8")).toContain("<main");
     document.body.innerHTML = "";

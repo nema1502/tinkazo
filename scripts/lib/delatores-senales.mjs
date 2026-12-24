@@ -52,6 +52,7 @@ export const MARCADORES = {
   cSapLast: /^¡La última argolla!$/u,
   cSapNear: /^¡Casi corona a la de .+!$/u,
   cSapMissBy: /^¡(Se agachó la de .+|Pasó cerca de la de .+)!$/u,
+  cSapAlAgua: /^¡Al agua .+!$/u,
   // La ruleta.
   cWheelOn: /^¡(Hola, .+|La luz está con .+)!$/u,
   cWheelFalse: /^¿Se queda con .+\?$/u,
@@ -68,7 +69,7 @@ export const MARCADORES = {
   cTroEdge: /^¡(.+ casi se sale|.+ en el borde|.+ rozó la tiza)!$/u,
   cTroBoth: /^¡Cabecean (los dos|todos)!$/u,
   // La piñata. `cPinOut` también reconoce `cPinOutMany` y `cPinOutMore`: todas son personas que ya tienen su dulce.
-  cPinOut: /^¡(.+ lo atajó|Dulces para .+)!$/u,
+  cPinOut: /^¡.+ ya tienen? su dulce!$/u,
   // Quiénes faltan. Con varias estrellas dice cuántas personas y no quiénes, y eso no lo reconoce.
   cPinLast: /^¡Faltan (?!\d+ y hay ).+!$/u,
   cPinAlmost: /^¡Casi lo ataja .+!$/u,
@@ -564,20 +565,27 @@ export function senalesNombresPeloton(P) {
   return out;
 }
 
+/** Quién ya no está en la mesa del sapo y desde cuándo: a quienes nombra el relator cuando sus ranitas saltan a la fuente ("¡Al agua X y Y!"). */
+export function afueraSapo(P) {
+  const m = new Map();
+  for (const s of P.subs) if (MARCADORES.cSapAlAgua.test(s.s)) for (const i of s.quienes) if (!m.has(i)) m.set(i, s.t);
+  return m;
+}
+
 /**
- * El sapo: el "¡Casi!" (`cSapNear`, la argolla que baila en el borde de un
- * agujero y el relator nombra a su dueño) y los tiros a la madera que nombran
- * al que estaba más cerca (`cSapMissBy`). Hasta el 4 de octubre de 2026 el
- * casi caía siempre en un vecino del ganador, y con dos casi el ganador quedaba
- * en el medio.
+ * El sapo: el "¡Casi!" (`cSapNear`, la argolla que baila en el borde de un agujero y el relator nombra a su dueño), los tiros a la madera que nombran
+ * al que estaba más cerca (`cSapMissBy`) y las ranitas que cada argolla hace saltar a la fuente (la marca `susto`: las que estaban sentadas, de la más
+ * cercana al golpe a la más lejana, y cuáles saltaron). Hasta el 4 de octubre de 2026 el casi caía siempre en un vecino del ganador, y con dos casi el
+ * ganador quedaba en el medio.
  *
  * - `casi`: gana el del casi, o uno de sus dos vecinos de mesa.
- * - `entre-casis`: con dos casi, gana el que queda entre los dos (por el lado
- *   más corto de la mesa).
+ * - `entre-casis`: con dos casi, gana el que queda entre los dos (por el lado más corto de la mesa).
  * - `fallo-cerca`: gana el que nombraron en el último tiro a la madera, o un vecino.
+ * - `no-salto`: gana la que se quedó sentada más cerca de un golpe que otra que sí saltó. `sin-casi`, la misma, si además nunca tuvo un casi.
  *
- * El orden de los agujeros sale de la pantalla: los nombres, ya en la mesa,
- * ordenados por ángulo alrededor de la rana.
+ * Todas se miden contra las que siguen sentadas: apostar entre doce cuando ya saltaron ocho hacía parecer delator a cualquiera que quedara.
+ *
+ * El orden de los agujeros sale de la pantalla: los nombres, ya en la mesa, ordenados por ángulo alrededor de la rana.
  */
 export function senalesSapo(P) {
   const t = cuando(P, { clave: "cSapCount", mas: 2 });
@@ -590,13 +598,15 @@ export function senalesSapo(P) {
     const r = mesa.indexOf(i);
     return [mesa[(r + 1) % k], mesa[(r - 1 + k) % k]];
   };
+  /** Las que siguen sentadas en `t`. */
+  const quedan = (t) => mesa.filter((i) => P.sigue(i, t));
   const antes = P.subs.filter((s) => s.t < P.corte);
   const casis = antes.filter((s) => MARCADORES.cSapNear.test(s.s) && s.quienes.length === 1 && mesa.includes(s.quienes[0]));
   const out = {};
   const ultimo = casis.at(-1);
   if (ultimo) {
     const c = ultimo.quienes[0];
-    out.casi = { "el-del-casi": apuesta([c], mesa, P.w), "sus-vecinos": apuesta(vecinos(c), mesa, P.w) };
+    out.casi = { "el-del-casi": apuesta([c], quedan(ultimo.t), P.w), "sus-vecinos": apuesta(vecinos(c), quedan(ultimo.t), P.w) };
     P.tiempos.casi = ultimo.t;
   }
   if (casis.length >= 2) {
@@ -606,15 +616,27 @@ export function senalesSapo(P) {
       const [desde, pasos] = ida <= vuelta ? [a, ida] : [b, vuelta];
       const medio = Array.from({ length: pasos - 1 }, (_, j) => mesa[(desde + j + 1) % k]);
       if (medio.length) {
-        out["entre-casis"] = { medio: apuesta(medio, mesa, P.w) };
+        out["entre-casis"] = { medio: apuesta(medio, quedan(casis.at(-1).t), P.w) };
         P.tiempos["entre-casis"] = casis.at(-1).t;
       }
     }
   }
   const fallo = antes.filter((s) => MARCADORES.cSapMissBy.test(s.s) && s.quienes.length === 1 && mesa.includes(s.quienes[0])).at(-1);
   if (fallo) {
-    out["fallo-cerca"] = { "el-nombrado": apuesta(fallo.quienes, mesa, P.w), "sus-vecinos": apuesta(vecinos(fallo.quienes[0]), mesa, P.w) };
+    out["fallo-cerca"] = { "el-nombrado": apuesta(fallo.quienes, quedan(fallo.t), P.w), "sus-vecinos": apuesta(vecinos(fallo.quienes[0]), quedan(fallo.t), P.w) };
     P.tiempos["fallo-cerca"] = fallo.t;
+  }
+  const sustos = P.marks.filter((m) => m.k === "susto" && m.t < P.corte);
+  if (sustos.length) {
+    const quietas = new Set();
+    for (const m of sustos) {
+      const [cerca, saltan] = m.v.split("|").map((x) => x.split(",").map(Number));
+      const hasta = Math.max(...saltan.map((i) => cerca.indexOf(i)));
+      for (const i of cerca.slice(0, hasta)) if (!saltan.includes(i)) quietas.add(i);
+    }
+    const conCasi = new Set(casis.map((s) => s.quienes[0])), t = Math.max(sustos.at(-1).t, ultimo?.t ?? 0), C = quedan(t);
+    out["no-salto"] = { "la-de-al-lado": apuesta([...quietas], C, P.w), "sin-casi": apuesta([...quietas].filter((i) => !conCasi.has(i)), C, P.w) };
+    P.tiempos["no-salto"] = t;
   }
   return out;
 }
@@ -823,9 +845,9 @@ export function afueraTrueque(P) {
 }
 
 /**
- * Quién ya tiene su dulce en la piñata y desde cuándo: a quien nombra el relator al atajarlo ("¡X lo atajó!", "¡Dulces para X y
- * Y!"), y, cuando dice quiénes faltan ("¡Faltan X y Y!"), todos los demás. Los nombres en pantalla no sirven: los lleva quien espera, y
- * se quedan un rato después de atajar. El que ataja sin que lo nombren ("¡Dulces para X y 3 más!", con mucha gente) sigue contando en
+ * Quién ya tiene su dulce en la piñata y desde cuándo: a quien nombra el relator al atajarlo ("¡X ya tiene su dulce!", "¡X y Y
+ * ya tienen su dulce!"), y, cuando dice quiénes faltan ("¡Faltan X y Y!"), todos los demás. Los nombres en pantalla no sirven: los lleva quien espera, y
+ * se quedan un rato después de atajar. El que ataja sin que lo nombren ("¡X y 3 más ya tienen su dulce!", con mucha gente) sigue contando en
  * juego hasta esa línea: el azar sube y la prueba se vuelve más prudente, nunca más fácil.
  */
 export function afueraPinata(P) {
@@ -995,6 +1017,7 @@ export const JUEGOS = {
   },
   sapo: {
     candidatos: "visibles",
+    afuera: afueraSapo,
     corte: { clave: "cSapLast" },
     arranque: { desde: { clave: "cSapCount", mas: 2 }, orden: "angulo", ventana: 3 },
     especificas: [senalesSapo],

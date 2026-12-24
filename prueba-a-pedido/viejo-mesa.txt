@@ -1,0 +1,16 @@
+
+/** COMO ERA ANTES, para ver que la prueba lo encuentra. */
+export function mesaDelSapo(throws: readonly Throw[], n: number, premiadas: readonly number[], _rng: () => number): MesaDelSapo {
+  const holes = holeLayout(n).holes, fijas = new Set([...premiadas]), tiros = throws.flatMap((th, i) => (th.kind === "miss" ? [i] : [])), fuera = new Set<number>();
+  const esperanCasi = (i: number): Set<number> => new Set(throws.slice(i).flatMap((th) => (th.kind === "near" && th.rimSlot !== undefined ? [th.rimSlot] : [])));
+  const sePueden = (i: number): number[] => holes.map((_, s) => s).filter((s) => !fuera.has(s) && !fijas.has(s) && !esperanCasi(i).has(s));
+  const minimo = Math.max(premiadas.length + esperan(holes.length), fijas.size);
+  const sustos = tiros.flatMap((i, j): Susto[] => {
+    const th = throws[i] as Throw, pega = th.boca ? th.boca.spit : th.landing;
+    const cupo = Math.min(sePueden(i).length, holes.length - fuera.size - minimo), cuantas = Math.min(CADA_VEZ, Math.ceil(Math.max(0, cupo) / (tiros.length - j)));
+    const saltan = sePueden(i).sort((a, b) => lejos(holes[a] as Point, pega) - lejos(holes[b] as Point, pega) || a - b).slice(0, cuantas);
+    saltan.forEach((s) => fuera.add(s));
+    return saltan.length ? [{ tiro: i, saltan }] : [];
+  });
+  return { throws: [...throws], sustos, quedan: holes.map((_, s) => s).filter((s) => !fuera.has(s)) };
+}

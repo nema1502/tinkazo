@@ -82,7 +82,7 @@ describe("el golpe a la hora que dice el juego", () => {
   it("los tres juegos con su propio contador también lo sacan con el cartel", () => {
     const fuente = (juego: string): string => readFileSync(`src/games/pixi/${juego}.ts`, "utf8");
     expect(fuente("trompo")).toContain('counterRoot.visible = landed >= n && phase !== "crown";');
-    expect(fuente("pinata")).toContain('counter.parent.visible = phase !== "crown";');
+    expect(fuente("pinata")).toContain('counterRoot.visible = phase !== "crown";');
     expect(fuente("sapo")).toContain("counterG.visible = !crowned && !finalCloseUp();");
   });
 });

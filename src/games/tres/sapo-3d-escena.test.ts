@@ -29,7 +29,7 @@ import { TAMANOS } from "./sapo-3d-texturas";
 
 const casa = vi.hoisted(() => {
   HTMLCanvasElement.prototype.getContext = (() => null) as never;
-  return { estadio: {} as Record<string, unknown>, tiros: [] as unknown[], azar: 0, dado: 0.5, alTerminarElPlan: -1, conGente: false, sonidos: [] as [number, number, string][], saltar: () => undefined as void, coro2D: null as { c: unknown; e: unknown } | null };
+  return { estadio: {} as Record<string, unknown>, tiros: [] as unknown[], fallos: null as unknown[] | null, azar: 0, dado: 0.5, alTerminarElPlan: -1, conGente: false, sonidos: [] as [number, number, string][], saltar: () => undefined as void, coro2D: null as { c: unknown; e: unknown } | null };
 });
 vi.mock("../pixi/stage", () => ({
   mountPixi: async (_b: unknown, _d: unknown, saltar: () => void) => ((casa.saltar = saltar), casa.estadio),
@@ -105,7 +105,7 @@ async function show(premios: number, n = 12, con3D = true, [w, h] = [1366, 768],
   casa.sonidos.length = 0;
   const L = holeLayout(n), madera = { x: 0.2, y: 1.45 };
   // Un tiro a la madera y los aciertos, en los agujeros de `van`: si no se dice, los primeros.
-  casa.tiros = [{ kind: "miss", turn: premios - 1, landing: madera, exit: { x: 2, y: 2 } } satisfies Throw,
+  casa.tiros = [...(casa.fallos ?? [{ kind: "miss", turn: premios - 1, landing: madera, exit: { x: 2, y: 2 } } satisfies Throw]),
     ...Array.from({ length: premios }, (_, turn) => ({ turn, s: van[turn] ?? turn })).map(({ turn, s }): Throw => ({ kind: "hit", turn, targetSlot: s, landing: L.holes[s]!, exit: L.holes[s]! }))];
   const texto = () => Object.assign(new Graphics().rect(0, 0, 80, 25).fill(0), { text: "", style: { fontSize: 20, fill: 0 }, anchor: new Point() });
   // Un rótulo mide según lo que dice, como en la pantalla: por letra, unos 9 px en un celular y 12 en una compu, más la carita. Con un ancho, en los renglones que haga falta.
@@ -125,7 +125,7 @@ async function show(premios: number, n = 12, con3D = true, [w, h] = [1366, 768],
   let cuadro: EntradaSapo | undefined;
   casa.estadio = {
     rng: () => (casa.azar++, casa.dado), cam, scene: new Container(), bg: new Container(), hud: new Container(), dark: true, view: document.createElement("canvas"),
-    sw: () => w, sh: () => h, u: () => chico, top: () => 0, bottom: () => abajo(h), portrait: () => h > w, placaBajo: () => 0.36 * h, text: texto, chip: rotulo, color: () => 0xe93d9c,
+    sw: () => w, sh: () => h, u: () => chico, top: () => 0, bottom: () => abajo(h), piso: () => h - abajo(h), portrait: () => h > w, placaBajo: () => 0.36 * h, text: texto, chip: rotulo, color: () => 0xe93d9c,
     mark: vi.fn(), say: vi.fn(), crown: () => ({ at: vi.fn(), enfocar: vi.fn() }), onResize: vi.fn(), onCleanup: vi.fn(), cleanup: vi.fn(), decisivoEn: vi.fn(),
     palabra: { decir: vi.fn(), cuadro: vi.fn(), viva: () => false, caja: () => null }, breath: vi.fn(), despejarGanador: vi.fn(), ganadorEn: vi.fn(), run: (fn: typeof tic) => { tic = fn; },
   };
@@ -151,7 +151,7 @@ const PANTALLAS_DEL_FINAL = [["compu", 1366, 768], ["celular", 390, 844], ["celu
 
 let crear: typeof document.createElement;
 beforeEach(() => { crear = document.createElement.bind(document); });
-afterEach(() => { casa.conGente = false; casa.dado = 0.5; vi.restoreAllMocks(); vi.clearAllTimers(); vi.useRealTimers(); });
+afterEach(() => { casa.conGente = false; casa.fallos = null; casa.dado = 0.5; vi.restoreAllMocks(); vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe("lo que cuesta pintar el patio al empezar", () => {
   it("ninguna textura se recorre punto por punto: las motas y los brillos se calculan una vez por visita, y el show que sigue no paga nada", () => {
@@ -232,7 +232,9 @@ describe("con mucha gente en un aparato justo", () => {
     const van = enLaFuente(motor), [ahora] = van as [Malla];
     expect(van).toHaveLength(1);
     expect(ahora.count).toBe(antes.count);
-    expect(ahora.count).toBe(36);
+    // Las 36 de la clasificatoria y las que asustó la primera argolla.
+    expect(ahora.count).toBe(e.coro.fuente.length);
+    expect(ahora.count).toBeGreaterThanOrEqual(36);
     expect(caras(ahora)).toBeLessThan(caras(antes) / 4);
     expect([...ahora.instanceMatrix.array.slice(0, 16 * 36)]).toEqual([...antes.instanceMatrix.array.slice(0, 16 * 36)]);
   });
@@ -382,7 +384,9 @@ describe("los nombres en un celular", () => {
     for (const t of [9, 10]) {
       const e = s.at(t), van = todos(casa.estadio.hud as Container).filter((c) => (c.dice as string).length < 40);
       expect(e.adentro).toBe(-1);
-      expect(van.map((c) => c.dice)).toHaveLength(12);
+      // Las que siguen en la mesa: la argolla que pegó en la madera ya hizo saltar a algunas.
+      expect(van.length).toBeGreaterThanOrEqual(e.coro.mesa.filter((q) => q.esta).length);
+      expect(e.coro.mesa.filter((q) => q.esta).length).toBeGreaterThanOrEqual(6);
       for (const c of van) expect(c.dice).toMatch(/^(Rodrigo|Maximiliano|Guadalupe|Ana) \S/);
       for (const c of van) if ((c.filas?.length ?? 1) > 1) enDos++;
       for (const c of van) { const b = c.getBounds(); expect(b.x >= 0 && b.x + b.width <= 390, `${c.dice}: ${b.x} ${b.width}`).toBe(true); }
@@ -478,9 +482,9 @@ describe("la fiesta de quien ganó, con pocas personas", () => {
 
 describe("si se salta el juego al principio", () => {
   it("el relator va derecho a decir quién ganó, sin lo que no llegó a decir", async () => {
-    const s = await show(1, 40, true, [1366, 768], Array.from({ length: 40 }, (_, i) => `${NOMBRES[i % 12]} ${i}`)), dice = vi.mocked(casa.estadio.say as (x: string) => void);
     // Uno de los tiros iba a la boca del sapo, que después lo escupe: eso tampoco sale encima del nombre.
-    Object.assign(casa.tiros[0] as Throw, { boca: { spit: { x: 0.9, y: 0 }, rimSlot: 5, exit: { x: 2, y: 2 } } });
+    casa.fallos = [{ kind: "miss", turn: 0, landing: { x: 0, y: 0.05 }, exit: { x: 0, y: 0.05 }, boca: { spit: { x: 0.9, y: 0 }, rimSlot: 5, exit: { x: 2, y: 2 } } } satisfies Throw];
+    const s = await show(1, 40, true, [1366, 768], Array.from({ length: 40 }, (_, i) => `${NOMBRES[i % 12]} ${i}`)), dice = vi.mocked(casa.estadio.say as (x: string) => void);
     s.at(0.5);
     dice.mockClear();
     casa.saltar();
@@ -564,7 +568,7 @@ describe("lo que le cuesta a la placa cada cuadro", () => {
       const ranitas: Mesh[] = [];
       motor.escena.traverseVisible((o) => void (o.userData.figura === "ranita" && ranitas.push(o as Mesh)));
       expect(ranitas).toHaveLength(1);
-      expect((ranitas[0] as InstancedMesh).count).toBe(12);
+      expect((ranitas[0] as InstancedMesh).count).toBe(e.coro.mesa.filter((q) => q.esta).length);
     }
   });
 });
@@ -629,7 +633,9 @@ describe("con la última corona puesta", () => {
         const e = s.at(t);
         expect(t).toBeLessThan(40);
         if (e.adentro >= 0) caida = e.adentro;
-        else expect(contador()).toBe("12 12");
+        // Antes de la corona ya saltaron las que asustó la argolla que pegó en la madera, y quedan varias esperando.
+        else expect(contador()).toBe(`${e.coro.mesa.filter((q) => q.esta).length} 12`);
+        if (e.adentro < 0) expect(e.coro.mesa.filter((q) => q.esta).length).toBeGreaterThanOrEqual(premios + 3);
         if (contador() !== vio.at(-1)) vio.push(contador());
       }
       expect(vio.at(-1)).toBe(`${premios} 12`);
@@ -727,5 +733,70 @@ describe("en un equipo sin 3D", () => {
     const s = await show(1);
     s.at(12);
     expect([capas(s.escena)[3], capas(s.escena).at(-1)]).toEqual([0, 0]);
+  });
+});
+
+describe("quién sigue en la mesa", () => {
+  it("el relator nunca dice que se agachó la de alguien que ya saltó a la fuente", async () => {
+    let dichas = 0;
+    // Con cinco personas saltan dos con los dos primeros tiros, y el tercero pega al lado de cada una de las cinco.
+    for (const cerca of [0, 1, 2, 3, 4]) for (const dado of [0.05, 0.3, 0.7]) {
+      const h = holeLayout(5).holes[cerca] as { x: number; y: number }, landing = { x: 1.35 * h.x, y: 1.35 * h.y };
+      casa.dado = dado;
+      casa.fallos = Array.from({ length: 3 }, () => ({ kind: "miss", turn: 0, landing, exit: { x: 2, y: 2 } }) satisfies Throw);
+      const s = await show(1, 5), dice = vi.mocked(casa.estadio.say as (x: string) => void);
+      for (let t = 3, visto = 0, e = s.at(3); e.adentro < 0; t += 0.05) {
+        e = s.at(t);
+        expect(t).toBeLessThan(40);
+        const siguen = NOMBRES.slice(0, 5).filter((_, i) => { const suya = parseInt(colorDePersona(clave(NOMBRES[i] as string)).slice(1), 16); return e.coro.mesa.some((q) => q.esta && q.color === suya); });
+        for (const [linea] of dice.mock.calls.slice(visto)) {
+          const de = /^¡(?:Se agachó|Pasó cerca de) la de (.+)!$/.exec(String(linea))?.[1] ?? /'s frog|past (.+)'s frog/.exec(String(linea))?.[1];
+          if (!de) continue;
+          dichas++;
+          expect(siguen, `${linea} a ${t.toFixed(1)}`).toContain(de);
+        }
+        visto = dice.mock.calls.length;
+      }
+    }
+    expect(dichas).toBeGreaterThan(5);
+  });
+
+  it("en la clasificatoria los nombres de quienes siguen se leen igual que siempre, y los que se van pierden el color", async () => {
+    // Con cuarenta hay dos oleadas: en la primera se miran también los de la segunda, que siguen.
+    const s = await show(1, 40, true, [1366, 768], Array.from({ length: 40 }, (_, i) => `${NOMBRES[i % 12]} ${i}`));
+    type Rotulo = Container & { dice?: string };
+    const todos = (c: Container): Rotulo[] => c.children.flatMap((h) => [...((h as Rotulo).dice && h.visible ? [h as Rotulo] : []), ...todos(h as Container)]);
+    let grises = 0;
+    for (let t = 0.9; t < 2; t += 0.03) {
+      s.at(t);
+      const van = todos(casa.estadio.hud as Container);
+      for (const c of van) {
+        expect(c.alpha, `${c.dice} a ${t.toFixed(2)}`).toBeGreaterThan(0.85);
+        if (c.tint !== 0xffffff) grises++;
+      }
+    }
+    expect(grises).toBeGreaterThan(20);
+  });
+
+  it("la ficha grande de a quién le toca va sobre su ranita y no sobre su persona, y la sigue por el aire hasta el agua", async () => {
+    casa.conGente = true;
+    for (const [w, h] of [[390, 844], [1366, 768]] as const) {
+      const camara = new Camera(), { motor } = motorDePrueba("minima", w, h, true), vista = fabricaSapo(motor, { tema: "oscuro", auditar: false }), s = await show(1, 12, true, [w, h], NOMBRES, undefined, camara);
+      let enElAire = 0;
+      for (let t = 4, e = s.at(4); e.adentro < 0; t += 0.03) {
+        e = s.at(t);
+        vista.frame(e);
+        const k = e.coro.fuente.length - 1, q = e.coro.fuente[k];
+        const p = e.puente.enElAire?.(k) ?? null;
+        if (!q || e.t - q.sale > 0.6) {
+          if (q && e.t - q.sale > 0.7) expect(p).toBeNull();
+          continue;
+        }
+        enElAire++;
+        expect(p).not.toBeNull();
+        expect(p && p.x > -40 && p.x < w + 40 && p.pie > p.arriba).toBe(true);
+      }
+      expect(enElAire).toBeGreaterThan(10);
+    }
   });
 });

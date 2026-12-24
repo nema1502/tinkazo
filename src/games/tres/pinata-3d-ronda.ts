@@ -8,6 +8,7 @@ import {
   ALTO, AL_COSTADO, BAILE, BANCA, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
   type Lugar, type Punto,
 } from "../pixi/pinata-ronda";
+import { EN_PENUMBRA } from "../pixi/salida";
 import { crearGente, crearResplandor, girar, posar, ATRAPA, GOLPE, SUELTA, type ComoPosa, type Distancia, type Gente, type Pose } from "./gente/gente";
 import type { Postura } from "./gente/poses";
 import { crearPalo, crearVenda } from "./gente/utileria";
@@ -55,6 +56,9 @@ const ULTIMO_PALO = 0.36;
 const LUCES = 288, EN_EL_PISO = 96;
 /** Cuántos papelitos de mistura vuelan a la vez y cuántos quedan en el piso, con todo el detalle, y cuántos echa cada quien como mucho. */
 const VUELAN = 420, EN_EL_SUELO = 240, POR_MANO = 52;
+
+/** Cuánto queda en penumbra quien atajó su dulce hace `ya` segundos. `corona` es cuánto pasó del golpe, o negativo. */
+export const penumbraDeQuienAtajo = (ya: number, corona: number): number => EN_PENUMBRA * suave(ya, 0.2, 0.65) * (1 - suave(corona, 0, 0.3));
 
 export interface Ronda {
   /** Un cuadro. `pin` es el centro de la piñata, en el patio, y `R` el radio de la olla. */
@@ -345,7 +349,14 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       como = {};
       mira = [medioDeLaRonda.x, medioDeLaRonda.y, medioDeLaRonda.z];
     }
-    if (r.asoma?.quien === i && !propia) cambia("gana", r.asoma.cuanto * 1.6);
+    for (const o of e.rotura < 0 ? (r.miran ?? []) : []) {
+      const el = o.id === i ? null : lugarDe(o.id, t);
+      // A quien le toca se entusiasma mirando la piñata. Los demás lo miran.
+      if (el) mira = [mira[0] + (el.x - mira[0]) * o.cuanto, mira[1] + (el.y + 0.8 * ALTO * el.esc - mira[1]) * o.cuanto, mira[2] + (el.z - mira[2]) * o.cuanto];
+      else if (o.id === i && !propia && pose === "quieto") cambia("alienta", o.cuanto);
+    }
+    // El suyo casi sale: se agarra la cara, como en los otros juegos. Cuando vuelve a entrar sigue jugando, y alienta.
+    if (r.asoma?.quien === i && !propia) cambia("lamenta", r.asoma.cuanto * 1.6);
     /** Salta, lo agarra en el aire justo a su hora, y se lo queda contra el pecho. */
     const ataja = (ya: number, ventana: number): void => {
       const avance = ATRAPA + ya / SALTO;
@@ -533,7 +544,10 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         dulce(N, color, prende);
         halo(mano, color, prende * (noche ? 1.15 : 0.8) * late * salta * crece, 33 * esc * (0.85 + 0.15 * salta));
         if (m.raiz || !aca) continue;
-        m.sala.alumbrar(m.j, 0.62 * prende * late * crece);
+        // Se le prende el dulce un instante y queda en penumbra: ya tiene lo suyo y no juega más. Con el golpe se vuelven a ver todos.
+        const afuera = penumbraDeQuienAtajo(ya, e.corona * r.ritmo);
+        m.sala.oscurecer(m.j, afuera);
+        m.sala.alumbrar(m.j, 0.62 * prende * late * crece * (1 - afuera));
         if (entero && m.lugar && m.lugar.fila < 2) alPiso(manchas, aca.x, m.lugar.y + 1.6, aca.z + 20, 32 * esc, 18 * esc, color, 0.62 * prende * crece);
       }
 

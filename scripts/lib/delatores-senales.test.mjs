@@ -76,7 +76,7 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
   const conNombre = ["Ana Vargas"];
   const casos = {
     cStart: [], cLast: [], cFoto: [],
-    cSapCount: [], cSapLast: [], cSapNear: conNombre, cSapMissBy: conNombre,
+    cSapCount: [], cSapLast: [], cSapNear: conNombre, cSapMissBy: conNombre, cSapAlAgua: conNombre,
     cWheelOn: conNombre, cWheelFalse: conNombre, cWheelMoved: [], cWheelLast: [],
     cTomDoor: [], cTomFake: ["7"], cTomBack: [], cTomBall: ["7"],
     cTroWobble: conNombre, cTroEdge: conNombre, cTroBoth: [true],
@@ -234,7 +234,7 @@ describe("quién sigue en juego", () => {
     // que gana, se asoma a los 20,5.
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡María Quispe lo atajó!"], [12, "¡Dulces para Diego Rojas y Ana Vargas!"], [20.5, "¡Casi lo ataja Lucía Flores!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
+      subs: [[6, "¡María Quispe ya tiene su dulce!"], [12, "¡Diego Rojas y Ana Vargas ya tienen su dulce!"], [20.5, "¡Casi lo ataja Lucía Flores!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect([...afueraPinata(P)]).toEqual([[0, 6], [5, 12], [4, 12]]);
@@ -248,7 +248,7 @@ describe("quién sigue en juego", () => {
   it("en la piñata, cuando el relator dice quiénes faltan, los demás ya tienen su dulce aunque no los haya nombrado", () => {
     const tr = traza({
       pos: todosEnFila,
-      subs: [[6, "¡Dulces para María Quispe y 3 más!"], [20, "¡Faltan Lucía Flores y Pablo Gutiérrez!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
+      subs: [[6, "¡María Quispe y 3 más ya tienen su dulce!"], [20, "¡Faltan Lucía Flores y Pablo Gutiérrez!"], [26, "¡AHÍ VA LA ESTRELLA!"]],
     });
     const P = preparar(tr, JUEGOS.pinata);
     expect(P.vivos(25)).toEqual([2, 7]);
@@ -525,6 +525,26 @@ describe("las señales de cada juego", () => {
     expect(s["entre-casis"].medio).toEqual({ acierta: true, azar: 1 / 8 });
   });
 
+  it("el sapo: la que se quedó al lado del golpe, contra las que siguen sentadas", () => {
+    const ronda = Object.fromEntries(NOMBRES.map((_, i) => [i, [640 + 250 * Math.sin((i * Math.PI) / 4), 360 - 250 * Math.cos((i * Math.PI) / 4)]]));
+    const P = preparar(
+      traza({
+        ganador: 3,
+        pos: () => ronda,
+        // Saltan 0 y 2, y quedan más cerca que 2 la 1 y la 3. Después saltan 5 y 6, sin nadie en el medio. El casi es de la 1.
+        marks: [[4, "susto", "0,1,3,2,4,5,6,7|0,2"], [6, "susto", "5,6,7,4,3,1|5,6"]],
+        subs: [[1, "¡Cada ranita es de alguien!"], [4, "¡Al agua María Quispe y Lucía Flores!"], [6, "¡Al agua Diego Rojas y Elena Condori!"], [8, "¡Casi corona a la de Jorge Mamani!"], [15, "¡La última argolla!"]],
+      }),
+      JUEGOS.sapo,
+    );
+    expect(P.vivos(7)).toEqual([1, 3, 4, 7]);
+    const s = senalesSapo(P);
+    expect(s["no-salto"]["la-de-al-lado"]).toEqual({ acierta: true, azar: 2 / 4 });
+    expect(s["no-salto"]["sin-casi"]).toEqual({ acierta: true, azar: 1 / 4 });
+    // El casi se mide contra las cuatro que quedan, y no contra las ocho del principio.
+    expect(s.casi["el-del-casi"]).toEqual({ acierta: false, azar: 1 / 4 });
+  });
+
   it("la ruleta: el gajo que sigue al último nombrado", () => {
     const P = preparar(traza({ subs: [[20, "¡Hola, Jorge Mamani!"], [22, "¿Se queda con Jorge Mamani?"], [24, "¡UY, SIGUE!"]] }), JUEGOS.wheel);
     const g = senalesRuleta(P).gajo;
@@ -733,7 +753,7 @@ describe("El Toborochi: la flor que nombra el relator", () => {
 
 describe("el trompo: el nombre vuelve con su trompo a la mano", () => {
   it("quien ya salió no cuenta como en juego, aunque su nombre se lea y el relator lo nombre", () => {
-    const tr = traza({ ganador: 2, pos: todosEnFila, subs: [[8, `¡${NOMBRES[0]} lo pescó!`], [20, "¡Cabecean los dos!"]] });
+    const tr = traza({ ganador: 2, pos: todosEnFila, subs: [[8, `¡Salió el trompo de ${NOMBRES[0]}!`], [20, "¡Cabecean los dos!"]] });
     tr.siguen = [[0, 0, 1, 2, 3, 4, 5, 6, 7], [7.9, 1, 2, 3, 4, 5, 6, 7]];
     expect(preparar(tr, JUEGOS.trompo).vivos(8)).not.toContain(0);
     expect(senales(tr, "trompo").senales["nombra-primero"]).toBeUndefined();
