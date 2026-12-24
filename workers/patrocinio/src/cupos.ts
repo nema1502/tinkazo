@@ -8,7 +8,7 @@
  * solo llaman a estas funciones y a las de los archivos que tienen su propio SQL:
  * `altas.ts` (los cupones), `cobros.ts` (las órdenes y los pagos), `compras.ts` (la
  * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros), `altas-premio.ts`
- * (el alta de quien ganó) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
+ * (el alta de quien ganó), `altas-pagadas.ts` (el evento pagado detrás de ella) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
  * `llave/personas.ts` y `llave/relleno-huellas.ts`), `eventos.ts` (el evento que cuenta como uno) y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
  * y de esos, para poder migrar el día que haga falta (ver README.md).
  *
@@ -327,6 +327,9 @@ const ESTADOS_QUE_GASTAN = "('reservado','enviado','ok','fallo')";
 
 /** El orden en que se gastan los sorteos: lo que vence primero, con lo de una campaña sin estrenar antes de todo o al final. */
 const ordenDeLosDerechos = (campana: "primera" | "ultima" | null): string => `${campana === null ? "" : `(origen = 'campana' AND usados = 0) ${campana === "primera" ? "DESC" : "ASC"}, `}vence, id`;
+
+/** Las altas de la puerta general que abrieron una cuenta nueva desde una hora (ver `Cupos.altasGeneralesDesde`). */
+const ALTA_GENERAL_NUEVA = "substr(ref, 1, 7) = 'gratis:' AND creada > ? AND NOT (estado = 'abierta' AND actualizada = creada)";
 
 export class Cupos {
   /** Las columnas de `COLUMNAS_NUEVAS` que no se pudieron sumar al arrancar (`tabla.columna`), y el primer error. */
@@ -1941,6 +1944,20 @@ export class Cupos {
   /** Cuántas altas por la bolsa (`bolsa:<usuario>`) nacieron desde `desde`. Solo lee. */
   altasPorLaBolsaDesde(desde: number): number {
     return this.numero("SELECT COUNT(*) AS n FROM altas WHERE substr(ref, 1, 6) = 'bolsa:' AND creada > ?", desde);
+  }
+
+  /**
+   * Cuántas cuentas nuevas abrió la puerta general (`gratis:<usuario>`, `Altas.darBienvenida`) desde `desde`, para su tope del día.
+   * Quien llegó con su cuenta ya abierta en la red no cuenta: su alta nace y queda `abierta` en la misma jugada. Solo lee.
+   */
+  altasGeneralesDesde(desde: number): number {
+    return this.numero(`SELECT COUNT(*) AS n FROM altas WHERE ${ALTA_GENERAL_NUEVA}`, desde);
+  }
+
+  /** Cuándo vuelve a haber lugar con ese tope de cuentas nuevas en 24 horas, si ahora está lleno (ms). Solo lee. */
+  cuandoHayLugarGeneral(tope: number, ahora: number): number {
+    const f = this.filas(`SELECT creada FROM altas WHERE ${ALTA_GENERAL_NUEVA} ORDER BY creada DESC LIMIT 1 OFFSET ?`, ahora - DIA_MS, tope - 1)[0];
+    return (f ? Number(f.creada) : ahora) + DIA_MS;
   }
 
   /**

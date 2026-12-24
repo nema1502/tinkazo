@@ -139,6 +139,7 @@ export const DEL_ALTA_DEL_PREMIO = {
   puesto: null,
   "no-es-nuestro": null,
   cupo: null,
+  "cupo-evento": null,
   "altas-pausadas": "clErrServicio",
   red: null,
   pollar: "cpoNoSePudo",

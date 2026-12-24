@@ -461,6 +461,8 @@ La comisión de la red la paga la cuenta que paga los sellos, con un presupuesto
 | `TOPE_PAGOS_STROOPS` | `"20000000"` | El presupuesto de las comisiones de los pagos en 24 horas: 2 XLM, aparte del de los sellos. **Solo dígitos** y hasta `"100000000"` (10 XLM): mal escrita apaga los pagos y `faltaAltas` dice `tope-pagos`, también con las formas apagadas |
 | `PAGOS_RECHAZADOS_DIA` | `"20"` | Cuántos pagos de cada forma que la red rechazó al aplicarse (y que pagaron comisión) se aceptan en 24 horas entre todas las cuentas, y cada cuenta suma como mucho 3. Lleno, frena a las cuentas que Tinkazo no conoce y a las que ya fallaron ese día, y a las demás no. El registro lo dice una vez por forma y por día (`pagos-frenados`). Lo que está en el aire tiene su propio tope, en el código. **Solo dígitos** y hasta `"100"`: mal escrita apaga los pagos y `faltaAltas` dice `pagos-rechazos` |
 | `ALTAS_PREMIO_DIA` | `"100"` | Cuántas altas de quien ganó se dan en 24 horas entre todos. **Solo dígitos** y hasta `"300"`: mal escrita apaga el alta y `faltaAltas` dice `altas-premio-dia` |
+| `ALTAS_PREMIO_SOLO_EMPRESA` | `"0"` | Con `"1"` exacto, el alta de quien ganó pide además un evento pagado de quien organiza detrás de ese sorteo, con hasta 8 cuentas por evento. Todo lo demás la deja apagada. Ver La cuenta de premio y el evento pagado, más abajo |
+| `ALTAS_GENERAL_DIA` | `""` | Cuántas cuentas nuevas se abren en 24 horas por la puerta general (`POST /v1/alta/gratis`), entre todos. Vacía o `"0"`, sin tope. **No se prende todavía**: ver El tope de cuentas nuevas, más abajo. **Solo dígitos** y hasta `"100000"`: mal escrita queda sin tope y `faltaAltas` dice `altas-general-dia` |
 
 Los topes que se cambian pidiendo un despliegue (están en el código) y los que se mueven en caliente:
 
@@ -478,6 +480,8 @@ Los topes que se cambian pidiendo un despliegue (están en el código) y los que
 | Lo que Horizon dice que fallaría, por cuenta y por hora | 20 | el código |
 | Pagos en el aire por cuenta | 1 | el código |
 | Pagos en el aire a la vez, por forma y entre todos (sin contar los que ya vencieron) | 60 | el código |
+| Altas de quien ganó por evento pagado, solo con `ALTAS_PREMIO_SOLO_EMPRESA` | 8 | el código |
+| Cuentas nuevas por la puerta general, entre todos, en 24 horas | sin tope | `ALTAS_GENERAL_DIA`, o en caliente `altas_general_dia` |
 | Altas de quien ganó por sorteo, en 24 horas | el menor entre los ganadores y 50 (y 50 por sello del portero) | el código |
 | Altas de quien ganó por quien organiza, en 24 horas | el menor entre 30 y una quinta parte del tope del día (20 con 100), y 3 cuando las del día pasaron las cuatro quintas partes | el código, y se mueve con el tope del día |
 | Pedidos de pagos por dirección y por hora | 3.000 (una sala entera por la misma wifi activa, sella y sortea), con su propio contador | `POR_IP_POR_HORA` |
@@ -490,6 +494,36 @@ Los topes que se cambian pidiendo un despliegue (están en el código) y los que
 curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"retiro"}' $P/v1/admin/pagos/pausar
 curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"retiro"}' $P/v1/admin/pagos/reanudar
 ```
+
+**El tope de cuentas nuevas (`ALTAS_GENERAL_DIA`), y por qué nace vacío.** Es un freno para la puerta general, la que abre la cuenta de cualquiera que entra. Quien ya tenía cuenta no lo gasta ni espera: ni la que ya está abierta en la red, ni la de un premio, ni quien vuelve por los del mes. Lleno, la persona lee que ahora no se pueden activar cuentas nuevas y que pruebe más tarde (`503 bienvenida-llena` con `detalle: "tope-dia"` y `liberaEn`, la hora en que vuelve a haber lugar).
+
+Quien todavía no tocó nada ve antes el aviso del regalo agotado y el botón de activar su cuenta, y la frase de arriba recién al tocarlo. Antes de dejar un tope puesto conviene que esa pantalla lo diga de entrada, con la hora.
+
+> **No ponerlo hasta que el portero sepa quién ganó.** Hoy no lo sabe: con el tope lleno, una persona que ganó y abre su cuenta por primera vez también esperaría. Se prende recién cuando el portero deje pasar siempre a quien ganó en un evento pagado. Si alguna vez hay que ponerlo antes por un abuso, se saca apenas pase, y nunca durante un evento.
+
+Se mueve en caliente, con la misma clave que las pausas y desde el pedido siguiente: de 1 a 100000 manda sobre la variable, y `0` lo saca y vuelve a valer la variable. Con la variable puesta, para soltarlo del todo sin desplegar va `100000`. Sobrevive a un despliegue.
+
+```bash
+curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"altas_general_dia","valor":200}' $P/v1/patrocinio/ajustes
+```
+
+Con un tope puesto, `estado` trae `altasGeneral` con `hoy`, `tope`, `cercaDelTope` (desde el 80 por ciento) y `lleno`, y los registros anotan `alerta-altas-general` al llegar al 80 por ciento y al llenarse, y `alta-bienvenida-llena` con la causa `tope-dia` la primera vez en el día que alguien no entra. Sin tope, nada de eso aparece.
+
+**La cuenta de premio y el evento pagado (`ALTAS_PREMIO_SOLO_EMPRESA`).** Apagada, para abrir la cuenta de quien ganó basta con que el sorteo sea de quien lo pide y lo haya sellado el portero, también uno gratis. Prendida, detrás de ese sorteo tiene que haber un evento pagado de esa cuenta (su fila `campana:<evento>` en `derechos`): el que pagó el sello o uno que valía cuando se selló. Cada evento da hasta 8 cuentas y cada sorteo también, y quien ya tenía la suya no gasta ninguna. Con varios eventos pagados, cada sorteo sale primero del que todavía no es de otro, y solo se rechaza a alguien cuando no queda lugar en ninguno de los suyos. La vigencia se mira a la hora del sello: quien ganó en un evento que venció ayer recibe su cuenta igual. Con las 8 dadas contesta `429 cupo` con `que: "evento"`, y sin evento lo mismo con `detalle: "sin-evento"`. En la pantalla de quien organiza esa fila dice que no se pudo preparar y que se avise a Tinkazo, sin un botón que contestaría siempre igual, y al recargar vuelve a preguntar. Pide desplegar, con el sitio que ya distingue esa respuesta publicado antes, y antes de prenderla se mira que no haya en curso:
+
+- una campaña firmada a mano, sin su pago comprobado por la sala: no tiene la fila del evento y quien gane no recibiría su cuenta sola;
+- una campaña con más de 8 premios que necesiten una cuenta nueva: la novena persona no recibiría la suya sola;
+- una campaña con premios sin entregar que ya dio cuentas: las que se dieron con la llave apagada no cuentan para su evento, que arranca de cero y podría dar otras 8.
+
+**Mientras esté prendida, toda campaña de cuentas firmada a mano lleva un paso más**, también las que se firmen después: la fila del evento solo la crea la sala al comprobar el pago, y crearla después del sello no sirve. Apenas se sabe quién ganó, se da el acceso a mano a cada cuenta nueva, y lo mismo con quien quede afuera por las 8:
+
+```bash
+node scripts/cupones.mjs admitir --cuenta G... --sorteos 1 --dias 30 --ref premio-<sorteo>-<puesto>
+```
+
+Después quien organiza recarga su página y la fila pasa a Puede recibir. Lo mismo si se apaga la llave: lo rechazado no queda para siempre.
+
+Antes de devolver la inscripción de un evento se mira también que no haya dado cuentas: sus filas están en `altas_premio_evento`, en el exporte, también con la llave apagada otra vez. Para frenar el alta de premio en un apuro sigue la pausa de `alta-premio`, de arriba.
 
 **Subir un tope en caliente.** Con uno o más de `presupuestoXlm` (hasta 10), `rechazosPorDia` (hasta 100) y `altasPremioDia` (hasta 300). Más que su techo da `400 techo` y no escribe nada, tampoco de los otros campos. Contesta los topes que quedan y rige en el pedido siguiente. Queda en los ajustes: sobrevive a un despliegue.
 

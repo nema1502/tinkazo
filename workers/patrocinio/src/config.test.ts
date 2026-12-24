@@ -661,6 +661,12 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     expect(leerConfig(sinLasSiete).patrocinioPermitido).toEqual([]);
   });
 
+  it("el evento pagado detrás de cada cuenta de premio y el tope de cuentas nuevas nacen apagados en el archivo", () => {
+    expect([valor("env.mainnet.vars", "ALTAS_PREMIO_SOLO_EMPRESA"), valor("env.mainnet.vars", "ALTAS_GENERAL_DIA")]).toEqual(['"0"', '""']);
+    expect(leerConfig(varsDeMainnet())).toMatchObject({ altasPremioSoloEmpresa: false, altasGeneralDia: null });
+    expect(leerConfig({ ...varsDeMainnet(), ALTAS_PREMIO_SOLO_EMPRESA: "1", ALTAS_GENERAL_DIA: "200" })).toMatchObject({ altasPremioSoloEmpresa: true, altasGeneralDia: 200, faltaAltas: [] });
+  });
+
   it("prender las tres es cambiar variables: con los tres interruptores en 1 se prenden sin que falte nada", () => {
     const cfg = leerConfig({ ...varsDeMainnet(), PAGOS_PREMIO: "1", RETIROS: "1", ALTAS_PREMIO: "1" });
     expect(cfg).toMatchObject({ pagosPremio: true, retiros: true, altasPremio: true, faltaAltas: [] });

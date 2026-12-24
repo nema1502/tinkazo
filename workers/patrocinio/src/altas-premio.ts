@@ -24,6 +24,7 @@
  * 50. Un sello respalda un solo sorteo (el primero cuyo `draw` pagó el portero con él), y el tope por sello queda como segunda red.
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
+import type { AltasPagadas } from "./altas-pagadas";
 import { DIA_MS } from "./config";
 import type { Cupos, Sql } from "./cupos";
 
@@ -99,6 +100,9 @@ export type AdmitidoPorPremio =
   | { ok: true; estado: "ya-tiene-acceso" }
   | { ok: false; motivo: "puesto-usado" }
   | { ok: false; motivo: "cupo"; que: "sorteo" }
+  /** Solo con `ALTAS_PREMIO_SOLO_EMPRESA`: sin un evento pagado detrás del sorteo, o con uno que ya dio todas sus cuentas. */
+  | { ok: false; motivo: "sin-evento" }
+  | { ok: false; motivo: "cupo"; que: "evento" }
   | { ok: false; motivo: "cupo"; que: "organizador" | "dia"; liberaEn: number }
   | { ok: false; motivo: "altas-pausadas" };
 
@@ -194,11 +198,13 @@ export class AltasPorPremio {
    * - Los topes: por sorteo (el menor entre los ganadores y 50), por sello del portero (50), entre todos en 24 horas y, por
    *   organizador en 24 horas, el menor entre 30 y una quinta parte del tope del día. En la última quinta parte del día solo entra
    *   quien dio menos de 3 altas hoy.
+   * - Con `pagadas` (solo con `ALTAS_PREMIO_SOLO_EMPRESA`), un evento pagado detrás del sorteo y con lugar: sin él, `sin-evento`, y si
+   *   ya dio las suyas, `cupo` con `evento`. Lo ya dado y quien ya tenía su cuenta pasan antes y no gastan nada de él.
    * - `freno` (el piso de créditos y la pausa a mano) puede parar el alta antes de escribir: no queda nada.
    * - Si pasa: la fila de `altas_premio`, el alta de la cuenta (`cuenta:<G>`, motivo `premio`, `autorizada`, sin sorteos) y la
    *   cuenta en el libro con el motivo `premio`.
    */
-  admitir(p: PedidoDeAltaPorPremio, ahora: number, lim: LimitesDeAltaPremio, freno: () => "altas-pausadas" | null): AdmitidoPorPremio {
+  admitir(p: PedidoDeAltaPorPremio, ahora: number, lim: LimitesDeAltaPremio, freno: () => "altas-pausadas" | null, pagadas: AltasPagadas | null = null): AdmitidoPorPremio {
     if (!this.disponible()) {
       throw new Error("alta-premio-sin-tablas");
     }
@@ -210,6 +216,10 @@ export class AltasPorPremio {
       }
       if (this.cupos.estaEnElLibro(p.cuenta) || this.cupos.altaDeCuenta(p.cuenta) !== null || this.cupos.altaDe(`cuenta:${p.cuenta}`) !== null) {
         return { ok: true, estado: "ya-tiene-acceso" };
+      }
+      const pagado = pagadas?.eventoPara(p) ?? null;
+      if (pagado && !pagado.ok) {
+        return pagado.motivo === "sin-evento" ? { ok: false, motivo: "sin-evento" } : { ok: false, motivo: "cupo", que: "evento" };
       }
       const delSorteo = this.contar("contrato = ? AND sorteo = ?", p.contrato, p.sorteo);
       if (delSorteo.n >= Math.min(p.ganadores, ALTAS_PREMIO_POR_SORTEO)) {
@@ -250,6 +260,7 @@ export class AltasPorPremio {
         p.sello,
         ahora,
       );
+      if (pagadas && pagado) pagadas.anotar(p, pagado, ahora);
       this.sql.exec(
         "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'premio', ?, ?, NULL, 'autorizada', ?, ?)",
         `cuenta:${p.cuenta}`,

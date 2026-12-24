@@ -5,6 +5,7 @@
  */
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AltasPagadas } from "./altas-pagadas";
 import { AHORA_DE_PRUEBA, armarPago, type VariantePago } from "./armar-pago";
 import { EMISOR_USDC } from "./cobros";
 import { cuerpoQueCuenta } from "./cuerpo-prueba";
@@ -467,6 +468,22 @@ describe("el exporte", () => {
     const m = montar({ ALTAS_PREMIO: "1" });
     const tablas = (await m.objeto.administrar("exportar")).cuerpo.tablas as Record<string, unknown[]>;
     expect(tablas.altas_premio).toEqual([]);
+  });
+
+  it("solo con el evento pagado exigido el exporte suma la tabla de las cuentas que dio cada evento", async () => {
+    const claves = async (env: Parameters<typeof montar>[0]) => Object.keys((await montar(env).objeto.administrar("exportar")).cuerpo.tablas as Record<string, unknown>);
+    expect(await claves({ ALTAS_PREMIO: "1", ALTAS_PREMIO_SOLO_EMPRESA: "1" })).toContain("altas_premio_evento");
+    expect(await claves({ ALTAS_PREMIO: "1", ALTAS_PREMIO_SOLO_EMPRESA: "0" })).not.toContain("altas_premio_evento");
+  });
+
+  it("con la llave apagada otra vez, el exporte sigue trayendo las cuentas que dio cada evento, y sin la tabla no la crea", async () => {
+    const m = montar({ ALTAS_PREMIO: "1", ALTAS_PREMIO_SOLO_EMPRESA: "0" });
+    const exportadas = async () => (await m.objeto.administrar("exportar")).cuerpo.tablas as Record<string, unknown[]>;
+    expect(await exportadas()).not.toHaveProperty("altas_premio_evento");
+    expect(m.sql.exec("SELECT name FROM sqlite_master WHERE name = 'altas_premio_evento'").toArray()).toEqual([]);
+    // Lo que quedó de cuando estaba prendida.
+    new AltasPagadas(m.sql).anotar({ contrato: "C1", sorteo: "5", puesto: 0 }, { evento: "evt-1", pasan: [] }, T0);
+    expect((await exportadas()).altas_premio_evento).toEqual([{ contrato: "C1", sorteo: "5", puesto: 0, evento: "evt-1", ms: T0 }]);
   });
 
   it("con todo apagado y sin nada guardado el exporte no trae la tabla del alta de quien ganó", async () => {
