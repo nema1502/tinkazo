@@ -54,9 +54,10 @@ function traerPremiosAlAcercarse(): void {
   for (const caja of document.querySelectorAll(".s-premio, .s-lleva, .s-icono")) if (caja.querySelector("image[data-dibujo], image[data-icono]")) mira.observe(caja);
 }
 
-/** El aire de las filas de atrás, en Safari, espera a la imagen del público: `piezas.css` dice por qué. Es la misma que ya pide la hoja. */
+/** El aire de las filas de atrás, en Safari, espera a la imagen del público: `piezas.css` dice por qué. Es la misma que ya pide la hoja, y
+ * Safari devuelve su dirección con cada barra y cada punto escapados: sin sacarlos pedía otra que no existe. */
 function aireConLaImagen(): void {
-  const cual = document.querySelector(".s-fila") && /url\(["']?([^"')]+)/.exec(getComputedStyle(document.documentElement).getPropertyValue("--grupo"))?.[1];
+  const cual = document.querySelector(".s-fila") && /url\(["']?([^"')]+)/.exec(getComputedStyle(document.documentElement).getPropertyValue("--grupo").replaceAll("\\", ""))?.[1];
   if (!cual) return;
   const img = new Image();
   img.onload = () => document.documentElement.setAttribute("data-con-gente", "");

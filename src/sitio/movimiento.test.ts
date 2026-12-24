@@ -92,6 +92,14 @@ describe("el público de una portada", () => {
     expect(document.documentElement.hasAttribute("data-con-gente")).toBe(true);
   });
 
+  it("Safari devuelve la dirección escapada, y se pide igual la que existe", async () => {
+    const como = "url(\\/gente\\/grupo\\.webp\\?v\\=b596aea7)";
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => como }));
+    document.body.innerHTML = '<div class="s-fila"></div>';
+    await import("./movimiento");
+    expect(pedida.map((i) => i.src)).toEqual(["/gente/grupo.webp?v=b596aea7"]);
+  });
+
   it("una página sin público no pide nada", async () => {
     await import("./movimiento");
     expect(pedida).toEqual([]);
