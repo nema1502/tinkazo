@@ -14,9 +14,9 @@
  *
  * Las dos formas llevan dos `payment` de USDC de Circle, en un orden fijo: el primero a otra cuenta G (quien gana o quien
  * recibe) y el segundo a la cuenta de cobros por el costo exacto. Lo que las separa es la nota:
- *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero, y es el mismo
- *     que el de un retiro y que el del envío de cada premio de una campaña.
+ *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero.
  *   - retiro: sin una nota que se lea como una orden ni que empiece con `tk:`.
+ * Cada forma tiene su costo y no vale con el de la otra. Mientras dura un cambio vale además el de antes, exacto, en las dos.
  * Un envío con un solo pago no trae su costo y se rechaza (`sin-costo`): si el pago no entra, el costo tampoco, y nunca sale
  * un premio sin él. En las dos: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna
  * operación con origen propio, solo condiciones de tiempo, sin datos de Soroban y una comisión declarada de 1000 por
@@ -86,10 +86,11 @@ export interface ReglasDePago {
   /** La cuenta de cobros (G…), o null si no está cargada: sin ella no hay ni premio ni retiro. */
   cuentaCobros: string | null;
   /**
-   * El costo exacto de cada envío, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay ni premio ni retiro.
-   * Es el mismo en las dos formas (`COSTO_RETIRO`).
+   * El costo exacto de esta forma, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay pago de esta forma.
    */
   costo: number | null;
+  /** El costo de antes, que se acepta también mientras dura un cambio (`COSTO_RETIRO_ANTES`). Sin él, o null, vale solo `costo`. */
+  costoAntes?: number | null;
   /** Las cuentas del portero que hay: la que paga las comisiones, la sorteadora y la de cobros. Ninguna puede ser el origen. */
   cuentasDelPortero: readonly string[];
 }
@@ -285,6 +286,12 @@ function leerSalidas(ops: readonly xdr.Operation[], cuenta: string, reglas: Regl
   return { ok: true, salidas: pagos.map((p, i) => ({ destino: destinos[i] as string, monto: p.amount })) };
 }
 
+/** Si ese costo es, exacto, el de antes de un cambio que todavía se acepta. Uno del medio no vale nunca. */
+function esElDeAntes(monto: bigint, reglas: ReglasDePago): boolean {
+  const antes = reglas.costoAntes ?? null;
+  return antes !== null && Number.isSafeInteger(antes) && antes > 0 && monto === BigInt(antes);
+}
+
 /**
  * Lee un pago firmado y comprueba que tenga exactamente la forma de la que dice ser. No mira el reloj ni las firmas: eso
  * se hace después de buscar el hash, con `ventanaDelPago` y `firmasDelPago`. Todo lo que no se pueda leer o no sea
@@ -387,7 +394,7 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
   if (costo.destino !== reglas.cuentaCobros) {
     return no("costo-destino", "segunda");
   }
-  if (costo.monto !== BigInt(reglas.costo)) {
+  if (costo.monto !== BigInt(reglas.costo) && !esElDeAntes(costo.monto, reglas)) {
     return no("costo-monto", "segunda");
   }
 

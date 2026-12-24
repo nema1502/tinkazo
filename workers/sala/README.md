@@ -692,8 +692,8 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
    `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
-   `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
-   (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
+   `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo de mandar uno
+   (`COSTO_PREMIO` o, vacía, `COSTO_RETIRO`, y el menor entre ese y `COSTO_RETIRO_ANTES` si está escrita) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
    entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso. Con premio en mano no
    hay premios que mandar y el saldo no se mira.
 7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días, y guarda si era de cuentas o de personas
@@ -732,6 +732,8 @@ Las cuentas, los montos, el emisor y la nota se calculan con las funciones puras
 dan siempre el mismo monto y la misma nota.
 
 Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `COMISION_MINIMO = "1.50"`, `COSTO_RETIRO = "0.50"`,
+`COSTO_PREMIO = ""` y `COSTO_RETIRO_ANTES = ""` (vacías, un solo costo. Con la segunda escrita, un pago que llegó con el costo de antes
+también alcanza, ver Cambiar un costo en `docs/operacion.md`),
 `COMISION_CUENTA` (en el archivo está vacía y la activación queda apagada: al desplegar se escribe la de `VITE_COMISION_CUENTA`
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y

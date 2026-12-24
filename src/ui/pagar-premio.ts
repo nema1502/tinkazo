@@ -7,7 +7,9 @@ import { type ActivoDePago, type LecturaDePago, esDireccionG, montoDePago, notaD
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
-import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro } from "../stellar/retiro-config";
+import { costoQueAtiende } from "../stellar/costo-vigente";
+import { costoDelPremio } from "../stellar/costos-config";
+import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro } from "../stellar/retiro-config";
 import { mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import { montoConCentavos } from "../campana/formato";
@@ -36,7 +38,7 @@ import { avisarError } from "../errores/aviso";
  * con pagar con Google prendido y el costo del envío configurado (`billeteraActiva`); sin eso todo queda como estaba. El
  * camino de siempre, el pago listo para aprobarlo en otra billetera, queda plegado en «Pagar desde otra billetera».
  *
- * Esa cuenta paga además el costo de cada envío (`PagoSolo.costo`), el mismo que en una campaña: va en el mismo pago, después
+ * Esa cuenta paga además el costo de cada envío (`PagoSolo.costo`): va en el mismo pago, después
  * del premio, y quien gana recibe el premio entero. La pantalla dice el costo y el total antes de pagar, y el total es lo que
  * se arma y se aprueba. Un premio de menos de 1 dólar digital (lo menos que llega con un envío) no se paga con esa cuenta: la
  * pantalla lo dice y deja pagarlo desde otra billetera, que no lleva costo.
@@ -470,15 +472,14 @@ export interface EntornoDeLaBilletera {
   /** Cuánto tiene la cuenta en dólares digitales. */
   saldo: (red: NetworkName, cuenta: string) => Promise<bigint | null>;
   /** El costo de cada envío y su cuenta, de la configuración del build, o `null` si no está configurado. */
-  costo: () => CostoDelRetiro | null;
+  costo: () => CostoDelRetiro | null | Promise<CostoDelRetiro | null>;
 }
 
 /**
- * El costo de cada envío según la configuración del build (`VITE_RETIRO_COSTO` y `VITE_RETIRO_CUENTA`): el mismo del retiro y
- * del envío de cada premio de una campaña. `null` sin los dos.
+ * El costo de cada envío según la configuración del build: el de `VITE_PREMIO_COSTO` o, sin él, el del retiro
+ * (`VITE_RETIRO_COSTO`), a `VITE_RETIRO_CUENTA`. `null` sin el del retiro o sin la cuenta.
  */
-export function costoDelEnvioDelBuild(env: Record<string, unknown> = entornoDelBuild()): CostoDelRetiro | null {
-  const stroops = costoDelRetiro(env);
+export function costoDelEnvioDelBuild(env: Record<string, unknown> = entornoDelBuild(), stroops: bigint | null = costoDelPremio(env)): CostoDelRetiro | null {
   const destino = cuentaDelRetiro(env);
   return stroops === null || destino === null ? null : { stroops, destino };
 }
@@ -507,7 +508,9 @@ export async function billeteraActiva(entorno: Partial<EntornoDeLaBilletera> = {
     firmar: async (xdr, networkPassphrase, address) => (await w.signTransaction(xdr, { networkPassphrase, address })).signedTxXdr,
   };
   if (paga === undefined || red !== "mainnet" || !hayBandera()) return base;
-  const costo = (entorno.costo ?? costoDelEnvioDelBuild)();
+  // Mientras dura un cambio de costos vale el que acepta el servicio: es el que se muestra, el que se arma y el que se aprueba.
+  const delBuild = async (): Promise<CostoDelRetiro | null> => costoDelEnvioDelBuild(entornoDelBuild(), await costoQueAtiende(entornoDelBuild(), "premio", direccion));
+  const costo = await (entorno.costo ?? delBuild)();
   if (costo === null) return base;
   const saldo = (): Promise<bigint | null> => leerSaldo(red, direccion);
   // La marca del premio que pone la billetera al pedir la firma, y que vive mientras ese pago pueda entrar.

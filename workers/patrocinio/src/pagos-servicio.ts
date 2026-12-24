@@ -24,12 +24,12 @@
  * pagado con su puesto libre, y se pagaría dos veces. Ante la duda queda en el aire.
  */
 import { type FeeBumpTransaction, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk/base";
-import { type Config, DIA_MS, TECHO_ALTAS_PREMIO_DIA } from "./config";
+import { type Config, type CostoRetiro, DIA_MS, TECHO_ALTAS_PREMIO_DIA } from "./config";
 import { usdcTexto } from "./cobros";
 import type { Cupos } from "./cupos";
 import type { Autoridad } from "./lista-blanca";
 import { type MemoriaDeHorizon, type PedirHorizon, crearMemoria, estaEnHorizon, mirarParaPagar } from "./pagos-horizon";
-import { type FormaDePago, type PagoLeido, PUESTO_MAXIMO, firmasDelPago, leerPago, ventanaDelPago } from "./pagos-lista";
+import { type FormaDePago, type PagoLeido, PUESTO_MAXIMO, type SalidaDePago, firmasDelPago, leerPago, ventanaDelPago } from "./pagos-lista";
 import {
   AJUSTE_ALTAS_PREMIO_DIA,
   AJUSTES_DE_PAUSA,
@@ -222,8 +222,8 @@ export class PorteroDePagos {
       return "modo";
     }
     const sinLlave = this.d.firmante === null || this.d.cuentaPatrocinadora === null || !this.d.uso.disponible();
-    // Las dos formas cobran su costo: sin la cuenta de cobros o sin el costo no se paga ninguna.
-    const sinCosto = cfg.cuentaCobros === null || cfg.costoRetiro === null;
+    // Las dos formas cobran su costo: sin la cuenta de cobros o sin el suyo no se pagan.
+    const sinCosto = cfg.cuentaCobros === null || this.costoDe(forma) === null;
     const sinLaForma = sinCosto || (forma === "premio" && cfg.contractId === null);
     return sinLlave || sinLaForma ? "config" : null;
   }
@@ -237,6 +237,11 @@ export class PorteroDePagos {
     return limitesDePagos(this.d.cfg, (clave) => this.d.cupos.ajuste(clave));
   }
 
+  /** El costo de esta forma, el que manda ahora. */
+  private costoDe(forma: FormaDePago): CostoRetiro | null {
+    return forma === "premio" ? this.d.cfg.costoPremio : this.d.cfg.costoRetiro;
+  }
+
   /** Lo que el lector de pagos necesita saber de nuestra configuración. */
   private reglas(forma: FormaDePago) {
     const cfg = this.d.cfg;
@@ -245,7 +250,8 @@ export class PorteroDePagos {
       passphrase: cfg.passphrase,
       forma,
       cuentaCobros: cfg.cuentaCobros,
-      costo: cfg.costoRetiro?.monto ?? null,
+      costo: this.costoDe(forma)?.monto ?? null,
+      costoAntes: cfg.costoAntes?.monto ?? null,
       cuentasDelPortero: delPortero.filter((c): c is string => c !== null),
     };
   }
@@ -445,6 +451,7 @@ export class PorteroDePagos {
       this.alQuedarEnElAire();
       this.purgarSinCaerse(ahora);
       this.registrar("pago-reservado", { forma, hash: corto(pago.hash), estimado: this.oferta(pago) });
+      this.anotarElDeAntes(pago);
     } else {
       // Mientras esperábamos a la red, otro pedido del mismo hash lo reservó y hasta pudo cerrarlo.
       const actual = d.uso.buscar(pago.hash);
@@ -481,8 +488,18 @@ export class PorteroDePagos {
         premio === null
           ? null
           : { contrato: this.d.cfg.contractId as string, sorteo: premio.sorteo, puesto: premio.puesto, destino: premio.destino, ganadores },
-      costo: this.d.cfg.costoRetiro?.monto ?? null,
+      // El que trae este pago, que ya pasó por la regla: mientras dura un cambio puede ser el de ahora o el de antes.
+      costo: Number((pago.salidas[1] as SalidaDePago).monto),
     };
+  }
+
+  /** Anota un pago que trajo el costo de antes: cuando pasan los días sin ninguno, ya no quedan páginas viejas y se puede sacar. */
+  private anotarElDeAntes(pago: PagoLeido): void {
+    const { costoAntes } = this.d.cfg;
+    const monto = Number((pago.salidas[1] as SalidaDePago).monto);
+    if (costoAntes !== null && monto === costoAntes.monto && monto !== this.costoDe(pago.forma)?.monto) {
+      this.registrar("pago-con-el-costo-de-antes", { forma: pago.forma });
+    }
   }
 
   /** Las firmas del sobre contra los firmantes y el umbral de la cuenta, leídos de la red. Una respuesta si no valen, o null. */
@@ -925,6 +942,10 @@ export class PorteroDePagos {
    *
    * `costoPremio` es el costo que lleva el pago de un premio. Lo trae solo este portero: el de antes pagaba el premio sin costo, y
    * un sitio que no lo ve no pide la firma de un premio con costo que ese portero rechazaría.
+   *
+   * Mientras dura un cambio (`COSTO_RETIRO_ANTES`), esos dos campos dicen el de antes: una página abierta desde antes compara con
+   * ellos el suyo, y con otro número no dejaría pagar. El sitio nuevo lee `costos`, que trae los que se aceptan en cada forma, con
+   * el de ahora primero. Sin cambio, `costos` no viaja.
    */
   cupoDe(cuenta: string): Cuerpo | null {
     const cfg = this.d.cfg;
@@ -932,14 +953,18 @@ export class PorteroDePagos {
       return null;
     }
     const enCurso = this.d.uso.disponible() ? this.d.uso.enElAireDe(cuenta) : null;
-    const costo = cfg.costoRetiro ? { usdc: cfg.costoRetiro.usdc, monto: cfg.costoRetiro.monto } : null;
+    const antes = copiaDe(cfg.costoAntes);
+    const premio = cfg.pagosPremio ? copiaDe(cfg.costoPremio) : null;
+    const retiro = cfg.retiros ? copiaDe(cfg.costoRetiro) : null;
+    const aceptados = (suyo: CostoRetiro | null): (CostoRetiro | null)[] => (suyo === null ? [] : [suyo, antes]);
     return {
       premio: this.atiende("premio"),
       retiro: this.atiende("retiro"),
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si se atendería ahora.
       altaPremio: false,
-      costoRetiro: cfg.retiros ? costo : null,
-      costoPremio: cfg.pagosPremio ? costo : null,
+      costoRetiro: retiro && (antes ?? retiro),
+      costoPremio: premio && (antes ?? premio),
+      ...(antes ? { costos: { premio: aceptados(premio), retiro: aceptados(retiro) } } : {}),
       enCurso: enCurso ? { hash: enCurso.hash, forma: enCurso.forma, vence: enCurso.vence } : null,
     };
   }
@@ -963,10 +988,10 @@ export class PorteroDePagos {
     }
     const lim = this.limites();
     const cobrado = costos(ahora - DIA_MS);
-    const costo = cfg.costoRetiro ? { usdc: cfg.costoRetiro.usdc, monto: cfg.costoRetiro.monto } : null;
     return {
-      premio: { prendido: cfg.pagosPremio, pausado: pausas.premio, ...r.premio, costo },
-      retiro: { prendido: cfg.retiros, pausado: pausas.retiro, ...r.retiro, costo },
+      premio: { prendido: cfg.pagosPremio, pausado: pausas.premio, ...r.premio, costo: copiaDe(cfg.costoPremio) },
+      retiro: { prendido: cfg.retiros, pausado: pausas.retiro, ...r.retiro, costo: copiaDe(cfg.costoRetiro) },
+      ...(cfg.costoAntes ? { costoDeAntes: copiaDe(cfg.costoAntes) } : {}),
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si está prendida y cuántas se dieron.
       altaPremio: { prendido: false, pausado: pausas.altaPremio, hoy: 0 },
       gasto24h: r.gasto24h,
@@ -980,6 +1005,11 @@ export class PorteroDePagos {
 }
 
 // ---------- fuera de la clase, para probarlo sin el objeto de Cloudflare ----------
+
+/** Un costo para una respuesta, copiado: lo de la configuración no sale nunca por referencia. */
+function copiaDe(c: CostoRetiro | null): CostoRetiro | null {
+  return c === null ? null : { usdc: c.usdc, monto: c.monto };
+}
 
 /** Una parte de lo que hace la alarma: los sellos o los pagos. */
 export interface ParteDeAlarma {

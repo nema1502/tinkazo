@@ -40,6 +40,11 @@ export interface PagosDelPortero {
    * sin costo, no lo trae. Sin él no se pide la firma de un premio.
    */
   costoPremio: bigint | null;
+  /**
+   * Los costos que acepta en cada forma, con el de ahora primero. Solo viene mientras dura un cambio de costos: entonces los dos
+   * campos de arriba dicen el de antes, que es el que comparan las páginas abiertas desde antes (`costo-vigente.ts`).
+   */
+  costos?: Readonly<Record<FormaDelPago, readonly bigint[]>>;
   /** El pago de esta cuenta que sigue en el aire, si hay uno: su hash, su forma y hasta cuándo puede entrar (segundos). */
   enCurso: { hash: string; forma: FormaDelPago; vence: number } | null;
 }
@@ -57,6 +62,18 @@ function costoDelCupo(x: unknown): bigint | null | undefined {
   if (!esObjeto(x)) return undefined;
   const monto = x.monto;
   return typeof monto === "number" && Number.isSafeInteger(monto) && monto > 0 ? BigInt(monto) : undefined;
+}
+
+/** Los costos que acepta en cada forma. `undefined` si no se entienden: ante la duda no se pide ninguna firma. */
+function costosDelCupo(x: unknown): Record<FormaDelPago, bigint[]> | undefined {
+  if (!esObjeto(x) || !Array.isArray(x.premio) || !Array.isArray(x.retiro)) return undefined;
+  const leer = (lista: unknown[]): bigint[] | undefined => {
+    const montos = lista.map(costoDelCupo).filter((m) => typeof m === "bigint");
+    return montos.length === lista.length ? montos : undefined;
+  };
+  const premio = leer(x.premio);
+  const retiro = leer(x.retiro);
+  return premio && retiro ? { premio, retiro } : undefined;
 }
 
 /** El pago en el aire que dice el portero: `null` si no hay. `undefined` si no se entiende. */
@@ -82,7 +99,10 @@ export function leerPagosDelCupo(estado: number, cuerpo: unknown): LecturaDePago
   const costoPremio = p.costoPremio === undefined ? null : costoDelCupo(p.costoPremio);
   const enCurso = enCursoDelCupo(p.enCurso);
   if (costoRetiro === undefined || costoPremio === undefined || enCurso === undefined) return { tipo: "sin-pagos" };
-  return { tipo: "pagos", pagos: { premio: p.premio, retiro: p.retiro, costoRetiro, costoPremio, enCurso } };
+  const pagos: PagosDelPortero = { premio: p.premio, retiro: p.retiro, costoRetiro, costoPremio, enCurso };
+  if (p.costos === undefined) return { tipo: "pagos", pagos };
+  const costos = costosDelCupo(p.costos);
+  return costos === undefined ? { tipo: "sin-pagos" } : { tipo: "pagos", pagos: { ...pagos, costos } };
 }
 
 /** Pregunta a `/cupo` por los pagos de esta cuenta, sin guardar nada: cada firma vuelve a preguntar. */

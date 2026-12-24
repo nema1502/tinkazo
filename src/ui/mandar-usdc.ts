@@ -16,7 +16,9 @@ import {
   motivoContraElRetiro,
   notaParecidaAUnaOrden,
 } from "../stellar/pagos-regla";
-import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro, minimoDelRetiro, montoEnTexto } from "../stellar/retiro-config";
+import { costoQueAtiende } from "../stellar/costo-vigente";
+import { costosDelBuild } from "../stellar/costos-config";
+import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro, minimoDelRetiro, montoEnTexto } from "../stellar/retiro-config";
 import { type CuentaMirada, type LecturaDeCuenta, mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
@@ -354,19 +356,22 @@ let enviosSinTerminar = 0;
 
 /**
  * El costo del retiro que rige para la cuenta `origen`, sacado de la configuración del build y nunca de la pantalla: solo
- * para una cuenta de Google con sesión en la red principal y con el costo configurado. Si no, `null`.
+ * para una cuenta de Google con sesión en la red principal y con el costo configurado. Si no, `null`. Mientras dura un cambio la
+ * configuración trae dos y `elegir` dice cuál: al abrir la ventana, el que acepta el servicio, y al mandar, el que ya se mostró.
  */
-async function costoQueRige(origen: string): Promise<CostoDelRetiro | null> {
+async function costoQueRige(origen: string, elegir: (costos: readonly bigint[]) => Promise<bigint | null>): Promise<CostoDelRetiro | null> {
   // Sin costo configurado, o fuera de la red principal, no se cobra nada y ni se miran las billeteras.
   if (network.name !== "mainnet") return null;
   const entorno = entornoDelBuild();
-  const stroops = costoDelRetiro(entorno);
+  const costos = costosDelBuild(entorno, "retiro");
   const cuenta = cuentaDelRetiro(entorno);
-  if (stroops === null || cuenta === null) return null;
+  if (costos.length === 0 || cuenta === null) return null;
   const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
   const w = activeWallet();
   // Con una billetera propia, nunca costo: el retiro de esa billetera no pasa por Tinkazo.
-  return w?.address === origen && submitsItself(w) ? { stroops, destino: cuenta } : null;
+  if (w?.address !== origen || !submitsItself(w)) return null;
+  const stroops = await elegir(costos);
+  return stroops === null ? null : { stroops, destino: cuenta };
 }
 
 /** ¿Dos costos son el mismo? Los dos ninguno, o el mismo monto a la misma cuenta. */
@@ -380,7 +385,7 @@ export function depsDelSitio(): DepsDeMandar {
     red: network.name,
     mirar,
     preparar: (d) => prepararEnvio(d, mirar),
-    costo: (origen) => costoQueRige(origen),
+    costo: (origen) => costoQueRige(origen, () => costoQueAtiende(entornoDelBuild(), "retiro", origen)),
     huella: async (xdr) => (await (await import("../stellar/cofirma-regla")).leerLaArmada(xdr, passphraseDe(network.name)))?.hash ?? null,
     yaMandado: async (b) => (await import("../stellar/pagos-mandados")).buscarMandado({ red: network.name, ...b }),
     async ocupada() {
@@ -404,7 +409,7 @@ export function depsDelSitio(): DepsDeMandar {
       // El costo que vale es el de la configuración, no el que diga la ventana: unos datos sin costo, con otro costo o
       // con costo para una billetera propia no se firman. Pagar a la propia cuenta del costo no lo cobra. Con costo, lo
       // armado tiene que ser exactamente el retiro pedido: si no, no se firma.
-      const rige = await costoQueRige(origen);
+      const rige = await costoQueRige(origen, async (costos) => costos.find((c) => c === datos?.costo?.stroops) ?? costos[0] ?? null);
       if (rige !== null || datos?.costo) {
         if (!datos || datos.origen !== origen) return "no-salio";
         const costo = rige !== null && datos.destino !== rige.destino ? rige : null;

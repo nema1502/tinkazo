@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { vi } from "vitest";
+import { costoDelRetiroTexto } from "../costo-del-retiro";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
 import type { LecturaDelCelular } from "../stellar/wallet-pollar";
 import { montarCelular, type DepsDelCelular, type EstadoPropio, type EstadoPublico } from "./celular";
@@ -95,7 +96,7 @@ export async function prepararCelular(cambios: Partial<DepsDelCelular> = {}, rel
     resultado: async () => ({ ganadoras: [CUENTA], comprobante: "/verificar.html?demo=1" }),
     recibir: () => undefined,
     salir: async () => undefined,
-    costoDelRetiro: () => "0,50",
+    costoDelRetiro: () => costoDelRetiroTexto("es") ?? "0,50",
     enlace: () => "https://tinkazo.app/participar.html?demo=campana",
     cada: (f, ms) => {
       callbacks.set(ms, f);

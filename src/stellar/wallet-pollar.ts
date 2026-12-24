@@ -6,7 +6,9 @@ import { PUERTA_DEL_PREMIO_EN, modoDeRampa, pagarConGoogle, votoPorContenido } f
 import type { DesenlaceDelPago, FormaDelPago } from "./pago-portero";
 import type { NotaDelPago, PagoArmado } from "./pagos-regla";
 import { configDelPortero } from "./patrocinio-config";
-import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
+import { aceptaElCosto } from "./costo-vigente";
+import { costosDelBuild } from "./costos-config";
+import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, cuentaDelRetiro } from "./retiro-config";
 import { entornoDelBuild } from "./venta-piloto";
 import { errorKey, esDeRed } from "./errores";
 import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, VOTO_EN_VUELO_MS, relojDelNavegador } from "./activacion-intento";
@@ -1356,6 +1358,15 @@ export const SEGUIR_EL_PAGO_MS = 45_000;
 type PagoConLaCuenta =
   | { forma: "premio"; xdr: string; pedido: PedidoDelPremioConLaCuenta }
   | { forma: "retiro"; xdr: string; pedido: PedidoDeRetiro };
+
+/**
+ * El costo con que se revisa lo armado: siempre uno de la configuración del build. Mientras dura un cambio hay dos (`costos-config.ts`),
+ * y es el que la ventana mostró y puso en el segundo pago. Con cualquier otro monto vale el de ahora, y la regla lo rechaza.
+ */
+function costoDeLoArmado(forma: FormaDelPago, leido: PagoArmado | null): bigint | null {
+  const costos = costosDelBuild(entornoDelBuild(), forma);
+  return costos.find((c) => c === leido?.operaciones[1]?.monto) ?? costos[0] ?? null;
+}
 
 /** Ahora no se puede pagar desde la cuenta: no se firmó nada. El motivo va a la consola, con palabras fijas. */
 function ahoraNo(motivo: string): ResultadoDelRetiro {
@@ -3330,10 +3341,10 @@ class PollarWallet implements SubmittingWallet {
     const enVuelo = leerMarcaDeLaCuenta(marca);
     if (enVuelo !== null && enVuelo > ahora()) return this.#volverAMirar(marca);
     const [regla, cofirma, portero] = await Promise.all([import("./pagos-regla"), import("./cofirma-regla"), import("./pago-portero")]);
-    const deLaRegla = this.#reglaDelPago(regla, p, cuenta);
-    if ("no" in deLaRegla) return deLaRegla.no;
     const passphrase = network.networkPassphrase;
     const leido = await regla.leerPagoArmado(p.xdr, passphrase);
+    const deLaRegla = this.#reglaDelPago(regla, p, cuenta, costoDeLoArmado(p.forma, leido));
+    if ("no" in deLaRegla) return deLaRegla.no;
     const motivo = deLaRegla.revisar(leido, ahora());
     if (motivo !== null || !leido?.vence) return porLaRegla(motivo ?? "sin vencimiento");
     const armada = await cofirma.leerLaArmada(p.xdr, passphrase);
@@ -3364,8 +3375,8 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * La regla de este pago, con lo que rige por configuración. Las dos formas cobran el mismo costo, a la misma cuenta, y sin
-   * ellos no hay pago: el servicio de comisiones no paga ninguna forma sin su costo. Del premio: la cuenta del pedido es la de
+   * La regla de este pago, con lo que rige por configuración. Cada forma cobra su costo (`stroops`, de `costoDeLoArmado`), a la misma
+   * cuenta, y sin ellos no hay pago: el servicio de comisiones no paga ninguna forma sin su costo. Del premio: la cuenta del pedido es la de
    * la sesión, el destino no es la cuenta de cobros, el premio es de 1 dólar digital o más (lo menos que llega con un envío,
    * como en una campaña) y lo armado es el premio entero y después el costo. Del retiro: el destino no es la cuenta de cobros,
    * llega al menos 1 dólar digital y, sin nota pedida, lleva la nota fija del retiro.
@@ -3374,10 +3385,10 @@ class PollarWallet implements SubmittingWallet {
     regla: typeof import("./pagos-regla"),
     p: PagoConLaCuenta,
     cuenta: string,
+    stroops: bigint | null,
   ): { revisar: (leido: PagoArmado | null, ahora: number) => string | null; costo: bigint | null } | { no: ResultadoDelRetiro } {
     const entorno = entornoDelBuild();
     const cobros = cuentaDelRetiro(entorno);
-    const stroops = costoDelRetiro(entorno);
     if (p.forma === "premio") {
       const { destino, monto, nota } = p.pedido;
       if (p.pedido.cuenta !== cuenta) return { no: porLaRegla("otra cuenta") };
@@ -3418,8 +3429,7 @@ class PollarWallet implements SubmittingWallet {
     if (lectura.tipo === "sin-pagos") return ahoraNo("el servicio no atiende pagos");
     const { pagos } = lectura;
     if (!pagos[forma]) return ahoraNo("el servicio no atiende esta forma");
-    if (forma === "retiro" && pagos.costoRetiro !== costo) return ahoraNo("otro costo del retiro");
-    if (forma === "premio" && pagos.costoPremio !== costo) return ahoraNo("otro costo del premio");
+    if (!aceptaElCosto(pagos, forma, costo)) return ahoraNo(`otro costo del ${forma}`);
     if (pagos.enCurso !== null) {
       const e = await portero.estadoEnLaRed("mainnet", pagos.enCurso.hash);
       if (e !== "entro" && e !== "fallo") return ahoraNo("otro pago en camino");

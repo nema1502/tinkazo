@@ -1,4 +1,9 @@
+import { dolaresEnTexto, porcentajeEnTexto } from "../campana/comision-cuenta";
 import { getLang, type Textos } from "../idioma";
+import { comisionDelBuild } from "../stellar/comision-config";
+import { costoDelPremio, hayCostoDelPremio, montoConMoneda } from "../stellar/costos-config";
+import { costoDelRetiro } from "../stellar/retiro-config";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import { deEncima } from "./portada";
 
 /**
@@ -194,6 +199,29 @@ export const FRASES_DEL_COSTO: Readonly<Record<string, string>> = {
   "Retirar cuesta 50 centavos.": "Sacar custa 50 centavos.",
 };
 
+/**
+ * Las dos frases que dicen los costos cuando mandar un premio tiene el suyo, con los números de la configuración: los mismos que arma
+ * la respuesta en español (`costo-del-retiro-portada.ts`). Sin un costo propio para el premio, ninguna, y valen las de arriba.
+ */
+export function frasesDeLosDosCostos(env: Record<string, unknown>): Record<string, string> {
+  const retiro = costoDelRetiro(env);
+  const premio = costoDelPremio(env);
+  if (!hayCostoDelPremio(env) || retiro === null || premio === null) return {};
+  const r = montoConMoneda(retiro, "es");
+  const p = montoConMoneda(premio, "es");
+  const c = comisionDelBuild(env);
+  const minimo = c === null ? "" : dolaresEnTexto(c.minimo, "es");
+  return {
+    [`Retirar cuesta ${r}.`]: `Sacar custa ${r}.`,
+    ...(c === null
+      ? {}
+      : {
+          [`Si tu empresa sortea premios en dólares digitales, paga ${porcentajeEnTexto(c.pb, "es")} de los premios, con un mínimo de ${minimo} dólares digitales, y ${p} por cada premio que se manda desde Tinkazo a quien gana.`]:
+            `Se a sua empresa sorteia prêmios em dólares digitais, paga ${porcentajeEnTexto(c.pb, "en")} dos prêmios, com um mínimo de ${minimo} dólares digitais, e ${p} por prêmio enviado pelo Tinkazo a quem ganha.`,
+        }),
+  };
+}
+
 /** Cada frase por su traducción, o `null` si falta la de alguna. Un punto adentro de un número no corta la frase. */
 export function porFrases(es: string, frases: Readonly<Record<string, string>>): string | null {
   // Sin mirar hacia atrás en la expresión ni `Object.hasOwn`: los Safari viejos no los traen y este archivo no cargaría.
@@ -205,8 +233,8 @@ export function porFrases(es: string, frases: Readonly<Record<string, string>>):
 }
 
 /** Los textos en portugués para la página, con la respuesta del costo si se puede decir entera. */
-export function textosPt(es: Textos): Textos {
-  const costo = typeof es.faq3a === "string" ? porFrases(es.faq3a, FRASES_DEL_COSTO) : null;
+export function textosPt(es: Textos, env: Record<string, unknown> = entornoDelBuild()): Textos {
+  const costo = typeof es.faq3a === "string" ? porFrases(es.faq3a, { ...FRASES_DEL_COSTO, ...frasesDeLosDosCostos(env) }) : null;
   return costo === null ? PT : { ...PT, faq3a: costo };
 }
 

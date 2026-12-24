@@ -1278,6 +1278,107 @@ describe("la bitácora", () => {
   });
 });
 
+// ---------- mandar un premio y retirar, cada uno con su costo ----------
+
+describe("cada forma con su costo", () => {
+  /** Dos costos de ejemplo y el de antes, que mientras dura el cambio vale en las dos formas. */
+  const DOS = { COSTO_PREMIO: "1.20", COSTO_RETIRO: "0.30" };
+  const CAMBIO = { ...DOS, COSTO_RETIRO_ANTES: "0.50" };
+  type Forma = "premio" | "retiro";
+  /** Manda un pago de esa forma con ese costo y dice cómo le fue: `ok` o la razón del rechazo. */
+  async function mandar(env: Partial<Env>, forma: Forma, costo: string): Promise<string> {
+    const m = await montar(env);
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    const t = forma === "premio" ? premio(org, { costo }) : retiro(org, { costo });
+    const r = await m.p.procesar(forma, t.xdr);
+    if (r.estado !== 200) {
+      expect(m.red.enviados).toHaveLength(0);
+      return `${String(r.cuerpo.razon)}/${String(r.cuerpo.detalle)}`;
+    }
+    // Lo guardado es lo que ese pago trajo: con eso la cuenta de cobros lo reconoce, y con otro monto no.
+    const pagado = Math.round(Number(costo) * 1e7);
+    expect(m.uso.costoDeRetiro([t.hash], org.publicKey(), pagado)).toBe(true);
+    expect(m.uso.costoDeRetiro([t.hash], org.publicKey(), pagado + 1)).toBe(false);
+    return "ok";
+  }
+
+  it.each<[string, Partial<Env>, Forma, string, string]>([
+    ["el premio con el suyo", DOS, "premio", "1.2000000", "ok"],
+    ["el retiro con el suyo", DOS, "retiro", "0.3000000", "ok"],
+    ["(ataque) un premio con el costo del retiro", DOS, "premio", "0.3000000", "costo-monto/segunda"],
+    ["un retiro con el costo del premio", DOS, "retiro", "1.2000000", "costo-monto/segunda"],
+    ["(ataque) un premio con el de antes, cuando ya se sacó", DOS, "premio", "0.5000000", "costo-monto/segunda"],
+    ["(ataque) un retiro con el de antes, cuando ya se sacó", DOS, "retiro", "0.5000000", "costo-monto/segunda"],
+    ["en el cambio, el premio con el suyo", CAMBIO, "premio", "1.2000000", "ok"],
+    ["en el cambio, el premio con el de antes", CAMBIO, "premio", "0.5000000", "ok"],
+    ["en el cambio, el retiro con el suyo", CAMBIO, "retiro", "0.3000000", "ok"],
+    ["en el cambio, el retiro con el de antes", CAMBIO, "retiro", "0.5000000", "ok"],
+    ["(ataque) en el cambio, un premio con el costo del retiro", CAMBIO, "premio", "0.3000000", "costo-monto/segunda"],
+    ["(ataque) en el cambio, uno del medio en el retiro", CAMBIO, "retiro", "0.4000000", "costo-monto/segunda"],
+    ["(ataque) en el cambio, uno del medio en el premio", CAMBIO, "premio", "0.8000000", "costo-monto/segunda"],
+    ["(ataque) en el cambio, el de antes con un decimal de menos", CAMBIO, "retiro", "0.4999999", "costo-monto/segunda"],
+    ["(ataque) en el cambio, el de ahora con un decimal de más", CAMBIO, "retiro", "0.3000001", "costo-monto/segunda"],
+  ])("%s", async (_nombre, env, forma, costo, sale) => {
+    expect(await mandar(env, forma, costo)).toBe(sale);
+  });
+
+  it("cada pago con el de antes se anota, para saber cuándo ya no lo usa nadie", async () => {
+    const conAntes = await montar(CAMBIO);
+    const org = delLibro(conAntes);
+    await conAntes.p.procesar("retiro", retiro(org, { costo: "0.5000000" }).xdr);
+    expect(conAntes.registros).toContainEqual(["pago-con-el-costo-de-antes", { forma: "retiro" }]);
+    const conElNuevo = await montar(CAMBIO);
+    await conElNuevo.p.procesar("retiro", retiro(delLibro(conElNuevo), { costo: "0.3000000" }).xdr);
+    expect(conElNuevo.registros.map(([e]) => e)).not.toContain("pago-con-el-costo-de-antes");
+  });
+
+  it("en el cambio, los campos de siempre dicen el de antes y el campo nuevo dice los que se aceptan", async () => {
+    const m = await montar(CAMBIO);
+    const antes = { usdc: "0.50", monto: 5_000_000 };
+    expect(m.p.cupoDe(Keypair.random().publicKey())).toEqual({
+      premio: true,
+      retiro: true,
+      altaPremio: false,
+      costoRetiro: antes,
+      costoPremio: antes,
+      costos: { premio: [{ usdc: "1.20", monto: 12_000_000 }, antes], retiro: [{ usdc: "0.30", monto: 3_000_000 }, antes] },
+      enCurso: null,
+    });
+    const soloRetiro = await montar({ ...CAMBIO, PAGOS_PREMIO: "0" });
+    expect(soloRetiro.p.cupoDe(Keypair.random().publicKey())).toMatchObject({ costoPremio: null, costos: { premio: [] } });
+  });
+
+  it("sin el de antes, cada campo dice lo suyo y no hay campo nuevo", async () => {
+    const m = await montar(DOS);
+    const bloque = m.p.cupoDe(Keypair.random().publicKey());
+    expect(bloque).toMatchObject({ costoRetiro: { usdc: "0.30", monto: 3_000_000 }, costoPremio: { usdc: "1.20", monto: 12_000_000 } });
+    expect(bloque).not.toHaveProperty("costos");
+  });
+
+  it("el estado dice el costo de cada forma, y el de antes solo mientras se acepta", async () => {
+    const cero = () => ({ cuantos: 0, monto: 0 });
+    const bloque = (await montar(CAMBIO)).p.resumenDeEstado(T0, cero);
+    expect(bloque).toMatchObject({ premio: { costo: { usdc: "1.20" } }, retiro: { costo: { usdc: "0.30" } }, costoDeAntes: { usdc: "0.50", monto: 5_000_000 } });
+    expect((await montar(DOS)).p.resumenDeEstado(T0, cero)).not.toHaveProperty("costoDeAntes");
+  });
+
+  it("con las dos nuevas sin definir, vacías o con un espacio, contesta y acepta lo mismo que siempre", async () => {
+    const cuenta = Keypair.random().publicKey();
+    const deSiempre = await montar();
+    for (const v of ["", " "]) {
+      const env = { COSTO_PREMIO: v, COSTO_RETIRO_ANTES: v };
+      const m = await montar(env);
+      expect(JSON.stringify(m.p.cupoDe(cuenta))).toBe(JSON.stringify(deSiempre.p.cupoDe(cuenta)));
+      expect(JSON.stringify(m.p.resumenDeEstado(T0, () => ({ cuantos: 0, monto: 0 })))).toBe(JSON.stringify(deSiempre.p.resumenDeEstado(T0, () => ({ cuantos: 0, monto: 0 }))));
+      for (const forma of ["premio", "retiro"] as const) {
+        expect(await mandar(env, forma, "0.5000000")).toBe("ok");
+        expect(await mandar(env, forma, "0.4900000")).toBe("costo-monto/segunda");
+      }
+    }
+  });
+});
+
 // ---------- lo que se ve de afuera ----------
 
 describe("el bloque pagos de /cupo", () => {

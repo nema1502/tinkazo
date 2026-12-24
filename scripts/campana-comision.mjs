@@ -201,7 +201,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
     informe.comprobaciones.servicio =
       l.tipo === "sin-respuesta"
         ? { estado: "sin-mirar" }
-        : l.tipo === "pagos" && l.pagos.retiro && l.pagos.costoRetiro === c.costo
+        : l.tipo === "pagos" && l.pagos.retiro && (l.pagos.costos?.retiro ?? [l.pagos.costoRetiro]).includes(c.costo)
           ? { estado: "atiende" }
           : { estado: "no-atiende" };
   }

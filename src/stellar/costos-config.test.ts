@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
+import { comisionDelBuild } from "./comision-config";
+import { costoDeAntes, costoDelPremio, costosDelBuild, costosDelPortero, hayCostoDelPremio, montoConMoneda, problemasDeLosDosCostos } from "./costos-config";
+
+/** Los dos costos del sitio y lo que exige el build. Los números son un ejemplo. */
+const HOY = { VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1) };
+const NUEVO = { VITE_RETIRO_COSTO: "0.30", VITE_RETIRO_CUENTA: cuentaDePrueba(1), VITE_PREMIO_COSTO: "1.20", VITE_RETIRO_COSTO_ANTES: "0.50" };
+const VACIAS = [undefined, "", " "];
+
+describe("los costos del sitio", () => {
+  it("con las dos nuevas sin definir, vacías o con un espacio, mandar un premio cuesta lo que retirar y hay uno solo", () => {
+    for (const v of VACIAS) {
+      const env = { ...HOY, VITE_PREMIO_COSTO: v, VITE_RETIRO_COSTO_ANTES: v };
+      expect(hayCostoDelPremio(env)).toBe(false);
+      expect(costoDelPremio(env)).toBe(5_000_000n);
+      expect(costoDeAntes(env)).toBeNull();
+      for (const forma of ["premio", "retiro"] as const) expect(costosDelBuild(env, forma)).toEqual([5_000_000n]);
+    }
+  });
+
+  it("con las dos, cada forma tiene el suyo y después el de antes", () => {
+    expect(costosDelBuild(NUEVO, "premio")).toEqual([12_000_000n, 5_000_000n]);
+    expect(costosDelBuild(NUEVO, "retiro")).toEqual([3_000_000n, 5_000_000n]);
+    expect(costosDelBuild({ ...NUEVO, VITE_RETIRO_COSTO_ANTES: "0.30" }, "retiro")).toEqual([3_000_000n]);
+  });
+
+  it("sin la cuenta o sin el costo del retiro no se cobra nada, y un costo del premio mal escrito no cobra otro", () => {
+    for (const env of [{ ...NUEVO, VITE_RETIRO_CUENTA: "" }, { ...NUEVO, VITE_RETIRO_COSTO: "" }]) {
+      expect(costosDelBuild(env, "premio")).toEqual([]);
+      expect(costosDelBuild(env, "retiro")).toEqual([]);
+      expect(hayCostoDelPremio(env)).toBe(false);
+    }
+    for (const mal of ["1,20", "0", "6", "x"]) expect(costosDelBuild({ ...NUEVO, VITE_PREMIO_COSTO: mal }, "premio"), mal).toEqual([]);
+  });
+
+  it("el cobro de una campaña lleva las dos claves nuevas solo si cambian algo", () => {
+    const comision = { VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
+    expect(comisionDelBuild({ ...HOY, ...comision })).toEqual({ pb: 200n, minimo: 15_000_000n, cuenta: cuentaDePrueba(2), costo: 5_000_000n, cobros: cuentaDePrueba(1) });
+    expect(comisionDelBuild({ ...NUEVO, ...comision })).toMatchObject({ costo: 3_000_000n, costoPremio: 12_000_000n, costoAntes: 5_000_000n });
+  });
+
+  it("el monto se dice con su moneda, con coma en español y punto en inglés", () => {
+    expect(montoConMoneda(12_000_000n, "es")).toBe("US$ 1,20");
+    expect(montoConMoneda(3_000_000n, "en")).toBe("US$ 0.30");
+  });
+});
+
+describe("lo que acepta el portero", () => {
+  it("lee sus tres variables con la misma regla", () => {
+    expect(costosDelPortero({ COSTO_RETIRO: "0.50" })).toEqual({ retiro: [5_000_000n], premio: [5_000_000n] });
+    expect(costosDelPortero({ COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20", COSTO_RETIRO_ANTES: "0.50" })).toEqual({ retiro: [3_000_000n, 5_000_000n], premio: [12_000_000n, 5_000_000n] });
+    expect(costosDelPortero({ COSTO_RETIRO: "0.30", COSTO_PREMIO: "1,20" })).toEqual({ retiro: [3_000_000n], premio: [] });
+  });
+});
+
+describe("el build", () => {
+  const PORTERO_DE_HOY = { COSTO_RETIRO: "0.50", COSTO_PREMIO: "", COSTO_RETIRO_ANTES: "" };
+  const EN_EL_CAMBIO = { COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20", COSTO_RETIRO_ANTES: "0.50" };
+  const TERMINADO = { ...EN_EL_CAMBIO, COSTO_RETIRO_ANTES: "" };
+
+  it("con todo vacío no mira nada, tampoco un portero que no se pudo leer", () => {
+    for (const v of VACIAS) {
+      const env = { VITE_PREMIO_COSTO: v, VITE_RETIRO_COSTO_ANTES: v };
+      expect(problemasDeLosDosCostos({ ...HOY, ...env }, PORTERO_DE_HOY)).toEqual([]);
+      expect(problemasDeLosDosCostos({ ...HOY, ...env }, null)).toEqual([]);
+      expect(problemasDeLosDosCostos({ ...HOY, VITE_RETIRO_COSTO: "0.70", ...env }, PORTERO_DE_HOY)).toEqual([]);
+    }
+  });
+
+  it("en el cambio salen el sitio de antes y el nuevo", () => {
+    expect(problemasDeLosDosCostos(HOY, EN_EL_CAMBIO)).toEqual([]);
+    expect(problemasDeLosDosCostos(NUEVO, EN_EL_CAMBIO)).toEqual([]);
+    expect(problemasDeLosDosCostos(NUEVO, TERMINADO)).toEqual([]);
+  });
+
+  it("no sale un sitio nuevo sin su portero, ni uno de antes cuando el portero ya sacó ese costo", () => {
+    expect(problemasDeLosDosCostos(NUEVO, PORTERO_DE_HOY)).toHaveLength(2);
+    expect(problemasDeLosDosCostos(HOY, TERMINADO)).toHaveLength(2);
+    expect(problemasDeLosDosCostos(NUEVO, null)).toHaveLength(1);
+  });
+
+  it("frena una mal escrita, o puesta sin el costo del retiro, y nunca escribe los valores", () => {
+    const todos = [
+      problemasDeLosDosCostos({ ...NUEVO, VITE_PREMIO_COSTO: "1,20" }, EN_EL_CAMBIO),
+      problemasDeLosDosCostos({ ...NUEVO, VITE_RETIRO_COSTO_ANTES: "9" }, EN_EL_CAMBIO),
+      problemasDeLosDosCostos({ ...NUEVO, VITE_RETIRO_CUENTA: "" }, EN_EL_CAMBIO),
+    ];
+    for (const p of todos) expect(p).toHaveLength(1);
+    expect(todos.flat().join(" ")).not.toMatch(/1,20|1\.20|0\.50|\b9\b|G[A-Z0-9]{55}/);
+  });
+});

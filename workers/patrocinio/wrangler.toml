@@ -205,10 +205,15 @@ PAGOS_PREMIO = "1"
 RETIROS = "1"
 # Quien organiza deja entrar a su cuenta a quien ganó un puesto de su sorteo, sin cupón y sin sorteos, para que active y cobre.
 ALTAS_PREMIO = "1"
-# Lo que cuesta cada envío, en USDC con punto, de 0,01 a 5: 50 centavos fijos. Es el mismo para el retiro y para el pago de un
-# premio, va en la segunda operación de los dos y manda sobre el del sitio. Vacío o mal escrito, no se prenden ni el retiro ni
-# el premio, y se anota.
+# Lo que cuesta un retiro, en USDC con punto, de 0,01 a 5: 50 centavos fijos. Va en la segunda operación y manda sobre el del
+# sitio. Vacío o mal escrito, no se prende, y se anota.
 COSTO_RETIRO = "0.50"
+# Lo que cuesta mandar un premio, escrito igual. Vacío, lo mismo que el retiro. Mal escrito, el premio no se prende, y se anota.
+COSTO_PREMIO = ""
+# El costo que había antes de cambiarlo, escrito igual. Con valor, se acepta también en las dos formas, para las páginas que siguen
+# abiertas con él, y /cupo lo sigue diciendo en sus campos de siempre. Vacío, vale uno solo por forma. El orden para cambiar un costo y
+# cuándo se vacía están en docs/operacion.md (Cambiar un costo).
+COSTO_RETIRO_ANTES = ""
 # El presupuesto de las comisiones de los pagos en 24 horas, en stroops (2 XLM), aparte del de los sellos. Solo dígitos.
 TOPE_PAGOS_STROOPS = "20000000"
 # Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas (del libro o no).

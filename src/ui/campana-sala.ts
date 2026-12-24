@@ -3927,7 +3927,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!deps.deposito || vista !== "previa" || campana === null || campana.premioEnMano !== undefined || campana.red !== "mainnet" || cm?.bloqueaElAbrir()) return null;
     const cuenta = deps.cuenta();
     if (cuenta === null || (pide !== null && pide !== cuenta)) return null;
-    const total = totalDePremios(campana.premios) + enviosDe(campana, deps.comision?.comision()?.costo ?? 0n);
+    const cobro = deps.comision?.comision();
+    const total = totalDePremios(campana.premios) + enviosDe(campana, cobro?.costoPremio ?? cobro?.costo ?? 0n);
     return { cuenta, total, clave: [cuenta, total.toString(), cm?.estado().tipo ?? ""].join("|") };
   }
 
