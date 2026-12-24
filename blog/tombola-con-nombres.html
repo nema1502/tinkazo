@@ -1,0 +1,267 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/tombola-con-nombres-portada.jpg",
+  "mundo": "bolillas",
+  "desde": ["sorteo-en-clase", "juegos"],
+  "hermanas": ["carrera-con-nombres", "amigo-secreto"],
+  "es": {
+    "titulo": "Tómbola con nombres: papelitos para imprimir o en pantalla",
+    "descripcion": "Pegá los nombres e imprimí los papelitos gratis, en hoja carta o A4. Cómo mezclarlos para que sea justo y, si son muchos, una tómbola virtual con canicas.",
+    "nombre": "Una tómbola con los nombres de tu gente",
+    "resumen": "Papelitos con los nombres para imprimir, cómo mezclarlos bien y cómo hacerlo en pantalla.",
+    "imagen": "/blog/tombola-con-nombres.jpg"
+  },
+  "en": {
+    "ruta": "printable-name-slips",
+    "titulo": "Printable name slips: pick a winner from a hat or on screen",
+    "descripcion": "Paste your names and print free name slips on Letter or A4 paper. How to mix them so it is fair and, for a big group, a 3D marble game for your screen.",
+    "nombre": "Draw names from a hat, the easy way",
+    "resumen": "Printable slips with your names, how to mix them well and how to do it on a screen.",
+    "imagen": "/blog/tombola-con-nombres-en.jpg"
+  }
+}
+</script>
+<style>
+  .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+  /* El Salar, con la bolsa enorme en el medio y los papelitos que saltan. */
+  .to-salar { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: #171126; }
+  .to-salar img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 70%; }
+  .to-salar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(var(--s-velo), .74), rgba(var(--s-velo), 0) 190px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo), .3) 18%, rgba(var(--s-velo), 0) 40%); }
+  .bl-gente.to-tombola { position: relative; min-height: calc(var(--ancho) * 2.6); }
+  .bl-gente > .to-bolsa { position: relative; z-index: 1; width: calc(var(--ancho) * 2); margin: 0 calc(var(--ancho) * -.1) calc(var(--ancho) * -.14); }
+  .to-bolsa .jug { position: relative; z-index: 1; }
+  .to-bolsa .to-salta { position: absolute; left: var(--x); top: var(--y); width: 34%; }
+  .to-salta > svg { width: 100%; height: auto; transform: rotate(var(--g)); }
+  .bl-gente > .to-llama { position: relative; z-index: 2; width: calc(var(--ancho) * 2.3); margin: 0 calc(var(--ancho) * -.55) calc(var(--ancho) * -.24); }
+  .to-llama > svg { width: 100%; height: auto; }
+  .to-espejo { transform: scaleX(-1); }
+  .to-llama > .to-boca { position: absolute; left: 17%; top: 43%; width: 19%; transform: rotate(-24deg); }
+  .bl-mundo > .bl-boton { position: relative; z-index: 2; margin-top: 24px; }
+  @media (max-width: 639px) { .bl-gente > .to-llama { width: calc(var(--ancho) * 2.1); } .bl-gente > .to-mira { display: none; } .bl-gente.to-tombola { margin-left: 8vw; } }
+  @media (max-width: 389px) { .to-bolsa .to-salta.mas { display: none; } .bl-gente.to-tombola { min-height: calc(var(--ancho) * 2.45); } }
+  @media (min-width: 640px) { .bl-gente > .to-bolsa { width: calc(var(--ancho) * 2.3); } .bl-gente.to-tombola { min-height: calc(var(--ancho) * 2.9); } }
+  @media (min-width: 900px) and (max-height: 860px) { .bl-gente > .to-bolsa { width: calc(var(--ancho) * 1.8); } .bl-gente.to-tombola { min-height: calc(var(--ancho) * 2.2); } .bl-gente > .to-llama { width: calc(var(--ancho) * 2); } }
+  /* La hoja que cambia mientras se escribe. */
+  .bl-papelitos label { display: block; margin-top: 20px; color: var(--ink); font-size: 20px; font-weight: 800; line-height: 1.3; }
+  .bl-papelitos textarea { display: block; width: 100%; min-height: 214px; margin-top: 12px; padding: 16px 18px; border: 0; border-radius: 18px; background: var(--field); color: var(--ink); box-shadow: inset 0 4px 0 var(--s-canto-boton); font-family: inherit; font-size: 20px; font-weight: 700; line-height: 1.45; resize: vertical; }
+  .bl-papelitos textarea:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+  .bl-papelitos [data-estado] { display: block; min-height: 1.45em; margin-top: 12px; color: var(--ink2); font-size: 18px; font-weight: 600; line-height: 1.45; }
+  .bl-papelitos .bl-tecla { margin-top: 10px; }
+  .bl-paso.bl-papelitos > canvas { display: block; width: min(100% - 44px, 560px); height: auto; margin: 0 auto 36px; padding: 0; border-radius: 8px; background: #fff; box-shadow: 0 8px 0 #cdbd9f, 0 22px 44px rgba(23, 17, 38, .22); }
+  /* La foto de la hoja, con la llama que se come uno. */
+  .to-foto { min-height: 300px; }
+  .to-lamina { position: absolute; inset: 0; margin: 0; } .to-lamina img { width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; }
+  .to-foto > .to-pillada { position: absolute; right: 0; bottom: -4%; width: 42%; } .to-pillada > .ll-svg, .to-pillada > noscript > .ll-svg { width: 100%; height: auto; }
+  .to-pillada > .to-boca { position: absolute; left: 60%; top: 27.5%; width: 20%; transform: rotate(20deg); }
+  /* Doce pilas, una por mes. */
+  .to-pilas { display: flex; align-items: flex-end; gap: 4px; max-width: 480px; margin-top: 24px; }
+  .to-pilas > span { display: grid; flex: 1; justify-items: center; gap: 6px; }
+  .to-pilas i { width: 100%; height: calc(var(--n) * 6px); border-radius: 3px; background: repeating-linear-gradient(#fff6e9 0 4px, #b9a888 4px 6px); }
+  .to-pilas .dic i { background: repeating-linear-gradient(#ff5cb3 0 4px, #9c1f63 4px 6px); }
+  .to-pilas b { font-size: 21px; font-weight: 900; line-height: 1; } .to-pilas u { color: var(--ink2); font-size: 16px; font-weight: 800; line-height: 1; text-decoration: none; }
+  /* La silueta que espera a la imagen no es la de esta pose: sin ella no asoma nada al lado de quien gana. */
+  .bl-oro .fig > path { display: none; }
+  /* Bolillas en la pantalla grande. */
+  .to-tele { align-items: start; align-content: space-between; padding: 26px 26px 0; }
+  .to-tele .to-pantalla { position: relative; margin: 0; padding: 10px 10px 12px; border-radius: 20px; background: #171126; box-shadow: 0 8px 0 #0b0716; } .to-pantalla img { display: block; width: 100%; height: auto; border-radius: 11px; }
+  .bl-escena.to-tele > svg, .bl-escena.to-tele > noscript > svg { margin-top: -4%; }
+  .to-dos { display: flex; align-items: flex-end; gap: 10px; margin: 20px 0 4px; } .to-dos > * { width: 104px; height: auto; }
+  .bl-dudas li > .to-redonda { grid-row: 1 / span 2; width: 78px; height: 78px; border-radius: 50%; object-fit: cover; }
+  .bl-gente > .to-piso { width: calc(var(--ancho) * .8); }
+  .bl-mundo .to-confeti { position: absolute; inset: 0; z-index: -1; }
+  .to-confeti i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 9px; border-radius: 2px; transform: rotate(var(--g)); }
+  @media (max-width: 899px) { .bl-paso > .to-foto { min-height: 0; aspect-ratio: 3 / 2; } }
+  @media (min-width: 900px) { .bl-paso.bl-papelitos { align-items: center; } .bl-paso.bl-papelitos > canvas { width: calc(100% - 76px); margin: 42px auto 50px; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .bl-gente > .to-bolsa { animation: bl-asoma .7s var(--rebote) both; }
+    .viva .to-bolsa .to-salta { animation: to-salta .9s var(--rebote) calc(.8s + var(--i) * 240ms) both; }
+    .viva .to-llama > .to-boca { animation: to-mastica .42s ease-in-out 1.2s 6; }
+    .bl-escena g { transform-box: fill-box; transform-origin: 50% 50%; }
+    .viva .gira { animation: to-gira 2.6s cubic-bezier(.3, .1, .3, 1) .2s both; }
+    .viva .mano { animation: to-revuelve .5s ease-in-out .2s 5; } .viva .mano.dos { animation-direction: reverse; }
+    .viva .sube { animation: to-sube 1s var(--rebote) .9s both; }
+    .viva .busca { animation: to-busca .4s ease-in-out .1s 3; }
+    .viva .rueda { animation: to-rueda 1.7s var(--llega) calc(var(--i) * 190ms) both; }
+    .viva .to-confeti i { animation: to-papel 2.6s cubic-bezier(.2, .6, .4, 1) calc(var(--i) * 70ms) both; }
+  }
+  @keyframes to-salta { from { opacity: 0; transform: translateY(150%) scale(.4); } }
+  @keyframes to-mastica { 50% { transform: rotate(-12deg) translateY(-6%); } }
+  @keyframes to-gira { from { transform: rotate(-420deg); } }
+  @keyframes to-revuelve { 50% { transform: translate(0, 12%); } }
+  @keyframes to-sube { from { opacity: 0; transform: translateY(110%) scale(.5); } }
+  @keyframes to-busca { 50% { transform: rotate(-3deg); } }
+  @keyframes to-rueda { from { opacity: 0; transform: translateX(-420px) rotate(-900deg); } }
+  @keyframes to-papel { from { opacity: 0; transform: translateY(-46vh) rotate(calc(var(--g) - 400deg)); } 20% { opacity: 1; } }
+  /* Las orejas de la llama, que festeja en el aire, no tocan el texto. */
+  @media (min-width: 640px) and (max-width: 899px) { #final > .bl-gente { padding-top: 64px; } }
+  /* La gente se asoma desde el borde de abajo del dibujo. */
+  .bl-escena.al-borde { align-items: end; }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <div class="to-salar" aria-hidden="true"><picture><source srcset="/juegos/mundo/bolillas-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/bolillas.webp" width="1280" height="720" alt=""></picture></div>
+  <h1>Una tómbola con los nombres de tu gente</h1>
+  <h1 lang="en">Draw names from a hat, the easy way</h1>
+  <p>En papel o en pantalla. Vos ponés los nombres.</p>
+  <p lang="en">On paper or on a screen. You bring the names.</p>
+  <div class="bl-gente to-tombola" aria-hidden="true">
+    <span class="to-mira" style="--i:0"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+    <span class="to-mira" style="--i:1"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span class="to-bolsa">
+      <span class="to-salta mas" style="--x:-10%;--y:-13%;--g:-22deg;--i:0"><dibujo-cosa cual="papelito"></dibujo-cosa></span>
+      <span class="to-salta" style="--x:18%;--y:-31%;--g:9deg;--i:1"><dibujo-cosa cual="papelito"></dibujo-cosa></span>
+      <span class="to-salta" style="--x:50%;--y:-22%;--g:-11deg;--i:2"><dibujo-cosa cual="papelito"></dibujo-cosa></span>
+      <span class="to-salta mas" style="--x:76%;--y:-5%;--g:24deg;--i:3"><dibujo-cosa cual="papelito"></dibujo-cosa></span>
+      <img class="jug" src="/premios/bolsa.webp" width="256" height="256" alt="">
+    </span>
+    <span class="to-llama" style="--i:2"><dibujo-llama pose="espera" class="to-espejo"></dibujo-llama><dibujo-cosa cual="papelito" class="to-boca"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear en pantalla</a><a lang="en">Draw on a screen</a>
+  <a class="bl-boton" href="#papelitos">Imprimir papelitos</a><a lang="en">Print the slips</a>
+</section>
+
+<section class="bl-paso bl-papelitos" id="papelitos" data-papelitos>
+  <div>
+    <h2>Papelitos para imprimir</h2>
+    <h2 lang="en">Printable name slips</h2>
+    <label for="papelitos-nombres">Pegá los nombres, uno en cada renglón</label>
+    <label lang="en">Paste the names, one on each line</label>
+    <textarea id="papelitos-nombres" autocomplete="off" autocapitalize="words" spellcheck="false"></textarea>
+    <div data-estado role="status"></div>
+    <a class="bl-tecla" data-bajar download href="/descargas/papelitos-en-blanco.pdf">Bajar papelitos en blanco</a><a lang="en">Get blank slips</a>
+    <p>Sale en hoja carta y en A4. Nosotros no vemos los nombres.</p>
+    <p lang="en">It prints on Letter and on A4. We never see the names.</p>
+    <p class="bl-dato">¿No tenés impresora? Mandá el archivo por WhatsApp a donde imprimen, o escribilos a mano.</p>
+    <p lang="en">No printer? Send the file to a print shop, or write them by hand.</p>
+  </div>
+  <canvas role="img"></canvas>
+</section>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Cortá, doblá y contá</h2>
+    <h2 lang="en">Cut, fold and count</h2>
+    <p>Todos del mismo tamaño y doblados igual, con el nombre adentro. Contalos: tienen que ser los mismos que en tu lista.</p>
+    <p lang="en">All the same size and folded the same way, with the name inside. Count them: there must be as many as on your list.</p>
+    <p class="bl-dato">Si falta uno, mirá a la llama.</p>
+    <p lang="en">If one is missing, look at the llama.</p>
+  </div>
+  <div class="bl-escena to-foto" data-escena>
+    <figure class="to-lamina"><img src="/blog/papelitos-con-nombres-para-imprimir.webp" srcset="/blog/papelitos-con-nombres-para-imprimir-640.webp 640w, /blog/papelitos-con-nombres-para-imprimir.webp 1200w" sizes="(max-width: 899px) 94vw, 640px" width="1200" height="800" loading="lazy" decoding="async" alt="Una hoja impresa con papelitos con nombres, algunos ya cortados y doblados, al lado de una tijera"></figure>
+    <figure lang="en"><img src="/blog/printable-name-slips.webp" srcset="/blog/printable-name-slips-640.webp 640w, /blog/printable-name-slips.webp 1200w" sizes="(max-width: 899px) 94vw, 640px" width="1200" height="800" loading="lazy" decoding="async" alt="A printed sheet of name slips, some already cut and folded, next to a pair of scissors"></figure>
+    <div class="to-pillada" aria-hidden="true"><dibujo-llama pose="saluda" class="ll-svg"></dibujo-llama><dibujo-cosa cual="papelito" class="to-boca"></dibujo-cosa></div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Mezclalos de verdad</h2>
+    <h2 lang="en">Really mix them</h2>
+    <p>Revolvelos en la mesa con las dos manos, como fichas de dominó. Después, a la bolsa.</p>
+    <p lang="en">Stir them on the table with both hands, like dominoes. Then into the bag.</p>
+    <p>¿Querés una tómbola que gire? Metelos en un balde con tapa y hacelo rodar por el piso.</p>
+    <p lang="en">Want one that spins? Put them in a bucket with a lid and roll it on the floor.</p>
+    <p class="bl-dato">Pasó de verdad. En 1969, para el servicio militar, Estados Unidos sorteó fechas de cumpleaños y las mezcló poco. De los 31 días de diciembre, 26 salieron en la primera mitad. De los 31 de enero, solo 12.</p>
+    <p lang="en">It really happened. In 1969 the United States drew birthdays for military service and did not mix them well. Of the 31 days in December, 26 came out in the first half. Of the 31 in January, only 12.</p>
+    <div class="to-pilas" aria-hidden="true"><span style="--n:12"><b>12</b><i></i><u>E</u><u lang="en">J</u></span><span style="--n:12"><i></i><u>F</u></span><span style="--n:10"><i></i><u>M</u></span><span style="--n:11"><i></i><u>A</u></span><span style="--n:14"><i></i><u>M</u></span><span style="--n:14"><i></i><u>J</u></span><span style="--n:14"><i></i><u>J</u></span><span style="--n:19"><i></i><u>A</u></span><span style="--n:17"><i></i><u>S</u></span><span style="--n:13"><i></i><u>O</u></span><span style="--n:21"><i></i><u>N</u></span><span class="dic" style="--n:26"><b>26</b><i></i><u>D</u></span></div>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <ellipse class="canto" cx="240" cy="222" rx="222" ry="168"/><ellipse cx="240" cy="208" rx="222" ry="168" fill="#c98d5a"/><ellipse cx="240" cy="204" rx="200" ry="149" fill="#daa36e"/>
+      <g class="gira"><dibujo-cosa cual="papelito" x="194" y="60" width="92" height="92" transform="rotate(-8 240 106)"></dibujo-cosa><dibujo-cosa cual="papelito" x="274" y="96" width="92" height="92" transform="rotate(34 320 142)"></dibujo-cosa><dibujo-cosa cual="papelito" x="300" y="176" width="92" height="92" transform="rotate(78 346 222)"></dibujo-cosa><dibujo-cosa cual="papelito" x="250" y="246" width="92" height="92" transform="rotate(16 296 292)"></dibujo-cosa><dibujo-cosa cual="papelito" x="164" y="250" width="92" height="92" transform="rotate(-24 210 296)"></dibujo-cosa><dibujo-cosa cual="papelito" x="104" y="186" width="92" height="92" transform="rotate(-64 150 232)"></dibujo-cosa><dibujo-cosa cual="papelito" x="116" y="104" width="92" height="92" transform="rotate(-38 162 150)"></dibujo-cosa><dibujo-cosa cual="papelito" x="196" y="154" width="92" height="92" transform="rotate(8 242 200)"></dibujo-cosa></g>
+      <g class="mano"><dibujo-cosa cual="mano" x="0" y="170" width="190" height="190" transform="rotate(38 95 265)"></dibujo-cosa></g>
+      <g class="mano dos"><g transform="translate(480 0) scale(-1 1)"><dibujo-cosa cual="mano" x="0" y="170" width="190" height="190" transform="rotate(38 95 265)"></dibujo-cosa></g></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Que saque alguien sin mirar</h2>
+    <h2 lang="en">Let someone pick without looking</h2>
+    <p>Mejor si es alguien que no participa. Saca uno, lo lee en voz alta y lo muestra a todos. El papelito que salió no vuelve a la bolsa.</p>
+    <p lang="en">It is best to ask someone who is not in the draw. They pick one, read it out loud and show it to everyone. A slip that came out does not go back in the bag.</p>
+    <p class="bl-dato">Antes de empezar, digan qué pasa si sale alguien que ya se fue.</p>
+    <p lang="en">Before you start, say what happens if that person has already left.</p>
+  </div>
+  <div class="bl-escena tarde al-borde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g><dibujo-persona nombre="Yola" gesto="saluda" x="150" y="94" width="318" height="318"></dibujo-persona></g>
+      <g class="busca"><dibujo-cosa cual="bolsa" x="2" y="168" width="224" height="224"></dibujo-cosa></g>
+      <g class="sube"><g transform="rotate(-7 116 82)"><rect x="24" y="42" width="184" height="92" rx="9" fill="#cdbd9f"/><rect x="24" y="34" width="184" height="92" rx="9" fill="#fffdf4"/><path d="M116 34v92" stroke="#e6dac2" stroke-width="4"/><text x="116" y="95" text-anchor="middle" style="font-size:44px">Inés</text><text lang="en">Ines</text></g></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="en-pantalla">
+  <div>
+    <h2>¿Son muchos? Una tómbola virtual, con canicas</h2>
+    <h2 lang="en">A big group? Do it on a screen</h2>
+    <p>Cada persona es una canica con su nombre. Por turnos, una saca a otra. La última que queda, gana.</p>
+    <p lang="en">Each person is a marble with their name. Taking turns, one knocks another out. The last one left wins.</p>
+    <p>El juego se llama Bolillas. Buscalo con las flechas.</p>
+    <p lang="en">The game is called Bolillas. Find it with the arrows.</p>
+    <p class="bl-dato">Con más de doce, primero van por grupos hasta que quedan doce canicas. Entran hasta 200 personas, y todos lo siguen en su celular sin cuenta.</p>
+    <p lang="en">With more than twelve, groups go first until twelve marbles are left. Up to 200 people fit, and everyone follows on their phone with no account.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
+    <a class="bl-boton" href="/?demo=bolillas">Ver un ejemplo</a><a lang="en">See an example</a>
+  </div>
+  <div class="bl-escena rosa to-tele" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <figure class="to-pantalla"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="Canicas de vidrio en un círculo, en el Salar de Uyuni, con la gente mirando"></figure>
+    <figure lang="en"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="Glass marbles in a circle on the Uyuni salt flat, with people watching"></figure>
+    <svg viewBox="0 0 480 176" aria-hidden="true">
+      <dibujo-persona nombre="Omar" gesto="saluda" x="24" y="14" width="174" height="174"></dibujo-persona><dibujo-persona nombre="Sara" x="146" y="14" width="174" height="174"></dibujo-persona>
+      <g class="rueda" style="--i:3"><dibujo-cosa cual="canica" x="306" y="116" width="60" height="60"></dibujo-cosa></g><g class="rueda" style="--i:2"><dibujo-cosa cual="canica" x="360" y="104" width="72" height="72"></dibujo-cosa></g><g class="rueda" style="--i:1"><dibujo-cosa cual="canica" x="426" y="120" width="56" height="56"></dibujo-cosa></g><g class="rueda" style="--i:4"><dibujo-cosa cual="canica" x="2" y="122" width="54" height="54"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-sec" id="papel-o-pantalla">
+  <div class="to-dos" aria-hidden="true"><dibujo-cosa cual="papelito"></dibujo-cosa><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+  <h2>¿Papel o pantalla?</h2>
+  <h2 lang="en">Paper or screen?</h2>
+  <table class="bl-tabla">
+    <thead><tr><th scope="col">Si pasa esto</th><th lang="en">If this is you</th><th scope="col">Te conviene</th><th lang="en">Go with</th></tr></thead>
+    <tbody>
+      <tr><td>Son pocos y están juntos</td><td lang="en">A few people in one room</td><td>Papel</td><td lang="en">Paper</td></tr>
+      <tr><td>No hay internet</td><td lang="en">There is no internet</td><td>Papel</td><td lang="en">Paper</td></tr>
+      <tr><td>Son muchos</td><td lang="en">It is a big group</td><td>Pantalla</td><td lang="en">Screen</td></tr>
+      <tr><td>Hay gente mirando de lejos</td><td lang="en">Some people watch from far away</td><td>Pantalla</td><td lang="en">Screen</td></tr>
+      <tr><td>Alguien va a preguntar si fue justo</td><td lang="en">Someone will ask if it was fair</td><td>Pantalla: cualquiera lo comprueba después</td><td lang="en">Screen: anyone can check it later</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="bl-dudas" id="dudas">
+  <h2>Antes de que preguntes</h2>
+  <h2 lang="en">Before you ask</h2>
+  <ul class="impar">
+    <li><img class="jug" src="/premios/sorpresa.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Es para un intercambio de regalos</h3><h3 lang="en">It is for a gift exchange</h3><p>Con estos papelitos, en 6 de cada 10 sorteos alguien saca su propio nombre. Usá Amigo secreto: cada persona recibe un enlace que dice solo a quién le regala.</p><p lang="en">With these slips, someone pulls their own name in 6 out of 10 draws. Use Secret Santa: each person gets a link that only says who they give to.</p><a class="bl-boton" href="/blog/amigo-secreto">Hacer un amigo secreto</a><a lang="en">Set up a Secret Santa</a></li>
+    <li><dibujo-cosa cual="canica"></dibujo-cosa><h3>Buscaba bolillas con números</h3><h3 lang="en">I was looking for numbered balls</h3><p>Eso no lo hacemos. Acá no hay bingo ni números: cada persona entra con su nombre, y es gratis. Que salga lindo ese bingo en casa.</p><p lang="en">We do not do that. There is no bingo and there are no numbers here: people join with their names, and it is free. Have a great bingo night at home.</p></li>
+    <li><img class="to-redonda" src="/juegos/portada/wheel.webp" width="640" height="360" loading="lazy" decoding="async" alt=""><h3>¿Es un bolillero que gira?</h3><h3 lang="en">Is it a spinning drum?</h3><p>No. En pantalla son canicas. También hay una ruleta con los nombres y una carrera de llamas.</p><p lang="en">No. On the screen they are marbles. There is also a wheel with the names and a llama race.</p><a class="bl-boton" href="/juegos.html">Ver los juegos</a><a lang="en">See the games</a></li>
+    <li><img class="jug" src="/premios/libreta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Cuántos entran en una hoja?</h3><h3 lang="en">How many fit on one sheet?</h3><p>Entran 24. Para 100 personas son cinco hojas.</p><p lang="en">There are 24 on each sheet. For 100 people, print five.</p></li>
+    <li><dibujo-llama pose="saluda"></dibujo-llama><h3>¿Necesito una cuenta?</h3><h3 lang="en">Do I need an account?</h3><p>Para los papelitos, no. Para sortear tu lista en pantalla, entrás con Google.</p><p lang="en">Not for the slips. To draw your own list on a screen, you sign in with Google.</p></li>
+  </ul>
+</section>
+
+<section class="bl-mundo" id="final" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <div class="to-confeti" aria-hidden="true"><i style="--x:4%;--y:12%;--g:20deg;--i:0;background:#ff5cb3"></i><i style="--x:9%;--y:46%;--g:60deg;--i:1;background:#17c3b2"></i><i style="--x:15%;--y:24%;--g:10deg;--i:2;background:#ff8b3d"></i><i style="--x:6%;--y:70%;--g:40deg;--i:3;background:#9b7bff"></i><i style="--x:24%;--y:54%;--g:15deg;--i:4;background:#17c3b2"></i><i style="--x:95%;--y:14%;--g:50deg;--i:5;background:#ff5cb3"></i><i style="--x:88%;--y:40%;--g:25deg;--i:6;background:#ff8b3d"></i><i style="--x:93%;--y:64%;--g:70deg;--i:7;background:#9b7bff"></i><i style="--x:76%;--y:52%;--g:35deg;--i:8;background:#ff8b3d"></i><i style="--x:83%;--y:22%;--g:12deg;--i:9;background:#17c3b2"></i></div>
+  <h2>Listo. A ver quién sale.</h2>
+  <h2 lang="en">Ready. Let's see who it is.</h2>
+  <p>En papel o en pantalla, que lo vean todos.</p>
+  <p lang="en">On paper or on a screen, let everyone see it.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="bl-llama otra"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span class="to-piso" style="--i:0"><dibujo-cosa cual="papelito"></dibujo-cosa></span>
+    <span class="bl-oro" style="--i:1"><dibujo-persona nombre="Rosa" gesto="gana" premio="sorpresa"></dibujo-persona></span>
+    <span class="to-piso" style="--i:2"><dibujo-cosa cual="canica"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear en pantalla</a><a lang="en">Draw on a screen</a>
+</section>
+<div class="bl-fuente" id="fuente"><p>Los números de 1969 están en una revista de la asociación de estadística de Estados Unidos. Los contamos el 22 de diciembre de 2026.</p><p lang="en">The 1969 numbers are in a journal of the American Statistical Association. We counted them on December 22, 2026.</p><a class="bl-boton" href="https://jse.amstat.org/v5n2/datasets.starr.html" target="_blank" rel="noopener">Ver esos números</a><a lang="en">See those numbers</a></div>

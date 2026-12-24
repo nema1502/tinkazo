@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
-import { archivosDelBlog, conElEnlaceAlBlog, dibujar, direccionDe, idiomaDelBlog, leerElBlog, leerEntrada, mapaConElBlog, paginaDelBlog, separarIdiomas, type Idioma } from "./en-el-build";
+import { archivosDelBlog, canalDelBlog, conElEnlaceAlBlog, conHora, conLasGuias, conSusVecinas, dibujar, direccionDe, direccionDeEntrada, enOrden, entradasDelArmado, idiomaDelBlog, leerElBlog, leerEntrada, mapaConElBlog, PAGINAS_CON_GUIAS, paginaDelBlog, separarIdiomas, type Entrada, type Idioma } from "./en-el-build";
 
 /** Las entradas del blog, leídas como las lee el armado. Una entrada nueva entra sola en todas estas pruebas. */
 const RAIZ = process.cwd();
@@ -14,7 +14,9 @@ const IDIOMAS = ["es", "en"] as const;
 const DICHO = '{"titulo":"T","descripcion":"D","nombre":"N","resumen":"R","imagen":"/og.jpg"}';
 const DATOS = (extra = "") => `<script type="application/json" id="entrada">{"publicado":"2026-12-21","actualizado":"2026-12-22","portada":"/og.jpg","es":${DICHO},"en":${DICHO}${extra}}</script>`;
 /** El archivo que el armado le pide a cada dirección: el inglés no está en el disco. */
-const archivoDe = (archivo: string, i: Idioma): string => resolve(RAIZ, i === "en" ? "en" : "", "blog", archivo);
+const ENTRADAS = leerElBlog(RAIZ);
+const entradaDe = (archivo: string): Entrada => ENTRADAS.find((e) => `${e.ruta}.html` === archivo) as Entrada;
+const archivoDe = (archivo: string, i: Idioma): string => resolve(RAIZ, i === "en" ? "en" : "", "blog", `${entradaDe(archivo).rutas[i]}.html`);
 const pagina = (archivo: string, i: Idioma): string => paginaDelBlog(RAIZ, archivoDe(archivo, i), T);
 
 describe("cómo se escribe una entrada", () => {
@@ -38,6 +40,11 @@ describe("cómo se escribe una entrada", () => {
   it.each([
     ["sin el bloque de datos", "<h1>Hola</h1>", /falta el bloque de datos/],
     ["con una fecha mal escrita", DATOS().replace("2026-12-21", "21/12/2026") + "<h1>Hola</h1>", /publicado va como 2026-12-21/],
+    ["con una hora sin su zona", DATOS().replace("2026-12-21", "2026-12-21T18:30:00") + "<h1>Hola</h1>", /publicado va como 2026-12-21/],
+    ["para una página que no muestra guías", DATOS(',"desde":["precios"]') + "<h1>Hola</h1>", /desde va con páginas/],
+    ["dos veces en la misma página", DATOS(',"desde":["juegos","juegos"]') + "<h1>Hola</h1>", /desde va con páginas/],
+    ["con un nombre en inglés mal escrito", DATOS().replace(/\}\}<\/script>/, ',"ruta":"Secret Santa"}}</script>') + "<h1>Hola</h1>", /en\.ruta va en minúsculas/],
+    ["con el nombre en inglés de la lista", DATOS().replace(/\}\}<\/script>/, ',"ruta":"index"}}</script>') + "<h1>Hola</h1>", /en\.ruta va en minúsculas/],
     ["sin la fecha del último cambio", DATOS().replace('"actualizado"', '"otra"') + "<h1>Hola</h1>", /falta actualizado/],
     ["actualizada antes de publicarse", DATOS().replace("2026-12-22", "2026-12-20") + "<h1>Hola</h1>", /actualizado es anterior a publicado/],
     ["sin un dato en inglés", DATOS().replace(/"imagen":"\/og\.jpg"\}\}/, '"imagen":""}}') + "<h1>Hola</h1>", /falta en\.imagen/],
@@ -148,8 +155,8 @@ describe("cómo se escribe una entrada", () => {
 describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blog/%s en su página (%s)", (archivo, i) => {
   const html = pagina(archivo, i);
   const doc = documento(html);
-  const e = leerElBlog(RAIZ).find((x) => `${x.ruta}.html` === archivo);
-  const url = `https://tinkazo.app${direccionDe(e?.ruta ?? "", i)}`;
+  const e = entradaDe(archivo);
+  const url = `https://tinkazo.app${direccionDeEntrada(e, i)}`;
   const meta = (n: string): string => doc.querySelector(`meta[name="${n}"], meta[property="${n}"]`)?.getAttribute("content") ?? "";
 
   it("dice su idioma, su título de 50 a 60 caracteres y su descripción de 140 a 160", () => {
@@ -166,7 +173,7 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
   it("es su propia dirección buena, y las dos se apuntan", () => {
     expect(new URL(url).pathname.startsWith("/en/")).toBe(i === "en");
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(url);
-    const [es, en] = IDIOMAS.map((l) => `https://tinkazo.app${direccionDe(e?.ruta ?? "", l)}`);
+    const [es, en] = IDIOMAS.map((l) => `https://tinkazo.app${direccionDeEntrada(e, l)}`);
     expect([...doc.querySelectorAll("link[hreflang]")].map((l) => [l.getAttribute("hreflang"), l.getAttribute("href")])).toEqual([["es", es], ["en", en], ["x-default", es]]);
     expect(meta("og:url")).toBe(url);
     expect(html).not.toContain("?lang=");
@@ -193,12 +200,34 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
 
   it("los datos para buscadores se leen y dicen lo mismo que la página, con sus dos fechas", () => {
     const grafo = (JSON.parse(doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "{}") as { "@graph": Record<string, unknown>[] })["@graph"];
-    expect(grafo.find((n) => n["@type"] === "WebPage")).toMatchObject({ url, name: doc.title, description: meta("description"), inLanguage: i });
+    // La imagen es la que no lleva letras: es la que piden los buscadores. La de compartir, con letras, es la de `og:image`.
+    const portada = `https://tinkazo.app${e.portada}`;
+    expect(grafo.find((n) => n["@type"] === "WebPage")).toMatchObject({ url, name: doc.title, description: meta("description"), inLanguage: i, primaryImageOfPage: { url: portada } });
     const migas = grafo.find((n) => n["@type"] === "BreadcrumbList") as { itemListElement: { item: string }[] };
     expect(migas.itemListElement.at(-1)?.item).toBe(url);
     const articulo = grafo.find((n) => n["@type"] === "Article");
     if (archivo === "index.html") expect(articulo).toBeUndefined();
-    else expect(articulo).toMatchObject({ headline: doc.title, inLanguage: i, image: meta("og:image"), datePublished: e?.publicado, dateModified: e?.actualizado });
+    else expect(articulo).toMatchObject({ headline: doc.title, inLanguage: i, image: portada, datePublished: conHora(e.publicado), dateModified: conHora(e.actualizado) });
+  });
+
+  it("deja mostrar su imagen en grande en los buscadores, y dice dónde está el canal de su idioma", () => {
+    expect(meta("robots")).toBe("max-image-preview:large");
+    expect([...doc.querySelectorAll('link[type="application/rss+xml"]')].map((l) => l.getAttribute("href"))).toEqual([`https://tinkazo.app${i === "en" ? "/en" : ""}/blog/feed.xml`]);
+  });
+
+  it("cada enlace de una guía lleva a algo que existe", () => {
+    const paginas = new Set(["/", ...readdirSync(RAIZ).filter((f) => f.endsWith(".html")).map((f) => `/${f}`), ...ENTRADAS.map((x) => direccionDeEntrada(x, i))]);
+    const portada = documento(leer("index.html"));
+    for (const a of doc.querySelectorAll("main a[href]")) {
+      const u = new URL(a.getAttribute("href") ?? "", url);
+      if (u.origin !== new URL(url).origin) {
+        expect([u.protocol, a.getAttribute("target"), a.getAttribute("rel")], u.href).toEqual(["https:", "_blank", "noopener"]);
+        continue;
+      }
+      expect(paginas.has(u.pathname) || existsSync(`public${u.pathname}`), u.href).toBe(true);
+      // En la portada estos dos abren la herramienta: no son un lugar de la página (src/main.ts).
+      if (u.hash && !(u.pathname === "/" && ["#sortear", "#mis-sorteos"].includes(u.hash))) expect((u.pathname === "/" ? portada : doc).getElementById(u.hash.slice(1)), u.href).not.toBeNull();
+    }
   });
 
   it("no trae nada del otro idioma, tampoco escondido", () => {
@@ -304,24 +333,26 @@ describe("el enlace al blog en las demás páginas", () => {
   it("el mapa del sitio suma cada dirección, en los dos idiomas, con su par y la fecha del último cambio, sin tocar lo que había", () => {
     const mapa = leer("public/sitemap.xml");
     // La lista va primera, y después cada guía con su fecha: la de Luma es acá la última que cambió.
-    const rutas = ["", ...ARCHIVOS.filter((a) => a !== "index.html").map((a) => `/${a.replace(/\.html$/, "")}`)];
-    const entradas = leerElBlog(RAIZ).map((e) => (e.ruta === "luma" ? { ...e, actualizado: "2027-01-15" } : e));
+    const entradas = ENTRADAS.map((e) => (e.ruta === "luma" ? { ...e, actualizado: "2027-01-15" } : e));
     const nuevo = new DOMParser().parseFromString(mapaConElBlog(mapa, entradas), "text/xml");
     const locs = [...nuevo.querySelectorAll("loc")].map((l) => l.textContent);
     const habia = [...mapa.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    expect(locs).toEqual([...habia, ...rutas.flatMap((r) => [`/blog${r}`, `/en/blog${r}`]).map((r) => `https://tinkazo.app${r}`)]);
+    expect(locs).toEqual([...habia, ...entradas.flatMap((e) => IDIOMAS.map((i) => `https://tinkazo.app${direccionDeEntrada(e, i)}`))]);
     expect(nuevo.getElementsByTagName("parsererror")).toHaveLength(0);
-    for (const u of [...nuevo.querySelectorAll("url")].slice(habia.length)) {
-      const ruta = new URL(u.querySelector("loc")?.textContent ?? "").pathname.replace(/^\/en/, "");
-      expect([...u.getElementsByTagName("xhtml:link")].map((l) => [l.getAttribute("hreflang"), l.getAttribute("href")])).toEqual([
-        ["es", `https://tinkazo.app${ruta}`],
-        ["en", `https://tinkazo.app/en${ruta}`],
-        ["x-default", `https://tinkazo.app${ruta}`],
-      ]);
-      // La lista cambia cuando cambia una entrada.
-      const suya = ruta === "/blog" ? "2027-01-15" : entradas.find((e) => `/blog/${e.ruta}` === ruta)?.actualizado;
-      expect(u.querySelector("lastmod")?.textContent, ruta).toBe(suya);
+    for (const [k, u] of [...nuevo.querySelectorAll("url")].slice(habia.length).entries()) {
+      const e = entradas[Math.floor(k / 2)] as Entrada, [es, en] = IDIOMAS.map((i) => `https://tinkazo.app${direccionDeEntrada(e, i)}`);
+      expect([...u.getElementsByTagName("xhtml:link")].map((l) => [l.getAttribute("hreflang"), l.getAttribute("href")])).toEqual([["es", es], ["en", en], ["x-default", es]]);
+      // La lista cambia cuando cambia una entrada, y cada fecha va con su hora y su zona.
+      expect(u.querySelector("lastmod")?.textContent, e.ruta).toBe(e.ruta === "index" ? "2027-01-15T12:00:00-04:00" : conHora(e.actualizado));
     }
+  });
+
+  it("una página que muestra una guía nueva lleva en el mapa el día en que salió, y si ya cambió después queda como está", () => {
+    const mapa = leer("public/sitemap.xml"), con = (publicado: string): string => mapaConElBlog(mapa, [{ ...entradaDe("luma.html"), desde: ["juegos", "index"], publicado }]);
+    const fecha = (xml: string, pagina: string): string => new RegExp(`<loc>https://tinkazo\\.app/${pagina}</loc>\\s*<lastmod>([^<]*)`).exec(xml)?.[1] ?? "";
+    expect(["juegos.html", ""].map((p) => fecha(con("2031-05-02T18:30:00-04:00"), p))).toEqual(["2031-05-02", "2031-05-02"]);
+    expect(["juegos.html", "", "precios.html"].map((p) => fecha(con("2020-01-01"), p))).toEqual(["juegos.html", "", "precios.html"].map((p) => fecha(mapa, p)));
+    expect(fecha(con("2031-05-02"), "precios.html")).toBe(fecha(mapa, "precios.html"));
   });
 
   it("el inglés sale del mismo archivo, sin estar en el disco, y /en solo no es ninguna página", () => {
@@ -337,5 +368,86 @@ describe("el enlace al blog en las demás páginas", () => {
     expect(rewrites).toContainEqual({ source: "/en/blog", destination: "/en/blog/index.html" });
     expect(rewrites).toContainEqual({ source: "/en/blog/:entrada", destination: "/en/blog/:entrada.html" });
     expect(JSON.stringify(rewrites)).not.toContain('"/en"');
+  });
+});
+
+it("cada archivo para bajar está en su lugar, y ninguno queda sin una guía que lo ofrezca", () => {
+  const pedidos = new Set(
+    ARCHIVOS.flatMap((a) => IDIOMAS.flatMap((i) => [...documento(pagina(a, i)).querySelectorAll('a[href^="/descargas/"]')].map((e) => (e.getAttribute("href") ?? "").slice("/descargas/".length)))),
+  );
+  const carpeta = resolve(RAIZ, "public/descargas");
+  expect([...pedidos].sort()).toEqual(existsSync(carpeta) ? readdirSync(carpeta).sort() : []);
+});
+
+describe("las guías, en las páginas que las muestran", () => {
+  const CARA_NUEVA = (dentro: string): string => `<html lang="es"><body class="sitio s-lectura"><main>${dentro}</main></body></html>`;
+  const guia = (ruta: string, publicado: string, desde: string[]): Entrada => ({ ...entradaDe("luma.html"), ruta, rutas: { es: ruta, en: `${ruta}-in-english` }, publicado, desde });
+  const TRES = [guia("vieja", "2026-12-01", ["juegos", "index"]), guia("beta", "2026-12-20", ["juegos"]), guia("alfa", "2026-12-20", ["juegos"])];
+
+  it("van como botones, de la más nueva a la más vieja, con sus dos idiomas", () => {
+    const doc = documento(conLasGuias(CARA_NUEVA("<p>Hola</p>"), "juegos", TRES)), [es, en] = [...doc.querySelectorAll<HTMLElement>("main > .s-guias:last-child > [lang]")];
+    expect([es?.lang, es?.querySelector("h2")?.textContent, en?.lang, en?.querySelector("h2")?.textContent]).toEqual(["es", "Guías", "en", "Guides"]);
+    expect([...(es?.querySelectorAll("a.s-boton") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/blog/alfa", "/blog/beta", "/blog/vieja"]);
+    expect([...(en?.querySelectorAll("a.s-boton[hreflang=en]") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/en/blog/alfa-in-english", "/en/blog/beta-in-english", "/en/blog/vieja-in-english"]);
+    const css = leer("src/sitio/piezas.css"), regla = css.slice(css.indexOf('html[lang="en"] .s-guias')).split("}")[0];
+    expect(regla).toBe('html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en) { display: none; ');
+  });
+
+  it("van antes de la última pantalla, y en la portada hay además un botón a todas", () => {
+    for (const fin of ['<section class="s-esc s-cierre">', '<section class="portada-fin s-fin">']) {
+      const doc = documento(conLasGuias(CARA_NUEVA(`<p>Hola</p>${fin}</section>`), "index", TRES));
+      expect(doc.querySelector(".s-guias")?.nextElementSibling?.className).toBe(documento(fin).querySelector("section")?.className);
+      expect([...doc.querySelectorAll(".s-guias a")].map((a) => a.getAttribute("href"))).toEqual(["/blog/vieja", "/blog", "/en/blog/vieja-in-english", "/en/blog"]);
+    }
+  });
+
+  it("una página que ninguna guía nombra queda igual, y también con la cara de antes", () => {
+    const html = CARA_NUEVA("<p>Hola</p>");
+    for (const p of ["precios", "participar", "verificar", "evento", "c", "confirmar", "lista", "equipos", "crear-campana"]) expect(conLasGuias(html, p, TRES), p).toBe(html);
+    for (const p of Object.keys(PAGINAS_CON_GUIAS)) expect(conLasGuias(leer(`${p}.html`), p, ENTRADAS), p).toBe(leer(`${p}.html`));
+  });
+
+  it("cada página de la lista existe, y su nombre está en los dos idiomas", () => {
+    for (const [p, { nombre }] of Object.entries(PAGINAS_CON_GUIAS)) {
+      expect(existsSync(`${p}.html`), p).toBe(true);
+      if (p !== "index") for (const i of IDIOMAS) expect(T[i][nombre as keyof (typeof T)["es"]], nombre).toBeTruthy();
+    }
+  });
+});
+
+describe("el nombre de una guía en inglés", () => {
+  const una = { ...entradaDe("luma.html"), ruta: "uno", rutas: { es: "uno", en: "one" } };
+
+  it("un enlace se escribe con el nombre del archivo, y en inglés queda con el suyo", () => {
+    const cuerpo = { es: '<a href="/blog/uno">Uno</a><img src="/blog/uno.jpg">', en: '<a href="/en/blog/uno#x">One</a><a href="/en/blog">All</a>' };
+    const puesta = conSusVecinas({ ...una, cuerpo }, [una]);
+    expect(puesta.cuerpo).toEqual({ es: cuerpo.es, en: '<a href="/en/blog/one#x">One</a><a href="/en/blog">All</a>' });
+    expect(() => conSusVecinas({ ...una, cuerpo: { es: '<a href="/blog/dos">Dos</a>', en: "" } }, [una])).toThrow(/^blog\/uno\.html: lleva a \/blog\/dos/);
+  });
+
+  it("ningún nombre se repite, y cada página del armado se abre por el suyo y no por el del archivo", () => {
+    const nombres = ENTRADAS.map((e) => e.rutas.en);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    expect(Object.keys(entradasDelArmado(RAIZ)).sort()).toEqual(ENTRADAS.flatMap((e) => [`blog-${e.rutas.es}`, `en-blog-${e.rutas.en}`]).sort());
+    for (const e of ENTRADAS) {
+      expect(idiomaDelBlog(RAIZ, resolve(RAIZ, "en/blog", `${e.rutas.en}.html`))).toBe("en");
+      if (e.rutas.en !== e.ruta) expect(idiomaDelBlog(RAIZ, resolve(RAIZ, "en/blog", `${e.ruta}.html`))).toBeNull();
+    }
+  });
+});
+
+describe.each(IDIOMAS)("el canal del blog (%s)", (i) => {
+  const xml = new DOMParser().parseFromString(canalDelBlog(ENTRADAS, i), "text/xml"), notas = [...xml.querySelectorAll("item")];
+  const dice = (n: Element | undefined, que: string): string => n?.getElementsByTagName(que)[0]?.textContent ?? "";
+
+  it("se lee, y trae cada guía con su dirección, de la más nueva a la más vieja", () => {
+    expect(xml.getElementsByTagName("parsererror")).toHaveLength(0);
+    const guias = enOrden(ENTRADAS);
+    expect(notas.map((n) => [dice(n, "title"), dice(n, "link"), dice(n, "guid")])).toEqual(guias.map((e) => [e[i].titulo, ...Array<string>(2).fill(`https://tinkazo.app${direccionDeEntrada(e, i)}`)]));
+    expect(notas.map((n) => new Date(dice(n, "pubDate")).getTime())).toEqual(guias.map((e) => Date.parse(conHora(e.publicado))));
+  });
+
+  it("cada una con su imagen, que existe", () => {
+    for (const n of notas) expect(existsSync(`public${new URL(n.getElementsByTagName("media:content")[0]?.getAttribute("url") ?? "").pathname}`), dice(n, "title")).toBe(true);
   });
 });
