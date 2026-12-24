@@ -44,7 +44,7 @@ import { pintarQrDelComprobante } from "./qr";
 import { esperaGuardarse, noSePudoGuardar, ponerBotonQueGuarda, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
-import { listaVinoDeLuma, setList } from "./participants";
+import { guardarBorrador, guardarLosQueQuedan, listaVinoDeLuma, setList } from "./participants";
 import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
 import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
@@ -3849,6 +3849,15 @@ function sinGanadores(): string[] {
   if (!frozen || !drawn) return [];
   // Sin la bandera de los modos ni `?modo=`, se saca por línea, como siempre.
   return sinLasPersonasQueSalieron(frozen.names, drawn.winners, modesVisible());
+}
+
+/**
+ * Antes de irse a otra página. Con la lista a medio armar es el borrador de siempre. Con un resultado a la vista, al volver espera la lista
+ * sin quienes ganaron, la misma que deja Cambiar la lista. En un reparto entero, en el stand o en duda no hay nada que reponer.
+ */
+export function guardarAntesDeIrse(): void {
+  if (!app.frozen || !app.drawn) return guardarBorrador();
+  if (!esDeAmigo() && !esDeTurnos() && !enDuda() && !enStand()) guardarLosQueQuedan(sinGanadores());
 }
 
 /**
