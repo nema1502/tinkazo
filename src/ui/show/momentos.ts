@@ -14,13 +14,43 @@ export interface AvisoDelShow {
   readonly nombres?: readonly string[];
   /** El lugar que se acaba de ver, contando desde uno, si los premios van de a uno. */
   readonly lugar?: number;
+  /** Un resultado que ya se había visto y se vuelve a abrir (Ver a todos, la página que se recargó): no acaba de ganar nadie. */
+  readonly deNuevo?: boolean;
 }
 
-let ultimo: MomentoDelShow = "fuera";
-export const momentoDelShow = (): MomentoDelShow => ultimo;
+let ultimo: AvisoDelShow = { momento: "fuera" };
+export const momentoDelShow = (): MomentoDelShow => ultimo.momento;
+export const ultimoAvisoDelShow = (): AvisoDelShow => ultimo;
+/** Se tocó el premio siguiente y todavía no se sabe si su juego sale (`avisarQueSigue`). */
+let sinSaber: ReturnType<typeof setTimeout> | undefined;
 
-export function avisarMomento(momento: MomentoDelShow, mas: Omit<AvisoDelShow, "momento"> = {}): void {
-  ultimo = momento;
+export function avisarMomento(momento: MomentoDelShow, mas: Omit<AvisoDelShow, "momento" | "deNuevo"> = {}): void {
+  clearTimeout(sinSaber);
+  ultimo = { ...mas, momento, ...(seVuelveAVer ? { deNuevo: true } : {}) };
   document.body.dataset.showMomento = momento;
-  document.dispatchEvent(new CustomEvent<AvisoDelShow>("tinkazo:show", { detail: { momento, ...mas } }));
+  document.dispatchEvent(new CustomEvent<AvisoDelShow>("tinkazo:show", { detail: ultimo }));
 }
+
+let seVuelveAVer = false;
+/** Abre un resultado que ya se había visto: lo que se avise adentro lleva `deNuevo`. */
+export function volverAVer<T>(abrir: () => T): T {
+  seVuelveAVer = true;
+  try {
+    return abrir();
+  } finally {
+    seVuelveAVer = false;
+  }
+}
+
+/**
+ * Se tocó el premio siguiente. Si en ese toque no arranca ningún juego, lo que sigue a la vista es el resultado, y se dice: nadie queda
+ * esperando un juego que no viene. Un toque de más, con el juego ya saliendo, no avisa nada.
+ */
+export function avisarQueSigue(): void {
+  const { deNuevo: _, ...era } = ultimo;
+  if (era.momento !== "gano" && era.momento !== "ganaron") return;
+  avisarMomento("sigue");
+  sinSaber = setTimeout(() => volverAVer(() => avisarMomento(era.momento, era)));
+}
+/** Arrancó un juego. */
+export const elJuegoArranco = (): void => clearTimeout(sinSaber);

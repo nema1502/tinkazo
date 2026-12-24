@@ -13,6 +13,9 @@ import { cerrarAlTocarElFondo } from "./fondo";
 import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
 import { laMesaManda } from "./momentos/en-la-mesa";
+import { seEstaSellando } from "./sellando";
+
+export { marcarSellandoAhora, seEstaSellando } from "./sellando";
 
 /**
  * La hoja para cambiar de modo.
@@ -26,21 +29,11 @@ import { laMesaManda } from "./momentos/en-la-mesa";
 /** Si un sorteo sellado sin sortear bloquea el cambio de modo. */
 export const cambioBloqueado = (frozen: unknown, drawn: unknown): boolean => !!frozen && !drawn;
 
-/** Se está sellando ahora (`freeze.ts`): el sello todavía no entró, pero la recarga del cambio de modo lo cortaría. */
-let sellandoAhora = false;
-
-/** `freeze.ts` avisa cuando empieza a mandar el sello y cuando termina, bien o mal. */
-export function marcarSellandoAhora(v: boolean): void {
-  sellandoAhora = v;
-}
-/** Si el sello va camino a la red ahora mismo (`logo-a-tiempo.ts`). */
-export const seEstaSellando = (): boolean => sellandoAhora;
-
 /**
  * La guarda del cambio de modo, en un solo lugar: la usan la hoja, el pie de Mis sorteos, la confirmación del primer
  * sello y el aviso de la billetera en otra red. No se cambia mientras se sella ni con un sorteo sellado sin sortear.
  */
-export const puedeCambiarDeModo = (): boolean => !sellandoAhora && !cambioBloqueado(app.frozen, app.drawn);
+export const puedeCambiarDeModo = (): boolean => !seEstaSellando() && !cambioBloqueado(app.frozen, app.drawn);
 
 /** Pide la puerta de entrar en la próxima carga. Su destino siempre es `#sortear`. */
 function pedirIngresar(): void {

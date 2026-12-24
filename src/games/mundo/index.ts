@@ -2,11 +2,14 @@ import { $ } from "../../dom";
 import { getLang, setPickSeed, T, t as frase } from "../../i18n";
 import { musicBreath, musicCue, startMusic, stopMusic } from "../../music";
 import { beep, callarEfectos, fanfare, note, sonidoDelJuego } from "../../sound";
+import { avisarMomento } from "../../ui/show/momentos";
 import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
+import { caraDelShow } from "../cara";
 import { darLosPasos, Repartidor } from "../cuadros-parejos";
 import { anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
+import { ANTES_DE_GANAR } from "../pixi/kit/guion";
 import { cuadroOCierre } from "../pixi/cuadro-seguro";
 import { tiemposDelGolpe } from "../pixi/foco";
 import { showDeNoche } from "../tema-del-show";
@@ -78,7 +81,9 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     $("sec-draw").scrollIntoView({ behavior: "smooth", block: "start" });
     done();
   };
-  const decir = (texto: string, calor: number, palabra = false): void => {
+  const decir = (texto: string, pide: number, palabra = false): void => {
+    // El golpe de la música es solo de la corona, como en el guion de los juegos en 3D.
+    const calor = coronado ? pide : Math.min(ANTES_DE_GANAR, pide);
     relator.textContent = palabra ? "" : texto;
     if (palabra) {
       // La palabra de la sala: grande en la escena, y dicha al lector de pantalla, que no ve la escena.
@@ -98,6 +103,8 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     fanfare();
     lienzo.dataset.corona = String(Date.now());
     avisarCorona();
+    // Quienes acompañan el show (la música, el celular de quien mira) se enteran acá, con todos los nombres, igual que con los juegos en 3D.
+    if (caraDelShow()) avisarMomento("golpe", { nombres: ganadores.map((i) => nombres[i] ?? "") });
   };
   /** Un paso del juego. Lo que se ve es función de `t`: saltar da lo mismo que llegar mirando. */
   const paso = (dt: number): void => {
@@ -165,6 +172,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
     document.body.style.overflow = "hidden";
     takeOverScreen(estadio);
     registerSkip(saltar);
+    if (caraDelShow()) avisarMomento("corre");
     raf = requestAnimationFrame(vuelta);
   };
   const compuerta = takeShowGate();

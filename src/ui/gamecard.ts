@@ -479,6 +479,8 @@ export function showGameCard(
   // espera en grande que queda debajo mientras se graba.
   const tecla = (e: KeyboardEvent): void => {
     if (e.key !== "Enter" && e.key !== " " && e.key !== "Escape") return;
+    // El botón del sonido está adentro de la tarjeta: con el foco en él, Enter y espacio lo aprietan a él.
+    if (e.key !== "Escape" && e.target instanceof Element && e.target.closest("#st-sound")) return;
     e.preventDefault();
     e.stopPropagation();
     saltar();

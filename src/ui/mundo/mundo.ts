@@ -41,6 +41,9 @@ import { tx } from "./textos";
 import { fundirPremios } from "../../premios-vivos/vivos";
 import { crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
 
+/** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
+export { sonidoAMano } from "../sonido-a-mano";
+
 /**
  * La pantalla del mundo (#773), detrás de `?mundo=1` (`bandera.ts`): la herramienta es un lugar. El juego elegido es el fondo, la
  * gente está parada adelante, los premios flotan sobre ellos y la tecla es el borde del escenario. No se llena nada: se toca la
@@ -278,10 +281,6 @@ function armar(op: Acciones): Armado | null {
       $("btn-varias")?.click();
     });
   });
-  const sonido = azulejo("mundo-sonido", "volumen", () => {
-    $("btn-sound")?.click();
-    pintarDetalles();
-  });
   const idioma = azulejo("mundo-idioma", "idioma", () => {
     chooseLang(getLang() === "es" ? "en" : "es");
     pintarDetalles();
@@ -330,7 +329,6 @@ function armar(op: Acciones): Armado | null {
     const v = $("btn-varias");
     varias.hidden = !modesVisible() || !v || v.hidden || (v as HTMLButtonElement).disabled;
     escribir(varias, tx("varias"));
-    escribir(sonido, $("btn-sound")?.textContent ?? "");
     const otro: Lang = getLang() === "es" ? "en" : "es";
     escribir(idioma, String(T[otro].momIdiomaPropio));
     idioma.lang = otro;

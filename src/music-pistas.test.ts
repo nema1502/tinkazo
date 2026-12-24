@@ -20,7 +20,7 @@ vi.stubGlobal("AudioContext", ContextoDeLaPagina);
 (window as unknown as { AudioContext: unknown }).AudioContext = ContextoDeLaPagina;
 
 const { audio, fanfare, isMuted, sonidoDelJuego, toggleSound } = await import("./sound");
-const { musicBreath, musicCue, musicHold, musicOn, startMusic, stopMusic, toggleMusic } = await import("./music");
+const { musicBreath, musicCue, musicHold, musicOn, ponerAcompanante, startMusic, stopMusic, toggleMusic } = await import("./music");
 const { leerPista } = await import("./sonidos/pistas");
 const { estadoDePistas, ponerPistaLista, reiniciarPistas } = await import("./sonidos/pistas-enganche");
 
@@ -94,7 +94,30 @@ function sorteoConOsciladores(): void {
   expect(ctx().dePista()).toHaveLength(0);
 }
 
+/** Lo que acompaña, de mentira: viene sonando la espera, y no toca nada. */
+const callado: Parameters<typeof ponerAcompanante>[0] & object = { entra: () => 0.42, uno: (x) => x.currentTime + 0.2, cede: () => undefined, tension: () => undefined, retiene: () => undefined, sorprende: () => undefined, remata: () => undefined, termina: () => false, releva: () => null, cambio: () => undefined, encuentra: () => undefined };
+
 describe("por defecto, en la máquina de quien prueba y sin carpeta de pistas", () => {
+  it("si viene de la espera, la melodía y las palmas siguen desde que entra el juego. Sin espera, entran con la tensión como siempre", () => {
+    // Cada nota de zampoña lleva su vibrato, que es lo único que oscila a esa frecuencia.
+    const notas = (): number => ctx().nodos.filter((n) => n.tipo === "oscilador" && (n as unknown as { frequency: { value: number } }).frequency.value === 5.4).length;
+    let habia = notas();
+    startMusic(semilla);
+    avanzar(9);
+    expect(notas()).toBe(habia);
+    stopMusic();
+    vi.advanceTimersByTime(1000);
+    ponerAcompanante(callado);
+    try {
+      habia = notas();
+      startMusic(++semilla);
+      avanzar(9);
+      expect(notas()).toBeGreaterThan(habia + 4);
+    } finally {
+      ponerAcompanante(null);
+    }
+  });
+
   it("las pistas van prendidas, pero no baja nada y suena la de osciladores", () => {
     sessionStorage.clear();
     // La configuración que arma la pestaña sola: esta página es localhost, sin parámetros ni bandera.
@@ -127,6 +150,49 @@ describe("con las pistas y la del juego lista", () => {
     avanzar(3);
     expect(osciladores()).toBe(antes);
     expect(red).not.toHaveBeenCalled();
+  });
+
+  it("si venía sonando la espera, la pista entra en su próximo uno y la espera le deja el lugar justo ahí", () => {
+    const cede = vi.fn();
+    ponerAcompanante({ ...callado, uno: (x) => x.currentTime + 0.7, cede });
+    try {
+      const uno = ctx().currentTime + 0.7;
+      startMusic(semilla);
+      const [entrada] = ctx().dePista("entrada");
+      expect(entrada?.inicio?.cuando).toBeCloseTo(uno, 6);
+      expect(cede.mock.calls).toEqual([[uno]]);
+      // Lo que diga el juego antes de que entre no la adelanta ni la rompe.
+      avanzar(0.2);
+      musicCue(0.5);
+      avanzar(3);
+      expect(estadoDePistas().suena).toBe(true);
+      expect(cede).toHaveBeenCalledTimes(1);
+    } finally {
+      ponerAcompanante(null);
+    }
+  });
+
+  it("si la pista llega tarde y venía sonando la espera, la espera le deja el lugar: nunca suenan las dos juntas", () => {
+    const cede = vi.fn(), c = ctx(), reanudar = c.resume.bind(c);
+    ponerAcompanante({ ...callado, cede });
+    try {
+      // El audio todavía no corre: la pista queda esperando, y la espera sigue.
+      c.state = "suspended";
+      c.resume = () => Promise.resolve();
+      startMusic(semilla);
+      avanzar(0.12);
+      expect(cede).not.toHaveBeenCalled();
+      c.state = "running";
+      for (const fn of [...(c.escuchas["statechange"] ?? [])]) fn();
+      expect(estadoDePistas().suena).toBe(true);
+      avanzar(0.08);
+      expect(cede).toHaveBeenCalledTimes(1);
+      avanzar(2);
+      expect(cede).toHaveBeenCalledTimes(1);
+    } finally {
+      c.resume = reanudar;
+      ponerAcompanante(null);
+    }
   });
 
   it("la tensión trae la subida, el corte la retiene, y el ganador es un solo final: el de la pista", () => {

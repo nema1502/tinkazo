@@ -125,12 +125,15 @@ describe("con la escena nueva, la pantalla completa la suelta quien la cierra", 
   });
 
   it("Verlo de nuevo también termina en su escena, y si la escena no lo puede mostrar no deja la página en grande", async () => {
-    const { draw, resultado } = await mesa(true);
+    const { draw, resultado } = await mesa(true), { avisarMomento, ultimoAvisoDelShow } = await import("./show/momentos");
+    resultado.mockImplementationOnce(() => (avisarMomento("gano", { nombres: ["Eva"] }), true));
     draw.verDeNuevoElLugar(2);
     await juega(1);
     h.terminar();
     expect([h.solto, h.sigue, h.soltadas]).toEqual([false, false, 0]);
     expect(resultado).toHaveBeenCalledTimes(1);
+    // Es uno que ya se había visto: no se festeja como si acabara de salir.
+    expect(ultimoAvisoDelShow()).toEqual({ momento: "gano", nombres: ["Eva"], deNuevo: true });
     h.queda = false;
     draw.verDeNuevoElLugar(2);
     await juega(2);

@@ -12,6 +12,7 @@ import { caraDeRenglon, vestirCaras } from "./cara-de-persona";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
 import { fijarVersionDelEnlace, llegarAlJuego, pintarEspera, precargarEsperaViva, puntosDeEspera, vestirEspera } from "./espera-viva/index";
+import { compas } from "./espera-viva/compas";
 import { conMundo } from "./espera-viva/eleccion";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
@@ -417,7 +418,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // La pantalla del celular no se apaga mientras espera: la espera dura casi un minuto y, dormido, se pierde el arranque.
   mantenerDespierta("espectador");
   // El mismo viaje en micro que la sala (#773), con lo que ya trae el enlace.
-  vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z }));
+  vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z, compas }));
 
   const sticker = capa.querySelector<HTMLElement>(".sticker");
   const reloj = capa.querySelector<HTMLElement>(".espera-reloj");

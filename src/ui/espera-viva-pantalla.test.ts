@@ -100,6 +100,17 @@ describe("la espera en grande", () => {
     await vi.waitFor(() => expect(document.querySelector(".mi")).toBeNull());
   });
 
+  it("con ?espera=micro el viaje va al compás de la música que suena, y sin música con su propio tiempo", async () => {
+    const { ponerElCompas } = await import("./espera-viva/compas"), pulso = (): string | undefined => document.querySelector<HTMLElement>(".mi")?.style.getPropertyValue("--pulso");
+    let suena = false;
+    ponerElCompas(() => (suena ? { desde: 0, pulsoMs: 545, pulsosPorFrase: 8 } : null));
+    await abrirEspera("?lang=es&espera=micro");
+    await vi.waitFor(() => expect(document.querySelector(".mi-lugar")).not.toBeNull());
+    expect(pulso()).toBe("");
+    suena = true;
+    await vi.waitFor(() => expect(pulso()).toBe("545ms"), 3_000);
+  });
+
   it("con ?espera=micro, cuando sale la tarjeta del juego el micro se va encima de ella sin frenarla", async () => {
     await abrirEspera("?lang=es&espera=micro");
     await vi.waitFor(() => expect(document.querySelector(".mi-lugar")).not.toBeNull());

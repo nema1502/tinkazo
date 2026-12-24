@@ -98,6 +98,10 @@ describe("qué hace cada ranita de la mesa", () => {
     expect(cuentas).not.toMatch(/targetSlot|winner|ganador|coronad/i);
     expect(src).not.toMatch(/Math\.random|Date\.now|performance\.now/);
     const juego = readFileSync(new URL("./sapo.ts", import.meta.url), "utf8");
+    // El calor del golpe es solo de la corona: la caída y la lluvia van antes, y con ese calor el festejo se adelantaba.
+    const conElGolpe = [...juego.matchAll(/S\.say\(.*, 1\);/g)].map((m) => m[0]);
+    expect(conElGolpe).toHaveLength(1);
+    expect(conElGolpe[0]).toContain("winnersLabel(");
     expect(juego).toContain('const puestas = tosses.filter((o) => o.th.kind === "hit" && tAll >= o.land);');
   });
 

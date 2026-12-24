@@ -899,6 +899,7 @@
   .st-brand { display: inline-flex; align-items: center; gap: 9px; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); padding: 4px 12px 4px 6px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; font-size: clamp(14px, 1.3vw, 20px); }
   .st-brand .wm-llama { width: 26px; height: 26px; border-width: 2px; box-shadow: 2px 2px 0 var(--magenta); }
   .st-brand .wm-llama svg { width: 17px; height: 18px; animation: none; }
+  body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
   .st-brand b { color: var(--magenta); }
   /* El número de ronda es el dato que hace verificable el sorteo. A diez
      píxeles fijos no se lee desde el fondo de la sala, así que escala con la

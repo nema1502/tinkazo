@@ -43,6 +43,7 @@ import { quienEsQuien } from "../../quien-es-quien";
 import { select } from "../../protocol/select";
 import { lugarRecienVisto } from "../../ui/orden-de-premios";
 import { esQuienMira } from "../../ui/show/enganche";
+import { ponerElCompas } from "../../ui/espera-viva/compas";
 import { fijarVersionDelEnlace, precargarEsperaViva } from "../../ui/espera-viva/index";
 import { olvidarElReloj } from "../../reloj-de-la-ronda";
 import { abrirJuntos, cerrarJuntos, type Opciones } from "../celular";
@@ -308,6 +309,19 @@ describe("la espera", () => {
     escribe({ ...sellada({ u: 1 }), q: lista.length, l: { ...L, h: huellaDeLaLista(lista) } });
     await pasar(7_000);
     expect($(".vv-pie b").textContent).toBe("Rosa Quispe M.");
+  });
+
+  it("el viaje va al compás de la música que suena en este celular", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    fijarVersionDelEnlace("micro");
+    await precargarEsperaViva();
+    ponerElCompas(() => ({ desde: 0, pulsoMs: 545, pulsosPorFrase: 8 }));
+    onTestFinished(() => ponerElCompas(null));
+    abrir("Ana Quispe");
+    await pasar(750);
+    escribe(sellada({ u: 1, a: "micro" }));
+    await pasar(7_000);
+    expect($(".mi").style.getPropertyValue("--pulso")).toBe("545ms");
   });
 
   it("en el viaje su ventanilla va marcada, y es una sola", async () => {

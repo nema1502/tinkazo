@@ -12,6 +12,7 @@ import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { claveDeLaEspera } from "./pasos";
 import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera, vestirEspera } from "./espera-viva/index";
+import { compas } from "./espera-viva/compas";
 import { logoDelMicro } from "./espera-viva/logo-del-micro";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { rechazarGrande } from "./vista-grande";
@@ -658,7 +659,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   if (logo) back.querySelector(".espera-top")?.prepend(logo);
   vestirCaras(back.querySelector(".espera-nombres"), () => paraMostrar(f.names));
   // El viaje en micro (`?espera=micro`, #773) va detrás de esta capa. Con otra versión de la espera, o sin ninguna, nada.
-  vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro() }));
+  vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro(), compas }));
   /** Salió el QR de este sorteo: queda hasta que se sortea. La sala ya lo está escaneando, y el de la noche va en el que sigue. */
   let quedaElDelSorteo = false;
   /** El plazo de la noche que todavía no existe: se cuenta una sola vez, desde el primer QR que se pide. */

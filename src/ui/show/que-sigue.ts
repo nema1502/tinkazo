@@ -8,7 +8,7 @@ import { cerrarTira, crearCarta, flechasDeLaCarta, fotoDelJuego, nombreDelJuego,
 import { animar, boton, dibujar, nodo } from "../mundo/piezas";
 import { enMinutos } from "../en-minutos";
 import { marcarSiguienteEnGrande } from "../siguiente-en-grande";
-import { avisarMomento } from "./momentos";
+import { avisarQueSigue } from "./momentos";
 import { ts } from "./textos";
 
 /**
@@ -176,7 +176,7 @@ export function ponerLoQueSigue(c: EscenaConHueco, o: { faltan: readonly string[
     // Toques seguidos no confirman nada, sean los que sean: hace falta parar y leer.
     if (pausa < SIN_LEER_MS) return;
     // Como Siguiente: la escena queda hasta que la tapan los cuadritos, y la pantalla completa sigue puesta.
-    avisarMomento("sigue");
+    avisarQueSigue();
     marcarSiguienteEnGrande();
     o.losQueFaltan?.();
   });

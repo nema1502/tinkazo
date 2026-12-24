@@ -1,5 +1,5 @@
 import { app } from "../state";
-import { seEstaSellando } from "./modo-ui";
+import { seEstaSellando } from "./sellando";
 
 /**
  * Se tocó Sellar y el toque sigue en curso (`freeze` en `freeze.ts`): antes de que el sello salga camino a la red (se pregunta

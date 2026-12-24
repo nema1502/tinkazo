@@ -81,8 +81,8 @@
 .mi-gente, .mi-asoma { --fig-aire: #1b1233; --fig-sombra: .6; }
 .mi-gente { position: absolute; overflow: hidden; border-radius: calc(var(--u) * 3.4); transform-origin: 50% 100%; }
 :is(.mi-gente, .mi-asoma) > .fig { position: absolute; transform-origin: 50% 100%; inset: auto; left: 2%; bottom: -20%; width: 96%; height: auto; }
-[data-cerca] .mi-gente > * { animation: mi-respira 1.5s ease-in-out infinite; }
-[data-cerca] .mi-gente:nth-of-type(2n) > * { animation-delay: -.7s; }
+[data-cerca] .mi-gente > * { animation: mi-respira calc(var(--pulso, .75s) * 2) ease-in-out infinite; }
+[data-cerca] .mi-gente:nth-of-type(2n) > * { animation-delay: calc(var(--pulso, .7s) * -1); }
 @keyframes mi-respira { 50% { transform: translateY(6%); } }
 /* Quien saluda se agacha en su asiento, y su copia sale por la ventanilla: va delante de la chapa y se corta al ras del antepecho (`saludo.ts`). */
 .mi-micro .mi-gente[data-hola] > .fig { animation: mi-agacha .9s ease-in both; }
