@@ -20,6 +20,7 @@ En segundos de juego, con 12 personas y sin estirar.
 | 1,3 | Entran los dulces en remolino: uno por persona, menos uno. "¡11 dulces y una estrella!" |
 | 2,3 | Entra la estrella, y la piñata se prende por adentro |
 | 3,5 en adelante | Los palos. Cada dulce sale por el lado de su persona y en 0,55 a 0,7 s está en sus manos. Es de papel crema, igual para todos, y recién ahí toma el color de su dueño y se prende. La piñata pierde flecos, y por las rajaduras sale cada vez más luz |
+| 0,7 antes de cada dulce | La luz cae sobre la persona a la que le toca, con su nombre en grande, y los demás nombres se apagan. Cuando lo ataja se le prende encima un farolito, que queda hasta el final ([Cómo sale cada persona](../juegos.md#cómo-sale-cada-persona)) |
 | Un palo al aire | Quien tiene la cuerda la sube de un tirón: la piñata se escapa |
 | Quedan dos | Salen al frente, cada una por su lado y sin cruzar por donde se mece la piñata |
 | La rotura | Se abre. La estrella y el último dulce suben por encima del papel picado y las dos personas corren al medio |

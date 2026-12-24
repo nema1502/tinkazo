@@ -159,6 +159,16 @@ Desde el 26 de octubre de 2026 los juegos se piensan, como la tele, con una sola
 
 `nuevo-juego.mjs` deja puestos estos ganchos y sus pruebas (`sentido`, `marcador`, `respuestas`, `hecho`, `meta`, el relator de seis palabras y figuras del tamaño de una figura), y la página de diseño trae la **ficha del niño**, que se aprueba antes del código: su forma, qué es ir adelante, adónde se mira, cómo se ve lo que falta y cada hecho con su tipo y su pose. De pie declara `respuestas`, `marcador` y `sentido`, pero todavía no cumple el resto de la regla (sienta a varios a la vez y su relator pasa de seis palabras): es de los diez que se rediseñan. Todavía no entran las poses de las figuras (correr, frenar, tropezar, echarse, saludar, ganar), que cada capa declare su clase.
 
+### Cómo sale cada persona
+
+Desde el 23 de diciembre de 2026 (issue 810). Que alguien sale se entiende sin leer y sin sonido, en tres tiempos. En el trompo, la piñata y el sapo son los mismos, así quien lo entendió en uno lo entiende en los tres (`src/games/pixi/salida.ts` dice cuándo, `salida-vista.ts` lo dibuja):
+
+1. **A quién le toca** (0,7 s antes del hecho). Un haz de luz cae sobre esa persona, su nombre se agranda con su cara y un pico que la señala, los demás nombres se apagan y todos la miran.
+2. **Qué le pasa.** El hecho del juego: el trompo que vuela a su mano, el dulce que ataja, la ranita que salta a la fuente. El contador late y baja en ese instante.
+3. **Que ya no juega.** Una luz del contador vuela hasta esa persona y se prende encima como un farolito de su color. Queda ahí hasta el final: el contador es la misma cuenta que la plaza, y quien recién mira ve quién ya salió.
+
+Con mucha gente salen de a grupos: ficha grande llevan dos o tres a la vez (`conFicha`), y las demás su farolito. Quien queda adelante, quien ganó y el contador no se tapan nunca. Quien está cerca de salir y se salva lleva la misma ficha, sin farolito: hasta el hecho no hay forma de saberlo. Nadie que gana lleva farolito, tampoco con varios premios.
+
 ### Lo que el kit no abstrae
 
 - **El plan.** La mecánica de cada juego (qué pasa y cuándo) es lo que lo hace distinto y se escribe aparte, pura y con pruebas. Ocho de diez ya lo tenían (`*-plan.ts`).
@@ -477,7 +487,7 @@ node scripts/audit-nino.mjs --controles --juzgar docs/capturas/nino
 
 | Juego | Forma | Cómo la expone | Por qué esa forma |
 |---|---|---|---|
-| El sapo | de pie | expone el gancho: `sapo-nino.ts`, desde el plan (la clasificatoria, los tiros y sus horas), sin cambiar el show | En la clasificatoria las ranitas saltan de su nombre a la fuente y, con varios premios, quien ya tiene su corona deja de seguir: un chico ve quiénes van a la fuente y quiénes quedan en la mesa. La argolla casi siempre está en la mano o en el aire, no apunta a un nombre: no es una rueda. Adónde mirar lo mide el juego: la grilla, la argolla, el agujero o la mesa |
+| El sapo | de pie | expone el gancho: `sapo-nino.ts`, desde el plan (la clasificatoria, los tiros y sus horas), sin cambiar el show | En la clasificatoria las ranitas saltan de su nombre a la fuente, en la mesa cada argolla a la madera hace saltar a las de al lado y, con varios premios, quien ya tiene su corona deja de seguir: un chico ve quiénes van a la fuente y quiénes quedan en la mesa. La argolla casi siempre está en la mano o en el aire, no apunta a un nombre: no es una rueda. Adónde mirar lo mide el juego: la grilla, la argolla, el agujero o la mesa |
 | El trompo | de pie | expone el gancho: `trompo-nino.ts`, desde las horas de los golpes que el juego ya planeó, sin cambiar el show | Los trompos se sacan del ruedo uno a uno hasta que baila el último: un chico mira quiénes siguen girando. El trompo no apunta a nadie, así que no es una rueda (la tabla de referencia decía «rueda» y se cambió). Una tanda de salidas a menos de un segundo cuenta como un solo hecho |
 | La chovena | de pie | expone el gancho: `chovena-nino.ts`, desde la línea de tiempo planeada (los cortes de la música y quiénes se sueltan en cada uno), sin cambiar el show | En cada corte se sueltan unos y se van a sentar, y baila hasta el final el último: nadie suma nada, así que no es una acumulación (la tabla de referencia decía «acumulación» y se cambió). El contador de arriba cuenta cuántos quedan en la rueda. Lo común a los juegos de salir de a uno está en `de-pie-nino.ts` |
 | La piñata | de pie | expone el gancho: `pinata-nino.ts`, desde el calendario de palos que el juego ya planeó (`pinata-plan.ts`), sin cambiar el show | Con cada palo unos atajan su dulce, y gana quien se queda con la estrella. Un chico mira quiénes siguen sin dulce; la piñata no apunta a nadie (no es una rueda) y nadie va primero (no es una carrera). Los palos al aire no son un hecho (no sale nadie), y varios palos a menos de un segundo cuentan como una sola tanda. Adónde mirar lo mide el juego: la piñata colgada y, ya abierta, el medio del patio, donde bajan las luces |

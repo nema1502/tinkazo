@@ -232,7 +232,9 @@ describe("con mucha gente en un aparato justo", () => {
     const van = enLaFuente(motor), [ahora] = van as [Malla];
     expect(van).toHaveLength(1);
     expect(ahora.count).toBe(antes.count);
-    expect(ahora.count).toBe(36);
+    // Las 36 de la clasificatoria y las que asustó la primera argolla.
+    expect(ahora.count).toBe(e.coro.fuente.length);
+    expect(ahora.count).toBeGreaterThanOrEqual(36);
     expect(caras(ahora)).toBeLessThan(caras(antes) / 4);
     expect([...ahora.instanceMatrix.array.slice(0, 16 * 36)]).toEqual([...antes.instanceMatrix.array.slice(0, 16 * 36)]);
   });
@@ -382,7 +384,9 @@ describe("los nombres en un celular", () => {
     for (const t of [9, 10]) {
       const e = s.at(t), van = todos(casa.estadio.hud as Container).filter((c) => (c.dice as string).length < 40);
       expect(e.adentro).toBe(-1);
-      expect(van.map((c) => c.dice)).toHaveLength(12);
+      // Las que siguen en la mesa: la argolla que pegó en la madera ya hizo saltar a algunas.
+      expect(van.length).toBeGreaterThanOrEqual(e.coro.mesa.filter((q) => q.esta).length);
+      expect(e.coro.mesa.filter((q) => q.esta).length).toBeGreaterThanOrEqual(6);
       for (const c of van) expect(c.dice).toMatch(/^(Rodrigo|Maximiliano|Guadalupe|Ana) \S/);
       for (const c of van) if ((c.filas?.length ?? 1) > 1) enDos++;
       for (const c of van) { const b = c.getBounds(); expect(b.x >= 0 && b.x + b.width <= 390, `${c.dice}: ${b.x} ${b.width}`).toBe(true); }
@@ -564,7 +568,7 @@ describe("lo que le cuesta a la placa cada cuadro", () => {
       const ranitas: Mesh[] = [];
       motor.escena.traverseVisible((o) => void (o.userData.figura === "ranita" && ranitas.push(o as Mesh)));
       expect(ranitas).toHaveLength(1);
-      expect((ranitas[0] as InstancedMesh).count).toBe(12);
+      expect((ranitas[0] as InstancedMesh).count).toBe(e.coro.mesa.filter((q) => q.esta).length);
     }
   });
 });
@@ -629,7 +633,9 @@ describe("con la última corona puesta", () => {
         const e = s.at(t);
         expect(t).toBeLessThan(40);
         if (e.adentro >= 0) caida = e.adentro;
-        else expect(contador()).toBe("12 12");
+        // Antes de la corona ya saltaron las que asustó la argolla que pegó en la madera, y quedan varias esperando.
+        else expect(contador()).toBe(`${e.coro.mesa.filter((q) => q.esta).length} 12`);
+        if (e.adentro < 0) expect(e.coro.mesa.filter((q) => q.esta).length).toBeGreaterThanOrEqual(premios + 3);
         if (contador() !== vio.at(-1)) vio.push(contador());
       }
       expect(vio.at(-1)).toBe(`${premios} 12`);

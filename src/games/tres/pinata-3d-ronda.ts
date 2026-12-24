@@ -345,6 +345,12 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       como = {};
       mira = [medioDeLaRonda.x, medioDeLaRonda.y, medioDeLaRonda.z];
     }
+    for (const o of e.rotura < 0 ? (r.miran ?? []) : []) {
+      const el = o.id === i ? null : lugarDe(o.id, t);
+      // A quien le toca se entusiasma mirando la piñata. Los demás lo miran.
+      if (el) mira = [mira[0] + (el.x - mira[0]) * o.cuanto, mira[1] + (el.y + 0.8 * ALTO * el.esc - mira[1]) * o.cuanto, mira[2] + (el.z - mira[2]) * o.cuanto];
+      else if (o.id === i && !propia && pose === "quieto") cambia("alienta", o.cuanto);
+    }
     if (r.asoma?.quien === i && !propia) cambia("gana", r.asoma.cuanto * 1.6);
     /** Salta, lo agarra en el aire justo a su hora, y se lo queda contra el pecho. */
     const ataja = (ya: number, ventana: number): void => {

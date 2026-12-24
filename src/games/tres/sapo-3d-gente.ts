@@ -40,7 +40,7 @@ export interface PersonaDelSapo {
   alto: number;
   /** Hacia dónde mira, en radianes: 0 es de frente a la sala y positivo, a la derecha de la pantalla. */
   mira: number;
-  hace: "mira" | "alienta" | "corre" | "festeja";
+  hace: "mira" | "alienta" | "corre" | "festeja" | "asusta";
   /** La pose de antes y cuánto falta para la de ahora, de 0 a 1. */
   antes: PersonaDelSapo["hace"];
   va: number;
@@ -49,6 +49,9 @@ export interface PersonaDelSapo {
   /** El alto de la grada en la que está parada. */
   banca: number;
 }
+
+/** Desde cuándo se asusta alguien por su ranita, cuándo la ve en el agua y hasta cuándo la festeja, contra la hora en que salta. */
+const LE_TOCA = 0.7, CAE_AL_AGUA = 0.7, TERMINA = 1.9;
 
 const suave = (x: number): number => {
   const k = Math.min(1, Math.max(0, x));
@@ -84,7 +87,9 @@ export function correrAlCostado(p: PersonaDelSapo, i: number, a: Lugar, golpe: n
 }
 
 /** La persona `i`, que va de `de` a `a`. `tam` es su tamaño contra el de siempre y `sale`, cuándo saltó su ranita a la fuente (o nunca). */
-export function personaDelSapo(i: number, { de, a, tam }: { de: Lugar; a: Lugar; tam: number }, m: MomentoDeLaGente, sale = Infinity): PersonaDelSapo {
+export function personaDelSapo(i: number, { de, a, tam }: { de: Lugar; a: Lugar; tam: number }, m: MomentoDeLaGente, sale = Infinity, casi: readonly number[] = []): PersonaDelSapo {
+  // Hasta que cae la argolla, a la que salta y a la que casi le pasa lo mismo.
+  const seVa = m.t < sale + TERMINA && m.t > sale - LE_TOCA && sale > m.vuelan, toca = seVa ? sale : (casi.find((c) => m.t > c - LE_TOCA && m.t < c + TERMINA) ?? Infinity);
   const suyo = 0.12 * hash(i, 402), en = (l: Lugar): Pick<PersonaDelSapo, "x" | "z" | "banca" | "mira"> => ({ x: l.x, z: l.z, banca: l.banca, mira: Math.max(-0.34, Math.min(0.34, -0.2 * l.x)) });
   const p: PersonaDelSapo = { ...en(m.t < m.vuelan ? de : a), alto: (1.6 + 0.05 * hash(i, 401)) * tam, hace: "mira", antes: "mira", va: 1, salta: 0 };
   if (de !== a && m.t >= m.vuelan) {
@@ -102,17 +107,22 @@ export function personaDelSapo(i: number, { de, a, tam }: { de: Lugar; a: Lugar;
     const u = (m.t - g.t - suyo) / 0.42;
     if (u >= 0 && u < 1) p.salta = Math.max(p.salta, g.alto * tam * Math.sin(Math.PI * u));
   }
+  // Le toca a la suya: se agarra la cara. Cuando ya cayó al agua, la alienta desde su lugar.
+  const x = m.t - toca;
+  if (x > -LE_TOCA && x < TERMINA) return x < CAE_AL_AGUA ? { ...p, hace: "asusta", va: suave((x + LE_TOCA) / 0.2) } : { ...p, hace: seVa ? "alienta" : "mira", antes: "asusta", va: suave((x - CAE_AL_AGUA) / 0.25) };
   if (m.canta >= 0) return { ...p, hace: "alienta", va: suave((m.t - m.canta - suyo) / 0.35) };
   return p;
 }
 
-const POSE: Record<PersonaDelSapo["hace"], Pose> = { mira: "quieto", alienta: "alienta", corre: "corre", festeja: "festeja" };
+const POSE: Record<PersonaDelSapo["hace"], Pose> = { asusta: "lamenta", mira: "quieto", alienta: "alienta", corre: "corre", festeja: "festeja" };
 
 /** Quiénes son: la lista entera, de quién es cada agujero de la mesa, y cuándo saltó a la fuente cada ranita que se fue. */
 export interface ListaDelPatio {
   nombres: readonly string[];
   mesa: readonly number[];
   saltan: readonly { quien: number; sale: number }[];
+  /** A quiénes casi les queda una argolla, y cuándo baila en su borde. */
+  casi?: readonly { quien: number; at: number }[];
 }
 
 /** Con cuánto detalle van `k` personas en cada calidad. Con más gente, muñecos más simples: nadie se queda afuera por el aparato. */
@@ -152,10 +162,10 @@ export function lucesDeLaGente(tema: Tema): { cielo: HemisphereLight; foco: Dire
 }
 
 /** Los muñecos de todas las personas de la lista, con la misma figura que cada una tiene en todos lados. */
-export function armarPublico(motor: Motor3D, { nombres, mesa, saltan }: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan">, tema: Tema, piso: number, veta: Texture | null = null, { cielo, foco } = lucesDeLaGente(tema)): Publico {
+export function armarPublico(motor: Motor3D, { nombres, mesa, saltan, casi = [] }: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan" | "casi">, tema: Tema, piso: number, veta: Texture | null = null, { cielo, foco } = lucesDeLaGente(tema)): Publico {
   const nivel = motor.ajustes.nivel, enLoJusto = nivel === "baja" || nivel === "minima", claves = clavesDeLasLineas(nombres), grupo = new Group(), noche = tema === "oscuro";
   const cuales = aLaVista({ nombres, mesa }, nivel, claves), k = cuales.length;
-  const suLugar = mesa.map((persona) => cuales.indexOf(persona)).filter((i) => i >= 0), cuando = new Map(saltan.map((x) => [x.quien, x.sale]));
+  const suLugar = mesa.map((persona) => cuales.indexOf(persona)).filter((i) => i >= 0), cuando = new Map(saltan.map((x) => [x.quien, x.sale])), casis = new Map(casi.map((x) => [x.quien, casi.filter((y) => y.quien === x.quien).map((y) => y.at)]));
   const distancia = distanciaDe(nivel, k), sala: Gente = motor.basura.add(crearGente(cuales.map((i) => claves[i] as Clave), { distancia, cambia: MAS_SIMPLES[distancia] }));
   sala.malla.castShadow = sala.malla.receiveShadow = false;
   // Adelante de la luz que la fiesta le pone atrás a quien ganó.
@@ -229,7 +239,7 @@ export function armarPublico(motor: Motor3D, { nombres, mesa, saltan }: Pick<Lis
       (tablas.material as MeshBasicMaterial).color.copy(madera).multiplyScalar(0.42 + 0.58 * luz);
       const pie = 0.42 * lugares.tam, turno = ahora.length < k ? -1 : (vez = 1 - vez), golpe = m.golpe ?? -1, corren = golpe >= 0 ? alCostado(parado) : null;
       for (let i = 0; i < k; i++) {
-        const quien = cuales[i] as number, suya = personaDelSapo(i, { de: lugares.de[i] as Lugar, a: lugares.a[i] as Lugar, tam: lugares.tam }, m, cuando.get(quien)), costado = corren?.get(i), p = costado ? correrAlCostado(suya, i, costado, golpe) : suya;
+        const quien = cuales[i] as number, suya = personaDelSapo(i, { de: lugares.de[i] as Lugar, a: lugares.a[i] as Lugar, tam: lugares.tam }, m, cuando.get(quien), casis.get(quien)), costado = corren?.get(i), p = costado ? correrAlCostado(suya, i, costado, golpe) : suya;
         ahora[i] = p;
         if (afuera.has(quien)) {
           sala.poner(i, 0, -99, 0, 0, 0.001);
