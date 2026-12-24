@@ -121,7 +121,7 @@
   body[data-vista="app"] main #sec-participants .rules-pre-row { display: contents; }
   /* Luma elegido: quedan sus dos pasos, numerados y con las palabras que se tocan allá, y Elegir el archivo, la única tecla. Tocar
      Luma otra vez vuelve a los cuadros. */
-  body[data-vista="app"] main #sec-participants .ficha-lista:has(.mas-formas:not([hidden]) .luma-ayuda:not([hidden])) :is(.origenes, .cuadros > :not(#luma-q, #luma-cerrar)) { display: none; }
+  body[data-vista="app"] main #sec-participants .ficha-lista:has(.mas-formas:not([hidden]) .luma-ayuda:not([hidden])) :is(.origenes, .cuadros > .cuadro-op:not(#luma-q)) { display: none; }
   body[data-vista="app"] main #sec-participants .cuadros:has(#luma-q[aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr) auto; }
   /* La X de Luma, al lado de su barra, solo con los pasos abiertos. */
   body[data-vista="app"] main #sec-participants .cuadros:not(:has(#luma-q[aria-expanded="true"])) #luma-cerrar { display: none; }
@@ -403,9 +403,9 @@
   /* ---------------------------------------------------------------- la lista cerrada, la espera y el resultado */
 
   /* Cerrada la lista, la ficha se va: queda solo lo que falló, si falló algo. El panel de una campaña y el stand siguen a la vista. */
-  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants { margin: 0; }
-  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants :is(.modo-elegir, .ficha-lista, .ficha-lado > :not(.tecla), .tecla > :not(.red-estado, .fund), .names) { display: none !important; }
-  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants :is(.ficha-hoja, .ficha-lado, .tecla) { display: block; position: static; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants { margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants :is(.modo-elegir, .ficha-lista, .ficha-lado > :not(.tecla), .tecla > :not(.red-estado, .fund), .names) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants :is(.ficha-hoja, .ficha-lado, .tecla) { display: block; position: static; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; }
 
   /* Lo secundario, del mismo tono en todo el recorrido. */
   body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) :is(.ghost, .mini, details.mas > summary, select) {
@@ -1075,9 +1075,9 @@ body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { border
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento="mesa"][data-pantalla="dos"] { border-top-left-radius: 18px; }
 
 /* Cerrada la lista, como sin la bandera: de la mesa queda solo lo que falló en la tecla, si falló algo. */
-body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento > :not(.tecla) { display: none !important; }
-body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento { display: block; min-height: 0; margin: 0; padding: 0; overflow: visible; border: 0; }
-body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .ficha-hoja[data-momento] { display: block; }
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants .momento > :not(.tecla) { display: none !important; }
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants .momento { display: block; min-height: 0; margin: 0; padding: 0; overflow: visible; border: 0; }
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not([data-panel-campana], #_) #sec-participants .ficha-hoja[data-momento] { display: block; }
 
 /* El menú para traer nombres: uno solo, centrado. En la compu un panel en el medio, en el celular una hoja desde abajo. Cada forma
    es un renglón con su ícono y su palabra, nunca una grilla de íconos. */

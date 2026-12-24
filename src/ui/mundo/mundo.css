@@ -52,22 +52,25 @@ body[data-mundo-vivo] :is(.mu-hoja, header) :focus-visible { outline: 3px solid 
 /* ---------------------------------------------------------------- el lugar */
 .mu-fondo { position: fixed; inset: 0; overflow: hidden; background: var(--mu-piso); transition: background-color .5s linear; touch-action: pan-y; }
 .mu-capas { position: absolute; inset: 0 0 auto; height: 66%; }
-.mu-capa, .mu-cam, .mu-capa .vit-marco, .mu-capa .vit-vivo { position: absolute; inset: 0; }
+.mu-capa, .mu-cam, .mu-luz, .mu-motas, .mu-capa .vit-marco, .mu-capa .vit-vivo { position: absolute; inset: 0; }
 .mu-capa { overflow: hidden; mask: linear-gradient(#000 70%, transparent 99%); }
 .mu-capa img, .mu-capa canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mu-capa .vit-vivo { opacity: 0; transition: opacity .42s ease-out; }
 .mu-capa .vit-vivo.listo { opacity: 1; }
 .mu-capa .vit-nombres { display: none; }
+/* Donde no va el 3D en vivo, la cámara pasea muy despacio por la foto, o por el juego quieto de un celular. Solo se mueve, no se vuelve a
+   dibujar. Cuando el 3D aparece encima, la foto se queda donde está. */
+.mu-capa .vit-marco, .vit-parada .vit-vivo { animation: mu-late 40s ease-in-out infinite; }
+.vit-viva .vit-marco { animation-play-state: paused; }
 /* Entrar a un juego: se abre un portal donde se tocó y la cámara se mete. */
 .mu-entra { animation: mu-portal 620ms cubic-bezier(.3, .1, .2, 1) backwards; }
 .mu-entra > .mu-cam { animation: mu-meterse 900ms var(--mu-llega) both; }
 @keyframes mu-portal { 0% { clip-path: circle(0% at var(--px, 50%) var(--py, 45%)); } 100% { clip-path: circle(142% at var(--px, 50%) var(--py, 45%)); } }
 @keyframes mu-meterse { 0% { transform: scale(1.7); } 60% { transform: scale(.985); } 100% { transform: none; } }
 /* La luz: arriba para leer el nombre del juego, abajo el piso donde está parada la gente. */
-.mu-luz { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--mu-base) 86%, transparent), color-mix(in srgb, var(--mu-base) 39%, transparent) 20%, transparent 36%), linear-gradient(to top, var(--mu-base) 5%, color-mix(in srgb, var(--mu-piso) 70%, transparent) 26%, transparent 46%); }
-.mu-motas, .mu-motas i { position: absolute; pointer-events: none; }
-.mu-motas { inset: 0; }
-.mu-motas i { left: var(--x); bottom: -2%; width: 4px; height: 4px; background: var(--mu-mota); opacity: 0; animation: mu-mota var(--s) linear var(--r) infinite; }
+.mu-luz, .mu-motas { pointer-events: none; }
+.mu-luz { background: linear-gradient(color-mix(in srgb, var(--mu-base) 86%, transparent), color-mix(in srgb, var(--mu-base) 39%, transparent) 20%, transparent 36%), linear-gradient(to top, var(--mu-base) 5%, color-mix(in srgb, var(--mu-piso) 70%, transparent) 26%, transparent 46%); }
+.mu-motas i { position: absolute; left: var(--x); bottom: -2%; width: 4px; height: 4px; background: var(--mu-mota); opacity: 0; animation: mu-mota var(--s) linear var(--r) infinite; }
 @keyframes mu-mota { 0% { transform: none; opacity: 0; } 12% { opacity: .75; } 80% { opacity: .4; } 100% { transform: translate(30px, -78vh); opacity: 0; } }
 /* Rayas de velocidad mientras Sorprendeme elige un juego. */
 .mu-rayas { position: absolute; inset: -30%; opacity: 0; pointer-events: none; background: repeating-conic-gradient(from 0deg at 50% 46%, rgb(255 250 240 / .5) 0 .5deg, transparent .5deg 5.5deg); mask: radial-gradient(circle at 50% 46%, transparent 24%, #000 62%); }
@@ -79,8 +82,9 @@ body[data-mundo-viaja] .mu-rayas { opacity: 1; animation: mu-rayas 260ms steps(4
 body[data-mundo-vivo] > header { position: fixed; inset: 0 0 auto; background: none; border: 0; pointer-events: none; }
 body[data-mundo-vivo] header .bar { max-width: none; min-height: 60px; padding: 7px 12px; gap: 8px; flex-wrap: nowrap; }
 body[data-mundo-vivo] header :is(.topnav, .netbadge:not(.bad)) { display: none !important; }
-/* La cinta de versión nueva (../../version-nueva.ts) va adentro de la cabecera: se toca, y el lugar baja lo que ella mide. */
-body[data-mundo-vivo] header :is(.wordmark, .header-lado, #version-nueva) { pointer-events: auto; }
+/* La cinta de versión nueva (../../version-nueva.ts) va adentro de la cabecera: se toca, y el lugar baja lo que ella mide.
+   Con un archivo en el aire la cabecera no lo frena: se suelta en cualquier parte, y lo toma la ficha. */
+body[data-mundo-vivo]:not(:has(.drop-on)) header :is(.wordmark, .header-lado, #version-nueva) { pointer-events: auto; }
 body[data-mundo-vivo] header .wordmark { gap: 10px; color: var(--mu-tinta); font-size: 19px; }
 body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: inline; }
 body[data-mundo-vivo] header .wm-llama { width: 36px; height: 36px; border: 2px solid #191919; border-radius: 10px; box-shadow: 3px 3px 0 var(--mu-magenta); }
@@ -213,8 +217,6 @@ body[data-mundo-vivo] main #sec-participants #fund-box.corta button:disabled { b
 .mu-cuantas:active { transform: translateY(7px); box-shadow: 0 1px 0 var(--mu-boton-canto); }
 .mu-suelta { position: fixed; inset: 0; z-index: 70; display: none; place-items: center; background: rgb(23 17 38 / .8); color: #fffaf0; font-size: 54px; font-weight: 900; letter-spacing: -.04em; pointer-events: none; }
 body[data-mundo-vivo] .drop-on .mu-suelta { display: grid; }
-/* Con un archivo en el aire la cabecera no lo frena: se suelta en cualquier parte, y lo toma la ficha. */
-body[data-mundo-vivo]:has(.drop-on) header * { pointer-events: none; }
 /* Lo que la cuenta tiene para decir ahora (volver a entrar, un sorteo que quedó a medias o sin guardar), a la vista debajo de la cabecera. */
 body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente, #grab-anterior) { position: fixed; z-index: 7; top: calc(64px + var(--cinta-cabecera-alto, 0px)); left: 12px; right: 12px; margin: 0; }
 /* El del sorteo de antes va debajo de los otros dos, con lo que ellos miden (mundo.ts). */
@@ -338,9 +340,9 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
 }
 
 /* Nada se mueve debajo de una ventana, del mundo o de la página, ni al minuto sin tocar nada, ni con la herramienta fuera de la vista. Desde el toque de Sellar, el lugar tampoco. */
-body:is([data-mundo-tapado], [data-mundo-dormido], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) *,
-body:is([data-mundo-tapado], [data-mundo-dormido], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::before,
-body:is([data-mundo-tapado], [data-mundo-dormido], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::after,
+body:is([data-mundo-tapado], [data-mundo-dormido], :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) *,
+body:is([data-mundo-tapado], [data-mundo-dormido], :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::before,
+body:is([data-mundo-tapado], [data-mundo-dormido], :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::after,
 body[data-mundo-sella] :is(.mu-fondo, .mu-escena) *, body[data-mundo-sella] :is(.mu-fondo, .mu-escena) ::before, body[data-mundo-sella] :is(.mu-fondo, .mu-escena) ::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   .mu-hoja *, .mu-hoja ::before, .mu-hoja ::after, .mu-ventana, .mu-ventana::backdrop { animation: none !important; transition: none !important; }

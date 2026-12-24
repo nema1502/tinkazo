@@ -255,6 +255,42 @@ Un proyector pobre con luz en la sala sube el negro a un gris y apaga el resto. 
 
 Una captura por momento y `contrastes.json` con todo lo medido quedan en `--out`. Un Chrome por combinación, con `CDP_PORT=<puerto>` propio y esperando 1 GB de RAM libre. Una ficha que otra capa tapa (la cinta de arriba, en el celular) no muestra su letra en la captura: no cuenta y se informa aparte. Si con `--motor 3d` el equipo no da WebGL, repite con otro Chrome hasta tres veces y después falla, en vez de medir el 2D sin avisar.
 
+## Lo que aguanta un celular
+
+Desde el 24 de diciembre de 2026 (#851) cada juego tiene un tope de trabajo en un celular de gama media de tres o cuatro años, y la CI lo cuida (`celular` en `.github/workflows/ci.yml`). No se miden cuadros por segundo: una compu con placa dice 140 de cualquier cosa, y una sin placa dice 17. Se cuenta lo que cada cuadro le pide a la placa, que da lo mismo en cualquier máquina.
+
+**Con qué se mide.** `scripts/probar-celular.mjs` abre la escena fija de cada juego en 390 por 844, densidad 3, como un celular de 4 GB, con la calidad `baja` (donde abre ese celular) y con el reloj virtual, y la mira hasta seis segundos después del golpe. `scripts/lib/contador-gl.mjs` cuenta en los dos lienzos las llamadas de dibujo, los triángulos, los puntos que se pintan (cada vez que se pinta un punto suma uno, también el que después queda tapado) y los programas de la placa que se arman en un mismo cuadro con el juego ya andando. `scripts/probar-espera.mjs` abre la espera de la demostración con el procesador cuatro veces más lento y suma cuánto de cada segundo la página no contesta (tareas largas) y de cuántos elementos se rehace el estilo, que tampoco depende de la máquina.
+
+**Los números, el peor caso con 2, 12 y 40 personas, los dos lienzos juntos.** Llamadas y triángulos, el peor 5 % de los cuadros. Puntos pintados, el cuadro del medio de la etapa que más pinta, porque se cuentan en uno de cada dieciséis. El tope está cerca de un 20 % por arriba (`scripts/lib/topes-celular.json`).
+
+| Juego | Llamadas, antes | Llamadas, ahora | Triángulos | Puntos pintados | Programas de golpe, ahora |
+|---|---|---|---|---|---|
+| Carrera de llamas | 144 | 133 | 213 mil | 1,1 millones | 3 |
+| Sapo | 77 | 77 | 106 mil | 1,7 millones | 0 |
+| Trompo | 57 | 53 | 69 mil | 1,5 millones | 1 |
+| Piñata | 37 | 37 | 99 mil | 2,2 millones | 3 |
+| Ruleta | 51 | 50 | 82 mil | 1,3 millones | 2 |
+| Guajojó | 41 | 41 | 33 mil | 0,9 millones | 1 |
+| Toborochi | 40 | 38 | 73 mil | 0,7 millones | 1 |
+| Bolillas | 19 | 19 | 87 mil | 1,0 millones | 0 |
+
+Una pantalla de ese celular con la calidad `baja` tiene 0,33 millones de puntos en el lienzo del 3D: el que más pinta la llena unas seis veces y media. La vara que tomamos es de 200 llamadas y 300 mil triángulos por cuadro, y ninguno la pasa. Por trabajo no es la placa lo que los frena: era el procesador, y eran dos cosas. No se midió en un celular de verdad.
+
+**La espera.** Antes, con el procesador cuatro veces más lento, un cuadro cada 257 ms: 13,7 de 17,9 segundos se iban en rehacer los estilos de la página entera. Una regla con `:has()` que termina en algo que vale para cualquier elemento (`*`, `:not(...)`, una clase de estado suelta) obliga al navegador a mirar todo cada vez que cambia algo. Hoy son 500 elementos por segundo. Devolviendo las dos cosas vuelven a ser 3.300, y el tope es 800. `src/has-acotado.test.ts` no deja que vuelva ninguna, y lo que se repite en cada tic se escribe solo si cambió (`src/ui/solo-si-cambia.ts`).
+
+**Armar los programas de la placa.** Seis de los ocho juegos armaban entre 25 y 37 en su primer cuadro, y en la carrera otros 21 de golpe al pasar a la vista de la llegada. Ahora:
+
+- `src/games/previa.ts` dice si el título todavía tapa el juego, y `src/games/tres/armado.ts` los pide uno por uno en ese rato, 6 ms por cuadro, y espera a que la placa los tenga antes de usarlos. A los tres segundos dibuja igual: el armado nunca frena un sorteo. En la escena fija, que no tiene título, no hace nada.
+- Lo transparente de dos caras se dibuja en una sola pasada (`deUnaPasada`). three.js lo dibuja dos veces y en cada cuadro vuelve a buscar su programa, y acá esas piezas son planas: se ve igual.
+- La vista de la llegada arma lo suyo de a un programa mientras corre la carrera.
+- El lienzo de PixiJS ya no guarda el cuadro anterior (`preserveDrawingBuffer`), que obliga a una placa de celular a copiar la pantalla entera cada vez. Queda guardado para los auditores, la demostración y la escena fija, que lo leen.
+
+**Lo que todavía cuesta.** Con el procesador cuatro veces más lento, el título de la carrera y el de las bolillas tienen un tirón de más de un segundo mientras se arma el plan y la escena. Pasa detrás del título, antes de que nadie corra, y no se arregló.
+
+**Detrás de la herramienta, en un celular, no corre ningún juego.** Queda la foto, que tiene los puntos de la pantalla, con un paseo de cámara muy lento hecho con `transform` (`mu-late` en `src/ui/mundo/mundo.css`), quieto con las animaciones apagadas. El 3D en vivo iba a 1,25 de densidad en una pantalla de casi 3: se veía blando y gastaba batería sin que nadie jugara. En la compu y en la tableta sigue en vivo.
+
+Un juego nuevo, o uno que cambia, corre `node scripts/probar-celular.mjs --juegos <id> --topes` sobre un armado. Si se pasa, primero se busca qué sumó: subir un tope es una decisión, y se explica en el cambio que lo sube.
+
 ## Auditarlo
 
 Con `--motor 3d` miran la carrera en 3D `audit-rigor`, `audit-game`, `audit-emocion`, `audit-pantalla`, `audit-legible`, `audit-identidad`, `audit-delatores` y `audit-nino` (los cinco últimos tenían el motor fijo y no lo aceptaban). `capturas-3d.mjs --fps --cpu 4 --tamano 390x844 --n 18` mide los cuadros por segundo con la CPU frenada cuatro veces (con `--motor pixi`, el 2D).

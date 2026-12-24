@@ -11,6 +11,7 @@ import { entornoDelEquipo3D, nivelInicial3D } from "./calidad";
 import { CIELOS, SombrasDeContacto, esparcirPorHash } from "./escena";
 import { Instancias } from "./figuras";
 import { hash, sinAzarDeTres } from "./ids";
+import { deUnaPasada } from "./armado";
 import { Basura, definir3D } from "./motor";
 import type { Motor3D } from "./motor";
 import { crearAve } from "./toborochi-3d-ave";
@@ -894,6 +895,7 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
     const viaAve = ave.grupo.visible, viaRayas = rayas.visible;
     ave.grupo.visible = true;
     rayas.visible = true;
+    deUnaPasada(motor.escena);
     try {
       motor.renderer.compile(motor.escena, motor.camara);
     } catch {

@@ -1,4 +1,6 @@
 import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { enLaPrevia } from "../previa";
+import { armadoPorPartes, deUnaPasada } from "./armado";
 import type { Caja3D } from "./caja";
 import { Gobernador3D, ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Ajustes3D, type Nivel3D } from "./calidad";
 import { aplicarPose, crearMapa, poseCamara, type Mapa, type PerfilMapa } from "./camara";
@@ -178,6 +180,8 @@ function armarMotor(o: OpcionesMotor): Motor3D {
   let fiesta: Parameters<Motor3D["festejar"]>[0] | null = null;
   /** Ya pasó lo mejor de la fiesta, que queda abierta varios minutos: desde acá, los píxeles que se pintan tienen el tope de `nitidez`. */
   let enCalma = false;
+  const armada = armadoPorPartes(renderer, escena, camara);
+  let mirada = false;
   const v = new Vector3();
   const mapas = new Map<string, Mapa>();
   const mapa = (u: number, p: PerfilMapa): Mapa => {
@@ -227,7 +231,11 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         aplicarPose(camara, pose, W / Math.max(1, H));
         const [x, , z] = poseCamara({ x: e.w / 2, y: e.h / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 }, e.h, e.u, perfil).mira;
         const deshacer = fiesta?.cuadro(pose, { x, z });
-        if (!perdido) {
+        if (!mirada) {
+          mirada = true;
+          deUnaPasada(escena);
+        }
+        if (!perdido && armada()) {
           renderer.render(escena, camara);
           velo?.pintado();
         }
@@ -282,6 +290,9 @@ function armarMotor(o: OpcionesMotor): Motor3D {
  * aparecen se ve como un tirón, y lo que aparece tarde es justo el golpe.
  */
 export function compilarYa(motor: Motor3D): void {
+  // Con el título arriba se arman por partes, y si se salta siguen de a poco con el juego (`armado.ts`).
+  if (enLaPrevia()) return;
+  deUnaPasada(motor.escena);
   try {
     motor.renderer.compile(motor.escena, motor.camara);
   } catch {

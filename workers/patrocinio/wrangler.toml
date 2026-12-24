@@ -250,7 +250,7 @@ GRATIS_MES_TOPE = "100"
 # desde su primer sello gasta uno: hasta 8 tandas con la llave (2 por el proveedor, 8 si lo cubre la inscripción de una campaña) y
 # hasta 50 premios con suplentes, y de 51 a 300 gasta 2. Trae los topes de 12 sellos por día y 60 por mes de cada persona. En "0",
 # cada sello gasta lo suyo. Cómo se prende y cómo se vuelve atrás: docs/operacion.md, El evento que cuenta como uno.
-EVENTO_CUENTA_UNO = "0"
+EVENTO_CUENTA_UNO = "1"
 # El acceso automático de quien organiza una campaña (POST /v1/alta/organizadora, que llama la sala con su secreto SALA_SECRETO
 # cuando comprueba que la comisión del evento se pagó): cuántos sorteos recibe por campaña, por cuántos días valen y cuántas
 # cuentas se admiten en 24 horas entre todas. Sin SALA_SECRETO cargado la ruta contesta 503 apagada. Los días son 10 y no 7: una

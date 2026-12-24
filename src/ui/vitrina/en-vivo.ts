@@ -9,7 +9,7 @@ import type { Caja3D } from "../../games/tres/caja";
 import { entornoDelEquipo3D, nivelInicial3D } from "../../games/tres/calidad";
 import { ofrece3D } from "../../games/tres/ofrecidos";
 import { roundAt } from "../../protocol/quicknet-hora";
-import { CUADRO_MS, RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrina } from "./cuando";
+import { CUADRO_MS, RitmoDeLaVitrina, esBateriaBaja, esCelular, porQueLaImagen, vaQuieta, type AparatoDeLaVitrina } from "./cuando";
 import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
 
 /**
@@ -24,6 +24,7 @@ import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
  * - **Un solo lienzo** para toda la vitrina, que pasa de un juego a otro. Al cambiar, el último cuadro se va con su carta.
  * - **Se pausa** con la página escondida, fuera de la vista, con una ventana abierta, mientras se escribe en una
  *   pantalla que se toca, y al minuto sin tocar nada, con la última imagen puesta.
+ * - **En un celular queda quieta** (`vaQuieta`): se arma una vez, se dibuja con los puntos de la pantalla y no pide más cuadros.
  * - **Se suelta en el toque de Sellar** (docs/ux.md, principio 9): en el mismo toque se para todo y deja de bajar, y en el turno
  *   siguiente, sin esperar al sello, se devuelve el contexto de WebGL: así no demora la pantalla completa, que se pide en ese
  *   gesto. Lo que terminó de bajar después no se monta. El toque dura también mientras la tecla dice Revisando, y si ya estaba en
@@ -63,6 +64,8 @@ export interface EnVivo {
 
 /** Lo que tarda en irse la carta anterior: el 3D del juego nuevo espera a que termine de pasar. */
 const DESPUES_DEL_CAMBIO_MS = 480;
+/** En un celular se espera a que se deje de pasar de un juego a otro: armar cada uno frenaría el paseo. */
+const QUIETA_DESPUES_DEL_CAMBIO_MS = 1500;
 /** Lo que se espera desde la última letra escrita para rearmar la largada con la gente nueva. */
 const DESPUES_DE_ESCRIBIR_MS = 500;
 /**
@@ -111,12 +114,14 @@ function colores(): number[] {
 /** El cursor está en un lugar donde se escribe. */
 const escribiendo = (): boolean => document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"])') ?? false;
 
+const conElDedo = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 /** Hay algo encima (una ventana abierta), o se está escribiendo en una pantalla que se toca. */
 function algoEncima(): boolean {
   // Una ventana cerrada puede quedar armada en la página: cuenta solo la que ocupa lugar.
   for (const v of document.querySelectorAll('dialog[open], [aria-modal="true"]')) if (v.getClientRects().length > 0) return true;
   const el = document.activeElement;
-  return !!el && /^(?:INPUT|TEXTAREA)$/.test(el.tagName) && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return !!el && /^(?:INPUT|TEXTAREA)$/.test(el.tagName) && conElDedo();
 }
 
 export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
@@ -155,6 +160,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let conNombres = "";
   /** Si arriba de las figuras queda lugar para los nombres: con esta gente entran, o todavía no se sabe. */
   let lugarParaNombres = true;
+  /** En este aparato la escena se dibuja una vez y queda así, hasta que cambia la gente, el tema o el tamaño. */
+  let quieta = false;
   /** Hay un montaje pedido que todavía no terminó. */
   let enCamino = false;
   /** Con qué gente se pidió el último montaje. */
@@ -288,6 +295,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   function seguir(): void {
     if (cuadroPedido || mirada || !largada || !sePuede() || !op.seVe() || dormida()) return;
+    if (quieta) return terminar();
     ultimo = 0;
     ritmo.pausa();
     cuadroPedido = requestAnimationFrame(paso);
@@ -444,13 +452,15 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Cambió la gente de la escena que se ve. */
   function programarPorLaGente(g: Game): void {
+    // En un celular rearmar frena la página más que en una compu: se espera a que se termine de sumar gente.
+    const conPaciencia = escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS;
     if (escenaArmada !== escenaDe(g)) {
-      programar(DESPUES_DE_ESCRIBIR_MS);
+      programar(quieta ? conPaciencia : DESPUES_DE_ESCRIBIR_MS);
       return;
     }
     anotarGente();
     if (!cuadroPedido && op.seVe()) dibujar();
-    if (!enCamino || pedida !== claveDe(g)) programar(escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS);
+    if (!enCamino || pedida !== claveDe(g)) programar(conPaciencia);
   }
 
   /** La gente de la escena quedó vestida con otra lista: se viste otra vez, si no se está haciendo ya. */
@@ -483,7 +493,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   }
 
   function aparato(baja: boolean): AparatoDeLaVitrina {
-    return { ...entorno3D(), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: elMotor() };
+    const equipo = entornoDelEquipo3D();
+    return { ...entorno3D(), reducido: op.reducido(), celular: esCelular(conElDedo(), screen.width, screen.height), nivel: nivelInicial3D(equipo).nivel, bateriaBaja: baja, motor: elMotor() };
   }
 
   async function montar(mio: number): Promise<void> {
@@ -492,11 +503,13 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     const cargar = cargaDeLaLargada(g);
     const baja = await bateriaBaja();
     if (mio !== pedido || !sePuede()) return;
-    if (!cargar || porQueLaImagen(aparato(baja), { ofrecido: ofrece3D(g), conLargada: true }) !== null) {
+    const como = aparato(baja);
+    if (!cargar || porQueLaImagen(como, { ofrecido: ofrece3D(g), conLargada: true }) !== null) {
       quedoLaImagen = claveDe(g);
       desarmar();
       return;
     }
+    quieta = vaQuieta(como);
     const [{ crearCaja3D }, modulo] = await Promise.all([import("../../games/tres/caja"), cargar()]);
     if (mio !== pedido || !sePuede()) return;
     // Lo pesado se hace de a poco, con la imagen puesta: de una vez trababa la página medio segundo.
@@ -536,7 +549,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     suGente?.soltar();
     suGente = lista;
     if (!lienzo) {
-      lienzo = crearCaja3D(window.devicePixelRatio || 1);
+      lienzo = crearCaja3D(window.devicePixelRatio || 1, quieta);
       if (!lienzo) {
         // El navegador no dio un contexto. Puede ser de un momento (la placa ocupada): al cambiar algo se prueba otra vez.
         quedoLaImagen = claveDe(g);
@@ -578,8 +591,11 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       sobre.classList.remove("listo");
       caja.classList.remove("vit-viva");
     }
-    dibujar();
-    aparecer();
+    caja.classList.toggle("vit-parada", quieta);
+    if (!quieta) {
+      dibujar();
+      aparecer();
+    }
     ultimoToque = performance.now();
     seguir();
   }
@@ -733,7 +749,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       armada = "";
       caja.classList.remove("vit-viva");
       ponerLaFrase();
-      programar(DESPUES_DEL_CAMBIO_MS);
+      programar(quieta ? QUIETA_DESPUES_DEL_CAMBIO_MS : DESPUES_DEL_CAMBIO_MS);
     },
     mirar() {
       if (!vivo) return;

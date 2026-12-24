@@ -101,6 +101,7 @@ import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-
 import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
 import { desplazamiento } from "./desplazamiento";
+import { apagar, ponerTexto } from "./solo-si-cambia";
 import { conSalida } from "../carga-con-salida";
 import { esDeUnEvento } from "../sorteo-clave";
 import { adelantarLaTanda } from "./bajar-la-tanda";
@@ -1032,8 +1033,8 @@ function startCountdown(): void {
       // Mientras el sorteo lanzado por adelantado está en marcha, el botón es de él (`sorteo-en-marcha.ts`). Y ya sorteado
       // también: con el reloj de la compu atrasado, el show puede haber arrancado antes de que esta cuenta termine.
       if (!app.drawn && !sorteoEnMarcha(app.frozen)) {
-        btn.disabled = true;
-        btn.classList.remove("lista");
+        apagar(btn, true);
+        if (btn.classList.contains("lista")) btn.classList.remove("lista");
         // El modo stand no espera ningún número: «Arranca en 3», la cuenta corta del juego. Solo se escribe si cambió: la
         // barra de lo que sigue se vuelve a pintar con cada cambio de este texto.
         const texto = enStand() ? t("standArranca").replace("{s}", String(s)) : t(falta);
@@ -1043,10 +1044,10 @@ function startCountdown(): void {
         }
       }
       // Sin `block` en línea: el CSS decide cómo se ve la caja de la espera.
-      if (box) box.style.display = "";
-      if (left) left.textContent = t(falta === "cortinaNumero" ? falta : claveDelTitulo());
+      if (box && box.style.display !== "") box.style.display = "";
+      ponerTexto(left, t(falta === "cortinaNumero" ? falta : claveDelTitulo()));
       // Sin sello no dice "nadie puede elegirlo" como si hubiera algo sellado: dice que no se puede comprobar.
-      if (line) line.textContent = t(claveDeLaLinea());
+      ponerTexto(line, t(claveDeLaLinea()));
       // El tic del feed de números: pregunta por la ronda que toca, junta la que nació y redibuja.
       if (feed) void ticDeLaEspera(feed, { pintar: pintarFeed, señal: feedSeñal?.signal });
     } else {

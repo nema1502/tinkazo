@@ -24,9 +24,10 @@ export interface Caja3D {
 /**
  * Con qué se dibuja en la caja: lo del nivel medio (la sombra de óvalo y los bordes suaves, que en una carta chica se notan)
  * con un cuarto de las partículas. Es una carta de unos 360 por 250: ocho veces menos píxeles que una pantalla.
+ * `quieta`: la que se dibuja una vez y queda así, en un celular, va con todos los puntos de su pantalla.
  */
-export function ajustesDeLaCaja(dpr: number): Ajustes3D {
-  return { ...ajustes3D("media", { celular: false, dpr, compartir: false }), pixelRatio: Math.min(2, Math.max(1, dpr || 1)), particulas: 0.25 };
+export function ajustesDeLaCaja(dpr: number, quieta = false): Ajustes3D {
+  return { ...ajustes3D("media", { celular: false, dpr, compartir: false }), pixelRatio: Math.min(quieta ? 3 : 2, Math.max(1, dpr || 1)), particulas: 0.25 };
 }
 
 /**
@@ -34,11 +35,13 @@ export function ajustesDeLaCaja(dpr: number): Ajustes3D {
  * pantalla entera (el fondo de `../../ui/mundo/escenario.ts`), un monitor denso pedía más de cinco millones por cuadro.
  */
 export const PIXELES_DE_LA_CAJA = 1_500_000;
+/** Y la quieta, que paga un solo cuadro: el fondo de un celular de 412 por 785 y casi 3 de densidad entra entero. */
+export const PIXELES_DE_LA_QUIETA = 2_000_000;
 
 /** Crea la caja, o devuelve null si el navegador no da un contexto. */
-export function crearCaja3D(dpr: number): Caja3D | null {
+export function crearCaja3D(dpr: number, quieta = false): Caja3D | null {
   let renderer: WebGLRenderer;
-  const ajustes = ajustesDeLaCaja(dpr);
+  const ajustes = ajustesDeLaCaja(dpr, quieta), tope = quieta ? PIXELES_DE_LA_QUIETA : PIXELES_DE_LA_CAJA;
   try {
     renderer = sinAzarDeTres(() => new WebGLRenderer({ antialias: ajustes.antialias, alpha: false, powerPreference: "low-power" }));
   } catch (err) {
@@ -47,7 +50,7 @@ export function crearCaja3D(dpr: number): Caja3D | null {
   }
   // Cada juego pide su tamaño y su densidad por estas dos puertas (`motor.ts`, `../llamas/carrera-3d.ts`), y `setPixelRatio` pasa
   // por `setSize`: el tope se cuida en una sola.
-  renderer.setSize = (w, h) => renderer.setDrawingBufferSize(w, h, Math.min(ajustes.pixelRatio, Math.sqrt(PIXELES_DE_LA_CAJA / Math.max(1, w * h))));
+  renderer.setSize = (w, h) => renderer.setDrawingBufferSize(w, h, Math.min(ajustes.pixelRatio, Math.sqrt(tope / Math.max(1, w * h))));
   renderer.setPixelRatio(ajustes.pixelRatio);
   return {
     renderer,

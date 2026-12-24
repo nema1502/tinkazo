@@ -13,6 +13,7 @@ import { aplicarPose, perfilFiel, poseCamara, type Mapa, type PerfilMapa, type P
 import { ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Nivel3D } from "./calidad";
 import type { ConFiesta } from "./fiesta";
 import { guardarMoldes } from "./gente/gente";
+import { deUnaPasada } from "./armado";
 import { Basura, definir3D, type Motor3D } from "./motor";
 import { bulto, CABLE_Z, esculpir, fundir, Fusion, inflar, lienzo, Lustres, luzEn, tubo } from "./sapo-3d-luz";
 import { AGUA_Y, armarFuente, BORDE_Y } from "./sapo-3d-fuente";
@@ -1615,6 +1616,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
   };
   // Los programas de la placa se arman ahora, también los de lo que todavía no se ve: la lluvia y el arcoíris aparecen con la corona, y
   // armarlos ahí se veía como un tirón.
+  deUnaPasada(motor.escena);
   try {
     motor.renderer.compile(motor.escena, motor.camara);
   } catch {

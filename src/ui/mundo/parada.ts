@@ -59,8 +59,9 @@ export function montarParada(lugar: HTMLElement, op: { seVe: () => boolean }): P
         const carga = Array.from({ length: TECHO.cuantos }, (_, i) => `<div class="mi-carga" style="${caja({ x: TECHO.x + i * TECHO.paso, y: TECHO.y, ancho: TECHO.lado, alto: TECHO.lado })}">${bultoHtml(i)}</div>`).join("");
         dibujar(micro, `<div class="mi-micro" data-cerca><i class="mi-sombra"></i><div class="mi-brinco">${siluetaSvg(0)}${fondoHtml()}${asientos}${llamaHtml()}${carga}${chapaHtml(0)}${aireHtml(0)}${stellarHtml(0)}<div class="mi-destino">${letreroSvg("Vamos")}</div></div>${ruedasHtml()}</div>`);
         micro.querySelectorAll<HTMLElement>("[data-va]").forEach((v, i) => ponerPersona(v, van[i]?.clave ?? null, { lado: 64 }));
+        // Si después cambia el lugar, avisa `tamano`: medir en cada pintada le costaba al celular una página entera de estilos.
+        medir();
       }
-      medir();
       return van.length;
     },
     soltar() {

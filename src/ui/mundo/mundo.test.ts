@@ -626,6 +626,23 @@ describe("las ventanas de la página", () => {
     await turno();
   });
 
+  it("con una ventana encima, del mundo o de la página, el lugar queda marcado como tapado y nada se mueve debajo", async () => {
+    await armar(TRES);
+    const tapado = (): boolean => document.body.hasAttribute("data-mundo-tapado");
+    expect(tapado()).toBe(false);
+    const v = deLaPagina("modal-back");
+    await turno();
+    expect(tapado()).toBe(true);
+    v.remove();
+    await turno();
+    expect(tapado()).toBe(false);
+    $("mundo-juego").click();
+    await turno();
+    expect(tapado()).toBe(true);
+    $("mundo-juegos").querySelector<HTMLElement>(".mu-cerrar")?.click();
+    await vi.waitFor(() => expect(tapado()).toBe(false), { timeout: 5000 });
+  });
+
   it("si con ella llegó gente, Tu gente vuelve un momento y se va sola", async () => {
     ancho = 390;
     await armar(TRES);
