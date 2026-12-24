@@ -92,7 +92,7 @@ describe("el logo de la empresa", () => {
 describe("el saludo y el nombre abreviado", () => {
   it.each([
     ["es", "Hola, Ana P.", "Así salís en la pantalla del stand."],
-    ["en", "Hi, Ana P.", "This is how you show up on the booth screen."],
+    ["en", "Hi, Ana P.", "This is you on the booth screen."],
   ] as const)("dice el nombre una sola vez y no deja dos puntos seguidos en %s", (idioma, saludo, frase) => {
     const { raiz, deps } = preparar([]);
     setLang(idioma);
@@ -158,7 +158,8 @@ describe("el saludo y el nombre abreviado", () => {
     pintarHola(raiz, deps, { nombre: "Ana P.", error: null });
     const der = raiz.querySelector(".cmp-der") as HTMLElement;
     const hijos = [...der.children].map((hijo) => hijo.tagName + "." + hijo.className);
-    expect(hijos).toEqual(["H2.", "DIV.cmp-pasos"]);
+    expect(hijos).toEqual(["DIV.cmp-pide", "DIV.cmp-pasos"]);
+    expect(der.querySelector(".cmp-pide > h2")?.textContent).toBeTruthy();
     expect(raiz.querySelector(".cmp-reglas")?.textContent).toContain("Es un pedido. No cambia quién gana.");
   });
 

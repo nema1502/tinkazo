@@ -15,7 +15,7 @@ import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
-import { abrirPantallaDeCompartir, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
+import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
 import type { CampanaEnLaFoto } from "./campana-en-la-foto";
@@ -423,7 +423,17 @@ interface OpcionesDelSorteo {
 
 type VideosPosibles = Parameters<ModuloDelVideo["paraLaPantalla"]>[0];
 /** Foto o Video para la pantalla de compartir. Null si el video no va en este armado. */
-const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined): Paquete["video"] => (posibles ? (bajarElVideo()?.then((m) => m.paraLaPantalla(posibles(m))) ?? null) : null);
+const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined, alAbrir?: "video"): Paquete["video"] => {
+  const va = posibles ? (bajarElVideo()?.then((m) => m.paraLaPantalla(posibles(m))) ?? null) : null;
+  // Tocaron Ver el video y no hay: se dice, y queda la foto. Esos textos ya bajaron con el botón.
+  if (!va || !alAbrir) return va;
+  // También si tarda: la foto sale igual, y el video que llega después no cambia la pantalla debajo del dedo.
+  return Promise.race([va.catch(() => null), new Promise<null>((r) => setTimeout(r, PLAZO_DEL_VIDEO, null))]).then(async (montar) => {
+    if (montar) return montar;
+    const { tv } = await import("./video/textos");
+    return (p) => p.decir(tv("vaLaFoto"));
+  });
+};
 
 /** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
 export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> {
@@ -456,7 +466,7 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
   abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "cmpSorteo"),
-      video: conVideo(op.video),
+      video: conVideo(op.video, op.alAbrir),
       ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
       preparar: async () => aLaPantalla(await prepararSorteo(d, lang, op), lang),
       alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
@@ -503,11 +513,14 @@ function modoVariasDelEnlace(enlace: string): boolean {
   }
 }
 
-/** Desde Mis sorteos: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
-export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null): Promise<void> {
+/** Desde Mis sorteos y la verificación: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
+export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined } = {}): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
-  abrirSorteo({ ...datos, ...(logo ? { logo } : {}) }, lang, { video: (m) => m.videosDelComprobante(comprobante, ganadores, comoSeLee(comprobante.names, modoVariasDelEnlace(enlace))) });
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}) }, lang, {
+    video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
+    ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
+  });
 }
 
 /** Cómo se lee cada línea de una lista y cuántas personas son, con la regla de todos. */
@@ -614,6 +627,14 @@ const mensajeDelEvento = (lang: Lang, titulo: string, sorteos: SorteoDelEvento[]
     ...(marcaDePrueba(sorteos) && deLosDosModos(sorteos) ? { algunosDePrueba: cuantosDePrueba(sorteos) } : {}),
   });
 
+/** Desde la página de un evento: el enlace con que se abrió, si alcanza, y los sorteos que van en las otras partes. */
+interface DondeSeAbrio {
+  enlace?: string | undefined;
+  otras?: readonly SorteoDeOtraParte[] | undefined;
+  /** Lo abrió cualquiera con el enlace: ponerle un nombre es de quien organiza, y no se ofrece. */
+  sinNombre?: boolean | undefined;
+}
+
 /**
  * Lo que se comparte de un evento, con una sola foto: primero entero, en un solo
  * enlace corto; si el corto no sale, en las partes de siempre. `base` se pasa
@@ -623,7 +644,7 @@ export async function prepararEvento(
   titulo: string,
   sorteos: SorteoDelEvento[],
   lang: Lang = getLang(),
-  op: { corto?: boolean; base?: string; logo?: Logo | null } = {},
+  op: { corto?: boolean; base?: string; logo?: Logo | null | undefined } & DondeSeAbrio = {},
 ): Promise<Listo> {
   sorteos = enOrdenDeSalida(sorteos);
   const comun = {
@@ -634,13 +655,15 @@ export async function prepararEvento(
   // Lo que se dibuja en la foto baja mientras se arma el enlace, como en un sorteo.
   void traerDibujos(comun.foto);
   const conQr = cuantosSinSello(sorteos) < sorteos.length;
+  // Una página de evento ya abierta es un solo enlace, y si es una parte, nombra los sorteos de las otras: no se vuelve a partir.
+  const abierto = op.enlace ?? (op.otras?.length ? await eventoUrl(titulo, sorteos, op.base, op.otras) : "");
   if (op.corto !== false) {
-    const largo = await eventoUrl(titulo, sorteos, op.base);
+    const largo = abierto || (await eventoUrl(titulo, sorteos, op.base));
     // El logo del evento (el de todos sus sorteos, si es el mismo) va solo dentro del enlace corto.
     ponerLogoDeRuta(rutaDe(largo), op.logo);
     const c = await acortar(largo);
     const clave = c?.corto.split("#")[1] ?? "";
-    if (c?.borrar && nombresActivo()) {
+    if (c?.borrar && !op.sinNombre && nombresActivo()) {
       // Con un nombre, el mensaje y Copiar llevan la dirección que se puede leer en voz alta, si ya lleva a este enlace. El QR sigue con el
       // enlace, que abre en el acto.
       const m = await import("../nombre/en-compartir").catch(() => null);
@@ -652,6 +675,7 @@ export async function prepararEvento(
     }
     if (c) return { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
   }
+  if (abierto) return { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, abierto), enlace: abierto, conQr };
   const r = await paqueteDeEvento(titulo, sorteos, lang, op.base);
   const partes = r?.partes ?? [];
   return {
@@ -665,13 +689,14 @@ export async function prepararEvento(
 }
 
 /** Compartir un evento: la foto con quién ganó qué, y su mensaje. Cuenta como evento, sea por donde sea. */
-export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[], lang: Lang = getLang(), logo?: Logo | null): Promise<void> {
+export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[], lang: Lang = getLang(), logo?: Logo | null, alAbrir?: "video", abierto: DondeSeAbrio = {}): Promise<void> {
   if (!sorteos.length) return;
   abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "histGrupoCompartir"),
-      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn()))),
-      preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo }), lang),
+      ...(alAbrir ? { alAbrir } : {}),
+      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn())), alAbrir),
+      preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo, ...abierto }), lang),
       alCompartir: () => contar("share", { channel: "event" }),
     },
     lang,

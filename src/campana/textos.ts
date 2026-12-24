@@ -174,7 +174,7 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
     cpErrCuentas: "We couldn't create your account right now. Try again in a few minutes.",
     cpHola: "Hi, {nombre}",
     cpHolaSolo: "Hi",
-    cpRevisamosNombre: "This is how you show up on the booth screen.",
+    cpRevisamosNombre: "This is you on the booth screen.",
     cpRevisamosSinNombre: "On the booth screen you show up without a name.",
     cpAcepto: "I accept, sign me up",
     cpNoSoy: "Not {nombre}?",

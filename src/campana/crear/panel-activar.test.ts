@@ -206,7 +206,7 @@ describe("activar", () => {
   });
 
   it("una campaña muy pesada para activarla dice qué achicar, y se puede descargar", async () => {
-    const m = crear({ achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "A".repeat(30_000) })) });
+    const m = crear({ achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "A".repeat(30_000) })), logoClaro: async () => false });
     escribir("ccp-nombre", "Alcancía Andina");
     const logo = q<HTMLInputElement>("#ccp-logo-archivo");
     Object.defineProperty(logo, "files", { value: [new File(["x"], "logo.png", { type: "image/png" })], configurable: true });

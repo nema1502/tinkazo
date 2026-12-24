@@ -41,6 +41,8 @@ import {
 } from "./eventos";
 import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
+import { ponerVerElVideo } from "./video/puerta";
+import type { SorteosDe } from "./video/ver";
 
 /**
  * El historial de sorteos.
@@ -1105,7 +1107,7 @@ function enlazarRearmado(): void {
     if (comparte) {
       const g = eventosPintados[Number(comparte.dataset.evento)];
       // El logo del grupo, si todos sus sorteos se sellaron con el mismo.
-      if (g) void sorteosDeEntradas(g).then((sorteos) => compartirEvento(tituloDeGrupo(g), sorteos, getLang(), logoComun(g.map((e) => e.logo))));
+      if (g) void sorteosDeEntradas(g).then((sorteos) => compartirEvento(tituloDeGrupo(g), sorteos, getLang(), logoComun(g.map((e) => e.logo)), enVideo(comparte)));
       return;
     }
     const nombra = el.closest<HTMLButtonElement>("[data-nombrar]");
@@ -1117,7 +1119,7 @@ function enlazarRearmado(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-compartir]");
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
-      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo));
+      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre });
       return;
     }
     const b = el.closest<HTMLElement>("[data-rearmar]");
@@ -1446,10 +1448,8 @@ function enlazarEventos(): void {
     }
     const compartir = el.closest<HTMLButtonElement>("[data-evento-compartir]");
     if (compartir) {
-      const guardado = leerEventos(network.name).find((x) => x.id === compartir.dataset.eventoCompartir);
-      // Sin los sorteos en duda: no se comparten hasta revisarlos.
-      const ev = guardado ? { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) } : undefined;
-      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace)))));
+      const ev = eventoParaMandar(compartir.dataset.eventoCompartir);
+      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace))), enVideo(compartir)));
       return;
     }
     const borrar = el.closest<HTMLButtonElement>("[data-evento-borrar]");
@@ -1472,7 +1472,7 @@ function enlazarEventos(): void {
     const compartirEnlace = el.closest<HTMLButtonElement>("[data-compartir-enlace]");
     if (compartirEnlace) {
       const r = sorteoDeClave(compartirEnlace.dataset.compartirEnlace ?? "");
-      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(logoDeLaEntrada(r.s.enlace)));
+      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(logoDeLaEntrada(r.s.enlace)), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre });
     }
   });
   // Al salir del campo con un nombre nuevo, se guarda sin repintar: lo escrito no se pierde aunque no se toque "Guardar".
@@ -1521,6 +1521,27 @@ function pintarOtroModo(otroModo: HTMLElement | null): void {
     });
   });
   otroModo.appendChild(pasar);
+}
+
+/** El evento con nombre que se manda, sin los sorteos en duda: no se comparten hasta revisarlos. */
+function eventoParaMandar(id: string | undefined): EventoGuardado | undefined {
+  const guardado = leerEventos(network.name).find((x) => x.id === id);
+  return guardado && { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) };
+}
+
+/** Si tocaron Ver el video y no Compartir (#748). */
+const enVideo = (b: HTMLButtonElement): "video" | undefined => ("verVideo" in b.dataset ? "video" : undefined);
+
+/** Los sorteos que manda cada botón de compartir de la lista, para saber si tienen video. */
+function sorteosQueManda({ dataset: d }: HTMLButtonElement): ReturnType<SorteosDe> {
+  if (d.compartir !== undefined) {
+    const e = pintadas[Number(d.compartir)];
+    return e?.names && !(e.sinSello && !e.id) ? [{ names: e.names, ganadores: ganadoresDe(e), prize: e.prize }] : null;
+  }
+  if (d.evento !== undefined) return sorteosDeEntradas(eventosPintados[Number(d.evento)] ?? []);
+  const suelto = d.compartirEnlace === undefined ? null : sorteoDeClave(d.compartirEnlace);
+  const ev = suelto ? (enlaceEnDuda(suelto.s.enlace) ? null : { ...suelto.ev, sorteos: [suelto.s] }) : eventoParaMandar(d.eventoCompartir);
+  return ev ? sorteosDelEvento(ev) : null;
 }
 
 function paint(organizer: string | null): void {
@@ -1595,6 +1616,7 @@ function paint(organizer: string | null): void {
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, false);
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) avisarLoPorUnir(organizer, false);
   box.style.display = "block";
+  ponerVerElVideo(box, "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace]", sorteosQueManda);
 }
 
 alLlegarLaCara(() => {

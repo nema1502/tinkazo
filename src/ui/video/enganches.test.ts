@@ -63,7 +63,7 @@ describe("el resultado a la vista", () => {
 
 describe("compartir", () => {
   it("con la bandera apagada la pantalla es la de siempre", async () => {
-    vi.stubEnv("VITE_VIDEO_DESCARGA", "");
+    vi.stubEnv("VITE_VIDEO_DESCARGA", "0");
     const { abrirSorteo } = await import("../compartir"), pedir = vi.fn(() => []);
     abrirSorteo(datos, "es", { video: pedir });
     expect(h.paquetes[0]?.video).toBeNull();
@@ -87,11 +87,38 @@ describe("compartir", () => {
     expect((await h.paquetes[0]?.preparar())?.qr).toBe("");
   });
 
+  it("si el video tarda demasiado en bajar se dice que va la foto, y al llegar después no cambia la pantalla", async () => {
+    let llega = (): void => undefined;
+    const montar = vi.fn(), tarda = new Promise((r) => (llega = () => r({ paraLaPantalla: () => montar })));
+    vi.doMock("./puerta", async (de) => ({ ...(await de<object>()), bajarElVideo: () => tarda }));
+    // De a una: las dos a la vez pedirían la pantalla de verdad mientras se arma la de mentira.
+    const { PLAZO_DEL_VIDEO } = await import("../pantalla-compartir"), { abrirSorteo } = await import("../compartir");
+    vi.useFakeTimers();
+    try {
+      abrirSorteo(datos, "es", { video: () => [], alAbrir: "video" });
+      await vi.advanceTimersByTimeAsync(PLAZO_DEL_VIDEO);
+    } finally {
+      vi.useRealTimers();
+      vi.doUnmock("./puerta");
+    }
+    llega();
+    await tarda;
+    const decir = vi.fn();
+    (await h.paquetes[0]?.video)?.({ decir } as never);
+    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Va la foto");
+    expect(montar).not.toHaveBeenCalled();
+  });
+
   it("si el aparato no puede armar un video no se ofrece ninguno", async () => {
     h.puede = false;
     await resultado();
     const [{ abrirSorteo }, { videosDeAhora }] = await Promise.all([import("../compartir"), import("../draw")]);
     abrirSorteo(datos, "es", { video: videosDeAhora });
     expect(await h.paquetes[0]?.video).toBeNull();
+    // A quien tocó Ver el video se le dice: si no, mandaría la foto creyendo que es el video.
+    abrirSorteo(datos, "es", { video: videosDeAhora, alAbrir: "video" });
+    const decir = vi.fn();
+    (await h.paquetes[1]?.video)?.({ decir } as never);
+    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Va la foto");
   });
 });

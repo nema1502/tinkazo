@@ -3,7 +3,7 @@
  * lleva a otro lado mirando lo mismo.
  */
 
-import { PerspectiveCamera, Scene, Vector3 } from "three";
+import { PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
 import type { FiguraDelJuego } from "../games/para-el-video";
 import type { Toma } from "./trato";
 
@@ -25,6 +25,14 @@ export function llevar({ pos, mira, fov }: Mirada, t: Toma): Mirada {
   // Al costado es a la derecha de la pantalla, sobre el piso.
   const m: Punto = [mira[0] + Math.cos(a) * costado * seVe, mira[1] + arriba * seVe, mira[2] - Math.sin(a) * costado * seVe];
   return { pos: [m[0] + Math.sin(a) * Math.cos(e) * radio, m[1] + Math.sin(e) * radio, m[2] + Math.cos(a) * Math.cos(e) * radio], mira: m, fov: t.lente };
+}
+
+/** Lo más cerca del piso que va la cámara, contra lo lejos que está de lo que mira. */
+const DEL_PISO = 0.07;
+/** De abajo se mira hasta el ras del piso. Más abajo el piso no se dibuja, y parada la imagen mostraba el borde del escenario y un vacío. */
+export function sobreElPiso(v: Mirada): Mirada {
+  const [x, y, z] = v.pos, minimo = DEL_PISO * Math.hypot(x - v.mira[0], y - v.mira[1], z - v.mira[2]);
+  return y >= minimo ? v : { ...v, pos: [x, minimo, z] };
 }
 
 /** Alguien en el escenario: dónde está y cuánto mide. */
@@ -84,6 +92,9 @@ export function losQueEntran(van: readonly EnEscena[], t: Toma, aspecto = 1): re
   return quedan;
 }
 
+/** La toma puesta sobre una pieza del juego que está en `en` y mide `radio` del medio al borde: `cuadro` son altos de ella. */
+export const aLaCosa = (en: Punto, radio: number, t: Toma): Mirada => llevar({ pos: [en[0], en[1], en[2] + radio], mira: en, fov: 90 }, t);
+
 /** A mitad de camino entre dos miradas. */
 function entreMiradas(a: Mirada, b: Mirada, k: number): Mirada {
   const va = (x: Punto, y: Punto): Punto => [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
@@ -106,7 +117,7 @@ export function ponerLaCamara(figuras: () => readonly FiguraDelJuego[]): CamaraD
     miran.set(this, v);
     mirar.call(this, v.x, v.y, v.z);
   };
-  const punta = new Vector3(), derecho = new Vector3();
+  const punta = new Vector3(), derecho = new Vector3(), medida = new Vector3();
   /** De la pantalla al escenario: donde el rayo toca el piso o, si están en el aire, el plano de lo que mira el show. */
   const enEscena = (c: PerspectiveCamera, mira: Vector3, apoyo: "piso" | "aire"): EnEscena[] => {
     c.getWorldDirection(derecho);
@@ -125,7 +136,12 @@ export function ponerLaCamara(figuras: () => readonly FiguraDelJuego[]): CamaraD
   Scene.prototype.onBeforeRender = function (this: Scene, _r, _e, c): void {
     this.visible = !apagada;
     // Lo que marca a alguien adentro de un juego, y lo que de tan cerca lo taparía todo, no sale en el video.
-    this.traverse((x) => { if (x.userData["fueraDelVideo"]) x.visible = false; });
+    const cual = toma?.cosa;
+    let cosa: Object3D | null = null;
+    this.traverse((x) => {
+      if (x.userData["fueraDelVideo"]) x.visible = false;
+      if (cual && x.userData["figura"] === cual && x.visible) cosa = x;
+    });
     const camara = c instanceof PerspectiveCamera ? c : null, mira = camara && miran.get(camara);
     if (apagada || !toma || !camara || !mira) return;
     let v: Mirada | null = null;
@@ -144,7 +160,16 @@ export function ponerLaCamara(figuras: () => readonly FiguraDelJuego[]): CamaraD
       if (v && iba) v = entreMiradas(iba, v, 0.25);
       iba = v;
     }
-    v ??= llevar({ pos: [camara.position.x, camara.position.y, camara.position.z], mira: [mira.x, mira.y, mira.z], fov: camara.fov }, toma.grupo ? { ...toma, cuadro: 0.7 } : toma);
+    if (cosa) {
+      // Lo que mide de fondo: con cada palo la piñata se aplasta de alto y de ancho, y la cámara no late con ella.
+      const { matrixWorld } = cosa as Object3D, { x, y, z } = punta.setFromMatrixPosition(matrixWorld);
+      v = aLaCosa([x, y, z], medida.setFromMatrixScale(matrixWorld).z, toma);
+      // Se hamaca: la cámara la sigue de a poco, y se nota que se mueve.
+      if (iba) v = entreMiradas(iba, v, 0.25);
+      iba = v;
+    }
+    v ??= llevar({ pos: [camara.position.x, camara.position.y, camara.position.z], mira: [mira.x, mira.y, mira.z], fov: camara.fov }, toma.grupo || toma.cosa ? { ...toma, cuadro: 0.7 } : toma);
+    v = sobreElPiso(v);
     camara.clearViewOffset();
     camara.fov = v.fov;
     camara.near = 0.2;

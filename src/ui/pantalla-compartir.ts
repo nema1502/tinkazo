@@ -74,6 +74,8 @@ export interface PuenteDelVideo {
   /** Se abrió para el video. */
   enVideo: boolean;
   alCompartir: (canal: Canal) => void;
+  /** Lo dice sobre la foto, hasta la próxima acción. */
+  decir: (texto: string) => void;
   /** Vuelve a abrir esta misma pantalla en el video. */
   reabrir: () => void;
 }
@@ -96,6 +98,8 @@ export interface Paquete {
 
 /** Lo más que se espera a que se dibujen las fotos. Sin ellas se puede mandar el mensaje igual. */
 export const PLAZO_DE_LAS_FOTOS = 60_000;
+/** Lo más que la foto espera al video, si la pantalla se abrió para él. */
+export const PLAZO_DEL_VIDEO = 15_000;
 /** Hay teléfonos donde la hoja de compartir no avisa que se cerró: a este tiempo, o al volver a la página, el botón se suelta. */
 export const PLAZO_DE_LA_HOJA = 20_000;
 /** Lo que dura en la pantalla lo que acaba de pasar: copiado, bajada, la vertical en la compu. */
@@ -419,11 +423,11 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   };
 
   const preparado = p.preparar();
-  void p.video?.then((montar) => {
+  const montado = p.video?.then((montar) => {
     if (!dlg.isConnected) return;
     montar?.({
       dlg, caja: q(".pco-caja"), lang, listo: preparado.catch(() => null), enVideo: p.alAbrir === "video",
-      alCompartir: (canal) => p.alCompartir?.(canal), reabrir: () => abrirPantallaDeCompartir({ ...p, alAbrir: "video" }, lang),
+      alCompartir: (canal) => p.alCompartir?.(canal), decir: (texto) => decir(texto, true), reabrir: () => abrirPantallaDeCompartir({ ...p, alAbrir: "video" }, lang),
     });
   }, () => undefined);
   void (async () => {
@@ -450,6 +454,8 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     // Las otras dos llegan después, sin frenar a nadie: cada botón se prende con la suya. Si no salió la del chat, la que no lleva QR
     // es la que se ve y la que se manda: el mensaje ya trae el enlace.
     mandar = (await laDeMandar) ?? (await laDeBajar);
+    // Tocaron Ver el video: hasta que esté su pantalla se sigue esperando. Con la foto y su Mandar, mandarían la foto creyendo que es el video.
+    if (p.alAbrir === "video") await Promise.race([montado, esperar(PLAZO_DEL_VIDEO)]);
     // Si se cerró mientras tanto, no hay nada que pintar.
     if (!dlg.isConnected) return;
     caja.innerHTML = "";

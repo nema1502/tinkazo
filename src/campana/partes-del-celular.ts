@@ -17,7 +17,8 @@ export const BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA: Readonly<Record<string, readonly
   "src/participar.ts": ["src/campana/despues.ts", "src/campana/pantallas-persona.ts", "src/campana/abrir-en-app.ts"],
   // La franja del logo de la comunidad: baja solo si el enlace corto trajo un logo.
   "src/verify.ts": ["src/ui/logo-franja.ts"],
-  "src/evento.ts": ["src/ui/logo-franja.ts"],
+  // En la del evento, además, la pantalla de compartir que abre Ver el video, con el nombre que se le puede poner al enlace.
+  "src/evento.ts": ["src/ui/logo-franja.ts", "src/ui/compartir.ts", "src/nombre/en-compartir.ts"],
   // La pantalla de compartir, que la página para armar una campaña baja al tocar Compartir la foto.
   "src/crear-campana.ts": ["src/ui/pantalla-compartir.ts"],
 };

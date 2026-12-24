@@ -48,6 +48,8 @@ import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
 import { nocheALaVista } from "./noche-bandera";
+import type { Logo } from "./logo";
+import { hayVideo } from "./ui/video/puerta";
 import { conSalida } from "./carga-con-salida";
 
 /**
@@ -705,6 +707,17 @@ function contar(proof: Proof, r: Revision): void {
     verdict("partial", "vVerdictPartial", t("vVerdictPartialDetail"));
     if (primeraVez) contarFin("yellow");
   }
+  if (primeraVez) ofrecerElVideo(proof, r, premio);
+}
+
+/** Lo de Compartir, con lo que se comprobó. Con `true`, abre directo en el video (#748). Lo pone `renderResult`. */
+let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
+
+/** Ver el video (#748), con los botones de un sorteo que cerró. El premio es el del sello: el del enlace se puede cambiar a mano. */
+function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
+  const visto = { ...proof, names: r.nombres, ganadores: r.ganadores.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
+  void import("./ui/video/en-las-paginas").then((m) => m.ofrecerEnElComprobante($("btn-compartir"), visto, () => mandarLoComprobado?.(true))).catch(() => undefined);
 }
 
 /**
@@ -1309,7 +1322,9 @@ export function renderResult(
   // Un Amigo secreto no: salen todas las personas y el orden es el reparto. Una foto de que ganaron todos no diría la verdad, y el
   // enlace cuenta quién le regala a quién. Lo mismo hacen Mis sorteos y el celular de quien mira.
   compartir.style.display = isSecretSanta(names.length, winners.length, premio) ? "none" : "";
-  compartir.onclick = () =>
+  const personas = contarPersonas(names, reparto).personas;
+  const { net: _delEnlace, ...sinLaRed } = proof;
+  mandarLoComprobado = (enVideo) =>
     abrirSorteo({
       enlace: enlaceVerificado,
       ganadores: winners.map((i) => mostrar(names[i] ?? "", i)),
@@ -1317,7 +1332,7 @@ export function renderResult(
       gente: names.map(mostrar),
       // Con varias participaciones por persona, el mensaje y la foto dicen las dos cuentas: cuando la lista
       // sellada agrupa por persona en esta página, nunca por el parámetro del enlace solo.
-      personas: contarPersonas(names, reparto).personas,
+      personas,
       premio,
       ...(extra.fecha ? { fecha: extra.fecha } : {}),
       ...(extra.numero ? { numero: extra.numero } : {}),
@@ -1328,7 +1343,12 @@ export function renderResult(
       ...(esSinSello(proof) ? { sinSello: true } : {}),
       // El logo del enlace, para la foto y el mismo corto (src/logo.ts).
       ...(logoDelEnlace && (estadoDelVeredicto === "ok" || estadoDelVeredicto === "partial") ? { logo: logoDelEnlace } : {}),
-    });
+    }, undefined, enVideo ? {
+      alAbrir: "video",
+      // Oficial solo si la cadena atestiguó la red, y el premio del sello, como en la foto.
+      video: (m) => m.videosDelComprobante({ ...sinLaRed, names, round: r.ronda, signature, prize: premio, ...(extra.red ? { net: extra.red as "testnet" | "mainnet" } : {}) }, winners.map((i) => names[i] ?? ""), { mostrar: (linea) => mostrar(linea, 0), personas }),
+    } : {});
+  compartir.onclick = () => mandarLoComprobado?.(false);
   // El contrato, solo si es uno de Tinkazo: el enlace a uno ajeno sería darle crédito.
   if (r.ancla.tipo === "oficial") {
     const a = $<HTMLAnchorElement>("v-contract");

@@ -40,7 +40,9 @@
 .vd-quienes { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 .vd-gana { position: absolute; left: 50%; bottom: 0; width: min(74cqh, 78cqw); aspect-ratio: 1; margin-left: calc(min(74cqh, 78cqw) / -2); transform-origin: 50% 100%; transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
 .vd-gana > i { position: absolute; display: block; }
-.vd-gana svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.vd-fig svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* El premio, con sus propias medidas adentro: debajo de su dibujo están sus ojos cerrados, que no se tienen que ver nunca. */
+.vd-cosa > * { display: block; width: 100%; height: 100%; }
 .vd-fig { inset: 0; transform-origin: 50% 100%; animation: vd-baila 1.12s ease-in-out infinite; }
 .vd-cosa { left: 62.8%; bottom: 44.7%; width: 29.8%; height: 29.8%; transform-origin: 50% 100%; animation: vd-mece 1.12s ease-in-out infinite; }
 /* El muñeco lo levanta con una mano, al costado (`EN_ALTO`). */
@@ -192,6 +194,20 @@
 /* ---------- En la escena de quien ganó: con Video, lo que sigue no pasa a otra fila ---------- */
 .sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sg-retrato .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
+/* Sin nadie más para sortear quedan Ver el video y Más: van juntos, y Más no cae a un tercer renglón, que ya no se ve. */
+.sg-retrato .sg-abajo:has(#btn-video):not(:has(.sg-ausente)):not(:has(#btn-again-sin.ghost:not([data-fuera]))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(.sg-retrato, .sg-todos) .sg-abajo:has(#btn-video):not(:has(.sg-ausente)) #mas-resultado { grid-column: auto; }
+/* Acostado van en una sola fila: si no entran, lo que dicen pasa a dos renglones en vez de salirse por la derecha. */
+body[data-mundo] :is(.sg:not(.sg-retrato) .sg-abajo:has(#btn-video) #again-acciones > button:not(.primary), #_#_#_) { white-space: normal; text-wrap: balance; }
+.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) > :is(.sg-ausente, #mas-resultado) { flex: none; }
+/* Con menos ancho (el zoom al 200 %, un celular chico) van sin el dibujo. Con menos todavía, el video queda adentro de Compartir. */
+@media (max-width: 719px) {
+  body[data-mundo] :is(.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) :is(#again-acciones > button, .sg-ausente:not(:has(.ausente-q)) > button, summary):not(.primary), #_#_#_) { padding: 0 8px; }
+  body[data-mundo] :is(.sg-gano:not(.sg-retrato) .sg-abajo:has(#btn-video) :is(#again-acciones > button, .sg-ausente:not(:has(.ausente-q)) > button, summary):not(.primary), #_#_#_)::before { display: none; }
+}
+@media (max-width: 479px) {
+  .sg-gano:not(.sg-retrato) .sg-abajo #btn-video { display: none !important; }
+}
 @media (max-width: 699px) {
   .sg-todos .sg-abajo:has(#btn-video) #mas-resultado { display: grid; grid-template-rows: 1fr; }
   .sg-todos .sg-abajo:has(#btn-video):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // El diccionario entero, como en la página del sorteo: la pantalla lee sus textos de ahí.
 import { T } from "../i18n";
 import {
-  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS,
+  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS, PLAZO_DEL_VIDEO,
 } from "./pantalla-compartir";
 
 /**
@@ -169,6 +169,29 @@ describe("cada foto a su tiempo", () => {
     await asentar();
     expect(b("historia").disabled).toBe(false);
     expect(dlg().querySelectorAll("img")).toHaveLength(3);
+  });
+
+  describe("si tocaron Ver el video", () => {
+    const enVideo = async (video: Promise<null>): Promise<void> => {
+      abrirPantallaDeCompartir({ titulo: "Compartir el sorteo", alAbrir: "video", video, preparar: async () => ({ mensaje: MENSAJE, enlace: ENLACE, archivo: "tinkazo-sorteo-1", fotos: async () => FOTOS }) }, "es");
+      await asentar();
+    };
+
+    it("Mandar espera a que esté el video: con la foto prendida antes, mandarían la foto creyendo que es el video", async () => {
+      let llega = (_: null): void => undefined;
+      await enVideo(new Promise((r) => (llega = r)));
+      expect([b("mandar").disabled, dlg().querySelector("img")]).toEqual([true, null]);
+      llega(null);
+      await asentar();
+      expect(b("mandar").disabled).toBe(false);
+    });
+
+    it("si el video no llega nunca, la foto sale igual", async () => {
+      await enVideo(new Promise(() => undefined));
+      expect(b("mandar").disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(PLAZO_DEL_VIDEO);
+      expect(b("mandar").disabled).toBe(false);
+    });
   });
 
   it("si la foto no se puede copiar y la que se baja todavía no está, la espera y la baja", async () => {

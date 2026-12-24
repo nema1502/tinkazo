@@ -2207,10 +2207,12 @@ function apagarCompartir(): void {
     a?.removeAttribute("href");
     a?.setAttribute("aria-disabled", "true");
   }
-  for (const id of ["btn-proof", "btn-copy", "btn-grande"]) {
+  for (const id of ["btn-proof", "btn-video", "btn-copy", "btn-grande"]) {
     const b = document.getElementById(id);
     if (b instanceof HTMLButtonElement) b.disabled = true;
   }
+  // El video que se estaba armando cuenta ese mismo resultado: se deja.
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
   // En un Amigo secreto, los enlaces de cada persona y el comprobante: serían de un sorteo que no coincide con lo grabado.
   const deAmigo = document.querySelectorAll<HTMLButtonElement>("#winner-box [data-amigo-enlace], #winner-box [data-amigo-mandar], #winner-box [data-amigo-comprobante]");
   for (const b of deAmigo) b.disabled = true;
@@ -2899,7 +2901,7 @@ function playGame(
   extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
-  if (import.meta.env.VITE_VIDEO_DESCARGA) avisarQueEmpiezaElJuego();
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
   const conHora = extra.conHora ?? null;
   const anteriores = extra.anteriores ?? [];
   const porPersona = seCuentaPorPersona(names, modesVisible());
@@ -2930,7 +2932,7 @@ function playGame(
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) app.drawn.juego = game;
   // El video del sorteo cuenta el mismo juego que vio la sala (#748). Con el movimiento reducido no se ve ninguno, y no se anota.
-  if (import.meta.env.VITE_VIDEO_DESCARGA && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
+  if (import.meta.env.VITE_VIDEO_DESCARGA !== "0" && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
   // Los archivos de sonido del juego bajan mientras la sala lee la tarjeta de "cómo se juega".
   sonidoDelJuego(game);
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0;
@@ -3823,7 +3825,11 @@ export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
-  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
+  if (!document.body.hasAttribute("data-mundo-vivo")) return;
+  // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
+  const nombre = document.getElementById("mundo-juego");
+  nombre?.focus({ preventScroll: true });
+  nombre?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).
@@ -4482,7 +4488,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   }
   quitarLogoDelResultado();
   // Lo que apagó un resultado en duda (`apagarCompartir`) vuelve para el próximo.
-  for (const id of ["btn-proof", "btn-copy", "btn-grande"]) {
+  for (const id of ["btn-proof", "btn-video", "btn-copy", "btn-grande"]) {
     const b = document.getElementById(id);
     if (b instanceof HTMLButtonElement) b.disabled = false;
   }

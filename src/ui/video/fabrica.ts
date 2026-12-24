@@ -9,7 +9,7 @@
 import type { Forma, SorteoDelVideo } from "../../video/tipos";
 import { mantenerDespierta, soltarDespierta } from "../despierta";
 import { cerrarElSonido } from "../../video/codificar";
-import { alArrancarOtroSorteo } from "./arranque";
+import { alArrancarOtroSorteo } from "./oir-el-arranque";
 import { soltarElSonido, tomarElSonido } from "./sonido-del-toque";
 
 export interface Pedido {

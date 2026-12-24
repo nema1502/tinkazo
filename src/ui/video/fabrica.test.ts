@@ -209,6 +209,7 @@ describe("el momento del sorteo", () => {
   it("cuando arranca otro sorteo se deja de armar, y lo que ya estaba queda guardado", async () => {
     vi.resetModules();
     vi.doMock("../../video", () => ({ armarVideo: (_s: unknown, o: Opciones) => new Promise((_ok, mal) => o.senal.addEventListener("abort", () => mal(o.senal.reason))) }));
+    await import("./arranque");
     const { fabrica } = await import("./fabrica"), { marcarTocoSellar } = await import("../logo-a-tiempo"), { marcarToqueQueEspera } = await import("../toque-que-espera"), f = fabrica();
     // En el toque de Sellar, antes de la llave y de la red, y también si el toque espera para seguir solo.
     for (const [tocar, soltar] of [[() => marcarTocoSellar(true), () => marcarTocoSellar(false)], [() => marcarToqueQueEspera(Date.now() + 60_000), () => marcarToqueQueEspera(null)]] as const) {

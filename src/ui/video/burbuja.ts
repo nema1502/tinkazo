@@ -1,6 +1,6 @@
 import { figuraSvg } from "../../personajes/svg";
 import { ponerEntero } from "../mundo/retratos";
-import { alArrancarOtroSorteo } from "./arranque";
+import { alArrancarOtroSorteo } from "./oir-el-arranque";
 import type { Festeja } from "./datos";
 import { CUADROS_DE_LA_TIRA, type Fabrica } from "./fabrica";
 import { abrirEnElToque } from "./sonido-del-toque";

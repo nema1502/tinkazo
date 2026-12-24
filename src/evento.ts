@@ -35,6 +35,7 @@ import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe } from "./cercanos";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { nocheALaVista } from "./noche-bandera";
+import { videoDescarga } from "./flags";
 import { enlacesParaVerificar } from "./evento-verificar";
 import { contarLasListasDelEvento } from "./lista-cerrada";
 
@@ -616,6 +617,18 @@ function pintarLista(): void {
 function pintar(): void {
   pintarLista();
   pintarVeredicto();
+  ofrecerElVideo();
+}
+
+let videoOfrecido = false;
+/** Ver el video de la noche (#748), adentro del veredicto, si todos los sorteos del enlace cerraron. Uno que no cierra no se festeja. */
+function ofrecerElVideo(): void {
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || !videoDescarga()) return;
+  if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre"))) return;
+  videoOfrecido = true;
+  const vistos = filas.map(({ r }, i) => ({ s: entran[i] as SorteoDelEvento, r }));
+  // Si no bajó, se prueba de nuevo la próxima vez que se pinta.
+  void import("./ui/video/en-las-paginas").then((m) => m.ofrecerEnElEvento($("ev-compartir"), $("ev-veredicto"), vistos, () => $("ev-titulo").textContent ?? "", { logo: logoDelEnlace, otras: evento?.otras })).catch(() => (videoOfrecido = false));
 }
 
 async function main(): Promise<void> {

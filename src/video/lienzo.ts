@@ -90,7 +90,7 @@ export function escribir(c: Pincel, texto: string, x: number, y: number, px: num
 }
 
 export const medirLugar = (c: Pincel, texto: string, lugar: Lugar, peso = 900): Acomodado =>
-  recordar(lugares, [peso, lugar.ancho, lugar.max, lugar.renglones, lugar.alto, texto].join(" "), () => acomodar(texto, lugar, medidor(c, peso)));
+  recordar(lugares, [peso, lugar.ancho, lugar.max, lugar.renglones, lugar.alto, lugar.entera, texto].join(" "), () => acomodar(texto, lugar, medidor(c, peso)));
 
 /** Varios renglones desde `y`, que es el borde de arriba. Devuelve dónde terminan. `letras`: cuántas ya se ven. */
 export function parrafo(c: Pincel, { px, lineas }: Acomodado, x: number, y: number, estilo: Estilo = {}, letras = Infinity): number {

@@ -27,6 +27,10 @@ interface Tramo {
   readonly nombres?: boolean;
   /** Acostado, desde dónde se mira, si no alcanza con acercarse. */
   readonly acostado?: Pick<Tramo, "de" | "a">;
+  /** Parado, desde dónde se mira, si lo de acostado deja afuera a quien hace el juego. */
+  readonly parado?: Pick<Tramo, "de" | "a">;
+  /** Parado y con varios que ganan en el mismo juego, si de cerca se perdería lo de alguno. */
+  readonly conVarios?: Pick<Tramo, "de" | "a">;
 }
 /** Lo que hace falta saber del juego para filmarlo. */
 export type FinalDelJuego = Omit<JuegoEnVideo, "hora">;
@@ -43,6 +47,10 @@ const show = (gira: number, sube: number, cuadro: number, lente: number, corre: 
 /** Alrededor del grupo entero. */
 const piso = (gira: number, sube: number, cuadro: number, lente: number, corre: readonly [number, number] = [0, 0], cae = 0): Toma => ({ grupo: "piso", gira, sube, cuadro, lente, cae, corre });
 const aire = (gira: number, sube: number, cuadro: number, lente: number, corre: readonly [number, number] = [0, 0], cae = 0): Toma => ({ grupo: "aire", gira, sube, cuadro, lente, cae, corre });
+
+/** Alrededor de la rueda o de la piñata, para que se vea entera donde entra poco de ancho. */
+const cosa = (cual: "rueda" | "pinata") => (gira: number, sube: number, cuadro: number, lente: number, arriba = 0, cae = 0): Toma => ({ cosa: cual, gira, sube, cuadro, lente, cae, corre: [0, arriba] });
+const rueda = cosa("rueda"), pinata = cosa("pinata");
 
 /** Lo mismo, más lejos si hace falta para que entren todos: hasta ver `entran` figuras de alto. El que ni así entra, no se mira. */
 const juntos = (toma: Toma, entran: number): Toma => ({ ...toma, entran });
@@ -74,26 +82,27 @@ const RECETAS: Readonly<Record<SaleEnElVideo, Receta>> = {
     { golpes: 2, antes: 3, velocidad: 1, de: show(-24, 30, 0.84, 40), a: { gira: -8, cuadro: 0.66 } },
     { golpes: 3, antes: 0.6, velocidad: 0.4, de: show(26, 20, 0.8, 36, [0, 0.03]), a: { gira: 14, cuadro: 0.62 }, acostado: { de: show(20, 12, 0.86, 34, [0, 0.05]), a: { gira: 8, cuadro: 0.68 } } },
   ] },
-  // El palo final la abre: la foto es la piñata en pedazos, con los papelitos todos juntos en el medio.
-  pinata: { acostado: 1.15, foto: (j) => j.decisivo + 0.76, tramos: [
-    { golpes: 2, antes: 6, velocidad: 1, de: show(-24, 3, 0.7, 42), a: { gira: -6 } },
-    { golpes: 2, antes: 4, velocidad: 1, de: show(34, 6, 0.62, 42), a: { gira: 20 } },
-    { golpes: 2, antes: 2.2, velocidad: 1, de: show(10, -16, 0.56, 58, [0.06, 0]), a: { gira: -8 } },
-    { golpes: 3, antes: 0.6, velocidad: 0.42, de: show(40, 5, 0.78, 40, [0.1, 0], -3), a: { gira: 30, cuadro: 0.62 }, acostado: { de: show(24, 5, 0.9, 40, [0.06, 0], -3), a: { gira: 14, cuadro: 0.72 } } },
+  // El palo final la abre: la foto es la piñata rajada, con la luz saliendo por las grietas, justo antes de que el estallido tape todo.
+  pinata: { acostado: 1.15, foto: (j) => j.decisivo + 0.5, tramos: [
+    { golpes: 2, antes: 6, velocidad: 1, de: show(-24, 3, 0.7, 42), a: { gira: -6 }, parado: { de: pinata(-24, 3, 4.8, 42, -0.12), a: { gira: -6, cuadro: 4.2 } } },
+    { golpes: 2, antes: 4, velocidad: 1, de: show(34, 6, 0.62, 42), a: { gira: 20 }, parado: { de: pinata(34, 6, 4.4, 42, -0.08), a: { gira: 18, cuadro: 4 } } },
+    { golpes: 2, antes: 2.2, velocidad: 1, de: show(10, -16, 0.56, 58, [0.06, 0]), a: { gira: -8 }, parado: { de: pinata(10, -16, 4.4, 58, -0.04), a: { gira: -8, cuadro: 4 } } },
+    { golpes: 3, antes: 0.6, velocidad: 0.42, de: show(40, 5, 0.78, 40, [0.1, 0], -3), a: { gira: 30, cuadro: 0.62 }, parado: { de: pinata(38, 5, 4.2, 40, -0.05, -3), a: { gira: 26, cuadro: 4 } }, acostado: { de: show(24, 5, 0.9, 40, [0.06, 0], -3), a: { gira: 14, cuadro: 0.72 } } },
   ] },
-  // La rueda todavía gira, y la foto es con la flecha entre dos gajos: la hora justa la dice el juego.
+  // La rueda todavía gira, y la foto es con la flecha entre dos gajos: la hora justa la dice el juego. Parado, primero la rueda entera con
+  // la gente abajo y al final de cerca arriba, donde está la flecha: sin ella, una rueda girando no cuenta nada. Con varios hay una por premio, alrededor: va entera.
   wheel: { acostado: 1.65, foto: (j) => j.decisivo + 2.4, tramos: [
-    { golpes: 2, antes: 9.2, velocidad: 1, de: show(38, -10, 0.6, 50), a: { gira: 16 } },
-    { golpes: 2, antes: 6.6, velocidad: 1, de: show(-46, 6, 0.52, 42), a: { gira: -30 } },
-    { golpes: 2, antes: 3.6, velocidad: 1, de: show(26, -20, 0.44, 48, [0, 0.3]), a: { gira: 12 } },
-    { golpes: 3, antes: 1.5, velocidad: 1, de: show(0, -4, 0.42, 28, [0, 0.45]), a: { gira: -4, cuadro: 0.35, corre: [0, 0.56] }, acostado: { de: show(0, -4, 0.8, 28, [0, 0.03]), a: { gira: -4, cuadro: 0.64 } } },
+    { golpes: 2, antes: 9.2, velocidad: 1, de: show(38, -10, 0.6, 50), a: { gira: 16 }, parado: { de: rueda(34, 4, 2.6, 44, -0.08), a: { gira: 14, cuadro: 2.2 } } },
+    { golpes: 2, antes: 6.6, velocidad: 1, de: show(-46, 6, 0.52, 42), a: { gira: -30 }, parado: { de: rueda(-46, 6, 1.95, 42), a: { gira: -30, cuadro: 1.8 } } },
+    { golpes: 2, antes: 3.6, velocidad: 1, de: show(26, -20, 0.44, 48, [0, 0.3]), a: { gira: 12 }, parado: { de: rueda(24, 4, 1.8, 44, 0.1), a: { gira: 10, cuadro: 1.5 } }, conVarios: { de: rueda(24, 4, 2.5, 44), a: { gira: 10, cuadro: 2.1 } } },
+    { golpes: 3, antes: 1.5, velocidad: 1, de: show(0, -4, 0.42, 28, [0, 0.45]), a: { gira: -4, cuadro: 0.35, corre: [0, 0.56] }, parado: { de: rueda(0, 4, 1.35, 28, 0.2), a: { gira: -4, cuadro: 1.05, corre: [0, 0.28] } }, conVarios: { de: rueda(8, 4, 2.4, 28), a: { gira: -4, cuadro: 2 } }, acostado: { de: show(0, -4, 0.8, 28, [0, 0.03]), a: { gira: -4, cuadro: 0.64 } } },
   ] },
   // El ave abre los ojos arriba de los últimos que siguen en vela, y todavía no miró a nadie. En qué silencio, lo dice el juego.
   guajojo: { acostado: 0.85, foto: (j) => j.decisivo + 0.62, tramos: [
-    { golpes: 2, antes: 7.4, velocidad: 1, de: show(-16, 12, 0.72, 40, [0, 0.06]), a: { gira: -4, cuadro: 0.6 }, nombres: true, acostado: { de: show(-16, 12, 0.78, 40, [0, 0.2]), a: { gira: -4, cuadro: 0.68 } } },
+    { golpes: 2, antes: 7.4, velocidad: 1, de: show(-16, 14, 0.9, 40, [0, -0.04]), a: { gira: -4, cuadro: 0.8 }, nombres: true, acostado: { de: show(-16, 12, 0.78, 40, [0, 0.2]), a: { gira: -4, cuadro: 0.68 } } },
     { golpes: 2, antes: 5, velocidad: 1, de: juntos(piso(16, 38, 5, 42), 9), a: { gira: 4, cuadro: 4.4 }, nombres: true },
-    { golpes: 2, antes: 2.6, velocidad: 1, de: show(24, 4, 0.52, 36, [0, 0.14]), a: { gira: 12, cuadro: 0.46 }, nombres: true, acostado: { de: show(24, 4, 0.7, 36, [0, 0.27]), a: { gira: 12, cuadro: 0.64 } } },
-    { golpes: 3, antes: 0.6, velocidad: 0.4, de: show(0, 5, 0.6, 34, [0, 0.1]), a: { cuadro: 0.48 }, acostado: { de: show(0, 5, 0.8, 34, [0, 0.24]), a: { cuadro: 0.66 } } },
+    { golpes: 2, antes: 2.6, velocidad: 1, de: show(24, 10, 0.76, 36, [0, -0.03]), a: { gira: 12, cuadro: 0.68 }, nombres: true, acostado: { de: show(24, 4, 0.7, 36, [0, 0.27]), a: { gira: 12, cuadro: 0.64 } } },
+    { golpes: 3, antes: 0.6, velocidad: 0.4, de: show(0, 9, 0.86, 34, [0, -0.05]), a: { cuadro: 0.71 }, acostado: { de: show(0, 5, 0.8, 34, [0, 0.24]), a: { cuadro: 0.66 } } },
   ] },
   // El colibrí se queda frente a la primera flor que visita, y la mitad de las veces esa no es la que gana.
   toborochi: { acostado: 0.72, foto: (j) => j.decisivo + 2, tramos: [
@@ -130,9 +139,10 @@ const CUADRO = 1 / CUADROS_POR_SEGUNDO;
 
 /**
  * Los planos de un juego, en hora. Van uno detrás de otro y nunca para atrás: el juego corre en un solo sentido. Si a alguien se
- * lo ve irse con su premio, ese rato no se muestra: el plano se corre a justo antes, y si no entra corre más despacio.
+ * lo ve irse con su premio, ese rato no se muestra: el plano se corre a justo antes, y si no entra corre más despacio. `varios`: en ese
+ * juego gana más de una persona.
  */
-export function planosDe(juego: SaleEnElVideo, j: FinalDelJuego, vertical: boolean): Plano[] {
+export function planosDe(juego: SaleEnElVideo, j: FinalDelJuego, vertical: boolean, varios = false): Plano[] {
   const { foto, tramos, acostado = ACOSTADO } = RECETAS[juego];
   const hasta = Math.max(0.1, Math.min(j.foto ?? foto(j), j.corona - 0.1)), ratos = libres(hasta, j.seLoLlevan ?? []);
   const cerca = (t: Toma): Toma => ({ ...t, cuadro: t.cuadro * acostado, ...(t.entran && { entran: t.entran * acostado }), corre: [t.corre?.[0] ?? 0, (t.corre?.[1] ?? 0) * 0.6] });
@@ -161,7 +171,7 @@ export function planosDe(juego: SaleEnElVideo, j: FinalDelJuego, vertical: boole
   }
   return tramos.map((t, i) => {
     const dura = t.golpes * PULSO, { desde, velocidad } = horas[i] as { desde: number; velocidad: number };
-    const mira = vertical ? t : t.acostado ?? { de: t.de && cerca(t.de), a: t.a && t.de ? cerca({ ...t.de, ...t.a }) : undefined };
+    const mira = vertical ? (varios && t.conVarios) || (t.parado ?? t) : t.acostado ?? { de: t.de && cerca(t.de), a: t.a && t.de ? cerca({ ...t.de, ...t.a }) : undefined };
     // Los nombres, solo mientras seguir en juego no diga nada de nadie.
     return { dura, desde, velocidad, de: mira.de, a: mira.de && { ...mira.de, ...mira.a }, nombres: t.nombres === true && desde + velocidad * dura <= Math.min(j.sinNombres ?? Infinity, Math.max(j.decisivo, j.foto ?? 0)) };
   });
@@ -173,5 +183,5 @@ const lejos = ([a, b]: Rato, quiere: number, corre: number): number => Math.abs(
 /** Dónde va la cámara a mitad de camino entre dos tomas. */
 export function entreTomas(a: Toma, b: Toma, k: number): Toma {
   const va = (x: number, y: number): number => x + (y - x) * k, [ax, ay] = a.corre ?? [0, 0], [bx, by] = b.corre ?? [0, 0];
-  return { ...(a.grupo && { grupo: a.grupo }), ...(a.entran && { entran: a.entran }), gira: va(a.gira, b.gira), sube: va(a.sube, b.sube), cuadro: va(a.cuadro, b.cuadro), lente: va(a.lente, b.lente), cae: va(a.cae ?? 0, b.cae ?? 0), corre: [va(ax, bx), va(ay, by)] };
+  return { ...(a.grupo && { grupo: a.grupo }), ...(a.cosa && { cosa: a.cosa }), ...(a.entran && { entran: a.entran }), gira: va(a.gira, b.gira), sube: va(a.sube, b.sube), cuadro: va(a.cuadro, b.cuadro), lente: va(a.lente, b.lente), cae: va(a.cae ?? 0, b.cae ?? 0), corre: [va(ax, bx), va(ay, by)] };
 }

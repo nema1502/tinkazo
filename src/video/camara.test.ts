@@ -36,6 +36,15 @@ describe("la cámara del video adentro de un juego", () => {
     expect([marca.visible, suelta.visible, resto.visible, escena.visible]).toEqual([false, false, true, true]);
   });
 
+  it("mirando de abajo no se mete debajo del piso", () => {
+    const escena = new Scene();
+    camara.mirar({ gira: 0, sube: -16, cuadro: 0.56, lente: 58 }, true);
+    const c = cuadro(escena);
+    expect(c.position.y).toBeGreaterThan(0);
+    // Al ras: se sigue mirando de abajo.
+    expect(c.position.y).toBeLessThan(0.1 * Math.hypot(c.position.x, c.position.z));
+  });
+
   it("con tres muy separados mira a los que siguen juntos, y el que se fue no la trae de vuelta", () => {
     const escena = new Scene(), en = (persona: number, x: number, alto = 60): FiguraDelJuego => ({ persona, x, y: 640 - alto, alto }), toma = { grupo: "piso", gira: 0, sube: 20, cuadro: 2, lente: 40, entran: 4.4 } as const;
     const mira = (c: PerspectiveCamera): number => c.position.x;
